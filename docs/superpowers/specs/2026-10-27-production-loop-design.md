@@ -118,6 +118,9 @@ alone.
 
 ## 6. Town stores (sub-project 1)
 
+> **Superseded by `2026-10-30-resource-modes-design.md`.** PR #589 built this section; the author then
+> replaced its model with a global stock and three difficulties.
+
 - **A town's store** is the pooled storage of the Warehouses within its reach (`TOWN_RADIUS`, 7
   tiles round the Townhouse).
   - The Townhouse itself holds 300 units, so a town works before it has a Warehouse.
