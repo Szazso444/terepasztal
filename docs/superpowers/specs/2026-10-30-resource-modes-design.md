@@ -42,7 +42,8 @@ default therefore moves from Simple to Full chains.
   world loads. Picking a card starts the game; there is no second confirmation.
 - **Back** under the cards returns to the main menu.
 - Each card has the mode's icon, its name, a one-line summary and a short list of what it does.
-  Below the cards, one line states what applies in every mode: market purchases and bankruptcy.
+- Normal stands in a frame of its own, with "Recommended" set in the frame's top line. The three
+  cards keep one size.
 - The icons draw how goods move: one pool, a hub, or every store linked to every other.
 - Keys: 1 to 3 pick, Escape goes back.
 
