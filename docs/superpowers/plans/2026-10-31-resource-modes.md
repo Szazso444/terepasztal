@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Three difficulties fixed at game start, a global stock in Easy and Normal, market purchase at 0 and bankruptcy in every mode, construction sites in Hard.
+**Goal:** Three difficulties fixed at game start, a global stock in Easy and Normal, food bought at 0 with auto-buy for the rest, bankruptcy in every mode, construction sites in Hard.
 
 **Architecture:** `gameMode()` is module state like `supplyMode()` and stays separate from it, because old Simple saves become Normal and keep their chains. The global stock is one real `Store` keyed `global`, kept beside `grid` in `StoreRegistry`, so removing a depot never moves goods out of it. The existing lookups (`townStore`, `supplierFor`, `dockOf`) keep answering with a place's own store; whoever consumes wraps that in a `DrawingStore` through `stores.drawsFrom(own)`, which takes from the own store, then the global stock, then the market.
 
@@ -236,7 +236,7 @@ it('is the store itself on Hard', () => {
 });
 ```
 
-In `trainStores.test.ts`, on Normal: a train at a fuel stop outside every town, with no store within `rules.fuelReach`, fills up from the global stock; a train at a Townhouse takes its town's store first, then the stock.
+In `trainStores.test.ts`, on Normal: a train at a fuel stop outside every town, with no store within `rules.fuelReach`, fills up from the global stock; a train at a Townhouse takes its town's store first, then the stock. An emergency refuel takes from its supplier, then the stock; with wood in stock but no water it takes nothing and the train stays out of fuel.
 
 - [ ] **Step 2: Run them**
 
@@ -260,6 +260,7 @@ Call sites:
 - `worksStore`: `withGrid(drawsFrom(base))`.
 - `trains.ts` `stationStore` wraps the dock. `fuelSupplierFor` answers `global` while `hasGlobalStock()`, so the reach no longer applies. The town-store fallback in `depart` wraps too.
 - `fleet.ts` `supplierOf`: `drawsFrom(supplierFor(...)) ?? stores.global` while `hasGlobalStock()`.
+- `Fleet.emergencyRefuel` works on a preview first, as `refuelAll` does: with less than every tank needs, it takes nothing at all and the train stays out of fuel. `src/ui/trainScreen.ts` keeps calling it.
 
 `Station.dock` and `Station.outlet` stay raw: trains unload into the own store and load from it.
 
@@ -591,15 +592,16 @@ git commit -m "Big map: a town's balance under its name"
 
 **Files:**
 
-- Modify: `src/sim/rules.ts`, `src/data/names.hu.ts`, `src/sim/trade.ts`, `src/sim/stores.ts`, `src/sim/buildings.ts`, `src/sim/trains.ts`, `src/sim/economy.ts`, `src/game.ts`, `src/testing/simWorld.ts`
+- Modify: `src/sim/rules.ts`, `src/data/names.hu.ts`, `src/sim/trade.ts`, `src/sim/stores.ts`, `src/sim/buildings.ts`, `src/sim/trains.ts`, `src/sim/economy.ts`, `src/game.ts`, `src/testing/simWorld.ts`, `src/ui/marketScreen.ts`, `src/strings.ts`, `src/data/strings.hu.ts`
 - Test: `src/sim/trade.test.ts`, `src/sim/stores.test.ts`, `src/sim/trainStores.test.ts`
 
 **Interfaces:**
 
 - Consumes: `DrawingStore`.
 - Produces:
-  - `interface StoreMarket { buy(id: string, units: number): number }`, `StoreRegistry.market: StoreMarket | null` (null unless set, so that tests without a market keep their meaning; `simWorld({ market: true })` sets it).
-  - `ResourceStore.buys?: boolean`.
+  - `interface StoreMarket { buys(id: string): boolean; buy(id: string, units: number): number }`, `StoreRegistry.market: StoreMarket | null` (null unless set, so that tests without a market keep their meaning; `simWorld({ market: true })` sets it).
+  - `ResourceStore.buys?(id: string): boolean`.
+  - `TradeDesk.autoBuy: Set<string>` (saved, omitted while empty), `TradeDesk.buysShort(id: string): boolean`, true for food and for what is in `autoBuy`.
   - `TradeDesk.buyShort(id: string, units: number, economy: Economy): number`, `TradeDesk.shortMul(id: string): number`, `TradeDesk.spending(): Map<string, number>` (money a minute, per good).
   - `Economy.charge(v: number): void`, taking money with no check.
   - Rules: `shortPriceRise: 0.002` a unit, `shortPriceMax: 5`, `shortPriceSlide: 1` week.
@@ -651,12 +653,27 @@ it('never buys for building', () => {
   expect(w.builder.affordable({ wood: 10 }, 5, 5).ok).toBe(false);
   expect(w.economy.money).toBe(before);
 });
-it('runs a works on bought inputs', () => {
+it('stops a works at 0, whatever it could buy', () => {
   const w = normalWorldWithMarket();
+  const b = sawmillIn(w, { wood: 0 });
+  tickBuildings([b], (x) => w.stores.worksStore(x), weekSeconds());
+  expect(b.reason).toBe('inputs');
+  expect(w.economy.money).toBe(rules.startMoney);
+});
+it('runs a works on bought inputs once auto-buy is on for them', () => {
+  const w = normalWorldWithMarket();
+  w.trade.autoBuy.add('wood');
   const b = sawmillIn(w, { wood: 0 });
   tickBuildings([b], (x) => w.stores.worksStore(x), weekSeconds());
   expect(b.reason).toBe('');
   expect(b.made).toBeDefined();
+});
+it('takes no more than it holds of a good it does not buy', () => {
+  const { stores, town } = normalWorldWithMarket();
+  const own = stores.byKey(`town:${town.id}`)!;
+  own.amounts.set('wood', 2);
+  expect(stores.drawsFrom(own)!.take('wood', 5)).toBe(2);
+  expect(own.get('wood')).toBe(0);
 });
 ```
 
@@ -664,13 +681,21 @@ In `trainStores.test.ts`:
 
 ```ts
 it('burns the wood in stock rather than buying coal', () => {
+  w.trade.autoBuy.add('coal');
   w.stores.global.amounts.set('wood', 500);
   steam.fuelPreference = 'coal';
   steam.refuel(w.stores.drawsFrom(w.stores.global)!, { fuel: true, water: false });
   expect(bought().coal ?? 0).toBe(0);
 });
-it('still goes to a fuel stop with nothing in stock, as it can buy there', () => {
+it('goes to a fuel stop with nothing in stock only under auto-buy', () => {
+  expect(steam.fuelDetourFor(ctxWithEmptyStock)).toBeNull();
+  w.trade.autoBuy.add('coal');
   expect(steam.fuelDetourFor(ctxWithEmptyStock)).not.toBeNull();
+});
+it('runs out and stands when nothing fills it', () => {
+  steam.coal = 0;
+  tick(steam);
+  expect(steam.state).not.toBe('moving');
 });
 ```
 
@@ -684,10 +709,11 @@ Expected: FAIL.
 - [ ] **Step 3: Implement**
 
 - `TradeDesk`: `priceMul` is the fuel walk times `shortMul`. `buyShort` charges `units * spotQuote(id).buy`, then multiplies the mul by `1 + rules.shortPriceRise * units`, capped. `tick` slides every good not bought since the last tick toward 1 by `exp(-dt / (rules.shortPriceSlide * weekSeconds()))`, dropping it at 1.001 or below. `toJSON` writes `short` only when not empty; `load` reads it. `spending()` adds a rolling minute of `buyShort` money.
-- `DrawingStore` takes a `market`: `take` buys the rest. `buys` is true with one. `spend` with a market skips the `canAfford` gate and takes. `drawsFrom` wraps `global` and Hard's stores too once a market is set.
-- `tickBuildings.inputsAt`: stock first as today, then `st.buys ? recipe.in : null`.
-- `Train.refuel`: the kinds the store holds come first in `order`, so a market never buys over what is in stock. `hasFuel` is also true when `store.buys`.
-- `Game` sets the market in play mode: `{ buy: (id, n) => trade.buyShort(id, n, economy) }`.
+- `DrawingStore` takes a `market`: `take` buys the rest of a good `market.buys(id)` says yes to, and of any other takes what is there, so nothing goes below zero. `buys(id)` asks the market. `spend` skips the `canAfford` gate only when every good short is one it buys. `drawsFrom` wraps `global` and Hard's stores too once a market is set.
+- `tickBuildings.inputsAt`: stock first as today, then the set whose short goods are all ones `st.buys?.(id)` says yes to, else null: a works with nothing bought stops.
+- `Train.refuel`: the kinds the store holds come first in `order`, so a market never buys over what is in stock. `hasFuel` is also true when `store.buys?.(kind)`.
+- Market screen: an auto-buy switch per good, off by default, with the kit's switch and a tip saying it is costly and can end in bankruptcy (`STR.market.autoBuy`, `STR.market.autoBuyHint`). Food shows it on and locked. The switch goes through `src/sim/commands.ts` like the other market actions.
+- `Game` sets the market in play mode: `{ buys: (id) => trade.buysShort(id), buy: (id, n) => trade.buyShort(id, n, economy) }`.
 
 - [ ] **Step 4: Run them**
 

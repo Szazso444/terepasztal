@@ -19,18 +19,18 @@ The speed of the early game is accepted: a slow start is fine, and the tempo is 
 
 The mode is chosen once, before the world loads, and stays with the save.
 
-|                      | Easy                   | Normal (default)                 | Hard                        |
-| -------------------- | ---------------------- | -------------------------------- | --------------------------- |
-| Icon                 | one thick dot          | star: thick centre, small points | small points, all connected |
-| Model                | Stellaris              | central upload to depots         | Workers & Resources         |
-| Warehouses           | none                   | local buffers                    | separate stores             |
-| Global stock         | everything, at once    | what trains bring to a depot     | none                        |
-| Building pays from   | global stock, anywhere | global stock, anywhere           | a store within 24 tiles     |
-| Buildings appear     | at once                | at once                          | as construction sites       |
-| A town's shortage    | global stock           | own store, then global stock     | own store only              |
-| Production chains    | Simple                 | Full                             | Full                        |
-| Market purchase at 0 | yes                    | yes                              | yes                         |
-| Bankruptcy           | yes                    | yes                              | yes                         |
+|                      | Easy                     | Normal (default)                 | Hard                        |
+| -------------------- | ------------------------ | -------------------------------- | --------------------------- |
+| Icon                 | one thick dot            | star: thick centre, small points | small points, all connected |
+| Model                | Stellaris                | central upload to depots         | Workers & Resources         |
+| Warehouses           | none                     | local buffers                    | separate stores             |
+| Global stock         | everything, at once      | what trains bring to a depot     | none                        |
+| Building pays from   | global stock, anywhere   | global stock, anywhere           | a store within 24 tiles     |
+| Buildings appear     | at once                  | at once                          | as construction sites       |
+| A town's shortage    | global stock             | own store, then global stock     | own store only              |
+| Production chains    | Simple                   | Full                             | Full                        |
+| Market purchase at 0 | food, the rest by choice | food, the rest by choice         | food, the rest by choice    |
+| Bankruptcy           | yes                      | yes                              | yes                         |
 
 The mode replaces today's Simple/Full choice on the new-game screen. The chains follow from the
 mode, so `SupplyMode` stays as the data set in use and is no longer chosen by itself. A new game by
@@ -68,6 +68,8 @@ up from stores. Scheduled routes can do the same by hand, and can carry goods ou
 - Houses and works: their town's store first. What it lacks comes at once from the global stock,
   with no fee or limit.
 - Train fuel: the global stock, at any depot or fuel stop.
+- Emergency refuel: the store that supplies the train, then the global stock. If they cannot fill it,
+  it takes nothing, and the engine stands until it is refuelled.
 
 So a town can run a deficit in one good and a surplus in another, like a Stellaris planet. Drawing
 from the stock is instant while filling it takes a train, so an unconnected town lives off the
@@ -77,13 +79,21 @@ stock. That is the reason to connect it.
 
 For anything consumed continuously (food, heating, fuel, works' inputs):
 
-- **Normal:** own store, then global stock, then market purchase, then bankruptcy.
-- **Easy:** global stock, then market purchase, then bankruptcy.
-- **Hard:** own store, then market purchase, then bankruptcy.
+- **Normal:** own store, then global stock.
+- **Easy:** global stock.
+- **Hard:** own store.
+
+What happens when that runs out depends on the good:
+
+- **What the population needs** (food today) is always bought at the market price.
+- **Everything else stops.** A works stands still, an engine runs out and stands until it is
+  refuelled. No amount ever goes below zero.
+- **Auto-buy.** The Market screen has an auto-buy switch per good, off by default. With it on, that
+  good is bought too, for works and trains alike. It is costly and can end in bankruptcy.
 
 ## 6. Market purchase and bankruptcy
 
-- When a good runs out, what is still consumed is bought at the market price, continuously.
+- What is bought (section 5) is bought at the market price, continuously.
 - Buying pushes the good's price up. It uses and extends the drift the market already keeps
   (`Trade.priceMul`). Once the good is no longer at 0, the price slides back to normal.
 - **Building does not buy.** Construction needs the material in stock. Otherwise one large build
