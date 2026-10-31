@@ -2274,6 +2274,7 @@ const EN = {
   },
   stores: {
     grid: 'Power grid',
+    global: 'Global stock',
     /** the eaters at a store went short for too long (`StoreRegistry.tickUpkeep`) */
     famine: (name: string) => `${name}: the crews are out of food: production halved`,
     /** a store in famine has food again, or nobody left to feed */

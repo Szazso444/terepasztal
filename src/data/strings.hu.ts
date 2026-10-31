@@ -2057,6 +2057,7 @@ export const HU: Strings = {
   },
   stores: {
     grid: 'Elektromos hálózat',
+    global: 'Közös készlet',
     famine: (name: string) => `${name}: elfogyott a személyzet élelme, a termelés a felére esett`,
     fed: (name: string) => `${name}: újra van élelem; a személyzet jóllakott`,
     noStoreNear: (range: number) => `${range} csempén belül nincs készlet`,

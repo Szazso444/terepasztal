@@ -3,6 +3,7 @@ import type { TrackGraph } from '../world/track';
 import type { Builder } from './build';
 import { rules, weekSeconds } from './rules';
 import { supplyMode, type SupplyMode } from './supply';
+import { hasGlobalStock } from './gameMode';
 import { needsStore, type Building } from './buildings';
 import type { Station } from './stations';
 import type { TownRegistry } from './towns';
@@ -34,8 +35,10 @@ export function scaleCost(cost: Cost, mul: number): Cost {
 /**
  * Where goods are kept. Replaces the one global stockpile: every town, every depot, every
  * warehouse outside a town and the power grid holds its own goods, and building, upkeep and trains
- * work on the store nearest to them. The callers (works, houses, trains, the Builder) move goods in
- * and out; the registry itself only settles the food of crews and residents (`tickUpkeep`).
+ * work on the store nearest to them. On Easy and Normal the depots keep none of their own: all of
+ * them dock at the one global stock (`hasGlobalStock`). The callers (works, houses, trains, the
+ * Builder) move goods in and out; the registry itself only settles the food of crews and residents
+ * (`tickUpkeep`).
  */
 
 /** What a caller needs of a place that keeps goods; one store, or a pool of stores that act as one. */
@@ -149,7 +152,7 @@ class FlowLog {
   }
 }
 
-export type StoreKind = 'town' | 'depot' | 'warehouse' | 'grid';
+export type StoreKind = 'town' | 'depot' | 'warehouse' | 'grid' | 'global';
 
 export interface StoreJSON {
   key: string;
@@ -182,7 +185,10 @@ abstract class Ledger {
   }
 }
 
-/** One place that keeps goods: a town, a depot, a warehouse outside every town, or the grid. */
+/**
+ * One place that keeps goods: a town, a depot, a warehouse outside every town, the grid, or the
+ * global stock.
+ */
 export class Store extends Ledger implements ResourceStore {
   amounts = new Map<string, number>();
   famine = false;
@@ -385,11 +391,17 @@ interface StoreSpec {
 
 /**
  * Every store of a game, derived from the stations and towns by `refresh`. Keys: `town:<townId>`,
- * `st:<stationId>` (a depot, or a warehouse outside every town) and `grid`.
+ * `st:<stationId>` (a depot, or a warehouse outside every town), `grid` and `global`.
  */
 export class StoreRegistry {
   /** power only: the battery cap rises with every plant */
   readonly grid: Store;
+  /**
+   * The one stock of Easy and Normal, in the depots' place: their room added up, no power. It stands
+   * nowhere and is on no rail network; with no depot left it keeps its goods and takes no more. On
+   * Hard it is on no list.
+   */
+  readonly global: Store;
   /** a store's famine begins or ends (`tickUpkeep`) */
   onMessage: ((msg: string, kind: 'info' | 'warn' | 'good') => void) | null = null;
   private deps: StoreDeps | null = null;
@@ -406,6 +418,8 @@ export class StoreRegistry {
   private labelledRails = -1;
   /** power plants at work, counted by the last refresh */
   private plants = 0;
+  /** the levels of all depots added up, counted by the last refresh */
+  private depotLevels = 0;
   /**
    * What the last refresh makes of a tile, worked out once and kept until the next (`townStore`,
    * `supplierFor`, `fuelSupplierFor`), and what each supplier's works run from (`worksStore`): the step asks them
@@ -429,6 +443,13 @@ export class StoreRegistry {
       (id) => (id === 'power' ? rules.powerCap + 100 * this.plants : 0),
       this.clock,
     );
+    this.global = new Store(
+      'global',
+      'global',
+      { x: 0, y: 0 },
+      (id) => (id === 'power' ? 0 : rules.depotCap * this.depotLevels),
+      this.clock,
+    );
     this.stores.set(this.grid.key, this.grid);
     this.gridWorks = new WorksStore(null, this.poolOf(this.grid));
   }
@@ -446,7 +467,8 @@ export class StoreRegistry {
    * Re-derive the stores from the stations and towns, caps included. A store that survives keeps
    * its goods; the goods of one that is gone (its anchor removed, or a warehouse that joined a
    * town) go whole to its heir (`heirAt`), past the heir's cap too. They are lost only with no
-   * store left but the grid.
+   * store left but the grid. The global stock is on the list while the mode has one, and a depot's
+   * own store is then not.
    */
   refresh() {
     const { builder, towns } = this.d;
@@ -454,6 +476,7 @@ export class StoreRegistry {
     // what the caps derive from the stations is counted here once; a level-up or a new warehouse
     // takes effect at the next refresh
     this.plants = builder.plantCount();
+    this.depotLevels = 0;
     const levels = this.townWarehouseLevels();
     for (const t of towns.towns) {
       const hall = towns.station(t);
@@ -468,14 +491,16 @@ export class StoreRegistry {
     }
     for (const s of builder.stations) {
       const anchor = { x: s.x, y: s.y };
-      if (s.def.depot)
+      if (s.def.depot) {
+        this.depotLevels += s.level;
+        if (hasGlobalStock()) continue;
         want.push({
           key: stationKey(s),
           kind: 'depot',
           anchor,
           capOf: (id) => (id === 'power' ? 0 : rules.depotCap),
         });
-      else if (s.def.stockpile && !towns.townAt(s.x, s.y)) {
+      } else if (s.def.stockpile && !towns.townAt(s.x, s.y)) {
         const level = s.level;
         want.push({
           key: stationKey(s),
@@ -488,6 +513,7 @@ export class StoreRegistry {
 
     const old = this.stores;
     const next = new Map<string, Store>([[this.grid.key, this.grid]]);
+    if (hasGlobalStock()) next.set(this.global.key, this.global);
     for (const w of want) {
       const have = old.get(w.key);
       if (have) {
@@ -504,7 +530,7 @@ export class StoreRegistry {
     // goods handed to an heir are put in as they are, not received: no flow counts them
     for (const [key, gone] of old) {
       if (next.has(key)) continue;
-      const heir = this.heirAt(gone.anchor);
+      const heir = this.heirAt(key, gone.anchor);
       if (heir)
         for (const [id, n] of gone.amounts) if (n > 0) heir.amounts.set(id, heir.get(id) + n);
     }
@@ -617,25 +643,28 @@ export class StoreRegistry {
    * top bar's button); while that store is gone, or none was picked, the start depot's; with no
    * depot, the first store there is. Always its network's pool (`networkPool`), so a network in
    * Simple mode is one store under one name however it was picked. Null when there is no store but
-   * the grid.
+   * the grid. While the mode has a global stock it is that, and there is no picking.
    */
   get selected(): ResourceStore | null {
+    if (hasGlobalStock()) return this.global;
     const picked = this.selectedKey !== null ? this.stores.get(this.selectedKey) : undefined;
-    const s =
-      picked ?? this.startDepot() ?? [...this.stores.values()].find((m) => m.kind !== 'grid');
+    const s = picked ?? this.startDepot() ?? [...this.stores.values()].find(hasPlace);
     return s ? this.networkPool(this.poolOf(s)) : null;
   }
   set selected(r: ResourceStore | null) {
+    if (hasGlobalStock()) return;
     this.selectedKey = r?.key ?? null;
   }
   /**
    * The stores the top bar steps through, one for each place goods are kept, in label order: in
-   * Simple mode one for each rail network (`networkPool`). The grid is not one of them.
+   * Simple mode one for each rail network (`networkPool`). The grid is not one of them. While the
+   * mode has a global stock it alone is.
    */
   choices(): ResourceStore[] {
+    if (hasGlobalStock()) return [this.global];
     const seen = new Map<string, ResourceStore>();
     for (const s of this.stores.values()) {
-      if (s.kind === 'grid') continue;
+      if (!hasPlace(s)) continue;
       const pool = this.networkPool(this.poolOf(s));
       if (!seen.has(pool.key)) seen.set(pool.key, pool);
     }
@@ -717,21 +746,25 @@ export class StoreRegistry {
   }
   /**
    * Where a station's goods go in and out: a depot's and a warehouse's own store; a Townhouse's,
-   * and a warehouse's in a town, the town's. No other station has one.
+   * and a warehouse's in a town, the town's. No other station has one. While the mode has a global
+   * stock a depot's is that.
    */
   dockOf(st: Station): ResourceStore | null {
-    if (st.def.depot) return this.storeOf(stationKey(st));
+    if (st.def.depot) return hasGlobalStock() ? this.global : this.storeOf(stationKey(st));
     // a Townhouse stands at the heart of its own town's reach
     if (st.def.id === 'town') return this.townStore(st.x, st.y);
     if (st.def.stockpile) return this.townStore(st.x, st.y) ?? this.storeOf(stationKey(st));
     return null;
   }
-  /** Stores within `range` tiles (Chebyshev) of the tile, nearest first; the grid is no place to build from. */
+  /**
+   * Stores within `range` tiles (Chebyshev) of the tile, nearest first; the grid and the global
+   * stock stand nowhere, so they are not among them.
+   */
   nearest(x: number, y: number, range = rules.buildReach): ResourceStore[] {
     this.follow();
     const found: { s: Store; d: number }[] = [];
     for (const s of this.stores.values()) {
-      if (s.kind === 'grid') continue;
+      if (!hasPlace(s)) continue;
       const d = Math.max(Math.abs(s.anchor.x - x), Math.abs(s.anchor.y - y));
       if (d <= range) found.push({ s, d });
     }
@@ -884,7 +917,7 @@ export class StoreRegistry {
    * were paid; no flow counts them. A store gone by then is followed by its heir (`heirAt`).
    */
   deposit(key: string, id: string, n: number) {
-    const s = this.stores.get(key) ?? this.heirAt(this.placeOf(key));
+    const s = this.stores.get(key) ?? this.heirAt(key, this.placeOf(key));
     s?.amounts.set(id, s.get(id) + n);
   }
 
@@ -904,6 +937,7 @@ export class StoreRegistry {
   label(r: ResourceStore): string {
     const { towns, builder } = this.d;
     if (r.key === this.grid.key) return STR.stores.grid;
+    if (r.key === this.global.key) return STR.stores.global;
     const id = Number(r.key.slice(r.key.indexOf(':') + 1));
     if (r.key.startsWith('town:')) return towns.byId(id)?.name ?? r.key;
     return builder.stationById(id)?.name ?? r.key;
@@ -941,22 +975,24 @@ export class StoreRegistry {
       }
     }
     for (const j of homeless) {
-      const heir = this.heirAt(this.placeOf(j.key));
+      const heir = this.heirAt(j.key, this.placeOf(j.key));
       if (!heir) continue;
       for (const [id, n] of savedGoods(j)) heir.amounts.set(id, heir.get(id) + n);
       if (j.famine) heir.famine = true;
     }
   }
   /**
-   * Forget every store, what each held, the grid's goods and every famine and shortage, so that a
-   * load starts from nothing, whatever game ran before it. The stations bring their stores back at
-   * the next `refresh` (`load` runs one).
+   * Forget every store, what each held, the grid's and the global stock's goods and every famine
+   * and shortage, so that a load starts from nothing, whatever game ran before it. The stations
+   * bring their stores back at the next `refresh` (`load` runs one).
    */
   clear() {
     this.stores = new Map([[this.grid.key, this.grid]]);
-    this.grid.amounts.clear();
-    this.grid.clearFlows();
-    this.grid.famine = false;
+    for (const s of [this.grid, this.global]) {
+      s.amounts.clear();
+      s.clearFlows();
+      s.famine = false;
+    }
     this.clock.time = 0;
     this.clock.tracking = false;
     this.selectedKey = null;
@@ -971,19 +1007,29 @@ export class StoreRegistry {
     this.labelledMode = null;
     this.labelledRails = -1;
     this.plants = 0;
+    this.depotLevels = 0;
   }
   /**
-   * The store that takes the goods of a store with no place of its own any more (`refresh`,
-   * `load`), so that none are lost: the town store that covers its place, else the nearest store
-   * in reach, else the nearest at any distance; a store of no place at all (a station that went,
-   * a key of no place) the start depot's, else the first store there is. Undefined only with no
-   * store but the grid.
+   * The store that takes the goods of the store `key` names, with no place of its own any more
+   * (`refresh`, `load`), so that none are lost: the town store that covers `at`, else the nearest
+   * store in reach, else the nearest at any distance; a store of no place at all (a station that
+   * went, a key of no place) the start depot's, else the first store there is. While the mode has
+   * a global stock that takes those in the start depot's place, and whatever a depot held. Undefined
+   * only with no store but the grid.
    */
-  private heirAt(at: { x: number; y: number } | null): Store | undefined {
+  private heirAt(key: string, at: { x: number; y: number } | null): Store | undefined {
+    const place = hasGlobalStock() && this.namesDepot(key) ? null : at;
     // the nearest at any distance is the nearest in reach when there is one
-    const near = at && (this.townStore(at.x, at.y) ?? this.nearest(at.x, at.y, Infinity)[0]);
+    const near =
+      place && (this.townStore(place.x, place.y) ?? this.nearest(place.x, place.y, Infinity)[0]);
     if (near) return membersOf(near)[0];
-    return this.startDepot() ?? [...this.stores.values()].find((s) => s.kind !== 'grid');
+    if (hasGlobalStock()) return this.global;
+    return this.startDepot() ?? [...this.stores.values()].find(hasPlace);
+  }
+  /** Whether a store key is a standing depot's. */
+  private namesDepot(key: string) {
+    if (!key.startsWith('st:')) return false;
+    return !!this.d.builder.stationById(Number(key.slice(3)))?.def.depot;
   }
   /** The start depot's store: the first depot store in registry order. */
   private startDepot(): Store | undefined {
@@ -1012,6 +1058,11 @@ export class StoreRegistry {
     }
     return out;
   }
+}
+
+/** Whether a store stands somewhere: the grid and the global stock do not. */
+function hasPlace(s: Store) {
+  return s.kind !== 'grid' && s.kind !== 'global';
 }
 
 /** The goods a saved store holds: every finite amount above nothing. */

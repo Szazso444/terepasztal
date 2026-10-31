@@ -1249,3 +1249,182 @@ describe('the weekly flow of goods a train hauls', () => {
     expect(away.consumed).toBeCloseTo(n, 9);
   });
 });
+
+describe('the global stock', () => {
+  /** Normal: two depots, a town, and a warehouse outside it. */
+  function normalWorld(supply: 'simple' | 'full' = 'full') {
+    const w = simWorld({ terrain: 'grass', size: 96, supply, mode: 'normal' });
+    line(w, 2, 30, 90);
+    const hall = station(w, 'town', 20, 29);
+    const depots = [station(w, 'depot', 40, 24), station(w, 'depot', 70, 24)];
+    const warehouse = station(w, 'warehouse', 60, 29);
+    w.towns.refresh();
+    w.stores.refresh();
+    const removeDepots = () => depots.forEach((d) => w.builder.removeStation(d));
+    return {
+      w,
+      stores: w.stores,
+      depots,
+      warehouse,
+      town: w.towns.byStation(hall.id)!,
+      removeDepots,
+    };
+  }
+
+  it('caps the stock at what the depots hold', () => {
+    const { stores } = normalWorld();
+    expect(stores.global.cap('wood')).toBe(2 * rules.depotCap);
+  });
+
+  it('counts a depot by its level and keeps no power', () => {
+    const { w, stores, depots } = normalWorld();
+    w.builder.free = true;
+    expect(w.builder.upgradeStation(depots[0])).toBe(true);
+    expect(stores.global.cap('wood')).toBe(3 * rules.depotCap);
+    expect(stores.global.cap('power')).toBe(0);
+  });
+
+  it('docks every depot at the one stock and keeps no store of a depot', () => {
+    const { stores, depots } = normalWorld();
+    expect(depots[0].dock).toBe(stores.global);
+    expect(depots[1].dock).toBe(stores.global);
+    expect(stores.byKey(`st:${depots[0].id}`)).toBeUndefined();
+    // the way a new game's start goods find their store
+    expect(stores.byKey(stores.dockOf(depots[0])!.key)).toBe(stores.global);
+  });
+
+  it('shows the stock whatever was selected, and offers no other', () => {
+    const { stores, town } = normalWorld();
+    stores.selected = stores.byKey(`town:${town.id}`)!;
+    expect(stores.selected?.key).toBe('global');
+    expect(stores.choices().map((s) => s.key)).toEqual(['global']);
+  });
+
+  it('is named, and is no place to build from', () => {
+    const { stores, warehouse, town } = normalWorld();
+    expect(stores.label(stores.global)).toBe(STR.stores.global);
+    const near = stores.nearest(0, 0, Infinity).map((s) => s.key);
+    expect(near).toEqual([`town:${town.id}`, `st:${warehouse.id}`]);
+    expect(stores.all().map((s) => s.key)).toContain('global');
+  });
+
+  it('keeps the goods when the last depot goes, with no room left', () => {
+    const { stores, removeDepots } = normalWorld();
+    stores.global.amounts.set('wood', 500);
+    removeDepots();
+    expect(stores.global.get('wood')).toBe(500);
+    expect(stores.global.cap('wood')).toBe(0);
+    expect(stores.global.add('wood', 10)).toBe(0);
+  });
+
+  it('lets a station refuse what the stock has no room for', () => {
+    const { stores, depots } = normalWorld();
+    stores.global.amounts.set('wood', stores.global.cap('wood'));
+    expect(depots[0].store('wood', 10)).toBe(0);
+  });
+
+  it('counts what a train brings in as received', () => {
+    const { w, stores, depots } = normalWorld();
+    stores.beginFlowHistory();
+    w.stores.tickUpkeep(1, new Map());
+    expect(depots[0].store('wood', 10)).toBe(10);
+    expect(depots[1].stored('wood')).toBe(10);
+    expect(stores.global.weeklyFlow('wood')).toEqual({ produced: 10, consumed: 0 });
+  });
+
+  it('moves a saved depot store into the stock, and a warehouse keeps its own', () => {
+    const { stores, depots, warehouse } = normalWorld();
+    stores.load([
+      { key: `st:${depots[0].id}`, amounts: { wood: 40 }, famine: false },
+      { key: `st:${depots[1].id}`, amounts: { wood: 2 }, famine: false },
+      { key: `st:${warehouse.id}`, amounts: { stone: 7 }, famine: false },
+    ]);
+    expect(stores.global.get('wood')).toBe(42);
+    expect(stores.byKey(`st:${warehouse.id}`)?.get('stone')).toBe(7);
+  });
+
+  it('takes what no place holds, and a warehouse hands its goods to the place nearest it', () => {
+    const { w, stores, warehouse, town } = normalWorld();
+    stores.load([
+      { key: 'stockpile', amounts: { iron: 5 }, famine: false },
+      { key: `st:${warehouse.id}`, amounts: { coal: 7 }, famine: false },
+    ]);
+    expect(stores.global.get('iron')).toBe(5);
+    w.builder.removeStation(warehouse);
+    expect(stores.global.get('coal')).toBe(0);
+    expect(stores.byKey(`town:${town.id}`)?.get('coal')).toBe(7);
+  });
+
+  it('falls to the stock when nothing else is left to hold a warehouse goods', () => {
+    const { w, stores, warehouse } = normalWorld();
+    const hall = w.builder.stations.find((s) => s.def.id === 'town')!;
+    w.builder.removeStation(hall);
+    w.towns.refresh();
+    stores.refresh();
+    stores.byKey(`st:${warehouse.id}`)!.amounts.set('coal', 7);
+    w.builder.removeStation(warehouse);
+    expect(stores.global.get('coal')).toBe(7);
+  });
+
+  it('saves and loads under its own key, flows left out', () => {
+    const { stores } = normalWorld();
+    stores.global.amounts.set('wood', 3100);
+    const saved = JSON.parse(JSON.stringify(stores.toJSON()));
+    expect(saved.find((j: { key: string }) => j.key === 'global').amounts).toEqual({ wood: 3100 });
+    stores.global.amounts.clear();
+    stores.load(saved);
+    expect(stores.global.get('wood')).toBe(3100);
+  });
+
+  it('answers by its key for a total, a holding, an undo and a redo', () => {
+    const { stores } = normalWorld();
+    stores.global.amounts.set('wood', 30);
+    expect(stores.totals().get('wood')).toBe(30);
+    expect(stores.holdings().get('global')?.get('wood')).toBe(30);
+    stores.withdraw('global', 'wood', 10);
+    expect(stores.global.get('wood')).toBe(20);
+    stores.deposit('global', 'wood', 5);
+    expect(stores.global.get('wood')).toBe(25);
+  });
+
+  it('previews as itself', () => {
+    const { stores } = normalWorld();
+    stores.global.amounts.set('wood', 30);
+    for (const r of [stores.global, stores.poolOf(stores.global)]) {
+      const copy = previewOf(r);
+      expect([copy.kind, copy.key, copy.get('wood')]).toEqual(['global', 'global', 30]);
+      expect(copy.cap('wood')).toBe(2 * rules.depotCap);
+    }
+  });
+
+  it('joins no rail network, and a network pools without it', () => {
+    const { stores, warehouse, town } = normalWorld('simple');
+    expect(stores.poolOf(stores.global).weeklyFlow('wood')).toEqual({ produced: 0, consumed: 0 });
+    expect((stores.poolOf(stores.global) as StorePool).members).toEqual([stores.global]);
+    const keys = (r: StorePool) => r.members.map((m) => m.key);
+    const pool = stores.poolOf(stores.byKey(`town:${town.id}`)!) as StorePool;
+    expect(keys(pool)).toEqual([`town:${town.id}`, `st:${warehouse.id}`]);
+  });
+
+  it('forgets all it held and received at a clear', () => {
+    const { stores, depots } = normalWorld();
+    stores.beginFlowHistory();
+    stores.tickUpkeep(1, new Map());
+    depots[0].store('wood', 10);
+    stores.global.famine = true;
+    stores.clear();
+    expect(stores.global.get('wood')).toBe(0);
+    expect(stores.global.famine).toBe(false);
+    expect(stores.global.cap('wood')).toBe(0);
+    expect(stores.global.rawFlow('wood').hauledIn).toBe(0);
+  });
+
+  it('stays out of every list on Hard', () => {
+    const w = simWorld({ terrain: 'grass', size: 96, supply: 'full' });
+    const depot = station(w, 'depot', 40, 24);
+    expect(w.stores.all().map((s) => s.key)).toEqual(['grid', `st:${depot.id}`]);
+    expect(w.stores.toJSON().map((j) => j.key)).toEqual(['grid', `st:${depot.id}`]);
+    expect(depot.dock?.key).toBe(`st:${depot.id}`);
+    expect(w.stores.selected?.key).toBe(`st:${depot.id}`);
+  });
+});
