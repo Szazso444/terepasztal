@@ -12,6 +12,7 @@ import { railProfile } from '../world/railProfile';
 import { Rng } from '../engine/rng';
 import { rules } from '../sim/rules';
 import { setSupplyMode, type SupplyMode } from '../sim/supply';
+import { setGameMode, type GameMode } from '../sim/gameMode';
 import { GameClock } from '../sim/time';
 import { Economy } from '../sim/economy';
 import { StoreRegistry } from '../sim/stores';
@@ -49,6 +50,8 @@ export interface SimWorldOptions {
   terrain?: 'generated' | 'grass';
   /** production chain, set as Game's constructor sets it (default: unset, which is simple) */
   supply?: SupplyMode;
+  /** difficulty, set as Game's constructor sets it (default: Hard, which the test setup pins) */
+  mode?: GameMode;
 }
 
 /** The simulation's domains of one game, wired to each other; the names are Game's fields. */
@@ -98,7 +101,7 @@ export function mapParams(size: number): MapGenParams {
  *
  * Defaults: seed SIM_WORLD_SEED (4242), size `rules.mapSize` read at the call (160 unless a test
  * changed the rules), terrain `generated` (generateMap with the parameters a new game gets from
- * the rules), supply unset (simple). The clock stands at 0 and nothing is placed, paid or stocked:
+ * the rules), supply unset (simple), mode Hard (what the tests that predate the modes pin). The clock stands at 0 and nothing is placed, paid or stocked:
  * `Game.startFresh` (money, the start goods, the first depot, a season from the wall clock) is not run.
  *
  * Only callbacks between simulation objects are wired. Where Game wires a builder event to a
@@ -116,14 +119,15 @@ export function mapParams(size: number): MapGenParams {
  * `builder.groundCheck` asks the renderer in the game and stays unset here, so all ground counts
  * as level.
  *
- * Building a world sets the supply mode and restarts station and train ids at 1, as a page load
+ * Building a world sets the game and supply modes and restarts station and train ids at 1, as a page load
  * does, so two worlds built alike match id for id. Build one world at a time: a world still being
  * added to after another was built shares those counters with it. Tests reset `rules` and the
  * season offset themselves.
  */
 export function simWorld(opts: SimWorldOptions = {}): SimWorld {
-  const { seed = SIM_WORLD_SEED, size = rules.mapSize, terrain = 'generated', supply } = opts;
+  const { seed = SIM_WORLD_SEED, size = rules.mapSize, terrain = 'generated', supply, mode } = opts;
   // new Game(spec, supply): module state and the domains that exist before init
+  setGameMode(mode ?? 'hard');
   setSupplyMode(supply);
   resetStationIds(1);
   resetTrainIds(1);

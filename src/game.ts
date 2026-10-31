@@ -26,6 +26,7 @@ import { ATLAS_GROUPS } from './art/index';
 import { mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
+import { gameMode, setGameMode, type GameMode } from './sim/gameMode';
 import { ageDef, LAST_AGE, railAge, type AgeSnapshot } from './sim/ages';
 import { setIntentAndReload, testingLevel, setTestingLevel } from './intent';
 import { Editor } from './editor/editor';
@@ -508,9 +509,10 @@ export class Game implements UiHost {
     return this.ui.overviewBanner;
   }
 
-  constructor(spec: WorldSpec, supply?: SupplyMode) {
+  constructor(spec: WorldSpec, supply?: SupplyMode, mode?: GameMode) {
     this.spec = spec;
     this.seed = spec.seed;
+    setGameMode(mode);
     setSupplyMode(supply);
     this.trade.seed = this.seed;
     this.uiRoot = document.getElementById('ui-root')!;
@@ -518,6 +520,10 @@ export class Game implements UiHost {
   /** Production chain the game runs (chosen at new game, stored in the save). */
   get supply() {
     return supplyMode();
+  }
+  /** Difficulty the game runs (chosen at new game, stored in the save). */
+  get difficulty() {
+    return gameMode();
   }
   /** The live numbers the age goals are measured against. */
   ageSnapshot(): AgeSnapshot {
@@ -806,7 +812,12 @@ export class Game implements UiHost {
   regenerate(seedText: string) {
     this.keepStoredSave = true;
     this.loop.stop();
-    setIntentAndReload({ action: 'new', seed: this.parseSeed(seedText), supply: this.supply });
+    setIntentAndReload({
+      action: 'new',
+      seed: this.parseSeed(seedText),
+      supply: this.supply,
+      mode: this.difficulty,
+    });
   }
 
   // ---------------------------------------------------------------- editor
@@ -1269,6 +1280,7 @@ export class Game implements UiHost {
         weather: this.weather.toJSON(),
         world: this.spec,
         supply: supplyMode(),
+        mode: gameMode(),
         rules: { ...rules },
         stores: this.stores.toJSON(),
         regions: this.regions.toJSON(),
@@ -1339,6 +1351,9 @@ export class Game implements UiHost {
     this.commands.history.clear();
     // content the game no longer defines goes first, before anything looks it up
     const pruned = pruneUnknownContent(j);
+    // the mode the stores are loaded under comes first
+    setGameMode(j.mode);
+    setSupplyMode(j.supply);
     // nothing the game held before the load stays in its stores
     this.stores.clear();
     this.restoringWorld = true;
@@ -1348,7 +1363,6 @@ export class Game implements UiHost {
     if (pruned.dropped.length) this.warnPruned(pruned);
     // the game's own tuning, for this session only: the stored tuning stays as it was
     applyGameRules(j.rules);
-    setSupplyMode(j.supply);
     if (j.seasonOffset !== undefined) setSeasonOffset(j.seasonOffset);
     this.clock.time = j.clock.time;
     this.clock.setSpeed(j.clock.speedIndex);
@@ -1443,14 +1457,14 @@ export class Game implements UiHost {
     this.say(groundAfterLoad(this.ground, write));
   }
 
-  newGame(seedText: string, supply: SupplyMode = 'simple') {
+  newGame(seedText: string, supply: SupplyMode = 'simple', mode?: GameMode) {
     clearSave();
     const seed = seedText
       ? /^\d+$/.test(seedText)
         ? Number(seedText)
         : hashSeed(seedText)
       : Math.floor(Math.random() * 2 ** 31);
-    setIntentAndReload({ action: 'new', seed, supply });
+    setIntentAndReload({ action: 'new', seed, supply, mode });
   }
 
   // ---------------------------------------------------------------- world edits

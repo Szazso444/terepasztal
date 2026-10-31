@@ -27,6 +27,7 @@ import {
 } from './stations';
 import { rules, DEFAULT_RULES } from './rules';
 import { setSupplyMode, supplyMode, DEFAULT_SUPPLY } from './supply';
+import { gameMode } from './gameMode';
 import { getSeasonOffset, setSeasonOffset } from './weather';
 import { buildingToJSON } from './buildings';
 import { resetTrainIds } from './trains';
@@ -206,6 +207,7 @@ function partsOf(w: SimWorld, step: SimStep, camera: SaveParts['camera']): SaveP
     weather: w.weather.toJSON(),
     world: { kind: 'generated', seed: w.seed, params: mapParams(w.map.w) },
     supply: supplyMode(),
+    mode: gameMode(),
     rules: { ...rules },
     stores: w.stores.toJSON(),
     regions: w.regions.toJSON(),

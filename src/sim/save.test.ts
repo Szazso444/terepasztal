@@ -127,6 +127,7 @@ function fullParts(): SaveParts {
     crafting: { recipes: [], stats: { unlocks: 0, crafts: 0, failures: 0 } },
     houses: { list: [], arrivals: [], visited: [] },
     supply: 'simple',
+    mode: 'normal',
     people: { rng: 31337 },
     roads: [
       [4, 7],
@@ -272,6 +273,7 @@ const DECLARED: Record<keyof Declared<SaveGame>, true> = {
   crafting: true,
   houses: true,
   supply: true,
+  mode: true,
   people: true,
   roads: true,
   loadedFrom: true,
@@ -4599,5 +4601,28 @@ describe('v22 to v23', () => {
     const [train] = migrate(file as SaveGame).trains as { colour: number }[];
     expect(train.colour).toBe(0);
     expect(isTrainColour(train.colour)).toBe(true);
+  });
+});
+
+describe('v23 to v24', () => {
+  it('makes an older game Normal, and keeps its production chain', () => {
+    const file = { ...oldestSave(), version: 23, supply: 'simple' } as SaveGame;
+    delete (file as Partial<SaveGame>).mode;
+    const j = runStep(23, file);
+    expect(j.mode).toBe('normal');
+    expect(j.supply).toBe('simple');
+  });
+
+  it('keeps a mode a file already holds', () => {
+    const file = { ...oldestSave(), version: 23, mode: 'hard' } as SaveGame;
+    expect(runStep(23, file).mode).toBe('hard');
+  });
+
+  it('reaches a game of the oldest save, through the whole chain', () => {
+    const file = { ...oldestSave() } as Partial<SaveGame>;
+    delete file.mode;
+    const j = migrate(file as SaveGame);
+    expect(j.mode).toBe('normal');
+    expect(j.supply).toBe('simple');
   });
 });

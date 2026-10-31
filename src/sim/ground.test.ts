@@ -165,6 +165,7 @@ function partsOf(world: SaveParts['world'], supply: SupplyMode = 'simple'): Save
     crafting: { recipes: [], stats: { unlocks: 0, crafts: 0, failures: 0 } },
     houses: { list: [], arrivals: [], visited: [] },
     supply,
+    mode: 'normal',
     people: { rng: 7 },
     roads: [],
   };
@@ -181,6 +182,7 @@ function oldFile(world: unknown, version: number, supply: SupplyMode = 'simple')
   };
   if (version < 3) delete file.world;
   if (version < 9) delete file.supply;
+  if (version < 24) delete file.mode;
   return file;
 }
 

@@ -1,4 +1,5 @@
 import type { SupplyMode } from './sim/supply';
+import type { GameMode } from './sim/gameMode';
 
 /**
  * Boot intents. Menus store what the next page load should do (start a new map, play or edit a
@@ -7,7 +8,7 @@ import type { SupplyMode } from './sim/supply';
 export type Intent =
   | { action: 'continue'; keepSpeed?: boolean }
   | { action: 'menu' }
-  | { action: 'new'; seed: number; supply?: SupplyMode }
+  | { action: 'new'; seed: number; supply?: SupplyMode; mode?: GameMode }
   | { action: 'play'; levelId: string; testing?: boolean }
   | { action: 'edit'; levelId: string | null; seed?: number; blank?: boolean; size?: number };
 

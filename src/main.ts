@@ -18,6 +18,7 @@ import { getLevel, levelFromMap, saveLevel, type LevelData } from './world/level
 import { generateMap, emptyMap, type MapGenParams } from './world/mapgen';
 import { Terrain } from './world/tiles';
 import type { SupplyMode } from './sim/supply';
+import type { GameMode } from './sim/gameMode';
 import { armDevReload, takeDevSession, reportDevTraffic } from './engine/devsession';
 import { groundPassPending, startupToasts } from './engine/saveMessages';
 import { audio } from './engine/audio';
@@ -195,6 +196,8 @@ async function boot() {
   let start: 'menu' | 'play' | 'editor' = 'menu';
   /** production chain of the game about to run (new game choice, level start block or save) */
   let supply: SupplyMode | undefined;
+  /** difficulty of the game about to run (new game choice or save; a level runs Normal) */
+  let mode: GameMode | undefined;
   /** why the stored game Continue loads was refused, when the menu opens without it */
   let refused: SaveRefusal | null = null;
 
@@ -202,17 +205,20 @@ async function boot() {
     save = resumed;
     spec = resumed.world ?? { kind: 'generated', seed: resumed.seed, params: paramsFromRules() };
     supply = resumed.supply;
+    mode = resumed.mode;
     start = 'play';
   } else if (intent?.action === 'new') {
     clearSave();
     setTestingLevel(null);
     spec = { kind: 'generated', seed: intent.seed, params: paramsFromRules() };
     supply = intent.supply;
+    mode = intent.mode;
     start = 'play';
   } else if (intent?.action === 'play' && (level = getLevel(intent.levelId))) {
     clearSave();
     spec = { kind: 'level', seed: level.seed, level };
     supply = level.start.supply;
+    mode = 'normal';
     start = 'play';
   } else if (intent?.action === 'edit' && (level = levelForEdit(intent))) {
     spec = { kind: 'level', seed: level.seed, level };
@@ -248,12 +254,13 @@ async function boot() {
     start = intent?.action === 'continue' && save ? 'play' : 'menu';
     if (save?.world?.kind !== 'level') setTestingLevel(null);
     supply = save?.supply;
+    mode = save?.mode;
   }
 
   // an intent the boot could not carry out (its level or its stored game is gone) opens the title
   const plan = start === 'menu' ? bootPlan(null) : asked;
 
-  const game = new Game(spec, supply);
+  const game = new Game(spec, supply, mode);
   window.game = game;
   // what the boot says waits for the loading screen to go
   const toasts = new BootToasts();
