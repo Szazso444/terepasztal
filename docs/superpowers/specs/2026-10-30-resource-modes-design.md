@@ -38,9 +38,10 @@ default therefore moves from Simple to Full chains.
 
 ## 3. The picker
 
-- A window of three cards, as in a roguelike's choice screen, shown after New Game and before the
-  world loads. Picking a card starts the game; there is no second confirmation.
-- **Back** under the cards returns to the main menu.
+- A window of three cards, as in a roguelike's choice screen, shown after the New Game screen's
+  seed and tuning, before the world loads. Picking a card starts the game; there is no second
+  confirmation.
+- **Back** under the cards returns to the New Game screen, and from there to the main menu.
 - Each card has the mode's icon, its name, a one-line summary and a short list of what it does.
 - Normal stands in a frame of its own, with "Recommended" set in the frame's top line. The three
   cards keep one size.
