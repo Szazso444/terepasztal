@@ -933,9 +933,18 @@ export class StoreRegistry {
     for (const m of membersOf(pool)) m.famine = false;
     this.onMessage?.(STR.stores.fed(this.networkLabel(pool)), 'good');
   }
-  /** The nearest store in reach that holds the whole cost. */
+  /**
+   * The store that pays `cost` for work at the tile: the nearest in reach that holds the whole of
+   * it; while the mode has a global stock that, in any place, if it holds the whole of it.
+   */
   payerFor(cost: Cost, x: number, y: number): ResourceStore | null {
+    if (hasGlobalStock()) return this.global.canAfford(cost) ? this.global : null;
     return this.nearest(x, y).find((s) => s.canAfford(cost)) ?? null;
+  }
+  /** The store a check named as its payer (`payerFor`), paying for work at the tile. */
+  payerOf(key: string, x: number, y: number): ResourceStore | null {
+    if (hasGlobalStock()) return key === this.global.key ? this.global : null;
+    return this.nearest(x, y).find((s) => s.key === key) ?? null;
   }
 
   /**

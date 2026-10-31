@@ -493,6 +493,44 @@ describe('trains and the global stock', () => {
     expect(town.get('food')).toBe(0);
   });
 
+  it('a recalled train empties its tanks into the store that supplies its tile, not the stock', () => {
+    const w = normal();
+    line(w, 2, ROW, 60);
+    const town = townWith(w, {}, { x: 34, y: ROW - 1 });
+    const t = onLine(w, 'f7', 30);
+    t.oil = 40;
+    w.fleet.recall(t);
+    expect(town.get(t.oilKind)).toBeCloseTo(40, 9);
+    expect(w.stores.global.get(t.oilKind)).toBe(0);
+  });
+
+  it('a recalled train far from every store empties its tanks into the stock', () => {
+    const w = normal();
+    // the depot gives the stock its room; it is a store of no place
+    station(w, 'depot', 4, ROW);
+    line(w, 6, ROW, 60);
+    // a store at any distance is not looked for: this one is out of reach of the train
+    const far = townWith(w, {}, { x: 56, y: ROW - 1 });
+    const t = onLine(w, 'f7', 8);
+    expect(w.stores.nearest(8, ROW), 'premise: no store in reach').toEqual([]);
+    expect(w.stores.nearest(8, ROW, Infinity)[0]?.key, 'premise: one farther off').toBe(far.key);
+    t.oil = 40;
+    w.fleet.recall(t);
+    expect(w.stores.global.get(t.oilKind)).toBeCloseTo(40, 9);
+    expect(far.get(t.oilKind)).toBe(0);
+  });
+
+  it('a recalled train with no place on the map gives its tanks to the stock', () => {
+    const w = normal();
+    station(w, 'depot', 4, ROW);
+    const t = new Train([{ uid: 1, level: 1, def: locoDef('f7') }]);
+    w.fleet.trains.push(t);
+    expect(t.headTile, 'premise: nowhere on the map').toBeNull();
+    t.oil = 40;
+    w.fleet.recall(t);
+    expect(w.stores.global.get(t.oilKind)).toBeCloseTo(40, 9);
+  });
+
   it('an emergency delivery takes from the supplier, then the stock', () => {
     const w = normal();
     line(w, 2, ROW, 60);

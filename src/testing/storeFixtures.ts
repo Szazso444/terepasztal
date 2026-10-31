@@ -97,3 +97,18 @@ export function townWith(
   for (const [id, n] of Object.entries(amounts)) town.amounts.set(id, n);
   return town;
 }
+
+/**
+ * A warehouse placed in a whole world (`simWorld`) at (x, y), through the builder in the editor's
+ * way, its store holding `amounts`, put in as given past its cap: the store of a warehouse outside
+ * every town, so `at` must lie out of every town's reach.
+ */
+export function warehouseWith(
+  w: SimWorld,
+  amounts: Record<string, number>,
+  at: { x: number; y: number },
+): Store {
+  const warehouse = w.stores.byKey(`st:${station(w, 'warehouse', at.x, at.y).id}`)!;
+  for (const [id, n] of Object.entries(amounts)) warehouse.amounts.set(id, n);
+  return warehouse;
+}

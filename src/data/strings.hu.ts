@@ -405,6 +405,7 @@ export const HU: Strings = {
     needResources: (m: string) => `Kell még: ${m}`,
     noStoreInReach: (range: number, missing: string) =>
       `${range} csempén belül nincs készlet, amelyben megvan: ${missing}`,
+    noStock: (missing: string) => `Nincs elég a közös készletben: ${missing}`,
     paidFrom: (label: string) => `Fizetve innen: ${label}`,
     replace: (what: string, net: string) => `Csere: ${what}, nettó ${net}`,
     levelOpens: (level: number, age: string) => `${level}. szint: ${age} nyitja meg`,
@@ -1892,8 +1893,12 @@ export const HU: Strings = {
     emergency: 'Sürgősségi tankolás (dupla ár)',
     emergencyHint:
       'Dupla áron feltölti a tartályokat a vonat elérhető készletéből: a városáéból, vagy az építési hatótávon belüli legközelebbiből. A személyzet ott fizeti ki a tartozását.',
+    emergencyHintStock:
+      'Dupla áron feltölti a tartályokat a vonatot ellátó készletből, és ami abból hiányzik, azt a közös készletből. A személyzet ott fizeti ki a tartozását.',
     emergencyDone: (s: string) => `Közúton szállítva: ${s}`,
     emergencyNone: 'Nincs mit küldeni az elérhető készletből',
+    emergencyNoneStock:
+      'A készlet és a közös készlet együtt sem elég, hogy minden tartály megteljen; semmi nem ment ki',
     emergencyNoStore: 'A vonat közelében nincs készlet, ahonnan küldeni lehetne',
   },
   market: {

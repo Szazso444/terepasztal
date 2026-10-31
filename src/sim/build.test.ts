@@ -3,6 +3,8 @@ import { simWorld, line, station } from '../testing/simWorld';
 import { rules, DEFAULT_RULES } from './rules';
 import type { Station } from './stations';
 import { STR } from '../strings';
+import { cargoWord } from './cargo';
+import { townWith, warehouseWith } from '../testing/storeFixtures';
 
 beforeEach(() => Object.assign(rules, DEFAULT_RULES));
 
@@ -92,5 +94,89 @@ describe('paying from stores', () => {
     expect(w.builder.placeStation(80, 29, 'farm')).not.toBeNull();
     w.builder.removeStation(farm);
     expect([a.get('wood'), a.get('stone')]).toEqual([30, 10]);
+  });
+});
+
+// On Normal and Easy building pays from the global stock, in any place, and refunds go back to it.
+describe('paying from the global stock', () => {
+  /** A flat Normal world, every chunk owned, with the depot that gives the stock its room. */
+  function normal() {
+    const w = simWorld({ terrain: 'grass', size: 96, mode: 'normal' });
+    w.regions.unlocked.fill(true);
+    line(w, 2, 30, 90);
+    station(w, 'depot', 6, 24);
+    return w;
+  }
+  const FAR = { x: 80, y: 29 };
+
+  it('builds anywhere from the stock, however far the nearest store', () => {
+    const w = normal();
+    warehouseWith(w, {}, { x: 10, y: 29 });
+    expect(w.stores.nearest(FAR.x, FAR.y), 'premise: no store in reach').toEqual([]);
+    w.stores.global.amounts.set('wood', 999);
+    w.stores.global.amounts.set('stone', 999);
+    const far = w.builder.placeStation(FAR.x, FAR.y, 'warehouse');
+    expect(far).not.toBeNull();
+    expect(w.stores.global.get('wood')).toBeLessThan(999);
+    expect(w.stores.global.get('stone')).toBeLessThan(999);
+  });
+
+  it('names the stock as the payer, and the build card with it', () => {
+    const w = normal();
+    w.stores.global.amounts.set('wood', 999);
+    w.stores.global.amounts.set('stone', 999);
+    const c = w.builder.checkStation(FAR.x, FAR.y, 'warehouse');
+    expect(c.ok).toBe(true);
+    expect(c.payer).toBe(w.stores.global.key);
+    expect(w.builder.payerAt(c.cost, FAR.x, FAR.y)).toBe(w.stores.global);
+  });
+
+  it('names what the stock lacks, and takes nothing from a warehouse', () => {
+    const w = normal();
+    const warehouse = warehouseWith(w, { wood: 999, stone: 999 }, { x: 10, y: 29 });
+    const c = w.builder.affordable({ wood: 10 }, 5, 5);
+    expect(c.ok).toBe(false);
+    expect(c.reason).toBe(STR.build.noStock(`10 ${cargoWord('wood')}`));
+    expect(w.builder.placeStation(12, 29, 'warehouse')).toBeNull();
+    expect([warehouse.get('wood'), warehouse.get('stone')]).toEqual([999, 999]);
+  });
+
+  it('does not add a store to the stock: what it lacks is its own shortfall', () => {
+    const w = normal();
+    w.stores.global.amounts.set('wood', 4);
+    const c = w.builder.affordable({ wood: 10 }, FAR.x, FAR.y);
+    expect(c.reason).toBe(STR.build.noStock(`6 ${cargoWord('wood')}`));
+  });
+
+  it('gives a refund back to the stock', () => {
+    const w = normal();
+    w.stores.global.amounts.set('wood', 999);
+    w.stores.global.amounts.set('stone', 999);
+    const s = w.builder.placeStation(FAR.x, FAR.y, 'warehouse')!;
+    const left = w.stores.global.get('wood');
+    const warehouse = w.stores.byKey(`st:${s.id}`)!;
+    w.builder.removeStation(s);
+    expect(w.stores.global.get('wood')).toBeGreaterThan(left);
+    expect(warehouse.get('wood'), 'the warehouse is gone, nothing went to it').toBe(0);
+  });
+
+  it('refunds to the stock, not to the town store that supplies the tile', () => {
+    const w = normal();
+    const town = townWith(w, {}, { x: 30, y: 29 });
+    w.stores.global.amounts.set('wood', 999);
+    w.stores.global.amounts.set('stone', 999);
+    const s = w.builder.placeStation(36, 29, 'warehouse')!;
+    const left = w.stores.global.get('wood');
+    w.builder.removeStation(s);
+    expect(w.stores.global.get('wood')).toBeGreaterThan(left);
+    expect(town.get('wood')).toBe(0);
+  });
+
+  it('still pays from the nearest store on Hard', () => {
+    const w = simWorld({ terrain: 'grass', size: 96 });
+    w.regions.unlocked.fill(true);
+    expect(w.builder.affordable({ wood: 10 }, FAR.x, FAR.y).reason).toBe(
+      STR.build.noStoreInReach(24, `10 ${cargoWord('wood')}`),
+    );
   });
 });

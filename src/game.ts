@@ -26,7 +26,7 @@ import { ATLAS_GROUPS } from './art/index';
 import { mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
-import { gameMode, setGameMode, type GameMode } from './sim/gameMode';
+import { gameMode, setGameMode, hasGlobalStock, type GameMode } from './sim/gameMode';
 import { ageDef, LAST_AGE, railAge, type AgeSnapshot } from './sim/ages';
 import { setIntentAndReload, testingLevel, setTestingLevel } from './intent';
 import { Editor } from './editor/editor';
@@ -549,7 +549,8 @@ export class Game implements UiHost {
     }
     // the start stock waits in the first store there is, whole, past its cap too: the start depot
     // (a level's first depot), else the store of a level's first warehouse, else its first
-    // town's; a level with none of them gets the start depot a new game gets
+    // town's; a level with none of them gets the start depot a new game gets. While the mode has a
+    // global stock the goods wait in that instead, depot or no depot.
     const firstStore = () => {
       const st = this.builder.depots()[0] ?? this.builder.stations.find((s) => s.def.stockpile);
       const dock = st ? this.stores.dockOf(st) : null;
@@ -558,6 +559,7 @@ export class Game implements UiHost {
     };
     let store = firstStore();
     if (!store && this.ensureDepot(startDepotKind())) store = firstStore();
+    if (hasGlobalStock()) store = this.stores.global;
     const stockMul = start?.stockMul ?? 1;
     if (store)
       for (const [id, n] of Object.entries(startStock()))

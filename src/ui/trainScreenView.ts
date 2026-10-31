@@ -1,5 +1,6 @@
 import { cargoWord } from '../sim/cargo';
 import { STR } from '../strings';
+import { hasGlobalStock } from '../sim/gameMode';
 import { fmtDecimal } from './numberFormat';
 
 /**
@@ -184,7 +185,10 @@ export function emergencyState(t: {
     (t.steam && (low(t.coal, t.coalCap) || low(t.water, t.waterCap))) ||
     (t.diesel && low(t.oil, t.oilCap));
   return needs
-    ? { disabled: false, title: STR.train.emergencyHint }
+    ? {
+        disabled: false,
+        title: hasGlobalStock() ? STR.train.emergencyHintStock : STR.train.emergencyHint,
+      }
     : { disabled: true, title: STR.train.tanksFull };
 }
 

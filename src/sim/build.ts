@@ -53,6 +53,7 @@ import {
 import { advanceWork, startWork, workProgress, type Upgraded, type WorkSite } from './upgrade';
 import { biomeDef, biomeAt } from './biomes';
 import { inSupplyMode } from './supply';
+import { hasGlobalStock } from './gameMode';
 import { wrapRotation } from './rotation';
 import { STR } from '../strings';
 import { cargoWord } from './cargo';
@@ -221,7 +222,7 @@ export class Builder {
     readonly regions: RegionState,
     readonly track: TrackGraph,
     readonly economy: Economy,
-    /** where the goods are kept: building pays from the nearest store and refunds to one */
+    /** where the goods are kept: building pays from the nearest store (the global stock, if any) and refunds to one */
     readonly stores: StoreRegistry,
     /** the roads on the map (src/sim/roads.ts); a line's probe shares its builder's */
     readonly roads: Roads = new Roads(track),
@@ -288,36 +289,50 @@ export class Builder {
   kindMul(defId: string) {
     return 1 + rules.repeatCostStep * this.kindCount(defId);
   }
-  /** The store that pays `cost` for work at (x, y): the nearest in reach that holds all of it. */
+  /**
+   * The store that pays `cost` for work at (x, y): the nearest in reach that holds all of it; while
+   * the mode has a global stock, that, in any place.
+   */
   payerAt(cost: Cost, x: number, y: number): ResourceStore | null {
     return this.stores.payerFor(cost, x, y);
   }
   /**
    * Whether the cost of work at (x, y) can be paid, and by which store (`payer`). Free mode and a
    * cost of nothing need no store. Refused, the reason names the nearest store's shortfall (or
-   * the whole cost with no store in reach): stores are never added up.
+   * the whole cost with no store in reach): stores are never added up. With a global stock it names
+   * the stock's shortfall, and the warehouses and town stores are not looked at.
    */
   affordable(cost: Cost, x: number, y: number): PlacementCheck {
     if (this.free || !hasPrice(cost)) return { ok: true, cost };
     const payer = this.payerAt(cost, x, y);
     if (payer) return { ok: true, cost, payer: payer.key };
-    const miss = this.stores.nearest(x, y)[0]?.missing(cost) ?? cost;
+    const stock = hasGlobalStock();
+    const miss = (stock ? this.stores.global : this.stores.nearest(x, y)[0])?.missing(cost) ?? cost;
     const what = Object.entries(miss)
       .filter(([, v]) => v > 0)
       .map(([k, v]) => `${v} ${cargoWord(k)}`)
       .join(', ');
-    return { ok: false, cost, reason: STR.build.noStoreInReach(rules.buildReach, what) };
+    return {
+      ok: false,
+      cost,
+      reason: stock ? STR.build.noStock(what) : STR.build.noStoreInReach(rules.buildReach, what),
+    };
   }
   /** Pay what a check approved for work at (x, y), from the store it named (`payer`). */
   pay(c: PlacementCheck, x: number, y: number) {
     if (this.free || !hasPrice(c.cost)) return true;
-    const payer = this.stores.nearest(x, y).find((s) => s.key === c.payer);
+    const payer = c.payer === undefined ? null : this.stores.payerOf(c.payer, x, y);
     return !!payer && payer.spend(c.cost);
   }
-  /** Give back the refund share of `cost` to the store that supplies (x, y), else the nearest. */
+  /**
+   * Give back the refund share of `cost` to the store that supplies (x, y), else the nearest; while
+   * the mode has a global stock, to that.
+   */
   private refund(cost: Cost, x: number, y: number) {
     if (this.free) return;
-    const to = this.stores.supplierFor(x, y) ?? this.stores.nearest(x, y, Infinity)[0];
+    const to = hasGlobalStock()
+      ? this.stores.global
+      : (this.stores.supplierFor(x, y) ?? this.stores.nearest(x, y, Infinity)[0]);
     to?.refund(cost, rules.refundRate);
   }
   /**

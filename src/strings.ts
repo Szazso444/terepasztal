@@ -521,6 +521,8 @@ const EN = {
     /** building: no store within the reach holds the cost; `missing` is the nearest one's shortfall */
     noStoreInReach: (range: number, missing: string) =>
       `No store within ${range} tiles holds ${missing}`,
+    /** building with a global stock: it lacks `missing` (`Builder.affordable`) */
+    noStock: (missing: string) => `Not enough in the global stock: ${missing}`,
     /** the build card: the store that pays for the work on the hovered tile (`Builder.payerAt`) */
     paidFrom: (label: string) => `Paid from ${label}`,
     replace: (what: string, net: string) => `Replace ${what}: net ${net}`,
@@ -2100,8 +2102,15 @@ const EN = {
     emergencyHint:
       "Fills the tanks at double cost from the store in reach of the train: its town's, or the " +
       'nearest one within building reach. Its crew pays what it owes there.',
+    /** Easy and Normal: the same button, the global stock behind the store */
+    emergencyHintStock:
+      'Fills the tanks at double cost from the store that supplies the train, and from the global ' +
+      'stock for what that lacks. Its crew pays what it owes there.',
     emergencyDone: (s: string) => `Delivered by road: ${s}`,
     emergencyNone: 'Nothing to send in the store in reach',
+    /** Easy and Normal: the store and the stock together hold too little to fill every tank */
+    emergencyNoneStock:
+      'The store and the global stock together hold too little to fill every tank; nothing was sent',
     emergencyNoStore: 'No store in reach of the train to send from',
   },
   market: {

@@ -1596,4 +1596,44 @@ describe('stores through Game.snapshot and Game.applySave', () => {
     expect(w.builder.depots(), 'no depot is added').toEqual([]);
     expect(goods(w, `town:${w.towns.byStation(hall.id)!.id}`)).toEqual(levelStock());
   });
+
+  // While the mode has a global stock the start goods go into it, whatever a level has.
+  describe('on Normal', () => {
+    const normal = () => simWorld({ seed: SEED, size: SIZE, terrain: 'grass', mode: 'normal' });
+    const stock = (w: SimWorld) =>
+      Object.fromEntries([...w.stores.global.amounts].filter(([, n]) => n > 0));
+
+    it('a new game puts the start stock in the global stock', () => {
+      const w = normal();
+      gameOn(w).startFresh();
+      expect(w.builder.depots()[0], 'the start depot').toBeDefined();
+      expect(stock(w)).toEqual(levelStock());
+    });
+
+    it('a level with a warehouse and no depot starts with its stock in the global stock', () => {
+      const w = normal();
+      line(w, 26, 31, 36);
+      const house = station(w, 'warehouse', 30, 30);
+      gameOn(w).startFresh(levelStart);
+      expect(w.builder.depots(), 'no depot is added').toEqual([]);
+      expect(stock(w)).toEqual(levelStock());
+      expect(goods(w, `st:${house.id}`), 'the warehouse holds none').toEqual({});
+    });
+
+    it('a level with only a town starts with its stock in the global stock', () => {
+      const w = normal();
+      line(w, 26, 31, 36);
+      const hall = station(w, 'town', 30, 30);
+      gameOn(w).startFresh(levelStart);
+      expect(stock(w)).toEqual(levelStock());
+      expect(goods(w, `town:${w.towns.byStation(hall.id)!.id}`)).toEqual({});
+    });
+
+    it('a level with no stations is granted a depot and starts with its stock in the global stock', () => {
+      const w = normal();
+      gameOn(w).startFresh(levelStart);
+      expect(w.builder.depots()[0], 'the start depot').toBeDefined();
+      expect(stock(w)).toEqual(levelStock());
+    });
+  });
 });

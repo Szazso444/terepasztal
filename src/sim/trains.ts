@@ -178,7 +178,8 @@ export interface StopPlan {
  * The store a train fills its tanks from at a station: its dock (a depot's or a warehouse's own, a
  * Townhouse's and a warehouse's in a town the town's) and what that draws on
  * (`StoreRegistry.drawsFrom`); at another station that refuels, its trackside supplier within
- * `rules.fuelReach` (`StoreRegistry.fuelSupplierFor`); none at any other.
+ * `rules.fuelReach` (`StoreRegistry.fuelSupplierFor`), or while the mode has a global stock that
+ * stock, in any place; none at any other.
  */
 export function stationStore(stores: StoreRegistry, st: Station): ResourceStore | null {
   const dock = stores.dockOf(st);
@@ -2655,8 +2656,8 @@ export class Train {
     if (stop.refuel && this.stateTime < gdt * 1.5) {
       // top up once on arrival (a fuel detour too): a station with a dock (a depot, a warehouse,
       // a Townhouse) fills every tank from its store, a station supplied with fuel or water what
-      // it supplies from its trackside supplier in reach (`stationStore`); the crew settles what
-      // it owes there. Elsewhere nothing.
+      // it supplies from its trackside supplier in reach, or from the global stock where the mode
+      // has one (`stationStore`); the crew settles what it owes there. Elsewhere nothing.
       const store = stationStore(ctx.stores, st);
       const all = !!ctx.stores.dockOf(st);
       const taken = store

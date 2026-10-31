@@ -684,11 +684,13 @@ export class Fleet {
   /**
    * Where a recalled train's tanks go: the store that supplies the tile of its head (or of the
    * station it stands at), else the nearest store at all; with no place on the map, the first
-   * depot's store.
+   * depot's store. While the mode has a global stock a train with no such store gives to that, so
+   * its tanks are never lost for want of one, and no store is looked for at any distance.
    */
   private drainStore(t: Train): ResourceStore | null {
     const stores = this.builder.stores;
     const at = t.headTile ?? t.atStation;
+    if (hasGlobalStock()) return (at ? stores.supplierFor(at.x, at.y) : null) ?? stores.global;
     if (at)
       return stores.supplierFor(at.x, at.y) ?? stores.nearest(at.x, at.y, Infinity)[0] ?? null;
     const depot = this.builder.stations.find((s) => s.def.depot);
