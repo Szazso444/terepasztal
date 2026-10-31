@@ -176,13 +176,13 @@ export interface StopPlan {
 }
 /**
  * The store a train fills its tanks from at a station: its dock (a depot's or a warehouse's own, a
- * Townhouse's and a warehouse's in a town the town's); at another station that refuels, its
- * trackside supplier within `rules.fuelReach` (`StoreRegistry.fuelSupplierFor`); none at any
- * other.
+ * Townhouse's and a warehouse's in a town the town's) and what that draws on
+ * (`StoreRegistry.drawsFrom`); at another station that refuels, its trackside supplier within
+ * `rules.fuelReach` (`StoreRegistry.fuelSupplierFor`); none at any other.
  */
 export function stationStore(stores: StoreRegistry, st: Station): ResourceStore | null {
   const dock = stores.dockOf(st);
-  if (dock) return dock;
+  if (dock) return stores.drawsFrom(dock);
   return st.refuelsFuel || st.refuelsWater ? stores.fuelSupplierFor(st.x, st.y) : null;
 }
 
@@ -2835,7 +2835,8 @@ export class Train {
       this.flushFlow(ctx, st);
       // the crew pays for what it ate while it stood here: at the store it fills up from, else at
       // the store of the town the station stands in
-      const store = stationStore(ctx.stores, st) ?? ctx.stores.townStore(st.x, st.y);
+      const store =
+        stationStore(ctx.stores, st) ?? ctx.stores.drawsFrom(ctx.stores.townStore(st.x, st.y));
       if (store) this.settle(store);
     }
     this.atStation = null;

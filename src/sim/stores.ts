@@ -36,7 +36,8 @@ export function scaleCost(cost: Cost, mul: number): Cost {
  * Where goods are kept. Replaces the one global stockpile: every town, every depot, every
  * warehouse outside a town and the power grid holds its own goods, and building, upkeep and trains
  * work on the store nearest to them. On Easy and Normal the depots keep none of their own: all of
- * them dock at the one global stock (`hasGlobalStock`). The callers (works, houses, trains, the
+ * them dock at the one global stock (`hasGlobalStock`), which towns, works and trains draw on for
+ * what their own store lacks (`StoreRegistry.drawsFrom`). The callers (works, houses, trains, the
  * Builder) move goods in and out; the registry itself only settles the food of crews and residents
  * (`tickUpkeep`).
  */
@@ -352,8 +353,60 @@ class WorksStore extends Ledger implements ResourceStore {
   }
 }
 
-/** The stores a store or pool stands for: the members of a pool, a store itself. */
+/**
+ * What a town, a works or a train draws on while the mode has a global stock: its own store, and
+ * behind it the stock (`StoreRegistry.drawsFrom`). Goods come out of the own store first and go in
+ * to it alone; its name, place, famine and flow are the own store's.
+ */
+export class DrawingStore extends Ledger implements ResourceStore {
+  constructor(
+    readonly own: ResourceStore,
+    readonly backing: ResourceStore,
+  ) {
+    super();
+  }
+  get key() {
+    return this.own.key;
+  }
+  get anchor() {
+    return this.own.anchor;
+  }
+  get famine() {
+    return this.own.famine;
+  }
+  get(id: string) {
+    return this.own.get(id) + this.backing.get(id);
+  }
+  /**
+   * The own store's cap, with what the backing holds on top as `get` counts it: `cap - get` stays
+   * the own store's room, however much the stock holds, which is how `tickBuildings` reads room.
+   */
+  cap(id: string) {
+    return this.own.cap(id) + this.backing.get(id);
+  }
+  weeklyFlow(id: string) {
+    return this.own.weeklyFlow(id);
+  }
+  held() {
+    const out = new Map(this.own.held());
+    for (const [id, n] of this.backing.held()) out.set(id, (out.get(id) ?? 0) + n);
+    return out.entries();
+  }
+  add(id: string, amount: number, haul = false) {
+    return this.own.add(id, amount, haul);
+  }
+  take(id: string, amount: number, haul = false) {
+    const got = this.own.take(id, amount, haul);
+    return got >= amount ? got : got + this.backing.take(id, amount - got, haul);
+  }
+}
+
+/**
+ * The stores a store or pool stands for: the members of a pool, a store itself, what a drawing
+ * store draws on first.
+ */
 function membersOf(r: ResourceStore): Store[] {
+  if (r instanceof DrawingStore) return membersOf(r.own);
   if (r instanceof StorePool) return r.members;
   return r instanceof Store ? [r] : [];
 }
@@ -429,6 +482,8 @@ export class StoreRegistry {
   private supplierAtTile = new Map<number, ResourceStore | null>();
   private fuelAtTile = new Map<number, ResourceStore | null>();
   private worksOf = new Map<ResourceStore, WorksStore>();
+  /** what each own store draws on (`drawsFrom`), kept as `worksOf` is */
+  private drawing = new Map<ResourceStore, DrawingStore>();
   private readonly gridWorks: WorksStore;
   /** game seconds the eaters at each pool have gone short, by the pool's key; not saved */
   private short = new Map<string, number>();
@@ -553,6 +608,7 @@ export class StoreRegistry {
     this.supplierAtTile.clear();
     this.fuelAtTile.clear();
     this.worksOf.clear();
+    this.drawing.clear();
     if (this.labelledMode === 'simple') this.joinByRails();
     // a shortage timer belongs to its network's first store, which may have changed
     const carried = new Map<string, number>();
@@ -683,6 +739,22 @@ export class StoreRegistry {
     }
     return w;
   }
+  /**
+   * What whoever consumes at a store draws on: while the mode has a global stock the store with the
+   * stock behind it (`DrawingStore`), one for each place until the stores regroup, whether the store
+   * or its pool is named; the stock itself, and any store on Hard, as they are. None for none.
+   */
+  drawsFrom(own: ResourceStore | null): ResourceStore | null {
+    if (!own || !hasGlobalStock() || own.key === this.global.key) return own;
+    this.follow();
+    const place = own instanceof Store ? this.poolOf(own) : own;
+    let d = this.drawing.get(place);
+    if (!d) {
+      d = new DrawingStore(place, this.global);
+      this.drawing.set(place, d);
+    }
+    return d;
+  }
 
   /** Every store, the grid first. */
   all(): Store[] {
@@ -721,9 +793,11 @@ export class StoreRegistry {
    * The pool that stands for a whole network where it counts as one place (food, famine, a try-out
    * of what the network can pay): the pool of the network's first store in registry order, which is
    * a town's when the network has one (towns come first). The same object for any pool or store of
-   * the network until it is regrouped. A store on no network is left as it is.
+   * the network until it is regrouped. A store on no network is left as it is; what draws on the
+   * stock stays so, its own store standing for the network.
    */
   networkPool(r: ResourceStore): ResourceStore {
+    if (r instanceof DrawingStore) return this.drawsFrom(this.networkPool(r.own))!;
     const first = this.nets.get(r.key)?.[0];
     const s = first ? this.stores.get(first) : undefined;
     return s ? this.poolOf(s) : r;
@@ -788,9 +862,11 @@ export class StoreRegistry {
    * The tank of a coaling stage, a water tower or a supplied station at the tile, one that is no
    * depot or warehouse: its town's store, else the nearest store within `rules.fuelReach` tiles
    * (each store measured, also one in a pool); else none, and it fills nothing. A whole tile's
-   * answer is kept until the next refresh.
+   * answer is kept until the next refresh. While the mode has a global stock that fills it, in any
+   * place.
    */
   fuelSupplierFor(x: number, y: number): ResourceStore | null {
+    if (hasGlobalStock()) return this.global;
     this.follow();
     const k = tileKey(x, y);
     const have = this.fuelAtTile.get(k);
@@ -800,13 +876,14 @@ export class StoreRegistry {
     return out;
   }
   /**
-   * What a works runs from (`tickBuildings`): its supplier (`supplierFor` its corner tile), with
-   * power going to the grid. None when it has no supplier and moves goods other than power; one
-   * that moves none (a hydro plant, a bridge) runs on the grid alone.
+   * What a works runs from (`tickBuildings`): its supplier (`supplierFor` its corner tile) and what
+   * that draws on (`drawsFrom`), with power going to the grid. None when it has no supplier and
+   * moves goods other than power; one that moves none (a hydro plant, a bridge) runs on the grid
+   * alone.
    */
   worksStore(b: Building): ResourceStore | null {
     this.follow();
-    const base = this.supplierFor(b.x, b.y);
+    const base = this.drawsFrom(this.supplierFor(b.x, b.y));
     if (!base) return needsStore(b) ? null : this.gridWorks;
     return this.withGrid(base);
   }
@@ -1003,6 +1080,7 @@ export class StoreRegistry {
     this.supplierAtTile.clear();
     this.fuelAtTile.clear();
     this.worksOf.clear();
+    this.drawing.clear();
     // the next lookup groups the stores again
     this.labelledMode = null;
     this.labelledRails = -1;

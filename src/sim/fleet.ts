@@ -39,7 +39,8 @@ import {
 } from '../gacha/items';
 import { DIR_DX, DIR_DY, DIRS, type Dir } from '../engine/iso';
 import type { Economy } from './economy';
-import { previewOf, type ResourceStore } from './stores';
+import { DrawingStore, previewOf, type ResourceStore } from './stores';
+import { hasGlobalStock } from './gameMode';
 import { cargoDef } from './cargo';
 import type { Station } from './stations';
 import { sfx } from '../engine/audio';
@@ -94,21 +95,42 @@ export class Fleet {
   }
 
   /**
-   * The store that supplies the tile the train's head stands on (`StoreRegistry.supplierFor`):
-   * where an emergency delivery comes from, and its tanks go back to on a recall.
+   * The store that supplies the tile the train's head stands on (`StoreRegistry.supplierFor`) and
+   * what that draws on, where an emergency delivery comes from. While the mode has a global stock a
+   * train with no such store has that.
    */
   supplierOf(t: Train): ResourceStore | null {
+    const stores = this.builder.stores;
     const head = t.headTile;
-    return head ? this.builder.stores.supplierFor(head.x, head.y) : null;
+    const own = stores.drawsFrom(head && stores.supplierFor(head.x, head.y));
+    return own ?? (hasGlobalStock() ? stores.global : null);
+  }
+  /**
+   * Whether a delivery from `store` and `grid` would leave every tank of the train full, tried out
+   * on a copy of the train. Both are taken from: pass previews (`previewOf`).
+   */
+  private wouldFill(t: Train, store: ResourceStore | null, grid: ResourceStore) {
+    const c = Object.create(Object.getPrototypeOf(t)) as Train;
+    Object.assign(c, t);
+    if (store) c.refuel(store, { fuel: true, water: true }, 2);
+    c.refuel(grid, { fuel: true, water: false }, 2);
+    return (
+      c.coal >= c.coalCap - 1e-6 &&
+      c.oil >= c.oilCap - 1e-6 &&
+      c.water >= c.waterCap - 1e-6 &&
+      c.battery >= c.batteryCap - 1e-6
+    );
   }
   /**
    * Emergency refuel: carts bring every tank full from the train's supplier (`supplierOf`), the
-   * battery from the grid, at twice the materials; the crew settles what it owes there. With no
-   * supplier only the battery charges. Returns what was taken.
+   * battery from the grid, at twice the materials; the crew settles what it owes there. With less
+   * than every tank needs it takes nothing at all, and the train stands until it is refuelled; with
+   * no supplier a train with nothing but a battery still charges. Returns what was taken.
    */
   emergencyRefuel(t: Train): Record<string, number> {
     const store = this.supplierOf(t);
     const grid = this.builder.stores.grid;
+    if (!this.wouldFill(t, store && previewOf(store), previewOf(grid))) return {};
     if (!store) return t.refuel(grid, { fuel: true, water: false }, 2);
     return t.fillUp(store, grid, { fuel: true, water: true }, 2);
   }
@@ -118,29 +140,27 @@ export class Fleet {
    * one of them would be full.
    */
   refuelAll(trains: Train[]) {
+    const stores = this.builder.stores;
     const valid = [...new Set(trains)].filter((t) => this.trains.includes(t));
-    // trains that share a supplier, or a rail network of stores, draw on one copy of it
+    // trains that share a supplier, or a rail network of stores, draw on one copy of it, and all
+    // that draw on the stock on one copy of that, wherever they stand
     const copies = new Map<ResourceStore, ResourceStore>();
-    const copyOf = (r: ResourceStore) => {
-      const whole = this.builder.stores.networkPool(r);
+    const copyOf = (r: ResourceStore): ResourceStore => {
+      const whole = stores.networkPool(r);
       let c = copies.get(whole);
-      if (!c) copies.set(whole, (c = previewOf(whole)));
+      if (!c) {
+        c =
+          whole instanceof DrawingStore
+            ? new DrawingStore(copyOf(whole.own), copyOf(whole.backing))
+            : previewOf(whole);
+        copies.set(whole, c);
+      }
       return c;
     };
-    const grid = copyOf(this.builder.stores.grid);
+    const grid = copyOf(stores.grid);
     for (const t of valid) {
       const store = this.supplierOf(t);
-      const c = Object.create(Object.getPrototypeOf(t)) as Train;
-      Object.assign(c, t);
-      if (store) c.refuel(copyOf(store), { fuel: true, water: true }, 2);
-      c.refuel(grid, { fuel: true, water: false }, 2);
-      if (
-        c.coal < c.coalCap - 1e-6 ||
-        c.oil < c.oilCap - 1e-6 ||
-        c.water < c.waterCap - 1e-6 ||
-        c.battery < c.batteryCap - 1e-6
-      )
-        return false;
+      if (!this.wouldFill(t, store && copyOf(store), grid)) return false;
     }
     for (const t of valid) this.emergencyRefuel(t);
     return true;

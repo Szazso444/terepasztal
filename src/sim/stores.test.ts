@@ -3,15 +3,16 @@ import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
 import { rules, DEFAULT_RULES, daySeconds, weekSeconds } from './rules';
 import { Store, StorePool, StoreRegistry, previewOf } from './stores';
 import { setSupplyMode } from './supply';
+import { setGameMode } from './gameMode';
 import { levelMul } from '../gacha/items';
 import type { Station } from './stations';
 import { defaultStop, Train, type StopPlan } from './trains';
 import { content } from '../data/content';
 import { Dir } from '../engine/iso';
-import { SimStep, startStock, type StepContext } from './step';
+import { SimStep, eaters, startStock, type StepContext } from './step';
 import { buildingDef, tickBuildings, type Building } from './buildings';
 import { STR } from '../strings';
-import { depotWith, storesWith } from '../testing/storeFixtures';
+import { depotWith, storeWith, storesWith } from '../testing/storeFixtures';
 
 beforeEach(() => Object.assign(rules, DEFAULT_RULES));
 // a test that sets the supply mode leaves it as it found it
@@ -1417,6 +1418,237 @@ describe('the global stock', () => {
     expect(stores.global.famine).toBe(false);
     expect(stores.global.cap('wood')).toBe(0);
     expect(stores.global.rawFlow('wood').hauledIn).toBe(0);
+  });
+
+  it('takes from the own store first, then the stock, and adds to the own store alone', () => {
+    const { stores, town } = normalWorld();
+    const own = stores.byKey(`town:${town.id}`)!;
+    own.amounts.set('food', 3);
+    stores.global.amounts.set('food', 10);
+    const at = stores.drawsFrom(own)!;
+    expect(at.take('food', 5)).toBe(5);
+    expect(own.get('food')).toBe(0);
+    expect(stores.global.get('food')).toBe(8);
+    at.add('food', 4);
+    expect(own.get('food')).toBe(4);
+    expect(stores.global.get('food')).toBe(8);
+  });
+
+  it('stops a works when its own store is full, however much the stock holds', () => {
+    const { stores, town } = normalWorld();
+    const own = stores.byKey(`town:${town.id}`)!;
+    own.amounts.set('wood', own.cap('wood'));
+    stores.global.amounts.set('wood', 1000);
+    const at = stores.drawsFrom(own)!;
+    expect(at.get('wood') + 1 <= at.cap('wood')).toBe(false);
+  });
+
+  it('feeds a town with an empty store from the stock', () => {
+    const { stores, town } = normalWorld();
+    stores.global.amounts.set('food', 10);
+    stores.tickUpkeep(
+      weekSeconds(),
+      new Map([[stores.drawsFrom(stores.byKey(`town:${town.id}`)!)!, 4]]),
+    );
+    expect(stores.global.get('food')).toBeCloseTo(10 - 4 * rules.wheatPerCrew);
+  });
+
+  it('declares famine on the town when the stock has no food either', () => {
+    const { stores, town } = normalWorld();
+    const own = stores.byKey(`town:${town.id}`)!;
+    stores.tickUpkeep(weekSeconds(), new Map([[stores.drawsFrom(own)!, 4]]));
+    stores.tickUpkeep(weekSeconds(), new Map([[stores.drawsFrom(own)!, 4]]));
+    expect(own.famine).toBe(true);
+  });
+
+  it('is the store itself on Hard', () => {
+    setGameMode('hard');
+    const { stores, depot } = storeWith({});
+    expect(stores.drawsFrom(depot)).toBe(depot);
+  });
+
+  it('is nothing for no store, and the stock for the stock', () => {
+    const { stores } = normalWorld();
+    expect(stores.drawsFrom(null)).toBeNull();
+    expect(stores.drawsFrom(stores.global)).toBe(stores.global);
+    expect(stores.drawsFrom(stores.poolOf(stores.global))).toBe(stores.poolOf(stores.global));
+  });
+
+  it('is one wrapper for a place, however it is named, until the stores regroup', () => {
+    const { stores, town } = normalWorld();
+    const own = stores.byKey(`town:${town.id}`)!;
+    const at = stores.drawsFrom(own);
+    expect(stores.drawsFrom(stores.poolOf(own))).toBe(at);
+    expect(stores.drawsFrom(stores.townStore(own.anchor.x, own.anchor.y))).toBe(at);
+    expect(stores.drawsFrom(stores.supplierFor(own.anchor.x, own.anchor.y))).toBe(at);
+    stores.refresh();
+    expect(stores.drawsFrom(own)).not.toBe(at);
+  });
+
+  it('counts own and stock in what it holds, with the room and famine of the own store', () => {
+    const { stores, town } = normalWorld();
+    const own = stores.byKey(`town:${town.id}`)!;
+    own.amounts.set('food', 3);
+    own.amounts.set('wood', 7);
+    stores.global.amounts.set('food', 10);
+    stores.global.amounts.set('coal', 2);
+    const at = stores.drawsFrom(own)!;
+    expect(at.key).toBe(own.key);
+    expect(at.anchor).toBe(own.anchor);
+    expect(at.get('food')).toBe(13);
+    expect(new Map(at.held())).toEqual(
+      new Map([
+        ['food', 13],
+        ['wood', 7],
+        ['coal', 2],
+      ]),
+    );
+    expect(at.cap('food') - at.get('food')).toBe(own.cap('food') - own.get('food'));
+    expect(at.add('food', 1e6), 'no more goes in than the own store has room for').toBe(
+      own.cap('food') - 3,
+    );
+    expect(stores.global.get('food')).toBe(10);
+    expect(at.famine).toBe(false);
+    own.famine = true;
+    expect(at.famine).toBe(true);
+  });
+
+  it('passes a train haul on to the own store and to the stock', () => {
+    const { stores, town } = normalWorld();
+    const own = stores.byKey(`town:${town.id}`)!;
+    own.amounts.set('coal', 3);
+    stores.global.amounts.set('coal', 10);
+    stores.beginFlowHistory();
+    stores.tickUpkeep(1, new Map());
+    expect(stores.drawsFrom(own)!.take('coal', 5, true)).toBe(5);
+    expect(own.rawFlow('coal').hauledOut).toBe(3);
+    expect(stores.global.rawFlow('coal').hauledOut).toBe(2);
+    expect(stores.drawsFrom(own)!.weeklyFlow('coal')).toEqual(own.weeklyFlow('coal'));
+  });
+
+  it('asks the stock for nothing when the own store gives all', () => {
+    const { stores, town } = normalWorld();
+    const own = stores.byKey(`town:${town.id}`)!;
+    own.amounts.set('coal', 3);
+    expect(stores.drawsFrom(own)!.take('coal', 3)).toBe(3);
+    expect(stores.global.amounts.has('coal')).toBe(false);
+  });
+
+  it('pays and refunds through the own store and the stock', () => {
+    const { stores, town } = normalWorld();
+    const own = stores.byKey(`town:${town.id}`)!;
+    own.amounts.set('wood', 3);
+    stores.global.amounts.set('wood', 3);
+    const at = stores.drawsFrom(own)!;
+    expect(at.missing({ wood: 8 })).toEqual({ wood: 2 });
+    expect(at.spend({ wood: 8 })).toBe(false);
+    expect(at.spend({ wood: 5 })).toBe(true);
+    expect([own.get('wood'), stores.global.get('wood')]).toEqual([0, 1]);
+    at.refund({ wood: 5 });
+    expect([own.get('wood'), stores.global.get('wood')]).toEqual([5, 1]);
+  });
+
+  it('previews what the own store and the stock hold together, and leaves both alone', () => {
+    const { stores, town } = normalWorld();
+    const own = stores.byKey(`town:${town.id}`)!;
+    own.amounts.set('coal', 3);
+    stores.global.amounts.set('coal', 10);
+    const copy = previewOf(stores.drawsFrom(own)!);
+    expect(copy.get('coal')).toBe(13);
+    expect(copy.kind).toBe('town');
+    expect(copy.take('coal', 12)).toBe(12);
+    expect([own.get('coal'), stores.global.get('coal')]).toEqual([3, 10]);
+  });
+
+  it('runs the same shortage timer as the own store, and ends the famine when fed', () => {
+    const { stores, town } = normalWorld();
+    const own = stores.byKey(`town:${town.id}`)!;
+    const eating = () => new Map([[stores.drawsFrom(own)!, 4]]);
+    stores.tickUpkeep(6, eating());
+    expect(own.famine, 'short for 6 seconds').toBe(false);
+    stores.tickUpkeep(6, eating());
+    expect(own.famine, 'short for 12 seconds in all').toBe(true);
+    stores.global.amounts.set('food', 10);
+    stores.tickUpkeep(1, eating());
+    expect(own.famine, 'fed by the stock').toBe(false);
+  });
+
+  it('feeds the stores of a rail network as one, from the one stock', () => {
+    const { stores, warehouse, town } = normalWorld('simple');
+    const own = stores.byKey(`town:${town.id}`)!;
+    const house = stores.byKey(`st:${warehouse.id}`)!;
+    expect(stores.networkPool(stores.poolOf(house)).key, 'premise: one network').toBe(own.key);
+    house.amounts.set('food', 1);
+    stores.global.amounts.set('food', 10);
+    stores.tickUpkeep(
+      weekSeconds(),
+      new Map([
+        [stores.drawsFrom(own)!, 4],
+        [stores.drawsFrom(house)!, 3],
+      ]),
+    );
+    expect(house.get('food')).toBeCloseTo(0);
+    expect(stores.global.get('food')).toBeCloseTo(10 - (7 * rules.wheatPerCrew - 1));
+    const whole = stores.networkPool(stores.drawsFrom(house)!);
+    expect(whole).toBe(stores.drawsFrom(stores.networkPool(stores.poolOf(house))));
+  });
+
+  it('declares the famine of a rail network on all of it when the stock is out too', () => {
+    const { stores, warehouse, town } = normalWorld('simple');
+    const own = stores.byKey(`town:${town.id}`)!;
+    const house = stores.byKey(`st:${warehouse.id}`)!;
+    stores.tickUpkeep(weekSeconds(), new Map([[stores.drawsFrom(house)!, 4]]));
+    expect([own.famine, house.famine]).toEqual([true, true]);
+  });
+
+  it('seats the houses and crews of a town at one table, and lets people in on the stock', () => {
+    const { w, stores, town } = normalWorld();
+    w.builder.free = true;
+    expect(w.builder.spawnDecor(24, 25, 'townhouse', 0)).not.toBeNull();
+    w.builder.free = false;
+    w.houses.finishAll();
+    const own = stores.byKey(`town:${town.id}`)!;
+    const house = [...w.houses.houses.values()][0];
+    expect(w.houses.foodOk(house), 'no food anywhere').toBe(false);
+    stores.global.amounts.set('food', 10);
+    expect(w.houses.foodOk(house), 'the stock feeds it').toBe(true);
+    expect(w.houses.store(house)).toBe(stores.drawsFrom(own));
+    const at = [...eaters(w.houses, w.builder).keys()].filter((r) => r.key === own.key);
+    expect(at).toEqual([stores.drawsFrom(own)]);
+  });
+
+  it('runs a works in a town on the stock and puts its goods in the town store', () => {
+    const { w, stores, town } = normalWorld();
+    w.builder.free = true;
+    const kiln = w.builder.placeBuilding(24, 25, 'kiln')!;
+    w.builder.free = false;
+    const own = stores.byKey(`town:${town.id}`)!;
+    expect(stores.townStore(kiln.x, kiln.y)?.key, 'premise: the kiln is in the town').toBe(own.key);
+    stores.global.amounts.set('wood', 60);
+    tickBuildings(w.builder.buildings.values(), (b) => stores.worksStore(b), weekSeconds());
+    expect(stores.global.get('wood')).toBeLessThan(60);
+    expect(own.get('coal')).toBeGreaterThan(0);
+    expect(stores.global.get('coal')).toBe(0);
+    own.amounts.set('coal', own.cap('coal'));
+    tickBuildings(w.builder.buildings.values(), (b) => stores.worksStore(b), weekSeconds());
+    expect(kiln.reason).toBe('full');
+  });
+
+  it('gives a works with no store in reach nothing to draw on', () => {
+    const { w, stores } = normalWorld();
+    w.builder.free = true;
+    const kiln = w.builder.placeBuilding(4, 80, 'kiln')!;
+    w.builder.free = false;
+    stores.global.amounts.set('wood', 60);
+    expect(stores.supplierFor(kiln.x, kiln.y), 'premise: no store in reach').toBeNull();
+    expect(stores.worksStore(kiln)).toBeNull();
+  });
+
+  it('fills trains from the stock at any tile, whatever stands nearby', () => {
+    const { stores, town } = normalWorld();
+    const hall = stores.byKey(`town:${town.id}`)!;
+    expect(stores.fuelSupplierFor(hall.anchor.x, hall.anchor.y)).toBe(stores.global);
+    expect(stores.fuelSupplierFor(4, 80)).toBe(stores.global);
   });
 
   it('stays out of every list on Hard', () => {

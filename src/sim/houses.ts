@@ -175,9 +175,10 @@ export class HouseRegistry {
     for (const h of this.houses.values()) n += h.residents;
     return n;
   }
-  /** The store of the town the house stands in, which feeds it. */
+  /** The store of the town the house stands in and what that draws on, which feed it. */
   store(h: House): ResourceStore | null {
-    return this.builder.stores.townStore(h.x, h.y);
+    const stores = this.builder.stores;
+    return stores.drawsFrom(stores.townStore(h.x, h.y));
   }
   /**
    * People only move in while their town's store has food and no famine. A house outside every town
