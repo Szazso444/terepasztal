@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { PNG } from 'pngjs';
-import { loopStrip, solidRows } from './track-materials.mjs';
+import { halfCells, loopStrip, solidRows } from './track-materials.mjs';
 
 /** A strip whose every texel holds its own column number in red, its row in green. */
 function ramp(width, height) {
@@ -52,6 +52,45 @@ describe('packing the painted track materials', () => {
           const [a, b] = index.lines[line].solid[name];
           expect(0 <= a && a < b && b < png.height, `${line}/${name} solid`).toBe(true);
         }
+      }
+  });
+
+  it('halves a sheet cell by cell, so each cell is as wide as its sound twin', () => {
+    const out = halfCells(ramp(723, 30), 3);
+    expect([out.width, out.height]).toEqual([360, 15]);
+    // each cell starts on its own first two columns: the second cell's are 241 and 242 of the sheet
+    expect(out.data[120 * 4]).toBe(242);
+    expect(out.data[240 * 4]).toBe(483 % 256);
+  });
+
+  it('ships a degraded and an unusable set for every line that wears, sized as the sound one', () => {
+    const dir = 'public/assets/track-materials';
+    const index = JSON.parse(fs.readFileSync(`${dir}/materials.json`, 'utf8'));
+    for (const line of ['narrow', 'branch', 'main', 'trunk'])
+      for (const state of ['degraded', 'unusable']) {
+        const sound = index.lines[line],
+          set = sound[state];
+        for (const name of ['bed', 'edge', 'sleeper', 'tufts']) {
+          const png = PNG.sync.read(fs.readFileSync(`${dir}/${line}/${state}/${name}.png`));
+          expect([png.width, png.height], `${line}/${state}/${name}`).toEqual(set[name]);
+        }
+        expect(set.bed, `${line}/${state}`).toEqual(sound.bed);
+        expect(set.edge, `${line}/${state}`).toEqual(sound.edge);
+        // a row at the 50 % line can fall either way once halved; a row is 1/256 of a tile
+        for (const strip of ['bed', 'edge'])
+          set.solid[strip].forEach((row, i) =>
+            expect(Math.abs(row - sound.solid[strip][i]), `${line}/${state}/${strip}`).toBeLessThan(
+              2,
+            ),
+          );
+        const cells = set.sleeperCells ?? 1;
+        expect(cells, `${line}/${state}`).toBe(state === 'unusable' ? 3 : 1);
+        expect(set.sleeper, `${line}/${state}`).toEqual([
+          sound.sleeper[0] * cells,
+          sound.sleeper[1],
+        ]);
+        // six square cells of weeds
+        expect(set.tufts, `${line}/${state}`).toEqual([192, 32]);
       }
   });
 });

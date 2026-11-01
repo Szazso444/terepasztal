@@ -6,7 +6,9 @@
  * one tile long and must meet itself: the first tile of the strip is kept, and a narrow band at its
  * start is cross-faded into the strip's continuation past the tile, so the seam is the strip's own.
  * It also notes each strip's solid rows (`solidRows`), so the game can butt the shoulder against
- * the bed where the paint is solid rather than where its fade runs out.
+ * the bed where the paint is solid rather than where its fade runs out. A line's worn pictures
+ * (`<line>/worn/<name>-<state>.png`) become `<line>/<state>/<name>.png`, and its entry in
+ * materials.json gains one set per state.
  *
  * Run: node tools/track-materials.mjs <track-art folder> [out folder]
  * The out folder defaults to public/assets/track-materials.
@@ -20,6 +22,8 @@ const LINES = ['narrow', 'branch', 'main', 'trunk', 'maglev'];
 /** Files each line may have; the strips repeat along the track. */
 const STRIPS = ['bed', 'edge'];
 const SINGLES = ['sleeper', 'tufts', 'post'];
+/** The worn sets (specs/codex-track-wear.txt), in `<line>/worn`, and how many sleepers each paints. */
+const WORN_SLEEPERS = { degraded: 1, unusable: 3 };
 /** px per tile in the painted pictures and in the packed ones */
 const SRC_PX = 512;
 const OUT_PX = 256;
@@ -92,23 +96,51 @@ export function solidRows(png) {
   return rows.length ? [rows[0], rows[rows.length - 1]] : [0, png.height - 1];
 }
 
+/**
+ * Halve a sheet of `cells` side-by-side cells one cell at a time: the sheet's own halving would
+ * split an odd cell width, and each cell would no longer start on a whole pixel.
+ */
+export function halfCells(png, cells) {
+  const width = png.width / cells;
+  const parts = Array.from({ length: cells }, (_, c) => {
+    const cell = new PNG({ width, height: png.height });
+    PNG.bitblt(png, cell, c * width, 0, width, png.height, 0, 0);
+    return half(cell);
+  });
+  const out = new PNG({ width: parts[0].width * cells, height: parts[0].height });
+  parts.forEach((p, c) => PNG.bitblt(p, out, 0, 0, p.width, p.height, c * p.width, 0));
+  return out;
+}
+
+/** Pack one set of pictures, each file named `<name><suffix>.png` in `from`, into `to`. */
+function packSet(from, suffix, to, sleeperCells) {
+  const set = {};
+  for (const name of [...STRIPS, ...SINGLES]) {
+    const file = path.join(from, `${name}${suffix}.png`);
+    if (!fs.existsSync(file)) continue;
+    const painted = PNG.sync.read(fs.readFileSync(file));
+    let png = name === 'sleeper' ? halfCells(painted, sleeperCells) : half(painted);
+    if (STRIPS.includes(name)) {
+      png = loopStrip(png, OUT_PX);
+      (set.solid ??= {})[name] = solidRows(png);
+    }
+    fs.mkdirSync(to, { recursive: true });
+    fs.writeFileSync(path.join(to, `${name}.png`), PNG.sync.write(png));
+    set[name] = [png.width, png.height];
+  }
+  if (sleeperCells > 1) set.sleeperCells = sleeperCells;
+  return set;
+}
+
 export function packMaterials(src, out) {
   const report = {};
   for (const line of LINES) {
     const dir = path.join(src, line);
     if (!fs.existsSync(dir)) continue;
-    fs.mkdirSync(path.join(out, line), { recursive: true });
-    report[line] = {};
-    for (const name of [...STRIPS, ...SINGLES]) {
-      const file = path.join(dir, `${name}.png`);
-      if (!fs.existsSync(file)) continue;
-      let png = half(PNG.sync.read(fs.readFileSync(file)));
-      if (STRIPS.includes(name)) {
-        png = loopStrip(png, OUT_PX);
-        (report[line].solid ??= {})[name] = solidRows(png);
-      }
-      fs.writeFileSync(path.join(out, line, `${name}.png`), PNG.sync.write(png));
-      report[line][name] = [png.width, png.height];
+    report[line] = packSet(dir, '', path.join(out, line), 1);
+    for (const [state, cells] of Object.entries(WORN_SLEEPERS)) {
+      const set = packSet(path.join(dir, 'worn'), `-${state}`, path.join(out, line, state), cells);
+      if (set.bed) report[line][state] = set;
     }
   }
   fs.writeFileSync(
