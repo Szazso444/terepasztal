@@ -112,6 +112,10 @@ export class AtlasRegistry {
   readonly images = new Map<string, HTMLCanvasElement | HTMLImageElement>();
   /** shipped groups already warned about */
   private warned = new Set<string>();
+  /** the groups `drawLate` was asked for */
+  private late = new Set<string>();
+  /** settles when the last group asked of `drawLate` is drawn */
+  private lateTurn: Promise<void> = Promise.resolve();
 
   constructor(
     /** groups whose file pair ships with the game; the build's list unless a test gives one */
@@ -140,6 +144,30 @@ export class AtlasRegistry {
       }),
     );
     this.cacheWrites = this.keepGenerated(generated);
+  }
+
+  /**
+   * Draw a group the first time it is wanted, during play, instead of in the load: it comes from
+   * its file, the cache or its generator as any group does. Groups take turns, so that one set of
+   * frames is under way at a time, and `ready` hears when this one is in. One that fails stays out,
+   * and whoever wanted it goes without. Settles when the group's turn is over.
+   */
+  drawLate(group: { name: string; generate: AtlasGenerator }, ready: () => void) {
+    if (this.late.has(group.name)) return this.lateTurn;
+    this.late.add(group.name);
+    this.lateTurn = this.lateTurn.then(async () => {
+      try {
+        const drawn = await this.loadGroup(group.name, group.generate);
+        if (drawn) {
+          const kept = this.keepGenerated([[group.name, drawn]]);
+          this.cacheWrites = Promise.all([this.cacheWrites, kept]).then(() => {});
+        }
+        ready();
+      } catch (err) {
+        console.warn(`Atlas: ${group.name} was not drawn: ${String(err)}`);
+      }
+    });
+    return this.lateTurn;
   }
 
   /** Loads one group; returns what its generator drew in this load, for the cache to keep. */

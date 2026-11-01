@@ -23,7 +23,7 @@ import {
   type Said,
 } from './engine/saveMessages';
 import { worldToTileInt, tileToWorld, HALF_H as HALF_H_PX } from './engine/iso';
-import { ATLAS_GROUPS } from './art/index';
+import { ATLAS_GROUPS, wornTrackGroup } from './art/index';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
@@ -1472,12 +1472,13 @@ export class Game implements UiHost {
     this.world.underground = this.builder.underground;
     await this.world.loadBridgeSurfaces();
     this.world.onBridgeStyle = () => this.refreshBridges();
-    // worn track is tinted as it is drawn, and again when its state changes
+    // worn track shows its wear as it is drawn, and again when its state changes
     this.world.trackWearAt = (i) => {
       const p = this.track.get(i % this.map.w, Math.floor(i / this.map.w));
       return p ? stateOf(p) : 'healthy';
     };
-    this.builder.wear.onChange = (tiles) => this.world.retintTracks(tiles);
+    this.world.wornTrackGroup = wornTrackGroup;
+    this.builder.wear.onChange = (tiles) => this.world.wearChanged(tiles);
     this.world.occupied = (x, y) =>
       !!(
         this.builder.stationAt(x, y) ||

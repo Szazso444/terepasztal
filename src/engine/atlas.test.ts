@@ -287,6 +287,73 @@ function frameTable(atlas: AtlasRegistry) {
   );
 }
 
+describe('a group drawn when first wanted', () => {
+  const group = (name: string) => ({ name, generate: vi.fn(generator(name)) });
+
+  it('is drawn once, however often it is wanted, and its frames are in when it says so', async () => {
+    const atlas = new AtlasRegistry(new Set(), '/');
+    const late = group('track-main-degraded');
+    const ready = vi.fn();
+    const first = atlas.drawLate(late, ready);
+    atlas.drawLate(late, ready);
+    expect(atlas.has('track-main-degraded/a')).toBe(false);
+    await first;
+    await atlas.drawLate(late, ready);
+    expect(late.generate).toHaveBeenCalledTimes(1);
+    expect(ready).toHaveBeenCalledTimes(1);
+    expect(atlas.has('track-main-degraded/a')).toBe(true);
+    expect(atlas.framesVersion).toBeGreaterThan(0);
+  });
+
+  it('draws one at a time, in the order they were wanted', async () => {
+    const atlas = new AtlasRegistry(new Set(), '/');
+    const order: string[] = [];
+    let finishFirst = () => {};
+    const slow = {
+      name: 'slow',
+      generate: () =>
+        new Promise<AtlasImage>((done) => {
+          order.push('slow starts');
+          finishFirst = () => {
+            order.push('slow ends');
+            done(generator('slow')());
+          };
+        }),
+    };
+    const quick = {
+      name: 'quick',
+      generate: () => {
+        order.push('quick');
+        return generator('quick')();
+      },
+    };
+    atlas.drawLate(slow, () => {});
+    const both = atlas.drawLate(quick, () => {});
+    await vi.waitFor(() => expect(order).toEqual(['slow starts']));
+    finishFirst();
+    await both;
+    expect(order).toEqual(['slow starts', 'slow ends', 'quick']);
+  });
+
+  it('goes quiet when its generator fails, and the next group is still drawn', async () => {
+    const atlas = new AtlasRegistry(new Set(), '/');
+    const broken = {
+      name: 'broken',
+      generate: vi.fn(() => {
+        throw new Error('no paint');
+      }),
+    };
+    const ready = vi.fn();
+    atlas.drawLate(broken, ready);
+    await atlas.drawLate(group('next'), ready);
+    await atlas.drawLate(broken, ready);
+    expect(broken.generate).toHaveBeenCalledTimes(1);
+    expect(ready).toHaveBeenCalledTimes(1);
+    expect(atlas.has('next/a')).toBe(true);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('broken'));
+  });
+});
+
 describe('AtlasRegistry with a cache', () => {
   /** procedural, a partial file over its generator, a full file, a broken shipped file */
   function setUp() {
@@ -340,6 +407,19 @@ describe('AtlasRegistry with a cache', () => {
     expect(second.groupOrigin.get('props')).toBe('png+procedural');
     // the cached picture is the one the generator drew
     expect(second.get('track/gen').image).toEqual({ width: 8, height: 4, drawnBy: 'track' });
+  });
+
+  it('keeps a group drawn late for the next boot, as it keeps those of the load', async () => {
+    const store = memoryStore();
+    const late = countedGenerator('track-main-degraded');
+    const first = new AtlasRegistry(shipped, '/', cacheIn(store, 'v1'));
+    await first.drawLate(late, () => {});
+    await first.cacheWrites;
+    expect([...store.records.keys()]).toEqual(['track-main-degraded']);
+    const second = new AtlasRegistry(shipped, '/', cacheIn(store, 'v1'));
+    await second.drawLate(late, () => {});
+    expect(late.generate).toHaveBeenCalledTimes(1);
+    expect(second.generatedFrom.get('track-main-degraded')).toBe('cache');
   });
 
   it('lets a partial file win over cached frames as it does over generated ones', async () => {

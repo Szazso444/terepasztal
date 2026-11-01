@@ -9,7 +9,7 @@ import {
   Text,
   Texture,
 } from 'pixi.js';
-import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
+import type { AtlasGenerator, AtlasRegistry, FrameInfo } from '../engine/atlas';
 import {
   tileToWorld,
   worldToTile,
@@ -60,6 +60,8 @@ import { underPaintedWater } from './terrainMaterials';
 import { doorstepChanges, pavingDoorsteps, type PavingDoor } from './townPaving';
 import { PAL, type RGB } from '../art/palette';
 import type { WearState } from '../sim/wear';
+import type { WornState } from '../art/trackIllustrated';
+import { frameLine, tileVariant, wornFrame, type TrackClass } from '../world/track';
 import BRIDGE_KIT_JSON from './bridgeKit.json';
 import {
   bridgeTileMeshes,
@@ -284,9 +286,8 @@ function placeGroundFit(fit: GroundFitSprites, s: Sprite) {
   fit.weeds.zIndex = s.zIndex + 0.02;
 }
 
-/** What worn track is painted over: a rust that multiplies the ballast's colour. */
-const WEAR_TINT: Record<WearState, number> = {
-  healthy: 0xffffff,
+/** What stands in for worn frames not drawn yet: a rust that multiplies the ballast's colour. */
+const WEAR_TINT: Record<WornState, number> = {
   degraded: 0xd8b070,
   unusable: 0xb05040,
 };
@@ -1641,9 +1642,48 @@ export class WorldRenderer {
   }
   /** The wear state of the track piece on tile `i`; the game sets it (`TrackWear`). */
   trackWearAt: (i: number) => WearState = () => 'healthy';
-  /** Tint the track on these tiles again, after their wear changed. */
-  retintTracks(tiles: readonly { x: number; y: number }[]) {
-    for (const t of tiles) this.retintTrack(idx(this.map, t.x, t.y));
+  /** The group of a line's worn frames (`wornTrackGroup`); the game sets it. None: the tint stays. */
+  wornTrackGroup:
+    ((line: TrackClass, state: WornState) => { name: string; generate: AtlasGenerator }) | null =
+    null;
+  /** The wear of the pieces on these tiles changed. */
+  wearChanged(tiles: readonly { x: number; y: number }[]) {
+    for (const t of tiles) this.showWear(t.x, t.y);
+  }
+  /** Tile (x, y) as its wear says: the track piece, the deck over it, and how they are tinted. */
+  private showWear(x: number, y: number) {
+    const i = idx(this.map, x, y),
+      frame = this.trackFrames.get(i),
+      s = this.trackSprites.get(i);
+    if (frame === undefined || !s) return;
+    const f = this.atlas.get(this.wornOr(frame, x, y));
+    s.texture = f.texture;
+    s.anchor.set(f.anchorX, f.anchorY);
+    s.tint = this.trackColour(i);
+    this.placeTrackSprite(s, x, y);
+    this.refreshDeck(x, y);
+  }
+  /** The frame `frame` is worn to on tile (x, y), named whether the atlas has it yet or not. */
+  private wornName(frame: string, state: WearState, x: number, y: number) {
+    return wornFrame(frame, state, tileVariant(frame, x, y));
+  }
+  /**
+   * What tile (x, y) shows for `frame`: its worn frame, once the piece's line and state are drawn.
+   * Until then the sound one, which `trackColour` tints, and the set is asked for.
+   */
+  private wornOr(frame: string, x: number, y: number) {
+    const state = this.trackWearAt(idx(this.map, x, y));
+    if (state === 'healthy') return frame;
+    const worn = this.wornName(frame, state, x, y);
+    if (this.atlas.has(worn)) return worn;
+    const group = this.wornTrackGroup?.(frameLine(frame), state);
+    if (group)
+      void this.atlas.drawLate(group, () => {
+        for (const i of this.trackFrames.keys())
+          if (this.trackWearAt(i) !== 'healthy')
+            this.showWear(i % this.map.w, Math.floor(i / this.map.w));
+      });
+    return frame;
   }
   private retintTrack(i: number) {
     for (const s of [
@@ -1658,8 +1698,14 @@ export class WorldRenderer {
     const hl = this.trackHighlight.get(i);
     if (hl !== undefined) return hl;
     const colour = this.nightColour(i);
-    const rust = WEAR_TINT[this.trackWearAt(i)];
-    return rust === 0xffffff ? colour : multiplyColour(colour, rust);
+    const state = this.trackWearAt(i),
+      frame = this.trackFrames.get(i);
+    if (state === 'healthy' || frame === undefined) return colour;
+    const x = i % this.map.w,
+      y = Math.floor(i / this.map.w);
+    return this.atlas.has(this.wornName(frame, state, x, y))
+      ? colour
+      : multiplyColour(colour, WEAR_TINT[state]);
   }
   private nightColour(i: number) {
     // ballast is light; darken it with the night so the line does not glow through the dark
@@ -2247,7 +2293,7 @@ export class WorldRenderer {
       this.portals.touch(x, y);
       return;
     }
-    const f = this.atlas.get(frame);
+    const f = this.atlas.get(this.wornOr(frame, x, y));
     if (!s) {
       s = new Sprite(f.texture);
       s.cullable = true;
@@ -2301,7 +2347,7 @@ export class WorldRenderer {
       this.deckMeshes.delete(i);
       return;
     }
-    const f = this.atlas.get(frame);
+    const f = this.atlas.get(this.wornOr(frame, x, y));
     if (!s) {
       s = new Sprite(f.texture);
       s.cullable = true;

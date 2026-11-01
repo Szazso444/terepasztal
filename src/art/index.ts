@@ -1,7 +1,12 @@
 import type { AtlasGenerator } from '../engine/atlas';
 import { generateTerrainAtlas } from './terrain';
 import { generatePropsAtlas } from './props';
-import { generateIllustratedTrackAtlas } from './trackIllustrated';
+import type { TrackClass } from '../world/track';
+import {
+  generateIllustratedTrackAtlas,
+  generateTrackInSteps,
+  type WornState,
+} from './trackIllustrated';
 import { loadTrackMaterials } from './trackMaterials';
 import { generateStructuresAtlas } from './structures';
 import { generateRollingAtlas, generateWagonAtlas } from './rolling';
@@ -37,6 +42,21 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   // The painted landmarks (tools/landmark-sprites.mjs); plain stand-ins without the file.
   { name: 'landmarks', generate: generateLandmarksAtlas },
 ];
+
+/**
+ * One line's worn frames in one state: drawn when a piece first needs them, not at the start
+ * (`AtlasRegistry.drawLate`), in steps, since the game is running by then.
+ */
+export function wornTrackGroup(line: TrackClass, state: WornState) {
+  return {
+    name: `track-${line}-${state}`,
+    generate: async () =>
+      generateTrackInSteps(await loadTrackMaterials(import.meta.env.BASE_URL, state), {
+        line,
+        state,
+      }),
+  };
+}
 
 function emptyAtlas() {
   const image = document.createElement('canvas');

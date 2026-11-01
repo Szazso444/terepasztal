@@ -20,6 +20,9 @@ import {
   classesJoin,
   TRACK_ITEMS,
   itemKey,
+  pieceFrame,
+  tileVariant,
+  frameLine,
   type TrackClass,
   type TrackPiece,
 } from './track';
@@ -67,6 +70,42 @@ describe('track classes', () => {
     expect(portClass(x, Dir.E)).toBe('branch');
     expect(portClass(x, Dir.W)).toBe('branch');
     expect(portClass(makePiece('crossing', 0, 'branch'), Dir.E)).toBe('branch');
+  });
+});
+
+describe('worn frames', () => {
+  it('a degraded piece names a worn frame, a healthy one its old name', () => {
+    const straight = makePiece('straight', 1, 'main');
+    expect(pieceFrame(straight)).toBe('track/straight_main_1');
+    expect(pieceFrame(straight, 'healthy')).toBe('track/straight_main_1');
+    expect(pieceFrame(straight, 'degraded')).toBe('track/straight_main_1_d');
+    expect(pieceFrame(straight, 'unusable')).toBe('track/straight_main_1_u');
+    expect(pieceFrame(straight, 'degraded', 3)).toBe('track/straight_main_1_d3');
+    const g = new TrackGraph(16, 16);
+    g.place(4, 4, 'curve', 0, 'main');
+    const member = [...g.pieces.values()][1];
+    expect(pieceFrame(member, 'unusable')).toBe(`${pieceFrame(member)}_u`);
+  });
+
+  it('a straight and the deck over it take one of their pictures by tile, the rest have one', () => {
+    const seen = new Set<number>();
+    for (let x = 0; x < 16; x++)
+      for (let y = 0; y < 16; y++) {
+        const v = tileVariant('track/straight_branch_0', x, y);
+        expect(tileVariant('track/level_crossing_branch_0', x, y)).toBe(v);
+        expect(tileVariant('track/curve_branch_0_m1', x, y)).toBe(0);
+        expect(tileVariant('track/switch_branch_1p_m0', x, y)).toBe(0);
+        expect(tileVariant('track/crossing_branch_main_0', x, y)).toBe(0);
+        seen.add(v);
+      }
+    expect([...seen].sort()).toEqual([0, 1, 2, 3]);
+  });
+
+  it('a frame says its line: a crossing its first, a deck its own', () => {
+    expect(frameLine('track/straight_narrow_1')).toBe('narrow');
+    expect(frameLine('track/switch_branch_1p_m0')).toBe('branch');
+    expect(frameLine('track/crossing_narrow_branch_0')).toBe('narrow');
+    expect(frameLine('track/level_crossing_main_1')).toBe('main');
   });
 });
 
