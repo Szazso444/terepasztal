@@ -1243,6 +1243,9 @@ const EN = {
     cancelFine: (fine: string) => `Cancel (fine ${fine})`,
     cancelled: 'Cancelled',
     cancelledMsg: (n: string, fine: string) => `${n} cancelled: fined ${fine}`,
+    /** Cancel refused: the fine would take the last of the money. */
+    cancelNoMoney: (fine: string) =>
+      `Cannot cancel: the fine of ${fine} would take the last of your money`,
     cancelTitle: 'Cancel contract',
     confirmCancel: (n: string, fine: string) => `Cancel "${n}"? The fine is ${fine}.`,
     /** The no of that question: the contract stays. */

@@ -213,22 +213,46 @@ describe('contracts and the land the player owns', () => {
     expect(board.active.length).toBe(board.limit());
   });
 
-  it('goes bankrupt when a cancelled or failed contract fine takes the last of the money', () => {
-    for (const how of ['cancel', 'fail'] as const) {
-      const { builder, economy } = world();
-      const board = new ContractBoard(new Rng(SEED), builder, economy);
-      const [a] = draw(board, 1, true) as Contract[];
-      expect(board.accept(a, NOW)).toBe(true);
-      const fine = how === 'cancel' ? board.cancelFine(a) : board.failFine(a);
-      expect(fine, how).toBeGreaterThan(0);
-      economy.money = fine;
-      const hit = vi.fn();
-      economy.onBankrupt = hit;
-      if (how === 'cancel') board.cancel(a);
-      else board.tick(a.expires);
-      expect(hit, how).toHaveBeenCalledTimes(1);
-      expect(economy.bankrupt, how).toBe(true);
-    }
+  /** A board with one accepted contract and `money` set to `pick(board, contract)`. */
+  function accepted(pick: (board: ContractBoard, c: Contract) => number) {
+    const { builder, economy } = world();
+    const board = new ContractBoard(new Rng(SEED), builder, economy);
+    const [a] = draw(board, 1, true) as Contract[];
+    expect(board.accept(a, NOW)).toBe(true);
+    economy.money = pick(board, a);
+    const hit = vi.fn();
+    economy.onBankrupt = hit;
+    return { board, economy, a, hit };
+  }
+
+  it('refuses a cancel whose fine would take the last of the money, and changes nothing', () => {
+    const { board, economy, a, hit } = accepted((bd, c) => bd.cancelFine(c));
+    expect(board.cancelFine(a)).toBeGreaterThan(0);
+    expect(board.canCancel(a)).toBe(false);
+    expect(board.cancel(a)).toBe(false);
+    expect(a.status).toBe('active');
+    expect(economy.money).toBe(board.cancelFine(a));
+    expect(economy.bankrupt).toBe(false);
+    expect(hit).not.toHaveBeenCalled();
+    expect(board.active).toContain(a);
+  });
+
+  it('cancels when the fine leaves some money, charging it', () => {
+    const { board, economy, a, hit } = accepted((bd, c) => bd.cancelFine(c) + 1);
+    expect(board.canCancel(a)).toBe(true);
+    expect(board.cancel(a)).toBe(true);
+    expect(a.status).toBe('cancelled');
+    expect(economy.money).toBe(1);
+    expect(hit).not.toHaveBeenCalled();
+  });
+
+  it('still ends the game when a contract fails at the money its fine would take', () => {
+    const { board, economy, a, hit } = accepted((bd, c) => bd.failFine(c));
+    expect(board.failFine(a)).toBeGreaterThan(0);
+    board.tick(a.expires);
+    expect(a.status).toBe('failed');
+    expect(hit).toHaveBeenCalledTimes(1);
+    expect(economy.bankrupt).toBe(true);
   });
 
   it('takes on no more than the land supports with every rarity on auto-accept', () => {

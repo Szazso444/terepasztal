@@ -1091,6 +1091,7 @@ export const HU: Strings = {
     cancelFine: (fine: string) => `Felmondás (bírság: ${fine})`,
     cancelled: 'Felmondva',
     cancelledMsg: (n: string, fine: string) => `${n} felmondva: ${fine} bírság`,
+    cancelNoMoney: (fine: string) => `Nem mondható fel: a ${fine} bírság elvinné az utolsó pénzed`,
     cancelTitle: 'Szerződés felmondása',
     confirmCancel: (n: string, fine: string) => `Felmondod: „${n}”? A bírság ${fine}.`,
     keepContract: 'Megtartás',

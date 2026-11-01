@@ -258,9 +258,20 @@ export class ContractBoard {
     return Math.round(c.payout * contractData.failFine * rules.failPenaltyMul);
   }
 
-  /** Give up an active contract: the cancellation fine is charged, the train is released. */
+  /**
+   * Can an active contract be given up now: the fine must leave some money, since cancelling is
+   * the player's click and no click ends the game.
+   */
+  canCancel(c: Contract) {
+    return c.status === 'active' && this.economy.canAfford(this.cancelFine(c));
+  }
+
+  /**
+   * Give up an active contract: the cancellation fine is charged, the train is released. False,
+   * and nothing changes, when the fine would take the last of the money (`canCancel`).
+   */
   cancel(c: Contract) {
-    if (c.status !== 'active') return false;
+    if (!this.canCancel(c)) return false;
     c.status = 'cancelled';
     this.economy.charge(this.cancelFine(c));
     this.onEvent?.({ kind: 'cancelled', contract: c });
