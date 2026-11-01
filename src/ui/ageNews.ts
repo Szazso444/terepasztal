@@ -26,19 +26,19 @@ import { inSupplyMode } from '../sim/supply';
 import { BUILDABLE_CLASSES, lineAge, type TrackClass } from '../world/track';
 
 /**
- * The picture of each age, a path under `public/`; null shows the age's icon. For now a vehicle
- * portrait of the age; the ages with no vehicle of their own have none. A painted picture of an age
- * takes its place here, and nothing else changes: both places show 16:9, the era tooltip at 96×54
- * and the Guide's Ages page at 320×180.
+ * The picture of each age, a path under `public/`; null shows the age's icon. Each is a painted
+ * scene of its age at 640 × 360 (16:9), made from the 1024 × 576 paintings described in
+ * `assets/source/age-pictures-2026-10-31/README.md`. Three places show it: the era tooltip at
+ * 96 × 54, the Guide's Ages page at 320 × 180 and the screen where the age is entered
+ * (`ageScreen.ts`) at about 390 × 220.
  */
 export const AGE_PICTURE: Record<string, string | null> = {
-  // a Frigate: the Branch Line a player has in this age takes it
-  steam: 'assets/portraits/jupiter.png',
-  diesel: 'assets/portraits/f7.png',
-  electric: 'assets/portraits/taurus.png',
-  nuclear: null,
-  magnetic: null,
-  hyper: null,
+  steam: 'assets/ages/steam.webp',
+  diesel: 'assets/ages/diesel.webp',
+  electric: 'assets/ages/electric.webp',
+  nuclear: 'assets/ages/nuclear.webp',
+  magnetic: 'assets/ages/magnetic.webp',
+  hyper: 'assets/ages/hyper.webp',
 };
 
 /** The URL of an age's picture, null with none. */
