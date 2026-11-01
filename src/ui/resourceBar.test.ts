@@ -74,7 +74,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-/** A bar given the store the game would show in this world, and how many it can step through. */
+/** A bar given the store the game would show in this world. */
 function barOn(w: SimWorld): ResourceBar {
   const bar = new ResourceBar(
     { has: () => false } as unknown as AtlasRegistry,
@@ -82,55 +82,9 @@ function barOn(w: SimWorld): ResourceBar {
     () => undefined,
   );
   const shown = w.stores.selected ?? w.stores.grid;
-  bar.update(
-    w.stores.withGrid(shown),
-    w.stores.label(shown),
-    w.stores.totals(),
-    0,
-    0,
-    w.stores.choices().length,
-  );
+  bar.update(w.stores.withGrid(shown), w.stores.label(shown), w.stores.totals(), 0, 0);
   return bar;
 }
-const storeButton = (bar: ResourceBar) =>
-  (bar.root as unknown as FakeEl).querySelector<FakeEl>('.res-store')!;
-
-function hardWorldWithTwoStores(): SimWorld {
-  const w = simWorld({ terrain: 'grass', size: 96 });
-  depotWith(w, {}, { x: 20, y: 20 });
-  depotWith(w, {}, { x: 60, y: 60 });
-  return w;
-}
-
-describe('the store button of the top bar', () => {
-  it('shows no store button with one choice', () => {
-    const bar = barOn(simWorld({ terrain: 'grass', size: 96, supply: 'full', mode: 'normal' }));
-    expect(storeButton(bar).style.display).toBe('none');
-  });
-
-  it('keeps the store button on Hard', () => {
-    const w = hardWorldWithTwoStores();
-    expect(w.stores.choices()).toHaveLength(2);
-    expect(storeButton(barOn(w)).style.display).toBe('');
-  });
-
-  it('hides it on Hard too, while there is one store to step to', () => {
-    const w = simWorld({ terrain: 'grass', size: 96 });
-    depotWith(w, {}, { x: 20, y: 20 });
-    expect(storeButton(barOn(w)).style.display).toBe('none');
-  });
-
-  it('shows it again when a second store comes', () => {
-    const w = simWorld({ terrain: 'grass', size: 96 });
-    depotWith(w, {}, { x: 20, y: 20 });
-    const bar = barOn(w);
-    depotWith(w, {}, { x: 60, y: 60 });
-    const shown = w.stores.selected!;
-    bar.update(w.stores.withGrid(shown), w.stores.label(shown), w.stores.totals(), 0, 0, 2);
-    expect(storeButton(bar).style.display).toBe('');
-  });
-});
-
 describe('what is being bought', () => {
   const w = simWorld({ terrain: 'grass', size: 96 });
   depotWith(w, {}, { x: 20, y: 20 });
@@ -147,7 +101,7 @@ describe('what is being bought', () => {
   /** Show the bar again with this much being bought. */
   function updateBar(buying: Map<string, number>) {
     bar.refreshFlows();
-    bar.update(store, w.stores.label(shown), w.stores.totals(), 0, 0, 1, buying);
+    bar.update(store, w.stores.label(shown), w.stores.totals(), 0, 0, buying);
   }
   /** A good's cell, the term around its icon and value. */
   const cell = (id: string) => (bar as unknown as { cells: Map<string, FakeEl> }).cells.get(id)!;

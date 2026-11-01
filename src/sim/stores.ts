@@ -571,8 +571,8 @@ export class StoreRegistry {
 
   /**
    * The store the player looks at, which the top bar shows and crafting, the market and the trade
-   * desk use: the store the player picked last (a click on a town, a depot or a warehouse, or the
-   * top bar's button); while that store is gone, or none was picked, the start depot's; with no
+   * desk use: the store the player picked last (a click on a town, a depot or a warehouse, or a depot
+   * picked in the Fleet menu); while that store is gone, or none was picked, the start depot's; with no
    * depot, the first store there is. Null when there is no store but the grid. While the mode has
    * a global stock it is that, and there is no picking.
    */

@@ -24,6 +24,7 @@ import { setGameMode } from './gameMode';
 import { setSupplyMode, DEFAULT_SUPPLY } from './supply';
 import { Inventory } from '../gacha/inventory';
 import { locoDef, wagonDef } from '../gacha/items';
+import { rowLengths } from '../testing/modelFixtures';
 import { STR } from '../strings';
 import { forAll } from '../testing/property';
 import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
@@ -162,6 +163,10 @@ describe('the route modes', () => {
 // ------------------------------------------------------------------ ranking an empty train
 
 describe('an empty freight train choosing a stop', () => {
+  // the twins stand on whole tiles, as far from the middle of its first car as each other: a car
+  // of a whole number of tiles
+  rowLengths(locoDef('f7'));
+
   it('never picks a store, however much it holds, and picks a producer instead', () => {
     rules.warehouseCap = 45;
     const w = world();
@@ -860,6 +865,9 @@ describe('where a loaded freight train is bound, over generated lines', () => {
 // ---- ranking an empty train
 
 describe('an empty freight train ranking producers, over generated piles', () => {
+  // as in 'an empty freight train choosing a stop'
+  rowLengths(locoDef('f7'));
+
   interface Twins {
     /** units of stone in each: equal, so the haul is too */
     stored: number;
@@ -1448,7 +1456,8 @@ describe('freight on a game with a global stock', () => {
     it('does not take them back out at once, at the stop where it puts them down', () => {
       const { w, warehouse } = normal(0);
       const lumber = station(w, 'lumber', 60, ROW - 1);
-      const t = launch(w, flatbeds(w, 54, [woodFrom(lumber), woodFrom(lumber)]));
+      // the head far enough east that the rear end stands on the warehouse's platform: it turns round
+      const t = launch(w, flatbeds(w, 58, [woodFrom(lumber), woodFrom(lumber)]));
       runUntil(w, () => warehouse.stored('wood') >= 36 - 1e-6);
       ticks(w, 200);
       expect(aboard(t).get('wood') ?? 0).toBe(0);
@@ -1483,7 +1492,7 @@ describe('freight on a game with a global stock', () => {
       rules.warehouseCap = 10;
       const { w, warehouse } = normal(10);
       const lumber = station(w, 'lumber', 60, ROW - 1);
-      const t = flatbeds(w, 54, [woodFrom(lumber, 9), woodFrom(lumber)]);
+      const t = flatbeds(w, 58, [woodFrom(lumber, 9), woodFrom(lumber)]);
       callAt(w, t, warehouse);
       ticks(w, 40);
       expect(aboard(t).get('wood')).toBeCloseTo(27, 6);
