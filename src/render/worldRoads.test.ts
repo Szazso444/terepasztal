@@ -13,7 +13,7 @@ import { crossable } from '../sim/roads';
 import { forAll, shrinkArray } from '../testing/property';
 import { emptyMap } from '../world/mapgen';
 import { RegionState } from '../world/regions';
-import { Terrain, type GameMap, type PropInstance, type PropKind } from '../world/tiles';
+import { Terrain, idx, type GameMap, type PropInstance, type PropKind } from '../world/tiles';
 import { makePiece, pieceFrame, tileVariant, wornFrame, type TrackPiece } from '../world/track';
 import { railLevel, type RailBed } from '../world/railProfile';
 import { Landscape } from './landscape';
@@ -379,6 +379,24 @@ describe('worn track', () => {
     w.turn('healthy');
     expect(showing(track)).toBe('track/straight_branch_0');
     expect(showing(deck)).toBe('track/level_crossing_branch_0');
+  });
+
+  it('shows again only the tiles of the line and state that came in', () => {
+    const w = wornWorld();
+    w.world.setTrack(5, 5, pieceFrame(makePiece('straight', 0, 'main')));
+    w.world.setTrack(6, 5, pieceFrame(makePiece('straight', 0)));
+    const wearAt = w.world.trackWearAt;
+    const unusable = idx(w.map, 6, 5);
+    w.world.trackWearAt = (i) => (i === unusable ? 'unusable' : wearAt(i));
+    const shown = vi.spyOn(
+      w.world as unknown as { showWear(x: number, y: number): void },
+      'showWear',
+    );
+    // the first the atlas was asked for: the branch line, degraded
+    const ready = (drawLate.mock.calls[0] as unknown as [unknown, () => void])[1];
+    notYet = () => false;
+    ready();
+    expect(shown.mock.calls).toEqual([[3, 3]]);
   });
 
   it('keeps a path highlight over a worn frame', () => {

@@ -422,6 +422,19 @@ describe('AtlasRegistry with a cache', () => {
     expect(second.generatedFrom.get('track-main-degraded')).toBe('cache');
   });
 
+  it('keeps nothing of a group drawn late that failed', async () => {
+    const store = memoryStore();
+    const atlas = new AtlasRegistry(shipped, '/', cacheIn(store, 'v1'));
+    const broken = {
+      name: 'track-main-degraded',
+      generate: () => Promise.reject(new Error('no paint')),
+    };
+    await atlas.drawLate(broken, () => {});
+    await atlas.cacheWrites;
+    expect(store.records.size).toBe(0);
+    expect(atlas.keys('track-main-degraded')).toEqual([]);
+  });
+
   it('lets a partial file win over cached frames as it does over generated ones', async () => {
     const groups = setUp();
     const store = memoryStore();

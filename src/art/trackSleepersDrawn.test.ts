@@ -560,6 +560,32 @@ describe('a worn set', () => {
     expect(linesOf('track/straight_main_0_u')).not.toEqual(linesOf('track/straight_main_0_u1'));
   });
 
+  it('keeps two sets drawn at once apart, each in its own look', async () => {
+    const alone = (state: 'degraded' | 'unusable') => {
+      const context = new PaintingContext();
+      worn('narrow', state, context);
+      return context.strokes;
+    };
+    const context = new PaintingContext();
+    vi.stubGlobal('ImageData', FakeImageData);
+    vi.stubGlobal('document', {
+      createElement: () => ({ width: 0, height: 0, getContext: () => context }),
+    });
+    try {
+      const turn = () => Promise.resolve();
+      await Promise.all(
+        (['degraded', 'unusable'] as const).map((state) =>
+          generateTrackInSteps(undefined, { line: 'narrow', state }, turn, 0),
+        ),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect([...context.strokes].sort()).toEqual(
+      [...alone('degraded'), ...alone('unusable')].sort(),
+    );
+  });
+
   it('rusts the rails, degraded and unusable alike', () => {
     const steel = new PaintingContext();
     drawing(steel, () => generateIllustratedTrackAtlas());

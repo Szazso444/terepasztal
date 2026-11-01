@@ -955,15 +955,9 @@ function drawLevelCrossing(
 const STEP_MS = 6;
 /**
  * The frames of a set one by one, each `yield` a point it can stop at, and its atlas at the end.
- * `worn` draws one line in one state; without it every frame of sound track. Sets are drawn one at
- * a time: the look is the module's while one is under way.
+ * `worn` draws one line in one state; without it every frame of sound track. Run by `trackSteps`.
  */
-function* trackFrames(
-  materials: TrackMaterials,
-  worn?: WornSet,
-): Generator<void, AtlasImage, undefined> {
-  MATERIALS = materials;
-  LOOK = worn ? WEAR_LOOK[worn.state] : null;
+function* trackFrames(worn?: WornSet): Generator<void, AtlasImage, undefined> {
   const name = (key: string, variant = 0) => (worn ? wornFrame(key, worn.state, variant) : key);
   const pictures = worn ? WORN_STRAIGHTS : 1;
   const ab = new AtlasBuilder();
@@ -1064,6 +1058,25 @@ function* trackFrames(
 }
 
 /**
+ * The next frame of a set each time it is called. Its materials and look are the module's only for
+ * that step, so sets can run side by side and a finished one holds on to nothing.
+ */
+function trackSteps(materials: TrackMaterials, worn?: WornSet) {
+  const frames = trackFrames(worn);
+  const look = worn ? WEAR_LOOK[worn.state] : null;
+  return () => {
+    MATERIALS = materials;
+    LOOK = look;
+    try {
+      return frames.next();
+    } finally {
+      MATERIALS = NO_MATERIALS;
+      LOOK = null;
+    }
+  };
+}
+
+/**
  * Track frames. With painted `materials` (`loadTrackMaterials`) the lines that have them are laid
  * with their painted bed, shoulders, sleepers and tufts; the rest, and every line without them,
  * keep the procedural look. Source-inspired timber/steel materials on the real track polylines, in
@@ -1074,9 +1087,9 @@ export function generateIllustratedTrackAtlas(
   materials: TrackMaterials = NO_MATERIALS,
   worn?: WornSet,
 ): AtlasImage {
-  const frames = trackFrames(materials, worn);
+  const next = trackSteps(materials, worn);
   for (;;) {
-    const step = frames.next();
+    const step = next();
     if (step.done) return step.value;
   }
 }
@@ -1098,11 +1111,11 @@ export async function generateTrackInSteps(
   pause: () => Promise<void> = nextFrame,
   budget = STEP_MS,
 ): Promise<AtlasImage> {
-  const frames = trackFrames(materials, worn);
+  const next = trackSteps(materials, worn);
   for (;;) {
     const until = performance.now() + budget;
-    let step = frames.next();
-    while (!step.done && performance.now() < until) step = frames.next();
+    let step = next();
+    while (!step.done && performance.now() < until) step = next();
     if (step.done) return step.value;
     await pause();
   }

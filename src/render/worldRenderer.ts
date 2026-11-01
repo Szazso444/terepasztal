@@ -1676,11 +1676,12 @@ export class WorldRenderer {
     if (state === 'healthy') return frame;
     const worn = this.wornName(frame, state, x, y);
     if (this.atlas.has(worn)) return worn;
-    const group = this.wornTrackGroup?.(frameLine(frame), state);
+    const line = frameLine(frame);
+    const group = this.wornTrackGroup?.(line, state);
     if (group)
       void this.atlas.drawLate(group, () => {
-        for (const i of this.trackFrames.keys())
-          if (this.trackWearAt(i) !== 'healthy')
+        for (const [i, shown] of this.trackFrames)
+          if (this.trackWearAt(i) === state && frameLine(shown) === line)
             this.showWear(i % this.map.w, Math.floor(i / this.map.w));
       });
     return frame;
