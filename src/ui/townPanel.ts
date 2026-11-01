@@ -8,7 +8,7 @@ import { formatRates } from './townRates';
 /**
  * Left-hand list of towns, shown with the survey overview: colour, name, population, housing and
  * growth, how full its store is, what the town makes and uses per week, and what it still needs to
- * be founded. Go looks at the town and shows its store on the top bar.
+ * be founded. Go looks at the town, and shows its store on the top bar where each store has its own.
  */
 export class TownPanel {
   readonly root = el('div', { id: 'town-panel', class: 'panel' });

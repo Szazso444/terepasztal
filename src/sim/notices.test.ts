@@ -3,9 +3,10 @@ import { Notices, type Notice } from './notices';
 import { rules, DEFAULT_RULES, daySeconds } from './rules';
 import { ALERT_TYPES, type AlertType } from './alerts';
 import { STR } from '../strings';
-import { depotWith } from '../testing/storeFixtures';
-import { simWorld } from '../testing/simWorld';
+import { depotWith, townWith, warehouseWith } from '../testing/storeFixtures';
+import { simWorld, line } from '../testing/simWorld';
 import type { Builder } from './build';
+import type { Store } from './stores';
 import type { Contract } from './contracts';
 import type { PowerGrid } from './power';
 import type { Train } from './trains';
@@ -44,7 +45,7 @@ function refreshed(pieces: {
     isOrphaned: () => true,
     buildings: new Map((pieces.buildings ?? []).map((b, i) => [i, b])),
     stores: {
-      choices: () => [],
+      places: () => [],
       worksStore: () => ({ key: 'st:1', get: () => 0, cap: () => 0 }),
       networkPool: (r: unknown) => r,
       label: () => '',
@@ -100,7 +101,7 @@ describe('every notice has an alert type', () => {
     n.push({ key: 'x', kind: 'info', type: 'note', text: 'x', target: null }, 30);
     n.refresh({
       trains: [],
-      builder: { stations: [], buildings: new Map(), stores: { choices: () => [] } } as never,
+      builder: { stations: [], buildings: new Map(), stores: { places: () => [] } } as never,
       power: { edges: () => [] } as never,
     });
     expect(n.list.map((m) => m.type)).toEqual(['note']);
@@ -268,5 +269,69 @@ describe('the derived notices that are new', () => {
     expect(n.key).toBe('offer:4');
     expect(n.text).toBe(STR.notice.contractOffered('Wood run'));
     expect(refresh(w, []).filter((m) => m.type === 'offer')).toEqual([]);
+  });
+});
+
+describe('the full notices on a mode with the global stock', () => {
+  /** Normal: a depot (the stock's room), a Townhouse and a warehouse out of its reach. */
+  function normalWorld() {
+    const w = simWorld({ terrain: 'grass', size: 96, supply: 'full', mode: 'normal' });
+    line(w, 2, 30, 90);
+    depotWith(w, {}, { x: 40, y: 24 });
+    const town = townWith(w, {}, { x: 20, y: 29 });
+    const warehouse = warehouseWith(w, {}, { x: 70, y: 29 });
+    return { w, town, warehouse };
+  }
+  const fill = (s: Store, ...goods: string[]) => {
+    for (const id of goods) s.amounts.set(id, s.cap(id));
+  };
+  const full = (w: ReturnType<typeof simWorld>) => {
+    w.notices.refresh({ trains: [], builder: w.builder, power: w.power });
+    return w.notices.list.filter((m) => m.type === 'full');
+  };
+
+  it('tells of a full stock, and points at no tile', () => {
+    const { w } = normalWorld();
+    fill(w.stores.global, 'coal');
+    const [n, ...rest] = full(w);
+    expect(rest).toEqual([]);
+    expect(n.key).toBe('store:global:full');
+    expect(n.text).toBe(STR.notice.storeFull(w.stores.label(w.stores.global), 'Coal'));
+    expect(n.target).toBeNull();
+  });
+
+  it('tells of a full town store and a full warehouse, each on its tile', () => {
+    const { w, town, warehouse } = normalWorld();
+    fill(town, 'coal');
+    fill(warehouse, 'wood');
+    const list = full(w);
+    expect(list.map((n) => n.key).sort()).toEqual(
+      [`store:${town.key}:full`, `store:${warehouse.key}:full`].sort(),
+    );
+    const at = (key: string) => list.find((n) => n.key === `store:${key}:full`)!.target;
+    expect(at(town.key)).toEqual({ kind: 'tile', x: town.anchor.x, y: town.anchor.y });
+    expect(at(warehouse.key)).toEqual({
+      kind: 'tile',
+      x: warehouse.anchor.x,
+      y: warehouse.anchor.y,
+    });
+  });
+
+  it('is one notice for a store however many goods fill it, and none for a store that is not', () => {
+    const { w, town } = normalWorld();
+    expect(full(w)).toEqual([]);
+    fill(w.stores.global, 'coal', 'wood');
+    fill(town, 'coal', 'wood');
+    const list = full(w);
+    expect(list).toHaveLength(2);
+    expect(list.every((n) => n.text.includes('Wood, Coal') || n.text.includes('Coal, Wood'))).toBe(
+      true,
+    );
+  });
+
+  it('tells of nothing for a stock with no room', () => {
+    const w = simWorld({ terrain: 'grass', size: 96, supply: 'full', mode: 'normal' });
+    w.stores.refresh();
+    expect(full(w)).toEqual([]);
   });
 });

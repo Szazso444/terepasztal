@@ -1301,6 +1301,13 @@ describe('the global stock', () => {
     expect(stores.choices().map((s) => s.key)).toEqual(['global']);
   });
 
+  it('lists the stock and the stores beside it as the places that can fill up, the stock first', () => {
+    const { stores, town, warehouse } = normalWorld();
+    const keys = stores.places().map((s) => s.key);
+    expect(keys[0]).toBe('global');
+    expect(keys.slice(1).sort()).toEqual([`town:${town.id}`, `st:${warehouse.id}`].sort());
+  });
+
   it('is named, and is no place to build from', () => {
     const { stores, warehouse, town } = normalWorld();
     expect(stores.label(stores.global)).toBe(STR.stores.global);

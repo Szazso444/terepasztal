@@ -17,9 +17,9 @@ const STOCKPILED = new Set(RESOURCE_IDS);
 
 /**
  * Second row under the top bar: funds first, then the store it shows (a button that steps to the
- * next one) and what that store holds in its groups (`RESOURCE_GROUPS`), each cell a term whose
- * tooltip links the buildings that make and use it. A resource shows once its age has come or it is
- * in stock (`barGroups`); the famine warning ends it.
+ * next one, there only while there is more than one) and what that store holds in its groups
+ * (`RESOURCE_GROUPS`), each cell a term whose tooltip links the buildings that make and use it. A
+ * resource shows once its age has come or it is in stock (`barGroups`); the famine warning ends it.
  */
 export class ResourceBar {
   readonly root = el('div', { id: 'resbar', class: 'strip' });
@@ -145,8 +145,9 @@ export class ResourceBar {
   }
 
   /**
-   * Show `store` (with the grid's power beside it), named `label` on the store button; `totals` is
-   * what every store holds together, for the tooltips.
+   * Show `store` (with the grid's power beside it), named `label` on the store button, which shows
+   * only while there are `choices` stores to step through and more than one; `totals` is what
+   * every store holds together, for the tooltips.
    */
   update(
     store: ResourceStore,
@@ -154,6 +155,7 @@ export class ResourceBar {
     totals: Map<string, number>,
     money: number,
     tier: number,
+    choices: number,
   ) {
     this.store = store;
     this.totals = totals;
@@ -161,6 +163,9 @@ export class ResourceBar {
     this.tier = tier;
     const renamed = this.storeBtn.textContent !== label;
     if (renamed) this.storeBtn.textContent = label;
+    const pick = choices > 1 ? '' : 'none';
+    const picked = this.storeBtn.style.display !== pick;
+    if (picked) this.storeBtn.style.display = pick;
     // the shown cells change only with the age or the chain, or when a stock crosses zero
     let relayout = tier !== this.laidTier || supplyMode() !== this.laidSupply;
     for (const id of this.cells.keys()) {
@@ -176,7 +181,7 @@ export class ResourceBar {
       this.layout(store);
     }
     // a longer value or store name can push the bar over too: a new digit, not every frame
-    let longer = relayout || renamed;
+    let longer = relayout || renamed || picked;
     const stats = this.flows.of(store);
     for (const [id, v] of this.values) {
       if (this.cells.get(id)!.style.display === 'none') continue;

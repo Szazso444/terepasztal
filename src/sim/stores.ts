@@ -717,7 +717,18 @@ export class StoreRegistry {
    * mode has a global stock it alone is.
    */
   choices(): ResourceStore[] {
-    if (hasGlobalStock()) return [this.global];
+    return hasGlobalStock() ? [this.global] : this.placePools();
+  }
+  /**
+   * Every place goods are kept, for what tells the player a place is full (the notices, the
+   * advisor): `choices`, and while the mode has a global stock also the town stores and
+   * warehouses that stand beside it, which fill up and stop the production that feeds them.
+   */
+  places(): ResourceStore[] {
+    return hasGlobalStock() ? [this.global, ...this.placePools()] : this.placePools();
+  }
+  /** One pool for each store that stands somewhere (a network once), in label order. */
+  private placePools(): ResourceStore[] {
     const seen = new Map<string, ResourceStore>();
     for (const s of this.stores.values()) {
       if (!hasPlace(s)) continue;

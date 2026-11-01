@@ -24,6 +24,7 @@ import type { Train } from '../sim/trains';
 import type { Commands } from '../sim/commands';
 import { cargoDef } from '../sim/cargo';
 import { listRulePresets, rules, stageNewGameTuning } from '../sim/rules';
+import { hasGlobalStock } from '../sim/gameMode';
 import { supplyMode, type SupplyMode } from '../sim/supply';
 import {
   SAVE_VERSION,
@@ -737,7 +738,8 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   const townPanel = new TownPanel(d.towns, d.houses, stores);
   townPanel.onGo = (t) => {
     const st = d.towns.station(t);
-    const store = stores.byKey(`town:${t.id}`);
+    // the one stock is on the top bar already; only Hard has a store to show
+    const store = hasGlobalStock() ? undefined : stores.byKey(`town:${t.id}`);
     if (store) stores.selected = stores.poolOf(store);
     if (st) host.returnToRts(st.x, st.y);
   };

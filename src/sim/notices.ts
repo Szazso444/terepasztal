@@ -173,11 +173,12 @@ export class Notices {
         });
       }
     }
-    // a place that keeps goods, full of one or more of them; in Simple mode a whole rail network.
+    // a place that keeps goods (the global stock too), full of one or more of them; in Simple mode
+    // a whole rail network.
     // A works saying so has already told of that place
     const stores = src.builder.stores;
     const fullGoods = new Set<string>();
-    for (const pool of stores.choices()) {
+    for (const pool of stores.places()) {
       const full = RESOURCE_IDS.filter((id) => {
         if (id === 'power' || pool.cap(id) <= 0) return false;
         const good = `${pool.key}|${id}`;
@@ -191,7 +192,11 @@ export class Notices {
           kind: 'warn',
           type: 'full',
           text: STR.notice.storeFull(stores.label(pool), full.map(cargoName).join(', ')),
-          target: { kind: 'tile', x: pool.anchor.x, y: pool.anchor.y },
+          // the global stock stands nowhere
+          target:
+            pool.key === stores.global.key
+              ? null
+              : { kind: 'tile', x: pool.anchor.x, y: pool.anchor.y },
         });
     }
     this.fullGoods = fullGoods;

@@ -153,7 +153,7 @@ import { PowerLines } from './render/powerLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
-import type { Tip } from './ui/advisor';
+import { fullStoreTips, type Tip } from './ui/advisor';
 import { locoFrame, structureFrame } from './art/frames';
 import { DRAWN_FACINGS, mirrorFacing, vehicleSpec } from './sim/body';
 import { Catenary, type SupplyKind } from './sim/catenary';
@@ -2218,15 +2218,8 @@ export class Game implements UiHost {
       tips.push({ key: 'water', kind: 'warn', text: T.noWater });
     if (steam && (this.stores.totals().get('coal') ?? 0) < 10 && !b.buildingHas('kiln'))
       tips.push({ key: 'coal', kind: 'warn', text: T.lowCoal });
-    // the store the player looks at is full of a good
-    const shown = this.stores.selected;
-    if (shown)
-      for (const id of RESOURCE_IDS)
-        if (id !== 'power' && shown.cap(id) > 0 && shown.get(id) >= shown.cap(id) - 1e-6) {
-          const text = T.capFull(id, this.stores.label(shown));
-          tips.push({ key: `cap:${id}`, kind: 'info', text });
-          break;
-        }
+    // a store full of a good
+    tips.push(...fullStoreTips(this.stores));
     const offers = this.contracts.offers.length;
     if (offers > 0 && !this.contracts.active.length)
       tips.push({ key: 'offers', kind: 'info', text: T.offers(offers) });
@@ -2499,6 +2492,7 @@ export class Game implements UiHost {
       this.stores.totals(),
       this.economy.money,
       this.economy.tier,
+      this.stores.choices().length,
     );
     this.hud.setFps(this.settings.showFps ? this.loop.fps : null);
     this.panelRefresh += dt;
