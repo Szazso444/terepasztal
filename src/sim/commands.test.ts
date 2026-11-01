@@ -917,9 +917,9 @@ function keepBooks(c: LedgerCase) {
       else {
         const price = quote(op.id, c.fuelMul, 'buy');
         const most = Math.min(Math.floor(op.n), room);
-        // the largest count the money pays for, counted up one at a time
+        // the largest count the money pays for with some left (a spend never empties the purse)
         let qty = 0;
-        while (qty < most && (qty + 1) * price <= books.money) qty++;
+        while (qty < most && (qty + 1) * price < books.money) qty++;
         if (qty < 1) want = { ok: false, message: STR.roster.noMoney };
         else {
           want = { ok: true };
@@ -962,7 +962,7 @@ function keepBooks(c: LedgerCase) {
       if (!def || !owned) want = { ok: false, message: STR.fleet.locoUnavailable };
       else if (books.fitted[op.item] || def.inCab)
         want = { ok: false, message: STR.roster.alreadyFitted };
-      else if (books.money < rules.inCabCost) want = { ok: false, message: STR.roster.noMoney };
+      else if (books.money <= rules.inCabCost) want = { ok: false, message: STR.roster.noMoney };
       else {
         want = { ok: true };
         books.money -= rules.inCabCost;

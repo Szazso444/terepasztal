@@ -130,6 +130,35 @@ describe('TradeDesk and its store', () => {
     expect(b.get('food')).toBe(b.cap('food'));
   });
 
+  /** A desk with one standing deal to buy n wood a cycle, settled once with the given money in hand. */
+  function settleWood(n: number, money: number) {
+    const { stores, b, trade, economy } = desk();
+    trade.set('food', 0);
+    trade.set('wood', n);
+    economy.money = money;
+    trade.tick(1, stores, economy);
+    trade.tick(1 + trade.cycleSeconds(), stores, economy);
+    return { stock: b, economy, trade };
+  }
+
+  it('gives no goods for a deal the money cannot pay', () => {
+    const price = new TradeDesk().buyPrice('wood');
+    const { stock, economy } = settleWood(1, price);
+    expect(stock.get('wood')).toBe(0);
+    expect(economy.money).toBe(price);
+  });
+
+  it('buys the units the money pays for and leaves some of it, a deal never emptying the purse', () => {
+    const price = new TradeDesk().buyPrice('wood');
+    const less = settleWood(5, 2.5 * price);
+    expect(less.stock.get('wood')).toBe(2);
+    expect(less.economy.money).toBeGreaterThan(0);
+    // 3 units would take exactly all of it
+    const exact = settleWood(5, 3 * price);
+    expect(exact.stock.get('wood')).toBe(2);
+    expect(exact.economy.money).toBeGreaterThan(0);
+  });
+
   it('keeps its store through a save, and an old desk has none', () => {
     const trade = new TradeDesk();
     trade.set('coal', -5);

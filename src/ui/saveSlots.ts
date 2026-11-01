@@ -114,15 +114,17 @@ export interface ReplaceSituation {
   titleOverGame: boolean;
   /** the stored game exists and can be read; a damaged file does not count */
   stored: boolean;
+  /** the game in play has gone bankrupt: it is over, and nothing of it is saved or asked about */
+  bankrupt?: boolean;
 }
 
 /**
  * Is a game being played: in play mode, under the pause menu or under a title screen opened over
  * it. Not at the title screen at boot (the game under it is the stored one or a world not yet
- * played) and not in the editor.
+ * played), not in the editor and not once it has gone bankrupt.
  */
 export function gameBeingPlayed(s: ReplaceSituation): boolean {
-  return s.mode === 'play' && (!s.titleShown || s.titleOverGame);
+  return s.mode === 'play' && !s.bankrupt && (!s.titleShown || s.titleOverGame);
 }
 
 /**
@@ -212,10 +214,11 @@ export interface SavedTab {
 
 /**
  * Why saving is off where the player stands, null where it is on: the level editor has no game to
- * save, and the title at boot has none yet.
+ * save, the title at boot has none yet, and a bankrupt game is over.
  */
 export function saveOffReason(s: ReplaceSituation): string | null {
   if (canSaveHere(s)) return null;
+  if (s.bankrupt && s.mode === 'play') return STR.savedGames.saveOffBankrupt;
   return s.mode === 'editor' ? STR.savedGames.saveOffEditor : STR.savedGames.saveOff;
 }
 

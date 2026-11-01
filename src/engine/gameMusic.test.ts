@@ -79,7 +79,8 @@ function standIn(Game: { prototype: object }, paused: boolean) {
     mode: 'play',
     menuPausedSpeed: 3,
     clock: { setSpeed },
-  }) as { paused: boolean; resumeGame(): void };
+    economy: { bankrupt: false },
+  }) as { paused: boolean; resumeGame(): void; economy: { bankrupt: boolean } };
   return { game, setSpeed };
 }
 
@@ -93,6 +94,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
   FakeAudio.made = [];
+});
+
+describe('Game.resumeGame and a bankrupt game', () => {
+  it('leaves the clock stopped: nothing a menu does runs a game that is over', async () => {
+    const { Game } = await rig();
+    const { game, setSpeed } = standIn(Game, true);
+    game.economy.bankrupt = true;
+    game.resumeGame();
+    expect(game.paused).toBe(true);
+    expect(setSpeed).not.toHaveBeenCalled();
+  });
 });
 
 describe('Game.resumeGame and the held music', () => {

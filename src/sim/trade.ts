@@ -198,10 +198,13 @@ export class TradeDesk {
       if (n > 0) {
         const room = Math.max(0, stock.cap(r) - stock.get(r));
         const price = this.buyPrice(r);
-        const affordable = Math.floor(economy.money / Math.max(0.01, price));
+        let affordable = Math.floor(economy.money / Math.max(0.01, price));
+        // the money must stay above 0: paying for the last unit would end the game
+        if (affordable * price >= economy.money) affordable--;
         const qty = Math.floor(Math.min(n, room, affordable));
         if (qty <= 0) continue;
-        economy.spend(qty * price);
+        // goods come only for money taken
+        if (!economy.spend(qty * price)) continue;
         stock.add(r, qty);
         out.push({ resource: r, units: qty, money: -qty * price });
       } else {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STR } from '../strings';
+import { fmtMoney } from './numberFormat';
 import type { Settings, SlotMeta } from '../sim/save';
 import type { LevelData } from '../world/level';
 import { ScreenFrame, ScreenManager, type Screen } from './modal';
@@ -8,6 +9,7 @@ import { SettingsScreen, type SettingsActions } from './settingsScreen';
 import { numberField, slider, textField, type ConfirmOptions } from './kit';
 import { LevelsScreen, type LevelsActions } from './levelsScreen';
 import { MainMenu, PauseMenu, type MainMenuActions, type PauseMenuActions } from './menu';
+import { BankruptScreen, type BankruptActions } from './bankruptScreen';
 import { NewGameScreen } from './newGameScreen';
 import { SavedGamesScreen, type SavedGamesActions } from './savedGamesScreen';
 import type { ReplaceSituation } from './saveSlots';
@@ -890,6 +892,57 @@ describe('the title screen', () => {
     } as unknown as PauseMenuActions);
     menu.show({ testing: false, editor: false });
     expect(fake(page.activeElement).text()).toContain(STR.menu.resume);
+  });
+});
+
+describe('the bankruptcy screen', () => {
+  function bankrupt(testing = false) {
+    const actions = { loadGame: vi.fn(), mainMenu: vi.fn(), backToEditor: vi.fn() };
+    const screen = new BankruptScreen(actions as BankruptActions);
+    screen.show({ day: 12, earned: 4500, testing });
+    const root = fake(screen.root);
+    return { screen, actions, root };
+  }
+
+  it('says Bankrupt, the day and the money earned, and has no × to leave by', () => {
+    const { root } = bankrupt();
+    expect(root.text()).toContain(STR.bankrupt.title);
+    expect(root.text()).toContain('12');
+    expect(root.text()).toContain(fmtMoney(4500));
+    expect(root.find('k-x')?.style.display).toBe('none');
+  });
+
+  it('offers Load game and Main menu, and Back to editor only in a play-test', () => {
+    const plain = bankrupt().root;
+    expect(() => plain.button(STR.menu.loadGame)).not.toThrow();
+    expect(() => plain.button(STR.menu.mainMenu)).not.toThrow();
+    expect(() => plain.button(STR.menu.backToEditor)).toThrow();
+    const test = bankrupt(true).root;
+    expect(() => test.button(STR.menu.backToEditor)).not.toThrow();
+  });
+
+  it('runs each button once, and starts on Load game', () => {
+    const { actions, root } = bankrupt(true);
+    expect(fake(page.activeElement).text()).toContain(STR.menu.loadGame);
+    root.button(STR.menu.loadGame).fire('click');
+    root.button(STR.menu.mainMenu).fire('click');
+    root.button(STR.menu.backToEditor).fire('click');
+    expect(actions.loadGame).toHaveBeenCalledTimes(1);
+    expect(actions.mainMenu).toHaveBeenCalledTimes(1);
+    expect(actions.backToEditor).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not closed by a click beside it or by the Escape key, and hides behind a screen over it', () => {
+    const { screen, root } = bankrupt();
+    root.fire('mousedown');
+    root.fire('keydown', 'Escape', 'Escape');
+    expect(screen.visible).toBe(true);
+    expect(root.style.display).toBe('flex');
+    screen.setCovered(true);
+    expect(root.style.visibility).toBe('hidden');
+    screen.setCovered(false);
+    expect(root.style.visibility).toBe('');
+    expect(screen.visible).toBe(true);
   });
 });
 

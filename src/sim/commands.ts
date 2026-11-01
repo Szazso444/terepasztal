@@ -237,11 +237,12 @@ export class Commands {
     const { buy } = this.trade.spotQuote(cargoId);
     let qty = Math.min(want, room, buy > 0 ? Math.floor(this.economy.money / buy) : Infinity);
     // the division may round up past what the money covers
-    if (qty >= 1 && qty * buy > this.economy.money) qty--;
+    if (qty >= 1 && qty * buy >= this.economy.money) qty--;
     // checked first: a refused spend would also post the economy's own warning (money below
     // zero refuses even goods quoted at nothing)
     if (!(qty >= 1) || !this.economy.canAfford(qty * buy)) return refuse(STR.roster.noMoney);
-    this.economy.spend(qty * buy);
+    // goods come only for money taken
+    if (!this.economy.spend(qty * buy)) return refuse(STR.roster.noMoney);
     store.add(cargoId, qty);
     return done();
   }

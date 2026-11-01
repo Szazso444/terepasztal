@@ -47,7 +47,7 @@ export interface TradeState {
  */
 export function tradeOff(kind: TradeKind, s: TradeState): OffReason | null {
   if (!s.hasStore) return 'noStore';
-  if (kind === 'buy') return s.money < s.price ? 'noMoney' : null;
+  if (kind === 'buy') return s.money <= s.price ? 'noMoney' : null;
   return s.have < 1 ? 'nothing' : null;
 }
 

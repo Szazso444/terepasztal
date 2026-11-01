@@ -1518,6 +1518,7 @@ export const HU: Strings = {
     load: 'Betöltés',
     saveOff: 'Még nem folyik játék: folytasd vagy kezdj újat, utána menthetsz.',
     saveOffEditor: 'A pályaszerkesztőben nincs menthető játék: a pályát a saját panelján mentsd.',
+    saveOffBankrupt: 'A játék véget ért, ezért nem mentünk: az utolsó mentés változatlan marad.',
     saveAsWell: 'Mentés másként',
     nameField: 'Mentés neve',
     nameHint:
@@ -1565,6 +1566,13 @@ export const HU: Strings = {
     startAsksOver:
       'Elindítja az új játékot; lecseréli a folyamatban lévő játékot, ezért előbb rákérdez',
     chain: 'Termelési lánc',
+  },
+  bankrupt: {
+    title: 'Csőd',
+    lead: 'Elfogyott a pénz, a játék véget ért.',
+    day: 'Elért nap',
+    earned: 'Összes bevétel',
+    note: 'Az utolsó mentés megmaradt: töltsd be, vagy menj vissza a főmenübe.',
   },
   menu: {
     tagline: 'Sínek, szerződések és a húzás szerencséje',

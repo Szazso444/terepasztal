@@ -1703,6 +1703,7 @@ const EN = {
     load: 'Load',
     saveOff: 'No game is being played yet: Continue or start a new game, then save.',
     saveOffEditor: 'The level editor has no game to save: save the level from its own panel.',
+    saveOffBankrupt: 'The game is over, so nothing is saved: the last save stays as it is.',
     saveAsWell: 'Save as',
     nameField: 'Save name',
     nameHint:
@@ -1749,6 +1750,14 @@ const EN = {
     startAsks: 'Start the new game; it replaces the saved game, so it asks first',
     startAsksOver: 'Start the new game; it replaces the game in progress, so it asks first',
     chain: 'Production chain',
+  },
+  /** The screen money reaching 0 ends the game with. */
+  bankrupt: {
+    title: 'Bankrupt',
+    lead: 'The money has run out, and the game is over.',
+    day: 'Day reached',
+    earned: 'Earned in all',
+    note: 'The last save is still kept: load it, or go back to the main menu.',
   },
   menu: {
     tagline: 'Rails, contracts and the luck of the draw',

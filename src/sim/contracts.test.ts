@@ -213,6 +213,24 @@ describe('contracts and the land the player owns', () => {
     expect(board.active.length).toBe(board.limit());
   });
 
+  it('goes bankrupt when a cancelled or failed contract fine takes the last of the money', () => {
+    for (const how of ['cancel', 'fail'] as const) {
+      const { builder, economy } = world();
+      const board = new ContractBoard(new Rng(SEED), builder, economy);
+      const [a] = draw(board, 1, true) as Contract[];
+      expect(board.accept(a, NOW)).toBe(true);
+      const fine = how === 'cancel' ? board.cancelFine(a) : board.failFine(a);
+      expect(fine, how).toBeGreaterThan(0);
+      economy.money = fine;
+      const hit = vi.fn();
+      economy.onBankrupt = hit;
+      if (how === 'cancel') board.cancel(a);
+      else board.tick(a.expires);
+      expect(hit, how).toHaveBeenCalledTimes(1);
+      expect(economy.bankrupt, how).toBe(true);
+    }
+  });
+
   it('takes on no more than the land supports with every rarity on auto-accept', () => {
     for (const owned of OWNED) {
       resetStationIds(1);

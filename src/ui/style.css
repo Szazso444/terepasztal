@@ -2561,7 +2561,8 @@ body.editor #train-panel {
 #modal-root {
   z-index: 70;
 }
-#pause-root {
+#pause-root,
+#bankrupt-root {
   background: var(--scrim);
 }
 

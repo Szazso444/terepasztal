@@ -432,7 +432,7 @@ export class Game implements UiHost {
   ui!: PlayUi;
   /** What the panels change trains, stations, signals, trade and pulls through; one per game. */
   commands!: Commands;
-  /** The title or the pause menu is up. */
+  /** The title, the pause menu or the bankruptcy screen is up. */
   get menuOpen() {
     return this.ui.menuOpen;
   }
@@ -650,7 +650,8 @@ export class Game implements UiHost {
     // the title screen holds the music back; closing a menu lets it start, or the boot does
     if (begin) begin();
     else audio.startMusic();
-    if (!this.paused) return;
+    // a bankrupt game stays stopped
+    if (!this.paused || this.economy.bankrupt) return;
     this.paused = false;
     if (this.mode === 'play') this.clock.setSpeed(this.menuPausedSpeed);
   }
@@ -688,6 +689,7 @@ export class Game implements UiHost {
    * game holds a broken number (`writeSlot`), and the toast says which.
    */
   saveSlot(name: string) {
+    if (this.economy.bankrupt) return false;
     const out = this.storeSnapshot(this.snapshot(), (s) => writeSlot(name, s));
     this.brokenNumberWarning.note(out.kind);
     this.storageRefusalWarning.note(out.kind);
@@ -1028,6 +1030,7 @@ export class Game implements UiHost {
     validateBanners();
     this.economy.onMessage = (m, k) => this.toasts.push(m, k);
     this.economy.onAgeUp = (t) => this.onAgeUp(t);
+    this.economy.onBankrupt = () => this.ui.showBankrupt();
     this.inventory.seedStarter(0);
     this.fleet = new Fleet(this.track, this.builder, this.map, this.inventory, this.economy);
     this.fleet.powered = (x, y) => this.catenary.isLive(x, y);
@@ -1338,9 +1341,11 @@ export class Game implements UiHost {
   /**
    * Write the game as Continue loads it, saying nothing and feeding no latch: what became of the
    * write, or null when nothing is written now (a reload into a stored save; a write the player
-   * did not ask for after a loop error).
+   * did not ask for after a loop error; any write once the game has gone bankrupt).
    */
   private writeGame(implicit: boolean): SaveOutcome | null {
+    // a bankrupt game is over: the stored game stays the last good one
+    if (this.economy.bankrupt) return null;
     if (this.keepStoredSave) return null;
     if (!this.autosavePause.allows(implicit ? 'implicit' : 'manual')) return null;
     const snap = this.snapshot();
@@ -1977,7 +1982,8 @@ export class Game implements UiHost {
   }
   /** Buy a revealed, unowned chunk. Returns true when the purchase went through. */
   buyChunk(i: number, confirmed = false) {
-    if (this.regions.unlocked[i] || !this.regions.isRevealed(i)) return false;
+    if (this.economy.bankrupt || this.regions.unlocked[i] || !this.regions.isRevealed(i))
+      return false;
     const price = this.regions.price(i);
     if (!this.economy.canAfford(price)) {
       this.toasts.push(STR.overview.cannotAfford(fmtMoney(price)), 'warn');
@@ -1994,7 +2000,8 @@ export class Game implements UiHost {
         });
       return false;
     }
-    this.economy.money -= price;
+    // the player's choice: it never takes the last of the money
+    if (!this.economy.spend(price)) return false;
     this.regions.own(i);
     sfx('tier.up');
     const facts = {

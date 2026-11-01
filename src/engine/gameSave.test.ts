@@ -12,6 +12,7 @@ import { resetTrainIds } from '../sim/trains';
 import { CHUNK_TILES, expandSave, ownsBorderChunk } from '../sim/expand';
 import { unbuildable } from '../sim/build';
 import { Commands } from '../sim/commands';
+import { Economy } from '../sim/economy';
 import type { HistoryStep } from '../sim/history';
 import { INTENT_KEY, type Intent } from '../intent';
 import { bootPlan } from './boot';
@@ -81,6 +82,7 @@ function standIn() {
   let current: SaveGame = base(0);
   Object.assign(host, {
     keepStoredSave: false,
+    economy: { bankrupt: false },
     autosavePause: pause,
     brokenNumberWarning: new BrokenNumberWarning(),
     storageRefusalWarning: new StorageRefusalWarning(),
@@ -349,6 +351,31 @@ describe('Game.save and Game.saveSlot', () => {
   });
 });
 
+describe('a bankrupt game', () => {
+  it('stores nothing, for a save the player asked for, an autosave and the one on leaving, and says nothing', () => {
+    const g = standIn();
+    (g.host.economy as { bankrupt: boolean }).bankrupt = true;
+    g.take(base(1));
+    expect(g.game.save(false)).toBe(false);
+    expect(g.game.save(true)).toBe(false);
+    expect(g.game.saveSlot('Line one')).toBe(false);
+    expect(g.toasts).toEqual([]);
+    expect(store.items.size).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('leaves the stored game as it was', () => {
+    const g = standIn();
+    g.take(base(1));
+    expect(g.game.save(true)).toBe(true);
+    const stored = store.items.get(SAVE_KEY);
+    (g.host.economy as { bankrupt: boolean }).bankrupt = true;
+    g.take(base(2));
+    expect(g.game.save(false)).toBe(false);
+    expect(store.items.get(SAVE_KEY)).toBe(stored);
+  });
+});
+
 // ------------------------------------------------------------------ reloads into a stored save
 
 describe('Game.loadSlot, Game.loadSave and Game.importSave', () => {
@@ -429,12 +456,8 @@ describe('Game.buyChunk', () => {
     const size = over.size ?? 160;
     const map = over.map ?? emptyMap(1, size, size);
     const regions = new RegionState(map, 0);
-    const economy = {
-      money: MONEY,
-      canAfford(price: number) {
-        return this.money >= price;
-      },
-    };
+    const economy = new Economy();
+    economy.money = MONEY;
     Object.assign(g.host, {
       regions,
       economy,

@@ -756,7 +756,7 @@ export class Fleet {
       builder: this.builder,
       map: this.map,
       onDelivery: (e: DeliveryEvent) => this.onDelivery?.(e) ?? 0,
-      spend: (v: number) => (this.economy.money -= v),
+      spend: (v: number) => this.economy.charge(v),
       earn: (v: number) => this.economy.earn(v),
       occupied: (x, y, self) => this.occupied(x, y, self),
       occupants: (x, y) => this.occ.get(y * this.map.w + x) ?? [],

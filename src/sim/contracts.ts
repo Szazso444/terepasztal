@@ -262,7 +262,7 @@ export class ContractBoard {
   cancel(c: Contract) {
     if (c.status !== 'active') return false;
     c.status = 'cancelled';
-    this.economy.money -= this.cancelFine(c);
+    this.economy.charge(this.cancelFine(c));
     this.onEvent?.({ kind: 'cancelled', contract: c });
     return true;
   }
@@ -305,7 +305,7 @@ export class ContractBoard {
   private fail(c: Contract) {
     c.status = 'failed';
     this.stats.failed++;
-    this.economy.money -= this.failFine(c);
+    this.economy.charge(this.failFine(c));
     this.onEvent?.({ kind: 'failed', contract: c });
   }
 
