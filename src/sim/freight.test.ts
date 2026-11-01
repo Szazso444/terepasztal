@@ -10,15 +10,24 @@ import { Economy } from './economy';
 import { Station, resetStationIds } from './stations';
 import { StoreRegistry } from './stores';
 import { TownRegistry } from './towns';
-import { Train, DYNAMIC_MODES, defaultStop, resetTrainIds, type WagonSlot } from './trains';
+import {
+  Train,
+  DYNAMIC_MODES,
+  defaultStop,
+  resetTrainIds,
+  type TickCtx,
+  type WagonSlot,
+} from './trains';
 import { Fleet } from './fleet';
 import { rules, DEFAULT_RULES } from './rules';
+import { setGameMode } from './gameMode';
 import { setSupplyMode, DEFAULT_SUPPLY } from './supply';
 import { Inventory } from '../gacha/inventory';
 import { locoDef, wagonDef } from '../gacha/items';
 import { STR } from '../strings';
 import { forAll } from '../testing/property';
-import { storeWith } from '../testing/storeFixtures';
+import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
+import { storeWith, townWith } from '../testing/storeFixtures';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
@@ -26,7 +35,8 @@ vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 // train ranks the producers that keep their own pile by how full they are; a store (a depot, a
 // warehouse, a Townhouse) is never a pickup, only where loads go: the nearest one with room that
 // they did not come from (the town stores, final review C1); a loaded train tops up at producers
-// only; and a train never takes out of a store what it put into it.
+// only; and a train never takes out of a store what it put into it. While the mode has a global
+// stock a town's and a warehouse's goods are a pickup too, but only for a depot (the last block).
 
 beforeEach(() => {
   Object.assign(rules, DEFAULT_RULES);
@@ -1232,4 +1242,264 @@ describe('what a freight train takes on at the stations it serves', () => {
       expect(aboard(t).size, 'and the train empty').toBe(0);
     },
   );
+});
+
+// ------------------------------------------------------------------ up to the depots
+
+describe('freight on a game with a global stock', () => {
+  const flatbed = (): WagonSlot => ({ ...empty(), def: wagonDef('flatbed') });
+  /** A flatbed of wood taken at `origin`. */
+  const woodFrom = (origin: Station, amount = 18): WagonSlot => ({
+    ...flatbed(),
+    cargo: 'wood',
+    amount,
+    origin: origin.id,
+  });
+  /** A train of two flatbeds at column `x`, empty unless `wagons` are given. */
+  const flatbeds = (w: World, x: number, wagons = [flatbed(), flatbed()]) => train(w, x, wagons);
+
+  /** A Normal game on grass. */
+  const normalGame = () =>
+    simWorld({ terrain: 'grass', size: SIZE, supply: 'full', mode: 'normal' });
+
+  /**
+   * A Normal game with a depot at the west end of a line along ROW, and on the line a warehouse
+   * outside every town holding `wood` units of wood.
+   */
+  function normal(wood = 200) {
+    const w = normalGame();
+    const depot = station(w, 'depot', 4, ROW);
+    line(w, 6, ROW, SIZE - 3);
+    const warehouse = station(w, 'warehouse', 50, ROW - 1);
+    warehouse.dock!.add('wood', wood);
+    return { w, depot, warehouse, stock: w.stores.global };
+  }
+
+  /** The same warehouse on a line of its own: the depot stands on another. */
+  function cutOff() {
+    const w = normalGame();
+    station(w, 'depot', 4, ROW - 8);
+    line(w, 6, ROW - 8, SIZE - 3);
+    line(w, 2, ROW, SIZE - 3);
+    const warehouse = station(w, 'warehouse', 50, ROW - 1);
+    warehouse.dock!.add('wood', 200);
+    return { w, warehouse };
+  }
+
+  /** Fleet ticks of GDT, `n` of them. */
+  function ticks(w: SimWorld, n: number) {
+    for (let i = 0; i < n; i++) w.fleet.tick(GDT, (w.clock.time += GDT));
+  }
+  /** Fleet ticks of GDT until `done` holds (at most `max`); the ticks run. */
+  function runUntil(w: SimWorld, done: () => boolean, max = 40000) {
+    for (let n = 0; n < max && !done(); n++) ticks(w, 1);
+    expect(done(), `done within ${max} ticks`).toBe(true);
+  }
+  /** Send `t` to `st`, whatever it would pick, and run it there. */
+  function callAt(w: SimWorld, t: Train, st: Station) {
+    t.schedule = [defaultStop(st.id)];
+    expect(t.dispatch(w.track, w.builder, w.map), 'a way there').toBe(true);
+    t.onPathReady((w.fleet as unknown as { ctx(n: number, s: number): TickCtx }).ctx(0, 1));
+    runUntil(w, () => t.atStation === st);
+  }
+
+  describe('an upload pile', () => {
+    it("is a town's or a warehouse's store, never a depot or a producer", () => {
+      const { w, depot, warehouse } = normal();
+      const quarry = station(w, 'quarry', 60, ROW - 1);
+      townWith(w, {}, { x: 80, y: ROW - 1 });
+      const hall = w.builder.stations.find((s) => s.def.id === 'town')!;
+      expect(warehouse.uploadPile).toBe(true);
+      expect(hall.uploadPile).toBe(true);
+      expect(depot.uploadPile).toBe(false);
+      expect(quarry.uploadPile).toBe(false);
+    });
+
+    it('is none on Hard', () => {
+      const { warehouse } = normal();
+      setGameMode('hard');
+      expect(warehouse.uploadPile).toBe(false);
+    });
+  });
+
+  describe('an empty train', () => {
+    it('goes to a store holding goods, and takes them to a depot', () => {
+      const { w, warehouse, stock } = normal();
+      const t = flatbeds(w, 30);
+      expect(w.fleet.chooseNext(t)).toBe(warehouse.id);
+      launch(w, t);
+      runUntil(w, () => stock.get('wood') > 0);
+      expect(warehouse.stored('wood')).toBeLessThan(200);
+    });
+
+    it('moves the goods whole: what the store gives the stock gets', () => {
+      const { w, warehouse, stock } = normal(30);
+      const t = launch(w, flatbeds(w, 30));
+      // a train leaves what is less than a unit
+      runUntil(w, () => stock.get('wood') > 0 && aboard(t).size === 0);
+      expect(stock.get('wood') + warehouse.stored('wood')).toBeCloseTo(30, 6);
+    });
+
+    it('leaves a store alone while no depot has room', () => {
+      const { w, stock } = normal();
+      stock.amounts.set('wood', stock.cap('wood'));
+      expect(w.fleet.chooseNext(flatbeds(w, 30))).toBeNull();
+    });
+
+    it('goes only for goods a depot has room for', () => {
+      const { w, warehouse, stock } = normal();
+      warehouse.dock!.add('stone', 200);
+      stock.amounts.set('wood', stock.cap('wood'));
+      // room for stone only, and flatbeds take wood alone
+      expect(w.fleet.chooseNext(flatbeds(w, 30))).toBeNull();
+      expect(w.fleet.chooseNext(train(w, 34)), 'hoppers take stone').toBe(warehouse.id);
+    });
+
+    it('goes only for what it can haul, however much else the store holds', () => {
+      const { w, warehouse } = normal(1);
+      warehouse.dock!.add('stone', 500);
+      expect(w.fleet.chooseNext(flatbeds(w, 30)), 'one unit of wood is no load').toBeNull();
+    });
+
+    it('leaves a store alone when no depot lies on its rails', () => {
+      const { w } = cutOff();
+      expect(w.fleet.chooseNext(flatbeds(w, 30))).toBeNull();
+    });
+
+    it('leaves stores alone on Hard', () => {
+      const { w, warehouse } = normal();
+      setGameMode('hard');
+      expect(w.fleet.chooseNext(flatbeds(w, 30))).not.toBe(warehouse.id);
+    });
+
+    it("counts a town's Townhouse and warehouse as one pickup", () => {
+      const { w, warehouse } = normal(0);
+      townWith(w, { wood: 200 }, { x: 80, y: ROW - 1 });
+      const hall = w.builder.stations.find((s) => s.def.id === 'town')!;
+      const house = station(w, 'warehouse', 84, ROW - 1);
+      expect(house.dock, 'premise: one dock').toBe(hall.dock);
+      expect(warehouse.dock, 'premise: another dock').not.toBe(hall.dock);
+      const first = launch(w, flatbeds(w, 70));
+      expect(first.state).toBe('moving');
+      const second = flatbeds(w, 60);
+      expect(w.fleet.chooseNext(second), 'the town has its train').toBeNull();
+      warehouse.dock!.add('wood', 200);
+      expect(w.fleet.chooseNext(second), 'a store apart is a pickup of its own').toBe(warehouse.id);
+    });
+  });
+
+  describe('a train holding goods from a store', () => {
+    it('takes them to a depot, past a nearer store', () => {
+      const { w, depot, warehouse } = normal();
+      station(w, 'warehouse', 34, ROW - 1);
+      const t = flatbeds(w, 36, [woodFrom(warehouse), woodFrom(warehouse)]);
+      expect(w.fleet.chooseNext(t)).toBe(depot.id);
+    });
+
+    it('takes them to a depot when one wagon of many holds them', () => {
+      const { w, depot, warehouse } = normal();
+      station(w, 'warehouse', 34, ROW - 1);
+      const lumber = station(w, 'lumber', 60, ROW - 1);
+      const t = flatbeds(w, 36, [woodFrom(lumber), woodFrom(warehouse)]);
+      expect(w.fleet.chooseNext(t)).toBe(depot.id);
+    });
+
+    it('does not top up on the way', () => {
+      const { w, depot, warehouse } = normal();
+      const lumber = station(w, 'lumber', 24, ROW - 1);
+      lumber.storage.set('wood', 40);
+      // half a load, a pile near by and the depot far past it
+      const t = flatbeds(w, 30, [woodFrom(warehouse), flatbed()]);
+      expect(w.fleet.chooseNext(t)).toBe(depot.id);
+    });
+
+    it('waits for room when no depot has any', () => {
+      const { w, warehouse, stock } = normal();
+      station(w, 'warehouse', 34, ROW - 1);
+      stock.amounts.set('wood', stock.cap('wood'));
+      const t = flatbeds(w, 36, [woodFrom(warehouse), woodFrom(warehouse)]);
+      expect(w.fleet.chooseNext(t)).toBeNull();
+    });
+
+    it('waits at the depot if the stock fills on the way, losing nothing', () => {
+      const { w, depot, warehouse, stock } = normal();
+      const t = launch(w, flatbeds(w, 30, [woodFrom(warehouse), woodFrom(warehouse)]));
+      expect(t.schedule[0].stationId).toBe(depot.id);
+      stock.amounts.set('wood', stock.cap('wood'));
+      runUntil(w, () => t.atStation === depot);
+      ticks(w, 2000);
+      expect(aboard(t).get('wood')).toBeCloseTo(36, 6);
+      expect(stock.get('wood')).toBe(stock.cap('wood'));
+      stock.amounts.set('wood', 0);
+      runUntil(w, () => stock.get('wood') >= 36 - 1e-6);
+      expect(aboard(t).get('wood') ?? 0).toBe(0);
+    });
+  });
+
+  describe("a train holding a producer's goods", () => {
+    it('takes them to the nearest store, as before', () => {
+      const { w, warehouse } = normal();
+      const lumber = station(w, 'lumber', 60, ROW - 1);
+      const t = flatbeds(w, 54, [woodFrom(lumber), woodFrom(lumber)]);
+      expect(w.fleet.chooseNext(t)).toBe(warehouse.id);
+    });
+
+    it('takes nothing back out at the stop where it puts them down', () => {
+      const { w, warehouse } = normal(0);
+      const lumber = station(w, 'lumber', 60, ROW - 1);
+      const t = launch(w, flatbeds(w, 54, [woodFrom(lumber), woodFrom(lumber)]));
+      runUntil(w, () => warehouse.stored('wood') >= 36 - 1e-6);
+      ticks(w, 200);
+      expect(aboard(t).get('wood') ?? 0).toBe(0);
+      expect(warehouse.stored('wood')).toBeCloseTo(36, 6);
+    });
+
+    it('carries them on to a depot in the end, with nothing else worth a trip', () => {
+      const { w, warehouse, stock } = normal(0);
+      const lumber = station(w, 'lumber', 60, ROW - 1);
+      const t = launch(w, flatbeds(w, 54, [woodFrom(lumber), woodFrom(lumber)]));
+      runUntil(w, () => stock.get('wood') > 0 && aboard(t).size === 0);
+      expect(stock.get('wood') + warehouse.stored('wood')).toBeCloseTo(36, 6);
+    });
+
+    it('tops nothing up at a store it could not put them down in', () => {
+      rules.warehouseCap = 10;
+      const { w, warehouse } = normal(10);
+      const lumber = station(w, 'lumber', 60, ROW - 1);
+      const t = flatbeds(w, 54, [woodFrom(lumber, 9), woodFrom(lumber)]);
+      callAt(w, t, warehouse);
+      ticks(w, 40);
+      expect(aboard(t).get('wood')).toBeCloseTo(27, 6);
+      expect(warehouse.stored('wood')).toBeCloseTo(10, 6);
+    });
+  });
+
+  describe('a roaming train at a store', () => {
+    it('takes on no good the depots have no room for', () => {
+      const { w, warehouse, stock } = normal();
+      stock.amounts.set('wood', stock.cap('wood'));
+      const t = flatbeds(w, 44);
+      callAt(w, t, warehouse);
+      ticks(w, 100);
+      expect(aboard(t).get('wood') ?? 0).toBe(0);
+      expect(warehouse.stored('wood')).toBe(200);
+    });
+
+    it('takes on nothing with no depot on its rails', () => {
+      const { w, warehouse } = cutOff();
+      const t = flatbeds(w, 44);
+      callAt(w, t, warehouse);
+      ticks(w, 100);
+      expect(aboard(t).get('wood') ?? 0).toBe(0);
+    });
+
+    it('takes on nothing but on a freight run', () => {
+      const { w, warehouse } = normal();
+      const t = flatbeds(w, 44);
+      t.mode = 'contract';
+      callAt(w, t, warehouse);
+      ticks(w, 100);
+      expect(aboard(t).get('wood') ?? 0).toBe(0);
+    });
+  });
 });

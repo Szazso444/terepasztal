@@ -494,6 +494,8 @@ export interface TickCtx {
   reservedBy: (x: number, y: number, self: number) => number;
   /** dynamic routing: the station a train should head for next, or null to keep its schedule */
   chooseNext: (t: Train) => number | null;
+  /** whether a depot the train can get to has room for the cargo (`Fleet.depotTakes`) */
+  depotTakes: (t: Train, cargo: string) => boolean;
   spend: (v: number) => void;
   earn: (v: number) => void;
   /** is a tile occupied by any train other than `self`? */
@@ -2741,18 +2743,20 @@ export class Train {
     }
     if (this.flowTimer >= 90) this.flushFlow(ctx, st);
     // load what the station makes, or its store holds, when a later stop takes it. A roaming
-    // train takes goods on only at a producer's own pile (`pickupPile`): never out of a store,
-    // so what it puts down there stays; a transport train only takes passengers
+    // train takes goods on only at a producer's own pile (`pickupPile`) or, on freight, for a
+    // depot at an upload pile (`uploadPile`), and there not at a stop where it put goods down:
+    // those stay. A transport train only takes passengers
     const job = this.job;
     const roaming = this.dynamic && !job;
+    const upload = roaming && this.mode === 'freight' && st.uploadPile && !this.dropped;
     const produced =
-      roaming && !st.pickupPile
+      roaming && !st.pickupPile && !upload
         ? []
         : st.availableCargo().filter((c) => {
             // at a contract's origin only the contract's cargo comes aboard
             if (job && st.id === job.originId) return c === job.cargo;
             if (this.mode === 'transport') return cargoClass(c) === 'people';
-            return true;
+            return !upload || ctx.depotTakes(this, c);
           });
     // a dynamic train has no fixed route: any other station may take what it loads here; a
     // train on a contract follows the job's two stops
@@ -2860,12 +2864,15 @@ export class Train {
     // otherwise the job's two-stop schedule is in force, its index set by the job bookkeeping
     const program = jobWants !== 'go' && !wasDetour;
     if (program && this.dynamic) {
+      // what it put down in a store it takes up to a depot itself once it has stood idle there:
+      // left standing, a lone train would never bring those goods on
+      const takeUp = wasIdle && !!st?.uploadPile;
       let next = ctx.chooseNext(this);
       if (
         next !== null &&
         st &&
         next === st.id &&
-        (this.dropped || (this.loadedHere < 1 && !wasIdle))
+        ((this.dropped && !takeUp) || (this.loadedHere < 1 && !wasIdle))
       ) {
         // nothing came aboard here, or what the train put down here is what makes the stop
         // worth picking: the pick is stale, look elsewhere for a minute
@@ -2882,6 +2889,7 @@ export class Train {
         this.routeIndex = 0;
         this.atStation = st;
         this.loadedHere = 0;
+        if (takeUp) this.dropped = false;
         if (st.hasFreePlatform()) {
           st.occupants.add(this.id);
           this.setState('loading');

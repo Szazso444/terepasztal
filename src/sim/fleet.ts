@@ -784,6 +784,7 @@ export class Fleet {
         return id === self ? 0 : id;
       },
       chooseNext: (t) => this.chooseNext(t),
+      depotTakes: (t, cargo) => this.depotTakes(t, cargo),
       biomeAt: (x, y) => {
         const d = biomeDef(biomeAt(this.map, x, y));
         return { speedMul: d.speedMul, waterUseMul: d.waterUseMul };
@@ -801,6 +802,25 @@ export class Fleet {
       for (const k of t.pathTileKeys(this.map.w, 8))
         if (!this.reserved.has(k)) this.reserved.set(k, t.id);
     }
+  }
+  /**
+   * Stations with a platform that the rails under the train lead to: a nearer station on a
+   * disconnected line would be picked, found unreachable and leave the train parked in the way.
+   */
+  private stationsOnRails(t: Train) {
+    const ht = t.headTile;
+    const reach = ht ? this.reachableTiles([ht.y * this.map.w + ht.x]) : null;
+    return this.builder.stations.filter((s) => {
+      const plat = this.builder.platformTiles(s);
+      if (!plat.length) return false;
+      return !reach || plat.some((p) => reach.has(p.y * this.map.w + p.x));
+    });
+  }
+  /** Whether a depot the train can get to has room for the cargo, of the stations `on` its rails. */
+  depotTakes(t: Train, cargo: string, on: Station[] = this.stationsOnRails(t)) {
+    return on.some(
+      (s) => s.def.depot && !t.isBadTarget(s.id, this.clockTime) && s.roomFor(cargo) >= DUMP_ROOM,
+    );
   }
   /** Stations dynamic trains are currently heading for. */
   private dynamicTargets(except: number) {
@@ -833,26 +853,21 @@ export class Fleet {
    * Stops chosen on the fly. With cargo aboard: a contract's destination, else a town for
    * passengers, else where the goods go, after a top-up at another producer while room is left
    * and the dump is not nearer. Goods go to the nearest store with room for them (a depot, a
-   * warehouse or a Townhouse) that they did not come from. Empty, a freight train picks the
-   * producer with the biggest load waiting in its own pile (`Station.pickupPile`: never a store,
-   * nor a harvester whose goods go to its town's), weighed against the way there and on to where
-   * it would go, the time since a train last loaded there and how full the station is. Stations
-   * other free-roaming trains are bound for are skipped, and so are stations the tanks could not
-   * reach and leave again.
+   * warehouse or a Townhouse) that they did not come from; goods out of an upload pile
+   * (`Station.uploadPile`) to the nearest depot, with no top-up. Empty, a freight train picks the
+   * station with the biggest load waiting: a producer's own pile (`Station.pickupPile`: never a
+   * store, nor a harvester whose goods go to its town's) or what an upload pile holds and a depot
+   * has room for, a town's goods all counting as surplus, as what it then lacks it draws from the
+   * stock. The load is weighed against the way there and on to where it would go, the time since a
+   * train last loaded there and how full the station is. Stations other free-roaming trains are
+   * bound for are skipped, as are upload piles on a dock they are bound for and stations the tanks
+   * could not reach and leave again.
    */
   chooseNext(t: Train): number | null {
     const head = t.poses[0] ?? { x: 0, y: 0 };
     const dist = (s: Station) => Math.abs(s.cx - head.x) + Math.abs(s.cy - head.y);
     const between = (a: Station, b: Station) => Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy);
-    // only stations the rails under the train actually lead to: a nearer station on a
-    // disconnected line would be picked, found unreachable and leave the train parked in the way
-    const ht = t.headTile;
-    const reach = ht ? this.reachableTiles([ht.y * this.map.w + ht.x]) : null;
-    const withPlat = this.builder.stations.filter((s) => {
-      const plat = this.builder.platformTiles(s);
-      if (!plat.length) return false;
-      return !reach || plat.some((p) => reach.has(p.y * this.map.w + p.x));
-    });
+    const withPlat = this.stationsOnRails(t);
     const stores = withPlat.filter((s) => s.isStore);
     const fuelPoints = withPlat.filter((s) => s.refuelsFuel && s.refuelsWater);
     const range = t.rangeTiles;
@@ -865,23 +880,30 @@ export class Fleet {
       const onward = f ? between(f, s) : 0;
       return (dist(s) + onward) * 1.3 + 4 <= range;
     };
-    // where a load of goods goes: the nearest store with room for some of it (the cap is per
-    // kind), never back to a station it came from (`origins`)
+    // where a load of goods goes: the nearest store (`only` narrows them) with room for some of it
+    // (the cap is per kind), never back to a station it came from (`origins`)
     const origins = new Set(t.wagons.map((w) => w.origin).filter((o): o is number => o !== null));
     const dumpFor = (
       from: { x: number; y: number },
       loadUnits: number,
       cargos: readonly string[],
       not: ReadonlySet<number>,
+      only: (s: Station) => boolean = () => true,
     ) =>
       this.nearest(
         stores.filter(
           (s) =>
-            ok(s) && !not.has(s.id) && cargos.some((c) => s.roomFor(c) >= Math.min(loadUnits, 5)),
+            only(s) &&
+            ok(s) &&
+            !not.has(s.id) &&
+            cargos.some((c) => s.roomFor(c) >= Math.min(loadUnits, DUMP_ROOM)),
         ),
         from,
       );
+    const isDepot = (s: Station) => !!s.def.depot;
     const taken = this.dynamicTargets(t.id);
+    // a Townhouse and a warehouse of one town keep one store: one pickup
+    const takenDocks = new Set([...taken].map((id) => this.builder.stationById(id)?.dock?.key));
     const trainCap = t.wagons.reduce((a, w) => a + w.def.capacity * levelMul(w.level), 0) || 1;
     const loaded = t.wagons.filter((w) => w.cargo && w.amount > 0);
     if (loaded.length) {
@@ -904,11 +926,16 @@ export class Fleet {
         );
       }
       const units = loaded.reduce((a, w) => a + w.amount, 0);
+      // goods that came out of a town's or a warehouse's store go up to a depot, never to another
+      const uploading = loaded.some(
+        (w) => w.origin !== null && this.builder.stationById(w.origin)?.uploadPile,
+      );
       const dump = dumpFor(
         head,
         units,
         loaded.map((w) => w.cargo!),
         origins,
+        uploading ? isDepot : undefined,
       );
       // room left for the kinds already aboard (and empty wagons): top up at another producer
       // before dumping, unless a dump is nearer or lies on the way there. A store is no place to
@@ -922,7 +949,7 @@ export class Fleet {
         else if ([...kinds].some((c) => (w.def.accepts ?? []).includes(c))) room += cap;
       }
       const roomFrac = room / Math.max(1, trainCap);
-      if (roomFrac > 0.15 && spare > 1) {
+      if (!uploading && roomFrac > 0.15 && spare > 1) {
         let best: { s: Station; score: number } | null = null;
         for (const s of withPlat) {
           if (!s.pickupPile || !ok(s) || taken.has(s.id) || !reachable(s)) continue;
@@ -960,12 +987,15 @@ export class Fleet {
         // distance counts at half weight and a town left alone climbs in priority
         score = ((waiting + 0.5) * this.neglect(s.id, now)) / (10 + 0.5 * dist(s));
       } else {
-        // a producer's own pile: a store's goods are never picked up
-        if (!s.pickupPile) continue;
+        // a producer's own pile, or goods of a store for a depot; a store's are no pickup otherwise
+        const upload = s.uploadPile;
+        if (!s.pickupPile && !upload) continue;
+        if (upload && takenDocks.has(s.dock?.key)) continue;
         let haul = 0;
         const spare = Math.max(0, t.power - t.weight);
         for (const c of s.availableCargo()) {
           if (cargoDef(c).class === 'people') continue;
+          if (upload && !this.depotTakes(t, c, withPlat)) continue;
           // what the wagons hold and the engines can pull
           const cap = Math.min(Fleet.capacityFor(t, c), spare / cargoDef(c).weight);
           if (cap < 1) continue;
@@ -973,10 +1003,17 @@ export class Fleet {
           haul = Math.max(haul, Math.min(cap, stored) + 0.25 * stored);
         }
         // a producer that is filling up counts even before the pile is big
-        if (haul > 0 && haul < trainCap * 0.15 && s.productionPerWeek > 0)
+        if (!upload && haul > 0 && haul < trainCap * 0.15 && s.productionPerWeek > 0)
           haul = Math.max(haul, Math.min(trainCap, s.fullest()) + 0.25 * s.fullest());
         if (haul < Math.min(trainCap * 0.15, 8)) continue;
-        const dump = dumpFor({ x: s.cx, y: s.cy }, haul, s.availableCargo(), new Set([s.id]));
+        const dump = dumpFor(
+          { x: s.cx, y: s.cy },
+          haul,
+          s.availableCargo(),
+          new Set([s.id]),
+          upload ? isDepot : undefined,
+        );
+        if (upload && !dump) continue;
         const onward = dump ? between(dump, s) : 0;
         // fuller stations first: a producer near its cap is throwing output away; distance counts
         // at half weight so a full pile far away beats a thin one next door; stations left alone
@@ -1326,6 +1363,8 @@ export class Fleet {
   }
 }
 const MUTUAL_GRACE = 4;
+/** units of room a store needs for a load of at least as many to be taken there */
+const DUMP_ROOM = 5;
 /** tiles a jammed train's head moves before its note no longer says it is jammed */
 const JAM_MOVED = 0.5;
 /** seconds an idle train in another train's way waits before looking again for a way aside */
