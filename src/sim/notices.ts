@@ -15,6 +15,8 @@ export type NoticeTarget =
   | { kind: 'tile'; x: number; y: number }
   /** a junction: centre tile to pan to, contributing tiles to highlight */
   | { kind: 'junction'; id: number; x: number; y: number; tiles: { x: number; y: number }[] }
+  /** no place on the map: the screen of the age that is ready */
+  | { kind: 'age' }
   | null;
 export interface Notice {
   key: string;

@@ -66,8 +66,10 @@ export function ageProgress(s: AgeStatus): number {
 export interface EraView {
   id: string;
   name: string;
-  /** rounded down, so it reads 100 only once the age opens; absent at the last age */
+  /** rounded down, so it reads 100 only once the age is ready; absent at the last age */
   percent?: number;
+  /** the next age waits for the player: the widget shows the button that enters it */
+  ready?: { id: string; name: string };
 }
 
 export function eraView(ages: AgeStatus[], tier: number): EraView {
@@ -75,6 +77,7 @@ export function eraView(ages: AgeStatus[], tier: number): EraView {
   const next = ages[tier + 1];
   const view: EraView = { id: cur?.id ?? '', name: cur ? ageName(cur.id) : String(tier) };
   if (next) view.percent = Math.floor(ageProgress(next) * 100);
+  if (next?.ready) view.ready = { id: next.id, name: ageName(next.id) };
   return view;
 }
 
@@ -121,6 +124,8 @@ export function lockTip(ages: AgeStatus[], tier: number): Block[] {
     bad(STR.ages.unlocksIn(ageName(waits.id))),
     ...(before && !before.unlocked ? [dim(STR.ages.reachFirst(ageName(before.id)))] : []),
     ...goalBlocks(waits.goals),
+    // its goals are met: only the player's step is left
+    ...(waits.ready ? [good(STR.hud.ageReady(tier))] : []),
   ];
 }
 
@@ -233,6 +238,7 @@ export function ageTip(ages: AgeStatus[]): TipDoc {
     const name = ageName(a.id);
     out.push(picture(a.id, agePictureUrl(a.id)));
     if (a.current) out.push(row(name, STR.ages.current, { tone: 'accent' }));
+    else if (a.ready) out.push(row(name, STR.ages.ready, { tone: 'good' }));
     else if (a.unlocked) out.push(row(quiet(name), quiet(STR.ages.reached)));
     else out.push(row(name, quiet(STR.ages.locked)));
     if (a.goals.length) out.push(...goalBlocks(a.goals));

@@ -988,6 +988,7 @@ export class Game implements UiHost {
     this.weather = new Weather(new Rng(this.seed ^ 0x77ea));
     this.economy.onMessage = (m, k) => this.toasts.push(m, k);
     this.economy.onAgeUp = (t) => this.onAgeUp(t);
+    this.economy.onAgeReady = (t) => this.onAgeReady(t);
     this.inventory.seedStarter(0);
     this.fleet = new Fleet(this.track, this.builder, this.map, this.inventory, this.economy);
     this.fleet.powered = (x, y) => this.catenary.isLive(x, y);
@@ -1882,6 +1883,19 @@ export class Game implements UiHost {
     this.notices?.push({ key: `age:${tier}`, kind: 'info', type: 'goal', text, target: null }, 120);
     sfx('tier.up');
     audio.setAge(ageDef(tier).id);
+    // an age that is ready behind this one is found at the next step, not an hour from now
+    this.sim.nextAgeCheck = 0;
+  }
+  /**
+   * The goals of the next age are met: it waits for the player. The Age goal alert says so once,
+   * and its popup opens the screen where the age is entered (the era widget has the button).
+   */
+  private onAgeReady(tier: number) {
+    const text = STR.hud.ageReady(tier);
+    this.notices?.push(
+      { key: `age:ready:${tier}`, kind: 'info', type: 'goal', text, target: { kind: 'age' } },
+      120,
+    );
   }
   /**
    * A station, works or house finished its upgrade: a halo over it, the chime, a toast, and in play
@@ -2039,7 +2053,8 @@ export class Game implements UiHost {
   }
   /** Tile position of a notice's object, or null. */
   private noticePos(n: Notice): { x: number; y: number } | null {
-    if (!n.target) return null;
+    // the age that is ready has no place: its screen opens from the alert (panels.ts)
+    if (!n.target || n.target.kind === 'age') return null;
     if (n.target.kind === 'tile' || n.target.kind === 'junction')
       return { x: n.target.x, y: n.target.y };
     const t = this.fleet.byId(n.target.id);

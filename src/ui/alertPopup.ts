@@ -48,12 +48,16 @@ export class AlertPopup implements Screen {
       this.screens.close();
       if (n) this.look(n);
     };
-    // with no target the frame's own Close is the way out
+    // with no target the frame's own Close is the way out; the age that is ready leads to a screen
     return {
       actions: n?.target
         ? [
             { label: STR.alerts.close, onClick: () => this.screens.close() },
-            { label: STR.alerts.goTo, onClick: goTo, primary: true },
+            {
+              label: n.target.kind === 'age' ? STR.alerts.open : STR.alerts.goTo,
+              onClick: goTo,
+              primary: true,
+            },
           ]
         : [],
     };

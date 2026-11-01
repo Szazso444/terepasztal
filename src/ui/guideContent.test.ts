@@ -194,6 +194,35 @@ describe('what the pages say is what the game does', () => {
     );
   });
 
+  it('says which lines each bridge carries, and that the Trunk Line runs only on a stone bridge', () => {
+    const bridgeTable = () =>
+      blocksOf(page('track'), 'table').find((t) => t.head.includes('Bridge'))!;
+    const bridges = bridgeTable();
+    expect(bridges.head).toEqual(['Bridge', 'Capacity', 'Cost', 'Carries']);
+    const carries = new Map(bridges.rows.map((r) => [plain(r[0]), plain(r[3])]));
+    expect(carries.get('Stone Bridge')).toBe(STR.building.bridgeAll);
+    expect(carries.get('Wooden Bridge')).toContain('Main Line');
+    expect(carries.get('Wooden Bridge')).toContain('not Trunk Line');
+    const text = pageWords(page('track'));
+    expect(text).toContain('trunk line is laid only on the stone bridge');
+    // the data decides it: a wooden bridge that carries every line leaves the sentence out
+    const wood = BUILDING_DEFS.find((b) => b.id === 'bridge_wood')!;
+    const was = wood.bridge!.maxLine;
+    delete wood.bridge!.maxLine;
+    try {
+      expect(pageWords(page('track'))).not.toContain('is laid only on');
+      expect(plain(bridgeTable().rows[0][3])).toBe(STR.building.bridgeAll);
+    } finally {
+      wood.bridge!.maxLine = was;
+    }
+  });
+
+  it('says an age is entered by the player, on the Ages page and the first page', () => {
+    expect(pageWords(page('ages'))).toContain('does not begin by itself');
+    expect(pageWords(page('ages'))).toContain('when you enter it');
+    expect(pageWords(page('first'))).toContain('does not begin by itself');
+  });
+
   it('sends the reader where the signalling level and the shown store are chosen', () => {
     expect(pageWords(page('signals'))).toContain(
       `${STR.topbar.fleet} › ${STR.topbar.signals}`.toLowerCase(),

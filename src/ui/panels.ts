@@ -82,6 +82,7 @@ import { DecorPanel } from './decorPanel';
 import { AlertBar } from './alertBar';
 import { AlertDesk } from './alertDesk';
 import { AlertPopup } from './alertPopup';
+import { AgeScreen } from './ageScreen';
 import { NotificationsScreen } from './notificationsScreen';
 import { Advisor } from './advisor';
 import { BuildInfo } from './buildInfo';
@@ -348,7 +349,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   const season = (): Season => (d.settings.weather ? seasonOf(d.clock.day) : 'spring');
 
   /** progress towards every age: the era widget's, and what the build bar's locks wait for */
-  const ages = () => ageStatus(d.economy.tier, host.ageSnapshot());
+  const ages = () => ageStatus(d.economy.tier, host.ageSnapshot(), d.economy.ageReady);
   const hud = new Hud(d.clock, ages, d.atlas, d.tooltip, audio);
   const depot = new DepotScreen(d.inventory, d.fleet, d.builder, d.atlas, d.namePrompt);
   depot.onFocusTrain = (t) => host.focusTrain(t);
@@ -622,8 +623,22 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   const signalGuide = new SignalGuideScreen(d.settings, () => host.applySettings());
   decorPanel.onSignalGuide = () => d.screens.toggle(signalGuide);
   decorPanel.onSignalBlock = (dec) => host.highlightSignalBlock(dec);
+  // the age that is ready is entered on its own screen: the era button and the Age goal alert open it
+  const ageScreen = new AgeScreen(
+    d.economy,
+    () => host.ageSnapshot(),
+    d.commands,
+    d.screens,
+    (message, kind) => d.toasts.push(message, kind),
+  );
+  const openAge = () => {
+    if (host.mode === 'play' && !menuOpen() && d.economy.ageReady) d.screens.open(ageScreen);
+  };
+  hud.onEnterAge = openAge;
+  /** what a notice points to: a place on the map, or for the age that is ready its screen */
+  const lookAtNotice = (n: Notice) => (n.target?.kind === 'age' ? openAge() : host.focusNotice(n));
   const alertBar = new AlertBar(d.atlas, d.tooltip, d.toasts);
-  alertBar.onLook = (n) => host.focusNotice(n);
+  alertBar.onLook = lookAtNotice;
   const notificationsScreen = new NotificationsScreen(d.settings, d.screens, () =>
     host.saveSettings(),
   );
@@ -634,11 +649,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     clock: d.clock,
     toasts: d.toasts,
     bar: alertBar,
-    popup: new AlertPopup(
-      d.screens,
-      () => !d.namePrompt.open,
-      (n) => host.focusNotice(n),
-    ),
+    popup: new AlertPopup(d.screens, () => !d.namePrompt.open, lookAtNotice),
     // a toast fired under the loading screen would never be read
     live: () => host.mode === 'play' && !menuOpen() && !document.getElementById('loading-screen'),
   });

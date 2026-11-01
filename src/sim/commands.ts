@@ -216,6 +216,15 @@ export class Commands {
     return done();
   }
 
+  // ------------------------------------------------------------ ages
+  /**
+   * Enter the age whose goals are met. An age does not begin by itself (`Economy.checkAge`): the
+   * player's act begins it. Refused when no age is ready; one ready behind it waits its turn.
+   */
+  enterNextAge(): CommandResult {
+    return this.economy.enterNextAge() ? done() : refuse(STR.ages.notReady);
+  }
+
   // ------------------------------------------------------------ spot market
   /**
    * Buy up to `n` units at the spot price into `store`: as many as fit under its cap and the money

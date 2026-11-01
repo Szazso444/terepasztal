@@ -16,7 +16,16 @@ export class Economy {
   tier = 0;
   /** the high-speed rail quest is done: the fast track may be built */
   hsUnlocked = false;
+  /**
+   * The goals of the next age are met and it waits for the player (`enterNextAge`). Worked out
+   * from the goals by `checkAge`, so it is never saved: a load finds it again at its first check.
+   */
+  ageReady = false;
+  /** the first `checkAge` since the economy was made or loaded: it finds what stands and says nothing */
+  private looked = false;
   onAgeUp: ((tier: number) => void) | null = null;
+  /** the next age became ready: `tier` is its index */
+  onAgeReady: ((tier: number) => void) | null = null;
   onMessage: ((msg: string, kind: 'info' | 'warn' | 'good') => void) | null = null;
 
   canAfford(v: number) {
@@ -41,9 +50,26 @@ export class Economy {
   addReputation(_v: number) {
     void _v;
   }
-  /** Move to the next age when its goals are met (called once per in-game hour). */
-  advanceAge(s: AgeSnapshot) {
-    while (this.tier < LAST_AGE && goalsMet(this.tier + 1, s)) this.enterAge(this.tier + 1);
+  /**
+   * Whether the next age is ready (called once per in-game hour, and at once after an age begins).
+   * The age does not begin by itself: the player enters it (`enterNextAge`). Once ready it stays
+   * ready until then, and `onAgeReady` says so once, when it becomes ready, except at the first
+   * check after a load, which only finds what the goals say. Ages that are ready in a row come
+   * one at a time: the next is looked at after the player enters this one.
+   */
+  checkAge(s: AgeSnapshot) {
+    const first = !this.looked;
+    this.looked = true;
+    const next = this.tier + 1;
+    if (this.ageReady || next > LAST_AGE || !goalsMet(next, s)) return;
+    this.ageReady = true;
+    if (!first) this.onAgeReady?.(next);
+  }
+  /** Enter the age that is ready; false, changing nothing, when none is. */
+  enterNextAge(): boolean {
+    if (!this.ageReady) return false;
+    this.enterAge(this.tier + 1);
+    return true;
   }
   /** Jump straight to an age (level start blocks); fires the unlock hook for each age passed. */
   setAge(tier: number) {
@@ -52,6 +78,8 @@ export class Economy {
   }
   private enterAge(tier: number) {
     this.tier = tier;
+    // the age that was ready is this one; the next is found by the next check
+    this.ageReady = false;
     this.onAgeUp?.(tier);
   }
   toJSON() {
@@ -67,5 +95,8 @@ export class Economy {
     this.earned = j.earned ?? 0;
     this.tier = Math.max(0, Math.min(LAST_AGE, j.tier ?? 0));
     this.hsUnlocked = j.hsUnlocked ?? false;
+    // being ready follows from the goals: the first check after the load works it out again
+    this.ageReady = false;
+    this.looked = false;
   }
 }

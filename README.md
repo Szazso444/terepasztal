@@ -53,11 +53,15 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 - **Towns**: a Town Station (25 tiles from any other) with a Townhouse and a Warehouse within seven
   tiles founds a town; name it when placing (rename any time). Stations inside carry the town's
   name, the overview colours its reach and the left-hand panel lists population, output and use.
-- **Ages**: every game starts in the **Steam Age**. The **Diesel Age** begins once you own three
-  depots and the population reaches 1000; the **Electric Age** once $250,000 has been earned in
-  total (goals in `src/data/ages.json`, checked every in-game hour). Each age unlocks its works,
-  stations, station levels and contract templates; the top bar shows the current age and hovering
-  it lists the goals with progress bars.
+- **Ages**: every game starts in the **Steam Age**. The next age is ready once its goals are met
+  (in `src/data/ages.json`, checked every in-game hour): the **Diesel Age** at 100 residents or nine
+  owned chunks, the **Electric Age** once $100,000 has been earned in total, and so on. A ready age
+  does not begin by itself: a button beside the date ("Enter the Diesel Age") opens a screen with
+  its picture and what it brings, and you enter it there. Each age unlocks its works, stations,
+  station levels and contract templates; the top bar shows the current age and hovering it lists
+  the goals with progress bars.
+- **Bridges**: a wooden bridge carries the Narrow Gauge, Branch and Main Line; the Trunk Line runs
+  only on a stone bridge (`maxLine` of the bridge in `src/data/buildings.json`).
 - **Works**: Charcoal Kiln (wood → coal), Stone Grinder (stone → iron), Oil Refinery
   (coal + water → oil), Power Plant (coal or oil + wood + water → power). The Market (`K`) buys
   and sells any resource for money; fuel prices (oil, diesel, crude) wander up to ±40 % on a slow

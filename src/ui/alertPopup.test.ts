@@ -100,4 +100,37 @@ describe('AlertPopup', () => {
     popup.pump();
     expect(screens.current).toBeNull();
   });
+
+  it('closes on its own when it has nowhere to go', () => {
+    popup.show(goal('a'));
+    popup.pump();
+    expect(popup.frameFooter().actions).toEqual([]);
+  });
+
+  it('offers the screen of the age that is ready, as Open, and goes there on its close', () => {
+    const looked: Notice[] = [];
+    popup = new AlertPopup(
+      screens as unknown as ScreenManager,
+      () => free,
+      (n) => looked.push(n),
+    );
+    const ready: Notice = { ...goal('age:ready:1'), target: { kind: 'age' } };
+    popup.show(ready);
+    popup.pump();
+    const [later, open] = popup.frameFooter().actions!;
+    expect(open).toMatchObject({ label: STR.alerts.open, primary: true });
+    expect(later.label).toBe(STR.alerts.close);
+    open.onClick();
+    expect(screens.current).toBeNull();
+    expect(looked).toEqual([ready]);
+  });
+
+  it('keeps Go to for a place on the map', () => {
+    popup.show({ ...goal('a'), target: { kind: 'tile', x: 1, y: 2 } });
+    popup.pump();
+    expect(popup.frameFooter().actions!.map((x) => x.label)).toEqual([
+      STR.alerts.close,
+      STR.alerts.goTo,
+    ]);
+  });
 });

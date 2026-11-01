@@ -285,7 +285,12 @@ export interface StationDef {
   doors?: DoorDef[];
 }
 export interface BuildingDef {
-  bridge?: { material: 'wood' | 'stone'; capacity: number };
+  /**
+   * A bridge platform. `maxLine` is the heaviest line of the standard network it carries, by its
+   * `TrackClass` id (`branch`, `main` or `trunk`): a heavier line cannot be laid on it. Missing,
+   * it carries every line, and the lines of the other networks are not limited by it.
+   */
+  bridge?: { material: 'wood' | 'stone'; capacity: number; maxLine?: string };
   id: string;
   name: string;
   flavor: string;
@@ -925,6 +930,8 @@ const CHECKS: Record<ContentKey, Check> = {
       if (!isCost(bd.cost)) out.push(`building ${bd.id}: cost must be a resource map`);
       for (const p of spanProblems(bd)) out.push(`building ${bd.id}: ${p}`);
       for (const p of doorProblems(bd)) out.push(`building ${bd.id}: ${p}`);
+      if (bd.bridge?.maxLine !== undefined && typeof bd.bridge.maxLine !== 'string')
+        out.push(`building ${bd.id}: bridge maxLine must be a line id`);
       const r: unknown = bd.recipe;
       if (!isObj(r) || !isObj(r.in) || !isObj(r.out)) {
         out.push(`building ${bd.id}: recipe needs in and out`);

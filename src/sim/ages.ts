@@ -1,7 +1,9 @@
 /**
  * Ages. The game moves through six ages: Steam, Diesel, Electric, Nuclear, Magnetic and Hyper;
- * each age unlocks when every goal listed for it in `src/data/ages.json` is met. A goal is a live
- * number to reach (`{ kind, target }`) or a group of alternatives (`{ anyOf: [goal, ...] }`), met
+ * each age is ready when every goal listed for it in `src/data/ages.json` is met, and begins when
+ * the player enters it (`Commands.enterNextAge`; `Economy.checkAge` only says it is ready). A goal
+ * is a live number to reach (`{ kind, target }`) or a group of alternatives
+ * (`{ anyOf: [goal, ...] }`), met
  * once any one of them is. `ages.json` is not a content-editor table; `ageProblems` checks its
  * shape. `economy.tier` holds the index of the current age (0 steam, 1 diesel, 2 electric,
  * 3 nuclear, 4 magnetic, 5 hyper) and gates works, stations, decor and contract templates through
@@ -58,6 +60,8 @@ export interface AgeStatus {
   unlocked: boolean;
   /** the one the player is in */
   current: boolean;
+  /** the next age, its goals met: it waits for the player to enter it (`Economy.ageReady`) */
+  ready?: boolean;
   goals: GoalStatus[];
 }
 
@@ -92,13 +96,15 @@ function goalStatus(g: AgeGoal, s: AgeSnapshot): GoalStatus {
 /**
  * Progress of every age against the snapshot, for the HUD. The goals are flat, in the order
  * `ages.json` lists them; the alternatives of a group follow one another and carry `anyOf`.
+ * `ready` says the next age waits for the player (`Economy.ageReady`).
  */
-export function ageStatus(tier: number, s: AgeSnapshot): AgeStatus[] {
+export function ageStatus(tier: number, s: AgeSnapshot, ready = false): AgeStatus[] {
   return AGE_DEFS.map((a, i) => ({
     index: i,
     id: a.id,
     unlocked: i <= tier,
     current: i === tier,
+    ...(ready && i === tier + 1 ? { ready: true } : {}),
     goals: a.goals.flatMap((e, j) =>
       'anyOf' in e ? e.anyOf.map((g) => ({ ...goalStatus(g, s), anyOf: j })) : [goalStatus(e, s)],
     ),

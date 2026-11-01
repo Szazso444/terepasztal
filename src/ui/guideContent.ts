@@ -8,7 +8,12 @@ import { content, type Cost } from '../data/content';
 import { CRAFT_CONFIG, CRAFT_TIERS } from '../gacha/crafting';
 import { LEVEL_CAP, STAT_PER_LEVEL } from '../gacha/items';
 import { AGE_DEFS, RAIL_AGES, type GoalKind } from '../sim/ages';
-import { BRIDGE_SLOW_FACTOR, BRIDGE_SLOW_SHARE } from '../sim/bridges';
+import {
+  BRIDGE_SLOW_FACTOR,
+  BRIDGE_SLOW_SHARE,
+  bridgeCarries,
+  bridgesCarrying,
+} from '../sim/bridges';
 import { Builder, DECOR_DEFS } from '../sim/build';
 import { BUILDING_DEFS, buildingRate, buildingRecipe, worksUpgradeMax } from '../sim/buildings';
 import { CARGO } from '../sim/cargo';
@@ -51,7 +56,7 @@ import type { IconName } from './kit';
 import { CATEGORY_KEYS, KEYMAP, screenKey, type KeyAction, type KeyContext } from './keymap';
 import { fmtDecimal, fmtInt, fmtMoney } from './numberFormat';
 import { makersOf, usersOf, type BuildRef } from './resourceOrder';
-import { ageHint, driftHint, modesHint, signalHint } from './ruleText';
+import { ageHint, bridgeCarried, driftHint, modesHint, signalHint } from './ruleText';
 import { tileGoods } from './tileTooltip';
 import { amounts } from './tooltipContent';
 import { fill, num, plain, res, richText, type Inline, type Parts } from './tooltipDoc';
@@ -295,6 +300,7 @@ function trackPage(): GuidePage {
   ).map((i) => lineName(i.cls2 as TrackClass));
   const terrains = Object.entries(content.track.terrainCost);
   const bridges = BUILDING_DEFS.filter((b) => b.bridge);
+  const limitedLines = lines.filter((c) => bridges.some((b) => !bridgeCarries(b.bridge, c)));
   return {
     id: 'track',
     title: G.pages.track,
@@ -346,13 +352,30 @@ function trackPage(): GuidePage {
         speed: num(percent(BRIDGE_SLOW_FACTOR)),
       }),
       table(
-        [S.colBridge, S.colCapacity, S.colPrice],
+        [S.colBridge, S.colCapacity, S.colPrice, S.colCarries],
         bridges.map((b) => [
           cell(b.name),
           cell(`${fmtInt(b.bridge?.capacity ?? 0)} t`),
           costCell(b.cost),
+          cell(bridgeCarried(b)),
         ]),
       ),
+      // a line some bridge does not carry is laid only on the bridges that do
+      ...(limitedLines.length
+        ? [
+            list(
+              ...limitedLines.map((c) =>
+                fill(S.bridgeNeeds, {
+                  line: lineName(c),
+                  bridges: names(
+                    bridgesCarrying(c).map((b) => b.name),
+                    G.or,
+                  ),
+                }),
+              ),
+            ),
+          ]
+        : []),
       head(S.upgradeHead),
       list(
         [
