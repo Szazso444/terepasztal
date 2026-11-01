@@ -847,7 +847,9 @@ export class Train {
   private loadedHere = 0;
   /**
    * A freight train has put goods down at the stop it stands at. It takes nothing on there and
-   * does not pick the stop again, so what it put down is not hauled straight back out. Saved.
+   * does not pick the stop again, nor another station of the same upload pile, so what it put down
+   * is not hauled straight back out; only after standing idle at an upload pile may it pick that
+   * pile after all (`depart`). Saved.
    */
   private dropped = false;
   /** a roaming train sitting at a station with nothing coming aboard: it has nowhere urgent to be */
@@ -2756,7 +2758,8 @@ export class Train {
             // at a contract's origin only the contract's cargo comes aboard
             if (job && st.id === job.originId) return c === job.cargo;
             if (this.mode === 'transport') return cargoClass(c) === 'people';
-            return !upload || ctx.depotTakes(this, c);
+            if (!upload) return true;
+            return this.wagons.some((w) => w.def.accepts?.includes(c)) && ctx.depotTakes(this, c);
           });
     // a dynamic train has no fixed route: any other station may take what it loads here; a
     // train on a contract follows the job's two stops
@@ -2867,16 +2870,19 @@ export class Train {
       // what it put down in a store it takes up to a depot itself once it has stood idle there:
       // left standing, a lone train would never bring those goods on
       const takeUp = wasIdle && !!st?.uploadPile;
+      // a Townhouse and a warehouse of one town are one pile: the stop is either of them
+      const here = (s: Station | undefined) =>
+        !!s && (s === st || (!!st?.uploadPile && s.dock === st.dock));
       let next = ctx.chooseNext(this);
       if (
         next !== null &&
         st &&
-        next === st.id &&
+        here(ctx.builder.stationById(next)) &&
         ((this.dropped && !takeUp) || (this.loadedHere < 1 && !wasIdle))
       ) {
         // nothing came aboard here, or what the train put down here is what makes the stop
         // worth picking: the pick is stale, look elsewhere for a minute
-        this.badTargets.set(st.id, ctx.now + 60);
+        for (const s of ctx.builder.stations) if (here(s)) this.badTargets.set(s.id, ctx.now + 60);
         next = ctx.chooseNext(this);
       }
       if (next !== null && next !== st?.id) {

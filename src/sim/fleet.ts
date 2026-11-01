@@ -810,17 +810,41 @@ export class Fleet {
   private stationsOnRails(t: Train) {
     const ht = t.headTile;
     const reach = ht ? this.reachableTiles([ht.y * this.map.w + ht.x]) : null;
-    return this.builder.stations.filter((s) => {
-      const plat = this.builder.platformTiles(s);
-      if (!plat.length) return false;
-      return !reach || plat.some((p) => reach.has(p.y * this.map.w + p.x));
-    });
+    return this.builder.stations.filter((s) => this.leadsTo(s, reach));
   }
-  /** Whether a depot the train can get to has room for the cargo, of the stations `on` its rails. */
-  depotTakes(t: Train, cargo: string, on: Station[] = this.stationsOnRails(t)) {
-    return on.some(
-      (s) => s.def.depot && !t.isBadTarget(s.id, this.clockTime) && s.roomFor(cargo) >= DUMP_ROOM,
-    );
+  /** Whether a station has a platform among the tile keys `reach` (any, for null). */
+  private leadsTo(s: Station, reach: ReadonlySet<number> | null) {
+    const plat = this.builder.platformTiles(s);
+    if (!plat.length) return false;
+    return !reach || plat.some((p) => reach.has(p.y * this.map.w + p.x));
+  }
+  /** Whether the station is a depot with room for the cargo that the train has not ruled out. */
+  private depotRoom(t: Train, s: Station, cargo: string) {
+    return !!s.def.depot && !t.isBadTarget(s.id, this.clockTime) && s.roomFor(cargo) >= DUMP_ROOM;
+  }
+  /** What the rails from a tile lead to, by tile key, kept until the track changes (`depotTakes`). */
+  private railsFrom = new Map<number, Set<number>>();
+  private railsVersion = -1;
+  /**
+   * Whether a depot the train can get to has room for the cargo. A train loading at a store asks
+   * every tick, so the rails are walked once for the tile it stands on.
+   */
+  depotTakes(t: Train, cargo: string) {
+    if (this.railsVersion !== this.track.version) {
+      this.railsVersion = this.track.version;
+      this.railsFrom.clear();
+    }
+    const ht = t.headTile;
+    const key = ht ? ht.y * this.map.w + ht.x : null;
+    let reach = key !== null ? this.railsFrom.get(key) : undefined;
+    return this.builder.stations.some((s) => {
+      if (!this.depotRoom(t, s, cargo)) return false;
+      if (key !== null && !reach) {
+        reach = this.reachableTiles([key]);
+        this.railsFrom.set(key, reach);
+      }
+      return this.leadsTo(s, reach ?? null);
+    });
   }
   /** Stations dynamic trains are currently heading for. */
   private dynamicTargets(except: number) {
@@ -995,7 +1019,7 @@ export class Fleet {
         const spare = Math.max(0, t.power - t.weight);
         for (const c of s.availableCargo()) {
           if (cargoDef(c).class === 'people') continue;
-          if (upload && !this.depotTakes(t, c, withPlat)) continue;
+          if (upload && !withPlat.some((d) => this.depotRoom(t, d, c))) continue;
           // what the wagons hold and the engines can pull
           const cap = Math.min(Fleet.capacityFor(t, c), spare / cargoDef(c).weight);
           if (cap < 1) continue;

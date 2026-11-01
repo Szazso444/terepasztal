@@ -32,11 +32,12 @@ import { storeWith, townWith } from '../testing/storeFixtures';
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
 // The Freight route mode (issue #233): one mode for what Production and Collection did. An empty
-// train ranks the producers that keep their own pile by how full they are; a store (a depot, a
-// warehouse, a Townhouse) is never a pickup, only where loads go: the nearest one with room that
-// they did not come from (the town stores, final review C1); a loaded train tops up at producers
-// only; and a train never takes out of a store what it put into it. While the mode has a global
-// stock a town's and a warehouse's goods are a pickup too, but only for a depot (the last block).
+// train ranks the producers that keep their own pile by how full they are; on Hard a store (a
+// depot, a warehouse, a Townhouse) is never a pickup, only where loads go: the nearest one with room
+// that they did not come from (the town stores, final review C1); a loaded train tops up at
+// producers only; and a train never takes out of a store what it put into it. While the mode has a
+// global stock a town's and a warehouse's goods are a pickup too, but only for a depot, and a train
+// may take up what it put down there once it has stood idle (the last block).
 
 beforeEach(() => {
   Object.assign(rules, DEFAULT_RULES);
@@ -1444,7 +1445,7 @@ describe('freight on a game with a global stock', () => {
       expect(w.fleet.chooseNext(t)).toBe(warehouse.id);
     });
 
-    it('takes nothing back out at the stop where it puts them down', () => {
+    it('does not take them back out at once, at the stop where it puts them down', () => {
       const { w, warehouse } = normal(0);
       const lumber = station(w, 'lumber', 60, ROW - 1);
       const t = launch(w, flatbeds(w, 54, [woodFrom(lumber), woodFrom(lumber)]));
@@ -1452,6 +1453,22 @@ describe('freight on a game with a global stock', () => {
       ticks(w, 200);
       expect(aboard(t).get('wood') ?? 0).toBe(0);
       expect(warehouse.stored('wood')).toBeCloseTo(36, 6);
+    });
+
+    it('does not go on at once to the other station of the store it put them into', () => {
+      const { w } = normal(0);
+      const lumber = station(w, 'lumber', 60, ROW - 1);
+      townWith(w, {}, { x: 80, y: ROW - 1 });
+      const house = station(w, 'warehouse', 76, ROW - 1);
+      expect(house.dock, 'premise: one dock').toBe(
+        w.builder.stations.find((s) => s.def.id === 'town')!.dock,
+      );
+      const t = launch(w, flatbeds(w, 68, [woodFrom(lumber), woodFrom(lumber)]));
+      expect(t.schedule[0].stationId, 'premise: the nearest store').toBe(house.id);
+      runUntil(w, () => house.stored('wood') >= 36 - 1e-6);
+      ticks(w, 200);
+      expect(t.atStation, 'still where it put them down').toBe(house);
+      expect(aboard(t).get('wood') ?? 0).toBe(0);
     });
 
     it('carries them on to a depot in the end, with nothing else worth a trip', () => {
@@ -1483,6 +1500,21 @@ describe('freight on a game with a global stock', () => {
       ticks(w, 100);
       expect(aboard(t).get('wood') ?? 0).toBe(0);
       expect(warehouse.stored('wood')).toBe(200);
+    });
+
+    it('walks the rails once for a stop, and again only when the track changes', () => {
+      const { w, warehouse } = normal();
+      warehouse.dock!.add('stone', 200);
+      const t = flatbeds(w, 44);
+      callAt(w, t, warehouse);
+      const walks = vi.spyOn(w.track, 'reach');
+      ticks(w, 40);
+      expect(t.state, 'still loading').toBe('loading');
+      expect(walks.mock.calls.length).toBeLessThanOrEqual(1);
+      const held = aboard(t).get('wood');
+      w.track.removeAt(20, ROW);
+      ticks(w, 40);
+      expect(aboard(t).get('wood'), 'the depot is cut off: no more comes aboard').toBe(held);
     });
 
     it('takes on nothing with no depot on its rails', () => {
