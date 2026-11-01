@@ -54,12 +54,12 @@ describe('the notices the game pushes', () => {
     expect(g.pushed.map((n) => [n.key, n.type])).toEqual([['save:pruned', 'note']]);
   });
 
-  it('a new age is the goal row, and its toast comes through that row', () => {
+  it('a new age the player entered is a note: its toast, and no popup', () => {
     const g = standIn();
     g.call('onAgeUp', 1);
     expect(g.toasts).toEqual([]);
     expect(g.pushed).toEqual([
-      expect.objectContaining({ key: 'age:1', type: 'goal', text: STR.hud.ageUp(1), target: null }),
+      expect.objectContaining({ key: 'age:1', type: 'note', text: STR.hud.ageUp(1), target: null }),
     ]);
   });
 

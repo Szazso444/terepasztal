@@ -1880,7 +1880,7 @@ export class Game implements UiHost {
   private onAgeUp(tier: number) {
     this.toolbar.refresh();
     const text = STR.hud.ageUp(tier);
-    this.notices?.push({ key: `age:${tier}`, kind: 'info', type: 'goal', text, target: null }, 120);
+    this.notices?.push({ key: `age:${tier}`, kind: 'info', type: 'note', text, target: null }, 120);
     sfx('tier.up');
     audio.setAge(ageDef(tier).id);
     // an age that is ready behind this one is found at the next step, not an hour from now
