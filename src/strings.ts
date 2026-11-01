@@ -985,6 +985,8 @@ const EN = {
     inWeek: 'In',
     outWeek: 'Out',
     noCargo: 'No goods here yet.',
+    /** a depot on Easy and Normal keeps no goods: they go to the one stock */
+    inStock: 'Goods taken in here go to the global stock, which the top bar shows.',
     carriedTo: (place: string) => `Its workers carry what it makes to the store of ${place}.`,
     accepts: 'Takes',
     calling: 'Trains calling here',
@@ -2305,8 +2307,12 @@ const EN = {
       `Not founded yet: needs ${[house ? 'a House' : '', wh ? 'a warehouse' : ''].filter(Boolean).join(' and ')} within 7 tiles`,
     /** the town store's fullest good against its cap per good */
     store: (fullest: number, cap: number) => `Store: up to ${fullest} of a good, cap ${cap} each`,
-    makes: 'Makes / week',
-    uses: 'Uses / week',
+    /** the town's weekly balance: a row per good under these three heads */
+    balance: 'Balance per week',
+    made: 'Makes',
+    used: 'Uses',
+    net: 'Net',
+    noBalance: 'Makes and uses nothing yet',
     /** power among what a town makes or uses, lowercase like the cargo names beside it */
     power: 'power',
     go: 'Go',

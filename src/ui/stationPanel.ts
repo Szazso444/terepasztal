@@ -48,6 +48,8 @@ import {
 } from './stationView';
 import type { TipContent } from './tooltip';
 import { blockText, type TipDoc } from './tooltipDoc';
+import { balanceTable } from './townPanel';
+import { townBalance, type BalanceRow } from './townRates';
 import type { Chip } from './trainView';
 import { upgradeRow } from './upgradeRow';
 import { upgradeView, type UpgradeView } from './upgradeView';
@@ -234,6 +236,7 @@ export class StationPanel {
       famine: !!h.stores.supplierFor(s.x, s.y)?.famine,
       outletName: s.outlet ? h.stores.label(s.outlet) : null,
       storeName: s.dock ? h.stores.label(s.dock) : null,
+      balance: this.balance(s),
       reach: this.tab === 'overview' ? this.reach(s) : [],
       now: h.clock.time,
       contracts: h.board.active,
@@ -245,6 +248,15 @@ export class StationPanel {
       stationName: (id) => h.builder.stationById(id)?.name ?? null,
       stuck: (id) => h.stuckFor(id),
     };
+  }
+
+  /** What a Townhouse's town makes and uses of each good; nothing for any other station. */
+  private balance(s: Station): BalanceRow[] {
+    const { towns } = this.h;
+    const t = s.def.id === 'town' && this.tab === 'overview' ? towns.byStation(s.id) : null;
+    if (!t) return [];
+    const m = towns.members(t);
+    return townBalance(towns.production(t, m), towns.consumption(t, m));
   }
 
   /** Why a harvest station makes what it does, at its level and in this season. */
@@ -405,6 +417,8 @@ export class StationPanel {
           el('b', { text: String(p.perWeek) }),
         ),
       );
+    if (s.def.id === 'town')
+      this.upper.append(this.section(STR.town.balance), balanceTable(v.balance, this.h.atlas));
     if (v.residents !== null)
       this.upper.append(
         el(
@@ -499,7 +513,7 @@ export class StationPanel {
           v.counted ? el('b', { text: P.outWeek }) : null,
         ),
       );
-    else out.push(this.note(P.noCargo));
+    else out.push(this.note(v.inStock ? P.inStock : P.noCargo));
     for (const r of v.rows)
       out.push(
         el(

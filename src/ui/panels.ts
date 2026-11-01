@@ -735,7 +735,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     onRenameTown: (t) => host.renameTown(t),
     onTrain: pickTrain,
   });
-  const townPanel = new TownPanel(d.towns, d.houses, stores);
+  const townPanel = new TownPanel(d.towns, d.houses, stores, d.atlas);
   townPanel.onGo = (t) => {
     const st = d.towns.station(t);
     // the one stock is on the top bar already; only Hard has a store to show

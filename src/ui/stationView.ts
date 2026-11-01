@@ -16,6 +16,7 @@ import { TRAIN_COLOURS } from '../sim/trainColours';
 import { STR } from '../strings';
 import { fmtDuration, fmtInt } from './numberFormat';
 import { worksChip, type Amount } from './outlinerRows';
+import type { BalanceRow } from './townRates';
 import type { WorksStatus } from './tooltipContent';
 import {
   arrivalOf,
@@ -155,6 +156,8 @@ export interface StationWorld {
   outletName: string | null;
   /** the name of its store's owner (`StoreRegistry.label`); null with no store */
   storeName: string | null;
+  /** what its town makes and uses of each good, as the town panel lists it; empty outside a town */
+  balance: readonly BalanceRow[];
   /** everything that works from a store, this station's own or not */
   reach: readonly ReachSource[];
   now: number;
@@ -186,6 +189,14 @@ interface WeekFlow {
   out: number;
 }
 
+/** The key of `StoreRegistry.global`, the one store of every depot on Easy and Normal. */
+const GLOBAL_STOCK_KEY = 'global';
+
+/** Whether its goods are the global stock's, which the top bar shows: the depot keeps none of its own. */
+function dockedAtStock(s: Pick<StationFacts, 'dock'>): boolean {
+  return s.dock?.key === GLOBAL_STOCK_KEY;
+}
+
 /**
  * The goods a station's store moved in the last seven days, by whole units. Only a store counts
  * this: a station with storage of its own has no such record, so its answer is null.
@@ -210,11 +221,13 @@ function weekFlows(s: StationFacts): Map<string, WeekFlow> | null {
 function storeTitle(s: StationFacts, w: StationWorld): string | null {
   const P = STR.stationPanel;
   if (!s.dock) return null;
+  if (dockedAtStock(s)) return w.storeName ?? STR.stores.global;
   return s.dock.key.startsWith('town:') ? P.townStore(w.storeName ?? '') : P.ownStore;
 }
 
 /** The goods it has on hand, as a person counts them. */
 function waitingGoods(s: StationFacts): Amount[] {
+  if (dockedAtStock(s)) return [];
   return s
     .availableCargo()
     .map((res) => ({ res, amount: Math.floor(s.stored(res)) }))
@@ -259,6 +272,8 @@ export interface StationOverview {
   production: ProductionRow[];
   /** the people a passenger station draws from; null for any other kind */
   residents: number | null;
+  /** what its town makes and uses of each good, the worst deficit first; only a Townhouse has it */
+  balance: readonly BalanceRow[];
   waiting: Amount[];
 }
 
@@ -397,6 +412,7 @@ export function stationOverview(s: StationFacts, w: StationWorld): StationOvervi
       .slice(0, WEEK_GOODS),
     production: productionRows(s, w),
     residents: s.def.id === 'station' ? s.passengerPopulation : null,
+    balance: s.def.id === 'town' ? w.balance : [],
     waiting: waitingGoods(s),
   };
 }
@@ -425,6 +441,8 @@ export interface ContractLine {
 export interface StationCargo {
   /** whose goods and figures the rows are: its store's, or the station's own */
   title: string;
+  /** its goods go to the global stock, which lists them on the top bar: no rows here */
+  inStock: boolean;
   rows: CargoRow[];
   /** the rows have a week's flows */
   counted: boolean;
@@ -456,11 +474,13 @@ function contractLines(s: StationFacts, w: StationWorld): ContractLine[] {
 
 /** What it holds, then what only passed through its store this week. */
 export function stationCargo(s: StationFacts, w: StationWorld): StationCargo {
-  const flows = weekFlows(s);
-  const goods = s.availableCargo();
+  const inStock = dockedAtStock(s);
+  const flows = inStock ? null : weekFlows(s);
+  const goods = inStock ? [] : s.availableCargo();
   if (flows) for (const res of flows.keys()) if (!goods.includes(res)) goods.push(res);
   return {
     title: storeTitle(s, w) ?? STR.stationPanel.cargoHere,
+    inStock,
     rows: goods.map((res) => {
       const waiting = Math.floor(s.stored(res));
       return {

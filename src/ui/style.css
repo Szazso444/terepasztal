@@ -1961,6 +1961,36 @@ html[lang='hu'] .btn.tp-tab {
   font-size: 10.5px;
   color: var(--text-dim);
 }
+/* a town's weekly balance, a row per good: the town panel and a Townhouse's station panel */
+.tb {
+  padding: 2px 0;
+  font-size: 11px;
+}
+.tb-row {
+  display: grid;
+  grid-template-columns: 1fr 44px 44px 44px;
+  align-items: center;
+  column-gap: 6px;
+  padding: 1px 0;
+}
+#station-panel .tb-row {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.tb-row > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.tb-row > b {
+  text-align: right;
+  font-weight: normal;
+}
+.tb-head {
+  color: var(--text-dim);
+  font-size: 10.5px;
+}
 .tp-goods {
   display: inline-flex;
   gap: 8px;
