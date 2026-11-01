@@ -797,6 +797,7 @@ const EN = {
       nofuel: 'Out of fuel or power',
       stuck: 'Train stuck',
       ctfail: 'Contract failed',
+      lowmoney: 'Money running low',
       noroute: 'No route',
       full: 'Storage full',
       starved: 'Works short of input',

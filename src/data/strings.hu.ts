@@ -649,6 +649,7 @@ export const HU: Strings = {
     type: {
       nofuel: 'Kifogyott az üzemanyag vagy az áram',
       stuck: 'Elakadt vonat',
+      lowmoney: 'Fogy a pénz',
       ctfail: 'Nem teljesült szerződés',
       noroute: 'Nincs útvonal',
       full: 'Megtelt a készlet',

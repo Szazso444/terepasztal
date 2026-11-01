@@ -138,10 +138,16 @@ describe('what is being bought', () => {
   beforeEach(() => {
     bar = barOn(w);
   });
+  const shown = w.stores.selected ?? w.stores.grid;
+  const store = w.stores.withGrid(shown);
+  // the week brought more food in than went out: the net is green
+  beforeEach(() => {
+    vi.spyOn(store, 'weeklyFlow').mockReturnValue({ produced: 10, consumed: 0 });
+  });
   /** Show the bar again with this much being bought. */
   function updateBar(buying: Map<string, number>) {
-    const shown = w.stores.selected ?? w.stores.grid;
-    bar.update(w.stores.withGrid(shown), w.stores.label(shown), w.stores.totals(), 0, 0, 1, buying);
+    bar.refreshFlows();
+    bar.update(store, w.stores.label(shown), w.stores.totals(), 0, 0, 1, buying);
   }
   /** A good's cell, the term around its icon and value. */
   const cell = (id: string) => (bar as unknown as { cells: Map<string, FakeEl> }).cells.get(id)!;
@@ -154,13 +160,16 @@ describe('what is being bought', () => {
     expect(tipOf('food')).toContain(fmtMoney(120));
   });
 
-  it('shows its value red, and the cost in the tip only while it is bought', () => {
+  it('shows its value red though the weekly net is positive, and the cost in the tip only while it is bought', () => {
+    updateBar(new Map());
+    expect(value('food').classList.contains('good')).toBe(true);
     updateBar(new Map([['food', 120]]));
     expect(value('food').classList.contains('red')).toBe(true);
     expect(value('food').classList.contains('good')).toBe(false);
     updateBar(new Map());
     expect(cell('food').classList.contains('buying')).toBe(false);
     expect(value('food').classList.contains('red')).toBe(false);
+    expect(value('food').classList.contains('good')).toBe(true);
     expect(tipOf('food')).not.toContain(fmtMoney(120));
   });
 

@@ -360,6 +360,7 @@ describe('the low-money warning', () => {
 
   it('is one of the Notifications rows, and says nothing without the funds given', () => {
     tick(0);
+    expect(lowMoney()[0].type).toBe('lowmoney');
     expect(ALERT_TYPES).toContain(lowMoney()[0].type);
     n.refresh({
       trains: [],

@@ -229,7 +229,7 @@ export class Notices {
       out.push({
         key: 'lowMoney',
         kind: 'bad',
-        type: 'starved',
+        type: 'lowmoney',
         text: STR.notice.lowMoney,
         target: null,
       });
