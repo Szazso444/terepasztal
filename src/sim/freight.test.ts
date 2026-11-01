@@ -513,7 +513,7 @@ describe('a freight train unloading at a station with a store', () => {
   function stored(w: World) {
     const towns = new TownRegistry(w.builder);
     const stores = new StoreRegistry();
-    stores.attach({ builder: w.builder, towns, track: w.track });
+    stores.attach({ builder: w.builder, towns });
     const sync = () => {
       towns.refresh();
       stores.refresh();

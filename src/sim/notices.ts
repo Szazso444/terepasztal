@@ -163,7 +163,7 @@ export class Notices {
         });
       } else if (b.reason === 'full') {
         const store = src.builder.stores.worksStore(b);
-        if (store) worksFull.add(src.builder.stores.networkPool(store).key);
+        if (store) worksFull.add(store.key);
         out.push({
           key: `b${b.x},${b.y}:full`,
           kind: 'info',
@@ -173,8 +173,7 @@ export class Notices {
         });
       }
     }
-    // a place that keeps goods (the global stock too), full of one or more of them; in Simple mode
-    // a whole rail network.
+    // a place that keeps goods (the global stock too), full of one or more of them.
     // A works saying so has already told of that place
     const stores = src.builder.stores;
     const fullGoods = new Set<string>();

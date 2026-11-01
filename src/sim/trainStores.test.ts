@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
-import { storesWith, townWith } from '../testing/storeFixtures';
+import { townWith } from '../testing/storeFixtures';
 import { TrackGraph } from '../world/track';
 import { Dir } from '../engine/iso';
 import { locoDef, wagonDef } from '../gacha/items';
@@ -15,7 +15,6 @@ import {
   type TickCtx,
 } from './trains';
 import type { Station } from './stations';
-import { StorePool } from './stores';
 import { SimStep, startStock, type StepContext } from './step';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -145,9 +144,7 @@ describe('trains and the stores', () => {
       expect(w.builder.placeDecor(30, ROW + 1, 'fuel_stop', 0)).not.toBeNull();
       expect(w.builder.placeDecor(30, ROW - 2, 'water_tower', 0)).not.toBeNull();
       w.builder.free = false;
-      expect(w.stores.supplierFor(32, ROW), 'premise: it supplies the stage').toBe(
-        w.stores.poolOf(store),
-      );
+      expect(w.stores.supplierFor(32, ROW), 'premise: it supplies the stage').toBe(store);
       const quarry = station(w, 'quarry', 56, ROW - 1);
       const t = onLine(w, 'general', 10, [quarry]);
       t.coal = t.coalCap * 0.3;
@@ -265,25 +262,6 @@ describe('trains and the stores', () => {
     expect(store.get('water')).toBeCloseTo(1000 - t.waterCap, 9);
   });
 
-  it('a pooled store serves a trackside point when one of its stores is within reach', () => {
-    // two depot stores pooled as Simple mode will pool a rail network: the pool's anchor is its
-    // first member's, 20 tiles from the second
-    const { stores, depots } = storesWith([
-      { amounts: {}, at: { x: 0, y: 0 } },
-      { amounts: {}, at: { x: 20, y: 0 } },
-    ]);
-    const pool = new StorePool(depots);
-    stores.poolOf = () => pool;
-    expect(pool.anchor, 'premise: the anchor is the first member').toEqual({ x: 0, y: 0 });
-    // 5 tiles from the second member, 25 from the first
-    expect(stores.fuelSupplierFor(25, 0), 'the second member is in reach').toBe(pool);
-    // 3 tiles from the first, 17 from the second
-    expect(stores.fuelSupplierFor(3, 0), 'the first member is in reach').toBe(pool);
-    // 10 tiles from the second, 30 from the first: within building reach, not within fuelReach
-    expect(stores.supplierFor(30, 0), 'premise: it supplies the tile').toBe(pool);
-    expect(stores.fuelSupplierFor(30, 0), 'no member in reach').toBeNull();
-  });
-
   /**
    * Runs the train until it has called at `at` and left it: it must have stood there over a day.
    * Then it is not hungry, owes almost nothing and `store` gave its crew's food for the stay (and
@@ -320,7 +298,7 @@ describe('trains and the stores', () => {
     const { depot } = depotLine(w);
     const town = townWith(w, { food: 100 }, { x: 34, y: ROW - 1 });
     const farm = station(w, 'farm', 38, ROW - 1);
-    expect(farm.outlet, 'premise: the farm makes into the town store').toBe(w.stores.poolOf(town));
+    expect(farm.outlet, 'premise: the farm makes into the town store').toBe(town);
     const t = onLine(w, 'f7', 20, [farm, depot], 'flatbed');
     t.oil = t.oilCap;
     t.schedule = [{ ...defaultStop(farm.id), unload: 'none', waitFull: true }, quiet(depot.id)];
@@ -471,7 +449,7 @@ describe('trains and the global stock', () => {
     line(w, 2, ROW, 60);
     const hall = station(w, 'town', 44, ROW - 1);
     const town = w.stores.byKey(`town:${w.towns.byStation(hall.id)!.id}`)!;
-    expect(hall.dock).toBe(w.stores.poolOf(town));
+    expect(hall.dock).toBe(town);
     w.stores.global.amounts.set('food', 50);
     expect(hall.stored('food'), 'the stock is not on the platform').toBe(0);
   });
@@ -482,7 +460,7 @@ describe('trains and the global stock', () => {
     const town = townWith(w, {}, { x: 34, y: ROW - 1 });
     const farm = station(w, 'farm', 38, ROW - 1);
     const end = station(w, 'quarry', 52, ROW - 1);
-    expect(farm.outlet, 'premise: the farm makes into the town store').toBe(w.stores.poolOf(town));
+    expect(farm.outlet, 'premise: the farm makes into the town store').toBe(town);
     w.stores.global.amounts.set('food', 100);
     const t = onLine(w, 'f7', 20, [farm, end]);
     t.oil = t.oilCap;

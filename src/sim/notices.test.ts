@@ -47,7 +47,6 @@ function refreshed(pieces: {
     stores: {
       places: () => [],
       worksStore: () => ({ key: 'st:1', get: () => 0, cap: () => 0 }),
-      networkPool: (r: unknown) => r,
       label: () => '',
     },
     stationById: () => station,

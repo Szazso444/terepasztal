@@ -40,8 +40,7 @@ function building(def: BuildingDef, reason: Building['reason'], busy: boolean): 
 
 /** An empty store for a works to run from: a depot's, holding nothing. */
 function emptyStore(): ResourceStore {
-  const { stores, depot } = storeWith({});
-  return stores.poolOf(depot);
+  return storeWith({}).depot;
 }
 
 /** `b` after one tick against an empty store, as the game leaves it. */

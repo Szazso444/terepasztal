@@ -155,8 +155,6 @@ export interface StationWorld {
   outletName: string | null;
   /** the name of its store's owner (`StoreRegistry.label`); null with no store */
   storeName: string | null;
-  /** its store is one of several on a rail network, whose ledger is one (Simple mode) */
-  storeShared: boolean;
   /** everything that works from a store, this station's own or not */
   reach: readonly ReachSource[];
   now: number;
@@ -206,13 +204,12 @@ function weekFlows(s: StationFacts): Map<string, WeekFlow> | null {
 
 /**
  * Whose ledger `weeklyFlow` reads: all that enters and leaves the store, by trains or not. In a
- * town that is the town's store, shared by its Townhouse and its warehouses; on a rail network in
- * Simple mode, every store of the network. Null for a station with no store.
+ * town that is the town's store, shared by its Townhouse and its warehouses. Null for a station
+ * with no store.
  */
 function storeTitle(s: StationFacts, w: StationWorld): string | null {
   const P = STR.stationPanel;
   if (!s.dock) return null;
-  if (w.storeShared) return P.networkStore;
   return s.dock.key.startsWith('town:') ? P.townStore(w.storeName ?? '') : P.ownStore;
 }
 

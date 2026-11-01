@@ -740,7 +740,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     const st = d.towns.station(t);
     // the one stock is on the top bar already; only Hard has a store to show
     const store = hasGlobalStock() ? undefined : stores.byKey(`town:${t.id}`);
-    if (store) stores.selected = stores.poolOf(store);
+    if (store) stores.selected = store;
     if (st) host.returnToRts(st.x, st.y);
   };
   townPanel.onRename = (t) => host.renameTown(t);

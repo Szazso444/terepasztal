@@ -142,18 +142,17 @@ export class Fleet {
   refuelAll(trains: Train[]) {
     const stores = this.builder.stores;
     const valid = [...new Set(trains)].filter((t) => this.trains.includes(t));
-    // trains that share a supplier, or a rail network of stores, draw on one copy of it, and all
-    // that draw on the stock on one copy of that, wherever they stand
+    // trains that share a supplier draw on one copy of it, and all that draw on the stock on one
+    // copy of that, wherever they stand
     const copies = new Map<ResourceStore, ResourceStore>();
     const copyOf = (r: ResourceStore): ResourceStore => {
-      const whole = stores.networkPool(r);
-      let c = copies.get(whole);
+      let c = copies.get(r);
       if (!c) {
         c =
-          whole instanceof DrawingStore
-            ? new DrawingStore(copyOf(whole.own), copyOf(whole.backing))
-            : previewOf(whole);
-        copies.set(whole, c);
+          r instanceof DrawingStore
+            ? new DrawingStore(copyOf(r.own), copyOf(r.backing))
+            : previewOf(r);
+        copies.set(r, c);
       }
       return c;
     };

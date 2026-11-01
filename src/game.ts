@@ -129,7 +129,7 @@ import { cargoDef } from './sim/cargo';
 import { fmtMoney } from './ui/dom';
 import { Gacha } from './gacha/gacha';
 import { Crafting } from './gacha/crafting';
-import { StoreRegistry, RESOURCE_IDS, type ResourceStore } from './sim/stores';
+import { StoreRegistry, RESOURCE_IDS } from './sim/stores';
 import { cityTiles } from './sim/city';
 import { bridgeSpan } from './sim/bridges';
 import {
@@ -977,7 +977,7 @@ export class Game implements UiHost {
     this.track = new TrackGraph(this.map.w, this.map.h);
     this.builder = new Builder(this.map, this.regions, this.track, this.economy, this.stores);
     this.towns = new TownRegistry(this.builder);
-    this.stores.attach({ builder: this.builder, towns: this.towns, track: this.track });
+    this.stores.attach({ builder: this.builder, towns: this.towns });
     this.houses = new HouseRegistry(this.builder, this.towns);
     this.towns.residentsAt = (x, y) => this.houses.residentsAt(x, y);
     this.houses.onMessage = (m, k) => this.toasts.push(m, k);
@@ -2185,19 +2185,14 @@ export class Game implements UiHost {
     }
     if (this.lastFailedContract)
       tips.push({ key: 'failed', kind: 'warn', text: T.failed(this.lastFailedContract) });
-    // a famine at any store; else the first store (a network as one) whose food lasts its residents
-    // and crews less than two weeks; a train's crew pays at its next store, so it is left out
+    // a famine at any store; else the first store whose food lasts its residents and crews less
+    // than two weeks; a train's crew pays at its next store, so it is left out
     if (this.stores.all().some((s) => s.famine))
       tips.push({ key: 'famine', kind: 'bad', text: T.famine });
     else {
-      const eating = new Map<ResourceStore, number>();
-      for (const [pool, n] of eaters(this.houses, b)) {
-        const at = this.stores.networkPool(pool);
-        eating.set(at, (eating.get(at) ?? 0) + n);
-      }
-      for (const [pool, n] of eating)
-        if (pool.get('food') < n * rules.wheatPerCrew * 2) {
-          tips.push({ key: 'wheat', kind: 'warn', text: T.lowWheat(this.stores.label(pool)) });
+      for (const [at, n] of eaters(this.houses, b))
+        if (at.get('food') < n * rules.wheatPerCrew * 2) {
+          tips.push({ key: 'wheat', kind: 'warn', text: T.lowWheat(this.stores.label(at)) });
           break;
         }
     }

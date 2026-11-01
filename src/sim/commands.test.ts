@@ -584,11 +584,11 @@ describe('spotBuy', () => {
 
   it('spot buy fills the given store up to its cap', () => {
     const w = world();
-    const { stores, depots } = storesWith([
+    const { depots } = storesWith([
       { amounts: { stone: 2995 }, at: { x: 0, y: 0 } },
       { amounts: { stone: 10 }, at: { x: 200, y: 200 } },
     ]);
-    const [near, far] = depots.map((d) => stores.poolOf(d));
+    const [near, far] = depots;
     const { buy } = w.trade.spotQuote('stone');
     w.economy.money = 1e6;
     expect(near.cap('stone')).toBe(rules.depotCap);

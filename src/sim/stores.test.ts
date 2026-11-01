@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
 import { rules, DEFAULT_RULES, daySeconds, weekSeconds } from './rules';
-import { Store, StorePool, StoreRegistry, previewOf } from './stores';
+import { StoreRegistry, previewOf } from './stores';
 import { setSupplyMode } from './supply';
 import { setGameMode } from './gameMode';
 import { levelMul } from '../gacha/items';
@@ -18,16 +18,12 @@ beforeEach(() => Object.assign(rules, DEFAULT_RULES));
 // a test that sets the supply mode leaves it as it found it
 afterEach(() => setSupplyMode('simple'));
 
-/**
- * A flat world with a long line and a store registry attached, as Task 3 will wire it. Stores on
- * the one line share their goods in Simple mode; the tests of a single store's caps, docks and
- * goods run in Full mode, where each stands alone.
- */
+/** A flat world with a long line and a store registry attached, as Task 3 will wire it. */
 function world() {
   const w = simWorld({ terrain: 'grass', size: 96, supply: 'full' });
   line(w, 2, 30, 90);
   const stores = new StoreRegistry();
-  stores.attach({ builder: w.builder, towns: w.towns, track: w.track });
+  stores.attach({ builder: w.builder, towns: w.towns });
   return { w, stores };
 }
 
@@ -261,16 +257,9 @@ describe('a store', () => {
     const { w, stores, s } = depotStore();
     expect(s.cap('power')).toBe(0);
     expect(stores.grid.key).toBe('grid');
-    const grid = stores.poolOf(stores.grid);
+    const grid = stores.grid;
     expect(grid.cap('wood')).toBe(0);
     expect(grid.cap('power')).toBe(rules.powerCap + 100 * w.builder.plantCount());
-  });
-
-  it('is its own pool of one, the same object every time', () => {
-    const { stores } = depotStore();
-    const d = stores.all().find((x) => x.kind === 'depot')!;
-    expect(stores.poolOf(d)).toBe(stores.poolOf(d));
-    expect(stores.poolOf(d).key).toBe(d.key);
   });
 
   it('is named after its town or its station', () => {
@@ -411,7 +400,7 @@ describe('saving stores', () => {
     const saved = JSON.parse(JSON.stringify(stores.toJSON()));
 
     const again = new StoreRegistry();
-    again.attach({ builder: w.builder, towns: w.towns, track: w.track });
+    again.attach({ builder: w.builder, towns: w.towns });
     again.refresh();
     again.load(saved);
     expect(again.byKey(t.key)!.get('food')).toBe(120);
@@ -747,156 +736,29 @@ describe('trains at a harvester in a town', () => {
   });
 });
 
-describe('pooling by rail network', () => {
-  /**
-   * Depots A (x 20) and B (x 50) with the line between them: a shed has no track of its own, its
-   * gates are the rails each side of it, so the rails run 22..49 along row 30, and 2..19 beyond A.
-   */
-  function twoOnALine(supply?: 'full') {
-    const w = simWorld({ terrain: 'grass', size: 96, supply });
-    w.builder.free = true;
-    const a = station(w, 'depot', 20, 29);
-    const b = station(w, 'depot', 50, 29);
-    line(w, 22, 30, 49);
-    line(w, 2, 30, 19);
-    const storeA = w.stores.byKey(`st:${a.id}`)!;
-    const storeB = w.stores.byKey(`st:${b.id}`)!;
-    return { w, a, b, storeA, storeB };
-  }
-  const members = (w: SimWorld, s: Store) => (w.stores.poolOf(s) as StorePool).members;
-
-  it('simple: two depots on one line share their goods', () => {
-    const { w, storeA, storeB } = twoOnALine();
-    storeA.add('wood', 100);
-    storeA.add('stone', 20);
-    expect(w.stores.poolOf(storeB).get('wood')).toBe(100);
-    expect(w.stores.poolOf(storeB).cap('wood')).toBe(2 * rules.depotCap);
-    // a farm built near B is paid from A's goods
-    w.builder.free = false;
-    w.regions.applyTier(99);
-    const farm = w.builder.placeStation(46, 29, 'farm', 0);
-    expect(farm).not.toBeNull();
-    expect(storeA.get('wood')).toBe(100 - 30);
-    expect(storeA.get('stone')).toBe(10);
-    expect(storeB.get('wood')).toBe(0);
-  });
-
-  it("simple: cutting the line splits the pool and keeps each store's goods", () => {
-    const { w, storeA, storeB } = twoOnALine();
-    storeA.add('wood', 100);
-    expect(w.stores.poolOf(storeB).get('wood')).toBe(100);
-    expect(w.builder.removeTrack(35, 30)).toBe(true);
-    w.stores.refresh();
-    expect(w.stores.poolOf(storeA).get('wood')).toBe(100);
-    expect(w.stores.poolOf(storeB).get('wood')).toBe(0);
-  });
-
-  it('simple: the pools follow the rails without a refresh', () => {
-    const { w, a, b, storeA, storeB } = twoOnALine();
-    storeA.add('wood', 100);
-    w.stores.follow();
-    expect(b.dock!.get('wood')).toBe(100);
-    w.builder.removeTrack(35, 30);
-    expect(w.stores.poolOf(storeB).get('wood')).toBe(0);
-    expect(a.dock!.get('wood')).toBe(100);
-    expect(b.dock!.get('wood')).toBe(0);
-    line(w, 35, 30, 35);
-    expect(w.stores.poolOf(storeB).get('wood')).toBe(100);
-    expect(b.dock!.get('wood')).toBe(100);
-  });
-
-  it('full: two depots on one line do not share', () => {
-    const { w, storeA, storeB } = twoOnALine('full');
-    storeA.add('wood', 100);
-    expect(w.stores.poolOf(storeB).get('wood')).toBe(0);
-    expect(w.stores.poolOf(storeA).get('wood')).toBe(100);
-    expect(w.stores.poolOf(storeA).cap('wood')).toBe(rules.depotCap);
-  });
-
-  it('a change of supply mode pools or splits the stores at once', () => {
-    const { w, storeA, storeB } = twoOnALine();
-    storeA.add('wood', 100);
-    expect(w.stores.poolOf(storeB).get('wood')).toBe(100);
-    setSupplyMode('full');
-    expect(w.stores.poolOf(storeB).get('wood')).toBe(0);
-    setSupplyMode('simple');
-    expect(w.stores.poolOf(storeB).get('wood')).toBe(100);
-  });
-
-  it('a store with no track pools alone, and the grid pools with nothing', () => {
-    const { w, storeA } = twoOnALine();
-    const lone = station(w, 'depot', 40, 60);
-    const loneStore = w.stores.byKey(`st:${lone.id}`)!;
-    storeA.add('wood', 100);
-    expect(w.stores.poolOf(loneStore).get('wood')).toBe(0);
-    expect(members(w, loneStore)).toEqual([loneStore]);
-    expect(members(w, w.stores.grid)).toEqual([w.stores.grid]);
-  });
-
-  it("a town pools through its Townhouse's platform with the depots on the line", () => {
-    const { w, storeA, storeB } = twoOnALine();
-    const hall = station(w, 'town', 35, 29);
-    const town = w.stores.byKey(`town:${w.towns.byStation(hall.id)!.id}`)!;
-    expect(w.builder.platformTiles(hall).length).toBeGreaterThan(0);
-    storeA.add('stone', 40);
-    expect(w.stores.townStore(hall.x, hall.y)!.get('stone')).toBe(40);
-    expect(members(w, town).map((m) => m.key)).toEqual([town.key, storeA.key, storeB.key]);
-    // cut between the town and B: B is alone
-    w.builder.removeTrack(40, 30);
-    w.stores.refresh();
-    expect(w.stores.poolOf(storeB).get('stone')).toBe(0);
-    expect(w.stores.poolOf(town).get('stone')).toBe(40);
-  });
-
-  it('a pool is seen from its own store: that store first, the rest nearest first', () => {
-    const { w, storeA, storeB } = twoOnALine();
-    const c = station(w, 'depot', 80, 29);
-    line(w, 52, 30, 79);
-    const storeC = w.stores.byKey(`st:${c.id}`)!;
-    const keys = (s: Store) => members(w, s).map((m) => m.key);
-    expect(keys(storeA)).toEqual([storeA.key, storeB.key, storeC.key]);
-    expect(keys(storeB)).toEqual([storeB.key, storeA.key, storeC.key]);
-    expect(keys(storeC)).toEqual([storeC.key, storeB.key, storeA.key]);
-    expect(w.stores.poolOf(storeC).anchor).toBe(storeC.anchor);
-    expect(w.stores.poolOf(storeC)).toBe(w.stores.poolOf(storeC));
-  });
-
-  it('feeds one network from one stock with one famine verdict', () => {
-    const { w, storeA, storeB } = twoOnALine();
-    const said: string[] = [];
-    w.stores.onMessage = (m, k) => said.push(`${k}: ${m}`);
-    const pa = w.stores.poolOf(storeA);
-    const pb = w.stores.poolOf(storeB);
-    const eaters = new Map([
-      [pa, 12],
-      [pb, 12],
-    ]);
-    // the food is at A; the 24 eaters of both ends eat 24 in a week
-    storeA.add('food', 100);
-    for (let i = 0; i < 7; i++) w.stores.tickUpkeep(daySeconds(), eaters);
-    expect(storeA.get('food')).toBeCloseTo(76);
-    expect([pa.famine, pb.famine]).toEqual([false, false]);
-    // short for too long: told once, and the whole network is in famine
-    storeA.take('food', 76);
-    w.stores.tickUpkeep(11, eaters);
-    expect(said).toHaveLength(1);
-    expect([pa.famine, pb.famine, storeA.famine, storeB.famine]).toEqual([true, true, true, true]);
-    w.stores.tickUpkeep(1, eaters);
-    expect(said).toHaveLength(1);
-    // fed again from either end
-    storeB.add('food', 50);
-    w.stores.tickUpkeep(1, eaters);
-    expect([pa.famine, pb.famine, storeA.famine, storeB.famine]).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ]);
-    expect(said).toHaveLength(2);
-  });
+describe('stores on one line of rails', () => {
+  it.each(['simple', 'full'] as const)(
+    'keep their own goods and their own room (%s chains)',
+    (supply) => {
+      const w = simWorld({ terrain: 'grass', size: 96, supply });
+      w.builder.free = true;
+      const a = station(w, 'depot', 20, 29);
+      const b = station(w, 'depot', 50, 29);
+      line(w, 22, 30, 49);
+      line(w, 2, 30, 19);
+      const storeA = w.stores.byKey(`st:${a.id}`)!;
+      const storeB = w.stores.byKey(`st:${b.id}`)!;
+      storeA.add('wood', 100);
+      expect(storeB.get('wood')).toBe(0);
+      expect(storeA.get('wood')).toBe(100);
+      expect(storeA.cap('wood')).toBe(rules.depotCap);
+      expect(a.dock).toBe(storeA);
+      expect(b.dock).toBe(storeB);
+    },
+  );
 });
 
-describe('a network that acts as one place', () => {
+describe('trains standing at different stores', () => {
   /** Depots A (x 20) and B (x 50) on one line, and a train at the platform of each. */
   function trainsOnALine() {
     const w = simWorld({ terrain: 'grass', size: 96 });
@@ -923,9 +785,9 @@ describe('a network that acts as one place', () => {
     return { w, ta, tb, storeA, storeB };
   }
 
-  it('refuels a group from the network stock once: all full, or none', () => {
+  it('refuel as a group from their own stores: all full, or none', () => {
     const { w, ta, tb, storeA, storeB } = trainsOnALine();
-    // the network holds the oil of one train at twice the materials, not of two
+    // A holds the oil of one train at twice the materials, B none
     storeA.add('oil', 2 * ta.oilCap);
     expect(w.fleet.refuelAll([ta, tb])).toBe(false);
     expect([ta.oil, tb.oil]).toEqual([0, 0]);
@@ -933,162 +795,36 @@ describe('a network that acts as one place', () => {
     storeB.add('oil', 2 * tb.oilCap);
     expect(w.fleet.refuelAll([ta, tb])).toBe(true);
     expect([ta.oil, tb.oil]).toEqual([ta.oilCap, tb.oilCap]);
-    expect(w.stores.poolOf(storeA).get('oil')).toBeCloseTo(0);
-  });
-
-  it('is one pool for any store on it, and the store itself when alone', () => {
-    const { w, storeA, storeB } = trainsOnALine();
-    expect(w.stores.networkPool(w.stores.poolOf(storeB))).toBe(w.stores.poolOf(storeA));
-    expect(w.stores.networkPool(storeB)).toBe(w.stores.poolOf(storeA));
-    const lone = station(w, 'depot', 40, 60);
-    const loneStore = w.stores.byKey(`st:${lone.id}`)!;
-    expect(w.stores.networkPool(w.stores.poolOf(loneStore))).toBe(w.stores.poolOf(loneStore));
-    expect(w.stores.networkPool(w.stores.grid)).toBe(w.stores.grid);
-  });
-
-  it('is told of under its towns when it has several', () => {
-    const { w, storeA } = trainsOnALine();
-    line(w, 2, 30, 19);
-    const hallA = station(w, 'town', 30, 29);
-    const hallB = station(w, 'town', 5, 29);
-    const names = [hallA, hallB].map((h) => w.towns.byStation(h.id)!.name);
-    const said: string[] = [];
-    w.stores.onMessage = (m) => said.push(m);
-    const pool = w.stores.poolOf(storeA);
-    expect((pool as StorePool).members.filter((m) => m.kind === 'town')).toHaveLength(2);
-    w.stores.tickUpkeep(11, new Map([[pool, 5]]));
-    expect(said).toHaveLength(1);
-    for (const n of names) expect(said[0]).toContain(n);
-    expect(said[0]).not.toContain(storeA.key);
-  });
-
-  it('carries a shortage timer to the first store of the regrouped network', () => {
-    const { w, storeA, storeB } = trainsOnALine();
-    const said: string[] = [];
-    w.stores.onMessage = (m) => said.push(m);
-    // cut: B leads itself and eats alone for 6 s with no food
-    w.builder.removeTrack(35, 30);
-    w.stores.refresh();
-    w.stores.tickUpkeep(6, new Map([[w.stores.poolOf(storeB), 5]]));
-    expect(said).toHaveLength(0);
-    // mended: A leads, and the 6 s count with it, so 5 s more is more than 10 s short
-    line(w, 35, 30, 35);
-    w.stores.refresh();
-    w.stores.tickUpkeep(5, new Map([[w.stores.poolOf(storeA), 5]]));
-    expect(said).toHaveLength(1);
-    expect([storeA.famine, storeB.famine]).toEqual([true, true]);
+    expect(storeA.get('oil')).toBeCloseTo(0);
+    expect(storeB.get('oil')).toBeCloseTo(0);
   });
 });
 
-describe('a pool of several stores', () => {
-  /** Three stores in a row: A at x 0, B at x 10, C at x 30, each holding up to `cap`. */
-  function pool(cap = 100) {
-    const mk = (key: string, x: number) =>
-      new Store(key, 'depot', { x, y: 0 }, (id) => (id === 'power' ? 0 : cap));
-    const [a, b, c] = [mk('st:1', 0), mk('st:2', 10), mk('st:3', 30)];
-    return { a, b, c, p: new StorePool([a, b, c]) };
-  }
-  const held = ({ a, b, c }: { a: Store; b: Store; c: Store }, id = 'wood') => [
-    a.get(id),
-    b.get(id),
-    c.get(id),
-  ];
-
-  it('holds the sum of its members and the sum of their caps', () => {
-    const s = pool();
-    s.a.add('wood', 30);
-    s.b.add('wood', 20);
-    s.c.add('wood', 5);
-    s.c.add('coal', 7);
-    expect(s.p.get('wood')).toBe(55);
-    expect(s.p.get('coal')).toBe(7);
-    expect(s.p.cap('wood')).toBe(300);
-    expect(s.p.cap('power')).toBe(0);
-    expect(new Map(s.p.held())).toEqual(
-      new Map([
-        ['wood', 55],
-        ['coal', 7],
-      ]),
-    );
-    expect(s.p.canAfford({ wood: 55 })).toBe(true);
-    expect(s.p.canAfford({ wood: 56 })).toBe(false);
-    expect([s.p.key, s.p.anchor]).toEqual(['st:1', s.a.anchor]);
-  });
-
-  it('takes from its first member, then the next nearest, across members', () => {
-    const s = pool();
-    s.a.add('wood', 30);
-    s.b.add('wood', 20);
-    s.c.add('wood', 5);
-    expect(s.p.take('wood', 10)).toBe(10);
-    expect(held(s)).toEqual([20, 20, 5]);
-    expect(s.p.take('wood', 40)).toBe(40);
-    expect(held(s)).toEqual([0, 0, 5]);
-    // more than there is: all of it
-    expect(s.p.take('wood', 100)).toBe(5);
-    expect(s.p.get('wood')).toBe(0);
-    // spend is all or nothing over the sum
-    s.a.add('wood', 30);
-    s.b.add('wood', 20);
-    expect(s.p.spend({ wood: 60 })).toBe(false);
-    expect(s.p.get('wood')).toBe(50);
-    expect(s.p.spend({ wood: 40 })).toBe(true);
-    expect(held(s)).toEqual([0, 10, 0]);
-  });
-
-  it('fills the receiving member to its cap, then overflows to the others nearest first', () => {
-    const s = pool();
-    s.a.add('wood', 90);
-    expect(s.p.add('wood', 30)).toBe(30);
-    expect(held(s)).toEqual([100, 20, 0]);
-    expect(s.p.add('wood', 100)).toBe(100);
-    expect(held(s)).toEqual([100, 100, 20]);
-    // what fits nowhere is not stored
-    expect(s.p.add('wood', 500)).toBe(80);
-    expect(s.p.get('wood')).toBe(300);
-    expect(s.p.add('wood', 1)).toBe(0);
-    // a refund is capped over the whole pool
-    s.p.take('wood', 5);
-    s.p.refund({ wood: 10 }, 1);
-    expect(s.p.get('wood')).toBe(300);
-  });
-
-  it('is in famine when a member is, as one verdict', () => {
-    const s = pool();
-    expect(s.p.famine).toBe(false);
-    s.b.famine = true;
-    expect(s.p.famine).toBe(true);
-    s.b.famine = false;
-    s.a.famine = true;
-    expect(s.p.famine).toBe(true);
-  });
-
-  it('adds up the weekly flows of its members, and the grid and a store keep their own', () => {
+describe('the weekly flow of a store', () => {
+  it('is its own, and the grid keeps its own', () => {
     const { stores, depots } = storesWith([
       { amounts: { wood: 50 }, at: { x: 0, y: 0 } },
       { amounts: { wood: 50 }, at: { x: 10, y: 0 } },
     ]);
     const [a, b] = depots;
-    const p = new StorePool([a, b]);
     // the goods a game begins with are not received
-    expect(p.weeklyFlow('wood')).toEqual({ produced: 0, consumed: 0 });
+    expect(a.weeklyFlow('wood')).toEqual({ produced: 0, consumed: 0 });
     stores.beginFlowHistory();
     a.add('wood', 30);
     b.add('wood', 5);
     b.take('wood', 12);
-    p.take('wood', 4);
+    a.take('wood', 4);
     stores.grid.add('power', 9);
     expect(a.weeklyFlow('wood')).toEqual({ produced: 30, consumed: 4 });
     expect(b.weeklyFlow('wood')).toEqual({ produced: 5, consumed: 12 });
-    expect(p.weeklyFlow('wood')).toEqual({ produced: 35, consumed: 16 });
-    expect(p.weeklyFlow('power')).toEqual({ produced: 0, consumed: 0 });
+    expect(a.weeklyFlow('power')).toEqual({ produced: 0, consumed: 0 });
     // a works sees its store's flows, and the grid's for power
-    const works = stores.withGrid(p);
-    expect(works.weeklyFlow('wood')).toEqual(p.weeklyFlow('wood'));
+    const works = stores.withGrid(a);
+    expect(works.weeklyFlow('wood')).toEqual(a.weeklyFlow('wood'));
     expect(works.weeklyFlow('power')).toEqual({ produced: 9, consumed: 0 });
     // a week on, the old flows are gone
     stores.tickUpkeep(weekSeconds() * 1.01, new Map());
-    expect(p.weeklyFlow('wood')).toEqual({ produced: 0, consumed: 0 });
+    expect(a.weeklyFlow('wood')).toEqual({ produced: 0, consumed: 0 });
   });
 
   it('records no flow for a try-out copy, nor for goods an heir takes over', () => {
@@ -1097,7 +833,7 @@ describe('a pool of several stores', () => {
       { amounts: { wood: 50 }, at: { x: 10, y: 0 } },
     ]);
     stores.beginFlowHistory();
-    const copy = previewOf(stores.poolOf(depots[0]));
+    const copy = previewOf(depots[0]);
     copy.add('wood', 5);
     expect(copy.weeklyFlow('wood')).toEqual({ produced: 0, consumed: 0 });
     stations.pop();
@@ -1108,7 +844,7 @@ describe('a pool of several stores', () => {
 });
 
 describe('the selected store', () => {
-  it("is the start depot's pool until the player picks one, and again once that one is gone", () => {
+  it("is the start depot's store until the player picks one, and again once that one is gone", () => {
     const { w, stores } = world();
     expect(stores.selected, 'no store yet').toBeNull();
     const first = station(w, 'depot', 30, 24);
@@ -1128,7 +864,7 @@ describe('the selected store', () => {
     expect(stores.selected!.key, 'a load forgets the pick').toBe(`st:${first.id}`);
   });
 
-  it('lists one choice for each place goods are kept, a rail network as one, in label order', () => {
+  it('lists one choice for each store, in label order', () => {
     const w = simWorld({ terrain: 'grass', size: 96 });
     w.builder.free = true;
     const a = station(w, 'depot', 20, 29);
@@ -1138,12 +874,13 @@ describe('the selected store', () => {
     a.name = 'Zeta';
     b.name = 'Alpha';
     lone.name = 'Mid';
-    const keys = () => w.stores.choices().map((c) => c.key);
-    // A and B share a network: one choice, named after its first store in registry order
-    expect(keys()).toEqual([`st:${lone.id}`, `st:${a.id}`]);
-    expect(w.stores.choices().map((c) => w.stores.label(c))).toEqual(['Mid', 'Zeta']);
-    setSupplyMode('full');
-    expect(keys()).toEqual([`st:${b.id}`, `st:${lone.id}`, `st:${a.id}`]);
+    // A and B stand on one line and are two choices all the same
+    expect(w.stores.choices().map((c) => c.key)).toEqual([
+      `st:${b.id}`,
+      `st:${lone.id}`,
+      `st:${a.id}`,
+    ]);
+    expect(w.stores.choices().map((c) => w.stores.label(c))).toEqual(['Alpha', 'Mid', 'Zeta']);
   });
 
   it('shows a store with the grid power beside it', () => {
@@ -1159,28 +896,6 @@ describe('the selected store', () => {
     expect(view.cap('power')).toBe(stores.grid.cap('power'));
     expect(view.cap('wood')).toBe(rules.depotCap);
     expect(stores.withGrid(store)).toBe(view);
-  });
-});
-
-describe('the selected store on a rail network (Simple mode)', () => {
-  it('is the network under one name, whether it falls back, is clicked or is cycled to', () => {
-    const w = simWorld({ terrain: 'grass', size: 96 });
-    w.builder.free = true;
-    const depot = station(w, 'depot', 20, 29);
-    line(w, 22, 30, 49);
-    line(w, 2, 30, 19);
-    const hall = station(w, 'town', 35, 29);
-    const town = `town:${w.towns.byStation(hall.id)!.id}`;
-    const [choice] = w.stores.choices();
-    expect(w.stores.choices()).toHaveLength(1);
-    expect(choice.key).toBe(town);
-    // the start depot's fallback, a click on the depot and the bar's choice: one key, one name
-    expect(w.stores.selected!.key).toBe(town);
-    w.stores.selected = w.stores.dockOf(depot);
-    expect(w.stores.selected!.key).toBe(town);
-    expect(w.stores.label(w.stores.selected!)).toBe(w.stores.label(choice));
-    w.stores.selected = choice;
-    expect(w.stores.selected).toBe(choice);
   });
 });
 
@@ -1210,45 +925,22 @@ describe('the weekly flow of goods a train hauls', () => {
     return took;
   };
 
-  it('counts the farm output once in Simple mode, where the town and the depot are one pool', () => {
-    const { w, farm, depot, depotStore, town } = haulWorld('simple');
-    farm.tick(daySeconds());
-    const made = town.get('wheat');
-    expect(made).toBeGreaterThan(0);
-    const pool = w.stores.networkPool(w.stores.poolOf(town));
-    expect(pool.key).toBe(w.stores.networkPool(w.stores.poolOf(depotStore)).key);
-    const before = pool.weeklyFlow('wheat');
-    expect(before).toEqual({ produced: made, consumed: 0 });
-    haul(farm, depot, made);
-    expect(depotStore.get('wheat')).toBeCloseTo(made, 9);
-    // the haul between two members of the pool is neither received nor spent
-    expect(pool.weeklyFlow('wheat').produced).toBeCloseTo(made, 9);
-    expect(pool.weeklyFlow('wheat').consumed).toBe(0);
-  });
-
-  it('shows a haul into a store from outside its pool as received', () => {
-    const { w, farm, depot, depotStore, town } = haulWorld('simple');
-    farm.tick(daySeconds());
-    const made = town.get('wheat');
-    haul(farm, depot, made);
-    // the depot alone, as a pool of one, sees the load arrive; the town alone sees it leave
-    const lone = new StorePool([depotStore]);
-    expect(lone.weeklyFlow('wheat')).toEqual({ produced: made, consumed: 0 });
-    expect(new StorePool([town]).weeklyFlow('wheat').consumed).toBeCloseTo(made, 9);
-    expect(w.stores.grid.weeklyFlow('wheat')).toEqual({ produced: 0, consumed: 0 });
-  });
-
-  it('shows the depot unloading as received in Full mode, where every store stands alone', () => {
-    const { w, farm, depot, depotStore, town } = haulWorld('full');
-    farm.tick(daySeconds());
-    const made = town.get('wheat');
-    expect(made).toBeGreaterThan(0);
-    const n = haul(farm, depot, made);
-    expect(w.stores.poolOf(depotStore).weeklyFlow('wheat')).toEqual({ produced: n, consumed: 0 });
-    const away = w.stores.poolOf(town).weeklyFlow('wheat');
-    expect(away.produced).toBeCloseTo(made, 9);
-    expect(away.consumed).toBeCloseTo(n, 9);
-  });
+  it.each(['simple', 'full'] as const)(
+    'shows a haul into a store as received and out of a store as spent (%s chains)',
+    (supply) => {
+      const { w, farm, depot, depotStore, town } = haulWorld(supply);
+      farm.tick(daySeconds());
+      const made = town.get('wheat');
+      expect(made).toBeGreaterThan(0);
+      expect(town.weeklyFlow('wheat')).toEqual({ produced: made, consumed: 0 });
+      const n = haul(farm, depot, made);
+      expect(depotStore.weeklyFlow('wheat')).toEqual({ produced: n, consumed: 0 });
+      const away = town.weeklyFlow('wheat');
+      expect(away.produced).toBeCloseTo(made, 9);
+      expect(away.consumed).toBeCloseTo(n, 9);
+      expect(w.stores.grid.weeklyFlow('wheat')).toEqual({ produced: 0, consumed: 0 });
+    },
+  );
 });
 
 describe('the global stock', () => {
@@ -1398,20 +1090,9 @@ describe('the global stock', () => {
   it('previews as itself', () => {
     const { stores } = normalWorld();
     stores.global.amounts.set('wood', 30);
-    for (const r of [stores.global, stores.poolOf(stores.global)]) {
-      const copy = previewOf(r);
-      expect([copy.kind, copy.key, copy.get('wood')]).toEqual(['global', 'global', 30]);
-      expect(copy.cap('wood')).toBe(2 * rules.depotCap);
-    }
-  });
-
-  it('joins no rail network, and a network pools without it', () => {
-    const { stores, warehouse, town } = normalWorld('simple');
-    expect(stores.poolOf(stores.global).weeklyFlow('wood')).toEqual({ produced: 0, consumed: 0 });
-    expect((stores.poolOf(stores.global) as StorePool).members).toEqual([stores.global]);
-    const keys = (r: StorePool) => r.members.map((m) => m.key);
-    const pool = stores.poolOf(stores.byKey(`town:${town.id}`)!) as StorePool;
-    expect(keys(pool)).toEqual([`town:${town.id}`, `st:${warehouse.id}`]);
+    const copy = previewOf(stores.global);
+    expect([copy.kind, copy.key, copy.get('wood')]).toEqual(['global', 'global', 30]);
+    expect(copy.cap('wood')).toBe(2 * rules.depotCap);
   });
 
   it('forgets all it held and received at a clear', () => {
@@ -1478,14 +1159,12 @@ describe('the global stock', () => {
     const { stores } = normalWorld();
     expect(stores.drawsFrom(null)).toBeNull();
     expect(stores.drawsFrom(stores.global)).toBe(stores.global);
-    expect(stores.drawsFrom(stores.poolOf(stores.global))).toBe(stores.poolOf(stores.global));
   });
 
-  it('is one wrapper for a place, however it is named, until the stores regroup', () => {
+  it('is one wrapper for a store, however it is named, until the next refresh', () => {
     const { stores, town } = normalWorld();
     const own = stores.byKey(`town:${town.id}`)!;
     const at = stores.drawsFrom(own);
-    expect(stores.drawsFrom(stores.poolOf(own))).toBe(at);
     expect(stores.drawsFrom(stores.townStore(own.anchor.x, own.anchor.y))).toBe(at);
     expect(stores.drawsFrom(stores.supplierFor(own.anchor.x, own.anchor.y))).toBe(at);
     stores.refresh();
@@ -1580,11 +1259,10 @@ describe('the global stock', () => {
     expect(own.famine, 'fed by the stock').toBe(false);
   });
 
-  it('feeds the stores of a rail network as one, from the one stock', () => {
+  it('feeds each store from its own food first, then from the one stock', () => {
     const { stores, warehouse, town } = normalWorld('simple');
     const own = stores.byKey(`town:${town.id}`)!;
     const house = stores.byKey(`st:${warehouse.id}`)!;
-    expect(stores.networkPool(stores.poolOf(house)).key, 'premise: one network').toBe(own.key);
     house.amounts.set('food', 1);
     stores.global.amounts.set('food', 10);
     stores.tickUpkeep(
@@ -1596,16 +1274,14 @@ describe('the global stock', () => {
     );
     expect(house.get('food')).toBeCloseTo(0);
     expect(stores.global.get('food')).toBeCloseTo(10 - (7 * rules.wheatPerCrew - 1));
-    const whole = stores.networkPool(stores.drawsFrom(house)!);
-    expect(whole).toBe(stores.drawsFrom(stores.networkPool(stores.poolOf(house))));
   });
 
-  it('declares the famine of a rail network on all of it when the stock is out too', () => {
+  it('declares the famine on the store that is short when the stock is out too', () => {
     const { stores, warehouse, town } = normalWorld('simple');
     const own = stores.byKey(`town:${town.id}`)!;
     const house = stores.byKey(`st:${warehouse.id}`)!;
     stores.tickUpkeep(weekSeconds(), new Map([[stores.drawsFrom(house)!, 4]]));
-    expect([own.famine, house.famine]).toEqual([true, true]);
+    expect([own.famine, house.famine]).toEqual([false, true]);
   });
 
   it('seats the houses and crews of a town at one table, and lets people in on the stock', () => {

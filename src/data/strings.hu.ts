@@ -821,7 +821,6 @@ export const HU: Strings = {
     storeWeek: (store: string) => `${store}, ezen a héten`,
     townStore: (town: string) => `${town} városi készlete`,
     ownStore: 'Ez a készlet',
-    networkStore: 'A vasúthálózat készlete',
     nothingMoved: 'Még semmi',
     production: 'Termelés a vonzáskörzetben',
     perWeek: 'hetente',
@@ -1653,7 +1652,7 @@ export const HU: Strings = {
     supplyModes: { simple: 'Egyszerű', full: 'Teljes' },
     supplyHint: {
       simple:
-        'A faszénégető, a kőőrlő és a finomító a tárolt árukból szenet, vasat és olajat készít; a dízelek olajat égetnek; az egy sínhálózaton lévő készletek megosztják az árut.',
+        'A faszénégető, a kőőrlő és a finomító a tárolt árukból szenet, vasat és olajat készít; a dízelek olajat égetnek.',
       full: 'Szénbányák szénéreken, vas- és rézbányák, vasművek, olajkutak olajszivárgásokon, gázolajat készítő finomító, homok a tapadáshoz és rézhuzal. A raktáraknál csak abból lehet tankolni, amit a vonatok hoznak.',
     },
   },

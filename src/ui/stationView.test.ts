@@ -101,7 +101,6 @@ function world(more: Partial<StationWorld> = {}): StationWorld {
     famine: false,
     outletName: null,
     storeName: null,
-    storeShared: false,
     reach: [],
     now: 0,
     contracts: [],
@@ -388,14 +387,6 @@ describe('whose week the figures are', () => {
       const s = station(id, { dock: dock('town:1', flows) });
       expect(stationOverview(s, w).weekOf).toBe('Szeged town store, this week');
       expect(stationCargo(s, w).title).toBe('Szeged town store');
-    }
-  });
-  it("calls a store shared on a rail network the network's, town or not", () => {
-    const w = world({ storeName: 'Szeged', storeShared: true });
-    for (const key of ['town:1', 'st:1']) {
-      const s = station('warehouse', { dock: dock(key, flows) });
-      expect(stationOverview(s, w).weekOf).toBe(P.storeWeek(P.networkStore));
-      expect(stationCargo(s, w).title).toBe(P.networkStore);
     }
   });
   it("keeps the station's own heading where there is no store", () => {

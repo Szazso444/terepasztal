@@ -6,7 +6,6 @@ import type { Builder } from '../sim/build';
 import { Station } from '../sim/stations';
 import { Store, StoreRegistry } from '../sim/stores';
 import type { TownRegistry } from '../sim/towns';
-import { TrackGraph } from '../world/track';
 import { station, type SimWorld } from './simWorld';
 
 /**
@@ -37,7 +36,7 @@ export function storesWith(
   const builder = {
     stations: sts,
     plantCount: () => 0,
-    // these depots stand on no track: each is a pool of its own
+    // these depots stand on no track
     platformTiles: () => [],
     stationById: (id: number) => sts.find((s) => s.id === id),
   };
@@ -46,7 +45,6 @@ export function storesWith(
   stores.attach({
     builder: builder as unknown as Builder,
     towns: towns as unknown as TownRegistry,
-    track: new TrackGraph(1, 1),
   });
   stores.refresh();
   const depots = sts.map((st, i) => {

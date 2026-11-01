@@ -9,7 +9,7 @@ import type { ContractBoard } from '../sim/contracts';
 import type { Fleet } from '../sim/fleet';
 import { rules } from '../sim/rules';
 import { harvestBreakdown, weeklyOutput, type Station } from '../sim/stations';
-import { StorePool, type StoreRegistry } from '../sim/stores';
+import type { StoreRegistry } from '../sim/stores';
 import type { GameClock } from '../sim/time';
 import type { Town, TownRegistry } from '../sim/towns';
 import type { Train } from '../sim/trains';
@@ -234,7 +234,6 @@ export class StationPanel {
       famine: !!h.stores.supplierFor(s.x, s.y)?.famine,
       outletName: s.outlet ? h.stores.label(s.outlet) : null,
       storeName: s.dock ? h.stores.label(s.dock) : null,
-      storeShared: s.dock instanceof StorePool && s.dock.members.length > 1,
       reach: this.tab === 'overview' ? this.reach(s) : [],
       now: h.clock.time,
       contracts: h.board.active,

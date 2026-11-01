@@ -95,7 +95,7 @@ describe('TradeDesk and its store', () => {
       { amounts: {}, at: { x: 200, y: 200 } },
     ]);
     const [a, b] = depots;
-    stores.selected = stores.poolOf(b);
+    stores.selected = b;
     const trade = new TradeDesk();
     const economy = new Economy();
     economy.money = 1e6;

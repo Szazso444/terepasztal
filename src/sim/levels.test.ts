@@ -61,7 +61,7 @@ function world(age = 0) {
     { wood: 1e6, stone: 1e6, iron: 1e6 },
     { x: 10, y: 10 },
   );
-  stores.townStore = () => stores.poolOf(stock);
+  stores.townStore = () => stock;
   const builder = new Builder(map, new RegionState(map), new TrackGraph(64, 64), economy, stores);
   economy.setAge(age);
   const towns = new TownRegistry(builder);

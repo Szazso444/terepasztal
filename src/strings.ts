@@ -972,7 +972,6 @@ const EN = {
     storeWeek: (store: string) => `${store}, this week`,
     townStore: (town: string) => `${town} town store`,
     ownStore: 'This store',
-    networkStore: 'Rail network store',
     nothingMoved: 'Nothing yet',
     production: 'Production in reach',
     perWeek: 'per week',
@@ -1850,7 +1849,7 @@ const EN = {
     supplyModes: { simple: 'Simple', full: 'Full' } as Record<string, string>,
     supplyHint: {
       simple:
-        'Kiln, grinder and refinery make coal, iron and oil from stored goods; diesels burn oil; the stores on one rail network share their goods.',
+        'Kiln, grinder and refinery make coal, iron and oil from stored goods; diesels burn oil.',
       full: 'Collieries on coal seams, iron and copper mines, ironworks, oil derricks on seeps, a refinery making diesel, sand for grip and copper wire. Warehouses refuel only from what trains bring.',
     } as Record<string, string>,
   },
