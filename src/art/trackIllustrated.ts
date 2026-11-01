@@ -958,8 +958,8 @@ function drawLevelCrossing(
 /** How much of an animation frame a set drawn in steps may take, in ms. */
 const STEP_MS = 6;
 /**
- * The frames on one page of a worn set: about 2048 x 900, the most one upload may take. A set as one
- * picture cost a frame of 55 ms and more on the real GPU, as it went up in one go.
+ * The frames on one page of a worn set, which comes to about 2048 x 350 and 6 ms of upload. A set as
+ * one picture of 2048 x 4096 cost a frame of 55 ms and more on the real GPU, going up in one go.
  */
 const PAGE_FRAMES = 32;
 
