@@ -29,13 +29,24 @@ describe('the tips about a full store (fullStoreTips)', () => {
     const tips = fullStoreTips(w.stores);
     expect(tips.map((t) => t.text).sort()).toEqual(
       [
-        T.capFull('coal', w.stores.label(w.stores.global)),
+        T.capFullStock('coal', w.stores.label(w.stores.global)),
         T.capFull('wood', w.stores.label(town)),
         T.capFull('stone', w.stores.label(warehouse)),
       ].sort(),
     );
     expect(new Set(tips.map((t) => t.key)).size).toBe(3);
     expect(tips.every((t) => t.kind === 'info')).toBe(true);
+  });
+
+  it('tells of the stock in its own words: more depot room or the Market, not a Warehouse', () => {
+    const w = simWorld({ terrain: 'grass', size: 96, supply: 'full', mode: 'normal' });
+    line(w, 2, 30, 90);
+    depotWith(w, {}, { x: 40, y: 24 });
+    fill(w.stores.global, 'coal');
+    const [tip] = fullStoreTips(w.stores);
+    expect(tip.text).toBe(T.capFullStock('coal', w.stores.label(w.stores.global)));
+    expect(tip.text).toContain('Depot');
+    expect(tip.text).not.toContain('Warehouse');
   });
 
   it('is one tip for a store however many goods fill it', () => {

@@ -860,6 +860,9 @@ const EN = {
         `Contract "${n}" failed. Accept only contracts your trains already pass through, and watch the deadline.`,
       capFull: (r: string, store: string) =>
         `${store} is full of ${r}. A Warehouse raises a town's cap and holds goods of its own; or sell on the Market.`,
+      // the global stock's room is its depots' (warehouses do not raise it)
+      capFullStock: (r: string, store: string) =>
+        `${store} is full of ${r}. Upgrade a Depot for more room; or sell on the Market.`,
       blocked: (n: string) =>
         `${n} is stuck behind another train. Add a passing loop with switches or a second track.`,
     },

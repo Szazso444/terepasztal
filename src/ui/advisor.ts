@@ -27,7 +27,9 @@ export function fullStoreTips(stores: StoreRegistry): Tip[] {
       tips.push({
         key: `cap:${store.key}:${id}`,
         kind: 'info',
-        text: STR.advisor.tips.capFull(id, stores.label(store)),
+        text: (store.key === stores.global.key
+          ? STR.advisor.tips.capFullStock
+          : STR.advisor.tips.capFull)(id, stores.label(store)),
       });
   }
   return tips;

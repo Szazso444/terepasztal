@@ -714,6 +714,8 @@ export const HU: Strings = {
         `Nem teljesült a szerződés: „${n}”. Csak olyat vállalj, amely útba esik a vonataidnak, és figyeld a határidőt.`,
       capFull: (r: string, store: string) =>
         `${store}: ebből tele a készlet: ${r}. A raktár növeli a város felső határát, és saját árut is tart; vagy adj el a Piacon.`,
+      capFullStock: (r: string, store: string) =>
+        `${store}: ebből tele a készlet: ${r}. Fejlessz egy fűtőházat, hogy több férjen el; vagy adj el a Piacon.`,
       blocked: (n: string) =>
         `${n}: elakadt egy másik vonat mögött. Építs váltókkal kitérőt vagy második vágányt.`,
     },
