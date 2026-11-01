@@ -5,9 +5,10 @@ import { TRACK_ITEMS, type TrackClass } from '../world/track';
 import {
   generateIllustratedTrackAtlas,
   generateTrackInSteps,
+  wornPages,
   type WornState,
 } from './trackIllustrated';
-import { loadTrackMaterials } from './trackMaterials';
+import { loadTrackMaterials, type TrackMaterials } from './trackMaterials';
 import { generateStructuresAtlas } from './structures';
 import { generateRollingAtlas, generateWagonAtlas } from './rolling';
 import { generateFxAtlas } from './fx';
@@ -47,24 +48,31 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
 const WORN_PAINT = ['bed', 'edge', 'sleeper', 'tufts'] as const;
 
 /**
- * One line's worn frames in one state: drawn when a piece first needs them, not at the start
- * (`AtlasRegistry.drawLate`), in steps, since the game is running by then. Paint that did not load
- * fails the set: frames drawn without it would stay in the cache, and the tint goes on standing in.
- * The lines a mixed crossing of this set meets count too.
+ * The paint of a state for one line's worn frames. Paint that did not load fails them: frames drawn
+ * without it would stay in the cache, and the tint goes on standing in. The lines a mixed crossing of
+ * this line meets count too.
  */
-export function wornTrackGroup(line: TrackClass, state: WornState) {
-  return {
-    name: `track-${line}-${state}`,
-    generate: async () => {
-      const materials = await loadTrackMaterials(import.meta.env.BASE_URL, state);
-      const items = TRACK_ITEMS.filter((it) => it.cls === line);
-      for (const drawn of new Set(items.flatMap((it) => [it.cls, it.cls2 ?? it.cls])))
-        for (const paint of WORN_PAINT)
-          if (!materials.lines[drawn]?.[paint])
-            throw new Error(`no ${state} ${paint} of ${drawn}, needed by the ${line} frames`);
-      return generateTrackInSteps(materials, { line, state });
-    },
-  };
+async function wornPaint(line: TrackClass, state: WornState): Promise<TrackMaterials> {
+  const materials = await loadTrackMaterials(import.meta.env.BASE_URL, state);
+  const items = TRACK_ITEMS.filter((it) => it.cls === line);
+  for (const drawn of new Set(items.flatMap((it) => [it.cls, it.cls2 ?? it.cls])))
+    for (const paint of WORN_PAINT)
+      if (!materials.lines[drawn]?.[paint])
+        throw new Error(`no ${state} ${paint} of ${drawn}, needed by the ${line} frames`);
+  return materials;
+}
+
+/**
+ * One line's worn frames in one state, a group per page: drawn when a piece first needs them, not at
+ * the start (`AtlasRegistry.drawLate`), and in steps, since the game is running by then.
+ */
+export function wornTrackGroups(line: TrackClass, state: WornState) {
+  let paint: Promise<TrackMaterials> | null = null;
+  return Array.from({ length: wornPages(line) }, (_, page) => ({
+    name: `track-${line}-${state}-${page}`,
+    generate: async () =>
+      generateTrackInSteps(await (paint ??= wornPaint(line, state)), { line, state, page }),
+  }));
 }
 
 function emptyAtlas() {

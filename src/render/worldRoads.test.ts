@@ -318,15 +318,15 @@ describe('worn track', () => {
     notYet = (key) => /_[du]\d?$/.test(key);
     drawLate.mockClear();
     const group = { name: 'worn', generate: vi.fn() };
-    const wornTrackGroup = vi.fn(() => group);
-    Object.assign(w.world, { wornTrackGroup });
+    const wornTrackGroups = vi.fn(() => [group]);
+    Object.assign(w.world, { wornTrackGroups });
     w.world.trackWearAt = () => wear;
     w.lay(3, 3);
     w.world.setTrack(3, 3, pieceFrame(makePiece('straight', 0)));
     return {
       ...w,
       group,
-      wornTrackGroup,
+      wornTrackGroups,
       /** The piece turns `next`, and the game says so. */
       turn(next: WearState) {
         wear = next;
@@ -364,8 +364,30 @@ describe('worn track', () => {
     const w = wornWorld('healthy');
     expect(drawLate).not.toHaveBeenCalled();
     w.turn('unusable');
-    expect(w.wornTrackGroup).toHaveBeenCalledWith('branch', 'unusable');
+    expect(w.wornTrackGroups).toHaveBeenCalledWith('branch', 'unusable');
     expect(drawLate).toHaveBeenCalledWith(w.group, expect.any(Function));
+    w.world.setTrack(4, 3, pieceFrame(makePiece('straight', 0)));
+    expect(w.wornTrackGroups).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no tile again that a page brought nothing for, or that shows its frame already', () => {
+    const w = wornWorld();
+    w.world.setTrack(5, 5, pieceFrame(makePiece('straight', 0)));
+    const frameOfTile = wornOf('track/straight_branch_0', 'degraded');
+    const ready = (drawLate.mock.calls[0] as unknown as [unknown, () => void])[1];
+    const shown = vi.spyOn(
+      w.world as unknown as { showWear(x: number, y: number): void },
+      'showWear',
+    );
+    // a page holding the frame of (3, 3) alone; (5, 5) takes another picture
+    notYet = (key) => /_[du]\d?$/.test(key) && key !== frameOfTile;
+    expect(tileVariant('track/straight_branch_0', 5, 5)).not.toBe(
+      tileVariant('track/straight_branch_0', 3, 3),
+    );
+    ready();
+    expect(shown.mock.calls).toEqual([[3, 3]]);
+    ready();
+    expect(shown).toHaveBeenCalledTimes(1);
   });
 
   it('follows the piece as it wears on and as it is mended', () => {

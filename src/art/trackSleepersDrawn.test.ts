@@ -34,6 +34,7 @@ import {
   generateIllustratedTrackAtlas,
   generateTrackInSteps,
   sleeperStep,
+  wornPages,
 } from './trackIllustrated';
 import type { MaterialImage, TrackMaterials } from './trackMaterials';
 
@@ -558,6 +559,23 @@ describe('a worn set', () => {
     }
     // the pictures differ: the rails of one straight are not those of the next
     expect(linesOf('track/straight_main_0_u')).not.toEqual(linesOf('track/straight_main_0_u1'));
+  });
+
+  it('comes in pages that together are the whole set, its straights and decks on the first', () => {
+    for (const line of ['narrow', 'branch', 'main', 'trunk'] as const) {
+      const whole = [...worn(line, 'unusable').anchors.keys()];
+      const pages = Array.from({ length: wornPages(line) }, (_, page) => {
+        const { anchors } = drawing(new RecordingContext(), () =>
+          generateIllustratedTrackAtlas(undefined, { line, state: 'unusable', page }),
+        );
+        return [...anchors.keys()];
+      });
+      expect(pages.flat().sort(), line).toEqual([...whole].sort());
+      for (const page of pages) expect(page.length).toBeLessThanOrEqual(32);
+      // a deck never waits behind its straight
+      for (const key of whole.filter((k) => /_(straight|level_crossing)_/.test(k)))
+        expect(pages[0], key).toContain(key);
+    }
   });
 
   it('keeps two sets drawn at once apart, each in its own look', async () => {

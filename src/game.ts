@@ -1,5 +1,5 @@
 import { Application, Container, Sprite, extensions, CullerPlugin } from 'pixi.js';
-import { AtlasRegistry } from './engine/atlas';
+import { AtlasRegistry, nextFrame } from './engine/atlas';
 import { browserAtlasCache } from './engine/atlasCache';
 import { onLeave, type LeaveSave } from './engine/leaveGuard';
 import type { BootProgressHook } from './engine/boot';
@@ -23,7 +23,7 @@ import {
   type Said,
 } from './engine/saveMessages';
 import { worldToTileInt, tileToWorld, HALF_H as HALF_H_PX } from './engine/iso';
-import { ATLAS_GROUPS, wornTrackGroup } from './art/index';
+import { ATLAS_GROUPS, wornTrackGroups } from './art/index';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
@@ -1477,7 +1477,11 @@ export class Game implements UiHost {
       const p = this.track.get(i % this.map.w, Math.floor(i / this.map.w));
       return p ? stateOf(p) : 'healthy';
     };
-    this.world.wornTrackGroup = wornTrackGroup;
+    this.world.wornTrackGroups = wornTrackGroups;
+    this.atlas.upload = (source) => {
+      this.app.renderer.texture.initSource(source);
+      return nextFrame();
+    };
     this.builder.wear.onChange = (tiles) => this.world.wearChanged(tiles);
     this.world.occupied = (x, y) =>
       !!(

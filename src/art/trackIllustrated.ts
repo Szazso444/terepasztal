@@ -1,4 +1,4 @@
-import { AtlasBuilder, type AtlasImage } from '../engine/atlas';
+import { AtlasBuilder, nextFrame, type AtlasImage } from '../engine/atlas';
 import type { Vec2 } from '../engine/iso';
 import { hash2 } from '../engine/rng';
 import {
@@ -224,11 +224,15 @@ const EDGE_TUCK = 0.02;
 const TUFT_STEP = 0.07,
   TUFT_SHARE = 0.32;
 
-/** A worn state, and the one line whose frames are drawn in it (`generateIllustratedTrackAtlas`). */
+/**
+ * A worn state, and the one line whose frames are drawn in it (`generateIllustratedTrackAtlas`):
+ * one of its pages (`wornPages`), or without `page` the whole set as one picture.
+ */
 export type WornState = Exclude<WearState, 'healthy'>;
 export interface WornSet {
   line: TrackClass;
   state: WornState;
+  page?: number;
 }
 /** What wear does to what is drawn here; the painted materials of the state carry the rest. */
 interface WearLook {
@@ -954,13 +958,25 @@ function drawLevelCrossing(
 /** How much of an animation frame a set drawn in steps may take, in ms. */
 const STEP_MS = 6;
 /**
- * The frames of a set one by one, each `yield` a point it can stop at, and its atlas at the end.
- * `worn` draws one line in one state; without it every frame of sound track. Run by `trackSteps`.
+ * The frames on one page of a worn set: about 2048 x 900, the most one upload may take. A set as one
+ * picture cost a frame of 55 ms and more on the real GPU, as it went up in one go.
  */
-function* trackFrames(worn?: WornSet): Generator<void, AtlasImage, undefined> {
+const PAGE_FRAMES = 32;
+
+/** One frame to draw: its name and how. */
+interface TrackJob {
+  key: string;
+  paint: () => ImageData;
+}
+/**
+ * The frames of a set, in order. `worn` lists one line in one state; without it every frame of sound
+ * track. A worn set starts with its straights and decks, which fit one page (`PAGE_FRAMES`), so a
+ * deck never comes in after the straight under it.
+ */
+function trackJobs(worn?: WornSet): TrackJob[] {
   const name = (key: string, variant = 0) => (worn ? wornFrame(key, worn.state, variant) : key);
   const pictures = worn ? WORN_STRAIGHTS : 1;
-  const ab = new AtlasBuilder();
+  const jobs: TrackJob[] = [];
   for (const it of TRACK_ITEMS) {
     if (worn && it.cls !== worn.line) continue;
     for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
@@ -980,23 +996,23 @@ function* trackFrames(worn?: WornSet): Generator<void, AtlasImage, undefined> {
             rotation,
             form,
           );
-          for (let i = 0; i < def.members.length; i++) {
-            const own = def.members[i];
+          def.members.forEach((own, i) => {
             const paths = roads.map((pts) => ({
               points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
               cls: it.cls,
             }));
-            ab.add(name(`${key}${tag}_m${i}`), draw(paths, rotation * 13), OX * R, OY * R);
-            yield;
-          }
+            jobs.push({
+              key: name(`${key}${tag}_m${i}`),
+              paint: () => draw(paths, rotation * 13),
+            });
+          });
           // the toolbar icon: the whole piece, small, on one tile
           if (form === 'turn' && !worn) {
             const n = CLASS_N[it.cls];
             const icon = unitIconPaths(it.kind as 'curve' | 'switch', n, rotation).map(
               (points) => ({ points, cls: it.cls }),
             );
-            ab.add(key, draw(icon, rotation * 13, false, 1 / n), OX * R, OY * R);
-            yield;
+            jobs.push({ key, paint: () => draw(icon, rotation * 13, false, 1 / n) });
           }
         }
       } else {
@@ -1004,8 +1020,7 @@ function* trackFrames(worn?: WornSet): Generator<void, AtlasImage, undefined> {
         const variants = it.kind === 'straight' ? pictures : 1;
         for (let v = 0; v < variants; v++) {
           const seed = rotation * 13 + v * VARIANT_SEED;
-          ab.add(name(key, v), draw(paths, seed, it.kind === 'bridge'), OX * R, OY * R);
-          yield;
+          jobs.push({ key: name(key, v), paint: () => draw(paths, seed, it.kind === 'bridge') });
         }
       }
     }
@@ -1016,13 +1031,10 @@ function* trackFrames(worn?: WornSet): Generator<void, AtlasImage, undefined> {
     for (let rotation = 0; rotation < rotationCount('straight'); rotation++)
       for (let v = 0; v < pictures; v++) {
         const rail = rotation * 13 + v * VARIANT_SEED;
-        ab.add(
-          name(levelCrossingFrame(cls, rotation), v),
-          drawLevelCrossing(cls, rotation, 900 + i * 50 + rail, rail),
-          OX * R,
-          OY * R,
-        );
-        yield;
+        jobs.push({
+          key: name(levelCrossingFrame(cls, rotation), v),
+          paint: () => drawLevelCrossing(cls, rotation, 900 + i * 50 + rail, rail),
+        });
       }
   }
   // the three-way switch of every line with curves (#317): a block `2n - 1` wide and `n` deep, so
@@ -1036,25 +1048,51 @@ function* trackFrames(worn?: WornSet): Generator<void, AtlasImage, undefined> {
       const def = unitDef('switch3', n, rotation);
       const roads = unitRailPaths('switch3', n, rotation);
       def.members.forEach((own, i) =>
-        ab.add(
-          name(`${key}_m${i}`),
-          draw(
-            roads.map((pts) => ({
-              points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
-              cls: it.cls,
-            })),
-            rotation * 13,
-          ),
-          OX * R,
-          OY * R,
-        ),
+        jobs.push({
+          key: name(`${key}_m${i}`),
+          paint: () =>
+            draw(
+              roads.map((pts) => ({
+                points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
+                cls: it.cls,
+              })),
+              rotation * 13,
+            ),
+        }),
       );
+      if (worn) continue;
       const icon = unitIconPaths('switch3', n, rotation).map((points) => ({ points, cls: it.cls }));
-      ab.add(name(key), draw(icon, rotation * 13, false, 1 / Math.max(def.w, def.h)), OX * R, OY * R);
-      yield;
+      jobs.push({
+        key,
+        paint: () => draw(icon, rotation * 13, false, 1 / Math.max(def.w, def.h)),
+      });
     }
   }
-  return { ...ab.build(2048), resolution: R };
+  if (!worn) return jobs;
+  const first = (job: TrackJob) => (/^track\/(?:straight|level_crossing)_/.test(job.key) ? 0 : 1);
+  return jobs.sort((a, b) => first(a) - first(b));
+}
+
+/** How many pages a line's worn set takes in either state. */
+export function wornPages(line: TrackClass) {
+  return Math.ceil(trackJobs({ line, state: 'degraded' }).length / PAGE_FRAMES);
+}
+
+/**
+ * The frames of a set one by one, each `yield` a point it can stop at, and its atlas at the end. A
+ * `worn` page is a picture just high enough to hold them. Run by `trackSteps`.
+ */
+function* trackFrames(worn?: WornSet): Generator<void, AtlasImage, undefined> {
+  const page = worn?.page;
+  const jobs = trackJobs(worn);
+  const ab = new AtlasBuilder();
+  for (const { key, paint } of page === undefined
+    ? jobs
+    : jobs.slice(page * PAGE_FRAMES, (page + 1) * PAGE_FRAMES)) {
+    ab.add(key, paint(), OX * R, OY * R);
+    yield;
+  }
+  return { ...ab.build(2048, page === undefined), resolution: R };
 }
 
 /**
@@ -1093,13 +1131,6 @@ export function generateIllustratedTrackAtlas(
     if (step.done) return step.value;
   }
 }
-
-/** A short wait for the next animation frame; a hidden page has none, so it does not wait long. */
-const nextFrame = () =>
-  new Promise<void>((resume) => {
-    requestAnimationFrame(() => resume());
-    setTimeout(resume, 100);
-  });
 
 /**
  * `generateIllustratedTrackAtlas`, spread over animation frames: a set drawn during play takes

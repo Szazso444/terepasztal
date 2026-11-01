@@ -1642,10 +1642,12 @@ export class WorldRenderer {
   }
   /** The wear state of the track piece on tile `i`; the game sets it (`TrackWear`). */
   trackWearAt: (i: number) => WearState = () => 'healthy';
-  /** The group of a line's worn frames (`wornTrackGroup`); the game sets it. None: the tint stays. */
-  wornTrackGroup:
-    ((line: TrackClass, state: WornState) => { name: string; generate: AtlasGenerator }) | null =
+  /** The groups of a line's worn frames (`wornTrackGroups`); the game sets it. None: the tint stays. */
+  wornTrackGroups:
+    ((line: TrackClass, state: WornState) => { name: string; generate: AtlasGenerator }[]) | null =
     null;
+  /** the lines and states already asked for */
+  private wornAsked = new Set<string>();
   /** The wear of the pieces on these tiles changed. */
   wearChanged(tiles: readonly { x: number; y: number }[]) {
     for (const t of tiles) this.showWear(t.x, t.y);
@@ -1677,14 +1679,26 @@ export class WorldRenderer {
     const worn = this.wornName(frame, state, x, y);
     if (this.atlas.has(worn)) return worn;
     const line = frameLine(frame);
-    const group = this.wornTrackGroup?.(line, state);
-    if (group)
-      void this.atlas.drawLate(group, () => {
-        for (const [i, shown] of this.trackFrames)
-          if (this.trackWearAt(i) === state && frameLine(shown) === line)
-            this.showWear(i % this.map.w, Math.floor(i / this.map.w));
-      });
+    if (this.wornTrackGroups && !this.wornAsked.has(`${line}_${state}`)) {
+      this.wornAsked.add(`${line}_${state}`);
+      for (const group of this.wornTrackGroups(line, state))
+        void this.atlas.drawLate(group, () => this.wornCameIn(line, state));
+    }
     return frame;
+  }
+  /** A page of worn frames is in: the tiles it has a frame for and that show another turn to it. */
+  private wornCameIn(line: TrackClass, state: WornState) {
+    for (const [i, frame] of this.trackFrames) {
+      if (this.trackWearAt(i) !== state || frameLine(frame) !== line) continue;
+      const x = i % this.map.w,
+        y = Math.floor(i / this.map.w),
+        worn = this.wornName(frame, state, x, y);
+      if (
+        this.atlas.has(worn) &&
+        this.trackSprites.get(i)?.texture !== this.atlas.get(worn).texture
+      )
+        this.showWear(x, y);
+    }
   }
   private retintTrack(i: number) {
     for (const s of [

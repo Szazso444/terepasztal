@@ -305,6 +305,24 @@ describe('a group drawn when first wanted', () => {
     expect(atlas.framesVersion).toBeGreaterThan(0);
   });
 
+  it('goes to the GPU before it is called ready, and the next waits for that', async () => {
+    const atlas = new AtlasRegistry(new Set(), '/');
+    const order: string[] = [];
+    atlas.upload = async (source) => {
+      order.push(`up ${(source.resource as { width: number }).width}`);
+    };
+    const wide = {
+      name: 'wide',
+      generate: () => {
+        order.push('wide drawn');
+        return { ...generator('wide')(), image: { width: 7, height: 1 } as HTMLCanvasElement };
+      },
+    };
+    atlas.drawLate(wide, () => order.push('wide ready'));
+    await atlas.drawLate(group('next'), () => order.push('next ready'));
+    expect(order).toEqual(['wide drawn', 'up 7', 'wide ready', 'up 1', 'next ready']);
+  });
+
   it('draws one at a time, in the order they were wanted', async () => {
     const atlas = new AtlasRegistry(new Set(), '/');
     const order: string[] = [];
