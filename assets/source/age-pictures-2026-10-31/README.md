@@ -8,7 +8,7 @@ last revision) and the Nuclear one were still waiting for his review when these 
 are 1024 x 576, opaque, with no text and no people. The paintings themselves are not kept in the repository: they
 stand on the author's machine in `renders/ui-assets/ages/`, with the review notes of each round.
 
-The game ships them as `public/assets/ages/<id>.webp`, 640 x 360, 100 to 125 KB each, read through
+The game ships them as `public/assets/age-<id>.webp`, 640 x 360, 100 to 125 KB each, read through
 `AGE_PICTURE` in `src/ui/ageNews.ts`. The era tooltip shows them at 96 x 54, the Guide's Ages page
 at 320 x 180 and the screen where an age is entered (`src/ui/ageScreen.ts`) at about 390 x 220.
 

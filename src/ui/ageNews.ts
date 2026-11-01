@@ -33,12 +33,12 @@ import { BUILDABLE_CLASSES, lineAge, type TrackClass } from '../world/track';
  * (`ageScreen.ts`) at about 390 × 220.
  */
 export const AGE_PICTURE: Record<string, string | null> = {
-  steam: 'assets/ages/steam.webp',
-  diesel: 'assets/ages/diesel.webp',
-  electric: 'assets/ages/electric.webp',
-  nuclear: 'assets/ages/nuclear.webp',
-  magnetic: 'assets/ages/magnetic.webp',
-  hyper: 'assets/ages/hyper.webp',
+  steam: 'assets/age-steam.webp',
+  diesel: 'assets/age-diesel.webp',
+  electric: 'assets/age-electric.webp',
+  nuclear: 'assets/age-nuclear.webp',
+  magnetic: 'assets/age-magnetic.webp',
+  hyper: 'assets/age-hyper.webp',
 };
 
 /** The URL of an age's picture, null with none. */

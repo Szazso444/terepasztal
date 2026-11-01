@@ -549,7 +549,7 @@ describe('the pictures of the ages', () => {
 
   it('paints every age, at 640 x 360 and under 150 KB, in WebP', () => {
     for (const a of AGE_DEFS) {
-      expect(AGE_PICTURE[a.id], a.id).toBe(`assets/ages/${a.id}.webp`);
+      expect(AGE_PICTURE[a.id], a.id).toBe(`assets/age-${a.id}.webp`);
       const bytes = readFileSync(file(AGE_PICTURE[a.id]!));
       expect(webpSize(bytes), a.id).toEqual({ w: 640, h: 360 });
       expect(bytes.length, a.id).toBeLessThan(150 * 1024);

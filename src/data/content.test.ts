@@ -143,6 +143,8 @@ const PAST = {
     // the Battery was the Substation
     list.find((b) => b.id === 'substation')!.name = 'Substation';
     delete list.find((b) => b.id === 'kiln')!.lastTier;
+    // the wooden bridge before it carried no Trunk Line
+    delete list.find((b) => b.id === 'bridge_wood')!.bridge!.maxLine;
     list.find((b) => b.id === 'windmill')!.flavor =
       'Mills wheat into food. One wheat makes 5 food, then 7, 9 and 11 with upgrades.';
     return list;
