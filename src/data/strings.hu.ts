@@ -626,6 +626,7 @@ export const HU: Strings = {
     contractFailed: (n: string) => `Nem teljesült szerződés: ${n}`,
     contractDone: (n: string) => `Teljesült a szerződés: ${n}`,
     contractAtRisk: (n: string) => `Kifut az időből a szerződés: ${n}`,
+    lowMoney: 'Fogy a pénz: ha elfogy, vége a játéknak',
     contractOffered: (n: string) => `Új szerződésajánlat: ${n}`,
     arrived: (train: string, station: string) => `${train} megérkezett: ${station}`,
     contractNoTrain: (n: string) =>
@@ -1929,7 +1930,7 @@ export const HU: Strings = {
     trend: 'Trend',
     driftPct: (p: number) => `${p >= 0 ? '+' : ''}${p}%`,
     driftHint:
-      'Az üzemanyagok (olaj, gázolaj, nyersolaj) ára lassú, heti bolyongással legfeljebb ±40%-ot változik.',
+      'Az üzemanyagok (olaj, gázolaj, nyersolaj) ára lassú, heti bolyongással legfeljebb ±40%-ot változik. Ha egy áru elfogy és megvesszük, az ára felmegy (bármelyik árué), és a vásárlás végeztével visszacsúszik.',
     hint: 'Az árak egységárak. Egy készlet minden áruból a felső határáig tart.',
     autoBuy: 'Auto',
     autoBuyHint:
@@ -1963,6 +1964,9 @@ export const HU: Strings = {
     nextStore: 'A sávon látható készlet. Kattintás: a következő készlet',
     producedDay: 'Beérkezett / múlt hét',
     consumedDay: 'Elhasznált / múlt hét',
+    buying: 'Vásároljuk, pénz / játékperc',
+    buyingHint:
+      'Elfogyott, ezért piaci áron vesszük, és az ára emelkedik. A költség az utolsó játékperc összege (60 másodperc játékidő, ami gyorsabb sebességnél hamarabb telik el).',
     madeBy: 'Termeli',
     usedBy: 'Felhasználja',
     takenAt: 'A vonatok itt veszik fel',

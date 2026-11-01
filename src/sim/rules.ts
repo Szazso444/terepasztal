@@ -26,6 +26,8 @@ export interface Rules {
   shortPriceMax: number;
   /** weeks for that climb to slide most of the way back once the good is no longer bought */
   shortPriceSlide: number;
+  /** money below this raises the low-money warning (`Notices`): bankruptcy is near */
+  lowMoneyWarn: number;
   trainSpeedMul: number;
   /** top speed on Branch Line, locomotive speed units (Main and Trunk Line have no cap) */
   lineSpeedBranch: number;
@@ -111,6 +113,7 @@ export const DEFAULT_RULES: Rules = {
   shortPriceRise: 0.002,
   shortPriceMax: 5,
   shortPriceSlide: 1,
+  lowMoneyWarn: 2500,
   trainSpeedMul: 1,
   lineSpeedBranch: 2,
   lineSpeedNarrow: 1.2,
@@ -323,6 +326,14 @@ export const RULE_META: RuleMeta[] = [
     min: 0.25,
     max: 8,
     step: 0.25,
+  },
+  {
+    key: 'lowMoneyWarn',
+    label: 'Low-money warning below',
+    group: 'Economy',
+    min: 0,
+    max: 20000,
+    step: 100,
   },
   { key: 'payoutMul', label: 'Contract payout x', group: 'Contracts', min: 0, max: 5, step: 0.1 },
   { key: 'failPenaltyMul', label: 'Miss penalty x', group: 'Contracts', min: 0, max: 5, step: 0.1 },

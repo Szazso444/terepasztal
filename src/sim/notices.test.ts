@@ -334,3 +334,38 @@ describe('the full notices on a mode with the global stock', () => {
     expect(full(w)).toEqual([]);
   });
 });
+
+describe('the low-money warning', () => {
+  const n = new Notices();
+  /** Refresh over an empty world with this much money. */
+  function tick(money: number) {
+    n.refresh({
+      trains: [],
+      builder: { stations: [], buildings: new Map(), stores: { places: () => [] } } as never,
+      power: { edges: () => [] } as never,
+      money,
+    });
+  }
+  const lowMoney = () => n.list.filter((m) => m.key === 'lowMoney');
+
+  it('raises one notice at low money, and clears it when the money is back', () => {
+    tick(rules.lowMoneyWarn - 1);
+    expect(lowMoney()).toHaveLength(1);
+    expect(lowMoney()[0].text).toBe(STR.notice.lowMoney);
+    tick(rules.lowMoneyWarn - 1);
+    expect(lowMoney()).toHaveLength(1);
+    tick(rules.lowMoneyWarn + 1);
+    expect(lowMoney()).toHaveLength(0);
+  });
+
+  it('is one of the Notifications rows, and says nothing without the funds given', () => {
+    tick(0);
+    expect(ALERT_TYPES).toContain(lowMoney()[0].type);
+    n.refresh({
+      trains: [],
+      builder: { stations: [], buildings: new Map(), stores: { places: () => [] } } as never,
+      power: { edges: () => [] } as never,
+    });
+    expect(lowMoney()).toHaveLength(0);
+  });
+});

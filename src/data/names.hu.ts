@@ -404,6 +404,7 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   shortPriceRise: { label: 'Áremelkedés hiányból vett egységenként' },
   shortPriceMax: { label: 'Hiányból vett legmagasabb ár x' },
   shortPriceSlide: { label: 'Az ár visszacsúszása (hét)' },
+  lowMoneyWarn: { label: 'Alacsony pénz figyelmeztetése ez alatt' },
   payoutMul: { label: 'Szerződés kifizetése x' },
   failPenaltyMul: { label: 'Mulasztási bírság x' },
   deadlineMul: { label: 'Határidő hossza x' },

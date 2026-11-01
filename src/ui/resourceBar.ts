@@ -15,6 +15,9 @@ import { needsCompact } from './fit';
 /** What a store holds: these have a cap and open the market when clicked. */
 const STOCKPILED = new Set(RESOURCE_IDS);
 
+/** Nothing is being bought. */
+const NOT_BOUGHT = new Map<string, number>();
+
 /**
  * Second row under the top bar: funds first, then the store it shows (a button that steps to the
  * next one, there only while there is more than one) and what that store holds in its groups
@@ -44,6 +47,8 @@ export class ResourceBar {
   private store: ResourceStore | null = null;
   private totals = new Map<string, number>();
   private money = 0;
+  /** money a game minute each good being bought costs (`TradeDesk.spending`) */
+  private buying: Map<string, number> = NOT_BOUGHT;
   private tier = 0;
   /**
    * What the shown cells were worked out from: the age, the production chain (a load can switch
@@ -121,6 +126,7 @@ export class ResourceBar {
       have: st?.get(id) ?? 0,
       cap: STOCKPILED.has(id) ? (st?.cap(id) ?? Infinity) : Infinity,
       total: this.totals.get(id) ?? 0,
+      buying: this.buying.get(id),
       produced: flow?.produced ?? 0,
       consumed: flow?.consumed ?? 0,
       tier,
@@ -129,7 +135,10 @@ export class ResourceBar {
 
   /** Show the cells and groups `barGroups` lists, and hide the rest. */
   private layout(store: ResourceStore) {
-    const shown = new Set(barGroups(this.tier, (id) => store.get(id)).flat());
+    // what is being bought shows, in stock or not
+    const shown = new Set(
+      barGroups(this.tier, (id) => store.get(id) + (this.buying.get(id) ?? 0)).flat(),
+    );
     for (const [id, cell] of this.cells) {
       const on = shown.has(id);
       if ((cell.style.display === 'none') === on) cell.style.display = on ? '' : 'none';
@@ -147,7 +156,8 @@ export class ResourceBar {
   /**
    * Show `store` (with the grid's power beside it), named `label` on the store button, which shows
    * only while there are `choices` stores to step through and more than one; `totals` is what
-   * every store holds together, for the tooltips.
+   * every store holds together, for the tooltips; `buying` is the money a game minute each good being
+   * bought because it ran out costs, which the bar marks in red.
    */
   update(
     store: ResourceStore,
@@ -156,8 +166,10 @@ export class ResourceBar {
     money: number,
     tier: number,
     choices: number,
+    buying: Map<string, number> = NOT_BOUGHT,
   ) {
     this.store = store;
+    this.buying = buying;
     this.totals = totals;
     this.money = money;
     this.tier = tier;
@@ -169,7 +181,7 @@ export class ResourceBar {
     // the shown cells change only with the age or the chain, or when a stock crosses zero
     let relayout = tier !== this.laidTier || supplyMode() !== this.laidSupply;
     for (const id of this.cells.keys()) {
-      const has = store.get(id) > 0;
+      const has = store.get(id) > 0 || (this.buying.get(id) ?? 0) > 0;
       if (has === this.inStock.has(id)) continue;
       if (has) this.inStock.add(id);
       else this.inStock.delete(id);
@@ -203,9 +215,12 @@ export class ResourceBar {
         v.textContent = text;
       }
       const net = (stats[id]?.produced ?? 0) - (stats[id]?.consumed ?? 0);
-      v.classList.toggle('red', net < -0.01);
-      v.classList.toggle('good', net > 0.01);
-      v.classList.toggle('amber', Math.abs(net) <= 0.01 && have >= store.cap(id));
+      // what is being bought is red whatever the week's net says
+      const bought = (buying.get(id) ?? 0) > 0;
+      this.cells.get(id)!.classList.toggle('buying', bought);
+      v.classList.toggle('red', bought || net < -0.01);
+      v.classList.toggle('good', !bought && net > 0.01);
+      v.classList.toggle('amber', !bought && Math.abs(net) <= 0.01 && have >= store.cap(id));
     }
     const famine = store.famine ? '' : 'none';
     if (this.famine.style.display !== famine) {

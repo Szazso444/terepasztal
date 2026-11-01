@@ -772,6 +772,8 @@ const EN = {
     contractFailed: (n: string) => `Contract failed: ${n}`,
     contractDone: (n: string) => `Contract completed: ${n}`,
     contractAtRisk: (n: string) => `Contract running out of time: ${n}`,
+    /** money under `rules.lowMoneyWarn` */
+    lowMoney: 'Money is running low: at 0 the game is over',
     contractOffered: (n: string) => `New contract offered: ${n}`,
     arrived: (train: string, station: string) => `${train} arrived at ${station}`,
     contractNoTrain: (n: string) => `No train can work "${n}": wrong wagons, no rails or no range`,
@@ -2146,7 +2148,8 @@ const EN = {
     dealsAt: (label: string) => `Deals settle at ${label}`,
     trend: 'Trend',
     driftPct: (p: number) => `${p >= 0 ? '+' : ''}${p}%`,
-    driftHint: 'Fuel prices (oil, diesel, crude) wander up to ±40 % on a slow weekly walk.',
+    driftHint:
+      "Fuel prices (oil, diesel, crude) wander up to ±40 % on a slow weekly walk. Buying what ran out raises any good's price, and it slides back when the buying stops.",
     hint: 'Prices are per unit. A store holds up to its cap of each good.',
     autoBuy: 'Auto',
     autoBuyHint:
@@ -2184,6 +2187,10 @@ const EN = {
     nextStore: 'The store the bar shows. Click: the next store',
     producedDay: 'Received / last week',
     consumedDay: 'Spent / last week',
+    /** the tooltip of a good being bought because it ran out: what that costs a game minute */
+    buying: 'Being bought, money / game minute',
+    buyingHint:
+      'It ran out, so it is bought at the market price, and the price climbs. The cost is added up over the last game minute (60 s of game time, which passes faster at higher speeds).',
     /** the resource tooltip's links: what makes it, what uses it, where trains take it */
     madeBy: 'Made by',
     usedBy: 'Used by',

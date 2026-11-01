@@ -129,6 +129,8 @@ export interface ResourceSnapshot {
   consumed?: number;
   /** food eaten per week (population) */
   eats?: number;
+  /** money a game minute the good costs while it is being bought because it ran out */
+  buying?: number;
   /** the age the game is in, which says which of the linked buildings are still locked */
   tier: number;
 }
@@ -243,6 +245,9 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
     ...(s.consumed !== undefined ? [row(STR.res.consumedDay, num(s.consumed.toFixed(1)))] : []),
     ...(s.eats !== undefined
       ? [row(STR.res.eats, [num(s.eats.toFixed(1)), ' ', res('food'), ' ', STR.res.perWeek])]
+      : []),
+    ...(s.buying
+      ? [row(STR.res.buying, num(fmtMoney(s.buying)), { tone: 'bad' }), dim(STR.res.buyingHint)]
       : []),
     ...links(STR.res.madeBy, makersOf(s.id)),
     ...links(STR.res.usedBy, usersOf(s.id)),

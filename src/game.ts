@@ -2536,6 +2536,7 @@ export class Game implements UiHost {
       this.economy.money,
       this.economy.tier,
       this.stores.choices().length,
+      this.trade.spending(),
     );
     this.hud.setFps(this.settings.showFps ? this.loop.fps : null);
     this.panelRefresh += dt;
@@ -2559,6 +2560,7 @@ export class Game implements UiHost {
         power: this.power,
         stuck,
         contracts: { board: this.contracts, now: this.clock.time },
+        money: this.economy.money,
       });
       this.alerts.update(this.notices.list);
       this.advisor.update(this.computeTips(), this.notices.list);

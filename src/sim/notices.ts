@@ -56,6 +56,8 @@ export class Notices {
     stuck?: { id: number; since: number }[];
     /** the contract board and the game time */
     contracts?: { board: Pick<ContractBoard, 'active' | 'offers' | 'remaining'>; now: number };
+    /** the funds: under `rules.lowMoneyWarn` they raise a warning */
+    money?: number;
   }) {
     const now = performance.now() / 1000;
     this.transient = this.transient.filter((t) => (t.expires ?? 0) > now);
@@ -223,6 +225,14 @@ export class Notices {
           target: destOf(c.destId),
         });
     }
+    if (src.money !== undefined && src.money < rules.lowMoneyWarn)
+      out.push({
+        key: 'lowMoney',
+        kind: 'bad',
+        type: 'starved',
+        text: STR.notice.lowMoney,
+        target: null,
+      });
     const order = { bad: 0, warn: 1, info: 2 };
     out.sort((a, b) => order[a.kind] - order[b.kind]);
     const key = out.map((n) => n.key + n.kind).join('|');
