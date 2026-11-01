@@ -45,11 +45,18 @@ import { type GameMap, inBounds, TERRAIN_NAMES, Terrain, terrainAt } from './wor
 import { climbAxes, railProfile } from './world/railProfile';
 import { RegionState } from './world/regions';
 import { WorldRenderer, type TexturedBridge } from './render/worldRenderer';
-import { OverviewRenderer, OV_UNIT, type OverviewSource } from './render/overviewRenderer';
+import {
+  OverviewRenderer,
+  OV_UNIT,
+  overviewBalance,
+  type OverviewSource,
+  type OverviewTown,
+} from './render/overviewRenderer';
 import { GameClock, SIM_STEP } from './sim/time';
 import { Tooltip, type TipBuild } from './ui/tooltip';
 import { tipKey, type TipTarget } from './ui/tooltipStack';
 import { tipBuild } from './ui/tooltipRender';
+import { rateLabel, townBalance } from './ui/townRates';
 import type { TipDoc } from './ui/tooltipDoc';
 import {
   chunkTip,
@@ -315,6 +322,11 @@ export class Game implements UiHost {
   };
   private uiRoot: HTMLElement;
   private depthOverlay = false;
+  /** a town's balance for the big map, kept for the game day and the town's make-up it was read at */
+  private townBalances = new Map<
+    number,
+    { day: number; key: string; rows: OverviewTown['balance'] }
+  >();
   private overviewSource: OverviewSource = {
     trackTiles: () => this.trackTilesForOverview(),
     stations: () =>
@@ -343,6 +355,7 @@ export class Game implements UiHost {
           const st = this.towns.station(t);
           if (!st) return null;
           const m = this.towns.members(t);
+          const population = this.towns.population(t, m);
           return {
             id: t.id,
             x: st.x,
@@ -351,7 +364,8 @@ export class Game implements UiHost {
             name: t.name,
             color: TOWN_COLORS[t.color % TOWN_COLORS.length],
             founded: m.houses > 0 && m.warehouses > 0,
-            population: this.towns.population(t, m),
+            population,
+            balance: this.overviewBalanceOf(t, m, population),
           };
         })
         .filter((t): t is NonNullable<typeof t> => !!t),
@@ -1127,6 +1141,7 @@ export class Game implements UiHost {
     this.world.harvest.canStand = (x, y, id, rot) => this.builder.checkStation(x, y, id, rot).ok;
     this.overview = new OverviewRenderer(this.map, this.regions, this.overviewSource);
     this.overview.atlas = this.atlas;
+    this.overview.goodName = (id) => (rateLabel(id) ?? id).slice(0, 4);
     this.overview.root.visible = false;
     const cur = this.atlas.get('terrain/cursor');
     this.cursor = new Sprite(cur.texture);
@@ -1374,6 +1389,7 @@ export class Game implements UiHost {
     if (j.regions) this.regions.load(j.regions);
     this.world.rebuildFog();
     this.fixBuiltTiles(j);
+    this.townBalances = new Map();
     this.overview.rebuildRegions();
     this.minimap.rebuildBase();
     this.toolbar.refresh();
@@ -2000,6 +2016,26 @@ export class Game implements UiHost {
     // into a stored save, storage, a broken number) and warns as it does
     if (after.store) this.save(true);
     return true;
+  }
+  /**
+   * A town's balance for its label on the big map. The overview asks every frame, so the rows are
+   * worked out again at most once a game day, or when the town's make-up (its stations, works,
+   * houses and residents) changes, and handed back as they were in between.
+   */
+  private overviewBalanceOf(
+    t: Town,
+    m: ReturnType<TownRegistry['members']>,
+    population: number,
+  ): OverviewTown['balance'] {
+    const day = this.clock.day;
+    const key = `${m.houses}:${m.warehouses}:${m.stations.length}:${m.buildings.length}:${population}`;
+    const kept = this.townBalances.get(t.id);
+    if (kept && kept.day === day && kept.key === key) return kept.rows;
+    const rows = overviewBalance(
+      townBalance(this.towns.production(t, m), this.towns.consumption(t, m)),
+    );
+    this.townBalances.set(t.id, { day, key, rows });
+    return rows;
   }
   private trackTilesForOverview() {
     const out: { x: number; y: number; links: [number, number][] }[] = [];

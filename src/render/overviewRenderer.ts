@@ -10,6 +10,12 @@ const TITLE_FONT =
   "'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, 'Times New Roman', serif";
 const BODY_FONT = "Verdana, Tahoma, 'DejaVu Sans', sans-serif";
 
+/** The UI skin (style.css) as the overview's chips wear it: panel, bevel edge, good, bad, dim. */
+const PANEL_FILL = 0x1a251d;
+const PANEL_EDGE = 0x6c7f60;
+const PANEL_RED = 0xb03a30;
+const TONE = { bad: 0xe0675b, good: 0x9cc06a, dim: 0xa49b80 };
+
 /** Overview unit: pixels per tile in the layer's local space. */
 export const OV_UNIT = 8;
 
@@ -35,6 +41,51 @@ export interface OverviewTown {
   color: number;
   founded: boolean;
   population: number;
+  /** what the town makes less what it uses per good, worst first, at most 3 (`overviewBalance`) */
+  balance: { id: string; net: number }[];
+}
+
+/** How many goods a town's label shows. */
+const BALANCE_MAX = 3;
+
+/**
+ * A town's balance rows (worst deficit first, as `townBalance` gives them) as the overview carries
+ * them: the three worst, each net as the town panel prints it, the two sides rounded first.
+ */
+export function overviewBalance(
+  rows: { id: string; made: number; used: number }[],
+): { id: string; net: number }[] {
+  return rows
+    .slice(0, BALANCE_MAX)
+    .map((r) => ({ id: r.id, net: Math.round(r.made) - Math.round(r.used) }));
+}
+
+/**
+ * TEMPORARY, for the review of the two looks: `window.__balanceLook = 'a' | 'b'`, read each time
+ * the labels are drawn. A is the three worst nets with signed numbers, B only the deficits as red
+ * icons. Once the author has picked one, this and the other look go.
+ */
+export type BalanceLook = 'a' | 'b';
+export function balanceLook(w = globalThis as { __balanceLook?: unknown }): BalanceLook {
+  return w.__balanceLook === 'b' ? 'b' : 'a';
+}
+
+/** One good on a town's label: its icon and a text (the signed net in A, none in B), and its tone. */
+export interface BalanceChip {
+  id: string;
+  text: string;
+  tone: 'bad' | 'good' | 'dim';
+}
+export function balanceChips(
+  look: BalanceLook,
+  balance: { id: string; net: number }[],
+): BalanceChip[] {
+  const rows = look === 'b' ? balance.filter((r) => r.net < 0) : balance;
+  return rows.map((r) => ({
+    id: r.id,
+    text: look === 'b' ? '' : r.net > 0 ? `+${r.net}` : String(r.net),
+    tone: r.net < 0 ? 'bad' : r.net > 0 ? 'good' : 'dim',
+  }));
 }
 export interface OverviewTrain {
   id: number;
@@ -97,8 +148,13 @@ export class OverviewRenderer {
   private markerG = new Graphics();
   private townG = new Graphics();
   private townLabels = new Map<number, Text>();
+  /** the balance under each town's name, rebuilt only when what it shows changes */
+  private townBadges = new Container();
+  private badgeNodes = new Map<number, { node: Container; sig: string }>();
   /** atlas for locomotive icons (optional; arrows without it) */
   atlas: { has(k: string): boolean; get(k: string): { texture: Texture } } | null = null;
+  /** a good's short name, shown in place of an icon the atlas lacks; set by the game */
+  goodName: (id: string) => string = (id) => id;
   /** tiles to highlight (a hovered train's predicted path), outermost leg first */
   highlight: { x: number; y: number }[][] = [];
   /** Set by the game: the tile currently hovered in overview space. */
@@ -122,6 +178,7 @@ export class OverviewRenderer {
       this.stationLayer,
       this.trainLayer,
       this.markerG,
+      this.townBadges,
       this.regionLabels,
     );
     this.rebuildRegions();
@@ -371,11 +428,17 @@ export class OverviewRenderer {
       label.text = t.founded ? `${t.name} · ${t.population}` : t.name;
       label.style.fill = t.color;
       label.position.set(cx, cy - rad - 2);
+      this.drawBalance(t, cx, cy - rad - 2);
     }
     for (const [id, l] of this.townLabels)
       if (!seenTown.has(id)) {
         l.destroy();
         this.townLabels.delete(id);
+      }
+    for (const [id, b] of this.badgeNodes)
+      if (!seenTown.has(id)) {
+        b.node.destroy({ children: true });
+        this.badgeNodes.delete(id);
       }
     // notice markers
     this.markerG.clear();
@@ -454,6 +517,88 @@ export class OverviewRenderer {
         this.contractLabels.delete(id);
       }
     this.resolveLabelOverlaps();
+  }
+
+  /**
+   * The town's balance as a strip of chips just under its name, in the UI's panel skin. It is
+   * redrawn only when the look, the town's colour or the chips change; every other frame it just
+   * follows the label.
+   */
+  private drawBalance(t: OverviewTown, x: number, y: number) {
+    const look = balanceLook();
+    const chips = balanceChips(look, t.balance);
+    const sig = chips.length
+      ? `${look}|${t.color}|${chips.map((c) => `${c.id}${c.text}${c.tone}`).join(',')}`
+      : '';
+    let entry = this.badgeNodes.get(t.id);
+    if (!entry) {
+      entry = { node: new Container(), sig: '' };
+      this.townBadges.addChild(entry.node);
+      this.badgeNodes.set(t.id, entry);
+    }
+    if (entry.sig !== sig) {
+      entry.sig = sig;
+      entry.node.removeChildren().forEach((c) => c.destroy({ children: true }));
+      if (chips.length) entry.node.addChild(this.buildBadge(look, chips));
+    }
+    entry.node.position.set(x, y + 3);
+  }
+
+  /** The chips side by side, centred on x = 0 and hanging from y = 0. */
+  private buildBadge(look: BalanceLook, chips: BalanceChip[]): Container {
+    const box = new Container();
+    const bg = new Graphics();
+    const row = new Container();
+    box.addChild(bg, row);
+    const ICON = 12;
+    const GAP = 6;
+    let x = 0;
+    for (const c of chips) {
+      const color = TONE[c.tone];
+      const frame = `icons/${c.id}`;
+      if (this.atlas?.has(frame)) {
+        const icon = new Sprite(this.atlas.get(frame).texture);
+        icon.width = ICON;
+        icon.height = ICON;
+        icon.position.set(x, 0);
+        // B's icons are the red ones; A leaves them in their own colours and tones the number
+        if (look === 'b') icon.tint = color;
+        row.addChild(icon);
+        x += ICON + 2;
+      } else {
+        // an icon the atlas lacks: the good's short name in its place
+        const name = new Text({
+          text: this.goodName(c.id),
+          style: { fontFamily: BODY_FONT, fontSize: 10, fill: color },
+        });
+        name.position.set(x, 1);
+        row.addChild(name);
+        x += name.width + 2;
+      }
+      if (c.text) {
+        const num = new Text({
+          text: c.text,
+          style: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: 'bold', fill: color },
+        });
+        num.position.set(x, 0);
+        row.addChild(num);
+        x += num.width;
+      }
+      x += GAP;
+    }
+    const w = x - GAP;
+    const PAD_X = 5;
+    const PAD_Y = 2;
+    row.position.set(-w / 2, PAD_Y);
+    bg.roundRect(-w / 2 - PAD_X, 0, w + 2 * PAD_X, ICON + 2 * PAD_Y, 3).fill({
+      color: PANEL_FILL,
+      alpha: 0.88,
+    });
+    bg.roundRect(-w / 2 - PAD_X, 0, w + 2 * PAD_X, ICON + 2 * PAD_Y, 3).stroke({
+      color: look === 'b' ? PANEL_RED : PANEL_EDGE,
+      width: 1,
+    });
+    return box;
   }
 
   /**
