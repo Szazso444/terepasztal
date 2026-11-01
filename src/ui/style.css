@@ -3578,6 +3578,10 @@ table.market td {
     inset 1px 1px 0 var(--amber-hi),
     inset -1px -1px 0 var(--amber-lo);
 }
+.k-sw:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
 /* the grid cell: a square in a matrix, the one place the checkbox shape stays (grid cells only) */
 .k-cell {
   display: inline-grid;

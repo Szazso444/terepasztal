@@ -33,6 +33,10 @@ export class Economy {
     this.money -= v;
     return true;
   }
+  /** Take money with no check: what is bought because it ran out is paid for, below zero too. */
+  charge(v: number) {
+    this.money -= v;
+  }
   earn(v: number) {
     this.money += v;
     if (v > 0) this.earned += v;

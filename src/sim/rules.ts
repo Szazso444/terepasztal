@@ -20,6 +20,12 @@ export interface Rules {
   refundRate: number;
   runningCostMul: number;
   spotPriceMul: number;
+  /** what one unit bought because it ran out adds to its price (`TradeDesk.buyShort`) */
+  shortPriceRise: number;
+  /** the most buying what ran out multiplies a price by */
+  shortPriceMax: number;
+  /** weeks for that climb to slide most of the way back once the good is no longer bought */
+  shortPriceSlide: number;
   trainSpeedMul: number;
   /** top speed on Branch Line, locomotive speed units (Main and Trunk Line have no cap) */
   lineSpeedBranch: number;
@@ -102,6 +108,9 @@ export const DEFAULT_RULES: Rules = {
   refundRate: 0.5,
   runningCostMul: 1,
   spotPriceMul: 1,
+  shortPriceRise: 0.002,
+  shortPriceMax: 5,
+  shortPriceSlide: 1,
   trainSpeedMul: 1,
   lineSpeedBranch: 2,
   lineSpeedNarrow: 1.2,
@@ -291,6 +300,30 @@ export const RULE_META: RuleMeta[] = [
     newGame: true,
   },
   { key: 'spotPriceMul', label: 'Spot price x', group: 'Economy', min: 0, max: 5, step: 0.1 },
+  {
+    key: 'shortPriceRise',
+    label: 'Price rise per unit bought short',
+    group: 'Economy',
+    min: 0,
+    max: 0.02,
+    step: 0.001,
+  },
+  {
+    key: 'shortPriceMax',
+    label: 'Highest price bought short x',
+    group: 'Economy',
+    min: 1,
+    max: 20,
+    step: 0.5,
+  },
+  {
+    key: 'shortPriceSlide',
+    label: 'Price slides back over (weeks)',
+    group: 'Economy',
+    min: 0.25,
+    max: 8,
+    step: 0.25,
+  },
   { key: 'payoutMul', label: 'Contract payout x', group: 'Contracts', min: 0, max: 5, step: 0.1 },
   { key: 'failPenaltyMul', label: 'Miss penalty x', group: 'Contracts', min: 0, max: 5, step: 0.1 },
   {

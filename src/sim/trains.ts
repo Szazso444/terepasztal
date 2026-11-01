@@ -179,12 +179,14 @@ export interface StopPlan {
  * Townhouse's and a warehouse's in a town the town's) and what that draws on
  * (`StoreRegistry.drawsFrom`); at another station that refuels, its trackside supplier within
  * `rules.fuelReach` (`StoreRegistry.fuelSupplierFor`), or while the mode has a global stock that
- * stock, in any place; none at any other.
+ * stock, in any place, and what that draws on; none at any other.
  */
 export function stationStore(stores: StoreRegistry, st: Station): ResourceStore | null {
   const dock = stores.dockOf(st);
   if (dock) return stores.drawsFrom(dock);
-  return st.refuelsFuel || st.refuelsWater ? stores.fuelSupplierFor(st.x, st.y) : null;
+  return st.refuelsFuel || st.refuelsWater
+    ? stores.drawsFrom(stores.fuelSupplierFor(st.x, st.y))
+    : null;
 }
 
 /** What a train owes as its save holds it: optional, as a file written before has none. */
@@ -729,8 +731,11 @@ export class Train {
       (this.water / this.waterCap < 0.5 ||
         this.water / Math.max(1e-6, this.waterRate) < remaining * 1.6 + 12);
     const hasFuel = (store: ResourceStore) =>
-      (!coalNeed || store.get('coal') + store.get('wood') / 2 > 0.1) &&
-      (!oilNeed || store.get(dieselFuelId()) > 0.1);
+      (!coalNeed ||
+        store.get('coal') + store.get('wood') / 2 > 0.1 ||
+        store.buys?.('coal') ||
+        store.buys?.('wood')) &&
+      (!oilNeed || store.get(dieselFuelId()) > 0.1 || store.buys?.(dieselFuelId()));
     const fuelRange = Math.min(
       coalNeed ? this.coal / Math.max(1e-6, this.coalRate) : Infinity,
       oilNeed ? this.oil / Math.max(1e-6, this.oilRate) : Infinity,
@@ -738,13 +743,13 @@ export class Train {
     const waterRange = waterNeed ? this.water / Math.max(1e-6, this.waterRate) : Infinity;
     const wantsFuel = (coalNeed || oilNeed) && fuelRange <= waterRange;
     const wantsWater = waterNeed && waterRange <= fuelRange;
-    // a point is worth the detour only when the store it fills from holds what is wanted
+    // a point is worth the detour only when the store it fills from holds or buys what is wanted
     const candidates = ctx.builder.serviceTiles().filter((p) => {
       const store = this.serviceStoreAt(ctx, p.x, p.y);
       return (
         !!store &&
         ((wantsFuel && p.fuel && hasFuel(store)) ||
-          (wantsWater && p.water && store.get('water') > 0.1))
+          (wantsWater && p.water && (store.get('water') > 0.1 || store.buys?.('water'))))
       );
     });
     if (!candidates.length) return false;
@@ -787,7 +792,8 @@ export class Train {
   }
   /**
    * The store a fuel or water point on a track tile fills from: on the platforms of a depot or a
-   * supplied station, that station's (`stationStore`); elsewhere the tile's trackside supplier.
+   * supplied station, that station's (`stationStore`); elsewhere the tile's trackside supplier and
+   * what that draws on.
    */
   private serviceStoreAt(ctx: TickCtx, x: number, y: number): ResourceStore | null {
     const st = ctx.builder.stations.find(
@@ -797,7 +803,9 @@ export class Train {
         s.distTo(x, y) <= 1 &&
         ctx.builder.platformTiles(s).some((p) => p.x === x && p.y === y),
     );
-    return st ? stationStore(ctx.stores, st) : ctx.stores.fuelSupplierFor(x, y);
+    return st
+      ? stationStore(ctx.stores, st)
+      : ctx.stores.drawsFrom(ctx.stores.fuelSupplierFor(x, y));
   }
 
   poses: CarPose[] = [];
@@ -1417,8 +1425,8 @@ export class Train {
   }
   /**
    * Fill tanks from what a store holds: coal or wood, oil or diesel, water, and power for the
-   * battery (only the grid holds power: `fillUp` charges the battery there). `mul` > 1 charges
-   * extra (emergency delivery).
+   * battery (only the grid holds power: `fillUp` charges the battery there), and from what it buys
+   * (`ResourceStore.buys`). `mul` > 1 charges extra (emergency delivery).
    */
   refuel(
     store: ResourceStore,
@@ -1429,11 +1437,17 @@ export class Train {
     const coalTarget = this.coalCap * (opts.fuelFrac ?? 1);
     if (opts.fuel && this.coalCap > 0 && this.coal < coalTarget - 1e-6) {
       const order = this.fuelPreference === 'coal' ? ['coal', 'wood'] : ['wood', 'coal'];
-      for (const kind of order) {
+      // what the store holds of either kind comes first, so a market never buys over what is in
+      // stock; only then the kinds it buys
+      const draws: [string, number][] = [
+        ...order.map((kind): [string, number] => [kind, store.get(kind)]),
+        ...order.filter((kind) => store.buys?.(kind)).map((k): [string, number] => [k, Infinity]),
+      ];
+      for (const [kind, most] of draws) {
         const per = kind === 'coal' ? 1 : 0.5; // coal-equivalent per unit
         const need = (coalTarget - this.coal) / per;
         if (need <= 0.01) break;
-        const got = store.take(kind, need * mul) / mul;
+        const got = store.take(kind, Math.min(need * mul, most)) / mul;
         if (got > 0) {
           if (this.coal < 1e-6) this.fuelKind = kind as 'coal' | 'wood';
           this.coal = Math.min(this.coalCap, this.coal + got * per);
@@ -1513,12 +1527,12 @@ export class Train {
     return this.owed.food > this.dailyFood;
   }
   /**
-   * Pay what is owed at a store: it gives the food and sand owed, as much of them as it holds, and
-   * the debt is cleared.
+   * Pay what is owed at a store: it gives the food owed, as much of it as it holds or buys, and the
+   * sand owed, as much of it as it holds, and the debt is cleared.
    */
   settle(store: ResourceStore) {
     store.take('food', this.owed.food);
-    store.take('sand', this.owed.sand);
+    store.take('sand', Math.min(this.owed.sand, store.get('sand')));
     this.owed = { food: 0, sand: 0 };
   }
   get headTile(): { x: number; y: number } | null {

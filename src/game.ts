@@ -841,6 +841,7 @@ export class Game implements UiHost {
     this.mode = 'editor';
     document.body.classList.add('editor');
     this.builder.free = true;
+    this.stores.market = null;
     this.regions.applyTier(99);
     this.world.rebuildFog();
     this.overview.rebuildRegions();
@@ -992,6 +993,10 @@ export class Game implements UiHost {
     this.builder = new Builder(this.map, this.regions, this.track, this.economy, this.stores);
     this.towns = new TownRegistry(this.builder);
     this.stores.attach({ builder: this.builder, towns: this.towns });
+    this.stores.market = {
+      buys: (id) => this.trade.buysShort(id),
+      buy: (id, n) => this.trade.buyShort(id, n, this.economy),
+    };
     this.houses = new HouseRegistry(this.builder, this.towns);
     this.towns.residentsAt = (x, y) => this.houses.residentsAt(x, y);
     this.houses.onMessage = (m, k) => this.toasts.push(m, k);

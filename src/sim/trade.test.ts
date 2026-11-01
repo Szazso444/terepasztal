@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { TradeDesk, BUY_MUL, SELL_MUL, DRIFTING } from './trade';
 import { CARGO } from './cargo';
-import { rules, DEFAULT_RULES } from './rules';
+import { rules, DEFAULT_RULES, weekSeconds } from './rules';
 import { setSupplyMode, DEFAULT_SUPPLY } from './supply';
 import { storeWith, storesWith } from '../testing/storeFixtures';
 import { Economy } from './economy';
@@ -146,5 +146,146 @@ describe('TradeDesk and its store', () => {
     expect(old.storeKey).toBeNull();
     old.load(undefined);
     expect(old.storeKey).toBeNull();
+  });
+});
+
+describe('buying what ran out', () => {
+  const { stores: storesStub } = storeWith({});
+
+  it('buys what the stock lacks at the market price, and the price climbs', () => {
+    const desk = new TradeDesk();
+    const eco = new Economy();
+    const before = desk.spotQuote('food').buy;
+    expect(desk.buyShort('food', 100, eco)).toBe(100);
+    expect(eco.money).toBeCloseTo(25000 - 100 * before, 1);
+    expect(desk.spotQuote('food').buy).toBeGreaterThan(before);
+  });
+
+  it('stops climbing at the cap', () => {
+    const desk = new TradeDesk();
+    desk.buyShort('food', 1e6, new Economy());
+    expect(desk.shortMul('food')).toBe(rules.shortPriceMax);
+  });
+
+  it('slides back once the good is no longer bought', () => {
+    const desk = new TradeDesk();
+    desk.buyShort('food', 100, new Economy());
+    const high = desk.shortMul('food');
+    desk.tick(weekSeconds(), storesStub, new Economy());
+    desk.tick(2 * weekSeconds(), storesStub, new Economy());
+    expect(desk.shortMul('food')).toBeLessThan(high);
+  });
+
+  it('keeps the price up while the good is bought, and ends at 1 once it has slid back', () => {
+    const desk = new TradeDesk();
+    const eco = new Economy();
+    desk.tick(1, storesStub, eco);
+    desk.buyShort('food', 100, eco);
+    const high = desk.shortMul('food');
+    desk.tick(1 + weekSeconds(), storesStub, eco);
+    expect(desk.shortMul('food'), 'bought since the last tick').toBe(high);
+    desk.tick(1 + 20 * weekSeconds(), storesStub, eco);
+    expect(desk.shortMul('food')).toBe(1);
+    expect(desk.toJSON()).not.toHaveProperty('short');
+  });
+
+  it('slides by the time passed, one week for the most of it', () => {
+    const desk = new TradeDesk();
+    const eco = new Economy();
+    desk.tick(1, storesStub, eco);
+    desk.buyShort('food', 100, eco);
+    const high = desk.shortMul('food');
+    desk.tick(2, storesStub, eco);
+    desk.tick(2 + weekSeconds(), storesStub, eco);
+    expect(desk.shortMul('food') - 1).toBeCloseTo((high - 1) * Math.exp(-1), 9);
+  });
+
+  it('is the fuel walk times the climb', () => {
+    const desk = new TradeDesk();
+    desk.fuelMul = 1.2;
+    desk.buyShort('diesel', 100, new Economy());
+    expect(desk.priceMul('diesel')).toBeCloseTo(1.2 * desk.shortMul('diesel'), 12);
+    expect(desk.priceMul('food')).toBe(1);
+  });
+
+  it('buys food always, and any other good once auto-buy is on for it', () => {
+    const desk = new TradeDesk();
+    expect(desk.buysShort('food')).toBe(true);
+    expect(desk.buysShort('wood')).toBe(false);
+    desk.autoBuy.add('wood');
+    expect(desk.buysShort('wood')).toBe(true);
+  });
+
+  it('adds up a rolling minute of what it spent, per good', () => {
+    const desk = new TradeDesk();
+    const eco = new Economy();
+    desk.tick(10, storesStub, eco);
+    const food = desk.spotQuote('food').buy;
+    desk.buyShort('food', 10, eco);
+    const wood = desk.spotQuote('wood').buy;
+    desk.buyShort('wood', 5, eco);
+    expect(desk.spending()).toEqual(
+      new Map([
+        ['food', 10 * food],
+        ['wood', 5 * wood],
+      ]),
+    );
+    desk.tick(40, storesStub, eco);
+    expect(desk.spending().get('food')).toBeCloseTo(10 * food, 9);
+    desk.tick(71, storesStub, eco);
+    expect(desk.spending().size).toBe(0);
+  });
+
+  it('saves the climb, and a fresh desk saves as it did', () => {
+    expect(new TradeDesk().toJSON()).not.toHaveProperty('short');
+    expect(new TradeDesk().toJSON()).not.toHaveProperty('autoBuy');
+    const desk = new TradeDesk();
+    desk.buyShort('food', 100, new Economy());
+    desk.autoBuy.add('coal');
+    const back = new TradeDesk();
+    back.load(JSON.parse(JSON.stringify(desk.toJSON())));
+    expect(back.shortMul('food')).toBe(desk.shortMul('food'));
+    expect([...back.autoBuy]).toEqual(['coal']);
+    expect(back.toJSON()).toEqual(desk.toJSON());
+  });
+
+  it('forgets the climb and the switches at a load of a desk without them', () => {
+    const desk = new TradeDesk();
+    desk.buyShort('food', 100, new Economy());
+    desk.autoBuy.add('coal');
+    desk.load({ deals: {}, nextAt: 0, fuelMul: 1, driftDay: 0 });
+    expect(desk.shortMul('food')).toBe(1);
+    expect(desk.autoBuy.size).toBe(0);
+    expect(desk.spending().size).toBe(0);
+  });
+
+  it('counts no time from before a load as gone', () => {
+    const desk = new TradeDesk();
+    desk.buyShort('food', 100, new Economy());
+    const back = new TradeDesk();
+    back.load(JSON.parse(JSON.stringify(desk.toJSON())));
+    const high = back.shortMul('food');
+    back.tick(50 * weekSeconds(), storesStub, new Economy());
+    expect(back.shortMul('food')).toBe(high);
+  });
+
+  it('passes over what a file holds that is no good and no climb', () => {
+    const desk = new TradeDesk();
+    desk.load({ short: { food: Number.NaN, coal: 0.5, wood: 2 }, autoBuy: ['coal', 'nothing'] });
+    expect(desk.shortMul('food')).toBe(1);
+    expect(desk.shortMul('coal')).toBe(1);
+    expect(desk.shortMul('wood')).toBe(2);
+    expect([...desk.autoBuy]).toEqual(['coal']);
+  });
+});
+
+describe('Economy.charge', () => {
+  it('takes money with no check, below zero too, and warns of nothing', () => {
+    const eco = new Economy();
+    const said: string[] = [];
+    eco.onMessage = (m) => said.push(m);
+    eco.charge(eco.money + 10);
+    expect(eco.money).toBe(-10);
+    expect(said).toEqual([]);
   });
 });

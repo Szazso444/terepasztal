@@ -125,14 +125,17 @@ export class Fleet {
    * Emergency refuel: carts bring every tank full from the train's supplier (`supplierOf`), the
    * battery from the grid, at twice the materials; the crew settles what it owes there. With less
    * than every tank needs it takes nothing at all, and the train stands until it is refuelled; with
-   * no supplier a train with nothing but a battery still charges. Returns what was taken.
+   * no supplier a train with nothing but a battery still charges. It uses stock alone: a delivery
+   * buys nothing, the crew's food included. Returns what was taken.
    */
   emergencyRefuel(t: Train): Record<string, number> {
     const store = this.supplierOf(t);
     const grid = this.builder.stores.grid;
     if (!this.wouldFill(t, store && previewOf(store), previewOf(grid))) return {};
     if (!store) return t.refuel(grid, { fuel: true, water: false }, 2);
-    return t.fillUp(store, grid, { fuel: true, water: true }, 2);
+    const stock =
+      store instanceof DrawingStore ? new DrawingStore(store.own, store.backing) : store;
+    return t.fillUp(stock, grid, { fuel: true, water: true }, 2);
   }
   /**
    * Emergency refuel for every train of the group, or for none: each fills from its own supplier
@@ -150,7 +153,7 @@ export class Fleet {
       if (!c) {
         c =
           r instanceof DrawingStore
-            ? new DrawingStore(copyOf(r.own), copyOf(r.backing))
+            ? new DrawingStore(copyOf(r.own), r.backing && copyOf(r.backing))
             : previewOf(r);
         copies.set(r, c);
       }

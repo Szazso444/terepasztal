@@ -52,6 +52,8 @@ export interface SimWorldOptions {
   supply?: SupplyMode;
   /** difficulty, set as Game's constructor sets it (default: Hard, which the test setup pins) */
   mode?: GameMode;
+  /** buy what runs out, as Game sets it in play mode (default: nothing is bought) */
+  market?: boolean;
 }
 
 /** The simulation's domains of one game, wired to each other; the names are Game's fields. */
@@ -125,7 +127,14 @@ export function mapParams(size: number): MapGenParams {
  * season offset themselves.
  */
 export function simWorld(opts: SimWorldOptions = {}): SimWorld {
-  const { seed = SIM_WORLD_SEED, size = rules.mapSize, terrain = 'generated', supply, mode } = opts;
+  const {
+    seed = SIM_WORLD_SEED,
+    size = rules.mapSize,
+    terrain = 'generated',
+    supply,
+    mode,
+    market,
+  } = opts;
   // new Game(spec, supply): module state and the domains that exist before init
   setGameMode(mode ?? 'hard');
   setSupplyMode(supply);
@@ -149,6 +158,11 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
   const builder = new Builder(map, regions, track, economy, stores);
   const towns = new TownRegistry(builder);
   stores.attach({ builder, towns });
+  if (market)
+    stores.market = {
+      buys: (id) => trade.buysShort(id),
+      buy: (id, n) => trade.buyShort(id, n, economy),
+    };
   const houses = new HouseRegistry(builder, towns);
   towns.residentsAt = (x, y) => houses.residentsAt(x, y);
   builder.onIndustryPlaced = (x, y) => houses.industryPlaced(x, y);

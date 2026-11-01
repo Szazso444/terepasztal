@@ -651,6 +651,31 @@ describe('spotBuy', () => {
   });
 });
 
+describe('setAutoBuy', () => {
+  it('turns auto-buy on and off for a good, off by default', () => {
+    const w = world();
+    expect(w.trade.buysShort('wood')).toBe(false);
+    expect(w.commands.setAutoBuy('wood', true)).toEqual({ ok: true });
+    expect(w.trade.buysShort('wood')).toBe(true);
+    expect(w.commands.setAutoBuy('wood', false)).toEqual({ ok: true });
+    expect(w.trade.buysShort('wood')).toBe(false);
+  });
+
+  it('refuses what the market does not trade, and food, which is always bought', () => {
+    const w = world();
+    expect(w.commands.setAutoBuy('passengers', true)).toEqual({
+      ok: false,
+      message: STR.build.supplyLocked,
+    });
+    expect(w.commands.setAutoBuy('food', false)).toEqual({
+      ok: false,
+      message: STR.market.autoBuyFood,
+    });
+    expect(w.trade.autoBuy.size).toBe(0);
+    expect(w.trade.buysShort('food')).toBe(true);
+  });
+});
+
 describe('spotSell', () => {
   it('a buy then a sell of the same quantity costs exactly the spread and leaves the stock', () => {
     const w = world();

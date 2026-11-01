@@ -580,6 +580,159 @@ describe('trains and the global stock', () => {
   });
 });
 
+// Section 5 of the resource modes spec: a train burns what is in stock; only under auto-buy does it
+// buy fuel, at a stop, and an emergency delivery never buys.
+describe('trains and the market', () => {
+  /** Normal with a market: a depot, a line, a fuel stop far from every store and a steam engine. */
+  function marketLine() {
+    const w = simWorld({
+      terrain: 'grass',
+      size: 64,
+      supply: 'full',
+      mode: 'normal',
+      market: true,
+    });
+    station(w, 'depot', 2, ROW);
+    line(w, 4, ROW, 60);
+    w.builder.free = true;
+    expect(w.builder.placeDecor(30, ROW + 1, 'fuel_stop', 0)).not.toBeNull();
+    expect(w.builder.placeDecor(32, ROW + 1, 'water_tower', 0)).not.toBeNull();
+    w.builder.free = false;
+    const quarry = station(w, 'quarry', 50, ROW - 1);
+    const log: Record<string, number> = {};
+    const market = w.stores.market!;
+    w.stores.market = {
+      buys: (id) => market.buys(id),
+      buy: (id, n) => {
+        log[id] = (log[id] ?? 0) + n;
+        return market.buy(id, n);
+      },
+    };
+    const steam = onLine(w, 'general', 12, [quarry]);
+    steam.coal = steam.coalCap * 0.3;
+    steam.water = steam.waterCap;
+    return { w, steam, quarry, bought: () => log };
+  }
+
+  it('burns the wood in stock rather than buying coal', () => {
+    const { w, steam, bought } = marketLine();
+    w.trade.autoBuy.add('coal');
+    w.stores.global.amounts.set('wood', 500);
+    steam.fuelPreference = 'coal';
+    steam.refuel(w.stores.drawsFrom(w.stores.global)!, { fuel: true, water: false });
+    expect(bought().coal ?? 0).toBe(0);
+    expect(steam.coal).toBe(steam.coalCap);
+  });
+
+  it('burns all the coal and the wood in stock before it buys any', () => {
+    const { w, steam, bought } = marketLine();
+    w.trade.autoBuy.add('coal');
+    steam.coal = 0;
+    w.stores.global.amounts.set('coal', 10);
+    w.stores.global.amounts.set('wood', 500);
+    steam.fuelPreference = 'coal';
+    steam.refuel(w.stores.drawsFrom(w.stores.global)!, { fuel: true, water: false });
+    expect(bought()).toEqual({});
+    expect(w.stores.global.get('coal')).toBe(0);
+    expect(steam.coal).toBe(steam.coalCap);
+  });
+
+  it('buys the rest of the fuel it prefers once the stock is out, under auto-buy', () => {
+    const { w, steam, bought } = marketLine();
+    w.trade.autoBuy.add('coal');
+    steam.coal = 0;
+    w.stores.global.amounts.set('coal', 10);
+    steam.refuel(w.stores.drawsFrom(w.stores.global)!, { fuel: true, water: false });
+    expect(bought().coal).toBeCloseTo(steam.coalCap - 10, 9);
+    expect(steam.coal).toBe(steam.coalCap);
+  });
+
+  it('takes what the stock holds and no more with auto-buy off', () => {
+    const { w, steam, bought } = marketLine();
+    steam.coal = 0;
+    w.stores.global.amounts.set('coal', 10);
+    steam.refuel(w.stores.drawsFrom(w.stores.global)!, { fuel: true, water: false });
+    expect(bought()).toEqual({});
+    expect(steam.coal).toBe(10);
+  });
+
+  it('goes to a fuel stop with nothing in stock only under auto-buy', () => {
+    const { w, steam } = marketLine();
+    expect(steam.planFuelDetour(ctxOf(w))).toBe(false);
+    w.trade.autoBuy.add('coal');
+    expect(steam.planFuelDetour(ctxOf(w))).toBe(true);
+  });
+
+  it('goes to a water tower with no water in stock only under auto-buy', () => {
+    const { w, steam } = marketLine();
+    steam.coal = steam.coalCap;
+    steam.water = steam.waterCap * 0.3;
+    expect(steam.planFuelDetour(ctxOf(w))).toBe(false);
+    w.trade.autoBuy.add('water');
+    expect(steam.planFuelDetour(ctxOf(w))).toBe(true);
+  });
+
+  it('fills up at a fuel stop on what it buys, and the money pays', () => {
+    const { w, steam, bought } = marketLine();
+    w.trade.autoBuy.add('coal');
+    const money = w.economy.money;
+    runUntil(w, () => steam.coal > steam.coalCap * 0.9);
+    expect(bought().coal).toBeGreaterThan(0);
+    expect(w.economy.money).toBeLessThan(money);
+    expect(w.stores.global.get('coal')).toBe(0);
+  });
+
+  it('runs out and stands when nothing fills it', () => {
+    const { w, steam, bought } = marketLine();
+    steam.coal = 0;
+    w.fleet.tick(GDT, GDT);
+    expect(steam.state).not.toBe('moving');
+    expect(bought()).toEqual({});
+  });
+
+  it('buys the food a crew owes, and pays its sand with what is there, auto-buy or not', () => {
+    const { w, steam, bought } = marketLine();
+    w.trade.autoBuy.add('sand');
+    w.stores.global.amounts.set('sand', 1);
+    steam.owed = { food: 2, sand: 3 };
+    steam.settle(w.stores.drawsFrom(w.stores.global)!);
+    expect(bought()).toEqual({ food: 2 });
+    expect(w.stores.global.get('sand')).toBe(0);
+    expect(steam.owed).toEqual({ food: 0, sand: 0 });
+  });
+
+  it('an emergency delivery never buys: the stock fills it, or nothing does', () => {
+    const { w, steam, bought } = marketLine();
+    const t = onLine(w, 'f7', 30);
+    const diesel = 'diesel';
+    w.trade.autoBuy.add(diesel);
+    const money = w.economy.money;
+    t.owed.food = 1;
+    w.stores.global.amounts.set(diesel, 2 * t.oilCap - 1);
+    expect(w.fleet.emergencyRefuel(t)).toEqual({});
+    expect(w.fleet.refuelAll([t, steam])).toBe(false);
+    expect(t.oil).toBe(0);
+    w.stores.global.amounts.set(diesel, 2 * t.oilCap);
+    expect(w.fleet.emergencyRefuel(t)).toEqual({ [diesel]: t.oilCap });
+    expect(bought()).toEqual({});
+    expect(w.economy.money).toBe(money);
+  });
+
+  it('an emergency delivery on Hard takes stock alone as well', () => {
+    const w = simWorld({ terrain: 'grass', size: 64, supply: 'full', market: true });
+    const { store } = depotLine(w);
+    const t = onLine(w, 'f7', 12);
+    w.trade.autoBuy.add('diesel');
+    const money = w.economy.money;
+    store.amounts.set('diesel', 2 * t.oilCap - 1);
+    expect(w.fleet.refuelAll([t])).toBe(false);
+    store.amounts.set('diesel', 2 * t.oilCap);
+    expect(w.fleet.refuelAll([t])).toBe(true);
+    expect(t.oil).toBe(t.oilCap);
+    expect(w.economy.money).toBe(money);
+  });
+});
+
 // Goods between the stores (the final review's C1 and I3): a train on a schedule loads and unloads
 // at any station whose goods are a store's (a depot, a warehouse, a Townhouse) or at a harvester in
 // a town; a roaming freight train never picks goods up at one, it only takes a producer's own pile

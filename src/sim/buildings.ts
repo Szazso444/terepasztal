@@ -192,8 +192,9 @@ const FAMINE_MUL = 0.5;
 /**
  * Run every building's recipe against its store (`storeOf`; the game's is
  * `StoreRegistry.worksStore`). Inputs are consumed continuously; when the primary inputs run
- * short the alternative input set is tried (power plants burn oil instead of coal). A works with no
- * store does not run, and one whose store is in famine runs at half its rate. A building being
+ * short the alternative input set is tried (power plants burn oil instead of coal), and then the
+ * sets the store can buy the rest of (`ResourceStore.buys`). A works with no store does not run,
+ * and one whose store is in famine runs at half its rate. A building being
  * upgraded is skipped: it takes nothing in and makes nothing.
  */
 export function tickBuildings(
@@ -216,9 +217,17 @@ export function tickBuildings(
     const batches = (rate / weekSeconds()) * gameDt;
     const room = (st: ResourceStore) =>
       Object.entries(recipe.out).every(([k, v]) => st.get(k) + v <= st.cap(k) + 1e-6);
-    const inputsAt = (st: ResourceStore): Cost | null =>
-      st.canAfford(recipe.in) ? recipe.in : def.altIn && st.canAfford(def.altIn) ? def.altIn : null;
-    // can the next batch run at all? (a store, room for the output, inputs on hand)
+    // all the goods short at the store are ones it buys
+    const bought = (st: ResourceStore, c: Cost) =>
+      Object.entries(c).every(([k, v]) => st.get(k) >= v || st.buys?.(k));
+    // what is in stock first; only then a set that needs buying, and with nothing bought it stops
+    const inputsAt = (st: ResourceStore): Cost | null => {
+      if (st.canAfford(recipe.in)) return recipe.in;
+      if (def.altIn && st.canAfford(def.altIn)) return def.altIn;
+      if (bought(st, recipe.in)) return recipe.in;
+      return def.altIn && bought(st, def.altIn) ? def.altIn : null;
+    };
+    // can the next batch run at all? (a store, room for the output, inputs on hand or bought)
     const outOk = !!store && room(store);
     const running = !!store && outOk && !!inputsAt(store);
     b.reason = running ? '' : store && !outOk ? 'full' : 'inputs';

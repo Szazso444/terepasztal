@@ -1922,6 +1922,10 @@ export const HU: Strings = {
     driftHint:
       'Az üzemanyagok (olaj, gázolaj, nyersolaj) ára lassú, heti bolyongással legfeljebb ±40%-ot változik.',
     hint: 'Az árak egységárak. Egy készlet minden áruból a felső határáig tart.',
+    autoBuy: 'Auto',
+    autoBuyHint:
+      'Automatikus vétel: ha ez az áru elfogy, piaci áron megvesszük, az üzemeknek és a vonatoknak is, és az ára emelkedik. Drága, és csődbe is vihet.',
+    autoBuyFood: 'A lakosság élelmét mindig megvesszük, ha elfogy.',
     deals: 'Állandó ügyletek',
     spot: 'Azonnali árak',
     noStore: 'Nincs kiválasztott készlet. Válassz egyet a felső sávban.',

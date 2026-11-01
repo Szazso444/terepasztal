@@ -13,6 +13,8 @@ import { SimStep, eaters, startStock, type StepContext } from './step';
 import { buildingDef, tickBuildings, type Building } from './buildings';
 import { STR } from '../strings';
 import { depotWith, storeWith, storesWith } from '../testing/storeFixtures';
+import { TradeDesk } from './trade';
+import { Economy } from './economy';
 
 beforeEach(() => Object.assign(rules, DEFAULT_RULES));
 // a test that sets the supply mode leaves it as it found it
@@ -1341,5 +1343,202 @@ describe('the global stock', () => {
     expect(w.stores.toJSON().map((j) => j.key)).toEqual(['grid', `st:${depot.id}`]);
     expect(depot.dock?.key).toBe(`st:${depot.id}`);
     expect(w.stores.selected?.key).toBe(`st:${depot.id}`);
+  });
+});
+
+describe('buying what ran out', () => {
+  /** Keeps count of what the registry's market sells; the count, by good. */
+  function counted(stores: StoreRegistry) {
+    const log: Record<string, number> = {};
+    const market = stores.market!;
+    stores.market = {
+      buys: (id) => market.buys(id),
+      buy: (id, n) => {
+        log[id] = (log[id] ?? 0) + n;
+        return market.buy(id, n);
+      },
+    };
+    return () => log;
+  }
+  /** Normal, with the market a game has: a town on a line, and the money a game starts with. */
+  function normalWorldWithMarket() {
+    const w = simWorld({
+      terrain: 'grass',
+      size: 96,
+      supply: 'full',
+      mode: 'normal',
+      market: true,
+    });
+    line(w, 2, 30, 90);
+    const hall = station(w, 'town', 20, 29);
+    w.economy.money = rules.startMoney;
+    return { ...w, town: w.towns.byStation(hall.id)!, bought: counted(w.stores) };
+  }
+  /** One depot on Hard holding `amounts`, with a market of its own. */
+  function hardWorldWithMarket(amounts: Record<string, number>) {
+    const { stores, depot } = storeWith(amounts);
+    const trade = new TradeDesk();
+    const economy = new Economy();
+    stores.market = {
+      buys: (id) => trade.buysShort(id),
+      buy: (id, n) => trade.buyShort(id, n, economy),
+    };
+    return { stores, depot, economy, bought: counted(stores) };
+  }
+  /** A works that takes wood (a kiln) in the world's town, the town's store holding `amounts`. */
+  function sawmillIn(w: ReturnType<typeof normalWorldWithMarket>, amounts: Record<string, number>) {
+    w.builder.free = true;
+    const b = w.builder.placeBuilding(24, 25, 'kiln')!;
+    w.builder.free = false;
+    const own = w.stores.byKey(`town:${w.town.id}`)!;
+    for (const [id, n] of Object.entries(amounts)) own.amounts.set(id, n);
+    return b;
+  }
+
+  it('draws own store, then stock, then market, on Normal', () => {
+    const { stores, town, bought } = normalWorldWithMarket();
+    const own = stores.byKey(`town:${town.id}`)!;
+    own.amounts.set('food', 1);
+    stores.global.amounts.set('food', 1);
+    expect(stores.drawsFrom(own)!.take('food', 5)).toBe(5);
+    expect(bought()).toEqual({ food: 3 });
+  });
+
+  it('draws own store, then market, on Hard', () => {
+    setGameMode('hard');
+    const { stores, depot, bought } = hardWorldWithMarket({ food: 1 });
+    expect(stores.drawsFrom(depot)!.take('food', 5)).toBe(5);
+    expect(bought()).toEqual({ food: 4 });
+  });
+
+  it('draws the stock itself, then market', () => {
+    const { stores, bought } = normalWorldWithMarket();
+    stores.global.amounts.set('food', 1);
+    expect(stores.drawsFrom(stores.global)!.take('food', 5)).toBe(5);
+    expect(stores.global.get('food')).toBe(0);
+    expect(bought()).toEqual({ food: 4 });
+  });
+
+  it('takes no more than it holds of a good it does not buy', () => {
+    const { stores, town } = normalWorldWithMarket();
+    const own = stores.byKey(`town:${town.id}`)!;
+    own.amounts.set('wood', 2);
+    expect(stores.drawsFrom(own)!.take('wood', 5)).toBe(2);
+    expect(own.get('wood')).toBe(0);
+  });
+
+  it('buys nothing with no market set, whatever the mode', () => {
+    const w = simWorld({ terrain: 'grass', size: 64, supply: 'full', mode: 'normal' });
+    expect(w.stores.market).toBeNull();
+    expect(w.stores.drawsFrom(w.stores.global)).toBe(w.stores.global);
+    const money = w.economy.money;
+    line(w, 2, 30, 60);
+    const hall = station(w, 'town', 20, 29);
+    const at = w.stores.drawsFrom(w.stores.townStore(hall.x, hall.y))!;
+    expect(at.take('food', 5)).toBe(0);
+    expect(w.economy.money).toBe(money);
+  });
+
+  it('holds real goods only: what it would buy is in no count', () => {
+    const { stores, town } = normalWorldWithMarket();
+    const own = stores.byKey(`town:${town.id}`)!;
+    own.amounts.set('coal', 3);
+    const at = stores.drawsFrom(own)!;
+    expect(at.get('food')).toBe(0);
+    expect(new Map(at.held())).toEqual(new Map([['coal', 3]]));
+    expect(at.cap('food') - at.get('food')).toBe(own.cap('food'));
+    const copy = previewOf(at);
+    expect(new Map(copy.held())).toEqual(new Map([['coal', 3]]));
+    expect(copy.take('food', 5), 'a preview has no market').toBe(0);
+    expect(copy.buys?.('food')).toBeFalsy();
+  });
+
+  it('says what it buys, as a works sees it too', () => {
+    const w = normalWorldWithMarket();
+    const b = sawmillIn(w, {});
+    const at = w.stores.worksStore(b)!;
+    expect(at.buys?.('food')).toBe(true);
+    expect(at.buys?.('wood')).toBe(false);
+    expect(at.buys?.('power')).toBe(false);
+    w.trade.autoBuy.add('wood');
+    expect(at.buys?.('wood')).toBe(true);
+  });
+
+  it('pays a cost it can buy the rest of, and refuses one it cannot, taking nothing', () => {
+    const { stores, town, trade, bought } = normalWorldWithMarket();
+    const own = stores.byKey(`town:${town.id}`)!;
+    own.amounts.set('wood', 3);
+    const at = stores.drawsFrom(own)!;
+    expect(at.spend({ wood: 5, food: 1 })).toBe(false);
+    expect(own.get('wood')).toBe(3);
+    expect(bought()).toEqual({});
+    trade.autoBuy.add('wood');
+    expect(at.spend({ wood: 5, food: 1 })).toBe(true);
+    expect(own.get('wood')).toBe(0);
+    expect(bought()).toEqual({ wood: 2, food: 1 });
+  });
+
+  it('never buys for building', () => {
+    const w = simWorld({ mode: 'normal', market: true });
+    const before = w.economy.money;
+    expect(w.builder.affordable({ wood: 10 }, 5, 5).ok).toBe(false);
+    expect(w.economy.money).toBe(before);
+  });
+
+  it('never buys for building on Hard', () => {
+    const { stores, depot, bought } = hardWorldWithMarket({ food: 2 });
+    expect(stores.payerFor({ food: 5 }, 0, 0)).toBeNull();
+    expect(depot.spend({ food: 5 })).toBe(false);
+    expect(bought()).toEqual({});
+  });
+
+  it('stops a works at 0, whatever it could buy', () => {
+    const w = normalWorldWithMarket();
+    const b = sawmillIn(w, { wood: 0 });
+    tickBuildings([b], (x) => w.stores.worksStore(x), weekSeconds());
+    expect(b.reason).toBe('inputs');
+    expect(w.economy.money).toBe(rules.startMoney);
+  });
+
+  it('runs a works on bought inputs once auto-buy is on for them', () => {
+    const w = normalWorldWithMarket();
+    w.trade.autoBuy.add('wood');
+    const b = sawmillIn(w, { wood: 0 });
+    tickBuildings([b], (x) => w.stores.worksStore(x), weekSeconds());
+    expect(b.reason).toBe('');
+    expect(b.made).toBeDefined();
+    expect(w.economy.money).toBeLessThan(rules.startMoney);
+  });
+
+  it('runs a works on what it holds before it buys its alternative', () => {
+    const w = normalWorldWithMarket();
+    w.trade.autoBuy.add('coal');
+    w.builder.free = true;
+    const plant = w.builder.placeBuilding(24, 25, 'power_plant')!;
+    w.builder.free = false;
+    const alt = buildingDef('power_plant').altIn!;
+    const own = w.stores.byKey(`town:${w.town.id}`)!;
+    for (const [id, n] of Object.entries(alt)) own.amounts.set(id, 100 * n);
+    tickBuildings([plant], (x) => w.stores.worksStore(x), weekSeconds());
+    expect(w.bought()).toEqual({});
+    expect(plant.made?.power).toBeGreaterThan(0);
+  });
+
+  it('feeds a town with no food anywhere from the market, with no famine', () => {
+    const { stores, town, economy, bought } = normalWorldWithMarket();
+    const own = stores.byKey(`town:${town.id}`)!;
+    stores.tickUpkeep(weekSeconds(), new Map([[stores.drawsFrom(own)!, 4]]));
+    stores.tickUpkeep(weekSeconds(), new Map([[stores.drawsFrom(own)!, 4]]));
+    expect(own.famine).toBe(false);
+    expect(bought().food).toBeCloseTo(2 * 4 * rules.wheatPerCrew, 9);
+    expect(economy.money).toBeLessThan(rules.startMoney);
+  });
+
+  it('feeds a store on Hard from the market too, and goes on when the money is gone', () => {
+    const { stores, depot, economy } = hardWorldWithMarket({});
+    economy.money = 1;
+    stores.tickUpkeep(weekSeconds(), new Map([[stores.drawsFrom(depot)!, 4]]));
+    expect(depot.famine).toBe(false);
+    expect(economy.money).toBeLessThan(0);
   });
 });

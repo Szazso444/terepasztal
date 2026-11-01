@@ -66,10 +66,20 @@ export interface ResourceStore {
   canAfford(cost: Cost, mul?: number): boolean;
   /** What is missing to pay `cost` (empty when affordable). */
   missing(cost: Cost, mul?: number): Cost;
-  /** Pay all of `cost` or nothing. */
+  /** Pay all of `cost` or nothing; what it lacks of a good it buys counts as paid. */
   spend(cost: Cost, mul?: number): boolean;
   /** Give back floor(v * mul) of each good, capped; what does not fit is lost. */
   refund(cost: Cost, mul?: number): void;
+  /** Does `take` buy what it lacks of this good (`StoreMarket`)? Only a drawing store can. */
+  buys?(id: string): boolean;
+}
+
+/** Where what ran out is bought: the game's is the trade desk. */
+export interface StoreMarket {
+  /** whether this good is bought when it runs out */
+  buys(id: string): boolean;
+  /** buy `units`, paying for them; returns how many */
+  buy(id: string, units: number): number;
 }
 
 /** What every store holds, store by store: `StoreRegistry.holdings`. */
@@ -163,6 +173,7 @@ abstract class Ledger {
   abstract get(id: string): number;
   abstract add(id: string, amount: number, haul?: boolean): number;
   abstract take(id: string, amount: number, haul?: boolean): number;
+  buys?(id: string): boolean;
 
   canAfford(cost: Cost, mul = 1) {
     return Object.entries(cost).every(([k, v]) => this.get(k) >= v * mul);
@@ -174,8 +185,9 @@ abstract class Ledger {
     return out;
   }
   spend(cost: Cost, mul = 1) {
-    if (!this.canAfford(cost, mul)) return false;
-    for (const [k, v] of Object.entries(cost)) this.take(k, v * mul);
+    const goods = Object.entries(cost);
+    if (!goods.every(([k, v]) => this.get(k) >= v * mul || this.buys?.(k))) return false;
+    for (const [k, v] of goods) this.take(k, v * mul);
     return true;
   }
   refund(cost: Cost, mul = 1) {
@@ -284,17 +296,28 @@ class WorksStore extends Ledger implements ResourceStore {
   take(id: string, amount: number, haul = false) {
     return this.of(id)?.take(id, amount, haul) ?? 0;
   }
+  buys(id: string) {
+    return !!this.of(id)?.buys?.(id);
+  }
 }
 
+/** A shortfall this small is the arithmetic's: nothing is bought for it. */
+const MARKET_DUST = 1e-9;
+
 /**
- * What a town, a works or a train draws on while the mode has a global stock: its own store, and
- * behind it the stock (`StoreRegistry.drawsFrom`). Goods come out of the own store first and go in
- * to it alone; its name, place, famine and flow are the own store's.
+ * What a town, a works or a train draws on: its own store, behind it the stock while the mode has
+ * one, and behind that the market once the game has one (`StoreRegistry.drawsFrom`). Goods come out
+ * of the own store first and go in to it alone; its name, place, famine and flow are the own
+ * store's. What it holds and its room count no goods the market could sell: only `take` and `spend`
+ * buy, and only what `StoreMarket.buys` says yes to. Of any other good it takes what is there.
  */
 export class DrawingStore extends Ledger implements ResourceStore {
   constructor(
     readonly own: ResourceStore,
-    readonly backing: ResourceStore,
+    /** the stock; none for the stock itself, nor on Hard */
+    readonly backing: ResourceStore | null,
+    /** none for a try-out copy or an emergency delivery, which buy nothing */
+    private readonly market: StoreMarket | null = null,
   ) {
     super();
   }
@@ -308,29 +331,35 @@ export class DrawingStore extends Ledger implements ResourceStore {
     return this.own.famine;
   }
   get(id: string) {
-    return this.own.get(id) + this.backing.get(id);
+    return this.own.get(id) + (this.backing?.get(id) ?? 0);
   }
   /**
    * The own store's cap, with what the backing holds on top as `get` counts it: `cap - get` stays
    * the own store's room, however much the stock holds, which is how `tickBuildings` reads room.
    */
   cap(id: string) {
-    return this.own.cap(id) + this.backing.get(id);
+    return this.own.cap(id) + (this.backing?.get(id) ?? 0);
   }
   weeklyFlow(id: string) {
     return this.own.weeklyFlow(id);
   }
   held() {
     const out = new Map(this.own.held());
-    for (const [id, n] of this.backing.held()) out.set(id, (out.get(id) ?? 0) + n);
+    for (const [id, n] of this.backing?.held() ?? []) out.set(id, (out.get(id) ?? 0) + n);
     return out.entries();
   }
   add(id: string, amount: number, haul = false) {
     return this.own.add(id, amount, haul);
   }
   take(id: string, amount: number, haul = false) {
-    const got = this.own.take(id, amount, haul);
-    return got >= amount ? got : got + this.backing.take(id, amount - got, haul);
+    let got = this.own.take(id, amount, haul);
+    if (this.backing && got < amount) got += this.backing.take(id, amount - got, haul);
+    const short = amount - got;
+    if (short > MARKET_DUST && this.market?.buys(id)) got += this.market.buy(id, short);
+    return got;
+  }
+  buys(id: string) {
+    return !!this.market?.buys(id);
   }
 }
 
@@ -407,6 +436,7 @@ export class StoreRegistry {
   private short = new Map<string, number>();
   /** the key of the store the player picked (`selected`); null for the start depot's */
   private selectedKey: string | null = null;
+  private buyingAt: StoreMarket | null = null;
 
   constructor() {
     this.grid = new Store(
@@ -434,6 +464,19 @@ export class StoreRegistry {
 
   attach(d: StoreDeps) {
     this.deps = d;
+  }
+
+  /**
+   * Where what runs out is bought (`DrawingStore`). While it is null, as it stays unless the game or
+   * a test sets one, nothing is. Setting it drops the drawing stores made for the one before.
+   */
+  get market(): StoreMarket | null {
+    return this.buyingAt;
+  }
+  set market(m: StoreMarket | null) {
+    this.buyingAt = m;
+    this.drawing.clear();
+    this.worksOf.clear();
   }
 
   /**
@@ -577,14 +620,17 @@ export class StoreRegistry {
   }
   /**
    * What whoever consumes at a store draws on: while the mode has a global stock the store with the
-   * stock behind it (`DrawingStore`), one for each store until the next refresh; the stock itself,
-   * and any store on Hard, as they are. None for none.
+   * stock behind it, and with a market set the market behind that (`DrawingStore`), one for each
+   * store until the next refresh. With no market the stock itself, and any store on Hard, are as
+   * they are; with one they have the market behind them alone. None for none.
    */
   drawsFrom(own: ResourceStore | null): ResourceStore | null {
-    if (!own || !hasGlobalStock() || own.key === this.global.key) return own;
+    if (!own) return null;
+    const backing = hasGlobalStock() && own.key !== this.global.key ? this.global : null;
+    if (!backing && !this.market) return own;
     let d = this.drawing.get(own);
     if (!d) {
-      d = new DrawingStore(own, this.global);
+      d = new DrawingStore(own, backing, this.market);
       this.drawing.set(own, d);
     }
     return d;

@@ -11,7 +11,7 @@ import type { Fleet } from './fleet';
 import type { Builder, Decor } from './build';
 import type { Economy } from './economy';
 import type { ResourceStore } from './stores';
-import type { TradeDesk } from './trade';
+import { ALWAYS_BOUGHT, type TradeDesk } from './trade';
 import type { Town, TownRegistry } from './towns';
 import type { HouseRegistry } from './houses';
 import type { ContractBoard } from './contracts';
@@ -253,6 +253,14 @@ export class Commands {
     const { sell } = this.trade.spotQuote(cargoId);
     store.take(cargoId, qty);
     this.economy.earn(qty * sell);
+    return done();
+  }
+  /** Turn auto-buy on or off for a good; what the population needs is always bought. */
+  setAutoBuy(cargoId: string, on: boolean): CommandResult {
+    if (!spotTraded(cargoId)) return refuse(STR.build.supplyLocked);
+    if (ALWAYS_BOUGHT.includes(cargoId)) return refuse(STR.market.autoBuyFood);
+    if (on) this.trade.autoBuy.add(cargoId);
+    else this.trade.autoBuy.delete(cargoId);
     return done();
   }
 

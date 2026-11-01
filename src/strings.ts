@@ -2136,6 +2136,10 @@ const EN = {
     driftPct: (p: number) => `${p >= 0 ? '+' : ''}${p}%`,
     driftHint: 'Fuel prices (oil, diesel, crude) wander up to ±40 % on a slow weekly walk.',
     hint: 'Prices are per unit. A store holds up to its cap of each good.',
+    autoBuy: 'Auto',
+    autoBuyHint:
+      'Auto-buy: when this good runs out it is bought at the market price, for works and trains alike, and the price climbs. Costly, and it can end in bankruptcy.',
+    autoBuyFood: "The population's food is always bought when it runs out.",
     deals: 'Standing deals',
     spot: 'Spot prices',
     noStore: 'No store is selected. Pick one on the top bar.',
