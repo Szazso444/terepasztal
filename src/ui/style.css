@@ -1968,9 +1968,10 @@ html[lang='hu'] .btn.tp-tab {
 }
 .tb-row {
   display: grid;
-  grid-template-columns: 1fr 44px 44px 44px;
+  /* the heads set the widths: Hungarian "Felhasznál" and "Különbség" measure 55 px at 10.5 px */
+  grid-template-columns: 1fr 44px 58px 58px;
   align-items: center;
-  column-gap: 6px;
+  column-gap: 4px;
   padding: 1px 0;
 }
 #station-panel .tb-row {
@@ -1987,9 +1988,11 @@ html[lang='hu'] .btn.tp-tab {
   text-align: right;
   font-weight: normal;
 }
-.tb-head {
+.tb-head,
+#station-panel .tb-head {
   color: var(--text-dim);
   font-size: 10.5px;
+  white-space: nowrap;
 }
 .tp-goods {
   display: inline-flex;

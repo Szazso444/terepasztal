@@ -9,17 +9,21 @@ import { balanceCells, townBalance, type BalanceRow } from './townRates';
 
 /**
  * A town's weekly balance as rows under Makes, Uses and Net (the caller prints the title): a good's icon and name, what the town
- * makes and uses of it, and the net, red in deficit and green in surplus. The town panel and a
- * Townhouse's station panel print the same rows.
+ * makes and uses of it, and the net, red in deficit and green in surplus. The heads show only above
+ * rows; a town with none says so instead. The town panel and a Townhouse's station panel print the
+ * same rows.
  */
 export function balanceTable(
   rows: readonly BalanceRow[],
   atlas: AtlasRegistry | null,
 ): HTMLElement {
   const T = STR.town;
-  const table = el(
-    'div',
-    { class: 'tb' },
+  const table = el('div', { class: 'tb' });
+  if (!rows.length) {
+    table.append(el('div', { class: 'dim', text: T.noBalance }));
+    return table;
+  }
+  table.append(
     el(
       'div',
       { class: 'tb-row tb-head' },
@@ -29,7 +33,6 @@ export function balanceTable(
       el('b', { text: T.net }),
     ),
   );
-  if (!rows.length) table.append(el('div', { class: 'dim', text: T.noBalance }));
   for (const r of rows) {
     const c = balanceCells(r);
     table.append(

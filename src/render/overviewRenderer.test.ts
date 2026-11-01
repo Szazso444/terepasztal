@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { townBalance } from '../ui/townRates';
-import { balanceChips, balanceLook, overviewBalance } from './overviewRenderer';
+import { balanceChips, overviewBalance, settleLabels } from './overviewRenderer';
 
 describe('a town on the overview', () => {
   it('lists its net per good, worst first, at most 3', () => {
@@ -26,29 +26,60 @@ describe('a town on the overview', () => {
   });
 });
 
-describe('the two looks of a town balance', () => {
+describe('the balance chips of a town', () => {
   const balance = [
     { id: 'stone', net: -10 },
     { id: 'coal', net: 0 },
     { id: 'wood', net: 6 },
   ];
 
-  it('A shows every good with a signed number', () => {
-    expect(balanceChips('a', balance)).toEqual([
+  it('show every good with a signed number, toned by its sign', () => {
+    expect(balanceChips(balance)).toEqual([
       { id: 'stone', text: '-10', tone: 'bad' },
       { id: 'coal', text: '0', tone: 'dim' },
       { id: 'wood', text: '+6', tone: 'good' },
     ]);
   });
 
-  it('B shows only the deficits, with no number', () => {
-    expect(balanceChips('b', balance)).toEqual([{ id: 'stone', text: '', tone: 'bad' }]);
-    expect(balanceChips('b', [{ id: 'wood', net: 6 }])).toEqual([]);
+  it('are none for a town with no balance', () => {
+    expect(balanceChips([])).toEqual([]);
+  });
+});
+
+describe('labels settling around the name and chips of a town', () => {
+  const chips = { x: 100, y: 50, w: 60, h: 17 };
+
+  it('leave a label clear of the chips where it is', () => {
+    expect(settleLabels([chips], [{ x: 300, y: 55, w: 70, h: 12 }])).toEqual([55]);
+    expect(settleLabels([chips], [{ x: 100, y: 80, w: 70, h: 12 }])).toEqual([80]);
   });
 
-  it('reads the look from the dev flag, A by default', () => {
-    expect(balanceLook({})).toBe('a');
-    expect(balanceLook({ __balanceLook: 'b' })).toBe('b');
-    expect(balanceLook({ __balanceLook: 'nonsense' })).toBe('a');
+  it('drop a station label that lies on the chips to just below them', () => {
+    // Csertelek's chips over "Narrow Depot": the label starts on the chips and ends below them
+    expect(settleLabels([chips], [{ x: 110, y: 55, w: 70, h: 12 }])).toEqual([67]);
+  });
+
+  it('still keep the labels clear of one another', () => {
+    const [a, b] = settleLabels(
+      [chips],
+      [
+        { x: 110, y: 55, w: 70, h: 12 },
+        { x: 112, y: 56, w: 70, h: 12 },
+      ],
+    );
+    expect(a).toBe(67);
+    expect(b).toBe(79);
+  });
+
+  it('do nothing for labels that were clear to begin with', () => {
+    expect(
+      settleLabels(
+        [],
+        [
+          { x: 0, y: 0, w: 10, h: 10 },
+          { x: 50, y: 0, w: 10, h: 10 },
+        ],
+      ),
+    ).toEqual([0, 0]);
   });
 });
