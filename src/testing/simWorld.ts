@@ -53,6 +53,8 @@ export interface SimWorldOptions {
   mode?: GameMode;
   /** buy what runs out, as Game sets it in play mode (default: nothing is bought) */
   market?: boolean;
+  /** what is placed goes up as a construction site, as Game sets it on Hard (default: paid at once) */
+  sites?: boolean;
 }
 
 /** The simulation's domains of one game, wired to each other; the names are Game's fields. */
@@ -132,6 +134,7 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
     supply,
     mode,
     market,
+    sites,
   } = opts;
   // new Game(spec, supply): module state and the domains that exist before init
   setGameMode(mode ?? 'hard');
@@ -154,6 +157,7 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
   const regions = new RegionState(map, 0);
   const track = new TrackGraph(map.w, map.h);
   const builder = new Builder(map, regions, track, economy, stores);
+  builder.sitesOn = !!sites;
   const towns = new TownRegistry(builder);
   stores.attach({ builder, towns });
   if (market)

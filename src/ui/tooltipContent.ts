@@ -37,6 +37,8 @@ import {
 export interface WorkSnapshot {
   to: number;
   hoursLeft: number;
+  /** a construction site: the units of material still to come, in place of the hours */
+  unitsLeft?: number;
 }
 
 /** A station the pointer is on in the field. */
@@ -147,7 +149,12 @@ export function line(s: string): Block {
 const storageLine = (stored: number, capacity: number) =>
   line(`${STR.station.storage}: ${Math.floor(stored)} / ${capacity}`);
 
-const runningLine = (w: WorkSnapshot) => line(STR.upgrade.running(w.to, w.hoursLeft));
+const runningLine = (w: WorkSnapshot) =>
+  line(
+    w.unitsLeft === undefined
+      ? STR.upgrade.running(w.to, w.hoursLeft)
+      : STR.upgrade.site(w.unitsLeft),
+  );
 
 /** What a works is doing: a starved one names the input it waits for as a resource. */
 function statusLine(s: WorksStatus): Block {

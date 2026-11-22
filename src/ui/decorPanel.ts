@@ -58,6 +58,8 @@ export class DecorPanel {
     const H = STR.house;
     const cap = houses.capacity(h);
     if (!houses.finished(h)) {
+      // still waiting for its material: its own construction has not begun
+      if (h.work) return [`${STR.house.building}: ${STR.upgrade.site(h.work.left)}`];
       const stage = houses.stage(h);
       out.push(`${H.building}: ${H.stage(H.stages[stage], Math.round(h.progress * 100))}`);
       const left = (1 - h.progress) * houses.cfg.constructionDays;

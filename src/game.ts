@@ -66,6 +66,7 @@ import {
   worksTip,
   type PickSnapshot,
   type StationSnapshot,
+  type WorkSnapshot,
   type TrainSnapshot,
   type WorksSnapshot,
 } from './ui/tooltipContent';
@@ -153,7 +154,7 @@ import { BuildingPanel } from './ui/buildingPanel';
 import { Floaters } from './render/floaters';
 import { Halos } from './render/halo';
 import { WorkBars } from './render/workBars';
-import { hoursLeft, type Upgraded } from './sim/upgrade';
+import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
 import { PowerLines } from './render/powerLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
@@ -992,6 +993,8 @@ export class Game implements UiHost {
       buys: (id) => this.trade.buysShort(id),
       buy: (id, n) => this.trade.buyShort(id, n, this.economy),
     };
+    // Hard: what the player places goes up as a construction site (the editor never makes one)
+    this.builder.sitesOn = gameMode() === 'hard';
     this.houses = new HouseRegistry(this.builder, this.towns);
     this.towns.residentsAt = (x, y) => this.houses.residentsAt(x, y);
     this.houses.onMessage = (m, k) => this.toasts.push(m, k);
@@ -2683,7 +2686,7 @@ export class Game implements UiHost {
     return {
       name: st.name,
       level: st.level,
-      work: st.work ? { to: st.work.to, hoursLeft: hoursLeft(st.work) } : null,
+      work: st.work ? workSnap(st.work) : null,
       stored: st.shownStored(),
       capacity: st.capacity,
       biome: biomeAt(this.map, st.x, st.y),
@@ -2698,7 +2701,7 @@ export class Game implements UiHost {
       recipe: buildingRecipe(b),
       altIn: def.altIn,
       status: BuildingPanel.statusKind(b, this.stores.worksStore(b)),
-      work: b.work ? { to: b.work.to, hoursLeft: hoursLeft(b.work) } : null,
+      work: b.work ? workSnap(b.work) : null,
       rate: b.rate,
     };
   }
@@ -3129,4 +3132,11 @@ export function hashSeed(s: string): number {
     h = Math.imul(h, 16777619);
   }
   return h >>> 0;
+}
+
+/** A work for the tooltips: the hours left, or for a construction site the material still to come. */
+function workSnap(w: Work): WorkSnapshot {
+  return isSite(w)
+    ? { to: w.to, hoursLeft: 0, unitsLeft: w.left }
+    : { to: w.to, hoursLeft: hoursLeft(w) };
 }

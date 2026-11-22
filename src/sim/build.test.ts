@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { setGameMode, offeredInMode } from './gameMode';
 import { stationDef } from './stations';
 import { simWorld, line, station } from '../testing/simWorld';
-import { rules, DEFAULT_RULES } from './rules';
+import { rules, DEFAULT_RULES, daySeconds } from './rules';
 import type { Station } from './stations';
 import { STR } from '../strings';
 import { cargoWord } from './cargo';
@@ -204,5 +204,123 @@ describe('on Easy', () => {
       setGameMode(m);
       expect(offeredInMode(stationDef('warehouse'))).toBe(true);
     }
+  });
+});
+
+describe('construction sites (Hard)', () => {
+  /** A site world: a depot on row 24 holding `amounts`, the line on row 30 under the farm at 40. */
+  function siteWorld(amounts: Record<string, number> = { wood: 999, stone: 999, iron: 999 }) {
+    const w = simWorld({ terrain: 'grass', size: 96, sites: true });
+    w.regions.unlocked.fill(true);
+    w.economy.tier = 5;
+    line(w, 2, 30, 90);
+    const store = storeOf(w, station(w, 'depot', 40, 24));
+    for (const [id, n] of Object.entries(amounts)) store.amounts.set(id, n);
+    return { w, store };
+  }
+  /** Advance the works by `days` game days, in tenths of a day. */
+  function tickDays(w: ReturnType<typeof world>, days: number) {
+    const step = daySeconds() / 10;
+    for (let i = 0; i < days * 10; i++) {
+      w.builder.tickWorks(step);
+      w.houses.tickWorks(step);
+    }
+  }
+
+  it('places a station as a site, at no cost, even with nothing in reach', () => {
+    const { w } = siteWorld({});
+    const s = w.builder.placeStation(80, 29, 'farm')!;
+    expect(s).not.toBeNull();
+    expect(s.closed).toBe(true);
+    expect(s.work?.site?.need).toEqual({ wood: 30, stone: 10 });
+    expect(w.builder.checkStation(80, 29, 'farm', 0).site).toBeUndefined();
+  });
+
+  it('finishes when the stores in reach have delivered it all, and keeps its level', () => {
+    const { w, store } = siteWorld();
+    const s = w.builder.placeStation(40, 29, 'farm')!;
+    tickDays(w, 0.5);
+    expect(s.closed).toBe(true);
+    tickDays(w, 2);
+    expect(s.closed).toBe(false);
+    expect(s.level).toBe(1);
+    expect([store.get('wood'), store.get('stone')]).toEqual([969, 989]);
+  });
+
+  it('carries on when a train fills a store in reach', () => {
+    const { w, store } = siteWorld({});
+    const s = w.builder.placeStation(40, 29, 'farm')!;
+    tickDays(w, 2);
+    expect(s.closed).toBe(true);
+    store.add('wood', 999);
+    store.add('stone', 999);
+    tickDays(w, 3);
+    expect(s.closed).toBe(false);
+  });
+
+  it('gives back all that was delivered when a site is removed, with no refund rate', () => {
+    const { w, store } = siteWorld();
+    const s = w.builder.placeStation(40, 29, 'farm')!;
+    tickDays(w, 0.5);
+    const got = Object.values(s.work!.site!.got).reduce((a, b) => a + b, 0);
+    expect(got).toBeGreaterThan(0);
+    expect(w.builder.removeStation(s)).toBe(true);
+    expect(store.get('wood')).toBeCloseTo(999, 6);
+    expect(store.get('stone')).toBeCloseTo(999, 6);
+  });
+
+  it('sites an upgrade, a works and a house the same way', () => {
+    const { w } = siteWorld();
+    const s = w.builder.placeStation(40, 29, 'farm')!;
+    tickDays(w, 3);
+    expect(s.closed).toBe(false);
+    expect(w.builder.canUpgrade(s).site).toBe(true);
+    expect(w.builder.upgradeStation(s)).toBe(true);
+    expect(s.work?.site).toBeDefined();
+    expect(s.work?.to).toBe(2);
+    tickDays(w, 5);
+    expect(s.level).toBe(2);
+    expect(s.work).toBeNull();
+
+    const b = w.builder.placeBuilding(35, 40, 'windmill', 1)!;
+    expect(b.work?.site).toBeDefined();
+    tickDays(w, 10);
+    expect(b.work).toBeUndefined();
+    expect(b.level ?? 1).toBe(1);
+
+    const d = w.builder.placeDecor(45, 40, 'townhouse', 0)!;
+    const h = w.houses.at(d.x, d.y)!;
+    expect(h.work?.site).toBeDefined();
+    // its own construction waits for the site
+    tickDays(w, 0.1);
+    w.houses.tick(daySeconds(), 0);
+    expect(h.progress).toBe(0);
+    tickDays(w, 10);
+    expect(h.work).toBeUndefined();
+    expect(h.level).toBe(1);
+    w.houses.tick(daySeconds(), 0);
+    expect(h.progress).toBeGreaterThan(0);
+  });
+
+  it('pays for track, a road and a bridge platform at once from a store in reach', () => {
+    const { w, store } = siteWorld();
+    expect(w.builder.placeTrack(40, 34, { kind: 'straight', cls: 'branch' }, 1)).toBe(true);
+    expect(store.get('wood')).toBeLessThan(999);
+  });
+
+  it('never sites the free path: the editor and the start depot', () => {
+    const { w } = siteWorld({});
+    expect(w.builder.depots()[0].closed).toBe(false);
+    w.builder.free = true;
+    expect(w.builder.checkStation(80, 29, 'farm').site).toBeUndefined();
+    expect(w.builder.placeStation(80, 29, 'farm')!.closed).toBe(false);
+  });
+
+  it('is off unless set: the check pays at once', () => {
+    const w = simWorld({ terrain: 'grass', size: 96 });
+    w.regions.unlocked.fill(true);
+    line(w, 2, 30, 90);
+    expect(w.builder.sitesOn).toBe(false);
+    expect(w.builder.checkStation(40, 29, 'farm').ok).toBe(false);
   });
 });

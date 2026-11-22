@@ -262,6 +262,11 @@ describe('the works tooltip', () => {
     expect(lines(doc)).toContain(STR.upgrade.running(2, 6));
     expect(doc).toHaveLength(5);
   });
+
+  it('names the material still to come for a site, not hours', () => {
+    const doc = worksTip(works(plain1, { work: { to: 1, hoursLeft: 0, unitsLeft: 12.5 } }));
+    expect(lines(doc)).toContain(STR.upgrade.site(12.5));
+  });
 });
 
 describe('the train tooltip', () => {

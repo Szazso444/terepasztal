@@ -786,6 +786,8 @@ const EN = {
     running: (level: number, hours: number) =>
       `Upgrading to level ${level} · ${Math.max(1, Math.ceil(hours))} h left`,
     closed: 'Closed while it is upgraded',
+    /** a construction site, in place of the hours: the units of material still to come */
+    site: (units: number) => `Under construction · ${Math.ceil(units)} units of material to come`,
     done: (name: string, level: number) => `${name} is now level ${level}`,
   },
   notice: {

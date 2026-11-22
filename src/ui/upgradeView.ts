@@ -8,7 +8,7 @@
 import { STR } from '../strings';
 import type { PlacementCheck } from '../sim/build';
 import { fmtCost } from '../sim/stores';
-import { hoursLeft, upgradeSeconds, workProgress, type Work } from '../sim/upgrade';
+import { hoursLeft, isSite, upgradeSeconds, workProgress, type Work } from '../sim/upgrade';
 
 export type UpgradeView =
   /** a work under way: `label` is the level it brings and the time left, `progress` 0..1 */
@@ -47,7 +47,7 @@ export function upgradeView(o: {
   if (w)
     return {
       kind: 'work',
-      label: STR.upgrade.running(w.to, hoursLeft(w)),
+      label: isSite(w) ? STR.upgrade.site(w.left) : STR.upgrade.running(w.to, hoursLeft(w)),
       progress: workProgress(w),
     };
   const { ok, cost, reason = '' } = o.check;

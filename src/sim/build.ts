@@ -26,7 +26,7 @@ import {
   type Gauge,
   type StationDef,
 } from '../data/content';
-import { rules } from './rules';
+import { daySeconds, rules } from './rules';
 import {
   Station,
   terrainFactorAt,
@@ -50,7 +50,17 @@ import {
   BUILDING_DEFS,
   type Building,
 } from './buildings';
-import { advanceWork, startWork, workProgress, type Upgraded, type WorkSite } from './upgrade';
+import {
+  advanceWork,
+  deliverToSite,
+  isSite,
+  startSite,
+  startWork,
+  workProgress,
+  type Upgraded,
+  type Work,
+  type WorkSite,
+} from './upgrade';
 import { biomeDef, biomeAt } from './biomes';
 import { inSupplyMode } from './supply';
 import { hasGlobalStock, offeredInMode } from './gameMode';
@@ -74,7 +84,6 @@ import {
 } from './roads';
 import { hasDoors, streetDoors, type Door, type PlaceAt } from './doors';
 import type { BuildLog, PieceSpec } from './buildLog';
-import type { Work } from './upgrade';
 
 const trackData = content.track;
 
@@ -112,6 +121,16 @@ export interface PlacementCheck {
   reason?: string;
   /** the key of the store that pays `cost` (`Builder.payerAt`); absent when nothing is paid */
   payer?: string;
+  /** Hard: it goes up as a construction site, at no cost now (`Builder.siteCheck`) */
+  site?: boolean;
+}
+
+/** Where the houses keep their works, which the builder cannot reach: set by `HouseRegistry`. */
+export interface HouseWorks {
+  /** the work on the house at the tile, if any */
+  at(x: number, y: number): Work | undefined;
+  /** put a work on the house just placed at the tile */
+  set(x: number, y: number, work: Work): void;
 }
 
 /**
@@ -184,6 +203,14 @@ export class Builder {
   readonly buildings: BuildingMap;
   /** editor mode: no costs, no region or tier locks */
   free = false;
+  /**
+   * Hard in play: a station, works, house or upgrade goes up as a construction site, at no cost,
+   * and the stores in reach deliver its material (`siteCheck`, `tickWorks`). Unset it is paid at
+   * once. The editor's free building never makes sites.
+   */
+  sitesOn = false;
+  /** the houses' works, for a house placed as a site and one removed (set by the registry) */
+  houseWorks: HouseWorks | null = null;
   /** the transaction open on this builder (`Commands.act`); outside one nothing is recorded */
   log: BuildLog | null = null;
   onTrackChanged: ((x: number, y: number) => void) | null = null;
@@ -321,9 +348,18 @@ export class Builder {
       reason: stock ? STR.build.noStock(what) : STR.build.noStoreInReach(rules.buildReach, what),
     };
   }
+  /**
+   * Like `affordable`, for work that goes up as a construction site while `sitesOn`: nothing is
+   * paid now, nothing needs to be in reach, and the check says `site`. A cost of nothing, and the
+   * editor, are no site.
+   */
+  siteCheck(cost: Cost, x: number, y: number): PlacementCheck {
+    if (!this.sitesOn || this.free || !hasPrice(cost)) return this.affordable(cost, x, y);
+    return { ok: true, cost, site: true };
+  }
   /** Pay what a check approved for work at (x, y), from the store it named (`payer`). */
   pay(c: PlacementCheck, x: number, y: number) {
-    if (this.free || !hasPrice(c.cost)) return true;
+    if (this.free || c.site || !hasPrice(c.cost)) return true;
     const payer = c.payer === undefined ? null : this.stores.payerOf(c.payer, x, y);
     return !!payer && payer.spend(c.cost);
   }
@@ -333,10 +369,29 @@ export class Builder {
    */
   private refund(cost: Cost, x: number, y: number) {
     if (this.free) return;
-    const to = hasGlobalStock()
+    this.giveBackStore(x, y)?.refund(cost, rules.refundRate);
+  }
+  /** The store that takes goods back for work at (x, y): see `refund` and `dropSite`. */
+  private giveBackStore(x: number, y: number): ResourceStore | null {
+    return hasGlobalStock()
       ? this.stores.global
-      : (this.stores.supplierFor(x, y) ?? this.stores.nearest(x, y, Infinity)[0]);
-    to?.refund(cost, rules.refundRate);
+      : (this.stores.supplierFor(x, y) ?? this.stores.nearest(x, y, Infinity)[0] ?? null);
+  }
+  /**
+   * Give back all that was delivered to a site, whole and past the refund rate: to the store that
+   * supplies (x, y), else the nearest in reach, else the nearest at any distance. A work that is
+   * no site gives nothing back. The cost of a site is not refunded: it was never paid.
+   */
+  dropSite(work: Work | null | undefined, x: number, y: number) {
+    if (!work?.site) return;
+    const to = this.giveBackStore(x, y);
+    if (!to) return;
+    for (const [id, n] of Object.entries(work.site.got)) if (n > 0) to.add(id, n);
+  }
+  /** Move on a site's material, from the stores in reach of (x, y): `siteRate` units a game day. */
+  supplySite(work: Work, x: number, y: number, gameDt: number) {
+    if (!work.site || !(gameDt > 0)) return;
+    deliverToSite(work, this.stores.nearest(x, y), (rules.siteRate * gameDt) / daySeconds());
   }
   /**
    * A station was placed, removed or changed (a level, an upgrade begun): it is told, then the
@@ -440,7 +495,7 @@ export class Builder {
       ? null
       : levelLocked(def.tier ?? 0, buildingLevel(b) + 1, this.economy.tier);
     if (locked) return { ok: false, cost, reason: locked };
-    return this.affordable(cost, b.x, b.y);
+    return def.bridge ? this.affordable(cost, b.x, b.y) : this.siteCheck(cost, b.x, b.y);
   }
   /**
    * Pay for the next level and start the work: the building closes until its time is up
@@ -453,7 +508,11 @@ export class Builder {
     if (!c.ok || !this.pay(c, b.x, b.y)) return false;
     sfx('station.upgrade');
     this.log?.worksLevel(b);
-    const work = this.free ? null : startWork(buildingLevel(b) + 1);
+    const work = c.site
+      ? startSite(buildingLevel(b) + 1, c.cost)
+      : this.free
+        ? null
+        : startWork(buildingLevel(b) + 1);
     if (!work) {
       this.finishBuilding(b);
       return true;
@@ -462,9 +521,17 @@ export class Builder {
     this.buildingChanged(b, false);
     return true;
   }
-  /** The building's level rises by one: it opens again, and the change is reported. */
+  /**
+   * The building's level rises by one: it opens again, and the change is reported. A new works'
+   * site, which brings the level it has, only opens it.
+   */
   private finishBuilding(b: Building) {
     const def = buildingDef(b.id);
+    if (b.work && b.work.to <= buildingLevel(b)) {
+      delete b.work;
+      this.worksLevelChanged(b);
+      return;
+    }
     b.level = Math.min(worksMaxLevel(b), buildingLevel(b) + 1);
     delete b.work;
     this.worksLevelChanged(b);
@@ -497,10 +564,16 @@ export class Builder {
    * time); a station or building whose work is done rises a level.
    */
   tickWorks(gameDt: number) {
-    for (const s of [...this.stations])
-      if (s.work && advanceWork(s.work, gameDt)) this.finishStation(s);
-    for (const b of [...this.buildings.values()])
-      if (b.work && advanceWork(b.work, gameDt)) this.finishBuilding(b);
+    for (const s of [...this.stations]) {
+      if (!s.work) continue;
+      this.supplySite(s.work, s.x, s.y, gameDt);
+      if (advanceWork(s.work, gameDt)) this.finishStation(s);
+    }
+    for (const b of [...this.buildings.values()]) {
+      if (!b.work) continue;
+      this.supplySite(b.work, b.x, b.y, gameDt);
+      if (advanceWork(b.work, gameDt)) this.finishBuilding(b);
+    }
   }
   /** Every station and building being upgraded, with how far its work has come. */
   works(): WorkSite[] {
@@ -991,7 +1064,7 @@ export class Builder {
       return { ok: false, cost: {}, reason: STR.build.needTrack };
     const own = this.stationGround(def, stationFootprint(defId, x, y, rot));
     if (own) return { ok: false, cost: {}, reason: own };
-    return this.affordable(
+    return this.siteCheck(
       this.priced(
         def.cost,
         Math.max(1, this.terrainMul(x, y)) * (def.depot ? 1 : this.kindMul(defId)),
@@ -1052,8 +1125,10 @@ export class Builder {
       count ? `${dataName(stationDef(defId))} ${count + 1}` : undefined,
     );
     s.rot = turn;
+    if (c.site) s.work = startSite(1, c.cost);
     s.terrainFactor = terrainFactorAt(this.map, x, y, defId);
     this.log?.station(s, true);
+    if (c.site) this.log?.sited(c.cost);
     this.stations.push(s);
     this.refreshStationBoosts();
     this.stationChanged(s, false);
@@ -1068,8 +1143,11 @@ export class Builder {
     this.log?.station(s, false);
     this.stations.splice(i, 1);
     // removed during its upgrade, it is gone for good: no level rises later
+    const unbuilt = s.work && isSite(s.work) && s.work.to <= s.level;
+    this.dropSite(s.work, s.x, s.y);
     s.work = null;
-    this.refund(s.def.cost, s.x, s.y);
+    // a site that never stood has no cost to refund: it was never paid
+    if (!unbuilt) this.refund(s.def.cost, s.x, s.y);
     this.stationChanged(s, true);
     return true;
   }
@@ -1083,7 +1161,10 @@ export class Builder {
     if (this.free) return { ok: true, cost: {} };
     const locked = levelLocked(s.firstAge, s.level + 1, this.economy.tier);
     if (locked) return { ok: false, cost: s.upgradeCost(), reason: locked };
-    return this.affordable(s.upgradeCost(), s.x, s.y);
+    // a depot's upgrade is paid at once, as it takes no time
+    return s.def.depot
+      ? this.affordable(s.upgradeCost(), s.x, s.y)
+      : this.siteCheck(s.upgradeCost(), s.x, s.y);
   }
   /** Editor only: lower a station's level (an upgrade under way is dropped with it). */
   downgradeStation(s: Station): boolean {
@@ -1105,7 +1186,11 @@ export class Builder {
     if (!c.ok || !this.pay(c, s.x, s.y)) return false;
     sfx('station.upgrade');
     this.log?.stationLevel(s);
-    const work = s.def.depot || this.free ? null : startWork(s.level + 1);
+    const work = c.site
+      ? startSite(s.level + 1, c.cost)
+      : s.def.depot || this.free
+        ? null
+        : startWork(s.level + 1);
     if (!work) {
       this.finishStation(s);
       return true;
@@ -1116,6 +1201,12 @@ export class Builder {
   }
   /** The station's level rises by one: it opens again, and the change is reported. */
   private finishStation(s: Station) {
+    // a new station's site, which brings the level it has, only opens it
+    if (s.work && s.work.to <= s.level) {
+      s.work = null;
+      this.stationChanged(s, false);
+      return;
+    }
     s.level = Math.min(MAX_LEVEL, s.level + 1);
     s.work = null;
     this.stationChanged(s, false);
@@ -1154,7 +1245,8 @@ export class Builder {
   checkDecor(x: number, y: number, defId: string): PlacementCheck {
     const reason = this.canPlaceDecor(x, y, defId);
     if (reason) return { ok: false, cost: {}, reason };
-    return this.affordable(this.priced(decorDef(defId).cost, this.kindMul(defId)), x, y);
+    const cost = this.priced(decorDef(defId).cost, this.kindMul(defId));
+    return decorDef(defId).residents ? this.siteCheck(cost, x, y) : this.affordable(cost, x, y);
   }
   /**
    * Place decor turned to `rot`, and pay for it. A house or a service stop gets its spur to the
@@ -1164,6 +1256,10 @@ export class Builder {
     const c = this.checkDecor(x, y, defId);
     if (!c.ok || !this.pay(c, x, y)) return null;
     const d = this.addDecor(x, y, defId, rot);
+    if (c.site) {
+      this.houseWorks?.set(x, y, startSite(1, c.cost));
+      this.log?.sited(c.cost);
+    }
     this.connectPlace(decorPlace(d));
     return d;
   }
@@ -1189,7 +1285,10 @@ export class Builder {
     const d = this.decorAt(x, y);
     if (!d) return false;
     this.log?.decor(d, false);
-    this.refund(decorDef(d.id).cost, x, y);
+    const work = this.houseWorks?.at(x, y);
+    this.dropSite(work, x, y);
+    // a house still waiting on its site never stood: its cost was never paid
+    if (!work || !isSite(work) || work.to > 1) this.refund(decorDef(d.id).cost, x, y);
     this.dropDecor(d);
     sfx('build.remove');
     return true;
@@ -1227,7 +1326,8 @@ export class Builder {
    */
   checkBuilding(x: number, y: number, defId: string, rot = 0): PlacementCheck {
     const c = this.buildingRules(x, y, defId, rot);
-    return c.ok ? this.affordable(c.cost, x, y) : c;
+    if (!c.ok) return c;
+    return buildingDef(defId).bridge ? this.affordable(c.cost, x, y) : this.siteCheck(c.cost, x, y);
   }
   /** `checkBuilding`'s rules and price, without asking whether the stock can pay. */
   private buildingRules(x: number, y: number, defId: string, rot = 0): PlacementCheck {
@@ -1314,14 +1414,16 @@ export class Builder {
     const turn = wrapRotation(rot);
     const c = this.checkBuilding(x, y, defId, turn);
     if (!c.ok || !this.pay(c, x, y)) return null;
-    const b = this.layBuilding(x, y, defId, turn);
+    const b = this.layBuilding(x, y, defId, turn, c.site ? startSite(1, c.cost) : undefined);
+    if (c.site) this.log?.sited(c.cost);
     this.connectPlace(buildingPlace(b));
     sfx('build.place');
     return b;
   }
   /** Raise a works or a platform its check let through: no price, no sound. */
-  private layBuilding(x: number, y: number, defId: string, rot: number): Building {
+  private layBuilding(x: number, y: number, defId: string, rot: number, work?: Work): Building {
     const b: Building = { id: defId, x, y, acc: 0, rot, active: false, rate: 0 };
+    if (work) b.work = work;
     this.log?.building(b, true);
     this.standBuilding(b);
     this.onIndustryPlaced?.(x, y);
@@ -1339,7 +1441,9 @@ export class Builder {
     if (!b || (buildingDef(b.id).bridge && (this.track.has(x, y) || this.roads.has(x, y))))
       return false;
     this.log?.building(b, false);
-    this.refund(buildingDef(b.id).cost, b.x, b.y);
+    const unbuilt = b.work && isSite(b.work) && b.work.to <= buildingLevel(b);
+    this.dropSite(b.work, b.x, b.y);
+    if (!unbuilt) this.refund(buildingDef(b.id).cost, b.x, b.y);
     this.dropBuilding(b);
     sfx('build.remove');
     return true;

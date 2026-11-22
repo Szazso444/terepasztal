@@ -698,7 +698,9 @@ export class Station {
     s.rot = wrapRotation(j.rot);
     s.storage = new Map(Object.entries(j.storage));
     s.market = new Map(Object.entries(j.market ?? {}));
-    s.work = s.def.depot ? null : workFromJSON(j.work, s.level, MAX_LEVEL);
+    const work = workFromJSON(j.work, s.level, MAX_LEVEL);
+    // a depot's upgrade takes no time, but a depot placed on Hard waits on its site like any
+    s.work = s.def.depot && !work?.site ? null : work;
     return s;
   }
   /** The station as a level file holds it: what it is, where, its level, name and turn. */

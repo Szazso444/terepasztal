@@ -7,7 +7,7 @@ import { layRun, planRun } from '../ui/autoCrossing';
 import { buildingToJSON } from './buildings';
 import { Commands, TRAIN_NAME_MAX } from './commands';
 import type { Contract } from './contracts';
-import { DEFAULT_RULES, rules } from './rules';
+import { DEFAULT_RULES, daySeconds, rules } from './rules';
 import type { Station } from './stations';
 import { TRAIN_COLOURS } from './trainColours';
 import { Train, defaultStop } from './trains';
@@ -1425,5 +1425,79 @@ describe('a train renamed or recoloured, a step of its own', () => {
     expect(t.name).toBe('Editor test');
     expect(t.colour).toBe(2);
     expect(g.history.undoLabel).toBe(label);
+  });
+});
+
+describe('a construction site', () => {
+  /** Advance the works by `days` game days, in tenths of a day. */
+  function tickDays(g: Game, days: number) {
+    const step = daySeconds() / 10;
+    for (let i = 0; i < days * 10; i++) {
+      g.builder.tickWorks(step);
+      g.houses.tickWorks(step);
+    }
+  }
+  const held = (g: Game, id: string) => g.stock.get(id);
+
+  it('gives back all that was delivered on an undo, and the redo is a new site', () => {
+    const g = game({ sites: true });
+    line(g, 5, ROW, 30);
+    g.commands.act(() => g.builder.placeStation(14, ROW - 1, 'farm'));
+    const s = g.builder.stations.find((x) => x.def.id === 'farm')!;
+    expect(s.closed).toBe(true);
+    tickDays(g, 0.5);
+    expect(held(g, 'wood')).toBeLessThan(GOODS.wood);
+    expect(g.history.undo()).toEqual({ ok: true });
+    expect(g.builder.stations).not.toContain(s);
+    expect(held(g, 'wood')).toBeCloseTo(GOODS.wood, 6);
+    expect(held(g, 'stone')).toBeCloseTo(GOODS.stone, 6);
+    expect(g.history.redo()).toEqual({ ok: true });
+    expect(s.work?.site?.got).toEqual({});
+    expect(held(g, 'wood')).toBeCloseTo(GOODS.wood, 6);
+  });
+
+  it('comes back as a new site even after it was finished', () => {
+    const g = game({ sites: true });
+    line(g, 5, ROW, 30);
+    g.commands.act(() => g.builder.placeStation(14, ROW - 1, 'farm'));
+    const s = g.builder.stations.find((x) => x.def.id === 'farm')!;
+    tickDays(g, 3);
+    expect(s.closed).toBe(false);
+    g.history.undo();
+    g.history.redo();
+    expect(s.closed).toBe(true);
+    expect(s.work?.site?.got).toEqual({});
+  });
+
+  it('puts a house back as a new site', () => {
+    const g = game({ sites: true });
+    g.commands.act(() => g.builder.placeDecor(14, ROW + 5, 'townhouse', 0));
+    const h = g.houses.at(14, ROW + 5)!;
+    expect(h.work?.site).toBeDefined();
+    tickDays(g, 0.5);
+    g.history.undo();
+    expect(g.houses.at(14, ROW + 5)).toBeUndefined();
+    expect(held(g, 'wood')).toBeCloseTo(GOODS.wood, 6);
+    g.history.redo();
+    expect(g.houses.at(14, ROW + 5)?.work?.site?.got).toEqual({});
+    expect(held(g, 'wood')).toBeCloseTo(GOODS.wood, 6);
+  });
+
+  it('gives back an upgrade site on an undo', () => {
+    const g = game({ sites: true });
+    line(g, 5, ROW, 30);
+    const s = g.builder.placeStation(14, ROW - 1, 'farm')!;
+    tickDays(g, 3);
+    const wood = held(g, 'wood');
+    g.commands.act(() => g.builder.upgradeStation(s));
+    expect(s.work?.site).toBeDefined();
+    tickDays(g, 0.5);
+    expect(held(g, 'wood')).toBeLessThan(wood);
+    g.history.undo();
+    expect(s.work).toBeNull();
+    expect(s.level).toBe(1);
+    expect(held(g, 'wood')).toBeCloseTo(wood, 6);
+    g.history.redo();
+    expect(s.work?.site?.got).toEqual({});
   });
 });

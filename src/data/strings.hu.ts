@@ -628,6 +628,7 @@ export const HU: Strings = {
     running: (level: number, hours: number) =>
       `Fejlesztés: ${level}. szint · még ${Math.max(1, Math.ceil(hours))} óra`,
     closed: 'Fejlesztés alatt zárva',
+    site: (units: number) => `Építés alatt · még ${Math.ceil(units)} egység anyag érkezik`,
     done: (name: string, level: number) => `${name} most ${level}. szintű`,
   },
   notice: {
