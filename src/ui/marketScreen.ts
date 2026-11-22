@@ -12,6 +12,7 @@ import { ALWAYS_BOUGHT, type TradeDesk } from '../sim/trade';
 import type { Commands } from '../sim/commands';
 import { resIcon, ScrollKeep, setText } from './economyParts';
 import { driftHint } from './ruleText';
+import { hasGlobalStock } from '../sim/gameMode';
 import {
   DEAL_BIG_STEP,
   DEAL_MAX,
@@ -346,6 +347,12 @@ export class MarketScreen implements Screen {
     this.update();
   }
 
+  /** the store traded with; the way to pick another is said only where each store trades for itself */
+  private storeText(label: string): string {
+    const line = STR.market.store(label);
+    return hasGlobalStock() ? line : `${line} ${STR.market.pickStore}`;
+  }
+
   // ---------------------------------------------------------------- the numbers
   private update() {
     setText(this.funds, fmtMoney(this.economy.money));
@@ -353,7 +360,7 @@ export class MarketScreen implements Screen {
     if (this.tab === 'spot') {
       setText(
         this.storeLine,
-        store ? STR.market.store(this.stores.label(store)) : STR.market.noStore,
+        store ? this.storeText(this.stores.label(store)) : STR.market.noStore,
       );
       for (const row of this.spot) this.updateSpot(row, store);
     } else {

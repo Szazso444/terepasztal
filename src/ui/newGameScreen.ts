@@ -1,15 +1,16 @@
 import { STR } from '../strings';
-import { DEFAULT_SUPPLY, SUPPLY_MODES, type SupplyMode } from '../sim/supply';
+import type { GameMode } from '../sim/gameMode';
 import { el } from './dom';
-import { choiceRows, formRow, columns, note, page, textField, well, type FootSpec } from './kit';
-import type { Screen } from './modal';
+import { DifficultyScreen } from './difficultyScreen';
+import { choiceRows, formRow, note, page, textField, well, type FootSpec } from './kit';
+import type { Screen, ScreenManager } from './modal';
 import { keepPick, pickIndex, tuningEntries } from './newGameTuning';
 import type { ReplaceEffect } from './saveSlots';
 
 /** What the screen needs of the title screen's actions. */
 export interface NewGameActions {
   /** `tuning` is the saved tuning picked, null for the shipped rules; the questions are asked there */
-  newGame(seed: string, supply: SupplyMode, tuning: string | null): void;
+  newGame(seed: string, mode: GameMode, tuning: string | null): void;
   /** the tunings saved in Game tuning, newest first */
   tunings(): { name: string }[];
   /** what starting a new game loses, for the button's tip */
@@ -23,8 +24,8 @@ export function startTip(asks: ReplaceEffect | null): string {
 }
 
 /**
- * New game: a seed, the production chain with its hint, and the tuning to start from (only once
- * Game tuning keeps one). Start asks the title's questions before it goes.
+ * New game: a seed, and the tuning to start from (only once Game tuning keeps one). Start opens the
+ * difficulty picker over it; a pick asks the title's questions, then starts the game.
  */
 export class NewGameScreen implements Screen {
   readonly id = 'newgame';
@@ -41,7 +42,6 @@ export class NewGameScreen implements Screen {
    * the screen starts it over; nothing is remembered between drawings.
    */
   private tuningPick: string | null = null;
-  private supply: SupplyMode = DEFAULT_SUPPLY;
   /** what Start loses, read when the screen opens: the footer is read at every refresh, storage is not */
   private asking: ReplaceEffect | null = null;
   private seed = textField({
@@ -49,12 +49,21 @@ export class NewGameScreen implements Screen {
     title: STR.newGameScreen.seedHint,
   });
 
-  constructor(private readonly actions: NewGameActions) {}
+  /** the picker Start opens over this screen; Back and Esc return here */
+  private readonly difficulty: DifficultyScreen;
+
+  constructor(
+    private readonly actions: NewGameActions,
+    private readonly screens: Pick<ScreenManager, 'push'>,
+  ) {
+    this.difficulty = new DifficultyScreen({
+      pick: (mode) => this.actions.newGame(this.seed.input.value.trim(), mode, this.tuningPick),
+    });
+  }
 
   onOpen() {
     this.asking = this.actions.asks();
     this.seed.input.value = '';
-    this.supply = DEFAULT_SUPPLY;
     this.render();
   }
   frameFooter(): FootSpec {
@@ -72,7 +81,7 @@ export class NewGameScreen implements Screen {
   }
 
   private start() {
-    this.actions.newGame(this.seed.input.value.trim(), this.supply, this.tuningPick);
+    this.screens.push(this.difficulty);
   }
 
   /**
@@ -105,30 +114,13 @@ export class NewGameScreen implements Screen {
   render() {
     this.tuningPick = null;
     this.refreshTunings();
-    const chain = well(
-      STR.newGameScreen.chain,
-      choiceRows({
-        options: SUPPLY_MODES.map((m) => ({
-          id: m,
-          label: STR.menu.supplyModes[m] ?? m,
-          hint: STR.menu.supplyHint[m],
-        })),
-        value: this.supply,
-        onChange: (id) => (this.supply = id as SupplyMode),
-      }),
-    );
     this.root.replaceChildren(
-      columns(
-        [
-          well(
-            STR.newGameScreen.map,
-            formRow(STR.newGameScreen.seed, this.seed.root),
-            note(STR.newGameScreen.seedNote),
-          ),
-          this.tuningWell,
-        ],
-        [chain],
+      well(
+        STR.newGameScreen.map,
+        formRow(STR.newGameScreen.seed, this.seed.root),
+        note(STR.newGameScreen.seedNote),
       ),
+      this.tuningWell,
     );
   }
 }

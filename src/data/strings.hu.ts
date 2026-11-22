@@ -1606,7 +1606,46 @@ export const HU: Strings = {
     startAsks: 'Elindítja az új játékot; lecseréli a mentett játékot, ezért előbb rákérdez',
     startAsksOver:
       'Elindítja az új játékot; lecseréli a folyamatban lévő játékot, ezért előbb rákérdez',
-    chain: 'Termelési lánc',
+  },
+  difficulty: {
+    title: 'Válassz nehézséget',
+    subtitle: 'A mentésed része marad, később nem változtatható.',
+    recommended: 'Javasolt',
+    buildFrom: 'Építés innen',
+    production: 'Termelés',
+    easy: {
+      name: 'Könnyű',
+      tagline: 'Egy közös készlet',
+      lines: [
+        'Minden, amit termelsz, rögtön a közös készletbe kerül.',
+        'Nincsenek raktárak.',
+        'Szabad építkezésre való.',
+      ],
+      build: 'Közös készlet',
+      chain: 'Egyszerű láncok',
+    },
+    normal: {
+      name: 'Normál',
+      tagline: 'Vidd a fűtőházba',
+      lines: [
+        'Az áru a raktárakban és a városi készletekben vár, amíg egy vonat fűtőházba nem viszi.',
+        'A fűtőházban lévő áru bárhol elkölthető.',
+        'A városok a közös készletből veszik, amijük hiányzik.',
+      ],
+      build: 'Közös készlet',
+      chain: 'Teljes láncok',
+    },
+    hard: {
+      name: 'Nehéz',
+      tagline: 'Minden készlet külön',
+      lines: [
+        'Nincs közös készlet. Minden készlet a saját árut tartja.',
+        'Az építkezések az anyagot egy 24 csempén belüli készletből kapják.',
+        'A városokat vonattal kell ellátni.',
+      ],
+      build: 'Készletek 24 csempén belül',
+      chain: 'Teljes láncok',
+    },
   },
   bankrupt: {
     title: 'Csőd',
@@ -1624,7 +1663,7 @@ export const HU: Strings = {
     credits: 'Készítők',
     controls: 'Irányítás',
     controlsHint: 'A billentyűk, a Beállításokban',
-    newGameHint: 'Új térkép: mag, termelési lánc',
+    newGameHint: 'Új térkép: mag, majd nehézség',
     savedGamesHint:
       'Az automatikus vagy egy elnevezett mentés betöltése; elnevezett mentések törlése',
     levelsHint: 'Kézzel készült térképek: játék, szerkesztés, új vagy importált',
@@ -1962,8 +2001,8 @@ export const HU: Strings = {
     full: 'A készlet megtelt',
     nothingToBuy: 'Nincs mit venni',
     nothingToSell: 'Nincs mit eladni a készletből',
-    store: (label: string) =>
-      `Kereskedés itt: ${label}. Másik készletet a Flotta menüben vagy a térképen választhatsz.`,
+    store: (label: string) => `Kereskedés itt: ${label}.`,
+    pickStore: 'Másik készletet a Flotta menüben vagy a térképen választhatsz.',
     dealsAt: (label: string) => `Az ügyletek itt számolódnak el: ${label}`,
     trend: 'Trend',
     driftPct: (p: number) => `${p >= 0 ? '+' : ''}${p}%`,

@@ -1807,7 +1807,47 @@ const EN = {
     startHint: 'Start the new game',
     startAsks: 'Start the new game; it replaces the saved game, so it asks first',
     startAsksOver: 'Start the new game; it replaces the game in progress, so it asks first',
-    chain: 'Production chain',
+  },
+  /** The picker shown after New game's Start (src/ui/difficultyScreen.ts): three cards, no second confirmation */
+  difficulty: {
+    title: 'Choose a difficulty',
+    subtitle: "This stays with your save. You can't change it later.",
+    recommended: 'Recommended',
+    buildFrom: 'Build from',
+    production: 'Production',
+    easy: {
+      name: 'Easy',
+      tagline: 'One shared stock',
+      lines: [
+        'Everything you produce goes straight into the shared stock.',
+        'There are no warehouses.',
+        'Made for creative building.',
+      ],
+      build: 'Shared stock',
+      chain: 'Simple chains',
+    },
+    normal: {
+      name: 'Normal',
+      tagline: 'Haul it to the depot',
+      lines: [
+        'Goods wait in warehouses and town stores until a train takes them to a depot.',
+        'Goods in a depot can be spent anywhere.',
+        'Towns draw what they lack from the shared stock.',
+      ],
+      build: 'Shared stock',
+      chain: 'Full chains',
+    },
+    hard: {
+      name: 'Hard',
+      tagline: 'Every store on its own',
+      lines: [
+        'There is no shared stock. Each store keeps its own goods.',
+        'Building sites get their material from a store within 24 tiles.',
+        'Towns must be supplied by train.',
+      ],
+      build: 'Stores within 24 tiles',
+      chain: 'Full chains',
+    },
   },
   /** The screen money reaching 0 ends the game with. */
   bankrupt: {
@@ -1827,7 +1867,7 @@ const EN = {
     /** The title screen's button that opens Settings on its Controls tab. */
     controls: 'Controls',
     controlsHint: 'The keys, in Settings',
-    newGameHint: 'A fresh map: a seed, the production chain',
+    newGameHint: 'A fresh map: a seed, then a difficulty',
     savedGamesHint: 'Load the autosave or a named save; delete named saves',
     levelsHint: 'Hand-made maps: play, edit, create or import one',
     /** The Continue button's tips: at boot, over a game in play, and with no save. */
@@ -2195,7 +2235,9 @@ const EN = {
     nothingToBuy: 'Nothing to buy',
     nothingToSell: 'None in the store to sell',
     /** the market's head: the store it buys into and sells from (the selected one) */
-    store: (label: string) => `Trading at ${label}. Pick another store in Fleet or on the map.`,
+    store: (label: string) => `Trading at ${label}.`,
+    /** added to `store` on Hard only, where each store trades for itself */
+    pickStore: 'Pick another store in Fleet or on the map.',
     /** the store the standing deals settle with (`TradeDesk.storeKey`) */
     dealsAt: (label: string) => `Deals settle at ${label}`,
     trend: 'Trend',

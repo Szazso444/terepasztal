@@ -26,7 +26,7 @@ import { ATLAS_GROUPS } from './art/index';
 import { mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
-import { gameMode, setGameMode, hasGlobalStock, type GameMode } from './sim/gameMode';
+import { gameMode, setGameMode, hasGlobalStock, supplyOfMode, type GameMode } from './sim/gameMode';
 import { ageDef, LAST_AGE, railAge, type AgeSnapshot } from './sim/ages';
 import { setIntentAndReload, testingLevel, setTestingLevel } from './intent';
 import { Editor } from './editor/editor';
@@ -1476,14 +1476,14 @@ export class Game implements UiHost {
     this.say(groundAfterLoad(this.ground, write));
   }
 
-  newGame(seedText: string, supply: SupplyMode = 'simple', mode?: GameMode) {
+  newGame(seedText: string, mode: GameMode) {
     clearSave();
     const seed = seedText
       ? /^\d+$/.test(seedText)
         ? Number(seedText)
         : hashSeed(seedText)
       : Math.floor(Math.random() * 2 ** 31);
-    setIntentAndReload({ action: 'new', seed, supply, mode });
+    setIntentAndReload({ action: 'new', seed, mode, supply: supplyOfMode(mode) });
   }
 
   // ---------------------------------------------------------------- world edits

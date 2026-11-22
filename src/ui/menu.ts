@@ -3,7 +3,7 @@ import { actionButton, lineIcon, note, page, well, type IconName } from './kit';
 import { ScreenFrame, type Screen, type ScreenManager } from './modal';
 import { STR } from '../strings';
 import type { LevelData } from '../world/level';
-import type { SupplyMode } from '../sim/supply';
+import type { GameMode } from '../sim/gameMode';
 import type { SlotMeta } from '../sim/save';
 import { textLines, type Confirm, type SlotActions } from './saveRows';
 import { continueText, type Replacement, type ReplaceEffect } from './saveSlots';
@@ -26,7 +26,7 @@ export interface ContinueTarget {
 export interface MainMenuActions extends SlotActions {
   continue(): void;
   /** `tuning` is the saved tuning picked under New game, null for the shipped rules */
-  newGame(seed: string, supply: SupplyMode, tuning: string | null): void;
+  newGame(seed: string, mode: GameMode, tuning: string | null): void;
   /** the tunings saved in Game tuning, newest first */
   tunings(): { name: string }[];
   /** the levels kept in this browser, newest first */
@@ -70,13 +70,16 @@ export class MainMenu {
   constructor(
     private readonly actions: MainMenuActions,
     prompt: Confirm,
-    private readonly screens: Pick<ScreenManager, 'open'>,
+    private readonly screens: Pick<ScreenManager, 'open' | 'push'>,
   ) {
-    this.newGame = new NewGameScreen({
-      newGame: (seed, supply, tuning) => actions.newGame(seed, supply, tuning),
-      tunings: () => actions.tunings(),
-      asks: () => actions.asks('overwrite'),
-    });
+    this.newGame = new NewGameScreen(
+      {
+        newGame: (seed, mode, tuning) => actions.newGame(seed, mode, tuning),
+        tunings: () => actions.tunings(),
+        asks: () => actions.asks('overwrite'),
+      },
+      screens,
+    );
     this.levelsScreen = new LevelsScreen(
       {
         levels: () => actions.levels(),

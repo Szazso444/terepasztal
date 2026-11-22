@@ -19,6 +19,8 @@ import { LevelsScreen, type LevelsActions } from './levelsScreen';
 import { MainMenu, PauseMenu, type MainMenuActions, type PauseMenuActions } from './menu';
 import { BankruptScreen, type BankruptActions } from './bankruptScreen';
 import { NewGameScreen } from './newGameScreen';
+import { DifficultyScreen, modeIconSvg } from './difficultyScreen';
+import type { GameMode } from '../sim/gameMode';
 import { SavedGamesScreen, type SavedGamesActions } from './savedGamesScreen';
 import type { ReplaceSituation } from './saveSlots';
 import { SignalGuideScreen } from './signalGuide';
@@ -899,6 +901,7 @@ describe('the title screen', () => {
       { confirm: () => Promise.resolve(true) },
       {
         open: () => undefined,
+        push: () => undefined,
       },
     );
     return { menu, slots, levels };
@@ -1040,7 +1043,7 @@ describe('Audio as a row of its own', () => {
     const menu = new MainMenu(
       menuActions(audio),
       { confirm: () => Promise.resolve(true) },
-      { open: () => undefined },
+      { open: () => undefined, push: () => undefined },
     );
     menu.show(null, { content: false });
     expect(follows(stack(menu.root))).toBe(STR.settings.audio);
@@ -1329,15 +1332,107 @@ describe('the screens that read something and use nothing', () => {
 
   it('reads what Start loses once, when New game opens, not at every refresh', () => {
     const asks = vi.fn(() => 'stored' as const);
-    const screen = new NewGameScreen({
-      newGame: () => undefined,
-      tunings: () => [],
-      asks,
-    });
+    const screen = new NewGameScreen(
+      {
+        newGame: () => undefined,
+        tunings: () => [],
+        asks,
+      },
+      { push: () => undefined },
+    );
     screen.onOpen();
     for (let i = 0; i < 6; i++) screen.frameFooter();
     expect(asks).toHaveBeenCalledTimes(1);
     expect(screen.frameFooter().actions![0].title).toBe(STR.newGameScreen.startAsks);
+  });
+});
+
+describe('the difficulty picker', () => {
+  function opened() {
+    const pick = vi.fn<(mode: GameMode) => void>();
+    const screen = new DifficultyScreen({ pick });
+    inPage(screen.root);
+    screen.onOpen();
+    const root = fake(screen.root);
+    const card = (mode: string) => root.all.find((e) => e.attrs.get('data-mode') === mode)!;
+    return { pick, root, card };
+  }
+
+  it('offers three cards, Normal framed as recommended', () => {
+    const { root, card } = opened();
+    expect(root.all.filter((e) => e.className.split(' ').includes('diff-card'))).toHaveLength(3);
+    const reco = root.find('diff-reco')!;
+    expect(reco.find('diff-reco-label')?.text()).toBe(STR.difficulty.recommended);
+    expect(reco.find('diff-card')).toBe(card('normal'));
+  });
+
+  it('names each card and gives it three lines and two table rows', () => {
+    const { card } = opened();
+    for (const m of ['easy', 'normal', 'hard'] as const) {
+      const c = card(m);
+      expect(c.text()).toContain(STR.difficulty[m].name);
+      expect(c.all.filter((e) => e.tagName === 'LI').map((e) => e.text())).toEqual(
+        STR.difficulty[m].lines,
+      );
+      expect(c.all.filter((e) => e.tagName === 'DT')).toHaveLength(2);
+    }
+  });
+
+  it('starts at once on a pick', () => {
+    const { pick, card } = opened();
+    card('hard').fire('click');
+    expect(pick).toHaveBeenCalledExactlyOnceWith('hard');
+  });
+
+  it('picks by keys 1 to 3, and by nothing else', () => {
+    const { pick, card } = opened();
+    card('normal').fire('keydown', '1', 'Digit1');
+    card('normal').fire('keydown', '3', 'Digit3');
+    card('normal').fire('keydown', '2', 'Digit2');
+    card('normal').fire('keydown', '4', 'Digit4');
+    card('normal').fire('keydown', 'a', 'KeyA');
+    expect(pick.mock.calls.map((c) => c[0])).toEqual(['easy', 'hard', 'normal']);
+  });
+
+  it('puts the focus on the recommended card when it opens', () => {
+    const { card } = opened();
+    expect(page.activeElement).toBe(card('normal'));
+  });
+
+  it('draws one pool, a hub, and every store linked to every other', () => {
+    const count = (m: GameMode, tag: string) => modeIconSvg(m).split('<' + tag).length - 1;
+    expect([count('easy', 'circle'), count('easy', 'line')]).toEqual([1, 0]);
+    expect([count('normal', 'circle'), count('normal', 'line')]).toEqual([6, 5]);
+    expect([count('hard', 'circle'), count('hard', 'line')]).toEqual([5, 10]);
+  });
+});
+
+describe('New game and the picker', () => {
+  function newGame() {
+    const actions = { newGame: vi.fn(), tunings: () => [], asks: () => null };
+    const push = vi.fn();
+    const screen = new NewGameScreen(actions, { push });
+    screen.onOpen();
+    return { actions, push, screen };
+  }
+
+  it('leaves the production chain out of New game', () => {
+    const { screen } = newGame();
+    expect(fake(screen.root).text()).not.toContain(STR.menu.supply);
+  });
+
+  it('opens the picker on Start, and a pick starts the game with the seed typed', () => {
+    const { actions, push, screen } = newGame();
+    const seed = fake(screen.root).all.find((e) => e.tagName === 'INPUT')!;
+    seed.value = ' lakes ';
+    screen.frameFooter().actions![0].onClick();
+    expect(actions.newGame).not.toHaveBeenCalled();
+    const picker = push.mock.calls[0][0] as DifficultyScreen;
+    expect(picker).toBeInstanceOf(DifficultyScreen);
+    fake(picker.root)
+      .all.find((e) => e.attrs.get('data-mode') === 'hard')!
+      .fire('click');
+    expect(actions.newGame).toHaveBeenCalledExactlyOnceWith('lakes', 'hard', null);
   });
 });
 

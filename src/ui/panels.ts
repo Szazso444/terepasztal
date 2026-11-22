@@ -24,8 +24,7 @@ import type { Train } from '../sim/trains';
 import type { Commands } from '../sim/commands';
 import { cargoDef } from '../sim/cargo';
 import { listRulePresets, rules, stageNewGameTuning } from '../sim/rules';
-import { hasGlobalStock } from '../sim/gameMode';
-import { supplyMode, type SupplyMode } from '../sim/supply';
+import { gameMode, hasGlobalStock, type GameMode } from '../sim/gameMode';
 import {
   SAVE_VERSION,
   CONTRACT_RARITIES,
@@ -253,7 +252,7 @@ export interface UiHost {
   /** store a save text the player brought and reload into it; a refused text changes nothing */
   importSave(json: string): { ok: true } | { ok: false; error: SaveRefusal };
   /** clear the stored game and start a new map from a seed text (empty: a random one) */
-  newGame(seed: string, supply: SupplyMode): void;
+  newGame(seed: string, mode: GameMode): void;
   /** clear the stored game and play a level */
   playLevel(id: string): void;
   editLevel(id: string): void;
@@ -451,7 +450,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     {
       save: () => host.save(),
       load: loadLastSave,
-      newGame: (seed) => host.newGame(seed, supplyMode()),
+      newGame: (seed) => host.newGame(seed, gameMode()),
       exportSave: () => host.exportSave(),
       exportDiagnostics: () => host.diagnostics(),
       saveAs: () => openSaved('save'),
@@ -1076,9 +1075,9 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       asks: (kind) => replaceEffect(kind, replaceSituation()),
       savedGames: () => openSaved('load'),
       // the pick is staged only once every question is answered yes, and a refused staging starts nothing
-      newGame: async (seed, supply, tuning) => {
+      newGame: async (seed, mode, tuning) => {
         if (!(await confirmReplacement('overwrite', STR.menu.newGame, STR.prompt.start))) return;
-        const unusable = startNewGame(tuning, stageNewGameTuning, () => host.newGame(seed, supply));
+        const unusable = startNewGame(tuning, stageNewGameTuning, () => host.newGame(seed, mode));
         if (unusable) d.toasts.push(unusable, 'warn');
       },
       playLevel: async (id) => {
