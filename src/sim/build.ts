@@ -53,7 +53,7 @@ import {
 import { advanceWork, startWork, workProgress, type Upgraded, type WorkSite } from './upgrade';
 import { biomeDef, biomeAt } from './biomes';
 import { inSupplyMode } from './supply';
-import { hasGlobalStock } from './gameMode';
+import { hasGlobalStock, offeredInMode } from './gameMode';
 import { wrapRotation } from './rotation';
 import { STR } from '../strings';
 import { cargoWord } from './cargo';
@@ -972,7 +972,7 @@ export class Builder {
     }
     if (!this.free && def.tier > this.economy.tier)
       return { ok: false, cost: {}, reason: STR.build.tierLocked(def.tier) };
-    if (!this.free && !inSupplyMode(def))
+    if (!this.free && (!inSupplyMode(def) || !offeredInMode(def)))
       return { ok: false, cost: {}, reason: STR.build.supplyLocked };
     if (def.depot && !this.free) {
       const allowed = this.depotsAllowed();
@@ -1239,7 +1239,7 @@ export class Builder {
     }
     if (!this.free && def.tier > this.economy.tier)
       return { ok: false, cost: {}, reason: STR.build.tierLocked(def.tier) };
-    if (!this.free && !inSupplyMode(def))
+    if (!this.free && (!inSupplyMode(def) || !offeredInMode(def)))
       return { ok: false, cost: {}, reason: STR.build.supplyLocked };
     for (const { x: tx, y: ty } of tiles) {
       const t = terrainAt(this.map, tx, ty);

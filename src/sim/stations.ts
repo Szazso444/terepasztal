@@ -380,7 +380,7 @@ export class Station {
    * a depot: while the mode has a global stock, a town's or a warehouse's store, never that stock.
    */
   get uploadPile() {
-    return hasGlobalStock() && !!this.dock && !this.def.depot;
+    return hasGlobalStock() && !!this.dock && !this.def.depot && this.dock.key !== 'global';
   }
   /** trains currently occupying a platform */
   occupants = new Set<number>();

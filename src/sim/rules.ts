@@ -74,6 +74,8 @@ export interface Rules {
   warehouseCap: number;
   /** units of each good a depot holds */
   depotCap: number;
+  /** units of each good the one stock holds on Easy, whatever depots stand */
+  easyStockCap: number;
   /** each further station / service / works of the same kind costs this much more (fraction of base) */
   repeatCostStep: number;
   /** multiplies the whole track cost matrix */
@@ -143,6 +145,7 @@ export const DEFAULT_RULES: Rules = {
   fuelReach: 8,
   warehouseCap: 1000,
   depotCap: 3000,
+  easyStockCap: 100000,
   repeatCostStep: 0.2,
   trackCostScale: 1,
   inCabCost: 6000,
@@ -232,6 +235,14 @@ export const RULE_META: RuleMeta[] = [
     min: 0,
     max: 20000,
     step: 250,
+  },
+  {
+    key: 'easyStockCap',
+    label: 'Easy stock cap',
+    group: 'Economy',
+    min: 0,
+    max: 1000000,
+    step: 10000,
   },
   {
     key: 'repeatCostStep',

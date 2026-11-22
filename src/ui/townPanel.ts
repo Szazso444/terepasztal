@@ -3,6 +3,7 @@ import { STR } from '../strings';
 import { TOWN_COLORS, type Town, type TownRegistry } from '../sim/towns';
 import type { HouseRegistry } from '../sim/houses';
 import type { StoreRegistry } from '../sim/stores';
+import { gameMode } from '../sim/gameMode';
 import type { AtlasRegistry } from '../engine/atlas';
 import { spriteImg } from './spritePreview';
 import { balanceCells, townBalance, type BalanceRow } from './townRates';
@@ -142,7 +143,7 @@ export class TownPanel {
     }
     for (const t of list) {
       const m = this.towns.members(t);
-      const founded = m.houses > 0 && m.warehouses > 0;
+      const founded = this.towns.founded(t, m);
       const col = `#${TOWN_COLORS[t.color % TOWN_COLORS.length].toString(16).padStart(6, '0')}`;
       const card = el(
         'div',
@@ -158,7 +159,7 @@ export class TownPanel {
           class: 'sub',
           text: founded
             ? STR.town.summary(m.stations.length, m.buildings.length, m.houses)
-            : STR.town.needs(m.houses === 0, m.warehouses === 0),
+            : STR.town.needs(m.houses === 0, m.warehouses === 0 && gameMode() !== 'easy'),
         }),
         ...this.housingLines(t),
         ...this.storeLines(t),

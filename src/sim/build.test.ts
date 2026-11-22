@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { setGameMode, offeredInMode } from './gameMode';
+import { stationDef } from './stations';
 import { simWorld, line, station } from '../testing/simWorld';
 import { rules, DEFAULT_RULES } from './rules';
 import type { Station } from './stations';
@@ -178,5 +180,29 @@ describe('paying from the global stock', () => {
     expect(w.builder.affordable({ wood: 10 }, FAR.x, FAR.y).reason).toBe(
       STR.build.noStoreInReach(24, `10 ${cargoWord('wood')}`),
     );
+  });
+});
+
+describe('on Easy', () => {
+  afterEach(() => setGameMode('hard'));
+
+  it('offers no warehouse, and refuses to place one', () => {
+    const w = simWorld({ terrain: 'grass', size: 96, mode: 'easy' });
+    w.regions.unlocked.fill(true);
+    line(w, 2, 30, 90);
+    const def = stationDef('warehouse');
+    const town = stationDef('town');
+    expect(offeredInMode(def)).toBe(false);
+    expect(offeredInMode(town)).toBe(true);
+    expect(w.builder.checkStation(40, 29, 'warehouse').reason).toBe(STR.build.supplyLocked);
+    expect(w.builder.placeStation(40, 29, 'warehouse')).toBeNull();
+    expect(w.builder.checkStation(40, 29, 'farm').reason).not.toBe(STR.build.supplyLocked);
+  });
+
+  it('offers the warehouse on Normal and Hard', () => {
+    for (const m of ['normal', 'hard'] as const) {
+      setGameMode(m);
+      expect(offeredInMode(stationDef('warehouse'))).toBe(true);
+    }
   });
 });

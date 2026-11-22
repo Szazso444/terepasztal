@@ -1,7 +1,7 @@
 import type { Cost } from '../data/content';
 import type { Builder } from './build';
 import { rules, weekSeconds } from './rules';
-import { hasGlobalStock } from './gameMode';
+import { gameMode, hasGlobalStock } from './gameMode';
 import { needsStore, type Building } from './buildings';
 import type { Station } from './stations';
 import type { TownRegistry } from './towns';
@@ -450,7 +450,12 @@ export class StoreRegistry {
       'global',
       'global',
       { x: 0, y: 0 },
-      (id) => (id === 'power' ? 0 : rules.depotCap * this.depotLevels),
+      (id) =>
+        id === 'power'
+          ? 0
+          : gameMode() === 'easy'
+            ? rules.easyStockCap
+            : rules.depotCap * this.depotLevels,
       this.clock,
     );
     this.stores.set(this.grid.key, this.grid);
@@ -494,7 +499,9 @@ export class StoreRegistry {
     this.plants = builder.plantCount();
     this.depotLevels = 0;
     const levels = this.townWarehouseLevels();
-    for (const t of towns.towns) {
+    // Easy keeps no town or warehouse store: the one stock is every place's
+    const easy = gameMode() === 'easy';
+    for (const t of easy ? [] : towns.towns) {
       const hall = towns.station(t);
       if (!hall) continue;
       const townCap = rules.townStoreCap + rules.warehouseCap * (levels.get(t.id) ?? 0);
@@ -516,7 +523,7 @@ export class StoreRegistry {
           anchor,
           capOf: (id) => (id === 'power' ? 0 : rules.depotCap),
         });
-      } else if (s.def.stockpile && !towns.townAt(s.x, s.y)) {
+      } else if (!easy && s.def.stockpile && !towns.townAt(s.x, s.y)) {
         const level = s.level;
         want.push({
           key: stationKey(s),
@@ -565,8 +572,14 @@ export class StoreRegistry {
   private bindStations() {
     for (const s of this.d.builder.stations) {
       s.dock = this.dockOf(s);
-      s.outlet = s.def.terrain ? this.townStore(s.x, s.y) : null;
+      s.outlet = this.outletOf(s);
     }
+  }
+
+  /** Where a harvester's workers carry its goods: its town's store; on Easy all production goes to the stock. */
+  private outletOf(s: Station): Store | null {
+    if (gameMode() === 'easy') return s.def.produces.length ? this.global : null;
+    return s.def.terrain ? this.townStore(s.x, s.y) : null;
   }
 
   /**
@@ -652,7 +665,8 @@ export class StoreRegistry {
     const have = this.townAtTile.get(k);
     if (have !== undefined) return have;
     const t = this.d.towns.townAt(x, y);
-    const out = (t && this.stores.get(`town:${t.id}`)) || null;
+    const out =
+      (t && (gameMode() === 'easy' ? this.global : this.stores.get(`town:${t.id}`))) || null;
     if (k >= 0) this.townAtTile.set(k, out);
     return out;
   }
@@ -665,6 +679,7 @@ export class StoreRegistry {
     if (st.def.depot)
       return hasGlobalStock() ? this.global : (this.stores.get(stationKey(st)) ?? null);
     // a Townhouse stands at the heart of its own town's reach
+    if (gameMode() === 'easy') return st.def.id === 'town' || st.def.stockpile ? this.global : null;
     if (st.def.id === 'town') return this.townStore(st.x, st.y);
     if (st.def.stockpile)
       return this.townStore(st.x, st.y) ?? this.stores.get(stationKey(st)) ?? null;
@@ -692,7 +707,8 @@ export class StoreRegistry {
     const k = tileKey(x, y);
     const have = this.supplierAtTile.get(k);
     if (have !== undefined) return have;
-    const out = this.townStore(x, y) ?? this.nearest(x, y)[0] ?? null;
+    const out =
+      gameMode() === 'easy' ? this.global : (this.townStore(x, y) ?? this.nearest(x, y)[0] ?? null);
     if (k >= 0) this.supplierAtTile.set(k, out);
     return out;
   }

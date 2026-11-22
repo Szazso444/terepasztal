@@ -411,6 +411,7 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   },
   warehouseCap: { label: 'Raktárkészlet szintenként' },
   depotCap: { label: 'Fűtőház készletének felső határa' },
+  easyStockCap: { label: 'Közös készlet felső határa (könnyű mód)' },
   repeatCostStep: { label: 'Többletköltség ismételt építésenként' },
   inCabCost: { label: 'Vezetőállás-jelzés beszerelése' },
   trackCostScale: { label: 'Sínköltség szorzója' },

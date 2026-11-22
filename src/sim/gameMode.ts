@@ -29,3 +29,10 @@ export function supplyOfMode(m: GameMode): SupplyMode {
 export function hasGlobalStock(): boolean {
   return mode !== 'hard';
 }
+/**
+ * Whether a station def is offered in the running mode: Easy has no warehouse (the stock is
+ * everywhere), a Townhouse apart, which keeps no store of its own either.
+ */
+export function offeredInMode(def: { id?: string; stockpile?: boolean }): boolean {
+  return !(mode === 'easy' && def.stockpile && def.id !== 'town');
+}

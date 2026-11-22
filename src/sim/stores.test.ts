@@ -1542,3 +1542,67 @@ describe('buying what ran out', () => {
     expect(economy.money).toBeLessThan(0);
   });
 });
+
+describe('on Easy', () => {
+  afterEach(() => setGameMode('hard'));
+
+  /** Easy: a town with a House and a farm in it, a depot, a harvester outside every town. */
+  function easyWorld() {
+    const w = simWorld({ terrain: 'grass', size: 96, mode: 'easy' });
+    w.regions.unlocked.fill(true);
+    line(w, 2, 30, 90);
+    const hall = station(w, 'town', 20, 29);
+    const depot = station(w, 'depot', 6, 24);
+    const inTown = station(w, 'lumber', 24, 29);
+    const outside = station(w, 'lumber', 80, 29);
+    w.towns.refresh();
+    w.stores.refresh();
+    return { w, hall, depot, inTown, outside, town: w.towns.byStation(hall.id)! };
+  }
+
+  it('keeps no store but the stock and the grid', () => {
+    const { w } = easyWorld();
+    expect(
+      w.stores
+        .all()
+        .map((s) => s.key)
+        .sort(),
+    ).toEqual(['global', 'grid']);
+  });
+
+  it("puts a harvester's goods straight into the stock, in a town or not", () => {
+    const { w, inTown, outside } = easyWorld();
+    for (const h of [inTown, outside]) {
+      const before = w.stores.global.get('wood');
+      h.tick(weekSeconds());
+      expect(w.stores.global.get('wood')).toBeGreaterThan(before);
+      expect([...h.storage.values()].reduce((a, n) => a + n, 0)).toBe(0);
+    }
+  });
+
+  it('sends no freight train to a harvester', () => {
+    const { inTown, outside } = easyWorld();
+    expect(outside.pickupPile).toBe(false);
+    expect(inTown.pickupPile).toBe(false);
+  });
+
+  it('docks the Townhouse and the depot at the stock, and hauls none from either', () => {
+    const { w, hall, depot } = easyWorld();
+    expect(hall.dock).toBe(w.stores.global);
+    expect(depot.dock).toBe(w.stores.global);
+    expect(hall.uploadPile).toBe(false);
+    expect(depot.uploadPile).toBe(false);
+  });
+
+  it('serves every tile from the stock, a town or not', () => {
+    const { w, hall } = easyWorld();
+    expect(w.stores.townStore(hall.x, hall.y)).toBe(w.stores.global);
+    expect(w.stores.supplierFor(80, 40)).toBe(w.stores.global);
+  });
+
+  it('has one large limit', () => {
+    const { w } = easyWorld();
+    expect(w.stores.global.cap('wood')).toBe(rules.easyStockCap);
+    expect(w.stores.global.cap('power')).toBe(0);
+  });
+});
