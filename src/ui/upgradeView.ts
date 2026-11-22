@@ -8,7 +8,14 @@
 import { STR } from '../strings';
 import type { PlacementCheck } from '../sim/build';
 import { fmtCost } from '../sim/stores';
-import { hoursLeft, isSite, upgradeSeconds, workProgress, type Work } from '../sim/upgrade';
+import {
+  hoursLeft,
+  isSite,
+  siteShort,
+  upgradeSeconds,
+  workProgress,
+  type Work,
+} from '../sim/upgrade';
 
 export type UpgradeView =
   /** a work under way: `label` is the level it brings and the time left, `progress` 0..1 */
@@ -25,6 +32,16 @@ const TOP = new Set<string>([STR.station.maxed, STR.house.maxed]);
 export function upgradeHours(level: number, instant: boolean): number {
   const total = instant ? 0 : upgradeSeconds(level);
   return total > 0 ? hoursLeft({ to: level, left: total, total }) : 0;
+}
+
+/**
+ * What a construction site waits for, as a line: the goods it is short of and how much of each.
+ * Null for a work that is no site, and for a site that has all it needs.
+ */
+export function siteWaitsLine(w: Work | null | undefined): string | null {
+  if (!w || !isSite(w)) return null;
+  const short = siteShort(w);
+  return Object.keys(short).length ? STR.stores.siteWaits(fmtCost(short)) : null;
 }
 
 /** Whether `reason` is the age keeping `level` shut (`STR.build.levelOpens`, any age). */

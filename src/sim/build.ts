@@ -223,6 +223,16 @@ export class Builder {
   onDecorChanged: ((d: Decor, removed: boolean) => void) | null = null;
   onBuildingChanged: ((b: Building, removed: boolean) => void) | null = null;
   onSupplyChanged: ((x: number, y: number) => void) | null = null;
+  /** fired when material sets off to a site: where the store stands, and where the site is */
+  onCourier: ((from: { x: number; y: number }, to: { x: number; y: number }) => void) | null = null;
+  /**
+   * What each site has had moved to it since it last sent a courier, the game seconds until it may
+   * send the next, and the store the latest came from. Pictures only: not saved.
+   */
+  private readonly couriers = new WeakMap<
+    Work,
+    { moved: number; wait: number; from: ResourceStore | null }
+  >();
   /** fired when an undo gave a tile back the props track or a structure took off it */
   onPropsBack: ((x: number, y: number) => void) | null = null;
   /** fired when a road is laid on or taken off a tile (`placeRoad`, `removeRoad`) */
@@ -388,10 +398,29 @@ export class Builder {
     if (!to) return;
     for (const [id, n] of Object.entries(work.site.got)) if (n > 0) to.add(id, n);
   }
-  /** Move on a site's material, from the stores in reach of (x, y): `siteRate` units a game day. */
+  /**
+   * Move on a site's material, from the stores in reach of (x, y): `siteRate` units a game day.
+   * For each game hour's worth of it, and at most once an hour, a courier sets out from the store
+   * that gave (`onCourier`): a picture only, it changes nothing.
+   */
   supplySite(work: Work, x: number, y: number, gameDt: number) {
     if (!work.site || !(gameDt > 0)) return;
-    deliverToSite(work, this.stores.nearest(x, y), (rules.siteRate * gameDt) / daySeconds());
+    const gave: ResourceStore[] = [];
+    const moved = deliverToSite(
+      work,
+      this.stores.nearest(x, y),
+      (rules.siteRate * gameDt) / daySeconds(),
+      gave,
+    );
+    let c = this.couriers.get(work);
+    if (!c) this.couriers.set(work, (c = { moved: 0, wait: 0, from: null }));
+    c.wait = Math.max(0, c.wait - gameDt);
+    c.moved += moved;
+    if (gave.length) c.from = gave[0];
+    if (!c.from || c.wait > 0 || c.moved < (rules.siteRate / 24) * (1 - 1e-9)) return;
+    this.onCourier?.(c.from.anchor, { x, y });
+    c.moved = 0;
+    c.wait = daySeconds() / 24;
   }
   /**
    * A station was placed, removed or changed (a level, an upgrade begun): it is told, then the

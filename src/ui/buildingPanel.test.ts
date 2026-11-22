@@ -15,7 +15,7 @@ import {
 } from '../sim/buildings';
 import { cargoName } from '../sim/cargo';
 import type { ResourceStore } from '../sim/stores';
-import { startWork, upgradeSeconds } from '../sim/upgrade';
+import { siteShort, startSite, startWork, upgradeSeconds } from '../sim/upgrade';
 import { TERRAIN_NAMES, type PropKind } from '../world/tiles';
 import { BuildingPanel } from './buildingPanel';
 
@@ -91,6 +91,19 @@ describe('the status line of a works or a bridge', () => {
           STR.upgrade.closed,
         );
     }
+  });
+});
+
+describe('a works that is a construction site', () => {
+  it('says what it waits for, not that it is closed while it is upgraded', () => {
+    const def = works[0];
+    const b = building(def, '', false);
+    b.work = startSite(buildingLevel(b) + 1, { wood: 6 });
+    expect(siteShort(b.work)).toEqual({ wood: 6 });
+    expect(BuildingPanel.status(b, emptyStore())).toEqual({
+      text: STR.stores.siteWaits('6 wood'),
+      cls: 'amber',
+    });
   });
 });
 

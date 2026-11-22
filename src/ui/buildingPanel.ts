@@ -14,7 +14,7 @@ import {
 import { rules } from '../sim/rules';
 import { fmtCost, type ResourceStore } from '../sim/stores';
 import { cargoName } from '../sim/cargo';
-import { upgradeView } from './upgradeView';
+import { siteWaitsLine, upgradeView } from './upgradeView';
 import { upgradeRow } from './upgradeRow';
 import { bridgeLimit } from './ruleText';
 import type { WorksStatus } from './tooltipContent';
@@ -78,7 +78,7 @@ export class BuildingPanel {
     const s = BuildingPanel.statusKind(b, store);
     switch (s.kind) {
       case 'closed':
-        return { text: STR.upgrade.closed, cls: 'amber' };
+        return { text: (b.work && siteWaitsLine(b.work)) || STR.upgrade.closed, cls: 'amber' };
       case 'full':
         return { text: STR.building.full, cls: 'amber' };
       case 'starved':

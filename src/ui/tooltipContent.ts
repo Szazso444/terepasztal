@@ -39,6 +39,8 @@ export interface WorkSnapshot {
   hoursLeft: number;
   /** a construction site: the units of material still to come, in place of the hours */
   unitsLeft?: number;
+  /** a construction site: what it waits for (`siteWaitsLine`); absent once nothing is short */
+  waits?: string;
 }
 
 /** A station the pointer is on in the field. */
@@ -156,6 +158,12 @@ const runningLine = (w: WorkSnapshot) =>
       : STR.upgrade.site(w.unitsLeft),
   );
 
+/** An upgrade under way, or a site and what it waits for. */
+const workLines = (w: WorkSnapshot): Block[] => [
+  runningLine(w),
+  ...(w.waits ? [line(w.waits)] : []),
+];
+
 /** What a works is doing: a starved one names the input it waits for as a resource. */
 function statusLine(s: WorksStatus): Block {
   switch (s.kind) {
@@ -183,7 +191,13 @@ export function stationTip(s: StationSnapshot): TipDoc {
   return [
     title(s.name),
     line(STR.station.level(s.level)),
-    ...(s.work ? [line(STR.upgrade.closed), runningLine(s.work)] : []),
+    // a site is not closed for an upgrade: it is a place not built yet
+    ...(s.work
+      ? [
+          ...(s.work.unitsLeft === undefined ? [line(STR.upgrade.closed)] : []),
+          ...workLines(s.work),
+        ]
+      : []),
     storageLine(s.stored, s.capacity),
     row(STR.station.biome, biomeTerm(s.biome, s.weeklyAtLevel1)),
   ];
@@ -200,8 +214,8 @@ export function worksTip(w: WorksSnapshot): TipDoc {
   return [
     title(w.name),
     text(...fill(altIn ? STR.building.recipeAlt : STR.building.recipeLine, slots)),
-    statusLine(w.status),
-    ...(w.work ? [runningLine(w.work)] : []),
+    ...(w.work?.unitsLeft === undefined ? [statusLine(w.status)] : []),
+    ...(w.work ? workLines(w.work) : []),
     line(`${STR.building.rate}: ${STR.station.perWeek(Math.round(w.rate * 10) / 10)}`),
   ];
 }

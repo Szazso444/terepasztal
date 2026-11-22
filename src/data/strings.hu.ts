@@ -2165,6 +2165,7 @@ export const HU: Strings = {
     famine: (name: string) => `${name}: elfogyott a személyzet élelme, a termelés a felére esett`,
     fed: (name: string) => `${name}: újra van élelem; a személyzet jóllakott`,
     noStoreNear: (range: number) => `${range} csempén belül nincs készlet`,
+    siteWaits: (what: string) => `Anyagra vár: ${what}`,
   },
   town: {
     title: 'Városok',

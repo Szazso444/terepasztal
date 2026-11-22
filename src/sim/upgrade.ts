@@ -83,12 +83,19 @@ export function siteShort(w: Work): Cost {
 /**
  * Move material to a site: up to `units` in all, from the stores in the order given (the nearest
  * first), only what the site is short of, and no more than a store holds. Returns what was moved.
+ * `gave`, when given, gets each store that gave anything, in the order they did.
  */
-export function deliverToSite(w: Work, from: readonly ResourceStore[], units: number): number {
+export function deliverToSite(
+  w: Work,
+  from: readonly ResourceStore[],
+  units: number,
+  gave?: ResourceStore[],
+): number {
   const site = w.site;
   if (!site) return 0;
   let moved = 0;
   for (const store of from) {
+    let gives = 0;
     for (const [id, short] of Object.entries(siteShort(w))) {
       const room = units - moved;
       if (!(room > 0)) break;
@@ -96,8 +103,10 @@ export function deliverToSite(w: Work, from: readonly ResourceStore[], units: nu
       if (n > 0) {
         site.got[id] = (site.got[id] ?? 0) + n;
         moved += n;
+        gives += n;
       }
     }
+    if (gives > 0) gave?.push(store);
   }
   w.left = costUnits(siteShort(w));
   return moved;

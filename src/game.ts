@@ -70,6 +70,7 @@ import {
   type TrainSnapshot,
   type WorksSnapshot,
 } from './ui/tooltipContent';
+import { siteWaitsLine } from './ui/upgradeView';
 import { tileTip, type TileSnapshot } from './ui/tileTooltip';
 import { STR } from './strings';
 import { content, sourceContent } from './data/content';
@@ -1060,6 +1061,7 @@ export class Game implements UiHost {
     this.fleet.onPassengers = (st, n, b) =>
       b ? this.people.board(st, n) : this.people.alight(st, n);
     this.people = new PeopleSim(this.map, this.builder);
+    this.builder.onCourier = (from, to) => this.people.courier(from, to);
     this.contracts = new ContractBoard(new Rng(this.seed ^ 0x5eed), this.builder, this.economy);
     this.crafting = new Crafting(new Rng(this.seed ^ 0xc4af7), this.inventory, this.economy);
     this.crafting.grantFromInventory();
@@ -3137,6 +3139,6 @@ export function hashSeed(s: string): number {
 /** A work for the tooltips: the hours left, or for a construction site the material still to come. */
 function workSnap(w: Work): WorkSnapshot {
   return isSite(w)
-    ? { to: w.to, hoursLeft: 0, unitsLeft: w.left }
+    ? { to: w.to, hoursLeft: 0, unitsLeft: w.left, waits: siteWaitsLine(w) ?? undefined }
     : { to: w.to, hoursLeft: hoursLeft(w) };
 }

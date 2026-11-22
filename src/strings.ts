@@ -2418,6 +2418,8 @@ const EN = {
     fed: (name: string) => `${name}: food is back; crews are fed again`,
     /** a works with no store in reach (`StoreRegistry.worksStore`) */
     noStoreNear: (range: number) => `No store within ${range} tiles`,
+    /** a construction site short of material; `what` lists the goods and the units still to come */
+    siteWaits: (what: string) => `Waiting for material: ${what}`,
   },
   town: {
     title: 'Towns',

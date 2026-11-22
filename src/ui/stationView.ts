@@ -9,6 +9,7 @@ import { cargoDef, cargoName } from '../sim/cargo';
 import { MAX_LEVEL, ageOfLevel, levelCap } from '../sim/levels';
 import { rules } from '../sim/rules';
 import { LEVELS, weeklyOutput } from '../sim/stations';
+import type { Work } from '../sim/upgrade';
 import { FAMINE_PRODUCTION_MUL } from '../sim/step';
 import { RESOURCE_IDS, scaleCost, type ResourceStore } from '../sim/stores';
 import { inSupplyMode } from '../sim/supply';
@@ -27,7 +28,7 @@ import {
   type Chip,
   type TrainFacts,
 } from './trainView';
-import { upgradeHours, type UpgradeView } from './upgradeView';
+import { siteWaitsLine, upgradeHours, type UpgradeView } from './upgradeView';
 
 export type StationTab = 'overview' | 'cargo' | 'trains' | 'expansion' | 'timetable';
 /** The tabs, in the order the panel has them: every kind keeps goods, takes trains and has levels. */
@@ -44,6 +45,8 @@ export interface StationFacts {
   id: number;
   level: number;
   closed: boolean;
+  /** the upgrade or construction site under way; read for what a site waits for */
+  work?: Work | null;
   capacity: number;
   loadRate: number;
   platforms: number;
@@ -386,7 +389,10 @@ function productionRows(s: StationFacts, w: StationWorld): ProductionRow[] {
 
 export function stationOverview(s: StationFacts, w: StationWorld): StationOverview {
   const notes: StationNote[] = [];
-  if (s.closed) notes.push({ cls: 'amber', text: STR.upgrade.closed });
+  // a site waits for material and is not closed for an upgrade: it says what it is short of
+  const waits = siteWaitsLine(s.work);
+  if (waits) notes.push({ cls: 'amber', text: waits });
+  else if (s.closed) notes.push({ cls: 'amber', text: STR.upgrade.closed });
   if (!w.hasTrack) notes.push({ cls: 'red', text: STR.station.noPlatform });
   if (s.loadBoost > 1)
     notes.push({ cls: 'cyan', text: STR.station.boost(Math.round((s.loadBoost - 1) * 100)) });

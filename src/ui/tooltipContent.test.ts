@@ -1021,3 +1021,23 @@ describe('the resource tooltips', () => {
     expect(text.join('\n')).not.toContain(STR.build.tierLocked(0));
   });
 });
+
+describe('the tooltip of a construction site', () => {
+  const waits = STR.stores.siteWaits('12 wood');
+  const work = { to: 1, hoursLeft: 0, unitsLeft: 12, waits };
+  it('gives a station the site line and what it waits for, with no closed line', () => {
+    const doc = stationTip({
+      name: 'Hillside',
+      level: 1,
+      work,
+      stored: 0,
+      capacity: 60,
+      biome: Biome.Taiga,
+      weeklyAtLevel1: WEEKLY,
+    });
+    const said = lines(doc);
+    expect(said).toContain(STR.upgrade.site(12));
+    expect(said).toContain(waits);
+    expect(said).not.toContain(STR.upgrade.closed);
+  });
+});

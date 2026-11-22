@@ -36,6 +36,8 @@ import {
   type WorksFacts,
 } from './stationView';
 import { upgradeHours, type UpgradeView } from './upgradeView';
+import { deliverToSite, startSite } from '../sim/upgrade';
+import { looseStore } from '../testing/storeFixtures';
 
 const P = STR.stationPanel;
 
@@ -951,5 +953,30 @@ describe('what a tab is drawn again for', () => {
     const a = stationExpansion(station('farm'), w);
     const b = stationExpansion(station('farm'), w);
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  });
+});
+
+describe('a construction site', () => {
+  const site = (more: Partial<StationFacts> = {}) =>
+    station('farm', { closed: true, work: startSite(1, { wood: 10, stone: 4 }), ...more });
+
+  it('says what it is waiting for, and is not "closed while it is upgraded"', () => {
+    const v = stationOverview(site(), world());
+    expect(v.notes).toEqual([
+      { cls: 'amber', text: STR.stores.siteWaits(fmtCost({ wood: 10, stone: 4 })) },
+    ]);
+  });
+  it('names only what is still short', () => {
+    const work = startSite(1, { wood: 10, stone: 4 });
+    deliverToSite(work, [looseStore({ wood: 10 })], 10);
+    expect(stationOverview(site({ work }), world()).notes).toEqual([
+      { cls: 'amber', text: STR.stores.siteWaits(fmtCost({ stone: 4 })) },
+    ]);
+  });
+  it('leaves a timed upgrade closed as it was', () => {
+    const work = { to: 2, left: 10, total: 20 };
+    expect(stationOverview(site({ work }), world()).notes).toEqual([
+      { cls: 'amber', text: STR.upgrade.closed },
+    ]);
   });
 });
