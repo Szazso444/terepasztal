@@ -65,6 +65,8 @@ export interface Rules {
   townStoreCap: number;
   /** tiles round a store within which building draws on it (Chebyshev) */
   buildReach: number;
+  /** units of material a construction site takes in a day (Hard; `deliverToSite`) */
+  siteRate: number;
   /**
    * tiles round a store within which a coaling stage, a water tower or a supplied station outside
    * every town fills trains from it (Chebyshev; `StoreRegistry.fuelSupplierFor`)
@@ -142,6 +144,7 @@ export const DEFAULT_RULES: Rules = {
   wheatPerCrew: 1,
   townStoreCap: 300,
   buildReach: 24,
+  siteRate: 40,
   fuelReach: 8,
   warehouseCap: 1000,
   depotCap: 3000,
@@ -210,6 +213,15 @@ export const RULE_META: RuleMeta[] = [
     max: 100,
     step: 1,
     hint: 'tiles from a store',
+  },
+  {
+    key: 'siteRate',
+    label: 'Construction site takes in a day',
+    group: 'Economy',
+    min: 1,
+    max: 400,
+    step: 1,
+    hint: 'units of material, on Hard',
   },
   {
     key: 'fuelReach',
