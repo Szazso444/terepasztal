@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-11-28 (cloud run).
+Last updated: 2026-11-28 21:35Z (cloud run).
 
 ## Lock
 
-cloud run, started 2026-11-28 21:31Z
+none
 
 ## Links
 
@@ -80,7 +80,9 @@ and the check re-running): each needs only the render check before merging.
 - 2026-11-28: the local run has never done a full run. Its only attempt (2026-11-25 19:40Z)
   stopped on the cloud run's lock; journal and this branch show none since. All ~45 open pull
   requests wait on its render checks and #697 on its `gate:approved`. Check that the local
-  scheduled task fires on the machine. Author notified by push.
+  scheduled task fires on the machine. Author notified by push. The machine does run scheduled
+  tasks: the triage in #597 refreshed 2026-11-28 17:04Z; only the supervisor's local task is
+  missing.
 
 ## Direction questions
 
