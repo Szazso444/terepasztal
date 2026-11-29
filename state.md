@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-11-28 21:35Z (cloud run).
+Last updated: 2026-11-29 13:40Z (cloud run).
 
 ## Lock
 
-cloud run, started 2026-11-29 13:31Z
+none
 
 ## Links
 
@@ -82,7 +82,7 @@ and the check re-running): each needs only the render check before merging.
   requests wait on its render checks and #697 on its `gate:approved`. Check that the local
   scheduled task fires on the machine. Author notified by push. The machine does run scheduled
   tasks: the triage in #597 refreshed 2026-11-28 17:04Z; only the supervisor's local task is
-  missing.
+  missing. Still no local run on 2026-11-29 13:40Z.
 
 ## Direction questions
 
