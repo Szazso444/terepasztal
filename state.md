@@ -1,6 +1,6 @@
 # Supervisor state
 
-Last updated: 2026-11-30 13:40Z (cloud run).
+Last updated: 2026-11-30 14:35Z (charter change from the author's session).
 
 ## Lock
 
@@ -77,12 +77,19 @@ and the check re-running): each needs only the render check before merging.
 
 ## Waits on the author
 
-- 2026-11-28: the local run has never done a full run. Its only attempt (2026-11-25 19:40Z)
-  stopped on the cloud run's lock; journal and this branch show none since. All ~45 open pull
-  requests wait on its render checks and #697 on its `gate:approved`. Check that the local
-  scheduled task fires on the machine. Author notified by push. The machine does run scheduled
-  tasks: the triage in #597 refreshed 2026-11-28 17:04Z; only the supervisor's local task is
-  missing. Still no local run on 2026-11-30 13:40Z.
+- 2026-11-30: the local run starts every day but stops at its first command: the task runs in
+  the default permission mode and waits for an approval nobody gives (checked from the task run
+  list). The author must set the task to Auto mode in the app. Until then nothing that needs a
+  render merges, #697 has no `gate:approved`, and the summary page stays empty.
+
+## Charter change 2026-11-30 (the author said yes)
+
+The 2026-11-25 decision "no new feature work until the render-check queue shrinks" is
+withdrawn. The cloud run merges pull requests that change nothing on screen and builds new
+work without waiting for the local run: see "Quality bar" and "Cloud run only" in the charter.
+Next cloud run: sort the 45 open pull requests into "needs a render" and "does not", merge the
+second kind bottom first (mind the `SAVE_VERSION` collision under "For the local run"), then
+take up a theme.
 
 ## Direction questions
 
