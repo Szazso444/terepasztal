@@ -76,8 +76,12 @@ so keep them true.
 
 - Tests, typecheck, lint and build pass before a merge. A claim that something works rests on a
   command you ran in this run.
-- Visual work is checked in a real render before it merges (local run). The cloud run leaves
-  visual checks to the local run under "For the local run".
+- A pull request that changes what shows on screen (art, rendering, layout, a visible look) is
+  checked in a real render before it merges; only the local run can do that. The cloud run
+  lists it under "For the local run".
+- A pull request that changes nothing on screen (rules, logic, data, tests, tools, documents,
+  texts) needs no render check. Either run merges it once `check` and `scope` are green and a
+  review found nothing. In a stack, merge up to the first pull request that needs a render.
 - The author's standing preferences, as they were on 2026-11-24, are in `state.md` under
   "Author's decisions". Read them before design work.
 
@@ -86,6 +90,12 @@ so keep them true.
 - You work in a fresh checkout. Fetch `supervisor/state` and `develop` first.
 - You cannot render with the author's GPU, see `G:\DEV\wt`, or message local sessions. Write what
   needs the machine under "For the local run" in `state.md`.
+- Never wait for the local run. A queue that waits on it is no reason to stop: merge what needs
+  no render, then go on down the priority list (unfinished themes, your own ideas) and build
+  new work on fresh branches. A run that ends with "nothing merged, nothing started" while
+  work is open is a failed run. The author's machine may be off for days.
+- If the local run has left no journal entry for 2 days, say so once under "Waits on the
+  author" and keep working.
 - If GitHub writes fail (labels, merge, push), do not work around it: record the exact error
   under "Waits on the author" and continue with what you can do.
 
