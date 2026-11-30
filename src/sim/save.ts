@@ -10,6 +10,7 @@ import type { SupplyMode } from './supply';
 import type { SignalLevel } from './signals';
 import type { PeopleJSON } from './people';
 import type { RoadJSON } from './roads';
+import type { GroundLevelJSON, GroundTerrainJSON, UndergroundJSON } from './underground';
 import type { StoreJSON } from './stores';
 import type { WearJSON } from './wear';
 import type { BuildingJSON } from './buildings';
@@ -37,7 +38,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 25;
+export const SAVE_VERSION = 26;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -141,7 +142,22 @@ export interface SaveParts {
   people: PeopleJSON;
   /** v20: road tiles [x, y], level crossings included (`Roads.toJSON`) */
   roads: RoadJSON;
-  /** v25: which first-time track warnings the player has had (`TrackWear.toJSON`) */
+  /**
+   * v25: the tiles dug with the Drill, the cuttings and the portals (`Underground.toJSON`); absent
+   * in a file is an empty store.
+   */
+  underground: UndergroundJSON;
+  /**
+   * v25: the ground levels the player set, the tiles of `GameMap.groundLevel` that are not
+   * NO_LEVEL; absent in a file is a map as generated.
+   */
+  groundLevel: GroundLevelJSON;
+  /**
+   * v25: the terrain the ground tools changed (`GroundTerrainJSON`), which the chunks do not hold;
+   * absent in a file is the terrain as generated.
+   */
+  groundTerrain: GroundTerrainJSON;
+  /** v26: which first-time track warnings the player has had (`TrackWear.toJSON`) */
   wear: WearJSON;
 }
 /** The fields every format version since v1 has; the others arrived later and may be missing. */
@@ -733,6 +749,12 @@ export const MIGRATIONS: Migration[] = [
   },
   {
     from: 24,
+    note: 'no ground was raised or lowered, and nothing was dug: the ground stays as generated',
+    quiet: true,
+    run: () => {},
+  },
+  {
+    from: 25,
     note: 'track wears: every piece starts with full health, and no wear warning has been shown',
     run: (j) => (j.wear = { degraded: false, unusable: false }),
   },
@@ -773,6 +795,9 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   supply: true,
   people: true,
   roads: true,
+  underground: true,
+  groundLevel: true,
+  groundTerrain: true,
   wear: true,
 };
 /** The names a type declares, without the `string` and `number` of an index signature. */
