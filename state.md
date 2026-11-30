@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-11-30 (local run).
+Last updated: 2026-11-30 (cloud run, evening).
 
 ## Lock
 
-cloud run, started 2026-11-30 21:31 UTC
+none
 
 ## Links
 
@@ -37,22 +37,35 @@ cloud run, started 2026-11-30 21:31 UTC
 
 ## In progress
 
-- Nothing half-built. Everything open is a pull request.
+- **Landmarks #710 (placement) fails after merging develop.** On a local merge of
+  `world/542-landmark-placement` with develop (via #708 and #709, which are pushed), two tests
+  in `src/world/landmarks.test.ts` fail: the legality property ("one elevation: expected 3 to
+  be 2", seed 194717058) and the calibration (bellkeepers_refuge placed 0.0295 per region
+  against 0.04). Develop's tunnels step 1 made mountains taller, so the placement's flat-site
+  rule and its rates need a World fix; the merge was not pushed. Next: a World agent on
+  `world/542-landmark-placement` merges develop and fixes the placement, then #711 and up are
+  merged up the stack (#711 also needs its save step renumbered, see the collision note).
+- **Bridges #662 and up:** #661 merged; #662 now targets develop and conflicts with it in
+  `src/sim/build.ts`, `src/sim/save.ts` and `src/sim/save.test.ts` (another save bump). Not
+  started.
 
 ## For the local run
 
 - **#685 is the key to four pull requests.** It waits on `gate:approved` only (see "Waits on
   the author"). Once it merges, the `src/world/mapgen.test.ts` diff leaves #702, #695 and #694
   too, so their `scope` turns green by itself and all four can go in.
-- **Fuel stack #690 -> #691 -> #692 conflicts with develop in substance, not only in text.**
-  `src/sim/build.ts` (develop's `gateTrack` service radius against the stack's per-fuel decor
-  radius and `serviceTilesOf`) and `src/sim/trains.ts` (`setPath(best.route, …, ctx.builder)`
-  against the stack's `setPath(path, …)`). Resolving it needs someone who reads both sides; it
-  was parked this run, not attempted.
-- **Save version collision:** #692 (fuel), #647 (track wear) and #711 (landmarks) each bump
-  `SAVE_VERSION` 24 -> 25 with a `from: 24` step. Whichever merges first keeps v25; each later
-  one renumbers to the next version (step `from` the previous one, test renamed) before it
-  merges.
+- **Conflicts with develop were resolved on 2026-11-30 (cloud run)** for the fuel stack
+  #690 -> #692, track wear #647 + #693, the bridge base #661 and the landmark base #708 -> #709.
+  The fuel resolution made a fuel building's front and service follow develop's `gateTrack`
+  (a stop on the surface serves no rail dug inside, and cannot face it); read that once in the
+  render check. #710 and up in the landmark stack are not merged with develop yet: placement
+  tests fail after the merge (see In progress). Bridges #662 and up are not merged with the new
+  #661 yet either; they may conflict where they call `railProfile`/`supportedDeck` with
+  `deckAt` as the 4th argument, which is now `drilled` (deckAt is 5th).
+- **Save version collision, now at v26:** tunnels took v25 on develop. #647 (track wear) and
+  #692 (fuel) were each renumbered to v26 with a `from: 25` step; #711 (landmarks) still says
+  v25. Whichever merges first keeps v26; the next one renumbers to v27 (step `from: 26`, its
+  test's describe and its Hungarian note key in `src/data/names.hu.ts` moved with it).
 - Still waiting on a render check, untouched this run: landmarks #708 -> #718, bridges
   #661 -> #681, fuel #690 -> #692, track wear #647 + #693, Maglev #606.
 - The triage tool now reads QA verdicts from pull request comments
@@ -90,11 +103,12 @@ None yet. Format: question, what I chose meanwhile, date asked.
 ## Unfinished themes
 
 - Tunnels: step 1 merged 2026-11-30 (#697, on the author's gate). Step 2 has no branch.
+  Its taller mountains broke the landmark placement (see In progress).
 - Weather and the nature set: merged this run except #685, and #702, #695, #694 behind it.
 - People walkers: #695 and #694 wait behind #685; the painted cycles wait on Codex.
 - Fuel buildings: #690 -> #692, conflicting with develop in substance (see For the local run);
   the narrow depot model waits on Codex.
-- Bridges: stack #661 -> #681, green, waits on a render check.
+- Bridges: #661 merged 2026-11-30; #662 -> #681 waits on a develop merge, then a render check.
 - Rare landmarks (#529): #708 -> #718, green, waits on a render check; #711 bumps the save.
 - Track wear: #647 + #693, green, waits on a render check; #647 bumps the save.
 - Track lines: Maglev #606 waits on a render check (its art is temporary).
