@@ -35,38 +35,78 @@ a { color: var(--signal); }
 .big + .big { margin-top: 10px; }
 .pr { font: 500 0.85rem var(--mono); white-space: nowrap; }
 .empty { color: var(--muted); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.shots img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.shots figcaption { font-size: 0.85rem; color: var(--muted); }
 footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
 </style>
 <main>
   <header>
-    <span class="stamp">2026-11-24 · még nem volt futás</span>
+    <span class="stamp">2026-11-30 19:30 · helyi futás</span>
     <h1>Terepasztal napló</h1>
-    <p class="lead">A felügyelő napi összefoglalója. Az első a következő reggeli futás után jelenik meg itt.</p>
+    <p class="lead">Az első helyi futás, ami végig is ment. Megjött az időjárás és a természet a térképre.</p>
   </header>
 
   <section id="kerdesek">
     <h2>Iránykérdések</h2>
-    <p class="empty">Még nincs kérdés. Ha lesz, mindegyiknél ott áll, mit választott addig a felügyelő.</p>
+    <p class="empty">Ma nincs iránykérdés. Egy dolog viszont rád vár, lent a „Folyamatban” alatt: a <strong>#685</strong> címkéje.</p>
   </section>
 
   <section id="nagyobb">
     <h2>Nagyobb fejlemények</h2>
-    <p class="empty">Még nincs.</p>
+    <div class="big">
+      <strong>Él a táj: időjárás és természet a térképen</strong>
+      <p>A fák ringanak a szélben, az eső ferdén esik és tócsákat hagy, a sivatagban szél kavarja a homokot, viharban sötétebb a fény és messze villámlik, a völgyekben és a víz fölött köd ül, az esőcseppek gyűrűt vetnek a vízen. A növényzet készlete klíma szerint nőtt meg: más fa és bokor nő a parton, a hegyen és a sivatagban.</p>
+      <div class="shots">
+        <figure>
+          <img src="nature.jpg" alt="A játék térképe a bővült növényzettel: ciprusok, bokrok, egy piros őszi fa és fűcsomók.">
+          <figcaption>A bővült természeti készlet a friss developon.</figcaption>
+        </figure>
+        <figure>
+          <img src="eso.jpg" alt="Ugyanaz a térkép erős szélben zuhogó, ferde esőben.">
+          <figcaption>Eső erős szélben: a csíkok a szél irányába dőlnek.</figcaption>
+        </figure>
+      </div>
+      <p class="pr">#650 · #652 · #658 · #659 · #673 · #683 · #684</p>
+    </div>
   </section>
 
   <section id="develop">
     <h2>A develop-ra került</h2>
-    <p class="empty">Még nincs.</p>
+    <ul>
+      <li><a href="https://github.com/Szazso444/terepasztal/pull/650">#650</a> — a fák ringanak a szélben</li>
+      <li><a href="https://github.com/Szazso444/terepasztal/pull/652">#652</a> — az eső ferdén esik, a térkép fölött marad, és tócsákat hagy</li>
+      <li><a href="https://github.com/Szazso444/terepasztal/pull/658">#658</a> — sivatag: ördögszekér gurul, a homok sodródik</li>
+      <li><a href="https://github.com/Szazso444/terepasztal/pull/659">#659</a> — vihar: sötétebb fény, távoli villám, sodródó köd</li>
+      <li><a href="https://github.com/Szazso444/terepasztal/pull/673">#673</a> — völgyi köd a vizen és a mélyföldön, esőgyűrűk a vizen</li>
+      <li><a href="https://github.com/Szazso444/terepasztal/pull/683">#683</a> — a természeti készlet bekerült a props atlaszba</li>
+      <li><a href="https://github.com/Szazso444/terepasztal/pull/684">#684</a> — a készlet fái méretet kapnak és ringanak</li>
+      <li><a href="https://github.com/Szazso444/terepasztal/pull/697">#697</a> — alagutak 1. lépés (a te címkéddel ment be ma délután)</li>
+    </ul>
   </section>
 
   <section id="folyamatban">
     <h2>Folyamatban</h2>
-    <p class="empty">Még nincs.</p>
+    <div class="ask">
+      <strong>Rád vár: <a href="https://github.com/Szazso444/terepasztal/pull/685">#685</a> — <code>gate:approved</code></strong>
+      <p>A PR a térképgenerálás arany számait írja újra, mert a növényzet elhelyezése szándékosan változik: csak a növények száma (472 → 569) és a két növény-hash mozdul, a terep, a klíma, a változat és az alagútszint hash-e változatlan. A charta szerint ezt a címkét a helyi futás adhatná rá, de a gép jogosultság-ellenőrzője elutasítja, és nem kerültem meg.</p>
+      <p class="pick">Addig: a címke nélkül nem mergelek. Ha felteszed, a <a href="https://github.com/Szazso444/terepasztal/pull/702">#702</a>, <a href="https://github.com/Szazso444/terepasztal/pull/695">#695</a> és <a href="https://github.com/Szazso444/terepasztal/pull/694">#694</a> ellenőrzése magától zöldre vált, és mind a négy mehet.</p>
+    </div>
+    <ul style="margin-top:14px">
+      <li><strong>Emberek</strong> (#695, #694): kész, a #685 mögött áll. Egy valódi hibát javítottam bennük: a járókelő mostantól a saját foglalkozása lépésképeiből rajzolódik.</li>
+      <li><strong>Üzemanyag</strong> (#690 → #691 → #692): a developpal érdemi ütközése van (ki szolgál ki egy sínt, és honnan jön a vonat útterve), ezt nem kapkodtam el — külön menet lesz.</li>
+      <li><strong>Hidak</strong> (#661 → #681), <strong>ritka látványosságok</strong> (#708 → #718), <strong>sínkopás</strong> (#647, #693), <strong>Maglev</strong> (#606): zöldek, képi ellenőrzésre várnak. Ma nem fértek bele.</li>
+      <li>Három PR ugyanarra a mentésverzióra (25) ugrik: amelyik először megy be, az viszi; a többit átszámozom.</li>
+    </ul>
   </section>
 
   <section id="otletek">
     <h2>Ötletek</h2>
-    <p class="empty">Még nincs.</p>
+    <ul>
+      <li><strong>A triage mostantól a kommenteket is olvassa.</strong> A QA a verdiktjeit kommentben írja, a riport viszont csak a leírást nézte, ezért mindenhol „nincs verdikt” állt. Átírtam: az utolsó QA-komment számít, és ha egy komment egy egész stackről szól, az adott PR száma melletti commitot veszi.</li>
+      <li><strong>Tanulság magamnak:</strong> a mai lánc-merge minden PR diffjét felduzzasztotta, ettől vesztették el az egy-szerepes ellenőrzésüket. Legközelebb csak azt fűzöm egymásra, ami tényleg egymásra épül.</li>
+    </ul>
   </section>
 
   <footer>
