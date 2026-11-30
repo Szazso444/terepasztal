@@ -1151,6 +1151,9 @@ export class Game implements UiHost {
       this.dayNight.overlay,
       this.world.root.getChildIndex(this.world.harvest.layer),
     );
+    this.dayNight.setWorld(this.map.w, this.map.h, WorldRenderer.BORDER);
+    this.fog.setWorld(this.map.w, this.map.h, WorldRenderer.BORDER);
+    this.rain.setWorld(this.map.w, this.map.h);
     this.startEdgeStrip();
     this.world.overlay.addChild(this.fog.patches);
     this.app.stage.addChild(this.world.root, this.fog.haze, this.rain.root, this.overview.root);
@@ -2521,7 +2524,15 @@ export class Game implements UiHost {
     const rainI = this.settings.weather && this.weather.kind === 'rain' ? this.weather.visible : 0;
     const fogI = this.settings.weather && this.weather.kind === 'fog' ? this.weather.visible : 0;
     this.dayNight.update(this.clock.dayFraction, this.settings.dayNight, rainI);
-    this.rain.update(dt, this.viewTarget === 0 ? rainI : 0, this.camera.viewW, this.camera.viewH);
+    this.rain.update(
+      dt,
+      this.viewTarget === 0 ? rainI : 0,
+      this.camera.viewW,
+      this.camera.viewH,
+      this.weather.wind,
+      this.camera,
+    );
+    this.world.puddles.update(dt * this.clock.speed, rainI, this.camera.viewRect());
     this.fog.update(
       dt,
       this.viewTarget === 0 ? fogI : 0,
