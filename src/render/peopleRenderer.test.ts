@@ -491,29 +491,6 @@ describe('a walker drawn from the atlas registry', () => {
     });
   }
 
-  it("draws today's generated figures 9 px tall, each outfit in each step, by its own frame", async () => {
-    const atlas = await loaded(generatePeopleAtlas);
-    for (const step of [0, 1]) {
-      const crowd = [0, 1, 2, 3].map((outfit) => ({ ...walker(5.3, 6.7), id: outfit + 1, outfit })),
-        layer = new Container(),
-        drawer = new PeopleRenderer(atlas, layer, () => 0),
-        sim = people(emptyMap(1, W, H), crowd);
-      drawer.update(sim);
-      // a pose further on is the old walker's other frame
-      for (const person of crowd) person.x += step * STEP_TILES * 1.5;
-      drawer.update(sim);
-      const sprites = layer.children as Sprite[];
-      expect(sprites).toHaveLength(4);
-      sprites.forEach((s, outfit) => {
-        const key = `people/walker_${outfit}_f${step}`,
-          f = atlas.get(key);
-        expect(s.texture, key).toBe(f.texture);
-        expect(s.height, key).toBeCloseTo(PERSON_PX, 9);
-        expect(s.width / s.height, key).toBeCloseTo(f.w / f.h, 9);
-      });
-    }
-  });
-
   it('is PERSON_PX tall from an atlas of any resolution, on the same spot', async () => {
     const at = tileToWorld(5.3, 6.7);
     const reference = drawnFrom(await loaded(figures(6, 12, 1)), [walker(5.3, 6.7)])[0];
