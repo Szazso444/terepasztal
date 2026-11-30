@@ -432,6 +432,10 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   chunkCost: { label: 'Chunk ára (első gyűrű)' },
   chunkCostMul: { label: 'Chunk árának emelkedése gyűrűnként (×első)' },
   powerCap: { label: 'Áramakkumulátor' },
+  groundCost: { label: 'Föld emelése vagy süllyesztése, csempénként és szintenként' },
+  drillCost: { label: 'Fúró, kifúrt csempénként' },
+  portalCost: { label: 'Alagútszáj' },
+  drillStone: { label: 'Kő kifúrt csempénként' },
   startStock: { label: 'Kezdő áruk x' },
   spotPriceMul: { label: 'Azonnali ár x' },
   payoutMul: { label: 'Szerződés kifizetése x' },
@@ -561,5 +565,5 @@ export const HU_MIGRATIONS: Record<number, string> = {
   20: 'a közös készlet a kezdő pályaudvarra került; minden raktár megtartja a saját áruját',
   21: 'a hat vonaltípus váltotta fel a sínosztályokat: a széles és a nagysebességű sín Mellékvonal lett, az átmenetek Mellékvonal-egyenesek',
   22: 'a vonatok színkódot kaptak: a régebbi mentések minden vonata az első színt kapja',
-  24: 'a sínek élettel indulnak: minden elem teljes épségű, a kopásról szóló figyelmeztetések még nem jelentek meg',
+  25: 'a sínek élettel indulnak: minden elem teljes épségű, a kopásról szóló figyelmeztetések még nem jelentek meg',
 };

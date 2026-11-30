@@ -1,10 +1,23 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Sprite } from 'pixi.js';
 import type { Rng } from '../engine/rng';
+import { Builder } from '../sim/build';
+import { Economy } from '../sim/economy';
+import { rules } from '../sim/rules';
 import type { Station } from '../sim/stations';
-import { STR } from '../strings';
+import { storeWith } from '../testing/storeFixtures';
 import { forAll, shrinkArray } from '../testing/property';
+import { NO_LEVEL, levelAt } from '../world/elevation';
+import { emptyMap } from '../world/mapgen';
+import { RegionState } from '../world/regions';
+import { TrackGraph } from '../world/track';
+import { Terrain, type GameMap } from '../world/tiles';
+import { STR } from '../strings';
 import { BuildController } from './buildController';
+import { fmtMoney } from './numberFormat';
+
+// the build rules play a sound when ground moves
+vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
 /**
  * One frame of the game: something picked up before it, whether Escape went down in it, and
@@ -136,81 +149,295 @@ describe('the run being dragged', () => {
   });
 });
 
-describe('the Repair tool', () => {
-  /** A Repair tool over a row of worn Branch straights, with the cost of a piece fixed. */
-  function mending() {
-    const at = { x: 1, y: 1 };
-    const buttons = new Set<number>();
-    const input = {
-      wasPressed: () => false,
-      buttons,
-      buttonPressed: new Set<number>(),
-      buttonReleased: new Set<number>(),
-      clicks: [],
-    };
-    const mended: string[] = [];
-    let pay = true;
-    const builder = {
-      map: { w: 16, h: 16 },
-      stationAt: () => undefined,
-      buildingAt: () => undefined,
-      track: {
-        get: (x: number, y: number) => (y === 1 ? { kind: 'straight' } : undefined),
-        unitTiles: (x: number, y: number) => [{ x, y }],
-      },
-      checkRepair: ([t]: { x: number; y: number }[]) =>
-        mended.includes(`${t.x},${t.y}`) || t.y !== 1
-          ? { ok: false, cost: {}, pieces: [], reason: STR.build.repairNothing }
-          : pay
-            ? { ok: true, cost: { wood: 3 }, pieces: [t] }
-            : { ok: false, cost: { wood: 3 }, pieces: [t], reason: 'No store holds 3 wood' },
-      repairTrack: ([t]: { x: number; y: number }[]) => {
-        mended.push(`${t.x},${t.y}`);
-        return true;
-      },
-    };
-    const world = {
-      makeOverlaySprite: () => new Sprite(),
-      surfacePoint: () => ({ x: 0, y: 0 }),
-      setSpriteFrame: () => {},
-    };
-    const b = new BuildController(input as never, builder as never, world as never, () => ({
-      ...at,
-    }));
-    let status = '';
-    b.onStatus = (t) => (status = t);
-    b.setTool({ kind: 'repair' });
-    return { b, at, buttons, mended, status: () => status, broke: () => (pay = false) };
+describe('the Raise and Lower tools', () => {
+  const SIZE = 16;
+  /** Grass at level 0 with the given tiles set, every region owned, $100,000 in hand. */
+  function field(levels: Record<string, number> = {}, size = SIZE) {
+    const map = emptyMap(7, size, size, Terrain.Grass),
+      regions = new RegionState(map);
+    for (let i = 0; i < regions.unlocked.length; i++) regions.own(i);
+    const economy = new Economy();
+    economy.money = 100_000;
+    const builder = new Builder(
+      map,
+      regions,
+      new TrackGraph(size, size),
+      economy,
+      storeWith({}).stores,
+    );
+    if (Object.keys(levels).length) {
+      map.groundLevel = new Uint8Array(size * size);
+      for (const [at, v] of Object.entries(levels)) {
+        const [x, y] = at.split(',').map(Number);
+        map.groundLevel[y * size + x] = v;
+      }
+    }
+    return { map, economy, builder };
   }
 
-  it('prices the piece under the pointer, and mends nothing until the button goes down', () => {
-    const { b, mended, status } = mending();
-    b.update(true);
-    expect(status()).toBe(STR.build.repairCost('3 wood'));
-    expect(mended).toEqual([]);
+  /** The tool in hand over `builder`, with the pointer on `at` and the diamonds it draws kept. */
+  function tool(builder: Builder, delta: 1 | -1) {
+    const at = { x: 1, y: 1 };
+    const buttons = new Set<number>();
+    const buttonPressed = new Set<number>();
+    const buttonReleased = new Set<number>();
+    const keys = new Set<string>();
+    const clicks: { button: number }[] = [];
+    const input = {
+      wasPressed: (code: string) => keys.has(code),
+      buttons,
+      buttonPressed,
+      buttonReleased,
+      clicks,
+    };
+    const made: Sprite[] = [];
+    const frames = new Map<Sprite, string>();
+    const surfacePoint = vi.fn((x: number, y: number) => ({ x, y }));
+    const world = {
+      makeOverlaySprite: () => made[made.push(new Sprite()) - 1],
+      // a sprite's position is the tile it stands on
+      surfacePoint,
+      setSpriteFrame: (g: Sprite, frame: string) => frames.set(g, frame),
+    };
+    const b = new BuildController(input as never, builder, world as never, () => at);
+    let status = '';
+    b.onStatus = (s) => (status = s);
+    b.setTool({ kind: 'ground', delta });
+    /** One frame with the pointer on (x, y) and the left button as given. */
+    const frame = (x: number, y: number, press?: 'down' | 'up', over = true) => {
+      at.x = x;
+      at.y = y;
+      buttonPressed.clear();
+      buttonReleased.clear();
+      if (press === 'down') {
+        buttons.add(0);
+        buttonPressed.add(0);
+      } else if (press === 'up') {
+        buttons.delete(0);
+        buttonReleased.add(0);
+      }
+      b.update(over);
+      keys.clear();
+      clicks.length = 0;
+    };
+    /** The tiles shown with a frame: `ghost_ok` for the ones that move, `ghost_bad` for those that refuse. */
+    const shown = (frameName: string) =>
+      made
+        .filter((g) => !g.destroyed && g.visible && frames.get(g) === frameName)
+        .map((g) => `${g.position.x},${g.position.y}`)
+        .sort();
+    return {
+      b,
+      frame,
+      shown,
+      status: () => status,
+      surfacePoint,
+      key: (code: string) => keys.add(code),
+      click: (button: number) => clicks.push({ button }),
+      live: () => made.filter((g) => !g.destroyed).length,
+    };
+  }
+
+  const level = (map: GameMap, x: number, y: number) => levelAt(map, x, y);
+
+  it('a click raises the tile one level, and a drag acts on each tile of its run', () => {
+    const { map, economy, builder } = field();
+    const t = tool(builder, 1);
+    t.frame(4, 8, 'down');
+    t.frame(8, 8);
+    t.frame(8, 8, 'up');
+    // five tiles, one level each: not five levels on the last
+    for (let x = 4; x <= 8; x++) expect(level(map, x, 8), `x ${x}`).toBe(1);
+    expect(level(map, 3, 8)).toBe(0);
+    expect(level(map, 9, 8)).toBe(0);
+    expect(100_000 - economy.money).toBe(5 * rules.groundCost);
+    // a press let go where it started is one tile
+    t.frame(2, 2, 'down');
+    t.frame(2, 2, 'up');
+    expect(level(map, 2, 2)).toBe(1);
+    expect(level(map, 3, 2)).toBe(0);
   });
 
-  it('mends the piece pressed and every piece the stroke enters, each once', () => {
-    const { b, at, buttons, mended } = mending();
-    buttons.add(0);
-    b.update(true);
-    at.x = 4;
-    b.update(true);
-    b.update(true);
-    expect(mended).toEqual(['1,1', '2,1', '3,1', '4,1']);
+  it('lowers the way it raises, tile by tile and a level a step', () => {
+    const ridge = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`${2 + i},5`, 1]));
+    const { map, builder } = field(ridge);
+    const t = tool(builder, -1);
+    t.frame(4, 5, 'down');
+    t.frame(7, 5);
+    t.frame(7, 5, 'up');
+    for (let x = 4; x <= 7; x++) expect(level(map, x, 5), `x ${x}`).toBe(0);
+    expect(level(map, 3, 5)).toBe(1);
+    expect(level(map, 8, 5)).toBe(1);
   });
 
-  it('says why, in the status line, when no store can pay', () => {
-    const { b, status, broke } = mending();
-    broke();
-    b.update(true);
-    expect(status()).toBe(`${STR.build.repairCost('3 wood')} (No store holds 3 wood)`);
+  it('the ghost lists every moved tile and the price, and leaves a tile that stays unmarked', () => {
+    // (8, 8) at 1 raised to 2 lifts its three low sides to 1; the fourth is at 1 already
+    const { map, economy, builder } = field({ '8,8': 1, '9,8': 1 });
+    const t = tool(builder, 1);
+    t.frame(8, 8);
+    expect(t.shown('terrain/ghost_ok')).toEqual(['7,8', '8,7', '8,8', '8,9']);
+    expect(t.shown('terrain/ghost_bad')).toEqual([]);
+    expect(t.status()).toBe(STR.build.groundUp(4, fmtMoney(4 * rules.groundCost)));
+    // looking moves nothing and costs nothing
+    expect(level(map, 8, 8)).toBe(1);
+    expect(economy.money).toBe(100_000);
   });
 
-  it('has nothing to say off the track but that there is nothing to mend', () => {
-    const { b, at, status } = mending();
-    at.y = 5;
-    b.update(true);
-    expect(status()).toBe(STR.build.repairIdle);
+  it('leaves a tile that is only freed to rise unmarked and unpriced', () => {
+    // a mountain tile no plane holds reads 1 between the ridge and the flat; the raise frees it to
+    // rise, and `moved` keeps it at the level it has
+    const { map, builder } = field({ '8,8': 0, '10,8': 1, '9,7': 1, '9,9': 1 });
+    map.groundLevel![8 * SIZE + 9] = NO_LEVEL;
+    map.terrain[8 * SIZE + 9] = Terrain.Mountain;
+    const held = builder.checkGround([{ x: 8, y: 8 }], 1).moved.find((m) => m.x === 9 && m.y === 8);
+    expect(held?.to).toBe(level(map, 9, 8));
+    const t = tool(builder, 1);
+    t.frame(8, 8);
+    expect(t.shown('terrain/ghost_ok')).toEqual(['8,8']);
+    expect(t.status()).toBe(STR.build.groundUp(1, fmtMoney(rules.groundCost)));
+  });
+
+  it('does not judge again while the pointer stays on the tile', () => {
+    const { builder } = field();
+    const check = vi.spyOn(builder, 'checkGround');
+    const t = tool(builder, 1);
+    t.frame(5, 5);
+    t.frame(5, 5);
+    t.frame(5, 5);
+    expect(check).toHaveBeenCalledTimes(1);
+    t.frame(6, 5);
+    expect(check).toHaveBeenCalledTimes(2);
+    // a press on the tile looked at is the same look; a drag is judged when its end tile changes
+    t.frame(6, 5, 'down');
+    t.frame(8, 5);
+    t.frame(8, 5);
+    expect(check).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows refused tiles red, says why, and a click moves nothing', () => {
+    const { map, economy, builder } = field();
+    builder.track.place(9, 8, 'straight', 1);
+    const t = tool(builder, 1);
+    // a run over the track: the whole action refuses
+    t.frame(7, 8, 'down');
+    t.frame(10, 8);
+    expect(t.shown('terrain/ghost_bad')).toEqual(['9,8']);
+    expect(t.status()).toBe(STR.build.groundRefused(1, STR.build.occupied));
+    t.frame(10, 8, 'up');
+    for (let x = 7; x <= 10; x++) expect(level(map, x, 8), `x ${x}`).toBe(0);
+    expect(map.groundLevel).toBeUndefined();
+    expect(economy.money).toBe(100_000);
+  });
+
+  it('puts the run down on Escape, a right click or another tool, and a release then moves nothing', () => {
+    const drag = (how: (t: ReturnType<typeof tool>) => void) => {
+      const { map, economy, builder } = field();
+      const t = tool(builder, 1);
+      t.frame(4, 8, 'down');
+      t.frame(8, 8);
+      expect(t.shown('terrain/ghost_ok')).toHaveLength(5);
+      how(t);
+      t.frame(8, 8, 'up');
+      t.frame(9, 8);
+      for (let x = 3; x <= 9; x++) expect(level(map, x, 8), `x ${x}`).toBe(0);
+      expect(economy.money).toBe(100_000);
+      return t;
+    };
+    const escape = drag((t) => {
+      t.key('Escape');
+      t.frame(8, 8);
+    });
+    expect(escape.b.tool.kind).toBe('none');
+    expect(escape.shown('terrain/ghost_ok')).toEqual([]);
+    const right = drag((t) => {
+      t.click(2);
+      t.frame(8, 8);
+    });
+    expect(right.b.tool.kind).toBe('none');
+    drag((t) => t.b.setTool({ kind: 'none' }));
+    drag((t) => t.b.setTool({ kind: 'ground', delta: -1 }));
+  });
+
+  it('drops a run whose button is let go over a panel, and shows it again when the pointer is back', () => {
+    const { map, economy, builder } = field();
+    const t = tool(builder, 1);
+    t.frame(4, 8, 'down');
+    t.frame(8, 8);
+    // over a panel the diamonds go; the button comes up there
+    t.frame(8, 8, undefined, false);
+    expect(t.shown('terrain/ghost_ok')).toEqual([]);
+    t.frame(8, 8, 'up', false);
+    t.frame(8, 8);
+    expect(level(map, 8, 8)).toBe(0);
+    expect(economy.money).toBe(100_000);
+    // a run still held over a panel and back is the same look, shown again at once
+    t.frame(2, 2, 'down');
+    t.frame(5, 2);
+    const calls = vi.spyOn(builder, 'checkGround').mock.calls.length;
+    t.frame(5, 2, undefined, false);
+    expect(t.shown('terrain/ghost_ok')).toEqual([]);
+    t.frame(5, 2);
+    expect(t.shown('terrain/ghost_ok')).toHaveLength(4);
+    expect(builder.checkGround).toHaveBeenCalledTimes(calls);
+  });
+
+  it('does nothing in the level editor', () => {
+    const { map, builder } = field();
+    const t = tool(builder, 1);
+    t.b.editor = {} as never;
+    t.frame(4, 8, 'down');
+    t.frame(8, 8);
+    expect(t.shown('terrain/ghost_ok')).toEqual([]);
+    t.frame(8, 8, 'up');
+    expect(map.groundLevel).toBeUndefined();
+  });
+
+  it('looks again after a few frames, for what changed under the same tiles', () => {
+    const { map, builder } = field({ '8,8': 1, '9,8': 1 });
+    const t = tool(builder, 1);
+    t.frame(8, 8);
+    expect(t.status()).toBe(STR.build.groundUp(4, fmtMoney(4 * rules.groundCost)));
+    // the ground changes with no pointer move (an undo, a build elsewhere)
+    map.groundLevel![8 * SIZE + 8] = 0;
+    map.groundLevel![8 * SIZE + 9] = 0;
+    for (let i = 0; i < 28; i++) t.frame(8, 8);
+    expect(t.status(), 'not yet').toBe(STR.build.groundUp(4, fmtMoney(4 * rules.groundCost)));
+    t.frame(8, 8);
+    t.frame(8, 8);
+    expect(t.status()).toBe(STR.build.groundUp(1, fmtMoney(rules.groundCost)));
+  });
+
+  it('places its diamonds when it looks, not on every frame, and lets go of a pool a long run grew', () => {
+    const { builder } = field({}, 80);
+    const t = tool(builder, 1);
+    t.frame(2, 40, 'down');
+    t.frame(72, 40);
+    expect(t.shown('terrain/ghost_ok')).toHaveLength(71);
+    t.surfacePoint.mockClear();
+    for (let i = 0; i < 5; i++) t.frame(72, 40);
+    expect(t.surfacePoint).not.toHaveBeenCalled();
+    // back to one tile: the pool is cut down, not kept at the longest run's size
+    t.frame(72, 40, 'up');
+    t.frame(10, 10);
+    expect(t.shown('terrain/ghost_ok')).toHaveLength(1);
+    expect(t.live()).toBeLessThanOrEqual(2 + 1 + 16);
+  });
+
+  it('says so when nothing would move, and when the money is short', () => {
+    const { economy, builder } = field();
+    const lower = tool(builder, -1);
+    // sea level is the bottom
+    lower.frame(5, 5);
+    expect(lower.shown('terrain/ghost_ok')).toEqual([]);
+    expect(lower.status()).not.toBe('');
+    economy.money = 50;
+    const up = tool(builder, 1);
+    up.frame(5, 5);
+    expect(up.shown('terrain/ghost_ok')).toEqual(['5,5']);
+    expect(up.status()).toContain(fmtMoney(rules.groundCost));
+    expect(up.status()).toContain(STR.build.funds);
+    up.frame(5, 5, 'down');
+    up.frame(5, 5, 'up');
+    expect(economy.money).toBe(50);
   });
 });

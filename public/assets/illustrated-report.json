@@ -7,316 +7,301 @@
       "source": "tree-round.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/tree_0",
-        "props/tree_1",
-        "props/tree_2"
-      ]
+      "frames": ["props/tree_0", "props/tree_1", "props/tree_2"]
     },
     {
       "id": "props.pine",
       "source": "tree-pine.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/pine_0",
-        "props/pine_1",
-        "props/pine_2"
-      ]
+      "frames": ["props/pine_0", "props/pine_1", "props/pine_2"]
     },
     {
       "id": "props.rock",
       "source": "props-rock.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/rock_0",
-        "props/rock_1",
-        "props/rock_2"
-      ]
+      "frames": ["props/rock_0", "props/rock_1", "props/rock_2"]
     },
     {
       "id": "props.birch",
       "source": "tree-birch.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/birch_0",
-        "props/birch_1",
-        "props/birch_2"
-      ]
+      "frames": ["props/birch_0", "props/birch_1", "props/birch_2"]
     },
     {
       "id": "props.spruce",
       "source": "tree-spruce.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/spruce_0",
-        "props/spruce_1",
-        "props/spruce_2"
-      ]
+      "frames": ["props/spruce_0", "props/spruce_1", "props/spruce_2"]
     },
     {
       "id": "props.oak",
       "source": "tree-oak.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/oak_0",
-        "props/oak_1",
-        "props/oak_2"
-      ]
+      "frames": ["props/oak_0", "props/oak_1", "props/oak_2"]
     },
     {
       "id": "props.cactus",
       "source": "props-cactus.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/cactus_0",
-        "props/cactus_1",
-        "props/cactus_2"
-      ]
+      "frames": ["props/cactus_0", "props/cactus_1", "props/cactus_2"]
     },
     {
       "id": "props.bush",
       "source": "props-bush.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/bush_0",
-        "props/bush_1",
-        "props/bush_2"
-      ]
+      "frames": ["props/bush_0", "props/bush_1", "props/bush_2"]
     },
     {
       "id": "props.boulder",
       "source": "props-boulder.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/boulder_0",
-        "props/boulder_1",
-        "props/boulder_2"
-      ]
+      "frames": ["props/boulder_0", "props/boulder_1", "props/boulder_2"]
     },
     {
       "id": "props.coal",
       "source": "props-coal.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/coal_0",
-        "props/coal_1",
-        "props/coal_2"
-      ]
+      "frames": ["props/coal_0", "props/coal_1", "props/coal_2"]
     },
     {
       "id": "props.oil",
       "source": "props-oil-v2.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/oil_0",
-        "props/oil_1",
-        "props/oil_2"
-      ]
+      "frames": ["props/oil_0", "props/oil_1", "props/oil_2"]
     },
     {
       "id": "props.palm",
       "source": "props-palm.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/palm_0",
-        "props/palm_1"
-      ]
+      "frames": ["props/palm_0", "props/palm_1"]
     },
     {
       "id": "props.deadtree",
       "source": "props-deadtree.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/deadtree_0",
-        "props/deadtree_1"
-      ]
+      "frames": ["props/deadtree_0", "props/deadtree_1"]
     },
     {
       "id": "props.reeds",
       "source": "props-reeds.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/reeds_0",
-        "props/reeds_1"
-      ]
+      "frames": ["props/reeds_0", "props/reeds_1"]
     },
     {
       "id": "props.flowers",
       "source": "props-flowers.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/flowers_0",
-        "props/flowers_1",
-        "props/flowers_2",
-        "props/flowers_3"
-      ]
+      "frames": ["props/flowers_0", "props/flowers_1", "props/flowers_2", "props/flowers_3"]
     },
     {
       "id": "props.mangrove",
-      "source": [
-        "tree-mangrove-1.png",
-        "tree-mangrove-2.png",
-        "tree-mangrove-3.png"
-      ],
+      "source": ["tree-mangrove-1.png", "tree-mangrove-2.png", "tree-mangrove-3.png"],
       "sourceDirectory": "assets/source/waterside-trees-2026-10-16",
       "measurements": "trees.json",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/mangrove_0",
-        "props/mangrove_1",
-        "props/mangrove_2"
-      ]
+      "frames": ["props/mangrove_0", "props/mangrove_1", "props/mangrove_2"]
     },
     {
       "id": "props.willow",
-      "source": [
-        "tree-willow-1.png",
-        "tree-willow-2.png",
-        "tree-willow-3.png"
-      ],
+      "source": ["tree-willow-1.png", "tree-willow-2.png", "tree-willow-3.png"],
       "sourceDirectory": "assets/source/waterside-trees-2026-10-16",
       "measurements": "trees.json",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "props/willow_0",
-        "props/willow_1",
-        "props/willow_2"
-      ]
+      "frames": ["props/willow_0", "props/willow_1", "props/willow_2"]
+    },
+    {
+      "id": "props.beech",
+      "source": ["tree-beech-1.png", "tree-beech-2.png", "tree-beech-3.png"],
+      "sourceDirectory": "assets/source/nature-2026-11-01",
+      "measurements": "trees.json",
+      "widthScale": 1.2,
+      "projection": null,
+      "frames": ["props/beech_0", "props/beech_1", "props/beech_2"]
+    },
+    {
+      "id": "props.poplar",
+      "source": ["tree-poplar-1.png", "tree-poplar-2.png", "tree-poplar-3.png"],
+      "sourceDirectory": "assets/source/nature-2026-11-01",
+      "measurements": "trees.json",
+      "widthScale": 1.2,
+      "projection": null,
+      "frames": ["props/poplar_0", "props/poplar_1", "props/poplar_2"]
+    },
+    {
+      "id": "props.apple",
+      "source": ["tree-apple-1.png", "tree-apple-2.png", "tree-apple-3.png"],
+      "sourceDirectory": "assets/source/nature-2026-11-01",
+      "measurements": "trees.json",
+      "widthScale": 1.2,
+      "projection": null,
+      "frames": ["props/apple_0", "props/apple_1", "props/apple_2"]
+    },
+    {
+      "id": "props.maple",
+      "source": ["tree-maple-1.png", "tree-maple-2.png", "tree-maple-3.png"],
+      "sourceDirectory": "assets/source/nature-2026-11-01",
+      "measurements": "trees.json",
+      "widthScale": 1.2,
+      "projection": null,
+      "frames": ["props/maple_0", "props/maple_1", "props/maple_2"]
+    },
+    {
+      "id": "props.larch",
+      "source": ["tree-larch-1.png", "tree-larch-2.png", "tree-larch-3.png"],
+      "sourceDirectory": "assets/source/nature-2026-11-01",
+      "measurements": "trees.json",
+      "widthScale": 1.2,
+      "projection": null,
+      "frames": ["props/larch_0", "props/larch_1", "props/larch_2"]
+    },
+    {
+      "id": "props.acacia",
+      "source": ["tree-acacia-1.png", "tree-acacia-2.png", "tree-acacia-3.png"],
+      "sourceDirectory": "assets/source/nature-2026-11-01",
+      "measurements": "trees.json",
+      "widthScale": 1.2,
+      "projection": null,
+      "frames": ["props/acacia_0", "props/acacia_1", "props/acacia_2"]
+    },
+    {
+      "id": "props.stump",
+      "source": ["stump-1.png", "stump-2.png"],
+      "sourceDirectory": "assets/source/nature-2026-11-01",
+      "measurements": "trees.json",
+      "widthScale": 1.2,
+      "projection": null,
+      "frames": ["props/stump_0", "props/stump_1"]
+    },
+    {
+      "id": "props.log",
+      "source": ["log-1.png", "log-2.png"],
+      "sourceDirectory": "assets/source/nature-2026-11-01",
+      "measurements": "trees.json",
+      "widthScale": 1.2,
+      "projection": null,
+      "frames": ["props/log_0", "props/log_1"]
+    },
+    {
+      "id": "props.fern",
+      "source": ["fern-1.png", "fern-2.png"],
+      "sourceDirectory": "assets/source/nature-2026-11-01",
+      "measurements": "trees.json",
+      "widthScale": 1.2,
+      "projection": null,
+      "frames": ["props/fern_0", "props/fern_1"]
+    },
+    {
+      "id": "props.mushrooms",
+      "source": ["mushrooms-1.png", "mushrooms-2.png"],
+      "sourceDirectory": "assets/source/nature-2026-11-01",
+      "measurements": "trees.json",
+      "widthScale": 1.2,
+      "projection": null,
+      "frames": ["props/mushrooms_0", "props/mushrooms_1"]
+    },
+    {
+      "id": "props.heather",
+      "source": ["heather-1.png", "heather-2.png"],
+      "sourceDirectory": "assets/source/nature-2026-11-01",
+      "measurements": "trees.json",
+      "widthScale": 1.2,
+      "projection": null,
+      "frames": ["props/heather_0", "props/heather_1"]
+    },
+    {
+      "id": "props.dryshrub",
+      "source": ["dryshrub-1.png", "dryshrub-2.png"],
+      "sourceDirectory": "assets/source/nature-2026-11-01",
+      "measurements": "trees.json",
+      "widthScale": 1.2,
+      "projection": null,
+      "frames": ["props/dryshrub_0", "props/dryshrub_1"]
     },
     {
       "id": "terrain.grass",
       "source": "terrain-grass.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "terrain/grass_0",
-        "terrain/grass_1",
-        "terrain/grass_2",
-        "terrain/grass_3"
-      ]
+      "frames": ["terrain/grass_0", "terrain/grass_1", "terrain/grass_2", "terrain/grass_3"]
     },
     {
       "id": "terrain.forest",
       "source": "terrain-forest.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "terrain/forest_0",
-        "terrain/forest_1",
-        "terrain/forest_2",
-        "terrain/forest_3"
-      ]
+      "frames": ["terrain/forest_0", "terrain/forest_1", "terrain/forest_2", "terrain/forest_3"]
     },
     {
       "id": "terrain.rock",
       "source": "terrain-rock.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "terrain/rock_0",
-        "terrain/rock_1",
-        "terrain/rock_2",
-        "terrain/rock_3"
-      ]
+      "frames": ["terrain/rock_0", "terrain/rock_1", "terrain/rock_2", "terrain/rock_3"]
     },
     {
       "id": "terrain.hillcut",
       "source": "terrain-hillcut.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "terrain/hillcut_0",
-        "terrain/hillcut_1",
-        "terrain/hillcut_2",
-        "terrain/hillcut_3"
-      ]
+      "frames": ["terrain/hillcut_0", "terrain/hillcut_1", "terrain/hillcut_2", "terrain/hillcut_3"]
     },
     {
       "id": "terrain.hill",
       "source": "terrain-hill.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "terrain/hill_0",
-        "terrain/hill_1",
-        "terrain/hill_2"
-      ]
+      "frames": ["terrain/hill_0", "terrain/hill_1", "terrain/hill_2"]
     },
     {
       "id": "terrain.sand",
       "source": "terrain-sand.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "terrain/sand_0",
-        "terrain/sand_1",
-        "terrain/sand_2",
-        "terrain/sand_3"
-      ]
+      "frames": ["terrain/sand_0", "terrain/sand_1", "terrain/sand_2", "terrain/sand_3"]
     },
     {
       "id": "terrain.plains",
       "source": "terrain-plains.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "terrain/plains_0",
-        "terrain/plains_1",
-        "terrain/plains_2",
-        "terrain/plains_3"
-      ]
+      "frames": ["terrain/plains_0", "terrain/plains_1", "terrain/plains_2", "terrain/plains_3"]
     },
     {
       "id": "terrain.taiga",
       "source": "terrain-taiga.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "terrain/taiga_0",
-        "terrain/taiga_1",
-        "terrain/taiga_2",
-        "terrain/taiga_3"
-      ]
+      "frames": ["terrain/taiga_0", "terrain/taiga_1", "terrain/taiga_2", "terrain/taiga_3"]
     },
     {
       "id": "terrain.swamp",
       "source": "terrain-swamp.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "terrain/swamp_0",
-        "terrain/swamp_1",
-        "terrain/swamp_2",
-        "terrain/swamp_3"
-      ]
+      "frames": ["terrain/swamp_0", "terrain/swamp_1", "terrain/swamp_2", "terrain/swamp_3"]
     },
     {
       "id": "terrain.desert",
       "source": "terrain-desert.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "terrain/desert_0",
-        "terrain/desert_1",
-        "terrain/desert_2",
-        "terrain/desert_3"
-      ]
+      "frames": ["terrain/desert_0", "terrain/desert_1", "terrain/desert_2", "terrain/desert_3"]
     },
     {
       "id": "terrain.water",
@@ -343,21 +328,14 @@
       "source": "terrain-mountain.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "terrain/mountain_0",
-        "terrain/mountain_1",
-        "terrain/mountain_2"
-      ]
+      "frames": ["terrain/mountain_0", "terrain/mountain_1", "terrain/mountain_2"]
     },
     {
       "id": "stations.farm",
       "source": "farm.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.39,
-          -0.28
-        ],
+        "sourceSlopes": [0.39, -0.28],
         "vertical": 1.4925373134328357,
         "shear": -0.08208955223880596,
         "estimated": false
@@ -375,10 +353,7 @@
       "source": "lumber.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.29,
-          -0.41
-        ],
+        "sourceSlopes": [0.29, -0.41],
         "vertical": 1.4285714285714286,
         "shear": 0.08571428571428572,
         "estimated": false
@@ -396,10 +371,7 @@
       "source": "quarry.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.3,
-          -0.38
-        ],
+        "sourceSlopes": [0.3, -0.38],
         "vertical": 1.4705882352941178,
         "shear": 0.05882352941176472,
         "estimated": true
@@ -417,10 +389,7 @@
       "source": "pump.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.3,
-          -0.38
-        ],
+        "sourceSlopes": [0.3, -0.38],
         "vertical": 1.4705882352941178,
         "shear": 0.05882352941176472,
         "estimated": true
@@ -438,10 +407,7 @@
       "source": "townhouse-civic.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.25,
-          -0.49
-        ],
+        "sourceSlopes": [0.25, -0.49],
         "vertical": 1.3513513513513513,
         "shear": 0.16216216216216214,
         "estimated": false
@@ -459,10 +425,7 @@
       "source": "warehouse.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.26,
-          -0.37
-        ],
+        "sourceSlopes": [0.26, -0.37],
         "vertical": 1.5873015873015872,
         "shear": 0.08730158730158728,
         "estimated": false
@@ -480,10 +443,7 @@
       "source": "station.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.31,
-          -0.39
-        ],
+        "sourceSlopes": [0.31, -0.39],
         "vertical": 1.4285714285714286,
         "shear": 0.057142857142857155,
         "estimated": false
@@ -525,10 +485,7 @@
       "source": "grinder.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.3,
-          -0.38
-        ],
+        "sourceSlopes": [0.3, -0.38],
         "vertical": 1.4705882352941178,
         "shear": 0.05882352941176472,
         "estimated": true
@@ -545,10 +502,7 @@
       "source": "refinery.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.3,
-          -0.38
-        ],
+        "sourceSlopes": [0.3, -0.38],
         "vertical": 1.4705882352941178,
         "shear": 0.05882352941176472,
         "estimated": true
@@ -565,10 +519,7 @@
       "source": "power-plant.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.3,
-          -0.38
-        ],
+        "sourceSlopes": [0.3, -0.38],
         "vertical": 1.4705882352941178,
         "shear": 0.05882352941176472,
         "estimated": true
@@ -585,10 +536,7 @@
       "source": "substation.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.3,
-          -0.38
-        ],
+        "sourceSlopes": [0.3, -0.38],
         "vertical": 1.4705882352941178,
         "shear": 0.05882352941176472,
         "estimated": true
@@ -605,10 +553,7 @@
       "source": "hydro-plant.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.3,
-          -0.38
-        ],
+        "sourceSlopes": [0.3, -0.38],
         "vertical": 1.4705882352941178,
         "shear": 0.05882352941176472,
         "estimated": true
@@ -625,10 +570,7 @@
       "source": "works-full-colliery.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.3,
-          -0.38
-        ],
+        "sourceSlopes": [0.3, -0.38],
         "vertical": 1.4705882352941178,
         "shear": 0.05882352941176472,
         "estimated": true
@@ -645,10 +587,7 @@
       "source": "works-full-ironworks.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.3,
-          -0.38
-        ],
+        "sourceSlopes": [0.3, -0.38],
         "vertical": 1.4705882352941178,
         "shear": 0.05882352941176472,
         "estimated": true
@@ -665,10 +604,7 @@
       "source": "works-full-oil-derrick.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.3,
-          -0.38
-        ],
+        "sourceSlopes": [0.3, -0.38],
         "vertical": 1.4705882352941178,
         "shear": 0.05882352941176472,
         "estimated": true
@@ -685,10 +621,7 @@
       "source": "works-full-diesel-refinery.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.3,
-          -0.38
-        ],
+        "sourceSlopes": [0.3, -0.38],
         "vertical": 1.4705882352941178,
         "shear": 0.05882352941176472,
         "estimated": true
@@ -705,10 +638,7 @@
       "source": "works-full-wire-mill.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.3,
-          -0.38
-        ],
+        "sourceSlopes": [0.3, -0.38],
         "vertical": 1.4705882352941178,
         "shear": 0.05882352941176472,
         "estimated": true
@@ -725,36 +655,26 @@
       "source": "water-tower.png",
       "widthScale": 1.2,
       "projection": null,
-      "frames": [
-        "structures/water_tower"
-      ]
+      "frames": ["structures/water_tower"]
     },
     {
       "id": "decor.fuel_stop",
       "source": "coaling-stage.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.3,
-          -0.38
-        ],
+        "sourceSlopes": [0.3, -0.38],
         "vertical": 1.4705882352941178,
         "shear": 0.05882352941176472,
         "estimated": true
       },
-      "frames": [
-        "structures/fuel_stop"
-      ]
+      "frames": ["structures/fuel_stop"]
     },
     {
       "id": "decor.townhouse",
       "source": "house-cottage.png",
       "widthScale": 1.2,
       "projection": {
-        "sourceSlopes": [
-          0.33,
-          -0.38
-        ],
+        "sourceSlopes": [0.33, -0.38],
         "vertical": 1.4084507042253522,
         "shear": 0.0352112676056338,
         "estimated": false
@@ -774,162 +694,126 @@
       "source": "cargo-water.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/water"
-      ]
+      "frames": ["icons/water"]
     },
     {
       "id": "cargo.wheat",
       "source": "cargo-wheat.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/wheat"
-      ]
+      "frames": ["icons/wheat"]
     },
     {
       "id": "cargo.stone",
       "source": "cargo-stone.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/stone"
-      ]
+      "frames": ["icons/stone"]
     },
     {
       "id": "cargo.wood",
       "source": "cargo-wood.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/wood"
-      ]
+      "frames": ["icons/wood"]
     },
     {
       "id": "cargo.coal",
       "source": "cargo-coal.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/coal"
-      ]
+      "frames": ["icons/coal"]
     },
     {
       "id": "cargo.oil",
       "source": "cargo-oil.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/oil"
-      ]
+      "frames": ["icons/oil"]
     },
     {
       "id": "cargo.iron",
       "source": "cargo-iron.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/iron"
-      ]
+      "frames": ["icons/iron"]
     },
     {
       "id": "cargo.passengers",
       "source": "cargo-passengers.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/passengers"
-      ]
+      "frames": ["icons/passengers"]
     },
     {
       "id": "cargo.food",
       "source": "cargo-food.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/food"
-      ]
+      "frames": ["icons/food"]
     },
     {
       "id": "cargo.iron_ore",
       "source": "cargo-iron-ore.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/iron_ore"
-      ]
+      "frames": ["icons/iron_ore"]
     },
     {
       "id": "cargo.crude",
       "source": "cargo-crude.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/crude"
-      ]
+      "frames": ["icons/crude"]
     },
     {
       "id": "cargo.diesel",
       "source": "cargo-diesel.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/diesel"
-      ]
+      "frames": ["icons/diesel"]
     },
     {
       "id": "cargo.sand",
       "source": "cargo-sand.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/sand"
-      ]
+      "frames": ["icons/sand"]
     },
     {
       "id": "cargo.copper_ore",
       "source": "cargo-copper-ore.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/copper_ore"
-      ]
+      "frames": ["icons/copper_ore"]
     },
     {
       "id": "cargo.wire",
       "source": "cargo-wire.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/wire"
-      ]
+      "frames": ["icons/wire"]
     },
     {
       "id": "cargo.power",
       "source": "cargo-power.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/power"
-      ]
+      "frames": ["icons/power"]
     },
     {
       "id": "cargo.money",
       "source": "cargo-money.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/money"
-      ]
+      "frames": ["icons/money"]
     },
     {
       "id": "cargo.population",
       "source": "cargo-population.png",
       "widthScale": 1,
       "projection": null,
-      "frames": [
-        "icons/population"
-      ]
+      "frames": ["icons/population"]
     }
   ],
   "deferred": [
@@ -1459,21 +1343,19 @@
     {
       "id": "windmill_sails",
       "source": "assets\\source\\windmill-2026-10-16\\windmill-sails-front.png",
-      "frames": [
-        "structures/windmill_sails"
-      ]
+      "frames": ["structures/windmill_sails"]
     }
   ],
   "groups": {
     "props": {
-      "frames": 49,
-      "uniqueImages": 40,
-      "width": 4033,
-      "height": 253,
+      "frames": 79,
+      "uniqueImages": 70,
+      "width": 4064,
+      "height": 308,
       "capped": {
-        "texels": 188794,
+        "texels": 285078,
         "haze": 0,
-        "solid": 188794,
+        "solid": 285078,
         "white": 224,
         "amber": 0,
         "compressed": 0
