@@ -2581,7 +2581,7 @@ export class Train {
     if (path.length < 2) return false;
     this.atStation?.occupants.delete(this.id);
     this.atStation = null;
-    this.setPath(path, ctx.map, ctx.track);
+    this.setPath(path, ctx.map, ctx.track, ctx.builder);
     this.trackVersion = ctx.track.version;
     this.setState('moving');
     sfx('train.whistle');
