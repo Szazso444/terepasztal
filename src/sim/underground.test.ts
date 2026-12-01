@@ -192,7 +192,7 @@ describe('Underground', () => {
         [1, 1, 0],
         [2, 2, 0],
       ],
-      cuts: [[3, 3]],
+      cuts: [[3, 3, 0]],
       portals: [{ x: 1, y: 1, face: 'N', floor: 0 }],
     });
   });
