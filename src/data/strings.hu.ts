@@ -408,9 +408,9 @@ export const HU: Strings = {
     groundDown: (tiles: number, cost: string) => `Süllyesztés: ${tiles} csempe, ${cost}`,
     digBesideWater: 'Vizet érintő föld nem ásható ki',
     digAtEdge: 'A fúró egy csempényire marad a térkép szélétől',
-    digOtherFloor: 'Egy csempe csak egy szinten áshat',
+    digOtherFloor: 'Egy csempe csak egy szinten ásható ki',
     digGroundTooLow: (ground: number) =>
-      `A földnek itt legalább ${ground}. szinten kell állnia ehhez a szinthez`,
+      `Ehhez a szinthez a földnek itt legalább ${ground} magasan kell állnia`,
     digPlan: (dug: number, cut: number, raised: number, portals: number, cost: string) =>
       `Fúró: ${[
         dug ? `ásás ${dug}` : '',
