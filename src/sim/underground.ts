@@ -19,7 +19,7 @@ type Tile = { x: number; y: number };
 /** The ground over a dug tile stays this many levels above its floor, or higher. */
 export const TUNNEL_COVER = 3;
 
-/** The floor the Drill digs at: one floor in this step of the game. */
+/** The floor the Drill digs at today; a cut stores its own. */
 const DIG_FLOOR = 0;
 
 /** The lines the Drill lays inside. Maglev and Hyperloop come later. */
@@ -75,10 +75,13 @@ export interface DigPlan extends PlacementCheck, DigWork {
 /** What a tile of a line becomes: under cover, in a cutting, or left as open ground. */
 type TileKind = 'dug' | 'cut' | 'open';
 
-/** What a save holds of the store: dug tiles [x, y, floor], cut tiles [x, y] and the portals. */
+/**
+ * What a save holds of the store: dug tiles [x, y, floor], cut tiles [x, y, floor] (a save from
+ * before floors holds [x, y], read as floor 0) and the portals.
+ */
 export interface UndergroundJSON {
   dug: [number, number, number][];
-  cuts: [number, number][];
+  cuts: [number, number, number][];
   portals: Portal[];
 }
 
@@ -164,7 +167,8 @@ function levelOf(v: unknown, max: number): number | undefined {
 export class Underground {
   /** the floor of each dug tile, by tile key (`y * w + x`) */
   private readonly dug = new Map<number, number>();
-  private readonly cuts = new Set<number>();
+  /** the floor of each cut tile's bed, by tile key */
+  private readonly cuts = new Map<number, number>();
   private list: Portal[] = [];
   /** the portals by tile and face, so adding one does not search the list */
   private readonly portalKeys = new Set<number>();
@@ -192,9 +196,13 @@ export class Underground {
   floorAt(x: number, y: number): number | undefined {
     return this.inside(x, y) ? this.dug.get(y * this.w + x) : undefined;
   }
+  /** The level of the rail in a cut tile; undefined for a tile that is not cut. */
+  cutAt(x: number, y: number): number | undefined {
+    return this.inside(x, y) ? this.cuts.get(y * this.w + x) : undefined;
+  }
   /** The level of the rail on a dug or cut tile; undefined on open ground. */
   bedAt(x: number, y: number): number | undefined {
-    return this.floorAt(x, y) ?? (this.isCut(x, y) ? DIG_FLOOR : undefined);
+    return this.floorAt(x, y) ?? this.cutAt(x, y);
   }
   portals(): readonly Portal[] {
     return this.list;
@@ -213,11 +221,15 @@ export class Underground {
     this.version++;
     return true;
   }
-  /** Mark (x, y) as a cut. A tile is dug or cut, never both: a cut takes the dug floor away. */
-  cut(x: number, y: number): boolean {
-    if (!this.inside(x, y)) return false;
+  /**
+   * Mark (x, y) as a cut whose bed is at `floor`, 0 to MAX_LEVEL. A tile is dug or cut, never both:
+   * a cut takes the dug floor away.
+   */
+  cut(x: number, y: number, floor = 0): boolean {
+    const f = levelOf(floor, MAX_LEVEL);
+    if (!this.inside(x, y) || f === undefined) return false;
     this.dug.delete(y * this.w + x);
-    this.cuts.add(y * this.w + x);
+    this.cuts.set(y * this.w + x, f);
     this.version++;
     return true;
   }
@@ -489,7 +501,9 @@ export class Underground {
       dug: [...this.dug]
         .map(([k, floor]): [number, number, number] => [...keyed(k), floor])
         .sort(byKey),
-      cuts: [...this.cuts].map(keyed).sort(byKey),
+      cuts: [...this.cuts]
+        .map(([k, floor]): [number, number, number] => [...keyed(k), floor])
+        .sort(byKey),
       portals: [...this.list]
         .map((p) => ({ x: p.x, y: p.y, face: p.face, floor: p.floor }))
         .sort((a, b) => a.y - b.y || a.x - b.x || FACES.indexOf(a.face) - FACES.indexOf(b.face)),
@@ -514,8 +528,9 @@ export class Underground {
     if (Array.isArray(j.cuts))
       for (const e of j.cuts as unknown[]) {
         if (!Array.isArray(e)) continue;
-        const [x, y] = e as unknown[];
-        if (typeof x === 'number' && typeof y === 'number' && !u.isDug(x, y)) u.cut(x, y);
+        const [x, y, floor = 0] = e as unknown[];
+        if (typeof x === 'number' && typeof y === 'number' && !u.isDug(x, y))
+          u.cut(x, y, floor as number);
       }
     if (Array.isArray(j.portals))
       for (const p of j.portals as unknown[]) {
