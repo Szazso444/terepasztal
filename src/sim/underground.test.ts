@@ -91,6 +91,7 @@ describe('Underground', () => {
     u.dig(2, 1, 0);
     u.dig(3, 1, 0);
     u.cut(8, 5);
+    u.cut(8, 4, 4);
     u.addPortal({ x: 3, y: 1, face: 'W', floor: 0 });
     u.addPortal({ x: 6, y: 5, face: 'E', floor: 0 });
     const plane = new Uint8Array(w * h).fill(NO_LEVEL);
@@ -109,12 +110,36 @@ describe('Underground', () => {
       for (let x = 0; x < w; x++) {
         expect(loaded.isDug(x, y), `dug ${x},${y}`).toBe(u.isDug(x, y));
         expect(loaded.isCut(x, y), `cut ${x},${y}`).toBe(u.isCut(x, y));
+        expect(loaded.cutAt(x, y), `cut floor ${x},${y}`).toBe(u.cutAt(x, y));
         expect(loaded.floorAt(x, y), `floor ${x},${y}`).toBe(u.floorAt(x, y));
       }
     expect(loaded.portals()).toEqual(u.portals());
     expect(groundLevelFromJSON(back.groundLevel, w, h)).toEqual(plane);
     // the same store writes the same text, whatever order its tiles were dug in
     expect(JSON.stringify(loaded.toJSON())).toBe(JSON.stringify(u.toJSON()));
+  });
+
+  it('a cut stores its floor, and a cut saved as [x, y] is at floor 0', () => {
+    const u = new Underground(10, 7);
+    u.cut(1, 1);
+    u.cut(2, 1, 4);
+    expect([u.cutAt(1, 1), u.cutAt(2, 1), u.cutAt(3, 1)]).toEqual([0, 4, undefined]);
+    expect([u.bedAt(1, 1), u.bedAt(2, 1)]).toEqual([0, 4]);
+    expect(u.cut(3, 1, 99)).toBe(false);
+    const old = Underground.fromJSON(
+      {
+        dug: [],
+        cuts: [
+          [5, 5],
+          [6, 5, 2],
+          [7, 5, 99],
+        ],
+        portals: [],
+      },
+      10,
+      7,
+    );
+    expect([old.cutAt(5, 5), old.cutAt(6, 5), old.isCut(7, 5)]).toEqual([0, 2, false]);
   });
 
   it('junk in underground loads as empty', () => {
@@ -400,12 +425,12 @@ describe('moving a saved underground and plane with the map', () => {
   it('shifts every tile by the same amount and keeps the sparse form', () => {
     const u = {
       dug: [[1, 2, 0]] as [number, number, number][],
-      cuts: [[3, 4]] as [number, number][],
+      cuts: [[3, 4, 4]] as [number, number, number][],
       portals: [{ x: 1, y: 2, face: 'E' as const, floor: 0 }],
     };
     expect(shiftUnderground(u, 32)).toEqual({
       dug: [[33, 34, 0]],
-      cuts: [[35, 36]],
+      cuts: [[35, 36, 4]],
       portals: [{ x: 33, y: 34, face: 'E', floor: 0 }],
     });
     expect(shiftGroundLevel([[1, 2, 5]], 32)).toEqual([[33, 34, 5]]);

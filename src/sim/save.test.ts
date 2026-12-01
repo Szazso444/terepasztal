@@ -141,7 +141,10 @@ function fullParts(): SaveParts {
         [6, 5, 0],
         [7, 5, 0],
       ],
-      cuts: [[8, 5]],
+      cuts: [
+        [8, 5, 0],
+        [9, 5, 4],
+      ],
       portals: [{ x: 7, y: 5, face: 'E', floor: 0 }],
     },
     groundLevel: [
@@ -958,6 +961,25 @@ describe('the underground and the ground levels', () => {
     expect(groundLevelToJSON(plane, w)).toEqual(parts.groundLevel);
     expect(plane[3 * w + 2]).toBe(5);
     expect(plane[0]).toBe(NO_LEVEL);
+  });
+
+  it('a v26 save loads its cuts at floor 0 and leaves any other entry as it was', () => {
+    const file = {
+      ...oldestSave(),
+      version: 26,
+      underground: { dug: [[6, 5, 0]], cuts: [[8, 5], [9, 5, 4], null], portals: [] },
+    };
+    const j = migrate(file as unknown as SaveGame);
+    expect(j.underground!.cuts).toEqual([[8, 5, 0], [9, 5, 4], null]);
+    const store = Underground.fromJSON(j.underground!, w, h);
+    expect(store.cutAt(8, 5)).toBe(0);
+    expect(store.cutAt(9, 5)).toBe(4);
+  });
+
+  it('a v26 save with no underground, or no cuts in it, gains none', () => {
+    expect(migrate({ ...oldestSave(), version: 26 }).underground).toBeUndefined();
+    const j = migrate({ ...oldestSave(), version: 26, underground: { dug: [] } } as never);
+    expect(j.underground).toEqual({ dug: [] });
   });
 
   it('a v24 save loads with no plane and an empty store', () => {
