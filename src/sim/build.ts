@@ -1724,7 +1724,7 @@ export class Builder {
    * tile each new portal looks at. Short of money, the check refuses with the plan's lists full, for
    * the ghost (`DigPlan`).
    */
-  checkDig(tiles: readonly { x: number; y: number }[]): DigPlan {
+  checkDig(tiles: readonly { x: number; y: number }[], floor = 0): DigPlan {
     const plan = this.underground.plan(
       this.map,
       tileLevels(this.map),
@@ -1732,6 +1732,7 @@ export class Builder {
       (x, y) => this.unlocked(x, y) && !this.surfaceTaken(x, y),
       (x, y) => this.railOnly(x, y),
       (x, y) => this.holdsLevel(x, y),
+      floor,
     );
     if (!plan.ok) {
       const [t] = plan.refused;
@@ -1752,8 +1753,8 @@ export class Builder {
    * the lowest key, so it does not hang on which way the drag ran.
    * It goes in the build log, with what was paid, as one change (`setDug`).
    */
-  dig(tiles: readonly { x: number; y: number }[]): boolean {
-    const c = this.checkDig(tiles);
+  dig(tiles: readonly { x: number; y: number }[], floor = 0): boolean {
+    const c = this.checkDig(tiles, floor);
     if (!c.ok || !(c.dig.length || c.cut.length || c.portals.length)) return false;
     const paid = c.cost.money ?? 0;
     if (paid > 0 && !this.economy.spend(paid)) return false;

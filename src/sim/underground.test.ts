@@ -1,5 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import {
+  FLOOR_LEVELS,
   Underground,
   groundLevelFromJSON,
   groundLevelToJSON,
@@ -15,6 +16,7 @@ import { BUILDING_DEFS } from './buildings';
 import { Economy } from './economy';
 import { DEFAULT_RULES, rules } from './rules';
 import { Station } from './stations';
+import { Rng } from '../engine/rng';
 import { STR } from '../strings';
 import { storeWith, storesWith } from '../testing/storeFixtures';
 import { NO_LEVEL, levelAt, tileLevels } from '../world/elevation';
@@ -1361,5 +1363,143 @@ describe('the dig plan', () => {
     expect(levelAt(w.map, 11, MID)).toBe(3);
     expect(w.map.terrain[MID * SIZE + 11]).toBe(Terrain.Rock);
     expect(w.builder.checkGround([{ x: 11, y: MID }], -1).ok).toBe(true);
+  });
+
+  describe('floors', () => {
+    const TOWER: readonly Peak[] = [[MID, MID, 10]];
+    const floorPlan = (w: World, tiles: readonly Tile[], floor: number) =>
+      w.under.plan(
+        w.map,
+        tileLevels(w.map),
+        tiles,
+        () => true,
+        () => true,
+        () => false,
+        floor,
+      );
+
+    it('digs floor 1 at level 4 under ground of 7 or higher, and raises nothing', () => {
+      const w = world(hills(TOWER));
+      const tiles = row(MID, 10, 14);
+      expect(levelsOf(w, tiles).every((l) => l >= 4 + 3)).toBe(true);
+      const ground = Uint8Array.from(w.map.groundLevel!);
+      const money = w.economy.money;
+      expect(w.builder.checkDig(tiles, 1)).toMatchObject({
+        ok: true,
+        level: FLOOR_LEVELS,
+        raise: [],
+      });
+      expect(w.builder.dig(tiles, 1)).toBe(true);
+      expect(tiles.map((t) => w.under.floorAt(t.x, t.y))).toEqual(tiles.map(() => FLOOR_LEVELS));
+      expect(w.map.groundLevel).toEqual(ground);
+      expect(w.economy.money).toBe(money - rules.drillCost * tiles.length);
+    });
+
+    it('takes a portal at the level of the tile it stands on', () => {
+      const w = world(hills(TOWER));
+      w.under.dig(MID, MID, FLOOR_LEVELS);
+      const p = floorPlan(w, row(MID, MID, MID + 1), 1);
+      for (const portal of p.portals) expect(portal.floor).toBe(FLOOR_LEVELS);
+    });
+
+    it('refuses the whole drag where ground is under bed + 3, and changes nothing', () => {
+      const w = world(hills(PEAK));
+      const tiles = row(MID, 10, 14);
+      const ground = Uint8Array.from(w.map.groundLevel!);
+      const money = w.economy.money;
+      expect(w.builder.checkDig(tiles, 1)).toMatchObject({
+        ok: false,
+        reason: STR.build.digGroundTooLow(FLOOR_LEVELS + 3),
+        dig: [],
+        cut: [],
+        raise: [],
+        portals: [],
+      });
+      expect(w.builder.dig(tiles, 1)).toBe(false);
+      expect(w.under.empty).toBe(true);
+      expect(w.map.groundLevel).toEqual(ground);
+      expect(w.economy.money).toBe(money);
+    });
+
+    it('refuses a drag over a tile dug on another floor, whole', () => {
+      const w = world(hills(TOWER));
+      w.under.dig(12, MID, FLOOR_LEVELS);
+      const before = JSON.stringify(w.under.toJSON());
+      const money = w.economy.money;
+      for (const [floor, tiles] of [
+        [0, row(MID, 10, 14)],
+        [1, row(MID + 1, 12, 12).concat(row(MID, 12, 14))],
+      ] as const) {
+        const p = floorPlan(w, tiles, floor);
+        if (floor === 0) {
+          expect(p).toMatchObject({ ok: false, reason: STR.build.digOtherFloor, dig: [] });
+          expect(w.builder.dig(tiles, 0)).toBe(false);
+        } else expect(p.ok).toBe(true);
+      }
+      w.under.dig(13, MID, 8);
+      const p = floorPlan(w, row(MID, 12, 14), 1);
+      expect(p).toMatchObject({ ok: false, reason: STR.build.digOtherFloor, dig: [] });
+      expect(w.builder.dig(row(MID, 12, 14), 1)).toBe(false);
+      w.under.fill(13, MID);
+      expect(JSON.stringify(w.under.toJSON())).toBe(before);
+      expect(w.economy.money).toBe(money);
+    });
+
+    it('does not join a tunnel on another floor, and joins one on its own', () => {
+      const w = world(hills(TOWER));
+      w.under.dig(MID, MID, FLOOR_LEVELS);
+      w.under.dig(MID + 1, MID, FLOOR_LEVELS);
+      const other = floorPlan(w, row(MID, MID - 2, MID - 1), 0);
+      expect(other).toMatchObject({ ok: true, dig: row(MID, MID - 2, MID - 1), portals: [] });
+      expect(other.dig.length).toBe(2);
+      const same = floorPlan(w, row(MID, MID - 2, MID - 1), 1);
+      expect(same).toMatchObject({ ok: true, dig: row(MID, MID - 2, MID - 1) });
+      // a floor 0 drag from open ground into a mountain beside a floor 1 room leads out, not into it
+      const v = steep(VALLEY);
+      v.under.dig(9, MID, FLOOR_LEVELS);
+      const p = floorPlan(v, row(MID, 8, 7), 0);
+      expect(p.portals.every((x) => !(x.x === 9 && x.y === MID))).toBe(true);
+      expect(p.shut).toEqual([]);
+    });
+
+    it('applies and unapplies a floor 1 dig to exactly the store it was', () => {
+      const w = world(hills(TOWER));
+      w.under.dig(MID, MID + 3, 0);
+      const before = JSON.stringify(w.under.toJSON());
+      const p = floorPlan(w, row(MID, 10, 14), 1);
+      expect(p.ok).toBe(true);
+      w.under.apply(p);
+      expect(JSON.stringify(w.under.toJSON())).not.toBe(before);
+      w.under.unapply(p);
+      expect(JSON.stringify(w.under.toJSON())).toBe(before);
+    });
+
+    it('keeps ground at bed + 3 on every dug tile through Drill, Raise and Lower', () => {
+      for (const seed of [1, 2, 3, 4]) {
+        const rng = new Rng(seed);
+        const w = world(hills([[MID, MID, 11]]));
+        for (let i = 0; i < 80; i++) {
+          const horizontal = rng.chance(0.5),
+            a = rng.int(5, 18),
+            b = Math.min(18, a + rng.int(0, 5)),
+            line = rng.int(8, 16),
+            tiles = horizontal ? row(line, a, b) : column(line, a, b);
+          const op = rng.int(0, 3);
+          if (op <= 1) w.builder.dig(tiles, op);
+          else w.builder.reshapeGround(tiles, op === 2 ? 1 : -1);
+          for (let y = 0; y < SIZE; y++)
+            for (let x = 0; x < SIZE; x++) {
+              const bed = w.under.floorAt(x, y);
+              if (bed === undefined) continue;
+              expect(bed % FLOOR_LEVELS).toBe(0);
+              expect(
+                levelAt(w.map, x, y),
+                `seed ${seed} step ${i} at ${x},${y}`,
+              ).toBeGreaterThanOrEqual(bed + 3);
+            }
+        }
+        expect(w.under.empty).toBe(false);
+      }
+    });
   });
 });
