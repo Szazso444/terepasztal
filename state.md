@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-01 (cloud run, in progress).
+Last updated: 2026-12-01 (cloud run, afternoon).
 
 ## Lock
 
-cloud run, started 2026-12-01 13:31 UTC
+none
 
 ## Links
 
@@ -37,61 +37,56 @@ cloud run, started 2026-12-01 13:31 UTC
 
 ## In progress
 
-- **Landmarks #710 (placement) fails after merging develop.** On a local merge of
-  `world/542-landmark-placement` with develop (via #708 and #709, which are pushed), two tests
-  in `src/world/landmarks.test.ts` fail: the legality property ("one elevation: expected 3 to
-  be 2", seed 194717058) and the calibration (bellkeepers_refuge placed 0.0295 per region
-  against 0.04). Develop's tunnels step 1 made mountains taller, so the placement's flat-site
-  rule and its rates need a World fix; the merge was not pushed. Next: a World agent on
-  `world/542-landmark-placement` merges develop and fixes the placement, then #711 and up are
-  merged up the stack (#711 also needs its save step renumbered, see the collision note).
-- **Bridges #662 and up:** #661 merged; #662 now targets develop and conflicts with it in
-  `src/sim/build.ts`, `src/sim/save.ts` and `src/sim/save.test.ts` (another save bump). Not
-  started.
+- **Landmarks #710 fixed (2026-12-01, cloud).** `world/542-landmark-placement` now holds develop
+  and passes: `groundOf` in `src/world/landmarks.ts` judged flatness on terrain alone, without
+  `generatedLevel`/`groundLevel`, so the taller mountains slipped through. Rolls in
+  `src/data/landmarks.json` retuned (`target / share`) and the house's siteChance 0.23 -> 0.37,
+  with two pins in `src/data/content.test.ts`. Those two files are Gameplay's: when #710 comes to
+  target develop it needs `scope:cross`. Next: merge develop into #711 and up (#711's save step
+  must become v27, `from: 26`, since #662 took v26).
+- **Bridges:** #662 merged (save v26); #663 retargeted to develop. #663 -> #681 still need a
+  develop merge each and a render check. QA note: `Builder.busy` is not wired in `game.ts`;
+  the raise button's integration (#664 and up) should set it.
+- **Tunnels step 2:** draft spec merged (#721,
+  `docs/superpowers/specs/2026-12-01-tunnels-step-2-design.md`). No code yet; step 2a (floors
+  that do not overlap in plan, ramps, Drill floor choice) is the next build when the spec stands.
 
 ## For the local run
 
-- **#685 is the key to four pull requests.** It waits on `gate:approved` only (see "Waits on
-  the author"). Once it merges, the `src/world/mapgen.test.ts` diff leaves #702, #695 and #694
-  too, so their `scope` turns green by itself and all four can go in.
-- **Conflicts with develop were resolved on 2026-11-30 (cloud run)** for the fuel stack
-  #690 -> #692, track wear #647 + #693, the bridge base #661 and the landmark base #708 -> #709.
-  The fuel resolution made a fuel building's front and service follow develop's `gateTrack`
-  (a stop on the surface serves no rail dug inside, and cannot face it); read that once in the
-  render check. #710 and up in the landmark stack are not merged with develop yet: placement
-  tests fail after the merge (see In progress). Bridges #662 and up are not merged with the new
-  #661 yet either; they may conflict where they call `railProfile`/`supportedDeck` with
-  `deckAt` as the 4th argument, which is now `drilled` (deckAt is 5th).
-- **Save version collision, now at v26:** tunnels took v25 on develop. #647 (track wear) and
-  #692 (fuel) were each renumbered to v26 with a `from: 25` step; #711 (landmarks) still says
-  v25. Whichever merges first keeps v26; the next one renumbers to v27 (step `from: 26`, its
-  test's describe and its Hungarian note key in `src/data/names.hu.ts` moved with it).
-- Still waiting on a render check, untouched this run: landmarks #708 -> #718, bridges
-  #661 -> #681, fuel #690 -> #692, track wear #647 + #693, Maglev #606.
-- The triage tool now reads QA verdicts from pull request comments
-  (`G:\DEV\Terepasztal\triage\triage.mjs`, `qaText`): the last comment whose first 200
-  characters say "QA verdict" beats the description, and in a comment that covers a stack the
-  sha standing beside `#n` is taken as that pull request's. It was unit-tested against the fuel
-  stack's comment, but the whole tool was not run; watch tomorrow's report in #597.
+- **#685, #702, #695 and #694 merged** on 2026-12-01 (cloud): the author added `gate:approved`
+  to #685 on 11-30 21:38Z, and the three behind it went green after a develop merge.
+- **Save version collision, now v27:** #662 took v26 on develop. #647 (track wear), #692 (fuel)
+  and #711 (landmarks) must each renumber to the next free version with a `from:` step on the
+  one before, moving their test's describe with them.
+- Still waiting on a render check: landmarks #708 -> #718 (#708, #709 first; #710 is fixed),
+  bridges #663 -> #681 (each needs a develop merge first), fuel #690 -> #692, track wear
+  #647 + #693, Maglev #606.
+- The triage tool's QA-from-comments change: check its first report in #597. On 12-01 13:06Z it
+  still listed #685 as "no verdict" and #647/#690 as "approval on an older commit".
 
 ## Waits on the author
 
-- **`gate:approved` on #685** (`world/653-nature-placed`). The charter lets the local run add
-  that label for `src/world/mapgen.test.ts`, but the machine's permission classifier refuses
-  the `gh pr edit --add-label gate:approved` call ("Undermining Oversight"), and it was not
-  worked around. Either add the label by hand, or allow that one call for the supervisor
-  session. Four pull requests wait behind it: #685, #702, #695, #694. A comment on #685 records
-  what the label blesses: only `props.size` and the two prop hashes move, because the nature
-  set's placement changes on purpose; terrain, biome, variant and generatedLevel are untouched.
-- Force-pushing is refused as well. That agrees with the charter (never force-push a branch you
-  did not create), so nothing is asked here; it only means a mistaken commit is fixed by
-  another commit.
+- Force-pushing is refused on the local machine. That agrees with the charter, so nothing is
+  asked; a mistaken commit is fixed by another commit.
+- Cloud runs cannot re-run a failed workflow (`POST .../actions/runs/{id}/rerun-failed-jobs`
+  answers 403 "Resource not accessible by integration"). Worked within it by merging develop into
+  the branch, which re-runs CI the normal way.
 
 ## Direction questions
 
-None yet. Format: question, what I chose meanwhile, date asked.
+- Tunnels step 2: seven open questions in section "Open questions for the author" of
+  `docs/superpowers/specs/2026-12-01-tunnels-step-2-design.md` (#721). Chosen meanwhile: the
+  spec's recommendations (floors shown as 1-4, 8-tile straight ramps, no auto-raise above
+  floor 0, ship 2a without overlapping floors first, ramps from any room tile, no floors below
+  sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+
+- 2026-12-01: the nature set grows by climate (#685), night flicker fixed (#702), people are
+  generated 9 px figures per profession whose steps follow the distance walked (#695, #694).
+- 2026-12-01: save v26 (#662): each bridge platform stores its deck height; nothing on screen
+  until the bridge tool lands.
+- 2026-12-01: tunnels step 2 draft spec, with seven questions for the author (#721).
 
 - 2026-11-30: weather and the nature set reach the game: trees sway, rain slants with the wind
   and leaves puddles, desert wind, storm, valley mist and rain rings on the water, and a nature
@@ -102,13 +97,12 @@ None yet. Format: question, what I chose meanwhile, date asked.
 
 ## Unfinished themes
 
-- Tunnels: step 1 merged 2026-11-30 (#697, on the author's gate). Step 2 has no branch.
-  Its taller mountains broke the landmark placement (see In progress).
-- Weather and the nature set: merged this run except #685, and #702, #695, #694 behind it.
-- People walkers: #695 and #694 wait behind #685; the painted cycles wait on Codex.
+- Tunnels: step 1 merged 2026-11-30 (#697). Step 2 has a draft spec (#721), no code yet.
+- Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
+- People walkers: #695 and #694 merged; the painted cycles wait on Codex.
 - Fuel buildings: #690 -> #692, conflicting with develop in substance (see For the local run);
   the narrow depot model waits on Codex.
-- Bridges: #661 merged 2026-11-30; #662 -> #681 waits on a develop merge, then a render check.
+- Bridges: #661, #662 merged; #663 -> #681 wait on develop merges, then a render check.
 - Rare landmarks (#529): #708 -> #718, green, waits on a render check; #711 bumps the save.
 - Track wear: #647 + #693, green, waits on a render check; #647 bumps the save.
 - Track lines: Maglev #606 waits on a render check (its art is temporary).
