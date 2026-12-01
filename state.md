@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-01 (cloud run, afternoon).
+Last updated: 2026-12-01 (cloud run, evening).
 
 ## Lock
 
-cloud run, started 2026-12-01T21:31Z
+none
 
 ## Links
 
@@ -47,17 +47,24 @@ cloud run, started 2026-12-01T21:31Z
 - **Bridges:** #662 merged (save v26); #663 retargeted to develop. #663 -> #681 still need a
   develop merge each and a render check. QA note: `Builder.busy` is not wired in `game.ts`;
   the raise button's integration (#664 and up) should set it.
-- **Tunnels step 2:** draft spec merged (#721,
-  `docs/superpowers/specs/2026-12-01-tunnels-step-2-design.md`). No code yet; step 2a (floors
-  that do not overlap in plan, ramps, Drill floor choice) is the next build when the spec stands.
+- **Tunnels step 2a** (spec #721, built on the recommendations in "Direction questions"):
+  part 1 merged 2026-12-01 evening (#723, closes #722): a cut stores its floor, save v27.
+  Part 2's simulation half merged the same evening (#725, closes #724): `Underground.plan`,
+  `Builder.checkDig`/`dig` take a floor 0-3; above 0 nothing is raised and low ground refuses,
+  one floor per tile, drags join only their own level, and no portal is made above floor 0.
+  Next: the toolbar floor choice, `[`/`]` keys and glass strengths (visible: UI/UX + Rendering,
+  needs a render check), then ramps (store, profile, back-fill: mostly simulation, can be built
+  in the cloud), then portals on higher floors.
 
 ## For the local run
 
 - **#685, #702, #695 and #694 merged** on 2026-12-01 (cloud): the author added `gate:approved`
   to #685 on 11-30 21:38Z, and the three behind it went green after a develop merge.
-- **Save version collision, now v27:** #662 took v26 on develop. #647 (track wear), #692 (fuel)
-  and #711 (landmarks) must each renumber to the next free version with a `from:` step on the
-  one before, moving their test's describe with them.
+- **Save versions:** develop is at v27 (#723). #647 (track wear) was merged up to develop on
+  12-01 evening and now holds v28 `from: 27` (its HU note key moved to 27 too). #692 (fuel) and
+  #711 (landmarks) still need the next free version when they come to merge, with their test's
+  describe and `HU_MIGRATIONS` key moved with them. #693 sits on #647 and may need #647 merged
+  into it.
 - Still waiting on a render check: landmarks #708 -> #718 (#708, #709 first; #710 is fixed),
   bridges #663 -> #681 (each needs a develop merge first), fuel #690 -> #692, track wear
   #647 + #693, Maglev #606.
@@ -82,6 +89,8 @@ cloud run, started 2026-12-01T21:31Z
 
 ## Bigger developments (for the next summary)
 
+- 2026-12-01 evening: save v27 (#723): a tunnel cutting stores its floor. The Drill can dig on
+  floors 1-3 in the simulation (#725); nothing on screen until the toolbar gets the choice.
 - 2026-12-01: the nature set grows by climate (#685), night flicker fixed (#702), people are
   generated 9 px figures per profession whose steps follow the distance walked (#695, #694).
 - 2026-12-01: save v26 (#662): each bridge platform stores its deck height; nothing on screen
@@ -97,7 +106,7 @@ cloud run, started 2026-12-01T21:31Z
 
 ## Unfinished themes
 
-- Tunnels: step 1 merged 2026-11-30 (#697). Step 2 has a draft spec (#721), no code yet.
+- Tunnels: step 1 merged 2026-11-30 (#697). Step 2a: #723 and #725 merged; UI, ramps, portals next.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
 - Fuel buildings: #690 -> #692, conflicting with develop in substance (see For the local run);
