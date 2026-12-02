@@ -172,6 +172,7 @@ function partsOf(world: SaveParts['world'], supply: SupplyMode = 'simple'): Save
     underground: { dug: [], cuts: [], portals: [] },
     groundLevel: [],
     groundTerrain: [],
+    wear: { degraded: false, unusable: false },
   };
 }
 /**
