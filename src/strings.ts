@@ -516,6 +516,14 @@ const EN = {
     digAtEdge: 'The Drill keeps one tile off the edge of the map',
     /** a Drill drag over a tile dug on another floor, or cut */
     digOtherFloor: 'A tile can be dug on one floor only',
+    /** a ramp whose tiles do not run in one straight line of the ramp's length */
+    rampStraight: 'A ramp runs in a straight line, eight tiles long',
+    /** a ramp that does not start on a room tile */
+    rampStart: 'A ramp starts from a dug room tile',
+    /** a ramp that would leave the floors, or climb more than one */
+    rampRange: 'A ramp climbs one floor, and stays between floor 0 and floor 3',
+    /** a curve, switch or crossing on a ramp tile */
+    rampStraightOnly: 'A ramp takes straight track only',
     /** a Drill drag above floor 0 under ground lower than the cover; `ground` is the level needed */
     digGroundTooLow: (ground: number) =>
       `The ground here has to stand at level ${ground} or higher for this floor`,
