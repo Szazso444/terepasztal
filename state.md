@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-02 (cloud run, afternoon).
+Last updated: 2026-12-02 (cloud run, evening).
 
 ## Lock
 
-cloud run, started 2026-12-02 21:31 UTC
+none
 
 ## Links
 
@@ -59,22 +59,33 @@ cloud run, started 2026-12-02 21:31 UTC
   (closes #727, visible, waits on a render check); the Drill's Ramp mode is #731 (closes #730,
   stacked on #728: drag from a room, Shift for down); glass strengths per floor and open walls
   along ramps are #733 (closes #732, `TunnelGlass.floor`, not yet wired to the Drill's floor).
-  Next: wire `TunnelGlass.floor` to `BuildController.drillFloor` once #728 and #733 are in,
-  trains and track alpha by floor (spec 5, 8), then portals on higher floors.
+  2026-12-02 evening: portals and cuts on floors 1-3 (#735, closes #734): a drag on an upper
+  floor comes out of a flank with cuts stored at that floor's level and a portal; a floor 0 drag
+  refuses a tile cut for another floor; a room a ramp ends on is not back-filled while the ramp
+  stands. Invariant tests for step 2a (#737, closes #736, stacked on #735): seeded sequences of
+  Drill/Ramp/Raise/Lower/back-fill; they found the last two bugs. Next: wire `TunnelGlass.floor`
+  to `BuildController.drillFloor` once #728 and #733 are in, then floor-aware masks and train
+  alpha (spec 5, 6 "Mask", 8), all visible.
 
 ## For the local run
 
 - **#685, #702, #695 and #694 merged** on 2026-12-01 (cloud): the author added `gate:approved`
   to #685 on 11-30 21:38Z, and the three behind it went green after a develop merge.
-- **Save versions:** develop is at v27 (#723). #647 (track wear) was merged up to develop on
-  12-01 evening and now holds v28 `from: 27` (its HU note key moved to 27 too). #692 (fuel) and
-  #711 (landmarks) still need the next free version when they come to merge, with their test's
-  describe and `HU_MIGRATIONS` key moved with them. #693 sits on #647 and may need #647 merged
-  into it.
+- **Save versions:** develop is at v27 (#723). Two pull requests now both claim v28
+  `from: 27`: #647 (track wear) and #692 (fuel, renumbered 12-02 evening: wood-to-coal step,
+  its `describe('v27 to v28')`, the `m.from === 27` fixture and `HU_MIGRATIONS[27]`). Whichever
+  merges second moves to v29 `from: 28` with its test and note. #711 (landmarks) still needs the
+  next free version. #693 sits on #647 and may need #647 merged into it.
+- **Fuel #690 -> #691 -> #692** hold develop since 12-02 evening (one import conflict in
+  `src/sim/build.ts`, then the save renumber above); green locally. Waits on a render check.
 - **#728** (the Drill's floor choice, arrows and `[`/`]`) and **#731** above it (Ramp mode):
   and **#733** (glass per floor) need a render check: pick a floor, dig rooms on floors 1-2 of a tall mountain, lay a ramp up
   and one down (Shift), and look at the glass between ramp tiles.
-- **#663** had develop merged in on 12-02 (aefd082); the stack above it still needs develop merges.
+- **Bridges #663 -> #681** now all hold develop (to #725; #729 not yet): the cloud run of
+  12-02 evening merged each branch into the next, resolving `src/game.ts` (railProfile takes the
+  underground and the deck heights), `src/ui/buildController.ts` (imports) and
+  `src/render/worldRenderer.test.ts` (both describes kept). The top branch passed all src tests
+  (6468), typecheck, lint and format. Ready for the render check, bottom first.
 - Still waiting on a render check: landmarks #708 -> #718 (#708, #709 first; #710 is fixed),
   bridges #663 -> #681 (each needs a develop merge first), fuel #690 -> #692, track wear
   #647 + #693, Maglev #606.
@@ -102,6 +113,8 @@ cloud run, started 2026-12-02 21:31 UTC
 
 ## Bigger developments (for the next summary)
 
+- 2026-12-02 evening: a tunnel on floors 1-3 can come out of a mountain's flank, with a cut and
+  a portal (#735); invariant tests for floors, ramps and portals (#737). No save change.
 - 2026-12-01 evening: save v27 (#723): a tunnel cutting stores its floor. The Drill can dig on
   floors 1-3 in the simulation (#725); nothing on screen until the toolbar gets the choice.
 - 2026-12-01: the nature set grows by climate (#685), night flicker fixed (#702), people are
@@ -120,12 +133,13 @@ cloud run, started 2026-12-02 21:31 UTC
 ## Unfinished themes
 
 - Tunnels: step 1 merged 2026-11-30 (#697). Step 2a: #723, #725 and #729 (ramps) merged; #728
-  (floor choice), #731 (Ramp mode) and #733 (glass) wait on a render; wiring, portals next.
+  (floor choice), #731 (Ramp mode) and #733 (glass) wait on a render; upper portals #735 and
+  invariant tests #737 (see In progress); glass wiring and masks next.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
-- Fuel buildings: #690 -> #692, conflicting with develop in substance (see For the local run);
+- Fuel buildings: #690 -> #692 hold develop, wait on a render check;
   the narrow depot model waits on Codex.
-- Bridges: #661, #662 merged; #663 -> #681 wait on develop merges, then a render check.
+- Bridges: #661, #662 merged; #663 -> #681 hold develop, wait on a render check.
 - Rare landmarks (#529): #708 -> #718, green, waits on a render check; #711 bumps the save.
 - Track wear: #647 + #693, green, waits on a render check; #647 bumps the save.
 - Track lines: Maglev #606 waits on a render check (its art is temporary).
