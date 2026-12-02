@@ -37,7 +37,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 25;
+export const SAVE_VERSION = 27;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -746,6 +746,33 @@ export const MIGRATIONS: Migration[] = [
     note: 'no ground was raised or lowered, and nothing was dug: the ground stays as generated',
     quiet: true,
     run: () => {},
+  },
+  {
+    from: 25,
+    note: 'bridge platforms took a deck height: the bridges of an older save stay automatic',
+    quiet: true,
+    run: (j) => {
+      for (const b of j.buildings ?? []) {
+        if (!Array.isArray(b) || b.length < 4) continue;
+        // the deck is the eighth place of the tuple, after what an older save may have left out
+        if (b.length < 5) b.push(1);
+        if (b.length < 6) b.push(null);
+        if (b.length < 7) b.push(0);
+        b[7] = b[7] ?? null;
+      }
+    },
+  },
+  {
+    from: 26,
+    note: 'cuts took a floor: the cuts of an older save lie at floor 0',
+    quiet: true,
+    run: (j) => {
+      const store: unknown = j.underground;
+      if (!isRecord(store) || !Array.isArray(store.cuts)) return;
+      store.cuts = store.cuts.map((c: unknown) =>
+        Array.isArray(c) && c.length === 2 ? [...c, 0] : c,
+      );
+    },
   },
 ];
 /**
