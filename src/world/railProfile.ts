@@ -34,6 +34,25 @@ type Levels = Elevated;
  */
 export type DeckAt = (x: number, y: number) => number | undefined;
 
+/**
+ * What a profile reads of the ground the Drill opened (`Underground` in src/sim gives it): the rail
+ * level of a tile dug under the ground, undefined for any other, and the rail level of a tile cut open, undefined for any other.
+ */
+export interface BedsUnder {
+  floorAt(x: number, y: number): number | undefined;
+  cutAt(x: number, y: number): number | undefined;
+}
+/** A map the Drill has not been on. */
+const NOTHING_UNDER: BedsUnder = { floorAt: () => undefined, cutAt: () => undefined };
+/** The level of the bed the Drill made on (x, y); undefined on open ground. */
+function drilledLevel(drilled: BedsUnder, x: number, y: number): number | undefined {
+  return drilled.floorAt(x, y) ?? drilled.cutAt(x, y);
+}
+/** The level rail stands at on (x, y): the bed the Drill made there, else the ground. */
+function railGround(map: Levels, drilled: BedsUnder, x: number, y: number): number {
+  return drilledLevel(drilled, x, y) ?? levelAt(map, x, y);
+}
+
 /** Rail height in levels at position `t` along the bed's axis. */
 export function railLevel(bed: RailBed, t: number): number {
   const spans = bed.spans;
@@ -70,12 +89,13 @@ export function climbAxes(links: readonly (readonly [number, number])[]): ('x' |
  * off the bridge (neighbours across its links that stand on the ground), or its highest tile when
  * every neighbour is on a platform too. A stored deck under it comes first. Null when the rails
  * it meets or its stored decks disagree, or the deck would sit below the ground under one of its
- * tiles.
+ * tiles. A tile the Drill made counts at its bed.
  */
 export function supportedDeck(
   map: Levels,
   members: readonly { x: number; y: number; links: readonly (readonly [number, number])[] }[],
   bridgeAt: (x: number, y: number) => boolean,
+  drilled: BedsUnder = NOTHING_UNDER,
   deckAt: DeckAt = () => undefined,
 ): number | null {
   const inside = new Set(members.map((m) => m.y * map.w + m.x)),
@@ -83,7 +103,7 @@ export function supportedDeck(
     stored = new Set<number>();
   let top = 0;
   for (const m of members) {
-    top = Math.max(top, levelAt(map, m.x, m.y));
+    top = Math.max(top, railGround(map, drilled, m.x, m.y));
     const own = deckAt(m.x, m.y);
     if (own !== undefined) stored.add(own);
     for (const link of m.links)
@@ -91,7 +111,7 @@ export function supportedDeck(
         const nx = m.x + DIR_DX[d],
           ny = m.y + DIR_DY[d];
         if (inside.has(ny * map.w + nx) || bridgeAt(nx, ny)) continue;
-        meets.add(levelAt(map, nx, ny));
+        meets.add(railGround(map, drilled, nx, ny));
       }
   }
   if (stored.size > 1 || (!stored.size && meets.size > 1)) return null;
@@ -117,11 +137,16 @@ export function bedFor(bed: RailBed, x: number, y: number): RailBed {
  * and inclines climbs from the level before it to the level after it, easing in and out; a crest
  * or dip inside a run levels out at the tile that turns. Recomputed whole on every track change,
  * so pieces conform to their neighbours as the line is extended.
+ *
+ * A tile the Drill made (`drilled`) stands at its bed, whatever the ground over it does. A dug tile
+ * is flagged `bridge`, the inverse of a deck: the rail runs under the ground, which keeps its shape.
+ * A cut is not, so the relief carves the ground down to the rail.
  */
 export function railProfile(
   map: Levels,
   track: TrackGraph,
   bridgeAt: (x: number, y: number) => boolean = () => false,
+  drilled: BedsUnder = NOTHING_UNDER,
   deckAt: DeckAt = () => undefined,
 ): Map<number, RailBed> {
   const beds = new Map<number, RailBed>(),
@@ -140,21 +165,35 @@ export function railProfile(
       const tiles: [number, number][] = [];
       for (let tx = x, ty = y; axesAt(tx, ty).includes(axis); tx += dx, ty += dy)
         tiles.push([tx, ty]);
-      lineProfile(map, track, tiles, axis, bridgeAt, deckAt, beds);
+      lineProfile(map, track, tiles, axis, bridgeAt, drilled, deckAt, beds);
     }
   }
-  // Curves and switches carried by bridge platforms sit at the deck (supportedDeck).
+  // Curves and switches sit at their bed on a tile the Drill made, and at the deck on bridge
+  // platforms (supportedDeck).
   for (const [k, p] of track.pieces) {
     const x = k % map.w,
       y = Math.floor(k / map.w);
-    if (beds.has(k) || !bridgeAt(x, y)) continue;
+    if (beds.has(k)) continue;
+    const level = drilledLevel(drilled, x, y);
+    if (level !== undefined) {
+      beds.set(k, {
+        axis: 'x',
+        spans: [{ from: x - 2, to: x + 2, a: level, b: level }],
+        bridge: drilled.floorAt(x, y) !== undefined || undefined,
+        flat: true,
+      });
+      continue;
+    }
+    if (!bridgeAt(x, y)) continue;
     const members = (p.unit ? track.unitTiles(p.unit.ax, p.unit.ay) : [{ x, y }]).map((t) => ({
       ...t,
       links: track.get(t.x, t.y)?.links ?? [],
     }));
     const deck =
-      supportedDeck(map, members, bridgeAt, deckAt) ??
-      Math.max(...members.map((t) => Math.max(levelAt(map, t.x, t.y), deckAt(t.x, t.y) ?? 0)));
+      supportedDeck(map, members, bridgeAt, drilled, deckAt) ??
+      Math.max(
+        ...members.map((t) => Math.max(railGround(map, drilled, t.x, t.y), deckAt(t.x, t.y) ?? 0)),
+      );
     beds.set(k, {
       axis: 'x',
       spans: [{ from: x - 2, to: x + 2, a: deck, b: deck }],
@@ -171,6 +210,7 @@ function lineProfile(
   tiles: [number, number][],
   axis: 'x' | 'y',
   bridgeAt: (x: number, y: number) => boolean,
+  drilled: BedsUnder,
   deckAt: DeckAt,
   beds: Map<number, RailBed>,
 ) {
@@ -178,7 +218,8 @@ function lineProfile(
     bridge = tiles.map(([x, y]) => bridgeAt(x, y)),
     // A crossing holds both lines level at its centre, so the two rails meet.
     pinned = tiles.map(([x, y]) => (track.get(x, y)?.links.length ?? 0) > 1),
-    terrain = tiles.map(([x, y]) => levelAt(map, x, y)),
+    // A tile the Drill made counts at its bed, so the line does not climb to the ground over it.
+    terrain = tiles.map(([x, y]) => railGround(map, drilled, x, y)),
     // A deck over water is never below the water's level.
     under = tiles.map(([x, y], i) =>
       map.terrain[y * map.w + x] === Terrain.Water ? terrain[i] : 0,
@@ -200,7 +241,7 @@ function lineProfile(
       bed: RailBed = {
         axis,
         spans: near,
-        bridge: bridge[i] || undefined,
+        bridge: bridge[i] || drilled.floorAt(x, y) !== undefined || undefined,
         flat: close.every((s) => s.a === s.b && s.a === levels[i]),
       },
       other = beds.get(k);
