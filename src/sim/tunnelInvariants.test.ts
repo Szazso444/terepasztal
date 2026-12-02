@@ -300,10 +300,7 @@ describe('tunnel invariants over random sequences of Drill, Ramp, Raise, Lower a
     );
   });
 
-  // FINDING (#736): a Drill on floor 0 whose drag crosses a cut made for another floor (a floor-1
-  // cut, bed 4) leaves portals on floor 0 looking out at it: `kindsOf` calls any cut a cut, but
-  // `leadsOut` says a cut at another bed is no way out. Remove `.fails` when it is fixed.
-  it.fails('every portal faces a cut at its floor or ground at or below it', () => {
+  it('every portal faces a cut at its floor or ground at or below it', () => {
     forAll(gen, holds(portalFaceViolations), opts);
   });
 
