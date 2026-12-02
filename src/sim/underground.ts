@@ -28,6 +28,26 @@ export function floorLevel(n: number): number {
   return n * FLOOR_LEVELS;
 }
 
+/**
+ * Tiles in a ramp's run, both room tiles at its ends included: the start room on floor n, the six
+ * tiles of the ramp, and the end room on the floor above or below. Rail climbs 4 levels over it,
+ * a little over half a level a tile, gentler than the surface's steepest (one level a tile).
+ */
+export const RAMP_LENGTH = 8;
+/** The ramp's own tiles: the run less its two room tiles. */
+export const RAMP_TILES = RAMP_LENGTH - 2;
+/**
+ * How far above the start room the rail is stored on tile `i` of a run (0 is the start room,
+ * RAMP_LENGTH - 1 the end room). Levels are whole numbers, so the half level a tile is stored as
+ * a step every second tile: 0, 1, 1, 2, 2, 3, 3, 4. The six middle tiles are the only dug tiles
+ * whose level is not a multiple of FLOOR_LEVELS, which is how a ramp is known (`Underground.rampAt`);
+ * `railProfile` turns the steps into one smooth grade over the whole run. A ramp down is the same
+ * run below the start room.
+ */
+export function rampRise(i: number): number {
+  return Math.min(FLOOR_LEVELS, Math.ceil(i / 2));
+}
+
 /** The lines the Drill lays inside. Maglev and Hyperloop come later. */
 export const DRILL_LINES: readonly TrackClass[] = ['narrow', 'branch', 'main', 'trunk'];
 /** The age the Drill opens in, as `economy.tier` counts it: the Diesel Age. */
@@ -54,6 +74,8 @@ export interface Portal {
 export interface DigWork {
   /** the rail level the dug tiles and the new portals are at; absent is 0 */
   level?: number;
+  /** a ramp's own level for each tile of `dig`, in its order; absent, every tile is at `level` */
+  levels?: number[];
   /** the tiles it digs; a tile dug already is not among them */
   dig: Tile[];
   /** the tiles it cuts; a tile cut already is not among them */
@@ -505,6 +527,137 @@ export class Underground {
     };
   }
 
+  /**
+   * What the Drill would do with a ramp along `run`: RAMP_LENGTH tiles in a straight line, the first
+   * a room tile (dug at a multiple of FLOOR_LEVELS), `rise` +1 to climb a floor, -1 to go down one.
+   * Its six middle tiles are dug at `rampRise` above or below the start room; the last is the room
+   * of the next floor, dug at its level if it is not already. Whole or nothing: a refusal leaves
+   * every list empty. A tile already dug at the level the ramp gives it is not dug again, one dug
+   * at another level or cut refuses, and so does a tile that touches water, lies on the map's edge,
+   * has something on the surface, or is looked at by a portal. The ground over a tile has to stand
+   * at its bed + TUNNEL_COVER; it is raised for a tile at bed 0 only, as the Drill does at floor 0,
+   * and refuses everywhere else. Priced as the Drill prices a dug tile.
+   */
+  planRamp(
+    map: GameMap,
+    levels: Uint8Array,
+    run: readonly Tile[],
+    rise: number,
+    surfaceFree: (x: number, y: number) => boolean,
+    holdsLevel: (x: number, y: number) => boolean = () => false,
+  ): DigPlan {
+    const nothing = { dig: [], cut: [], raise: [], portals: [], shut: [], stone: 0 };
+    const refused: Tile[] = [];
+    let reason = '';
+    const no = (t: Tile, why: string): DigPlan => {
+      refused.push({ x: t.x, y: t.y });
+      reason ||= why;
+      return { ok: false, cost: {}, reason, ...nothing, refused };
+    };
+    const [a] = run;
+    if (!a || run.length !== RAMP_LENGTH) return no(a ?? { x: 0, y: 0 }, STR.build.rampStraight);
+    const off = run.find((t) => !this.inside(t.x, t.y));
+    if (off) return no(off, STR.build.offMap);
+    const dx = run[1].x - a.x,
+      dy = run[1].y - a.y;
+    if (Math.abs(dx) + Math.abs(dy) !== 1) return no(a, STR.build.rampStraight);
+    const bent = run.find((t, i) => t.x !== a.x + dx * i || t.y !== a.y + dy * i);
+    if (bent) return no(bent, STR.build.rampStraight);
+    const start = this.floorAt(a.x, a.y);
+    if (start === undefined || start % FLOOR_LEVELS) return no(a, STR.build.rampStart);
+    const end = start + rise * FLOOR_LEVELS;
+    if ((rise !== 1 && rise !== -1) || end < 0 || end > floorLevel(MAX_FLOOR))
+      return no(a, STR.build.rampRange);
+
+    const bed = (i: number) => start + rise * rampRise(i);
+    const at = (t: Tile) => t.y * this.w + t.x;
+    // a tile belongs to one ramp at most: the six middle tiles are fresh ground, and only the end
+    // room may stand already, at the floor's level; a cut is never dug over
+    for (const [i, t] of run.entries()) {
+      if (!i) continue;
+      const own = i < RAMP_LENGTH - 1;
+      if (
+        this.isCut(t.x, t.y) ||
+        (this.isDug(t.x, t.y) && (own || this.floorAt(t.x, t.y) !== bed(i)))
+      )
+        return no(t, STR.build.digOtherFloor);
+    }
+    const dig: Tile[] = [],
+      level: number[] = [],
+      low: Tile[] = [];
+    for (const [i, t] of run.entries()) {
+      if (!i || this.isDug(t.x, t.y)) continue;
+      if (this.onEdge(t)) return no(t, STR.build.digAtEdge);
+      if (touchesWater(map, t.x, t.y)) return no(t, STR.build.digBesideWater);
+      if (!surfaceFree(t.x, t.y) || this.fronted(t.x, t.y)) return no(t, STR.build.occupied);
+      dig.push(t);
+      level.push(bed(i));
+    }
+    // the ground over each: raised at bed 0 as the Drill raises it, and refused wherever above
+    for (const [j, t] of dig.entries()) {
+      if (levels[at(t)] >= level[j] + TUNNEL_COVER) continue;
+      if (level[j]) return no(t, STR.build.digGroundTooLow(level[j] + TUNNEL_COVER));
+      low.push(t);
+    }
+    const held = new Set(this.list.map(frontOf).map(at));
+    const taken = (x: number, y: number) =>
+      this.isCut(x, y) || held.has(y * this.w + x) || !surfaceFree(x, y);
+    const stays = (x: number, y: number) => taken(x, y) || holdsLevel(x, y);
+    const { moved, refused: stopped } = raiseToCover(map, levels, low, stays);
+    if (stopped.length) {
+      const [{ x, y }] = stopped;
+      const why =
+        map.terrain[y * this.w + x] === Terrain.Water
+          ? STR.build.groundMovesWater
+          : taken(x, y)
+            ? STR.build.occupied
+            : holdsLevel(x, y)
+              ? STR.build.groundBesideLevel
+              : STR.build.groundLimit;
+      return no({ x, y }, why);
+    }
+    let steps = 0;
+    for (const m of moved) steps += m.to - levels[m.y * this.w + m.x];
+    const money = rules.drillCost * dig.length + rules.groundCost * steps;
+    return {
+      ok: true,
+      cost: { money },
+      level: start,
+      levels: level,
+      dig,
+      cut: [],
+      raise: moved,
+      portals: [],
+      shut: [],
+      stone: rules.drillStone * dig.length,
+      refused: [],
+    };
+  }
+
+  /**
+   * The ramp that tile (x, y) belongs to, or undefined: its six own tiles, in order from the
+   * start room, and the two room tiles. A ramp is a run of RAMP_LENGTH tiles, dug at a room's level
+   * at both ends and at `rampRise` steps between; nothing is stored for it, so it is read from the
+   * levels. Only the middle tiles belong to it: a room tile is also another room's.
+   */
+  rampAt(x: number, y: number): { from: Tile; to: Tile; tiles: Tile[] } | undefined {
+    const here = this.floorAt(x, y);
+    if (here === undefined || here % FLOOR_LEVELS === 0) return undefined;
+    for (let d = 0; d < FACES.length; d++)
+      for (let j = 1; j < RAMP_LENGTH - 1; j++) {
+        const run = Array.from({ length: RAMP_LENGTH }, (_, i) => ({
+          x: x + DIR_DX[d] * (i - j),
+          y: y + DIR_DY[d] * (i - j),
+        }));
+        const start = this.floorAt(run[0].x, run[0].y);
+        if (start === undefined || start % FLOOR_LEVELS) continue;
+        for (const rise of [1, -1])
+          if (run.every((t, i) => this.floorAt(t.x, t.y) === start + rise * rampRise(i)))
+            return { from: run[0], to: run[RAMP_LENGTH - 1], tiles: run.slice(1, -1) };
+      }
+    return undefined;
+  }
+
   private onEdge(t: Tile) {
     return !t.x || !t.y || t.x === this.w - 1 || t.y === this.h - 1;
   }
@@ -512,7 +665,7 @@ export class Underground {
   /** Write what a dig makes; the ground under it is `Builder.setGround`'s. */
   apply(work: DigWork) {
     for (const p of work.shut) this.removePortal(p);
-    for (const t of work.dig) this.dig(t.x, t.y, work.level ?? 0);
+    work.dig.forEach((t, i) => this.dig(t.x, t.y, work.levels?.[i] ?? work.level ?? 0));
     for (const t of work.cut) this.cut(t.x, t.y);
     for (const p of work.portals) this.addPortal(p);
   }
