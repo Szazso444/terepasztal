@@ -17,7 +17,15 @@ import { Economy } from '../sim/economy';
 import { rules, DEFAULT_RULES } from '../sim/rules';
 import { STR } from '../strings';
 import { layRun, planRun } from './autoCrossing';
-import { TURN_AFTER, elbowPath, lineTiles, setOffAxis, turnPath, type RunTile } from './dragPath';
+import {
+  TURN_AFTER,
+  elbowPath,
+  lineTiles,
+  rampDir,
+  setOffAxis,
+  turnPath,
+  type RunTile,
+} from './dragPath';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 beforeEach(() => Object.assign(rules, DEFAULT_RULES));
@@ -229,5 +237,20 @@ describe('a turning run laid', () => {
       layRun(builder, plan);
       for (let y = 2; y <= 14; y++) expect(track.get(12, y)).toMatchObject({ kind: 'straight' });
     }
+  });
+});
+
+describe('rampDir', () => {
+  const a = { x: 10, y: 10 };
+  it('follows the dominant axis of the drag', () => {
+    expect(rampDir(a, { x: 14, y: 11 })).toBe(Dir.E);
+    expect(rampDir(a, { x: 6, y: 9 })).toBe(Dir.W);
+    expect(rampDir(a, { x: 11, y: 15 })).toBe(Dir.S);
+    expect(rampDir(a, { x: 9, y: 4 })).toBe(Dir.N);
+  });
+  it('takes the x axis on a tie and has none before the cursor leaves the tile', () => {
+    expect(rampDir(a, { x: 12, y: 12 })).toBe(Dir.E);
+    expect(rampDir(a, { x: 8, y: 8 })).toBe(Dir.W);
+    expect(rampDir(a, a)).toBeNull();
   });
 });

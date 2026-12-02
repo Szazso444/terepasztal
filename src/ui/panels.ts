@@ -796,6 +796,11 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     season,
   };
   toolbar.onFloor = (dir) => d.build.stepDrillFloor(dir);
+  toolbar.onRampMode = (on) => d.build.setRampMode(on);
+  d.build.onRampMode = (on) => {
+    toolbar.bar.rampMode = on;
+    toolbar.refresh();
+  };
   d.build.onDrillFloor = (f) => {
     toolbar.bar.drillFloor = f;
     toolbar.refresh();

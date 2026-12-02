@@ -409,6 +409,10 @@ export const HU: Strings = {
     digBesideWater: 'Vizet érintő föld nem ásható ki',
     digAtEdge: 'A fúró egy csempényire marad a térkép szélétől',
     digOtherFloor: 'Egy csempe csak egy szinten ásható ki',
+    rampStraight: 'A rámpa egyenes, nyolc csempe hosszú',
+    rampStart: 'A rámpa egy kiásott terem csempéjéről indul',
+    rampRange: 'A rámpa egy szintet emelkedik, a 0. és a 3. szint között',
+    rampStraightOnly: 'A rámpán csak egyenes sín fekszik',
     digGroundTooLow: (ground: number) =>
       `Ehhez a szinthez a földnek itt legalább ${ground} magasan kell állnia`,
     digPlan: (dug: number, cut: number, raised: number, portals: number, cost: string) =>
@@ -562,11 +566,17 @@ export const HU: Strings = {
     upgradeCost: 'a különbözet',
     drill: 'Fúró',
     drillHint:
-      'Tengerszinten vájja a hegyet, és amíg be van kapcsolva, minden hegy üveggé válik. A sínes eszközök ilyenkor a kiásott csempékre és a bevágásokba fektetnek. A kapuk maguktól készülnek ott, ahol a vonal kibukkan.',
+      'Termeket vájt a hegybe a [ és ] billentyűvel választott szinten, és amíg be van kapcsolva, minden hegy üveggé válik. Rámpa módja utat vág a szintek között. A sínes eszközök ilyenkor a kiásott csempékre és a bevágásokba fektetnek. A kapuk maguktól készülnek ott, ahol a vonal kibukkan.',
     drillCost: 'csempénként',
     drillFloor: (n: number) => `${n}. szint`,
     drillFloorLower: 'Alacsonyabb szint',
     drillFloorRaise: 'Magasabb szint',
+    drillRooms: 'Termek',
+    drillRamp: 'Rámpa',
+    drillRoomsTip: 'Termeket vág a választott szinten',
+    drillRampTip: 'Rámpát vág egy teremtől a fölötte vagy alatta lévő szintre',
+    drillRampHint:
+      'Nyomd le egy teremnél, és húzd abba az irányba, amerre a rámpa fut: egy szintet emelkedik. Shifttel egy szintet süllyed.',
     raise: 'Emelés',
     lower: 'Süllyesztés',
     raiseHint:

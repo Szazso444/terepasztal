@@ -1,7 +1,7 @@
 import type { ReclassDir } from '../world/reclass';
 import { ReclassStroke } from './reclassStroke';
 import { layRun, planRun, type RunPlan, type RunStep } from './autoCrossing';
-import { elbowPath, lineTiles, setOffAxis, turnPath } from './dragPath';
+import { elbowPath, lineTiles, rampDir, setOffAxis, turnPath } from './dragPath';
 import type { Sprite } from 'pixi.js';
 import type { Input } from '../engine/input';
 import { itemKey, footprintOf, isUnitKind, type TrackItem } from '../world/track';
@@ -178,6 +178,9 @@ export class BuildController {
   /** the Drill's floor, 0 to `MAX_FLOOR`: a tool setting, not saved ([ lowers, ] raises) */
   drillFloor = 0;
   onDrillFloor: ((floor: number) => void) | null = null;
+  /** the Drill digs a ramp instead of rooms: a tool setting, not saved, off when the Drill is chosen */
+  rampMode = false;
+  onRampMode: ((on: boolean) => void) | null = null;
   private digAge = 0;
   private digStatus = '';
   /** the counted tiles of the label's breakdown, kept from frame to frame */
@@ -206,6 +209,7 @@ export class BuildController {
     this.dragStart = null;
     this.groundSeen = '';
     this.digSeen = '';
+    if (t.kind === 'drill' && this.rampMode) this.setRampMode(false);
     this.followDrill(t);
     this.clearGhost();
     this.dropPlacing();
@@ -220,6 +224,17 @@ export class BuildController {
     this.drillFloor = f;
     this.digSeen = '';
     this.onDrillFloor?.(f);
+  }
+
+  /** Switch the Drill between rooms and ramps. */
+  setRampMode(on: boolean) {
+    if (on === this.rampMode) return;
+    this.rampMode = on;
+    this.dragStart = null;
+    this.digSeen = '';
+    this.endDigLook();
+    this.status('');
+    this.onRampMode?.(on);
   }
 
   /** The Drill goes on with its tool and off with any tool it does not stay on for. */
@@ -962,6 +977,10 @@ export class BuildController {
       this.dragStart = inMap ? { x: t.x, y: t.y } : null;
       this.dragAxis = null;
     }
+    if (this.rampMode) {
+      this.updateRamp(t, inMap);
+      return;
+    }
     if (this.dragStart && inp.buttons.has(0)) {
       this.lookAtDig(this.digPath(this.dragStart, t));
       return;
@@ -982,6 +1001,42 @@ export class BuildController {
       return;
     }
     this.lookAtDig([t]);
+  }
+
+  /**
+   * The Drill's Ramp mode: press on a room tile and drag along the way the ramp runs (the dominant
+   * axis of the drag, `rampDir`); it goes up a floor, or down one with Shift held. The ghost shows
+   * `Builder.checkRamp`'s run and the release hands it to `Builder.ramp`.
+   */
+  private updateRamp(t: Tile, inMap: boolean) {
+    const inp = this.input,
+      from = this.dragStart;
+    const dir = from ? rampDir(from, this.roadEnd(t)) : null,
+      rise = inp.keys.has('ShiftLeft') || inp.keys.has('ShiftRight') ? -1 : 1;
+    if (from && dir !== null && inp.buttons.has(0)) {
+      const seen = `ramp ${from.x},${from.y} ${dir} ${rise}`;
+      if (seen !== this.digSeen || ++this.digAge >= GROUND_LOOK_FRAMES) {
+        this.digSeen = seen;
+        this.digAge = 0;
+        const plan = this.builder.checkRamp(from, dir, rise);
+        this.judgeDig(plan);
+        this.showGhosts(this.digMarks, true);
+        for (const [i, m] of this.digMarks.entries()) this.lineGhosts[i].tint = m.tint ?? 0xffffff;
+        this.world.setGlass(true, [...plan.dig, ...plan.cut]);
+      } else for (let i = 0; i < this.digMarks.length; i++) this.lineGhosts[i].visible = true;
+      this.status(this.digStatus);
+      return;
+    }
+    if (from && inp.buttonReleased.has(0)) {
+      this.dragStart = null;
+      this.endDigLook();
+      if (dir !== null) this.act(() => this.builder.ramp(from, dir, rise));
+      return;
+    }
+    // the button is up, or still on the first tile: nothing to show
+    if (!inp.buttons.has(0)) this.dragStart = null;
+    this.endDigLook();
+    this.status(inMap && !this.dragStart ? STR.toolbar.drillRampHint : '');
   }
 
   /** The drag from `a` with the cursor on `t`: its axis is set as a track run's is. */
