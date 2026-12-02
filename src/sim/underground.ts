@@ -447,11 +447,11 @@ export class Underground {
     }
     if (refused.length) return { ok: false, cost: {}, reason, ...nothing, refused };
 
-    // one floor to a tile: a tile dug at another level, or a cut, is not dug over
+    // one floor to a tile: a tile dug or cut at another level is not dug over
     for (const t of drag)
       if (
         (this.isDug(t.x, t.y) && this.floorAt(t.x, t.y) !== level) ||
-        (level && this.isCut(t.x, t.y))
+        (this.isCut(t.x, t.y) && this.cutAt(t.x, t.y) !== level)
       )
         refuse(t, STR.build.digOtherFloor);
     if (refused.length) return { ok: false, cost: {}, reason, ...nothing, refused };
