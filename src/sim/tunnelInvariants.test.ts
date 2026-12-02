@@ -304,11 +304,7 @@ describe('tunnel invariants over random sequences of Drill, Ramp, Raise, Lower a
     forAll(gen, holds(portalFaceViolations), opts);
   });
 
-  // FINDING (#736): `Builder.fillDug` takes a ramp whole when asked for one of its six own tiles,
-  // but a back-fill of a ramp's end room (no track on it) takes that room alone and leaves the six
-  // ramp tiles with one room: a stub, no longer a ramp (`rampAt` is undefined). Spec section 4
-  // says no stub is left. Remove `.fails` when it is fixed.
-  it.fails('a back-fill leaves no stub of a ramp', () => {
+  it('a back-fill leaves no stub of a ramp', () => {
     forAll(gen, holds(stubViolations), opts);
   });
 
