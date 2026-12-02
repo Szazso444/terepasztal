@@ -1857,7 +1857,8 @@ export class Builder {
   }
   /**
    * What a back-fill of (x, y) gives back, in money; null where `fillDug` would do nothing. A ramp
-   * tile gives back the whole ramp's, and is null while any tile of the ramp has track on it.
+   * tile gives back the whole ramp's, and is null while any tile of the ramp has track on it. A
+   * room tile a ramp ends on is null while the ramp stands.
    */
   fillRefund(x: number, y: number): number | null {
     const { underground: under } = this;
@@ -1865,6 +1866,8 @@ export class Builder {
       return null;
     const ramp = under.rampAt(x, y);
     if (ramp && ramp.tiles.some((t) => this.track.has(t.x, t.y))) return null;
+    // a room a ramp ends on stays while the ramp does: filling it would leave the ramp a stub
+    if (under.rampsEndingAt(x, y).length) return null;
     const price = {
       money: (ramp ? ramp.tiles : [{ x, y }]).reduce(
         (sum, t) => sum + rules.drillCost + rules.portalCost * under.portalsOf(t.x, t.y).length,
