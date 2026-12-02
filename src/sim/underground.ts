@@ -334,12 +334,14 @@ export class Underground {
 
   /**
    * Whether a line on the floor at `level` comes out at `t`: the ground stands at the bed or lower
-   * and nothing is dug there, or it is a cut, at that bed above floor 0.
+   * and nothing is dug there, or it is a cut at that bed: a cut made for another floor is no way out.
    */
   private leadsOut(t: Tile, levels: Uint8Array, level: number): boolean {
     if (!this.inside(t.x, t.y)) return false;
-    const cut = level ? this.cutAt(t.x, t.y) === level : this.isCut(t.x, t.y);
-    return cut || (levels[t.y * this.w + t.x] <= level && !this.isDug(t.x, t.y));
+    return (
+      this.cutAt(t.x, t.y) === level ||
+      (levels[t.y * this.w + t.x] <= level && !this.isDug(t.x, t.y))
+    );
   }
 
   /**

@@ -1560,6 +1560,20 @@ describe('the dig plan', () => {
         expect(p.portals.map((q) => [q.x, q.floor])).toEqual([[9, FOOT]]);
       });
 
+      it('does not let a floor 0 drag leave through a cut made for an upper floor', () => {
+        const w = steep(() => 10);
+        w.under.cut(7, MID, FOOT);
+        const p = w.under.plan(
+          w.map,
+          tileLevels(w.map),
+          row(MID, 8, 12),
+          () => true,
+          () => true,
+        );
+        expect(p.ok).toBe(true);
+        expect(p.portals).toEqual([]);
+      });
+
       it('makes the same portal for a drag that runs the other way', () => {
         const w = flank();
         const a = w.builder.checkDig(row(MID, 7, 14), 1),
