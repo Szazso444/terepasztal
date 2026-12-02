@@ -106,7 +106,8 @@ export class Glows {
         s.destroy();
         this.stationGlows.delete(id);
       }
-    const seenT = new Set<number>();
+    const seenT = new Set<number>(),
+      inside = insideAt.get(this.layer);
     for (const t of trains) {
       const pose = t.poses[0];
       if (!pose) continue;
@@ -150,7 +151,7 @@ export class Glows {
         s.position.set(Math.round(w.x), Math.round(w.y - spot.up + this.railDz(spot.x, spot.y)));
         s.scale.set(spot.size);
         s.alpha = night * 0.9 * spot.front;
-        s.visible = night > 0.02 && spot.front > 0;
+        s.visible = night > 0.02 && spot.front > 0 && !inside?.(spot.x, spot.y);
       });
     }
     for (const [id, glows] of this.trainGlows)
@@ -166,6 +167,11 @@ export class Glows {
  * on the surface of its tile, and stays where it is until this changes.
  */
 export const surfaceVersions = new WeakMap<Container, () => number>();
+/**
+ * Is a point of a train under a mountain, where nothing of it shows, by the layer its smoke, its
+ * glow or its light would stand in (`TunnelPortals.inside`)? A layer without one has no tunnels.
+ */
+export const insideAt = new WeakMap<Container, (x: number, y: number) => boolean>();
 
 /** A lit tile: where it is and how bright its light is. */
 interface Lit {
@@ -298,10 +304,11 @@ export class GroundLights {
   }
   /** Each train lights the tile in front of it, over what the stations light there. */
   private trainLights(trains: Train[], night: number) {
-    const lit = new Map<number, Lit>();
+    const lit = new Map<number, Lit>(),
+      inside = insideAt.get(this.layer);
     for (const t of trains) {
       const at = headTile(t);
-      if (!at || !this.inBounds(at.x, at.y)) continue;
+      if (!at || !this.inBounds(at.x, at.y) || inside?.(at.x, at.y)) continue;
       const key = tileKey(at.x, at.y);
       const l = lit.get(key) ?? this.stationLit.get(key);
       const alpha = l ? Math.min(1, l.alpha + 0.4 * night) : 0.75 * night;
@@ -368,12 +375,52 @@ function seeTrains(seen: number[], trains: Train[]) {
   return true;
 }
 
-/** Screen-space rain streaks; density follows the weather intensity. */
+/** The slant the rain streak is drawn with: across over down. */
+const STREAK_SLANT = -3 / 9;
+/**
+ * A falling drop's speed in screen px a second at wind strength `s`, `across` being the wind's
+ * direction over the screen, -1..1: straight down in a calm, slanting further and falling harder
+ * as it blows.
+ */
+export function rainVelocity(s: number, across: number) {
+  return { vx: across * s * 620, vy: 620 * (1 + 0.35 * s) };
+}
+/** The rotation that takes the drawn streak to the direction a drop falls in. */
+export function streakRotation(vx: number, vy: number) {
+  return Math.atan2(STREAK_SLANT, 1) - Math.atan2(vx, vy);
+}
+
+/**
+ * Screen-space rain streaks, slanted by the wind; density follows the weather intensity. The mask
+ * keeps them to the map: none falls on the dark outside it.
+ */
 export class Rain {
   readonly root = new Container();
-  private drops: { s: Sprite; vx: number; vy: number }[] = [];
-  constructor(private readonly atlas: AtlasRegistry) {}
-  update(dt: number, intensity: number, w: number, h: number) {
+  private drops: { s: Sprite; pace: number }[] = [];
+  private readonly clip = new Graphics();
+  private corners: { x: number; y: number }[] = [];
+  constructor(private readonly atlas: AtlasRegistry) {
+    this.root.addChild(this.clip);
+    this.root.mask = this.clip;
+  }
+  /** The map's size in tiles: its edge is where the rain stops. */
+  setWorld(w: number, h: number) {
+    const b = 0.5;
+    this.corners = [
+      tileToWorld(-b, -b),
+      tileToWorld(w - 1 + b, -b),
+      tileToWorld(w - 1 + b, h - 1 + b),
+      tileToWorld(-b, h - 1 + b),
+    ];
+  }
+  update(
+    dt: number,
+    intensity: number,
+    w: number,
+    h: number,
+    wind: { strength: number; dir: { x: number } },
+    view: { x: number; y: number; zoom: number },
+  ) {
     const want = Math.round(intensity * 260);
     while (this.drops.length < want) {
       const f = this.atlas.get('fx/rain');
@@ -382,20 +429,46 @@ export class Rain {
       s.position.set(Math.random() * (w + 200) - 100, Math.random() * h);
       s.scale.set(1 + Math.random() * 0.6);
       this.root.addChild(s);
-      this.drops.push({ s, vx: -140 - Math.random() * 60, vy: 560 + Math.random() * 220 });
+      this.drops.push({ s, pace: 0.85 + Math.random() * 0.3 });
     }
     while (this.drops.length > want) this.drops.pop()!.s.destroy();
     this.root.visible = this.drops.length > 0;
     this.root.alpha = Math.min(0.7, intensity * 0.8);
+    if (!this.drops.length) return;
+    const { vx, vy } = rainVelocity(wind.strength, wind.dir.x),
+      rotation = streakRotation(vx, vy),
+      // how far a drop drifts across on its way down, so that the screen fills up to its edges
+      drift = (vx / vy) * h;
     for (const d of this.drops) {
-      d.s.x += d.vx * dt;
-      d.s.y += d.vy * dt;
-      if (d.s.y > h + 12 || d.s.x < -20) {
-        d.s.x = Math.random() * (w + 240) - 60;
+      d.s.x += vx * d.pace * dt;
+      d.s.y += vy * d.pace * dt;
+      d.s.rotation = rotation;
+      if (d.s.y > h + 12 || d.s.x < -40 - Math.abs(drift) || d.s.x > w + 40 + Math.abs(drift)) {
+        d.s.x = Math.random() * (w + Math.abs(drift)) - Math.max(0, drift);
         d.s.y = -12 - Math.random() * 40;
       }
     }
+    this.clip.clear();
+    if (this.corners.length)
+      this.clip
+        .poly(
+          this.corners.flatMap((p) => [
+            (p.x - view.x) * view.zoom + w / 2,
+            (p.y - view.y) * view.zoom + h / 2,
+          ]),
+        )
+        .fill(0xffffff);
   }
+}
+
+/** World px a second the strongest wind carries fog. */
+const FOG_WIND = 46;
+/** Whole tiles from (`x0`, `y0`) up to but not including (`x1`, `y1`). */
+export interface TileRect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
 }
 
 /** Drifting fog patches in world space around the camera plus a light screen haze. */
@@ -409,19 +482,21 @@ export class Fog {
     this.patches.addChild(this.clip);
     this.patches.mask = this.clip;
   }
-  /** Clip fog to the map plus its void ring so patches never float over the page background. */
-  setWorld(w: number, h: number, border: number) {
-    const b = border + 0.5;
-    const pts = [
-      tileToWorld(-b, -b),
-      tileToWorld(w - 1 + b, -b),
-      tileToWorld(w - 1 + b, h - 1 + b),
-      tileToWorld(-b, h - 1 + b),
-    ];
-    this.clip
-      .clear()
-      .poly(pts.flatMap((p) => [p.x, p.y]))
-      .fill(0xffffff);
+  /**
+   * Clip fog to the map plus its void ring, and to the tiles of `reach`, the edge strip in view, so
+   * patches never float over the page background.
+   */
+  setWorld(w: number, h: number, border: number, reach: readonly TileRect[] = []) {
+    const shape = (r: TileRect) =>
+      [
+        tileToWorld(r.x0 - 0.5, r.y0 - 0.5),
+        tileToWorld(r.x1 - 0.5, r.y0 - 0.5),
+        tileToWorld(r.x1 - 0.5, r.y1 - 0.5),
+        tileToWorld(r.x0 - 0.5, r.y1 - 0.5),
+      ].flatMap((p) => [p.x, p.y]);
+    this.clip.clear();
+    const map = { x0: -border, y0: -border, x1: w + border, y1: h + border };
+    for (const r of [map, ...reach]) this.clip.poly(shape(r)).fill(0xffffff);
   }
   update(
     dt: number,
@@ -429,6 +504,7 @@ export class Fog {
     view: { x: number; y: number; w: number; h: number },
     screenW: number,
     screenH: number,
+    wind: { strength: number; dir: { x: number; y: number } },
   ) {
     const want = intensity > 0.02 ? 18 : 0;
     while (this.items.length < want) {
@@ -450,8 +526,11 @@ export class Fog {
     this.patches.visible = this.items.length > 0;
     this.patches.alpha = Math.min(1, intensity) * 0.6;
     for (const it of this.items) {
-      it.ox = (it.ox + (it.vx * dt) / Math.max(1, view.w)) % 1;
-      it.oy = (it.oy + (it.vy * dt) / Math.max(1, view.h)) % 1;
+      // it drifts on the air as it always has, and the wind carries it along
+      const vx = it.vx + wind.dir.x * wind.strength * FOG_WIND,
+        vy = it.vy + wind.dir.y * wind.strength * FOG_WIND;
+      it.ox = (it.ox + (vx * dt) / Math.max(1, view.w) + 1) % 1;
+      it.oy = (it.oy + (vy * dt) / Math.max(1, view.h) + 1) % 1;
       it.phase += dt * 0.4;
       it.s.position.set(view.x + it.ox * view.w, view.y + it.oy * view.h + Math.sin(it.phase) * 8);
     }
@@ -481,6 +560,7 @@ export class Smoke {
     private readonly railDz: (x: number, y: number) => number = () => 0,
   ) {}
   update(trains: Train[], dt: number, enabled: boolean) {
+    const inside = insideAt.get(this.layer);
     if (enabled)
       for (const t of trains) {
         if (!t.hasSteam || t.state !== 'moving' || t.speed < 0.05) continue;
@@ -501,6 +581,7 @@ export class Smoke {
             cy = seg.y + Math.sin(nose) * outlet.along;
             up = outlet.up;
           }
+          if (inside?.(cx, cy)) continue;
           const w = tileToWorld(cx, cy);
           const f = this.atlas.get(`fx/smoke_${Math.floor(Math.random() * 3)}`);
           const s = new Sprite(f.texture);
