@@ -711,6 +711,8 @@ export class BuildBar {
   drilling = false;
   /** the Drill's floor, 0-based (`BuildController.drillFloor`) */
   drillFloor = 0;
+  /** the Drill digs a ramp (`BuildController.rampMode`) */
+  rampMode = false;
   /** the build controller's line (`setStatus`) */
   status = '';
   editor = false;

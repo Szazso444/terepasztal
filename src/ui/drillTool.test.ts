@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sprite } from 'pixi.js';
+import { Dir } from '../engine/iso';
 import { Builder } from '../sim/build';
 import { SUPPLY_KINDS } from '../sim/catenary';
 import { Economy } from '../sim/economy';
@@ -47,6 +48,7 @@ function harness(o: { store?: boolean } = {}) {
   const builder = new Builder(map, regions, new TrackGraph(W, W), economy, stores);
   const input = {
     wasPressed: () => false,
+    keys: new Set<string>(),
     clicks: [] as { button: number }[],
     buttons: new Set<number>(),
     buttonPressed: new Set<number>(),
@@ -106,7 +108,18 @@ function harness(o: { store?: boolean } = {}) {
     sprites
       .filter((s) => s.visible && frames.get(s)!.startsWith('terrain/'))
       .map((s) => ({ at: `${s.position.x},${s.position.y}`, frame: frames.get(s)!, tint: s.tint }));
-  return { b, builder, under: builder.underground, economy, frame, drag, marks, status, glass };
+  return {
+    b,
+    builder,
+    input,
+    under: builder.underground,
+    economy,
+    frame,
+    drag,
+    marks,
+    status,
+    glass,
+  };
 }
 
 /** Stores with none in them: nothing takes stone in. */
@@ -488,5 +501,77 @@ describe('back-fill', () => {
     h.b.setTool({ kind: 'remove' });
     h.frame({ x: 19, y: MID }, { click: 0 });
     expect(h.under.isCut(19, MID)).toBe(false);
+  });
+});
+
+describe('the Drill in Ramp mode', () => {
+  const tunnel = () => {
+    const h = harness();
+    h.b.setTool({ kind: 'drill' });
+    return h;
+  };
+
+  it('is off when the Drill is chosen, and goes back to Rooms when it is chosen again', () => {
+    const h = tunnel();
+    expect(h.b.rampMode).toBe(false);
+    h.b.setRampMode(true);
+    expect(h.b.rampMode).toBe(true);
+    h.b.setTool({ kind: 'none' });
+    h.b.setTool({ kind: 'drill' });
+    expect(h.b.rampMode).toBe(false);
+  });
+
+  it('asks the plan for a ramp along the dominant axis, and hands the release to the builder', () => {
+    const h = tunnel();
+    const check = vi.spyOn(h.builder, 'checkRamp');
+    const ramp = vi.spyOn(h.builder, 'ramp');
+    const dig = vi.spyOn(h.builder, 'dig');
+    h.b.setRampMode(true);
+    h.frame({ x: 21, y: MID }, { press: true });
+    h.frame({ x: 24, y: MID + 1 });
+    expect(check).toHaveBeenLastCalledWith({ x: 21, y: MID }, Dir.E, 1);
+    expect(h.marks().length).toBeGreaterThan(0);
+    h.frame({ x: 24, y: MID + 1 }, { release: true });
+    expect(ramp).toHaveBeenCalledTimes(1);
+    expect(ramp).toHaveBeenCalledWith({ x: 21, y: MID }, Dir.E, 1);
+    expect(dig).not.toHaveBeenCalled();
+  });
+
+  it('goes down with Shift held, and digs nothing from a press that never left its tile', () => {
+    const h = tunnel();
+    const ramp = vi.spyOn(h.builder, 'ramp');
+    h.b.setRampMode(true);
+    h.input.keys.add('ShiftLeft');
+    h.drag({ x: 21, y: MID }, { x: 21, y: MID - 4 });
+    expect(ramp).toHaveBeenLastCalledWith({ x: 21, y: MID }, Dir.N, -1);
+    ramp.mockClear();
+    h.drag({ x: 21, y: MID }, { x: 21, y: MID });
+    expect(ramp).not.toHaveBeenCalled();
+  });
+
+  it('digs the ramp for real from a room', () => {
+    const h = tunnel();
+    // a mountain tall enough to cover the run: peak 16
+    for (let i = 0; i < W * W; i++)
+      h.builder.map.groundLevel![i] = Math.max(
+        0,
+        16 - Math.max(Math.abs((i % W) - MID), Math.abs(Math.floor(i / W) - MID)),
+      );
+    h.under.dig(21, MID, 0);
+    const money = h.economy.money;
+    h.b.setRampMode(true);
+    h.drag({ x: 21, y: MID }, { x: 26, y: MID });
+    expect(h.under.isDug(24, MID)).toBe(true);
+    expect(h.economy.money).toBeLessThan(money);
+  });
+
+  it('shows a refused run in red with the reason', () => {
+    const h = tunnel();
+    h.b.setRampMode(true);
+    // no room under the press: the plan refuses
+    h.frame({ x: 21, y: MID }, { press: true });
+    h.frame({ x: 25, y: MID });
+    expect(h.marks().some((m) => m.frame === 'terrain/ghost_bad')).toBe(true);
+    expect(h.status.at(-1)).toContain(h.builder.checkRamp({ x: 21, y: MID }, Dir.E, 1).reason!);
   });
 });

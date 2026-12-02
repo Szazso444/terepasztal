@@ -566,11 +566,17 @@ export const HU: Strings = {
     upgradeCost: 'a különbözet',
     drill: 'Fúró',
     drillHint:
-      'Tengerszinten vájja a hegyet, és amíg be van kapcsolva, minden hegy üveggé válik. A sínes eszközök ilyenkor a kiásott csempékre és a bevágásokba fektetnek. A kapuk maguktól készülnek ott, ahol a vonal kibukkan.',
+      'Termeket vájt a hegybe a [ és ] billentyűvel választott szinten, és amíg be van kapcsolva, minden hegy üveggé válik. Rámpa módja utat vág a szintek között. A sínes eszközök ilyenkor a kiásott csempékre és a bevágásokba fektetnek. A kapuk maguktól készülnek ott, ahol a vonal kibukkan.',
     drillCost: 'csempénként',
     drillFloor: (n: number) => `${n}. szint`,
     drillFloorLower: 'Alacsonyabb szint',
     drillFloorRaise: 'Magasabb szint',
+    drillRooms: 'Termek',
+    drillRamp: 'Rámpa',
+    drillRoomsTip: 'Termeket vág a választott szinten',
+    drillRampTip: 'Rámpát vág egy teremtől a fölötte vagy alatta lévő szintre',
+    drillRampHint:
+      'Nyomd le egy teremnél, és húzd abba az irányba, amerre a rámpa fut: egy szintet emelkedik. Shifttel egy szintet süllyed.',
     raise: 'Emelés',
     lower: 'Süllyesztés',
     raiseHint:

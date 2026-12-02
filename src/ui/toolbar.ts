@@ -80,6 +80,8 @@ export class Toolbar {
   onHover: ((item: ToolItem | null) => void) | null = null;
   /** the Drill's floor arrows */
   onFloor: ((dir: 1 | -1) => void) | null = null;
+  /** the Drill's mode buttons: true for Ramp, false for Rooms */
+  onRampMode: ((on: boolean) => void) | null = null;
 
   constructor(
     onSelect: (t: Tool) => void,
@@ -183,7 +185,7 @@ export class Toolbar {
     const bar = this.bar;
     for (const [id, b] of this.catButtons) b.classList.toggle('active', id === bar.open);
     this.removeBtn.classList.toggle('active', bar.active.kind === 'remove');
-    const laid = `${bar.open}|${bar.openGroup()}|${bar.active.kind === 'drill' ? bar.drillFloor : ''}`;
+    const laid = `${bar.open}|${bar.openGroup()}|${bar.active.kind === 'drill' ? `${bar.drillFloor}${bar.rampMode}` : ''}`;
     if (force || laid !== this.laid) {
       this.laid = laid;
       this.renderRows();
@@ -244,9 +246,31 @@ export class Toolbar {
       }
       row.append(this.arrow(1));
     }
-    if (this.bar.active.kind === 'drill') row.append(this.floorPicker());
-    const hint = c.groups ? STR.toolbar.typeHint : STR.toolbar.cycleHint;
+    const drill = this.bar.active.kind === 'drill';
+    if (drill) row.append(this.modePicker(), this.floorPicker());
+    const hint =
+      drill && this.bar.rampMode
+        ? STR.toolbar.drillRampHint
+        : c.groups
+          ? STR.toolbar.typeHint
+          : STR.toolbar.cycleHint;
     row.append(el('em', { class: 'tb-hint', text: hint }));
+  }
+
+  /** The Drill's mode: rooms or a ramp between floors. */
+  private modePicker() {
+    const one = (ramp: boolean, label: string, tip: string) => {
+      const b = btn(label, () => this.onRampMode?.(ramp), 'tb-type');
+      b.title = tip;
+      b.classList.toggle('active', this.bar.rampMode === ramp);
+      return b;
+    };
+    return el(
+      'span',
+      { class: 'tb-floors' },
+      one(false, STR.toolbar.drillRooms, STR.toolbar.drillRoomsTip),
+      one(true, STR.toolbar.drillRamp, STR.toolbar.drillRampTip),
+    );
   }
 
   /** The Drill's floor: two arrows round its name, with the keys [ and ]. */

@@ -746,13 +746,21 @@ const EN = {
     groundCost: 'per tile and level',
     drill: 'Drill',
     drillHint:
-      'Digs into a mountain at sea level, and turns every mountain to glass while it is on. Track tools then lay on dug tiles and in cuttings. Portals make themselves where a line comes out.',
+      'Digs rooms into a mountain on the floor chosen with [ and ], and turns every mountain to glass while it is on. Its Ramp mode digs a way between floors. Track tools then lay on dug tiles and in cuttings. Portals make themselves where a line comes out.',
     /** the Drill's cost line: the ghost over the map has the sum */
     drillCost: 'per tile',
     /** the Drill's floor, shown 1 to 4 (`n` is the floor number, 1-based); [ and ] change it */
     drillFloor: (n: number) => `Floor ${n}`,
     drillFloorLower: 'Lower floor',
     drillFloorRaise: 'Raise floor',
+    /** the Drill's two modes: digging rooms, and digging a ramp between floors */
+    drillRooms: 'Rooms',
+    drillRamp: 'Ramp',
+    drillRoomsTip: 'Dig rooms on the chosen floor',
+    drillRampTip: 'Dig a ramp from a room to the floor above or below',
+    /** beside the Drill's modes while Ramp is on */
+    drillRampHint:
+      'Press on a room and drag along the way the ramp runs: it climbs a floor. Hold Shift to go down a floor instead.',
     select: 'Select',
     /** the toolbar category of roads, and the road tool in it (#328) */
     roads: 'Roads',
