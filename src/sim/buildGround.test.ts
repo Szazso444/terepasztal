@@ -176,8 +176,11 @@ describe('the ground each kind stands on, against the rule before the helper', (
         const { map, builder } = grassWorld();
         paint(map, [{ x: X, y: Y }], t);
         const c = builder.checkDecor(X, Y, def.id);
+        const ground = expected('decor', t, undefined);
         const want =
-          def.onTrack && !def.anyTile ? STR.build.needTrackHere : expected('decor', t, undefined);
+          def.onTrack && !def.anyTile
+            ? STR.build.needTrackHere
+            : (ground ?? (def.facesTrack ? STR.build.needTrack : undefined));
         expect(c.reason, `${def.id} on ${name(t)}`).toBe(want);
       }
   });
@@ -257,7 +260,7 @@ describe('Raise and Lower beside a piece that needs level ground', () => {
   const SIDE = { x: 19, y: 20 };
   const works = BUILDING_DEFS.find((d) => !d.bridge && !d.terrain && !d.deposit && !d.needsWater)!;
   const platform = BUILDING_DEFS.find((d) => d.bridge)!;
-  const house = DECOR_DEFS.find((d) => !d.onTrack && !d.anyTile)!;
+  const house = DECOR_DEFS.find((d) => !d.onTrack && !d.anyTile && !d.facesTrack)!;
   const pole = DECOR_DEFS.find((d) => d.anyTile)!;
   /** Each piece that needs level ground, stood on (20, 20). */
   const levelPieces: Record<string, (b: Builder) => void> = {

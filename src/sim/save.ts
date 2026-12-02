@@ -37,7 +37,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 27;
+export const SAVE_VERSION = 28;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -772,6 +772,17 @@ export const MIGRATIONS: Migration[] = [
       store.cuts = store.cuts.map((c: unknown) =>
         Array.isArray(c) && c.length === 2 ? [...c, 0] : c,
       );
+    },
+  },
+  {
+    from: 27,
+    note: 'wood is no longer an engine fuel: a steam engine that burned wood now burns coal, with the same energy in its tanks',
+    run: (j) => {
+      for (const t of Array.isArray(j.trains) ? j.trains : [])
+        if (isRecord(t) && isRecord(t.tanks)) {
+          delete t.tanks.kind;
+          delete t.tanks.pref;
+        }
     },
   },
 ];
