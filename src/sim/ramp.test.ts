@@ -345,13 +345,78 @@ describe('ramps between floors', () => {
     });
 
     it('never leaves a stub of a ramp in the store', () => {
+      // whatever ramps are dug, however they meet, a back-fill leaves every other ramp whole
       const w = dug();
-      const before = JSON.stringify(w.under.toJSON());
-      w.builder.fillDug(FROM + 2, MID);
-      expect(JSON.stringify(w.under.toJSON())).not.toBe(before);
-      // a ramp cannot be left half there: whatever the store holds, it is all or none of it
-      const left = middle().filter((t) => w.under.isDug(t.x, t.y)).length;
-      expect([0, RAMP_TILES]).toContain(left);
+      room(w, 0, FROM, MID + 1);
+      expect(w.builder.ramp({ x: FROM, y: MID + 1 }, Dir.E)).toBe(true);
+      // these cross or overlap ramps that stand, so they refuse, whatever they start from
+      for (const [x, y, dir] of [
+        [FROM + 3, MID - 3, Dir.S],
+        [FROM + 3, MID + 4, Dir.N],
+        [FROM - 1, MID, Dir.E],
+      ] as const) {
+        room(w, 0, x, y);
+        w.builder.ramp({ x, y }, dir);
+      }
+      const owned = (u: Underground) => {
+        const odd: string[] = [];
+        for (let y = 0; y < SIZE; y++)
+          for (let x = 0; x < SIZE; x++) {
+            const f = u.floorAt(x, y);
+            if (f !== undefined && f % FLOOR_LEVELS) odd.push(`${x},${y}`);
+          }
+        return odd;
+      };
+      const wholeRamps = (u: Underground) => {
+        const odd = owned(u),
+          seen = new Set<string>();
+        for (const k of odd) {
+          const [x, y] = k.split(',').map(Number),
+            r = u.rampAt(x, y);
+          expect(r, `tile ${k} belongs to a ramp`).toBeDefined();
+          for (const t of r!.tiles) seen.add(`${t.x},${t.y}`);
+        }
+        expect(seen.size).toBe(odd.length);
+      };
+      wholeRamps(w.under);
+      expect(owned(w.under).length % RAMP_TILES).toBe(0);
+      while (owned(w.under).length) {
+        const [x, y] = owned(w.under)[0].split(',').map(Number);
+        expect(w.builder.fillDug(x, y)).toBe(true);
+        wholeRamps(w.under);
+      }
+    });
+
+    it('refuses a ramp over a tile of another ramp, crossing or overlapping', () => {
+      const w = dug();
+      const before = snapshot(w);
+      // perpendicular, crossing the first at its fourth tile
+      room(w, 0, FROM + 3, MID - 3);
+      expect(w.builder.checkRamp({ x: FROM + 3, y: MID - 3 }, Dir.S)).toMatchObject({
+        ok: false,
+        reason: STR.build.digOtherFloor,
+      });
+      // along the same row, starting inside it, and from its end room back over it
+      expect(w.builder.checkRamp({ x: FROM + 2, y: MID }, Dir.E).ok).toBe(false);
+      expect(w.builder.checkRamp({ x: FROM + RAMP_LENGTH - 1, y: MID }, Dir.W, -1).ok).toBe(false);
+      const after = snapshot(w);
+      expect(w.builder.ramp({ x: FROM + 3, y: MID - 3 }, Dir.S)).toBe(false);
+      expect(snapshot(w)).toBe(after);
+      expect(before).not.toBe(after);
+    });
+
+    it('lets two ramps share an end room, and a back-fill of one leaves the other whole', () => {
+      const w = dug(),
+        end = FROM + RAMP_LENGTH - 1;
+      // a second ramp, from a room on the same floor 0, up into the same floor 1 room
+      room(w, 0, end, MID + 7);
+      expect(w.builder.ramp({ x: end, y: MID + 7 }, Dir.N)).toBe(true);
+      const second = w.under.rampAt(end, MID + 4)!;
+      expect(second.to).toEqual({ x: end, y: MID });
+      expect(w.builder.fillDug(FROM + 3, MID)).toBe(true);
+      expect(w.under.floorAt(end, MID)).toBe(FLOOR_LEVELS);
+      expect(w.under.rampAt(end, MID + 4)!.tiles).toEqual(second.tiles);
+      for (const t of second.tiles) expect(w.under.isDug(t.x, t.y)).toBe(true);
     });
   });
 

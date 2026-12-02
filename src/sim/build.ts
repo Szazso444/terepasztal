@@ -1866,9 +1866,10 @@ export class Builder {
     const ramp = under.rampAt(x, y);
     if (ramp && ramp.tiles.some((t) => this.track.has(t.x, t.y))) return null;
     const price = {
-      money:
-        (rules.drillCost + rules.portalCost * under.portalsOf(x, y).length) *
-        (ramp ? ramp.tiles.length : 1),
+      money: (ramp ? ramp.tiles : [{ x, y }]).reduce(
+        (sum, t) => sum + rules.drillCost + rules.portalCost * under.portalsOf(t.x, t.y).length,
+        0,
+      ),
     };
     return this.priced(price, rules.refundRate).money ?? 0;
   }

@@ -571,10 +571,15 @@ export class Underground {
 
     const bed = (i: number) => start + rise * rampRise(i);
     const at = (t: Tile) => t.y * this.w + t.x;
-    // dug or cut elsewhere than at the ramp's level
+    // a tile belongs to one ramp at most: the six middle tiles are fresh ground, and only the end
+    // room may stand already, at the floor's level; a cut is never dug over
     for (const [i, t] of run.entries()) {
       if (!i) continue;
-      if (this.isCut(t.x, t.y) || (this.isDug(t.x, t.y) && this.floorAt(t.x, t.y) !== bed(i)))
+      const own = i < RAMP_LENGTH - 1;
+      if (
+        this.isCut(t.x, t.y) ||
+        (this.isDug(t.x, t.y) && (own || this.floorAt(t.x, t.y) !== bed(i)))
+      )
         return no(t, STR.build.digOtherFloor);
     }
     const dig: Tile[] = [],
