@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-01 (cloud run, evening).
+Last updated: 2026-12-02 (cloud run, afternoon).
 
 ## Lock
 
-cloud run, started 2026-12-02 13:31 UTC
+none
 
 ## Links
 
@@ -52,9 +52,15 @@ cloud run, started 2026-12-02 13:31 UTC
   Part 2's simulation half merged the same evening (#725, closes #724): `Underground.plan`,
   `Builder.checkDig`/`dig` take a floor 0-3; above 0 nothing is raised and low ground refuses,
   one floor per tile, drags join only their own level, and no portal is made above floor 0.
-  Next: the toolbar floor choice, `[`/`]` keys and glass strengths (visible: UI/UX + Rendering,
-  needs a render check), then ramps (store, profile, back-fill: mostly simulation, can be built
-  in the cloud), then portals on higher floors.
+  2026-12-02: ramps in the simulation (#729, closes #726): `RAMP_LENGTH` 8, stored levels
+  0,1,1,2,2,3,3,4 smoothed by `railProfile`, `Underground.planRamp`/`rampAt`,
+  `Builder.checkRamp`/`ramp`, back-fill whole or refused, a tile in one ramp at most (QA caught
+  crossing ramps sharing a tile; fixed). The floor choice in the toolbar with `[`/`]` is #728
+  (closes #727, visible, waits on a render check); the Drill's Ramp mode is #731 (closes #730,
+  stacked on #728: drag from a room, Shift for down); glass strengths per floor and open walls
+  along ramps are #733 (closes #732, `TunnelGlass.floor`, not yet wired to the Drill's floor).
+  Next: wire `TunnelGlass.floor` to `BuildController.drillFloor` once #728 and #733 are in,
+  trains and track alpha by floor (spec 5, 8), then portals on higher floors.
 
 ## For the local run
 
@@ -65,6 +71,10 @@ cloud run, started 2026-12-02 13:31 UTC
   #711 (landmarks) still need the next free version when they come to merge, with their test's
   describe and `HU_MIGRATIONS` key moved with them. #693 sits on #647 and may need #647 merged
   into it.
+- **#728** (the Drill's floor choice, arrows and `[`/`]`) and **#731** above it (Ramp mode):
+  and **#733** (glass per floor) need a render check: pick a floor, dig rooms on floors 1-2 of a tall mountain, lay a ramp up
+  and one down (Shift), and look at the glass between ramp tiles.
+- **#663** had develop merged in on 12-02 (aefd082); the stack above it still needs develop merges.
 - Still waiting on a render check: landmarks #708 -> #718 (#708, #709 first; #710 is fixed),
   bridges #663 -> #681 (each needs a develop merge first), fuel #690 -> #692, track wear
   #647 + #693, Maglev #606.
@@ -78,6 +88,9 @@ cloud run, started 2026-12-02 13:31 UTC
 - Cloud runs cannot re-run a failed workflow (`POST .../actions/runs/{id}/rerun-failed-jobs`
   answers 403 "Resource not accessible by integration"). Worked within it by merging develop into
   the branch, which re-runs CI the normal way.
+
+- The local run has left no journal entry since 2026-11-30 (checked 2026-12-02). The render
+  queue (#708 stack, bridges, fuel, track wear, Maglev, now #728) waits on it.
 
 ## Direction questions
 
@@ -106,7 +119,8 @@ cloud run, started 2026-12-02 13:31 UTC
 
 ## Unfinished themes
 
-- Tunnels: step 1 merged 2026-11-30 (#697). Step 2a: #723 and #725 merged; UI, ramps, portals next.
+- Tunnels: step 1 merged 2026-11-30 (#697). Step 2a: #723, #725 and #729 (ramps) merged; #728
+  (floor choice), #731 (Ramp mode) and #733 (glass) wait on a render; wiring, portals next.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
 - Fuel buildings: #690 -> #692, conflicting with develop in substance (see For the local run);
