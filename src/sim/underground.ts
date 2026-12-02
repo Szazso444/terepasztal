@@ -671,6 +671,18 @@ export class Underground {
     return undefined;
   }
 
+  /** The ramps that end on room tile (x, y): a back-fill of the room would leave them a stub. */
+  rampsEndingAt(x: number, y: number): { from: Tile; to: Tile; tiles: Tile[] }[] {
+    const here = this.floorAt(x, y);
+    if (here === undefined || here % FLOOR_LEVELS) return [];
+    const ends: { from: Tile; to: Tile; tiles: Tile[] }[] = [];
+    for (let d = 0; d < FACES.length; d++) {
+      const ramp = this.rampAt(x + DIR_DX[d], y + DIR_DY[d]);
+      if (ramp && [ramp.from, ramp.to].some((t) => t.x === x && t.y === y)) ends.push(ramp);
+    }
+    return ends;
+  }
+
   private onEdge(t: Tile) {
     return !t.x || !t.y || t.x === this.w - 1 || t.y === this.h - 1;
   }
