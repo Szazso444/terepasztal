@@ -1,6 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   FLOOR_LEVELS,
+  faceTo,
   Underground,
   groundLevelFromJSON,
   groundLevelToJSON,
@@ -1500,6 +1501,135 @@ describe('the dig plan', () => {
         }
         expect(w.under.empty).toBe(false);
       }
+    });
+
+    describe('a portal on the flank', () => {
+      const FOOT = FLOOR_LEVELS;
+      /** Ground at the floor's level to x 7, then a level a tile up to 10: the settled slope of a flank. */
+      const flank = () => world((x) => (x <= 7 ? FOOT : Math.min(10, FOOT + x - 7)));
+      const front = (p: { x: number; y: number; face: ReturnType<typeof faceTo> }) => {
+        const d = { x: p.x, y: p.y };
+        for (const to of [
+          { x: p.x - 1, y: p.y },
+          { x: p.x + 1, y: p.y },
+          { x: p.x, y: p.y - 1 },
+          { x: p.x, y: p.y + 1 },
+        ])
+          if (faceTo(d, to) === p.face) return to;
+        throw new Error('no front');
+      };
+
+      it('cuts to the floor and makes a portal on the last dug tile, facing the cut', () => {
+        const w = flank();
+        const tiles = row(MID, 7, 14);
+        const money = w.economy.money;
+        const p = w.builder.checkDig(tiles, 1);
+        expect(p.ok).toBe(true);
+        expect(p.dig).toEqual(row(MID, 10, 14));
+        expect(p.cut).toEqual([
+          { x: 8, y: MID },
+          { x: 9, y: MID },
+        ]);
+        expect(p.portals).toEqual([
+          { x: 10, y: MID, face: faceTo({ x: 10, y: MID }, { x: 9, y: MID }), floor: FOOT },
+        ]);
+        expect(w.builder.dig(tiles, 1)).toBe(true);
+        expect(w.under.cutAt(8, MID)).toBe(FOOT);
+        expect(w.under.cutAt(9, MID)).toBe(FOOT);
+        expect(w.under.floorAt(9, MID)).toBeUndefined();
+        expect(w.under.floorAt(10, MID)).toBe(FOOT);
+        expect(w.under.isCut(7, MID)).toBe(false);
+        expect(w.economy.money).toBe(
+          money - rules.drillCost * (p.dig.length + 2) - rules.portalCost,
+        );
+        // every portal: its tile is dug at its floor, the tile it faces is a cut at that floor or low ground
+        const levels = tileLevels(w.map);
+        for (const portal of w.under.portals()) {
+          expect(w.under.floorAt(portal.x, portal.y)).toBe(portal.floor);
+          const f = front(portal);
+          expect(
+            w.under.cutAt(f.x, f.y) === portal.floor || levels[f.y * SIZE + f.x] <= portal.floor,
+          ).toBe(true);
+        }
+      });
+
+      it('faces open ground at the floor directly, and cuts nothing', () => {
+        const w = steep((x) => (x <= 8 ? FOOT : 8));
+        const p = w.builder.checkDig(row(MID, 8, 14), 1);
+        expect(p).toMatchObject({ ok: true, cut: [], dig: row(MID, 9, 14) });
+        expect(p.portals.map((q) => [q.x, q.floor])).toEqual([[9, FOOT]]);
+      });
+
+      it('makes the same portal for a drag that runs the other way', () => {
+        const w = flank();
+        const a = w.builder.checkDig(row(MID, 7, 14), 1),
+          b = w.builder.checkDig(row(MID, 14, 7), 1);
+        expect(b.portals).toEqual(a.portals);
+        expect(new Set(b.cut.map((t) => t.x))).toEqual(new Set(a.cut.map((t) => t.x)));
+      });
+
+      it('refuses a flank that is too low to dig and not low enough to leave, moving nothing', () => {
+        const w = flank();
+        const tiles = row(MID, 9, 14);
+        const money = w.economy.money,
+          before = JSON.stringify(w.under.toJSON());
+        expect(w.builder.checkDig(tiles, 1)).toMatchObject({
+          ok: false,
+          reason: STR.build.digGroundTooLow(FOOT + 3),
+          dig: [],
+          cut: [],
+          portals: [],
+        });
+        expect(w.builder.dig(tiles, 1)).toBe(false);
+        expect(JSON.stringify(w.under.toJSON())).toBe(before);
+        expect(w.economy.money).toBe(money);
+      });
+
+      it('refuses when the tile the portal looks at carries no rail, and charges nothing', () => {
+        const w = flank();
+        const p = w.under.plan(
+          w.map,
+          tileLevels(w.map),
+          row(MID, 7, 14),
+          () => true,
+          () => false,
+          () => false,
+          1,
+        );
+        expect(p).toMatchObject({ ok: false, reason: STR.build.occupied, dig: [], portals: [] });
+      });
+
+      it('leaves floor 0 as it was: ground above floor 1 still digs under a floor 0 plan', () => {
+        const w = world((x) => (x <= 7 ? 0 : Math.min(10, x - 7)));
+        const p = floorPlan(w, row(MID, 7, 14), 0);
+        expect(p.ok).toBe(true);
+        expect(p.cut.map((t) => t.x)).toEqual([8, 9]);
+        expect(p.portals.map((q) => q.floor)).toEqual([0]);
+      });
+
+      it('back-fills a floor 1 portal with its tile, and the one looking at a cut', () => {
+        const w = flank();
+        expect(w.builder.dig(row(MID, 7, 14), 1)).toBe(true);
+        expect(w.under.portalsOf(10, MID)).toHaveLength(1);
+        expect(w.builder.fillDug(10, MID)).toBe(true);
+        expect(w.under.portalsOf(10, MID)).toHaveLength(0);
+        expect(w.under.floorAt(10, MID)).toBeUndefined();
+        const v = flank();
+        expect(v.builder.dig(row(MID, 7, 14), 1)).toBe(true);
+        expect(v.builder.fillDug(9, MID)).toBe(true);
+        expect(v.under.portals()).toHaveLength(0);
+        expect(v.under.isCut(9, MID)).toBe(false);
+      });
+
+      it('survives a save with its cut floor', () => {
+        const w = flank();
+        w.builder.dig(row(MID, 7, 14), 1);
+        const j = JSON.parse(JSON.stringify(w.under.toJSON()));
+        expect(j.cuts).toEqual([
+          [8, MID, FOOT],
+          [9, MID, FOOT],
+        ]);
+      });
     });
   });
 });
