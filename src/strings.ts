@@ -2653,7 +2653,8 @@ const EN = {
       copies: 'You hold {engines} of each engine and {wagons} of each wagon.',
       stepsHead: 'Your first train',
       look: 'Rest the pointer on the ground. The tooltip says what each tile gives.',
-      lookGoods: 'You get {forest} on forest, {rock} on rock, hills and mountains, {grass} on grass.',
+      lookGoods:
+        'You get {forest} on forest, {rock} on rock, hills and mountains, {grass} on grass.',
       lay: 'Open {category} (key {key}) and pick {line}. Drag from the track at a gate of the {depot} to lay a stretch of track. Press {esc} to put the track tool down.',
       place:
         'Open {category} (key {key}), then {type}, and place a harvesting station ({list}) with the track touching one side. That track becomes its platform.',
