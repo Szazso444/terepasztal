@@ -284,13 +284,13 @@ describe('a station of any other kind read from a save', () => {
   });
 });
 
-/** The ground each harvesting kind counts, as the game has always counted it. */
+/** The ground each harvesting kind counts; quarries and mines count mountain tiles since #377. */
 const COUNTS: Record<string, readonly Terrain[]> = {
   farm: [Terrain.Grass],
   lumber: [Terrain.Forest],
-  quarry: [Terrain.Rock, Terrain.Hill],
-  mine: [Terrain.Rock, Terrain.Hill],
-  copper_mine: [Terrain.Rock, Terrain.Hill],
+  quarry: [Terrain.Rock, Terrain.Hill, Terrain.Mountain],
+  mine: [Terrain.Rock, Terrain.Hill, Terrain.Mountain],
+  copper_mine: [Terrain.Rock, Terrain.Hill, Terrain.Mountain],
   sand_pit: [Terrain.Sand],
   pump: [Terrain.Water],
 };
@@ -303,8 +303,9 @@ const HARVESTERS = STATION_DEFS.filter((d) => d.terrain);
 const TERRAINS = TERRAIN_NAMES.map((_, i) => i as Terrain);
 
 /**
- * terrainFactorAt as it stood before the harvest breakdown, kept verbatim as the oracle: every
- * placed station, and every save on load, got its factor from it.
+ * terrainFactorAt as it stood before the harvest breakdown, kept as the oracle: every placed
+ * station, and every save on load, got its factor from it. The one change since is #377's: rock
+ * stations count mountain tiles too.
  */
 function factorBefore(map: GameMap, x: number, y: number, defId: string): number {
   const want = stationDef(defId).terrain;
@@ -315,7 +316,7 @@ function factorBefore(map: GameMap, x: number, y: number, defId: string): number
       : want === 'forest'
         ? t === Terrain.Forest
         : want === 'rock'
-          ? t === Terrain.Rock || t === Terrain.Hill
+          ? t === Terrain.Rock || t === Terrain.Hill || t === Terrain.Mountain
           : want === 'sand'
             ? t === Terrain.Sand
             : t === Terrain.Water;

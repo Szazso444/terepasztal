@@ -254,7 +254,7 @@ const EN = {
       hill: 'Rising ground. Quarries count it; track keeps to the elevation rules.',
       rock: 'Bare rock. Quarries count it; no building stands on it.',
       sand: 'Loose sand. Track and buildings can go here.',
-      mountain: 'The raised heart of a rock field. No building stands on it.',
+      mountain: 'The raised heart of a rock field. Quarries count it; no building stands on it.',
       ice: 'Glacier ice. Nothing is built on it; its melt starts a river below.',
     } as Record<string, string>,
     /** the dim line of a headwater */
@@ -324,7 +324,7 @@ const EN = {
     phrase: {
       grass: { one: 'grass tile', many: 'grass tiles' },
       forest: { one: 'forest tile', many: 'forest tiles' },
-      rock: { one: 'rock or hill tile', many: 'rock and hill tiles' },
+      rock: { one: 'rock, hill or mountain tile', many: 'rock, hill and mountain tiles' },
       sand: { one: 'sand tile', many: 'sand tiles' },
       water: { one: 'water tile', many: 'water tiles' },
     } as Record<string, { one: string; many: string }>,
@@ -2653,7 +2653,8 @@ const EN = {
       copies: 'You hold {engines} of each engine and {wagons} of each wagon.',
       stepsHead: 'Your first train',
       look: 'Rest the pointer on the ground. The tooltip says what each tile gives.',
-      lookGoods: 'You get {forest} on forest, {rock} on rock and hills, {grass} on grass.',
+      lookGoods:
+        'You get {forest} on forest, {rock} on rock, hills and mountains, {grass} on grass.',
       lay: 'Open {category} (key {key}) and pick {line}. Drag from the track at a gate of the {depot} to lay a stretch of track. Press {esc} to put the track tool down.',
       place:
         'Open {category} (key {key}), then {type}, and place a harvesting station ({list}) with the track touching one side. That track becomes its platform.',
