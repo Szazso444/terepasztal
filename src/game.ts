@@ -1,6 +1,7 @@
 import { Application, Sprite, extensions, CullerPlugin } from 'pixi.js';
 import { AtlasRegistry } from './engine/atlas';
 import { browserAtlasCache } from './engine/atlasCache';
+import { onLeave, type LeaveSave } from './engine/leaveGuard';
 import type { BootProgressHook } from './engine/boot';
 import { Camera, ZOOM_STEPS } from './engine/camera';
 import { Input } from './engine/input';
@@ -1269,10 +1270,7 @@ export class Game implements UiHost {
       (err, phase) => this.frameError(err, phase),
     );
     this.loop.start();
-    window.addEventListener('beforeunload', () => {
-      // the world under the title at boot is no game: a reload does not store it as one
-      if (this.settings.autosave && this.mode === 'play' && this.ui.gameInPlay) this.save(true);
-    });
+    window.addEventListener('beforeunload', (e) => onLeave(e, () => this.saveOnLeave()));
     await onProgress?.('renderer', 1);
   }
 
@@ -1349,6 +1347,13 @@ export class Game implements UiHost {
     else if (broken) this.toasts.push(STR.settings.autosaveBroken, 'warn');
     else if (storage) this.toasts.push(STR.settings.autosaveFailed, 'warn');
     return out.kind === 'stored';
+  }
+  /** The save on close: 'skipped' when none is due, else whether it was stored (`onLeave`). */
+  private saveOnLeave(): LeaveSave {
+    // the world under the title at boot is no game: a reload does not store it as one
+    if (!(this.settings.autosave && this.mode === 'play' && this.ui.gameInPlay)) return 'skipped';
+    const out = this.writeGame(true);
+    return out ? out.kind === 'stored' : 'skipped';
   }
   /**
    * Write the game as Continue loads it, saying nothing and feeding no latch: what became of the
