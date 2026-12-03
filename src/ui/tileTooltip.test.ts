@@ -209,7 +209,8 @@ const GIVES: Record<SupplyMode, Record<string, [string, string][]>> = {
     water: [['water', 'water pumps']],
     rock: [['stone', 'quarries']],
     sand: [],
-    mountain: [],
+    // quarries and mines count mountain tiles (#377)
+    mountain: [['stone', 'quarries']],
     ice: [],
   },
   full: {
@@ -228,7 +229,11 @@ const GIVES: Record<SupplyMode, Record<string, [string, string][]>> = {
       ['copper_ore', 'copper mines'],
     ],
     sand: [['sand', 'sand pits']],
-    mountain: [],
+    mountain: [
+      ['stone', 'quarries'],
+      ['iron_ore', 'iron mines'],
+      ['copper_ore', 'copper mines'],
+    ],
     ice: [],
   },
 };

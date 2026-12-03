@@ -254,7 +254,7 @@ const EN = {
       hill: 'Rising ground. Quarries count it; track keeps to the elevation rules.',
       rock: 'Bare rock. Quarries count it; no building stands on it.',
       sand: 'Loose sand. Track and buildings can go here.',
-      mountain: 'The raised heart of a rock field. No building stands on it.',
+      mountain: 'The raised heart of a rock field. Quarries count it; no building stands on it.',
       ice: 'Glacier ice. Nothing is built on it; its melt starts a river below.',
     } as Record<string, string>,
     /** the dim line of a headwater */
@@ -324,7 +324,7 @@ const EN = {
     phrase: {
       grass: { one: 'grass tile', many: 'grass tiles' },
       forest: { one: 'forest tile', many: 'forest tiles' },
-      rock: { one: 'rock or hill tile', many: 'rock and hill tiles' },
+      rock: { one: 'rock, hill or mountain tile', many: 'rock, hill and mountain tiles' },
       sand: { one: 'sand tile', many: 'sand tiles' },
       water: { one: 'water tile', many: 'water tiles' },
     } as Record<string, { one: string; many: string }>,

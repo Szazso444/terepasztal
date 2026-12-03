@@ -213,7 +213,8 @@ export const HU: Strings = {
       hill: 'Emelkedő terep. A kőfejtők számolnak vele; a sínre a magassági szabályok érvényesek.',
       rock: 'Csupasz szikla. A kőfejtők számolnak vele; épület nem állhat rajta.',
       sand: 'Laza homok. Sín és épület is kerülhet ide.',
-      mountain: 'Egy sziklamező kiemelkedő közepe. Épület nem állhat rajta.',
+      mountain:
+        'Egy sziklamező kiemelkedő közepe. A kőfejtők számolnak vele; épület nem állhat rajta.',
       ice: 'Gleccserjég. Semmi sem építhető rá; olvadéka lent folyót indít.',
     },
     aboutHeadwater: 'Itt ered egy folyó. Híd átívelheti; a szivattyúk merítenek belőle.',
@@ -270,7 +271,7 @@ export const HU: Strings = {
     phrase: {
       grass: { one: 'fűcsempe', many: 'fűcsempe' },
       forest: { one: 'erdőcsempe', many: 'erdőcsempe' },
-      rock: { one: 'szikla- vagy dombcsempe', many: 'szikla- és dombcsempe' },
+      rock: { one: 'szikla-, domb- vagy hegycsempe', many: 'szikla-, domb- és hegycsempe' },
       sand: { one: 'homokcsempe', many: 'homokcsempe' },
       water: { one: 'vízcsempe', many: 'vízcsempe' },
     },
