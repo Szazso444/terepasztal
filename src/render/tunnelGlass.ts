@@ -11,7 +11,7 @@ import type { AtlasRegistry } from '../engine/atlas';
 import { DIR_DX, DIR_DY, tileToWorld } from '../engine/iso';
 import { OPEN_CROWN, OPEN_SPRING, OPEN_W, TILE_FRAMES, WALL_H } from '../art/tunnelArt';
 import type { Face, Portal, Underground } from '../sim/underground';
-import { TUNNEL_COVER } from '../sim/underground';
+import { FLOOR_LEVELS, MAX_FLOOR, TUNNEL_COVER } from '../sim/underground';
 import { MAX_LEVEL } from '../world/elevation';
 
 /*
@@ -25,7 +25,13 @@ import { MAX_LEVEL } from '../world/elevation';
  */
 
 /** What the glass reads of the Drill's work: `Underground`, and nothing that changes it. */
-export type DugView = Pick<Underground, 'version' | 'floorAt' | 'isCut' | 'hasPortal' | 'portals'>;
+export type DugView = Pick<
+  Underground,
+  'version' | 'floorAt' | 'isCut' | 'hasPortal' | 'portals'
+> & {
+  /** The ramp a tile belongs to; a view with none has no ramps. */
+  rampAt?: Underground['rampAt'];
+};
 /** A map the Drill has not been on. */
 export const NOTHING_DUG: DugView = {
   version: 0,
@@ -33,6 +39,7 @@ export const NOTHING_DUG: DugView = {
   isCut: () => false,
   hasPortal: () => false,
   portals: () => [],
+  rampAt: () => undefined,
 };
 
 /** Colour of the glass, and of the lines on it and the grid at the Drill's floor. */
@@ -51,6 +58,30 @@ const EDGE_COLOUR = 0xeaf6ff,
 export function glassAlpha(level: number) {
   return 0.13 + 0.015 * level;
 }
+
+/** How much of a room shows on floors under the chosen one, and of its outline on floors over. */
+export const UNDER_ALPHA = 0.5,
+  OVER_ALPHA = 0.25;
+/** Which strength a room is drawn at, relative to the chosen floor. */
+export type Strength = 'chosen' | 'under' | 'over';
+/**
+ * The floor (0..MAX_FLOOR) a dug tile at `level` counts for. A ramp tile is on the floor whose
+ * level it is nearer to; a tile halfway between two floors goes to the lower one.
+ */
+export function floorOfLevel(level: number) {
+  const f = Math.ceil(level / FLOOR_LEVELS - 0.5) + 0;
+  return Math.max(0, Math.min(MAX_FLOOR, f));
+}
+export function strengthOf(level: number, chosen: number): Strength {
+  const f = floorOfLevel(level);
+  return f === chosen ? 'chosen' : f < chosen ? 'under' : 'over';
+}
+/** The share of full strength each draws at. */
+export const STRENGTH_ALPHA: Record<Strength, number> = {
+  chosen: 1,
+  under: UNDER_ALPHA,
+  over: OVER_ALPHA,
+};
 
 /** The rows of tiles one rebuild covers (`viewTileRows`). */
 export interface TileRows {
@@ -230,10 +261,32 @@ export interface RoomPart extends DugTile {
 }
 /** Is the side of a dug tile toward `face` open: its room goes on there, or a portal opens it? */
 function openSide(view: DugView, t: DugTile, face: Face) {
-  const d = FACE_DIR[face];
+  const d = FACE_DIR[face],
+    nx = t.x + DIR_DX[d],
+    ny = t.y + DIR_DY[d];
   return (
-    view.floorAt(t.x + DIR_DX[d], t.y + DIR_DY[d]) === t.floor || view.hasPortal(t.x, t.y, face)
+    view.floorAt(nx, ny) === t.floor ||
+    view.hasPortal(t.x, t.y, face) ||
+    rampJoins(view, t.x, t.y, nx, ny)
   );
+}
+/**
+ * Do the adjacent dug tiles a and b make one space through a ramp: both belong to the same ramp,
+ * or one is the ramp's first or last tile and the other the room at that end? Any other edge
+ * between two floors stays a wall.
+ */
+function rampJoins(view: DugView, ax: number, ay: number, bx: number, by: number) {
+  const ra = view.rampAt?.(ax, ay),
+    rb = view.rampAt?.(bx, by),
+    at = (t: { x: number; y: number }, x: number, y: number) => t.x === x && t.y === y;
+  if (ra && rb) return at(ra.from, rb.from.x, rb.from.y) && at(ra.to, rb.to.x, rb.to.y);
+  // one is a ramp tile, the other not: the other must be the room at the end beside it
+  const [ramp, x, y, ox, oy] = ra ? [ra, ax, ay, bx, by] : rb ? [rb, bx, by, ax, ay] : [];
+  if (!ramp || x === undefined || y === undefined || ox === undefined || oy === undefined)
+    return false;
+  const first = ramp.tiles[0],
+    last = ramp.tiles[ramp.tiles.length - 1];
+  return (at(first, x, y) && at(ramp.from, ox, oy)) || (at(last, x, y) && at(ramp.to, ox, oy));
 }
 /** The direction a portal's face looks in. */
 export const FACE_DIR: Record<Face, number> = { N: 0, E: 1, S: 2, W: 3 };
@@ -245,13 +298,20 @@ const WALL_ALPHA = 0.75;
  * from the back to the front, the walls on its closed back sides and the lit lip of the floor on
  * its closed front sides. A side is closed unless the room goes on there or a portal opens it, so
  * a cutting beside a tile with no portal on that side stays a wall, as no rail passes there.
+ * With a `chosen` floor, rooms on floors under it are drawn at `UNDER_ALPHA` and those over it as
+ * walls only, at `OVER_ALPHA`; without one every room is at full strength.
  */
-export function roomParts(tiles: readonly DugTile[], view: DugView): RoomPart[] {
+export function roomParts(tiles: readonly DugTile[], view: DugView, chosen?: number): RoomPart[] {
   const sorted = [...tiles].sort((a, b) => a.floor - b.floor || a.x + a.y - (b.x + b.y)),
     parts: RoomPart[] = [],
-    put = (t: DugTile, frame: string, alpha = 1) => parts.push({ ...t, frame, alpha }),
+    share = (t: DugTile) =>
+      chosen === undefined ? 1 : STRENGTH_ALPHA[strengthOf(t.floor, chosen)],
+    put = (t: DugTile, frame: string, alpha = 1) =>
+      parts.push({ ...t, frame, alpha: alpha * share(t) }),
     pick = (list: readonly string[], n: number) => list[n % list.length];
   for (const t of sorted) {
+    // a floor over the chosen one is outlines only: no floor to hide the work under it
+    if (chosen !== undefined && strengthOf(t.floor, chosen) === 'over') continue;
     put(t, pick(TILE_FRAMES.floor, t.x * 7 + t.y * 13));
     if (!openSide(view, t, 'N')) put(t, TILE_FRAMES.shadeN);
     if (!openSide(view, t, 'W')) put(t, TILE_FRAMES.shadeW);
@@ -274,15 +334,17 @@ export interface WallSide {
   floor: number;
   /** on the camera's side of its room: a pane the room is seen through */
   near: boolean;
+  /** how strongly its room is drawn against the chosen floor */
+  strength: Strength;
 }
 /**
  * What makes the walls read as walls: a side for each closed edge, and a post where a run of wall
  * ends or turns, as a point in tile coordinates. A tile's side joins the tile's beside it, along
  * the edge, when that one is dug at the same floor and closed on the same face.
  */
-export function roomWalls(tiles: readonly DugTile[], view: DugView) {
+export function roomWalls(tiles: readonly DugTile[], view: DugView, chosen?: number) {
   const sides: WallSide[] = [],
-    posts: { x: number; y: number; floor: number }[] = [];
+    posts: { x: number; y: number; floor: number; strength: Strength }[] = [];
   for (const t of tiles)
     for (const s of SIDES) {
       if (openSide(view, t, s.face)) continue;
@@ -290,7 +352,15 @@ export function roomWalls(tiles: readonly DugTile[], view: DugView) {
         ay = t.y + s.a[1],
         bx = t.x + s.b[0],
         by = t.y + s.b[1];
-      sides.push({ ax, ay, bx, by, floor: t.floor, near: s.face === 'E' || s.face === 'S' });
+      sides.push({
+        ax,
+        ay,
+        bx,
+        by,
+        floor: t.floor,
+        near: s.face === 'E' || s.face === 'S',
+        strength: chosen === undefined ? 'chosen' : strengthOf(t.floor, chosen),
+      });
       // the tile beside this one past each end of the edge
       const ends = [
         { x: ax, y: ay, nx: t.x + s.a[0] * 2 - s.dx, ny: t.y + s.a[1] * 2 - s.dy },
@@ -299,7 +369,12 @@ export function roomWalls(tiles: readonly DugTile[], view: DugView) {
       for (const e of ends) {
         const next = { x: e.nx, y: e.ny, floor: t.floor };
         if (view.floorAt(e.nx, e.ny) !== t.floor || openSide(view, next, s.face))
-          posts.push({ x: e.x, y: e.y, floor: t.floor });
+          posts.push({
+            x: e.x,
+            y: e.y,
+            floor: t.floor,
+            strength: chosen === undefined ? 'chosen' : strengthOf(t.floor, chosen),
+          });
       }
     }
   return { sides, posts };
@@ -365,6 +440,7 @@ export class TunnelGlass {
   private readonly outlines = new Graphics();
   private readonly preview = new Graphics();
   private on = false;
+  private chosen = 0;
   private held: ViewRect | null = null;
   private version = -1;
   private surface = -1;
@@ -376,6 +452,18 @@ export class TunnelGlass {
     this.root.addChild(this.rooms);
     this.over.addChild(this.walls, this.preview, this.outlines);
     this.root.on('destroyed', () => this.strip.destroy(true));
+  }
+
+  /** The floor drawn at full strength, 0..MAX_FLOOR; changing it redraws the rooms. */
+  get floor() {
+    return this.chosen;
+  }
+  set floor(floor: number) {
+    const f = Math.max(0, Math.min(MAX_FLOOR, Math.round(floor)));
+    if (f === this.chosen) return;
+    this.chosen = f;
+    // the next update rebuilds, whatever the dug tiles and the view are
+    this.held = null;
   }
 
   /** Turn it on or off. Off, it holds nothing. */
@@ -463,7 +551,7 @@ export class TunnelGlass {
       }
     for (const c of this.rooms.removeChildren()) c.destroy();
     const step = host.levelPx();
-    for (const part of roomParts(tiles, under)) {
+    for (const part of roomParts(tiles, under, this.chosen)) {
       const f = host.atlas.get(part.frame),
         p = tileToWorld(part.x, part.y),
         s = new Sprite(f.texture);
@@ -477,39 +565,48 @@ export class TunnelGlass {
   private buildWalls(tiles: readonly DugTile[]) {
     const g = this.walls.clear(),
       step = this.host.levelPx(),
-      { sides, posts } = roomWalls(tiles, this.host.under()),
+      { sides, posts } = roomWalls(tiles, this.host.under(), this.chosen),
       at = (x: number, y: number, floor: number, z: number) => {
         const p = tileToWorld(x, y);
         return { x: p.x, y: p.y - floor * step - z };
       },
-      near = sides.filter((s) => s.near),
       top = (s: WallSide) => {
         const a = at(s.ax, s.ay, s.floor, WALL_H),
           b = at(s.bx, s.by, s.floor, WALL_H);
         g.moveTo(a.x, a.y).lineTo(b.x, b.y);
       };
-    for (const s of near)
-      g.poly([
-        at(s.ax, s.ay, s.floor, 0),
-        at(s.bx, s.by, s.floor, 0),
-        at(s.bx, s.by, s.floor, WALL_H),
-        at(s.ax, s.ay, s.floor, WALL_H),
-      ]);
-    if (near.length) g.fill({ color: GLASS_COLOUR, alpha: PANE_ALPHA });
-    if (!sides.length) return;
-    // a line a world px wide falls between the screen's pixels when zoomed out, so each is also
-    // drawn a screen pixel wide
-    for (const pixelLine of [false, true]) {
-      for (const s of sides) if (!s.near) top(s);
-      for (const p of posts) {
-        const a = at(p.x, p.y, p.floor, 0),
-          b = at(p.x, p.y, p.floor, WALL_H);
-        g.moveTo(a.x, a.y).lineTo(b.x, b.y);
+    // each strength is drawn on its own, so a floor's panes and lines fade as one
+    for (const strength of ['under', 'chosen', 'over'] as const) {
+      const k = STRENGTH_ALPHA[strength],
+        mine = sides.filter((s) => s.strength === strength),
+        mineNear = mine.filter((s) => s.near);
+      // a floor over the chosen one is outlines only
+      if (strength !== 'over') {
+        for (const s of mineNear)
+          g.poly([
+            at(s.ax, s.ay, s.floor, 0),
+            at(s.bx, s.by, s.floor, 0),
+            at(s.bx, s.by, s.floor, WALL_H),
+            at(s.ax, s.ay, s.floor, WALL_H),
+          ]);
+        if (mineNear.length) g.fill({ color: GLASS_COLOUR, alpha: PANE_ALPHA * k });
       }
-      g.stroke({ color: EDGE_COLOUR, alpha: BACK_EDGE_ALPHA, width: 1, pixelLine });
-      for (const s of near) top(s);
-      if (near.length)
-        g.stroke({ color: EDGE_COLOUR, alpha: NEAR_EDGE_ALPHA, width: 1, pixelLine });
+      if (!mine.length) continue;
+      // a line a world px wide falls between the screen's pixels when zoomed out, so each is also
+      // drawn a screen pixel wide
+      for (const pixelLine of [false, true]) {
+        for (const s of mine) if (!s.near) top(s);
+        for (const p of posts) {
+          if (p.strength !== strength) continue;
+          const a = at(p.x, p.y, p.floor, 0),
+            b = at(p.x, p.y, p.floor, WALL_H);
+          g.moveTo(a.x, a.y).lineTo(b.x, b.y);
+        }
+        g.stroke({ color: EDGE_COLOUR, alpha: BACK_EDGE_ALPHA * k, width: 1, pixelLine });
+        for (const s of mineNear) top(s);
+        if (mineNear.length)
+          g.stroke({ color: EDGE_COLOUR, alpha: NEAR_EDGE_ALPHA * k, width: 1, pixelLine });
+      }
     }
   }
   private buildOutlines() {
