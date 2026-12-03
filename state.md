@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-02 (cloud run, evening).
+Last updated: 2026-12-03 (cloud run, afternoon).
 
 ## Lock
 
-cloud run, started 2026-12-03 13:31 UTC
+none
 
 ## Links
 
@@ -37,6 +37,16 @@ cloud run, started 2026-12-03 13:31 UTC
 
 ## In progress
 
+- **Ready to merge once Scope runs again (2026-12-03, cloud):** #738 (closes #386, Engine): the
+  browser asks "Leave site?" only when the save on close was refused (`src/engine/leaveGuard.ts`,
+  one wiring line in `game.ts`); `check` green. #739 (closes #308, Gameplay, `scope:cross` for
+  one `game.ts` line): the town panel's works output and inputs use the tick's own rate
+  (`effectiveRate`/`effectiveInputs` in `src/sim/buildings.ts`, `Towns.worksStoreOf`). Gate run
+  here: typecheck, lint, format, 2408 `src/sim` tests. Neither changes the screen's layout.
+- **#711 holds develop** (f899806): the landmarks step is now `from: 27`, v28, its describe
+  `v27 to v28`. #712 -> #718 still need develop (conflicts in `src/art/index.ts`,
+  `src/sim/build.ts`, `src/sim/save*.ts`, `src/game.ts`, `src/render/worldRenderer.ts`); #708,
+  #709, #710 merge develop cleanly.
 - **Landmarks #710 fixed (2026-12-01, cloud).** `world/542-landmark-placement` now holds develop
   and passes: `groundOf` in `src/world/landmarks.ts` judged flatness on terrain alone, without
   `generatedLevel`/`groundLevel`, so the taller mountains slipped through. Rolls in
@@ -71,8 +81,8 @@ cloud run, started 2026-12-03 13:31 UTC
 
 - **#685, #702, #695 and #694 merged** on 2026-12-01 (cloud): the author added `gate:approved`
   to #685 on 11-30 21:38Z, and the three behind it went green after a develop merge.
-- **Save versions:** develop is at v27 (#723). Two pull requests now both claim v28
-  `from: 27`: #647 (track wear) and #692 (fuel, renumbered 12-02 evening: wood-to-coal step,
+- **Save versions:** develop is at v27 (#723). Three pull requests now claim v28
+  `from: 27`: #711 (landmarks, since 12-03), #647 (track wear) and #692 (fuel, renumbered 12-02 evening: wood-to-coal step,
   its `describe('v27 to v28')`, the `m.from === 27` fixture and `HU_MIGRATIONS[27]`). Whichever
   merges second moves to v29 `from: 28` with its test and note. #711 (landmarks) still needs the
   next free version. #693 sits on #647 and may need #647 merged into it.
@@ -94,6 +104,12 @@ cloud run, started 2026-12-03 13:31 UTC
 
 ## Waits on the author
 
+- **Scope no longer starts (since 2026-12-02 22:48 UTC).** Every `Scope` run
+  (`pull_request_target`, main's `.github/workflows/scope.yml`) ends in `startup_failure` with no
+  jobs: #690, #691, #692 (re-labelled 12-03 13:33 to re-trigger: same), #738, #739. `main` has not
+  changed; `CI`/`check` runs fine. The cause is only visible in the Actions tab or the repository's
+  Actions settings, which the cloud cannot reach (`actions/permissions` answers 403 through the
+  proxy). No merge into develop is possible until it runs. Author notified 12-03.
 - Force-pushing is refused on the local machine. That agrees with the charter, so nothing is
   asked; a mistaken commit is fixed by another commit.
 - Cloud runs cannot re-run a failed workflow (`POST .../actions/runs/{id}/rerun-failed-jobs`
