@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-03 (cloud run, afternoon).
+Last updated: 2026-12-03 (cloud run, evening).
 
 ## Lock
 
-cloud run, started 2026-12-03 21:31 UTC
+none
 
 ## Links
 
@@ -37,6 +37,15 @@ cloud run, started 2026-12-03 21:31 UTC
 
 ## In progress
 
+- **New 2026-12-03 evening (cloud), wait on Scope only:** #740 (closes #377, Gameplay,
+  `scope:cross` for two UI/UX tooltip test files): quarries and mines count `Terrain.Mountain`;
+  the rock phrase and the Mountain description say so in English and Hungarian, and a mountain's
+  tooltip lists stone (and ores in Full). No save change; existing saves' rock stations near
+  mountains produce more after load. #741 (closes #369, Core): README's biome line names the
+  four landforms. #740 also makes the quarry/mine placing highlight light mountain tiles and
+  the guide's goods hint name mountains; QA (Sonnet agent) approved, verdict on the PR. Full
+  suite, typecheck, lint, format and build pass here (only the two asset-pipeline Python tests
+  fail, as on develop in this container). No layout change, so no render check needed.
 - **Ready to merge once Scope runs again (2026-12-03, cloud):** #738 (closes #386, Engine): the
   browser asks "Leave site?" only when the save on close was refused (`src/engine/leaveGuard.ts`,
   one wiring line in `game.ts`); `check` green. #739 (closes #308, Gameplay, `scope:cross` for
@@ -79,6 +88,9 @@ cloud run, started 2026-12-03 21:31 UTC
 
 ## For the local run
 
+- **Scope's `startup_failure` (first):** open the repository's Actions tab on any Scope run
+  (e.g. on #740) and read the startup error; the cloud cannot see it. Then #738, #739, #740,
+  #741 and the fuel stack can merge as soon as Scope is green.
 - **#685, #702, #695 and #694 merged** on 2026-12-01 (cloud): the author added `gate:approved`
   to #685 on 11-30 21:38Z, and the three behind it went green after a develop merge.
 - **Save versions:** develop is at v27 (#723). Three pull requests now claim v28
@@ -104,9 +116,9 @@ cloud run, started 2026-12-03 21:31 UTC
 
 ## Waits on the author
 
-- **Scope no longer starts (since 2026-12-02 22:48 UTC).** Every `Scope` run
+- **Scope no longer starts (since 2026-12-02 22:48 UTC; still so at 2026-12-03 21:31 UTC).** Every `Scope` run
   (`pull_request_target`, main's `.github/workflows/scope.yml`) ends in `startup_failure` with no
-  jobs: #690, #691, #692 (re-labelled 12-03 13:33 to re-trigger: same), #738, #739. `main` has not
+  jobs: #690, #691, #692 (re-labelled 12-03 13:33 to re-trigger: same), #738, #739, #740, #741. `main` has not
   changed; `CI`/`check` runs fine. The cause is only visible in the Actions tab or the repository's
   Actions settings, which the cloud cannot reach (`actions/permissions` answers 403 through the
   proxy). No merge into develop is possible until it runs. Author notified 12-03.
