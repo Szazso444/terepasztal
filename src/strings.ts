@@ -749,6 +749,10 @@ const EN = {
       'Digs into a mountain at sea level, and turns every mountain to glass while it is on. Track tools then lay on dug tiles and in cuttings. Portals make themselves where a line comes out.',
     /** the Drill's cost line: the ghost over the map has the sum */
     drillCost: 'per tile',
+    /** the Drill's floor, shown 1 to 4 (`n` is the floor number, 1-based); [ and ] change it */
+    drillFloor: (n: number) => `Floor ${n}`,
+    drillFloorLower: 'Lower floor',
+    drillFloorRaise: 'Raise floor',
     select: 'Select',
     /** the toolbar category of roads, and the road tool in it (#328) */
     roads: 'Roads',
