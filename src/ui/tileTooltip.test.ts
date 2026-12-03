@@ -481,7 +481,7 @@ describe('what each terrain description says is true of the rules', () => {
     hill: { counted: ['quarry'] },
     rock: { buildings: false, counted: ['quarry'] },
     sand: { buildings: true, track: 'all' },
-    mountain: { buildings: false },
+    mountain: { buildings: false, counted: ['quarry'] },
     ice: {},
   };
   const LAND = Object.keys(CLAIMS);
