@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-03 (cloud run, evening).
+Last updated: 2026-12-04 (cloud run, afternoon).
 
 ## Lock
 
-cloud run, started 2026-12-04 13:31 UTC
+none
 
 ## Links
 
@@ -37,6 +37,27 @@ cloud run, started 2026-12-04 13:31 UTC
 
 ## In progress
 
+- **New 2026-12-04 (cloud), non-visible, wait on Scope only:** #742 (closes #367, Verification):
+  `src/art/trackGauge.test.ts` pins rail offsets, switch footprints and the crossing deck per
+  class; `check` green, QA approved. #743 (closes #299, World): pure `planLine(path, cls)` in
+  `src/world/trackPlanner.ts` turns a drag's tiles into straights and the class's curves, with
+  refusal codes; not wired to the drag tool yet (a UI/UX task once it merges); `check` green, QA
+  approved. #746 filed for Art: export the per-class rail-offset function so a switch's drawn
+  rail can be tested (QA's gap on #742).
+- **New 2026-12-04, gate files, wait on the author's `gate:approved` (and Scope):** #744 (closes
+  #348): the art-direction rule in AGENTS.md, `.claude/agents/art.md` and `core.md` names the
+  frame table test; CORE.md A44 done. #745 (closes #368): AGENTS.md's mapgen rule says saved
+  chunks never change and a new plane needs a `CHUNK_VERSION` bump. `check` green on both.
+- **Landmark stack fixed and brought up (2026-12-04, cloud):** #711's branch had never taken
+  #710's flatness fix, so `src/world/landmarks.test.ts` failed there and above; merged
+  `world/542-landmark-placement` into it, then each of #712 -> #718 into the next (conflicts
+  resolved by keeping both sides: `src/sim/build.ts` landmark and drill checks, `src/game.ts`
+  save fields, `src/render/worldRenderer.ts` landmark helpers and edge strip). Top branch:
+  typecheck, lint, format pass; all src tests pass but one: **#718's review scene test** (seed
+  54 no longer has a site for `house_between_seasons`, whose `fourClimates` rule is rare on a
+  160-tile world since the fix; no seed 1-299 works). Moved the scene to seed 1214 (5260c80),
+  the first that sites all twelve; now the whole stack is green here. Waits on a render check,
+  bottom first (#708, #709), and on Scope.
 - **New 2026-12-03 evening (cloud), wait on Scope only:** #740 (closes #377, Gameplay,
   `scope:cross` for two UI/UX tooltip test files): quarries and mines count `Terrain.Mountain`;
   the rock phrase and the Mountain description say so in English and Hungarian, and a mountain's
@@ -53,9 +74,8 @@ cloud run, started 2026-12-04 13:31 UTC
   (`effectiveRate`/`effectiveInputs` in `src/sim/buildings.ts`, `Towns.worksStoreOf`). Gate run
   here: typecheck, lint, format, 2408 `src/sim` tests. Neither changes the screen's layout.
 - **#711 holds develop** (f899806): the landmarks step is now `from: 27`, v28, its describe
-  `v27 to v28`. #712 -> #718 still need develop (conflicts in `src/art/index.ts`,
-  `src/sim/build.ts`, `src/sim/save*.ts`, `src/game.ts`, `src/render/worldRenderer.ts`); #708,
-  #709, #710 merge develop cleanly.
+  `v27 to v28`. #712 -> #718 now hold it too (2026-12-04, above); #708, #709, #710 merge develop
+  cleanly.
 - **Landmarks #710 fixed (2026-12-01, cloud).** `world/542-landmark-placement` now holds develop
   and passes: `groundOf` in `src/world/landmarks.ts` judged flatness on terrain alone, without
   `generatedLevel`/`groundLevel`, so the taller mountains slipped through. Rolls in
@@ -108,7 +128,8 @@ cloud run, started 2026-12-04 13:31 UTC
   underground and the deck heights), `src/ui/buildController.ts` (imports) and
   `src/render/worldRenderer.test.ts` (both describes kept). The top branch passed all src tests
   (6468), typecheck, lint and format. Ready for the render check, bottom first.
-- Still waiting on a render check: landmarks #708 -> #718 (#708, #709 first; #710 is fixed),
+- Still waiting on a render check: landmarks #708 -> #718 (#708, #709 first; whole stack green
+  since 2026-12-04, the review scene now on seed 1214),
   bridges #663 -> #681 (each needs a develop merge first), fuel #690 -> #692, track wear
   #647 + #693, Maglev #606.
 - The triage tool's QA-from-comments change: check its first report in #597. On 12-01 13:06Z it
@@ -116,7 +137,7 @@ cloud run, started 2026-12-04 13:31 UTC
 
 ## Waits on the author
 
-- **Scope no longer starts (since 2026-12-02 22:48 UTC; still so at 2026-12-03 21:31 UTC).** Every `Scope` run
+- **Scope no longer starts (since 2026-12-02 22:48 UTC; still so at 2026-12-04 14:30 UTC, also on #742-#745).** Every `Scope` run
   (`pull_request_target`, main's `.github/workflows/scope.yml`) ends in `startup_failure` with no
   jobs: #690, #691, #692 (re-labelled 12-03 13:33 to re-trigger: same), #738, #739, #740, #741. `main` has not
   changed; `CI`/`check` runs fine. The cause is only visible in the Actions tab or the repository's
@@ -130,6 +151,9 @@ cloud run, started 2026-12-04 13:31 UTC
 
 - The local run has left no journal entry since 2026-11-30 (checked 2026-12-02). The render
   queue (#708 stack, bridges, fuel, track wear, Maglev, now #728) waits on it.
+
+- **Gate labels for the author:** #744 (closes #348) and #745 (closes #368) change only rule
+  texts in AGENTS.md, `.claude/agents/*.md` and CORE.md; they need his `gate:approved`.
 
 ## Direction questions
 
@@ -170,6 +194,8 @@ cloud run, started 2026-12-04 13:31 UTC
 - Bridges: #661, #662 merged; #663 -> #681 hold develop, wait on a render check.
 - Rare landmarks (#529): #708 -> #718, green, waits on a render check; #711 bumps the save.
 - Track wear: #647 + #693, green, waits on a render check; #647 bumps the save.
+- Track planner: `planLine` #743 (no wiring); next, once it merges: the drag tool uses it
+  (UI/UX, visible), then the three-way switch (#305/#316).
 - Track lines: Maglev #606 waits on a render check (its art is temporary).
 - Resource modes (#306): all 17 tasks built on `gameplay/306-resource-modes`; the branch is
   still not on GitHub. Pushing it needs the worktree that holds it (`G:\DEV\wt\stores`), which
