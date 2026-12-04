@@ -27,7 +27,7 @@ import { Dir, tileToWorld } from './iso';
  */
 
 /** The seed of the scene's world: one where all twelve landmarks have a legal site off the start chunk. */
-export const LANDMARK_SCENE_SEED = 54;
+export const LANDMARK_SCENE_SEED = 1214;
 /** The tuning rule `landmarkChance` the scene runs at, so most regions roll a landmark of their own. */
 export const LANDMARK_SCENE_CHANCE = 3;
 /** The landmark that is being restored in front of the reviewer (20 wood and 20 iron, no condition). */
