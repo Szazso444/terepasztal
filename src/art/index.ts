@@ -9,6 +9,7 @@ import { generateFxAtlas } from './fx';
 import { generateIconsAtlas } from './icons';
 import { generatePeopleAtlas } from './people';
 import { generateLandmarksAtlas } from './landmarks';
+import { generateTunnelAtlas } from './tunnelArt';
 
 /**
  * Atlas groups. A real `/public/assets/<name>.png` + `.json` pair overrides the generator for that
@@ -29,6 +30,8 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   { name: 'fx', generate: generateFxAtlas },
   { name: 'icons', generate: generateIconsAtlas },
   { name: 'people', generate: generatePeopleAtlas },
+  // placeholder tunnel frames: the glass rooms, the portal throat and ring, brick and coping
+  { name: 'tunnel', generate: generateTunnelAtlas },
   // Illustrated bridge kit (tools/bridge-kit.mjs); without the file, bridges stay procedural.
   { name: 'bridges', generate: emptyAtlas },
   // The painted landmarks (tools/landmark-sprites.mjs); plain stand-ins without the file.
