@@ -137,6 +137,7 @@ const EN = {
     downgradedTrack: 'Downgraded track',
     track: 'track',
     road: 'road',
+    raised: (name: string) => `Raised ${name}`,
     upgradedTo: (name: string, level: number) => `Upgraded ${name} to level ${level}`,
     downgradedTo: (name: string, level: number) => `Downgraded ${name} to level ${level}`,
     renamed: (was: string, now: string) => `Renamed ${was} to ${now}`,
@@ -513,6 +514,19 @@ const EN = {
     digBesideWater: 'Ground touching water cannot be dug',
     /** a Drill drag over the last row of the map, where the next ring may bring water */
     digAtEdge: 'The Drill keeps one tile off the edge of the map',
+    /** a Drill drag over a tile dug on another floor, or cut */
+    digOtherFloor: 'A tile can be dug on one floor only',
+    /** a ramp whose tiles do not run in one straight line of the ramp's length */
+    rampStraight: 'A ramp runs in a straight line, eight tiles long',
+    /** a ramp that does not start on a room tile */
+    rampStart: 'A ramp starts from a dug room tile',
+    /** a ramp that would leave the floors, or climb more than one */
+    rampRange: 'A ramp climbs one floor, and stays between floor 0 and floor 3',
+    /** a curve, switch or crossing on a ramp tile */
+    rampStraightOnly: 'A ramp takes straight track only',
+    /** a Drill drag above floor 0 under ground lower than the cover; `ground` is the level needed */
+    digGroundTooLow: (ground: number) =>
+      `The ground here has to stand at level ${ground} or higher for this floor`,
     /** the Drill's line: what the drag makes, a count of 0 left out, and the money */
     digPlan: (dug: number, cut: number, raised: number, portals: number, cost: string) =>
       `Drill: ${[
@@ -591,6 +605,17 @@ const EN = {
       nothing: 'Nothing to convert here',
     } as Record<string, string>,
     bridgeOnWater: 'Bridges only span water',
+    /** a level piece laid where a ramp to a raised bridge climbs */
+    onRamp: 'Curves, switches and crossings stay level: a ramp to a raised bridge climbs here',
+    /** why a bridge stays at its height (`Builder.checkRaise`) */
+    raise: {
+      none: 'No bridge here',
+      highest: 'This bridge stands at the greatest height',
+      road: 'A road stays at the height of its banks: this bridge cannot rise',
+      station: 'A station stands on this bridge: it cannot rise',
+      ramp: 'A curve, switch or crossing in the way must stay level: no ramp can reach this height',
+      train: 'A train is on this bridge or its ramps',
+    },
     occupied: 'Tile occupied',
     funds: 'Not enough funds',
     tierLocked: (t: number) => `Requires the ${ageLabel(t)}`,
