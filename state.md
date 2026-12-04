@@ -41,7 +41,7 @@ none
   `railLines(path, scale)` exported from `src/art/trackIllustrated.ts`, used by the drawing
   code's rail loop with the same arithmetic; `src/art/trackRailLines.test.ts` checks every
   piece's rails at `RAIL_OFFSET[cls]`. Gate run here: typecheck, eslint, `vitest run src/art`
-  (134), prettier, art scope check. This also covers #746's Verification follow-up.
+  (134), prettier, art scope check; `check` green on GitHub. This also covers #746's Verification follow-up.
 - **QA verdicts posted 2026-12-04 evening** (Sonnet QA agent, approve): #738 on 7f3abaf, #739 on
   676be5a, #741 on 9bd035b. With #740, #742 and #743 already approved, these seven merge as soon
   as Scope runs green.
