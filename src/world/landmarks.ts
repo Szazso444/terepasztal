@@ -1,6 +1,6 @@
 import { hash2, hashString } from '../engine/rng';
 import { CHUNK_TILES, chunkOf, parseChunkKey } from './chunks';
-import { tileLevels } from './elevation';
+import { NO_LEVEL, tileLevels } from './elevation';
 import { BIOME_NAMES, Biome, Terrain, climateAtIndex, startRegion, type GameMap } from './tiles';
 
 /**
@@ -175,6 +175,8 @@ function groundOf(map: GameMap, cx: number, cy: number): Ground | null {
   const biome = new Uint8Array(C * C);
   const water = new Uint8Array(C * C);
   const deposit = new Uint8Array(C * C);
+  const generated = map.generatedLevel ? new Uint8Array(C * C).fill(NO_LEVEL) : undefined;
+  const ground = map.groundLevel ? new Uint8Array(C * C).fill(NO_LEVEL) : undefined;
   for (let y = 0; y < C; y++)
     for (let x = 0; x < C; x++) {
       const k = (oy + y) * map.w + ox + x;
@@ -183,11 +185,20 @@ function groundOf(map: GameMap, cx: number, cy: number): Ground | null {
       biome[j] = map.biome[k];
       climate[j] = climateAtIndex(map, k);
       water[j] = map.waterSurface?.[k] ?? 0;
+      if (generated) generated[j] = map.generatedLevel![k];
+      if (ground) ground[j] = map.groundLevel![k];
       const props = map.props.get(k);
       if (props?.some((p) => p.kind === 'coal' || p.kind === 'oil' || p.kind === 'wheat'))
         deposit[j] = 1;
     }
-  const levels = tileLevels({ w: C, h: C, terrain, waterSurface: water });
+  const levels = tileLevels({
+    w: C,
+    h: C,
+    terrain,
+    waterSurface: water,
+    generatedLevel: generated,
+    groundLevel: ground,
+  });
   return { terrain, climate, biome, levels, deposit };
 }
 
