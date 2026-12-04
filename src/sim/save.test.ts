@@ -64,10 +64,12 @@ import { levelFromMap, mapFromLevel } from '../world/level';
 import { RegionState } from '../world/regions';
 import { TrackGraph, type TrackTuple } from '../world/track';
 import { Terrain, type GameMap, type PropInstance } from '../world/tiles';
+import { NO_LEVEL } from '../world/elevation';
 import { hash2, type Rng } from '../engine/rng';
 import { forAll, shrinkArray, shrinkInt } from '../testing/property';
 import { generatorOf, groundOf, type GeneratedWorld } from './ground';
 import { expandSave } from './expand';
+import { Underground, groundLevelFromJSON, groundLevelToJSON } from './underground';
 import { PROP_KINDS, chunkKey, mapChunks, type MapGenerator } from '../world/chunks';
 
 // trains.ts plays sounds; the load-code oracles below build trains under Node
@@ -134,6 +136,22 @@ function fullParts(): SaveParts {
       [4, 7],
       [4, 8],
     ],
+    underground: {
+      dug: [
+        [6, 5, 0],
+        [7, 5, 0],
+      ],
+      cuts: [
+        [8, 5, 0],
+        [9, 5, 4],
+      ],
+      portals: [{ x: 7, y: 5, face: 'E', floor: 0 }],
+    },
+    groundLevel: [
+      [2, 3, 5],
+      [3, 3, 4],
+    ],
+    groundTerrain: [[2, 3, 4]],
   };
 }
 
@@ -153,7 +171,7 @@ describe('the migration registry', () => {
     for (const m of MIGRATIONS) expect(m.note.trim().length).toBeGreaterThan(0);
   });
 
-  it('has no step that leaves the file as it found it', () => {
+  it('has no step that leaves the file as it found it, unless it is quiet', () => {
     // An empty step tells the player a default was filled in and leaves the load code to keep
     // the promise. Each step meets a file of its own version with nothing optional in it, the
     // offer values the step from v10 rewrites (1.5 days, three offers) and the ones the step from
@@ -163,6 +181,9 @@ describe('the migration registry', () => {
     // rotation for the steps that fill a works', and past the step that builds the world
     // description, a generated world with no ground stored for the step that starts its store, and
     // a wide straight and a transition for the step from v21 that lays the six lines.
+    // A step that leaves the file as it found it must be quiet: the step from v24 fills in nothing,
+    // as a file without the underground or the ground levels is a map as generated with nothing
+    // dug, so there is nothing to put there.
     for (const m of MIGRATIONS) {
       const file: SaveGame = {
         ...oldestSave(),
@@ -186,7 +207,8 @@ describe('the migration registry', () => {
       };
       const before = asStored(file);
       m.run(file);
-      expect.soft(asStored(file), `the step from v${m.from}`).not.toEqual(before);
+      if (JSON.stringify(asStored(file)) === JSON.stringify(before))
+        expect.soft(m.quiet, `the step from v${m.from} leaves the file as it was`).toBe(true);
     }
   });
 
@@ -207,7 +229,7 @@ describe('the migration registry', () => {
       [9, 'crafting', block],
       [19, 'roads', list],
       [20, 'stores', list],
-      [24, 'landmarks', block],
+      [27, 'landmarks', block],
     ];
     for (let version = SAVE_MIN_VERSION; version < SAVE_VERSION; version++) {
       const j = migrate({ ...oldestSave(), version });
@@ -276,6 +298,9 @@ const DECLARED: Record<keyof Declared<SaveGame>, true> = {
   supply: true,
   people: true,
   roads: true,
+  underground: true,
+  groundLevel: true,
+  groundTerrain: true,
   landmarks: true,
   loadedFrom: true,
   migrationNotes: true,
@@ -827,7 +852,7 @@ describe('v11 to v12', () => {
     expect(j.track[0]).toEqual([4, 8, 'straight', 1, 'branch']);
     // the step to v15 then says the bridge is not being strengthened, and the step to v16 that it
     // stands at rotation 0
-    expect(j.buildings).toContainEqual([4, 8, 'bridge_wood', 0, 1, null, 0]);
+    expect(j.buildings).toContainEqual([4, 8, 'bridge_wood', 0, 1, null, 0, null]);
     // the step to v21 then moves the stockpile into the town: it has no depot and no warehouse
     expect(j.stockpile).toBeUndefined();
     expect(j.stores).toContainEqual({
@@ -918,6 +943,67 @@ describe('buildSave', () => {
     const j = buildSave(fullParts());
     const read = readSaveText(JSON.stringify(j));
     expect(read).toEqual({ save: j });
+  });
+});
+
+describe('the underground and the ground levels', () => {
+  const w = 16;
+  const h = 12;
+
+  it('round-trips dug tiles, cuts, portals and groundLevel through a written save', () => {
+    const parts = fullParts();
+    const read = readSaveText(JSON.stringify(buildSave(parts)));
+    if (!('save' in read)) throw new Error('refused');
+    expect(read.save.underground).toEqual(parts.underground);
+    expect(read.save.groundLevel).toEqual(parts.groundLevel);
+    expect(read.save.groundTerrain).toEqual(parts.groundTerrain);
+    const store = Underground.fromJSON(read.save.underground, w, h);
+    expect(store.toJSON()).toEqual(parts.underground);
+    const plane = groundLevelFromJSON(read.save.groundLevel, w, h)!;
+    expect(groundLevelToJSON(plane, w)).toEqual(parts.groundLevel);
+    expect(plane[3 * w + 2]).toBe(5);
+    expect(plane[0]).toBe(NO_LEVEL);
+  });
+
+  it('a v26 save loads its cuts at floor 0 and leaves any other entry as it was', () => {
+    const file = {
+      ...oldestSave(),
+      version: 26,
+      underground: { dug: [[6, 5, 0]], cuts: [[8, 5], [9, 5, 4], null], portals: [] },
+    };
+    const j = migrate(file as unknown as SaveGame);
+    expect(j.underground!.cuts).toEqual([[8, 5, 0], [9, 5, 4], null]);
+    const store = Underground.fromJSON(j.underground!, w, h);
+    expect(store.cutAt(8, 5)).toBe(0);
+    expect(store.cutAt(9, 5)).toBe(4);
+  });
+
+  it('a v26 save with no underground, or no cuts in it, gains none', () => {
+    expect(migrate({ ...oldestSave(), version: 26 }).underground).toBeUndefined();
+    const j = migrate({ ...oldestSave(), version: 26, underground: { dug: [] } } as never);
+    expect(j.underground).toEqual({ dug: [] });
+  });
+
+  it('a v24 save loads with no plane and an empty store', () => {
+    const read = readSaveText(JSON.stringify({ ...oldestSave(), version: 24 }));
+    if (!('save' in read)) throw new Error('refused');
+    expect(read.save.version).toBe(SAVE_VERSION);
+    // the step fills in nothing and the player is told nothing
+    expect(read.save.loadedFrom).toBeUndefined();
+    expect(read.save.underground).toBeUndefined();
+    expect(read.save.groundLevel).toBeUndefined();
+    expect(Underground.fromJSON(read.save.underground, w, h).empty).toBe(true);
+    expect(groundLevelFromJSON(read.save.groundLevel, w, h)).toBeUndefined();
+  });
+
+  it('loads an older save with no plane and an empty store as well', () => {
+    for (const version of [SAVE_MIN_VERSION, 12, 23]) {
+      const read = readSaveText(JSON.stringify({ ...oldestSave(), version }));
+      if (!('save' in read)) throw new Error('refused');
+      expect(read.save.version, `v${version}`).toBe(SAVE_VERSION);
+      expect(read.save.underground, `v${version}`).toBeUndefined();
+      expect(read.save.groundLevel, `v${version}`).toBeUndefined();
+    }
   });
 });
 
@@ -1033,7 +1119,7 @@ describe('works buildings in a save', () => {
       active: true,
       rate: 2,
     };
-    expect(buildingToJSON(b)).toEqual([4, 9, 'sawmill', 0.25, 3, null, 2]);
+    expect(buildingToJSON(b)).toEqual([4, 9, 'sawmill', 0.25, 3, null, 2, null]);
     expect(buildingFromJSON(buildingToJSON(b))).toEqual({
       ...b,
       active: false,
@@ -1060,6 +1146,7 @@ describe('works buildings in a save', () => {
       1,
       null,
       0,
+      null,
     ]);
   });
 
@@ -1130,8 +1217,8 @@ describe('v14 to v15', () => {
     // a works saved without its level gets the 1 it always meant, so the work has its place (the
     // step to v16 then turns each to rotation 0)
     expect(j.buildings).toEqual([
-      [7, 7, 'windmill', 0.5, 2, null, 0],
-      [9, 7, 'kiln', 0, 1, null, 0],
+      [7, 7, 'windmill', 0.5, 2, null, 0, null],
+      [9, 7, 'kiln', 0, 1, null, 0, null],
     ]);
     expect(j.houses?.list[0]).toEqual({
       x: 3,
@@ -1434,7 +1521,10 @@ describe('v15 to v16', () => {
         if (!('save' in read)) throw new Error(`the file was refused as ${read.error}`);
         const works = (read.save.buildings ?? []) as unknown[];
         if ((file.version as number) >= 16) {
-          expect(works, `a file of v${String(file.version)}`).toEqual(file.buildings);
+          // what a file held comes through; the step from v25 only adds the deck's place after it
+          const held = file.buildings as unknown[][],
+            kept = works.map((b, i) => (Array.isArray(b) ? b.slice(0, held[i].length) : b));
+          expect(kept, `a file of v${String(file.version)}`).toEqual(held);
           return;
         }
         works.forEach((b, i) => {
@@ -3506,7 +3596,8 @@ describe('a file with one field every version has taken out or retyped', () => {
           money: economy.money,
           tier: from < 9 ? Math.min(2, economy.tier) : economy.tier,
         });
-        // what a file older than v24 held of tickets is gone (the step from v23 drops them)
+        // what the file held of tickets is gone, whatever the version it came from before v24
+        // (the step from v23 drops them; a file of v24 or later is not touched by it)
         if (from < 24) expect(save.economy).not.toHaveProperty('tickets');
         for (const key of ['track', 'stations', 'trains'] as const)
           expect(save[key], key).toHaveLength((file[key] as unknown[]).length);
@@ -4740,16 +4831,16 @@ describe('v22 to v23', () => {
   });
 });
 
-describe('v24 to v25', () => {
+describe('v27 to v28', () => {
   it('starts the landmarks empty, with the mark that the first load rolls none', () => {
-    const j = runStep(24, { ...oldestSave(), version: 24 });
+    const j = runStep(27, { ...oldestSave(), version: 27 });
     expect(j.landmarks).toEqual({ nextId: 1, items: [], skipRoll: true });
   });
 
   it('keeps landmarks a file already holds', () => {
     const landmarks = { nextId: 3, items: [] };
-    const file = { ...oldestSave(), version: 24, landmarks } as SaveGame;
-    expect(runStep(24, file).landmarks).toBe(landmarks);
+    const file = { ...oldestSave(), version: 27, landmarks } as SaveGame;
+    expect(runStep(27, file).landmarks).toBe(landmarks);
   });
 
   it('reaches every version, the oldest included, with the mark', () => {
