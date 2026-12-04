@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-04 (cloud run, afternoon).
+Last updated: 2026-12-04 (cloud run, evening).
 
 ## Lock
 
-cloud run, started 2026-12-04 21:31 UTC
+none
 
 ## Links
 
@@ -37,6 +37,14 @@ cloud run, started 2026-12-04 21:31 UTC
 
 ## In progress
 
+- **New 2026-12-04 evening (cloud), non-visible, waits on Scope only:** #747 (closes #746, Art):
+  `railLines(path, scale)` exported from `src/art/trackIllustrated.ts`, used by the drawing
+  code's rail loop with the same arithmetic; `src/art/trackRailLines.test.ts` checks every
+  piece's rails at `RAIL_OFFSET[cls]`. Gate run here: typecheck, eslint, `vitest run src/art`
+  (134), prettier, art scope check. This also covers #746's Verification follow-up.
+- **QA verdicts posted 2026-12-04 evening** (Sonnet QA agent, approve): #738 on 7f3abaf, #739 on
+  676be5a, #741 on 9bd035b. With #740, #742 and #743 already approved, these seven merge as soon
+  as Scope runs green.
 - **New 2026-12-04 (cloud), non-visible, wait on Scope only:** #742 (closes #367, Verification):
   `src/art/trackGauge.test.ts` pins rail offsets, switch footprints and the crossing deck per
   class; `check` green, QA approved. #743 (closes #299, World): pure `planLine(path, cls)` in
@@ -137,7 +145,7 @@ cloud run, started 2026-12-04 21:31 UTC
 
 ## Waits on the author
 
-- **Scope no longer starts (since 2026-12-02 22:48 UTC; still so at 2026-12-04 14:30 UTC, also on #742-#745).** Every `Scope` run
+- **Scope no longer starts (since 2026-12-02 22:48 UTC; still so at 2026-12-04 21:50 UTC, also on #742-#745 and #747).** Every `Scope` run
   (`pull_request_target`, main's `.github/workflows/scope.yml`) ends in `startup_failure` with no
   jobs: #690, #691, #692 (re-labelled 12-03 13:33 to re-trigger: same), #738, #739, #740, #741. `main` has not
   changed; `CI`/`check` runs fine. The cause is only visible in the Actions tab or the repository's
