@@ -10,6 +10,7 @@ import type { SupplyMode } from './supply';
 import type { SignalLevel } from './signals';
 import type { PeopleJSON } from './people';
 import type { RoadJSON } from './roads';
+import type { GroundLevelJSON, GroundTerrainJSON, UndergroundJSON } from './underground';
 import type { StoreJSON } from './stores';
 import type { LandmarksJSON } from './landmarks';
 import type { BuildingJSON } from './buildings';
@@ -37,7 +38,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 25;
+export const SAVE_VERSION = 28;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -139,8 +140,23 @@ export interface SaveParts {
   /** v20: road tiles [x, y], level crossings included (`Roads.toJSON`) */
   roads: RoadJSON;
   /**
-   * v25: the rare landmarks the world placed and where each stands (`LandmarkRegistry.toJSON`).
-   * Optional until the game writes it; a file without one is a v24 file the step has not reached.
+   * v25: the tiles dug with the Drill, the cuttings and the portals (`Underground.toJSON`); absent
+   * in a file is an empty store.
+   */
+  underground: UndergroundJSON;
+  /**
+   * v25: the ground levels the player set, the tiles of `GameMap.groundLevel` that are not
+   * NO_LEVEL; absent in a file is a map as generated.
+   */
+  groundLevel: GroundLevelJSON;
+  /**
+   * v25: the terrain the ground tools changed (`GroundTerrainJSON`), which the chunks do not hold;
+   * absent in a file is the terrain as generated.
+   */
+  groundTerrain: GroundTerrainJSON;
+  /**
+   * v28: the rare landmarks the world placed and where each stands (`LandmarkRegistry.toJSON`).
+   * Optional until the game writes it; a file without one is a v27 file the step has not reached.
    */
   landmarks?: LandmarksJSON;
 }
@@ -733,6 +749,39 @@ export const MIGRATIONS: Migration[] = [
   },
   {
     from: 24,
+    note: 'no ground was raised or lowered, and nothing was dug: the ground stays as generated',
+    quiet: true,
+    run: () => {},
+  },
+  {
+    from: 25,
+    note: 'bridge platforms took a deck height: the bridges of an older save stay automatic',
+    quiet: true,
+    run: (j) => {
+      for (const b of j.buildings ?? []) {
+        if (!Array.isArray(b) || b.length < 4) continue;
+        // the deck is the eighth place of the tuple, after what an older save may have left out
+        if (b.length < 5) b.push(1);
+        if (b.length < 6) b.push(null);
+        if (b.length < 7) b.push(0);
+        b[7] = b[7] ?? null;
+      }
+    },
+  },
+  {
+    from: 26,
+    note: 'cuts took a floor: the cuts of an older save lie at floor 0',
+    quiet: true,
+    run: (j) => {
+      const store: unknown = j.underground;
+      if (!isRecord(store) || !Array.isArray(store.cuts)) return;
+      store.cuts = store.cuts.map((c: unknown) =>
+        Array.isArray(c) && c.length === 2 ? [...c, 0] : c,
+      );
+    },
+  },
+  {
+    from: 27,
     quiet: true,
     note: 'the rare landmarks started empty, and the chunks the first load generates get none: a save that old has its land as it is',
     run: (j) => (j.landmarks = j.landmarks ?? { nextId: 1, items: [], skipRoll: true }),
@@ -774,6 +823,9 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   supply: true,
   people: true,
   roads: true,
+  underground: true,
+  groundLevel: true,
+  groundTerrain: true,
   landmarks: true,
 };
 /** The names a type declares, without the `string` and `number` of an index signature. */
