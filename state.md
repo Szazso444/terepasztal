@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-04 (cloud run, evening).
+Last updated: 2026-12-05 (cloud run, afternoon).
 
 ## Lock
 
-cloud run, started 2026-12-05 13:31 UTC
+none
 
 ## Links
 
@@ -37,6 +37,14 @@ cloud run, started 2026-12-05 13:31 UTC
 
 ## In progress
 
+- **New 2026-12-05 (cloud), non-visible, wait on Scope only:** #749 (part of #559, Gameplay,
+  `scope:cross` for Engine's `tools/perf/scale.perf.mjs`): the 5 s fuel check of every train fell
+  on one tick and each rebuilt `Builder.serviceTiles()` with a per-tile scan; now one pass and one
+  list per `TickCtx`. Headless r130-t64: max 352 -> 32 ms, mean 6.0 -> 3.7 ms. #559 stays open
+  for the 8 ms target on S3 (needs a GPU measurement: local run). #748 (closes #531, Art): a
+  project path component may not end in a space or a dot (Windows strips them); recipe lock
+  re-hashed. Gate run here on both (6503 src tests, typecheck, lint, build); QA approved both,
+  verdicts posted. `check` green on #748.
 - **New 2026-12-04 evening (cloud), non-visible, waits on Scope only:** #747 (closes #746, Art):
   `railLines(path, scale)` exported from `src/art/trackIllustrated.ts`, used by the drawing
   code's rail loop with the same arithmetic; `src/art/trackRailLines.test.ts` checks every
@@ -116,6 +124,8 @@ cloud run, started 2026-12-05 13:31 UTC
 
 ## For the local run
 
+- **#559's measurement:** after #749 merges, run the S3 scene (`tools/perf/`) on the GPU and
+  post max/p99 `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
 - **Scope's `startup_failure` (first):** open the repository's Actions tab on any Scope run
   (e.g. on #740) and read the startup error; the cloud cannot see it. Then #738, #739, #740,
   #741 and the fuel stack can merge as soon as Scope is green.
@@ -145,7 +155,7 @@ cloud run, started 2026-12-05 13:31 UTC
 
 ## Waits on the author
 
-- **Scope no longer starts (since 2026-12-02 22:48 UTC; still so at 2026-12-04 21:50 UTC, also on #742-#745 and #747).** Every `Scope` run
+- **Scope no longer starts (since 2026-12-02 22:48 UTC; still so at 2026-12-05 13:48 UTC, also on #742-#749; author notified again 12-05).** Every `Scope` run
   (`pull_request_target`, main's `.github/workflows/scope.yml`) ends in `startup_failure` with no
   jobs: #690, #691, #692 (re-labelled 12-03 13:33 to re-trigger: same), #738, #739, #740, #741. `main` has not
   changed; `CI`/`check` runs fine. The cause is only visible in the Actions tab or the repository's
@@ -157,7 +167,7 @@ cloud run, started 2026-12-05 13:31 UTC
   answers 403 "Resource not accessible by integration"). Worked within it by merging develop into
   the branch, which re-runs CI the normal way.
 
-- The local run has left no journal entry since 2026-11-30 (checked 2026-12-02). The render
+- The local run has left no journal entry since 2026-11-30 (checked 2026-12-05). The render
   queue (#708 stack, bridges, fuel, track wear, Maglev, now #728) waits on it.
 
 - **Gate labels for the author:** #744 (closes #348) and #745 (closes #368) change only rule
