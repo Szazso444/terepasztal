@@ -1,10 +1,10 @@
 ﻿# Supervisor state
 
-Last updated: 2026-12-05 (cloud run, afternoon).
+Last updated: 2026-12-05 (local run, 14:56-15:20 UTC).
 
 ## Lock
 
-local run, started 2026-12-05T14:56Z
+none
 
 ## Links
 
@@ -31,6 +31,16 @@ local run, started 2026-12-05T14:56Z
   or `fog`; a storm is rain at full intensity under a strong wind), `game.storm`,
   `game.valleyMist`, `game.people`, `game.clock`. Sampling sprite transforms a second apart
   shows the sway and the drift that a screenshot cannot.
+- **Driving the game in the browser pane (learned 2026-12-05):** the pane's click arrives with no
+  pointer move first, so the game reads it at (0,0): `hover` the spot, then click. Its `[`/`]`
+  key events carry no `code`, so dispatch a `KeyboardEvent` with `code: 'BracketLeft'` instead.
+  Its drags send no intermediate moves and no Shift, so the Drill's Ramp drag could not be
+  driven; find another way (or ask the author) before the next ramp check. Screenshot coordinates
+  are in an 800x600 frame of the 1024x768 page. `#landmark-scene` opens the landmark review
+  scene; `#seed=N&new` a new game; `game.buyChunk(i, true)` buys a region (hilly ground for the
+  Drill); the Drill is age-locked at start: `(await import('/src/sim/rules.ts')).rules.lineAgeLocks
+  = false`, then `.select({kind:'drill'})` on the toolbar object (the one with `drilling`,
+  `open` and `active`, found by walking `window.game`).
 - **The permission classifier refuses two calls, whatever the charter says:** adding a
   `gate:approved` label (read as undermining oversight) and force-pushing. See "Waits on the
   author".
@@ -124,11 +134,18 @@ local run, started 2026-12-05T14:56Z
 
 ## For the local run
 
+- **Render checks done 2026-12-05 (local):** landmarks #708 -> #718 PASS (verdict on #708 and
+  #718; merge bottom up once Scope runs). #728 PASS. #731: toggle and hint seen, the ramp drag
+  not driven (pane limits, see "How the local run works"); still needs a look; low finding: its
+  hint shows twice in Ramp mode.
 - **#559's measurement:** after #749 merges, run the S3 scene (`tools/perf/`) on the GPU and
   post max/p99 `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
-- **Scope's `startup_failure` (first):** open the repository's Actions tab on any Scope run
-  (e.g. on #740) and read the startup error; the cloud cannot see it. Then #738, #739, #740,
-  #741 and the fuel stack can merge as soon as Scope is green.
+- **Scope's `startup_failure`: cause found 2026-12-05 (local).** The run page's annotation:
+  "GitHub restricts `pull_request_target` on public repositories by default. To allow the event
+  trigger, configure an Actions policy." GitHub enforced this default policy on 2026-12-02. The
+  fix is a repository Actions policy (Settings -> Actions -> Policies) allowing
+  `pull_request_target`: a security setting, the author's. Steps posted on #707
+  (issuecomment-7440003965).
 - **#685, #702, #695 and #694 merged** on 2026-12-01 (cloud): the author added `gate:approved`
   to #685 on 11-30 21:38Z, and the three behind it went green after a develop merge.
 - **Save versions:** develop is at v27 (#723). Three pull requests now claim v28
@@ -146,8 +163,7 @@ local run, started 2026-12-05T14:56Z
   underground and the deck heights), `src/ui/buildController.ts` (imports) and
   `src/render/worldRenderer.test.ts` (both describes kept). The top branch passed all src tests
   (6468), typecheck, lint and format. Ready for the render check, bottom first.
-- Still waiting on a render check: landmarks #708 -> #718 (#708, #709 first; whole stack green
-  since 2026-12-04, the review scene now on seed 1214),
+- Still waiting on a render check (landmarks passed 2026-12-05):
   bridges #663 -> #681 (each needs a develop merge first), fuel #690 -> #692, track wear
   #647 + #693, Maglev #606.
 - The triage tool's QA-from-comments change: check its first report in #597. On 12-01 13:06Z it
@@ -155,6 +171,10 @@ local run, started 2026-12-05T14:56Z
 
 ## Waits on the author
 
+- **Scope: the author must allow `pull_request_target` in Settings -> Actions -> Policies** (cause
+  found by the local run 2026-12-05, see "For the local run"; steps on #707). Until then nothing
+  merges. Do not change `scope.yml` to `pull_request` as a workaround: it would let a pull request
+  change the check that judges it, and `.github/**` is the author's gate anyway.
 - **Scope no longer starts (since 2026-12-02 22:48 UTC; still so at 2026-12-05 13:48 UTC, also on #742-#749; author notified again 12-05).** Every `Scope` run
   (`pull_request_target`, main's `.github/workflows/scope.yml`) ends in `startup_failure` with no
   jobs: #690, #691, #692 (re-labelled 12-03 13:33 to re-trigger: same), #738, #739, #740, #741. `main` has not
@@ -167,8 +187,8 @@ local run, started 2026-12-05T14:56Z
   answers 403 "Resource not accessible by integration"). Worked within it by merging develop into
   the branch, which re-runs CI the normal way.
 
-- The local run has left no journal entry since 2026-11-30 (checked 2026-12-05). The render
-  queue (#708 stack, bridges, fuel, track wear, Maglev, now #728) waits on it.
+- The local run ran again on 2026-12-05 (render checks: landmarks, #728). The rest of the render
+  queue (bridges, fuel, track wear, Maglev, #731, #733) waits on the next local runs.
 
 - **Gate labels for the author:** #744 (closes #348) and #745 (closes #368) change only rule
   texts in AGENTS.md, `.claude/agents/*.md` and CORE.md; they need his `gate:approved`.
