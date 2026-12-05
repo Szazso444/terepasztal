@@ -50,8 +50,7 @@ none
 - **New 2026-12-05 evening (cloud):** #750 (closes #530, Core, gate file `tools/agents/**`): the
   changedPaths property writes two non-ASCII names everywhere, checks git really quotes them, and
   adds `a "b".md` only off Windows. Needs the author's `gate:approved` (and Scope); worth a run of
-  `npx vitest run tools/agents/ownership.test.mjs` on the local Windows machine. `check` was
-  still running at the end of the run.
+  `npx vitest run tools/agents/ownership.test.mjs` on the local Windows machine. `check` green.
 - **#559 headless (2026-12-05 evening, cloud, Sonnet agent):** on #749's head the max (65-90 ms)
   is one tick where every harness train departs at once (~1 ms per `Train.depart`, mostly
   `findPath` + `setPath`); the rest is container noise. No further deterministic spike in
