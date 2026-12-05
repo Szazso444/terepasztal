@@ -44,7 +44,7 @@ none
   for the 8 ms target on S3 (needs a GPU measurement: local run). #748 (closes #531, Art): a
   project path component may not end in a space or a dot (Windows strips them); recipe lock
   re-hashed. Gate run here on both (6503 src tests, typecheck, lint, build); QA approved both,
-  verdicts posted. `check` green on #748.
+  verdicts posted. `check` green on both.
 - **New 2026-12-04 evening (cloud), non-visible, waits on Scope only:** #747 (closes #746, Art):
   `railLines(path, scale)` exported from `src/art/trackIllustrated.ts`, used by the drawing
   code's rail loop with the same arithmetic; `src/art/trackRailLines.test.ts` checks every
