@@ -564,6 +564,42 @@ export interface ServiceStop {
   water: boolean;
 }
 
+/**
+ * The service points of one `TickCtx` and the store each fills from, shared by every train that
+ * looks for a fuel stop in the step (they all look on the same step, every few seconds). Which tiles
+ * serve and which store they fill from change only when something is built or the stores are
+ * refreshed, never within a step; the lists are read again when the track, the stations or the
+ * decor differ from when they were made (a test may keep one `ctx` across such changes).
+ */
+interface ServiceLookup {
+  track: number;
+  stations: number;
+  decor: number;
+  tiles: ReturnType<Builder['serviceTiles']>;
+  stores: Map<number, ResourceStore | null>;
+}
+const serviceLookups = new WeakMap<TickCtx, ServiceLookup>();
+function serviceLookup(ctx: TickCtx): ServiceLookup {
+  const { builder, track } = ctx;
+  let l = serviceLookups.get(ctx);
+  if (
+    !l ||
+    l.track !== track.version ||
+    l.stations !== builder.stations.length ||
+    l.decor !== builder.decor.size
+  ) {
+    l = {
+      track: track.version,
+      stations: builder.stations.length,
+      decor: builder.decor.size,
+      tiles: builder.serviceTiles(),
+      stores: new Map(),
+    };
+    serviceLookups.set(ctx, l);
+  }
+  return l;
+}
+
 /** Where an idle train may stand to make way (`Train.planAside`), as tile keys. */
 export interface AsideSpots {
   /** the routes of the other trains: never a place to stand */
@@ -738,7 +774,7 @@ export class Train {
     const wantsFuel = (coalNeed || oilNeed) && fuelRange <= waterRange;
     const wantsWater = waterNeed && waterRange <= fuelRange;
     // a point is worth the detour only when the store it fills from holds what is wanted
-    const candidates = ctx.builder.serviceTiles().filter((p) => {
+    const candidates = serviceLookup(ctx).tiles.filter((p) => {
       const store = this.serviceStoreAt(ctx, p.x, p.y);
       return (
         !!store &&
@@ -789,6 +825,10 @@ export class Train {
    * supplied station, that station's (`stationStore`); elsewhere the tile's trackside supplier.
    */
   private serviceStoreAt(ctx: TickCtx, x: number, y: number): ResourceStore | null {
+    const stores = serviceLookup(ctx).stores;
+    const key = y * ctx.track.w + x;
+    const have = stores.get(key);
+    if (have !== undefined) return have;
     const st = ctx.builder.stations.find(
       (s) =>
         !s.def.stockpile &&
@@ -796,7 +836,9 @@ export class Train {
         s.distTo(x, y) <= 1 &&
         ctx.builder.platformTiles(s).some((p) => p.x === x && p.y === y),
     );
-    return st ? stationStore(ctx.stores, st) : ctx.stores.fuelSupplierFor(x, y);
+    const out = st ? stationStore(ctx.stores, st) : ctx.stores.fuelSupplierFor(x, y);
+    stores.set(key, out);
+    return out;
   }
 
   poses: CarPose[] = [];
