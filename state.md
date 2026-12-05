@@ -1,10 +1,10 @@
-﻿# Supervisor state
+# Supervisor state
 
-Last updated: 2026-12-05 (local run, 14:56-15:20 UTC).
+Last updated: 2026-12-05 (cloud run, 21:31-22:00 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-05 21:31 UTC
+none
 
 ## Links
 
@@ -47,6 +47,16 @@ cloud run, started 2026-12-05 21:31 UTC
 
 ## In progress
 
+- **New 2026-12-05 evening (cloud):** #750 (closes #530, Core, gate file `tools/agents/**`): the
+  changedPaths property writes two non-ASCII names everywhere, checks git really quotes them, and
+  adds `a "b".md` only off Windows. Needs the author's `gate:approved` (and Scope); worth a run of
+  `npx vitest run tools/agents/ownership.test.mjs` on the local Windows machine. `check` was
+  still running at the end of the run.
+- **#559 headless (2026-12-05 evening, cloud, Sonnet agent):** on #749's head the max (65-90 ms)
+  is one tick where every harness train departs at once (~1 ms per `Train.depart`, mostly
+  `findPath` + `setPath`); the rest is container noise. No further deterministic spike in
+  `src/sim`; findings on #559 (issuecomment-7445972913). Possible Engine follow-up: stagger the
+  harness trains' dwell so the scene measures steady play.
 - **New 2026-12-05 (cloud), non-visible, wait on Scope only:** #749 (part of #559, Gameplay,
   `scope:cross` for Engine's `tools/perf/scale.perf.mjs`): the 5 s fuel check of every train fell
   on one tick and each rebuilt `Builder.serviceTiles()` with a per-tile scan; now one pass and one
@@ -175,7 +185,7 @@ cloud run, started 2026-12-05 21:31 UTC
   found by the local run 2026-12-05, see "For the local run"; steps on #707). Until then nothing
   merges. Do not change `scope.yml` to `pull_request` as a workaround: it would let a pull request
   change the check that judges it, and `.github/**` is the author's gate anyway.
-- **Scope no longer starts (since 2026-12-02 22:48 UTC; still so at 2026-12-05 13:48 UTC, also on #742-#749; author notified again 12-05).** Every `Scope` run
+- **Scope no longer starts (since 2026-12-02 22:48 UTC; still so at 2026-12-05 21:31 UTC, also on #742-#749; author notified again 12-05).** Every `Scope` run
   (`pull_request_target`, main's `.github/workflows/scope.yml`) ends in `startup_failure` with no
   jobs: #690, #691, #692 (re-labelled 12-03 13:33 to re-trigger: same), #738, #739, #740, #741. `main` has not
   changed; `CI`/`check` runs fine. The cause is only visible in the Actions tab or the repository's
@@ -190,7 +200,7 @@ cloud run, started 2026-12-05 21:31 UTC
 - The local run ran again on 2026-12-05 (render checks: landmarks, #728). The rest of the render
   queue (bridges, fuel, track wear, Maglev, #731, #733) waits on the next local runs.
 
-- **Gate labels for the author:** #744 (closes #348) and #745 (closes #368) change only rule
+- **Gate labels for the author:** #750 (closes #530, a test in `tools/agents`), #744 (closes #348) and #745 (closes #368); the last two change only rule
   texts in AGENTS.md, `.claude/agents/*.md` and CORE.md; they need his `gate:approved`.
 
 ## Direction questions
