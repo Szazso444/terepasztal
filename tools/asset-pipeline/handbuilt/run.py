@@ -44,6 +44,11 @@ def relative(name):
         raise ValueError(f'Use forward slashes in project paths: {name}')
     if PureWindowsPath(name).drive or PurePosixPath(name).is_absolute():
         raise ValueError(f'Project paths must be relative to the project: {name}')
+    for part in name.split('/'):
+        # Windows drops a trailing space or dot from a component, so such a path would name
+        # another file there. '.' and '..' are navigation, and an empty part is a doubled slash.
+        if part not in ('', '.', '..') and (part != part.rstrip(' .') or not part.strip()):
+            raise ValueError(f'Project path parts must not end in a space or a dot: {name}')
     return name
 
 
