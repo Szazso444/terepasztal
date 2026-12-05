@@ -1,10 +1,10 @@
-# Supervisor state
+﻿# Supervisor state
 
 Last updated: 2026-12-05 (cloud run, afternoon).
 
 ## Lock
 
-none
+local run, started 2026-12-05T14:56Z
 
 ## Links
 
@@ -196,7 +196,7 @@ none
 - 2026-11-30: weather and the nature set reach the game: trees sway, rain slants with the wind
   and leaves puddles, desert wind, storm, valley mist and rain rings on the water, and a nature
   set that grows by climate.
-- 2026-11-25: Hungarian names the Depot Pályaudvar and the Narrow Depot Keskeny pályaudvar
+- 2026-11-25: Hungarian names the Depot PÃ¡lyaudvar and the Narrow Depot Keskeny pÃ¡lyaudvar
   (#705).
 - 2026-11-25: AGENTS.md now says the game is English and Hungarian, with no gacha (#629).
 
@@ -218,7 +218,7 @@ none
 - Resource modes (#306): all 17 tasks built on `gameplay/306-resource-modes`; the branch is
   still not on GitHub. Pushing it needs the worktree that holds it (`G:\DEV\wt\stores`), which
   this run did not reach.
-- Map view (Térkép): design approved, spec on the local branch `rendering/terkep-spec`.
+- Map view (TÃ©rkÃ©p): design approved, spec on the local branch `rendering/terkep-spec`.
 - UI redesign: open #629 gate label, Codex assets.
 - Loco sprites: 7 locos pending; the downloaded 3D models have leftovers.
 - Ideas with no spec yet: maintenance trains beyond #693, events (small, Stellaris-style
