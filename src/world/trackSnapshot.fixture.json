@@ -1,0 +1,6950 @@
+{
+  "straight_branch:0": {
+    "links": [[0, 2]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "straight_branch:1": {
+    "links": [[1, 3]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "curve_branch:0": {
+    "links": [[0, 1]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[0, 2, 0, 1.0946, 1.5, "c53cc018aee6"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 1, 0, 0.1669, 1.5, "617bbbcb18c0"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 1, 0, 1.0946, 1.5, "12d805d5ca6f"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 2, 3],
+            "length": 2.3562,
+            "diverging": false,
+            "pts": "7b63da821747"
+          }
+        ]
+      }
+    ]
+  },
+  "curve_branch:1": {
+    "links": [[1, 2]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 2, 0, 0.1669, 1.5, "df9d1cc3724d"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 0, 1.0946, 1.5, "be09a1fcae0b"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 2, 0, 1.0946, 1.5, "8d30cfc68941"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [1, 0, 2],
+            "length": 2.3562,
+            "diverging": false,
+            "pts": "49c94d51f3ca"
+          }
+        ]
+      }
+    ]
+  },
+  "curve_branch:2": {
+    "links": [[2, 3]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 0, 1.0946, 1.5, "7f75dc9f5c06"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 3, 0, 0.1669, 1.5, "46764f20d627"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 0, 0, 1.0946, 1.5, "ed08d19b80b5"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [3, 1, 0],
+            "length": 2.3562,
+            "diverging": false,
+            "pts": "358cc9ba2d00"
+          }
+        ]
+      }
+    ]
+  },
+  "curve_branch:3": {
+    "links": [[3, 0]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 0, 1.0946, 1.5, "48f578265daa"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 1, 0, 1.0946, 1.5, "f084eedd8222"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 0, 0, 0.1669, 1.5, "bbfe82305a0e"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [2, 3, 1],
+            "length": 2.3562,
+            "diverging": false,
+            "pts": "cf8f991a3178"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_branch:0": {
+    "links": [
+      [0, 2],
+      [0, 1]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "e69f43dfbbd8"],
+              [0, 2, 1, 1.0946, 1.5, "c53cc018aee6"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "2bfd65b5fa9d"],
+              [0, 1, 1, 0.1669, 1.5, "617bbbcb18c0"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 1, 1, 1.0946, 1.5, "12d805d5ca6f"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 2],
+            "length": 2,
+            "diverging": false,
+            "pts": "b6d48ed14bdc"
+          },
+          {
+            "members": [0, 2, 3],
+            "length": 2.3562,
+            "diverging": true,
+            "pts": "7b63da821747"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "e69f43dfbbd8"],
+              [0, 1, 1, 1.1591, 1.25, "12a5b36e6721"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[3, 2, 1, 0, 1.25, "be4fd44d0d80"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "2bfd65b5fa9d"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 2, 1, 1.1591, 1.25, "0870e50ef9ab"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 2],
+            "length": 2,
+            "diverging": false,
+            "pts": "b6d48ed14bdc"
+          },
+          {
+            "members": [0, 1, 3],
+            "length": 2.3182,
+            "diverging": true,
+            "pts": "c72406170861"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_branch:1": {
+    "links": [
+      [1, 3],
+      [1, 2]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "3f3ed7349476"],
+              [1, 2, 1, 0.1669, 1.5, "df9d1cc3724d"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "db23fe43a007"],
+              [1, 3, 1, 1.0946, 1.5, "be09a1fcae0b"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 2, 1, 1.0946, 1.5, "8d30cfc68941"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [1, 0],
+            "length": 2,
+            "diverging": false,
+            "pts": "5ec69eb3fe41"
+          },
+          {
+            "members": [1, 0, 2],
+            "length": 2.3562,
+            "diverging": true,
+            "pts": "49c94d51f3ca"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "3f3ed7349476"],
+              [1, 2, 1, 0, 1.25, "d426723d568d"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "db23fe43a007"],
+              [1, 3, 1, 1.1591, 1.25, "90e8dc5502f1"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 3, 1, 1.1591, 1.25, "a18f7dde2e05"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [1, 0],
+            "length": 2,
+            "diverging": false,
+            "pts": "5ec69eb3fe41"
+          },
+          {
+            "members": [1, 0, 2],
+            "length": 2.3182,
+            "diverging": true,
+            "pts": "fc4f33b3eb8d"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_branch:2": {
+    "links": [
+      [2, 0],
+      [2, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 1, 1.0946, 1.5, "7f75dc9f5c06"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "5a187efc2bd7"],
+              [2, 3, 1, 0.1669, 1.5, "46764f20d627"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "e78db6d55810"],
+              [2, 0, 1, 1.0946, 1.5, "ed08d19b80b5"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [3, 1],
+            "length": 2,
+            "diverging": false,
+            "pts": "c00c1f40247c"
+          },
+          {
+            "members": [3, 1, 0],
+            "length": 2.3562,
+            "diverging": true,
+            "pts": "358cc9ba2d00"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 1, 1.1591, 1.25, "064c92682113"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "5a187efc2bd7"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 0, 1, 0, 1.25, "3f73a727165b"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "e78db6d55810"],
+              [2, 3, 1, 1.1591, 1.25, "e89e23feae75"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [3, 1],
+            "length": 2,
+            "diverging": false,
+            "pts": "c00c1f40247c"
+          },
+          {
+            "members": [3, 2, 0],
+            "length": 2.3182,
+            "diverging": true,
+            "pts": "7312c8b22bb2"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_branch:3": {
+    "links": [
+      [3, 1],
+      [3, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 1, 1.0946, 1.5, "48f578265daa"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "01766a463de7"],
+              [3, 1, 1, 1.0946, 1.5, "f084eedd8222"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "9f4e5964780b"],
+              [3, 0, 1, 0.1669, 1.5, "bbfe82305a0e"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [2, 3],
+            "length": 2,
+            "diverging": false,
+            "pts": "195b62ccbf71"
+          },
+          {
+            "members": [2, 3, 1],
+            "length": 2.3562,
+            "diverging": true,
+            "pts": "cf8f991a3178"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 1, 1, 1.1591, 1.25, "c8ff51d90e13"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "01766a463de7"],
+              [3, 1, 1, 1.1591, 1.25, "65ec8f7017e8"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "9f4e5964780b"],
+              [3, 0, 1, 0, 1.25, "997937c72c09"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [2, 3],
+            "length": 2,
+            "diverging": false,
+            "pts": "195b62ccbf71"
+          },
+          {
+            "members": [2, 3, 1],
+            "length": 2.3182,
+            "diverging": true,
+            "pts": "76e8b5a69896"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_branch:4": {
+    "links": [
+      [0, 2],
+      [0, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "e69f43dfbbd8"],
+              [0, 2, 1, 1.0946, 1.5, "f2027f16c640"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 3, 1, 1.0946, 1.5, "386aa572a922"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "2bfd65b5fa9d"],
+              [0, 3, 1, 0.1669, 1.5, "180bfed7786f"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [1, 3],
+            "length": 2,
+            "diverging": false,
+            "pts": "554bb60b319f"
+          },
+          {
+            "members": [1, 3, 2],
+            "length": 2.3562,
+            "diverging": true,
+            "pts": "9551b85c9d2d"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 2, 1, 0, 1.25, "d426723d568d"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "e69f43dfbbd8"],
+              [0, 3, 1, 1.1591, 1.25, "cf8339e4c7e7"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 2, 1, 1.1591, 1.25, "4e9d61655a64"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "2bfd65b5fa9d"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [1, 3],
+            "length": 2,
+            "diverging": false,
+            "pts": "554bb60b319f"
+          },
+          {
+            "members": [1, 0, 2],
+            "length": 2.3182,
+            "diverging": true,
+            "pts": "f23ffa6c4616"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_branch:5": {
+    "links": [
+      [1, 3],
+      [1, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 1, 1.0946, 1.5, "d29daebf3323"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "3f3ed7349476"],
+              [1, 0, 1, 0.1669, 1.5, "f652a5b5a275"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "db23fe43a007"],
+              [1, 3, 1, 1.0946, 1.5, "3fcb111fc54f"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [3, 2],
+            "length": 2,
+            "diverging": false,
+            "pts": "adac7ef71b05"
+          },
+          {
+            "members": [3, 2, 0],
+            "length": 2.3562,
+            "diverging": true,
+            "pts": "acf54d4fd11d"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 3, 1, 1.1591, 1.25, "19618d6f53be"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "3f3ed7349476"],
+              [1, 0, 1, 0, 1.25, "3f73a727165b"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "db23fe43a007"],
+              [1, 3, 1, 1.1591, 1.25, "ddfac477e36a"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [3, 2],
+            "length": 2,
+            "diverging": false,
+            "pts": "adac7ef71b05"
+          },
+          {
+            "members": [3, 2, 0],
+            "length": 2.3182,
+            "diverging": true,
+            "pts": "7763eff929c9"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_branch:6": {
+    "links": [
+      [2, 0],
+      [2, 1]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "5a187efc2bd7"],
+              [2, 1, 1, 0.1669, 1.5, "12df369aec19"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[3, 1, 1, 1.0946, 1.5, "a0eb137df03b"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "e78db6d55810"],
+              [2, 0, 1, 1.0946, 1.5, "53ff4906478a"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [2, 0],
+            "length": 2,
+            "diverging": false,
+            "pts": "ce9aa9f26242"
+          },
+          {
+            "members": [2, 0, 1],
+            "length": 2.3562,
+            "diverging": true,
+            "pts": "db8a8cdd0ca1"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "5a187efc2bd7"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 1, 1.1591, 1.25, "0e8731e2b03d"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "e78db6d55810"],
+              [2, 1, 1, 1.1591, 1.25, "319a8851fe7c"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 0, 1, 0, 1.25, "997937c72c09"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [2, 0],
+            "length": 2,
+            "diverging": false,
+            "pts": "ce9aa9f26242"
+          },
+          {
+            "members": [2, 3, 1],
+            "length": 2.3182,
+            "diverging": true,
+            "pts": "5bb062bc4bd9"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_branch:7": {
+    "links": [
+      [3, 1],
+      [3, 2]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "01766a463de7"],
+              [3, 1, 1, 1.0946, 1.5, "153cd44acae0"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "9f4e5964780b"],
+              [3, 2, 1, 0.1669, 1.5, "f6dc37fa830d"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 2, 1, 1.0946, 1.5, "a683723fd405"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 1],
+            "length": 2,
+            "diverging": false,
+            "pts": "102bbcf84f34"
+          },
+          {
+            "members": [0, 1, 3],
+            "length": 2.3562,
+            "diverging": true,
+            "pts": "5dd609acbbdd"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "01766a463de7"],
+              [3, 1, 1, 1.1591, 1.25, "be26615874e0"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "9f4e5964780b"],
+              [3, 2, 1, 0, 1.25, "be4fd44d0d80"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 1, 1, 1.1591, 1.25, "c19daaa907be"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 1],
+            "length": 2,
+            "diverging": false,
+            "pts": "102bbcf84f34"
+          },
+          {
+            "members": [0, 1, 3],
+            "length": 2.3182,
+            "diverging": true,
+            "pts": "81304968dc2b"
+          }
+        ]
+      }
+    ]
+  },
+  "crossing_branch_branch:0": {
+    "links": [
+      [0, 2],
+      [1, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_branch_branch:1": {
+    "links": [
+      [1, 3],
+      [2, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "straight_narrow:0": {
+    "links": [[0, 2]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "straight_narrow:1": {
+    "links": [[1, 3]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "curve_narrow:0": {
+    "links": [[0, 1]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "curve_narrow:1": {
+    "links": [[1, 2]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "curve_narrow:2": {
+    "links": [[2, 3]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "curve_narrow:3": {
+    "links": [[3, 0]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "switch_narrow:0": {
+    "links": [
+      [0, 2],
+      [0, 1]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "switch_narrow:1": {
+    "links": [
+      [1, 3],
+      [1, 2]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "switch_narrow:2": {
+    "links": [
+      [2, 0],
+      [2, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "switch_narrow:3": {
+    "links": [
+      [3, 1],
+      [3, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "switch_narrow:4": {
+    "links": [
+      [0, 2],
+      [0, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "switch_narrow:5": {
+    "links": [
+      [1, 3],
+      [1, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "switch_narrow:6": {
+    "links": [
+      [2, 0],
+      [2, 1]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "switch_narrow:7": {
+    "links": [
+      [3, 1],
+      [3, 2]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_narrow_narrow:0": {
+    "links": [
+      [0, 2],
+      [1, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_narrow_narrow:1": {
+    "links": [
+      [1, 3],
+      [2, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_narrow_branch:0": {
+    "links": [
+      [0, 2],
+      [1, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_narrow_branch:1": {
+    "links": [
+      [1, 3],
+      [2, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "straight_main:0": {
+    "links": [[0, 2]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "straight_main:1": {
+    "links": [[1, 3]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "curve_main:0": {
+    "links": [[0, 1]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[0, 2, 0, 1.0288, 2.5, "521949995a61"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 1, 0, 0.5798, 2.5, "f5d03c3c0418"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 2, 0, 0.7097, 2.5, "baf5acad927f"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 1, 0, 0.5798, 2.5, "ba0753756364"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 1, 0, 1.0288, 2.5, "d644af0b5bb4"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 3, 4, 7, 8],
+            "length": 3.9269,
+            "diverging": false,
+            "pts": "e1e7d1177dec"
+          }
+        ]
+      }
+    ]
+  },
+  "curve_main:1": {
+    "links": [[1, 2]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 2, 0, 0.5798, 2.5, "f1d255f27be5"]]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 0, 1.0288, 2.5, "2376394fc4d4"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 2, 0, 0.5798, 2.5, "ea584979ffbf"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 3, 0, 0.7097, 2.5, "921711c6902f"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 0, 1.0288, 2.5, "97b06c4f48af"]]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [2, 1, 4, 3, 6],
+            "length": 3.9269,
+            "diverging": false,
+            "pts": "7523b21827a8"
+          }
+        ]
+      }
+    ]
+  },
+  "curve_main:2": {
+    "links": [[2, 3]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 0, 1.0288, 2.5, "1f5757abb08f"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 3, 0, 0.5798, 2.5, "acdc974da051"]]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 0, 0, 0.7097, 2.5, "52da4fca5479"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 3, 0, 0.5798, 2.5, "fe1690900512"]]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[2, 0, 0, 1.0288, 2.5, "4c386b8f1f00"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [8, 5, 4, 1, 0],
+            "length": 3.9269,
+            "diverging": false,
+            "pts": "4f7773f37d05"
+          }
+        ]
+      }
+    ]
+  },
+  "curve_main:3": {
+    "links": [[3, 0]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 0, 1.0288, 2.5, "4f3a7d33e65c"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 1, 0, 0.7097, 2.5, "a03198815a32"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 0, 0, 0.5798, 2.5, "5002ec39f20e"]]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 1, 0, 1.0288, 2.5, "25d0b6333b14"]]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 0, 0, 0.5798, 2.5, "6897b766b4b9"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [6, 7, 4, 5, 2],
+            "length": 3.9269,
+            "diverging": false,
+            "pts": "19de3a8d1aaa"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_main:0": {
+    "links": [
+      [0, 2],
+      [0, 1]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "a7f822a1b269"],
+              [0, 2, 1, 1.0288, 2.5, "521949995a61"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "a7f822a1b269"],
+              [0, 1, 1, 0.5798, 2.5, "f5d03c3c0418"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 2, 1, 0.7097, 2.5, "baf5acad927f"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "6e4ab1d3720e"]]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 1, 1, 0.5798, 2.5, "ba0753756364"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 1, 1, 1.0288, 2.5, "d644af0b5bb4"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 3, 6],
+            "length": 3,
+            "diverging": false,
+            "pts": "bb296f60a0b2"
+          },
+          {
+            "members": [0, 3, 4, 7, 8],
+            "length": 3.9269,
+            "diverging": true,
+            "pts": "e1e7d1177dec"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "a7f822a1b269"],
+              [0, 2, 1, 1.0288, 2.5, "2ac2495b136e"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "a7f822a1b269"],
+              [0, 1, 1, 0.5799, 2.5, "a5455c494019"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 2, 1, 0.5799, 2.5, "9cdfaf09dd61"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "6e4ab1d3720e"]]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 1, 1.0288, 2.5, "f7af8b102f5b"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 3, 6],
+            "length": 3,
+            "diverging": false,
+            "pts": "bb296f60a0b2"
+          },
+          {
+            "members": [0, 3, 4, 7],
+            "length": 3.2175,
+            "diverging": true,
+            "pts": "69b6e5c75970"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_main:1": {
+    "links": [
+      [1, 3],
+      [1, 2]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 0, 1, null, "3299b767e65f"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "1ed4ba6cd6f9"],
+              [1, 2, 1, 0.5798, 2.5, "f1d255f27be5"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "1ed4ba6cd6f9"],
+              [1, 3, 1, 1.0288, 2.5, "2376394fc4d4"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 2, 1, 0.5798, 2.5, "ea584979ffbf"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 3, 1, 0.7097, 2.5, "921711c6902f"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 1, 1.0288, 2.5, "97b06c4f48af"]]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [2, 1, 0],
+            "length": 3,
+            "diverging": false,
+            "pts": "9115905f08e1"
+          },
+          {
+            "members": [2, 1, 4, 3, 6],
+            "length": 3.9269,
+            "diverging": true,
+            "pts": "7523b21827a8"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 0, 1, null, "3299b767e65f"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "1ed4ba6cd6f9"],
+              [1, 2, 1, 0.5799, 2.5, "03cb072c3275"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "1ed4ba6cd6f9"],
+              [1, 3, 1, 1.0288, 2.5, "0d23fb5feaad"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 3, 1, 1.0288, 2.5, "321458641d59"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 3, 1, 0.5799, 2.5, "4dbc6a101605"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [2, 1, 0],
+            "length": 3,
+            "diverging": false,
+            "pts": "9115905f08e1"
+          },
+          {
+            "members": [2, 1, 4, 3],
+            "length": 3.2175,
+            "diverging": true,
+            "pts": "b01bf41a89ec"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_main:2": {
+    "links": [
+      [2, 0],
+      [2, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 1, 1.0288, 2.5, "1f5757abb08f"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 3, 1, 0.5798, 2.5, "acdc974da051"]]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "d6d7b8363bf0"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 0, 1, 0.7097, 2.5, "52da4fca5479"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "01990fb7fd37"],
+              [2, 3, 1, 0.5798, 2.5, "fe1690900512"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "01990fb7fd37"],
+              [2, 0, 1, 1.0288, 2.5, "4c386b8f1f00"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [8, 5, 2],
+            "length": 3,
+            "diverging": false,
+            "pts": "8ec102924035"
+          },
+          {
+            "members": [8, 5, 4, 1, 0],
+            "length": 3.9269,
+            "diverging": true,
+            "pts": "4f7773f37d05"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 1, 1.0288, 2.5, "eea4131203bf"]]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "d6d7b8363bf0"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 0, 1, 0.5799, 2.5, "d4fbe9390615"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "01990fb7fd37"],
+              [2, 3, 1, 0.5799, 2.5, "6bb5f1883f66"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "01990fb7fd37"],
+              [2, 0, 1, 1.0288, 2.5, "c9ba8fcb5de2"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [8, 5, 2],
+            "length": 3,
+            "diverging": false,
+            "pts": "8ec102924035"
+          },
+          {
+            "members": [8, 5, 4, 1],
+            "length": 3.2175,
+            "diverging": true,
+            "pts": "cb2206da1a47"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_main:3": {
+    "links": [
+      [3, 1],
+      [3, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 1, 1.0288, 2.5, "4f3a7d33e65c"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 1, 1, 0.7097, 2.5, "a03198815a32"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 0, 1, 0.5798, 2.5, "5002ec39f20e"]]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "623e61377bfb"],
+              [3, 1, 1, 1.0288, 2.5, "25d0b6333b14"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "623e61377bfb"],
+              [3, 0, 1, 0.5798, 2.5, "6897b766b4b9"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 1, 0, 1, null, "0bff18b02465"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [6, 7, 8],
+            "length": 3,
+            "diverging": false,
+            "pts": "d070d2d2e786"
+          },
+          {
+            "members": [6, 7, 4, 5, 2],
+            "length": 3.9269,
+            "diverging": true,
+            "pts": "19de3a8d1aaa"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 1, 1, 0.5799, 2.5, "f5f920b69f5a"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 1, 1, 1.0288, 2.5, "72cb7cbb039f"]]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "623e61377bfb"],
+              [3, 1, 1, 1.0288, 2.5, "08157318d57a"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "623e61377bfb"],
+              [3, 0, 1, 0.5799, 2.5, "6bd3aebc92eb"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 1, 0, 1, null, "0bff18b02465"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [6, 7, 8],
+            "length": 3,
+            "diverging": false,
+            "pts": "d070d2d2e786"
+          },
+          {
+            "members": [6, 7, 4, 5],
+            "length": 3.2175,
+            "diverging": true,
+            "pts": "5131b1ca1d75"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_main:4": {
+    "links": [
+      [0, 2],
+      [0, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "a7f822a1b269"],
+              [0, 2, 1, 1.0288, 2.5, "91a89fb4dacf"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 2, 1, 0.7097, 2.5, "fc509329781f"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "a7f822a1b269"],
+              [0, 3, 1, 0.5798, 2.5, "4ce237148b03"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [[1, 3, 1, 1.0288, 2.5, "ac9ca959239f"]]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 3, 1, 0.5798, 2.5, "e6c6fa83f420"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "6e4ab1d3720e"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [2, 5, 8],
+            "length": 3,
+            "diverging": false,
+            "pts": "75445b5a0f67"
+          },
+          {
+            "members": [2, 5, 4, 7, 6],
+            "length": 3.9269,
+            "diverging": true,
+            "pts": "77200ecb14f9"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "a7f822a1b269"],
+              [0, 2, 1, 1.0288, 2.5, "fb38f789aca9"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 2, 1, 0.5799, 2.5, "52857c0df486"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "a7f822a1b269"],
+              [0, 3, 1, 0.5799, 2.5, "8a6c5277b18d"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 1, 1.0288, 2.5, "885803b03bfe"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "6e4ab1d3720e"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [2, 5, 8],
+            "length": 3,
+            "diverging": false,
+            "pts": "75445b5a0f67"
+          },
+          {
+            "members": [2, 5, 4, 7],
+            "length": 3.2175,
+            "diverging": true,
+            "pts": "3ec38dc26ad2"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_main:5": {
+    "links": [
+      [1, 3],
+      [1, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 1, 1.0288, 2.5, "ab2442c7d20d"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 0, 1, 0.5798, 2.5, "9217105897fb"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 3, 1, 0.7097, 2.5, "69d9eb93a959"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [[1, 3, 0, 1, null, "3299b767e65f"]]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "1ed4ba6cd6f9"],
+              [1, 0, 1, 0.5798, 2.5, "5904c2cab197"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "1ed4ba6cd6f9"],
+              [1, 3, 1, 1.0288, 2.5, "47b1530eb209"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [8, 7, 6],
+            "length": 3,
+            "diverging": false,
+            "pts": "47cfd4b21633"
+          },
+          {
+            "members": [8, 7, 4, 3, 0],
+            "length": 3.9269,
+            "diverging": true,
+            "pts": "8ab1fb6fb46b"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 3, 1, 1.0288, 2.5, "e0bbce558a99"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 3, 1, 0.5799, 2.5, "a25df177e85b"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [[1, 3, 0, 1, null, "3299b767e65f"]]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "1ed4ba6cd6f9"],
+              [1, 0, 1, 0.5799, 2.5, "41d1afd39c30"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "1ed4ba6cd6f9"],
+              [1, 3, 1, 1.0288, 2.5, "819cea94b03d"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [8, 7, 6],
+            "length": 3,
+            "diverging": false,
+            "pts": "47cfd4b21633"
+          },
+          {
+            "members": [8, 7, 4, 3],
+            "length": 3.2175,
+            "diverging": true,
+            "pts": "323e203d2ad8"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_main:6": {
+    "links": [
+      [2, 0],
+      [2, 1]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "d6d7b8363bf0"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 1, 1, 0.5798, 2.5, "d848d90a9525"]]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [[3, 1, 1, 1.0288, 2.5, "ca1a161624ff"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "01990fb7fd37"],
+              [2, 1, 1, 0.5798, 2.5, "5b31166a32b4"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 0, 1, 0.7097, 2.5, "4d2dfab5ef4f"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "01990fb7fd37"],
+              [2, 0, 1, 1.0288, 2.5, "ab7cd4144050"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [6, 3, 0],
+            "length": 3,
+            "diverging": false,
+            "pts": "c769a8b872ff"
+          },
+          {
+            "members": [6, 3, 4, 1, 2],
+            "length": 3.9269,
+            "diverging": true,
+            "pts": "ae515d890bb1"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "d6d7b8363bf0"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 1, 1.0288, 2.5, "837e606df8eb"]]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "01990fb7fd37"],
+              [2, 1, 1, 0.5799, 2.5, "63d7d054c59d"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 0, 1, 0.5799, 2.5, "2dead8232d11"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "01990fb7fd37"],
+              [2, 0, 1, 1.0288, 2.5, "b3944474ede5"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [6, 3, 0],
+            "length": 3,
+            "diverging": false,
+            "pts": "c769a8b872ff"
+          },
+          {
+            "members": [6, 3, 4, 1],
+            "length": 3.2175,
+            "diverging": true,
+            "pts": "e65048df9ac9"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_main:7": {
+    "links": [
+      [3, 1],
+      [3, 2]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "623e61377bfb"],
+              [3, 1, 1, 1.0288, 2.5, "bca6fe9139eb"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "623e61377bfb"],
+              [3, 2, 1, 0.5798, 2.5, "85d26d8eb716"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [[3, 1, 0, 1, null, "0bff18b02465"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 1, 1, 0.7097, 2.5, "a44e05dc3927"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 2, 1, 0.5798, 2.5, "89899c47ab92"]]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 1, 1.0288, 2.5, "9376114344b6"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 1, 2],
+            "length": 3,
+            "diverging": false,
+            "pts": "7f9fa0564f9c"
+          },
+          {
+            "members": [0, 1, 4, 5, 8],
+            "length": 3.9269,
+            "diverging": true,
+            "pts": "bf2dd7469161"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "623e61377bfb"],
+              [3, 1, 1, 1.0288, 2.5, "fb6c0736cf43"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "623e61377bfb"],
+              [3, 2, 1, 0.5799, 2.5, "4cd8a7934b22"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [[3, 1, 0, 1, null, "0bff18b02465"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 1, 1, 0.5799, 2.5, "35eea721e518"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 1, 1, 1.0288, 2.5, "9d680d3ef012"]]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 1, 2],
+            "length": 3,
+            "diverging": false,
+            "pts": "7f9fa0564f9c"
+          },
+          {
+            "members": [0, 1, 4, 5],
+            "length": 3.2175,
+            "diverging": true,
+            "pts": "564fa36d5647"
+          }
+        ]
+      }
+    ]
+  },
+  "crossing_main_main:0": {
+    "links": [
+      [0, 2],
+      [1, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_main_main:1": {
+    "links": [
+      [1, 3],
+      [2, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_branch_main:0": {
+    "links": [
+      [0, 2],
+      [1, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_branch_main:1": {
+    "links": [
+      [1, 3],
+      [2, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "straight_trunk:0": {
+    "links": [[0, 2]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "straight_trunk:1": {
+    "links": [[1, 3]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "curve_trunk:0": {
+    "links": [[0, 1]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 3,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 3,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      },
+      {
+        "x": 3,
+        "y": 2
+      },
+      {
+        "x": 0,
+        "y": 3
+      },
+      {
+        "x": 1,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[0, 2, 0, 1.0141, 3.5, "72e6624b1fef"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 1, 0, 0.8796, 3.5, "1535821fae2c"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 2, 0, 0.2351, 3.5, "ffaa8a082d17"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 1, 0, 1.24, 3.5, "371932f9470c"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 2, 0, 0.2351, 3.5, "bedd8e2fb2ad"]]
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": false,
+            "links": [[0, 1, 0, 0.8796, 3.5, "b0254c30b466"]]
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": false,
+            "links": [[3, 1, 0, 1.0141, 3.5, "20222e37346a"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 4, 5, 9, 10, 14, 15],
+            "length": 5.4977,
+            "diverging": false,
+            "pts": "4cb68d324781"
+          }
+        ]
+      }
+    ]
+  },
+  "curve_trunk:1": {
+    "links": [[1, 2]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 3,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 3,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      },
+      {
+        "x": 3,
+        "y": 2
+      },
+      {
+        "x": 0,
+        "y": 3
+      },
+      {
+        "x": 1,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 2, 0, 0.8796, 3.5, "5a8a07a43f8d"]]
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 0, 1.0141, 3.5, "ba9530fc4336"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 2, 0, 1.24, 3.5, "308f335506ba"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 3, 0, 0.2351, 3.5, "f086f1ca8b8f"]]
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [[1, 2, 0, 0.8796, 3.5, "e8d866a35e73"]]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 3, 0, 0.2351, 3.5, "5c115125cab8"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": false,
+            "links": [[0, 2, 0, 1.0141, 3.5, "a63b9afa0115"]]
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [3, 2, 6, 5, 9, 8, 12],
+            "length": 5.4977,
+            "diverging": false,
+            "pts": "0bcb41f33578"
+          }
+        ]
+      }
+    ]
+  },
+  "curve_trunk:2": {
+    "links": [[2, 3]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 3,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 3,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      },
+      {
+        "x": 3,
+        "y": 2
+      },
+      {
+        "x": 0,
+        "y": 3
+      },
+      {
+        "x": 1,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 0, 1.0141, 3.5, "c4aac685e7e8"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 3, 0, 0.8796, 3.5, "f8672c6481e0"]]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 0, 0, 0.2351, 3.5, "388cc7af5581"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 3, 0, 1.24, 3.5, "2cabe23a15a6"]]
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[1, 0, 0, 0.2351, 3.5, "bbc7002de426"]]
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": false,
+            "links": [[2, 3, 0, 0.8796, 3.5, "165226efcedf"]]
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": false,
+            "links": [[2, 0, 0, 1.0141, 3.5, "cf612083f8f8"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [15, 11, 10, 6, 5, 1, 0],
+            "length": 5.4977,
+            "diverging": false,
+            "pts": "d8a4fbd3b13f"
+          }
+        ]
+      }
+    ]
+  },
+  "curve_trunk:3": {
+    "links": [[3, 0]],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 3,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 3,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      },
+      {
+        "x": 3,
+        "y": 2
+      },
+      {
+        "x": 0,
+        "y": 3
+      },
+      {
+        "x": 1,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 0, 1.0141, 3.5, "1340b9af31f2"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 1, 0, 0.2351, 3.5, "af932631d48d"]]
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 0, 0, 0.8796, 3.5, "605b5a124a57"]]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[2, 1, 0, 0.2351, 3.5, "43be83c1f7df"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 0, 0, 1.24, 3.5, "9dd58604da26"]]
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": false,
+            "links": [[3, 1, 0, 1.0141, 3.5, "882b4bfee7c8"]]
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": false,
+            "links": [[3, 0, 0, 0.8796, 3.5, "9268e96e0107"]]
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [12, 13, 9, 10, 6, 7, 3],
+            "length": 5.4977,
+            "diverging": false,
+            "pts": "26d78392a1c0"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_trunk:0": {
+    "links": [
+      [0, 2],
+      [0, 1]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 3,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 3,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      },
+      {
+        "x": 3,
+        "y": 2
+      },
+      {
+        "x": 0,
+        "y": 3
+      },
+      {
+        "x": 1,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "f2e4ab9c1e92"],
+              [0, 2, 1, 1.0141, 3.5, "72e6624b1fef"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "f2e4ab9c1e92"],
+              [0, 1, 1, 0.8796, 3.5, "1535821fae2c"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 2, 1, 0.2351, 3.5, "ffaa8a082d17"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "f2e4ab9c1e92"]]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 1, 1, 1.24, 3.5, "371932f9470c"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 2, 1, 0.2351, 3.5, "bedd8e2fb2ad"]]
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "5f4d40f288dc"]]
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": false,
+            "links": [[0, 1, 1, 0.8796, 3.5, "b0254c30b466"]]
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": false,
+            "links": [[3, 1, 1, 1.0141, 3.5, "20222e37346a"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 4, 8, 12],
+            "length": 4,
+            "diverging": false,
+            "pts": "a7f3d88fd74a"
+          },
+          {
+            "members": [0, 4, 5, 9, 10, 14, 15],
+            "length": 5.4977,
+            "diverging": true,
+            "pts": "4cb68d324781"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "f2e4ab9c1e92"],
+              [0, 2, 1, 1.0095, 4.25, "2fd9161e7671"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "f2e4ab9c1e92"],
+              [0, 1, 1, 1.0728, 4.25, "e6a42b882860"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 2, 1, 0, 4.25, "be4fd44d0d80"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "f2e4ab9c1e92"]]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 1, 1.0728, 4.25, "0a74b0e607e4"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "5f4d40f288dc"]]
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": false,
+            "links": [[0, 2, 1, 1.0095, 4.25, "a1ddc9978676"]]
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 4, 8, 12],
+            "length": 4,
+            "diverging": false,
+            "pts": "a7f3d88fd74a"
+          },
+          {
+            "members": [0, 4, 5, 9, 13],
+            "length": 4.1646,
+            "diverging": true,
+            "pts": "a976937d8068"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_trunk:1": {
+    "links": [
+      [1, 3],
+      [1, 2]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 3,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 3,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      },
+      {
+        "x": 3,
+        "y": 2
+      },
+      {
+        "x": 0,
+        "y": 3
+      },
+      {
+        "x": 1,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 0, 1, null, "bfceeb112399"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 0, 1, null, "c7dbad47a147"]]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "c7dbad47a147"],
+              [1, 2, 1, 0.8796, 3.5, "5a8a07a43f8d"]
+            ]
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "c7dbad47a147"],
+              [1, 3, 1, 1.0141, 3.5, "ba9530fc4336"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 2, 1, 1.24, 3.5, "308f335506ba"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 3, 1, 0.2351, 3.5, "f086f1ca8b8f"]]
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [[1, 2, 1, 0.8796, 3.5, "e8d866a35e73"]]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 3, 1, 0.2351, 3.5, "5c115125cab8"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": false,
+            "links": [[0, 2, 1, 1.0141, 3.5, "a63b9afa0115"]]
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [3, 2, 1, 0],
+            "length": 4,
+            "diverging": false,
+            "pts": "dc8b4a2c3041"
+          },
+          {
+            "members": [3, 2, 6, 5, 9, 8, 12],
+            "length": 5.4977,
+            "diverging": true,
+            "pts": "0bcb41f33578"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 0, 1, null, "bfceeb112399"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "c7dbad47a147"],
+              [1, 2, 1, 0, 4.25, "d426723d568d"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "c7dbad47a147"],
+              [1, 3, 1, 1.0728, 4.25, "9d8d2244f650"]
+            ]
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "c7dbad47a147"],
+              [1, 3, 1, 1.0095, 4.25, "1411ac82c542"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 3, 1, 1.0095, 4.25, "45112d9b95e0"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 3, 1, 1.0728, 4.25, "be14b975717d"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [3, 2, 1, 0],
+            "length": 4,
+            "diverging": false,
+            "pts": "dc8b4a2c3041"
+          },
+          {
+            "members": [3, 2, 1, 5, 4],
+            "length": 4.1646,
+            "diverging": true,
+            "pts": "27278c15170a"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_trunk:2": {
+    "links": [
+      [2, 0],
+      [2, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 3,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 3,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      },
+      {
+        "x": 3,
+        "y": 2
+      },
+      {
+        "x": 0,
+        "y": 3
+      },
+      {
+        "x": 1,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[1, 3, 1, 1.0141, 3.5, "c4aac685e7e8"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 3, 1, 0.8796, 3.5, "f8672c6481e0"]]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "4ec1f18941bc"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 0, 1, 0.2351, 3.5, "388cc7af5581"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 3, 1, 1.24, 3.5, "2cabe23a15a6"]]
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "e786e86a4f46"]]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[1, 0, 1, 0.2351, 3.5, "bbc7002de426"]]
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "e786e86a4f46"],
+              [2, 3, 1, 0.8796, 3.5, "165226efcedf"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "e786e86a4f46"],
+              [2, 0, 1, 1.0141, 3.5, "cf612083f8f8"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [15, 11, 7, 3],
+            "length": 4,
+            "diverging": false,
+            "pts": "00febb9eaa4f"
+          },
+          {
+            "members": [15, 11, 10, 6, 5, 1, 0],
+            "length": 5.4977,
+            "diverging": true,
+            "pts": "d8a4fbd3b13f"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 1, 1.0095, 4.25, "81f2dd93e969"]]
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "4ec1f18941bc"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 0, 1, 1.0728, 4.25, "6ac7170cb40c"]]
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "e786e86a4f46"]]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[1, 0, 1, 0, 4.25, "3f73a727165b"]]
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "e786e86a4f46"],
+              [2, 3, 1, 1.0728, 4.25, "e07a362e9d79"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "e786e86a4f46"],
+              [2, 0, 1, 1.0095, 4.25, "19df3748a451"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [15, 11, 7, 3],
+            "length": 4,
+            "diverging": false,
+            "pts": "00febb9eaa4f"
+          },
+          {
+            "members": [15, 11, 10, 6, 2],
+            "length": 4.1646,
+            "diverging": true,
+            "pts": "5404941382cf"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_trunk:3": {
+    "links": [
+      [3, 1],
+      [3, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 3,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 3,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      },
+      {
+        "x": 3,
+        "y": 2
+      },
+      {
+        "x": 0,
+        "y": 3
+      },
+      {
+        "x": 1,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 1, 1.0141, 3.5, "1340b9af31f2"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 1, 1, 0.2351, 3.5, "af932631d48d"]]
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 0, 1, 0.8796, 3.5, "605b5a124a57"]]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[2, 1, 1, 0.2351, 3.5, "43be83c1f7df"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 0, 1, 1.24, 3.5, "9dd58604da26"]]
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "6807ad3fa125"],
+              [3, 1, 1, 1.0141, 3.5, "882b4bfee7c8"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "6807ad3fa125"],
+              [3, 0, 1, 0.8796, 3.5, "9268e96e0107"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": false,
+            "links": [[3, 1, 0, 1, null, "6807ad3fa125"]]
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": false,
+            "links": [[3, 1, 0, 1, null, "4f7fb5a3cc1d"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [12, 13, 14, 15],
+            "length": 4,
+            "diverging": false,
+            "pts": "ad2f2efdcd3d"
+          },
+          {
+            "members": [12, 13, 9, 10, 6, 7, 3],
+            "length": 5.4977,
+            "diverging": true,
+            "pts": "26d78392a1c0"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[2, 1, 1, 1.0728, 4.25, "9b191b168153"]]
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 1, 1, 1.0095, 4.25, "b8b5d651d0c2"]]
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "6807ad3fa125"],
+              [3, 1, 1, 1.0095, 4.25, "7fcaf2671391"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "6807ad3fa125"],
+              [3, 1, 1, 1.0728, 4.25, "2a981249eebb"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "6807ad3fa125"],
+              [3, 0, 1, 0, 4.25, "997937c72c09"]
+            ]
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": false,
+            "links": [[3, 1, 0, 1, null, "4f7fb5a3cc1d"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [12, 13, 14, 15],
+            "length": 4,
+            "diverging": false,
+            "pts": "ad2f2efdcd3d"
+          },
+          {
+            "members": [12, 13, 14, 10, 11],
+            "length": 4.1646,
+            "diverging": true,
+            "pts": "3caa1e84ed87"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_trunk:4": {
+    "links": [
+      [0, 2],
+      [0, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 3,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 3,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      },
+      {
+        "x": 3,
+        "y": 2
+      },
+      {
+        "x": 0,
+        "y": 3
+      },
+      {
+        "x": 1,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "f2e4ab9c1e92"],
+              [0, 2, 1, 1.0141, 3.5, "0ae580d3e232"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 2, 1, 0.2351, 3.5, "eb9fbe574c58"]]
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "f2e4ab9c1e92"],
+              [0, 3, 1, 0.8796, 3.5, "f4140f6a600e"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[1, 2, 1, 0.2351, 3.5, "8b8da1fb5627"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 3, 1, 1.24, 3.5, "d050cac71758"]]
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "f2e4ab9c1e92"]]
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": false,
+            "links": [[1, 3, 1, 1.0141, 3.5, "62d97f6552ea"]]
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": false,
+            "links": [[0, 3, 1, 0.8796, 3.5, "fb4f219db252"]]
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "5f4d40f288dc"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [3, 7, 11, 15],
+            "length": 4,
+            "diverging": false,
+            "pts": "30ab1eaad54d"
+          },
+          {
+            "members": [3, 7, 6, 10, 9, 13, 12],
+            "length": 5.4977,
+            "diverging": true,
+            "pts": "b546767e580b"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "f2e4ab9c1e92"],
+              [0, 2, 1, 1.0095, 4.25, "f119be7a6f9f"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 2, 1, 0, 4.25, "d426723d568d"]]
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": false,
+            "links": [
+              [0, 2, 0, 1, null, "f2e4ab9c1e92"],
+              [0, 3, 1, 1.0728, 4.25, "d80d87eadfd0"]
+            ]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 1, 1.0728, 4.25, "d954193ad163"]]
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "f2e4ab9c1e92"]]
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": false,
+            "links": [[0, 2, 1, 1.0095, 4.25, "4bb1e8dbb155"]]
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": false,
+            "links": [[0, 2, 0, 1, null, "5f4d40f288dc"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [3, 7, 11, 15],
+            "length": 4,
+            "diverging": false,
+            "pts": "30ab1eaad54d"
+          },
+          {
+            "members": [3, 7, 6, 10, 14],
+            "length": 4.1646,
+            "diverging": true,
+            "pts": "18f102b38567"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_trunk:5": {
+    "links": [
+      [1, 3],
+      [1, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 3,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 3,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      },
+      {
+        "x": 3,
+        "y": 2
+      },
+      {
+        "x": 0,
+        "y": 3
+      },
+      {
+        "x": 1,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 1, 1.0141, 3.5, "55f3bd3c44d8"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[1, 0, 1, 0.8796, 3.5, "9e81faa5fb1c"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 3, 1, 0.2351, 3.5, "da71fea61689"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[1, 0, 1, 1.24, 3.5, "512331d659e0"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[2, 3, 1, 0.2351, 3.5, "71b1eef2b1bb"]]
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": false,
+            "links": [[1, 3, 0, 1, null, "bfceeb112399"]]
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": false,
+            "links": [[1, 3, 0, 1, null, "c7dbad47a147"]]
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "c7dbad47a147"],
+              [1, 0, 1, 0.8796, 3.5, "40d7a6d4b64f"]
+            ]
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "c7dbad47a147"],
+              [1, 3, 1, 1.0141, 3.5, "d2b3b31de5c1"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [15, 14, 13, 12],
+            "length": 4,
+            "diverging": false,
+            "pts": "4d5c510e0f84"
+          },
+          {
+            "members": [15, 14, 10, 9, 5, 4, 0],
+            "length": 5.4977,
+            "diverging": true,
+            "pts": "12aad40b4794"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [[1, 3, 1, 1.0095, 4.25, "5a905a4c08c1"]]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[2, 3, 1, 1.0728, 4.25, "78f302334eb4"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": false,
+            "links": [[1, 3, 0, 1, null, "bfceeb112399"]]
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "c7dbad47a147"],
+              [1, 0, 1, 0, 4.25, "3f73a727165b"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "c7dbad47a147"],
+              [1, 3, 1, 1.0728, 4.25, "c0c2c1b232ee"]
+            ]
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [1, 3, 0, 1, null, "c7dbad47a147"],
+              [1, 3, 1, 1.0095, 4.25, "81b3d037231a"]
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "members": [15, 14, 13, 12],
+            "length": 4,
+            "diverging": false,
+            "pts": "4d5c510e0f84"
+          },
+          {
+            "members": [15, 14, 13, 9, 8],
+            "length": 4.1646,
+            "diverging": true,
+            "pts": "20361224d330"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_trunk:6": {
+    "links": [
+      [2, 0],
+      [2, 1]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 3,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 3,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      },
+      {
+        "x": 3,
+        "y": 2
+      },
+      {
+        "x": 0,
+        "y": 3
+      },
+      {
+        "x": 1,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "4ec1f18941bc"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 1, 1, 0.8796, 3.5, "bff5d007020d"]]
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": false,
+            "links": [[3, 1, 1, 1.0141, 3.5, "a2fb332e66a1"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "e786e86a4f46"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 1, 1, 1.24, 3.5, "9d0dbc69bcdc"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 0, 1, 0.2351, 3.5, "f44163531f0c"]]
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "e786e86a4f46"],
+              [2, 1, 1, 0.8796, 3.5, "0399a5c1c0cc"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 0, 1, 0.2351, 3.5, "90b40c8085af"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "e786e86a4f46"],
+              [2, 0, 1, 1.0141, 3.5, "d286c3e1342b"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [12, 8, 4, 0],
+            "length": 4,
+            "diverging": false,
+            "pts": "fadc22abc2d0"
+          },
+          {
+            "members": [12, 8, 9, 5, 6, 2, 3],
+            "length": 5.4977,
+            "diverging": true,
+            "pts": "067eec4f3d94"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "4ec1f18941bc"]]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [[2, 0, 1, 1.0095, 4.25, "805196ba27ac"]]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 0, 0, 1, null, "e786e86a4f46"]]
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[2, 0, 1, 1.0728, 4.25, "542364fbc8c3"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "e786e86a4f46"],
+              [2, 1, 1, 1.0728, 4.25, "38b74127f910"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 0, 1, 0, 4.25, "997937c72c09"]]
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": false,
+            "links": [
+              [2, 0, 0, 1, null, "e786e86a4f46"],
+              [2, 0, 1, 1.0095, 4.25, "19bd4550cceb"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [12, 8, 4, 0],
+            "length": 4,
+            "diverging": false,
+            "pts": "fadc22abc2d0"
+          },
+          {
+            "members": [12, 8, 9, 5, 1],
+            "length": 4.1646,
+            "diverging": true,
+            "pts": "bf7ae90fbc50"
+          }
+        ]
+      }
+    ]
+  },
+  "switch_trunk:7": {
+    "links": [
+      [3, 1],
+      [3, 2]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 1,
+        "y": 0
+      },
+      {
+        "x": 2,
+        "y": 0
+      },
+      {
+        "x": 3,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 1
+      },
+      {
+        "x": 1,
+        "y": 1
+      },
+      {
+        "x": 2,
+        "y": 1
+      },
+      {
+        "x": 3,
+        "y": 1
+      },
+      {
+        "x": 0,
+        "y": 2
+      },
+      {
+        "x": 1,
+        "y": 2
+      },
+      {
+        "x": 2,
+        "y": 2
+      },
+      {
+        "x": 3,
+        "y": 2
+      },
+      {
+        "x": 0,
+        "y": 3
+      },
+      {
+        "x": 1,
+        "y": 3
+      },
+      {
+        "x": 2,
+        "y": 3
+      },
+      {
+        "x": 3,
+        "y": 3
+      }
+    ],
+    "units": [
+      {
+        "form": "turn",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "6807ad3fa125"],
+              [3, 1, 1, 1.0141, 3.5, "3de923557214"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "6807ad3fa125"],
+              [3, 2, 1, 0.8796, 3.5, "f300db54804a"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [[3, 1, 0, 1, null, "6807ad3fa125"]]
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": false,
+            "links": [[3, 1, 0, 1, null, "4f7fb5a3cc1d"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 1, 1, 0.2351, 3.5, "631a77e96e02"]]
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 2, 1, 1.24, 3.5, "122191dcd7c4"]]
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": false,
+            "links": [[0, 1, 1, 0.2351, 3.5, "fc4ee6cd81be"]]
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": false,
+            "links": [[3, 2, 1, 0.8796, 3.5, "ce3396733a4d"]]
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": false,
+            "links": [[0, 2, 1, 1.0141, 3.5, "2867dc8cb9ff"]]
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 1, 2, 3],
+            "length": 4,
+            "diverging": false,
+            "pts": "e8b1eede781b"
+          },
+          {
+            "members": [0, 1, 5, 6, 10, 11, 15],
+            "length": 5.4977,
+            "diverging": true,
+            "pts": "48531472ef0f"
+          }
+        ]
+      },
+      {
+        "form": "parallel",
+        "members": [
+          {
+            "dx": 0,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "6807ad3fa125"],
+              [3, 1, 1, 1.0095, 4.25, "fe98af760c3a"]
+            ]
+          },
+          {
+            "dx": 1,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "6807ad3fa125"],
+              [3, 1, 1, 1.0728, 4.25, "79edd2c7ea74"]
+            ]
+          },
+          {
+            "dx": 2,
+            "dy": 0,
+            "clear": false,
+            "links": [
+              [3, 1, 0, 1, null, "6807ad3fa125"],
+              [3, 2, 1, 0, 4.25, "be4fd44d0d80"]
+            ]
+          },
+          {
+            "dx": 3,
+            "dy": 0,
+            "clear": false,
+            "links": [[3, 1, 0, 1, null, "4f7fb5a3cc1d"]]
+          },
+          {
+            "dx": 0,
+            "dy": 1,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 1,
+            "clear": false,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 1,
+            "clear": false,
+            "links": [[0, 1, 1, 1.0728, 4.25, "ea6bd7af8cb3"]]
+          },
+          {
+            "dx": 3,
+            "dy": 1,
+            "clear": false,
+            "links": [[3, 1, 1, 1.0095, 4.25, "3a0e44f12067"]]
+          },
+          {
+            "dx": 0,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 2,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 0,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 1,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 2,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          },
+          {
+            "dx": 3,
+            "dy": 3,
+            "clear": true,
+            "links": []
+          }
+        ],
+        "routes": [
+          {
+            "members": [0, 1, 2, 3],
+            "length": 4,
+            "diverging": false,
+            "pts": "e8b1eede781b"
+          },
+          {
+            "members": [0, 1, 2, 6, 7],
+            "length": 4.1646,
+            "diverging": true,
+            "pts": "e235ef4a443d"
+          }
+        ]
+      }
+    ]
+  },
+  "crossing_trunk_trunk:0": {
+    "links": [
+      [0, 2],
+      [1, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_trunk_trunk:1": {
+    "links": [
+      [1, 3],
+      [2, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_branch_trunk:0": {
+    "links": [
+      [0, 2],
+      [1, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_branch_trunk:1": {
+    "links": [
+      [1, 3],
+      [2, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_main_trunk:0": {
+    "links": [
+      [0, 2],
+      [1, 3]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "crossing_main_trunk:1": {
+    "links": [
+      [1, 3],
+      [2, 0]
+    ],
+    "footprint": [
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  }
+}
