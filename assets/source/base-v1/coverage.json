@@ -3,11 +3,7 @@
   "sourceImageDirectory": "assets/source/base-v1",
   "atlasFrameInventory": "frame-inventory.json (referenced; frame-level enumeration is intentionally not repeated here)",
   "integrationPolicy": "generated means a matching source PNG is present; no entry is integrated into a runtime atlas",
-  "futureExcluded": [
-    "nuclear",
-    "maglev",
-    "hyperloop"
-  ],
+  "futureExcluded": ["nuclear", "maglev", "hyperloop"],
   "categories": {
     "props": [
       {
@@ -18,9 +14,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "tree-round.png"
-        ]
+        "generated": ["tree-round.png"]
       },
       {
         "id": "props.pine",
@@ -30,9 +24,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "tree-pine.png"
-        ]
+        "generated": ["tree-pine.png"]
       },
       {
         "id": "props.rock",
@@ -42,9 +34,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "props-rock.png"
-        ]
+        "generated": ["props-rock.png"]
       },
       {
         "id": "props.birch",
@@ -54,9 +44,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "tree-birch.png"
-        ]
+        "generated": ["tree-birch.png"]
       },
       {
         "id": "props.spruce",
@@ -66,9 +54,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "tree-spruce.png"
-        ]
+        "generated": ["tree-spruce.png"]
       },
       {
         "id": "props.oak",
@@ -78,9 +64,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "tree-oak.png"
-        ]
+        "generated": ["tree-oak.png"]
       },
       {
         "id": "props.cactus",
@@ -90,9 +74,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "props-cactus.png"
-        ]
+        "generated": ["props-cactus.png"]
       },
       {
         "id": "props.bush",
@@ -102,9 +84,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "props-bush.png"
-        ]
+        "generated": ["props-bush.png"]
       },
       {
         "id": "props.boulder",
@@ -114,9 +94,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "props-boulder.png"
-        ]
+        "generated": ["props-boulder.png"]
       },
       {
         "id": "props.coal",
@@ -126,9 +104,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "props-coal.png"
-        ]
+        "generated": ["props-coal.png"]
       },
       {
         "id": "props.oil",
@@ -138,9 +114,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "props-oil-v2.png"
-        ]
+        "generated": ["props-oil-v2.png"]
       },
       {
         "id": "props.palm",
@@ -150,9 +124,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "props-palm.png"
-        ]
+        "generated": ["props-palm.png"]
       },
       {
         "id": "props.deadtree",
@@ -162,9 +134,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "props-deadtree.png"
-        ]
+        "generated": ["props-deadtree.png"]
       },
       {
         "id": "props.reeds",
@@ -174,9 +144,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "props-reeds.png"
-        ]
+        "generated": ["props-reeds.png"]
       },
       {
         "id": "props.flowers",
@@ -186,9 +154,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "props-flowers.png"
-        ]
+        "generated": ["props-flowers.png"]
       },
       {
         "id": "props.mangrove",
@@ -200,11 +166,7 @@
         "status": "generatedBase",
         "sourceDirectory": "assets/source/waterside-trees-2026-10-16",
         "measurements": "trees.json",
-        "generated": [
-          "tree-mangrove-1.png",
-          "tree-mangrove-2.png",
-          "tree-mangrove-3.png"
-        ]
+        "generated": ["tree-mangrove-1.png", "tree-mangrove-2.png", "tree-mangrove-3.png"]
       },
       {
         "id": "props.willow",
@@ -216,11 +178,7 @@
         "status": "generatedBase",
         "sourceDirectory": "assets/source/waterside-trees-2026-10-16",
         "measurements": "trees.json",
-        "generated": [
-          "tree-willow-1.png",
-          "tree-willow-2.png",
-          "tree-willow-3.png"
-        ]
+        "generated": ["tree-willow-1.png", "tree-willow-2.png", "tree-willow-3.png"]
       },
       {
         "id": "props.beech",
@@ -232,11 +190,7 @@
         "status": "generatedBase",
         "sourceDirectory": "assets/source/nature-2026-11-01",
         "measurements": "trees.json",
-        "generated": [
-          "tree-beech-1.png",
-          "tree-beech-2.png",
-          "tree-beech-3.png"
-        ]
+        "generated": ["tree-beech-1.png", "tree-beech-2.png", "tree-beech-3.png"]
       },
       {
         "id": "props.poplar",
@@ -248,11 +202,7 @@
         "status": "generatedBase",
         "sourceDirectory": "assets/source/nature-2026-11-01",
         "measurements": "trees.json",
-        "generated": [
-          "tree-poplar-1.png",
-          "tree-poplar-2.png",
-          "tree-poplar-3.png"
-        ]
+        "generated": ["tree-poplar-1.png", "tree-poplar-2.png", "tree-poplar-3.png"]
       },
       {
         "id": "props.apple",
@@ -264,11 +214,7 @@
         "status": "generatedBase",
         "sourceDirectory": "assets/source/nature-2026-11-01",
         "measurements": "trees.json",
-        "generated": [
-          "tree-apple-1.png",
-          "tree-apple-2.png",
-          "tree-apple-3.png"
-        ]
+        "generated": ["tree-apple-1.png", "tree-apple-2.png", "tree-apple-3.png"]
       },
       {
         "id": "props.maple",
@@ -280,11 +226,7 @@
         "status": "generatedBase",
         "sourceDirectory": "assets/source/nature-2026-11-01",
         "measurements": "trees.json",
-        "generated": [
-          "tree-maple-1.png",
-          "tree-maple-2.png",
-          "tree-maple-3.png"
-        ]
+        "generated": ["tree-maple-1.png", "tree-maple-2.png", "tree-maple-3.png"]
       },
       {
         "id": "props.larch",
@@ -296,11 +238,7 @@
         "status": "generatedBase",
         "sourceDirectory": "assets/source/nature-2026-11-01",
         "measurements": "trees.json",
-        "generated": [
-          "tree-larch-1.png",
-          "tree-larch-2.png",
-          "tree-larch-3.png"
-        ]
+        "generated": ["tree-larch-1.png", "tree-larch-2.png", "tree-larch-3.png"]
       },
       {
         "id": "props.acacia",
@@ -312,11 +250,7 @@
         "status": "generatedBase",
         "sourceDirectory": "assets/source/nature-2026-11-01",
         "measurements": "trees.json",
-        "generated": [
-          "tree-acacia-1.png",
-          "tree-acacia-2.png",
-          "tree-acacia-3.png"
-        ]
+        "generated": ["tree-acacia-1.png", "tree-acacia-2.png", "tree-acacia-3.png"]
       },
       {
         "id": "props.stump",
@@ -329,10 +263,7 @@
         "sourceDirectory": "assets/source/nature-2026-11-01",
         "measurements": "trees.json",
         "treeScale": 1,
-        "generated": [
-          "stump-1.png",
-          "stump-2.png"
-        ]
+        "generated": ["stump-1.png", "stump-2.png"]
       },
       {
         "id": "props.log",
@@ -345,10 +276,7 @@
         "sourceDirectory": "assets/source/nature-2026-11-01",
         "measurements": "trees.json",
         "treeScale": 1,
-        "generated": [
-          "log-1.png",
-          "log-2.png"
-        ]
+        "generated": ["log-1.png", "log-2.png"]
       },
       {
         "id": "props.fern",
@@ -361,10 +289,7 @@
         "sourceDirectory": "assets/source/nature-2026-11-01",
         "measurements": "trees.json",
         "treeScale": 1,
-        "generated": [
-          "fern-1.png",
-          "fern-2.png"
-        ]
+        "generated": ["fern-1.png", "fern-2.png"]
       },
       {
         "id": "props.mushrooms",
@@ -377,10 +302,7 @@
         "sourceDirectory": "assets/source/nature-2026-11-01",
         "measurements": "trees.json",
         "treeScale": 1,
-        "generated": [
-          "mushrooms-1.png",
-          "mushrooms-2.png"
-        ]
+        "generated": ["mushrooms-1.png", "mushrooms-2.png"]
       },
       {
         "id": "props.heather",
@@ -393,10 +315,7 @@
         "sourceDirectory": "assets/source/nature-2026-11-01",
         "measurements": "trees.json",
         "treeScale": 1,
-        "generated": [
-          "heather-1.png",
-          "heather-2.png"
-        ]
+        "generated": ["heather-1.png", "heather-2.png"]
       },
       {
         "id": "props.dryshrub",
@@ -409,10 +328,7 @@
         "sourceDirectory": "assets/source/nature-2026-11-01",
         "measurements": "trees.json",
         "treeScale": 1,
-        "generated": [
-          "dryshrub-1.png",
-          "dryshrub-2.png"
-        ]
+        "generated": ["dryshrub-1.png", "dryshrub-2.png"]
       }
     ],
     "terrain": [
@@ -424,9 +340,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-grass.png"
-        ]
+        "generated": ["terrain-grass.png"]
       },
       {
         "id": "terrain.forest",
@@ -436,9 +350,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-forest.png"
-        ]
+        "generated": ["terrain-forest.png"]
       },
       {
         "id": "terrain.rock",
@@ -448,9 +360,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-rock.png"
-        ]
+        "generated": ["terrain-rock.png"]
       },
       {
         "id": "terrain.hillcut",
@@ -460,9 +370,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-hillcut.png"
-        ]
+        "generated": ["terrain-hillcut.png"]
       },
       {
         "id": "terrain.hill",
@@ -472,9 +380,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-hill.png"
-        ]
+        "generated": ["terrain-hill.png"]
       },
       {
         "id": "terrain.sand",
@@ -484,9 +390,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-sand.png"
-        ]
+        "generated": ["terrain-sand.png"]
       },
       {
         "id": "terrain.plains",
@@ -496,9 +400,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-plains.png"
-        ]
+        "generated": ["terrain-plains.png"]
       },
       {
         "id": "terrain.taiga",
@@ -508,9 +410,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-taiga.png"
-        ]
+        "generated": ["terrain-taiga.png"]
       },
       {
         "id": "terrain.swamp",
@@ -520,9 +420,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-swamp.png"
-        ]
+        "generated": ["terrain-swamp.png"]
       },
       {
         "id": "terrain.desert",
@@ -532,9 +430,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-desert.png"
-        ]
+        "generated": ["terrain-desert.png"]
       },
       {
         "id": "terrain.water",
@@ -544,9 +440,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-water.png"
-        ]
+        "generated": ["terrain-water.png"]
       },
       {
         "id": "terrain.mountain",
@@ -556,9 +450,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-mountain.png"
-        ]
+        "generated": ["terrain-mountain.png"]
       },
       {
         "id": "terrain.void",
@@ -568,9 +460,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-void.png"
-        ]
+        "generated": ["terrain-void.png"]
       },
       {
         "id": "terrain.city",
@@ -580,9 +470,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-city.png"
-        ]
+        "generated": ["terrain-city.png"]
       },
       {
         "id": "terrain.cursor",
@@ -592,9 +480,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "terrain-cursor.png"
-        ]
+        "generated": ["terrain-cursor.png"]
       }
     ],
     "stations": [
@@ -606,9 +492,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "farm.png"
-        ]
+        "generated": ["farm.png"]
       },
       {
         "id": "stations.lumber",
@@ -618,9 +502,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "lumber.png"
-        ]
+        "generated": ["lumber.png"]
       },
       {
         "id": "stations.quarry",
@@ -630,9 +512,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "quarry.png"
-        ]
+        "generated": ["quarry.png"]
       },
       {
         "id": "stations.pump",
@@ -642,9 +522,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "pump.png"
-        ]
+        "generated": ["pump.png"]
       },
       {
         "id": "stations.town",
@@ -654,9 +532,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "townhouse-civic.png"
-        ]
+        "generated": ["townhouse-civic.png"]
       },
       {
         "id": "stations.warehouse",
@@ -666,9 +542,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "warehouse.png"
-        ]
+        "generated": ["warehouse.png"]
       },
       {
         "id": "stations.depot",
@@ -678,9 +552,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "depot.png"
-        ]
+        "generated": ["depot.png"]
       },
       {
         "id": "stations.station",
@@ -690,9 +562,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "station.png"
-        ]
+        "generated": ["station.png"]
       },
       {
         "id": "stations.full.mine",
@@ -702,9 +572,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "stations-full-mine.png"
-        ]
+        "generated": ["stations-full-mine.png"]
       },
       {
         "id": "stations.full.sand_pit",
@@ -714,9 +582,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "stations-full-sand-pit.png"
-        ]
+        "generated": ["stations-full-sand-pit.png"]
       },
       {
         "id": "stations.full.copper_mine",
@@ -726,9 +592,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "stations-full-copper-mine.png"
-        ]
+        "generated": ["stations-full-copper-mine.png"]
       }
     ],
     "works": [
@@ -740,9 +604,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "windmill.png"
-        ]
+        "generated": ["windmill.png"]
       },
       {
         "id": "works.kiln",
@@ -752,9 +614,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "kiln.png"
-        ]
+        "generated": ["kiln.png"]
       },
       {
         "id": "works.grinder",
@@ -764,9 +624,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "grinder.png"
-        ]
+        "generated": ["grinder.png"]
       },
       {
         "id": "works.refinery",
@@ -776,9 +634,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "refinery.png"
-        ]
+        "generated": ["refinery.png"]
       },
       {
         "id": "works.power_plant",
@@ -788,9 +644,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "power-plant.png"
-        ]
+        "generated": ["power-plant.png"]
       },
       {
         "id": "works.substation",
@@ -800,9 +654,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "substation.png"
-        ]
+        "generated": ["substation.png"]
       },
       {
         "id": "works.hydro_plant",
@@ -812,9 +664,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "hydro-plant.png"
-        ]
+        "generated": ["hydro-plant.png"]
       },
       {
         "id": "works.bridge_wood",
@@ -824,9 +674,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "bridge-wood.png"
-        ]
+        "generated": ["bridge-wood.png"]
       },
       {
         "id": "works.bridge_stone",
@@ -836,9 +684,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "bridge-stone.png"
-        ]
+        "generated": ["bridge-stone.png"]
       },
       {
         "id": "works.full.colliery",
@@ -848,9 +694,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "works-full-colliery.png"
-        ]
+        "generated": ["works-full-colliery.png"]
       },
       {
         "id": "works.full.ironworks",
@@ -860,9 +704,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "works-full-ironworks.png"
-        ]
+        "generated": ["works-full-ironworks.png"]
       },
       {
         "id": "works.full.oil_derrick",
@@ -872,9 +714,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "works-full-oil-derrick.png"
-        ]
+        "generated": ["works-full-oil-derrick.png"]
       },
       {
         "id": "works.full.diesel_refinery",
@@ -884,9 +724,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "works-full-diesel-refinery.png"
-        ]
+        "generated": ["works-full-diesel-refinery.png"]
       },
       {
         "id": "works.full.wire_mill",
@@ -896,9 +734,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "works-full-wire-mill.png"
-        ]
+        "generated": ["works-full-wire-mill.png"]
       }
     ],
     "decorService": [
@@ -910,9 +746,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "signal.png"
-        ]
+        "generated": ["signal.png"]
       },
       {
         "id": "decor.water_tower",
@@ -922,9 +756,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "water-tower.png"
-        ]
+        "generated": ["water-tower.png"]
       },
       {
         "id": "decor.fuel_stop",
@@ -934,9 +766,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "coaling-stage.png"
-        ]
+        "generated": ["coaling-stage.png"]
       },
       {
         "id": "decor.power_line",
@@ -946,9 +776,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "decor-power-line.png"
-        ]
+        "generated": ["decor-power-line.png"]
       },
       {
         "id": "decor.townhouse",
@@ -958,9 +786,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "house-cottage.png"
-        ]
+        "generated": ["house-cottage.png"]
       }
     ],
     "locomotives": [
@@ -972,9 +798,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-rocket.png"
-        ]
+        "generated": ["loco-rocket.png"]
       },
       {
         "id": "loco.adler",
@@ -984,9 +808,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-adler.png"
-        ]
+        "generated": ["loco-adler.png"]
       },
       {
         "id": "loco.john_bull",
@@ -996,9 +818,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-john-bull.png"
-        ]
+        "generated": ["loco-john-bull.png"]
       },
       {
         "id": "loco.mav375",
@@ -1008,9 +828,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-mav375.png"
-        ]
+        "generated": ["loco-mav375.png"]
       },
       {
         "id": "loco.general",
@@ -1020,9 +838,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-general.png"
-        ]
+        "generated": ["loco-general.png"]
       },
       {
         "id": "loco.jupiter",
@@ -1032,9 +848,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-jupiter.png"
-        ]
+        "generated": ["loco-jupiter.png"]
       },
       {
         "id": "loco.mav424",
@@ -1044,9 +858,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-mav424.png"
-        ]
+        "generated": ["loco-mav424.png"]
       },
       {
         "id": "loco.k4s",
@@ -1056,9 +868,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-k4s.png"
-        ]
+        "generated": ["loco-k4s.png"]
       },
       {
         "id": "loco.drg01",
@@ -1068,9 +878,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-drg01.png"
-        ]
+        "generated": ["loco-drg01.png"]
       },
       {
         "id": "loco.flying_scotsman",
@@ -1080,9 +888,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-flying-scotsman.png"
-        ]
+        "generated": ["loco-flying-scotsman.png"]
       },
       {
         "id": "loco.daylight",
@@ -1092,9 +898,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-daylight.png"
-        ]
+        "generated": ["loco-daylight.png"]
       },
       {
         "id": "loco.mallard",
@@ -1104,9 +908,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-mallard.png"
-        ]
+        "generated": ["loco-mallard.png"]
       },
       {
         "id": "loco.big_boy",
@@ -1116,9 +918,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-big-boy.png"
-        ]
+        "generated": ["loco-big-boy.png"]
       },
       {
         "id": "loco.sw1",
@@ -1128,9 +928,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-sw1.png"
-        ]
+        "generated": ["loco-sw1.png"]
       },
       {
         "id": "loco.class08",
@@ -1140,9 +938,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-class08.png"
-        ]
+        "generated": ["loco-class08.png"]
       },
       {
         "id": "loco.m62",
@@ -1152,9 +948,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-m62.png"
-        ]
+        "generated": ["loco-m62.png"]
       },
       {
         "id": "loco.f7",
@@ -1164,9 +958,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-f7.png"
-        ]
+        "generated": ["loco-f7.png"]
       },
       {
         "id": "loco.sd40",
@@ -1176,9 +968,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-sd40.png"
-        ]
+        "generated": ["loco-sd40.png"]
       },
       {
         "id": "loco.deltic",
@@ -1188,9 +978,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-deltic.png"
-        ]
+        "generated": ["loco-deltic.png"]
       },
       {
         "id": "loco.dda40x",
@@ -1200,9 +988,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-dda40x.png"
-        ]
+        "generated": ["loco-dda40x.png"]
       },
       {
         "id": "loco.kando_v40",
@@ -1212,9 +998,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-kando-v40.png"
-        ]
+        "generated": ["loco-kando-v40.png"]
       },
       {
         "id": "loco.v63",
@@ -1224,9 +1008,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-v63.png"
-        ]
+        "generated": ["loco-v63.png"]
       },
       {
         "id": "loco.crocodile",
@@ -1236,9 +1018,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-crocodile.png"
-        ]
+        "generated": ["loco-crocodile.png"]
       },
       {
         "id": "loco.taurus",
@@ -1248,9 +1028,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-taurus.png"
-        ]
+        "generated": ["loco-taurus.png"]
       },
       {
         "id": "loco.re460",
@@ -1260,9 +1038,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-re460.png"
-        ]
+        "generated": ["loco-re460.png"]
       },
       {
         "id": "loco.gg1",
@@ -1272,9 +1048,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-gg1.png"
-        ]
+        "generated": ["loco-gg1.png"]
       },
       {
         "id": "loco.j94",
@@ -1284,9 +1058,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-j94.png"
-        ]
+        "generated": ["loco-j94.png"]
       },
       {
         "id": "loco.black_five",
@@ -1296,9 +1068,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-black-five.png"
-        ]
+        "generated": ["loco-black-five.png"]
       },
       {
         "id": "loco.nine_f",
@@ -1308,9 +1078,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-nine-f.png"
-        ]
+        "generated": ["loco-nine-f.png"]
       },
       {
         "id": "loco.gmam",
@@ -1320,9 +1088,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-gmam.png"
-        ]
+        "generated": ["loco-gmam.png"]
       },
       {
         "id": "loco.tgv",
@@ -1332,9 +1098,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-tgv.png"
-        ]
+        "generated": ["loco-tgv.png"]
       },
       {
         "id": "loco.ice1",
@@ -1344,9 +1108,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "loco-ice1.png"
-        ]
+        "generated": ["loco-ice1.png"]
       }
     ],
     "wagons": [
@@ -1358,9 +1120,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-water-cart.png"
-        ]
+        "generated": ["wagon-water-cart.png"]
       },
       {
         "id": "wagon.wood_hopper",
@@ -1370,9 +1130,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-wood-hopper.png"
-        ]
+        "generated": ["wagon-wood-hopper.png"]
       },
       {
         "id": "wagon.flatbed",
@@ -1382,9 +1140,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-flatbed.png"
-        ]
+        "generated": ["wagon-flatbed.png"]
       },
       {
         "id": "wagon.riveted_tank",
@@ -1394,9 +1150,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-riveted-tank.png"
-        ]
+        "generated": ["wagon-riveted-tank.png"]
       },
       {
         "id": "wagon.steel_hopper",
@@ -1406,9 +1160,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-steel-hopper.png"
-        ]
+        "generated": ["wagon-steel-hopper.png"]
       },
       {
         "id": "wagon.bolster_flat",
@@ -1418,9 +1170,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-bolster-flat.png"
-        ]
+        "generated": ["wagon-bolster-flat.png"]
       },
       {
         "id": "wagon.welded_tank",
@@ -1430,9 +1180,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-welded-tank.png"
-        ]
+        "generated": ["wagon-welded-tank.png"]
       },
       {
         "id": "wagon.bathtub",
@@ -1442,9 +1190,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-bathtub.png"
-        ]
+        "generated": ["wagon-bathtub.png"]
       },
       {
         "id": "wagon.bulkhead_flat",
@@ -1454,9 +1200,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-bulkhead-flat.png"
-        ]
+        "generated": ["wagon-bulkhead-flat.png"]
       },
       {
         "id": "wagon.pressure_tank",
@@ -1466,9 +1210,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-pressure-tank.png"
-        ]
+        "generated": ["wagon-pressure-tank.png"]
       },
       {
         "id": "wagon.dump_hopper",
@@ -1478,9 +1220,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-dump-hopper.png"
-        ]
+        "generated": ["wagon-dump-hopper.png"]
       },
       {
         "id": "wagon.heavy_flat",
@@ -1490,9 +1230,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-heavy-flat.png"
-        ]
+        "generated": ["wagon-heavy-flat.png"]
       },
       {
         "id": "wagon.wooden_coach",
@@ -1502,9 +1240,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-wooden-coach.png"
-        ]
+        "generated": ["wagon-wooden-coach.png"]
       },
       {
         "id": "wagon.steel_coach",
@@ -1514,9 +1250,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-steel-coach.png"
-        ]
+        "generated": ["wagon-steel-coach.png"]
       },
       {
         "id": "wagon.pullman",
@@ -1526,9 +1260,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-pullman.png"
-        ]
+        "generated": ["wagon-pullman.png"]
       },
       {
         "id": "wagon.brake_van",
@@ -1538,9 +1270,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-brake-van.png"
-        ]
+        "generated": ["wagon-brake-van.png"]
       },
       {
         "id": "wagon.boxcar",
@@ -1550,9 +1280,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-boxcar.png"
-        ]
+        "generated": ["wagon-boxcar.png"]
       },
       {
         "id": "wagon.coal_cart",
@@ -1562,9 +1290,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-coal-cart.png"
-        ]
+        "generated": ["wagon-coal-cart.png"]
       },
       {
         "id": "wagon.fuel_cart",
@@ -1574,9 +1300,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-fuel-cart.png"
-        ]
+        "generated": ["wagon-fuel-cart.png"]
       },
       {
         "id": "wagon.battery_cart",
@@ -1586,9 +1310,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "wagon-battery-cart.png"
-        ]
+        "generated": ["wagon-battery-cart.png"]
       }
     ],
     "cargoIcons": [
@@ -1599,9 +1321,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-water.png"
-        ]
+        "generated": ["cargo-water.png"]
       },
       {
         "id": "cargo.wheat",
@@ -1610,9 +1330,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-wheat.png"
-        ]
+        "generated": ["cargo-wheat.png"]
       },
       {
         "id": "cargo.stone",
@@ -1621,9 +1339,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-stone.png"
-        ]
+        "generated": ["cargo-stone.png"]
       },
       {
         "id": "cargo.wood",
@@ -1632,9 +1348,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-wood.png"
-        ]
+        "generated": ["cargo-wood.png"]
       },
       {
         "id": "cargo.coal",
@@ -1643,9 +1357,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-coal.png"
-        ]
+        "generated": ["cargo-coal.png"]
       },
       {
         "id": "cargo.oil",
@@ -1654,9 +1366,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-oil.png"
-        ]
+        "generated": ["cargo-oil.png"]
       },
       {
         "id": "cargo.iron",
@@ -1665,9 +1375,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-iron.png"
-        ]
+        "generated": ["cargo-iron.png"]
       },
       {
         "id": "cargo.passengers",
@@ -1676,9 +1384,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-passengers.png"
-        ]
+        "generated": ["cargo-passengers.png"]
       },
       {
         "id": "cargo.food",
@@ -1687,9 +1393,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-food.png"
-        ]
+        "generated": ["cargo-food.png"]
       },
       {
         "id": "cargo.iron_ore",
@@ -1698,9 +1402,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-iron-ore.png"
-        ]
+        "generated": ["cargo-iron-ore.png"]
       },
       {
         "id": "cargo.crude",
@@ -1709,9 +1411,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-crude.png"
-        ]
+        "generated": ["cargo-crude.png"]
       },
       {
         "id": "cargo.diesel",
@@ -1720,9 +1420,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-diesel.png"
-        ]
+        "generated": ["cargo-diesel.png"]
       },
       {
         "id": "cargo.sand",
@@ -1731,9 +1429,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-sand.png"
-        ]
+        "generated": ["cargo-sand.png"]
       },
       {
         "id": "cargo.copper_ore",
@@ -1742,9 +1438,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-copper-ore.png"
-        ]
+        "generated": ["cargo-copper-ore.png"]
       },
       {
         "id": "cargo.wire",
@@ -1753,9 +1447,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-wire.png"
-        ]
+        "generated": ["cargo-wire.png"]
       },
       {
         "id": "cargo.power",
@@ -1764,9 +1456,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-power.png"
-        ]
+        "generated": ["cargo-power.png"]
       },
       {
         "id": "cargo.money",
@@ -1775,9 +1465,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-money.png"
-        ]
+        "generated": ["cargo-money.png"]
       },
       {
         "id": "cargo.population",
@@ -1786,9 +1474,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "cargo-population.png"
-        ]
+        "generated": ["cargo-population.png"]
       }
     ],
     "track": [
@@ -1800,9 +1486,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "track-straight.png"
-        ]
+        "generated": ["track-straight.png"]
       },
       {
         "id": "track.curve",
@@ -1812,9 +1496,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "track-curve.png"
-        ]
+        "generated": ["track-curve.png"]
       },
       {
         "id": "track.switch",
@@ -1824,9 +1506,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "track-switch.png"
-        ]
+        "generated": ["track-switch.png"]
       },
       {
         "id": "track.crossing",
@@ -1836,9 +1516,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "track-crossing.png"
-        ]
+        "generated": ["track-crossing.png"]
       },
       {
         "id": "track.bridge",
@@ -1848,9 +1526,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "track-bridge.png"
-        ]
+        "generated": ["track-bridge.png"]
       },
       {
         "id": "track.transition",
@@ -1860,9 +1536,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "track-transition.png"
-        ]
+        "generated": ["track-transition.png"]
       }
     ],
     "fxPeople": [
@@ -1873,9 +1547,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "fx-rain.png"
-        ]
+        "generated": ["fx-rain.png"]
       },
       {
         "id": "fx.fog",
@@ -1885,9 +1557,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "fx-fog.png"
-        ]
+        "generated": ["fx-fog.png"]
       },
       {
         "id": "fx.light_tile",
@@ -1896,9 +1566,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "fx-light-tile.png"
-        ]
+        "generated": ["fx-light-tile.png"]
       },
       {
         "id": "fx.glow",
@@ -1907,9 +1575,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "fx-glow.png"
-        ]
+        "generated": ["fx-glow.png"]
       },
       {
         "id": "fx.glow_small",
@@ -1918,9 +1584,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "fx-glow-small.png"
-        ]
+        "generated": ["fx-glow-small.png"]
       },
       {
         "id": "fx.smoke",
@@ -1930,9 +1594,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "fx-smoke.png"
-        ]
+        "generated": ["fx-smoke.png"]
       },
       {
         "id": "people.walker",
@@ -1942,9 +1604,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "people-walker.png"
-        ]
+        "generated": ["people-walker.png"]
       },
       {
         "id": "people.path_dirt",
@@ -1954,9 +1614,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "people-path-dirt.png"
-        ]
+        "generated": ["people-path-dirt.png"]
       },
       {
         "id": "people.road_stone",
@@ -1966,9 +1624,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "people-road-stone.png"
-        ]
+        "generated": ["people-road-stone.png"]
       },
       {
         "id": "people.crossing_dirt",
@@ -1978,9 +1634,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "people-crossing-dirt.png"
-        ]
+        "generated": ["people-crossing-dirt.png"]
       },
       {
         "id": "people.crossing_stone",
@@ -1990,9 +1644,7 @@
         "variantsPending": true,
         "integration": false,
         "status": "generatedBase",
-        "generated": [
-          "people-crossing-stone.png"
-        ]
+        "generated": ["people-crossing-stone.png"]
       }
     ]
   },
