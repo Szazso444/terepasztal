@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-06 (local run, 15:31-16:25 UTC).
+Last updated: 2026-12-06 (cloud run, 21:31-21:45 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-06 21:31 UTC
+none
 
 ## Links
 
@@ -46,6 +46,13 @@ cloud run, started 2026-12-06 21:31 UTC
   author".
 
 ## In progress
+
+- **New 2026-12-06 evening (cloud): #754** (part of #559, Engine, `tools/perf` only, non-visible):
+  the scale benchmark's identical lines kept every train departing and arriving on one tick; train
+  k now joins at warm-up tick floor(k * TICKS / trains), `PERF_SYNC=1` keeps the old start. Here:
+  r130-t64 max 16.6 -> 14.5 ms, r450-t100 p95 18.8 -> 12.7 ms. QA (Sonnet) found the last trains
+  never joined when PERF_TICKS < trains; fixed on 3f4decf. Waits on Scope (and `check` on the head).
+  Nothing else could merge this run: every other pull request lacks Scope or needs a render.
 
 - **Local run 2026-12-06: no render check was possible.** Starting the `supervisor` preview came
   back "The user declined starting the server" (nobody at the machine to approve it; on 12-05 it
