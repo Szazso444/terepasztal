@@ -142,7 +142,7 @@ none
   the guide's goods hint name mountains; QA (Sonnet agent) approved, verdict on the PR. Full
   suite, typecheck, lint, format and build pass here (only the two asset-pipeline Python tests
   fail, as on develop in this container). No layout change, so no render check needed.
-- **Ready to merge once Scope runs again (2026-12-03, cloud):** #738 (closes #386, Engine): the
+- **#738 merged 2026-12-06 22:06 UTC** (Scope ran green on it at 22:03; #386 closed). Was: #738 (closes #386, Engine): the
   browser asks "Leave site?" only when the save on close was refused (`src/engine/leaveGuard.ts`,
   one wiring line in `game.ts`); `check` green. #739 (closes #308, Gameplay, `scope:cross` for
   one `game.ts` line): the town panel's works output and inputs use the tick's own rate
