@@ -997,6 +997,7 @@ export class Game implements UiHost {
     this.stores.attach({ builder: this.builder, towns: this.towns, track: this.track });
     this.houses = new HouseRegistry(this.builder, this.towns);
     this.towns.residentsAt = (x, y) => this.houses.residentsAt(x, y);
+    this.towns.worksStoreOf = (b) => this.stores.worksStore(b);
     this.houses.onMessage = (m, k) => this.toasts.push(m, k);
     // a house is turned the way its decor piece was placed
     this.houses.onChanged = (h) =>

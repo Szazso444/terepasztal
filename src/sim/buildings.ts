@@ -199,6 +199,38 @@ export function needsStore(b: Building): boolean {
 /** What a works makes while the crews at its store starve (the step's `FAMINE_PRODUCTION_MUL`). */
 const FAMINE_MUL = 0.5;
 
+/** The input set a store can pay for: the recipe's, else the alternative (power plants burn oil). */
+function worksInputs(b: Pick<Building, 'id' | 'level'>, st: ResourceStore): Cost | null {
+  const alt = buildingDef(b.id).altIn;
+  const primary = buildingRecipe(b).in;
+  return st.canAfford(primary) ? primary : alt && st.canAfford(alt) ? alt : null;
+}
+/** Batches per week before the works' state is weighed: level, famine and `rules.productionMul`. */
+function nominalRate(b: Pick<Building, 'id' | 'level'>, store: ResourceStore | null) {
+  return buildingRate(b) * (store?.famine ? FAMINE_MUL : 1) * rules.productionMul;
+}
+/** Whether the next batch can run: a store, room for the output and inputs on hand. */
+function worksRun(b: Pick<Building, 'id' | 'level'>, store: ResourceStore | null) {
+  const out = buildingRecipe(b).out;
+  const outOk =
+    !!store && Object.entries(out).every(([k, v]) => store.get(k) + v <= store.cap(k) + 1e-6);
+  const running = !!store && outOk && !!worksInputs(b, store);
+  const reason: Building['reason'] = running ? '' : store && !outOk ? 'full' : 'inputs';
+  return { running, reason };
+}
+/**
+ * Batches per week a works really makes against its store: the level's rate, halved in famine and
+ * scaled by `rules.productionMul`, and 0 when it has no store, no room or short inputs. The tick
+ * and the town panel both read it, so they agree.
+ */
+export function effectiveRate(b: Pick<Building, 'id' | 'level'>, store: ResourceStore | null) {
+  return worksRun(b, store).running ? nominalRate(b, store) : 0;
+}
+/** The inputs a works draws per batch against its store (the set it would run on), or none. */
+export function effectiveInputs(b: Pick<Building, 'id' | 'level'>, store: ResourceStore | null) {
+  return (store && worksInputs(b, store)) || {};
+}
+
 /**
  * Run every building's recipe against its store (`storeOf`; the game's is
  * `StoreRegistry.worksStore`). Inputs are consumed continuously; when the primary inputs run
@@ -220,21 +252,15 @@ export function tickBuildings(
       continue;
     }
     const store = storeOf(b);
-    const def = buildingDef(b.id);
     const recipe = buildingRecipe(b);
-    const rate = buildingRate(b) * (store?.famine ? FAMINE_MUL : 1) * rules.productionMul;
-    const batches = (rate / weekSeconds()) * gameDt;
+    const { running, reason } = worksRun(b, store);
+    const batches = (nominalRate(b, store) / weekSeconds()) * gameDt;
     const room = (st: ResourceStore) =>
       Object.entries(recipe.out).every(([k, v]) => st.get(k) + v <= st.cap(k) + 1e-6);
-    const inputsAt = (st: ResourceStore): Cost | null =>
-      st.canAfford(recipe.in) ? recipe.in : def.altIn && st.canAfford(def.altIn) ? def.altIn : null;
-    // can the next batch run at all? (a store, room for the output, inputs on hand)
-    const outOk = !!store && room(store);
-    const running = !!store && outOk && !!inputsAt(store);
-    b.reason = running ? '' : store && !outOk ? 'full' : 'inputs';
+    b.reason = reason;
     if (running) b.acc += batches;
     while (store && b.acc >= 1) {
-      const pick = inputsAt(store);
+      const pick = worksInputs(b, store);
       if (!pick || !room(store)) break;
       store.spend(pick);
       for (const [k, v] of Object.entries(recipe.out)) {
@@ -247,7 +273,7 @@ export function tickBuildings(
     if (b.acc > 1) b.acc = 1;
     b.active = running;
     // smoothed batches/week estimate for the UI
-    b.rate = b.rate * 0.95 + (running ? rate : 0) * 0.05;
+    b.rate = b.rate * 0.95 + effectiveRate(b, store) * 0.05;
   }
 }
 
