@@ -87,8 +87,12 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 - **Chunks**: the map is bought chunk by chunk from the overview (M). Owning a chunk reveals all
   eight neighbours; prices grow with distance from the start. Buying at the edge grows the world
   by a ring of chunks, without end.
-- **Biomes**: plains, forest, desert, taiga, swamp and ocean change production, track cost, water
-  use and speed (see `src/data/biomes.json`); rivers and islands are generated.
+- **Biomes**: plains, forest, desert, taiga, swamp and ocean are climates that change production,
+  track cost, water use and speed (see `src/data/biomes.json`). Lake, River, Beach and Mountain are
+  landforms laid over them: pumps draw more from a lake or a river; a beach gives quarries less and
+  pumps salt water; a mountain gives quarries more, costs half again for track, slows trains and
+  leaves pumps little. Rivers run from the hills into lakes or the sea, over waterfalls, and
+  glaciers on the high mountains feed them; islands are generated too.
 - **People**: the population idles around its buildings by day, gathers nearby and waits at
   stations for coaches; towns produce passengers who pay a fare when they reach another town.
 - **Alerts and Advisor**: blockers show up as icons in the alert bar, one for each kind, and as
