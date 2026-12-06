@@ -58,10 +58,10 @@ none
   develop's code stays identical. `switch3` lives in `SWITCH3_ITEMS`, not `TRACK_ITEMS`, until it
   has a name and frames (#317, #327); its cost borrows the switch's until #316. `scope:cross` for
   one line in Rendering's `worldRenderer.test.ts` (every track kind gets a mixed-prop case). QA
-  approved; places in sim/ui that must learn `switch3` are listed on #316. Waits on Scope.
+  approved; places in sim/ui that must learn `switch3` are listed on #316. `check` green. Waits on Scope.
 - **New 2026-12-06 (cloud): #753** (closes #295, Rendering, visible): a wagon's load takes the
   body's `bodyGround`, so it tilts with its wagon at a ramp's foot and crest; test in
-  `trainRenderer.test.ts`. Waits on a render check (local run) and Scope.
+  `trainRenderer.test.ts`; `check` green. Waits on a render check (local run) and Scope.
 
 - **New 2026-12-05 evening (cloud):** #750 (closes #530, Core, gate file `tools/agents/**`): the
   changedPaths property writes two non-ASCII names everywhere, checks git really quotes them, and
