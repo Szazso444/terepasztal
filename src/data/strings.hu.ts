@@ -213,7 +213,8 @@ export const HU: Strings = {
       hill: 'Emelkedő terep. A kőfejtők számolnak vele; a sínre a magassági szabályok érvényesek.',
       rock: 'Csupasz szikla. A kőfejtők számolnak vele; épület nem állhat rajta.',
       sand: 'Laza homok. Sín és épület is kerülhet ide.',
-      mountain: 'Egy sziklamező kiemelkedő közepe. Épület nem állhat rajta.',
+      mountain:
+        'Egy sziklamező kiemelkedő közepe. A kőfejtők számolnak vele; épület nem állhat rajta.',
       ice: 'Gleccserjég. Semmi sem építhető rá; olvadéka lent folyót indít.',
     },
     aboutHeadwater: 'Itt ered egy folyó. Híd átívelheti; a szivattyúk merítenek belőle.',
@@ -270,7 +271,7 @@ export const HU: Strings = {
     phrase: {
       grass: { one: 'fűcsempe', many: 'fűcsempe' },
       forest: { one: 'erdőcsempe', many: 'erdőcsempe' },
-      rock: { one: 'szikla- vagy dombcsempe', many: 'szikla- és dombcsempe' },
+      rock: { one: 'szikla-, domb- vagy hegycsempe', many: 'szikla-, domb- és hegycsempe' },
       sand: { one: 'homokcsempe', many: 'homokcsempe' },
       water: { one: 'vízcsempe', many: 'vízcsempe' },
     },
@@ -2358,7 +2359,7 @@ export const HU: Strings = {
       copies: 'Minden mozdonyból {engines}, minden kocsiból {wagons} darabod van.',
       stepsHead: 'Az első vonatod',
       look: 'Vidd a mutatót a terepre. A felugró ablak megmondja, mit ad az adott csempe.',
-      lookGoods: 'Erdőn {forest}, sziklán és dombon {rock}, füvön {grass}.',
+      lookGoods: 'Erdőn {forest}, sziklán, dombon és hegyen {rock}, füvön {grass}.',
       lay: 'Nyisd meg a {category} kategóriát ({key} billentyű), és válaszd a {line} típust. Húzd tovább a sínt a {depot} kapujától. Utána {esc}: leteszed a sínfektetőt.',
       place:
         'Nyisd meg a {category} kategóriát ({key} billentyű), azon belül a {type} típust, és rakj le egy kitermelő állomást ({list}) úgy, hogy az egyik oldala sínhez érjen. Az a sín lesz a peronvágánya.',

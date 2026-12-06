@@ -474,7 +474,8 @@ describe('the tile tooltip', () => {
     const term = termIn(partsOf(doc[1])).term;
     expect(term).toBe(biomeDef(biomeId('mountain')).name);
     expect(term).not.toBe(biomeDef(biomeId('plains')).name);
-    expect(doc.map((b) => b.kind)).toEqual(['title', 'row', 'row', 'row', 'dim']);
+    // the description, then the quarry's good: quarries count mountain tiles (#377)
+    expect(doc.map((b) => b.kind)).toEqual(['title', 'row', 'row', 'row', 'dim', 'text']);
     expect(labelOf(doc[3])).toBe(STR.tile.snowLine);
     expect(valueOf(doc[3])).toContainEqual({ num: '13' });
   });
@@ -546,6 +547,7 @@ describe('the tile tooltip', () => {
       'row',
       'row',
       'dim',
+      'text',
       'text',
       'text',
       'text',
@@ -897,11 +899,13 @@ describe('the words for stations and ground', () => {
     }
   });
 
-  it('keeps rock and hill together in the phrase of the rock station', () => {
+  it('keeps rock, hill and mountain together in the phrase of the rock station', () => {
     expect(STR.tile.phrase.rock.one).toMatch(/rock/);
     expect(STR.tile.phrase.rock.one).toMatch(/hill/);
     expect(STR.tile.phrase.rock.many).toMatch(/rock/);
     expect(STR.tile.phrase.rock.many).toMatch(/hill/);
+    expect(STR.tile.phrase.rock.one).toMatch(/mountain/);
+    expect(STR.tile.phrase.rock.many).toMatch(/mountain/);
   });
 
   it('has a written-out plural for every harvesting station and every station a biome names', () => {
