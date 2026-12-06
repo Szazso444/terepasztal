@@ -90,6 +90,9 @@ function toTile(p: Vec2, tx: number, ty: number) {
 }
 export interface UnitDef {
   n: number;
+  /** block size in tiles after rotation; members run row by row, index `dy * w + dx` */
+  w: number;
+  h: number;
   members: UnitMember[];
   /** every route, entry to exit: its member index sequence and its whole line (block coordinates) */
   routes: { members: number[]; length: number; diverging: boolean; pts: Vec2[] }[];
@@ -97,22 +100,33 @@ export interface UnitDef {
 
 const unitCache = new Map<string, UnitDef>();
 
+/** Pieces that span several tiles: a curve, a switch or a three-way switch. */
+export type UnitKind = 'curve' | 'switch' | 'switch3';
+
 /**
  * Which way a 2×2 switch's diverging lane is laid: `turn` leaves through the side of the block,
  * `parallel` bends back into an S and leaves through the far end, one track over.
  */
 export type SwitchForm = 'turn' | 'parallel';
 
+/** Block size at rotation 0: a three-way switch is `2n - 1` wide and `n` deep, the rest `n × n`. */
+export function unitSize(kind: UnitKind, n: number): { w: number; h: number } {
+  return kind === 'switch3' ? { w: 2 * n - 1, h: n } : { w: n, h: n };
+}
+
 /**
- * Geometry of an `n × n` curve or switch. Rotation 0 enters the anchor tile (0,0) from the north;
- * the curve leaves eastward with radius `n - 0.5` centred on the block corner, the switch also
- * runs straight through to the south. Switch rotations 4..7 are the mirror family (diverging
- * west). A `parallel` switch's diverging lane is an S ending at the south edge of tile (1, n-1).
- * Every route is sampled densely, then clipped to the tiles it crosses so each member tile gets
- * its own polyline and edge pair.
+ * Geometry of a curve or switch block (`n × n`; a three-way switch is `2n - 1` wide by `n` deep).
+ * Rotation 0 enters the anchor row from the north; the curve leaves eastward with radius `n - 0.5`
+ * centred on the block corner, the switch also runs straight through to the south. Switch
+ * rotations 4..7 are the mirror family (diverging west). A `parallel` switch's diverging lane is an
+ * S ending at the south edge of tile (1, n-1). A three-way switch enters the middle column and
+ * runs straight (route 0), turns east (route 1) or west (route 2); its top corners stay empty.
+ * Rotating turns the block about its centre and swaps its width and depth, the anchor staying the
+ * top-left tile. Every route is sampled densely, then clipped to the tiles it crosses so each
+ * member tile gets its own polyline and edge pair.
  */
 export function unitDef(
-  kind: 'curve' | 'switch',
+  kind: UnitKind,
   n: number,
   rot: number,
   form: SwitchForm = 'turn',
@@ -121,43 +135,60 @@ export function unitDef(
   const hit = unitCache.get(key);
   if (hit) return hit;
   const R = n - 0.5;
+  const base = unitSize(kind, n);
   const mirror = kind === 'switch' && rot >= 4;
   const steps = rot % 4;
-  const c = (n - 1) / 2;
   const xf = (p: Vec2): Vec2 => {
-    let x = mirror ? n - 1 - p.x : p.x;
+    let x = mirror ? base.w - 1 - p.x : p.x;
     let y = p.y;
+    let w = base.w;
+    let h = base.h;
     for (let s = 0; s < steps; s++) {
-      const rx = x - c;
-      const ry = y - c;
-      x = -ry + c;
-      y = rx + c;
+      const rx = x - (w - 1) / 2;
+      const ry = y - (h - 1) / 2;
+      x = -ry + (h - 1) / 2;
+      y = rx + (w - 1) / 2;
+      [w, h] = [h, w];
     }
     return { x, y };
   };
+  const odd = steps % 2 === 1;
+  const W = odd ? base.h : base.w;
+  const H = odd ? base.w : base.h;
   const SAMPLES = 96;
   const routes: { pts: Vec2[]; radius: number | null; diverging: boolean }[] = [];
-  const arc: Vec2[] = [];
-  for (let i = 0; i <= SAMPLES; i++) {
-    const t = Math.PI - (Math.PI / 2) * (i / SAMPLES);
-    arc.push(xf({ x: n - 0.5 + R * Math.cos(t), y: -0.5 + R * Math.sin(t) }));
-  }
-  if (kind === 'switch') {
-    const straight: Vec2[] = [];
-    for (let i = 0; i <= SAMPLES; i++) straight.push(xf({ x: 0, y: -0.5 + n * (i / SAMPLES) }));
-    routes.push({ pts: straight, radius: null, diverging: false });
+  /** the quarter circle of a turn leaving column `x0`, `side` 1 eastward and -1 westward */
+  const arcFrom = (x0: number, side: 1 | -1) => {
+    const out: Vec2[] = [];
+    for (let i = 0; i <= SAMPLES; i++) {
+      const t = Math.PI - (Math.PI / 2) * (i / SAMPLES);
+      out.push(xf({ x: x0 + side * (n - 0.5 + R * Math.cos(t)), y: -0.5 + R * Math.sin(t) }));
+    }
+    return out;
+  };
+  const straightFrom = (x0: number) => {
+    const out: Vec2[] = [];
+    for (let i = 0; i <= SAMPLES; i++) out.push(xf({ x: x0, y: -0.5 + n * (i / SAMPLES) }));
+    return out;
+  };
+  if (kind === 'switch3') {
+    const x0 = n - 1;
+    routes.push({ pts: straightFrom(x0), radius: null, diverging: false });
+    routes.push({ pts: arcFrom(x0, 1), radius: R, diverging: true });
+    routes.push({ pts: arcFrom(x0, -1), radius: R, diverging: true });
+  } else if (kind === 'switch') {
+    routes.push({ pts: straightFrom(0), radius: null, diverging: false });
     if (form === 'parallel') {
       const s = sCurve(n);
       routes.push({ pts: s.pts.map(xf), radius: s.radius, diverging: true });
-    } else routes.push({ pts: arc, radius: R, diverging: true });
-  } else routes.push({ pts: arc, radius: null, diverging: false });
-  if (kind === 'curve') routes[0].radius = R;
+    } else routes.push({ pts: arcFrom(0, 1), radius: R, diverging: true });
+  } else routes.push({ pts: arcFrom(0, 1), radius: R, diverging: false });
 
   const members: UnitMember[] = [];
-  for (let dy = 0; dy < n; dy++)
-    for (let dx = 0; dx < n; dx++) members.push({ dx, dy, links: [], clear: false });
-  const memberIndex = (dx: number, dy: number) => dy * n + dx;
-  const def: UnitDef = { n, members, routes: [] };
+  for (let dy = 0; dy < H; dy++)
+    for (let dx = 0; dx < W; dx++) members.push({ dx, dy, links: [], clear: false });
+  const memberIndex = (dx: number, dy: number) => dy * W + dx;
+  const def: UnitDef = { n, w: W, h: H, members, routes: [] };
   routes.forEach((r, ri) => {
     const clipped = clipRoute(r.pts);
     const seq: number[] = [];
@@ -283,14 +314,15 @@ function edgeOf(p: Vec2, tx: number, ty: number): Dir {
  * shrunk by the piece's size and centred on the tile.
  */
 export function unitIconPaths(
-  kind: 'curve' | 'switch',
+  kind: UnitKind,
   n: number,
   rot: number,
   form: SwitchForm = 'turn',
 ): Vec2[][] {
-  const mid = (n - 1) / 2;
+  const { w, h } = unitDef(kind, n, rot, form);
+  const size = Math.max(w, h);
   return unitRailPaths(kind, n, rot, form).map((pts) =>
-    pts.map((q) => ({ x: (q.x - mid) / n, y: (q.y - mid) / n })),
+    pts.map((q) => ({ x: (q.x - (w - 1) / 2) / size, y: (q.y - (h - 1) / 2) / size })),
   );
 }
 
@@ -300,7 +332,7 @@ export function unitIconPaths(
  * tile edge and hold a zero-length step where the S lane crosses the block's centre corner.
  */
 export function unitRailPaths(
-  kind: 'curve' | 'switch',
+  kind: UnitKind,
   n: number,
   rot: number,
   form: SwitchForm = 'turn',
