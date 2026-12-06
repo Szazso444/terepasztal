@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-06 (cloud run, 13:31-14:35 UTC).
+Last updated: 2026-12-06 (local run, 15:31-16:25 UTC).
 
 ## Lock
 
-local run, started 2026-12-06 15:31 UTC
+none
 
 ## Links
 
@@ -47,6 +47,23 @@ local run, started 2026-12-06 15:31 UTC
 
 ## In progress
 
+- **Local run 2026-12-06: no render check was possible.** Starting the `supervisor` preview came
+  back "The user declined starting the server" (nobody at the machine to approve it; on 12-05 it
+  worked). Not worked around. Three pull requests have a green `scope` on their heads and merge
+  CLEAN, so each merges the moment its render check passes: **#733** (glass; develop + #733 here:
+  typecheck and its 34 tests pass), **#663** (tall piers, bottom of the bridge stack), **#606**
+  (Maglev; run the gate on develop + #606 first, the branch is old).
+- **#647 (track wear) holds develop again (local, 12-06):** one conflict in `src/ui/toolbar.ts`
+  (the repair toggle and develop's `laid` key with the Drill's floor; both kept). Its old green
+  `scope` is gone with the new head, so it waits on Scope like the rest. #693 above it was not
+  touched.
+- **#750 on Windows (local, 12-06):** `npx vitest run tools/agents/ownership.test.mjs` on its head
+  passes 23/23 on the author's machine. Still needs his `gate:approved`.
+- **Triage tool (local, 12-06):** the verdict reader took the prose word "changes" as a verdict;
+  it now takes "changes" only as a verdict ("changes requested", "**changes**", "verdict:
+  changes", a table cell, a line of its own). Committed in `G:DEVTerepasztal	riage` (d77340c,
+  with the earlier uncommitted QA-from-comments change; not pushed). A dry run shows #748 and
+  #749 as "approve a fejen".
 - **Merged 2026-12-06 (cloud): #708** (landmark pictures, bottom of the landmark stack) and **#728**
   (the Drill's floor choice). Both had green `check` and `scope` on their heads from before Scope
   broke, and passed the local render check on 12-05; QA approved #728 (verdict posted). Gate run
@@ -159,10 +176,10 @@ local run, started 2026-12-06 15:31 UTC
 
 ## For the local run
 
+- **Render checks that unlock a merge at once (green `scope` on the head): #733, #663, #606.**
+  Then the rest of the queue. If the preview is declined again, say so in the summary and go on.
 - **#753 render check:** lay a short ramp, run a loaded open wagon (coal or stone) over its foot
   and crest, and look that the load stays seated in the wagon.
-- **Triage tool:** it reads #748's QA verdict as "changes" (the verdict says "approve"; the text
-  "changes only" in it probably matched). Fix the verdict parser.
 - **Render checks done 2026-12-05 (local):** landmarks #708 -> #718 PASS (verdict on #708 and
   #718; merge bottom up once Scope runs). #728 PASS. #731: toggle and hint seen, the ramp drag
   not driven (pane limits, see "How the local run works"); still needs a look; low finding: its
@@ -200,6 +217,9 @@ local run, started 2026-12-06 15:31 UTC
 
 ## Waits on the author
 
+- **The preview server for the scheduled local run:** on 2026-12-06 `preview_start` of the
+  `supervisor` configuration was declined with nobody at the machine, so no render check ran.
+  The author can allow it for the scheduled task (or be at the machine when it runs).
 - **Scope: the author must allow `pull_request_target` in Settings -> Actions -> Policies** (cause
   found by the local run 2026-12-05, see "For the local run"; steps on #707). Until then nothing
   merges. Do not change `scope.yml` to `pull_request` as a workaround: it would let a pull request

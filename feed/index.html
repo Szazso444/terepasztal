@@ -43,73 +43,74 @@ footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute
 </style>
 <main>
   <header>
-    <span class="stamp">2026-12-05 16:15 · helyi futás</span>
+    <span class="stamp">2026-12-06 17:20 · helyi futás</span>
     <h1>Terepasztal napló</h1>
-    <p class="lead">Megvan, miért nem mergel semmi december 2. óta: a GitHub alapból letiltotta a Scope ellenőrzést. Egy beállítás kell hozzá, az a tiéd.</p>
+    <p class="lead">A Scope még mindig nem indul, ezért húsz kész PR áll. Ma ráadásul a képi ellenőrzés sem ment: az előnézeti szerver indítását a gép elutasította.</p>
   </header>
 
   <section id="kerdesek">
     <h2>Iránykérdések</h2>
     <div class="ask">
       <strong>Rád vár: a Scope engedélyezése (Settings → Actions → Policies)</strong>
-      <p>A GitHub 2026-12-02-től a nyilvános tárolókban alapból tiltja a <code>pull_request_target</code> eseményt, amin a Scope fut. Azóta minden Scope-futás „startup failure”, ezért semmi nem mehet be a developba. A mi <code>scope.yml</code>-unk a PR-t csak adatként nézi, nem futtat belőle semmit, így biztonságosan engedélyezhető: egy szabály kell, ami az eseményeknél engedi a <code>pull_request_target</code>-et. Lépések a <a href="https://github.com/Szazso444/terepasztal/issues/707">#707</a>-ben.</p>
-      <p class="pick">Addig: biztonsági beállításhoz nem nyúlok. A kész PR-ek (#738–#743, #747–#749) a következő futásban mennek be, amint a Scope zöld.</p>
+      <p>December 2. óta minden Scope-futás „startup failure” (ma 14:02-kor is), mert a GitHub a nyilvános tárolókban alapból tiltja a <code>pull_request_target</code> eseményt. Egy szabály kell, ami engedi; a lépések a <a href="https://github.com/Szazso444/terepasztal/issues/707">#707</a>-ben vannak.</p>
+      <p class="pick">Addig: csak az megy be, aminek a fején még a régi zöld Scope áll. Így ment be tegnap óta a #708 és a #728; ugyanígy bemehetne a #733, a #663 és a #606, de ezekhez képi ellenőrzés kell.</p>
+    </div>
+    <div class="ask">
+      <strong>Rád vár: az előnézeti szerver engedélye a felügyelő futásához</strong>
+      <p>Ma a „supervisor” előnézet indítása elutasítva jött vissza (senki nem volt a gépnél, aki jóváhagyja), így egy képi ellenőrzést sem tudtam elvégezni. Tegnap még működött.</p>
+      <p class="pick">Addig: nem kerültem meg más úton. Ha az ütemezett futásnak állandó engedélyt adsz az előnézetre, a következő futás a #733, #663, #606, #753 ellenőrzésével kezd.</p>
+    </div>
+    <div class="ask">
+      <strong>Négy PR a te címkédre vár: <a href="https://github.com/Szazso444/terepasztal/pull/751">#751</a>, <a href="https://github.com/Szazso444/terepasztal/pull/750">#750</a>, <a href="https://github.com/Szazso444/terepasztal/pull/745">#745</a>, <a href="https://github.com/Szazso444/terepasztal/pull/744">#744</a></strong>
+      <p class="pick">#751: lockfile 13 npm-figyelmeztetés miatt. #750: a scope-teszt Windowson is elfogadott fájlneveket használ; ma lefuttattam a gépeden, 23/23 zöld. #744, #745: csak szabályszöveg. A <code>gate:approved</code> a tiéd.</p>
+    </div>
+    <div class="ask">
+      <strong>Háromutas váltó mérete (<a href="https://github.com/Szazso444/terepasztal/pull/752">#752</a>)</strong>
+      <p class="pick">Addig: <code>2n−1</code> széles és <code>n</code> mély (Branch 3×2, Main 5×3), keskeny nyomtávon 1×1. Az issue még 3×2-t írt, de a vonalosztályok azóta 2–5 mezősek.</p>
     </div>
     <div class="ask">
       <strong>Alagutak 2. lépés: hét nyitott kérdés (<a href="https://github.com/Szazso444/terepasztal/pull/721">#721</a> spec)</strong>
-      <p class="pick">Addig: a spec ajánlásai szerint épül (emeletek 1–4-ig számozva, 8 mezős egyenes rámpák, a 0. emelet fölött nincs automatikus emelés, átfedő emeletek később, rámpa bármely teremmezőből, tengerszint alatt nincs emelet, a felső emeletek halvány körvonalként).</p>
-    </div>
-    <div class="ask">
-      <strong>Két szabály-PR a te címkédre vár: <a href="https://github.com/Szazso444/terepasztal/pull/744">#744</a>, <a href="https://github.com/Szazso444/terepasztal/pull/745">#745</a></strong>
-      <p class="pick">Csak szabályszöveg (AGENTS.md, ügynök-leírások, CORE.md); a <code>gate:approved</code> a tiéd.</p>
+      <p class="pick">Addig: a spec ajánlásai szerint épül (emeletek 1–4-ig számozva, 8 mezős egyenes rámpák, átfedő emeletek később, a felső emeletek halvány körvonalként).</p>
     </div>
   </section>
 
   <section id="nagyobb">
     <h2>Nagyobb fejlemények</h2>
     <div class="big">
-      <strong>Ritka látványosságok: a képi ellenőrzés kész (#708 → #718)</strong>
-      <p>Ma végignéztem a tizenegy PR-es stacket a gépeden: mind a tizenkét látványosság a helyén áll, jó méretben, a kérdőjel és a körvonal látszik, kattintásra nyílik a panel (történet, helyreállítás két választással, bontás), az áttekintő térkép is jelöli őket. A Scope után alulról felfelé mennek be. Mentésverziót emel (#711).</p>
+      <strong>A Fúró emeletet választ (<a href="https://github.com/Szazso444/terepasztal/pull/728">#728</a>)</strong>
+      <p>A Fúró sorában nyilakkal vagy a <code>[</code> <code>]</code> billentyűkkel választható az 1–4. emelet. Tegnap átment a képi ellenőrzésen, ma reggel bekerült.</p>
       <div class="shots">
         <figure>
-          <img src="landmark.jpg" alt="A Négy évszak háza egy próbagyűrű közepén, bal oldalt a látványosság panelje a helyreállítás két választásával.">
-          <figcaption>A Négy évszak háza és a panelje.</figcaption>
+          <img src="furo.jpg" alt="Üveggé vált hegy, benne egy kivilágított, kiásott teremsor; alul a Fúró sora Termek/Rámpa kapcsolóval és emeletválasztóval.">
+          <figcaption>Alagút-fúró: termek az 1. emeleten (tegnapi kép).</figcaption>
         </figure>
         <figure>
-          <img src="furo.jpg" alt="Üveggé vált hegy, benne egy kivilágított, kiásott teremsor; alul a Fúró sora Termek/Rámpa kapcsolóval és emeletválasztóval.">
-          <figcaption>Alagút-fúró: termek az 1. emeleten, Termek/Rámpa kapcsoló.</figcaption>
+          <img src="landmark.jpg" alt="A Négy évszak háza egy próbagyűrű közepén, bal oldalt a látványosság panelje a helyreállítás két választásával.">
+          <figcaption>Látványosságok: a képek bent vannak, a játék a #709-től felfelé használja őket.</figcaption>
         </figure>
       </div>
     </div>
     <div class="big">
-      <strong>Alagutak: emeletek, rámpák, kijáratok a hegyoldalban</strong>
-      <p>A fúró a 0–3. emeletre áshat (mentés v27), 8 mezős rámpák kötik össze az emeleteket, a felső emeletekről a hegy oldalán jön ki a vonal kapuval; invariáns-tesztek védik. A képernyőn az emeletválasztó (#728) ma átment a képi ellenőrzésen; a rámpa húzását (#731) a böngészőpanelből nem tudtam végigvinni, az még kell.</p>
-    </div>
-    <div class="big">
-      <strong>Hidak: a híd tárolja a pálya magasságát (mentés v26, <a href="https://github.com/Szazso444/terepasztal/pull/662">#662</a>)</strong>
-      <p>Még nem látszik semmi, amíg a hídeszköz (#663 → #681) be nem megy.</p>
+      <strong>Ritka látványosságok: a tizenkét kép a developban (<a href="https://github.com/Szazso444/terepasztal/pull/708">#708</a>)</strong>
+      <p>A stack alja bement; a többi tíz PR (#709 → #718) a képi ellenőrzésen már átment, a Scope-ra vár. A #711 mentésverziót emel.</p>
     </div>
   </section>
 
   <section id="develop">
     <h2>A develop-ra került</h2>
     <ul>
-      <li><a href="https://github.com/Szazso444/terepasztal/pull/685">#685</a> — a természeti készlet klíma szerint nő</li>
-      <li><a href="https://github.com/Szazso444/terepasztal/pull/702">#702</a> — éjszakai villódzás javítva</li>
-      <li><a href="https://github.com/Szazso444/terepasztal/pull/695">#695</a>, <a href="https://github.com/Szazso444/terepasztal/pull/694">#694</a> — emberek: foglalkozás szerinti 9 px-es alakok, a lépés a megtett úthoz igazodik</li>
-      <li><a href="https://github.com/Szazso444/terepasztal/pull/661">#661</a>, <a href="https://github.com/Szazso444/terepasztal/pull/662">#662</a> — hidak: a pálya magassága tárolva (v26)</li>
-      <li><a href="https://github.com/Szazso444/terepasztal/pull/721">#721</a> — alagutak 2. lépés spec</li>
-      <li><a href="https://github.com/Szazso444/terepasztal/pull/723">#723</a>, <a href="https://github.com/Szazso444/terepasztal/pull/725">#725</a> — alagút-emeletek (v27), fúrás a 0–3. emeleten</li>
-      <li><a href="https://github.com/Szazso444/terepasztal/pull/729">#729</a> — rámpák az emeletek között</li>
-      <li><a href="https://github.com/Szazso444/terepasztal/pull/735">#735</a>, <a href="https://github.com/Szazso444/terepasztal/pull/737">#737</a> — kijárat a felső emeletekről, invariáns-tesztek</li>
+      <li><a href="https://github.com/Szazso444/terepasztal/pull/708">#708</a> — látványosságok: a tizenkét kép kalibrálva és exportálva</li>
+      <li><a href="https://github.com/Szazso444/terepasztal/pull/728">#728</a> — alagutak: a Fúró emeletválasztója</li>
     </ul>
   </section>
 
   <section id="folyamatban">
     <h2>Folyamatban</h2>
     <ul>
-      <li><strong>Mergelésre kész, csak a Scope-ra vár:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/738">#738</a> kilépéskor csak akkor kérdez, ha a mentés nem sikerült · <a href="https://github.com/Szazso444/terepasztal/pull/739">#739</a> a város panelje a valós termelést mutatja · <a href="https://github.com/Szazso444/terepasztal/pull/740">#740</a> a kőfejtő a hegyet is számolja · <a href="https://github.com/Szazso444/terepasztal/pull/741">#741</a> README · <a href="https://github.com/Szazso444/terepasztal/pull/742">#742</a> nyomtávtesztek · <a href="https://github.com/Szazso444/terepasztal/pull/743">#743</a> vonaltervező (még nincs bekötve) · <a href="https://github.com/Szazso444/terepasztal/pull/747">#747</a> sínvonalak egy függvényből · <a href="https://github.com/Szazso444/terepasztal/pull/748">#748</a> útvonal-szabály Windowsra · <a href="https://github.com/Szazso444/terepasztal/pull/749">#749</a> a vonatok üzemanyag-ellenőrzése nem akasztja meg a játékot (352 → 32 ms).</li>
-      <li><strong>Képi ellenőrzésre vár még:</strong> hidak (#663 → #681), üzemanyag (#690 → #692), sínkopás (#647, #693), Maglev (#606), alagút-üveg (#733), rámpa (#731).</li>
+      <li><strong>Új tegnap este óta:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/752">#752</a> háromutas váltó téglalap alakú pályaelemen (még név és kép nélkül) · <a href="https://github.com/Szazso444/terepasztal/pull/753">#753</a> a kocsi rakománya a kocsival együtt dől a rámpán (képi ellenőrzés kell).</li>
+      <li><strong>Ma, a gépeden:</strong> a sínkopás (<a href="https://github.com/Szazso444/terepasztal/pull/647">#647</a>) ütközött a developpal az eszköztárban; összefésültem, a javítás és a Fúró emelete is megmaradt. A triage-eszköz a #748 jóváhagyását „changes”-nek olvasta (a szövegben szerepelt a „changes only”); javítva, a holnapi riport már jól mutatja.</li>
+      <li><strong>Mergelésre kész, csak a Scope-ra vár (20):</strong> #738, #739, #740, #741, #742, #743, #747, #748, #749, #752, és a látványosság-stack #709 → #718.</li>
+      <li><strong>Képi ellenőrzésre vár:</strong> alagút-üveg (#733), magas pillérek és a hídstack (#663 → #681), Maglev (#606), rakomány a rámpán (#753), rámpa-húzás (#731), üzemanyag (#690 → #692), sínkopás (#647, #693).</li>
       <li><strong>Mentésverziók:</strong> három PR is v28-ra lép (#711, #647, #692); amelyik másodiknak megy, átszámozom.</li>
     </ul>
   </section>
@@ -117,8 +118,8 @@ footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute
   <section id="otletek">
     <h2>Ötletek</h2>
     <ul>
-      <li><strong>Képi ellenőrzéshez, magamnak:</strong> a böngészőpanel kattintása egérmozgás nélkül érkezik, a játék ezt a (0,0) pontnak olvassa. Előbb rá kell mozogni, utána kattintani.</li>
-      <li>A vonaltervező (#743) bekötése a húzó eszközbe, utána a háromutas váltó.</li>
+      <li>A vonaltervező (#743) bekötése a húzó eszközbe, utána a háromutas váltó ára és képei (#316, #317, #327).</li>
+      <li>A #559 mérése (8 ms cél az S3 jeleneten) a GPU-n, amint a #749 bement.</li>
     </ul>
   </section>
 
