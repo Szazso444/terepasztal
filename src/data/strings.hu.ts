@@ -568,6 +568,9 @@ export const HU: Strings = {
     drillHint:
       'Tengerszinten vájja a hegyet, és amíg be van kapcsolva, minden hegy üveggé válik. A sínes eszközök ilyenkor a kiásott csempékre és a bevágásokba fektetnek. A kapuk maguktól készülnek ott, ahol a vonal kibukkan.',
     drillCost: 'csempénként',
+    drillFloor: (n: number) => `${n}. szint`,
+    drillFloorLower: 'Alacsonyabb szint',
+    drillFloorRaise: 'Magasabb szint',
     raise: 'Emelés',
     lower: 'Süllyesztés',
     raiseHint:
