@@ -51,7 +51,7 @@ none
   the scale benchmark's identical lines kept every train departing and arriving on one tick; train
   k now joins at warm-up tick floor(k * TICKS / trains), `PERF_SYNC=1` keeps the old start. Here:
   r130-t64 max 16.6 -> 14.5 ms, r450-t100 p95 18.8 -> 12.7 ms. QA (Sonnet) found the last trains
-  never joined when PERF_TICKS < trains; fixed on 3f4decf, QA approved it (verdict on the PR). Waits on Scope (and `check` on the head).
+  never joined when PERF_TICKS < trains; fixed on 3f4decf, QA approved it (verdict on the PR). `check` green on 3f4decf; waits on Scope only.
   Nothing else could merge this run: every other pull request lacks Scope or needs a render.
 
 - **Local run 2026-12-06: no render check was possible.** Starting the `supervisor` preview came
