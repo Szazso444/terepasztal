@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-05 (cloud run, 21:31-22:00 UTC).
+Last updated: 2026-12-06 (cloud run, 13:31-14:35 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-06 13:31 UTC
+none
 
 ## Links
 
@@ -46,6 +46,22 @@ cloud run, started 2026-12-06 13:31 UTC
   author".
 
 ## In progress
+
+- **Merged 2026-12-06 (cloud): #708** (landmark pictures, bottom of the landmark stack) and **#728**
+  (the Drill's floor choice). Both had green `check` and `scope` on their heads from before Scope
+  broke, and passed the local render check on 12-05; QA approved #728 (verdict posted). Gate run
+  here on develop + both: 6517 src tests, typecheck, lint, format, build. #709 and #731 retargeted
+  to develop (Scope then fails to start on them, as everywhere). Issues #543, #727 closed.
+  #733 (glass) also has green `scope` on its head: merge it as soon as its render check passes.
+- **New 2026-12-06 (cloud): #752** (closes #305, World, non-visible): rectangular track blocks and
+  the `switch3` kind with straight/east/west routes; a snapshot of every existing piece taken from
+  develop's code stays identical. `switch3` lives in `SWITCH3_ITEMS`, not `TRACK_ITEMS`, until it
+  has a name and frames (#317, #327); its cost borrows the switch's until #316. `scope:cross` for
+  one line in Rendering's `worldRenderer.test.ts` (every track kind gets a mixed-prop case). QA
+  approved; places in sim/ui that must learn `switch3` are listed on #316. Waits on Scope.
+- **New 2026-12-06 (cloud): #753** (closes #295, Rendering, visible): a wagon's load takes the
+  body's `bodyGround`, so it tilts with its wagon at a ramp's foot and crest; test in
+  `trainRenderer.test.ts`. Waits on a render check (local run) and Scope.
 
 - **New 2026-12-05 evening (cloud):** #750 (closes #530, Core, gate file `tools/agents/**`): the
   changedPaths property writes two non-ASCII names everywhere, checks git really quotes them, and
@@ -143,6 +159,10 @@ cloud run, started 2026-12-06 13:31 UTC
 
 ## For the local run
 
+- **#753 render check:** lay a short ramp, run a loaded open wagon (coal or stone) over its foot
+  and crest, and look that the load stays seated in the wagon.
+- **Triage tool:** it reads #748's QA verdict as "changes" (the verdict says "approve"; the text
+  "changes only" in it probably matched). Fix the verdict parser.
 - **Render checks done 2026-12-05 (local):** landmarks #708 -> #718 PASS (verdict on #708 and
   #718; merge bottom up once Scope runs). #728 PASS. #731: toggle and hint seen, the ramp drag
   not driven (pane limits, see "How the local run works"); still needs a look; low finding: its
@@ -199,11 +219,15 @@ cloud run, started 2026-12-06 13:31 UTC
 - The local run ran again on 2026-12-05 (render checks: landmarks, #728). The rest of the render
   queue (bridges, fuel, track wear, Maglev, #731, #733) waits on the next local runs.
 
-- **Gate labels for the author:** #750 (closes #530, a test in `tools/agents`), #744 (closes #348) and #745 (closes #368); the last two change only rule
+- **Gate labels for the author:** #751 (lockfile past 13 npm advisories, opened 12-06 00:10 from
+  the author's account), #750 (closes #530, a test in `tools/agents`), #744 (closes #348) and #745 (closes #368); the last two change only rule
   texts in AGENTS.md, `.claude/agents/*.md` and CORE.md; they need his `gate:approved`.
 
 ## Direction questions
 
+- Three-way switch size (#305/#752, 2026-12-06): the issue said 3x2 for regular and high speed,
+  but classes now run n = 2..5. Chosen: `2n-1` wide by `n` deep (Branch 3x2, Main 5x3), narrow
+  1x1.
 - Tunnels step 2: seven open questions in section "Open questions for the author" of
   `docs/superpowers/specs/2026-12-01-tunnels-step-2-design.md` (#721). Chosen meanwhile: the
   spec's recommendations (floors shown as 1-4, 8-tile straight ramps, no auto-raise above
@@ -212,6 +236,8 @@ cloud run, started 2026-12-06 13:31 UTC
 
 ## Bigger developments (for the next summary)
 
+- 2026-12-06: the Drill's toolbar row picks a floor 1-4 with arrows and `[`/`]` (#728, render
+  checked 12-05). The landmark pictures are in (#708), not yet used until #709 and up merge.
 - 2026-12-02 evening: a tunnel on floors 1-3 can come out of a mountain's flank, with a cut and
   a portal (#735); invariant tests for floors, ramps and portals (#737). No save change.
 - 2026-12-01 evening: save v27 (#723): a tunnel cutting stores its floor. The Drill can dig on
@@ -231,16 +257,18 @@ cloud run, started 2026-12-06 13:31 UTC
 
 ## Unfinished themes
 
-- Tunnels: step 1 merged 2026-11-30 (#697). Step 2a: #723, #725 and #729 (ramps) merged; #728
-  (floor choice), #731 (Ramp mode) and #733 (glass) wait on a render; upper portals #735 and
+- Tunnels: step 1 merged 2026-11-30 (#697). Step 2a: #723, #725, #729 (ramps) and #728 (floor
+  choice, 12-06) merged; #731 (Ramp mode) and #733 (glass) wait on a render; upper portals #735 and
   invariant tests #737 (see In progress); glass wiring and masks next.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
 - Fuel buildings: #690 -> #692 hold develop, wait on a render check;
   the narrow depot model waits on Codex.
 - Bridges: #661, #662 merged; #663 -> #681 hold develop, wait on a render check.
-- Rare landmarks (#529): #708 -> #718, green, waits on a render check; #711 bumps the save.
+- Rare landmarks (#529): #708 merged 12-06; #709 -> #718 passed the render check, wait on Scope; #711 bumps the save.
 - Track wear: #647 + #693, green, waits on a render check; #647 bumps the save.
+- Three-way switch: geometry #752 (waits on Scope); then #316 (price, junctions), #317 (frames),
+  #327 (toolbar).
 - Track planner: `planLine` #743 (no wiring); next, once it merges: the drag tool uses it
   (UI/UX, visible), then the three-way switch (#305/#316).
 - Track lines: Maglev #606 waits on a render check (its art is temporary).
