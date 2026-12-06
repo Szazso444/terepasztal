@@ -157,7 +157,7 @@ function setUp(c) {
   onTrack?.(4, 6);
   // Lines are identical, so trains created together depart, load and arrive on the same ticks
   // for good, and the table measures that one tick. Unless PERF_SYNC is set, train k joins at
-  // warm-up tick k * TICKS / trains, which spreads them over the cycle as in steady play.
+  // warm-up tick floor(k * TICKS / trains), which spreads them over the cycle as in steady play.
   const pending = [];
   for (let k = 0; k < c.trains; k++) {
     const y = 6 + 4 * k;
@@ -191,7 +191,8 @@ function setUp(c) {
   return {
     /** One warm-up tick; the trains still waiting to join do so first. */
     warmUp() {
-      while (pending.length && (c.trains - pending.length) * TICKS <= warm * c.trains)
+      // train k joins at floor(k * TICKS / trains), never later than the last warm-up tick
+      while (pending.length && (c.trains - pending.length) * TICKS < (warm + 1) * c.trains)
         pending.shift()();
       warm++;
       this.tick();

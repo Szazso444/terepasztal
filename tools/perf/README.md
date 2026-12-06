@@ -45,7 +45,7 @@ the route length and the train count vary. A run takes two to four minutes. Envi
 | `PERF_ONLY`  | `sim` skips the `Signals.ahead` and `findPath` tables                                                                                                                                         |
 | `PERF_OUT`   | writes all tables as JSON to this path                                                                                                                                                        |
 | `PERF_PROF`  | writes a V8 CPU profile of the timed ticks to this path (`summarize.mjs` reads it)                                                                                                            |
-| `PERF_SYNC`  | `1` puts every train on its line at once; by default train k joins at warm-up tick k × ticks / trains, so departures and arrivals spread over the cycle as in steady play                     |
+| `PERF_SYNC`  | `1` puts every train on its line at once; by default train k joins at warm-up tick ⌊k × ticks / trains⌋, so departures and arrivals spread over the cycle as in steady play                   |
 
 In PowerShell set them first (`$env:PERF_CASES = 'r450-t64'`), in Git Bash prefix them
 (`PERF_CASES=r450-t64 npx vitest run --config tools/perf/vitest.perf.config.ts`).
