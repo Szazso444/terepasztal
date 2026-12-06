@@ -1,4 +1,4 @@
-import { DIRS, DIR_DX, DIR_DY, tileToWorld } from '../engine/iso';
+import { DIRS, DIR_DX, DIR_DY, tileToWorld, type Dir } from '../engine/iso';
 import { Terrain, TERRAIN_NAMES, inBounds, terrainAt, type GameMap } from '../world/tiles';
 import { NO_LEVEL, levelAt, tileLevels } from '../world/elevation';
 import { reshape, type Reshape } from '../world/reshape';
@@ -83,6 +83,7 @@ import {
 import { hasDoors, streetDoors, type Door, type PlaceAt } from './doors';
 import {
   DRILL_AGE,
+  RAMP_LENGTH,
   TUNNEL_COVER,
   Underground,
   drillLine,
@@ -824,6 +825,9 @@ export class Builder {
     // the relief carves a cut along one axis, so nothing but a straight runs through one
     if (kind !== 'straight' && tiles.some((t) => this.underground.isCut(t.x, t.y)))
       return { ok: false, cost: {}, reason: STR.build.cutStraight };
+    // a ramp climbs along one line: nothing but a straight lies on it
+    if (kind !== 'straight' && tiles.some((t) => this.underground.rampAt(t.x, t.y)))
+      return { ok: false, cost: {}, reason: STR.build.rampStraightOnly };
     // class compatibility with the neighbours the new piece would open onto
     const probe = new TrackGraph(this.map.w, this.map.h);
     probe.place(x, y, kind, rot, item.cls, item.cls2);
@@ -1773,7 +1777,7 @@ export class Builder {
    * tile each new portal looks at. Short of money, the check refuses with the plan's lists full, for
    * the ghost (`DigPlan`).
    */
-  checkDig(tiles: readonly { x: number; y: number }[]): DigPlan {
+  checkDig(tiles: readonly { x: number; y: number }[], floor = 0): DigPlan {
     const plan = this.underground.plan(
       this.map,
       tileLevels(this.map),
@@ -1781,6 +1785,7 @@ export class Builder {
       (x, y) => this.unlocked(x, y) && !this.surfaceTaken(x, y),
       (x, y) => this.railOnly(x, y),
       (x, y) => this.holdsLevel(x, y),
+      floor,
     );
     if (!plan.ok) {
       const [t] = plan.refused;
@@ -1801,9 +1806,50 @@ export class Builder {
    * the lowest key, so it does not hang on which way the drag ran.
    * It goes in the build log, with what was paid, as one change (`setDug`).
    */
-  dig(tiles: readonly { x: number; y: number }[]): boolean {
-    const c = this.checkDig(tiles);
+  dig(tiles: readonly { x: number; y: number }[], floor = 0): boolean {
+    const c = this.checkDig(tiles, floor);
     if (!c.ok || !(c.dig.length || c.cut.length || c.portals.length)) return false;
+    return this.carryOut(c);
+  }
+  /**
+   * What a ramp from the room tile `from`, `RAMP_LENGTH` tiles along `dir` and up a floor (`rise`
+   * 1) or down one (-1), would do (`Underground.planRamp`), at the build price, with `checkDig`'s
+   * rules on what is unlocked and what the stock can pay.
+   */
+  checkRamp(from: { x: number; y: number }, dir: Dir, rise: 1 | -1 = 1): DigPlan {
+    const run = Array.from({ length: RAMP_LENGTH }, (_, i) => ({
+      x: from.x + DIR_DX[dir] * i,
+      y: from.y + DIR_DY[dir] * i,
+    }));
+    const plan = this.underground.planRamp(
+      this.map,
+      tileLevels(this.map),
+      run,
+      rise,
+      (x, y) => this.unlocked(x, y) && !this.surfaceTaken(x, y),
+      (x, y) => this.holdsLevel(x, y),
+    );
+    if (!plan.ok) {
+      const [t] = plan.refused;
+      const uncharted = inBounds(this.map, t.x, t.y) && !this.unlocked(t.x, t.y);
+      return uncharted ? { ...plan, reason: STR.build.locked } : plan;
+    }
+    const cost = this.priced(plan.cost, 1),
+      stone = this.free ? 0 : plan.stone;
+    if (hasPrice(cost) && !this.economy.canAfford(cost.money))
+      return { ...plan, ok: false, cost, stone, reason: STR.build.funds };
+    return { ...plan, cost, stone };
+  }
+  /**
+   * Dig a ramp and pay for it, as `dig` does; false, with nothing dug or paid, when `checkRamp`
+   * refuses or every tile of it is dug already.
+   */
+  ramp(from: { x: number; y: number }, dir: Dir, rise: 1 | -1 = 1): boolean {
+    const c = this.checkRamp(from, dir, rise);
+    return c.ok && c.dig.length > 0 && this.carryOut(c);
+  }
+  /** Pay for a dig its check let through and write it, with the ground it raised and its stone. */
+  private carryOut(c: DigPlan): boolean {
     const paid = c.cost.money ?? 0;
     if (paid > 0 && !this.economy.spend(paid)) return false;
     const { map } = this,
@@ -1838,22 +1884,45 @@ export class Builder {
     const back = this.fillRefund(x, y);
     if (back === null) return false;
     const { underground: under } = this,
-      floor = under.floorAt(x, y),
-      portals = under.portalsOf(x, y),
-      tile: FilledTile = { x, y, floor, portals };
-    this.log?.fill(tile, -back);
-    this.setFilled(tile, true);
+      // a ramp goes whole, its own tiles with it; any other tile goes alone
+      ramp = under.rampAt(x, y),
+      tiles = ramp ? ramp.tiles : [{ x, y }];
+    // read every tile before the first goes: a back-fill moves the store
+    const filled = tiles.map((t): FilledTile => ({
+      x: t.x,
+      y: t.y,
+      floor: under.floorAt(t.x, t.y),
+      portals: under.portalsOf(t.x, t.y),
+    }));
+    const each = back / tiles.length;
+    for (const tile of filled) {
+      this.log?.fill(tile, -each);
+      this.setFilled(tile, true);
+    }
     // it comes back as it went: it was never earned
     this.economy.money += back;
     sfx('build.remove');
     return true;
   }
-  /** What a back-fill of (x, y) gives back, in money; null where `fillDug` would do nothing. */
+  /**
+   * What a back-fill of (x, y) gives back, in money; null where `fillDug` would do nothing. A ramp
+   * tile gives back the whole ramp's, and is null while any tile of the ramp has track on it. A
+   * room tile a ramp ends on is null while the ramp stands.
+   */
   fillRefund(x: number, y: number): number | null {
     const { underground: under } = this;
     if ((under.floorAt(x, y) === undefined && !under.isCut(x, y)) || this.track.has(x, y))
       return null;
-    const price = { money: rules.drillCost + rules.portalCost * under.portalsOf(x, y).length };
+    const ramp = under.rampAt(x, y);
+    if (ramp && ramp.tiles.some((t) => this.track.has(t.x, t.y))) return null;
+    // a room a ramp ends on stays while the ramp does: filling it would leave the ramp a stub
+    if (under.rampsEndingAt(x, y).length) return null;
+    const price = {
+      money: (ramp ? ramp.tiles : [{ x, y }]).reduce(
+        (sum, t) => sum + rules.drillCost + rules.portalCost * under.portalsOf(t.x, t.y).length,
+        0,
+      ),
+    };
     return this.priced(price, rules.refundRate).money ?? 0;
   }
   /** Write a dig forward, or back as an undo does. */

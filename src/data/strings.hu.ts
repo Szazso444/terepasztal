@@ -409,6 +409,13 @@ export const HU: Strings = {
     groundDown: (tiles: number, cost: string) => `Süllyesztés: ${tiles} csempe, ${cost}`,
     digBesideWater: 'Vizet érintő föld nem ásható ki',
     digAtEdge: 'A fúró egy csempényire marad a térkép szélétől',
+    digOtherFloor: 'Egy csempe csak egy szinten ásható ki',
+    rampStraight: 'A rámpa egyenes, nyolc csempe hosszú',
+    rampStart: 'A rámpa egy kiásott terem csempéjéről indul',
+    rampRange: 'A rámpa egy szintet emelkedik, a 0. és a 3. szint között',
+    rampStraightOnly: 'A rámpán csak egyenes sín fekszik',
+    digGroundTooLow: (ground: number) =>
+      `Ehhez a szinthez a földnek itt legalább ${ground} magasan kell állnia`,
     digPlan: (dug: number, cut: number, raised: number, portals: number, cost: string) =>
       `Fúró: ${[
         dug ? `ásás ${dug}` : '',
@@ -569,6 +576,9 @@ export const HU: Strings = {
     drillHint:
       'Tengerszinten vájja a hegyet, és amíg be van kapcsolva, minden hegy üveggé válik. A sínes eszközök ilyenkor a kiásott csempékre és a bevágásokba fektetnek. A kapuk maguktól készülnek ott, ahol a vonal kibukkan.',
     drillCost: 'csempénként',
+    drillFloor: (n: number) => `${n}. szint`,
+    drillFloorLower: 'Alacsonyabb szint',
+    drillFloorRaise: 'Magasabb szint',
     raise: 'Emelés',
     lower: 'Süllyesztés',
     raiseHint:

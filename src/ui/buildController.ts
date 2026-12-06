@@ -10,7 +10,7 @@ import { inBounds } from '../world/tiles';
 import { levelAt } from '../world/elevation';
 import type { Builder, GroundCheck, PlacementCheck } from '../sim/build';
 import { onRails } from '../sim/mountainTrack';
-import type { DigPlan } from '../sim/underground';
+import { MAX_FLOOR, type DigPlan } from '../sim/underground';
 import type { WorldRenderer } from '../render/worldRenderer';
 import type { Station } from '../sim/stations';
 import type { Tool } from './toolbar';
@@ -175,6 +175,9 @@ export class BuildController {
   /** the marks of the Drill's last look, and what they were for */
   private digMarks: { x: number; y: number; frame: string; tint?: number }[] = [];
   private digSeen = '';
+  /** the Drill's floor, 0 to `MAX_FLOOR`: a tool setting, not saved ([ lowers, ] raises) */
+  drillFloor = 0;
+  onDrillFloor: ((floor: number) => void) | null = null;
   private digAge = 0;
   private digStatus = '';
   /** the counted tiles of the label's breakdown, kept from frame to frame */
@@ -208,6 +211,15 @@ export class BuildController {
     this.dropPlacing();
     if (t.kind !== 'none') this.select(null);
     this.onToolChanged?.(t);
+  }
+
+  /** Move the Drill's floor by `dir`, held to 0..MAX_FLOOR. */
+  stepDrillFloor(dir: 1 | -1) {
+    const f = Math.max(0, Math.min(MAX_FLOOR, this.drillFloor + dir));
+    if (f === this.drillFloor) return;
+    this.drillFloor = f;
+    this.digSeen = '';
+    this.onDrillFloor?.(f);
   }
 
   /** The Drill goes on with its tool and off with any tool it does not stay on for. */
@@ -276,6 +288,10 @@ export class BuildController {
       this.tool.kind === 'track' && this.dragStart && this.dragAxis && inp.buttons.has(0);
     if (inp.wasPressed('KeyR') && this.turns() && !turningDrag)
       this.rot = nextToolRotation(this.tool, this.rot);
+    if (this.tool.kind === 'drill') {
+      if (inp.wasPressed('BracketLeft')) this.stepDrillFloor(-1);
+      if (inp.wasPressed('BracketRight')) this.stepDrillFloor(1);
+    }
     if (inp.wasPressed('Delete') && inMap && active) this.removeAt(t.x, t.y);
     this.updatePlacing(active, t, inMap);
     if (!active) {
@@ -958,7 +974,7 @@ export class BuildController {
       this.dragStart = null;
       this.dragAxis = null;
       this.endDigLook();
-      this.act(() => this.builder.dig(tiles));
+      this.act(() => this.builder.dig(tiles, this.drillFloor));
       return;
     }
     // the button is up: a stroke whose release fell over a panel digs nothing, and is over
@@ -1004,7 +1020,7 @@ export class BuildController {
     if (seen !== this.digSeen || ++this.digAge >= GROUND_LOOK_FRAMES) {
       this.digSeen = seen;
       this.digAge = 0;
-      const check = this.builder.checkDig(tiles);
+      const check = this.builder.checkDig(tiles, this.drillFloor);
       this.judgeDig(check);
       this.showGhosts(this.digMarks, true);
       for (const [i, m] of this.digMarks.entries()) this.lineGhosts[i].tint = m.tint ?? 0xffffff;

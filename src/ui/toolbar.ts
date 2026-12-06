@@ -82,6 +82,8 @@ export class Toolbar {
   /** what the types and tiles were last drawn for */
   private laid = '';
   onHover: ((item: ToolItem | null) => void) | null = null;
+  /** the Drill's floor arrows */
+  onFloor: ((dir: 1 | -1) => void) | null = null;
 
   constructor(
     onSelect: (t: Tool) => void,
@@ -194,7 +196,7 @@ export class Toolbar {
     for (const [id, b] of this.catButtons) b.classList.toggle('active', id === bar.open);
     this.removeBtn.classList.toggle('active', bar.active.kind === 'remove');
     this.repairBtn.classList.toggle('active', bar.active.kind === 'repair');
-    const laid = `${bar.open}|${bar.openGroup()}`;
+    const laid = `${bar.open}|${bar.openGroup()}|${bar.active.kind === 'drill' ? bar.drillFloor : ''}`;
     if (force || laid !== this.laid) {
       this.laid = laid;
       this.renderRows();
@@ -255,8 +257,25 @@ export class Toolbar {
       }
       row.append(this.arrow(1));
     }
+    if (this.bar.active.kind === 'drill') row.append(this.floorPicker());
     const hint = c.groups ? STR.toolbar.typeHint : STR.toolbar.cycleHint;
     row.append(el('em', { class: 'tb-hint', text: hint }));
+  }
+
+  /** The Drill's floor: two arrows round its name, with the keys [ and ]. */
+  private floorPicker() {
+    const key = (k: string) => el('kbd', { class: 'tb-kbd', text: k });
+    const lower = btn('', () => this.onFloor?.(-1), 'tb-qe');
+    lower.title = STR.toolbar.drillFloorLower;
+    lower.append(buildIcon('chevl', 14), key('['));
+    const raise = btn('', () => this.onFloor?.(1), 'tb-qe');
+    raise.title = STR.toolbar.drillFloorRaise;
+    raise.append(key(']'), buildIcon('chevr', 14));
+    const name = el('span', {
+      class: 'tb-floor',
+      text: STR.toolbar.drillFloor(this.bar.drillFloor + 1),
+    });
+    return el('span', { class: 'tb-floors' }, lower, name, raise);
   }
 
   /** A Q or E arrow: the key on the side of the type row it faces. */

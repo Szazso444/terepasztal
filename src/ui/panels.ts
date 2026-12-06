@@ -803,6 +803,11 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     label: (text, corner) => yieldLabel.show(text, corner),
     season,
   };
+  toolbar.onFloor = (dir) => d.build.stepDrillFloor(dir);
+  d.build.onDrillFloor = (f) => {
+    toolbar.bar.drillFloor = f;
+    toolbar.refresh();
+  };
   d.build.onToolChanged = (t) => {
     toolbar.bar.drilling = d.build.drilling;
     toolbar.setActive(t);
