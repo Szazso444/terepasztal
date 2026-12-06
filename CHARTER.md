@@ -85,6 +85,27 @@ so keep them true.
 - The author's standing preferences, as they were on 2026-11-24, are in `state.md` under
   "Author's decisions". Read them before design work.
 
+## A page for the author on each pull request
+
+The author asked for this on 2026-12-06 (his examples: #721, a design spec, and #725, a rule
+change with nothing to see). He does not read diffs. Every pull request you open that carries
+a design, a rule of the game, a behaviour, or a look gets a page he can open from the pull
+request with one click. Pure upkeep (formatting, a test timeout, a develop merge) needs none.
+
+- The page is an Artifact: Hungarian, plain, short. What changes for the player, how it works
+  (a small diagram or a render where that says it faster), what you decided, and the questions
+  that are his, each with what you chose meanwhile. For a spec, the page is the spec retold,
+  not a copy of the document.
+- Put the link in the first line of the pull request's body: `**Megnézem:** <link>`. The
+  Artifact is private to the author's account, so the link is safe in a public repository.
+- Only the local run can publish an Artifact. The cloud run writes the page as
+  `pages/<number>.html` on this branch (same styles as `feed/index.html`), lists it under "For
+  the local run", and until it is published puts a link the author can open at once in that
+  first line: for a document, its rendered file on GitHub (`.../blob/<branch>/<path>`).
+- The local run publishes each waiting page (a new Artifact for each pull request, its link
+  recorded beside the file name in `state.md`), replaces the first line of the pull request,
+  and lists the new pages in the daily summary.
+
 ## Cloud run only
 
 - You work in a fresh checkout. Fetch `supervisor/state` and `develop` first.

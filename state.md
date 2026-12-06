@@ -183,6 +183,14 @@ none
 
 ## For the local run
 
+**Pages for the author (asked 2026-12-06, charter section "A page for the author on each pull
+request"):** he wants a page he can open from each pull request that carries a design, a rule
+or a behaviour. Start with his two examples, both merged: #721 (tunnels step 2 spec, with its
+seven questions) and #725 (the Drill digs on a chosen floor). Then every open pull request of
+that kind (#752 three-way switch, #743 line planner, #753, #754, the tunnel, bridge, fuel,
+track wear and landmark stacks: one page for a stack is enough, linked from each of its pull
+requests). Published pages: none yet.
+
 - **Render checks that unlock a merge at once (green `scope` on the head): #733, #663, #606.**
   Then the rest of the queue. If the preview is declined again, say so in the summary and go on.
 - **#753 render check:** lay a short ramp, run a loaded open wagon (coal or stone) over its foot
@@ -312,6 +320,9 @@ none
 
 Standing preferences as of 2026-11-24. The author's newer word in #707 overrides any of them.
 
+- 2026-12-06: every pull request with a design, a rule or a behaviour carries a link to a page
+  he can open with one click (an Artifact); he does not read diffs. The repository stays public;
+  later the game goes on his website as a reference, playable there.
 - Replies to the author are in Hungarian. Repository documents stay in English.
 - The game is no longer gacha; crafting replaced it. Tickets have no place in the balance.
 - Trains follow model-railway logic, not prototype research.
