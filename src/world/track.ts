@@ -9,6 +9,7 @@ import {
   unitDef,
   type MemberLink,
   type SwitchForm,
+  type UnitKind,
 } from './trackGeom';
 
 export type { SwitchForm };
@@ -126,8 +127,15 @@ export function legacyClass(cls: string | undefined): TrackClass {
   return cls !== undefined && cls in LINES ? (cls as TrackClass) : 'branch';
 }
 
-export type TrackKind = 'straight' | 'curve' | 'switch' | 'crossing' | 'bridge';
-export const TRACK_KINDS: TrackKind[] = ['straight', 'curve', 'switch', 'crossing', 'bridge'];
+export type TrackKind = 'straight' | 'curve' | 'switch' | 'switch3' | 'crossing' | 'bridge';
+export const TRACK_KINDS: TrackKind[] = [
+  'straight',
+  'curve',
+  'switch',
+  'switch3',
+  'crossing',
+  'bridge',
+];
 
 /** A stored anchor piece: x, y, kind, rotation, line, second line of a crossing. */
 export type TrackTuple = [number, number, TrackKind, number, TrackClass?, TrackClass?];
@@ -173,6 +181,14 @@ export const TRACK_ITEMS: TrackItem[] = [
   { kind: 'crossing', cls: 'branch', cls2: 'trunk' },
   { kind: 'crossing', cls: 'main', cls2: 'trunk' },
 ];
+/**
+ * The three-way switch of every line that has curves. Not in `TRACK_ITEMS` yet: that list feeds
+ * the toolbar and the sprite generators, and the piece has neither a name nor frames. Joining the
+ * two is one line once they exist.
+ */
+export const SWITCH3_ITEMS: TrackItem[] = TRACK_CLASSES.filter((c) => LINES[c].curves).map(
+  (cls) => ({ kind: 'switch3', cls }),
+);
 /** Lines that have pieces to build. */
 export const BUILDABLE_CLASSES = TRACK_CLASSES.filter((c) => TRACK_ITEMS.some((i) => i.cls === c));
 export function itemKey(it: TrackItem) {
@@ -217,9 +233,22 @@ const BASE: Record<TrackKind, Link[][]> = {
       [Dir.N, Dir.W],
     ],
   ],
+  // straight on, or a turn to either side: one family of 4 rotations
+  switch3: [
+    [
+      [Dir.N, Dir.S],
+      [Dir.N, Dir.E],
+      [Dir.N, Dir.W],
+    ],
+  ],
 };
 
+/** `track.json` has no entry for a piece it does not price yet: it borrows another's numbers. */
+const DATA_FALLBACK: Partial<Record<TrackKind, TrackKind>> = { switch3: 'switch' };
+const SWITCH3_ROTATIONS = 4;
+
 export function rotationCount(kind: TrackKind): number {
+  if (kind === 'switch3') return SWITCH3_ROTATIONS;
   return trackData.pieces[kind]?.rotations ?? 1;
 }
 
@@ -234,7 +263,7 @@ export function pieceLinks(kind: TrackKind, rot: number): Link[] {
 
 /** Curves and switches of lines with n > 1 span n × n tiles. */
 export function isUnitKind(kind: TrackKind, cls: TrackClass) {
-  return (kind === 'curve' || kind === 'switch') && CLASS_N[cls] > 1;
+  return (kind === 'curve' || kind === 'switch' || kind === 'switch3') && CLASS_N[cls] > 1;
 }
 
 export function makePiece(
@@ -250,7 +279,10 @@ export function makePiece(
 
 /** Ratio matrix from track.json, scaled by class and the global track cost scale. */
 export function pieceCost(kind: TrackKind, cls: TrackClass = 'branch', cls2?: TrackClass): Cost {
-  const base = trackData.pieces[kind]?.cost ?? trackData.pieces.straight.cost;
+  const base =
+    trackData.pieces[kind]?.cost ??
+    trackData.pieces[DATA_FALLBACK[kind] ?? 'straight']?.cost ??
+    trackData.pieces.straight.cost;
   const top = cls2 && classCostMul(cls2) > classCostMul(cls) ? cls2 : cls;
   const mul = classCostMul(top) * rules.trackCostScale;
   const out: Cost = {};
@@ -258,8 +290,9 @@ export function pieceCost(kind: TrackKind, cls: TrackClass = 'branch', cls2?: Tr
   return out;
 }
 
+/** A switch of either kind: one road in, a straight and at least one turn out. */
 export function isSwitch(p: TrackPiece) {
-  return p.kind === 'switch';
+  return p.kind === 'switch' || p.kind === 'switch3';
 }
 
 /** Class a piece presents on edge `d` (crossings differ per axis). */
@@ -284,7 +317,7 @@ export function footprintOf(
   cls: TrackClass = 'branch',
 ): { x: number; y: number }[] {
   if (!isUnitKind(kind, cls)) return [{ x, y }];
-  const def = unitDef(kind as 'curve' | 'switch', CLASS_N[cls], rot);
+  const def = unitDef(kind as UnitKind, CLASS_N[cls], rot);
   return def.members.map((m) => ({ x: x + m.dx, y: y + m.dy }));
 }
 
@@ -296,9 +329,7 @@ export function footprintOf(
 export function memberClear(kind: TrackKind, cls: TrackClass, rot: number, member: number) {
   if (!isUnitKind(kind, cls)) return false;
   const forms: SwitchForm[] = kind === 'switch' ? ['turn', 'parallel'] : ['turn'];
-  return forms.every(
-    (f) => unitDef(kind as 'curve' | 'switch', CLASS_N[cls], rot, f).members[member].clear,
-  );
+  return forms.every((f) => unitDef(kind as UnitKind, CLASS_N[cls], rot, f).members[member].clear);
 }
 
 /** Frame name of a piece's sprite. */
@@ -364,7 +395,7 @@ export class TrackGraph {
       this.set(x, y, makePiece(kind, rot, cls, cls2));
       return [{ x, y }];
     }
-    const def = unitDef(kind as 'curve' | 'switch', CLASS_N[cls], rot, form);
+    const def = unitDef(kind as UnitKind, CLASS_N[cls], rot, form);
     const out: { x: number; y: number }[] = [];
     def.members.forEach((m, i) => {
       const mx = x + m.dx;
@@ -410,16 +441,28 @@ export class TrackGraph {
   memberLinks(x: number, y: number): MemberLink[] | null {
     const p = this.get(x, y);
     if (!p?.unit) return null;
-    return unitDef(p.kind as 'curve' | 'switch', CLASS_N[p.cls], p.rot, p.form ?? 'turn').members[
+    return unitDef(p.kind as UnitKind, CLASS_N[p.cls], p.rot, p.form ?? 'turn').members[
       p.unit.member
     ].links;
   }
-  /** Where a 2×2 switch's diverging lane leaves its block in a form: the tile beyond and the edge. */
-  switchExit(ax: number, ay: number, rot: number, cls: TrackClass, form: SwitchForm) {
-    const def = unitDef('switch', CLASS_N[cls], rot, form);
-    const route = def.routes[1].members;
+  /**
+   * Where a switch's diverging lane leaves its block: the tile beyond and the edge. A 2×2 switch
+   * has one lane (route 1) in each form; a three-way switch (`kind` 'switch3') has route 1 to the
+   * east side and route 2 to the west at rotation 0, and no other form.
+   */
+  switchExit(
+    ax: number,
+    ay: number,
+    rot: number,
+    cls: TrackClass,
+    form: SwitchForm,
+    kind: 'switch' | 'switch3' = 'switch',
+    lane = 1,
+  ) {
+    const def = unitDef(kind, CLASS_N[cls], rot, form);
+    const route = def.routes[lane].members;
     const last = def.members[route[route.length - 1]];
-    const out = last.links.find((l) => l.route === 1)!.out;
+    const out = last.links.find((l) => l.route === lane)!.out;
     return { x: ax + last.dx + DIR_DX[out], y: ay + last.dy + DIR_DY[out], out };
   }
   /** Does joinable track outside the unit anchored at (ax, ay) meet the block at this exit? */
@@ -577,7 +620,30 @@ export class TrackGraph {
         seg.route = fits[0]?.route;
         continue;
       }
+      seg.route = undefined;
       const candidates = new Set(fits.map((l) => l.route));
+      // a block deeper than two tiles shares its throat over several tiles: the nearest tile of
+      // the piece along the path that fits one route only settles it
+      const lone = (o: { x: number; y: number; in: Dir; out: Dir }) => {
+        const q = this.get(o.x, o.y);
+        if (!q?.unit || q.unit.ax !== p.unit!.ax || q.unit.ay !== p.unit!.ay) return null;
+        const routes = new Set(
+          (this.memberLinks(o.x, o.y) ?? [])
+            .filter((l) => (l.in === o.in && l.out === o.out) || (l.in === o.out && l.out === o.in))
+            .map((l) => l.route),
+        );
+        return routes.size === 1 ? [...routes][0] : undefined;
+      };
+      for (let k = 1; k < path.length && seg.route === undefined; k++)
+        for (const j of [i + k, i - k]) {
+          const o = path[j];
+          const r = o ? lone(o) : null;
+          if (r !== null && r !== undefined && candidates.has(r)) {
+            seg.route = r;
+            break;
+          }
+        }
+      if (seg.route !== undefined) continue;
       for (const j of [i + 1, i - 1]) {
         const o = path[j];
         if (!o) continue;

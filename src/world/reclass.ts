@@ -128,7 +128,10 @@ export function planReclass(
     }
     const to = step(piece.cls);
     if (!to) continue;
-    if ((piece.kind === 'curve' || piece.kind === 'switch') && CLASS_N[to] !== CLASS_N[piece.cls]) {
+    if (
+      (piece.kind === 'curve' || piece.kind === 'switch' || piece.kind === 'switch3') &&
+      CLASS_N[to] !== CLASS_N[piece.cls]
+    ) {
       why.size = true;
       left.push({ x: a.x, y: a.y, to, n: CLASS_N[piece.cls], need: CLASS_N[to] });
       continue;

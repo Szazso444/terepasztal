@@ -47,7 +47,7 @@ describe('track classes', () => {
     for (const kind of TRACK_KINDS)
       for (const cls of TRACK_CLASSES)
         expect(isUnitKind(kind, cls)).toBe(
-          CLASS_N[cls] > 1 && (kind === 'curve' || kind === 'switch'),
+          CLASS_N[cls] > 1 && (kind === 'curve' || kind === 'switch' || kind === 'switch3'),
         );
   });
 
