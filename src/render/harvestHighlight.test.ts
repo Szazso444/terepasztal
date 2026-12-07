@@ -241,11 +241,11 @@ const RED = 0xe0675b;
 const STATION_IDS = STATION_DEFS.map((d) => d.id);
 const HARVESTERS = STATION_DEFS.filter((d) => d.terrain).map((d) => d.id);
 
-/** The ground each harvest terrain counts; rock counts hills as well. */
+/** The ground each harvest terrain counts; rock counts hills and mountains as well. */
 const COUNTS: Record<string, readonly number[]> = {
   grass: [Terrain.Grass],
   forest: [Terrain.Forest],
-  rock: [Terrain.Rock, Terrain.Hill],
+  rock: [Terrain.Rock, Terrain.Hill, Terrain.Mountain],
   sand: [Terrain.Sand],
   water: [Terrain.Water],
 };
