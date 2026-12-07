@@ -1,0 +1,61 @@
+<title>Üzemanyag-épületek</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column like a dispatcher's day sheet; questions first, then what moved. */
+:root {
+  --bg: #f6f7f4; --panel: #ffffff; --fg: #1d2420; --muted: #5d6963; --line: #d9ded8;
+  --signal: #1f6f4a; --signal-soft: #e3f0e8; --ask: #a35a00; --ask-soft: #fbefdc;
+  --display: "Space Grotesk", "Segoe UI", sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body);
+  padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+h1 { font: 600 1.9rem/1.15 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 1.15rem/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
+.stamp { font: 500 0.8rem var(--mono); color: var(--muted); letter-spacing: 0.02em; }
+.lead { margin: 0; color: var(--muted); }
+section { display: flex; flex-direction: column; }
+ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 6px; }
+p { margin: 0; }
+a { color: var(--signal); }
+.ask { background: var(--ask-soft); border-left: 3px solid var(--ask); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.ask + .ask { margin-top: 10px; }
+.ask .pick { color: var(--muted); font-size: 0.92rem; }
+.big { background: var(--panel); border: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.big + .big { margin-top: 10px; }
+.pr { font: 500 0.85rem var(--mono); white-space: nowrap; }
+.empty { color: var(--muted); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.shots img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.shots figcaption { font-size: 0.85rem; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
+</style>
+<main>
+  <header>
+    <span class="stamp">2026-12-07 · helyi futás · PR #690, #691, #692</span>
+    <h1>Üzemanyag-épületek</h1>
+    <p class="lead">A víztorony, a szenelő és az új üzemanyagkút a sín felé fordul, mindegyik a saját üzemanyagát adja, a gőzmozdony pedig csak szenet éget. Három egymásra épülő változtatás, sorban mennek be.</p>
+  </header>
+  <section>
+    <h2>Mi változik a játékosnak</h2>
+    <ul><li><b>#690:</b> az üzemanyag-épület csak sín mellé tehető, és a sín felé néz. A tankolni letérő vonat a megjelölt mezőig megy, a szerkocsi áll meg a daru alatt. A szenelő szenet, a kút olajat és gázolajat ad. Mindhárom épület négy festett nézetet kapott.</li><li><b>#691:</b> az építősáv csoportja „Üzemanyag” néven fut; a kút a Dízel korban nyílik. A vonat képernyőjéről eltűnt a fa/szén választó. Az R csak a sín felé néző oldalak között forgat; ha nincs mellette sín, a szellemkép piros és megmondja, miért.</li><li><b>#692:</b> a fa többé nem mozdony-üzemanyag (építéshez és receptekhez megmarad). A mentett fatüzelésű gépek széntüzelésűvé válnak, és a játék ezt betöltéskor megmondja.</li><li>Régi mentésben a sín felé nem néző épület tovább szolgálja a körzetét.</li></ul>
+  </section>
+  <section>
+    <h2>Mentés</h2>
+    <ul><li>A #692 mentésverziót léptet. A develop most v28 (látványosságok), ezért ez v29-re számozódik át, mielőtt bemegy.</li></ul>
+  </section>
+  <section>
+    <h2>Döntések, kérdések</h2>
+    <ul><li>A három PR-t 2026-11-22-én jóváhagytad; a develop azóta elment mellettük, ezért frissítés és képi ellenőrzés után mennek be.</li><li>A készlet a város raktárából jön (nem közös, globális készletből), ahogy a játék többi része; a leírások most ezt mondják.</li><li>A keskeny pályaudvar modellje a Codexre vár.</li></ul>
+  </section>
+</main>

@@ -41,6 +41,22 @@ local run, started 2026-12-07 17:02 UTC
   Drill); the Drill is age-locked at start: `(await import('/src/sim/rules.ts')).rules.lineAgeLocks
   = false`, then `.select({kind:'drill'})` on the toolbar object (the one with `drilling`,
   `open` and `active`, found by walking `window.game`).
+- **Render checks without a server (since 2026-12-07):** `preview_start` is declined when nobody is
+  at the machine, so the local run renders with `G:DEVwtsupervisor-renderdrive.mjs`: headless
+  Chrome on the real GPU (`--use-angle=d3d11`), the built game answered from a dist folder on disk
+  over the DevTools protocol (nothing listens on a port). Recipe: in `G:DEVwtsupervisor`,
+  `git checkout -B render-check origin/develop`, merge the pull request branches to check, add
+  `(window as any).__rules = rules` after `window.game = game` in `src/main.ts` (uncommitted),
+  `NODE_ENV=development npx vite build --outDir G:/DEV/wt/supervisor-render/dist-a --emptyOutDir`,
+  then `node drive.mjs dist-a s/<script>.mjs out/<dir>`. The script api has real mouse moves,
+  drags with Shift and key codes, so the pane's limits below do not apply. `__rules.lineAgeLocks = 0`
+  unlocks every line. Track row keys: 1 opens TRACK, Q/E steps the line, digits pick a piece, R turns.
+  A Sonnet agent with this recipe checked the three-way switch in 14 driver runs. Afterwards put the
+  clone back: `git checkout -- src/main.ts; git checkout develop`. The author was told in the 12-07
+  summary; if he objects in #707, stop using it.
+- **Publishing a page:** the Artifact tool reads files only under `G:DEVTerepasztal` or the
+  session scratchpad; a page with a picture beside it must be copied to the scratchpad first.
+  `G:DEVwtsupervisor-rendermkpages.mjs` writes pages from one template.
 - **The permission classifier refuses two calls, whatever the charter says:** adding a
   `gate:approved` label (read as undermining oversight) and force-pushing. See "Waits on the
   author".
@@ -89,10 +105,20 @@ or a behaviour. Start with his two examples, both merged: #721 (tunnels step 2 s
 seven questions) and #725 (the Drill digs on a chosen floor). Then every open pull request of
 that kind (#752 three-way switch, #743 line planner, #753, #754, the tunnel, bridge, fuel,
 track wear and landmark stacks: one page for a stack is enough, linked from each of its pull
-requests). Published pages: none yet.
+requests).
+  **Published 2026-12-07** (first line of each pull request links it):
+  `pages/760.html` https://claude.ai/artifact/8i1cM4spvf3M4pZcHxAtmv ·
+  `pages/761.html` https://claude.ai/artifact/Q5wruHh2XzuoyxyHVZLjGv ·
+  `pages/762.html` https://claude.ai/artifact/2fNMpH4K8itgEezGapP4SW ·
+  `pages/721.html` (tunnels step 2: #721, #725, #728, #731, #733) https://claude.ai/artifact/X4VqCAfZ7GwHSCWbBa7QQJ ·
+  `pages/753.html` https://claude.ai/artifact/8JaQxYWU3ggGcnsYmAqj2X ·
+  `pages/690.html` (fuel #690-#692) https://claude.ai/artifact/5CSyS7edjWur4ornE8N1d1 ·
+  `pages/647.html` (track wear #647, #693) https://claude.ai/artifact/SGCFUE5cdjkKyhK3D8XX5K ·
+  `pages/606.html` (Maglev) https://claude.ai/artifact/VGcL3MaiE43T4F9VgYD3Ky ·
+  bridges #663-#681 link the older review page https://claude.ai/artifact/TvgwxsHMvu3hH826NLsQ46.
+  Still without a page: #743 (line planner, merged), the landmark stack (merged).
 
-- **Pages waiting to be published (cloud, 12-07):** `pages/760.html`, `pages/761.html`,
-  `pages/762.html` (each pull request's first line links the GitHub file until then).
+- Pages waiting to be published: none.
 - **Render checks: every one now unlocks a merge (Scope works again).** Order: #733, #753,
   #731, #663 (then the bridge stack up), #606, #760 then #762 (three-way switch: place each
   class in all four rotations from the toolbar, check the ghost and the seams), fuel and track

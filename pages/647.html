@@ -1,0 +1,65 @@
+<title>Pályakopás</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column like a dispatcher's day sheet; questions first, then what moved. */
+:root {
+  --bg: #f6f7f4; --panel: #ffffff; --fg: #1d2420; --muted: #5d6963; --line: #d9ded8;
+  --signal: #1f6f4a; --signal-soft: #e3f0e8; --ask: #a35a00; --ask-soft: #fbefdc;
+  --display: "Space Grotesk", "Segoe UI", sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body);
+  padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+h1 { font: 600 1.9rem/1.15 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 1.15rem/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
+.stamp { font: 500 0.8rem var(--mono); color: var(--muted); letter-spacing: 0.02em; }
+.lead { margin: 0; color: var(--muted); }
+section { display: flex; flex-direction: column; }
+ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 6px; }
+p { margin: 0; }
+a { color: var(--signal); }
+.ask { background: var(--ask-soft); border-left: 3px solid var(--ask); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.ask + .ask { margin-top: 10px; }
+.ask .pick { color: var(--muted); font-size: 0.92rem; }
+.big { background: var(--panel); border: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.big + .big { margin-top: 10px; }
+.pr { font: 500 0.85rem var(--mono); white-space: nowrap; }
+.empty { color: var(--muted); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.shots img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.shots figcaption { font-size: 0.85rem; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
+</style>
+<main>
+  <header>
+    <span class="stamp">2026-12-07 · helyi futás · PR #647, #693</span>
+    <h1>Pályakopás</h1>
+    <p class="lead">A sín kopik: a vonatok súlya és az idő rontja, a rossz pályán lassítani kell, a tönkrement darab lezár. Javítani kézzel vagy karbantartó vonattal lehet.</p>
+  </header>
+  <section>
+    <h2>Mi változik a játékosnak (#647)</h2>
+    <ul><li>Minden pályadarabnak egy állapotértéke van; a váltó, a keresztezés és a többmezős darab egy darab.</li><li>A vonat súlya és a vonal típusa koptat, az idő naponta 0,4%-ot. 30% alatt a vonatok 0,6-os sebességre lassulnak, és a kopás megduplázódik.</li><li>0%-nál a darab lezár: a rajta lévő vonat lekúszik róla, a többi kerül vagy vár.</li><li>Az első megrongálódott darabnál egy értesítés jön; az első használhatatlannál a játék megáll és ablak nyílik. Később csak értesítés.</li><li>Javítás eszköz kalapács ikonnal a Bontás mellett: azonnali, a vonatos javítás árának kétszerese.</li><li>Maglev és Hyperloop nem kopik. Régi mentés ép pályával tölt be.</li><li>Mért adat: hat vonatos gőzkori mellékvonalon az első darab a 67. játékpercben romlik le; használatlan vonal a 176. napon.</li></ul>
+  </section>
+  <section>
+    <h2>Karbantartó vonatok (#693)</h2>
+    <ul><li>Két karbantartó kocsi a Gőz kortól (keskeny és mellékvonali; az utóbbi fő- és törzsvonalon is jár), két lassú, olcsó karbantartó mozdony a Dízel kortól (egyelőre helykitöltő képpel).</li><li>Karbantartás útvonalmód: a vonat magától megy a legrosszabb darabhoz (használhatatlan, majd megrongált, majd közel megrongált; a legközelebbi előbb), és 100%-ra javítja.</li><li>Megrongált pályán félreáll, ha egy vonat 5 másodperce vár rá; használhatatlanon ő megy előre.</li></ul>
+  </section>
+  <section>
+    <h2>A te kérdéseid (a felülvizsgálatban született szabályok)</h2>
+    <div class="ask"><strong>Elakadt vonat csak a saját mezőit fogja</strong><p>Így a karbantartó mögé zárkózhat. Ez minden vonatra érvényes.</p><p class="pick">Addig: így marad.</p></div><div class="ask"><strong>A feltartott karbantartó onnan dolgozik, ahol áll</strong><p>A brigád gyalog megy tovább, távolsághatár nélkül.</p><p class="pick">Addig: így marad.</p></div><div class="ask"><strong>A javítás és az élelem ára a legközelebbi raktárból megy, hatótáv nélkül</strong><p>Különben egy távoli darab javíthatatlan volna.</p><p class="pick">Addig: így marad.</p></div>
+  </section>
+  <section>
+    <h2>Mentés</h2>
+    <ul><li>A #647 mentésverziót léptet; a develop v28, ezért átszámozás kell (v29 vagy v30, amelyik a tüzelő után jön).</li></ul>
+  </section>
+</main>
