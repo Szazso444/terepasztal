@@ -11,6 +11,7 @@ import {
 import {
   TRACK_CLASSES,
   TRACK_ITEMS,
+  SWITCH3_ITEMS,
   CLASS_N,
   itemKey,
   isUnitKind,
@@ -807,5 +808,31 @@ export function generateIllustratedTrackAtlas(
         OY * R,
       );
   });
+  // the three-way switch of every line with curves (#317): a block `2n - 1` wide and `n` deep, so
+  // its members and its icon follow the block's own width and depth. Added after every other
+  // frame so nothing already drawn moves in the atlas.
+  for (const it of SWITCH3_ITEMS)
+    for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
+      const key = `track/${itemKey(it)}_${rotation}`;
+      const n = CLASS_N[it.cls];
+      const def = unitDef('switch3', n, rotation);
+      const roads = unitRailPaths('switch3', n, rotation);
+      def.members.forEach((own, i) =>
+        ab.add(
+          `${key}_m${i}`,
+          draw(
+            roads.map((pts) => ({
+              points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
+              cls: it.cls,
+            })),
+            rotation * 13,
+          ),
+          OX * R,
+          OY * R,
+        ),
+      );
+      const icon = unitIconPaths('switch3', n, rotation).map((points) => ({ points, cls: it.cls }));
+      ab.add(key, draw(icon, rotation * 13, false, 1 / Math.max(def.w, def.h)), OX * R, OY * R);
+    }
   return { ...ab.build(2048), resolution: R };
 }
