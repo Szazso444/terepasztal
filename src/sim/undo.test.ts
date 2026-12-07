@@ -209,7 +209,7 @@ describe('building, one action one step', () => {
 
   it('decor, turned as it was placed', () => {
     const g = game();
-    const { after } = roundTrip(g, () => g.builder.placeDecor(12, ROW + 5, 'water_tower', 0));
+    const { after } = roundTrip(g, () => g.builder.spawnDecor(12, ROW + 5, 'water_tower', 0));
     expect(after.decor).toHaveLength(1);
     expect(g.history.undoLabel).toBe('Built Water Tower');
   });
@@ -429,7 +429,7 @@ describe('demolishing', () => {
 
   it('decor with its turn, and a house with the people in it', () => {
     const g = game();
-    g.builder.placeDecor(12, ROW + 5, 'water_tower', 0);
+    g.builder.spawnDecor(12, ROW + 5, 'water_tower', 0);
     roundTrip(g, () => g.builder.removeDecor(12, ROW + 5));
     const d = g.builder.placeDecor(14, ROW + 5, 'townhouse', 3)!;
     const h = g.houses.at(14, ROW + 5)!;
@@ -625,6 +625,13 @@ describe('levels and names', () => {
     expect(state(g)).toEqual(was);
   });
 
+  it('a raised bridge, all its platforms together', () => {
+    const g = game();
+    for (const x of [20, 21]) g.builder.placeBuilding(x, ROW, 'bridge_wood', 0);
+    roundTrip(g, () => g.builder.raiseSpan(20, ROW));
+    expect(g.builder.bridgeAt(21, ROW)?.deck).toBe(1);
+  });
+
   it("a works' upgrade, and a bridge's, which changes what the rail may carry", () => {
     const g = game();
     const b = g.builder.placeBuilding(12, ROW + 5, 'windmill', 0)!;
@@ -804,7 +811,7 @@ describe('refusal', () => {
 
   it('something built where the step would put a thing back', () => {
     const g = game();
-    g.builder.placeDecor(12, ROW + 5, 'water_tower', 0);
+    g.builder.spawnDecor(12, ROW + 5, 'water_tower', 0);
     g.commands.act(() => g.builder.removeDecor(12, ROW + 5));
     // past the history, as nothing the player does is
     g.builder.placeDecor(12, ROW + 5, 'townhouse', 0);
@@ -832,7 +839,7 @@ describe('refusal', () => {
     const g = game();
     g.commands.act(() => run(g, 10, 12));
     g.history.undo();
-    g.builder.placeDecor(11, ROW, 'water_tower', 0);
+    g.builder.spawnDecor(11, ROW, 'water_tower', 0);
     expectRefused(g, 'redo', STR.history.builtOver);
   });
 
@@ -840,7 +847,7 @@ describe('refusal', () => {
     const g = game();
     g.commands.act(() => g.builder.placeRoads([{ x: 10, y: ROW }], { x: 10, y: ROW }));
     g.builder.removeRoad(10, ROW);
-    g.builder.placeDecor(10, ROW, 'water_tower', 0);
+    g.builder.spawnDecor(10, ROW, 'water_tower', 0);
     expectRefused(g, 'undo', STR.history.builtOver);
   });
 
@@ -1013,7 +1020,7 @@ describe('the session', () => {
   it('nothing is recorded outside a transaction', () => {
     const g = game();
     run(g, 10, 12);
-    g.builder.placeDecor(12, ROW + 5, 'water_tower', 0);
+    g.builder.spawnDecor(12, ROW + 5, 'water_tower', 0);
     g.builder.removeDecor(12, ROW + 5);
     expect(g.history.canUndo).toBe(false);
     expect(g.builder.log).toBeNull();
@@ -1067,7 +1074,7 @@ describe('the session', () => {
     g.commands.act(() => (s = g.builder.placeStation(15, ROW - 1, 'farm')));
     g.commands.act(() => g.builder.upgradeStation(s!));
     g.commands.renameStation(s!, 'Rét');
-    g.commands.act(() => g.builder.placeDecor(15, ROW - 2, 'water_tower', 0));
+    g.commands.act(() => g.builder.spawnDecor(15, ROW - 2, 'water_tower', 0));
     g.commands.act(() => g.builder.removeStation(s!));
     const after = state(g);
     for (let i = 0; i < 5; i++) expect(g.history.undo()).toEqual({ ok: true });
@@ -1591,7 +1598,7 @@ describe('a raise or a lower in the history', () => {
     g.commands.act(() => g.builder.reshapeGround([hill], -1));
     // past the history, as a house a town grows is
     g.builder.free = true;
-    expect(g.builder.placeDecor(beside.x, beside.y, 'water_tower', 0)).toBeTruthy();
+    expect(g.builder.placeDecor(beside.x, beside.y, 'townhouse', 0)).toBeTruthy();
     expectRefused(g, 'undo', STR.history.builtOver);
     expect(levelAt(g.map, hill.x, hill.y)).toBe(0);
     g.builder.removeDecor(beside.x, beside.y);

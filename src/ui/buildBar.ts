@@ -19,6 +19,7 @@ import { Terrain, TERRAIN_NAMES } from '../world/tiles';
 import {
   BUILDABLE_CLASSES,
   TRACK_ITEMS,
+  SWITCH3_ITEMS,
   itemAge,
   itemKey,
   pieceCost,
@@ -237,9 +238,11 @@ export function buildCatalog(
   };
   // listed type by type, each in the order of its slots
   const typeAt = (i: ToolItem) => TRACK_GROUPS.indexOf(i.group as (typeof TRACK_GROUPS)[number]);
-  const track = TRACK_ITEMS.map(trackItem).sort(
-    (a, b) => typeAt(a) - typeAt(b) || a.slot! - b.slot!,
-  );
+  // the three-way switch of the lines the bar lists (Maglev has no type here yet)
+  const switch3 = SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls));
+  const track = [...TRACK_ITEMS, ...switch3]
+    .map(trackItem)
+    .sort((a, b) => typeAt(a) - typeAt(b) || a.slot! - b.slot!);
   const stationItem = (d: StationDef): ToolItem => ({
     key: `station:${d.id}`,
     tool: { kind: 'station', defId: d.id },
@@ -263,14 +266,16 @@ export function buildCatalog(
     cost: d.cost,
     frame: d.id === 'signal' ? 'structures/signal_green' : `structures/${d.id}`,
     desc: d.flavor,
-    tier: 0,
+    tier: d.tier ?? 0,
     place: d.power
       ? STR.toolbar.place.powerLine
       : d.onTrack
         ? STR.toolbar.place.onTrack
-        : d.radius
-          ? STR.toolbar.place.service(d.radius)
-          : STR.toolbar.place.building,
+        : d.facesTrack
+          ? STR.toolbar.place.facing(d.radius ?? 0)
+          : d.radius
+            ? STR.toolbar.place.service(d.radius)
+            : STR.toolbar.place.building,
     reach: d.power ? 2 : d.radius,
     group: decorPlace(d).group,
   });
@@ -718,6 +723,10 @@ export class BuildBar {
   active: Tool = { kind: 'none' };
   /** the Drill is on, with track in hand too (`BuildController.drilling`): its tile stays lit */
   drilling = false;
+  /** the Drill's floor, 0-based (`BuildController.drillFloor`) */
+  drillFloor = 0;
+  /** the Drill digs a ramp (`BuildController.rampMode`) */
+  rampMode = false;
   /** the build controller's line (`setStatus`) */
   status = '';
   editor = false;

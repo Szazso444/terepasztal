@@ -192,8 +192,12 @@ describe('houses and services', () => {
   it('keep the rotation they were placed in', () => {
     const w = simWorld({ terrain: 'grass', size: 32 });
     w.builder.free = true;
-    for (const [i, id] of ['townhouse', 'water_tower', 'fuel_stop'].entries())
+    // east of each, the track the fuel buildings face at rotation 3
+    const up = { kind: 'straight', cls: 'branch', cls2: 'branch' } as const;
+    for (const [i, id] of ['townhouse', 'water_tower', 'fuel_stop'].entries()) {
+      expect(w.builder.placeTrack(5 + 3 * i, 4, up, 0)).toBeTruthy();
       expect(w.builder.placeDecor(4 + 3 * i, 4, id, 3)?.rot, id).toBe(3);
+    }
   });
 });
 
@@ -234,8 +238,8 @@ describe('a save from before rotations', () => {
     expect(j.version).toBe(SAVE_VERSION);
     expect(j.migrationNotes?.[0]).toBe(`v${BEFORE}→v${BEFORE + 1}: ${step.note}`);
     expect(j.buildings).toEqual([
-      [7, 7, 'windmill', 0.5, 2, null, 0],
-      [9, 7, 'kiln', 0, 1, work, 0],
+      [7, 7, 'windmill', 0.5, 2, null, 0, null],
+      [9, 7, 'kiln', 0, 1, work, 0, null],
     ]);
     for (const b of j.buildings!) expect(buildingFromJSON(b).rot).toBe(0);
     // and the work under way survives the step
@@ -248,10 +252,10 @@ describe('a save from before rotations', () => {
       previous([[1, 1, 'kiln', 0], [2, 1, 'kiln', 0, 3], [3, 1, 'kiln', 0, 2, work, 3], ...odd]),
     );
     expect(j.buildings).toEqual([
-      [1, 1, 'kiln', 0, 1, null, 0],
-      [2, 1, 'kiln', 0, 3, null, 0],
+      [1, 1, 'kiln', 0, 1, null, 0, null],
+      [2, 1, 'kiln', 0, 3, null, 0, null],
       // a rotation already there is kept
-      [3, 1, 'kiln', 0, 2, work, 3],
+      [3, 1, 'kiln', 0, 2, work, 3, null],
       ...odd,
     ]);
     // the stations keep the turn they had
@@ -274,7 +278,7 @@ describe('a save from before rotations', () => {
       JSON.stringify(previous([[7, 7, 'windmill', 0.5, 2, null, undefined]])),
     );
     if (!('save' in read)) throw new Error(`refused as ${read.error}`);
-    expect(read.save.buildings).toEqual([[7, 7, 'windmill', 0.5, 2, null, 0]]);
+    expect(read.save.buildings).toEqual([[7, 7, 'windmill', 0.5, 2, null, 0, null]]);
   });
 });
 

@@ -6,6 +6,7 @@ import {
   Graphics,
   Mesh,
   MeshGeometry,
+  Text,
   Texture,
 } from 'pixi.js';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
@@ -40,6 +41,14 @@ import { SurfaceAssets, fieldFrames, fieldTexture, windowSprite } from './surfac
 import { footGround, footScatter, type Foot } from './groundFit';
 import { hash2 } from '../engine/rng';
 import { Landscape } from './landscape';
+import {
+  footprintIndices,
+  landmarkPlacement,
+  LANDMARK_LAYER,
+  treatmentOf,
+  type DrawnLandmark,
+} from './landmarkDraw';
+import { landmarkDef } from '../data/content';
 import { standOnGround, LEVEL_GROUND, type Ground } from './slope';
 import { clearedByPaving, scatterFor } from './scatter';
 import { levelAt, tileLevels } from '../world/elevation';
@@ -94,6 +103,7 @@ import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
 import { crossingAxis, levelCrossingFrame } from './levelCrossing';
 import { AtmosphereTint, setOwnTint } from './atmosphere';
+import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
 import { blockOfTile, type StripMesh } from './edgeStripMesh';
 import { EdgeStripView } from './edgeStripView';
@@ -127,6 +137,11 @@ const BRIDGE_KIT = BRIDGE_KIT_JSON as Record<
 >;
 
 const CHUNK = 8;
+/**
+ * The depth layer (`setStructure`) from which a structure is a marker floating over the ground,
+ * a notice or a warning: nothing is built under it, so no nature gives way to it.
+ */
+const MARKER_LAYER = 45;
 /** How far (world px) past the view's edge a water ripple is still drawn. */
 const RIPPLE_MARGIN = 20;
 
@@ -170,6 +185,28 @@ function illustrated(f: FrameInfo) {
   return f.texture.frame.width / f.w > 1;
 }
 
+/** The structure id of a landmark's picture. */
+const LANDMARK_PREFIX = 'landmark:';
+const landmarkId = (id: number) => `${LANDMARK_PREFIX}${id}`;
+
+/** The `?` over a spotted landmark: a dark disc with the glyph, shining at its own colour at night. */
+function questionMark() {
+  const c = new Container({ cullable: true, label: 'emissive' });
+  c.addChild(
+    new Graphics()
+      .circle(0, 0, 9)
+      .fill({ color: 0x000000, alpha: 0.72 })
+      .circle(0, 0, 9)
+      .stroke({ color: 0xf2d27a, width: 1.5 }),
+  );
+  const glyph = new Text({
+    text: '?',
+    style: { fontFamily: 'Georgia, serif', fontSize: 14, fontWeight: 'bold', fill: 0xf2d27a },
+  });
+  glyph.anchor.set(0.5);
+  c.addChild(glyph);
+  return c;
+}
 /**
  * The structures that stand on a rail: signals and catenary. On a dug tile they are inside the
  * mountain, where the Drill's glass shows them; anything else stays over the surface (a notice).
@@ -360,9 +397,19 @@ export class WorldRenderer {
   readonly landscape: Landscape;
   private summitSprites = new Map<number, Sprite>();
   private terrainVisibilityVersion = -1;
-  private structureAnchors = new Map<string, { x: number; y: number; dx: number; dy: number }>();
+  private structureAnchors = new Map<
+    string,
+    { x: number; y: number; dx: number; dy: number; marker: boolean }
+  >();
   private surfaces = new SurfaceAssets();
   private windowLights = new Map<string, Sprite>();
+  /** The landmarks as the game last handed them in (`setLandmarks`). */
+  private landmarkItems: readonly DrawnLandmark[] = [];
+  /** Per landmark id: its window light and its `?` marker, which the picture's structure keeps. */
+  private landmarkLights = new Map<number, Sprite>();
+  private landmarkMarks = new Map<number, Container>();
+  /** The tiles under a drawn landmark: no vegetation shows there and no scatter grows. */
+  private landmarkCover = new Set<number>();
   /** Each building's fit to the ground (groundFit.ts), keyed like its structure. */
   private groundFits = new Map<string, GroundFitSprites>();
   /** The buildings' cast shadows: on the ground, under the track and everything that stands. */
@@ -1011,10 +1058,12 @@ export class WorldRenderer {
   private showProps(i: number, railed = this.trackSprites.has(i)) {
     const flat = this.flattened.has(i),
       road = this.roads.has(i),
-      paved = this.paved(i);
+      paved = this.paved(i),
+      covered = this.landmarkCover.has(i);
     for (const s of this.propSprites.get(i) ?? [])
       s.visible =
         !flat &&
+        !covered &&
         !(railed && this.cutSprites.has(s)) &&
         !(road && !this.deposits.has(s)) &&
         !(paved && this.paveCleared.has(s));
@@ -1048,6 +1097,7 @@ export class WorldRenderer {
       occupied: (xx, yy) =>
         this.trackSprites.has(idx(this.map, xx, yy)) ||
         this.roads.has(idx(this.map, xx, yy)) ||
+        this.landmarkCover.has(idx(this.map, xx, yy)) ||
         this.occupied(xx, yy),
       city: (xx, yy) => this.city.has(idx(this.map, xx, yy)),
       // A stacked bank passes through: one neighbour a level up, another a level down.
@@ -1114,6 +1164,8 @@ export class WorldRenderer {
       this.fog.addChild(g);
       this.fogShapes.set(i, g);
     }
+    // a region just revealed brings its landmarks' pictures
+    this.syncLandmarks();
     this.showEdgeStrip();
   }
 
@@ -1123,8 +1175,8 @@ export class WorldRenderer {
     const z = cam.zoom;
     this.root.scale.set(z);
     this.root.position.set(
-      Math.round(cam.viewW / 2 - cam.x * z),
-      Math.round(cam.viewH / 2 - cam.y * z),
+      wholePixel(cam.viewW / 2 - cam.x * z),
+      wholePixel(cam.viewH / 2 - cam.y * z),
     );
     // Same resolution cap as the renderer in game.ts.
     this.landscape.focus(this.view, z * Math.min(window.devicePixelRatio || 1, 2));
@@ -1168,6 +1220,7 @@ export class WorldRenderer {
         if (fit) placeGroundFit(fit, s);
         this.windowLights.get(id)?.position.copyFrom(s.position);
       }
+      for (const l of this.landmarkItems) this.placeLandmarkDressing(l);
       for (let i = 0; i < this.groundSprites.length; i++) {
         const s = this.groundSprites[i];
         if (s)
@@ -1530,6 +1583,7 @@ export class WorldRenderer {
       s.tint = this.city.has(i) ? 0xffffff : ground;
     }
     for (const list of this.propSprites.values()) for (const s of list) setOwnTint(s, props);
+    for (const list of this.scatterSprites.values()) for (const { s } of list) setOwnTint(s, props);
     for (const fit of this.groundFits.values()) setOwnTint(fit.weeds, props);
   }
   /** Apply the current season tint to a freshly built region. */
@@ -2327,7 +2381,8 @@ export class WorldRenderer {
   /** Place or update a tall structure sprite keyed by id in the depth-sorted object layer. */
   setStructure(id: string, x: number, y: number, frame: string, layer = 20, dy = 0, dx = 0) {
     const f = this.atlas.get(frame);
-    this.structureAnchors.set(id, { x, y, dx, dy });
+    const marker = layer >= MARKER_LAYER;
+    this.structureAnchors.set(id, { x, y, dx, dy, marker });
     let s = this.structures.get(id);
     if (!s) {
       s = new Sprite();
@@ -2359,11 +2414,15 @@ export class WorldRenderer {
       light.scale.copyFrom(s.scale);
       light.zIndex = s.zIndex + 0.01;
     }
-    // Stations reach up to two tiles from their anchor; nature there clears away.
-    this.refreshScatter(x, y, 2);
-    // and a field beside one ends short of it, or runs up to it
-    this.fieldRuns = null;
-    this.wheat.near(x - 2, y - 2, x + 2, y + 2);
+    // Stations reach up to two tiles from their anchor; nature there clears away. Nothing gives way
+    // to a marker, which stands on nothing, and the game sets its markers again every half second:
+    // building the scatter round them each time drew it again at that rate.
+    if (!marker) {
+      this.refreshScatter(x, y, 2);
+      // and a field beside one ends short of it, or runs up to it
+      this.fieldRuns = null;
+      this.wheat.near(x - 2, y - 2, x + 2, y + 2);
+    }
     return s;
   }
   /**
@@ -2570,6 +2629,112 @@ export class WorldRenderer {
     fit.weeds.visible = !!art;
     if (art) fit.weeds.anchor.set(art.anchorX, art.anchorY);
   }
+  /**
+   * Draw the landmarks (spec section 7), as the registry holds them now: the game hands them in on
+   * load, when one is placed and whenever a stage changes. Each is one picture in the objects layer
+   * at its footprint's centre, sorted with its front tile; a hidden one, or one whose region is not
+   * revealed yet, has none. The treatment follows its stage: a `?` over a spotted one, a salvaged
+   * one darkened and desaturated, window lights at night on a restored one. The fog already lies
+   * over an unowned region's objects, so a spotted landmark there shows under it.
+   */
+  setLandmarks(items: readonly DrawnLandmark[]) {
+    this.landmarkItems = items;
+    this.syncLandmarks();
+  }
+  private syncLandmarks() {
+    const live = new Set<number>();
+    const cover = new Set<number>();
+    const drawn: { l: DrawnLandmark; def: NonNullable<ReturnType<typeof landmarkDef>> }[] = [];
+    for (const l of this.landmarkItems) {
+      const def = landmarkDef(l.def);
+      if (!def || !this.atlas.has(`landmarks/${l.def}`)) continue;
+      if (!treatmentOf(l.stage).picture || !this.isBuilt(l.x, l.y)) continue;
+      live.add(l.id);
+      drawn.push({ l, def });
+      for (const i of footprintIndices(l.x, l.y, def.w, def.d, this.map.w)) cover.add(i);
+    }
+    // the cover first: drawing a picture regrows the scatter around it, which must keep clear
+    const before = this.landmarkCover;
+    this.landmarkCover = cover;
+    for (const { l, def } of drawn) {
+      const frame = `landmarks/${l.def}`,
+        look = treatmentOf(l.stage),
+        f = this.atlas.get(frame),
+        at = landmarkPlacement(l.x, l.y, def.w, def.d),
+        s = this.setStructure(
+          landmarkId(l.id),
+          at.front.x,
+          at.front.y,
+          frame,
+          LANDMARK_LAYER,
+          at.dy,
+          at.dx,
+        );
+      if (look.worn) s.texture = this.surfaces.landmarkWorn(frame, f);
+      let light = this.landmarkLights.get(l.id);
+      if (look.lit) {
+        if (!light) {
+          light = windowSprite();
+          this.objects.addChild(light);
+          this.landmarkLights.set(l.id, light);
+        }
+        light.texture = this.surfaces.landmarkWindow(frame, f);
+        light.anchor.set(f.anchorX, f.anchorY);
+      } else if (light) {
+        light.destroy();
+        this.landmarkLights.delete(l.id);
+      }
+      let mark = this.landmarkMarks.get(l.id);
+      if (look.marker && !mark) {
+        mark = questionMark();
+        this.objects.addChild(mark);
+        this.landmarkMarks.set(l.id, mark);
+      } else if (!look.marker && mark) {
+        mark.destroy({ children: true });
+        this.landmarkMarks.delete(l.id);
+      }
+      this.placeLandmarkDressing(l);
+    }
+    for (const [id, light] of this.landmarkLights)
+      if (!live.has(id)) {
+        light.destroy();
+        this.landmarkLights.delete(id);
+      }
+    for (const [id, mark] of this.landmarkMarks)
+      if (!live.has(id)) {
+        mark.destroy({ children: true });
+        this.landmarkMarks.delete(id);
+      }
+    for (const key of [...this.structures.keys()])
+      if (key.startsWith(LANDMARK_PREFIX) && !live.has(Number(key.slice(LANDMARK_PREFIX.length))))
+        this.removeStructure(key);
+    // vegetation under a footprint is hidden, not removed: the chunk store keeps it
+    const changed = new Set([...before, ...cover]);
+    for (const i of changed) {
+      this.showProps(i);
+      if (cover.has(i)) {
+        for (const { s } of this.scatterSprites.get(i) ?? []) s.destroy();
+        this.scatterSprites.delete(i);
+      } else this.buildScatterAt(i % this.map.w, Math.floor(i / this.map.w));
+    }
+  }
+  /** Put a landmark's window light and marker where its picture stands. */
+  private placeLandmarkDressing(l: DrawnLandmark) {
+    const s = this.structures.get(landmarkId(l.id));
+    if (!s) return;
+    const light = this.landmarkLights.get(l.id);
+    if (light) {
+      light.position.copyFrom(s.position);
+      light.scale.copyFrom(s.scale);
+      light.zIndex = s.zIndex + 0.01;
+    }
+    const mark = this.landmarkMarks.get(l.id);
+    if (mark) {
+      const f = this.atlas.get(`landmarks/${l.def}`);
+      mark.position.set(s.x, s.y - f.anchorY * f.h * s.scale.y - 14);
+      mark.zIndex = s.zIndex + 26;
+    }
+  }
   setWindowNight(night: number) {
     for (const [id, light] of this.windowLights) {
       light.alpha = night * 0.88;
@@ -2578,6 +2743,10 @@ export class WorldRenderer {
       light.position.copyFrom(owner.position);
       light.scale.copyFrom(owner.scale);
       light.rotation = owner.rotation;
+    }
+    for (const [id, light] of this.landmarkLights) {
+      light.alpha = night * 0.88;
+      light.visible = !!this.structures.get(landmarkId(id))?.visible;
     }
   }
   /**
@@ -2613,7 +2782,7 @@ export class WorldRenderer {
       s.destroy();
       this.structures.delete(id);
     }
-    if (anchor) {
+    if (anchor && !anchor.marker) {
       this.refreshScatter(anchor.x, anchor.y, 2);
       this.fieldRuns = null;
       this.wheat.near(anchor.x - 2, anchor.y - 2, anchor.x + 2, anchor.y + 2);

@@ -81,7 +81,7 @@ describe('generateMap', () => {
     expect(fnv(m.terrain)).toBe(466482162);
     expect(fnv(m.biome)).toBe(3895354596);
     expect(fnv(m.variant)).toBe(417171169);
-    expect(m.props.size).toBe(472);
+    expect(m.props.size).toBe(569);
     expect(fnv(m.generatedLevel!)).toBe(3775704277);
   });
 
@@ -172,7 +172,7 @@ describe('a grown map', () => {
       fnv(m.variant),
       propHash(m),
       fnv(m.generatedLevel!),
-    ]).toEqual([2476708133, 2645726063, 1813736059, 3011035059, 1970568255]);
+    ]).toEqual([2476708133, 2645726063, 1813736059, 2890824959, 1970568255]);
     const g = grown(SEED, 160);
     expect([
       fnv(g.terrain),
@@ -180,7 +180,7 @@ describe('a grown map', () => {
       fnv(g.variant),
       propHash(g),
       fnv(g.generatedLevel!),
-    ]).toEqual([880990651, 2095190737, 1107381422, 3946167647, 492530707]);
+    ]).toEqual([880990651, 2095190737, 1107381422, 3222588720, 492530707]);
   });
 });
 

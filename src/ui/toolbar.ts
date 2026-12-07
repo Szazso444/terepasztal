@@ -82,6 +82,10 @@ export class Toolbar {
   /** what the types and tiles were last drawn for */
   private laid = '';
   onHover: ((item: ToolItem | null) => void) | null = null;
+  /** the Drill's floor arrows */
+  onFloor: ((dir: 1 | -1) => void) | null = null;
+  /** the Drill's mode buttons: true for Ramp, false for Rooms */
+  onRampMode: ((on: boolean) => void) | null = null;
 
   constructor(
     onSelect: (t: Tool) => void,
@@ -194,7 +198,7 @@ export class Toolbar {
     for (const [id, b] of this.catButtons) b.classList.toggle('active', id === bar.open);
     this.removeBtn.classList.toggle('active', bar.active.kind === 'remove');
     this.repairBtn.classList.toggle('active', bar.active.kind === 'repair');
-    const laid = `${bar.open}|${bar.openGroup()}`;
+    const laid = `${bar.open}|${bar.openGroup()}|${bar.active.kind === 'drill' ? `${bar.drillFloor}${bar.rampMode}` : ''}`;
     if (force || laid !== this.laid) {
       this.laid = laid;
       this.renderRows();
@@ -255,8 +259,47 @@ export class Toolbar {
       }
       row.append(this.arrow(1));
     }
-    const hint = c.groups ? STR.toolbar.typeHint : STR.toolbar.cycleHint;
+    const drill = this.bar.active.kind === 'drill';
+    if (drill) row.append(this.modePicker(), this.floorPicker());
+    const hint =
+      drill && this.bar.rampMode
+        ? STR.toolbar.drillRampHint
+        : c.groups
+          ? STR.toolbar.typeHint
+          : STR.toolbar.cycleHint;
     row.append(el('em', { class: 'tb-hint', text: hint }));
+  }
+
+  /** The Drill's mode: rooms or a ramp between floors. */
+  private modePicker() {
+    const one = (ramp: boolean, label: string, tip: string) => {
+      const b = btn(label, () => this.onRampMode?.(ramp), 'tb-type');
+      b.title = tip;
+      b.classList.toggle('active', this.bar.rampMode === ramp);
+      return b;
+    };
+    return el(
+      'span',
+      { class: 'tb-floors' },
+      one(false, STR.toolbar.drillRooms, STR.toolbar.drillRoomsTip),
+      one(true, STR.toolbar.drillRamp, STR.toolbar.drillRampTip),
+    );
+  }
+
+  /** The Drill's floor: two arrows round its name, with the keys [ and ]. */
+  private floorPicker() {
+    const key = (k: string) => el('kbd', { class: 'tb-kbd', text: k });
+    const lower = btn('', () => this.onFloor?.(-1), 'tb-qe');
+    lower.title = STR.toolbar.drillFloorLower;
+    lower.append(buildIcon('chevl', 14), key('['));
+    const raise = btn('', () => this.onFloor?.(1), 'tb-qe');
+    raise.title = STR.toolbar.drillFloorRaise;
+    raise.append(key(']'), buildIcon('chevr', 14));
+    const name = el('span', {
+      class: 'tb-floor',
+      text: STR.toolbar.drillFloor(this.bar.drillFloor + 1),
+    });
+    return el('span', { class: 'tb-floors' }, lower, name, raise);
   }
 
   /** A Q or E arrow: the key on the side of the type row it faces. */

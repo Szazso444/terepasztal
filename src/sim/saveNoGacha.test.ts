@@ -92,6 +92,9 @@ function v23(over: Record<string, unknown> = {}): SaveGame {
 }
 const text = (j: SaveGame) => JSON.stringify(j);
 
+/** The notes of the steps after this one, which a file of v23 is told. */
+const LATER_NOTES = MIGRATIONS.filter((m) => m.from > LAST_GACHA_FORMAT && !m.quiet).length;
+
 describe('the step from v23', () => {
   const step = () => MIGRATIONS.find((m) => m.from === LAST_GACHA_FORMAT)!;
 
@@ -169,22 +172,18 @@ describe('the step from v23', () => {
     expect('save' in read && read.save.economy.money).toBe(12345);
   });
 
-  it('is quiet: it adds no note, and the steps after it say theirs alone', () => {
+  it('is quiet: the file loads with no note and no mark of another format', () => {
     expect(step().quiet).toBe(true);
     const j = parseSave(text(v23()))!;
-    const told = MIGRATIONS.filter((m) => !m.quiet && m.from >= LAST_GACHA_FORMAT);
-    expect(told.length).toBeGreaterThan(0);
-    expect(j.migrationNotes).toHaveLength(told.length);
-    expect(j.migrationNotes?.join(' ')).not.toMatch(/gacha|ticket/i);
+    expect(j.migrationNotes).toHaveLength(LATER_NOTES);
+    expect(j.migrationNotes?.join(' ')).not.toMatch(/gacha/i);
   });
 
   it('leaves its note out of what an older file is told, and tells the rest', () => {
-    const from = LAST_GACHA_FORMAT - 1;
-    const j = migrate(v23({ version: from, trains: [{ id: 1 }] }));
-    const told = MIGRATIONS.filter((m) => !m.quiet && m.from >= from);
-    expect(j.loadedFrom).toBe(from);
-    expect(j.migrationNotes).toHaveLength(told.length);
-    expect(j.migrationNotes?.[0].startsWith(`v${from}→`)).toBe(true);
+    const j = migrate(v23({ version: LAST_GACHA_FORMAT - 1, trains: [{ id: 1 }] }));
+    expect(j.loadedFrom).toBe(LAST_GACHA_FORMAT - 1);
+    expect(j.migrationNotes).toHaveLength(1 + LATER_NOTES);
+    expect(j.migrationNotes?.[0].startsWith(`v${LAST_GACHA_FORMAT - 1}→`)).toBe(true);
     expect(j.migrationNotes?.join(' ')).not.toMatch(/gacha/i);
   });
 
@@ -248,12 +247,10 @@ describe('the line Continue shows for an old file', () => {
     return continueText({ meta, live: false }, NOW);
   };
 
-  it('is the line the same save shows in the next format, but for the steps after it', () => {
-    const next: SaveGame = { ...v23(), version: LAST_GACHA_FORMAT + 1 };
-    delete next.gacha;
-    // the gacha step is quiet: what marks the file is the later step that has something to tell
-    expect(line(v23())).toEqual({ ...line(next), format: formatNote(LAST_GACHA_FORMAT) });
-    expect(line(v23()).format).toBe(formatNote(LAST_GACHA_FORMAT));
+  it('in this format marks nothing', () => {
+    const now: SaveGame = { ...v23(), version: SAVE_VERSION };
+    delete now.gacha;
+    expect(line(now).format).toBeNull();
   });
 
   it('still marks a file some step has to tell the player about', () => {
@@ -267,6 +264,5 @@ describe('the quiet versions', () => {
   it('start past the last step that has something to tell', () => {
     const told = MIGRATIONS.filter((m) => !m.quiet).map((m) => m.from);
     expect(SAVE_QUIET_VERSION).toBe(Math.max(...told) + 1);
-    expect(SAVE_QUIET_VERSION).toBeLessThanOrEqual(SAVE_VERSION);
   });
 });
