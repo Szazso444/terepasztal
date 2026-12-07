@@ -243,7 +243,12 @@ const BASE: Record<TrackKind, Link[][]> = {
   ],
 };
 
+/** `track.json` has no entry for a piece it does not price yet: it borrows another's numbers. */
+const DATA_FALLBACK: Partial<Record<TrackKind, TrackKind>> = { switch3: 'switch' };
+const SWITCH3_ROTATIONS = 4;
+
 export function rotationCount(kind: TrackKind): number {
+  if (kind === 'switch3') return SWITCH3_ROTATIONS;
   return trackData.pieces[kind]?.rotations ?? 1;
 }
 
@@ -274,7 +279,10 @@ export function makePiece(
 
 /** Ratio matrix from track.json, scaled by class and the global track cost scale. */
 export function pieceCost(kind: TrackKind, cls: TrackClass = 'branch', cls2?: TrackClass): Cost {
-  const base = trackData.pieces[kind]?.cost ?? trackData.pieces.straight.cost;
+  const base =
+    trackData.pieces[kind]?.cost ??
+    trackData.pieces[DATA_FALLBACK[kind] ?? 'straight']?.cost ??
+    trackData.pieces.straight.cost;
   const top = cls2 && classCostMul(cls2) > classCostMul(cls) ? cls2 : cls;
   const mul = classCostMul(top) * rules.trackCostScale;
   const out: Cost = {};
