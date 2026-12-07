@@ -613,6 +613,24 @@ export class BuildController {
     );
     const curves = plan.pieces.filter((p) => p.kind === 'curve').length;
     const straights = plan.pieces.length - curves;
+    // the build card reads the line as a run: what it lays, and nothing at all when it is refused
+    if (pieces.length > 1)
+      this.run = {
+        steps: plan.pieces.map((p, i) => ({
+          ...check.steps[i],
+          x: p.x,
+          y: p.y,
+          item: (pieces[i] as Extract<LinePiece, { kind: 'track' }>).item,
+          rot: p.rot,
+          stands: check.steps[i].skip,
+        })),
+        end: check.ok ? pieces.length : (check.at ?? 0),
+        cost: check.cost,
+        crossings: 0,
+        curves,
+        straights,
+        reason: check.ok ? undefined : check.reason,
+      };
     const what = `${STR.build.runPieces(straights, pieceName('straight'))}${curves ? ` ${STR.build.runCurves(curves)}` : ''}`;
     this.status(
       [
