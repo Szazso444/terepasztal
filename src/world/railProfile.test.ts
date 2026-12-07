@@ -339,7 +339,7 @@ describe('beds under the ground', () => {
   /** The view of a store with `dug` tiles at floor 0 and `cuts` cut, by column of the row. */
   const under = (dug: readonly number[], cuts: readonly number[] = []): BedsUnder => ({
     floorAt: (x, y) => (y === ROW && dug.includes(x) ? 0 : undefined),
-    isCut: (x, y) => y === ROW && cuts.includes(x),
+    cutAt: (x, y) => (y === ROW && cuts.includes(x) ? 0 : undefined),
   });
   /** An east-west line along the row. */
   const lineOf = (from: number, to: number) => {
@@ -362,9 +362,20 @@ describe('beds under the ground', () => {
   });
 
   it('reads the floor the store gives, not the ground', () => {
-    const view: BedsUnder = { floorAt: () => 4, isCut: () => false };
+    const view: BedsUnder = { floorAt: () => 4, cutAt: () => undefined };
     const b = railProfile(slope(), lineOf(11, 14), undefined, view).get(key(12))!;
     expect(levelsOver(b, 12)).toEqual([4, 4, 4, 4, 4]);
+  });
+
+  it('a cut leads down to the floor it stores, whatever the ground', () => {
+    for (const floor of [0, 4]) {
+      const view: BedsUnder = {
+        floorAt: () => undefined,
+        cutAt: (x, y) => (y === ROW && x >= 11 && x <= 14 ? floor : undefined),
+      };
+      const b = railProfile(slope(), lineOf(11, 14), undefined, view).get(key(12))!;
+      expect(levelsOver(b, 12), `floor ${floor}`).toEqual(Array(5).fill(floor));
+    }
   });
 
   it('a cut tile has a flat bed without bridge', () => {
@@ -456,7 +467,7 @@ describe('beds under the ground', () => {
       m.generatedLevel[key(covered.x, covered.y)] = 4;
       const view: BedsUnder = {
         floorAt: () => undefined,
-        isCut: (x, y) => x === covered.x && y === covered.y,
+        cutAt: (x, y) => (x === covered.x && y === covered.y ? 0 : undefined),
       };
       expect(railProfile(m, track, on).get(key(first.x, first.y))!.spans[0].a).toBe(4);
       expect(railProfile(m, track, on, view).get(key(first.x, first.y))!.spans[0].a).toBe(0);
@@ -469,7 +480,7 @@ describe('beds under the ground', () => {
     for (const y of [ROW - 1, ROW + 1]) track.place(12, y, 'straight', 0, 'branch');
     const view: BedsUnder = {
       floorAt: (x, y) => (x >= 11 && x <= 13 && Math.abs(y - ROW) <= 1 ? 0 : undefined),
-      isCut: () => false,
+      cutAt: () => undefined,
     };
     const b = railProfile(slope(), track, undefined, view).get(key(12))!;
     expect(b.cross).toBeDefined();
@@ -484,7 +495,7 @@ describe('beds under the ground', () => {
     expect(tiles.length).toBeGreaterThan(1);
     const dug: BedsUnder = {
       floorAt: (x, y) => (tiles.some((t) => t.x === x && t.y === y) ? 0 : undefined),
-      isCut: () => false,
+      cutAt: () => undefined,
     };
     const beds = railProfile(m, track, undefined, dug);
     for (const t of tiles) {
@@ -500,7 +511,7 @@ describe('beds under the ground', () => {
     const tiles = track.place(9, ROW, 'curve', 1, 'branch');
     const cut: BedsUnder = {
       floorAt: () => undefined,
-      isCut: (x, y) => tiles.some((t) => t.x === x && t.y === y),
+      cutAt: (x, y) => (tiles.some((t) => t.x === x && t.y === y) ? 0 : undefined),
     };
     const beds = railProfile(m, track, undefined, cut);
     for (const t of tiles) {

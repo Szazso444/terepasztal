@@ -113,6 +113,7 @@ export const HU: Strings = {
     downgradedTrack: 'Sín visszaminősítve',
     track: 'sín',
     road: 'út',
+    raised: (name: string) => `${name} megemelve`,
     upgradedTo: (name: string, level: number) => `${name} fejlesztve: ${level}. szint`,
     downgradedTo: (name: string, level: number) => `${name} visszaminősítve: ${level}. szint`,
     renamed: (was: string, now: string) => `Átnevezve: ${was} → ${now}`,
@@ -212,7 +213,8 @@ export const HU: Strings = {
       hill: 'Emelkedő terep. A kőfejtők számolnak vele; a sínre a magassági szabályok érvényesek.',
       rock: 'Csupasz szikla. A kőfejtők számolnak vele; épület nem állhat rajta.',
       sand: 'Laza homok. Sín és épület is kerülhet ide.',
-      mountain: 'Egy sziklamező kiemelkedő közepe. Épület nem állhat rajta.',
+      mountain:
+        'Egy sziklamező kiemelkedő közepe. A kőfejtők számolnak vele; épület nem állhat rajta.',
       ice: 'Gleccserjég. Semmi sem építhető rá; olvadéka lent folyót indít.',
     },
     aboutHeadwater: 'Itt ered egy folyó. Híd átívelheti; a szivattyúk merítenek belőle.',
@@ -269,7 +271,7 @@ export const HU: Strings = {
     phrase: {
       grass: { one: 'fűcsempe', many: 'fűcsempe' },
       forest: { one: 'erdőcsempe', many: 'erdőcsempe' },
-      rock: { one: 'szikla- vagy dombcsempe', many: 'szikla- és dombcsempe' },
+      rock: { one: 'szikla-, domb- vagy hegycsempe', many: 'szikla-, domb- és hegycsempe' },
       sand: { one: 'homokcsempe', many: 'homokcsempe' },
       water: { one: 'vízcsempe', many: 'vízcsempe' },
     },
@@ -407,6 +409,13 @@ export const HU: Strings = {
     groundDown: (tiles: number, cost: string) => `Süllyesztés: ${tiles} csempe, ${cost}`,
     digBesideWater: 'Vizet érintő föld nem ásható ki',
     digAtEdge: 'A fúró egy csempényire marad a térkép szélétől',
+    digOtherFloor: 'Egy csempe csak egy szinten ásható ki',
+    rampStraight: 'A rámpa egyenes, nyolc csempe hosszú',
+    rampStart: 'A rámpa egy kiásott terem csempéjéről indul',
+    rampRange: 'A rámpa egy szintet emelkedik, a 0. és a 3. szint között',
+    rampStraightOnly: 'A rámpán csak egyenes sín fekszik',
+    digGroundTooLow: (ground: number) =>
+      `Ehhez a szinthez a földnek itt legalább ${ground} magasan kell állnia`,
     digPlan: (dug: number, cut: number, raised: number, portals: number, cost: string) =>
       `Fúró: ${[
         dug ? `ásás ${dug}` : '',
@@ -469,6 +478,15 @@ export const HU: Strings = {
       nothing: 'Itt nincs mit átalakítani',
     },
     bridgeOnWater: 'Híd csak víz fölé kerülhet',
+    onRamp: 'Ív, kitérő és keresztezés nem emelkedhet: itt egy megemelt híd felhajtója megy',
+    raise: {
+      none: 'Itt nincs híd',
+      highest: 'Ez a híd már a legmagasabb',
+      road: 'Az út a partok szintjén marad: ez a híd nem emelhető',
+      station: 'Állomás áll ezen a hídon: nem emelhető',
+      ramp: 'Az útban lévő ív, kitérő vagy keresztezés nem emelkedhet: ide nem érne fel a felhajtó',
+      train: 'Vonat van a hídon vagy a felhajtóján',
+    },
     occupied: 'A csempe foglalt',
     funds: 'Nincs elég pénz',
     tierLocked: (t: number) => `Ez kell hozzá: ${ageLabel(t)}`,
@@ -551,6 +569,9 @@ export const HU: Strings = {
     drillHint:
       'Tengerszinten vájja a hegyet, és amíg be van kapcsolva, minden hegy üveggé válik. A sínes eszközök ilyenkor a kiásott csempékre és a bevágásokba fektetnek. A kapuk maguktól készülnek ott, ahol a vonal kibukkan.',
     drillCost: 'csempénként',
+    drillFloor: (n: number) => `${n}. szint`,
+    drillFloorLower: 'Alacsonyabb szint',
+    drillFloorRaise: 'Magasabb szint',
     raise: 'Emelés',
     lower: 'Süllyesztés',
     raiseHint:
@@ -2339,7 +2360,7 @@ export const HU: Strings = {
       copies: 'Minden mozdonyból {engines}, minden kocsiból {wagons} darabod van.',
       stepsHead: 'Az első vonatod',
       look: 'Vidd a mutatót a terepre. A felugró ablak megmondja, mit ad az adott csempe.',
-      lookGoods: 'Erdőn {forest}, sziklán és dombon {rock}, füvön {grass}.',
+      lookGoods: 'Erdőn {forest}, sziklán, dombon és hegyen {rock}, füvön {grass}.',
       lay: 'Nyisd meg a {category} kategóriát ({key} billentyű), és válaszd a {line} típust. Húzd tovább a sínt a {depot} kapujától. Utána {esc}: leteszed a sínfektetőt.',
       place:
         'Nyisd meg a {category} kategóriát ({key} billentyű), azon belül a {type} típust, és rakj le egy kitermelő állomást ({list}) úgy, hogy az egyik oldala sínhez érjen. Az a sín lesz a peronvágánya.',

@@ -36,19 +36,17 @@ export type DeckAt = (x: number, y: number) => number | undefined;
 
 /**
  * What a profile reads of the ground the Drill opened (`Underground` in src/sim gives it): the rail
- * level of a tile dug under the ground, undefined for any other, and whether a tile is cut.
+ * level of a tile dug under the ground, undefined for any other, and the rail level of a tile cut open, undefined for any other.
  */
 export interface BedsUnder {
   floorAt(x: number, y: number): number | undefined;
-  isCut(x: number, y: number): boolean;
+  cutAt(x: number, y: number): number | undefined;
 }
 /** A map the Drill has not been on. */
-const NOTHING_UNDER: BedsUnder = { floorAt: () => undefined, isCut: () => false };
-/** The rail in a cutting: one floor for now, level 0, so a cut leads down to that floor. */
-const CUT_FLOOR = 0;
+const NOTHING_UNDER: BedsUnder = { floorAt: () => undefined, cutAt: () => undefined };
 /** The level of the bed the Drill made on (x, y); undefined on open ground. */
 function drilledLevel(drilled: BedsUnder, x: number, y: number): number | undefined {
-  return drilled.floorAt(x, y) ?? (drilled.isCut(x, y) ? CUT_FLOOR : undefined);
+  return drilled.floorAt(x, y) ?? drilled.cutAt(x, y);
 }
 /** The level rail stands at on (x, y): the bed the Drill made there, else the ground. */
 function railGround(map: Levels, drilled: BedsUnder, x: number, y: number): number {

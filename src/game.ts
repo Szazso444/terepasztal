@@ -1,6 +1,7 @@
 import { Application, Sprite, extensions, CullerPlugin } from 'pixi.js';
 import { AtlasRegistry } from './engine/atlas';
 import { browserAtlasCache } from './engine/atlasCache';
+import { onLeave, type LeaveSave } from './engine/leaveGuard';
 import type { BootProgressHook } from './engine/boot';
 import { Camera, ZOOM_STEPS } from './engine/camera';
 import { Input } from './engine/input';
@@ -45,6 +46,7 @@ import { climbAxes, railProfile } from './world/railProfile';
 import { groundAllowsOn } from './world/slope';
 import { RegionState } from './world/regions';
 import { WorldRenderer, type TexturedBridge } from './render/worldRenderer';
+import { wholePixel } from './render/pixelGrid';
 import { OverviewRenderer, OV_UNIT, type OverviewSource } from './render/overviewRenderer';
 import { GameClock, SIM_STEP } from './sim/time';
 import { Tooltip, type TipBuild } from './ui/tooltip';
@@ -996,6 +998,7 @@ export class Game implements UiHost {
     this.stores.attach({ builder: this.builder, towns: this.towns, track: this.track });
     this.houses = new HouseRegistry(this.builder, this.towns);
     this.towns.residentsAt = (x, y) => this.houses.residentsAt(x, y);
+    this.towns.worksStoreOf = (b) => this.stores.worksStore(b);
     this.houses.onMessage = (m, k) => this.toasts.push(m, k);
     // a house is turned the way its decor piece was placed
     this.houses.onChanged = (h) =>
@@ -1268,10 +1271,7 @@ export class Game implements UiHost {
       (err, phase) => this.frameError(err, phase),
     );
     this.loop.start();
-    window.addEventListener('beforeunload', () => {
-      // the world under the title at boot is no game: a reload does not store it as one
-      if (this.settings.autosave && this.mode === 'play' && this.ui.gameInPlay) this.save(true);
-    });
+    window.addEventListener('beforeunload', (e) => onLeave(e, () => this.saveOnLeave()));
     await onProgress?.('renderer', 1);
   }
 
@@ -1348,6 +1348,13 @@ export class Game implements UiHost {
     else if (broken) this.toasts.push(STR.settings.autosaveBroken, 'warn');
     else if (storage) this.toasts.push(STR.settings.autosaveFailed, 'warn');
     return out.kind === 'stored';
+  }
+  /** The save on close: 'skipped' when none is due, else whether it was stored (`onLeave`). */
+  private saveOnLeave(): LeaveSave {
+    // the world under the title at boot is no game: a reload does not store it as one
+    if (!(this.settings.autosave && this.mode === 'play' && this.ui.gameInPlay)) return 'skipped';
+    const out = this.writeGame(true);
+    return out ? out.kind === 'stored' : 'skipped';
   }
   /**
    * Write the game as Continue loads it, saying nothing and feeding no latch: what became of the
@@ -3093,8 +3100,8 @@ export class Game implements UiHost {
     const shrink = 1 - 0.45 * e;
     w.scale.set(this.camera.zoom * shrink);
     w.position.set(
-      Math.round(this.camera.viewW / 2 - this.camera.x * this.camera.zoom * shrink),
-      Math.round(this.camera.viewH / 2 - this.camera.y * this.camera.zoom * shrink),
+      wholePixel(this.camera.viewW / 2 - this.camera.x * this.camera.zoom * shrink),
+      wholePixel(this.camera.viewH / 2 - this.camera.y * this.camera.zoom * shrink),
     );
     w.alpha = 1 - e;
     w.visible = this.viewBlend < 1;

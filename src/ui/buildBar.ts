@@ -709,6 +709,8 @@ export class BuildBar {
   active: Tool = { kind: 'none' };
   /** the Drill is on, with track in hand too (`BuildController.drilling`): its tile stays lit */
   drilling = false;
+  /** the Drill's floor, 0-based (`BuildController.drillFloor`) */
+  drillFloor = 0;
   /** the build controller's line (`setStatus`) */
   status = '';
   editor = false;
