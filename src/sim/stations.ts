@@ -193,7 +193,8 @@ export function harvests(want: HarvestTerrain, t: Terrain): boolean {
     case 'forest':
       return t === Terrain.Forest;
     case 'rock':
-      return t === Terrain.Rock || t === Terrain.Hill;
+      // a quarry or a mine counts the raised heart of a rock field too; glacier ice never
+      return t === Terrain.Rock || t === Terrain.Hill || t === Terrain.Mountain;
     case 'sand':
       return t === Terrain.Sand;
     default:

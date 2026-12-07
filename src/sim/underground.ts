@@ -333,14 +333,25 @@ export class Underground {
   }
 
   /**
+   * Whether a line on the floor at `level` comes out at `t`: the ground stands at the bed or lower
+   * and nothing is dug there, or it is a cut at that bed: a cut made for another floor is no way out.
+   */
+  private leadsOut(t: Tile, levels: Uint8Array, level: number): boolean {
+    if (!this.inside(t.x, t.y)) return false;
+    return (
+      this.cutAt(t.x, t.y) === level ||
+      (levels[t.y * this.w + t.x] <= level && !this.isDug(t.x, t.y))
+    );
+  }
+
+  /**
    * `line` with the tile past each end, along the drag, where that tile has a say: it is dug, or
    * it leads out, being level 0 or a cut. These are read and never written. A drag from the foot of
    * a slope, or into the mountain from a tile beside rail, leads out this way. One tile has no
    * direction: it takes one from its four sides when exactly one of them leads out.
    */
   private withEnds(line: readonly Tile[], levels: Uint8Array, level = 0): Tile[] {
-    const leadsOut = (t: Tile) =>
-      this.inside(t.x, t.y) && (!levels[t.y * this.w + t.x] || this.isCut(t.x, t.y));
+    const leadsOut = (t: Tile) => this.leadsOut(t, levels, level);
     const counts = (t: Tile) =>
       (this.isDug(t.x, t.y) && this.floorAt(t.x, t.y) === level) || leadsOut(t);
     const past = (t: Tile, from: Tile) => ({ x: 2 * t.x - from.x, y: 2 * t.y - from.y });
@@ -368,21 +379,23 @@ export class Underground {
    * ground. An end that does not, and every tile between two dug tiles, level 0 too, is raised and
    * dug: one drag is one tunnel. A cut that stands stays a cut.
    */
-  private kindsOf(line: readonly Tile[], levels: Uint8Array): TileKind[] {
+  private kindsOf(line: readonly Tile[], levels: Uint8Array, bed = 0): TileKind[] {
     const level = (t: Tile) => levels[t.y * this.w + t.x];
     const covered = (t: Tile) =>
-      this.isDug(t.x, t.y) || (!this.isCut(t.x, t.y) && level(t) >= TUNNEL_COVER);
+      this.isDug(t.x, t.y) || (!this.isCut(t.x, t.y) && level(t) >= bed + TUNNEL_COVER);
     const first = line.findIndex(covered);
     const last = line.length - 1 - [...line].reverse().findIndex(covered);
+    // above floor 0 a drag with nothing to cover it is no tunnel: its tiles are dug, and refuse
+    if (first < 0 && bed) return line.map((): TileKind => 'dug');
     const ends = first < 0 ? [line] : [line.slice(0, first), line.slice(last + 1)];
     const leadsOut = new Set(
-      ends.filter((end) => end.some((t) => !level(t) || this.isCut(t.x, t.y))).flat(),
+      ends.filter((end) => end.some((t) => this.leadsOut(t, levels, bed))).flat(),
     );
     return line.map((t) => {
       if (covered(t)) return 'dug';
       if (this.isCut(t.x, t.y)) return 'cut';
       if (!leadsOut.has(t)) return 'dug';
-      return level(t) ? 'cut' : 'open';
+      return level(t) > bed ? 'cut' : 'open';
     });
   }
 
@@ -434,22 +447,14 @@ export class Underground {
     }
     if (refused.length) return { ok: false, cost: {}, reason, ...nothing, refused };
 
-    // one floor to a tile: a tile dug at another level, or a cut, is not dug over
+    // one floor to a tile: a tile dug or cut at another level is not dug over
     for (const t of drag)
       if (
         (this.isDug(t.x, t.y) && this.floorAt(t.x, t.y) !== level) ||
-        (level && this.isCut(t.x, t.y))
+        (this.isCut(t.x, t.y) && this.cutAt(t.x, t.y) !== level)
       )
         refuse(t, STR.build.digOtherFloor);
     if (refused.length) return { ok: false, cost: {}, reason, ...nothing, refused };
-    // above floor 0 the ground is not raised: it has to be there already
-    if (level) {
-      for (const t of drag)
-        if (!this.isDug(t.x, t.y) && levels[t.y * this.w + t.x] < level + TUNNEL_COVER)
-          refuse(t, STR.build.digGroundTooLow(level + TUNNEL_COVER));
-      if (refused.length) return { ok: false, cost: {}, reason, ...nothing, refused };
-    }
-
     const dig: Tile[] = [],
       cut: Tile[] = [],
       low: Tile[] = [],
@@ -460,18 +465,26 @@ export class Underground {
       portals.push({ x: at.x, y: at.y, face, floor: this.floorAt(at.x, at.y) ?? level });
     };
     for (const line of linesOf(drag)) {
-      // above floor 0 nothing leads out: every tile of the drag is dug, and no portal is made
-      const walk = level ? line : this.withEnds(line, levels, level),
-        kinds = level ? line.map((): TileKind => 'dug') : this.kindsOf(walk, levels);
+      const walk = this.withEnds(line, levels, level),
+        kinds = this.kindsOf(walk, levels, level);
       walk.forEach((t, i) => {
         const written =
           line.includes(t) && !this.isDug(t.x, t.y) && !this.isCut(t.x, t.y) && kinds[i] !== 'open';
-        if (written && this.onEdge(t)) refuse(t, STR.build.digAtEdge);
+        // above floor 0 the ground is not raised: a tile to dig has to have it already
+        if (
+          written &&
+          level &&
+          kinds[i] === 'dug' &&
+          levels[t.y * this.w + t.x] < level + TUNNEL_COVER
+        )
+          refuse(t, STR.build.digGroundTooLow(level + TUNNEL_COVER));
+        else if (written && this.onEdge(t)) refuse(t, STR.build.digAtEdge);
         else if (written && touchesWater(map, t.x, t.y)) refuse(t, STR.build.digBesideWater);
         else if (written && !surfaceFree(t.x, t.y)) refuse(t, STR.build.occupied);
         else if (written && kinds[i] === 'cut') cut.push(t);
         else if (written) dig.push(t);
-        if (written && kinds[i] === 'dug' && levels[t.y * this.w + t.x] < TUNNEL_COVER) low.push(t);
+        if (written && !level && kinds[i] === 'dug' && levels[t.y * this.w + t.x] < TUNNEL_COVER)
+          low.push(t);
         if (i === walk.length - 1 || (kinds[i] === 'dug') === (kinds[i + 1] === 'dug')) return;
         if (kinds[i] === 'dug') portal(t, walk[i + 1]);
         else portal(walk[i + 1], t);
@@ -658,6 +671,18 @@ export class Underground {
     return undefined;
   }
 
+  /** The ramps that end on room tile (x, y): a back-fill of the room would leave them a stub. */
+  rampsEndingAt(x: number, y: number): { from: Tile; to: Tile; tiles: Tile[] }[] {
+    const here = this.floorAt(x, y);
+    if (here === undefined || here % FLOOR_LEVELS) return [];
+    const ends: { from: Tile; to: Tile; tiles: Tile[] }[] = [];
+    for (let d = 0; d < FACES.length; d++) {
+      const ramp = this.rampAt(x + DIR_DX[d], y + DIR_DY[d]);
+      if (ramp && [ramp.from, ramp.to].some((t) => t.x === x && t.y === y)) ends.push(ramp);
+    }
+    return ends;
+  }
+
   private onEdge(t: Tile) {
     return !t.x || !t.y || t.x === this.w - 1 || t.y === this.h - 1;
   }
@@ -666,7 +691,7 @@ export class Underground {
   apply(work: DigWork) {
     for (const p of work.shut) this.removePortal(p);
     work.dig.forEach((t, i) => this.dig(t.x, t.y, work.levels?.[i] ?? work.level ?? 0));
-    for (const t of work.cut) this.cut(t.x, t.y);
+    for (const t of work.cut) this.cut(t.x, t.y, work.level ?? 0);
     for (const p of work.portals) this.addPortal(p);
   }
   /** Take a dig back out, as an undo does: what stood before it stays. */

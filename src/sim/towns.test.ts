@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
 import { rules, DEFAULT_RULES } from './rules';
 import { startWork } from './upgrade';
-import type { Building } from './buildings';
+import { buildingRecipe, effectiveRate, type Building } from './buildings';
+import type { ResourceStore } from './stores';
 import type { Station } from './stations';
 import type { TownMembers } from './towns';
 
@@ -86,5 +87,67 @@ describe("a town's weekly figures", () => {
     home.work = startWork(2)!;
     // the residents stay while it is closed, and eat
     expect(w.towns.consumption(t).food).toBe(food);
+  });
+});
+
+describe("a town's works output", () => {
+  /** The town with its kiln's own store attached; `famine` shows through a wrapper of that store. */
+  function kilnTown() {
+    const x = town();
+    const kiln = x.works[1];
+    const real = x.w.stores.worksStore(kiln)!;
+    expect(real).not.toBeNull();
+    let famine = false;
+    const store = {
+      get famine() {
+        return famine;
+      },
+      get: (id: string) => real.get(id),
+      cap: (id: string) => real.cap(id),
+      canAfford: (c: Parameters<typeof real.canAfford>[0]) => real.canAfford(c),
+    } as unknown as ResourceStore;
+    x.w.towns.worksStoreOf = () => store;
+    const without = (m: TownMembers): TownMembers => ({
+      ...m,
+      buildings: m.buildings.filter((b) => b !== kiln),
+    });
+    /** what the kiln alone adds to the town's weekly figures, per cargo */
+    const shown = () => {
+      const m = x.w.towns.members(x.t);
+      const all = x.w.towns.production(x.t, m);
+      const rest = x.w.towns.production(x.t, without(m));
+      return Object.fromEntries(
+        Object.keys(buildingRecipe(kiln).out).map((k) => [k, (all[k] ?? 0) - (rest[k] ?? 0)]),
+      );
+    };
+    const stock = () => {
+      for (const c of Object.keys(buildingRecipe(kiln).in)) real.add(c, 1000);
+    };
+    return { ...x, kiln, store, real, shown, stock, setFamine: (f: boolean) => (famine = f) };
+  }
+
+  it('is what the tick makes: the panel and the tick share one rate', () => {
+    const { kiln, store, shown, stock } = kilnTown();
+    stock();
+    const batches = effectiveRate(kiln, store);
+    expect(batches).toBeGreaterThan(0);
+    for (const [k, v] of Object.entries(buildingRecipe(kiln).out))
+      expect(shown()[k]).toBeCloseTo(v * batches);
+  });
+
+  it('follows the production multiplier and famine, and is nothing without inputs or a store', () => {
+    const { w, kiln, shown, stock, setFamine } = kilnTown();
+    const k = Object.keys(buildingRecipe(kiln).out)[0];
+    expect(shown()[k]).toBe(0);
+    stock();
+    const base = shown()[k];
+    expect(base).toBeGreaterThan(0);
+    rules.productionMul = 2;
+    expect(shown()[k]).toBeCloseTo(base * 2);
+    rules.productionMul = 1;
+    setFamine(true);
+    expect(shown()[k]).toBeCloseTo(base / 2);
+    w.towns.worksStoreOf = () => null;
+    expect(shown()[k]).toBe(0);
   });
 });

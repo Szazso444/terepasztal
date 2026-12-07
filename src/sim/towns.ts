@@ -1,7 +1,14 @@
 import type { Builder, Decor } from './build';
 import { decorDef } from './build';
 import type { Station } from './stations';
-import { buildingRecipe, buildingRate, type Building } from './buildings';
+import {
+  buildingRecipe,
+  buildingRate,
+  effectiveInputs,
+  effectiveRate,
+  type Building,
+} from './buildings';
+import type { ResourceStore } from './stores';
 import { rules } from './rules';
 import { hash2 } from '../engine/rng';
 import { dataName } from '../data/content';
@@ -94,6 +101,11 @@ export class TownRegistry {
   onChanged: (() => void) | null = null;
   /** set by the game: people living in the townhouse on a tile (the house registry keeps count) */
   residentsAt: ((x: number, y: number) => number) | null = null;
+  /**
+   * The store a works runs from (the game's is `StoreRegistry.worksStore`). Without it the figures
+   * show each works at its stocked rate.
+   */
+  worksStoreOf: ((b: Building) => ResourceStore | null) | null = null;
 
   constructor(private readonly builder: Builder) {}
 
@@ -164,6 +176,12 @@ export class TownRegistry {
     }
     return n;
   }
+  /** Batches per week the tick runs a works at: 0 when idle, with famine and the multiplier. */
+  private worksRate(b: Building) {
+    return this.worksStoreOf
+      ? effectiveRate(b, this.worksStoreOf(b))
+      : buildingRate(b) * rules.productionMul;
+  }
   /**
    * Goods made per week by the town's stations and works, per cargo. A station or works closed for
    * its upgrade makes nothing and adds nothing.
@@ -179,7 +197,7 @@ export class TownRegistry {
     for (const b of m.buildings) {
       if (b.work) continue;
       for (const [k, v] of Object.entries(buildingRecipe(b).out))
-        out[k] = (out[k] ?? 0) + v * buildingRate(b);
+        out[k] = (out[k] ?? 0) + v * this.worksRate(b);
     }
     return out;
   }
@@ -191,8 +209,10 @@ export class TownRegistry {
     const out: Record<string, number> = {};
     for (const b of m.buildings) {
       if (b.work) continue;
-      for (const [k, v] of Object.entries(buildingRecipe(b).in))
-        out[k] = (out[k] ?? 0) + v * buildingRate(b);
+      const inputs = this.worksStoreOf
+        ? effectiveInputs(b, this.worksStoreOf(b))
+        : buildingRecipe(b).in;
+      for (const [k, v] of Object.entries(inputs)) out[k] = (out[k] ?? 0) + v * this.worksRate(b);
     }
     const food = this.population(t, m) * rules.wheatPerCrew;
     if (food > 0) out.food = (out.food ?? 0) + food;
