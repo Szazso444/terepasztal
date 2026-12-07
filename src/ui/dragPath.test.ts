@@ -23,6 +23,7 @@ import {
   TURN_AFTER,
   elbowPath,
   extendTrail,
+  settleTrail,
   lineTiles,
   rampDir,
   setOffAxis,
@@ -288,6 +289,19 @@ describe('the trail of a drag', () => {
     );
     expect(trail.slice(0, 5).map((t) => t.y)).toEqual([0, 0, 0, 0, 0]);
     expect(trail[trail.length - 1]).toEqual({ x: 4, y: 2 });
+  });
+  it('does not turn on a first-step wobble, nor on a last leg shorter than TURN_AFTER', () => {
+    const wobble = extendTrail(
+      [
+        { x: 5, y: 5 },
+        { x: 6, y: 5 },
+      ],
+      { x: 6, y: 15 },
+    );
+    expect(wobble[1]).toEqual({ x: 5, y: 6 });
+    const settled = settleTrail(wobble);
+    expect(settled[settled.length - 1]).toEqual({ x: 5, y: 15 });
+    expect(settleTrail(extendTrail([], { x: 1, y: 1 }))).toHaveLength(1);
   });
   it('retracts when the cursor steps back onto the trail', () => {
     const long = extendTrail([{ x: 0, y: 0 }], { x: 5, y: 0 });

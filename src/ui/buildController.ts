@@ -1,7 +1,15 @@
 import type { ReclassDir } from '../world/reclass';
 import { ReclassStroke } from './reclassStroke';
 import { layRun, planRun, type RunPlan, type RunStep } from './autoCrossing';
-import { elbowPath, extendTrail, lineTiles, rampDir, setOffAxis, turnPath } from './dragPath';
+import {
+  elbowPath,
+  extendTrail,
+  lineTiles,
+  rampDir,
+  setOffAxis,
+  settleTrail,
+  turnPath,
+} from './dragPath';
 import { planLine } from '../world/trackPlanner';
 import type { Sprite } from 'pixi.js';
 import type { Input } from '../engine/input';
@@ -556,7 +564,7 @@ export class BuildController {
     const released = inp.buttonReleased.has(0);
     if (!inp.buttons.has(0) && !released) return false;
     if (inMap) this.dragTrail = extendTrail(this.dragTrail, t);
-    const trail = this.dragTrail;
+    const trail = settleTrail(this.dragTrail);
     const plan = planLine(trail, item.cls);
     const pieces: LinePiece[] = plan.ok
       ? plan.pieces.map((p) => ({
