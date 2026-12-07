@@ -131,6 +131,9 @@ requests). Published pages: none yet.
 
 ## Waits on the author
 
+- **2026-12-07 17:11 UTC: Scope runs again** (green on #753's head; #752 was merged by the author
+  13:48). Next run: re-trigger Scope on the waiting pull requests (a develop merge) and merge what
+  needs no render. #305 closed.
 - **The preview server for the scheduled local run:** on 2026-12-06 `preview_start` of the
   `supervisor` configuration was declined with nobody at the machine, so no render check ran.
   The author can allow it for the scheduled task (or be at the machine when it runs).
