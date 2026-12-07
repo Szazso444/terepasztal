@@ -1,5 +1,5 @@
 import { Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
-import type { TrackGraph, TrackPiece } from './track';
+import { isSwitch, type TrackGraph, type TrackPiece } from './track';
 import { isCurveLink } from './trackGeom';
 
 export interface PathSegment {
@@ -60,7 +60,7 @@ export function findPath(
       const piece = track.get(x, y)!;
       let cost = track.segLength(x, y, dir, out);
       if (tollOf) cost *= tollOf(piece, dir);
-      if (piece.kind === 'switch' && isCurveLink(dir, out)) cost += 0.2;
+      if (isSwitch(piece) && isCurveLink(dir, out)) cost += 0.2;
       const nk = key(nx, ny, nin);
       const nd = d + cost;
       if (nd < (dist.get(nk) ?? Infinity)) {
