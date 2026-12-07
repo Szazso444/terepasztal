@@ -59,8 +59,11 @@ Everything else is read-only.
 - Follow `docs/art-direction/README.md`: palette seeds in `src/art/palette.ts`, one upper-left
   light, broad colour clusters, selective contours (`PixelBuf.outline` darkens lower and side rims
   only), ground shadows touching the base, semantic colours brighter than scenery.
-- After changing a generator, re-run `scratchpad/art-sheets.mjs` and check that frame counts and
-  anchors did not move.
+- `npm test` pins every generated frame's key, size and anchor (track frames by key only). A
+  generator changed on purpose re-records the table in the same pull request with
+  `UPDATE_ATLAS_FRAMES=1 npx vitest run src/art/atlasFrames.test.ts`; QA reviews the table's diff.
+  Track frame sizes and anchors, and frames only a shipped `public/assets/<group>` file carries,
+  are still checked by eye with `scratchpad/art-sheets.mjs`.
 - Large outputs stay in the repository: report images by path with a short summary. Asset
   progress that must survive a session goes in `assets/source/base-v1/RESUME.md`.
 - No runtime dependency; image tooling stays in devDependencies or Python.
