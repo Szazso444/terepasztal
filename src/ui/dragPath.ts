@@ -65,6 +65,18 @@ export function setOffAxis(a: Tile, t: Tile): Axis | null {
   return dx >= dy ? 'x' : 'y';
 }
 
+/**
+ * The way a Ramp drag from `a` runs with the cursor on `t`: the dominant axis of the drag, the
+ * x axis on a tie, and null while the cursor is still on `a`.
+ */
+export function rampDir(a: Tile, t: Tile): Dir | null {
+  const dx = t.x - a.x,
+    dy = t.y - a.y;
+  if (!dx && !dy) return null;
+  if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? Dir.E : Dir.W;
+  return dy > 0 ? Dir.S : Dir.N;
+}
+
 /** The two open ends of a curve of class `cls` at `rot`: offsets from its anchor and the edge each opens by. */
 export function curveEnds(cls: TrackClass, rot: number): { dx: number; dy: number; dir: Dir }[] {
   const n = CLASS_N[cls];

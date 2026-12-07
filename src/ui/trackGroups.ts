@@ -24,10 +24,16 @@ export function trackGroupOf(item: TrackItem): TrackClass {
   return rank(other) > rank(item.cls) ? other : item.cls;
 }
 
-const SHAPE_SLOT: Partial<Record<TrackItem['kind'], number>> = { straight: 0, curve: 1, switch: 2 };
+const SHAPE_SLOT: Partial<Record<TrackItem['kind'], number>> = {
+  straight: 0,
+  curve: 1,
+  switch: 2,
+  switch3: 6,
+};
 /**
  * Slot in its type: 0 straight, 1 curve, 2 switch, 3 its own crossing, then its crossings with
- * the smaller lines, Branch Line first (4) and Main Line next (5).
+ * the smaller lines, Branch Line first (4) and Main Line next (5). The three-way switch comes
+ * after them (6), so no existing key moves: it takes the key after the type's last crossing.
  */
 export function trackSlot(item: TrackItem): number {
   const shape = SHAPE_SLOT[item.kind];

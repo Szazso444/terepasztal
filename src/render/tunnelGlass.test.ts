@@ -14,15 +14,22 @@ import { emptyMap } from '../world/mapgen';
 import type { RailBed } from '../world/railProfile';
 import { RegionState } from '../world/regions';
 import { Terrain, type GameMap } from '../world/tiles';
-import { Underground } from '../sim/underground';
+import { FLOOR_LEVELS, RAMP_LENGTH, Underground, rampRise } from '../sim/underground';
 import { TILE_FRAMES } from '../art/tunnelArt';
 import {
+  OVER_ALPHA,
+  UNDER_ALPHA,
+  TunnelGlass,
+  floorOfLevel,
   glassAlpha,
   glassSheet,
   portalOutline,
   roomParts,
   roomWalls,
+  strengthOf,
+  type DugTile,
   type DugView,
+  type GlassHost,
 } from './tunnelGlass';
 import { WorldRenderer } from './worldRenderer';
 
@@ -417,5 +424,115 @@ describe('what stands inside the mountain', () => {
       p = tileToWorld(4, 4);
     expect(s.position.y).toBe(p.y + w.elevationOf(4, 4) - 3);
     expect(s.renderable).toBe(true);
+  });
+});
+
+/** A real store with a straight ramp from floor 0 to floor 1 along row 5, from x = 2. */
+function rampStore(y = 5, x0 = 2) {
+  const u = new Underground(20, 20),
+    tiles: DugTile[] = [];
+  for (let i = 0; i < RAMP_LENGTH; i++) {
+    const level = i === RAMP_LENGTH - 1 ? FLOOR_LEVELS : rampRise(i);
+    u.dig(x0 + i, y, level);
+    tiles.push({ x: x0 + i, y, floor: level });
+  }
+  return { u, tiles };
+}
+const wallsOn = (parts: ReturnType<typeof roomParts>, x: number, y: number) =>
+  frames(parts, x, y).filter(isWall).length;
+
+const NOTHING = dugView([]);
+
+describe('walls and ramps', () => {
+  it('the store reads the ramp the tests build', () => {
+    const { u } = rampStore();
+    expect(u.rampAt(5, 5)?.tiles).toHaveLength(RAMP_LENGTH - 2);
+  });
+  it('no wall between consecutive tiles of a ramp or at its two joins', () => {
+    const { u, tiles } = rampStore(),
+      { sides } = roomWalls(tiles, u);
+    // the only walls across the run are the two far ends; none at a join or inside
+    const across = sides.filter((s) => s.ax === s.bx).map((s) => s.ax);
+    expect(across.sort()).toEqual([1.5, 2 + RAMP_LENGTH - 0.5]);
+    // two long sides along each of the 8 tiles, and the two far ends
+    expect(sides).toHaveLength(2 * RAMP_LENGTH + 2);
+    const parts = roomParts(tiles, u);
+    // the first room has its west end closed, nothing else on its east
+    expect(frames(parts, 2, 5)).not.toContain(TILE_FRAMES.rimE);
+    expect(frames(parts, 8, 5)).not.toContain(TILE_FRAMES.rimE);
+    expect(wallsOn(parts, 5, 5)).toBe(1);
+  });
+  it('a wall stands between two adjacent rooms on different floors with no ramp', () => {
+    const u = new Underground(20, 20);
+    u.dig(4, 4, 0);
+    u.dig(5, 4, FLOOR_LEVELS);
+    const tiles = [
+      { x: 4, y: 4, floor: 0 },
+      { x: 5, y: 4, floor: FLOOR_LEVELS },
+    ];
+    const parts = roomParts(tiles, u);
+    expect(frames(parts, 4, 4)).toContain(TILE_FRAMES.rimE);
+    expect(wallsOn(parts, 5, 4)).toBe(2);
+  });
+  it('a ramp touching a room of a different floor than its end stays walled there', () => {
+    const { u, tiles } = rampStore();
+    u.dig(2, 6, FLOOR_LEVELS);
+    const parts = roomParts([...tiles, { x: 2, y: 6, floor: FLOOR_LEVELS }], u);
+    expect(frames(parts, 2, 5)).toContain(TILE_FRAMES.rimS);
+  });
+});
+
+describe('the strength of each floor against the chosen one', () => {
+  it('counts a ramp tile for the nearer floor, a tie for the lower', () => {
+    expect([0, 1, 2, 3, 4].map(floorOfLevel)).toEqual([0, 0, 0, 1, 1]);
+    expect([5, 6, 7, 8, 12].map(floorOfLevel)).toEqual([1, 1, 2, 2, 3]);
+  });
+  it('is full on the chosen floor, half under it and a quarter over it', () => {
+    expect(strengthOf(FLOOR_LEVELS * 2, 2)).toBe('chosen');
+    expect(strengthOf(FLOOR_LEVELS, 2)).toBe('under');
+    expect(strengthOf(FLOOR_LEVELS * 3, 2)).toBe('over');
+    const tiles = [0, 1, 2].map((f, i) => ({ x: 2 + 4 * i, y: 2, floor: f * FLOOR_LEVELS })),
+      view = {
+        ...NOTHING,
+        floorAt: (x: number, y: number) => tiles.find((t) => t.x === x && t.y === y)?.floor,
+      },
+      parts = roomParts(tiles, view, 1);
+    const floorAlpha = (x: number) =>
+      parts.find((p) => p.x === x && TILE_FRAMES.floor.includes(p.frame))?.alpha;
+    expect(floorAlpha(2)).toBe(UNDER_ALPHA);
+    expect(floorAlpha(6)).toBe(1);
+    // over the chosen floor: outlines only, so no floor and walls at the quarter
+    expect(floorAlpha(10)).toBeUndefined();
+    expect(frames(parts, 10, 2).some(isWall)).toBe(true);
+    for (const p of parts.filter((q) => q.x === 10))
+      expect(p.alpha).toBeLessThanOrEqual(OVER_ALPHA);
+  });
+  it('with no chosen floor, or floor 0 and no ramps on floor 0, nothing changes', () => {
+    const tiles = [{ x: 2, y: 2, floor: 0 }],
+      view = dugView(['2,2']);
+    expect(roomParts(tiles, view, 0)).toEqual(roomParts(tiles, view));
+    expect(roomWalls(tiles, view, 0).sides.every((s) => s.strength === 'chosen')).toBe(true);
+  });
+  it('redraws when the chosen floor changes', () => {
+    const glass = new TunnelGlass({
+      ...sheetRead([]),
+      atlas: ATLAS,
+      under: () => NOTHING,
+      levelPx: () => 10,
+      ground: () => 0,
+      rows: () => allRows(1, 1),
+    } as GlassHost);
+    glass.show(true);
+    glass.update(null);
+    const built = glass.rebuilds;
+    glass.update(null);
+    expect(glass.rebuilds).toBe(built);
+    glass.floor = 2;
+    glass.update(null);
+    expect(glass.rebuilds).toBe(built + 1);
+    glass.floor = 2;
+    glass.update(null);
+    expect(glass.rebuilds).toBe(built + 1);
+    expect(glass.floor).toBe(2);
   });
 });

@@ -318,12 +318,17 @@ export const HU_NAMES = {
     water_tower: {
       name: 'Víztorony',
       flavor:
-        'Tárolt vizet ad a közeli állomásoknak és síneknek. A gőzvonatok felkeresik, mielőtt kifogynának. Szénrakodóval együtt teljes kiszolgálóhely.',
+        'A város raktárából tölti vízzel a kifolyója alá álló gőzmozdonyokat. A közeli állomások is ebből kapnak. Szénrakodóval együtt teljes kiszolgálóhely.',
     },
     fuel_stop: {
       name: 'Szénrakodó',
       flavor:
-        'Tárolt üzemanyagot ad a közeli állomásoknak és síneknek. A fogyó tartalékú vonatok felkeresnek egy elérhető szénrakodót; tegyél mellé víztornyot a teljes gőzös kiszolgáláshoz.',
+        'A város raktárából tölti szénnel a csúszdája alá álló gőzmozdonyokat. A közeli állomások is ebből kapnak. Tegyél mellé víztornyot a teljes gőzös kiszolgáláshoz.',
+    },
+    fuel_pump: {
+      name: 'Üzemanyagkút',
+      flavor:
+        'A város raktárából tölti a dízelmozdonyokat a sín fölé nyúló tömlőn át. A közeli állomások is ebből kapnak.',
     },
     power_line: {
       name: 'Távvezeték',
@@ -354,6 +359,7 @@ export const HU_NAMES = {
     straight: { name: 'Egyenes' },
     curve: { name: 'Ív' },
     switch: { name: 'Váltó' },
+    switch3: { name: 'Háromutas váltó' },
     crossing: { name: 'Keresztezés' },
     bridge: { name: 'Híd' },
   },
@@ -507,6 +513,10 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
     label: 'Kézi javítás ára x',
     hint: 'a vonatos javítás árának többszöröse',
   },
+  landmarkChance: {
+    label: 'Ritka nevezetességek esélye x',
+    hint: '0 = nincs ritka nevezetesség az újonnan generált földön',
+  },
 };
 /** The tuning groups, by the English name `RULE_META` keeps them under. */
 export const HU_RULE_GROUPS: Record<string, string> = {
@@ -543,5 +553,6 @@ export const HU_MIGRATIONS: Record<number, string> = {
   20: 'a közös készlet a kezdő pályaudvarra került; minden raktár megtartja a saját áruját',
   21: 'a hat vonaltípus váltotta fel a sínosztályokat: a széles és a nagysebességű sín Mellékvonal lett, az átmenetek Mellékvonal-egyenesek',
   22: 'a vonatok színkódot kaptak: a régebbi mentések minden vonata az első színt kapja',
-  27: 'a sínek élettel indulnak: minden elem teljes épségű, a kopásról szóló figyelmeztetések még nem jelentek meg',
+  28: 'a fa többé nem mozdonyüzemanyag: a fával fűtött gőzmozdonyok ezentúl szénnel mennek, a tartályukban ugyanannyi energiával',
+  29: 'a sínek élettel indulnak: minden elem teljes épségű, a kopásról szóló figyelmeztetések még nem jelentek meg',
 };

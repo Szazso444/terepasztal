@@ -1,7 +1,7 @@
 import type { ReclassDir } from '../world/reclass';
 import { ReclassStroke } from './reclassStroke';
 import { layRun, planRun, type RunPlan, type RunStep } from './autoCrossing';
-import { elbowPath, lineTiles, setOffAxis, turnPath } from './dragPath';
+import { elbowPath, lineTiles, rampDir, setOffAxis, turnPath } from './dragPath';
 import type { Sprite } from 'pixi.js';
 import type { Input } from '../engine/input';
 import { itemKey, footprintOf, isUnitKind, type TrackItem } from '../world/track';
@@ -24,10 +24,12 @@ import type { Editor } from '../editor/editor';
 import type { Terrain } from '../world/tiles';
 import { structureFrame } from '../art/frames';
 import { HALF_H } from '../engine/iso';
+import type { LandmarkItem } from '../sim/landmarks';
+import { pickAt } from './selectPick';
 import { rules } from '../sim/rules';
 import { HarvestCells, harvestBreakdown, weeklyOutput } from '../sim/stations';
 import type { Season } from '../sim/weather';
-import { nextToolRotation, stationGhostFrame, toolRotations } from './toolRotation';
+import { facingRotation, nextToolRotation, stationGhostFrame, toolRotations } from './toolRotation';
 import { pieceName } from './trackGroups';
 import { placingTip, yieldLabel } from './placingTooltip';
 import type { TipDoc } from './tooltipDoc';
@@ -134,6 +136,10 @@ export class BuildController {
   onSelectBuilding: ((b: Building | null) => void) | null = null;
   selectedDecor: Decor | null = null;
   onSelectDecor: ((d: Decor | null) => void) | null = null;
+  /** the game's rare landmarks, which the Select tool picks after the rest (#548) */
+  landmarks: { at(x: number, y: number): LandmarkItem | undefined } | null = null;
+  selectedLandmark: LandmarkItem | null = null;
+  onSelectLandmark: ((l: LandmarkItem | null) => void) | null = null;
   /** a town station was just placed: the game asks for its name */
   onTownPlaced: ((s: Station) => void) | null = null;
   /** set in editor mode */
@@ -178,6 +184,9 @@ export class BuildController {
   /** the Drill's floor, 0 to `MAX_FLOOR`: a tool setting, not saved ([ lowers, ] raises) */
   drillFloor = 0;
   onDrillFloor: ((floor: number) => void) | null = null;
+  /** the Drill digs a ramp instead of rooms: a tool setting, not saved, off when the Drill is chosen */
+  rampMode = false;
+  onRampMode: ((on: boolean) => void) | null = null;
   private digAge = 0;
   private digStatus = '';
   /** the counted tiles of the label's breakdown, kept from frame to frame */
@@ -206,6 +215,7 @@ export class BuildController {
     this.dragStart = null;
     this.groundSeen = '';
     this.digSeen = '';
+    if (t.kind === 'drill' && this.rampMode) this.setRampMode(false);
     this.followDrill(t);
     this.clearGhost();
     this.dropPlacing();
@@ -220,6 +230,17 @@ export class BuildController {
     this.drillFloor = f;
     this.digSeen = '';
     this.onDrillFloor?.(f);
+  }
+
+  /** Switch the Drill between rooms and ramps. */
+  setRampMode(on: boolean) {
+    if (on === this.rampMode) return;
+    this.rampMode = on;
+    this.dragStart = null;
+    this.digSeen = '';
+    this.endDigLook();
+    this.status('');
+    this.onRampMode?.(on);
   }
 
   /** The Drill goes on with its tool and off with any tool it does not stay on for. */
@@ -286,7 +307,9 @@ export class BuildController {
     // (once a held track drag has set off, R turns the run instead: `updateTrackTool`)
     const turningDrag =
       this.tool.kind === 'track' && this.dragStart && this.dragAxis && inp.buttons.has(0);
-    if (inp.wasPressed('KeyR') && this.turns() && !turningDrag)
+    // a fuel building turns among the sides that face track (`updateDecorTool`)
+    const facing = this.tool.kind === 'decor' && decorDef(this.tool.defId).facesTrack;
+    if (inp.wasPressed('KeyR') && this.turns() && !turningDrag && !facing)
       this.rot = nextToolRotation(this.tool, this.rot);
     if (this.tool.kind === 'drill') {
       if (inp.wasPressed('BracketLeft')) this.stepDrillFloor(-1);
@@ -701,7 +724,13 @@ export class BuildController {
     }
     const def = decorDef(tool.defId);
     this.showReach(t, def.power ? 2 : (def.radius ?? 0));
-    const check = this.builder.checkDecor(t.x, t.y, tool.defId);
+    if (def.facesTrack)
+      this.rot = facingRotation(
+        this.builder.trackFacingRots(t.x, t.y),
+        this.rot,
+        this.input.wasPressed('KeyR'),
+      );
+    const check = this.builder.checkDecor(t.x, t.y, tool.defId, this.rot);
     this.placement = { check, at: t };
     const g = this.ensureGhost(structureFrame(this.world.atlas, `structures/${def.id}`, this.rot));
     this.placeGhostAt(g, t.x, t.y, check.ok);
@@ -965,6 +994,10 @@ export class BuildController {
       this.dragStart = inMap ? { x: t.x, y: t.y } : null;
       this.dragAxis = null;
     }
+    if (this.rampMode) {
+      this.updateRamp(t, inMap);
+      return;
+    }
     if (this.dragStart && inp.buttons.has(0)) {
       this.lookAtDig(this.digPath(this.dragStart, t));
       return;
@@ -985,6 +1018,42 @@ export class BuildController {
       return;
     }
     this.lookAtDig([t]);
+  }
+
+  /**
+   * The Drill's Ramp mode: press on a room tile and drag along the way the ramp runs (the dominant
+   * axis of the drag, `rampDir`); it goes up a floor, or down one with Shift held. The ghost shows
+   * `Builder.checkRamp`'s run and the release hands it to `Builder.ramp`.
+   */
+  private updateRamp(t: Tile, inMap: boolean) {
+    const inp = this.input,
+      from = this.dragStart;
+    const dir = from ? rampDir(from, this.roadEnd(t)) : null,
+      rise = inp.keys.has('ShiftLeft') || inp.keys.has('ShiftRight') ? -1 : 1;
+    if (from && dir !== null && inp.buttons.has(0)) {
+      const seen = `ramp ${from.x},${from.y} ${dir} ${rise}`;
+      if (seen !== this.digSeen || ++this.digAge >= GROUND_LOOK_FRAMES) {
+        this.digSeen = seen;
+        this.digAge = 0;
+        const plan = this.builder.checkRamp(from, dir, rise);
+        this.judgeDig(plan);
+        this.showGhosts(this.digMarks, true);
+        for (const [i, m] of this.digMarks.entries()) this.lineGhosts[i].tint = m.tint ?? 0xffffff;
+        this.world.setGlass(true, [...plan.dig, ...plan.cut]);
+      } else for (let i = 0; i < this.digMarks.length; i++) this.lineGhosts[i].visible = true;
+      this.status(this.digStatus);
+      return;
+    }
+    if (from && inp.buttonReleased.has(0)) {
+      this.dragStart = null;
+      this.endDigLook();
+      if (dir !== null) this.act(() => this.builder.ramp(from, dir, rise));
+      return;
+    }
+    // the button is up, or still on the first tile: nothing to show
+    if (!inp.buttons.has(0)) this.dragStart = null;
+    this.endDigLook();
+    this.status(inMap && !this.dragStart ? STR.toolbar.drillRampHint : '');
   }
 
   /** The drag from `a` with the cursor on `t`: its axis is set as a track run's is. */
@@ -1303,12 +1372,11 @@ export class BuildController {
     this.status('');
     for (const c of this.input.clicks) {
       if (c.button === 0 && inMap) {
-        const st = this.builder.stationAt(t.x, t.y);
-        const bld = st ? null : (this.builder.buildingAt(t.x, t.y) ?? null);
-        const dec = st || bld ? null : (this.builder.decorAt(t.x, t.y) ?? null);
-        this.select(st ?? null);
-        this.selectBuilding(bld);
-        this.selectDecor(dec);
+        const pick = pickAt(this.builder, this.landmarks, t.x, t.y);
+        this.select(pick.station);
+        this.selectBuilding(pick.building);
+        this.selectDecor(pick.decor);
+        this.selectLandmark(pick.landmark);
       }
     }
   }
@@ -1316,6 +1384,11 @@ export class BuildController {
     if (this.selectedBuilding === b) return;
     this.selectedBuilding = b;
     this.onSelectBuilding?.(b);
+  }
+  selectLandmark(l: LandmarkItem | null) {
+    if (this.selectedLandmark === l) return;
+    this.selectedLandmark = l;
+    this.onSelectLandmark?.(l);
   }
   selectDecor(d: Decor | null) {
     if (this.selectedDecor === d) return;

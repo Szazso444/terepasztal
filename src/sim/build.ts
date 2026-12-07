@@ -1,4 +1,4 @@
-import { DIRS, DIR_DX, DIR_DY, tileToWorld, type Dir } from '../engine/iso';
+import { DIRS, DIR_DX, DIR_DY, Dir, rotateDir, tileToWorld } from '../engine/iso';
 import { Terrain, TERRAIN_NAMES, inBounds, terrainAt, type GameMap } from '../world/tiles';
 import { NO_LEVEL, levelAt, tileLevels } from '../world/elevation';
 import { reshape, type Reshape } from '../world/reshape';
@@ -42,6 +42,7 @@ import { ageOfLevel, levelCap } from './levels';
 import { ageDef, LAST_AGE } from './ages';
 import type { Economy } from './economy';
 import { scaleCost, type ResourceStore, type StoreRegistry } from './stores';
+import type { LandmarkEffects } from './landmarks';
 import {
   buildingDef,
   buildingLevel,
@@ -288,6 +289,12 @@ export class Builder {
    * relaid and which way it moved them
    */
   onReclassed: ((tiles: { x: number; y: number }[], dir: ReclassDir) => void) | null = null;
+
+  /**
+   * What restored landmarks add to the stations in their reach (the game's `LandmarkRegistry`):
+   * loading speed and visitors, read by `refreshStationBoosts`. None until the game sets it.
+   */
+  landmarks: LandmarkEffects | null = null;
 
   constructor(
     readonly map: GameMap,
@@ -708,44 +715,127 @@ export class Builder {
   }
 
   /**
-   * Services can serve a platform or the rail directly within their advertised radius. A stop
-   * stands on the surface, so its radius reaches no rail inside (`gateTrack`).
+   * What a tile hands out. A decor serves a platform or the rail directly within its advertised
+   * radius, each its own (`fuel` is coal, `liquidFuel`, `water`); a depot or a warehouse is universal.
+   * A stop stands on the surface, so its radius reaches no rail inside (`gateTrack`).
    */
   serviceAt(x: number, y: number) {
-    let fuel = false,
+    let coal = false,
+      liquid = false,
       water = false;
     const rail = this.gateTrack({ x, y });
     for (const d of this.decor.values()) {
       const def = decorDef(d.id);
       if (!rail || Math.max(Math.abs(x - d.x), Math.abs(y - d.y)) > (def.radius ?? 0)) continue;
-      fuel ||= !!def.fuel;
+      coal ||= !!def.fuel;
+      liquid ||= !!def.liquidFuel;
       water ||= !!def.water;
     }
     for (const st of this.stations)
       if (!st.def.stockpile && this.platformTiles(st).some((p) => p.x === x && p.y === y)) {
-        fuel ||= st.refuelsFuel;
+        coal ||= st.refuelsCoal;
+        liquid ||= st.refuelsLiquid;
         water ||= st.refuelsWater;
       }
-    return { fuel, water };
+    return { fuel: coal || liquid, coal, liquid, water };
   }
+  /**
+   * The rotations of a building at (x, y) whose front touches track on the surface: those a
+   * `facesTrack` decor may stand in.
+   */
+  trackFacingRots(x: number, y: number): number[] {
+    return [0, 1, 2, 3].filter((rot) => {
+      const f = facedTile(x, y, rot);
+      // rail inside the mountain is no front: the building stands on the surface
+      return !!this.gateTrack(f) && this.track.railOn(f.x, f.y);
+    });
+  }
+  /**
+   * The track tiles a train leaves its route for to reach a decor's service: the tile a
+   * `facesTrack` decor's front faces. One that faces no track (it was placed before buildings had
+   * to, or the track went) still serves every track tile in its radius.
+   */
+  private serviceTilesOf(d: Decor): { x: number; y: number }[] {
+    const def = decorDef(d.id);
+    const f = facedTile(d.x, d.y, d.rot);
+    if (def.facesTrack && this.gateTrack(f) && this.track.railOn(f.x, f.y)) return [f];
+    const r = def.radius ?? 0;
+    const out: { x: number; y: number }[] = [];
+    for (let y = d.y - r; y <= d.y + r; y++)
+      for (let x = d.x - r; x <= d.x + r; x++) if (this.gateTrack({ x, y })) out.push({ x, y });
+    return out;
+  }
+  /**
+   * Every track tile some service reaches, with what it offers there: `serviceAt` for each of them,
+   * worked out in one pass over the decor and the stations rather than one `serviceAt` scan of both
+   * per tile (the trains ask for the list every few seconds, all on the same step).
+   */
   serviceTiles() {
-    const keys = new Set<number>();
+    type Offer = {
+      coal: boolean;
+      liquid: boolean;
+      water: boolean;
+      faced: boolean;
+      listed: boolean;
+    };
+    const found = new Map<number, Offer>();
+    const at = (key: number) => {
+      let o = found.get(key);
+      if (!o)
+        found.set(
+          key,
+          (o = { coal: false, liquid: false, water: false, faced: false, listed: false }),
+        );
+      return o;
+    };
     for (const d of this.decor.values()) {
       const def = decorDef(d.id);
-      if (!def.fuel && !def.water) continue;
+      if (!def.fuel && !def.liquidFuel && !def.water) continue;
+      // what a tile hands out is every building whose radius covers it (`serviceAt`) ...
       const r = def.radius ?? 0;
       for (let y = d.y - r; y <= d.y + r; y++)
         for (let x = d.x - r; x <= d.x + r; x++)
-          if (this.gateTrack({ x, y })) keys.add(this.key(x, y));
+          if (this.gateTrack({ x, y })) {
+            const o = at(this.key(x, y));
+            o.coal ||= !!def.fuel;
+            o.liquid ||= !!def.liquidFuel;
+            o.water ||= !!def.water;
+          }
+      // ... but a train heads only for the tiles the building serves: its faced tile when it has one
+      const tiles = this.serviceTilesOf(d);
+      for (const p of tiles) at(this.key(p.x, p.y)).listed = true;
+      if (def.facesTrack && tiles.length === 1) at(this.key(tiles[0].x, tiles[0].y)).faced = true;
     }
     for (const s of this.stations)
       if (!s.def.stockpile && (s.refuelsFuel || s.refuelsWater))
-        for (const p of this.platformTiles(s)) keys.add(this.key(p.x, p.y));
-    return [...keys].map((k) => {
-      const x = k % this.map.w,
-        y = Math.floor(k / this.map.w);
-      return { x, y, ...this.serviceAt(x, y) };
-    });
+        for (const p of this.platformTiles(s)) {
+          const o = at(this.key(p.x, p.y));
+          o.coal ||= s.refuelsCoal;
+          o.liquid ||= s.refuelsLiquid;
+          o.water ||= s.refuelsWater;
+          o.listed = true;
+        }
+    const out: {
+      x: number;
+      y: number;
+      faced: boolean;
+      fuel: boolean;
+      coal: boolean;
+      liquid: boolean;
+      water: boolean;
+    }[] = [];
+    for (const [k, o] of found)
+      if (o.listed)
+        out.push({
+          x: k % this.map.w,
+          y: Math.floor(k / this.map.w),
+          faced: o.faced,
+          fuel: o.coal || o.liquid,
+          coal: o.coal,
+          liquid: o.liquid,
+          water: o.water,
+        });
+    return out;
   }
   // ------------------------------------------------------------------ track
   private checkTrackTile(
@@ -758,6 +848,8 @@ export class Builder {
   ): string | null {
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return STR.build.locked;
+    // a landmark's tiles hold no track, not even a clear member of a curve
+    if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     const t = terrainAt(this.map, x, y);
     // no track on a glacier, of any kind: the one ground it never crosses
     if (t === Terrain.Ice) return STR.build.nothingOn.ice;
@@ -1038,6 +1130,13 @@ export class Builder {
     });
     const locked = plan.changes.map(itemAge).find((age) => this.lineLocked(age));
     if (locked !== undefined) return refused(STR.build.tierLocked(locked));
+    // a piece of another line may cover other tiles than the one it replaces
+    if (
+      plan.changes.some((c) =>
+        footprintOf(c.x, c.y, c.kind, c.rot, c.cls).some((t) => this.landmarks?.occupies(t.x, t.y)),
+      )
+    )
+      return refused(STR.build.landmark);
     const crossing = this.reclassCrossing(plan.changes);
     if (crossing) return refused(crossing);
     const cost: Cost = {};
@@ -1266,6 +1365,7 @@ export class Builder {
     );
     b.free = this.free;
     b.groundCheck = this.groundCheck;
+    b.landmarks = this.landmarks;
     b.insideMode = this.insideMode;
     b.stations.push(...this.stations);
     for (const [k, d] of this.decor) b.decor.set(k, d);
@@ -1283,6 +1383,8 @@ export class Builder {
     for (const { x: tx, y: ty } of stationFootprint(defId, x, y, rot)) {
       if (!inBounds(this.map, tx, ty)) return { ok: false, cost: {}, reason: STR.build.offMap };
       if (!this.unlocked(tx, ty)) return { ok: false, cost: {}, reason: STR.build.locked };
+      if (this.landmarks?.occupies(tx, ty))
+        return { ok: false, cost: {}, reason: STR.build.landmark };
       const drilled = this.railsOnly(tx, ty);
       if (drilled) return { ok: false, cost: {}, reason: drilled };
       const bad = unbuildable(terrainAt(this.map, tx, ty));
@@ -1464,6 +1566,7 @@ export class Builder {
     const def = decorDef(defId);
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return STR.build.locked;
+    if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     if (this.decorAt(x, y) || this.buildingAt(x, y)) return STR.build.occupied;
     if (onRails(defId)) {
       if (!this.track.railOn(x, y)) return STR.build.needTrackHere;
@@ -1484,8 +1587,15 @@ export class Builder {
     }
     return null;
   }
-  checkDecor(x: number, y: number, defId: string): PlacementCheck {
-    const reason = this.canPlaceDecor(x, y, defId);
+  /** Why a `facesTrack` decor cannot stand here: no track beside it, or `rot` turned from it. */
+  private facingProblem(x: number, y: number, defId: string, rot?: number): string | null {
+    if (!decorDef(defId).facesTrack) return null;
+    const rots = this.trackFacingRots(x, y);
+    if (!rots.length) return STR.build.needTrack;
+    return rot === undefined || rots.includes(wrapRotation(rot)) ? null : STR.build.facesTrack;
+  }
+  checkDecor(x: number, y: number, defId: string, rot?: number): PlacementCheck {
+    const reason = this.canPlaceDecor(x, y, defId) ?? this.facingProblem(x, y, defId, rot);
     if (reason) return { ok: false, cost: {}, reason };
     return this.affordable(this.priced(decorDef(defId).cost, this.kindMul(defId)), x, y);
   }
@@ -1494,7 +1604,7 @@ export class Builder {
    * roads, free (`connectPlace`).
    */
   placeDecor(x: number, y: number, defId: string, rot: number): Decor | null {
-    const c = this.checkDecor(x, y, defId);
+    const c = this.checkDecor(x, y, defId, rot);
     if (!c.ok || !this.pay(c, x, y)) return null;
     const d = this.addDecor(x, y, defId, rot);
     this.connectPlace(decorPlace(d));
@@ -1527,13 +1637,14 @@ export class Builder {
     sfx('build.remove');
     return true;
   }
-  /** Water towers and coaling stages within their radius mark stations as supplied; towers also boost loading. */
+  /** Water towers, coaling stages and Fuel Pumps within their radius mark stations as supplied; towers also boost loading. */
   refreshStationBoosts() {
     for (const s of this.stations) {
       let boost = 0;
       let count = 0;
       s.waterSupply = false;
-      s.fuelSupply = false;
+      s.coalSupply = false;
+      s.liquidSupply = false;
       for (const d of this.decor.values()) {
         const def = decorDef(d.id);
         if (!def.radius) continue;
@@ -1543,9 +1654,12 @@ export class Builder {
           count++;
         }
         if (def.water) s.waterSupply = true;
-        if (def.fuel) s.fuelSupply = true;
+        if (def.fuel) s.coalSupply = true;
+        if (def.liquidFuel) s.liquidSupply = true;
       }
-      s.loadBoost = 1 + boost;
+      // a restored landmark's boost comes on top of the decor's limit of two
+      s.loadBoost = 1 + boost + (this.landmarks?.boostAt(s) ?? 0);
+      s.visitorsPerDay = this.landmarks?.visitorsAt(s, this.stations) ?? 0;
     }
   }
 
@@ -1569,6 +1683,8 @@ export class Builder {
     for (const t of tiles) {
       if (!inBounds(this.map, t.x, t.y)) return { ok: false, cost: {}, reason: STR.build.offMap };
       if (!this.unlocked(t.x, t.y)) return { ok: false, cost: {}, reason: STR.build.locked };
+      if (this.landmarks?.occupies(t.x, t.y))
+        return { ok: false, cost: {}, reason: STR.build.landmark };
     }
     if (!this.free && def.tier > this.economy.tier)
       return { ok: false, cost: {}, reason: STR.build.tierLocked(def.tier) };
@@ -2045,6 +2161,7 @@ export class Builder {
   private roadRules(x: number, y: number, roads = this.roads): string | null {
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return STR.build.locked;
+    if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     if (roads.has(x, y)) return STR.build.roadHere;
     const drilled = this.railsOnly(x, y);
     if (drilled) return drilled;
@@ -2346,6 +2463,11 @@ export function stationPlace(s: Station): PlaceAt {
 /** A works or a bridge platform where it stands (a platform has no door: `hasDoors`). */
 export function buildingPlace(b: Building): PlaceAt {
   return { def: buildingDef(b.id), x: b.x, y: b.y, rot: b.rot ?? 0 };
+}
+/** The tile a building's front faces, turned to `rot`: S, W, N or E of it at 0 to 3. */
+export function facedTile(x: number, y: number, rot: number): { x: number; y: number } {
+  const side = rotateDir(Dir.S, wrapRotation(rot));
+  return { x: x + DIR_DX[side], y: y + DIR_DY[side] };
 }
 /** Decor where it stands (only a house or a service stop has a door: `hasDoors`). */
 export function decorPlace(d: Decor): PlaceAt {
