@@ -1,9 +1,8 @@
 import { content, dataName, type StationDef, type Cost } from '../data/content';
 import { LANGUAGE } from '../strings';
 import type { LevelStation } from '../world/level';
-import { weekSeconds } from './rules';
 import { Terrain, inBounds, terrainAt, type GameMap } from '../world/tiles';
-import { rules, type Rules } from './rules';
+import { rules, daySeconds, weekSeconds, type Rules } from './rules';
 import { productionMul as seasonProductionMul, type Season } from './weather';
 import { biomeAt, biomeDef } from './biomes';
 import { cargoDef } from './cargo';
@@ -193,7 +192,8 @@ export function harvests(want: HarvestTerrain, t: Terrain): boolean {
     case 'forest':
       return t === Terrain.Forest;
     case 'rock':
-      return t === Terrain.Rock || t === Terrain.Hill;
+      // a quarry or a mine counts the raised heart of a rock field too; glacier ice never
+      return t === Terrain.Rock || t === Terrain.Hill || t === Terrain.Mountain;
     case 'sand':
       return t === Terrain.Sand;
     default:
@@ -385,6 +385,11 @@ export class Station {
   waterSupply = false;
   /** Residents within the passenger catchment, updated by the game. */
   passengerPopulation = 0;
+  /**
+   * Visitors a day that restored landmarks in reach bring (`LandmarkRegistry.visitorsAt`, set by
+   * `Builder.refreshStationBoosts`): added to the output after the population cap and the season's and biome's multiplier (`tick`).
+   */
+  visitorsPerDay = 0;
   /** a coaling stage stands within reach (steam engines refuel from a store) */
   coalSupply = false;
   /** a Fuel Pump stands within reach (diesel engines refuel from a store) */
@@ -661,7 +666,10 @@ export class Station {
     const produced = this.producedCargo();
     if (!produced.length) return;
     const perType =
-      ((this.productionPerWeek * this.productionMul) / weekSeconds() / produced.length) * gameDt;
+      (((this.productionPerWeek * this.productionMul) / weekSeconds() +
+        this.visitorsPerDay / daySeconds()) /
+        produced.length) *
+      gameDt;
     if (this.outlet) {
       for (const c of produced) this.outlet.add(c, perType);
       return;

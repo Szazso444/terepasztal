@@ -95,8 +95,11 @@ runtime dependency is a decision to raise with the author, not a detail.
 seeds in `src/art/palette.ts`, one upper-left light, broad colour clusters rather than per-pixel
 noise, selective contours (`PixelBuf.outline` darkens lower and side rims only) and ground
 shadows that touch each object's base. Semantic colours stay brighter than any scenery colour.
-Changing a generator means re-running `scratchpad/art-sheets.mjs` and checking frame counts and
-anchors did not move.
+`npm test` pins every generated frame's key, size and anchor (track frames by key only):
+a generator changed on purpose re-records the table in the same pull request with
+`UPDATE_ATLAS_FRAMES=1 npx vitest run src/art/atlasFrames.test.ts`, and QA reviews the table's
+diff. Track frame sizes and anchors, and frames that only a shipped `public/assets/<group>` file
+carries, are still checked by eye with `scratchpad/art-sheets.mjs`.
 
 **Music is files, effects are synthesized.** Music is a track set per age.
 `src/engine/musicPlaylist.ts` lists every file by path: `AGE_MUSIC` has a set for each of the six
@@ -119,10 +122,12 @@ top-level field to `KNOWN_SAVE_KEYS`. `src/sim/save.test.ts` fails if a version 
 step only knows the shape it upgrades from, and only ever fills in defaults — it never assumes a
 field a later version introduced. Unknown fields are carried through untouched, on purpose.
 
-**Changing map generation invalidates every existing seed.** `src/world/mapgen.test.ts` holds
-golden hashes of the terrain, biome and variant planes. A failure there is a question, not a
-number to update: re-bless it only when the change to generation was the point, and only with the
-author's agreement.
+**Chunks already generated in a save never change.** Each save stores every chunk it has
+generated (`src/world/chunks.ts`), so a change to map generation or the environment reaches only
+chunks generated after it. A new stored plane joins under a bump of `CHUNK_VERSION`; a chunk of an
+older version decodes with that plane empty. The goldens in `src/world/mapgen.test.ts` still pin
+generation: a failure there is a question, not a number to update. Re-bless it only when the
+change to generation was the point, and only with the author's agreement.
 
 **Atlas frame keys are global and their prefix is not always the group.** A group is a file pair
 (`public/assets/<group>.png` + `.json`) that overrides `src/art`'s generator for that group. The
