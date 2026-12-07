@@ -535,6 +535,15 @@ export const HU: Strings = {
     runPieces: (n: number, kind: string) => `${n} x ${kind}`,
     runCurves: (n: number) => `+${n} ív`,
     dragTurn: 'R: fordulás a másik saroknál',
+    lineTotal: (pieces: string, total: string) => `${pieces}: ${total}`,
+    lineEscape: 'Esc: a vonal elvetése',
+    lineRefused: {
+      empty: 'Nincs lefektethető vonal',
+      notAdjacent: 'A vonalnak csempéről csempére kell haladnia',
+      revisit: 'A vonal nem metszheti önmagát',
+      noCurves: 'Ennek a sínnek nincs íve: fektesd egyenesen',
+      tooTight: 'Túl szűk a kanyar ehhez a sínhez: haladj egy kicsit tovább egyenesen',
+    },
   },
   toolbar: {
     track: 'Sín',

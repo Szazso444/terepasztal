@@ -141,3 +141,34 @@ export function turnPath(a: Tile, b: Tile, first: Axis, cls: TrackClass): RunTil
   }
   return lineTiles(a, b);
 }
+
+/**
+ * The waypoints of a drag, grown to the tile the cursor is on now. The cursor stepping back onto
+ * a tile the trail holds retracts the trail to it (a line is not folded back on itself); a cursor
+ * that jumped several tiles between frames is walked there one edge step at a time, straight on
+ * along the heading it had while that gets closer, else along the other axis. Every tile touches
+ * the one before it by a side, the form `planLine` takes, and none comes twice.
+ */
+export function extendTrail(trail: readonly Tile[], to: Tile): Tile[] {
+  if (trail.length === 0) return [{ x: to.x, y: to.y }];
+  const seen = trail.findIndex((t) => t.x === to.x && t.y === to.y);
+  if (seen >= 0) return trail.slice(0, seen + 1).map((t) => ({ ...t }));
+  const out = trail.map((t) => ({ ...t }));
+  let at = out[out.length - 1];
+  let heading: Axis | null = null;
+  if (out.length > 1) heading = out[out.length - 2].x !== at.x ? 'x' : 'y';
+  while (at.x !== to.x || at.y !== to.y) {
+    const rx = to.x - at.x,
+      ry = to.y - at.y;
+    const along = heading ?? (Math.abs(rx) >= Math.abs(ry) ? 'x' : 'y');
+    const left = (a: Axis) => (a === 'x' ? rx : ry);
+    const step: Axis = left(along) !== 0 ? along : along === 'x' ? 'y' : 'x';
+    const next = { ...at, [step]: at[step] + Math.sign(left(step)) };
+    // the cursor left a loop around the trail: the walk ends where it would cross it
+    if (out.some((t) => t.x === next.x && t.y === next.y)) break;
+    out.push(next);
+    at = next;
+    heading = step;
+  }
+  return out;
+}
