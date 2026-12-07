@@ -13,6 +13,7 @@
 //   PERF_TICKS   timed ticks per case (default 600, after as many warm-up ticks)
 //   PERF_ONLY    `sim` to skip the Signals.ahead and findPath tables
 //   PERF_OUT     write every table as JSON to this path
+//   PERF_PHASES  `1` to time the fleet's sub-phases per tick and list them for the slowest ticks
 //   PERF_PROF    write a V8 CPU profile of the timed ticks (of the last case) to this path
 
 import { it } from 'vitest';
@@ -24,6 +25,10 @@ import { Dir } from '../../src/engine/iso';
 import { findPath } from '../../src/world/pathfinding';
 import { simWorld, line, station } from '../../src/testing/simWorld';
 import { SimStep } from '../../src/sim/step';
+import { Fleet } from '../../src/sim/fleet';
+import { Builder } from '../../src/sim/build';
+import { Traffic } from '../../src/sim/traffic';
+import { Train } from '../../src/sim/trains';
 import { SIM_STEP } from '../../src/sim/time';
 
 const out = {};
@@ -138,6 +143,45 @@ function selected() {
   return CASES.filter((c) => ids.includes(c.id));
 }
 
+/**
+ * Per-tick time of the fleet's sub-phases (PERF_PHASES=1): the named methods are wrapped, and each
+ * call's time is added to the current tick's slot. Nested phases (Train.tick inside Fleet.tick) are
+ * inclusive, so read them as "time inside this method", not as a partition.
+ */
+const phaseTimes = {};
+const phaseCalls = {};
+function wrapPhases() {
+  const wrap = (proto, name, label) => {
+    const orig = proto[name];
+    proto[name] = function (...a) {
+      const t0 = performance.now();
+      try {
+        return orig.apply(this, a);
+      } finally {
+        phaseTimes[label] = (phaseTimes[label] ?? 0) + performance.now() - t0;
+        phaseCalls[label] = (phaseCalls[label] ?? 0) + 1;
+      }
+    };
+  };
+  for (const n of [
+    'rebuildOccupancy',
+    'rebuildReservations',
+    'makeWay',
+    'gridBegin',
+    'keepJamNotes',
+  ])
+    wrap(Fleet.prototype, n, `fleet.${n}`);
+  wrap(Builder.prototype, 'serviceTiles', 'builder.serviceTiles');
+  for (const n of ['assign', 'observe']) wrap(Traffic.prototype, n, `traffic.${n}`);
+  // every Train method, so the slowest ticks show which part of a train's tick they were in
+  for (const n of Object.getOwnPropertyNames(Train.prototype)) {
+    const d = Object.getOwnPropertyDescriptor(Train.prototype, n);
+    if (n !== 'constructor' && typeof d.value === 'function')
+      wrap(Train.prototype, n, `train.${n}`);
+  }
+}
+if (env.PERF_PHASES) wrapPhases();
+
 /** Build a case's world; returns one tick of it and what the table reports. */
 function setUp(c) {
   if (c.map < c.route + 20 || c.map < 10 + 4 * c.trains)
@@ -200,6 +244,7 @@ it('SimStep.run: ms per tick against trains and route length', async () => {
     for (let i = 0; i < TICKS; i++) s.tick();
     collect();
     const samples = [];
+    const slow = [];
     const prof = env.PERF_PROF ? new Session() : null;
     if (prof) {
       prof.connect();
@@ -208,14 +253,40 @@ it('SimStep.run: ms per tick against trains and route length', async () => {
       await prof.post('Profiler.start');
     }
     for (let i = 0; i < TICKS; i++) {
+      for (const k in phaseTimes) phaseTimes[k] = phaseCalls[k] = 0;
       const t0 = performance.now();
       s.tick();
-      samples.push(performance.now() - t0);
+      const dt = performance.now() - t0;
+      samples.push(dt);
+      if (env.PERF_PHASES)
+        slow.push({ tick: i, ms: dt, departures: phaseCalls['train.depart'] ?? 0, ...phaseTimes });
     }
     if (prof) {
       const { profile } = await prof.post('Profiler.stop');
       writeFileSync(env.PERF_PROF, JSON.stringify(profile));
       prof.disconnect();
+    }
+    if (env.PERF_PHASES) {
+      const dep = slow.filter((r) => r.departures > 0);
+      const trains = dep.reduce((a, r) => a + r.departures, 0);
+      const ms = dep.reduce((a, r) => a + r['train.depart'], 0);
+      console.log(
+        `${c.id}: ${trains} departures on ${dep.length} ticks (most on one tick: ` +
+          `${Math.max(0, ...dep.map((r) => r.departures))}), ${(ms / Math.max(1, trains)).toFixed(2)} ms each`,
+      );
+      const top = slow
+        .sort((a, b) => b.ms - a.ms)
+        .slice(0, 8)
+        // only the phases that took at least 1 ms in a tick, to keep the table readable
+        .map((r) =>
+          Object.fromEntries(
+            Object.entries(r).filter(([k, v]) => v >= 1 || k === 'tick' || k === 'departures'),
+          ),
+        );
+      console.log(`${c.id}: the slowest ticks and the time inside each phase (ms)`);
+      console.table(
+        top.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, +v.toFixed(2)]))),
+      );
     }
     samples.sort((a, b) => a - b);
     const mean = samples.reduce((a, b) => a + b, 0) / samples.length;

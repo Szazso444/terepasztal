@@ -720,24 +720,41 @@ export class Builder {
       }
     return { fuel, water };
   }
+  /**
+   * Every track tile some service reaches, with what it offers there: `serviceAt` for each of them,
+   * worked out in one pass over the decor and the stations rather than one `serviceAt` scan of both
+   * per tile (the trains ask for the list every few seconds, all on the same step).
+   */
   serviceTiles() {
-    const keys = new Set<number>();
+    const found = new Map<number, { fuel: boolean; water: boolean }>();
+    const at = (key: number) => {
+      let o = found.get(key);
+      if (!o) found.set(key, (o = { fuel: false, water: false }));
+      return o;
+    };
     for (const d of this.decor.values()) {
       const def = decorDef(d.id);
       if (!def.fuel && !def.water) continue;
       const r = def.radius ?? 0;
       for (let y = d.y - r; y <= d.y + r; y++)
         for (let x = d.x - r; x <= d.x + r; x++)
-          if (this.gateTrack({ x, y })) keys.add(this.key(x, y));
+          if (this.gateTrack({ x, y })) {
+            const o = at(this.key(x, y));
+            o.fuel ||= !!def.fuel;
+            o.water ||= !!def.water;
+          }
     }
     for (const s of this.stations)
       if (!s.def.stockpile && (s.refuelsFuel || s.refuelsWater))
-        for (const p of this.platformTiles(s)) keys.add(this.key(p.x, p.y));
-    return [...keys].map((k) => {
-      const x = k % this.map.w,
-        y = Math.floor(k / this.map.w);
-      return { x, y, ...this.serviceAt(x, y) };
-    });
+        for (const p of this.platformTiles(s)) {
+          const o = at(this.key(p.x, p.y));
+          o.fuel ||= s.refuelsFuel;
+          o.water ||= s.refuelsWater;
+        }
+    const out: { x: number; y: number; fuel: boolean; water: boolean }[] = [];
+    for (const [k, o] of found)
+      out.push({ x: k % this.map.w, y: Math.floor(k / this.map.w), fuel: o.fuel, water: o.water });
+    return out;
   }
   // ------------------------------------------------------------------ track
   private checkTrackTile(
