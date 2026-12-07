@@ -354,6 +354,7 @@ export const HU_NAMES = {
     straight: { name: 'Egyenes' },
     curve: { name: 'Ív' },
     switch: { name: 'Váltó' },
+    switch3: { name: 'Háromutas váltó' },
     crossing: { name: 'Keresztezés' },
     bridge: { name: 'Híd' },
   },

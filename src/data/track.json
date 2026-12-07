@@ -27,6 +27,15 @@
       },
       "rotations": 8
     },
+    "switch3": {
+      "name": "Three-way switch",
+      "cost": {
+        "wood": 4.5,
+        "stone": 4.5,
+        "iron": 6
+      },
+      "rotations": 4
+    },
     "crossing": {
       "name": "Crossing",
       "cost": {
