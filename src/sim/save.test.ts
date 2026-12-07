@@ -193,7 +193,7 @@ describe('the migration registry', () => {
           m.from === 11
             ? { contractRefreshDays: 6, contractOfferCount: 2 }
             : { contractRefreshDays: 1.5, contractOfferCount: 3 },
-        trains: [{ id: 1, ...(m.from === 27 ? { tanks: { kind: 'wood', pref: 'coal' } } : {}) }],
+        trains: [{ id: 1, ...(m.from === 28 ? { tanks: { kind: 'wood', pref: 'coal' } } : {}) }],
         stations: [stationOf('farm', undefined)],
         ...(m.from > 3 ? { buildings: [[7, 7, 'kiln', 0] as BuildingJSON] } : {}),
         ...(m.from === 21
@@ -229,6 +229,7 @@ describe('the migration registry', () => {
       [9, 'crafting', block],
       [19, 'roads', list],
       [20, 'stores', list],
+      [27, 'landmarks', block],
     ];
     for (let version = SAVE_MIN_VERSION; version < SAVE_VERSION; version++) {
       const j = migrate({ ...oldestSave(), version });
@@ -300,6 +301,7 @@ const DECLARED: Record<keyof Declared<SaveGame>, true> = {
   underground: true,
   groundLevel: true,
   groundTerrain: true,
+  landmarks: true,
   loadedFrom: true,
   migrationNotes: true,
 };
@@ -4830,21 +4832,62 @@ describe('v22 to v23', () => {
 });
 
 describe('v27 to v28', () => {
+  it('starts the landmarks empty, with the mark that the first load rolls none', () => {
+    const j = runStep(27, { ...oldestSave(), version: 27 });
+    expect(j.landmarks).toEqual({ nextId: 1, items: [], skipRoll: true });
+  });
+
+  it('keeps landmarks a file already holds', () => {
+    const landmarks = { nextId: 3, items: [] };
+    const file = { ...oldestSave(), version: 27, landmarks } as SaveGame;
+    expect(runStep(27, file).landmarks).toBe(landmarks);
+  });
+
+  it('reaches every version before it, the oldest included, with the mark', () => {
+    for (let version = SAVE_MIN_VERSION; version <= 27; version++) {
+      const j = migrate({ ...oldestSave(), version });
+      expect(j.landmarks, `from v${version}`).toEqual({ nextId: 1, items: [], skipRoll: true });
+      expect(j.version).toBe(SAVE_VERSION);
+    }
+  });
+
+  it('writes a file of the current version with what it holds, and reads it back as it was', () => {
+    const items = [
+      {
+        id: 4,
+        def: 'inverted_manor',
+        x: 9,
+        y: 11,
+        region: [0, 1] as [number, number],
+        stage: 'salvaged' as const,
+        path: 'salvage' as const,
+        paid: true as const,
+      },
+    ];
+    const parts = { ...fullParts(), landmarks: { nextId: 5, items } };
+    const text = JSON.stringify(buildSave(parts));
+    const back = parseSave(text)!;
+    expect(back.version).toBe(SAVE_VERSION);
+    expect(back.landmarks).toEqual({ nextId: 5, items });
+  });
+});
+
+describe('v28 to v29', () => {
   it('turns a wood burner into a coal burner with the same energy, and no more than that', () => {
     const tanks = { coal: 12.5, oil: 0, water: 30, battery: 0, kind: 'wood', pref: 'wood' };
     const file = {
       ...oldestSave(),
-      version: 27,
+      version: 28,
       trains: [{ id: 3, tanks }, 'not a train'],
     } as SaveGame;
-    expect(runStep(27, file).trains).toEqual([
+    expect(runStep(28, file).trains).toEqual([
       { id: 3, tanks: { coal: 12.5, oil: 0, water: 30, battery: 0 } },
       'not a train',
     ]);
   });
 
   it('tells the player so', () => {
-    const step = MIGRATIONS.find((m) => m.from === 27)!;
+    const step = MIGRATIONS.find((m) => m.from === 28)!;
     expect(step.note).toContain('wood');
     expect(step.quiet).toBeFalsy();
   });

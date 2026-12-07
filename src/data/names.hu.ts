@@ -359,6 +359,7 @@ export const HU_NAMES = {
     straight: { name: 'Egyenes' },
     curve: { name: 'Ív' },
     switch: { name: 'Váltó' },
+    switch3: { name: 'Háromutas váltó' },
     crossing: { name: 'Keresztezés' },
     bridge: { name: 'Híd' },
   },
@@ -469,6 +470,10 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   hillLevel: { label: 'Dombszint' },
   rockLevel: { label: 'Sziklaszint' },
   forestDensity: { label: 'Erdőküszöb', hint: 'alacsonyabb = több erdő' },
+  landmarkChance: {
+    label: 'Ritka nevezetességek esélye x',
+    hint: '0 = nincs ritka nevezetesség az újonnan generált földön',
+  },
 };
 /** The tuning groups, by the English name `RULE_META` keeps them under. */
 export const HU_RULE_GROUPS: Record<string, string> = {
@@ -504,5 +509,5 @@ export const HU_MIGRATIONS: Record<number, string> = {
   20: 'a közös készlet a kezdő pályaudvarra került; minden raktár megtartja a saját áruját',
   21: 'a hat vonaltípus váltotta fel a sínosztályokat: a széles és a nagysebességű sín Mellékvonal lett, az átmenetek Mellékvonal-egyenesek',
   22: 'a vonatok színkódot kaptak: a régebbi mentések minden vonata az első színt kapja',
-  27: 'a fa többé nem mozdonyüzemanyag: a fával fűtött gőzmozdonyok ezentúl szénnel mennek, a tartályukban ugyanannyi energiával',
+  28: 'a fa többé nem mozdonyüzemanyag: a fával fűtött gőzmozdonyok ezentúl szénnel mennek, a tartályukban ugyanannyi energiával',
 };

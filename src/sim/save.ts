@@ -12,6 +12,7 @@ import type { PeopleJSON } from './people';
 import type { RoadJSON } from './roads';
 import type { GroundLevelJSON, GroundTerrainJSON, UndergroundJSON } from './underground';
 import type { StoreJSON } from './stores';
+import type { LandmarksJSON } from './landmarks';
 import type { BuildingJSON } from './buildings';
 import type { ChunkStore, MapGenerator } from '../world/chunks';
 import { HU_MIGRATIONS } from '../data/names.hu';
@@ -37,7 +38,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 28;
+export const SAVE_VERSION = 29;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -153,6 +154,11 @@ export interface SaveParts {
    * absent in a file is the terrain as generated.
    */
   groundTerrain: GroundTerrainJSON;
+  /**
+   * v28: the rare landmarks the world placed and where each stands (`LandmarkRegistry.toJSON`).
+   * Optional until the game writes it; a file without one is a v27 file the step has not reached.
+   */
+  landmarks?: LandmarksJSON;
 }
 /** The fields every format version since v1 has; the others arrived later and may be missing. */
 type SaveCore =
@@ -776,6 +782,12 @@ export const MIGRATIONS: Migration[] = [
   },
   {
     from: 27,
+    quiet: true,
+    note: 'the rare landmarks started empty, and the chunks the first load generates get none: a save that old has its land as it is',
+    run: (j) => (j.landmarks = j.landmarks ?? { nextId: 1, items: [], skipRoll: true }),
+  },
+  {
+    from: 28,
     note: 'wood is no longer an engine fuel: a steam engine that burned wood now burns coal, with the same energy in its tanks',
     run: (j) => {
       for (const t of Array.isArray(j.trains) ? j.trains : [])
@@ -825,6 +837,7 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   underground: true,
   groundLevel: true,
   groundTerrain: true,
+  landmarks: true,
 };
 /** The names a type declares, without the `string` and `number` of an index signature. */
 type DeclaredKey<T> = keyof {

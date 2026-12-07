@@ -262,6 +262,30 @@ function tileCanvas() {
   return { c, polygon, line, image: () => c.getImageData(0, 0, W * R, H * R) };
 }
 
+/** The unit left-hand normal at each point of a path, from the chord between its neighbours. */
+function railNormals(points: Vec2[]): Vec2[] {
+  return points.map((p, i) => {
+    const a = points[Math.max(0, i - 1)],
+      b = points[Math.min(points.length - 1, i + 1)];
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: -(b.y - a.y) / l, y: (b.x - a.x) / l };
+  });
+}
+
+/**
+ * The two rail lines of a path: the centre line pushed sideways by its class's `RAIL_OFFSET`
+ * (times `scale`, for an icon drawn small), `left` on the negative side and `right` on the positive.
+ */
+export function railLines(
+  path: Pick<RailPath, 'points' | 'cls'>,
+  scale = 1,
+): { left: Vec2[]; right: Vec2[] } {
+  const normals = railNormals(path.points);
+  const rail = STYLE[path.cls].rail;
+  const push = (side: number) => path.points.map((p, i) => offset(p, normals[i], side));
+  return { left: push(-rail * scale), right: push(rail * scale) };
+}
+
 /** `scale` shrinks the rails, sleepers and bed with the path: an icon of a piece drawn small. */
 function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
   const { c, polygon, line, image } = tileCanvas();
@@ -269,12 +293,7 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
     points,
     cls,
     run,
-    normals: points.map((p, i) => {
-      const a = points[Math.max(0, i - 1)],
-        b = points[Math.min(points.length - 1, i + 1)];
-      const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      return { x: -(b.y - a.y) / l, y: (b.x - a.x) / l };
-    }),
+    normals: railNormals(points),
   }));
   // every road's shoulders before any road's bed: where two roads meet, no shoulder lies on a bed
   if (!bridge)
@@ -391,13 +410,12 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
     }
   }
   // rails last, over every road's sleepers: where two roads meet, neither rail is cut
-  for (const { points, normals, cls } of rows) {
+  for (const { points, cls } of rows) {
     const st = STYLE[cls];
     const widths = st.widths.map((w) => w * Math.max(scale, 0.75));
-    for (const side of [-st.rail * scale, st.rail * scale]) {
-      const rail = points.map((p, i) => offset(p, normals[i], side));
+    const { left, right } = railLines({ points, cls }, scale);
+    for (const rail of [left, right])
       for (const { width, dy } of RAIL_LINES) line(rail, st.railColors[width], widths[width], dy);
-    }
   }
   return image();
 }

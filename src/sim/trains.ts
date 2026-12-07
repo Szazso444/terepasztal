@@ -458,6 +458,10 @@ export interface TickCtx {
   map: GameMap;
   /** apply a delivery to contracts; returns units credited to a contract */
   onDelivery: (e: DeliveryEvent) => number;
+  /** what the restoring landmarks in reach of the station still miss of the cargo (0: none) */
+  landmarkWants: (station: Station, cargo: string) => number;
+  /** credit a delivery to those landmarks, which come before contracts; returns units credited */
+  landmarkCredit: (e: DeliveryEvent) => number;
   /** where goods are kept: trains fill their tanks from them, electric ones run on the grid */
   stores: StoreRegistry;
   /** is the tile inside a live electric network? */
@@ -578,6 +582,42 @@ export interface ServiceStop {
    * faces, so that the tender stands there (`Train.runOn`).
    */
   end?: { x: number; y: number };
+}
+
+/**
+ * The service points of one `TickCtx` and the store each fills from, shared by every train that
+ * looks for a fuel stop in the step (they all look on the same step, every few seconds). Which tiles
+ * serve and which store they fill from change only when something is built or the stores are
+ * refreshed, never within a step; the lists are read again when the track, the stations or the
+ * decor differ from when they were made (a test may keep one `ctx` across such changes).
+ */
+interface ServiceLookup {
+  track: number;
+  stations: number;
+  decor: number;
+  tiles: ReturnType<Builder['serviceTiles']>;
+  stores: Map<number, ResourceStore | null>;
+}
+const serviceLookups = new WeakMap<TickCtx, ServiceLookup>();
+function serviceLookup(ctx: TickCtx): ServiceLookup {
+  const { builder, track } = ctx;
+  let l = serviceLookups.get(ctx);
+  if (
+    !l ||
+    l.track !== track.version ||
+    l.stations !== builder.stations.length ||
+    l.decor !== builder.decor.size
+  ) {
+    l = {
+      track: track.version,
+      stations: builder.stations.length,
+      decor: builder.decor.size,
+      tiles: builder.serviceTiles(),
+      stores: new Map(),
+    };
+    serviceLookups.set(ctx, l);
+  }
+  return l;
 }
 
 /** Where an idle train may stand to make way (`Train.planAside`), as tile keys. */
@@ -750,7 +790,7 @@ export class Train {
     const wantsFuel = (coalNeed || oilNeed) && fuelRange <= waterRange;
     const wantsWater = waterNeed && waterRange <= fuelRange;
     // a point is worth the detour only when the store it fills from holds what is wanted
-    const candidates = ctx.builder.serviceTiles().filter((p) => {
+    const candidates = serviceLookup(ctx).tiles.filter((p) => {
       const store = this.serviceStoreAt(ctx, p.x, p.y);
       return (
         !!store &&
@@ -839,6 +879,10 @@ export class Train {
    * supplied station, that station's (`stationStore`); elsewhere the tile's trackside supplier.
    */
   private serviceStoreAt(ctx: TickCtx, x: number, y: number): ResourceStore | null {
+    const stores = serviceLookup(ctx).stores;
+    const key = y * ctx.track.w + x;
+    const have = stores.get(key);
+    if (have !== undefined) return have;
     const st = ctx.builder.stations.find(
       (s) =>
         !s.def.stockpile &&
@@ -846,7 +890,9 @@ export class Train {
         s.distTo(x, y) <= 1 &&
         ctx.builder.platformTiles(s).some((p) => p.x === x && p.y === y),
     );
-    return st ? stationStore(ctx.stores, st) : ctx.stores.fuelSupplierFor(x, y);
+    const out = st ? stationStore(ctx.stores, st) : ctx.stores.fuelSupplierFor(x, y);
+    stores.set(key, out);
+    return out;
   }
 
   poses: CarPose[] = [];
@@ -2788,23 +2834,20 @@ export class Train {
         }
         continue;
       }
-      // where the load can go: a contract for it here first, then the store of a depot, a
-      // warehouse or a Townhouse, up to its room
+      // where the load can go: the landmarks in reach that still miss it (whatever the station
+      // accepts), a contract for it here, then the store of a depot, a warehouse or a Townhouse,
+      // up to its room
       const contractable = !st.def.pool && st.accepts(w.cargo);
-      if (!st.isStore && !contractable) continue;
+      const wanted = ctx.landmarkWants(st, w.cargo);
+      if (!st.isStore && !contractable && wanted <= 1e-6) continue;
       let n = Math.min(w.amount, budget);
       if (n <= 1e-6) continue;
-      const credited = contractable
-        ? ctx.onDelivery({
-            cargo: w.cargo,
-            amount: n,
-            origin: w.origin ?? -1,
-            station: st,
-            train: this,
-          })
-        : 0;
-      const toStore = st.isStore ? Math.min(n - credited, st.roomFor(w.cargo)) : 0;
-      n = credited + toStore;
+      const event = { cargo: w.cargo, origin: w.origin ?? -1, station: st, train: this };
+      const forLandmark =
+        wanted > 1e-6 ? ctx.landmarkCredit({ ...event, amount: Math.min(n, wanted) }) : 0;
+      const credited = contractable ? ctx.onDelivery({ ...event, amount: n - forLandmark }) : 0;
+      const toStore = st.isStore ? Math.min(n - forLandmark - credited, st.roomFor(w.cargo)) : 0;
+      n = forLandmark + credited + toStore;
       if (n <= 1e-6) continue;
       if (toStore > 0) {
         st.store(w.cargo, toStore);
@@ -2847,9 +2890,12 @@ export class Train {
     // of (two warehouses of one town are one store; two unbound warehouses count as one too)
     const oneStore = (a: Station, b: Station) =>
       a.dock && b.dock ? a.dock.key === b.dock.key : !!a.def.stockpile && !!b.def.stockpile;
+    // a station within reach of a restoring landmark that misses the cargo takes it too
     const taker = (c: string) =>
       routeStations.some((s) =>
-        cargoClass(c) === 'people' ? s.accepts(c) : s.isStore ? !oneStore(s, st) : s.accepts(c),
+        cargoClass(c) === 'people'
+          ? s.accepts(c)
+          : (s.isStore ? !oneStore(s, st) : s.accepts(c)) || ctx.landmarkWants(s, c) > 1e-6,
       );
     let allFull = true;
     let canLoadAny = false;
