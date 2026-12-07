@@ -1,6 +1,6 @@
 # Supervisor state
 
-Last updated: 2026-12-07 (local run, 17:02-18:15 UTC).
+Last updated: 2026-12-07 (cloud run, 21:32-22:40 UTC).
 
 ## Lock
 
@@ -63,6 +63,14 @@ cloud run, started 2026-12-07T21:32Z
 
 ## In progress
 
+- **Cloud run 12-07 evening:** #647 got develop merged in and its step renumbered to **v30
+  `from: 29`** (describe `v29 to v30`, `HU_MIGRATIONS[29]`, `[29, 'wear', block]`); CI green.
+  #693 got the new #647 merged in (clean). Both still wait on a render check (warnings, hand
+  repair, maintenance trains are visible). Opened **#766** (issue #765: the glass follows the
+  Drill's floor; one accessor in `worldRenderer.ts` + one line in `game.ts`) and **#767**
+  (issue #313: the track drag lays the planned line through `planLine`/`checkLine`/`placeLine`).
+  Both visible, both `scope:cross` (#767 touches `src/data/strings.hu.ts`, Gameplay's file).
+  Pages `pages/766.html`, `pages/767.html` written; `pages/647.html` updated for v30.
 - **Merged 2026-12-07 (local), 8 pull requests, each render-checked with the serverless driver:**
   #760, #762 (three-way switch frames and toolbar slot; issues #317, #327 closed), #690, #691, #692
   (fuel stack; develop merged into all three first, `serviceTiles` keeps #754's one pass with the
@@ -90,8 +98,7 @@ cloud run, started 2026-12-07T21:32Z
   drawn flat; the Fuel Pump's two side views show no hose toward the track (art, Codex); the
   three-way switch's slot pushes the Drill's number up by one.
 - **#559:** the S3 measurement on the GPU is still the local run's (the serverless driver can do it).
-- **Tunnels step 2a:** next is wiring `TunnelGlass.floor` (`game.world.glass.floor`) to
-  `BuildController.drillFloor` now that #733 is in, then floor-aware masks and train alpha
+- **Tunnels step 2a:** the glass wiring is #766; next floor-aware masks and train alpha
   (spec 5, 6 "Mask", 8), all visible.
 - **Bridges:** `Builder.busy` is not wired in `game.ts`; the raise button (#664 and up) should set it.
 - Five Dependabot pull requests (#755-#759) target `main`: not ours to touch. The same bumps on
@@ -118,8 +125,12 @@ requests).
   bridges #663-#681 link the older review page https://claude.ai/artifact/TvgwxsHMvu3hH826NLsQ46.
   Still without a page: #743 (line planner, merged), the landmark stack (merged).
 
-- Pages waiting to be published: none.
-- **Render checks (use the serverless driver, see "How the local run works"):** #753 again
+- Pages waiting to be published: `pages/766.html` (#766), `pages/767.html` (#767); republish
+  `pages/647.html` to its existing link (the renumber line changed).
+- **Render checks (use the serverless driver, see "How the local run works"):** #766 (choose
+  floor 2 with tunnels on floors 0-2: the chosen floor full, lower faint, upper outlines), #767
+  (drag an L and an S with Branch and Main, the cost line, a refusal in red, Esc), #647 + #693
+  (renumbered, ready), #753 again
   (compare with develop, see In progress), #663 then the bridge stack up, #606, track wear after
   its renumber to v30.
 - **#559's measurement:** run the S3 scene (`tools/perf/`) on the GPU and post max/p99
@@ -138,6 +149,8 @@ requests).
 
 ## Direction questions
 
+- Drill floor after a load (#766): chosen: the Drill keeps its last floor (`applySave` resets only
+  the tool). Track drag smoothing (#767): chosen: none yet. Both on their pages.
 - Three-way switch key (#327/#762, merged 2026-12-07): the switch is the last track piece of each
   line (key 5 on Branch, 6 on Narrow and Main, 7 on Trunk). No track piece's key moved, but the
   Drill after it moved up by one. Asked in the 12-07 summary; the alternative is the switch after
@@ -186,15 +199,15 @@ requests).
 
 ## Unfinished themes
 
-- Tunnels: step 1 and step 2a's pieces merged (#723, #725, #728, #729, #731, #733, #735, #737); next: glass follows the Drill's floor, then masks and train alpha.
+- Tunnels: step 1 and step 2a's pieces merged (#723, #725, #728, #729, #731, #733, #735, #737); the glass follows the Drill's floor in #766 (waits on a render check); next: floor-aware masks and train alpha (spec 5, 6 "Mask", 8).
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
 - Fuel buildings: all merged 2026-12-07 (#690-#692); the narrow depot model and the pump's side views wait on Codex.
 - Bridges: #661, #662 merged; #663 -> #681 hold develop, wait on a render check.
 - Rare landmarks (#529): all merged 2026-12-07; epic closed.
-- Track wear: #647 + #693 need the v30 renumber (develop merge conflicts), then a render check.
+- Track wear: #647 + #693 renumbered to v30 (12-07 evening, CI green on #647); wait on a render check.
 - Three-way switch: all merged 2026-12-07 (#752, #761, #760, #762, #764).
-- Track planner: `planLine` merged (#743); next: the drag tool uses it (UI/UX, visible).
+- Track planner: `planLine` merged (#743); the drag tool uses it in #767 (visible, waits on a render check). Next: bridges on the same path, cursor smoothing.
 - Track lines: Maglev #606 waits on a render check (its art is temporary).
 - Resource modes (#306): all 17 tasks built on `gameplay/306-resource-modes`; the branch is
   still not on GitHub. Pushing it needs the worktree that holds it (`G:\DEV\wt\stores`), which
