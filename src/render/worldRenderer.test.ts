@@ -28,6 +28,7 @@ import { Terrain, type GameMap, type PropInstance } from '../world/tiles';
 import { lineSpans, type RailBed } from '../world/railProfile';
 import {
   TRACK_ITEMS,
+  SWITCH3_ITEMS,
   TRACK_KINDS,
   isUnitKind,
   makePiece,
@@ -1517,6 +1518,8 @@ describe('a wheat field under track', () => {
 /** The track a wheat field sits under, one by one: every item the builder offers, at every turn. */
 const EVERY_PIECE: TrackPiece[] = [
   ...TRACK_ITEMS,
+  // the three-way switch is not offered in the toolbar yet, but the graph can hold it
+  ...SWITCH3_ITEMS,
   // the bridge is laid by the builder rather than offered as an item, in every class
   ...(['branch', 'narrow'] as const).map((cls) => ({
     kind: 'bridge' as const,
