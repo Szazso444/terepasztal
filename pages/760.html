@@ -1,0 +1,68 @@
+<title>Háromutas váltó: rajz</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column like a dispatcher's day sheet; questions first, then what moved. */
+:root {
+  --bg: #f6f7f4; --panel: #ffffff; --fg: #1d2420; --muted: #5d6963; --line: #d9ded8;
+  --signal: #1f6f4a; --signal-soft: #e3f0e8; --ask: #a35a00; --ask-soft: #fbefdc;
+  --display: "Space Grotesk", "Segoe UI", sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body);
+  padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+h1 { font: 600 1.9rem/1.15 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 1.15rem/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
+.stamp { font: 500 0.8rem var(--mono); color: var(--muted); letter-spacing: 0.02em; }
+.lead { margin: 0; color: var(--muted); }
+section { display: flex; flex-direction: column; }
+ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 6px; }
+p { margin: 0; }
+a { color: var(--signal); }
+.ask { background: var(--ask-soft); border-left: 3px solid var(--ask); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.ask + .ask { margin-top: 10px; }
+.ask .pick { color: var(--muted); font-size: 0.92rem; }
+.big { background: var(--panel); border: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.big + .big { margin-top: 10px; }
+.pr { font: 500 0.85rem var(--mono); white-space: nowrap; }
+.empty { color: var(--muted); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.shots img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.shots figcaption { font-size: 0.85rem; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
+</style>
+<main>
+  <header>
+    <span class="stamp">2026-12-07 · felhő futás · PR #760</span>
+    <h1>Háromutas váltó: rajz</h1>
+    <p class="lead">A háromutas váltó (egyenes, balra és jobbra ág egy blokkban) minden pályaosztályban és mind a négy irányban megkapta a képeit és az ikonját.</p>
+  </header>
+  <section>
+    <h2>Mi változik a játékosnak</h2>
+    <ul>
+      <li>Egyelőre semmi látható: a váltó a #761-gyel lesz építhető, az eszköztárban a #327 ad neki helyet (5-ös gomb).</li>
+      <li>A rajz a három út valódi geometriájából készül, ugyanazzal a sínkiosztással, mint a többi darab. Méret: osztályonként (2n−1)×n mező, keskeny nyomtávon 1×1.</li>
+      <li>Egyetlen meglévő pályakép sem mozdult: 400 új képkocka, régi nem változott.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Így néz ki (vázlatlap, nem játékbeli kép)</h2>
+    <div class="shots"><figure><img src="760-sheet.png" alt="A háromutas váltó minden osztályban és irányban, jobbra az ikonok"><figcaption>Soronként: keskeny, mellékvonal, fővonal, törzsvonal, maglev. A nagy osztályoknál a szomszédos irányok a lapon átfedik egymást; ez csak a vázlatlap elrendezése.</figcaption></figure></div>
+  </section>
+  <section>
+    <h2>Döntések, kérdések</h2>
+    <ul>
+      <li>Képi ellenőrzés kell a játékban (helyi futás), csak utána megy be.</li>
+      <li>Nincs nyitott kérdés hozzád.</li>
+    </ul>
+  </section>
+</main>
