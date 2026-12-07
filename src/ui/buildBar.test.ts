@@ -10,7 +10,7 @@ import { STATION_DEFS } from '../sim/stations';
 import { SUPPLY_MODES, inSupplyMode, setSupplyMode } from '../sim/supply';
 import type { AgeStatus } from '../sim/ages';
 import { STR } from '../strings';
-import { TRACK_ITEMS, itemKey } from '../world/track';
+import { BUILDABLE_CLASSES, SWITCH3_ITEMS, TRACK_ITEMS, itemKey } from '../world/track';
 import { blockText, type TipDoc } from './tooltipDoc';
 import {
   BuildBar,
@@ -138,6 +138,23 @@ describe('the categories', () => {
   });
 });
 
+describe('the three-way switch', () => {
+  it('is listed in its own type after every other piece, so no existing key moves', () => {
+    const track = cat('track');
+    for (const it of SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls))) {
+      const shown = shownItems(track, it.cls);
+      const at = shown.findIndex((i) => i.key === `track:${itemKey(it)}`);
+      expect(at, it.cls).toBe(shown.length - 1);
+      expect(shown[at].frame).toBe(`track/switch3_${it.cls}_0`);
+      expect(shown[at].desc).not.toBe('');
+      // keys 1 to 4 stay what they were
+      expect(
+        shown.slice(0, 3).map((i) => (i.tool as { item: { kind: string } }).item.kind),
+      ).toEqual(['straight', 'curve', 'switch']);
+    }
+  });
+});
+
 describe('where a def is listed', () => {
   it('lists the stations in the order of the design', () => {
     expect(names(cat('buildings'), 'stations')).toEqual([
@@ -241,7 +258,9 @@ describe('where a def is listed', () => {
 describe.each(SUPPLY_MODES)('every def of the %s chain', (mode) => {
   /** What the old toolbar offered in this mode, by item key. */
   const offered = () => [
-    ...TRACK_ITEMS.map((i) => `track:${itemKey(i)}`),
+    ...[...TRACK_ITEMS, ...SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls))].map(
+      (i) => `track:${itemKey(i)}`,
+    ),
     ...STATION_DEFS.filter(inSupplyMode).map((d) => `station:${d.id}`),
     ...DECOR_DEFS.map((d) => `decor:${d.id}`),
     ...BUILDING_DEFS.filter(inSupplyMode).map((d) => `building:${d.id}`),

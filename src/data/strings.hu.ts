@@ -650,6 +650,8 @@ export const HU: Strings = {
         '2×2 csempe, másfél csempe sugarú: a hosszú vonatok is elférnek benne. A belső sarokcsempe foglalt. R forgatja.',
       switch_branch:
         '2×2 csempe: egy vonal kettéágazik. A távolabbi vége mellé fektess egyenest, és az ág párhuzamos vágánnyá hajlik. R végigforgatja a jobbos és a balos változatot.',
+      switch3_branch:
+        '3×2 csempe: a mellékvonal három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
       crossing_branch_branch: 'Két mellékvonal keresztezi egymást, csatlakozás nélkül.',
       bridge_branch: 'Egy vízcsempét ível át. Csak vízre.',
       straight_narrow:
@@ -657,6 +659,8 @@ export const HU: Strings = {
       curve_narrow: 'Keskeny nyomtávú negyedív egy csempén, szűk helyekre. R forgatja.',
       switch_narrow:
         'Keskeny nyomtávú váltó egy csempén. R végigforgatja a jobbos és a balos változatot.',
+      switch3_narrow:
+        'Keskeny nyomtávú háromutas váltó egy csempén: egy vonal három felé ágazik. R forgatja.',
       crossing_narrow_narrow: 'Két keskeny nyomtávú vonal keresztezi egymást szintben.',
       crossing_narrow_branch:
         'Keskeny nyomtávú vonal keresztez egy mellékvonalat szintben, csatlakozás nélkül. R megcseréli, melyik vonal merre fut.',
@@ -666,6 +670,8 @@ export const HU: Strings = {
         '3×3 csempe, két és fél csempe sugarú: a hosszú vonatok gyorsabban veszik be. A belső csempék foglaltak. R forgatja.',
       switch_main:
         '3×3 csempe: egy fővonal kettéágazik. A távolabbi vége mellé fektess egyenest, és az ág párhuzamos vágánnyá hajlik. R végigforgatja a jobbos és a balos változatot.',
+      switch3_main:
+        '5×3 csempe: a fővonal három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
       crossing_main_main: 'Két fővonal keresztezi egymást, csatlakozás nélkül.',
       crossing_branch_main:
         'Mellékvonal keresztez egy fővonalat, csatlakozás nélkül. R megcseréli, melyik vonal merre fut.',
@@ -675,6 +681,8 @@ export const HU: Strings = {
         '4×4 csempe, három és fél csempe sugarú: a leghosszabb vonatok is elférnek benne. A belső csempék foglaltak. R forgatja.',
       switch_trunk:
         '4×4 csempe: egy törzsvonal kettéágazik. A távolabbi vége mellé fektess egyenest, és az ág párhuzamos vágánnyá hajlik. R végigforgatja a jobbos és a balos változatot.',
+      switch3_trunk:
+        '7×4 csempe: a törzsvonal három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
       crossing_trunk_trunk: 'Két törzsvonal keresztezi egymást, csatlakozás nélkül.',
       crossing_branch_trunk:
         'Mellékvonal keresztez egy törzsvonalat, csatlakozás nélkül. R megcseréli, melyik vonal merre fut.',

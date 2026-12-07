@@ -834,12 +834,16 @@ const EN = {
         'Two by two tiles, radius one and a half: room for long trains to turn. The inner corner tile is blocked. R rotates.',
       switch_branch:
         'Two by two tiles: one line splits into two. Lay a straight beside its far end and the branch bends into a parallel track. R rotates through both handings.',
+      switch3_branch:
+        'Three by two tiles: a Branch Line splits three ways, a branch to each side of the straight. R rotates.',
       crossing_branch_branch: 'Two Branch Lines cross without connecting.',
       bridge_branch: 'Spans one tile of water. Only on water.',
       straight_narrow:
         'Narrow Gauge straight. Only narrow trains run on it. Drag to lay a stretch of track.',
       curve_narrow: 'Narrow Gauge quarter turn on one tile: for tight spaces. R rotates.',
       switch_narrow: 'Narrow Gauge switch on one tile. R rotates through both handings.',
+      switch3_narrow:
+        'Narrow Gauge three-way switch on one tile: one line splits three ways. R rotates.',
       crossing_narrow_narrow: 'Two Narrow Gauge lines cross at grade.',
       crossing_narrow_branch:
         'A Narrow Gauge line crosses a Branch Line at grade without joining it. R swaps which line runs which way.',
@@ -849,6 +853,8 @@ const EN = {
         'Three by three tiles, radius two and a half: long trains take it faster. The inner tiles are blocked. R rotates.',
       switch_main:
         'Three by three tiles: a Main Line splits into two. Lay a straight beside its far end and the branch bends into a parallel track. R rotates through both handings.',
+      switch3_main:
+        'Five by three tiles: a Main Line splits three ways, a branch to each side of the straight. R rotates.',
       crossing_main_main: 'Two Main Lines cross without connecting.',
       crossing_branch_main:
         'A Branch Line crosses a Main Line without connecting. R swaps which line runs which way.',
@@ -858,6 +864,8 @@ const EN = {
         'Four by four tiles, radius three and a half: room for the longest trains. The inner tiles are blocked. R rotates.',
       switch_trunk:
         'Four by four tiles: a Trunk Line splits into two. Lay a straight beside its far end and the branch bends into a parallel track. R rotates through both handings.',
+      switch3_trunk:
+        'Seven by four tiles: a Trunk Line splits three ways, a branch to each side of the straight. R rotates.',
       crossing_trunk_trunk: 'Two Trunk Lines cross without connecting.',
       crossing_branch_trunk:
         'A Branch Line crosses a Trunk Line without connecting. R swaps which line runs which way.',
