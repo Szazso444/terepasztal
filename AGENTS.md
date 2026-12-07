@@ -95,8 +95,11 @@ runtime dependency is a decision to raise with the author, not a detail.
 seeds in `src/art/palette.ts`, one upper-left light, broad colour clusters rather than per-pixel
 noise, selective contours (`PixelBuf.outline` darkens lower and side rims only) and ground
 shadows that touch each object's base. Semantic colours stay brighter than any scenery colour.
-Changing a generator means re-running `scratchpad/art-sheets.mjs` and checking frame counts and
-anchors did not move.
+`npm test` pins every generated frame's key, size and anchor (track frames by key only):
+a generator changed on purpose re-records the table in the same pull request with
+`UPDATE_ATLAS_FRAMES=1 npx vitest run src/art/atlasFrames.test.ts`, and QA reviews the table's
+diff. Track frame sizes and anchors, and frames that only a shipped `public/assets/<group>` file
+carries, are still checked by eye with `scratchpad/art-sheets.mjs`.
 
 **Music is files, effects are synthesized.** Music is a track set per age.
 `src/engine/musicPlaylist.ts` lists every file by path: `AGE_MUSIC` has a set for each of the six
