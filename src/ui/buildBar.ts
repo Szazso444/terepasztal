@@ -19,6 +19,7 @@ import { Terrain, TERRAIN_NAMES } from '../world/tiles';
 import {
   BUILDABLE_CLASSES,
   TRACK_ITEMS,
+  SWITCH3_ITEMS,
   itemAge,
   itemKey,
   pieceCost,
@@ -233,9 +234,11 @@ export function buildCatalog(
   };
   // listed type by type, each in the order of its slots
   const typeAt = (i: ToolItem) => TRACK_GROUPS.indexOf(i.group as (typeof TRACK_GROUPS)[number]);
-  const track = TRACK_ITEMS.map(trackItem).sort(
-    (a, b) => typeAt(a) - typeAt(b) || a.slot! - b.slot!,
-  );
+  // the three-way switch of the lines the bar lists (Maglev has no type here yet)
+  const switch3 = SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls));
+  const track = [...TRACK_ITEMS, ...switch3]
+    .map(trackItem)
+    .sort((a, b) => typeAt(a) - typeAt(b) || a.slot! - b.slot!);
   const stationItem = (d: StationDef): ToolItem => ({
     key: `station:${d.id}`,
     tool: { kind: 'station', defId: d.id },
