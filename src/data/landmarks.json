@@ -30,7 +30,7 @@
     "w": 1,
     "d": 1,
     "target": 0.04,
-    "roll": 0.062,
+    "roll": 0.0482,
     "rule": { "kind": "levelAtLeast", "n": 2 },
     "salvage": { "effect": { "kind": "grant", "cargo": { "iron": 20 } } },
     "restore": { "needs": { "wood": 20, "iron": 20 }, "effect": { "kind": "boost", "strength": 1 } }
@@ -53,7 +53,7 @@
     "w": 1,
     "d": 1,
     "target": 0.03,
-    "roll": 0.0416,
+    "roll": 0.0358,
     "rule": { "kind": "forestCount", "n": 8, "r": 2 },
     "salvage": { "effect": { "kind": "grant", "cargo": { "wood": 50 } } },
     "restore": {
@@ -66,7 +66,7 @@
     "w": 2,
     "d": 2,
     "target": 0.025,
-    "roll": 0.0351,
+    "roll": 0.0292,
     "rule": { "kind": "cliff", "levels": 2, "r": 2 },
     "salvage": { "effect": { "kind": "grant", "cargo": { "iron": 40 } } },
     "restore": {
@@ -79,7 +79,7 @@
     "w": 1,
     "d": 1,
     "target": 0.02,
-    "roll": 0.031,
+    "roll": 0.0241,
     "rule": { "kind": "levelAtLeast", "n": 2 },
     "salvage": { "effect": { "kind": "grant", "money": 1500, "cargo": { "iron": 20 } } },
     "restore": {
@@ -122,7 +122,7 @@
     "w": 3,
     "d": 2,
     "target": 0.0075,
-    "roll": 0.0238,
+    "roll": 0.0108,
     "rule": { "kind": "near", "what": "rock", "r": 3 },
     "salvage": { "effect": { "kind": "grant", "cargo": { "iron": 60, "coal": 20 } } },
     "restore": {
@@ -140,7 +140,7 @@
     "w": 1,
     "d": 1,
     "target": 0.005,
-    "roll": 0.0058,
+    "roll": 0.0086,
     "rule": { "kind": "near", "what": "lake", "r": 3 },
     "salvage": { "effect": { "kind": "grant", "money": 8000 } },
     "restore": {
@@ -154,7 +154,7 @@
     "w": 3,
     "d": 3,
     "target": 0.0025,
-    "siteChance": 0.23,
+    "siteChance": 0.37,
     "rule": { "kind": "fourClimates", "climates": ["plains", "desert", "forest", "taiga"], "r": 3 },
     "salvage": { "effect": { "kind": "grant", "cargo": { "food": 40, "wood": 40 } } },
     "restore": {

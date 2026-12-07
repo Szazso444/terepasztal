@@ -931,9 +931,9 @@ describe('landmarks', () => {
   it('has the roll bands of spec section 1: eleven rolled, the house site-led', () => {
     const rolled = shipped.content.landmarks.filter((l) => l.roll !== undefined);
     expect(rolled).toHaveLength(11);
-    expect(rolled.reduce((sum, l) => sum + l.roll!, 0)).toBeCloseTo(0.3963, 4);
+    expect(rolled.reduce((sum, l) => sum + l.roll!, 0)).toBeCloseTo(0.3537, 4);
     const house = shipped.landmarkDef('house_between_seasons')!;
-    expect(house.siteChance).toBe(0.23);
+    expect(house.siteChance).toBe(0.37);
     expect(house.roll).toBeUndefined();
   });
 
@@ -983,7 +983,7 @@ describe('landmarks', () => {
   });
 
   it('reports roll bands that add up to more than 1', () => {
-    expect(problemsAfter(set(0, (lm) => (lm.roll = 0.7)))).toEqual([
+    expect(problemsAfter(set(0, (lm) => (lm.roll = 0.75)))).toEqual([
       expect.stringMatching(/^landmarks: roll bands add up to .*more than 1/),
     ]);
     expect(problemsAfter(set(0, (lm) => (lm.roll = 0.6037)))).toEqual([]);
