@@ -64,8 +64,12 @@ Return a plan, not code:
 
 Splitting rules: a change to a shared contract lands first in the owning role with the old
 behaviour kept, then the consumers move, then the old path is removed. A golden test (map
-generation hashes) never changes inside an ordinary task; art frame counts and anchors are checked
-by re-running `scratchpad/art-sheets.mjs` until a headless test exists (CORE.md, A44).
+generation hashes) never changes inside an ordinary task. `npm test` pins every generated art
+frame's key, size and anchor (track frames by key only); a generator changed on purpose re-records
+the table in the same pull request (`UPDATE_ATLAS_FRAMES=1 npx vitest run
+src/art/atlasFrames.test.ts`) and QA reviews its diff. Track frame sizes and anchors, and frames only
+a shipped `public/assets/<group>` file carries, are still checked by eye with
+`scratchpad/art-sheets.mjs`.
 
 ## Auditing
 
