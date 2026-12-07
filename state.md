@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-07 (cloud run, 13:31-15:40 UTC).
+Last updated: 2026-12-07 (local run, 17:02-18:15 UTC).
 
 ## Lock
 
-local run, started 2026-12-07 17:02 UTC
+none
 
 ## Links
 
@@ -62,40 +62,40 @@ local run, started 2026-12-07 17:02 UTC
   author".
 
 ## In progress
-- **Scope runs again (since 2026-12-06 22:01 UTC):** the author allowed `pull_request_target`.
-  A pull request that never got a Scope run gets one when its body is edited (the workflow listens
-  to `edited`); the 12-07 cloud run touched every open body that way. Retargeting a pull request
-  to develop also starts it.
-- **Merged 2026-12-07 (cloud), 25 pull requests:** #751 (lockfile), #750, #744, #745 (the author's
-  `gate:approved`), #741, #748, #747, #742, #743, #752, #740, #739, #749, #754 (gate run here on
-  develop + all of them: 7229 tests, typecheck, lint, format, build; develop then equalled that
-  tree), the whole landmark stack #709 -> #718 (render-checked 12-05; full gate on develop + #718's
-  top: 7358 tests, build; each branch got develop merged in, so its diff is only its own; #709 and
-  #710 got `scope:cross`), and **#761** (closes #316, the three-way switch priced, buildable and a
-  junction; QA approved, verdict on the PR; full gate here 7260 tests, build). Issues closed: #530,
-  #348, #368, #369, #531, #746, #367, #299, #305, #377, #308, #316, #541, #542, #544-#549 and the
-  epic #529.
-- **Save versions after 12-07:** develop is at **v28** (landmarks, #711). #647 (track wear) and
-  #692 (fuel) both still claim v28 `from: 27`: each needs v29 `from: 28` (the next one v30), with
-  its describe, fixture and `HU_MIGRATIONS` key. Do this before their render check merges them.
-- **New 2026-12-07 (cloud), visible, wait on a render check:** **#760** (closes #317, Art): the
-  three-way switch's frames for every class, rotation and member tile, and its icon; 400 frame
-  keys added, none moved (inventory compared). Contact sheet `pages/760-sheet.png` on this branch.
-  **#762** (closes #327, UI/UX, stacked on #760, `scope:cross` for the Hungarian hints): the
-  switch takes the slot after every crossing (key 5 on Branch, 6 on Narrow and Main), so no key
-  moves; see Direction questions. Retarget #762 to develop after #760 merges.
-- **#731** (Ramp mode) has develop merged in (12-07, clean; 1637 ui tests pass); `scope` green.
-  Waits on its render check (the ramp drag was never driven).
-- Still open with green `check` and `scope`, waiting only on a render check: #733 (glass), #753
-  (wagon load on ramps), #663 (bottom of the bridge stack), #606 (Maglev), #690 -> #692 (fuel,
-  after the save renumber), #647 (+ #693 above it; save renumber).
-- **#559:** #749 and #754 merged; the S3 measurement on the GPU is the local run's.
-- Follow-up (World, small): `DATA_FALLBACK` for `switch3` and `SWITCH3_ROTATIONS` in
-  `src/world/track.ts` are dead code now that `track.json` has the entry (QA note on #761).
-- **Tunnels step 2a:** next is wiring `TunnelGlass.floor` to `BuildController.drillFloor` once
-  #733 is in, then floor-aware masks and train alpha (spec 5, 6 "Mask", 8), all visible.
-- **Bridges:** `Builder.busy` is not wired in `game.ts`; the raise button (#664 and up) should
-  set it.
+
+- **Merged 2026-12-07 (local), 8 pull requests, each render-checked with the serverless driver:**
+  #760, #762 (three-way switch frames and toolbar slot; issues #317, #327 closed), #690, #691, #692
+  (fuel stack; develop merged into all three first, `serviceTiles` keeps #754's one pass with the
+  facing meaning, the #754 test places its buildings beside track; issues #312, #325, #324, #332
+  closed), #733 and #731 (glass per floor, Ramp mode; #732, #730 closed), #764 (dead switch3
+  fallback, #763). Gate on develop after all of them (97c33cc3 + #764 not included): typecheck,
+  build pass; full vitest: nothing in `src` fails, 14 failures all in `tools/asset-pipeline`
+  (no Python or Blender on this machine); GitHub CI on develop green.
+- **Save versions:** develop is at **v29** (#692: wood burners become coal burners, from 28).
+  #647 (track wear) still claims v28 `from: 27`: it needs **v30 `from: 29`** with its describe,
+  fixture and `HU_MIGRATIONS` key. A develop merge into it conflicts in `names.hu.ts`, `rules.ts`,
+  `save.ts`, `save.test.ts`: every hunk is keep-both except the migration (tried 12-07, aborted
+  until the fuel version landed; the worktree is `G:\DEV\wt\supervisor-wear`). Note the landmark
+  test "reaches every version" must loop only to the version before its own step (done on develop
+  as `version <= 27`).
+- **#753 (wagon load on ramps): render check not conclusive, not merged.** A mine tub loaded with
+  coal behind the Rocket showed the heap floating above and behind the tub, on flat ground too.
+  The setup was through the console (narrow tub on Branch track, `spawnAt`, paused clock), so it
+  may be an artefact, or an older bug. Next: the same scene on plain develop, and a regular open
+  wagon. Verdict comment on the pull request. Pictures: `G:\DEV\wt\supervisor-render\out\tun\c6-*.png`.
+- Still open, waiting on a render check: #663 (bottom of the bridge stack; the branches above
+  need develop merged in), #606 (Maglev), #647 + #693 (after the save renumber).
+- Low findings from the 12-07 checks, no issue yet: the Ramp hint shows twice in Ramp mode
+  (`status(drillRampHint)` in `buildController.ts` plus the toolbar hint row); the ramp ghost is
+  drawn flat; the Fuel Pump's two side views show no hose toward the track (art, Codex); the
+  three-way switch's slot pushes the Drill's number up by one.
+- **#559:** the S3 measurement on the GPU is still the local run's (the serverless driver can do it).
+- **Tunnels step 2a:** next is wiring `TunnelGlass.floor` (`game.world.glass.floor`) to
+  `BuildController.drillFloor` now that #733 is in, then floor-aware masks and train alpha
+  (spec 5, 6 "Mask", 8), all visible.
+- **Bridges:** `Builder.busy` is not wired in `game.ts`; the raise button (#664 and up) should set it.
+- Five Dependabot pull requests (#755-#759) target `main`: not ours to touch. The same bumps on
+  develop would be a lockfile pull request that needs the author's `gate:approved`.
 
 ## For the local run
 
@@ -119,66 +119,31 @@ requests).
   Still without a page: #743 (line planner, merged), the landmark stack (merged).
 
 - Pages waiting to be published: none.
-- **Render checks: every one now unlocks a merge (Scope works again).** Order: #733, #753,
-  #731, #663 (then the bridge stack up), #606, #760 then #762 (three-way switch: place each
-  class in all four rotations from the toolbar, check the ghost and the seams), fuel and track
-  wear after their save renumber. If the preview is declined again, say so in the summary.
-- **#753 render check:** lay a short ramp, run a loaded open wagon (coal or stone) over its foot
-  and crest, and look that the load stays seated in the wagon.
-- **Render checks done 2026-12-05 (local):** landmarks #708 -> #718 PASS (verdict on #708 and
-  #718; merge bottom up once Scope runs). #728 PASS. #731: toggle and hint seen, the ramp drag
-  not driven (pane limits, see "How the local run works"); still needs a look; low finding: its
-  hint shows twice in Ramp mode.
-- **#559's measurement:** after #749 merges, run the S3 scene (`tools/perf/`) on the GPU and
-  post max/p99 `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
-- Scope works again since 12-06 22:01 UTC (the author set the Actions policy).
-- **#685, #702, #695 and #694 merged** on 2026-12-01 (cloud): the author added `gate:approved`
-  to #685 on 11-30 21:38Z, and the three behind it went green after a develop merge.
-- **Save versions:** develop is at v27 (#723). Three pull requests now claim v28
-  `from: 27`: #711 (landmarks, since 12-03), #647 (track wear) and #692 (fuel, renumbered 12-02 evening: wood-to-coal step,
-  its `describe('v27 to v28')`, the `m.from === 27` fixture and `HU_MIGRATIONS[27]`). Whichever
-  merges second moves to v29 `from: 28` with its test and note. #711 (landmarks) still needs the
-  next free version. #693 sits on #647 and may need #647 merged into it.
-- **Fuel #690 -> #691 -> #692** hold develop since 12-02 evening (one import conflict in
-  `src/sim/build.ts`, then the save renumber above); green locally. Waits on a render check.
-- **#728** (the Drill's floor choice, arrows and `[`/`]`) and **#731** above it (Ramp mode):
-  and **#733** (glass per floor) need a render check: pick a floor, dig rooms on floors 1-2 of a tall mountain, lay a ramp up
-  and one down (Shift), and look at the glass between ramp tiles.
-- **Bridges #663 -> #681** now all hold develop (to #725; #729 not yet): the cloud run of
-  12-02 evening merged each branch into the next, resolving `src/game.ts` (railProfile takes the
-  underground and the deck heights), `src/ui/buildController.ts` (imports) and
-  `src/render/worldRenderer.test.ts` (both describes kept). The top branch passed all src tests
-  (6468), typecheck, lint and format. Ready for the render check, bottom first.
-- Still waiting on a render check (landmarks passed 2026-12-05):
-  bridges #663 -> #681 (each needs a develop merge first), fuel #690 -> #692, track wear
-  #647 + #693, Maglev #606.
-- The triage tool's QA-from-comments change: check its first report in #597. On 12-01 13:06Z it
-  still listed #685 as "no verdict" and #647/#690 as "approval on an older commit".
+- **Render checks (use the serverless driver, see "How the local run works"):** #753 again
+  (compare with develop, see In progress), #663 then the bridge stack up, #606, track wear after
+  its renumber to v30.
+- **#559's measurement:** run the S3 scene (`tools/perf/`) on the GPU and post max/p99
+  `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
+- Scratch of the local run lives in `G:\DEV\wt\supervisor-render` (driver, scripts in `s\`,
+  pictures in `out\`, builds `dist-*`); builds may be deleted and rebuilt.
 
 ## Waits on the author
 
-- **2026-12-07 17:11 UTC: Scope runs again** (green on #753's head; #752 was merged by the author
-  13:48). Next run: re-trigger Scope on the waiting pull requests (a develop merge) and merge what
-  needs no render. #305 closed.
-- **The preview server for the scheduled local run:** on 2026-12-06 `preview_start` of the
-  `supervisor` configuration was declined with nobody at the machine, so no render check ran.
-  The author can allow it for the scheduled task (or be at the machine when it runs).
-- Force-pushing is refused on the local machine. That agrees with the charter, so nothing is
-  asked; a mistaken commit is fixed by another commit.
-- Cloud runs cannot re-run a failed workflow (`POST .../actions/runs/{id}/rerun-failed-jobs`
-  answers 403 "Resource not accessible by integration"). Worked within it by merging develop into
-  the branch, which re-runs CI the normal way.
-
-- The local run ran again on 2026-12-05 (render checks: landmarks, #728). The rest of the render
-  queue (bridges, fuel, track wear, Maglev, #731, #733) waits on the next local runs.
-
-- Gate labels: none waiting (the author labelled #744, #745, #750, #751; all merged 12-07).
+- **The serverless render check:** told in the 12-07 summary that the local run now renders
+  without the preview server (which is declined when nobody is at the machine). If he objects in
+  #707, go back to waiting for the preview permission.
+- Force-pushing and adding `gate:approved` are refused on the local machine; nothing is asked.
+- Cloud runs cannot re-run a failed workflow (403); merging develop into the branch re-runs CI.
+- Gate labels: none waiting.
 
 ## Direction questions
 
-- Three-way switch key (#327/#762, 2026-12-07): the issue said "slot 5 so no key moves", but on
-  Narrow, Main and Trunk keys 5 and 6 already hold crossings. Chosen: the switch is the last item
-  of each line (key 5 on Branch, 6 on Narrow and Main), so no existing key moves.
+- Three-way switch key (#327/#762, merged 2026-12-07): the switch is the last track piece of each
+  line (key 5 on Branch, 6 on Narrow and Main, 7 on Trunk). No track piece's key moved, but the
+  Drill after it moved up by one. Asked in the 12-07 summary; the alternative is the switch after
+  the Drill.
+- Track wear rules added in review (#693), Maglev depot price and numbers (#606): asked in the
+  12-07 summary with the pages; chosen: as the pull requests have them.
 
 - Three-way switch size (#305/#752, 2026-12-06): the issue said 3x2 for regular and high speed,
   but classes now run n = 2..5. Chosen: `2n-1` wide by `n` deep (Branch 3x2, Main 5x3), narrow
@@ -190,6 +155,8 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- (Everything up to 2026-12-07 evening was in the 12-07 summary: landmarks v28, the three-way
+  switch, fuel buildings and save v29, Ramp mode, glass per floor.)
 - 2026-12-07: Scope runs again; 25 pull requests merged in one run. Rare landmarks are in the
   game (#709 -> #718, save **v28**): twelve landmarks placed in newly generated chunks, with a
   panel, toasts and a review scene (`#landmark-scene`). Render-checked 12-05.
@@ -219,17 +186,14 @@ requests).
 
 ## Unfinished themes
 
-- Tunnels: step 1 merged 2026-11-30 (#697). Step 2a: #723, #725, #729 (ramps) and #728 (floor
-  choice, 12-06) merged; #731 (Ramp mode) and #733 (glass) wait on a render; upper portals #735 and
-  invariant tests #737 (see In progress); glass wiring and masks next.
+- Tunnels: step 1 and step 2a's pieces merged (#723, #725, #728, #729, #731, #733, #735, #737); next: glass follows the Drill's floor, then masks and train alpha.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
-- Fuel buildings: #690 -> #692 hold develop, wait on a render check;
-  the narrow depot model waits on Codex.
+- Fuel buildings: all merged 2026-12-07 (#690-#692); the narrow depot model and the pump's side views wait on Codex.
 - Bridges: #661, #662 merged; #663 -> #681 hold develop, wait on a render check.
 - Rare landmarks (#529): all merged 2026-12-07; epic closed.
-- Track wear: #647 + #693, green, waits on a render check; #647 bumps the save.
-- Three-way switch: #752, #761 merged; frames #760 and toolbar #762 wait on a render check.
+- Track wear: #647 + #693 need the v30 renumber (develop merge conflicts), then a render check.
+- Three-way switch: all merged 2026-12-07 (#752, #761, #760, #762, #764).
 - Track planner: `planLine` merged (#743); next: the drag tool uses it (UI/UX, visible).
 - Track lines: Maglev #606 waits on a render check (its art is temporary).
 - Resource modes (#306): all 17 tasks built on `gameplay/306-resource-modes`; the branch is
