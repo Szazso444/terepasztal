@@ -15,6 +15,8 @@
 //   PERF_OUT     write every table as JSON to this path
 //   PERF_PHASES  `1` to time the fleet's sub-phases per tick and list them for the slowest ticks
 //   PERF_PROF    write a V8 CPU profile of the timed ticks (of the last case) to this path
+//   PERF_SYNC    `1` to put every train on its line at once instead of one at a time over the
+//                warm-up, so they all depart, load and arrive on the same ticks
 
 import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
@@ -197,6 +199,10 @@ function setUp(c) {
   for (let k = 0; k < c.trains; k++) line(w, 4, 6 + 4 * k, 4 + L);
   w.builder.onTrackChanged = onTrack;
   onTrack?.(4, 6);
+  // Lines are identical, so trains created together depart, load and arrive on the same ticks
+  // for good, and the table measures that one tick. Unless PERF_SYNC is set, train k joins at
+  // warm-up tick floor(k * TICKS / trains), which spreads them over the cycle as in steady play.
+  const pending = [];
   for (let k = 0; k < c.trains; k++) {
     const y = 6 + 4 * k;
     const depot = station(w, 'depot', 2, y);
@@ -204,24 +210,37 @@ function setUp(c) {
     const wh = station(w, 'warehouse', 4 + L - 10, y - 1);
     q.store('stone', 1000);
     if (c.signals) for (let x = 20; x < L; x += 10) w.builder.placeDecor(x, y, 'signal', Dir.E);
-    const loco = w.inventory.add('mav375', 0);
-    const hop = w.inventory.add('wood_hopper', 0);
-    const tr = w.fleet.create(
-      [loco.uid],
-      [hop.uid],
-      [q.id, wh.id],
-      undefined,
-      'schedule',
-      depot.id,
-    );
-    if (typeof tr === 'string') throw new Error(`case ${c.id}: line ${k}: ${tr}`);
-    tr.coal = tr.coalCap;
-    tr.water = 1000;
+    pending.push(() => {
+      const loco = w.inventory.add('mav375', 0);
+      const hop = w.inventory.add('wood_hopper', 0);
+      const tr = w.fleet.create(
+        [loco.uid],
+        [hop.uid],
+        [q.id, wh.id],
+        undefined,
+        'schedule',
+        depot.id,
+      );
+      if (typeof tr === 'string') throw new Error(`case ${c.id}: line ${k}: ${tr}`);
+      tr.coal = tr.coalCap;
+      tr.water = 1000;
+    });
   }
   if (c.signals) w.fleet.signals.level = 'absolute_block';
   const step = new SimStep(w);
   const ctx = { mode: 'play', weather: false, stockCap: () => 1e9 };
+  const sync = env.PERF_SYNC === '1';
+  let warm = 0;
+  if (sync) for (const add of pending.splice(0)) add();
   return {
+    /** One warm-up tick; the trains still waiting to join do so first. */
+    warmUp() {
+      // train k joins at floor(k * TICKS / trains), never later than the last warm-up tick
+      while (pending.length && (c.trains - pending.length) * TICKS < (warm + 1) * c.trains)
+        pending.shift()();
+      warm++;
+      this.tick();
+    },
     tick() {
       w.clock.time += SIM_STEP;
       step.run(SIM_STEP, ctx);
@@ -241,7 +260,7 @@ it('SimStep.run: ms per tick against trains and route length', async () => {
   for (const c of selected()) {
     collect();
     const s = setUp(c);
-    for (let i = 0; i < TICKS; i++) s.tick();
+    for (let i = 0; i < TICKS; i++) s.warmUp();
     collect();
     const samples = [];
     const slow = [];
