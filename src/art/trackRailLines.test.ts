@@ -4,8 +4,15 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '../engine/iso';
-import { CLASS_N, TRACK_CLASSES, TRACK_ITEMS, isUnitKind, rotationCount } from '../world/track';
-import { unitRailPaths, type SwitchForm } from '../world/trackGeom';
+import {
+  CLASS_N,
+  SWITCH3_ITEMS,
+  TRACK_CLASSES,
+  TRACK_ITEMS,
+  isUnitKind,
+  rotationCount,
+} from '../world/track';
+import { unitDef, unitIconPaths, unitRailPaths, type SwitchForm } from '../world/trackGeom';
 import { RAIL_OFFSET, railLines, tilePaths, type RailPath } from './trackIllustrated';
 
 const TOL = 1e-6;
@@ -13,11 +20,11 @@ const TOL = 1e-6;
 /** Every rail line the track generator draws, with where it came from. */
 function everyPath(): { name: string; path: RailPath }[] {
   const out: { name: string; path: RailPath }[] = [];
-  for (const it of TRACK_ITEMS)
+  for (const it of [...TRACK_ITEMS, ...SWITCH3_ITEMS])
     for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
       const name = `${it.kind}/${it.cls}/${it.cls2 ?? ''}/${rotation}`;
       if (isUnitKind(it.kind, it.cls)) {
-        const kind = it.kind as 'curve' | 'switch';
+        const kind = it.kind as 'curve' | 'switch' | 'switch3';
         const forms: SwitchForm[] = kind === 'switch' ? ['turn', 'parallel'] : ['turn'];
         for (const form of forms)
           unitRailPaths(kind, CLASS_N[it.cls], rotation, form).forEach((points, i) =>
@@ -71,5 +78,22 @@ describe('railLines', () => {
     ];
     const { left } = railLines({ points, cls: 'main' }, 0.5);
     expect(Math.abs(Math.abs(left[0].y) - RAIL_OFFSET.main * 0.5)).toBeLessThan(TOL);
+  });
+});
+
+describe('the three-way switch', () => {
+  it('draws every member of its w x h block and fits its icon into one tile', () => {
+    for (const it of SWITCH3_ITEMS)
+      for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
+        const n = CLASS_N[it.cls];
+        const def = unitDef('switch3', n, rotation);
+        expect(def.members.length, `${it.cls}/${rotation}`).toBe(def.w * def.h);
+        expect(Math.max(def.w, def.h)).toBe(2 * n - 1);
+        for (const pts of unitIconPaths('switch3', n, rotation))
+          for (const p of pts) {
+            expect(Math.abs(p.x), `${it.cls}/${rotation}`).toBeLessThanOrEqual(0.5 + TOL);
+            expect(Math.abs(p.y), `${it.cls}/${rotation}`).toBeLessThanOrEqual(0.5 + TOL);
+          }
+      }
   });
 });
