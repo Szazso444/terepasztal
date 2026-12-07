@@ -207,12 +207,19 @@ describe('changedPaths', () => {
     run('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'base');
     run('switch', '-q', '-c', 'task');
     mkdirSync(join(repo, 'src', 'world'), { recursive: true });
-    writeFileSync(join(repo, 'src', 'world', 'vasút.ts'), '');
-    writeFileSync(join(repo, 'a "b".md'), '');
+    // git quotes a name with a byte over 0x7f, a double quote or a backslash; Windows refuses the
+    // last two in a file name (#530), so they are written only where the platform takes them
+    const names = ['src/world/vasút.ts', 'tó és 🚂.md'];
+    if (process.platform !== 'win32') names.push('a "b".md');
+    for (const name of names) writeFileSync(join(repo, name), '');
     run('add', '-A');
     run('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'task');
+    const quoted = run('-c', 'core.quotePath=true', 'diff', '--name-only', 'base...HEAD')
+      .split('\n')
+      .filter(Boolean);
+    expect(quoted.filter((p) => p.startsWith('"'))).toHaveLength(names.length);
     const paths = changedPaths('base', 'HEAD', repo).sort();
-    expect(paths).toEqual(['a "b".md', 'src/world/vasút.ts']);
+    expect(paths).toEqual([...names].sort());
     expect(ownersOf('src/world/vasút.ts', ownership)).toEqual(['world']);
   }, 30_000);
 });
