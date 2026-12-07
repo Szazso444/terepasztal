@@ -2699,6 +2699,7 @@ export class Game implements UiHost {
       !this.menuOpen;
     this.updateFieldTrains(fieldActive, dt);
     this.build.update(fieldActive);
+    this.world.setGlassFloor(this.build.drillFloor);
     this.world.harvest.follow(
       fieldActive ? this.hoverTile : null,
       this.build,

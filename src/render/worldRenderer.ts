@@ -371,6 +371,7 @@ export class WorldRenderer {
   private readonly glassOver = new Container();
   private glass: TunnelGlass | null = null;
   private glassOn = false;
+  private glassFloor = 0;
   /** The tiles' levels while none moves: the sheet reads each of them several times. */
   private glassLevels: Uint8Array | null = null;
   /** Counts what the glass follows of the ground: a level moved, a tile flattened, a cut carved. */
@@ -2869,6 +2870,7 @@ export class WorldRenderer {
       // a raised tile stands up to RELIEF_MAX px over its place on the ground
       rows: (view) => viewTileRows(view, RELIEF_MAX, map.w, map.h),
     });
+    glass.floor = this.glassFloor;
     this.glassLayer.addChild(glass.root);
     this.glassOver.addChild(glass.over);
     return glass;
@@ -2898,6 +2900,11 @@ export class WorldRenderer {
       this.portals.showAll();
     }
     if (on) this.glass.setPreview(preview);
+  }
+  /** The floor the glass draws at full strength (the Drill's chosen floor), 0-based. */
+  setGlassFloor(floor: number) {
+    this.glassFloor = floor;
+    if (this.glass) this.glass.floor = floor;
   }
   tileAtSurface(x: number, y: number) {
     return this.landscape.failed ? worldToTileInt(x, y) : this.landscape.tileAtWorld(x, y);
