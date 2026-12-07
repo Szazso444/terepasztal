@@ -12,27 +12,36 @@ describe('Builder.serviceTiles', () => {
     line(w, 4, 14, 60);
     station(w, 'depot', 2, 10);
     station(w, 'depot', 30, 16);
-    // a coaling stage and a water tower reaching the same tiles, one of each alone, and one off the rails
-    expect(w.builder.placeDecor(20, 12, 'fuel_stop', 0)).not.toBeNull();
-    expect(w.builder.placeDecor(21, 12, 'water_tower', 0)).not.toBeNull();
-    expect(w.builder.placeDecor(45, 12, 'water_tower', 0)).not.toBeNull();
-    expect(w.builder.placeDecor(50, 30, 'fuel_stop', 0)).not.toBeNull();
+    // a fuel building stands beside track and faces it: a coaling stage and a water tower side by
+    // side, a tower alone on the other line, and none off the rails
+    const place = (x: number, y: number, id: string) =>
+      w.builder.placeDecor(x, y, id, w.builder.trackFacingRots(x, y)[0] ?? 0);
+    expect(place(20, 11, 'fuel_stop')).not.toBeNull();
+    expect(place(21, 11, 'water_tower')).not.toBeNull();
+    expect(place(45, 13, 'water_tower')).not.toBeNull();
+    expect(place(50, 30, 'fuel_stop')).toBeNull();
 
     const tiles = w.builder.serviceTiles();
-    expect(tiles.length).toBeGreaterThan(10);
+    expect(tiles.length).toBeGreaterThan(3);
     const seen = new Set<string>();
     for (const t of tiles) {
       const key = `${t.x},${t.y}`;
       expect(seen.has(key), key).toBe(false);
       seen.add(key);
-      expect(t, key).toEqual({ x: t.x, y: t.y, ...w.builder.serviceAt(t.x, t.y) });
+      expect(t, key).toEqual({ x: t.x, y: t.y, faced: t.faced, ...w.builder.serviceAt(t.x, t.y) });
       expect(t.fuel || t.water, key).toBe(true);
     }
-    // and no tile that offers something is missing from the list
-    for (let y = 0; y < 80; y++)
-      for (let x = 0; x < 80; x++) {
-        const at = w.builder.serviceAt(x, y);
-        if (at.fuel || at.water) expect(seen.has(`${x},${y}`), `${x},${y}`).toBe(true);
+    // each building's faced tile is listed as one, and every station tile that offers something is listed
+    for (const [x, y] of [
+      [20, 10],
+      [21, 10],
+      [45, 14],
+    ])
+      expect(tiles.find((t) => t.x === x && t.y === y)?.faced, `${x},${y}`).toBe(true);
+    for (const st of w.builder.stations)
+      for (const p of w.builder.platformTiles(st)) {
+        const at = w.builder.serviceAt(p.x, p.y);
+        if (at.fuel || at.water) expect(seen.has(`${p.x},${p.y}`), `${p.x},${p.y}`).toBe(true);
       }
   });
 });

@@ -24,7 +24,7 @@ import { content, type Cost } from '../data/content';
 import trackData from '../data/track.json';
 import { forAll } from '../testing/property';
 import { BIOME_DEFS } from './biomes';
-import { Builder, DECOR_DEFS, decorPlace, type LinePiece } from './build';
+import { Builder, DECOR_DEFS, decorPlace, facedTile, type LinePiece } from './build';
 import { BUILDING_DEFS, buildingFootprint } from './buildings';
 import { Catenary, SUPPLY_KINDS } from './catenary';
 import { streetDoors } from './doors';
@@ -1789,7 +1789,7 @@ describe('track inside', () => {
       ['cut', true],
       ['open', true],
     ] as const)('a service stop reaches rail on a %s tile by its radius: %s', (kind, serves) => {
-      const stops = DECOR_DEFS.filter((d) => d.fuel || d.water);
+      const stops = DECOR_DEFS.filter((d) => d.fuel || d.liquidFuel || d.water);
       expect(stops.length).toBeGreaterThan(1);
       for (const def of stops) {
         const w = ground(() => 0),
@@ -1798,14 +1798,26 @@ describe('track inside', () => {
         if (kind === 'cut') under.cut(20, ROW);
         track.place(20, ROW, 'straight', 1);
         expect(def.radius, def.id).toBeGreaterThan(0);
-        expect(builder.placeDecor(20, ROW + 1, def.id, 0), def.id).not.toBeNull();
+        // a building that faces track finds no front on rail inside, and is refused there
+        const rot = builder.trackFacingRots(20, ROW + 1)[0];
+        if (def.facesTrack && !serves) {
+          expect(rot, def.id).toBeUndefined();
+          // one that stood there before the line went inside still faces it, and serves nothing
+          const toward = [0, 1, 2, 3].find((r) => facedTile(20, ROW + 1, r).y === ROW)!;
+          expect(builder.spawnDecor(20, ROW + 1, def.id, toward), def.id).not.toBeNull();
+        } else expect(builder.placeDecor(20, ROW + 1, def.id, rot ?? 0), def.id).not.toBeNull();
         const at = builder.serviceAt(20, ROW),
           listed = builder.serviceTiles().filter((t) => t.x === 20 && t.y === ROW);
         expect(at, def.id).toEqual({
-          fuel: serves && !!def.fuel,
+          fuel: serves && !!(def.fuel || def.liquidFuel),
+          coal: serves && !!def.fuel,
+          liquid: serves && !!def.liquidFuel,
           water: serves && !!def.water,
         });
-        expect(listed, def.id).toEqual(serves ? [{ x: 20, y: ROW, ...at }] : []);
+        expect(
+          listed.map(({ faced: _, ...t }) => t),
+          def.id,
+        ).toEqual(serves ? [{ x: 20, y: ROW, ...at }] : []);
       }
     });
 
