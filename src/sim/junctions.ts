@@ -1,4 +1,4 @@
-import type { TrackGraph } from '../world/track';
+import { isSwitch, type TrackGraph } from '../world/track';
 import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
 import type { Train } from './trains';
 import type { NoticeKind } from './notices';
@@ -146,7 +146,7 @@ export class Junctions {
     const seedIndex = new Map<number, number>();
     const unitOf: (number | null)[] = [];
     for (const t of this.track.tiles())
-      if (t.piece.kind === 'switch' || t.piece.kind === 'crossing') {
+      if (isSwitch(t.piece) || t.piece.kind === 'crossing') {
         seedIndex.set(this.key(t.x, t.y), seeds.length);
         seeds.push({ x: t.x, y: t.y });
         unitOf.push(t.piece.unit ? this.key(t.piece.unit.ax, t.piece.unit.ay) : null);
