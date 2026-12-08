@@ -63,6 +63,13 @@ cloud run, started 2026-12-08 13:31 UTC
 
 ## In progress
 
+- **Cloud run 12-08 day:** opened #770 (issue #769: the Ramp hint shows once; visible, one text line),
+  #771 (perf harness prints p99, Refs #559; no page, upkeep), #773 (issue #768: trains follow the
+  floors, alpha 0.6 off the chosen floor, portal masks per floor; **stacked on #766**, retarget to
+  develop after #766 merges; `scope:cross` only through #766's game.ts line), #774 (issue #772:
+  events design spec, nine questions for the author; docs only). **Merged: #771, #774** (green check and scope). Pages `pages/768.html`,
+  `pages/772.html` written. #774's spec says save v30 but #647 claims v30 first: whoever lands
+  second renumbers. Do not build events code until the author answers on the page or a few days pass.
 - **Cloud run 12-07 evening:** #647 got develop merged in and its step renumbered to **v30
   `from: 29`** (describe `v29 to v30`, `HU_MIGRATIONS[29]`, `[29, 'wear', block]`); CI green.
   #693 got the new #647 merged in (clean). Both still wait on a render check (warnings, hand
@@ -125,9 +132,9 @@ requests).
   bridges #663-#681 link the older review page https://claude.ai/artifact/TvgwxsHMvu3hH826NLsQ46.
   Still without a page: #743 (line planner, merged), the landmark stack (merged).
 
-- Pages waiting to be published: `pages/766.html` (#766), `pages/767.html` (#767); republish
+- Pages waiting to be published: `pages/766.html` (#766), `pages/767.html` (#767), `pages/768.html` (#773), `pages/772.html` (#774); republish
   `pages/647.html` to its existing link (the renumber line changed).
-- **Render checks (use the serverless driver, see "How the local run works"):** #766 (choose
+- **Render checks (use the serverless driver, see "How the local run works"):** #770 (Ramp mode idle: the hint only in the toolbar row), #773 after #766 (Drill on, floor 2 chosen: floor-0 trains at 0.6 alpha; a floor-2 train over a floor-0 portal not masked), #766 (choose
   floor 2 with tunnels on floors 0-2: the chosen floor full, lower faint, upper outlines), #767
   (drag an L and an S with Branch and Main, the cost line, a refusal in red, Esc), #647 + #693
   (renumbered, ready), #753 again
@@ -149,6 +156,7 @@ requests).
 
 ## Direction questions
 
+- Events (#774): nine questions on `pages/772.html`; chosen: the spec's recommendations. Train window lights off the chosen floor (#773): chosen: not dimmed.
 - Drill floor after a load (#766): chosen: the Drill keeps its last floor (`applySave` resets only
   the tool). Track drag smoothing (#767): chosen: none yet. Both on their pages.
 - Three-way switch key (#327/#762, merged 2026-12-07): the switch is the last track piece of each
@@ -199,7 +207,7 @@ requests).
 
 ## Unfinished themes
 
-- Tunnels: step 1 and step 2a's pieces merged (#723, #725, #728, #729, #731, #733, #735, #737); the glass follows the Drill's floor in #766 (waits on a render check); next: floor-aware masks and train alpha (spec 5, 6 "Mask", 8).
+- Tunnels: train alpha and per-floor masks in #773 (on #766). Step 1 and step 2a's pieces merged (#723, #725, #728, #729, #731, #733, #735, #737); the glass follows the Drill's floor in #766 (waits on a render check); next: floor-aware masks and train alpha (spec 5, 6 "Mask", 8).
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
 - Fuel buildings: all merged 2026-12-07 (#690-#692); the narrow depot model and the pump's side views wait on Codex.
@@ -215,8 +223,7 @@ requests).
 - Map view (TÃ©rkÃ©p): design approved, spec on the local branch `rendering/terkep-spec`.
 - UI redesign: open #629 gate label, Codex assets.
 - Loco sprites: 7 locos pending; the downloaded 3D models have leftovers.
-- Ideas with no spec yet: maintenance trains beyond #693, events (small, Stellaris-style
-  choices, nothing very harmful).
+- Events: design spec #774 (12-08), questions on its page. Ideas with no spec yet: maintenance trains beyond #693.
 
 ## Author's decisions
 
