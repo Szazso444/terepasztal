@@ -196,7 +196,7 @@ each event fired, the open event with its picked town and contract, and the time
 save made while a pop-up is open opens it again on load; a load that lost a modifier would change
 the run.
 
-**It needs a new top-level part, so `SAVE_VERSION` 30.** Following AGENTS.md:
+**It needs a new top-level part, so a new save version.** Track wear (#647) already claims 30 with `from: 29`; whichever lands second takes the next number and renumbers its step. Written here as 30. Following AGENTS.md:
 
 - `SAVE_VERSION` goes to 30 in `src/sim/save.ts`.
 - A `MIGRATIONS` entry with `from: 29` (after the `from: 28` step) that sets `events` to its
