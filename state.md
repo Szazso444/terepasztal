@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-08 (cloud run, started 13:31 UTC).
+Last updated: 2026-12-08 (cloud run, 13:31-15:32 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-08 13:31 UTC
+none
 
 ## Links
 
@@ -67,7 +67,7 @@ cloud run, started 2026-12-08 13:31 UTC
   #771 (perf harness prints p99, Refs #559; no page, upkeep), #773 (issue #768: trains follow the
   floors, alpha 0.6 off the chosen floor, portal masks per floor; **stacked on #766**, retarget to
   develop after #766 merges; `scope:cross` only through #766's game.ts line), #774 (issue #772:
-  events design spec, nine questions for the author; docs only). **Merged: #771, #774, #775** (green check and scope; #775 = `setPath` measures each step once, ~40% cheaper, bit-identical, Refs #559). A World agent is caching `segGeom` on `world/559-seggeom-cache` (Refs #559; see the journal for its outcome). Pages `pages/768.html`,
+  events design spec, nine questions for the author; docs only). **Merged: #771, #774, #775** (green check and scope; #775 = `setPath` measures each step once, ~40% cheaper, bit-identical, Refs #559). **#776 merged** (`segGeom` on plain tiles built once, frozen; 17x per call, no measurable harness change). #559 still needs the GPU measurement (local run). Pages `pages/768.html`,
   `pages/772.html` written. #774's spec says save v30 but #647 claims v30 first: whoever lands
   second renumbers. Do not build events code until the author answers on the page or a few days pass.
 - **Cloud run 12-07 evening:** #647 got develop merged in and its step renumbered to **v30
