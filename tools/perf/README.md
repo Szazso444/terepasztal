@@ -32,7 +32,7 @@ three tables:
 
 - `Signals.ahead`: ms per call against path length (100 to 1,600 tiles) and signal spacing;
 - `findPath` along one straight line: ms per call against its length (158 to 958 tiles);
-- `SimStep.run`: per case `meanMs`, `p95Ms` and `maxMs` per tick, `perTrainUs` and the trains'
+- `SimStep.run`: per case `meanMs`, `p95Ms`, `p99Ms` and `maxMs` per tick, `perTrainUs` and the trains'
   states (all should be `moving` once warm). A line per case is printed as it finishes.
 
 The default cases are 8, 64 and 100 trains on 130- and 450-tile routes, all on a 480² map, so only
