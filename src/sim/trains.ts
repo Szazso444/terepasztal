@@ -1,8 +1,9 @@
-import { type Vec2, Dir, DIR_DX, DIR_DY } from '../engine/iso';
+import { type Vec2, Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
 import type { TrackGraph, TrackPiece } from '../world/track';
 import { curveFactor } from '../world/trackGeom';
-import { findPath, walkBack, type PathSegment } from '../world/pathfinding';
+import { findPath, walkBack, type PathSegment, type PathStart } from '../world/pathfinding';
 import { lineSpeedCap, approachCap } from './lineSpeed';
+import type { MaintenanceBoard, MaintJob } from './maintenance';
 import {
   consistAccess,
   consistGauge,
@@ -23,6 +24,7 @@ import type { Station } from './stations';
 import { cargoDef, cargoClass } from './cargo';
 import { content } from '../data/content';
 import { rules, daySeconds, weekSeconds } from './rules';
+import { stateOf } from './wear';
 import { findRefugePath, findShuntPath, stateKey, statesReaching } from './recovery';
 import { ENGLISH } from '../strings';
 import {
@@ -48,6 +50,7 @@ export type TrainState =
   | 'waiting'
   | 'idle'
   | 'yielding'
+  | 'repairing'
   | 'noRoute'
   | 'stranded'
   | 'noFuel'
@@ -154,9 +157,10 @@ export function consistPhysics(
  * the fullest producer or warehouse and hauls its goods on (producer goods into the nearest
  * warehouse or a depot, warehouse goods into a depot), `transport` carries passengers between
  * town stations, `contract` works the contracts handed to it; all three pick their stops on the
- * fly.
+ * fly. `maintenance` looks after the track and needs a maintenance wagon; it is not among
+ * `DYNAMIC_MODES`, since only a consist with the wagon is offered it (`dispatchModes`).
  */
-export type RouteMode = 'schedule' | 'freight' | 'transport' | 'contract';
+export type RouteMode = 'schedule' | 'freight' | 'transport' | 'contract' | 'maintenance';
 export const DYNAMIC_MODES: RouteMode[] = ['freight', 'transport', 'contract'];
 /** What a train does at one stop of its looped schedule. */
 export interface StopPlan {
@@ -191,6 +195,43 @@ function owedJSON(owed: { food: number; sand: number }): {
   owed?: { food: number; sand: number };
 } {
   return { owed: { ...owed } };
+}
+/** A maintenance train's jobs, waiting place and repair debt in its save: only when it has them. */
+function maintJSON(
+  maint: MaintJob | null,
+  heldJob: MaintJob | null,
+  parkAt: { x: number; y: number } | null,
+  repairOwed: Record<string, number>,
+): {
+  maint?: MaintJob;
+  heldJob?: MaintJob;
+  parkAt?: { x: number; y: number };
+  repairOwed?: Record<string, number>;
+} {
+  return {
+    ...(maint && { maint: { ...maint } }),
+    ...(heldJob && { heldJob: { ...heldJob } }),
+    ...(parkAt && { parkAt: { ...parkAt } }),
+    ...(Object.keys(repairOwed).length && { repairOwed: { ...repairOwed } }),
+  };
+}
+/** A maintenance train's job as a file holds it: null unless whole. */
+function maintOf(v: MaintJob | undefined): MaintJob | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const { ax, ay, tier, x, y } = v;
+  const tiles = [ax, ay, x, y].every(Number.isInteger);
+  return tiles && (tier === 0 || tier === 1 || tier === 2) ? { ax, ay, tier, x, y } : null;
+}
+/** A waiting place as a file holds it: null unless a whole tile. */
+function parkAtOf(v: { x: number; y: number } | undefined): { x: number; y: number } | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const { x, y } = v;
+  return Number.isInteger(x) && Number.isInteger(y) ? { x, y } : null;
+}
+/** What repairs left owing as a file holds it: the finite amounts above 0. */
+function repairOwedOf(v: Record<string, number> | undefined): Record<string, number> {
+  const owed = typeof v === 'object' && v !== null ? Object.entries(v) : [];
+  return Object.fromEntries(owed.filter(([, n]) => owedOf(n) > 0));
 }
 /** An amount owed as a file holds it: 0 unless a finite amount above 0. */
 const owedOf = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0);
@@ -433,6 +474,12 @@ const EDGE_SLACK = 1e-6;
 const REROUTE_AFTER = 6;
 /** blocked this long: try rerouting again */
 const RETRY_EVERY = 20;
+/** seconds between a maintenance train's looks for its way back to a job it pulled away from */
+const BACK_EVERY = 4;
+/** states of a train that cannot work: it gives up its job (`Train.maint`) */
+const STOPS_WORK: readonly TrainState[] = ['stranded', 'noFuel', 'noPower'];
+/** states of a train standing with no way on (`Train.noWayOn`) */
+const NO_WAY_ON: readonly TrainState[] = ['noRoute', ...STOPS_WORK];
 /** notes about a yield, dropped when the train sets off from it */
 const YIELD_NOTES: readonly string[] = [
   ENGLISH.traffic.pullingAside,
@@ -458,6 +505,10 @@ export interface TickCtx {
   map: GameMap;
   /** apply a delivery to contracts; returns units credited to a contract */
   onDelivery: (e: DeliveryEvent) => number;
+  /** what the restoring landmarks in reach of the station still miss of the cargo (0: none) */
+  landmarkWants: (station: Station, cargo: string) => number;
+  /** credit a delivery to those landmarks, which come before contracts; returns units credited */
+  landmarkCredit: (e: DeliveryEvent) => number;
   /** where goods are kept: trains fill their tanks from them, electric ones run on the grid */
   stores: StoreRegistry;
   /** is the tile inside a live electric network? */
@@ -493,6 +544,8 @@ export interface TickCtx {
   reservedBy: (x: number, y: number, self: number) => number;
   /** dynamic routing: the station a train should head for next, or null to keep its schedule */
   chooseNext: (t: Train) => number | null;
+  /** the pieces maintenance trains look after */
+  maintenance: MaintenanceBoard;
   spend: (v: number) => void;
   earn: (v: number) => void;
   /** is a tile occupied by any train other than `self`? */
@@ -502,7 +555,7 @@ export interface TickCtx {
   now: number;
   /** weather / season speed multiplier */
   speedFactor: number;
-  /** biome under a tile: speed and water-use multipliers */
+  /** biome under a tile: speed and water-use multipliers; a dug tile has no speed of its biome */
   biomeAt: (x: number, y: number) => { speedMul: number; waterUseMul: number };
   /** speed multiplier for crossing a segment: slower climbing a hill, faster coming down */
   gradeAt?: (seg: PathSegment) => number;
@@ -556,12 +609,64 @@ export interface RetreatSave {
 }
 /** Reserves an escape for the train being resumed, as `TickCtx.reserveRecovery` does. */
 export type ReserveEscape = (path: PathSegment[], group: number[]) => boolean;
+/** What a stop fills (`Train.refuel`). */
+export interface Fill {
+  fuel: boolean;
+  water: boolean;
+  /** coal tanks, when not as `fuel` says */
+  coal?: boolean;
+  /** oil or diesel tanks, when not as `fuel` says */
+  liquid?: boolean;
+  fuelFrac?: number;
+  waterFrac?: number;
+}
 /** The track tile of a fuel or water service a train is heading to, and what it hands out. */
 export interface ServiceStop {
   x: number;
   y: number;
   fuel: boolean;
   water: boolean;
+  /**
+   * The tile the head stops on when that is not the service's: past the tile a fuel building
+   * faces, so that the tender stands there (`Train.runOn`).
+   */
+  end?: { x: number; y: number };
+}
+
+/**
+ * The service points of one `TickCtx` and the store each fills from, shared by every train that
+ * looks for a fuel stop in the step (they all look on the same step, every few seconds). Which tiles
+ * serve and which store they fill from change only when something is built or the stores are
+ * refreshed, never within a step; the lists are read again when the track, the stations or the
+ * decor differ from when they were made (a test may keep one `ctx` across such changes).
+ */
+interface ServiceLookup {
+  track: number;
+  stations: number;
+  decor: number;
+  tiles: ReturnType<Builder['serviceTiles']>;
+  stores: Map<number, ResourceStore | null>;
+}
+const serviceLookups = new WeakMap<TickCtx, ServiceLookup>();
+function serviceLookup(ctx: TickCtx): ServiceLookup {
+  const { builder, track } = ctx;
+  let l = serviceLookups.get(ctx);
+  if (
+    !l ||
+    l.track !== track.version ||
+    l.stations !== builder.stations.length ||
+    l.decor !== builder.decor.size
+  ) {
+    l = {
+      track: track.version,
+      stations: builder.stations.length,
+      decor: builder.decor.size,
+      tiles: builder.serviceTiles(),
+      stores: new Map(),
+    };
+    serviceLookups.set(ctx, l);
+  }
+  return l;
 }
 
 /** Where an idle train may stand to make way (`Train.planAside`), as tile keys. */
@@ -598,11 +703,8 @@ export class Train {
   wagons: WagonSlot[] = [];
   schedule: StopPlan[] = [];
   routeIndex = 0;
-  /** coal-equivalent units in the steam tanks (wood counts half) */
+  /** coal in the steam tanks */
   coal = 0;
-  /** which solid fuel is in the tanks, for display */
-  fuelKind: 'coal' | 'wood' = 'coal';
-  fuelPreference: 'coal' | 'wood' = 'coal';
   /** what the diesel tanks hold: oil in the simple production chain, diesel in the full one */
   oilKind: 'oil' | 'diesel' = 'oil';
   oil = 0;
@@ -642,6 +744,10 @@ export class Train {
   private pathPts: { x: number; y: number; seg: PathSegment; factor: number }[] = [];
   private pathCum: number[] = [];
   private pathPos = 0;
+  /** the path ends where failed track stops it, not at a stop: held on it, the train has no way on */
+  private shortWay = false;
+  /** the piece whose wear the head last paid for (not saved): one hit per piece entered */
+  lastWornPiece: TrackPiece['wear'] | null = null;
   /** `pathPts` grouped by tile, built once per path (`pathTiles`) */
   private tilesOfPath: PathTiles | null = null;
   /** the last `pathAhead` list, kept while the head stays at the same path point */
@@ -663,7 +769,7 @@ export class Train {
       out.push(seg.map((s) => ({ x: s.x, y: s.y })));
       cursor = seg[seg.length - 1] ?? null;
     } else if (this.trail.length) cursor = this.trail[this.trail.length - 1].seg;
-    if (!cursor || !this.route.length) return out;
+    if (!cursor || !this.route.length || this.maintaining) return out;
     for (let k = 1; k <= legs; k++) {
       const id = this.route[(this.routeIndex + k) % this.route.length];
       const st = builder.stationById(id);
@@ -727,9 +833,8 @@ export class Train {
       this.water < this.waterCap * 0.9 &&
       (this.water / this.waterCap < 0.5 ||
         this.water / Math.max(1e-6, this.waterRate) < remaining * 1.6 + 12);
-    const hasFuel = (store: ResourceStore) =>
-      (!coalNeed || store.get('coal') + store.get('wood') / 2 > 0.1) &&
-      (!oilNeed || store.get(dieselFuelId()) > 0.1);
+    const hasCoal = (store: ResourceStore) => store.get('coal') > 0.1;
+    const hasLiquid = (store: ResourceStore) => store.get(dieselFuelId()) > 0.1;
     const fuelRange = Math.min(
       coalNeed ? this.coal / Math.max(1e-6, this.coalRate) : Infinity,
       oilNeed ? this.oil / Math.max(1e-6, this.oilRate) : Infinity,
@@ -738,11 +843,12 @@ export class Train {
     const wantsFuel = (coalNeed || oilNeed) && fuelRange <= waterRange;
     const wantsWater = waterNeed && waterRange <= fuelRange;
     // a point is worth the detour only when the store it fills from holds what is wanted
-    const candidates = ctx.builder.serviceTiles().filter((p) => {
+    const candidates = serviceLookup(ctx).tiles.filter((p) => {
       const store = this.serviceStoreAt(ctx, p.x, p.y);
       return (
         !!store &&
-        ((wantsFuel && p.fuel && hasFuel(store)) ||
+        ((wantsFuel &&
+          ((coalNeed && p.coal && hasCoal(store)) || (oilNeed && p.liquid && hasLiquid(store)))) ||
           (wantsWater && p.water && store.get('water') > 0.1))
       );
     });
@@ -754,7 +860,8 @@ export class Train {
     const end = this.path?.[this.path.length - 1];
     if (end && target(end.x, end.y) && remaining * 1.6 + 2 < this.rangeTiles) {
       const supply = points.get(end.y * ctx.track.w + end.x)!;
-      if (((!coalNeed && !oilNeed) || supply.fuel) && (!waterNeed || supply.water)) return false;
+      if ((!coalNeed || supply.coal) && (!oilNeed || supply.liquid) && (!waterNeed || supply.water))
+        return false;
     }
     const reverse = this.reversedTrail();
     const rear = reverse.trail[reverse.trail.length - 1]?.seg;
@@ -775,20 +882,60 @@ export class Train {
     if (!best) return false;
     if (best.flip) this.reverseConsist();
     const last = best.route[best.route.length - 1];
-    this.serviceStop = points.get(last.y * ctx.track.w + last.x)!;
+    const { x, y, fuel, water, faced } = points.get(last.y * ctx.track.w + last.x)!;
+    const path = faced ? this.runOn(ctx.track, best.route) : best.route;
+    const stopOn = path[path.length - 1];
+    this.serviceStop = {
+      x,
+      y,
+      fuel,
+      water,
+      ...(stopOn !== last ? { end: { x: stopOn.x, y: stopOn.y } } : {}),
+    };
     this.atStation?.occupants.delete(this.id);
     this.atStation = null;
-    this.setPath(best.route, ctx.map, ctx.track);
+    this.setPath(path, ctx.map, ctx.track, ctx.builder);
     this.trackVersion = ctx.track.version;
     this.setState('moving');
     this.lastMessage = ENGLISH.trainNote.service;
     return true;
   }
   /**
+   * `route`, which ends on the tile a fuel building faces, run on until the tender stands there,
+   * or the engine when it has none: the head stops on a tile's centre, so whole tiles, which leaves
+   * it within half a tile. Where the line ends sooner the train stops at its end.
+   */
+  private runOn(track: TrackGraph, route: PathSegment[]): PathSegment[] {
+    const spec = this.vehicleSpecs[0];
+    const L = spec?.L ?? 0;
+    const out = [...route];
+    // the plan is the body's, not the definition's: a measured model's comes from its gear
+    for (let i = Math.round(L * (spec?.plan === 'tender' ? 0.8 : 0.5)); i > 0; i--) {
+      const last = out[out.length - 1];
+      if (!track.connected(last.x, last.y, last.out)) break;
+      const x = last.x + DIR_DX[last.out];
+      const y = last.y + DIR_DY[last.out];
+      const entry = opposite(last.out);
+      if (!this.canUse(track.get(x, y)!, entry)) break;
+      const exits = track.exits(x, y, entry);
+      out.push({ x, y, in: entry, out: exits.find((e) => e === last.out) ?? exits[0] ?? last.out });
+    }
+    return out;
+  }
+  /** The tile the train's way to its service ends on: the service's own once its track is gone. */
+  private serviceEnd(track: TrackGraph) {
+    const s = this.serviceStop;
+    return s?.end && track.has(s.x, s.y) ? s.end : s;
+  }
+  /**
    * The store a fuel or water point on a track tile fills from: on the platforms of a depot or a
    * supplied station, that station's (`stationStore`); elsewhere the tile's trackside supplier.
    */
   private serviceStoreAt(ctx: TickCtx, x: number, y: number): ResourceStore | null {
+    const stores = serviceLookup(ctx).stores;
+    const key = y * ctx.track.w + x;
+    const have = stores.get(key);
+    if (have !== undefined) return have;
     const st = ctx.builder.stations.find(
       (s) =>
         !s.def.stockpile &&
@@ -796,7 +943,9 @@ export class Train {
         s.distTo(x, y) <= 1 &&
         ctx.builder.platformTiles(s).some((p) => p.x === x && p.y === y),
     );
-    return st ? stationStore(ctx.stores, st) : ctx.stores.fuelSupplierFor(x, y);
+    const out = st ? stationStore(ctx.stores, st) : ctx.stores.fuelSupplierFor(x, y);
+    stores.set(key, out);
+    return out;
   }
 
   poses: CarPose[] = [];
@@ -866,6 +1015,32 @@ export class Train {
   /** true for every mode that picks stops on the fly */
   get dynamic() {
     return this.mode !== 'schedule';
+  }
+  /** the piece it looks after (`MaintenanceBoard`), kept until the job is done or left */
+  maint: MaintJob | null = null;
+  /** the job it left to mend a failed piece that cut it off (`MaintenanceBoard.takeCut`), claimed still */
+  heldJob: MaintJob | null = null;
+  /** the tile it waits on with no job, or heads for to wait (`MaintenanceBoard.park`) */
+  parkAt: { x: number; y: number } | null = null;
+  /** what its repairs have cost short of a whole unit, by resource */
+  repairOwed: Record<string, number> = {};
+  /** at work with no store able to pay the next units: it stands and waits (not saved) */
+  repairUnpaid = false;
+  /** On the Maintenance mode, its work and not its stop list decides where it goes. */
+  get maintaining() {
+    return this.mode === 'maintenance' && !this.job;
+  }
+  /** Stopped with no way on, for now or for good: it needs no more track than it stands on. */
+  get noWayOn() {
+    return NO_WAY_ON.includes(this.state);
+  }
+  /** A maintenance train on no refuelling detour is bound for its job, its waiting place or nowhere. */
+  private get boundForWork() {
+    return this.maintaining && this.detour === null;
+  }
+  /** Bound for its job or its waiting place, with no stop for fuel or water first? */
+  get goingToWork() {
+    return this.boundForWork && !this.serviceStop;
   }
   /** contracts waiting for this train, in order */
   jobs: TrainJob[] = [];
@@ -1098,7 +1273,6 @@ export class Train {
   cartMatched(w: WagonSlot) {
     const svc = w.def.service;
     if (!svc) return true;
-    if (svc === 'coal' && this.fuelKind !== 'coal') return false;
     return this.locos.some((l) => l.def.type === serviceLocoType(svc));
   }
   /** Refuelling carts of a kind with a matching engine aboard. */
@@ -1111,6 +1285,10 @@ export class Train {
   /** Consumption multiplier from matching carts: each cuts a share, up to a cap. */
   private cartSaving(kind: 'coal' | 'fuel' | 'battery') {
     return 1 - Math.min(PHYS.cartSavingCap, PHYS.cartSaving * this.cartsFor(kind).length);
+  }
+  /** Does the train haul a maintenance wagon? Only then may it take the Maintenance mode. */
+  get hasMaintenanceWagon(): boolean {
+    return this.wagons.some((w) => w.def.maintenance === true);
   }
   /** Tonnes hauled: wagons plus payload. */
   get weight() {
@@ -1183,15 +1361,30 @@ export class Train {
     return this.consistInfo().cls;
   }
   /** Pathfinding predicate: may the consist enter this piece through `entry`? */
-  readonly canUse = (p: TrackPiece, entry: Dir) =>
-    this.access.classes.has(pieceClassFor(p, entry)) && this.mass <= (p.bridgeCapacity ?? Infinity);
+  readonly canUse = (p: TrackPiece, entry: Dir) => this.fits(p, entry) && p.wear.health > 0;
+  /** May the consist run on this piece through `entry`, whatever its health? */
+  private fits(p: TrackPiece, entry: Dir) {
+    return (
+      this.access.classes.has(pieceClassFor(p, entry)) &&
+      this.mass <= (p.bridgeCapacity ?? Infinity)
+    );
+  }
+  /** `pathTo` as if every piece were sound: where the way would run but for failed track. */
+  pathPastBreaks(
+    track: TrackGraph,
+    start: readonly PathStart[],
+    isTarget: (x: number, y: number) => boolean,
+  ) {
+    const fits = (p: TrackPiece, entry: Dir) => this.fits(p, entry);
+    return findPath(track, [...start], isTarget, 100000, undefined, fits, this.tollOf);
+  }
   /** Route cost multiplier: a smaller train pays extra on a bigger line (`lineToll`). */
   readonly tollOf = (p: TrackPiece, entry: Dir) =>
     lineToll(this.trainClass, pieceClassFor(p, entry));
   /** findPath with this consist's class access and line tolls applied. */
-  private pathTo(
+  pathTo(
     track: TrackGraph,
-    start: { x: number; y: number; in: Dir },
+    start: PathStart | readonly PathStart[],
     isTarget: (x: number, y: number) => boolean,
     maxCost = 100000,
     avoid?: (x: number, y: number) => boolean,
@@ -1449,33 +1642,30 @@ export class Train {
     return null;
   }
   /**
-   * Fill tanks from what a store holds: coal or wood, oil or diesel, water, and power for the
-   * battery (only the grid holds power: `fillUp` charges the battery there). `mul` > 1 charges
-   * extra (emergency delivery).
+   * Whether a station can fill this consist's fuel tanks: a coaling stage no diesel's, a Fuel Pump
+   * no steam engine's, a depot or a warehouse every one.
    */
-  refuel(
-    store: ResourceStore,
-    opts: { fuel: boolean; water: boolean; fuelFrac?: number; waterFrac?: number },
-    mul = 1,
-  ) {
+  fuelsAt(s: Station) {
+    return (
+      s.refuelsFuel && (!this.hasSteam || s.refuelsCoal) && (!this.hasDiesel || s.refuelsLiquid)
+    );
+  }
+  /**
+   * Fill tanks from what a store holds: coal, oil or diesel, water, and power for the
+   * battery (only the grid holds power: `fillUp` charges the battery there). `fuel` fills them
+   * all; `coal` and `liquid` say so for one kind of tank (a coaling stage, a Fuel Pump). `mul` > 1
+   * charges extra (emergency delivery).
+   */
+  refuel(store: ResourceStore, opts: Fill, mul = 1) {
     const taken: Record<string, number> = {};
     const coalTarget = this.coalCap * (opts.fuelFrac ?? 1);
-    if (opts.fuel && this.coalCap > 0 && this.coal < coalTarget - 1e-6) {
-      const order = this.fuelPreference === 'coal' ? ['coal', 'wood'] : ['wood', 'coal'];
-      for (const kind of order) {
-        const per = kind === 'coal' ? 1 : 0.5; // coal-equivalent per unit
-        const need = (coalTarget - this.coal) / per;
-        if (need <= 0.01) break;
-        const got = store.take(kind, need * mul) / mul;
-        if (got > 0) {
-          if (this.coal < 1e-6) this.fuelKind = kind as 'coal' | 'wood';
-          this.coal = Math.min(this.coalCap, this.coal + got * per);
-          taken[kind] = (taken[kind] ?? 0) + got;
-        }
-      }
+    if ((opts.coal ?? opts.fuel) && this.coalCap > 0 && this.coal < coalTarget - 1e-6) {
+      const got = store.take('coal', (coalTarget - this.coal) * mul) / mul;
+      this.coal = Math.min(this.coalCap, this.coal + got);
+      if (got > 0) taken.coal = got;
     }
     const oilTarget = this.oilCap * (opts.fuelFrac ?? 1);
-    if (opts.fuel && this.oilCap > 0 && this.oil < oilTarget - 1e-6) {
+    if ((opts.liquid ?? opts.fuel) && this.oilCap > 0 && this.oil < oilTarget - 1e-6) {
       const liquid = dieselFuelId();
       const got = store.take(liquid, (oilTarget - this.oil) * mul) / mul;
       this.oil = Math.min(this.oilCap, this.oil + got);
@@ -1502,12 +1692,7 @@ export class Train {
    * Fill up at a store: the tanks from it (`refuel`), the battery from the grid, and the crew
    * settles what it owes there (`settle`). Returns what was taken.
    */
-  fillUp(
-    store: ResourceStore,
-    grid: ResourceStore,
-    what: { fuel: boolean; water: boolean; fuelFrac?: number; waterFrac?: number },
-    mul = 1,
-  ) {
+  fillUp(store: ResourceStore, grid: ResourceStore, what: Fill, mul = 1) {
     const taken = this.refuel(store, what, mul);
     if (what.fuel && this.batteryCap > 0)
       for (const [k, v] of Object.entries(
@@ -1523,8 +1708,7 @@ export class Train {
    */
   drainTo(store: ResourceStore | null, grid: ResourceStore) {
     if (store) {
-      if (this.coal > 0)
-        store.add(this.fuelKind, this.fuelKind === 'coal' ? this.coal : this.coal * 2);
+      if (this.coal > 0) store.add('coal', this.coal);
       if (this.oil > 0) store.add(this.oilKind, this.oil);
       if (this.water > 0) store.add('water', this.water);
     }
@@ -1534,7 +1718,7 @@ export class Train {
   /**
    * Food and sand the train owes: its crew eats `rules.wheatPerCrew` a week each, and in the full
    * production chain it spreads sand on every tile it runs. Both are taken at the next store it
-   * fills up at (`settle`).
+   * fills up at (`settle`), and from a worker as it finishes a job or waits (`payCrew`).
    */
   owed = { food: 0, sand: 0 };
   /** Food the crew eats in a game day. */
@@ -1757,6 +1941,16 @@ export class Train {
   }
 
   // ------------------------------------------------------------ routing
+  /** The tiles the train is bound for: its job's, or the platforms of its stop or detour. */
+  private boundTiles(builder: Builder): { x: number; y: number }[] {
+    if (this.boundForWork) {
+      const to = this.maint ?? this.parkAt;
+      return to ? [to] : [];
+    }
+    const id = this.detour ?? this.route[this.routeIndex % this.route.length];
+    const target = builder.stationById(id);
+    return target ? builder.platformTiles(target) : [];
+  }
   /** Try to path to the next station. Returns false when nothing is reachable. */
   dispatch(
     track: TrackGraph,
@@ -1765,15 +1959,14 @@ export class Train {
     avoid?: (x: number, y: number) => boolean,
     mode: 'auto' | 'forward' | 'reverse' = 'auto',
   ): boolean {
-    if (this.route.length === 0 || !this.trail.length) return false;
+    if ((this.route.length === 0 && !this.maintaining) || !this.trail.length) return false;
     this.serviceStop = null;
-    const target = builder.stationById(
-      this.detour ?? this.route[this.routeIndex % this.route.length],
-    );
-    if (!target) return false;
-    const plat = builder.platformTiles(target);
+    const plat = this.boundTiles(builder);
     if (!plat.length) {
-      this.lastMessage = ENGLISH.trainNote.noPlatform(target.storedName);
+      const target = this.boundForWork
+        ? undefined
+        : builder.stationById(this.detour ?? this.route[this.routeIndex % this.route.length]);
+      if (target) this.lastMessage = ENGLISH.trainNote.noPlatform(target.storedName);
       return false;
     }
     const targetSet = new Set(plat.map((p) => p.y * track.w + p.x));
@@ -1820,7 +2013,7 @@ export class Train {
       }
     }
     if (!path) return false;
-    this.setPath(path, map, track);
+    this.setPath(path, map, track, builder);
     this.trackVersion = track.version;
     return true;
   }
@@ -1917,10 +2110,22 @@ export class Train {
    * Follow `path` from the head. `headRoute` is the route of a multi-tile piece the head already
    * runs along on the path's first tile, where that tile alone cannot tell the routes apart.
    */
-  private setPath(path: PathSegment[], map: GameMap, track: TrackGraph, headRoute?: number) {
+  private setPath(
+    path: PathSegment[],
+    map: GameMap,
+    track: TrackGraph,
+    builder: Builder,
+    headRoute?: number,
+  ) {
     this.path = path;
-    this.pathPts = [];
-    this.pathCum = [];
+    this.shortWay = false;
+    const outPts: { x: number; y: number; seg: PathSegment; factor: number }[] = [];
+    const cum: number[] = [];
+    this.pathPts = outPts;
+    this.pathCum = cum;
+    let n = 0;
+    let lastX = 0;
+    let lastY = 0;
     track.resolveRoutes(path);
     if (headRoute !== undefined && path[0]?.route !== undefined) path[0].route = headRoute;
     for (let s = 0; s < path.length; s++) {
@@ -1934,16 +2139,22 @@ export class Train {
         const t = terrainAt(map, seg.x, seg.y);
         if (t === Terrain.Water && !track.get(seg.x, seg.y)?.bridgeCapacity)
           factor = Math.min(factor, trackData.bridgeSpeed);
-        if (t === Terrain.Hill) factor = Math.min(factor, 0.85);
+        // inside, a train runs as on flat ground: the hill is over it
+        if (t === Terrain.Hill && !builder.underground.isDug(seg.x, seg.y))
+          factor = Math.min(factor, 0.85);
       }
       for (let i = 0; i < upto; i++) {
-        const p = { x: seg.x + pts[i].x, y: seg.y + pts[i].y, seg, factor };
-        const prev = this.pathPts[this.pathPts.length - 1];
-        if (prev && Math.hypot(prev.x - p.x, prev.y - p.y) < 1e-6) continue;
-        this.pathCum.push(
-          prev ? this.pathCum[this.pathCum.length - 1] + Math.hypot(prev.x - p.x, prev.y - p.y) : 0,
-        );
-        this.pathPts.push(p);
+        const px = seg.x + pts[i].x;
+        const py = seg.y + pts[i].y;
+        if (n > 0) {
+          const gap = Math.hypot(lastX - px, lastY - py);
+          if (gap < 1e-6) continue;
+          cum.push(cum[n - 1] + gap);
+        } else cum.push(0);
+        outPts.push({ x: px, y: py, seg, factor });
+        n++;
+        lastX = px;
+        lastY = py;
       }
     }
     // locate head on the first segment
@@ -2055,17 +2266,107 @@ export class Train {
     return f;
   }
 
-  /** Validate the remaining path after a track edit (or `path`, before following it). */
+  /**
+   * Validate the remaining path after a track edit (or `path`, before following it). A piece the
+   * head has run past may have failed: only the tail is on it, and the crawl sees to the tail.
+   */
   pathStillValid(track: TrackGraph, path = this.path): boolean {
     if (!path) return true;
-    for (const s of path) {
-      if (
-        !track.opensTo(s.x, s.y, s.in) ||
-        !track.opensTo(s.x, s.y, s.out) ||
-        !this.canUse(track.get(s.x, s.y)!, s.in)
-      )
-        return false;
+    const head = path === this.path && this.headSeg ? path.indexOf(this.headSeg) : -1;
+    return path.every(
+      (s, i) =>
+        track.opensTo(s.x, s.y, s.in) &&
+        track.opensTo(s.x, s.y, s.out) &&
+        (i < head || this.canUse(track.get(s.x, s.y)!, s.in)),
+    );
+  }
+
+  /**
+   * A train standing on a failed piece runs off it: on over every failed piece in a row, then over
+   * sound track until the whole train is clear, the way its path goes where it can, and stops
+   * there to look for a way on (`noRoute`). It never runs from sound track onto a failed piece or
+   * into a train, so a stretch of sound track too short for it, or the end of the line, leaves its
+   * tail behind. False when no vehicle stands on a failed piece, or the head would reach no new
+   * tile, or no sound one: a train with no room stands, and does not go to and fro.
+   */
+  leaveBroken(ctx: TickCtx): boolean {
+    const track = ctx.track;
+    const head = this.headSeg;
+    const failed = ctx.builder.wear.unusable;
+    if (!head || !track.has(head.x, head.y)) return false;
+    if (!this.headFailed(track) && !this.occupancyKeys(track.w).some((k) => failed.has(k)))
+      return false;
+    const stateKey = (s: { x: number; y: number; in: Dir }) => track.key(s.x, s.y) * 4 + s.in;
+    const planned = new Map(this.path?.map((s) => [stateKey(s), s.out]));
+    planned.set(stateKey(head), head.out);
+    const seen = new Set<number>();
+    const path: PathSegment[] = [];
+    let at = { x: head.x, y: head.y, in: head.in };
+    /** arc of the sound tiles walked, to the far edge of the last; null before the first */
+    let sound: number | null = null;
+    while (!seen.has(stateKey(at))) {
+      seen.add(stateKey(at));
+      const onSound = stateOf(track.get(at.x, at.y)!) !== 'unusable';
+      const ways = track.exits(at.x, at.y, at.in).filter((out) => {
+        const next = track.get(at.x + DIR_DX[out], at.y + DIR_DY[out]);
+        return (
+          !!next &&
+          track.connected(at.x, at.y, out) &&
+          this.fits(next, opposite(out)) &&
+          !(onSound && stateOf(next) === 'unusable') &&
+          !ctx.occupied(at.x + DIR_DX[out], at.y + DIR_DY[out], this.id)
+        );
+      });
+      const want = planned.get(stateKey(at)) ?? opposite(at.in);
+      const out = ways.includes(want) ? want : (ways[0] ?? want);
+      path.push({ ...at, out });
+      if (onSound) {
+        const len = track.segLength(at.x, at.y, at.in, out);
+        sound = (sound ?? 0) + len;
+        // the head stops halfway across the last tile
+        if (sound - len / 2 >= this.length + 0.5) break;
+      }
+      if (!ways.length) break;
+      at = { x: at.x + DIR_DX[out], y: at.y + DIR_DY[out], in: opposite(out) };
     }
+    if (sound === null || path.length < 2) return false;
+    this.serviceStop = null;
+    this.setPath(
+      path,
+      ctx.map,
+      track,
+      ctx.builder,
+      path[0].out === head.out ? head.route : undefined,
+    );
+    this.shortWay = true;
+    this.trackVersion = track.version;
+    this.setState('moving');
+    return true;
+  }
+  /** Does the head stand on a failed piece? */
+  private headFailed(track: TrackGraph) {
+    const head = this.headSeg;
+    const under = head && track.get(head.x, head.y);
+    return !!under && stateOf(under) === 'unusable';
+  }
+  /**
+   * With no way round a failed piece on its path, run on at the speed the train has as far as the
+   * last sound tile before it. False when no failed piece cuts the path.
+   */
+  private stopShort(ctx: TickCtx): boolean {
+    const path = this.path;
+    const head = this.headSeg;
+    if (!path || !head) return false;
+    const from = Math.max(0, path.indexOf(head));
+    const cut = path.findIndex((s, i) => {
+      const p = ctx.track.get(s.x, s.y);
+      return i > from && !!p && stateOf(p) === 'unusable';
+    });
+    if (cut < 0) return false;
+    const way = path.slice(from, cut);
+    if (!this.pathStillValid(ctx.track, way)) return false;
+    this.followAfterLoad(way, ctx.builder, way[0].route);
+    this.shortWay = true;
     return true;
   }
 
@@ -2102,9 +2403,12 @@ export class Train {
         this.speed = 0;
         return;
       }
-      if (!this.pathStillValid(ctx.track)) {
+      if (
+        !this.pathStillValid(ctx.track) &&
+        !(this.headFailed(ctx.track) && this.leaveBroken(ctx))
+      ) {
         if (this.dispatch(ctx.track, ctx.builder, ctx.map)) this.onPathReady(ctx);
-        else this.setState('noRoute');
+        else if (!this.stopShort(ctx)) this.setState('noRoute');
       }
     }
     if (['moving', 'idle', 'noRoute'].includes(this.state) && ctx.now >= this.nextFuelCheck) {
@@ -2113,7 +2417,8 @@ export class Train {
     }
     switch (this.state) {
       case 'moving':
-        this.tickMove(gdt, ctx);
+        if (this.lookingOnTheWay) this.tickMaintenance(gdt, ctx);
+        if (this.state === 'moving') this.tickMove(gdt, ctx);
         break;
       case 'loading':
         this.tickLoad(gdt, ctx);
@@ -2126,7 +2431,11 @@ export class Train {
         break;
       }
       case 'idle':
-        if (this.stateTime > 10) this.depart(ctx);
+        if (this.maintaining) this.tickMaintenance(gdt, ctx);
+        else if (this.stateTime > 10) this.depart(ctx);
+        break;
+      case 'repairing':
+        this.tickMaintenance(gdt, ctx);
         break;
       case 'yielding': {
         // wait on the siding until a path to the target avoids every tile other trains stand on
@@ -2158,7 +2467,8 @@ export class Train {
           this.yieldWait += held;
           // a roaming train with no way to its pick stays parked here and chooses again later
           if (this.dynamic && this.yieldWait > 20 && this.blockedBy === null) {
-            this.badTargets.set(this.route[this.routeIndex % this.route.length], ctx.now + 240);
+            if (!this.maintaining)
+              this.badTargets.set(this.route[this.routeIndex % this.route.length], ctx.now + 240);
             this.yieldWait = 0;
             this.atStation = null;
             this.idle(ENGLISH.trainNote.parked);
@@ -2173,7 +2483,9 @@ export class Train {
           this.stateTime = 0;
           if (this.state === 'overweight' && this.weight > this.power) break;
           if (this.state !== 'overweight' && this.fuelProblem(ctx, 0.05)) break;
-          if (this.path) this.setState('moving');
+          // it gave its job up when it stopped: it looks again
+          if (this.goingToWork && !this.maint && !this.parkAt) this.nextWork(ctx);
+          else if (this.path) this.setState('moving');
           else if (this.dispatch(ctx.track, ctx.builder, ctx.map)) this.onPathReady(ctx);
           else this.setState('noRoute');
         }
@@ -2186,6 +2498,7 @@ export class Train {
             this.stateTime = 0;
             break;
           }
+          if (this.headFailed(ctx.track) && this.leaveBroken(ctx)) break;
           // a contract closed while the train stood here (or before a reload): never retry its
           // stops, go back to the program
           if (!this.job && this.suspended) {
@@ -2194,12 +2507,231 @@ export class Train {
           }
           // a train with nowhere to go takes up a queued contract right away
           if (!this.job && this.jobs.length) this.startJob();
-          if (this.dispatch(ctx.track, ctx.builder, ctx.map)) {
+          if (this.maintaining) {
+            if (!this.leaveBroken(ctx)) this.nextWork(ctx);
+          } else if (this.dispatch(ctx.track, ctx.builder, ctx.map)) {
             if (!this.planFuelDetour(ctx)) this.onPathReady(ctx);
-          } else this.stateTime = 0;
+          } else if (!this.leaveBroken(ctx)) this.stateTime = 0;
         }
         break;
     }
+  }
+
+  /**
+   * A maintenance train's own step, in place of the route logic: at work it mends the piece at the
+   * repair rate, paid as it goes, and at 100 % takes the next job; with no job it looks again every
+   * `trackLookSeconds` game seconds, standing or on its way to wait, and standing with a job it
+   * pulled away from it comes back to that. When no store can pay it waits at the piece.
+   */
+  tickMaintenance(gdt: number, ctx: TickCtx): void {
+    if (this.state === 'moving') {
+      this.stateTime = 0;
+      this.takeJob(ctx, true);
+      return;
+    }
+    if (this.state === 'idle') {
+      if (this.maint) this.comeBack(gdt, ctx);
+      else if (this.stateTime >= rules.trackLookSeconds && !this.leaveBroken(ctx))
+        this.nextWork(ctx);
+      return;
+    }
+    if (!this.maintaining) {
+      this.leaveWork();
+      return;
+    }
+    const job = this.maint;
+    const piece = job && ctx.track.get(job.ax, job.ay);
+    if (piece && piece.wear.health < 1) {
+      const share = Math.min(1 - piece.wear.health, gdt / rules.trackRepairSeconds);
+      this.repairUnpaid = !this.payRepair(piece, share, ctx);
+      if (this.repairUnpaid) return;
+      ctx.builder.wear.restore(job.ax, job.ay, share);
+      if (piece.wear.health < 1) return;
+    }
+    this.payCrew(ctx);
+    this.nextWork(ctx);
+  }
+  /** It calls at no station: the crew settles at the nearest store, however far (`settle`). */
+  private payCrew(ctx: TickCtx) {
+    const head = this.headTile;
+    const store = head && ctx.stores.nearest(head.x, head.y, Infinity)[0];
+    if (store) this.settle(store);
+  }
+  /**
+   * Add what `share` of the piece comes to, and pay the whole units of it from the nearest store
+   * that holds them, however far. False, with nothing changed, when none can.
+   */
+  private payRepair(piece: TrackPiece, share: number, ctx: TickCtx): boolean {
+    if (ctx.builder.free) return true;
+    const owed = { ...this.repairOwed };
+    const whole: Record<string, number> = {};
+    for (const [k, v] of Object.entries(ctx.builder.wear.repairDue(piece, share))) {
+      const due = (owed[k] ?? 0) + v;
+      const units = Math.floor(due + 1e-9);
+      owed[k] = Math.max(0, due - units);
+      if (units > 0) whole[k] = units;
+    }
+    if (Object.keys(whole).length) {
+      const head = this.headTile!;
+      const payer = ctx.stores.payerAnywhere(whole, head.x, head.y);
+      if (!payer) return false;
+      payer.spend(whole);
+    }
+    this.repairOwed = owed;
+    return true;
+  }
+  /**
+   * Standing with a job it pulled away from, it looks for the way back every BACK_EVERY seconds and
+   * takes it once no train stands on it, holds it or is about to run over it. After
+   * `trackLookSeconds` it takes it as it is: a train parked on the way only moves off for a train
+   * on the way, and traffic control sees to the rest. With no way it mends the failed piece that
+   * cuts it off, and with none it can mend it stands and looks again.
+   */
+  private comeBack(gdt: number, ctx: TickCtx) {
+    const t = this.stateTime;
+    if (Math.floor(t / BACK_EVERY) === Math.floor((t - gdt) / BACK_EVERY)) return;
+    if (this.leaveBroken(ctx)) return;
+    const board = ctx.maintenance;
+    if (!board.unfinished(this, ctx.track)) {
+      this.nextWork(ctx);
+      return;
+    }
+    const way = board.wayToJob(this, ctx.track);
+    if (!way) {
+      this.mendCut(ctx);
+      return;
+    }
+    const taken = (s: PathSegment) =>
+      ctx.occupied(s.x, s.y, this.id) ||
+      ctx.claimedBy(s.x, s.y, this.id) !== null ||
+      ctx.reservedBy(s.x, s.y, this.id) !== 0;
+    if (t >= rules.trackLookSeconds || !way.some(taken)) this.backToJob(way, ctx);
+  }
+  /** On its way to wait, is it time to look for work again? */
+  private get lookingOnTheWay() {
+    return (
+      this.goingToWork &&
+      this.parkAt !== null &&
+      !this.holding &&
+      this.stateTime >= rules.trackLookSeconds
+    );
+  }
+  /**
+   * Take the next job, if there is one it can reach; `ahead`, past its head (`pick`). A job with
+   * work left stays its job, and one set aside comes next: it goes back to that, mends what cuts it
+   * off, or stands and looks for the way (`comeBack`).
+   */
+  private takeJob(ctx: TickCtx, ahead = false): boolean {
+    if (this.heldJob && !ctx.maintenance.unfinished(this, ctx.track)) {
+      this.maint = this.heldJob;
+      this.heldJob = null;
+    }
+    if (ctx.maintenance.unfinished(this, ctx.track)) {
+      const way = ctx.maintenance.wayToJob(this, ctx.track);
+      if (way) this.backToJob(way, ctx);
+      else if (!this.mendCut(ctx)) this.idle();
+      return true;
+    }
+    const found = ctx.maintenance.pick(this, ctx.track, ahead);
+    if (!found) return false;
+    this.parkAt = null;
+    if (!this.setOff(found.path, ctx)) this.startWork();
+    return true;
+  }
+  /** Off to the failed piece that cuts it off from its job; false when there is none to take. */
+  private mendCut(ctx: TickCtx): boolean {
+    const way = ctx.maintenance.takeCut(this, ctx.track);
+    if (way) this.backToJob(way, ctx);
+    return !!way;
+  }
+  /** Set off along a way to the job it holds: the way's end is the tile it works from now. */
+  private backToJob(way: PathSegment[], ctx: TickCtx) {
+    const end = way[way.length - 1];
+    this.maint = { ...this.maint!, x: end.x, y: end.y };
+    if (!this.setOff(way, ctx)) this.startWork();
+  }
+  /**
+   * The next job. With none it goes to wait by the nearest depot (`MaintenanceBoard.park`), or
+   * stands where it is with no depot in reach. A train already waiting stays: it may have made way
+   * for another, and going back would only put it in the way again.
+   */
+  private nextWork(ctx: TickCtx) {
+    this.detour = null;
+    this.serviceStop = null;
+    if (this.takeJob(ctx)) return;
+    if (this.state === 'idle' && this.parkAt) {
+      this.payCrew(ctx);
+      this.idle();
+      return;
+    }
+    const spot = ctx.maintenance.park(this, ctx.track);
+    this.parkAt = spot?.at ?? null;
+    if (spot && this.setOff(spot.path, ctx)) return;
+    this.payCrew(ctx);
+    this.idle(ENGLISH.trainNote.noWork);
+  }
+  /** Follow a way from either end of the train; false when it stands where the way ends. */
+  private setOff(path: PathSegment[], ctx: TickCtx): boolean {
+    const head = this.headSeg!;
+    const from = path[0];
+    if (from.x !== head.x || from.y !== head.y || from.in !== head.in) this.reverseConsist();
+    if (path.length < 2) return false;
+    this.atStation?.occupants.delete(this.id);
+    this.atStation = null;
+    this.setPath(path, ctx.map, ctx.track, ctx.builder);
+    this.trackVersion = ctx.track.version;
+    this.setState('moving');
+    sfx('train.whistle');
+    return true;
+  }
+  /**
+   * Held behind a train with no way on, on the way to an urgent job (`Fleet.workBehind`): it takes a
+   * way round the train if there is one, and with none starts work where it stands.
+   */
+  workBehind(ctx: TickCtx): void {
+    const avoid = (x: number, y: number) => ctx.occupied(x, y, this.id);
+    if (!this.dispatch(ctx.track, ctx.builder, ctx.map, avoid, 'forward')) this.startWork();
+  }
+  /** The head stands on the job's tile, or as near as it can get: the work begins. */
+  private startWork() {
+    this.atStation?.occupants.delete(this.id);
+    this.atStation = null;
+    this.dropPath();
+    this.speed = 0;
+    this.lastMessage = '';
+    this.setState('repairing');
+  }
+  /**
+   * The train was given the Maintenance mode: it looks for work now, unless it is at a platform,
+   * backing off, stopped or in any other wait, whose end asks for the same.
+   */
+  takeUpWork(ctx: TickCtx): void {
+    if (!this.holding && ['moving', 'idle', 'noRoute'].includes(this.state)) this.nextWork(ctx);
+  }
+  /**
+   * The train leaves the Maintenance mode: its job is off. At work, or running to the job or to wait
+   * on a way of its own, it drops the way and stands free to plan again; a detour, a service stop or a
+   * back-off it is on ends as usual.
+   */
+  leaveWork(): void {
+    this.maint = null;
+    this.heldJob = null;
+    this.parkAt = null;
+    this.repairUnpaid = false;
+    const onItsWay =
+      this.state === 'moving' && !this.holding && !this.serviceStop && this.detour === null;
+    if (this.state !== 'repairing' && !onItsWay) return;
+    this.dropPath();
+    this.standAfterLoad();
+  }
+  /** Where a search for this train may start: its head, and its rear end for the train turned round. */
+  pathEnds(): PathStart[] {
+    const head = this.headSeg;
+    if (!head) return [];
+    const rear = this.reversedTrail().trail.at(-1)?.seg;
+    const ends: PathStart[] = [{ x: head.x, y: head.y, in: head.in }];
+    if (rear) ends.push({ x: rear.x, y: rear.y, in: rear.in });
+    return ends;
   }
 
   /**
@@ -2208,11 +2740,8 @@ export class Train {
    * plain path it wants to take and the first train standing on it.
    */
   private noteBlockerOnPlainPath(ctx: TickCtx, held: number) {
-    if (!this.trail.length || !this.route.length) return;
-    const target = ctx.builder.stationById(
-      this.detour ?? this.route[this.routeIndex % this.route.length],
-    );
-    const plat = target ? ctx.builder.platformTiles(target) : [];
+    if (!this.trail.length || (!this.route.length && !this.maintaining)) return;
+    const plat = this.boundTiles(ctx.builder);
     const w = ctx.track.w;
     const targetSet = new Set(plat.map((p) => p.y * w + p.x));
     const isTarget = (x: number, y: number) => targetSet.has(y * w + x);
@@ -2251,6 +2780,12 @@ export class Train {
   }
   private setState(s: TrainState) {
     if (s !== 'moving') this.clearHold();
+    // a train that cannot go on gives its job back: the claim does not outlive the work
+    if (STOPS_WORK.includes(s)) {
+      this.maint = null;
+      this.heldJob = null;
+      this.repairUnpaid = false;
+    }
     // the way an idle train wants aside is its own (`wantAside`): never a later yield's way on
     if (s !== this.state && (s === 'idle' || this.state === 'idle')) this.wantTiles = null;
     this.state = s;
@@ -2285,7 +2820,9 @@ export class Train {
       this.detour ?? this.route[this.routeIndex % this.route.length],
     );
     if (!this.path) {
-      if (target) this.arrive(target, 'track' in ctx ? ctx : undefined);
+      if (this.boundForWork && this.maint) this.startWork();
+      else if (this.boundForWork) this.idle(ENGLISH.trainNote.noWork);
+      else if (target) this.arrive(target, 'track' in ctx ? ctx : undefined);
       else this.setState('noRoute');
       return;
     }
@@ -2381,6 +2918,11 @@ export class Train {
       }
     }
     if (this.blocked) {
+      if (this.shortWay && this.speed === 0) {
+        // nothing lies past this way but failed track: it waits for the repair, not for the train
+        this.setState('noRoute');
+        return;
+      }
       this.blockedTime += gdt;
       if (!this.holding && this.blockedTime > REROUTE_AFTER && !this.rerouted) {
         this.rerouted = true;
@@ -2445,12 +2987,18 @@ export class Train {
     for (const s of this.pathAhead(12)) {
       const piece = ctx.track.get(s.x, s.y);
       if (!piece) continue;
-      const limit = lineSpeedCap(pieceClassFor(piece, s.in));
+      let limit = lineSpeedCap(pieceClassFor(piece, s.in));
+      if (stateOf(piece) === 'degraded')
+        limit = Math.min(limit, this.maxSpeed * rules.trackDegradedSpeed);
       if (limit === Infinity) continue;
       const d = s.arc - this.pathPos;
       if (d > 2 + (this.speed * this.speed) / (2 * DECEL)) break;
       cap = Math.min(cap, approachCap(limit, d, DECEL));
     }
+    // on failed track it crawls until its last vehicle is off
+    const failed = ctx.builder.wear.unusable;
+    if (failed.size > 0 && this.occupancyKeys(ctx.track.w).some((k) => failed.has(k)))
+      cap = Math.min(cap, rules.trackCrawlSpeed);
     if (cautionArc !== null)
       cap = Math.min(
         cap,
@@ -2494,11 +3042,7 @@ export class Train {
       const burn = step * ecoMul;
       if (this.coalRate > 0) {
         this.coal -= this.coalRate * burn;
-        bump(
-          this.trip.fuel,
-          this.fuelKind,
-          (this.coalRate * burn) / (this.fuelKind === 'coal' ? 1 : 0.5),
-        );
+        bump(this.trip.fuel, 'coal', this.coalRate * burn);
       }
       if (this.waterRate > 0) {
         const wb = this.waterRate * burn * bio.waterUseMul;
@@ -2539,6 +3083,7 @@ export class Train {
       this.trip.distance += step;
     }
     this.layTrail(from, this.pathPos);
+    this.wearTrack(ctx);
     this.updatePoses();
     if (this.pathTotal - this.pathPos < ARRIVE) {
       if (!this.path) {
@@ -2554,15 +3099,17 @@ export class Train {
       this.path = null;
       this.speed = 0;
       if (this.serviceStop) {
-        const service = ctx.builder.serviceAt(seg.x, seg.y);
-        const store = this.serviceStoreAt(ctx, seg.x, seg.y);
+        const { x, y } = this.serviceStop;
+        const service = ctx.builder.serviceAt(x, y);
+        const store = this.serviceStoreAt(ctx, x, y);
         const taken = store ? this.fillUp(store, ctx.stores.grid, service) : {};
         for (const [k, v] of Object.entries(taken)) bump(this.trip.fuel, 'refuel_' + k, v);
         this.serviceStop = null;
         this.nextFuelCheck = ctx.now + 10;
         if (this.dispatch(ctx.track, ctx.builder, ctx.map)) {
           if (!this.planFuelDetour(ctx)) this.onPathReady(ctx);
-        } else this.setState('noRoute');
+        } else if (this.boundForWork) this.nextWork(ctx);
+        else this.setState('noRoute');
         return;
       }
       if (this.holding) {
@@ -2580,6 +3127,17 @@ export class Train {
         this.setState('yielding');
         if (this.kept) this.lastMessage = ENGLISH.traffic.keptBack;
         this.kept = false;
+        return;
+      }
+      if (this.boundForWork) {
+        // at the job's tile, at its waiting place, or at the end of a way failed track cut short
+        const to = this.maint ?? this.parkAt;
+        if (to?.x !== seg.x || to.y !== seg.y) this.setState('noRoute');
+        else if (this.maint) this.startWork();
+        else {
+          this.payCrew(ctx);
+          this.idle(ENGLISH.trainNote.noWork);
+        }
         return;
       }
       if (want && st === want) this.arrive(want, ctx);
@@ -2626,6 +3184,15 @@ export class Train {
     const y = a.y + (b.y - a.y) * t;
     const leaving = Math.max(Math.abs(x - a.seg.x), Math.abs(y - a.seg.y)) <= 0.5 + EDGE_SLACK;
     return { x, y, seg: leaving ? a.seg : b.seg };
+  }
+
+  /** The head ran onto a piece it was not on: one hit, however many tiles the piece spans. */
+  private wearTrack(ctx: TickCtx) {
+    const head = this.headSeg;
+    const piece = head && ctx.track.get(head.x, head.y);
+    if (!head || !piece || piece.wear === this.lastWornPiece) return;
+    this.lastWornPiece = piece.wear;
+    ctx.builder.wear.hit(head.x, head.y, head.in, this.mass);
   }
 
   /**
@@ -2700,6 +3267,8 @@ export class Train {
       const taken = store
         ? this.fillUp(store, ctx.stores.grid, {
             fuel: all || st.refuelsFuel,
+            coal: all || st.refuelsCoal,
+            liquid: all || st.refuelsLiquid,
             water: all || st.refuelsWater,
           })
         : {};
@@ -2743,23 +3312,20 @@ export class Train {
         }
         continue;
       }
-      // where the load can go: a contract for it here first, then the store of a depot, a
-      // warehouse or a Townhouse, up to its room
+      // where the load can go: the landmarks in reach that still miss it (whatever the station
+      // accepts), a contract for it here, then the store of a depot, a warehouse or a Townhouse,
+      // up to its room
       const contractable = !st.def.pool && st.accepts(w.cargo);
-      if (!st.isStore && !contractable) continue;
+      const wanted = ctx.landmarkWants(st, w.cargo);
+      if (!st.isStore && !contractable && wanted <= 1e-6) continue;
       let n = Math.min(w.amount, budget);
       if (n <= 1e-6) continue;
-      const credited = contractable
-        ? ctx.onDelivery({
-            cargo: w.cargo,
-            amount: n,
-            origin: w.origin ?? -1,
-            station: st,
-            train: this,
-          })
-        : 0;
-      const toStore = st.isStore ? Math.min(n - credited, st.roomFor(w.cargo)) : 0;
-      n = credited + toStore;
+      const event = { cargo: w.cargo, origin: w.origin ?? -1, station: st, train: this };
+      const forLandmark =
+        wanted > 1e-6 ? ctx.landmarkCredit({ ...event, amount: Math.min(n, wanted) }) : 0;
+      const credited = contractable ? ctx.onDelivery({ ...event, amount: n - forLandmark }) : 0;
+      const toStore = st.isStore ? Math.min(n - forLandmark - credited, st.roomFor(w.cargo)) : 0;
+      n = forLandmark + credited + toStore;
       if (n <= 1e-6) continue;
       if (toStore > 0) {
         st.store(w.cargo, toStore);
@@ -2802,15 +3368,20 @@ export class Train {
     // of (two warehouses of one town are one store; two unbound warehouses count as one too)
     const oneStore = (a: Station, b: Station) =>
       a.dock && b.dock ? a.dock.key === b.dock.key : !!a.def.stockpile && !!b.def.stockpile;
+    // a station within reach of a restoring landmark that misses the cargo takes it too
     const taker = (c: string) =>
       routeStations.some((s) =>
-        cargoClass(c) === 'people' ? s.accepts(c) : s.isStore ? !oneStore(s, st) : s.accepts(c),
+        cargoClass(c) === 'people'
+          ? s.accepts(c)
+          : (s.isStore ? !oneStore(s, st) : s.accepts(c)) || ctx.landmarkWants(s, c) > 1e-6,
       );
     let allFull = true;
     let canLoadAny = false;
     for (const w of this.wagons) {
       if (stop.load === 'none') break;
       if (budget <= 0) break;
+      // a wagon that holds nothing (the maintenance wagon) is never waited on
+      if (w.def.capacity <= 0) continue;
       if (w.cargo && w.amount >= w.def.capacity * levelMul(w.level) - 1e-3) continue;
       const options = produced.filter(
         (c) => (w.def.accepts ?? []).includes(c) && (!w.cargo || w.cargo === c) && taker(c),
@@ -2877,6 +3448,15 @@ export class Train {
       if (store) this.settle(store);
     }
     this.atStation = null;
+    if (this.maintaining) {
+      const job = this.maint;
+      this.detour = null;
+      if (this.tooHeavy()) return;
+      // a stop on the way: it goes on with the job it holds
+      if (job && this.dispatch(ctx.track, ctx.builder, ctx.map)) this.onPathReady(ctx);
+      else this.nextWork(ctx);
+      return;
+    }
     if (this.route.length < 1) {
       this.setState('noRoute');
       return;
@@ -2936,11 +3516,7 @@ export class Train {
       this.lastTrip = this.trip;
       this.trip = newTrip(ctx.now);
     }
-    if (this.weight > this.power + 1e-6) {
-      this.setState('overweight');
-      this.lastMessage = ENGLISH.trainNote.tooHeavy;
-      return;
-    }
+    if (this.tooHeavy()) return;
     sfx('train.whistle');
     // prefer a path that keeps clear of tiles other trains stand on (takes the loop when one is
     // free); fall back to the plain shortest path
@@ -2954,12 +3530,22 @@ export class Train {
       this.dropped = false;
       if (!this.planFuelDetour(ctx)) this.onPathReady(ctx);
       else if (this.path) this.setState('moving');
+    } else if (this.leaveBroken(ctx)) {
+      // no way on from the failed piece it stands on: it gets off that first
     } else if (this.dynamic) {
       // a roaming train remembers the station it could not reach and picks another one soon
       this.badTargets.set(this.route[this.routeIndex % this.route.length], ctx.now + 240);
       this.atStation = st;
       this.idle(ENGLISH.trainNote.noTrackToStop);
     } else this.setState('noRoute');
+  }
+
+  /** Too much on the hook to set off: it stands and says so. */
+  private tooHeavy(): boolean {
+    if (this.weight <= this.power + 1e-6) return false;
+    this.setState('overweight');
+    this.lastMessage = ENGLISH.trainNote.tooHeavy;
+    return true;
   }
 
   /**
@@ -2986,14 +3572,14 @@ export class Train {
   }
 
   /**
-   * Where an idle train can go to get out of the way of `group`, the trains whose route crosses
-   * the tiles it stands on: the nearest place that holds the whole consist off every route in
-   * `spots.theirs`, in a siding when one is free, else on plain track, a platform or a depot gate
-   * no other train is bound for. The way there crosses no other train, no other escape and no
-   * claim of a train outside the group; the group's claims give way to the move. With `through`
-   * the way may cross the trains of the group: the way it would take were they to back off. With
-   * `shunt`, when no such place can be run straight into, a move that reverses once partway to
-   * one, a siding first. Null when there is nowhere to go.
+   * Where an idle train, or one at work on a piece (`Fleet.yieldWork`), can go to get out of the way
+   * of `group`, the trains whose route crosses the tiles it stands on: the nearest place that holds
+   * the whole consist off every route in `spots.theirs`, in a siding when one is free, else on plain
+   * track, a platform or a depot gate no other train is bound for. The way there crosses no other
+   * train, no other escape and no claim of a train outside the group; the group's claims give way to
+   * the move. With `through` the way may cross the trains of the group: the way it would take were
+   * they to back off. With `shunt`, when no such place can be run straight into, a move that
+   * reverses once partway to one, a siding first. Null when there is nowhere to go.
    */
   planAside(
     ctx: TickCtx,
@@ -3002,7 +3588,8 @@ export class Train {
     through = false,
     shunt = false,
   ): RetreatPlan | null {
-    if (this.state !== 'idle' || this.holding || !this.trail.length) return null;
+    if (this.state !== 'idle' && this.state !== 'repairing') return null;
+    if (this.holding || !this.trail.length) return null;
     const members = [...new Set([this.id, ...group])];
     const past = through ? new Set(group) : undefined;
     const plan = (only?: Set<number>, turn = false) =>
@@ -3150,20 +3737,24 @@ export class Train {
 
   /**
    * Pull aside along a plan (from `planRetreat`, or `planAside` for an idle train), reserved before
-   * anything changes, both legs of a shunt with it. An idle train, or one standing with no stop at
-   * all, makes way and idles where the way ends; any other waits there to go on (`yielding`).
+   * anything changes, both legs of a shunt with it. An idle train, one at work on a piece, or one
+   * standing with no stop at all, makes way and idles where the way ends; any other waits there to
+   * go on (`yielding`).
    */
   retreat(ctx: TickCtx, group: number[] = [], plan = this.planRetreat(ctx, group)): boolean {
     if (!plan) return false;
     const way = plan.back ? [...plan.path, ...plan.back] : plan.path;
     if (!ctx.reserveRecovery(this, way, plan.group)) return false;
     // The complete plan is reserved before changing direction or leaving the platform.
-    this.aside = this.state === 'idle' || (this.state === 'noRoute' && !this.route.length);
+    this.aside =
+      this.state === 'idle' ||
+      this.state === 'repairing' ||
+      (this.state === 'noRoute' && !this.route.length);
     this.serviceStop = null;
     if (plan.flip) this.reverseConsist();
     if (this.atStation) this.atStation.occupants.delete(this.id);
     this.atStation = null;
-    this.setPath(plan.path, ctx.map, ctx.track);
+    this.setPath(plan.path, ctx.map, ctx.track, ctx.builder);
     this.shunt = plan.back ?? null;
     this.trackVersion = ctx.track.version;
     this.holding = true;
@@ -3206,7 +3797,7 @@ export class Train {
       return;
     }
     this.reverseConsist();
-    this.setPath(back, ctx.map, ctx.track);
+    this.setPath(back, ctx.map, ctx.track, ctx.builder);
     this.trackVersion = ctx.track.version;
   }
 
@@ -3312,14 +3903,9 @@ export class Train {
     const head = this.trail[this.trail.length - 1]?.seg;
     if (!head) return false;
     const keys = new Set<number>();
-    const service = this.serviceStop;
+    const service = this.serviceEnd(track);
     if (service) keys.add(service.y * track.w + service.x);
-    else if (this.route.length) {
-      const target = builder.stationById(
-        this.detour ?? this.route[this.routeIndex % this.route.length],
-      );
-      for (const p of target ? builder.platformTiles(target) : []) keys.add(p.y * track.w + p.x);
-    }
+    else for (const p of this.boundTiles(builder)) keys.add(p.y * track.w + p.x);
     const isTarget = (x: number, y: number) => keys.has(y * track.w + x);
     const path = !keys.size
       ? null
@@ -3389,18 +3975,14 @@ export class Train {
   private leadsOn(builder: Builder, path: readonly PathSegment[]): boolean {
     const end = path[path.length - 1];
     if (this.state === 'yielding' || !end) return !!end;
-    const service = this.serviceStop;
+    const service = this.serviceEnd(builder.track);
     if (service) return end.x === service.x && end.y === service.y;
-    if (!this.route.length) return false;
-    const target = builder.stationById(
-      this.detour ?? this.route[this.routeIndex % this.route.length],
-    );
-    return !!target && builder.platformTiles(target).some((p) => p.x === end.x && p.y === end.y);
+    return this.boundTiles(builder).some((p) => p.x === end.x && p.y === end.y);
   }
   /** Run on along `path` from the head at the speed the train had. */
   private followAfterLoad(path: PathSegment[], builder: Builder, headRoute?: number) {
     const speed = this.speed;
-    this.setPath(path, builder.map, builder.track, headRoute);
+    this.setPath(path, builder.map, builder.track, builder, headRoute);
     this.trackVersion = builder.track.version;
     this.speed = speed;
   }
@@ -3469,8 +4051,6 @@ export class Train {
         oil: this.oil,
         water: this.water,
         battery: this.battery,
-        kind: this.fuelKind,
-        pref: this.fuelPreference,
         oilKind: this.oilKind,
       },
       trip: this.trip,
@@ -3546,6 +4126,9 @@ export class Train {
       dropped: this.dropped,
       // the food and sand it owes the next store; a file without them owes nothing
       ...owedJSON(this.owed),
+      // the job it holds, where it waits and what its repairs left owing; a file without them has
+      // none of these
+      ...maintJSON(this.maint, this.heldJob, this.parkAt, this.repairOwed),
     };
   }
 
@@ -3585,13 +4168,11 @@ export class Train {
         }
       : null;
     // the migration steps map the old mode names to the current ones and fill the battery
-    t.mode = DYNAMIC_MODES.includes(j.mode) ? j.mode : 'schedule';
+    t.mode = DYNAMIC_MODES.includes(j.mode) || j.mode === 'maintenance' ? j.mode : 'schedule';
     t.coal = j.tanks.coal;
     t.oil = j.tanks.oil;
     t.water = j.tanks.water;
     t.battery = Math.min(t.batteryCap, j.tanks.battery);
-    t.fuelKind = j.tanks.kind;
-    t.fuelPreference = j.tanks.pref;
     t.oilKind = j.tanks.oilKind === 'diesel' ? 'diesel' : 'oil';
     t.trip = { ...newTrip(0), ...j.trip };
     t.lastTrip = j.lastTrip ? { ...newTrip(0), ...j.lastTrip } : null;
@@ -3617,6 +4198,10 @@ export class Train {
     t.nextFuelCheck = j.nextFuelCheck;
     t.dropped = j.dropped === true;
     t.owed = { food: owedOf(j.owed?.food), sand: owedOf(j.owed?.sand) };
+    t.maint = maintOf(j.maint);
+    t.heldJob = maintOf(j.heldJob);
+    t.parkAt = parkAtOf(j.parkAt);
+    t.repairOwed = repairOwedOf(j.repairOwed);
     // a yielding train looks again only every two seconds: until then what it last found holds
     if (t.state === 'yielding') {
       t.blockedBy = j.blockedBy;

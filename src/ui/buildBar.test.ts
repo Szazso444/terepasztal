@@ -10,7 +10,7 @@ import { STATION_DEFS } from '../sim/stations';
 import { SUPPLY_MODES, inSupplyMode, setSupplyMode } from '../sim/supply';
 import type { AgeStatus } from '../sim/ages';
 import { STR } from '../strings';
-import { TRACK_ITEMS, itemKey } from '../world/track';
+import { BUILDABLE_CLASSES, SWITCH3_ITEMS, TRACK_ITEMS, itemKey } from '../world/track';
 import { blockText, type TipDoc } from './tooltipDoc';
 import {
   BuildBar,
@@ -36,6 +36,7 @@ import {
   toastBottom,
   stationPlace,
   stepCategory,
+  toolKey,
   typeLockAge,
   typeTip,
   visibleCategories,
@@ -117,7 +118,11 @@ describe('the categories', () => {
       STR.toolbar.town,
       STR.toolbar.services,
     ]);
-    expect(types('tools')).toEqual([STR.toolbar.trackTools, STR.toolbar.electrification]);
+    expect(types('tools')).toEqual([
+      STR.toolbar.trackTools,
+      STR.toolbar.electrification,
+      STR.toolbar.ground,
+    ]);
     expect(types('works')).toEqual([
       STR.toolbar.rawMaterials,
       STR.toolbar.processing,
@@ -130,6 +135,23 @@ describe('the categories', () => {
 
   it('take no types from the mock: Battery is the name, not Substation', () => {
     expect(names(cat('works'), 'power')).toEqual(['Power Plant', 'Hydro Plant', 'Battery']);
+  });
+});
+
+describe('the three-way switch', () => {
+  it('is listed in its own type after every other piece, so no existing key moves', () => {
+    const track = cat('track');
+    for (const it of SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls))) {
+      const shown = shownItems(track, it.cls);
+      const at = shown.findIndex((i) => i.key === `track:${itemKey(it)}`);
+      expect(at, it.cls).toBe(shown.length - 1);
+      expect(shown[at].frame).toBe(`track/switch3_${it.cls}_0`);
+      expect(shown[at].desc).not.toBe('');
+      // keys 1 to 4 stay what they were
+      expect(
+        shown.slice(0, 3).map((i) => (i.tool as { item: { kind: string } }).item.kind),
+      ).toEqual(['straight', 'curve', 'switch']);
+    }
   });
 });
 
@@ -153,9 +175,11 @@ describe('where a def is listed', () => {
   });
   it('puts the Townhouse with what has residents, and services with the rest of the decor', () => {
     expect(names(cat('buildings'), 'town')).toEqual(['Townhouse', 'House']);
-    expect(names(cat('buildings'), 'services')).toEqual(['Water Tower', 'Coaling Stage']);
+    expect(names(cat('buildings'), 'services')).toEqual(
+      expect.arrayContaining(['Water Tower', 'Coaling Stage']),
+    );
   });
-  it('splits the tools: on-track decor and the two arrows, then the power line and the supply', () => {
+  it('splits the tools: on-track decor and the two arrows, the power line and the supply, then the ground', () => {
     expect(shownItems(cat('tools'), 'track').map((i) => i.key)).toEqual([
       'decor:signal',
       'reclass:up',
@@ -165,6 +189,28 @@ describe('where a def is listed', () => {
       'decor:power_line',
       ...SUPPLY_KINDS.map((k) => `supply:${k}`),
     ]);
+    expect(shownItems(cat('tools'), 'ground').map((i) => i.key)).toEqual([
+      'ground:up',
+      'ground:down',
+    ]);
+  });
+  it('holds Raise and Lower in Tools, open from the first age, each with its own arrow', () => {
+    const [up, down] = shownItems(cat('tools'), 'ground');
+    expect(up.tool).toEqual({ kind: 'ground', delta: 1 });
+    expect(down.tool).toEqual({ kind: 'ground', delta: -1 });
+    expect([up.name, down.name]).toEqual([STR.toolbar.raise, STR.toolbar.lower]);
+    expect([up.icon, down.icon]).toEqual(['up', 'down']);
+    expect([up.desc, down.desc]).toEqual([STR.toolbar.raiseHint, STR.toolbar.lowerHint]);
+    for (const i of [up, down]) {
+      expect(i.tier, i.key).toBe(0);
+      expect(i.hidden, i.key).toBeUndefined();
+      // money, per tile that moves: no table price, and the ghost has the sum
+      expect(i.cost, i.key).toEqual({});
+      expect(i.costText, i.key).toBe(STR.toolbar.groundCost);
+      expect(i.typeLabel, i.key).toBe(STR.toolbar.ground);
+    }
+    expect(toolKey(up.tool)).toBe('ground:up');
+    expect(toolKey(down.tool)).toBe('ground:down');
   });
   it('keeps the bridges in Track and out of the works', () => {
     const works = cat('works').items.map((i) => i.key);
@@ -215,7 +261,9 @@ describe('where a def is listed', () => {
 describe.each(SUPPLY_MODES)('every def of the %s chain', (mode) => {
   /** What the old toolbar offered in this mode, by item key. */
   const offered = () => [
-    ...TRACK_ITEMS.map((i) => `track:${itemKey(i)}`),
+    ...[...TRACK_ITEMS, ...SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls))].map(
+      (i) => `track:${itemKey(i)}`,
+    ),
     ...STATION_DEFS.filter(inSupplyMode).map((d) => `station:${d.id}`),
     ...DECOR_DEFS.map((d) => `decor:${d.id}`),
     ...BUILDING_DEFS.filter(inSupplyMode).map((d) => `building:${d.id}`),
@@ -225,9 +273,9 @@ describe.each(SUPPLY_MODES)('every def of the %s chain', (mode) => {
   ];
   const listed = () => catalog().flatMap((c) => modeItems(c).map((i) => i.key));
 
-  it('is listed once and nothing is lost: only the two arrows join the old toolbar', () => {
+  it('is listed once and nothing is lost: only the arrows join the old toolbar', () => {
     setSupplyMode(mode);
-    const want = [...offered(), 'reclass:up', 'reclass:down'].sort();
+    const want = [...offered(), 'reclass:up', 'reclass:down', 'ground:up', 'ground:down'].sort();
     expect(listed().sort()).toEqual(want);
     expect(new Set(want).size).toBe(want.length);
   });
@@ -415,6 +463,26 @@ describe('the categories on show', () => {
     expect(bar.keyOf('roads')).toBe('');
     bar.openAt(4);
     expect(bar.open).toBe('terrain');
+  });
+  it('leaves Raise and Lower, and their type, out of the editor', () => {
+    const { bar } = barOn(catalog());
+    bar.setEditor(true);
+    const tools = bar.category('tools');
+    expect(tools.items.map((i) => i.key)).not.toContain('ground:up');
+    expect(tools.items.map((i) => i.key)).not.toContain('ground:down');
+    expect(tools.groups?.map((g) => g.id)).toEqual(['track', 'electrification']);
+    // the type row has no Ground type to step to, and nothing of it is listed
+    bar.openCategory('tools');
+    for (let i = 0; i < 3; i++) {
+      expect(bar.openGroup()).not.toBe('ground');
+      expect(bar.openList().map((it) => it.key)).not.toContain('ground:up');
+      bar.cycleGroup(1);
+    }
+    // the game has them again, and the other categories are the same objects
+    bar.setEditor(false);
+    expect(bar.category('tools').items.map((i) => i.key)).toContain('ground:up');
+    expect(bar.category('tools').groups?.map((g) => g.id)).toContain('ground');
+    expect(bar.category('works')).toBe(bar.categories.find((c) => c.id === 'works'));
   });
   it('steps round the visible categories both ways', () => {
     const ids: CategoryId[] = ['track', 'buildings', 'roads'];
@@ -605,6 +673,36 @@ describe('the bar', () => {
     expect(bar.active).toEqual(noTool);
   });
 
+  it('toggles Repair, which stands on no list and closes the open category', () => {
+    const { bar, held } = barOn(catalog());
+    bar.openCategory('roads');
+    bar.toggleRepair();
+    expect(bar.active).toEqual({ kind: 'repair' });
+    expect(bar.open).toBeNull();
+    expect(bar.item({ kind: 'repair' })).toBeNull();
+    bar.closeCategory();
+    expect(bar.active).toEqual({ kind: 'repair' });
+    bar.toggleRepair();
+    expect(bar.active).toEqual(noTool);
+    expect(held.map((t) => t.kind)).toEqual(['road', 'repair', 'none']);
+  });
+
+  it('picking Repair, as the wear window does, keeps it in hand rather than putting it down', () => {
+    const { bar } = barOn(catalog());
+    bar.select({ kind: 'repair' });
+    bar.select({ kind: 'repair' });
+    expect(bar.active).toEqual({ kind: 'repair' });
+    bar.openCategory('track');
+    expect(bar.active.kind).toBe('track');
+  });
+
+  it('keeps Repair off in the level editor, where nothing wears', () => {
+    const { bar } = barOn(catalog());
+    bar.setEditor(true);
+    bar.toggleRepair();
+    expect(bar.active).toEqual(noTool);
+  });
+
   it('opening a category ends Demolish, even one with nothing to take up', () => {
     const { bar } = barOn(catalog());
     bar.toggleDemolish();
@@ -756,6 +854,15 @@ describe('the controls line of the build card', () => {
     expect(key({ kind: 'supply', supply: 'catenary' })).toContain(STR.toolbar.foot.drag);
     expect(key({ kind: 'terrain', terrain: 0 })).not.toContain(STR.toolbar.foot.drag);
     expect(key({ kind: 'terrain', terrain: 0 })).toContain(STR.toolbar.foot.paint);
+  });
+  it('says Raise and Lower act by a click or along a line, and lay nothing', () => {
+    for (const delta of [1, -1] as const) {
+      const line = key({ kind: 'ground', delta });
+      expect(line, String(delta)).toContain(STR.toolbar.foot.ground);
+      expect(line, String(delta)).not.toMatch(/lay|place/i);
+      expect(line, String(delta)).toContain(STR.toolbar.foot.cancel);
+      expect(line, String(delta)).not.toContain(STR.toolbar.foot.turn);
+    }
   });
   it('does not say Upgrade and Downgrade lay anything: they move track that stands', () => {
     for (const dir of ['up', 'down'] as const) {

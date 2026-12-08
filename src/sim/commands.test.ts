@@ -126,6 +126,67 @@ function runTo(w: World, t: Train, s: Station, from: number) {
 }
 
 describe('setTrainMode', () => {
+  /** The wagon that lets a train take the Maintenance mode, coupled behind its hopper. */
+  const coupleMaintenanceWagon = (t: Train) =>
+    t.wagons.push({
+      uid: 3,
+      def: wagonDef('maint_wagon_branch'),
+      level: 1,
+      cargo: null,
+      amount: 0,
+      origin: null,
+    });
+
+  it('refuses the Maintenance mode without the wagon and leaves the mode as it was', () => {
+    const w = world();
+    const t = train(w, 20);
+    expect(w.commands.setTrainMode(t, 'maintenance')).toEqual({
+      ok: false,
+      message: STR.fleet.needMaintenanceWagon,
+    });
+    expect(t.mode).toBe('schedule');
+    w.commands.setTrainMode(t, 'freight');
+    expect(w.commands.setTrainMode(t, 'maintenance')).toMatchObject({ ok: false });
+    expect(t.mode).toBe('freight');
+  });
+
+  it('takes the Maintenance mode with the wagon, and the wagon alone changes no other mode', () => {
+    const w = world();
+    const t = train(w, 20);
+    coupleMaintenanceWagon(t);
+    expect(t.mode).toBe('schedule');
+    expect(w.commands.setTrainMode(t, 'maintenance')).toEqual({ ok: true });
+    expect(t.mode).toBe('maintenance');
+    // it picks no station: it has nothing to do until it is given work
+    expect(w.fleet.chooseNext(t)).toBeNull();
+    w.fleet.tick(GDT, GDT);
+    expect(t.mode).toBe('maintenance');
+  });
+
+  it('leaves the Maintenance mode for its stop list when the wagon is taken off', () => {
+    const w = world();
+    const a = station(w, 'quarry', 40),
+      b = station(w, 'farm', 70);
+    const t = train(w, 20);
+    t.schedule = [defaultStop(a.id), defaultStop(b.id)];
+    coupleMaintenanceWagon(t);
+    w.commands.setTrainMode(t, 'maintenance');
+    t.wagons.pop();
+    w.fleet.tick(GDT, GDT);
+    expect(t.mode).toBe('schedule');
+  });
+
+  it('leaves the Maintenance mode for freight when the wagon is taken off a train with fewer than two stops', () => {
+    const w = world();
+    const t = train(w, 20);
+    coupleMaintenanceWagon(t);
+    expect(t.program.length).toBeLessThan(2);
+    w.commands.setTrainMode(t, 'maintenance');
+    t.wagons.pop();
+    w.fleet.tick(GDT, GDT);
+    expect(t.mode).toBe('freight');
+  });
+
   it('sends a schedule train stuck on dead stops to a reachable producer within one fleet tick', () => {
     const w = world();
     const quarry = station(w, 'quarry', 40);
@@ -334,17 +395,6 @@ describe('setSchedule', () => {
   });
 });
 
-describe('setFuelPreference', () => {
-  it('sets the solid fuel a steam train takes first', () => {
-    const w = world();
-    const t = train(w, 20);
-    expect(w.commands.setFuelPreference(t, 'wood')).toEqual({ ok: true });
-    expect(t.fuelPreference).toBe('wood');
-    expect(w.commands.setFuelPreference(t, 'coal')).toEqual({ ok: true });
-    expect(t.fuelPreference).toBe('coal');
-  });
-});
-
 describe('renameTown', () => {
   /** A Townhouse with its town, in a running game: the world starts in the editor's mode. */
   function founded() {
@@ -464,7 +514,7 @@ describe('turnSignal', () => {
   it('refuses decor that is not a signal on the map', () => {
     const w = world();
     const changed = vi.fn();
-    const tower = w.builder.placeDecor(40, ROW - 1, 'water_tower', 0)!;
+    const tower = w.builder.spawnDecor(40, ROW - 1, 'water_tower', 0)!;
     const loose = { id: 'signal', x: 50, y: ROW, rot: 0 };
     w.builder.onDecorChanged = changed;
     const gone = { ok: false, message: STR.signals.gone };

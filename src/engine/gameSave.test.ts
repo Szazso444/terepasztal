@@ -11,7 +11,9 @@ import { resetStationIds } from '../sim/stations';
 import { resetTrainIds } from '../sim/trains';
 import { CHUNK_TILES, expandSave, ownsBorderChunk } from '../sim/expand';
 import { unbuildable } from '../sim/build';
+import { groundLevelFromJSON } from '../sim/underground';
 import { Commands } from '../sim/commands';
+import { LandmarkRegistry } from '../sim/landmarks';
 import type { HistoryStep } from '../sim/history';
 import { INTENT_KEY, type Intent } from '../intent';
 import { bootPlan } from './boot';
@@ -444,6 +446,7 @@ describe('Game.buyChunk', () => {
       world: { rebuildFog() {} },
       overview: { rebuildRegions() {} },
       ui: { minimap: { rebuildBase() {} } },
+      landmarks: { refreshVisibility() {} },
       snapshot: () => ({
         ...base(1),
         regions: [...regions.unlocked],
@@ -1093,6 +1096,13 @@ const inert: object = new Proxy(function inert() {}, {
 /** A Game with the prototype's methods over the domains of `w`, and no renderer, panels or DOM. */
 function gameOn(w: SimWorld): Game {
   const host: Record<string, unknown> = Object.create(Game.prototype);
+  const landmarks = new LandmarkRegistry({
+    clock: w.clock,
+    economy: w.economy,
+    stores: w.stores,
+    windLevel: () => w.weather.wind.level,
+  });
+  w.builder.landmarks = landmarks;
   Object.assign(host, {
     seed: w.seed,
     spec: { kind: 'generated', seed: w.seed, params: mapParams(w.map.w) },
@@ -1116,7 +1126,9 @@ function gameOn(w: SimWorld): Game {
     trade: w.trade,
     clock: w.clock,
     notices: w.notices,
+    landmarks,
     commands: new Commands(w),
+    build: { setTool() {} },
     camera: { x: 640, y: 320, zoomIndex: 2, zoom: 1, centerOn() {} },
     sim: { lastDay: 0 },
     settings: { weather: false },
@@ -1400,6 +1412,22 @@ describe('roads through Game.snapshot and Game.applySave', () => {
 
 // ------------------------------------------------------------------ stores in a save and a load
 
+describe('what the Drill made through Game.snapshot', () => {
+  it('writes the store, the plane and the terrain the tools changed, as a load reads them', () => {
+    Object.assign(rules, DEFAULT_RULES);
+    const w = simWorld({ seed: 11, size: 64, terrain: 'grass' });
+    w.builder.underground.dig(20, 20, 0);
+    w.builder.underground.cut(21, 20);
+    w.map.groundLevel = groundLevelFromJSON([[20, 20, 4]], 64, 64);
+    w.builder.terrainEdits.set(20 * 64 + 20, Terrain.Rock);
+    const read = readSaveText(JSON.stringify(gameOn(w).snapshot()));
+    if (!('save' in read)) throw new Error(read.error);
+    expect(read.save.underground).toEqual(w.builder.underground.toJSON());
+    expect(read.save.groundLevel).toEqual([[20, 20, 4]]);
+    expect(read.save.groundTerrain).toEqual([[20, 20, Terrain.Rock]]);
+  });
+});
+
 // The goods of every store go through `Game.snapshot` and `Game.applySave`, as the roads do above;
 // a file from before the stores (v20) brings its global stockpile into the start depot, and a new
 // game finds its start stock there.
@@ -1593,5 +1621,44 @@ describe('stores through Game.snapshot and Game.applySave', () => {
     gameOn(w).startFresh(levelStart);
     expect(w.builder.depots(), 'no depot is added').toEqual([]);
     expect(goods(w, `town:${w.towns.byStation(hall.id)!.id}`)).toEqual(levelStock());
+  });
+});
+
+// The landmarks go through `Game.snapshot` and `Game.applySave` with the rest. Where a generated
+// chunk gets its landmark is `placeNewLandmarks` (landmarkWiring.test.ts); these pin the save side.
+describe('landmarks through Game.snapshot and Game.applySave', () => {
+  const fresh = () => simWorld({ seed: 11, size: 64, terrain: 'grass' });
+  beforeEach(() => {
+    Object.assign(rules, DEFAULT_RULES);
+    resetStationIds(1);
+    resetTrainIds(1);
+  });
+  const held = {
+    nextId: 3,
+    items: [{ id: 2, def: 'bellkeepers_refuge', x: 20, y: 20, region: [0, 0], stage: 'spotted' }],
+  };
+
+  it('the snapshot writes the registry, and a load reads it back', () => {
+    const w = fresh();
+    const game = gameOn(w);
+    game.landmarks.load(structuredClone(held) as never);
+    const saved = game.snapshot();
+    expect(saved.landmarks).toEqual(held);
+
+    const back = fresh();
+    const again = gameOn(back);
+    again.applySave(structuredClone(saved));
+    expect(again.landmarks.toJSON()).toEqual(held);
+    expect(again.builder.landmarks?.occupies(20, 20)).toBe(true);
+  });
+
+  it('the first load after the v24 step rolls nothing and writes its mark cleared', () => {
+    const game = gameOn(fresh());
+    game.landmarks.load({ nextId: 1, items: [], skipRoll: true });
+    const saved = game.snapshot();
+    expect(saved.landmarks?.skipRoll).toBe(true);
+    const again = gameOn(fresh());
+    again.applySave(structuredClone(saved));
+    expect(again.snapshot().landmarks).toEqual({ nextId: 1, items: [] });
   });
 });

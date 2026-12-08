@@ -35,6 +35,22 @@ export function lineTiles(a: Tile, b: Tile): RunTile[] {
   return out;
 }
 
+/**
+ * The tiles from `a` to `b` that turn at most once: along `first`, then along the other axis. Each
+ * touches the one before it by a side and none comes twice, so the Drill can take it as one line.
+ */
+export function elbowPath(a: Tile, b: Tile, first: Axis): Tile[] {
+  const out: Tile[] = [{ x: a.x, y: a.y }];
+  const go = (axis: Axis, to: number) => {
+    for (let at = out[out.length - 1]; at[axis] !== to; at = out[out.length - 1])
+      out.push({ ...at, [axis]: at[axis] + Math.sign(to - at[axis]) });
+  };
+  go(first, b[first]);
+  const second = first === 'x' ? 'y' : 'x';
+  go(second, b[second]);
+  return out;
+}
+
 /** How many tiles the cursor must leave the first leg's line before the run turns. */
 export const TURN_AFTER = 2;
 
@@ -47,6 +63,18 @@ export function setOffAxis(a: Tile, t: Tile): Axis | null {
     dy = Math.abs(t.y - a.y);
   if (Math.max(dx, dy) < TURN_AFTER) return null;
   return dx >= dy ? 'x' : 'y';
+}
+
+/**
+ * The way a Ramp drag from `a` runs with the cursor on `t`: the dominant axis of the drag, the
+ * x axis on a tie, and null while the cursor is still on `a`.
+ */
+export function rampDir(a: Tile, t: Tile): Dir | null {
+  const dx = t.x - a.x,
+    dy = t.y - a.y;
+  if (!dx && !dy) return null;
+  if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? Dir.E : Dir.W;
+  return dy > 0 ? Dir.S : Dir.N;
 }
 
 /** The two open ends of a curve of class `cls` at `rot`: offsets from its anchor and the edge each opens by. */
@@ -112,4 +140,58 @@ export function turnPath(a: Tile, b: Tile, first: Axis, cls: TrackClass): RunTil
     return out;
   }
   return lineTiles(a, b);
+}
+
+/**
+ * The trail as the line is laid: a last leg shorter than `TURN_AFTER` tiles is not a turn yet (the
+ * cursor sidestepped on its way), so the line stops at the corner it leaves.
+ */
+export function settleTrail<T extends Tile>(trail: readonly T[]): T[] {
+  let c = -1;
+  for (let i = 1; i + 1 < trail.length; i++) {
+    const turned =
+      trail[i].x - trail[i - 1].x !== trail[i + 1].x - trail[i].x ||
+      trail[i].y - trail[i - 1].y !== trail[i + 1].y - trail[i].y;
+    if (turned) c = i;
+  }
+  if (c < 0 || trail.length - 1 - c >= TURN_AFTER) return [...trail];
+  return trail.slice(0, c + 1);
+}
+
+/**
+ * The waypoints of a drag, grown to the tile the cursor is on now. The cursor stepping back onto
+ * a tile the trail holds retracts the trail to it (a line is not folded back on itself); a cursor
+ * that jumped several tiles between frames is walked there one edge step at a time, straight on
+ * along the heading it had while that gets closer, else along the other axis. Every tile touches
+ * the one before it by a side, the form `planLine` takes, and none comes twice.
+ */
+export function extendTrail(trail: readonly Tile[], to: Tile): Tile[] {
+  if (trail.length === 0) return [{ x: to.x, y: to.y }];
+  const seen = trail.findIndex((t) => t.x === to.x && t.y === to.y);
+  if (seen >= 0) return trail.slice(0, seen + 1).map((t) => ({ ...t }));
+  let out = trail.map((t) => ({ ...t }));
+  // a first step the cursor then leaves for the other axis was a wobble: set off again from the press
+  if (out.length === 2) {
+    const dx = Math.abs(to.x - out[0].x),
+      dy = Math.abs(to.y - out[0].y);
+    const first: Axis = out[1].x !== out[0].x ? 'x' : 'y';
+    if ((first === 'x' ? dy > dx : dx > dy) && Math.max(dx, dy) >= TURN_AFTER) out = [out[0]];
+  }
+  let at = out[out.length - 1];
+  let heading: Axis | null = null;
+  if (out.length > 1) heading = out[out.length - 2].x !== at.x ? 'x' : 'y';
+  while (at.x !== to.x || at.y !== to.y) {
+    const rx = to.x - at.x,
+      ry = to.y - at.y;
+    const along = heading ?? (Math.abs(rx) >= Math.abs(ry) ? 'x' : 'y');
+    const left = (a: Axis) => (a === 'x' ? rx : ry);
+    const step: Axis = left(along) !== 0 ? along : along === 'x' ? 'y' : 'x';
+    const next = { ...at, [step]: at[step] + Math.sign(left(step)) };
+    // the cursor left a loop around the trail: the walk ends where it would cross it
+    if (out.some((t) => t.x === next.x && t.y === next.y)) break;
+    out.push(next);
+    at = next;
+    heading = step;
+  }
+  return out;
 }

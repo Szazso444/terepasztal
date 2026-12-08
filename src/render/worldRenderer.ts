@@ -6,6 +6,7 @@ import {
   Graphics,
   Mesh,
   MeshGeometry,
+  Text,
   Texture,
 } from 'pixi.js';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
@@ -29,7 +30,9 @@ import {
   type PropInstance,
   type PropKind,
   idx,
+  inBounds,
 } from '../world/tiles';
+import { EDGE_STRIP_TILES } from '../world/edgeStrip';
 import type { RegionState } from '../world/regions';
 import type { Camera } from '../engine/camera';
 import { MATERIAL_COLORS, Material, materialAt } from './landscapeModel';
@@ -38,16 +41,25 @@ import { SurfaceAssets, fieldFrames, fieldTexture, windowSprite } from './surfac
 import { footGround, footScatter, type Foot } from './groundFit';
 import { hash2 } from '../engine/rng';
 import { Landscape } from './landscape';
+import {
+  footprintIndices,
+  landmarkPlacement,
+  LANDMARK_LAYER,
+  treatmentOf,
+  type DrawnLandmark,
+} from './landmarkDraw';
+import { landmarkDef } from '../data/content';
 import { standOnGround, LEVEL_GROUND, type Ground } from './slope';
 import { clearedByPaving, scatterFor } from './scatter';
-import { levelAt } from '../world/elevation';
+import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, type WaterWind } from './waterMotion';
 import { isRiver } from './waterPaint';
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
-import { DEFAULT_RELIEF } from './terrainRelief';
+import { DEFAULT_RELIEF, heightFactor, RELIEF_MAX } from './terrainRelief';
 import { underPaintedWater } from './terrainMaterials';
 import { doorstepChanges, pavingDoorsteps, type PavingDoor } from './townPaving';
 import { PAL, type RGB } from '../art/palette';
+import type { WearState } from '../sim/wear';
 import BRIDGE_KIT_JSON from './bridgeKit.json';
 import {
   bridgeTileMeshes,
@@ -83,13 +95,22 @@ import {
 } from './wheatField';
 import { FIELD_BUDGET_MS, WheatFields, type WheatHost } from './wheatFields';
 import { BuildingLife } from './buildingLife';
+import { DesertWind } from './desertWind';
+import { Puddles } from './puddles';
+import { TreeSway } from './treeSway';
 import { doorSides, roadCode, roadSides } from './roadShape';
 import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
 import { crossingAxis, levelCrossingFrame } from './levelCrossing';
 import { AtmosphereTint, setOwnTint } from './atmosphere';
+import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
-import { surfaceVersions } from './fx';
+import { blockOfTile, type StripMesh } from './edgeStripMesh';
+import { EdgeStripView } from './edgeStripView';
+import { insideAt, surfaceVersions, type TileRect } from './fx';
+import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
+import { canvasPortalArt } from './tunnelPortalArt';
+import { layerPortals, TunnelPortals } from './tunnelPortals';
 
 export type BridgeStyle = 'textured' | 'kit' | 'procedural';
 /** One bridge tile as the game knows it, for the textured style (setTexturedBridges). */
@@ -116,6 +137,11 @@ const BRIDGE_KIT = BRIDGE_KIT_JSON as Record<
 >;
 
 const CHUNK = 8;
+/**
+ * The depth layer (`setStructure`) from which a structure is a marker floating over the ground,
+ * a notice or a warning: nothing is built under it, so no nature gives way to it.
+ */
+const MARKER_LAYER = 45;
 /** How far (world px) past the view's edge a water ripple is still drawn. */
 const RIPPLE_MARGIN = 20;
 
@@ -158,6 +184,36 @@ const CUT_BY_TRACK: ReadonlySet<PropKind> = new Set<PropKind>(['wheat']);
 function illustrated(f: FrameInfo) {
   return f.texture.frame.width / f.w > 1;
 }
+
+/** The structure id of a landmark's picture. */
+const LANDMARK_PREFIX = 'landmark:';
+const landmarkId = (id: number) => `${LANDMARK_PREFIX}${id}`;
+
+/** The `?` over a spotted landmark: a dark disc with the glyph, shining at its own colour at night. */
+function questionMark() {
+  const c = new Container({ cullable: true, label: 'emissive' });
+  c.addChild(
+    new Graphics()
+      .circle(0, 0, 9)
+      .fill({ color: 0x000000, alpha: 0.72 })
+      .circle(0, 0, 9)
+      .stroke({ color: 0xf2d27a, width: 1.5 }),
+  );
+  const glyph = new Text({
+    text: '?',
+    style: { fontFamily: 'Georgia, serif', fontSize: 14, fontWeight: 'bold', fill: 0xf2d27a },
+  });
+  glyph.anchor.set(0.5);
+  c.addChild(glyph);
+  return c;
+}
+/**
+ * The structures that stand on a rail: signals and catenary. On a dug tile they are inside the
+ * mountain, where the Drill's glass shows them; anything else stays over the surface (a notice).
+ */
+const ON_THE_RAIL = /^(decor|supply):/;
+/** How many tiles from a cutting or a portal no peak picture stands. */
+const PEAK_CLEAR = 2;
 
 /** What fits one building to the ground, beside its picture (`setStructure`). */
 interface GroundFitSprites {
@@ -223,6 +279,18 @@ function placeGroundFit(fit: GroundFitSprites, s: Sprite) {
   fit.weeds.zIndex = s.zIndex + 0.02;
 }
 
+/** What worn track is painted over: a rust that multiplies the ballast's colour. */
+const WEAR_TINT: Record<WearState, number> = {
+  healthy: 0xffffff,
+  degraded: 0xd8b070,
+  unusable: 0xb05040,
+};
+/** Two colours multiplied channel by channel, as a tint does. */
+function multiplyColour(a: number, b: number): number {
+  const ch = (shift: number) => Math.round((((a >> shift) & 255) * ((b >> shift) & 255)) / 255);
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
 /**
  * Isometric world view. Ground tiles live in chunked static containers (culled per chunk);
  * everything with height lives in one depth-sorted object layer so trains can pass behind trees.
@@ -256,8 +324,25 @@ export class WorldRenderer {
   readonly harvest: HarvestHighlight;
   /** chimney smoke, the crane's load and the windmills' sails */
   readonly buildingLife: BuildingLife;
+  /** the trees in the wind */
+  readonly treeSway = new TreeSway();
+  /** the puddles the rain leaves */
+  readonly puddles: Puddles;
+  /** tumbleweeds and drifting sand */
+  readonly desertWind: DesertWind;
   /** out-of-map void ring */
   readonly border = new Container();
+  /** The edge strip behind the map, under the ground, and before it, over all that stands. */
+  readonly stripBack = new Container();
+  readonly stripFront = new Container();
+  /** The strip's blocks, each shown while the region beside it is revealed. */
+  private readonly strip = new EdgeStripView(this.stripBack, this.stripFront, (region) =>
+    this.regions.isRevealed(region),
+  );
+  /** Hears what tiles past the map the strip stands on now, whenever that changes. */
+  onStripReach: ((reach: TileRect[]) => void) | null = null;
+  /** The void ring's sprites by the strip block that stands on them (`ringKey`). */
+  private ringBlocks = new Map<number, Sprite[]>();
   private trackSprites = new Map<number, Sprite>();
   /** The frame each track sprite shows (`setTrack`): a plain straight takes a level crossing. */
   private trackFrames = new Map<number, string>();
@@ -287,6 +372,25 @@ export class WorldRenderer {
   occupied: (x: number, y: number) => boolean = () => false;
   /** Tiles that must render flat (track / station on hill). */
   private flattened = new Set<number>();
+  /** The Drill's work as the game keeps it; handed in before anything is placed on it. */
+  underground: DugView = NOTHING_DUG;
+  /** The store and its version as what stands on it last followed them (`followDug`). */
+  private followed = { under: NOTHING_DUG as DugView, version: 0 };
+  /** The portals in the ordinary view; the glass shows them as outlines. */
+  readonly portals: TunnelPortals;
+  /** The Drill's view of the mountains (`setGlass`), under the track and all that stands. */
+  private readonly glassLayer = new Container();
+  /** Its part that stands in front of a rail: over the track, under the objects. */
+  private readonly glassOver = new Container();
+  private glass: TunnelGlass | null = null;
+  private glassOn = false;
+  private glassFloor = 0;
+  /** The tiles' levels while none moves: the sheet reads each of them several times. */
+  private glassLevels: Uint8Array | null = null;
+  /** Counts what the glass follows of the ground: a level moved, a tile flattened, a cut carved. */
+  private sheetMoves = 0;
+  /** The landscape's state when the portals last read the ground: failed, it stands differently. */
+  private portalsFailed = false;
   /** Rail profile over each straight track tile (world/railProfile.ts). */
   private railBeds = new Map<number, RailBed>();
   /** Track tiles whose rail bends or climbs: the piece is a mesh that follows the profile. */
@@ -294,9 +398,19 @@ export class WorldRenderer {
   readonly landscape: Landscape;
   private summitSprites = new Map<number, Sprite>();
   private terrainVisibilityVersion = -1;
-  private structureAnchors = new Map<string, { x: number; y: number; dx: number; dy: number }>();
+  private structureAnchors = new Map<
+    string,
+    { x: number; y: number; dx: number; dy: number; marker: boolean }
+  >();
   private surfaces = new SurfaceAssets();
   private windowLights = new Map<string, Sprite>();
+  /** The landmarks as the game last handed them in (`setLandmarks`). */
+  private landmarkItems: readonly DrawnLandmark[] = [];
+  /** Per landmark id: its window light and its `?` marker, which the picture's structure keeps. */
+  private landmarkLights = new Map<number, Sprite>();
+  private landmarkMarks = new Map<number, Container>();
+  /** The tiles under a drawn landmark: no vegetation shows there and no scatter grows. */
+  private landmarkCover = new Set<number>();
   /** Each building's fit to the ground (groundFit.ts), keyed like its structure. */
   private groundFits = new Map<string, GroundFitSprites>();
   /** The buildings' cast shadows: on the ground, under the track and everything that stands. */
@@ -381,6 +495,41 @@ export class WorldRenderer {
     this.landscape = new Landscape(map, this.flattened, this.railBeds);
     this.harvest = new HarvestHighlight(map, (x, y) => this.surfacePoint(x, y));
     this.buildingLife = new BuildingLife(this.atlas, this.objects, this.surfaces);
+    this.desertWind = new DesertWind(
+      this.objects,
+      (x, y) => {
+        const tx = Math.round(x),
+          ty = Math.round(y);
+        if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return false;
+        const i = idx(map, tx, ty);
+        return (
+          map.biome[i] === Biome.Desert &&
+          map.terrain[i] === Terrain.Sand &&
+          this.isBuilt(tx, ty) &&
+          !map.props.has(i) &&
+          !this.occupied(tx, ty) &&
+          !this.trackSprites.has(i) &&
+          !this.roads.has(i)
+        );
+      },
+      (x, y) => this.surfacePoint(x, y),
+    );
+    this.puddles = new Puddles(
+      map,
+      this.contactGround,
+      (x, y) => this.surfacePoint(x, y),
+      (x, y) => {
+        const i = idx(map, x, y);
+        return (
+          this.isBuilt(x, y) &&
+          !this.occupied(x, y) &&
+          !this.trackSprites.has(i) &&
+          !this.scatterSprites.has(i) &&
+          !this.roads.has(i) &&
+          !this.paved(i)
+        );
+      },
+    );
     this.waterMotion = new WaterMotion(
       this.map,
       (x, y) => this.elevationOf(x, y),
@@ -398,33 +547,55 @@ export class WorldRenderer {
       this.surfaces.destroy();
       for (const fit of this.groundFits.values()) showWeeds(fit, null);
       this.wheat.destroy();
+      this.portals.destroy();
     });
     roadWalks.set(this.objects, this.roadWalk);
     // the ground lights stand on the surface, and move only when it does
     surfaceVersions.set(this.lights, () => this.landscape.surfaceVersion);
     this.objects.sortableChildren = true;
     this.piers.sortableChildren = true;
+    this.portals = new TunnelPortals({
+      layer: this.objects,
+      under: () => this.underground,
+      glass: () => this.glassOn,
+      levelPx: () => this.levelPx,
+      lift: (x, y) => -this.groundAt(x, y).dz,
+      rail: (x, y) => (inBounds(map, x, y) ? this.trackSprites.get(idx(map, x, y)) : undefined),
+      railMesh: (x, y) => (inBounds(map, x, y) ? this.trackMeshes.get(idx(map, x, y)) : undefined),
+      bare: (x, y) => !inBounds(map, x, y) || !this.trackSprites.has(idx(map, x, y)),
+    });
+    if (typeof document !== 'undefined') this.portals.art = canvasPortalArt(atlas);
+    // the cars, and what follows them, find the portals by the layer they stand in
+    layerPortals.set(this.objects, this.portals);
+    const inside = (x: number, y: number) => this.portals.inside(x, y);
+    insideAt.set(this.overlay, inside);
+    insideAt.set(this.lights, inside);
     this.root.addChild(
       this.border,
+      this.stripBack,
       this.landscape.root,
       this.ground,
       this.waterDetails,
       this.waterMotion!.root,
       this.contactGround,
+      this.glassLayer,
       this.piers,
       this.platforms,
       this.track,
       this.crossings,
+      this.glassOver,
       this.lights,
       this.harvest.layer,
       this.objects,
       this.fog,
+      this.stripFront,
       this.overlay,
     );
     // Pixi's culler measured every child of these layers each frame; they are culled by chunk
     // instead (chunkCull.ts), keeping their children, and so the depth order, as they are
     cullByChunk(this.root, [
       this.border,
+      this.stripBack,
       this.landscape.root,
       this.ground,
       this.contactGround,
@@ -435,6 +606,7 @@ export class WorldRenderer {
       this.lights,
       this.objects,
       this.fog,
+      this.stripFront,
       this.overlay,
     ]);
     this.buildBorder();
@@ -738,6 +910,7 @@ export class WorldRenderer {
   /** Re-texture a ground tile (after flattening a hill, etc). */
   refreshGround(x: number, y: number) {
     this.landscape.invalidate(x, y);
+    this.portals.touch(x, y);
     // the water painted there may have moved under a bridge: it is drawn again (animate)
     if (!this.bridgeWaterChanged && this.nearTexturedBridge(x, y)) this.bridgeWaterChanged = true;
     const i = idx(this.map, x, y);
@@ -805,11 +978,22 @@ export class WorldRenderer {
 
   /** Re-tile after terrain edits: ground texture, props, and objects standing on the tile. */
   retile(x: number, y: number) {
-    if (!this.isBuilt(x, y)) return;
-    this.refreshGround(x, y);
-    this.rebuildProps(x, y);
-    const t = this.trackSprites.get(idx(this.map, x, y));
-    if (t) this.placeTrackSprite(t, x, y);
+    this.retileMany([{ x, y }]);
+  }
+  /**
+   * Re-tile every tile of `tiles` (`retile`). The ground of all of them is invalidated before any
+   * prop or track sprite reads the height, so the relief is built once and not once for each tile
+   * that has something standing on it.
+   */
+  retileMany(tiles: readonly { x: number; y: number }[]) {
+    this.noteLevels(tiles);
+    const built = tiles.filter((t) => this.isBuilt(t.x, t.y));
+    for (const t of built) this.refreshGround(t.x, t.y);
+    for (const { x, y } of built) {
+      this.rebuildProps(x, y);
+      const t = this.trackSprites.get(idx(this.map, x, y));
+      if (t) this.placeTrackSprite(t, x, y);
+    }
   }
 
   setFlattened(x: number, y: number, flat: boolean) {
@@ -817,6 +1001,7 @@ export class WorldRenderer {
     if (this.flattened.has(i) === flat) return;
     if (flat) this.flattened.add(i);
     else this.flattened.delete(i);
+    this.sheetMoves++;
     this.refreshGround(x, y);
     this.showProps(i);
     this.wheat.near(x, y);
@@ -874,10 +1059,12 @@ export class WorldRenderer {
   private showProps(i: number, railed = this.trackSprites.has(i)) {
     const flat = this.flattened.has(i),
       road = this.roads.has(i),
-      paved = this.paved(i);
+      paved = this.paved(i),
+      covered = this.landmarkCover.has(i);
     for (const s of this.propSprites.get(i) ?? [])
       s.visible =
         !flat &&
+        !covered &&
         !(railed && this.cutSprites.has(s)) &&
         !(road && !this.deposits.has(s)) &&
         !(paved && this.paveCleared.has(s));
@@ -890,12 +1077,14 @@ export class WorldRenderer {
     const s = new Sprite(f.texture);
     s.anchor.set(f.anchorX, f.anchorY);
     if (isTree(p.kind)) s.scale.set(TREE_SCALE);
+    s.renderable = !(this.glassOn && levelAt(this.map, x, y) > 0);
     const wp = tileToWorld(x + p.ox, y + p.oy);
     s.position.set(Math.round(wp.x), Math.round(wp.y + this.elevationOf(x + p.ox, y + p.oy)));
     s.zIndex = depthKey(x + p.ox, y + p.oy, 10);
     s.cullable = true;
     s.tint = this.propTint;
     this.objects.addChild(s);
+    this.treeSway.add(s, p.kind);
     return s;
   }
   /** Rebuild the visual-only nature on one tile from its current surroundings. */
@@ -909,6 +1098,7 @@ export class WorldRenderer {
       occupied: (xx, yy) =>
         this.trackSprites.has(idx(this.map, xx, yy)) ||
         this.roads.has(idx(this.map, xx, yy)) ||
+        this.landmarkCover.has(idx(this.map, xx, yy)) ||
         this.occupied(xx, yy),
       city: (xx, yy) => this.city.has(idx(this.map, xx, yy)),
       // A stacked bank passes through: one neighbour a level up, another a level down.
@@ -932,6 +1122,8 @@ export class WorldRenderer {
   }
   /** Something was built or cleared near (x, y): scatter there follows. */
   private refreshScatter(x: number, y: number, radius: number) {
+    this.puddles.invalidate(x, y);
+    this.desertWind.invalidate();
     for (let dy = -radius; dy <= radius; dy++)
       for (let dx = -radius; dx <= radius; dx++) {
         const xx = x + dx,
@@ -973,6 +1165,9 @@ export class WorldRenderer {
       this.fog.addChild(g);
       this.fogShapes.set(i, g);
     }
+    // a region just revealed brings its landmarks' pictures
+    this.syncLandmarks();
+    this.showEdgeStrip();
   }
 
   /** Apply camera transform. */
@@ -981,14 +1176,17 @@ export class WorldRenderer {
     const z = cam.zoom;
     this.root.scale.set(z);
     this.root.position.set(
-      Math.round(cam.viewW / 2 - cam.x * z),
-      Math.round(cam.viewH / 2 - cam.y * z),
+      wholePixel(cam.viewW / 2 - cam.x * z),
+      wholePixel(cam.viewH / 2 - cam.y * z),
     );
     // Same resolution cap as the renderer in game.ts.
     this.landscape.focus(this.view, z * Math.min(window.devicePixelRatio || 1, 2));
   }
 
   animate(dt: number) {
+    this.strip.update(dt);
+    this.followDug();
+    this.glass?.update(this.view);
     if (this.landscape.flush()) {
       this.refreshSummits();
       this.harvest.refresh();
@@ -1015,7 +1213,7 @@ export class WorldRenderer {
       for (const [id, a] of this.structureAnchors) {
         const s = this.structures.get(id);
         if (!s) continue;
-        const p = this.surfacePoint(a.x, a.y);
+        const p = this.standPoint(id, a.x, a.y);
         s.position.set(p.x + a.dx, p.y + a.dy);
         const footing = this.footings.get(id);
         if (footing) this.fitPlinth(footing, s);
@@ -1023,6 +1221,7 @@ export class WorldRenderer {
         if (fit) placeGroundFit(fit, s);
         this.windowLights.get(id)?.position.copyFrom(s.position);
       }
+      for (const l of this.landmarkItems) this.placeLandmarkDressing(l);
       for (let i = 0; i < this.groundSprites.length; i++) {
         const s = this.groundSprites[i];
         if (s)
@@ -1031,6 +1230,11 @@ export class WorldRenderer {
             !this.landscape.isPainted(i % this.map.w, Math.floor(i / this.map.w));
       }
     }
+    if (this.portalsFailed !== this.landscape.failed) {
+      this.portalsFailed = this.landscape.failed;
+      this.portals.mark();
+    }
+    this.portals.update();
     // Bridges follow the water painted round them: a tile whose water changed is drawn again.
     if (this.bridgeWaterChanged || this.texturedFailed !== this.landscape.failed)
       this.setTexturedBridges(this.texturedTiles);
@@ -1241,6 +1445,12 @@ export class WorldRenderer {
         const v = Math.round(255 * k);
         sp.tint = (v << 16) | (v << 8) | Math.min(255, Math.round(v * 1.1));
         ch.c.addChild(sp);
+        const block = this.ringKey(
+          blockOfTile(x, y, w, h, (tx, ty) => this.regions.regionIndex(tx, ty)),
+        );
+        const under = this.ringBlocks.get(block);
+        if (under) under.push(sp);
+        else this.ringBlocks.set(block, [sp]);
         ch.minX = Math.min(ch.minX, pt.x - HALF_W);
         ch.maxX = Math.max(ch.maxX, pt.x + HALF_W);
         ch.minY = Math.min(ch.minY, pt.y - HALF_H);
@@ -1248,6 +1458,46 @@ export class WorldRenderer {
       }
     for (const ch of chunks.values())
       ch.c.cullArea = new Rectangle(ch.minX, ch.minY, ch.maxX - ch.minX, ch.maxY - ch.minY);
+  }
+
+  /** One number for a strip block: its region and its layer. */
+  private ringKey({ region, front }: { region: number; front: boolean }) {
+    return region * 2 + (front ? 1 : 0);
+  }
+  /**
+   * Takes in the ground past the map (edgeStripView.ts). A block stands in place of the void ring
+   * under it, which stays until the block has faded in, and for as long as it does not show.
+   */
+  setEdgeStrip(meshes: StripMesh[]) {
+    this.strip.onCover = (region, front, covered) => {
+      for (const sp of this.ringBlocks.get(this.ringKey({ region, front })) ?? [])
+        sp.visible = !covered;
+    };
+    this.strip.set(meshes);
+    this.reportStripReach();
+  }
+  /** The strip goes on from the regions in view and from no others. */
+  private showEdgeStrip() {
+    this.strip.refresh();
+    this.reportStripReach();
+  }
+  /** Tells what stands past the map now: each region in view, out to the strip's far edge. */
+  private reportStripReach() {
+    if (!this.onStripReach) return;
+    const { w, h } = this.map;
+    const W = EDGE_STRIP_TILES;
+    const reach = [...this.strip.regions()].map((i): TileRect => {
+      const r = this.regions.regionRect(i);
+      const x1 = r.x + r.w,
+        y1 = r.y + r.h;
+      return {
+        x0: r.x > 0 ? r.x : -W,
+        y0: r.y > 0 ? r.y : -W,
+        x1: x1 < w ? x1 : w + W,
+        y1: y1 < h ? y1 : h + W,
+      };
+    });
+    this.onStripReach(reach);
   }
 
   /** Multiply-tint every ground and prop sprite (seasons). Water and void are left alone. */
@@ -1275,14 +1525,16 @@ export class WorldRenderer {
     const key = `terrain/mountain_${this.map.variant[k] % 3}`,
       f = this.atlas.get(key),
       style = this.landscape.style,
-      // With a match set, lit like the ground it stands on (the painter's height light).
+      matched = style.summitMatch !== undefined,
+      // With a match set, its rock lit like the ground it stands on (the painter's height
+      // light) and the season's tint baked in, snow taking its share of it as the ground's
+      // snow does, so a cap is no brighter than the snow round it.
       texture = this.surfaces.summit(
         key,
         f,
         style.summitMatch ?? 0,
-        style.summitMatch === undefined
-          ? 1
-          : 1 + (style.heightLight ?? 0) * levelAt(this.map, x, y),
+        matched ? heightFactor(levelAt(this.map, x, y), style.heightLight ?? 0) : 1,
+        matched ? this.groundTint : 0xffffff,
       );
     if (s) s.texture = texture;
     else {
@@ -1290,17 +1542,40 @@ export class WorldRenderer {
       s.anchor.set(f.anchorX, f.anchorY);
       s.scale.set(1.05 + hash2(x + this.map.originX, y + this.map.originY, 27) * 0.3);
       s.zIndex = depthKey(x, y, 2);
+      s.renderable = !this.glassOn;
       this.objects.addChild(s);
       this.summitSprites.set(k, s);
     }
     const p = this.surfacePoint(x, y);
     s.position.set(p.x, p.y);
-    setOwnTint(s, this.groundTint);
+    setOwnTint(s, this.summitTint());
+    s.visible = !this.peakCleared(x, y);
+  }
+  /** No peak picture stands in a cutting or right beside a portal. */
+  private clearPeaks() {
+    const { w } = this.map;
+    for (const [k, s] of this.summitSprites)
+      s.visible = !this.peakCleared(k % w, Math.floor(k / w));
+  }
+  /** Whether a cut or a portal lies within PEAK_CLEAR tiles of tile (x, y). */
+  private peakCleared(x: number, y: number) {
+    const under = this.underground;
+    for (let dy = -PEAK_CLEAR; dy <= PEAK_CLEAR; dy++)
+      for (let dx = -PEAK_CLEAR; dx <= PEAK_CLEAR; dx++)
+        if (under.isCut(x + dx, y + dy)) return true;
+    return under
+      .portals()
+      .some((p) => Math.abs(p.x - x) <= PEAK_CLEAR && Math.abs(p.y - y) <= PEAK_CLEAR);
+  }
+  /** What a summit sprite is tinted by: nothing when its picture has the season baked in. */
+  private summitTint() {
+    return this.landscape.style.summitMatch === undefined ? this.groundTint : 0xffffff;
   }
   setSeasonTint(ground: number, props: number) {
     this.groundTint = ground;
     this.landscape.setTint(ground);
-    for (const s of this.summitSprites.values()) setOwnTint(s, ground);
+    // a summit picture has the season baked in, so it is made again
+    this.refreshSummits();
     this.propTint = props;
     for (let i = 0; i < this.groundSprites.length; i++) {
       const s = this.groundSprites[i];
@@ -1309,6 +1584,7 @@ export class WorldRenderer {
       s.tint = this.city.has(i) ? 0xffffff : ground;
     }
     for (const list of this.propSprites.values()) for (const s of list) setOwnTint(s, props);
+    for (const list of this.scatterSprites.values()) for (const { s } of list) setOwnTint(s, props);
     for (const fit of this.groundFits.values()) setOwnTint(fit.weeds, props);
   }
   /** Apply the current season tint to a freshly built region. */
@@ -1332,6 +1608,15 @@ export class WorldRenderer {
     const i = idx(this.map, x, y);
     if (color === 0xffffff) this.trackHighlight.delete(i);
     else this.trackHighlight.set(i, color);
+    this.retintTrack(i);
+  }
+  /** The wear state of the track piece on tile `i`; the game sets it (`TrackWear`). */
+  trackWearAt: (i: number) => WearState = () => 'healthy';
+  /** Tint the track on these tiles again, after their wear changed. */
+  retintTracks(tiles: readonly { x: number; y: number }[]) {
+    for (const t of tiles) this.retintTrack(idx(this.map, t.x, t.y));
+  }
+  private retintTrack(i: number) {
     for (const s of [
       this.trackSprites.get(i),
       this.trackMeshes.get(i),
@@ -1343,6 +1628,11 @@ export class WorldRenderer {
   private trackColour(i: number) {
     const hl = this.trackHighlight.get(i);
     if (hl !== undefined) return hl;
+    const colour = this.nightColour(i);
+    const rust = WEAR_TINT[this.trackWearAt(i)];
+    return rust === 0xffffff ? colour : multiplyColour(colour, rust);
+  }
+  private nightColour(i: number) {
     // ballast is light; darken it with the night so the line does not glow through the dark
     const k = 1 - 0.55 * this.trackNight;
     const local = MATERIAL_COLORS[materialAt(this.map, i % this.map.w, Math.floor(i / this.map.w))];
@@ -1860,6 +2150,7 @@ export class WorldRenderer {
       this.refreshScatter(x, y, 0);
       this.wheat.near(x, y);
       this.trackUnderRoad(x, y);
+      this.portals.touch(x, y);
       return;
     }
     const f = this.atlas.get(frame);
@@ -1876,6 +2167,7 @@ export class WorldRenderer {
     this.refreshScatter(x, y, 0);
     this.wheat.near(x, y);
     this.trackUnderRoad(x, y);
+    this.portals.touch(x, y);
   }
   /**
    * The track on tile (x, y) changed: where a road lies on it, its level crossing's deck follows,
@@ -1942,6 +2234,9 @@ export class WorldRenderer {
       if (bed) this.railBeds.set(k, bed);
       else this.railBeds.delete(k);
       this.landscape.invalidate(x, y);
+      this.portals.touch(x, y);
+      // the relief carves a cut under its rail; an ordinary bed leaves the sheet as it is
+      if (this.underground.isCut(x, y)) this.sheetMoves++;
       const s = this.trackSprites.get(k);
       if (s) this.placeTrackSprite(s, x, y);
     }
@@ -1996,7 +2291,7 @@ export class WorldRenderer {
     if (!bed || bed.flat || this.landscape.failed) {
       mesh?.destroy();
       meshes.delete(i);
-      s.renderable = true;
+      s.renderable = !this.railUnder(i);
       standOnGround(s, p.x, p.y, { ...LEVEL_GROUND, dz: this.railAt(x, y).dz });
       return;
     }
@@ -2013,7 +2308,22 @@ export class WorldRenderer {
     }
     mesh.tint = s.tint;
     mesh.position.set(p.x, p.y);
+    mesh.renderable = !this.railUnder(i);
     s.renderable = false;
+  }
+  /** Does the rail on tile `i` lie inside a mountain with no glass to show it? */
+  private railUnder(i: number) {
+    const { w } = this.map;
+    return !this.glassOn && this.underground.floorAt(i % w, Math.floor(i / w)) !== undefined;
+  }
+  /** Show the rails as the glass and the dug tiles say. */
+  private showRails() {
+    for (const [i, s] of this.trackSprites) {
+      const mesh = this.trackMeshes.get(i),
+        shown = !this.railUnder(i);
+      if (mesh) mesh.renderable = shown;
+      else s.renderable = shown;
+    }
   }
   /**
    * The piece's texture on a grid whose vertices are lifted to the rail profile under them. Every
@@ -2072,7 +2382,8 @@ export class WorldRenderer {
   /** Place or update a tall structure sprite keyed by id in the depth-sorted object layer. */
   setStructure(id: string, x: number, y: number, frame: string, layer = 20, dy = 0, dx = 0) {
     const f = this.atlas.get(frame);
-    this.structureAnchors.set(id, { x, y, dx, dy });
+    const marker = layer >= MARKER_LAYER;
+    this.structureAnchors.set(id, { x, y, dx, dy, marker });
     let s = this.structures.get(id);
     if (!s) {
       s = new Sprite();
@@ -2082,8 +2393,7 @@ export class WorldRenderer {
     }
     // texture, anchor and size: a reused sprite never keeps the size of the frame it showed
     const building = this.setSpriteFrame(s, frame);
-    const p = tileToWorld(x, y);
-    s.position.set(p.x + dx, p.y + this.elevationOf(x, y) + dy);
+    this.seatOnRail(s, id, x, y, dx, dy);
     s.zIndex = depthKey(x, y, layer);
     // only a building has window lights and a ground fit; drop those of a building shown before
     if (!building) this.dropBuildingDressing(id);
@@ -2105,11 +2415,15 @@ export class WorldRenderer {
       light.scale.copyFrom(s.scale);
       light.zIndex = s.zIndex + 0.01;
     }
-    // Stations reach up to two tiles from their anchor; nature there clears away.
-    this.refreshScatter(x, y, 2);
-    // and a field beside one ends short of it, or runs up to it
-    this.fieldRuns = null;
-    this.wheat.near(x - 2, y - 2, x + 2, y + 2);
+    // Stations reach up to two tiles from their anchor; nature there clears away. Nothing gives way
+    // to a marker, which stands on nothing, and the game sets its markers again every half second:
+    // building the scatter round them each time drew it again at that rate.
+    if (!marker) {
+      this.refreshScatter(x, y, 2);
+      // and a field beside one ends short of it, or runs up to it
+      this.fieldRuns = null;
+      this.wheat.near(x - 2, y - 2, x + 2, y + 2);
+    }
     return s;
   }
   /**
@@ -2316,6 +2630,112 @@ export class WorldRenderer {
     fit.weeds.visible = !!art;
     if (art) fit.weeds.anchor.set(art.anchorX, art.anchorY);
   }
+  /**
+   * Draw the landmarks (spec section 7), as the registry holds them now: the game hands them in on
+   * load, when one is placed and whenever a stage changes. Each is one picture in the objects layer
+   * at its footprint's centre, sorted with its front tile; a hidden one, or one whose region is not
+   * revealed yet, has none. The treatment follows its stage: a `?` over a spotted one, a salvaged
+   * one darkened and desaturated, window lights at night on a restored one. The fog already lies
+   * over an unowned region's objects, so a spotted landmark there shows under it.
+   */
+  setLandmarks(items: readonly DrawnLandmark[]) {
+    this.landmarkItems = items;
+    this.syncLandmarks();
+  }
+  private syncLandmarks() {
+    const live = new Set<number>();
+    const cover = new Set<number>();
+    const drawn: { l: DrawnLandmark; def: NonNullable<ReturnType<typeof landmarkDef>> }[] = [];
+    for (const l of this.landmarkItems) {
+      const def = landmarkDef(l.def);
+      if (!def || !this.atlas.has(`landmarks/${l.def}`)) continue;
+      if (!treatmentOf(l.stage).picture || !this.isBuilt(l.x, l.y)) continue;
+      live.add(l.id);
+      drawn.push({ l, def });
+      for (const i of footprintIndices(l.x, l.y, def.w, def.d, this.map.w)) cover.add(i);
+    }
+    // the cover first: drawing a picture regrows the scatter around it, which must keep clear
+    const before = this.landmarkCover;
+    this.landmarkCover = cover;
+    for (const { l, def } of drawn) {
+      const frame = `landmarks/${l.def}`,
+        look = treatmentOf(l.stage),
+        f = this.atlas.get(frame),
+        at = landmarkPlacement(l.x, l.y, def.w, def.d),
+        s = this.setStructure(
+          landmarkId(l.id),
+          at.front.x,
+          at.front.y,
+          frame,
+          LANDMARK_LAYER,
+          at.dy,
+          at.dx,
+        );
+      if (look.worn) s.texture = this.surfaces.landmarkWorn(frame, f);
+      let light = this.landmarkLights.get(l.id);
+      if (look.lit) {
+        if (!light) {
+          light = windowSprite();
+          this.objects.addChild(light);
+          this.landmarkLights.set(l.id, light);
+        }
+        light.texture = this.surfaces.landmarkWindow(frame, f);
+        light.anchor.set(f.anchorX, f.anchorY);
+      } else if (light) {
+        light.destroy();
+        this.landmarkLights.delete(l.id);
+      }
+      let mark = this.landmarkMarks.get(l.id);
+      if (look.marker && !mark) {
+        mark = questionMark();
+        this.objects.addChild(mark);
+        this.landmarkMarks.set(l.id, mark);
+      } else if (!look.marker && mark) {
+        mark.destroy({ children: true });
+        this.landmarkMarks.delete(l.id);
+      }
+      this.placeLandmarkDressing(l);
+    }
+    for (const [id, light] of this.landmarkLights)
+      if (!live.has(id)) {
+        light.destroy();
+        this.landmarkLights.delete(id);
+      }
+    for (const [id, mark] of this.landmarkMarks)
+      if (!live.has(id)) {
+        mark.destroy({ children: true });
+        this.landmarkMarks.delete(id);
+      }
+    for (const key of [...this.structures.keys()])
+      if (key.startsWith(LANDMARK_PREFIX) && !live.has(Number(key.slice(LANDMARK_PREFIX.length))))
+        this.removeStructure(key);
+    // vegetation under a footprint is hidden, not removed: the chunk store keeps it
+    const changed = new Set([...before, ...cover]);
+    for (const i of changed) {
+      this.showProps(i);
+      if (cover.has(i)) {
+        for (const { s } of this.scatterSprites.get(i) ?? []) s.destroy();
+        this.scatterSprites.delete(i);
+      } else this.buildScatterAt(i % this.map.w, Math.floor(i / this.map.w));
+    }
+  }
+  /** Put a landmark's window light and marker where its picture stands. */
+  private placeLandmarkDressing(l: DrawnLandmark) {
+    const s = this.structures.get(landmarkId(l.id));
+    if (!s) return;
+    const light = this.landmarkLights.get(l.id);
+    if (light) {
+      light.position.copyFrom(s.position);
+      light.scale.copyFrom(s.scale);
+      light.zIndex = s.zIndex + 0.01;
+    }
+    const mark = this.landmarkMarks.get(l.id);
+    if (mark) {
+      const f = this.atlas.get(`landmarks/${l.def}`);
+      mark.position.set(s.x, s.y - f.anchorY * f.h * s.scale.y - 14);
+      mark.zIndex = s.zIndex + 26;
+    }
+  }
   setWindowNight(night: number) {
     for (const [id, light] of this.windowLights) {
       light.alpha = night * 0.88;
@@ -2325,6 +2745,10 @@ export class WorldRenderer {
       light.scale.copyFrom(owner.scale);
       light.rotation = owner.rotation;
     }
+    for (const [id, light] of this.landmarkLights) {
+      light.alpha = night * 0.88;
+      light.visible = !!this.structures.get(landmarkId(id))?.visible;
+    }
   }
   /**
    * Ground is tinted by the multiply layer. Objects tint before their emissive masks: each shows
@@ -2333,6 +2757,9 @@ export class WorldRenderer {
    */
   setAtmosphereTint(color: number) {
     this.atmosphere.apply(color);
+    // the front of the edge strip stands over the night overlay, as the objects do; its back lies
+    // under it, and the two take the same colour
+    this.stripFront.tint = color;
   }
   /** A structure's window lights, ground fit, yard and plinth, which only a building has. */
   private dropBuildingDressing(id: string) {
@@ -2356,7 +2783,7 @@ export class WorldRenderer {
       s.destroy();
       this.structures.delete(id);
     }
-    if (anchor) {
+    if (anchor && !anchor.marker) {
       this.refreshScatter(anchor.x, anchor.y, 2);
       this.fieldRuns = null;
       this.wheat.near(anchor.x - 2, anchor.y - 2, anchor.x + 2, anchor.y + 2);
@@ -2399,8 +2826,120 @@ export class WorldRenderer {
     const p = tileToWorld(x, y);
     return { x: p.x, y: p.y + this.elevationOf(x, y) };
   }
+  /** World pixel position of the Drill's floor under a tile centre: what a room stands on. */
+  floorPoint(x: number, y: number) {
+    return tileToWorld(x, y);
+  }
+  /** The floor structure `id` on (x, y) stands on inside the mountain; undefined if it is not. */
+  private floorUnder(id: string, x: number, y: number) {
+    return ON_THE_RAIL.test(id)
+      ? this.underground.floorAt(Math.round(x), Math.round(y))
+      : undefined;
+  }
+  /** Where structure `id` stands on (x, y): on the bed of a dug tile, else on the surface. */
+  private standPoint(id: string, x: number, y: number) {
+    const floor = this.floorUnder(id, x, y);
+    if (floor === undefined) return this.surfacePoint(x, y);
+    const p = tileToWorld(x, y);
+    return { x: p.x, y: p.y - floor * this.levelPx };
+  }
+  /** Put structure `id` where it stands, shown or not as the Drill's work and the glass say. */
+  private seatOnRail(s: Sprite, id: string, x: number, y: number, dx: number, dy: number) {
+    const p = this.standPoint(id, x, y);
+    s.position.set(p.x + dx, p.y + dy);
+    s.renderable = this.glassOn || this.floorUnder(id, x, y) === undefined;
+  }
+  /**
+   * Called every frame: when the Drill's store changed, what stands on it follows. A tile dug or
+   * filled moves no structure by itself, and a dig that moves no ground repaints nothing.
+   */
+  private followDug() {
+    const under = this.underground,
+      seen = this.followed;
+    if (seen.under === under && seen.version === under.version) return;
+    seen.under = under;
+    seen.version = under.version;
+    for (const [id, a] of this.structureAnchors) {
+      const s = this.structures.get(id);
+      if (s && ON_THE_RAIL.test(id)) this.seatOnRail(s, id, a.x, a.y, a.dx, a.dy);
+    }
+    this.showRails();
+    this.clearPeaks();
+    this.portals.mark();
+  }
+  private levelsForGlass() {
+    return (this.glassLevels ??= tileLevels(this.map));
+  }
+  /**
+   * The tiles of a re-tile: the levels the glass holds go if one of them moved. Paving and rail
+   * edits repaint the ground too, and move no level, so they cost the glass nothing.
+   */
+  private noteLevels(tiles: readonly { x: number; y: number }[]) {
+    const held = this.glassLevels;
+    if (!held) return;
+    if (tiles.every((t) => held[idx(this.map, t.x, t.y)] === levelAt(this.map, t.x, t.y))) return;
+    this.glassLevels = null;
+    this.sheetMoves++;
+  }
+  private makeGlass() {
+    const { map, atlas } = this;
+    const glass = new TunnelGlass({
+      atlas,
+      under: () => this.underground,
+      levelPx: () => this.levelPx,
+      level: (x, y) =>
+        x < 0 || y < 0 || x >= map.w || y >= map.h ? 0 : this.levelsForGlass()[y * map.w + x],
+      cut: (x, y) => this.underground.isCut(x, y),
+      shown: (x, y) => this.isBuilt(x, y),
+      lift: (x, y) => -this.elevationOf(x, y),
+      ground: () =>
+        this.sheetMoves * 2 + (this.landscape.failed ? 1 : 0) + this.builtRegions.size * 2 ** 32,
+      // a raised tile stands up to RELIEF_MAX px over its place on the ground
+      rows: (view) => viewTileRows(view, RELIEF_MAX, map.w, map.h),
+    });
+    glass.floor = this.glassFloor;
+    this.glassLayer.addChild(glass.root);
+    this.glassOver.addChild(glass.over);
+    return glass;
+  }
+  /**
+   * The Drill's view: `on`, every mountain is glass (tunnelGlass.ts), and `preview` lists the tiles
+   * the drag would take. Peaks, props and scatter on raised tiles do not draw while it is on, and
+   * rails, signals and catenary on dug tiles draw only then, as they stand inside; a portal is then
+   * only an outline, and no car is masked.
+   */
+  setGlass(on: boolean, preview: readonly { x: number; y: number }[] = []) {
+    this.glass ??= this.makeGlass();
+    if (on !== this.glassOn) {
+      this.glassOn = on;
+      this.glass.show(on);
+      for (const s of this.summitSprites.values()) s.renderable = !on;
+      const levels = on ? this.levelsForGlass() : null,
+        hidden = (k: number) => !!levels && levels[k] > 0;
+      for (const [k, list] of this.propSprites) for (const s of list) s.renderable = !hidden(k);
+      for (const [k, list] of this.scatterSprites)
+        for (const { s } of list) s.renderable = !hidden(k);
+      for (const [id, a] of this.structureAnchors) {
+        const s = this.structures.get(id);
+        if (s && this.floorUnder(id, a.x, a.y) !== undefined) s.renderable = on;
+      }
+      this.showRails();
+      this.portals.showAll();
+    }
+    if (on) this.glass.setPreview(preview);
+  }
+  /** The floor the glass draws at full strength (the Drill's chosen floor), 0-based. */
+  setGlassFloor(floor: number) {
+    this.glassFloor = floor;
+    this.portals.glassFloor = floor;
+    if (this.glass) this.glass.floor = floor;
+  }
   tileAtSurface(x: number, y: number) {
     return this.landscape.failed ? worldToTileInt(x, y) : this.landscape.tileAtWorld(x, y);
+  }
+  /** The tile of the Drill's floor under a world point: the glass shows the rooms, not the hill. */
+  tileAtFloor(x: number, y: number) {
+    return worldToTileInt(x, y);
   }
 }
 
