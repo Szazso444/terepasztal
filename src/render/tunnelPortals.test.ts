@@ -228,6 +228,58 @@ describe('what a car shows', () => {
     expect(s.visible).toBe(false);
     expect(t.car(8, 10).visible).toBe(true);
   });
+  describe('on other floors', () => {
+    it('a car on another floor over a floor-0 portal is neither masked nor hidden', () => {
+      const t = east();
+      t.under.dig(9, 10, 8);
+      t.under.dig(8, 11, 8);
+      t.portals.refresh();
+      for (const [x, y] of [
+        [9, 10],
+        [8, 11],
+      ]) {
+        const s = t.car(x, y);
+        expect(s.mask).toBeFalsy();
+        expect(s.visible).toBe(true);
+      }
+    });
+    it('a car on a ramp tile within 2 levels is masked, one farther off is not', () => {
+      const t = east();
+      t.under.dig(9, 10, 2);
+      t.portals.refresh();
+      expect(t.car(9, 10).mask).toBeTruthy();
+      t.under.dig(9, 10, 3);
+      t.portals.refresh();
+      expect(t.car(9, 10).mask).toBeFalsy();
+    });
+    it('a portal on floor 2 masks its own cars and not those of floor 0 beside it', () => {
+      const t = stage();
+      for (let x = 3; x <= 10; x++) t.under.dig(x, 10, 8);
+      t.under.addPortal({ x: 10, y: 10, face: 'E', floor: 8 });
+      t.portals.refresh();
+      expect(t.car(11, 10).mask).toBeTruthy();
+      expect(t.car(9, 10).mask).toBeTruthy();
+      t.under.dig(9, 10, 0);
+      t.portals.refresh();
+      expect(t.car(9, 10).mask).toBeFalsy();
+    });
+  });
+  it('a car draws at full alpha with the glass off, and 0.6 off the chosen floor with it on', () => {
+    const t = east();
+    t.under.dig(9, 10, 8);
+    t.portals.refresh();
+    expect(t.car(8, 10).alpha).toBe(1);
+    expect(t.car(9, 10).alpha).toBe(1);
+    t.view.glass = true;
+    t.portals.glassFloor = 0;
+    expect(t.car(8, 10).alpha).toBe(1);
+    expect(t.car(9, 10).alpha).toBe(0.6);
+    t.portals.glassFloor = 2;
+    expect(t.car(8, 10).alpha).toBe(0.6);
+    expect(t.car(9, 10).alpha).toBe(1);
+    t.view.glass = false;
+    expect(t.car(8, 10).alpha).toBe(1);
+  });
   it('leaves hidden what is hidden already, as a depot hides a train', () => {
     const t = east(),
       s = new Sprite();

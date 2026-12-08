@@ -12,6 +12,7 @@ import {
   type Pt,
 } from './tunnelPortalArt';
 import { FACE_DIR, type DugView } from './tunnelGlass';
+import { OFF_FLOOR_ALPHA, offChosenFloor, portalReaches } from './trainFloors';
 
 /*
  * The portals in the ordinary view. A face on +x or +y looks at the camera: a picture cut to the
@@ -269,6 +270,9 @@ export class TunnelPortals {
     host.layer.addChild(this.masks);
   }
 
+  /** The Drill's chosen floor, 0-based: with the glass on, cars off it draw dimmer. */
+  glassFloor = 0;
+
   /** Something every portal is made from changed: `update` looks at them all again. */
   mark() {
     this.stale = true;
@@ -496,6 +500,12 @@ export class TunnelPortals {
     return this.tunnel().has(laneKey(tx, ty)) && !this.host.bare(tx, ty);
   }
 
+  /** The rail level of the dug or cut tile (tx, ty); undefined on open ground. */
+  levelAt(tx: number, ty: number): number | undefined {
+    const under = this.host.under();
+    return under.floorAt(tx, ty) ?? under.cutAt?.(tx, ty);
+  }
+
   /** The dug tiles a portal leads to, read again when the store changes. */
   private tunnel() {
     const under = this.host.under(),
@@ -508,9 +518,16 @@ export class TunnelPortals {
     while (walk.length) {
       const { x, y } = walk.pop()!,
         key = laneKey(x, y);
-      if (open.tiles.has(key) || under.floorAt(x, y) === undefined) continue;
+      const level = under.floorAt(x, y);
+      if (open.tiles.has(key) || level === undefined) continue;
       open.tiles.add(key);
-      for (let d = 0; d < 4; d++) walk.push({ x: x + DIR_DX[d], y: y + DIR_DY[d] });
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DIR_DX[d],
+          ny = y + DIR_DY[d],
+          next = under.floorAt(nx, ny);
+        // a wall between floors: only a ramp's steps (a level or less apart) join them
+        if (next === undefined || Math.abs(next - level) <= 1) walk.push({ x: nx, y: ny });
+      }
     }
     return open.tiles;
   }
@@ -525,6 +542,8 @@ export class TunnelPortals {
   dress(s: Container, x: number, y: number, half = 0, angle = 0) {
     const tx = Math.floor(x + 0.5),
       ty = Math.floor(y + 0.5);
+    const level = this.levelAt(tx, ty);
+    s.alpha = this.host.glass() && offChosenFloor(level, this.glassFloor) ? OFF_FLOOR_ALPHA : 1;
     if (
       this.host.glass() ||
       (this.host.under().floorAt(tx, ty) !== undefined && this.host.bare(tx, ty))
@@ -533,7 +552,11 @@ export class TunnelPortals {
       return;
     }
     const near = this.lanes.get(laneKey(tx, ty));
-    if (!near || Math.hypot(near.x - x, near.y - y) >= REACH) {
+    if (
+      !near ||
+      !portalReaches(level, near.portal.floor) ||
+      Math.hypot(near.x - x, near.y - y) >= REACH
+    ) {
       if (s.mask) s.mask = null;
       if (this.inside(x, y)) s.visible = false;
       return;

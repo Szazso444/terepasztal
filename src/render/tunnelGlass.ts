@@ -29,6 +29,8 @@ export type DugView = Pick<
   Underground,
   'version' | 'floorAt' | 'isCut' | 'hasPortal' | 'portals'
 > & {
+  /** The rail level of a cut tile; a view with none reads every cut tile as open ground. */
+  cutAt?: Underground['cutAt'];
   /** The ramp a tile belongs to; a view with none has no ramps. */
   rampAt?: Underground['rampAt'];
 };
