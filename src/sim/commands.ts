@@ -107,9 +107,8 @@ export class Commands {
    */
   setSchedule(t: Train, stops: readonly StopPlan[]): CommandResult {
     if (stops.length < 2) return refuse(STR.fleet.needTwoStops);
-    t.mode = 'schedule';
     t.setProgram([...stops]);
-    return done();
+    return this.fleet.setMode(t, 'schedule');
   }
   /** Rename a train: trimmed and cut to `TRAIN_NAME_MAX` characters; never empty. */
   renameTrain(t: Train, name: string): CommandResult {
