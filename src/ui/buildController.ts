@@ -992,7 +992,7 @@ export class BuildController {
       this.dragAxis = null;
     }
     if (this.rampMode) {
-      this.updateRamp(t, inMap);
+      this.updateRamp(t);
       return;
     }
     if (this.dragStart && inp.buttons.has(0)) {
@@ -1022,7 +1022,7 @@ export class BuildController {
    * axis of the drag, `rampDir`); it goes up a floor, or down one with Shift held. The ghost shows
    * `Builder.checkRamp`'s run and the release hands it to `Builder.ramp`.
    */
-  private updateRamp(t: Tile, inMap: boolean) {
+  private updateRamp(t: Tile) {
     const inp = this.input,
       from = this.dragStart;
     const dir = from ? rampDir(from, this.roadEnd(t)) : null,
@@ -1050,7 +1050,8 @@ export class BuildController {
     // the button is up, or still on the first tile: nothing to show
     if (!inp.buttons.has(0)) this.dragStart = null;
     this.endDigLook();
-    this.status(inMap && !this.dragStart ? STR.toolbar.drillRampHint : '');
+    // the toolbar's hint row already says how a ramp is drawn; the status line stays clear
+    this.status('');
   }
 
   /** The drag from `a` with the cursor on `t`: its axis is set as a track run's is. */
