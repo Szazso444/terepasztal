@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Dir, DIRS, opposite, DIR_DX, DIR_DY } from '../engine/iso';
 import { Rng } from '../engine/rng';
 import { SEEDS, forAll, shrinkArray, shrinkInt } from '../testing/property';
-import { isCurveLink, unitDef, unitIconPaths, unitRailPaths } from './trackGeom';
+import { isCurveLink, linkPoints, unitDef, unitIconPaths, unitRailPaths } from './trackGeom';
 import { findPath, walkBack, type PathSegment } from './pathfinding';
 import {
   TrackGraph,
@@ -968,5 +968,28 @@ describe('class joints on seeded layouts', () => {
       },
       options,
     );
+  });
+});
+
+describe('segGeom cache', () => {
+  it('repeated calls give equal points and a caller cannot change the cached ones', () => {
+    const g = new TrackGraph(8, 8);
+    for (const a of DIRS)
+      for (const b of DIRS) {
+        if (a === b) continue;
+        const first = g.segGeom(3, 3, a, b);
+        const snapshot = JSON.stringify(first);
+        expect(JSON.stringify(g.segGeom(9, 1, a, b))).toBe(snapshot);
+        expect(() => {
+          first.pts[0].x += 1;
+        }).toThrow();
+        expect(() => first.pts.push({ x: 0, y: 0 })).toThrow();
+        expect(JSON.stringify(g.segGeom(3, 3, a, b))).toBe(snapshot);
+      }
+  });
+  it('plain geometry matches linkPoints exactly', () => {
+    const g = new TrackGraph(8, 8);
+    expect(g.segGeom(0, 0, Dir.W, Dir.N).pts).toEqual(linkPoints(Dir.W, Dir.N, 8));
+    expect(g.segGeom(0, 0, Dir.W, Dir.E, undefined, 4).pts).toEqual(linkPoints(Dir.W, Dir.E, 4));
   });
 });
