@@ -334,6 +334,12 @@ export function pieceFrame(p: TrackPiece): string {
   return p.unit ? `${base}_m${p.unit.member}` : base;
 }
 
+type SegGeom = { pts: Vec2[]; len: number; radius: number | null; route: number | null };
+/** Frozen `segGeom` results for plain tiles, by (in, out, samples). */
+const PLAIN_GEOM = new Map<number, SegGeom>();
+/** Frozen reversed polylines of member links, by link (links are themselves cached). */
+const REVERSED = new WeakMap<object, Vec2[]>();
+
 /** The rail network: one piece per tile; multi-tile pieces store one member piece per tile. */
 export class TrackGraph {
   readonly pieces = new Map<number, TrackPiece>();
@@ -579,17 +585,31 @@ export class TrackGraph {
       );
       if (fits.length) {
         const pick = fits.find((l) => l.route === routeHint) ?? fits[0];
-        const pts = pick.in === inDir ? pick.pts : [...pick.pts].reverse();
+        let pts = pick.pts;
+        if (pick.in !== inDir) {
+          let rev = REVERSED.get(pick);
+          if (!rev) REVERSED.set(pick, (rev = Object.freeze([...pick.pts].reverse()) as Vec2[]));
+          pts = rev;
+        }
         return { pts, len: pick.len, radius: pick.radius, route: pick.route };
       }
     }
-    const radius = isCurveLink(inDir, outDir) ? 0.5 : null;
-    return {
-      pts: linkPoints(inDir, outDir, samples),
-      len: linkLength(inDir, outDir),
-      radius,
-      route: null,
-    };
+    // plain tiles: the geometry depends only on (in, out, samples), so one frozen result is
+    // shared by every call; the key space is finite (8 x 8 directions, few sample counts)
+    const key = (inDir * 8 + outDir) * 1024 + (samples & 1023);
+    let g = samples < 1024 ? PLAIN_GEOM.get(key) : undefined;
+    if (!g) {
+      const pts = linkPoints(inDir, outDir, samples);
+      for (const p of pts) Object.freeze(p);
+      g = Object.freeze({
+        pts: Object.freeze(pts) as Vec2[],
+        len: linkLength(inDir, outDir),
+        radius: isCurveLink(inDir, outDir) ? 0.5 : null,
+        route: null,
+      });
+      if (samples < 1024) PLAIN_GEOM.set(key, g);
+    }
+    return g;
   }
   /**
    * Fill in `route` for path segments inside multi-tile pieces. Where a tile's edges fit two
