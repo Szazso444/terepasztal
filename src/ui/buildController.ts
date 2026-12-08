@@ -1,16 +1,25 @@
 import type { ReclassDir } from '../world/reclass';
 import { ReclassStroke } from './reclassStroke';
 import { layRun, planRun, type RunPlan, type RunStep } from './autoCrossing';
-import { elbowPath, lineTiles, setOffAxis, turnPath } from './dragPath';
+import {
+  elbowPath,
+  extendTrail,
+  lineTiles,
+  rampDir,
+  setOffAxis,
+  settleTrail,
+  turnPath,
+} from './dragPath';
+import { planLine } from '../world/trackPlanner';
 import type { Sprite } from 'pixi.js';
 import type { Input } from '../engine/input';
 import { itemKey, footprintOf, isUnitKind, type TrackItem } from '../world/track';
 import type { SupplyKind } from '../sim/catenary';
 import { inBounds } from '../world/tiles';
 import { levelAt } from '../world/elevation';
-import type { Builder, GroundCheck, PlacementCheck } from '../sim/build';
+import type { Builder, GroundCheck, LinePiece, PlacementCheck } from '../sim/build';
 import { onRails } from '../sim/mountainTrack';
-import type { DigPlan } from '../sim/underground';
+import { MAX_FLOOR, type DigPlan } from '../sim/underground';
 import type { WorldRenderer } from '../render/worldRenderer';
 import type { Station } from '../sim/stations';
 import type { Tool } from './toolbar';
@@ -24,10 +33,12 @@ import type { Editor } from '../editor/editor';
 import type { Terrain } from '../world/tiles';
 import { structureFrame } from '../art/frames';
 import { HALF_H } from '../engine/iso';
+import type { LandmarkItem } from '../sim/landmarks';
+import { pickAt } from './selectPick';
 import { rules } from '../sim/rules';
 import { HarvestCells, harvestBreakdown, weeklyOutput } from '../sim/stations';
 import type { Season } from '../sim/weather';
-import { nextToolRotation, stationGhostFrame, toolRotations } from './toolRotation';
+import { facingRotation, nextToolRotation, stationGhostFrame, toolRotations } from './toolRotation';
 import { pieceName } from './trackGroups';
 import { placingTip, yieldLabel } from './placingTooltip';
 import type { TipDoc } from './tooltipDoc';
@@ -117,6 +128,8 @@ export class BuildController {
   private dragStart: { x: number; y: number } | null = null;
   /** a straight drag: the axis it set off along, its first leg (R swaps it) */
   private dragAxis: 'x' | 'y' | null = null;
+  /** a straight's line drag: the tiles the cursor has passed since the press (`extendTrail`) */
+  private dragTrail: Tile[] = [];
   private selectSprite: Sprite;
   selected: Station | null = null;
   onSelect: ((s: Station | null) => void) | null = null;
@@ -134,6 +147,10 @@ export class BuildController {
   onSelectBuilding: ((b: Building | null) => void) | null = null;
   selectedDecor: Decor | null = null;
   onSelectDecor: ((d: Decor | null) => void) | null = null;
+  /** the game's rare landmarks, which the Select tool picks after the rest (#548) */
+  landmarks: { at(x: number, y: number): LandmarkItem | undefined } | null = null;
+  selectedLandmark: LandmarkItem | null = null;
+  onSelectLandmark: ((l: LandmarkItem | null) => void) | null = null;
   /** a town station was just placed: the game asks for its name */
   onTownPlaced: ((s: Station) => void) | null = null;
   /** set in editor mode */
@@ -175,6 +192,12 @@ export class BuildController {
   /** the marks of the Drill's last look, and what they were for */
   private digMarks: { x: number; y: number; frame: string; tint?: number }[] = [];
   private digSeen = '';
+  /** the Drill's floor, 0 to `MAX_FLOOR`: a tool setting, not saved ([ lowers, ] raises) */
+  drillFloor = 0;
+  onDrillFloor: ((floor: number) => void) | null = null;
+  /** the Drill digs a ramp instead of rooms: a tool setting, not saved, off when the Drill is chosen */
+  rampMode = false;
+  onRampMode: ((on: boolean) => void) | null = null;
   private digAge = 0;
   private digStatus = '';
   /** the counted tiles of the label's breakdown, kept from frame to frame */
@@ -201,13 +224,35 @@ export class BuildController {
     this.stroke.stop();
     this.reclassLeft.clear();
     this.dragStart = null;
+    this.dragTrail = [];
     this.groundSeen = '';
     this.digSeen = '';
+    if (t.kind === 'drill' && this.rampMode) this.setRampMode(false);
     this.followDrill(t);
     this.clearGhost();
     this.dropPlacing();
     if (t.kind !== 'none') this.select(null);
     this.onToolChanged?.(t);
+  }
+
+  /** Move the Drill's floor by `dir`, held to 0..MAX_FLOOR. */
+  stepDrillFloor(dir: 1 | -1) {
+    const f = Math.max(0, Math.min(MAX_FLOOR, this.drillFloor + dir));
+    if (f === this.drillFloor) return;
+    this.drillFloor = f;
+    this.digSeen = '';
+    this.onDrillFloor?.(f);
+  }
+
+  /** Switch the Drill between rooms and ramps. */
+  setRampMode(on: boolean) {
+    if (on === this.rampMode) return;
+    this.rampMode = on;
+    this.dragStart = null;
+    this.digSeen = '';
+    this.endDigLook();
+    this.status('');
+    this.onRampMode?.(on);
   }
 
   /** The Drill goes on with its tool and off with any tool it does not stay on for. */
@@ -267,15 +312,23 @@ export class BuildController {
     const escape = inp.wasPressed('Escape') && !this.escapeSpent;
     this.escapeSpent = false;
     if (escape) {
-      if (this.tool.kind !== 'none') this.setTool({ kind: 'none' });
+      // a line being dragged is dropped alone: the tool stays in hand
+      if (this.tool.kind === 'track' && this.dragTrail.length && this.dragStart) this.endLineDrag();
+      else if (this.tool.kind !== 'none') this.setTool({ kind: 'none' });
       else this.select(null);
     }
     // track, decor, stations and works turn; anything else keeps its rotation
     // (once a held track drag has set off, R turns the run instead: `updateTrackTool`)
     const turningDrag =
       this.tool.kind === 'track' && this.dragStart && this.dragAxis && inp.buttons.has(0);
-    if (inp.wasPressed('KeyR') && this.turns() && !turningDrag)
+    // a fuel building turns among the sides that face track (`updateDecorTool`)
+    const facing = this.tool.kind === 'decor' && decorDef(this.tool.defId).facesTrack;
+    if (inp.wasPressed('KeyR') && this.turns() && !turningDrag && !facing)
       this.rot = nextToolRotation(this.tool, this.rot);
+    if (this.tool.kind === 'drill') {
+      if (inp.wasPressed('BracketLeft')) this.stepDrillFloor(-1);
+      if (inp.wasPressed('BracketRight')) this.stepDrillFloor(1);
+    }
     if (inp.wasPressed('Delete') && inMap && active) this.removeAt(t.x, t.y);
     this.updatePlacing(active, t, inMap);
     if (!active) {
@@ -321,6 +374,9 @@ export class BuildController {
         break;
       case 'reclass':
         this.updateReclassTool(t, inMap);
+        break;
+      case 'repair':
+        this.updateRepairTool(t, inMap);
         break;
       case 'road':
         this.updateRoadTool(t, inMap);
@@ -401,7 +457,8 @@ export class BuildController {
     const inp = this.input;
     // drag-laying straights
     if (item.kind === 'straight' || item.kind === 'bridge') {
-      if (inp.buttonPressed.has(0) && inMap) {
+      if (item.kind === 'straight' && this.updateLineDrag(t, inMap, item)) return;
+      if (item.kind === 'bridge' && inp.buttonPressed.has(0) && inMap) {
         this.dragStart = { x: t.x, y: t.y };
         this.dragAxis = null;
       }
@@ -492,6 +549,118 @@ export class BuildController {
     ];
     if (item.kind === 'straight' || item.kind === 'bridge') parts.push(STR.build.dragHint);
     return parts.filter(Boolean).join('   ');
+  }
+
+  /**
+   * A straight's drag: the tiles the cursor passes become waypoints (`extendTrail`), `planLine`
+   * makes them a line with the class's curve at each turn, and `checkLine` prices and judges it as
+   * a whole; release lays it in one go (`placeLine`), or nothing. Escape drops it (`update`).
+   * True while a drag is under way or has just ended, so the hover ghost stays out of it.
+   */
+  private updateLineDrag(t: Tile, inMap: boolean, item: TrackItem): boolean {
+    const inp = this.input;
+    if (inp.buttonPressed.has(0) && inMap) {
+      this.dragStart = { x: t.x, y: t.y };
+      this.dragTrail = [{ x: t.x, y: t.y }];
+    }
+    if (!this.dragStart) return false;
+    const released = inp.buttonReleased.has(0);
+    if (!inp.buttons.has(0) && !released) return false;
+    if (inMap) this.dragTrail = extendTrail(this.dragTrail, t);
+    const trail = settleTrail(this.dragTrail);
+    const plan = planLine(trail, item.cls);
+    const pieces: LinePiece[] = plan.ok
+      ? plan.pieces.map((p) => ({
+          kind: 'track',
+          x: p.x,
+          y: p.y,
+          item: { kind: p.kind, cls: p.cls },
+          // a press let go where it started is one piece at the tool's turn
+          rot: trail.length === 1 ? this.rot : p.rot,
+        }))
+      : [];
+    const check = plan.ok ? this.builder.checkLine(pieces) : null;
+    if (released) {
+      this.endLineDrag();
+      if (check?.ok) this.act(() => this.builder.placeLine(pieces));
+      else
+        this.status(
+          check ? (check.reason ?? '') : STR.build.lineRefused[plan.ok ? 'empty' : plan.reason],
+        );
+      return true;
+    }
+    if (this.ghost) this.ghost.visible = false;
+    if (!plan.ok || !check) {
+      // the path the planner refused, shown red where the cursor has been
+      this.showGhosts(
+        trail.map((p, i) => {
+          const n = trail[i + 1] ?? trail[i - 1] ?? p;
+          return { x: p.x, y: p.y, frame: `track/straight_${item.cls}_${n.x !== p.x ? 1 : 0}` };
+        }),
+        false,
+      );
+      this.status(
+        [STR.build.lineRefused[plan.ok ? 'empty' : plan.reason], STR.build.lineEscape].join('   '),
+      );
+      return true;
+    }
+    const cls = item.cls;
+    this.showGhosts(
+      plan.pieces.flatMap((p, i) => {
+        const step = check.steps[i];
+        // a total the stock cannot pay lays nothing: every piece shows it
+        const ok = step.ok && (check.ok || check.at !== undefined);
+        const piece = pieces[i] as Extract<LinePiece, { kind: 'track' }>;
+        const frame = `track/${itemKey(piece.item)}_${piece.rot}`;
+        if (!isUnitKind(p.kind, cls)) return [{ x: p.x, y: p.y, frame, ok }];
+        return footprintOf(p.x, p.y, p.kind, piece.rot, cls).map((f, m) => ({
+          x: f.x,
+          y: f.y,
+          frame: `${frame}_m${m}`,
+          ok,
+        }));
+      }),
+      true,
+    );
+    const curves = plan.pieces.filter((p) => p.kind === 'curve').length;
+    const straights = plan.pieces.length - curves;
+    // the build card reads the line as a run: what it lays, and nothing at all when it is refused
+    if (pieces.length > 1)
+      this.run = {
+        steps: plan.pieces.map((p, i) => ({
+          ...check.steps[i],
+          x: p.x,
+          y: p.y,
+          item: (pieces[i] as Extract<LinePiece, { kind: 'track' }>).item,
+          rot: p.rot,
+          stands: check.steps[i].skip,
+        })),
+        end: check.ok ? pieces.length : (check.at ?? 0),
+        cost: check.cost,
+        crossings: 0,
+        curves,
+        straights,
+        reason: check.ok ? undefined : check.reason,
+      };
+    const what = `${STR.build.runPieces(straights, pieceName('straight'))}${curves ? ` ${STR.build.runCurves(curves)}` : ''}`;
+    this.status(
+      [
+        STR.build.lineTotal(what, fmtCost(check.cost)),
+        check.ok ? '' : (check.reason ?? ''),
+        STR.build.lineEscape,
+      ]
+        .filter(Boolean)
+        .join('   '),
+    );
+    return true;
+  }
+
+  /** Let go of a line drag: its waypoints, its ghosts. */
+  private endLineDrag() {
+    this.dragStart = null;
+    this.dragTrail = [];
+    for (const g of this.lineGhosts) g.destroy();
+    this.lineGhosts = [];
   }
 
   /** Ghost sprites for several tiles at once (wide pieces, drag lines). */
@@ -682,7 +851,13 @@ export class BuildController {
     }
     const def = decorDef(tool.defId);
     this.showReach(t, def.power ? 2 : (def.radius ?? 0));
-    const check = this.builder.checkDecor(t.x, t.y, tool.defId);
+    if (def.facesTrack)
+      this.rot = facingRotation(
+        this.builder.trackFacingRots(t.x, t.y),
+        this.rot,
+        this.input.wasPressed('KeyR'),
+      );
+    const check = this.builder.checkDecor(t.x, t.y, tool.defId, this.rot);
     this.placement = { check, at: t };
     const g = this.ensureGhost(structureFrame(this.world.atlas, `structures/${def.id}`, this.rot));
     this.placeGhostAt(g, t.x, t.y, check.ok);
@@ -946,6 +1121,10 @@ export class BuildController {
       this.dragStart = inMap ? { x: t.x, y: t.y } : null;
       this.dragAxis = null;
     }
+    if (this.rampMode) {
+      this.updateRamp(t);
+      return;
+    }
     if (this.dragStart && inp.buttons.has(0)) {
       this.lookAtDig(this.digPath(this.dragStart, t));
       return;
@@ -955,7 +1134,7 @@ export class BuildController {
       this.dragStart = null;
       this.dragAxis = null;
       this.endDigLook();
-      this.act(() => this.builder.dig(tiles));
+      this.act(() => this.builder.dig(tiles, this.drillFloor));
       return;
     }
     // the button is up: a stroke whose release fell over a panel digs nothing, and is over
@@ -966,6 +1145,43 @@ export class BuildController {
       return;
     }
     this.lookAtDig([t]);
+  }
+
+  /**
+   * The Drill's Ramp mode: press on a room tile and drag along the way the ramp runs (the dominant
+   * axis of the drag, `rampDir`); it goes up a floor, or down one with Shift held. The ghost shows
+   * `Builder.checkRamp`'s run and the release hands it to `Builder.ramp`.
+   */
+  private updateRamp(t: Tile) {
+    const inp = this.input,
+      from = this.dragStart;
+    const dir = from ? rampDir(from, this.roadEnd(t)) : null,
+      rise = inp.keys.has('ShiftLeft') || inp.keys.has('ShiftRight') ? -1 : 1;
+    if (from && dir !== null && inp.buttons.has(0)) {
+      const seen = `ramp ${from.x},${from.y} ${dir} ${rise}`;
+      if (seen !== this.digSeen || ++this.digAge >= GROUND_LOOK_FRAMES) {
+        this.digSeen = seen;
+        this.digAge = 0;
+        const plan = this.builder.checkRamp(from, dir, rise);
+        this.judgeDig(plan);
+        this.showGhosts(this.digMarks, true);
+        for (const [i, m] of this.digMarks.entries()) this.lineGhosts[i].tint = m.tint ?? 0xffffff;
+        this.world.setGlass(true, [...plan.dig, ...plan.cut]);
+      } else for (let i = 0; i < this.digMarks.length; i++) this.lineGhosts[i].visible = true;
+      this.status(this.digStatus);
+      return;
+    }
+    if (from && inp.buttonReleased.has(0)) {
+      this.dragStart = null;
+      this.endDigLook();
+      if (dir !== null) this.act(() => this.builder.ramp(from, dir, rise));
+      return;
+    }
+    // the button is up, or still on the first tile: nothing to show
+    if (!inp.buttons.has(0)) this.dragStart = null;
+    this.endDigLook();
+    // the toolbar's hint row already says how a ramp is drawn; the status line stays clear
+    this.status('');
   }
 
   /** The drag from `a` with the cursor on `t`: its axis is set as a track run's is. */
@@ -1001,7 +1217,7 @@ export class BuildController {
     if (seen !== this.digSeen || ++this.digAge >= GROUND_LOOK_FRAMES) {
       this.digSeen = seen;
       this.digAge = 0;
-      const check = this.builder.checkDig(tiles);
+      const check = this.builder.checkDig(tiles, this.drillFloor);
       this.judgeDig(check);
       this.showGhosts(this.digMarks, true);
       for (const [i, m] of this.digMarks.entries()) this.lineGhosts[i].tint = m.tint ?? 0xffffff;
@@ -1199,7 +1415,42 @@ export class BuildController {
     );
   }
 
-  /** The Upgrade / Downgrade tool's diamonds: the frame carries the colour. */
+  /**
+   * Repair: mend the piece under the cursor on a press, and every piece the cursor enters while the
+   * button stays down, as the Upgrade tool walks a stroke. The piece under the cursor is outlined
+   * whole, green when its price can be paid and red when no store holds it, with the price in the
+   * status line. Mending is not an undo step: the price paid is gone for good.
+   */
+  private updateRepairTool(t: { x: number; y: number }, inMap: boolean) {
+    const inp = this.input;
+    const track = this.builder.track;
+    if (this.ghost) this.ghost.visible = false;
+    this.ghostDiamond.visible = false;
+    const mend = (steps: { tile: { x: number; y: number } }[]) => {
+      for (const s of steps) this.builder.repairTrack([s.tile]);
+    };
+    const down = inp.buttons.has(0);
+    if (!down) mend(this.stroke.release());
+    if (!inMap) {
+      this.stroke.stop();
+      for (const g of this.lineGhosts) g.visible = false;
+      return;
+    }
+    if (down) mend(this.stroke.move(t, (p) => track.get(p.x, p.y)?.kind === 'crossing'));
+    const check = this.builder.checkRepair([t]);
+    if (!check.pieces.length) {
+      this.showReclassMarks([]);
+      this.status(track.get(t.x, t.y) ? STR.build.repairNothing : STR.build.repairIdle);
+      return;
+    }
+    const frame = check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad';
+    const [anchor] = check.pieces;
+    this.showReclassMarks(track.unitTiles(anchor.x, anchor.y).map((u) => ({ ...u, frame })));
+    const price = STR.build.repairCost(fmtCost(check.cost));
+    this.status(check.ok ? price : `${price} (${check.reason})`);
+  }
+
+  /** The diamonds of the Upgrade, Downgrade and Repair tools: the frame carries the colour. */
   private showReclassMarks(marks: { x: number; y: number; frame: string }[]) {
     if (!marks.length) {
       for (const g of this.lineGhosts) g.visible = false;
@@ -1249,12 +1500,11 @@ export class BuildController {
     this.status('');
     for (const c of this.input.clicks) {
       if (c.button === 0 && inMap) {
-        const st = this.builder.stationAt(t.x, t.y);
-        const bld = st ? null : (this.builder.buildingAt(t.x, t.y) ?? null);
-        const dec = st || bld ? null : (this.builder.decorAt(t.x, t.y) ?? null);
-        this.select(st ?? null);
-        this.selectBuilding(bld);
-        this.selectDecor(dec);
+        const pick = pickAt(this.builder, this.landmarks, t.x, t.y);
+        this.select(pick.station);
+        this.selectBuilding(pick.building);
+        this.selectDecor(pick.decor);
+        this.selectLandmark(pick.landmark);
       }
     }
   }
@@ -1262,6 +1512,11 @@ export class BuildController {
     if (this.selectedBuilding === b) return;
     this.selectedBuilding = b;
     this.onSelectBuilding?.(b);
+  }
+  selectLandmark(l: LandmarkItem | null) {
+    if (this.selectedLandmark === l) return;
+    this.selectedLandmark = l;
+    this.onSelectLandmark?.(l);
   }
   selectDecor(d: Decor | null) {
     if (this.selectedDecor === d) return;

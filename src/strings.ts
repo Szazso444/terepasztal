@@ -254,7 +254,7 @@ const EN = {
       hill: 'Rising ground. Quarries count it; track keeps to the elevation rules.',
       rock: 'Bare rock. Quarries count it; no building stands on it.',
       sand: 'Loose sand. Track and buildings can go here.',
-      mountain: 'The raised heart of a rock field. No building stands on it.',
+      mountain: 'The raised heart of a rock field. Quarries count it; no building stands on it.',
       ice: 'Glacier ice. Nothing is built on it; its melt starts a river below.',
     } as Record<string, string>,
     /** the dim line of a headwater */
@@ -313,6 +313,8 @@ const EN = {
     powered: 'Powered rails',
     noTrack: 'No track can be laid here',
     trackCost: (m: number) => `Track costs ×${m}`,
+    /** a worn piece: its health in percent and its state (`STR.wear.state`) */
+    wear: (percent: number, state: string) => `Track health: ${percent}% (${state})`,
     water: 'Bridges only; pumps draw from it.',
     /** the row that names the tile's biome; its value is the biome as a term (`STR.biome`) */
     biome: 'Biome',
@@ -324,7 +326,7 @@ const EN = {
     phrase: {
       grass: { one: 'grass tile', many: 'grass tiles' },
       forest: { one: 'forest tile', many: 'forest tiles' },
-      rock: { one: 'rock or hill tile', many: 'rock and hill tiles' },
+      rock: { one: 'rock, hill or mountain tile', many: 'rock, hill and mountain tiles' },
       sand: { one: 'sand tile', many: 'sand tiles' },
       water: { one: 'water tile', many: 'water tiles' },
     } as Record<string, { one: string; many: string }>,
@@ -447,6 +449,7 @@ const EN = {
     onContract: (name: string) => `on contract: ${name}`,
     regularRun: 'back on the regular run',
     noTrackToStop: 'no track to the chosen stop',
+    noWork: 'no track to look after',
     noPlatform: (name: string) => `${name} has no platform`,
     parked: 'parked: no way to the chosen stop',
     detouring: 'detouring around an oncoming train',
@@ -516,6 +519,14 @@ const EN = {
     digAtEdge: 'The Drill keeps one tile off the edge of the map',
     /** a Drill drag over a tile dug on another floor, or cut */
     digOtherFloor: 'A tile can be dug on one floor only',
+    /** a ramp whose tiles do not run in one straight line of the ramp's length */
+    rampStraight: 'A ramp runs in a straight line, eight tiles long',
+    /** a ramp that does not start on a room tile */
+    rampStart: 'A ramp starts from a dug room tile',
+    /** a ramp that would leave the floors, or climb more than one */
+    rampRange: 'A ramp climbs one floor, and stays between floor 0 and floor 3',
+    /** a curve, switch or crossing on a ramp tile */
+    rampStraightOnly: 'A ramp takes straight track only',
     /** a Drill drag above floor 0 under ground lower than the cover; `ground` is the level needed */
     digGroundTooLow: (ground: number) =>
       `The ground here has to stand at level ${ground} or higher for this floor`,
@@ -596,6 +607,11 @@ const EN = {
       noLine: 'No line to convert to that way',
       nothing: 'Nothing to convert here',
     } as Record<string, string>,
+    /** the Repair tool: its line over the bar, and why a click mends nothing */
+    repairCost: (cost: string) => `Repair: ${cost}`,
+    repairIdle: 'Repair: click a piece or drag along the line',
+    repairNothing: 'Nothing to repair here',
+    repairNoStore: (missing: string) => `No store holds ${missing}`,
     bridgeOnWater: 'Bridges only span water',
     /** a level piece laid where a ramp to a raised bridge climbs */
     onRamp: 'Curves, switches and crossings stay level: a ramp to a raised bridge climbs here',
@@ -609,6 +625,7 @@ const EN = {
       train: 'A train is on this bridge or its ramps',
     },
     occupied: 'Tile occupied',
+    landmark: 'A landmark stands here',
     funds: 'Not enough funds',
     tierLocked: (t: number) => `Requires the ${ageLabel(t)}`,
     supplyLocked: "Not part of this game's production chain",
@@ -636,6 +653,8 @@ const EN = {
      */
     besideWater: { pump: 'A water pump needs water right beside it.' } as Record<string, string>,
     needTrack: 'Must touch track',
+    /** a water tower, a coaling stage or a Fuel Pump turned away from the track beside it */
+    facesTrack: 'Its front must face the track',
     depotLocked: (n: number) => `Next depot unlocks at ${n} owned chunks`,
     townTooClose: (d: number) => `Town stations keep ${d} tiles apart`,
     needTrackHere: 'Signals stand on track',
@@ -688,6 +707,17 @@ const EN = {
     runCurves: (n: number) => `+${n} curve${n === 1 ? '' : 's'}`,
     /** while a drag turns: R swaps which leg runs first */
     dragTurn: 'R: turn at the other corner',
+    /** a dragged line: its total, and what to do with it (`BuildController.updateLineDrag`) */
+    lineTotal: (pieces: string, total: string) => `${pieces}: ${total}`,
+    lineEscape: 'Esc: cancel the line',
+    /** why the planner cannot make a line of the path the cursor took (`PlanRefusal`) */
+    lineRefused: {
+      empty: 'No line to lay',
+      notAdjacent: 'The line must run tile to tile',
+      revisit: 'The line may not cross itself',
+      noCurves: 'This track has no curves: lay it straight',
+      tooTight: 'The turn is too tight for this track: run straight a little longer',
+    },
   },
   toolbar: {
     /** the categories of the build bar */
@@ -698,7 +728,7 @@ const EN = {
     /** the types of Buildings */
     stations: 'Stations',
     town: 'Town',
-    services: 'Services',
+    services: 'Fuel',
     /** the types of Tools */
     trackTools: 'Track',
     electrification: 'Electrification',
@@ -722,6 +752,10 @@ const EN = {
         ? 'Demolish: click what you built · X or Esc: stop'
         : `Demolish: click what you built · ${percent}% of its listed cost comes back · X or Esc: stop`,
     demolishKeys: 'X · Right-click or Delete removes with any tool',
+    repair: 'Repair',
+    /** hand repair is instant and dearer than a maintenance train; any store pays, however far */
+    repairTip:
+      'Click track, or drag along it, to mend it at once. Dearer than a maintenance train; the nearest store that holds the price pays, however far.',
     upgrade: 'Upgrade',
     downgrade: 'Downgrade',
     upgradeHint: 'Raises track one line: Branch to Main, Main to Trunk. Costs the difference.',
@@ -738,9 +772,21 @@ const EN = {
     groundCost: 'per tile and level',
     drill: 'Drill',
     drillHint:
-      'Digs into a mountain at sea level, and turns every mountain to glass while it is on. Track tools then lay on dug tiles and in cuttings. Portals make themselves where a line comes out.',
+      'Digs rooms into a mountain on the floor chosen with [ and ], and turns every mountain to glass while it is on. Its Ramp mode digs a way between floors. Track tools then lay on dug tiles and in cuttings. Portals make themselves where a line comes out.',
     /** the Drill's cost line: the ghost over the map has the sum */
     drillCost: 'per tile',
+    /** the Drill's floor, shown 1 to 4 (`n` is the floor number, 1-based); [ and ] change it */
+    drillFloor: (n: number) => `Floor ${n}`,
+    drillFloorLower: 'Lower floor',
+    drillFloorRaise: 'Raise floor',
+    /** the Drill's two modes: digging rooms, and digging a ramp between floors */
+    drillRooms: 'Rooms',
+    drillRamp: 'Ramp',
+    drillRoomsTip: 'Dig rooms on the chosen floor',
+    drillRampTip: 'Dig a ramp from a room to the floor above or below',
+    /** beside the Drill's modes while Ramp is on */
+    drillRampHint:
+      'Press on a room and drag along the way the ramp runs: it climbs a floor. Hold Shift to go down a floor instead.',
     select: 'Select',
     /** the toolbar category of roads, and the road tool in it (#328) */
     roads: 'Roads',
@@ -798,6 +844,9 @@ const EN = {
       town: 'On grass, forest, sand or a level hill tile with track touching one side, at least 25 tiles from any other Townhouse.',
       onTrack: 'On an existing track tile. R rotates.',
       service: (r: number) => `On a free tile within ${r} tiles of the stations it should serve.`,
+      /** a water tower, a coaling stage or a Fuel Pump (`facesTrack`) */
+      facing: (r: number) =>
+        `On a free tile beside track, its front over the rails. It turns to the track; R tries the other sides. Stations within ${r} tiles draw on it too.`,
       powerLine:
         'On track or any free tile. Poles link within 2 tiles of each other and of a Power Plant; rails within 1 tile of a live pole are powered.',
       building: 'On a free grass, forest, sand or level hill tile.',
@@ -821,12 +870,16 @@ const EN = {
         'Two by two tiles, radius one and a half: room for long trains to turn. The inner corner tile is blocked. R rotates.',
       switch_branch:
         'Two by two tiles: one line splits into two. Lay a straight beside its far end and the branch bends into a parallel track. R rotates through both handings.',
+      switch3_branch:
+        'Three by two tiles: a Branch Line splits three ways, a branch to each side of the straight. R rotates.',
       crossing_branch_branch: 'Two Branch Lines cross without connecting.',
       bridge_branch: 'Spans one tile of water. Only on water.',
       straight_narrow:
         'Narrow Gauge straight. Only narrow trains run on it. Drag to lay a stretch of track.',
       curve_narrow: 'Narrow Gauge quarter turn on one tile: for tight spaces. R rotates.',
       switch_narrow: 'Narrow Gauge switch on one tile. R rotates through both handings.',
+      switch3_narrow:
+        'Narrow Gauge three-way switch on one tile: one line splits three ways. R rotates.',
       crossing_narrow_narrow: 'Two Narrow Gauge lines cross at grade.',
       crossing_narrow_branch:
         'A Narrow Gauge line crosses a Branch Line at grade without joining it. R swaps which line runs which way.',
@@ -836,6 +889,8 @@ const EN = {
         'Three by three tiles, radius two and a half: long trains take it faster. The inner tiles are blocked. R rotates.',
       switch_main:
         'Three by three tiles: a Main Line splits into two. Lay a straight beside its far end and the branch bends into a parallel track. R rotates through both handings.',
+      switch3_main:
+        'Five by three tiles: a Main Line splits three ways, a branch to each side of the straight. R rotates.',
       crossing_main_main: 'Two Main Lines cross without connecting.',
       crossing_branch_main:
         'A Branch Line crosses a Main Line without connecting. R swaps which line runs which way.',
@@ -845,6 +900,8 @@ const EN = {
         'Four by four tiles, radius three and a half: room for the longest trains. The inner tiles are blocked. R rotates.',
       switch_trunk:
         'Four by four tiles: a Trunk Line splits into two. Lay a straight beside its far end and the branch bends into a parallel track. R rotates through both handings.',
+      switch3_trunk:
+        'Seven by four tiles: a Trunk Line splits three ways, a branch to each side of the straight. R rotates.',
       crossing_trunk_trunk: 'Two Trunk Lines cross without connecting.',
       crossing_branch_trunk:
         'A Branch Line crosses a Trunk Line without connecting. R swaps which line runs which way.',
@@ -948,6 +1005,24 @@ const EN = {
     arrived: (train: string, station: string) => `${train} arrived at ${station}`,
     contractNoTrain: (n: string) => `No train can work "${n}": wrong wagons, no rails or no range`,
     famine: 'Crews are out of food',
+    trackWearing:
+      'Track is wearing out. Repair it by hand, or send a maintenance wagon from the depot.',
+    trackBroken: (x: number, y: number) => `Track at ${x},${y} is broken and closed to trains`,
+    trackBrokenMany: (n: number) => `${n} track pieces are broken and closed to trains`,
+    repairUnpaid: (n: string) => `${n}: no store can pay for the repair`,
+  },
+  /** track wear: the states and the window of the first piece to fail */
+  wear: {
+    state: { healthy: 'sound', degraded: 'worn', unusable: 'broken' } as Record<string, string>,
+    title: 'Track has failed',
+    what: 'A piece of track has worn out and is closed.',
+    traffic:
+      'Trains on it crawl off. Others look for another way, or wait on the last sound piece until it is repaired.',
+    help: 'Repair it by hand, or send a maintenance wagon from the depot.',
+    repair: 'Repair',
+    repairHint: 'Pick the Repair tool and mend it by hand',
+    depot: 'Depot',
+    depotHint: 'Open the depot to send a maintenance wagon',
   },
   alerts: {
     title: 'Notifications',
@@ -968,10 +1043,12 @@ const EN = {
       stuck: 'Train stuck',
       ctfail: 'Contract failed',
       noroute: 'No route',
+      trackbroken: 'Track broken',
       full: 'Storage full',
       starved: 'Works short of input',
       contract: 'Contract at risk',
       jam: 'Junction congested',
+      trackworn: 'Track wearing out',
       slow: 'Train running slow',
       note: 'Note',
       done: 'Contract completed',
@@ -1016,7 +1093,7 @@ const EN = {
       famine:
         'The crews need food: production halved. Supply a Windmill or buy food on the Market (K).',
       outOfFuel: (n: string) =>
-        `${n} is out of fuel. Fill the store (Market K, a kiln or a lumber yard for wood) or use Emergency refuel in the train details.`,
+        `${n} is out of fuel. Fill the store (Market K or a kiln for coal) or use Emergency refuel in the train details.`,
       lowCoal:
         'Coal is short. Build a Charcoal Kiln (Works) to turn wood into coal, or buy coal on the Market.',
       noWater:
@@ -1052,6 +1129,12 @@ const EN = {
     renameTip: 'Double-click to rename',
     contractTip: 'Open it in Contracts (C)',
     empty: 'empty',
+    work: {
+      repairing: 'Repairing track',
+      toJob: 'Heading for worn track',
+      toWait: 'Heading for its waiting place',
+      waiting: 'Waiting for work',
+    },
     storage: 'Storage',
     load: 'Load',
     nextStop: 'Next stop',
@@ -1063,6 +1146,7 @@ const EN = {
       loading: 'Loading',
       waiting: 'Waiting',
       yielding: 'Giving way',
+      repairing: 'Repairing',
       idle: 'Idle',
       held: 'Held',
       noRoute: 'No route',
@@ -1242,6 +1326,7 @@ const EN = {
     rollOut: 'Roll-out',
     gateAt: (d: string, x: number, y: number, first: string) =>
       `${d}: gate at ${x},${y}, first stop ${first}`,
+    gateOut: (d: string, x: number, y: number) => `${d}: gate at ${x},${y}`,
     show: 'Show',
     servedBy: (n: number) => `${n} station${n === 1 ? '' : 's'} on this depot's rails`,
     groupStatic: 'Static',
@@ -1252,6 +1337,7 @@ const EN = {
       transport: 'Transport',
       contract: 'Contract',
       freight: 'Freight',
+      maintenance: 'Maintenance',
     } as Record<string, string>,
     routeHint: {
       auto: 'Static: visits every station with platform track, nearest first, and empties into the depot. Edit stops, dwell times and conditions later in the train details.',
@@ -1263,6 +1349,8 @@ const EN = {
         'Dynamic: works contracts. Waits on its platform until a contract it can carry is accepted, is chosen for it ahead of busier trains, runs it origin to destination and returns to waiting. Refuels on its own.',
       freight:
         'Dynamic: heads for the producer with the fullest, biggest pile within reach, then tops up at another producer while room is left, and takes the goods to the nearest store with room: a depot, a warehouse or a Townhouse. Never takes goods out of a store, and a producer in a town puts its goods into the town store itself. Re-plans at every stop and refuels on its own.',
+      maintenance:
+        'Dynamic: looks after the track. Goes to the most worn piece it can reach and repairs it, paid from the nearest store that holds the price. Needs no stop, only a gate to run out through.',
     } as Record<string, string>,
     dynamicTag: 'dynamic',
     routeAutoHint:
@@ -1372,6 +1460,7 @@ const EN = {
       loading: 'At platform',
       waiting: 'Waiting for platform',
       yielding: 'Pulled aside for traffic',
+      repairing: 'Repairing track',
       idle: 'Idle: nothing worth hauling yet',
       held: 'Held behind a train',
       noRoute: 'No route',
@@ -2147,6 +2236,7 @@ const EN = {
       track: 'Track',
       crafting: 'Crafting',
       houses: 'Houses',
+      landmarks: 'Landmarks',
     } as Record<string, string>,
     customActive: 'Custom content active',
     shipped: 'Shipped content',
@@ -2249,7 +2339,6 @@ const EN = {
     perTile: 'Use per tile',
     range: 'Range on current tanks',
     tiles: 'tiles',
-    prefer: 'Steam fuel:',
     routing: 'Routing',
     /** the crew owes more than a day of food (`Train.hungry`) */
     hungry: 'Crew hungry: runs slower until it reaches a store with food',
@@ -2262,6 +2351,7 @@ const EN = {
       transport: 'Transport',
       contract: 'Contract',
       freight: 'Freight',
+      maintenance: 'Maintenance',
     } as Record<string, string>,
     modeHint: {
       schedule: 'Static: follows the stop list below exactly.',
@@ -2269,9 +2359,9 @@ const EN = {
       contract: 'Dynamic: carries accepted contracts from origin to destination.',
       freight:
         'Dynamic: fullest producer first, tops up at another producer while room is left. The goods go to the nearest store with room (depot, warehouse or Townhouse); nothing is taken out of a store. Re-plans at every stop and refuels on its own.',
+      maintenance:
+        'Dynamic: looks after the track. Needs a maintenance wagon in the train; the train leaves this mode when the wagon is taken off.',
     } as Record<string, string>,
-    coal: 'Coal',
-    wood: 'Wood',
     lastLoop: 'Last loop',
     currentLoop: 'Current loop',
     noTrip: 'No completed loop yet.',
@@ -2353,7 +2443,7 @@ const EN = {
       wheat: 'From farms. A Windmill turns each wheat into at least 5 food.',
       food: 'Bread from Windmills. Feeds residents and crews weekly; upgrades improve the wheat-to-food ratio.',
       stone: 'From quarries. Builds track and buildings; the grinder turns it into iron.',
-      wood: 'From lumber yards. Builds almost everything; the kiln turns it into coal; steam engines can burn it.',
+      wood: 'From lumber yards. Builds almost everything; the kiln turns it into coal.',
       coal: 'From charcoal kilns or the Market. Steam engine fuel and power plant feed.',
       oil: 'From the refinery or the Market. Diesel engine fuel; the power plant can burn it too.',
       iron: 'From the stone grinder or the Market. Switches, signals, power lines and works.',
@@ -2432,6 +2522,7 @@ const EN = {
     wagonUnavailable: 'Wagon unavailable',
     tooHeavy: (w: number, p: number) => `Wagons weigh ${w} t, engines haul ${p} t`,
     needTwoStops: 'Route needs at least two stations',
+    needMaintenanceWagon: 'Maintenance needs a maintenance wagon in the train',
     missingStation: 'Missing station',
     noPlatform: (n: string) => `${n} has no platform track`,
     platformBusy: (n: string) => `A train stands on every platform at ${n}`,
@@ -2570,6 +2661,140 @@ const EN = {
     makesAnywhere: 'Makes {res}: {amount} a week at level {level}.',
   },
   /**
+   * Landmarks (`src/data/landmarks.json`, `src/sim/landmarks.ts`). A name and a story per content id;
+   * the panel, the toasts and the tile notice read the rest. No cargo name is typed here: a line
+   * that needs one takes it from the content, and money and cargo lists arrive already worded.
+   */
+  landmarks: {
+    unknown: 'Unknown',
+    /** the line a spotted landmark shows in place of its story */
+    spotted: 'Something old stands out there. Stop a train at a station nearby to survey it.',
+    names: {
+      merchants_last_stop: "Merchant's Last Stop",
+      overgrown_bathhouse: 'Overgrown Bathhouse',
+      bellkeepers_refuge: "Bellkeeper's Refuge",
+      flooded_archive: 'Flooded Archive',
+      rootbound_workshop: 'Rootbound Workshop',
+      cliffside_cable_station: 'Cliffside Cable Station',
+      stormglass_observatory: 'Stormglass Observatory',
+      ashen_conservatory: 'Ashen Conservatory',
+      inverted_manor: 'Inverted Manor',
+      sleeping_foundry: 'Sleeping Foundry',
+      moonwell_pavilion: 'Moonwell Pavilion',
+      house_between_seasons: 'House Between Seasons',
+    } as Record<string, string>,
+    /** what the player finds; Salvage and Restore are meant in railway terms: goods out, or goods in */
+    stories: {
+      merchants_last_stop:
+        'A wagon inn the caravans left in a hurry, its ledgers still on the counter. Salvage the stock in its cellar, or deliver timber, stone and food to open the trading stop again and load faster nearby.',
+      overgrown_bathhouse:
+        'Roots have choked the spring channels of an old bathhouse. Salvage its cut stone, or deliver the materials to clear the pipes and the pools will draw bathers to your nearest station.',
+      bellkeepers_refuge:
+        'A lone bell tower on a ridge, its rope frayed. Salvage the iron fittings, or deliver wood and iron to hang the bell again; trains stop and load quicker within its sound.',
+      flooded_archive:
+        'Water has risen into the record halls of a buried archive. Salvage what the dry shelves still hold, or deliver stone, iron and coal for the pumps and sell the saved records.',
+      rootbound_workshop:
+        'A workshop lifted off its footings by tree roots, tools still in the vices. Salvage the timber, or deliver wood and water to free the machines; it then saws wood for your stores every day.',
+      cliffside_cable_station:
+        'The top station of a cable line, its winch seized and its cars stranded. Salvage the iron, or deliver iron, wood and coal to restart the winch; cargo loads much faster nearby.',
+      stormglass_observatory:
+        'An observatory of lenses and glass, dead since the last great storm. Salvage the instruments, or deliver stone and iron and keep the work going until a storm charges it; it then speeds up loading nearby.',
+      ashen_conservatory:
+        'A glasshouse that survived a fire, with a few seedlings alive under the ash. Salvage the frames, or deliver water, coal and wood to bring the heating back, and choose which crop it grows.',
+      inverted_manor:
+        'A manor that sits upside down, doors in the roof and chandeliers underfoot. Salvage its fittings for a large payment, or deliver stone, iron and wood to shore it up; curious visitors will come.',
+      sleeping_foundry:
+        'A foundry gone quiet mid-shift, its furnaces cold. Salvage the metal stock, or deliver coal, iron and water to wake it; it then smelts iron from your coal every day.',
+      moonwell_pavilion:
+        'A pavilion around a still well that mirrors the night sky. Salvage the old treasure at once, or deliver stone and water and finish the work at night; travellers will come to see it.',
+      house_between_seasons:
+        'A house with four wings, one for each season, where the weather inside never matches the weather outside. Salvage its stores, or deliver wood, stone, water and food to settle it, and choose what it gives.',
+    } as Record<string, string>,
+    /** in `LANDMARK_STAGES` order */
+    stages: {
+      hidden: 'Hidden',
+      spotted: 'Spotted',
+      surveyed: 'Surveyed',
+      restoring: 'Restoring',
+      restored: 'Restored',
+      salvaged: 'Salvaged',
+    } as Record<string, string>,
+    paths: {
+      restore: 'Restore',
+      salvage: 'Salvage',
+      /** the cost line of Restore: the goods to deliver, already listed */
+      restoreCost: (needs: string) => `Deliver ${needs} by train`,
+      /** the cost line of Salvage */
+      salvageCost: 'Costs nothing, at once',
+      /** the outcome line of a path: the effect line */
+      gives: (what: string) => `Gives: ${what}`,
+    },
+    buttons: {
+      start: 'Start restoring',
+      salvage: 'Salvage',
+      cancel: 'Cancel restoring',
+      confirm: 'Confirm',
+      keep: 'Keep going',
+    },
+    /** the confirmation of a final choice */
+    confirm: {
+      salvage: (name: string) =>
+        `Salvage ${name}? It is final: the site is stripped, and a restore under way is lost.`,
+      restore: (name: string) =>
+        `Start restoring ${name}? The goods you deliver stay with the site.`,
+      cancel: (name: string) =>
+        `Cancel restoring ${name}? What was delivered is not refunded and cannot be taken back.`,
+    },
+    /** the pick of a Restore that has one (`pickKey`); the cargo name comes from the content */
+    pick: {
+      head: 'Choose what it gives',
+      produce: (cargo: string) => `Produce ${cargo}`,
+      boost: 'Faster loading nearby',
+    },
+    /** one cargo of the restore while it runs */
+    progress: (cargo: string, delivered: number, required: number) =>
+      `${cargo}: ${delivered} / ${required}`,
+    progressHead: 'Delivered',
+    conditions: {
+      night: 'It can only be finished at night, 20:00 to 05:00',
+      storm: 'It can only be finished in a storm',
+      holds: 'The condition holds now',
+      waits: 'The condition does not hold yet',
+    },
+    /** the lasting or one-time effect, as one line each */
+    effects: {
+      grant: (what: string) => `One-time reward: ${what}`,
+      produce: (cargo: string, perDay: number) => `Makes ${perDay} ${cargo} a day`,
+      produceFrom: (cargo: string, perDay: number, used: string, usedPerDay: number) =>
+        `Makes ${perDay} ${cargo} a day from ${usedPerDay} ${used}`,
+      attraction: (perDay: number) => `${perDay} more passengers a day at the nearest station`,
+      boost: (strength: number) => `Stations nearby load ${strength * 25}% faster`,
+    },
+    /** why a restored landmark made nothing in the last step (`ProduceReason`) */
+    produceReasons: {
+      store: 'No store within reach to work from',
+      inputs: 'Missing what it works from',
+      full: 'The store is full',
+    } as Record<string, string>,
+    /** command refusals by reason code (`LandmarkRefusal`) */
+    refusals: {
+      unknown: 'That landmark is gone',
+      stage: 'That cannot be done at this stage',
+      pick: 'Choose what it gives first',
+    } as Record<string, string>,
+    toasts: {
+      surveyed: (name: string) => `${name} surveyed: see what it can become`,
+      restored: (name: string) => `${name} restored`,
+      salvaged: (name: string) => `${name} salvaged`,
+      /** goods of a grant that found no store with room; `what` is the lost goods, already listed */
+      lost: (name: string, what: string) => `${name}: ${what} lost, no store with room`,
+    },
+    /** the tile notice when a landmark is surveyed */
+    notice: (name: string) => `${name} is surveyed`,
+    /** the tile tooltip: the name, or Unknown while it is only spotted; then the stage */
+    tooltip: (name: string, stage: string) => `${name} (${stage})`,
+  },
+  /**
    * The in-game Guide (src/ui/guideContent.ts). The words around what the data says: a `{name}` is
    * filled there (`fill` in src/ui/tooltipDoc.ts) with a number, a resource or a name from the data,
    * so no cost, count or name is typed here.
@@ -2645,7 +2870,8 @@ const EN = {
       copies: 'You hold {engines} of each engine and {wagons} of each wagon.',
       stepsHead: 'Your first train',
       look: 'Rest the pointer on the ground. The tooltip says what each tile gives.',
-      lookGoods: 'You get {forest} on forest, {rock} on rock and hills, {grass} on grass.',
+      lookGoods:
+        'You get {forest} on forest, {rock} on rock, hills and mountains, {grass} on grass.',
       lay: 'Open {category} (key {key}) and pick {line}. Drag from the track at a gate of the {depot} to lay a stretch of track. Press {esc} to put the track tool down.',
       place:
         'Open {category} (key {key}), then {type}, and place a harvesting station ({list}) with the track touching one side. That track becomes its platform.',

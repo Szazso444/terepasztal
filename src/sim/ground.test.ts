@@ -172,6 +172,7 @@ function partsOf(world: SaveParts['world'], supply: SupplyMode = 'simple'): Save
     underground: { dug: [], cuts: [], portals: [] },
     groundLevel: [],
     groundTerrain: [],
+    wear: { degraded: false, unusable: false },
   };
 }
 /**
@@ -1613,7 +1614,7 @@ describe('Raise and Lower', () => {
     refusal(6, 6, STR.build.occupied);
     builder.stations.push(new Station('quarry', 3, 6));
     refusal(3, 6, STR.build.occupied);
-    expect(builder.placeDecor(10, 6, 'water_tower', 0)).not.toBeNull();
+    expect(builder.placeDecor(10, 6, 'townhouse', 0)).not.toBeNull();
     refusal(10, 6, STR.build.occupied);
     for (const [kind, x] of [
       ['coal', 3],

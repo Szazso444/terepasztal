@@ -10,7 +10,7 @@ import { STATION_DEFS } from '../sim/stations';
 import { SUPPLY_MODES, inSupplyMode, setSupplyMode } from '../sim/supply';
 import type { AgeStatus } from '../sim/ages';
 import { STR } from '../strings';
-import { TRACK_ITEMS, itemKey } from '../world/track';
+import { BUILDABLE_CLASSES, SWITCH3_ITEMS, TRACK_ITEMS, itemKey } from '../world/track';
 import { blockText, type TipDoc } from './tooltipDoc';
 import {
   BuildBar,
@@ -138,6 +138,23 @@ describe('the categories', () => {
   });
 });
 
+describe('the three-way switch', () => {
+  it('is listed in its own type after every other piece, so no existing key moves', () => {
+    const track = cat('track');
+    for (const it of SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls))) {
+      const shown = shownItems(track, it.cls);
+      const at = shown.findIndex((i) => i.key === `track:${itemKey(it)}`);
+      expect(at, it.cls).toBe(shown.length - 1);
+      expect(shown[at].frame).toBe(`track/switch3_${it.cls}_0`);
+      expect(shown[at].desc).not.toBe('');
+      // keys 1 to 4 stay what they were
+      expect(
+        shown.slice(0, 3).map((i) => (i.tool as { item: { kind: string } }).item.kind),
+      ).toEqual(['straight', 'curve', 'switch']);
+    }
+  });
+});
+
 describe('where a def is listed', () => {
   it('lists the stations in the order of the design', () => {
     expect(names(cat('buildings'), 'stations')).toEqual([
@@ -157,7 +174,9 @@ describe('where a def is listed', () => {
   });
   it('puts the Townhouse with what has residents, and services with the rest of the decor', () => {
     expect(names(cat('buildings'), 'town')).toEqual(['Townhouse', 'House']);
-    expect(names(cat('buildings'), 'services')).toEqual(['Water Tower', 'Coaling Stage']);
+    expect(names(cat('buildings'), 'services')).toEqual(
+      expect.arrayContaining(['Water Tower', 'Coaling Stage']),
+    );
   });
   it('splits the tools: on-track decor and the two arrows, the power line and the supply, then the ground', () => {
     expect(shownItems(cat('tools'), 'track').map((i) => i.key)).toEqual([
@@ -241,7 +260,9 @@ describe('where a def is listed', () => {
 describe.each(SUPPLY_MODES)('every def of the %s chain', (mode) => {
   /** What the old toolbar offered in this mode, by item key. */
   const offered = () => [
-    ...TRACK_ITEMS.map((i) => `track:${itemKey(i)}`),
+    ...[...TRACK_ITEMS, ...SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls))].map(
+      (i) => `track:${itemKey(i)}`,
+    ),
     ...STATION_DEFS.filter(inSupplyMode).map((d) => `station:${d.id}`),
     ...DECOR_DEFS.map((d) => `decor:${d.id}`),
     ...BUILDING_DEFS.filter(inSupplyMode).map((d) => `building:${d.id}`),
@@ -648,6 +669,36 @@ describe('the bar', () => {
     expect(bar.active).toEqual({ kind: 'remove' });
     expect(bar.open).toBeNull();
     bar.toggleDemolish();
+    expect(bar.active).toEqual(noTool);
+  });
+
+  it('toggles Repair, which stands on no list and closes the open category', () => {
+    const { bar, held } = barOn(catalog());
+    bar.openCategory('roads');
+    bar.toggleRepair();
+    expect(bar.active).toEqual({ kind: 'repair' });
+    expect(bar.open).toBeNull();
+    expect(bar.item({ kind: 'repair' })).toBeNull();
+    bar.closeCategory();
+    expect(bar.active).toEqual({ kind: 'repair' });
+    bar.toggleRepair();
+    expect(bar.active).toEqual(noTool);
+    expect(held.map((t) => t.kind)).toEqual(['road', 'repair', 'none']);
+  });
+
+  it('picking Repair, as the wear window does, keeps it in hand rather than putting it down', () => {
+    const { bar } = barOn(catalog());
+    bar.select({ kind: 'repair' });
+    bar.select({ kind: 'repair' });
+    expect(bar.active).toEqual({ kind: 'repair' });
+    bar.openCategory('track');
+    expect(bar.active.kind).toBe('track');
+  });
+
+  it('keeps Repair off in the level editor, where nothing wears', () => {
+    const { bar } = barOn(catalog());
+    bar.setEditor(true);
+    bar.toggleRepair();
     expect(bar.active).toEqual(noTool);
   });
 

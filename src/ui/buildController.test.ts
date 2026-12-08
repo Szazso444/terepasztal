@@ -106,6 +106,12 @@ describe('the run being dragged', () => {
       track: { get: () => undefined },
       checkTrack: () => ({ ok: true, cost: { wood: 2 } }),
       placeTrack: () => true,
+      checkLine: (pieces: unknown[]) => ({
+        ok: true,
+        cost: { wood: 2 * pieces.length },
+        steps: pieces.map(() => ({ ok: true, cost: { wood: 2 } })),
+      }),
+      placeLine: () => true,
     };
     const world = {
       makeOverlaySprite: () => new Sprite(),

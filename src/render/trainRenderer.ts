@@ -548,7 +548,7 @@ export class TrainRenderer {
             shown,
             16,
             undefined,
-            undefined,
+            this.bodyGround(seg, ps, alpha, x, y),
             seg.L / 2,
           );
           const col = (PAL as unknown as Record<string, RGB>)[cargoDef(w.cargo).color] ?? PAL.white;
@@ -738,7 +738,7 @@ export class TrainRenderer {
             y,
             shown,
             16,
-            undefined,
+            ground,
             undefined,
             seg.L / 2,
           );

@@ -109,6 +109,11 @@ const projectPath = (rng) =>
 /** The oracle: one relative path on Windows and on POSIX, written with forward slashes. */
 const portable = (name) =>
   name !== '' &&
+  name
+    .split('/')
+    .every(
+      (part) => ['', '.', '..'].includes(part) || (part.trim() !== '' && !/[ .]$/.test(part)),
+    ) &&
   !name.includes('\\') &&
   !path.posix.isAbsolute(name) &&
   path.win32.parse(name).root === '';
@@ -118,6 +123,25 @@ function* shrinkName(name) {
 }
 
 describe('handbuilt/run.py: project paths', () => {
+  it('refuses a component that ends in a space or a dot, or is blank, on every platform', () => {
+    const names = [' ', 'a ', 'a.', 'a /b', 'a/ /b', 'a/b.', '...', '. ', '.. '];
+    const accepted = ['.', '..', 'a/./b', 'a//b', '.hidden', 'a.b/c', '01.png'];
+    const results = py(
+      `${PRELUDE}
+cli = load('run.py', 'handbuilt_run')
+out = []
+for name in cases:
+    try:
+        cli.relative(name)
+        out.append(True)
+    except ValueError:
+        out.append(False)
+done(out)`,
+      [...names, ...accepted],
+    );
+    expect(results).toEqual([...names.map(() => false), ...accepted.map(() => true)]);
+  });
+
   it('accepts exactly the paths that are relative on Windows and POSIX and use forward slashes, and keeps them inside the project', () => {
     const run = batch(
       `${PRELUDE}

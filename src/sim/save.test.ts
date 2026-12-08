@@ -62,7 +62,7 @@ import { locoDef, wagonDef } from '../gacha/items';
 import { DEFAULT_MAP_PARAMS, emptyMap, generateMap } from '../world/mapgen';
 import { levelFromMap, mapFromLevel } from '../world/level';
 import { RegionState } from '../world/regions';
-import { TrackGraph, type TrackTuple } from '../world/track';
+import { TrackGraph, liftLegacyTrack, type TrackTuple } from '../world/track';
 import { Terrain, type GameMap, type PropInstance } from '../world/tiles';
 import { NO_LEVEL } from '../world/elevation';
 import { hash2, type Rng } from '../engine/rng';
@@ -152,6 +152,7 @@ function fullParts(): SaveParts {
       [3, 3, 4],
     ],
     groundTerrain: [[2, 3, 4]],
+    wear: { degraded: true, unusable: false },
   };
 }
 
@@ -193,7 +194,7 @@ describe('the migration registry', () => {
           m.from === 11
             ? { contractRefreshDays: 6, contractOfferCount: 2 }
             : { contractRefreshDays: 1.5, contractOfferCount: 3 },
-        trains: [{ id: 1 }],
+        trains: [{ id: 1, ...(m.from === 28 ? { tanks: { kind: 'wood', pref: 'coal' } } : {}) }],
         stations: [stationOf('farm', undefined)],
         ...(m.from > 3 ? { buildings: [[7, 7, 'kiln', 0] as BuildingJSON] } : {}),
         ...(m.from === 21
@@ -229,6 +230,8 @@ describe('the migration registry', () => {
       [9, 'crafting', block],
       [19, 'roads', list],
       [20, 'stores', list],
+      [27, 'landmarks', block],
+      [29, 'wear', block],
     ];
     for (let version = SAVE_MIN_VERSION; version < SAVE_VERSION; version++) {
       const j = migrate({ ...oldestSave(), version });
@@ -300,6 +303,8 @@ const DECLARED: Record<keyof Declared<SaveGame>, true> = {
   underground: true,
   groundLevel: true,
   groundTerrain: true,
+  wear: true,
+  landmarks: true,
   loadedFrom: true,
   migrationNotes: true,
 };
@@ -986,8 +991,8 @@ describe('the underground and the ground levels', () => {
     const read = readSaveText(JSON.stringify({ ...oldestSave(), version: 24 }));
     if (!('save' in read)) throw new Error('refused');
     expect(read.save.version).toBe(SAVE_VERSION);
-    // the step fills in nothing and the player is told nothing
-    expect(read.save.loadedFrom).toBeUndefined();
+    // the step fills in nothing and the player is told nothing of it
+    expect(MIGRATIONS.find((m) => m.from === 24)!.quiet).toBe(true);
     expect(read.save.underground).toBeUndefined();
     expect(read.save.groundLevel).toBeUndefined();
     expect(Underground.fromJSON(read.save.underground, w, h).empty).toBe(true);
@@ -4826,5 +4831,138 @@ describe('v22 to v23', () => {
     const [train] = migrate(file as SaveGame).trains as { colour: number }[];
     expect(train.colour).toBe(0);
     expect(isTrainColour(train.colour)).toBe(true);
+  });
+});
+
+describe('v27 to v28', () => {
+  it('starts the landmarks empty, with the mark that the first load rolls none', () => {
+    const j = runStep(27, { ...oldestSave(), version: 27 });
+    expect(j.landmarks).toEqual({ nextId: 1, items: [], skipRoll: true });
+  });
+
+  it('keeps landmarks a file already holds', () => {
+    const landmarks = { nextId: 3, items: [] };
+    const file = { ...oldestSave(), version: 27, landmarks } as SaveGame;
+    expect(runStep(27, file).landmarks).toBe(landmarks);
+  });
+
+  it('reaches every version before it, the oldest included, with the mark', () => {
+    for (let version = SAVE_MIN_VERSION; version <= 27; version++) {
+      const j = migrate({ ...oldestSave(), version });
+      expect(j.landmarks, `from v${version}`).toEqual({ nextId: 1, items: [], skipRoll: true });
+      expect(j.version).toBe(SAVE_VERSION);
+    }
+  });
+
+  it('writes a file of the current version with what it holds, and reads it back as it was', () => {
+    const items = [
+      {
+        id: 4,
+        def: 'inverted_manor',
+        x: 9,
+        y: 11,
+        region: [0, 1] as [number, number],
+        stage: 'salvaged' as const,
+        path: 'salvage' as const,
+        paid: true as const,
+      },
+    ];
+    const parts = { ...fullParts(), landmarks: { nextId: 5, items } };
+    const text = JSON.stringify(buildSave(parts));
+    const back = parseSave(text)!;
+    expect(back.version).toBe(SAVE_VERSION);
+    expect(back.landmarks).toEqual({ nextId: 5, items });
+  });
+});
+
+describe('v28 to v29', () => {
+  it('turns a wood burner into a coal burner with the same energy, and no more than that', () => {
+    const tanks = { coal: 12.5, oil: 0, water: 30, battery: 0, kind: 'wood', pref: 'wood' };
+    const file = {
+      ...oldestSave(),
+      version: 28,
+      trains: [{ id: 3, tanks }, 'not a train'],
+    } as SaveGame;
+    expect(runStep(28, file).trains).toEqual([
+      { id: 3, tanks: { coal: 12.5, oil: 0, water: 30, battery: 0 } },
+      'not a train',
+    ]);
+  });
+
+  it('tells the player so', () => {
+    const step = MIGRATIONS.find((m) => m.from === 28)!;
+    expect(step.note).toContain('wood');
+    expect(step.quiet).toBeFalsy();
+  });
+
+  it('a train loaded from such a file burns coal', () => {
+    const track = new TrackGraph(8, 8);
+    const t = new Train([{ uid: 1, level: 1, def: locoDef('general') }]);
+    t.coal = 7;
+    const json = JSON.parse(JSON.stringify(t.toJSON()));
+    expect(json.tanks).not.toHaveProperty('kind');
+    expect(json.tanks).not.toHaveProperty('pref');
+    expect(Train.fromJSON(json, track).coal).toBe(7);
+  });
+});
+
+describe('v29 to v30', () => {
+  /** A save of v29: track without health, and no wear block. */
+  const v29 = (): SaveGame => ({
+    ...oldestSave(),
+    version: 29,
+    track: [
+      [4, 8, 'straight', 1, 'branch'],
+      [12, 8, 'crossing', 0, 'narrow', 'branch'],
+    ],
+  });
+
+  it('loads a v29 save with full track and clear flags', () => {
+    const j = migrate(v29());
+    expect(j.version).toBe(SAVE_VERSION);
+    expect(j.wear).toEqual({ degraded: false, unusable: false });
+    // no piece has a health to keep: all come back full
+    const g = new TrackGraph(32, 32);
+    for (const t of j.track) g.placeTuple(t);
+    for (const t of g.tiles()) expect(t.piece.wear.health).toBe(1);
+  });
+
+  it('records its note', () => {
+    expect(MIGRATIONS.find((m) => m.from === 29)!.note).toMatch(/full health/);
+  });
+
+  it('keeps a wear block a v30 file already has', () => {
+    const j = migrate({ ...v29(), version: 30, wear: { degraded: true, unusable: true } });
+    expect(j.wear).toEqual({ degraded: true, unusable: true });
+  });
+
+  it('keeps health and the flags through a round trip', () => {
+    const g = new TrackGraph(32, 32);
+    g.place(4, 8, 'straight', 1, 'branch');
+    g.place(8, 8, 'curve', 0, 'main');
+    // a crossing whose second line is its first: its 7th element must stay in place
+    g.place(12, 8, 'crossing', 0, 'branch');
+    g.get(8, 8)!.wear.health = 0.5;
+    g.get(12, 8)!.wear.health = 0.125;
+    const parts = { ...fullParts(), track: g.tuples(), wear: { degraded: true, unusable: false } };
+    const read = readSaveText(JSON.stringify(buildSave(parts)));
+    if (!('save' in read)) throw new Error(read.error);
+    expect(read.save.wear).toEqual({ degraded: true, unusable: false });
+    const back = new TrackGraph(32, 32);
+    for (const t of read.save.track) back.placeTuple(t);
+    expect(back.get(4, 8)!.wear.health).toBe(1);
+    expect(back.get(8, 8)!.wear.health).toBe(0.5);
+    expect(back.get(12, 8)!.wear.health).toBe(0.125);
+    expect(back.get(12, 8)!.cls2).toBe('branch');
+  });
+
+  it('keeps the health of a stored piece through the steps that rewrite track', () => {
+    const worn: TrackTuple[] = [
+      [2, 2, 'straight', 1, 'branch', null, 0.3],
+      [5, 5, 'crossing', 0, 'regular' as never, 'regular' as never, 0.6],
+      [7, 7, 'curve', 0, 'regular' as never, null, 0.9],
+    ];
+    expect(convertOneTileRegular(worn).map((t) => t[6])).toEqual([0.3, 0.6, 0.9]);
+    expect(liftLegacyTrack(worn).map((t) => t[6])).toEqual([0.3, 0.6, 0.9]);
   });
 });

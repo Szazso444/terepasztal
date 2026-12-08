@@ -61,6 +61,7 @@ function state(g: Game) {
         t.piece.rot,
         t.piece.cls,
         t.piece.cls2,
+        t.piece.wear.health,
       ]),
     ),
     stations: g.builder.stations.map((s) => s.toJSON()),
@@ -208,7 +209,7 @@ describe('building, one action one step', () => {
 
   it('decor, turned as it was placed', () => {
     const g = game();
-    const { after } = roundTrip(g, () => g.builder.placeDecor(12, ROW + 5, 'water_tower', 0));
+    const { after } = roundTrip(g, () => g.builder.spawnDecor(12, ROW + 5, 'water_tower', 0));
     expect(after.decor).toHaveLength(1);
     expect(g.history.undoLabel).toBe('Built Water Tower');
   });
@@ -428,7 +429,7 @@ describe('demolishing', () => {
 
   it('decor with its turn, and a house with the people in it', () => {
     const g = game();
-    g.builder.placeDecor(12, ROW + 5, 'water_tower', 0);
+    g.builder.spawnDecor(12, ROW + 5, 'water_tower', 0);
     roundTrip(g, () => g.builder.removeDecor(12, ROW + 5));
     const d = g.builder.placeDecor(14, ROW + 5, 'townhouse', 3)!;
     const h = g.houses.at(14, ROW + 5)!;
@@ -450,6 +451,52 @@ describe('demolishing', () => {
     g.history.undo();
     g.history.undo();
     expect(g.track.get(12, ROW)?.bridgeCapacity).toBeGreaterThan(0);
+  });
+});
+
+describe('a worn piece', () => {
+  /** Row 10 to 12 laid, the middle piece worn to `health`. */
+  function wornRun(health: number) {
+    const g = game();
+    run(g, 10, 12);
+    g.track.get(11, ROW)!.wear.health = health;
+    g.track.version++;
+    return g;
+  }
+
+  it('comes back as worn as it was after demolish and undo, and a redo lifts it again', () => {
+    const g = wornRun(0.4);
+    const before = state(g);
+    g.commands.act(() => g.builder.removeTrack(11, ROW));
+    expect(g.track.get(11, ROW)).toBeUndefined();
+    expect(g.history.undo()).toEqual({ ok: true });
+    expect(g.track.get(11, ROW)!.wear.health).toBe(0.4);
+    expect(state(g)).toEqual(before);
+    expect(g.history.redo()).toEqual({ ok: true });
+    expect(g.track.get(11, ROW)).toBeUndefined();
+    expect(g.history.undo()).toEqual({ ok: true });
+    expect(g.track.get(11, ROW)!.wear.health).toBe(0.4);
+  });
+
+  it('a failed piece comes back failed, closed to trains', () => {
+    const g = wornRun(0);
+    const key = g.track.key(11, ROW);
+    expect(g.builder.wear.unusable.has(key)).toBe(true);
+    g.commands.act(() => g.builder.removeTrack(11, ROW));
+    expect(g.builder.wear.unusable.has(key)).toBe(false);
+    expect(g.history.undo()).toEqual({ ok: true });
+    expect(g.track.get(11, ROW)!.wear.health).toBe(0);
+    expect(g.builder.wear.unusable.has(key)).toBe(true);
+  });
+
+  it('keeps its health through an upgrade and its undo', () => {
+    const g = wornRun(0.4);
+    const before = state(g);
+    g.commands.act(() => g.builder.reclassTrack([{ x: 11, y: ROW }], 'up'));
+    expect(g.track.get(11, ROW)!.cls).toBe('main');
+    expect(g.history.undo()).toEqual({ ok: true });
+    expect(g.track.get(11, ROW)!.wear.health).toBe(0.4);
+    expect(state(g)).toEqual(before);
   });
 });
 
@@ -764,7 +811,7 @@ describe('refusal', () => {
 
   it('something built where the step would put a thing back', () => {
     const g = game();
-    g.builder.placeDecor(12, ROW + 5, 'water_tower', 0);
+    g.builder.spawnDecor(12, ROW + 5, 'water_tower', 0);
     g.commands.act(() => g.builder.removeDecor(12, ROW + 5));
     // past the history, as nothing the player does is
     g.builder.placeDecor(12, ROW + 5, 'townhouse', 0);
@@ -792,7 +839,7 @@ describe('refusal', () => {
     const g = game();
     g.commands.act(() => run(g, 10, 12));
     g.history.undo();
-    g.builder.placeDecor(11, ROW, 'water_tower', 0);
+    g.builder.spawnDecor(11, ROW, 'water_tower', 0);
     expectRefused(g, 'redo', STR.history.builtOver);
   });
 
@@ -800,7 +847,7 @@ describe('refusal', () => {
     const g = game();
     g.commands.act(() => g.builder.placeRoads([{ x: 10, y: ROW }], { x: 10, y: ROW }));
     g.builder.removeRoad(10, ROW);
-    g.builder.placeDecor(10, ROW, 'water_tower', 0);
+    g.builder.spawnDecor(10, ROW, 'water_tower', 0);
     expectRefused(g, 'undo', STR.history.builtOver);
   });
 
@@ -973,7 +1020,7 @@ describe('the session', () => {
   it('nothing is recorded outside a transaction', () => {
     const g = game();
     run(g, 10, 12);
-    g.builder.placeDecor(12, ROW + 5, 'water_tower', 0);
+    g.builder.spawnDecor(12, ROW + 5, 'water_tower', 0);
     g.builder.removeDecor(12, ROW + 5);
     expect(g.history.canUndo).toBe(false);
     expect(g.builder.log).toBeNull();
@@ -1027,7 +1074,7 @@ describe('the session', () => {
     g.commands.act(() => (s = g.builder.placeStation(15, ROW - 1, 'farm')));
     g.commands.act(() => g.builder.upgradeStation(s!));
     g.commands.renameStation(s!, 'Rét');
-    g.commands.act(() => g.builder.placeDecor(15, ROW - 2, 'water_tower', 0));
+    g.commands.act(() => g.builder.spawnDecor(15, ROW - 2, 'water_tower', 0));
     g.commands.act(() => g.builder.removeStation(s!));
     const after = state(g);
     for (let i = 0; i < 5; i++) expect(g.history.undo()).toEqual({ ok: true });
@@ -1551,7 +1598,7 @@ describe('a raise or a lower in the history', () => {
     g.commands.act(() => g.builder.reshapeGround([hill], -1));
     // past the history, as a house a town grows is
     g.builder.free = true;
-    expect(g.builder.placeDecor(beside.x, beside.y, 'water_tower', 0)).toBeTruthy();
+    expect(g.builder.placeDecor(beside.x, beside.y, 'townhouse', 0)).toBeTruthy();
     expectRefused(g, 'undo', STR.history.builtOver);
     expect(levelAt(g.map, hill.x, hill.y)).toBe(0);
     g.builder.removeDecor(beside.x, beside.y);

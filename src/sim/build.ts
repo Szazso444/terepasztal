@@ -1,4 +1,4 @@
-import { DIRS, DIR_DX, DIR_DY, tileToWorld } from '../engine/iso';
+import { DIRS, DIR_DX, DIR_DY, Dir, rotateDir, tileToWorld } from '../engine/iso';
 import { Terrain, TERRAIN_NAMES, inBounds, terrainAt, type GameMap } from '../world/tiles';
 import { NO_LEVEL, levelAt, tileLevels } from '../world/elevation';
 import { reshape, type Reshape } from '../world/reshape';
@@ -11,6 +11,7 @@ import {
   itemAge,
   memberClear,
   makePiece,
+  networkOf,
   portClass,
   classesJoin,
   rotationCount,
@@ -20,6 +21,7 @@ import {
 } from '../world/track';
 import { DIR_DX as DDX, DIR_DY as DDY, opposite } from '../engine/iso';
 import { SUPPLY_DEFS, type Catenary, type SupplyKind } from './catenary';
+import { TrackWear } from './wear';
 import {
   content,
   dataName,
@@ -41,6 +43,7 @@ import { ageOfLevel, levelCap } from './levels';
 import { ageDef, LAST_AGE } from './ages';
 import type { Economy } from './economy';
 import { scaleCost, type ResourceStore, type StoreRegistry } from './stores';
+import type { LandmarkEffects } from './landmarks';
 import {
   buildingDef,
   buildingLevel,
@@ -82,6 +85,7 @@ import {
 import { hasDoors, streetDoors, type Door, type PlaceAt } from './doors';
 import {
   DRILL_AGE,
+  RAMP_LENGTH,
   TUNNEL_COVER,
   Underground,
   drillLine,
@@ -270,6 +274,8 @@ export class Builder {
   onRoadChanged: ((x: number, y: number) => void) | null = null;
   /** electrification overlay (set by the game) */
   catenary: Catenary | null = null;
+  /** the wear of the track (src/sim/wear.ts) */
+  readonly wear: TrackWear;
   /** fired once when a producing station or a works building is newly placed (not on load or upgrade) */
   onIndustryPlaced: ((x: number, y: number) => void) | null = null;
   /** fired when a station loses (true) or regains (false) its last platform tile */
@@ -285,6 +291,12 @@ export class Builder {
    */
   onReclassed: ((tiles: { x: number; y: number }[], dir: ReclassDir) => void) | null = null;
 
+  /**
+   * What restored landmarks add to the stations in their reach (the game's `LandmarkRegistry`):
+   * loading speed and visitors, read by `refreshStationBoosts`. None until the game sets it.
+   */
+  landmarks: LandmarkEffects | null = null;
+
   constructor(
     readonly map: GameMap,
     readonly regions: RegionState,
@@ -298,6 +310,7 @@ export class Builder {
     readonly underground: Underground = new Underground(map.w, map.h),
   ) {
     this.buildings = new BuildingMap(map.w, map.h);
+    this.wear = new TrackWear(track, this);
   }
 
   // ------------------------------------------------------------------ helpers
@@ -316,6 +329,14 @@ export class Builder {
   /** Depots of one gauge: each gauge has its own sheds and its own cap. */
   depotsOf(gauge: Gauge) {
     return this.depots().filter((s) => (s.def.gauge ?? 'regular') === gauge);
+  }
+  /** The depot of the gauge of the track on a tile that lies nearest to it, as the crow flies. */
+  depotForTrack(x: number, y: number): Station | undefined {
+    const piece = this.track.get(x, y);
+    if (!piece) return undefined;
+    const gauge = networkOf(piece.cls) === 'narrow' ? 'narrow' : 'regular';
+    const near = this.depotsOf(gauge).sort((a, b) => a.distTo(x, y) - b.distTo(x, y));
+    return near[0];
   }
   /** Depots the player may own: one, plus one per nine owned chunks. */
   depotsAllowed() {
@@ -470,10 +491,13 @@ export class Builder {
       .join(', ');
     return { ok: false, cost, reason: STR.build.noStoreInReach(rules.buildReach, what) };
   }
-  /** Pay what a check approved for work at (x, y), from the store it named (`payer`). */
-  pay(c: PlacementCheck, x: number, y: number) {
+  /**
+   * Pay what a check approved for work at (x, y), from the store it named (`payer`), which stands
+   * within `reach` tiles.
+   */
+  pay(c: PlacementCheck, x: number, y: number, reach = rules.buildReach) {
     if (this.free || !hasPrice(c.cost)) return true;
-    const payer = this.stores.nearest(x, y).find((s) => s.key === c.payer);
+    const payer = this.stores.nearest(x, y, reach).find((s) => s.key === c.payer);
     return !!payer && payer.spend(c.cost);
   }
   /** The store that takes in goods from (x, y): the one that supplies it, else the nearest. */
@@ -501,6 +525,7 @@ export class Builder {
    * stores are derived again, as they follow the stations (`StoreRegistry.refresh`).
    */
   private stationChanged(s: Station, removed: boolean) {
+    this.wear.invalidateGates();
     this.onStationChanged?.(s, removed);
     this.stores.refresh();
   }
@@ -699,44 +724,127 @@ export class Builder {
   }
 
   /**
-   * Services can serve a platform or the rail directly within their advertised radius. A stop
-   * stands on the surface, so its radius reaches no rail inside (`gateTrack`).
+   * What a tile hands out. A decor serves a platform or the rail directly within its advertised
+   * radius, each its own (`fuel` is coal, `liquidFuel`, `water`); a depot or a warehouse is universal.
+   * A stop stands on the surface, so its radius reaches no rail inside (`gateTrack`).
    */
   serviceAt(x: number, y: number) {
-    let fuel = false,
+    let coal = false,
+      liquid = false,
       water = false;
     const rail = this.gateTrack({ x, y });
     for (const d of this.decor.values()) {
       const def = decorDef(d.id);
       if (!rail || Math.max(Math.abs(x - d.x), Math.abs(y - d.y)) > (def.radius ?? 0)) continue;
-      fuel ||= !!def.fuel;
+      coal ||= !!def.fuel;
+      liquid ||= !!def.liquidFuel;
       water ||= !!def.water;
     }
     for (const st of this.stations)
       if (!st.def.stockpile && this.platformTiles(st).some((p) => p.x === x && p.y === y)) {
-        fuel ||= st.refuelsFuel;
+        coal ||= st.refuelsCoal;
+        liquid ||= st.refuelsLiquid;
         water ||= st.refuelsWater;
       }
-    return { fuel, water };
+    return { fuel: coal || liquid, coal, liquid, water };
   }
+  /**
+   * The rotations of a building at (x, y) whose front touches track on the surface: those a
+   * `facesTrack` decor may stand in.
+   */
+  trackFacingRots(x: number, y: number): number[] {
+    return [0, 1, 2, 3].filter((rot) => {
+      const f = facedTile(x, y, rot);
+      // rail inside the mountain is no front: the building stands on the surface
+      return !!this.gateTrack(f) && this.track.railOn(f.x, f.y);
+    });
+  }
+  /**
+   * The track tiles a train leaves its route for to reach a decor's service: the tile a
+   * `facesTrack` decor's front faces. One that faces no track (it was placed before buildings had
+   * to, or the track went) still serves every track tile in its radius.
+   */
+  private serviceTilesOf(d: Decor): { x: number; y: number }[] {
+    const def = decorDef(d.id);
+    const f = facedTile(d.x, d.y, d.rot);
+    if (def.facesTrack && this.gateTrack(f) && this.track.railOn(f.x, f.y)) return [f];
+    const r = def.radius ?? 0;
+    const out: { x: number; y: number }[] = [];
+    for (let y = d.y - r; y <= d.y + r; y++)
+      for (let x = d.x - r; x <= d.x + r; x++) if (this.gateTrack({ x, y })) out.push({ x, y });
+    return out;
+  }
+  /**
+   * Every track tile some service reaches, with what it offers there: `serviceAt` for each of them,
+   * worked out in one pass over the decor and the stations rather than one `serviceAt` scan of both
+   * per tile (the trains ask for the list every few seconds, all on the same step).
+   */
   serviceTiles() {
-    const keys = new Set<number>();
+    type Offer = {
+      coal: boolean;
+      liquid: boolean;
+      water: boolean;
+      faced: boolean;
+      listed: boolean;
+    };
+    const found = new Map<number, Offer>();
+    const at = (key: number) => {
+      let o = found.get(key);
+      if (!o)
+        found.set(
+          key,
+          (o = { coal: false, liquid: false, water: false, faced: false, listed: false }),
+        );
+      return o;
+    };
     for (const d of this.decor.values()) {
       const def = decorDef(d.id);
-      if (!def.fuel && !def.water) continue;
+      if (!def.fuel && !def.liquidFuel && !def.water) continue;
+      // what a tile hands out is every building whose radius covers it (`serviceAt`) ...
       const r = def.radius ?? 0;
       for (let y = d.y - r; y <= d.y + r; y++)
         for (let x = d.x - r; x <= d.x + r; x++)
-          if (this.gateTrack({ x, y })) keys.add(this.key(x, y));
+          if (this.gateTrack({ x, y })) {
+            const o = at(this.key(x, y));
+            o.coal ||= !!def.fuel;
+            o.liquid ||= !!def.liquidFuel;
+            o.water ||= !!def.water;
+          }
+      // ... but a train heads only for the tiles the building serves: its faced tile when it has one
+      const tiles = this.serviceTilesOf(d);
+      for (const p of tiles) at(this.key(p.x, p.y)).listed = true;
+      if (def.facesTrack && tiles.length === 1) at(this.key(tiles[0].x, tiles[0].y)).faced = true;
     }
     for (const s of this.stations)
       if (!s.def.stockpile && (s.refuelsFuel || s.refuelsWater))
-        for (const p of this.platformTiles(s)) keys.add(this.key(p.x, p.y));
-    return [...keys].map((k) => {
-      const x = k % this.map.w,
-        y = Math.floor(k / this.map.w);
-      return { x, y, ...this.serviceAt(x, y) };
-    });
+        for (const p of this.platformTiles(s)) {
+          const o = at(this.key(p.x, p.y));
+          o.coal ||= s.refuelsCoal;
+          o.liquid ||= s.refuelsLiquid;
+          o.water ||= s.refuelsWater;
+          o.listed = true;
+        }
+    const out: {
+      x: number;
+      y: number;
+      faced: boolean;
+      fuel: boolean;
+      coal: boolean;
+      liquid: boolean;
+      water: boolean;
+    }[] = [];
+    for (const [k, o] of found)
+      if (o.listed)
+        out.push({
+          x: k % this.map.w,
+          y: Math.floor(k / this.map.w),
+          faced: o.faced,
+          fuel: o.coal || o.liquid,
+          coal: o.coal,
+          liquid: o.liquid,
+          water: o.water,
+        });
+    return out;
   }
   // ------------------------------------------------------------------ track
   private checkTrackTile(
@@ -749,6 +857,8 @@ export class Builder {
   ): string | null {
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return STR.build.locked;
+    // a landmark's tiles hold no track, not even a clear member of a curve
+    if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     const t = terrainAt(this.map, x, y);
     // no track on a glacier, of any kind: the one ground it never crosses
     if (t === Terrain.Ice) return STR.build.nothingOn.ice;
@@ -816,6 +926,9 @@ export class Builder {
     // the relief carves a cut along one axis, so nothing but a straight runs through one
     if (kind !== 'straight' && tiles.some((t) => this.underground.isCut(t.x, t.y)))
       return { ok: false, cost: {}, reason: STR.build.cutStraight };
+    // a ramp climbs along one line: nothing but a straight lies on it
+    if (kind !== 'straight' && tiles.some((t) => this.underground.rampAt(t.x, t.y)))
+      return { ok: false, cost: {}, reason: STR.build.rampStraightOnly };
     // class compatibility with the neighbours the new piece would open onto
     const probe = new TrackGraph(this.map.w, this.map.h);
     probe.place(x, y, kind, rot, item.cls, item.cls2);
@@ -1026,6 +1139,13 @@ export class Builder {
     });
     const locked = plan.changes.map(itemAge).find((age) => this.lineLocked(age));
     if (locked !== undefined) return refused(STR.build.tierLocked(locked));
+    // a piece of another line may cover other tiles than the one it replaces
+    if (
+      plan.changes.some((c) =>
+        footprintOf(c.x, c.y, c.kind, c.rot, c.cls).some((t) => this.landmarks?.occupies(t.x, t.y)),
+      )
+    )
+      return refused(STR.build.landmark);
     const crossing = this.reclassCrossing(plan.changes);
     if (crossing) return refused(crossing);
     const cost: Cost = {};
@@ -1092,6 +1212,47 @@ export class Builder {
       c.changes.map((p) => ({ x: p.x, y: p.y })),
       dir,
     );
+    return true;
+  }
+  /**
+   * What mending the pieces on `tiles` by hand would cost: every one that is not whole, once
+   * however many of its tiles are given, at the hand price, paid from the nearest store that holds
+   * it, however far (`StoreRegistry.payerAnywhere`). `pieces` holds their anchors.
+   */
+  checkRepair(tiles: { x: number; y: number }[]): PlacementCheck & {
+    pieces: { x: number; y: number }[];
+  } {
+    const pieces: { x: number; y: number }[] = [];
+    const cost: Cost = {};
+    const seen = new Set<object>();
+    for (const t of tiles) {
+      const p = this.track.get(t.x, t.y);
+      if (!p || seen.has(p.wear)) continue;
+      seen.add(p.wear);
+      if (p.wear.health >= 1) continue;
+      pieces.push(this.track.anchorOf(t.x, t.y));
+      for (const [k, v] of Object.entries(this.wear.repairCost(p, 1 - p.wear.health, true)))
+        cost[k] = (cost[k] ?? 0) + v;
+    }
+    if (!pieces.length) return { ok: false, cost: {}, pieces, reason: STR.build.repairNothing };
+    if (this.free || !hasPrice(cost)) return { ok: true, cost, pieces };
+    const at = tiles[0];
+    const payer = this.stores.payerAnywhere(cost, at.x, at.y);
+    if (payer) return { ok: true, cost, pieces, payer: payer.key };
+    const miss = this.stores.nearest(at.x, at.y, Infinity)[0]?.missing(cost) ?? cost;
+    const what = Object.entries(miss)
+      .filter(([, v]) => v > 0)
+      .map(([k, v]) => `${v} ${cargoWord(k)}`)
+      .join(', ');
+    return { ok: false, cost, pieces, reason: STR.build.repairNoStore(what) };
+  }
+  /** Mend the pieces on `tiles` at once, paying the price `checkRepair` named. */
+  repairTrack(tiles: { x: number; y: number }[]): boolean {
+    const c = this.checkRepair(tiles);
+    const at = tiles[0];
+    if (!c.ok || !this.pay(c, at.x, at.y, Infinity)) return false;
+    for (const { x, y } of c.pieces) this.wear.restore(x, y, 1 - this.track.get(x, y)!.wear.health);
+    sfx('build.place');
     return true;
   }
   /** Compatibility: lay a Branch Line piece by kind. */
@@ -1213,6 +1374,7 @@ export class Builder {
     );
     b.free = this.free;
     b.groundCheck = this.groundCheck;
+    b.landmarks = this.landmarks;
     b.insideMode = this.insideMode;
     b.stations.push(...this.stations);
     for (const [k, d] of this.decor) b.decor.set(k, d);
@@ -1230,6 +1392,8 @@ export class Builder {
     for (const { x: tx, y: ty } of stationFootprint(defId, x, y, rot)) {
       if (!inBounds(this.map, tx, ty)) return { ok: false, cost: {}, reason: STR.build.offMap };
       if (!this.unlocked(tx, ty)) return { ok: false, cost: {}, reason: STR.build.locked };
+      if (this.landmarks?.occupies(tx, ty))
+        return { ok: false, cost: {}, reason: STR.build.landmark };
       const drilled = this.railsOnly(tx, ty);
       if (drilled) return { ok: false, cost: {}, reason: drilled };
       const bad = unbuildable(terrainAt(this.map, tx, ty));
@@ -1411,6 +1575,7 @@ export class Builder {
     const def = decorDef(defId);
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return STR.build.locked;
+    if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     if (this.decorAt(x, y) || this.buildingAt(x, y)) return STR.build.occupied;
     if (onRails(defId)) {
       if (!this.track.railOn(x, y)) return STR.build.needTrackHere;
@@ -1431,8 +1596,15 @@ export class Builder {
     }
     return null;
   }
-  checkDecor(x: number, y: number, defId: string): PlacementCheck {
-    const reason = this.canPlaceDecor(x, y, defId);
+  /** Why a `facesTrack` decor cannot stand here: no track beside it, or `rot` turned from it. */
+  private facingProblem(x: number, y: number, defId: string, rot?: number): string | null {
+    if (!decorDef(defId).facesTrack) return null;
+    const rots = this.trackFacingRots(x, y);
+    if (!rots.length) return STR.build.needTrack;
+    return rot === undefined || rots.includes(wrapRotation(rot)) ? null : STR.build.facesTrack;
+  }
+  checkDecor(x: number, y: number, defId: string, rot?: number): PlacementCheck {
+    const reason = this.canPlaceDecor(x, y, defId) ?? this.facingProblem(x, y, defId, rot);
     if (reason) return { ok: false, cost: {}, reason };
     return this.affordable(this.priced(decorDef(defId).cost, this.kindMul(defId)), x, y);
   }
@@ -1441,7 +1613,7 @@ export class Builder {
    * roads, free (`connectPlace`).
    */
   placeDecor(x: number, y: number, defId: string, rot: number): Decor | null {
-    const c = this.checkDecor(x, y, defId);
+    const c = this.checkDecor(x, y, defId, rot);
     if (!c.ok || !this.pay(c, x, y)) return null;
     const d = this.addDecor(x, y, defId, rot);
     this.connectPlace(decorPlace(d));
@@ -1474,13 +1646,14 @@ export class Builder {
     sfx('build.remove');
     return true;
   }
-  /** Water towers and coaling stages within their radius mark stations as supplied; towers also boost loading. */
+  /** Water towers, coaling stages and Fuel Pumps within their radius mark stations as supplied; towers also boost loading. */
   refreshStationBoosts() {
     for (const s of this.stations) {
       let boost = 0;
       let count = 0;
       s.waterSupply = false;
-      s.fuelSupply = false;
+      s.coalSupply = false;
+      s.liquidSupply = false;
       for (const d of this.decor.values()) {
         const def = decorDef(d.id);
         if (!def.radius) continue;
@@ -1490,9 +1663,12 @@ export class Builder {
           count++;
         }
         if (def.water) s.waterSupply = true;
-        if (def.fuel) s.fuelSupply = true;
+        if (def.fuel) s.coalSupply = true;
+        if (def.liquidFuel) s.liquidSupply = true;
       }
-      s.loadBoost = 1 + boost;
+      // a restored landmark's boost comes on top of the decor's limit of two
+      s.loadBoost = 1 + boost + (this.landmarks?.boostAt(s) ?? 0);
+      s.visitorsPerDay = this.landmarks?.visitorsAt(s, this.stations) ?? 0;
     }
   }
 
@@ -1516,6 +1692,8 @@ export class Builder {
     for (const t of tiles) {
       if (!inBounds(this.map, t.x, t.y)) return { ok: false, cost: {}, reason: STR.build.offMap };
       if (!this.unlocked(t.x, t.y)) return { ok: false, cost: {}, reason: STR.build.locked };
+      if (this.landmarks?.occupies(t.x, t.y))
+        return { ok: false, cost: {}, reason: STR.build.landmark };
     }
     if (!this.free && def.tier > this.economy.tier)
       return { ok: false, cost: {}, reason: STR.build.tierLocked(def.tier) };
@@ -1756,6 +1934,47 @@ export class Builder {
   dig(tiles: readonly { x: number; y: number }[], floor = 0): boolean {
     const c = this.checkDig(tiles, floor);
     if (!c.ok || !(c.dig.length || c.cut.length || c.portals.length)) return false;
+    return this.carryOut(c);
+  }
+  /**
+   * What a ramp from the room tile `from`, `RAMP_LENGTH` tiles along `dir` and up a floor (`rise`
+   * 1) or down one (-1), would do (`Underground.planRamp`), at the build price, with `checkDig`'s
+   * rules on what is unlocked and what the stock can pay.
+   */
+  checkRamp(from: { x: number; y: number }, dir: Dir, rise: 1 | -1 = 1): DigPlan {
+    const run = Array.from({ length: RAMP_LENGTH }, (_, i) => ({
+      x: from.x + DIR_DX[dir] * i,
+      y: from.y + DIR_DY[dir] * i,
+    }));
+    const plan = this.underground.planRamp(
+      this.map,
+      tileLevels(this.map),
+      run,
+      rise,
+      (x, y) => this.unlocked(x, y) && !this.surfaceTaken(x, y),
+      (x, y) => this.holdsLevel(x, y),
+    );
+    if (!plan.ok) {
+      const [t] = plan.refused;
+      const uncharted = inBounds(this.map, t.x, t.y) && !this.unlocked(t.x, t.y);
+      return uncharted ? { ...plan, reason: STR.build.locked } : plan;
+    }
+    const cost = this.priced(plan.cost, 1),
+      stone = this.free ? 0 : plan.stone;
+    if (hasPrice(cost) && !this.economy.canAfford(cost.money))
+      return { ...plan, ok: false, cost, stone, reason: STR.build.funds };
+    return { ...plan, cost, stone };
+  }
+  /**
+   * Dig a ramp and pay for it, as `dig` does; false, with nothing dug or paid, when `checkRamp`
+   * refuses or every tile of it is dug already.
+   */
+  ramp(from: { x: number; y: number }, dir: Dir, rise: 1 | -1 = 1): boolean {
+    const c = this.checkRamp(from, dir, rise);
+    return c.ok && c.dig.length > 0 && this.carryOut(c);
+  }
+  /** Pay for a dig its check let through and write it, with the ground it raised and its stone. */
+  private carryOut(c: DigPlan): boolean {
     const paid = c.cost.money ?? 0;
     if (paid > 0 && !this.economy.spend(paid)) return false;
     const { map } = this,
@@ -1790,22 +2009,45 @@ export class Builder {
     const back = this.fillRefund(x, y);
     if (back === null) return false;
     const { underground: under } = this,
-      floor = under.floorAt(x, y),
-      portals = under.portalsOf(x, y),
-      tile: FilledTile = { x, y, floor, portals };
-    this.log?.fill(tile, -back);
-    this.setFilled(tile, true);
+      // a ramp goes whole, its own tiles with it; any other tile goes alone
+      ramp = under.rampAt(x, y),
+      tiles = ramp ? ramp.tiles : [{ x, y }];
+    // read every tile before the first goes: a back-fill moves the store
+    const filled = tiles.map((t): FilledTile => ({
+      x: t.x,
+      y: t.y,
+      floor: under.floorAt(t.x, t.y),
+      portals: under.portalsOf(t.x, t.y),
+    }));
+    const each = back / tiles.length;
+    for (const tile of filled) {
+      this.log?.fill(tile, -each);
+      this.setFilled(tile, true);
+    }
     // it comes back as it went: it was never earned
     this.economy.money += back;
     sfx('build.remove');
     return true;
   }
-  /** What a back-fill of (x, y) gives back, in money; null where `fillDug` would do nothing. */
+  /**
+   * What a back-fill of (x, y) gives back, in money; null where `fillDug` would do nothing. A ramp
+   * tile gives back the whole ramp's, and is null while any tile of the ramp has track on it. A
+   * room tile a ramp ends on is null while the ramp stands.
+   */
   fillRefund(x: number, y: number): number | null {
     const { underground: under } = this;
     if ((under.floorAt(x, y) === undefined && !under.isCut(x, y)) || this.track.has(x, y))
       return null;
-    const price = { money: rules.drillCost + rules.portalCost * under.portalsOf(x, y).length };
+    const ramp = under.rampAt(x, y);
+    if (ramp && ramp.tiles.some((t) => this.track.has(t.x, t.y))) return null;
+    // a room a ramp ends on stays while the ramp does: filling it would leave the ramp a stub
+    if (under.rampsEndingAt(x, y).length) return null;
+    const price = {
+      money: (ramp ? ramp.tiles : [{ x, y }]).reduce(
+        (sum, t) => sum + rules.drillCost + rules.portalCost * under.portalsOf(t.x, t.y).length,
+        0,
+      ),
+    };
     return this.priced(price, rules.refundRate).money ?? 0;
   }
   /** Write a dig forward, or back as an undo does. */
@@ -1928,6 +2170,7 @@ export class Builder {
   private roadRules(x: number, y: number, roads = this.roads): string | null {
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return STR.build.locked;
+    if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     if (roads.has(x, y)) return STR.build.roadHere;
     const drilled = this.railsOnly(x, y);
     if (drilled) return drilled;
@@ -2156,11 +2399,12 @@ export class Builder {
 
   /** Lay `piece` with its anchor at (x, y), over what stands there; null lifts what stands there. */
   setTrack(x: number, y: number, piece: PieceSpec | null) {
-    this.trackChanged(
-      piece
-        ? this.track.place(x, y, piece.kind, piece.rot, piece.cls, piece.cls2, piece.form ?? 'turn')
-        : this.track.removeAt(x, y),
-    );
+    const tiles = piece
+      ? this.track.place(x, y, piece.kind, piece.rot, piece.cls, piece.cls2, piece.form ?? 'turn')
+      : this.track.removeAt(x, y);
+    // a piece that comes back as it stood comes back as worn as it was
+    if (piece?.health !== undefined) this.wear.setHealth(x, y, piece.health);
+    this.trackChanged(tiles);
   }
   setSupply(x: number, y: number, kind: SupplyKind | null) {
     if (kind) this.catenary?.set(x, y, kind);
@@ -2228,6 +2472,11 @@ export function stationPlace(s: Station): PlaceAt {
 /** A works or a bridge platform where it stands (a platform has no door: `hasDoors`). */
 export function buildingPlace(b: Building): PlaceAt {
   return { def: buildingDef(b.id), x: b.x, y: b.y, rot: b.rot ?? 0 };
+}
+/** The tile a building's front faces, turned to `rot`: S, W, N or E of it at 0 to 3. */
+export function facedTile(x: number, y: number, rot: number): { x: number; y: number } {
+  const side = rotateDir(Dir.S, wrapRotation(rot));
+  return { x: x + DIR_DX[side], y: y + DIR_DY[side] };
 }
 /** Decor where it stands (only a house or a service stop has a door: `hasDoors`). */
 export function decorPlace(d: Decor): PlaceAt {
