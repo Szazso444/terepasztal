@@ -265,6 +265,7 @@ export const HU: Strings = {
     track: (k: string) => `Sín: ${k}`,
     powered: 'Feszültség alatti sín',
     noTrack: 'Ide nem lehet sínt fektetni',
+    wear: (percent: number, state: string) => `Sín állapota: ${percent}% (${state})`,
     trackCost: (m: number) => `Sínköltség ×${comma(m)}`,
     water: 'Csak híd; a szivattyúk innen merítenek.',
     biome: 'Biom',
@@ -477,6 +478,10 @@ export const HU: Strings = {
       noLine: 'Arra nincs vonal, amivé átalakítható lenne',
       nothing: 'Itt nincs mit átalakítani',
     },
+    repairCost: (cost: string) => `Javítás: ${cost}`,
+    repairIdle: 'Javítás: kattints egy elemre, vagy húzd végig a vonalon',
+    repairNothing: 'Itt nincs mit javítani',
+    repairNoStore: (missing: string) => `Egy raktár sem tart ennyit: ${missing}`,
     bridgeOnWater: 'Híd csak víz fölé kerülhet',
     onRamp: 'Ív, kitérő és keresztezés nem emelkedhet: itt egy megemelt híd felhajtója megy',
     raise: {
@@ -569,6 +574,9 @@ export const HU: Strings = {
         ? 'Bontás: kattints arra, amit építettél · X vagy Esc: vége'
         : `Bontás: kattints arra, amit építettél · a listaár ${percent}%-a visszajár · X vagy Esc: vége`,
     demolishKeys: 'X · Jobb klikk vagy Delete bármelyik eszközzel bont',
+    repair: 'Javítás',
+    repairTip:
+      'Kattints a sínre, vagy húzd végig rajta, és azonnal megjavul. Drágább, mint a karbantartó vonat; a legközelebbi raktár fizet, amelyik tartja az árat, bármilyen messze van.',
     upgrade: 'Fejlesztés',
     downgrade: 'Visszaminősítés',
     upgradeHint:
@@ -794,6 +802,22 @@ export const HU: Strings = {
     contractNoTrain: (n: string) =>
       `„${n}”: egyik vonat sem tudja teljesíteni (rossz kocsik, nincs sín vagy nincs hatótáv)`,
     famine: 'Elfogyott a személyzet élelme',
+    trackWearing: 'Kopik a sín. Javítsd kézzel, vagy küldj karbantartó kocsit a Pályaudvarról.',
+    trackBroken: (x: number, y: number) =>
+      `Tönkrement a sín (${x},${y}), a vonatok nem járhatnak rajta`,
+    trackBrokenMany: (n: number) => `${n} sínelem tönkrement, a vonatok nem járhatnak rajtuk`,
+  },
+  wear: {
+    state: { healthy: 'ép', degraded: 'kopott', unusable: 'tönkrement' },
+    title: 'Tönkrement a sín',
+    what: 'Egy sínszakasz elkopott, és lezárták.',
+    traffic:
+      'A rajta álló vonatok lassan lemennek róla. A többiek másik utat keresnek, vagy az utolsó ép szakaszon várnak a javításig.',
+    help: 'Javítsd kézzel, vagy küldj karbantartó kocsit a Pályaudvarról.',
+    repair: 'Javítás',
+    repairHint: 'Válaszd a Javítás eszközt, és javítsd meg kézzel',
+    depot: 'Pályaudvar',
+    depotHint: 'Nyisd meg a Pályaudvart, és küldj karbantartó kocsit',
   },
   alerts: {
     title: 'Értesítések',
@@ -813,10 +837,12 @@ export const HU: Strings = {
       stuck: 'Elakadt vonat',
       ctfail: 'Nem teljesült szerződés',
       noroute: 'Nincs útvonal',
+      trackbroken: 'Tönkrement a sín',
       full: 'Megtelt a készlet',
       starved: 'Az üzemnek nincs alapanyaga',
       contract: 'Veszélyben egy szerződés',
       jam: 'Torlódik egy csomópont',
+      trackworn: 'Kopik a sín',
       slow: 'Lassan halad egy vonat',
       note: 'Megjegyzés',
       done: 'Teljesült a szerződés',

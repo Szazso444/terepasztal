@@ -27,13 +27,7 @@
     "stump-1.png",
     "stump-2.png"
   ],
-  "checks/review-5.png": [
-    "log-1.png",
-    "log-2.png",
-    "fern-1.png",
-    "fern-2.png",
-    "mushrooms-1.png"
-  ],
+  "checks/review-5.png": ["log-1.png", "log-2.png", "fern-1.png", "fern-2.png", "mushrooms-1.png"],
   "checks/review-6.png": [
     "mushrooms-2.png",
     "heather-1.png",
