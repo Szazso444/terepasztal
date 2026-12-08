@@ -16,10 +16,14 @@ import { storeWith } from '../testing/storeFixtures';
 import { Economy } from '../sim/economy';
 import { rules, DEFAULT_RULES } from '../sim/rules';
 import { STR } from '../strings';
+import { forAll } from '../testing/property';
+import { planLine } from '../world/trackPlanner';
 import { layRun, planRun } from './autoCrossing';
 import {
   TURN_AFTER,
   elbowPath,
+  extendTrail,
+  settleTrail,
   lineTiles,
   rampDir,
   setOffAxis,
@@ -252,5 +256,65 @@ describe('rampDir', () => {
     expect(rampDir(a, { x: 12, y: 12 })).toBe(Dir.E);
     expect(rampDir(a, { x: 8, y: 8 })).toBe(Dir.W);
     expect(rampDir(a, a)).toBeNull();
+  });
+});
+
+describe('the trail of a drag', () => {
+  const adjacent = (p: { x: number; y: number }[]) =>
+    p.every((t, i) => i === 0 || Math.abs(t.x - p[i - 1].x) + Math.abs(t.y - p[i - 1].y) === 1);
+  it('starts on the tile the press was on', () => {
+    expect(extendTrail([], { x: 4, y: 5 })).toEqual([{ x: 4, y: 5 }]);
+  });
+  it('moves by side steps without repeating a tile, whatever the cursor jumped', () => {
+    forAll(
+      (rng) =>
+        Array.from({ length: rng.int(1, 9) }, () => ({ x: rng.int(0, 20), y: rng.int(0, 20) })),
+      (stops) => {
+        let trail = extendTrail([], stops[0]);
+        for (const s of stops) {
+          trail = extendTrail(trail, s);
+          expect(adjacent(trail)).toBe(true);
+          expect(new Set(trail.map((t) => `${t.x},${t.y}`)).size).toBe(trail.length);
+        }
+      },
+    );
+  });
+  it('goes straight on along its heading while the cursor is further that way', () => {
+    const trail = extendTrail(
+      [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+      ],
+      { x: 4, y: 2 },
+    );
+    expect(trail.slice(0, 5).map((t) => t.y)).toEqual([0, 0, 0, 0, 0]);
+    expect(trail[trail.length - 1]).toEqual({ x: 4, y: 2 });
+  });
+  it('does not turn on a first-step wobble, nor on a last leg shorter than TURN_AFTER', () => {
+    const wobble = extendTrail(
+      [
+        { x: 5, y: 5 },
+        { x: 6, y: 5 },
+      ],
+      { x: 6, y: 15 },
+    );
+    expect(wobble[1]).toEqual({ x: 5, y: 6 });
+    const settled = settleTrail(wobble);
+    expect(settled[settled.length - 1]).toEqual({ x: 5, y: 15 });
+    expect(settleTrail(extendTrail([], { x: 1, y: 1 }))).toHaveLength(1);
+  });
+  it('retracts when the cursor steps back onto the trail', () => {
+    const long = extendTrail([{ x: 0, y: 0 }], { x: 5, y: 0 });
+    expect(extendTrail(long, { x: 2, y: 0 })).toEqual(long.slice(0, 3));
+  });
+  it('turns where the cursor turns, into a planned line with one curve', () => {
+    let trail = extendTrail([], { x: 10, y: 10 });
+    trail = extendTrail(trail, { x: 14, y: 10 });
+    trail = extendTrail(trail, { x: 14, y: 14 });
+    for (const cls of ['narrow', 'branch', 'main', 'trunk'] as const) {
+      const plan = planLine(trail, cls);
+      expect(plan.ok).toBe(true);
+      if (plan.ok) expect(plan.pieces.filter((p) => p.kind === 'curve')).toHaveLength(1);
+    }
   });
 });

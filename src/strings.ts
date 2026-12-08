@@ -699,6 +699,17 @@ const EN = {
     runCurves: (n: number) => `+${n} curve${n === 1 ? '' : 's'}`,
     /** while a drag turns: R swaps which leg runs first */
     dragTurn: 'R: turn at the other corner',
+    /** a dragged line: its total, and what to do with it (`BuildController.updateLineDrag`) */
+    lineTotal: (pieces: string, total: string) => `${pieces}: ${total}`,
+    lineEscape: 'Esc: cancel the line',
+    /** why the planner cannot make a line of the path the cursor took (`PlanRefusal`) */
+    lineRefused: {
+      empty: 'No line to lay',
+      notAdjacent: 'The line must run tile to tile',
+      revisit: 'The line may not cross itself',
+      noCurves: 'This track has no curves: lay it straight',
+      tooTight: 'The turn is too tight for this track: run straight a little longer',
+    },
   },
   toolbar: {
     /** the categories of the build bar */

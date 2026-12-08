@@ -1,14 +1,23 @@
 import type { ReclassDir } from '../world/reclass';
 import { ReclassStroke } from './reclassStroke';
 import { layRun, planRun, type RunPlan, type RunStep } from './autoCrossing';
-import { elbowPath, lineTiles, rampDir, setOffAxis, turnPath } from './dragPath';
+import {
+  elbowPath,
+  extendTrail,
+  lineTiles,
+  rampDir,
+  setOffAxis,
+  settleTrail,
+  turnPath,
+} from './dragPath';
+import { planLine } from '../world/trackPlanner';
 import type { Sprite } from 'pixi.js';
 import type { Input } from '../engine/input';
 import { itemKey, footprintOf, isUnitKind, type TrackItem } from '../world/track';
 import type { SupplyKind } from '../sim/catenary';
 import { inBounds } from '../world/tiles';
 import { levelAt } from '../world/elevation';
-import type { Builder, GroundCheck, PlacementCheck } from '../sim/build';
+import type { Builder, GroundCheck, LinePiece, PlacementCheck } from '../sim/build';
 import { onRails } from '../sim/mountainTrack';
 import { MAX_FLOOR, type DigPlan } from '../sim/underground';
 import type { WorldRenderer } from '../render/worldRenderer';
@@ -119,6 +128,8 @@ export class BuildController {
   private dragStart: { x: number; y: number } | null = null;
   /** a straight drag: the axis it set off along, its first leg (R swaps it) */
   private dragAxis: 'x' | 'y' | null = null;
+  /** a straight's line drag: the tiles the cursor has passed since the press (`extendTrail`) */
+  private dragTrail: Tile[] = [];
   private selectSprite: Sprite;
   selected: Station | null = null;
   onSelect: ((s: Station | null) => void) | null = null;
@@ -213,6 +224,7 @@ export class BuildController {
     this.stroke.stop();
     this.reclassLeft.clear();
     this.dragStart = null;
+    this.dragTrail = [];
     this.groundSeen = '';
     this.digSeen = '';
     if (t.kind === 'drill' && this.rampMode) this.setRampMode(false);
@@ -300,7 +312,9 @@ export class BuildController {
     const escape = inp.wasPressed('Escape') && !this.escapeSpent;
     this.escapeSpent = false;
     if (escape) {
-      if (this.tool.kind !== 'none') this.setTool({ kind: 'none' });
+      // a line being dragged is dropped alone: the tool stays in hand
+      if (this.tool.kind === 'track' && this.dragTrail.length && this.dragStart) this.endLineDrag();
+      else if (this.tool.kind !== 'none') this.setTool({ kind: 'none' });
       else this.select(null);
     }
     // track, decor, stations and works turn; anything else keeps its rotation
@@ -440,7 +454,8 @@ export class BuildController {
     const inp = this.input;
     // drag-laying straights
     if (item.kind === 'straight' || item.kind === 'bridge') {
-      if (inp.buttonPressed.has(0) && inMap) {
+      if (item.kind === 'straight' && this.updateLineDrag(t, inMap, item)) return;
+      if (item.kind === 'bridge' && inp.buttonPressed.has(0) && inMap) {
         this.dragStart = { x: t.x, y: t.y };
         this.dragAxis = null;
       }
@@ -531,6 +546,118 @@ export class BuildController {
     ];
     if (item.kind === 'straight' || item.kind === 'bridge') parts.push(STR.build.dragHint);
     return parts.filter(Boolean).join('   ');
+  }
+
+  /**
+   * A straight's drag: the tiles the cursor passes become waypoints (`extendTrail`), `planLine`
+   * makes them a line with the class's curve at each turn, and `checkLine` prices and judges it as
+   * a whole; release lays it in one go (`placeLine`), or nothing. Escape drops it (`update`).
+   * True while a drag is under way or has just ended, so the hover ghost stays out of it.
+   */
+  private updateLineDrag(t: Tile, inMap: boolean, item: TrackItem): boolean {
+    const inp = this.input;
+    if (inp.buttonPressed.has(0) && inMap) {
+      this.dragStart = { x: t.x, y: t.y };
+      this.dragTrail = [{ x: t.x, y: t.y }];
+    }
+    if (!this.dragStart) return false;
+    const released = inp.buttonReleased.has(0);
+    if (!inp.buttons.has(0) && !released) return false;
+    if (inMap) this.dragTrail = extendTrail(this.dragTrail, t);
+    const trail = settleTrail(this.dragTrail);
+    const plan = planLine(trail, item.cls);
+    const pieces: LinePiece[] = plan.ok
+      ? plan.pieces.map((p) => ({
+          kind: 'track',
+          x: p.x,
+          y: p.y,
+          item: { kind: p.kind, cls: p.cls },
+          // a press let go where it started is one piece at the tool's turn
+          rot: trail.length === 1 ? this.rot : p.rot,
+        }))
+      : [];
+    const check = plan.ok ? this.builder.checkLine(pieces) : null;
+    if (released) {
+      this.endLineDrag();
+      if (check?.ok) this.act(() => this.builder.placeLine(pieces));
+      else
+        this.status(
+          check ? (check.reason ?? '') : STR.build.lineRefused[plan.ok ? 'empty' : plan.reason],
+        );
+      return true;
+    }
+    if (this.ghost) this.ghost.visible = false;
+    if (!plan.ok || !check) {
+      // the path the planner refused, shown red where the cursor has been
+      this.showGhosts(
+        trail.map((p, i) => {
+          const n = trail[i + 1] ?? trail[i - 1] ?? p;
+          return { x: p.x, y: p.y, frame: `track/straight_${item.cls}_${n.x !== p.x ? 1 : 0}` };
+        }),
+        false,
+      );
+      this.status(
+        [STR.build.lineRefused[plan.ok ? 'empty' : plan.reason], STR.build.lineEscape].join('   '),
+      );
+      return true;
+    }
+    const cls = item.cls;
+    this.showGhosts(
+      plan.pieces.flatMap((p, i) => {
+        const step = check.steps[i];
+        // a total the stock cannot pay lays nothing: every piece shows it
+        const ok = step.ok && (check.ok || check.at !== undefined);
+        const piece = pieces[i] as Extract<LinePiece, { kind: 'track' }>;
+        const frame = `track/${itemKey(piece.item)}_${piece.rot}`;
+        if (!isUnitKind(p.kind, cls)) return [{ x: p.x, y: p.y, frame, ok }];
+        return footprintOf(p.x, p.y, p.kind, piece.rot, cls).map((f, m) => ({
+          x: f.x,
+          y: f.y,
+          frame: `${frame}_m${m}`,
+          ok,
+        }));
+      }),
+      true,
+    );
+    const curves = plan.pieces.filter((p) => p.kind === 'curve').length;
+    const straights = plan.pieces.length - curves;
+    // the build card reads the line as a run: what it lays, and nothing at all when it is refused
+    if (pieces.length > 1)
+      this.run = {
+        steps: plan.pieces.map((p, i) => ({
+          ...check.steps[i],
+          x: p.x,
+          y: p.y,
+          item: (pieces[i] as Extract<LinePiece, { kind: 'track' }>).item,
+          rot: p.rot,
+          stands: check.steps[i].skip,
+        })),
+        end: check.ok ? pieces.length : (check.at ?? 0),
+        cost: check.cost,
+        crossings: 0,
+        curves,
+        straights,
+        reason: check.ok ? undefined : check.reason,
+      };
+    const what = `${STR.build.runPieces(straights, pieceName('straight'))}${curves ? ` ${STR.build.runCurves(curves)}` : ''}`;
+    this.status(
+      [
+        STR.build.lineTotal(what, fmtCost(check.cost)),
+        check.ok ? '' : (check.reason ?? ''),
+        STR.build.lineEscape,
+      ]
+        .filter(Boolean)
+        .join('   '),
+    );
+    return true;
+  }
+
+  /** Let go of a line drag: its waypoints, its ghosts. */
+  private endLineDrag() {
+    this.dragStart = null;
+    this.dragTrail = [];
+    for (const g of this.lineGhosts) g.destroy();
+    this.lineGhosts = [];
   }
 
   /** Ghost sprites for several tiles at once (wide pieces, drag lines). */
