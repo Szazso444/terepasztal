@@ -484,6 +484,7 @@ export class BuildController {
         for (const g of this.lineGhosts) g.destroy();
         this.lineGhosts = [];
         this.act(() => layRun(this.builder, planRun(this.builder, line, item)));
+        this.status('');
         return;
       }
     } else {
@@ -495,6 +496,8 @@ export class BuildController {
       if (this.ghost) this.ghost.visible = false;
       this.ghostDiamond.visible = false;
       for (const g of this.lineGhosts) g.visible = false;
+      // the pointer left the map: the last tile's status does not stay (#777)
+      this.status('');
       return;
     }
     // a straight over a line across it previews the crossing it would lay there
@@ -582,8 +585,11 @@ export class BuildController {
     const check = plan.ok ? this.builder.checkLine(pieces) : null;
     if (released) {
       this.endLineDrag();
-      if (check?.ok) this.act(() => this.builder.placeLine(pieces));
-      else
+      if (check?.ok) {
+        this.act(() => this.builder.placeLine(pieces));
+        // the drag is over: its price and crossing note go with it (#777)
+        this.status('');
+      } else
         this.status(
           check ? (check.reason ?? '') : STR.build.lineRefused[plan.ok ? 'empty' : plan.reason],
         );
