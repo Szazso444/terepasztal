@@ -2117,8 +2117,13 @@ export class Train {
   ) {
     this.path = path;
     this.shortWay = false;
-    this.pathPts = [];
-    this.pathCum = [];
+    const outPts: { x: number; y: number; seg: PathSegment; factor: number }[] = [];
+    const cum: number[] = [];
+    this.pathPts = outPts;
+    this.pathCum = cum;
+    let n = 0;
+    let lastX = 0;
+    let lastY = 0;
     track.resolveRoutes(path);
     if (headRoute !== undefined && path[0]?.route !== undefined) path[0].route = headRoute;
     for (let s = 0; s < path.length; s++) {
@@ -2137,13 +2142,17 @@ export class Train {
           factor = Math.min(factor, 0.85);
       }
       for (let i = 0; i < upto; i++) {
-        const p = { x: seg.x + pts[i].x, y: seg.y + pts[i].y, seg, factor };
-        const prev = this.pathPts[this.pathPts.length - 1];
-        if (prev && Math.hypot(prev.x - p.x, prev.y - p.y) < 1e-6) continue;
-        this.pathCum.push(
-          prev ? this.pathCum[this.pathCum.length - 1] + Math.hypot(prev.x - p.x, prev.y - p.y) : 0,
-        );
-        this.pathPts.push(p);
+        const px = seg.x + pts[i].x;
+        const py = seg.y + pts[i].y;
+        if (n > 0) {
+          const gap = Math.hypot(lastX - px, lastY - py);
+          if (gap < 1e-6) continue;
+          cum.push(cum[n - 1] + gap);
+        } else cum.push(0);
+        outPts.push({ x: px, y: py, seg, factor });
+        n++;
+        lastX = px;
+        lastY = py;
       }
     }
     // locate head on the first segment
