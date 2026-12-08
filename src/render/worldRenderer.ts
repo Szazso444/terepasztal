@@ -2904,6 +2904,7 @@ export class WorldRenderer {
   /** The floor the glass draws at full strength (the Drill's chosen floor), 0-based. */
   setGlassFloor(floor: number) {
     this.glassFloor = floor;
+    this.portals.glassFloor = floor;
     if (this.glass) this.glass.floor = floor;
   }
   tileAtSurface(x: number, y: number) {
