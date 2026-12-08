@@ -318,6 +318,7 @@ it('SimStep.run: ms per tick against trains and route length', async () => {
       signals: s.signals(),
       meanMs: +mean.toFixed(3),
       p95Ms: +samples[Math.floor(samples.length * 0.95)].toFixed(3),
+      p99Ms: +samples[Math.floor(samples.length * 0.99)].toFixed(3),
       maxMs: +samples[samples.length - 1].toFixed(2),
       perTrainUs: +((mean / Math.max(1, trains)) * 1000).toFixed(1),
       states: JSON.stringify(s.states()),
@@ -325,7 +326,7 @@ it('SimStep.run: ms per tick against trains and route length', async () => {
     rows.push(row);
     // a line per case as it finishes, so a long run shows progress
     console.log(
-      `${row.case}: ${row.meanMs} ms/tick (p95 ${row.p95Ms}, max ${row.maxMs}), ` +
+      `${row.case}: ${row.meanMs} ms/tick (p95 ${row.p95Ms}, p99 ${row.p99Ms}, max ${row.maxMs}), ` +
         `${row.perTrainUs} µs/train`,
     );
   }
