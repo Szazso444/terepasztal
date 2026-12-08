@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-08 (local run, ended 18:58 UTC).
+Last updated: 2026-12-08 (cloud run, ended ~22:50 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-08 21:31 UTC
+none
 
 ## Links
 
@@ -63,6 +63,13 @@ cloud run, started 2026-12-08 21:31 UTC
 
 ## In progress
 
+- **Cloud run 12-08 evening:** merged #780 (wear invariant tests, 67 seeded, no bug found). Opened #781
+  (uiux: #777 status line clears after a drag / off the map; Maintenance Wagon reads Maintenance), green, waits
+  on a render. Merged develop into #663 (no conflicts) and #606 (locomotives/wagons json kept both sides;
+  test fixes; `switch3_maglev` strings, so `scope:cross` added). Both now current with develop.
+- **#779 point 3 (stale triangle while paused):** `Builder.repairTrack` -> `wear.restore` -> `settle` sets
+  `closures` and `flush` bumps `track.version` on an unusable->usable change, and `syncTrackWarnings` runs every
+  frame; by the code it should clear at once. Re-check in the next wear render before changing anything.
 - **Merged 2026-12-08 (local), each render-checked with the serverless driver:** #770 (Ramp hint once),
   #766 (glass follows the Drill's floor), #767 (track drag lays the planned line), #773 (trains follow
   the floors; portal masks shown with a faked `levelAt`, see its comment), #753 (wagon load tilts
@@ -118,8 +125,9 @@ requests).
   `pages/772.html` (#774, events) https://claude.ai/artifact/Da9s9njgaPsReXKELaeguY ·
   `pages/647.html` republished. A page file needs wrapping before publishing: `<!DOCTYPE html>`, charset, viewport, and a `claude:search` meta after the title.
 
-- Pages waiting to be published: none.
-- **Render checks (use the serverless driver):** #663 then the bridge stack up, #606 (merge develop into each first).
+- Pages waiting to be published: `pages/781.html` (#781; its first line links the GitHub file until then).
+- **Render checks (use the serverless driver):** #781 (drag status line, depot wagon line), #663 and #606 (both merged
+  with develop on 12-08 evening; the bridge branches above #663 still need develop merged in, one at a time).
 - **#559's measurement:** run the S3 scene (`tools/perf/`) on the GPU and post max/p99
   `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
 - Scratch of the local run lives in `G:\DEV\wt\supervisor-render` (driver, scripts in `s\`,
