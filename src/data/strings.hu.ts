@@ -794,7 +794,7 @@ export const HU: Strings = {
     contractNoTrain: (n: string) =>
       `„${n}”: egyik vonat sem tudja teljesíteni (rossz kocsik, nincs sín vagy nincs hatótáv)`,
     famine: 'Elfogyott a személyzet élelme',
-    trackWearing: 'Kopik a sín. Javítsd kézzel, vagy küldj karbantartó kocsit a Fűtőházból.',
+    trackWearing: 'Kopik a sín. Javítsd kézzel, vagy küldj karbantartó kocsit a Pályaudvarról.',
     trackBroken: (x: number, y: number) =>
       `Tönkrement a sín (${x},${y}), a vonatok nem járhatnak rajta`,
     trackBrokenMany: (n: number) => `${n} sínelem tönkrement, a vonatok nem járhatnak rajtuk`,
@@ -806,11 +806,11 @@ export const HU: Strings = {
     what: 'Egy sínszakasz elkopott, és lezárták.',
     traffic:
       'A rajta álló vonatok lassan lemennek róla. A többiek másik utat keresnek, vagy az utolsó ép szakaszon várnak a javításig.',
-    help: 'Javítsd kézzel, vagy küldj karbantartó kocsit a Fűtőházból.',
+    help: 'Javítsd kézzel, vagy küldj karbantartó kocsit a Pályaudvarról.',
     repair: 'Javítás',
     repairHint: 'Válaszd a Javítás eszközt, és javítsd meg kézzel',
-    depot: 'Fűtőház',
-    depotHint: 'Nyisd meg a Fűtőházat, és küldj karbantartó kocsit',
+    depot: 'Pályaudvar',
+    depotHint: 'Nyisd meg a Pályaudvart, és küldj karbantartó kocsit',
   },
   alerts: {
     title: 'Értesítések',
