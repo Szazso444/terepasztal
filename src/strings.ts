@@ -1206,7 +1206,8 @@ const EN = {
     editStops: 'Edit stops',
     problem: {
       noFuel: 'Its tanks ran dry on the line.',
-      noPower: 'No power reaches the line under it.',
+      noPower:
+        'No power reaches the line under it. Build a Power Plant and chain Power Line poles to the rails (Tools).',
       noRoute: 'No track leads to the next stop.',
       stranded: 'The track under it is gone. Lay it again and the train runs on.',
       overweight: 'Its load is more than the engines can pull.',
