@@ -260,6 +260,10 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
+- (12-09 cloud) #792: the tunnels 2b spike (a report of every track tile key consumer and the cost of
+  a floor in the key), so 2b can be decided. #793: the train panel's "No power" names the fix (Power
+  Plant, Power Line poles). Both cheap, nothing on screen beyond a text.
+
 - **Chaining a stack costs review.** This run merged eleven pull requests' branches into one
   another so that each held the ones below it. Every merge then went in cleanly, but each pull
   request's diff grew to the whole stack's, which cost them their single-role `scope` and drew
