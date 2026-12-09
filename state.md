@@ -1,10 +1,10 @@
-# Supervisor state
+﻿# Supervisor state
 
 Last updated: 2026-12-09 (cloud run, ended ~14:10 UTC).
 
 ## Lock
 
-none
+local run, started 2026-12-09 16:59 UTC
 
 ## Links
 
@@ -85,7 +85,7 @@ none
   #766 (glass follows the Drill's floor), #767 (track drag lays the planned line), #773 (trains follow
   the floors; portal masks shown with a faked `levelAt`, see its comment), #753 (wagon load tilts
   with its wagon), #647 (track wear, **save v30**), #693 (maintenance trains). Issues closed: #765, #769, #313, #768, #295.
-  The Hungarian wear texts said Fűtőház; fixed to Pályaudvar on the branch before the merge (#705).
+  The Hungarian wear texts said FÅ±tÅ‘hÃ¡z; fixed to PÃ¡lyaudvar on the branch before the merge (#705).
 - **Save versions:** develop is at **v30**; #787 (resource modes) takes **v31**, so events move to v32 (#647: track wear, from 29). The events spec (#774) said
   v30: its save step is now **v31**; renumber in the spec when events code starts.
 - New issues from the checks: #777 (stale "+1 crossing" status line after a drag), #778 (the mine
@@ -119,21 +119,21 @@ that kind (#752 three-way switch, #743 line planner, #753, #754, the tunnel, bri
 track wear and landmark stacks: one page for a stack is enough, linked from each of its pull
 requests).
   **Published 2026-12-07** (first line of each pull request links it):
-  `pages/760.html` https://claude.ai/artifact/8i1cM4spvf3M4pZcHxAtmv ·
-  `pages/761.html` https://claude.ai/artifact/Q5wruHh2XzuoyxyHVZLjGv ·
-  `pages/762.html` https://claude.ai/artifact/2fNMpH4K8itgEezGapP4SW ·
-  `pages/721.html` (tunnels step 2: #721, #725, #728, #731, #733) https://claude.ai/artifact/X4VqCAfZ7GwHSCWbBa7QQJ ·
-  `pages/753.html` https://claude.ai/artifact/8JaQxYWU3ggGcnsYmAqj2X ·
-  `pages/690.html` (fuel #690-#692) https://claude.ai/artifact/5CSyS7edjWur4ornE8N1d1 ·
-  `pages/647.html` (track wear #647, #693) https://claude.ai/artifact/SGCFUE5cdjkKyhK3D8XX5K ·
-  `pages/606.html` (Maglev) https://claude.ai/artifact/VGcL3MaiE43T4F9VgYD3Ky ·
+  `pages/760.html` https://claude.ai/artifact/8i1cM4spvf3M4pZcHxAtmv Â·
+  `pages/761.html` https://claude.ai/artifact/Q5wruHh2XzuoyxyHVZLjGv Â·
+  `pages/762.html` https://claude.ai/artifact/2fNMpH4K8itgEezGapP4SW Â·
+  `pages/721.html` (tunnels step 2: #721, #725, #728, #731, #733) https://claude.ai/artifact/X4VqCAfZ7GwHSCWbBa7QQJ Â·
+  `pages/753.html` https://claude.ai/artifact/8JaQxYWU3ggGcnsYmAqj2X Â·
+  `pages/690.html` (fuel #690-#692) https://claude.ai/artifact/5CSyS7edjWur4ornE8N1d1 Â·
+  `pages/647.html` (track wear #647, #693) https://claude.ai/artifact/SGCFUE5cdjkKyhK3D8XX5K Â·
+  `pages/606.html` (Maglev) https://claude.ai/artifact/VGcL3MaiE43T4F9VgYD3Ky Â·
   bridges #663-#681 link the older review page https://claude.ai/artifact/TvgwxsHMvu3hH826NLsQ46.
   Still without a page: #743 (line planner, merged), the landmark stack (merged).
 
-  **Published 2026-12-08:** `pages/766.html` https://claude.ai/artifact/Y8FiA3vYHjEu5GwdGr9y9r ·
-  `pages/767.html` https://claude.ai/artifact/HLCwVgSdrgdZHAa8yD9Nnc ·
-  `pages/768.html` (#773) https://claude.ai/artifact/75USEzUovEoH93hcqptLvW ·
-  `pages/772.html` (#774, events) https://claude.ai/artifact/Da9s9njgaPsReXKELaeguY ·
+  **Published 2026-12-08:** `pages/766.html` https://claude.ai/artifact/Y8FiA3vYHjEu5GwdGr9y9r Â·
+  `pages/767.html` https://claude.ai/artifact/HLCwVgSdrgdZHAa8yD9Nnc Â·
+  `pages/768.html` (#773) https://claude.ai/artifact/75USEzUovEoH93hcqptLvW Â·
+  `pages/772.html` (#774, events) https://claude.ai/artifact/Da9s9njgaPsReXKELaeguY Â·
   `pages/647.html` republished. A page file needs wrapping before publishing: `<!DOCTYPE html>`, charset, viewport, and a `claude:search` meta after the title.
 
 - Pages waiting to be published: `pages/781.html` (#781), `pages/782.html` (one page for #784, #786, #788, #790),
@@ -209,7 +209,7 @@ requests).
 - 2026-11-30: weather and the nature set reach the game: trees sway, rain slants with the wind
   and leaves puddles, desert wind, storm, valley mist and rain rings on the water, and a nature
   set that grows by climate.
-- 2026-11-25: Hungarian names the Depot PÃ¡lyaudvar and the Narrow Depot Keskeny pÃ¡lyaudvar
+- 2026-11-25: Hungarian names the Depot PÃƒÂ¡lyaudvar and the Narrow Depot Keskeny pÃƒÂ¡lyaudvar
   (#705).
 - 2026-11-25: AGENTS.md now says the game is English and Hungarian, with no gacha (#629).
 
@@ -228,7 +228,7 @@ requests).
 - Resource modes (#306): all 17 tasks built on `gameplay/306-resource-modes`; the branch is
   still not on GitHub. Pushing it needs the worktree that holds it (`G:\DEV\wt\stores`), which
   this run did not reach.
-- Map view (TÃ©rkÃ©p): design approved, spec on the local branch `rendering/terkep-spec`.
+- Map view (TÃƒÂ©rkÃƒÂ©p): design approved, spec on the local branch `rendering/terkep-spec`.
 - UI redesign: open #629 gate label, Codex assets.
 - Loco sprites: 7 locos pending; the downloaded 3D models have leftovers.
 - Events: design spec #774 (12-08), questions on its page. Ideas with no spec yet: maintenance trains beyond #693.
