@@ -942,10 +942,13 @@ function load(kind: string, f: Frame, s = 1) {
     [170, 170, 170],
   ];
   switch (kind) {
-    case 'heap':
-      f.prism({ l: 0, len: 0.76 * s, wid: 0.2, h: 3, z0: 15, top: grey, side: grey, seed: 51 });
-      f.prism({ l: 0, len: 0.5 * s, wid: 0.12, h: 3, z0: 18, top: grey, side: grey, seed: 52 });
+    case 'heap': {
+      // a narrow heap is the mine tub's: its rim is lower than a standard hopper's
+      const z = f.narrow ? 3 : 15;
+      f.prism({ l: 0, len: 0.76 * s, wid: 0.2, h: 3, z0: z, top: grey, side: grey, seed: 51 });
+      f.prism({ l: 0, len: 0.5 * s, wid: 0.12, h: 3, z0: z + 3, top: grey, side: grey, seed: 52 });
       break;
+    }
     case 'crates':
       for (const l of [-0.28, 0, 0.28])
         f.prism({
