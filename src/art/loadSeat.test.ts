@@ -7,9 +7,9 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FrameDef } from '../engine/atlas';
-import { DRAWN_FACINGS } from '../sim/body';
+import { DRAWN_FACINGS, SIZE_LEN } from '../sim/body';
 import { loadFrame } from './frames';
-import { generateWagonAtlas } from './rolling';
+import { generateWagonAtlas, heapFootprint, hopperFootprint } from './rolling';
 
 class FakeImageData {
   readonly data: Uint8ClampedArray;
@@ -49,6 +49,20 @@ beforeAll(async () => {
     vi.unstubAllGlobals();
   }
 }, 60_000);
+
+describe('a narrow heap fits the tub', () => {
+  it('its footprint is inside the tub body, rim visible all round', () => {
+    const heap = heapFootprint(true, 0.6);
+    const body = hopperFootprint(SIZE_LEN.tiny);
+    expect(heap.len).toBeGreaterThan(0);
+    expect(heap.len).toBeLessThan(body.len);
+    expect(heap.wid).toBeLessThan(body.wid);
+  });
+
+  it('the regular heap is unchanged', () => {
+    expect(heapFootprint(false)).toEqual({ len: 0.76, wid: 0.2 });
+  });
+});
 
 describe('a load sits in its wagon', () => {
   const facings = [...DRAWN_FACINGS].sort((a, b) => a - b);
