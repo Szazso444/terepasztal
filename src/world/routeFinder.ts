@@ -109,9 +109,11 @@ export function findRoute(a: PlanTile, b: PlanTile, world: RouteWorld): PlanTile
     R = need + 1,
     S = n + 1,
     per = 4 * R * S;
-  const total = bw * bh * per;
-  const cost = new Float32Array(total).fill(Infinity);
-  const from = new Int32Array(total).fill(-1);
+  // sparse: a search opens a few thousand states of a box that may hold tens of millions, and it
+  // runs on each tile the cursor crosses, so nothing is allocated per state of the box
+  const cost = new Map<number, number>();
+  const from = new Map<number, number>();
+  const closed = new Set<number>();
   const groundAt = new Map<number, RouteGround>();
   const ground = (x: number, y: number, axis: 0 | 1) => {
     const k = ((y - y0) * bw + (x - x0)) * 2 + axis;
@@ -122,6 +124,9 @@ export function findRoute(a: PlanTile, b: PlanTile, world: RouteWorld): PlanTile
     }
     return g;
   };
+  // a plain flood over the tiles first: an end walled off from the start (a ring of rock, land
+  // not owned) is answered at once instead of by opening every state the search may
+  if (!reachable(a, b, x0, y0, bw, bh, ground)) return null;
   const enc = (x: number, y: number, d: number, run: number, land: number) =>
     (((y - y0) * bw + (x - x0)) * 4 + d) * R * S + run * S + land;
   const est = (x: number, y: number) => Math.abs(x - b.x) + Math.abs(y - b.y);
@@ -136,9 +141,9 @@ export function findRoute(a: PlanTile, b: PlanTile, world: RouteWorld): PlanTile
     prev: number,
   ) => {
     const s = enc(x, y, d, run, land);
-    if (g >= cost[s]) return;
-    cost[s] = g;
-    from[s] = prev;
+    if (g >= (cost.get(s) ?? Infinity)) return;
+    cost.set(s, g);
+    from.set(s, prev);
     heap.push(s, g + est(x, y));
   };
   const step = (
@@ -176,6 +181,9 @@ export function findRoute(a: PlanTile, b: PlanTile, world: RouteWorld): PlanTile
   let opened = 0;
   while (heap.size > 0) {
     const s = heap.pop();
+    // a state pushed again at a lower cost leaves its older entry behind: expand it once
+    if (closed.has(s)) continue;
+    closed.add(s);
     if (++opened > ROUTE_MAX_NODES) return null;
     const land = s % S,
       run = Math.floor(s / S) % R,
@@ -183,12 +191,12 @@ export function findRoute(a: PlanTile, b: PlanTile, world: RouteWorld): PlanTile
       tile = Math.floor(s / per),
       x = x0 + (tile % bw),
       y = y0 + Math.floor(tile / bw);
-    const g = cost[s];
+    const g = cost.get(s)!;
     if (x === b.x && y === b.y) {
       // the last curve's run-out ends before the route does, and the route ends on land
       if (run < side || land === 0 || (world.arrive && !world.arrive(d))) continue;
       const path: PlanTile[] = [];
-      for (let at = s; at >= 0; at = from[at]) {
+      for (let at = s; at >= 0; at = from.get(at) ?? -1) {
         const t = Math.floor(at / per);
         path.push({ x: x0 + (t % bw), y: y0 + Math.floor(t / bw) });
       }
@@ -200,4 +208,38 @@ export function findRoute(a: PlanTile, b: PlanTile, world: RouteWorld): PlanTile
     for (const t of [(d + 1) % 4, (d + 3) % 4]) step(x, y, t, 0, land, g + TURN_COST, s);
   }
   return null;
+}
+
+/**
+ * Whether `b` can be reached from `a` inside the box through tiles that are ground along the axis
+ * of the step, with no heading, run or curve rule: true for every route `findRoute` can find.
+ */
+function reachable(
+  a: PlanTile,
+  b: PlanTile,
+  x0: number,
+  y0: number,
+  bw: number,
+  bh: number,
+  ground: (x: number, y: number, axis: 0 | 1) => RouteGround,
+): boolean {
+  const seen = new Uint8Array(bw * bh);
+  const queue = [(a.y - y0) * bw + (a.x - x0)];
+  seen[queue[0]] = 1;
+  for (let q = 0; q < queue.length; q++) {
+    const t = queue[q],
+      x = x0 + (t % bw),
+      y = y0 + Math.floor(t / bw);
+    if (x === b.x && y === b.y) return true;
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DIR_DX[d],
+        ny = y + DIR_DY[d];
+      if (nx < x0 || ny < y0 || nx >= x0 + bw || ny >= y0 + bh) continue;
+      const i = (ny - y0) * bw + (nx - x0);
+      if (seen[i] || !ground(nx, ny, DIR_DX[d] !== 0 ? 1 : 0)) continue;
+      seen[i] = 1;
+      queue.push(i);
+    }
+  }
+  return false;
 }

@@ -112,3 +112,24 @@ describe('a route with two clicks', () => {
     },
   );
 });
+
+describe('an end the start cannot reach', () => {
+  it('is answered without asking the ground beyond the start side of the wall', () => {
+    // a ring of rock round the end on a big open map: the tile flood stops at the ring, so the
+    // search never opens the states of the whole box
+    const size = 256;
+    let asked = 0;
+    const w: RouteWorld = {
+      w: size,
+      h: size,
+      n: 2,
+      ground: (x, y): RouteGround => {
+        asked++;
+        return Math.max(Math.abs(x - 200), Math.abs(y - 200)) === 5 ? null : 'land';
+      },
+    };
+    expect(findRoute({ x: 10, y: 10 }, { x: 200, y: 200 }, w)).toBeNull();
+    // the box holds about 50,000 tiles, asked along two axes at most
+    expect(asked).toBeLessThan(2 * size * size);
+  });
+});
