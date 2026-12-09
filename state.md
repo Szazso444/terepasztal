@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-08 (cloud run, ended ~22:50 UTC).
+Last updated: 2026-12-09 (cloud run, ended ~14:10 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-09 13:31 UTC
+none
 
 ## Links
 
@@ -63,6 +63,17 @@ cloud run, started 2026-12-09 13:31 UTC
 
 ## In progress
 
+- **Cloud run 12-09:** six pull requests from an overnight session (the author's 12-08 playtest, issues #782,
+  #783, #785, #789, and #306) were waiting: #784, #786, #787, #788, #790. Added `scope:cross` to #786, #787,
+  #788, #790. **Merged #786** (start stopped, nine start chunks, Diesel land goal 17; issue #782 closed).
+  #784 (Water Tower and Coaling Stage at half size): fixed two renderer tests that expected scale 1; green,
+  waits on a render. #790 (two-click route): QA found a hover costing ~150 ms over a walled-off end; fixed
+  (tile flood first, sparse state maps: ~14 ms); low findings left: the preview's cache key ignores money and
+  stock (stale price until the cursor moves), a refused piece's retry may not give the cheapest legal route.
+  Waits on a render. #788 (track shows through hills): waits on a render. #787 (resource modes, **save v31**):
+  QA approve, comment nit fixed; needs `gate:approved` (`vitest.config.ts` gets a `setupFiles`) and a render.
+  Opened #791 (Art, #778: the mine tub's heap now starts at z0 3 for narrow heaps; test `loadSeat.test.ts`),
+  waits on a render.
 - **Cloud run 12-08 evening:** merged #780 (wear invariant tests, 67 seeded, no bug found). Opened #781
   (uiux: #777 status line clears after a drag / off the map; Maintenance Wagon reads Maintenance), green, waits
   on a render. Merged develop into #663 (no conflicts) and #606 (locomotives/wagons json kept both sides;
@@ -75,7 +86,7 @@ cloud run, started 2026-12-09 13:31 UTC
   the floors; portal masks shown with a faked `levelAt`, see its comment), #753 (wagon load tilts
   with its wagon), #647 (track wear, **save v30**), #693 (maintenance trains). Issues closed: #765, #769, #313, #768, #295.
   The Hungarian wear texts said Fűtőház; fixed to Pályaudvar on the branch before the merge (#705).
-- **Save versions:** develop is at **v30** (#647: track wear, from 29). The events spec (#774) said
+- **Save versions:** develop is at **v30**; #787 (resource modes) takes **v31**, so events move to v32 (#647: track wear, from 29). The events spec (#774) said
   v30: its save step is now **v31**; renumber in the spec when events code starts.
 - New issues from the checks: #777 (stale "+1 crossing" status line after a drag), #778 (the mine
   tub's coal heap floats above the tub on develop too: its load frame or anchor, Art), #779 (wear:
@@ -125,8 +136,11 @@ requests).
   `pages/772.html` (#774, events) https://claude.ai/artifact/Da9s9njgaPsReXKELaeguY ·
   `pages/647.html` republished. A page file needs wrapping before publishing: `<!DOCTYPE html>`, charset, viewport, and a `claude:search` meta after the title.
 
-- Pages waiting to be published: `pages/781.html` (#781; its first line links the GitHub file until then).
-- **Render checks (use the serverless driver):** #781 (drag status line, depot wagon line), #663 and #606 (both merged
+- Pages waiting to be published: `pages/781.html` (#781), `pages/782.html` (one page for #784, #786, #788, #790),
+  `pages/787.html` (#787), `pages/778.html` (#791). Each pull request's first line links the GitHub file until then.
+- **Render checks (use the serverless driver):** #784 (tower and coaling stage size), #788 (track through trees and
+  hills), #790 (two-click route, a bridge over water, Esc), #791 (tub heap), #787 (the picker, after its gate label),
+  #781 (drag status line, depot wagon line), #663 and #606 (both merged
   with develop on 12-08 evening; the bridge branches above #663 still need develop merged in, one at a time).
 - **#559's measurement:** run the S3 scene (`tools/perf/`) on the GPU and post max/p99
   `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
@@ -140,9 +154,14 @@ requests).
   #707, go back to waiting for the preview permission.
 - Force-pushing and adding `gate:approved` are refused on the local machine; nothing is asked.
 - Cloud runs cannot re-run a failed workflow (403); merging develop into the branch re-runs CI.
-- Gate labels: none waiting.
+- Gate labels: **#787** (resource modes) changes `vitest.config.ts` (a `setupFiles` so old tests run on Hard's
+  rules): ordinary config, but `gate:approved` is refused on the local machine too, so it is the author's.
 
 ## Direction questions
+
+- (12-09, on `pages/782.html`) "Four times smaller" Water Tower: chosen half height and width (0.5), not 0.25.
+  Two-click route: one click no longer lays a straight; chosen: keep it. Diesel land goal: chosen 17 (same
+  purchases as before) rather than 9.
 
 - (All of these were asked in the 12-08 summary.) Wear: should the first degraded piece toast? Chosen: no, alert icon and pin only (#779).
 - Events (#774): nine questions on `pages/772.html`; chosen: the spec's recommendations. Train window lights off the chosen floor (#773): chosen: not dimmed.
@@ -165,6 +184,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-09: a game starts stopped and on nine chunks (#786); Diesel's land goal is 17 owned chunks. No save change.
 - (Everything up to 2026-12-08 evening was in the 12-08 summary: track wear and maintenance trains
   with save v30, the track drag on the planner, glass and trains per Drill floor, loads tilting, the events spec.)
   game (#709 -> #718, save **v28**): twelve landmarks placed in newly generated chunks, with a
