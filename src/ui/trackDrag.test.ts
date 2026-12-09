@@ -313,3 +313,59 @@ describe('a route with two clicks', () => {
     expect(h.track.pieces.size).toBe(0);
   });
 });
+
+describe('what the route tells while it is planned', () => {
+  const notes = (h: ReturnType<typeof harness>) => {
+    const seen: { text: string | null; bad: boolean }[] = [];
+    h.b.onNote = (text, bad) => seen.push({ text, bad });
+    return seen;
+  };
+  it('the price stands beside the cursor, and goes when the route is laid', () => {
+    const h = harness();
+    const seen = notes(h);
+    h.click({ x: 4, y: 6 });
+    h.frame({ x: 10, y: 6 });
+    const last = seen[seen.length - 1];
+    expect(last.bad).toBe(false);
+    expect(last.text).toMatch(/\d/);
+    h.click({ x: 10, y: 6 });
+    h.frame({ x: 20, y: 20 });
+    expect(seen[seen.length - 1].text).toBeNull();
+  });
+  it('where no route leads the note says so, in the refusal colour', () => {
+    const h = harness();
+    const seen = notes(h);
+    h.click({ x: 4, y: 6 });
+    h.frame({ x: 50, y: 50 });
+    expect(seen[seen.length - 1]).toEqual({ text: STR.build.routeNone, bad: true });
+  });
+  it('a dragged line shows its price beside the cursor too', () => {
+    const h = harness();
+    const seen = notes(h);
+    h.frame({ x: 5, y: 5 }, { press: true });
+    h.frame({ x: 9, y: 5 });
+    expect(seen[seen.length - 1].bad).toBe(false);
+    expect(seen[seen.length - 1].text).toMatch(/\d/);
+  });
+  it('a route from the end of a line carries that line on, whatever line is in hand', () => {
+    const h = harness();
+    h.b.setTool({ kind: 'track', item: { kind: 'straight', cls: 'main' } });
+    h.click({ x: 4, y: 6 });
+    h.click({ x: 8, y: 6 });
+    expect(h.track.get(8, 6)?.cls).toBe('main');
+    h.b.setTool({ kind: 'track', item: { kind: 'straight', cls: 'branch' } });
+    h.click({ x: 8, y: 6 });
+    h.click({ x: 12, y: 6 });
+    for (let x = 9; x <= 12; x++) expect(h.track.get(x, 6)?.cls, `x ${x}`).toBe('main');
+  });
+  it('rail over water is shown in the bridge colour', () => {
+    const h = harness();
+    for (let y = 0; y < 32; y++) h.ground(10, y, Terrain.Water);
+    h.click({ x: 6, y: 6 });
+    h.frame({ x: 14, y: 6 });
+    const ghosts = (h.b as unknown as { lineGhosts: Sprite[] }).lineGhosts.filter((g) => g.visible);
+    const wet = ghosts.filter((g) => g.position.x === 10);
+    expect(wet).toHaveLength(1);
+    expect(ghosts.some((g) => g.tint !== wet[0].tint)).toBe(true);
+  });
+});

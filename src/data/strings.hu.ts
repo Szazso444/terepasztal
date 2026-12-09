@@ -548,6 +548,7 @@ export const HU: Strings = {
     routeNone: 'Oda nem vezet útvonal',
     routeNoTunnel: 'Ott a talaj mozgatása nélkül nincs alagút: használd a Fúrót',
     routeTunnels: (n: number) => `+${n} alagútcsempe`,
+    routeClimbs: (n: number) => `${n} lejtőn`,
     routeTunnelFailed: 'Az alagút elkészült, de a sínt nem lehetett lefektetni benne',
     routeBridges: (n: number) => `+${n} hídcsempe`,
     lineRefused: {
