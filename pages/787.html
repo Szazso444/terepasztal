@@ -1,0 +1,72 @@
+<title>Nehézségi szintek</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column like a dispatcher's day sheet; questions first, then what moved. */
+:root {
+  --bg: #f6f7f4; --panel: #ffffff; --fg: #1d2420; --muted: #5d6963; --line: #d9ded8;
+  --signal: #1f6f4a; --signal-soft: #e3f0e8; --ask: #a35a00; --ask-soft: #fbefdc;
+  --display: "Space Grotesk", "Segoe UI", sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body);
+  padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+h1 { font: 600 1.9rem/1.15 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 1.15rem/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
+.stamp { font: 500 0.8rem var(--mono); color: var(--muted); letter-spacing: 0.02em; }
+.lead { margin: 0; color: var(--muted); }
+section { display: flex; flex-direction: column; }
+ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 6px; }
+p { margin: 0; }
+a { color: var(--signal); }
+.ask { background: var(--ask-soft); border-left: 3px solid var(--ask); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.ask + .ask { margin-top: 10px; }
+.ask .pick { color: var(--muted); font-size: 0.92rem; }
+.big { background: var(--panel); border: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.big + .big { margin-top: 10px; }
+.pr { font: 500 0.85rem var(--mono); white-space: nowrap; }
+.empty { color: var(--muted); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.shots img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.shots figcaption { font-size: 0.85rem; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
+</style>
+<main>
+  <header>
+    <span class="stamp">2026-12-09 · felhő futás · PR #787</span>
+    <h1>Nehézségi szintek</h1>
+    <p class="lead">Új játék indításakor választasz: Könnyű, Normál (ajánlott) vagy Nehéz. A választás a mentéssel marad.</p>
+  </header>
+  <section>
+    <h2>Mi változik a játékosnak</h2>
+    <ul>
+      <li><b>Könnyű:</b> egyetlen közös készlet, nincsenek raktárak, egyszerű termelési láncok.</li>
+      <li><b>Normál:</b> az áru a raktárban vár, amíg egy vonat el nem viszi egy pályaudvarra; ami a pályaudvaron van, az bárhol elkölthető. A városok és üzemek, ami hiányzik, először a készletből, aztán a piacról veszik.</li>
+      <li><b>Nehéz:</b> az anyagot el kell szállítani: az építési területet egy közeli raktár látja el.</li>
+      <li><b>Pénz minden szinten:</b> piaci vásárlás áruként kapcsolható automatikus vétellel, figyelmeztetés kevés pénznél, csőd 0-nál.</li>
+      <li>A szünet menü kiírja, milyen nehézségen megy a játék.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Mit döntöttem</h2>
+    <ul>
+      <li>A mentés v31 lesz; egy régi játék Normál lesz, és megtartja a termelési láncát (ezt ellenőriztem: a lánc külön töltődik be).</li>
+      <li>Az átnézés nem talált hibát; egy elavult megjegyzést javítottam.</li>
+      <li>A teszt-beállítás (<code>vitest.config.ts</code>) változik: a régi tesztek a Nehéz szint szabályait kapják. Ez kapus fájl, ezért a helyi futás teszi rá a <code>gate:approved</code> címkét.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Neked szóló kérdés</h2>
+    <div class="ask"><p><b>A Nehéz szint építési területeinek oldala még válaszra vár:</b> <a href="https://claude.ai/artifact/V1yg5bn6TabTcsNV57RXKf">a terv oldala</a>.</p><p class="pick">Addig: ahogy a terv ajánlja.</p></div>
+  </section>
+  <footer>Mentésformátum: v31. Az események terve (#774) is v31-et írt; az a következő szám lesz.</footer>
+</main>
