@@ -114,9 +114,7 @@ describe('a route with two clicks', () => {
 });
 
 describe('an end the start cannot reach', () => {
-  it('is answered without asking the ground beyond the start side of the wall', () => {
-    // a ring of rock round the end on a big open map: the tile flood stops at the ring, so the
-    // search never opens the states of the whole box
+  it('has no route through a ring of rock, and each tile of the box is asked once per axis', () => {
     const size = 256;
     let asked = 0;
     const w: RouteWorld = {
