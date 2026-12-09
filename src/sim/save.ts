@@ -137,7 +137,7 @@ export interface SaveParts {
   houses: HousesJSON;
   /** v9: production-chain mode the game was started with */
   supply: SupplyMode;
-  /** v24: difficulty the game was started with; its `supply` follows from it */
+  /** v31: difficulty the game was started with; its `supply` follows from it */
   mode: GameMode;
   /**
    * The walkers' random stream (no format version of its own): a file without it seeds them from
