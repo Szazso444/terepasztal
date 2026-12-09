@@ -153,6 +153,21 @@ describe('the run being dragged', () => {
     b.update(false);
     expect(b.run).toBeNull();
   });
+
+  it('clears the status line when the pointer goes over a panel (#777)', () => {
+    const { b, at, buttons, buttonPressed } = dragging();
+    const seen: string[] = [];
+    b.onStatus = (s) => seen.push(s);
+    buttons.add(0);
+    buttonPressed.add(0);
+    b.update(true);
+    buttonPressed.clear();
+    at.x = 5;
+    b.update(true);
+    expect(seen.at(-1)).not.toBe('');
+    b.update(false);
+    expect(seen.at(-1)).toBe('');
+  });
 });
 
 describe('the Raise and Lower tools', () => {

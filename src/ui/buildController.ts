@@ -352,6 +352,8 @@ export class BuildController {
       // the marks go with `clearGhostVisibility`; the Drill's preview stands in the glass
       if (this.digSeen) this.endDigLook();
       this.clearGhostVisibility(false);
+      // the track tool's note describes the tile under the pointer: over a panel it goes (#777)
+      if (this.tool.kind === 'track') this.status('');
       return;
     }
     this.clearGhostVisibility(true);
@@ -615,8 +617,11 @@ export class BuildController {
         }
         const route = planRoute(this.builder, this.routeStart, trail[0], item.cls, this.rot);
         this.endRoute();
-        if (route?.check.ok) this.act(() => this.builder.placeLine(route.pieces));
-        else this.status(route ? (route.check.reason ?? '') : STR.build.routeNone);
+        if (route?.check.ok) {
+          this.act(() => this.builder.placeLine(route.pieces));
+          // the route is laid: its price and crossing note go with it (#777)
+          this.status('');
+        } else this.status(route ? (route.check.reason ?? '') : STR.build.routeNone);
         return true;
       }
       if (this.routeStart) {
