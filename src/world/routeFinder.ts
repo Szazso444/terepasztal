@@ -16,9 +16,11 @@ import { DIR_DX, DIR_DY } from '../engine/iso';
 import type { PlanTile } from './trackPlanner';
 
 /** What a tile is to a route heading along `axis`: plain ground, water to bridge, or no way. */
-export type RouteGround = 'land' | 'water' | null;
+export type RouteGround = 'land' | 'water' | 'tunnel' | null;
 
 export const WATER_COST = 10;
+/** A tile dug through a hill: dearer than a bridge tile is not, cheaper than a long way round. */
+export const TUNNEL_COST = 8;
 export const TURN_COST = 4;
 /** How far past the box around the two ends the search may wander, in tiles. */
 export const ROUTE_MARGIN = 16;
@@ -153,17 +155,21 @@ export function findRoute(a: PlanTile, b: PlanTile, world: RouteWorld): PlanTile
     const nx = x + DIR_DX[d],
       ny = y + DIR_DY[d];
     if (nx < x0 || ny < y0 || nx > x1 || ny > y1) return;
-    const to = ground(nx, ny, DIR_DX[d] !== 0 ? 1 : 0);
+    const axis = DIR_DX[d] !== 0 ? 1 : 0;
+    const to = ground(nx, ny, axis);
     if (!to) return;
-    // a curve's run-out lies on land: no water until it is past
-    if (to === 'water' && run < side) return;
+    const from = land > 0 ? 'land' : ground(x, y, axis);
+    // a curve's run-out lies on open land: no water and no tunnel until it is past
+    if (to !== 'land' && run < side) return;
+    // a bridge does not run into a hill, nor a tunnel out onto water: land lies between them
+    if (to !== 'land' && from !== 'land' && from !== to) return;
     open(
       nx,
       ny,
       d,
       Math.min(R - 1, run + 1),
-      to === 'water' ? 0 : Math.min(S - 1, land + 1),
-      g + (to === 'water' ? WATER_COST : 1),
+      to === 'land' ? Math.min(S - 1, land + 1) : 0,
+      g + (to === 'water' ? WATER_COST : to === 'tunnel' ? TUNNEL_COST : 1),
       s,
     );
   };

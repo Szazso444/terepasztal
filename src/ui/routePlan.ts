@@ -6,7 +6,9 @@
  * does a dragged line, so a route is laid whole or not at all.
  */
 import { Dir, DIR_DX, DIR_DY } from '../engine/iso';
+import type { Cost } from '../data/content';
 import type { Builder, LineCheck, LinePiece } from '../sim/build';
+import { STR } from '../strings';
 import { findRoute } from '../world/routeFinder';
 import { CLASS_N, LINES, footprintOf, isUnitKind, type TrackClass } from '../world/track';
 import { planLine } from '../world/trackPlanner';
@@ -24,7 +26,43 @@ export interface RoutePlan {
   check: LineCheck;
   /** platforms among the pieces */
   bridges: number;
+  /**
+   * The tunnels the route digs by itself, each a straight run through ground the rail cannot
+   * climb, with the rail that goes on its tiles once they are dug. They are not among `pieces`:
+   * the Drill's dig is a work of its own, done before the rail (`layRoute`).
+   */
+  tunnels: { tiles: Tile[]; rail: Extract<LinePiece, { kind: 'track' }>[] }[];
 }
+
+/**
+ * Lay a route `planRoute` let through: its tunnels are dug first, then the line on open ground
+ * goes down whole, then the rail inside. 'none' when nothing was done; 'noRail' when a tunnel was
+ * dug and its rail refused after all, which leaves the tunnel standing for the Track tool.
+ */
+export function layRoute(builder: Builder, route: RoutePlan): 'laid' | 'none' | 'noRail' {
+  if (!route.check.ok) return 'none';
+  let dug = false;
+  for (const t of route.tunnels) {
+    if (!builder.dig(t.tiles, 0)) return dug ? 'noRail' : 'none';
+    dug = true;
+  }
+  if (route.pieces.length && !builder.placeLine(route.pieces)) return dug ? 'noRail' : 'none';
+  const was = builder.insideMode;
+  let whole = true;
+  try {
+    for (const t of route.tunnels)
+      for (const p of t.rail) {
+        // under cover the rail is the Drill's; in the cutting at the foot it is open-air rail
+        builder.insideMode = builder.underground.isDug(p.x, p.y);
+        if (!builder.placeLine([p])) whole = false;
+      }
+  } finally {
+    builder.insideMode = was;
+  }
+  return whole ? 'laid' : 'noRail';
+}
+
+type TunnelCheck = ReturnType<Builder['checkRouteTunnel']>;
 
 /** How many routes are tried when the rules refuse a piece of one. */
 const TRIES = 6;
@@ -68,9 +106,14 @@ export function planRoute(
     to = openSides(builder, b);
   if (at(a, b.x, b.y) && from) return null;
   const blocked = new Set<number>(),
-    noTurn = new Set<number>();
+    noTurn = new Set<number>(),
+    noTunnel = new Set<number>();
+  const groundOf = (x: number, y: number, axis: 0 | 1) => {
+    const g = builder.routeGround(x, y, cls, axis);
+    return g === 'tunnel' && noTunnel.has(y * w + x) ? null : g;
+  };
   let last: RoutePlan | null = null;
-  for (let attempt = 0; attempt < TRIES; attempt++) {
+  search: for (let attempt = 0; attempt < TRIES; attempt++) {
     const path = findRoute(a, b, {
       w,
       h,
@@ -79,7 +122,7 @@ export function planRoute(
       ground: (x, y, axis) => {
         if (blocked.has(y * w + x)) return null;
         if ((from && at(a, x, y)) || (to && at(b, x, y))) return 'land';
-        return builder.routeGround(x, y, cls, axis);
+        return groundOf(x, y, axis);
       },
       noTurn: (x, y) => noTurn.has(y * w + x),
       leave: from ? (d) => from.has(d) : undefined,
@@ -95,6 +138,32 @@ export function planRoute(
       noTurn.add(t.y * w + t.x);
       continue;
     }
+    // the runs of the path through ground the rail cannot climb: each is one tunnel
+    const tunnels: RoutePlan['tunnels'] = [];
+    const inTunnel = new Map<number, RoutePlan['tunnels'][number]>();
+    let run: Tile[] = [];
+    const close = () => {
+      if (!run.length) return true;
+      const tiles = run;
+      run = [];
+      const t = builder.checkRouteTunnel(tiles, cls);
+      // a tunnel the purse cannot pay is still the route: it is shown, with its price, and refused
+      if (!t.ok && t.reason !== STR.build.funds) {
+        for (const q of tiles) noTunnel.add(q.y * w + q.x);
+        return false;
+      }
+      const tunnel = { tiles, rail: [], dig: t };
+      tunnels.push(tunnel);
+      for (const q of tiles) inTunnel.set(q.y * w + q.x, tunnel);
+      return true;
+    };
+    for (let i = 1; i + 1 < path.length; i++) {
+      const t = path[i],
+        axis = path[i - 1].x !== t.x ? 1 : 0;
+      if (groundOf(t.x, t.y, axis) === 'tunnel') run.push(t);
+      else if (!close()) continue search;
+    }
+    if (!close()) continue search;
     const pieces: LinePiece[] = [];
     // the path tile each piece answers for when the rules refuse it
     const owner: Tile[] = [];
@@ -103,6 +172,11 @@ export function planRoute(
       const joins = (from && at(a, p.x, p.y)) || (to && at(b, p.x, p.y));
       if (joins && p.kind === 'straight') continue;
       const item = { kind: p.kind, cls: p.cls };
+      const tunnel = p.kind === 'straight' ? inTunnel.get(p.y * w + p.x) : undefined;
+      if (tunnel) {
+        tunnel.rail.push({ kind: 'track', x: p.x, y: p.y, item, rot: p.rot });
+        continue;
+      }
       const defId = p.kind === 'straight' ? waterBridge(builder, p.x, p.y) : null;
       if (defId) {
         pieces.push({ kind: 'platform', x: p.x, y: p.y, defId });
@@ -112,8 +186,29 @@ export function planRoute(
       pieces.push({ kind: 'track', x: p.x, y: p.y, item, rot: path.length === 1 ? rot : p.rot });
       owner.push(p);
     }
-    const check = builder.checkLine(pieces);
-    last = { path, pieces, check, bridges };
+    const open = builder.checkLine(pieces);
+    // the whole route's price: the line on open ground, the digs (money) and the rail inside
+    const cost: Cost = { ...open.cost };
+    let refusal: string | undefined;
+    for (const t of tunnels as (RoutePlan['tunnels'][number] & { dig: TunnelCheck })[]) {
+      for (const c of [t.dig.dig.cost, t.dig.rail])
+        for (const [k, v] of Object.entries(c)) cost[k] = (cost[k] ?? 0) + v;
+      if (!t.dig.ok) refusal ??= t.dig.reason;
+    }
+    let check: LineCheck = { ...open, cost };
+    if (open.ok && tunnels.length) {
+      // what the stores pay is the rail, inside and out; the purse pays the digs
+      const goods = Object.fromEntries(Object.entries(cost).filter(([k]) => k !== 'money'));
+      const pay = builder.affordable(goods, path[0].x, path[0].y);
+      if (refusal || !pay.ok) check = { ...check, ok: false, reason: refusal ?? pay.reason };
+    }
+    last = {
+      path,
+      pieces,
+      check,
+      bridges,
+      tunnels: tunnels.map(({ tiles, rail }) => ({ tiles, rail })),
+    };
     // laid as it is, or refused only by the stock: no other route would be cheaper
     if (check.ok || check.at === undefined) return last;
     const bad = pieces[check.at],

@@ -714,6 +714,9 @@ const EN = {
     routeGoal: 'Click to lay the route',
     routeEscape: 'Esc: cancel the route',
     routeNone: 'No route there',
+    routeNoTunnel: 'No tunnel there without moving the ground: use the Drill',
+    routeTunnels: (n: number) => `+${n} tunnel tile${n === 1 ? '' : 's'}`,
+    routeTunnelFailed: 'The tunnel is dug, but its rail could not be laid',
     routeBridges: (n: number) => `+${n} bridge tile${n === 1 ? '' : 's'}`,
     /** why the planner cannot make a line of the path the cursor took (`PlanRefusal`) */
     lineRefused: {

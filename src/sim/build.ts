@@ -1322,11 +1322,51 @@ export class Builder {
    * stands there is no way: a route ends at a line, it does not run over one. The stock is not
    * asked: `checkLine` prices the whole route.
    */
-  routeGround(x: number, y: number, cls: TrackClass, axis: 0 | 1): 'land' | 'water' | null {
+  routeGround(
+    x: number,
+    y: number,
+    cls: TrackClass,
+    axis: 0 | 1,
+  ): 'land' | 'water' | 'tunnel' | null {
     if (!inBounds(this.map, x, y) || this.track.has(x, y)) return null;
     if (terrainAt(this.map, x, y) === Terrain.Water && !this.bridgeAt(x, y))
       return this.routeBridge(x, y) ? 'water' : null;
-    return this.trackRules(x, y, { kind: 'straight', cls }, axis, false).ok ? 'land' : null;
+    if (this.trackRules(x, y, { kind: 'straight', cls }, axis, false).ok) return 'land';
+    // ground that stands over the rail and takes none on top: the Drill's, once its age is here
+    const drill =
+      !this.insideMode &&
+      !this.lineLocked(DRILL_AGE) &&
+      drillLine({ cls }) &&
+      levelAt(this.map, x, y) > 0 &&
+      this.unlocked(x, y) &&
+      !this.drilled(x, y) &&
+      !this.surfaceTaken(x, y);
+    return drill ? 'tunnel' : null;
+  }
+  /**
+   * The tunnel a route would dig along `tiles`, a straight run on floor 0 in the order it is
+   * travelled, and the price of the rail of `cls` on them. It is one a route makes by itself only
+   * when the Drill's own plan lets it through, takes every tile of the run (dug under cover, cut at
+   * the foot), opens a portal and lifts no ground: a run that would raise a ridge is the Drill
+   * tool's to make, by hand.
+   */
+  checkRouteTunnel(
+    tiles: readonly { x: number; y: number }[],
+    cls: TrackClass,
+  ): { ok: boolean; reason?: string; dig: DigPlan; rail: Cost } {
+    const dig = this.checkDig(tiles, 0);
+    const rail: Cost = {};
+    for (const t of tiles) {
+      const c = this.priced(pieceCost('straight', cls), this.terrainMul(t.x, t.y));
+      for (const [k, v] of Object.entries(c)) rail[k] = (rail[k] ?? 0) + v;
+    }
+    if (!dig.ok) return { ok: false, reason: dig.reason, dig, rail };
+    const made = new Set([...dig.dig, ...dig.cut].map((t) => t.y * this.map.w + t.x));
+    const whole = tiles.every((t) => made.has(t.y * this.map.w + t.x));
+    const lifts = dig.raise.some((r) => r.to !== levelAt(this.map, r.x, r.y));
+    if (!whole || lifts || !dig.dig.length || !dig.portals.length)
+      return { ok: false, reason: STR.build.routeNoTunnel, dig, rail };
+    return { ok: true, dig, rail };
   }
   /** The bridge platform a route lays on water tile (x, y): the first kind the rules allow there. */
   routeBridge(x: number, y: number): string | null {

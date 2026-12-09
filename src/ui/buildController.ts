@@ -11,7 +11,7 @@ import {
   turnPath,
 } from './dragPath';
 import { planLine } from '../world/trackPlanner';
-import { planRoute, type RoutePlan } from './routePlan';
+import { layRoute, planRoute, type RoutePlan } from './routePlan';
 import type { Sprite } from 'pixi.js';
 import type { Input } from '../engine/input';
 import { itemKey, footprintOf, isUnitKind, type TrackItem } from '../world/track';
@@ -59,6 +59,8 @@ import { fmtMoney } from './numberFormat';
 const OK_TINT = 0x9be8ff;
 const BAD_TINT = 0xff6a5a;
 const REPLACE_TINT = 0xffc860;
+/** rail a route lays inside a tunnel it digs by itself */
+const TUNNEL_TINT = 0xc9a0ff;
 /** the Drill's mark on the tile a portal comes on */
 const PORTAL_TINT = 0xffe0a0;
 /** the road tool's mark on a street door's reach tile: not the stroke's cyan or red */
@@ -612,8 +614,11 @@ export class BuildController {
         }
         const route = planRoute(this.builder, this.routeStart, trail[0], item.cls, this.rot);
         this.endRoute();
-        if (route?.check.ok) this.act(() => this.builder.placeLine(route.pieces));
-        else this.status(route ? (route.check.reason ?? '') : STR.build.routeNone);
+        if (route?.check.ok) {
+          let done = 'none';
+          this.act(() => (done = layRoute(this.builder, route)) !== 'none');
+          if (done === 'noRail') this.status(STR.build.routeTunnelFailed);
+        } else this.status(route ? (route.check.reason ?? '') : STR.build.routeNone);
         return true;
       }
       if (this.routeStart) {
@@ -741,7 +746,7 @@ export class BuildController {
     }
     const { pieces, check } = route;
     const steps: RunStep[] = [];
-    const ghosts: { x: number; y: number; frame: string; ok: boolean }[] = [];
+    const ghosts: { x: number; y: number; frame: string; ok: boolean; tint?: number }[] = [];
     let curves = 0;
     pieces.forEach((p, i) => {
       if (p.kind !== 'track') return;
@@ -757,8 +762,21 @@ export class BuildController {
           ghosts.push({ x: f.x, y: f.y, frame: `${frame}_m${m}`, ok }),
         );
     });
+    // the rail inside a tunnel the route digs: shown where it will run, in the Drill's tint
+    let dug = 0;
+    for (const t of route.tunnels)
+      for (const p of t.rail) {
+        dug++;
+        ghosts.push({
+          x: p.x,
+          y: p.y,
+          frame: `track/${itemKey(p.item)}_${p.rot}`,
+          ok: check.ok,
+          tint: TUNNEL_TINT,
+        });
+      }
     this.showGhosts(ghosts, true);
-    const straights = steps.length - curves;
+    const straights = steps.length - curves + dug;
     if (steps.length > 1)
       this.run = {
         steps,
@@ -773,6 +791,7 @@ export class BuildController {
       STR.build.runPieces(straights, pieceName('straight')),
       curves ? STR.build.runCurves(curves) : '',
       route.bridges ? STR.build.routeBridges(route.bridges) : '',
+      dug ? STR.build.routeTunnels(dug) : '',
     ]
       .filter(Boolean)
       .join(' ');
