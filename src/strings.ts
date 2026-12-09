@@ -840,7 +840,7 @@ const EN = {
         pump: 'On grass or forest with water right beside it, and track touching one side; that track becomes the platform.',
       } as Record<string, string>,
       depot:
-        'Two by two tiles, free. R rotates: the four gates lie on two opposite sides; lay track up to them. One depot per nine owned chunks.',
+        'Two by two tiles, free. R rotates: the four gates lie on two opposite sides; lay track up to them. One more depot for every nine chunks you buy.',
       town: 'On grass, forest, sand or a level hill tile with track touching one side, at least 25 tiles from any other Townhouse.',
       onTrack: 'On an existing track tile. R rotates.',
       service: (r: number) => `On a free tile within ${r} tiles of the stations it should serve.`,
@@ -3068,7 +3068,7 @@ const EN = {
         'A contract asks you to carry an amount of one good from one station to another by a deadline, for a payout. Offers wait on the board until you accept them or they run out.',
       ends: 'Offers come from what your stations make and what another station takes, and both need platform track. Only {ends} can end a contract: {shut} never do.',
       limit:
-        'Your land limits open offers and active contracts alike: {base} on the start chunk, {per} more for each further chunk, rounded down, and {max} at most.',
+        'Your land limits open offers and active contracts alike: {base} on the start land, {per} more for each chunk you buy, rounded down, and {max} at most.',
       timing: 'The board looks for new offers every {days} days. An offer stays {life} days.',
       trains:
         'When you accept, the game hands the contract to the train best placed to work it, and a train on the Contract route is picked ahead of the rest. It goes back to its work afterwards.',

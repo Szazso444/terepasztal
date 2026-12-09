@@ -338,9 +338,9 @@ export class Builder {
     const near = this.depotsOf(gauge).sort((a, b) => a.distTo(x, y) - b.distTo(x, y));
     return near[0];
   }
-  /** Depots the player may own: one, plus one per nine owned chunks. */
+  /** Depots the player may own: one, plus one per nine chunks of land (`RegionState.landCount`). */
   depotsAllowed() {
-    return 1 + Math.floor(this.regions.ownedCount() / 9);
+    return 1 + Math.floor(this.regions.landCount() / 9);
   }
   stationById(id: number) {
     return this.stations.find((s) => s.id === id);
@@ -1417,7 +1417,11 @@ export class Builder {
       const allowed = this.depotsAllowed();
       const have = this.depotsOf(def.gauge ?? 'regular').length;
       if (have >= allowed)
-        return { ok: false, cost: {}, reason: STR.build.depotLocked(allowed * 9) };
+        return {
+          ok: false,
+          cost: {},
+          reason: STR.build.depotLocked(allowed * 9 + this.regions.startCount - 1),
+        };
     }
     if (defId === 'town') {
       const near = this.stations.find(

@@ -14,20 +14,27 @@ export function regionTierMap(map: GameMap): number[] {
   return out;
 }
 
+/** The ring a new game owns out to: 1 is the start chunk and the eight round it, nine chunks. */
+export const START_RING = 1;
+
 /**
- * Chunk ownership. The player starts with the start chunk and buys neighbours; a chunk is
+ * Chunk ownership. The player starts with the start land (every chunk within `startRing` rings of
+ * the start chunk: nine in a new game, `START_RING`) and buys neighbours; a chunk is
  * *revealed* (drawn as Uncharted, purchasable) when it touches an owned one, and hidden
  * otherwise. `tiers` holds each chunk's ring distance from the start, which drives the price.
  */
 export class RegionState {
   readonly tiers: number[];
   unlocked: boolean[];
+  /** how many chunks the start land holds: what a game owns before it buys any */
+  readonly startCount: number;
   constructor(
     readonly map: GameMap,
-    currentTier = 0,
+    readonly startRing = 0,
   ) {
     this.tiers = regionTierMap(map);
-    this.unlocked = this.tiers.map((t) => t <= currentTier);
+    this.unlocked = this.tiers.map((t) => t <= startRing);
+    this.startCount = this.ownedCount();
   }
   /** Own every chunk within `tier` rings of the start (levels, editor, legacy saves). */
   applyTier(tier: number): number[] {
@@ -77,16 +84,26 @@ export class RegionState {
       }
     return out;
   }
-  /** Price of a chunk: first ring costs `chunkCost`, each further ring multiplies it. */
   /** Number of chunks the player owns. */
   ownedCount() {
     let n = 0;
     for (const u of this.unlocked) if (u) n++;
     return n;
   }
-  /** Price of a chunk: first ring costs `chunkCost`; each ring further adds (mul − 1) of it. */
+  /**
+   * The land the rules count that grow with it (depots, contracts): the start land as one, plus
+   * every chunk owned beyond it. A save from before the start land was nine chunks owns fewer
+   * than `startCount` and counts as the start land alone.
+   */
+  landCount() {
+    return Math.max(1, this.ownedCount() - this.startCount + 1);
+  }
+  /**
+   * Price of a chunk: the first ring beyond the start land costs `chunkCost`; each ring further
+   * adds (mul − 1) of it.
+   */
   price(i: number) {
-    const ring = Math.max(1, this.tiers[i]);
+    const ring = Math.max(1, this.tiers[i] - this.startRing);
     return Math.round(rules.chunkCost * (1 + (ring - 1) * (rules.chunkCostMul - 1)));
   }
   /** Bounding rectangle (tiles) of every revealed chunk. */
