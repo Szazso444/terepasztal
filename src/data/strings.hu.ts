@@ -647,7 +647,7 @@ export const HU: Strings = {
         pump: 'Fűre vagy erdőbe, közvetlenül víz mellé, egyik oldalán sínnel; az a sín lesz a peron.',
       },
       depot:
-        '2×2 csempe, ingyenes. R forgatja; a négy kapu két szemközti oldalon van; fektess sínt hozzájuk. Kilenc saját chunkonként egy pályaudvar.',
+        '2×2 csempe, ingyenes. R forgatja; a négy kapu két szemközti oldalon van; fektess sínt hozzájuk. Kilenc megvett chunkonként eggyel több pályaudvar.',
       town: 'Fűre, erdőbe, homokra vagy sík dombcsempére, egyik oldalán sínnel, legalább 25 csempére minden más városházától.',
       onTrack: 'Meglévő síncsempére. R forgatja.',
       service: (r: number) =>
@@ -2743,7 +2743,7 @@ export const HU: Strings = {
         'A szerződés azt kéri, hogy vigyél el egy áruból adott mennyiséget egyik állomásról a másikra határidőre, díjazásért. Az ajánlatok a táblán várnak, amíg el nem fogadod őket, vagy le nem járnak.',
       ends: 'Az ajánlatok abból születnek, amit az állomásaid termelnek, és amit egy másik állomás átvesz; mindkettőnek peronvágány kell. Szerződés végpontja csak {ends} lehet; {shut} sosem.',
       limit:
-        'A földed egyformán korlátozza a nyitott ajánlatokat és az aktív szerződéseket: a kezdő chunkon {base}, minden további chunk +{per}, lefelé kerekítve, legfeljebb {max}.',
+        'A földed egyformán korlátozza a nyitott ajánlatokat és az aktív szerződéseket: a kezdő földön {base}, minden megvett chunk +{per}, lefelé kerekítve, legfeljebb {max}.',
       timing: 'A tábla {days} naponként keres új ajánlatot. Egy ajánlat {life} napig marad.',
       trains:
         'Elfogadáskor a játék a legjobb helyzetben lévő vonatra bízza a szerződést, és a Szerződés útvonalú vonat elsőbbséget kap. Utána visszatér a munkájához.',

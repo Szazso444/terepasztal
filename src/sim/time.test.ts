@@ -752,3 +752,16 @@ describe('the traffic scenarios on the fixed-step path', () => {
     );
   }, 120_000);
 });
+
+describe('GameClock.stopAtStart', () => {
+  it('stops the clock, and the first resume is 1x whatever speed it had', () => {
+    for (const had of [0, 1, 2, 3, 4]) {
+      const clock = new GameClock();
+      clock.setSpeed(had);
+      clock.stopAtStart();
+      expect(clock.speed, `from ${had}`).toBe(0);
+      clock.togglePause();
+      expect(clock.speedIndex, `from ${had}`).toBe(1);
+    }
+  });
+});

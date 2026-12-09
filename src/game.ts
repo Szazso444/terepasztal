@@ -44,7 +44,7 @@ import type { WorldSpec } from './sim/save';
 import { type GameMap, inBounds, TERRAIN_NAMES, Terrain, terrainAt } from './world/tiles';
 import { climbAxes, railProfile } from './world/railProfile';
 import { groundAllowsOn } from './world/slope';
-import { RegionState } from './world/regions';
+import { RegionState, START_RING } from './world/regions';
 import { WorldRenderer, type TexturedBridge } from './render/worldRenderer';
 import { wholePixel } from './render/pixelGrid';
 import { OverviewRenderer, OV_UNIT, type OverviewSource } from './render/overviewRenderer';
@@ -996,7 +996,8 @@ export class Game implements UiHost {
     }
     const edits = restoreGround(this.map, this.saved ?? {});
     await onProgress?.('map', 1);
-    this.regions = new RegionState(this.map, 0);
+    // a level's land is as its author drew it; a generated world starts on nine chunks
+    this.regions = new RegionState(this.map, this.spec.kind === 'level' ? 0 : START_RING);
     this.camera.setMapSize(this.map.w, this.map.h);
     this.camera.viewW = this.app.screen.width;
     this.camera.viewH = this.app.screen.height;
