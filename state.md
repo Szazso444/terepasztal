@@ -1,10 +1,10 @@
 ﻿# Supervisor state
 
-Last updated: 2026-12-09 (cloud run, ended ~14:10 UTC).
+Last updated: 2026-12-09 (local run, ended ~17:35 UTC).
 
 ## Lock
 
-local run, started 2026-12-09 16:59 UTC
+none
 
 ## Links
 
@@ -63,6 +63,7 @@ local run, started 2026-12-09 16:59 UTC
 
 ## In progress
 
+- **Local run 12-09:** published pages 778, 781, 782, 787 (links below; first lines of #791, #781, #784, #788, #790, #787 point to them). Render-checked with the serverless driver (two Sonnet agents, scripts `s/r11-*`, `s/r12-*`): **merged #784, #788, #790, #663, #606**; closed #783, #785, #789, #604. Retargeted #664 to develop (the next of the bridge stack; merge develop into it and render-check, then go up one at a time). **#791 FAIL**: the narrow tub heap no longer floats but is far bigger than the tub and hides it (comment on the PR). **#781 half**: Maintenance label good; the "+1 crossing" status line stays when the pointer moves onto UI panels and after a two-click route (comment on the PR). Not confirmed for #790: a route avoiding existing track (the test route crossed one with an automatic crossing). #663 was checked with spans raised by hand; the deck rail stays at ground level until the stack above. #606: a maglev set with no grid power never leaves the depot (direction question).
 - **Cloud run 12-09:** six pull requests from an overnight session (the author's 12-08 playtest, issues #782,
   #783, #785, #789, and #306) were waiting: #784, #786, #787, #788, #790. Added `scope:cross` to #786, #787,
   #788, #790. **Merged #786** (start stopped, nine start chunks, Diesel land goal 17; issue #782 closed).
@@ -136,11 +137,10 @@ requests).
   `pages/772.html` (#774, events) https://claude.ai/artifact/Da9s9njgaPsReXKELaeguY Â·
   `pages/647.html` republished. A page file needs wrapping before publishing: `<!DOCTYPE html>`, charset, viewport, and a `claude:search` meta after the title.
 
-- Pages waiting to be published: `pages/781.html` (#781), `pages/782.html` (one page for #784, #786, #788, #790),
-  `pages/787.html` (#787), `pages/778.html` (#791). Each pull request's first line links the GitHub file until then.
-- **Render checks (use the serverless driver):** #784 (tower and coaling stage size), #788 (track through trees and
-  hills), #790 (two-click route, a bridge over water, Esc), #791 (tub heap), #787 (the picker, after its gate label),
-  #781 (drag status line, depot wagon line), #663 and #606 (both merged
+  **Published 2026-12-09:** `pages/778.html` (#791) https://claude.ai/artifact/UcCPukLc6nSpofZV6PfTSV · `pages/781.html` https://claude.ai/artifact/SMdXHDcGvn8hq8beRJ95qg · `pages/782.html` (#784, #786, #788, #790) https://claude.ai/artifact/6fvLPiUcF1i9GmYPop22z7 · `pages/787.html` https://claude.ai/artifact/7usBfiLPkfeeqU6kkb2HsG.
+
+- Pages waiting to be published: none.
+- **Render checks (use the serverless driver):** #791 and #781 after their fixes; #787 (the picker, after its gate label); the bridge stack from #664 up, one at a time, develop merged in first.
   with develop on 12-08 evening; the bridge branches above #663 still need develop merged in, one at a time).
 - **#559's measurement:** run the S3 scene (`tools/perf/`) on the GPU and post max/p99
   `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
@@ -159,6 +159,7 @@ requests).
 
 ## Direction questions
 
+- (12-09, asked in the summary) Maglev with no grid power: the set shows "No power" and never leaves the depot. Chosen: keep; idea: the panel says a power plant is needed.
 - (12-09, on `pages/782.html`) "Four times smaller" Water Tower: chosen half height and width (0.5), not 0.25.
   Two-click route: one click no longer lays a straight; chosen: keep it. Diesel land goal: chosen 17 (same
   purchases as before) rather than 9.
@@ -184,6 +185,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- (Everything up to 2026-12-09 local run was in the 12-09 summary: #784, #788, #790, #663, #606, #786.)
 - 2026-12-09: a game starts stopped and on nine chunks (#786); Diesel's land goal is 17 owned chunks. No save change.
 - (Everything up to 2026-12-08 evening was in the 12-08 summary: track wear and maintenance trains
   with save v30, the track drag on the planner, glass and trains per Drill floor, loads tilting, the events spec.)
@@ -219,12 +221,12 @@ requests).
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
 - Fuel buildings: all merged 2026-12-07 (#690-#692); the narrow depot model and the pump's side views wait on Codex.
-- Bridges: #661, #662 merged; #663 -> #681 hold develop, wait on a render check.
+- Bridges: #661, #662, #663 merged (12-09); #664 now targets develop; #664 -> #681 wait on develop merges and render checks, one at a time.
 - Rare landmarks (#529): all merged 2026-12-07; epic closed.
 - Track wear: all merged 2026-12-08 (#647, #693, save v30; epic #625 closed); leftovers in #779; the two maintenance locos have placeholder art (Codex).
 - Three-way switch: all merged 2026-12-07 (#752, #761, #760, #762, #764).
 - Track planner: `planLine` (#743) and the drag tool on it (#767) merged 2026-12-08. Next: bridges on the same path, cursor smoothing.
-- Track lines: Maglev #606 waits on a render check (its art is temporary).
+- Track lines: Maglev #606 merged 2026-12-09 (its set and depot art are temporary, Codex).
 - Resource modes (#306): all 17 tasks built on `gameplay/306-resource-modes`; the branch is
   still not on GitHub. Pushing it needs the worktree that holds it (`G:\DEV\wt\stores`), which
   this run did not reach.

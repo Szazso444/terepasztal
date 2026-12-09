@@ -43,96 +43,85 @@ footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute
 </style>
 <main>
   <header>
-    <span class="stamp">2026-12-08 19:58 · helyi futás</span>
+    <span class="stamp">2026-12-09 18:30 · helyi futás</span>
     <h1>Terepasztal napló</h1>
-    <p class="lead">Ma hét látható PR ment be a gépedről, mind képi ellenőrzés után: a sínhúzás a tervezett vonalat rakja le ívekkel, az üveg és a vonatok követik a Fúró emeletét, a rakomány dől a kocsival, és bent van a pályakopás a karbantartó vonatokkal (mentés v30). Napközben a felhő futás négyet fésült be, köztük az események tervét.</p>
+    <p class="lead">Ma este öt PR ment be a gépedről, mind képi ellenőrzés után: kisebb víztorony és szénrakodó, a sín átlátszik a fákon lerakás közben, útvonal két kattintással (vízen magától hidat rak), a magas híd lábai, és a Maglev pálya. Kettő visszament javításra: a csille szene és a beragadó állapotsor. Napközben a felhő futás a megállítva induló, kilenc chunkos kezdést fésülte be.</p>
   </header>
 
   <section id="kerdesek">
     <h2>Iránykérdések</h2>
     <div class="ask">
-      <strong>Események: kilenc kérdés a tervhez (<a href="https://github.com/Szazso444/terepasztal/pull/774">#774</a>)</strong>
-      <p>Kis helyzetek két-három választással, kb. 2,5 játéknaponként; megállítják a játékot, pénzbe kerülhetnek, de sínt, vonatot, épületet soha nem törnek.</p>
-      <p class="pick">Addig: a terv ajánlásai. Kódot nem kezdek, amíg nem szólsz bele, vagy pár nap el nem telik. Az oldal: <a href="https://claude.ai/artifact/Da9s9njgaPsReXKELaeguY">Kis események, választással</a>.</p>
+      <strong>A december 8-i játékteszted három kérdése (<a href="https://claude.ai/artifact/6fvLPiUcF1i9GmYPop22z7">oldal</a>)</strong>
+      <p class="pick">Addig: a víztorony és a szénrakodó fele magas és fele széles (0,5; ha negyed magasság kell, egy szám); egy kattintás már csak a kezdőpontot jelöli; a Dízel-kor földcélja 17 chunk.</p>
     </div>
     <div class="ask">
-      <strong>Sínhúzás: kell simítás a remegő kézre? (<a href="https://github.com/Szazso444/terepasztal/pull/767">#767</a>)</strong>
-      <p>A lépcsőzetes húzás „túl szűk” hibát ad, amíg egy kicsit egyenesen nem húzol.</p>
-      <p class="pick">Addig: nincs simítás. Az oldal: <a href="https://claude.ai/artifact/HLCwVgSdrgdZHAa8yD9Nnc">Húzással lerakott vonal</a>.</p>
+      <strong>Maglev áram nélkül nem indul (<a href="https://github.com/Szazso444/terepasztal/pull/606">#606</a>)</strong>
+      <p>A szerelvény a hálózatból vesz áramot. Erőmű nélkül „Nincs áram”, és nem hagyja el a pályaudvart. Ez megfelel a tervnek, de a játékos csak egy beragadt vonatot lát.</p>
+      <p class="pick">Addig: így marad. Ha kéred, a pályaudvar vagy a vonat panelje kiírja, hogy erőmű kell.</p>
     </div>
     <div class="ask">
-      <strong>Pályakopás: három szabály a felülvizsgálatból, most már a játékban (<a href="https://github.com/Szazso444/terepasztal/pull/693">#693</a>)</strong>
-      <p class="pick">Addig: az elakadt vonat csak a saját mezőit fogja; a feltartott karbantartó onnan dolgozik, ahol áll; a javítás ára a legközelebbi raktárból megy, hatótáv nélkül. Új apró kérdés: az első megkopott darabnál csak riasztás-ikon és térképtű jön, felugró üzenet nem. Az oldal: <a href="https://claude.ai/artifact/SGCFUE5cdjkKyhK3D8XX5K">Pályakopás</a>.</p>
-    </div>
-    <div class="ask">
-      <strong>Fúró: betöltés után melyik emelet? Halványuljanak az ablakfények? (<a href="https://github.com/Szazso444/terepasztal/pull/766">#766</a>, <a href="https://github.com/Szazso444/terepasztal/pull/773">#773</a>)</strong>
-      <p class="pick">Addig: a Fúró megtartja az utolsó emeletét; a halványított kocsik éjszakai ablakfényei nem halványulnak. Oldalak: <a href="https://claude.ai/artifact/Y8FiA3vYHjEu5GwdGr9y9r">az üveg</a>, <a href="https://claude.ai/artifact/75USEzUovEoH93hcqptLvW">a vonatok</a>.</p>
+      <strong>Nehézségi szintek: a <code>gate:approved</code> címke a tiéd (<a href="https://github.com/Szazso444/terepasztal/pull/787">#787</a>)</strong>
+      <p>A <code>vitest.config.ts</code> változik (a régi tesztek a Nehéz szint szabályait kapják). A gépen a címkét nem tehetem fel. Mentés v31. <a href="https://claude.ai/artifact/7usBfiLPkfeeqU6kkb2HsG">Oldal</a>.</p>
+      <p class="pick">Addig: vár. A címke után a helyi futás képen ellenőrzi a választót, és befésüli.</p>
     </div>
     <div class="ask">
       <strong>Korábbról nyitva</strong>
-      <p class="pick">Képi ellenőrzés szerver nélkül (így ellenőrzök, amíg mást nem mondasz); a háromutas váltó billentyűje (#762: a sor végén maradt); Maglev pályaudvar ára és számai (<a href="https://claude.ai/artifact/VGcL3MaiE43T4F9VgYD3Ky">oldal</a>); alagutak 2. lépés, hét kérdés (<a href="https://claude.ai/artifact/X4VqCAfZ7GwHSCWbBa7QQJ">oldal</a>); öt Dependabot-PR a <code>main</code> ágon (#755–#759: nem nyúlok hozzájuk).</p>
+      <p class="pick">Események, kilenc kérdés (<a href="https://claude.ai/artifact/Da9s9njgaPsReXKELaeguY">oldal</a>; addig a terv ajánlásai, kód még nincs); sínhúzás simítása (nincs); pályakopás: felugró üzenet az első kopott darabnál (nincs); alagutak 2. lépés, hét kérdés (<a href="https://claude.ai/artifact/X4VqCAfZ7GwHSCWbBa7QQJ">oldal</a>); öt Dependabot-PR a <code>main</code> ágon (#755–#759: nem nyúlok hozzájuk).</p>
     </div>
   </section>
 
   <section id="nagyobb">
     <h2>Nagyobb fejlemények</h2>
     <div class="big">
-      <strong>Pályakopás és karbantartó vonatok (<a href="https://github.com/Szazso444/terepasztal/pull/647">#647</a>, <a href="https://github.com/Szazso444/terepasztal/pull/693">#693</a>) · a mentés v30-ra lépett</strong>
-      <p>A megkopott sín barna, a tönkrement sötétvörös, figyelmeztető háromszöggel. Kopott pályán a vonat 0,6-szoros sebességgel megy (mérve: 0,9 helyett 0,54), tönkrementre nem hajt rá. Az első tönkrement darabnál a játék megáll és ablak nyílik. A Javítás eszköz (kalapács, a Bontás mellett) azonnal helyrehoz egy darabot, nyersanyagért. A karbantartó vonat magától megy a legrosszabb darabhoz, és megjavítja. A magyar szövegekben a „Fűtőház” szót Pályaudvarra javítottam, ahogy a #705-ben döntöttél. Régi mentés ép pályával tölt be.</p>
-      <div class="shots">
-        <figure><img src="kopas.png" alt="Sínszakasz a játékban: szürke ép darabok között egy barna kopott és egy sötétvörös, háromszöggel jelölt tönkrement darab."><figcaption>Ép, kopott és tönkrement darab egymás mellett.</figcaption></figure>
-      </div>
+      <strong>Útvonal két kattintással, vízen magától híddal (<a href="https://github.com/Szazso444/terepasztal/pull/790">#790</a>)</strong>
+      <p>Egyenes sínnel a kézben az első kattintás a kezdőpont, az előnézet az árával követi az egeret, a második lerakja. A folyón fahidat tett magától. Az Esc és a jobb klikk elveti. A húzás változatlan. Nem láttam még: akadály kerülése meglévő sín mellett (a próbaút keresztezte a sínt).</p>
+      <div class="shots"><figure><img src="utvonal.jpg" alt="Egyenes keskeny nyomtávú sín a réten, a kanyargó folyón át fa híddal."><figcaption>Két kattintás: a folyón át magától fahíd.</figcaption></figure></div>
     </div>
     <div class="big">
-      <strong>A sínhúzás a tervezett vonalat rakja le (<a href="https://github.com/Szazso444/terepasztal/pull/767">#767</a>)</strong>
-      <p>Húzás közben az egész vonal látszik az íveivel, lent a darabszám, az ívek és a teljes ár. Elengedéskor egyben épül meg, vagy semmi. Túl szűk fordulónál piros marad, és kiírja az okát; az Esc visszavonja. Keskeny és fővonalon próbáltam, L és S alakkal.</p>
-      <div class="shots">
-        <figure><img src="huzas.png" alt="S alakú húzás a réten: a tervezett vonal szürkén, két ívvel, alul az ár sora; mellette egy már megépült L alakú vonal."><figcaption>S alakú húzás két ívvel; lent a sor: 10 egyenes, 2 ív, az ár.</figcaption></figure>
-      </div>
+      <strong>Fele akkora víztorony és szénrakodó (<a href="https://github.com/Szazso444/terepasztal/pull/784">#784</a>); a sín átlátszik lerakáskor (<a href="https://github.com/Szazso444/terepasztal/pull/788">#788</a>)</strong>
+      <p>A két épület fele magas és fele széles, torzítás nélkül, a mezőjük közepén. Sínes eszközzel a kézben a lerakott sín halvány másolata a fákon át is látszik, pontosan a sín fölött; az eszköz letételekor eltűnik.</p>
+      <div class="shots"><figure><img src="torony.jpg" alt="Fa hordós víztorony kőlábakon, kisebb méretben a keskeny sín mellett."><figcaption>A víztorony fele méretben.</figcaption></figure></div>
     </div>
     <div class="big">
-      <strong>Alagutak: az üveg és a vonatok követik a Fúró emeletét (<a href="https://github.com/Szazso444/terepasztal/pull/766">#766</a>, <a href="https://github.com/Szazso444/terepasztal/pull/773">#773</a>, <a href="https://github.com/Szazso444/terepasztal/pull/770">#770</a>)</strong>
-      <p>A választott emelet termei teljes erővel látszanak, a többi halványan vagy körvonalként; a váltás azonnali. Fúrás közben a más emeleten járó kocsik 60%-ra halványulnak, és egy alagútszáj csak a saját emeletén járó kocsit takarja. A Rámpa súgója már csak egyszer jelenik meg.</p>
-      <div class="shots">
-        <figure><img src="uveg.png" alt="Üveggé vált hegy három emeleten kiásott termekkel; a 3. emelet terme sötét és teli, a másik kettő halvány."><figcaption>A 3. emelet kiválasztva: az ő terme teli, a többi halvány.</figcaption></figure>
-      </div>
+      <strong>Hidak: magas lábak és viadukt (<a href="https://github.com/Szazso444/terepasztal/pull/663">#663</a>), a hídköteg alja</strong>
+      <p>Egy megemelt fahíd emeletes bakokon, a kőhíd íves viaduktként áll; a lábak leérnek a vízig vagy a földig. A játékban még semmi nem emel hidat: ez a rajz része, a köteg többi tagja (#664-től) hozza a szerszámot és a sín emelését. Képen kézzel emeltem.</p>
+      <div class="shots"><figure><img src="viadukt.jpg" alt="Két világos kő viadukt íves lábakon, alattuk még a földön futó sín."><figcaption>Kő viadukt; a sín a köteg későbbi részével kerül fel rá.</figcaption></figure></div>
     </div>
     <div class="big">
-      <strong>A rakomány dől a kocsival a rámpán (<a href="https://github.com/Szazso444/terepasztal/pull/753">#753</a>)</strong>
-      <p>Ugyanazt a jelenetet lefuttattam a régi és az új változaton: régen a szénkupac elcsúszott a kocsitól az emelkedő ívén, most együtt dől vele. A tegnap látott lebegő kupac a keskeny csille régi hibája, nem ezé a változásé; külön hibajegyet kapott (<a href="https://github.com/Szazso444/terepasztal/issues/778">#778</a>, rajz).</p>
-      <div class="shots">
-        <figure><img src="rakomany.png" alt="Szürke nyitott teherkocsi emelkedő íven, benne a szénkupac a kocsival együtt dőlve."><figcaption>A kupac a kocsiban ül, és vele dől.</figcaption></figure>
-      </div>
+      <strong>Maglev pálya (<a href="https://github.com/Szazso444/terepasztal/pull/606">#606</a>)</strong>
+      <p>Saját hálózat a Mágneses kortól: egyenes, 5×5-ös ív, váltó, keresztezés, Maglev pályaudvar, Transrapid SMT és kocsi. Az illesztések hézag nélküliek, a szerelvény az íven is a pályán ül. A szerelvény és a pályaudvar képe még ideiglenes (Codex festi). Mentésformátum nem változott.</p>
+      <div class="shots"><figure><img src="maglev.jpg" alt="Szürke maglev pálya a pályaudvartól íven át az állomásig, rajta egy szerelvény."><figcaption>Transrapid az íven, pályaudvartól az állomásig.</figcaption></figure></div>
     </div>
     <div class="big">
-      <strong>Események: kész a terv (<a href="https://github.com/Szazso444/terepasztal/pull/774">#774</a>)</strong>
-      <p>Csak dokumentum, kód még nincs. Tíz első esemény, mindnek van ingyenes választása. A kérdések fent.</p>
+      <strong>Megállítva indul, kilenc chunkon (<a href="https://github.com/Szazso444/terepasztal/pull/786">#786</a>)</strong>
+      <p>Új játék és betöltés is áll, te indítod. A kezdő chunk és a gyűrűje a tiéd. Ugyanannyi vásárlás kell, mint eddig.</p>
     </div>
   </section>
 
   <section id="develop">
     <h2>A develop-ra került</h2>
     <ul>
-      <li><strong>Ma este, a gépedről (7), mind képi ellenőrzés után:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/770">#770</a>, <a href="https://github.com/Szazso444/terepasztal/pull/766">#766</a>, <a href="https://github.com/Szazso444/terepasztal/pull/767">#767</a>, <a href="https://github.com/Szazso444/terepasztal/pull/773">#773</a>, <a href="https://github.com/Szazso444/terepasztal/pull/753">#753</a>, <a href="https://github.com/Szazso444/terepasztal/pull/647">#647</a>, <a href="https://github.com/Szazso444/terepasztal/pull/693">#693</a>.</li>
-      <li><strong>Napközben, felhő futás (4):</strong> <a href="https://github.com/Szazso444/terepasztal/pull/774">#774</a> események terve; <a href="https://github.com/Szazso444/terepasztal/pull/775">#775</a> és <a href="https://github.com/Szazso444/terepasztal/pull/776">#776</a> gyorsabb útvonalmérés a vonatoknál (nem látszik); <a href="https://github.com/Szazso444/terepasztal/pull/771">#771</a> a mérőeszköz p99-et is kiír.</li>
+      <li><strong>Ma este, a gépedről (5), mind képi ellenőrzés után:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/784">#784</a>, <a href="https://github.com/Szazso444/terepasztal/pull/788">#788</a>, <a href="https://github.com/Szazso444/terepasztal/pull/790">#790</a>, <a href="https://github.com/Szazso444/terepasztal/pull/663">#663</a>, <a href="https://github.com/Szazso444/terepasztal/pull/606">#606</a>.</li>
+      <li><strong>Felhő futások (2):</strong> <a href="https://github.com/Szazso444/terepasztal/pull/786">#786</a> megállított kezdés, kilenc chunk; <a href="https://github.com/Szazso444/terepasztal/pull/780">#780</a> pályakopás-tesztek (hibát nem találtak).</li>
     </ul>
   </section>
 
   <section id="folyamatban">
     <h2>Folyamatban</h2>
     <ul>
-      <li><strong>Képi ellenőrzésre vár még:</strong> a hídköteg (<a href="https://github.com/Szazso444/terepasztal/pull/663">#663</a> → <a href="https://github.com/Szazso444/terepasztal/pull/681">#681</a>) és a Maglev (<a href="https://github.com/Szazso444/terepasztal/pull/606">#606</a>). Mindkettő régen ágazott el a developtól, előbb azt kell beléjük fésülni.</li>
-      <li><strong>Új hibajegyek a mai próbákból:</strong> <a href="https://github.com/Szazso444/terepasztal/issues/777">#777</a> (a „+1 keresztezés” sor bent marad húzás után), <a href="https://github.com/Szazso444/terepasztal/issues/778">#778</a> (a csille kupaca lebeg), <a href="https://github.com/Szazso444/terepasztal/issues/779">#779</a> (apróságok a pályakopásnál).</li>
-      <li><strong>Nem ellenőriztem képen:</strong> a sínhúzást mellékvonalon és a „nincs elég anyag” elutasítást; a kopásnál a természetes kopás ütemét, az ívek és váltók javítását, a kerülőutat.</li>
-      <li><strong>A #559 mérése</strong> (8 ms cél az S3 jeleneten) ma is elmaradt; csendes gép kell hozzá.</li>
+      <li><strong>Visszament javításra:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/791">#791</a> a csille szénkupaca már nem lebeg, de sokkal nagyobb a csillénél és eltakarja; <a href="https://github.com/Szazso444/terepasztal/pull/781">#781</a> a karbantartó kocsi felirata jó, de a „+1 keresztezés” sor bent marad, ha az egér a panelekre megy, és két kattintásos út után is.</li>
+      <li><strong>Hídköteg:</strong> az alja bent; <a href="https://github.com/Szazso444/terepasztal/pull/664">#664</a> már a develop-ra mutat, a többi egyenként jön, develop-pal frissítve, képi ellenőrzéssel.</li>
+      <li><strong>Nehézségi szintek</strong> (<a href="https://github.com/Szazso444/terepasztal/pull/787">#787</a>): a címkédre vár, fent.</li>
+      <li><strong>A #559 mérése</strong> (S3 jelenet a GPU-n) ma is elmaradt: csendes gép kell hozzá.</li>
     </ul>
+    <div class="shots"><figure><img src="csille.jpg" alt="Keskeny nyomtávú mozdony sárga szerkocsival, mögötte egy nagy fekete szénkupac, amely elfedi a csillét."><figcaption>#791: a kupac elnyeli a csillét.</figcaption></figure></div>
   </section>
 
   <section id="otletek">
     <h2>Ötletek</h2>
     <ul>
-      <li>Hidak ugyanazon a húzott nyomvonalon, mint a sín (a #767 folytatása).</li>
-      <li>A karbantartó kocsi leírása ne ömlesztett árut ígérjen (#779).</li>
+      <li>Áram nélküli Maglev: a panel írja ki, hogy erőmű kell.</li>
+      <li>Hidak ugyanazon a húzott nyomvonalon, mint a sín (a #767 és #790 folytatása).</li>
       <li>Események építése hét kis lépésben, ha a terv rendben van.</li>
     </ul>
   </section>
