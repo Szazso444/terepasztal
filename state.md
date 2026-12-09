@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-09 (local run, ended ~17:35 UTC).
+Last updated: 2026-12-09 (cloud run, ended ~22:35 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-09 21:31 UTC
+none
 
 ## Links
 
@@ -63,6 +63,12 @@ cloud run, started 2026-12-09 21:31 UTC
 
 ## In progress
 
+- **Cloud run 12-09 evening:** merged **#794** (tunnels 2b spike report, `docs/superpowers/specs/2026-12-09-tunnels-2b-spike.md`:
+  873 sites, 514 need a floor, about 30 files and 8 pull requests; recommends shipping 2a alone) and **#795** (train
+  panel's "No power" names the Power Plant, English and Hungarian). Fixed after the local run's render findings:
+  **#791** (`86cfa36`, the narrow heap sized from the tub body: 55% x 50%, lower mound) and **#781** (`bfa7be7`,
+  status clears over panels and after a two-click route; develop merged in). Merged develop into **#664**
+  (`cc5f8b7`, clean; diff is only its `game.ts`). All three wait on a render check.
 - **Local run 12-09:** published pages 778, 781, 782, 787 (links below; first lines of #791, #781, #784, #788, #790, #787 point to them). Render-checked with the serverless driver (two Sonnet agents, scripts `s/r11-*`, `s/r12-*`): **merged #784, #788, #790, #663, #606**; closed #783, #785, #789, #604. Retargeted #664 to develop (the next of the bridge stack; merge develop into it and render-check, then go up one at a time). **#791 FAIL**: the narrow tub heap no longer floats but is far bigger than the tub and hides it (comment on the PR). **#781 half**: Maintenance label good; the "+1 crossing" status line stays when the pointer moves onto UI panels and after a two-click route (comment on the PR). Not confirmed for #790: a route avoiding existing track (the test route crossed one with an automatic crossing). #663 was checked with spans raised by hand; the deck rail stays at ground level until the stack above. #606: a maglev set with no grid power never leaves the depot (direction question).
 - **Cloud run 12-09:** six pull requests from an overnight session (the author's 12-08 playtest, issues #782,
   #783, #785, #789, and #306) were waiting: #784, #786, #787, #788, #790. Added `scope:cross` to #786, #787,
@@ -140,7 +146,7 @@ requests).
   **Published 2026-12-09:** `pages/778.html` (#791) https://claude.ai/artifact/UcCPukLc6nSpofZV6PfTSV · `pages/781.html` https://claude.ai/artifact/SMdXHDcGvn8hq8beRJ95qg · `pages/782.html` (#784, #786, #788, #790) https://claude.ai/artifact/6fvLPiUcF1i9GmYPop22z7 · `pages/787.html` https://claude.ai/artifact/7usBfiLPkfeeqU6kkb2HsG.
 
 - Pages waiting to be published: none.
-- **Render checks (use the serverless driver):** #791 and #781 after their fixes; #787 (the picker, after its gate label); the bridge stack from #664 up, one at a time, develop merged in first.
+- **Render checks (use the serverless driver):** #791 (`86cfa36`) and #781 (`bfa7be7`) after their 12-09 evening fixes; #664 (develop merged in, `cc5f8b7`); #787 (the picker, after its gate label); the bridge stack from #664 up, one at a time, develop merged in first.
   with develop on 12-08 evening; the bridge branches above #663 still need develop merged in, one at a time).
 - **#559's measurement:** run the S3 scene (`tools/perf/`) on the GPU and post max/p99
   `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
@@ -149,6 +155,8 @@ requests).
 
 ## Waits on the author
 
+- Cloud runs cannot delete a merged branch: `DELETE git/refs/heads/...` returns 403 "Write access to this GitHub
+  API path is not permitted through this proxy." Left `world/792-tunnels-2b-spike` and `uiux/793-no-power-hint`.
 - **The serverless render check:** told in the 12-07 summary that the local run now renders
   without the preview server (which is declined when nobody is at the machine). If he objects in
   #707, go back to waiting for the preview permission.
@@ -159,6 +167,8 @@ requests).
 
 ## Direction questions
 
+- (12-09 cloud) Tunnels 2b (floors crossing over one tile): the spike (#794) sizes it at about 30 files and 8 pull
+  requests. Chosen: ship 2a alone, no 2b work until the author asks for it.
 - (12-09, asked in the summary) Maglev with no grid power: the set shows "No power" and never leaves the depot. Chosen: keep; idea: the panel says a power plant is needed.
 - (12-09, on `pages/782.html`) "Four times smaller" Water Tower: chosen half height and width (0.5), not 0.25.
   Two-click route: one click no longer lays a straight; chosen: keep it. Diesel land goal: chosen 17 (same
@@ -217,7 +227,7 @@ requests).
 
 ## Unfinished themes
 
-- Tunnels: step 1 and step 2a merged, the glass per floor (#766) and trains per floor (#773) included (2026-12-08). Next: step 2b of the spec (overlapping floors), ores and mines.
+- Tunnels: step 1 and step 2a merged, the glass per floor (#766) and trains per floor (#773) included (2026-12-08). 2b spike merged (#794): parked behind a direction question. Next: ores and mines.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
 - Fuel buildings: all merged 2026-12-07 (#690-#692); the narrow depot model and the pump's side views wait on Codex.
