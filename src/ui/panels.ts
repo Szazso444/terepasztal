@@ -40,7 +40,7 @@ import {
   type Settings,
   type SlotMeta,
 } from '../sim/save';
-import { contentIsCustom } from '../data/content';
+import { contentIsCustom, landmarkDef } from '../data/content';
 import type { Crafting } from '../gacha/crafting';
 import type { Inventory } from '../gacha/inventory';
 import type { Screen, ScreenManager } from './modal';
@@ -80,9 +80,14 @@ import { Toolbar, type Tool } from './toolbar';
 import { toastBottom } from './buildBar';
 import { BuildingPanel } from './buildingPanel';
 import { DecorPanel } from './decorPanel';
+import { LandmarkPanel } from './landmarkPanel';
+import { grantLossLine, landmarkName } from './landmarkView';
+import type { LandmarkEvent, LandmarkRegistry } from '../sim/landmarks';
+import type { WindLevel } from '../sim/wind';
 import { AlertBar } from './alertBar';
 import { AlertDesk } from './alertDesk';
 import { AlertPopup } from './alertPopup';
+import { WearAlertScreen } from './wearAlert';
 import { NotificationsScreen } from './notificationsScreen';
 import { Advisor } from './advisor';
 import { BuildInfo } from './buildInfo';
@@ -192,6 +197,12 @@ export interface UiHost {
   selectFieldTrain(t: Train | null): void;
   /** the train picked in the field view */
   readonly selectedTrain: Train | null;
+  /** the rare landmarks the panel reads (a game with none has an empty registry) */
+  readonly landmarks: LandmarkRegistry;
+  /** the weather the landmark panel reads the storm from */
+  readonly weather: { readonly wind: { readonly level: WindLevel } };
+  /** the registry tells the game what happened to a landmark; the panels toast it (#548) */
+  onLandmarkEvent: ((e: LandmarkEvent) => void) | null;
   /** pick a train from anywhere, the overview too, and go to it */
   pickTrain(t: Train): void;
   /** which train the camera follows */
@@ -289,9 +300,12 @@ export interface PlayUi {
   readonly toolbar: Toolbar;
   readonly buildingPanel: BuildingPanel;
   readonly decorPanel: DecorPanel;
+  readonly landmarkPanel: LandmarkPanel;
   readonly outliner: Outliner;
   readonly trainPanel: TrainPanel;
   readonly alerts: AlertDesk;
+  /** the window of the first track piece to wear out; the game opens it */
+  readonly wearAlert: WearAlertScreen;
   readonly advisor: Advisor;
   readonly buildInfo: BuildInfo;
   readonly stationPanel: StationPanel;
@@ -624,6 +638,49 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     if (d.build.selectedDecor) d.build.selectDecor(null);
   });
   decorPanel.houses = d.houses;
+  const landmarkPanel = new LandmarkPanel({
+    landmarks: host.landmarks,
+    commands: d.commands,
+    now: () => ({ hour: d.clock.hour, wind: host.weather.wind.level }),
+    confirm: async (title, text, o) => await d.namePrompt.confirm(title, text, o),
+    toast,
+    onClose: () => d.build.selectedLandmark && d.build.selectLandmark(null),
+  });
+  d.build.landmarks = host.landmarks;
+  // a landmark is told by a toast when it is surveyed, restored or salvaged; the survey also
+  // leaves a notice that points at the site
+  host.onLandmarkEvent = (e) => {
+    if (e.kind !== 'granted') {
+      const name = landmarkName(e.item.def);
+      const T = STR.landmarks.toasts;
+      if (e.kind === 'surveyed') {
+        toast(T.surveyed(name));
+        const def = landmarkDef(e.item.def);
+        d.notices.push(
+          {
+            key: `landmark:${e.item.id}:surveyed`,
+            kind: 'info',
+            type: 'note',
+            text: STR.landmarks.notice(name),
+            // the toast above says it
+            toast: null,
+            target: {
+              kind: 'tile',
+              x: e.item.x + Math.floor((def?.w ?? 1) / 2),
+              y: e.item.y + Math.floor((def?.d ?? 1) / 2),
+            },
+          },
+          180,
+        );
+      } else if (e.kind === 'restored') toast(T.restored(name), 'good');
+      else if (e.kind === 'salvaged') toast(T.salvaged(name), 'good');
+    } else {
+      // part of a grant that fitted no store is said: the salvaged toast alone would hide it
+      const lost = grantLossLine(e.item, e.lost);
+      if (lost) toast(lost, 'warn');
+    }
+    if (landmarkPanel.item) landmarkPanel.render();
+  };
   const signalGuide = new SignalGuideScreen(d.settings, () => host.applySettings());
   decorPanel.onSignalGuide = () => d.screens.toggle(signalGuide);
   decorPanel.onSignalBlock = (dec) => host.highlightSignalBlock(dec);
@@ -647,6 +704,15 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     // a toast fired under the loading screen would never be read
     live: () => host.mode === 'play' && !menuOpen() && !document.getElementById('loading-screen'),
   });
+  const wearAlert = new WearAlertScreen(d.screens);
+  // the Depot button opens the nearest depot of the piece's gauge on the maintenance wagon
+  wearAlert.onDepot = (x, y) => {
+    const near = d.builder.depotForTrack(x, y);
+    if (near) depot.showMaintenance(near);
+    d.screens.open(depot);
+  };
+  // the Repair button takes up the Repair tool, and keeps it when it is in hand already
+  wearAlert.onRepair = () => toolbar.select({ kind: 'repair' });
   const advisor = new Advisor(d.settings.advisor === false);
   advisor.onSilence = (v) => {
     d.settings.advisor = !v;
@@ -685,6 +751,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       d.build.setTool({ kind: 'none' });
       lookAt(s.cx + 0.5, s.cy + 0.5);
       d.build.selectDecor(null);
+      d.build.selectLandmark(null);
       d.build.select(s);
     },
     onWorks: (b) => {
@@ -692,6 +759,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       lookAt(b.x + 0.5, b.y + 0.5);
       d.build.select(null);
       d.build.selectDecor(null);
+      d.build.selectLandmark(null);
       d.build.selectBuilding(b);
     },
     onContract: (id) => {
@@ -778,6 +846,11 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     if (b) buildingPanel.open(b);
     else if (buildingPanel.building) buildingPanel.close();
   };
+  d.build.onSelectLandmark = (l) => {
+    if (l) host.selectFieldTrain(null);
+    if (l) landmarkPanel.open(l);
+    else if (landmarkPanel.item) landmarkPanel.close();
+  };
   d.build.onSelectDecor = (dec) => {
     if (dec) host.selectFieldTrain(null);
     if (dec) decorPanel.open(dec);
@@ -801,7 +874,18 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     label: (text, corner) => yieldLabel.show(text, corner),
     season,
   };
+  toolbar.onFloor = (dir) => d.build.stepDrillFloor(dir);
+  toolbar.onRampMode = (on) => d.build.setRampMode(on);
+  d.build.onRampMode = (on) => {
+    toolbar.bar.rampMode = on;
+    toolbar.refresh();
+  };
+  d.build.onDrillFloor = (f) => {
+    toolbar.bar.drillFloor = f;
+    toolbar.refresh();
+  };
   d.build.onToolChanged = (t) => {
+    toolbar.bar.drilling = d.build.drilling;
     toolbar.setActive(t);
     buildInfo.show(toolbar.item(t));
     // what is built stands still under the pointer
@@ -819,6 +903,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     stationPanel.render();
     buildingPanel.render();
     decorPanel.render();
+    landmarkPanel.render();
     outliner.update(0, true);
     trainPanel.update(0, true);
   };
@@ -893,7 +978,11 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     if (mainMenu.visible || d.economy.bankrupt) return;
     host.pauseGame();
     d.screens.close();
-    pauseMenu.show({ testing: !!testingLevel(), editor: host.mode === 'editor' });
+    pauseMenu.show({
+      testing: !!testingLevel(),
+      editor: host.mode === 'editor',
+      mode: gameMode(),
+    });
   }
   /** Leave for the title screen: from the editor by a reload, asking over unsaved changes. */
   function quitToTitle() {
@@ -1158,6 +1247,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     toolbar.root,
     buildingPanel.root,
     decorPanel.root,
+    landmarkPanel.root,
     d.toasts.root,
     d.tooltip.root,
     d.tooltip.stackRoot,
@@ -1274,10 +1364,12 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     toolbar,
     buildingPanel,
     decorPanel,
+    landmarkPanel,
     outliner,
     trainPanel,
     alerts,
     advisor,
+    wearAlert,
     buildInfo,
     stationPanel,
     townPanel,

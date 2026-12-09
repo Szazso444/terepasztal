@@ -28,6 +28,12 @@ export const HU_NAMES = {
     c50: {
       era: 'Az 1950-es évek magyar 760 mm-es keskeny nyomtávú dízele, százszámra épült erdei és mezőgazdasági vasutaknak.',
     },
+    maint_loco_narrow: {
+      era: 'Kicsi, sárga munkadízel a keskeny nyomtávra. Lassú, olcsó, a javítókocsi tolására épült.',
+    },
+    maint_loco_branch: {
+      era: 'Sárga munkadízel, amely a karbantartó kocsit húzza a vonalon. Lassú és olcsó.',
+    },
     adler: { era: '1835, Nürnberg és Fürth között. Németország első vasúti mozdonya.' },
     john_bull: { era: '1831, Camden & Amboy. Egy évszázadot futott, és ma is gőzt ad.' },
     mav375: {
@@ -194,6 +200,14 @@ export const HU_NAMES = {
       era: 'Fedett kocsi gabonának és árunak a keskeny nyomtávon.',
     },
     narrow_coach: { name: 'Keskeny személykocsi', era: 'Nyitott peronos személykocsi fapadokkal.' },
+    maint_wagon_narrow: {
+      name: 'Keskeny karbantartó kocsi',
+      era: 'Kavics, talpfa és javítóbrigád egy sárga garatkocsiban. Rendben tartja a keskeny nyomtávot.',
+    },
+    maint_wagon_branch: {
+      name: 'Karbantartó kocsi',
+      era: 'Sárga kavicsszóró kocsi javítóbrigáddal. A mellékvonaltól a törzsvonalig javítja a kopott pályát.',
+    },
   },
   cargo: {
     water: { name: 'Víz' },
@@ -216,7 +230,7 @@ export const HU_NAMES = {
     farm: {
       name: 'Tanyai megálló',
       flavor:
-        'Búzát termel. Vidd a fűtőházba, és a szélmalom élelmet őröl belőle a lakosoknak és a személyzetnek.',
+        'Búzát termel. Vidd a pályaudvarra, és a szélmalom élelmet őröl belőle a lakosoknak és a személyzetnek.',
     },
     lumber: { name: 'Fatelep', flavor: 'Fát vág építkezéshez és faszénhez.' },
     quarry: { name: 'Kőfejtő', flavor: 'Követ fejt építkezéshez és vashoz.' },
@@ -235,14 +249,14 @@ export const HU_NAMES = {
       flavor: 'Az áruját a város készletével osztja meg; városon kívül saját készlete van.',
     },
     depot: {
-      name: 'Fűtőház',
+      name: 'Pályaudvar',
       flavor:
-        'Kétvágányú fűtőház négy kapuval. Az itt épült vonatok innen gördülnek ki, a kapunál kirakott áru pedig a készletbe kerül. Csak ezen át lehet bejutni.',
+        'Kétvágányú pályaudvar négy kapuval. Az itt épült vonatok innen gördülnek ki, a kapunál kirakott áru pedig a készletbe kerül. Csak ezen át lehet bejutni.',
     },
     narrow_depot: {
-      name: 'Keskeny fűtőház',
+      name: 'Keskeny pályaudvar',
       flavor:
-        'Keskeny nyomtávú fűtőház, egy átmenő vágánnyal. Keskeny vonatokat épít és tankol, amelyek 1×1-es íveken fordulnak: szűk helyekre, és a majdani bányákhoz.',
+        'Keskeny nyomtávú pályaudvar, egy átmenő vágánnyal. Keskeny vonatokat épít és tankol, amelyek 1×1-es íveken fordulnak: szűk helyekre, és a majdani bányákhoz.',
     },
     station: {
       name: 'Állomás',
@@ -318,12 +332,17 @@ export const HU_NAMES = {
     water_tower: {
       name: 'Víztorony',
       flavor:
-        'Tárolt vizet ad a közeli állomásoknak és síneknek. A gőzvonatok felkeresik, mielőtt kifogynának. Szénrakodóval együtt teljes kiszolgálóhely.',
+        'A város raktárából tölti vízzel a kifolyója alá álló gőzmozdonyokat. A közeli állomások is ebből kapnak. Szénrakodóval együtt teljes kiszolgálóhely.',
     },
     fuel_stop: {
       name: 'Szénrakodó',
       flavor:
-        'Tárolt üzemanyagot ad a közeli állomásoknak és síneknek. A fogyó tartalékú vonatok felkeresnek egy elérhető szénrakodót; tegyél mellé víztornyot a teljes gőzös kiszolgáláshoz.',
+        'A város raktárából tölti szénnel a csúszdája alá álló gőzmozdonyokat. A közeli állomások is ebből kapnak. Tegyél mellé víztornyot a teljes gőzös kiszolgáláshoz.',
+    },
+    fuel_pump: {
+      name: 'Üzemanyagkút',
+      flavor:
+        'A város raktárából tölti a dízelmozdonyokat a sín fölé nyúló tömlőn át. A közeli állomások is ebből kapnak.',
     },
     power_line: {
       name: 'Távvezeték',
@@ -354,6 +373,7 @@ export const HU_NAMES = {
     straight: { name: 'Egyenes' },
     curve: { name: 'Ív' },
     switch: { name: 'Váltó' },
+    switch3: { name: 'Háromutas váltó' },
     crossing: { name: 'Keresztezés' },
     bridge: { name: 'Híd' },
   },
@@ -411,7 +431,7 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
     hint: 'csempe egy készlettől, városon kívül',
   },
   warehouseCap: { label: 'Raktárkészlet szintenként' },
-  depotCap: { label: 'Fűtőház készletének felső határa' },
+  depotCap: { label: 'Pályaudvar készletének felső határa' },
   easyStockCap: { label: 'Közös készlet felső határa (könnyű mód)' },
   repeatCostStep: { label: 'Többletköltség ismételt építésenként' },
   inCabCost: { label: 'Vezetőállás-jelzés beszerelése' },
@@ -420,6 +440,10 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   chunkCost: { label: 'Chunk ára (első gyűrű)' },
   chunkCostMul: { label: 'Chunk árának emelkedése gyűrűnként (×első)' },
   powerCap: { label: 'Áramakkumulátor' },
+  groundCost: { label: 'Föld emelése vagy süllyesztése, csempénként és szintenként' },
+  drillCost: { label: 'Fúró, kifúrt csempénként' },
+  portalCost: { label: 'Alagútszáj' },
+  drillStone: { label: 'Kő kifúrt csempénként' },
   startStock: { label: 'Kezdő áruk x' },
   spotPriceMul: { label: 'Azonnali ár x' },
   shortPriceRise: { label: 'Áremelkedés hiányból vett egységenként' },
@@ -466,6 +490,61 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   hillLevel: { label: 'Dombszint' },
   rockLevel: { label: 'Sziklaszint' },
   forestDensity: { label: 'Erdőküszöb', hint: 'alacsonyabb = több erdő' },
+  trackWearMul: {
+    label: 'Sínkopás x',
+    hint: 'a vonatok és az idő okozta kopás szorzója; 0 = nincs kopás',
+  },
+  trackHpNarrow: { label: 'Keskeny vonal elemének élete' },
+  trackHpBranch: { label: 'Mellékvonal elemének élete' },
+  trackHpMain: { label: 'Fővonal elemének élete' },
+  trackHpTrunk: { label: 'Törzsvonal elemének élete' },
+  trackWearNarrow: { label: 'Keskeny vonal kopása x' },
+  trackWearBranch: { label: 'Mellékvonal kopása x' },
+  trackWearMain: { label: 'Fővonal kopása x' },
+  trackWearTrunk: { label: 'Törzsvonal kopása x' },
+  trackWearPerTonne: {
+    label: 'Kopás a vonat tonnánként',
+    hint: 'ennyi életet visz el egy vonat a tömege minden tonnája után, a vonal szorzója előtt',
+  },
+  trackTimeWear: {
+    label: 'Kopás naponta (az elem életének része)',
+    hint: 'minden elem naponta ennyit veszít, vonattal vagy anélkül',
+  },
+  trackDegradedAt: { label: 'Leromlott ez alatt (az élet része)' },
+  trackCloseAt: {
+    label: 'Leromlás közelében ez alatt (az élet része)',
+    hint: 'a karbantartó vonatok innentől gondoznak egy elemet',
+  },
+  trackDegradedSpeed: { label: 'Leromlott sín sebessége x' },
+  trackDegradedWear: { label: 'Leromlott sín kopása x' },
+  trackCrawlSpeed: {
+    label: 'Kúszás sebessége használhatatlan sínen',
+    hint: 'csempe másodpercenként',
+  },
+  trackRepairPrice: {
+    label: 'Vonatos javítás ára (az építési költség része)',
+    hint: 'az elem teljes életének javításáért',
+  },
+  trackRepairSeconds: {
+    label: 'Vonatos javítás ideje (játékmásodperc)',
+    hint: 'az elem teljes életének javításáért',
+  },
+  trackLookSeconds: {
+    label: 'Karbantartó vonat munkakeresése (játékmásodperc)',
+    hint: 'milyen gyakran néz újra körül a munka nélküli vonat',
+  },
+  trackYieldSeconds: {
+    label: 'Karbantartó vonat kitérése ennyi után (játékmásodperc)',
+    hint: 'meddig tarthat fel egy vonatot, a használhatatlan elemet kivéve',
+  },
+  trackHandRepairMul: {
+    label: 'Kézi javítás ára x',
+    hint: 'a vonatos javítás árának többszöröse',
+  },
+  landmarkChance: {
+    label: 'Ritka nevezetességek esélye x',
+    hint: '0 = nincs ritka nevezetesség az újonnan generált földön',
+  },
 };
 /** The tuning groups, by the English name `RULE_META` keeps them under. */
 export const HU_RULE_GROUPS: Record<string, string> = {
@@ -475,6 +554,7 @@ export const HU_RULE_GROUPS: Record<string, string> = {
   'Trains & stations': 'Vonatok és állomások',
   'Time & weather': 'Idő és időjárás',
   Map: 'Térkép',
+  'Track wear': 'Sínkopás',
 };
 
 /** What each save upgrade filled in, by the format version it upgrades from (`MIGRATIONS`). */
@@ -484,7 +564,7 @@ export const HU_MIGRATIONS: Record<number, string> = {
   3: 'az üzemek listája üresen indult',
   4: 'a saját chunkok az elért szintből újjáépítve: a kezdő chunktól annyi gyűrűn belül minden chunk',
   5: 'az 1. nap évszaka tavasz',
-  6: 'a városok üresen indultak, az állomások 0 forgatással, az útvonalmódok az új nevekre átírva, a kezdőhelyre fűtőház került (betöltéskor érvényesül)',
+  6: 'a városok üresen indultak, az állomások 0 forgatással, az útvonalmódok az új nevekre átírva, a kezdőhelyre pályaudvar került (betöltéskor érvényesül)',
   7: 'a kereskedelmi pult üresen nyílt: nincs állandó ügylet, az üzemanyag alapáron; az útvonalmódok az új nevekre átírva',
   8: 'minden sínelem széles sínnek számít; a feszültség alatti sínekre felsővezeték került (betöltéskor érvényesül); a régi lakóházak 1. szintű, hatlakosú lakóházak lettek; a hírnév megszűnt: az elért szint lett a korszak (legfeljebb a Villamos korszak), az összes bevétel 0-ról indul, a termelési lánc egyszerű; a szerződések gyakoriak, vonat nélkül; az automatikus elfogadás ritkaságonkénti beállítás lett',
   9: 'a járműparkban lévő minden modell receptje megadva; a mozdonymódok az alapszabály szerint (az első egység vezet, a vezérlési osztályába tartozók többes vezérlésben, a többiek kettős vontatásban; betöltéskor érvényesül); az akkumulátorkocsik üresen indulnak',
@@ -495,11 +575,13 @@ export const HU_MIGRATIONS: Record<number, string> = {
   14: 'semmi sem állt fejlesztés alatt: a fejlesztés mostantól játékidőbe telik, addig zárva tartja az épületet, és a mentés megőrzi a folyamatban lévőket',
   15: 'minden üzem úgy néz, ahogy rajzolták (0 forgatás); mostantól az állomások, üzemek és házak négy irány egyikében állnak, és a mentés megőrzi ezt',
   16: 'egyik vonat sem félreállás közben mentődött: a félreálló vonat a beállás helyén vár, a mozgó újratervez, a várakozó újra néz, az útban álló tétlen vonat és a beszorulás azonnal újra próbálkozik, a megjegyzések üresek; mostantól a mentés mindezt megőrzi, és minden vonat ott folytatja, ahol tartott',
-  17: 'a Termelés és a Gyűjtés egy Teherfuvar móddá vált: az ilyen vonatok mostantól Teherfuvarként oda mennek, ahol a legtöbb áru áll, termelőhöz vagy raktárhoz, a termelők áruját raktárba vagy fűtőházba, a raktárakét fűtőházba viszik; mostantól a mentés megőrzi, hol rakott le árut a vonat',
+  17: 'a Termelés és a Gyűjtés egy Teherfuvar móddá vált: az ilyen vonatok mostantól Teherfuvarként oda mennek, ahol a legtöbb áru áll, termelőhöz vagy raktárhoz, a termelők áruját raktárba vagy pályaudvarra, a raktárakét pályaudvarra viszik; mostantól a mentés megőrzi, hol rakott le árut a vonat',
   18: 'a még nem tárolt talajú generált térkép talaja a szokásos módon készül el, chunkonként tárolódik, és a mentés azonnal íródik (betöltéskor érvényesül); mostantól a mentés minden chunk talaját megőrzi, így a térképgenerálás változása csak az új földekre hat',
   19: 'nem épült út: az útlista üresen indult',
-  20: 'a közös készlet a kezdő fűtőházba került; minden raktár megtartja a saját áruját',
+  20: 'a közös készlet a kezdő pályaudvarra került; minden raktár megtartja a saját áruját',
   21: 'a hat vonaltípus váltotta fel a sínosztályokat: a széles és a nagysebességű sín Mellékvonal lett, az átmenetek Mellékvonal-egyenesek',
   22: 'a vonatok színkódot kaptak: a régebbi mentések minden vonata az első színt kapja',
-  24: 'a játék nehézséget kapott: minden régebbi játék Normál, és megtartja a termelési láncát',
+  28: 'a fa többé nem mozdonyüzemanyag: a fával fűtött gőzmozdonyok ezentúl szénnel mennek, a tartályukban ugyanannyi energiával',
+  29: 'a sínek élettel indulnak: minden elem teljes épségű, a kopásról szóló figyelmeztetések még nem jelentek meg',
+  30: 'a játék nehézséget kapott: minden régebbi játék Normál, és megtartja a termelési láncát',
 };

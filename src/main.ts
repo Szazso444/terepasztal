@@ -11,7 +11,11 @@ import {
   type SaveRefusal,
   type WorldSpec,
 } from './sim/save';
-import { expandSave, ownsBorderChunk } from './sim/expand';
+import { ownsBorderChunk } from './sim/expand';
+import { generatorOf, groundOf, type GeneratedWorld } from './sim/ground';
+import { growHolding } from './sim/holdGround';
+import { restoreGround } from './sim/underground';
+import { tileLevels } from './world/elevation';
 import { rules, rulesFrom } from './sim/rules';
 import { takeIntent, setTestingLevel, type Intent } from './intent';
 import { getLevel, levelFromMap, saveLevel, type LevelData } from './world/level';
@@ -57,6 +61,13 @@ function legacyHashIntent(): Intent | null {
   if (!m) return null;
   const seed = /^\d+$/.test(m[1]) ? Number(m[1]) : hashSeed(m[1]);
   return location.hash.includes('new') ? { action: 'new', seed } : null;
+}
+
+/** The dev server's link to the rare-landmark review scene: `/#landmark-scene`. Nothing in a production build. */
+function sceneHashIntent(): Intent | null {
+  return import.meta.env.DEV && location.hash === '#landmark-scene'
+    ? { action: 'landmarkScene' }
+    : null;
 }
 
 function levelForEdit(i: Extract<Intent, { action: 'edit' }>): LevelData | null {
@@ -175,11 +186,14 @@ async function boot() {
   audio.preload();
   // an intent a menu stored before reloading; with none, the page was opened afresh
   const stored = takeIntent();
-  const intent = stored ?? legacyHashIntent();
+  const intent = stored ?? legacyHashIntent() ?? sceneHashIntent();
   if (location.hash) history.replaceState(null, '', location.pathname);
   // A dev-server reload carries the running game over, so an edit lands where you were.
   const resumed = takeDevSession();
-  const asked = bootPlan(intent, { devReload: resumed !== null, fresh: stored === null });
+  // the review scene boots as a new game does: loading screen, click to begin, reveal
+  const planned: Intent | null =
+    import.meta.env.DEV && intent?.action === 'landmarkScene' ? { action: 'new', seed: 0 } : intent;
+  const asked = bootPlan(planned, { devReload: resumed !== null, fresh: stored === null });
   const screen = asked.loading ? new LoadingScreen() : null;
   const progress = new BootProgress();
   const report = (stage: BootStage, fraction: number) =>
@@ -205,6 +219,13 @@ async function boot() {
     spec = resumed.world ?? { kind: 'generated', seed: resumed.seed, params: paramsFromRules() };
     supply = resumed.supply;
     mode = resumed.mode;
+    start = 'play';
+  } else if (import.meta.env.DEV && intent?.action === 'landmarkScene') {
+    // a fixed world; the stored game is left alone (the scene turns autosave off)
+    const scene = await import('./engine/landmarkScene');
+    rules.landmarkChance = scene.LANDMARK_SCENE_CHANCE;
+    setTestingLevel(null);
+    spec = { kind: 'generated', seed: scene.LANDMARK_SCENE_SEED, params: paramsFromRules(160) };
     start = 'play';
   } else if (intent?.action === 'new') {
     clearSave();
@@ -242,7 +263,12 @@ async function boot() {
         guard++ < 8 &&
         (gp.w < mapSize || (save.regions && ownsBorderChunk(save.regions, gp.w, gp.h)))
       ) {
-        expandSave(save, 1);
+        const grow = save;
+        growHolding(grow, () => {
+          const { map } = groundOf(spec as GeneratedWorld, generatorOf(grow.supply));
+          restoreGround(map, grow);
+          return tileLevels(map);
+        });
         if (save.world?.kind !== 'generated') break;
         gp = save.world.params;
         spec = save.world;
@@ -259,7 +285,7 @@ async function boot() {
   // an intent the boot could not carry out (its level or its stored game is gone) opens the title
   const plan = start === 'menu' ? bootPlan(null) : asked;
 
-  const game = new Game(spec, supply, mode);
+  const game = new Game(spec, supply, save ?? undefined, mode);
   window.game = game;
   // what the boot says waits for the loading screen to go
   const toasts = new BootToasts();
@@ -281,6 +307,9 @@ async function boot() {
   // starts 1x at its reveal (`continueFromTitle`).
   if (start !== 'editor' && !resumed && !(intent?.action === 'continue' && intent.keepSpeed))
     game.clock.setSpeed(start === 'menu' ? 0 : 1);
+  // the review scene is built on the fresh game and leaves the clock stopped
+  if (import.meta.env.DEV && intent?.action === 'landmarkScene')
+    (await import('./engine/landmarkScene')).buildLandmarkScene(game);
   const speed = game.clock.speedIndex;
   if (screen) game.clock.setSpeed(0);
   if (start === 'menu') {

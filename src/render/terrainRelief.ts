@@ -1,12 +1,12 @@
 import { Terrain } from '../world/tiles';
 import { hash2 } from '../engine/rng';
-import { tileLevels } from '../world/elevation';
+import { levelTarget, tileLevels } from '../world/elevation';
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
 import type { LandscapeMap } from './landscapeModel';
 
 export const RELIEF_STEP = 10;
-/** Highest surface point in world pixels for any supported style (four half-side levels). */
-export const RELIEF_MAX = 90;
+/** Highest surface point in world pixels for any supported style (sixteen levels, with room). */
+export const RELIEF_MAX = 200;
 /** World pixels a vertical tile side spans: 2:1 iso at a 30° camera elevation. */
 export const TILE_SIDE_PX = (32 * Math.SQRT2 * Math.sqrt(3)) / 2;
 export interface ReliefStyle {
@@ -23,6 +23,12 @@ export interface ReliefStyle {
   shape?: 'corners' | 'terraces';
   /** Terrace bank width in tiles, centred on the shared edge (default 0.5). */
   bank?: number;
+  /**
+   * Terraces: a cell with a tile at this level or higher runs its banks across the whole tile
+   * instead of `bank`, so tall ground leans in broad slopes (shipped: 3). It reaches only a map
+   * with a generated level plane (`TerrainRelief.softFrom`); the other maps keep their terraces.
+   */
+  softFrom?: number;
   /** A soft light along the top of a slope and a soft shadow at its foot. */
   rims?: boolean;
   /** Steep slopes show rock (default); false keeps them grassy and lets light alone shape them. */
@@ -46,9 +52,9 @@ export interface ReliefStyle {
 }
 /**
  * The shipped style, approved 2026-09-27: terraces. Every hill tile is a level plateau at its own
- * level, a level is a quarter of a tile side, neighbouring tiles differ by at most one level, and
- * the change happens in a rounded bank half a tile wide at the shared edge. Banks show rock; slope
- * tops catch light and their feet sit in soft shadow. (Earlier: corner slopes, { step: 10,
+ * level, a level is a quarter of a tile side, neighbouring tiles differ by up to `maxStep` levels,
+ * and the change happens in a rounded bank half a tile wide at the shared edge. Banks show rock;
+ * slope tops catch light and their feet sit in soft shadow. (Earlier: corner slopes, { step: 10,
  * maxRise: 1, faces: false }, then { step: side/4, maxRise: 2, faces: true }.)
  */
 export const DEFAULT_RELIEF: ReliefStyle = {
@@ -57,6 +63,7 @@ export const DEFAULT_RELIEF: ReliefStyle = {
   faces: true,
   shape: 'terraces',
   bank: 0.5,
+  softFrom: 3,
   rims: true,
   bankGrass: { tone: 'dark', amount: 1 },
   heightLight: 0.06,
@@ -71,13 +78,32 @@ export interface TerrainRelief {
   style: ReliefStyle;
   /** Terraces only: the level of each tile. */
   tiles?: Uint8Array;
+  /**
+   * Terraces only: the level from which a cell's banks run the whole tile (`ReliefStyle.softFrom`),
+   * set on a map with a generated level plane and absent on any other.
+   */
+  softFrom?: number;
   /** Terraces with painted peaks: summit tiles, each carrying a rock peak. */
   peaks?: ReadonlySet<number>;
   /** Terraces only: straight track tiles and the rail profile over them; each carries a bed. */
   rails?: ReadonlyMap<number, RailBed>;
   /** Highest surface point of this relief in world pixels; the painter searches below it. */
   top: number;
+  /**
+   * Terraces on a map with glaciers: how far each tile's ground stands above its level, in levels.
+   * The moraine banks beside the ice (GLACIER_BANK). The rules read none of this: it is looks.
+   */
+  lift?: Float32Array;
+  /**
+   * With `lift`: which of NARROW a tile's shared edges take instead of the style's bank, in two
+   * bits for its edge to x + 1 and two for its edge to y + 1 (0 the style's).
+   */
+  narrow?: Uint8Array;
 }
+/** How far a moraine bank stands above the ice (the Ice channel of the art demo). */
+const GLACIER_BANK = 0.3;
+/** Bank widths at a glacier: an ice step and an ice front, and the ice's edge against its bank. */
+const NARROW = [0, 0.12, 0.24];
 export type HillFamily = 'flat' | 'slope' | 'shoulder' | 'saddle' | 'ridge' | 'plateau' | 'peak';
 
 /**
@@ -109,8 +135,7 @@ export function buildRelief(
             level = 0;
             continue;
           }
-          const t = map.terrain[k];
-          level = Math.min(level, t === Terrain.Hill ? 2 : t === Terrain.Mountain ? 4 : 0);
+          level = Math.min(level, levelTarget(map, k));
         }
       // Broad saddles in mountain interiors avoid a uniform, featureless tabletop.
       if (level === 4) {
@@ -160,7 +185,7 @@ export function buildRelief(
     for (let x = 0; x < w; x++) {
       const k = y * w + x,
         t = map.terrain[k];
-      if (t !== Terrain.Hill && t !== Terrain.Mountain) continue;
+      if (!levelTarget(map, k)) continue;
       const c = y * stride + x,
         a = corners[c] * step,
         b = corners[c + 1] * step,
@@ -225,7 +250,39 @@ function terraces(
   for (const [k, bed] of rails) if (!bed.bridge) beds.set(k, bed);
   const peaks = style.paintedPeaks ? summitTiles(map, corners) : undefined;
   if (peaks?.size) top += style.paintedPeaks! * style.step * PEAK_RIDGE;
-  return { corners, centres, style, tiles, rails: beds, peaks, top: top + 1 };
+  const softFrom = map.generatedLevel ? style.softFrom : undefined;
+  const banks = glacierBanks(map, tiles);
+  if (banks) top += GLACIER_BANK * style.step;
+  return { corners, centres, style, tiles, softFrom, rails: beds, peaks, top: top + 1, ...banks };
+}
+
+/**
+ * The relief of the map's glaciers (the Ice channel): the land beside the ice stands GLACIER_BANK
+ * above it, and where the ice drops a level, or ends over its melt, it does so in one clean step.
+ * Undefined on a map with no ice.
+ */
+function glacierBanks(map: LandscapeMap, tiles: Uint8Array) {
+  const { w, h, terrain } = map;
+  if (!terrain.includes(Terrain.Ice)) return undefined;
+  const lift = new Float32Array(w * h);
+  const narrow = new Uint8Array(w * h);
+  const land = (i: number) => terrain[i] !== Terrain.Ice && terrain[i] !== Terrain.Water;
+  /** The width's index for the edge between tiles a and b; 0 where neither is ice. */
+  const width = (a: number, b: number) => {
+    const ice = terrain[a] === Terrain.Ice || terrain[b] === Terrain.Ice;
+    if (!ice) return 0;
+    return land(a) || land(b) ? 2 : tiles[a] !== tiles[b] ? 1 : 0;
+  };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = y * w + x;
+      if (x + 1 < w) narrow[k] |= width(k, k + 1);
+      if (y + 1 < h) narrow[k] |= width(k, k + w) << 2;
+      if (terrain[k] !== Terrain.Ice) continue;
+      for (const n of [k - 1, k + 1, k - w, k + w])
+        if (n >= 0 && n < w * h && land(n)) lift[n] = GLACIER_BANK;
+    }
+  return { lift, narrow };
 }
 
 /**
@@ -329,8 +386,22 @@ export function reliefHeight(
 function levelOf(tiles: Uint8Array, w: number, h: number, tx: number, ty: number) {
   return tx < 0 || ty < 0 || tx >= w || ty >= h ? 0 : tiles[ty * w + tx];
 }
+/** The bank width of a soft cell: the whole tile. */
+const SOFT_BANK = 1;
 const smoothstep = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-/** Flat at each tile's level; between tile centres, a rounded bank only near the shared edge. */
+/** The bank width across a cell at a glacier: the narrower of its two edges along `shift`, or 0. */
+function glacierBank(edges: Uint8Array, p: number, q: number, shift: number) {
+  const m = (edges[p] >> shift) & 3;
+  const n = (edges[q] >> shift) & 3;
+  const narrow = !m ? n : !n ? m : Math.min(m, n);
+  return narrow ? NARROW[narrow] : 0;
+}
+/**
+ * Flat at each tile's level; between tile centres, a rounded bank only near the shared edge. With
+ * soft banks (`TerrainRelief.softFrom`) a cell with a tile at that level or higher ramps across
+ * the whole tile. An edge is soft when a cell beside it is, so cells meet exactly along it. A
+ * glacier's edges (`TerrainRelief.narrow`) keep their own clean width over either.
+ */
 function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: number) {
   // The painter calls this dozens of times per pixel, so it allocates nothing.
   const tiles = relief.tiles!,
@@ -341,12 +412,51 @@ function terraceHeight(map: LandscapeMap, relief: TerrainRelief, x: number, y: n
     fy = Math.floor(y),
     inside = fx >= 0 && fy >= 0 && fx + 1 < w && fy + 1 < h,
     k = fy * w + fx,
-    a = inside ? tiles[k] : levelOf(tiles, w, h, fx, fy),
-    b = inside ? tiles[k + 1] : levelOf(tiles, w, h, fx + 1, fy),
-    c = inside ? tiles[k + w] : levelOf(tiles, w, h, fx, fy + 1),
-    d = inside ? tiles[k + w + 1] : levelOf(tiles, w, h, fx + 1, fy + 1),
-    su = smoothstep((x - fx - 0.5) / bank + 0.5),
-    sv = smoothstep((y - fy - 0.5) / bank + 0.5),
+    lift = inside ? relief.lift : undefined,
+    a = (inside ? tiles[k] : levelOf(tiles, w, h, fx, fy)) + (lift ? lift[k] : 0),
+    b = (inside ? tiles[k + 1] : levelOf(tiles, w, h, fx + 1, fy)) + (lift ? lift[k + 1] : 0),
+    c = (inside ? tiles[k + w] : levelOf(tiles, w, h, fx, fy + 1)) + (lift ? lift[k + w] : 0),
+    d =
+      (inside ? tiles[k + w + 1] : levelOf(tiles, w, h, fx + 1, fy + 1)) +
+      (lift ? lift[k + w + 1] : 0),
+    edges = lift ? relief.narrow! : undefined,
+    // the levels the cell's softness is read from, without the glacier banks' lift
+    la = inside ? tiles[k] : levelOf(tiles, w, h, fx, fy),
+    lb = inside ? tiles[k + 1] : levelOf(tiles, w, h, fx + 1, fy),
+    lc = inside ? tiles[k + w] : levelOf(tiles, w, h, fx, fy + 1),
+    ld = inside ? tiles[k + w + 1] : levelOf(tiles, w, h, fx + 1, fy + 1),
+    soft = relief.softFrom;
+  // Bank widths at the cell's left, right, top and bottom edges.
+  let left = bank,
+    right = bank,
+    top = bank,
+    bottom = bank;
+  if (soft !== undefined) {
+    if (Math.max(la, lb, lc, ld) >= soft) left = right = top = bottom = SOFT_BANK;
+    else {
+      // A hard cell takes the width of a soft cell's bank along the edge they share.
+      if (Math.max(levelOf(tiles, w, h, fx - 1, fy), levelOf(tiles, w, h, fx - 1, fy + 1)) >= soft)
+        left = SOFT_BANK;
+      if (Math.max(levelOf(tiles, w, h, fx + 2, fy), levelOf(tiles, w, h, fx + 2, fy + 1)) >= soft)
+        right = SOFT_BANK;
+      if (Math.max(levelOf(tiles, w, h, fx, fy - 1), levelOf(tiles, w, h, fx + 1, fy - 1)) >= soft)
+        top = SOFT_BANK;
+      if (Math.max(levelOf(tiles, w, h, fx, fy + 2), levelOf(tiles, w, h, fx + 1, fy + 2)) >= soft)
+        bottom = SOFT_BANK;
+    }
+  }
+  if (edges) {
+    const across = glacierBank(edges, k, k + w, 0),
+      along = glacierBank(edges, k, k + 1, 2);
+    if (across) top = bottom = across;
+    if (along) left = right = along;
+  }
+  const u = x - fx,
+    v = y - fy,
+    // The bank that crosses the cell in x changes width from the top edge to the bottom edge, the
+    // one that crosses it in y from the left edge to the right edge.
+    su = smoothstep((u - 0.5) / (top + (bottom - top) * v) + 0.5),
+    sv = smoothstep((v - 0.5) / (left + (right - left) * u) + 0.5),
     step = relief.style.step,
     terrace =
       step * ((a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv) +
@@ -432,7 +542,7 @@ function terraceCaps(map: LandscapeMap, relief: TerrainRelief) {
     tiles = relief.tiles!,
     step = relief.style.step,
     top = new Float32Array(w * h);
-  for (let k = 0; k < w * h; k++) top[k] = tiles[k];
+  for (let k = 0; k < w * h; k++) top[k] = tiles[k] + (relief.lift?.[k] ?? 0);
   for (const [k, bed] of relief.rails ?? [])
     for (const b of bed.cross ? [bed, bed.cross] : [bed])
       for (const s of b.spans) top[k] = Math.max(top[k], s.a, s.b);
@@ -479,6 +589,68 @@ export function reliefTop(
   return top;
 }
 
+/**
+ * The factor ground at `level` paints lighter than ground level by: `heightLight` per level up to
+ * level 4, and 0.15 of that per level above, so tall mountains brighten gently instead of washing
+ * out.
+ */
+export function heightFactor(level: number, heightLight: number): number {
+  return 1 + heightLight * (level <= 4 ? level : 4 + (level - 4) * 0.15);
+}
+
+/** Up to this shade snow takes the light as it comes; above it the light is rolled off. */
+const SNOW_KNEE = 0.95;
+/** The most light snow ever takes, which leaves its red and green just under white. */
+const SNOW_MOST = 1.08;
+/**
+ * The light on snow under slope shade `shade`. Snow is near white, so ground light would clip it
+ * flat on every slope that faces the sun. It takes no height light, shaded slopes keep their shade
+ * and lit ones roll off below SNOW_MOST, so the form of a mountain stays under the snow.
+ */
+export function snowLight(shade: number): number {
+  if (shade <= SNOW_KNEE) return shade;
+  const room = SNOW_MOST - SNOW_KNEE;
+  return SNOW_KNEE + room * (1 - Math.exp((SNOW_KNEE - shade) / room));
+}
+
+/** What snow in full shade keeps of its red, green and blue: shade on snow reads cool. */
+const SNOW_SHADE = [0.84, 0.93, 1];
+/** How much of the season's tint snow takes: it stays snow, not the colour of autumn grass. */
+const SNOW_SEASON = 0.25;
+
+/**
+ * The light on colour channel `c` (0 red, 1 green, 2 blue) of snow under slope shade `shade`:
+ * snowLight, cooled in deep shade. The painted ground and the peak pictures both light their snow
+ * by it, so a cap on a top reads as the snow round it.
+ */
+export function snowChannelLight(shade: number, c: number): number {
+  return snowLight(shade) * (1 + (SNOW_SHADE[c] - 1) * smoothstep((1 - shade) / 0.35));
+}
+
+/**
+ * What snow makes of the season's tint on one channel, `season` 0 to 1 (the tint channel over 255):
+ * the share of the tint's pull that SNOW_SEASON allows. Ground and peak pictures use it alike.
+ */
+export function snowTint(season: number): number {
+  return 1 + (season - 1) * SNOW_SEASON;
+}
+
+/** A true top, which carries a peak picture, stands at this level or higher... */
+export const TOP_LEVEL = 7;
+/** ...and has no higher tile within this many tiles along either axis. */
+export const TOP_REACH = 3;
+/** Is tile (x, y) a true top: at level TOP_LEVEL or more, with no higher tile within TOP_REACH? */
+export function isTrueTop(map: LandscapeMap, relief: TerrainRelief, x: number, y: number) {
+  const tiles = relief.tiles;
+  if (!tiles) return true;
+  const here = tiles[y * map.w + x];
+  if (here < TOP_LEVEL) return false;
+  for (let dy = -TOP_REACH; dy <= TOP_REACH; dy++)
+    for (let dx = -TOP_REACH; dx <= TOP_REACH; dx++)
+      if (levelOf(tiles, map.w, map.h, x + dx, y + dy) > here) return false;
+  return true;
+}
+
 /** Corner levels of tile (x, y), lowest and highest. */
 function levelSpan(map: LandscapeMap, relief: TerrainRelief, x: number, y: number) {
   const stride = map.w + 1,
@@ -501,9 +673,9 @@ export function groundAllows(
 ) {
   if (x < 0 || y < 0 || x >= map.w || y >= map.h) return false;
   if (relief.tiles) {
-    // Terraces: neighbours never differ by more than a level, so a straight rail always fits
-    // (its bed climbs at most one level per tile). Level pieces and structures need a tile
-    // no bank reaches into: all four neighbours at its own level.
+    // Terraces: a straight rail always fits a tile on its own; a link across a step above one
+    // level is an edge between two tiles, which the builder refuses. Level pieces and structures
+    // need a tile no bank reaches into: all four neighbours at its own level.
     if (need === 'straight') return true;
     const here = relief.tiles[y * map.w + x];
     for (const [dx, dy] of [

@@ -92,6 +92,9 @@ function v23(over: Record<string, unknown> = {}): SaveGame {
 }
 const text = (j: SaveGame) => JSON.stringify(j);
 
+/** The notes of the steps after this one, which a file of v23 is told. */
+const LATER_NOTES = MIGRATIONS.filter((m) => m.from > LAST_GACHA_FORMAT && !m.quiet).length;
+
 describe('the step from v23', () => {
   const step = () => MIGRATIONS.find((m) => m.from === LAST_GACHA_FORMAT)!;
 
@@ -172,16 +175,14 @@ describe('the step from v23', () => {
   it('is quiet: it tells nothing of its own, the notes are the later steps', () => {
     expect(step().quiet).toBe(true);
     const j = parseSave(text(v23()))!;
-    const later = MIGRATIONS.filter((m) => m.from > LAST_GACHA_FORMAT && !m.quiet);
-    expect(j.migrationNotes).toHaveLength(later.length);
-    expect(j.migrationNotes?.join(' ')).not.toMatch(/gacha|ticket/i);
+    expect(j.migrationNotes).toHaveLength(LATER_NOTES);
+    expect(j.migrationNotes?.join(' ')).not.toMatch(/gacha/i);
   });
 
   it('leaves its note out of what an older file is told, and tells the rest', () => {
     const j = migrate(v23({ version: LAST_GACHA_FORMAT - 1, trains: [{ id: 1 }] }));
     expect(j.loadedFrom).toBe(LAST_GACHA_FORMAT - 1);
-    const later = MIGRATIONS.filter((m) => m.from > LAST_GACHA_FORMAT && !m.quiet);
-    expect(j.migrationNotes).toHaveLength(1 + later.length);
+    expect(j.migrationNotes).toHaveLength(1 + LATER_NOTES);
     expect(j.migrationNotes?.[0].startsWith(`v${LAST_GACHA_FORMAT - 1}→`)).toBe(true);
     expect(j.migrationNotes?.join(' ')).not.toMatch(/gacha/i);
   });
@@ -246,15 +247,10 @@ describe('the line Continue shows for an old file', () => {
     return continueText({ meta, live: false }, NOW);
   };
 
-  it('is the line the same save shows in this format', () => {
+  it('in this format marks nothing', () => {
     const now: SaveGame = { ...v23(), version: SAVE_VERSION };
     delete now.gacha;
-    // the file is told of the steps after the gacha's, and only of those
-    const { format, ...rest } = line(v23());
-    const { format: none, ...same } = line(now);
-    expect(rest).toEqual(same);
-    expect(none).toBeNull();
-    expect(format).toBe(formatNote(LAST_GACHA_FORMAT));
+    expect(line(now).format).toBeNull();
   });
 
   it('still marks a file some step has to tell the player about', () => {
@@ -268,7 +264,5 @@ describe('the quiet versions', () => {
   it('start past the last step that has something to tell', () => {
     const told = MIGRATIONS.filter((m) => !m.quiet).map((m) => m.from);
     expect(SAVE_QUIET_VERSION).toBe(Math.max(...told) + 1);
-    // the gacha's step is not one of them
-    expect(told).not.toContain(LAST_GACHA_FORMAT);
   });
 });

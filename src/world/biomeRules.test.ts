@@ -177,7 +177,7 @@ function checkRules(small: MapPlanes, big: MapPlanes, seen: Seen) {
           const n = ny * w + nx;
           if (!on(nx, ny) || seenAt.has(n)) continue;
           const t = terrain[n];
-          if (t === Terrain.Mountain) return d;
+          if (t === Terrain.Mountain || t === Terrain.Ice) return d;
           if (t !== Terrain.Rock) continue;
           seenAt.set(n, d);
           next.push([nx, ny]);
@@ -230,7 +230,7 @@ function checkRules(small: MapPlanes, big: MapPlanes, seen: Seen) {
       if (t === Terrain.Water) {
         if (river[i]) expected = Biome.River;
         else expected = isSea(x, y) ? c : Biome.Lake;
-      } else if (t === Terrain.Mountain) expected = Biome.Mountain;
+      } else if (t === Terrain.Mountain || t === Terrain.Ice) expected = Biome.Mountain;
       else if (t === Terrain.Rock) {
         const d = stepsToMountain(x, y, MOUNTAIN_REACH);
         expected = d <= MOUNTAIN_REACH ? Biome.Mountain : c;
@@ -382,7 +382,8 @@ const DIAGONALS = [
  */
 function stoneFields(m: GameMap) {
   const { w, h, terrain } = m;
-  const stone = (i: number) => terrain[i] === Terrain.Rock || terrain[i] === Terrain.Mountain;
+  const stone = (i: number) =>
+    terrain[i] === Terrain.Rock || terrain[i] === Terrain.Mountain || terrain[i] === Terrain.Ice;
   const field = new Int32Array(w * h).fill(-1);
   const holdsMountain: boolean[] = [];
   for (let s = 0; s < w * h; s++) {
@@ -392,7 +393,7 @@ function stoneFields(m: GameMap) {
     field[s] = id;
     for (const stack = [s]; stack.length;) {
       const i = stack.pop()!;
-      if (terrain[i] === Terrain.Mountain) mountain = true;
+      if (terrain[i] === Terrain.Mountain || terrain[i] === Terrain.Ice) mountain = true;
       const x = i % w;
       const y = (i - x) / w;
       for (const [dx, dy] of SIDES) {
@@ -418,7 +419,7 @@ function stepsFromMountains(m: GameMap): Int32Array {
   const steps = new Int32Array(w * h).fill(-1);
   const queue: number[] = [];
   for (let i = 0; i < w * h; i++)
-    if (terrain[i] === Terrain.Mountain) {
+    if (terrain[i] === Terrain.Mountain || terrain[i] === Terrain.Ice) {
       steps[i] = 0;
       queue.push(i);
     }
@@ -489,7 +490,12 @@ describe('the biome rules, read again as the issues word them', () => {
           const b = biome[i];
           const where = () =>
             `seed ${seed}, world tile (${x - RING}, ${y - RING}), terrain ${t}, biome ${b}`;
-          if (b === Biome.Mountain && t !== Terrain.Rock && t !== Terrain.Mountain)
+          if (
+            b === Biome.Mountain &&
+            t !== Terrain.Rock &&
+            t !== Terrain.Mountain &&
+            t !== Terrain.Ice
+          )
             throw new Error(`no Grass, Forest, Sand, Hill or Water tile is Mountain: ${where()}`);
           if (t === Terrain.Mountain && b !== Biome.Mountain)
             throw new Error(`a Mountain tile is not in the Mountain biome: ${where()}`);
@@ -711,6 +717,53 @@ describe('the decorations and oil fields of a generated map', () => {
     expect(oil).toBeGreaterThan(0);
   }, 60_000);
 
+  it('grow the nature set by climate, and only there', () => {
+    /** The kinds on a field of `terrain` in `climate`. */
+    const kindsOf = (terrain: Terrain, climate: Biome) => {
+      const m = emptyMap(7412, 96, 96, terrain);
+      m.biome.fill(climate);
+      decorateProps(m, 7412);
+      return new Set([...m.props.values()].flat().map((p) => p.kind));
+    };
+    const has = (kinds: Set<string>, ...want: string[]) =>
+      expect(want.filter((k) => !kinds.has(k))).toEqual([]);
+    const lacks = (kinds: Set<string>, ...not: string[]) =>
+      expect(not.filter((k) => kinds.has(k))).toEqual([]);
+
+    const forest = kindsOf(Terrain.Forest, Biome.Forest);
+    has(forest, 'beech', 'maple', 'fern', 'mushrooms', 'log', 'stump', 'oak', 'birch');
+    lacks(forest, 'larch', 'acacia', 'apple', 'dryshrub');
+    const taiga = kindsOf(Terrain.Forest, Biome.Taiga);
+    has(taiga, 'larch', 'spruce', 'pine', 'log', 'heather');
+    lacks(taiga, 'beech', 'maple', 'acacia');
+    const plains = kindsOf(Terrain.Grass, Biome.Plains);
+    has(plains, 'poplar', 'apple', 'heather', 'stump');
+    lacks(plains, 'larch', 'acacia', 'dryshrub', 'mushrooms');
+    const desert = kindsOf(Terrain.Sand, Biome.Desert);
+    has(desert, 'acacia', 'dryshrub');
+    lacks(desert, 'beech', 'fern', 'larch');
+    const shrubland = kindsOf(Terrain.Grass, Biome.Desert);
+    has(shrubland, 'acacia', 'dryshrub');
+    lacks(shrubland, 'tree', 'flowers');
+    const swamp = kindsOf(Terrain.Forest, Biome.Swamp);
+    lacks(swamp, 'beech', 'maple', 'larch', 'poplar');
+  });
+
+  it('give an apple tree its orchard: most of the plains have none, an orchard has several', () => {
+    const m = emptyMap(7412, 160, 160, Terrain.Grass);
+    m.biome.fill(Biome.Plains);
+    decorateProps(m, 7412);
+    const squares = new Map<number, number>();
+    for (const [i, list] of m.props)
+      if (list[0].kind === 'apple') {
+        const sq = ((i / 160) >> 3) * 20 + ((i % 160) >> 3);
+        squares.set(sq, (squares.get(sq) ?? 0) + 1);
+      }
+    expect(squares.size).toBeGreaterThan(0);
+    expect(squares.size).toBeLessThan(40);
+    for (const n of squares.values()) expect(n).toBeGreaterThan(1);
+  });
+
   it('read the climate under a beach: palms on an island, cacti in the desert, oil off the sea', () => {
     /** The decoration kinds and the oil tiles of a field of beach sand over `climate`. */
     const beachOf = (climate: Biome) => {
@@ -725,7 +778,7 @@ describe('the decorations and oil fields of a generated map', () => {
     };
     expect(beachOf(Biome.Ocean)).toEqual({ kinds: ['palm'], oil: 0 });
     const desert = beachOf(Biome.Desert);
-    expect(desert.kinds).toEqual(['cactus', 'deadtree']);
+    expect(desert.kinds).toEqual(['acacia', 'cactus', 'deadtree', 'dryshrub']);
     expect(desert.oil).toBeGreaterThan(0);
     expect(beachOf(Biome.Plains).kinds).toEqual([]);
   });

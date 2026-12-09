@@ -1,5 +1,7 @@
-import { DIRS, DIR_DX, DIR_DY, tileToWorld } from '../engine/iso';
+import { DIRS, DIR_DX, DIR_DY, Dir, rotateDir, tileToWorld } from '../engine/iso';
 import { Terrain, TERRAIN_NAMES, inBounds, terrainAt, type GameMap } from '../world/tiles';
+import { NO_LEVEL, levelAt, tileLevels } from '../world/elevation';
+import { reshape, type Reshape } from '../world/reshape';
 import type { RegionState } from '../world/regions';
 import {
   TrackGraph,
@@ -9,6 +11,7 @@ import {
   itemAge,
   memberClear,
   makePiece,
+  networkOf,
   portClass,
   classesJoin,
   rotationCount,
@@ -18,6 +21,7 @@ import {
 } from '../world/track';
 import { DIR_DX as DDX, DIR_DY as DDY, opposite } from '../engine/iso';
 import { SUPPLY_DEFS, type Catenary, type SupplyKind } from './catenary';
+import { TrackWear } from './wear';
 import {
   content,
   dataName,
@@ -39,6 +43,7 @@ import { ageOfLevel, levelCap } from './levels';
 import { ageDef, LAST_AGE } from './ages';
 import type { Economy } from './economy';
 import { scaleCost, type ResourceStore, type StoreRegistry } from './stores';
+import type { LandmarkEffects } from './landmarks';
 import {
   buildingDef,
   buildingLevel,
@@ -67,8 +72,14 @@ import { hasGlobalStock, offeredInMode } from './gameMode';
 import { wrapRotation } from './rotation';
 import { STR } from '../strings';
 import { cargoWord } from './cargo';
-import { bridgeCapacity } from './bridges';
-import { climbAxes, supportedDeck } from '../world/railProfile';
+import {
+  bridgeCapacity,
+  connectedPlatforms,
+  MAX_DECK_HEIGHT,
+  RAISE_SHARE,
+  spanLevel,
+} from './bridges';
+import { climbAxes, rampReach, supportedDeck } from '../world/railProfile';
 import { sfx } from '../engine/audio';
 import { planReclass, type PieceChange, type ReclassDir } from '../world/reclass';
 import { continuesLine, onRails, stone } from './mountainTrack';
@@ -83,6 +94,18 @@ import {
   type RoadLinks,
 } from './roads';
 import { hasDoors, streetDoors, type Door, type PlaceAt } from './doors';
+import {
+  DRILL_AGE,
+  RAMP_LENGTH,
+  TUNNEL_COVER,
+  Underground,
+  drillLine,
+  faceTo,
+  touchesWater,
+  type DigPlan,
+  type DigWork,
+  type Portal,
+} from './underground';
 import type { BuildLog, PieceSpec } from './buildLog';
 
 const trackData = content.track;
@@ -134,6 +157,37 @@ export interface HouseWorks {
 }
 
 /**
+ * What Raise or Lower would do, as `reshape` gives it. `moved` is what `reshapeGround` writes, and
+ * holds tiles that only keep their level: a ghost or a count compares `to` with the level there.
+ * `cost` is in money, under `money`, and refused tiles cost nothing.
+ */
+export interface GroundCheck extends PlacementCheck {
+  moved: Reshape['moved'];
+  refused: Reshape['refused'];
+}
+
+/** A tile a raise or lower writes: its entry in the ground level plane and its terrain, each way. */
+export interface GroundChange {
+  x: number;
+  y: number;
+  /** the tile's entry in the plane, each way */
+  was: number;
+  now: number;
+  /** the tile only keeps the level it has (`Reshape`) */
+  held?: boolean;
+  terrainWas: Terrain;
+  terrainNow: Terrain;
+}
+
+/** A tile back-filled, as it stood: dug at `floor`, or a cut when that is undefined. */
+export interface FilledTile {
+  x: number;
+  y: number;
+  floor: number | undefined;
+  portals: Portal[];
+}
+
+/**
  * Why nothing can be built on terrain `t`, naming the ground, or null when it takes buildings.
  * The one list of where nothing stands: stations, works, decor off the track, roads and a depot's
  * gates all ask it, and a bridge platform asks it everywhere but on water, which it spans, as a
@@ -149,6 +203,8 @@ export function unbuildable(t: Terrain): string | null {
       return STR.build.nothingOn.rock;
     case Terrain.Mountain:
       return STR.build.nothingOn.mountain;
+    case Terrain.Ice:
+      return STR.build.nothingOn.ice;
     default:
       return null;
   }
@@ -216,9 +272,19 @@ export class Builder {
   onTrackChanged: ((x: number, y: number) => void) | null = null;
   /**
    * The rendered hill decides what its ground carries: `straight` rails climb at most one level
-   * per tile, `level` pieces and structures need a level tile. Unset means level everywhere.
+   * per tile, `level` pieces and structures need a level tile. Unset means level everywhere, and
+   * no link is too steep (`cliffAt`).
    */
   groundCheck: ((x: number, y: number, need: 'straight' | 'level') => boolean) | null = null;
+  /** A train stands on the tile (set by the game): no deck rises under it. */
+  busy: ((x: number, y: number) => boolean) | null = null;
+  /**
+   * The Drill is on: track and signals go on dug tiles, on cuts, and on the open tile a portal looks
+   * at, so one drag lays a line out of a tunnel. Off, a dug tile takes neither, as it has a surface
+   * over it, and a cut still takes both. UI state, set by the build controller: the tick must
+   * never read it.
+   */
+  insideMode = false;
   onStationChanged: ((s: Station, removed: boolean) => void) | null = null;
   onDecorChanged: ((d: Decor, removed: boolean) => void) | null = null;
   onBuildingChanged: ((b: Building, removed: boolean) => void) | null = null;
@@ -233,12 +299,21 @@ export class Builder {
     Work,
     { moved: number; wait: number; from: ResourceStore | null }
   >();
+  /**
+   * The terrain the ground tools gave a tile, by key, as it stands now. `map.terrain` holds it for
+   * the game; the save holds it from here, as a load reads terrain back from the chunks.
+   */
+  terrainEdits = new Map<number, Terrain>();
+  /** fired when a raise, a lower or a dig, or the undo or redo of one, wrote these changes */
+  onGroundChanged: ((changes: readonly GroundChange[]) => void) | null = null;
   /** fired when an undo gave a tile back the props track or a structure took off it */
   onPropsBack: ((x: number, y: number) => void) | null = null;
   /** fired when a road is laid on or taken off a tile (`placeRoad`, `removeRoad`) */
   onRoadChanged: ((x: number, y: number) => void) | null = null;
   /** electrification overlay (set by the game) */
   catenary: Catenary | null = null;
+  /** the wear of the track (src/sim/wear.ts) */
+  readonly wear: TrackWear;
   /** fired once when a producing station or a works building is newly placed (not on load or upgrade) */
   onIndustryPlaced: ((x: number, y: number) => void) | null = null;
   /** fired when a station loses (true) or regains (false) its last platform tile */
@@ -254,6 +329,12 @@ export class Builder {
    */
   onReclassed: ((tiles: { x: number; y: number }[], dir: ReclassDir) => void) | null = null;
 
+  /**
+   * What restored landmarks add to the stations in their reach (the game's `LandmarkRegistry`):
+   * loading speed and visitors, read by `refreshStationBoosts`. None until the game sets it.
+   */
+  landmarks: LandmarkEffects | null = null;
+
   constructor(
     readonly map: GameMap,
     readonly regions: RegionState,
@@ -263,8 +344,11 @@ export class Builder {
     readonly stores: StoreRegistry,
     /** the roads on the map (src/sim/roads.ts); a line's probe shares its builder's */
     readonly roads: Roads = new Roads(track),
+    /** what the Drill has made (src/sim/underground.ts); a line's probe shares its builder's */
+    readonly underground: Underground = new Underground(map.w, map.h),
   ) {
     this.buildings = new BuildingMap(map.w, map.h);
+    this.wear = new TrackWear(track, this);
   }
 
   // ------------------------------------------------------------------ helpers
@@ -284,6 +368,14 @@ export class Builder {
   depotsOf(gauge: Gauge) {
     return this.depots().filter((s) => (s.def.gauge ?? 'regular') === gauge);
   }
+  /** The depot of the gauge of the track on a tile that lies nearest to it, as the crow flies. */
+  depotForTrack(x: number, y: number): Station | undefined {
+    const piece = this.track.get(x, y);
+    if (!piece) return undefined;
+    const gauge = networkOf(piece.cls) === 'narrow' ? 'narrow' : 'regular';
+    const near = this.depotsOf(gauge).sort((a, b) => a.distTo(x, y) - b.distTo(x, y));
+    return near[0];
+  }
   /** Depots the player may own: one, plus one per nine owned chunks. */
   depotsAllowed() {
     return 1 + Math.floor(this.regions.ownedCount() / 9);
@@ -297,6 +389,94 @@ export class Builder {
   bridgeAt(x: number, y: number) {
     const b = this.buildingAt(x, y);
     return b && buildingDef(b.id).bridge ? b : undefined;
+  }
+  /** `bridgeAt` for any tile, on the map or off it. */
+  platformAt(x: number, y: number) {
+    return inBounds(this.map, x, y) ? this.bridgeAt(x, y) : undefined;
+  }
+  /** The stored deck height on a tile, if a raised platform stands there. */
+  private deckAt = (x: number, y: number) => this.platformAt(x, y)?.deck;
+  /** A tile a ramp cannot lift: a road crosses it, or a station stands on its rail. */
+  private staysLevel = (x: number, y: number) =>
+    this.roads.has(x, y) || !!this.stationForTrackTile(x, y);
+  /**
+   * Whether the bridge at (x, y) can rise one height, and what it costs: half a platform's price
+   * per platform (`RAISE_SHARE`). It is refused at `MAX_DECK_HEIGHT`, where a road or station
+   * stands on it, where a train is on it or on its ramps, and where a ramp would climb under a
+   * piece that must stay level (`rampReach`).
+   */
+  checkRaise(x: number, y: number): PlacementCheck {
+    const why = STR.build.raise,
+      no = (reason: string): PlacementCheck => ({ ok: false, cost: {}, reason }),
+      b = this.platformAt(x, y);
+    if (!b) return no(why.none);
+    const span = connectedPlatforms(this, b),
+      deck = spanLevel(this, span) + 1;
+    if (deck > MAX_DECK_HEIGHT) return no(why.highest);
+    if (span.some((p) => this.roads.has(p.x, p.y))) return no(why.road);
+    if (span.some((p) => this.stationForTrackTile(p.x, p.y))) return no(why.station);
+    const on = new Set(span.map((p) => this.key(p.x, p.y))),
+      split = span.some((p) => {
+        const unit = this.track.get(p.x, p.y)?.unit;
+        return (
+          unit && this.track.unitTiles(unit.ax, unit.ay).some((t) => !on.has(this.key(t.x, t.y)))
+        );
+      }),
+      reach = rampReach(
+        this.map,
+        (tx, ty) => (inBounds(this.map, tx, ty) ? this.track.get(tx, ty) : undefined),
+        span.map((p) => ({ x: p.x, y: p.y, deck })),
+        this.staysLevel,
+        (tx, ty) => this.deckAt(tx, ty) !== undefined,
+      );
+    if (split || reach.blocked.length) return no(why.ramp);
+    if ([...span, ...reach.climbs].some((t) => this.busy?.(t.x, t.y))) return no(why.train);
+    const cost: Cost = {};
+    for (const p of span)
+      for (const [k, v] of Object.entries(this.priced(buildingDef(p.id).cost, RAISE_SHARE)))
+        cost[k] = (cost[k] ?? 0) + v;
+    return this.affordable(cost, x, y);
+  }
+  /**
+   * Lift the whole bridge at (x, y) one height, its stored height from then on. The approaches
+   * ramp up by themselves (railProfile); capacity levels stay as they are.
+   */
+  raiseSpan(x: number, y: number): boolean {
+    const c = this.checkRaise(x, y);
+    if (!c.ok || !this.pay(c, x, y)) {
+      sfx('build.invalid');
+      return false;
+    }
+    const span = connectedPlatforms(this, this.platformAt(x, y)!),
+      deck = spanLevel(this, span) + 1;
+    for (const p of span) {
+      this.log?.deck(p);
+      this.setDeck(p, deck);
+    }
+    sfx('build.place');
+    return true;
+  }
+  /** Stand a platform's deck at `deck`, or back on automatic. */
+  setDeck(b: Building, deck: number | undefined) {
+    if (deck === undefined) delete b.deck;
+    else b.deck = deck;
+    this.worksLevelChanged(b);
+  }
+  /** Would laying `tiles` (in `piece`, the probe they lie on) put a level piece on a ramp? */
+  private onRamp(tiles: readonly { x: number; y: number }[], piece: TrackGraph) {
+    const decks = new Map<number, { x: number; y: number; deck: number }>();
+    for (const t of tiles)
+      for (const d of DIRS)
+        for (let n = 0; n <= MAX_DECK_HEIGHT; n++) {
+          const x = t.x + DIR_DX[d] * n,
+            y = t.y + DIR_DY[d] * n,
+            deck = this.deckAt(x, y);
+          if (deck !== undefined) decks.set(this.key(x, y), { x, y, deck });
+        }
+    if (!decks.size) return false;
+    const pieceAt = (x: number, y: number) =>
+      inBounds(this.map, x, y) ? (piece.get(x, y) ?? this.track.get(x, y)) : undefined;
+    return rampReach(this.map, pieceAt, [...decks.values()], this.staysLevel).blocked.length > 0;
   }
   refreshBridgeCapacity(x: number, y: number) {
     const p = this.track.get(x, y);
@@ -367,25 +547,38 @@ export class Builder {
     if (!this.sitesOn || this.free || !hasPrice(cost)) return this.affordable(cost, x, y);
     return { ok: true, cost, site: true };
   }
-  /** Pay what a check approved for work at (x, y), from the store it named (`payer`). */
-  pay(c: PlacementCheck, x: number, y: number) {
+  /**
+   * Pay what a check approved for work at (x, y), from the store it named (`payer`), which stands
+   * within `reach` tiles.
+   */
+  pay(c: PlacementCheck, x: number, y: number, reach = rules.buildReach) {
     if (this.free || c.site || !hasPrice(c.cost)) return true;
-    const payer = c.payer === undefined ? null : this.stores.payerOf(c.payer, x, y);
+    const payer = c.payer === undefined ? null : this.stores.payerOf(c.payer, x, y, reach);
     return !!payer && payer.spend(c.cost);
   }
   /**
-   * Give back the refund share of `cost` to the store that supplies (x, y), else the nearest; while
-   * the mode has a global stock, to that.
+   * The store that takes in goods from (x, y): while the mode has a global stock, that; else the
+   * one that supplies the tile, else the nearest.
    */
+  private intakeAt(x: number, y: number): ResourceStore | undefined {
+    if (hasGlobalStock()) return this.stores.global;
+    return this.stores.supplierFor(x, y) ?? this.stores.nearest(x, y, Infinity)[0];
+  }
+  /** The stone of a dig goes to the store for the dug tile with the lowest key (`dig`). */
+  private stoneStore(c: DigWork) {
+    if (!c.dig.length) return undefined;
+    const at = c.dig.reduce((a, t) => (this.key(t.x, t.y) < this.key(a.x, a.y) ? t : a));
+    return this.intakeAt(at.x, at.y);
+  }
+  /** How much of the stone `c` brings in a store has room for: the ghost says if it is not all. */
+  stoneTaken(c: DigPlan): number {
+    const store = this.stoneStore(c);
+    return store ? Math.min(c.stone, Math.max(0, store.cap('stone') - store.get('stone'))) : 0;
+  }
+  /** Give back the refund share of `cost` to the store that takes in goods from (x, y). */
   private refund(cost: Cost, x: number, y: number) {
     if (this.free) return;
-    this.giveBackStore(x, y)?.refund(cost, rules.refundRate);
-  }
-  /** The store that takes goods back for work at (x, y): see `refund` and `dropSite`. */
-  private giveBackStore(x: number, y: number): ResourceStore | null {
-    return hasGlobalStock()
-      ? this.stores.global
-      : (this.stores.supplierFor(x, y) ?? this.stores.nearest(x, y, Infinity)[0] ?? null);
+    this.intakeAt(x, y)?.refund(cost, rules.refundRate);
   }
   /**
    * Give back all that was delivered to a site, whole and past the refund rate: to the store that
@@ -394,7 +587,7 @@ export class Builder {
    */
   dropSite(work: Work | null | undefined, x: number, y: number) {
     if (!work?.site) return;
-    const to = this.giveBackStore(x, y);
+    const to = this.intakeAt(x, y);
     if (!to) return;
     for (const [id, n] of Object.entries(work.site.got)) if (n > 0) to.add(id, n);
   }
@@ -427,6 +620,7 @@ export class Builder {
    * stores are derived again, as they follow the stations (`StoreRegistry.refresh`).
    */
   private stationChanged(s: Station, removed: boolean) {
+    this.wear.invalidateGates();
     this.onStationChanged?.(s, removed);
     this.stores.refresh();
   }
@@ -439,17 +633,40 @@ export class Builder {
     return this.free || this.regions.isTileUnlocked(x, y);
   }
   /**
+   * Why the Drill's work on (x, y) keeps off what stands on the surface, or null on open ground: a
+   * dug tile has the mountain over it, and a cut takes rail alone.
+   */
+  private drilled(x: number, y: number): string | null {
+    if (this.underground.isDug(x, y)) return STR.build.overTunnel;
+    return this.underground.isCut(x, y) ? STR.build.inCutting : null;
+  }
+  /**
+   * Why (x, y) takes nothing but rail, or null: the Drill's work on it, or a portal looking out at
+   * it, as a portal has to be able to carry a line out for as long as it stands. Every check of
+   * what stands off the rails asks this; track and signals ask `drilled`, as such a tile stays
+   * open ground under them.
+   */
+  private railsOnly(x: number, y: number): string | null {
+    return this.drilled(x, y) ?? (this.underground.fronted(x, y) ? STR.build.portalFront : null);
+  }
+  /**
    * Track beside (x, y); with a station kind given, beside its footprint turned to `rot` (beside
    * any of its tiles, so a station of two tiles is served from either).
    */
   hasAdjacentTrack(x: number, y: number, defId?: string, rot = 0) {
-    if (defId !== undefined)
-      return stationGates(defId, x, y, rot).some((g) => this.track.has(g.x, g.y));
-    return DIRS.some((d) => this.track.has(x + DIR_DX[d], y + DIR_DY[d]));
+    if (defId !== undefined) return stationGates(defId, x, y, rot).some((g) => this.gateTrack(g));
+    return DIRS.some((d) => this.gateTrack({ x: x + DIR_DX[d], y: y + DIR_DY[d] }));
+  }
+  /**
+   * The track a station on the surface meets on tile `g`. There is none on a dug tile: the rail
+   * inside runs under the ground, behind the wall of the tunnel. A cut lies open, and serves.
+   */
+  gateTrack(g: { x: number; y: number }): TrackPiece | undefined {
+    return this.underground.isDug(g.x, g.y) ? undefined : this.track.get(g.x, g.y);
   }
   /** Track tiles serving a station: its platforms (a depot's gates with track on them). */
   platformTiles(s: Station): { x: number; y: number }[] {
-    const gates = s.gateTiles().filter((p) => this.track.has(p.x, p.y));
+    const gates = s.gateTiles().filter((p) => this.gateTrack(p));
     if (!s.def.depot) return gates;
     // rails through the shed serve it too
     for (const t of s.footprint()) if (this.track.has(t.x, t.y)) gates.push(t);
@@ -457,6 +674,7 @@ export class Builder {
   }
   /** Station whose platform set contains this track tile (if any). */
   stationForTrackTile(x: number, y: number): Station | undefined {
+    if (this.underground.isDug(x, y)) return undefined;
     return this.stations.find((s) => s.gateTiles().some((g) => g.x === x && g.y === y));
   }
   isOrphaned(s: Station) {
@@ -618,40 +836,128 @@ export class Builder {
     return out;
   }
 
-  /** Services can serve a platform or the rail directly within their advertised radius. */
+  /**
+   * What a tile hands out. A decor serves a platform or the rail directly within its advertised
+   * radius, each its own (`fuel` is coal, `liquidFuel`, `water`); a depot or a warehouse is universal.
+   * A stop stands on the surface, so its radius reaches no rail inside (`gateTrack`).
+   */
   serviceAt(x: number, y: number) {
-    let fuel = false,
+    let coal = false,
+      liquid = false,
       water = false;
+    const rail = this.gateTrack({ x, y });
     for (const d of this.decor.values()) {
       const def = decorDef(d.id);
-      if (Math.max(Math.abs(x - d.x), Math.abs(y - d.y)) > (def.radius ?? 0)) continue;
-      fuel ||= !!def.fuel;
+      if (!rail || Math.max(Math.abs(x - d.x), Math.abs(y - d.y)) > (def.radius ?? 0)) continue;
+      coal ||= !!def.fuel;
+      liquid ||= !!def.liquidFuel;
       water ||= !!def.water;
     }
     for (const st of this.stations)
       if (!st.def.stockpile && this.platformTiles(st).some((p) => p.x === x && p.y === y)) {
-        fuel ||= st.refuelsFuel;
+        coal ||= st.refuelsCoal;
+        liquid ||= st.refuelsLiquid;
         water ||= st.refuelsWater;
       }
-    return { fuel, water };
+    return { fuel: coal || liquid, coal, liquid, water };
   }
+  /**
+   * The rotations of a building at (x, y) whose front touches track on the surface: those a
+   * `facesTrack` decor may stand in.
+   */
+  trackFacingRots(x: number, y: number): number[] {
+    return [0, 1, 2, 3].filter((rot) => {
+      const f = facedTile(x, y, rot);
+      // rail inside the mountain is no front: the building stands on the surface
+      return !!this.gateTrack(f) && this.track.railOn(f.x, f.y);
+    });
+  }
+  /**
+   * The track tiles a train leaves its route for to reach a decor's service: the tile a
+   * `facesTrack` decor's front faces. One that faces no track (it was placed before buildings had
+   * to, or the track went) still serves every track tile in its radius.
+   */
+  private serviceTilesOf(d: Decor): { x: number; y: number }[] {
+    const def = decorDef(d.id);
+    const f = facedTile(d.x, d.y, d.rot);
+    if (def.facesTrack && this.gateTrack(f) && this.track.railOn(f.x, f.y)) return [f];
+    const r = def.radius ?? 0;
+    const out: { x: number; y: number }[] = [];
+    for (let y = d.y - r; y <= d.y + r; y++)
+      for (let x = d.x - r; x <= d.x + r; x++) if (this.gateTrack({ x, y })) out.push({ x, y });
+    return out;
+  }
+  /**
+   * Every track tile some service reaches, with what it offers there: `serviceAt` for each of them,
+   * worked out in one pass over the decor and the stations rather than one `serviceAt` scan of both
+   * per tile (the trains ask for the list every few seconds, all on the same step).
+   */
   serviceTiles() {
-    const keys = new Set<number>();
+    type Offer = {
+      coal: boolean;
+      liquid: boolean;
+      water: boolean;
+      faced: boolean;
+      listed: boolean;
+    };
+    const found = new Map<number, Offer>();
+    const at = (key: number) => {
+      let o = found.get(key);
+      if (!o)
+        found.set(
+          key,
+          (o = { coal: false, liquid: false, water: false, faced: false, listed: false }),
+        );
+      return o;
+    };
     for (const d of this.decor.values()) {
       const def = decorDef(d.id);
-      if (!def.fuel && !def.water) continue;
+      if (!def.fuel && !def.liquidFuel && !def.water) continue;
+      // what a tile hands out is every building whose radius covers it (`serviceAt`) ...
       const r = def.radius ?? 0;
       for (let y = d.y - r; y <= d.y + r; y++)
-        for (let x = d.x - r; x <= d.x + r; x++) if (this.track.has(x, y)) keys.add(this.key(x, y));
+        for (let x = d.x - r; x <= d.x + r; x++)
+          if (this.gateTrack({ x, y })) {
+            const o = at(this.key(x, y));
+            o.coal ||= !!def.fuel;
+            o.liquid ||= !!def.liquidFuel;
+            o.water ||= !!def.water;
+          }
+      // ... but a train heads only for the tiles the building serves: its faced tile when it has one
+      const tiles = this.serviceTilesOf(d);
+      for (const p of tiles) at(this.key(p.x, p.y)).listed = true;
+      if (def.facesTrack && tiles.length === 1) at(this.key(tiles[0].x, tiles[0].y)).faced = true;
     }
     for (const s of this.stations)
       if (!s.def.stockpile && (s.refuelsFuel || s.refuelsWater))
-        for (const p of this.platformTiles(s)) keys.add(this.key(p.x, p.y));
-    return [...keys].map((k) => {
-      const x = k % this.map.w,
-        y = Math.floor(k / this.map.w);
-      return { x, y, ...this.serviceAt(x, y) };
-    });
+        for (const p of this.platformTiles(s)) {
+          const o = at(this.key(p.x, p.y));
+          o.coal ||= s.refuelsCoal;
+          o.liquid ||= s.refuelsLiquid;
+          o.water ||= s.refuelsWater;
+          o.listed = true;
+        }
+    const out: {
+      x: number;
+      y: number;
+      faced: boolean;
+      fuel: boolean;
+      coal: boolean;
+      liquid: boolean;
+      water: boolean;
+    }[] = [];
+    for (const [k, o] of found)
+      if (o.listed)
+        out.push({
+          x: k % this.map.w,
+          y: Math.floor(k / this.map.w),
+          faced: o.faced,
+          fuel: o.coal || o.liquid,
+          coal: o.coal,
+          liquid: o.liquid,
+          water: o.water,
+        });
+    return out;
   }
   // ------------------------------------------------------------------ track
   private checkTrackTile(
@@ -664,7 +970,11 @@ export class Builder {
   ): string | null {
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return STR.build.locked;
+    // a landmark's tiles hold no track, not even a clear member of a curve
+    if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     const t = terrainAt(this.map, x, y);
+    // no track on a glacier, of any kind: the one ground it never crosses
+    if (t === Terrain.Ice) return STR.build.nothingOn.ice;
     if (t === Terrain.Water && kind !== 'bridge' && !this.bridgeAt(x, y))
       return STR.build.needBridge;
     if (t !== Terrain.Water && kind === 'bridge') return STR.build.bridgeOnWater;
@@ -687,9 +997,10 @@ export class Builder {
     return null;
   }
   /**
-   * Can a piece with its anchor at (x,y) be laid? Checks every footprint tile, that a piece on rock
-   * or a mountain continues a line, the ground under it, then that each open edge meeting existing
-   * track joins a line of the same network.
+   * Can a piece with its anchor at (x,y) be laid? Checks every footprint tile, that its whole
+   * footprint is on the right side of the ground (`insideRefusal`), that a piece on rock or a
+   * mountain continues a line, the ground under it, then that each open edge meeting existing track
+   * joins a line of the same network.
    */
   checkTrack(x: number, y: number, item: TrackItem, rot = 0): PlacementCheck {
     const c = this.trackRules(x, y, item, rot, true);
@@ -707,6 +1018,11 @@ export class Builder {
     replace: boolean,
   ): PlacementCheck {
     const kind = item.kind;
+    if (this.insideMode) {
+      if (!drillLine(item)) return { ok: false, cost: {}, reason: STR.build.drillLine };
+      if (this.lineLocked(DRILL_AGE))
+        return { ok: false, cost: {}, reason: STR.build.tierLocked(DRILL_AGE) };
+    }
     if ((item.cls === 'narrow' || item.cls2 === 'narrow') && !rules.narrowUnlocked)
       return { ok: false, cost: {}, reason: STR.build.narrowLocked };
     if (this.lineLocked(itemAge(item)))
@@ -718,6 +1034,14 @@ export class Builder {
       const why = this.checkTrackTile(t.x, t.y, kind, !wide, replace, clear);
       if (why) return { ok: false, cost: {}, reason: why };
     }
+    const inside = this.insideRefusal(tiles);
+    if (inside) return { ok: false, cost: {}, reason: inside };
+    // the relief carves a cut along one axis, so nothing but a straight runs through one
+    if (kind !== 'straight' && tiles.some((t) => this.underground.isCut(t.x, t.y)))
+      return { ok: false, cost: {}, reason: STR.build.cutStraight };
+    // a ramp climbs along one line: nothing but a straight lies on it
+    if (kind !== 'straight' && tiles.some((t) => this.underground.rampAt(t.x, t.y)))
+      return { ok: false, cost: {}, reason: STR.build.rampStraightOnly };
     // class compatibility with the neighbours the new piece would open onto
     const probe = new TrackGraph(this.map.w, this.map.h);
     probe.place(x, y, kind, rot, item.cls, item.cls2);
@@ -732,27 +1056,48 @@ export class Builder {
     }
     // Rock and mountain take track only as the continuation of a line, so a mountain line is
     // always drawn up from its foot or from track already on the mountain. The ground under it
-    // is asked next, as anywhere.
+    // is asked next, as anywhere. Nothing climbs on a tile the Drill made, so it asks none of this:
+    // a junction can be laid in a mountain before the line reaches it, and a cut is the way in.
     if (
-      tiles.some((t) => stone(terrainAt(this.map, t.x, t.y))) &&
+      tiles.some((t) => stone(terrainAt(this.map, t.x, t.y)) && !this.drilled(t.x, t.y)) &&
       !continuesLine(this.track, probe, tiles)
     )
       return { ok: false, cost: {}, reason: STR.build.mountainLine };
     // Straights and crossings may climb. Curves and switches need smooth ground on every tile, or a bridge platform under every tile: then
-    // they sit at the deck, the level of the rails they meet off the bridge.
+    // they sit at the deck, the level of the rails they meet off the bridge. A dug or cut tile asks
+    // nothing of the ground: its rail stands on a bed of its own. Off a deck every tile of a wide
+    // piece stands at one rail level, as one piece cannot bend.
     const members = tiles.map((t) => ({ ...t, links: probe.get(t.x, t.y)?.links ?? [] })),
       // Members of a wide piece are parts of a curve or switch, whatever their links look like.
-      climbs = !wide && members.some((m) => climbAxes(m.links).length > 0);
-    if (this.groundCheck && !climbs && !tiles.every((t) => this.groundCheck!(t.x, t.y, 'level'))) {
-      if (!tiles.every((t) => this.bridgeAt(t.x, t.y)))
-        return { ok: false, cost: {}, reason: STR.build.notSmooth };
-      if (supportedDeck(this.map, members, (bx, by) => !!this.bridgeAt(bx, by)) === null)
+      climbs = !wide && members.some((m) => climbAxes(m.links).length > 0),
+      bedded = (t: { x: number; y: number }) => !!this.drilled(t.x, t.y),
+      deck = tiles.every((t) => this.bridgeAt(t.x, t.y)),
+      raised = tiles.some((t) => this.deckAt(t.x, t.y) !== undefined);
+    if (
+      !climbs &&
+      (raised ||
+        (this.groundCheck &&
+          (!tiles.every((t) => bedded(t) || this.groundCheck!(t.x, t.y, 'level')) ||
+            (!deck && new Set(tiles.map((t) => this.railAt(t.x, t.y))).size > 1))))
+    ) {
+      if (!deck) return { ok: false, cost: {}, reason: STR.build.notSmooth };
+      const under = this.underground;
+      if (
+        supportedDeck(
+          this.map,
+          members,
+          (bx, by) => !!this.bridgeAt(bx, by),
+          under,
+          this.deckAt,
+        ) === null
+      )
         return { ok: false, cost: {}, reason: STR.build.deckLevels };
     }
+    if (this.onRamp(tiles, probe)) return { ok: false, cost: {}, reason: STR.build.onRamp };
     for (const t of tiles) {
       const p = probe.get(t.x, t.y);
       if (!p) continue;
-      if (climbs && this.groundCheck && !this.groundCheck(t.x, t.y, 'straight'))
+      if (climbs && this.groundCheck && !bedded(t) && !this.groundCheck(t.x, t.y, 'straight'))
         return { ok: false, cost: {}, reason: STR.build.tooSteep };
       for (const [a, b] of p.links)
         for (const d of [a, b]) {
@@ -766,11 +1111,54 @@ export class Builder {
           // the standard lines join each other; a separate network joins only itself
           if (!classesJoin(mine, theirs))
             return { ok: false, cost: {}, reason: STR.build.gaugeBreak };
+          // a link that stands already stays, on any step; only a new one is judged
+          if (this.groundCheck && !this.track.opensTo(t.x, t.y, d) && this.cliffAt(t, nx, ny))
+            return { ok: false, cost: {}, reason: STR.build.tooSteep };
         }
     }
     let mul = 0;
     for (const t of tiles) mul = Math.max(mul, this.terrainMul(t.x, t.y));
     return { ok: true, cost: this.priced(pieceCost(kind, item.cls, item.cls2), mul) };
+  }
+  /**
+   * Why a piece on `tiles`, every tile of its footprint, may not go there as the Drill stands, or
+   * null. On, it stands wholly on dug tiles, or wholly outside on cuts and the tiles portals look
+   * at, so no wall cuts through a curve or a switch and none stands across the mouth of a tunnel.
+   * Off, no tile may be dug: rail off the Drill runs on the surface, and a dug tile has none to
+   * give.
+   */
+  private insideRefusal(tiles: readonly { x: number; y: number }[]): string | null {
+    const { underground: under } = this,
+      dug = tiles.filter((t) => under.isDug(t.x, t.y)).length;
+    if (!this.insideMode) return dug ? STR.build.overTunnel : null;
+    if (dug === tiles.length) return null;
+    const outside = tiles.every((t) => under.isCut(t.x, t.y) || under.fronted(t.x, t.y));
+    return !dug && outside ? null : STR.build.notDug;
+  }
+  /** The level rail stands at on (x, y): the bed on a dug or cut tile, else the ground. */
+  private railAt(x: number, y: number): number {
+    return this.underground.bedAt(x, y) ?? levelAt(this.map, x, y);
+  }
+  /**
+   * Rail takes a level a tile, and generated ground steps up to four: is the edge between `t` and
+   * (nx, ny) too steep for a link? Each side counts at its rail: a dug or cut tile at its bed, so
+   * the ground over it does not bind the link, and open ground at its level. The sides of a dug
+   * tile are the wall of the tunnel: the way out of one, to a cut or to open ground, is a portal on
+   * exactly that face, at the floor. Elsewhere rail takes the step, at most one, or a viaduct
+   * crosses it: a platform on the lower tile carries the rail level off the higher one. A platform
+   * only on the higher tile carries nothing across, as the bare ground below sets the rail's foot.
+   */
+  private cliffAt(t: { x: number; y: number }, nx: number, ny: number): boolean {
+    const under = this.underground,
+      n = { x: nx, y: ny },
+      step = Math.abs(this.railAt(t.x, t.y) - this.railAt(nx, ny)),
+      dug = under.isDug(t.x, t.y);
+    if (dug !== under.isDug(nx, ny)) {
+      const [inner, outer] = dug ? [t, n] : [n, t];
+      return step > 0 || !under.hasPortal(inner.x, inner.y, faceTo(inner, outer));
+    }
+    const lo = this.railAt(t.x, t.y) <= this.railAt(nx, ny) ? t : n;
+    return step > 1 && !this.bridgeAt(lo.x, lo.y);
   }
   refundFor(p: TrackPiece): Cost {
     return this.free
@@ -864,6 +1252,13 @@ export class Builder {
     });
     const locked = plan.changes.map(itemAge).find((age) => this.lineLocked(age));
     if (locked !== undefined) return refused(STR.build.tierLocked(locked));
+    // a piece of another line may cover other tiles than the one it replaces
+    if (
+      plan.changes.some((c) =>
+        footprintOf(c.x, c.y, c.kind, c.rot, c.cls).some((t) => this.landmarks?.occupies(t.x, t.y)),
+      )
+    )
+      return refused(STR.build.landmark);
     const crossing = this.reclassCrossing(plan.changes);
     if (crossing) return refused(crossing);
     const cost: Cost = {};
@@ -930,6 +1325,47 @@ export class Builder {
       c.changes.map((p) => ({ x: p.x, y: p.y })),
       dir,
     );
+    return true;
+  }
+  /**
+   * What mending the pieces on `tiles` by hand would cost: every one that is not whole, once
+   * however many of its tiles are given, at the hand price, paid from the nearest store that holds
+   * it, however far (`StoreRegistry.payerAnywhere`). `pieces` holds their anchors.
+   */
+  checkRepair(tiles: { x: number; y: number }[]): PlacementCheck & {
+    pieces: { x: number; y: number }[];
+  } {
+    const pieces: { x: number; y: number }[] = [];
+    const cost: Cost = {};
+    const seen = new Set<object>();
+    for (const t of tiles) {
+      const p = this.track.get(t.x, t.y);
+      if (!p || seen.has(p.wear)) continue;
+      seen.add(p.wear);
+      if (p.wear.health >= 1) continue;
+      pieces.push(this.track.anchorOf(t.x, t.y));
+      for (const [k, v] of Object.entries(this.wear.repairCost(p, 1 - p.wear.health, true)))
+        cost[k] = (cost[k] ?? 0) + v;
+    }
+    if (!pieces.length) return { ok: false, cost: {}, pieces, reason: STR.build.repairNothing };
+    if (this.free || !hasPrice(cost)) return { ok: true, cost, pieces };
+    const at = tiles[0];
+    const payer = this.stores.payerAnywhere(cost, at.x, at.y);
+    if (payer) return { ok: true, cost, pieces, payer: payer.key };
+    const miss = this.stores.nearest(at.x, at.y, Infinity)[0]?.missing(cost) ?? cost;
+    const what = Object.entries(miss)
+      .filter(([, v]) => v > 0)
+      .map(([k, v]) => `${v} ${cargoWord(k)}`)
+      .join(', ');
+    return { ok: false, cost, pieces, reason: STR.build.repairNoStore(what) };
+  }
+  /** Mend the pieces on `tiles` at once, paying the price `checkRepair` named. */
+  repairTrack(tiles: { x: number; y: number }[]): boolean {
+    const c = this.checkRepair(tiles);
+    const at = tiles[0];
+    if (!c.ok || !this.pay(c, at.x, at.y, Infinity)) return false;
+    for (const { x, y } of c.pieces) this.wear.restore(x, y, 1 - this.track.get(x, y)!.wear.health);
+    sfx('build.place');
     return true;
   }
   /** Compatibility: lay a Branch Line piece by kind. */
@@ -1040,9 +1476,19 @@ export class Builder {
   private probe(): Builder {
     const track = new TrackGraph(this.track.w, this.track.h);
     for (const [k, p] of this.track.pieces) track.pieces.set(k, p);
-    const b = new Builder(this.map, this.regions, track, this.economy, this.stores, this.roads);
+    const b = new Builder(
+      this.map,
+      this.regions,
+      track,
+      this.economy,
+      this.stores,
+      this.roads,
+      this.underground,
+    );
     b.free = this.free;
     b.groundCheck = this.groundCheck;
+    b.landmarks = this.landmarks;
+    b.insideMode = this.insideMode;
     b.stations.push(...this.stations);
     for (const [k, d] of this.decor) b.decor.set(k, d);
     for (const [k, w] of this.buildings) b.buildings.set(k, w);
@@ -1059,6 +1505,10 @@ export class Builder {
     for (const { x: tx, y: ty } of stationFootprint(defId, x, y, rot)) {
       if (!inBounds(this.map, tx, ty)) return { ok: false, cost: {}, reason: STR.build.offMap };
       if (!this.unlocked(tx, ty)) return { ok: false, cost: {}, reason: STR.build.locked };
+      if (this.landmarks?.occupies(tx, ty))
+        return { ok: false, cost: {}, reason: STR.build.landmark };
+      const drilled = this.railsOnly(tx, ty);
+      if (drilled) return { ok: false, cost: {}, reason: drilled };
       const bad = unbuildable(terrainAt(this.map, tx, ty));
       if (bad) return { ok: false, cost: {}, reason: bad };
       if (
@@ -1256,10 +1706,16 @@ export class Builder {
     const def = decorDef(defId);
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return STR.build.locked;
+    if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     if (this.decorAt(x, y) || this.buildingAt(x, y)) return STR.build.occupied;
     if (onRails(defId)) {
       if (!this.track.railOn(x, y)) return STR.build.needTrackHere;
+      // what stands on the rails goes where a piece of track would
+      const inside = this.insideRefusal([{ x, y }]);
+      if (inside) return inside;
     } else {
+      const drilled = this.railsOnly(x, y);
+      if (drilled) return drilled;
       const bad = unbuildable(terrainAt(this.map, x, y));
       if (bad) return bad;
       if (this.stationAt(x, y)) return STR.build.occupied;
@@ -1271,8 +1727,15 @@ export class Builder {
     }
     return null;
   }
-  checkDecor(x: number, y: number, defId: string): PlacementCheck {
-    const reason = this.canPlaceDecor(x, y, defId);
+  /** Why a `facesTrack` decor cannot stand here: no track beside it, or `rot` turned from it. */
+  private facingProblem(x: number, y: number, defId: string, rot?: number): string | null {
+    if (!decorDef(defId).facesTrack) return null;
+    const rots = this.trackFacingRots(x, y);
+    if (!rots.length) return STR.build.needTrack;
+    return rot === undefined || rots.includes(wrapRotation(rot)) ? null : STR.build.facesTrack;
+  }
+  checkDecor(x: number, y: number, defId: string, rot?: number): PlacementCheck {
+    const reason = this.canPlaceDecor(x, y, defId) ?? this.facingProblem(x, y, defId, rot);
     if (reason) return { ok: false, cost: {}, reason };
     const cost = this.priced(decorDef(defId).cost, this.kindMul(defId));
     return decorDef(defId).residents ? this.siteCheck(cost, x, y) : this.affordable(cost, x, y);
@@ -1282,7 +1745,7 @@ export class Builder {
    * roads, free (`connectPlace`).
    */
   placeDecor(x: number, y: number, defId: string, rot: number): Decor | null {
-    const c = this.checkDecor(x, y, defId);
+    const c = this.checkDecor(x, y, defId, rot);
     if (!c.ok || !this.pay(c, x, y)) return null;
     const d = this.addDecor(x, y, defId, rot);
     if (c.site) {
@@ -1322,13 +1785,14 @@ export class Builder {
     sfx('build.remove');
     return true;
   }
-  /** Water towers and coaling stages within their radius mark stations as supplied; towers also boost loading. */
+  /** Water towers, coaling stages and Fuel Pumps within their radius mark stations as supplied; towers also boost loading. */
   refreshStationBoosts() {
     for (const s of this.stations) {
       let boost = 0;
       let count = 0;
       s.waterSupply = false;
-      s.fuelSupply = false;
+      s.coalSupply = false;
+      s.liquidSupply = false;
       for (const d of this.decor.values()) {
         const def = decorDef(d.id);
         if (!def.radius) continue;
@@ -1338,9 +1802,12 @@ export class Builder {
           count++;
         }
         if (def.water) s.waterSupply = true;
-        if (def.fuel) s.fuelSupply = true;
+        if (def.fuel) s.coalSupply = true;
+        if (def.liquidFuel) s.liquidSupply = true;
       }
-      s.loadBoost = 1 + boost;
+      // a restored landmark's boost comes on top of the decor's limit of two
+      s.loadBoost = 1 + boost + (this.landmarks?.boostAt(s) ?? 0);
+      s.visitorsPerDay = this.landmarks?.visitorsAt(s, this.stations) ?? 0;
     }
   }
 
@@ -1365,12 +1832,16 @@ export class Builder {
     for (const t of tiles) {
       if (!inBounds(this.map, t.x, t.y)) return { ok: false, cost: {}, reason: STR.build.offMap };
       if (!this.unlocked(t.x, t.y)) return { ok: false, cost: {}, reason: STR.build.locked };
+      if (this.landmarks?.occupies(t.x, t.y))
+        return { ok: false, cost: {}, reason: STR.build.landmark };
     }
     if (!this.free && def.tier > this.economy.tier)
       return { ok: false, cost: {}, reason: STR.build.tierLocked(def.tier) };
     if (!this.free && (!inSupplyMode(def) || !offeredInMode(def)))
       return { ok: false, cost: {}, reason: STR.build.supplyLocked };
     for (const { x: tx, y: ty } of tiles) {
+      const drilled = this.railsOnly(tx, ty);
+      if (drilled) return { ok: false, cost: {}, reason: drilled };
       const t = terrainAt(this.map, tx, ty);
       // Bridge platforms stand on water or carry a rail level across a dip in the land.
       const bad = def.bridge && t === Terrain.Water ? null : unbuildable(t);
@@ -1402,6 +1873,341 @@ export class Builder {
     return !!this.map.props.get(this.key(x, y))?.some((p) => p.kind === kind);
   }
 
+  // ------------------------------------------------------------------ ground
+  /** A road, a station, a works or a deposit lies on (x, y). */
+  private builtOn(x: number, y: number) {
+    return (
+      this.roads.has(x, y) ||
+      !!this.stationAt(x, y) ||
+      !!this.buildingAt(x, y) ||
+      this.hasDeposit(x, y, 'coal') ||
+      this.hasDeposit(x, y, 'oil')
+    );
+  }
+  /**
+   * Something stands on (x, y) that Raise, Lower and the Drill leave alone. The track of a dug tile
+   * and what stands on it run under the ground, so they do not hold it; a cut lies open, and holds
+   * it.
+   */
+  private surfaceTaken(x: number, y: number) {
+    const dug = this.underground.isDug(x, y),
+      decor = this.decorAt(x, y);
+    return (
+      (this.track.has(x, y) && !dug) ||
+      this.builtOn(x, y) ||
+      (!!decor && !(dug && onRails(decor.id))) ||
+      this.underground.isCut(x, y)
+    );
+  }
+  /** Nothing on (x, y) but rail and what stands on it: a portal may look out at it. */
+  private railOnly(x: number, y: number) {
+    const decor = this.decorAt(x, y);
+    return !this.builtOn(x, y) && (!decor || onRails(decor.id));
+  }
+  /** Raise and Lower leave (x, y) alone: what stands on it, or a portal looking out at it. */
+  private groundTaken(x: number, y: number) {
+    return this.surfaceTaken(x, y) || this.underground.fronted(x, y);
+  }
+  /**
+   * What stands on (x, y) needs level ground, as `groundCheck` asks it when it is placed: a station,
+   * depot, works or house, or track that is no plain straight. Rail on a platform or on a tile the
+   * Drill made stands on a bed of its own, and a platform stands on any ground.
+   */
+  private needsLevel(x: number, y: number) {
+    if (this.stationAt(x, y)) return true;
+    const works = this.buildingAt(x, y),
+      decor = this.decorAt(x, y),
+      p = this.track.get(x, y);
+    if (works && !buildingDef(works.id).bridge) return true;
+    if (decor && !decorDef(decor.id).onTrack && !decorDef(decor.id).anyTile) return true;
+    if (!p || this.bridgeAt(x, y) || this.drilled(x, y)) return false;
+    return !!p.unit || p.links.length > 1 || !climbAxes(p.links).length;
+  }
+  /** A side of (x, y) holds a piece that needs level ground: the level of (x, y) may not change. */
+  holdsLevel(x: number, y: number) {
+    return (
+      this.needsLevel(x + 1, y) ||
+      this.needsLevel(x - 1, y) ||
+      this.needsLevel(x, y + 1) ||
+      this.needsLevel(x, y - 1)
+    );
+  }
+  /** Why the refused tile (x, y) of a raise or lower may not move. */
+  private groundRefusal({ x, y }: { x: number; y: number }, delta: 1 | -1): string {
+    if (!inBounds(this.map, x, y)) return STR.build.offMap;
+    if (!this.unlocked(x, y)) return STR.build.locked;
+    if (terrainAt(this.map, x, y) === Terrain.Water) return STR.build.groundMovesWater;
+    if (this.groundTaken(x, y)) return STR.build.occupied;
+    if (delta < 0 && touchesWater(this.map, x, y)) return STR.build.groundBesideWater;
+    if (this.holdsLevel(x, y)) return STR.build.groundBesideLevel;
+    return STR.build.groundLimit;
+  }
+  /**
+   * What Raise (`delta` 1) or Lower (-1) of `tiles` would move and cost. The action is whole: any
+   * tile it would move that may not refuses it. A tile with anything on it stays, a tile touching
+   * water stays on a lower so a raised lake cannot run out, a tile beside a piece that needs level
+   * ground stays, and a tile may not fall under the cover of a dug tile. A tile that only keeps its
+   * level (`moved` in `Reshape`) is free, and asks none of this.
+   */
+  checkGround(tiles: readonly { x: number; y: number }[], delta: 1 | -1): GroundCheck {
+    const levels = tileLevels(this.map);
+    const { moved, refused } = reshape(
+      this.map,
+      levels,
+      tiles,
+      delta,
+      (x, y) =>
+        !this.unlocked(x, y) ||
+        this.groundTaken(x, y) ||
+        (delta < 0 && touchesWater(this.map, x, y)) ||
+        this.holdsLevel(x, y),
+      (x, y) => {
+        const floor = this.underground.floorAt(x, y);
+        return floor === undefined ? 0 : floor + TUNNEL_COVER;
+      },
+    );
+    if (refused.length)
+      return {
+        ok: false,
+        cost: {},
+        reason: this.groundRefusal(refused[0], delta),
+        moved,
+        refused,
+      };
+    let steps = 0;
+    for (const m of moved) steps += Math.abs(m.to - levels[this.key(m.x, m.y)]);
+    const cost = this.priced({ money: rules.groundCost * steps }, 1);
+    if (hasPrice(cost) && !this.economy.canAfford(cost.money))
+      return { ok: false, cost, reason: STR.build.funds, moved, refused };
+    return { ok: true, cost, moved, refused };
+  }
+  /**
+   * Raise or lower `tiles` by one level and pay for it; false, with nothing moved or paid, when
+   * `checkGround` refuses. Every tile of `moved` is written, so the plane holds settled levels;
+   * stone that comes down to level 0 turns to Grass, so a lowered mountain is ground that can be
+   * built on. It goes in the build log, with what was paid, as one change (`setGround`).
+   */
+  reshapeGround(tiles: readonly { x: number; y: number }[], delta: 1 | -1): boolean {
+    const c = this.checkGround(tiles, delta);
+    if (!c.ok || !c.moved.length) return false;
+    const paid = c.cost.money ?? 0;
+    if (paid > 0 && !this.economy.spend(paid)) return false;
+    const { map } = this;
+    const changes = c.moved.map((m): GroundChange => {
+      const k = this.key(m.x, m.y),
+        terrain = map.terrain[k] as Terrain,
+        turns = m.to === 0 && levelAt(map, m.x, m.y) !== 0 && stone(terrain);
+      return {
+        x: m.x,
+        y: m.y,
+        was: map.groundLevel?.[k] ?? NO_LEVEL,
+        now: m.to,
+        held: m.to === levelAt(map, m.x, m.y),
+        terrainWas: terrain,
+        terrainNow: turns ? Terrain.Grass : terrain,
+      };
+    });
+    this.log?.ground(changes, paid);
+    this.setGround(changes, true);
+    sfx('build.place');
+    return true;
+  }
+  /**
+   * Write `changes` forward, or back as an undo does. A tile that changes terrain changes what the
+   * stations round it harvest.
+   */
+  setGround(changes: readonly GroundChange[], forward: boolean) {
+    const { map } = this;
+    const plane = (map.groundLevel ??= new Uint8Array(map.w * map.h).fill(NO_LEVEL));
+    let turned = false;
+    for (const c of changes) {
+      const k = this.key(c.x, c.y),
+        terrain = forward ? c.terrainNow : c.terrainWas;
+      plane[k] = forward ? c.now : c.was;
+      if (map.terrain[k] !== terrain) {
+        turned = true;
+        this.terrainEdits.set(k, terrain);
+      }
+      map.terrain[k] = terrain;
+    }
+    if (turned) this.refreshHarvest();
+    this.onGroundChanged?.(changes);
+  }
+
+  // ------------------------------------------------------------------ the Drill
+  /**
+   * What the Drill would do with the drag `tiles` (`Underground.plan`), at the build price. The
+   * plan asks `surfaceTaken` of each tile it would write and of each the ground would lift, so rail
+   * on the surface refuses the drag and rail inside a dug tile does not; it asks `railOnly` of the
+   * tile each new portal looks at. Short of money, the check refuses with the plan's lists full, for
+   * the ghost (`DigPlan`).
+   */
+  checkDig(tiles: readonly { x: number; y: number }[], floor = 0): DigPlan {
+    const plan = this.underground.plan(
+      this.map,
+      tileLevels(this.map),
+      tiles,
+      (x, y) => this.unlocked(x, y) && !this.surfaceTaken(x, y),
+      (x, y) => this.railOnly(x, y),
+      (x, y) => this.holdsLevel(x, y),
+      floor,
+    );
+    if (!plan.ok) {
+      const [t] = plan.refused;
+      const uncharted = inBounds(this.map, t.x, t.y) && !this.unlocked(t.x, t.y);
+      return uncharted ? { ...plan, reason: STR.build.locked } : plan;
+    }
+    const cost = this.priced(plan.cost, 1),
+      stone = this.free ? 0 : plan.stone;
+    if (hasPrice(cost) && !this.economy.canAfford(cost.money))
+      return { ...plan, ok: false, cost, stone, reason: STR.build.funds };
+    return { ...plan, cost, stone };
+  }
+  /**
+   * Dig the drag `tiles` and pay for it; false, with nothing dug or paid, when `checkDig` refuses
+   * or there is nothing to dig. The raise is written in full, as `reshapeGround` writes its own,
+   * and a tile of the drag that really comes up turns to Rock, the ridge the tunnel makes; the slope
+   * round it keeps its ground. Stone goes to the store that takes in goods from the dug tile with
+   * the lowest key, so it does not hang on which way the drag ran.
+   * It goes in the build log, with what was paid, as one change (`setDug`).
+   */
+  dig(tiles: readonly { x: number; y: number }[], floor = 0): boolean {
+    const c = this.checkDig(tiles, floor);
+    if (!c.ok || !(c.dig.length || c.cut.length || c.portals.length)) return false;
+    return this.carryOut(c);
+  }
+  /**
+   * What a ramp from the room tile `from`, `RAMP_LENGTH` tiles along `dir` and up a floor (`rise`
+   * 1) or down one (-1), would do (`Underground.planRamp`), at the build price, with `checkDig`'s
+   * rules on what is unlocked and what the stock can pay.
+   */
+  checkRamp(from: { x: number; y: number }, dir: Dir, rise: 1 | -1 = 1): DigPlan {
+    const run = Array.from({ length: RAMP_LENGTH }, (_, i) => ({
+      x: from.x + DIR_DX[dir] * i,
+      y: from.y + DIR_DY[dir] * i,
+    }));
+    const plan = this.underground.planRamp(
+      this.map,
+      tileLevels(this.map),
+      run,
+      rise,
+      (x, y) => this.unlocked(x, y) && !this.surfaceTaken(x, y),
+      (x, y) => this.holdsLevel(x, y),
+    );
+    if (!plan.ok) {
+      const [t] = plan.refused;
+      const uncharted = inBounds(this.map, t.x, t.y) && !this.unlocked(t.x, t.y);
+      return uncharted ? { ...plan, reason: STR.build.locked } : plan;
+    }
+    const cost = this.priced(plan.cost, 1),
+      stone = this.free ? 0 : plan.stone;
+    if (hasPrice(cost) && !this.economy.canAfford(cost.money))
+      return { ...plan, ok: false, cost, stone, reason: STR.build.funds };
+    return { ...plan, cost, stone };
+  }
+  /**
+   * Dig a ramp and pay for it, as `dig` does; false, with nothing dug or paid, when `checkRamp`
+   * refuses or every tile of it is dug already.
+   */
+  ramp(from: { x: number; y: number }, dir: Dir, rise: 1 | -1 = 1): boolean {
+    const c = this.checkRamp(from, dir, rise);
+    return c.ok && c.dig.length > 0 && this.carryOut(c);
+  }
+  /** Pay for a dig its check let through and write it, with the ground it raised and its stone. */
+  private carryOut(c: DigPlan): boolean {
+    const paid = c.cost.money ?? 0;
+    if (paid > 0 && !this.economy.spend(paid)) return false;
+    const { map } = this,
+      digging = new Set(c.dig.map((t) => this.key(t.x, t.y)));
+    const changes = c.raise.map((m): GroundChange => {
+      const k = this.key(m.x, m.y),
+        terrain = map.terrain[k] as Terrain,
+        ridge = digging.has(k) && m.to > levelAt(map, m.x, m.y) && !stone(terrain);
+      return {
+        x: m.x,
+        y: m.y,
+        was: map.groundLevel?.[k] ?? NO_LEVEL,
+        now: m.to,
+        held: m.to === levelAt(map, m.x, m.y),
+        terrainWas: terrain,
+        terrainNow: ridge ? Terrain.Rock : terrain,
+      };
+    });
+    this.log?.dig(c, changes, paid);
+    this.setDug(c, changes, true);
+    if (c.stone > 0) this.stoneStore(c)?.add('stone', c.stone);
+    sfx('build.place');
+    return true;
+  }
+  /**
+   * Back-fill a dug or cut tile with no track on it and refund the refund share of what it cost,
+   * with each portal it takes: those on it, and the one that looks out at a cut. The ground stays
+   * as the dig left it, and the stone stays in the stock. False, with nothing changed, for any
+   * other tile.
+   */
+  fillDug(x: number, y: number): boolean {
+    const back = this.fillRefund(x, y);
+    if (back === null) return false;
+    const { underground: under } = this,
+      // a ramp goes whole, its own tiles with it; any other tile goes alone
+      ramp = under.rampAt(x, y),
+      tiles = ramp ? ramp.tiles : [{ x, y }];
+    // read every tile before the first goes: a back-fill moves the store
+    const filled = tiles.map((t): FilledTile => ({
+      x: t.x,
+      y: t.y,
+      floor: under.floorAt(t.x, t.y),
+      portals: under.portalsOf(t.x, t.y),
+    }));
+    const each = back / tiles.length;
+    for (const tile of filled) {
+      this.log?.fill(tile, -each);
+      this.setFilled(tile, true);
+    }
+    // it comes back as it went: it was never earned
+    this.economy.money += back;
+    sfx('build.remove');
+    return true;
+  }
+  /**
+   * What a back-fill of (x, y) gives back, in money; null where `fillDug` would do nothing. A ramp
+   * tile gives back the whole ramp's, and is null while any tile of the ramp has track on it. A
+   * room tile a ramp ends on is null while the ramp stands.
+   */
+  fillRefund(x: number, y: number): number | null {
+    const { underground: under } = this;
+    if ((under.floorAt(x, y) === undefined && !under.isCut(x, y)) || this.track.has(x, y))
+      return null;
+    const ramp = under.rampAt(x, y);
+    if (ramp && ramp.tiles.some((t) => this.track.has(t.x, t.y))) return null;
+    // a room a ramp ends on stays while the ramp does: filling it would leave the ramp a stub
+    if (under.rampsEndingAt(x, y).length) return null;
+    const price = {
+      money: (ramp ? ramp.tiles : [{ x, y }]).reduce(
+        (sum, t) => sum + rules.drillCost + rules.portalCost * under.portalsOf(t.x, t.y).length,
+        0,
+      ),
+    };
+    return this.priced(price, rules.refundRate).money ?? 0;
+  }
+  /** Write a dig forward, or back as an undo does. */
+  setDug(work: DigWork, changes: readonly GroundChange[], forward: boolean) {
+    if (forward) this.underground.apply(work);
+    else this.underground.unapply(work);
+    if (changes.length) this.setGround(changes, forward);
+  }
+  /** Write a back-fill forward, or back as an undo does. */
+  setFilled(t: FilledTile, forward: boolean) {
+    const { underground: under } = this;
+    if (forward) {
+      under.fill(t.x, t.y);
+      return;
+    }
+    if (t.floor === undefined) under.cut(t.x, t.y);
+    else under.dig(t.x, t.y, t.floor);
+    for (const p of t.portals) under.addPortal(p);
+  }
+
   // ------------------------------------------------------------------ electrification
   checkSupply(x: number, y: number, kind: SupplyKind): PlacementCheck {
     if (!inBounds(this.map, x, y)) return { ok: false, cost: {}, reason: STR.build.offMap };
@@ -1409,6 +2215,9 @@ export class Builder {
     if (!this.free && SUPPLY_DEFS[kind].tier > this.economy.tier)
       return { ok: false, cost: {}, reason: STR.build.tierLocked(SUPPLY_DEFS[kind].tier) };
     if (!this.track.has(x, y)) return { ok: false, cost: {}, reason: STR.build.needTrackHere };
+    // wire goes where the rail does: on a dug tile with the Drill on, else on the surface
+    const inside = this.insideRefusal([{ x, y }]);
+    if (inside) return { ok: false, cost: {}, reason: inside };
     if (this.catenary?.supplyAt(x, y) === kind)
       return { ok: false, cost: {}, reason: STR.build.sameSupply };
     return this.affordable(this.priced(SUPPLY_DEFS[kind].cost, 1), x, y);
@@ -1453,6 +2262,12 @@ export class Builder {
   private layBuilding(x: number, y: number, defId: string, rot: number, work?: Work): Building {
     const b: Building = { id: defId, x, y, acc: 0, rot, active: false, rate: 0 };
     if (work) b.work = work;
+    // A platform beside a raised deck carries the bridge on at that height.
+    if (buildingDef(defId).bridge) {
+      const beside = DIRS.map((d) => this.deckAt(x + DIR_DX[d], y + DIR_DY[d]) ?? -1),
+        deck = Math.max(...beside);
+      if (deck >= 0) b.deck = Math.max(deck, levelAt(this.map, x, y));
+    }
     this.log?.building(b, true);
     this.standBuilding(b);
     this.onIndustryPlaced?.(x, y);
@@ -1499,7 +2314,10 @@ export class Builder {
   private roadRules(x: number, y: number, roads = this.roads): string | null {
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return STR.build.locked;
+    if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     if (roads.has(x, y)) return STR.build.roadHere;
+    const drilled = this.railsOnly(x, y);
+    if (drilled) return drilled;
     const deck = this.bridgeAt(x, y);
     const bad = unbuildable(terrainAt(this.map, x, y));
     // a platform stands on water or on land, never on rock or a mountain (`buildingRules`)
@@ -1725,11 +2543,12 @@ export class Builder {
 
   /** Lay `piece` with its anchor at (x, y), over what stands there; null lifts what stands there. */
   setTrack(x: number, y: number, piece: PieceSpec | null) {
-    this.trackChanged(
-      piece
-        ? this.track.place(x, y, piece.kind, piece.rot, piece.cls, piece.cls2, piece.form ?? 'turn')
-        : this.track.removeAt(x, y),
-    );
+    const tiles = piece
+      ? this.track.place(x, y, piece.kind, piece.rot, piece.cls, piece.cls2, piece.form ?? 'turn')
+      : this.track.removeAt(x, y);
+    // a piece that comes back as it stood comes back as worn as it was
+    if (piece?.health !== undefined) this.wear.setHealth(x, y, piece.health);
+    this.trackChanged(tiles);
   }
   setSupply(x: number, y: number, kind: SupplyKind | null) {
     if (kind) this.catenary?.set(x, y, kind);
@@ -1797,6 +2616,11 @@ export function stationPlace(s: Station): PlaceAt {
 /** A works or a bridge platform where it stands (a platform has no door: `hasDoors`). */
 export function buildingPlace(b: Building): PlaceAt {
   return { def: buildingDef(b.id), x: b.x, y: b.y, rot: b.rot ?? 0 };
+}
+/** The tile a building's front faces, turned to `rot`: S, W, N or E of it at 0 to 3. */
+export function facedTile(x: number, y: number, rot: number): { x: number; y: number } {
+  const side = rotateDir(Dir.S, wrapRotation(rot));
+  return { x: x + DIR_DX[side], y: y + DIR_DY[side] };
 }
 /** Decor where it stands (only a house or a service stop has a door: `hasDoors`). */
 export function decorPlace(d: Decor): PlaceAt {

@@ -11,6 +11,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createHash, type Hash } from 'node:crypto';
 import { Dir } from '../engine/iso';
 import type { PathSegment } from '../world/pathfinding';
+import { Biome, Terrain } from '../world/tiles';
 import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
 import {
   buildTrafficScenario,
@@ -29,7 +30,6 @@ import type { SignalLevel } from './signals';
 import type { Fleet } from './fleet';
 import type { Builder } from './build';
 import { Traffic } from './traffic';
-import { content } from '../data/content';
 import { locoDef, wagonDef } from '../gacha/items';
 import { rowLengths } from '../testing/modelFixtures';
 
@@ -85,6 +85,9 @@ function tickState(fleet: Fleet, full: boolean): string {
       // lists it: they move nothing, and the goldens are older
       const saved: Partial<ReturnType<Train['toJSON']>> = t.toJSON();
       delete saved.colour;
+      // the same for the fields a tank held when wood was a fuel: nothing here burned it
+      const { oilKind, ...tanks } = saved.tanks!;
+      Object.assign(saved, { tanks: { ...tanks, kind: 'coal', pref: 'coal', oilKind } });
       delete saved.depot;
       parts.push(roundedJSON(saved));
     }
@@ -328,6 +331,12 @@ const stop = (id: number): StopPlan => ({
 
 /** Columns of the lines: track from LINE_X0 to LINE_X1, a road across every line at ROAD_X. */
 const LINE_X0 = 4;
+/**
+ * The uid the first item a run adds gets. The goldens hold each train's save JSON, uids included,
+ * and were recorded when a new game handed out 15 starter items; the run starts its inventory
+ * empty from that point, so a bigger or smaller starter kit does not move a digest.
+ */
+const FIRST_UID = 16;
 const LINE_X1 = 36;
 const ROAD_X = 20;
 
@@ -356,9 +365,7 @@ function linesWorld(
   level: SignalLevel | null,
 ): Lines {
   const w = simWorld({ size: 64, terrain: 'grass', seed });
-  // the goldens hold the item uids of a new game with a third starter engine (Orenstein & Koppel,
-  // since retired), and a train's saved state holds its engine's uid: one more model's copies
-  for (let n = 0; n < content.crafting.starterCopies.loco; n++) w.inventory.add('rocket', 0);
+  w.inventory.load({ items: [], nextUid: FIRST_UID });
   w.builder.free = true;
   for (let i = 0; i < w.regions.unlocked.length; i++) w.regions.own(i);
   w.economy.money = 1e9;
@@ -627,6 +634,120 @@ describe('scheduled single-track lines, tick by tick', () => {
     check('disrupted lines', outcome);
   }, 30_000);
 });
+
+describe('a train through a tunnel', () => {
+  const ROW = 20;
+  const WEST = 8;
+  const EAST = 40;
+  const PEAK_X = 24;
+  /** A square hill of 7 on the line, a level a tile down each side to level 0, 7 tiles off. */
+  const hillLevel = (x: number, y: number) =>
+    Math.max(0, 7 - Math.max(Math.abs(x - PEAK_X), Math.abs(y - ROW)));
+  type Ground = 'flat' | 'tunnel' | 'over the hill';
+
+  /**
+   * One train running to and fro between a quarry and a warehouse on one line, on flat ground, or
+   * through the hill by a dug tunnel, or up and over it. The stations stand off the hill in every
+   * case, and nothing else differs. It is laid from the west end, with the Drill on inside.
+   * `rock` is what the hill is made of from level 3 up, where the tunnel runs dug: the banks either
+   * side, and the cuts in them, stay grass in the Plains.
+   */
+  function tunnelRun(ground: Ground, ticks: number, rock?: { terrain: Terrain; biome: Biome }) {
+    const w = simWorld({ size: 64, terrain: 'grass', seed: 4242 });
+    w.builder.free = true;
+    for (let i = 0; i < w.regions.unlocked.length; i++) w.regions.own(i);
+    if (ground !== 'flat')
+      w.map.groundLevel = Uint8Array.from({ length: w.map.w * w.map.h }, (_, i) =>
+        hillLevel(i % w.map.w, Math.floor(i / w.map.w)),
+      );
+    if (rock)
+      w.map.terrain.forEach((_, i) => {
+        if (hillLevel(i % w.map.w, Math.floor(i / w.map.w)) < 3) return;
+        w.map.terrain[i] = rock.terrain;
+        w.map.biome[i] = rock.biome;
+      });
+    if (ground === 'tunnel') {
+      const drag = Array.from({ length: 15 }, (_, i) => ({ x: PEAK_X - 7 + i, y: ROW }));
+      expect(w.builder.dig(drag), w.builder.checkDig(drag).reason).toBe(true);
+      expect(w.builder.underground.portals()).toHaveLength(2);
+      const dug = drag.filter((t) => w.builder.underground.isDug(t.x, t.y)).map((t) => t.x);
+      const [first, last] = [dug[0], dug[dug.length - 1]];
+      line(w, WEST, ROW, first - 1);
+      w.builder.insideMode = true;
+      line(w, first, ROW, last);
+      w.builder.insideMode = false;
+      line(w, last + 1, ROW, EAST);
+      // the rail a train runs on stands level at the floor, the ground over it where it was
+      for (let x = first; x <= last; x++) {
+        const bed = w.fleet.railBeds.get(ROW * w.map.w + x);
+        expect(bed, `column ${x}`).toMatchObject({ bridge: true, flat: true });
+      }
+    } else line(w, WEST, ROW, EAST);
+    const depot = station(w, 'depot', WEST - 2, ROW);
+    const quarry = station(w, 'quarry', WEST + 2, ROW - 1);
+    const warehouse = station(w, 'warehouse', EAST - 2, ROW - 1);
+    const store = w.stores.byKey(`st:${depot.id}`)!;
+    for (const r of ['coal', 'water', 'oil']) store.add(r, 1e7);
+    const t = w.fleet.create(
+      [w.inventory.add('f7', 0).uid],
+      [w.inventory.add('wood_hopper', 0).uid],
+      [stop(quarry.id), stop(warehouse.id)],
+      undefined,
+      'schedule',
+      depot.id,
+    );
+    if (typeof t === 'string') throw new Error(t);
+    t.coal = t.coalCap;
+    t.water = 1000;
+    t.oil = 1e6;
+    const step = new SimStep(w);
+    const ctx = { mode: 'play' as const, weather: false, stockCap: () => 1e9 };
+    /** The tile the head stands on, tick by tick. */
+    const path: string[] = [];
+    const rec = new Recorder(ticks);
+    for (let tick = 0; tick < ticks; tick++) {
+      w.clock.time += SIM_STEP;
+      step.run(SIM_STEP, ctx);
+      path.push(`${t.headTile?.x},${t.headTile?.y}`);
+      rec.add(tick, tickState(w.fleet, tick % 100 === 99));
+    }
+    return { t, path, outcome: rec.done(`${t.state} ${r6(t.distance)}`) };
+  }
+
+  // slow because three whole SimStep worlds run 2400 ticks: under a second alone, so 30 s
+  it('a train crosses a tunnel on the same path and time as the same line on flat ground', () => {
+    const TICKS = 2400;
+    const flat = tunnelRun('flat', TICKS);
+    const tunnel = tunnelRun('tunnel', TICKS);
+    // not vacuous: the train ran the whole way, through the tunnel and back
+    expect(flat.t.distance).toBeGreaterThan(2 * (EAST - WEST - 4));
+    expect(new Set(flat.path).has(`${PEAK_X},${ROW}`)).toBe(true);
+    expect(tunnel.path).toEqual(flat.path);
+    expect(tunnel.outcome).toEqual(flat.outcome);
+    // and the check can see a hill: the same line up and over runs slower
+    const over = tunnelRun('over the hill', TICKS);
+    expect(over.outcome.digest).not.toBe(flat.outcome.digest);
+    expect(over.t.distance).toBeLessThan(flat.t.distance);
+  }, 30_000);
+
+  // slow because two whole SimStep worlds run 2400 ticks each: under a second alone, so 30 s
+  it.each([
+    ['stone in the Mountain biome', Terrain.Mountain, Biome.Mountain],
+    ['a Hill in the Plains', Terrain.Hill, Biome.Plains],
+  ])(
+    'inside %s a train runs as on flat ground, tick by tick',
+    (_name, terrain, biome) => {
+      const TICKS = 2400;
+      const flat = tunnelRun('flat', TICKS);
+      const tunnel = tunnelRun('tunnel', TICKS, { terrain, biome });
+      expect(new Set(flat.path).has(`${PEAK_X},${ROW}`)).toBe(true);
+      expect(tunnel.path).toEqual(flat.path);
+      expect(tunnel.outcome).toEqual(flat.outcome);
+    },
+    30_000,
+  );
+});
+
 describe('the same worlds at the lengths of the models', () => {
   // the F7's model is 2.48 tiles and not 2, so the trains take longer to clear each other: three
   // times the run, every property of the watch held on every tick

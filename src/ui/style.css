@@ -1058,6 +1058,18 @@ html[lang='hu'] .panel-name {
   color: var(--text);
 }
 /* the hint takes what the row leaves; short of room it goes to a line of its own */
+.tb-floors {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+}
+.tb-floor {
+  min-width: 48px;
+  text-align: center;
+  font-family: var(--font-title);
+  font-size: 12px;
+}
 .tb-hint {
   flex: 1 1 auto;
   min-width: 0;
@@ -1246,7 +1258,8 @@ html[lang='hu'] .tb-cats .tt-term {
 
 /* ---- the works and decor panels ---- */
 #building-panel,
-#decor-panel {
+#decor-panel,
+#landmark-panel {
   position: absolute;
   left: 8px;
   top: 62px;
@@ -3261,6 +3274,13 @@ table.market td {
 }
 .k-seg > button:hover {
   color: var(--text);
+}
+.k-seg > button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.k-seg > button:disabled:hover {
+  color: var(--text-dim);
 }
 .k-seg > button.on {
   background: var(--iron);
@@ -5818,4 +5838,10 @@ body.title-up #topbar .now-playing:not(.held) {
   .diff-card:focus-visible {
     transform: none;
   }
+}
+
+/* the pause menu says the difficulty the game is played on, under its buttons */
+.pause-mode {
+  margin-top: 8px;
+  text-align: center;
 }

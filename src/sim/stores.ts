@@ -786,9 +786,17 @@ export class StoreRegistry {
     return this.nearest(x, y).find((s) => s.canAfford(cost)) ?? null;
   }
   /** The store a check named as its payer (`payerFor`), paying for work at the tile. */
-  payerOf(key: string, x: number, y: number): ResourceStore | null {
+  payerOf(key: string, x: number, y: number, reach = rules.buildReach): ResourceStore | null {
     if (hasGlobalStock()) return key === this.global.key ? this.global : null;
-    return this.nearest(x, y).find((s) => s.key === key) ?? null;
+    return this.nearest(x, y, reach).find((s) => s.key === key) ?? null;
+  }
+  /**
+   * `payerFor` with no reach limit: the nearest store that holds the whole cost, however far;
+   * while the mode has a global stock, that.
+   */
+  payerAnywhere(cost: Cost, x: number, y: number): ResourceStore | null {
+    if (hasGlobalStock()) return this.global.canAfford(cost) ? this.global : null;
+    return this.nearest(x, y, Infinity).find((s) => s.canAfford(cost)) ?? null;
   }
 
   /**

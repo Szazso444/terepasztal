@@ -59,6 +59,10 @@ function partsOf(world: SaveParts['world']): SaveParts {
     mode: 'normal',
     people: { rng: 7 },
     roads: [],
+    underground: { dug: [], cuts: [], portals: [] },
+    groundLevel: [],
+    groundTerrain: [],
+    wear: { degraded: false, unusable: false },
   };
 }
 
@@ -302,6 +306,12 @@ describe('the shop asks for a ring and the game grows by the rings that fit', ()
       buildings: [[...at(), 'bridge_stone', 0.5, 3]],
       wires: [[...at(), 'catenary']],
       roads: [at(), at()],
+      underground: {
+        dug: [[...at(), 0]],
+        cuts: [at()],
+        portals: [{ ...pt(), face: 'E', floor: 0 }],
+      },
+      groundLevel: [[...at(), 4]],
       houses: {
         list: [{ ...pt(), level: 3, residents: 100, progress: 1 }],
         arrivals: [],
@@ -336,6 +346,10 @@ describe('the shop asks for a ring and the game grows by the rings that fit', ()
     for (const [x, y] of save.buildings ?? []) out.push([x, y]);
     for (const [x, y] of save.wires ?? []) out.push([x, y]);
     for (const [x, y] of save.roads ?? []) out.push([x, y]);
+    for (const [x, y] of save.underground?.dug ?? []) out.push([x, y]);
+    for (const [x, y] of save.underground?.cuts ?? []) out.push([x, y]);
+    for (const p of save.underground?.portals ?? []) add(p);
+    for (const [x, y] of save.groundLevel ?? []) out.push([x, y]);
     for (const h of save.houses?.list ?? []) add(h);
     for (const t of save.trains as unknown as {
       head?: At;
@@ -605,4 +619,24 @@ describe('a player buying chunk after chunk', () => {
       expect(played.atTheBound, at).toBeGreaterThan(0);
     });
   }, 20_000);
+});
+
+describe('a grown map', () => {
+  it('keeps a piece health, the tuple only shifting', () => {
+    const save = buildSave({
+      ...partsOf(worldOf({ w: 64, h: 64 })),
+      track: [
+        [3, 4, 'curve', 1, 'main', null, 0.5],
+        [9, 9, 'crossing', 0, 'branch', 'trunk', 0.25],
+        [6, 6, 'straight', 1, 'branch', 'branch'],
+      ],
+    });
+    const grown = expandSave(save, 1);
+    const d = CHUNK_TILES;
+    expect(grown.track).toEqual([
+      [3 + d, 4 + d, 'curve', 1, 'main', null, 0.5],
+      [9 + d, 9 + d, 'crossing', 0, 'branch', 'trunk', 0.25],
+      [6 + d, 6 + d, 'straight', 1, 'branch', 'branch'],
+    ]);
+  });
 });

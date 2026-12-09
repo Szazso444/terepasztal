@@ -7,7 +7,7 @@ import {
   type MapGenParams,
   type MapPlanes,
 } from './mapgen';
-import { MAX_LEVEL, tileLevels } from './elevation';
+import { maxStep, tileLevels } from './elevation';
 import { Biome, Terrain, type GameMap } from './tiles';
 import {
   CHUNK_TILES,
@@ -26,11 +26,15 @@ import { bytesOf, oldChunkText, textOf } from './oldChunkTexts';
 import {
   FALL_BITS,
   MAX_DROP,
+  MAX_WATER_LEVEL,
+  MELT_BIT,
   fallAt,
   fallDrop,
   fallEdge,
   fallFeature,
+  Headwater,
   isFeature,
+  withHeadwater,
   markWaterfalls,
   waterfallAt,
 } from './waterfalls';
@@ -108,11 +112,11 @@ function falls(m: GameMap): string[] {
 describe('the feature byte', () => {
   it('holds a drop of 1 to MAX_DROP and the edge it falls over, as waterfalls.ts lays them out', () => {
     // a drop of the highest water level to the lowest, and no more
-    expect(MAX_DROP).toBe(MAX_LEVEL);
+    expect(MAX_DROP).toBe(MAX_WATER_LEVEL);
     for (let drop = 1; drop <= MAX_DROP; drop++)
       for (const edge of DIRS) {
         const f = fallFeature(drop, edge);
-        // bits 0 to 2 the drop, 3 and 4 the edge, none of the bits kept for #356
+        // bits 0 to 2 the drop, 3 and 4 the edge, none of the headwater's
         expect(f).toBe(drop | (edge << 3));
         expect(f & ~FALL_BITS).toBe(0);
         expect([fallDrop(f), fallEdge(f)]).toEqual([drop, edge]);
@@ -120,12 +124,17 @@ describe('the feature byte', () => {
     expect(fallDrop(0)).toBe(0);
   });
 
-  it('is 0 or a waterfall, and nothing else: no drop past MAX_DROP, no edge alone, no kept bit', () => {
+  it('is a waterfall or none, with a headwater or none, melt or not: no drop past MAX_DROP, no edge alone', () => {
     const held: number[] = [];
     for (let f = 0; f < 256; f++) if (isFeature(f)) held.push(f);
-    const want: number[] = [0];
+    const falls: number[] = [0];
     for (let drop = 1; drop <= MAX_DROP; drop++)
-      for (const edge of DIRS) want.push(fallFeature(drop, edge));
+      for (const edge of DIRS) falls.push(fallFeature(drop, edge));
+    const want = [0, MELT_BIT].flatMap((melt) =>
+      [Headwater.None, Headwater.Melt, Headwater.Spring].flatMap((kind) =>
+        falls.map((f) => withHeadwater(f, kind) | melt),
+      ),
+    );
     expect(held).toEqual(want.sort((a, b) => a - b));
     for (const v of [-1, 256, 1.5, NaN]) expect(isFeature(v)).toBe(false);
     for (const drop of [0, MAX_DROP + 1, -1, 1.5]) expect(() => fallFeature(drop, Dir.N)).toThrow();
@@ -177,7 +186,7 @@ describe('waterfalls on hand-made rivers', () => {
         const seen = new Set<number>();
         let x = rng.int(0, size - 1);
         let y = rng.int(0, size - 1);
-        let level = rng.int(0, MAX_LEVEL);
+        let level = rng.int(0, MAX_WATER_LEVEL);
         for (let k = rng.int(1, 30); k > 0; k--) {
           course.push([x, y, level]);
           seen.add(y * size + x);
@@ -379,7 +388,7 @@ function checkFalls(small: MapPlanes, big: MapPlanes, seen: Seen) {
     for (let x = RING; x < RING + S.w; x++) {
       const i = y * w + x;
       const f = feature[i];
-      if (!isFeature(f) || f & ~FALL_BITS) throw new Error(`feature byte ${f} at ${at(i)}`);
+      if (!isFeature(f)) throw new Error(`feature byte ${f} at ${at(i)}`);
       const drop = fallDrop(f);
       // every level drop along a river is a waterfall, and a waterfall is nothing else
       const n = flowDir[i] ? downstream(m, i) : -1;
@@ -411,9 +420,9 @@ function checkFalls(small: MapPlanes, big: MapPlanes, seen: Seen) {
           if (fall ? apart !== fall : apart > 1)
             throw new Error(`river water ${apart} levels apart at ${at(i)}`);
         }
-        // and the ground keeps the one-step rule
-        if (!fall && Math.abs(levels[i] - levels[j]) > 1)
-          throw new Error(`a step of two at ${at(i)}`);
+        // and the ground keeps its step
+        if (!fall && Math.abs(levels[i] - levels[j]) > maxStep(m))
+          throw new Error(`too steep a step at ${at(i)}`);
       }
     }
 }
@@ -453,7 +462,7 @@ describe('waterfalls of a generated map', () => {
    */
   const EDGE_FALLS: { seed: number; x: number; y: number; edge: Dir; frame: MapGenParams }[] = [
     { seed: 36, x: 109, y: 32, edge: Dir.N, frame: { w: 160, h: 32, originX: -32, originY: 32 } },
-    { seed: 65, x: 95, y: -2, edge: Dir.E, frame: { w: 96, h: 160, originX: 0, originY: -32 } },
+    { seed: 24, x: 95, y: 82, edge: Dir.E, frame: { w: 96, h: 160, originX: 0, originY: -32 } },
     { seed: 93, x: 38, y: 95, edge: Dir.S, frame: { w: 32, h: 96, originX: 32, originY: 0 } },
     { seed: 105, x: 0, y: 124, edge: Dir.W, frame: { w: 96, h: 160, originX: 0, originY: -32 } },
   ].map((c) => ({ ...c, frame: { ...DEFAULT_MAP_PARAMS, ...c.frame } }));
@@ -564,7 +573,7 @@ describe('waterfalls in stored chunks', () => {
   }, 30_000);
 
   it('refuse a feature byte the plane does not hold', () => {
-    for (const f of [MAX_DROP + 1, 7, 0b1000, 0b10_0000, 0b100_0001, 0x80 | 1]) {
+    for (const f of [MAX_DROP + 1, 7, 0b1000, 0b110_0000, MELT_BIT | 0b1000]) {
       const m = blank(32, 32);
       m.feature![40] = f;
       expect(() => encodeChunk(m, 0, 0), `byte ${f}`).toThrow(/waterfalls/);
@@ -637,22 +646,24 @@ describe('waterfalls in stored chunks', () => {
       for (let y = 0; y < 160; y++)
         for (let x = 0; x < 160; x++) {
           const i = y * 160 + x;
-          const f = fresh.map.feature![i];
+          const f = fresh.map.feature![i] & FALL_BITS;
           const where = `seed ${seed}, map tile (${x}, ${y})`;
           // the stored chunks have none, where the world grown at once has its waterfalls
           if (inStore(x, y)) {
-            expect(built.map.feature![i], where).toBe(0);
+            expect(built.map.feature![i] & FALL_BITS, where).toBe(0);
             if (f) missing++;
           } else {
-            expect(built.map.feature![i], where).toBe(f);
+            expect(built.map.feature![i] & FALL_BITS, where).toBe(f);
             if (f) added++;
           }
         }
       expect(missing, `seed ${seed}`).toBeGreaterThan(0);
       expect(added, `seed ${seed}`).toBeGreaterThan(0);
-      // the new chunks are stored as the world grown at once stores them
+      // the new chunks are stored as the world grown at once stores them, but for their levels,
+      // fitted to the stored chunks, which hold none
+      const noLevels = (text: string) => ({ ...decodeChunk(text)!, generatedLevel: undefined });
       for (const k of built.added)
-        expect(built.chunks[k], `seed ${seed}, ${k}`).toBe(fresh.chunks[k]);
+        expect(noLevels(built.chunks[k]), `seed ${seed}, ${k}`).toEqual(noLevels(fresh.chunks[k]));
     }
   }, 40_000);
 });
@@ -730,7 +741,7 @@ describe('waterfalls at the seam with a stored chunk', () => {
  * Worlds whose 160-tile map has water at level 2 beside another chunk (rivers.test.ts, found by
  * scanning seeds 1 to 100), so a stored chunk there lowers it.
  */
-const RAISED_WORLDS = [9, 36, 38, 61, 72, 90, 100];
+const RAISED_WORLDS = [1, 4, 36, 38, 61, 82, 89];
 
 describe('waterfalls of a world grown beside a chunk an older generator stored', () => {
   // Seven worlds of 160 tiles, each built twice: about 3 s alone
@@ -766,7 +777,7 @@ describe('waterfalls of a world grown beside a chunk an older generator stored',
       const built = buildMap(seed, params, { [chunkKey(cx, cy)]: encodeChunk(stub, cx, cy) }).map;
       const isStored = (i: number) => chunk(i) === first;
       for (let i = 0; i < 160 * 160; i++) {
-        const f = built.feature![i];
+        const f = built.feature![i] & FALL_BITS;
         const where = `seed ${seed}, map tile (${i % 160}, ${Math.floor(i / 160)})`;
         if (isStored(i)) {
           expect(f, where).toBe(i === fall ? fallFeature(3, Dir.S) : 0);
@@ -781,7 +792,7 @@ describe('waterfalls of a world grown beside a chunk an older generator stored',
           const drop = Math.max(0, fallDrop(fresh.feature![i]) - lowered);
           expect(f, where).toBe(drop ? fallFeature(drop, built.flowDir![i] - 1) : 0);
         } else expect(f, where).toBe(0);
-        if (f !== fresh.feature![i]) changed++;
+        if (f !== (fresh.feature![i] & FALL_BITS)) changed++;
       }
     }
     // the seam moved a waterfall somewhere
@@ -948,7 +959,7 @@ describe('waterfalls of a world grown beside a stored chunk of any ground', () =
   /**
    * A world of RAISED_WORLDS, and a chunk an older generator stored `near` one of its rivers:
    * ground of the first `kinds` of GROUND in square patches of `patch` tiles, its water at any level
-   * 0 to MAX_LEVEL, a river on some of it running any way, out of the chunk too (`rivers`), and on
+   * 0 to MAX_WATER_LEVEL, a river on some of it running any way, out of the chunk too (`rivers`), and on
    * some of those a waterfall of any drop over that way (`falls`), whatever the levels say. With
    * `pool`, the tiles a river at level 1 or 2 of the world runs into are still water at level 0.
    */
@@ -1033,7 +1044,7 @@ describe('waterfalls of a world grown beside a stored chunk of any ground', () =
     const rng = new Rng(c.salt);
     const side = CHUNK_TILES / c.patch;
     const kinds = Array.from({ length: side * side }, () => GROUND[rng.int(0, c.kinds - 1)]);
-    const levels = Array.from({ length: side * side }, () => rng.int(0, MAX_LEVEL));
+    const levels = Array.from({ length: side * side }, () => rng.int(0, MAX_WATER_LEVEL));
     for (let y = 0; y < CHUNK_TILES; y++)
       for (let x = 0; x < CHUNK_TILES; x++) {
         const i = (cy * CHUNK_TILES + y) * 160 + cx * CHUNK_TILES + x;
@@ -1077,12 +1088,12 @@ describe('waterfalls of a world grown beside a stored chunk of any ground', () =
         const isStored = (i: number) => chunkOfTile(i) === k;
         const at = (i: number) => `chunk ${key}, map tile (${i % 160}, ${Math.floor(i / 160)})`;
         for (let i = 0; i < 160 * 160; i++) {
-          const f = feature[i];
           // a waterfall's bits read here: the drop in bits 0 to 2, the edge in 3 and 4
+          const f = feature[i] & FALL_BITS;
           const drop = f & 7;
           if (isStored(i)) {
             // a stored tile keeps the byte it was stored with, whatever the new side does
-            if (f !== ground.feature![i])
+            if (feature[i] !== ground.feature![i])
               throw new Error(`stored feature ${ground.feature![i]} read as ${f} at ${at(i)}`);
             const n = drop ? downstream(m, i) : -1;
             if (n >= 0 && !isStored(n)) met.outward++;
@@ -1090,7 +1101,7 @@ describe('waterfalls of a world grown beside a stored chunk of any ground', () =
           }
           if (fresh.flowDir![i] && !way[i]) met.ponds++;
           if (m.terrain[i] === Terrain.Water && level[i] < fresh.waterSurface![i]) met.lowered++;
-          if (f !== fresh.feature![i]) met.moved++;
+          if (f !== (fresh.feature![i] & FALL_BITS)) met.moved++;
           if (f >= 32 || (f && !drop)) throw new Error(`feature byte ${f} at ${at(i)}`);
           if (!way[i]) {
             if (f) throw new Error(`a waterfall ${f} on a tile that runs nowhere at ${at(i)}`);

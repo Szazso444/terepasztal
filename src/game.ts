@@ -1,6 +1,7 @@
 import { Application, Sprite, extensions, CullerPlugin } from 'pixi.js';
 import { AtlasRegistry } from './engine/atlas';
 import { browserAtlasCache } from './engine/atlasCache';
+import { onLeave, type LeaveSave } from './engine/leaveGuard';
 import type { BootProgressHook } from './engine/boot';
 import { Camera, ZOOM_STEPS } from './engine/camera';
 import { Input } from './engine/input';
@@ -23,7 +24,7 @@ import {
 } from './engine/saveMessages';
 import { worldToTileInt, tileToWorld, HALF_H as HALF_H_PX } from './engine/iso';
 import { ATLAS_GROUPS } from './art/index';
-import { mapFromLevel, type LevelData } from './world/level';
+import { layableTrack, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
 import { gameMode, setGameMode, hasGlobalStock, supplyOfMode, type GameMode } from './sim/gameMode';
@@ -43,8 +44,10 @@ import { Terrain as TerrainEnum } from './world/tiles';
 import type { WorldSpec } from './sim/save';
 import { type GameMap, inBounds, TERRAIN_NAMES, Terrain, terrainAt } from './world/tiles';
 import { climbAxes, railProfile } from './world/railProfile';
+import { groundAllowsOn } from './world/slope';
 import { RegionState } from './world/regions';
 import { WorldRenderer, type TexturedBridge } from './render/worldRenderer';
+import { wholePixel } from './render/pixelGrid';
 import {
   OverviewRenderer,
   OV_UNIT,
@@ -57,6 +60,7 @@ import { Tooltip, type TipBuild } from './ui/tooltip';
 import { tipKey, type TipTarget } from './ui/tooltipStack';
 import { tipBuild } from './ui/tooltipRender';
 import { rateLabel, townBalance } from './ui/townRates';
+import { nextStopId } from './ui/trainView';
 import type { TipDoc } from './ui/tooltipDoc';
 import {
   chunkTip,
@@ -73,9 +77,10 @@ import {
 import { siteWaitsLine } from './ui/upgradeView';
 import { tileTip, type TileSnapshot } from './ui/tileTooltip';
 import { STR } from './strings';
-import { content, sourceContent } from './data/content';
+import { content, sourceContent, landmarkDef } from './data/content';
 import { TrackGraph, liftLegacyTrack } from './world/track';
 import { Builder } from './sim/build';
+import { stateOf, wearsAtAll } from './sim/wear';
 import { Economy } from './sim/economy';
 import { BuildController } from './ui/buildController';
 import { Toasts } from './ui/toast';
@@ -87,8 +92,12 @@ import { ScreenManager } from './ui/modal';
 import type { Train } from './sim/trains';
 import { defaultStop as defaultStopFor } from './sim/trains';
 import { ContractBoard, contractTitle } from './sim/contracts';
+import { LandmarkRegistry, type LandmarkEvent, type LandmarkResult } from './sim/landmarks';
+import { placeNewLandmarks } from './engine/landmarkWiring';
 import { Rng } from './engine/rng';
 import { DayNight, Glows, Smoke, GroundLights, Rain, Fog, nightness } from './render/fx';
+import { Storm } from './render/storm';
+import { ValleyMist } from './render/valleyMist';
 import {
   Weather,
   SEASON_FX,
@@ -99,7 +108,7 @@ import {
   seasonFromDate,
   type Season,
 } from './sim/weather';
-import { decorOffset, type Decor } from './sim/build';
+import { decorOffset, type Decor, type GroundChange } from './sim/build';
 import { wrapRotation } from './sim/rotation';
 import { SEMAPHORE_STEPS, semaphoreFrame } from './art/structures';
 import { Dir, DIRS, DIR_DX, DIR_DY, depthKey as depthKeyFor } from './engine/iso';
@@ -155,6 +164,7 @@ import { BuildingPanel } from './ui/buildingPanel';
 import { Floaters } from './render/floaters';
 import { Halos } from './render/halo';
 import { WorkBars } from './render/workBars';
+import { TrackWarnings } from './render/trackWarnings';
 import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
 import { PowerLines } from './render/powerLines';
@@ -169,8 +179,18 @@ import { biomeDef, biomeAt } from './sim/biomes';
 import { decorDef as decorDefOf } from './sim/build';
 import { HouseRegistry } from './sim/houses';
 import { PeopleSim } from './sim/people';
-import { expandSave, ownsBorderChunk } from './sim/expand';
+import { ownsBorderChunk } from './sim/expand';
 import { generatorOf, groundOf } from './sim/ground';
+import { growHolding } from './sim/holdGround';
+import {
+  Underground,
+  groundLevelToJSON,
+  groundTerrainToJSON,
+  restoreGround,
+} from './sim/underground';
+import { tileLevels } from './world/elevation';
+import { EDGE_STRIP_TILES, edgeStripRequest } from './world/edgeStrip';
+import { buildEdgeStrip } from './render/edgeStripView';
 import { DecorPanel } from './ui/decorPanel';
 import { PeopleRenderer } from './render/peopleRenderer';
 import { SimStep, startStock, eaters, ageSnapshot as ageSnapshotOf } from './sim/step';
@@ -236,6 +256,10 @@ export class Game implements UiHost {
   trainRenderer!: TrainRenderer;
   screens = new ScreenManager();
   contracts!: ContractBoard;
+  /** the rare landmarks of a generated world; empty in a level. #548 sets its `onEvent` */
+  landmarks!: LandmarkRegistry;
+  /** #548 fills this for its toasts; the registry's own `onEvent` stays ours, it redraws the world first */
+  onLandmarkEvent: ((e: LandmarkEvent) => void) | null = null;
   /** hands accepted contracts to trains */
   contractJobs!: ContractDispatcher;
   crafting!: Crafting;
@@ -277,10 +301,16 @@ export class Game implements UiHost {
   dayNight = new DayNight();
   glows!: Glows;
   smoke!: Smoke;
+  storm!: Storm;
+  valleyMist!: ValleyMist;
   /** the halo over whatever finished an upgrade, and the shimmer along track relaid as high speed */
   halos!: Halos;
   /** a bar over each building being upgraded */
   workBars!: WorkBars;
+  /** the warning triangles on track closed for wear */
+  private trackWarnings!: TrackWarnings;
+  /** the track version they were last made for */
+  private warnedFor = -1;
   /** relaid pieces (their footprints) waiting for their shimmer to start */
   private pieceHalos: { x: number; y: number; w: number; h: number }[] = [];
   private autosaveTimer = 0;
@@ -327,6 +357,13 @@ export class Game implements UiHost {
     { day: number; key: string; rows: OverviewTown['balance'] }
   >();
   private overviewSource: OverviewSource = {
+    landmarks: () =>
+      this.landmarks.items
+        .filter((i) => i.stage === 'spotted')
+        .map((i) => {
+          const d = landmarkDef(i.def);
+          return d ? { x: i.x + (d.w - 1) / 2, y: i.y + (d.d - 1) / 2 } : { x: i.x, y: i.y };
+        }),
     trackTiles: () => this.trackTilesForOverview(),
     stations: () =>
       this.builder.stations.map((s) => ({
@@ -519,7 +556,16 @@ export class Game implements UiHost {
     return this.ui.overviewBanner;
   }
 
-  constructor(spec: WorldSpec, supply?: SupplyMode, mode?: GameMode) {
+  /**
+   * `saved` is the save this game will load (`applySave`): its ground and what the Drill made have
+   * to be on the map before the first thing that reads them is made.
+   */
+  constructor(
+    spec: WorldSpec,
+    supply?: SupplyMode,
+    private readonly saved?: Pick<SaveGame, 'groundLevel' | 'groundTerrain' | 'underground'>,
+    mode?: GameMode,
+  ) {
     this.spec = spec;
     this.seed = spec.seed;
     setGameMode(mode);
@@ -548,6 +594,7 @@ export class Game implements UiHost {
     this.clock.time = daySeconds() * 0.5;
     this.applySeason(true);
     this.economy.money = start ? start.money : rules.startMoney;
+    this.placeLandmarks();
     if (!start) {
       // the starter engines are narrow gauge, so the first depot is too (unless tuning bars it)
       const d = this.ensureDepot(startDepotKind());
@@ -590,8 +637,9 @@ export class Game implements UiHost {
 
   /** Place a level's pre-built content into a fresh world (no economy). */
   placeLevelContent(level: LevelData) {
-    const track = liftLegacyTrack(
-      level.trackFormat === 2 ? level.track : convertOneTileRegular(level.track),
+    const { track, buildings } = layableTrack(
+      liftLegacyTrack(level.trackFormat === 2 ? level.track : convertOneTileRegular(level.track)),
+      level.buildings,
     );
     for (const [x, y, kind, rot, cls, cls2] of track) {
       if (!inBounds(this.map, x, y)) continue;
@@ -604,6 +652,7 @@ export class Game implements UiHost {
       if (!inBounds(this.map, sj.x, sj.y)) continue;
       const st = Station.fromLevel(sj);
       this.builder.stations.push(st);
+      this.builder.wear.invalidateGates();
       this.onStationChanged(st, false);
     }
     for (const [x, y, id, rot] of level.decor) {
@@ -613,7 +662,7 @@ export class Game implements UiHost {
       this.onDecorChanged(d, false);
     }
     this.houses.finishAll();
-    for (const bj of level.buildings ?? []) {
+    for (const bj of buildings) {
       const b = buildingFromLevel(bj);
       if (!inBounds(this.map, b.x, b.y)) continue;
       this.builder.buildings.set(b.y * this.map.w + b.x, b);
@@ -978,6 +1027,7 @@ export class Game implements UiHost {
       this.ground = groundOf(this.spec, generatorOf(this.supply));
       this.map = this.ground.map;
     }
+    const edits = restoreGround(this.map, this.saved ?? {});
     await onProgress?.('map', 1);
     this.regions = new RegionState(this.map, 0);
     this.camera.setMapSize(this.map.w, this.map.h);
@@ -987,7 +1037,18 @@ export class Game implements UiHost {
     this.camera.centerOn(c.x, c.y);
 
     this.track = new TrackGraph(this.map.w, this.map.h);
-    this.builder = new Builder(this.map, this.regions, this.track, this.economy, this.stores);
+    const underground = Underground.fromJSON(this.saved?.underground, this.map.w, this.map.h);
+    this.builder = new Builder(
+      this.map,
+      this.regions,
+      this.track,
+      this.economy,
+      this.stores,
+      undefined,
+      underground,
+    );
+    this.builder.terrainEdits = edits;
+    this.dugSeen = underground.version;
     this.towns = new TownRegistry(this.builder);
     this.stores.attach({ builder: this.builder, towns: this.towns });
     this.stores.market = {
@@ -998,6 +1059,7 @@ export class Game implements UiHost {
     this.builder.sitesOn = gameMode() === 'hard';
     this.houses = new HouseRegistry(this.builder, this.towns);
     this.towns.residentsAt = (x, y) => this.houses.residentsAt(x, y);
+    this.towns.worksStoreOf = (b) => this.stores.worksStore(b);
     this.houses.onMessage = (m, k) => this.toasts.push(m, k);
     // a house is turned the way its decor piece was placed
     this.houses.onChanged = (h) =>
@@ -1016,7 +1078,7 @@ export class Game implements UiHost {
     this.stores.onMessage = (m, k) => this.toasts.push(m, k);
     this.builder.onBuildingChanged = (b, removed) => this.onBuildingChanged(b, removed);
     this.builder.onTrackChanged = (x, y) => this.onTrackChanged(x, y);
-    this.builder.groundCheck = (x, y, need) => this.world.groundAllows(x, y, need);
+    this.builder.groundCheck = (x, y, need) => groundAllowsOn(this.map, x, y, need);
     this.builder.onStationChanged = (s, removed) => this.onStationChanged(s, removed);
     this.builder.onDecorChanged = (d, removed) => this.onDecorChanged(d, removed);
     this.builder.onStationOrphaned = (s, orphaned) => this.onStationOrphaned(s, orphaned);
@@ -1024,6 +1086,18 @@ export class Game implements UiHost {
     this.houses.onUpgraded = (e) => this.onUpgraded(e);
     this.builder.onReclassed = (tiles, dir) => this.onReclassed(tiles, dir);
     this.weather = new Weather(new Rng(this.seed ^ 0x77ea));
+    this.landmarks = new LandmarkRegistry({
+      clock: this.clock,
+      economy: this.economy,
+      stores: this.stores,
+      windLevel: () => this.weather.wind.level,
+    });
+    this.builder.landmarks = this.landmarks;
+    this.landmarks.onEffectsChanged = () => this.builder.refreshStationBoosts();
+    this.landmarks.onEvent = (e) => {
+      this.world.setLandmarks(this.landmarks.items);
+      this.onLandmarkEvent?.(e);
+    };
     this.economy.onMessage = (m, k) => this.toasts.push(m, k);
     this.economy.onAgeUp = (t) => this.onAgeUp(t);
     this.economy.onBankrupt = () => this.ui.showBankrupt();
@@ -1037,6 +1111,7 @@ export class Game implements UiHost {
     this.fleet.signals.level = this.settings.signalling ?? 'auto';
     this.fleet.onArrive = (t, s) => {
       this.houses.arrival(s, this.clock.time);
+      this.landmarks.onArrive(s);
       this.noteArrival(t, s);
     };
     this.fleet.junctions.onAlert = (a) =>
@@ -1057,6 +1132,7 @@ export class Game implements UiHost {
         120,
       );
     this.fleet.junctions.onClear = (id) => this.notices.drop(`j${id}`);
+    this.builder.wear.onFirst = (kind, x, y) => this.onFirstWear(kind, x, y);
     this.fleet.onFlow = (x, y, r, d) => this.floaters.spawn(x, y, r, d);
     this.fleet.onPassengers = (st, n, b) =>
       b ? this.people.board(st, n) : this.people.alight(st, n);
@@ -1065,6 +1141,9 @@ export class Game implements UiHost {
     this.contracts = new ContractBoard(new Rng(this.seed ^ 0x5eed), this.builder, this.economy);
     this.crafting = new Crafting(new Rng(this.seed ^ 0xc4af7), this.inventory, this.economy);
     this.crafting.grantFromInventory();
+    // landmarks are credited first; contracts see only what they leave
+    this.fleet.landmarkWants = (s, c) => this.landmarks.wants(s, c);
+    this.fleet.landmarkCredit = (e) => this.landmarks.credit(e);
     this.fleet.onDelivery = (e) => this.contracts.onDelivery(e);
     this.contractJobs = new ContractDispatcher(
       this.fleet,
@@ -1123,8 +1202,16 @@ export class Game implements UiHost {
     };
 
     this.world = new WorldRenderer(this.atlas, this.map, this.regions);
+    // before any structure is placed: nothing seats them again if it comes later
+    this.world.underground = this.builder.underground;
     await this.world.loadBridgeSurfaces();
     this.world.onBridgeStyle = () => this.refreshBridges();
+    // worn track is tinted as it is drawn, and again when its state changes
+    this.world.trackWearAt = (i) => {
+      const p = this.track.get(i % this.map.w, Math.floor(i / this.map.w));
+      return p ? stateOf(p) : 'healthy';
+    };
+    this.builder.wear.onChange = (tiles) => this.world.retintTracks(tiles);
     this.world.occupied = (x, y) =>
       !!(
         this.builder.stationAt(x, y) ||
@@ -1142,16 +1229,19 @@ export class Game implements UiHost {
       if (bridgeTilesTouched((nx, ny) => !!this.builder.bridgeAt(nx, ny), x, y))
         this.bridgesDirty = true;
     };
+    this.builder.onGroundChanged = (changes) => this.onGroundChanged(changes);
     this.world.harvest.canStand = (x, y, id, rot) => this.builder.checkStation(x, y, id, rot).ok;
     this.overview = new OverviewRenderer(this.map, this.regions, this.overviewSource);
     this.overview.atlas = this.atlas;
     this.overview.goodName = (id) => (rateLabel(id) ?? id).slice(0, 4);
+    this.world.setLandmarks(this.landmarks.items);
     this.overview.root.visible = false;
     const cur = this.atlas.get('terrain/cursor');
     this.cursor = new Sprite(cur.texture);
     this.cursor.anchor.set(cur.anchorX, cur.anchorY);
     this.world.overlay.addChild(this.cursor);
     this.rain = new Rain(this.atlas);
+    this.storm = new Storm();
     this.fog = new Fog(this.atlas);
     this.world.root.addChildAt(
       this.dayNight.overlay,
@@ -1159,8 +1249,18 @@ export class Game implements UiHost {
     );
     this.dayNight.setWorld(this.map.w, this.map.h, WorldRenderer.BORDER);
     this.fog.setWorld(this.map.w, this.map.h, WorldRenderer.BORDER);
-    this.world.overlay.addChild(this.fog.patches);
-    this.app.stage.addChild(this.world.root, this.fog.haze, this.rain.root, this.overview.root);
+    this.rain.setWorld(this.map.w, this.map.h);
+    this.startEdgeStrip();
+    this.valleyMist = new ValleyMist(this.map);
+    this.world.overlay.addChild(this.valleyMist.root, this.fog.patches);
+    this.app.stage.addChild(
+      this.world.root,
+      this.storm.shade,
+      this.fog.haze,
+      this.rain.root,
+      this.storm.flash,
+      this.overview.root,
+    );
     this.glows = new Glows(
       this.atlas,
       this.world.overlay,
@@ -1179,6 +1279,9 @@ export class Game implements UiHost {
     );
     this.halos = new Halos(this.atlas, this.world.overlay, (x, y) => this.world.surfacePoint(x, y));
     this.workBars = new WorkBars(this.world.overlay, (x, y) => this.world.surfacePoint(x, y));
+    this.trackWarnings = new TrackWarnings(this.world.overlay, (x, y) =>
+      this.world.surfacePoint(x, y),
+    );
     this.powerLines = new PowerLines((n) => {
       const p = this.world.surfacePoint(n.x, n.y);
       if (n.plant) return { x: p.x - 12, y: p.y - 42 };
@@ -1191,7 +1294,8 @@ export class Game implements UiHost {
     this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) =>
       this.world.railAt(x, y),
     );
-    // vehicles still inside an engine shed are hidden until they roll out
+    // vehicles still inside an engine shed are hidden until they roll out; a car under the ground
+    // is the portals' to hide (`TunnelPortals.dress`), as only they know what shows at a mouth
     this.trainRenderer.hideAt = (x, y) => this.builder.stationAt(x, y)?.def.depot === true;
     this.peopleRenderer = new PeopleRenderer(this.atlas, this.world.objects, (x, y) =>
       this.world.elevationOf(x, y),
@@ -1211,8 +1315,22 @@ export class Game implements UiHost {
       contracts: this.contracts,
       contractJobs: this.contractJobs,
       clock: this.clock,
+      landmarks: this.landmarks,
     });
     this.build.act = (fn, stroke) => this.commands.act(fn, stroke);
+    // Start moves a stage without an event, and Cancel goes back to one the world already drew, so
+    // the world is redrawn after all three commands
+    for (const name of ['startLandmark', 'salvageLandmark', 'cancelLandmark'] as const) {
+      const run = this.commands[name].bind(this.commands) as (
+        id: number,
+        pick?: string,
+      ) => LandmarkResult;
+      this.commands[name] = (id: number, pick?: string) => {
+        const r = run(id, pick);
+        this.world.setLandmarks(this.landmarks.items);
+        return r;
+      };
+    }
     // every panel, screen and menu, wired to this game; it also sets the build controller's
     // selection and status callbacks
     this.ui = createPlayUi(this, {
@@ -1258,10 +1376,7 @@ export class Game implements UiHost {
       (err, phase) => this.frameError(err, phase),
     );
     this.loop.start();
-    window.addEventListener('beforeunload', () => {
-      // the world under the title at boot is no game: a reload does not store it as one
-      if (this.settings.autosave && this.mode === 'play' && this.ui.gameInPlay) this.save(true);
-    });
+    window.addEventListener('beforeunload', (e) => onLeave(e, () => this.saveOnLeave()));
     await onProgress?.('renderer', 1);
   }
 
@@ -1272,7 +1387,10 @@ export class Game implements UiHost {
     audio.applyMusic();
     if (!this.settings.weather && this.weather) this.weather.visible = 0;
     if (this.world) this.applySeason();
-    if (this.world) this.world.buildingLife.enabled = this.settings.buildingLife;
+    if (this.world) {
+      this.world.buildingLife.enabled = this.settings.buildingLife;
+      this.world.movingWater = this.settings.movingWater;
+    }
     if (this.ui) this.hud.setToggles(this.settings.weather, this.settings.dayNight);
     if (this.fleet) this.fleet.signals.level = this.settings.signalling ?? 'auto';
   }
@@ -1280,15 +1398,12 @@ export class Game implements UiHost {
   /** fields of the loaded save this build does not understand: written back untouched */
   private saveExtra: Record<string, unknown> = {};
   snapshot(): SaveGame {
-    const track: SaveGame['track'] = [];
-    for (const t of this.track.anchors())
-      track.push([t.x, t.y, t.piece.kind, t.piece.rot, t.piece.cls, t.piece.cls2]);
     return buildSave(
       {
         seed: this.seed,
         clock: { time: this.clock.time, speedIndex: this.clock.speedIndex },
         economy: this.economy.toJSON(),
-        track,
+        track: this.track.tuples(),
         stations: this.builder.stations.map((st) => st.toJSON()),
         trains: this.fleet.trains.map((t) => t.toJSON()),
         contracts: this.contracts.toJSON(),
@@ -1312,6 +1427,11 @@ export class Game implements UiHost {
         houses: this.houses.toJSON(),
         people: this.people.toJSON(),
         roads: this.builder.roads.toJSON(),
+        landmarks: this.landmarks.toJSON(),
+        underground: this.builder.underground.toJSON(),
+        groundLevel: groundLevelToJSON(this.map.groundLevel, this.map.w),
+        groundTerrain: groundTerrainToJSON(this.builder.terrainEdits, this.map.w),
+        wear: this.builder.wear.toJSON(),
       },
       this.saveExtra,
     );
@@ -1333,6 +1453,13 @@ export class Game implements UiHost {
     else if (broken) this.toasts.push(STR.settings.autosaveBroken, 'warn');
     else if (storage) this.toasts.push(STR.settings.autosaveFailed, 'warn');
     return out.kind === 'stored';
+  }
+  /** The save on close: 'skipped' when none is due, else whether it was stored (`onLeave`). */
+  private saveOnLeave(): LeaveSave {
+    // the world under the title at boot is no game: a reload does not store it as one
+    if (!(this.settings.autosave && this.mode === 'play' && this.ui.gameInPlay)) return 'skipped';
+    const out = this.writeGame(true);
+    return out ? out.kind === 'stored' : 'skipped';
   }
   /**
    * Write the game as Continue loads it, saying nothing and feeding no latch: what became of the
@@ -1372,6 +1499,8 @@ export class Game implements UiHost {
   /** Populate a freshly initialised game from a save with the same seed. */
   applySave(j: SaveGame) {
     this.commands.history.clear();
+    // the Drill does not carry over a load: the glass goes off with it
+    this.build.setTool({ kind: 'none' });
     // content the game no longer defines goes first, before anything looks it up
     const pruned = pruneUnknownContent(j);
     // the mode the stores are loaded under comes first
@@ -1393,18 +1522,21 @@ export class Game implements UiHost {
     this.sim.lastDay = j.lastDay;
     this.savedAt = j.savedAt;
     if (j.regions) this.regions.load(j.regions);
+    // before anything is built, so the ground they cover is refused from the first piece
+    this.landmarks.load(j.landmarks);
+    this.placeLandmarks();
     this.world.rebuildFog();
     this.fixBuiltTiles(j);
     this.townBalances = new Map();
     this.overview.rebuildRegions();
     this.minimap.rebuildBase();
     this.toolbar.refresh();
-    for (const [x, y, kind, rot, cls, cls2] of j.track) {
-      for (const t of this.track.place(x, y, kind, rot, cls ?? 'branch', cls2))
-        this.onTrackChanged(t.x, t.y);
+    for (const tuple of j.track) {
+      for (const t of this.track.placeTuple(tuple)) this.onTrackChanged(t.x, t.y);
     }
     // switch forms follow the track around them: chosen again once every piece is down
     for (const t of this.track.refreshSwitchForms()) this.onTrackChanged(t.x, t.y);
+    this.builder.wear.fromJSON(j.wear);
     if (j.wires) {
       for (const [x, y, kind] of j.wires) {
         if (!this.track.has(x, y)) continue;
@@ -1420,6 +1552,7 @@ export class Game implements UiHost {
     for (const sj of j.stations) {
       const st = Station.fromJSON(sj);
       this.builder.stations.push(st);
+      this.builder.wear.invalidateGates();
       this.onStationChanged(st, false);
     }
     this.inventory.load(j.inventory as ReturnType<typeof this.inventory.toJSON>);
@@ -1494,12 +1627,43 @@ export class Game implements UiHost {
   // ---------------------------------------------------------------- world edits
   /** Rail profiles need recomputing: a track piece or a bridge changed. */
   private railsDirty = false;
+  /** `Underground.version` as the rail beds last saw it: a dig moves no ground, and says nothing. */
+  private dugSeen = 0;
   /** Every straight line conforms to its neighbours: inclines, transitions, bridge decks. */
   private refreshRails() {
     this.railsDirty = false;
-    const beds = railProfile(this.map, this.track, (x, y) => !!this.builder.bridgeAt(x, y));
+    const beds = railProfile(
+      this.map,
+      this.track,
+      (x, y) => !!this.builder.bridgeAt(x, y),
+      this.builder.underground,
+    );
     this.fleet.railBeds = beds;
     if (this.world.setRailBeds(beds)) this.refreshBridges();
+  }
+  /**
+   * A raise or lower, or the undo or redo of one: the ground is painted again where it moved and on
+   * the ring round it, whose corners it shares, all in one pass (`retileMany`); the rail beds are
+   * worked out again; and the survey maps are drawn again when stone turned to grass or back.
+   */
+  private onGroundChanged(changes: readonly GroundChange[]) {
+    const seen = new Set<number>(),
+      ring: { x: number; y: number }[] = [];
+    for (const c of changes)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const x = c.x + dx,
+            y = c.y + dy;
+          if (!inBounds(this.map, x, y) || seen.has(y * this.map.w + x)) continue;
+          seen.add(y * this.map.w + x);
+          ring.push({ x, y });
+        }
+    this.world.retileMany(ring);
+    this.railsDirty = true;
+    if (changes.some((c) => c.terrainNow !== c.terrainWas)) {
+      this.minimap.rebuildBase();
+      this.overview.rebuildTerrain();
+    }
   }
   private onTrackChanged(x: number, y: number) {
     this.railsDirty = true;
@@ -1509,8 +1673,10 @@ export class Game implements UiHost {
     const p = this.track.get(x, y);
     const t = terrainAt(this.map, x, y);
     if (p) {
-      if (t === Terrain.Hill) this.world.setFlattened(x, y, true);
-      if (t === Terrain.Forest || t === Terrain.Grass)
+      // the rail on a dug tile runs under the ground, which keeps its shape and its trees
+      const inside = this.builder.underground.isDug(x, y);
+      if (t === Terrain.Hill && !inside) this.world.setFlattened(x, y, true);
+      if ((t === Terrain.Forest || t === Terrain.Grass) && !inside)
         this.world.displaceProps(x, y, p.unit ? [] : (p.links as [number, number][]));
       this.world.setTrack(x, y, pieceFrame(p));
     } else {
@@ -1998,6 +2164,7 @@ export class Game implements UiHost {
     // the player's choice: it never takes the last of the money
     if (!this.economy.spend(price)) return false;
     this.regions.own(i);
+    this.refreshLandmarks();
     sfx('tier.up');
     const facts = {
       edge:
@@ -2008,7 +2175,9 @@ export class Game implements UiHost {
     };
     // the grid needs another ring: persist, grow the world and come back into it. A loop error
     // holds it until the player saves and reloads (`main.ts` grows such a save as it loads)
-    const grown = purchaseGrows(facts) ? writeSave(expandSave(this.snapshot(), 1)) : null;
+    const grown = purchaseGrows(facts)
+      ? writeSave(growHolding(this.snapshot(), () => tileLevels(this.map)))
+      : null;
     const after = afterPurchase(facts, grown);
     if (after.reload) {
       this.say(after.said);
@@ -2067,6 +2236,24 @@ export class Game implements UiHost {
     }
     for (const p of this.signalHighlight) this.world.setTrackTint(p.x, p.y, 0x7cd7e8);
   }
+  /**
+   * The rolled landmarks of the chunks this build generated (a level has no ground, so none), then
+   * what is revealed is spotted (`placeNewLandmarks`).
+   */
+  private placeLandmarks() {
+    placeNewLandmarks(
+      this.landmarks,
+      this.seed,
+      this.map,
+      this.ground?.added ?? null,
+      rules.landmarkChance,
+    );
+    this.refreshLandmarks();
+    this.world.setLandmarks(this.landmarks.items);
+  }
+  private refreshLandmarks() {
+    this.landmarks.refreshVisibility((x, y) => this.regions.isTileRevealed(x, y));
+  }
   private refreshCity() {
     this.world.setCity(
       cityTiles(this.map, this.houses.houses.values(), (x, y) => !!this.towns.townAt(x, y)),
@@ -2074,6 +2261,23 @@ export class Game implements UiHost {
     );
   }
   // ---------------------------------------------------------------- sim
+  /**
+   * Sets how far the night and the weather's fog reach, and starts the ground past the map, which
+   * is built away from the page and shown when it is ready. Where a strip was asked for the night
+   * reaches over it, so its lines do not change colour part of the way out, and the fog follows the
+   * strip's blocks as they show. A world with none, or a build that fails, keeps the void ring.
+   */
+  private startEdgeStrip() {
+    const { w, h } = this.map;
+    const border = WorldRenderer.BORDER;
+    const req = edgeStripRequest(this.spec, this.supply);
+    this.dayNight.setWorld(w, h, req ? Math.max(border, EDGE_STRIP_TILES) : border);
+    this.fog.setWorld(w, h, border);
+    if (!req) return;
+    this.world.onStripReach = (reach) => this.fog.setWorld(w, h, border, reach);
+    void buildEdgeStrip(req, this.map).then((meshes) => meshes && this.world.setEdgeStrip(meshes));
+  }
+
   private update(dt: number) {
     if (this.settings.autosave && this.mode === 'play' && !this.menuOpen) {
       this.autosaveTimer += dt;
@@ -2086,12 +2290,13 @@ export class Game implements UiHost {
     // included, so the interpolation spans every step this tick runs. Below 1x the empty ticks
     // between steps keep them, and `stepAlpha` spreads the step over its ticks.
     if (this.clock.startsSpan()) this.fleet.beginFrame();
-    this.clock.run((gdt) =>
+    this.clock.run((gdt) => {
       this.sim.run(gdt, {
         mode: this.mode,
         weather: this.settings.weather,
-      }),
-    );
+      });
+      if (this.mode === 'play') this.landmarks.tick(gdt);
+    });
   }
 
   /** Debug aid requested for testing: money, and the selected store and the grid filled. */
@@ -2119,9 +2324,13 @@ export class Game implements UiHost {
   focusNotice(n: Notice) {
     const p = this.noticePos(n);
     if (!p) return;
-    this.follow.note('alert');
     if (n.target?.kind === 'junction')
       this.flashJunction(this.fleet.junctions.contributingTiles(n.target.id) ?? n.target.tiles);
+    this.lookAtTile(p);
+  }
+  /** Pan to a tile: the overview pans and stays, the field view goes there. */
+  private lookAtTile(p: { x: number; y: number }) {
+    this.follow.note('alert');
     if (this.viewTarget === 1) {
       this.overviewFocus = p;
       // leaving the overview lands on it too
@@ -2302,8 +2511,8 @@ export class Game implements UiHost {
     let bd = Infinity;
     for (const t of this.fleet.trains)
       for (const p of t.poses) {
-        const w = tileToWorld(p.x, p.y);
-        const wy = w.y + this.world.elevationOf(Math.floor(p.x + 0.5), Math.floor(p.y + 0.5));
+        const w = this.tilePoint(p.x, p.y);
+        const wy = w.y;
         const dx = Math.abs(w.x - m.x);
         const dy = Math.abs(wy - 10 - m.y);
         const d = Math.hypot(dx, dy * 1.6);
@@ -2326,6 +2535,7 @@ export class Game implements UiHost {
       this.build.select(null);
       this.build.selectBuilding(null);
       this.build.selectDecor(null);
+      this.build.selectLandmark(null);
     }
     this.setHoverTrain(t);
   }
@@ -2362,13 +2572,55 @@ export class Game implements UiHost {
   viewRect() {
     return this.viewTarget === 1 ? null : this.camera.viewRect();
   }
-  /** Where a tile point is drawn, its ground's height included, in world pixels. */
+  /**
+   * Where a tile point is drawn, its ground's height included, in world pixels; in a tunnel or a
+   * cutting that is the bed, where a train inside is drawn, and not the hill over it.
+   */
   tilePoint(x: number, y: number) {
-    const w = tileToWorld(x, y);
-    return { x: w.x, y: w.y + this.world.elevationOf(Math.floor(x + 0.5), Math.floor(y + 0.5)) };
+    const w = tileToWorld(x, y),
+      tx = Math.floor(x + 0.5),
+      ty = Math.floor(y + 0.5);
+    const lift =
+      this.builder.underground.bedAt(tx, ty) === undefined
+        ? this.world.elevationOf(tx, ty)
+        : this.world.railAt(x, y).dz;
+    return { x: w.x, y: w.y + lift };
   }
   stuckFor(id: number) {
     return this.stuckNow.get(id) ?? null;
+  }
+  /**
+   * The first worn piece is a notice with a target and the game runs on; the first piece to fail
+   * stops the game, shows it and opens the window, which resumes at the earlier speed on closing.
+   */
+  private onFirstWear(kind: 'degraded' | 'unusable', x: number, y: number) {
+    if (kind === 'degraded') {
+      this.notices.push(
+        {
+          key: 'track:wearing',
+          kind: 'warn',
+          type: 'trackworn',
+          text: STR.notice.trackWearing,
+          target: { kind: 'tile', x, y },
+        },
+        180,
+      );
+      return;
+    }
+    // only a pause this window took is its to end: a menu or popup may hold one already
+    const took = !this.paused;
+    const resume = () => {
+      // a menu that opened over the window paused first and closed it after: the menu's close ends it
+      if (!this.ui.menuOpen) this.resumeGame();
+    };
+    this.pauseGame();
+    this.lookAtTile({ x, y });
+    const screen = this.ui.wearAlert;
+    screen.onDismiss = () => {
+      screen.onDismiss = null;
+      if (took) queueMicrotask(resume);
+    };
+    screen.show(x, y);
   }
   /** Keep the camera on the train followed; a train gone ends the following. */
   private followTrain(dt: number) {
@@ -2458,6 +2710,11 @@ export class Game implements UiHost {
     this.followTrain(dt);
     this.camera.update(dt);
     this.updateViewBlend(dt);
+    // the beds follow the store: a dig or a fill that moves no ground is heard of nowhere else
+    if (this.builder.underground.version !== this.dugSeen) {
+      this.dugSeen = this.builder.underground.version;
+      this.railsDirty = true;
+    }
     if (this.railsDirty) this.refreshRails();
     if (this.bridgesDirty) this.refreshBridges();
     this.world.animate(dt);
@@ -2469,11 +2726,37 @@ export class Game implements UiHost {
     const rainI = this.settings.weather && this.weather.kind === 'rain' ? this.weather.visible : 0;
     const fogI = this.settings.weather && this.weather.kind === 'fog' ? this.weather.visible : 0;
     this.dayNight.update(this.clock.dayFraction, this.settings.dayNight, rainI);
-    this.rain.update(dt, this.viewTarget === 0 ? rainI : 0, this.camera.viewW, this.camera.viewH);
+    this.rain.update(
+      dt,
+      this.viewTarget === 0 ? rainI : 0,
+      this.camera.viewW,
+      this.camera.viewH,
+      this.weather.wind,
+      this.camera,
+    );
+    this.world.puddles.update(
+      dt * this.clock.speed,
+      this.viewTarget === 0 ? rainI : 0,
+      this.camera.viewRect(),
+      this.camera.zoom,
+    );
+    this.valleyMist.update(
+      this.clock.speed ? dt : 0,
+      this.viewTarget === 0 ? fogI : 0,
+      this.camera.viewRect(),
+      this.weather.wind,
+    );
     this.fog.update(
       dt,
       this.viewTarget === 0 ? fogI : 0,
       this.camera.viewRect(),
+      this.camera.viewW,
+      this.camera.viewH,
+      this.weather.wind,
+    );
+    this.storm.update(
+      this.clock.speed ? dt : 0,
+      this.viewTarget === 0 && this.settings.weather && this.weather.wind.level === 'storm',
       this.camera.viewW,
       this.camera.viewH,
     );
@@ -2502,6 +2785,18 @@ export class Game implements UiHost {
     this.glows.update(this.builder.stations, this.fleet.trains, night);
     this.smoke.update(this.fleet.trains, dt * this.clock.speed, this.settings.smoke);
     this.peopleRenderer.update(this.people, dt * this.clock.speed);
+    this.world.desertWind.update(
+      this.clock.speed ? dt : 0,
+      this.weather.wind,
+      this.camera.viewRect(),
+    );
+    this.world.treeSway.update(
+      this.clock.speed ? dt : 0,
+      this.weather.wind,
+      this.camera.viewRect(),
+    );
+    this.world.wind = this.weather.wind;
+    this.world.rain = this.weather.kind === 'rain' ? this.weather.visible : 0;
     this.world.buildingLife.update(
       this.clock.speed ? dt : 0,
       this.weather.wind,
@@ -2516,6 +2811,7 @@ export class Game implements UiHost {
       !this.menuOpen;
     this.updateFieldTrains(fieldActive, dt);
     this.build.update(fieldActive);
+    this.world.setGlassFloor(this.build.drillFloor);
     this.world.harvest.follow(
       fieldActive ? this.hoverTile : null,
       this.build,
@@ -2556,6 +2852,7 @@ export class Game implements UiHost {
         trains: this.fleet.trains,
         builder: this.builder,
         power: this.power,
+        wear: this.builder.wear,
         stuck,
         contracts: { board: this.contracts, now: this.clock.time },
         money: this.economy.money,
@@ -2572,27 +2869,48 @@ export class Game implements UiHost {
     this.startPieceHalos();
     this.halos.update(dt);
     this.workBars.sync([...this.builder.works(), ...this.houses.works()]);
+    this.syncTrackWarnings();
     this.powerLines.update(dt);
     this.updateTrainMarks(dt);
     this.minimap.draw(this.minimapMarks());
     if (this.debug.open) this.updateDebug();
   }
 
+  /**
+   * A triangle on each unusable piece, at its centre. Made again only when the track version has
+   * moved, which a closure, a repair, a demolition and a load all do.
+   */
+  private syncTrackWarnings() {
+    if (this.warnedFor === this.track.version) return;
+    this.warnedFor = this.track.version;
+    this.trackWarnings.sync(
+      this.builder.wear.failedPieces().map(({ tiles }) => ({
+        x: tiles.reduce((s, t) => s + t.x, 0) / tiles.length,
+        y: tiles.reduce((s, t) => s + t.y, 0) / tiles.length,
+      })),
+    );
+  }
   /** The track tiles the minimap marks, listed again only when the track changes. */
   private minimapTrack: {
     track: TrackGraph;
     version: number;
     tiles: { x: number; y: number }[];
+    broken: { x: number; y: number }[];
   } | null = null;
   private minimapMarks() {
     let kept = this.minimapTrack;
     if (kept?.track !== this.track || kept.version !== this.track.version) {
       const tiles: { x: number; y: number }[] = [];
       for (const t of this.track.tiles()) tiles.push({ x: t.x, y: t.y });
-      kept = this.minimapTrack = { track: this.track, version: this.track.version, tiles };
+      const broken = [...this.builder.wear.unusable].map((k) => ({
+        x: k % this.map.w,
+        y: Math.floor(k / this.map.w),
+      }));
+      kept = this.minimapTrack = { track: this.track, version: this.track.version, tiles, broken };
     }
     return {
       track: kept.tiles,
+      broken: kept.broken,
       stations: this.builder.stations.map((s) => ({ x: s.x, y: s.y })),
       trains: this.fleet.trains
         .filter((t) => t.poses.length)
@@ -2708,7 +3026,8 @@ export class Game implements UiHost {
     };
   }
   private trainSnap(t: Train): TrainSnapshot {
-    const next = this.builder.stationById(t.route[t.routeIndex % Math.max(1, t.route.length)]);
+    const stop = nextStopId(t);
+    const next = stop === null ? undefined : this.builder.stationById(stop);
     return {
       name: t.name,
       state: t.state,
@@ -2727,6 +3046,13 @@ export class Game implements UiHost {
     const line = p.cls2 && p.cls2 !== p.cls ? `${L[p.cls]} × ${L[p.cls2]}` : L[p.cls];
     return `${content.track.pieces[p.kind]?.name ?? p.kind} (${line})`;
   }
+  /** The health and state of the track on a tile, for its tooltip; none where nothing wears. */
+  private wearAt(x: number, y: number): TileSnapshot['wear'] {
+    const p = this.track.get(x, y);
+    if (!p || !wearsAtAll(p)) return null;
+    const health = p.wear.health;
+    return { percent: health > 0 ? Math.max(1, Math.round(health * 100)) : 0, state: stateOf(p) };
+  }
   private tileSnap(x: number, y: number): TileSnapshot {
     const dec = this.builder.decorAt(x, y);
     return {
@@ -2735,6 +3061,7 @@ export class Game implements UiHost {
       y,
       charted: this.regions.isTileUnlocked(x, y),
       track: this.trackName(x, y),
+      wear: this.wearAt(x, y),
       decor: dec
         ? {
             name: decorDefOf(dec.id).name,
@@ -2742,6 +3069,7 @@ export class Game implements UiHost {
           }
         : null,
       props: (this.map.props.get(y * this.map.w + x) ?? []).map((p) => p.kind),
+      landmark: this.landmarks.at(x, y) ?? null,
       powered: this.power.isPowered(x, y),
       trackCostFactor: this.builder.terrainMul(x, y),
       weeklyAtLevel1: weeklyOutput(1, 1),
@@ -2989,8 +3317,8 @@ export class Game implements UiHost {
     const shrink = 1 - 0.45 * e;
     w.scale.set(this.camera.zoom * shrink);
     w.position.set(
-      Math.round(this.camera.viewW / 2 - this.camera.x * this.camera.zoom * shrink),
-      Math.round(this.camera.viewH / 2 - this.camera.y * this.camera.zoom * shrink),
+      wholePixel(this.camera.viewW / 2 - this.camera.x * this.camera.zoom * shrink),
+      wholePixel(this.camera.viewH / 2 - this.camera.y * this.camera.zoom * shrink),
     );
     w.alpha = 1 - e;
     w.visible = this.viewBlend < 1;
@@ -3032,7 +3360,9 @@ export class Game implements UiHost {
   // ---------------------------------------------------------------- cursor / debug
   tileUnderMouse() {
     const w = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
-    return this.world.tileAtSurface(w.x, w.y);
+    return this.build.drilling
+      ? this.world.tileAtFloor(w.x, w.y)
+      : this.world.tileAtSurface(w.x, w.y);
   }
   private updateCursor() {
     const t = this.tileUnderMouse();
@@ -3040,7 +3370,9 @@ export class Game implements UiHost {
     const ok = inBounds(this.map, t.x, t.y) && this.viewTarget === 0 && !this.input.overUi;
     this.cursor.visible = ok;
     if (ok) {
-      const p = this.world.surfacePoint(t.x, t.y);
+      const p = this.build.drilling
+        ? this.world.floorPoint(t.x, t.y)
+        : this.world.surfacePoint(t.x, t.y);
       this.cursor.position.set(p.x, p.y);
     }
   }

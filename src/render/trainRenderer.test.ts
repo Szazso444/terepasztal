@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Container, Point, Texture, type Matrix, type Sprite } from 'pixi.js';
 import { TrainRenderer } from './trainRenderer';
+import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { MAX_PHASES, WHEEL_CYCLE_TILES } from './runningGear';
 import type { Ground } from './slope';
 import { DEFAULT_RELIEF } from './terrainRelief';
@@ -91,6 +92,62 @@ function draw(heading: number, rise: number) {
     bogies = (layer.children[1] as Container).children as Sprite[];
   return { body, bogies, seg: pose.segments[0], ground, bodyFrame: asked[0] };
 }
+
+describe('TrainRenderer at a portal', () => {
+  /** A train on a straight, drawn over a layer whose portals dress with `dress`. */
+  function atPortal(dress: (s: Container, x: number, y: number, half?: number) => void) {
+    const spec = vehicleSpec({ size: 'medium' }),
+      rail = new Polyline([
+        { x: -4, y: 0 },
+        { x: 4, y: 0 },
+      ]),
+      pose = poseVehicle(rail, 4 + spec.L / 2, spec),
+      def = { id: 'test', type: 'diesel', body: 'box', paint: 'iron', size: 'medium' } as LocoDef,
+      train = {
+        id: 1,
+        locos: [{ def }],
+        wagons: [],
+        reversed: false,
+        vehicleSpecs: [spec],
+        vehiclePoses: [pose],
+        prevVehiclePoses: [pose],
+      } as unknown as Train,
+      layer = new Container();
+    layerPortals.set(layer, { dress } as unknown as TunnelPortals);
+    new TrainRenderer(fakeAtlas().atlas, layer).update([train], 1);
+    return { layer };
+  }
+  it('dresses the body and every bogie where each stands', () => {
+    const dressed: Container[] = [],
+      { layer } = atPortal((s) => dressed.push(s)),
+      body = layer.children[0],
+      bogies = (layer.children[1] as Container).children;
+    expect(dressed).toContain(body);
+    for (const b of bogies) expect(dressed).toContain(b);
+  });
+  it('tells a portal how long a body is, and nothing for a bogie', () => {
+    const halves = new Map<Container, number | undefined>(),
+      { layer } = atPortal((s, _x, _y, half) => halves.set(s, half)),
+      body = layer.children[0],
+      bogies = (layer.children[1] as Container).children;
+    expect(halves.get(body)).toBeCloseTo(vehicleSpec({ size: 'medium' }).L / 2);
+    for (const b of bogies) expect(halves.get(b)).toBe(0);
+  });
+  it('a hidden body hides its bogies, and a body sorted near a portal keeps them under it', () => {
+    const { layer } = atPortal((s) => {
+        s.visible = false;
+        s.zIndex = 5000;
+      }),
+      body = layer.children[0] as Sprite,
+      under = layer.children[1] as Container;
+    expect(under.children.length).toBeGreaterThan(0);
+    for (const b of under.children) {
+      expect(b.visible).toBe(false);
+      expect(b.zIndex).toBe(body.zIndex - 1);
+    }
+    expect(under.zIndex).toBe(body.zIndex - 1);
+  });
+});
 
 function transform(s: Sprite): Matrix {
   s.updateLocalTransform();
@@ -853,4 +910,55 @@ describe('TrainRenderer running gear on a simulated train', () => {
       }),
     30_000,
   );
+});
+
+describe('TrainRenderer load on a ramp', () => {
+  /**
+   * A loaded wagon centred on tile (0, 0) of a straight rail along +tx whose grade changes there:
+   * level behind it and climbing `rise` screen pixels per tile ahead (a ramp's foot), or the
+   * reverse (its crest). The ground at the car's own centre is the grade's edge, while the rail
+   * under its bogies is not.
+   */
+  function loaded(foot: boolean, steep = 1) {
+    const grade = (foot ? -LEVEL : LEVEL) * steep,
+      ground = (x: number, y: number): Ground => {
+        const on = foot ? x > 0 : x < 0;
+        return on ? { dz: grade * x, sgx: grade, sgy: 0 } : { dz: 0, sgx: 0, sgy: 0 };
+      },
+      spec = vehicleSpec({ size: 'medium' }),
+      rail = new Polyline([
+        { x: -4, y: 0 },
+        { x: 4, y: 0 },
+      ]),
+      pose = poseVehicle(rail, 4 + spec.L / 2, spec),
+      def = { id: 'test', body: 'flat', paint: 'iron', size: 'medium', carries: 'bulk' },
+      train = {
+        id: 1,
+        locos: [],
+        wagons: [{ def, cargo: 'coal', amount: 10 }],
+        reversed: false,
+        vehicleSpecs: [spec],
+        vehiclePoses: [pose],
+        prevVehiclePoses: [pose],
+      } as unknown as Train,
+      layer = new Container();
+    new TrainRenderer(fakeAtlas().atlas, layer, ground).update([train], 1);
+    // the body's sprite is made first, then the undercarriage holding the bogies, then the load
+    return { body: layer.children[0] as Sprite, load: layer.children[2] as Sprite };
+  }
+
+  for (const foot of [true, false])
+    it(`the load is posed as its body at a ramp's ${foot ? 'foot' : 'crest'}`, () => {
+      const { body, load } = loaded(foot);
+      expect(load.visible).toBe(true);
+      const pose = (s: Sprite) => {
+        const m = transform(s);
+        return [s.rotation, s.position.y, m.a, m.b, m.c, m.d, m.tx, m.ty];
+      };
+      // the body really is tilted by the chord between its bogies, not left level
+      const level = pose(loaded(foot, 0).body);
+      expect(pose(body).some((v, i) => Math.abs(v - level[i]) > 1e-3)).toBe(true);
+      const [b, l] = [pose(body), pose(load)];
+      b.forEach((v, i) => expect(l[i], `component ${i}`).toBeCloseTo(v, 6));
+    });
 });

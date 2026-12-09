@@ -6,126 +6,24 @@ import {
   Biome,
   CLIMATES,
   climateAtIndex,
+  lowGround,
   startRegion,
   type GameMap,
   type PropInstance,
   type PropKind,
 } from './tiles';
 import { DRY, FLOW_CAP, KEEP_OUT, LAKE_CLEARANCE, LOW, WaterKind, drain } from './rivers';
-import { markWaterfalls } from './waterfalls';
-
-/** Smooth value noise built from the coordinate hash. */
-function valueNoise(x: number, y: number, seed: number): number {
-  const x0 = Math.floor(x);
-  const y0 = Math.floor(y);
-  const fx = x - x0;
-  const fy = y - y0;
-  const sx = fx * fx * (3 - 2 * fx);
-  const sy = fy * fy * (3 - 2 * fy);
-  const a = hash2(x0, y0, seed);
-  const b = hash2(x0 + 1, y0, seed);
-  const c = hash2(x0, y0 + 1, seed);
-  const d = hash2(x0 + 1, y0 + 1, seed);
-  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
-}
-function fbm(x: number, y: number, seed: number, octaves = 4): number {
-  let v = 0;
-  let amp = 0.5;
-  let f = 1;
-  let norm = 0;
-  for (let i = 0; i < octaves; i++) {
-    v += valueNoise(x * f, y * f, seed + i * 31) * amp;
-    norm += amp;
-    amp *= 0.5;
-    f *= 2;
-  }
-  return v / norm;
-}
-
-/** Room fbmBlock works in, kept between calls and grown when a block needs more. */
-class NoiseRoom {
-  cellX = new Int32Array(16);
-  smoothX = new Float64Array(16);
-  cellY = new Int32Array(16);
-  smoothY = new Float64Array(16);
-  corners = new Float64Array(64);
-}
-
-/**
- * `fbm(wx / scale + offset, wy / scale + offset, seed, octaves)` for every tile of a `w` x `h`
- * block whose first tile is world tile (`x0`, `y0`), row by row into the start of `out`. The
- * values are bit for bit what `fbm` returns, from the same operations in the same order; only the
- * lattice corners are hashed once per block and octave instead of four times per tile.
- */
-function fbmBlock(
-  out: Float64Array,
-  room: NoiseRoom,
-  x0: number,
-  y0: number,
-  w: number,
-  h: number,
-  scale: number,
-  offset: number,
-  seed: number,
-  octaves: number,
-) {
-  out.fill(0, 0, w * h);
-  if (room.cellX.length < w) {
-    room.cellX = new Int32Array(w);
-    room.smoothX = new Float64Array(w);
-  }
-  if (room.cellY.length < h) {
-    room.cellY = new Int32Array(h);
-    room.smoothY = new Float64Array(h);
-  }
-  const { cellX, smoothX, cellY, smoothY } = room;
-  let amp = 0.5;
-  let f = 1;
-  let norm = 0;
-  for (let o = 0; o < octaves; o++) {
-    const s = seed + o * 31;
-    for (let x = 0; x < w; x++) {
-      const X = ((x0 + x) / scale + offset) * f;
-      const xi = Math.floor(X);
-      const fx = X - xi;
-      cellX[x] = xi;
-      smoothX[x] = fx * fx * (3 - 2 * fx);
-    }
-    for (let y = 0; y < h; y++) {
-      const Y = ((y0 + y) / scale + offset) * f;
-      const yi = Math.floor(Y);
-      const fy = Y - yi;
-      cellY[y] = yi;
-      smoothY[y] = fy * fy * (3 - 2 * fy);
-    }
-    // the lattice corners the block's cells touch, hashed once
-    const lx = cellX[0];
-    const ly = cellY[0];
-    const nx = cellX[w - 1] - lx + 2;
-    const ny = cellY[h - 1] - ly + 2;
-    if (room.corners.length < nx * ny) room.corners = new Float64Array(nx * ny);
-    const corners = room.corners;
-    for (let r = 0, k = 0; r < ny; r++)
-      for (let c = 0; c < nx; c++, k++) corners[k] = hash2(lx + c, ly + r, s);
-    for (let y = 0; y < h; y++) {
-      const row = (cellY[y] - ly) * nx - lx;
-      const sy = smoothY[y];
-      for (let x = 0, i = y * w; x < w; x++, i++) {
-        const k = row + cellX[x];
-        const a = corners[k];
-        const b = corners[k + 1];
-        const c = corners[k + nx];
-        const d = corners[k + nx + 1];
-        const sx = smoothX[x];
-        out[i] += (a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy) * amp;
-      }
-    }
-    norm += amp;
-    amp *= 0.5;
-    f *= 2;
-  }
-  for (let i = 0; i < w * h; i++) out[i] /= norm;
-}
+import { GlacierKind, traceGlaciers } from './glaciers';
+import { MELT_BIT, markHeadwaters, markWaterfalls } from './waterfalls';
+import { NO_LEVEL, tileLevels } from './elevation';
+import { NoiseRoom, fbm, fbmBlock } from './noise';
+import {
+  SCULPT_REACH,
+  coverMountains,
+  massifLift,
+  massifWander,
+  sculptMountains,
+} from './mountains';
 
 export interface MapGenParams {
   w: number;
@@ -202,14 +100,20 @@ const SMOOTH_REACH = 4;
  * climate. The terrain this reads lies within LATE_REACH of the map, and so the margin.
  */
 export const MOUNTAIN_REACH = 12;
+/**
+ * How far around the map mountains are made and covered: MOUNTAIN_REACH for the Mountain biome to
+ * find them, and 2 for the Rock around a Mountain tile (coverMountains) to reach those tiles.
+ */
+const MOUNTAIN_FIELD = MOUNTAIN_REACH + 2;
 /** How far sand reads as Beach from the sea water it lies by, in tiles along either axis. */
 export const BEACH_REACH = 2;
 /**
- * How far the passes after the rivers read: mountains 2 for the Mountain biome to find them
- * MOUNTAIN_REACH steps out. The sea shore needs less: the shore 1, oil and wheat fields 4 (a
- * centre 2 out, 2 more for the field, WHEAT_REACH).
+ * How far the passes after the rivers read: the sculpt SCULPT_REACH around the tiles it raises,
+ * which are the tiles the mountains stand on (MOUNTAIN_FIELD) and one more for the cover to read.
+ * The sea shore needs less: the shore 1, oil and wheat fields 4 (a centre 2 out, 2 more for the
+ * field, WHEAT_REACH).
  */
-const LATE_REACH = 2 + MOUNTAIN_REACH;
+const LATE_REACH = MOUNTAIN_FIELD + 1 + SCULPT_REACH;
 /**
  * Generation runs on a field this many tiles wider than the map on every side, and the map is
  * cropped out of it, so no pass ever sees the map's own edge: a tile comes out the same whatever
@@ -246,6 +150,14 @@ interface FieldSeeds {
   temp: number;
   biome: number;
   island: number;
+  massif: number;
+}
+
+/** The moisture above which climate `b` grows a forest; on the plains it is the map's slider. */
+function forestMoisture(b: Biome, forestDensity: number): number {
+  if (b === Biome.Forest) return 0.42;
+  if (b === Biome.Taiga) return 0.55;
+  return forestDensity + 0.08;
 }
 
 /**
@@ -413,15 +325,15 @@ class Field {
   }
 
   private genElev(x0: number, y0: number, x1: number, y1: number) {
-    const { w, scx, scy, elev } = this;
-    const noise = this.noise(0, x0, y0, x1, y1, 22, 0, this.seeds.elev, 5);
+    const { w, ox, oy, scx, scy, elev, seeds } = this;
+    const noise = this.noise(0, x0, y0, x1, y1, 22, 0, seeds.elev, 5);
     for (let y = y0, j = 0; y < y1; y++)
       for (let x = x0; x < x1; x++, j++) {
-        let e = noise[j];
-        // smooth basin around the start point so the centre is buildable without a hard edge;
-        // a tile 27 or more out is past its rim whatever hypot rounds to
         const dx = x - scx;
         const dy = y - scy;
+        let e = noise[j] + massifLift(x + ox, y + oy, dx, dy, seeds.massif);
+        // smooth basin around the start point so the centre is buildable without a hard edge;
+        // a tile 27 or more out is past its rim whatever hypot rounds to
         if (dx * dx + dy * dy < 27 * 27) {
           const cd = Math.hypot(dx, dy) / 26;
           if (cd < 1) {
@@ -490,25 +402,12 @@ class Field {
         else if (e < params.waterLevel + 0.025) t = Terrain.Sand;
         else if (e > params.rockLevel) t = Terrain.Rock;
         else if (e > params.hillLevel) t = b === Biome.Swamp ? Terrain.Grass : Terrain.Hill;
-        else
-          switch (b) {
-            case Biome.Desert:
-              t = Terrain.Sand;
-              break;
-            case Biome.Forest:
-              t = m > 0.42 ? Terrain.Forest : Terrain.Grass;
-              break;
-            case Biome.Taiga:
-              t = m > 0.55 ? Terrain.Forest : Terrain.Grass;
-              break;
-            case Biome.Swamp: {
-              const wet = fbm((x + ox) / 5 + 700, (y + oy) / 5 + 700, seeds.biome + 7, 2);
-              t = wet > 0.66 ? Terrain.Water : Terrain.Grass;
-              break;
-            }
-            default:
-              t = m > params.forestDensity + 0.08 ? Terrain.Forest : Terrain.Grass;
-          }
+        else if (
+          b === Biome.Swamp &&
+          fbm((x + ox) / 5 + 700, (y + oy) / 5 + 700, seeds.biome + 7, 2) > 0.66
+        )
+          t = Terrain.Water;
+        else t = lowGround(b, m > forestMoisture(b, params.forestDensity));
         ground[i] = t;
       }
   }
@@ -526,19 +425,7 @@ class Field {
     if (e < params.waterLevel + 0.025) return Terrain.Sand;
     if (e > params.rockLevel) return Terrain.Rock;
     if (e > params.hillLevel) return b === Biome.Swamp ? Terrain.Grass : Terrain.Hill;
-    switch (b) {
-      case Biome.Desert:
-        return Terrain.Sand;
-      case Biome.Forest:
-        return m > 0.42 ? Terrain.Forest : Terrain.Grass;
-      case Biome.Taiga:
-        return m > 0.55 ? Terrain.Forest : Terrain.Grass;
-      case Biome.Swamp:
-      case Biome.Ocean:
-        return Terrain.Grass;
-      default:
-        return m > params.forestDensity + 0.08 ? Terrain.Forest : Terrain.Grass;
-    }
+    return lowGround(b, m > forestMoisture(b, params.forestDensity));
   }
 }
 
@@ -670,6 +557,8 @@ export interface MapPlanes {
   lake: Uint8Array;
   /** the terrain before the sea shore turned to sand (seaShore) */
   shore: Uint8Array;
+  /** the seed of the world's massifs and shapes (massifAt, shapeAt) */
+  massifSeed: number;
 }
 
 /** generateMap, with the planes of MapPlanes. */
@@ -702,6 +591,7 @@ export function generateMapPlanes(
     temp: rng.int(1, 1e6),
     biome: rng.int(1, 1e6),
     island: rng.int(1, 1e6),
+    massif: rng.int(1, 1e6),
   };
   // the start basin sits in the middle of the start chunk, which keeps its world tiles as the map
   // grows by a ring of chunks on every side
@@ -709,7 +599,7 @@ export function generateMapPlanes(
   const scy = start.y0 + rs / 2;
   const f = new Field(w, h, ox, oy, seeds, params, scx, scy, rs);
   // the passes after the rivers run on the map and the tiles around it they read, each on a band
-  // narrower than the one it reads: the terrain LATE_REACH tiles out, the mountains MOUNTAIN_REACH
+  // narrower than the one it reads: the terrain LATE_REACH tiles out, the mountains MOUNTAIN_FIELD
   // tiles out, the sea shore 4 and the oil and wheat field centres 2
   const inMap: Span = { x0: MARGIN, y0: MARGIN, x1: MARGIN + mw, y1: MARGIN + mh };
   const late = grow(inMap, LATE_REACH);
@@ -740,6 +630,7 @@ export function generateMapPlanes(
     originX: ox,
     originY: oy,
     terrain,
+    waterSurface: water.surface,
     variant: new Uint8Array(w * h),
     // the climate, until the biome rules relabel the map's tiles
     biome: f.biome,
@@ -750,12 +641,32 @@ export function generateMapPlanes(
   };
   // an oil field reaches 2 tiles from its centre and reads the terrain under it
   const oilCentres = grow(inMap, 2);
-  raiseMountains(field, grow(inMap, MOUNTAIN_REACH));
+  const mountains = grow(inMap, MOUNTAIN_FIELD);
+  raiseMountains(field, mountains);
+  // the cover reads the levels a tile around the tiles it covers
+  const keepClear = grow(start, 4);
+  const raised = sculptMountains(field, grow(mountains, 1), keepClear, seeds.massif);
+  coverMountains(field, raised, mountains, keepClear, seeds.massif, params);
   startResources(field, start, { pond: plan.pond, river });
   // a patch painted over a lake's tile leaves land there
   for (let y = start.y0; y < start.y1; y++)
     for (let x = start.x0; x < start.x1; x++)
       if (terrain[y * w + x] !== Terrain.Water) lake[y * w + x] = 0;
+  // the glaciers go over the mountains the cover has made, where the sculpt gave them their levels:
+  // ice where the tile is a Mountain still
+  const glacial = new Uint8Array(w * h);
+  const melt = layGlaciers(field, plan, mountains, river, glacial);
+  // the level the tile's ground and water give it, or the mountain's where that is higher: each
+  // keeps neighbours within 4, so the plane holds settled levels
+  const levels = tileLevels(field);
+  // (water stands at its own level, a glacier's melt up the mountain too)
+  for (let i = 0; i < w * h; i++)
+    if (terrain[i] === Terrain.Water) levels[i] = water.surface[i];
+    else if (raised[i] > levels[i]) levels[i] = raised[i];
+  // an Ice tile stands at the level of the Mountain it replaces: the level plane says so, and its
+  // waterSurface (a chunk keeps four bits of it) holds as much of that level as it can
+  for (let i = 0; i < w * h; i++)
+    if (terrain[i] === Terrain.Ice) water.surface[i] = Math.min(15, levels[i]);
   const shore = cropPlane(terrain, w, mw, mh);
   // After the start chunk's patches, which it never reaches: the Ocean climate lies at least 5
   // tiles outside the start chunk (genRaw keeps the sea out of the start zone, and smoothing moves
@@ -774,10 +685,18 @@ export function generateMapPlanes(
     feature,
     inMap,
   );
+  markHeadwaters(
+    { w, h, terrain, waterSurface: water.surface, flowDir: water.dir },
+    feature,
+    inMap,
+    melt,
+  );
+  for (let i = 0; i < w * h; i++) if (glacial[i]) feature[i] |= MELT_BIT;
   // crop the map out of the field
   map.terrain = cropPlane(terrain, w, mw, mh);
   map.biome = cropPlane(field.biome, w, mw, mh);
   map.climate = cropPlane(f.biome, w, mw, mh);
+  map.generatedLevel = cropPlane(levels, w, mw, mh);
   map.waterSurface = cropPlane(water.surface, w, mw, mh);
   map.flow = cropPlane(water.flow, w, mw, mh);
   map.flowDir = cropPlane(water.dir, w, mw, mh);
@@ -803,6 +722,7 @@ export function generateMapPlanes(
     river: cropPlane(river, w, mw, mh),
     lake: cropPlane(lake, w, mw, mh),
     shore,
+    massifSeed: seeds.massif,
   };
 }
 
@@ -1149,6 +1069,11 @@ interface RiverPlan {
   /** whether the start chunk's water patch is a lake of the plan */
   pond: boolean;
   /**
+   * GlacierKind of each of its tiles. A melt tile's water level, flow and side are in the planes
+   * above, and its `kind` is land: it is laid over the ground after the mountains have risen
+   */
+  glacier: Uint8Array;
+  /**
    * the ground the plan generated, kept with the latest plan only, for the map asked for with it
    * (Field.adopt): the region and PLAN_MARGIN tiles around it
    */
@@ -1184,6 +1109,7 @@ function riverPlan(
   rs: number,
 ): RiverPlan {
   const { waterLevel, hillLevel, rockLevel, forestDensity } = params;
+  // the rock slider moves the ground the plan reads, though the drainage itself does not read it
   const key = [seed, waterLevel, hillLevel, rockLevel, forestDensity, cx0, cy0, rs].join();
   const at = plans.findIndex((p) => p.key === key);
   if (at >= 0) {
@@ -1239,10 +1165,13 @@ function riverPlan(
         mark[y * w + x] |= near ? KEEP_OUT | DRY : KEEP_OUT;
       }
   const [px, py] = corners[Math.floor(hash2(seed, 3, 41) * 4) % 4];
+  const wander = new Float32Array(w * w);
+  for (let y = core.y0; y < core.y1; y++)
+    for (let x = core.x0; x < core.x1; x++)
+      wander[y * w + x] = massifWander(x + f.ox, y + f.oy, x - scx, y - scy, seeds.massif);
   const d = drain({
     waterLevel,
     hillLevel,
-    rockLevel,
     w,
     h: w,
     core,
@@ -1251,8 +1180,36 @@ function riverPlan(
     land,
     sea,
     mark,
+    wander,
     start: { chunk, pond: { x: px, y: py } },
     near: grow(chunk, rs),
+  });
+  // the mountains as raiseMountains will raise them, for the glaciers to find the snow line
+  const relief = { w, h: w, terrain: new Uint8Array(ground) };
+  for (let i = 0; i < w * w; i++) {
+    const k = d.kind[i];
+    if (k === WaterKind.River || k === WaterKind.Lake) relief.terrain[i] = Terrain.Water;
+    else if (k === WaterKind.Dry) relief.terrain[i] = land[i];
+  }
+  raiseMountains(relief, core);
+  // and as sculpted, with the levels they give the tiles (as generateMapPlanes finds them)
+  const sculpted = { ...relief, originX: f.ox, originY: f.oy, waterSurface: d.surface };
+  const raised = sculptMountains(sculpted, core, grow(chunk, 4), seeds.massif);
+  const levels = tileLevels(sculpted);
+  for (let i = 0; i < w * w; i++)
+    if (raised[i] > levels[i] && relief.terrain[i] !== Terrain.Water) levels[i] = raised[i];
+  const settled = tileLevels({
+    ...sculpted,
+    generatedLevel: levels.map((v, i) => (relief.terrain[i] === Terrain.Water ? NO_LEVEL : v)),
+  });
+  const glacier = traceGlaciers({
+    w,
+    h: w,
+    core,
+    terrain: relief.terrain,
+    levels: settled,
+    keepOut: mark,
+    drainage: d,
   });
   const crop = <P extends Uint8Array | Uint16Array>(src: P, out: P): P => {
     for (let y = 0; y < size; y++)
@@ -1274,6 +1231,7 @@ function riverPlan(
       flow: e.flow,
     })),
     pond: d.pond,
+    glacier: crop(glacier, new Uint8Array(size * size)),
   };
   for (const kept of plans) kept.plan.field = undefined;
   plan.field = f;
@@ -1314,7 +1272,7 @@ function riverWater(
   seed: number,
   late: Span,
 ): FieldWater {
-  const { w, h, ox, oy, rs, elev, biome } = f;
+  const { w, h, ox, oy, rs, elev, biome, scx, scy, seeds } = f;
   const kind = new Uint8Array(w * h);
   const surface = new Uint8Array(w * h);
   const flow = new Uint16Array(w * h);
@@ -1392,8 +1350,12 @@ function riverWater(
         if (nx < 1 || ny < 1 || nx >= w - 1 || ny >= h - 1) continue;
         if (onCourse[ny * w + nx] === id) continue;
         f.need(nx, ny, ELEV);
-        // a little position-fixed noise so streams wander the same way every time
-        const ev = elev[ny * w + nx] + (hash2(nx + ox, ny + oy, seed + 80) - 0.5) * 0.02;
+        // a little position-fixed noise so streams wander the same way every time, as much as a
+        // massif's slope needs there
+        const ev =
+          elev[ny * w + nx] +
+          (hash2(nx + ox, ny + oy, seed + 80) - 0.5) * 0.02 +
+          massifWander(nx + ox, ny + oy, nx - scx, ny - scy, seeds.massif);
         if (ev < be) {
           be = ev;
           bx = nx;
@@ -1448,6 +1410,44 @@ function riverWater(
   return { kind, surface, flow, dir };
 }
 
+/**
+ * The plan's glaciers on the tiles of `s`, over the risen mountains: each melt tile turns to river
+ * (`river`, and `glacial`) and each ice tile, a Mountain or Rock until now, to Ice. Their planes
+ * came with the plan's.
+ * Returns the highest melt tile of each glacier, as 1s on the map's plane: its headwater.
+ */
+function layGlaciers(
+  map: GameMap,
+  plan: RiverPlan,
+  s: Span,
+  river: Uint8Array,
+  glacial: Uint8Array,
+): Uint8Array {
+  const { w, h, terrain, originX, originY } = map;
+  const melt = new Uint8Array(w * h);
+  for (let y = Math.max(s.y0, plan.y0 - originY); y < s.y1; y++) {
+    const py = y + originY - plan.y0;
+    if (py >= plan.size) break;
+    for (let x = Math.max(s.x0, plan.x0 - originX); x < s.x1; x++) {
+      const px = x + originX - plan.x0;
+      if (px >= plan.size) break;
+      const g = plan.glacier[py * plan.size + px];
+      if (!g) continue;
+      const i = y * w + x;
+      if (g === GlacierKind.Ice) {
+        if (terrain[i] === Terrain.Mountain || terrain[i] === Terrain.Rock)
+          terrain[i] = Terrain.Ice;
+      } else {
+        terrain[i] = Terrain.Water;
+        river[i] = 1;
+        glacial[i] = 1;
+        if (g === GlacierKind.Head) melt[i] = 1;
+      }
+    }
+  }
+  return melt;
+}
+
 /** The Dir of the side a tile `delta` away (along a row of `w`) lies on. */
 const sideOf = (delta: number, w: number) =>
   delta === -w ? Dir.N : delta === 1 ? Dir.E : delta === w ? Dir.S : Dir.W;
@@ -1456,7 +1456,7 @@ const sideOf = (delta: number, w: number) =>
  * Large stone fields rise in the middle: rock tiles two deep inside a field become mountains, on
  * the tiles of `s` (which reads the rock 2 tiles around it).
  */
-function raiseMountains(map: GameMap, s: Span) {
+function raiseMountains(map: Pick<GameMap, 'w' | 'h' | 'terrain'>, s: Span) {
   const { w, h, terrain } = map;
   const isRock = (x: number, y: number) =>
     x >= 0 && y >= 0 && x < w && y < h && terrain[y * w + x] === Terrain.Rock;
@@ -1548,7 +1548,7 @@ function biomeRules(map: GameMap, river: Uint8Array, sea: Uint8Array, s: Span): 
       if (t === Terrain.Water) {
         if (river[i]) biome[i] = Biome.River;
         else if (!sea[i]) biome[i] = Biome.Lake;
-      } else if (t === Terrain.Mountain || t === Terrain.Rock) {
+      } else if (t === Terrain.Mountain || t === Terrain.Ice || t === Terrain.Rock) {
         if (steps[i] <= MOUNTAIN_REACH) biome[i] = Biome.Mountain;
       } else if (t === Terrain.Sand) {
         let shore = false;
@@ -1581,7 +1581,7 @@ function stepsToMountain(map: GameMap, s: Span): Uint8Array {
   let tail = 0;
   for (let y = y0; y < y1; y++)
     for (let x = x0, i = y * w + x; x < x1; x++, i++)
-      if (terrain[i] === Terrain.Mountain) {
+      if (terrain[i] === Terrain.Mountain || terrain[i] === Terrain.Ice) {
         steps[i] = 0;
         queue[tail++] = i;
       }
@@ -1627,10 +1627,37 @@ function prop(
   };
 }
 
+/** One of `kinds`, for a draw that is `t` of the way through its band. */
+const among = <K>(kinds: readonly K[], t: number) =>
+  kinds[Math.min(kinds.length - 1, Math.floor(t * kinds.length))];
+
+/** The forest floors of the climates that have one, and the share of forest tiles that show it. */
+const FLOOR_SHARE = 0.22;
+const FOREST_FLOOR: Partial<Record<Biome, readonly PropKind[]>> = {
+  [Biome.Forest]: ['fern', 'fern', 'mushrooms', 'log', 'stump'],
+  [Biome.Plains]: ['fern', 'stump', 'heather'],
+  [Biome.Taiga]: ['log', 'heather'],
+};
+/** Plains orchards: a square of 8 tiles is one this often, and then this share of its tiles grow. */
+const ORCHARD_SHARE = 0.08;
+const ORCHARD_TREES = 0.45;
+
+/**
+ * The tree on an open tile of `b`, for the draw `pick`: the climate's own kind or now and then one
+ * of the nature set.
+ */
+function openTree(b: Biome, kind: PropKind, pick: number): PropKind {
+  if (b === Biome.Taiga) return pick < 0.3 ? 'larch' : kind;
+  if (b === Biome.Plains) return pick < 0.4 ? 'poplar' : pick < 0.55 ? 'maple' : kind;
+  if (b === Biome.Forest) return pick < 0.35 ? 'beech' : pick < 0.5 ? 'maple' : kind;
+  return kind;
+}
+
 /**
  * (Re)generate decorative props from the terrain and the climate (climateAt: palms on a beach in
  * the Ocean climate, cacti on one in the desert). With a rectangle only those tiles are redone,
- * which is what the editor needs after painting. Deterministic per tile and seed.
+ * which is what the editor needs after painting. Deterministic per tile and seed. Stored chunks
+ * keep the props they have, so a change here reaches only chunks generated after it (#368).
  */
 export function decorateProps(
   map: GameMap,
@@ -1658,18 +1685,39 @@ export function decorateProps(
         const list: PropInstance[] = [];
         for (let k = 0; k < n; k++) {
           const a = hash2(wx * 3 + k, wy, seed + 7);
+          // the kind's own draw: `a` also places the prop sideways
+          const pick = hash2(wx + k * 5, wy - k, seed + 21);
           let kind: PropKind;
-          if (b === Biome.Taiga) kind = a > 0.35 ? 'spruce' : 'pine';
+          if (b === Biome.Taiga) kind = pick < 0.22 ? 'larch' : a > 0.35 ? 'spruce' : 'pine';
           else if (b === Biome.Swamp) kind = a > 0.6 ? 'deadtree' : a > 0.3 ? 'tree' : 'reeds';
-          else if (b === Biome.Plains) kind = a > 0.6 ? 'oak' : a > 0.3 ? 'tree' : 'birch';
+          else if (b === Biome.Plains)
+            kind = pick < 0.12 ? 'maple' : a > 0.6 ? 'oak' : a > 0.3 ? 'tree' : 'birch';
+          else if (b === Biome.Desert) kind = pick < 0.6 ? 'acacia' : 'deadtree';
+          else if (pick < 0.24) kind = 'beech';
+          else if (pick < 0.34) kind = 'maple';
           else kind = a > 0.7 ? 'pine' : a > 0.45 ? 'oak' : a > 0.2 ? 'tree' : 'birch';
-          list.push(prop(kind, 3, wx, wy, seed, k, a));
+          list.push(prop(kind, kind === 'deadtree' ? 2 : 3, wx, wy, seed, k, a));
         }
+        const floor = FOREST_FLOOR[b],
+          c = hash2(wx, wy, seed + 22);
+        if (floor && c < FLOOR_SHARE)
+          list.push(
+            prop(
+              among(floor, c / FLOOR_SHARE),
+              2,
+              wx,
+              wy,
+              seed,
+              n,
+              hash2(wx * 3 + n, wy, seed + 7),
+            ),
+          );
         map.props.set(i, list);
         continue;
       }
       // grass and sand: now and then one prop
-      const r = hash2(wx, wy, seed + 5);
+      const r = hash2(wx, wy, seed + 5),
+        tree = hash2(wx, wy, seed + 23);
       let kind: PropKind | null = null;
       let variants = 3;
       if (t === Terrain.Grass) {
@@ -1679,20 +1727,44 @@ export function decorateProps(
             variants = 2;
           }
         } else if (b === Biome.Taiga) {
-          if (r > 0.95) kind = r > 0.985 ? 'spruce' : 'bush';
+          if (r > 0.95) kind = r > 0.985 ? openTree(b, 'spruce', tree) : 'bush';
+          else if (r > 0.91) {
+            kind = among(['heather', 'heather', 'log'] as const, (r - 0.91) / 0.04);
+            variants = 2;
+          }
         } else if (b === Biome.Plains) {
           if (r > 0.9) {
-            kind = r > 0.985 ? 'oak' : r > 0.955 ? 'bush' : 'flowers';
+            kind = r > 0.985 ? openTree(b, 'oak', tree) : r > 0.955 ? 'bush' : 'flowers';
             variants = r > 0.955 ? 3 : 4;
+          } else if (hash2(wx >> 3, wy >> 3, seed + 24) < ORCHARD_SHARE && tree < ORCHARD_TREES)
+            kind = 'apple';
+          else if (r > 0.875) kind = 'poplar';
+          else if (r > 0.85) {
+            kind = r > 0.865 ? 'heather' : 'stump';
+            variants = 2;
+          }
+        } else if (b === Biome.Desert) {
+          if (r > 0.9) {
+            kind = r > 0.975 ? 'acacia' : 'dryshrub';
+            variants = r > 0.975 ? 3 : 2;
           }
         } else if (b === Biome.Ocean) {
           if (r > 0.9) {
             kind = 'palm';
             variants = 2;
           }
-        } else if (r > 0.94) kind = r > 0.985 ? 'tree' : r > 0.965 ? 'bush' : 'flowers';
+        } else if (r > 0.94)
+          kind = r > 0.985 ? openTree(b, 'tree', tree) : r > 0.965 ? 'bush' : 'flowers';
+        else if (b === Biome.Forest && r > 0.9) {
+          kind = among(['fern', 'fern', 'mushrooms', 'stump', 'log'] as const, (r - 0.9) / 0.04);
+          variants = 2;
+        }
       } else if (b === Biome.Desert) {
-        if (r > 0.93) kind = r > 0.965 ? 'deadtree' : 'cactus';
+        if (r > 0.93) kind = r > 0.985 ? 'acacia' : r > 0.965 ? 'deadtree' : 'cactus';
+        else if (r > 0.9) {
+          kind = 'dryshrub';
+          variants = 2;
+        }
       } else if (b === Biome.Ocean && r > 0.9) {
         kind = 'palm';
         variants = 2;

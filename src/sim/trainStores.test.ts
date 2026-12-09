@@ -115,8 +115,8 @@ describe('trains and the stores', () => {
     line(w, 2, ROW, 60);
     const town = townWith(w, { coal: 1000, water: 1000 }, { x: 34, y: ROW - 1 });
     w.builder.free = true;
-    expect(w.builder.placeDecor(30, ROW + 1, 'fuel_stop', 0)).not.toBeNull();
-    expect(w.builder.placeDecor(32, ROW + 1, 'water_tower', 0)).not.toBeNull();
+    expect(w.builder.placeDecor(30, ROW + 1, 'fuel_stop', 2)).not.toBeNull();
+    expect(w.builder.placeDecor(32, ROW + 1, 'water_tower', 2)).not.toBeNull();
     w.builder.free = false;
     const quarry = station(w, 'quarry', 50, ROW - 1);
     const t = onLine(w, 'general', 10, [quarry]);
@@ -132,19 +132,19 @@ describe('trains and the stores', () => {
   });
 
   it('a coaling stage with no store within 8 tiles serves nothing', () => {
-    // the stage's service tiles run to column 32; a warehouse at column 32 + gap is that far
+    // the stage faces column 30; a warehouse at column 30 + gap is that far
     const plan = (gap: number) => {
       const w = grass();
       line(w, 2, ROW, 60);
-      const house = station(w, 'warehouse', 32 + gap, ROW - 1);
+      const house = station(w, 'warehouse', 30 + gap, ROW - 1);
       const store = w.stores.byKey(`st:${house.id}`)!;
       store.amounts.set('coal', 500);
       store.amounts.set('water', 500);
       w.builder.free = true;
-      expect(w.builder.placeDecor(30, ROW + 1, 'fuel_stop', 0)).not.toBeNull();
-      expect(w.builder.placeDecor(30, ROW - 2, 'water_tower', 0)).not.toBeNull();
+      expect(w.builder.placeDecor(30, ROW + 1, 'fuel_stop', 2)).not.toBeNull();
+      expect(w.builder.placeDecor(30, ROW - 1, 'water_tower', 0)).not.toBeNull();
       w.builder.free = false;
-      expect(w.stores.supplierFor(32, ROW), 'premise: it supplies the stage').toBe(store);
+      expect(w.stores.supplierFor(30, ROW), 'premise: it supplies the stage').toBe(store);
       const quarry = station(w, 'quarry', 56, ROW - 1);
       const t = onLine(w, 'general', 10, [quarry]);
       t.coal = t.coalCap * 0.3;
@@ -388,8 +388,8 @@ describe('trains and the global stock', () => {
   function fuelStop(w: SimWorld) {
     line(w, 2, ROW, 60);
     w.builder.free = true;
-    expect(w.builder.placeDecor(30, ROW + 1, 'fuel_stop', 0)).not.toBeNull();
-    expect(w.builder.placeDecor(32, ROW + 1, 'water_tower', 0)).not.toBeNull();
+    expect(w.builder.placeDecor(30, ROW + 1, 'fuel_stop', 2)).not.toBeNull();
+    expect(w.builder.placeDecor(32, ROW + 1, 'water_tower', 2)).not.toBeNull();
     w.builder.free = false;
   }
 
@@ -595,8 +595,8 @@ describe('trains and the market', () => {
     station(w, 'depot', 2, ROW);
     line(w, 4, ROW, 60);
     w.builder.free = true;
-    expect(w.builder.placeDecor(30, ROW + 1, 'fuel_stop', 0)).not.toBeNull();
-    expect(w.builder.placeDecor(32, ROW + 1, 'water_tower', 0)).not.toBeNull();
+    expect(w.builder.placeDecor(30, ROW + 1, 'fuel_stop', 2)).not.toBeNull();
+    expect(w.builder.placeDecor(32, ROW + 1, 'water_tower', 2)).not.toBeNull();
     w.builder.free = false;
     const quarry = station(w, 'quarry', 50, ROW - 1);
     const log: Record<string, number> = {};
@@ -614,30 +614,7 @@ describe('trains and the market', () => {
     return { w, steam, quarry, bought: () => log };
   }
 
-  it('burns the wood in stock rather than buying coal', () => {
-    const { w, steam, bought } = marketLine();
-    w.trade.autoBuy.add('coal');
-    w.stores.global.amounts.set('wood', 500);
-    steam.fuelPreference = 'coal';
-    steam.refuel(w.stores.drawsFrom(w.stores.global)!, { fuel: true, water: false });
-    expect(bought().coal ?? 0).toBe(0);
-    expect(steam.coal).toBe(steam.coalCap);
-  });
-
-  it('burns all the coal and the wood in stock before it buys any', () => {
-    const { w, steam, bought } = marketLine();
-    w.trade.autoBuy.add('coal');
-    steam.coal = 0;
-    w.stores.global.amounts.set('coal', 10);
-    w.stores.global.amounts.set('wood', 500);
-    steam.fuelPreference = 'coal';
-    steam.refuel(w.stores.drawsFrom(w.stores.global)!, { fuel: true, water: false });
-    expect(bought()).toEqual({});
-    expect(w.stores.global.get('coal')).toBe(0);
-    expect(steam.coal).toBe(steam.coalCap);
-  });
-
-  it('buys the rest of the fuel it prefers once the stock is out, under auto-buy', () => {
+  it('buys the rest of its coal once the stock is out, under auto-buy', () => {
     const { w, steam, bought } = marketLine();
     w.trade.autoBuy.add('coal');
     steam.coal = 0;

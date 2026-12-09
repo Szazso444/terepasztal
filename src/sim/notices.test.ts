@@ -15,6 +15,9 @@ vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
 beforeEach(() => Object.assign(rules, DEFAULT_RULES));
 
+/** The wear of a world with no track, for a case that builds its builder by hand. */
+const NO_WEAR = { failedPieces: () => [] } as never;
+
 /** The train fields `Notices.refresh` reads; each case below sets what makes it report. */
 function train(state: string, more: Partial<Train> = {}): Train {
   return {
@@ -56,6 +59,7 @@ function refreshed(pieces: {
     trains: pieces.trains ?? [],
     builder,
     power: { edges: () => [] } as unknown as PowerGrid,
+    wear: NO_WEAR,
     stuck: pieces.stuck,
   });
   return n.list;
@@ -102,6 +106,7 @@ describe('every notice has an alert type', () => {
       trains: [],
       builder: { stations: [], buildings: new Map(), stores: { places: () => [] } } as never,
       power: { edges: () => [] } as never,
+      wear: NO_WEAR,
     });
     expect(n.list.map((m) => m.type)).toEqual(['note']);
   });
@@ -130,6 +135,7 @@ describe('the derived notices that are new', () => {
       trains: [],
       builder: w.builder,
       power: w.power,
+      wear: w.builder.wear,
       contracts: {
         board: {
           get active() {
@@ -285,7 +291,7 @@ describe('the full notices on a mode with the global stock', () => {
     for (const id of goods) s.amounts.set(id, s.cap(id));
   };
   const full = (w: ReturnType<typeof simWorld>) => {
-    w.notices.refresh({ trains: [], builder: w.builder, power: w.power });
+    w.notices.refresh({ trains: [], builder: w.builder, power: w.power, wear: w.builder.wear });
     return w.notices.list.filter((m) => m.type === 'full');
   };
 
@@ -343,6 +349,7 @@ describe('the low-money warning', () => {
       trains: [],
       builder: { stations: [], buildings: new Map(), stores: { places: () => [] } } as never,
       power: { edges: () => [] } as never,
+      wear: NO_WEAR,
       money,
     });
   }
@@ -366,6 +373,7 @@ describe('the low-money warning', () => {
       trains: [],
       builder: { stations: [], buildings: new Map(), stores: { places: () => [] } } as never,
       power: { edges: () => [] } as never,
+      wear: NO_WEAR,
     });
     expect(lowMoney()).toHaveLength(0);
   });

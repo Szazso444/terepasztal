@@ -74,7 +74,7 @@ builds. `docs/live-loop.md` describes the loop it belongs to.
 - `src/world` map generation, tiles, regions, track graph and geometry, pathfinding, levels
 - `src/sim` the simulation: clock, economy, stations, buildings, power, trains, fleet, traffic
   control, towns, contracts, build rules, save format
-- `src/gacha` crafting and banners
+- `src/gacha` crafting, the inventory and the vehicle items
 - `src/render` world, overview, trains, effects
 - `src/ui` DOM overlay screens and panels; `src/editor` the level editor
 - `src/strings.ts` every player-facing string
@@ -95,8 +95,11 @@ runtime dependency is a decision to raise with the author, not a detail.
 seeds in `src/art/palette.ts`, one upper-left light, broad colour clusters rather than per-pixel
 noise, selective contours (`PixelBuf.outline` darkens lower and side rims only) and ground
 shadows that touch each object's base. Semantic colours stay brighter than any scenery colour.
-Changing a generator means re-running `scratchpad/art-sheets.mjs` and checking frame counts and
-anchors did not move.
+`npm test` pins every generated frame's key, size and anchor (track frames by key only):
+a generator changed on purpose re-records the table in the same pull request with
+`UPDATE_ATLAS_FRAMES=1 npx vitest run src/art/atlasFrames.test.ts`, and QA reviews the table's
+diff. Track frame sizes and anchors, and frames that only a shipped `public/assets/<group>` file
+carries, are still checked by eye with `scratchpad/art-sheets.mjs`.
 
 **Music is files, effects are synthesized.** Music is a track set per age.
 `src/engine/musicPlaylist.ts` lists every file by path: `AGE_MUSIC` has a set for each of the six
@@ -119,10 +122,12 @@ top-level field to `KNOWN_SAVE_KEYS`. `src/sim/save.test.ts` fails if a version 
 step only knows the shape it upgrades from, and only ever fills in defaults — it never assumes a
 field a later version introduced. Unknown fields are carried through untouched, on purpose.
 
-**Changing map generation invalidates every existing seed.** `src/world/mapgen.test.ts` holds
-golden hashes of the terrain, biome and variant planes. A failure there is a question, not a
-number to update: re-bless it only when the change to generation was the point, and only with the
-author's agreement.
+**Chunks already generated in a save never change.** Each save stores every chunk it has
+generated (`src/world/chunks.ts`), so a change to map generation or the environment reaches only
+chunks generated after it. A new stored plane joins under a bump of `CHUNK_VERSION`; a chunk of an
+older version decodes with that plane empty. The goldens in `src/world/mapgen.test.ts` still pin
+generation: a failure there is a question, not a number to update. Re-bless it only when the
+change to generation was the point, and only with the author's agreement.
 
 **Atlas frame keys are global and their prefix is not always the group.** A group is a file pair
 (`public/assets/<group>.png` + `.json`) that overrides `src/art`'s generator for that group. The
@@ -133,13 +138,14 @@ the generator instead of replacing it, and `resolution` (1 to 8) is texels per w
 (`src/engine/atlas.ts`). `tools/pack-atlas.mjs` writes it; `docs/mcp-setup.md` section 6 has the
 camera, facing and anchor rules for producing the frames in Blender.
 
-**User-facing text lives in `src/strings.ts`.** The game is in English only, for now. Strings are
-kept flat so a translation table can mirror them later. Do not hardcode a string in a panel or in
-the simulation. The one exception is tuning: each rule's English label, group and hint live in
+**User-facing text lives in `src/strings.ts`.** The game is in English and Hungarian:
+`src/data/strings.hu.ts` mirrors that table key for key, `src/data/names.hu.ts` holds the Hungarian
+names of content by id, and the language never reaches the world or a save. Do not hardcode a
+string in a panel or in the simulation. The one exception is tuning: each rule's English label, group and hint live in
 `RULE_META` in `src/sim/rules.ts`, next to its range.
 
-**Content is data.** Locomotives, wagons, cargo, stations, contracts, decor, buildings, crafting
-and gacha are JSON in `src/data`, and the in-client content editor can override any table from
+**Content is data.** Locomotives, wagons, cargo, stations, contracts, decor, buildings and
+crafting are JSON in `src/data`, and the in-client content editor can override any table from
 localStorage. `content.ts` applies overrides once at module load, so content changes take effect on
 the next page load. Entries marked `supply: "full"` and the `*_full.json` files belong to the Full
 production chain, picked when a game starts.

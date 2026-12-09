@@ -115,7 +115,7 @@ describe('the pages, in every chain', () => {
       for (const p of inChain()) {
         const text = pageWords(p);
         expect(text, p.id).not.toMatch(/\{\w+\}/);
-        expect(text, p.id).not.toMatch(/undefined|nan|\[object/);
+        expect(text, p.id).not.toMatch(/undefined|\bnan\b|\[object/);
       }
     });
 
@@ -564,7 +564,7 @@ describe('the pages, in every language', () => {
   it('writes Hungarian in Hungarian, the data and the numbers with it', async () => {
     const { guide } = await loaded('hu');
     const text = guide.guidePages().map(guide.pageWords).join(' ');
-    expect(text).toContain('fűtőház');
+    expect(text).toContain('pályaudvar');
     expect(text).toContain('kőfejtő');
     expect(text).not.toContain('lumber yard');
     expect(text).toContain('40 000 $');

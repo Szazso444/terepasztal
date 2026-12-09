@@ -102,13 +102,24 @@ describe('one action of the tools, one step', () => {
     expect(h.track.has(12, 30)).toBe(false);
   });
 
-  it('a run over a line, with the crossing it lays by itself', () => {
+  it('a dragged line with a curve, taken back whole in one step', () => {
+    const h = harness();
+    h.tool({ kind: 'track', item: { kind: 'straight', cls: 'branch' } });
+    h.drag(tile(8, 30), tile(14, 36), [tile(11, 30), tile(14, 30), tile(14, 33)]);
+    expect([...h.track.pieces.values()].some((p) => p.kind === 'curve')).toBe(true);
+    expect(h.track.has(14, 36)).toBe(true);
+    expect(h.stepsBack()).toBe(1);
+    expect(h.track.has(8, 30)).toBe(false);
+    expect(h.track.has(14, 36)).toBe(false);
+  });
+
+  it('a run over a line is refused, laying nothing to take back', () => {
     const h = harness();
     h.tool({ kind: 'track', item: { kind: 'straight', cls: 'branch' } });
     h.drag(tile(15, ROW - 2), tile(15, ROW + 2), [tile(15, ROW)]);
-    expect(h.track.get(15, ROW)?.kind).toBe('crossing');
-    expect(h.stepsBack()).toBe(1);
     expect(h.track.get(15, ROW)?.kind).toBe('straight');
+    expect(h.track.has(15, ROW - 2)).toBe(false);
+    expect(h.stepsBack()).toBe(0);
   });
 
   it('one piece clicked', () => {
@@ -139,7 +150,7 @@ describe('one action of the tools, one step', () => {
 
   it('decor and a works, each click its own step', () => {
     const h = harness();
-    h.tool({ kind: 'decor', defId: 'water_tower' });
+    h.tool({ kind: 'decor', defId: 'townhouse' });
     h.click(tile(8, 30));
     h.tool({ kind: 'building', defId: 'windmill' });
     h.click(tile(13, 30));
@@ -222,7 +233,7 @@ describe('after an undo', () => {
     h.history.undo();
     h.b.dropGone();
     expect(h.b.selectedBuilding).toBeNull();
-    const tower = h.commands.act(() => h.builder.placeDecor(8, 30, 'water_tower', 0))!;
+    const tower = h.commands.act(() => h.builder.placeDecor(8, 30, 'townhouse', 0))!;
     h.b.selectDecor(tower);
     h.history.undo();
     h.b.dropGone();

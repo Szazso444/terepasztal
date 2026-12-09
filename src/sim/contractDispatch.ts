@@ -146,6 +146,7 @@ export class ContractDispatcher {
    * detour when the tanks do not cover the first leg.
    */
   private evaluate(t: Train, c: Contract, origin: Station, dest: Station): Candidate | null {
+    if (t.mode === 'maintenance') return null;
     const cap = Fleet.capacityFor(t, c.cargo);
     if (cap <= 0) return null;
     const unitWeight = cargoDef(c.cargo).weight;
@@ -177,7 +178,7 @@ export class ContractDispatcher {
     if (t.rangeTiles < legA.len * 1.15 + 4) {
       let nearest = Infinity;
       for (const s of this.builder.stations)
-        if (s.refuelsFuel && s.refuelsWater && this.builder.platformTiles(s).length)
+        if (t.fuelsAt(s) && s.refuelsWater && this.builder.platformTiles(s).length)
           nearest = Math.min(nearest, manhattan(s, head));
       dist += nearest === Infinity ? legA.len : nearest * 2 * 1.3;
     }
