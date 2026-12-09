@@ -86,12 +86,18 @@ function harness() {
     input.buttonReleased.clear();
     keys.clear();
   };
-  /** A press and release on one tile: the one straight the tool lays at its turn. */
-  const tap = (t: Tile) => {
+  /** A press and release on one tile: a click. */
+  const click = (t: Tile) => {
     frame(t, { press: true });
     frame(t, { release: true });
   };
-  return { b, track, frame, tap, status, stores };
+  /** One tile clicked twice: the one straight the tool lays at its turn (a route of one tile). */
+  const tap = (t: Tile) => {
+    click(t);
+    click(t);
+  };
+  const ground = (x: number, y: number, t: Terrain) => (map.terrain[y * W + x] = t);
+  return { b, builder, track, frame, click, tap, status, stores, ground };
 }
 
 describe('R while dragging track', () => {
@@ -111,6 +117,7 @@ describe('R while dragging track', () => {
     h.frame({ x: 5, y: 5 }, { press: true });
     h.frame({ x: 5, y: 5 }, { r: true });
     h.frame({ x: 5, y: 5 }, { release: true });
+    h.click({ x: 5, y: 5 });
     expect(h.track.get(5, 5)).toMatchObject({ kind: 'straight', rot: 1 });
   });
 
@@ -238,6 +245,71 @@ describe('a dragged line lays in one go', () => {
     h.b.setTool({ kind: 'none' });
     expect(ghosts(h.b).length).toBe(0);
     h.frame({ x: 9, y: 5 }, { release: true });
+    expect(h.track.pieces.size).toBe(0);
+  });
+});
+
+describe('a route with two clicks', () => {
+  it('the first click lays nothing and waits; the second lays the route whole', () => {
+    const h = harness();
+    h.click({ x: 4, y: 6 });
+    expect(h.track.pieces.size).toBe(0);
+    h.frame({ x: 12, y: 14 });
+    expect(h.status[h.status.length - 1]).toContain(STR.build.routeGoal);
+    h.click({ x: 12, y: 14 });
+    expect(h.track.has(4, 6)).toBe(true);
+    expect(h.track.has(12, 14)).toBe(true);
+    expect([...h.track.pieces.values()].filter((p) => p.kind === 'curve').length).toBeGreaterThan(
+      0,
+    );
+  });
+  it('previews the route as the cursor moves, with its price, before anything is laid', () => {
+    const h = harness();
+    h.click({ x: 4, y: 6 });
+    h.frame({ x: 10, y: 6 });
+    expect(h.b.run?.steps).toHaveLength(7);
+    expect(h.b.run?.cost).toBeTruthy();
+    expect(h.track.pieces.size).toBe(0);
+  });
+  it('bridges water by itself', () => {
+    const h = harness();
+    for (let y = 0; y < 32; y++) for (const x of [10, 11]) h.ground(x, y, Terrain.Water);
+    h.click({ x: 4, y: 6 });
+    h.frame({ x: 18, y: 6 });
+    expect(h.status[h.status.length - 1]).toContain(STR.build.routeBridges(2));
+    h.click({ x: 18, y: 6 });
+    for (const x of [10, 11]) {
+      expect(h.builder.bridgeAt(x, 6)).toBeTruthy();
+      expect(h.track.has(x, 6)).toBe(true);
+    }
+    expect(h.track.has(18, 6)).toBe(true);
+  });
+  it('Escape drops the waiting route and keeps the tool: the next click starts another', () => {
+    const h = harness();
+    h.click({ x: 4, y: 6 });
+    h.frame({ x: 9, y: 6 }, { escape: true });
+    expect(h.b.tool.kind).toBe('track');
+    h.click({ x: 9, y: 6 });
+    expect(h.track.pieces.size).toBe(0);
+  });
+  it('a drag after the first click is a drag: it drops the route and lays its own line', () => {
+    const h = harness();
+    h.click({ x: 4, y: 20 });
+    h.frame({ x: 5, y: 5 }, { press: true });
+    h.frame({ x: 9, y: 5 });
+    h.frame({ x: 9, y: 5 }, { release: true });
+    expect(h.track.has(5, 5)).toBe(true);
+    expect(h.track.has(9, 5)).toBe(true);
+    expect(h.track.has(4, 20)).toBe(false);
+    expect(h.track.has(5, 12)).toBe(false);
+  });
+  it('says so where no route leads, and lays nothing', () => {
+    const h = harness();
+    h.click({ x: 4, y: 6 });
+    // the south-east quarter is not owned
+    h.frame({ x: 50, y: 50 });
+    expect(h.status[h.status.length - 1]).toContain(STR.build.routeNone);
+    h.click({ x: 50, y: 50 });
     expect(h.track.pieces.size).toBe(0);
   });
 });
