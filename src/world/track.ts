@@ -193,6 +193,10 @@ export const TRACK_ITEMS: TrackItem[] = [
   { kind: 'crossing', cls: 'trunk', cls2: 'trunk' },
   { kind: 'crossing', cls: 'branch', cls2: 'trunk' },
   { kind: 'crossing', cls: 'main', cls2: 'trunk' },
+  { kind: 'straight', cls: 'maglev' },
+  { kind: 'curve', cls: 'maglev' },
+  { kind: 'switch', cls: 'maglev' },
+  { kind: 'crossing', cls: 'maglev', cls2: 'maglev' },
 ];
 /**
  * The three-way switch of every line that has curves. Not in `TRACK_ITEMS` yet: that list feeds
