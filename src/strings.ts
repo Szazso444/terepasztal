@@ -701,7 +701,7 @@ const EN = {
     refund: (v: string) => `Refund ${v}`,
     free: 'free',
     rotate: 'R: rotate',
-    dragHint: 'drag to lay a line',
+    dragHint: 'drag to lay a line, or click two tiles for a route',
     /** a dragged run's straights, its crossings and curves told apart */
     runPieces: (n: number, kind: string) => `${n} x ${kind}`,
     runCurves: (n: number) => `+${n} curve${n === 1 ? '' : 's'}`,
@@ -710,6 +710,11 @@ const EN = {
     /** a dragged line: its total, and what to do with it (`BuildController.updateLineDrag`) */
     lineTotal: (pieces: string, total: string) => `${pieces}: ${total}`,
     lineEscape: 'Esc: cancel the line',
+    /** a route with two clicks (`BuildController.showRoute`) */
+    routeGoal: 'Click to lay the route',
+    routeEscape: 'Esc: cancel the route',
+    routeNone: 'No route there',
+    routeBridges: (n: number) => `+${n} bridge tile${n === 1 ? '' : 's'}`,
     /** why the planner cannot make a line of the path the cursor took (`PlanRefusal`) */
     lineRefused: {
       empty: 'No line to lay',
