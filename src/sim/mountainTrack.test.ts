@@ -24,7 +24,7 @@ import { content, type Cost } from '../data/content';
 import trackData from '../data/track.json';
 import { forAll } from '../testing/property';
 import { BIOME_DEFS } from './biomes';
-import { Builder, DECOR_DEFS, decorPlace, type LinePiece } from './build';
+import { Builder, DECOR_DEFS, decorPlace, facedTile, type LinePiece } from './build';
 import { BUILDING_DEFS, buildingFootprint } from './buildings';
 import { Catenary, SUPPLY_KINDS } from './catenary';
 import { streetDoors } from './doors';
@@ -42,7 +42,7 @@ import { storeWith } from '../testing/storeFixtures';
 import { drillLine } from './underground';
 
 /** An economy in the Electric Age: Main and Trunk Line are open. */
-const electricAge = () => Object.assign(new Economy(), { tier: 2 });
+const allLinesOpen = () => Object.assign(new Economy(), { tier: 4 });
 
 // Track on rock and mountain (#322): a piece goes there only as the continuation of a line, the
 // slope rule of the ground decides the rest as anywhere, and it is priced at the terrain's price
@@ -81,7 +81,7 @@ function field(free = false) {
     }
   const regions = new RegionState(map);
   for (let i = 0; i < regions.unlocked.length; i++) regions.own(i);
-  const builder = new Builder(map, regions, track, electricAge(), stores);
+  const builder = new Builder(map, regions, track, allLinesOpen(), stores);
   builder.free = free;
   builder.groundCheck = (x, y, need) => groundAllowsOn(map, x, y, need);
   for (const k of RES) stock.amounts.set(k, 1e6);
@@ -579,7 +579,7 @@ describe('mountain lines on generated maps', () => {
           { stores, depot: stock } = storeWith({}),
           regions = new RegionState(map);
         for (let i = 0; i < regions.unlocked.length; i++) regions.own(i);
-        const builder = new Builder(map, regions, track, electricAge(), stores);
+        const builder = new Builder(map, regions, track, allLinesOpen(), stores);
         builder.groundCheck = (x, y, need) => groundAllowsOn(map, x, y, need);
         for (const k of RES) stock.amounts.set(k, 1e9);
         const rng = new Rng(c.pick);
@@ -662,7 +662,7 @@ describe('rail on the steps of generated ground', () => {
     map.generatedLevel = tileLevels({ ...map, generatedLevel: raw });
     const track = new TrackGraph(SIZE, SIZE),
       regions = new RegionState(map);
-    const builder = new Builder(map, regions, track, electricAge(), storeWith({}).stores);
+    const builder = new Builder(map, regions, track, allLinesOpen(), storeWith({}).stores);
     builder.free = true;
     builder.groundCheck = (x, y, need) => groundAllowsOn(map, x, y, need);
     expect(levelAt(map, 19, 20)).toBe(0);
@@ -792,7 +792,7 @@ describe('a viaduct across a cliff', () => {
     const track = new TrackGraph(SIZE, SIZE),
       regions = new RegionState(map);
     for (let i = 0; i < regions.unlocked.length; i++) regions.own(i);
-    const builder = new Builder(map, regions, track, electricAge(), storeWith({}).stores);
+    const builder = new Builder(map, regions, track, allLinesOpen(), storeWith({}).stores);
     builder.free = true;
     builder.groundCheck = (x, y, need) => groundAllowsOn(map, x, y, need);
     expect(levelAt(map, 19, ROW)).toBe(4);
@@ -893,7 +893,7 @@ describe('track inside', () => {
     const track = new TrackGraph(SIZE, SIZE),
       regions = new RegionState(map);
     for (let i = 0; i < regions.unlocked.length; i++) regions.own(i);
-    const builder = new Builder(map, regions, track, electricAge(), storeWith({}).stores);
+    const builder = new Builder(map, regions, track, allLinesOpen(), storeWith({}).stores);
     builder.free = true;
     builder.groundCheck = (x, y, need) => groundAllowsOn(map, x, y, need);
     return { map, track, builder, under: builder.underground };
@@ -919,7 +919,7 @@ describe('track inside', () => {
     let clear = 0,
       pieces = 0;
     for (const { item, rot } of PIECES) {
-      if (!isUnitKind(item.kind, item.cls)) continue;
+      if (!isUnitKind(item.kind, item.cls) || !drillLine(item)) continue;
       pieces++;
       const tiles = footprintOf(20, 20, item.kind, rot, item.cls),
         where = what(item, rot);
@@ -1789,7 +1789,7 @@ describe('track inside', () => {
       ['cut', true],
       ['open', true],
     ] as const)('a service stop reaches rail on a %s tile by its radius: %s', (kind, serves) => {
-      const stops = DECOR_DEFS.filter((d) => d.fuel || d.water);
+      const stops = DECOR_DEFS.filter((d) => d.fuel || d.liquidFuel || d.water);
       expect(stops.length).toBeGreaterThan(1);
       for (const def of stops) {
         const w = ground(() => 0),
@@ -1798,14 +1798,26 @@ describe('track inside', () => {
         if (kind === 'cut') under.cut(20, ROW);
         track.place(20, ROW, 'straight', 1);
         expect(def.radius, def.id).toBeGreaterThan(0);
-        expect(builder.placeDecor(20, ROW + 1, def.id, 0), def.id).not.toBeNull();
+        // a building that faces track finds no front on rail inside, and is refused there
+        const rot = builder.trackFacingRots(20, ROW + 1)[0];
+        if (def.facesTrack && !serves) {
+          expect(rot, def.id).toBeUndefined();
+          // one that stood there before the line went inside still faces it, and serves nothing
+          const toward = [0, 1, 2, 3].find((r) => facedTile(20, ROW + 1, r).y === ROW)!;
+          expect(builder.spawnDecor(20, ROW + 1, def.id, toward), def.id).not.toBeNull();
+        } else expect(builder.placeDecor(20, ROW + 1, def.id, rot ?? 0), def.id).not.toBeNull();
         const at = builder.serviceAt(20, ROW),
           listed = builder.serviceTiles().filter((t) => t.x === 20 && t.y === ROW);
         expect(at, def.id).toEqual({
-          fuel: serves && !!def.fuel,
+          fuel: serves && !!(def.fuel || def.liquidFuel),
+          coal: serves && !!def.fuel,
+          liquid: serves && !!def.liquidFuel,
           water: serves && !!def.water,
         });
-        expect(listed, def.id).toEqual(serves ? [{ x: 20, y: ROW, ...at }] : []);
+        expect(
+          listed.map(({ faced: _, ...t }) => t),
+          def.id,
+        ).toEqual(serves ? [{ x: 20, y: ROW, ...at }] : []);
       }
     });
 
@@ -1841,7 +1853,7 @@ describe('a train on mountain track', () => {
   ) {
     const map = emptyMap(4242, 96, 96, Terrain.Grass),
       track = new TrackGraph(96, 96),
-      economy = electricAge();
+      economy = allLinesOpen();
     const builder = new Builder(map, new RegionState(map), track, economy, storeWith({}).stores);
     builder.free = true;
     const fleet = new Fleet(track, builder, map, new Inventory(), economy);

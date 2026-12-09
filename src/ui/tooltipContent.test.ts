@@ -368,6 +368,7 @@ describe('the tile tooltip', () => {
     y,
     charted: true,
     track: null,
+    wear: null,
     decor: null,
     props: [],
     powered: false,
@@ -474,7 +475,8 @@ describe('the tile tooltip', () => {
     const term = termIn(partsOf(doc[1])).term;
     expect(term).toBe(biomeDef(biomeId('mountain')).name);
     expect(term).not.toBe(biomeDef(biomeId('plains')).name);
-    expect(doc.map((b) => b.kind)).toEqual(['title', 'row', 'row', 'row', 'dim']);
+    // the description, then the quarry's good: quarries count mountain tiles (#377)
+    expect(doc.map((b) => b.kind)).toEqual(['title', 'row', 'row', 'row', 'dim', 'text']);
     expect(labelOf(doc[3])).toBe(STR.tile.snowLine);
     expect(valueOf(doc[3])).toContainEqual({ num: '13' });
   });
@@ -550,11 +552,25 @@ describe('the tile tooltip', () => {
       'text',
       'text',
       'text',
+      'text',
     ]);
     expect(doc.filter((b) => b.kind === 'row').map(labelOf)).toEqual([
       STR.tile.biome,
       STR.tile.elevationRow,
       STR.tile.snowLine,
+    ]);
+  });
+
+  it('gives the health and state of the track right after its name', () => {
+    const map = grid();
+    const doc = tileTip({
+      ...bare(map, 5, 5),
+      track: 'straight',
+      wear: { percent: 24, state: 'degraded' },
+    });
+    expect(extras(doc)).toEqual([
+      STR.tile.track('straight'),
+      STR.tile.wear(24, STR.wear.state.degraded),
     ]);
   });
 
@@ -809,6 +825,7 @@ describe('the station tooltip a biome opens', () => {
       y: 0,
       charted: true,
       track: null,
+      wear: null,
       decor: null,
       props: [],
       powered: false,
@@ -897,11 +914,13 @@ describe('the words for stations and ground', () => {
     }
   });
 
-  it('keeps rock and hill together in the phrase of the rock station', () => {
+  it('keeps rock, hill and mountain together in the phrase of the rock station', () => {
     expect(STR.tile.phrase.rock.one).toMatch(/rock/);
     expect(STR.tile.phrase.rock.one).toMatch(/hill/);
     expect(STR.tile.phrase.rock.many).toMatch(/rock/);
     expect(STR.tile.phrase.rock.many).toMatch(/hill/);
+    expect(STR.tile.phrase.rock.one).toMatch(/mountain/);
+    expect(STR.tile.phrase.rock.many).toMatch(/mountain/);
   });
 
   it('has a written-out plural for every harvesting station and every station a biome names', () => {

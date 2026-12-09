@@ -6,6 +6,7 @@ import type { RunTile } from './dragPath';
 import {
   TRACK_ITEMS,
   footprintOf,
+  isSwitch,
   portClass,
   type TrackClass,
   type TrackItem,
@@ -43,7 +44,7 @@ export function crossingFor(
   items: readonly TrackItem[] = TRACK_ITEMS,
 ): CrossingPick | null {
   if (!existing) return null;
-  if (existing.kind === 'curve' || existing.kind === 'switch')
+  if (existing.kind === 'curve' || isSwitch(existing))
     return { ok: false, why: 'angle', other: existing.cls };
   const across = (rot + 1) % 2;
   if (existing.kind === 'bridge')
@@ -75,7 +76,7 @@ export function crossingFor(
  */
 export function bridgeCrossing(rot: number, existing: TrackPiece | undefined): CrossingPick | null {
   if (!existing) return null;
-  if (existing.kind === 'curve' || existing.kind === 'switch')
+  if (existing.kind === 'curve' || isSwitch(existing))
     return { ok: false, why: 'angle', other: existing.cls };
   const across = (rot + 1) % 2;
   if (existing.kind === 'crossing' || existing.rot % 2 === across)

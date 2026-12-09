@@ -14,6 +14,7 @@ import { AtlasBuilder } from '../engine/atlas';
 import { DIR_DX, DIR_DY, opposite, worldToTile, type Dir, type Vec2 } from '../engine/iso';
 import {
   CLASS_N,
+  SWITCH3_ITEMS,
   TRACK_ITEMS,
   isUnitKind,
   itemKey,
@@ -150,6 +151,32 @@ function frameSpecs(): FrameSpec[] {
         key,
         lines,
         ends: links.flatMap((link, i) => link.map((dir) => ({ dir, cls: lines[i].cls }))),
+      });
+    }
+  // the three-way switches come last, after the level crossings, member tiles then the icon
+  for (const it of SWITCH3_ITEMS)
+    for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
+      const key = `track/${itemKey(it)}_${rotation}`;
+      const n = CLASS_N[it.cls];
+      const roads = unitRailPaths('switch3', n, rotation);
+      const def = unitDef('switch3', n, rotation);
+      def.members.forEach((member, i) =>
+        specs.push({
+          key: `${key}_m${i}`,
+          lines: roads.map((pts) => ({
+            points: pts.map((q) => ({ x: q.x - member.dx, y: q.y - member.dy })),
+            cls: it.cls,
+            scale: 1,
+          })),
+        }),
+      );
+      specs.push({
+        key,
+        lines: unitIconPaths('switch3', n, rotation).map((points) => ({
+          points,
+          cls: it.cls,
+          scale: 1 / Math.max(def.w, def.h),
+        })),
       });
     }
   return specs;

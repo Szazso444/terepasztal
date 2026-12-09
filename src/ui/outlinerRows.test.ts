@@ -217,7 +217,6 @@ describe('the Trains tab', () => {
       route: [1, 2],
       routeIndex: 1,
       hasSteam: true,
-      fuelKind: 'coal',
       coal: 5,
       coalCap: 20,
       coalRate: 1,
@@ -229,6 +228,7 @@ describe('the Trains tab', () => {
     });
     const list = trainGroups([t, train(2, 0)], null, context({ expanded: 1 }));
     const [open, closed] = list.rows[0].rows;
+    expect(open.work).toBeNull();
     expect(closed.detail).toBeNull();
     expect(open.detail).toEqual({
       load: 75,

@@ -911,3 +911,54 @@ describe('TrainRenderer running gear on a simulated train', () => {
     30_000,
   );
 });
+
+describe('TrainRenderer load on a ramp', () => {
+  /**
+   * A loaded wagon centred on tile (0, 0) of a straight rail along +tx whose grade changes there:
+   * level behind it and climbing `rise` screen pixels per tile ahead (a ramp's foot), or the
+   * reverse (its crest). The ground at the car's own centre is the grade's edge, while the rail
+   * under its bogies is not.
+   */
+  function loaded(foot: boolean, steep = 1) {
+    const grade = (foot ? -LEVEL : LEVEL) * steep,
+      ground = (x: number, y: number): Ground => {
+        const on = foot ? x > 0 : x < 0;
+        return on ? { dz: grade * x, sgx: grade, sgy: 0 } : { dz: 0, sgx: 0, sgy: 0 };
+      },
+      spec = vehicleSpec({ size: 'medium' }),
+      rail = new Polyline([
+        { x: -4, y: 0 },
+        { x: 4, y: 0 },
+      ]),
+      pose = poseVehicle(rail, 4 + spec.L / 2, spec),
+      def = { id: 'test', body: 'flat', paint: 'iron', size: 'medium', carries: 'bulk' },
+      train = {
+        id: 1,
+        locos: [],
+        wagons: [{ def, cargo: 'coal', amount: 10 }],
+        reversed: false,
+        vehicleSpecs: [spec],
+        vehiclePoses: [pose],
+        prevVehiclePoses: [pose],
+      } as unknown as Train,
+      layer = new Container();
+    new TrainRenderer(fakeAtlas().atlas, layer, ground).update([train], 1);
+    // the body's sprite is made first, then the undercarriage holding the bogies, then the load
+    return { body: layer.children[0] as Sprite, load: layer.children[2] as Sprite };
+  }
+
+  for (const foot of [true, false])
+    it(`the load is posed as its body at a ramp's ${foot ? 'foot' : 'crest'}`, () => {
+      const { body, load } = loaded(foot);
+      expect(load.visible).toBe(true);
+      const pose = (s: Sprite) => {
+        const m = transform(s);
+        return [s.rotation, s.position.y, m.a, m.b, m.c, m.d, m.tx, m.ty];
+      };
+      // the body really is tilted by the chord between its bogies, not left level
+      const level = pose(loaded(foot, 0).body);
+      expect(pose(body).some((v, i) => Math.abs(v - level[i]) > 1e-3)).toBe(true);
+      const [b, l] = [pose(body), pose(load)];
+      b.forEach((v, i) => expect(l[i], `component ${i}`).toBeCloseTo(v, 6));
+    });
+});
