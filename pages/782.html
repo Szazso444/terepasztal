@@ -1,0 +1,71 @@
+<title>Játékteszt, december 8.</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column like a dispatcher's day sheet; questions first, then what moved. */
+:root {
+  --bg: #f6f7f4; --panel: #ffffff; --fg: #1d2420; --muted: #5d6963; --line: #d9ded8;
+  --signal: #1f6f4a; --signal-soft: #e3f0e8; --ask: #a35a00; --ask-soft: #fbefdc;
+  --display: "Space Grotesk", "Segoe UI", sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body);
+  padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+h1 { font: 600 1.9rem/1.15 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 1.15rem/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
+.stamp { font: 500 0.8rem var(--mono); color: var(--muted); letter-spacing: 0.02em; }
+.lead { margin: 0; color: var(--muted); }
+section { display: flex; flex-direction: column; }
+ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 6px; }
+p { margin: 0; }
+a { color: var(--signal); }
+.ask { background: var(--ask-soft); border-left: 3px solid var(--ask); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.ask + .ask { margin-top: 10px; }
+.ask .pick { color: var(--muted); font-size: 0.92rem; }
+.big { background: var(--panel); border: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.big + .big { margin-top: 10px; }
+.pr { font: 500 0.85rem var(--mono); white-space: nowrap; }
+.empty { color: var(--muted); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.shots img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.shots figcaption { font-size: 0.85rem; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
+</style>
+<main>
+  <header>
+    <span class="stamp">2026-12-09 · felhő futás · PR #784, #786, #788, #790</span>
+    <h1>Játékteszt, december 8.</h1>
+    <p class="lead">A december 8-i játéktesztedből négy kérés lett, mindegyik külön PR. Egy oldal szól mindegyikről.</p>
+  </header>
+  <section>
+    <h2>Mi változik a játékosnak</h2>
+    <div class="big"><span class="pr">#786</span><p><b>Megállítva indul, kilenc chunkon.</b> Új játék, Folytatás és betöltött mentés is áll, a játékos indítja (az első indítás 1x). Egy generált világban a kezdő chunk és a körülötte lévő gyűrű a tiéd: kilenc chunk. Egy pálya (level) földje marad, ahogy a szerzője megrajzolta.</p>
+    <p>A földet számoló szabályok úgy állnak, hogy ugyanannyi vásárlás kelljen, mint eddig: az első megvehető gyűrű ára az eddigi első gyűrűé; a második pályaudvar és a szerződések kerete nyolc megvett chunk után nő; a Dízel-kor földcélja 17 saját chunk (9 kapott + 8 vett, eddig 1 + 8).</p></div>
+    <div class="big"><span class="pr">#784</span><p><b>Víztorony és szénrakodó: fele akkora.</b> Fele magas és fele széles, vagyis a kép negyede. Egy szám állítja (<code>MODEL_SCALE</code>), szemre könnyű hangolni.</p></div>
+    <div class="big"><span class="pr">#788</span><p><b>Sínlerakáskor a sín átlátszik a dombon és a fákon.</b> Amíg sínes eszköz van a kezedben, a lerakott sínek 60%-os áttetsző másolata a fák, dombok és épületek fölött látszik; az eszköz letételekor eltűnik. A hidak pályája nem látszik át (más rétegen van).</p></div>
+    <div class="big"><span class="pr">#790</span><p><b>Útvonal két kattintással.</b> Egyenes sínnel a kézben: első kattintás a kezdőpont, az előnézet követi az egeret az árával, a második kattintás lerakja. Esc vagy jobb klikk elveti. A legolcsóbb utat keresi: kikerüli a sziklát, épületet, más sínt és a nem saját földet, kevés kanyarral, a vonal saját ívével; vízen magától hidat rak (fa, ha lehet, különben kő), egy tavat megkerül, ha az olcsóbb. Egy meglévő vonal szabad végére kattintva hozzá csatlakozik. A húzás változatlan.</p></div>
+  </section>
+  <section>
+    <h2>Mit döntöttem</h2>
+    <ul>
+      <li>A négy PR-t egyenként viszem: ami nem látszik a képernyőn (#786), az a teszt és az átnézés után bekerül; a többit (#784, #788, #790) a helyi futás rendereli előbb.</li>
+      <li>#784 egy hibás tesztje (a víztornyot 1-es méretre várta) javítva.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Neked szóló kérdések</h2>
+    <div class="ask"><p><b>„Négyszer kisebb” víztorony:</b> a kép területe legyen negyede (fele magas), vagy a magassága negyede?</p><p class="pick">Addig: fele magas, fele széles (0,5). Ha a magasság negyede kell, 0,25 az egy szám.</p></div>
+    <div class="ask"><p><b>Egy kattintás eddig egy egyenest rakott le.</b> Most az első kattintás csak a kezdőpontot jelöli; ugyanarra a csempére kattintva kétszer rak le egy darabot.</p><p class="pick">Addig: így marad (a két kattintásos útvonal az új alap).</p></div>
+    <div class="ask"><p><b>Dízel-kor földcélja 17 chunk.</b> Ez ugyanannyi vásárlás, mint eddig. Vagy maradjon 9, és így a kilenc kezdő chunkkal azonnal teljesül?</p><p class="pick">Addig: 17.</p></div>
+  </section>
+  <footer>Mentésformátum nem változik. A régi mentés megtartja a földjét.</footer>
+</main>
