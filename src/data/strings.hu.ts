@@ -999,7 +999,8 @@ export const HU: Strings = {
     editStops: 'Megállók',
     problem: {
       noFuel: 'Kifogyott az üzemanyag a pályán.',
-      noPower: 'Nem jut áram az alatta lévő vonalra.',
+      noPower:
+        'Nem jut áram az alatta lévő vonalra. Építs erőművet, és láncolj távvezeték-oszlopokat belőle a sínekig (Eszközök).',
       noRoute: 'Nem vezet sín a következő megállóhoz.',
       stranded: 'Eltűnt alóla a sín. Fektesd le újra, és a vonat továbbmegy.',
       overweight: 'A rakománya több, mint amennyit a mozdonyok elbírnak.',
