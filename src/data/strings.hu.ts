@@ -442,6 +442,8 @@ export const HU: Strings = {
     cutStraight: 'A bevágásba csak egyenes sín kerülhet',
     portalFront: 'Itt nyílik egy alagút: erre a csempére csak sín kerülhet',
     notDug: 'Odabent az egész elemnek kiásott föld kell',
+    roomNotDug:
+      'Bekapcsolt Fúróval az üzem kifúrt terembe kerül: fúrj egyet a Termekkel, vagy kapcsold ki a Fúrót',
     tooTallInside: 'Túl magas ahhoz, hogy a hegy belsejében álljon',
     roomLevel: 'A hegyben álló üzem egy szinten áll, rámpán nem',
     drillLine: 'A fúró keskeny nyomtávot, mellék-, fő- és törzsvonalat fektet',

@@ -1737,7 +1737,7 @@ export class Builder {
       if (!room) {
         // a cutting or a portal's front says so itself; plain ground is simply not dug
         const own = tiles.map((t) => this.railsOnly(t.x, t.y)).find((r) => r);
-        return { ok: false, cost: {}, reason: own ?? STR.build.notDug };
+        return { ok: false, cost: {}, reason: own ?? STR.build.roomNotDug };
       }
       if (!standsInside(defId)) return { ok: false, cost: {}, reason: STR.build.tooTallInside };
       if (

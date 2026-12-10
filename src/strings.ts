@@ -563,6 +563,9 @@ const EN = {
     portalFront: 'A tunnel opens here: this tile takes rail only',
     /** with the Drill on: track or a signal on open ground, or a piece across a tunnel's mouth */
     notDug: 'Inside, the whole piece needs dug ground',
+    /** a works tried on ground that is not dug, with the Drill on */
+    roomNotDug:
+      'With the Drill on, a works goes in a dug room: dig one with Rooms, or turn the Drill off',
     /** a works too tall for a room inside a mountain */
     tooTallInside: 'Too tall to stand inside a mountain',
     /** a works over two floors of a mountain, or on a ramp */

@@ -73,8 +73,8 @@ describe('works inside a mountain', () => {
     w.builder.insideMode = true;
     const c = w.builder.checkBuilding(15, 20, 'kiln');
     expect(c.ok).toBe(false);
-    expect(c.reason).toBe(STR.build.notDug);
-    expect(w.builder.checkBuilding(5, 5, 'kiln').reason).toBe(STR.build.notDug);
+    expect(c.reason).toBe(STR.build.roomNotDug);
+    expect(w.builder.checkBuilding(5, 5, 'kiln').reason).toBe(STR.build.roomNotDug);
   });
   it('rail and a works do not share a room tile, and the room is not back-filled under a works', () => {
     const w = mountain();
