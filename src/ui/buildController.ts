@@ -692,6 +692,11 @@ export class BuildController {
         : this.builder.checkLine(pieces);
     if (released) {
       this.endLineDrag();
+      // the tool turns to the line it has just laid, so the cursor at its end offers the next
+      // piece of that line and not a crossing over it
+      const end = pieces[pieces.length - 1];
+      if (check?.ok && pieces.length > 1 && end.kind === 'track' && end.item.kind === 'straight')
+        this.rot = end.rot;
       if (check?.ok && this.drilling) {
         let done = 'none';
         this.act(() => (done = this.builder.placeDrillLine(pieces, this.drillFloor)) !== 'none');

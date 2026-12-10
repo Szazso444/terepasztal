@@ -547,7 +547,7 @@ const EN = {
     stoneLost: 'No store takes this stone',
     stoneSome: (n: number) => `Only ${n} fits in the store`,
     /** the Drill over tiles dug already */
-    digNothing: 'Dug already',
+    digNothing: 'Nothing to dig here',
     /** how many tiles of the drag refuse; `reason` is the first one's, the others may differ */
     digRefused: (tiles: number, reason: string) =>
       tiles === 1 ? `1 tile refuses: ${reason}` : `${tiles} tiles refuse, the first: ${reason}`,
@@ -562,7 +562,7 @@ const EN = {
     /** anything but rail tried on the open tile a portal looks out at */
     portalFront: 'A tunnel opens here: this tile takes rail only',
     /** with the Drill on: track or a signal on open ground, or a piece across a tunnel's mouth */
-    notDug: 'Inside, the whole piece needs dug ground',
+    notDug: 'Ground stands in the way: drag a straight line through it to dig',
     /** Maglev or Hyperloop track tried with the Drill on */
     drillLine: 'The Drill lays Narrow Gauge, Branch, Main and Trunk Line',
     /** Raise or Lower over ground that stays where it is */
