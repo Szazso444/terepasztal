@@ -15,6 +15,7 @@ import type { GroundLevelJSON, GroundTerrainJSON, UndergroundJSON } from './unde
 import type { StoreJSON } from './stores';
 import type { WearJSON } from './wear';
 import type { LandmarksJSON } from './landmarks';
+import type { EventsJSON } from './events';
 import type { BuildingJSON } from './buildings';
 import type { ChunkStore, MapGenerator } from '../world/chunks';
 import { HU_MIGRATIONS } from '../data/names.hu';
@@ -40,7 +41,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 31;
+export const SAVE_VERSION = 32;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -137,7 +138,7 @@ export interface SaveParts {
   houses: HousesJSON;
   /** v9: production-chain mode the game was started with */
   supply: SupplyMode;
-  /** v31: difficulty the game was started with; its `supply` follows from it */
+  /** v32: difficulty the game was started with; its `supply` follows from it */
   mode: GameMode;
   /**
    * The walkers' random stream (no format version of its own): a file without it seeds them from
@@ -168,6 +169,11 @@ export interface SaveParts {
    * Optional until the game writes it; a file without one is a v27 file the step has not reached.
    */
   landmarks?: LandmarksJSON;
+  /**
+   * v31: the event system (`EventSystem.toJSON`). Optional until the game writes it; the step from
+   * v30 fills the defaults of a system never rolled, which load leaves as freshly made.
+   */
+  events?: EventsJSON;
 }
 /** The fields every format version since v1 has; the others arrived later and may be missing. */
 type SaveCore =
@@ -813,6 +819,19 @@ export const MIGRATIONS: Migration[] = [
   },
   {
     from: 30,
+    quiet: true,
+    note: 'events arrived: the system starts fresh, with no event open and no timed effect',
+    run: (j) =>
+      (j.events = j.events ?? {
+        nextCheck: 0,
+        lastFired: {},
+        lastAny: null,
+        open: null,
+        modifiers: [],
+      }),
+  },
+  {
+    from: 31,
     note: 'the game took a difficulty: every older game is Normal, and keeps its production chain',
     run: (j) => {
       j.mode = j.mode ?? 'normal';
@@ -861,6 +880,7 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   groundTerrain: true,
   wear: true,
   landmarks: true,
+  events: true,
 };
 /** The names a type declares, without the `string` and `number` of an index signature. */
 type DeclaredKey<T> = keyof {

@@ -233,6 +233,7 @@ describe('the migration registry', () => {
       [20, 'stores', list],
       [27, 'landmarks', block],
       [29, 'wear', block],
+      [30, 'events', block],
     ];
     for (let version = SAVE_MIN_VERSION; version < SAVE_VERSION; version++) {
       const j = migrate({ ...oldestSave(), version });
@@ -307,6 +308,7 @@ const DECLARED: Record<keyof Declared<SaveGame>, true> = {
   groundTerrain: true,
   wear: true,
   landmarks: true,
+  events: true,
   loadedFrom: true,
   migrationNotes: true,
 };
@@ -4836,18 +4838,18 @@ describe('v22 to v23', () => {
   });
 });
 
-describe('v30 to v31', () => {
+describe('v31 to v32', () => {
   it('makes an older game Normal, and keeps its production chain', () => {
-    const file = { ...oldestSave(), version: 30, supply: 'simple' } as SaveGame;
+    const file = { ...oldestSave(), version: 31, supply: 'simple' } as SaveGame;
     delete (file as Partial<SaveGame>).mode;
-    const j = runStep(30, file);
+    const j = runStep(31, file);
     expect(j.mode).toBe('normal');
     expect(j.supply).toBe('simple');
   });
 
   it('keeps a mode a file already holds', () => {
-    const file = { ...oldestSave(), version: 30, mode: 'hard' } as SaveGame;
-    expect(runStep(30, file).mode).toBe('hard');
+    const file = { ...oldestSave(), version: 31, mode: 'hard' } as SaveGame;
+    expect(runStep(31, file).mode).toBe('hard');
   });
 
   it('reaches a game of the oldest save, through the whole chain', () => {
@@ -5027,5 +5029,31 @@ describe('v29 to v30', () => {
     ];
     expect(convertOneTileRegular(worn).map((t) => t[6])).toEqual([0.3, 0.6, 0.9]);
     expect(liftLegacyTrack(worn).map((t) => t[6])).toEqual([0.3, 0.6, 0.9]);
+  });
+});
+
+describe('v30 to v31', () => {
+  it('adds only the events defaults', () => {
+    const file = { ...oldestSave(), version: 30 } as SaveGame;
+    const before = { ...file };
+    const j = runStep(30, file);
+    expect(j.events).toEqual({
+      nextCheck: 0,
+      lastFired: {},
+      lastAny: null,
+      open: null,
+      modifiers: [],
+    });
+    for (const k of Object.keys(before)) expect(j[k]).toBe((before as SaveGame)[k]);
+  });
+
+  it('keeps an events block a file already has', () => {
+    const events = { nextCheck: 3, lastFired: {}, lastAny: null, open: null, modifiers: [] };
+    const file = { ...oldestSave(), version: 30, events } as SaveGame;
+    expect(runStep(30, file).events).toBe(events);
+  });
+
+  it('knows the events key', () => {
+    expect(KNOWN_SAVE_KEYS.has('events')).toBe(true);
   });
 });
