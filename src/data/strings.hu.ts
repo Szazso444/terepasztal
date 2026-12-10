@@ -856,6 +856,7 @@ export const HU: Strings = {
       done: 'Teljesült a szerződés',
       offer: 'Új szerződésajánlat',
       goal: 'Elérted a korszak célját',
+      event: 'Események',
       arrived: 'Megérkezett a vonat',
     },
     severity: {
