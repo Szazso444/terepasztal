@@ -26,7 +26,7 @@ import type { Station } from '../sim/stations';
 import type { Tool } from './toolbar';
 import { STR } from '../strings';
 import { fmtCost, scaleCost } from '../sim/stores';
-import { buildingDef, type Building } from '../sim/buildings';
+import { buildingDef, standsInside, type Building } from '../sim/buildings';
 import { stationSpan, stationDef } from '../sim/stations';
 import type { Decor } from '../sim/build';
 import { decorDef, decorOffset } from '../sim/build';
@@ -73,15 +73,17 @@ const GROUND_POOL_SPARE = 16;
 type Tile = { x: number; y: number };
 
 /**
- * The tools the Drill stays on for: those that work inside, track with its signals and wire, and
- * Demolish, which back-fills. Any other tool puts it down.
+ * The tools the Drill stays on for: those that work inside, track with its signals and wire, the
+ * low works, and Demolish, which back-fills. Any other tool puts it down.
  */
 function worksInside(t: Tool) {
   return (
     t.kind === 'track' ||
     t.kind === 'supply' ||
     t.kind === 'remove' ||
-    (t.kind === 'decor' && onRails(t.defId))
+    (t.kind === 'decor' && onRails(t.defId)) ||
+    // a works low enough for a room inside (the author, 2026-12-09)
+    (t.kind === 'building' && standsInside(t.defId))
   );
 }
 

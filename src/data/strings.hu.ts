@@ -442,6 +442,8 @@ export const HU: Strings = {
     cutStraight: 'A bevágásba csak egyenes sín kerülhet',
     portalFront: 'Itt nyílik egy alagút: erre a csempére csak sín kerülhet',
     notDug: 'Odabent az egész elemnek kiásott föld kell',
+    tooTallInside: 'Túl magas ahhoz, hogy a hegy belsejében álljon',
+    roomLevel: 'A hegyben álló üzem egy szinten áll, rámpán nem',
     drillLine: 'A fúró keskeny nyomtávot, mellék-, fő- és törzsvonalat fektet',
     groundStays: 'Itt nem mozdul semmi',
     groundRefused: (tiles: number, reason: string) =>

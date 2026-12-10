@@ -563,6 +563,10 @@ const EN = {
     portalFront: 'A tunnel opens here: this tile takes rail only',
     /** with the Drill on: track or a signal on open ground, or a piece across a tunnel's mouth */
     notDug: 'Inside, the whole piece needs dug ground',
+    /** a works too tall for a room inside a mountain */
+    tooTallInside: 'Too tall to stand inside a mountain',
+    /** a works over two floors of a mountain, or on a ramp */
+    roomLevel: 'A works inside stands on one floor, off the ramps',
     /** Maglev or Hyperloop track tried with the Drill on */
     drillLine: 'The Drill lays Narrow Gauge, Branch, Main and Trunk Line',
     /** Raise or Lower over ground that stays where it is */
@@ -780,7 +784,7 @@ const EN = {
       'Digs rooms into a mountain on the floor chosen with [ and ], and turns every mountain to glass while it is on. Its Ramp mode digs a way between floors. Track tools then lay on dug tiles and in cuttings. Portals make themselves where a line comes out.',
     /** the Drill's cost line: the ghost over the map has the sum */
     drillCost: 'per tile',
-    /** the Drill's floor, shown 1 to 4 (`n` is the floor number, 1-based); [ and ] change it */
+    /** the Drill's floor, shown 0 to 3 as the refusals name it (`n` is 0-based, 0 at the ground's foot); [ and ] change it */
     drillFloor: (n: number) => `Floor ${n}`,
     drillFloorLower: 'Lower floor',
     drillFloorRaise: 'Raise floor',
