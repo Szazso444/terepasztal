@@ -1433,6 +1433,13 @@ export class BuildController {
   private digPath(a: Tile, t: Tile) {
     const b = this.roadEnd(t),
       setOff = this.dragAxis;
+    // Shift held: the whole room between the press and the cursor, row by row (#818)
+    if (this.input.keys.has('ShiftLeft') || this.input.keys.has('ShiftRight')) {
+      const room: Tile[] = [];
+      for (let y = Math.min(a.y, b.y); y <= Math.max(a.y, b.y); y++)
+        for (let x = Math.min(a.x, b.x); x <= Math.max(a.x, b.x); x++) room.push({ x, y });
+      return room;
+    }
     this.dragAxis ??= setOffAxis(a, b);
     if (this.input.wasPressed('KeyR') && setOff) this.dragAxis = setOff === 'x' ? 'y' : 'x';
     return elbowPath(

@@ -423,6 +423,17 @@ describe('the Drill', () => {
     for (let x = 19; x <= 29; x++) expect(h.builder.track.has(x, MID), `x ${x}`).toBe(true);
   });
 
+  it('Shift held, a drag digs the whole room between its corners', () => {
+    const h = harness();
+    h.b.setTool({ kind: 'drill' });
+    h.input.keys.add('ShiftLeft');
+    h.drag({ x: 23, y: MID - 1 }, { x: 25, y: MID + 1 });
+    h.input.keys.delete('ShiftLeft');
+    for (let y = MID - 1; y <= MID + 1; y++)
+      for (let x = 23; x <= 25; x++) expect(h.under.isDug(x, y), `${x},${y}`).toBe(true);
+    expect(h.under.portals()).toHaveLength(0);
+  });
+
   it('with the Drill off, track stays out of what is dug', () => {
     const h = harness();
     const { from, to } = row(18, 30);

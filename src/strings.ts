@@ -827,7 +827,7 @@ const EN = {
       reclass: 'Click: one piece · Drag: along the line',
       ground: 'Click: one tile · Drag: along a line',
       /** the whole of a Drill drag is dug at once, when the button comes up */
-      dig: 'Drag: dig a line, with one turn',
+      dig: 'Drag: dig a line, with one turn · Shift+drag: dig a whole room',
       click: 'Click: place',
       paint: 'Drag: paint',
       turn: 'R: turn',
