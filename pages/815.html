@@ -1,0 +1,70 @@
+<title>Események élesben</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column like a dispatcher's day sheet; questions first, then what moved. */
+:root {
+  --bg: #f6f7f4; --panel: #ffffff; --fg: #1d2420; --muted: #5d6963; --line: #d9ded8;
+  --signal: #1f6f4a; --signal-soft: #e3f0e8; --ask: #a35a00; --ask-soft: #fbefdc;
+  --display: "Space Grotesk", "Segoe UI", sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body);
+  padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+h1 { font: 600 1.9rem/1.15 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 1.15rem/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
+.stamp { font: 500 0.8rem var(--mono); color: var(--muted); letter-spacing: 0.02em; }
+.lead { margin: 0; color: var(--muted); }
+section { display: flex; flex-direction: column; }
+ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 6px; }
+p { margin: 0; }
+a { color: var(--signal); }
+.ask { background: var(--ask-soft); border-left: 3px solid var(--ask); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.ask + .ask { margin-top: 10px; }
+.ask .pick { color: var(--muted); font-size: 0.92rem; }
+.big { background: var(--panel); border: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.big + .big { margin-top: 10px; }
+.pr { font: 500 0.85rem var(--mono); white-space: nowrap; }
+.empty { color: var(--muted); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.shots img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.shots figcaption { font-size: 0.85rem; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
+</style>
+<main>
+<header>
+  <span class="stamp">#815 · #814 · #816 · 2026-12-10</span>
+  <h1>Az események bekapcsolnak</h1>
+  <p class="lead">Eddig az eseményrendszer kész volt, de semmi nem indította el. Ez a három pull request elindítja, elmenti és teszteli.</p>
+</header>
+<section>
+  <h2>Mi változik a játékosnak</h2>
+  <ul>
+    <li>Játék közben óránként egyszer a játék megnézi, jön-e esemény (a Game tuning két csúszkája szabja: be/ki és gyakoriság).</li>
+    <li>Ha jön: felugrik az eseményablak a választásokkal, és a játék megáll. Választás után az ablak bezárul, a sebesség visszaáll arra, ami előtte volt (ha közben nem állítottad át).</li>
+    <li>Ha nincs pénzed a választásra, az ablak nyitva marad.</li>
+    <li>Ha az Értesítésekben az események felugró ablakát kikapcsoltad: nincs ablak és megállás, az esemény magától az ingyenes választással zárul.</li>
+    <li>Az első két és fél játéknapban nem jön esemény, utána naponta átlag 0,4 (alapbeállításon).</li>
+    <li>A szerkesztőben nincs esemény. Kikapcsolt eseményekkel semmi nem változik.</li>
+    <li>Mentés: a nyitott esemény és a futó hatások (pl. lassabb vonatok egy napig) megmaradnak; betöltés után az ablak újra feljön. Mentésformátum v31.</li>
+  </ul>
+</section>
+<section>
+  <h2>Amit eldöntöttem</h2>
+  <div class="big"><p>Az esemény nyitásakor nincs külön értesítés-felugró, csak az eseményablak (különben két ablak jönne egymásra). A választás eredménye toastként jelenik meg, ha az esemény-toast be van kapcsolva.</p></div>
+  <div class="big"><p>Mentésszám: az események kapják a v31-et; a nehézségi módok (#787) a te gate-címkédre várnak, ezért ott v32 lesz, ha ez előbb kerül be.</p></div>
+</section>
+<section>
+  <h2>A te kérdéseid</h2>
+  <p class="empty">Új kérdés nincs; az esemény-spec kilenc kérdése (a 772-es oldalon) továbbra is nyitott, addig a spec ajánlásai szerint megy.</p>
+</section>
+</main>
