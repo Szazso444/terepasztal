@@ -165,6 +165,19 @@ function modifierOf(e: EventEffect, t: EventTargets, now: number): Modifier | nu
   };
 }
 
+/** What the save holds of the system: ids and numbers only. `rng` absent keeps the seeded stream. */
+export interface EventsJSON {
+  rng?: number;
+  nextCheck: number;
+  lastFired: Record<string, number>;
+  lastAny: number | null;
+  open: OpenEvent | null;
+  modifiers: Modifier[];
+}
+
+const MODIFIER_KINDS: readonly string[] = ['townPassengers', 'stationRate', 'trainSpeed'];
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
 export class EventSystem {
   rng: Rng;
   /** game day of the next hourly check */
@@ -282,6 +295,51 @@ export class EventSystem {
       case 'note':
         break;
     }
+  }
+
+  toJSON(): EventsJSON {
+    return {
+      rng: this.rng.state,
+      nextCheck: this.nextEventCheck,
+      lastFired: { ...this.lastFired },
+      lastAny: this.lastAny,
+      open: this.open ? { id: this.open.id, targets: { ...this.open.targets } } : null,
+      modifiers: this.modifiers.map((m) => ({ ...m })),
+    };
+  }
+
+  /**
+   * Restore from a save. An event id this build does not know is dropped (an open one closes, a
+   * `lastFired` entry goes); a malformed field keeps its fresh value.
+   */
+  load(j: Partial<EventsJSON> | undefined | null) {
+    if (!j || typeof j !== 'object') return;
+    const known = new Set(this.cfg.events.map((d) => d.id));
+    if (finite(j.rng)) this.rng.state = j.rng;
+    if (finite(j.nextCheck)) this.nextEventCheck = j.nextCheck;
+    this.lastFired = {};
+    if (j.lastFired && typeof j.lastFired === 'object')
+      for (const [id, d] of Object.entries(j.lastFired))
+        if (known.has(id) && finite(d)) this.lastFired[id] = d;
+    this.lastAny = finite(j.lastAny) ? j.lastAny : null;
+    this.open = null;
+    const o = j.open;
+    if (o && typeof o.id === 'string' && known.has(o.id)) {
+      const targets: EventTargets = {};
+      const t = (o.targets ?? {}) as Record<string, unknown>;
+      for (const k of ['town', 'contract', 'station'] as const) if (finite(t[k])) targets[k] = t[k];
+      this.open = { id: o.id, targets };
+    }
+    this.modifiers = [];
+    for (const m of Array.isArray(j.modifiers) ? j.modifiers : [])
+      if (
+        m &&
+        MODIFIER_KINDS.includes(m.kind) &&
+        finite(m.target) &&
+        finite(m.mul) &&
+        finite(m.until)
+      )
+        this.modifiers.push({ kind: m.kind, target: m.target, mul: m.mul, until: m.until });
   }
 
   /** Drop modifiers that have ended. */

@@ -317,3 +317,51 @@ describe('the rules', () => {
     }
   });
 });
+
+describe('save round trip', () => {
+  const ids = cfg.events.map((d) => d.id);
+  function busy() {
+    const a = new EventSystem(42);
+    a.rng.next();
+    a.nextEventCheck = 7.5;
+    a.lastFired = { [ids[0]]: 3 };
+    a.lastAny = 3;
+    a.open = { id: ids[0], targets: { town: 11, contract: 2 } };
+    a.modifiers = [
+      { kind: 'trainSpeed', target: 0, mul: 1.2, until: 9 },
+      { kind: 'stationRate', target: 21, mul: 0.8, until: 8 },
+    ];
+    return a;
+  }
+
+  it('keeps the clock, open event, modifiers and the next draws', () => {
+    const a = busy();
+    const b = new EventSystem(1);
+    b.load(JSON.parse(JSON.stringify(a.toJSON())));
+    expect(b.nextEventCheck).toBe(a.nextEventCheck);
+    expect(b.lastFired).toEqual(a.lastFired);
+    expect(b.lastAny).toBe(a.lastAny);
+    expect(b.open).toEqual(a.open);
+    expect(b.modifiers).toEqual(a.modifiers);
+    for (let i = 0; i < 5; i++) expect(b.rng.next()).toBe(a.rng.next());
+  });
+
+  it('drops an unknown event id instead of failing', () => {
+    const j = busy().toJSON();
+    j.open = { id: 'no_such_event', targets: {} };
+    j.lastFired = { no_such_event: 1, [ids[0]]: 2 };
+    const b = new EventSystem(1);
+    b.load(j);
+    expect(b.open).toBeNull();
+    expect(b.lastFired).toEqual({ [ids[0]]: 2 });
+  });
+
+  it('a load of the defaults leaves the system as freshly made', () => {
+    const fresh = new EventSystem(5);
+    const b = new EventSystem(5);
+    b.load({ nextCheck: 0, lastFired: {}, lastAny: null, open: null, modifiers: [] });
+    expect(b.toJSON()).toEqual(fresh.toJSON());
+    b.load(undefined);
+    expect(b.toJSON()).toEqual(fresh.toJSON());
+  });
+});
