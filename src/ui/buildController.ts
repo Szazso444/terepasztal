@@ -26,6 +26,7 @@ import type { Station } from '../sim/stations';
 import type { Tool } from './toolbar';
 import { STR } from '../strings';
 import { fmtCost, scaleCost } from '../sim/stores';
+import type { Cost } from '../data/content';
 import { buildingDef, type Building } from '../sim/buildings';
 import { stationSpan, stationDef } from '../sim/stations';
 import type { Decor } from '../sim/build';
@@ -116,6 +117,15 @@ export interface Placement {
 }
 
 /** Interactive placement: ghost previews, rotation, drag-laying, removal, selection. */
+/** A line's price as the player reads it: the dig in money first, then the materials. */
+function lineCost(cost: Cost): string {
+  const { money = 0, ...rest } = cost;
+  if (money <= 0) return fmtCost(rest);
+  return Object.values(rest).some((v) => v > 0)
+    ? `${fmtMoney(money)}, ${fmtCost(rest)}`
+    : fmtMoney(money);
+}
+
 export class BuildController {
   tool: Tool = { kind: 'none' };
   rot = 0;
@@ -674,10 +684,19 @@ export class BuildController {
         return true;
       }
     } else if (this.routeStart && !again) this.endRoute();
-    const check = plan.ok ? this.builder.checkLine(pieces) : null;
+    // with the Drill on a line digs its own way: cover is dug, the foot is cut, open ground is left
+    const check = !plan.ok
+      ? null
+      : this.drilling
+        ? this.builder.checkDrillLine(pieces, this.drillFloor)
+        : this.builder.checkLine(pieces);
     if (released) {
       this.endLineDrag();
-      if (check?.ok) this.act(() => this.builder.placeLine(pieces));
+      if (check?.ok && this.drilling) {
+        let done = 'none';
+        this.act(() => (done = this.builder.placeDrillLine(pieces, this.drillFloor)) !== 'none');
+        if (done === 'noRail') this.status(STR.build.routeTunnelFailed);
+      } else if (check?.ok) this.act(() => this.builder.placeLine(pieces));
       else
         this.status(
           check ? (check.reason ?? '') : STR.build.lineRefused[plan.ok ? 'empty' : plan.reason],
@@ -738,11 +757,11 @@ export class BuildController {
         straights,
         reason: check.ok ? undefined : check.reason,
       };
-    if (pieces.length > 1) this.note(check.ok ? fmtCost(check.cost) : check.reason, !check.ok);
+    if (pieces.length > 1) this.note(check.ok ? lineCost(check.cost) : check.reason, !check.ok);
     const what = `${STR.build.runPieces(straights, pieceName('straight'))}${curves ? ` ${STR.build.runCurves(curves)}` : ''}`;
     this.status(
       [
-        STR.build.lineTotal(what, fmtCost(check.cost)),
+        STR.build.lineTotal(what, lineCost(check.cost)),
         check.ok ? '' : (check.reason ?? ''),
         STR.build.lineEscape,
       ]

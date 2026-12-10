@@ -209,6 +209,13 @@ export interface LineStep extends PlacementCheck {
   skip?: boolean;
 }
 
+/** The tiles of a line the Drill may have to open for it: those of its straights, in order. */
+function drillTiles(pieces: readonly LinePiece[]): { x: number; y: number }[] {
+  return pieces
+    .filter((p) => p.kind === 'track' && p.item.kind === 'straight')
+    .map((p) => ({ x: p.x, y: p.y }));
+}
+
 /**
  * A line's verdict. `cost` is the total of every piece that would be laid; `reason` is the first
  * refusal: the first refused piece's own, or else the stock falling short of the total.
@@ -1023,7 +1030,10 @@ export class Builder {
       dug = tiles.filter((t) => under.isDug(t.x, t.y)).length;
     if (!this.insideMode) return dug ? STR.build.overTunnel : null;
     if (dug === tiles.length) return null;
-    const outside = tiles.every((t) => under.isCut(t.x, t.y) || under.fronted(t.x, t.y));
+    // open ground has nothing over it to dig: a line laid with the Drill on runs out onto it
+    const outside = tiles.every(
+      (t) => under.isCut(t.x, t.y) || under.fronted(t.x, t.y) || levelAt(this.map, t.x, t.y) === 0,
+    );
     return !dug && outside ? null : STR.build.notDug;
   }
   /** The level rail stands at on (x, y): the bed on a dug or cut tile, else the ground. */
@@ -1372,6 +1382,78 @@ export class Builder {
   routeBridge(x: number, y: number): string | null {
     for (const id of ROUTE_BRIDGES) if (this.buildingRules(x, y, id).ok) return id;
     return null;
+  }
+  /**
+   * A line laid with the Drill on (the author, 2026-12-10: one drag, not three steps): its
+   * straights dig what they need on `floor`, as the Drill's own drag over their tiles would
+   * (`checkDig`: cover is dug, the foot is cut, open ground is left), and the rail goes on all of
+   * it. A tile the dig will write takes its straight at the list price, unjudged until it is dug;
+   * every other piece is judged as `checkLine` judges it, so a curve still needs a room that is
+   * dug. `dig` is the Drill's plan, or null when the line needs none.
+   */
+  checkDrillLine(pieces: readonly LinePiece[], floor = 0): LineCheck & { dig: DigPlan | null } {
+    const tiles = drillTiles(pieces);
+    const plan = tiles.length ? this.checkDig(tiles, floor) : null;
+    if (!plan || (plan.ok && !plan.dig.length && !plan.cut.length))
+      return { ...this.checkLine(pieces), dig: null };
+    if (!plan.ok) {
+      const bad = new Set(plan.refused.map((t) => this.key(t.x, t.y)));
+      const steps = pieces.map((p): LineStep => {
+        const ok = !bad.has(this.key(p.x, p.y));
+        return ok ? { ok, cost: {} } : { ok, cost: {}, reason: plan.reason };
+      });
+      const at = steps.findIndex((s) => !s.ok);
+      return {
+        ok: false,
+        cost: plan.cost,
+        reason: plan.reason,
+        steps,
+        dig: plan,
+        ...(at < 0 ? {} : { at }),
+      };
+    }
+    const written = new Set([...plan.dig, ...plan.cut].map((t) => this.key(t.x, t.y)));
+    const probe = this.probe();
+    const steps: LineStep[] = [];
+    const rail: Cost = {};
+    let at: number | undefined;
+    for (const p of pieces) {
+      let step: LineStep;
+      if (p.kind === 'track' && p.item.kind === 'straight' && written.has(this.key(p.x, p.y)))
+        step = drillLine(p.item)
+          ? {
+              ok: true,
+              cost: this.priced(pieceCost('straight', p.item.cls), this.terrainMul(p.x, p.y)),
+            }
+          : { ok: false, cost: {}, reason: STR.build.drillLine };
+      else {
+        step = probe.judge(p);
+        if (step.ok && !step.skip) probe.lay(p);
+      }
+      steps.push(step);
+      if (!step.ok) at ??= steps.length - 1;
+      if (!step.ok || step.skip) continue;
+      for (const [k, v] of Object.entries(step.cost)) rail[k] = (rail[k] ?? 0) + v;
+    }
+    const cost: Cost = { ...plan.cost };
+    for (const [k, v] of Object.entries(rail)) cost[k] = (cost[k] ?? 0) + v;
+    if (at !== undefined)
+      return { ok: false, cost, reason: steps[at].reason, at, steps, dig: plan };
+    const first = pieces[0] ?? { x: 0, y: 0 };
+    const paid = this.affordable(rail, first.x, first.y);
+    return { ...paid, cost, steps, dig: plan };
+  }
+  /**
+   * Lay a line with the Drill on: dig what `checkDrillLine` planned, then lay the whole line.
+   * 'none' when nothing was done; 'noRail' when the way was dug and the rail refused after all,
+   * which leaves the tunnel standing for the Track tool.
+   */
+  placeDrillLine(pieces: readonly LinePiece[], floor = 0): 'laid' | 'none' | 'noRail' {
+    const c = this.checkDrillLine(pieces, floor);
+    if (!c.ok) return 'none';
+    if (!c.dig) return this.placeLine(pieces) ? 'laid' : 'none';
+    if (!this.dig(drillTiles(pieces), floor)) return 'none';
+    return this.placeLine(pieces) ? 'laid' : 'noRail';
   }
   /** Lay every piece of a line and pay its total, or, when `checkLine` refuses it, nothing. */
   placeLine(pieces: readonly LinePiece[]): boolean {
