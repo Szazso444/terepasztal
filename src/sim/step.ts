@@ -276,6 +276,9 @@ export class SimStep {
     if (play && this.hooks.eventHour) {
       // drift-free: the next hour is counted from the last one, so a long step owes every hour in it
       const hour = daySeconds() / 24;
+      // a game loaded or started late is not owed every hour since day 0: a clock a day or more
+      // behind starts over from now, firing once
+      if (clock.time - this.nextEventCheck >= daySeconds()) this.nextEventCheck = clock.time;
       while (clock.time >= this.nextEventCheck) {
         this.nextEventCheck += hour;
         this.hooks.eventHour();

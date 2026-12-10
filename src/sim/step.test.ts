@@ -1656,6 +1656,15 @@ describe('SimStep: events hooks', () => {
     expect(hours(3, span, 'play')).toBe(a);
   });
 
+  it('a game far into its days fires once, not once for every hour since day 0', () => {
+    const w = grass();
+    w.clock.time = daySeconds() * 40;
+    let n = 0;
+    const step = new SimStep(w, { eventHour: () => n++ });
+    const ctx: StepContext = { mode: 'play', weather: false };
+    w.clock.run((gdt) => step.run(gdt, ctx));
+    expect(n).toBe(1);
+  });
   it('never fires in the editor', () => {
     expect(hours(1, daySeconds() * 0.25, 'editor')).toBe(0);
   });
