@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-10 (cloud run, ended ~15:00 UTC).
+Last updated: 2026-12-10 (cloud run, ended ~15:40 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-10 13:32 UTC
+none
 
 ## Links
 
@@ -71,9 +71,9 @@ cloud run, started 2026-12-10 13:32 UTC
   a render. Pages `797.html`, `799.html` written.
   **Events started** (two days after asking, no answer; choices = the spec's recommendations). **Merged #806** (part 1:
   `EventSystem`, rules `eventsOn`/`eventRateMul`, `events.json`, content editor tab; issue #800 closed) and **#807**
-  (part 2: `event` alert type; #801 closed). Open: **#809** (part 4: step hooks `eventHour`, `trainSpeedMul`,
-  `stationOutputMul`; #808) and **#811** (part 5: texts, `eventView`, `EventPopup`; #810, `scope:cross`). Nothing is
-  wired yet; only the Events row in Notifications and the Events tab in the content editor show.
+  (part 2: `event` alert type; #801 closed), **#809** (part 4: step hooks `eventHour`, `trainSpeedMul`,
+  `stationOutputMul`; #808 closed) and **#811** (part 5: texts, `eventView`, `EventPopup`; #810 closed). Develop CI green
+  on `f0bf0cf`. Nothing is wired yet; only the Events row in Notifications and the Events tab in the content editor show.
   Next: part 3 (save) waits on #787's save v31 (events take **v32**), then part 7 (Engine wiring in `game.ts`, needs a
   render: the pop-up, the pause) and part 6 (Verification). QA nit for part 7: an open event never expires, so wire
   the mute path (`freeChoice`) or nothing else fires.
@@ -245,7 +245,7 @@ requests).
 
 ## Unfinished themes
 
-- Events: parts 1 and 2 merged 12-10 (#806, #807); 4 and 5 open (#809, #811); 3, 6, 7 to do.
+- Events: parts 1, 2, 4, 5 merged 12-10 (#806, #807, #809, #811); 3 (save, after #787), 7 (wiring, render), 6 to do.
 - Tunnels: step 1 and step 2a merged, the glass per floor (#766) and trains per floor (#773) included (2026-12-08). 2b spike merged (#794): parked behind a direction question. Next: ores and mines.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
