@@ -1061,6 +1061,7 @@ const EN = {
       done: 'Contract completed',
       offer: 'New contract offered',
       goal: 'Age goal reached',
+      event: 'Events',
       arrived: 'Train arrived',
     },
     severity: {
