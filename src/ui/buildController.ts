@@ -675,6 +675,9 @@ export class BuildController {
         if (route?.check.ok) {
           let done = 'none';
           this.act(() => (done = layRoute(this.builder, route)) !== 'none');
+          // as after a dragged line: the tool turns to the way the route ends
+          const [p, q] = route.path.slice(-2);
+          if (done !== 'none' && p && q) this.rot = p.x !== q.x ? 1 : 0;
           if (done === 'noRail') this.status(STR.build.routeTunnelFailed);
         } else this.status(route ? (route.check.reason ?? '') : STR.build.routeNone);
         return true;
