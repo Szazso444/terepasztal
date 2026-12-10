@@ -1031,6 +1031,79 @@ const EN = {
     depot: 'Depot',
     depotHint: 'Open the depot to send a maintenance wagon',
   },
+  events: {
+    /** the pop-up's own title */
+    title: 'Event',
+    notEnoughMoney: (cost: string) => `Not enough money: it costs ${cost}`,
+    /** the toast after a choice: the event, then what the player chose */
+    chosen: (title: string, label: string) => `${title}: ${label}`,
+    outcome: {
+      nothing: 'Nothing changes',
+      join: ', ',
+      pay: (amount: string) => `Pay ${amount}`,
+      gain: (amount: string) => `Gain ${amount}`,
+      trains: (mul: string, span: string) => `Trains x${mul} ${span}`,
+      town: (mul: string, span: string) => `That town's stations x${mul} ${span}`,
+      station: (mul: string, span: string) => `That station x${mul} ${span}`,
+      contractPay: (pct: string) => `Contract pay ${pct}%`,
+      deadline: (days: string, n: number) => `Deadline ${days} ${n === 1 ? 'day' : 'days'}`,
+      bonusOffer: (pct: string) => `A bonus offer paying ${pct}% more`,
+      /** the length of a timed effect, as it follows its factor */
+      span: (days: string, n: number) => `for ${days} ${n === 1 ? 'day' : 'days'}`,
+    },
+    byId: {
+      festival: {
+        title: 'Town fair',
+        situation: 'A town fair is coming, and the folk would like more trains this week.',
+        choices: { extra: 'Extra service', skip: 'Business as usual' },
+      },
+      storm_line: {
+        title: 'Storm on the line',
+        situation: 'A storm is sweeping the line. The dispatcher asks whether to run on.',
+        choices: { slow: 'Slow down', run: 'Run on' },
+      },
+      rush_order: {
+        title: 'Rush order',
+        situation: 'A customer wants a delivery sooner, and will pay for it.',
+        choices: { rush: 'Rush it', standard: 'Standard terms' },
+      },
+      halt_request: {
+        title: 'Halt request',
+        situation: 'A town asks for a special halt for a commuter service.',
+        choices: { special: 'Run a special', decline: 'Decline' },
+      },
+      fog_morning: {
+        title: 'Foggy morning',
+        situation: 'Thick fog lies on the line. The signals are hard to read.',
+        choices: { wait: 'Wait it out', press: 'Press on' },
+      },
+      farmers_market: {
+        title: 'Farmers market',
+        situation: 'Local growers offer extra freight if the station works a longer shift.',
+        choices: { shift: 'Extra shift', decline: 'Decline' },
+      },
+      late_contract: {
+        title: 'Late delivery',
+        situation: 'A customer asks for more time on a delivery, for a smaller fee.',
+        choices: { grant: 'Grant it', hold: 'Hold the date' },
+      },
+      inspector: {
+        title: 'The inspector',
+        situation: 'A routine inspection offers a fast sign-off for a fee, or a slow free one.',
+        choices: { fast: 'Fast sign-off', wait: 'Wait' },
+      },
+      scrap_buyer: {
+        title: 'Scrap dealer',
+        situation: 'A dealer offers cash for the old scrap lying about the depot.',
+        choices: { sell: 'Sell', keep: 'Keep it' },
+      },
+      snow_day: {
+        title: 'Snow day',
+        situation: 'A snowy week. The town wants the line kept open late.',
+        choices: { run: 'Keep running', close: 'Close early' },
+      },
+    },
+  },
   alerts: {
     title: 'Notifications',
     open: 'Open',
