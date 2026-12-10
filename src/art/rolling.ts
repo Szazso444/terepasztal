@@ -10,7 +10,6 @@ import { drawPrism, drawCylinder } from './iso3d';
 import {
   DRAWN_FACINGS,
   DRAWN_WIDTH,
-  SIZE_LEN,
   facingAngle,
   vehicleSpec,
   type BogieKind,
@@ -946,7 +945,7 @@ export function hopperFootprint(L: number) {
  */
 export function heapFootprint(narrow: boolean, s = 1) {
   if (!narrow) return { len: 0.76 * s, wid: 0.2 };
-  const body = hopperFootprint(SIZE_LEN.tiny);
+  const body = hopperFootprint(vehicleSpec({ size: 'tiny' }).L);
   return { len: body.len * 0.55, wid: body.wid * 0.5 };
 }
 
