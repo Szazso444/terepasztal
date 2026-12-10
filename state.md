@@ -1,6 +1,6 @@
 # Supervisor state
 
-Last updated: 2026-12-09 (cloud run, ended ~22:35 UTC).
+Last updated: 2026-12-10 (cloud run, ended ~15:00 UTC).
 
 ## Lock
 
@@ -63,12 +63,23 @@ cloud run, started 2026-12-10 13:32 UTC
 
 ## In progress
 
-- **Cloud run 12-09 evening:** merged **#794** (tunnels 2b spike report, `docs/superpowers/specs/2026-12-09-tunnels-2b-spike.md`:
-  873 sites, 514 need a floor, about 30 files and 8 pull requests; recommends shipping 2a alone) and **#795** (train
-  panel's "No power" names the Power Plant, English and Hungarian). Fixed after the local run's render findings:
-  **#791** (`86cfa36`, the narrow heap sized from the tub body: 55% x 50%, lower mound) and **#781** (`bfa7be7`,
-  status clears over panels and after a two-click route; develop merged in). Merged develop into **#664**
-  (`cc5f8b7`, clean; diff is only its `game.ts`). All three wait on a render check.
+- **Cloud run 12-10:** new pull requests from the author's sessions (12-09/10 playtest): **#797** (route digs its own
+  tunnel, price at the cursor; retargeted to develop, `scope:cross`; QA found a money bug: digs were checked one by one
+  against the purse; fixed `a8cbcb6` with two tests, develop merged in, green), **#799** (Drill floors from 0, low works
+  in dug rooms; `scope:cross`; QA approve, one low finding commented), **#803** (Rocket 0.75 tile; `scope:cross`),
+  **#805** (train panel names its mode; `scope:cross`, green; adds a panel block, so left for a render). All four wait on
+  a render. Pages `797.html`, `799.html` written.
+  **Events started** (two days after asking, no answer; choices = the spec's recommendations). **Merged #806** (part 1:
+  `EventSystem`, rules `eventsOn`/`eventRateMul`, `events.json`, content editor tab; issue #800 closed) and **#807**
+  (part 2: `event` alert type; #801 closed). Open: **#809** (part 4: step hooks `eventHour`, `trainSpeedMul`,
+  `stationOutputMul`; #808) and **#811** (part 5: texts, `eventView`, `EventPopup`; #810, `scope:cross`). Nothing is
+  wired yet; only the Events row in Notifications and the Events tab in the content editor show.
+  Next: part 3 (save) waits on #787's save v31 (events take **v32**), then part 7 (Engine wiring in `game.ts`, needs a
+  render: the pop-up, the pause) and part 6 (Verification). QA nit for part 7: an open event never expires, so wire
+  the mute path (`freeChoice`) or nothing else fires.
+  Merged #664's branch into #665 (`518f8ec`, clean, 2 lines of `game.ts`), ready for its render after #664.
+- **Merging from the cloud:** a cancelled `scope` run on the head blocks the merge ("Required status check scope is
+  expected") even beside a green one; removing and re-adding `scope:cross` re-runs it and clears the block.
 - **Local run 12-09:** published pages 778, 781, 782, 787 (links below; first lines of #791, #781, #784, #788, #790, #787 point to them). Render-checked with the serverless driver (two Sonnet agents, scripts `s/r11-*`, `s/r12-*`): **merged #784, #788, #790, #663, #606**; closed #783, #785, #789, #604. Retargeted #664 to develop (the next of the bridge stack; merge develop into it and render-check, then go up one at a time). **#791 FAIL**: the narrow tub heap no longer floats but is far bigger than the tub and hides it (comment on the PR). **#781 half**: Maintenance label good; the "+1 crossing" status line stays when the pointer moves onto UI panels and after a two-click route (comment on the PR). Not confirmed for #790: a route avoiding existing track (the test route crossed one with an automatic crossing). #663 was checked with spans raised by hand; the deck rail stays at ground level until the stack above. #606: a maglev set with no grid power never leaves the depot (direction question).
 - **Cloud run 12-09:** six pull requests from an overnight session (the author's 12-08 playtest, issues #782,
   #783, #785, #789, and #306) were waiting: #784, #786, #787, #788, #790. Added `scope:cross` to #786, #787,
@@ -145,8 +156,8 @@ requests).
 
   **Published 2026-12-09:** `pages/778.html` (#791) https://claude.ai/artifact/UcCPukLc6nSpofZV6PfTSV · `pages/781.html` https://claude.ai/artifact/SMdXHDcGvn8hq8beRJ95qg · `pages/782.html` (#784, #786, #788, #790) https://claude.ai/artifact/6fvLPiUcF1i9GmYPop22z7 · `pages/787.html` https://claude.ai/artifact/7usBfiLPkfeeqU6kkb2HsG.
 
-- Pages waiting to be published: none.
-- **Render checks (use the serverless driver):** #791 (`86cfa36`) and #781 (`bfa7be7`) after their 12-09 evening fixes; #664 (develop merged in, `cc5f8b7`); #787 (the picker, after its gate label); the bridge stack from #664 up, one at a time, develop merged in first.
+- Pages waiting to be published: `pages/797.html` (#797), `pages/799.html` (#799). #806/#807 link the events page 772.
+- **Render checks (use the serverless driver):** #797 (route tunnel, cursor note, tints), #799 (works in dug rooms, floor 0 label), #803 (Rocket size), #805 (train panel mode lines); #791 (`86cfa36`) and #781 (`bfa7be7`) after their 12-09 evening fixes; #664 (develop merged in, `cc5f8b7`); #787 (the picker, after its gate label); the bridge stack from #664 up, one at a time, develop merged in first.
   with develop on 12-08 evening; the bridge branches above #663 still need develop merged in, one at a time).
 - **#559's measurement:** run the S3 scene (`tools/perf/`) on the GPU and post max/p99
   `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
@@ -167,6 +178,8 @@ requests).
 
 ## Direction questions
 
+- (12-10 cloud) Works inside a dug room (#799): which works count as low (kiln, grinder, substation, colliery, wire mill).
+  Chosen: those five, as the pull request has them. Events: started with the spec's recommendations, no answer since 12-08.
 - (12-09 cloud) Tunnels 2b (floors crossing over one tile): the spike (#794) sizes it at about 30 files and 8 pull
   requests. Chosen: ship 2a alone, no 2b work until the author asks for it.
 - (12-09, asked in the summary) Maglev with no grid power: the set shows "No power" and never leaves the depot. Chosen: keep; idea: the panel says a power plant is needed.
@@ -195,6 +208,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-10: events begin (#806, #807): the event system, its two tuning rules (Game tuning shows them) and the ten events as data; nothing fires until the wiring lands. An Events row in Notifications and an Events tab in the content editor. No save change.
 - (Everything up to 2026-12-09 local run was in the 12-09 summary: #784, #788, #790, #663, #606, #786.)
 - 2026-12-09: a game starts stopped and on nine chunks (#786); Diesel's land goal is 17 owned chunks. No save change.
 - (Everything up to 2026-12-08 evening was in the 12-08 summary: track wear and maintenance trains
@@ -227,6 +241,7 @@ requests).
 
 ## Unfinished themes
 
+- Events: parts 1 and 2 merged 12-10 (#806, #807); 4 and 5 open (#809, #811); 3, 6, 7 to do.
 - Tunnels: step 1 and step 2a merged, the glass per floor (#766) and trains per floor (#773) included (2026-12-08). 2b spike merged (#794): parked behind a direction question. Next: ores and mines.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
@@ -243,7 +258,7 @@ requests).
 - Map view (TÃƒÂ©rkÃƒÂ©p): design approved, spec on the local branch `rendering/terkep-spec`.
 - UI redesign: open #629 gate label, Codex assets.
 - Loco sprites: 7 locos pending; the downloaded 3D models have leftovers.
-- Events: design spec #774 (12-08), questions on its page. Ideas with no spec yet: maintenance trains beyond #693.
+- Events: building since 12-10 (see above). Ideas with no spec yet: maintenance trains beyond #693.
 
 ## Author's decisions
 
