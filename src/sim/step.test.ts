@@ -520,7 +520,7 @@ function biomeFactor(w: SimWorld, s: Station) {
 interface Staged {
   w: SimWorld;
   ctx: StepContext;
-  hooks: Required<StepHooks>;
+  hooks: Required<Pick<StepHooks, 'refreshCity' | 'season'>>;
   /** what the hooks saw: `city <time>`, `season <name> <time>` */
   log: string[];
   /** the lastDay a step starts the run with */
@@ -611,7 +611,7 @@ function stage(s: Scene): Staged {
       st.productionMul = productionMul(st.def.id, now) * biomeFactor(w, st);
   };
   applySeason(true);
-  const hooks: Required<StepHooks> = {
+  const hooks: Required<Pick<StepHooks, 'refreshCity' | 'season'>> = {
     refreshCity: () => log.push(`city ${w.clock.time}`),
     season: () => applySeason(),
   };
@@ -1507,7 +1507,7 @@ function seedRun(c: SeedCase, varied: boolean) {
   const { train } = build(w);
   const log: string[] = [];
   let season: Season | null = null;
-  const hooks: Required<StepHooks> = {
+  const hooks: Required<Pick<StepHooks, 'refreshCity' | 'season'>> = {
     refreshCity: () => log.push(`city ${w.clock.time}`),
     season: () => {
       const now = c.weather ? seasonOf(w.clock.day) : 'spring';
@@ -1632,5 +1632,77 @@ describe('ageSnapshot population of real houses', () => {
     expect(residents).toBeGreaterThan(0);
     expect(ageSnapshot(w).population).toBe(residents);
     expect(ageSnapshot(w).population).toBe(w.houses.residentsTotal());
+  });
+});
+
+describe('SimStep: events hooks', () => {
+  /** Hours the hook fired over `seconds` of game time at `speed`x, in the given mode. */
+  function hours(speed: number, seconds: number, mode: 'play' | 'editor') {
+    const w = grass();
+    w.clock.speedIndex = speed === 3 ? 3 : 1;
+    let n = 0;
+    const step = new SimStep(w, { eventHour: () => n++ });
+    const ctx: StepContext = { mode, weather: false };
+    while (w.clock.time < seconds - 1e-9) w.clock.run((gdt) => step.run(gdt, ctx));
+    return n;
+  }
+
+  it('fires once per in-game hour, the same count at 1x and 3x', () => {
+    const span = daySeconds() * 0.5;
+    const hour = daySeconds() / 24;
+    const a = hours(1, span, 'play');
+    expect(a).toBeGreaterThanOrEqual(Math.floor(span / hour));
+    expect(a).toBeLessThanOrEqual(Math.floor(span / hour) + 1);
+    expect(hours(3, span, 'play')).toBe(a);
+  });
+
+  it('never fires in the editor', () => {
+    expect(hours(1, daySeconds() * 0.25, 'editor')).toBe(0);
+  });
+
+  it('scales train speed by the factor and returns to the weather alone at 1', () => {
+    const w = grass();
+    let f = 0.85;
+    const tick = vi.spyOn(w.fleet, 'tick');
+    const step = new SimStep(w, { trainSpeedMul: () => f });
+    const ctx = context(w, false);
+    run(w, step, ctx, 1);
+    f = 1;
+    run(w, step, ctx, 1);
+    expect(tick.mock.calls[0][2]).toBeCloseTo(0.85, 12);
+    expect(tick.mock.calls[1][2]).toBe(1);
+  });
+
+  it('moves a train less far at 0.85 than at 1', () => {
+    const dist = (f: number) => {
+      const w = grass();
+      const quarry = station(w, 'quarry', 28, 19);
+      const t = new Train([{ uid: 1, level: 1, def: locoDef('f7') }]);
+      t.spawnAt(w.track, 12, 20, Dir.W);
+      t.oil = t.oilCap;
+      t.schedule = [{ ...defaultStop(quarry.id), load: 'none', unload: 'none', waitFull: false }];
+      w.fleet.trains.push(t);
+      t.dispatch(w.track, w.builder, w.map);
+      t.onPathReady((w.fleet as unknown as { ctx(n: number, s: number): TickCtx }).ctx(0, 1));
+      run(w, new SimStep(w, { trainSpeedMul: () => f }), context(w, false), 30);
+      return t.freeSpeed;
+    };
+    const full = dist(1);
+    expect(full).toBeGreaterThan(0);
+    expect(dist(0.85)).toBeLessThan(full);
+  });
+
+  it('scales a station output by its factor', () => {
+    const made = (mul?: (s: Station) => number) => {
+      const w = grass();
+      const q = station(w, 'quarry', 14, 19);
+      run(w, new SimStep(w, mul ? { stationOutputMul: mul } : {}), context(w, false), 1);
+      return q.stored('stone');
+    };
+    const base = made();
+    expect(base).toBeGreaterThan(0);
+    expect(made(() => 1)).toBe(base);
+    expect(made(() => 2)).toBeCloseTo(base * 2, 12);
+    expect(made(() => 0)).toBe(0);
   });
 });
