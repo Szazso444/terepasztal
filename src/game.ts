@@ -1,4 +1,4 @@
-import { Application, Sprite, extensions, CullerPlugin } from 'pixi.js';
+import { Application, Container, Sprite, extensions, CullerPlugin } from 'pixi.js';
 import { AtlasRegistry } from './engine/atlas';
 import { browserAtlasCache } from './engine/atlasCache';
 import { onLeave, type LeaveSave } from './engine/leaveGuard';
@@ -155,6 +155,7 @@ import { Floaters } from './render/floaters';
 import { Halos } from './render/halo';
 import { WorkBars } from './render/workBars';
 import { TrackWarnings } from './render/trackWarnings';
+import { TrackXray } from './render/trackXray';
 import { hoursLeft, type Upgraded } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
 import { PowerLines } from './render/powerLines';
@@ -299,6 +300,8 @@ export class Game implements UiHost {
   workBars!: WorkBars;
   /** the warning triangles on track closed for wear */
   private trackWarnings!: TrackWarnings;
+  /** the laid track seen through hills and trees while a track tool is in hand */
+  private trackXray!: TrackXray;
   /** the track version they were last made for */
   private warnedFor = -1;
   /** relaid pieces (their footprints) waiting for their shimmer to start */
@@ -1238,6 +1241,10 @@ export class Game implements UiHost {
     );
     this.halos = new Halos(this.atlas, this.world.overlay, (x, y) => this.world.surfacePoint(x, y));
     this.workBars = new WorkBars(this.world.overlay, (x, y) => this.world.surfacePoint(x, y));
+    // over all that stands and under the cursors and ghosts; its own layer, so no chunk cull hides it
+    const xrayLayer = new Container();
+    this.world.root.addChildAt(xrayLayer, this.world.root.getChildIndex(this.world.overlay));
+    this.trackXray = new TrackXray(this.world.root, this.world.track, xrayLayer);
     this.trackWarnings = new TrackWarnings(this.world.overlay, (x, y) =>
       this.world.surfacePoint(x, y),
     );
@@ -2663,6 +2670,10 @@ export class Game implements UiHost {
     this.world.animate(dt);
     this.world.applyCamera(this.camera);
     this.layoutViews();
+    this.trackXray.draw(
+      this.app.renderer,
+      this.mode === 'play' && this.build.tool.kind === 'track' && this.viewBlend === 0,
+    );
     this.updateCursor();
     this.trainRenderer.update(this.fleet.trains, this.clock.stepAlpha(alpha), dt);
     const night = this.settings.dayNight ? nightness(this.clock.dayFraction) : 0;

@@ -22,6 +22,7 @@ import wagonJson from './wagons.json';
 import cargoJson from './cargo.json';
 import stationJson from './stations.json';
 import contractJson from './contracts.json';
+import eventJson from './events.json';
 import decorJson from './decor.json';
 import trackJson from './track.json';
 import buildingJson from './buildings.json';
@@ -48,7 +49,7 @@ export type CargoClass = 'liquid' | 'mineral' | 'bulk' | 'people';
 export type LocoType = 'steam' | 'diesel' | 'electric';
 export type VehicleSize = 'tiny' | 'small' | 'medium' | 'large';
 /** Track gauge: narrow stock runs on narrow track only, regular stock never does. */
-export type Gauge = 'regular' | 'narrow';
+export type Gauge = 'regular' | 'narrow' | 'maglev';
 /**
  * Train class: the smallest track line a vehicle runs on (specs/track-classes.md). Corvette on
  * Narrow Gauge; Frigate, Destroyer and Cruiser on Branch, Main and Trunk Line and every bigger one
@@ -161,6 +162,8 @@ export interface LocoDef extends RenderedModelFields {
   class?: TrainClass;
   /** track gauge (default regular) */
   gauge?: Gauge;
+  /** the age it belongs to, where that is not its traction's (a maglev set: 4, magnetic) */
+  tier?: number;
 }
 export interface WagonDef extends RenderedModelFields {
   id: string;
@@ -368,6 +371,71 @@ export interface ContractRarityDef {
   /** at most this many open offers of the rarity at a time */
   maxOpen?: number;
 }
+/** What an event can do; a closed set, none of which removes or damages anything (`src/sim/events.ts`). */
+export const EVENT_EFFECT_KINDS = [
+  'money',
+  'contractPayout',
+  'contractTime',
+  'offerContract',
+  'townPassengers',
+  'stationRate',
+  'trainSpeed',
+  'note',
+] as const;
+export type EventEffectKind = (typeof EVENT_EFFECT_KINDS)[number];
+/** Bounds an effect's numbers stay within; the validation and the system both read them. */
+export const EVENT_LIMITS = {
+  /** a timed modifier's multiplier */
+  mulMin: 0.7,
+  mulMax: 1.5,
+  /** a timed modifier's length in game days */
+  maxDays: 3,
+  /** a contract's payout multiplier */
+  payoutMin: 0.8,
+  payoutMax: 1.4,
+  /** a contract's deadline shift in days: most taken, most added */
+  timeMin: -1,
+  timeMax: 2,
+  /** the bonus offer's payout multiplier over the usual */
+  bonusMax: 1.5,
+} as const;
+export const EVENT_NEEDS = ['townStation', 'openContract', 'openOffer', 'producer'] as const;
+export type EventNeed = (typeof EVENT_NEEDS)[number];
+export const EVENT_WEATHER = ['rain', 'fog', 'storm'] as const;
+export interface EventEffect {
+  kind: EventEffectKind;
+  /** money: gain (positive) or pay (negative), in first-age money */
+  amount?: number;
+  /** townPassengers, stationRate, trainSpeed, contractPayout */
+  mul?: number;
+  /** townPassengers, stationRate, trainSpeed: length; contractTime: shift */
+  days?: number;
+  /** offerContract: the bonus offer's payout over the usual */
+  payoutMul?: number;
+}
+export interface EventChoiceDef {
+  id: string;
+  effects: EventEffect[];
+}
+export interface EventWhen {
+  needs?: EventNeed[];
+  season?: string[];
+  weather?: (typeof EVENT_WEATHER)[number][];
+  minAge?: number;
+  minTrains?: number;
+}
+export interface EventDef {
+  id: string;
+  weight: number;
+  cooldownDays?: number;
+  when: EventWhen;
+  choices: EventChoiceDef[];
+}
+export interface EventsConfig {
+  rate: { perDay: number; firstDay: number; cooldownDays: number };
+  events: EventDef[];
+}
+
 export interface ContractConfig {
   offerCount: number;
   offerLifetimeDays: number;
@@ -554,6 +622,7 @@ export interface ContentBundle {
   cargo: CargoDef[];
   stations: { levels: StationLevels; defs: StationDef[] };
   contracts: ContractConfig;
+  events: EventsConfig;
   decor: DecorDef[];
   buildings: BuildingDef[];
   track: TrackConfig;
@@ -568,6 +637,7 @@ export const CONTENT_KEYS: ContentKey[] = [
   'cargo',
   'stations',
   'contracts',
+  'events',
   'decor',
   'buildings',
   'track',
@@ -602,6 +672,7 @@ const SHIPPED: Record<ContentKey, () => unknown> = {
     defs: [...stationJson.defs, ...stationFullJson],
   }),
   contracts: () => contractJson,
+  events: () => eventJson,
   decor: () => decorJson,
   buildings: () => [...buildingJson, ...buildingFullJson],
   track: () => trackJson,
@@ -1061,6 +1132,82 @@ const CHECKS: Record<ContentKey, Check> = {
         v.some((x) => typeof x !== 'number' || !Number.isFinite(x))
       )
         out.push(`station levels: ${k} needs ${MAX_LEVEL} values`);
+    }
+  },
+  events(t, _ref, out) {
+    if (!isObj(t)) {
+      out.push('events: missing configuration');
+      return;
+    }
+    const rate: unknown = t.rate;
+    if (!isObj(rate) || !isPositive(rate.perDay)) out.push('events: rate.perDay must be positive');
+    else if (!isPositive(rate.firstDay) || !isPositive(rate.cooldownDays))
+      out.push('events: rate.firstDay and rate.cooldownDays must be positive');
+    const list = rows<EventDef>(t.events, 'events', out);
+    checkIds(list, 'event', out);
+    const L = EVENT_LIMITS;
+    const within = (v: unknown, lo: number, hi: number) =>
+      typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+    for (const ev of list) {
+      const at = (p: string) => out.push(`event ${ev.id}: ${p}`);
+      if (!isPositive(ev.weight)) at('weight must be positive');
+      if (ev.cooldownDays !== undefined && !isPositive(ev.cooldownDays))
+        at('cooldownDays must be positive');
+      const when: Record<string, unknown> = isObj(ev.when) ? ev.when : {};
+      if (!isObj(ev.when)) at('needs a when');
+      const needs = Array.isArray(when.needs) ? (when.needs as string[]) : [];
+      for (const n of needs)
+        if (!(EVENT_NEEDS as readonly string[]).includes(n)) at(`unknown need "${n}"`);
+      for (const w of (when.weather as string[] | undefined) ?? [])
+        if (!(EVENT_WEATHER as readonly string[]).includes(w)) at(`unknown weather "${w}"`);
+      if (!Array.isArray(ev.choices) || ev.choices.length < 2 || ev.choices.length > 3) {
+        at('needs two or three choices');
+        continue;
+      }
+      const free = (c: EventChoiceDef) =>
+        Array.isArray(c.effects) &&
+        !c.effects.some((e) => e.kind === 'money' && (e.amount ?? 0) < 0);
+      if (!ev.choices.some(free)) at('needs a choice that costs nothing');
+      checkIds(ev.choices, `event ${ev.id} choice`, out);
+      for (const c of ev.choices) {
+        if (!Array.isArray(c.effects)) {
+          at(`choice ${c.id} needs a list of effects`);
+          continue;
+        }
+        for (const e of c.effects) {
+          const bad = (p: string) => at(`choice ${c.id}: ${e.kind}: ${p}`);
+          const needsOf = (...k: EventNeed[]) => k.some((x) => needs.includes(x));
+          switch (e.kind) {
+            case 'money':
+              if (!within(e.amount, -100000, 100000) || !e.amount)
+                bad('amount must be a non-zero number');
+              break;
+            case 'contractPayout':
+              if (!within(e.mul, L.payoutMin, L.payoutMax)) bad('mul out of bounds');
+              if (!needsOf('openOffer', 'openContract')) bad('needs openOffer or openContract');
+              break;
+            case 'contractTime':
+              if (!within(e.days, L.timeMin, L.timeMax)) bad('days out of bounds');
+              if (!needsOf('openOffer', 'openContract')) bad('needs openOffer or openContract');
+              break;
+            case 'offerContract':
+              if (!within(e.payoutMul, 1, L.bonusMax)) bad('payoutMul out of bounds');
+              break;
+            case 'townPassengers':
+            case 'stationRate':
+            case 'trainSpeed':
+              if (!within(e.mul, L.mulMin, L.mulMax)) bad('mul out of bounds');
+              if (!within(e.days, 0.1, L.maxDays)) bad('days out of bounds');
+              if (e.kind === 'townPassengers' && !needsOf('townStation')) bad('needs townStation');
+              if (e.kind === 'stationRate' && !needsOf('producer')) bad('needs producer');
+              break;
+            case 'note':
+              break;
+            default:
+              bad('unknown effect kind');
+          }
+        }
+      }
     }
   },
   contracts(t, _ref, out) {

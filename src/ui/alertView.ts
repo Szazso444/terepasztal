@@ -47,6 +47,7 @@ export const ALERT_ICON: Record<AlertType, string> = {
   done: SCROLL,
   offer: RIBBON,
   goal: UP,
+  event: NOTE,
   arrived: STATION,
 };
 /** The bell of the button that opens the Notifications screen. */

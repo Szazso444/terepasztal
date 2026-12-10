@@ -13,6 +13,7 @@ import {
   structureScale,
   hasScaleReference,
   MODEL_FAMILIES,
+  MODEL_SCALE,
   scaleReference,
   unturnedFrame,
   type FrameNames,
@@ -114,6 +115,11 @@ const MODELS = new Set([
   'fuel_stop',
   'fuel_pump',
 ]);
+/** The author's size pick for model families (2026-12-08), pinned apart from `MODEL_SCALE`. */
+const MODEL_PICK: Record<string, number> = {
+  water_tower: 0.5,
+  fuel_stop: 0.5,
+};
 /** The pick a frame has: its family's multiplier, else none. */
 const pickOf = (frame: string) => PICK[structureFamily(frame)] ?? 1;
 /**
@@ -128,11 +134,13 @@ const referenceScale = (frame: string, illustratedHeight?: number) => {
   return door ? 13.2 / door : (BASELINE.declared[family] ?? 1);
 };
 /**
- * The scale a frame has: what the references give, times the author's pick for its family; 1 for
- * a family drawn from its 3D model.
+ * The scale a frame has: what the references give, times the author's pick for its family; for a
+ * family drawn from its 3D model, the author's pick for it, else 1.
  */
 const baselineScale = (frame: string, illustratedHeight?: number) =>
-  MODELS.has(structureFamily(frame)) ? 1 : referenceScale(frame, illustratedHeight) * pickOf(frame);
+  MODELS.has(structureFamily(frame))
+    ? (MODEL_PICK[structureFamily(frame)] ?? 1)
+    : referenceScale(frame, illustratedHeight) * pickOf(frame);
 
 describe('building scale', () => {
   /**
@@ -142,7 +150,7 @@ describe('building scale', () => {
    */
   const before = (frame: string, illustratedHeight?: number) => {
     const family = structureFamily(frame);
-    if (MODELS.has(family)) return 1;
+    if (MODELS.has(family)) return MODEL_PICK[family] ?? 1;
     const door =
       illustratedHeight && DOOR_FRACTION[family]
         ? illustratedHeight * DOOR_FRACTION[family]
@@ -217,14 +225,17 @@ describe('building scale', () => {
     expect(structureScale('structures/townhouse', 251)).toBeCloseTo(DOOR_PX / 68, 9);
   });
 
-  it("draws a 3D model's family at the size it is packed, at every level, height and pick", () => {
+  it("draws a 3D model's family at the size it is packed, times the author's pick for it", () => {
     expect(MODEL_FAMILIES).toEqual(MODELS);
+    expect(MODEL_SCALE).toEqual(MODEL_PICK);
     for (const family of MODELS) {
       expect(AUTHOR_SCALE[family], family).toBeUndefined();
       for (const suffix of ['', '_1', '_5', '_lv2', '_lv4'])
         for (const height of [undefined, 40, 169, 300]) {
           const frame = `structures/${family}${suffix}`;
-          expect(structureScale(frame, height), `${frame} at ${height}`).toBe(1);
+          expect(structureScale(frame, height), `${frame} at ${height}`).toBe(
+            MODEL_PICK[family] ?? 1,
+          );
           expect(hasScaleReference(frame), frame).toBe(true);
         }
     }

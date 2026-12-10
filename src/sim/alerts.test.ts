@@ -56,7 +56,7 @@ describe('the alert rows', () => {
   it('leaves the two event rows out: the sim has no events yet', () => {
     expect(ALERT_TYPES).not.toContain('evchoice');
     expect(ALERT_TYPES).not.toContain('evnone');
-    expect(ALERT_TYPES).toHaveLength(16);
+    expect(ALERT_TYPES).toHaveLength(17);
   });
 
   it('starts every alert on the alert icon and the map pin, and a critical pause says why', () => {
@@ -90,6 +90,8 @@ describe('the alert rows', () => {
   it('starts the other rows that are not alerts where the mock starts them', () => {
     expect(on('done')).toEqual(['toast']);
     expect(on('goal')).toEqual(['popup', 'pause', 'toast']);
+    expect(on('event')).toEqual(['popup', 'toast']);
+    expect(ALERT_DEFS.event.severity).toBe('info');
     expect(on('arrived')).toEqual([]);
   });
 });
@@ -312,7 +314,16 @@ describe('after a load: the first 60 game seconds', () => {
 
   it('every row is either found again or an event, by what it tells of', () => {
     const events = ALERT_TYPES.filter((t) => ALERT_DEFS[t].event);
-    expect(events).toEqual(['ctfail', 'trackworn', 'note', 'done', 'offer', 'goal', 'arrived']);
+    expect(events).toEqual([
+      'ctfail',
+      'trackworn',
+      'note',
+      'done',
+      'offer',
+      'goal',
+      'event',
+      'arrived',
+    ]);
   });
 });
 

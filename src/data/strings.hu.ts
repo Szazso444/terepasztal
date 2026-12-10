@@ -537,12 +537,16 @@ export const HU: Strings = {
     refund: (v: string) => `Visszatérítés: ${v}`,
     free: 'ingyenes',
     rotate: 'R: forgatás',
-    dragHint: 'húzd a vonal lefektetéséhez',
+    dragHint: 'húzd a vonal lefektetéséhez, vagy kattints két csempére az útvonalhoz',
     runPieces: (n: number, kind: string) => `${n} x ${kind}`,
     runCurves: (n: number) => `+${n} ív`,
     dragTurn: 'R: fordulás a másik saroknál',
     lineTotal: (pieces: string, total: string) => `${pieces}: ${total}`,
     lineEscape: 'Esc: a vonal elvetése',
+    routeGoal: 'Kattints az útvonal lefektetéséhez',
+    routeEscape: 'Esc: az útvonal elvetése',
+    routeNone: 'Oda nem vezet útvonal',
+    routeBridges: (n: number) => `+${n} hídcsempe`,
     lineRefused: {
       empty: 'Nincs lefektethető vonal',
       notAdjacent: 'A vonalnak csempéről csempére kell haladnia',
@@ -710,6 +714,8 @@ export const HU: Strings = {
         '4×4 csempe: egy törzsvonal kettéágazik. A távolabbi vége mellé fektess egyenest, és az ág párhuzamos vágánnyá hajlik. R végigforgatja a jobbos és a balos változatot.',
       switch3_trunk:
         '7×4 csempe: a törzsvonal három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
+      switch3_maglev:
+        'Maglev háromirányú váltó: egy pályatest három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
       crossing_trunk_trunk: 'Két törzsvonal keresztezi egymást, csatlakozás nélkül.',
       crossing_branch_trunk:
         'Mellékvonal keresztez egy törzsvonalat, csatlakozás nélkül. R megcseréli, melyik vonal merre fut.',
@@ -821,6 +827,76 @@ export const HU: Strings = {
     depot: 'Pályaudvar',
     depotHint: 'Nyisd meg a Pályaudvart, és küldj karbantartó kocsit',
   },
+  events: {
+    title: 'Esemény',
+    notEnoughMoney: (cost: string) => `Nincs elég pénz: ${cost} kell hozzá`,
+    chosen: (title: string, label: string) => `${title}: ${label}`,
+    outcome: {
+      nothing: 'Semmi sem változik',
+      join: ' · ',
+      pay: (amount: string) => `Fizetsz: ${amount}`,
+      gain: (amount: string) => `Kapsz: ${amount}`,
+      trains: (mul: string, span: string) => `Vonatok ×${mul}, ${span}`,
+      town: (mul: string, span: string) => `A város állomásai ×${mul}, ${span}`,
+      station: (mul: string, span: string) => `Az állomás ×${mul}, ${span}`,
+      contractPay: (pct: string) => `A szerződés díja ${pct}%`,
+      deadline: (days: string, _n: number) => `Határidő ${days} nap`,
+      bonusOffer: (pct: string) => `Bónusz ajánlat, ${pct}%-kal magasabb díjjal`,
+      span: (days: string, _n: number) => `${days} napig`,
+    },
+    byId: {
+      festival: {
+        title: 'Városi vásár',
+        situation: 'Vásár jön a városba, és az emberek több vonatot szeretnének ezen a héten.',
+        choices: { extra: 'Pótjárat', skip: 'Minden marad' },
+      },
+      storm_line: {
+        title: 'Vihar a vonalon',
+        situation: 'Vihar vonul át a vonalon. A forgalmi szolgálattevő kérdi, menjenek-e tovább.',
+        choices: { slow: 'Lassítás', run: 'Tovább' },
+      },
+      rush_order: {
+        title: 'Sürgős megrendelés',
+        situation: 'Egy ügyfél előbb kérné a szállítmányt, és hajlandó fizetni érte.',
+        choices: { rush: 'Siettetés', standard: 'Szokásos feltételek' },
+      },
+      halt_request: {
+        title: 'Megállási kérelem',
+        situation: 'Egy város külön megállót kér a munkába járók járatához.',
+        choices: { special: 'Különjárat', decline: 'Elutasítás' },
+      },
+      fog_morning: {
+        title: 'Ködös reggel',
+        situation: 'Sűrű köd ül a vonalon. A jelzők alig láthatók.',
+        choices: { wait: 'Kivárás', press: 'Tovább' },
+      },
+      farmers_market: {
+        title: 'Termelői piac',
+        situation: 'A helyi gazdák több árut adnak fel, ha az állomás hosszabban dolgozik.',
+        choices: { shift: 'Extra műszak', decline: 'Elutasítás' },
+      },
+      late_contract: {
+        title: 'Késő szállítás',
+        situation: 'Egy ügyfél több időt kér a szállításra, kisebb díjért cserébe.',
+        choices: { grant: 'Engedélyezés', hold: 'Marad a határidő' },
+      },
+      inspector: {
+        title: 'Az ellenőr',
+        situation: 'A szokásos ellenőrzés díj ellenében gyors átvételt kínál, vagy lassút ingyen.',
+        choices: { fast: 'Gyors átvétel', wait: 'Várakozás' },
+      },
+      scrap_buyer: {
+        title: 'Hulladékkereskedő',
+        situation: 'Egy kereskedő készpénzt ad a pályaudvar körüli régi vasért.',
+        choices: { sell: 'Eladás', keep: 'Megtartás' },
+      },
+      snow_day: {
+        title: 'Havas nap',
+        situation: 'Havas hét van. A város azt kéri, hogy a vonal késő estig üzemeljen.',
+        choices: { run: 'Üzemelés tovább', close: 'Korai zárás' },
+      },
+    },
+  },
   alerts: {
     title: 'Értesítések',
     open: 'Megnyitás',
@@ -850,6 +926,7 @@ export const HU: Strings = {
       done: 'Teljesült a szerződés',
       offer: 'Új szerződésajánlat',
       goal: 'Elérted a korszak célját',
+      event: 'Események',
       arrived: 'Megérkezett a vonat',
     },
     severity: {
@@ -993,7 +1070,8 @@ export const HU: Strings = {
     editStops: 'Megállók',
     problem: {
       noFuel: 'Kifogyott az üzemanyag a pályán.',
-      noPower: 'Nem jut áram az alatta lévő vonalra.',
+      noPower:
+        'Nem jut áram az alatta lévő vonalra. Építs erőművet, és láncolj távvezeték-oszlopokat belőle a sínekig (Eszközök).',
       noRoute: 'Nem vezet sín a következő megállóhoz.',
       stranded: 'Eltűnt alóla a sín. Fektesd le újra, és a vonat továbbmegy.',
       overweight: 'A rakománya több, mint amennyit a mozdonyok elbírnak.',
@@ -1109,7 +1187,11 @@ export const HU: Strings = {
     scopeAll: (n: number) => `Mind (${n})`,
     noTrainsHere: 'Erről a pályaudvarról még nem gördült ki vonat.',
     noHome: 'Nincs pályaudvar',
-    gaugeName: { regular: 'Normál nyomtáv', narrow: 'Keskeny nyomtáv' } as Record<string, string>,
+    gaugeName: {
+      regular: 'Normál nyomtáv',
+      narrow: 'Keskeny nyomtáv',
+      maglev: 'Mágnesvasút',
+    } as Record<string, string>,
     trainCount: (n: number) => `${n} vonat`,
     gateOpen: 'Kapu szabad',
     gateShut: 'Nem indulhat',
@@ -1981,6 +2063,7 @@ export const HU: Strings = {
       crafting: 'Gyártás',
       houses: 'Házak',
       landmarks: 'Nevezetességek',
+      events: 'Események',
     },
     customActive: 'Egyéni tartalom aktív',
     shipped: 'Alaptartalom',
@@ -2233,6 +2316,8 @@ export const HU: Strings = {
     mixedGaugeTrain: 'Keskeny és normál nyomtáv egy vonatban: hívd vissza, és állítsd össze újra',
     wrongDepot: (name: string) => `${name} csak a saját nyomtávú vonatait indítja.`,
     noNarrowDepot: 'Előbb építs keskeny pályaudvart: a keskeny nyomtávú vonatok onnan gördülnek ki',
+    noMaglevDepot:
+      'Előbb építs mágnesvasúti kocsiszínt: a mágnesvasúti szerelvények onnan gördülnek ki',
     depotBusy: (n: string) => `${n}: minden kapuban vonat áll`,
     depotNoGate: (n: string) => `${n}: nincs sín a kapuknál`,
     depotNoRoute: (d: string, s: string) =>

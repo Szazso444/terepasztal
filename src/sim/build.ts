@@ -18,6 +18,7 @@ import {
   type TrackItem,
   type TrackKind,
   type TrackPiece,
+  type TrackClass,
 } from '../world/track';
 import { DIR_DX as DDX, DIR_DY as DDY, opposite } from '../engine/iso';
 import { SUPPLY_DEFS, type Catenary, type SupplyKind } from './catenary';
@@ -189,6 +190,9 @@ export function unbuildable(t: Terrain): string | null {
       return null;
   }
 }
+
+/** The platforms a route bridges water with by itself, the cheapest first. */
+export const ROUTE_BRIDGES = ['bridge_wood', 'bridge_stone'];
 
 /**
  * One piece of a line, in the order the line lays it: a track piece by its anchor tile, item and
@@ -1311,6 +1315,23 @@ export class Builder {
     // a line pays from its first tile
     const first = pieces[0] ?? { x: 0, y: 0 };
     return { ...this.affordable(cost, first.x, first.y), steps };
+  }
+  /**
+   * What tile (x, y) is to a route of `cls` running along `axis` (0 north to south, 1 east to
+   * west): ground a straight may lie on, water a bridge platform may span, or no way. Track that
+   * stands there is no way: a route ends at a line, it does not run over one. The stock is not
+   * asked: `checkLine` prices the whole route.
+   */
+  routeGround(x: number, y: number, cls: TrackClass, axis: 0 | 1): 'land' | 'water' | null {
+    if (!inBounds(this.map, x, y) || this.track.has(x, y)) return null;
+    if (terrainAt(this.map, x, y) === Terrain.Water && !this.bridgeAt(x, y))
+      return this.routeBridge(x, y) ? 'water' : null;
+    return this.trackRules(x, y, { kind: 'straight', cls }, axis, false).ok ? 'land' : null;
+  }
+  /** The bridge platform a route lays on water tile (x, y): the first kind the rules allow there. */
+  routeBridge(x: number, y: number): string | null {
+    for (const id of ROUTE_BRIDGES) if (this.buildingRules(x, y, id).ok) return id;
+    return null;
   }
   /** Lay every piece of a line and pay its total, or, when `checkLine` refuses it, nothing. */
   placeLine(pieces: readonly LinePiece[]): boolean {
