@@ -157,4 +157,33 @@ describe('a route digs its own tunnel', () => {
     expect(w.track.pieces.size).toBe(0);
     expect(w.builder.underground.portals()).toHaveLength(0);
   });
+  it('two tunnels the purse pays one at a time but not together: refused whole, nothing dug', () => {
+    const w = ridged();
+    // a second ridge, both across the whole map, so the route digs twice
+    for (let y = 0; y < 32; y++)
+      for (const x of [14, 15, 16, 17, 22, 23, 24]) w.map.generatedLevel![y * 32 + x] = 4;
+    const rich = planRoute(w.builder, { x: 6, y: 10 }, { x: 29, y: 10 }, 'branch', 0)!;
+    expect(rich.check.ok, rich.check.reason).toBe(true);
+    expect(rich.tunnels).toHaveLength(2);
+    const digs = rich.tunnels.map(
+      (t) => w.builder.checkRouteTunnel(t.tiles, 'branch').dig.cost.money ?? 0,
+    );
+    expect(Math.min(...digs)).toBeGreaterThan(0);
+    // enough for the dearer dig alone, short of both
+    w.builder.economy.money = Math.max(...digs);
+    const r = planRoute(w.builder, { x: 6, y: 10 }, { x: 29, y: 10 }, 'branch', 0)!;
+    expect(r.check.ok).toBe(false);
+    expect(r.check.reason).toBe(STR.build.funds);
+    expect(layRoute(w.builder, r)).toBe('none');
+    expect(w.builder.economy.money).toBe(Math.max(...digs));
+    expect(w.builder.underground.portals()).toHaveLength(0);
+    expect(w.track.pieces.size).toBe(0);
+  });
+  it('a laid route takes exactly its quoted money from the purse', () => {
+    const w = ridged();
+    const before = w.builder.economy.money;
+    const r = planRoute(w.builder, { x: 6, y: 10 }, { x: 26, y: 10 }, 'branch', 0)!;
+    expect(layRoute(w.builder, r)).toBe('laid');
+    expect(before - w.builder.economy.money).toBe(r.check.cost.money ?? 0);
+  });
 });

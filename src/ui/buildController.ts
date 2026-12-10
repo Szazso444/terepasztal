@@ -313,7 +313,6 @@ export class BuildController {
     this.ghostDiamond.visible = false;
   }
 
-  /** Called every frame while the RTS view is active and the pointer is not over UI. */
   /**
    * The note beside the cursor: a line's or a route's price, or why it is refused (`note`). Told
    * once a frame, null when the frame has none.
@@ -324,6 +323,7 @@ export class BuildController {
     this.noteNow = text ? { text, bad } : null;
   }
 
+  /** Called every frame while the RTS view is active and the pointer is not over UI. */
   update(active: boolean) {
     this.noteNow = null;
     try {

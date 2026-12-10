@@ -200,7 +200,12 @@ export function planRoute(
       // what the stores pay is the rail, inside and out; the purse pays the digs
       const goods = Object.fromEntries(Object.entries(cost).filter(([k]) => k !== 'money'));
       const pay = builder.affordable(goods, path[0].x, path[0].y);
-      if (refusal || !pay.ok) check = { ...check, ok: false, reason: refusal ?? pay.reason };
+      // the purse pays every dig of the route at once: one dug and the next refused would leave
+      // the player charged for a route that is not laid
+      const money = cost.money ?? 0;
+      const purse = money > 0 && !builder.free && !builder.economy.canAfford(money);
+      if (refusal || !pay.ok || purse)
+        check = { ...check, ok: false, reason: refusal ?? (pay.ok ? STR.build.funds : pay.reason) };
     }
     last = {
       path,
