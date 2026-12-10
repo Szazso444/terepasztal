@@ -117,6 +117,12 @@ export interface Placement {
 }
 
 /** Interactive placement: ghost previews, rotation, drag-laying, removal, selection. */
+/** The Drill's two-click line: its straights, and `Builder.checkDrillLine`'s verdict on them. */
+interface DrillRoute {
+  pieces: Extract<LinePiece, { kind: 'track' }>[];
+  check: ReturnType<Builder['checkDrillLine']>;
+}
+
 /** A line's price as the player reads it: the dig in money first, then the materials. */
 function lineCost(cost: Cost): string {
   const { money = 0, ...rest } = cost;
@@ -151,6 +157,8 @@ export class BuildController {
   private routeStart: (Tile & { cls?: TrackClass }) | null = null;
   /** the route to the tile under the cursor, and what it was planned for */
   private routeSeen: { key: string; plan: RoutePlan | null } | null = null;
+  /** with the Drill on: the straight line to the tile under the cursor, and what it was judged for */
+  private drillSeen: { key: string; line: DrillRoute } | null = null;
   private selectSprite: Sprite;
   selected: Station | null = null;
   onSelect: ((s: Station | null) => void) | null = null;
@@ -510,7 +518,8 @@ export class BuildController {
     if (item.kind === 'straight' || item.kind === 'bridge') {
       if (item.kind === 'straight' && this.updateLineDrag(t, inMap, item)) return;
       if (item.kind === 'straight' && this.routeStart) {
-        if (inMap) this.showRoute(this.routeTo(t, item), t, item);
+        if (inMap && this.drilling) this.showDrillRoute(t, item);
+        else if (inMap) this.showRoute(this.routeTo(t, item), t, item);
         else for (const g of this.lineGhosts) g.visible = false;
         return;
       }
@@ -653,6 +662,32 @@ export class BuildController {
       else this.status(check.reason ?? '');
       return true;
     }
+    if (trail.length === 1 && this.drilling && !again) {
+      if (released) {
+        this.endLineDrag();
+        if (!this.routeStart) {
+          const cls = this.builder.track.get(trail[0].x, trail[0].y)?.cls;
+          this.routeStart = { x: trail[0].x, y: trail[0].y, cls };
+          this.showDrillRoute(trail[0], item);
+          return true;
+        }
+        const line = this.drillRouteTo(trail[0], item);
+        this.endRoute();
+        if (line.check.ok) {
+          let done = 'none';
+          this.act(
+            () => (done = this.builder.placeDrillLine(line.pieces, this.drillFloor)) !== 'none',
+          );
+          if (done === 'noRail') this.status(STR.build.routeTunnelFailed);
+          if (done !== 'none') this.rot = line.pieces[0].rot;
+        } else this.status(line.check.reason ?? '');
+        return true;
+      }
+      if (this.routeStart) {
+        this.showDrillRoute(trail[0], item);
+        return true;
+      }
+    }
     if (trail.length === 1 && !this.drilling && !again) {
       if (released) {
         this.endLineDrag();
@@ -783,8 +818,71 @@ export class BuildController {
   private endRoute() {
     this.routeStart = null;
     this.routeSeen = null;
+    this.drillSeen = null;
     for (const g of this.lineGhosts) g.destroy();
     this.lineGhosts = [];
+  }
+
+  /**
+   * With the Drill on, two clicks lay one straight line that digs its own way (the author,
+   * 2026-12-10: the tunnel is its own tool, as simple as a route): from the first click to tile
+   * `t`, drawn to the first click's row or column, whichever `t` is further along. Judged again
+   * only when the cursor reaches another tile.
+   */
+  private drillRouteTo(t: Tile, item: TrackItem): DrillRoute {
+    const a = this.routeStart!,
+      cls = a.cls ?? item.cls;
+    const key = `${a.x},${a.y}|${t.x},${t.y}|${cls}|${this.drillFloor}`;
+    if (this.drillSeen?.key === key) return this.drillSeen.line;
+    const alongX = Math.abs(t.x - a.x) >= Math.abs(t.y - a.y),
+      n = alongX ? Math.abs(t.x - a.x) : Math.abs(t.y - a.y),
+      step = alongX ? Math.sign(t.x - a.x) : Math.sign(t.y - a.y);
+    const pieces = Array.from({ length: n + 1 }, (_, i): DrillRoute['pieces'][number] => ({
+      kind: 'track',
+      x: a.x + (alongX ? step * i : 0),
+      y: a.y + (alongX ? 0 : step * i),
+      item: { kind: 'straight', cls },
+      rot: n ? (alongX ? 1 : 0) : this.rot % 2,
+    }));
+    const line = { pieces, check: this.builder.checkDrillLine(pieces, this.drillFloor) };
+    this.drillSeen = { key, line };
+    return line;
+  }
+
+  /** The ghosts, price and status line of the Drill's two-click line: its dug stretch in the Drill's tint. */
+  private showDrillRoute(t: Tile, item: TrackItem) {
+    if (this.ghost) this.ghost.visible = false;
+    const { pieces, check } = this.drillRouteTo(t, item);
+    const { map } = this.builder;
+    const dug = new Set(
+      [...(check.dig?.dig ?? []), ...(check.dig?.cut ?? [])].map((q) => q.y * map.w + q.x),
+    );
+    this.showGhosts(
+      pieces.map((p, i) => ({
+        x: p.x,
+        y: p.y,
+        frame: `track/${itemKey(p.item)}_${p.rot}`,
+        ok: (check.steps[i]?.ok ?? true) && (check.ok || check.at !== undefined),
+        tint: dug.has(p.y * map.w + p.x) ? TUNNEL_TINT : undefined,
+      })),
+      true,
+    );
+    const what = [
+      STR.build.runPieces(pieces.length, pieceName('straight')),
+      dug.size ? STR.build.routeTunnels(dug.size) : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    this.note(check.ok ? lineCost(check.cost) : check.reason, !check.ok);
+    this.status(
+      [
+        STR.build.lineTotal(what, lineCost(check.cost)),
+        check.ok ? STR.build.routeGoal : (check.reason ?? ''),
+        STR.build.routeEscape,
+      ]
+        .filter(Boolean)
+        .join('   '),
+    );
   }
 
   /**

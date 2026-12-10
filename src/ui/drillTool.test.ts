@@ -423,6 +423,20 @@ describe('the Drill', () => {
     for (let x = 19; x <= 29; x++) expect(h.builder.track.has(x, MID), `x ${x}`).toBe(true);
   });
 
+  it('with the Drill on, two clicks lay one straight line that digs its own way', () => {
+    const h = harness();
+    h.b.setTool({ kind: 'drill' });
+    h.b.setTool({ kind: 'track', item: STRAIGHT });
+    const click = (x: number, y: number) => h.drag({ x, y }, { x, y });
+    click(16, MID);
+    expect(h.builder.track.has(16, MID)).toBe(false);
+    // the second click is off the row: the line keeps to the first click's row
+    click(32, MID + 2);
+    for (let x = 16; x <= 32; x++) expect(h.builder.track.has(x, MID), `x ${x}`).toBe(true);
+    expect(h.under.isDug(24, MID)).toBe(true);
+    expect(h.under.portals()).toHaveLength(2);
+  });
+
   it('Shift held, a drag digs the whole room between its corners', () => {
     const h = harness();
     h.b.setTool({ kind: 'drill' });
