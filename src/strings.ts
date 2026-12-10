@@ -1170,6 +1170,15 @@ const EN = {
     noStore: 'No store',
   },
   trainPanel: {
+    /** what a train in each mode does, in a sentence, on the Overview (the author, 2026-12-09) */
+    does: {
+      schedule: 'Runs its stop list in order, round and round.',
+      transport:
+        'Carries passengers: goes where most people wait and takes them to the nearest other town.',
+      contract: 'Works accepted contracts, from origin to destination; waits when there is none.',
+      freight: 'Collects goods from the fullest producer and takes them to the nearest store.',
+      maintenance: 'Looks after the track with its maintenance wagon.',
+    } as Record<string, string>,
     tab: { overview: 'Overview', stops: 'Stops', consist: 'Consist' },
     follow: 'Follow with the camera',
     following: 'Following: the camera stays on this train until you move it. Click to stop.',
