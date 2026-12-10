@@ -603,5 +603,5 @@ export const HU_MIGRATIONS: Record<number, string> = {
   22: 'a vonatok színkódot kaptak: a régebbi mentések minden vonata az első színt kapja',
   28: 'a fa többé nem mozdonyüzemanyag: a fával fűtött gőzmozdonyok ezentúl szénnel mennek, a tartályukban ugyanannyi energiával',
   29: 'a sínek élettel indulnak: minden elem teljes épségű, a kopásról szóló figyelmeztetések még nem jelentek meg',
-  30: 'a játék nehézséget kapott: minden régebbi játék Normál, és megtartja a termelési láncát',
+  31: 'a játék nehézséget kapott: minden régebbi játék Normál, és megtartja a termelési láncát',
 };
