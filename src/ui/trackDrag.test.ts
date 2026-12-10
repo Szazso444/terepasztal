@@ -369,3 +369,21 @@ describe('what the route tells while it is planned', () => {
     expect(ghosts.some((g) => g.tint !== wet[0].tint)).toBe(true);
   });
 });
+
+describe('two clicks on one tile', () => {
+  it('exchange the rail that lies there for the one in hand, and start no route', () => {
+    const h = harness();
+    h.b.setTool({ kind: 'track', item: { kind: 'straight', cls: 'branch' } });
+    h.click({ x: 4, y: 6 });
+    h.click({ x: 8, y: 6 });
+    expect(h.track.get(6, 6)?.cls).toBe('branch');
+    h.b.setTool({ kind: 'track', item: { kind: 'straight', cls: 'main' } });
+    h.tap({ x: 6, y: 6 });
+    expect(h.track.get(6, 6)?.cls).toBe('main');
+    expect(h.track.get(5, 6)?.cls).toBe('branch');
+    // nothing is pending: the next click chooses a start again and lays nothing
+    const before = h.track.version;
+    h.click({ x: 20, y: 20 });
+    expect(h.track.version).toBe(before);
+  });
+});

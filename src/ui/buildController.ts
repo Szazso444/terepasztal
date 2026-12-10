@@ -627,7 +627,23 @@ export class BuildController {
       : [];
     // a press let go on its own tile is a click: the first chooses where a route starts, the second
     // lays it (under the Drill a click stays one piece: a floor has no route)
-    if (trail.length === 1 && !this.drilling) {
+    // the second click on the tile the first chose is no route: it is that one piece, laid or
+    // exchanged for the one in hand, as a click did before routes (the author, 2026-12-09)
+    const again =
+      !!this.routeStart && this.routeStart.x === trail[0].x && this.routeStart.y === trail[0].y;
+    if (again && trail.length === 1 && released) {
+      this.endRoute();
+      this.endLineDrag();
+      const { x, y } = trail[0],
+        lies = this.builder.track.get(x, y);
+      // a rail of another line keeps the way it runs; one of the same line turns to the tool's
+      const rot = lies && lies.kind === 'straight' && lies.cls !== item.cls ? lies.rot : this.rot;
+      const check = this.builder.checkTrack(x, y, item, rot);
+      if (check.ok) this.act(() => this.builder.placeTrack(x, y, item, rot));
+      else this.status(check.reason ?? '');
+      return true;
+    }
+    if (trail.length === 1 && !this.drilling && !again) {
       if (released) {
         this.endLineDrag();
         if (!this.routeStart) {
@@ -657,7 +673,7 @@ export class BuildController {
         this.showRoute(this.routeTo(trail[0], item), trail[0], item);
         return true;
       }
-    } else if (this.routeStart) this.endRoute();
+    } else if (this.routeStart && !again) this.endRoute();
     const check = plan.ok ? this.builder.checkLine(pieces) : null;
     if (released) {
       this.endLineDrag();
