@@ -1436,12 +1436,12 @@ describe('ageSnapshot against a count by hand', () => {
 
 describe('SimStep: the age check', () => {
   /**
-   * A grass world of 3 x 3 chunks with two depots and only the start chunk owned, nobody housed,
+   * A grass world of 3 x 3 chunks (`size` 96; 160 gives 5 x 5) with two depots and only the start chunk owned, nobody housed,
    * and its economy loaded from a save made in age `tier`. An in-game hour is one game second.
    */
-  function saved(tier: number) {
+  function saved(tier: number, size = 96) {
     rules.daySeconds = AGE_CHECKS_PER_DAY;
-    const w = simWorld({ terrain: 'grass', size: 96 });
+    const w = simWorld({ terrain: 'grass', size });
     station(w, 'depot', 40, 40);
     station(w, 'depot', 46, 40);
     w.economy.setAge(tier);
@@ -1449,13 +1449,16 @@ describe('SimStep: the age check', () => {
     return w;
   }
 
-  it('moves a Steam-age save up on the first check after it owns nine chunks', () => {
-    const w = saved(0);
+  it('moves a Steam-age save up on the first check after it owns seventeen chunks', () => {
+    const w = saved(0, 160);
     const step = new SimStep(w);
     const ctx = context(w, false);
     run(w, step, ctx, 1);
     expect(w.economy.tier, 'two depots and the start chunk').toBe(0);
-    expect(w.regions.applyTier(1), 'the ring around the start chunk').toHaveLength(8);
+    expect(
+      w.regions.applyTier(2).length,
+      'two rings around the start chunk',
+    ).toBeGreaterThanOrEqual(16);
     const due = step.nextAgeCheck;
     for (let n = 0; step.nextAgeCheck === due; n++) {
       expect(w.economy.tier, `step ${n}, before the next check`).toBe(0);

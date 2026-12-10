@@ -10,6 +10,7 @@ import { CARGO } from '../sim/cargo';
 import { STATION_DEFS, harvests } from '../sim/stations';
 import { inSupplyMode } from '../sim/supply';
 import { STR } from '../strings';
+import type { WearState } from '../sim/wear';
 import { levelAt } from '../world/elevation';
 import {
   TERRAIN_NAMES,
@@ -21,6 +22,7 @@ import {
 } from '../world/tiles';
 import { Headwater, MAX_DROP, headwaterAt, waterfallAt } from '../world/waterfalls';
 import { biomeTerm, productionLabel } from './biomeTooltip';
+import { shownName } from './landmarkView';
 import { line } from './tooltipContent';
 import {
   dim,
@@ -50,11 +52,15 @@ export interface TileSnapshot {
   charted: boolean;
   /** the kind of track piece on it, if any */
   track: string | null;
+  /** the wear of the track piece on it: health in percent and its state; null without track */
+  wear: { percent: number; state: WearState } | null;
   /** the decor on it: its name and the lines its panel shares with the tooltip (`DecorPanel.lines`) */
   decor: { name: string; lines: readonly string[] } | null;
   /** the kind of each prop on it */
   props: readonly string[];
   powered: boolean;
+  /** the rare landmark whose footprint covers it; the game gives `landmarks.at(x, y)` as it is */
+  landmark?: { def: string; stage: string } | null;
   /** what the ground does to the cost of track here (`Builder.terrainMul`): 0 none can be laid */
   trackCostFactor: number;
   /** the tuned level 1 weekly output the biome's station tooltips print (`StationSnapshot`) */
@@ -169,10 +175,21 @@ export function tileTip(s: TileSnapshot): TipDoc {
   for (const g of tileGoods(terrain, s.props)) out.push(goodLine(g, s.weeklyAtLevel1));
   if (!s.charted) out.push(line(T.uncharted));
   if (s.track) out.push(line(T.track(s.track)));
+  if (s.wear) out.push(line(T.wear(s.wear.percent, STR.wear.state[s.wear.state])));
   if (s.decor) {
     out.push(text(s.decor.name));
     for (const l of s.decor.lines) out.push(line(l));
   }
+  // a hidden landmark is nothing to the player yet; a spotted one is named Unknown
+  if (s.landmark && s.landmark.stage !== 'hidden')
+    out.push(
+      text(
+        STR.landmarks.tooltip(
+          shownName(s.landmark),
+          STR.landmarks.stages[s.landmark.stage] ?? s.landmark.stage,
+        ),
+      ),
+    );
   if (s.props.length) out.push(text(...propsText(s.props)));
   if (s.powered) out.push(line(T.powered));
   if (s.trackCostFactor === 0) out.push(line(T.noTrack));

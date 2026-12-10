@@ -1,0 +1,110 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { emptyMap } from '../world/mapgen';
+import { Terrain } from '../world/tiles';
+import { RegionState } from '../world/regions';
+import { TrackGraph } from '../world/track';
+import { Builder } from '../sim/build';
+import { Economy } from '../sim/economy';
+import { rules, DEFAULT_RULES } from '../sim/rules';
+import { storeWith } from '../testing/storeFixtures';
+import { planRoute } from './routePlan';
+
+vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
+beforeEach(() => {
+  Object.assign(rules, DEFAULT_RULES);
+});
+
+const RES = ['wood', 'stone', 'iron'];
+function world(size = 32, held = 5000) {
+  const map = emptyMap(4242, size, size, Terrain.Grass),
+    track = new TrackGraph(size, size),
+    { stores, depot: stock } = storeWith({}, { x: size / 2, y: size / 2 }),
+    economy = new Economy();
+  const regions = new RegionState(map);
+  for (let i = 0; i < regions.unlocked.length; i++) regions.own(i);
+  const builder = new Builder(map, regions, track, economy, stores);
+  for (const k of RES) stock.amounts.set(k, held);
+  const ground = (x: number, y: number, t: Terrain) => (map.terrain[y * size + x] = t);
+  return { map, track, builder, stock, ground };
+}
+const river = (w: ReturnType<typeof world>, x0: number, x1: number, size = 32) => {
+  for (let y = 0; y < size; y++) for (let x = x0; x <= x1; x++) w.ground(x, y, Terrain.Water);
+};
+
+describe('a route with two clicks, laid', () => {
+  it('lays a straight line between two tiles, whole and paid once', () => {
+    const w = world();
+    const r = planRoute(w.builder, { x: 4, y: 10 }, { x: 12, y: 10 }, 'branch', 0)!;
+    expect(r.check.ok).toBe(true);
+    expect(r.pieces).toHaveLength(9);
+    expect(w.builder.placeLine(r.pieces)).toBe(true);
+    for (let x = 4; x <= 12; x++) expect(w.track.has(x, 10)).toBe(true);
+  });
+  it('turns with the line own curve and still lays', () => {
+    const w = world();
+    const r = planRoute(w.builder, { x: 4, y: 4 }, { x: 20, y: 18 }, 'branch', 0)!;
+    expect(r.check.ok).toBe(true);
+    expect(r.pieces.filter((p) => p.kind === 'track' && p.item.kind === 'curve')).toHaveLength(1);
+    expect(w.builder.placeLine(r.pieces)).toBe(true);
+    expect(w.track.has(4, 4)).toBe(true);
+    expect(w.track.has(20, 18)).toBe(true);
+  });
+  it('bridges a river by itself: a platform under every rail on the water', () => {
+    const w = world();
+    river(w, 14, 16);
+    const r = planRoute(w.builder, { x: 6, y: 10 }, { x: 24, y: 10 }, 'branch', 0)!;
+    expect(r.check.ok, r.check.reason).toBe(true);
+    expect(r.bridges).toBe(3);
+    expect(w.builder.placeLine(r.pieces)).toBe(true);
+    for (let x = 14; x <= 16; x++) {
+      expect(w.builder.bridgeAt(x, 10)).toBeTruthy();
+      expect(w.track.has(x, 10)).toBe(true);
+    }
+  });
+  it('goes round a pond', () => {
+    const w = world();
+    for (let y = 9; y <= 11; y++) for (let x = 12; x <= 14; x++) w.ground(x, y, Terrain.Water);
+    const r = planRoute(w.builder, { x: 4, y: 10 }, { x: 22, y: 10 }, 'narrow', 0)!;
+    expect(r.check.ok, r.check.reason).toBe(true);
+    expect(r.bridges).toBe(0);
+  });
+  it('goes round rock', () => {
+    const w = world();
+    for (let y = 6; y <= 14; y++) w.ground(12, y, Terrain.Rock);
+    const r = planRoute(w.builder, { x: 4, y: 10 }, { x: 22, y: 10 }, 'narrow', 0)!;
+    expect(r.check.ok, r.check.reason).toBe(true);
+    expect(r.path.some((t) => t.x === 12 && t.y >= 6 && t.y <= 14)).toBe(false);
+  });
+  it('one tile clicked twice is one straight at the tool turn', () => {
+    const w = world();
+    const r = planRoute(w.builder, { x: 5, y: 5 }, { x: 5, y: 5 }, 'branch', 1)!;
+    expect(r.pieces).toEqual([
+      { kind: 'track', x: 5, y: 5, item: { kind: 'straight', cls: 'branch' }, rot: 1 },
+    ]);
+  });
+  it('sets off from the open end of a line that stands and lays nothing on it', () => {
+    const w = world();
+    const first = planRoute(w.builder, { x: 4, y: 10 }, { x: 8, y: 10 }, 'branch', 0)!;
+    w.builder.placeLine(first.pieces);
+    const r = planRoute(w.builder, { x: 8, y: 10 }, { x: 14, y: 10 }, 'branch', 0)!;
+    expect(r.check.ok, r.check.reason).toBe(true);
+    expect(r.pieces.some((p) => p.x === 8 && p.y === 10)).toBe(false);
+    expect(r.pieces).toHaveLength(6);
+    // the open end points east: a goal to the west has no way out of it
+    expect(r.path[1]).toEqual({ x: 9, y: 10 });
+  });
+  it('has no route out of the middle of a line', () => {
+    const w = world();
+    const first = planRoute(w.builder, { x: 4, y: 10 }, { x: 10, y: 10 }, 'branch', 0)!;
+    w.builder.placeLine(first.pieces);
+    expect(planRoute(w.builder, { x: 7, y: 10 }, { x: 7, y: 20 }, 'branch', 0)).toBeNull();
+  });
+  it('a route the stock cannot pay is refused whole, with its price', () => {
+    const w = world(32, 2);
+    const r = planRoute(w.builder, { x: 4, y: 10 }, { x: 20, y: 10 }, 'branch', 0)!;
+    expect(r.check.ok).toBe(false);
+    expect(r.check.at).toBeUndefined();
+    expect(w.builder.placeLine(r.pieces)).toBe(false);
+    expect(w.track.has(4, 10)).toBe(false);
+  });
+});

@@ -115,7 +115,7 @@ describe('the pages, in every chain', () => {
       for (const p of inChain()) {
         const text = pageWords(p);
         expect(text, p.id).not.toMatch(/\{\w+\}/);
-        expect(text, p.id).not.toMatch(/undefined|nan|\[object/);
+        expect(text, p.id).not.toMatch(/undefined|\bnan\b|\[object/);
       }
     });
 
@@ -187,7 +187,13 @@ describe('what the pages say is what the game does', () => {
 
   it('lists every line with pieces to build, and none without', () => {
     const lines = blocksOf(page('track'), 'table')[0].rows.map((r) => plain(r[0]));
-    expect(lines).toEqual(['Narrow Gauge', 'Branch Line', 'Main Line', 'Trunk Line']);
+    expect(lines).toEqual([
+      'Narrow Gauge',
+      'Branch Line',
+      'Main Line',
+      'Trunk Line',
+      'Maglev Guideway',
+    ]);
     rules.narrowUnlocked = 0;
     expect(blocksOf(page('track'), 'table')[0].rows.map((r) => plain(r[0]))).not.toContain(
       'Narrow Gauge',

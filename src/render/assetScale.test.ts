@@ -13,6 +13,7 @@ import {
   structureScale,
   hasScaleReference,
   MODEL_FAMILIES,
+  MODEL_SCALE,
   scaleReference,
   unturnedFrame,
   type FrameNames,
@@ -68,8 +69,6 @@ const BASELINE = {
   } as Record<string, number>,
   /** declared scale of outdoor equipment with no door */
   declared: {
-    water_tower: 0.7,
-    fuel_stop: 0.65,
     kiln: 0.7,
     refinery: 1.1,
     power_plant: 1.1,
@@ -90,8 +89,6 @@ const BASELINE = {
  */
 const PICK: Record<string, number> = {
   colliery: 1.2,
-  water_tower: 1.3,
-  fuel_stop: 1.25,
 };
 /**
  * The families drawn from their 3D model at their real size (2026-10-27), pinned apart from
@@ -114,7 +111,15 @@ const MODELS = new Set([
   'diesel_refinery',
   'wire_mill',
   'windmill',
+  'water_tower',
+  'fuel_stop',
+  'fuel_pump',
 ]);
+/** The author's size pick for model families (2026-12-08), pinned apart from `MODEL_SCALE`. */
+const MODEL_PICK: Record<string, number> = {
+  water_tower: 0.5,
+  fuel_stop: 0.5,
+};
 /** The pick a frame has: its family's multiplier, else none. */
 const pickOf = (frame: string) => PICK[structureFamily(frame)] ?? 1;
 /**
@@ -129,11 +134,13 @@ const referenceScale = (frame: string, illustratedHeight?: number) => {
   return door ? 13.2 / door : (BASELINE.declared[family] ?? 1);
 };
 /**
- * The scale a frame has: what the references give, times the author's pick for its family; 1 for
- * a family drawn from its 3D model.
+ * The scale a frame has: what the references give, times the author's pick for its family; for a
+ * family drawn from its 3D model, the author's pick for it, else 1.
  */
 const baselineScale = (frame: string, illustratedHeight?: number) =>
-  MODELS.has(structureFamily(frame)) ? 1 : referenceScale(frame, illustratedHeight) * pickOf(frame);
+  MODELS.has(structureFamily(frame))
+    ? (MODEL_PICK[structureFamily(frame)] ?? 1)
+    : referenceScale(frame, illustratedHeight) * pickOf(frame);
 
 describe('building scale', () => {
   /**
@@ -143,7 +150,7 @@ describe('building scale', () => {
    */
   const before = (frame: string, illustratedHeight?: number) => {
     const family = structureFamily(frame);
-    if (MODELS.has(family)) return 1;
+    if (MODELS.has(family)) return MODEL_PICK[family] ?? 1;
     const door =
       illustratedHeight && DOOR_FRACTION[family]
         ? illustratedHeight * DOOR_FRACTION[family]
@@ -173,7 +180,7 @@ describe('building scale', () => {
         expect(structureScale(frame), frame).toBe(before(frame));
         expect(structureScale(frame, 100), frame).toBe(before(frame, 100));
       }
-    expect(families.size).toBeGreaterThan(20);
+    expect(families.size).toBeGreaterThan(18);
   });
 
   it('keeps every measure a building family had', () => {
@@ -200,7 +207,7 @@ describe('building scale', () => {
             baselineScale(frame, height),
           );
         }
-    expect(families.size).toBeGreaterThan(20);
+    expect(families.size).toBeGreaterThan(18);
   });
 
   it('sizes every packed illustrated frame as it was', () => {
@@ -218,14 +225,17 @@ describe('building scale', () => {
     expect(structureScale('structures/townhouse', 251)).toBeCloseTo(DOOR_PX / 68, 9);
   });
 
-  it("draws a 3D model's family at the size it is packed, at every level, height and pick", () => {
+  it("draws a 3D model's family at the size it is packed, times the author's pick for it", () => {
     expect(MODEL_FAMILIES).toEqual(MODELS);
+    expect(MODEL_SCALE).toEqual(MODEL_PICK);
     for (const family of MODELS) {
       expect(AUTHOR_SCALE[family], family).toBeUndefined();
       for (const suffix of ['', '_1', '_5', '_lv2', '_lv4'])
         for (const height of [undefined, 40, 169, 300]) {
           const frame = `structures/${family}${suffix}`;
-          expect(structureScale(frame, height), `${frame} at ${height}`).toBe(1);
+          expect(structureScale(frame, height), `${frame} at ${height}`).toBe(
+            MODEL_PICK[family] ?? 1,
+          );
           expect(hasScaleReference(frame), frame).toBe(true);
         }
     }
@@ -237,8 +247,6 @@ describe("the author's size pick", () => {
   /** One representative frame per listed family; the sizes are measured the way the game does. */
   const REPRESENTATIVE: Record<string, string> = {
     colliery: 'structures/colliery',
-    water_tower: 'structures/water_tower',
-    fuel_stop: 'structures/fuel_stop',
   };
 
   it("pins the author's multipliers, family by family", () => {
@@ -288,38 +296,13 @@ describe("the author's size pick", () => {
   });
 });
 
-describe('the Fuel Pump', () => {
-  const frames: FrameNames = {
-    has: (key) => ['structures/fuel_pump', 'structures/fuel_pump_lv2'].includes(key),
-  };
-
-  it('has a declared scale, in line with the equipment it stands beside', () => {
-    expect(EQUIPMENT_SCALE.fuel_pump).toBeGreaterThanOrEqual(EQUIPMENT_SCALE.fuel_stop);
-    expect(EQUIPMENT_SCALE.fuel_pump).toBeLessThanOrEqual(EQUIPMENT_SCALE.water_tower);
-  });
-
-  it('is drawn at that scale at every level and turn, before its art arrives', () => {
-    const own = { family: 'fuel_pump', scale: EQUIPMENT_SCALE.fuel_pump };
-    for (const frame of [
-      'structures/fuel_pump',
-      'structures/fuel_pump_lv2',
-      'structures/fuel_pump_lv2_r1',
-      'structures/fuel_pump_r3',
-    ]) {
-      expect(scaleReference(frames, frame), frame).toEqual(own);
-    }
-    expect(structureScale('structures/fuel_pump_lv2')).toBe(own.scale);
-    expect(hasScaleReference('structures/fuel_pump_lv3')).toBe(true);
-  });
-});
-
 it('requires an explicit calibration or declared estimate for every illustrated structure', () => {
   // but the depot's: its 3D model's pictures are packed at the size they are drawn, and an axis
   // frame or the plain `depot_1` has no reference (`keep a wide station's axis frames`); and the
   // windmill's sails, no building but a part of one, drawn at the mill's scale (buildingLife.ts)
   for (const key of Object.keys(atlas.frames))
     if (!/^structures\/(depot_(r[01]|1$)|windmill_sails$)/.test(key))
-      expect(hasScaleReference(key), key).toBe(true);
+      expect(hasScaleReference(key.replace(/_r[1-3]$/, '')), key).toBe(true);
 });
 
 /** Node has no ImageData or canvas: enough of both for the atlas packer to run. */

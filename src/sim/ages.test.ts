@@ -144,23 +144,23 @@ function ageAfter(s: Partial<AgeSnapshot>) {
 const DEPOT_COUNTS = [0, 1, 2, 3, 1e3];
 
 describe('the diesel goal', () => {
-  it('opens the Diesel age at 100 residents or nine owned chunks, with a single depot', () => {
+  it('opens the Diesel age at 100 residents or seventeen owned chunks, with a single depot', () => {
     expect(ageAfter({ depots: 1, population: 100 }), '100 residents').toBe(1);
-    expect(ageAfter({ depots: 1, chunks: 9 }), '9 chunks').toBe(1);
-    expect(ageAfter({ depots: 1, population: 100, chunks: 9 }), 'both alternatives').toBe(1);
+    expect(ageAfter({ depots: 1, chunks: 17 }), '17 chunks').toBe(1);
+    expect(ageAfter({ depots: 1, population: 100, chunks: 17 }), 'both alternatives').toBe(1);
   });
 
   it('keeps the Steam age in a new game, and short of both alternatives however many depots', () => {
     expect(ageAfter({}), 'a new game').toBe(0);
     for (const depots of DEPOT_COUNTS)
-      expect(ageAfter({ depots, population: 99, chunks: 8 }), `${depots} depots, short`).toBe(0);
+      expect(ageAfter({ depots, population: 99, chunks: 16 }), `${depots} depots, short`).toBe(0);
   });
 
-  it('opens exactly on 100 residents or nine chunks, whatever the depots, around every threshold', () => {
+  it('opens exactly on 100 residents or seventeen chunks, whatever the depots, around every threshold', () => {
     for (const depots of DEPOT_COUNTS)
       for (const population of [0, 99, 100, 1000])
-        for (const chunks of [1, 8, 9, 16]) {
-          const opens = population >= 100 || chunks >= 9;
+        for (const chunks of [1, 9, 16, 17, 32]) {
+          const opens = population >= 100 || chunks >= 17;
           expect(
             ageAfter({ depots, population, chunks }),
             `${depots} depots, ${population} residents, ${chunks} chunks`,
@@ -170,13 +170,13 @@ describe('the diesel goal', () => {
 
   it('shows only the two alternatives, in one group, with their progress on the age card', () => {
     const card = (depots: number) =>
-      ageStatus(0, { ...NEW_GAME, depots, population: 40, chunks: 9 })[1].goals;
+      ageStatus(0, { ...NEW_GAME, depots, population: 40, chunks: 17 })[1].goals;
     const goals = card(1);
     const group = goals[0].anyOf;
     expect(group).toBeTypeOf('number');
     expect(goals).toEqual([
       { kind: 'population', target: 100, current: 40, done: false, anyOf: group },
-      { kind: 'chunks', target: 9, current: 9, done: true, anyOf: group },
+      { kind: 'chunks', target: 17, current: 17, done: true, anyOf: group },
     ]);
     for (const g of goals) expect(STR.ages.goal[g.kind], g.kind).toBeTruthy();
     // the depots change nothing the card shows
@@ -195,7 +195,7 @@ describe('the diesel goal', () => {
     const steam = new Economy();
     steam.load(JSON.parse(JSON.stringify(new Economy().toJSON())));
     expect(steam.tier).toBe(0);
-    steam.advanceAge({ ...NEW_GAME, depots: 1, chunks: 9 });
+    steam.advanceAge({ ...NEW_GAME, depots: 1, chunks: 17 });
     expect(steam.tier).toBe(1);
   });
 });

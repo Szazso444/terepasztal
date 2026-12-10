@@ -28,6 +28,12 @@ export const HU_NAMES = {
     c50: {
       era: 'Az 1950-es évek magyar 760 mm-es keskeny nyomtávú dízele, százszámra épült erdei és mezőgazdasági vasutaknak.',
     },
+    maint_loco_narrow: {
+      era: 'Kicsi, sárga munkadízel a keskeny nyomtávra. Lassú, olcsó, a javítókocsi tolására épült.',
+    },
+    maint_loco_branch: {
+      era: 'Sárga munkadízel, amely a karbantartó kocsit húzza a vonalon. Lassú és olcsó.',
+    },
     adler: { era: '1835, Nürnberg és Fürth között. Németország első vasúti mozdonya.' },
     john_bull: { era: '1831, Camden & Amboy. Egy évszázadot futott, és ma is gőzt ad.' },
     mav375: {
@@ -92,6 +98,9 @@ export const HU_NAMES = {
     },
     ice1: { era: '1991, Németország első nagysebességű szerelvénye. Többáramnemű motorkocsi.' },
     mk48: { era: 'Magyar keskeny nyomtávú dízel-hidraulikus mozdony.' },
+    transrapid: {
+      era: '2004, Sanghaj. Se kerék, se felsővezeték: a pályáján lebeg, és 431 km/h-val száguld.',
+    },
     mk45: { era: '1958, dízel-hidraulikus mozdony Magyarország gyermek- és erdei vasútjaira.' },
     nklj_aeg: {
       era: '1921, AEG rudazatos villamos mozdony a svéd 891 mm-es Nordmark-Klarälven vonalra. Kicsi, de húzza az ércet.',
@@ -119,6 +128,10 @@ export const HU_NAMES = {
     },
   },
   wagons: {
+    transrapid_car: {
+      name: 'Transrapid kocsi',
+      era: 'Hosszú, csendes szalonkocsi, amely sosem érinti a pályát.',
+    },
     water_cart: { name: 'Fa vizeskocsi', era: 'Hordó egy kereten. Csöpög, de gurul.' },
     wood_hopper: {
       name: 'Fa garatos kocsi',
@@ -194,6 +207,14 @@ export const HU_NAMES = {
       era: 'Fedett kocsi gabonának és árunak a keskeny nyomtávon.',
     },
     narrow_coach: { name: 'Keskeny személykocsi', era: 'Nyitott peronos személykocsi fapadokkal.' },
+    maint_wagon_narrow: {
+      name: 'Keskeny karbantartó kocsi',
+      era: 'Kavics, talpfa és javítóbrigád egy sárga garatkocsiban. Rendben tartja a keskeny nyomtávot.',
+    },
+    maint_wagon_branch: {
+      name: 'Karbantartó kocsi',
+      era: 'Sárga kavicsszóró kocsi javítóbrigáddal. A mellékvonaltól a törzsvonalig javítja a kopott pályát.',
+    },
   },
   cargo: {
     water: { name: 'Víz' },
@@ -243,6 +264,11 @@ export const HU_NAMES = {
       name: 'Keskeny pályaudvar',
       flavor:
         'Keskeny nyomtávú pályaudvar, egy átmenő vágánnyal. Keskeny vonatokat épít és tankol, amelyek 1×1-es íveken fordulnak: szűk helyekre, és a majdani bányákhoz.',
+    },
+    maglev_depot: {
+      name: 'Mágnesvasúti kocsiszín',
+      flavor:
+        'Zárt csarnok a pálya végén. Mágnesvasúti szerelvényeket épít és táplál, amelyek máson nem járnak.',
     },
     station: {
       name: 'Állomás',
@@ -318,12 +344,17 @@ export const HU_NAMES = {
     water_tower: {
       name: 'Víztorony',
       flavor:
-        'Tárolt vizet ad a közeli állomásoknak és síneknek. A gőzvonatok felkeresik, mielőtt kifogynának. Szénrakodóval együtt teljes kiszolgálóhely.',
+        'A város raktárából tölti vízzel a kifolyója alá álló gőzmozdonyokat. A közeli állomások is ebből kapnak. Szénrakodóval együtt teljes kiszolgálóhely.',
     },
     fuel_stop: {
       name: 'Szénrakodó',
       flavor:
-        'Tárolt üzemanyagot ad a közeli állomásoknak és síneknek. A fogyó tartalékú vonatok felkeresnek egy elérhető szénrakodót; tegyél mellé víztornyot a teljes gőzös kiszolgáláshoz.',
+        'A város raktárából tölti szénnel a csúszdája alá álló gőzmozdonyokat. A közeli állomások is ebből kapnak. Tegyél mellé víztornyot a teljes gőzös kiszolgáláshoz.',
+    },
+    fuel_pump: {
+      name: 'Üzemanyagkút',
+      flavor:
+        'A város raktárából tölti a dízelmozdonyokat a sín fölé nyúló tömlőn át. A közeli állomások is ebből kapnak.',
     },
     power_line: {
       name: 'Távvezeték',
@@ -354,6 +385,7 @@ export const HU_NAMES = {
     straight: { name: 'Egyenes' },
     curve: { name: 'Ív' },
     switch: { name: 'Váltó' },
+    switch3: { name: 'Háromutas váltó' },
     crossing: { name: 'Keresztezés' },
     bridge: { name: 'Híd' },
   },
@@ -464,6 +496,61 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   hillLevel: { label: 'Dombszint' },
   rockLevel: { label: 'Sziklaszint' },
   forestDensity: { label: 'Erdőküszöb', hint: 'alacsonyabb = több erdő' },
+  trackWearMul: {
+    label: 'Sínkopás x',
+    hint: 'a vonatok és az idő okozta kopás szorzója; 0 = nincs kopás',
+  },
+  trackHpNarrow: { label: 'Keskeny vonal elemének élete' },
+  trackHpBranch: { label: 'Mellékvonal elemének élete' },
+  trackHpMain: { label: 'Fővonal elemének élete' },
+  trackHpTrunk: { label: 'Törzsvonal elemének élete' },
+  trackWearNarrow: { label: 'Keskeny vonal kopása x' },
+  trackWearBranch: { label: 'Mellékvonal kopása x' },
+  trackWearMain: { label: 'Fővonal kopása x' },
+  trackWearTrunk: { label: 'Törzsvonal kopása x' },
+  trackWearPerTonne: {
+    label: 'Kopás a vonat tonnánként',
+    hint: 'ennyi életet visz el egy vonat a tömege minden tonnája után, a vonal szorzója előtt',
+  },
+  trackTimeWear: {
+    label: 'Kopás naponta (az elem életének része)',
+    hint: 'minden elem naponta ennyit veszít, vonattal vagy anélkül',
+  },
+  trackDegradedAt: { label: 'Leromlott ez alatt (az élet része)' },
+  trackCloseAt: {
+    label: 'Leromlás közelében ez alatt (az élet része)',
+    hint: 'a karbantartó vonatok innentől gondoznak egy elemet',
+  },
+  trackDegradedSpeed: { label: 'Leromlott sín sebessége x' },
+  trackDegradedWear: { label: 'Leromlott sín kopása x' },
+  trackCrawlSpeed: {
+    label: 'Kúszás sebessége használhatatlan sínen',
+    hint: 'csempe másodpercenként',
+  },
+  trackRepairPrice: {
+    label: 'Vonatos javítás ára (az építési költség része)',
+    hint: 'az elem teljes életének javításáért',
+  },
+  trackRepairSeconds: {
+    label: 'Vonatos javítás ideje (játékmásodperc)',
+    hint: 'az elem teljes életének javításáért',
+  },
+  trackLookSeconds: {
+    label: 'Karbantartó vonat munkakeresése (játékmásodperc)',
+    hint: 'milyen gyakran néz újra körül a munka nélküli vonat',
+  },
+  trackYieldSeconds: {
+    label: 'Karbantartó vonat kitérése ennyi után (játékmásodperc)',
+    hint: 'meddig tarthat fel egy vonatot, a használhatatlan elemet kivéve',
+  },
+  trackHandRepairMul: {
+    label: 'Kézi javítás ára x',
+    hint: 'a vonatos javítás árának többszöröse',
+  },
+  landmarkChance: {
+    label: 'Ritka nevezetességek esélye x',
+    hint: '0 = nincs ritka nevezetesség az újonnan generált földön',
+  },
 };
 /** The tuning groups, by the English name `RULE_META` keeps them under. */
 export const HU_RULE_GROUPS: Record<string, string> = {
@@ -473,6 +560,7 @@ export const HU_RULE_GROUPS: Record<string, string> = {
   'Trains & stations': 'Vonatok és állomások',
   'Time & weather': 'Idő és időjárás',
   Map: 'Térkép',
+  'Track wear': 'Sínkopás',
 };
 
 /** What each save upgrade filled in, by the format version it upgrades from (`MIGRATIONS`). */
@@ -499,4 +587,6 @@ export const HU_MIGRATIONS: Record<number, string> = {
   20: 'a közös készlet a kezdő pályaudvarra került; minden raktár megtartja a saját áruját',
   21: 'a hat vonaltípus váltotta fel a sínosztályokat: a széles és a nagysebességű sín Mellékvonal lett, az átmenetek Mellékvonal-egyenesek',
   22: 'a vonatok színkódot kaptak: a régebbi mentések minden vonata az első színt kapja',
+  28: 'a fa többé nem mozdonyüzemanyag: a fával fűtött gőzmozdonyok ezentúl szénnel mennek, a tartályukban ugyanannyi energiával',
+  29: 'a sínek élettel indulnak: minden elem teljes épségű, a kopásról szóló figyelmeztetések még nem jelentek meg',
 };

@@ -89,6 +89,8 @@ export const SOURCES = {
   heavy_flat: 'renders/roster-portraits/heavy_flat.png',
   wooden_coach: 'renders/roster-portraits/wooden_coach.png',
   steel_coach: 'renders/roster-portraits/steel_coach.png',
+  transrapid: 'models3d/shanghai_maglev/out_look/full_d48.png',
+  transrapid_car: 'models3d/maglev_mid/out_look/full_d48.png',
   pullman: 'renders/roster-portraits/pullman.png',
   brake_van: 'renders/roster-portraits/brake_van.png',
   boxcar: 'renders/roster-portraits/boxcar.png',
@@ -99,6 +101,11 @@ export const SOURCES = {
   narrow_tank: 'renders/roster-portraits/narrow_tank.png',
   narrow_box: 'renders/roster-portraits/narrow_box.png',
   narrow_coach: 'renders/roster-portraits/narrow_coach.png',
+  // the yellow maintenance vehicles: a render of each model, transparent
+  maint_loco_narrow: 'renders/roster-portraits/maint_loco_narrow.png',
+  maint_loco_branch: 'renders/roster-portraits/maint_loco_branch.png',
+  maint_wagon_narrow: 'renders/roster-portraits/maint_wagon_narrow.png',
+  maint_wagon_branch: 'renders/roster-portraits/maint_wagon_branch.png',
 };
 
 const luma = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;

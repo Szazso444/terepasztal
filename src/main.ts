@@ -62,6 +62,13 @@ function legacyHashIntent(): Intent | null {
   return location.hash.includes('new') ? { action: 'new', seed } : null;
 }
 
+/** The dev server's link to the rare-landmark review scene: `/#landmark-scene`. Nothing in a production build. */
+function sceneHashIntent(): Intent | null {
+  return import.meta.env.DEV && location.hash === '#landmark-scene'
+    ? { action: 'landmarkScene' }
+    : null;
+}
+
 function levelForEdit(i: Extract<Intent, { action: 'edit' }>): LevelData | null {
   if (i.levelId) return getLevel(i.levelId);
   const size = i.size ?? 64;
@@ -157,7 +164,8 @@ async function endLoading(screen: LoadingScreen, plan: BootPlan, begin: () => vo
  * behind the loading screen until the ground in view is painted, with the music as that finishes,
  * then "Click to begin" and the reveal. The stages before the ground were loaded with the title.
  * The clock stands still behind the screen (the title stopped it at the boot's loading screen,
- * and `Game.resumeGame` brings that back) and runs at 1x from the reveal on, as every game starts.
+ * and `Game.resumeGame` brings that back) and stays stopped at the reveal, as every game starts:
+ * the player starts it (`GameClock.stopAtStart`).
  */
 async function continueFromTitle(game: Game) {
   const plan = bootPlan(null, { continueFromTitle: true });
@@ -167,7 +175,7 @@ async function continueFromTitle(game: Game) {
   for (const stage of BOOT_STAGES)
     if (stage !== 'ground') screen.setProgress(progress.report(stage, 1));
   await groundInView(game, (f) => screen.setProgress(progress.report('ground', f)));
-  await endLoading(screen, plan, () => game.clock.setSpeed(1));
+  await endLoading(screen, plan, () => game.clock.stopAtStart());
 }
 
 async function boot() {
@@ -178,11 +186,14 @@ async function boot() {
   audio.preload();
   // an intent a menu stored before reloading; with none, the page was opened afresh
   const stored = takeIntent();
-  const intent = stored ?? legacyHashIntent();
+  const intent = stored ?? legacyHashIntent() ?? sceneHashIntent();
   if (location.hash) history.replaceState(null, '', location.pathname);
   // A dev-server reload carries the running game over, so an edit lands where you were.
   const resumed = takeDevSession();
-  const asked = bootPlan(intent, { devReload: resumed !== null, fresh: stored === null });
+  // the review scene boots as a new game does: loading screen, click to begin, reveal
+  const planned: Intent | null =
+    import.meta.env.DEV && intent?.action === 'landmarkScene' ? { action: 'new', seed: 0 } : intent;
+  const asked = bootPlan(planned, { devReload: resumed !== null, fresh: stored === null });
   const screen = asked.loading ? new LoadingScreen() : null;
   const progress = new BootProgress();
   const report = (stage: BootStage, fraction: number) =>
@@ -205,6 +216,13 @@ async function boot() {
     save = resumed;
     spec = resumed.world ?? { kind: 'generated', seed: resumed.seed, params: paramsFromRules() };
     supply = resumed.supply;
+    start = 'play';
+  } else if (import.meta.env.DEV && intent?.action === 'landmarkScene') {
+    // a fixed world; the stored game is left alone (the scene turns autosave off)
+    const scene = await import('./engine/landmarkScene');
+    rules.landmarkChance = scene.LANDMARK_SCENE_CHANCE;
+    setTestingLevel(null);
+    spec = { kind: 'generated', seed: scene.LANDMARK_SCENE_SEED, params: paramsFromRules(160) };
     start = 'play';
   } else if (intent?.action === 'new') {
     clearSave();
@@ -275,14 +293,17 @@ async function boot() {
   else if (save) game.applySave(save);
   else if (level) game.applyLevelStart(level);
   else game.startFresh();
-  // a game starts at 1x, whatever speed its save was at; the editor stays stopped. A dev reload
+  // a game starts stopped, and its first resume is 1x whatever speed its save was at
+  // (`GameClock.stopAtStart`); the editor stays stopped. A dev reload
   // keeps the speed the snapshot was taken at instead, so a running game stays running, and so
   // does growing the world, from the reveal on: the clock stands still behind the loading screen.
   // Under the title it stays stopped, even with no loading screen (an intent the boot could not
-  // carry out), so its Continue does not run the clock behind its own loading screen: that one
-  // starts 1x at its reveal (`continueFromTitle`).
+  // carry out), and so it is after its Continue (`continueFromTitle`).
   if (start !== 'editor' && !resumed && !(intent?.action === 'continue' && intent.keepSpeed))
-    game.clock.setSpeed(start === 'menu' ? 0 : 1);
+    game.clock.stopAtStart();
+  // the review scene is built on the fresh game and leaves the clock stopped
+  if (import.meta.env.DEV && intent?.action === 'landmarkScene')
+    (await import('./engine/landmarkScene')).buildLandmarkScene(game);
   const speed = game.clock.speedIndex;
   if (screen) game.clock.setSpeed(0);
   if (start === 'menu') {

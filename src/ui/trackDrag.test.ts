@@ -68,7 +68,7 @@ function harness() {
   /** One frame with the pointer on `t`; `active: false` is the pointer over a panel. */
   const frame = (
     t: Tile,
-    o: { press?: boolean; release?: boolean; r?: boolean; active?: boolean } = {},
+    o: { press?: boolean; release?: boolean; r?: boolean; escape?: boolean; active?: boolean } = {},
   ) => {
     pointer = t;
     if (o.press) {
@@ -80,17 +80,24 @@ function harness() {
       input.buttonReleased.add(0);
     }
     if (o.r) keys.add('KeyR');
+    if (o.escape) keys.add('Escape');
     b.update(o.active ?? true);
     input.buttonPressed.clear();
     input.buttonReleased.clear();
     keys.clear();
   };
-  /** A press and release on one tile: the one straight the tool lays at its turn. */
-  const tap = (t: Tile) => {
+  /** A press and release on one tile: a click. */
+  const click = (t: Tile) => {
     frame(t, { press: true });
     frame(t, { release: true });
   };
-  return { b, track, frame, tap, status };
+  /** One tile clicked twice: the one straight the tool lays at its turn (a route of one tile). */
+  const tap = (t: Tile) => {
+    click(t);
+    click(t);
+  };
+  const ground = (x: number, y: number, t: Terrain) => (map.terrain[y * W + x] = t);
+  return { b, builder, track, frame, click, tap, status, stores, ground };
 }
 
 describe('R while dragging track', () => {
@@ -110,6 +117,7 @@ describe('R while dragging track', () => {
     h.frame({ x: 5, y: 5 }, { press: true });
     h.frame({ x: 5, y: 5 }, { r: true });
     h.frame({ x: 5, y: 5 }, { release: true });
+    h.click({ x: 5, y: 5 });
     expect(h.track.get(5, 5)).toMatchObject({ kind: 'straight', rot: 1 });
   });
 
@@ -123,30 +131,185 @@ describe('R while dragging track', () => {
     expect([...h.track.pieces.values()].some((p) => p.kind === 'curve')).toBe(false);
   });
 
-  it('says a crossing already there is laid, with no price and no crossing to come', () => {
+  it('refuses a line over other track with its reason, laying nothing', () => {
     const h = harness();
     h.frame({ x: 3, y: 10 }, { press: true });
     h.frame({ x: 8, y: 10 });
     h.frame({ x: 8, y: 10 }, { release: true });
+    const before = h.track.pieces.size;
     h.b.setTool({ kind: 'track', item: { kind: 'straight', cls: 'main' } });
-    h.tap({ x: 5, y: 10 });
-    expect(h.track.get(5, 10)?.kind).toBe('crossing');
-    h.frame({ x: 5, y: 10 });
-    const last = h.status[h.status.length - 1];
-    expect(last).toContain(STR.build.standsAlready);
-    expect(last).not.toContain(STR.build.autoCrossings(1));
+    h.frame({ x: 5, y: 8 }, { press: true });
+    h.frame({ x: 5, y: 12 });
+    const during = h.status[h.status.length - 1];
+    expect(during).not.toContain(STR.build.autoCrossings(1));
+    h.frame({ x: 5, y: 12 }, { release: true });
+    expect(h.track.pieces.size).toBe(before);
+    expect(h.track.get(5, 10)?.kind).toBe('straight');
+    expect(h.track.get(5, 9)).toBeUndefined();
+    // the reason stays in the status bar after the release
+    expect(h.status[h.status.length - 1]).not.toBe('');
   });
 
-  it('swaps which leg runs first once the drag has set off', () => {
+  it('skips matching track already there, at no price', () => {
+    const h = harness();
+    h.frame({ x: 3, y: 10 }, { press: true });
+    h.frame({ x: 8, y: 10 });
+    h.frame({ x: 8, y: 10 }, { release: true });
+    const before = h.track.pieces.size;
+    h.frame({ x: 4, y: 10 }, { press: true });
+    h.frame({ x: 10, y: 10 });
+    h.frame({ x: 10, y: 10 }, { release: true });
+    expect(h.track.pieces.size).toBe(before + 2);
+  });
+
+  it('turns where the cursor turns: down column 5, then east along row 11', () => {
     const h = harness();
     h.frame({ x: 5, y: 5 }, { press: true });
-    h.frame({ x: 6, y: 5 });
+    h.frame({ x: 5, y: 8 });
+    h.frame({ x: 5, y: 11 });
+    h.frame({ x: 8, y: 11 });
     h.frame({ x: 12, y: 11 });
-    h.frame({ x: 12, y: 11 }, { r: true });
     h.frame({ x: 12, y: 11 }, { release: true });
-    // down column 5 first, then east along row 11
-    expect(h.track.get(5, 8)).toMatchObject({ kind: 'straight', rot: 0 });
-    expect(h.track.get(9, 11)).toMatchObject({ kind: 'straight', rot: 1 });
+    expect(h.track.get(5, 7)).toMatchObject({ kind: 'straight', rot: 0 });
+    expect(h.track.get(12, 11)).toMatchObject({ kind: 'straight', rot: 1 });
+    expect([...h.track.pieces.values()].some((p) => p.kind === 'curve')).toBe(true);
     expect(h.track.get(8, 5)).toBeUndefined();
+  });
+});
+
+describe('a dragged line lays in one go', () => {
+  /** A harness whose builder counts the calls of `placeLine`. */
+  function counted() {
+    const h = harness();
+    const calls: number[] = [];
+    const builder = (h.b as unknown as { builder: { placeLine: (p: unknown[]) => boolean } })
+      .builder;
+    const real = builder.placeLine.bind(builder);
+    builder.placeLine = (pieces) => {
+      calls.push(pieces.length);
+      return real(pieces);
+    };
+    return { ...h, calls };
+  }
+  const ghosts = (b: unknown) => (b as { lineGhosts: unknown[] }).lineGhosts;
+
+  it('calls placeLine once for the whole line', () => {
+    const h = counted();
+    h.frame({ x: 5, y: 5 }, { press: true });
+    h.frame({ x: 9, y: 5 });
+    h.frame({ x: 9, y: 5 }, { release: true });
+    expect(h.calls).toEqual([5]);
+    expect(h.track.has(9, 5)).toBe(true);
+  });
+
+  it('lays nothing of a line the stock cannot pay', () => {
+    const h = counted();
+    for (const s of h.stores.all()) s.amounts.clear();
+    h.frame({ x: 5, y: 5 }, { press: true });
+    h.frame({ x: 40, y: 5 });
+    h.frame({ x: 40, y: 5 }, { release: true });
+    expect(h.track.pieces.size).toBe(0);
+  });
+
+  it('lays nothing of a line the planner refuses', () => {
+    const h = counted();
+    // a line over other track has a refused piece
+    h.frame({ x: 3, y: 10 }, { press: true });
+    h.frame({ x: 8, y: 10 });
+    h.frame({ x: 8, y: 10 }, { release: true });
+    const before = h.track.pieces.size;
+    h.frame({ x: 5, y: 8 }, { press: true });
+    h.frame({ x: 5, y: 12 });
+    h.frame({ x: 5, y: 12 }, { release: true });
+    expect(h.track.pieces.size).toBe(before);
+  });
+
+  it('is dropped by Escape, which keeps the tool, and a release after it lays nothing', () => {
+    const h = counted();
+    h.frame({ x: 5, y: 5 }, { press: true });
+    h.frame({ x: 9, y: 5 });
+    expect(ghosts(h.b).length).toBeGreaterThan(0);
+    h.frame({ x: 9, y: 5 }, { escape: true });
+    expect(ghosts(h.b).length).toBe(0);
+    expect(h.b.tool.kind).toBe('track');
+    h.frame({ x: 9, y: 5 }, { release: true });
+    expect(h.track.pieces.size).toBe(0);
+    expect(h.calls).toEqual([]);
+  });
+
+  it('leaves no line ghosts when the tool is switched mid-drag', () => {
+    const h = counted();
+    h.frame({ x: 5, y: 5 }, { press: true });
+    h.frame({ x: 9, y: 5 });
+    expect(ghosts(h.b).length).toBeGreaterThan(0);
+    h.b.setTool({ kind: 'none' });
+    expect(ghosts(h.b).length).toBe(0);
+    h.frame({ x: 9, y: 5 }, { release: true });
+    expect(h.track.pieces.size).toBe(0);
+  });
+});
+
+describe('a route with two clicks', () => {
+  it('the first click lays nothing and waits; the second lays the route whole', () => {
+    const h = harness();
+    h.click({ x: 4, y: 6 });
+    expect(h.track.pieces.size).toBe(0);
+    h.frame({ x: 12, y: 14 });
+    expect(h.status[h.status.length - 1]).toContain(STR.build.routeGoal);
+    h.click({ x: 12, y: 14 });
+    expect(h.track.has(4, 6)).toBe(true);
+    expect(h.track.has(12, 14)).toBe(true);
+    expect([...h.track.pieces.values()].filter((p) => p.kind === 'curve').length).toBeGreaterThan(
+      0,
+    );
+  });
+  it('previews the route as the cursor moves, with its price, before anything is laid', () => {
+    const h = harness();
+    h.click({ x: 4, y: 6 });
+    h.frame({ x: 10, y: 6 });
+    expect(h.b.run?.steps).toHaveLength(7);
+    expect(h.b.run?.cost).toBeTruthy();
+    expect(h.track.pieces.size).toBe(0);
+  });
+  it('bridges water by itself', () => {
+    const h = harness();
+    for (let y = 0; y < 32; y++) for (const x of [10, 11]) h.ground(x, y, Terrain.Water);
+    h.click({ x: 4, y: 6 });
+    h.frame({ x: 18, y: 6 });
+    expect(h.status[h.status.length - 1]).toContain(STR.build.routeBridges(2));
+    h.click({ x: 18, y: 6 });
+    for (const x of [10, 11]) {
+      expect(h.builder.bridgeAt(x, 6)).toBeTruthy();
+      expect(h.track.has(x, 6)).toBe(true);
+    }
+    expect(h.track.has(18, 6)).toBe(true);
+  });
+  it('Escape drops the waiting route and keeps the tool: the next click starts another', () => {
+    const h = harness();
+    h.click({ x: 4, y: 6 });
+    h.frame({ x: 9, y: 6 }, { escape: true });
+    expect(h.b.tool.kind).toBe('track');
+    h.click({ x: 9, y: 6 });
+    expect(h.track.pieces.size).toBe(0);
+  });
+  it('a drag after the first click is a drag: it drops the route and lays its own line', () => {
+    const h = harness();
+    h.click({ x: 4, y: 20 });
+    h.frame({ x: 5, y: 5 }, { press: true });
+    h.frame({ x: 9, y: 5 });
+    h.frame({ x: 9, y: 5 }, { release: true });
+    expect(h.track.has(5, 5)).toBe(true);
+    expect(h.track.has(9, 5)).toBe(true);
+    expect(h.track.has(4, 20)).toBe(false);
+    expect(h.track.has(5, 12)).toBe(false);
+  });
+  it('says so where no route leads, and lays nothing', () => {
+    const h = harness();
+    h.click({ x: 4, y: 6 });
+    // the south-east quarter is not owned
+    h.frame({ x: 50, y: 50 });
+    expect(h.status[h.status.length - 1]).toContain(STR.build.routeNone);
+    h.click({ x: 50, y: 50 });
+    expect(h.track.pieces.size).toBe(0);
   });
 });

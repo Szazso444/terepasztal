@@ -17,11 +17,14 @@ import {
   networkOf,
   type Network,
   type TrackClass,
+  type TrackGraph,
   type TrackPiece,
 } from '../world/track';
 import { Polyline, poseVehicle, vehicleSpec, TOL, type VehicleSpec } from './body';
 import { STR } from '../strings';
+import { urgentWork } from './maintenance';
 import { rules } from './rules';
+import type { Train } from './trains';
 
 export interface Verdict {
   ok: boolean;
@@ -158,6 +161,16 @@ export function classRank(tc: TrainClass | null): number {
 }
 
 /**
+ * Priority rank of a train where trains contest track: its class's, except on a maintenance job.
+ * On an urgent one (`urgentWork`), bound for the piece or at it, it goes before every class, on any
+ * other after them all.
+ */
+export function trafficRank(t: Train, track: TrackGraph): number {
+  if (t.maint) return urgentWork(t, track) ? 4 : 0;
+  return classRank(t.trainClass);
+}
+
+/**
  * Route cost multiplier for a train of class `tc` on a line: a smaller train pays
  * `rules.smallOnBigLine` per line size above its own, so it keeps to its own line where it can
  * and leaves the bigger line to the trains that need it.
@@ -182,13 +195,13 @@ export function vehicleAccess(def: LocoDef | WagonDef, cls: TrackClass): string 
 export function gaugeOf(def: { gauge?: Gauge }): Gauge {
   return def.gauge ?? 'regular';
 }
-/** The network a gauge's stock runs on: narrow on Narrow Gauge, regular on the standard lines. */
+/** The network a gauge's stock runs on: narrow and maglev their own, regular the standard lines. */
 export function gaugeNetwork(gauge: Gauge): Network {
-  return gauge === 'narrow' ? 'narrow' : 'standard';
+  return gauge === 'regular' ? 'standard' : gauge;
 }
 /** The line a depot of this gauge lays across its gates. */
 export function gaugeLine(gauge: Gauge): TrackClass {
-  return gauge === 'narrow' ? 'narrow' : 'branch';
+  return gauge === 'regular' ? 'branch' : gauge;
 }
 /** The gauge every vehicle shares, 'mixed' when they differ, null for none. */
 export function consistGauge(defs: { gauge?: Gauge }[]): Gauge | 'mixed' | null {

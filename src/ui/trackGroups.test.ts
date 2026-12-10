@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { TRACK_ITEMS, type TrackItem } from '../world/track';
+import { SWITCH3_ITEMS, TRACK_ITEMS, type TrackItem } from '../world/track';
 import {
   TRACK_GROUPS,
   trackGroupOf,
@@ -14,7 +14,7 @@ const item = (kind: TrackItem['kind'], cls: TrackItem['cls'], cls2?: TrackItem['
 
 describe('track types', () => {
   it('lists the types narrow first, bridges last', () => {
-    expect(TRACK_GROUPS).toEqual(['narrow', 'branch', 'main', 'trunk', 'bridges']);
+    expect(TRACK_GROUPS).toEqual(['narrow', 'branch', 'main', 'trunk', 'maglev', 'bridges']);
   });
 
   it('gives every piece a type and a slot of its own in it', () => {
@@ -33,6 +33,18 @@ describe('track types', () => {
       for (let slot = 0; slot < slots; slot++)
         expect(seen.has(`${g}:${slot}`), `${g}:${slot}`).toBe(true);
     expect(seen.has('branch:4')).toBe(false);
+  });
+
+  it('puts the three-way switch after every crossing, so keys 1 to 4 and the crossings keep theirs', () => {
+    for (const it of SWITCH3_ITEMS) {
+      const slot = trackSlot(it);
+      expect(slot).toBeGreaterThan(Math.max(...TRACK_ITEMS.map(trackSlot)));
+      expect(TRACK_ITEMS.some((o) => trackGroupOf(o) === it.cls && trackSlot(o) === slot)).toBe(
+        false,
+      );
+    }
+    for (const cls of ['narrow', 'branch', 'main', 'trunk'] as const)
+      expect(trackSlot(item('switch3', cls))).not.toBeLessThan(4);
   });
 
   it('puts a piece of two lines with the bigger or separate one', () => {
