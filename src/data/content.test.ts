@@ -909,8 +909,8 @@ describe('the list of past shipped tables', () => {
   it('holds at least one version of every table but the newest, each a unique eight-digit hex hash', () => {
     expect(Object.keys(PAST_SHIPPED).sort()).toEqual([...shipped.CONTENT_KEYS].sort());
     for (const k of shipped.CONTENT_KEYS) {
-      // landmarks came after the old format closed, so no build of it ever shipped one
-      if (k !== 'landmarks') expect(PAST_SHIPPED[k].length, k).toBeGreaterThan(0);
+      // landmarks and events came after the old format closed, so no build of it ever shipped one
+      if (k !== 'landmarks' && k !== 'events') expect(PAST_SHIPPED[k].length, k).toBeGreaterThan(0);
       for (const h of PAST_SHIPPED[k]) expect(h, k).toMatch(/^[0-9a-f]{8}$/);
       expect(new Set(PAST_SHIPPED[k]).size, k).toBe(PAST_SHIPPED[k].length);
     }
