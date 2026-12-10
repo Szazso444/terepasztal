@@ -490,6 +490,14 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   daySeconds: { label: 'Nap hossza (valós mp, 1x sebességen)' },
   seasonDays: { label: 'Évszak hossza (nap)' },
   rainChanceMul: { label: 'Eső esélye x' },
+  eventsOn: {
+    label: 'Események (0 vagy 1)',
+    hint: 'apró események választással; a 0 kikapcsolja őket',
+  },
+  eventRateMul: {
+    label: 'Események gyakorisága x',
+    hint: '1-nél nagyjából 2,5 naponta egy esemény; a 0 leállítja őket',
+  },
   fogChanceMul: { label: 'Köd esélye x' },
   mapSize: { label: 'Térkép mérete (csempe)' },
   waterLevel: { label: 'Vízszint' },
