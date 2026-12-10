@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-10 (cloud run, ended ~15:40 UTC).
+Last updated: 2026-12-10 (cloud run, 21:31-~22:45 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-10 21:31 UTC
+none
 
 ## Links
 
@@ -63,6 +63,15 @@ cloud run, started 2026-12-10 21:31 UTC
 
 ## In progress
 
+- **Cloud run 12-10 evening:** no new comment on #707. **Merged #814** (events part 3: the event system travels with the
+  save, **save v31**; #812 closed). **Merged #816** (events part 6, invariant tests; #813 closed) and
+  **#817** (events part 7: `game.ts` wiring + `src/engine/eventDesk.ts`: pop-up, pause and speed restore, a muted
+  pop-up channel answers with the free choice; retargeted to develop; **waits on a render**, page `pages/815.html`).
+  Follow-up for #817: `SaveParts.events` is still optional (four test fixtures lack it).
+  **#791** was red (`ownLength.test.ts`: `SIZE_LEN` read outside `vehicleSpec`); fixed (`vehicleSpec({size:'tiny'}).L`),
+  develop merged in, green; still waits on a render. **#787** had conflicts: merged develop in twice; since events took
+  v31, resource modes are now **save v32** (`from: 31`, Hungarian note key 31, alert row count 18). Still needs the
+  author's `gate:approved` and a render.
 - **Cloud run 12-10:** new pull requests from the author's sessions (12-09/10 playtest): **#797** (route digs its own
   tunnel, price at the cursor; retargeted to develop, `scope:cross`; QA found a money bug: digs were checked one by one
   against the purse; fixed `a8cbcb6` with two tests, develop merged in, green), **#799** (Drill floors from 0, low works
@@ -104,7 +113,7 @@ cloud run, started 2026-12-10 21:31 UTC
   the floors; portal masks shown with a faked `levelAt`, see its comment), #753 (wagon load tilts
   with its wagon), #647 (track wear, **save v30**), #693 (maintenance trains). Issues closed: #765, #769, #313, #768, #295.
   The Hungarian wear texts said FÅ±tÅ‘hÃ¡z; fixed to PÃ¡lyaudvar on the branch before the merge (#705).
-- **Save versions:** develop is at **v30**; #787 (resource modes) takes **v31**, so events move to v32 (#647: track wear, from 29). The events spec (#774) said
+- **Save versions:** develop is at **v31** (events, #814, 12-10); #787 (resource modes) now takes **v32** (#647: track wear, from 29). The events spec (#774) said
   v30: its save step is now **v31**; renumber in the spec when events code starts.
 - New issues from the checks: #777 (stale "+1 crossing" status line after a drag), #778 (the mine
   tub's coal heap floats above the tub on develop too: its load frame or anchor, Art), #779 (wear:
@@ -156,8 +165,8 @@ requests).
 
   **Published 2026-12-09:** `pages/778.html` (#791) https://claude.ai/artifact/UcCPukLc6nSpofZV6PfTSV · `pages/781.html` https://claude.ai/artifact/SMdXHDcGvn8hq8beRJ95qg · `pages/782.html` (#784, #786, #788, #790) https://claude.ai/artifact/6fvLPiUcF1i9GmYPop22z7 · `pages/787.html` https://claude.ai/artifact/7usBfiLPkfeeqU6kkb2HsG.
 
-- Pages waiting to be published: `pages/797.html` (#797), `pages/799.html` (#799). #806/#807 link the events page 772.
-- **Render checks (use the serverless driver):** #797 (route tunnel, cursor note, tints), #799 (works in dug rooms, floor 0 label), #803 (Rocket size), #805 (train panel mode lines); #791 (`86cfa36`) and #781 (`bfa7be7`) after their 12-09 evening fixes; #664 (develop merged in, `cc5f8b7`); #787 (the picker, after its gate label); the bridge stack from #664 up, one at a time, develop merged in first.
+- Pages waiting to be published: `pages/797.html` (#797), `pages/799.html` (#799), `pages/815.html` (#817; also link it from #814 and #816). #806/#807 link the events page 772.
+- **Render checks (use the serverless driver):** #817 (events: set `eventsOn` on and a high `eventRateMul`, wait past day 2.5 with 3+ trains; the pop-up, the pause, the speed back after a choice, a refused choice, a save/load with one open, the muted path); #797 (route tunnel, cursor note, tints), #799 (works in dug rooms, floor 0 label), #803 (Rocket size), #805 (train panel mode lines); #791 (`86cfa36`) and #781 (`bfa7be7`) after their 12-09 evening fixes; #664 (develop merged in, `cc5f8b7`); #787 (the picker, after its gate label); the bridge stack from #664 up, one at a time, develop merged in first.
   with develop on 12-08 evening; the bridge branches above #663 still need develop merged in, one at a time).
 - **#559's measurement:** run the S3 scene (`tools/perf/`) on the GPU and post max/p99
   `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
@@ -212,6 +221,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-10 evening: **save v31** (#814): the event system's state travels with the save; nothing on screen yet. Resource modes (#787) move to v32.
 - 2026-12-10: events begin (#806, #807): the event system, its two tuning rules (Game tuning shows them) and the ten events as data; nothing fires until the wiring lands. An Events row in Notifications and an Events tab in the content editor. No save change.
 - (Everything up to 2026-12-09 local run was in the 12-09 summary: #784, #788, #790, #663, #606, #786.)
 - 2026-12-09: a game starts stopped and on nine chunks (#786); Diesel's land goal is 17 owned chunks. No save change.
@@ -245,7 +255,7 @@ requests).
 
 ## Unfinished themes
 
-- Events: parts 1, 2, 4, 5 merged 12-10 (#806, #807, #809, #811); 3 (save, after #787), 7 (wiring, render), 6 to do.
+- Events: parts 1-6 merged 12-10 (#806, #807, #814, #809, #811, #816); part 7 (#817, wiring) green, waits on a render. Then: `SaveParts.events` required (four fixtures), and the author's nine questions on page 772.
 - Tunnels: step 1 and step 2a merged, the glass per floor (#766) and trains per floor (#773) included (2026-12-08). 2b spike merged (#794): parked behind a direction question. Next: ores and mines.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
