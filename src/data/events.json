@@ -1,0 +1,156 @@
+{
+  "rate": { "perDay": 0.4, "firstDay": 2.5, "cooldownDays": 1 },
+  "events": [
+    {
+      "id": "festival",
+      "weight": 3,
+      "cooldownDays": 12,
+      "when": { "needs": ["townStation"], "season": ["summer", "autumn"] },
+      "choices": [
+        {
+          "id": "extra",
+          "effects": [
+            { "kind": "money", "amount": -400 },
+            { "kind": "townPassengers", "mul": 1.5, "days": 3 }
+          ]
+        },
+        { "id": "skip", "effects": [] }
+      ]
+    },
+    {
+      "id": "storm_line",
+      "weight": 2,
+      "when": { "weather": ["storm"] },
+      "choices": [
+        {
+          "id": "slow",
+          "effects": [
+            { "kind": "trainSpeed", "mul": 0.85, "days": 1 },
+            { "kind": "offerContract", "payoutMul": 1.2 }
+          ]
+        },
+        { "id": "run", "effects": [] }
+      ]
+    },
+    {
+      "id": "rush_order",
+      "weight": 3,
+      "when": { "needs": ["openOffer"] },
+      "choices": [
+        {
+          "id": "rush",
+          "effects": [
+            { "kind": "contractTime", "days": -1 },
+            { "kind": "contractPayout", "mul": 1.35 }
+          ]
+        },
+        { "id": "standard", "effects": [] }
+      ]
+    },
+    {
+      "id": "halt_request",
+      "weight": 2,
+      "when": { "needs": ["townStation"], "minTrains": 2 },
+      "choices": [
+        {
+          "id": "special",
+          "effects": [
+            { "kind": "money", "amount": -300 },
+            { "kind": "offerContract", "payoutMul": 1.3 }
+          ]
+        },
+        { "id": "decline", "effects": [] }
+      ]
+    },
+    {
+      "id": "fog_morning",
+      "weight": 2,
+      "when": { "weather": ["fog"] },
+      "choices": [
+        {
+          "id": "wait",
+          "effects": [
+            { "kind": "trainSpeed", "mul": 0.9, "days": 1 },
+            { "kind": "money", "amount": 150 }
+          ]
+        },
+        { "id": "press", "effects": [] }
+      ]
+    },
+    {
+      "id": "farmers_market",
+      "weight": 2,
+      "when": { "needs": ["producer"], "season": ["spring", "summer"] },
+      "choices": [
+        {
+          "id": "shift",
+          "effects": [
+            { "kind": "money", "amount": -250 },
+            { "kind": "stationRate", "mul": 1.4, "days": 2 }
+          ]
+        },
+        { "id": "decline", "effects": [] }
+      ]
+    },
+    {
+      "id": "late_contract",
+      "weight": 2,
+      "when": { "needs": ["openContract"] },
+      "choices": [
+        {
+          "id": "grant",
+          "effects": [
+            { "kind": "contractTime", "days": 2 },
+            { "kind": "contractPayout", "mul": 0.85 }
+          ]
+        },
+        { "id": "hold", "effects": [] }
+      ]
+    },
+    {
+      "id": "inspector",
+      "weight": 2,
+      "when": { "minTrains": 3 },
+      "choices": [
+        { "id": "fast", "effects": [{ "kind": "money", "amount": -300 }] },
+        {
+          "id": "wait",
+          "effects": [
+            { "kind": "trainSpeed", "mul": 0.95, "days": 1 },
+            { "kind": "money", "amount": 200 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scrap_buyer",
+      "weight": 2,
+      "when": { "minAge": 1 },
+      "choices": [
+        { "id": "sell", "effects": [{ "kind": "money", "amount": 300 }] },
+        { "id": "keep", "effects": [{ "kind": "offerContract", "payoutMul": 1.25 }] }
+      ]
+    },
+    {
+      "id": "snow_day",
+      "weight": 2,
+      "when": { "needs": ["townStation"], "season": ["winter"] },
+      "choices": [
+        {
+          "id": "run",
+          "effects": [
+            { "kind": "money", "amount": -350 },
+            { "kind": "townPassengers", "mul": 1.4, "days": 3 }
+          ]
+        },
+        {
+          "id": "close",
+          "effects": [
+            { "kind": "trainSpeed", "mul": 0.9, "days": 1 },
+            { "kind": "money", "amount": 150 }
+          ]
+        }
+      ]
+    }
+  ]
+}

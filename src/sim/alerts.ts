@@ -34,6 +34,7 @@ export const ALERT_TYPES = [
   'done',
   'offer',
   'goal',
+  'event',
   'arrived',
 ] as const;
 export type AlertType = (typeof ALERT_TYPES)[number];
@@ -70,6 +71,7 @@ export const ALERT_DEFS: Record<
   done: { severity: 'info', start: ['toast'], event: true },
   offer: { severity: 'info', start: ['toast'], event: true },
   goal: { severity: 'info', start: ['popup', 'pause', 'toast'], event: true },
+  event: { severity: 'info', start: ['popup', 'toast'], event: true },
   arrived: { severity: 'info', start: [], event: true },
 };
 

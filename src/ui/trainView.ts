@@ -247,7 +247,12 @@ export function problemOf(t: TrainFacts, stuck: number | null): Problem | null {
         actions: ['refuel', 'stops'],
       };
     case 'noPower':
-      return { sev: 'critical', title, text: note || P.noPower, actions: ['stops'] };
+      return {
+        sev: 'critical',
+        title,
+        text: note ? `${note} ${P.noPower}` : P.noPower,
+        actions: ['stops'],
+      };
     case 'stranded':
       return { sev: 'critical', title, text: P.stranded, actions: [] };
     case 'noRoute':

@@ -73,11 +73,11 @@ export function rarityDef(id: ContractRarity): ContractRarityDef {
 
 /**
  * Contracts the player's land supports: the most open offers, and the most active contracts. The
- * start chunk alone gives `contractOfferCount`; each chunk owned beyond it adds
+ * start land alone gives `contractOfferCount`; each chunk owned beyond it adds
  * `contractOffersPerChunk`, rounded down; `contractOfferMax` caps the sum.
  */
-export function contractLimit(ownedChunks: number, r: Rules = rules): number {
-  const extra = Math.max(0, ownedChunks - 1) * r.contractOffersPerChunk;
+export function contractLimit(land: number, r: Rules = rules): number {
+  const extra = Math.max(0, land - 1) * r.contractOffersPerChunk;
   // a hair over the product, so ten chunks at 0.1 count the whole offer they make
   const n = r.contractOfferCount + Math.floor(extra + 1e-9);
   return Math.max(1, Math.min(r.contractOfferMax, n));
@@ -108,7 +108,7 @@ export class ContractBoard {
   }
   /** Open offers, and active contracts, the land the player owns now supports (`contractLimit`). */
   limit() {
-    return contractLimit(this.builder.regions.ownedCount());
+    return contractLimit(this.builder.regions.landCount());
   }
   /** True when the player holds as many active contracts as their land supports, or more. */
   activeFull() {

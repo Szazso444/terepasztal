@@ -127,6 +127,12 @@ export interface StepHooks {
   refreshCity?: () => void;
   /** every step after the weather: the game re-tints and sets production when the season turns */
   season?: () => void;
+  /** once per in-game hour in play mode (a step that crosses several hours calls it for each) */
+  eventHour?: () => void;
+  /** factor on every train's speed from the running events, beside the weather's; 1 when absent */
+  trainSpeedMul?: () => number;
+  /** factor on a station's output from the running events; 1 when absent */
+  stationOutputMul?: (station: Station) => number;
 }
 
 /**
@@ -172,6 +178,8 @@ export class SimStep {
   nextCityCheck = 0;
   /** game time at or after which the next step in play mode checks the age goals */
   nextAgeCheck = 0;
+  /** game time at or after which the next step in play mode tells the events an hour passed */
+  nextEventCheck = 0;
   /**
    * The level crossings of the builder's roads and which of them are closed to walkers, kept for
    * the roads they were read from: read again when the roads or the track change (their
@@ -248,19 +256,34 @@ export class SimStep {
     for (const s of builder.stations) {
       if (s.def.id === 'station') s.passengerPopulation = catchment(houses.houses.values(), s);
       const famine = stores.drawsFrom(stores.supplierFor(s.x, s.y))?.famine;
-      s.tick(gdt * (famine ? FAMINE_PRODUCTION_MUL : 1));
+      const made = gdt * (famine ? FAMINE_PRODUCTION_MUL : 1);
+      const out = this.hooks.stationOutputMul;
+      s.tick(out ? made * out(s) : made);
     }
     tickBuildings(builder.buildings.values(), (b) => stores.worksStore(b), gdt);
     if (ctx.weather) weather.tick(clock.time, clock.day, gdt);
     else weather.updateWind(clock.time, false);
     this.hooks.season?.();
-    const speed = ctx.weather ? weather.speedFactor() : 1;
+    const weatherSpeed = ctx.weather ? weather.speedFactor() : 1;
+    const eventSpeed = this.hooks.trainSpeedMul;
+    const speed = eventSpeed ? weatherSpeed * eventSpeed() : weatherSpeed;
     fleet.tick(gdt, clock.time, speed);
     contracts.tick(clock.time);
     trade.tick(clock.time, stores, economy);
     if (play && clock.time >= this.nextAgeCheck) {
       this.nextAgeCheck = clock.time + daySeconds() / AGE_CHECKS_PER_DAY;
       economy.advanceAge(ageSnapshot(this.d));
+    }
+    if (play && this.hooks.eventHour) {
+      // drift-free: the next hour is counted from the last one, so a long step owes every hour in it
+      const hour = daySeconds() / 24;
+      // a game loaded or started late is not owed every hour since day 0: a clock a day or more
+      // behind starts over from now, firing once
+      if (clock.time - this.nextEventCheck >= daySeconds()) this.nextEventCheck = clock.time;
+      while (clock.time >= this.nextEventCheck) {
+        this.nextEventCheck += hour;
+        this.hooks.eventHour();
+      }
     }
     if (clock.day !== this.lastDay) {
       this.lastDay = clock.day;

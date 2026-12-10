@@ -53,6 +53,14 @@ export class GameClock {
     this.speedIndex = i;
     this.carry = 0;
   }
+  /**
+   * How every game begins, new or loaded: stopped, and the first resume runs it at 1x whatever
+   * speed its save was at.
+   */
+  stopAtStart() {
+    this.prevSpeed = 1;
+    this.setSpeed(0);
+  }
   togglePause() {
     this.setSpeed(this.speedIndex === 0 ? this.prevSpeed : 0);
   }
