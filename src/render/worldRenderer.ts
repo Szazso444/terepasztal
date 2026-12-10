@@ -2774,6 +2774,10 @@ export class WorldRenderer {
     this.windowLights.get(id)?.destroy();
     this.windowLights.delete(id);
   }
+  /** Every structure's sprite: what stands solid before the track's x-ray. */
+  structureSprites(): Iterable<Sprite> {
+    return this.structures.values();
+  }
   removeStructure(id: string) {
     const anchor = this.structureAnchors.get(id);
     this.structureAnchors.delete(id);

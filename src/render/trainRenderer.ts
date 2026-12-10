@@ -157,6 +157,16 @@ export class TrainRenderer {
     return { parts, undercarriage, bogies, load, spec };
   }
 
+  /** Every body, load and undercarriage drawn: what stands solid before the track's x-ray. */
+  *bodies(): Iterable<Container> {
+    for (const cars of this.cars.values())
+      for (const c of cars) {
+        yield* c.parts;
+        yield c.undercarriage;
+        if (c.load) yield c.load;
+      }
+  }
+
   private ensure(train: Train): VehicleSprites[] {
     let list = this.cars.get(train.id);
     const specs = train.vehicleSpecs;

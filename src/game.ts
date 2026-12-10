@@ -2669,9 +2669,11 @@ export class Game implements UiHost {
     this.world.animate(dt);
     this.world.applyCamera(this.camera);
     this.layoutViews();
+    const xray = this.mode === 'play' && this.build.tool.kind === 'track' && this.viewBlend === 0;
     this.trackXray.draw(
       this.app.renderer,
-      this.mode === 'play' && this.build.tool.kind === 'track' && this.viewBlend === 0,
+      xray,
+      xray ? [...this.trainRenderer.bodies(), ...this.world.structureSprites()] : [],
     );
     this.updateCursor();
     this.trainRenderer.update(this.fleet.trains, this.clock.stepAlpha(alpha), dt);
