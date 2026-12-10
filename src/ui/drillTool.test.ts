@@ -406,14 +406,15 @@ describe('the Drill', () => {
     expect(h.status[h.status.length - 1]).toContain('dig 1');
   });
 
-  it('with the Drill on, track tools lay inside only', () => {
+  it('with the Drill on, track lies inside and on open ground, not on undug high ground', () => {
     const h = harness();
     const { from, to } = row(18, 30);
     h.b.setTool({ kind: 'drill' });
     h.drag(from, to);
     h.b.setTool({ kind: 'track', item: STRAIGHT });
     const free = { x: 10, y: 10 };
-    expect(h.builder.checkTrack(free.x, free.y, STRAIGHT, 1).reason).toBe(STR.build.notDug);
+    expect(h.builder.checkTrack(free.x, free.y, STRAIGHT, 1).ok).toBe(true);
+    expect(h.builder.checkTrack(24, MID + 2, STRAIGHT, 1).reason).toBe(STR.build.notDug);
     expect(h.builder.checkTrack(24, MID, STRAIGHT, 1).ok).toBe(true);
     // a cut, and the open tile a portal looks at when the portal stands on a cliff
     expect(h.builder.checkTrack(19, MID, STRAIGHT, 1).ok).toBe(true);

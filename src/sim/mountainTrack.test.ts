@@ -1515,31 +1515,20 @@ describe('track inside', () => {
         expect(w.builder.placeDecor(15, ROW, 'signal', 1)).not.toBeNull();
       });
 
-      it('stops at the end of the cut: the tile past it is open ground', () => {
+      // open ground has nothing over it to dig: the line runs out onto it (#818)
+      it('runs on past the end of the cut onto open ground', () => {
         const w = byCuts();
         expect(w.under.fronted(16, ROW)).toBe(true);
         expect(w.under.fronted(14, ROW)).toBe(false);
-        expect(w.builder.checkLine(run(14, 18, ROW))).toMatchObject({
-          ok: false,
-          at: 0,
-          reason: STR.build.notDug,
-        });
-        expect(w.builder.checkLine(run(18, 14, ROW))).toMatchObject({
-          ok: false,
-          at: 4,
-          reason: STR.build.notDug,
-        });
+        expect(w.builder.checkLine(run(14, 18, ROW)).ok).toBe(true);
+        expect(w.builder.checkLine(run(18, 14, ROW)).ok).toBe(true);
         w.builder.insideMode = false;
         expect(w.builder.checkTrack(14, ROW, STRAIGHT, 1).ok).toBe(true);
       });
 
-      it('stops at the tile a portal looks at: the next is open ground', () => {
+      it('runs on past the tile a portal looks at onto open ground', () => {
         const w = byCliffs();
-        expect(w.builder.checkLine(run(17, 14, ROW))).toMatchObject({
-          ok: false,
-          at: 3,
-          reason: STR.build.notDug,
-        });
+        expect(w.builder.checkLine(run(17, 14, ROW)).ok).toBe(true);
       });
 
       it('leaves the tile a portal looks at under every rule of the surface', () => {
@@ -1566,7 +1555,7 @@ describe('track inside', () => {
         gone.builder.insideMode = false;
         expect(gone.builder.fillDug(16, ROW)).toBe(true);
         gone.builder.insideMode = true;
-        expect(gone.builder.checkTrack(15, ROW, STRAIGHT, 1).reason).toBe(STR.build.notDug);
+        expect(gone.builder.checkTrack(15, ROW, STRAIGHT, 1).ok).toBe(true);
       });
     });
 
