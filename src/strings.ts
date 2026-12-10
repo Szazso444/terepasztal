@@ -849,7 +849,7 @@ const EN = {
         pump: 'On grass or forest with water right beside it, and track touching one side; that track becomes the platform.',
       } as Record<string, string>,
       depot:
-        'Two by two tiles, free. R rotates: the four gates lie on two opposite sides; lay track up to them. One depot per nine owned chunks.',
+        'Two by two tiles, free. R rotates: the four gates lie on two opposite sides; lay track up to them. One more depot for every nine chunks you buy.',
       town: 'On grass, forest, sand or a level hill tile with track touching one side, at least 25 tiles from any other Townhouse.',
       onTrack: 'On an existing track tile. R rotates.',
       service: (r: number) => `On a free tile within ${r} tiles of the stations it should serve.`,
@@ -911,6 +911,8 @@ const EN = {
         'Four by four tiles: a Trunk Line splits into two. Lay a straight beside its far end and the branch bends into a parallel track. R rotates through both handings.',
       switch3_trunk:
         'Seven by four tiles: a Trunk Line splits three ways, a branch to each side of the straight. R rotates.',
+      switch3_maglev:
+        'Maglev three-way switch: one guideway splits three ways, a branch to each side of the straight. R rotates.',
       crossing_trunk_trunk: 'Two Trunk Lines cross without connecting.',
       crossing_branch_trunk:
         'A Branch Line crosses a Trunk Line without connecting. R swaps which line runs which way.',
@@ -1208,7 +1210,8 @@ const EN = {
     editStops: 'Edit stops',
     problem: {
       noFuel: 'Its tanks ran dry on the line.',
-      noPower: 'No power reaches the line under it.',
+      noPower:
+        'No power reaches the line under it. Build a Power Plant and chain Power Line poles to the rails (Tools).',
       noRoute: 'No track leads to the next stop.',
       stranded: 'The track under it is gone. Lay it again and the train runs on.',
       overweight: 'Its load is more than the engines can pull.',
@@ -1327,7 +1330,10 @@ const EN = {
     scopeAll: (n: number) => `All (${n})`,
     noTrainsHere: 'No train has rolled out of this depot yet.',
     noHome: 'No depot',
-    gaugeName: { regular: 'Standard gauge', narrow: 'Narrow gauge' } as Record<string, string>,
+    gaugeName: { regular: 'Standard gauge', narrow: 'Narrow gauge', maglev: 'Maglev' } as Record<
+      string,
+      string
+    >,
     trainCount: (n: number) => `${n} train${n === 1 ? '' : 's'}`,
     gateOpen: 'Gate free',
     gateShut: 'Cannot roll out',
@@ -2520,6 +2526,7 @@ const EN = {
     mixedGaugeTrain: 'Narrow Gauge and standard stock in one train: recall it and build it again',
     wrongDepot: (name: string) => `${name} builds only trains of its own gauge.`,
     noNarrowDepot: 'Build a Narrow Depot first: Narrow Gauge trains roll out of one',
+    noMaglevDepot: 'Build a Maglev Depot first: maglev sets roll out of one',
     depotBusy: (n: string) => `Every gate at ${n} has a train on it`,
     depotNoGate: (n: string) => `${n} has no track at its gates`,
     depotNoRoute: (d: string, s: string) =>
@@ -3077,7 +3084,7 @@ const EN = {
         'A contract asks you to carry an amount of one good from one station to another by a deadline, for a payout. Offers wait on the board until you accept them or they run out.',
       ends: 'Offers come from what your stations make and what another station takes, and both need platform track. Only {ends} can end a contract: {shut} never do.',
       limit:
-        'Your land limits open offers and active contracts alike: {base} on the start chunk, {per} more for each further chunk, rounded down, and {max} at most.',
+        'Your land limits open offers and active contracts alike: {base} on the start land, {per} more for each chunk you buy, rounded down, and {max} at most.',
       timing: 'The board looks for new offers every {days} days. An offer stays {life} days.',
       trains:
         'When you accept, the game hands the contract to the train best placed to work it, and a train on the Contract route is picked ahead of the rest. It goes back to its work afterwards.',

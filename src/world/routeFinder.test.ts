@@ -112,3 +112,22 @@ describe('a route with two clicks', () => {
     },
   );
 });
+
+describe('an end the start cannot reach', () => {
+  it('has no route through a ring of rock, and each tile of the box is asked once per axis', () => {
+    const size = 256;
+    let asked = 0;
+    const w: RouteWorld = {
+      w: size,
+      h: size,
+      n: 2,
+      ground: (x, y): RouteGround => {
+        asked++;
+        return Math.max(Math.abs(x - 200), Math.abs(y - 200)) === 5 ? null : 'land';
+      },
+    };
+    expect(findRoute({ x: 10, y: 10 }, { x: 200, y: 200 }, w)).toBeNull();
+    // the box holds about 50,000 tiles, asked along two axes at most
+    expect(asked).toBeLessThan(2 * size * size);
+  });
+});

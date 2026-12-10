@@ -655,7 +655,7 @@ export const HU: Strings = {
         pump: 'Fűre vagy erdőbe, közvetlenül víz mellé, egyik oldalán sínnel; az a sín lesz a peron.',
       },
       depot:
-        '2×2 csempe, ingyenes. R forgatja; a négy kapu két szemközti oldalon van; fektess sínt hozzájuk. Kilenc saját chunkonként egy pályaudvar.',
+        '2×2 csempe, ingyenes. R forgatja; a négy kapu két szemközti oldalon van; fektess sínt hozzájuk. Kilenc megvett chunkonként eggyel több pályaudvar.',
       town: 'Fűre, erdőbe, homokra vagy sík dombcsempére, egyik oldalán sínnel, legalább 25 csempére minden más városházától.',
       onTrack: 'Meglévő síncsempére. R forgatja.',
       service: (r: number) =>
@@ -718,6 +718,8 @@ export const HU: Strings = {
         '4×4 csempe: egy törzsvonal kettéágazik. A távolabbi vége mellé fektess egyenest, és az ág párhuzamos vágánnyá hajlik. R végigforgatja a jobbos és a balos változatot.',
       switch3_trunk:
         '7×4 csempe: a törzsvonal három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
+      switch3_maglev:
+        'Maglev háromirányú váltó: egy pályatest három felé ágazik, az egyenes mindkét oldalán egy-egy ággal. R forgatja.',
       crossing_trunk_trunk: 'Két törzsvonal keresztezi egymást, csatlakozás nélkül.',
       crossing_branch_trunk:
         'Mellékvonal keresztez egy törzsvonalat, csatlakozás nélkül. R megcseréli, melyik vonal merre fut.',
@@ -1001,7 +1003,8 @@ export const HU: Strings = {
     editStops: 'Megállók',
     problem: {
       noFuel: 'Kifogyott az üzemanyag a pályán.',
-      noPower: 'Nem jut áram az alatta lévő vonalra.',
+      noPower:
+        'Nem jut áram az alatta lévő vonalra. Építs erőművet, és láncolj távvezeték-oszlopokat belőle a sínekig (Eszközök).',
       noRoute: 'Nem vezet sín a következő megállóhoz.',
       stranded: 'Eltűnt alóla a sín. Fektesd le újra, és a vonat továbbmegy.',
       overweight: 'A rakománya több, mint amennyit a mozdonyok elbírnak.',
@@ -1117,7 +1120,11 @@ export const HU: Strings = {
     scopeAll: (n: number) => `Mind (${n})`,
     noTrainsHere: 'Erről a pályaudvarról még nem gördült ki vonat.',
     noHome: 'Nincs pályaudvar',
-    gaugeName: { regular: 'Normál nyomtáv', narrow: 'Keskeny nyomtáv' } as Record<string, string>,
+    gaugeName: {
+      regular: 'Normál nyomtáv',
+      narrow: 'Keskeny nyomtáv',
+      maglev: 'Mágnesvasút',
+    } as Record<string, string>,
     trainCount: (n: number) => `${n} vonat`,
     gateOpen: 'Kapu szabad',
     gateShut: 'Nem indulhat',
@@ -2241,6 +2248,8 @@ export const HU: Strings = {
     mixedGaugeTrain: 'Keskeny és normál nyomtáv egy vonatban: hívd vissza, és állítsd össze újra',
     wrongDepot: (name: string) => `${name} csak a saját nyomtávú vonatait indítja.`,
     noNarrowDepot: 'Előbb építs keskeny pályaudvart: a keskeny nyomtávú vonatok onnan gördülnek ki',
+    noMaglevDepot:
+      'Előbb építs mágnesvasúti kocsiszínt: a mágnesvasúti szerelvények onnan gördülnek ki',
     depotBusy: (n: string) => `${n}: minden kapuban vonat áll`,
     depotNoGate: (n: string) => `${n}: nincs sín a kapuknál`,
     depotNoRoute: (d: string, s: string) =>
@@ -2751,7 +2760,7 @@ export const HU: Strings = {
         'A szerződés azt kéri, hogy vigyél el egy áruból adott mennyiséget egyik állomásról a másikra határidőre, díjazásért. Az ajánlatok a táblán várnak, amíg el nem fogadod őket, vagy le nem járnak.',
       ends: 'Az ajánlatok abból születnek, amit az állomásaid termelnek, és amit egy másik állomás átvesz; mindkettőnek peronvágány kell. Szerződés végpontja csak {ends} lehet; {shut} sosem.',
       limit:
-        'A földed egyformán korlátozza a nyitott ajánlatokat és az aktív szerződéseket: a kezdő chunkon {base}, minden további chunk +{per}, lefelé kerekítve, legfeljebb {max}.',
+        'A földed egyformán korlátozza a nyitott ajánlatokat és az aktív szerződéseket: a kezdő földön {base}, minden megvett chunk +{per}, lefelé kerekítve, legfeljebb {max}.',
       timing: 'A tábla {days} naponként keres új ajánlatot. Egy ajánlat {life} napig marad.',
       trains:
         'Elfogadáskor a játék a legjobb helyzetben lévő vonatra bízza a szerződést, és a Szerződés útvonalú vonat elsőbbséget kap. Utána visszatér a munkájához.',

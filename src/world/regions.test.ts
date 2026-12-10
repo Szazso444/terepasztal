@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { forAll, shrinkInt } from '../testing/property';
 import { emptyMap } from './mapgen';
-import { RegionState, regionTierMap } from './regions';
+import { RegionState, START_RING, regionTierMap } from './regions';
 import type { GameMap } from './tiles';
 
 /** Every map size a new game offers (`rules.mapSize`: 32 to 480 in steps of 32), and one between. */
@@ -143,5 +143,48 @@ describe('chunk rings, against a breadth-first search', () => {
         },
       },
     );
+  });
+});
+
+describe('the start land of a new game', () => {
+  const big = () => emptyMap(1, 160, 160);
+
+  it('is the start chunk and the ring round it: nine chunks, with the ring beyond revealed', () => {
+    const r = new RegionState(big(), START_RING);
+    expect(START_RING).toBe(1);
+    expect(r.ownedCount()).toBe(9);
+    expect(r.startCount).toBe(9);
+    r.tiers.forEach((t, i) => {
+      expect(r.unlocked[i], `chunk ${i}`).toBe(t <= 1);
+      expect(r.isRevealed(i), `chunk ${i}`).toBe(t <= 2);
+    });
+  });
+
+  it('prices the first ring one can buy as the first ring, and each ring further dearer', () => {
+    const map = big();
+    const nine = new RegionState(map, START_RING);
+    const one = new RegionState(map, 0);
+    nine.tiers.forEach((t, i) => {
+      if (t < 2) return;
+      const inner = one.tiers.findIndex((u) => u === t - 1);
+      expect(nine.price(i), `ring ${t}`).toBe(one.price(inner));
+    });
+  });
+
+  it('counts the start land as one chunk of land, and each chunk bought as one more', () => {
+    const r = new RegionState(big(), START_RING);
+    expect(r.landCount()).toBe(1);
+    r.own(r.tiers.findIndex((t) => t === 2));
+    expect(r.landCount()).toBe(2);
+    // a save from before the start land grew owns less than the start land: it counts as one
+    r.load(r.tiers.map((t) => t === 0));
+    expect(r.landCount()).toBe(1);
+  });
+
+  it('counts as it did where the start land is the start chunk alone', () => {
+    const r = new RegionState(big(), 0);
+    expect(r.landCount()).toBe(1);
+    for (let i = 0; r.ownedCount() < 9; i++) r.own(i);
+    expect(r.landCount()).toBe(9);
   });
 });
