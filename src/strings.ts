@@ -2249,6 +2249,7 @@ const EN = {
       crafting: 'Crafting',
       houses: 'Houses',
       landmarks: 'Landmarks',
+      events: 'Events',
     } as Record<string, string>,
     customActive: 'Custom content active',
     shipped: 'Shipped content',

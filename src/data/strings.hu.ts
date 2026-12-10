@@ -1993,6 +1993,7 @@ export const HU: Strings = {
       crafting: 'Gyártás',
       houses: 'Házak',
       landmarks: 'Nevezetességek',
+      events: 'Események',
     },
     customActive: 'Egyéni tartalom aktív',
     shipped: 'Alaptartalom',
