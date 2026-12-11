@@ -1,6 +1,6 @@
 # Supervisor state
 
-Last updated: 2026-12-10 (cloud run, 21:31-~22:45 UTC).
+Last updated: 2026-12-11 (local run, 13:20-~14:45 UTC).
 
 ## Lock
 
@@ -42,9 +42,9 @@ local run, started 2026-12-11 13:20 UTC
   = false`, then `.select({kind:'drill'})` on the toolbar object (the one with `drilling`,
   `open` and `active`, found by walking `window.game`).
 - **Render checks without a server (since 2026-12-07):** `preview_start` is declined when nobody is
-  at the machine, so the local run renders with `G:DEVwtsupervisor-renderdrive.mjs`: headless
+  at the machine, so the local run renders with `G:\DEV\wt\supervisor-render\drive.mjs`: headless
   Chrome on the real GPU (`--use-angle=d3d11`), the built game answered from a dist folder on disk
-  over the DevTools protocol (nothing listens on a port). Recipe: in `G:DEVwtsupervisor`,
+  over the DevTools protocol (nothing listens on a port). Recipe: in `G:\DEV\wt\supervisor`,
   `git checkout -B render-check origin/develop`, merge the pull request branches to check, add
   `(window as any).__rules = rules` after `window.game = game` in `src/main.ts` (uncommitted),
   `NODE_ENV=development npx vite build --outDir G:/DEV/wt/supervisor-render/dist-a --emptyOutDir`,
@@ -54,15 +54,16 @@ local run, started 2026-12-11 13:20 UTC
   A Sonnet agent with this recipe checked the three-way switch in 14 driver runs. Afterwards put the
   clone back: `git checkout -- src/main.ts; git checkout develop`. The author was told in the 12-07
   summary; if he objects in #707, stop using it.
-- **Publishing a page:** the Artifact tool reads files only under `G:DEVTerepasztal` or the
+- **Publishing a page:** the Artifact tool reads files only under `G:\DEV\Terepasztal` or the
   session scratchpad; a page with a picture beside it must be copied to the scratchpad first.
-  `G:DEVwtsupervisor-rendermkpages.mjs` writes pages from one template.
+  `G:\DEV\wt\supervisor-render\mkpages.mjs` writes pages from one template.
 - **The permission classifier refuses two calls, whatever the charter says:** adding a
   `gate:approved` label (read as undermining oversight) and force-pushing. See "Waits on the
   author".
 
 ## In progress
 
+- **Local run 12-11:** published pages 797, 799, 815 (links below). Render-checked with the serverless driver (two Sonnet agents, scripts `s/r13-*`, `s/r14-*`): **merged #817** (events live, on by default), **#803**, **#805**, **#791**, **#781**, **#799**; issues #815, #802, #804, #778, #777, #798 closed. Opened **#820** (events pop-up polish: body text padding, the toast names the choice not the outcome, X reopens at once; chosen: hide the X; `SaveParts.events` still optional). **#797 and #819 passed their render** (purse fix seen; with the Drill off a route climbs, it does not tunnel: the author's 12-10 decision in #819). Develop merged into #797 (`5ae9890`) and #797 into #819 (`41d6924`), conflicts resolved, ui+sim(+data) tests green locally. **Next: merge #797 once `check` is green, then #819** (it retargets to develop; add `scope:cross` if scope asks). No new render needed: the merges changed only texts and the status clear. Low: a long cursor note clips at the right screen edge. Not seen: a train through a Drill tunnel; #799's tall-work refusal through the UI; #805's contract/freight sentences.
 - **Cloud run 12-10 evening:** no new comment on #707. **Merged #814** (events part 3: the event system travels with the
   save, **save v31**; #812 closed). **Merged #816** (events part 6, invariant tests; #813 closed) and
   **#817** (events part 7: `game.ts` wiring + `src/engine/eventDesk.ts`: pop-up, pause and speed restore, a muted
@@ -112,7 +113,7 @@ local run, started 2026-12-11 13:20 UTC
   #766 (glass follows the Drill's floor), #767 (track drag lays the planned line), #773 (trains follow
   the floors; portal masks shown with a faked `levelAt`, see its comment), #753 (wagon load tilts
   with its wagon), #647 (track wear, **save v30**), #693 (maintenance trains). Issues closed: #765, #769, #313, #768, #295.
-  The Hungarian wear texts said FÅ±tÅ‘hÃ¡z; fixed to PÃ¡lyaudvar on the branch before the merge (#705).
+  The Hungarian wear texts said Fűtőház; fixed to Pályaudvar on the branch before the merge (#705).
 - **Save versions:** develop is at **v31** (events, #814, 12-10); #787 (resource modes) now takes **v32** (#647: track wear, from 29). The events spec (#774) said
   v30: its save step is now **v31**; renumber in the spec when events code starts.
 - New issues from the checks: #777 (stale "+1 crossing" status line after a drag), #778 (the mine
@@ -165,9 +166,10 @@ requests).
 
   **Published 2026-12-09:** `pages/778.html` (#791) https://claude.ai/artifact/UcCPukLc6nSpofZV6PfTSV · `pages/781.html` https://claude.ai/artifact/SMdXHDcGvn8hq8beRJ95qg · `pages/782.html` (#784, #786, #788, #790) https://claude.ai/artifact/6fvLPiUcF1i9GmYPop22z7 · `pages/787.html` https://claude.ai/artifact/7usBfiLPkfeeqU6kkb2HsG.
 
-- Pages waiting to be published: `pages/797.html` (#797), `pages/799.html` (#799), `pages/815.html` (#817; also link it from #814 and #816). #806/#807 link the events page 772.
-- **Render checks (use the serverless driver):** #817 (events: set `eventsOn` on and a high `eventRateMul`, wait past day 2.5 with 3+ trains; the pop-up, the pause, the speed back after a choice, a refused choice, a save/load with one open, the muted path); #797 (route tunnel, cursor note, tints), #799 (works in dug rooms, floor 0 label), #803 (Rocket size), #805 (train panel mode lines); #791 (`86cfa36`) and #781 (`bfa7be7`) after their 12-09 evening fixes; #664 (develop merged in, `cc5f8b7`); #787 (the picker, after its gate label); the bridge stack from #664 up, one at a time, develop merged in first.
-  with develop on 12-08 evening; the bridge branches above #663 still need develop merged in, one at a time).
+  **Published 2026-12-11:** `pages/797.html` https://claude.ai/artifact/Xymy1hPGep7pJQ2WxD95aP · `pages/799.html` https://claude.ai/artifact/NL9fQH1TQAfMim8LSU3R7M · `pages/815.html` (#817, linked from #814, #816) https://claude.ai/artifact/34rvxyCzuGTg1FeSR9nJ5B.
+
+- Pages waiting to be published: none.
+- **Render checks (use the serverless driver):** #664 (develop merged in, `cc5f8b7`), then the bridge stack one at a time, develop merged in first; #787 (the picker, after its gate label); #820 when built.
 - **#559's measurement:** run the S3 scene (`tools/perf/`) on the GPU and post max/p99
   `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
 - Scratch of the local run lives in `G:\DEV\wt\supervisor-render` (driver, scripts in `s\`,
@@ -191,6 +193,7 @@ requests).
 
 ## Direction questions
 
+- (12-11 local) The events pop-up's X (#820): chosen: hide it, the player must choose; the alternative is X = decide later. Events on by default (asked in the 12-11 summary).
 - (12-10 cloud) Works inside a dug room (#799): which works count as low (kiln, grinder, substation, colliery, wire mill).
   Chosen: those five, as the pull request has them. Events: started with the spec's recommendations, no answer since 12-08.
 - (12-09 cloud) Tunnels 2b (floors crossing over one tile): the spike (#794) sizes it at about 30 files and 8 pull
@@ -221,6 +224,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- (Everything up to the 12-11 local run was in the 12-11 summary: events live #817, Rocket #803, tub #791, floors from 0 and works in rooms #799, train panel #805, status line #781.)
 - 2026-12-10 evening: **save v31** (#814): the event system's state travels with the save; nothing on screen yet. Resource modes (#787) move to v32.
 - 2026-12-10: events begin (#806, #807): the event system, its two tuning rules (Game tuning shows them) and the ten events as data; nothing fires until the wiring lands. An Events row in Notifications and an Events tab in the content editor. No save change.
 - (Everything up to 2026-12-09 local run was in the 12-09 summary: #784, #788, #790, #663, #606, #786.)
@@ -249,13 +253,13 @@ requests).
 - 2026-11-30: weather and the nature set reach the game: trees sway, rain slants with the wind
   and leaves puddles, desert wind, storm, valley mist and rain rings on the water, and a nature
   set that grows by climate.
-- 2026-11-25: Hungarian names the Depot PÃƒÂ¡lyaudvar and the Narrow Depot Keskeny pÃƒÂ¡lyaudvar
+- 2026-11-25: Hungarian names the Depot Pályaudvar and the Narrow Depot Keskeny pályaudvar
   (#705).
 - 2026-11-25: AGENTS.md now says the game is English and Hungarian, with no gacha (#629).
 
 ## Unfinished themes
 
-- Events: parts 1-6 merged 12-10 (#806, #807, #814, #809, #811, #816); part 7 (#817, wiring) green, waits on a render. Then: `SaveParts.events` required (four fixtures), and the author's nine questions on page 772.
+- Events: all seven parts merged (#817 on 12-11, live, on by default). Next: #820 (pop-up polish), the author's nine questions on page 772.
 - Tunnels: step 1 and step 2a merged, the glass per floor (#766) and trains per floor (#773) included (2026-12-08). 2b spike merged (#794): parked behind a direction question. Next: ores and mines.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
@@ -269,7 +273,7 @@ requests).
 - Resource modes (#306): all 17 tasks built on `gameplay/306-resource-modes`; the branch is
   still not on GitHub. Pushing it needs the worktree that holds it (`G:\DEV\wt\stores`), which
   this run did not reach.
-- Map view (TÃƒÂ©rkÃƒÂ©p): design approved, spec on the local branch `rendering/terkep-spec`.
+- Map view (Térkép): design approved, spec on the local branch `rendering/terkep-spec`.
 - UI redesign: open #629 gate label, Codex assets.
 - Loco sprites: 7 locos pending; the downloaded 3D models have leftovers.
 - Events: building since 12-10 (see above). Ideas with no spec yet: maintenance trains beyond #693.
