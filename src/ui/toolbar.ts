@@ -297,7 +297,7 @@ export class Toolbar {
     raise.append(key(']'), buildIcon('chevr', 14));
     const name = el('span', {
       class: 'tb-floor',
-      text: STR.toolbar.drillFloor(this.bar.drillFloor + 1),
+      text: STR.toolbar.drillFloor(this.bar.drillFloor),
     });
     return el('span', { class: 'tb-floors' }, lower, name, raise);
   }

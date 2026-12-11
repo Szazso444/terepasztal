@@ -47,6 +47,10 @@ export interface Rules {
   seasonDays: number;
   rainChanceMul: number;
   fogChanceMul: number;
+  /** 1: small events with choices may fire (`src/sim/events.ts`); 0 turns them off */
+  eventsOn: number;
+  /** multiplies how often an event fires; 0 also stops them */
+  eventRateMul: number;
   mapSize: number;
   waterLevel: number;
   hillLevel: number;
@@ -166,6 +170,8 @@ export const DEFAULT_RULES: Rules = {
   seasonDays: 6,
   rainChanceMul: 1,
   fogChanceMul: 1,
+  eventsOn: 1,
+  eventRateMul: 1,
   mapSize: 160,
   waterLevel: 0.36,
   hillLevel: 0.64,
@@ -535,6 +541,25 @@ export const RULE_META: RuleMeta[] = [
     max: 3,
     step: 0.1,
   },
+  {
+    key: 'eventsOn',
+    label: 'Events (0 or 1)',
+    group: 'Time & weather',
+    min: 0,
+    max: 1,
+    step: 1,
+    hint: 'small events with a choice; 0 turns them off',
+  },
+  {
+    key: 'eventRateMul',
+    label: 'Event rate x',
+    group: 'Time & weather',
+    min: 0,
+    max: 3,
+    step: 0.1,
+    hint: 'about one event every 2.5 days at 1; 0 stops them',
+  },
+
   {
     key: 'mapSize',
     label: 'Map size (tiles)',

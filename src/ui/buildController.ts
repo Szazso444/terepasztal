@@ -26,7 +26,7 @@ import type { Station } from '../sim/stations';
 import type { Tool } from './toolbar';
 import { STR } from '../strings';
 import { fmtCost, scaleCost } from '../sim/stores';
-import { buildingDef, type Building } from '../sim/buildings';
+import { buildingDef, standsInside, type Building } from '../sim/buildings';
 import { stationSpan, stationDef } from '../sim/stations';
 import type { Decor } from '../sim/build';
 import { decorDef, decorOffset } from '../sim/build';
@@ -79,15 +79,17 @@ const GROUND_POOL_SPARE = 16;
 type Tile = { x: number; y: number };
 
 /**
- * The tools the Drill stays on for: those that work inside, track with its signals and wire, and
- * Demolish, which back-fills. Any other tool puts it down.
+ * The tools the Drill stays on for: those that work inside, track with its signals and wire, the
+ * low works, and Demolish, which back-fills. Any other tool puts it down.
  */
 function worksInside(t: Tool) {
   return (
     t.kind === 'track' ||
     t.kind === 'supply' ||
     t.kind === 'remove' ||
-    (t.kind === 'decor' && onRails(t.defId))
+    (t.kind === 'decor' && onRails(t.defId)) ||
+    // a works low enough for a room inside (the author, 2026-12-09)
+    (t.kind === 'building' && standsInside(t.defId))
   );
 }
 
@@ -378,6 +380,8 @@ export class BuildController {
       // the marks go with `clearGhostVisibility`; the Drill's preview stands in the glass
       if (this.digSeen) this.endDigLook();
       this.clearGhostVisibility(false);
+      // the track tool's note describes the tile under the pointer: over a panel it goes (#777)
+      if (this.tool.kind === 'track') this.status('');
       return;
     }
     this.clearGhostVisibility(true);
@@ -530,6 +534,7 @@ export class BuildController {
         for (const g of this.lineGhosts) g.destroy();
         this.lineGhosts = [];
         this.act(() => layRun(this.builder, planRun(this.builder, line, item)));
+        this.status('');
         return;
       }
     } else {
@@ -541,6 +546,8 @@ export class BuildController {
       if (this.ghost) this.ghost.visible = false;
       this.ghostDiamond.visible = false;
       for (const g of this.lineGhosts) g.visible = false;
+      // the pointer left the map: the last tile's status does not stay (#777)
+      this.status('');
       return;
     }
     // a straight over a line across it previews the crossing it would lay there
@@ -665,7 +672,8 @@ export class BuildController {
         if (route?.check.ok) {
           let done = 'none';
           this.act(() => (done = layRoute(this.builder, route)) !== 'none');
-          if (done === 'noRail') this.status(STR.build.routeTunnelFailed);
+          // the route is laid: its price and crossing note go with it (#777)
+          this.status(done === 'noRail' ? STR.build.routeTunnelFailed : '');
         } else this.status(route ? (route.check.reason ?? '') : STR.build.routeNone);
         return true;
       }
@@ -677,8 +685,11 @@ export class BuildController {
     const check = plan.ok ? this.builder.checkLine(pieces) : null;
     if (released) {
       this.endLineDrag();
-      if (check?.ok) this.act(() => this.builder.placeLine(pieces));
-      else
+      if (check?.ok) {
+        this.act(() => this.builder.placeLine(pieces));
+        // the drag is over: its price and crossing note go with it (#777)
+        this.status('');
+      } else
         this.status(
           check ? (check.reason ?? '') : STR.build.lineRefused[plan.ok ? 'empty' : plan.reason],
         );

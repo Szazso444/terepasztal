@@ -286,6 +286,13 @@ export class TrainPanel {
         ),
         v.arrival ? el('span', { class: 'dim', text: v.arrival }) : null,
       ),
+      // what it is out there to do: its mode, and that mode in a sentence
+      el(
+        'div',
+        { class: 'tp-does' },
+        el('b', { text: `${STR.train.routing}: ${STR.train.mode[t.mode] ?? t.mode}` }),
+        el('span', { class: 'dim', text: P.does[t.mode] ?? '' }),
+      ),
       v.problem ? this.problemBox(t, v.problem) : null,
       v.job ? el('div', { class: 'tp-note amber', text: v.job }) : null,
       this.section(P.cargo, `${v.load}%`),

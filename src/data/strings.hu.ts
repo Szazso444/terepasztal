@@ -442,6 +442,10 @@ export const HU: Strings = {
     cutStraight: 'A bevágásba csak egyenes sín kerülhet',
     portalFront: 'Itt nyílik egy alagút: erre a csempére csak sín kerülhet',
     notDug: 'Odabent az egész elemnek kiásott föld kell',
+    roomNotDug:
+      'Bekapcsolt Fúróval az üzem kifúrt terembe kerül: fúrj egyet a Termekkel, vagy kapcsold ki a Fúrót',
+    tooTallInside: 'Túl magas ahhoz, hogy a hegy belsejében álljon',
+    roomLevel: 'A hegyben álló üzem egy szinten áll, rámpán nem',
     drillLine: 'A fúró keskeny nyomtávot, mellék-, fő- és törzsvonalat fektet',
     groundStays: 'Itt nem mozdul semmi',
     groundRefused: (tiles: number, reason: string) =>
@@ -831,6 +835,76 @@ export const HU: Strings = {
     depot: 'Pályaudvar',
     depotHint: 'Nyisd meg a Pályaudvart, és küldj karbantartó kocsit',
   },
+  events: {
+    title: 'Esemény',
+    notEnoughMoney: (cost: string) => `Nincs elég pénz: ${cost} kell hozzá`,
+    chosen: (title: string, label: string) => `${title}: ${label}`,
+    outcome: {
+      nothing: 'Semmi sem változik',
+      join: ' · ',
+      pay: (amount: string) => `Fizetsz: ${amount}`,
+      gain: (amount: string) => `Kapsz: ${amount}`,
+      trains: (mul: string, span: string) => `Vonatok ×${mul}, ${span}`,
+      town: (mul: string, span: string) => `A város állomásai ×${mul}, ${span}`,
+      station: (mul: string, span: string) => `Az állomás ×${mul}, ${span}`,
+      contractPay: (pct: string) => `A szerződés díja ${pct}%`,
+      deadline: (days: string, _n: number) => `Határidő ${days} nap`,
+      bonusOffer: (pct: string) => `Bónusz ajánlat, ${pct}%-kal magasabb díjjal`,
+      span: (days: string, _n: number) => `${days} napig`,
+    },
+    byId: {
+      festival: {
+        title: 'Városi vásár',
+        situation: 'Vásár jön a városba, és az emberek több vonatot szeretnének ezen a héten.',
+        choices: { extra: 'Pótjárat', skip: 'Minden marad' },
+      },
+      storm_line: {
+        title: 'Vihar a vonalon',
+        situation: 'Vihar vonul át a vonalon. A forgalmi szolgálattevő kérdi, menjenek-e tovább.',
+        choices: { slow: 'Lassítás', run: 'Tovább' },
+      },
+      rush_order: {
+        title: 'Sürgős megrendelés',
+        situation: 'Egy ügyfél előbb kérné a szállítmányt, és hajlandó fizetni érte.',
+        choices: { rush: 'Siettetés', standard: 'Szokásos feltételek' },
+      },
+      halt_request: {
+        title: 'Megállási kérelem',
+        situation: 'Egy város külön megállót kér a munkába járók járatához.',
+        choices: { special: 'Különjárat', decline: 'Elutasítás' },
+      },
+      fog_morning: {
+        title: 'Ködös reggel',
+        situation: 'Sűrű köd ül a vonalon. A jelzők alig láthatók.',
+        choices: { wait: 'Kivárás', press: 'Tovább' },
+      },
+      farmers_market: {
+        title: 'Termelői piac',
+        situation: 'A helyi gazdák több árut adnak fel, ha az állomás hosszabban dolgozik.',
+        choices: { shift: 'Extra műszak', decline: 'Elutasítás' },
+      },
+      late_contract: {
+        title: 'Késő szállítás',
+        situation: 'Egy ügyfél több időt kér a szállításra, kisebb díjért cserébe.',
+        choices: { grant: 'Engedélyezés', hold: 'Marad a határidő' },
+      },
+      inspector: {
+        title: 'Az ellenőr',
+        situation: 'A szokásos ellenőrzés díj ellenében gyors átvételt kínál, vagy lassút ingyen.',
+        choices: { fast: 'Gyors átvétel', wait: 'Várakozás' },
+      },
+      scrap_buyer: {
+        title: 'Hulladékkereskedő',
+        situation: 'Egy kereskedő készpénzt ad a pályaudvar körüli régi vasért.',
+        choices: { sell: 'Eladás', keep: 'Megtartás' },
+      },
+      snow_day: {
+        title: 'Havas nap',
+        situation: 'Havas hét van. A város azt kéri, hogy a vonal késő estig üzemeljen.',
+        choices: { run: 'Üzemelés tovább', close: 'Korai zárás' },
+      },
+    },
+  },
   alerts: {
     title: 'Értesítések',
     open: 'Megnyitás',
@@ -860,6 +934,7 @@ export const HU: Strings = {
       done: 'Teljesült a szerződés',
       offer: 'Új szerződésajánlat',
       goal: 'Elérted a korszak célját',
+      event: 'Események',
       arrived: 'Megérkezett a vonat',
     },
     severity: {
@@ -968,6 +1043,14 @@ export const HU: Strings = {
     noStore: 'Nincs készlet',
   },
   trainPanel: {
+    does: {
+      schedule: 'Sorban járja a megállólistáját, körbe-körbe.',
+      transport:
+        'Utasokat visz: oda megy, ahol a legtöbben várnak, és a legközelebbi másik városba viszi őket.',
+      contract: 'Elfogadott szerződéseket teljesít a feladótól a célig; ha nincs, várakozik.',
+      freight: 'A legtöbb árut tartó termelőtől gyűjt, és a legközelebbi készletbe viszi.',
+      maintenance: 'A pályát gondozza a karbantartó kocsijával.',
+    },
     tab: { overview: 'Áttekintés', stops: 'Megállók', consist: 'Szerelvény' },
     follow: 'Kövesse a kamera',
     following: 'Követés: a kamera a vonaton marad, amíg el nem mozdítod. Kattintásra leáll.',
@@ -1996,6 +2079,7 @@ export const HU: Strings = {
       crafting: 'Gyártás',
       houses: 'Házak',
       landmarks: 'Nevezetességek',
+      events: 'Események',
     },
     customActive: 'Egyéni tartalom aktív',
     shipped: 'Alaptartalom',
