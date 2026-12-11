@@ -1337,8 +1337,13 @@ export class Game implements UiHost {
     this.floaters = new Floaters(this.atlas, this.world.overlay, (x, y) =>
       this.world.surfacePoint(x, y),
     );
-    this.halos = new Halos(this.atlas, this.world.overlay, (x, y) => this.world.surfacePoint(x, y));
-    this.workBars = new WorkBars(this.world.overlay, (x, y) => this.world.surfacePoint(x, y));
+    // a works in a room inside a mountain carries its marks down there with it
+    const worksPoint = (x: number, y: number) =>
+      this.builder.buildingAt(Math.round(x), Math.round(y))
+        ? this.world.worksPoint(x, y)
+        : this.world.surfacePoint(x, y);
+    this.halos = new Halos(this.atlas, this.world.overlay, worksPoint);
+    this.workBars = new WorkBars(this.world.overlay, worksPoint);
     // over all that stands and under the cursors and ghosts; its own layer, so no chunk cull hides it
     const xrayLayer = new Container();
     this.world.root.addChildAt(xrayLayer, this.world.root.getChildIndex(this.world.overlay));
@@ -1921,8 +1926,10 @@ export class Game implements UiHost {
       this.world.removeStructure(id);
       if (t === Terrain.Hill && !this.track.has(b.x, b.y)) this.world.setFlattened(b.x, b.y, false);
     } else {
-      if (t === Terrain.Hill) this.world.setFlattened(b.x, b.y, true);
-      this.world.removeProps(b.x, b.y);
+      // inside a mountain the hill over the room stays as it is, its props with it
+      const inside = this.builder.underground.isDug(b.x, b.y);
+      if (t === Terrain.Hill && !inside) this.world.setFlattened(b.x, b.y, true);
+      if (!inside) this.world.removeProps(b.x, b.y);
       // a works' picture stands with its anchor on its footprint's centre, sorted with its front tile
       const { w, h } = buildingSpan(buildingDef(b.id), b.rot ?? 0);
       const off = tileToWorld(-(w - 1) / 2, -(h - 1) / 2);
