@@ -45,7 +45,7 @@ footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute
   <header>
     <span class="stamp">2026-12-11 14:20 UTC · helyi futás</span>
     <h1>Terepasztal napló</h1>
-    <p class="lead">Az események élesek: a játék magától felhoz egy-egy helyzetet, két választással, és amíg döntesz, megáll. Ma hat PR ment be a gépedről, mindegyik képi ellenőrzés után. Kettő (az alagutas útvonal és a Fúró vonala) a develop-pal frissítve, zöld CI-re vár.</p>
+    <p class="lead">Az események élesek: a játék magától felhoz egy-egy helyzetet, két választással, és amíg döntesz, megáll. Ma nyolc PR ment be a gépedről, mindegyik képi ellenőrzés után, köztük az alagutas útvonal és a Fúró vonala.</p>
   </header>
 
   <section id="kerdesek">
@@ -74,6 +74,10 @@ footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute
   <section id="nagyobb">
     <h2>Nagyobb fejlemények</h2>
     <div class="big">
+      <strong>Alagút egy húzással (<a href="https://github.com/Szazso444/terepasztal/pull/819">#819</a>); útvonal ár a kurzornál (<a href="https://github.com/Szazso444/terepasztal/pull/797">#797</a>, <a href="https://claude.ai/artifact/Xymy1hPGep7pJQ2WxD95aP">oldal</a>)</strong>
+      <p>Bekapcsolt Fúróval egy egyenes húzás a hegyen át kifúrja az utat, kivágja a lábát, beteszi a kapukat, lerakja a sínt, és egyben kifizeti. Két kattintás egyenes alagútvonalat rak. Shift+húzás termet fúr. Az ár vagy az elutasítás a kurzor mellett látszik. Ha nincs elég pénz, semmi nem épül, és semmi nem fogy. Kikapcsolt Fúróval az útvonal a hegyen át kapaszkodik, alagutat nem fúr (a december 10-i döntésed szerint).</p>
+    </div>
+    <div class="big">
       <strong>Események élesben (<a href="https://github.com/Szazso444/terepasztal/pull/817">#817</a>, <a href="https://claude.ai/artifact/34rvxyCzuGTg1FeSR9nJ5B">oldal</a>)</strong>
       <p>A 2,5. nap után, ha legalább három vonat fut, néha felugrik egy esemény. Két választás van, a gombok súgója megmutatja, mi lesz belőle. Amíg döntesz, a játék áll, utána az előző sebességgel megy tovább. A drágább választás kiszürkül, ha nincs rá pénz. Mentéskor a nyitott esemény is elmentődik (v31), betöltés után újra kérdez. Ha az Értesítésekben elnémítod az esemény-ablakot, a játék magától az ingyenes választást veszi. Apró hibák a <a href="https://github.com/Szazso444/terepasztal/issues/820">#820</a>-ban: a szöveg a keretnél nincs behúzva, és a felugró üzenet csak a választást írja ki, az eredményt nem.</p>
       <div class="shots"><figure><img src="esemeny.png" alt="Sürgős rendelés ablak a térkép közepén, két gombbal: Normál feltételek és Siess."><figcaption>Sürgős rendelés: két választás, a játék közben áll.</figcaption></figure></div>
@@ -96,7 +100,7 @@ footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute
   <section id="develop">
     <h2>A develop-ra került</h2>
     <ul>
-      <li><strong>Ma, a gépedről (6), mind képi ellenőrzés után:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/817">#817</a> események, <a href="https://github.com/Szazso444/terepasztal/pull/803">#803</a> Rocket, <a href="https://github.com/Szazso444/terepasztal/pull/805">#805</a> vonatpanel, <a href="https://github.com/Szazso444/terepasztal/pull/791">#791</a> csille, <a href="https://github.com/Szazso444/terepasztal/pull/781">#781</a> állapotsor, <a href="https://github.com/Szazso444/terepasztal/pull/799">#799</a> Fúró szintjei és termek.</li>
+      <li><strong>Ma, a gépedről (8), mind képi ellenőrzés után:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/797">#797</a> útvonal ár a kurzornál, <a href="https://github.com/Szazso444/terepasztal/pull/819">#819</a> Fúró vonala, <a href="https://github.com/Szazso444/terepasztal/pull/817">#817</a> események, <a href="https://github.com/Szazso444/terepasztal/pull/803">#803</a> Rocket, <a href="https://github.com/Szazso444/terepasztal/pull/805">#805</a> vonatpanel, <a href="https://github.com/Szazso444/terepasztal/pull/791">#791</a> csille, <a href="https://github.com/Szazso444/terepasztal/pull/781">#781</a> állapotsor, <a href="https://github.com/Szazso444/terepasztal/pull/799">#799</a> Fúró szintjei és termek.</li>
       <li><strong>Felhő futások, december 10. (6):</strong> <a href="https://github.com/Szazso444/terepasztal/pull/806">#806</a>, <a href="https://github.com/Szazso444/terepasztal/pull/807">#807</a>, <a href="https://github.com/Szazso444/terepasztal/pull/809">#809</a>, <a href="https://github.com/Szazso444/terepasztal/pull/811">#811</a>, <a href="https://github.com/Szazso444/terepasztal/pull/814">#814</a> (mentés v31), <a href="https://github.com/Szazso444/terepasztal/pull/816">#816</a>: az eseményrendszer részei.</li>
     </ul>
   </section>
@@ -104,7 +108,6 @@ footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute
   <section id="folyamatban">
     <h2>Folyamatban</h2>
     <ul>
-      <li><strong>Alagutas útvonal</strong> (<a href="https://github.com/Szazso444/terepasztal/pull/797">#797</a>, <a href="https://claude.ai/artifact/Xymy1hPGep7pJQ2WxD95aP">oldal</a>) <strong>és a Fúró vonala</strong> (<a href="https://github.com/Szazso444/terepasztal/pull/819">#819</a>): a képi ellenőrzésen átmentek. Bekapcsolt Fúróval egy húzás kifúrja és lerakja a vonalat. Az ár a kurzornál látszik, és ha nincs elég pénz, nem rak le semmit. A develop-pal frissítettem őket (ütközések feloldva, tesztek zöldek). Zöld CI után a következő futás befésüli őket.</li>
       <li><strong>Hídköteg</strong> <a href="https://github.com/Szazso444/terepasztal/pull/664">#664</a>-től felfelé: egyenként jönnek, develop-pal frissítve, képi ellenőrzéssel.</li>
       <li><strong>A #559 mérése</strong> (S3 jelenet a GPU-n) ma is elmaradt: csendes gép kell hozzá.</li>
     </ul>

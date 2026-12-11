@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-11 (local run, 13:20-~14:45 UTC).
+Last updated: 2026-12-11 (local run, 13:20-15:00 UTC).
 
 ## Lock
 
-local run, started 2026-12-11 13:20 UTC
+none
 
 ## Links
 
@@ -63,7 +63,7 @@ local run, started 2026-12-11 13:20 UTC
 
 ## In progress
 
-- **Local run 12-11:** published pages 797, 799, 815 (links below). Render-checked with the serverless driver (two Sonnet agents, scripts `s/r13-*`, `s/r14-*`): **merged #817** (events live, on by default), **#803**, **#805**, **#791**, **#781**, **#799**; issues #815, #802, #804, #778, #777, #798 closed. Opened **#820** (events pop-up polish: body text padding, the toast names the choice not the outcome, X reopens at once; chosen: hide the X; `SaveParts.events` still optional). **#797 and #819 passed their render** (purse fix seen; with the Drill off a route climbs, it does not tunnel: the author's 12-10 decision in #819). Develop merged into #797 (`5ae9890`) and #797 into #819 (`41d6924`), conflicts resolved, ui+sim(+data) tests green locally. **Next: merge #797 once `check` is green, then #819** (it retargets to develop; add `scope:cross` if scope asks). No new render needed: the merges changed only texts and the status clear. Low: a long cursor note clips at the right screen edge. Not seen: a train through a Drill tunnel; #799's tall-work refusal through the UI; #805's contract/freight sentences.
+- **Local run 12-11:** published pages 797, 799, 815 (links below). Render-checked with the serverless driver (two Sonnet agents, scripts `s/r13-*`, `s/r14-*`): **merged #817** (events live, on by default), **#803**, **#805**, **#791**, **#781**, **#799**; issues #815, #802, #804, #778, #777, #798 closed. Opened **#820** (events pop-up polish: body text padding, the toast names the choice not the outcome, X reopens at once; chosen: hide the X; `SaveParts.events` still optional). **#797 and #819 passed their render** (purse fix seen; with the Drill off a route climbs, it does not tunnel: the author's 12-10 decision in #819). Develop merged into #797 (`5ae9890`) and #797 into #819 (`41d6924`), conflicts resolved, ui+sim(+data) tests green locally. **Merged #797 and #819** after green CI (#819 retargeted by hand, `scope:cross`); #796, #818 closed. Low: a long cursor note clips at the right screen edge. Not seen: a train through a Drill tunnel; #799's tall-work refusal through the UI; #805's contract/freight sentences.
 - **Cloud run 12-10 evening:** no new comment on #707. **Merged #814** (events part 3: the event system travels with the
   save, **save v31**; #812 closed). **Merged #816** (events part 6, invariant tests; #813 closed) and
   **#817** (events part 7: `game.ts` wiring + `src/engine/eventDesk.ts`: pop-up, pause and speed restore, a muted
