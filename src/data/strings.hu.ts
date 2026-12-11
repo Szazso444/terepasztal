@@ -114,6 +114,7 @@ export const HU: Strings = {
     track: 'sín',
     road: 'út',
     raised: (name: string) => `${name} megemelve`,
+    lowered: (name: string) => `${name} leengedve`,
     upgradedTo: (name: string, level: number) => `${name} fejlesztve: ${level}. szint`,
     downgradedTo: (name: string, level: number) => `${name} visszaminősítve: ${level}. szint`,
     renamed: (was: string, now: string) => `Átnevezve: ${was} → ${now}`,
@@ -492,6 +493,8 @@ export const HU: Strings = {
     raise: {
       none: 'Itt nincs híd',
       highest: 'Ez a híd már a legmagasabb',
+      lowest: 'Ez a híd már a legalacsonyabb',
+      roadOnRaised: 'Az út a partok szintjén marad: előbb engedd le ezt a hidat',
       road: 'Az út a partok szintjén marad: ez a híd nem emelhető',
       station: 'Állomás áll ezen a hídon: nem emelhető',
       ramp: 'Az útban lévő ív, kitérő vagy keresztezés nem emelkedhet: ide nem érne fel a felhajtó',
@@ -542,6 +545,10 @@ export const HU: Strings = {
     free: 'ingyenes',
     rotate: 'R: forgatás',
     dragHint: 'húzd a vonal lefektetéséhez, vagy kattints két csempére az útvonalhoz',
+    bridgeDragHint: 'húzd a híd sínnel együtt lefektetéséhez',
+    raiseHint: (cost: string) => `Kattints: a híd egy szinttel feljebb · ${cost}`,
+    raiseFree: 'Kattints: a híd egy szinttel feljebb',
+    lowerHint: 'Jobb klikk: egy szinttel lejjebb',
     runPieces: (n: number, kind: string) => `${n} x ${kind}`,
     runCurves: (n: number) => `+${n} ív`,
     dragTurn: 'R: fordulás a másik saroknál',
@@ -652,7 +659,8 @@ export const HU: Strings = {
     place: {
       track: 'Fűre, erdőbe, homokra vagy dombra. Sziklára nem; vízhez híd kell.',
       bridge: 'Csak vízcsempére, mindkét parton sínhez csatlakozva.',
-      bridgePlatform: 'Vízre. Építés után síneket kell rá fektetni.',
+      bridgePlatform:
+        'Víz fölött híd, szárazföldön vagy megemelve völgyhíd. Húzd, és sínnel együtt fekszik le; a hídra kattintva megemeled, jobb klikkel leengeded.',
       station:
         'Fűre, erdőbe, homokra vagy sík dombcsempére, egyik oldalán sínnel; az a sín lesz a peron.',
       stationOn: {
@@ -770,13 +778,16 @@ export const HU: Strings = {
     waiting: 'Erre vár: {res}',
     unknownInput: '?',
     or: 'vagy',
+    bridgeName: (material: 'wood' | 'stone', viaduct: boolean) =>
+      `${material === 'wood' ? 'Fa' : 'Kő'}${viaduct ? 'völgyhíd' : 'híd'}`,
+    deckHeight: 'Magasság',
     bridgeCapacity: 'Híd teherbírása',
     bridgeLimit: (capacity: number, slowAbove: number, slowPct: number) =>
       `${capacity} t · ${slowAbove} t fölött ${slowPct}% sebesség`,
     recipeLine: '{input} → {output}',
     recipeAlt: '{input} (vagy {alt}) → {output}',
     bridgeHint:
-      'Fektess sínt erre a hídpályára. Az összefüggő egyenes sínek folytonos hidat alkotnak. A leggyengébb hídpálya szabja meg az útvonal határát; nehezebb vonathoz minden hídpályát fejlessz.',
+      'Az összefüggő egyenes sínek folytonos hidat alkotnak. A leggyengébb hídpálya szabja meg az útvonal határát; nehezebb vonathoz minden hídpályát fejlessz. A híd eszközzel a hídra kattintva megemeled.',
   },
   upgrade: {
     button: (level: number, cost: string, hours: number) =>
