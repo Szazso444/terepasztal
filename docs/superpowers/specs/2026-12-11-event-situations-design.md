@@ -54,7 +54,7 @@ holds ids and numbers; every text is in `src/strings.ts` under a group `situatio
       "when": { "needs": ["station"], "season": ["winter"], "minTrains": 1 },
       "place": { "kind": "line", "radius": 5 },
       "while": [{ "kind": "lineSlow", "mul": 0.7 }], // runs for as long as it is open
-      "approaches": [{ "id": "shovel", "cost": 0, "perDay": 22 }],
+      "approaches": [{ "id": "shovel", "cost": 0, "perDay": 18 }],
       "stages": [{ "at": 30, "choices": [] }],
       "clear": [], // the reward
       "fail": [], // the consequence
@@ -91,12 +91,21 @@ over small interfaces, state all plain data, so Node tests run it. It holds:
 - the RNG (`new Rng(seed ^ SITUATIONS_SEED)`, a new constant apart from `EVENTS_SEED` 0x3e7e and the
   weather's 0x77ea), the hourly check clock `nextCheck`, `lastStarted` per id, `lastAny`;
 - `running: RunningSituation[]` (new), one per open situation:
-  `{ uid, id, startedDay, progress, approach, stagesDone, place, targets }` where `progress` is 0 to
-  100, `approach` an approach id, `stagesDone` the count of stage marks passed, `place` the picked
-  tiles and focus (section 5.2) and `targets` the picked town, as for events;
+  `{ uid, id, startedDay, progress, approach, paid, stagesDone, place, targets, chainDepth, cause }`
+  where `progress` is 0 to 100, `approach` an approach id, `paid` the approach ids already paid for
+  in this situation (so a switch back is free), `stagesDone` the count of stage marks passed,
+  `place` the picked tiles and focus (section 5.2), `targets` the picked town as for events,
+  `chainDepth` 0 for a situation the check started and the link number for a chained one, and
+  `cause` the id of the situation that chained it, or null (the "Because of ..." line);
 - `pending: Pending[]` (new), the pop-ups waiting to be shown: a start pop-up, a stage pop-up or a
   result. Only the first is shown at a time;
-- `chained: { id, startDay }[]` (new), situations the chains scheduled for a later day;
+- `chained: { id, startDay, depth, cause }[]` (new), situations the chains scheduled for a later
+  day, carrying the link number and the earlier situation's id so the chain limit and the pop-up
+  line survive the wait;
+- `lingering: { kind, mul, until, tiles? }[]` (new), the `lineSlow` and modifier effects of a
+  `fail` or `clear` that outlive the situation. Once a situation ends, its place goes with it, so
+  a lingering `lineSlow` carries its own copy of the tile keys; `tileMul` reads the running
+  situations' `while` and approach effects and these. They are pruned when `until` passes;
 - `weatherHold` (new): the weather a situation set and until when (section 5.3);
 - the timed modifiers of events (`Modifier` in `src/sim/events.ts`) are reused for `trainSpeed`,
   `townPassengers` and `stationRate`; they stay in `EventSystem` so there is one list.
@@ -116,9 +125,10 @@ An approach is `{ id, cost, perDay, minAge?, effects? }`:
 - `perDay` is its speed in progress points per game day.
 - `effects` (optional) are held while it is the chosen approach, such as "trains x0.95", and lifted
   when the player switches away.
-- At least one approach of every situation costs 0 and is slow enough that, alone, it clears in
-  about 1.1 times the deadline's length minus the stage bonuses (section 2.4), so the free road
-  works but wants the stage choices to be wise. A situation can always be answered for nothing.
+- At least one approach of every situation costs 0 and is slow enough that, alone, it needs about
+  1.1 times the deadline, so it fails by a little; with the stage choices that cost no money
+  (section 2.4) it clears before the deadline. The free road works, but wants the stage help. A
+  situation can always be answered for nothing.
 - The player may switch at any time while the game runs or is paused, from the situation window
   (section 6.2). The switch takes effect at the next step.
 
@@ -200,11 +210,12 @@ The author's rule: a new event and a new stage pause the game; a running situati
 | The situation window is open          | no; the window is a panel and does not stop the clock   |
 
 `EventDesk` (`src/engine/eventDesk.ts`) already stops the clock, remembers the speed and restores it
-on the answer. It is generalised (new part, section 9) from "one open event" to "the first pending
+on the answer. It is generalised (part 12, section 10) from "one open event" to "the first pending
 item": it takes a `source` that yields the next pop-up, whichever system it comes from, and the
 queue is ordered by arrival (an event first, then situation items). While one is shown the others
-wait; when all are answered the speed returns once. A muted `event` alert type (section 6.5) takes
-the free choice at once, as for events: the first approach with cost 0, or the stage's free choice.
+wait; when all are answered the speed returns once. A pop-up muted in the `event` alert row (section 6.5; one row for events and situations, so one
+mute) takes the free choice at once, as for events: the first approach with cost 0, or the stage's
+free choice.
 A game loaded with a pending item shows it on the next `pump`, as events do.
 
 ## 5. Effects
@@ -230,8 +241,12 @@ context; a stage choice may still use them if the author wants, with the events'
 5 game days with a factor between 0.25 and 1.5 (events keep 3 days and 0.7 to 1.5; a situation is
 the bigger thing and may be harsher while it lasts). A `fail` effect is only one of `lineSlow`,
 `trainSpeed`, `townPassengers`, `setWeather`, `note`. `progress` is within plus or minus 15.
-`clear` money is at most 2000 first-age money. Two modifiers of one kind and target do not stack:
-the newer replaces the older, as for events.
+`clear` money is at most 2000 first-age money. Two modifiers of one kind, target and
+_source_ do not stack: the newer replaces the older, as for events. The source (new field on
+`Modifier`, absent for quick events) is the situation's `while` list, its chosen approach, a stage
+choice, or its `clear` or `fail` list; different sources multiply (the strike's `while` 0.9 and
+`temp_crew`'s 1.03 give 0.927), and the product of all train-speed factors is kept between 0.25 and
+1.5.
 
 **Nothing destroyed.** No kind removes, damages or deletes anything. The effect list is closed and
 pinned by a test (section 8). "A line closed for 2 days" is `lineSlow` with a very low `mul`, 0.25:
@@ -267,7 +282,7 @@ the world.
 
 ### 5.3 `setWeather`
 
-`Weather` rolls its next kind from its own RNG at `nextChangeAt` (`src/sim/weather.ts:88`).
+`Weather` rolls its next kind from its own RNG at `nextChangeAt` (`src/sim/weather.ts:90`).
 Overwriting `kind` would shift every later weather draw and break the rule that the situation RNG
 changes nothing else. So `setWeather` is an _overlay_ (new `Weather.hold(kind, intensity, untilDay)`
 and `Weather.release()`): while it lasts the weather reports and renders the held kind and strength
@@ -296,7 +311,7 @@ and grows:
   `effectTone(effect)` (new) so a label cannot disagree with its colour;
 - **number keys 1 to 3** pick the choice with that number, shown as a small key badge on the card;
   a greyed (unaffordable) choice ignores its key;
-- **no X and no Escape**: a choice is required. This applies to every quick event as well, so the
+- **no X and no Escape**: a choice is required. This is settled for the quick events too (#820, PR #823 removes their X); the
   existing behaviour that "a pop-up the player closed some other way comes back" is no longer
   reachable from the UI. The text never says a choice "costs no money"; a free card shows no price
   badge and its outcome line is its other effects, or a neutral "Nothing changes".
@@ -352,15 +367,16 @@ Two sets, both generated, nothing hand-drawn per item, and no new runtime depend
 - **Banners**: one per event and situation id, drawn at run time on a small canvas or as an SVG
   scene by `src/art/eventBanners.ts` (new, Art; it returns an SVG string and UI/UX only mounts it): a sky gradient by season, a ground line, and two or three
   simple shapes chosen by the id (drift mounds, a bridge with water, a gate with a sign). A banner
-  is an _override point_: if `public/assets/events/<id>.webp` exists, it is used instead, loaded
-  like a group file; Codex paints those later and nothing else changes. A missing file is not an
+  is an _override point_: if `public/assets/event_<id>.webp` exists (a flat name, so Art's `public/assets` glob owns it and
+  `ownership.json` needs no change), it is used instead; the loader is in `src/art/eventBanners.ts`
+  (part 11), which tries the image and falls back to the generated one; Codex paints those later and nothing else changes. A missing file is not an
   error. A third-party picture goes in `src/data/credits.json` in the same change (AGENTS.md).
 
 ### 6.5 Alerts and strings
 
-A new alert type `situation` in `ALERT_TYPES` and `ALERT_DEFS` (`src/sim/alerts.ts`), severity
-`info`, channels `popup` and `toast`, next to `event`; muting its pop-up makes the free approach and
-free stage choices be taken at once. Hungarian mirrors every key (`src/data/strings.hu.ts`),
+No new alert type: situations use the existing `event` row (`ALERT_TYPES`, `ALERT_DEFS`,
+`src/sim/alerts.ts`), whose `popup` channel the player can mute in the Notifications screen. Muting
+it takes the free approach and the free stage choices at once, as for quick events. Hungarian mirrors every key (`src/data/strings.hu.ts`),
 which the typecheck enforces. Strings are flat under `situations`: a title, a text, a name per
 approach, a title and text per stage, a result line for each end, for each id, and the generic
 parts (buttons, "Go there", reasons, the "Because of" line). Numbers in a text come from the data.
@@ -385,7 +401,7 @@ A drift blocks the line near a station. It starts in winter, and it can lead to 
   "place": { "kind": "line", "radius": 5 },
   "while": [{ "kind": "lineSlow", "mul": 0.7 }],
   "approaches": [
-    { "id": "shovel", "cost": 0, "perDay": 22 },
+    { "id": "shovel", "cost": 0, "perDay": 18 },
     { "id": "salt", "cost": 150, "perDay": 32 },
     { "id": "plow", "cost": 350, "perDay": 45, "effects": [{ "kind": "trainSpeed", "mul": 0.97 }] },
   ],
@@ -400,7 +416,13 @@ A drift blocks the line near a station. It starts in winter, and it can lead to 
             { "kind": "progress", "amount": 10 },
           ],
         },
-        { "id": "carry_on", "effects": [] },
+        {
+          "id": "shift_by_hand",
+          "effects": [
+            { "kind": "trainSpeed", "mul": 0.97, "days": 1 },
+            { "kind": "progress", "amount": 6 },
+          ],
+        },
       ],
     },
     {
@@ -432,8 +454,9 @@ A drift blocks the line near a station. It starts in winter, and it can lead to 
 }
 ```
 
-The free approach clears alone in 4.6 days against a 5-day deadline, and each stage choice is worth
-10 points, so with the free road the player has to take the stage help; the paid ones save days.
+The free approach alone needs 5.6 days against a 5-day deadline (1.1 times); the two stage choices
+that cost no money add 6 and 10 points, so with them the shovel clears in 4.7 days. The paid ones
+save days.
 Fail: the line crawls for 2 days (the author's "closed for 2 days") and the nearest town is 20 %
 quieter for 2 days. Clear: 500 now and a richer contract on the board, both visible at once.
 The flood chain is the "thaw": a melt after the winter; it is likelier when the drift was left.
@@ -454,7 +477,7 @@ Water rises at a bridge. It is big and rare, and it can also start on its own fr
   "onStart": [{ "kind": "setWeather", "weather": "rain", "intensity": 0.8, "days": 2 }],
   "while": [{ "kind": "lineSlow", "mul": 0.5 }],
   "approaches": [
-    { "id": "pumps", "cost": 0, "perDay": 28 },
+    { "id": "pumps", "cost": 0, "perDay": 23 },
     { "id": "sandbags", "cost": 350, "perDay": 42 },
     {
       "id": "detour",
@@ -471,7 +494,7 @@ Water rises at a bridge. It is big and rare, and it can also start on its own fr
           "id": "volunteers",
           "effects": [
             { "kind": "townPassengers", "mul": 1.1, "days": 2 },
-            { "kind": "progress", "amount": 8 },
+            { "kind": "progress", "amount": 10 },
           ],
         },
         { "id": "wait_and_see", "effects": [] },
@@ -504,8 +527,8 @@ Water rises at a bridge. It is big and rare, and it can also start on its own fr
 ```
 
 `onStart` (new) lists effects that run once at the start; here the situation sets the weather, the
-other direction of the link. The pumps alone clear in 3.6 days against 4, so the free road works
-with the stage help. A flood started by a chain ignores `when.weather` and `perDay` but still needs
+other direction of the link. The pumps alone need 4.3 days against 4; with the free volunteers (+10)
+they clear in 3.9. A flood started by a chain ignores `when.weather` and `perDay` but still needs
 a bridge.
 
 ### 7.3 Depot strike
@@ -523,7 +546,7 @@ network, mild, and it asks for patience or a pay deal.
   "place": { "kind": "depot" },
   "while": [{ "kind": "trainSpeed", "mul": 0.9 }],
   "approaches": [
-    { "id": "talks", "cost": 0, "perDay": 21 },
+    { "id": "talks", "cost": 0, "perDay": 17.5 },
     { "id": "raise", "cost": 600, "perDay": 45 },
     {
       "id": "temp_crew",
@@ -536,7 +559,7 @@ network, mild, and it asks for patience or a pay deal.
     {
       "at": 35,
       "choices": [
-        { "id": "meet_reps", "effects": [{ "kind": "progress", "amount": 10 }] },
+        { "id": "meet_reps", "effects": [{ "kind": "progress", "amount": 14 }] },
         { "id": "stand_firm", "effects": [{ "kind": "trainSpeed", "mul": 0.97, "days": 1 }] },
       ],
     },
@@ -566,7 +589,7 @@ network, mild, and it asks for patience or a pay deal.
 }
 ```
 
-Talks alone clear in 4.8 days against 5, needing one stage choice to be safe. The strike fits the
+Talks alone need 5.7 days against 5; with the free `meet_reps` (+14) they clear in 4.9. The strike fits the
 second age or later (`minAge` 1) because it needs a crewed depot. Clear: money and a visible
 "trains x1.1 for 3 days" for the crew's goodwill.
 
@@ -584,7 +607,12 @@ pop-ups, the scheduled chains, the weather hold and the last five results.
   seeded stream starts fresh; no running situations) and does nothing else. Its `note` says
   situations start fresh.
 - `situations` is added to `SAVE_PART_KEYS`, which puts it in `KNOWN_SAVE_KEYS`; the `SaveParts`
-  type then requires it.
+  type then requires it (see the next point).
+- The part's fields are the RNG state, `nextCheck`, `lastStarted`, `lastAny`, `running` (with
+  `paid`, `chainDepth` and `cause`), `pending`, `chained` (with `depth` and `cause`), `lingering`
+  (with its own tile keys), `weatherHold` and the last results.
+- `SaveParts.situations` is optional until the wiring part has landed, because `src/game.ts`
+  (Engine) builds the save; a small Gameplay part then makes it required (section 10).
 - The part holds ids and numbers, never text. An id the content table no longer has is dropped on
   load with its pop-up; a running situation of an unknown id is dropped; a malformed field keeps its
   fresh value (as `EventSystem.load` does).
@@ -596,27 +624,27 @@ All headless and deterministic, in the standard of `docs/process/verification.md
 `Math.random`, no wall clock, invariants and not snapshots. The system takes small interfaces, so
 Node runs it. The map generation goldens are untouched: situations never use the world's RNG.
 
-| Invariant                                                                                                                                                                 | Test                             |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| Same seed and same fixed steps give the same situations, places and chain outcomes; at game speed 1x and 3x the sequence and the progress are the same                    | `src/sim/situations.test.ts`     |
-| `eventsOn` 0 or `eventRateMul` 0: nothing starts, and the weather, contract and events RNGs draw as with situations on                                                    | same                             |
-| Never before `firstDay`, never above `maxRunning` (a chain at most one more), never two of one id, never within an id's own cooldown                                      | same                             |
-| The per-day rate of each situation is near its `perDay` over several seeds; a big one starts less often than a small one (a failing seed is printed)                      | same                             |
-| Progress rises by `perDay * dtDays` of the chosen approach, never falls except by a `progress` effect, and finishes at the same game day at any step size                 | same                             |
-| A stage fires once, in order, when progress first crosses `at`; several in one step queue in order                                                                        | same                             |
-| It clears exactly when progress reaches 100 and fails exactly at `startedDay + deadlineDays` below 100; the `while` effects lift in both cases                            | same                             |
-| For any money, a paid approach or stage choice is refused below the reserve; no `fail` effect, and no code path of a failure, spends money; never below zero              | same, `src/data/content.test.ts` |
-| Every shipped situation has a free approach that, with the stage choices, clears before the deadline, and two or three approaches; every stage has a free choice          | `src/data/content.test.ts`       |
-| Every `fail` effect is in the allowed set; `lineSlow` and modifiers stay in `SITUATION_LIMITS`; the effect kind list is pinned and none destroys anything                 | `src/sim/situations.test.ts`     |
-| `tileMul` is 1 off the place and the `mul` on it, and a vehicle's body length is unchanged by it                                                                          | `src/sim/situations.test.ts`     |
-| Place picking is deterministic, picks only existing candidates, and a situation with no candidate is not eligible; a vanished place ends it cleared, no reward            | same                             |
-| A chain schedules after the delay, needs its `when`, never exceeds three links, never starts a running id                                                                 | same                             |
-| `setWeather` overlay leaves the weather RNG state unchanged and ends on time                                                                                              | `src/sim/weather.test.ts`        |
-| The desk takes pending items in arrival order, stops the clock once, restores the speed after the last, and takes the free choice when muted                              | `src/engine/eventDesk.test.ts`   |
-| `effectTone` is green for gains, red for losses, grey for `note`, for every kind; the outcome line names every number its effects carry                                   | `src/ui/eventView.test.ts`       |
-| A save round trip keeps the RNG, clocks, running state, pending items and chain schedule; the step from 32 to 33 adds only defaults; `situations` is in `KNOWN_SAVE_KEYS` | `src/sim/save.test.ts`           |
-| Every id has strings in `STR` and in the Hungarian table; every effect kind has an icon                                                                                   | `src/data/content.test.ts`       |
-| If a new rule is added (section 11 question 4), its `RULE_META` range holds its default                                                                                   | `src/sim/rules.test.ts`          |
+| Invariant                                                                                                                                                                                                                                                                          | Test                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Same seed and same fixed steps give the same situations, places and chain outcomes; at game speed 1x and 3x the sequence and the progress are the same                                                                                                                             | `src/sim/situations.test.ts`     |
+| `eventsOn` 0 or `eventRateMul` 0: nothing starts, and the weather, contract and events RNGs draw as with situations on                                                                                                                                                             | same                             |
+| Never before `firstDay`, never above `maxRunning` (a chain at most one more), never two of one id, never within an id's own cooldown                                                                                                                                               | same                             |
+| The per-day rate of each situation is near its `perDay` over several seeds; a big one starts less often than a small one (a failing seed is printed)                                                                                                                               | same                             |
+| Progress rises by `perDay * dtDays` of the chosen approach, never falls except by a `progress` effect, and finishes at the same game day at any step size                                                                                                                          | same                             |
+| A stage fires once, in order, when progress first crosses `at`; several in one step queue in order                                                                                                                                                                                 | same                             |
+| It clears exactly when progress reaches 100 and fails exactly at `startedDay + deadlineDays` below 100; the `while` effects lift in both cases                                                                                                                                     | same                             |
+| For any money, a paid approach or stage choice is refused below the reserve; no `fail` effect, and no code path of a failure, spends money; never below zero                                                                                                                       | same, `src/data/content.test.ts` |
+| Every shipped situation has a free approach whose own time (100 over its `perDay`) is 1.05 to 1.2 times the deadline, and that clears before the deadline once the progress of the money-free stage choices is added; two or three approaches; every stage has a money-free choice | `src/data/content.test.ts`       |
+| Every `fail` effect is in the allowed set; `lineSlow` and modifiers stay in `SITUATION_LIMITS`; the effect kind list is pinned and none destroys anything                                                                                                                          | `src/sim/situations.test.ts`     |
+| `tileMul` is 1 off the place and the `mul` on it, and a vehicle's body length is unchanged by it                                                                                                                                                                                   | `src/sim/situations.test.ts`     |
+| Place picking is deterministic, picks only existing candidates, and a situation with no candidate is not eligible; a vanished place ends it cleared, no reward                                                                                                                     | same                             |
+| A chain schedules after the delay, needs its `when`, never exceeds three links, never starts a running id                                                                                                                                                                          | same                             |
+| `setWeather` overlay leaves the weather RNG state unchanged and ends on time                                                                                                                                                                                                       | `src/sim/weather.test.ts`        |
+| The desk takes pending items in arrival order, stops the clock once, restores the speed after the last, and takes the free choice when muted                                                                                                                                       | `src/engine/eventDesk.test.ts`   |
+| `effectTone` is green for gains, red for losses, grey for `note`, for every kind; the outcome line names every number its effects carry                                                                                                                                            | `src/ui/eventView.test.ts`       |
+| A save round trip keeps the RNG, clocks, running state, pending items and chain schedule; the step from 32 to 33 adds only defaults; `situations` is in `KNOWN_SAVE_KEYS`                                                                                                          | `src/sim/save.test.ts`           |
+| Every id has strings in `STR` and in the Hungarian table; every effect kind has an icon                                                                                                                                                                                            | `src/data/content.test.ts`       |
+| If a new rule is added (section 11 question 4), its `RULE_META` range holds its default                                                                                                                                                                                            | `src/sim/rules.test.ts`          |
 
 The art checks of CORE.md A44 do not apply: no atlas frame, count or anchor changes.
 
@@ -625,25 +653,28 @@ The art checks of CORE.md A44 do not apply: no atlas frame, count or anchor chan
 Each part is one pull request under about 400 changed lines. `src/game.ts` changes only as wiring,
 and last.
 
-| #   | Role         | Part                                                                                                                                                                                                                           | Blocked by |
-| --- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
-| 1   | Gameplay     | `src/sim/situations.ts` (types, picking, the roll, progress, stages, ends, chains, effects over small interfaces), `SITUATION_LIMITS`, the table `situations.json` with the first situation and its validation in `content.ts` | none       |
-| 2   | Gameplay     | the other two situations, the `needs` `station`, `bridge`, `depot`, `perDayInWeather`, `onStart`                                                                                                                               | 1          |
-| 3   | Gameplay     | `lineSlow`: the per-tile factor in the fleet's speed, with old behaviour kept when no situation runs                                                                                                                           | 1          |
-| 4   | Gameplay     | `Weather.hold` overlay and `setWeather` (`src/sim/weather.ts`); the `situation` alert row (`src/sim/alerts.ts`)                                                                                                                | none       |
-| 5   | Gameplay     | the save: `SAVE_VERSION` 33, the `situations` part, its `from: 32` step, `toJSON` and `load`; the step hook (`nextSituationCheck`) in `StepHooks`                                                                              | 1, 4, #787 |
-| 6   | UI/UX        | strings (English and Hungarian), `src/ui/eventIcons.ts`, `effectTone` and the outcome lines in `src/ui/eventView.ts`                                                                                                           | 1          |
-| 7   | UI/UX        | the pop-up rework: banner slot, cards, number keys, no X, for events and situations (`src/ui/eventPopup.ts`)                                                                                                                   | 6          |
-| 8   | UI/UX        | the situation window, the alert bar chip, the Notifications line, icon toasts (`src/ui/situationWindow.ts`, `alertBar.ts`, `toast.ts`)                                                                                         | 6, 7       |
-| 9   | Art          | `src/art/eventBanners.ts` generated banners per id (an SVG string UI/UX mounts), and the `public/assets/events/<id>.webp` override path (Codex paints later)                                                                   | 6          |
-| 10  | Engine       | `src/engine/eventDesk.ts` generalised to a queue of pending items; wiring in `src/game.ts`: build the system and its RNG, step hook, save part, the window, "Go there", pause and restore                                      | 5, 7, 8    |
-| 11  | Verification | `src/sim/situations.test.ts`, the table checks, `eventDesk`, `eventView` and save tests; the weather overlay test                                                                                                              | 1 to 5     |
+| #   | Role                                | Part                                                                                                                                                                                                                                                                                                                                                | Blocked by    |
+| --- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| 1   | Gameplay                            | `src/sim/situations.ts` (types, picking, the roll, progress, stages, ends, chains, effects over small interfaces), `SITUATION_LIMITS`, the `source` field on `Modifier`, the needs `station`, `bridge`, `depot`, `perDayInWeather`, `onStart`, `situations.json` with only `depot_strike` (it needs nothing new) and its validation in `content.ts` | none          |
+| 2   | Gameplay                            | `lineSlow`: the per-tile factor in the fleet's speed, `tileMul`, `lingering`, old behaviour kept when no situation runs                                                                                                                                                                                                                             | 1             |
+| 3   | Gameplay                            | `Weather.hold` overlay and `setWeather` (`src/sim/weather.ts`)                                                                                                                                                                                                                                                                                      | none          |
+| 4   | Gameplay                            | icon tokens on `Notice` in `src/sim/notices.ts`                                                                                                                                                                                                                                                                                                     | none          |
+| 5   | Gameplay                            | the flood in `situations.json`                                                                                                                                                                                                                                                                                                                      | 1, 2, 3       |
+| 6   | Gameplay                            | the snowdrift in `situations.json`, with its chain to `flood`                                                                                                                                                                                                                                                                                       | 1, 2, 5       |
+| 7   | Gameplay                            | the save: `SAVE_VERSION` 33, the `situations` part (optional in `SaveParts`), its `from: 32` step, `toJSON` and `load`; the step hook (`nextSituationCheck`) in `StepHooks`                                                                                                                                                                         | 1, 2, 3, #787 |
+| 8   | UI/UX with Gameplay (`scope:cross`) | strings in `src/strings.ts` and the Hungarian mirror in `src/data/strings.hu.ts` (the typecheck ties them, so one pull request; `strings.hu.ts` is Gameplay's), `src/ui/eventIcons.ts`, `effectTone` and the outcome lines in `src/ui/eventView.ts`                                                                                                 | 1             |
+| 9   | UI/UX                               | the pop-up rework: banner slot, cards, number keys, for events and situations (`src/ui/eventPopup.ts`)                                                                                                                                                                                                                                              | 8             |
+| 10  | UI/UX                               | the situation window, the alert bar chip, the Notifications line, icon toasts (`src/ui/situationWindow.ts`, `alertBar.ts`, `toast.ts`)                                                                                                                                                                                                              | 4, 8, 9       |
+| 11  | Art                                 | `src/art/eventBanners.ts` generated banners per id (an SVG string UI/UX mounts), and the loader for the flat override `public/assets/event_<id>.webp` (Codex paints later)                                                                                                                                                                          | 8             |
+| 12  | Engine                              | `src/engine/eventDesk.ts` generalised to a queue of pending items; wiring in `src/game.ts`: build the system and its RNG, step hook, save part, the window, "Go there", pause and restore                                                                                                                                                           | 7, 9, 10, 11  |
+| 13  | Gameplay                            | `SaveParts.situations` becomes required                                                                                                                                                                                                                                                                                                             | 12            |
+| 14  | Verification                        | `src/sim/situations.test.ts`, the table checks (strings, balance), `eventDesk`, `eventView`, save and weather overlay tests                                                                                                                                                                                                                         | 1 to 13       |
 
-Parts 1, 4 and 6 start at once; 2 and 3 follow 1, and 7 to 9 follow 6. The seam in `src/game.ts`
-(part 10) comes last, after the owner modules are on `develop` with the old behaviour untouched, as
-the splitting rule asks: nothing the player sees changes until the system is wired. Part 7 reworks
-the quick events' pop-up too (the X is already gone with #820); it is the one visible change before part 10, and Engine's
-`EventDesk` already copes with a pop-up that cannot be closed by hand. The banners (part 9) carry
+Parts 1, 3 and 4 start at once; 2 follows 1, 5 and 6 follow in turn, and 8 to 11 follow part 8 (part 10 also part 4). Verification may start its pure tests early and finishes last. The seam in `src/game.ts`
+(part 12) comes last, after the owner modules are on `develop` with the old behaviour untouched, as
+the splitting rule asks: nothing the player sees changes until the system is wired. Part 9 reworks
+the quick events' pop-up too (the X is already gone with #820); it is the one visible change before part 12, and Engine's
+`EventDesk` already copes with a pop-up that cannot be closed by hand. The banners (part 11) carry
 no ownership change: the drawing is Art's in `src/art`, the mounting UI/UX's.
 
 ## 11. Open questions for the author
@@ -666,8 +697,7 @@ no ownership change: the drawing is Art's in `src/art`, the mounting UI/UX's.
 6. **Chains: only forward, or tied to the player's choices?** The spec lets a chain depend on
    `clear` or `fail`. _Recommendation:_ keep that, nothing else; a chain tied to a specific stage
    choice needs a saved history and more tests.
-7. **No X on the quick events too?** Part 7 removes the X from every pop-up. _Recommendation:_ yes,
-   it is consistent and the free choice makes the pop-up painless.
+7. **No X on the quick events too?** Settled: #820 (PR #823) removes it; the situation pop-ups follow.
 8. **Banners in `src/ui` or `src/art`?** The generated banners are drawing code, Art's craft, but
    they live in the DOM layer. _Recommendation:_ Art owns `src/art/eventBanners.ts` returning an
    SVG string, and UI/UX only mounts it; this keeps the ownership map unchanged.
