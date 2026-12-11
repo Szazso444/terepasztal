@@ -602,6 +602,15 @@ describe('the lines of a vehicle in the stock', () => {
     expect(wagonStats(wagon, 1.16)).toContain('37u');
   });
 
+  it('names a maintenance wagon by its role, not a cargo class', () => {
+    const line = wagonStats(
+      { carries: 'bulk', size: 'small', capacity: 0, weight: 8, maintenance: true },
+      1,
+    );
+    expect(line).toContain(STR.depot.routeMode.maintenance);
+    expect(line).not.toContain(STR.roster.carries.bulk);
+  });
+
   it('shows no capacity on a wagon card for a wagon that holds nothing', () => {
     expect(wagonSizeLine(32, 8)).toBe(`${STR.roster.capacity} 32 · ${STR.depot.weight} 8 t`);
     expect(wagonSizeLine(0, 8)).toBe(`${STR.depot.weight} 8 t`);

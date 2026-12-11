@@ -506,6 +506,7 @@ export function wagonStats(
     size?: string;
     capacity: number;
     weight: number;
+    maintenance?: boolean;
     service?: 'coal' | 'fuel' | 'battery';
     serviceCap?: number;
   },
@@ -514,7 +515,8 @@ export function wagonStats(
   if (d.service)
     return `${STR.depot.cartLine(serviceResource(d.service), d.serviceCap ?? 0)} · ${d.weight}t`;
   return [
-    STR.roster.carries[d.carries] ?? d.carries,
+    // a maintenance wagon carries nothing: its role stands where the cargo class would
+    d.maintenance ? STR.depot.routeMode.maintenance : (STR.roster.carries[d.carries] ?? d.carries),
     STR.roster.size[d.size ?? 'small'],
     // a wagon that holds nothing has no capacity to show
     d.capacity > 0 ? `${Math.round(d.capacity * mul)}u` : null,
