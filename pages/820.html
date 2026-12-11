@@ -21,7 +21,7 @@ p{margin:0}.lead{color:var(--muted);margin-top:8px}
 .stage{background:radial-gradient(120% 90% at 30% 20%,#33452f,#1b2618 70%);border-radius:6px;padding:clamp(16px,4vw,36px);display:grid;place-items:center;gap:16px}
 .note{color:var(--muted);font-size:.95rem;margin-top:10px}.note b{color:var(--ink)}
 .shot{width:100%;border-radius:6px;border:1px solid var(--line);display:block}
-svg.i{width:16px;height:16px;flex:none;vertical-align:-3px}
+svg.i,img.i{width:19px;height:19px;flex:none;vertical-align:-4px}
 .win{width:min(100%,460px);background:var(--g1);border:1px solid var(--g3);box-shadow:0 12px 34px #0009;font:13px/1.45 Verdana,Tahoma,sans-serif;color:var(--txt)}
 .win.big{width:min(100%,560px)}
 .hd{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--g3);background:var(--g2)}
@@ -30,29 +30,29 @@ svg.i{width:16px;height:16px;flex:none;vertical-align:-3px}
 .banner{display:block;width:100%;height:auto;border-bottom:1px solid var(--g3)}
 .bd{padding:12px 14px 4px}
 .ch{display:flex;flex-direction:column;gap:7px;padding:10px 14px 14px}
-.c{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 10px;background:var(--g2);border:1px solid var(--g3);text-align:left;color:var(--txt);font:inherit;cursor:pointer}
+.c{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 10px;background:var(--g2);border:1px solid var(--g3);text-align:left;color:var(--txt);font:inherit;cursor:pointer}
 .c:hover,.c:focus-visible{border-color:var(--amber);outline:none}
-.c .ic{grid-row:1/3;width:34px;height:34px;display:grid;place-items:center;background:var(--g0);border:1px solid var(--g3)}
-.c .ic svg{width:22px;height:22px}
+.c .ic{grid-row:1/3;width:44px;height:44px;display:grid;place-items:center;background:var(--g0);border:1px solid var(--g3)}
+.c .ic svg{width:34px;height:34px}
 .c .l{font-weight:bold}.c.pri .l{color:var(--amber-hi)}
 .c .k{grid-row:1/3;grid-column:3;font-size:11px;color:var(--dim);border:1px solid var(--g3);padding:1px 6px}
 .fx{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11.5px}
 .fx span{display:inline-flex;align-items:center;gap:4px}
 .up{color:var(--good)}.dn{color:var(--bad)}.nt{color:var(--dim)}
-.toast{width:min(100%,460px);display:grid;grid-template-columns:30px minmax(0,1fr);gap:0 10px;align-items:center;background:var(--g1);border-left:3px solid var(--amber);padding:8px 12px;font:13px/1.4 Verdana,Tahoma,sans-serif;color:var(--txt);box-shadow:0 6px 18px #0007}
-.toast svg{width:24px;height:24px;grid-row:1/3}
+.toast{width:min(100%,460px);display:grid;grid-template-columns:34px minmax(0,1fr);gap:0 10px;align-items:center;background:var(--g1);border-left:3px solid var(--amber);padding:8px 12px;font:13px/1.4 Verdana,Tahoma,sans-serif;color:var(--txt);box-shadow:0 6px 18px #0007}
+.toast>svg{width:32px;height:32px;grid-row:1/3}
 .toast .fx{grid-column:2}
-.track{position:relative;margin:10px 4px 4px;height:34px}
-.track .rail{position:absolute;left:0;right:0;top:15px;height:6px;background:var(--g0);border:1px solid var(--g3)}
-.track .fill{position:absolute;left:0;top:15px;height:6px;background:linear-gradient(90deg,#9c6a22,var(--amber));transition:width .6s}
-.track .st{position:absolute;top:4px;width:28px;height:28px;margin-left:-14px;border-radius:50%;display:grid;place-items:center;background:var(--g2);border:1px solid var(--g3)}
+.track{position:relative;margin:12px 16px 6px;height:40px}
+.track .rail{position:absolute;left:0;right:0;top:17px;height:6px;background:var(--g0);border:1px solid var(--g3)}
+.track .fill{position:absolute;left:0;top:17px;height:6px;background:linear-gradient(90deg,#9c6a22,var(--amber));transition:width .6s}
+.track .st{position:absolute;top:2px;width:36px;height:36px;margin-left:-18px;border-radius:50%;display:grid;place-items:center;background:var(--g2);border:1px solid var(--g3)}
 .track .st.done{border-color:var(--amber);background:#3b2e14}
-.track .st svg{width:16px;height:16px}
+.track .st svg{width:26px;height:26px}
 .meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--dim);padding:2px 0 10px}
 .meta span{display:inline-flex;align-items:center;gap:5px}.meta b{color:var(--txt)}
 .ap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0 14px 12px}
 .ap button{display:flex;flex-direction:column;align-items:center;gap:5px;background:var(--g2);border:1px solid var(--g3);color:var(--txt);font:12px/1.3 Verdana,sans-serif;padding:10px 6px;cursor:pointer;text-align:center}
-.ap button svg.big{width:30px;height:30px}
+.ap button svg.big{width:40px;height:40px}
 .ap button[aria-pressed=true]{border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber);background:#2c2a1a}
 .ap .fx{justify-content:center}
 .foot{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:8px 14px 12px;border-top:1px solid var(--g3)}
@@ -70,25 +70,37 @@ table{border-collapse:collapse;width:100%;font-size:.95rem}td,th{border-bottom:1
 </style></head><body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4v4l3 2" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
-  <symbol id="coin" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="#e8aa48" stroke="#9c6a22"/><path d="M8 4.5v7M6 6.2c0-1 4-1 4 .3S6 8.4 6 9.7s4 1.2 4 .1" fill="none" stroke="#5a3b0c" stroke-width="1.2"/></symbol>
-  <symbol id="deal" viewBox="0 0 16 16"><path d="M3 2h7l3 3v9H3z" fill="#ece6d2"/><path d="M10 2v3h3" fill="#c9c2aa"/><path d="M5 7h6M5 9.5h6M5 12h4" stroke="#5d6963" stroke-width="1"/></symbol>
-  <symbol id="pause" viewBox="0 0 16 16"><rect x="4" y="3" width="3" height="10" fill="currentColor"/><rect x="9" y="3" width="3" height="10" fill="currentColor"/></symbol>
-  <symbol id="rush" viewBox="0 0 24 24"><path d="M3 14h4l3-6 3 9 2-4h6" fill="none" stroke="#e8aa48" stroke-width="2.2" stroke-linejoin="round"/></symbol>
-  <symbol id="hand" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10" fill="none" stroke="#9ad39a" stroke-width="2.6" stroke-linecap="round"/></symbol>
-  <symbol id="snow" viewBox="0 0 24 24"><g stroke="#a9d8f0" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9 4l3 2 3-2M9 20l3-2 3 2"/></g></symbol>
-  <symbol id="plow" viewBox="0 0 24 24"><rect x="7" y="7" width="12" height="8" fill="#556b5e"/><rect x="10" y="4" width="4" height="4" fill="#3a4d40"/><path d="M2 18l5-11v11z" fill="#e8aa48"/><circle cx="10" cy="18" r="2" fill="#ece6d2"/><circle cx="16" cy="18" r="2" fill="#ece6d2"/></symbol>
-  <symbol id="shovel" viewBox="0 0 24 24"><path d="M14 3l7 7-2 2-7-7z" fill="#a9ae9c"/><path d="M12 7L5 14c-2 2-2 4-1 5s3 1 5-1l7-7z" fill="#c9c2aa"/><path d="M15 6l-9 9" stroke="#3a4d40" stroke-width="1"/></symbol>
-  <symbol id="wait" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#a9ae9c" stroke-width="2"/><path d="M12 6v6l4 3" fill="none" stroke="#a9ae9c" stroke-width="2"/></symbol>
-  <symbol id="train" viewBox="0 0 16 16"><rect x="2" y="4" width="10" height="7" rx="1" fill="#a9ae9c"/><rect x="9" y="2" width="3" height="3" fill="#a9ae9c"/><circle cx="5" cy="12.5" r="1.5" fill="#ece6d2"/><circle cx="10" cy="12.5" r="1.5" fill="#ece6d2"/><path d="M13 8h2" stroke="#a9ae9c" stroke-width="1.5"/></symbol>
-  <symbol id="wood" viewBox="0 0 16 16"><rect x="1" y="9" width="14" height="4" rx="2" fill="#9c6a3a"/><rect x="2" y="4" width="12" height="4" rx="2" fill="#b98049"/><circle cx="3" cy="11" r="1.3" fill="#e0b986"/></symbol>
-  <symbol id="speed" viewBox="0 0 16 16"><path d="M2 12a6 6 0 1 1 12 0" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 12l3-5" stroke="currentColor" stroke-width="1.6"/></symbol>
-  <symbol id="pin" viewBox="0 0 16 16"><path d="M8 15s5-5 5-8.5A5 5 0 0 0 3 6.5C3 10 8 15 8 15z" fill="currentColor"/><circle cx="8" cy="6.5" r="1.8" fill="#e8aa48"/></symbol>
-  <symbol id="ok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#2d5a3a"/><path d="M4.5 8.2l2.3 2.3 4.7-4.7" fill="none" stroke="#9ad39a" stroke-width="1.8"/></symbol>
-  <symbol id="bad" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#5a2d2a"/><path d="M5 5l6 6M11 5l-6 6" stroke="#ff8a7a" stroke-width="1.8"/></symbol>
-  <symbol id="closed" viewBox="0 0 16 16"><rect x="1" y="6" width="14" height="4" fill="#ff8a7a"/><path d="M3 6l3 4M7 6l3 4M11 6l3 4" stroke="#5a2d2a" stroke-width="1.4"/></symbol>
-  <symbol id="flood" viewBox="0 0 24 24"><path d="M2 14c3-2 5 2 8 0s5 2 8 0 3 0 4 0M2 19c3-2 5 2 8 0s5 2 8 0 3 0 4 0" fill="none" stroke="#7cc3dd" stroke-width="2"/><path d="M12 3l4 7H8z" fill="#a9d8f0"/></symbol>
-  <symbol id="star" viewBox="0 0 16 16"><path d="M8 1.5l2 4.3 4.6.5-3.4 3.1 1 4.6L8 11.6 3.8 14l1-4.6L1.4 6.3 6 5.8z" fill="#e8aa48"/></symbol>
+  <defs>
+    <linearGradient id="gBrass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd884"/><stop offset=".55" stop-color="#e3a33f"/><stop offset="1" stop-color="#9c5f1c"/></linearGradient>
+    <linearGradient id="gCream" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff6df"/><stop offset="1" stop-color="#d9c49a"/></linearGradient>
+    <linearGradient id="gIce" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9f7ff"/><stop offset=".5" stop-color="#8ccbf0"/><stop offset="1" stop-color="#3f86c0"/></linearGradient>
+    <linearGradient id="gWater" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fd0f5"/><stop offset="1" stop-color="#2a6fb0"/></linearGradient>
+    <linearGradient id="gSteel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e4ebf0"/><stop offset=".5" stop-color="#9aa8b4"/><stop offset="1" stop-color="#5b6874"/></linearGradient>
+    <linearGradient id="gWood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e2a467"/><stop offset="1" stop-color="#8d5326"/></linearGradient>
+    <linearGradient id="gGreen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8fe08a"/><stop offset="1" stop-color="#2f8a43"/></linearGradient>
+    <linearGradient id="gRed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8f78"/><stop offset="1" stop-color="#b3322a"/></linearGradient>
+    <linearGradient id="gLoco" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d8f7a"/><stop offset="1" stop-color="#2c4636"/></linearGradient>
+    <linearGradient id="gGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0a0"/><stop offset=".5" stop-color="#f2bf2e"/><stop offset="1" stop-color="#b87a12"/></linearGradient>
+  </defs>
+  <!-- every icon: 64x64, a dark 4px outline, light from the top left, one small highlight, as in the game's resource icons -->
+  <symbol id="clock" viewBox="0 0 64 64"><g stroke="#2b1d14" stroke-width="4" stroke-linejoin="round"><circle cx="32" cy="34" r="25" fill="url(#gBrass)"/><circle cx="32" cy="34" r="18" fill="url(#gCream)"/><path d="M32 34V21M32 34l9 6" stroke-linecap="round"/></g><circle cx="32" cy="34" r="3" fill="#2b1d14"/><path d="M17 22a18 18 0 0 1 10-7" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/></symbol>
+  <symbol id="rush" viewBox="0 0 64 64"><g stroke="#2b1d14" stroke-width="4" stroke-linejoin="round"><rect x="26" y="4" width="12" height="8" rx="2" fill="url(#gBrass)"/><circle cx="36" cy="37" r="22" fill="url(#gBrass)"/><circle cx="36" cy="37" r="15" fill="url(#gCream)"/><path d="M36 37l8-9" stroke-linecap="round"/></g><g stroke="#e8792b" stroke-width="4.5" stroke-linecap="round"><path d="M3 28h9M1 38h8M4 48h9"/></g><circle cx="36" cy="37" r="3" fill="#2b1d14"/></symbol>
+  <symbol id="deal" viewBox="0 0 64 64"><g stroke="#2b1d14" stroke-width="4" stroke-linejoin="round"><path d="M12 6h30l10 10v42H12z" fill="url(#gCream)"/><path d="M42 6v10h10" fill="#cdb88a"/></g><g stroke="#8a7656" stroke-width="3" stroke-linecap="round"><path d="M19 22h20M19 30h24M19 38h18"/></g><g stroke="#2b1d14" stroke-width="3.5"><circle cx="40" cy="48" r="8" fill="url(#gRed)"/></g><path d="M37 45l2 2" stroke="#ffd2c8" stroke-width="2.5" stroke-linecap="round"/></symbol>
+  <symbol id="hand" viewBox="0 0 64 64"><use href="#deal"/></symbol>
+  <symbol id="pause" viewBox="0 0 64 64"><g stroke="#2b1d14" stroke-width="4" stroke-linejoin="round"><rect x="13" y="10" width="14" height="44" rx="3" fill="url(#gBrass)"/><rect x="37" y="10" width="14" height="44" rx="3" fill="url(#gBrass)"/></g></symbol>
+  <symbol id="snow" viewBox="0 0 64 64"><g stroke="#2b1d14" stroke-width="11" stroke-linecap="round"><path d="M32 6v52M9.5 19l45 26M9.5 45l45-26"/></g><g stroke="url(#gIce)" stroke-width="5" stroke-linecap="round"><path d="M32 6v52M9.5 19l45 26M9.5 45l45-26"/></g><g stroke="#2b1d14" stroke-width="3" fill="none" stroke-linecap="round"><path d="M25 10l7 6 7-6M25 54l7-6 7 6"/></g><circle cx="32" cy="32" r="6" fill="#e9f7ff" stroke="#2b1d14" stroke-width="3"/></symbol>
+  <symbol id="plow" viewBox="0 0 64 64"><g stroke="#2b1d14" stroke-width="4" stroke-linejoin="round"><rect x="20" y="22" width="36" height="20" rx="2" fill="url(#gLoco)"/><rect x="40" y="10" width="12" height="14" fill="url(#gLoco)"/><rect x="24" y="12" width="7" height="12" fill="#3a3a3a"/><path d="M20 22L4 46h16z" fill="url(#gGold)"/><circle cx="30" cy="48" r="7" fill="url(#gSteel)"/><circle cx="48" cy="48" r="7" fill="url(#gSteel)"/></g><path d="M44 14h5" stroke="#cfe7d6" stroke-width="2.5" stroke-linecap="round"/></symbol>
+  <symbol id="train" viewBox="0 0 64 64"><use href="#loco"/></symbol>
+  <symbol id="loco" viewBox="0 0 64 64"><g stroke="#2b1d14" stroke-width="4" stroke-linejoin="round"><rect x="6" y="24" width="40" height="20" rx="3" fill="url(#gLoco)"/><rect x="34" y="10" width="20" height="34" rx="2" fill="url(#gLoco)"/><rect x="12" y="12" width="8" height="12" fill="#3a3a3a"/><rect x="40" y="16" width="9" height="9" fill="#ffe7a0"/><circle cx="18" cy="49" r="8" fill="url(#gSteel)"/><circle cx="40" cy="49" r="8" fill="url(#gSteel)"/></g></symbol>
+  <symbol id="shovel" viewBox="0 0 64 64"><g stroke="#2b1d14" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M44 6l14 14-4 4-14-14z" fill="url(#gWood)"/><path d="M42 16L26 32" stroke-width="10"/><path d="M42 16L26 32" stroke="url(#gWood)" stroke-width="5"/><path d="M28 24L8 44c-4 4-4 9-1 12s8 3 12-1l20-20z" fill="url(#gSteel)"/></g><path d="M12 46l10-10" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/></symbol>
+  <symbol id="wait" viewBox="0 0 64 64"><g stroke="#2b1d14" stroke-width="4" stroke-linejoin="round"><rect x="12" y="4" width="40" height="8" rx="2" fill="url(#gWood)"/><rect x="12" y="52" width="40" height="8" rx="2" fill="url(#gWood)"/><path d="M18 12h28c0 12-10 14-10 20s10 8 10 20H18c0-12 10-14 10-20S18 24 18 12z" fill="#e6f4fb"/></g><path d="M23 18h18c-2 6-8 8-9 12-1-4-7-6-9-12zM22 50c2-8 9-9 10-14 1 5 8 6 10 14z" fill="#e3b45a"/></symbol>
+  <symbol id="speed" viewBox="0 0 64 64"><g stroke="#2b1d14" stroke-width="4" stroke-linejoin="round"><path d="M6 46a26 26 0 0 1 52 0z" fill="url(#gCream)"/><path d="M32 46l14-18" stroke-linecap="round"/></g><path d="M12 40a20 20 0 0 1 8-14" stroke="#e8792b" stroke-width="4" fill="none"/><path d="M44 26a20 20 0 0 1 8 14" stroke="#2f8a43" stroke-width="4" fill="none"/><circle cx="32" cy="46" r="4" fill="#2b1d14"/></symbol>
+  <symbol id="pin" viewBox="0 0 64 64"><g stroke="#2b1d14" stroke-width="4" stroke-linejoin="round"><path d="M32 60S12 38 12 24a20 20 0 0 1 40 0c0 14-20 36-20 36z" fill="url(#gRed)"/><circle cx="32" cy="24" r="8" fill="url(#gCream)"/></g><path d="M20 16a14 14 0 0 1 8-6" stroke="#ffd2c8" stroke-width="3" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="ok" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="url(#gGreen)" stroke="#2b1d14" stroke-width="4"/><path d="M19 33l9 9 18-19" fill="none" stroke="#2b1d14" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 33l9 9 18-19" fill="none" stroke="#f4ffe9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="bad" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="url(#gRed)" stroke="#2b1d14" stroke-width="4"/><path d="M22 22l20 20M42 22L22 42" stroke="#2b1d14" stroke-width="10" stroke-linecap="round"/><path d="M22 22l20 20M42 22L22 42" stroke="#fff3ef" stroke-width="5" stroke-linecap="round"/></symbol>
+  <symbol id="closed" viewBox="0 0 64 64"><g stroke="#2b1d14" stroke-width="4" stroke-linejoin="round"><rect x="8" y="30" width="6" height="28" fill="url(#gWood)"/><rect x="50" y="30" width="6" height="28" fill="url(#gWood)"/><rect x="4" y="18" width="56" height="16" rx="2" fill="#fff6ee"/></g><path d="M14 20l-6 12M26 20l-6 12M38 20l-6 12M50 20l-6 12M60 22l-4 10" stroke="#d23a2e" stroke-width="6"/><rect x="4" y="18" width="56" height="16" rx="2" fill="none" stroke="#2b1d14" stroke-width="4"/></symbol>
+  <symbol id="flood" viewBox="0 0 64 64"><g stroke="#2b1d14" stroke-width="4" stroke-linejoin="round"><path d="M32 4C24 16 20 22 20 28a12 12 0 0 0 24 0c0-6-4-12-12-24z" fill="url(#gWater)"/><path d="M4 46c7-6 11 4 18-1s11 4 18-1 11 4 18-1v14H4z" fill="url(#gWater)"/></g><path d="M26 26a6 6 0 0 0 3 6" stroke="#eaf8ff" stroke-width="3" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="star" viewBox="0 0 64 64"><path d="M32 4l8 17 19 2-14 13 4 19-17-10-17 10 4-19L5 23l19-2z" fill="url(#gGold)" stroke="#2b1d14" stroke-width="4" stroke-linejoin="round"/><path d="M27 18l4-8" stroke="#fff" stroke-width="3" stroke-linecap="round"/></symbol>
 </svg>
 
 <main>
@@ -120,13 +132,13 @@ table{border-collapse:collapse;width:100%;font-size:.95rem}td,th{border-bottom:1
       <div class="bd"><p>A customer wants the delivery sooner, and will pay for it.</p></div>
       <div class="ch">
         <button class="c pri" data-t="Rush order: Rush it" data-ok="1"><span class="ic"><svg><use href="#rush"/></svg></span><span class="l">Rush it</span>
-          <span class="fx"><span class="dn"><svg class="i"><use href="#clock"/></svg>Deadline −1 day</span><span class="up"><svg class="i"><use href="#coin"/></svg>Contract pay +35%</span></span><span class="k">1</span></button>
+          <span class="fx"><span class="dn"><svg class="i"><use href="#clock"/></svg>Deadline −1 day</span><span class="up"><img class="i" src="820-i-money.png" alt="">Contract pay +35%</span></span><span class="k">1</span></button>
         <button class="c" data-t="Rush order: Standard terms" data-ok="0"><span class="ic"><svg><use href="#hand"/></svg></span><span class="l">Standard terms</span>
           <span class="fx"><span class="nt"><svg class="i"><use href="#deal"/></svg>Nothing changes</span></span><span class="k">2</span></button>
       </div>
     </div>
     <div class="toast" id="toast" aria-live="polite"><svg><use href="#rush"/></svg><span id="tt">Rush order: Rush it</span>
-      <span class="fx" id="tfx"><span class="dn"><svg class="i"><use href="#clock"/></svg>Deadline −1 day</span><span class="up"><svg class="i"><use href="#coin"/></svg>Contract pay +35%</span></span></div>
+      <span class="fx" id="tfx"><span class="dn"><svg class="i"><use href="#clock"/></svg>Deadline −1 day</span><span class="up"><img class="i" src="820-i-money.png" alt="">Contract pay +35%</span></span></div>
   </div>
   <p class="note"><b>Mi változik:</b> fent egy kis kép jelzi, miről szól az esemény. A szövegnek van margója. Minden választásnak saját ikonja van, és alatta ikonnal, színnel áll a hatása: zöld a jó, piros a rossz, szürke a semleges. Az 1–2 gombbal is választhatsz. X nincs, választani kell. Választás után az értesítés is ikonokkal mutatja, mi történt (kattints egy választásra).</p>
 </section>
@@ -160,7 +172,7 @@ table{border-collapse:collapse;width:100%;font-size:.95rem}td,th{border-bottom:1
       <div class="ap" id="ap">
         <button data-r="+3 / day" data-e="about 20 days"><svg class="big"><use href="#wait"/></svg><b>Wait it out</b><span class="fx"><span class="nt"><svg class="i"><use href="#speed"/></svg>Slow</span></span></button>
         <button data-r="+6 / day" data-e="about 10 days" aria-pressed="true"><svg class="big"><use href="#plow"/></svg><b>Plough train</b><span class="fx"><span class="dn"><svg class="i"><use href="#train"/></svg>Trains ×0.8</span></span></button>
-        <button data-r="+12 / day" data-e="about 5 days"><svg class="big"><use href="#shovel"/></svg><b>Dig by hand</b><span class="fx"><span class="dn"><svg class="i"><use href="#wood"/></svg>200</span><span class="dn"><svg class="i"><use href="#clock"/></svg>1 day halt</span></span></button>
+        <button data-r="+12 / day" data-e="about 5 days"><svg class="big"><use href="#shovel"/></svg><b>Dig by hand</b><span class="fx"><span class="dn"><img class="i" src="820-i-wood.png" alt="">200</span><span class="dn"><svg class="i"><use href="#clock"/></svg>1 day halt</span></span></button>
       </div>
       <div class="foot">
         <div class="out"><span class="up"><svg class="i"><use href="#ok"/></svg>Cleared: <svg class="i"><use href="#star"/></svg>new contract</span><span class="dn"><svg class="i"><use href="#bad"/></svg>Failed: <svg class="i"><use href="#closed"/></svg>line closed 2 days</span></div>
@@ -197,7 +209,7 @@ table{border-collapse:collapse;width:100%;font-size:.95rem}td,th{border-bottom:1
   for(const b of document.querySelectorAll('.c')) b.addEventListener('click',()=>{
     tt.textContent=b.dataset.t;
     tfx.innerHTML=b.querySelector('.fx').innerHTML;
-    toast.querySelector('svg use').setAttribute('href',b.querySelector('.ic use').getAttribute('href'));
+    toast.querySelector(':scope>svg use').setAttribute('href',b.querySelector('.ic use').getAttribute('href'));
     toast.animate?.([{opacity:.2},{opacity:1}],{duration:300});
   });
   const fill=document.getElementById('fill'),rate=document.getElementById('rate'),eta=document.getElementById('eta');
