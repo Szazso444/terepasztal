@@ -162,6 +162,11 @@ import { PowerLines } from './render/powerLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
+import { EventSystem, choiceAvailable, type EventEnv, type EventWorld } from './sim/events';
+import { DEFAULT_CONTENT } from './data/content';
+import { EventDesk } from './engine/eventDesk';
+import { EventPopup } from './ui/eventPopup';
+import { choiceToast } from './ui/eventView';
 import type { Tip } from './ui/advisor';
 import { locoFrame, structureFrame } from './art/frames';
 import { DRAWN_FACINGS, mirrorFacing, vehicleSpec } from './sim/body';
@@ -229,6 +234,10 @@ export class Game implements UiHost {
   readonly sim = new SimStep(this, {
     refreshCity: () => this.refreshCity(),
     season: () => this.applySeason(),
+    eventHour: () => this.eventHour(),
+    trainSpeedMul: () => this.events.speedMul(this.clock.days),
+    stationOutputMul: (s) =>
+      this.events.outputMul(this.clock.days, s.id, this.towns.townOfStation(s)?.id),
   });
   map!: GameMap;
   regions!: RegionState;
@@ -318,6 +327,10 @@ export class Game implements UiHost {
   /** when the stored game was last written, for the settings screen */
   savedAt: number | null = null;
   weather!: Weather;
+  /** small events with choices (src/sim/events.ts); its own RNG, apart from the weather's */
+  events!: EventSystem;
+  private eventDesk!: EventDesk;
+  private eventPopup!: EventPopup;
   groundLights!: GroundLights;
   rain!: Rain;
   fog!: Fog;
@@ -655,6 +668,66 @@ export class Game implements UiHost {
   applyLevelStart(level: LevelData) {
     this.placeLevelContent(level);
     this.startFresh(level.start);
+  }
+
+  // ---------------------------------------------------------------- events
+  /** What the event system reads of the game (src/sim/events.ts `EventWorld`). */
+  private eventWorld(): EventWorld {
+    const open = (s: Station) => !s.closed;
+    const weather: string[] = [];
+    if (this.settings.weather) {
+      if (this.weather.kind === 'rain' || this.weather.kind === 'fog')
+        weather.push(this.weather.kind);
+      if (this.weather.wind.level === 'storm') weather.push('storm');
+    }
+    const trains = this.fleet.trains;
+    return {
+      days: this.clock.days,
+      season: this.settings.weather ? seasonOf(this.clock.day) : 'spring',
+      weather,
+      tier: this.economy.tier,
+      trains: trains.length,
+      running: this.builder.stations.length > 0 && trains.some((t) => t.state !== 'noRoute'),
+      towns: this.towns.towns
+        .filter((t) => {
+          const s = this.towns.station(t);
+          return !!s && open(s);
+        })
+        .map((t) => t.id),
+      offers: this.contracts.offers.map((c) => c.id),
+      active: this.contracts.active.map((c) => c.id),
+      producers: this.builder.stations
+        .filter((s) => open(s) && s.producedCargo().length > 0)
+        .map((s) => s.id),
+    };
+  }
+  private eventEnv(): EventEnv {
+    return {
+      world: this.eventWorld(),
+      economy: this.economy,
+      contracts: {
+        get: (id) => this.contracts.byId(id),
+        addBonusOffer: (mul) => {
+          const c = this.contracts.generate(this.clock.time, true);
+          if (c) c.payout = Math.round(c.payout * mul);
+          return !!c;
+        },
+      },
+      notices: {
+        note: (eventId, choiceId) => {
+          if (alertOn(this.settings.alerts, 'event', 'toast'))
+            this.toasts.push(choiceToast(eventId, choiceId), 'info');
+        },
+      },
+      now: this.clock.time,
+      daySeconds: daySeconds(),
+    };
+  }
+  /** Once per game hour in play: end the timed effects that ran out, roll for an event. */
+  private eventHour() {
+    if (this.mode !== 'play') return;
+    this.events.prune(this.clock.days);
+    if (this.events.check(this.eventWorld(), rules)) this.eventDesk.pump();
   }
 
   // ---------------------------------------------------------------- menus
@@ -1051,6 +1124,31 @@ export class Game implements UiHost {
     this.houses.onUpgraded = (e) => this.onUpgraded(e);
     this.builder.onReclassed = (tiles, dir) => this.onReclassed(tiles, dir);
     this.weather = new Weather(new Rng(this.seed ^ 0x77ea));
+    this.events = new EventSystem(this.seed);
+    this.eventPopup = new EventPopup(
+      (id) => this.eventDesk.pick(id),
+      (c) => choiceAvailable(c, this.economy.money, this.economy.tier),
+    );
+    this.eventDesk = new EventDesk({
+      open: () => this.events.open,
+      def: (id) => DEFAULT_CONTENT.events.events.find((d) => d.id === id),
+      muted: () => !alertOn(this.settings.alerts, 'event', 'popup'),
+      free: () =>
+        this.mode === 'play' &&
+        !this.menuOpen &&
+        !this.screens.current &&
+        !this.namePrompt.open &&
+        !document.getElementById('loading-screen'),
+      clock: this.clock,
+      choose: (id) => this.events.choose(id, this.eventEnv()),
+      show: (def) => {
+        this.eventPopup.setEvent(def, this.economy.tier);
+        this.screens.open(this.eventPopup);
+      },
+      hide: () => {
+        if (this.screens.current === this.eventPopup) this.screens.close();
+      },
+    });
     this.landmarks = new LandmarkRegistry({
       clock: this.clock,
       economy: this.economy,
@@ -1380,6 +1478,7 @@ export class Game implements UiHost {
         lastDay: this.sim.lastDay,
         decor: [...this.builder.decor.values()].map((d) => [d.x, d.y, d.id, d.rot]),
         weather: this.weather.toJSON(),
+        events: this.events.toJSON(),
         world: this.spec,
         supply: supplyMode(),
         rules: { ...rules },
@@ -1547,6 +1646,7 @@ export class Game implements UiHost {
     this.builder.refreshStationBoosts();
     this.builder.refreshHarvest();
     if (j.weather) this.weather.load(j.weather as ReturnType<Weather['toJSON']>);
+    this.events.load(j.events);
     // without a saved stream the walkers keep the one seeded from the map
     if (j.people) this.people.load(j.people);
 
@@ -2810,6 +2910,7 @@ export class Game implements UiHost {
         contracts: { board: this.contracts, now: this.clock.time },
       });
       this.alerts.update(this.notices.list);
+      this.eventDesk.pump();
       this.advisor.update(this.computeTips(), this.notices.list);
       this.syncNoticeMarkers();
       this.syncContractMarker();
