@@ -431,7 +431,7 @@ export const HU: Strings = {
     digStone: (n: number) => `${n} kő`,
     stoneLost: 'Ezt a követ egy készlet sem veszi át',
     stoneSome: (n: number) => `A készletbe csak ${n} fér`,
-    digNothing: 'Már ki van ásva',
+    digNothing: 'Itt nincs mit fúrni',
     digRefused: (tiles: number, reason: string) =>
       tiles === 1
         ? `1 csempe nem megy: ${reason}`
@@ -441,7 +441,11 @@ export const HU: Strings = {
     inCutting: 'A bevágásba csak sín kerülhet',
     cutStraight: 'A bevágásba csak egyenes sín kerülhet',
     portalFront: 'Itt nyílik egy alagút: erre a csempére csak sín kerülhet',
-    notDug: 'Odabent az egész elemnek kiásott föld kell',
+    notDug: 'Föld áll az útban: húzz rajta át egyenes vonalat, és kifúrja',
+    roomNotDug:
+      'Bekapcsolt Fúróval az üzem kifúrt terembe kerül: fúrj egyet a Termekkel, vagy kapcsold ki a Fúrót',
+    tooTallInside: 'Túl magas ahhoz, hogy a hegy belsejében álljon',
+    roomLevel: 'A hegyben álló üzem egy szinten áll, rámpán nem',
     drillLine: 'A fúró keskeny nyomtávot, mellék-, fő- és törzsvonalat fektet',
     groundStays: 'Itt nem mozdul semmi',
     groundRefused: (tiles: number, reason: string) =>
@@ -547,6 +551,10 @@ export const HU: Strings = {
     routeGoal: 'Kattints az útvonal lefektetéséhez',
     routeEscape: 'Esc: az útvonal elvetése',
     routeNone: 'Oda nem vezet útvonal',
+    routeNoTunnel: 'Ott a talaj mozgatása nélkül nincs alagút: használd a Fúrót',
+    routeTunnels: (n: number) => `+${n} alagútcsempe`,
+    routeClimbs: (n: number) => `${n} lejtőn`,
+    routeTunnelFailed: 'Az alagút elkészült, de a sínt nem lehetett lefektetni benne',
     routeBridges: (n: number) => `+${n} hídcsempe`,
     lineRefused: {
       empty: 'Nincs lefektethető vonal',
@@ -634,7 +642,7 @@ export const HU: Strings = {
       drag: 'Húzás: szakasz lefektetése',
       reclass: 'Kattintás: egy elem · Húzás: a vonal mentén',
       ground: 'Kattintás: egy csempe · Húzás: a vonal mentén',
-      dig: 'Húzás: vonal ásása, egy kanyarral',
+      dig: 'Húzás: vonal ásása, egy kanyarral · Shift+húzás: egész terem',
       click: 'Kattintás: lerakás',
       paint: 'Húzás: festés',
       turn: 'R: forgatás',
@@ -1041,6 +1049,14 @@ export const HU: Strings = {
     noStore: 'Nincs készlet',
   },
   trainPanel: {
+    does: {
+      schedule: 'Sorban járja a megállólistáját, körbe-körbe.',
+      transport:
+        'Utasokat visz: oda megy, ahol a legtöbben várnak, és a legközelebbi másik városba viszi őket.',
+      contract: 'Elfogadott szerződéseket teljesít a feladótól a célig; ha nincs, várakozik.',
+      freight: 'A legtöbb árut tartó termelőtől gyűjt, és a legközelebbi készletbe viszi.',
+      maintenance: 'A pályát gondozza a karbantartó kocsijával.',
+    },
     tab: { overview: 'Áttekintés', stops: 'Megállók', consist: 'Szerelvény' },
     follow: 'Kövesse a kamera',
     following: 'Követés: a kamera a vonaton marad, amíg el nem mozdítod. Kattintásra leáll.',

@@ -337,3 +337,19 @@ export function buildingFrame(b: Building) {
   const l = Math.min(buildingLevel(b), WORKS_TOP_PICTURE);
   return 'structures/' + b.id + (l > 1 ? '_lv' + l : '');
 }
+
+/**
+ * The works low enough to stand in a room the Drill dug inside a mountain (the author,
+ * 2026-12-09): a floor's ceiling is four levels up, so the ones with a tower, a chimney stack or
+ * sails stay outside. Kept here and not in the content table, whose shipped versions are counted.
+ */
+const INSIDE_WORKS: ReadonlySet<string> = new Set([
+  'kiln',
+  'grinder',
+  'substation',
+  'colliery',
+  'wire_mill',
+]);
+export function standsInside(defId: string): boolean {
+  return INSIDE_WORKS.has(defId);
+}

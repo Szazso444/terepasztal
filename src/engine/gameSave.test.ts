@@ -7,6 +7,7 @@ import { SAVE_KEY, SAVE_MIN_VERSION, SLOTS_KEY, readSaveText, type SaveGame } fr
 import { rules, DEFAULT_RULES } from '../sim/rules';
 import { setSupplyMode, DEFAULT_SUPPLY } from '../sim/supply';
 import { setSeasonOffset } from '../sim/weather';
+import { EventSystem } from '../sim/events';
 import { resetStationIds } from '../sim/stations';
 import { resetTrainIds } from '../sim/trains';
 import { CHUNK_TILES, expandSave, ownsBorderChunk } from '../sim/expand';
@@ -1140,6 +1141,7 @@ function gameOn(w: SimWorld): Game {
     power: w.power,
     catenary: w.catenary,
     weather: w.weather,
+    events: new EventSystem(w.seed),
     inventory: w.inventory,
     fleet: w.fleet,
     people: w.people,

@@ -1699,6 +1699,25 @@ describe('SimStep: events hooks', () => {
     expect(dist(0.85)).toBeLessThan(full);
   });
 
+  it('hooks that change nothing leave the step exactly as it is without hooks', () => {
+    const after = (hooks: ConstructorParameters<typeof SimStep>[1]) => {
+      const w = grass();
+      const q = station(w, 'quarry', 14, 19);
+      const tick = vi.spyOn(w.fleet, 'tick');
+      run(w, new SimStep(w, hooks), context(w, true), 120);
+      return {
+        time: w.clock.time,
+        stone: q.stored('stone'),
+        money: w.economy.money,
+        speeds: tick.mock.calls.map((c) => c[2]),
+      };
+    };
+    const bare = after({});
+    expect(
+      after({ eventHour: () => {}, trainSpeedMul: () => 1, stationOutputMul: () => 1 }),
+    ).toEqual(bare);
+  });
+
   it('scales a station output by its factor', () => {
     const made = (mul?: (s: Station) => number) => {
       const w = grass();

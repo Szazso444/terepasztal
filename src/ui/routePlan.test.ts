@@ -7,7 +7,9 @@ import { Builder } from '../sim/build';
 import { Economy } from '../sim/economy';
 import { rules, DEFAULT_RULES } from '../sim/rules';
 import { storeWith } from '../testing/storeFixtures';
-import { planRoute } from './routePlan';
+import { layRoute, planRoute } from './routePlan';
+import { levelAt } from '../world/elevation';
+import { STR } from '../strings';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 beforeEach(() => {
@@ -106,5 +108,82 @@ describe('a route with two clicks, laid', () => {
     expect(r.check.at).toBeUndefined();
     expect(w.builder.placeLine(r.pieces)).toBe(false);
     expect(w.track.has(4, 10)).toBe(false);
+  });
+});
+
+/** A world with a ridge four levels high across columns 14 to 17, too steep for rail to climb. */
+function ridged(tier = 2) {
+  const w = world();
+  const plane = new Uint8Array(32 * 32);
+  for (let y = 1; y < 31; y++) for (let x = 14; x <= 17; x++) plane[y * 32 + x] = 4;
+  w.map.generatedLevel = plane;
+  w.map.groundLevel = undefined;
+  // the ground as the game judges it: rail lies on the flat and climbs nothing here
+  w.builder.groundCheck = (x, y) => levelAt(w.map, x, y) === 0;
+  w.builder.economy.tier = tier;
+  w.builder.economy.money = 1_000_000;
+  return w;
+}
+
+describe('a route digs its own tunnel', () => {
+  it('through a ridge the rail cannot climb: dug, portals at both ends, rail inside', () => {
+    const w = ridged();
+    const r = planRoute(w.builder, { x: 6, y: 10 }, { x: 26, y: 10 }, 'branch', 0)!;
+    expect(r.check.ok, r.check.reason).toBe(true);
+    expect(r.tunnels).toHaveLength(1);
+    expect(r.tunnels[0].tiles.map((t) => t.x)).toEqual([14, 15, 16, 17]);
+    expect(r.check.cost.money).toBeGreaterThan(0);
+    expect(layRoute(w.builder, r)).toBe('laid');
+    for (let x = 6; x <= 26; x++) expect(w.track.has(x, 10), `rail at ${x}`).toBe(true);
+    for (let x = 14; x <= 17; x++) expect(w.builder.underground.isDug(x, 10)).toBe(true);
+    expect(w.builder.underground.portals()).toHaveLength(2);
+    // the ground stands as it stood
+    expect(levelAt(w.map, 15, 10)).toBe(4);
+    expect(levelAt(w.map, 13, 10)).toBe(0);
+    expect(w.builder.insideMode).toBe(false);
+  });
+  it('goes round the ridge before the Drill has its age', () => {
+    const w = ridged(0);
+    const r = planRoute(w.builder, { x: 6, y: 10 }, { x: 26, y: 10 }, 'branch', 0);
+    expect(r?.tunnels ?? []).toHaveLength(0);
+  });
+  it('a tunnel the purse cannot pay is shown with its price and lays nothing', () => {
+    const w = ridged();
+    w.builder.economy.money = 0;
+    const r = planRoute(w.builder, { x: 6, y: 10 }, { x: 26, y: 10 }, 'branch', 0)!;
+    expect(r.check.ok).toBe(false);
+    expect(r.check.reason).toBe(STR.build.funds);
+    expect(layRoute(w.builder, r)).toBe('none');
+    expect(w.track.pieces.size).toBe(0);
+    expect(w.builder.underground.portals()).toHaveLength(0);
+  });
+  it('two tunnels the purse pays one at a time but not together: refused whole, nothing dug', () => {
+    const w = ridged();
+    // a second ridge, both across the whole map, so the route digs twice
+    for (let y = 0; y < 32; y++)
+      for (const x of [14, 15, 16, 17, 22, 23, 24]) w.map.generatedLevel![y * 32 + x] = 4;
+    const rich = planRoute(w.builder, { x: 6, y: 10 }, { x: 29, y: 10 }, 'branch', 0)!;
+    expect(rich.check.ok, rich.check.reason).toBe(true);
+    expect(rich.tunnels).toHaveLength(2);
+    const digs = rich.tunnels.map(
+      (t) => w.builder.checkRouteTunnel(t.tiles, 'branch').dig.cost.money ?? 0,
+    );
+    expect(Math.min(...digs)).toBeGreaterThan(0);
+    // enough for the dearer dig alone, short of both
+    w.builder.economy.money = Math.max(...digs);
+    const r = planRoute(w.builder, { x: 6, y: 10 }, { x: 29, y: 10 }, 'branch', 0)!;
+    expect(r.check.ok).toBe(false);
+    expect(r.check.reason).toBe(STR.build.funds);
+    expect(layRoute(w.builder, r)).toBe('none');
+    expect(w.builder.economy.money).toBe(Math.max(...digs));
+    expect(w.builder.underground.portals()).toHaveLength(0);
+    expect(w.track.pieces.size).toBe(0);
+  });
+  it('a laid route takes exactly its quoted money from the purse', () => {
+    const w = ridged();
+    const before = w.builder.economy.money;
+    const r = planRoute(w.builder, { x: 6, y: 10 }, { x: 26, y: 10 }, 'branch', 0)!;
+    expect(layRoute(w.builder, r)).toBe('laid');
+    expect(before - w.builder.economy.money).toBe(r.check.cost.money ?? 0);
   });
 });
