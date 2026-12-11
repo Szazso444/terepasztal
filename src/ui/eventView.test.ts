@@ -3,7 +3,7 @@ import { DEFAULT_CONTENT, type EventEffect } from '../data/content';
 import { HU } from '../data/strings.hu';
 import { ageScale } from '../sim/events';
 import { ENGLISH } from '../strings';
-import { outcomeLine } from './eventView';
+import { choiceLabel, choiceToast, outcomeLine } from './eventView';
 import { fmtDecimal, fmtMoney } from './numberFormat';
 
 const EVENTS = DEFAULT_CONTENT.events.events;
@@ -74,4 +74,15 @@ describe('event texts', () => {
       for (const id of Object.keys(table.events.byId)) expect(ids.has(id), id).toBe(true);
     });
   }
+});
+
+describe('choiceToast', () => {
+  const scale = ageScale(2);
+  for (const ev of EVENTS)
+    for (const c of ev.choices)
+      it(`${ev.id}/${c.id} names the choice and what it did`, () => {
+        const toast = choiceToast(ev, c.id, scale);
+        expect(toast).toContain(choiceLabel(ev.id, c.id));
+        expect(toast).toContain(outcomeLine(c, scale));
+      });
 });

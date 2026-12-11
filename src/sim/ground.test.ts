@@ -173,6 +173,7 @@ function partsOf(world: SaveParts['world'], supply: SupplyMode = 'simple'): Save
     groundLevel: [],
     groundTerrain: [],
     wear: { degraded: false, unusable: false },
+    events: { nextCheck: 0, lastFired: {}, lastAny: null, open: null, modifiers: [] },
   };
 }
 /**

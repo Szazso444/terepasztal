@@ -216,6 +216,7 @@ function partsOf(w: SimWorld, step: SimStep, camera: SaveParts['camera']): SaveP
     groundLevel: [],
     groundTerrain: [],
     wear: w.builder.wear.toJSON(),
+    events: { nextCheck: 0, lastFired: {}, lastAny: null, open: null, modifiers: [] },
   };
 }
 

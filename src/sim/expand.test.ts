@@ -62,6 +62,7 @@ function partsOf(world: SaveParts['world']): SaveParts {
     groundLevel: [],
     groundTerrain: [],
     wear: { degraded: false, unusable: false },
+    events: { nextCheck: 0, lastFired: {}, lastAny: null, open: null, modifiers: [] },
   };
 }
 

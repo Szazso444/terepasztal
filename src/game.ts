@@ -163,7 +163,13 @@ import { PowerLines } from './render/powerLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
-import { EventSystem, choiceAvailable, type EventEnv, type EventWorld } from './sim/events';
+import {
+  EventSystem,
+  ageScale,
+  choiceAvailable,
+  type EventEnv,
+  type EventWorld,
+} from './sim/events';
 import { DEFAULT_CONTENT } from './data/content';
 import { EventDesk } from './engine/eventDesk';
 import { EventPopup } from './ui/eventPopup';
@@ -716,8 +722,9 @@ export class Game implements UiHost {
       },
       notices: {
         note: (eventId, choiceId) => {
-          if (alertOn(this.settings.alerts, 'event', 'toast'))
-            this.toasts.push(choiceToast(eventId, choiceId), 'info');
+          const def = DEFAULT_CONTENT.events.events.find((d) => d.id === eventId);
+          if (def && alertOn(this.settings.alerts, 'event', 'toast'))
+            this.toasts.push(choiceToast(def, choiceId, ageScale(this.economy.tier)), 'info');
         },
       },
       now: this.clock.time,

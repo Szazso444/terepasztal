@@ -42,7 +42,10 @@ export interface Screen {
   readonly hotkeyHint?: string;
   /** a line icon before the title */
   readonly icon?: IconName;
-  /** the root of a menu (the title screen): no ×, and nothing but a choice leaves it */
+  /**
+   * Nothing but a choice leaves it: no ×, no Close, and neither Esc nor a click beside the frame
+   * takes it down (the title screen, an event's pop-up). The game can still close it.
+   */
   readonly noClose?: boolean;
   /** a class on the frame, for a screen that dresses its own header */
   readonly frameClass?: string;
@@ -331,7 +334,7 @@ export class ScreenManager {
     this.root.append(this.frame.root);
     this.root.style.display = 'none';
     this.root.addEventListener('mousedown', (e) => {
-      if (e.target === this.root) this.back();
+      if (e.target === this.root && !this.current?.noClose) this.back();
     });
   }
   /** the top screen */

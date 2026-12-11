@@ -23,9 +23,15 @@ export function eventTitle(id: string): string {
 export function choiceLabel(eventId: string, choiceId: string): string {
   return eventTexts(eventId)?.choices[choiceId] ?? choiceId;
 }
-/** The toast after a choice. */
-export function choiceToast(eventId: string, choiceId: string): string {
-  return STR.events.chosen(eventTitle(eventId), choiceLabel(eventId, choiceId));
+/**
+ * The toast after a choice: the event, the choice and what it did, so the player sees the outcome
+ * without the tooltip. A choice that does nothing says so.
+ */
+export function choiceToast(def: EventDef, choiceId: string, scale: number): string {
+  const choice = def.choices.find((c) => c.id === choiceId);
+  const label = choiceLabel(def.id, choiceId);
+  if (!choice) return STR.events.chosen(eventTitle(def.id), label);
+  return STR.events.chosenOutcome(eventTitle(def.id), label, outcomeLine(choice, scale));
 }
 
 const signed = (v: number) => `${v > 0 ? '+' : ''}${fmtDecimal(v)}`;
