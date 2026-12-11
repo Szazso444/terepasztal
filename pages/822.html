@@ -1,0 +1,77 @@
+<title>Helyzetek terve</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column like a dispatcher's day sheet; questions first, then what moved. */
+:root {
+  --bg: #f6f7f4; --panel: #ffffff; --fg: #1d2420; --muted: #5d6963; --line: #d9ded8;
+  --signal: #1f6f4a; --signal-soft: #e3f0e8; --ask: #a35a00; --ask-soft: #fbefdc;
+  --display: "Space Grotesk", "Segoe UI", sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body);
+  padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+h1 { font: 600 1.9rem/1.15 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 1.15rem/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
+.stamp { font: 500 0.8rem var(--mono); color: var(--muted); letter-spacing: 0.02em; }
+.lead { margin: 0; color: var(--muted); }
+section { display: flex; flex-direction: column; }
+ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 6px; }
+p { margin: 0; }
+a { color: var(--signal); }
+.ask { background: var(--ask-soft); border-left: 3px solid var(--ask); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.ask + .ask { margin-top: 10px; }
+.ask .pick { color: var(--muted); font-size: 0.92rem; }
+.big { background: var(--panel); border: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.big + .big { margin-top: 10px; }
+.pr { font: 500 0.85rem var(--mono); white-space: nowrap; }
+.empty { color: var(--muted); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.shots img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.shots figcaption { font-size: 0.85rem; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
+</style>
+<main>
+  <header>
+    <span class="stamp">2026-12-11 · felhő futás · PR #822 (#821)</span>
+    <h1>Helyzetek: napokig tartó események</h1>
+    <p class="lead">Terv a Stellaris-szerű helyzetekhez, a 12-11-i válaszaid szerint. Ez még csak leírás, a játékban semmi sem változik.</p>
+  </header>
+  <section>
+    <h2>Mi lesz a játékosnak</h2>
+    <ul>
+      <li><b>A helyzet napokig fut.</b> Egy ablak megmutatja a haladását egy sávon. A játékos 2–3 <b>megközelítés</b> közül választ (pl. lapátolás ingyen és lassan, hókotró vonat pénzért és gyorsan), és bármikor válthat.</li>
+      <li><b>Szakaszok.</b> A sávon ikonok állnak. Amikor a haladás elér egyet, a játék megáll, és egy kis választás ugrik fel. Mindig van ingyenes választás.</li>
+      <li><b>Vége.</b> Ha megoldod: azonnal látható jutalom (pénz, új szerződés, bónusz). Ha elbukik: kellemetlenség, de <b>sosem kerül pénzbe</b> és semmit sem rombol le (lassabb vonal pár napig, lassabb vonatok, kevesebb utas).</li>
+      <li><b>Megállás.</b> Új helyzet és új szakasz megállítja a játékot, a futó helyzet nem.</li>
+      <li><b>Lánc és időjárás.</b> Egy helyzet vége hozhatja a következőt (Hófúvás → Áradás a hídnál). Az időjárás indíthat helyzetet, és a helyzet is beállíthat időjárást.</li>
+      <li><b>Az első három:</b> Hófúvás a vonalon, Áradás a hídnál, Sztrájk a pályaudvaron. A tíz gyors esemény marad mellettük.</li>
+      <li><b>Kinézet:</b> fejléckép, minden hatásnak ikon és szín (zöld jó, piros rossz, szürke semleges), 1–3 gombbal is lehet választani, X nincs. Az ablak a riasztások sávjából nyílik.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Mit döntöttem</h2>
+    <ul>
+      <li>Mentés: a helyzetek a 33-as mentésformát kapják (a 32-est a nehézségi módok, #787, foglalják).</li>
+      <li>Építés: 11 kis PR szerepenként, a bekötés a játékba a legvégén. Amíg az nincs kész, a képernyőn semmi sem változik.</li>
+      <li>Egy hangolási csúszka marad (az események gyakorisága), helyzetenként saját gyakorisággal.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Neked szóló kérdések</h2>
+    <div class="ask"><p>A játékban nincs hó mint időjárás. Legyen?</p><p class="pick">Addig: nem; a Hófúvás télen indul, és csak a neve, képe, ikonja havas. A havazás külön feladat lehet később.</p></div>
+    <div class="ask"><p>Bukáskor a vonal tényleg lezárul, vagy csak nagyon lassú lesz?</p><p class="pick">Addig: nagyon lassú (negyed sebesség). Az igazi lezárás később jöhet.</p></div>
+    <div class="ask"><p>Kerülhet pénzbe egy szakasz választása?</p><p class="pick">Addig: igen, de mindig van ingyenes választás is.</p></div>
+    <div class="ask"><p>Kis képernyőn hol legyen a helyzet ablaka?</p><p class="pick">Addig: széles képernyőn oldalt a riasztások alatt, keskenyen teljes szélességű lapként.</p></div>
+  </section>
+  <footer>Csak dokumentum, két átnézés után a develop-ra került (12-11 este). A teljes kérdéslista a terv végén van.</footer>
+</main>
