@@ -4,7 +4,7 @@ Last updated: 2026-12-11 (local run, then a live session with the author until ~
 
 ## Lock
 
-none
+cloud run, started 2026-12-11 21:30 UTC
 
 ## Links
 
