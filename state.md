@@ -1,6 +1,6 @@
 # Supervisor state
 
-Last updated: 2026-12-11 (local run, 13:20-15:00 UTC).
+Last updated: 2026-12-11 (local run, then a live session with the author until ~17:00 UTC).
 
 ## Lock
 
@@ -63,6 +63,7 @@ none
 
 ## In progress
 
+- **Live session 12-11 afternoon (the author present):** events mock-up v3 for #820 (English UI, game-style icons, Stellaris-like situation; https://claude.ai/artifact/5nfJDC1PArJDGTd8HnPfqs). Bridge stack page (https://claude.ai/artifact/9uHXzENJuNHH5Z63mmkbpz); the author said "mehet": the stack was merged top-down into #664, develop merged in (`43092d6`, conflicts only in strings and imports), full tests green but the 14 environmental, render-checked (`out/r15`), **#664 merged** (whole stack #664-#681; #666 closed as carried; issues #314 #364 #315 #366 #672 #521 #326 closed; #382 open for Codex's stone narrow repaint). **#787**: develop merged in twice (events, bridges; `c04fe38`), src tests 7579 pass, picker render-checked (`out/r16`). The push withdrew the author's `gate:approved`; **#787 waits only on his label again**, then merge.
 - **Local run 12-11:** published pages 797, 799, 815 (links below). Render-checked with the serverless driver (two Sonnet agents, scripts `s/r13-*`, `s/r14-*`): **merged #817** (events live, on by default), **#803**, **#805**, **#791**, **#781**, **#799**; issues #815, #802, #804, #778, #777, #798 closed. Opened **#820** (events pop-up polish: body text padding, the toast names the choice not the outcome, X reopens at once; chosen: hide the X; `SaveParts.events` still optional). **#797 and #819 passed their render** (purse fix seen; with the Drill off a route climbs, it does not tunnel: the author's 12-10 decision in #819). Develop merged into #797 (`5ae9890`) and #797 into #819 (`41d6924`), conflicts resolved, ui+sim(+data) tests green locally. **Merged #797 and #819** after green CI (#819 retargeted by hand, `scope:cross`); #796, #818 closed. Low: a long cursor note clips at the right screen edge. Not seen: a train through a Drill tunnel; #799's tall-work refusal through the UI; #805's contract/freight sentences.
 - **Cloud run 12-10 evening:** no new comment on #707. **Merged #814** (events part 3: the event system travels with the
   save, **save v31**; #812 closed). **Merged #816** (events part 6, invariant tests; #813 closed) and
@@ -264,7 +265,7 @@ requests).
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
 - Fuel buildings: all merged 2026-12-07 (#690-#692); the narrow depot model and the pump's side views wait on Codex.
-- Bridges: #661, #662, #663 merged (12-09); #664 now targets develop; #664 -> #681 wait on develop merges and render checks, one at a time.
+- Bridges: all merged 2026-12-11 (#661-#681 via #664). Left: Codex stone narrow deck repaint (#382); a bare raised platform row with a rail crossing only the middle tile draws no slab there (low).
 - Rare landmarks (#529): all merged 2026-12-07; epic closed.
 - Track wear: all merged 2026-12-08 (#647, #693, save v30; epic #625 closed); leftovers in #779; the two maintenance locos have placeholder art (Codex).
 - Three-way switch: all merged 2026-12-07 (#752, #761, #760, #762, #764).
