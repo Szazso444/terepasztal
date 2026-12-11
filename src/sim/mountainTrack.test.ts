@@ -25,7 +25,7 @@ import trackData from '../data/track.json';
 import { forAll } from '../testing/property';
 import { BIOME_DEFS } from './biomes';
 import { Builder, DECOR_DEFS, decorPlace, facedTile, type LinePiece } from './build';
-import { BUILDING_DEFS, buildingFootprint } from './buildings';
+import { BUILDING_DEFS, buildingFootprint, standsInside } from './buildings';
 import { Catenary, SUPPLY_KINDS } from './catenary';
 import { streetDoors } from './doors';
 import { Economy } from './economy';
@@ -959,7 +959,7 @@ describe('track inside', () => {
     expect(clear).toBeGreaterThan(5);
   });
 
-  it('straight, curve, switch, crossing and signal lay inside; stations, depots and buildings refuse', () => {
+  it('straight, curve, switch, crossing and signal lay inside; stations, depots and tall works refuse', () => {
     const { builder, track, under } = room();
     const items: [TrackItem, number, number][] = [
       [STRAIGHT, 15, 15],
@@ -980,10 +980,11 @@ describe('track inside', () => {
         reason: STR.build.overTunnel,
       });
     expect(STATION_DEFS.some((d) => d.depot)).toBe(true);
-    for (const d of BUILDING_DEFS)
+    // a works low enough stands in the room (worksInside.test.ts); the others say why not
+    for (const d of BUILDING_DEFS.filter((b) => !standsInside(b.id)))
       expect(builder.checkBuilding(23, 23, d.id), d.id).toMatchObject({
         ok: false,
-        reason: STR.build.overTunnel,
+        reason: d.bridge ? STR.build.overTunnel : STR.build.tooTallInside,
       });
     expect(under.isDug(23, 23)).toBe(true);
   });
@@ -1201,7 +1202,7 @@ describe('track inside', () => {
     ['cut'],
     ['portal front'],
     ['portal front, Drill on'],
-  ] as const)('a %s tile takes no road, building, station, depot or decor', (name) => {
+  ] as const)('a %s tile takes no road, tall works, station, depot or decor', (name) => {
     const AT = { x: 20, y: ROW };
     // a level plain, with level ground and grass where every check would take it
     const w = ground(() => 0);
@@ -1224,8 +1225,15 @@ describe('track inside', () => {
     expect(w.builder.roads.has(AT.x, AT.y)).toBe(false);
     for (const d of STATION_DEFS)
       expect(w.builder.checkStation(AT.x, AT.y, d.id), d.id).toMatchObject(refused);
-    for (const d of BUILDING_DEFS)
-      expect(w.builder.checkBuilding(AT.x, AT.y, d.id), d.id).toMatchObject(refused);
+    // in a room with the Drill on a low works stands (worksInside.test.ts), a tall one says why not
+    const room = name === 'dug, Drill on';
+    for (const d of BUILDING_DEFS.filter((b) => !room || !standsInside(b.id)))
+      expect(w.builder.checkBuilding(AT.x, AT.y, d.id), d.id).toMatchObject(
+        // one that covers more than the one dug tile is still over a tunnel
+        room && !d.bridge && buildingFootprint(d.id, AT.x, AT.y, 0).length === 1
+          ? { ok: false, reason: STR.build.tooTallInside }
+          : refused,
+      );
     // a bridge platform in a line, too
     const platform = BUILDING_DEFS.find((d) => d.bridge)!;
     expect(

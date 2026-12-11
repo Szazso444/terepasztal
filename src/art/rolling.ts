@@ -934,6 +934,21 @@ function wagonBody(body: string, L: number, paint: RGB[], f: Frame, service?: st
 
 // ------------------------------------------------------------------ overlays and bogies
 
+/** The hopper body's footprint (`len` along the heading, `wid` across, body units) at wagon length `L`. */
+export function hopperFootprint(L: number) {
+  return { len: L * 0.9, wid: 0.28 };
+}
+
+/**
+ * The heap's footprint. A narrow heap is sized from the tiny hopper body (the mine tub): a little
+ * inside its walls, so the rim shows all round. A standard heap is the hopper's old numbers.
+ */
+export function heapFootprint(narrow: boolean, s = 1) {
+  if (!narrow) return { len: 0.76 * s, wid: 0.2 };
+  const body = hopperFootprint(vehicleSpec({ size: 'tiny' }).L);
+  return { len: body.len * 0.55, wid: body.wid * 0.5 };
+}
+
 /** Cargo overlays; `s` shortens them for narrow wagons. */
 function load(kind: string, f: Frame, s = 1) {
   const grey: RGB[] = [
@@ -942,10 +957,23 @@ function load(kind: string, f: Frame, s = 1) {
     [170, 170, 170],
   ];
   switch (kind) {
-    case 'heap':
-      f.prism({ l: 0, len: 0.76 * s, wid: 0.2, h: 3, z0: 15, top: grey, side: grey, seed: 51 });
-      f.prism({ l: 0, len: 0.5 * s, wid: 0.12, h: 3, z0: 18, top: grey, side: grey, seed: 52 });
+    case 'heap': {
+      const h = heapFootprint(f.narrow, s);
+      // a narrow heap is the mine tub's: a low mound inside its walls, peaking just over the rim
+      const z = f.narrow ? 3 : 15;
+      f.prism({ l: 0, len: h.len, wid: h.wid, h: 3, z0: z, top: grey, side: grey, seed: 51 });
+      f.prism({
+        l: 0,
+        len: h.len * 0.65,
+        wid: h.wid * 0.6,
+        h: f.narrow ? 2 : 3,
+        z0: z + 3,
+        top: grey,
+        side: grey,
+        seed: 52,
+      });
       break;
+    }
     case 'crates':
       for (const l of [-0.28, 0, 0.28])
         f.prism({

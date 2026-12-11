@@ -47,6 +47,7 @@ import { scaleCost, type ResourceStore, type StoreRegistry } from './stores';
 import type { LandmarkEffects } from './landmarks';
 import {
   buildingDef,
+  standsInside,
   buildingLevel,
   buildingUpgradeCost,
   worksMaxLevel,
@@ -1846,14 +1847,35 @@ export class Builder {
       return { ok: false, cost: {}, reason: STR.build.tierLocked(def.tier) };
     if (!this.free && !inSupplyMode(def))
       return { ok: false, cost: {}, reason: STR.build.supplyLocked };
+    // Inside a mountain (the author, 2026-12-09): with the Drill on, a works low enough to stand
+    // under a floor's ceiling (`standsInside`) goes in a room, every tile of it dug on one floor and
+    // none on a ramp. It asks nothing of the ground there: the room's floor is level and bare.
+    const under = this.underground,
+      dug = tiles.filter((t) => under.isDug(t.x, t.y)).length;
+    // a bridge platform is no works: it keeps to the open
+    const inside = this.insideMode && !def.bridge;
+    const room = inside && dug === tiles.length;
+    if (inside) {
+      if (!room) {
+        // a cutting or a portal's front says so itself; plain ground is simply not dug
+        const own = tiles.map((t) => this.railsOnly(t.x, t.y)).find((r) => r);
+        return { ok: false, cost: {}, reason: own ?? STR.build.roomNotDug };
+      }
+      if (!standsInside(defId)) return { ok: false, cost: {}, reason: STR.build.tooTallInside };
+      if (
+        new Set(tiles.map((t) => under.floorAt(t.x, t.y))).size > 1 ||
+        tiles.some((t) => under.rampAt(t.x, t.y))
+      )
+        return { ok: false, cost: {}, reason: STR.build.roomLevel };
+    }
     for (const { x: tx, y: ty } of tiles) {
-      const drilled = this.railsOnly(tx, ty);
+      const drilled = room ? null : this.railsOnly(tx, ty);
       if (drilled) return { ok: false, cost: {}, reason: drilled };
       const t = terrainAt(this.map, tx, ty);
       // Bridge platforms stand on water or carry a rail level across a dip in the land.
-      const bad = def.bridge && t === Terrain.Water ? null : unbuildable(t);
+      const bad = room || (def.bridge && t === Terrain.Water) ? null : unbuildable(t);
       if (bad) return { ok: false, cost: {}, reason: bad };
-      if (!def.bridge && this.groundCheck && !this.groundCheck(tx, ty, 'level'))
+      if (!room && !def.bridge && this.groundCheck && !this.groundCheck(tx, ty, 'level'))
         return { ok: false, cost: {}, reason: STR.build.notLevel };
       if (
         (def.bridge ? this.track.has(tx, ty) : this.track.railOn(tx, ty)) ||
@@ -2183,7 +2205,12 @@ export class Builder {
    */
   fillRefund(x: number, y: number): number | null {
     const { underground: under } = this;
-    if ((under.floorAt(x, y) === undefined && !under.isCut(x, y)) || this.track.has(x, y))
+    // a works that stands in the room keeps it: it comes down first
+    if (
+      (under.floorAt(x, y) === undefined && !under.isCut(x, y)) ||
+      this.track.has(x, y) ||
+      this.buildingAt(x, y)
+    )
       return null;
     const ramp = under.rampAt(x, y);
     if (ramp && ramp.tiles.some((t) => this.track.has(t.x, t.y))) return null;

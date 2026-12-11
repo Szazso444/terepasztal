@@ -232,6 +232,7 @@ describe('the migration registry', () => {
       [20, 'stores', list],
       [27, 'landmarks', block],
       [29, 'wear', block],
+      [30, 'events', block],
     ];
     for (let version = SAVE_MIN_VERSION; version < SAVE_VERSION; version++) {
       const j = migrate({ ...oldestSave(), version });
@@ -305,6 +306,7 @@ const DECLARED: Record<keyof Declared<SaveGame>, true> = {
   groundTerrain: true,
   wear: true,
   landmarks: true,
+  events: true,
   loadedFrom: true,
   migrationNotes: true,
 };
@@ -4964,5 +4966,31 @@ describe('v29 to v30', () => {
     ];
     expect(convertOneTileRegular(worn).map((t) => t[6])).toEqual([0.3, 0.6, 0.9]);
     expect(liftLegacyTrack(worn).map((t) => t[6])).toEqual([0.3, 0.6, 0.9]);
+  });
+});
+
+describe('v30 to v31', () => {
+  it('adds only the events defaults', () => {
+    const file = { ...oldestSave(), version: 30 } as SaveGame;
+    const before = { ...file };
+    const j = runStep(30, file);
+    expect(j.events).toEqual({
+      nextCheck: 0,
+      lastFired: {},
+      lastAny: null,
+      open: null,
+      modifiers: [],
+    });
+    for (const k of Object.keys(before)) expect(j[k]).toBe((before as SaveGame)[k]);
+  });
+
+  it('keeps an events block a file already has', () => {
+    const events = { nextCheck: 3, lastFired: {}, lastAny: null, open: null, modifiers: [] };
+    const file = { ...oldestSave(), version: 30, events } as SaveGame;
+    expect(runStep(30, file).events).toBe(events);
+  });
+
+  it('knows the events key', () => {
+    expect(KNOWN_SAVE_KEYS.has('events')).toBe(true);
   });
 });

@@ -14,6 +14,7 @@ import type { GroundLevelJSON, GroundTerrainJSON, UndergroundJSON } from './unde
 import type { StoreJSON } from './stores';
 import type { WearJSON } from './wear';
 import type { LandmarksJSON } from './landmarks';
+import type { EventsJSON } from './events';
 import type { BuildingJSON } from './buildings';
 import type { ChunkStore, MapGenerator } from '../world/chunks';
 import { HU_MIGRATIONS } from '../data/names.hu';
@@ -39,7 +40,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 30;
+export const SAVE_VERSION = 31;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -165,6 +166,11 @@ export interface SaveParts {
    * Optional until the game writes it; a file without one is a v27 file the step has not reached.
    */
   landmarks?: LandmarksJSON;
+  /**
+   * v31: the event system (`EventSystem.toJSON`). Optional until the game writes it; the step from
+   * v30 fills the defaults of a system never rolled, which load leaves as freshly made.
+   */
+  events?: EventsJSON;
 }
 /** The fields every format version since v1 has; the others arrived later and may be missing. */
 type SaveCore =
@@ -808,6 +814,19 @@ export const MIGRATIONS: Migration[] = [
     note: 'track wears: every piece starts with full health, and no wear warning has been shown',
     run: (j) => (j.wear = { degraded: false, unusable: false }),
   },
+  {
+    from: 30,
+    quiet: true,
+    note: 'events arrived: the system starts fresh, with no event open and no timed effect',
+    run: (j) =>
+      (j.events = j.events ?? {
+        nextCheck: 0,
+        lastFired: {},
+        lastAny: null,
+        open: null,
+        modifiers: [],
+      }),
+  },
 ];
 /**
  * The oldest format that loads without a word: only quiet steps (`Migration.quiet`) stand between
@@ -850,6 +869,7 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   groundTerrain: true,
   wear: true,
   landmarks: true,
+  events: true,
 };
 /** The names a type declares, without the `string` and `number` of an index signature. */
 type DeclaredKey<T> = keyof {
