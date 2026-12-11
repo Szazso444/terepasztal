@@ -4,6 +4,13 @@ import { rules, daySeconds } from './rules';
 import { windAt, windSeedOf, type WindState } from './wind';
 
 export type WeatherKind = 'clear' | 'rain' | 'fog';
+/** A situation's hold on the weather: plain data, saved by the situations part. */
+export interface WeatherHold {
+  kind: 'rain' | 'fog';
+  intensity: number;
+  /** game time (seconds) at which the hold ends */
+  until: number;
+}
 /** default season length; the live value comes from rules.seasonDays */
 export const SEASON_DAYS = 6;
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
@@ -49,9 +56,39 @@ export function productionMul(stationDefId: string, season: Season) {
 
 /** Slow-changing weather driven by a seeded RNG; the season biases the odds. */
 export class Weather {
-  kind: WeatherKind = 'clear';
-  /** 0..1 target strength of the current weather */
-  intensity = 0;
+  /** what the weather's own stream rolled; it advances the same with or without a hold */
+  private ownKind: WeatherKind = 'clear';
+  private ownIntensity = 0;
+  private held: WeatherHold | null = null;
+  /** The weather in force: the held kind while a hold lasts, else the stream's own. */
+  get kind(): WeatherKind {
+    return this.held ? this.held.kind : this.ownKind;
+  }
+  /** 0..1 target strength of the weather in force */
+  get intensity() {
+    return this.held ? this.held.intensity : this.ownIntensity;
+  }
+  /**
+   * Hold the weather at `kind` and `intensity` until game time `until`, replacing any hold. This
+   * is an overlay: the RNG and `nextChangeAt` are not touched, so the stream's own weather shows
+   * again when the hold ends. The wind follows the held rain or fog by its usual rule.
+   */
+  hold(kind: 'rain' | 'fog', intensity: number, until: number) {
+    this.held = { kind, intensity: Math.max(0, Math.min(1, intensity)), until };
+  }
+  release() {
+    this.held = null;
+  }
+  holding(): WeatherHold | null {
+    return this.held ? { ...this.held } : null;
+  }
+  /** the hold as plain data, or null; the situations part saves it */
+  holdToJSON(): WeatherHold | null {
+    return this.holding();
+  }
+  loadHold(j: WeatherHold | null | undefined) {
+    this.held = j ? { ...j } : null;
+  }
   /** smoothed strength used by renderers */
   visible = 0;
   private nextChangeAt = 0;
@@ -87,20 +124,21 @@ export class Weather {
    * the same way at every game speed.
    */
   tick(now: number, day: number, dt: number) {
+    if (this.held && now >= this.held.until) this.held = null;
     if (now >= this.nextChangeAt) {
       const s = seasonOf(day);
       const r = this.rng.next();
       const rainP = (s === 'summer' ? 0.18 : s === 'winter' ? 0.22 : 0.3) * rules.rainChanceMul;
       const fogP = (s === 'autumn' ? 0.28 : s === 'winter' ? 0.22 : 0.1) * rules.fogChanceMul;
       if (r < rainP) {
-        this.kind = 'rain';
-        this.intensity = 0.4 + this.rng.next() * 0.6;
+        this.ownKind = 'rain';
+        this.ownIntensity = 0.4 + this.rng.next() * 0.6;
       } else if (r < rainP + fogP) {
-        this.kind = 'fog';
-        this.intensity = 0.35 + this.rng.next() * 0.5;
+        this.ownKind = 'fog';
+        this.ownIntensity = 0.35 + this.rng.next() * 0.5;
       } else {
-        this.kind = 'clear';
-        this.intensity = 0;
+        this.ownKind = 'clear';
+        this.ownIntensity = 0;
       }
       this.nextChangeAt = now + (0.25 + this.rng.next() * 1.0) * daySeconds();
     }
@@ -123,15 +161,15 @@ export class Weather {
   }
   toJSON() {
     return {
-      kind: this.kind,
-      intensity: this.intensity,
+      kind: this.ownKind,
+      intensity: this.ownIntensity,
       nextChangeAt: this.nextChangeAt,
       rng: this.rng.state,
     };
   }
   load(j: ReturnType<Weather['toJSON']>) {
-    this.kind = j.kind;
-    this.intensity = j.intensity;
+    this.ownKind = j.kind;
+    this.ownIntensity = j.intensity;
     this.visible = j.intensity;
     this.rainShown = j.kind === 'rain' ? j.intensity : 0;
     this.fogShown = j.kind === 'fog' ? j.intensity : 0;
