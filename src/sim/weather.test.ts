@@ -132,3 +132,16 @@ describe('Weather.hold overlay', () => {
     expect(keys).toEqual(['intensity', 'kind', 'nextChangeAt', 'rng']);
   });
 });
+
+describe('Weather kind and intensity setters', () => {
+  it('set the stream own weather, which a hold still covers', () => {
+    const w = new Weather(new Rng(7));
+    w.kind = 'fog';
+    w.intensity = 0.5;
+    expect(w.toJSON()).toMatchObject({ kind: 'fog', intensity: 0.5 });
+    w.hold('rain', 0.9, 100);
+    expect(w.kind).toBe('rain');
+    w.release();
+    expect(w.kind).toBe('fog');
+  });
+});

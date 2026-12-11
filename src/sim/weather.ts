@@ -64,9 +64,16 @@ export class Weather {
   get kind(): WeatherKind {
     return this.held ? this.held.kind : this.ownKind;
   }
+  /** sets the stream's own weather (scenes and dev tools); a hold in force still shows over it */
+  set kind(k: WeatherKind) {
+    this.ownKind = k;
+  }
   /** 0..1 target strength of the weather in force */
   get intensity() {
     return this.held ? this.held.intensity : this.ownIntensity;
+  }
+  set intensity(v: number) {
+    this.ownIntensity = v;
   }
   /**
    * Hold the weather at `kind` and `intensity` until game time `until`, replacing any hold. This
