@@ -7,9 +7,11 @@ import { Rng } from '../engine/rng';
 import {
   DEFAULT_CONTENT,
   EVENT_LIMITS,
+  SITUATION_LIMITS,
   type EventChoiceDef,
   type EventDef,
   type EventEffect,
+  type EventWhen,
   type EventsConfig,
 } from '../data/content';
 import { PAY_PER_AGE } from './contracts';
@@ -41,6 +43,8 @@ export interface EventWorld {
   active: readonly number[];
   /** open stations that make goods */
   producers: readonly number[];
+  /** how many places of a kind exist, for the needs only situations use */
+  places?: Partial<Record<'station' | 'bridge' | 'depot', number>>;
 }
 
 /** The rule numbers the roll reads. */
@@ -59,6 +63,14 @@ export interface OpenEvent {
   targets: EventTargets;
 }
 export type ModifierKind = 'townPassengers' | 'stationRate' | 'trainSpeed';
+/** Which list of a running situation set a modifier (`src/sim/situations.ts`). */
+export const MODIFIER_LISTS = ['while', 'approach', 'stage', 'clear', 'fail'] as const;
+export type ModifierList = (typeof MODIFIER_LISTS)[number];
+export interface ModifierSource {
+  /** the running situation's uid */
+  uid: number;
+  list: ModifierList;
+}
 export interface Modifier {
   kind: ModifierKind;
   /** town or station id; 0 for trainSpeed */
@@ -66,7 +78,11 @@ export interface Modifier {
   mul: number;
   /** game day it ends */
   until: number;
+  /** the situation that set it; absent on a quick event's, which reads as its own source */
+  source?: ModifierSource;
 }
+const sameSource = (a?: ModifierSource, b?: ModifierSource) =>
+  a === b || (!!a && !!b && a.uid === b.uid && a.list === b.list);
 
 export interface EventEconomy {
   money: number;
@@ -123,7 +139,10 @@ export function freeChoice(def: EventDef): EventChoiceDef {
 
 /** Does the event's `when` hold in this world? */
 export function eligible(def: EventDef, w: EventWorld): boolean {
-  const when = def.when;
+  return whenHolds(def.when, w);
+}
+/** Does a `when` hold in this world? `ignoreWeather` is for a chained situation. */
+export function whenHolds(when: EventWhen, w: EventWorld, ignoreWeather = false): boolean {
   for (const n of when.needs ?? []) {
     const have =
       n === 'townStation'
@@ -132,11 +151,14 @@ export function eligible(def: EventDef, w: EventWorld): boolean {
           ? w.active.length
           : n === 'openOffer'
             ? w.offers.length
-            : w.producers.length;
+            : n === 'producer'
+              ? w.producers.length
+              : (w.places?.[n] ?? 0);
     if (!have) return false;
   }
   if (when.season && !when.season.includes(w.season)) return false;
-  if (when.weather && !when.weather.some((k) => w.weather.includes(k))) return false;
+  if (!ignoreWeather && when.weather && !when.weather.some((k) => w.weather.includes(k)))
+    return false;
   if (when.minAge !== undefined && w.tier < when.minAge) return false;
   if (when.minTrains !== undefined && w.trains < when.minTrains) return false;
   return true;
@@ -287,9 +309,7 @@ export class EventSystem {
       case 'stationRate':
       case 'trainSpeed': {
         const m = modifierOf(e, open.targets, env.world.days);
-        if (!m) break;
-        this.modifiers = this.modifiers.filter((o) => o.kind !== m.kind || o.target !== m.target);
-        this.modifiers.push(m);
+        if (m) this.setModifier(m);
         break;
       }
       case 'note':
@@ -304,7 +324,10 @@ export class EventSystem {
       lastFired: { ...this.lastFired },
       lastAny: this.lastAny,
       open: this.open ? { id: this.open.id, targets: { ...this.open.targets } } : null,
-      modifiers: this.modifiers.map((m) => ({ ...m })),
+      modifiers: this.modifiers.map((m) => ({
+        ...m,
+        ...(m.source ? { source: { ...m.source } } : {}),
+      })),
     };
   }
 
@@ -338,8 +361,32 @@ export class EventSystem {
         finite(m.target) &&
         finite(m.mul) &&
         finite(m.until)
-      )
-        this.modifiers.push({ kind: m.kind, target: m.target, mul: m.mul, until: m.until });
+      ) {
+        const src = m.source;
+        const ok =
+          src && finite(src.uid) && (MODIFIER_LISTS as readonly string[]).includes(src.list);
+        this.modifiers.push({
+          kind: m.kind,
+          target: m.target,
+          mul: m.mul,
+          until: m.until,
+          ...(ok ? { source: { uid: src.uid, list: src.list } } : {}),
+        });
+      }
+  }
+
+  /** Add a modifier; the newer of one kind, target and source replaces the older. */
+  setModifier(m: Modifier) {
+    this.modifiers = this.modifiers.filter(
+      (o) => o.kind !== m.kind || o.target !== m.target || !sameSource(o.source, m.source),
+    );
+    this.modifiers.push(m);
+  }
+  /** Lift what the situation `uid` set from the given lists (`while` and `approach` at its end). */
+  lift(uid: number, lists: readonly ModifierList[]) {
+    this.modifiers = this.modifiers.filter(
+      (m) => !m.source || m.source.uid !== uid || !lists.includes(m.source.list),
+    );
   }
 
   /** Drop modifiers that have ended. */
@@ -347,13 +394,17 @@ export class EventSystem {
     this.modifiers = this.modifiers.filter((m) => m.until > days);
   }
 
+  /** The product of the live modifiers of one kind and target: one per source multiply. */
   private mulOf(kind: ModifierKind, target: number, days: number): number {
-    const m = this.modifiers.find((x) => x.kind === kind && x.target === target);
-    return m && m.until > days ? m.mul : 1;
+    let mul = 1;
+    for (const m of this.modifiers)
+      if (m.kind === kind && m.target === target && m.until > days) mul *= m.mul;
+    return mul;
   }
-  /** Factor on every train's speed, beside the weather's. */
+  /** Factor on every train's speed, beside the weather's; the product stays within the limits. */
   speedMul(days: number): number {
-    return this.mulOf('trainSpeed', 0, days);
+    const L = SITUATION_LIMITS;
+    return clamp(this.mulOf('trainSpeed', 0, days), L.speedMin, L.speedMax);
   }
   /** Factor on a station's output; `townId` is the town it belongs to, when it does. */
   outputMul(days: number, stationId: number, townId?: number): number {

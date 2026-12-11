@@ -1,0 +1,55 @@
+{
+  "rate": { "firstDay": 3, "cooldownDays": 1.5, "maxRunning": 2 },
+  "situations": [
+    {
+      "id": "depot_strike",
+      "perDay": 0.08,
+      "cooldownDays": 16,
+      "deadlineDays": 5,
+      "when": { "needs": ["depot"], "minTrains": 3, "minAge": 1 },
+      "place": { "kind": "depot" },
+      "while": [{ "kind": "trainSpeed", "mul": 0.9 }],
+      "approaches": [
+        { "id": "talks", "cost": 0, "perDay": 17.5 },
+        { "id": "raise", "cost": 600, "perDay": 45 },
+        {
+          "id": "temp_crew",
+          "cost": 350,
+          "perDay": 30,
+          "effects": [{ "kind": "trainSpeed", "mul": 1.03 }]
+        }
+      ],
+      "stages": [
+        {
+          "at": 35,
+          "choices": [
+            { "id": "meet_reps", "effects": [{ "kind": "progress", "amount": 14 }] },
+            { "id": "stand_firm", "effects": [{ "kind": "trainSpeed", "mul": 0.97, "days": 1 }] }
+          ]
+        },
+        {
+          "at": 70,
+          "choices": [
+            {
+              "id": "offer_bonus",
+              "effects": [
+                { "kind": "money", "amount": -200 },
+                { "kind": "progress", "amount": 12 }
+              ]
+            },
+            { "id": "wait_them_out", "effects": [] }
+          ]
+        }
+      ],
+      "clear": [
+        { "kind": "money", "amount": 400 },
+        { "kind": "trainSpeed", "mul": 1.1, "days": 3 }
+      ],
+      "fail": [
+        { "kind": "trainSpeed", "mul": 0.85, "days": 3 },
+        { "kind": "townPassengers", "mul": 0.85, "days": 3 }
+      ],
+      "next": []
+    }
+  ]
+}
