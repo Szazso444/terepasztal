@@ -2,143 +2,209 @@
 <html lang="hu"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Események: ablak és helyzetek</title>
-<meta name="claude:search" content="Látványterv a Terepasztal vasútjáték eseményablakáról magyarul: a mostani ablak, a javított változat, ahol minden választás alatt ott a következménye, az eredményt kiíró értesítés, és egy Stellaris-szerű, több napig futó helyzet panelje haladásjelzővel és megközelítésekkel. Sötétzöld, borostyán játékfelület.">
+<meta name="claude:search" content="Látványterv a Terepasztal vasútjáték eseményablakáról és Stellaris-szerű helyzeteiről, angol játékszövegekkel és ikonokkal: illusztrált fejléc, választások ikonos következményekkel, eredményt kiíró értesítés, több napig futó helyzet szakaszjelzős haladássávval és ikonos megközelítés-kártyákkal. Sötétzöld, borostyán játékfelület.">
 <style>
-/* VOICE: a dispatcher's mock-up sheet, calm; the game's own panels drawn as they would ship.
-   IDEA: the page behaves like a design board pinned beside the game: before, after, and the next step.
-   PICTURE: the pop-up and the situation panel themselves, drawn in the game's dark green and amber.
-   COLOUR and TYPE: game panel #1a251d, amber #e8aa48, Verdana in the panels; the page in Inter on paper.
-   LAYOUT: one column; each mock sits in a dark field reaching the column's edges, notes beside or under. */
+/* VOICE: a design board pinned beside the game; notes in Hungarian, the game itself in English.
+   IDEA: Stellaris' situation log brought to a model railway: banner picture, stage track, approach cards.
+   PICTURE: the pop-up and the situation window drawn as they would ship, every effect an icon and a number.
+   COLOUR and TYPE: game panel #1a251d, amber #e8aa48, Verdana in the panels; page in Inter on paper.
+   LAYOUT: one column; each mock on a dark field, short notes under it. */
 :root{color-scheme:light dark;--bg:light-dark(#f6f7f4,#141815);--ink:light-dark(#1d2420,#e6ebe6);--muted:light-dark(#5d6963,#9aa69f);--line:light-dark(#d9ded8,#2e3731);--ask:light-dark(#a35a00,#f0b35c);--ask-soft:light-dark(#fbefdc,#3a2c14);
---g0:#121a14;--g1:#1a251d;--g2:#24332a;--g3:#3a4d40;--amber:#e8aa48;--amber-hi:#f6d08a;--txt:#e9e4d2;--dim:#a9ae9c;--bad:#ff8a7a;--good:#9ad39a}
+--g0:#0f1611;--g1:#1a251d;--g2:#24332a;--g3:#3a4d40;--amber:#e8aa48;--amber-hi:#f6d08a;--txt:#ece6d2;--dim:#a9ae9c;--bad:#ff8a7a;--good:#9ad39a;--ice:#a9d8f0}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
-main{max-width:52rem;margin:0 auto;padding:28px max(16px,4vw) 64px;display:flex;flex-direction:column;gap:34px}
+main{max-width:54rem;margin:0 auto;padding:28px max(16px,4vw) 64px;display:flex;flex-direction:column;gap:34px}
 h1{font:600 clamp(28px,4.4vw,40px)/1.08 "Space Grotesk","Segoe UI",sans-serif;margin:0;text-wrap:balance}
 h2{font:600 1.25rem/1.25 "Space Grotesk","Segoe UI",sans-serif;margin:0 0 10px}
 p{margin:0}.lead{color:var(--muted);margin-top:8px}
-.stage{background:radial-gradient(120% 90% at 30% 20%,#33452f,#1b2618 70%);border-radius:6px;padding:clamp(18px,4vw,40px);display:grid;place-items:center;gap:16px}
-.note{color:var(--muted);font-size:.95rem;margin-top:10px}
-.note b{color:var(--ink)}
+.stage{background:radial-gradient(120% 90% at 30% 20%,#33452f,#1b2618 70%);border-radius:6px;padding:clamp(16px,4vw,36px);display:grid;place-items:center;gap:16px}
+.note{color:var(--muted);font-size:.95rem;margin-top:10px}.note b{color:var(--ink)}
 .shot{width:100%;border-radius:6px;border:1px solid var(--line);display:block}
-/* the game's panels */
-.win{width:min(100%,430px);background:var(--g1);border:1px solid var(--g3);box-shadow:0 10px 30px #0008;font:13px/1.45 Verdana,Tahoma,sans-serif;color:var(--txt)}
-.win .hd{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--g3);background:var(--g2)}
-.win .hd b{font:bold 14px Georgia,serif;letter-spacing:.06em;color:var(--amber);text-transform:uppercase;flex:1}
-.win .bd{padding:12px 14px 4px}
-.win .bd p+p{margin-top:6px}
-.paused{font-size:11px;color:var(--dim)}
-.ch{display:flex;flex-direction:column;gap:8px;padding:10px 14px 14px}
-.c{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 10px;background:var(--g2);border:1px solid var(--g3);text-align:left;color:var(--txt);font:inherit;cursor:pointer}
+svg.i{width:16px;height:16px;flex:none;vertical-align:-3px}
+.win{width:min(100%,460px);background:var(--g1);border:1px solid var(--g3);box-shadow:0 12px 34px #0009;font:13px/1.45 Verdana,Tahoma,sans-serif;color:var(--txt)}
+.win.big{width:min(100%,560px)}
+.hd{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--g3);background:var(--g2)}
+.hd b{font:bold 14px Georgia,serif;letter-spacing:.06em;color:var(--amber);text-transform:uppercase;flex:1}
+.hd .t{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--dim)}
+.banner{display:block;width:100%;height:auto;border-bottom:1px solid var(--g3)}
+.bd{padding:12px 14px 4px}
+.ch{display:flex;flex-direction:column;gap:7px;padding:10px 14px 14px}
+.c{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 10px;background:var(--g2);border:1px solid var(--g3);text-align:left;color:var(--txt);font:inherit;cursor:pointer}
 .c:hover,.c:focus-visible{border-color:var(--amber);outline:none}
-.c .l{font-weight:bold}.c .o{grid-column:1;font-size:11.5px;color:var(--dim)}
-.c .k{grid-row:1/3;grid-column:2;font-size:11px;color:var(--dim);border:1px solid var(--g3);padding:1px 6px}
-.c.pri{border-color:var(--amber-lo,#9c6a22)}.c.pri .l{color:var(--amber-hi)}
-.c.off{opacity:.5;cursor:not-allowed}
-.up{color:var(--good)}.dn{color:var(--bad)}
-.toast{width:min(100%,430px);background:var(--g1);border-left:3px solid var(--amber);padding:9px 14px;font:13px/1.4 Verdana,Tahoma,sans-serif;color:var(--txt);box-shadow:0 6px 18px #0007}
-.toast small{display:block;color:var(--dim);font-size:11.5px}
-.bar{height:12px;background:var(--g0);border:1px solid var(--g3);position:relative;margin:6px 0 2px}
-.bar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#9c6a22,var(--amber));transition:width .6s}
-.bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--txt);text-decoration:none}
-.ticks{display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim)}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
-.pill{font-size:11px;color:var(--dim);border:1px solid var(--g3);padding:1px 7px}
-.go{background:var(--amber);color:#1a1205;border:0;font:bold 12px Verdana,sans-serif;padding:6px 10px;cursor:pointer}
-.ap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0 14px 14px}
-.ap button{background:var(--g2);border:1px solid var(--g3);color:var(--txt);font:12px/1.35 Verdana,sans-serif;padding:8px 6px;cursor:pointer;text-align:left}
-.ap button[aria-pressed=true]{border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}
-.ap small{display:block;color:var(--dim);font-size:10.5px;margin-top:2px}
+.c .ic{grid-row:1/3;width:34px;height:34px;display:grid;place-items:center;background:var(--g0);border:1px solid var(--g3)}
+.c .ic svg{width:22px;height:22px}
+.c .l{font-weight:bold}.c.pri .l{color:var(--amber-hi)}
+.c .k{grid-row:1/3;grid-column:3;font-size:11px;color:var(--dim);border:1px solid var(--g3);padding:1px 6px}
+.fx{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11.5px}
+.fx span{display:inline-flex;align-items:center;gap:4px}
+.up{color:var(--good)}.dn{color:var(--bad)}.nt{color:var(--dim)}
+.toast{width:min(100%,460px);display:grid;grid-template-columns:30px minmax(0,1fr);gap:0 10px;align-items:center;background:var(--g1);border-left:3px solid var(--amber);padding:8px 12px;font:13px/1.4 Verdana,Tahoma,sans-serif;color:var(--txt);box-shadow:0 6px 18px #0007}
+.toast svg{width:24px;height:24px;grid-row:1/3}
+.toast .fx{grid-column:2}
+.track{position:relative;margin:10px 4px 4px;height:34px}
+.track .rail{position:absolute;left:0;right:0;top:15px;height:6px;background:var(--g0);border:1px solid var(--g3)}
+.track .fill{position:absolute;left:0;top:15px;height:6px;background:linear-gradient(90deg,#9c6a22,var(--amber));transition:width .6s}
+.track .st{position:absolute;top:4px;width:28px;height:28px;margin-left:-14px;border-radius:50%;display:grid;place-items:center;background:var(--g2);border:1px solid var(--g3)}
+.track .st.done{border-color:var(--amber);background:#3b2e14}
+.track .st svg{width:16px;height:16px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--dim);padding:2px 0 10px}
+.meta span{display:inline-flex;align-items:center;gap:5px}.meta b{color:var(--txt)}
+.ap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0 14px 12px}
+.ap button{display:flex;flex-direction:column;align-items:center;gap:5px;background:var(--g2);border:1px solid var(--g3);color:var(--txt);font:12px/1.3 Verdana,sans-serif;padding:10px 6px;cursor:pointer;text-align:center}
+.ap button svg.big{width:30px;height:30px}
+.ap button[aria-pressed=true]{border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber);background:#2c2a1a}
+.ap .fx{justify-content:center}
+.foot{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:8px 14px 12px;border-top:1px solid var(--g3)}
+.out{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px}
+.out span{display:inline-flex;align-items:center;gap:4px}
+.go{display:inline-flex;align-items:center;gap:6px;background:var(--amber);color:#1a1205;border:0;font:bold 12px Verdana,sans-serif;padding:6px 10px;cursor:pointer}
 .chain{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font:12px Verdana,sans-serif;color:var(--txt)}
-.chain span{background:var(--g2);border:1px solid var(--g3);padding:4px 8px}.chain em{color:var(--amber);font-style:normal}
+.chain span{display:inline-flex;align-items:center;gap:5px;background:var(--g1);border:1px solid var(--g3);padding:4px 8px}
+.chain em{color:var(--amber);font-style:normal}
 .ask{background:var(--ask-soft);border-left:3px solid var(--ask);padding:12px 14px;display:flex;flex-direction:column;gap:4px}
 .ask+.ask{margin-top:10px}.ask .pick{color:var(--muted);font-size:.93rem}
 table{border-collapse:collapse;width:100%;font-size:.95rem}td,th{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}th{font-weight:600}
-@media(max-width:600px){.ap{grid-template-columns:1fr}}
-@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
-</style></head><body><main>
+@media(max-width:600px){.ap{grid-template-columns:1fr}.ap button{flex-direction:row;text-align:left}.ap .fx{justify-content:flex-start}}
+@media(prefers-reduced-motion:reduce){.track .fill{transition:none}}
+</style></head><body>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4v4l3 2" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="coin" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="#e8aa48" stroke="#9c6a22"/><path d="M8 4.5v7M6 6.2c0-1 4-1 4 .3S6 8.4 6 9.7s4 1.2 4 .1" fill="none" stroke="#5a3b0c" stroke-width="1.2"/></symbol>
+  <symbol id="deal" viewBox="0 0 16 16"><path d="M3 2h7l3 3v9H3z" fill="#ece6d2"/><path d="M10 2v3h3" fill="#c9c2aa"/><path d="M5 7h6M5 9.5h6M5 12h4" stroke="#5d6963" stroke-width="1"/></symbol>
+  <symbol id="pause" viewBox="0 0 16 16"><rect x="4" y="3" width="3" height="10" fill="currentColor"/><rect x="9" y="3" width="3" height="10" fill="currentColor"/></symbol>
+  <symbol id="rush" viewBox="0 0 24 24"><path d="M3 14h4l3-6 3 9 2-4h6" fill="none" stroke="#e8aa48" stroke-width="2.2" stroke-linejoin="round"/></symbol>
+  <symbol id="hand" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10" fill="none" stroke="#9ad39a" stroke-width="2.6" stroke-linecap="round"/></symbol>
+  <symbol id="snow" viewBox="0 0 24 24"><g stroke="#a9d8f0" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9 4l3 2 3-2M9 20l3-2 3 2"/></g></symbol>
+  <symbol id="plow" viewBox="0 0 24 24"><rect x="7" y="7" width="12" height="8" fill="#556b5e"/><rect x="10" y="4" width="4" height="4" fill="#3a4d40"/><path d="M2 18l5-11v11z" fill="#e8aa48"/><circle cx="10" cy="18" r="2" fill="#ece6d2"/><circle cx="16" cy="18" r="2" fill="#ece6d2"/></symbol>
+  <symbol id="shovel" viewBox="0 0 24 24"><path d="M14 3l7 7-2 2-7-7z" fill="#a9ae9c"/><path d="M12 7L5 14c-2 2-2 4-1 5s3 1 5-1l7-7z" fill="#c9c2aa"/><path d="M15 6l-9 9" stroke="#3a4d40" stroke-width="1"/></symbol>
+  <symbol id="wait" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#a9ae9c" stroke-width="2"/><path d="M12 6v6l4 3" fill="none" stroke="#a9ae9c" stroke-width="2"/></symbol>
+  <symbol id="train" viewBox="0 0 16 16"><rect x="2" y="4" width="10" height="7" rx="1" fill="#a9ae9c"/><rect x="9" y="2" width="3" height="3" fill="#a9ae9c"/><circle cx="5" cy="12.5" r="1.5" fill="#ece6d2"/><circle cx="10" cy="12.5" r="1.5" fill="#ece6d2"/><path d="M13 8h2" stroke="#a9ae9c" stroke-width="1.5"/></symbol>
+  <symbol id="wood" viewBox="0 0 16 16"><rect x="1" y="9" width="14" height="4" rx="2" fill="#9c6a3a"/><rect x="2" y="4" width="12" height="4" rx="2" fill="#b98049"/><circle cx="3" cy="11" r="1.3" fill="#e0b986"/></symbol>
+  <symbol id="speed" viewBox="0 0 16 16"><path d="M2 12a6 6 0 1 1 12 0" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 12l3-5" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="pin" viewBox="0 0 16 16"><path d="M8 15s5-5 5-8.5A5 5 0 0 0 3 6.5C3 10 8 15 8 15z" fill="currentColor"/><circle cx="8" cy="6.5" r="1.8" fill="#e8aa48"/></symbol>
+  <symbol id="ok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#2d5a3a"/><path d="M4.5 8.2l2.3 2.3 4.7-4.7" fill="none" stroke="#9ad39a" stroke-width="1.8"/></symbol>
+  <symbol id="bad" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#5a2d2a"/><path d="M5 5l6 6M11 5l-6 6" stroke="#ff8a7a" stroke-width="1.8"/></symbol>
+  <symbol id="closed" viewBox="0 0 16 16"><rect x="1" y="6" width="14" height="4" fill="#ff8a7a"/><path d="M3 6l3 4M7 6l3 4M11 6l3 4" stroke="#5a2d2a" stroke-width="1.4"/></symbol>
+  <symbol id="flood" viewBox="0 0 24 24"><path d="M2 14c3-2 5 2 8 0s5 2 8 0 3 0 4 0M2 19c3-2 5 2 8 0s5 2 8 0 3 0 4 0" fill="none" stroke="#7cc3dd" stroke-width="2"/><path d="M12 3l4 7H8z" fill="#a9d8f0"/></symbol>
+  <symbol id="star" viewBox="0 0 16 16"><path d="M8 1.5l2 4.3 4.6.5-3.4 3.1 1 4.6L8 11.6 3.8 14l1-4.6L1.4 6.3 6 5.8z" fill="#e8aa48"/></symbol>
+</svg>
+
+<main>
 <header>
   <h1>Események: javított ablak és Stellaris-szerű helyzetek</h1>
-  <p class="lead">Látványterv a #820-hoz, és arra, amit ma kértél: a helyzetek több napig tartanak, megközelítést választasz hozzájuk, és ha elbuknak, nem kerülnek pénzbe. Kattintható, de csak terv, a játékban még nincs benne.</p>
+  <p class="lead">Látványterv a #820-hoz és a helyzetekhez. A játék szövegei angolul vannak, ahogy a játékban. Minden hatásnak saját ikonja és száma van, ahogy a Stellarisban. Kattintható, de csak terv, a játékban még nincs benne.</p>
 </header>
 
 <section>
-  <h2>Most (a december 11-i képi ellenőrzésből)</h2>
-  <img class="shot" src="esemeny.png" alt="A mostani Sürgős rendelés ablak: a szöveg a bal kerethez tapad, két gomb, X a sarokban.">
+  <h2>Most</h2>
+  <img class="shot" src="esemeny.png" alt="The current Rush order window: text touching the left edge, two buttons, an X in the corner.">
   <p class="note">A szöveg a bal kerethez tapad. A következményt csak a gomb súgója mutatja. Az X bezárja az ablakot, de az rögtön újra felugrik.</p>
 </section>
 
 <section>
   <h2>1. Javított ablak (#820)</h2>
   <div class="stage">
-    <div class="win" role="dialog" aria-label="Sürgős megrendelés">
-      <div class="hd"><b>Sürgős megrendelés</b><span class="paused">⏸ a játék áll</span></div>
-      <div class="bd"><p>Egy ügyfél előbb kérné a szállítmányt, és hajlandó fizetni érte.</p></div>
+    <div class="win" role="dialog" aria-label="Rush order">
+      <div class="hd"><b>Rush order</b><span class="t"><svg class="i"><use href="#pause"/></svg>Game paused</span></div>
+      <svg class="banner" viewBox="0 0 460 120" aria-hidden="true">
+        <defs><linearGradient id="sky1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9b86a"/><stop offset="1" stop-color="#7a5a3a"/></linearGradient></defs>
+        <rect width="460" height="120" fill="url(#sky1)"/>
+        <path d="M0 92 L460 70 L460 120 L0 120z" fill="#2f3f2c"/>
+        <path d="M0 104 L460 82" stroke="#6b5233" stroke-width="7"/><path d="M0 100 L460 78M0 108 L460 86" stroke="#c9c2aa" stroke-width="1.4"/>
+        <g transform="translate(250 50)"><rect x="0" y="10" width="90" height="26" fill="#2b3b44"/><rect x="62" y="0" width="22" height="14" fill="#2b3b44"/><rect x="8" y="2" width="10" height="10" fill="#2b3b44"/><circle cx="18" cy="40" r="8" fill="#151c20"/><circle cx="48" cy="40" r="8" fill="#151c20"/><circle cx="74" cy="40" r="8" fill="#151c20"/></g>
+        <g fill="#f3e7cf" opacity=".85"><circle cx="248" cy="44" r="9"/><circle cx="234" cy="34" r="12"/><circle cx="214" cy="22" r="15"/></g>
+        <g transform="translate(60 22)"><rect width="74" height="54" fill="#ece6d2"/><path d="M8 12h50M8 22h58M8 32h44" stroke="#8a8670" stroke-width="3"/><circle cx="58" cy="42" r="9" fill="#c0392b" opacity=".85"/></g>
+      </svg>
+      <div class="bd"><p>A customer wants the delivery sooner, and will pay for it.</p></div>
       <div class="ch">
-        <button class="c pri" data-t="Sürgős megrendelés: Siettetés" data-o="Határidő −1 nap, a szerződés díja +35%"><span class="l">Siettetés</span><span class="o">Határidő <span class="dn">−1 nap</span>, a szerződés díja <span class="up">+35%</span></span><span class="k">1</span></button>
-        <button class="c" data-t="Sürgős megrendelés: Szokásos feltételek" data-o="Nem változik semmi"><span class="l">Szokásos feltételek</span><span class="o">Nem változik semmi</span><span class="k">2</span></button>
+        <button class="c pri" data-t="Rush order: Rush it" data-ok="1"><span class="ic"><svg><use href="#rush"/></svg></span><span class="l">Rush it</span>
+          <span class="fx"><span class="dn"><svg class="i"><use href="#clock"/></svg>Deadline −1 day</span><span class="up"><svg class="i"><use href="#coin"/></svg>Contract pay +35%</span></span><span class="k">1</span></button>
+        <button class="c" data-t="Rush order: Standard terms" data-ok="0"><span class="ic"><svg><use href="#hand"/></svg></span><span class="l">Standard terms</span>
+          <span class="fx"><span class="nt"><svg class="i"><use href="#deal"/></svg>Nothing changes</span></span><span class="k">2</span></button>
       </div>
     </div>
-    <div class="toast" id="toast" aria-live="polite">Sürgős megrendelés: Siettetés<small>Határidő −1 nap, a szerződés díja +35%</small></div>
+    <div class="toast" id="toast" aria-live="polite"><svg><use href="#rush"/></svg><span id="tt">Rush order: Rush it</span>
+      <span class="fx" id="tfx"><span class="dn"><svg class="i"><use href="#clock"/></svg>Deadline −1 day</span><span class="up"><svg class="i"><use href="#coin"/></svg>Contract pay +35%</span></span></div>
   </div>
-  <p class="note"><b>Mi változik:</b> a szövegnek van margója. Minden választás alatt ott a következménye, nem kell fölé vinni az egeret. Az 1–2 gombbal is lehet választani. X nincs, választani kell, ahogy a Stellarisban. A választás után az értesítés az eredményt is kiírja (kattints egy választásra fent).</p>
+  <p class="note"><b>Mi változik:</b> fent egy kis kép jelzi, miről szól az esemény. A szövegnek van margója. Minden választásnak saját ikonja van, és alatta ikonnal, színnel áll a hatása: zöld a jó, piros a rossz, szürke a semleges. Az 1–2 gombbal is választhatsz. X nincs, választani kell. Választás után az értesítés is ikonokkal mutatja, mi történt (kattints egy választásra).</p>
 </section>
 
 <section>
   <h2>2. Helyzet, Stellaris-módra (új)</h2>
   <div class="stage">
-    <div class="win" aria-label="Hóakadály a Bükki vonalon">
-      <div class="hd"><b>Hóakadály a vonalon</b><span class="pill">2/3. szakasz</span></div>
+    <div class="win big" aria-label="Snowdrift on the line">
+      <div class="hd"><b>Snowdrift on the line</b><span class="t"><svg class="i"><use href="#clock"/></svg>Day 4 of the situation</span></div>
+      <svg class="banner" viewBox="0 0 560 130" aria-hidden="true">
+        <defs><linearGradient id="sky2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f8796"/><stop offset="1" stop-color="#c9d6dc"/></linearGradient></defs>
+        <rect width="560" height="130" fill="url(#sky2)"/>
+        <path d="M0 70 L120 30 L210 66 L300 24 L420 70 L560 40 L560 130 L0 130z" fill="#eef3f5"/>
+        <path d="M120 30 L150 40 L135 46zM300 24 L330 36 L312 40z" fill="#fff"/>
+        <path d="M0 112 L560 86" stroke="#4a3b2b" stroke-width="7"/><path d="M0 108 L560 82M0 116 L560 90" stroke="#9aa4a8" stroke-width="1.4"/>
+        <path d="M230 104 C260 80 330 74 360 90 L360 100 L230 108z" fill="#ffffff"/><path d="M240 104 C270 88 320 84 350 94" stroke="#cfdde3" stroke-width="2" fill="none"/>
+        <g transform="translate(92 72)"><rect x="0" y="6" width="70" height="20" fill="#3a4d40"/><rect x="48" y="0" width="16" height="10" fill="#3a4d40"/><path d="M70 6 L86 26 L70 26z" fill="#e8aa48"/><circle cx="14" cy="28" r="6" fill="#1b2420"/><circle cx="40" cy="28" r="6" fill="#1b2420"/></g>
+        <g fill="#fff" opacity=".9"><circle cx="40" cy="20" r="2"/><circle cx="180" cy="12" r="1.6"/><circle cx="260" cy="40" r="2"/><circle cx="380" cy="16" r="1.8"/><circle cx="470" cy="30" r="2.2"/><circle cx="520" cy="60" r="1.6"/><circle cx="80" cy="50" r="1.5"/></g>
+      </svg>
       <div class="bd">
-        <p>A hó elzárta a Bükki vonal egy szakaszát. A vonatok lassan haladnak át rajta.</p>
-        <div class="bar" aria-label="Haladás"><i id="fill" style="width:42%"></i><u style="left:100%"></u></div>
-        <div class="ticks"><span>0</span><span id="rate">+6 naponta · kb. 10 nap</span><span>100: megoldva</span></div>
-        <div class="row" style="margin:10px 0 12px"><span class="pill">Ha elbukik (−20 alatt): a szakasz 2 napig zárva, pénzbe nem kerül</span><button class="go">Odamegyek ▸</button></div>
+        <p>Snow has closed a stretch of the Bükk line. Trains crawl through it.</p>
+        <div class="track" aria-label="Progress: stage 2 of 3">
+          <div class="rail"></div><div class="fill" id="fill" style="width:42%"></div>
+          <span class="st done" style="left:0%" title="Snow falls"><svg><use href="#snow"/></svg></span>
+          <span class="st done" style="left:33%" title="Stage 2: the drift"><svg><use href="#plow"/></svg></span>
+          <span class="st" style="left:66%" title="Stage 3: clearing"><svg><use href="#shovel"/></svg></span>
+          <span class="st" style="left:100%" title="Cleared"><svg><use href="#ok"/></svg></span>
+        </div>
+        <div class="meta"><span><svg class="i" style="color:var(--amber)"><use href="#speed"/></svg>Progress <b id="rate">+6 / day</b></span><span><svg class="i"><use href="#clock"/></svg>Cleared in <b id="eta">about 10 days</b></span><span><svg class="i"><use href="#pin"/></svg>Bükk line, 12 tiles</span></div>
       </div>
       <div class="ap" id="ap">
-        <button data-r="3" data-d="kb. 20 nap">Kivárjuk<small>ingyenes, lassú</small></button>
-        <button data-r="6" data-d="kb. 10 nap" aria-pressed="true">Hóeke a vonaton<small>a vonatok 0,8× lassabbak</small></button>
-        <button data-r="12" data-d="kb. 5 nap">Kézi lapátolás<small>200 fa és 1 nap állás</small></button>
+        <button data-r="+3 / day" data-e="about 20 days"><svg class="big"><use href="#wait"/></svg><b>Wait it out</b><span class="fx"><span class="nt"><svg class="i"><use href="#speed"/></svg>Slow</span></span></button>
+        <button data-r="+6 / day" data-e="about 10 days" aria-pressed="true"><svg class="big"><use href="#plow"/></svg><b>Plough train</b><span class="fx"><span class="dn"><svg class="i"><use href="#train"/></svg>Trains ×0.8</span></span></button>
+        <button data-r="+12 / day" data-e="about 5 days"><svg class="big"><use href="#shovel"/></svg><b>Dig by hand</b><span class="fx"><span class="dn"><svg class="i"><use href="#wood"/></svg>200</span><span class="dn"><svg class="i"><use href="#clock"/></svg>1 day halt</span></span></button>
+      </div>
+      <div class="foot">
+        <div class="out"><span class="up"><svg class="i"><use href="#ok"/></svg>Cleared: <svg class="i"><use href="#star"/></svg>new contract</span><span class="dn"><svg class="i"><use href="#bad"/></svg>Failed: <svg class="i"><use href="#closed"/></svg>line closed 2 days</span></div>
+        <button class="go"><svg class="i"><use href="#pin"/></svg>Go there</button>
       </div>
     </div>
-    <div class="chain" aria-label="Lánc"><span>Havas nap</span><em>→</em><span>Hóakadály a vonalon</span><em>→</em><span>Tavaszi olvadás: árvíz a hídnál</span></div>
+    <div class="chain" aria-label="Chain"><span><svg class="i"><use href="#snow"/></svg>Snowy day</span><em>→</em><span><svg class="i"><use href="#plow"/></svg>Snowdrift on the line</span><em>→</em><span><svg class="i"><use href="#flood"/></svg>Thaw: flood at the bridge</span></div>
   </div>
-  <p class="note"><b>Hogyan működik:</b> a helyzet nem egy kattintás, hanem napokig fut. A haladásjelző a választott megközelítés szerint lép előre vagy hátra, a megközelítés bármikor váltható. Minden szakasznál újra felugrik egy kis választás. Az „Odamegyek” gomb a helyszínre visz. Megoldva jutalmat ad, elbukva csak átmeneti hátrányt, pénzt sosem (minden nehézségen). Egy helyzet hozhatja a következőt, ez a lánc. Az időjárás is indíthat helyzetet, és helyzet is hozhat időjárást.</p>
+  <p class="note"><b>Hogyan működik:</b> a helyzet nem egy kattintás, hanem napokig fut. A sáv ikonjai a szakaszok; amelyiken túl vagy, az borostyánszínű. A sáv a választott megközelítés szerint halad, a megközelítés bármikor váltható (kattints a kártyákra). Minden új szakasznál felugrik egy kis választás. Lent ikonokkal: mit kapsz, ha megoldod, és mi lesz, ha elbukik. A „Go there” a helyszínre visz. Egy helyzet hozhatja a következőt, ez a lánc. Az időjárás is indíthat helyzetet, és helyzet is hozhat időjárást.</p>
 </section>
 
 <section>
   <h2>A válaszaid, ahogy értettem</h2>
   <table>
-    <tr><th>Kérdés</th><th>Válaszod</th><th>Mit csinálok</th></tr>
-    <tr><td>1. Kerülhet pénzbe?</td><td>Ha elbukod, ne, egyik nehézségen sem</td><td>Elbukni sosem kerül pénzbe. Egy megközelítés kerülhet anyagba vagy időbe, de csak ha te választod.</td></tr>
-    <tr><td>2. „Hírnév később” jutalom</td><td>Nem tudod, mi ez</td><td>Kimarad. A hírnév már nincs a játékban, a jutalom látható és azonnali.</td></tr>
-    <tr><td>3. Megállítsa a játékot?</td><td>Igen</td><td>Az új esemény és az új szakasz is megállítja a játékot. A futó helyzet nem.</td></tr>
-    <tr><td>4. Milyen gyakran?</td><td>Attól függ</td><td>Helyzetenként más: a ritka nagyokból kevesebb jön, a kicsikből több. A Hangolásban állítható marad.</td></tr>
-    <tr><td>5. Láncolt események?</td><td>Lehetnek</td><td>Igen: egy helyzet vége hozhatja a következőt (fent: hó, akadály, olvadás).</td></tr>
-    <tr><td>6. Időjárást állító esemény?</td><td>Lehet</td><td>Igen: az időjárás indíthat helyzetet, és egy helyzet is hozhat esőt vagy ködöt.</td></tr>
+    <tr><th>Kérdés</th><th>Mit csinálok</th></tr>
+    <tr><td>„Hírnév később” jutalom</td><td>Kimarad. A jutalom látható és azonnali.</td></tr>
+    <tr><td>Megállítsa a játékot?</td><td>Igen: az új esemény és az új szakasz is megállítja. A futó helyzet nem.</td></tr>
+    <tr><td>Milyen gyakran?</td><td>Helyzetenként más: a nagyokból kevesebb jön, a kicsikből több. A Hangolásban állítható marad.</td></tr>
+    <tr><td>Láncolt események?</td><td>Igen: egy helyzet vége hozhatja a következőt.</td></tr>
+    <tr><td>Időjárást állító esemény?</td><td>Igen, mindkét irányban.</td></tr>
   </table>
 </section>
 
 <section>
   <h2>Kérdések hozzád</h2>
-  <div class="ask"><strong>Maradjanak a mostani egylépéses események is a helyzetek mellett?</strong><p class="pick">Addig: igen. A tíz meglévő gyors esemény marad, és mellé jön néhány helyzet. Ha minden helyzet legyen, egy szám az átállás.</p></div>
-  <div class="ask"><strong>Hány helyzettel induljunk?</strong><p class="pick">Addig: hárommal. Hóakadály (lánccal), árvíz a hídnál, és sztrájk a pályaudvaron. Egy hónál hosszabb helyzet nincs.</p></div>
+  <div class="ask"><strong>Maradjanak a mostani gyors események is a helyzetek mellett?</strong><p class="pick">Addig: igen. A tíz meglévő gyors esemény marad, és mellé jön néhány helyzet.</p></div>
+  <div class="ask"><strong>Hány helyzettel induljunk?</strong><p class="pick">Addig: hárommal. Snowdrift (lánccal), Flood at the bridge, Depot strike.</p></div>
+  <div class="ask"><strong>A fejléc képei</strong><p class="pick">Addig: egyszerű rajzolt képek, mint itt. Később Codex festi meg őket a játék stílusában.</p></div>
 </section>
 </main>
 <script>
 {
-  const toast=document.getElementById('toast');
+  const tt=document.getElementById('tt'),tfx=document.getElementById('tfx'),toast=document.getElementById('toast');
   for(const b of document.querySelectorAll('.c')) b.addEventListener('click',()=>{
-    toast.firstChild.textContent=b.dataset.t;toast.querySelector('small').textContent=b.dataset.o;
+    tt.textContent=b.dataset.t;
+    tfx.innerHTML=b.querySelector('.fx').innerHTML;
+    toast.querySelector('svg use').setAttribute('href',b.querySelector('.ic use').getAttribute('href'));
     toast.animate?.([{opacity:.2},{opacity:1}],{duration:300});
   });
-  const fill=document.getElementById('fill'),rate=document.getElementById('rate');
+  const fill=document.getElementById('fill'),rate=document.getElementById('rate'),eta=document.getElementById('eta');
+  const w={'+3 / day':36,'+6 / day':42,'+12 / day':52};
   for(const b of document.querySelectorAll('#ap button')) b.addEventListener('click',()=>{
-    for(const o of document.querySelectorAll('#ap button')) o.setAttribute('aria-pressed',o===b);
-    rate.textContent='+'+b.dataset.r+' naponta · '+b.dataset.d;
-    fill.style.width=Math.min(100,30+Number(b.dataset.r)*2)+'%';
+    for(const o of document.querySelectorAll('#ap button')) o.setAttribute('aria-pressed',String(o===b));
+    rate.textContent=b.dataset.r;eta.textContent=b.dataset.e;fill.style.width=w[b.dataset.r]+'%';
   });
 }
 </script>
