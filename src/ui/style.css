@@ -5643,6 +5643,24 @@ body.title-up #topbar .now-playing:not(.held) {
   display: none;
 }
 
+/* the price or the refusal of the line being laid, beside the cursor (cursorNote.ts) */
+#cursor-note {
+  position: absolute;
+  padding: 1px 5px;
+  transform: translate(14px, 14px);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: bold;
+  line-height: 15px;
+  color: var(--amber);
+  background: rgba(26, 37, 29, 0.92);
+  white-space: nowrap;
+  pointer-events: none !important;
+}
+#cursor-note.bad {
+  color: #ff8a7a;
+}
+
 /* the train panel's Overview: the train's mode, and what that mode does */
 .tp-does {
   display: grid;
