@@ -2146,6 +2146,7 @@ export const HU: Strings = {
       houses: 'Házak',
       landmarks: 'Nevezetességek',
       events: 'Események',
+      situations: 'Helyzetek',
     },
     customActive: 'Egyéni tartalom aktív',
     shipped: 'Alaptartalom',

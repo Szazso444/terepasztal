@@ -92,6 +92,7 @@ export const TAB_FORMS: Record<ContentKey, FormSpec[]> = {
   houses: [{ pick: (b) => b.houses, list: false }],
   landmarks: [{ pick: (b) => b.landmarks, list: true }],
   events: [{ pick: (b) => b.events, list: false }],
+  situations: [{ pick: (b) => b.situations, list: false }],
 };
 
 /** The shipped entries a form is built from (one for an object form). */
