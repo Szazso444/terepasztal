@@ -1035,6 +1035,14 @@ export const HU: Strings = {
     noStore: 'Nincs készlet',
   },
   trainPanel: {
+    does: {
+      schedule: 'Sorban járja a megállólistáját, körbe-körbe.',
+      transport:
+        'Utasokat visz: oda megy, ahol a legtöbben várnak, és a legközelebbi másik városba viszi őket.',
+      contract: 'Elfogadott szerződéseket teljesít a feladótól a célig; ha nincs, várakozik.',
+      freight: 'A legtöbb árut tartó termelőtől gyűjt, és a legközelebbi készletbe viszi.',
+      maintenance: 'A pályát gondozza a karbantartó kocsijával.',
+    },
     tab: { overview: 'Áttekintés', stops: 'Megállók', consist: 'Szerelvény' },
     follow: 'Kövesse a kamera',
     following: 'Követés: a kamera a vonaton marad, amíg el nem mozdítod. Kattintásra leáll.',
