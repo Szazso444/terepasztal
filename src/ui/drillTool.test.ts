@@ -406,20 +406,46 @@ describe('the Drill', () => {
     expect(h.status[h.status.length - 1]).toContain('dig 1');
   });
 
-  it('with the Drill on, track tools lay inside only', () => {
+  it('with the Drill on, track lies inside and on open ground, not on undug high ground', () => {
     const h = harness();
     const { from, to } = row(18, 30);
     h.b.setTool({ kind: 'drill' });
     h.drag(from, to);
     h.b.setTool({ kind: 'track', item: STRAIGHT });
     const free = { x: 10, y: 10 };
-    expect(h.builder.checkTrack(free.x, free.y, STRAIGHT, 1).reason).toBe(STR.build.notDug);
+    expect(h.builder.checkTrack(free.x, free.y, STRAIGHT, 1).ok).toBe(true);
+    expect(h.builder.checkTrack(24, MID + 2, STRAIGHT, 1).reason).toBe(STR.build.notDug);
     expect(h.builder.checkTrack(24, MID, STRAIGHT, 1).ok).toBe(true);
     // a cut, and the open tile a portal looks at when the portal stands on a cliff
     expect(h.builder.checkTrack(19, MID, STRAIGHT, 1).ok).toBe(true);
     // the whole line from cut to cut lies down in one drag
     h.drag({ x: 19, y: MID }, { x: 29, y: MID });
     for (let x = 19; x <= 29; x++) expect(h.builder.track.has(x, MID), `x ${x}`).toBe(true);
+  });
+
+  it('with the Drill on, two clicks lay one straight line that digs its own way', () => {
+    const h = harness();
+    h.b.setTool({ kind: 'drill' });
+    h.b.setTool({ kind: 'track', item: STRAIGHT });
+    const click = (x: number, y: number) => h.drag({ x, y }, { x, y });
+    click(16, MID);
+    expect(h.builder.track.has(16, MID)).toBe(false);
+    // the second click is off the row: the line keeps to the first click's row
+    click(32, MID + 2);
+    for (let x = 16; x <= 32; x++) expect(h.builder.track.has(x, MID), `x ${x}`).toBe(true);
+    expect(h.under.isDug(24, MID)).toBe(true);
+    expect(h.under.portals()).toHaveLength(2);
+  });
+
+  it('Shift held, a drag digs the whole room between its corners', () => {
+    const h = harness();
+    h.b.setTool({ kind: 'drill' });
+    h.input.keys.add('ShiftLeft');
+    h.drag({ x: 23, y: MID - 1 }, { x: 25, y: MID + 1 });
+    h.input.keys.delete('ShiftLeft');
+    for (let y = MID - 1; y <= MID + 1; y++)
+      for (let x = 23; x <= 25; x++) expect(h.under.isDug(x, y), `${x},${y}`).toBe(true);
+    expect(h.under.portals()).toHaveLength(0);
   });
 
   it('with the Drill off, track stays out of what is dug', () => {

@@ -431,7 +431,7 @@ export const HU: Strings = {
     digStone: (n: number) => `${n} kő`,
     stoneLost: 'Ezt a követ egy készlet sem veszi át',
     stoneSome: (n: number) => `A készletbe csak ${n} fér`,
-    digNothing: 'Már ki van ásva',
+    digNothing: 'Itt nincs mit fúrni',
     digRefused: (tiles: number, reason: string) =>
       tiles === 1
         ? `1 csempe nem megy: ${reason}`
@@ -441,7 +441,7 @@ export const HU: Strings = {
     inCutting: 'A bevágásba csak sín kerülhet',
     cutStraight: 'A bevágásba csak egyenes sín kerülhet',
     portalFront: 'Itt nyílik egy alagút: erre a csempére csak sín kerülhet',
-    notDug: 'Odabent az egész elemnek kiásott föld kell',
+    notDug: 'Föld áll az útban: húzz rajta át egyenes vonalat, és kifúrja',
     roomNotDug:
       'Bekapcsolt Fúróval az üzem kifúrt terembe kerül: fúrj egyet a Termekkel, vagy kapcsold ki a Fúrót',
     tooTallInside: 'Túl magas ahhoz, hogy a hegy belsejében álljon',
@@ -641,7 +641,7 @@ export const HU: Strings = {
       drag: 'Húzás: szakasz lefektetése',
       reclass: 'Kattintás: egy elem · Húzás: a vonal mentén',
       ground: 'Kattintás: egy csempe · Húzás: a vonal mentén',
-      dig: 'Húzás: vonal ásása, egy kanyarral',
+      dig: 'Húzás: vonal ásása, egy kanyarral · Shift+húzás: egész terem',
       click: 'Kattintás: lerakás',
       paint: 'Húzás: festés',
       turn: 'R: forgatás',

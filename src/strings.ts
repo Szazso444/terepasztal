@@ -547,7 +547,7 @@ const EN = {
     stoneLost: 'No store takes this stone',
     stoneSome: (n: number) => `Only ${n} fits in the store`,
     /** the Drill over tiles dug already */
-    digNothing: 'Dug already',
+    digNothing: 'Nothing to dig here',
     /** how many tiles of the drag refuse; `reason` is the first one's, the others may differ */
     digRefused: (tiles: number, reason: string) =>
       tiles === 1 ? `1 tile refuses: ${reason}` : `${tiles} tiles refuse, the first: ${reason}`,
@@ -562,7 +562,7 @@ const EN = {
     /** anything but rail tried on the open tile a portal looks out at */
     portalFront: 'A tunnel opens here: this tile takes rail only',
     /** with the Drill on: track or a signal on open ground, or a piece across a tunnel's mouth */
-    notDug: 'Inside, the whole piece needs dug ground',
+    notDug: 'Ground stands in the way: drag a straight line through it to dig',
     /** a works tried on ground that is not dug, with the Drill on */
     roomNotDug:
       'With the Drill on, a works goes in a dug room: dig one with Rooms, or turn the Drill off',
@@ -834,7 +834,7 @@ const EN = {
       reclass: 'Click: one piece · Drag: along the line',
       ground: 'Click: one tile · Drag: along a line',
       /** the whole of a Drill drag is dug at once, when the button comes up */
-      dig: 'Drag: dig a line, with one turn',
+      dig: 'Drag: dig a line, with one turn · Shift+drag: dig a whole room',
       click: 'Click: place',
       paint: 'Drag: paint',
       turn: 'R: turn',
