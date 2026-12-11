@@ -215,7 +215,7 @@ function questionMark() {
  * The structures that stand on a rail: signals and catenary. On a dug tile they are inside the
  * mountain, where the Drill's glass shows them; anything else stays over the surface (a notice).
  */
-const ON_THE_RAIL = /^(decor|supply):/;
+const ON_THE_RAIL = /^(decor|supply|building):/;
 /** How many tiles from a cutting or a portal no peak picture stands. */
 const PEAK_CLEAR = 2;
 
@@ -2465,7 +2465,8 @@ export class WorldRenderer {
     this.seatOnRail(s, id, x, y, dx, dy);
     s.zIndex = depthKey(x, y, layer);
     // only a building has window lights and a ground fit; drop those of a building shown before
-    if (!building) this.dropBuildingDressing(id);
+    // nor has one that stands in a room inside a mountain: no ground to fit, no sky over it
+    if (!building || this.floorUnder(id, x, y) !== undefined) this.dropBuildingDressing(id);
     else {
       // a copy of its atlas frame, texel for texel, sampled without mipmaps (surfaceAssets.ts)
       s.texture = this.surfaces.picture(frame, f);
@@ -2899,6 +2900,10 @@ export class WorldRenderer {
   /** World pixel position of the Drill's floor under a tile centre: what a room stands on. */
   floorPoint(x: number, y: number) {
     return tileToWorld(x, y);
+  }
+  /** Where a works on (x, y) stands: on the bed of its room inside a mountain, else on the surface. */
+  worksPoint(x: number, y: number) {
+    return this.standPoint('building:', x, y);
   }
   /** The floor structure `id` on (x, y) stands on inside the mountain; undefined if it is not. */
   private floorUnder(id: string, x: number, y: number) {

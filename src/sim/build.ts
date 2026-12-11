@@ -47,6 +47,7 @@ import { scaleCost, type ResourceStore, type StoreRegistry } from './stores';
 import type { LandmarkEffects } from './landmarks';
 import {
   buildingDef,
+  standsInside,
   buildingLevel,
   buildingUpgradeCost,
   worksMaxLevel,
@@ -207,6 +208,13 @@ export type LinePiece =
 /** A piece's verdict within a line: its own price or refusal; `skip` when it stands already. */
 export interface LineStep extends PlacementCheck {
   skip?: boolean;
+}
+
+/** The tiles of a line the Drill may have to open for it: those of its straights, in order. */
+function drillTiles(pieces: readonly LinePiece[]): { x: number; y: number }[] {
+  return pieces
+    .filter((p) => p.kind === 'track' && p.item.kind === 'straight')
+    .map((p) => ({ x: p.x, y: p.y }));
 }
 
 /**
@@ -1059,7 +1067,10 @@ export class Builder {
       dug = tiles.filter((t) => under.isDug(t.x, t.y)).length;
     if (!this.insideMode) return dug ? STR.build.overTunnel : null;
     if (dug === tiles.length) return null;
-    const outside = tiles.every((t) => under.isCut(t.x, t.y) || under.fronted(t.x, t.y));
+    // open ground has nothing over it to dig: a line laid with the Drill on runs out onto it
+    const outside = tiles.every(
+      (t) => under.isCut(t.x, t.y) || under.fronted(t.x, t.y) || levelAt(this.map, t.x, t.y) === 0,
+    );
     return !dug && outside ? null : STR.build.notDug;
   }
   /** The level rail stands at on (x, y): the bed on a dug or cut tile, else the ground. */
@@ -1358,16 +1369,128 @@ export class Builder {
    * stands there is no way: a route ends at a line, it does not run over one. The stock is not
    * asked: `checkLine` prices the whole route.
    */
-  routeGround(x: number, y: number, cls: TrackClass, axis: 0 | 1): 'land' | 'water' | null {
+  routeGround(
+    x: number,
+    y: number,
+    cls: TrackClass,
+    axis: 0 | 1,
+  ): 'land' | 'water' | 'tunnel' | null {
     if (!inBounds(this.map, x, y) || this.track.has(x, y)) return null;
     if (terrainAt(this.map, x, y) === Terrain.Water && !this.bridgeAt(x, y))
       return this.routeBridge(x, y) ? 'water' : null;
-    return this.trackRules(x, y, { kind: 'straight', cls }, axis, false).ok ? 'land' : null;
+    if (this.trackRules(x, y, { kind: 'straight', cls }, axis, false).ok) return 'land';
+    // ground that stands over the rail and takes none on top: the Drill's, once its age is here
+    const drill =
+      !this.insideMode &&
+      !this.lineLocked(DRILL_AGE) &&
+      drillLine({ cls }) &&
+      levelAt(this.map, x, y) > 0 &&
+      this.unlocked(x, y) &&
+      !this.drilled(x, y) &&
+      !this.surfaceTaken(x, y);
+    return drill ? 'tunnel' : null;
+  }
+  /**
+   * The tunnel a route would dig along `tiles`, a straight run on floor 0 in the order it is
+   * travelled, and the price of the rail of `cls` on them. It is one a route makes by itself only
+   * when the Drill's own plan lets it through, takes every tile of the run (dug under cover, cut at
+   * the foot), opens a portal and lifts no ground: a run that would raise a ridge is the Drill
+   * tool's to make, by hand.
+   */
+  checkRouteTunnel(
+    tiles: readonly { x: number; y: number }[],
+    cls: TrackClass,
+  ): { ok: boolean; reason?: string; dig: DigPlan; rail: Cost } {
+    const dig = this.checkDig(tiles, 0);
+    const rail: Cost = {};
+    for (const t of tiles) {
+      const c = this.priced(pieceCost('straight', cls), this.terrainMul(t.x, t.y));
+      for (const [k, v] of Object.entries(c)) rail[k] = (rail[k] ?? 0) + v;
+    }
+    if (!dig.ok) return { ok: false, reason: dig.reason, dig, rail };
+    const made = new Set([...dig.dig, ...dig.cut].map((t) => t.y * this.map.w + t.x));
+    const whole = tiles.every((t) => made.has(t.y * this.map.w + t.x));
+    const lifts = dig.raise.some((r) => r.to !== levelAt(this.map, r.x, r.y));
+    if (!whole || lifts || !dig.dig.length || !dig.portals.length)
+      return { ok: false, reason: STR.build.routeNoTunnel, dig, rail };
+    return { ok: true, dig, rail };
   }
   /** The bridge platform a route lays on water tile (x, y): the first kind the rules allow there. */
   routeBridge(x: number, y: number): string | null {
     for (const id of ROUTE_BRIDGES) if (this.buildingRules(x, y, id).ok) return id;
     return null;
+  }
+  /**
+   * A line laid with the Drill on (the author, 2026-12-10: one drag, not three steps): its
+   * straights dig what they need on `floor`, as the Drill's own drag over their tiles would
+   * (`checkDig`: cover is dug, the foot is cut, open ground is left), and the rail goes on all of
+   * it. A tile the dig will write takes its straight at the list price, unjudged until it is dug;
+   * every other piece is judged as `checkLine` judges it, so a curve still needs a room that is
+   * dug. `dig` is the Drill's plan, or null when the line needs none.
+   */
+  checkDrillLine(pieces: readonly LinePiece[], floor = 0): LineCheck & { dig: DigPlan | null } {
+    const tiles = drillTiles(pieces);
+    const plan = tiles.length ? this.checkDig(tiles, floor) : null;
+    if (!plan || (plan.ok && !plan.dig.length && !plan.cut.length))
+      return { ...this.checkLine(pieces), dig: null };
+    if (!plan.ok) {
+      const bad = new Set(plan.refused.map((t) => this.key(t.x, t.y)));
+      const steps = pieces.map((p): LineStep => {
+        const ok = !bad.has(this.key(p.x, p.y));
+        return ok ? { ok, cost: {} } : { ok, cost: {}, reason: plan.reason };
+      });
+      const at = steps.findIndex((s) => !s.ok);
+      return {
+        ok: false,
+        cost: plan.cost,
+        reason: plan.reason,
+        steps,
+        dig: plan,
+        ...(at < 0 ? {} : { at }),
+      };
+    }
+    const written = new Set([...plan.dig, ...plan.cut].map((t) => this.key(t.x, t.y)));
+    const probe = this.probe();
+    const steps: LineStep[] = [];
+    const rail: Cost = {};
+    let at: number | undefined;
+    for (const p of pieces) {
+      let step: LineStep;
+      if (p.kind === 'track' && p.item.kind === 'straight' && written.has(this.key(p.x, p.y)))
+        step = drillLine(p.item)
+          ? {
+              ok: true,
+              cost: this.priced(pieceCost('straight', p.item.cls), this.terrainMul(p.x, p.y)),
+            }
+          : { ok: false, cost: {}, reason: STR.build.drillLine };
+      else {
+        step = probe.judge(p);
+        if (step.ok && !step.skip) probe.lay(p);
+      }
+      steps.push(step);
+      if (!step.ok) at ??= steps.length - 1;
+      if (!step.ok || step.skip) continue;
+      for (const [k, v] of Object.entries(step.cost)) rail[k] = (rail[k] ?? 0) + v;
+    }
+    const cost: Cost = { ...plan.cost };
+    for (const [k, v] of Object.entries(rail)) cost[k] = (cost[k] ?? 0) + v;
+    if (at !== undefined)
+      return { ok: false, cost, reason: steps[at].reason, at, steps, dig: plan };
+    const first = pieces[0] ?? { x: 0, y: 0 };
+    const paid = this.affordable(rail, first.x, first.y);
+    return { ...paid, cost, steps, dig: plan };
+  }
+  /**
+   * Lay a line with the Drill on: dig what `checkDrillLine` planned, then lay the whole line.
+   * 'none' when nothing was done; 'noRail' when the way was dug and the rail refused after all,
+   * which leaves the tunnel standing for the Track tool.
+   */
+  placeDrillLine(pieces: readonly LinePiece[], floor = 0): 'laid' | 'none' | 'noRail' {
+    const c = this.checkDrillLine(pieces, floor);
+    if (!c.ok) return 'none';
+    if (!c.dig) return this.placeLine(pieces) ? 'laid' : 'none';
+    if (!this.dig(drillTiles(pieces), floor)) return 'none';
+    return this.placeLine(pieces) ? 'laid' : 'noRail';
   }
   /** Lay every piece of a line and pay its total, or, when `checkLine` refuses it, nothing. */
   placeLine(pieces: readonly LinePiece[]): boolean {
@@ -1760,14 +1883,35 @@ export class Builder {
       return { ok: false, cost: {}, reason: STR.build.tierLocked(def.tier) };
     if (!this.free && !inSupplyMode(def))
       return { ok: false, cost: {}, reason: STR.build.supplyLocked };
+    // Inside a mountain (the author, 2026-12-09): with the Drill on, a works low enough to stand
+    // under a floor's ceiling (`standsInside`) goes in a room, every tile of it dug on one floor and
+    // none on a ramp. It asks nothing of the ground there: the room's floor is level and bare.
+    const under = this.underground,
+      dug = tiles.filter((t) => under.isDug(t.x, t.y)).length;
+    // a bridge platform is no works: it keeps to the open
+    const inside = this.insideMode && !def.bridge;
+    const room = inside && dug === tiles.length;
+    if (inside) {
+      if (!room) {
+        // a cutting or a portal's front says so itself; plain ground is simply not dug
+        const own = tiles.map((t) => this.railsOnly(t.x, t.y)).find((r) => r);
+        return { ok: false, cost: {}, reason: own ?? STR.build.roomNotDug };
+      }
+      if (!standsInside(defId)) return { ok: false, cost: {}, reason: STR.build.tooTallInside };
+      if (
+        new Set(tiles.map((t) => under.floorAt(t.x, t.y))).size > 1 ||
+        tiles.some((t) => under.rampAt(t.x, t.y))
+      )
+        return { ok: false, cost: {}, reason: STR.build.roomLevel };
+    }
     for (const { x: tx, y: ty } of tiles) {
-      const drilled = this.railsOnly(tx, ty);
+      const drilled = room ? null : this.railsOnly(tx, ty);
       if (drilled) return { ok: false, cost: {}, reason: drilled };
       const t = terrainAt(this.map, tx, ty);
       // Bridge platforms stand on water or carry a rail level across a dip in the land.
-      const bad = def.bridge && t === Terrain.Water ? null : unbuildable(t);
+      const bad = room || (def.bridge && t === Terrain.Water) ? null : unbuildable(t);
       if (bad) return { ok: false, cost: {}, reason: bad };
-      if (!def.bridge && this.groundCheck && !this.groundCheck(tx, ty, 'level'))
+      if (!room && !def.bridge && this.groundCheck && !this.groundCheck(tx, ty, 'level'))
         return { ok: false, cost: {}, reason: STR.build.notLevel };
       if (
         (def.bridge ? this.track.has(tx, ty) : this.track.railOn(tx, ty)) ||
@@ -2097,7 +2241,12 @@ export class Builder {
    */
   fillRefund(x: number, y: number): number | null {
     const { underground: under } = this;
-    if ((under.floorAt(x, y) === undefined && !under.isCut(x, y)) || this.track.has(x, y))
+    // a works that stands in the room keeps it: it comes down first
+    if (
+      (under.floorAt(x, y) === undefined && !under.isCut(x, y)) ||
+      this.track.has(x, y) ||
+      this.buildingAt(x, y)
+    )
       return null;
     const ramp = under.rampAt(x, y);
     if (ramp && ramp.tiles.some((t) => this.track.has(t.x, t.y))) return null;

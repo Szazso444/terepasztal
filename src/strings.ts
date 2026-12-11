@@ -548,7 +548,7 @@ const EN = {
     stoneLost: 'No store takes this stone',
     stoneSome: (n: number) => `Only ${n} fits in the store`,
     /** the Drill over tiles dug already */
-    digNothing: 'Dug already',
+    digNothing: 'Nothing to dig here',
     /** how many tiles of the drag refuse; `reason` is the first one's, the others may differ */
     digRefused: (tiles: number, reason: string) =>
       tiles === 1 ? `1 tile refuses: ${reason}` : `${tiles} tiles refuse, the first: ${reason}`,
@@ -563,7 +563,14 @@ const EN = {
     /** anything but rail tried on the open tile a portal looks out at */
     portalFront: 'A tunnel opens here: this tile takes rail only',
     /** with the Drill on: track or a signal on open ground, or a piece across a tunnel's mouth */
-    notDug: 'Inside, the whole piece needs dug ground',
+    notDug: 'Ground stands in the way: drag a straight line through it to dig',
+    /** a works tried on ground that is not dug, with the Drill on */
+    roomNotDug:
+      'With the Drill on, a works goes in a dug room: dig one with Rooms, or turn the Drill off',
+    /** a works too tall for a room inside a mountain */
+    tooTallInside: 'Too tall to stand inside a mountain',
+    /** a works over two floors of a mountain, or on a ramp */
+    roomLevel: 'A works inside stands on one floor, off the ramps',
     /** Maglev or Hyperloop track tried with the Drill on */
     drillLine: 'The Drill lays Narrow Gauge, Branch, Main and Trunk Line',
     /** Raise or Lower over ground that stays where it is */
@@ -722,6 +729,10 @@ const EN = {
     routeGoal: 'Click to lay the route',
     routeEscape: 'Esc: cancel the route',
     routeNone: 'No route there',
+    routeNoTunnel: 'No tunnel there without moving the ground: use the Drill',
+    routeTunnels: (n: number) => `+${n} tunnel tile${n === 1 ? '' : 's'}`,
+    routeClimbs: (n: number) => `${n} on a slope`,
+    routeTunnelFailed: 'The tunnel is dug, but its rail could not be laid',
     routeBridges: (n: number) => `+${n} bridge tile${n === 1 ? '' : 's'}`,
     /** why the planner cannot make a line of the path the cursor took (`PlanRefusal`) */
     lineRefused: {
@@ -788,7 +799,7 @@ const EN = {
       'Digs rooms into a mountain on the floor chosen with [ and ], and turns every mountain to glass while it is on. Its Ramp mode digs a way between floors. Track tools then lay on dug tiles and in cuttings. Portals make themselves where a line comes out.',
     /** the Drill's cost line: the ghost over the map has the sum */
     drillCost: 'per tile',
-    /** the Drill's floor, shown 1 to 4 (`n` is the floor number, 1-based); [ and ] change it */
+    /** the Drill's floor, shown 0 to 3 as the refusals name it (`n` is 0-based, 0 at the ground's foot); [ and ] change it */
     drillFloor: (n: number) => `Floor ${n}`,
     drillFloorLower: 'Lower floor',
     drillFloorRaise: 'Raise floor',
@@ -831,7 +842,7 @@ const EN = {
       reclass: 'Click: one piece · Drag: along the line',
       ground: 'Click: one tile · Drag: along a line',
       /** the whole of a Drill drag is dug at once, when the button comes up */
-      dig: 'Drag: dig a line, with one turn',
+      dig: 'Drag: dig a line, with one turn · Shift+drag: dig a whole room',
       click: 'Click: place',
       paint: 'Drag: paint',
       turn: 'R: turn',
@@ -1044,6 +1055,79 @@ const EN = {
     depot: 'Depot',
     depotHint: 'Open the depot to send a maintenance wagon',
   },
+  events: {
+    /** the pop-up's own title */
+    title: 'Event',
+    notEnoughMoney: (cost: string) => `Not enough money: it costs ${cost}`,
+    /** the toast after a choice: the event, then what the player chose */
+    chosen: (title: string, label: string) => `${title}: ${label}`,
+    outcome: {
+      nothing: 'Nothing changes',
+      join: ', ',
+      pay: (amount: string) => `Pay ${amount}`,
+      gain: (amount: string) => `Gain ${amount}`,
+      trains: (mul: string, span: string) => `Trains x${mul} ${span}`,
+      town: (mul: string, span: string) => `That town's stations x${mul} ${span}`,
+      station: (mul: string, span: string) => `That station x${mul} ${span}`,
+      contractPay: (pct: string) => `Contract pay ${pct}%`,
+      deadline: (days: string, n: number) => `Deadline ${days} ${n === 1 ? 'day' : 'days'}`,
+      bonusOffer: (pct: string) => `A bonus offer paying ${pct}% more`,
+      /** the length of a timed effect, as it follows its factor */
+      span: (days: string, n: number) => `for ${days} ${n === 1 ? 'day' : 'days'}`,
+    },
+    byId: {
+      festival: {
+        title: 'Town fair',
+        situation: 'A town fair is coming, and the folk would like more trains this week.',
+        choices: { extra: 'Extra service', skip: 'Business as usual' },
+      },
+      storm_line: {
+        title: 'Storm on the line',
+        situation: 'A storm is sweeping the line. The dispatcher asks whether to run on.',
+        choices: { slow: 'Slow down', run: 'Run on' },
+      },
+      rush_order: {
+        title: 'Rush order',
+        situation: 'A customer wants a delivery sooner, and will pay for it.',
+        choices: { rush: 'Rush it', standard: 'Standard terms' },
+      },
+      halt_request: {
+        title: 'Halt request',
+        situation: 'A town asks for a special halt for a commuter service.',
+        choices: { special: 'Run a special', decline: 'Decline' },
+      },
+      fog_morning: {
+        title: 'Foggy morning',
+        situation: 'Thick fog lies on the line. The signals are hard to read.',
+        choices: { wait: 'Wait it out', press: 'Press on' },
+      },
+      farmers_market: {
+        title: 'Farmers market',
+        situation: 'Local growers offer extra freight if the station works a longer shift.',
+        choices: { shift: 'Extra shift', decline: 'Decline' },
+      },
+      late_contract: {
+        title: 'Late delivery',
+        situation: 'A customer asks for more time on a delivery, for a smaller fee.',
+        choices: { grant: 'Grant it', hold: 'Hold the date' },
+      },
+      inspector: {
+        title: 'The inspector',
+        situation: 'A routine inspection offers a fast sign-off for a fee, or a slow free one.',
+        choices: { fast: 'Fast sign-off', wait: 'Wait' },
+      },
+      scrap_buyer: {
+        title: 'Scrap dealer',
+        situation: 'A dealer offers cash for the old scrap lying about the depot.',
+        choices: { sell: 'Sell', keep: 'Keep it' },
+      },
+      snow_day: {
+        title: 'Snow day',
+        situation: 'A snowy week. The town wants the line kept open late.',
+        choices: { run: 'Keep running', close: 'Close early' },
+      },
+    },
+  },
   alerts: {
     title: 'Notifications',
     open: 'Open',
@@ -1074,6 +1158,7 @@ const EN = {
       done: 'Contract completed',
       offer: 'New contract offered',
       goal: 'Age goal reached',
+      event: 'Events',
       arrived: 'Train arrived',
     },
     severity: {
@@ -1183,6 +1268,15 @@ const EN = {
     noStore: 'No store',
   },
   trainPanel: {
+    /** what a train in each mode does, in a sentence, on the Overview (the author, 2026-12-09) */
+    does: {
+      schedule: 'Runs its stop list in order, round and round.',
+      transport:
+        'Carries passengers: goes where most people wait and takes them to the nearest other town.',
+      contract: 'Works accepted contracts, from origin to destination; waits when there is none.',
+      freight: 'Collects goods from the fullest producer and takes them to the nearest store.',
+      maintenance: 'Looks after the track with its maintenance wagon.',
+    } as Record<string, string>,
     tab: { overview: 'Overview', stops: 'Stops', consist: 'Consist' },
     follow: 'Follow with the camera',
     following: 'Following: the camera stays on this train until you move it. Click to stop.',
@@ -1219,7 +1313,8 @@ const EN = {
     editStops: 'Edit stops',
     problem: {
       noFuel: 'Its tanks ran dry on the line.',
-      noPower: 'No power reaches the line under it.',
+      noPower:
+        'No power reaches the line under it. Build a Power Plant and chain Power Line poles to the rails (Tools).',
       noRoute: 'No track leads to the next stop.',
       stranded: 'The track under it is gone. Lay it again and the train runs on.',
       overweight: 'Its load is more than the engines can pull.',
@@ -2260,6 +2355,7 @@ const EN = {
       crafting: 'Crafting',
       houses: 'Houses',
       landmarks: 'Landmarks',
+      events: 'Events',
     } as Record<string, string>,
     customActive: 'Custom content active',
     shipped: 'Shipped content',

@@ -1,17 +1,17 @@
 {
   "rocket": {
-    "tiles": 1.0746,
+    "tiles": 0.75,
     "sprite": true,
     "trucks": {},
     "wheels": {
       "tender": {
         "phases": 8,
-        "cycle": 0.038384,
+        "cycle": 0.02679,
         "layer": "tender-w"
       },
       "engine": {
         "phases": 8,
-        "cycle": 0.687825,
+        "cycle": 0.480057,
         "layer": "engine-w"
       }
     },
@@ -20,16 +20,16 @@
     "smoke": [
       {
         "part": "engine",
-        "along": 0.25,
-        "up": 29.4
+        "along": 0.174,
+        "up": 20.5
       }
     ],
     "lamps": [
       {
         "part": "engine",
-        "along": 0.277,
+        "along": 0.193,
         "across": 0.0,
-        "up": 10.7
+        "up": 7.5
       }
     ]
   },
