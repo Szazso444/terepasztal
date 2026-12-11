@@ -1,6 +1,6 @@
 import { el, fmtMoney } from './dom';
 import { STR } from '../strings';
-import { actionButton, note, numberField, page, well, type FootSpec } from './kit';
+import { actionButton, note, numberField, page, toggleSwitch, well, type FootSpec } from './kit';
 import type { FrameTabs, Screen } from './modal';
 import type { ResourceStore, StoreRegistry } from '../sim/stores';
 import type { Economy } from '../sim/economy';
@@ -8,10 +8,11 @@ import type { AtlasRegistry } from '../engine/atlas';
 import { CARGO, type CargoDef } from '../sim/cargo';
 import { daySeconds } from '../sim/rules';
 import { inSupplyMode } from '../sim/supply';
-import type { TradeDesk } from '../sim/trade';
+import { ALWAYS_BOUGHT, type TradeDesk } from '../sim/trade';
 import type { Commands } from '../sim/commands';
 import { resIcon, ScrollKeep, setText } from './economyParts';
 import { driftHint } from './ruleText';
+import { hasGlobalStock } from '../sim/gameMode';
 import {
   DEAL_BIG_STEP,
   DEAL_MAX,
@@ -215,6 +216,7 @@ export class MarketScreen implements Screen {
         row.buy,
         row.sell,
         row.trend,
+        el('td', { class: 'r' }, this.autoBuySwitch(good)),
         el('td', { class: 'r' }, cell),
       );
       body.append(tr);
@@ -228,6 +230,7 @@ export class MarketScreen implements Screen {
         STR.market.buyPrice,
         STR.market.sellPrice,
         STR.market.trend,
+        STR.market.autoBuy,
         '',
       ]),
       body,
@@ -238,6 +241,23 @@ export class MarketScreen implements Screen {
       table,
       note(driftHint()),
     );
+  }
+
+  /** A good's auto-buy switch: off by default; what the population needs shows on and locked. */
+  private autoBuySwitch(good: CargoDef): HTMLElement {
+    const sw = toggleSwitch(
+      `${good.name}: ${STR.market.autoBuy}`,
+      () => this.trade.buysShort(good.id),
+      (on) => {
+        const done = this.commands.setAutoBuy(good.id, on);
+        if (!done.ok) this.toast(done.message, 'warn');
+      },
+    );
+    sw.classList.add('sm');
+    const locked = ALWAYS_BOUGHT.includes(good.id);
+    sw.disabled = locked;
+    sw.title = locked ? STR.market.autoBuyFood : STR.market.autoBuyHint;
+    return sw;
   }
 
   private dealsWell(goods: CargoDef[]): HTMLElement {
@@ -327,6 +347,12 @@ export class MarketScreen implements Screen {
     this.update();
   }
 
+  /** the store traded with; the way to pick another is said only where each store trades for itself */
+  private storeText(label: string): string {
+    const line = STR.market.store(label);
+    return hasGlobalStock() ? line : `${line} ${STR.market.pickStore}`;
+  }
+
   // ---------------------------------------------------------------- the numbers
   private update() {
     setText(this.funds, fmtMoney(this.economy.money));
@@ -334,7 +360,7 @@ export class MarketScreen implements Screen {
     if (this.tab === 'spot') {
       setText(
         this.storeLine,
-        store ? STR.market.store(this.stores.label(store)) : STR.market.noStore,
+        store ? this.storeText(this.stores.label(store)) : STR.market.noStore,
       );
       for (const row of this.spot) this.updateSpot(row, store);
     } else {
@@ -368,11 +394,10 @@ export class MarketScreen implements Screen {
     row.have.className = `r num ${store && have >= store.cap(id) ? 'warn' : ''}`.trim();
     setText(row.buy, fmtMoney(buy));
     setText(row.sell, fmtMoney(sell));
-    setText(
-      row.trend,
-      this.trade.drifts(id) ? STR.market.driftPct(Math.round((drift - 1) * 100)) : '-',
-    );
-    row.trend.className = `r num ${this.trade.drifts(id) ? driftTone(drift) : 'dim'}`;
+    // a fuel's price walks; any good's climbs while it is bought for running out
+    const moves = this.trade.drifts(id) || drift !== 1;
+    setText(row.trend, moves ? STR.market.driftPct(Math.round((drift - 1) * 100)) : '-');
+    row.trend.className = `r num ${moves ? driftTone(drift) : 'dim'}`;
     for (const { kind, button } of row.buttons) {
       const why = tradeOff(kind, {
         hasStore: !!store,

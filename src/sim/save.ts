@@ -7,6 +7,7 @@ import type { Rules } from './rules';
 import type { TownJSON } from './towns';
 import type { HousesJSON } from './houses';
 import type { SupplyMode } from './supply';
+import type { GameMode } from './gameMode';
 import type { SignalLevel } from './signals';
 import type { PeopleJSON } from './people';
 import type { RoadJSON } from './roads';
@@ -40,7 +41,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 31;
+export const SAVE_VERSION = 32;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -137,6 +138,8 @@ export interface SaveParts {
   houses: HousesJSON;
   /** v9: production-chain mode the game was started with */
   supply: SupplyMode;
+  /** v32: difficulty the game was started with; its `supply` follows from it */
+  mode: GameMode;
   /**
    * The walkers' random stream (no format version of its own): a file without it seeds them from
    * the map. The persons themselves are not saved and start over on load.
@@ -827,6 +830,13 @@ export const MIGRATIONS: Migration[] = [
         modifiers: [],
       }),
   },
+  {
+    from: 31,
+    note: 'the game took a difficulty: every older game is Normal, and keeps its production chain',
+    run: (j) => {
+      j.mode = j.mode ?? 'normal';
+    },
+  },
 ];
 /**
  * The oldest format that loads without a word: only quiet steps (`Migration.quiet`) stand between
@@ -862,6 +872,7 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   crafting: true,
   houses: true,
   supply: true,
+  mode: true,
   people: true,
   roads: true,
   underground: true,

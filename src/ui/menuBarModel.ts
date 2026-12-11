@@ -232,26 +232,26 @@ export interface DepotFacts {
 
 /**
  * The depots as the game tells the Fleet menu about them. A tick means this depot's store and no
- * other's, so depots that share a rail network's store (Simple mode) have none: the bar shows them
- * alike, under the network's one name, whichever of them was picked.
+ * other's, so depots standing at one store have none: the bar shows them alike, whichever of them
+ * was picked.
  */
 export function fleetDepots(
   fleet: Pick<Fleet, 'trains' | 'homeDepot'>,
   depots: readonly Station[],
-  stores: Pick<StoreRegistry, 'dockOf' | 'networkPool' | 'selected'>,
+  stores: Pick<StoreRegistry, 'dockOf' | 'selected'>,
 ): DepotFacts[] {
   const homes = fleet.trains.map((t) => fleet.homeDepot(t)?.id ?? null);
-  const pools = depots.map((s) => {
-    const store = stores.dockOf(s);
-    return store && stores.networkPool(store).key;
-  });
+  const keys = depots.map((s) => stores.dockOf(s)?.key);
   const shown = stores.selected?.key;
   return depots.map((s, i) => ({
     id: s.id,
     name: s.name,
     gauge: s.def.gauge ?? 'regular',
     trains: trainsHomeAt(homes, s.id),
-    shown: pools[i] === shown && pools.indexOf(pools[i]) === pools.lastIndexOf(pools[i]),
+    shown:
+      keys[i] !== undefined &&
+      keys[i] === shown &&
+      keys.indexOf(keys[i]) === keys.lastIndexOf(keys[i]),
   }));
 }
 

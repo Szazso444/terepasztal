@@ -630,11 +630,11 @@ describe('spotBuy', () => {
 
   it('spot buy fills the given store up to its cap', () => {
     const w = world();
-    const { stores, depots } = storesWith([
+    const { depots } = storesWith([
       { amounts: { stone: 2995 }, at: { x: 0, y: 0 } },
       { amounts: { stone: 10 }, at: { x: 200, y: 200 } },
     ]);
-    const [near, far] = depots.map((d) => stores.poolOf(d));
+    const [near, far] = depots;
     const { buy } = w.trade.spotQuote('stone');
     w.economy.money = 1e6;
     expect(near.cap('stone')).toBe(rules.depotCap);
@@ -694,6 +694,31 @@ describe('spotBuy', () => {
     expect(w.stock.get('passengers')).toBe(0);
     expect(w.stock.get('stone')).toBe(0);
     expect(w.economy.money).toBe(10000);
+  });
+});
+
+describe('setAutoBuy', () => {
+  it('turns auto-buy on and off for a good, off by default', () => {
+    const w = world();
+    expect(w.trade.buysShort('wood')).toBe(false);
+    expect(w.commands.setAutoBuy('wood', true)).toEqual({ ok: true });
+    expect(w.trade.buysShort('wood')).toBe(true);
+    expect(w.commands.setAutoBuy('wood', false)).toEqual({ ok: true });
+    expect(w.trade.buysShort('wood')).toBe(false);
+  });
+
+  it('refuses what the market does not trade, and food, which is always bought', () => {
+    const w = world();
+    expect(w.commands.setAutoBuy('passengers', true)).toEqual({
+      ok: false,
+      message: STR.build.supplyLocked,
+    });
+    expect(w.commands.setAutoBuy('food', false)).toEqual({
+      ok: false,
+      message: STR.market.autoBuyFood,
+    });
+    expect(w.trade.autoBuy.size).toBe(0);
+    expect(w.trade.buysShort('food')).toBe(true);
   });
 });
 
@@ -880,9 +905,9 @@ function keepBooks(c: LedgerCase) {
       else {
         const price = quote(op.id, c.fuelMul, 'buy');
         const most = Math.min(Math.floor(op.n), room);
-        // the largest count the money pays for, counted up one at a time
+        // the largest count the money pays for with some left (a spend never empties the purse)
         let qty = 0;
-        while (qty < most && (qty + 1) * price <= books.money) qty++;
+        while (qty < most && (qty + 1) * price < books.money) qty++;
         if (qty < 1) want = { ok: false, message: STR.roster.noMoney };
         else {
           want = { ok: true };
@@ -912,7 +937,7 @@ function keepBooks(c: LedgerCase) {
       if (!def || !owned) want = { ok: false, message: STR.fleet.locoUnavailable };
       else if (books.fitted[op.item] || def.inCab)
         want = { ok: false, message: STR.roster.alreadyFitted };
-      else if (books.money < rules.inCabCost) want = { ok: false, message: STR.roster.noMoney };
+      else if (books.money <= rules.inCabCost) want = { ok: false, message: STR.roster.noMoney };
       else {
         want = { ok: true };
         books.money -= rules.inCabCost;

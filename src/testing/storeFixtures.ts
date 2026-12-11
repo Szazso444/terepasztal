@@ -6,7 +6,6 @@ import type { Builder } from '../sim/build';
 import { Station } from '../sim/stations';
 import { Store, StoreRegistry } from '../sim/stores';
 import type { TownRegistry } from '../sim/towns';
-import { TrackGraph } from '../world/track';
 import { station, type SimWorld } from './simWorld';
 
 /**
@@ -37,7 +36,7 @@ export function storesWith(
   const builder = {
     stations: sts,
     plantCount: () => 0,
-    // these depots stand on no track: each is a pool of its own
+    // these depots stand on no track
     platformTiles: () => [],
     stationById: (id: number) => sts.find((s) => s.id === id),
   };
@@ -46,7 +45,6 @@ export function storesWith(
   stores.attach({
     builder: builder as unknown as Builder,
     towns: towns as unknown as TownRegistry,
-    track: new TrackGraph(1, 1),
   });
   stores.refresh();
   const depots = sts.map((st, i) => {
@@ -96,4 +94,19 @@ export function townWith(
   const town = w.stores.byKey(`town:${w.towns.byStation(hall.id)!.id}`)!;
   for (const [id, n] of Object.entries(amounts)) town.amounts.set(id, n);
   return town;
+}
+
+/**
+ * A warehouse placed in a whole world (`simWorld`) at (x, y), through the builder in the editor's
+ * way, its store holding `amounts`, put in as given past its cap: the store of a warehouse outside
+ * every town, so `at` must lie out of every town's reach.
+ */
+export function warehouseWith(
+  w: SimWorld,
+  amounts: Record<string, number>,
+  at: { x: number; y: number },
+): Store {
+  const warehouse = w.stores.byKey(`st:${station(w, 'warehouse', at.x, at.y).id}`)!;
+  for (const [id, n] of Object.entries(amounts)) warehouse.amounts.set(id, n);
+  return warehouse;
 }

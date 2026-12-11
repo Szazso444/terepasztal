@@ -11,6 +11,7 @@ import { MAX_LEVEL } from './levels';
 import { workFromJSON, workToJSON, type Work } from './upgrade';
 import { wrapRotation } from './rotation';
 import { scaleCost, type ResourceStore } from './stores';
+import { hasGlobalStock } from './gameMode';
 import { placeSpan } from './doors';
 
 export type { StationDef };
@@ -362,7 +363,8 @@ export class Station {
   /**
    * Its goods are a store's: a depot, a warehouse or a Townhouse (`dock`; a depot or a warehouse
    * the registry has not bound yet keeps them in `storage`). Trains on a schedule load and unload
-   * at one; a roaming freight train only puts goods down there.
+   * at one; a roaming freight train puts goods down there, and takes them on only at an
+   * `uploadPile`.
    */
   get isStore() {
     return !!this.dock || !!this.def.pool || !!this.def.stockpile;
@@ -373,6 +375,13 @@ export class Station {
    */
   get pickupPile() {
     return !this.isStore && !this.outlet;
+  }
+  /**
+   * Whether a roaming freight train may come for what the station's store holds, to take it up to
+   * a depot: while the mode has a global stock, a town's or a warehouse's store, never that stock.
+   */
+  get uploadPile() {
+    return hasGlobalStock() && !!this.dock && !this.def.depot && this.dock.key !== 'global';
   }
   /** trains currently occupying a platform */
   occupants = new Set<number>();
@@ -717,7 +726,9 @@ export class Station {
     s.rot = wrapRotation(j.rot);
     s.storage = new Map(Object.entries(j.storage));
     s.market = new Map(Object.entries(j.market ?? {}));
-    s.work = s.def.depot ? null : workFromJSON(j.work, s.level, MAX_LEVEL);
+    const work = workFromJSON(j.work, s.level, MAX_LEVEL);
+    // a depot's upgrade takes no time, but a depot placed on Hard waits on its site like any
+    s.work = s.def.depot && !work?.site ? null : work;
     return s;
   }
   /** The station as a level file holds it: what it is, where, its level, name and turn. */

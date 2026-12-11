@@ -536,6 +536,7 @@ export const HU: Strings = {
     needResources: (m: string) => `Kell még: ${m}`,
     noStoreInReach: (range: number, missing: string) =>
       `${range} csempén belül nincs készlet, amelyben megvan: ${missing}`,
+    noStock: (missing: string) => `Nincs elég a közös készletben: ${missing}`,
     paidFrom: (label: string) => `Fizetve innen: ${label}`,
     replace: (what: string, net: string) => `Csere: ${what}, nettó ${net}`,
     levelOpens: (level: number, age: string) => `${level}. szint: ${age} nyitja meg`,
@@ -795,6 +796,7 @@ export const HU: Strings = {
     running: (level: number, hours: number) =>
       `Fejlesztés: ${level}. szint · még ${Math.max(1, Math.ceil(hours))} óra`,
     closed: 'Fejlesztés alatt zárva',
+    site: (units: number) => `Építés alatt · még ${Math.ceil(units)} egység anyag érkezik`,
     done: (name: string, level: number) => `${name} most ${level}. szintű`,
   },
   notice: {
@@ -823,6 +825,7 @@ export const HU: Strings = {
     contractFailed: (n: string) => `Nem teljesült szerződés: ${n}`,
     contractDone: (n: string) => `Teljesült a szerződés: ${n}`,
     contractAtRisk: (n: string) => `Kifut az időből a szerződés: ${n}`,
+    lowMoney: 'Fogy a pénz: ha elfogy, vége a játéknak',
     contractOffered: (n: string) => `Új szerződésajánlat: ${n}`,
     arrived: (train: string, station: string) => `${train} megérkezett: ${station}`,
     contractNoTrain: (n: string) =>
@@ -932,6 +935,7 @@ export const HU: Strings = {
     type: {
       nofuel: 'Kifogyott az üzemanyag vagy az áram',
       stuck: 'Elakadt vonat',
+      lowmoney: 'Fogy a pénz',
       ctfail: 'Nem teljesült szerződés',
       noroute: 'Nincs útvonal',
       trackbroken: 'Tönkrement a sín',
@@ -1001,6 +1005,8 @@ export const HU: Strings = {
         `Nem teljesült a szerződés: „${n}”. Csak olyat vállalj, amely útba esik a vonataidnak, és figyeld a határidőt.`,
       capFull: (r: string, store: string) =>
         `${store}: ebből tele a készlet: ${r}. A raktár növeli a város felső határát, és saját árut is tart; vagy adj el a Piacon.`,
+      capFullStock: (r: string, store: string) =>
+        `${store}: ebből tele a készlet: ${r}. Fejlessz egy pályaudvart, hogy több férjen el; vagy adj el a Piacon.`,
       blocked: (n: string) =>
         `${n}: elakadt egy másik vonat mögött. Építs váltókkal kitérőt vagy második vágányt.`,
     },
@@ -1122,7 +1128,6 @@ export const HU: Strings = {
     storeWeek: (store: string) => `${store}, ezen a héten`,
     townStore: (town: string) => `${town} városi készlete`,
     ownStore: 'Ez a készlet',
-    networkStore: 'A vasúthálózat készlete',
     nothingMoved: 'Még semmi',
     production: 'Termelés a vonzáskörzetben',
     perWeek: 'hetente',
@@ -1136,6 +1141,7 @@ export const HU: Strings = {
     inWeek: 'Be',
     outWeek: 'Ki',
     noCargo: 'Még nincs itt áru.',
+    inStock: 'Az itt felvett áru a közös készletbe kerül, amit a felső sáv mutat.',
     carriedTo: (place: string) => `A munkások ide viszik, amit termel: ${place} készlete.`,
     accepts: 'Fogad',
     calling: 'Ide járó vonatok',
@@ -1248,7 +1254,7 @@ export const HU: Strings = {
       contract:
         'Dinamikus: szerződéseket teljesít. A peronján vár, amíg el nem fogadsz egy általa szállítható szerződést; a forgalmasabb vonatok előtt kapja meg, a kiindulási helyről a célba viszi, aztán újra vár. Magától tankol.',
       freight:
-        'Dinamikus: ahhoz a termelőhöz megy az elérhetők közül, ahol a legtöbb áru áll, majd egy másik termelőnél tölt rá, amíg van hely, és az árut a legközelebbi olyan készletbe viszi, ahol még van hely: pályaudvarra, raktárba vagy városházára. Készletből sosem visz el árut, és a városi termelő maga teszi az áruját a város készletébe. Minden megállóban újratervez, és magától tankol.',
+        'Dinamikus: oda megy az elérhető helyek közül, ahol a legtöbb áru áll, majd egy másik termelőnél tölt rá, amíg van hely, és az árut olyan készletbe viszi, ahol még van hely: pályaudvarra, raktárba vagy városházára. Pályaudvarról sosem visz el árut, és a városi termelő maga teszi az áruját a város készletébe. Minden megállóban újratervez, és magától tankol.',
       maintenance:
         'Dinamikus: a pályát gondozza. A legkopottabb elérhető sínhez megy és megjavítja, az árát a legközelebbi raktár fizeti, amelyikben megvan. Megálló nem kell hozzá, csak egy kapu, amelyen kifuthat.',
     },
@@ -1427,6 +1433,7 @@ export const HU: Strings = {
     cancelFine: (fine: string) => `Felmondás (bírság: ${fine})`,
     cancelled: 'Felmondva',
     cancelledMsg: (n: string, fine: string) => `${n} felmondva: ${fine} bírság`,
+    cancelNoMoney: (fine: string) => `Nem mondható fel: a ${fine} bírság elvinné az utolsó pénzed`,
     cancelTitle: 'Szerződés felmondása',
     confirmCancel: (n: string, fine: string) => `Felmondod: „${n}”? A bírság ${fine}.`,
     keepContract: 'Megtartás',
@@ -1838,6 +1845,7 @@ export const HU: Strings = {
     load: 'Betöltés',
     saveOff: 'Még nem folyik játék: folytasd vagy kezdj újat, utána menthetsz.',
     saveOffEditor: 'A pályaszerkesztőben nincs menthető játék: a pályát a saját panelján mentsd.',
+    saveOffBankrupt: 'A játék véget ért, ezért nem mentünk: az utolsó mentés változatlan marad.',
     saveAsWell: 'Mentés másként',
     nameField: 'Mentés neve',
     nameHint:
@@ -1884,7 +1892,54 @@ export const HU: Strings = {
     startAsks: 'Elindítja az új játékot; lecseréli a mentett játékot, ezért előbb rákérdez',
     startAsksOver:
       'Elindítja az új játékot; lecseréli a folyamatban lévő játékot, ezért előbb rákérdez',
-    chain: 'Termelési lánc',
+  },
+  difficulty: {
+    title: 'Válassz nehézséget',
+    playing: (name: string) => `Nehézség: ${name}`,
+    subtitle: 'A mentésed része marad, később nem változtatható.',
+    recommended: 'Javasolt',
+    buildFrom: 'Építés innen',
+    production: 'Termelés',
+    easy: {
+      name: 'Könnyű',
+      tagline: 'Egy közös készlet',
+      lines: [
+        'Minden, amit termelsz, rögtön a közös készletbe kerül.',
+        'Nincsenek raktárak.',
+        'Szabad építkezésre való.',
+      ],
+      build: 'Közös készlet',
+      chain: 'Egyszerű láncok',
+    },
+    normal: {
+      name: 'Normál',
+      tagline: 'Vidd a pályaudvarra',
+      lines: [
+        'Az áru a raktárakban és a városi készletekben vár, amíg egy vonat pályaudvarra nem viszi.',
+        'A pályaudvaron lévő áru bárhol elkölthető.',
+        'A városok a közös készletből veszik, amijük hiányzik.',
+      ],
+      build: 'Közös készlet',
+      chain: 'Teljes láncok',
+    },
+    hard: {
+      name: 'Nehéz',
+      tagline: 'Minden készlet külön',
+      lines: [
+        'Nincs közös készlet. Minden készlet a saját árut tartja.',
+        'Az építkezések az anyagot egy 24 csempén belüli készletből kapják.',
+        'A városokat vonattal kell ellátni.',
+      ],
+      build: 'Készletek 24 csempén belül',
+      chain: 'Teljes láncok',
+    },
+  },
+  bankrupt: {
+    title: 'Csőd',
+    lead: 'Elfogyott a pénz, a játék véget ért.',
+    day: 'Elért nap',
+    earned: 'Összes bevétel',
+    note: 'Az utolsó mentés megmaradt: töltsd be, vagy menj vissza a főmenübe.',
   },
   menu: {
     tagline: 'Sínek, szerződések és ipar',
@@ -1895,7 +1950,7 @@ export const HU: Strings = {
     credits: 'Készítők',
     controls: 'Irányítás',
     controlsHint: 'A billentyűk, a Beállításokban',
-    newGameHint: 'Új térkép: mag, termelési lánc',
+    newGameHint: 'Új térkép: mag, majd nehézség',
     savedGamesHint:
       'Az automatikus vagy egy elnevezett mentés betöltése; elnevezett mentések törlése',
     levelsHint: 'Kézzel készült térképek: játék, szerkesztés, új vagy importált',
@@ -1973,7 +2028,7 @@ export const HU: Strings = {
     supplyModes: { simple: 'Egyszerű', full: 'Teljes' },
     supplyHint: {
       simple:
-        'A faszénégető, a kőőrlő és a finomító a tárolt árukból szenet, vasat és olajat készít; a dízelek olajat égetnek; az egy sínhálózaton lévő készletek megosztják az árut.',
+        'A faszénégető, a kőőrlő és a finomító a tárolt árukból szenet, vasat és olajat készít; a dízelek olajat égetnek.',
       full: 'Szénbányák dombokon, vas- és rézbányák, vasművek, olajkutak olajszivárgásokon, gázolajat készítő finomító, homok a tapadáshoz és rézhuzal. A raktáraknál csak abból lehet tankolni, amit a vonatok hoznak.',
     },
   },
@@ -2200,7 +2255,7 @@ export const HU: Strings = {
       transport: 'Dinamikus: utasok az állomások között.',
       contract: 'Dinamikus: az elfogadott szerződéseket viszi a kiindulási helyről a célba.',
       freight:
-        'Dinamikus: előbb oda megy, ahol a legtöbb áru áll, majd egy másik termelőnél tölt rá, amíg van hely. Az áru a legközelebbi olyan készletbe megy, ahol még van hely (pályaudvar, raktár vagy városháza); készletből nem visz el semmit. Minden megállóban újratervez, és magától tankol.',
+        'Dinamikus: előbb oda megy, ahol a legtöbb áru áll, majd egy másik termelőnél tölt rá, amíg van hely. Az áru olyan készletbe megy, ahol még van hely (pályaudvar, raktár vagy városháza); pályaudvarról nem visz el semmit. Minden megállóban újratervez, és magától tankol.',
       maintenance:
         'Dinamikus: a pályát gondozza. Karbantartó kocsi kell hozzá a vonatban; ha a kocsit leveszik, a vonat kilép ebből az üzemmódból.',
     },
@@ -2216,8 +2271,12 @@ export const HU: Strings = {
     emergency: 'Sürgősségi tankolás (dupla ár)',
     emergencyHint:
       'Dupla áron feltölti a tartályokat a vonat elérhető készletéből: a városáéból, vagy az építési hatótávon belüli legközelebbiből. A személyzet ott fizeti ki a tartozását.',
+    emergencyHintStock:
+      'Dupla áron feltölti a tartályokat a vonatot ellátó készletből, és ami abból hiányzik, azt a közös készletből. A személyzet ott fizeti ki a tartozását.',
     emergencyDone: (s: string) => `Közúton szállítva: ${s}`,
     emergencyNone: 'Nincs mit küldeni az elérhető készletből',
+    emergencyNoneStock:
+      'A készlet és a közös készlet együtt sem elég, hogy minden tartály megteljen; semmi nem ment ki',
     emergencyNoStore: 'A vonat közelében nincs készlet, ahonnan küldeni lehetne',
   },
   market: {
@@ -2231,14 +2290,18 @@ export const HU: Strings = {
     full: 'A készlet megtelt',
     nothingToBuy: 'Nincs mit venni',
     nothingToSell: 'Nincs mit eladni a készletből',
-    store: (label: string) =>
-      `Kereskedés itt: ${label}. Másik készletet a Flotta menüben vagy a térképen választhatsz.`,
+    store: (label: string) => `Kereskedés itt: ${label}.`,
+    pickStore: 'Másik készletet a Flotta menüben vagy a térképen választhatsz.',
     dealsAt: (label: string) => `Az ügyletek itt számolódnak el: ${label}`,
     trend: 'Trend',
     driftPct: (p: number) => `${p >= 0 ? '+' : ''}${p}%`,
     driftHint: (goods: string, pct: number) =>
-      `Az üzemanyagok (${goods}) ára lassú, heti bolyongással legfeljebb ±${pct}%-ot változik.`,
+      `Az üzemanyagok (${goods}) ára lassú, heti bolyongással legfeljebb ±${pct}%-ot változik. Ha egy áru elfogy és megvesszük, az ára felmegy (bármelyik árué), és a vásárlás végeztével visszacsúszik.`,
     hint: 'Az árak egységárak. Egy készlet minden áruból a felső határáig tart.',
+    autoBuy: 'Auto',
+    autoBuyHint:
+      'Automatikus vétel: ha ez az áru elfogy, piaci áron megvesszük, az üzemeknek és a vonatoknak is, és az ára emelkedik. Drága, és csődbe is vihet.',
+    autoBuyFood: 'A lakosság élelmét mindig megvesszük, ha elfogy.',
     deals: 'Állandó ügyletek',
     spot: 'Azonnali árak',
     noStore: 'Még nincs készlet. Építs pályaudvart, raktárt vagy városházát.',
@@ -2267,6 +2330,9 @@ export const HU: Strings = {
     shownStore: (name: string) => `A sávon látható készlet: ${name}`,
     producedDay: 'Beérkezett / múlt hét',
     consumedDay: 'Elhasznált / múlt hét',
+    buying: 'Vásároljuk, pénz / játékperc',
+    buyingHint:
+      'Elfogyott, ezért piaci áron vesszük, és az ára emelkedik. A költség az utolsó játékperc összege (60 másodperc játékidő, ami gyorsabb sebességnél hamarabb telik el).',
     madeBy: 'Termeli',
     usedBy: 'Felhasználja',
     takenAt: 'A vonatok itt veszik fel',
@@ -2386,9 +2452,11 @@ export const HU: Strings = {
   },
   stores: {
     grid: 'Elektromos hálózat',
+    global: 'Közös készlet',
     famine: (name: string) => `${name}: elfogyott a személyzet élelme, a termelés a felére esett`,
     fed: (name: string) => `${name}: újra van élelem; a személyzet jóllakott`,
     noStoreNear: (range: number) => `${range} csempén belül nincs készlet`,
+    siteWaits: (what: string) => `Anyagra vár: ${what}`,
   },
   town: {
     title: 'Városok',
@@ -2402,8 +2470,11 @@ export const HU: Strings = {
       `Még nincs megalapítva: kell ${[house ? 'egy lakóház' : '', wh ? 'egy raktár' : ''].filter(Boolean).join(' és ')} 7 csempén belül`,
     store: (fullest: number, cap: number) =>
       `Készlet: egy áruból legfeljebb ${fullest}, áruféleségenként ${cap} a felső határ`,
-    makes: 'Termel / hét',
-    uses: 'Felhasznál / hét',
+    balance: 'Egyenleg hetente',
+    made: 'Termel',
+    used: 'Felhasznál',
+    net: 'Különbség',
+    noBalance: 'Még nem termel és nem használ fel semmit',
     power: 'áram',
     go: 'Megmutat',
     rename: 'Átnevezés',

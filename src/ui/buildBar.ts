@@ -13,6 +13,7 @@ import { roadCost } from '../sim/roads';
 import { rules } from '../sim/rules';
 import { STATION_DEFS } from '../sim/stations';
 import { inSupplyMode } from '../sim/supply';
+import { offeredInMode } from '../sim/gameMode';
 import { STR } from '../strings';
 import { nextLine, type ReclassDir } from '../world/reclass';
 import { Terrain, TERRAIN_NAMES } from '../world/tiles';
@@ -85,6 +86,8 @@ export interface ToolItem {
   tier: number;
   /** only offered in this production-chain mode */
   supply?: SupplyMode;
+  /** a warehouse: not offered on Easy (`offeredInMode`) */
+  stockpile?: boolean;
   /** where it can go and what it needs, shown under the description */
   place: string;
   /** Chebyshev reach shown as a highlight while placing (services, power lines) */
@@ -252,6 +255,7 @@ export function buildCatalog(
     desc: d.flavor,
     tier: d.tier,
     supply: d.supply,
+    stockpile: d.stockpile,
     place: d.depot
       ? STR.toolbar.place.depot
       : d.id === 'town'
@@ -499,7 +503,7 @@ export function buildCatalog(
 
 /** What a category offers in the running game: its chain's items, none of them hidden. */
 export function modeItems(c: Category): ToolItem[] {
-  return c.items.filter((i) => inSupplyMode(i) && !i.hidden?.());
+  return c.items.filter((i) => inSupplyMode(i) && offeredInMode(i) && !i.hidden?.());
 }
 
 export function isLocked(item: ToolItem, tier: number) {

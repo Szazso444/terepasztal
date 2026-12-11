@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
-import { storesWith, townWith } from '../testing/storeFixtures';
+import { townWith } from '../testing/storeFixtures';
 import { TrackGraph } from '../world/track';
 import { Dir } from '../engine/iso';
 import { locoDef, wagonDef } from '../gacha/items';
@@ -15,7 +15,6 @@ import {
   type TickCtx,
 } from './trains';
 import type { Station } from './stations';
-import { StorePool } from './stores';
 import { SimStep, startStock, type StepContext } from './step';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -145,9 +144,7 @@ describe('trains and the stores', () => {
       expect(w.builder.placeDecor(30, ROW + 1, 'fuel_stop', 2)).not.toBeNull();
       expect(w.builder.placeDecor(30, ROW - 1, 'water_tower', 0)).not.toBeNull();
       w.builder.free = false;
-      expect(w.stores.supplierFor(30, ROW), 'premise: it supplies the stage').toBe(
-        w.stores.poolOf(store),
-      );
+      expect(w.stores.supplierFor(30, ROW), 'premise: it supplies the stage').toBe(store);
       const quarry = station(w, 'quarry', 56, ROW - 1);
       const t = onLine(w, 'general', 10, [quarry]);
       t.coal = t.coalCap * 0.3;
@@ -265,25 +262,6 @@ describe('trains and the stores', () => {
     expect(store.get('water')).toBeCloseTo(1000 - t.waterCap, 9);
   });
 
-  it('a pooled store serves a trackside point when one of its stores is within reach', () => {
-    // two depot stores pooled as Simple mode will pool a rail network: the pool's anchor is its
-    // first member's, 20 tiles from the second
-    const { stores, depots } = storesWith([
-      { amounts: {}, at: { x: 0, y: 0 } },
-      { amounts: {}, at: { x: 20, y: 0 } },
-    ]);
-    const pool = new StorePool(depots);
-    stores.poolOf = () => pool;
-    expect(pool.anchor, 'premise: the anchor is the first member').toEqual({ x: 0, y: 0 });
-    // 5 tiles from the second member, 25 from the first
-    expect(stores.fuelSupplierFor(25, 0), 'the second member is in reach').toBe(pool);
-    // 3 tiles from the first, 17 from the second
-    expect(stores.fuelSupplierFor(3, 0), 'the first member is in reach').toBe(pool);
-    // 10 tiles from the second, 30 from the first: within building reach, not within fuelReach
-    expect(stores.supplierFor(30, 0), 'premise: it supplies the tile').toBe(pool);
-    expect(stores.fuelSupplierFor(30, 0), 'no member in reach').toBeNull();
-  });
-
   /**
    * Runs the train until it has called at `at` and left it: it must have stood there over a day.
    * Then it is not hungry, owes almost nothing and `store` gave its crew's food for the stay (and
@@ -320,7 +298,7 @@ describe('trains and the stores', () => {
     const { depot } = depotLine(w);
     const town = townWith(w, { food: 100 }, { x: 34, y: ROW - 1 });
     const farm = station(w, 'farm', 38, ROW - 1);
-    expect(farm.outlet, 'premise: the farm makes into the town store').toBe(w.stores.poolOf(town));
+    expect(farm.outlet, 'premise: the farm makes into the town store').toBe(town);
     const t = onLine(w, 'f7', 20, [farm, depot], 'flatbed');
     t.oil = t.oilCap;
     t.schedule = [{ ...defaultStop(farm.id), unload: 'none', waitFull: true }, quiet(depot.id)];
@@ -346,6 +324,38 @@ describe('trains and the stores', () => {
     expect(t.oil).toBe(0);
   });
 
+  it('an emergency delivery the store cannot fill takes nothing', () => {
+    const w = grass();
+    const { store } = depotLine(w);
+    const t = onLine(w, 'f7', 12);
+    store.amounts.set('oil', 2 * t.oilCap - 1);
+    store.amounts.set('food', 10);
+    t.owed.food = 1;
+    expect(w.fleet.emergencyRefuel(t)).toEqual({});
+    expect(t.oil).toBe(0);
+    expect(store.get('oil')).toBe(2 * t.oilCap - 1);
+    expect(store.get('food'), 'the crew pays nothing either').toBe(10);
+    expect(t.owed.food).toBe(1);
+    store.amounts.set('oil', 2 * t.oilCap);
+    expect(w.fleet.emergencyRefuel(t)).toEqual({ oil: t.oilCap });
+    expect(t.oil).toBe(t.oilCap);
+    expect(store.get('oil')).toBeCloseTo(0, 9);
+    expect(store.get('food')).toBe(9);
+    expect(t.owed.food).toBe(0);
+  });
+
+  it('an electric train with no store in reach still charges from the grid', () => {
+    const w = grass();
+    line(w, 2, ROW, 60);
+    w.stores.grid.amounts.set('power', 1000);
+    const t = onLine(w, 'kando_v40', 30, [], 'battery_cart');
+    expect(w.fleet.supplierOf(t)).toBeNull();
+    expect(t.batteryCap, 'premise: it has a battery').toBeGreaterThan(0);
+    expect(w.fleet.emergencyRefuel(t)).toEqual({ power: t.batteryCap });
+    expect(t.battery).toBe(t.batteryCap);
+    expect(w.stores.grid.get('power')).toBeCloseTo(1000 - 2 * t.batteryCap, 9);
+  });
+
   it('a recalled train with no place on the map empties its tanks into the depot store', () => {
     const w = grass();
     const { store } = depotLine(w);
@@ -364,6 +374,339 @@ describe('trains and the stores', () => {
     t.oil = 40;
     w.fleet.recall(t);
     expect(store.get(t.oilKind)).toBeCloseTo(40, 9);
+  });
+});
+
+// On Normal a train draws what its store lacks from the global stock; at a fuel stop the stock
+// alone serves it, and the fuel reach does not apply.
+describe('trains and the global stock', () => {
+  const normal = () => simWorld({ terrain: 'grass', size: 64, supply: 'full', mode: 'normal' });
+  /** What a diesel engine burns on Normal's chains. */
+  const diesel = 'diesel';
+
+  /** A coaling stage and a water tower on a line along ROW, far from every store. */
+  function fuelStop(w: SimWorld) {
+    line(w, 2, ROW, 60);
+    w.builder.free = true;
+    expect(w.builder.placeDecor(30, ROW + 1, 'fuel_stop', 2)).not.toBeNull();
+    expect(w.builder.placeDecor(32, ROW + 1, 'water_tower', 2)).not.toBeNull();
+    w.builder.free = false;
+  }
+
+  it('a train at a fuel stop with no store in reach fills up from the stock', () => {
+    const w = normal();
+    fuelStop(w);
+    const quarry = station(w, 'quarry', 50, ROW - 1);
+    expect(w.stores.nearest(32, ROW, rules.fuelReach), 'premise: no store in reach').toEqual([]);
+    w.stores.global.amounts.set('coal', 1000);
+    w.stores.global.amounts.set('water', 1000);
+    const t = onLine(w, 'general', 10, [quarry]);
+    t.coal = t.coalCap * 0.3;
+    t.water = t.waterCap * 0.3;
+    runUntil(w, () => t.coal > t.coalCap * 0.9 && t.water > t.waterCap * 0.9);
+    const coal = t.trip.fuel['refuel_coal'] ?? 0;
+    const water = t.trip.fuel['refuel_water'] ?? 0;
+    expect(coal, 'coal taken').toBeGreaterThan(0);
+    expect(1000 - w.stores.global.get('coal'), 'from the stock').toBeCloseTo(coal, 9);
+    expect(1000 - w.stores.global.get('water'), 'from the stock').toBeCloseTo(water, 9);
+  });
+
+  it('a fuel stop in a town fills from the stock, and leaves the town store alone', () => {
+    const w = normal();
+    fuelStop(w);
+    const town = townWith(w, { coal: 1000, water: 1000 }, { x: 34, y: ROW - 1 });
+    const quarry = station(w, 'quarry', 50, ROW - 1);
+    w.stores.global.amounts.set('coal', 1000);
+    w.stores.global.amounts.set('water', 1000);
+    const t = onLine(w, 'general', 10, [quarry]);
+    t.coal = t.coalCap * 0.3;
+    t.water = t.waterCap * 0.3;
+    runUntil(w, () => t.coal > t.coalCap * 0.9 && t.water > t.waterCap * 0.9);
+    expect(town.get('coal')).toBe(1000);
+    expect(town.get('water')).toBe(1000);
+    expect(w.stores.global.get('coal')).toBeLessThan(1000);
+  });
+
+  it("a train at a Townhouse takes its town's store first, then the stock", () => {
+    const w = normal();
+    line(w, 2, ROW, 60);
+    const hall = station(w, 'town', 44, ROW - 1);
+    const town = w.stores.byKey(`town:${w.towns.byStation(hall.id)!.id}`)!;
+    town.amounts.set('coal', 5);
+    w.stores.global.amounts.set('coal', 1000);
+    const t = onLine(w, 'general', 20, [hall]);
+    t.coal = t.coalCap * 0.3;
+    t.water = t.waterCap;
+    runUntil(w, () => t.atStation === hall && t.coal >= t.coalCap - 1e-9);
+    const taken = t.trip.fuel['refuel_coal'] ?? 0;
+    expect(taken, 'premise: more than the town holds').toBeGreaterThan(5);
+    expect(town.get('coal')).toBe(0);
+    expect(1000 - w.stores.global.get('coal')).toBeCloseTo(taken - 5, 9);
+  });
+
+  it('a Townhouse still docks at its own store: goods go in and out there, not the stock', () => {
+    const w = normal();
+    line(w, 2, ROW, 60);
+    const hall = station(w, 'town', 44, ROW - 1);
+    const town = w.stores.byKey(`town:${w.towns.byStation(hall.id)!.id}`)!;
+    expect(hall.dock).toBe(town);
+    w.stores.global.amounts.set('food', 50);
+    expect(hall.stored('food'), 'the stock is not on the platform').toBe(0);
+  });
+
+  it('a crew pays at a harvester in a town from the stock when the town store is empty', () => {
+    const w = normal();
+    line(w, 2, ROW, 60);
+    const town = townWith(w, {}, { x: 34, y: ROW - 1 });
+    const farm = station(w, 'farm', 38, ROW - 1);
+    const end = station(w, 'quarry', 52, ROW - 1);
+    expect(farm.outlet, 'premise: the farm makes into the town store').toBe(town);
+    w.stores.global.amounts.set('food', 100);
+    const t = onLine(w, 'f7', 20, [farm, end]);
+    t.oil = t.oilCap;
+    t.owed.food = 2;
+    runUntil(w, () => t.atStation === end);
+    expect(t.owed.food).toBeLessThan(2);
+    expect(100 - w.stores.global.get('food'), 'the stock paid').toBeGreaterThan(2 * 0.999);
+    expect(town.get('food')).toBe(0);
+  });
+
+  it('a recalled train empties its tanks into the store that supplies its tile, not the stock', () => {
+    const w = normal();
+    line(w, 2, ROW, 60);
+    const town = townWith(w, {}, { x: 34, y: ROW - 1 });
+    const t = onLine(w, 'f7', 30);
+    t.oil = 40;
+    w.fleet.recall(t);
+    expect(town.get(t.oilKind)).toBeCloseTo(40, 9);
+    expect(w.stores.global.get(t.oilKind)).toBe(0);
+  });
+
+  it('a recalled train far from every store empties its tanks into the stock', () => {
+    const w = normal();
+    // the depot gives the stock its room; it is a store of no place
+    station(w, 'depot', 4, ROW);
+    line(w, 6, ROW, 60);
+    // a store at any distance is not looked for: this one is out of reach of the train
+    const far = townWith(w, {}, { x: 56, y: ROW - 1 });
+    const t = onLine(w, 'f7', 8);
+    expect(w.stores.nearest(8, ROW), 'premise: no store in reach').toEqual([]);
+    expect(w.stores.nearest(8, ROW, Infinity)[0]?.key, 'premise: one farther off').toBe(far.key);
+    t.oil = 40;
+    w.fleet.recall(t);
+    expect(w.stores.global.get(t.oilKind)).toBeCloseTo(40, 9);
+    expect(far.get(t.oilKind)).toBe(0);
+  });
+
+  it('a recalled train with no place on the map gives its tanks to the stock', () => {
+    const w = normal();
+    station(w, 'depot', 4, ROW);
+    const t = new Train([{ uid: 1, level: 1, def: locoDef('f7') }]);
+    w.fleet.trains.push(t);
+    expect(t.headTile, 'premise: nowhere on the map').toBeNull();
+    t.oil = 40;
+    w.fleet.recall(t);
+    expect(w.stores.global.get(t.oilKind)).toBeCloseTo(40, 9);
+  });
+
+  it('an emergency delivery takes from the supplier, then the stock', () => {
+    const w = normal();
+    line(w, 2, ROW, 60);
+    const town = townWith(w, { [diesel]: 10 }, { x: 34, y: ROW - 1 });
+    w.stores.global.amounts.set(diesel, 1000);
+    const t = onLine(w, 'f7', 30);
+    expect(w.fleet.supplierOf(t)?.key).toBe(town.key);
+    expect(w.fleet.emergencyRefuel(t)).toEqual({ [diesel]: t.oilCap });
+    expect(t.oil).toBe(t.oilCap);
+    expect(town.get(diesel)).toBe(0);
+    expect(1000 - w.stores.global.get(diesel)).toBeCloseTo(2 * t.oilCap - 10, 9);
+  });
+
+  it('an emergency delivery with no store in reach comes from the stock', () => {
+    const w = normal();
+    line(w, 2, ROW, 60);
+    w.stores.global.amounts.set(diesel, 1000);
+    const t = onLine(w, 'f7', 30);
+    expect(w.fleet.supplierOf(t)).toBe(w.stores.global);
+    expect(w.fleet.emergencyRefuel(t)).toEqual({ [diesel]: t.oilCap });
+    expect(1000 - w.stores.global.get(diesel)).toBeCloseTo(2 * t.oilCap, 9);
+  });
+
+  it('an emergency delivery with wood in stock but no water takes nothing', () => {
+    const w = normal();
+    line(w, 2, ROW, 60);
+    w.stores.global.amounts.set('wood', 1000);
+    const t = onLine(w, 'general', 30);
+    expect(t.coal, 'premise: out of fuel').toBe(0);
+    expect(t.water).toBe(0);
+    expect(w.fleet.emergencyRefuel(t)).toEqual({});
+    expect(t.coal).toBe(0);
+    expect(w.stores.global.get('wood')).toBe(1000);
+    expect(t.fuelProblem(ctxOf(w), GDT), 'it stays out of fuel').toBe('noFuel');
+  });
+
+  it('an emergency delivery counts the own store and the stock together', () => {
+    const w = normal();
+    line(w, 2, ROW, 60);
+    const town = townWith(w, {}, { x: 34, y: ROW - 1 });
+    const t = onLine(w, 'f7', 30);
+    town.amounts.set(diesel, t.oilCap);
+    w.stores.global.amounts.set(diesel, t.oilCap - 1);
+    expect(w.fleet.emergencyRefuel(t), 'one short').toEqual({});
+    expect(town.get(diesel)).toBe(t.oilCap);
+    w.stores.global.amounts.set(diesel, t.oilCap);
+    expect(w.fleet.emergencyRefuel(t)).toEqual({ [diesel]: t.oilCap });
+    expect(town.get(diesel)).toBe(0);
+    expect(w.stores.global.get(diesel)).toBeCloseTo(0, 9);
+  });
+
+  it('refuels a group from the one stock once: trains in two towns do not count it twice', () => {
+    const w = normal();
+    line(w, 2, ROW, 60);
+    const west = townWith(w, {}, { x: 14, y: ROW - 1 });
+    const east = townWith(w, {}, { x: 48, y: ROW - 1 });
+    const a = onLine(w, 'f7', 16);
+    const b = onLine(w, 'f7', 46);
+    expect([w.fleet.supplierOf(a)?.key, w.fleet.supplierOf(b)?.key]).toEqual([west.key, east.key]);
+    const stock = w.stores.global;
+    stock.amounts.set(diesel, 2 * a.oilCap + 1);
+    expect(w.fleet.refuelAll([a, b]), 'the stock fills one, not both').toBe(false);
+    expect([a.oil, b.oil]).toEqual([0, 0]);
+    expect(stock.get(diesel)).toBe(2 * a.oilCap + 1);
+    stock.amounts.set(diesel, 2 * (a.oilCap + b.oilCap));
+    expect(w.fleet.refuelAll([a, b])).toBe(true);
+    expect([a.oil, b.oil]).toEqual([a.oilCap, b.oilCap]);
+    expect(stock.get(diesel)).toBeCloseTo(0, 9);
+  });
+});
+
+// Section 5 of the resource modes spec: a train burns what is in stock; only under auto-buy does it
+// buy fuel, at a stop, and an emergency delivery never buys.
+describe('trains and the market', () => {
+  /** Normal with a market: a depot, a line, a fuel stop far from every store and a steam engine. */
+  function marketLine() {
+    const w = simWorld({
+      terrain: 'grass',
+      size: 64,
+      supply: 'full',
+      mode: 'normal',
+      market: true,
+    });
+    station(w, 'depot', 2, ROW);
+    line(w, 4, ROW, 60);
+    w.builder.free = true;
+    expect(w.builder.placeDecor(30, ROW + 1, 'fuel_stop', 2)).not.toBeNull();
+    expect(w.builder.placeDecor(32, ROW + 1, 'water_tower', 2)).not.toBeNull();
+    w.builder.free = false;
+    const quarry = station(w, 'quarry', 50, ROW - 1);
+    const log: Record<string, number> = {};
+    const market = w.stores.market!;
+    w.stores.market = {
+      buys: (id) => market.buys(id),
+      buy: (id, n) => {
+        log[id] = (log[id] ?? 0) + n;
+        return market.buy(id, n);
+      },
+    };
+    const steam = onLine(w, 'general', 12, [quarry]);
+    steam.coal = steam.coalCap * 0.3;
+    steam.water = steam.waterCap;
+    return { w, steam, quarry, bought: () => log };
+  }
+
+  it('buys the rest of its coal once the stock is out, under auto-buy', () => {
+    const { w, steam, bought } = marketLine();
+    w.trade.autoBuy.add('coal');
+    steam.coal = 0;
+    w.stores.global.amounts.set('coal', 10);
+    steam.refuel(w.stores.drawsFrom(w.stores.global)!, { fuel: true, water: false });
+    expect(bought().coal).toBeCloseTo(steam.coalCap - 10, 9);
+    expect(steam.coal).toBe(steam.coalCap);
+  });
+
+  it('takes what the stock holds and no more with auto-buy off', () => {
+    const { w, steam, bought } = marketLine();
+    steam.coal = 0;
+    w.stores.global.amounts.set('coal', 10);
+    steam.refuel(w.stores.drawsFrom(w.stores.global)!, { fuel: true, water: false });
+    expect(bought()).toEqual({});
+    expect(steam.coal).toBe(10);
+  });
+
+  it('goes to a fuel stop with nothing in stock only under auto-buy', () => {
+    const { w, steam } = marketLine();
+    expect(steam.planFuelDetour(ctxOf(w))).toBe(false);
+    w.trade.autoBuy.add('coal');
+    expect(steam.planFuelDetour(ctxOf(w))).toBe(true);
+  });
+
+  it('goes to a water tower with no water in stock only under auto-buy', () => {
+    const { w, steam } = marketLine();
+    steam.coal = steam.coalCap;
+    steam.water = steam.waterCap * 0.3;
+    expect(steam.planFuelDetour(ctxOf(w))).toBe(false);
+    w.trade.autoBuy.add('water');
+    expect(steam.planFuelDetour(ctxOf(w))).toBe(true);
+  });
+
+  it('fills up at a fuel stop on what it buys, and the money pays', () => {
+    const { w, steam, bought } = marketLine();
+    w.trade.autoBuy.add('coal');
+    const money = w.economy.money;
+    runUntil(w, () => steam.coal > steam.coalCap * 0.9);
+    expect(bought().coal).toBeGreaterThan(0);
+    expect(w.economy.money).toBeLessThan(money);
+    expect(w.stores.global.get('coal')).toBe(0);
+  });
+
+  it('runs out and stands when nothing fills it', () => {
+    const { w, steam, bought } = marketLine();
+    steam.coal = 0;
+    w.fleet.tick(GDT, GDT);
+    expect(steam.state).not.toBe('moving');
+    expect(bought()).toEqual({});
+  });
+
+  it('buys the food a crew owes, and pays its sand with what is there, auto-buy or not', () => {
+    const { w, steam, bought } = marketLine();
+    w.trade.autoBuy.add('sand');
+    w.stores.global.amounts.set('sand', 1);
+    steam.owed = { food: 2, sand: 3 };
+    steam.settle(w.stores.drawsFrom(w.stores.global)!);
+    expect(bought()).toEqual({ food: 2 });
+    expect(w.stores.global.get('sand')).toBe(0);
+    expect(steam.owed).toEqual({ food: 0, sand: 0 });
+  });
+
+  it('an emergency delivery never buys: the stock fills it, or nothing does', () => {
+    const { w, steam, bought } = marketLine();
+    const t = onLine(w, 'f7', 30);
+    const diesel = 'diesel';
+    w.trade.autoBuy.add(diesel);
+    const money = w.economy.money;
+    t.owed.food = 1;
+    w.stores.global.amounts.set(diesel, 2 * t.oilCap - 1);
+    expect(w.fleet.emergencyRefuel(t)).toEqual({});
+    expect(w.fleet.refuelAll([t, steam])).toBe(false);
+    expect(t.oil).toBe(0);
+    w.stores.global.amounts.set(diesel, 2 * t.oilCap);
+    expect(w.fleet.emergencyRefuel(t)).toEqual({ [diesel]: t.oilCap });
+    expect(bought()).toEqual({});
+    expect(w.economy.money).toBe(money);
+  });
+
+  it('an emergency delivery on Hard takes stock alone as well', () => {
+    const w = simWorld({ terrain: 'grass', size: 64, supply: 'full', market: true });
+    const { store } = depotLine(w);
+    const t = onLine(w, 'f7', 12);
+    w.trade.autoBuy.add('diesel');
+    const money = w.economy.money;
+    store.amounts.set('diesel', 2 * t.oilCap - 1);
+    expect(w.fleet.refuelAll([t])).toBe(false);
+    store.amounts.set('diesel', 2 * t.oilCap);
+    expect(w.fleet.refuelAll([t])).toBe(true);
+    expect(t.oil).toBe(t.oilCap);
+    expect(w.economy.money).toBe(money);
   });
 });
 

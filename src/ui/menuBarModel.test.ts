@@ -408,9 +408,8 @@ describe('the depots in the Fleet menu', () => {
       } as unknown as Pick<Fleet, 'trains' | 'homeDepot'>;
       const stores = {
         dockOf: (s: { pool: string | null }) => s.pool && pool(s.pool),
-        networkPool: (r: ResourceStore) => r,
         selected: shown === null ? null : pool(shown),
-      } as unknown as Pick<StoreRegistry, 'dockOf' | 'networkPool' | 'selected'>;
+      } as unknown as Pick<StoreRegistry, 'dockOf' | 'selected'>;
       return fleetDepots(fleet, depots.map(station), stores);
     }
     const net = (...pools: (string | null)[]) => pools.map((pool, i) => ({ id: i + 1, pool }));
@@ -433,12 +432,12 @@ describe('the depots in the Fleet menu', () => {
       expect(facts.map((f) => f.shown)).toEqual([false, true]);
     });
 
-    it('ticks none of the depots that share a network’s store: the bar shows them all alike', () => {
+    it('ticks none of the depots that share one store: the bar shows them all alike', () => {
       const facts = told(net('shared', 'shared', 'other'), [], 'shared');
       expect(facts.map((f) => f.shown)).toEqual([false, false, false]);
     });
 
-    it('ticks a lone depot on another network beside a shared one', () => {
+    it('ticks a lone depot at its own store beside a shared one', () => {
       const facts = told(net('shared', 'shared', 'other'), [], 'other');
       expect(facts.map((f) => f.shown)).toEqual([false, false, true]);
     });

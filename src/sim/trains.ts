@@ -180,14 +180,17 @@ export interface StopPlan {
 }
 /**
  * The store a train fills its tanks from at a station: its dock (a depot's or a warehouse's own, a
- * Townhouse's and a warehouse's in a town the town's); at another station that refuels, its
- * trackside supplier within `rules.fuelReach` (`StoreRegistry.fuelSupplierFor`); none at any
- * other.
+ * Townhouse's and a warehouse's in a town the town's) and what that draws on
+ * (`StoreRegistry.drawsFrom`); at another station that refuels, its trackside supplier within
+ * `rules.fuelReach` (`StoreRegistry.fuelSupplierFor`), or while the mode has a global stock that
+ * stock, in any place, and what that draws on; none at any other.
  */
 export function stationStore(stores: StoreRegistry, st: Station): ResourceStore | null {
   const dock = stores.dockOf(st);
-  if (dock) return dock;
-  return st.refuelsFuel || st.refuelsWater ? stores.fuelSupplierFor(st.x, st.y) : null;
+  if (dock) return stores.drawsFrom(dock);
+  return st.refuelsFuel || st.refuelsWater
+    ? stores.drawsFrom(stores.fuelSupplierFor(st.x, st.y))
+    : null;
 }
 
 /** What a train owes as its save holds it: optional, as a file written before has none. */
@@ -544,6 +547,8 @@ export interface TickCtx {
   reservedBy: (x: number, y: number, self: number) => number;
   /** dynamic routing: the station a train should head for next, or null to keep its schedule */
   chooseNext: (t: Train) => number | null;
+  /** whether a depot the train can get to has room for the cargo (`Fleet.depotTakes`) */
+  depotTakes: (t: Train, cargo: string) => boolean;
   /** the pieces maintenance trains look after */
   maintenance: MaintenanceBoard;
   spend: (v: number) => void;
@@ -833,8 +838,9 @@ export class Train {
       this.water < this.waterCap * 0.9 &&
       (this.water / this.waterCap < 0.5 ||
         this.water / Math.max(1e-6, this.waterRate) < remaining * 1.6 + 12);
-    const hasCoal = (store: ResourceStore) => store.get('coal') > 0.1;
-    const hasLiquid = (store: ResourceStore) => store.get(dieselFuelId()) > 0.1;
+    const hasCoal = (store: ResourceStore) => store.get('coal') > 0.1 || !!store.buys?.('coal');
+    const hasLiquid = (store: ResourceStore) =>
+      store.get(dieselFuelId()) > 0.1 || !!store.buys?.(dieselFuelId());
     const fuelRange = Math.min(
       coalNeed ? this.coal / Math.max(1e-6, this.coalRate) : Infinity,
       oilNeed ? this.oil / Math.max(1e-6, this.oilRate) : Infinity,
@@ -842,14 +848,14 @@ export class Train {
     const waterRange = waterNeed ? this.water / Math.max(1e-6, this.waterRate) : Infinity;
     const wantsFuel = (coalNeed || oilNeed) && fuelRange <= waterRange;
     const wantsWater = waterNeed && waterRange <= fuelRange;
-    // a point is worth the detour only when the store it fills from holds what is wanted
+    // a point is worth the detour only when the store it fills from holds or buys what is wanted
     const candidates = serviceLookup(ctx).tiles.filter((p) => {
       const store = this.serviceStoreAt(ctx, p.x, p.y);
       return (
         !!store &&
         ((wantsFuel &&
           ((coalNeed && p.coal && hasCoal(store)) || (oilNeed && p.liquid && hasLiquid(store)))) ||
-          (wantsWater && p.water && store.get('water') > 0.1))
+          (wantsWater && p.water && (store.get('water') > 0.1 || store.buys?.('water'))))
       );
     });
     if (!candidates.length) return false;
@@ -929,7 +935,8 @@ export class Train {
   }
   /**
    * The store a fuel or water point on a track tile fills from: on the platforms of a depot or a
-   * supplied station, that station's (`stationStore`); elsewhere the tile's trackside supplier.
+   * supplied station, that station's (`stationStore`); elsewhere the tile's trackside supplier and
+   * what that draws on.
    */
   private serviceStoreAt(ctx: TickCtx, x: number, y: number): ResourceStore | null {
     const stores = serviceLookup(ctx).stores;
@@ -943,7 +950,9 @@ export class Train {
         s.distTo(x, y) <= 1 &&
         ctx.builder.platformTiles(s).some((p) => p.x === x && p.y === y),
     );
-    const out = st ? stationStore(ctx.stores, st) : ctx.stores.fuelSupplierFor(x, y);
+    const out = st
+      ? stationStore(ctx.stores, st)
+      : ctx.stores.drawsFrom(ctx.stores.fuelSupplierFor(x, y));
     stores.set(key, out);
     return out;
   }
@@ -995,7 +1004,9 @@ export class Train {
   private loadedHere = 0;
   /**
    * A freight train has put goods down at the stop it stands at. It takes nothing on there and
-   * does not pick the stop again, so what it put down is not hauled straight back out. Saved.
+   * does not pick the stop again, nor another station of the same upload pile, so what it put down
+   * is not hauled straight back out; only after standing idle at an upload pile may it pick that
+   * pile after all (`depart`). Saved.
    */
   private dropped = false;
   /** a roaming train sitting at a station with nothing coming aboard: it has nowhere urgent to be */
@@ -1730,12 +1741,12 @@ export class Train {
     return this.owed.food > this.dailyFood;
   }
   /**
-   * Pay what is owed at a store: it gives the food and sand owed, as much of them as it holds, and
-   * the debt is cleared.
+   * Pay what is owed at a store: it gives the food owed, as much of it as it holds or buys, and the
+   * sand owed, as much of it as it holds, and the debt is cleared.
    */
   settle(store: ResourceStore) {
     store.take('food', this.owed.food);
-    store.take('sand', this.owed.sand);
+    store.take('sand', Math.min(this.owed.sand, store.get('sand')));
     this.owed = { food: 0, sand: 0 };
   }
   get headTile(): { x: number; y: number } | null {
@@ -2551,10 +2562,13 @@ export class Train {
     this.payCrew(ctx);
     this.nextWork(ctx);
   }
-  /** It calls at no station: the crew settles at the nearest store, however far (`settle`). */
+  /**
+   * It calls at no station: the crew settles at the nearest store, however far, and what that
+   * draws on (`settle`, `StoreRegistry.drawsFrom`).
+   */
   private payCrew(ctx: TickCtx) {
     const head = this.headTile;
-    const store = head && ctx.stores.nearest(head.x, head.y, Infinity)[0];
+    const store = head && ctx.stores.drawsFrom(ctx.stores.nearest(head.x, head.y, Infinity)[0]);
     if (store) this.settle(store);
   }
   /**
@@ -3260,8 +3274,8 @@ export class Train {
     if (stop.refuel && this.stateTime < gdt * 1.5) {
       // top up once on arrival (a fuel detour too): a station with a dock (a depot, a warehouse,
       // a Townhouse) fills every tank from its store, a station supplied with fuel or water what
-      // it supplies from its trackside supplier in reach (`stationStore`); the crew settles what
-      // it owes there. Elsewhere nothing.
+      // it supplies from its trackside supplier in reach, or from the global stock where the mode
+      // has one (`stationStore`); the crew settles what it owes there. Elsewhere nothing.
       const store = stationStore(ctx.stores, st);
       const all = !!ctx.stores.dockOf(st);
       const taken = store
@@ -3344,18 +3358,21 @@ export class Train {
     }
     if (this.flowTimer >= 90) this.flushFlow(ctx, st);
     // load what the station makes, or its store holds, when a later stop takes it. A roaming
-    // train takes goods on only at a producer's own pile (`pickupPile`): never out of a store,
-    // so what it puts down there stays; a transport train only takes passengers
+    // train takes goods on only at a producer's own pile (`pickupPile`) or, on freight, for a
+    // depot at an upload pile (`uploadPile`), and there not at a stop where it put goods down:
+    // those stay. A transport train only takes passengers
     const job = this.job;
     const roaming = this.dynamic && !job;
+    const upload = roaming && this.mode === 'freight' && st.uploadPile && !this.dropped;
     const produced =
-      roaming && !st.pickupPile
+      roaming && !st.pickupPile && !upload
         ? []
         : st.availableCargo().filter((c) => {
             // at a contract's origin only the contract's cargo comes aboard
             if (job && st.id === job.originId) return c === job.cargo;
             if (this.mode === 'transport') return cargoClass(c) === 'people';
-            return true;
+            if (!upload) return true;
+            return this.wagons.some((w) => w.def.accepts?.includes(c)) && ctx.depotTakes(this, c);
           });
     // a dynamic train has no fixed route: any other station may take what it loads here; a
     // train on a contract follows the job's two stops
@@ -3444,7 +3461,8 @@ export class Train {
       this.flushFlow(ctx, st);
       // the crew pays for what it ate while it stood here: at the store it fills up from, else at
       // the store of the town the station stands in
-      const store = stationStore(ctx.stores, st) ?? ctx.stores.townStore(st.x, st.y);
+      const store =
+        stationStore(ctx.stores, st) ?? ctx.stores.drawsFrom(ctx.stores.townStore(st.x, st.y));
       if (store) this.settle(store);
     }
     this.atStation = null;
@@ -3476,16 +3494,22 @@ export class Train {
     // otherwise the job's two-stop schedule is in force, its index set by the job bookkeeping
     const program = jobWants !== 'go' && !wasDetour;
     if (program && this.dynamic) {
+      // what it put down in a store it takes up to a depot itself once it has stood idle there:
+      // left standing, a lone train would never bring those goods on
+      const takeUp = wasIdle && !!st?.uploadPile;
+      // a Townhouse and a warehouse of one town are one pile: the stop is either of them
+      const here = (s: Station | undefined) =>
+        !!s && (s === st || (!!st?.uploadPile && s.dock === st.dock));
       let next = ctx.chooseNext(this);
       if (
         next !== null &&
         st &&
-        next === st.id &&
-        (this.dropped || (this.loadedHere < 1 && !wasIdle))
+        here(ctx.builder.stationById(next)) &&
+        ((this.dropped && !takeUp) || (this.loadedHere < 1 && !wasIdle))
       ) {
         // nothing came aboard here, or what the train put down here is what makes the stop
         // worth picking: the pick is stale, look elsewhere for a minute
-        this.badTargets.set(st.id, ctx.now + 60);
+        for (const s of ctx.builder.stations) if (here(s)) this.badTargets.set(s.id, ctx.now + 60);
         next = ctx.chooseNext(this);
       }
       if (next !== null && next !== st?.id) {
@@ -3498,6 +3522,7 @@ export class Train {
         this.routeIndex = 0;
         this.atStation = st;
         this.loadedHere = 0;
+        if (takeUp) this.dropped = false;
         if (st.hasFreePlatform()) {
           st.occupants.add(this.id);
           this.setState('loading');

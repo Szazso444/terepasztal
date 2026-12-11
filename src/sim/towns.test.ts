@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { setGameMode } from './gameMode';
 import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
 import { rules, DEFAULT_RULES } from './rules';
 import { startWork } from './upgrade';
@@ -87,6 +88,36 @@ describe("a town's weekly figures", () => {
     home.work = startWork(2)!;
     // the residents stay while it is closed, and eat
     expect(w.towns.consumption(t).food).toBe(food);
+  });
+});
+
+describe('on Easy', () => {
+  afterEach(() => setGameMode('hard'));
+
+  it('founds a town with a House and no warehouse', () => {
+    const w = simWorld({ terrain: 'grass', size: 64, mode: 'easy' });
+    line(w, 2, 30, 40);
+    const hall = station(w, 'town', 20, 29);
+    w.towns.refresh();
+    const t = w.towns.byStation(hall.id)!;
+    expect(w.towns.founded(t)).toBe(false);
+    expect(freely(w, () => w.builder.spawnDecor(20, 25, 'townhouse', 0))).not.toBeNull();
+    w.houses.finishAll();
+    expect(w.towns.members(t).warehouses).toBe(0);
+    expect(w.towns.founded(t)).toBe(true);
+  });
+
+  it('wants the warehouse on Normal', () => {
+    const w = simWorld({ terrain: 'grass', size: 64, mode: 'normal' });
+    line(w, 2, 30, 40);
+    const hall = station(w, 'town', 20, 29);
+    freely(w, () => w.builder.spawnDecor(20, 25, 'townhouse', 0));
+    w.houses.finishAll();
+    w.towns.refresh();
+    const t = w.towns.byStation(hall.id)!;
+    expect(w.towns.founded(t)).toBe(false);
+    station(w, 'warehouse', 24, 29);
+    expect(w.towns.founded(t)).toBe(true);
   });
 });
 

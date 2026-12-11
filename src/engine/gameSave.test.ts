@@ -14,6 +14,7 @@ import { CHUNK_TILES, expandSave, ownsBorderChunk } from '../sim/expand';
 import { unbuildable } from '../sim/build';
 import { groundLevelFromJSON } from '../sim/underground';
 import { Commands } from '../sim/commands';
+import { Economy } from '../sim/economy';
 import { LandmarkRegistry } from '../sim/landmarks';
 import type { HistoryStep } from '../sim/history';
 import { INTENT_KEY, type Intent } from '../intent';
@@ -84,6 +85,7 @@ function standIn() {
   let current: SaveGame = base(0);
   Object.assign(host, {
     keepStoredSave: false,
+    economy: { bankrupt: false },
     autosavePause: pause,
     brokenNumberWarning: new BrokenNumberWarning(),
     storageRefusalWarning: new StorageRefusalWarning(),
@@ -352,6 +354,31 @@ describe('Game.save and Game.saveSlot', () => {
   });
 });
 
+describe('a bankrupt game', () => {
+  it('stores nothing, for a save the player asked for, an autosave and the one on leaving, and says nothing', () => {
+    const g = standIn();
+    (g.host.economy as { bankrupt: boolean }).bankrupt = true;
+    g.take(base(1));
+    expect(g.game.save(false)).toBe(false);
+    expect(g.game.save(true)).toBe(false);
+    expect(g.game.saveSlot('Line one')).toBe(false);
+    expect(g.toasts).toEqual([]);
+    expect(store.items.size).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('leaves the stored game as it was', () => {
+    const g = standIn();
+    g.take(base(1));
+    expect(g.game.save(true)).toBe(true);
+    const stored = store.items.get(SAVE_KEY);
+    (g.host.economy as { bankrupt: boolean }).bankrupt = true;
+    g.take(base(2));
+    expect(g.game.save(false)).toBe(false);
+    expect(store.items.get(SAVE_KEY)).toBe(stored);
+  });
+});
+
 // ------------------------------------------------------------------ reloads into a stored save
 
 describe('Game.loadSlot, Game.loadSave and Game.importSave', () => {
@@ -431,12 +458,8 @@ describe('Game.buyChunk', () => {
     const size = over.size ?? 160;
     const map = over.map ?? emptyMap(1, size, size);
     const regions = new RegionState(map, 0);
-    const economy = {
-      money: MONEY,
-      canAfford(price: number) {
-        return this.money >= price;
-      },
-    };
+    const economy = new Economy();
+    economy.money = MONEY;
     Object.assign(g.host, {
       regions,
       economy,
@@ -1623,6 +1646,46 @@ describe('stores through Game.snapshot and Game.applySave', () => {
     gameOn(w).startFresh(levelStart);
     expect(w.builder.depots(), 'no depot is added').toEqual([]);
     expect(goods(w, `town:${w.towns.byStation(hall.id)!.id}`)).toEqual(levelStock());
+  });
+
+  // While the mode has a global stock the start goods go into it, whatever a level has.
+  describe('on Normal', () => {
+    const normal = () => simWorld({ seed: SEED, size: SIZE, terrain: 'grass', mode: 'normal' });
+    const stock = (w: SimWorld) =>
+      Object.fromEntries([...w.stores.global.amounts].filter(([, n]) => n > 0));
+
+    it('a new game puts the start stock in the global stock', () => {
+      const w = normal();
+      gameOn(w).startFresh();
+      expect(w.builder.depots()[0], 'the start depot').toBeDefined();
+      expect(stock(w)).toEqual(levelStock());
+    });
+
+    it('a level with a warehouse and no depot starts with its stock in the global stock', () => {
+      const w = normal();
+      line(w, 26, 31, 36);
+      const house = station(w, 'warehouse', 30, 30);
+      gameOn(w).startFresh(levelStart);
+      expect(w.builder.depots(), 'no depot is added').toEqual([]);
+      expect(stock(w)).toEqual(levelStock());
+      expect(goods(w, `st:${house.id}`), 'the warehouse holds none').toEqual({});
+    });
+
+    it('a level with only a town starts with its stock in the global stock', () => {
+      const w = normal();
+      line(w, 26, 31, 36);
+      const hall = station(w, 'town', 30, 30);
+      gameOn(w).startFresh(levelStart);
+      expect(stock(w)).toEqual(levelStock());
+      expect(goods(w, `town:${w.towns.byStation(hall.id)!.id}`)).toEqual({});
+    });
+
+    it('a level with no stations is granted a depot and starts with its stock in the global stock', () => {
+      const w = normal();
+      gameOn(w).startFresh(levelStart);
+      expect(w.builder.depots()[0], 'the start depot').toBeDefined();
+      expect(stock(w)).toEqual(levelStock());
+    });
   });
 });
 

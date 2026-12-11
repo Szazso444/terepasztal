@@ -158,6 +158,21 @@ describe('why saving is off where it is', () => {
     );
   });
 
+  it('says the game is over where it went bankrupt, which no title or pause menu changes', () => {
+    for (const titleShown of [false, true])
+      for (const titleOverGame of [false, true]) {
+        const s = situation({ titleShown, titleOverGame, bankrupt: true });
+        expect(canSaveHere(s)).toBe(false);
+        expect(saveOffReason(s)).toBe(STR.savedGames.saveOffBankrupt);
+        // nothing of it is left to lose, so a load asks about no game in play
+        expect(loadEffect(s)).toBe('none');
+      }
+    // the editor still has its own reason
+    expect(saveOffReason(situation({ mode: 'editor', bankrupt: true }))).toBe(
+      STR.savedGames.saveOffEditor,
+    );
+  });
+
   it('says nothing where a game is being played: over it, or under a title opened over it', () => {
     expect(saveOffReason(situation())).toBeNull();
     expect(saveOffReason(situation({ titleShown: true, titleOverGame: true }))).toBeNull();

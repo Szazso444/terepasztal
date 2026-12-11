@@ -56,7 +56,7 @@ describe('the alert rows', () => {
   it('leaves the two event rows out: the sim has no events yet', () => {
     expect(ALERT_TYPES).not.toContain('evchoice');
     expect(ALERT_TYPES).not.toContain('evnone');
-    expect(ALERT_TYPES).toHaveLength(17);
+    expect(ALERT_TYPES).toHaveLength(18);
   });
 
   it('starts every alert on the alert icon and the map pin, and a critical pause says why', () => {
@@ -73,6 +73,11 @@ describe('the alert rows', () => {
     expect(on('ctfail')).toEqual(['icon', 'pin', 'toast']);
     expect(on('nofuel')).toEqual(['icon', 'pin', 'toast']);
     expect(on('stuck')).toEqual(['icon', 'pin', 'toast']);
+  });
+
+  it('starts low money on the icon, the pin and a toast, without a pause', () => {
+    expect(on('lowmoney')).toEqual(['icon', 'pin', 'toast']);
+    expect(ALERT_DEFS.lowmoney.severity).not.toBe('critical');
   });
 
   it('starts a slow train on the alert icon alone', () => {
@@ -350,6 +355,15 @@ describe('alert settings', () => {
     want.channels.jam.pin = false;
     want.group = false;
     expect(got).toEqual(want);
+  });
+
+  it('gives low money its default on settings saved before it had a row', () => {
+    const old = defaultAlertSettings();
+    const channels: Record<string, unknown> = { ...old.channels };
+    delete channels.lowmoney;
+    const got = alertSettingsFrom({ ...old, channels });
+    expect(got.channels.lowmoney).toEqual(defaultAlertSettings().channels.lowmoney);
+    expect(got).toEqual(old);
   });
 
   it('takes a default for what is not a boolean', () => {

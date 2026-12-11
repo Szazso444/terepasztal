@@ -56,6 +56,7 @@ function partsOf(world: SaveParts['world']): SaveParts {
     crafting: { recipes: [], stats: { unlocks: 0, crafts: 0, failures: 0 } },
     houses: { list: [], arrivals: [], visited: [] },
     supply: 'simple',
+    mode: 'normal',
     people: { rng: 7 },
     roads: [],
     underground: { dug: [], cuts: [], portals: [] },

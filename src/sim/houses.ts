@@ -9,6 +9,8 @@ import { STR } from '../strings';
 import { sfx } from '../engine/audio';
 import {
   advanceWork,
+  isSite,
+  startSite,
   startWork,
   workFromJSON,
   workProgress,
@@ -99,7 +101,20 @@ export class HouseRegistry {
   constructor(
     private readonly builder: Builder,
     private readonly towns: TownRegistry,
-  ) {}
+  ) {
+    builder.houseWorks = {
+      at: (x, y) => this.at(x, y)?.work,
+      set: (x, y, work) => this.setWork(x, y, work),
+    };
+  }
+
+  /** A house just placed goes up as a site: its work is the site, and nobody builds on until it is done. */
+  setWork(x: number, y: number, work: Work) {
+    const h = this.at(x, y);
+    if (!h) return;
+    h.work = work;
+    this.onChanged?.(h);
+  }
 
   private key(x: number, y: number) {
     return y * this.builder.map.w + x;
@@ -175,9 +190,10 @@ export class HouseRegistry {
     for (const h of this.houses.values()) n += h.residents;
     return n;
   }
-  /** The store of the town the house stands in, which feeds it. */
+  /** The store of the town the house stands in and what that draws on, which feed it. */
   store(h: House): ResourceStore | null {
-    return this.builder.stores.townStore(h.x, h.y);
+    const stores = this.builder.stores;
+    return stores.drawsFrom(stores.townStore(h.x, h.y));
   }
   /**
    * People only move in while their town's store has food and no famine. A house outside every town
@@ -216,7 +232,7 @@ export class HouseRegistry {
     if (this.builder.free) return { ok: true, cost };
     const locked = levelLocked(HOUSE_FIRST_AGE, h.level + 1, this.builder.economy.tier);
     if (locked) return { ok: false, cost, reason: locked };
-    return this.builder.affordable(cost, h.x, h.y);
+    return this.builder.siteCheck(cost, h.x, h.y);
   }
   /**
    * The player pays for a bigger house from the store the check named, and the work starts: the
@@ -229,7 +245,11 @@ export class HouseRegistry {
     if (!c.ok) return false;
     if (!this.builder.pay(c, h.x, h.y)) return false;
     sfx('station.upgrade');
-    const work = this.builder.free ? null : startWork(h.level + 1);
+    const work = c.site
+      ? startSite(h.level + 1, c.cost)
+      : this.builder.free
+        ? null
+        : startWork(h.level + 1);
     if (!work) {
       this.levelUp(h);
       return true;
@@ -240,8 +260,11 @@ export class HouseRegistry {
   }
   /** Advance every work under way by `gameDt` game seconds; a house whose work is done rises. */
   tickWorks(gameDt: number) {
-    for (const h of [...this.houses.values()])
-      if (h.work && advanceWork(h.work, gameDt)) this.levelUp(h);
+    for (const h of [...this.houses.values()]) {
+      if (!h.work) continue;
+      this.builder.supplySite(h.work, h.x, h.y, gameDt);
+      if (advanceWork(h.work, gameDt)) this.levelUp(h);
+    }
   }
   /** Every house being upgraded, with how far its work has come. */
   works(): WorkSite[] {
@@ -251,6 +274,12 @@ export class HouseRegistry {
     return out;
   }
   private levelUp(h: House) {
+    // a new house's site, which brings the level it has, only lets its own construction begin
+    if (h.work && h.work.to <= h.level) {
+      delete h.work;
+      this.onChanged?.(h);
+      return;
+    }
     h.level = Math.min(this.maxLevel, h.level + 1);
     h.full = 0;
     delete h.work;
@@ -349,6 +378,8 @@ export class HouseRegistry {
     const days = gdt / daySeconds();
     for (const h of this.houses.values()) {
       if (!this.finished(h)) {
+        // its own construction time starts when its site is done
+        if (h.work) continue;
         const before = this.stage(h);
         h.progress = Math.min(1, h.progress + days / cfg.constructionDays);
         if (this.finished(h)) {
@@ -415,8 +446,10 @@ export class HouseRegistry {
       h.residents = Math.max(0, Math.min(this.capacity(h), Math.round(hj.residents) || 0));
       h.grow = hj.grow ?? 0;
       h.full = hj.full ?? 0;
-      // only a finished house is ever upgraded
-      const work = this.finished(h) ? workFromJSON(hj.work, h.level, this.maxLevel) : null;
+      // only a finished house is upgraded, but a new one may still wait on its site
+      const saved = workFromJSON(hj.work, h.level, this.maxLevel);
+      const work =
+        saved && (this.finished(h) || (isSite(saved) && saved.to <= h.level)) ? saved : null;
       if (work) h.work = work;
       else delete h.work;
       this.onChanged?.(h);

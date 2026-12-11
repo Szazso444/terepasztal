@@ -702,6 +702,8 @@ const EN = {
     /** building: no store within the reach holds the cost; `missing` is the nearest one's shortfall */
     noStoreInReach: (range: number, missing: string) =>
       `No store within ${range} tiles holds ${missing}`,
+    /** building with a global stock: it lacks `missing` (`Builder.affordable`) */
+    noStock: (missing: string) => `Not enough in the global stock: ${missing}`,
     /** the build card: the store that pays for the work on the hovered tile (`Builder.payerAt`) */
     paidFrom: (label: string) => `Paid from ${label}`,
     replace: (what: string, net: string) => `Replace ${what}: net ${net}`,
@@ -1004,6 +1006,8 @@ const EN = {
     running: (level: number, hours: number) =>
       `Upgrading to level ${level} · ${Math.max(1, Math.ceil(hours))} h left`,
     closed: 'Closed while it is upgraded',
+    /** a construction site, in place of the hours: the units of material still to come */
+    site: (units: number) => `Under construction · ${Math.ceil(units)} units of material to come`,
     done: (name: string, level: number) => `${name} is now level ${level}`,
   },
   notice: {
@@ -1032,6 +1036,8 @@ const EN = {
     contractFailed: (n: string) => `Contract failed: ${n}`,
     contractDone: (n: string) => `Contract completed: ${n}`,
     contractAtRisk: (n: string) => `Contract running out of time: ${n}`,
+    /** money under `rules.lowMoneyWarn` */
+    lowMoney: 'Money is running low: at 0 the game is over',
     contractOffered: (n: string) => `New contract offered: ${n}`,
     arrived: (train: string, station: string) => `${train} arrived at ${station}`,
     contractNoTrain: (n: string) => `No train can work "${n}": wrong wagons, no rails or no range`,
@@ -1146,6 +1152,7 @@ const EN = {
       nofuel: 'Out of fuel or power',
       stuck: 'Train stuck',
       ctfail: 'Contract failed',
+      lowmoney: 'Money running low',
       noroute: 'No route',
       trackbroken: 'Track broken',
       full: 'Storage full',
@@ -1214,6 +1221,9 @@ const EN = {
         `Contract "${n}" failed. Accept only contracts your trains already pass through, and watch the deadline.`,
       capFull: (r: string, store: string) =>
         `${store} is full of ${r}. A Warehouse raises a town's cap and holds goods of its own; or sell on the Market.`,
+      // the global stock's room is its depots' (warehouses do not raise it)
+      capFullStock: (r: string, store: string) =>
+        `${store} is full of ${r}. Upgrade a Depot for more room; or sell on the Market.`,
       blocked: (n: string) =>
         `${n} is stuck behind another train. Add a passing loop with switches or a second track.`,
     },
@@ -1340,7 +1350,6 @@ const EN = {
     storeWeek: (store: string) => `${store}, this week`,
     townStore: (town: string) => `${town} town store`,
     ownStore: 'This store',
-    networkStore: 'Rail network store',
     nothingMoved: 'Nothing yet',
     production: 'Production in reach',
     perWeek: 'per week',
@@ -1354,6 +1363,8 @@ const EN = {
     inWeek: 'In',
     outWeek: 'Out',
     noCargo: 'No goods here yet.',
+    /** a depot on Easy and Normal keeps no goods: they go to the one stock */
+    inStock: 'Goods taken in here go to the global stock, which the top bar shows.',
     carriedTo: (place: string) => `Its workers carry what it makes to the store of ${place}.`,
     accepts: 'Takes',
     calling: 'Trains calling here',
@@ -1466,7 +1477,7 @@ const EN = {
       contract:
         'Dynamic: works contracts. Waits on its platform until a contract it can carry is accepted, is chosen for it ahead of busier trains, runs it origin to destination and returns to waiting. Refuels on its own.',
       freight:
-        'Dynamic: heads for the producer with the fullest, biggest pile within reach, then tops up at another producer while room is left, and takes the goods to the nearest store with room: a depot, a warehouse or a Townhouse. Never takes goods out of a store, and a producer in a town puts its goods into the town store itself. Re-plans at every stop and refuels on its own.',
+        'Dynamic: heads for the fullest, biggest pile within reach, then tops up at another producer while room is left, and takes the goods to a store with room: a depot, a warehouse or a Townhouse. Never takes goods out of a depot, and a producer in a town puts its goods into the town store itself. Re-plans at every stop and refuels on its own.',
       maintenance:
         'Dynamic: looks after the track. Goes to the most worn piece it can reach and repairs it, paid from the nearest store that holds the price. Needs no stop, only a gate to run out through.',
     } as Record<string, string>,
@@ -1646,6 +1657,9 @@ const EN = {
     cancelFine: (fine: string) => `Cancel (fine ${fine})`,
     cancelled: 'Cancelled',
     cancelledMsg: (n: string, fine: string) => `${n} cancelled: fined ${fine}`,
+    /** Cancel refused: the fine would take the last of the money. */
+    cancelNoMoney: (fine: string) =>
+      `Cannot cancel: the fine of ${fine} would take the last of your money`,
     cancelTitle: 'Cancel contract',
     confirmCancel: (n: string, fine: string) => `Cancel "${n}"? The fine is ${fine}.`,
     /** The no of that question: the contract stays. */
@@ -2090,6 +2104,7 @@ const EN = {
     load: 'Load',
     saveOff: 'No game is being played yet: Continue or start a new game, then save.',
     saveOffEditor: 'The level editor has no game to save: save the level from its own panel.',
+    saveOffBankrupt: 'The game is over, so nothing is saved: the last save stays as it is.',
     saveAsWell: 'Save as',
     nameField: 'Save name',
     nameHint:
@@ -2135,7 +2150,57 @@ const EN = {
     startHint: 'Start the new game',
     startAsks: 'Start the new game; it replaces the saved game, so it asks first',
     startAsksOver: 'Start the new game; it replaces the game in progress, so it asks first',
-    chain: 'Production chain',
+  },
+  /** The picker shown after New game's Start (src/ui/difficultyScreen.ts): three cards, no second confirmation */
+  difficulty: {
+    title: 'Choose a difficulty',
+    /** the pause menu's line: the difficulty this game is played on */
+    playing: (name: string) => `Difficulty: ${name}`,
+    subtitle: "This stays with your save. You can't change it later.",
+    recommended: 'Recommended',
+    buildFrom: 'Build from',
+    production: 'Production',
+    easy: {
+      name: 'Easy',
+      tagline: 'One shared stock',
+      lines: [
+        'Everything you produce goes straight into the shared stock.',
+        'There are no warehouses.',
+        'Made for creative building.',
+      ],
+      build: 'Shared stock',
+      chain: 'Simple chains',
+    },
+    normal: {
+      name: 'Normal',
+      tagline: 'Haul it to the depot',
+      lines: [
+        'Goods wait in warehouses and town stores until a train takes them to a depot.',
+        'Goods in a depot can be spent anywhere.',
+        'Towns draw what they lack from the shared stock.',
+      ],
+      build: 'Shared stock',
+      chain: 'Full chains',
+    },
+    hard: {
+      name: 'Hard',
+      tagline: 'Every store on its own',
+      lines: [
+        'There is no shared stock. Each store keeps its own goods.',
+        'Building sites get their material from a store within 24 tiles.',
+        'Towns must be supplied by train.',
+      ],
+      build: 'Stores within 24 tiles',
+      chain: 'Full chains',
+    },
+  },
+  /** The screen money reaching 0 ends the game with. */
+  bankrupt: {
+    title: 'Bankrupt',
+    lead: 'The money has run out, and the game is over.',
+    day: 'Day reached',
+    earned: 'Earned in all',
+    note: 'The last save is still kept: load it, or go back to the main menu.',
   },
   menu: {
     tagline: 'Rails, contracts and industry',
@@ -2147,7 +2212,7 @@ const EN = {
     /** The title screen's button that opens Settings on its Controls tab. */
     controls: 'Controls',
     controlsHint: 'The keys, in Settings',
-    newGameHint: 'A fresh map: a seed, the production chain',
+    newGameHint: 'A fresh map: a seed, then a difficulty',
     savedGamesHint: 'Load the autosave or a named save; delete named saves',
     levelsHint: 'Hand-made maps: play, edit, create or import one',
     /** The Continue button's tips: at boot, over a game in play, and with no save. */
@@ -2238,7 +2303,7 @@ const EN = {
     supplyModes: { simple: 'Simple', full: 'Full' } as Record<string, string>,
     supplyHint: {
       simple:
-        'Kiln, grinder and refinery make coal, iron and oil from stored goods; diesels burn oil; the stores on one rail network share their goods.',
+        'Kiln, grinder and refinery make coal, iron and oil from stored goods; diesels burn oil.',
       full: 'Collieries on hills, iron and copper mines, ironworks, oil derricks on seeps, a refinery making diesel, sand for grip and copper wire. Warehouses refuel only from what trains bring.',
     } as Record<string, string>,
   },
@@ -2477,7 +2542,7 @@ const EN = {
       transport: 'Dynamic: passengers between Stations.',
       contract: 'Dynamic: carries accepted contracts from origin to destination.',
       freight:
-        'Dynamic: fullest producer first, tops up at another producer while room is left. The goods go to the nearest store with room (depot, warehouse or Townhouse); nothing is taken out of a store. Re-plans at every stop and refuels on its own.',
+        'Dynamic: fullest pile first, tops up at another producer while room is left. The goods go to a store with room (depot, warehouse or Townhouse); nothing is taken out of a depot. Re-plans at every stop and refuels on its own.',
       maintenance:
         'Dynamic: looks after the track. Needs a maintenance wagon in the train; the train leaves this mode when the wagon is taken off.',
     } as Record<string, string>,
@@ -2494,8 +2559,15 @@ const EN = {
     emergencyHint:
       "Fills the tanks at double cost from the store in reach of the train: its town's, or the " +
       'nearest one within building reach. Its crew pays what it owes there.',
+    /** Easy and Normal: the same button, the global stock behind the store */
+    emergencyHintStock:
+      'Fills the tanks at double cost from the store that supplies the train, and from the global ' +
+      'stock for what that lacks. Its crew pays what it owes there.',
     emergencyDone: (s: string) => `Delivered by road: ${s}`,
     emergencyNone: 'Nothing to send in the store in reach',
+    /** Easy and Normal: the store and the stock together hold too little to fill every tank */
+    emergencyNoneStock:
+      'The store and the global stock together hold too little to fill every tank; nothing was sent',
     emergencyNoStore: 'No store in reach of the train to send from',
   },
   market: {
@@ -2510,15 +2582,21 @@ const EN = {
     nothingToBuy: 'Nothing to buy',
     nothingToSell: 'None in the store to sell',
     /** the market's head: the store it buys into and sells from (the selected one) */
-    store: (label: string) => `Trading at ${label}. Pick another store in Fleet or on the map.`,
+    store: (label: string) => `Trading at ${label}.`,
+    /** added to `store` on Hard only, where each store trades for itself */
+    pickStore: 'Pick another store in Fleet or on the map.',
     /** the store the standing deals settle with (`TradeDesk.storeKey`) */
     dealsAt: (label: string) => `Deals settle at ${label}`,
     trend: 'Trend',
     driftPct: (p: number) => `${p >= 0 ? '+' : ''}${p}%`,
     /** read through `driftHint`: the fuels of this game's chain, the band of `DRIFT_MAX` */
     driftHint: (goods: string, pct: number) =>
-      `Fuel prices (${goods}) wander up to ±${pct}% on a slow weekly walk.`,
+      `Fuel prices (${goods}) wander up to ±${pct}% on a slow weekly walk. Buying what ran out raises any good's price, and it slides back when the buying stops.`,
     hint: 'Prices are per unit. A store holds up to its cap of each good.',
+    autoBuy: 'Auto',
+    autoBuyHint:
+      'Auto-buy: when this good runs out it is bought at the market price, for works and trains alike, and the price climbs. Costly, and it can end in bankruptcy.',
+    autoBuyFood: "The population's food is always bought when it runs out.",
     deals: 'Standing deals',
     spot: 'Spot prices',
     noStore: 'There is no store yet. Build a depot, a warehouse or a townhouse.',
@@ -2551,6 +2629,10 @@ const EN = {
     shownStore: (name: string) => `The bar shows: ${name}`,
     producedDay: 'Received / last week',
     consumedDay: 'Spent / last week',
+    /** the tooltip of a good being bought because it ran out: what that costs a game minute */
+    buying: 'Being bought, money / game minute',
+    buyingHint:
+      'It ran out, so it is bought at the market price, and the price climbs. The cost is added up over the last game minute (60 s of game time, which passes faster at higher speeds).',
     /** the resource tooltip's links: what makes it, what uses it, where trains take it */
     madeBy: 'Made by',
     usedBy: 'Used by',
@@ -2676,12 +2758,15 @@ const EN = {
   },
   stores: {
     grid: 'Power grid',
+    global: 'Global stock',
     /** the eaters at a store went short for too long (`StoreRegistry.tickUpkeep`) */
     famine: (name: string) => `${name}: the crews are out of food: production halved`,
     /** a store in famine has food again, or nobody left to feed */
     fed: (name: string) => `${name}: food is back; crews are fed again`,
     /** a works with no store in reach (`StoreRegistry.worksStore`) */
     noStoreNear: (range: number) => `No store within ${range} tiles`,
+    /** a construction site short of material; `what` lists the goods and the units still to come */
+    siteWaits: (what: string) => `Waiting for material: ${what}`,
   },
   town: {
     title: 'Towns',
@@ -2695,8 +2780,12 @@ const EN = {
       `Not founded yet: needs ${[house ? 'a House' : '', wh ? 'a warehouse' : ''].filter(Boolean).join(' and ')} within 7 tiles`,
     /** the town store's fullest good against its cap per good */
     store: (fullest: number, cap: number) => `Store: up to ${fullest} of a good, cap ${cap} each`,
-    makes: 'Makes / week',
-    uses: 'Uses / week',
+    /** the town's weekly balance: a row per good under these three heads */
+    balance: 'Balance per week',
+    made: 'Makes',
+    used: 'Uses',
+    net: 'Net',
+    noBalance: 'Makes and uses nothing yet',
     /** power among what a town makes or uses, lowercase like the cargo names beside it */
     power: 'power',
     go: 'Go',

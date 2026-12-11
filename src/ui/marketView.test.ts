@@ -41,9 +41,10 @@ describe('a trade button', () => {
     expect(tradeOff('sell', { ...s, hasStore: false, have: 0 })).toBe('noStore');
   });
 
-  it('is off to buy below the price of one unit, and on at it', () => {
+  it('is off to buy up to the price of one unit (a spend leaves some money), and on above it', () => {
     expect(tradeOff('buy', { ...s, money: 31.99 })).toBe('noMoney');
-    expect(tradeOff('buy', { ...s, money: 32 })).toBeNull();
+    expect(tradeOff('buy', { ...s, money: 32 })).toBe('noMoney');
+    expect(tradeOff('buy', { ...s, money: 32.01 })).toBeNull();
   });
 
   it('is off to sell with less than one unit in the store', () => {

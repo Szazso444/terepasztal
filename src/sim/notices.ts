@@ -79,6 +79,8 @@ export class Notices {
     stuck?: { id: number; since: number }[];
     /** the contract board and the game time */
     contracts?: { board: Pick<ContractBoard, 'active' | 'offers' | 'remaining'>; now: number };
+    /** the funds: under `rules.lowMoneyWarn` they raise a warning */
+    money?: number;
   }) {
     const now = performance.now() / 1000;
     this.transient = this.transient.filter((t) => (t.expires ?? 0) > now);
@@ -194,7 +196,7 @@ export class Notices {
         });
       } else if (b.reason === 'full') {
         const store = src.builder.stores.worksStore(b);
-        if (store) worksFull.add(src.builder.stores.networkPool(store).key);
+        if (store) worksFull.add(store.key);
         out.push({
           key: `b${b.x},${b.y}:full`,
           kind: 'info',
@@ -204,11 +206,11 @@ export class Notices {
         });
       }
     }
-    // a place that keeps goods, full of one or more of them; in Simple mode a whole rail network.
+    // a place that keeps goods (the global stock too), full of one or more of them.
     // A works saying so has already told of that place
     const stores = src.builder.stores;
     const fullGoods = new Set<string>();
-    for (const pool of stores.choices()) {
+    for (const pool of stores.places()) {
       const full = RESOURCE_IDS.filter((id) => {
         if (id === 'power' || pool.cap(id) <= 0) return false;
         const good = `${pool.key}|${id}`;
@@ -222,7 +224,11 @@ export class Notices {
           kind: 'warn',
           type: 'full',
           text: STR.notice.storeFull(stores.label(pool), full.map(cargoName).join(', ')),
-          target: { kind: 'tile', x: pool.anchor.x, y: pool.anchor.y },
+          // the global stock stands nowhere
+          target:
+            pool.key === stores.global.key
+              ? null
+              : { kind: 'tile', x: pool.anchor.x, y: pool.anchor.y },
         });
     }
     this.fullGoods = fullGoods;
@@ -251,6 +257,14 @@ export class Notices {
           target: destOf(c.destId),
         });
     }
+    if (src.money !== undefined && src.money < rules.lowMoneyWarn)
+      out.push({
+        key: 'lowMoney',
+        kind: 'bad',
+        type: 'lowmoney',
+        text: STR.notice.lowMoney,
+        target: null,
+      });
     const order = { bad: 0, warn: 1, info: 2 };
     out.sort((a, b) => order[a.kind] - order[b.kind]);
     const key = out.map((n) => n.key + n.kind).join('|');

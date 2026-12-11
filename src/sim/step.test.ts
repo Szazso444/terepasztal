@@ -150,7 +150,6 @@ describe('SimStep: famine', () => {
   });
 
   it('one town starves while the other is fed', () => {
-    // Full mode: in Simple mode two towns on one line are one store
     const w = simWorld({ terrain: 'grass', size: 96, supply: 'full' });
     line(w, 2, 30, 90);
     const hallA = station(w, 'town', 20, 29);
@@ -1605,13 +1604,12 @@ describe('SimStep: the stores record what they receive and spend', () => {
     const depot = depotWith(w, { food: 500 }, { x: 8, y: 20 });
     station(w, 'quarry', 12, 19);
     w.stores.beginFlowHistory();
-    const pool = w.stores.poolOf(depot);
-    expect(pool.weeklyFlow('food')).toEqual({ produced: 0, consumed: 0 });
+    expect(depot.weeklyFlow('food')).toEqual({ produced: 0, consumed: 0 });
     run(w, new SimStep(w), context(w, false), 120);
     const ate = 500 - depot.get('food');
     expect(ate).toBeGreaterThan(0);
-    expect(pool.weeklyFlow('food').consumed).toBeCloseTo(ate, 9);
-    expect(pool.weeklyFlow('food').produced).toBe(0);
+    expect(depot.weeklyFlow('food').consumed).toBeCloseTo(ate, 9);
+    expect(depot.weeklyFlow('food').produced).toBe(0);
   });
 });
 

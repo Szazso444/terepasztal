@@ -1,11 +1,38 @@
 import { el, btn } from './dom';
 import { STR } from '../strings';
 import type { Notice } from '../sim/notices';
+import { hasGlobalStock } from '../sim/gameMode';
+import { RESOURCE_IDS, type ResourceStore, type StoreRegistry } from '../sim/stores';
 
 export interface Tip {
   key: string;
   text: string;
   kind: 'bad' | 'warn' | 'info';
+}
+
+/**
+ * A tip for each store that is full of a good (the first it is full of): the store the player looks
+ * at, or, while the mode has a global stock, that stock and every town store and warehouse, as a
+ * full one stops the production feeding it and the player must hear of it.
+ */
+export function fullStoreTips(stores: StoreRegistry): Tip[] {
+  const shown: (ResourceStore | null)[] = hasGlobalStock() ? stores.places() : [stores.selected];
+  const tips: Tip[] = [];
+  for (const store of shown) {
+    if (!store) continue;
+    const id = RESOURCE_IDS.find(
+      (r) => r !== 'power' && store.cap(r) > 0 && store.get(r) >= store.cap(r) - 1e-6,
+    );
+    if (id)
+      tips.push({
+        key: `cap:${store.key}:${id}`,
+        kind: 'info',
+        text: (store.key === stores.global.key
+          ? STR.advisor.tips.capFullStock
+          : STR.advisor.tips.capFull)(id, stores.label(store)),
+      });
+  }
+  return tips;
 }
 
 /** Top-right helper: turns blockers and idle opportunities into plain instructions. */

@@ -723,7 +723,9 @@ describe('a maintenance train at work', () => {
   });
 
   it('pays its crew at the nearest store on finishing a job, however far', () => {
-    const { w, store, stops } = workLine();
+    const { w, stops } = workLine();
+    // the store nearest the piece: stores along a line share nothing
+    const store = w.stores.nearest(80, 30, Infinity)[0];
     store.add('food', 100);
     const food = store.get('food');
     wearDown(w, 80, 0.2);

@@ -17,10 +17,15 @@ export class Economy {
   /** the high-speed rail quest is done: the fast track may be built */
   hsUnlocked = false;
   onAgeUp: ((tier: number) => void) | null = null;
+  /** Money has reached 0 in a charge: the game is over. Fires once, and only from `charge`. */
+  onBankrupt: (() => void) | null = null;
+  /** `onBankrupt` has fired. Not saved: a game that loads at 0 money goes on. */
+  bankrupt = false;
   onMessage: ((msg: string, kind: 'info' | 'warn' | 'good') => void) | null = null;
 
+  /** Strictly more than `v`: a spend never takes the last of the money, so no click ends the game. */
   canAfford(v: number) {
-    return this.money >= v;
+    return this.money > v;
   }
   spend(v: number): boolean {
     if (!this.canAfford(v)) {
@@ -29,6 +34,17 @@ export class Economy {
     }
     this.money -= v;
     return true;
+  }
+  /**
+   * Take money with no check: what is bought because it ran out, and a fine, are paid for, below
+   * zero too. A charge that leaves 0 or less is bankruptcy.
+   */
+  charge(v: number) {
+    this.money -= v;
+    if (v > 0 && this.money <= 0 && !this.bankrupt) {
+      this.bankrupt = true;
+      this.onBankrupt?.();
+    }
   }
   earn(v: number) {
     this.money += v;

@@ -137,9 +137,10 @@ export interface StepHooks {
 
 /**
  * Who eats at which store this step: the residents of every house at its town's store, the crews
- * of stations, works and services at the store that supplies their tile. A house outside every
- * town and a crew with no store in reach eat nothing (and never starve). Train crews are not
- * counted here: they owe their food and pay it at the next store they fill up at (`Train.owed`).
+ * of stations, works and services at the store that supplies their tile, each with what that store
+ * draws on (`StoreRegistry.drawsFrom`). A house outside every town and a crew with no store in
+ * reach eat nothing (and never starve). Train crews are not counted here: they owe their food and
+ * pay it at the next store they fill up at (`Train.owed`).
  */
 export function eaters(houses: HouseRegistry, builder: Builder): Map<ResourceStore, number> {
   const out = new Map<ResourceStore, number>();
@@ -147,8 +148,9 @@ export function eaters(houses: HouseRegistry, builder: Builder): Map<ResourceSto
     if (at && n > 0) out.set(at, (out.get(at) ?? 0) + n);
   };
   const stores = builder.stores;
-  for (const h of houses.houses.values()) eat(stores.townStore(h.x, h.y), h.residents);
-  for (const c of builder.crewSites()) eat(stores.supplierFor(c.x, c.y), c.crew);
+  for (const h of houses.houses.values())
+    eat(stores.drawsFrom(stores.townStore(h.x, h.y)), h.residents);
+  for (const c of builder.crewSites()) eat(stores.drawsFrom(stores.supplierFor(c.x, c.y)), c.crew);
   return out;
 }
 
@@ -226,8 +228,6 @@ export class SimStep {
   run(gdt: number, ctx: StepContext): void {
     const { clock, houses, builder, fleet, people, weather, contracts, trade, economy } = this.d;
     const play = ctx.mode === 'play';
-    // the stores follow the rails and the supply mode, so every dock this step is the current one
-    builder.stores.follow();
     // upgrades follow game time: the works under way advance first, so the rest of the step sees
     // which buildings are closed and which have just opened at their new level
     builder.tickWorks(gdt);
@@ -255,7 +255,8 @@ export class SimStep {
     // a station makes less while the crews at the store that supplies it starve
     for (const s of builder.stations) {
       if (s.def.id === 'station') s.passengerPopulation = catchment(houses.houses.values(), s);
-      const made = gdt * (stores.supplierFor(s.x, s.y)?.famine ? FAMINE_PRODUCTION_MUL : 1);
+      const famine = stores.drawsFrom(stores.supplierFor(s.x, s.y))?.famine;
+      const made = gdt * (famine ? FAMINE_PRODUCTION_MUL : 1);
       const out = this.hooks.stationOutputMul;
       s.tick(out ? made * out(s) : made);
     }
