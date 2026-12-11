@@ -350,7 +350,7 @@ Two sets, both generated, nothing hand-drawn per item, and no new runtime depend
   do not scale to cards, so inline SVG is the cheaper route for the DOM. A snowflake icon exists as
   an icon even though there is no snow weather.
 - **Banners**: one per event and situation id, drawn at run time on a small canvas or as an SVG
-  scene by `src/ui/eventBanner.ts` (new): a sky gradient by season, a ground line, and two or three
+  scene by `src/art/eventBanners.ts` (new, Art; it returns an SVG string and UI/UX only mounts it): a sky gradient by season, a ground line, and two or three
   simple shapes chosen by the id (drift mounds, a bridge with water, a gate with a sign). A banner
   is an _override point_: if `public/assets/events/<id>.webp` exists, it is used instead, loaded
   like a group file; Codex paints those later and nothing else changes. A missing file is not an
@@ -635,16 +635,16 @@ and last.
 | 6   | UI/UX        | strings (English and Hungarian), `src/ui/eventIcons.ts`, `effectTone` and the outcome lines in `src/ui/eventView.ts`                                                                                                           | 1          |
 | 7   | UI/UX        | the pop-up rework: banner slot, cards, number keys, no X, for events and situations (`src/ui/eventPopup.ts`)                                                                                                                   | 6          |
 | 8   | UI/UX        | the situation window, the alert bar chip, the Notifications line, icon toasts (`src/ui/situationWindow.ts`, `alertBar.ts`, `toast.ts`)                                                                                         | 6, 7       |
-| 9   | Art          | `src/ui/eventBanner.ts` generated banners per id, and the `public/assets/events/<id>.webp` override path (Codex paints later)                                                                                                  | 6          |
+| 9   | Art          | `src/art/eventBanners.ts` generated banners per id (an SVG string UI/UX mounts), and the `public/assets/events/<id>.webp` override path (Codex paints later)                                                                   | 6          |
 | 10  | Engine       | `src/engine/eventDesk.ts` generalised to a queue of pending items; wiring in `src/game.ts`: build the system and its RNG, step hook, save part, the window, "Go there", pause and restore                                      | 5, 7, 8    |
 | 11  | Verification | `src/sim/situations.test.ts`, the table checks, `eventDesk`, `eventView` and save tests; the weather overlay test                                                                                                              | 1 to 5     |
 
 Parts 1, 4 and 6 start at once; 2 and 3 follow 1, and 7 to 9 follow 6. The seam in `src/game.ts`
 (part 10) comes last, after the owner modules are on `develop` with the old behaviour untouched, as
-the splitting rule asks: nothing the player sees changes until the system is wired. Part 7 changes
-the quick events' pop-up too (no X); it is the one visible change before part 10, and Engine's
+the splitting rule asks: nothing the player sees changes until the system is wired. Part 7 reworks
+the quick events' pop-up too (the X is already gone with #820); it is the one visible change before part 10, and Engine's
 `EventDesk` already copes with a pop-up that cannot be closed by hand. The banners (part 9) carry
-the `ownership.json` question below, since `src/ui/eventBanner.ts` is UI/UX's path.
+no ownership change: the drawing is Art's in `src/art`, the mounting UI/UX's.
 
 ## 11. Open questions for the author
 
