@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="hu"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Események: ablak és helyzetek</title>
+<meta name="claude:search" content="Látványterv a Terepasztal vasútjáték eseményablakáról magyarul: a mostani ablak, a javított változat, ahol minden választás alatt ott a következménye, az eredményt kiíró értesítés, és egy Stellaris-szerű, több napig futó helyzet panelje haladásjelzővel és megközelítésekkel. Sötétzöld, borostyán játékfelület.">
+<style>
+/* VOICE: a dispatcher's mock-up sheet, calm; the game's own panels drawn as they would ship.
+   IDEA: the page behaves like a design board pinned beside the game: before, after, and the next step.
+   PICTURE: the pop-up and the situation panel themselves, drawn in the game's dark green and amber.
+   COLOUR and TYPE: game panel #1a251d, amber #e8aa48, Verdana in the panels; the page in Inter on paper.
+   LAYOUT: one column; each mock sits in a dark field reaching the column's edges, notes beside or under. */
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f4,#141815);--ink:light-dark(#1d2420,#e6ebe6);--muted:light-dark(#5d6963,#9aa69f);--line:light-dark(#d9ded8,#2e3731);--ask:light-dark(#a35a00,#f0b35c);--ask-soft:light-dark(#fbefdc,#3a2c14);
+--g0:#121a14;--g1:#1a251d;--g2:#24332a;--g3:#3a4d40;--amber:#e8aa48;--amber-hi:#f6d08a;--txt:#e9e4d2;--dim:#a9ae9c;--bad:#ff8a7a;--good:#9ad39a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+main{max-width:52rem;margin:0 auto;padding:28px max(16px,4vw) 64px;display:flex;flex-direction:column;gap:34px}
+h1{font:600 clamp(28px,4.4vw,40px)/1.08 "Space Grotesk","Segoe UI",sans-serif;margin:0;text-wrap:balance}
+h2{font:600 1.25rem/1.25 "Space Grotesk","Segoe UI",sans-serif;margin:0 0 10px}
+p{margin:0}.lead{color:var(--muted);margin-top:8px}
+.stage{background:radial-gradient(120% 90% at 30% 20%,#33452f,#1b2618 70%);border-radius:6px;padding:clamp(18px,4vw,40px);display:grid;place-items:center;gap:16px}
+.note{color:var(--muted);font-size:.95rem;margin-top:10px}
+.note b{color:var(--ink)}
+.shot{width:100%;border-radius:6px;border:1px solid var(--line);display:block}
+/* the game's panels */
+.win{width:min(100%,430px);background:var(--g1);border:1px solid var(--g3);box-shadow:0 10px 30px #0008;font:13px/1.45 Verdana,Tahoma,sans-serif;color:var(--txt)}
+.win .hd{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--g3);background:var(--g2)}
+.win .hd b{font:bold 14px Georgia,serif;letter-spacing:.06em;color:var(--amber);text-transform:uppercase;flex:1}
+.win .bd{padding:12px 14px 4px}
+.win .bd p+p{margin-top:6px}
+.paused{font-size:11px;color:var(--dim)}
+.ch{display:flex;flex-direction:column;gap:8px;padding:10px 14px 14px}
+.c{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 10px;background:var(--g2);border:1px solid var(--g3);text-align:left;color:var(--txt);font:inherit;cursor:pointer}
+.c:hover,.c:focus-visible{border-color:var(--amber);outline:none}
+.c .l{font-weight:bold}.c .o{grid-column:1;font-size:11.5px;color:var(--dim)}
+.c .k{grid-row:1/3;grid-column:2;font-size:11px;color:var(--dim);border:1px solid var(--g3);padding:1px 6px}
+.c.pri{border-color:var(--amber-lo,#9c6a22)}.c.pri .l{color:var(--amber-hi)}
+.c.off{opacity:.5;cursor:not-allowed}
+.up{color:var(--good)}.dn{color:var(--bad)}
+.toast{width:min(100%,430px);background:var(--g1);border-left:3px solid var(--amber);padding:9px 14px;font:13px/1.4 Verdana,Tahoma,sans-serif;color:var(--txt);box-shadow:0 6px 18px #0007}
+.toast small{display:block;color:var(--dim);font-size:11.5px}
+.bar{height:12px;background:var(--g0);border:1px solid var(--g3);position:relative;margin:6px 0 2px}
+.bar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#9c6a22,var(--amber));transition:width .6s}
+.bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--txt);text-decoration:none}
+.ticks{display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.pill{font-size:11px;color:var(--dim);border:1px solid var(--g3);padding:1px 7px}
+.go{background:var(--amber);color:#1a1205;border:0;font:bold 12px Verdana,sans-serif;padding:6px 10px;cursor:pointer}
+.ap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0 14px 14px}
+.ap button{background:var(--g2);border:1px solid var(--g3);color:var(--txt);font:12px/1.35 Verdana,sans-serif;padding:8px 6px;cursor:pointer;text-align:left}
+.ap button[aria-pressed=true]{border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}
+.ap small{display:block;color:var(--dim);font-size:10.5px;margin-top:2px}
+.chain{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font:12px Verdana,sans-serif;color:var(--txt)}
+.chain span{background:var(--g2);border:1px solid var(--g3);padding:4px 8px}.chain em{color:var(--amber);font-style:normal}
+.ask{background:var(--ask-soft);border-left:3px solid var(--ask);padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.ask+.ask{margin-top:10px}.ask .pick{color:var(--muted);font-size:.93rem}
+table{border-collapse:collapse;width:100%;font-size:.95rem}td,th{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}th{font-weight:600}
+@media(max-width:600px){.ap{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style></head><body><main>
+
+<header>
+  <h1>Események: javított ablak és Stellaris-szerű helyzetek</h1>
+  <p class="lead">Látványterv a #820-hoz, és arra, amit ma kértél: a helyzetek több napig tartanak, megközelítést választasz hozzájuk, és ha elbuknak, nem kerülnek pénzbe. Kattintható, de csak terv, a játékban még nincs benne.</p>
+</header>
+
+<section>
+  <h2>Most (a december 11-i képi ellenőrzésből)</h2>
+  <img class="shot" src="esemeny.png" alt="A mostani Sürgős rendelés ablak: a szöveg a bal kerethez tapad, két gomb, X a sarokban.">
+  <p class="note">A szöveg a bal kerethez tapad. A következményt csak a gomb súgója mutatja. Az X bezárja az ablakot, de az rögtön újra felugrik.</p>
+</section>
+
+<section>
+  <h2>1. Javított ablak (#820)</h2>
+  <div class="stage">
+    <div class="win" role="dialog" aria-label="Sürgős megrendelés">
+      <div class="hd"><b>Sürgős megrendelés</b><span class="paused">⏸ a játék áll</span></div>
+      <div class="bd"><p>Egy ügyfél előbb kérné a szállítmányt, és hajlandó fizetni érte.</p></div>
+      <div class="ch">
+        <button class="c pri" data-t="Sürgős megrendelés: Siettetés" data-o="Határidő −1 nap, a szerződés díja +35%"><span class="l">Siettetés</span><span class="o">Határidő <span class="dn">−1 nap</span>, a szerződés díja <span class="up">+35%</span></span><span class="k">1</span></button>
+        <button class="c" data-t="Sürgős megrendelés: Szokásos feltételek" data-o="Nem változik semmi"><span class="l">Szokásos feltételek</span><span class="o">Nem változik semmi</span><span class="k">2</span></button>
+      </div>
+    </div>
+    <div class="toast" id="toast" aria-live="polite">Sürgős megrendelés: Siettetés<small>Határidő −1 nap, a szerződés díja +35%</small></div>
+  </div>
+  <p class="note"><b>Mi változik:</b> a szövegnek van margója. Minden választás alatt ott a következménye, nem kell fölé vinni az egeret. Az 1–2 gombbal is lehet választani. X nincs, választani kell, ahogy a Stellarisban. A választás után az értesítés az eredményt is kiírja (kattints egy választásra fent).</p>
+</section>
+
+<section>
+  <h2>2. Helyzet, Stellaris-módra (új)</h2>
+  <div class="stage">
+    <div class="win" aria-label="Hóakadály a Bükki vonalon">
+      <div class="hd"><b>Hóakadály a vonalon</b><span class="pill">2/3. szakasz</span></div>
+      <div class="bd">
+        <p>A hó elzárta a Bükki vonal egy szakaszát. A vonatok lassan haladnak át rajta.</p>
+        <div class="bar" aria-label="Haladás"><i id="fill" style="width:42%"></i><u style="left:100%"></u></div>
+        <div class="ticks"><span>0</span><span id="rate">+6 naponta · kb. 10 nap</span><span>100: megoldva</span></div>
+        <div class="row" style="margin:10px 0 12px"><span class="pill">Ha elbukik (−20 alatt): a szakasz 2 napig zárva, pénzbe nem kerül</span><button class="go">Odamegyek ▸</button></div>
+      </div>
+      <div class="ap" id="ap">
+        <button data-r="3" data-d="kb. 20 nap">Kivárjuk<small>ingyenes, lassú</small></button>
+        <button data-r="6" data-d="kb. 10 nap" aria-pressed="true">Hóeke a vonaton<small>a vonatok 0,8× lassabbak</small></button>
+        <button data-r="12" data-d="kb. 5 nap">Kézi lapátolás<small>200 fa és 1 nap állás</small></button>
+      </div>
+    </div>
+    <div class="chain" aria-label="Lánc"><span>Havas nap</span><em>→</em><span>Hóakadály a vonalon</span><em>→</em><span>Tavaszi olvadás: árvíz a hídnál</span></div>
+  </div>
+  <p class="note"><b>Hogyan működik:</b> a helyzet nem egy kattintás, hanem napokig fut. A haladásjelző a választott megközelítés szerint lép előre vagy hátra, a megközelítés bármikor váltható. Minden szakasznál újra felugrik egy kis választás. Az „Odamegyek” gomb a helyszínre visz. Megoldva jutalmat ad, elbukva csak átmeneti hátrányt, pénzt sosem (minden nehézségen). Egy helyzet hozhatja a következőt, ez a lánc. Az időjárás is indíthat helyzetet, és helyzet is hozhat időjárást.</p>
+</section>
+
+<section>
+  <h2>A válaszaid, ahogy értettem</h2>
+  <table>
+    <tr><th>Kérdés</th><th>Válaszod</th><th>Mit csinálok</th></tr>
+    <tr><td>1. Kerülhet pénzbe?</td><td>Ha elbukod, ne, egyik nehézségen sem</td><td>Elbukni sosem kerül pénzbe. Egy megközelítés kerülhet anyagba vagy időbe, de csak ha te választod.</td></tr>
+    <tr><td>2. „Hírnév később” jutalom</td><td>Nem tudod, mi ez</td><td>Kimarad. A hírnév már nincs a játékban, a jutalom látható és azonnali.</td></tr>
+    <tr><td>3. Megállítsa a játékot?</td><td>Igen</td><td>Az új esemény és az új szakasz is megállítja a játékot. A futó helyzet nem.</td></tr>
+    <tr><td>4. Milyen gyakran?</td><td>Attól függ</td><td>Helyzetenként más: a ritka nagyokból kevesebb jön, a kicsikből több. A Hangolásban állítható marad.</td></tr>
+    <tr><td>5. Láncolt események?</td><td>Lehetnek</td><td>Igen: egy helyzet vége hozhatja a következőt (fent: hó, akadály, olvadás).</td></tr>
+    <tr><td>6. Időjárást állító esemény?</td><td>Lehet</td><td>Igen: az időjárás indíthat helyzetet, és egy helyzet is hozhat esőt vagy ködöt.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Kérdések hozzád</h2>
+  <div class="ask"><strong>Maradjanak a mostani egylépéses események is a helyzetek mellett?</strong><p class="pick">Addig: igen. A tíz meglévő gyors esemény marad, és mellé jön néhány helyzet. Ha minden helyzet legyen, egy szám az átállás.</p></div>
+  <div class="ask"><strong>Hány helyzettel induljunk?</strong><p class="pick">Addig: hárommal. Hóakadály (lánccal), árvíz a hídnál, és sztrájk a pályaudvaron. Egy hónál hosszabb helyzet nincs.</p></div>
+</section>
+</main>
+<script>
+{
+  const toast=document.getElementById('toast');
+  for(const b of document.querySelectorAll('.c')) b.addEventListener('click',()=>{
+    toast.firstChild.textContent=b.dataset.t;toast.querySelector('small').textContent=b.dataset.o;
+    toast.animate?.([{opacity:.2},{opacity:1}],{duration:300});
+  });
+  const fill=document.getElementById('fill'),rate=document.getElementById('rate');
+  for(const b of document.querySelectorAll('#ap button')) b.addEventListener('click',()=>{
+    for(const o of document.querySelectorAll('#ap button')) o.setAttribute('aria-pressed',o===b);
+    rate.textContent='+'+b.dataset.r+' naponta · '+b.dataset.d;
+    fill.style.width=Math.min(100,30+Number(b.dataset.r)*2)+'%';
+  });
+}
+</script>
+</body></html>

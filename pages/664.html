@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="hu"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hídköteg: mit hoz</title>
+<meta name="claude:search" content="Magyarázó oldal a Terepasztal vasútjáték hídjait építő tizenhárom összefüggő pull requestről: mit kap a játékos, ha mind bekerül (húzással lerakott híd, emelés kattintással, leengedés jobb klikkel, viadukt, keskeny nyomtávú híd), öt csoportban, képekkel és a befésülés sorrendjével.">
+<style>
+/* VOICE: a plain field guide for the author, who does not read diffs.
+   IDEA: a builder's sheet for one bridge: what you do, what you see, then the parts list.
+   PICTURE: game renders of the stone bridge as built, raised and lowered, and a viaduct with trains.
+   COLOUR and TYPE: stone #e9dcc4 and river blue #1f5f78 from the renders; Space Grotesk titles, Inter text.
+   LAYOUT: one column; a three-step strip of pictures first, then five groups as numbered rows. */
+:root{color-scheme:light dark;--bg:light-dark(#f7f4ee,#14181a);--ink:light-dark(#1f2326,#e8e6e1);--muted:light-dark(#5f6468,#a2a7ab);--line:light-dark(#ddd6ca,#2f3539);--river:light-dark(#1f5f78,#7cc3dd);--stone:light-dark(#efe5d2,#262b2e);--ask:light-dark(#a35a00,#f0b35c);--ask-soft:light-dark(#fbefdc,#3a2c14);--ok:light-dark(#1f6f4a,#6fcf9a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+main{max-width:54rem;margin:0 auto;padding:28px max(16px,4vw) 64px;display:flex;flex-direction:column;gap:34px}
+h1{font:600 clamp(28px,4.4vw,42px)/1.08 "Space Grotesk","Segoe UI",sans-serif;margin:0;text-wrap:balance}
+h2{font:600 1.25rem/1.25 "Space Grotesk","Segoe UI",sans-serif;margin:0 0 12px}
+p{margin:0}.lead{color:var(--muted);margin-top:8px;max-width:42rem}
+.strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+figure{margin:0;display:flex;flex-direction:column;gap:5px}
+figure img{width:100%;aspect-ratio:1.44;object-fit:cover;border-radius:5px;border:1px solid var(--line);display:block}
+figcaption{font-size:.9rem;color:var(--muted)}
+figcaption b{color:var(--ink)}
+.wide img{aspect-ratio:auto}
+.grp{display:grid;grid-template-columns:3.2rem minmax(0,1fr);gap:4px 14px;padding:16px 0;border-top:1px solid var(--line)}
+.grp .n{font:600 1.9rem/1 "Space Grotesk",sans-serif;color:var(--river)}
+.grp h3{font:600 1.08rem/1.3 "Space Grotesk",sans-serif;margin:0}
+.grp p{grid-column:2;color:var(--ink)}
+.prs{grid-column:2;font-size:.9rem;color:var(--muted)}
+.prs a{color:var(--river);white-space:nowrap}
+.tag{display:inline-block;font-size:.78rem;padding:0 7px;border-radius:9px;background:var(--stone);color:var(--muted);margin-left:6px;vertical-align:2px}
+.ok{color:var(--ok)}
+ol.order{margin:0;padding-left:1.3rem;display:flex;flex-direction:column;gap:4px}
+.ask{background:var(--ask-soft);border-left:3px solid var(--ask);padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.ask+.ask{margin-top:10px}.ask .pick{color:var(--muted);font-size:.93rem}
+@media(max-width:600px){.strip{grid-template-columns:1fr}}
+</style></head><body><main>
+
+<header>
+  <h1>Hídköteg: mit kapsz, ha mind bekerül</h1>
+  <p class="lead">Tizenhárom kis PR egymásra épülve (#664–#681). Együtt egyetlen dolgot adnak: a játékos maga építhet hidat, megemelheti, hogy alatta elférjen egy másik vonal vagy hajó, és vissza is engedheti. Az alja (#661–#663, a rajzolás) már bent van.</p>
+</header>
+
+<section>
+  <h2>Egy híd élete a játékban</h2>
+  <div class="strip">
+    <figure><img src="b0.webp" alt="Alacsony kőhíd a folyón, a sín a víz fölött a part szintjén."><figcaption><b>1. Lerakod.</b> Húzással, mint a sínt: a vízen átér, egyben fizeted.</figcaption></figure>
+    <figure><img src="b1.webp" alt="Ugyanaz a kőhíd megemelve, három ívvel a víz fölött."><figcaption><b>2. Megemeled.</b> Kattintás a hídra: egy szinttel feljebb, ívekkel. Ára van.</figcaption></figure>
+    <figure><img src="b3.webp" alt="A kőhíd közepe leengedve, a széle még magasan."><figcaption><b>3. Leengeded.</b> Jobb klikk: egy szinttel lejjebb, ingyen, visszavonható.</figcaption></figure>
+  </div>
+  <figure class="wide" style="margin-top:12px"><img src="via.webp" alt="Hosszú kő viadukt két vágánnyal, alatta a földön is fut vonat, fák a lábai között."><figcaption><b>Viadukt.</b> Szárazföldön a megemelt kőhíd viadukt: alatta a régi vonal tovább jár.</figcaption></figure>
+</section>
+
+<section>
+  <h2>A tizenhárom PR öt csoportban</h2>
+
+  <div class="grp"><span class="n">1</span><h3>Bekötés: a játék átadja a rajznak, amit a híd tud <span class="tag">semmi új gomb</span></h3>
+    <p>A mentett hídmagasság eljut a sínhez és a rajzhoz. A megemelt vízen a híd a víz szintjén áll. A keskeny nyomtáv is látszik a hídon. Enélkül a megemelt híd nem látszana magasnak.</p>
+    <p class="prs"><a href="https://github.com/Szazso444/terepasztal/pull/664">#664</a> magasság · <a href="https://github.com/Szazso444/terepasztal/pull/665">#665</a> vízszint · <a href="https://github.com/Szazso444/terepasztal/pull/670">#670</a> nyomtáv</p></div>
+
+  <div class="grp"><span class="n">2</span><h3>A Híd eszköz</h3>
+    <p>Húzással hidat raksz (híd vagy viadukt, a magassága kiírva). Kattintás a hídra: megemeli, kiírja az árat, vagy hogy miért nem lehet. Kattintás üres helyre: egy csupasz pillér. A sín a hozzá érő vonal fajtáját veszi át.</p>
+    <p class="prs"><a href="https://github.com/Szazso444/terepasztal/pull/666">#666</a> feliratok · <a href="https://github.com/Szazso444/terepasztal/pull/667">#667</a> az eszköz</p></div>
+
+  <div class="grp"><span class="n">3</span><h3>Keskeny nyomtávú híd</h3>
+    <p>Keskeny sín alatt a híd keskenyebb: a korlát és a lábak beljebb húzódnak. Minden más vonal széles hidat kap. A keskeny képeket Codex festette. A kő változat még lépcsős az illesztéseknél; ezt Codex újrafesti, addig ideiglenes.</p>
+    <p class="prs"><a href="https://github.com/Szazso444/terepasztal/pull/668">#668</a> szélesség · <a href="https://github.com/Szazso444/terepasztal/pull/669">#669</a> a festett képek</p></div>
+
+  <div class="grp"><span class="n">4</span><h3>Leengedés jobb klikkel</h3>
+    <p>Jobb klikk egy megemelt hídon: az egész összefüggő híd egy szinttel lejjebb kerül, ingyen. A legalsó szinten a jobb klikk lebontja, mint bárhol máshol. Ha vonat áll rajta, nem engedi. Út nem mehet megemelt hídra. Az egér a megemelt hídon azt a csempét fogja, amit látsz, nem a mögötte lévőt.</p>
+    <p class="prs"><a href="https://github.com/Szazso444/terepasztal/pull/674">#674</a> szabály · <a href="https://github.com/Szazso444/terepasztal/pull/675">#675</a> jobb klikk · <a href="https://github.com/Szazso444/terepasztal/pull/676">#676</a> egér a hídon · <a href="https://github.com/Szazso444/terepasztal/pull/677">#677</a> leírás</p></div>
+
+  <div class="grp"><span class="n">5</span><h3>Szebb híd</h3>
+    <p>A fahíd deszkái egyenesen futnak és ismétlődnek. A kőhíd lába vízben tömör pillér, nem vékony lap, és a talpa a vízbe olvad (a te kérésed a korábbi átnézésből).</p>
+    <p class="prs"><a href="https://github.com/Szazso444/terepasztal/pull/680">#680</a> deszkák · <a href="https://github.com/Szazso444/terepasztal/pull/681">#681</a> kőpillérek</p></div>
+</section>
+
+<section>
+  <h2>Hol tart</h2>
+  <ol class="order">
+    <li><span class="ok">Bent:</span> #661–#663 (magasság mentése, magas lábak, viadukt rajza).</li>
+    <li>Most jön a #664: a develop-pal frissítve vár a képi ellenőrzésre.</li>
+    <li>Utána egyenként felfelé: mindegyiket frissítem, képen ellenőrzöm, befésülöm. Egy futásban kettő-három fér bele.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Kérdések hozzád</h2>
+  <div class="ask"><strong>Mennyibe kerüljön az emelés?</strong><p class="pick">Addig: ahogy a PR-ek csinálják. Minden emelésnek ára van, ezt a hídra mutatva kiírja. A leengedés ingyenes, és nem kapsz vissza pénzt.</p></div>
+  <div class="ask"><strong>A Híd eszköz külön gomb legyen, vagy a sín része?</strong><p class="pick">Addig: külön eszköz, saját sorral. Később ugyanígy a sín húzásába is beköthető, ahogy az alagút a Fúróval.</p></div>
+</section>
+</main></body></html>

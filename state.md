@@ -282,6 +282,9 @@ requests).
 
 Standing preferences as of 2026-11-24. The author's newer word in #707 overrides any of them.
 
+- 2026-12-11 (live, in the local session): **every pull request gets a page** where it applies, stacks included, telling plainly what the player gets ("A hídköteges PR-t sem értem"). Bridge stack page: https://claude.ai/artifact/9uHXzENJuNHH5Z63mmkbpz (`pages/664.html`, linked from #664-#681). He liked it and said **"mehet"**: the bridge stack is approved to merge.
+- 2026-12-11, events, his answers to the six questions of page 772: make **situations as in Stellaris** (multi-day, progress bar, approaches, stages; mock-up https://claude.ai/artifact/5nfJDC1PArJDGTd8HnPfqs, `pages/820.html`). (1) failing a situation never costs money, on every difficulty; (2) no "reputation later" reward (he did not know it); (3) events pause the game; (4) frequency "depends": per situation; (5) chained events: yes; (6) events that set the weather: yes. Open on the mock-up: keep the ten quick events beside situations (chosen yes); start with three situations (chosen: snowdrift chain, flood at the bridge, depot strike). #820's X: hidden (mock-up shows it; no answer yet).
+- 2026-12-11: **#787 approved** by the author (`gate:approved`).
 - 2026-12-06: every pull request with a design, a rule or a behaviour carries a link to a page
   he can open with one click (an Artifact); he does not read diffs. The repository stays public;
   later the game goes on his website as a reference, playable there.
