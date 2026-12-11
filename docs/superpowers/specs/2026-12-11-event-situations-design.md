@@ -102,8 +102,8 @@ over small interfaces, state all plain data, so Node tests run it. It holds:
 - `chained: { id, startDay, depth, cause }[]` (new), situations the chains scheduled for a later
   day, carrying the link number and the earlier situation's id so the chain limit and the pop-up
   line survive the wait;
-- `lingering: { kind, mul, until, tiles? }[]` (new), the `lineSlow` and modifier effects of a
-  `fail` or `clear` that outlive the situation. Once a situation ends, its place goes with it, so
+- `lingering: { mul, until, tiles }[]` (new), the `lineSlow` effects of a `fail` or `clear` that
+  outlive the situation (every other timed effect goes to the `Modifier` list below). Once a situation ends, its place goes with it, so
   a lingering `lineSlow` carries its own copy of the tile keys; `tileMul` reads the running
   situations' `while` and approach effects and these. They are pruned when `until` passes;
 - `weatherHold` (new): the weather a situation set and until when (section 5.3);
@@ -243,8 +243,10 @@ the bigger thing and may be harsher while it lasts). A `fail` effect is only one
 `trainSpeed`, `townPassengers`, `setWeather`, `note`. `progress` is within plus or minus 15.
 `clear` money is at most 2000 first-age money. Two modifiers of one kind, target and
 _source_ do not stack: the newer replaces the older, as for events. The source (new field on
-`Modifier`, absent for quick events) is the situation's `while` list, its chosen approach, a stage
-choice, or its `clear` or `fail` list; different sources multiply (the strike's `while` 0.9 and
+`Modifier`, absent for quick events) is `{ uid, list }`: the running situation's `uid` and which of
+its lists set it (`while`, `approach`, `stage`, `clear` or `fail`), so two situations never replace
+each other's modifiers, and when a situation ends its `while` and `approach` modifiers (matched by
+`uid`) are lifted while its `clear` and `fail` ones run their time; different sources multiply (the strike's `while` 0.9 and
 `temp_crew`'s 1.03 give 0.927), and the product of all train-speed factors is kept between 0.25 and
 1.5.
 
@@ -611,6 +613,9 @@ pop-ups, the scheduled chains, the weather hold and the last five results.
 - The part's fields are the RNG state, `nextCheck`, `lastStarted`, `lastAny`, `running` (with
   `paid`, `chainDepth` and `cause`), `pending`, `chained` (with `depth` and `cause`), `lingering`
   (with its own tile keys), `weatherHold` and the last results.
+- `Modifier.source` travels in the `events` part: `EventSystem.toJSON` writes it and `load` keeps
+  it; a modifier without one (every save before v33) reads as a quick event's. The field is
+  optional, so no step is needed for it.
 - `SaveParts.situations` is optional until the wiring part has landed, because `src/game.ts`
   (Engine) builds the save; a small Gameplay part then makes it required (section 10).
 - The part holds ids and numbers, never text. An id the content table no longer has is dropped on
@@ -662,7 +667,7 @@ and last.
 | 5   | Gameplay                            | the flood in `situations.json`                                                                                                                                                                                                                                                                                                                      | 1, 2, 3       |
 | 6   | Gameplay                            | the snowdrift in `situations.json`, with its chain to `flood`                                                                                                                                                                                                                                                                                       | 1, 2, 5       |
 | 7   | Gameplay                            | the save: `SAVE_VERSION` 33, the `situations` part (optional in `SaveParts`), its `from: 32` step, `toJSON` and `load`; the step hook (`nextSituationCheck`) in `StepHooks`                                                                                                                                                                         | 1, 2, 3, #787 |
-| 8   | UI/UX with Gameplay (`scope:cross`) | strings in `src/strings.ts` and the Hungarian mirror in `src/data/strings.hu.ts` (the typecheck ties them, so one pull request; `strings.hu.ts` is Gameplay's), `src/ui/eventIcons.ts`, `effectTone` and the outcome lines in `src/ui/eventView.ts`                                                                                                 | 1             |
+| 8   | UI/UX with Gameplay (`scope:cross`) | strings in `src/strings.ts` and the Hungarian mirror in `src/data/strings.hu.ts` (the typecheck ties them, so one pull request; `strings.hu.ts` is Gameplay's), `src/ui/eventIcons.ts`, `effectTone` and the outcome lines in `src/ui/eventView.ts`                                                                                                 | 1, 5, 6       |
 | 9   | UI/UX                               | the pop-up rework: banner slot, cards, number keys, for events and situations (`src/ui/eventPopup.ts`)                                                                                                                                                                                                                                              | 8             |
 | 10  | UI/UX                               | the situation window, the alert bar chip, the Notifications line, icon toasts (`src/ui/situationWindow.ts`, `alertBar.ts`, `toast.ts`)                                                                                                                                                                                                              | 4, 8, 9       |
 | 11  | Art                                 | `src/art/eventBanners.ts` generated banners per id (an SVG string UI/UX mounts), and the loader for the flat override `public/assets/event_<id>.webp` (Codex paints later)                                                                                                                                                                          | 8             |
