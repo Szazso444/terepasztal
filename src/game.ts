@@ -2635,6 +2635,9 @@ export class Game implements UiHost {
     return p ? { x: p.x, y: p.y } : null;
   }
   /** Look at a notice's object: the overview pans to it and stays, the field view goes there. */
+  openSituations() {
+    this.screens.open(this.situationWindow);
+  }
   focusNotice(n: Notice) {
     const p = this.noticePos(n);
     if (!p) return;
