@@ -544,6 +544,11 @@ export class SituationSystem {
     }
   }
 
+  /** The map's width, the `width` of a tile key; the game sets it at once, `start` and `step` too. */
+  setWidth(width: number) {
+    if (width > 0) this.width = width;
+  }
+
   private tileSet(tiles: readonly number[]): Set<number> {
     let set = this.tileSets.get(tiles);
     if (!set) this.tileSets.set(tiles, (set = new Set(tiles)));
@@ -556,7 +561,8 @@ export class SituationSystem {
    * and of the lingering ones, kept within the limits; 1 off every place.
    */
   tileMul(x: number, y: number): number {
-    if (!this.running.length && !this.lingering.length) return 1;
+    // no width yet (a load before the first step): a key would be wrong, so nothing is slowed
+    if (!this.width || (!this.running.length && !this.lingering.length)) return 1;
     const key = y * this.width + x;
     const L = SITUATION_LIMITS;
     let mul = 1;
