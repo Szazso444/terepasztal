@@ -851,9 +851,9 @@ export const HU: Strings = {
   },
   situations: {
     title: 'Helyzetek',
-    goThere: 'Odamegyek',
+    goThere: 'Odaugrás',
     nothing: 'Semmi sem változik',
-    because: (title: string) => `Ennek következménye: ${title}`,
+    because: (title: string) => `Kiváltója: ${title}`,
     dayOf: (day: string, total: string) => `${day}. nap / ${total}`,
     pace: (days: string) => `${days} nap ezzel a tempóval`,
     chosen: 'Kiválasztva',
@@ -905,7 +905,7 @@ export const HU: Strings = {
         approaches: { pumps: 'Szivattyúk', sandbags: 'Homokzsákok', detour: 'Kerülő nyitása' },
         stages: [
           { title: 'Emelkedik a víz', text: 'A part kezd megadni magát. Az emberek segítenének.' },
-          { title: 'Uszadék a pilléreknél', text: 'A farönkök a hídnak torlódnak.' },
+          { title: 'Uszadék a pilléreknél', text: 'A farönkök a hídnál torlódnak.' },
         ],
         choices: {
           volunteers: 'Önkéntesek hívása',
