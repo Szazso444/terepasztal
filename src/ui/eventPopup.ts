@@ -10,14 +10,16 @@ import { fmtMoney } from './numberFormat';
 /**
  * The choice pop-up of an event: the situation as the body, one footer button per choice with its
  * outcome as the tooltip. A choice the player cannot pay is disabled, with the reason. It leaves
- * the build tool in the player's hand. The game opens it and answers `onChoose`.
+ * the build tool in the player's hand, and nothing but a choice closes it. The game opens it and answers `onChoose`.
  */
 export class EventPopup implements Screen {
   readonly id = 'event-popup';
   readonly frameSize = 'S';
   readonly keepsTool = true;
+  /** the event stays open until it is answered, so only a choice closes its pop-up */
+  readonly noClose = true;
   title = '';
-  readonly root = el('div', { class: 'event-popup' });
+  readonly root = el('div', { class: 'alert-popup event-popup' });
   private def: EventDef | null = null;
   private tier = 0;
 
@@ -34,7 +36,11 @@ export class EventPopup implements Screen {
     this.tier = tier;
     this.title = eventTitle(def.id);
     this.root.replaceChildren(
-      el('div', { class: 'event-popup-text' }, eventTexts(def.id)?.situation ?? ''),
+      el(
+        'div',
+        { class: 'alert-popup-text event-popup-text' },
+        eventTexts(def.id)?.situation ?? '',
+      ),
     );
   }
 

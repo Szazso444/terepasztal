@@ -171,10 +171,10 @@ export interface SaveParts {
    */
   landmarks?: LandmarksJSON;
   /**
-   * v31: the event system (`EventSystem.toJSON`). Optional until the game writes it; the step from
-   * v30 fills the defaults of a system never rolled, which load leaves as freshly made.
+   * v31: the event system (`EventSystem.toJSON`). The step from v30 fills the defaults of a system
+   * never rolled, which load leaves as freshly made.
    */
-  events?: EventsJSON;
+  events: EventsJSON;
   /** optional until the game wires it (Engine); absent reads as fresh situations */
   situations?: SituationsJSON;
 }

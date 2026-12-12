@@ -1327,7 +1327,10 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       hud.menuBar.close();
       d.build.takeEscape();
     },
-    closeScreen: () => d.screens.back(),
+    closeScreen: () => {
+      // a screen that only a choice leaves stays; Esc did its job by not reaching the pause menu
+      if (!d.screens.current?.noClose) d.screens.back();
+    },
     closeTrain: () => host.selectFieldTrain(null),
     closeMenus,
     openPauseMenu,

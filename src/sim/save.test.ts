@@ -154,6 +154,7 @@ function fullParts(): SaveParts {
     ],
     groundTerrain: [[2, 3, 4]],
     wear: { degraded: true, unusable: false },
+    events: { nextCheck: 0, lastFired: {}, lastAny: null, open: null, modifiers: [] },
   };
 }
 

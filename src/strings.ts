@@ -1160,6 +1160,9 @@ const EN = {
     notEnoughMoney: (cost: string) => `Not enough money: it costs ${cost}`,
     /** the toast after a choice: the event, then what the player chose */
     chosen: (title: string, label: string) => `${title}: ${label}`,
+    /** the toast after a choice, with what it did */
+    chosenOutcome: (title: string, label: string, outcome: string) =>
+      `${title}: ${label}. ${outcome}`,
     outcome: {
       nothing: 'Nothing changes',
       join: ', ',
