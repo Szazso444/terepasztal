@@ -129,6 +129,8 @@ export interface StepHooks {
   season?: () => void;
   /** once per in-game hour in play mode (a step that crosses several hours calls it for each) */
   eventHour?: () => void;
+  /** once per in-game hour in play mode, on a clock of its own (situations' hourly check); absent = none */
+  situationHour?: () => void;
   /** factor on every train's speed from the running events, beside the weather's; 1 when absent */
   trainSpeedMul?: () => number;
   /** factor on a train's speed from the tile its head is on (situations' `lineSlow`); 1 when absent */
@@ -182,6 +184,8 @@ export class SimStep {
   nextAgeCheck = 0;
   /** game time at or after which the next step in play mode tells the events an hour passed */
   nextEventCheck = 0;
+  /** the situations' hourly clock, apart from the events' so neither moves the other */
+  nextSituationCheck = 0;
   /**
    * The level crossings of the builder's roads and which of them are closed to walkers, kept for
    * the roads they were read from: read again when the roads or the track change (their
@@ -194,6 +198,22 @@ export class SimStep {
     keys: Set<number>;
     watch: CrossingWatch;
   } | null = null;
+
+  /**
+   * Call `fn` for every in-game hour that has passed since `next`, drift-free: the next hour is
+   * counted from the last one, so a long step owes every hour in it. A clock a day or more behind
+   * (a game loaded or started late) starts over from now, firing once. Returns the new clock.
+   */
+  private hourly(next: number, fn: () => void): number {
+    const time = this.d.clock.time;
+    const hour = daySeconds() / 24;
+    if (time - next >= daySeconds()) next = time;
+    while (time >= next) {
+      next += hour;
+      fn();
+    }
+    return next;
+  }
 
   constructor(
     readonly d: StepDomains,
@@ -276,17 +296,10 @@ export class SimStep {
       this.nextAgeCheck = clock.time + daySeconds() / AGE_CHECKS_PER_DAY;
       economy.advanceAge(ageSnapshot(this.d));
     }
-    if (play && this.hooks.eventHour) {
-      // drift-free: the next hour is counted from the last one, so a long step owes every hour in it
-      const hour = daySeconds() / 24;
-      // a game loaded or started late is not owed every hour since day 0: a clock a day or more
-      // behind starts over from now, firing once
-      if (clock.time - this.nextEventCheck >= daySeconds()) this.nextEventCheck = clock.time;
-      while (clock.time >= this.nextEventCheck) {
-        this.nextEventCheck += hour;
-        this.hooks.eventHour();
-      }
-    }
+    if (play && this.hooks.eventHour)
+      this.nextEventCheck = this.hourly(this.nextEventCheck, this.hooks.eventHour);
+    if (play && this.hooks.situationHour)
+      this.nextSituationCheck = this.hourly(this.nextSituationCheck, this.hooks.situationHour);
     if (clock.day !== this.lastDay) {
       this.lastDay = clock.day;
       builder.wear.daily();
