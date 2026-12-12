@@ -527,6 +527,29 @@ describe('the top of the relief in a box, on any map', () => {
   }, 20_000);
 });
 
+describe('the shipped hills (#499, the pick of 2026-12-12)', () => {
+  it('are terraces all the way up, with banks two thirds of a tile wide and a finer light', () => {
+    expect(DEFAULT_RELIEF.shape).toBe('terraces');
+    expect(DEFAULT_RELIEF.bank).toBe(0.68);
+    expect(DEFAULT_RELIEF.softFrom).toBeUndefined();
+    expect(DEFAULT_RELIEF.faceLight).toBe(1.25);
+    expect(DEFAULT_RELIEF.faceTint).toBe(0.35);
+    // no cast shadow: the pick was the variant without one
+    expect(DEFAULT_RELIEF.shadows).toBeUndefined();
+  });
+  it('a bank starts 0.34 of a tile before the shared edge and ends 0.34 after it', () => {
+    const m = emptyMap(311, 16, 16);
+    m.generatedLevel = new Uint8Array(256).fill(NO_LEVEL);
+    m.generatedLevel[8 * 16 + 8] = 2;
+    const r = buildRelief(m, new Set()),
+      top = reliefHeight(m, r, 8, 8);
+    expect(reliefHeight(m, r, 8.14, 8)).toBeCloseTo(top, 6);
+    expect(reliefHeight(m, r, 8.2, 8)).toBeLessThan(top);
+    expect(reliefHeight(m, r, 8.8, 8)).toBeGreaterThan(reliefHeight(m, r, 8.86, 8) - 1e-9);
+    expect(reliefHeight(m, r, 8.86, 8)).toBeCloseTo(reliefHeight(m, r, 9, 8), 6);
+  });
+});
+
 describe('tall ground', () => {
   /** A map whose generated level plane sets the levels in `levels` (tile index to level). */
   function tall(size: number, levels: ReadonlyMap<number, number>) {
@@ -536,13 +559,16 @@ describe('tall ground', () => {
     return m;
   }
   const HARD: ReliefStyle = { ...DEFAULT_RELIEF, softFrom: undefined };
+  // the soft slope is an option since #499: the shipped mountain is terraces
+  const SOFT: ReliefStyle = { ...DEFAULT_RELIEF, softFrom: 3 };
 
   it('softFrom: a cell with a tile at level 3 or more ramps across the whole tile', () => {
     const m = tall(16, new Map([[8 * 16 + 8, 3]])),
-      soft = buildRelief(m, new Set()),
+      soft = buildRelief(m, new Set(), SOFT),
       hard = buildRelief(m, new Set(), HARD),
       step = DEFAULT_RELIEF.step;
-    expect(DEFAULT_RELIEF.softFrom).toBe(3);
+    expect(DEFAULT_RELIEF.softFrom).toBeUndefined();
+    expect(buildRelief(m, new Set()).softFrom).toBeUndefined();
     expect(soft.softFrom).toBe(3);
     expect(hard.softFrom).toBeUndefined();
     let last = 3 * step;
@@ -551,19 +577,19 @@ describe('tall ground', () => {
       expect(z, `soft at ${t}`).toBeLessThan(last);
       last = z;
     }
-    // the same rise on the hard bank is still flat a quarter of the way over
-    expect(reliefHeight(m, hard, 8.25, 8)).toBeCloseTo(3 * step, 6);
-    expect(reliefHeight(m, soft, 8.25, 8)).toBeLessThan(3 * step - 1);
+    // the same rise on the hard bank is still flat a tenth of the way over
+    expect(reliefHeight(m, hard, 8.1, 8)).toBeCloseTo(3 * step, 6);
+    expect(reliefHeight(m, soft, 8.1, 8)).toBeLessThan(3 * step - 0.2);
     // a cell whose tiles all stand below the level keeps its bank
     const low = tall(16, new Map([[8 * 16 + 8, 2]])),
-      lowSoft = buildRelief(low, new Set()),
+      lowSoft = buildRelief(low, new Set(), SOFT),
       lowHard = buildRelief(low, new Set(), HARD);
     for (let t = 0; t <= 1; t += 0.05)
       expect(reliefHeight(low, lowSoft, 8 + t, 8)).toBe(reliefHeight(low, lowHard, 8 + t, 8));
   });
   it('keeps the terraces of a map with no generated level plane', () => {
     const m = fixture(),
-      r = buildRelief(m, new Set());
+      r = buildRelief(m, new Set(), SOFT);
     expect(Math.max(...r.tiles!)).toBeGreaterThanOrEqual(3);
     expect(r.softFrom).toBeUndefined();
     const hard = buildRelief(m, new Set(), HARD);
@@ -578,7 +604,7 @@ describe('tall ground', () => {
       for (let x = 2; x < size - 2; x++)
         levels.set(y * size + x, (x * 7 + y * 11 + ((x * y) % 5)) % 8);
     const m = tall(size, levels),
-      r = buildRelief(m, new Set()),
+      r = buildRelief(m, new Set(), SOFT),
       tiles = r.tiles!,
       isSoft = (fx: number, fy: number) =>
         Math.max(
@@ -659,7 +685,7 @@ describe('tall ground', () => {
         levels.set(y * size + x, Math.max(0, cone, hill));
       }
     const m = tall(size, levels),
-      r = buildRelief(m, new Set()),
+      r = buildRelief(m, new Set(), SOFT),
       tiles = r.tiles!;
     expect(isTrueTop(m, r, 7, 7)).toBe(true);
     // a flank tile of the cone has a higher tile within 3
