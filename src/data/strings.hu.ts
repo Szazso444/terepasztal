@@ -857,6 +857,13 @@ export const HU: Strings = {
     dayOf: (day: string, total: string) => `${day}. nap / ${total}`,
     pace: (days: string) => `${days} nap ezzel a tempóval`,
     chosen: 'Kiválasztva',
+    left: (days: string) => `${days} nap van hátra`,
+    clearedIn: (days: string) => `${days} nap múlva megoldva`,
+    tooSlow: (days: string) => `${days} nap kell: így nem lesz kész`,
+    chip: (title: string, days: string) =>
+      `${title}: ${days} nap van hátra. Kattints a megnyitáshoz`,
+    lastResults: 'Legutóbbi eredmények',
+    empty: 'Most nem történik semmi',
     price: (cost: string) => `Ára: ${cost}`,
     reasons: {
       notEnoughMoney: (cost: string) => `Nincs elég pénz: ${cost} kell hozzá`,
@@ -940,8 +947,6 @@ export const HU: Strings = {
     title: 'Esemény',
     notEnoughMoney: (cost: string) => `Nincs elég pénz: ${cost} kell hozzá`,
     chosen: (title: string, label: string) => `${title}: ${label}`,
-    chosenOutcome: (title: string, label: string, outcome: string) =>
-      `${title}: ${label}. ${outcome}`,
     outcome: {
       nothing: 'Semmi sem változik',
       join: ' · ',

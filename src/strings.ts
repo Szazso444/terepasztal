@@ -1071,6 +1071,14 @@ const EN = {
     dayOf: (day: string, total: string) => `Day ${day} of ${total}`,
     pace: (days: string) => `${days} days at this pace`,
     chosen: 'Chosen',
+    /** how long a running situation has and needs */
+    left: (days: string) => `${days} d left`,
+    clearedIn: (days: string) => `Cleared in ${days} d`,
+    tooSlow: (days: string) => `Needs ${days} d: too slow`,
+    /** the chip under the alert bar: what it opens */
+    chip: (title: string, days: string) => `${title}: ${days} days left. Click to open`,
+    lastResults: 'Last results',
+    empty: 'Nothing is going on right now',
     price: (cost: string) => `Costs ${cost}`,
     reasons: {
       notEnoughMoney: (cost: string) => `Not enough money: it costs ${cost}`,
@@ -1160,9 +1168,6 @@ const EN = {
     notEnoughMoney: (cost: string) => `Not enough money: it costs ${cost}`,
     /** the toast after a choice: the event, then what the player chose */
     chosen: (title: string, label: string) => `${title}: ${label}`,
-    /** the toast after a choice, with what it did */
-    chosenOutcome: (title: string, label: string, outcome: string) =>
-      `${title}: ${label}. ${outcome}`,
     outcome: {
       nothing: 'Nothing changes',
       join: ', ',

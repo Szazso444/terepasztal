@@ -58,6 +58,8 @@ export interface PlaceCandidate {
 export interface SituationMap {
   /** open stations with track (`line`), connected bridge runs (`bridge`), depot stations (`depot`) */
   candidates(kind: SituationPlaceKind): readonly PlaceCandidate[];
+  /** is a place picked earlier still there; without it, it is while `candidates` lists it */
+  exists?(kind: SituationPlaceKind, id: number): boolean;
   /** the track tile keys (`y * width + x`) of a candidate: within `radius` path steps for a line, the
    * run plus its approach for a bridge, none for a depot */
   tiles(kind: SituationPlaceKind, id: number, radius: number): readonly number[];
@@ -349,7 +351,11 @@ export class SituationSystem {
         this.drop(run, env);
         continue;
       }
-      if (!env.map.candidates(run.place.kind).some((c) => c.id === run.place.id)) {
+      const { kind, id } = run.place;
+      const there = env.map.exists
+        ? env.map.exists(kind, id)
+        : env.map.candidates(kind).some((c) => c.id === id);
+      if (!there) {
         this.end(run, d, 'vanished', env);
         continue;
       }
