@@ -121,4 +121,14 @@ describe('EventDesk', () => {
     desk.pick('skip');
     expect(st.speed).toBe(3);
   });
+  it('stops the clock again when a speed key started it behind the pop-up', () => {
+    const { st, desk } = rig({ speed: 1 });
+    desk.pump();
+    st.free = false;
+    st.speed = 3;
+    desk.pump();
+    expect(st.speed).toBe(0);
+    desk.pick('skip');
+    expect(st.speed).toBe(1);
+  });
 });

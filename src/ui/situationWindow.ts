@@ -42,7 +42,10 @@ export class SituationWindow implements Screen {
   readonly chips = el('div', { id: 'situation-chips' });
   private results: SituationResult[] = [];
   private drawn = '';
-  private drawnChips = '';
+  /** the part of each situation, by uid, that moves with the clock */
+  private live = new Map<number, HTMLElement>();
+  /** the chips by uid, kept while their situation runs */
+  private drawnChips = new Map<number, HTMLButtonElement>();
 
   constructor(private readonly d: SituationWindowParts) {}
 
@@ -57,13 +60,21 @@ export class SituationWindow implements Screen {
   }
   refresh() {
     const rows = this.d.rows();
-    // the bar moves by whole points, so a running clock does not build the window again each time
+    // the buttons are built again only when what they say changes, so a click is never lost to a
+    // redraw; the progress and the outlook, which move all the time, are put in beside them
     const key = JSON.stringify([
-      rows.map((r) => ({ ...r, daysLeft: 0, progress: Math.floor(r.progress) })),
+      rows.map((r) => [r.uid, r.title, r.because, r.approaches]),
       this.results,
     ]);
-    if (key === this.drawn) return;
-    this.drawn = key;
+    if (key !== this.drawn) {
+      this.drawn = key;
+      this.build(rows);
+    }
+    for (const r of rows) this.live.get(r.uid)?.replaceChildren(...this.facts(r));
+  }
+
+  private build(rows: readonly SituationRow[]) {
+    this.live.clear();
     this.root.replaceChildren(
       ...(rows.length
         ? rows.map((r) => this.row(r))
@@ -92,25 +103,31 @@ export class SituationWindow implements Screen {
   /** The chips under the alert bar; the game calls it as it refreshes the alerts. */
   updateChips() {
     const rows = this.d.rows();
-    const key = JSON.stringify(
-      rows.map((r) => [r.uid, r.left, Math.floor(r.progress), r.outlook.tone]),
-    );
-    if (key === this.drawnChips) return;
-    this.drawnChips = key;
-    this.chips.replaceChildren(...rows.map((r) => this.chip(r)));
+    for (const [uid, b] of this.drawnChips)
+      if (!rows.some((r) => r.uid === uid)) {
+        b.remove();
+        this.drawnChips.delete(uid);
+      }
+    for (const r of rows) {
+      let b = this.drawnChips.get(r.uid);
+      if (!b) {
+        b = this.chip(r);
+        this.drawnChips.set(r.uid, b);
+        this.chips.append(b);
+      }
+      b.className = `sit-chip ${r.outlook.tone}`;
+      b.title = STR.situations.chip(r.title, r.left);
+      b.style.setProperty('--done', `${Math.floor(r.progress)}%`);
+      b.lastElementChild!.textContent = r.left;
+    }
   }
 
-  private chip(r: SituationRow): HTMLElement {
+  private chip(r: SituationRow): HTMLButtonElement {
     const b = el(
       'button',
-      {
-        class: `sit-chip ${r.outlook.tone}`,
-        type: 'button',
-        title: STR.situations.chip(r.title, r.left),
-        style: `--done:${Math.floor(r.progress)}%`,
-      },
+      { type: 'button' },
       iconSpan(CHIP_ICON[r.id] ?? 'flag', 'sit-ring'),
-      el('b', { text: r.left }),
+      el('b'),
     );
     b.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -120,8 +137,29 @@ export class SituationWindow implements Screen {
     return b;
   }
 
-  private row(r: SituationRow): HTMLElement {
+  /** The progress with its stages, the day, the outlook and what the situation does. */
+  private facts(r: SituationRow): HTMLElement[] {
     const def = this.d.def(r.id);
+    return [
+      ...(def ? [progressTrack(def, r.progress, r.stagesDone)] : []),
+      el(
+        'div',
+        { class: 'sit-line' },
+        el('span', { class: 'ev-chip' }, iconSpan('clock', 'ev-ic'), r.day),
+        el(
+          'span',
+          { class: `ev-chip ${r.outlook.tone}` },
+          iconSpan('flag', 'ev-ic'),
+          r.outlook.text,
+        ),
+        ...chipSpans(r.held),
+      ),
+    ];
+  }
+
+  private row(r: SituationRow): HTMLElement {
+    const live = el('div');
+    this.live.set(r.uid, live);
     return el(
       'section',
       { class: 'sit-row' },
@@ -140,19 +178,7 @@ export class SituationWindow implements Screen {
             el('span', { class: 'sit-gap' }),
             btn(STR.situations.goThere, () => this.d.goThere(r.uid)),
           ),
-          def ? progressTrack(def, r.progress, r.stagesDone) : null,
-          el(
-            'div',
-            { class: 'sit-line' },
-            el('span', { class: 'ev-chip' }, iconSpan('clock', 'ev-ic'), r.day),
-            el(
-              'span',
-              { class: `ev-chip ${r.outlook.tone}` },
-              iconSpan('flag', 'ev-ic'),
-              r.outlook.text,
-            ),
-            ...chipSpans(r.held),
-          ),
+          live,
         ),
       ),
       el(

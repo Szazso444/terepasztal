@@ -55,6 +55,8 @@ export class EventDesk {
       this.release();
       return;
     }
+    // a speed key pressed behind the pop-up does not run the world on
+    if (this.showing !== null) this.d.clock.setSpeed(0);
     if (!this.d.free()) return;
     this.held ??= this.d.clock.speedIndex;
     this.showing = item.key;
