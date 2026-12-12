@@ -131,6 +131,8 @@ export interface StepHooks {
   eventHour?: () => void;
   /** factor on every train's speed from the running events, beside the weather's; 1 when absent */
   trainSpeedMul?: () => number;
+  /** factor on a train's speed from the tile its head is on (situations' `lineSlow`); 1 when absent */
+  tileMul?: (x: number, y: number) => number;
   /** factor on a station's output from the running events; 1 when absent */
   stationOutputMul?: (station: Station) => number;
 }
@@ -267,7 +269,7 @@ export class SimStep {
     const weatherSpeed = ctx.weather ? weather.speedFactor() : 1;
     const eventSpeed = this.hooks.trainSpeedMul;
     const speed = eventSpeed ? weatherSpeed * eventSpeed() : weatherSpeed;
-    fleet.tick(gdt, clock.time, speed);
+    fleet.tick(gdt, clock.time, speed, this.hooks.tileMul);
     contracts.tick(clock.time);
     trade.tick(clock.time, stores, economy);
     if (play && clock.time >= this.nextAgeCheck) {

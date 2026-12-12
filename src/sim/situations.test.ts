@@ -540,3 +540,110 @@ describe('the table', () => {
     }
   });
 });
+
+describe('lineSlow, tileMul and lingering', () => {
+  const W = 64;
+  const key = (x: number, y: number) => y * W + x;
+  const TILES = [key(10, 5), key(11, 5), key(12, 5)];
+  const slowDef = (id: string, over: Partial<SituationDef> = {}): SituationDef => ({
+    ...busy(),
+    id,
+    place: { kind: 'line' },
+    while: [{ kind: 'lineSlow', mul: 0.5 }],
+    clear: [],
+    fail: [],
+    next: [],
+    ...over,
+  });
+  const lineMap = (): SituationMap => ({
+    width: W,
+    candidates: (kind) => (kind === 'line' ? [{ id: 1, focus: { x: 10, y: 5 } }] : []),
+    tiles: () => TILES,
+  });
+  const setup = (defs: SituationDef[]) => {
+    const sys = new SituationSystem(1, cfgOf(defs));
+    const r = rig();
+    r.env.map = lineMap();
+    const at = (d: number): SituationEnv => ({ ...r.at(d), map: lineMap() });
+    return { sys, at };
+  };
+  /** start a situation by id, bypassing the roll */
+  const begin = (sys: SituationSystem, id: string, env: SituationEnv) =>
+    (
+      sys as unknown as { start(d: SituationDef, e: SituationEnv, n: number, c: null): unknown }
+    ).start(sys.def(id)!, env, 0, null);
+  it('is 1 with nothing running and off the place, and the mul on it', () => {
+    const { sys, at } = setup([slowDef('a')]);
+    expect(sys.tileMul(10, 5)).toBe(1);
+    begin(sys, 'a', at(3));
+    sys.step(at(3.01), 1);
+    expect(sys.running.length).toBe(1);
+    expect(sys.tileMul(11, 5)).toBe(0.5);
+    expect(sys.tileMul(11, 6)).toBe(1);
+    expect(sys.tileMul(0, 0)).toBe(1);
+  });
+  it('multiplies two situations on one tile and keeps the product within the limits', () => {
+    const { sys, at } = setup([
+      slowDef('a'),
+      slowDef('b', { while: [{ kind: 'lineSlow', mul: 0.6 }] }),
+      slowDef('c', { while: [{ kind: 'lineSlow', mul: 0.25 }] }),
+    ]);
+    begin(sys, 'a', at(3));
+    sys.step(at(3.01), 1);
+    // `check` starts one situation at a time; start the others by loading their runs
+    const base = sys.toJSON();
+    const mk = (id: string, uid: number) => ({ ...base.running[0], id, uid });
+    sys.load({ ...base, running: [mk('a', 1), mk('b', 2)] });
+    expect(sys.tileMul(10, 5)).toBeCloseTo(0.3);
+    sys.load({ ...base, running: [mk('a', 1), mk('b', 2), mk('c', 3)] });
+    expect(sys.tileMul(10, 5)).toBe(SITUATION_LIMITS.mulMin);
+    expect(sys.tileMul(30, 5)).toBe(1);
+  });
+  it('clamps an out of range mul', () => {
+    const { sys, at } = setup([slowDef('a', { while: [{ kind: 'lineSlow', mul: 0.01 }] })]);
+    begin(sys, 'a', at(3));
+    expect(sys.tileMul(10, 5)).toBe(SITUATION_LIMITS.mulMin);
+  });
+  it('slows only for the chosen approach and while the run lasts', () => {
+    const def = slowDef('a', {
+      while: [],
+      approaches: [
+        { id: 'free', cost: 0, perDay: 6 },
+        { id: 'slow', cost: 0, perDay: 6, effects: [{ kind: 'lineSlow', mul: 0.8 }] },
+      ],
+    });
+    const { sys, at } = setup([def]);
+    begin(sys, 'a', at(3));
+    expect(sys.tileMul(10, 5)).toBe(1);
+    expect(sys.switchApproach(sys.running[0].uid, 'slow', at(3))).toBe(true);
+    expect(sys.tileMul(10, 5)).toBe(0.8);
+    sys.running = [];
+    expect(sys.tileMul(10, 5)).toBe(1);
+  });
+  it('lets a fail or clear lineSlow linger on its own tiles for its days, then forgets it', () => {
+    const def = slowDef('a', {
+      while: [{ kind: 'lineSlow', mul: 0.9 }],
+      fail: [{ kind: 'lineSlow', mul: 0.25, days: 2 }],
+      deadlineDays: 1,
+    });
+    const { sys, at } = setup([def]);
+    begin(sys, 'a', at(3));
+    sys.step(at(3.5), DAY / 2);
+    expect(sys.tileMul(10, 5)).toBe(0.9);
+    const endDay = 3 + def.deadlineDays;
+    sys.step(at(endDay + 0.01), 1);
+    expect(sys.running).toEqual([]);
+    expect(sys.lingering).toHaveLength(1);
+    expect(sys.tileMul(10, 5)).toBe(0.25);
+    expect(sys.tileMul(10, 6)).toBe(1);
+    sys.step(at(endDay + 1.5), 1);
+    expect(sys.tileMul(10, 5)).toBe(0.25);
+    // the copy survives a save
+    const back = new SituationSystem(2, cfgOf([def]));
+    back.load(JSON.parse(JSON.stringify(sys.toJSON())));
+    expect(back.lingering).toEqual(sys.lingering);
+    sys.step(at(endDay + 2.5), 1);
+    expect(sys.lingering).toEqual([]);
+    expect(sys.tileMul(10, 5)).toBe(1);
+  });
+});

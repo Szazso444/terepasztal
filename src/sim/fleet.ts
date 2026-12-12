@@ -847,7 +847,11 @@ export class Fleet {
       }
     }
   }
-  private ctx(now: number, speedFactor: number): TickCtx {
+  private ctx(
+    now: number,
+    speedFactor: number,
+    tileMul?: (x: number, y: number) => number,
+  ): TickCtx {
     return {
       track: this.track,
       builder: this.builder,
@@ -861,6 +865,7 @@ export class Fleet {
       occupants: (x, y) => this.occ.get(y * this.map.w + x) ?? [],
       now,
       speedFactor,
+      tileMul,
       stores: this.builder.stores,
       powered: (x, y) => this.powered(x, y),
       supplyAt: (x, y) => this.supplyAt(x, y),
@@ -1245,13 +1250,13 @@ export class Fleet {
     for (const t of this.trains) t.capturePoses();
   }
 
-  tick(gdt: number, now: number, speedFactor = 1) {
+  tick(gdt: number, now: number, speedFactor = 1, tileMul?: (x: number, y: number) => number) {
     this.clockTime = now;
     this.rebuildOccupancy();
     this.rebuildReservations();
     this.gridBegin();
     this.traffic.assign(this.trains, now);
-    const ctx = this.ctx(now, speedFactor);
+    const ctx = this.ctx(now, speedFactor, tileMul);
     for (const t of this.trains)
       if (t.mode === 'maintenance' && !t.hasMaintenanceWagon) this.leaveMaintenance(t);
     for (const t of this.trains) {

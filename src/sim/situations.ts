@@ -60,6 +60,8 @@ export interface SituationMap {
   /** the track tile keys (`y * width + x`) of a candidate: within `radius` path steps for a line, the
    * run plus its approach for a bridge, none for a depot */
   tiles(kind: SituationPlaceKind, id: number, radius: number): readonly number[];
+  /** the map's width, the `width` of a tile key; `tileMul` needs it (set by the game) */
+  width?: number;
 }
 /** The picked place, stored in the running state so a load gives the same tiles. */
 export interface Place {
@@ -109,14 +111,15 @@ export interface ModifierSink {
   setModifier(m: Modifier): void;
   lift(uid: number, lists: readonly ModifierList[]): void;
 }
-/**
- * Effects that need systems later parts bring: `lineSlow` (part 2, a per-tile factor in the fleet's
- * speed) and `setWeather` (part 3, an overlay on `Weather`). Optional here: absent, they are
- * no-ops, and the effects are only typed and validated.
- */
+/** A `lineSlow` of a `fail` or `clear` that outlives its situation, with its own copy of the tiles. */
+export interface Lingering {
+  mul: number;
+  /** game day it ends */
+  until: number;
+  tiles: number[];
+}
+/** `setWeather` (an overlay on `Weather`); optional: absent, it is a no-op. */
 export interface SituationFx {
-  lineSlow?(run: RunningSituation, list: ModifierList, mul: number, untilDay: number): void;
-  liftLine?(uid: number, lists: readonly ModifierList[]): void;
   setWeather?(weather: 'rain' | 'fog', intensity: number, untilDay: number): void;
 }
 export interface SituationEnv {
@@ -201,6 +204,7 @@ export interface SituationsJSON {
   running: RunningSituation[];
   pending: Pending[];
   chained: ChainedStart[];
+  lingering?: Lingering[];
 }
 
 export class SituationSystem {
@@ -214,6 +218,11 @@ export class SituationSystem {
   /** pop-ups waiting to be shown, in arrival order; only the first is shown at a time */
   pending: Pending[] = [];
   chained: ChainedStart[] = [];
+  lingering: Lingering[] = [];
+  /** the day and map width `tileMul` reads, kept from the last `step` */
+  private today = 0;
+  private width = 0;
+  private tileSets = new WeakMap<readonly number[], Set<number>>();
 
   constructor(
     seed: number,
@@ -268,6 +277,8 @@ export class SituationSystem {
   ): RunningSituation | null {
     const place = pickPlace(d, env.map, this.rng);
     if (!place) return null;
+    this.today = env.world.days;
+    if (env.map.width) this.width = env.map.width;
     const usesTown = [
       d.while,
       d.onStart ?? [],
@@ -310,6 +321,9 @@ export class SituationSystem {
    */
   step(env: SituationEnv, dtSeconds: number) {
     const days = env.world.days;
+    this.today = days;
+    if (env.map.width) this.width = env.map.width;
+    this.lingering = this.lingering.filter((l) => l.until > days);
     this.startChains(env);
     const dtDays = dtSeconds / env.daySeconds;
     for (const run of [...this.running]) {
@@ -397,7 +411,6 @@ export class SituationSystem {
 
   private lift(run: RunningSituation, env: SituationEnv) {
     env.modifiers.lift(run.uid, ['while', 'approach']);
-    env.fx?.liftLine?.(run.uid, ['while', 'approach']);
   }
   /** A run of an id the content no longer has: gone without result or effects. */
   private drop(run: RunningSituation, env: SituationEnv) {
@@ -425,7 +438,6 @@ export class SituationSystem {
     }
     if (run.approach !== a.id) {
       env.modifiers.lift(run.uid, ['approach']);
-      env.fx?.liftLine?.(run.uid, ['approach']);
       run.approach = a.id;
       this.applyAll(a.effects ?? [], run, 'approach', env);
     }
@@ -505,9 +517,14 @@ export class SituationSystem {
         break;
       }
       case 'lineSlow': {
+        // held ones are read live by `tileMul` while the run lasts; a clear or fail one outlives it
         const until = untilOf();
-        if (until > env.world.days)
-          env.fx?.lineSlow?.(run, list, clamp(e.mul ?? 1, L.mulMin, L.mulMax), until);
+        if (!held && until > env.world.days)
+          this.lingering.push({
+            mul: clamp(e.mul ?? 1, L.mulMin, L.mulMax),
+            until,
+            tiles: [...run.place.tiles],
+          });
         break;
       }
       case 'setWeather': {
@@ -527,6 +544,38 @@ export class SituationSystem {
     }
   }
 
+  private tileSet(tiles: readonly number[]): Set<number> {
+    let set = this.tileSets.get(tiles);
+    if (!set) this.tileSets.set(tiles, (set = new Set(tiles)));
+    return set;
+  }
+
+  /**
+   * The factor on a train's speed on tile (x, y): the product of the `lineSlow` of the running
+   * situations whose place holds it (the last one of `while`, the last one of the chosen approach)
+   * and of the lingering ones, kept within the limits; 1 off every place.
+   */
+  tileMul(x: number, y: number): number {
+    if (!this.running.length && !this.lingering.length) return 1;
+    const key = y * this.width + x;
+    const L = SITUATION_LIMITS;
+    let mul = 1;
+    for (const run of this.running) {
+      if (!this.tileSet(run.place.tiles).has(key)) continue;
+      const d = this.def(run.id);
+      if (!d) continue;
+      const slow = (list: readonly SituationEffect[] | undefined) => {
+        const e = list?.filter((x) => x.kind === 'lineSlow').pop();
+        if (e) mul *= clamp(e.mul ?? 1, L.mulMin, L.mulMax);
+      };
+      slow(d.while);
+      slow(d.approaches.find((a) => a.id === run.approach)?.effects);
+    }
+    for (const l of this.lingering)
+      if (l.until > this.today && this.tileSet(l.tiles).has(key)) mul *= l.mul;
+    return mul === 1 ? 1 : clamp(mul, L.mulMin, L.mulMax);
+  }
+
   toJSON(): SituationsJSON {
     return {
       rng: this.rng.state,
@@ -542,6 +591,7 @@ export class SituationSystem {
       })),
       pending: this.pending.map((p) => ({ ...p })),
       chained: this.chained.map((c) => ({ ...c })),
+      lingering: this.lingering.map((l) => ({ ...l, tiles: [...l.tiles] })),
     };
   }
 
@@ -624,5 +674,13 @@ export class SituationSystem {
         typeof c.cause === 'string'
       )
         this.chained.push({ id: c.id, startDay: c.startDay, depth: c.depth, cause: c.cause });
+    this.lingering = [];
+    for (const l of Array.isArray(j.lingering) ? j.lingering : [])
+      if (l && finite(l.mul) && finite(l.until) && Array.isArray(l.tiles))
+        this.lingering.push({
+          mul: clamp(l.mul, SITUATION_LIMITS.mulMin, SITUATION_LIMITS.mulMax),
+          until: l.until,
+          tiles: l.tiles.filter(finite),
+        });
   }
 }

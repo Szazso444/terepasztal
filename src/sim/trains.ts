@@ -562,6 +562,8 @@ export interface TickCtx {
   speedFactor: number;
   /** biome under a tile: speed and water-use multipliers; a dug tile has no speed of its biome */
   biomeAt: (x: number, y: number) => { speedMul: number; waterUseMul: number };
+  /** factor on the head's speed from the tile it stands on (situations' `lineSlow`); 1 when absent */
+  tileMul?: (x: number, y: number) => number;
   /** speed multiplier for crossing a segment: slower climbing a hill, faster coming down */
   gradeAt?: (seg: PathSegment) => number;
   /**
@@ -2973,6 +2975,7 @@ export class Train {
       this.factorAt(this.pathPos + 0.3) *
       ctx.speedFactor *
       bio.speedMul *
+      (headT && ctx.tileMul ? ctx.tileMul(headT.x, headT.y) : 1) *
       (this.headSeg && ctx.gradeAt ? ctx.gradeAt(this.headSeg) : 1) *
       ecoMul *
       (this.hungry ? FAMINE_SPEED_MUL : 1) *

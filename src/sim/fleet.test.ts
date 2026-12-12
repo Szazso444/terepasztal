@@ -750,3 +750,44 @@ describe('Fleet sidings', () => {
     );
   });
 });
+
+describe('Fleet tile speed factor', () => {
+  const lay: Layout = {
+    sites: [
+      { kind: 'quarry', x: 50, stocked: true },
+      { kind: 'warehouse', x: 40, stocked: false },
+    ],
+    dead: 0,
+    island: false,
+    trainX: 10,
+    east: false,
+    coach: false,
+    from: 'freight',
+    extra: 0,
+    wait: 0,
+  };
+  /** Run a train toward the quarry for `n` ticks under a hook; returns where it got to. */
+  const run = (n: number, hook?: (x: number, y: number) => number) => {
+    const sc = scene(lay, 'f7');
+    sc.t.schedule = program(sc, sc.sites[0]);
+    go(sc);
+    const len = sc.t.length;
+    let now = 0;
+    for (let i = 0; i < n; i++) sc.w.fleet.tick(GDT, (now += GDT), 1, hook);
+    return { pos: sc.t.distance, x: head(sc).x, len, after: sc.t.length };
+  };
+  it('is bit-for-bit the same with no hook and with a hook returning 1', () => {
+    expect(run(200, () => 1)).toEqual(run(200));
+  });
+  it('advances slower on slowed tiles and leaves the body length alone', () => {
+    const free = run(200);
+    const slow = run(200, () => 0.5);
+    expect(free.pos).toBeGreaterThan(0);
+    expect(slow.pos).toBeLessThan(free.pos);
+    expect(slow.after).toBe(free.after);
+    // a stretch of the line only: the same train is slowed less than on the whole line
+    const part = run(200, (x) => (x >= 20 ? 0.5 : 1));
+    expect(part.pos).toBeLessThan(free.pos);
+    expect(part.pos).toBeGreaterThan(slow.pos);
+  });
+});
