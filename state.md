@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-12 (local run, 17:05 UTC).
+Last updated: 2026-12-12 (cloud run, 22:40 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-12 21:30 UTC
+none
 
 ## Links
 
@@ -63,6 +63,7 @@ cloud run, started 2026-12-12 21:30 UTC
 
 ## In progress
 
+- **Cloud run 12-12 evening (21:30-22:40 UTC):** no new comment on #707. Actions was blocked by billing (repo private) until the author made it public (see Waits on the author). **Merged #858** (part 13: `SaveParts.situations` required; `freeApproach(def, tier)` respects `minAge`; a pending stage with an out-of-range index is dropped on load; #855 closed) and **#859** (part 14: `situations.invariants.test.ts`, 17 tests, checked against broken copies; no bug; #856 closed). Opened **#860** (#857: Notifications screen row opens the situation window; `scope:cross`; green; waits on a render, page `pages/857.html`). Merged develop into #860 and #850 to re-run CI after the billing stop. #850 (docs only, the author's session) can merge once green. Situations left: the last five results in the save (session only; would need a save step), low: a lingering `lineSlow` may outlive its end by an hour. Not covered headless: weather/contract RNGs untouched with situations off (wired in `game.ts`).
 - **Local run 12-12 (15:54 to 17:05 UTC, the author said "mehet tovább"):** no new comment on #707. **Merged, each render-checked:** #823 (pop-up polish; conflicts with develop resolved), **#844** (part 11: `src/art/eventBanners.ts`, a drawn scene per id; painted ones go in `PAINTED_BANNERS`, a test holds the list to `public/assets/event_<id>.webp`), **#845** (part 9: choice cards, keys 1-9, the same pop-up for a situation's start and stages), **#848** (parts 10 and 12: `SituationWindow`, chips under the alert bar, effect chips in toasts, `EventDesk` as a queue, `src/engine/situationMap.ts`, wiring in `game.ts`). **Situations are live on develop.** A Sonnet review found nothing blocking; two findings fixed (speed keys ran the game behind a pop-up; a redraw could lose a click). Develop CI on the last merge not yet seen: check it first. Issues #820, #842, #843, #846, #847 closed.
   Left: part 13 (`SaveParts.situations` required), part 14 (Verification's tests), the Notifications screen's line to the window, the last five results in the save (session only now), `freeApproach` ignoring `minAge`. Low: a lingering `lineSlow` can outlive its end by up to one game hour.
   Not seen in a render: the flood chained from a drift, a train crawling on the slowed tiles (only `tileMul` read: 0.7 on, 1 off).
@@ -178,8 +179,8 @@ requests).
 
   **Published 2026-12-12:** `pages/822.html` https://claude.ai/artifact/Ao77N6Dpe1yMzrnP6eZupG · `pages/823.html` https://claude.ai/artifact/LmaNaDmKutXG71MK6sihJc · `pages/845.html` (#844, #845) https://claude.ai/artifact/H6dic4kq4keNrDwNhnz3aU · `pages/848.html` https://claude.ai/artifact/8HMKW1MFsYMMnzewe2wzce. Publish with `publish_files` from the scratchpad, the whole page wrapped.
 
-- Pages waiting to be published: none.
-- **Render checks:** none waiting.
+- Pages waiting to be published: `pages/857.html` (#860); put its link in #860's first line.
+- **Render checks:** #860 (Notifications screen: Situations row opens the window, also with nothing running), #853 (hill terraces, the author's session), #854 (Narrow Depot pictures, the author's session).
 - **#559's measurement:** run the S3 scene (`tools/perf/`) on the GPU and post max/p99
   `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
 - Scratch of the local run lives in `G:\DEV\wt\supervisor-render` (driver, scripts in `s\`,
@@ -187,6 +188,11 @@ requests).
 
 ## Waits on the author
 
+- **Resolved 12-12 22:00:** Actions had stopped (billing) because the repository was private (2000 free minutes a
+  month). The author made it public again; CI runs. He asked for a security review first: the whole history (all
+  branches, PR refs, tags; 11 130 text blobs), issue and PR texts and image EXIF were scanned: no keys, tokens,
+  passwords, private keys or GPS. His Gmail is the author email of ~2450 commits (was public before too; he was told
+  how to switch to the noreply address). Windows user name `Zso` in 14 local paths: harmless.
 - **The local and the cloud run start at the same minute (12-10: cloud 13:32, local 13:33 UTC).** The local run saw
   the cloud's lock and stopped, so no render checks and no summary on 12-10 until it runs again. The schedules are the
   author's: moving the local run a few hours away from the cloud runs (or letting a local run go on beside a cloud
