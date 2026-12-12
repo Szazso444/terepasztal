@@ -219,6 +219,17 @@ function partsOf(w: SimWorld, step: SimStep, camera: SaveParts['camera']): SaveP
     groundTerrain: [],
     wear: w.builder.wear.toJSON(),
     events: { nextCheck: 0, lastFired: {}, lastAny: null, open: null, modifiers: [] },
+    situations: {
+      nextCheck: 0,
+      lastStarted: {},
+      lastAny: null,
+      nextUid: 1,
+      running: [],
+      pending: [],
+      chained: [],
+      lingering: [],
+      weatherHold: null,
+    },
   };
 }
 
