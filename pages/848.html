@@ -1,0 +1,82 @@
+<title>Élnek a helyzetek</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column like a dispatcher's day sheet; questions first, then what moved. */
+:root {
+  --bg: #f6f7f4; --panel: #ffffff; --fg: #1d2420; --muted: #5d6963; --line: #d9ded8;
+  --signal: #1f6f4a; --signal-soft: #e3f0e8; --ask: #a35a00; --ask-soft: #fbefdc;
+  --display: "Space Grotesk", "Segoe UI", sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body);
+  padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+h1 { font: 600 1.9rem/1.15 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 1.15rem/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
+.stamp { font: 500 0.8rem var(--mono); color: var(--muted); letter-spacing: 0.02em; }
+.lead { margin: 0; color: var(--muted); }
+section { display: flex; flex-direction: column; }
+ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 6px; }
+p { margin: 0; }
+a { color: var(--signal); }
+.ask { background: var(--ask-soft); border-left: 3px solid var(--ask); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.ask + .ask { margin-top: 10px; }
+.ask .pick { color: var(--muted); font-size: 0.92rem; }
+.big { background: var(--panel); border: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.big + .big { margin-top: 10px; }
+.pr { font: 500 0.85rem var(--mono); white-space: nowrap; }
+.empty { color: var(--muted); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.shots img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.shots figcaption { font-size: 0.85rem; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
+</style>
+<main>
+  <header>
+    <span class="stamp">2026-12-12 · helyi futás · PR #848 (#846, #847)</span>
+    <h1>Élnek a helyzetek</h1>
+    <p class="lead">A hótorlasz, az árvíz a hídnál és a sztrájk a pályaudvaron most már megtörténik a játékban, a december 11-i válaszaid szerint.</p>
+  </header>
+  <section>
+    <h2>Hogyan zajlik</h2>
+    <ul>
+      <li><b>Kezdet.</b> A játék megáll, és három megközelítésből választasz. Az ingyenes mindig ott van.</li>
+      <li><b>Futás.</b> A játék megy tovább. Fent egy jelző mutatja a haladást és a hátralévő napokat: zöld, ha a választott tempóval kész lesz, piros, ha nem.</li>
+      <li><b>Szakasz.</b> A sáv zászlóinál újra megáll, és egy kis választás jön.</li>
+      <li><b>Vége.</b> Üzenet mondja meg, mit kaptál vagy mi lett elrontva. A bukás nem kerül pénzbe.</li>
+    </ul>
+    <div class="shots" style="margin-top:12px">
+      <figure><img src="848-jelzo.png" alt="Két kerek jelző a térkép felett haladási gyűrűvel és az 5-ös számmal"><figcaption>A jelzők. Kattintásra nyílik az ablak.</figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>Az ablak</h2>
+    <div class="shots" style="grid-template-columns:1fr">
+      <figure><img src="848-ablak.png" alt="A Helyzetek ablak két futó helyzettel: hótorlasz és sztrájk, mindkettő haladási sávval és három kártyával"><figcaption>Két futó helyzet. A megközelítést bármikor átválthatod; egyszer fizetsz érte, visszaváltani ingyenes. Az Odaugrás a helyszínre visz.</figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>Mikor jön</h2>
+    <ul>
+      <li><b>Hótorlasz:</b> télen, egy állomás melletti vonalon. Ott a vonatok 0,7-szeres sebességgel mennek.</li>
+      <li><b>Árvíz:</b> ha van síned hídon és legalább két vonatod. Két nap esőt hoz, a hídon fele a sebesség. Jöhet a hótorlasz után is, láncban.</li>
+      <li><b>Sztrájk:</b> a második kortól, legalább három vonattal. Minden vonat 0,9-szeres sebességgel megy.</li>
+      <li>Az Értesítésekben elnémított esemény-ablak itt is az ingyenes választást veszi.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Neked szóló kérdések</h2>
+    <div class="ask"><p>Elég ritkák vagy túl ritkák?</p><p class="pick">Addig: a terv számai. Az események gyakorisága egy csúszkával együtt állítja ezeket is.</p></div>
+    <div class="ask"><p>A jelző jó helyen van a riasztások alatt?</p><p class="pick">Addig: igen, középen.</p></div>
+  </section>
+  <footer>Mentésformátum: v33 (már a develop-on). Futó helyzettel mentve és betöltve ugyanonnan folytatódik. Még hiányzik: az ablak az Értesítések képernyőről nem nyílik, és a legutóbbi eredmények listája csak a játék bezárásáig él.</footer>
+</main>

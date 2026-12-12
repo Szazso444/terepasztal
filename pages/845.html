@@ -1,0 +1,74 @@
+<title>Esemény ablak kártyákkal</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column like a dispatcher's day sheet; questions first, then what moved. */
+:root {
+  --bg: #f6f7f4; --panel: #ffffff; --fg: #1d2420; --muted: #5d6963; --line: #d9ded8;
+  --signal: #1f6f4a; --signal-soft: #e3f0e8; --ask: #a35a00; --ask-soft: #fbefdc;
+  --display: "Space Grotesk", "Segoe UI", sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body);
+  padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+h1 { font: 600 1.9rem/1.15 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 1.15rem/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
+.stamp { font: 500 0.8rem var(--mono); color: var(--muted); letter-spacing: 0.02em; }
+.lead { margin: 0; color: var(--muted); }
+section { display: flex; flex-direction: column; }
+ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 6px; }
+p { margin: 0; }
+a { color: var(--signal); }
+.ask { background: var(--ask-soft); border-left: 3px solid var(--ask); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.ask + .ask { margin-top: 10px; }
+.ask .pick { color: var(--muted); font-size: 0.92rem; }
+.big { background: var(--panel); border: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.big + .big { margin-top: 10px; }
+.pr { font: 500 0.85rem var(--mono); white-space: nowrap; }
+.empty { color: var(--muted); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.shots img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.shots figcaption { font-size: 0.85rem; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
+</style>
+<main>
+  <header>
+    <span class="stamp">2026-12-12 · helyi futás · PR #845 (#843), képek: #844</span>
+    <h1>Az esemény ablaka képpel és kártyákkal</h1>
+    <p class="lead">A 12-11-i látványterved szerint: fent kép, alatta kártyák, minden hatásnak ikonja, száma és színe van. Az alábbi képek a játékból valók.</p>
+  </header>
+  <section>
+    <h2>Mi változik a játékosnak</h2>
+    <div class="shots">
+      <figure><img src="845-esemeny.png" alt="A Rush order esemény ablaka: kép, szöveg és két kártya ikonokkal"><figcaption>Gyors esemény. Ez él a játékban, amint a PR bekerül.</figcaption></figure>
+    </div>
+    <ul style="margin-top:12px">
+      <li><b>Kép.</b> Mind a tíz eseménynek és a három helyzetnek saját rajza van.</li>
+      <li><b>Kártyák.</b> Eddig csak a gomb súgója mondta meg, mit csinál a választás. Most a kártyán áll: zöld a jó, piros a rossz, szürke a semleges.</li>
+      <li><b>Gombok.</b> Az 1, 2, 3 is választ. Amíg az ablak fent van, a számok nem nyúlnak az építősávhoz; az első 0,6 másodpercben a szám nem számít, hogy építés közben ne válassz véletlenül.</li>
+      <li><b>Kevés pénz.</b> A kártya szürke, és kiírja, mennyi kellene.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Előkészítve: a helyzetek</h2>
+    <p>Ugyanez az ablak mutatja majd a többnapos helyzetek kezdetét és szakaszait. A játék még nem hívja őket.</p>
+    <div class="shots" style="margin-top:10px">
+      <figure><img src="845-helyzet.png" alt="Hófúvás: három megközelítés árral és napokkal"><figcaption>Kezdet: három megközelítés, árral és várható napokkal.</figcaption></figure>
+      <figure><img src="845-szakasz.png" alt="Hófúvás második szakasza haladási sávval"><figcaption>Szakasz: a haladás sávja és két választás.</figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>Neked szóló kérdés</h2>
+    <div class="ask"><p>Jó ez a lapos, rajzolt képstílus?</p><p class="pick">Addig: ez marad. Ha Codex fest egyet, a fájl a rajz helyére lép, egyesével is.</p></div>
+  </section>
+  <footer>Mentés és játékszabály nem változik. Angolul és magyarul is ellenőriztem a játékban.</footer>
+</main>
