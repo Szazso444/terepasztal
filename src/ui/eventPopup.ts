@@ -5,7 +5,7 @@ import { STR } from '../strings';
 import { el } from './dom';
 import { approachCards, cardOfKey, eventCards, stageCards, type ChoiceCard } from './eventCards';
 import { eventIcon, type EventIconName } from './eventIcons';
-import { eventTexts, eventTitle, situationTexts } from './eventView';
+import { eventTexts, eventTitle, situationTexts, type EffectChip } from './eventView';
 import { keyBadge } from './kit';
 import type { Screen } from './modal';
 
@@ -15,19 +15,50 @@ import type { Screen } from './modal';
  */
 const KEY_GRACE_MS = 600;
 
-const icon = (id: EventIconName, cls: string) => {
+export const iconSpan = (id: EventIconName, cls: string) => {
   const e = el('span', { class: cls });
   e.innerHTML = eventIcon(id);
   return e;
 };
 
 /** The picture across the top: the painted one when there is one, else the drawn scene. */
-function banner(id: string): HTMLElement {
+export function banner(id: string): HTMLElement {
   const e = el('div', { class: 'ev-banner' });
   const url = paintedBannerUrl(id);
   if (url) e.append(el('img', { src: url, alt: '' }));
   else e.innerHTML = eventBanner(id);
   return e;
+}
+
+/** Effects as icons with their numbers, each in its tone. */
+export const chipSpans = (chips: readonly EffectChip[]) =>
+  chips.map((x) => el('span', { class: `ev-chip ${x.tone}` }, iconSpan(x.icon, 'ev-ic'), x.text));
+
+/** One choice as a button: its picture, label and effects, and `badge` at its end. */
+export function cardButton(
+  c: ChoiceCard,
+  onPick: () => void,
+  badge: HTMLElement | null,
+): HTMLButtonElement {
+  const b = el(
+    'button',
+    { class: 'ev-card', type: 'button' },
+    iconSpan(c.icon, 'ev-pic'),
+    el(
+      'span',
+      { class: 'ev-main' },
+      el('b', { text: c.label }),
+      el('span', { class: 'ev-chips' }, ...chipSpans(c.chips)),
+      c.reason ? el('span', { class: 'ev-why', text: c.reason }) : null,
+    ),
+    badge,
+  );
+  b.disabled = c.reason !== null;
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onPick();
+  });
+  return b;
 }
 
 /** A situation's progress, 0 to 100, with a mark at each stage; `lit` of them are reached. */
@@ -38,7 +69,7 @@ export function progressTrack(def: SituationDef, progress: number, lit: number):
     { class: 'ev-track' },
     el('div', { class: 'ev-fill', style: `width:${Math.min(100, Math.max(0, progress))}%` }),
     ...def.stages.map((s, i) => {
-      const mark = icon('flag', i < lit ? 'ev-mark lit' : 'ev-mark');
+      const mark = iconSpan('flag', i < lit ? 'ev-mark lit' : 'ev-mark');
       mark.setAttribute('style', at(s.at));
       return mark;
     }),
@@ -147,35 +178,9 @@ export class EventPopup implements Screen {
     const key = JSON.stringify(this.cards);
     if (key === this.drawn) return;
     this.drawn = key;
-    this.list.replaceChildren(...this.cards.map((c, i) => this.card(c, i)));
-  }
-
-  private card(c: ChoiceCard, i: number): HTMLElement {
-    const b = el(
-      'button',
-      { class: 'ev-card', type: 'button' },
-      icon(c.icon, 'ev-pic'),
-      el(
-        'span',
-        { class: 'ev-main' },
-        el('b', { text: c.label }),
-        el(
-          'span',
-          { class: 'ev-chips' },
-          ...c.chips.map((x) =>
-            el('span', { class: `ev-chip ${x.tone}` }, icon(x.icon, 'ev-ic'), x.text),
-          ),
-        ),
-        c.reason ? el('span', { class: 'ev-why', text: c.reason }) : null,
-      ),
-      keyBadge(String(i + 1)),
+    this.list.replaceChildren(
+      ...this.cards.map((c, i) => cardButton(c, () => this.pick(i), keyBadge(String(i + 1)))),
     );
-    b.disabled = c.reason !== null;
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.pick(i);
-    });
-    return b;
   }
 
   private pick(i: number) {

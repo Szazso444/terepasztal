@@ -8,6 +8,8 @@ import { rules, DEFAULT_RULES } from '../sim/rules';
 import { setSupplyMode, DEFAULT_SUPPLY } from '../sim/supply';
 import { setSeasonOffset } from '../sim/weather';
 import { EventSystem } from '../sim/events';
+import { daySeconds } from '../sim/rules';
+import { SituationSystem, type SituationEnv } from '../sim/situations';
 import { resetStationIds } from '../sim/stations';
 import { resetTrainIds } from '../sim/trains';
 import { CHUNK_TILES, expandSave, ownsBorderChunk } from '../sim/expand';
@@ -1142,6 +1144,7 @@ function gameOn(w: SimWorld): Game {
     catenary: w.catenary,
     weather: w.weather,
     events: new EventSystem(w.seed),
+    situations: new SituationSystem(w.seed),
     inventory: w.inventory,
     fleet: w.fleet,
     people: w.people,
@@ -1725,5 +1728,57 @@ describe('landmarks through Game.snapshot and Game.applySave', () => {
     const again = gameOn(fresh());
     again.applySave(structuredClone(saved));
     expect(again.snapshot().landmarks).toEqual({ nextId: 1, items: [] });
+  });
+});
+
+// The running situations and the hold they have on the weather go through a save and a load.
+describe('situations through Game.snapshot and Game.applySave', () => {
+  it('a running situation, what waits for an answer and the held weather come back', () => {
+    const fresh = () => simWorld({ seed: 11, size: 64, terrain: 'grass' });
+    Object.assign(rules, DEFAULT_RULES);
+    resetStationIds(1);
+    resetTrainIds(1);
+    const game = gameOn(fresh());
+    game.situations.running.push({
+      uid: 4,
+      id: 'flood',
+      startedDay: 1,
+      progress: 37,
+      approach: 'sandbags',
+      paid: ['pumps', 'sandbags'],
+      stagesDone: 1,
+      place: { kind: 'bridge', id: 70, focus: { x: 6, y: 1 }, tiles: [70, 71] },
+      targets: {},
+      chainDepth: 1,
+      cause: 'snowdrift',
+    });
+    game.situations.nextUid = 5;
+    game.situations.pending.push({ kind: 'stage', uid: 4, stage: 0 });
+    game.weather.hold('rain', 0.8, 3);
+    const saved = game.snapshot();
+
+    const again = gameOn(fresh());
+    again.applySave(structuredClone(saved));
+    expect(again.situations.running).toEqual(game.situations.running);
+    expect(again.situations.pending).toEqual(game.situations.pending);
+    expect(again.weather.holding()).toEqual({ kind: 'rain', intensity: 0.8, until: 3 });
+    expect(again.snapshot().situations).toEqual(saved.situations);
+    // the slowed tiles answer before the first step
+    again.situations.setWidth(again.map.w);
+    expect(again.situations.tileMul(6, 1)).toBeLessThan(1);
+  });
+
+  it('a situation that brings rain holds it for its days, and not with the weather off', () => {
+    const w = simWorld({ seed: 11, size: 64, terrain: 'grass' });
+    const game = gameOn(w);
+    const env = () => (game as unknown as { situationEnv(): SituationEnv }).situationEnv();
+    env().fx!.setWeather!('rain', 0.8, 3);
+    expect(game.weather.holding()).toBeNull();
+    game.settings.weather = true;
+    env().fx!.setWeather!('rain', 0.8, 3);
+    game.weather.tick(2.9 * daySeconds(), 3, 1);
+    expect(game.weather.kind).toBe('rain');
+    game.weather.tick(3 * daySeconds(), 3, 1);
+    expect(game.weather.holding()).toBeNull();
   });
 });

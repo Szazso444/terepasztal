@@ -173,12 +173,22 @@ import { PowerLines } from './render/powerLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
-import { EventSystem, ageScale, type EventEnv, type EventWorld } from './sim/events';
+import { EventSystem, ageScale, freeChoice, type EventEnv, type EventWorld } from './sim/events';
 import { DEFAULT_CONTENT } from './data/content';
-import { payable } from './sim/situations';
-import { EventDesk } from './engine/eventDesk';
+import {
+  SituationSystem,
+  freeApproach,
+  freeStageChoice,
+  payable,
+  savedWeatherHold,
+  type SituationEnv,
+} from './sim/situations';
+import { WorldSituationMap } from './engine/situationMap';
+import { SituationWindow } from './ui/situationWindow';
+import { situationResult, situationRow } from './ui/situationView';
+import { EventDesk, type DeskItem } from './engine/eventDesk';
 import { EventPopup } from './ui/eventPopup';
-import { choiceToast } from './ui/eventView';
+import { choiceLabel, effectChips, eventTitle, situationTexts } from './ui/eventView';
 import { fullStoreTips, type Tip } from './ui/advisor';
 import { locoFrame, structureFrame } from './art/frames';
 import { DRAWN_FACINGS, mirrorFacing, vehicleSpec } from './sim/body';
@@ -248,6 +258,8 @@ export class Game implements UiHost {
     season: () => this.applySeason(),
     eventHour: () => this.eventHour(),
     trainSpeedMul: () => this.events.speedMul(this.clock.days),
+    situationHour: () => this.situationHour(),
+    tileMul: (x, y) => this.situations.tileMul(x, y),
     stationOutputMul: (s) =>
       this.events.outputMul(this.clock.days, s.id, this.towns.townOfStation(s)?.id),
   });
@@ -343,6 +355,11 @@ export class Game implements UiHost {
   events!: EventSystem;
   private eventDesk!: EventDesk;
   private eventPopup!: EventPopup;
+  situations!: SituationSystem;
+  private situationWindow!: SituationWindow;
+  /** game time of the last `situationHour`; null in a new session and after a load */
+  private situationsAt: number | null = null;
+  private readonly situationMap = new WorldSituationMap(() => this.builder);
   groundLights!: GroundLights;
   rain!: Rain;
   fog!: Fog;
@@ -743,8 +760,9 @@ export class Game implements UiHost {
       notices: {
         note: (eventId, choiceId) => {
           const def = DEFAULT_CONTENT.events.events.find((d) => d.id === eventId);
-          if (def && alertOn(this.settings.alerts, 'event', 'toast'))
-            this.toasts.push(choiceToast(def, choiceId, ageScale(this.economy.tier)), 'info');
+          const choice = def?.choices.find((c) => c.id === choiceId);
+          if (def && choice)
+            this.choiceToast(eventTitle(def.id), choiceLabel(def.id, choice.id), choice.effects);
         },
       },
       now: this.clock.time,
@@ -756,6 +774,129 @@ export class Game implements UiHost {
     if (this.mode !== 'play') return;
     this.events.prune(this.clock.days);
     if (this.events.check(this.eventWorld(), rules)) this.eventDesk.pump();
+  }
+
+  /** The toast after a choice: what was chosen, and what it did as icons with their numbers. */
+  private choiceToast(title: string, label: string, effects: Parameters<typeof effectChips>[0]) {
+    if (!alertOn(this.settings.alerts, 'event', 'toast')) return;
+    const chips = effectChips(effects, ageScale(this.economy.tier));
+    const said = STR.events.chosen(title, label);
+    this.toasts.push(chips.length ? said : `${said}. ${STR.situations.nothing}`, 'info', chips);
+  }
+  private situationEnv(): SituationEnv {
+    const { world, economy, contracts, daySeconds } = this.eventEnv();
+    return {
+      world,
+      economy,
+      contracts,
+      modifiers: this.events,
+      map: this.situationMap,
+      fx: {
+        // the situations count in days, the weather in seconds of game time
+        setWeather: (kind, intensity, untilDay) => {
+          if (this.settings.weather) this.weather.hold(kind, intensity, untilDay * daySeconds);
+        },
+      },
+      daySeconds,
+    };
+  }
+  /** Once per game hour in play: the running situations move on, and a new one may start. */
+  private situationHour() {
+    if (this.mode !== 'play') return;
+    const env = this.situationEnv();
+    // the time since the last call, not a flat hour: the step's clock calls several times to catch up
+    // in a new session, and at once after a load, and neither may give a situation free progress
+    const now = this.clock.time;
+    const gone = this.situationsAt === null ? 0 : now - this.situationsAt;
+    this.situationsAt = now;
+    this.situations.step(env, Math.min(Math.max(gone, 0), env.daySeconds / 24));
+    this.situations.check(env, rules);
+    this.showSituationResults();
+    this.eventDesk.pump();
+  }
+  /** What ended says so in a toast and in the window's list; it asks for no answer. */
+  private showSituationResults() {
+    for (const p of [...this.situations.pending]) {
+      if (p.kind !== 'result') continue;
+      this.situations.dismiss(p);
+      const def = this.situations.def(p.id);
+      if (!def) continue;
+      const r = situationResult(def, p.outcome, this.economy.tier);
+      this.situationWindow.addResult(r);
+      if (alertOn(this.settings.alerts, 'event', 'toast'))
+        this.toasts.push(r.text, r.tone === 'good' ? 'good' : 'warn', r.chips);
+    }
+  }
+  /** What waits for the player's answer: the open quick event first, then the situations' items. */
+  private nextDeskItem(): DeskItem | null {
+    const open = this.events.open;
+    const event = open && DEFAULT_CONTENT.events.events.find((d) => d.id === open.id);
+    if (event) {
+      const choose = (id: string) => this.events.choose(id, this.eventEnv());
+      return {
+        key: `event ${event.id}`,
+        choose,
+        free: () => void choose(freeChoice(event).id),
+        show: () => {
+          this.eventPopup.setEvent(event, this.economy.tier);
+          this.screens.open(this.eventPopup);
+        },
+      };
+    }
+    for (const p of this.situations.pending) {
+      if (p.kind === 'result') continue;
+      const run = this.situations.running.find((r) => r.uid === p.uid);
+      const def = run && this.situations.def(run.id);
+      if (!run || !def) continue;
+      const texts = situationTexts(def.id);
+      const title = texts?.title ?? def.id;
+      if (p.kind === 'start') {
+        const choose = (id: string) => {
+          if (!this.situations.switchApproach(run.uid, id, this.situationEnv())) return false;
+          this.situationWindow.updateChips();
+          if (alertOn(this.settings.alerts, 'event', 'toast'))
+            this.toasts.push(STR.events.chosen(title, texts?.approaches[id] ?? id));
+          return true;
+        };
+        return {
+          key: `start ${run.uid}`,
+          choose,
+          free: () => void choose(freeApproach(def).id),
+          show: () => {
+            this.eventPopup.setSituation(def, this.economy.tier, run.cause);
+            this.screens.open(this.eventPopup);
+          },
+        };
+      }
+      const choices = def.stages[p.stage]?.choices ?? [];
+      // a stage the content no longer has (an older save) has nothing to ask
+      if (!choices.length) {
+        this.situations.dismiss(p);
+        continue;
+      }
+      const choose = (id: string) => {
+        if (!this.situations.chooseStage(run.uid, p.stage, id, this.situationEnv())) return false;
+        this.choiceToast(
+          title,
+          texts?.choices[id] ?? id,
+          choices.find((c) => c.id === id)?.effects ?? [],
+        );
+        // its progress may have cleared the situation at once
+        this.showSituationResults();
+        this.situationWindow.updateChips();
+        return true;
+      };
+      return {
+        key: `stage ${run.uid} ${p.stage}`,
+        choose,
+        free: () => void choose(freeStageChoice(choices).id),
+        show: () => {
+          this.eventPopup.setStage(def, p.stage, this.economy.tier, run.progress);
+          this.screens.open(this.eventPopup);
+        },
+      };
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------- menus
@@ -1168,13 +1309,30 @@ export class Game implements UiHost {
     this.builder.onReclassed = (tiles, dir) => this.onReclassed(tiles, dir);
     this.weather = new Weather(new Rng(this.seed ^ 0x77ea));
     this.events = new EventSystem(this.seed);
+    this.situations = new SituationSystem(this.seed);
+    this.situations.setWidth(this.map.w);
+    this.situationWindow = new SituationWindow({
+      rows: () =>
+        this.situations.running.flatMap((run) => {
+          const def = this.situations.def(run.id);
+          const pays = (cost: number) => payable(cost, this.economy.money);
+          return def ? [situationRow(run, def, this.clock.days, this.economy.tier, pays)] : [];
+        }),
+      def: (id) => this.situations.def(id),
+      switchTo: (uid, id) => this.situations.switchApproach(uid, id, this.situationEnv()),
+      goThere: (uid) => {
+        const run = this.situations.running.find((r) => r.uid === uid);
+        this.screens.close();
+        if (run) this.lookAtTile(run.place.focus);
+      },
+      open: () => this.screens.open(this.situationWindow),
+    });
     this.eventPopup = new EventPopup(
       (id) => this.eventDesk.pick(id),
       (cost) => payable(cost, this.economy.money),
     );
     this.eventDesk = new EventDesk({
-      open: () => this.events.open,
-      def: (id) => DEFAULT_CONTENT.events.events.find((d) => d.id === id),
+      next: () => this.nextDeskItem(),
       muted: () => !alertOn(this.settings.alerts, 'event', 'popup'),
       free: () =>
         this.mode === 'play' &&
@@ -1183,11 +1341,6 @@ export class Game implements UiHost {
         !this.namePrompt.open &&
         !document.getElementById('loading-screen'),
       clock: this.clock,
-      choose: (id) => this.events.choose(id, this.eventEnv()),
-      show: (def) => {
-        this.eventPopup.setEvent(def, this.economy.tier);
-        this.screens.open(this.eventPopup);
-      },
       hide: () => {
         if (this.screens.current === this.eventPopup) this.screens.close();
       },
@@ -1474,6 +1627,7 @@ export class Game implements UiHost {
       tooltip: this.tooltip,
       uiRoot: this.uiRoot,
     });
+    this.uiRoot.append(this.situationWindow.chips);
     // Watched once the toast layer is on the page, so the toast gets its full time. Failed is final
     // and replayed to a late watcher, so this toasts once, even for a failure during init.
     this.world.landscape.watchStatus((s) => {
@@ -1530,6 +1684,7 @@ export class Game implements UiHost {
         decor: [...this.builder.decor.values()].map((d) => [d.x, d.y, d.id, d.rot]),
         weather: this.weather.toJSON(),
         events: this.events.toJSON(),
+        situations: this.situations.toJSON(this.weather.holdToJSON()),
         world: this.spec,
         supply: supplyMode(),
         mode: gameMode(),
@@ -1704,6 +1859,9 @@ export class Game implements UiHost {
     this.builder.refreshHarvest();
     if (j.weather) this.weather.load(j.weather as ReturnType<Weather['toJSON']>);
     this.events.load(j.events);
+    this.situations.load(j.situations);
+    this.situationsAt = null;
+    this.weather.loadHold(savedWeatherHold(j.situations));
     // without a saved stream the walkers keep the one seeded from the map
     if (j.people) this.people.load(j.people);
 
@@ -3018,6 +3176,7 @@ export class Game implements UiHost {
         money: this.economy.money,
       });
       this.alerts.update(this.notices.list);
+      this.situationWindow.updateChips();
       this.eventDesk.pump();
       this.advisor.update(this.computeTips(), this.notices.list);
       this.syncNoticeMarkers();

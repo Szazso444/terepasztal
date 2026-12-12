@@ -101,15 +101,16 @@ export function eventCards(
 
 /**
  * The approaches of a situation: its price, how long it takes at that pace, and what it holds
- * while it is the chosen one. One without a price shows none.
+ * while it is the chosen one. One without a price, or in `paid` already, shows none.
  */
 export function approachCards(
   def: SituationDef,
   tier: number,
   canPay: (cost: number) => boolean,
+  paid: readonly string[] = [],
 ): ChoiceCard[] {
   return def.approaches.map((a: SituationApproachDef) => {
-    const cost = approachCost(a, tier);
+    const cost = paid.includes(a.id) ? 0 : approachCost(a, tier);
     const held = effectChips(a.effects ?? [], ageScale(tier));
     const pace: EffectChip = {
       icon: 'clock',
