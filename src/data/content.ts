@@ -1353,6 +1353,13 @@ const CHECKS: Record<ContentKey, Check> = {
     checkIds(list, 'situation', out);
     const ids = new Set(list.map((d) => d.id));
     const L = SITUATION_LIMITS;
+    /** a nested list's object rows; a non-object row is reported and skipped, never read */
+    const objs = <T>(v: unknown, what: string): T[] => {
+      if (!Array.isArray(v)) return [];
+      const ok = v.filter(isObj);
+      if (ok.length < v.length) out.push(`${what}: every entry must be an object`);
+      return ok as T[];
+    };
     const within = (v: unknown, lo: number, hi: number) =>
       typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
     const NEED_OF: Record<string, string> = { line: 'station', bridge: 'bridge', depot: 'depot' };
@@ -1443,7 +1450,7 @@ const CHECKS: Record<ContentKey, Check> = {
       effects(d.onStart ?? [], 'onStart', 'onStart');
       effects(d.clear, 'clear', 'clear');
       effects(d.fail, 'fail', 'fail');
-      const apps = Array.isArray(d.approaches) ? d.approaches : [];
+      const apps = objs<SituationApproachDef>(d.approaches, `situation ${d.id} approaches`);
       if (apps.length < 2 || apps.length > 3) at('needs two or three approaches');
       checkIds(apps, `situation ${d.id} approach`, out);
       for (const a of apps) {
@@ -1454,14 +1461,14 @@ const CHECKS: Record<ContentKey, Check> = {
         effects(a.effects ?? [], 'approach', `approach ${a.id}`);
       }
       if (!apps.some((a) => a.cost === 0)) at('needs an approach that costs nothing');
-      const stages = Array.isArray(d.stages) ? d.stages : [];
+      const stages = objs<SituationStageDef>(d.stages, `situation ${d.id} stages`);
       if (!Array.isArray(d.stages)) at('stages must be a list');
       let prev = 0;
       for (const [i, st] of stages.entries()) {
         const sat = (p: string) => at(`stage ${i + 1}: ${p}`);
         if (!isInt(st.at, 1, 99) || st.at <= prev) sat('at must rise, whole numbers from 1 to 99');
         prev = st.at;
-        const ch = Array.isArray(st.choices) ? st.choices : [];
+        const ch = objs<SituationChoiceDef>(st.choices, `situation ${d.id} stage ${i + 1} choices`);
         if (ch.length < 2 || ch.length > 3) sat('needs two or three choices');
         checkIds(ch, `situation ${d.id} stage ${i + 1} choice`, out);
         const free = (c: SituationChoiceDef) =>
@@ -1470,7 +1477,7 @@ const CHECKS: Record<ContentKey, Check> = {
         if (!ch.some(free)) sat('needs a choice that costs nothing');
         for (const c of ch) effects(c.effects, 'stage', `stage ${i + 1} choice ${c.id}`, true);
       }
-      for (const n of Array.isArray(d.next) ? d.next : []) {
+      for (const n of objs<SituationNextDef>(d.next, `situation ${d.id} next`)) {
         if (!ids.has(n.id)) at(`next: unknown situation "${n.id}"`);
         if (n.on !== 'clear' && n.on !== 'fail' && n.on !== 'any')
           at(`next ${n.id}: on must be clear, fail or any`);
