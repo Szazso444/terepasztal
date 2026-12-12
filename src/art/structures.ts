@@ -760,11 +760,15 @@ export function generateStructuresAtlas(): AtlasImage {
         );
     }
   ab.add('structures/depot_1', depot2(0).toImageData(), DOX, DOY);
-  for (const r of [0, 1]) {
-    ab.add(`structures/depot_narrow_r${r}`, narrowDepot(r).toImageData(), NOX, NOY);
-    ab.add(`structures/depot_narrow_r${r}_r${r + 2}`, narrowDepot(r + 2).toImageData(), NOX, NOY);
+  // the narrow depot's pictures are painted (assets/source/models); the maglev depot has none of its
+  // own yet and stands as the drawn shed
+  for (const art of ['depot_narrow', 'depot_maglev']) {
+    for (const r of [0, 1]) {
+      ab.add(`structures/${art}_r${r}`, narrowDepot(r).toImageData(), NOX, NOY);
+      ab.add(`structures/${art}_r${r}_r${r + 2}`, narrowDepot(r + 2).toImageData(), NOX, NOY);
+    }
+    ab.add(`structures/${art}_1`, narrowDepot(0).toImageData(), NOX, NOY);
   }
-  ab.add('structures/depot_narrow_1', narrowDepot(0).toImageData(), NOX, NOY);
   for (const k of ['third_rail', 'catenary', 'hv_catenary'] as const)
     for (const ax of ['ns', 'ew', 'x'] as const)
       ab.add(`structures/supply_${k}_${ax}`, supplyOverlay(k, ax).toImageData(), OX, OY);

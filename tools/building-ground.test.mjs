@@ -647,7 +647,7 @@ describe(`the ground data of the ${GROUP} frames`, () => {
       if (!key.startsWith(`${GROUP}/`)) continue;
       // a depot's frame carries its gate axis: depot_r1, depot_narrow_r0
       const family = structureFamily(unturnedFrame(atlas, key)).replace(
-        /^(depot|depot_narrow)_r[01]$/,
+        /^(depot|depot_narrow|depot_maglev)_r[01]$/,
         '$1',
       );
       expect(Boolean(data[key]), `${key} (family ${family})`).toBe(placed.has(family));
@@ -686,9 +686,9 @@ describe(`the ground data of the ${GROUP} frames`, () => {
     let asked = 0;
     for (const key of Object.keys(data)) {
       if (unturnedFrame(atlas, key) !== key) continue;
-      const axis = /^structures\/depot(?:_narrow)?_r([01])(?:_lv\d+)?$/.exec(key);
+      const axis = /^structures\/depot(?:_narrow|_maglev)?_r([01])(?:_lv\d+)?$/.exec(key);
       // the toolbar's icon of a depot (`depot_1`) is never drawn on the ground, so never turned
-      if (!axis && /^structures\/depot(?:_narrow)?_\d+$/.test(key)) continue;
+      if (!axis && /^structures\/depot(?:_narrow|_maglev)?_\d+$/.test(key)) continue;
       for (const want of [0, 1, 2, 3]) {
         if (axis && Number(axis[1]) !== want % 2) continue;
         const drawn = structureFrame(atlas, key, want);
