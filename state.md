@@ -185,6 +185,7 @@ requests).
   the cloud's lock and stopped, so no render checks and no summary on 12-10 until it runs again. The schedules are the
   author's: moving the local run a few hours away from the cloud runs (or letting a local run go on beside a cloud
   run, since they share only this branch) would fix it. Told him by notification on 12-10.
+  **Again on 12-12:** the local run (14:08 UTC) stopped on the cloud run's lock (13:30); no renders, pages or summary again. Notified once more on 12-12. Proposal for the charter (his to approve): a local run ignores a cloud lock, since they touch different things.
 - Cloud runs cannot delete a merged branch: `DELETE git/refs/heads/...` returns 403 "Write access to this GitHub
   API path is not permitted through this proxy." Left `world/792-tunnels-2b-spike` and `uiux/793-no-power-hint`.
 - **The serverless render check:** told in the 12-07 summary that the local run now renders
