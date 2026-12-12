@@ -210,3 +210,11 @@ interface SituationTexts {
   clear: string;
   fail: string;
 }
+
+describe('a deadline moved by one day', () => {
+  it('reads as one day either way', () => {
+    expect(ENGLISH.events.outcome.deadline('-1', -1)).toBe('Deadline -1 day');
+    expect(ENGLISH.events.outcome.deadline('+1', 1)).toBe('Deadline +1 day');
+    expect(ENGLISH.events.outcome.deadline('+2', 2)).toBe('Deadline +2 days');
+  });
+});

@@ -173,14 +173,9 @@ import { PowerLines } from './render/powerLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
-import {
-  EventSystem,
-  ageScale,
-  choiceAvailable,
-  type EventEnv,
-  type EventWorld,
-} from './sim/events';
+import { EventSystem, ageScale, type EventEnv, type EventWorld } from './sim/events';
 import { DEFAULT_CONTENT } from './data/content';
+import { payable } from './sim/situations';
 import { EventDesk } from './engine/eventDesk';
 import { EventPopup } from './ui/eventPopup';
 import { choiceToast } from './ui/eventView';
@@ -1175,7 +1170,7 @@ export class Game implements UiHost {
     this.events = new EventSystem(this.seed);
     this.eventPopup = new EventPopup(
       (id) => this.eventDesk.pick(id),
-      (c) => choiceAvailable(c, this.economy.money, this.economy.tier),
+      (cost) => payable(cost, this.economy.money),
     );
     this.eventDesk = new EventDesk({
       open: () => this.events.open,
