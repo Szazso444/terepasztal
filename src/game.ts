@@ -861,7 +861,7 @@ export class Game implements UiHost {
         return {
           key: `start ${run.uid}`,
           choose,
-          free: () => void choose(freeApproach(def).id),
+          free: () => void choose(freeApproach(def, this.economy.tier).id),
           show: () => {
             this.eventPopup.setSituation(def, this.economy.tier, run.cause);
             this.screens.open(this.eventPopup);
