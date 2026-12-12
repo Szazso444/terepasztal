@@ -1,5 +1,12 @@
-import type { EventChoiceDef, EventDef, EventEffect } from '../data/content';
+import type {
+  EventChoiceDef,
+  EventDef,
+  EventEffect,
+  SituationChoiceDef,
+  SituationEffect,
+} from '../data/content';
 import { STR } from '../strings';
+import type { EventIconId } from './eventIcons';
 import { fmtDecimal, fmtMoney } from './numberFormat';
 
 /**
@@ -67,4 +74,122 @@ export function outcomeLine(choice: EventChoiceDef, scale: number): string {
 }
 export function eventOutcomes(def: EventDef, scale: number): Record<string, string> {
   return Object.fromEntries(def.choices.map((c) => [c.id, outcomeLine(c, scale)]));
+}
+
+export type EffectTone = 'good' | 'bad' | 'neutral';
+type AnyEffect = EventEffect | SituationEffect;
+
+const sign = (v: number): EffectTone => (v > 0 ? 'good' : v < 0 ? 'bad' : 'neutral');
+/**
+ * Whether an effect helps the player: money or progress above 0, a factor above 1 (speed, output,
+ * pay, line speed), a deadline shift above 0 and a bonus offer are good; the reverse is bad; a
+ * note is neutral. `setWeather` is neutral: the weather is the scene, and the harm a flood does
+ * is its own `lineSlow`, which has a tone of its own. One function, so a label cannot disagree
+ * with its colour.
+ */
+export function effectTone(effect: AnyEffect): EffectTone {
+  switch (effect.kind) {
+    case 'money':
+    case 'progress':
+      return sign(effect.amount ?? 0);
+    case 'trainSpeed':
+    case 'townPassengers':
+    case 'stationRate':
+    case 'contractPayout':
+    case 'lineSlow':
+      return sign((effect.mul ?? 1) - 1);
+    case 'contractTime':
+      return sign(effect.days ?? 0);
+    case 'offerContract':
+      return 'good';
+    case 'setWeather':
+    case 'note':
+      return 'neutral';
+  }
+}
+
+/** One effect as a chip: the icon, its tone and the text, for a card or a toast. */
+export interface EffectChip {
+  icon: EventIconId;
+  tone: EffectTone;
+  text: string;
+}
+
+/** A timed effect's length after its text, or nothing for a held one. */
+const spanOf = (e: AnyEffect) => (e.days ? STR.situations.outcome.span(fmtDecimal(e.days)) : '');
+
+/** The chip of an effect of either kind; null for a note and for a zero payment. */
+export function effectChip(e: AnyEffect, scale: number): EffectChip | null {
+  const tone = effectTone(e);
+  const O = STR.situations.outcome;
+  switch (e.kind) {
+    case 'money': {
+      const amount = Math.round((e.amount ?? 0) * scale);
+      if (amount === 0) return null;
+      const text =
+        amount < 0
+          ? STR.events.outcome.pay(fmtMoney(-amount))
+          : STR.events.outcome.gain(fmtMoney(amount));
+      return { icon: 'coin', tone, text };
+    }
+    case 'trainSpeed':
+      return {
+        icon: (e.mul ?? 1) < 1 ? 'speedDown' : 'speedUp',
+        tone,
+        text: O.trains(fmtDecimal(e.mul ?? 1), spanOf(e)),
+      };
+    case 'lineSlow':
+      return { icon: 'line', tone, text: O.lineSlow(fmtDecimal(e.mul ?? 1), spanOf(e)) };
+    case 'setWeather': {
+      const kind = O.weather[e.weather ?? 'rain'];
+      return {
+        icon: e.weather === 'fog' ? 'fog' : 'rain',
+        tone,
+        text: O.setWeather(kind, spanOf(e)),
+      };
+    }
+    case 'progress':
+      return { icon: 'flag', tone, text: O.progress(signed(e.amount ?? 0)) };
+    case 'townPassengers':
+      return {
+        icon: 'town',
+        tone,
+        text: O.town(fmtDecimal(e.mul ?? 1), spanOf(e)),
+      };
+    case 'offerContract':
+      return {
+        icon: 'contract',
+        tone,
+        text: STR.events.outcome.bonusOffer(String(Math.round(((e.payoutMul ?? 1) - 1) * 100))),
+      };
+    case 'stationRate':
+      return {
+        icon: 'train',
+        tone,
+        text: O.station(fmtDecimal(e.mul ?? 1), spanOf(e)),
+      };
+    case 'contractPayout':
+      return { icon: 'contract', tone, text: STR.events.outcome.contractPay(percent(e.mul ?? 1)) };
+    case 'contractTime':
+      return {
+        icon: 'clock',
+        tone,
+        text: STR.events.outcome.deadline(signed(e.days ?? 0), e.days ?? 0),
+      };
+    case 'note':
+      return null;
+  }
+}
+
+/** The chips of a situation's choice or end; empty when it changes nothing. */
+export function effectChips(effects: readonly AnyEffect[], scale: number): EffectChip[] {
+  return effects.map((e) => effectChip(e, scale)).filter((c): c is EffectChip => !!c);
+}
+
+/** A situation choice's outcome line, like `outcomeLine` for the quick events. */
+export function situationOutcomeLine(choice: SituationChoiceDef, scale: number): string {
+  const chips = effectChips(choice.effects, scale);
+  return chips.length
+    ? chips.map((c) => c.text).join(STR.events.outcome.join)
+    : STR.situations.nothing;
 }
