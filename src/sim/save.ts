@@ -175,8 +175,7 @@ export interface SaveParts {
    * never rolled, which load leaves as freshly made.
    */
   events: EventsJSON;
-  /** optional until the game wires it (Engine); absent reads as fresh situations */
-  situations?: SituationsJSON;
+  situations: SituationsJSON;
 }
 /** The fields every format version since v1 has; the others arrived later and may be missing. */
 type SaveCore =
