@@ -309,6 +309,7 @@ const DECLARED: Record<keyof Declared<SaveGame>, true> = {
   wear: true,
   landmarks: true,
   events: true,
+  situations: true,
   loadedFrom: true,
   migrationNotes: true,
 };
@@ -5029,6 +5030,33 @@ describe('v29 to v30', () => {
     ];
     expect(convertOneTileRegular(worn).map((t) => t[6])).toEqual([0.3, 0.6, 0.9]);
     expect(liftLegacyTrack(worn).map((t) => t[6])).toEqual([0.3, 0.6, 0.9]);
+  });
+});
+
+describe('v32 to v33', () => {
+  it('adds only the fresh situations part', () => {
+    const file = { ...oldestSave(), version: 32 } as SaveGame;
+    const before = { ...file };
+    const j = runStep(32, file);
+    expect(j.situations).toEqual({
+      nextCheck: 0,
+      lastStarted: {},
+      lastAny: null,
+      nextUid: 1,
+      running: [],
+      pending: [],
+      chained: [],
+      lingering: [],
+      weatherHold: null,
+    });
+    for (const k of Object.keys(before)) expect(j[k]).toBe((before as SaveGame)[k]);
+  });
+
+  it('keeps a situations block a file already has, and knows the key', () => {
+    const situations = { nextCheck: 3 };
+    const file = { ...oldestSave(), version: 32, situations } as unknown as SaveGame;
+    expect(runStep(32, file).situations).toBe(situations);
+    expect(KNOWN_SAVE_KEYS.has('situations')).toBe(true);
   });
 });
 

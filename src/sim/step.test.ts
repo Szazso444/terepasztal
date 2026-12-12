@@ -1663,6 +1663,23 @@ describe('SimStep: events hooks', () => {
     w.clock.run((gdt) => step.run(gdt, ctx));
     expect(n).toBe(1);
   });
+  it('fires the situations hook hourly on its own clock, and not in the editor', () => {
+    const run = (mode: 'play' | 'editor', hooks: object) => {
+      const w = grass();
+      const step = new SimStep(w, hooks);
+      const ctx: StepContext = { mode, weather: false };
+      while (w.clock.time < daySeconds() * 0.5 - 1e-9) w.clock.run((gdt) => step.run(gdt, ctx));
+    };
+    let s = 0;
+    let e = 0;
+    run('play', { situationHour: () => s++ });
+    run('play', { eventHour: () => e++ });
+    expect(s).toBe(e);
+    expect(s).toBeGreaterThanOrEqual(12);
+    s = 0;
+    run('editor', { situationHour: () => s++ });
+    expect(s).toBe(0);
+  });
   it('never fires in the editor', () => {
     expect(hours(1, daySeconds() * 0.25, 'editor')).toBe(0);
   });

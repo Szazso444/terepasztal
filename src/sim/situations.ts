@@ -6,6 +6,7 @@
  * time and is the same at every game speed.
  */
 import { Rng } from '../engine/rng';
+import type { WeatherHold } from './weather';
 import {
   DEFAULT_CONTENT,
   SITUATION_FAIL_KINDS,
@@ -205,6 +206,22 @@ export interface SituationsJSON {
   pending: Pending[];
   chained: ChainedStart[];
   lingering?: Lingering[];
+  /** the weather's hold at save time (`Weather.holdToJSON`); the game re-applies it after a load */
+  weatherHold?: WeatherHold | null;
+}
+
+/**
+ * The weather hold a saved situations part carries, for `Weather.loadHold`: null when it holds
+ * none or the field is malformed. Pure; the game applies it once the situations are loaded.
+ */
+export function savedWeatherHold(
+  j: Partial<SituationsJSON> | undefined | null,
+): WeatherHold | null {
+  const h = j?.weatherHold;
+  if (!h || typeof h !== 'object') return null;
+  if ((h.kind !== 'rain' && h.kind !== 'fog') || !finite(h.intensity) || !finite(h.until))
+    return null;
+  return { kind: h.kind, intensity: clamp(h.intensity, 0, 1), until: h.until };
 }
 
 export class SituationSystem {
@@ -582,7 +599,8 @@ export class SituationSystem {
     return mul === 1 ? 1 : clamp(mul, L.mulMin, L.mulMax);
   }
 
-  toJSON(): SituationsJSON {
+  /** `hold` is the weather's own (`Weather.holdToJSON()`), which this system does not own */
+  toJSON(hold: WeatherHold | null = null): SituationsJSON {
     return {
       rng: this.rng.state,
       nextCheck: this.nextCheck,
@@ -598,6 +616,7 @@ export class SituationSystem {
       pending: this.pending.map((p) => ({ ...p })),
       chained: this.chained.map((c) => ({ ...c })),
       lingering: this.lingering.map((l) => ({ ...l, tiles: [...l.tiles] })),
+      weatherHold: hold ? { ...hold } : null,
     };
   }
 

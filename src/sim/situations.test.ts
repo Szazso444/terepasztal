@@ -22,6 +22,7 @@ import {
   type SituationMap,
   type SituationRules,
   type SituationWorld,
+  savedWeatherHold,
 } from './situations';
 import { Rng } from '../engine/rng';
 
@@ -466,6 +467,68 @@ describe('place picking and the save', () => {
     back.load({ running: [{ ...json.running[0], id: 'gone' }], pending: json.pending });
     expect(back.running).toEqual([]);
     expect(back.pending).toEqual([]);
+  });
+});
+
+describe('the save part', () => {
+  const hold = { kind: 'rain' as const, intensity: 0.7, until: 123.5 };
+  function busySystem() {
+    const sys = new SituationSystem(1, cfgOf([{ ...strike, perDay: 1000 }]));
+    const r = rig();
+    sys.check(r.at(3), ON);
+    sys.step(r.at(3.5), DAY / 2);
+    sys.chained.push({ id: 'depot_strike', startDay: 9, depth: 1, cause: 'depot_strike' });
+    sys.lingering.push({ mul: 0.5, until: 12, tiles: [4, 5] });
+    return sys;
+  }
+  it('round trips a running, pending, chained and lingering state and the hold', () => {
+    const sys = busySystem();
+    expect(sys.running.length).toBeGreaterThan(0);
+    expect(sys.pending.length).toBeGreaterThan(0);
+    const json = JSON.parse(JSON.stringify(sys.toJSON(hold)));
+    const back = new SituationSystem(2, cfgOf([strike]));
+    back.load(json);
+    expect(JSON.parse(JSON.stringify(back.toJSON(savedWeatherHold(json))))).toEqual(json);
+    expect(savedWeatherHold(json)).toEqual(hold);
+  });
+  it('writes no hold by default and reads a malformed one as none', () => {
+    const j = busySystem().toJSON();
+    expect(j.weatherHold).toBeNull();
+    expect(savedWeatherHold(j)).toBeNull();
+    expect(savedWeatherHold(undefined)).toBeNull();
+    for (const bad of [
+      { kind: 'snow', intensity: 1, until: 1 },
+      { kind: 'rain', intensity: 'x', until: 1 },
+      { kind: 'fog', intensity: 1, until: NaN },
+      7,
+    ])
+      expect(savedWeatherHold({ weatherHold: bad as never })).toBeNull();
+    expect(savedWeatherHold({ weatherHold: { ...hold, intensity: 9 } })?.intensity).toBe(1);
+  });
+  it('keeps fresh values for malformed fields and drops unknown ids', () => {
+    const json = JSON.parse(JSON.stringify(busySystem().toJSON(hold)));
+    const back = new SituationSystem(2, cfgOf([strike]));
+    back.load({
+      ...json,
+      rng: 'x',
+      nextCheck: null,
+      lastAny: 'y',
+      lastStarted: { depot_strike: 4, gone: 5, bad: 'z' },
+      running: [
+        { ...json.running[0], id: 'gone' },
+        { ...json.running[0], progress: 'p' },
+      ],
+      pending: json.pending,
+      chained: [{ id: 'gone', startDay: 1, depth: 1, cause: 'a' }, 'junk'],
+      lingering: [{ mul: 'q', until: 1, tiles: [] }, 3],
+    });
+    expect(back.nextCheck).toBe(0);
+    expect(back.lastAny).toBeNull();
+    expect(back.lastStarted).toEqual({ depot_strike: 4 });
+    expect(back.running).toEqual([]);
+    expect(back.pending).toEqual([]);
+    expect(back.chained).toEqual([]);
+    expect(back.lingering).toEqual([]);
   });
 });
 
