@@ -1061,6 +1061,99 @@ const EN = {
     depot: 'Depot',
     depotHint: 'Open the depot to send a maintenance wagon',
   },
+  situations: {
+    /** the situation window's heading and the pop-up's fallback title */
+    title: 'Situations',
+    goThere: 'Go there',
+    nothing: 'Nothing changes',
+    /** a situation that a chain started: the one before it */
+    because: (title: string) => `Because of ${title}`,
+    dayOf: (day: string, total: string) => `Day ${day} of ${total}`,
+    pace: (days: string) => `${days} days at this pace`,
+    chosen: 'Chosen',
+    price: (cost: string) => `Costs ${cost}`,
+    reasons: {
+      notEnoughMoney: (cost: string) => `Not enough money: it costs ${cost}`,
+      tooEarly: 'Not yet available',
+      ended: 'This is over',
+    },
+    results: {
+      cleared: (title: string) => `${title}: cleared`,
+      failed: (title: string) => `${title}: failed`,
+      daysLeft: (days: string) => `${days} days left on it`,
+      none: 'Nothing has happened yet',
+    },
+    outcome: {
+      trains: (mul: string, span: string) => `Trains x${mul}${span}`,
+      town: (mul: string, span: string) => `That town's stations x${mul}${span}`,
+      station: (mul: string, span: string) => `That station x${mul}${span}`,
+      lineSlow: (mul: string, span: string) => `Trains on the line x${mul}${span}`,
+      weather: { rain: 'Rain', fog: 'Fog' },
+      setWeather: (kind: string, span: string) => `${kind}${span}`,
+      progress: (n: string) => `Progress ${n}`,
+      span: (days: string) => ` for ${days} d`,
+    },
+    byId: {
+      snowdrift: {
+        title: 'Snowdrift on the line',
+        text: (days: string) =>
+          `Snow has drifted over the track and the trains crawl. Clear it within ${days} days.`,
+        approaches: { shovel: 'Dig by hand', salt: 'Spread salt', plow: 'Send the plow' },
+        stages: [
+          { title: 'Half dug out', text: 'The crew is tiring. A spare pair of hands would help.' },
+          { title: 'Nearly through', text: 'One stretch is left, and the wind is rising.' },
+        ],
+        choices: {
+          spare_crew: 'Call a spare crew',
+          shift_by_hand: 'Dig a longer shift',
+          locals_help: 'Ask the locals',
+          keep_pace: 'Keep the pace',
+        },
+        clear: 'The line is open again.',
+        fail: 'The drift won. The trains crawl for a while.',
+      },
+      flood: {
+        title: 'Flood at the bridge',
+        text: (days: string) =>
+          `The river is rising under the bridge and the trains slow down. Hold it back within ${days} days.`,
+        approaches: { pumps: 'Run the pumps', sandbags: 'Stack sandbags', detour: 'Open a detour' },
+        stages: [
+          { title: 'Water is rising', text: 'The banks are giving way. Folk offer to help.' },
+          { title: 'Debris at the piers', text: 'Logs are piling up against the bridge.' },
+        ],
+        choices: {
+          volunteers: 'Call volunteers',
+          wait_and_see: 'Wait and see',
+          clear_debris: 'Clear the debris',
+          let_it_pass: 'Let it pass',
+        },
+        clear: 'The water is down and the bridge holds.',
+        fail: 'The flood won. The line crawls for a while.',
+      },
+      depot_strike: {
+        title: 'Depot strike',
+        text: (days: string) =>
+          `The depot crew has downed tools and the trains run slower. Settle it within ${days} days.`,
+        approaches: {
+          talks: 'Talk it out',
+          raise: 'Raise the wages',
+          temp_crew: 'Hire a temp crew',
+        },
+        stages: [
+          { title: 'The crew wants a word', text: 'Their representatives ask to meet you.' },
+          { title: 'A bonus is on the table', text: 'The crew might settle for a little extra.' },
+        ],
+        choices: {
+          meet_reps: 'Meet the representatives',
+          stand_firm: 'Stand firm',
+          offer_bonus: 'Offer a bonus',
+          wait_them_out: 'Wait them out',
+        },
+        clear: 'The crew is back at work.',
+        fail: 'The strike dragged on. Trains and towns suffer.',
+      },
+    },
+  },
   events: {
     /** the pop-up's own title */
     title: 'Event',

@@ -849,6 +849,93 @@ export const HU: Strings = {
     depot: 'Pályaudvar',
     depotHint: 'Nyisd meg a Pályaudvart, és küldj karbantartó kocsit',
   },
+  situations: {
+    title: 'Helyzetek',
+    goThere: 'Odaugrás',
+    nothing: 'Semmi sem változik',
+    because: (title: string) => `Kiváltója: ${title}`,
+    dayOf: (day: string, total: string) => `${day}. nap / ${total}`,
+    pace: (days: string) => `${days} nap ezzel a tempóval`,
+    chosen: 'Kiválasztva',
+    price: (cost: string) => `Ára: ${cost}`,
+    reasons: {
+      notEnoughMoney: (cost: string) => `Nincs elég pénz: ${cost} kell hozzá`,
+      tooEarly: 'Még nem elérhető',
+      ended: 'Ennek vége',
+    },
+    results: {
+      cleared: (title: string) => `${title}: megoldva`,
+      failed: (title: string) => `${title}: elbukott`,
+      daysLeft: (days: string) => `${days} nap van hátra`,
+      none: 'Még nem történt semmi',
+    },
+    outcome: {
+      trains: (mul: string, span: string) => `Vonatok ×${mul}${span}`,
+      town: (mul: string, span: string) => `A város állomásai ×${mul}${span}`,
+      station: (mul: string, span: string) => `Az állomás ×${mul}${span}`,
+      lineSlow: (mul: string, span: string) => `A vonal vonatai ×${mul}${span}`,
+      weather: { rain: 'Eső', fog: 'Köd' },
+      setWeather: (kind: string, span: string) => `${kind}${span}`,
+      progress: (n: string) => `Előrehaladás ${n}`,
+      span: (days: string) => `, ${days} napig`,
+    },
+    byId: {
+      snowdrift: {
+        title: 'Hótorlasz a vonalon',
+        text: (days: string) =>
+          `A hó belepte a sínt, a vonatok csak vánszorognak. Takarítsd el ${days} napon belül.`,
+        approaches: { shovel: 'Kézi ásás', salt: 'Sózás', plow: 'Hóeke kiküldése' },
+        stages: [
+          { title: 'A fele kész', text: 'A brigád fárad. Jól jönne még egy pár kéz.' },
+          { title: 'Már alig van hátra', text: 'Egy szakasz maradt, és feltámad a szél.' },
+        ],
+        choices: {
+          spare_crew: 'Tartalék brigád hívása',
+          shift_by_hand: 'Hosszabb műszak',
+          locals_help: 'A helyiek segítségét kéred',
+          keep_pace: 'Marad a tempó',
+        },
+        clear: 'A vonal újra járható.',
+        fail: 'A hó győzött. A vonatok egy ideig vánszorognak.',
+      },
+      flood: {
+        title: 'Árvíz a hídnál',
+        text: (days: string) =>
+          `A folyó emelkedik a híd alatt, a vonatok lassítanak. Fékezd meg ${days} napon belül.`,
+        approaches: { pumps: 'Szivattyúk', sandbags: 'Homokzsákok', detour: 'Kerülő nyitása' },
+        stages: [
+          { title: 'Emelkedik a víz', text: 'A part kezd megadni magát. Az emberek segítenének.' },
+          { title: 'Uszadék a pilléreknél', text: 'A farönkök a hídnál torlódnak.' },
+        ],
+        choices: {
+          volunteers: 'Önkéntesek hívása',
+          wait_and_see: 'Várunk egy kicsit',
+          clear_debris: 'Uszadék eltakarítása',
+          let_it_pass: 'Hagyjuk elvonulni',
+        },
+        clear: 'Leapadt a víz, a híd kitartott.',
+        fail: 'Az árvíz győzött. A vonal egy ideig vánszorog.',
+      },
+      depot_strike: {
+        title: 'Sztrájk a Pályaudvaron',
+        text: (days: string) =>
+          `A Pályaudvar dolgozói leálltak, a vonatok lassabban járnak. Rendezd ${days} napon belül.`,
+        approaches: { talks: 'Tárgyalás', raise: 'Béremelés', temp_crew: 'Ideiglenes brigád' },
+        stages: [
+          { title: 'A dolgozók beszélni akarnak', text: 'A képviselőik találkozót kérnek.' },
+          { title: 'Szóba jött egy bónusz', text: 'A brigád talán beéri egy kis pluszszal.' },
+        ],
+        choices: {
+          meet_reps: 'Találkozás a képviselőkkel',
+          stand_firm: 'Kitartasz',
+          offer_bonus: 'Bónusz felajánlása',
+          wait_them_out: 'Kivárod őket',
+        },
+        clear: 'A brigád visszatért dolgozni.',
+        fail: 'A sztrájk elhúzódott. A vonatok és a városok megsínylik.',
+      },
+    },
+  },
   events: {
     title: 'Esemény',
     notEnoughMoney: (cost: string) => `Nincs elég pénz: ${cost} kell hozzá`,
