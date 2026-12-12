@@ -1384,6 +1384,157 @@ html[lang='hu'] .tb-cats .tt-term {
   font-size: 13px;
   line-height: 1.45;
 }
+/* the pop-up of an event or a situation: picture, text, one card per choice */
+.event-popup {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ev-banner {
+  height: 110px;
+  border-bottom: 1px solid var(--border-dark);
+  overflow: hidden;
+}
+.ev-banner svg,
+.ev-banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ev-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 4px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ev-text p {
+  margin: 0;
+}
+.ev-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+}
+.ev-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  text-align: left;
+  color: var(--text);
+  background: var(--iron);
+  border: 1px solid var(--border-dark);
+  border-radius: 0;
+  box-shadow:
+    inset 1px 1px 0 var(--border-light),
+    inset -1px -1px 0 var(--stone);
+  cursor: pointer;
+}
+.ev-card:hover:not(:disabled),
+.ev-card:focus-visible {
+  background: #47624f;
+  outline: 1px solid var(--amber);
+}
+.ev-card:disabled {
+  background: var(--stone);
+  color: var(--text-dim);
+  cursor: default;
+}
+.ev-card:disabled .ev-pic,
+.ev-card:disabled .ev-chips {
+  opacity: 0.5;
+}
+.ev-pic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--amber);
+  background: var(--stone-dark);
+  box-shadow: inset 1px 1px 0 var(--border-dark);
+}
+.ev-pic svg {
+  width: 26px;
+  height: 26px;
+}
+.ev-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ev-main b {
+  font-size: 13px;
+}
+.ev-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+}
+.ev-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ev-chip.good {
+  color: var(--text-good);
+}
+.ev-chip.bad {
+  color: #f08a7e;
+}
+.ev-ic {
+  display: inline-flex;
+}
+.ev-ic svg {
+  width: 14px;
+  height: 14px;
+}
+.ev-why {
+  color: var(--amber);
+}
+/* a situation's progress, with a mark at each stage */
+.ev-track {
+  position: relative;
+  height: 8px;
+  margin: 10px 10px 12px;
+  background: var(--iron);
+  box-shadow: inset 1px 1px 0 var(--border-dark);
+}
+.ev-fill {
+  height: 100%;
+  background: var(--amber);
+}
+.ev-mark {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  color: var(--text-dim);
+  background: var(--stone-dark);
+  border: 1px solid var(--border-light);
+  border-radius: 50%;
+}
+.ev-mark.lit {
+  color: var(--stone-dark);
+  background: var(--amber);
+  border-color: var(--amber-hi);
+}
+.ev-mark svg {
+  width: 13px;
+  height: 13px;
+}
 .k-sec .u-sevs {
   display: flex;
   gap: 4px 12px;

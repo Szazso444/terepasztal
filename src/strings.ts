@@ -1172,7 +1172,7 @@ const EN = {
       town: (mul: string, span: string) => `That town's stations x${mul} ${span}`,
       station: (mul: string, span: string) => `That station x${mul} ${span}`,
       contractPay: (pct: string) => `Contract pay ${pct}%`,
-      deadline: (days: string, n: number) => `Deadline ${days} ${n === 1 ? 'day' : 'days'}`,
+      deadline: (days: string, n: number) => `Deadline ${days} ${Math.abs(n) === 1 ? 'day' : 'days'}`,
       bonusOffer: (pct: string) => `A bonus offer paying ${pct}% more`,
       /** the length of a timed effect, as it follows its factor */
       span: (days: string, n: number) => `for ${days} ${n === 1 ? 'day' : 'days'}`,

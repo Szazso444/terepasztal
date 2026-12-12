@@ -49,7 +49,7 @@ const PATHS: Record<EventIconName, string> = {
   snow: 'M11 2h2v20h-2zM3.3 7l1-1.7 17.4 10-1 1.7zM3.3 17l17.4-10 1 1.7-17.4 10z',
   water: 'M12 2s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12z',
   bridge: 'M2 8h20v3h-1v8h-3v-5a6 6 0 0 0-12 0v5H3v-8H2z',
-  line: 'M8 2h2v20H8zm6 0h2v20h-2zM6 6h12v2H6zm0 5h12v2H6zm0 5h12v2H6z',
+  line: 'M6 2h2v3h8V2h2v20h-2v-3H8v3H6zm2 5v4h8V7zm0 6v4h8v-4z',
   depot: 'M3 21V9l9-6 9 6v12h-6v-7H9v7z',
   crew: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0z',
   tools:

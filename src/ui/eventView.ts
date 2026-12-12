@@ -20,6 +20,22 @@ export interface EventTexts {
   choices: Readonly<Record<string, string>>;
 }
 
+/** What a situation's pop-ups and window say. */
+export interface SituationTexts {
+  title: string;
+  text: (days: string) => string;
+  approaches: Readonly<Record<string, string>>;
+  stages: readonly { title: string; text: string }[];
+  choices: Readonly<Record<string, string>>;
+  clear: string;
+  fail: string;
+}
+/** The texts of a situation id; undefined for an id with none. */
+export function situationTexts(id: string): SituationTexts | undefined {
+  const all = STR.situations.byId as unknown as Readonly<Record<string, SituationTexts>>;
+  return Object.hasOwn(all, id) ? all[id] : undefined;
+}
+
 /** Title, situation and choice labels of an event id; undefined for an id with no text. */
 export function eventTexts(id: string): EventTexts | undefined {
   return (STR.events.byId as Readonly<Record<string, EventTexts>>)[id];
