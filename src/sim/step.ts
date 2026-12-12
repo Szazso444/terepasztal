@@ -129,17 +129,22 @@ export interface StepHooks {
   season?: () => void;
   /** once per in-game hour in play mode (a step that crosses several hours calls it for each) */
   eventHour?: () => void;
+  /** once per in-game hour in play mode, on a clock of its own (situations' hourly check); absent = none */
+  situationHour?: () => void;
   /** factor on every train's speed from the running events, beside the weather's; 1 when absent */
   trainSpeedMul?: () => number;
+  /** factor on a train's speed from the tile its head is on (situations' `lineSlow`); 1 when absent */
+  tileMul?: (x: number, y: number) => number;
   /** factor on a station's output from the running events; 1 when absent */
   stationOutputMul?: (station: Station) => number;
 }
 
 /**
  * Who eats at which store this step: the residents of every house at its town's store, the crews
- * of stations, works and services at the store that supplies their tile. A house outside every
- * town and a crew with no store in reach eat nothing (and never starve). Train crews are not
- * counted here: they owe their food and pay it at the next store they fill up at (`Train.owed`).
+ * of stations, works and services at the store that supplies their tile, each with what that store
+ * draws on (`StoreRegistry.drawsFrom`). A house outside every town and a crew with no store in
+ * reach eat nothing (and never starve). Train crews are not counted here: they owe their food and
+ * pay it at the next store they fill up at (`Train.owed`).
  */
 export function eaters(houses: HouseRegistry, builder: Builder): Map<ResourceStore, number> {
   const out = new Map<ResourceStore, number>();
@@ -147,8 +152,9 @@ export function eaters(houses: HouseRegistry, builder: Builder): Map<ResourceSto
     if (at && n > 0) out.set(at, (out.get(at) ?? 0) + n);
   };
   const stores = builder.stores;
-  for (const h of houses.houses.values()) eat(stores.townStore(h.x, h.y), h.residents);
-  for (const c of builder.crewSites()) eat(stores.supplierFor(c.x, c.y), c.crew);
+  for (const h of houses.houses.values())
+    eat(stores.drawsFrom(stores.townStore(h.x, h.y)), h.residents);
+  for (const c of builder.crewSites()) eat(stores.drawsFrom(stores.supplierFor(c.x, c.y)), c.crew);
   return out;
 }
 
@@ -178,6 +184,8 @@ export class SimStep {
   nextAgeCheck = 0;
   /** game time at or after which the next step in play mode tells the events an hour passed */
   nextEventCheck = 0;
+  /** the situations' hourly clock, apart from the events' so neither moves the other */
+  nextSituationCheck = 0;
   /**
    * The level crossings of the builder's roads and which of them are closed to walkers, kept for
    * the roads they were read from: read again when the roads or the track change (their
@@ -190,6 +198,22 @@ export class SimStep {
     keys: Set<number>;
     watch: CrossingWatch;
   } | null = null;
+
+  /**
+   * Call `fn` for every in-game hour that has passed since `next`, drift-free: the next hour is
+   * counted from the last one, so a long step owes every hour in it. A clock a day or more behind
+   * (a game loaded or started late) starts over from now, firing once. Returns the new clock.
+   */
+  private hourly(next: number, fn: () => void): number {
+    const time = this.d.clock.time;
+    const hour = daySeconds() / 24;
+    if (time - next >= daySeconds()) next = time;
+    while (time >= next) {
+      next += hour;
+      fn();
+    }
+    return next;
+  }
 
   constructor(
     readonly d: StepDomains,
@@ -226,8 +250,6 @@ export class SimStep {
   run(gdt: number, ctx: StepContext): void {
     const { clock, houses, builder, fleet, people, weather, contracts, trade, economy } = this.d;
     const play = ctx.mode === 'play';
-    // the stores follow the rails and the supply mode, so every dock this step is the current one
-    builder.stores.follow();
     // upgrades follow game time: the works under way advance first, so the rest of the step sees
     // which buildings are closed and which have just opened at their new level
     builder.tickWorks(gdt);
@@ -255,7 +277,8 @@ export class SimStep {
     // a station makes less while the crews at the store that supplies it starve
     for (const s of builder.stations) {
       if (s.def.id === 'station') s.passengerPopulation = catchment(houses.houses.values(), s);
-      const made = gdt * (stores.supplierFor(s.x, s.y)?.famine ? FAMINE_PRODUCTION_MUL : 1);
+      const famine = stores.drawsFrom(stores.supplierFor(s.x, s.y))?.famine;
+      const made = gdt * (famine ? FAMINE_PRODUCTION_MUL : 1);
       const out = this.hooks.stationOutputMul;
       s.tick(out ? made * out(s) : made);
     }
@@ -266,24 +289,17 @@ export class SimStep {
     const weatherSpeed = ctx.weather ? weather.speedFactor() : 1;
     const eventSpeed = this.hooks.trainSpeedMul;
     const speed = eventSpeed ? weatherSpeed * eventSpeed() : weatherSpeed;
-    fleet.tick(gdt, clock.time, speed);
+    fleet.tick(gdt, clock.time, speed, this.hooks.tileMul);
     contracts.tick(clock.time);
     trade.tick(clock.time, stores, economy);
     if (play && clock.time >= this.nextAgeCheck) {
       this.nextAgeCheck = clock.time + daySeconds() / AGE_CHECKS_PER_DAY;
       economy.advanceAge(ageSnapshot(this.d));
     }
-    if (play && this.hooks.eventHour) {
-      // drift-free: the next hour is counted from the last one, so a long step owes every hour in it
-      const hour = daySeconds() / 24;
-      // a game loaded or started late is not owed every hour since day 0: a clock a day or more
-      // behind starts over from now, firing once
-      if (clock.time - this.nextEventCheck >= daySeconds()) this.nextEventCheck = clock.time;
-      while (clock.time >= this.nextEventCheck) {
-        this.nextEventCheck += hour;
-        this.hooks.eventHour();
-      }
-    }
+    if (play && this.hooks.eventHour)
+      this.nextEventCheck = this.hourly(this.nextEventCheck, this.hooks.eventHour);
+    if (play && this.hooks.situationHour)
+      this.nextSituationCheck = this.hourly(this.nextSituationCheck, this.hooks.situationHour);
     if (clock.day !== this.lastDay) {
       this.lastDay = clock.day;
       builder.wear.daily();

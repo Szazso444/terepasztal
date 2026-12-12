@@ -23,6 +23,7 @@ import cargoJson from './cargo.json';
 import stationJson from './stations.json';
 import contractJson from './contracts.json';
 import eventJson from './events.json';
+import situationJson from './situations.json';
 import decorJson from './decor.json';
 import trackJson from './track.json';
 import buildingJson from './buildings.json';
@@ -399,7 +400,18 @@ export const EVENT_LIMITS = {
   /** the bonus offer's payout multiplier over the usual */
   bonusMax: 1.5,
 } as const;
-export const EVENT_NEEDS = ['townStation', 'openContract', 'openOffer', 'producer'] as const;
+export const EVENT_NEEDS = [
+  'townStation',
+  'openContract',
+  'openOffer',
+  'producer',
+  // situations only (`src/sim/situations.ts`): a place of that kind exists
+  'station',
+  'bridge',
+  'depot',
+] as const;
+/** The needs only a situation may use; the events validation rejects them. */
+export const SITUATION_NEEDS = ['station', 'bridge', 'depot'] as const;
 export type EventNeed = (typeof EVENT_NEEDS)[number];
 export const EVENT_WEATHER = ['rain', 'fog', 'storm'] as const;
 export interface EventEffect {
@@ -434,6 +446,116 @@ export interface EventDef {
 export interface EventsConfig {
   rate: { perDay: number; firstDay: number; cooldownDays: number };
   events: EventDef[];
+}
+
+/**
+ * What a situation's effect can do (`docs/superpowers/specs/2026-12-11-event-situations-design.md`
+ * section 5): the events' kinds but the contract edits, and three new ones. A closed set, none of
+ * which removes or damages anything.
+ */
+export const SITUATION_EFFECT_KINDS = [
+  'money',
+  'offerContract',
+  'townPassengers',
+  'trainSpeed',
+  'note',
+  'lineSlow',
+  'setWeather',
+  'progress',
+] as const;
+export type SituationEffectKind = (typeof SITUATION_EFFECT_KINDS)[number];
+/** The only kinds a `fail` list may hold: a nuisance, never a bill. */
+export const SITUATION_FAIL_KINDS = [
+  'lineSlow',
+  'trainSpeed',
+  'townPassengers',
+  'setWeather',
+  'note',
+] as const;
+export const SITUATION_PLACES = ['line', 'bridge', 'depot'] as const;
+export type SituationPlaceKind = (typeof SITUATION_PLACES)[number];
+/** Bounds a situation's numbers stay within; the validation and the system both read them. */
+export const SITUATION_LIMITS = {
+  /** a modifier's or `lineSlow`'s multiplier (events keep 0.7 to 1.5) */
+  mulMin: 0.25,
+  mulMax: 1.5,
+  /** a timed effect's length, and the longest a situation may stay open, in game days */
+  maxDays: 5,
+  /** a `progress` effect moves the bar at most this far either way */
+  progressMax: 15,
+  /** a `clear` money reward, in first-age money */
+  clearMoneyMax: 2000,
+  /** the bonus offer's payout multiplier over the usual */
+  bonusMax: 1.5,
+  /** a chain has at most this many links after the situation the check started */
+  maxChain: 3,
+  /** a chain may take this many slots beyond `rate.maxRunning` */
+  chainExtraSlots: 1,
+  /** the product of all train-speed factors stays within these */
+  speedMin: 0.25,
+  speedMax: 1.5,
+} as const;
+export interface SituationEffect {
+  kind: SituationEffectKind;
+  /** money: gain (positive) or pay (negative); progress: the bar's move */
+  amount?: number;
+  /** townPassengers, trainSpeed, lineSlow */
+  mul?: number;
+  /** a timed effect's length; absent on a held one (`while`, an approach's effects) */
+  days?: number;
+  /** offerContract */
+  payoutMul?: number;
+  /** setWeather: only rain and fog can be held, and its strength from 0 to 1 */
+  weather?: 'rain' | 'fog';
+  intensity?: number;
+}
+export interface SituationChoiceDef {
+  id: string;
+  effects: SituationEffect[];
+}
+export interface SituationApproachDef {
+  id: string;
+  /** paid once, when the player switches to it, in first-age money */
+  cost: number;
+  /** progress points per game day */
+  perDay: number;
+  minAge?: number;
+  /** held while it is the chosen approach */
+  effects?: SituationEffect[];
+}
+export interface SituationStageDef {
+  /** progress mark, 1 to 99 */
+  at: number;
+  choices: SituationChoiceDef[];
+}
+export interface SituationNextDef {
+  id: string;
+  on: 'clear' | 'fail' | 'any';
+  chance: number;
+  delayDays: number;
+}
+export interface SituationDef {
+  id: string;
+  perDay: number;
+  /** replaces `perDay` while that weather holds (the largest that does) */
+  perDayInWeather?: Partial<Record<(typeof EVENT_WEATHER)[number], number>>;
+  cooldownDays: number;
+  deadlineDays: number;
+  when: EventWhen;
+  place: { kind: SituationPlaceKind; radius?: number };
+  /** effects that run once at the start */
+  onStart?: SituationEffect[];
+  /** held while it is open and lifted when it ends */
+  while: SituationEffect[];
+  approaches: SituationApproachDef[];
+  stages: SituationStageDef[];
+  clear: SituationEffect[];
+  fail: SituationEffect[];
+  next: SituationNextDef[];
+}
+export interface SituationsConfig {
+  rate: { firstDay: number; cooldownDays: number; maxRunning: number };
+  situations: SituationDef[];
 }
 
 export interface ContractConfig {
@@ -623,6 +745,7 @@ export interface ContentBundle {
   stations: { levels: StationLevels; defs: StationDef[] };
   contracts: ContractConfig;
   events: EventsConfig;
+  situations: SituationsConfig;
   decor: DecorDef[];
   buildings: BuildingDef[];
   track: TrackConfig;
@@ -638,6 +761,7 @@ export const CONTENT_KEYS: ContentKey[] = [
   'stations',
   'contracts',
   'events',
+  'situations',
   'decor',
   'buildings',
   'track',
@@ -673,6 +797,7 @@ const SHIPPED: Record<ContentKey, () => unknown> = {
   }),
   contracts: () => contractJson,
   events: () => eventJson,
+  situations: () => situationJson,
   decor: () => decorJson,
   buildings: () => [...buildingJson, ...buildingFullJson],
   track: () => trackJson,
@@ -1157,7 +1282,11 @@ const CHECKS: Record<ContentKey, Check> = {
       if (!isObj(ev.when)) at('needs a when');
       const needs = Array.isArray(when.needs) ? (when.needs as string[]) : [];
       for (const n of needs)
-        if (!(EVENT_NEEDS as readonly string[]).includes(n)) at(`unknown need "${n}"`);
+        if (
+          !(EVENT_NEEDS as readonly string[]).includes(n) ||
+          (SITUATION_NEEDS as readonly string[]).includes(n)
+        )
+          at(`unknown need "${n}"`);
       for (const w of (when.weather as string[] | undefined) ?? [])
         if (!(EVENT_WEATHER as readonly string[]).includes(w)) at(`unknown weather "${w}"`);
       if (!Array.isArray(ev.choices) || ev.choices.length < 2 || ev.choices.length > 3) {
@@ -1208,6 +1337,154 @@ const CHECKS: Record<ContentKey, Check> = {
           }
         }
       }
+    }
+  },
+  situations(t, _ref, out) {
+    if (!isObj(t)) {
+      out.push('situations: missing configuration');
+      return;
+    }
+    const rate: unknown = t.rate;
+    if (!isObj(rate) || !isPositive(rate.firstDay) || !isPositive(rate.cooldownDays))
+      out.push('situations: rate.firstDay and rate.cooldownDays must be positive');
+    else if (!isInt(rate.maxRunning, 1, 3))
+      out.push('situations: rate.maxRunning must be a whole number from 1 to 3');
+    const list = rows<SituationDef>(t.situations, 'situations', out);
+    checkIds(list, 'situation', out);
+    const ids = new Set(list.map((d) => d.id));
+    const L = SITUATION_LIMITS;
+    /** a nested list's object rows; a non-object row is reported and skipped, never read */
+    const objs = <T>(v: unknown, what: string): T[] => {
+      if (!Array.isArray(v)) return [];
+      const ok = v.filter(isObj);
+      if (ok.length < v.length) out.push(`${what}: every entry must be an object`);
+      return ok as T[];
+    };
+    const within = (v: unknown, lo: number, hi: number) =>
+      typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+    const NEED_OF: Record<string, string> = { line: 'station', bridge: 'bridge', depot: 'depot' };
+    /** the effect kinds each list may hold, and whether they are held (no `days`) or timed */
+    const KINDS: Record<string, { kinds: readonly string[]; held: boolean }> = {
+      while: { kinds: ['trainSpeed', 'lineSlow', 'townPassengers'], held: true },
+      approach: { kinds: ['trainSpeed', 'lineSlow', 'townPassengers'], held: true },
+      onStart: { kinds: ['setWeather', 'trainSpeed', 'townPassengers', 'note'], held: false },
+      stage: { kinds: SITUATION_EFFECT_KINDS, held: false },
+      clear: { kinds: SITUATION_EFFECT_KINDS.filter((k) => k !== 'progress'), held: false },
+      fail: { kinds: SITUATION_FAIL_KINDS, held: false },
+    };
+    for (const d of list) {
+      const at = (p: string) => out.push(`situation ${d.id}: ${p}`);
+      if (!isPositive(d.perDay)) at('perDay must be positive');
+      if (!isPositive(d.cooldownDays)) at('cooldownDays must be positive');
+      if (!within(d.deadlineDays, 0.5, L.maxDays))
+        at(`deadlineDays must be from 0.5 to ${L.maxDays}`);
+      for (const [w, v] of Object.entries(d.perDayInWeather ?? {})) {
+        if (!(EVENT_WEATHER as readonly string[]).includes(w)) at(`unknown weather "${w}"`);
+        if (!isPositive(v)) at(`perDayInWeather ${w} must be positive`);
+      }
+      const when: Record<string, unknown> = isObj(d.when) ? d.when : {};
+      if (!isObj(d.when)) at('needs a when');
+      const needs = Array.isArray(when.needs) ? (when.needs as string[]) : [];
+      for (const n of needs)
+        if (!(EVENT_NEEDS as readonly string[]).includes(n)) at(`unknown need "${n}"`);
+      for (const w of (when.weather as string[] | undefined) ?? [])
+        if (!(EVENT_WEATHER as readonly string[]).includes(w)) at(`unknown weather "${w}"`);
+      const place: Record<string, unknown> = isObj(d.place) ? d.place : {};
+      const pk = place.kind;
+      if (typeof pk !== 'string' || !(SITUATION_PLACES as readonly string[]).includes(pk))
+        at(`place.kind must be one of ${SITUATION_PLACES.join(', ')}`);
+      else if (!needs.includes(NEED_OF[pk] as EventNeed)) at(`place ${pk} needs "${NEED_OF[pk]}"`);
+      if (place.radius !== undefined && !isInt(place.radius, 1, 20))
+        at('place.radius must be a whole number from 1 to 20');
+      const effects = (list_: unknown, name: string, where: string, choice = false) => {
+        const rule = KINDS[name];
+        if (!Array.isArray(list_)) {
+          at(`${where} needs a list of effects`);
+          return;
+        }
+        for (const e of list_ as SituationEffect[]) {
+          const bad = (p: string) => at(`${where}: ${String(e?.kind)}: ${p}`);
+          if (!isObj(e) || !rule.kinds.includes(e.kind)) {
+            bad('not allowed here');
+            continue;
+          }
+          const timed = () => {
+            if (rule.held) {
+              if (e.days !== undefined) bad('a held effect has no days');
+            } else if (!within(e.days, 0.1, L.maxDays)) bad('days out of bounds');
+          };
+          switch (e.kind) {
+            case 'money':
+              if (name === 'clear') {
+                if (!within(e.amount, 1, L.clearMoneyMax))
+                  bad(`amount must be 1 to ${L.clearMoneyMax}`);
+              } else if (!within(e.amount, -100000, 100000) || !e.amount)
+                bad('amount must be a non-zero number');
+              break;
+            case 'offerContract':
+              if (!within(e.payoutMul, 1, L.bonusMax)) bad('payoutMul out of bounds');
+              break;
+            case 'townPassengers':
+            case 'trainSpeed':
+            case 'lineSlow':
+              if (!within(e.mul, L.mulMin, L.mulMax)) bad('mul out of bounds');
+              timed();
+              if (e.kind === 'lineSlow' && pk === 'depot') bad('a depot has no line to slow');
+              break;
+            case 'setWeather':
+              if (e.weather !== 'rain' && e.weather !== 'fog') bad('weather must be rain or fog');
+              if (!within(e.intensity, 0.05, 1)) bad('intensity must be from 0.05 to 1');
+              if (!within(e.days, 0.1, L.maxDays)) bad('days out of bounds');
+              break;
+            case 'progress':
+              if (!within(e.amount, -L.progressMax, L.progressMax) || !e.amount)
+                bad(`amount must be a non-zero number within ${L.progressMax}`);
+              break;
+            case 'note':
+              break;
+          }
+        }
+        void choice;
+      };
+      effects(d.while, 'while', 'while');
+      effects(d.onStart ?? [], 'onStart', 'onStart');
+      effects(d.clear, 'clear', 'clear');
+      effects(d.fail, 'fail', 'fail');
+      const apps = objs<SituationApproachDef>(d.approaches, `situation ${d.id} approaches`);
+      if (apps.length < 2 || apps.length > 3) at('needs two or three approaches');
+      checkIds(apps, `situation ${d.id} approach`, out);
+      for (const a of apps) {
+        if (!(typeof a.cost === 'number' && a.cost >= 0)) at(`approach ${a.id}: cost must be >= 0`);
+        if (!isPositive(a.perDay)) at(`approach ${a.id}: perDay must be positive`);
+        if (a.minAge !== undefined && !isInt(a.minAge, 0, 10))
+          at(`approach ${a.id}: minAge must be a whole number`);
+        effects(a.effects ?? [], 'approach', `approach ${a.id}`);
+      }
+      if (!apps.some((a) => a.cost === 0)) at('needs an approach that costs nothing');
+      const stages = objs<SituationStageDef>(d.stages, `situation ${d.id} stages`);
+      if (!Array.isArray(d.stages)) at('stages must be a list');
+      let prev = 0;
+      for (const [i, st] of stages.entries()) {
+        const sat = (p: string) => at(`stage ${i + 1}: ${p}`);
+        if (!isInt(st.at, 1, 99) || st.at <= prev) sat('at must rise, whole numbers from 1 to 99');
+        prev = st.at;
+        const ch = objs<SituationChoiceDef>(st.choices, `situation ${d.id} stage ${i + 1} choices`);
+        if (ch.length < 2 || ch.length > 3) sat('needs two or three choices');
+        checkIds(ch, `situation ${d.id} stage ${i + 1} choice`, out);
+        const free = (c: SituationChoiceDef) =>
+          Array.isArray(c.effects) &&
+          !c.effects.some((e) => e.kind === 'money' && (e.amount ?? 0) < 0);
+        if (!ch.some(free)) sat('needs a choice that costs nothing');
+        for (const c of ch) effects(c.effects, 'stage', `stage ${i + 1} choice ${c.id}`, true);
+      }
+      for (const n of objs<SituationNextDef>(d.next, `situation ${d.id} next`)) {
+        if (!ids.has(n.id)) at(`next: unknown situation "${n.id}"`);
+        if (n.on !== 'clear' && n.on !== 'fail' && n.on !== 'any')
+          at(`next ${n.id}: on must be clear, fail or any`);
+        if (!within(n.chance, 0.001, 1)) at(`next ${n.id}: chance must be above 0, at most 1`);
+        if (!within(n.delayDays, 0, L.maxDays)) at(`next ${n.id}: delayDays out of bounds`);
+      }
+      if (!Array.isArray(d.next)) at('next must be a list');
     }
   },
   contracts(t, _ref, out) {

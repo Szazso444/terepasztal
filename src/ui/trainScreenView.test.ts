@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STR } from '../strings';
+import { setGameMode, DEFAULT_MODE } from '../sim/gameMode';
+import { emergencyRefuel } from './trainScreen';
+import type { Fleet } from '../sim/fleet';
+import type { Train } from '../sim/trains';
 import {
   cargoAboard,
   currentStopIndex,
@@ -190,6 +194,7 @@ describe('the cargo aboard', () => {
 });
 
 describe('the emergency refuel', () => {
+  afterEach(() => setGameMode(DEFAULT_MODE));
   const full = { ...steam, diesel: false };
   const state = (t: Partial<TankInput>) => emergencyState({ ...full, ...t });
 
@@ -200,9 +205,48 @@ describe('the emergency refuel', () => {
   });
 
   it('is on once any tank has room', () => {
+    setGameMode('hard');
     expect(state({ coal: 60 })).toEqual({ disabled: false, title: STR.train.emergencyHint });
     expect(state({ water: 100 }).disabled).toBe(false);
     expect(state({ steam: false, diesel: true, oil: 3, oilCap: 50 }).disabled).toBe(false);
+  });
+
+  it('speaks of the store and the global stock on Easy and Normal', () => {
+    for (const mode of ['easy', 'normal'] as const) {
+      setGameMode(mode);
+      expect(state({ coal: 60 })).toEqual({
+        disabled: false,
+        title: STR.train.emergencyHintStock,
+      });
+    }
+    expect(STR.train.emergencyHintStock).not.toBe(STR.train.emergencyHint);
+    expect(STR.train.emergencyHintStock).not.toContain('in reach');
+  });
+
+  describe('says what came of it', () => {
+    /** A fleet whose supplier holds too little: nothing is sent. */
+    const fleet = (supplier: object | null) =>
+      ({ emergencyRefuel: () => ({}), supplierOf: () => supplier }) as unknown as Fleet;
+    const said = (f: Fleet) => {
+      const toast = vi.fn();
+      emergencyRefuel(f, {} as Train, toast);
+      return toast.mock.calls[0];
+    };
+
+    it('on Hard, of the store in reach', () => {
+      setGameMode('hard');
+      expect(said(fleet({}))).toEqual([STR.train.emergencyNone, 'warn']);
+      expect(said(fleet(null))).toEqual([STR.train.emergencyNoStore, 'warn']);
+    });
+
+    it('on Easy and Normal, of a store and a stock that hold too little together', () => {
+      for (const mode of ['easy', 'normal'] as const) {
+        setGameMode(mode);
+        expect(said(fleet({}))).toEqual([STR.train.emergencyNoneStock, 'warn']);
+      }
+      expect(STR.train.emergencyNoneStock).toContain('too little');
+      expect(STR.train.emergencyNoneStock).not.toBe(STR.train.emergencyNone);
+    });
   });
 
   it('is off for a train with no fuel or water tank', () => {

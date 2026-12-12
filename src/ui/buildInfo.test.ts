@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { simWorld, line } from '../testing/simWorld';
+import { simWorld, line, station } from '../testing/simWorld';
 import { depotWith } from '../testing/storeFixtures';
 import { rules, DEFAULT_RULES } from '../sim/rules';
 import { setSupplyMode } from '../sim/supply';
@@ -70,6 +70,43 @@ describe("the build card's payment", () => {
     const free = w.builder.checkStation(at.x, at.y, 'lumber');
     expect(paymentOf(w.builder, { check: free, at })).toBeNull();
     expect(paymentOf(w.builder, null)).toBeNull();
+  });
+});
+
+describe("the build card's payment with a global stock", () => {
+  /** The forest site on Normal, a world whose stock holds `stock`. */
+  function stockSite(stock: Record<string, number>) {
+    const w = simWorld({ terrain: 'grass', size: 96, supply: 'full', mode: 'normal' });
+    for (let i = 0; i < w.regions.unlocked.length; i++) w.regions.own(i);
+    line(w, 2, 30, 90);
+    // the depot gives the stock its room, and puts it on the registry's list
+    station(w, 'depot', 6, 24);
+    const at = { x: 40, y: 29 };
+    for (const [id, n] of Object.entries(stock)) w.stores.global.amounts.set(id, n);
+    return { w, at };
+  }
+
+  it('names the stock as the payer, wherever the work is', () => {
+    const { w, at } = stockSite({ wood: 500, stone: 500 });
+    const check = w.builder.checkStation(at.x, at.y, 'lumber');
+    expect(check.ok).toBe(true);
+    expect(paymentOf(w.builder, { check, at })).toEqual({
+      ok: true,
+      text: STR.build.paidFrom(STR.stores.global),
+      short: [],
+    });
+  });
+
+  it('gives the shortfall of the stock when it cannot pay', () => {
+    const { w, at } = stockSite({ wood: 1 });
+    const check = w.builder.checkStation(at.x, at.y, 'lumber');
+    expect(check.ok).toBe(false);
+    const pay = paymentOf(w.builder, { check, at })!;
+    expect(pay.ok).toBe(false);
+    expect(pay.text).toBe(check.reason);
+    expect(pay.text).toContain(STR.build.noStock('').trim());
+    expect(pay.short.sort()).toEqual(Object.keys(w.stores.global.missing(check.cost)).sort());
+    expect(pay.short.length).toBeGreaterThan(0);
   });
 });
 

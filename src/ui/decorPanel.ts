@@ -5,7 +5,7 @@ import type { Commands } from '../sim/commands';
 import { decorDef } from '../sim/build';
 import type { PowerGrid } from '../sim/power';
 import type { House, HouseRegistry } from '../sim/houses';
-import { upgradeView } from './upgradeView';
+import { siteWaitsLine, upgradeView } from './upgradeView';
 import { upgradeRow } from './upgradeRow';
 
 /** Side panel for a selected service or utility (water tower, coaling stage, signal, pole, townhouse). */
@@ -58,6 +58,14 @@ export class DecorPanel {
     const H = STR.house;
     const cap = houses.capacity(h);
     if (!houses.finished(h)) {
+      // still waiting for its material: its own construction has not begun
+      if (h.work) {
+        const waits = siteWaitsLine(h.work);
+        return [
+          `${STR.house.building}: ${STR.upgrade.site(h.work.left)}`,
+          ...(waits ? [waits] : []),
+        ];
+      }
       const stage = houses.stage(h);
       out.push(`${H.building}: ${H.stage(H.stages[stage], Math.round(h.progress * 100))}`);
       const left = (1 - h.progress) * houses.cfg.constructionDays;
@@ -67,7 +75,7 @@ export class DecorPanel {
     out.push(`${H.level(h.level)}, ${H.residents.toLowerCase()} ${h.residents} / ${cap}`);
     // nobody moves in while it is upgraded; the people it has stay
     if (h.work) {
-      out.push(STR.upgrade.closed);
+      out.push(siteWaitsLine(h.work) ?? STR.upgrade.closed);
       return out;
     }
     const days = houses.growthDaysLeft(h);

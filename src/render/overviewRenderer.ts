@@ -10,6 +10,46 @@ const TITLE_FONT =
   "'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, 'Times New Roman', serif";
 const BODY_FONT = "Verdana, Tahoma, 'DejaVu Sans', sans-serif";
 
+/** The UI skin (style.css) as the overview's chips wear it: panel, bevel edge, good, bad, dim. */
+const PANEL_FILL = 0x1a251d;
+const PANEL_EDGE = 0x6c7f60;
+const TONE = { bad: 0xe0675b, good: 0x9cc06a, dim: 0xa49b80 };
+
+/** A label's box on the overview: its centre x, its top y and its size. */
+export interface LabelBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Where labels settle so none lies on another or on a `fixed` box: each box, top to bottom then
+ * left to right, drops below the first box it hits, up to 8 times. Returns the top y of each box,
+ * in the order given.
+ */
+export function settleLabels(fixed: LabelBox[], boxes: LabelBox[]): number[] {
+  const order = boxes
+    .map((_, i) => i)
+    .sort((i, j) => boxes[i].y - boxes[j].y || boxes[i].x - boxes[j].x);
+  const placed = [...fixed];
+  const out: number[] = boxes.map((b) => b.y);
+  for (const i of order) {
+    const { x, w, h } = boxes[i];
+    let y = boxes[i].y;
+    for (let tries = 0; tries < 8; tries++) {
+      const hit = placed.find(
+        (p) => Math.abs(p.x - x) * 2 < p.w + w && y < p.y + p.h && y + h > p.y,
+      );
+      if (!hit) break;
+      y = hit.y + hit.h;
+    }
+    placed.push({ x, y, w, h });
+    out[i] = y;
+  }
+  return out;
+}
+
 /** Overview unit: pixels per tile in the layer's local space. */
 export const OV_UNIT = 8;
 
@@ -35,6 +75,37 @@ export interface OverviewTown {
   color: number;
   founded: boolean;
   population: number;
+  /** what the town makes less what it uses per good, worst first, at most 3 (`overviewBalance`) */
+  balance: { id: string; net: number }[];
+}
+
+/** How many goods a town's label shows. */
+const BALANCE_MAX = 3;
+
+/**
+ * A town's balance rows (worst deficit first, as `townBalance` gives them) as the overview carries
+ * them: the three worst, each net as the town panel prints it, the two sides rounded first.
+ */
+export function overviewBalance(
+  rows: { id: string; made: number; used: number }[],
+): { id: string; net: number }[] {
+  return rows
+    .slice(0, BALANCE_MAX)
+    .map((r) => ({ id: r.id, net: Math.round(r.made) - Math.round(r.used) }));
+}
+
+/** One good on a town's label: its icon, the signed net beside it, and the tone of both. */
+export interface BalanceChip {
+  id: string;
+  text: string;
+  tone: 'bad' | 'good' | 'dim';
+}
+export function balanceChips(balance: { id: string; net: number }[]): BalanceChip[] {
+  return balance.map((r) => ({
+    id: r.id,
+    text: r.net > 0 ? `+${r.net}` : String(r.net),
+    tone: r.net < 0 ? 'bad' : r.net > 0 ? 'good' : 'dim',
+  }));
 }
 export interface OverviewTrain {
   id: number;
@@ -107,8 +178,13 @@ export class OverviewRenderer {
   private landmarkMarks = new Container();
   private townG = new Graphics();
   private townLabels = new Map<number, Text>();
+  /** the balance under each town's name, rebuilt only when what it shows changes */
+  private townBadges = new Container();
+  private badgeNodes = new Map<number, { node: Container; sig: string; w: number; h: number }>();
   /** atlas for locomotive icons (optional; arrows without it) */
   atlas: { has(k: string): boolean; get(k: string): { texture: Texture } } | null = null;
+  /** a good's short name, shown in place of an icon the atlas lacks; set by the game */
+  goodName: (id: string) => string = (id) => id;
   /** tiles to highlight (a hovered train's predicted path), outermost leg first */
   highlight: { x: number; y: number }[][] = [];
   /** Set by the game: the tile currently hovered in overview space. */
@@ -132,6 +208,7 @@ export class OverviewRenderer {
       this.stationLayer,
       this.trainLayer,
       this.markerG,
+      this.townBadges,
       this.landmarkMarks,
       this.regionLabels,
     );
@@ -382,11 +459,17 @@ export class OverviewRenderer {
       label.text = t.founded ? `${t.name} · ${t.population}` : t.name;
       label.style.fill = t.color;
       label.position.set(cx, cy - rad - 2);
+      this.drawBalance(t, cx, cy - rad - 2);
     }
     for (const [id, l] of this.townLabels)
       if (!seenTown.has(id)) {
         l.destroy();
         this.townLabels.delete(id);
+      }
+    for (const [id, b] of this.badgeNodes)
+      if (!seenTown.has(id)) {
+        b.node.destroy({ children: true });
+        this.badgeNodes.delete(id);
       }
     // notice markers
     this.markerG.clear();
@@ -498,8 +581,87 @@ export class OverviewRenderer {
   }
 
   /**
+   * The town's balance as a strip of chips just under its name, in the UI's panel skin. It is
+   * redrawn only when the chips change; every other frame it just follows the label.
+   */
+  private drawBalance(t: OverviewTown, x: number, y: number) {
+    const chips = balanceChips(t.balance);
+    const sig = chips.map((c) => `${c.id}${c.text}${c.tone}`).join(',');
+    let entry = this.badgeNodes.get(t.id);
+    if (!entry) {
+      entry = { node: new Container(), sig: '', w: 0, h: 0 };
+      this.townBadges.addChild(entry.node);
+      this.badgeNodes.set(t.id, entry);
+    }
+    if (entry.sig !== sig) {
+      entry.sig = sig;
+      entry.node.removeChildren().forEach((c) => c.destroy({ children: true }));
+      if (chips.length) {
+        const badge = this.buildBadge(chips);
+        entry.node.addChild(badge.box);
+        entry.w = badge.w;
+        entry.h = badge.h;
+      } else {
+        entry.w = entry.h = 0;
+      }
+    }
+    entry.node.position.set(x, y + 3);
+  }
+
+  /** The chips side by side, centred on x = 0 and hanging from y = 0, with the size they take. */
+  private buildBadge(chips: BalanceChip[]): { box: Container; w: number; h: number } {
+    const box = new Container();
+    const bg = new Graphics();
+    const row = new Container();
+    box.addChild(bg, row);
+    const ICON = 12;
+    const GAP = 6;
+    const PAD_X = 5;
+    const PAD_Y = 2;
+    let x = 0;
+    for (const c of chips) {
+      const color = TONE[c.tone];
+      const frame = `icons/${c.id}`;
+      if (this.atlas?.has(frame)) {
+        const icon = new Sprite(this.atlas.get(frame).texture);
+        icon.width = ICON;
+        icon.height = ICON;
+        icon.position.set(x, 0);
+        row.addChild(icon);
+        x += ICON + 2;
+      } else {
+        // an icon the atlas lacks: the good's short name in its place
+        const name = new Text({
+          text: this.goodName(c.id),
+          style: { fontFamily: BODY_FONT, fontSize: 10, fill: color },
+        });
+        name.position.set(x, 1);
+        row.addChild(name);
+        x += name.width + 2;
+      }
+      if (c.text) {
+        const num = new Text({
+          text: c.text,
+          style: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: 'bold', fill: color },
+        });
+        num.position.set(x, 0);
+        row.addChild(num);
+        x += num.width;
+      }
+      x += GAP;
+    }
+    const w = x - GAP + 2 * PAD_X;
+    const h = ICON + 2 * PAD_Y;
+    row.position.set(-w / 2 + PAD_X, PAD_Y);
+    bg.roundRect(-w / 2, 0, w, h, 3).fill({ color: PANEL_FILL, alpha: 0.88 });
+    bg.roundRect(-w / 2, 0, w, h, 3).stroke({ color: PANEL_EDGE, width: 1 });
+    return { box, w, h };
+  }
+
+  /**
    * Push overlapping labels down so close stations and contracts stay readable. Runs on the
-   * label set as laid out this frame; base positions are re-applied before each pass.
+   * label set as laid out this frame; base positions are re-applied before each pass. A town's
+   * name and its balance chips stay where they are and the others make room.
    */
   private resolveLabelOverlaps() {
     const entries: { t: Text; baseX: number; baseY: number; parentY: number }[] = [];
@@ -509,22 +671,17 @@ export class OverviewRenderer {
     }
     for (const t of this.contractLabels.values())
       entries.push({ t, baseX: t.x, baseY: t.y, parentY: 0 });
-    entries.sort((a, b) => a.baseY - b.baseY || a.baseX - b.baseX);
-    const placed: { x: number; y: number; w: number; h: number }[] = [];
-    for (const e of entries) {
-      const w = e.t.width + 4;
-      const h = e.t.height + 1;
-      let y = e.baseY;
-      for (let tries = 0; tries < 8; tries++) {
-        const hit = placed.find(
-          (p) => Math.abs(p.x - e.baseX) * 2 < p.w + w && y < p.y + p.h && y + h > p.y,
-        );
-        if (!hit) break;
-        y = hit.y + hit.h;
-      }
-      placed.push({ x: e.baseX, y, w, h });
-      e.t.y = y - e.parentY;
+    const fixed: LabelBox[] = [];
+    for (const [id, l] of this.townLabels) {
+      fixed.push({ x: l.x, y: l.y - l.height, w: l.width + 4, h: l.height + 1 });
+      const b = this.badgeNodes.get(id);
+      if (b && b.w) fixed.push({ x: b.node.x, y: b.node.y, w: b.w + 4, h: b.h + 1 });
     }
+    const ys = settleLabels(
+      fixed,
+      entries.map((e) => ({ x: e.baseX, y: e.baseY, w: e.t.width + 4, h: e.t.height + 1 })),
+    );
+    entries.forEach((e, i) => (e.t.y = ys[i] - e.parentY));
   }
 
   /** Overview-local point -> tile coords (fractional). */

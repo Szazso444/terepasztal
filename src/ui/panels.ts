@@ -24,7 +24,7 @@ import type { Train } from '../sim/trains';
 import type { Commands } from '../sim/commands';
 import { cargoDef } from '../sim/cargo';
 import { listRulePresets, rules, stageNewGameTuning } from '../sim/rules';
-import { supplyMode, type SupplyMode } from '../sim/supply';
+import { gameMode, hasGlobalStock, type GameMode } from '../sim/gameMode';
 import {
   SAVE_VERSION,
   CONTRACT_RARITIES,
@@ -55,6 +55,7 @@ import type { NamePrompt } from './namePrompt';
 import type { BuildController } from './buildController';
 import type { KeyHost, KeyScreen } from './keymap';
 import { MainMenu, PauseMenu, type Confirm, type ContinueTarget, type SlotActions } from './menu';
+import { BankruptScreen } from './bankruptScreen';
 import { Hud } from './hud';
 import { stepHistory, type HistoryWay } from './historyControls';
 import { DepotScreen } from './depot';
@@ -263,7 +264,7 @@ export interface UiHost {
   /** store a save text the player brought and reload into it; a refused text changes nothing */
   importSave(json: string): { ok: true } | { ok: false; error: SaveRefusal };
   /** clear the stored game and start a new map from a seed text (empty: a random one) */
-  newGame(seed: string, supply: SupplyMode): void;
+  newGame(seed: string, mode: GameMode): void;
   /** clear the stored game and play a level */
   playLevel(id: string): void;
   editLevel(id: string): void;
@@ -312,7 +313,7 @@ export interface PlayUi {
   readonly townPanel: TownPanel;
   readonly mainMenu: MainMenu;
   readonly pauseMenu: PauseMenu;
-  /** the title or the pause menu is up */
+  /** the title, the pause menu or the bankruptcy screen is up */
   readonly menuOpen: boolean;
   /** a game is being played, a menu over it or not: at the title at boot there is none */
   readonly gameInPlay: boolean;
@@ -324,7 +325,9 @@ export interface PlayUi {
   openMainMenu(): void;
   /** the pause menu over the paused game (not over the title screen) */
   openPauseMenu(): void;
-  /** both menus down; the clock runs again */
+  /** the game has ended: the clock stops and the bankruptcy screen comes up over it */
+  showBankrupt(): void;
+  /** both menus down; the clock runs again (a bankrupt game stays stopped, on its screen) */
   closeMenus(): void;
   /** open the Audio screen, or close it when it is on top: the title, both menus and the top bar */
   toggleAudio(): void;
@@ -376,10 +379,12 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   };
   d.screens.menuUnder = () => menuOpen();
   d.screens.pausedUnder = () =>
-    host.mode === 'play' && (pauseMenu.visible || (mainMenu.visible && titleOverGame));
+    host.mode === 'play' &&
+    (pauseMenu.visible || bankruptScreen.visible || (mainMenu.visible && titleOverGame));
   d.screens.onChange = (sc) => {
     hud.menuBar.close();
     pauseMenu.setCovered(!!sc);
+    bankruptScreen.setCovered(!!sc);
     mainMenu.setCovered(!!sc);
     if (sc && !sc.keepsTool) d.build.setTool({ kind: 'none' });
     if (!sc) {
@@ -460,7 +465,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     {
       save: () => host.save(),
       load: loadLastSave,
-      newGame: (seed) => host.newGame(seed, supplyMode()),
+      newGame: (seed) => host.newGame(seed, gameMode()),
       exportSave: () => host.exportSave(),
       exportDiagnostics: () => host.diagnostics(),
       saveAs: () => openSaved('save'),
@@ -809,11 +814,12 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     onRenameTown: (t) => host.renameTown(t),
     onTrain: pickTrain,
   });
-  const townPanel = new TownPanel(d.towns, d.houses, stores);
+  const townPanel = new TownPanel(d.towns, d.houses, stores, d.atlas);
   townPanel.onGo = (t) => {
     const st = d.towns.station(t);
-    const store = stores.byKey(`town:${t.id}`);
-    if (store) stores.selected = stores.poolOf(store);
+    // the one stock is on the top bar already; only Hard has a store to show
+    const store = hasGlobalStock() ? undefined : stores.byKey(`town:${t.id}`);
+    if (store) stores.selected = store;
     if (st) host.returnToRts(st.x, st.y);
   };
   townPanel.onRename = (t) => host.renameTown(t);
@@ -910,7 +916,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   hud.setHistory(d.commands.history);
 
   // ---------------------------------------------------------------- menus
-  const menuOpen = () => mainMenu.visible || pauseMenu.visible;
+  const menuOpen = () => mainMenu.visible || pauseMenu.visible || bankruptScreen.visible;
   /**
    * The title screen was opened from the pause menu, over the game being played: Continue goes
    * back to that game and loading over it asks first. False at boot, where the game under it is the
@@ -938,23 +944,49 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   }
   /** The title screen over the paused game; `overGame` when the pause menu opened it. */
   function showMainMenu(overGame: boolean) {
+    // a bankrupt game is not one to go back to
+    if (d.economy.bankrupt) overGame = false;
     // what was done in the game being left is no longer the player's to take back
     d.commands.history.clear();
     titleOverGame = overGame;
     host.pauseGame();
     d.screens.close();
     pauseMenu.hide();
+    bankruptScreen.hide();
     d.build.setTool({ kind: 'none' });
     mainMenu.show(continueTarget(overGame), { content: contentIsCustom() });
+  }
+  /**
+   * The game is over: the clock stops and the screen comes up over whatever was open. Its way out
+   * is Load game or the title, which then goes back to the last save and not to this game
+   * (`closeMenus`).
+   */
+  function showBankrupt() {
+    d.commands.history.clear();
+    host.pauseGame();
+    d.screens.close();
+    pauseMenu.hide();
+    mainMenu.hide();
+    titleOverGame = false;
+    d.build.setTool({ kind: 'none' });
+    bankruptScreen.show({
+      day: d.clock.day,
+      earned: d.economy.earned,
+      testing: !!testingLevel(),
+    });
   }
   function openMainMenu() {
     showMainMenu(false);
   }
   function openPauseMenu() {
-    if (mainMenu.visible) return;
+    if (mainMenu.visible || d.economy.bankrupt) return;
     host.pauseGame();
     d.screens.close();
-    pauseMenu.show({ testing: !!testingLevel(), editor: host.mode === 'editor' });
+    pauseMenu.show({
+      testing: !!testingLevel(),
+      editor: host.mode === 'editor',
+      mode: gameMode(),
+    });
   }
   /** Leave for the title screen: from the editor by a reload, asking over unsaved changes. */
   function quitToTitle() {
@@ -975,7 +1007,9 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     pauseMenu.hide();
     mainMenu.hide();
     titleOverGame = false;
-    host.resumeGame();
+    // a bankrupt game does not run again: what closed was the title over its screen
+    if (d.economy.bankrupt) showBankrupt();
+    else host.resumeGame();
   }
   /**
    * Change the language, which takes a page load (`LANGUAGE`). At the title nothing is asked and
@@ -1012,7 +1046,13 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   }
   /** Where the player stands for saving: no storage is read, so it may be asked at every refresh. */
   function savingSituation(): ReplaceSituation {
-    return { mode: host.mode, titleShown: mainMenu.visible, titleOverGame, stored: false };
+    return {
+      mode: host.mode,
+      titleShown: mainMenu.visible,
+      titleOverGame,
+      stored: false,
+      bankrupt: d.economy.bankrupt,
+    };
   }
   /** What decides whether a replacement asks first, read when the player picks the action. */
   function replaceSituation(): ReplaceSituation {
@@ -1021,6 +1061,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       titleShown: mainMenu.visible,
       titleOverGame,
       stored: !!readSave(),
+      bankrupt: d.economy.bankrupt,
     };
   }
   /**
@@ -1120,15 +1161,16 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   const mainMenu = new MainMenu(
     {
       ...slotActions(),
-      continue: () => closeMenus(),
+      // a bankrupt game is over: Continue goes back to the last save, not to it
+      continue: () => (d.economy.bankrupt ? loadLastSave() : closeMenus()),
       tunings: () => listRulePresets(),
       levels: () => listLevels(),
       asks: (kind) => replaceEffect(kind, replaceSituation()),
       savedGames: () => openSaved('load'),
       // the pick is staged only once every question is answered yes, and a refused staging starts nothing
-      newGame: async (seed, supply, tuning) => {
+      newGame: async (seed, mode, tuning) => {
         if (!(await confirmReplacement('overwrite', STR.menu.newGame, STR.prompt.start))) return;
-        const unusable = startNewGame(tuning, stageNewGameTuning, () => host.newGame(seed, supply));
+        const unusable = startNewGame(tuning, stageNewGameTuning, () => host.newGame(seed, mode));
         if (unusable) d.toasts.push(unusable, 'warn');
       },
       playLevel: async (id) => {
@@ -1177,9 +1219,17 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     mainMenu: quitToTitle,
   });
 
+  const bankruptScreen = new BankruptScreen({
+    loadGame: () => openSaved('load'),
+    // the title over the stored game, as at boot: it describes the last save, not this game
+    mainMenu: () => showMainMenu(false),
+    backToEditor: () => host.backToEditor(),
+  });
+
   d.uiRoot.append(
     mainMenu.root,
     pauseMenu.root,
+    bankruptScreen.root,
     d.screens.root,
     advisor.root,
     outliner.root,
@@ -1341,6 +1391,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     },
     openMainMenu,
     openPauseMenu,
+    showBankrupt,
     closeMenus,
     toggleAudio,
     openGuide,

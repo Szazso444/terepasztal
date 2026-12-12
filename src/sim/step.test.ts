@@ -150,7 +150,6 @@ describe('SimStep: famine', () => {
   });
 
   it('one town starves while the other is fed', () => {
-    // Full mode: in Simple mode two towns on one line are one store
     const w = simWorld({ terrain: 'grass', size: 96, supply: 'full' });
     line(w, 2, 30, 90);
     const hallA = station(w, 'town', 20, 29);
@@ -1605,13 +1604,12 @@ describe('SimStep: the stores record what they receive and spend', () => {
     const depot = depotWith(w, { food: 500 }, { x: 8, y: 20 });
     station(w, 'quarry', 12, 19);
     w.stores.beginFlowHistory();
-    const pool = w.stores.poolOf(depot);
-    expect(pool.weeklyFlow('food')).toEqual({ produced: 0, consumed: 0 });
+    expect(depot.weeklyFlow('food')).toEqual({ produced: 0, consumed: 0 });
     run(w, new SimStep(w), context(w, false), 120);
     const ate = 500 - depot.get('food');
     expect(ate).toBeGreaterThan(0);
-    expect(pool.weeklyFlow('food').consumed).toBeCloseTo(ate, 9);
-    expect(pool.weeklyFlow('food').produced).toBe(0);
+    expect(depot.weeklyFlow('food').consumed).toBeCloseTo(ate, 9);
+    expect(depot.weeklyFlow('food').produced).toBe(0);
   });
 });
 
@@ -1664,6 +1662,23 @@ describe('SimStep: events hooks', () => {
     const ctx: StepContext = { mode: 'play', weather: false };
     w.clock.run((gdt) => step.run(gdt, ctx));
     expect(n).toBe(1);
+  });
+  it('fires the situations hook hourly on its own clock, and not in the editor', () => {
+    const run = (mode: 'play' | 'editor', hooks: object) => {
+      const w = grass();
+      const step = new SimStep(w, hooks);
+      const ctx: StepContext = { mode, weather: false };
+      while (w.clock.time < daySeconds() * 0.5 - 1e-9) w.clock.run((gdt) => step.run(gdt, ctx));
+    };
+    let s = 0;
+    let e = 0;
+    run('play', { situationHour: () => s++ });
+    run('play', { eventHour: () => e++ });
+    expect(s).toBe(e);
+    expect(s).toBeGreaterThanOrEqual(12);
+    s = 0;
+    run('editor', { situationHour: () => s++ });
+    expect(s).toBe(0);
   });
   it('never fires in the editor', () => {
     expect(hours(1, daySeconds() * 0.25, 'editor')).toBe(0);

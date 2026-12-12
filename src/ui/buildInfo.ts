@@ -9,6 +9,7 @@ import { cargoName } from '../sim/cargo';
 import type { Placement } from './buildController';
 import type { Builder } from '../sim/build';
 import { rules } from '../sim/rules';
+import { hasGlobalStock } from '../sim/gameMode';
 import { STR } from '../strings';
 import { footprintOf } from '../world/track';
 import { btn } from './dom';
@@ -18,7 +19,8 @@ import { sectionHeader } from './kit';
  * Who pays for the work under the pointer, read from the builder's own verdict on it
  * (`BuildController.placement`), so at the price placing it there costs: the paying store, named;
  * or, refused because no store in reach holds that price, the refusal (with the amounts the
- * nearest store lacks) and the goods it is short of.
+ * nearest store lacks) and the goods it is short of. While the mode has a global stock that is the
+ * payer, and the store whose shortfall is named.
  */
 export interface Payment {
   ok: boolean;
@@ -43,7 +45,7 @@ export function paymentOf(builder: Builder, p: Placement | null): Payment | null
   // refused for want of a store only when its price alone is refused at the tile it is paid at
   const paid = builder.affordable(check.cost, at.x, at.y);
   if (paid.ok) return null;
-  const near = stores.nearest(at.x, at.y)[0];
+  const near = hasGlobalStock() ? stores.global : stores.nearest(at.x, at.y)[0];
   const short = Object.keys(near ? near.missing(check.cost) : check.cost);
   return { ok: false, text: paid.reason ?? '', short };
 }

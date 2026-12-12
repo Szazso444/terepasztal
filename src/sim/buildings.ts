@@ -199,17 +199,26 @@ export function needsStore(b: Building): boolean {
 /** What a works makes while the crews at its store starve (the step's `FAMINE_PRODUCTION_MUL`). */
 const FAMINE_MUL = 0.5;
 
-/** The input set a store can pay for: the recipe's, else the alternative (power plants burn oil). */
+/**
+ * The input set a store can pay for: the recipe's, else the alternative (power plants burn oil),
+ * and only then a set the store buys the rest of (`ResourceStore.buys`).
+ */
 function worksInputs(b: Pick<Building, 'id' | 'level'>, st: ResourceStore): Cost | null {
   const alt = buildingDef(b.id).altIn;
   const primary = buildingRecipe(b).in;
-  return st.canAfford(primary) ? primary : alt && st.canAfford(alt) ? alt : null;
+  // all the goods short at the store are ones it buys
+  const bought = (c: Cost) => Object.entries(c).every(([k, v]) => st.get(k) >= v || st.buys?.(k));
+  // what is in stock first; only then a set that needs buying, and with nothing bought it stops
+  if (st.canAfford(primary)) return primary;
+  if (alt && st.canAfford(alt)) return alt;
+  if (bought(primary)) return primary;
+  return alt && bought(alt) ? alt : null;
 }
 /** Batches per week before the works' state is weighed: level, famine and `rules.productionMul`. */
 function nominalRate(b: Pick<Building, 'id' | 'level'>, store: ResourceStore | null) {
   return buildingRate(b) * (store?.famine ? FAMINE_MUL : 1) * rules.productionMul;
 }
-/** Whether the next batch can run: a store, room for the output and inputs on hand. */
+/** Whether the next batch can run: a store, room for the output and inputs on hand or bought. */
 function worksRun(b: Pick<Building, 'id' | 'level'>, store: ResourceStore | null) {
   const out = buildingRecipe(b).out;
   const outOk =
@@ -234,8 +243,9 @@ export function effectiveInputs(b: Pick<Building, 'id' | 'level'>, store: Resour
 /**
  * Run every building's recipe against its store (`storeOf`; the game's is
  * `StoreRegistry.worksStore`). Inputs are consumed continuously; when the primary inputs run
- * short the alternative input set is tried (power plants burn oil instead of coal). A works with no
- * store does not run, and one whose store is in famine runs at half its rate. A building being
+ * short the alternative input set is tried (power plants burn oil instead of coal), and then the
+ * sets the store can buy the rest of (`ResourceStore.buys`). A works with no store does not run,
+ * and one whose store is in famine runs at half its rate. A building being
  * upgraded is skipped: it takes nothing in and makes nothing.
  */
 export function tickBuildings(

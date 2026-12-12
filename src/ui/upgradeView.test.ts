@@ -6,7 +6,7 @@ import { LAST_AGE } from '../sim/ages';
 import { MAX_LEVEL } from '../sim/levels';
 import { rules, DEFAULT_RULES } from '../sim/rules';
 import { fmtCost } from '../sim/stores';
-import { UPGRADE_HOURS, hoursLeft, startWork, workProgress } from '../sim/upgrade';
+import { UPGRADE_HOURS, hoursLeft, startSite, startWork, workProgress } from '../sim/upgrade';
 import { upgradeHours, upgradeView } from './upgradeView';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -116,5 +116,14 @@ describe('what an upgrade shows in a panel', () => {
       });
       if (v.kind === 'work') expect(v.progress).toBeCloseTo(share);
     }
+  });
+
+  it('shows the material still to come for a site, never hours', () => {
+    const w = startSite(3, { wood: 30, stone: 10 });
+    w.site!.got.wood = 12;
+    w.left = 28;
+    const busy: PlacementCheck = { ok: false, cost: {}, reason: STR.build.upgradingNow };
+    const v = upgradeView({ check: busy, level: 2, work: w, instant: false });
+    expect(v).toEqual({ kind: 'work', label: STR.upgrade.site(28), progress: workProgress(w) });
   });
 });

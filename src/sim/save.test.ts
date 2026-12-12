@@ -50,9 +50,9 @@ import {
 import { MAX_LEVEL } from './levels';
 import { groupGain, heardVolumes, musicGain } from '../engine/audioGroups';
 import { isTrainColour, shownTrainColour } from './trainColours';
-import type { Work } from './upgrade';
+import { startSite, type Work } from './upgrade';
 import type { HousesJSON } from './houses';
-import { simWorld } from '../testing/simWorld';
+import { simWorld, station } from '../testing/simWorld';
 import { TradeDesk } from './trade';
 import { Train, DYNAMIC_MODES, resetTrainIds, type RouteMode } from './trains';
 import { Station, resetStationIds, type StationJSON } from './stations';
@@ -131,6 +131,7 @@ function fullParts(): SaveParts {
     crafting: { recipes: [], stats: { unlocks: 0, crafts: 0, failures: 0 } },
     houses: { list: [], arrivals: [], visited: [] },
     supply: 'simple',
+    mode: 'normal',
     people: { rng: 31337 },
     roads: [
       [4, 7],
@@ -300,6 +301,7 @@ const DECLARED: Record<keyof Declared<SaveGame>, true> = {
   crafting: true,
   houses: true,
   supply: true,
+  mode: true,
   people: true,
   roads: true,
   underground: true,
@@ -308,6 +310,7 @@ const DECLARED: Record<keyof Declared<SaveGame>, true> = {
   wear: true,
   landmarks: true,
   events: true,
+  situations: true,
   loadedFrom: true,
   migrationNotes: true,
 };
@@ -4837,6 +4840,67 @@ describe('v22 to v23', () => {
   });
 });
 
+describe('v31 to v32', () => {
+  it('makes an older game Normal, and keeps its production chain', () => {
+    const file = { ...oldestSave(), version: 31, supply: 'simple' } as SaveGame;
+    delete (file as Partial<SaveGame>).mode;
+    const j = runStep(31, file);
+    expect(j.mode).toBe('normal');
+    expect(j.supply).toBe('simple');
+  });
+
+  it('keeps a mode a file already holds', () => {
+    const file = { ...oldestSave(), version: 31, mode: 'hard' } as SaveGame;
+    expect(runStep(31, file).mode).toBe('hard');
+  });
+
+  it('reaches a game of the oldest save, through the whole chain', () => {
+    const file = { ...oldestSave() } as Partial<SaveGame>;
+    delete file.mode;
+    const j = migrate(file as SaveGame);
+    expect(j.mode).toBe('normal');
+    expect(j.supply).toBe('simple');
+  });
+});
+
+describe('a half-built construction site', () => {
+  it('keeps its delivered goods through a save: station, works and house', () => {
+    const w = simWorld({ terrain: 'grass', size: 64, sites: true });
+    w.regions.unlocked.fill(true);
+    w.economy.tier = 5;
+    const d = station(w, 'depot', 30, 30);
+    const store = w.stores.byKey(`st:${d.id}`)!;
+    store.amounts.set('wood', 999);
+    store.amounts.set('stone', 999);
+    const b = w.builder.placeBuilding(34, 36, 'windmill', 1)!;
+    const h = w.builder.placeDecor(40, 36, 'townhouse', 0)!;
+    w.builder.tickWorks(rules.daySeconds / 4);
+    w.houses.tickWorks(rules.daySeconds / 4);
+    const house = w.houses.at(h.x, h.y)!;
+    expect(b.work?.site?.got).not.toEqual({});
+
+    const back = buildingFromJSON(buildingToJSON(b));
+    expect(back.work?.site?.got).toEqual(b.work!.site!.got);
+    expect(back.work?.site?.need).toEqual(b.work!.site!.need);
+
+    const j = JSON.parse(JSON.stringify(w.houses.toJSON())) as HousesJSON;
+    const was = structuredClone(house.work);
+    delete house.work;
+    w.houses.load(j);
+    expect(w.houses.at(h.x, h.y)?.work).toEqual(was);
+  });
+
+  it('keeps a depot waiting on its site', () => {
+    const w = simWorld({ terrain: 'grass', size: 64, sites: true });
+    w.regions.unlocked.fill(true);
+    const s = station(w, 'depot', 30, 30);
+    s.work = startSite(1, { wood: 10 });
+    s.work.site!.got.wood = 4;
+    const back = Station.fromJSON(JSON.parse(JSON.stringify(s.toJSON())));
+    expect(back.work?.site?.got).toEqual({ wood: 4 });
+  });
+});
+
 describe('v27 to v28', () => {
   it('starts the landmarks empty, with the mark that the first load rolls none', () => {
     const j = runStep(27, { ...oldestSave(), version: 27 });
@@ -4967,6 +5031,33 @@ describe('v29 to v30', () => {
     ];
     expect(convertOneTileRegular(worn).map((t) => t[6])).toEqual([0.3, 0.6, 0.9]);
     expect(liftLegacyTrack(worn).map((t) => t[6])).toEqual([0.3, 0.6, 0.9]);
+  });
+});
+
+describe('v32 to v33', () => {
+  it('adds only the fresh situations part', () => {
+    const file = { ...oldestSave(), version: 32 } as SaveGame;
+    const before = { ...file };
+    const j = runStep(32, file);
+    expect(j.situations).toEqual({
+      nextCheck: 0,
+      lastStarted: {},
+      lastAny: null,
+      nextUid: 1,
+      running: [],
+      pending: [],
+      chained: [],
+      lingering: [],
+      weatherHold: null,
+    });
+    for (const k of Object.keys(before)) expect(j[k]).toBe((before as SaveGame)[k]);
+  });
+
+  it('keeps a situations block a file already has, and knows the key', () => {
+    const situations = { nextCheck: 3 };
+    const file = { ...oldestSave(), version: 32, situations } as unknown as SaveGame;
+    expect(runStep(32, file).situations).toBe(situations);
+    expect(KNOWN_SAVE_KEYS.has('situations')).toBe(true);
   });
 });
 

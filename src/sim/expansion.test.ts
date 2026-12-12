@@ -57,9 +57,8 @@ beforeEach(() => {
 
 describe('weekly food economy and housing', () => {
   it('colors actual weekly store movements, excludes initial goods, and expires old flows', () => {
-    const { stores, depot } = storeWith({ stone: 300 });
-    depot.capOf = () => 320;
-    const s = stores.poolOf(depot);
+    const { stores, depot: s } = storeWith({ stone: 300 });
+    s.capOf = () => 320;
     expect(s.weeklyFlow('stone')).toEqual({ produced: 0, consumed: 0 });
     stores.tickUpkeep(1, new Map());
     s.add('stone', 50);
@@ -75,8 +74,7 @@ describe('weekly food economy and housing', () => {
   it('validates all shipped cargo, recipes and passenger vehicles', () =>
     expect(validateContent(DEFAULT_CONTENT)).toEqual([]));
   it('processes a week at 1:5, improves to 1:11, and never spends inputs into a full output store', () => {
-    const { stores, depot } = storeWith({ wheat: 1000 });
-    const s = stores.poolOf(depot);
+    const { depot: s } = storeWith({ wheat: 1000 });
     const b: Building = { id: 'windmill', x: 1, y: 1, acc: 0, active: false, rate: 0 };
     tickBuildings([b], () => s, weekSeconds());
     expect(s.get('food')).toBe(300);
@@ -120,7 +118,6 @@ describe('weekly food economy and housing', () => {
     expect(h.level).toBe(2);
   });
   it("a house grows on its own town's food, not another's, and not at all outside every town", () => {
-    // Full mode: in Simple mode two towns on one line are one store
     const w = simWorld({ terrain: 'grass', size: 96, supply: 'full' });
     line(w, 2, 30, 90);
     const hallA = station(w, 'town', 20, 29);
@@ -151,13 +148,12 @@ describe('weekly food economy and housing', () => {
     expect(w.houses.foodOk(a)).toBe(false);
   });
   it('a house upgrade pays from the nearest store in reach that holds the cost', () => {
-    // Full mode: in Simple mode the town and the depot on one line are one store
     const w = simWorld({ terrain: 'grass', size: 96, supply: 'full' });
     line(w, 2, 30, 90);
     const hall = station(w, 'town', 20, 29);
     const town = w.stores.townStore(hall.x, hall.y)!;
     // 16 tiles from the house, within the 24 that building draws from
-    const depot = w.stores.poolOf(depotWith(w, {}, { x: 40, y: 24 }));
+    const depot = depotWith(w, {}, { x: 40, y: 24 });
     w.builder.free = true;
     const d = w.builder.spawnDecor(24, 29, 'townhouse', 0)!;
     const next = w.builder.spawnDecor(22, 27, 'townhouse', 0)!;

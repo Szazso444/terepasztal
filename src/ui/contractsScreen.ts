@@ -435,6 +435,11 @@ export class ContractsScreen implements Screen {
 
   private async cancel(c: Contract) {
     const fine = fmtMoney(this.board.cancelFine(c));
+    if (!this.board.canCancel(c)) {
+      // the fine would take the last of the money: no click may end the game
+      if (c.status === 'active') this.toast(STR.contracts.cancelNoMoney(fine), 'warn');
+      return;
+    }
     const ok = await this.prompt.confirm(
       STR.contracts.cancelTitle,
       STR.contracts.confirmCancel(contractTitle(c.name), fine),
@@ -443,6 +448,7 @@ export class ContractsScreen implements Screen {
     if (!ok) return;
     if (this.board.cancel(c))
       this.toast(STR.contracts.cancelledMsg(contractTitle(c.name), fine), 'warn');
+    else if (c.status === 'active') this.toast(STR.contracts.cancelNoMoney(fine), 'warn');
     this.build(true);
   }
 }

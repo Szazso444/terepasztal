@@ -27,6 +27,7 @@ import { ATLAS_GROUPS } from './art/index';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
+import { gameMode, setGameMode, hasGlobalStock, supplyOfMode, type GameMode } from './sim/gameMode';
 import { ageDef, LAST_AGE, railAge, type AgeSnapshot } from './sim/ages';
 import { setIntentAndReload, testingLevel, setTestingLevel } from './intent';
 import { Editor } from './editor/editor';
@@ -48,11 +49,18 @@ import { groundAllowsOn } from './world/slope';
 import { RegionState, START_RING } from './world/regions';
 import { WorldRenderer, type TexturedBridge } from './render/worldRenderer';
 import { wholePixel } from './render/pixelGrid';
-import { OverviewRenderer, OV_UNIT, type OverviewSource } from './render/overviewRenderer';
+import {
+  OverviewRenderer,
+  OV_UNIT,
+  overviewBalance,
+  type OverviewSource,
+  type OverviewTown,
+} from './render/overviewRenderer';
 import { GameClock, SIM_STEP } from './sim/time';
 import { Tooltip, type TipBuild } from './ui/tooltip';
 import { tipKey, type TipTarget } from './ui/tooltipStack';
 import { tipBuild } from './ui/tooltipRender';
+import { rateLabel, townBalance } from './ui/townRates';
 import { nextStopId } from './ui/trainView';
 import type { TipDoc } from './ui/tooltipDoc';
 import {
@@ -63,9 +71,11 @@ import {
   worksTip,
   type PickSnapshot,
   type StationSnapshot,
+  type WorkSnapshot,
   type TrainSnapshot,
   type WorksSnapshot,
 } from './ui/tooltipContent';
+import { siteWaitsLine } from './ui/upgradeView';
 import { tileTip, type TileSnapshot } from './ui/tileTooltip';
 import { STR } from './strings';
 import { content, sourceContent, landmarkDef } from './data/content';
@@ -137,7 +147,7 @@ import { pieceFrame } from './world/track';
 import { cargoDef } from './sim/cargo';
 import { fmtMoney } from './ui/dom';
 import { Crafting } from './gacha/crafting';
-import { StoreRegistry, RESOURCE_IDS, type ResourceStore } from './sim/stores';
+import { StoreRegistry, RESOURCE_IDS } from './sim/stores';
 import { cityTiles } from './sim/city';
 import { bridgeSpan } from './sim/bridges';
 import {
@@ -157,7 +167,7 @@ import { Halos } from './render/halo';
 import { WorkBars } from './render/workBars';
 import { TrackWarnings } from './render/trackWarnings';
 import { TrackXray } from './render/trackXray';
-import { hoursLeft, type Upgraded } from './sim/upgrade';
+import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
 import { PowerLines } from './render/powerLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
@@ -174,7 +184,7 @@ import { DEFAULT_CONTENT } from './data/content';
 import { EventDesk } from './engine/eventDesk';
 import { EventPopup } from './ui/eventPopup';
 import { choiceToast } from './ui/eventView';
-import type { Tip } from './ui/advisor';
+import { fullStoreTips, type Tip } from './ui/advisor';
 import { locoFrame, structureFrame } from './art/frames';
 import { DRAWN_FACINGS, mirrorFacing, vehicleSpec } from './sim/body';
 import { Catenary, type SupplyKind } from './sim/catenary';
@@ -364,6 +374,11 @@ export class Game implements UiHost {
   };
   private uiRoot: HTMLElement;
   private depthOverlay = false;
+  /** a town's balance for the big map, kept for the game day and the town's make-up it was read at */
+  private townBalances = new Map<
+    number,
+    { day: number; key: string; rows: OverviewTown['balance'] }
+  >();
   private overviewSource: OverviewSource = {
     landmarks: () =>
       this.landmarks.items
@@ -399,6 +414,7 @@ export class Game implements UiHost {
           const st = this.towns.station(t);
           if (!st) return null;
           const m = this.towns.members(t);
+          const population = this.towns.population(t, m);
           return {
             id: t.id,
             x: st.x,
@@ -407,7 +423,8 @@ export class Game implements UiHost {
             name: t.name,
             color: TOWN_COLORS[t.color % TOWN_COLORS.length],
             founded: m.houses > 0 && m.warehouses > 0,
-            population: this.towns.population(t, m),
+            population,
+            balance: this.overviewBalanceOf(t, m, population),
           };
         })
         .filter((t): t is NonNullable<typeof t> => !!t),
@@ -474,7 +491,7 @@ export class Game implements UiHost {
   ui!: PlayUi;
   /** What the panels change trains, stations, signals, trade and pulls through; one per game. */
   commands!: Commands;
-  /** The title or the pause menu is up. */
+  /** The title, the pause menu or the bankruptcy screen is up. */
   get menuOpen() {
     return this.ui.menuOpen;
   }
@@ -570,9 +587,11 @@ export class Game implements UiHost {
     spec: WorldSpec,
     supply?: SupplyMode,
     private readonly saved?: Pick<SaveGame, 'groundLevel' | 'groundTerrain' | 'underground'>,
+    mode?: GameMode,
   ) {
     this.spec = spec;
     this.seed = spec.seed;
+    setGameMode(mode);
     setSupplyMode(supply);
     this.trade.seed = this.seed;
     this.uiRoot = document.getElementById('ui-root')!;
@@ -580,6 +599,10 @@ export class Game implements UiHost {
   /** Production chain the game runs (chosen at new game, stored in the save). */
   get supply() {
     return supplyMode();
+  }
+  /** Difficulty the game runs (chosen at new game, stored in the save). */
+  get difficulty() {
+    return gameMode();
   }
   /** The live numbers the age goals are measured against. */
   ageSnapshot(): AgeSnapshot {
@@ -605,7 +628,8 @@ export class Game implements UiHost {
     }
     // the start stock waits in the first store there is, whole, past its cap too: the start depot
     // (a level's first depot), else the store of a level's first warehouse, else its first
-    // town's; a level with none of them gets the start depot a new game gets
+    // town's; a level with none of them gets the start depot a new game gets. While the mode has a
+    // global stock the goods wait in that instead, depot or no depot.
     const firstStore = () => {
       const st = this.builder.depots()[0] ?? this.builder.stations.find((s) => s.def.stockpile);
       const dock = st ? this.stores.dockOf(st) : null;
@@ -614,6 +638,7 @@ export class Game implements UiHost {
     };
     let store = firstStore();
     if (!store && this.ensureDepot(startDepotKind())) store = firstStore();
+    if (hasGlobalStock()) store = this.stores.global;
     const stockMul = start?.stockMul ?? 1;
     if (store)
       for (const [id, n] of Object.entries(startStock()))
@@ -753,7 +778,8 @@ export class Game implements UiHost {
     // the title screen holds the music back; closing a menu lets it start, or the boot does
     if (begin) begin();
     else audio.startMusic();
-    if (!this.paused) return;
+    // a bankrupt game stays stopped
+    if (!this.paused || this.economy.bankrupt) return;
     this.paused = false;
     if (this.mode === 'play') this.clock.setSpeed(this.menuPausedSpeed);
   }
@@ -791,6 +817,7 @@ export class Game implements UiHost {
    * game holds a broken number (`writeSlot`), and the toast says which.
    */
   saveSlot(name: string) {
+    if (this.economy.bankrupt) return false;
     const out = this.storeSnapshot(this.snapshot(), (s) => writeSlot(name, s));
     this.brokenNumberWarning.note(out.kind);
     this.storageRefusalWarning.note(out.kind);
@@ -931,7 +958,12 @@ export class Game implements UiHost {
   regenerate(seedText: string) {
     this.keepStoredSave = true;
     this.loop.stop();
-    setIntentAndReload({ action: 'new', seed: this.parseSeed(seedText), supply: this.supply });
+    setIntentAndReload({
+      action: 'new',
+      seed: this.parseSeed(seedText),
+      supply: this.supply,
+      mode: this.difficulty,
+    });
   }
 
   // ---------------------------------------------------------------- editor
@@ -939,6 +971,7 @@ export class Game implements UiHost {
     this.mode = 'editor';
     document.body.classList.add('editor');
     this.builder.free = true;
+    this.stores.market = null;
     this.regions.applyTier(99);
     this.world.rebuildFog();
     this.overview.rebuildRegions();
@@ -1102,7 +1135,13 @@ export class Game implements UiHost {
     this.builder.terrainEdits = edits;
     this.dugSeen = underground.version;
     this.towns = new TownRegistry(this.builder);
-    this.stores.attach({ builder: this.builder, towns: this.towns, track: this.track });
+    this.stores.attach({ builder: this.builder, towns: this.towns });
+    this.stores.market = {
+      buys: (id) => this.trade.buysShort(id),
+      buy: (id, n) => this.trade.buyShort(id, n, this.economy),
+    };
+    // Hard: what the player places goes up as a construction site (the editor never makes one)
+    this.builder.sitesOn = gameMode() === 'hard';
     this.houses = new HouseRegistry(this.builder, this.towns);
     this.towns.residentsAt = (x, y) => this.houses.residentsAt(x, y);
     this.towns.worksStoreOf = (b) => this.stores.worksStore(b);
@@ -1172,6 +1211,7 @@ export class Game implements UiHost {
     };
     this.economy.onMessage = (m, k) => this.toasts.push(m, k);
     this.economy.onAgeUp = (t) => this.onAgeUp(t);
+    this.economy.onBankrupt = () => this.ui.showBankrupt();
     this.inventory.seedStarter(0);
     this.fleet = new Fleet(this.track, this.builder, this.map, this.inventory, this.economy);
     this.fleet.powered = (x, y) => this.catenary.isLive(x, y);
@@ -1208,6 +1248,7 @@ export class Game implements UiHost {
     this.fleet.onPassengers = (st, n, b) =>
       b ? this.people.board(st, n) : this.people.alight(st, n);
     this.people = new PeopleSim(this.map, this.builder);
+    this.builder.onCourier = (from, to) => this.people.courier(from, to);
     this.contracts = new ContractBoard(new Rng(this.seed ^ 0x5eed), this.builder, this.economy);
     this.crafting = new Crafting(new Rng(this.seed ^ 0xc4af7), this.inventory, this.economy);
     this.crafting.grantFromInventory();
@@ -1303,6 +1344,7 @@ export class Game implements UiHost {
     this.world.harvest.canStand = (x, y, id, rot) => this.builder.checkStation(x, y, id, rot).ok;
     this.overview = new OverviewRenderer(this.map, this.regions, this.overviewSource);
     this.overview.atlas = this.atlas;
+    this.overview.goodName = (id) => (rateLabel(id) ?? id).slice(0, 4);
     this.world.setLandmarks(this.landmarks.items);
     this.overview.root.visible = false;
     const cur = this.atlas.get('terrain/cursor');
@@ -1495,6 +1537,7 @@ export class Game implements UiHost {
         events: this.events.toJSON(),
         world: this.spec,
         supply: supplyMode(),
+        mode: gameMode(),
         rules: { ...rules },
         stores: this.stores.toJSON(),
         regions: this.regions.toJSON(),
@@ -1542,9 +1585,11 @@ export class Game implements UiHost {
   /**
    * Write the game as Continue loads it, saying nothing and feeding no latch: what became of the
    * write, or null when nothing is written now (a reload into a stored save; a write the player
-   * did not ask for after a loop error).
+   * did not ask for after a loop error; any write once the game has gone bankrupt).
    */
   private writeGame(implicit: boolean): SaveOutcome | null {
+    // a bankrupt game is over: the stored game stays the last good one
+    if (this.economy.bankrupt) return null;
     if (this.keepStoredSave) return null;
     if (!this.autosavePause.allows(implicit ? 'implicit' : 'manual')) return null;
     const snap = this.snapshot();
@@ -1579,6 +1624,9 @@ export class Game implements UiHost {
     this.build.setTool({ kind: 'none' });
     // content the game no longer defines goes first, before anything looks it up
     const pruned = pruneUnknownContent(j);
+    // the mode the stores are loaded under comes first
+    setGameMode(j.mode);
+    setSupplyMode(j.supply);
     // nothing the game held before the load stays in its stores
     this.stores.clear();
     this.restoringWorld = true;
@@ -1588,7 +1636,6 @@ export class Game implements UiHost {
     if (pruned.dropped.length) this.warnPruned(pruned);
     // the game's own tuning, for this session only: the stored tuning stays as it was
     applyGameRules(j.rules);
-    setSupplyMode(j.supply);
     if (j.seasonOffset !== undefined) setSeasonOffset(j.seasonOffset);
     this.clock.time = j.clock.time;
     this.clock.setSpeed(j.clock.speedIndex);
@@ -1601,6 +1648,7 @@ export class Game implements UiHost {
     this.placeLandmarks();
     this.world.rebuildFog();
     this.fixBuiltTiles(j);
+    this.townBalances = new Map();
     this.overview.rebuildRegions();
     this.minimap.rebuildBase();
     this.toolbar.refresh();
@@ -1688,14 +1736,14 @@ export class Game implements UiHost {
     this.say(groundAfterLoad(this.ground, write));
   }
 
-  newGame(seedText: string, supply: SupplyMode = 'simple') {
+  newGame(seedText: string, mode: GameMode) {
     clearSave();
     const seed = seedText
       ? /^\d+$/.test(seedText)
         ? Number(seedText)
         : hashSeed(seedText)
       : Math.floor(Math.random() * 2 ** 31);
-    setIntentAndReload({ action: 'new', seed, supply });
+    setIntentAndReload({ action: 'new', seed, mode, supply: supplyOfMode(mode) });
   }
 
   // ---------------------------------------------------------------- world edits
@@ -2256,7 +2304,8 @@ export class Game implements UiHost {
   }
   /** Buy a revealed, unowned chunk. Returns true when the purchase went through. */
   buyChunk(i: number, confirmed = false) {
-    if (this.regions.unlocked[i] || !this.regions.isRevealed(i)) return false;
+    if (this.economy.bankrupt || this.regions.unlocked[i] || !this.regions.isRevealed(i))
+      return false;
     const price = this.regions.price(i);
     if (!this.economy.canAfford(price)) {
       this.toasts.push(STR.overview.cannotAfford(fmtMoney(price)), 'warn');
@@ -2273,7 +2322,8 @@ export class Game implements UiHost {
         });
       return false;
     }
-    this.economy.money -= price;
+    // the player's choice: it never takes the last of the money
+    if (!this.economy.spend(price)) return false;
     this.regions.own(i);
     this.refreshLandmarks();
     sfx('tier.up');
@@ -2303,6 +2353,26 @@ export class Game implements UiHost {
     // into a stored save, storage, a broken number) and warns as it does
     if (after.store) this.save(true);
     return true;
+  }
+  /**
+   * A town's balance for its label on the big map. The overview asks every frame, so the rows are
+   * worked out again at most once a game day, or when the town's make-up (its stations, works,
+   * houses and residents) changes, and handed back as they were in between.
+   */
+  private overviewBalanceOf(
+    t: Town,
+    m: ReturnType<TownRegistry['members']>,
+    population: number,
+  ): OverviewTown['balance'] {
+    const day = this.clock.day;
+    const key = `${m.houses}:${m.warehouses}:${m.stations.length}:${m.buildings.length}:${population}`;
+    const kept = this.townBalances.get(t.id);
+    if (kept && kept.day === day && kept.key === key) return kept.rows;
+    const rows = overviewBalance(
+      townBalance(this.towns.production(t, m), this.towns.consumption(t, m)),
+    );
+    this.townBalances.set(t.id, { day, key, rows });
+    return rows;
   }
   private trackTilesForOverview() {
     const out: { x: number; y: number; links: [number, number][] }[] = [];
@@ -2527,19 +2597,14 @@ export class Game implements UiHost {
     }
     if (this.lastFailedContract)
       tips.push({ key: 'failed', kind: 'warn', text: T.failed(this.lastFailedContract) });
-    // a famine at any store; else the first store (a network as one) whose food lasts its residents
-    // and crews less than two weeks; a train's crew pays at its next store, so it is left out
+    // a famine at any store; else the first store whose food lasts its residents and crews less
+    // than two weeks; a train's crew pays at its next store, so it is left out
     if (this.stores.all().some((s) => s.famine))
       tips.push({ key: 'famine', kind: 'bad', text: T.famine });
     else {
-      const eating = new Map<ResourceStore, number>();
-      for (const [pool, n] of eaters(this.houses, b)) {
-        const at = this.stores.networkPool(pool);
-        eating.set(at, (eating.get(at) ?? 0) + n);
-      }
-      for (const [pool, n] of eating)
-        if (pool.get('food') < n * rules.wheatPerCrew * 2) {
-          tips.push({ key: 'wheat', kind: 'warn', text: T.lowWheat(this.stores.label(pool)) });
+      for (const [at, n] of eaters(this.houses, b))
+        if (at.get('food') < n * rules.wheatPerCrew * 2) {
+          tips.push({ key: 'wheat', kind: 'warn', text: T.lowWheat(this.stores.label(at)) });
           break;
         }
     }
@@ -2560,15 +2625,8 @@ export class Game implements UiHost {
       tips.push({ key: 'water', kind: 'warn', text: T.noWater });
     if (steam && (this.stores.totals().get('coal') ?? 0) < 10 && !b.buildingHas('kiln'))
       tips.push({ key: 'coal', kind: 'warn', text: T.lowCoal });
-    // the store the player looks at is full of a good
-    const shown = this.stores.selected;
-    if (shown)
-      for (const id of RESOURCE_IDS)
-        if (id !== 'power' && shown.cap(id) > 0 && shown.get(id) >= shown.cap(id) - 1e-6) {
-          const text = T.capFull(id, this.stores.label(shown));
-          tips.push({ key: `cap:${id}`, kind: 'info', text });
-          break;
-        }
+    // a store full of a good
+    tips.push(...fullStoreTips(this.stores));
     const offers = this.contracts.offers.length;
     if (offers > 0 && !this.contracts.active.length)
       tips.push({ key: 'offers', kind: 'info', text: T.offers(offers) });
@@ -2937,6 +2995,7 @@ export class Game implements UiHost {
       this.stores.totals(),
       this.economy.money,
       this.economy.tier,
+      this.trade.spending(),
     );
     this.hud.setFps(this.settings.showFps ? this.loop.fps : null);
     this.panelRefresh += dt;
@@ -2961,6 +3020,7 @@ export class Game implements UiHost {
         wear: this.builder.wear,
         stuck,
         contracts: { board: this.contracts, now: this.clock.time },
+        money: this.economy.money,
       });
       this.alerts.update(this.notices.list);
       this.eventDesk.pump();
@@ -3112,7 +3172,7 @@ export class Game implements UiHost {
     return {
       name: st.name,
       level: st.level,
-      work: st.work ? { to: st.work.to, hoursLeft: hoursLeft(st.work) } : null,
+      work: st.work ? workSnap(st.work) : null,
       stored: st.shownStored(),
       capacity: st.capacity,
       biome: biomeAt(this.map, st.x, st.y),
@@ -3127,7 +3187,7 @@ export class Game implements UiHost {
       recipe: buildingRecipe(b),
       altIn: def.altIn,
       status: BuildingPanel.statusKind(b, this.stores.worksStore(b)),
-      work: b.work ? { to: b.work.to, hoursLeft: hoursLeft(b.work) } : null,
+      work: b.work ? workSnap(b.work) : null,
       rate: b.rate,
     };
   }
@@ -3572,4 +3632,11 @@ export function hashSeed(s: string): number {
     h = Math.imul(h, 16777619);
   }
   return h >>> 0;
+}
+
+/** A work for the tooltips: the hours left, or for a construction site the material still to come. */
+function workSnap(w: Work): WorkSnapshot {
+  return isSite(w)
+    ? { to: w.to, hoursLeft: 0, unitsLeft: w.left, waits: siteWaitsLine(w) ?? undefined }
+    : { to: w.to, hoursLeft: hoursLeft(w) };
 }

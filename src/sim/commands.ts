@@ -10,7 +10,7 @@ import type { Fleet } from './fleet';
 import type { Builder, Decor } from './build';
 import type { Economy } from './economy';
 import type { ResourceStore } from './stores';
-import type { TradeDesk } from './trade';
+import { ALWAYS_BOUGHT, type TradeDesk } from './trade';
 import type { Town, TownRegistry } from './towns';
 import type { HouseRegistry } from './houses';
 import type { ContractBoard } from './contracts';
@@ -245,11 +245,12 @@ export class Commands {
     const { buy } = this.trade.spotQuote(cargoId);
     let qty = Math.min(want, room, buy > 0 ? Math.floor(this.economy.money / buy) : Infinity);
     // the division may round up past what the money covers
-    if (qty >= 1 && qty * buy > this.economy.money) qty--;
+    if (qty >= 1 && qty * buy >= this.economy.money) qty--;
     // checked first: a refused spend would also post the economy's own warning (money below
     // zero refuses even goods quoted at nothing)
     if (!(qty >= 1) || !this.economy.canAfford(qty * buy)) return refuse(STR.roster.noMoney);
-    this.economy.spend(qty * buy);
+    // goods come only for money taken
+    if (!this.economy.spend(qty * buy)) return refuse(STR.roster.noMoney);
     store.add(cargoId, qty);
     return done();
   }
@@ -261,6 +262,14 @@ export class Commands {
     const { sell } = this.trade.spotQuote(cargoId);
     store.take(cargoId, qty);
     this.economy.earn(qty * sell);
+    return done();
+  }
+  /** Turn auto-buy on or off for a good; what the population needs is always bought. */
+  setAutoBuy(cargoId: string, on: boolean): CommandResult {
+    if (!spotTraded(cargoId)) return refuse(STR.build.supplyLocked);
+    if (ALWAYS_BOUGHT.includes(cargoId)) return refuse(STR.market.autoBuyFood);
+    if (on) this.trade.autoBuy.add(cargoId);
+    else this.trade.autoBuy.delete(cargoId);
     return done();
   }
 }

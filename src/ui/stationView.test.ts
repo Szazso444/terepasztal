@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { LAST_AGE } from '../sim/ages';
+import { setGameMode } from '../sim/gameMode';
 import { MAX_LEVEL } from '../sim/levels';
 import { rules } from '../sim/rules';
 import { LEVELS, Station, stationDef, weeklyOutput } from '../sim/stations';
@@ -9,6 +10,7 @@ import { fmtCost } from '../sim/stores';
 import { setSupplyMode } from '../sim/supply';
 import { TRAIN_COLOURS } from '../sim/trainColours';
 import { STR } from '../strings';
+import { line, simWorld, station as placeStation } from '../testing/simWorld';
 import { trainFacts } from '../testing/trainFacts';
 import { fmtDuration } from './numberFormat';
 import { worksChip } from './outlinerRows';
@@ -34,6 +36,8 @@ import {
   type WorksFacts,
 } from './stationView';
 import { upgradeHours, type UpgradeView } from './upgradeView';
+import { deliverToSite, startSite } from '../sim/upgrade';
+import { looseStore } from '../testing/storeFixtures';
 
 const P = STR.stationPanel;
 
@@ -101,7 +105,7 @@ function world(more: Partial<StationWorld> = {}): StationWorld {
     famine: false,
     outletName: null,
     storeName: null,
-    storeShared: false,
+    balance: [],
     reach: [],
     now: 0,
     contracts: [],
@@ -390,18 +394,82 @@ describe('whose week the figures are', () => {
       expect(stationCargo(s, w).title).toBe('Szeged town store');
     }
   });
-  it("calls a store shared on a rail network the network's, town or not", () => {
-    const w = world({ storeName: 'Szeged', storeShared: true });
-    for (const key of ['town:1', 'st:1']) {
-      const s = station('warehouse', { dock: dock(key, flows) });
-      expect(stationOverview(s, w).weekOf).toBe(P.storeWeek(P.networkStore));
-      expect(stationCargo(s, w).title).toBe(P.networkStore);
-    }
-  });
   it("keeps the station's own heading where there is no store", () => {
     const v = stationCargo(station('station'), world());
     expect(v.title).toBe(P.cargoHere);
     expect(v.counted).toBe(false);
+  });
+});
+
+describe('what a store holds', () => {
+  const held = { coal: 30, wood: 12.6 };
+
+  it('lists what a warehouse outside towns holds, on the Overview and the Cargo tab', () => {
+    const s = holding('warehouse', held, { capacity: 300, dock: dock('wh:3') });
+    expect(stationOverview(s, world()).waiting).toEqual([
+      { res: 'coal', amount: 30 },
+      { res: 'wood', amount: 12 },
+    ]);
+    const rows = stationCargo(s, world()).rows;
+    expect(rows.map((r) => [r.res, r.waiting])).toEqual([
+      ['coal', 30],
+      ['wood', 12],
+    ]);
+  });
+  it('lists what a Townhouse holds, the town store', () => {
+    const s = holding('town', held, { capacity: 300, dock: dock('town:1') });
+    expect(stationOverview(s, world({ storeName: 'Szeged' })).waiting).toHaveLength(2);
+    expect(stationCargo(s, world({ storeName: 'Szeged' })).rows).toHaveLength(2);
+  });
+  it('lists no goods of its own at a depot that docks at the global stock', () => {
+    const s = holding('depot', held, {
+      capacity: 300,
+      dock: dock('global', { coal: { produced: 10 } }),
+    });
+    const w = world({ storeName: STR.stores.global });
+    expect(stationOverview(s, w).waiting).toEqual([]);
+    const v = stationCargo(s, w);
+    expect(v.rows).toEqual([]);
+    expect(v.counted).toBe(false);
+    expect(v.title).toBe(STR.stores.global);
+    expect(v.inStock).toBe(true);
+    expect(stationOverview(s, w).weekOf).toBe(P.storeWeek(STR.stores.global));
+  });
+  it('does so for the real stations of a Normal game, and still lists a warehouse outside towns', () => {
+    const w = simWorld({ terrain: 'grass', size: 96, supply: 'full', mode: 'normal' });
+    line(w, 2, 30, 90);
+    const depot = placeStation(w, 'depot', 40, 24);
+    const warehouse = placeStation(w, 'warehouse', 60, 29);
+    w.stores.refresh();
+    w.stores.global.amounts.set('coal', 40);
+    w.stores.byKey(`st:${warehouse.id}`)!.amounts.set('wood', 25);
+    try {
+      expect(depot.dock).toBe(w.stores.global);
+      const at = world({ storeName: w.stores.label(depot.dock!) });
+      expect(stationOverview(depot, at).waiting).toEqual([]);
+      expect(stationCargo(depot, at).rows).toEqual([]);
+      expect(stationCargo(depot, at).title).toBe(STR.stores.global);
+      const wh = world({ storeName: w.stores.label(warehouse.dock!) });
+      expect(stationOverview(warehouse, wh).waiting).toEqual([{ res: 'wood', amount: 25 }]);
+      expect(stationCargo(warehouse, wh).rows.map((r) => [r.res, r.waiting])).toEqual([
+        ['wood', 25],
+      ]);
+    } finally {
+      setGameMode('hard');
+    }
+  });
+  it('keeps the same for a depot of its own on Hard', () => {
+    const s = holding('depot', held, { capacity: 300, dock: dock('st:1') });
+    expect(stationCargo(s, world()).inStock).toBe(false);
+    expect(stationCargo(s, world()).rows).toHaveLength(2);
+  });
+});
+
+describe('the town balance on a Townhouse', () => {
+  it('carries the balance the world gives, for the Townhouse alone', () => {
+    const balance = [{ id: 'food', made: 10, used: 25, net: -15 }];
+    expect(stationOverview(station('town'), world({ balance })).balance).toEqual(balance);
+    expect(stationOverview(station('depot'), world({ balance })).balance).toEqual([]);
   });
 });
 
@@ -885,5 +953,30 @@ describe('what a tab is drawn again for', () => {
     const a = stationExpansion(station('farm'), w);
     const b = stationExpansion(station('farm'), w);
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  });
+});
+
+describe('a construction site', () => {
+  const site = (more: Partial<StationFacts> = {}) =>
+    station('farm', { closed: true, work: startSite(1, { wood: 10, stone: 4 }), ...more });
+
+  it('says what it is waiting for, and is not "closed while it is upgraded"', () => {
+    const v = stationOverview(site(), world());
+    expect(v.notes).toEqual([
+      { cls: 'amber', text: STR.stores.siteWaits(fmtCost({ wood: 10, stone: 4 })) },
+    ]);
+  });
+  it('names only what is still short', () => {
+    const work = startSite(1, { wood: 10, stone: 4 });
+    deliverToSite(work, [looseStore({ wood: 10 })], 10);
+    expect(stationOverview(site({ work }), world()).notes).toEqual([
+      { cls: 'amber', text: STR.stores.siteWaits(fmtCost({ stone: 4 })) },
+    ]);
+  });
+  it('leaves a timed upgrade closed as it was', () => {
+    const work = { to: 2, left: 10, total: 20 };
+    expect(stationOverview(site({ work }), world()).notes).toEqual([
+      { cls: 'amber', text: STR.upgrade.closed },
+    ]);
   });
 });

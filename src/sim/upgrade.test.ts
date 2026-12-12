@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
-import { depotWith, townWith } from '../testing/storeFixtures';
+import { depotWith, looseStore, townWith } from '../testing/storeFixtures';
 import type { Store } from './stores';
 import { forAll, shrinkArray, shrinkInt } from '../testing/property';
 import type { Rng } from '../engine/rng';
@@ -29,10 +29,16 @@ import { SAVE_VERSION, readSaveText } from './save';
 import {
   UPGRADE_HOURS,
   advanceWork,
+  deliverToSite,
   hoursLeft,
+  isSite,
+  siteShort,
+  startSite,
   startWork,
   upgradeSeconds,
+  workFromJSON,
   workProgress,
+  workToJSON,
   type Upgraded,
   type Work,
 } from './upgrade';
@@ -1665,4 +1671,89 @@ describe("a house's toast, for any run of clicks, waits and saves", () => {
       },
     );
   }, 60_000);
+});
+
+describe('a site: a work that waits for material', () => {
+  it('advances with what arrives, not with time', () => {
+    const w = startSite(1, { wood: 10 });
+    expect(advanceWork(w, 1e6)).toBe(false);
+    deliverToSite(w, [looseStore({ wood: 10 })], 10);
+    expect(siteShort(w)).toEqual({});
+    expect(advanceWork(w, 0)).toBe(true);
+  });
+  it('shows progress by material', () => {
+    const w = startSite(1, { wood: 10, stone: 10 });
+    deliverToSite(w, [looseStore({ wood: 5 })], 99);
+    expect(workProgress(w)).toBeCloseTo(0.25);
+  });
+  it('takes from the nearest store first, and what is short stays short', () => {
+    const near = looseStore({ wood: 3 });
+    const far = looseStore({ wood: 3 });
+    const w = startSite(1, { wood: 10 });
+    expect(deliverToSite(w, [near, far], 4)).toBe(4);
+    expect(near.get('wood')).toBe(0);
+    expect(far.get('wood')).toBe(2);
+    expect(siteShort(w)).toEqual({ wood: 6 });
+  });
+  it('keeps a site through a save', () => {
+    const w = startSite(2, { wood: 10 });
+    deliverToSite(w, [looseStore({ wood: 4 })], 4);
+    expect(workFromJSON(workToJSON(w), 1, 6)?.site).toEqual({
+      need: { wood: 10 },
+      got: { wood: 4 },
+    });
+  });
+  it('takes no more than a good needs, and no more than the units asked', () => {
+    const s = looseStore({ wood: 50, stone: 50 });
+    const w = startSite(1, { wood: 4, stone: 4 });
+    expect(deliverToSite(w, [s], 5)).toBe(5);
+    expect(deliverToSite(w, [s], 99)).toBe(3);
+    expect(s.get('wood') + s.get('stone')).toBe(92);
+    expect(siteShort(w)).toEqual({});
+  });
+  it('gives what a store holds when it holds less', () => {
+    const w = startSite(1, { wood: 10 });
+    expect(deliverToSite(w, [looseStore({ wood: 2 }), looseStore()], 10)).toBe(2);
+    expect(siteShort(w)).toEqual({ wood: 8 });
+  });
+  it('counts units, not seconds, and is told from a timed work', () => {
+    const w = startSite(1, { wood: 10, stone: 5 });
+    expect([w.total, w.left]).toEqual([15, 15]);
+    deliverToSite(w, [looseStore({ wood: 6 })], 6);
+    expect(w.left).toBe(9);
+    expect(isSite(w)).toBe(true);
+    expect(isSite(startWork(2)!)).toBe(false);
+    expect(hoursLeft(w)).toBe(0);
+  });
+  it('a site of no material is done at once', () => {
+    const w = startSite(1, {});
+    expect(advanceWork(w, 0)).toBe(true);
+    expect(workProgress(w)).toBe(1);
+  });
+  it('accepts a new placement at its own level, and a plain work as before', () => {
+    const s = startSite(3, { wood: 2 });
+    expect(workFromJSON(asStored(workToJSON(s)), 3, 6)?.to).toBe(3);
+    expect(workFromJSON(asStored(workToJSON(s)), 3, 2)).toBeNull();
+    expect(workFromJSON({ to: 3, left: 5, total: 9 }, 3, 6)).toBeNull();
+    expect(workFromJSON({ to: 4, left: 5, total: 9 }, 3, 6)).toEqual({ to: 4, left: 5, total: 9 });
+  });
+  it('rejects a bad site', () => {
+    const ok = { to: 2, left: 6, total: 10 };
+    const bad = (site: unknown) => workFromJSON({ ...ok, site }, 1, 6);
+    expect(bad({ need: { wood: 10 }, got: { wood: 4 } })).not.toBeNull();
+    expect(bad({ need: { wood: 10 }, got: { wood: 11 } })).toBeNull();
+    expect(bad({ need: { wood: 10 }, got: { stone: 1 } })).toBeNull();
+    expect(bad({ need: { wood: -1 }, got: {} })).toBeNull();
+    expect(bad({ need: { wood: NaN }, got: {} })).toBeNull();
+    expect(bad({ need: { wood: 10 }, got: { wood: -1 } })).toBeNull();
+    expect(bad({ need: { wood: 10 } })).toBeNull();
+    expect(bad('x')).toBeNull();
+    expect(bad(null)).toBeNull();
+  });
+  it('a site save does not alias the live work', () => {
+    const w = startSite(1, { wood: 10 });
+    const j = workToJSON(w)!;
+    deliverToSite(w, [looseStore({ wood: 3 })], 3);
+    expect(j.site).toEqual({ need: { wood: 10 }, got: {} });
+  });
 });

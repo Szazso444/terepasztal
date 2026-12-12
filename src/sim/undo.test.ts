@@ -7,7 +7,7 @@ import { layRun, planRun } from '../ui/autoCrossing';
 import { buildingToJSON } from './buildings';
 import { Commands, TRAIN_NAME_MAX } from './commands';
 import type { Contract } from './contracts';
-import { DEFAULT_RULES, rules } from './rules';
+import { DEFAULT_RULES, daySeconds, rules } from './rules';
 import { Station } from './stations';
 import { TRAIN_COLOURS } from './trainColours';
 import { Train, defaultStop } from './trains';
@@ -726,37 +726,21 @@ describe('materials', () => {
     expect(g.stock.get('wood')).toBeGreaterThan(rules.depotCap);
   });
 
-  it('a network of stores gets back what each of them paid', () => {
+  it('gives back to the store that paid, when a nearer one could not', () => {
     const g = game();
     const far = station(g, 'depot', 40, 10);
     const stock = g.stores.byKey(`st:${far.id}`)!;
-    line(g, 20, 10, 50);
+    // the near depot is short of wood, so the far one, which holds the whole cost, pays
+    for (const [id, n] of Object.entries(GOODS)) stock.amounts.set(id, n);
     g.stock.amounts.set('wood', 5);
     stock.amounts.set('wood', 500);
-    expect(g.stores.poolOf(g.stock).get('wood')).toBe(505);
     g.commands.act(() => g.builder.placeBuilding(28, 14, 'windmill', 0));
-    expect(g.stock.get('wood')).toBe(0);
+    expect(g.stock.get('wood')).toBe(5);
     expect(stock.get('wood')).toBeLessThan(500);
     g.history.undo();
     expect(g.stock.get('wood')).toBe(5);
     expect(stock.get('wood')).toBe(500);
-  });
-
-  it('takes back from a network as one place, wherever the goods went', () => {
-    const g = game();
-    const far = station(g, 'depot', 40, 10);
-    const stock = g.stores.byKey(`st:${far.id}`)!;
-    line(g, 20, 10, 50);
-    g.builder.placeBuilding(28, 14, 'windmill', 0);
-    const held = g.stock.get('wood') + stock.get('wood');
-    g.commands.act(() => g.builder.removeBuilding(28, 14));
-    const total = g.stock.get('wood') + stock.get('wood');
-    expect(total).toBeGreaterThan(held);
-    // a train hauled it all to the other end of the network
-    stock.amounts.set('wood', total);
-    g.stock.amounts.set('wood', 0);
-    expect(g.history.undo()).toEqual({ ok: true });
-    expect(stock.get('wood') + g.stock.get('wood')).toBe(held);
+    expect(stock.get('stone')).toBe(GOODS.stone);
   });
 
   it('newcomers an industry brought leave with it, and come again', () => {
@@ -926,11 +910,7 @@ describe('refusal', () => {
     const refund = g.stock.get('wood') - (GOODS.wood - 45);
     expect(refund).toBeGreaterThan(0);
     g.stock.amounts.set('wood', 2);
-    expectRefused(
-      g,
-      'undo',
-      STR.history.short(g.stores.label(g.stores.poolOf(g.stock)), `${refund - 2} wood`),
-    );
+    expectRefused(g, 'undo', STR.history.short(g.stores.label(g.stock), `${refund - 2} wood`));
     g.stock.amounts.set('wood', refund);
     expect(g.history.undo()).toEqual({ ok: true });
     expect(g.stock.get('wood')).toBe(0);
@@ -942,7 +922,7 @@ describe('refusal', () => {
     g.history.undo();
     g.stock.amounts.set('wood', 3);
     g.stock.amounts.set('stone', 4);
-    const label = g.stores.label(g.stores.poolOf(g.stock));
+    const label = g.stores.label(g.stock);
     const before = state(g);
     const r = g.history.redo();
     expect(r.ok).toBe(false);
@@ -963,22 +943,6 @@ describe('refusal', () => {
     const before = state(g);
     expect(g.history.undo().ok).toBe(false);
     expect(state(g)).toEqual(before);
-  });
-
-  it('adds up what a step asks of one network', () => {
-    const g = game();
-    const far = station(g, 'depot', 40, 10);
-    const stock = g.stores.byKey(`st:${far.id}`)!;
-    line(g, 20, 10, 50);
-    // the near depot paid some and the far depot the rest: a redo asks of both, which are one place
-    g.stock.amounts.set('wood', 5);
-    stock.amounts.set('wood', 500);
-    g.commands.act(() => g.builder.placeBuilding(28, 14, 'windmill', 0));
-    g.history.undo();
-    g.stock.amounts.set('wood', 20);
-    stock.amounts.set('wood', 20);
-    expect(g.history.redo().ok).toBe(false);
-    expect(g.history.canRedo).toBe(true);
   });
 
   it('a refused step can be tried again once the reason has gone', () => {
@@ -1538,6 +1502,80 @@ describe('a train renamed or recoloured, a step of its own', () => {
   });
 });
 
+describe('a construction site', () => {
+  /** Advance the works by `days` game days, in tenths of a day. */
+  function tickDays(g: Game, days: number) {
+    const step = daySeconds() / 10;
+    for (let i = 0; i < days * 10; i++) {
+      g.builder.tickWorks(step);
+      g.houses.tickWorks(step);
+    }
+  }
+  const held = (g: Game, id: string) => g.stock.get(id);
+
+  it('gives back all that was delivered on an undo, and the redo is a new site', () => {
+    const g = game({ sites: true });
+    line(g, 5, ROW, 30);
+    g.commands.act(() => g.builder.placeStation(14, ROW - 1, 'farm'));
+    const s = g.builder.stations.find((x) => x.def.id === 'farm')!;
+    expect(s.closed).toBe(true);
+    tickDays(g, 0.5);
+    expect(held(g, 'wood')).toBeLessThan(GOODS.wood);
+    expect(g.history.undo()).toEqual({ ok: true });
+    expect(g.builder.stations).not.toContain(s);
+    expect(held(g, 'wood')).toBeCloseTo(GOODS.wood, 6);
+    expect(held(g, 'stone')).toBeCloseTo(GOODS.stone, 6);
+    expect(g.history.redo()).toEqual({ ok: true });
+    expect(s.work?.site?.got).toEqual({});
+    expect(held(g, 'wood')).toBeCloseTo(GOODS.wood, 6);
+  });
+
+  it('comes back as a new site even after it was finished', () => {
+    const g = game({ sites: true });
+    line(g, 5, ROW, 30);
+    g.commands.act(() => g.builder.placeStation(14, ROW - 1, 'farm'));
+    const s = g.builder.stations.find((x) => x.def.id === 'farm')!;
+    tickDays(g, 3);
+    expect(s.closed).toBe(false);
+    g.history.undo();
+    g.history.redo();
+    expect(s.closed).toBe(true);
+    expect(s.work?.site?.got).toEqual({});
+  });
+
+  it('puts a house back as a new site', () => {
+    const g = game({ sites: true });
+    g.commands.act(() => g.builder.placeDecor(14, ROW + 5, 'townhouse', 0));
+    const h = g.houses.at(14, ROW + 5)!;
+    expect(h.work?.site).toBeDefined();
+    tickDays(g, 0.5);
+    g.history.undo();
+    expect(g.houses.at(14, ROW + 5)).toBeUndefined();
+    expect(held(g, 'wood')).toBeCloseTo(GOODS.wood, 6);
+    g.history.redo();
+    expect(g.houses.at(14, ROW + 5)?.work?.site?.got).toEqual({});
+    expect(held(g, 'wood')).toBeCloseTo(GOODS.wood, 6);
+  });
+
+  it('gives back an upgrade site on an undo', () => {
+    const g = game({ sites: true });
+    line(g, 5, ROW, 30);
+    const s = g.builder.placeStation(14, ROW - 1, 'farm')!;
+    tickDays(g, 3);
+    const wood = held(g, 'wood');
+    g.commands.act(() => g.builder.upgradeStation(s));
+    expect(s.work?.site).toBeDefined();
+    tickDays(g, 0.5);
+    expect(held(g, 'wood')).toBeLessThan(wood);
+    g.history.undo();
+    expect(s.work).toBeNull();
+    expect(s.level).toBe(1);
+    expect(held(g, 'wood')).toBeCloseTo(wood, 6);
+    g.history.redo();
+    expect(s.work?.site?.got).toEqual({});
+  });
+});
+
 describe('a raise or a lower in the history', () => {
   const levels = (g: Game) => [...tileLevels(g.map)];
   const TILE = { x: 40, y: 40 };
@@ -1932,11 +1970,12 @@ describe('a dig in the history', () => {
     g.commands.act(() => g.builder.dig(row(36, 50)));
     g.commands.act(() => g.builder.fillDug(49, Y));
     expect(g.builder.underground.isCut(49, Y)).toBe(false);
-    g.economy.money = rules.drillCost * rules.refundRate - 1;
-    expectRefused(g, 'undo', STR.build.funds);
+    // a spend never takes the last of the money (Economy.canAfford)
     g.economy.money = rules.drillCost * rules.refundRate;
+    expectRefused(g, 'undo', STR.build.funds);
+    g.economy.money = rules.drillCost * rules.refundRate + 1;
     expect(g.history.undo()).toEqual({ ok: true });
     expect(g.builder.underground.isCut(49, Y)).toBe(true);
-    expect(g.economy.money).toBe(0);
+    expect(g.economy.money).toBe(1);
   });
 });

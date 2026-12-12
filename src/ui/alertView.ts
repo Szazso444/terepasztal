@@ -29,12 +29,15 @@ const SIGNAL =
 const CLOCK = '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>';
 const NOTE = '<path d="M4 4.5h16v11h-9l-4 4v-4H4z"/>';
 const RIBBON = '<path d="M5 3.5h14v17l-7-4-7 4z"/><path d="M9 8.5h6M9 12h4"/>';
+const COIN =
+  '<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5v11M14.8 9.4c-.6-1.2-5.6-1.4-5.6 1.3 0 2.9 5.6 1.4 5.6 4.1 0 2.6-5 2.3-5.8.9"/>';
 const UP = '<path d="M12 20V5M6 11l6-6 6 6"/>';
 
 export const ALERT_ICON: Record<AlertType, string> = {
   nofuel: FUEL,
   stuck: TRAIN,
   ctfail: SCROLL,
+  lowmoney: COIN,
   noroute: RAIL,
   trackbroken: RAIL,
   full: STATION,

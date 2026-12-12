@@ -21,6 +21,7 @@ export const ALERT_TYPES = [
   'nofuel',
   'stuck',
   'ctfail',
+  'lowmoney',
   'noroute',
   'trackbroken',
   'full',
@@ -56,6 +57,8 @@ export const ALERT_DEFS: Record<
   nofuel: { severity: 'critical', start: ['icon', 'pin', 'toast'] },
   stuck: { severity: 'critical', start: ['icon', 'pin', 'toast'] },
   ctfail: { severity: 'critical', start: ['icon', 'pin', 'toast'], event: true },
+  // bankruptcy must not arrive unannounced: the toast says it, the icon and pin keep saying it
+  lowmoney: { severity: 'problem', start: ['icon', 'pin', 'toast'] },
   noroute: { severity: 'problem', start: MARKED },
   trackbroken: { severity: 'problem', start: MARKED },
   full: { severity: 'problem', start: MARKED },

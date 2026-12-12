@@ -9,11 +9,11 @@ import { CRAFT_CONFIG, Crafting, craftPool, craftResources, craftTier } from './
 function workshop() {
   // well under the depot's cap, so a refund fits
   const plenty = Object.fromEntries(craftResources().map((k) => [k, 1000]));
-  const { stores, depots } = storesWith([
+  const { depots } = storesWith([
     { amounts: plenty, at: { x: 0, y: 0 } },
     { amounts: {}, at: { x: 200, y: 200 } },
   ]);
-  const [rich, poor] = depots.map((d) => stores.poolOf(d));
+  const [rich, poor] = depots;
   const inventory = new Inventory();
   const crafting = new Crafting(new Rng(5), inventory, new Economy());
   const id = craftPool('loco', 0)[0];

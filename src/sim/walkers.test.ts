@@ -8,7 +8,7 @@ import { content } from '../data/content';
 import { Builder } from './build';
 import { Economy } from './economy';
 import { Station, resetStationIds } from './stations';
-import { startWork } from './upgrade';
+import { startSite, startWork, workToJSON } from './upgrade';
 import { rules, DEFAULT_RULES, daySeconds } from './rules';
 import {
   BOARDING_SPEED_MUL,
@@ -1002,5 +1002,98 @@ describe('a walker bound for a station', () => {
     for (let i = 0; i < 400 && p.state === 'toStation'; i++) people.tick(DT, 1, MIDDAY);
     expect(p.state).toBe('waiting');
     expect(people.waitingAt(station.id)).toEqual([p]);
+  });
+});
+
+// ------------------------------------------------------------------ couriers
+
+describe('a courier to a construction site', () => {
+  const store = { x: 6, y: 30 };
+  const site = { x: 14, y: 30 };
+  const setUp = () => {
+    const { map, builder } = flat(5, W, 48, 20);
+    return { builder, people: new PeopleSim(map, builder, new Rng(4)) };
+  };
+
+  it('walks from the store to the site and is gone on arrival', () => {
+    const { people } = setUp();
+    people.courier(store, site);
+    expect(people.persons).toHaveLength(1);
+    const [p] = people.persons;
+    expect(p).toMatchObject({ profession: 'railway_worker', carrying: true, transient: true });
+    expect([p.x, p.y]).toEqual([store.x, store.y]);
+    let t = 0;
+    while (people.persons.length && t++ < 1000) people.tick(DT, 0, MIDDAY);
+    expect(people.persons).toHaveLength(0);
+    expect(t).toBeGreaterThanOrEqual((site.x - store.x) / WALK_SPEED);
+  });
+  it('draws no random number, so the walkers play on as they did', () => {
+    const { people } = setUp();
+    const stream = people.toJSON().rng;
+    people.courier(store, site);
+    expect(people.toJSON().rng).toBe(stream);
+  });
+  it('is never saved: the save holds the stream and no walker', () => {
+    const { people } = setUp();
+    people.courier(store, site);
+    expect(Object.keys(people.toJSON())).toEqual(['rng']);
+  });
+  it('sends no more than a dozen at once', () => {
+    const { people } = setUp();
+    for (let i = 0; i < 30; i++) people.courier(store, site);
+    expect(people.persons).toHaveLength(12);
+    // one arrives and another may set out
+    for (let i = 0; i < 1000 && people.persons.length; i++) people.tick(DT, 0, MIDDAY);
+    people.courier(store, site);
+    expect(people.persons).toHaveLength(1);
+  });
+  it('sends none to where no walk leads', () => {
+    const { map, builder } = flat(5, W, 48, 20);
+    for (let y = 0; y < 48; y++) map.terrain[y * W + 10] = Terrain.Water;
+    const people = new PeopleSim(map, builder, new Rng(4));
+    people.courier(store, site);
+    expect(people.persons).toHaveLength(0);
+  });
+});
+
+describe('the couriers a site sends', () => {
+  const HOUR = daySeconds() / 24;
+  const setUp = (wood = 500) => {
+    const { map } = flat(5, W, 48, 20);
+    const stores = storeWith({ wood }, { x: 6, y: 30 }).stores;
+    const builder = new Builder(
+      map,
+      new RegionState(map),
+      new TrackGraph(W, 48),
+      new Economy(),
+      stores,
+    );
+    const sent: { from: { x: number; y: number }; to: { x: number; y: number } }[] = [];
+    builder.onCourier = (from, to) => sent.push({ from, to });
+    return { builder, sent, work: startSite(1, { wood: 400 }) };
+  };
+
+  it('sets one off from the store that gave, to the site', () => {
+    const { builder, sent, work } = setUp();
+    builder.supplySite(work, 14, 30, HOUR);
+    expect(sent).toEqual([{ from: { x: 6, y: 30 }, to: { x: 14, y: 30 } }]);
+  });
+  it('sends at most one an hour, however long the step', () => {
+    const { builder, sent, work } = setUp();
+    builder.supplySite(work, 14, 30, HOUR * 5);
+    expect(sent).toHaveLength(1);
+    for (let i = 0; i < 4; i++) builder.supplySite(work, 14, 30, HOUR);
+    expect(sent).toHaveLength(5);
+  });
+  it('sends none while nothing moves, and none for a work that is no site', () => {
+    const { builder, sent, work } = setUp(0);
+    builder.supplySite(work, 14, 30, HOUR * 3);
+    builder.supplySite({ to: 1, left: 10, total: 10 }, 14, 30, HOUR * 3);
+    expect(sent).toEqual([]);
+  });
+  it('keeps no courier count in the work, which is what a save holds', () => {
+    const { builder, work } = setUp();
+    builder.supplySite(work, 14, 30, HOUR);
+    expect(Object.keys(workToJSON(work)!).sort()).toEqual(['left', 'site', 'to', 'total']);
   });
 });

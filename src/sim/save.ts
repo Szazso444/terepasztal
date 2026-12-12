@@ -7,6 +7,7 @@ import type { Rules } from './rules';
 import type { TownJSON } from './towns';
 import type { HousesJSON } from './houses';
 import type { SupplyMode } from './supply';
+import type { GameMode } from './gameMode';
 import type { SignalLevel } from './signals';
 import type { PeopleJSON } from './people';
 import type { RoadJSON } from './roads';
@@ -15,6 +16,7 @@ import type { StoreJSON } from './stores';
 import type { WearJSON } from './wear';
 import type { LandmarksJSON } from './landmarks';
 import type { EventsJSON } from './events';
+import type { SituationsJSON } from './situations';
 import type { BuildingJSON } from './buildings';
 import type { ChunkStore, MapGenerator } from '../world/chunks';
 import { HU_MIGRATIONS } from '../data/names.hu';
@@ -40,7 +42,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 31;
+export const SAVE_VERSION = 33;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -137,6 +139,8 @@ export interface SaveParts {
   houses: HousesJSON;
   /** v9: production-chain mode the game was started with */
   supply: SupplyMode;
+  /** v32: difficulty the game was started with; its `supply` follows from it */
+  mode: GameMode;
   /**
    * The walkers' random stream (no format version of its own): a file without it seeds them from
    * the map. The persons themselves are not saved and start over on load.
@@ -171,6 +175,8 @@ export interface SaveParts {
    * never rolled, which load leaves as freshly made.
    */
   events: EventsJSON;
+  /** optional until the game wires it (Engine); absent reads as fresh situations */
+  situations?: SituationsJSON;
 }
 /** The fields every format version since v1 has; the others arrived later and may be missing. */
 type SaveCore =
@@ -827,6 +833,30 @@ export const MIGRATIONS: Migration[] = [
         modifiers: [],
       }),
   },
+  {
+    from: 31,
+    note: 'the game took a difficulty: every older game is Normal, and keeps its production chain',
+    run: (j) => {
+      j.mode = j.mode ?? 'normal';
+    },
+  },
+  {
+    from: 32,
+    quiet: true,
+    note: 'situations arrived: the system starts fresh, with none running and none waiting',
+    run: (j) =>
+      (j.situations = j.situations ?? {
+        nextCheck: 0,
+        lastStarted: {},
+        lastAny: null,
+        nextUid: 1,
+        running: [],
+        pending: [],
+        chained: [],
+        lingering: [],
+        weatherHold: null,
+      }),
+  },
 ];
 /**
  * The oldest format that loads without a word: only quiet steps (`Migration.quiet`) stand between
@@ -862,6 +892,7 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   crafting: true,
   houses: true,
   supply: true,
+  mode: true,
   people: true,
   roads: true,
   underground: true,
@@ -870,6 +901,7 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   wear: true,
   landmarks: true,
   events: true,
+  situations: true,
 };
 /** The names a type declares, without the `string` and `number` of an index signature. */
 type DeclaredKey<T> = keyof {

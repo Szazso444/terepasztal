@@ -84,6 +84,8 @@ export const WALK_SPEED = 0.2;
 export const BOARDING_SPEED_MUL = 1.5;
 /** along a road a walker goes this many times its pace (Q36 a), and a walk counts it so */
 export const ROAD_SPEED_MUL = 2;
+/** most couriers to construction sites out at once (`PeopleSim.courier`) */
+export const MAX_COURIERS = 12;
 /** furthest a person walks from home on foot */
 const ROAM = 6;
 /** furthest station a traveller walks to */
@@ -653,6 +655,34 @@ export class PeopleSim {
       outfit: Math.floor(this.rnd() * 4),
       profession: 'passenger',
       carrying: false,
+      state: 'walk',
+      timer: 0,
+      path,
+      step: 0,
+      transient: true,
+      stationId: null,
+    });
+  }
+
+  /**
+   * A railway worker carrying material from a store to a construction site, a picture of what
+   * `Builder.supplySite` moves: it walks there and is gone on arrival, never saved. No more than
+   * MAX_COURIERS are out at once, and none is sent where no walk leads. It draws no random number.
+   */
+  courier(from: { x: number; y: number }, to: { x: number; y: number }) {
+    const out = this.persons.filter((p) => p.transient && p.profession === 'railway_worker');
+    if (out.length >= MAX_COURIERS) return;
+    const path = findWalk(this.map, from, to, this.builder.roads, null, this.decks);
+    if (!path || path.length < 2) return;
+    const id = this.nextId++;
+    this.persons.push({
+      id,
+      x: from.x,
+      y: from.y,
+      home: '',
+      outfit: id % 4,
+      profession: 'railway_worker',
+      carrying: true,
       state: 'walk',
       timer: 0,
       path,

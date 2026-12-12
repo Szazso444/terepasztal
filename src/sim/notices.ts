@@ -17,6 +17,52 @@ export type NoticeTarget =
   /** a junction: centre tile to pan to, contributing tiles to highlight */
   | { kind: 'junction'; id: number; x: number; y: number; tiles: { x: number; y: number }[] }
   | null;
+/**
+ * The concepts a toast chip can show (spec section 6.4, minus the key badge, which belongs to the
+ * choice cards). The UI maps each id to a picture; the simulation only names them.
+ */
+export const NOTICE_ICONS = [
+  'coin',
+  'train',
+  'speedUp',
+  'speedDown',
+  'clock',
+  'town',
+  'contract',
+  'rain',
+  'fog',
+  'wind',
+  'snow',
+  'water',
+  'bridge',
+  'line',
+  'depot',
+  'crew',
+  'tools',
+  'shovel',
+  'warning',
+  'flag',
+  'check',
+  'cross',
+] as const;
+export type NoticeIconId = (typeof NOTICE_ICONS)[number];
+/** green, red or grey: good, bad or neutral for the player */
+export const NOTICE_TONES = ['good', 'bad', 'neutral'] as const;
+export type NoticeTone = (typeof NOTICE_TONES)[number];
+export interface NoticeIcon {
+  icon: NoticeIconId;
+  tone: NoticeTone;
+}
+/** The tokens that name a known icon and tone, in order; anything else is dropped. */
+export function validIcons(icons: readonly NoticeIcon[]): NoticeIcon[] {
+  return icons
+    .filter(
+      (t) =>
+        (NOTICE_ICONS as readonly string[]).includes(t.icon) &&
+        (NOTICE_TONES as readonly string[]).includes(t.tone),
+    )
+    .map((t) => ({ icon: t.icon, tone: t.tone }));
+}
 export interface Notice {
   key: string;
   kind: NoticeKind;
@@ -26,6 +72,8 @@ export interface Notice {
   target: NoticeTarget;
   /** what the Toast channel says in place of `text`; null when the event has a toast of its own */
   toast?: string | null;
+  /** small chips drawn beside the text in a toast; absent for a notice with none */
+  icons?: NoticeIcon[];
   /** wall-clock seconds; transient notices vanish after this */
   expires?: number;
 }
@@ -46,7 +94,9 @@ export class Notices {
 
   push(n: Omit<Notice, 'expires'>, ttl = 30) {
     this.transient = this.transient.filter((t) => t.key !== n.key);
-    this.transient.push({ ...n, expires: performance.now() / 1000 + ttl });
+    const note: Notice = { ...n, expires: performance.now() / 1000 + ttl };
+    if (n.icons) note.icons = validIcons(n.icons);
+    this.transient.push(note);
   }
   /** Withdraw a transient notice before its lifetime ends. */
   drop(key: string) {
@@ -79,6 +129,8 @@ export class Notices {
     stuck?: { id: number; since: number }[];
     /** the contract board and the game time */
     contracts?: { board: Pick<ContractBoard, 'active' | 'offers' | 'remaining'>; now: number };
+    /** the funds: under `rules.lowMoneyWarn` they raise a warning */
+    money?: number;
   }) {
     const now = performance.now() / 1000;
     this.transient = this.transient.filter((t) => (t.expires ?? 0) > now);
@@ -194,7 +246,7 @@ export class Notices {
         });
       } else if (b.reason === 'full') {
         const store = src.builder.stores.worksStore(b);
-        if (store) worksFull.add(src.builder.stores.networkPool(store).key);
+        if (store) worksFull.add(store.key);
         out.push({
           key: `b${b.x},${b.y}:full`,
           kind: 'info',
@@ -204,11 +256,11 @@ export class Notices {
         });
       }
     }
-    // a place that keeps goods, full of one or more of them; in Simple mode a whole rail network.
+    // a place that keeps goods (the global stock too), full of one or more of them.
     // A works saying so has already told of that place
     const stores = src.builder.stores;
     const fullGoods = new Set<string>();
-    for (const pool of stores.choices()) {
+    for (const pool of stores.places()) {
       const full = RESOURCE_IDS.filter((id) => {
         if (id === 'power' || pool.cap(id) <= 0) return false;
         const good = `${pool.key}|${id}`;
@@ -222,7 +274,11 @@ export class Notices {
           kind: 'warn',
           type: 'full',
           text: STR.notice.storeFull(stores.label(pool), full.map(cargoName).join(', ')),
-          target: { kind: 'tile', x: pool.anchor.x, y: pool.anchor.y },
+          // the global stock stands nowhere
+          target:
+            pool.key === stores.global.key
+              ? null
+              : { kind: 'tile', x: pool.anchor.x, y: pool.anchor.y },
         });
     }
     this.fullGoods = fullGoods;
@@ -251,6 +307,14 @@ export class Notices {
           target: destOf(c.destId),
         });
     }
+    if (src.money !== undefined && src.money < rules.lowMoneyWarn)
+      out.push({
+        key: 'lowMoney',
+        kind: 'bad',
+        type: 'lowmoney',
+        text: STR.notice.lowMoney,
+        target: null,
+      });
     const order = { bad: 0, warn: 1, info: 2 };
     out.sort((a, b) => order[a.kind] - order[b.kind]);
     const key = out.map((n) => n.key + n.kind).join('|');

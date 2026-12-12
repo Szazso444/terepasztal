@@ -15,7 +15,8 @@ import { fmtCost, type GoodsMove, type Holdings } from './stores';
 import type { GameClock } from './time';
 import type { Town, TownRegistry } from './towns';
 import type { DigWork } from './underground';
-import type { Work } from './upgrade';
+import { startSite, type Work } from './upgrade';
+import type { Cost } from '../data/content';
 import { levelAt } from '../world/elevation';
 import type { PropInstance } from '../world/tiles';
 
@@ -98,6 +99,8 @@ interface StationOp {
   /** its place in the builder's list */
   index: number;
   work: Work | null;
+  /** built as a construction site needing this: a redo puts a new site back (`BuildLog.sited`) */
+  site?: Cost;
   /** the town of a Townhouse, and its place in the registry's list */
   town: { town: Town; index: number } | null;
   contracts: HeldContract[];
@@ -108,12 +111,16 @@ interface DecorOp {
   built: boolean;
   /** what the house registry held for it */
   house: House | null;
+  /** built as a construction site needing this (see `StationOp.site`) */
+  site?: Cost;
 }
 interface BuildingOp {
   op: 'building';
   building: Building;
   built: boolean;
   work: Work | undefined;
+  /** built as a construction site needing this (see `StationOp.site`) */
+  site?: Cost;
 }
 
 export type BuildOp =
@@ -292,6 +299,19 @@ export class BuildLog {
     this.touch(buildingFootprint(b.id, b.x, b.y, b.rot ?? 0));
     this.ops.push({ op: 'building', building: b, built, work: built ? undefined : b.work });
   }
+  /**
+   * What the thing just placed was placed as: a construction site needing `need`. A redo puts a
+   * new site back, nothing delivered, as the undo gave back all that had been.
+   */
+  sited(need: Cost) {
+    for (let i = this.ops.length - 1; i >= 0; i--) {
+      const op = this.ops[i];
+      if ((op.op === 'station' || op.op === 'decor' || op.op === 'building') && op.built) {
+        op.site = need;
+        return;
+      }
+    }
+  }
   /** Before a station's level or upgrade changes. */
   stationLevel(s: Station) {
     this.touch(s.footprint());
@@ -352,6 +372,11 @@ function keepStation(w: BuildWorld, op: StationOp) {
 function keepHouse(w: BuildWorld, op: DecorOp) {
   const h = w.houses.at(op.decor.x, op.decor.y);
   op.house = h ? { ...h } : null;
+}
+
+/** An upgrade's work as a redo starts it: a site is a new one, nothing delivered. */
+function renewed<T extends Work | null | undefined>(work: T): T {
+  return (work?.site ? startSite(work.to, work.site.need) : work) as T;
 }
 
 /** One action of the player, back or forward. */
@@ -544,30 +569,42 @@ export class BuildStep implements HistoryStep {
         break;
       case 'station':
         if (op.built === forward) {
-          op.station.work = op.work;
+          // a placed site comes back as a new one: what it had was given back by the undo
+          op.station.work = op.built && op.site ? startSite(1, op.site) : op.work;
           if (op.town) towns.restore(op.town.town, op.town.index);
           // a station that left stands with its warning; one built anew has none, as placing it
           b.standStation(op.station, op.index, !op.built);
         } else {
           keepStation(this.w, op);
+          // an undone placement gives back what its site had been delivered
+          if (op.built) b.dropSite(op.work, op.station.x, op.station.y);
           b.dropStation(op.station);
         }
         break;
       case 'decor':
         if (op.built === forward) {
+          if (op.built && op.site) {
+            // the house is raised anew with a new site, not as it had grown
+            b.standDecor(op.decor);
+            houses.setWork(op.decor.x, op.decor.y, startSite(1, op.site));
+            break;
+          }
           if (op.house) houses.restore({ ...op.house });
           b.standDecor(op.decor);
         } else {
           keepHouse(this.w, op);
+          if (op.built) b.dropSite(op.house?.work, op.decor.x, op.decor.y);
           b.dropDecor(op.decor);
         }
         break;
       case 'building':
         if (op.built === forward) {
-          if (op.work) op.building.work = op.work;
+          if (op.built && op.site) op.building.work = startSite(1, op.site);
+          else if (op.work) op.building.work = op.work;
           b.standBuilding(op.building);
         } else {
           op.work = op.building.work;
+          if (op.built) b.dropSite(op.work, op.building.x, op.building.y);
           b.dropBuilding(op.building);
         }
         break;
@@ -576,14 +613,17 @@ export class BuildStep implements HistoryStep {
         const to = forward ? op.now : op.was;
         if (forward) op.was = stationLevelOf(op.station);
         else op.now = stationLevelOf(op.station);
-        b.setStationLevel(op.station, to.level, to.work);
+        // an upgrade's site given up gives back what it was delivered
+        b.dropSite(op.station.work, op.station.x, op.station.y);
+        b.setStationLevel(op.station, to.level, forward ? renewed(to.work) : to.work);
         break;
       }
       case 'worksLevel': {
         const to = forward ? op.now : op.was;
         if (forward) op.was = worksLevelOf(op.building);
         else op.now = worksLevelOf(op.building);
-        b.setWorksLevel(op.building, to.level, to.work);
+        b.dropSite(op.building.work, op.building.x, op.building.y);
+        b.setWorksLevel(op.building, to.level, forward ? renewed(to.work) : to.work);
         break;
       }
       case 'deck':

@@ -1,6 +1,7 @@
 import type { Builder, Decor } from './build';
 import { decorDef } from './build';
 import type { Station } from './stations';
+import { gameMode } from './gameMode';
 import {
   buildingRecipe,
   buildingRate,
@@ -160,10 +161,9 @@ export class TownRegistry {
       }
     return out;
   }
-  /** A town is founded once its anchor has a House and a Warehouse in reach. */
-  founded(t: Town) {
-    const m = this.members(t);
-    return m.houses > 0 && m.warehouses > 0;
+  /** A town is founded once its anchor has a House and a Warehouse in reach (Easy has no warehouse: a House). */
+  founded(t: Town, m = this.members(t)) {
+    return m.houses > 0 && (gameMode() === 'easy' || m.warehouses > 0);
   }
   /** Housed residents; crews consume food separately and are not extra residents. */
   population(t: Town, m = this.members(t)) {

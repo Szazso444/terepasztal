@@ -1,5 +1,6 @@
 import { el, fmtMoney } from './dom';
 import { STR } from '../strings';
+import { hasGlobalStock } from '../sim/gameMode';
 import { noteText } from './noteText';
 import { rarityLabel } from './labels';
 import type { FrameTabs, Screen } from './modal';
@@ -60,7 +61,11 @@ import {
   type TankRow,
 } from './trainScreenView';
 
-/** Fill a train from its supplier at twice the cost, and say what came of it. */
+/**
+ * Fill a train from its supplier at twice the cost, and say what came of it. Nothing is sent when
+ * what the supplier holds cannot fill every tank; with a global stock the stock stands behind the
+ * store, and the text says so.
+ */
 export function emergencyRefuel(
   fleet: Fleet,
   t: Train,
@@ -74,7 +79,9 @@ export function emergencyRefuel(
     got
       ? STR.train.emergencyDone(got)
       : fleet.supplierOf(t)
-        ? STR.train.emergencyNone
+        ? hasGlobalStock()
+          ? STR.train.emergencyNoneStock
+          : STR.train.emergencyNone
         : STR.train.emergencyNoStore,
     got ? 'good' : 'warn',
   );

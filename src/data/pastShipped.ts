@@ -96,5 +96,6 @@ export const PAST_SHIPPED: Readonly<Record<ContentKey, readonly string[]>> = Obj
   crafting: list('8f4c7a87'),
   houses: list('31ef4dd4', '4444dc55'),
   events: list(),
+  situations: list(),
   landmarks: list(),
 });

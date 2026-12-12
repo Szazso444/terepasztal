@@ -88,7 +88,7 @@ function newGame(stock: Record<string, number> = plenty()) {
   for (let i = 0; i < regions.unlocked.length; i++) regions.own(i);
   const stores = new StoreRegistry();
   const builder = new Builder(map, regions, track, economy, stores);
-  stores.attach({ builder, towns: new TownRegistry(builder), track });
+  stores.attach({ builder, towns: new TownRegistry(builder) });
   builder.free = true;
   const inventory = new Inventory();
   inventory.seedStarter(0);

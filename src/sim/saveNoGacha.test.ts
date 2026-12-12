@@ -172,7 +172,7 @@ describe('the step from v23', () => {
     expect('save' in read && read.save.economy.money).toBe(12345);
   });
 
-  it('is quiet: the file loads with no note and no mark of another format', () => {
+  it('is quiet: it tells nothing of its own, the notes are the later steps', () => {
     expect(step().quiet).toBe(true);
     const j = parseSave(text(v23()))!;
     expect(j.migrationNotes).toHaveLength(LATER_NOTES);
