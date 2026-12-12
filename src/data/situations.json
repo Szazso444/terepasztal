@@ -50,6 +50,129 @@
         { "kind": "townPassengers", "mul": 0.85, "days": 3 }
       ],
       "next": []
+    },
+    {
+      "id": "flood",
+      "perDay": 0.06,
+      "perDayInWeather": { "storm": 0.25 },
+      "cooldownDays": 14,
+      "deadlineDays": 4,
+      "when": { "needs": ["bridge"], "minTrains": 2 },
+      "place": { "kind": "bridge" },
+      "onStart": [{ "kind": "setWeather", "weather": "rain", "intensity": 0.8, "days": 2 }],
+      "while": [{ "kind": "lineSlow", "mul": 0.5 }],
+      "approaches": [
+        { "id": "pumps", "cost": 0, "perDay": 23 },
+        { "id": "sandbags", "cost": 350, "perDay": 42 },
+        {
+          "id": "detour",
+          "cost": 200,
+          "perDay": 34,
+          "effects": [{ "kind": "trainSpeed", "mul": 0.95 }]
+        }
+      ],
+      "stages": [
+        {
+          "at": 25,
+          "choices": [
+            {
+              "id": "volunteers",
+              "effects": [
+                { "kind": "townPassengers", "mul": 1.1, "days": 2 },
+                { "kind": "progress", "amount": 10 }
+              ]
+            },
+            { "id": "wait_and_see", "effects": [] }
+          ]
+        },
+        {
+          "at": 60,
+          "choices": [
+            {
+              "id": "clear_debris",
+              "effects": [
+                { "kind": "money", "amount": -150 },
+                { "kind": "progress", "amount": 12 }
+              ]
+            },
+            { "id": "let_it_pass", "effects": [] }
+          ]
+        }
+      ],
+      "clear": [
+        { "kind": "money", "amount": 700 },
+        { "kind": "offerContract", "payoutMul": 1.4 }
+      ],
+      "fail": [
+        { "kind": "lineSlow", "mul": 0.25, "days": 2 },
+        { "kind": "townPassengers", "mul": 0.8, "days": 3 }
+      ],
+      "next": []
+    },
+    {
+      "id": "snowdrift",
+      "perDay": 0.3,
+      "cooldownDays": 10,
+      "deadlineDays": 5,
+      "when": { "needs": ["station"], "season": ["winter"], "minTrains": 1 },
+      "place": { "kind": "line", "radius": 5 },
+      "while": [{ "kind": "lineSlow", "mul": 0.7 }],
+      "approaches": [
+        { "id": "shovel", "cost": 0, "perDay": 18 },
+        { "id": "salt", "cost": 150, "perDay": 32 },
+        {
+          "id": "plow",
+          "cost": 350,
+          "perDay": 45,
+          "effects": [{ "kind": "trainSpeed", "mul": 0.97 }]
+        }
+      ],
+      "stages": [
+        {
+          "at": 30,
+          "choices": [
+            {
+              "id": "spare_crew",
+              "effects": [
+                { "kind": "money", "amount": -100 },
+                { "kind": "progress", "amount": 10 }
+              ]
+            },
+            {
+              "id": "shift_by_hand",
+              "effects": [
+                { "kind": "trainSpeed", "mul": 0.97, "days": 1 },
+                { "kind": "progress", "amount": 6 }
+              ]
+            }
+          ]
+        },
+        {
+          "at": 65,
+          "choices": [
+            {
+              "id": "locals_help",
+              "effects": [
+                { "kind": "progress", "amount": 10 },
+                { "kind": "townPassengers", "mul": 0.95, "days": 1 }
+              ]
+            },
+            { "id": "keep_pace", "effects": [] }
+          ]
+        }
+      ],
+      "clear": [
+        { "kind": "money", "amount": 500 },
+        { "kind": "offerContract", "payoutMul": 1.3 }
+      ],
+      "fail": [
+        { "kind": "lineSlow", "mul": 0.25, "days": 2 },
+        { "kind": "townPassengers", "mul": 0.8, "days": 2 }
+      ],
+      "next": [
+        { "id": "flood", "on": "clear", "chance": 0.35, "delayDays": 1 },
+        { "id": "flood", "on": "fail", "chance": 0.7, "delayDays": 1 }
+      ]
     }
   ]
 }
