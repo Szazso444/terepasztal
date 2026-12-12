@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Notices, type Notice } from './notices';
+import {
+  Notices,
+  NOTICE_ICONS,
+  NOTICE_TONES,
+  validIcons,
+  type Notice,
+  type NoticeIcon,
+} from './notices';
 import { rules, DEFAULT_RULES, daySeconds } from './rules';
 import { ALERT_TYPES, type AlertType } from './alerts';
 import { STR } from '../strings';
@@ -376,5 +383,52 @@ describe('the low-money warning', () => {
       wear: NO_WEAR,
     });
     expect(lowMoney()).toHaveLength(0);
+  });
+});
+
+describe('icon tokens', () => {
+  const idle = {
+    trains: [],
+    builder: { stations: [], buildings: new Map(), stores: { places: () => [] } } as never,
+    power: { edges: () => [] } as never,
+    wear: NO_WEAR,
+  };
+  const pushed = (extra: Partial<Notice>) => {
+    const n = new Notices();
+    n.push({ key: 'x', kind: 'info', type: 'note', text: 'x', target: null, ...extra });
+    n.refresh(idle);
+    return n.list[0];
+  };
+
+  it('pushed tokens survive a refresh, in order', () => {
+    const icons: NoticeIcon[] = [
+      { icon: 'coin', tone: 'good' },
+      { icon: 'speedDown', tone: 'bad' },
+      { icon: 'flag', tone: 'neutral' },
+    ];
+    expect(pushed({ icons }).icons).toEqual(icons);
+  });
+
+  it('a notice without tokens has no icons field', () => {
+    expect('icons' in pushed({})).toBe(false);
+  });
+
+  it('an empty list stays empty rather than absent', () => {
+    expect(pushed({ icons: [] }).icons).toEqual([]);
+  });
+
+  it('a token outside the closed sets is dropped', () => {
+    const bad = [
+      { icon: 'coin', tone: 'good' },
+      { icon: 'dragon', tone: 'good' },
+      { icon: 'check', tone: 'purple' },
+    ] as unknown as NoticeIcon[];
+    expect(validIcons(bad)).toEqual([{ icon: 'coin', tone: 'good' }]);
+    expect(pushed({ icons: bad }).icons).toEqual([{ icon: 'coin', tone: 'good' }]);
+  });
+
+  it('the sets have no duplicates', () => {
+    expect(new Set(NOTICE_ICONS).size).toBe(NOTICE_ICONS.length);
+    expect(new Set(NOTICE_TONES).size).toBe(NOTICE_TONES.length);
   });
 });
