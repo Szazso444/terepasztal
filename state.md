@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-11 (cloud run, 21:30 UTC).
+Last updated: 2026-12-12 (cloud run, 13:30 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-12 13:30 UTC
+none
 
 ## Links
 
@@ -63,6 +63,7 @@ cloud run, started 2026-12-12 13:30 UTC
 
 ## In progress
 
+- **Cloud run 12-12 midday:** no new comment on #707; develop green (`0fecb6a`). Situations parts built with Sonnet agents, QA'd (one should-fix: `tileMul` keyed with width 0 after a load; fixed with a guard and `setWidth`), all green: **merged #831** (validator guards, QA nit of #827; #830 closed), **#832** (part 4, `Notice.icons` tokens, `NOTICE_ICONS`; #829), **#833** (part 2, `lineSlow`/`tileMul`/`lingering`, seam `StepHooks.tileMul` -> `fleet.tick` -> `TickCtx`; #828), **#836** (part 5, flood; #834), **#839** (part 6, snowdrift with chain to flood; #838), **#841** (part 8, strings EN+HU, `src/ui/eventIcons.ts`, `effectTone`; `scope:cross`; #840). **#837** (part 7, **save v33**, `StepHooks.situationHour`, `weatherHold` in the part; #835): **merged** after green CI and a local run of the situations, save, step, events and data tests on the merge with the new develop (703 pass). Lesson: agent worktrees here are cut from `main`, not develop; brief every agent to `git checkout -B <branch> origin/<base>` first (the #829 agent's branch had to be rebuilt). Next parts: 9 (pop-up rework, UI/UX, visible: render), 10 (situation window, chip, toasts; visible), 11 (banners, Art; visible), then 12 (Engine wiring: build the system, `setWidth(map.w)`, `tileMul` and `situationHour` hooks, save `situations.toJSON(weather.holdToJSON())`, load + `weather.loadHold(savedWeatherHold(json))`), 13, 14. QA nits left: `freeApproach` ignores `minAge`; a pending stage with an out-of-range index on load is not checked (verify `chooseStage` tolerates it); the spec's "last five results" are not kept yet.
 - **Cloud run 12-11 evening:** no new comment on #707; develop green (`ebd5ea4`). Built **#823** (#820: pop-up padding, toast names the outcome, no X/Close and Esc or a backdrop click no longer close a `noClose` screen, `SaveParts.events` required; `scope:cross`; full gate green in the cloud). **Waits on a render**, page `pages/823.html`. Opened issue **#821** and PR **#822**: the situations spec (`docs/superpowers/specs/2026-12-11-event-situations-design.md`, save v33, 11 parts, questions at its end, after two QA rounds). Two QA rounds: fixed saved state (`paid`, `chainDepth`, `cause`, `lingering` for lineSlow only, `Modifier.source = {uid, list}`), build order vs ownership (now 14 parts; Hungarian strings `scope:cross`; banners `src/art/eventBanners.ts`, override `public/assets/event_<id>.webp`), free-approach rates (1.05-1.2x the deadline) and modifier stacking. **Merged #822** (22:50 UTC, green, two QA rounds); #821 closed. Built parts 1 and 3 with two Sonnet agents: **merged #826** (part 3, `Weather.hold`; #825 closed) and **#827** (part 1, `SituationSystem` + `depot_strike` data, `Modifier.source`; content editor Situations tab; #824 closed), both green, reviewed. Develop CI on the two merges not yet seen: check it first next run. Next parts: 2 (`lineSlow`, `tileMul`, `lingering`), 4 (`Notice` icon tokens), then 5-6 (flood, snowdrift), 7 (save v33, after #787). QA nits on #827: the situations validator dereferences rows without an object guard; `freeApproach` ignores `minAge`. Page `pages/822.html`.
 - **Live session 12-11 afternoon (the author present):** events mock-up v3 for #820 (English UI, game-style icons, Stellaris-like situation; https://claude.ai/artifact/5nfJDC1PArJDGTd8HnPfqs). Bridge stack page (https://claude.ai/artifact/9uHXzENJuNHH5Z63mmkbpz); the author said "mehet": the stack was merged top-down into #664, develop merged in (`43092d6`, conflicts only in strings and imports), full tests green but the 14 environmental, render-checked (`out/r15`), **#664 merged** (whole stack #664-#681; #666 closed as carried; issues #314 #364 #315 #366 #672 #521 #326 closed; #382 open for Codex's stone narrow repaint). **#787**: develop merged in twice (events, bridges; `c04fe38`), src tests 7579 pass, picker render-checked (`out/r16`). The push withdrew the author's `gate:approved`; **#787 merged** after he re-added the label (save v32).
 - **Local run 12-11:** published pages 797, 799, 815 (links below). Render-checked with the serverless driver (two Sonnet agents, scripts `s/r13-*`, `s/r14-*`): **merged #817** (events live, on by default), **#803**, **#805**, **#791**, **#781**, **#799**; issues #815, #802, #804, #778, #777, #798 closed. Opened **#820** (events pop-up polish: body text padding, the toast names the choice not the outcome, X reopens at once; chosen: hide the X; `SaveParts.events` still optional). **#797 and #819 passed their render** (purse fix seen; with the Drill off a route climbs, it does not tunnel: the author's 12-10 decision in #819). Develop merged into #797 (`5ae9890`) and #797 into #819 (`41d6924`), conflicts resolved, ui+sim(+data) tests green locally. **Merged #797 and #819** after green CI (#819 retargeted by hand, `scope:cross`); #796, #818 closed. Low: a long cursor note clips at the right screen edge. Not seen: a train through a Drill tunnel; #799's tall-work refusal through the UI; #805's contract/freight sentences.
@@ -116,7 +117,7 @@ cloud run, started 2026-12-12 13:30 UTC
   the floors; portal masks shown with a faked `levelAt`, see its comment), #753 (wagon load tilts
   with its wagon), #647 (track wear, **save v30**), #693 (maintenance trains). Issues closed: #765, #769, #313, #768, #295.
   The Hungarian wear texts said Fűtőház; fixed to Pályaudvar on the branch before the merge (#705).
-- **Save versions:** develop is at **v32** (resource modes, #787, merged 12-11 22:06 UTC); situations take **v33** (spec #822, part 7).
+- **Save versions:** develop is at **v33** (situations, #837, merged 12-12).
   v30: its save step is now **v31**; renumber in the spec when events code starts.
 - New issues from the checks: #777 (stale "+1 crossing" status line after a drag), #778 (the mine
   tub's coal heap floats above the tub on develop too: its load frame or anchor, Art), #779 (wear:
@@ -226,6 +227,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-12: situations parts 2, 4, 5, 6, 8 merged: trains can be slowed on a situation's tiles, the flood and the snowdrift (with its chain to the flood) as data, notices carry icon tokens, all situation texts in English and Hungarian, the icon set and effect colours. Nothing is wired, so nothing on screen yet. **Save v33** (#837): situations travel with the save (old saves start with none). Page `pages/822.html` covers the design.
 - 2026-12-11 evening: situations parts 1 and 3 merged (#827, #826): the system, the depot strike as data, a weather hold; nothing fires yet; the content editor shows a Situations tab. No save change.
 - 2026-12-11 evening: the situations spec merged (#822): Stellaris-like multi-day events, three first situations, save v33 later, 14 parts. Nothing on screen yet. Page `pages/822.html`.
 - (Everything up to the 12-11 local run was in the 12-11 summary: events live #817, Rocket #803, tub #791, floors from 0 and works in rooms #799, train panel #805, status line #781.)
@@ -263,7 +265,7 @@ requests).
 
 ## Unfinished themes
 
-- Events: all seven parts merged (#817 on 12-11, live, on by default). #820 built as #823 (render). Situations: spec merged (#822, 14 parts in section 10); parts 1 (#827) and 3 (#826) merged 12-11; next parts 2 and 4 (Gameplay, no deps beyond 1).
+- Events: all seven parts merged (#817 on 12-11, live, on by default). #820 built as #823 (render). Situations: spec merged (#822, 14 parts in section 10); parts 1, 3 merged 12-11; parts 2, 4, 5, 6, 8 merged 12-12 (#833, #832, #836, #839, #841), part 7 #837 (save v33). Next: 9, 10, 11 (UI/Art, visible, need renders), then 12 (Engine wiring), 13, 14.
 - Tunnels: step 1 and step 2a merged, the glass per floor (#766) and trains per floor (#773) included (2026-12-08). 2b spike merged (#794): parked behind a direction question. Next: ores and mines.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
