@@ -599,6 +599,20 @@ describe('lineSlow, tileMul and lingering', () => {
     expect(sys.tileMul(10, 5)).toBe(SITUATION_LIMITS.mulMin);
     expect(sys.tileMul(30, 5)).toBe(1);
   });
+  it('slows nothing after a load until it knows the width, then the loaded place', () => {
+    const { sys, at } = setup([slowDef('a')]);
+    begin(sys, 'a', at(3));
+    const saved = sys.toJSON();
+    const fresh = new SituationSystem(1, cfgOf([slowDef('a')]));
+    fresh.load(saved);
+    expect(fresh.running.length).toBe(1);
+    // with no width a key would be `x`: no tile is slowed rather than the wrong one
+    expect(fresh.tileMul(10, 5)).toBe(1);
+    expect(fresh.tileMul(key(10, 5), 0)).toBe(1);
+    fresh.setWidth(W);
+    expect(fresh.tileMul(10, 5)).toBe(0.5);
+    expect(fresh.tileMul(10, 6)).toBe(1);
+  });
   it('clamps an out of range mul', () => {
     const { sys, at } = setup([slowDef('a', { while: [{ kind: 'lineSlow', mul: 0.01 }] })]);
     begin(sys, 'a', at(3));
