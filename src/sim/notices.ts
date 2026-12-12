@@ -17,6 +17,52 @@ export type NoticeTarget =
   /** a junction: centre tile to pan to, contributing tiles to highlight */
   | { kind: 'junction'; id: number; x: number; y: number; tiles: { x: number; y: number }[] }
   | null;
+/**
+ * The concepts a toast chip can show (spec section 6.4, minus the key badge, which belongs to the
+ * choice cards). The UI maps each id to a picture; the simulation only names them.
+ */
+export const NOTICE_ICONS = [
+  'coin',
+  'train',
+  'speedUp',
+  'speedDown',
+  'clock',
+  'town',
+  'contract',
+  'rain',
+  'fog',
+  'wind',
+  'snow',
+  'water',
+  'bridge',
+  'line',
+  'depot',
+  'crew',
+  'tools',
+  'shovel',
+  'warning',
+  'flag',
+  'check',
+  'cross',
+] as const;
+export type NoticeIconId = (typeof NOTICE_ICONS)[number];
+/** green, red or grey: good, bad or neutral for the player */
+export const NOTICE_TONES = ['good', 'bad', 'neutral'] as const;
+export type NoticeTone = (typeof NOTICE_TONES)[number];
+export interface NoticeIcon {
+  icon: NoticeIconId;
+  tone: NoticeTone;
+}
+/** The tokens that name a known icon and tone, in order; anything else is dropped. */
+export function validIcons(icons: readonly NoticeIcon[]): NoticeIcon[] {
+  return icons
+    .filter(
+      (t) =>
+        (NOTICE_ICONS as readonly string[]).includes(t.icon) &&
+        (NOTICE_TONES as readonly string[]).includes(t.tone),
+    )
+    .map((t) => ({ icon: t.icon, tone: t.tone }));
+}
 export interface Notice {
   key: string;
   kind: NoticeKind;
@@ -26,6 +72,8 @@ export interface Notice {
   target: NoticeTarget;
   /** what the Toast channel says in place of `text`; null when the event has a toast of its own */
   toast?: string | null;
+  /** small chips drawn beside the text in a toast; absent for a notice with none */
+  icons?: NoticeIcon[];
   /** wall-clock seconds; transient notices vanish after this */
   expires?: number;
 }
@@ -46,7 +94,9 @@ export class Notices {
 
   push(n: Omit<Notice, 'expires'>, ttl = 30) {
     this.transient = this.transient.filter((t) => t.key !== n.key);
-    this.transient.push({ ...n, expires: performance.now() / 1000 + ttl });
+    const note: Notice = { ...n, expires: performance.now() / 1000 + ttl };
+    if (n.icons) note.icons = validIcons(n.icons);
+    this.transient.push(note);
   }
   /** Withdraw a transient notice before its lifetime ends. */
   drop(key: string) {
