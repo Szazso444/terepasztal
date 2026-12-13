@@ -293,11 +293,9 @@ describe('railSleepers on a line cut into parts', () => {
   });
 
   it('keeps a sleeper at exactly the cut of two parts from being drawn twice', () => {
-    // 0.5 tiles is four pitches of 0.125 for every class with sleepers (all exactly representable),
-    // the second sleeper sits at 0.1875, and the line is cut right there. The Hyperloop Tube has
-    // one collar in half a tile, so no sleeper lies at this cut.
+    // 0.5 tiles is four pitches of 0.125 for every class (all exactly representable), the second
+    // sleeper sits at 0.1875, and the line is cut right there.
     for (const cls of TRACK_CLASSES) {
-      if (cls === 'hyperloop') continue;
       const line = [
         { x: 0, y: 0 },
         { x: 0.1875, y: 0 },
