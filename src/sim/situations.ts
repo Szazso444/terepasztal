@@ -203,6 +203,17 @@ export function situationEligible(
   return whenHolds(def.when, { ...w, places }, ignoreWeather);
 }
 
+/** How many finished situations the system remembers for the window's list. */
+export const SITUATION_RESULTS_KEPT = 5;
+
+/** One finished situation as the save keeps it: ids and numbers only. */
+export interface SituationResultRecord {
+  id: string;
+  outcome: 'clear' | 'fail' | 'vanished';
+  /** game day it ended */
+  day: number;
+}
+
 /** What the save holds of the system: ids and numbers only. */
 export interface SituationsJSON {
   rng?: number;
@@ -214,6 +225,8 @@ export interface SituationsJSON {
   pending: Pending[];
   chained: ChainedStart[];
   lingering?: Lingering[];
+  /** the last results, newest first (at most `SITUATION_RESULTS_KEPT`) */
+  results?: SituationResultRecord[];
   /** the weather's hold at save time (`Weather.holdToJSON`); the game re-applies it after a load */
   weatherHold?: WeatherHold | null;
 }
@@ -242,6 +255,8 @@ export class SituationSystem {
   running: RunningSituation[] = [];
   /** pop-ups waiting to be shown, in arrival order; only the first is shown at a time */
   pending: Pending[] = [];
+  /** the last results, newest first */
+  results: SituationResultRecord[] = [];
   chained: ChainedStart[] = [];
   lingering: Lingering[] = [];
   /** the day and map width `tileMul` reads, kept from the last `step` */
@@ -422,6 +437,10 @@ export class SituationSystem {
         env,
       );
     this.pending.push({ kind: 'result', uid: run.uid, id: run.id, outcome });
+    this.results = [{ id: run.id, outcome, day: this.today }, ...this.results].slice(
+      0,
+      SITUATION_RESULTS_KEPT,
+    );
     // a place that vanished is not the player's doing: cleared with no reward, and no chain
     if (outcome === 'vanished') return;
     if (run.chainDepth >= SITUATION_LIMITS.maxChain) return;
@@ -628,6 +647,7 @@ export class SituationSystem {
       pending: this.pending.map((p) => ({ ...p })),
       chained: this.chained.map((c) => ({ ...c })),
       lingering: this.lingering.map((l) => ({ ...l, tiles: [...l.tiles] })),
+      results: this.results.map((r) => ({ ...r })),
       weatherHold: hold ? { ...hold } : null,
     };
   }
@@ -707,6 +727,18 @@ export class SituationSystem {
         (p.outcome === 'clear' || p.outcome === 'fail' || p.outcome === 'vanished')
       )
         this.pending.push({ kind: 'result', uid: p.uid, id: p.id, outcome: p.outcome });
+    }
+    this.results = [];
+    for (const r of Array.isArray(j.results) ? j.results : []) {
+      if (this.results.length >= SITUATION_RESULTS_KEPT) break;
+      if (
+        r &&
+        typeof r === 'object' &&
+        known.has(r.id) &&
+        (r.outcome === 'clear' || r.outcome === 'fail' || r.outcome === 'vanished') &&
+        finite(r.day)
+      )
+        this.results.push({ id: r.id, outcome: r.outcome, day: r.day });
     }
     this.chained = [];
     for (const c of Array.isArray(j.chained) ? j.chained : [])

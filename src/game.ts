@@ -822,7 +822,6 @@ export class Game implements UiHost {
       const def = this.situations.def(p.id);
       if (!def) continue;
       const r = situationResult(def, p.outcome, this.economy.tier);
-      this.situationWindow.addResult(r);
       if (alertOn(this.settings.alerts, 'event', 'toast'))
         this.toasts.push(r.text, r.tone === 'good' ? 'good' : 'warn', r.chips);
     }
@@ -1319,6 +1318,11 @@ export class Game implements UiHost {
           return def ? [situationRow(run, def, this.clock.days, this.economy.tier, pays)] : [];
         }),
       def: (id) => this.situations.def(id),
+      results: () =>
+        this.situations.results.flatMap((r) => {
+          const def = this.situations.def(r.id);
+          return def ? [situationResult(def, r.outcome, this.economy.tier)] : [];
+        }),
       switchTo: (uid, id) => this.situations.switchApproach(uid, id, this.situationEnv()),
       goThere: (uid) => {
         const run = this.situations.running.find((r) => r.uid === uid);
