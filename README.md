@@ -30,10 +30,10 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 
 ## Menus, tuning and editing
 
-- **Main menu** on boot: continue, new game (seed and production chain: Simple or Full), game
+- **Main menu** on boot: continue, new game (seed, then a difficulty), game
   tuning, content editor, settings, and the level list (play, edit, delete, create blank or
   generated, import JSON). Esc or the Menu button opens the pause menu in play.
-- **Game tuning**: live sliders for economy, contracts, trains, time, weather and map generation;
+- **Game tuning**: live sliders for economy, contracts, trains, time, weather, events and map generation;
   stored with the save.
 - **Content editor**: edit or add locomotives, wagons, cargo, stations, contracts, decor and track
   data inside the client; applies on reload, export/import as JSON.
@@ -43,27 +43,31 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 ## Gameplay loop
 
 - **Resources** replace money for building: water, wheat, stone, wood, and later coal, oil, iron.
-  Goods are kept in local stores: towns (Townhouse plus Warehouses), depots, stand-alone
-  Warehouses (1000 per level) and the power grid. Trains unload into them, building pays from the
-  nearest store holding the material, and the top bar shows the selected store. Crews eat wheat
-  every day; run out and production halves, trains slow.
-- **Depot**: a two-by-two engine shed with four gates. Every game starts with one; another unlocks
-  per nine owned chunks. New trains roll out of the depot you pick, and each depot is a store of its
-  own.
+  A **difficulty** is picked when a game starts and stays with the save. **Easy**: one shared stock,
+  no warehouses, simple chains. **Normal**: full chains; goods wait in warehouses and town stores
+  until a train takes them to a depot, and what a depot holds joins the shared stock, which pays
+  for building anywhere. **Hard**: full chains and no shared stock; each store keeps its own goods
+  and building takes material from a store within 24 tiles. The top bar shows the stock (Hard: the
+  selected store). Crews eat wheat every day; run out and production halves, trains slow. Running
+  out of money ends the game (bankruptcy).
+- **Depot**: an engine shed. A new game starts with a one-track Narrow Depot (the two-by-two,
+  four-gate Depot when Narrow Gauge is barred in tuning); another depot is allowed per nine chunks
+  of land. New trains roll out of the depot you pick, and each depot is a store of its own.
 - **Towns**: a Town Station (25 tiles from any other) with a Townhouse and a Warehouse within seven
   tiles founds a town; name it when placing (rename any time). Stations inside carry the town's
   name, the overview colours its reach and the left-hand panel lists population, output and use.
-- **Ages**: every game starts in the **Steam Age**. The **Diesel Age** begins once you own three
-  depots and the population reaches 1000; the **Electric Age** once $250,000 has been earned in
-  total (goals in `src/data/ages.json`, checked every in-game hour). Each age unlocks its works,
-  stations, station levels and contract templates; the top bar shows the current age and hovering
-  it lists the goals with progress bars.
+- **Ages**: six, from the **Steam Age** (where every game starts) through Diesel, Electric,
+  Nuclear and Magnetic to the **Hyper Age**. Each opens once its goals in `src/data/ages.json`
+  are met, checked every in-game hour: Diesel at 100 population or 17 chunks owned, Electric at
+  $100,000 earned in total, Nuclear at one powered battery, Magnetic at $150,000 earned, Hyper at
+  $500,000. Each age unlocks its works, stations, station levels, contract templates and lines;
+  the top bar shows the current age and hovering it lists the goals with progress bars.
 - **Works**: Charcoal Kiln (wood → coal), Stone Grinder (stone → iron), Oil Refinery
   (coal + water → oil), Power Plant (coal or oil + wood + water → power). The Market (`K`) buys
   and sells any resource for money; fuel prices (oil, diesel, crude) wander up to ±40 % on a slow
   daily walk.
-- **Production chain** (picked when a new game starts, stored in the save): **Simple** is the
-  above. **Full** adds a second data set (`src/data/*_full.json`, entries marked
+- **Production chain** (set by the difficulty, stored in the save): **Simple** (Easy) is the
+  above. **Full** (Normal and Hard) adds a second data set (`src/data/*_full.json`, entries marked
   `supply: "full"`): Colliery on coal seams (marked on hills), Iron Mine and Ironworks (iron ore +
   coal → iron), Oil Derrick on oil seeps → Refinery (crude → diesel), Sand Pit (every train
   spreads a little sand for grip), Copper Mine → Wire Mill (wire for electrification). Diesel
@@ -98,15 +102,35 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 - **Alerts and Advisor**: blockers show up as icons in the alert bar, one for each kind, and as
   markers on both maps; a click on an icon goes through them, and the Notifications screen sets
   what each kind does. The Advisor (top right) explains what to do and can be silenced.
-- **Track classes**: Regular and High-speed. High-speed curves and switches are 2×2 with a
-  1.5-tile radius (nearly full speed through the turn), joined to regular track through a
-  transition piece; three crossings cross the classes at grade. Everything derives from the class
-  number `n` (footprint, radius, cost).
-- **Rolling stock in three sizes**: one, two and three tiles. Bodies are rigid and never change
+- **Lines**: six kinds of track. **Narrow Gauge** (1×1 curves) is its own gauge and joins only
+  narrow. **Branch**, **Main** and **Trunk Line** make up the standard network (curve and switch
+  footprints 2×2, 3×3, 4×4) and are built from the Steam, Diesel and Electric Age; track upgrades
+  one line at a time (`U`, `Shift+U`). **Maglev Guideway** (Magnetic Age) and **Hyperloop Tube**
+  (Hyper Age, straights only) are networks of their own. Cost multipliers run 0.6, 1, 1.5, 2.5, 4
+  and 4 (`LINES` in `src/world/track.ts`). Every footprint, radius and cost derives from the
+  line's number `n`.
+- **Track planner**: drag lays straights; clicking the Track tool on one tile and then another
+  lays the cheapest route between them, with the line's curves, a bridge where it meets water and
+  a tunnel through ground it cannot climb. The ghost prices the whole, which is laid whole or not
+  at all.
+- **Switches**: besides the two-way switch there is a three-way switch (one line splits three
+  ways) for several lines.
+- **Bridges**: raised platforms over water, wood or stone, each with a weight capacity; a
+  consist over four fifths of it crosses at half speed, a heavier one cannot cross. Decks can be
+  raised.
+- **Drill and tunnels** (from the Diesel Age): the Drill digs rooms into mountains on four floors
+  (0 to 3; `[` and `]` change the floor) and a Ramp mode digs a way between floors (Shift: down).
+  Track and works lay on dug tiles, and portals make themselves where a line comes out.
+- **Track wear**: Narrow Gauge, Branch, Main and Trunk Line pieces wear with use; a piece at zero
+  closes to traffic. Mend it with the **Repair** tool (instant, dearer) or send **maintenance
+  trains** (a maintenance wagon or locomotive from the depot) that look after the worst pieces.
+  Maglev and Hyperloop do not wear.
+- **Rolling stock in train classes**: Corvette (narrow), Frigate, Destroyer, Cruiser and Carrier
+  (standard), Hydrofoil (maglev), Submarine (hyperloop). A class runs on its line or any bigger
+  one of its network; a badge shows what a vehicle needs. Bodies are rigid and never change
   length; bogies sit at fixed distances along the rails and the body centres itself on the track
-  (`src/sim/body.ts`). Large stock (Garratt, Meyer, Bo-Bo-Bo) runs on high-speed track only; a
-  compatibility table built at boot from reference curves decides the rest, and the depot says
-  which gate a consist can leave by and why not.
+  (`src/sim/body.ts`). A compatibility table built at boot from reference curves decides what
+  fits, and the depot says which gate a consist can leave by and why not.
 - **Crafting**: unlock a recipe with money (three cards, keep one), craft copies with iron, wood,
   stone and coal; failure chance grows with quality. Unlimited copies; spares level a model.
 - **Electrification**: third rail, catenary and HV catenary over track, live within reach of a
@@ -114,8 +138,21 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 - **Towns grow**: townhouses build in stages, hold 10 / 25 / 50 residents by level, fill slowly
   while fed and spawn near track and other houses as traffic grows.
 - **Semaphores**: home and distant arms on a post, animated between danger, caution and clear.
-- **Roster**: over thirty real locomotives from the Rocket to the TGV, wagons in four classes plus
-  service carts (coal, fuel, battery) that stretch a matching engine's range.
+- **Roster**: about fifty locomotives from the Rocket to the TGV, including maintenance engines,
+  and wagons of several kinds plus service carts (coal, fuel, battery) that stretch a matching
+  engine's range.
+- **Weather and seasons**: rain and fog come and go, and wind runs from calm to storm on a curve
+  fixed by the map seed; rain makes wind likelier. Valley mist lies on water and low ground. Four
+  seasons of six days each (tuning) tint the land, shift the odds of rain and fog and change what
+  some stations produce.
+- **Events and situations**: ten small events ask a question with choices and a pop-up (off in
+  tuning). **Situations** last days: a snowdrift, a flood or a depot strike shows a progress bar
+  and several approaches you can switch between at any time, each with its own speed and price;
+  staging points pause for a choice. The Situations window and a chip under the alert bar list
+  the running ones and how earlier ones ended. Failing costs time, never money.
+- **Landmarks**: twelve rare sites (an overgrown bathhouse, a stormglass observatory, ...) hide on
+  the map. A station within seven tiles spots and surveys one; then salvage it for goods, or
+  deliver what it needs to restore it for a lasting bonus.
 
 ## Controls
 
@@ -125,7 +162,7 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 | Zoom     | mouse wheel (0.5x-4x); zoom out past 0.5x opens the overview                                                                        |
 | Overview | `M` toggles it (Esc, scroll in or click the map to return); `R` records stops for the picked train, `Enter` finishes                |
 | Build    | `1`-`5` open a category, `1`-`9` pick an item, `Tab` / `Shift+Tab` next / previous item, `Q` `E` type, `Shift+Q` `Shift+E` category |
-| Place    | drag to lay straights, `R` turn, `U` / `Shift+U` upgrade / downgrade track                                                          |
+| Place    | drag to lay straights, or click two tiles for a route, `R` turn, `U` / `Shift+U` upgrade / downgrade track, `[` `]` Drill floor     |
 | Remove   | `X` demolish, right-click / Delete remove, Esc close the tool                                                                       |
 | Undo     | Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, or the buttons in the top bar                                                             |
 | Time     | Space pause, `+` `-` faster / slower, or the speed buttons in the top bar                                                           |
@@ -150,9 +187,10 @@ light, broad colour clusters and selective contours. Sound effects are synthesiz
 Audio synthesizer in `src/engine/synth.ts`. Nothing is taken from other games. Sprites and
 individual sound effects can be overridden file by file (see below).
 
-Music is the default set of eight tracks in `public/assets/audio/music`, their titles in
-`src/engine/musicPlaylist.ts`. Pastoral Pulse opens the game once a tab, as `sessionStorage`
-remembers; after that they play in shuffled rounds. Each of the six ages can have its own set in
+Music is the default set of eight tracks (`MUSIC_TRACKS`): Pastoral Pulse and its three variations in
+`public/assets/audio/music`, and four steam-age tracks in `public/assets/audio/music/steam/`; their
+titles are in `src/engine/musicPlaylist.ts`. Pastoral Pulse opens the game once a tab, as
+`sessionStorage` remembers; after that they play in shuffled rounds. Each of the six ages can have its own set in
 `public/assets/audio/music/<age id>/`, and none has one yet. A set opens on its first track and
 then plays all its tracks in shuffled rounds; entering an age with a different set fades the
 current track out and starts that set. If every file of an age's set fails to play, the default
