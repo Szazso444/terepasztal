@@ -544,7 +544,7 @@
  "depot_maglev-r0": {
   "file": "depot_maglev-r0.png",
   "ax": 179.03,
-  "ay": 194.25,
+  "ay": 232.25,
   "frames": [
    "structures/depot_maglev_r0",
    "structures/depot_maglev_1"
@@ -558,8 +558,8 @@
  },
  "depot_maglev-r1": {
   "file": "depot_maglev-r1.png",
-  "ax": 177.83,
-  "ay": 193.68,
+  "ax": 176.83,
+  "ay": 230.68,
   "frames": [
    "structures/depot_maglev_r1"
   ],
@@ -573,7 +573,7 @@
  "depot_maglev-r2": {
   "file": "depot_maglev-r2.png",
   "ax": 178.97,
-  "ay": 193.08,
+  "ay": 230.08,
   "frames": [
    "structures/depot_maglev_r0_r2"
   ],
@@ -587,7 +587,7 @@
  "depot_maglev-r3": {
   "file": "depot_maglev-r3.png",
   "ax": 176.83,
-  "ay": 193.68,
+  "ay": 230.68,
   "frames": [
    "structures/depot_maglev_r1_r3"
   ],

@@ -70,7 +70,42 @@ interface LineStyle {
   /** a line that stands over the ground (the Hyperloop Tube, `render/hyperTube`): the tile's
    * picture is only its shadow on the grass */
   raised?: boolean;
+  /** a line that runs on a concrete beam on posts (the Maglev Guideway): drawn standing, no bed */
+  beam?: Beam;
 }
+/** A guideway beam's section, in tiles: a slab on a narrower web, on posts. */
+export interface Beam {
+  /** the running surface's height over the ground */
+  top: number;
+  /** half the slab's width, and the slab's thickness */
+  half: number;
+  slab: number;
+  /** half the web's width, and its depth under the slab */
+  webHalf: number;
+  web: number;
+  /** half a post's size across the line and along it */
+  postAcross: number;
+  postAlong: number;
+}
+/**
+ * The Maglev Guideway's beam. The Maglev Depot's model carries the same section through its gates
+ * (renders/building-models/maglev_depot), so the two meet: change both together.
+ */
+export const MAGLEV_BEAM: Beam = {
+  top: 0.2,
+  half: 0.21,
+  slab: 0.05,
+  webHalf: 0.1,
+  web: 0.07,
+  postAcross: 0.085,
+  postAlong: 0.06,
+};
+/** Does this line run on a beam over the ground (no bed, no sleepers, a taller frame)? */
+export const onBeam = (cls: TrackClass) => !!STYLE[cls].beam;
+/** Screen px of one tile of height, in the game's 2:1 projection. */
+const UP = 39.19;
+/** Room over a frame's tile for a beam that stands on it, in world px. */
+const BEAM_ROOM = 10;
 const RAIL_STEEL: LineStyle['railColors'] = ['#4c4940', '#827d70', '#d1c7ac'];
 const BRANCH: LineStyle = {
   rail: 0.16,
@@ -114,6 +149,7 @@ const STYLE: Record<TrackClass, LineStyle> = {
     tieHi: '#b4babc',
     widths: [1.1, 0.85, 0.45],
     railColors: ['#59646a', '#7c8a91', '#c3dce4'],
+    beam: MAGLEV_BEAM,
   },
   // Hyperloop has no pieces to draw yet: it takes Branch's look
   hyperloop: { ...BRANCH, raised: true },
@@ -212,7 +248,9 @@ export function railSleepers(path: RailPath, scale = 1): number[] {
     .map((d) => d - start);
 }
 
-const project = (p: Vec2) => ({ x: OX + (p.x - p.y) * 32, y: OY + (p.x + p.y) * 16 });
+/** Room over the tile in the frame being drawn, in world px: the tile's middle lies that much lower. */
+let ROOM = 0;
+const project = (p: Vec2) => ({ x: OX + (p.x - p.y) * 32, y: OY + ROOM + (p.x + p.y) * 16 });
 /** The painted materials the frames are drawn with (`generateIllustratedTrackAtlas`). */
 let MATERIALS: TrackMaterials = NO_MATERIALS;
 /** How far the shoulder's solid paint reaches in under the bed's solid edge, in tiles. */
@@ -236,12 +274,13 @@ const RAIL_LINES: { width: 0 | 1 | 2; dy: number }[] = [
  * A canvas for one frame at R texels per world pixel, clipped to the tile's diamond, and helpers
  * that fill a polygon and stroke a line given in tile coordinates (the tile centre is the origin).
  */
-function tileCanvas() {
+function tileCanvas(room = 0) {
   const canvas = document.createElement('canvas');
   canvas.width = W * R;
-  canvas.height = H * R;
+  canvas.height = (H + room) * R;
   const c = canvas.getContext('2d')!;
   c.scale(R, R);
+  ROOM = room;
   const polygon = (points: Vec2[], color: string) => {
     c.beginPath();
     points.forEach((p, i) => {
@@ -265,14 +304,17 @@ function tileCanvas() {
     c.lineJoin = 'round';
     c.stroke();
   };
+  // the tile's diamond, and with `room` everything that stands on it up to that height
   c.beginPath();
   c.moveTo(OX, OY - 16.3);
   c.lineTo(OX + 32.6, OY);
-  c.lineTo(OX, OY + 16.3);
+  c.lineTo(OX + 32.6, OY + room);
+  c.lineTo(OX, OY + room + 16.3);
+  c.lineTo(OX - 32.6, OY + room);
   c.lineTo(OX - 32.6, OY);
   c.closePath();
   c.clip();
-  return { c, polygon, line, image: () => c.getImageData(0, 0, W * R, H * R) };
+  return { c, polygon, line, image: () => c.getImageData(0, 0, W * R, (H + room) * R) };
 }
 
 /** The unit left-hand normal at each point of a path, from the chord between its neighbours. */
@@ -300,8 +342,122 @@ export function railLines(
 }
 
 /** `scale` shrinks the rails, sleepers and bed with the path: an icon of a piece drawn small. */
+const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+/** A colour between two hex colours. */
+function between(a: string, b: string, t: number) {
+  const x = hex(a),
+    y = hex(b);
+  return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',')})`;
+}
+/** How lit a standing face is whose outward normal is `o`: the light comes from the upper left. */
+const faceLight = (o: Vec2) => (1 + (o.y - o.x) * 0.7071) / 2;
+const CONCRETE = { top: '#d3d7d5', lit: '#b9bfbe', shade: '#8a9396', under: '#6f787c' };
+
+/**
+ * A guideway beam standing over one line: posts a tile apart, the web, the slab's sides and its
+ * top, with a guide strip along each edge and a joint over every post. Only faces turned to the
+ * camera (which looks from +x, +y) are painted.
+ */
+function drawBeam(
+  c: CanvasRenderingContext2D,
+  points: Vec2[],
+  normals: Vec2[],
+  beam: Beam,
+  scale: number,
+) {
+  const at = (p: Vec2, z: number) => {
+    const q = project(p);
+    return { x: q.x, y: q.y - z * UP * scale };
+  };
+  const fill = (pts: { x: number; y: number }[], color: string) => {
+    c.beginPath();
+    pts.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
+    c.closePath();
+    c.fillStyle = c.strokeStyle = color;
+    c.lineWidth = 0.25;
+    c.fill();
+    c.stroke();
+  };
+  const zSlab = beam.top - beam.slab,
+    zWeb = zSlab - beam.web;
+  // posts: one for about every tile of the line
+  const length = pathLength(points),
+    posts = Math.max(1, Math.round(length)),
+    marks: { p: Vec2; n: Vec2 }[] = [];
+  let walked = 0,
+    k = 0;
+  for (let i = 1; i < points.length && k < posts; i++) {
+    const len = segLen(points, i),
+      want = ((k + 0.5) * length) / posts;
+    if (walked + len >= want) {
+      const t = (want - walked) / (len || 1),
+        a = points[i - 1],
+        b = points[i];
+      marks.push({ p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, n: normals[i] });
+      k++;
+    }
+    walked += len;
+  }
+  for (const { p, n } of marks) {
+    const t = { x: n.y, y: -n.x };
+    const corner = (u: number, v: number) =>
+      offset(offset(p, n, u * beam.postAcross * scale), t, v * beam.postAlong * scale);
+    const faces: [Vec2, [number, number], [number, number]][] = [
+      [n, [1, -1], [1, 1]],
+      [{ x: -n.x, y: -n.y }, [-1, -1], [-1, 1]],
+      [t, [-1, 1], [1, 1]],
+      [{ x: -t.x, y: -t.y }, [-1, -1], [1, -1]],
+    ];
+    for (const [o, a, b] of faces) {
+      if (o.x + o.y <= 0) continue;
+      const p0 = corner(...a),
+        p1 = corner(...b);
+      fill(
+        [at(p0, 0), at(p1, 0), at(p1, zWeb), at(p0, zWeb)],
+        between(CONCRETE.under, CONCRETE.lit, faceLight(o)),
+      );
+    }
+  }
+  // the web under the slab, then the slab's sides
+  for (const [half, z0, z1, dark, light] of [
+    [beam.webHalf, zWeb, zSlab, CONCRETE.under, CONCRETE.shade],
+    [beam.half, zSlab, beam.top, CONCRETE.shade, CONCRETE.lit],
+  ] as const)
+    for (const side of [-1, 1])
+      for (let i = 1; i < points.length; i++) {
+        const o = { x: normals[i].x * side, y: normals[i].y * side };
+        if (o.x + o.y <= 0) continue;
+        const a = offset(points[i - 1], normals[i - 1], side * half * scale),
+          b = offset(points[i], normals[i], side * half * scale);
+        fill([at(a, z0), at(b, z0), at(b, z1), at(a, z1)], between(dark, light, faceLight(o)));
+      }
+  const edge = (d: number) => points.map((p, i) => at(offset(p, normals[i], d * scale), beam.top));
+  fill([...edge(beam.half), ...edge(-beam.half).reverse()], CONCRETE.top);
+  const stroke = (pts: { x: number; y: number }[], color: string, width: number) => {
+    c.beginPath();
+    pts.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
+    c.strokeStyle = color;
+    c.lineWidth = width * Math.max(scale, 0.75);
+    c.stroke();
+  };
+  for (const { p, n } of marks)
+    stroke(
+      [
+        at(offset(p, n, -beam.half * scale), beam.top),
+        at(offset(p, n, beam.half * scale), beam.top),
+      ],
+      '#a7aeae',
+      0.3,
+    );
+  for (const d of [-1, 1]) {
+    stroke(edge(d * (beam.half - 0.012)), '#e6e9e6', 0.35);
+    stroke(edge(d * (beam.half - 0.055)), '#6fa9b4', 0.5);
+  }
+}
+
 function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
-  const { c, polygon, line, image } = tileCanvas();
+  const standing = paths.some(({ cls }) => STYLE[cls].beam);
+  const { c, polygon, line, image } = tileCanvas(standing ? BEAM_ROOM : 0);
   const all = paths.map(({ points, cls, run }) => ({
     points,
     cls,
@@ -310,7 +466,7 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
   }));
   // a raised line leaves only a soft shadow under it
   for (const { points, normals, cls } of all) {
-    if (!STYLE[cls].raised) continue;
+    if (!STYLE[cls].raised && !STYLE[cls].beam) continue;
     for (const [half, alpha] of [
       [0.2, 0.1],
       [0.14, 0.12],
@@ -326,7 +482,7 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
     }
     c.globalAlpha = 1;
   }
-  const rows = all.filter(({ cls }) => !STYLE[cls].raised);
+  const rows = all.filter(({ cls }) => !STYLE[cls].raised && !STYLE[cls].beam);
   // every road's shoulders before any road's bed: where two roads meet, no shoulder lies on a bed
   if (!bridge)
     for (const { points, normals, cls, run } of rows)
@@ -412,7 +568,7 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
           const px = MATERIALS.pxPerTile;
           drawSprite(
             c,
-            { ox: OX, oy: OY },
+            { ox: OX, oy: OY + ROOM },
             painted,
             p,
             along,
@@ -449,6 +605,11 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
     for (const rail of [left, right])
       for (const { width, dy } of RAIL_LINES) line(rail, st.railColors[width], widths[width], dy);
   }
+  // a beam stands over everything on the ground
+  for (const { points, normals, cls } of all) {
+    const beam = STYLE[cls].beam;
+    if (beam) drawBeam(c, points, normals, beam, scale);
+  }
   return image();
 }
 
@@ -471,7 +632,19 @@ function paintedStrip(
   return (img: MaterialImage, from: number, to: number) => {
     // drawStrip starts its repeats at the start of `points`: shift them to the run's start
     const shift = (start * stretch * px) % img.width;
-    drawStrip(c, { ox: OX, oy: OY }, img, points, normals, from, to, px, stretch, 1.6, shift);
+    drawStrip(
+      c,
+      { ox: OX, oy: OY + ROOM },
+      img,
+      points,
+      normals,
+      from,
+      to,
+      px,
+      stretch,
+      1.6,
+      shift,
+    );
   };
 }
 
@@ -517,7 +690,7 @@ function paintedBed(
 ) {
   const mat = MATERIALS.lines[cls]!;
   const px = MATERIALS.pxPerTile;
-  const pr = { ox: OX, oy: OY };
+  const pr = { ox: OX, oy: OY + ROOM };
   const own = pathLength(points),
     start = run?.start ?? 0;
   const bed = mat.bed!;
@@ -781,11 +954,15 @@ function drawLevelCrossing(cls: LevelCrossingClass, rotation: number, seed: numb
  * laid with their painted bed, shoulders, sleepers and tufts; the rest, and every line without
  * them, keep the procedural look.
  */
+/** A frame's anchor row: the tile's middle, however much room the frame has over the tile. */
+const anchorRow = (img: ImageData) => img.height - (H - OY) * R;
+
 export function generateIllustratedTrackAtlas(
   materials: TrackMaterials = NO_MATERIALS,
 ): AtlasImage {
   MATERIALS = materials;
   const ab = new AtlasBuilder();
+  const put = (key: string, img: ImageData) => ab.add(key, img, OX * R, anchorRow(img));
   for (const it of TRACK_ITEMS)
     for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
       const key = `track/${itemKey(it)}_${rotation}`;
@@ -814,19 +991,19 @@ export function generateIllustratedTrackAtlas(
               rotation * 13,
             );
           };
-          def.members.forEach((_, i) => ab.add(`${key}${tag}_m${i}`, member(i), OX * R, OY * R));
+          def.members.forEach((_, i) => put(`${key}${tag}_m${i}`, member(i)));
           // the toolbar icon: the whole piece, small, on one tile
           if (form === 'turn') {
             const n = CLASS_N[it.cls];
             const icon = unitIconPaths(it.kind as 'curve' | 'switch', n, rotation).map(
               (points) => ({ points, cls: it.cls }),
             );
-            ab.add(key, draw(icon, rotation * 13, false, 1 / n), OX * R, OY * R);
+            put(key, draw(icon, rotation * 13, false, 1 / n));
           }
         }
       } else {
         const paths = tilePaths(it, rotation);
-        ab.add(key, draw(paths, rotation * 13, it.kind === 'bridge'), OX * R, OY * R);
+        put(key, draw(paths, rotation * 13, it.kind === 'bridge'));
       }
     }
   // the deck a road lays over straight track, anchored as the straight it lies on (#309)
@@ -849,7 +1026,7 @@ export function generateIllustratedTrackAtlas(
       const def = unitDef('switch3', n, rotation);
       const roads = unitRailPaths('switch3', n, rotation);
       def.members.forEach((own, i) =>
-        ab.add(
+        put(
           `${key}_m${i}`,
           draw(
             roads.map((pts) => ({
@@ -858,12 +1035,10 @@ export function generateIllustratedTrackAtlas(
             })),
             rotation * 13,
           ),
-          OX * R,
-          OY * R,
         ),
       );
       const icon = unitIconPaths('switch3', n, rotation).map((points) => ({ points, cls: it.cls }));
-      ab.add(key, draw(icon, rotation * 13, false, 1 / Math.max(def.w, def.h)), OX * R, OY * R);
+      put(key, draw(icon, rotation * 13, false, 1 / Math.max(def.w, def.h)));
     }
   return { ...ab.build(2048), resolution: R };
 }

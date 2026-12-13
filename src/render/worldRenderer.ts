@@ -561,6 +561,7 @@ export class WorldRenderer {
     surfaceVersions.set(this.lights, () => this.landscape.surfaceVersion);
     this.objects.sortableChildren = true;
     this.piers.sortableChildren = true;
+    this.track.sortableChildren = true;
     this.portals = new TunnelPortals({
       layer: this.objects,
       under: () => this.underground,
@@ -2234,6 +2235,8 @@ export class WorldRenderer {
       this.trackSprites.set(i, s);
     } else s.texture = f.texture;
     s.anchor.set(f.anchorX, f.anchorY);
+    // nearer tiles later: a guideway beam stands over the tile behind it
+    s.zIndex = x + y;
     s.tint = this.trackColour(i);
     this.placeTrackSprite(s, x, y);
     this.showProps(i);
@@ -2380,6 +2383,7 @@ export class WorldRenderer {
       mesh.texture = s.texture;
     }
     mesh.tint = s.tint;
+    mesh.zIndex = s.zIndex;
     mesh.position.set(p.x, p.y);
     mesh.renderable = !this.railUnder(i);
     s.renderable = false;

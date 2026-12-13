@@ -1830,13 +1830,13 @@
     "structures": {
       "frames": 134,
       "uniqueImages": 53,
-      "width": 4049,
+      "width": 4050,
       "height": 1638,
       "capped": {
-        "texels": 9295863,
-        "haze": 194231,
-        "solid": 9089907,
-        "white": 64599,
+        "texels": 9295358,
+        "haze": 193631,
+        "solid": 9089968,
+        "white": 64633,
         "amber": 71719,
         "compressed": 5264
       }
