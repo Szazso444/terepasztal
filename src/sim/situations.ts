@@ -606,9 +606,11 @@ export class SituationSystem {
   /**
    * The factor on a train's speed on tile (x, y): the product of the `lineSlow` of the running
    * situations whose place holds it (the last one of `while`, the last one of the chosen approach)
-   * and of the lingering ones, kept within the limits; 1 off every place.
+   * and of the lingering ones, kept within the limits; 1 off every place. `days` is the game's day
+   * now: a lingering slow ends at its `until` exactly rather than at the next hourly `step`, which
+   * would let it outlive its end by up to an hour. Without it, the day of the last `step` is used.
    */
-  tileMul(x: number, y: number): number {
+  tileMul(x: number, y: number, days = this.today): number {
     // no width yet (a load before the first step): a key would be wrong, so nothing is slowed
     if (!this.width || (!this.running.length && !this.lingering.length)) return 1;
     const key = y * this.width + x;
@@ -626,7 +628,7 @@ export class SituationSystem {
       slow(d.approaches.find((a) => a.id === run.approach)?.effects);
     }
     for (const l of this.lingering)
-      if (l.until > this.today && this.tileSet(l.tiles).has(key)) mul *= l.mul;
+      if (l.until > days && this.tileSet(l.tiles).has(key)) mul *= l.mul;
     return mul === 1 ? 1 : clamp(mul, L.mulMin, L.mulMax);
   }
 

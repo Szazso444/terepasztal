@@ -724,6 +724,22 @@ describe('lineSlow, tileMul and lingering', () => {
     expect(sys.lingering).toEqual([]);
     expect(sys.tileMul(10, 5)).toBe(1);
   });
+  it('ends a lingering slow at its `until` when given the day, not at the next hourly step', () => {
+    const def = slowDef('a', {
+      while: [{ kind: 'lineSlow', mul: 0.9 }],
+      fail: [{ kind: 'lineSlow', mul: 0.25, days: 2 }],
+      deadlineDays: 1,
+    });
+    const { sys, at } = setup([def]);
+    begin(sys, 'a', at(3));
+    sys.step(at(4.01), 1);
+    const until = sys.lingering[0].until;
+    // no step since the end: the slow still holds just before `until` and is gone just after it
+    expect(sys.tileMul(10, 5, until - 0.001)).toBe(0.25);
+    expect(sys.tileMul(10, 5, until + 0.001)).toBe(1);
+    // without a day, the last step's day is read, as before
+    expect(sys.tileMul(10, 5)).toBe(0.25);
+  });
 });
 
 describe('free approach and stale stages', () => {
