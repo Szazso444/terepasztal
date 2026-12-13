@@ -120,7 +120,7 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   raised.
 - **Drill and tunnels** (from the Diesel Age): the Drill digs rooms into mountains on four floors
   (0 to 3; `[` and `]` change the floor) and a Ramp mode digs a way between floors (Shift: down).
-  Track and works lay on dug tiles, and portals make themselves where a line comes out.
+  Track and works can be built on dug tiles, and portals make themselves where a line comes out.
 - **Track wear**: Narrow Gauge, Branch, Main and Trunk Line pieces wear with use; a piece at zero
   closes to traffic. Mend it with the **Repair** tool (instant, dearer) or send **maintenance
   trains** (a maintenance wagon or locomotive from the depot) that look after the worst pieces.
