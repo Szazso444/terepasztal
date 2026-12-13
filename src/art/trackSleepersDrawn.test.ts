@@ -43,7 +43,8 @@ const NOMINAL_STEP: Record<TrackClass, number> = {
   main: 0.14,
   trunk: 0.14,
   maglev: 0.14,
-  hyperloop: 0.14,
+  // the tube's collars stand half a tile apart
+  hyperloop: 0.5,
 };
 /** A drawn icon of a piece shrinks the step with its scale, but never below this share of it. */
 const ICON_STEP_FLOOR = 0.75;

@@ -67,6 +67,8 @@ interface LineStyle {
   widths: [number, number, number];
   /** the rail's foot, web and head (`RAIL_LINES`) */
   railColors: [string, string, string];
+  /** false on a line whose vehicle runs inside it (the Hyperloop Tube): no rail is drawn */
+  rails?: boolean;
 }
 const RAIL_STEEL: LineStyle['railColors'] = ['#4c4940', '#827d70', '#d1c7ac'];
 const BRANCH: LineStyle = {
@@ -112,8 +114,17 @@ const STYLE: Record<TrackClass, LineStyle> = {
     widths: [1.1, 0.85, 0.45],
     railColors: ['#59646a', '#7c8a91', '#c3dce4'],
   },
-  // Hyperloop has no pieces to draw yet: it takes Branch's look
-  hyperloop: BRANCH,
+  // a sealed pale tube on collars half a tile apart: the pod runs inside, so no rail shows
+  hyperloop: {
+    ...BRANCH,
+    sleeper: 0.29,
+    step: 0.5,
+    shoulder: 0.3,
+    ballast: ['#cfc8e2', '#efeaf8', '#a99dc6', '#d9d3ea'],
+    tie: '#282042',
+    tieHi: '#5a5280',
+    rails: false,
+  },
   narrow: {
     rail: 0.08,
     sleeper: 0.14,
@@ -422,6 +433,7 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
   // rails last, over every road's sleepers: where two roads meet, neither rail is cut
   for (const { points, cls } of rows) {
     const st = STYLE[cls];
+    if (st.rails === false) continue;
     const widths = st.widths.map((w) => w * Math.max(scale, 0.75));
     const { left, right } = railLines({ points, cls }, scale);
     for (const rail of [left, right])
