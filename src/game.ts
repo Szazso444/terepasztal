@@ -165,6 +165,7 @@ import { BuildingPanel } from './ui/buildingPanel';
 import { Floaters } from './render/floaters';
 import { Halos } from './render/halo';
 import { WorkBars } from './render/workBars';
+import { SituationBadges } from './render/situationBadges';
 import { TrackWarnings } from './render/trackWarnings';
 import { TrackXray } from './render/trackXray';
 import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
@@ -184,7 +185,8 @@ import {
   type SituationEnv,
 } from './sim/situations';
 import { WorldSituationMap } from './engine/situationMap';
-import { SituationWindow } from './ui/situationWindow';
+import { eventIcon } from './ui/eventIcons';
+import { SituationWindow, situationIcon } from './ui/situationWindow';
 import { situationResult, situationRow } from './ui/situationView';
 import { EventDesk, type DeskItem } from './engine/eventDesk';
 import { EventPopup } from './ui/eventPopup';
@@ -333,6 +335,7 @@ export class Game implements UiHost {
   workBars!: WorkBars;
   /** the warning triangles on track closed for wear */
   private trackWarnings!: TrackWarnings;
+  private situationBadges!: SituationBadges;
   /** the laid track seen through hills and trees while a track tool is in hand */
   private trackXray!: TrackXray;
   /** the track version they were last made for */
@@ -1552,6 +1555,9 @@ export class Game implements UiHost {
     this.world.root.addChildAt(xrayLayer, this.world.root.getChildIndex(this.world.overlay));
     this.trackXray = new TrackXray(this.world.root, this.world.track, xrayLayer);
     this.trackWarnings = new TrackWarnings(this.world.overlay, (x, y) =>
+      this.world.surfacePoint(x, y),
+    );
+    this.situationBadges = new SituationBadges(this.world.overlay, (x, y) =>
       this.world.surfacePoint(x, y),
     );
     this.powerLines = new PowerLines((n) => {
@@ -3199,6 +3205,13 @@ export class Game implements UiHost {
     this.halos.update(dt);
     this.workBars.sync([...this.builder.works(), ...this.houses.works()]);
     this.syncTrackWarnings();
+    this.situationBadges.sync(
+      this.situations.running.map((r) => ({
+        uid: r.uid,
+        ...r.place.focus,
+        icon: eventIcon(situationIcon(r.id)),
+      })),
+    );
     this.powerLines.update(dt);
     this.updateTrainMarks(dt);
     this.minimap.draw(this.minimapMarks());

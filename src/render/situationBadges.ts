@@ -1,0 +1,110 @@
+import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { PAL, hex } from '../art/palette';
+
+/** Where a running situation is, in tiles, and its icon as an inline SVG string. */
+export interface BadgeAt {
+  uid: number;
+  x: number;
+  y: number;
+  icon: string;
+}
+
+/** From the surface up to the badge's centre, in world pixels: clear of a train and of a notice. */
+const LIFT = 92;
+const RADIUS = 13;
+/** The icon is 24 px square; this leaves it inside the ring. */
+const ICON_SCALE = 0.62;
+/** The side it is drawn at: sharp at the closest zoom. */
+const ICON_PX = 96;
+const DISC = 0x1a251d;
+const RING = hex(PAL.amber);
+const INK = '#f1e7cb';
+/** Two situations at one tile stand this far apart, so neither hides the other. */
+const APART = 32;
+const LABEL = 'situation-badge';
+
+const near = (a: Container, b: Container) =>
+  Math.abs(a.x - b.x) < APART && Math.abs(a.y - b.y) < APART;
+
+/** The icons' textures by SVG string: a handful, kept for the life of the page. */
+const textures = new Map<string, Promise<Texture>>();
+
+/**
+ * An icon as the browser draws it, so it is the very picture of the chip: Pixi's own SVG reader
+ * loses parts of a path with several outlines. The sprite is empty until its texture is ready.
+ */
+function iconSprite(svg: string): Container {
+  let texture = textures.get(svg);
+  if (!texture) {
+    const image = new Image(ICON_PX, ICON_PX);
+    image.src = `data:image/svg+xml,${encodeURIComponent(
+      svg
+        .replace('currentColor', INK)
+        .replace('width="24" height="24"', `width="${ICON_PX}" height="${ICON_PX}"`),
+    )}`;
+    textures.set(svg, (texture = image.decode().then(() => Texture.from(image))));
+  }
+  const sprite = new Sprite(Texture.EMPTY);
+  texture
+    .then((t) => {
+      if (sprite.destroyed) return;
+      sprite.texture = t;
+      sprite.setSize(24);
+    })
+    .catch((e: unknown) => console.warn('situation badge icon', e));
+  const box = new Container();
+  box.addChild(sprite);
+  return box;
+}
+
+/**
+ * A round badge with a stem over the place of each running situation, with the icon its chip under
+ * the alert bar wears. A badge is drawn once and kept by the situation's uid: `sync` adds the ones
+ * missing, removes the ones that ended and leaves the rest alone, so the game may call it a frame.
+ */
+export class SituationBadges {
+  private badges = new Map<number, Container>();
+  constructor(
+    private readonly layer: Container,
+    private readonly surface: (x: number, y: number) => { x: number; y: number },
+    /** draws an SVG string as a 24 px square; it needs a browser, so tests pass their own */
+    private readonly glyph: (svg: string) => Container = iconSprite,
+  ) {}
+
+  /** Show a badge at each of `places`, and none elsewhere. */
+  sync(places: readonly BadgeAt[]) {
+    if (!places.length && !this.badges.size) return;
+    const wanted = new Set(places.map((p) => p.uid));
+    for (const [uid, badge] of this.badges)
+      if (!wanted.has(uid)) {
+        badge.destroy({ children: true });
+        this.badges.delete(uid);
+      }
+    for (const p of places) {
+      if (this.badges.has(p.uid)) continue;
+      const badge = this.draw(p.icon);
+      const s = this.surface(p.x, p.y);
+      badge.position.set(Math.round(s.x), Math.round(s.y - LIFT));
+      while (this.layer.children.some((c) => c.label === LABEL && near(c, badge))) badge.x += APART;
+      this.layer.addChild(badge);
+      this.badges.set(p.uid, badge);
+    }
+  }
+  get count() {
+    return this.badges.size;
+  }
+
+  private draw(icon: string): Container {
+    const badge = new Container();
+    badge.label = LABEL;
+    badge.cullable = true;
+    const disc = new Graphics();
+    disc.poly([-5, RADIUS - 2, 5, RADIUS - 2, 0, RADIUS + 8]).fill(RING);
+    disc.circle(0, 0, RADIUS).fill(DISC).stroke({ width: 2, color: RING });
+    const glyph = this.glyph(icon);
+    glyph.scale.set(ICON_SCALE);
+    glyph.position.set(-12 * ICON_SCALE, -12 * ICON_SCALE);
+    badge.addChild(disc, glyph);
+    return badge;
+  }
+}
