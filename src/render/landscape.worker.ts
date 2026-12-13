@@ -316,6 +316,13 @@ self.onmessage = async (event: MessageEvent) => {
               tone = BANK_TONES[bankGrass.tone];
             for (let c = 0; c < 3; c++) color[c] *= 1 + (tone[c] - 1) * k;
           }
+          const warm = relief.style.faceTint;
+          if (warm) {
+            // lit faces lean warm, faces turned away lean cool
+            const t = Math.max(-1, Math.min(1, (shade - 1) / 0.4)) * warm;
+            color[0] *= 1 + 0.07 * t;
+            color[2] *= 1 - 0.1 * t;
+          }
           shade *= previewLooks(
             tx,
             ty,
@@ -572,7 +579,12 @@ function faceGradient(x: number, y: number) {
  */
 function faceShade(x: number, y: number) {
   faceGradient(x, y);
-  let shade = Math.max(0.68, Math.min(1.24, 1 + gradient[0] * 0.016 - gradient[1] * 0.019));
+  // a stronger light (faceLight) also reaches further down into shade and a little further up
+  const k = relief.style.faceLight ?? 1;
+  let shade = Math.max(
+    k > 1 ? 0.44 : 0.68,
+    Math.min(k > 1 ? 1.27 : 1.24, 1 + (gradient[0] * 0.016 - gradient[1] * 0.019) * k),
+  );
   if (relief.style.rims) {
     // Curvature: convex slope tops catch light, concave feet sit in soft shadow.
     const d = 0.12,
