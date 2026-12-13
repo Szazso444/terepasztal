@@ -15,6 +15,7 @@ import {
 import { ageScale, EventSystem } from './events';
 import {
   SituationSystem,
+  freeApproach,
   freeStageChoice,
   hourlyChance,
   pickPlace,
@@ -722,5 +723,40 @@ describe('lineSlow, tileMul and lingering', () => {
     sys.step(at(endDay + 2.5), 1);
     expect(sys.lingering).toEqual([]);
     expect(sys.tileMul(10, 5)).toBe(1);
+  });
+});
+
+describe('free approach and stale stages', () => {
+  const approach = (id: string, cost: number, minAge?: number) =>
+    ({ ...strike.approaches[0], id, cost, minAge }) as SituationDef['approaches'][number];
+  it('the muted choice skips a free approach the age has not reached', () => {
+    const d: SituationDef = {
+      ...strike,
+      approaches: [approach('late', 0, 3), approach('paid', 50), approach('early', 0, 1)],
+    };
+    expect(freeApproach(d, 1).id).toBe('early');
+    expect(freeApproach(d, 3).id).toBe('late');
+    const locked: SituationDef = { ...strike, approaches: [approach('a', 0, 5), approach('b', 9)] };
+    expect(freeApproach(locked, 0).id).toBe('a');
+  });
+  it('a saved stage pop-up whose stage is out of range is dropped on load', () => {
+    const cfg = cfgOf([busy()]);
+    const sys = new SituationSystem(1, cfg);
+    const r = rig();
+    const s = (
+      sys as unknown as {
+        start(d: SituationDef, e: SituationEnv, n: number, c: null): { uid: number };
+      }
+    ).start(sys.def(strike.id)!, r.at(1), 0, null);
+    const j = sys.toJSON();
+    const n = strike.stages.length;
+    j.pending = [
+      { kind: 'stage', uid: s.uid, stage: n },
+      { kind: 'stage', uid: s.uid, stage: -1 },
+      { kind: 'stage', uid: s.uid, stage: 0 },
+    ];
+    const back = new SituationSystem(1, cfg);
+    expect(() => back.load(j)).not.toThrow();
+    expect(back.pending).toEqual([{ kind: 'stage', uid: s.uid, stage: 0 }]);
   });
 });

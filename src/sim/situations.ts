@@ -153,9 +153,15 @@ export function payable(cost: number, money: number): boolean {
   return cost === 0 || money - cost >= reserveOf(money);
 }
 export const stageChoiceCost = (c: SituationChoiceDef, tier: number) => costOf(c.effects, tier);
-/** The approach that costs nothing (the first such), the one a muted pop-up takes. */
-export function freeApproach(def: SituationDef): SituationApproachDef {
-  return def.approaches.find((a) => a.cost === 0) ?? def.approaches[0];
+/**
+ * The approach that costs nothing and is open at this tier (the first such), the one a muted
+ * pop-up takes. When none qualifies, the first free one, then the first.
+ */
+export function freeApproach(def: SituationDef, tier: number): SituationApproachDef {
+  const free = def.approaches.filter((a) => a.cost === 0);
+  return (
+    free.find((a) => a.minAge === undefined || tier >= a.minAge) ?? free[0] ?? def.approaches[0]
+  );
 }
 /** The stage choice that costs nothing (the first such). */
 export function freeStageChoice(choices: readonly SituationChoiceDef[]): SituationChoiceDef {
@@ -309,7 +315,7 @@ export class SituationSystem {
       .some((e) => e.kind === 'townPassengers');
     const targets: { town?: number } = {};
     if (usesTown && env.world.towns.length) targets.town = this.rng.pick(env.world.towns);
-    const first = freeApproach(d);
+    const first = freeApproach(d, env.world.tier);
     const run: RunningSituation = {
       uid: this.nextUid++,
       id: d.id,
@@ -686,7 +692,14 @@ export class SituationSystem {
     for (const p of Array.isArray(j.pending) ? j.pending : []) {
       if (!p || !finite(p.uid)) continue;
       if (p.kind === 'start' && uids.has(p.uid)) this.pending.push({ kind: 'start', uid: p.uid });
-      else if (p.kind === 'stage' && uids.has(p.uid) && finite(p.stage))
+      else if (
+        p.kind === 'stage' &&
+        uids.has(p.uid) &&
+        finite(p.stage) &&
+        Number.isInteger(p.stage) &&
+        p.stage >= 0 &&
+        p.stage < (this.def(this.running.find((r) => r.uid === p.uid)!.id)?.stages.length ?? 0)
+      )
         this.pending.push({ kind: 'stage', uid: p.uid, stage: p.stage });
       else if (
         p.kind === 'result' &&
