@@ -6151,6 +6151,10 @@ body.title-up #topbar .now-playing:not(.held) {
   white-space: nowrap;
   pointer-events: none !important;
 }
+/* at the right edge of the screen it stands on the pointer's left, whole */
+#cursor-note.left {
+  transform: translate(calc(-100% - 14px), 14px);
+}
 #cursor-note.bad {
   color: #ff8a7a;
 }
