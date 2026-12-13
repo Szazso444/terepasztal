@@ -1,4 +1,4 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { PAL, hex } from '../art/palette';
 
 /** Where a running situation is, in tiles, and its icon as an inline SVG string. */
@@ -14,6 +14,8 @@ const LIFT = 92;
 const RADIUS = 13;
 /** The icon is 24 px square; this leaves it inside the ring. */
 const ICON_SCALE = 0.62;
+/** The side it is drawn at: sharp at the closest zoom. */
+const ICON_PX = 96;
 const DISC = 0x1a251d;
 const RING = hex(PAL.amber);
 const INK = '#f1e7cb';
@@ -23,6 +25,37 @@ const LABEL = 'situation-badge';
 
 const near = (a: Container, b: Container) =>
   Math.abs(a.x - b.x) < APART && Math.abs(a.y - b.y) < APART;
+
+/** The icons' textures by SVG string: a handful, kept for the life of the page. */
+const textures = new Map<string, Promise<Texture>>();
+
+/**
+ * An icon as the browser draws it, so it is the very picture of the chip: Pixi's own SVG reader
+ * loses parts of a path with several outlines. The sprite is empty until its texture is ready.
+ */
+function iconSprite(svg: string): Container {
+  let texture = textures.get(svg);
+  if (!texture) {
+    const image = new Image(ICON_PX, ICON_PX);
+    image.src = `data:image/svg+xml,${encodeURIComponent(
+      svg
+        .replace('currentColor', INK)
+        .replace('width="24" height="24"', `width="${ICON_PX}" height="${ICON_PX}"`),
+    )}`;
+    textures.set(svg, (texture = image.decode().then(() => Texture.from(image))));
+  }
+  const sprite = new Sprite(Texture.EMPTY);
+  texture
+    .then((t) => {
+      if (sprite.destroyed) return;
+      sprite.texture = t;
+      sprite.setSize(24);
+    })
+    .catch((e: unknown) => console.warn('situation badge icon', e));
+  const box = new Container();
+  box.addChild(sprite);
+  return box;
+}
 
 /**
  * A round badge with a stem over the place of each running situation, with the icon its chip under
@@ -34,9 +67,8 @@ export class SituationBadges {
   constructor(
     private readonly layer: Container,
     private readonly surface: (x: number, y: number) => { x: number; y: number },
-    /** draws an SVG string; the SVG parser needs a browser, so tests pass their own */
-    private readonly glyph: (svg: string) => Container = (svg) =>
-      new Graphics().svg(svg.replace('currentColor', INK)),
+    /** draws an SVG string as a 24 px square; it needs a browser, so tests pass their own */
+    private readonly glyph: (svg: string) => Container = iconSprite,
   ) {}
 
   /** Show a badge at each of `places`, and none elsewhere. */
