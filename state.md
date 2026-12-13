@@ -64,7 +64,7 @@ none
 ## In progress
 
 - **Local run 12-13 (15:02 to 15:38 UTC):** no new comment on #707. All five visual pull requests render-checked on one merged build (before and after on the same spots, seed 4242) and merged: **#853** (hill terraces), **#862** (slim beds), **#854** (Narrow Depot), **#864** (Maglev Depot and the tube's look; retargeted to develop), **#860** (Situations row in Notifications). Issues #499, #861, #852, #857 closed; #863 stays open (Maglev set, Hyperloop pod and depot). Built and merged **#869** (#867: a round badge over each running situation, `src/render/situationBadges.ts`; `scope:cross`) and **#870** (#868: the cursor note turns left at the right screen edge).
-  Develop CI on the last merge not yet seen: check it first.
+  Develop CI green on the last merge (`3ec44b10`).
   Not seen: buildings one by one on the wider banks, landscape painting time with the new light.
   Low: in the overview map the situation chips sit beside the "return to field view" line.
 - Pixi's `Graphics.svg` loses parts of a path with several outlines: draw `eventIcon` strings through an `Image` texture, as `situationBadges.ts` does.
