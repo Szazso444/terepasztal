@@ -1752,6 +1752,35 @@
       ]
     },
     {
+      "id": "depot_maglev-r0",
+      "source": "assets\\source\\models\\depot_maglev-r0.png",
+      "frames": [
+        "structures/depot_maglev_r0",
+        "structures/depot_maglev_1"
+      ]
+    },
+    {
+      "id": "depot_maglev-r1",
+      "source": "assets\\source\\models\\depot_maglev-r1.png",
+      "frames": [
+        "structures/depot_maglev_r1"
+      ]
+    },
+    {
+      "id": "depot_maglev-r2",
+      "source": "assets\\source\\models\\depot_maglev-r2.png",
+      "frames": [
+        "structures/depot_maglev_r0_r2"
+      ]
+    },
+    {
+      "id": "depot_maglev-r3",
+      "source": "assets\\source\\models\\depot_maglev-r3.png",
+      "frames": [
+        "structures/depot_maglev_r1_r3"
+      ]
+    },
+    {
       "id": "windmill",
       "source": "assets\\source\\windmill-2026-10-17\\windmill-a0-r0.png",
       "frames": [
@@ -1799,15 +1828,15 @@
       }
     },
     "structures": {
-      "frames": 129,
-      "uniqueImages": 49,
-      "width": 3985,
-      "height": 1445,
+      "frames": 134,
+      "uniqueImages": 53,
+      "width": 4049,
+      "height": 1638,
       "capped": {
-        "texels": 9284126,
-        "haze": 188053,
-        "solid": 9084538,
-        "white": 64409,
+        "texels": 9295863,
+        "haze": 194231,
+        "solid": 9089907,
+        "white": 64599,
         "amber": 71719,
         "compressed": 5264
       }
