@@ -8,7 +8,7 @@ import {
   type AlertSettings,
 } from '../sim/alerts';
 import { STR } from '../strings';
-import { el } from './dom';
+import { btn, el } from './dom';
 import { formRow, gridCell, toggleSwitch, well, type FootSpec } from './kit';
 import type { Screen, ScreenManager } from './modal';
 
@@ -41,6 +41,8 @@ export class NotificationsScreen implements Screen {
     private readonly screens: ScreenManager,
     /** store the settings */
     private readonly save: () => void,
+    /** open the situation window */
+    private readonly openSituations: () => void = () => {},
   ) {}
 
   /** Open it, over `from` or, with null, on its own. */
@@ -131,6 +133,14 @@ export class NotificationsScreen implements Screen {
         null,
         this.switchRow(STR.alerts.criticalPause, 'criticalPause'),
         this.switchRow(STR.alerts.group, 'group'),
+      ),
+      well(
+        null,
+        formRow(
+          STR.alerts.situations,
+          btn(STR.alerts.open, () => this.openSituations()),
+          STR.alerts.situationsHint,
+        ),
       ),
     );
     this.first = this.root.querySelector('.k-cell');
