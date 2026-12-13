@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-13 (cloud run, 14:10 UTC).
+Last updated: 2026-12-13 (local run, 15:38 UTC).
 
 ## Lock
 
-local run, started 2026-12-13 15:02 UTC
+none
 
 ## Links
 
@@ -63,6 +63,12 @@ local run, started 2026-12-13 15:02 UTC
 
 ## In progress
 
+- **Local run 12-13 (15:02 to 15:38 UTC):** no new comment on #707. All five visual pull requests render-checked on one merged build (before and after on the same spots, seed 4242) and merged: **#853** (hill terraces), **#862** (slim beds), **#854** (Narrow Depot), **#864** (Maglev Depot and the tube's look; retargeted to develop), **#860** (Situations row in Notifications). Issues #499, #861, #852, #857 closed; #863 stays open (Maglev set, Hyperloop pod and depot). Built and merged **#869** (#867: a round badge over each running situation, `src/render/situationBadges.ts`; `scope:cross`) and **#870** (#868: the cursor note turns left at the right screen edge).
+  Develop CI on the last merge not yet seen: check it first.
+  Not seen: buildings one by one on the wider banks, landscape painting time with the new light.
+  Low: in the overview map the situation chips sit beside the "return to field view" line.
+- Pixi's `Graphics.svg` loses parts of a path with several outlines: draw `eventIcon` strings through an `Image` texture, as `situationBadges.ts` does.
+- Render tools added 12-13 in `G:\DEV\wt\supervisor-render`: `bld.sh <ref> <dist>` builds any ref with `window.__rules` and `window.__content`; `mont.ps1` puts shots side by side; `jpg.ps1` crops a page picture; scripts `s/r18-*`, `s/r19-*`. Worktrees `supervisor-badge`, `supervisor-note` (node_modules is a junction to `supervisor`: take the link off with `cmd /c rmdir` before deleting).
 - **Cloud run 12-13 midday (13:30-14:10 UTC):** no new comment on #707; develop green before the run (`65326bc`). **Merged #850** (events docs, the author's; #849 closed) and **#866** (#865: the situation window's last five results live in `SituationSystem.results` and travel as an optional `results` field of the `situations` part; no save bump; `scope:cross`; gate run in the cloud: 2204 tests pass; #865 closed). Develop CI on `1af0b57` not yet seen: check it first. **#862** (slim beds) failed `scope` because it touches only `src/art` under `agent:rendering`: relabelled `agent:art`, scope green. **#853** (hill terraces) was red only from the billing stop: merged develop in, check and scope green. Pages `pages/853.html`, `pages/862.html`, `pages/865.html` written; #853 and #862 bodies point to them. Situations left: low, a lingering `lineSlow` can outlive its `until` by up to one game hour (`tileMul` reads `today` from the last hourly `step`).
 - **Cloud run 12-12 evening (21:30-22:40 UTC):** no new comment on #707. Actions was blocked by billing (repo private) until the author made it public (see Waits on the author). **Merged #858** (part 13: `SaveParts.situations` required; `freeApproach(def, tier)` respects `minAge`; a pending stage with an out-of-range index is dropped on load; #855 closed) and **#859** (part 14: `situations.invariants.test.ts`, 17 tests, checked against broken copies; no bug; #856 closed). Opened **#860** (#857: Notifications screen row opens the situation window; `scope:cross`; green; waits on a render, page `pages/857.html`). Merged develop into #860 and #850 to re-run CI after the billing stop. #850 (docs only, the author's session) can merge once green. Situations left: the last five results in the save (session only; would need a save step), low: a lingering `lineSlow` may outlive its end by an hour. Not covered headless: weather/contract RNGs untouched with situations off (wired in `game.ts`).
 - **Local run 12-12 (15:54 to 17:05 UTC, the author said "mehet tovább"):** no new comment on #707. **Merged, each render-checked:** #823 (pop-up polish; conflicts with develop resolved), **#844** (part 11: `src/art/eventBanners.ts`, a drawn scene per id; painted ones go in `PAINTED_BANNERS`, a test holds the list to `public/assets/event_<id>.webp`), **#845** (part 9: choice cards, keys 1-9, the same pop-up for a situation's start and stages), **#848** (parts 10 and 12: `SituationWindow`, chips under the alert bar, effect chips in toasts, `EventDesk` as a queue, `src/engine/situationMap.ts`, wiring in `game.ts`). **Situations are live on develop.** A Sonnet review found nothing blocking; two findings fixed (speed keys ran the game behind a pop-up; a redraw could lose a click). Develop CI on the last merge not yet seen: check it first. Issues #820, #842, #843, #846, #847 closed.
@@ -180,9 +186,10 @@ requests).
 
   **Published 2026-12-12:** `pages/822.html` https://claude.ai/artifact/Ao77N6Dpe1yMzrnP6eZupG · `pages/823.html` https://claude.ai/artifact/LmaNaDmKutXG71MK6sihJc · `pages/845.html` (#844, #845) https://claude.ai/artifact/H6dic4kq4keNrDwNhnz3aU · `pages/848.html` https://claude.ai/artifact/8HMKW1MFsYMMnzewe2wzce. Publish with `publish_files` from the scratchpad, the whole page wrapped.
 
-- Pages waiting to be published: `pages/857.html` (#860), `pages/853.html` (#853), `pages/862.html` (#862), `pages/865.html` (#866, merged); put each link in its pull request's first line.
-- **Dependabot #755-#759 now target `develop`** (they targeted `main` before): each changes `package-lock.json`, so each needs `gate:approved` from the local run (ordinary dependency bumps; vite 7.3.8, vitest mocker 5.1.2, cross-spawn, brace-expansion, source-map-js). `scope` is red on them until then.
-- **Render checks:** #862 (thinner Narrow/Branch bed, green), #864 (Maglev depot and Hyperloop look; stacked on #854, base `art/852-narrow-depot-picture`), #860 (Notifications screen: Situations row opens the window, also with nothing running), #853 (hill terraces, the author's session), #854 (Narrow Depot pictures, the author's session).
+  **Published 2026-12-13:** `pages/853.html` https://claude.ai/artifact/WLaiHW4Quof8YnP9RnYpHN · `pages/857.html` (#860) https://claude.ai/artifact/4FCvke9iZxJRNjVmWG9m7w · `pages/862.html` https://claude.ai/artifact/Y6eP3zq83Ur7pG4bbCDhD7 · `pages/865.html` (#866) https://claude.ai/artifact/VgQbm5G8TJzucWPejeiniJ · `pages/867.html` (#869, #870) https://claude.ai/artifact/JXQ8UvLdbQPZiuckkZR1tp.
+
+- No page waits to be published.
+- No render check waits.
 - **#559's measurement:** run the S3 scene (`tools/perf/`) on the GPU and post max/p99
   `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
 - Scratch of the local run lives in `G:\DEV\wt\supervisor-render` (driver, scripts in `s\`,
@@ -190,6 +197,7 @@ requests).
 
 ## Waits on the author
 
+- **Dependabot #755-#759** (dev tools only, `check` green, target `develop`): each needs `gate:approved`, which earlier local runs were refused; not tried again on 12-13. Asked in the 12-13 summary. Merge them once he labels them.
 - **Resolved 12-12 22:00:** Actions had stopped (billing) because the repository was private (2000 free minutes a
   month). The author made it public again; CI runs. He asked for a security review first: the whole history (all
   branches, PR refs, tags; 11 130 text blobs), issue and PR texts and image EXIF were scanned: no keys, tokens,
@@ -210,6 +218,7 @@ requests).
 
 ## Direction questions
 
+- (12-13 local, asked in the summary) Is the badge enough at a situation's place, or also snow on the rail and water at the bridge (chosen: the badge only); should closing the Situations window return to Notifications (chosen: no, to the game); the Maglev Depot's look, its gate tight beside the wide guideway (chosen: keep).
 - (12-12 local, asked in the summary) How often situations come (chosen: the spec's numbers); the flat drawn banner style (chosen: keep, Codex may repaint one by one); the chips' place under the alert bar (chosen: centred); the local and cloud runs starting together (proposal: move the local run to the afternoon, or let it ignore a cloud lock).
 - (12-11 cloud) Situations spec (#822): nine open questions at its end. Chosen meanwhile: no snow weather (Snowdrift is winter-only, snow only in name and picture); a failed line crawls at 0.25 rather than closing; stage choices may cost money with a free one always there; one tuning knob (`eventRateMul`).
 - (12-11 local) The events pop-up's X (#820): chosen: hide it, the player must choose; the alternative is X = decide later. Events on by default (asked in the 12-11 summary).
@@ -243,7 +252,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
-- 2026-12-13: the situation window's "last results" list now survives a save and load (#866); no save version change, nothing new on screen. Page `pages/865.html`.
+- (Everything up to the 12-13 local run was in the 12-13 summary: #853, #862, #854, #864, #860, #869, #870, #866, #850, #858, #859.)
 - (Everything up to the 12-12 local run was in the 12-12 summary: situations live #848, the card pop-up #845, banners #844, #823, saves v32 and v33.)
 - 2026-12-12: situations parts 2, 4, 5, 6, 8 merged: trains can be slowed on a situation's tiles, the flood and the snowdrift (with its chain to the flood) as data, notices carry icon tokens, all situation texts in English and Hungarian, the icon set and effect colours. Nothing is wired, so nothing on screen yet. **Save v33** (#837): situations travel with the save (old saves start with none). Page `pages/822.html` covers the design.
 - 2026-12-11 evening: situations parts 1 and 3 merged (#827, #826): the system, the depot strike as data, a weather hold; nothing fires yet; the content editor shows a Situations tab. No save change.
@@ -283,7 +292,7 @@ requests).
 
 ## Unfinished themes
 
-- Events and situations: live (#817, #848); parts 13, 14 and saved results merged. Left: the Notifications line (#860, waits on a render), the low lineSlow linger.
+- Events and situations: live, all parts merged (#817, #848, #860, #869). Left: the low lineSlow linger.
 - Tunnels: step 1 and step 2a merged, the glass per floor (#766) and trains per floor (#773) included (2026-12-08). 2b spike merged (#794): parked behind a direction question. Next: ores and mines.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
@@ -331,7 +340,8 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
-- (12-12 local) Mark a running situation's place on the map: a drift on the track, water at the bridge. Visible, needs art and a render.
+- (12-13 local) A click on a situation's badge opens the Situations window; the overview map shows where one runs.
+- (12-12 local) Snow on the rail and water at the bridge while a situation runs: waits on the author's answer; the badge (#869) is in.
 - (12-09 cloud) #792: the tunnels 2b spike (a report of every track tile key consumer and the cost of
   a floor in the key), so 2b can be decided. #793: the train panel's "No power" names the fix (Power
   Plant, Power Line poles). Both cheap, nothing on screen beyond a text.

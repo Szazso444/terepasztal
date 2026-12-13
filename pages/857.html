@@ -1,4 +1,5 @@
-<title>Szituációk az Értesítésekből</title>
+<title>Helyzetek az Értesítésekből</title>
+<meta name="claude:search" content="A Hungarian note on a new button in a game notifications screen that opens the window of running situations, with two screenshots.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: one reading column like a dispatcher's day sheet; questions first, then what moved. */
@@ -42,20 +43,13 @@ footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute
 </style>
 <main>
 <header>
-<h1>Szituációk az Értesítésekből</h1>
-<p class="stamp">PR #860 · 2026-12-12</p>
-<p class="lead">A szituációk ablaka eddig csak a riasztássor chipjéről nyílt meg, és csak akkor, ha éppen futott valami.</p>
+<h1>Helyzetek az Értesítésekből</h1>
+<p class="stamp">PR #860 · 2026-12-13</p>
+<p class="lead">A Helyzetek ablak eddig csak a térkép feletti jelzőről nyílt, és csak akkor, ha éppen futott valami.</p>
 </header>
-<section><h2>Mi változik a játékosnak</h2>
-<ul>
-<li>Az Értesítések képernyőn új sor van: <b>Situations</b>, alatta egy rövid magyarázattal, mellette pedig egy <b>Open</b> gomb.</li>
-<li>A gomb akkor is megnyitja a szituációk ablakát, ha éppen semmi sem fut. Ilyenkor az ablak az üres állapotát mutatja.</li>
-<li>A felirat angolul és magyarul is megvan.</li>
-</ul></section>
-<section><h2>Döntés</h2>
-<div class="ask"><p>Az ablak megnyitása lecseréli az Értesítések képernyőt, ugyanúgy, mint amikor a chipről nyílik. Nem kerül rá, így bezárás után nem tér vissza az Értesítésekhez.</p><p class="pick">Választás: így marad. Ha visszatérés kellene, az egysoros változtatás.</p></div>
-</section>
-<section><h2>Ami még hátra van</h2>
-<ul><li>Képes ellenőrzés a helyi futásban, mielőtt mergelem.</li></ul>
-</section>
+<section><h2>Mi változik a játékosnak</h2><ul>
+<li>Az Értesítések képernyő alján új sor van: Helyzetek, mellette egy Megnyitás gomb.</li>
+<li>Akkor is működik, ha semmi sem fut. Így az utolsó öt helyzet kimenetele is bármikor megnézhető.</li></ul>
+<div class="shots" style="margin-top:12px"><figure><img src="sor.jpg" alt="Az Értesítések képernyő alján a Situations sor és az Open gomb"><figcaption>Az új sor, angol felülettel.</figcaption></figure><figure><img src="ablak.jpg" alt="Az üres Helyzetek ablak"><figcaption>A megnyíló ablak, amikor semmi sem fut.</figcaption></figure></div></section>
+<section><h2>Neked szóló kérdés</h2><div class="ask"><p>Bezárás után térjen vissza az Értesítésekhez?</p><p class="pick">Addig: nem, a játékhoz tér vissza.</p></div></section>
 </main>
