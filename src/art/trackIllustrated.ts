@@ -67,6 +67,9 @@ interface LineStyle {
   widths: [number, number, number];
   /** the rail's foot, web and head (`RAIL_LINES`) */
   railColors: [string, string, string];
+  /** a line that stands over the ground (the Hyperloop Tube, `render/hyperTube`): the tile's
+   * picture is only its shadow on the grass */
+  raised?: boolean;
 }
 const RAIL_STEEL: LineStyle['railColors'] = ['#4c4940', '#827d70', '#d1c7ac'];
 const BRANCH: LineStyle = {
@@ -113,7 +116,7 @@ const STYLE: Record<TrackClass, LineStyle> = {
     railColors: ['#59646a', '#7c8a91', '#c3dce4'],
   },
   // Hyperloop has no pieces to draw yet: it takes Branch's look
-  hyperloop: BRANCH,
+  hyperloop: { ...BRANCH, raised: true },
   narrow: {
     rail: 0.08,
     sleeper: 0.14,
@@ -299,12 +302,31 @@ export function railLines(
 /** `scale` shrinks the rails, sleepers and bed with the path: an icon of a piece drawn small. */
 function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
   const { c, polygon, line, image } = tileCanvas();
-  const rows = paths.map(({ points, cls, run }) => ({
+  const all = paths.map(({ points, cls, run }) => ({
     points,
     cls,
     run,
     normals: railNormals(points),
   }));
+  // a raised line leaves only a soft shadow under it
+  for (const { points, normals, cls } of all) {
+    if (!STYLE[cls].raised) continue;
+    for (const [half, alpha] of [
+      [0.2, 0.1],
+      [0.14, 0.12],
+    ]) {
+      c.globalAlpha = alpha;
+      polygon(
+        [
+          ...points.map((p, i) => offset(p, normals[i], half * scale)),
+          ...points.map((p, i) => offset(p, normals[i], -half * scale)).reverse(),
+        ],
+        '#1c2a16',
+      );
+    }
+    c.globalAlpha = 1;
+  }
+  const rows = all.filter(({ cls }) => !STYLE[cls].raised);
   // every road's shoulders before any road's bed: where two roads meet, no shoulder lies on a bed
   if (!bridge)
     for (const { points, normals, cls, run } of rows)

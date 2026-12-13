@@ -3040,6 +3040,8 @@ export class Game implements UiHost {
     );
     this.updateCursor();
     this.trainRenderer.update(this.fleet.trains, this.clock.stepAlpha(alpha), dt);
+    // the tube opens round the selected pod, so it is seen where it runs
+    this.world.tubes.open(this.fieldSelected?.headPos ?? null);
     const night = this.settings.dayNight ? nightness(this.clock.dayFraction) : 0;
     const rainI = this.settings.weather && this.weather.kind === 'rain' ? this.weather.visible : 0;
     const fogI = this.settings.weather && this.weather.kind === 'fog' ? this.weather.visible : 0;
