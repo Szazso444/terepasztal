@@ -21,12 +21,13 @@ export interface SituationWindowParts {
   open: () => void;
 }
 
-/** The picture of a situation's chip. */
+/** The picture of a situation's chip, and of its badge on the map. */
 const CHIP_ICON: Readonly<Record<string, EventIconId>> = {
   snowdrift: 'snow',
   flood: 'water',
   depot_strike: 'crew',
 };
+export const situationIcon = (id: string): EventIconId => CHIP_ICON[id] ?? 'flag';
 
 /**
  * The window of the running situations: for each its picture, progress with the stages, what it
@@ -118,12 +119,7 @@ export class SituationWindow implements Screen {
   }
 
   private chip(r: SituationRow): HTMLButtonElement {
-    const b = el(
-      'button',
-      { type: 'button' },
-      iconSpan(CHIP_ICON[r.id] ?? 'flag', 'sit-ring'),
-      el('b'),
-    );
+    const b = el('button', { type: 'button' }, iconSpan(situationIcon(r.id), 'sit-ring'), el('b'));
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       sfx('ui.click');
