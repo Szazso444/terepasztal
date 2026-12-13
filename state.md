@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-12 (cloud run, 22:40 UTC).
+Last updated: 2026-12-13 (cloud run, 14:10 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-13 13:30 UTC
+none
 
 ## Links
 
@@ -63,6 +63,7 @@ cloud run, started 2026-12-13 13:30 UTC
 
 ## In progress
 
+- **Cloud run 12-13 midday (13:30-14:10 UTC):** no new comment on #707; develop green before the run (`65326bc`). **Merged #850** (events docs, the author's; #849 closed) and **#866** (#865: the situation window's last five results live in `SituationSystem.results` and travel as an optional `results` field of the `situations` part; no save bump; `scope:cross`; gate run in the cloud: 2204 tests pass; #865 closed). Develop CI on `1af0b57` not yet seen: check it first. **#862** (slim beds) failed `scope` because it touches only `src/art` under `agent:rendering`: relabelled `agent:art`, scope green. **#853** (hill terraces) was red only from the billing stop: merged develop in, check and scope green. Pages `pages/853.html`, `pages/862.html`, `pages/865.html` written; #853 and #862 bodies point to them. Situations left: low, a lingering `lineSlow` can outlive its `until` by up to one game hour (`tileMul` reads `today` from the last hourly `step`).
 - **Cloud run 12-12 evening (21:30-22:40 UTC):** no new comment on #707. Actions was blocked by billing (repo private) until the author made it public (see Waits on the author). **Merged #858** (part 13: `SaveParts.situations` required; `freeApproach(def, tier)` respects `minAge`; a pending stage with an out-of-range index is dropped on load; #855 closed) and **#859** (part 14: `situations.invariants.test.ts`, 17 tests, checked against broken copies; no bug; #856 closed). Opened **#860** (#857: Notifications screen row opens the situation window; `scope:cross`; green; waits on a render, page `pages/857.html`). Merged develop into #860 and #850 to re-run CI after the billing stop. #850 (docs only, the author's session) can merge once green. Situations left: the last five results in the save (session only; would need a save step), low: a lingering `lineSlow` may outlive its end by an hour. Not covered headless: weather/contract RNGs untouched with situations off (wired in `game.ts`).
 - **Local run 12-12 (15:54 to 17:05 UTC, the author said "mehet tovább"):** no new comment on #707. **Merged, each render-checked:** #823 (pop-up polish; conflicts with develop resolved), **#844** (part 11: `src/art/eventBanners.ts`, a drawn scene per id; painted ones go in `PAINTED_BANNERS`, a test holds the list to `public/assets/event_<id>.webp`), **#845** (part 9: choice cards, keys 1-9, the same pop-up for a situation's start and stages), **#848** (parts 10 and 12: `SituationWindow`, chips under the alert bar, effect chips in toasts, `EventDesk` as a queue, `src/engine/situationMap.ts`, wiring in `game.ts`). **Situations are live on develop.** A Sonnet review found nothing blocking; two findings fixed (speed keys ran the game behind a pop-up; a redraw could lose a click). Develop CI on the last merge not yet seen: check it first. Issues #820, #842, #843, #846, #847 closed.
   Left: part 13 (`SaveParts.situations` required), part 14 (Verification's tests), the Notifications screen's line to the window, the last five results in the save (session only now), `freeApproach` ignoring `minAge`. Low: a lingering `lineSlow` can outlive its end by up to one game hour.
@@ -179,8 +180,9 @@ requests).
 
   **Published 2026-12-12:** `pages/822.html` https://claude.ai/artifact/Ao77N6Dpe1yMzrnP6eZupG · `pages/823.html` https://claude.ai/artifact/LmaNaDmKutXG71MK6sihJc · `pages/845.html` (#844, #845) https://claude.ai/artifact/H6dic4kq4keNrDwNhnz3aU · `pages/848.html` https://claude.ai/artifact/8HMKW1MFsYMMnzewe2wzce. Publish with `publish_files` from the scratchpad, the whole page wrapped.
 
-- Pages waiting to be published: `pages/857.html` (#860); put its link in #860's first line.
-- **Render checks:** #860 (Notifications screen: Situations row opens the window, also with nothing running), #853 (hill terraces, the author's session), #854 (Narrow Depot pictures, the author's session).
+- Pages waiting to be published: `pages/857.html` (#860), `pages/853.html` (#853), `pages/862.html` (#862), `pages/865.html` (#866, merged); put each link in its pull request's first line.
+- **Dependabot #755-#759 now target `develop`** (they targeted `main` before): each changes `package-lock.json`, so each needs `gate:approved` from the local run (ordinary dependency bumps; vite 7.3.8, vitest mocker 5.1.2, cross-spawn, brace-expansion, source-map-js). `scope` is red on them until then.
+- **Render checks:** #862 (thinner Narrow/Branch bed, green), #864 (Maglev depot and Hyperloop look; stacked on #854, base `art/852-narrow-depot-picture`), #860 (Notifications screen: Situations row opens the window, also with nothing running), #853 (hill terraces, the author's session), #854 (Narrow Depot pictures, the author's session).
 - **#559's measurement:** run the S3 scene (`tools/perf/`) on the GPU and post max/p99
   `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
 - Scratch of the local run lives in `G:\DEV\wt\supervisor-render` (driver, scripts in `s\`,
@@ -241,6 +243,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-13: the situation window's "last results" list now survives a save and load (#866); no save version change, nothing new on screen. Page `pages/865.html`.
 - (Everything up to the 12-12 local run was in the 12-12 summary: situations live #848, the card pop-up #845, banners #844, #823, saves v32 and v33.)
 - 2026-12-12: situations parts 2, 4, 5, 6, 8 merged: trains can be slowed on a situation's tiles, the flood and the snowdrift (with its chain to the flood) as data, notices carry icon tokens, all situation texts in English and Hungarian, the icon set and effect colours. Nothing is wired, so nothing on screen yet. **Save v33** (#837): situations travel with the save (old saves start with none). Page `pages/822.html` covers the design.
 - 2026-12-11 evening: situations parts 1 and 3 merged (#827, #826): the system, the depot strike as data, a weather hold; nothing fires yet; the content editor shows a Situations tab. No save change.
@@ -280,7 +283,7 @@ requests).
 
 ## Unfinished themes
 
-- Events and situations: live (#817, #848). Situations left: part 13, part 14, the Notifications line, saved results (see In progress).
+- Events and situations: live (#817, #848); parts 13, 14 and saved results merged. Left: the Notifications line (#860, waits on a render), the low lineSlow linger.
 - Tunnels: step 1 and step 2a merged, the glass per floor (#766) and trains per floor (#773) included (2026-12-08). 2b spike merged (#794): parked behind a direction question. Next: ores and mines.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
