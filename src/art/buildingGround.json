@@ -502,7 +502,7 @@
         }
       ]
     },
-    "structures/depot_narrow_1": {
+    "structures/depot_maglev_1": {
       "source": "generated",
       "rot": 0,
       "footprint": [
@@ -527,7 +527,7 @@
       },
       "doors": []
     },
-    "structures/depot_narrow_r0": {
+    "structures/depot_maglev_r0": {
       "source": "generated",
       "rot": 0,
       "footprint": [
@@ -552,7 +552,7 @@
       },
       "doors": []
     },
-    "structures/depot_narrow_r0_r2": {
+    "structures/depot_maglev_r0_r2": {
       "source": "generated",
       "rot": 2,
       "footprint": [
@@ -577,7 +577,7 @@
       },
       "doors": []
     },
-    "structures/depot_narrow_r1": {
+    "structures/depot_maglev_r1": {
       "source": "generated",
       "rot": 1,
       "footprint": [
@@ -602,7 +602,7 @@
       },
       "doors": []
     },
-    "structures/depot_narrow_r1_r3": {
+    "structures/depot_maglev_r1_r3": {
       "source": "generated",
       "rot": 3,
       "footprint": [
@@ -622,6 +622,131 @@
         "edge": [
           [37, -7],
           [-15.53, 19.26]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
+    "structures/depot_narrow_1": {
+      "source": "illustrated",
+      "rot": 0,
+      "footprint": [
+        [0, 0],
+        [1, 0]
+      ],
+      "foot": [
+        [-15.01, -25.55],
+        [47.19, 5.55],
+        [14.63, 21.83],
+        [-47.56, -9.27]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "S",
+        "edge": [
+          [-47.56, -9.27],
+          [14.63, 21.83]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
+    "structures/depot_narrow_r0": {
+      "source": "illustrated",
+      "rot": 0,
+      "footprint": [
+        [0, 0],
+        [1, 0]
+      ],
+      "foot": [
+        [-15.01, -25.55],
+        [47.19, 5.55],
+        [14.63, 21.83],
+        [-47.56, -9.27]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "S",
+        "edge": [
+          [-47.56, -9.27],
+          [14.63, 21.83]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
+    "structures/depot_narrow_r0_r2": {
+      "source": "illustrated",
+      "rot": 2,
+      "footprint": [
+        [0, 0],
+        [1, 0]
+      ],
+      "foot": [
+        [-14.74, -25.05],
+        [47.31, 5.97],
+        [14.86, 22.2],
+        [-47.19, -8.83]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "N",
+        "edge": [
+          [-14.74, -25.05],
+          [47.31, 5.97]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/depot_narrow_r1": {
+      "source": "illustrated",
+      "rot": 1,
+      "footprint": [
+        [0, 0],
+        [0, 1]
+      ],
+      "foot": [
+        [15.1, -25.3],
+        [47.6, -9.05],
+        [-14.39, 21.95],
+        [-46.9, 5.7]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "W",
+        "edge": [
+          [15.1, -25.3],
+          [-46.9, 5.7]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/depot_narrow_r1_r3": {
+      "source": "illustrated",
+      "rot": 3,
+      "footprint": [
+        [0, 0],
+        [0, 1]
+      ],
+      "foot": [
+        [14.43, -25.18],
+        [46.9, -8.95],
+        [-15.14, 22.07],
+        [-47.6, 5.84]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "E",
+        "edge": [
+          [46.9, -8.95],
+          [-15.14, 22.07]
         ],
         "visible": true
       },

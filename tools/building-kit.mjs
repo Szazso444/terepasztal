@@ -139,9 +139,10 @@ export function loadInventory(root = '.') {
     out.push({ ...f, lastAge: last, ages: last - f.firstAge + 1, order: out.length });
   };
   const footprint = (d) => (d.long ? 't1x2' : (d.size ?? 1) > 1 ? 't2x2' : 't1');
-  // a station that wears another's art (the Maglev Depot in the Narrow Depot's) is no family of
-  // its own: its pictures are the ones that family already has
-  const seen = new Set();
+  // a station that wears another's art is no family of its own: its pictures are the ones that
+  // family already has. The Maglev Depot got its own art name after this queue was settled, and
+  // stands as a drawn shed until it has a picture
+  const seen = new Set(['depot_maglev']);
   for (const d of data('stations.json').defs) {
     if (seen.has(d.art)) continue;
     seen.add(d.art);

@@ -483,5 +483,62 @@
    1,
    1
   ]
+ },
+ "depot_narrow-r0": {
+  "file": "depot_narrow-r0.png",
+  "ax": 191.25,
+  "ay": 268.37,
+  "frames": [
+   "structures/depot_narrow_r0",
+   "structures/depot_narrow_1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   1
+  ]
+ },
+ "depot_narrow-r1": {
+  "file": "depot_narrow-r1.png",
+  "ax": 189.59,
+  "ay": 267.79,
+  "frames": [
+   "structures/depot_narrow_r1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   1
+  ]
+ },
+ "depot_narrow-r2": {
+  "file": "depot_narrow-r2.png",
+  "ax": 189.75,
+  "ay": 232.96,
+  "frames": [
+   "structures/depot_narrow_r0_r2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   1
+  ]
+ },
+ "depot_narrow-r3": {
+  "file": "depot_narrow-r3.png",
+  "ax": 192.41,
+  "ay": 234.54,
+  "frames": [
+   "structures/depot_narrow_r1_r3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   1
+  ]
  }
 }

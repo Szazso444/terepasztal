@@ -236,7 +236,7 @@ export function classify(key, names, places) {
     base = name.slice(0, turn.index);
     rot = Number(turn[1]);
   }
-  const axis = /^(depot|depot_narrow)_r([01])(?:_lv\d+)?$/.exec(base);
+  const axis = /^(depot|depot_narrow|depot_maglev)_r([01])(?:_lv\d+)?$/.exec(base);
   const family = axis ? axis[1] : base.replace(/(_lv\d+|_s\d+|_\d+)$/, '');
   if (axis && !rot) rot = Number(axis[2]);
   const defs = places.filter((p) => p.family === family);

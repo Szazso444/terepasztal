@@ -328,7 +328,7 @@
         "wire",
         "food"
       ],
-      "art": "depot_narrow",
+      "art": "depot_maglev",
       "long": true,
       "gauge": "maglev",
       "pool": true,
