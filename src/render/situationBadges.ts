@@ -64,6 +64,8 @@ function iconSprite(svg: string): Container {
  */
 export class SituationBadges {
   private badges = new Map<number, Container>();
+  /** called with the uid of the situation whose badge was tapped; badges work without it */
+  onPick?: (uid: number) => void;
   constructor(
     private readonly layer: Container,
     private readonly surface: (x: number, y: number) => { x: number; y: number },
@@ -89,6 +91,19 @@ export class SituationBadges {
       this.layer.addChild(badge);
       this.badges.set(p.uid, badge);
     }
+  }
+  /** The uid of the badge under a point of the layer (world pixels), the last drawn, else null. */
+  at(x: number, y: number): number | null {
+    let hit: number | null = null;
+    for (const [uid, b] of this.badges) if (Math.hypot(x - b.x, y - b.y) <= RADIUS + 2) hit = uid;
+    return hit;
+  }
+  /** A tap at a point of the layer: true when it hit a badge, which is then handed to `onPick`. */
+  tap(x: number, y: number): boolean {
+    const uid = this.at(x, y);
+    if (uid === null) return false;
+    this.onPick?.(uid);
+    return true;
   }
   get count() {
     return this.badges.size;
