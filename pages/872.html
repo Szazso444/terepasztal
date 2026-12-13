@@ -1,0 +1,56 @@
+<title>Kattintható helyzetjelvény</title>
+<meta name="claude:search" content="A Hungarian note: a click on a situation's round badge on the train game map opens the Situations window.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column like a dispatcher's day sheet; questions first, then what moved. */
+:root {
+  --bg: #f6f7f4; --panel: #ffffff; --fg: #1d2420; --muted: #5d6963; --line: #d9ded8;
+  --signal: #1f6f4a; --signal-soft: #e3f0e8; --ask: #a35a00; --ask-soft: #fbefdc;
+  --display: "Space Grotesk", "Segoe UI", sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141815; --panel: #1c221e; --fg: #e6ebe6; --muted: #9aa69f; --line: #2e3731;
+  --signal: #6fcf9a; --signal-soft: #1d3327; --ask: #f0b35c; --ask-soft: #3a2c14; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body);
+  padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+h1 { font: 600 1.9rem/1.15 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 1.15rem/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
+.stamp { font: 500 0.8rem var(--mono); color: var(--muted); letter-spacing: 0.02em; }
+.lead { margin: 0; color: var(--muted); }
+section { display: flex; flex-direction: column; }
+ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 6px; }
+p { margin: 0; }
+a { color: var(--signal); }
+.ask { background: var(--ask-soft); border-left: 3px solid var(--ask); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.ask + .ask { margin-top: 10px; }
+.ask .pick { color: var(--muted); font-size: 0.92rem; }
+.big { background: var(--panel); border: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.big + .big { margin-top: 10px; }
+.pr { font: 500 0.85rem var(--mono); white-space: nowrap; }
+.empty { color: var(--muted); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.shots img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.shots figcaption { font-size: 0.85rem; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
+</style>
+<main>
+<header><h1>Kattintható helyzetjelvény</h1><p class="stamp">PR #874 · 2026-12-13</p><p class="lead">A futó helyzet kerek jelvényére kattintva megnyílik a Helyzetek ablak.</p></header>
+<section><h2>Mi változik a játékosnak</h2><ul>
+<li>A jelvény fölött a kurzor kézzé válik.</li>
+<li>Egy bal kattintás megnyitja a Helyzetek ablakot. Ugyanez a kattintás nem épít sínt, és nem jelöl ki semmit alatta, akkor sem, ha épp egy építőeszköz van kézben.</li>
+<li>Panel alatt vagy az áttekintő térképen a jelvény nem kattintható.</li>
+</ul></section>
+<section><h2>Amit eldöntöttem</h2><ul>
+<li>Az ablak nyílik meg, de még nem görget a kattintott helyzetre. Az ablaknak ehhez nincs kész módja; három helyzetnél egyszerre nem nagy veszteség.</li>
+</ul></section>
+<section><h2>Még hátravan</h2><ul><li>Renderben megnézni a gépeden: a kattintás pontosan a korongra esik-e nagyításnál és görgetésnél is.</li></ul></section>
+<section><h2>Neked szóló kérdés</h2><div class="ask"><p>Görgessen az ablak a kattintott helyzetre?</p><p class="pick">Addig: nem, csak megnyílik.</p></div></section>
+</main>
