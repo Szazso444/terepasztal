@@ -113,6 +113,7 @@ import { insideAt, surfaceVersions, type TileRect } from './fx';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
 import { layerPortals, TunnelPortals } from './tunnelPortals';
+import { HyperTubes, tubeDir } from './hyperTube';
 
 export type BridgeStyle = 'textured' | 'kit' | 'procedural';
 /** One bridge tile as the game knows it, for the textured style (setTexturedBridges). */
@@ -348,6 +349,8 @@ export class WorldRenderer {
   /** The void ring's sprites by the strip block that stands on them (`ringKey`). */
   private ringBlocks = new Map<number, Sprite[]>();
   private trackSprites = new Map<number, Sprite>();
+  /** The Hyperloop Tube's pieces over its tiles, in the objects layer. */
+  readonly tubes = new HyperTubes(this.objects);
   /** The frame each track sprite shows (`setTrack`): a plain straight takes a level crossing. */
   private trackFrames = new Map<number, string>();
   /** The level-crossing decks by tile, and the meshes of those on a climbing straight. */
@@ -2208,6 +2211,7 @@ export class WorldRenderer {
     if (frame) this.trackFrames.set(i, frame);
     else this.trackFrames.delete(i);
     this.refreshSummit(x, y);
+    this.tubes.set(i, x, y, this.surfacePoint(x, y), tubeDir(frame));
     if (!frame) {
       if (s) {
         s.destroy();

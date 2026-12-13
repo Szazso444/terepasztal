@@ -301,7 +301,7 @@ it('requires an explicit calibration or declared estimate for every illustrated 
   // frame or the plain `depot_1` has no reference (`keep a wide station's axis frames`); and the
   // windmill's sails, no building but a part of one, drawn at the mill's scale (buildingLife.ts)
   for (const key of Object.keys(atlas.frames))
-    if (!/^structures\/(depot_(narrow_)?(r[01]|1$)|windmill_sails$)/.test(key))
+    if (!/^structures\/(depot_(narrow_|maglev_)?(r[01]|1$)|windmill_sails$)/.test(key))
       expect(hasScaleReference(key.replace(/_r[1-3]$/, '')), key).toBe(true);
 });
 
