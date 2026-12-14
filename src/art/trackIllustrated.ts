@@ -113,6 +113,8 @@ export const MAGLEV_BEAM: Beam = {
   capDepth: 0.06,
 };
 /** Does this line run on a beam over the ground (no bed, no sleepers, a taller frame)? */
+/** How high over the ground a train rides a beam, in tiles: the beam's top less the skirts' depth. */
+export const BEAM_RIDE = MAGLEV_BEAM.top - 0.13;
 export const onBeam = (cls: TrackClass) => !!STYLE[cls].beam;
 /** Screen px of one tile of height, in the game's 2:1 projection. */
 const UP = 39.19;
@@ -382,13 +384,59 @@ const CONCRETE = {
  * cap, a low ledge, the web, the wide flange and on it the running surface between two kerbs.
  * Only faces turned to the camera (which looks from +x, +y) are painted, lowest part first.
  */
+/** How far `q` is from the line through `pts`. */
+function distanceTo(pts: Vec2[], q: Vec2) {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1],
+      b = pts[i],
+      dx = b.x - a.x,
+      dy = b.y - a.y,
+      t = Math.max(
+        0,
+        Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1)),
+      );
+    best = Math.min(best, Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t));
+  }
+  return best;
+}
+
+/**
+ * The beams of one frame, part by part over all of them: posts, sides, tops, kerbs. Where two
+ * beams meet (a crossing, a switch) they are one slab: no side and no kerb runs inside the other.
+ */
 function drawBeam(
+  c: CanvasRenderingContext2D,
+  lines: { points: Vec2[]; normals: Vec2[] }[],
+  beam: Beam,
+  scale: number,
+) {
+  const parts = lines.map(({ points, normals }, i) =>
+    beamParts(
+      c,
+      points,
+      normals,
+      beam,
+      scale,
+      lines.filter((_, j) => j !== i).map((l) => l.points),
+    ),
+  );
+  for (const part of ['posts', 'lower', 'top', 'kerbs'] as const) for (const p of parts) p[part]();
+}
+
+function beamParts(
   c: CanvasRenderingContext2D,
   points: Vec2[],
   normals: Vec2[],
   beam: Beam,
   scale: number,
+  others: Vec2[][],
 ) {
+  /** Inside another beam of the frame, nearer than `lim` to its middle. */
+  const inside = (a: Vec2, b: Vec2, lim: number) => {
+    const q = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    return others.some((o) => distanceTo(o, q) < (lim - 0.01) * scale);
+  };
   const at = (p: Vec2, z: number) => {
     const q = project(p);
     return { x: q.x, y: q.y - z * UP * scale };
@@ -408,13 +456,13 @@ function drawBeam(
     zPost = zWeb - beam.ledge;
   // posts: one for about every tile of the line
   const length = pathLength(points),
-    posts = Math.max(1, Math.round(length)),
+    count = Math.max(1, Math.round(length)),
     marks: { p: Vec2; n: Vec2 }[] = [];
   let walked = 0,
     k = 0;
-  for (let i = 1; i < points.length && k < posts; i++) {
+  for (let i = 1; i < points.length && k < count; i++) {
     const len = segLen(points, i),
-      want = ((k + 0.5) * length) / posts;
+      want = ((k + 0.5) * length) / count;
     if (walked + len >= want) {
       const t = (want - walked) / (len || 1),
         a = points[i - 1],
@@ -445,10 +493,12 @@ function drawBeam(
       );
     }
   };
-  for (const { p, n } of marks) {
-    block(p, n, beam.post, beam.post, 0, zPost);
-    block(p, n, beam.cap, beam.post, zPost - beam.capDepth, zPost);
-  }
+  const posts = () => {
+    for (const { p, n } of marks) {
+      block(p, n, beam.post, beam.post, 0, zPost);
+      block(p, n, beam.cap, beam.post, zPost - beam.capDepth, zPost);
+    }
+  };
   /** The seen side of a strip `half` wide from z0 to z1 along the whole line. */
   const sides = (half: number, z0: number, z1: number, dark: string, light: string) => {
     for (const side of [-1, 1])
@@ -457,42 +507,70 @@ function drawBeam(
         if (o.x + o.y <= 0) continue;
         const a = offset(points[i - 1], normals[i - 1], side * half * scale),
           b = offset(points[i], normals[i], side * half * scale);
+        if (inside(a, b, beam.half)) continue;
         fill([at(a, z0), at(b, z0), at(b, z1), at(a, z1)], between(dark, light, faceLight(o)));
       }
   };
-  sides(beam.ledgeHalf, zPost, zWeb, CONCRETE.webShade, CONCRETE.ledgeLit);
-  sides(beam.webHalf, zWeb, zFlange, CONCRETE.webShade, CONCRETE.webLit);
-  sides(beam.half, zFlange, beam.top, CONCRETE.shade, CONCRETE.lit);
+  const lower = () => {
+    sides(beam.ledgeHalf, zPost, zWeb, CONCRETE.webShade, CONCRETE.ledgeLit);
+    sides(beam.webHalf, zWeb, zFlange, CONCRETE.webShade, CONCRETE.webLit);
+    sides(beam.half, zFlange, beam.top, CONCRETE.shade, CONCRETE.lit);
+  };
   const edge = (d: number, z: number) =>
     points.map((p, i) => at(offset(p, normals[i], d * scale), z));
   const strip = (d0: number, d1: number, z: number, color: string) =>
     fill([...edge(d0, z), ...edge(d1, z).reverse()], color);
-  strip(-beam.half, beam.half, beam.top, CONCRETE.top);
+  const top = () => strip(-beam.half, beam.half, beam.top, CONCRETE.top);
   // the two kerbs: their inner faces, then their tops, a little over the running surface
   const zKerb = beam.top + beam.kerbUp,
     inner = beam.half - beam.kerb;
-  for (const side of [-1, 1]) {
-    for (let i = 1; i < points.length; i++) {
-      // a kerb's inner face looks across the line, toward the other kerb
-      const o = { x: -normals[i].x * side, y: -normals[i].y * side };
-      if (o.x + o.y <= 0) continue;
-      const a = offset(points[i - 1], normals[i - 1], side * inner * scale),
-        b = offset(points[i], normals[i], side * inner * scale);
-      fill([at(a, beam.top), at(b, beam.top), at(b, zKerb), at(a, zKerb)], CONCRETE.groove);
+  const kerbs = () => {
+    for (const side of [-1, 1]) {
+      const along = (d: number) => points.map((p, i) => offset(p, normals[i], side * d * scale));
+      const out = along(beam.half),
+        inn = along(inner),
+        step = along(inner - beam.kerb);
+      for (let i = 1; i < points.length; i++) {
+        if (inside(out[i - 1], out[i], inner)) continue;
+        // a kerb's inner face looks across the line, toward the other kerb
+        const o = { x: -normals[i].x * side, y: -normals[i].y * side };
+        if (o.x + o.y > 0)
+          fill(
+            [
+              at(inn[i - 1], beam.top),
+              at(inn[i], beam.top),
+              at(inn[i], zKerb),
+              at(inn[i - 1], zKerb),
+            ],
+            CONCRETE.groove,
+          );
+        if (o.x + o.y < 0)
+          fill(
+            [
+              at(out[i - 1], beam.top),
+              at(out[i], beam.top),
+              at(out[i], zKerb),
+              at(out[i - 1], zKerb),
+            ],
+            between(CONCRETE.shade, CONCRETE.lit, faceLight({ x: -o.x, y: -o.y })),
+          );
+        fill(
+          [at(inn[i - 1], zKerb), at(inn[i], zKerb), at(out[i], zKerb), at(out[i - 1], zKerb)],
+          CONCRETE.kerb,
+        );
+        // the step inside the kerb
+        c.beginPath();
+        const p0 = at(step[i - 1], beam.top),
+          p1 = at(step[i], beam.top);
+        c.moveTo(p0.x, p0.y);
+        c.lineTo(p1.x, p1.y);
+        c.strokeStyle = CONCRETE.groove;
+        c.lineWidth = 0.3 * Math.max(scale, 0.75);
+        c.stroke();
+      }
     }
-    sides(beam.half, beam.top, zKerb, CONCRETE.shade, CONCRETE.lit);
-    strip(side * inner, side * beam.half, zKerb, CONCRETE.kerb);
-  }
-  const stroke = (pts: P[], color: string, width: number) => {
-    c.beginPath();
-    pts.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
-    c.strokeStyle = color;
-    c.lineWidth = width * Math.max(scale, 0.75);
-    c.stroke();
   };
-  // the step inside each kerb, and the flange's lit upper edge
-  for (const side of [-1, 1])
-    stroke(edge(side * (inner - beam.kerb), beam.top), CONCRETE.groove, 0.3);
+  return { posts, lower, top, kerbs };
 }
 
 function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
@@ -653,10 +731,8 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
       for (const { width, dy } of RAIL_LINES) line(rail, st.railColors[width], widths[width], dy);
   }
   // a beam stands over everything on the ground
-  for (const { points, normals, cls } of all) {
-    const beam = STYLE[cls].beam;
-    if (beam) drawBeam(c, points, normals, beam, scale);
-  }
+  const standingLines = all.filter(({ cls }) => STYLE[cls].beam);
+  if (standingLines.length) drawBeam(c, standingLines, STYLE[standingLines[0].cls].beam!, scale);
   return image();
 }
 

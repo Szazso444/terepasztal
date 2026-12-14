@@ -24,6 +24,7 @@ import {
 } from './engine/saveMessages';
 import { worldToTileInt, tileToWorld, HALF_H as HALF_H_PX } from './engine/iso';
 import { ATLAS_GROUPS } from './art/index';
+import { BEAM_RIDE, onBeam } from './art/trackIllustrated';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
@@ -191,7 +192,7 @@ import { EventPopup } from './ui/eventPopup';
 import { choiceLabel, effectChips, eventTitle, situationTexts } from './ui/eventView';
 import { fullStoreTips, type Tip } from './ui/advisor';
 import { locoFrame, structureFrame } from './art/frames';
-import { DRAWN_FACINGS, mirrorFacing, vehicleSpec } from './sim/body';
+import { DRAWN_FACINGS, UP_TILE_PX, mirrorFacing, vehicleSpec } from './sim/body';
 import { Catenary, type SupplyKind } from './sim/catenary';
 import { biomeDef, biomeAt } from './sim/biomes';
 import { decorDef as decorDefOf } from './sim/build';
@@ -1559,9 +1560,12 @@ export class Game implements UiHost {
     this.world.overlay.addChild(this.powerLines.root);
     this.applySeason(true);
     this.applySettings();
-    this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) =>
-      this.world.railAt(x, y),
-    );
+    // a train on a beam line rides the beam's top, its skirts down the sides
+    this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) => {
+      const rail = this.world.railAt(x, y);
+      const cls = this.track.get(Math.round(x), Math.round(y))?.cls;
+      return cls && onBeam(cls) ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX } : rail;
+    });
     // vehicles still inside an engine shed are hidden until they roll out; a car under the ground
     // is the portals' to hide (`TunnelPortals.dress`), as only they know what shows at a mouth
     this.trainRenderer.hideAt = (x, y) => this.builder.stationAt(x, y)?.def.depot === true;

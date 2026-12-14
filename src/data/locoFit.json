@@ -2492,5 +2492,18 @@
         "up": 21.7
       }
     ]
+  },
+  "transrapid": {
+    "tiles": 3.0908,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {},
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": [
+      { "part": "body", "along": 1.42, "across": -0.09, "up": 9.5 },
+      { "part": "body", "along": 1.42, "across": 0.09, "up": 9.5 }
+    ]
   }
 }
