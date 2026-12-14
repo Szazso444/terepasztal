@@ -4,7 +4,14 @@ import { emptyMap, generateMap } from '../world/mapgen';
 import { Terrain, type GameMap } from '../world/tiles';
 import { SEEDS, forAll } from '../testing/property';
 import type { Rng } from '../engine/rng';
-import { buildRelief, levelReach, updateRelief, DEFAULT_RELIEF } from './terrainRelief';
+import {
+  buildRelief,
+  levelReach,
+  reliefTop,
+  updateRelief,
+  DEFAULT_RELIEF,
+  type TerrainRelief,
+} from './terrainRelief';
 
 const GROUND = [Terrain.Grass, Terrain.Hill, Terrain.Mountain, Terrain.Water, Terrain.Ice];
 
@@ -18,10 +25,21 @@ function edit(map: GameMap, rng: Rng, k: number) {
   if (rng.next() < 0.4) map.terrain[k] = GROUND[rng.int(0, GROUND.length - 1)];
 }
 
+/** Every interior cell's reliefTop, which reads the relief's cached terrace caps. */
+function cellTops(map: GameMap, relief: TerrainRelief) {
+  const tops: number[] = [];
+  for (let y = 0; y < map.h - 1; y++)
+    for (let x = 0; x < map.w - 1; x++) tops.push(reliefTop(map, relief, x, y, x, y));
+  return tops;
+}
+
 function sameRelief(map: GameMap, edits: Set<number>, before = buildRelief(map, new Set())) {
+  // Read the caps first, so the update has a cache to keep true rather than one to build afresh.
+  reliefTop(map, before, 1, 1, 1, 1);
   const ok = updateRelief(map, before, DEFAULT_RELIEF, edits);
   if (!ok) return 'rebuild';
   const full = buildRelief(map, new Set());
+  expect(cellTops(map, before)).toEqual(cellTops(map, full));
   expect(before.tiles).toEqual(full.tiles);
   expect(before.corners).toEqual(full.corners);
   expect(before.centres).toEqual(full.centres);

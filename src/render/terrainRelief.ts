@@ -303,8 +303,9 @@ function sourceReach(map: LandscapeMap) {
  * ice on the map where the relief has no glacier banks or the reverse, or edits so many that
  * their windows cost as much as a rebuild.
  *
- * Whatever caches by this relief's identity (`capCache`) is dropped here. A relief handed to the
- * paint workers was cloned by `postMessage`, so changing it afterwards cannot reach them.
+ * Whatever caches by this relief's identity (`capCache`) is updated here over the cells those
+ * tiles touch. A relief handed to the paint workers was cloned by `postMessage`, so changing it
+ * afterwards cannot reach them.
  */
 export function updateRelief(
   map: LandscapeMap,
@@ -427,7 +428,20 @@ export function updateRelief(
   for (let k = 0; k < w * h; k++) top = Math.max(top, centres[k]);
   if (relief.lift) top += GLACIER_BANK * style.step;
   relief.top = top + 1;
-  capCache.delete(relief);
+  const caps = capCache.get(relief);
+  if (caps) {
+    // A cell's cap reads its four tiles, so a changed tile reaches the cells up and left of it.
+    for (const [x0, y0, x1, y1] of boxes) refreshCaps(map, relief, caps, x0 - 1, y0 - 1, x1, y1);
+    // The glacier lift moved only beside an edit, by index, so across a row's end too.
+    if (relief.lift)
+      for (const e of edits)
+        for (const n of [e, e - 1, e + 1, e - w, e + w]) {
+          if (n < 0 || n >= w * h) continue;
+          const nx = n % w,
+            ny = (n - nx) / w;
+          refreshCaps(map, relief, caps, nx - 1, ny - 1, nx, ny);
+        }
+  }
   return true;
 }
 
@@ -729,6 +743,46 @@ function terraceCaps(map: LandscapeMap, relief: TerrainRelief) {
     }
   capCache.set(relief, caps);
   return caps;
+}
+
+/**
+ * The highest point of tile k for terraceCaps: its level, glacier lift and any rail bed on it,
+ * rounded to 32 bits at each step as terraceCaps' own plane stores it.
+ */
+function tileTop(relief: TerrainRelief, k: number) {
+  let top = Math.fround(relief.tiles![k] + (relief.lift?.[k] ?? 0));
+  const bed = relief.rails?.get(k);
+  if (bed)
+    for (const b of bed.cross ? [bed, bed.cross] : [bed])
+      for (const s of b.spans) top = Math.fround(Math.max(top, s.a, s.b));
+  return top;
+}
+
+/** Recomputes terraceCaps' cells (x0, y0)..(x1, y1), clipped to the cells it fills. */
+function refreshCaps(
+  map: LandscapeMap,
+  relief: TerrainRelief,
+  caps: Float32Array,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+) {
+  const { w, h } = map,
+    step = relief.style.step;
+  for (let y = Math.max(0, y0); y <= Math.min(h - 2, y1); y++)
+    for (let x = Math.max(0, x0); x <= Math.min(w - 2, x1); x++) {
+      const k = y * w + x;
+      caps[k] =
+        Math.max(
+          tileTop(relief, k),
+          tileTop(relief, k + 1),
+          tileTop(relief, k + w),
+          tileTop(relief, k + w + 1),
+        ) *
+          step +
+        1e-3;
+    }
 }
 
 /**
