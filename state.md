@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-14 (cloud run, 15:00 UTC).
+Last updated: 2026-12-14 (cloud run, 22:15 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-14 21:30 UTC
+none
 
 ## Links
 
@@ -63,7 +63,9 @@ cloud run, started 2026-12-14 21:30 UTC
 
 ## In progress
 
-- **Cloud run 12-14 midday (13:30 UTC):** no new comment on #707; develop green (`fe37e9d0`, #880's merge). **#882** (#881, Rendering: `buildRelief` with the terrace style skips the corner-slope pass `terraces()` overwrote; 480x480 108 -> 40 ms, 160x160 20 -> 7 ms in Node; property test holds corners/centres to `tileLevels` and fails on a broken copy; gate in the cloud: typecheck, lint, format, build, src/render+src/world 1749 tests; nothing on screen) **merged** (14:01 UTC, `0be37df`; #881 closed). **#884** (#883, Sonnet: overview map shows a marker per running situation, the field badge's drawing via `drawBadge`, counter-scaled; a click opens the Situations window; `scope:cross`, 3 lines in `game.ts`; **waits on a render**, page `pages/883.html`). **Merged #886** (#885 closed, Sonnet: `updateRelief` updates the terrace relief in place over the tiles a ground edit reaches, full rebuild otherwise; property test equal to a full build field by field; 480x480 26 -> 0.4 ms per edit; gate in the cloud: 1808 tests in src/render+src/world+ground). Develop CI on `0d132d6` (#886's merge) not yet seen: check it first. Left for the relief: `reliefTop`'s `terraceCaps` is still rebuilt whole on the next call after an edit (lazy, O(n)).
+- **Cloud run 12-14 evening (21:30 UTC):** no new comment on #707; develop green (`0d132d63`, #886's merge). Nothing open was mergeable from the cloud (#884 and #878 need a render; #877 and Dependabot need `gate:approved`). Built **#888** (#887, Rendering: `updateRelief` refreshes the cached `terraceCaps` over the touched cells instead of dropping them; property tests compare every cell's `reliefTop` with a full build and fail with the refresh left out; 480x480 edit + next `reliefTop` 3.6 -> 1.2 ms; gate in the cloud: typecheck, lint, build, src/render 1074 tests; nothing on screen) **merged** (`c9f1e1b`, #887 closed). Develop CI on that merge not yet seen: check it first.
+  **#878 changed in the author's session (12-14 19:23-19:48 UTC):** the Maglev Depot is now an open platform station on a 4 x 2 base (`trackRows`), `src/data/stations.json` changed (`scope:cross`), legs behind the beam fixed. His comment says the PR body and page still show the old state. Still not ours to merge without a render; the local run should render-check it and ask him in the summary whether it may merge.
+- **Cloud run 12-14 midday (13:30 UTC):** no new comment on #707; develop green (`fe37e9d0`, #880's merge). **#882** (#881, Rendering: `buildRelief` with the terrace style skips the corner-slope pass `terraces()` overwrote; 480x480 108 -> 40 ms, 160x160 20 -> 7 ms in Node; property test holds corners/centres to `tileLevels` and fails on a broken copy; gate in the cloud: typecheck, lint, format, build, src/render+src/world 1749 tests; nothing on screen) **merged** (14:01 UTC, `0be37df`; #881 closed). **#884** (#883, Sonnet: overview map shows a marker per running situation, the field badge's drawing via `drawBadge`, counter-scaled; a click opens the Situations window; `scope:cross`, 3 lines in `game.ts`; **waits on a render**, page `pages/883.html`). **Merged #886** (#885 closed, Sonnet: `updateRelief` updates the terrace relief in place over the tiles a ground edit reaches, full rebuild otherwise; property test equal to a full build field by field; 480x480 26 -> 0.4 ms per edit; gate in the cloud: 1808 tests in src/render+src/world+ground). Develop CI on `0d132d6` (#886's merge) not yet seen: check it first. Left for the relief: `terraceCaps` after an edit is #887/#888.
 - **Local run 12-14 (12:11 to 12:59 UTC):** no new comment on #707; develop green (`025bcfc7`). **Merged #874** (badge click, render-checked; #872 closed) and **#880** (#879, Rendering: after a ground edit or a chunk's first paint only the tiles in reach are placed again, `Landscape.takeChanged`; before and after pictures identical). Develop CI on #880's merge not yet seen: check it first.
   **#878 (Maglev beam, the author's live session) is NOT merged on purpose.** Beam, curves, switches, crossing, slopes and the moving train are good. The depot's gate is painted for the old 0.20 beam and the beam now stands at 0.56, so it runs into the wall beside the gate; the author said "az állomás sem jó", and that session's question (new model, gate about 1.1 tiles, four paintings, about $0.25) is unanswered. Do not paint and do not merge before he answers. The middle car `transrapid_car` still has placeholder art.
   **#559 measured on the GPU** (64 trains, 480x480, 3x): max `SimStep.run` 45.7 / 7.3 / 6.0 ms in three minutes; one slow tick inside `Train.tick`, cause open.
@@ -197,6 +199,7 @@ requests).
 
   **Published 2026-12-14:** `pages/872.html` (#874) https://claude.ai/artifact/S6NmiFT63szCatY6KcSCgy.
 
+- **#878** (Maglev beam + open platform depot, reworked in the author's session 12-14 evening): render-check the depot on its 4 x 2 base beside the beam; ask him in the summary whether it may merge.
 - **#884** (overview situation markers): render-check and publish `pages/883.html`; replace the first line of #884. Look at: a marker at the place at whole-map zoom and zoomed in, two at one place, a click opens the window and picks no train or station.
 - Otherwise no page and no render check waits (but see #878 under In progress).
 - **#559's slow tick:** record which train and which call the one 30-46 ms `Train.tick` belongs to (about one tick in 3600).
@@ -264,6 +267,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-14 evening cloud: #888, the relief keeps its terrace caps after a ground edit (3.6 -> 1.2 ms per edit at 480x480); nothing on screen.
 - 2026-12-14 cloud: a ground edit's relief update went from about 108 ms to under 1 ms at 480x480 in Node (#882, #886); nothing on screen changes. #884 (situations on the overview map) waits on a render.
 - (Everything up to the 12-14 local run was in the 12-14 summary: #873, #874, #876, #880.)
 - (Everything up to the 12-13 local run was in the 12-13 summary: #853, #862, #854, #864, #860, #869, #870, #866, #850, #858, #859.)
