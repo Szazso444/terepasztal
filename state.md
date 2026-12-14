@@ -1,6 +1,6 @@
 # Supervisor state
 
-Last updated: 2026-12-14 (local run, 12:59 UTC).
+Last updated: 2026-12-14 (cloud run, 13:30 UTC).
 
 ## Lock
 
@@ -63,6 +63,7 @@ cloud run, started 2026-12-14 13:30 UTC
 
 ## In progress
 
+- **Cloud run 12-14 midday (13:30 UTC):** no new comment on #707; develop green (`fe37e9d0`, #880's merge). **#882** (#881, Rendering: `buildRelief` with the terrace style skips the corner-slope pass `terraces()` overwrote; 480x480 108 -> 40 ms, 160x160 20 -> 7 ms in Node; property test holds corners/centres to `tileLevels` and fails on a broken copy; gate in the cloud: typecheck, lint, format, build, src/render+src/world 1749 tests; nothing on screen) **merged** (14:01 UTC, `0be37df`; #881 closed). **#884** (#883, Sonnet: overview map shows a marker per running situation, the field badge's drawing via `drawBadge`, counter-scaled; a click opens the Situations window; `scope:cross`, 3 lines in `game.ts`; **waits on a render**, page `pages/883.html`). Next for the relief: **#885** (rebuild only the tiles an edit reaches), a Sonnet agent on `rendering/885-relief-local`.
 - **Local run 12-14 (12:11 to 12:59 UTC):** no new comment on #707; develop green (`025bcfc7`). **Merged #874** (badge click, render-checked; #872 closed) and **#880** (#879, Rendering: after a ground edit or a chunk's first paint only the tiles in reach are placed again, `Landscape.takeChanged`; before and after pictures identical). Develop CI on #880's merge not yet seen: check it first.
   **#878 (Maglev beam, the author's live session) is NOT merged on purpose.** Beam, curves, switches, crossing, slopes and the moving train are good. The depot's gate is painted for the old 0.20 beam and the beam now stands at 0.56, so it runs into the wall beside the gate; the author said "az állomás sem jó", and that session's question (new model, gate about 1.1 tiles, four paintings, about $0.25) is unanswered. Do not paint and do not merge before he answers. The middle car `transrapid_car` still has placeholder art.
   **#559 measured on the GPU** (64 trains, 480x480, 3x): max `SimStep.run` 45.7 / 7.3 / 6.0 ms in three minutes; one slow tick inside `Train.tick`, cause open.
@@ -196,7 +197,8 @@ requests).
 
   **Published 2026-12-14:** `pages/872.html` (#874) https://claude.ai/artifact/S6NmiFT63szCatY6KcSCgy.
 
-- No page and no render check waits (but see #878 under In progress).
+- **#884** (overview situation markers): render-check and publish `pages/883.html`; replace the first line of #884. Look at: a marker at the place at whole-map zoom and zoomed in, two at one place, a click opens the window and picks no train or station.
+- Otherwise no page and no render check waits (but see #878 under In progress).
 - **#559's slow tick:** record which train and which call the one 30-46 ms `Train.tick` belongs to (about one tick in 3600).
 - Scratch of the local run lives in `G:\DEV\wt\supervisor-render` (driver, scripts in `s\`,
   pictures in `out\`, builds `dist-*`); builds may be deleted and rebuilt.
@@ -226,6 +228,7 @@ requests).
 
 ## Direction questions
 
+- (12-14 cloud) #884: a hand cursor over an overview marker too? Chosen: no (the field badge has one).
 - (12-13 cloud) #874: a badge click opens the Situations window; should it also scroll to that situation? Chosen: no, it only opens (the window has no focus by uid).
 - (12-13 local, asked in the summary) Is the badge enough at a situation's place, or also snow on the rail and water at the bridge (chosen: the badge only); should closing the Situations window return to Notifications (chosen: no, to the game); the Maglev Depot's look, its gate tight beside the wide guideway (chosen: keep).
 - (12-12 local, asked in the summary) How often situations come (chosen: the spec's numbers); the flat drawn banner style (chosen: keep, Codex may repaint one by one); the chips' place under the alert bar (chosen: centred); the local and cloud runs starting together (proposal: move the local run to the afternoon, or let it ignore a cloud lock).
@@ -261,6 +264,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-14 cloud: a ground edit's relief rebuild is about 2.7x faster (#882); nothing on screen changes.
 - (Everything up to the 12-14 local run was in the 12-14 summary: #873, #874, #876, #880.)
 - (Everything up to the 12-13 local run was in the 12-13 summary: #853, #862, #854, #864, #860, #869, #870, #866, #850, #858, #859.)
 - (Everything up to the 12-12 local run was in the 12-12 summary: situations live #848, the card pop-up #845, banners #844, #823, saves v32 and v33.)
@@ -350,8 +354,8 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
-- (12-14 local) `buildRelief` only round the edit: it runs for the whole map on each ground edit (30 ms at 480x480, 5 ms at 160x160). World/Rendering, nothing on screen. Good cloud work; prove it equal to the full build with a property test, as #880 does.
-- (12-13 local) The overview map shows where a situation runs. (Badge click: #874, merged.)
+- (12-14 local, step 1 merged as #882, step 2 is #885) `buildRelief` only round the edit: it runs for the whole map on each ground edit (30 ms at 480x480, 5 ms at 160x160). World/Rendering, nothing on screen. Good cloud work; prove it equal to the full build with a property test, as #880 does.
+- (12-13 local) The overview map shows where a situation runs: built as #884 (12-14 cloud).
 - (12-12 local) Snow on the rail and water at the bridge while a situation runs: waits on the author's answer; the badge (#869) is in.
 - (12-09 cloud) #792: the tunnels 2b spike (a report of every track tile key consumer and the cost of
   a floor in the key), so 2b can be decided. #793: the train panel's "No power" names the fix (Power
