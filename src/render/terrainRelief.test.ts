@@ -708,3 +708,39 @@ describe('tall ground', () => {
       }
   });
 });
+
+describe('terraces relief straight from the tile levels', () => {
+  // buildRelief skips the corner-slope pass for terraces (a ground edit's rebuild, #881); the
+  // relief must still be exactly what the tile levels give, whatever is built on the map.
+  it('every corner is its lowest touching tile and every centre its tile level', () => {
+    for (const seed of SEEDS.slice(0, 4)) {
+      const m = generateMap(seed, { w: 40, h: 36 });
+      const levels = tileLevels(m),
+        built = new Set<number>();
+      for (let k = 0; k < m.w * m.h; k += 3) built.add(k);
+      const r = buildRelief(m, new Set());
+      expect(r.tiles).toEqual(levels);
+      expect(buildRelief(m, built)).toEqual(r);
+      const stride = m.w + 1;
+      let bad = 0;
+      for (let y = 0; y <= m.h; y++)
+        for (let x = 0; x <= m.w; x++) {
+          let low = 255;
+          for (const [tx, ty] of [
+            [x - 1, y - 1],
+            [x, y - 1],
+            [x - 1, y],
+            [x, y],
+          ])
+            low = Math.min(
+              low,
+              tx < 0 || ty < 0 || tx >= m.w || ty >= m.h ? 0 : levels[ty * m.w + tx],
+            );
+          if (r.corners[y * stride + x] !== low) bad++;
+        }
+      for (let k = 0; k < m.w * m.h; k++)
+        if (r.centres[k] !== Math.fround(levels[k] * DEFAULT_RELIEF.step)) bad++;
+      expect(bad).toBe(0);
+    }
+  }, 20_000);
+});
