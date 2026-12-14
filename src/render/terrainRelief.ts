@@ -131,6 +131,9 @@ export function buildRelief(
     stride = w + 1,
     step = style.step;
   const corners = new Uint8Array(stride * (h + 1));
+  // Terraces set every corner and centre from the tile levels themselves, so the corner-slope
+  // pass below would be thrown away; skipping it is most of a rebuild's time after a ground edit.
+  if (style.shape === 'terraces') return terraces(map, style, corners, rails);
   // A corner touching a non-hill tile stays at zero, so ordinary ground is always level.
   for (let y = 0; y <= h; y++)
     for (let x = 0; x <= w; x++) {
@@ -220,7 +223,6 @@ export function buildRelief(
     }
   let top = 0;
   for (const c of corners) top = Math.max(top, c);
-  if (style.shape === 'terraces') return terraces(map, style, corners, rails);
   return { corners, centres, style, top: top * step + step };
 }
 
