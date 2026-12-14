@@ -90,7 +90,7 @@ describe('the footprints the author chose', () => {
       if (!wide.has(d.id)) expect(placeSpan(d), d.id).toEqual({ w: 1, h: 1 });
   });
 
-  it('passes the content check, and refuses spans that are not whole tiles of 1 to 3', () => {
+  it('passes the content check, and refuses spans that are not whole tiles of 1 to 4', () => {
     expect(validateContent(structuredClone(DEFAULT_CONTENT))).toEqual([]);
     const base = buildingDef('grinder');
     for (const span of [
@@ -100,11 +100,11 @@ describe('the footprints the author chose', () => {
       { w: 3, h: 2 },
     ])
       expect(spanProblems({ ...base, span }), JSON.stringify(span)).toEqual([]);
-    for (const span of [{ w: 4, h: 1 }, { w: 0, h: 1 }, { w: 1.5, h: 1 }, { w: 2 }, 'x', 2])
+    for (const span of [{ w: 5, h: 1 }, { w: 0, h: 1 }, { w: 1.5, h: 1 }, { w: 2 }, 'x', 2])
       expect(spanProblems({ ...base, span } as never), JSON.stringify(span)).not.toEqual([]);
     // the tables go through the same check
     const bad = structuredClone(DEFAULT_CONTENT);
-    bad.buildings.find((b) => b.id === 'grinder')!.span = { w: 4, h: 1 };
+    bad.buildings.find((b) => b.id === 'grinder')!.span = { w: 5, h: 1 };
     expect(validateContent(bad).join('\n')).toMatch(/grinder.*span/);
   });
 

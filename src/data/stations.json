@@ -308,7 +308,7 @@
     {
       "id": "maglev_depot",
       "name": "Maglev Depot",
-      "flavor": "Sealed hall at the end of a guideway. Builds and powers maglev sets, which run on nothing else.",
+      "flavor": "Open platform under a curved roof, on a guideway that runs through it. Builds and powers maglev sets, which run on nothing else.",
       "cost": {},
       "tier": 4,
       "produces": [],
@@ -329,7 +329,8 @@
         "food"
       ],
       "art": "depot_maglev",
-      "long": true,
+      "span": { "w": 4, "h": 2 },
+      "trackRows": [0],
       "gauge": "maglev",
       "pool": true,
       "depot": true,
@@ -339,7 +340,7 @@
       "doors": [
         {
           "kind": "street",
-          "tile": [0, 0],
+          "tile": [3, 1],
           "side": "S"
         }
       ]

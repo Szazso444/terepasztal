@@ -138,7 +138,13 @@ import {
 } from './sim/save';
 import { pruneUnknownContent, type PruneReport } from './sim/saveContent';
 import { ContractDispatcher } from './sim/contractDispatch';
-import { Station, resetStationIds, stationSpan, weeklyOutput } from './sim/stations';
+import {
+  Station,
+  depotTrackTiles,
+  resetStationIds,
+  stationSpan,
+  weeklyOutput,
+} from './sim/stations';
 import { ensureStartDepot, startDepotKind } from './sim/startDepot';
 import { TradeDesk } from './sim/trade';
 import { TownRegistry, TOWN_RADIUS, TOWN_COLORS, type Town } from './sim/towns';
@@ -1568,7 +1574,11 @@ export class Game implements UiHost {
     });
     // vehicles still inside an engine shed are hidden until they roll out; a car under the ground
     // is the portals' to hide (`TunnelPortals.dress`), as only they know what shows at a mouth
-    this.trainRenderer.hideAt = (x, y) => this.builder.stationAt(x, y)?.def.depot === true;
+    // a shed hides what stands in it; a platform station beside its line (`trackRows`) is open
+    this.trainRenderer.hideAt = (x, y) => {
+      const def = this.builder.stationAt(x, y)?.def;
+      return def?.depot === true && !def.trackRows;
+    };
     this.peopleRenderer = new PeopleRenderer(this.atlas, this.world.objects, (x, y) =>
       this.world.elevationOf(x, y),
     );
@@ -2307,7 +2317,32 @@ export class Game implements UiHost {
         if (terrainAt(this.map, f.x, f.y) === Terrain.Hill) this.world.setFlattened(f.x, f.y, true);
         this.world.removeProps(f.x, f.y);
       }
-      if (s.def.long) {
+      if (s.def.depot && s.def.trackRows) {
+        // a platform station on a line that runs through it: its picture sorts under the trains
+        // of its first track tile, and its near side and roof are drawn again over them
+        const { w, h } = stationSpan(s.def, s.rot);
+        const first = depotTrackTiles(s.def, s.x, s.y, s.rot).reduce((a, b) =>
+          b.x + b.y < a.x + a.y ? b : a,
+        );
+        const off = tileToWorld(s.x + (w - 1) / 2 - first.x, s.y + (h - 1) / 2 - first.y);
+        const art = `structures/${s.def.art}`;
+        this.world.setStructure(
+          id,
+          first.x,
+          first.y,
+          structureFrame(this.atlas, `${art}_r${s.rot % 2}`, s.rot),
+          8,
+          off.y,
+          off.x,
+        );
+        this.world.setStructureLine(id, depotTrackTiles(s.def, s.x, s.y, s.rot), first.x, first.y);
+        this.world.setStructureOver(
+          id,
+          s.x + w - 1,
+          s.y + h - 1,
+          structureFrame(this.atlas, `${art}_front_r${s.rot % 2}`, s.rot),
+        );
+      } else if (s.def.long) {
         // anchored between its two tiles, sorted with the one nearer the camera
         const front = s.rot % 2 === 0 ? { x: s.x + 1, y: s.y } : { x: s.x, y: s.y + 1 };
         const off = s.rot % 2 === 0 ? tileToWorld(-0.5, 0) : tileToWorld(0, -0.5);

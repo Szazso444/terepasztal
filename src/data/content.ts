@@ -272,11 +272,17 @@ export interface StationDef {
   /** 1×2 footprint along its axis (rotation 0: x, rotation 1: y) */
   long?: boolean;
   /**
-   * footprint in tiles at rotation 0, width along x and depth along y, whole tiles, 1 to 3 each
+   * footprint in tiles at rotation 0, width along x and depth along y, whole tiles, 1 to 4 each
    * (missing: `long`, then `size`; `placeSpan` in src/sim/doors.ts). A turn of an odd rotation
    * swaps them. Unlike `long` it makes no shed: its gates are every side of the footprint.
    */
   span?: { w: number; h: number };
+  /**
+   * a depot with a `span`: the rows of its footprint at rotation 0 (0 is the back row, lowest y)
+   * that a track runs through, one gate at each end of each; no track lies on its other rows
+   * (a platform beside the line). Missing: every row (a shed).
+   */
+  trackRows?: number[];
   /** depot of this gauge: builds and serves only trains of it (default regular) */
   gauge?: Gauge;
   /** trains refuel coal / wood / oil here */

@@ -189,6 +189,8 @@ function renderer() {
     behindDecks: new Set(),
     structures: new Map(),
     structureAnchors: new Map(),
+    structureOvers: new Map(),
+    structureLines: new Map(),
     windowLights: new Map(),
     groundFits: new Map(),
     buildingLife: { place: () => undefined, remove: () => undefined },

@@ -1239,6 +1239,7 @@ export class WorldRenderer {
   animate(dt: number) {
     this.strip.update(dt);
     this.followDug();
+    this.followLines();
     this.glass?.update(this.view);
     if (this.landscape.flush()) {
       this.refreshSummits();
@@ -2505,6 +2506,7 @@ export class WorldRenderer {
   }
 
   /** Place or update a tall structure sprite keyed by id in the depth-sorted object layer. */
+  private readonly structureOvers = new Map<string, Sprite>();
   setStructure(id: string, x: number, y: number, frame: string, layer = 20, dy = 0, dx = 0) {
     const f = this.atlas.get(frame);
     const marker = layer >= MARKER_LAYER;
@@ -2900,7 +2902,73 @@ export class WorldRenderer {
     this.windowLights.get(id)?.destroy();
     this.windowLights.delete(id);
   }
+  /**
+   * A second picture of a structure, drawn over the trains: what stands before or over a line
+   * that runs through it (a platform station's near side and roof). It takes the structure's
+   * place and size and sorts with the tile (x, y); null removes it.
+   */
+  setStructureOver(id: string, x: number, y: number, frame: string | null, layer = 60) {
+    const under = this.structures.get(id);
+    let s = this.structureOvers.get(id);
+    if (!under || !frame || !this.atlas.has(frame)) {
+      s?.destroy();
+      this.structureOvers.delete(id);
+      return;
+    }
+    if (!s) {
+      s = new Sprite();
+      s.cullable = true;
+      this.objects.addChild(s);
+      this.structureOvers.set(id, s);
+    }
+    const f = this.atlas.get(frame);
+    s.texture = f.texture;
+    s.anchor.set(f.anchorX, f.anchorY);
+    s.scale.copyFrom(under.scale);
+    s.position.copyFrom(under.position);
+    s.renderable = under.renderable;
+    s.zIndex = depthKey(x, y, layer);
+  }
+  /**
+   * The line through a structure, drawn again over it: track pictures lie under everything that
+   * stands, so a station that a line runs through would cover it. Each tile's track picture is
+   * copied into the objects, sorted with the tile (x, y) just over the structure and under every
+   * train; `followLines` keeps the copies as the track is (a new piece, wear, the season).
+   */
+  setStructureLine(id: string, tiles: readonly { x: number; y: number }[] | null, x = 0, y = 0) {
+    const old = this.structureLines.get(id);
+    if (old) for (const s of old.sprites) s.destroy();
+    this.structureLines.delete(id);
+    if (!tiles?.length) return;
+    const sprites = tiles.map(() => {
+      const s = new Sprite();
+      s.cullable = true;
+      s.zIndex = depthKey(x, y, 9);
+      this.objects.addChild(s);
+      return s;
+    });
+    this.structureLines.set(id, { tiles: tiles.map((t) => idx(this.map, t.x, t.y)), sprites });
+    this.followLines();
+  }
+  private readonly structureLines = new Map<string, { tiles: number[]; sprites: Sprite[] }>();
+  /** Called every frame: each copy of a track picture over a structure follows its tile's. */
+  private followLines() {
+    for (const { tiles, sprites } of this.structureLines.values())
+      for (let k = 0; k < tiles.length; k++) {
+        const from = this.trackSprites.get(tiles[k]),
+          s = sprites[k];
+        s.renderable = !!from && from.renderable;
+        if (!from) continue;
+        if (s.texture !== from.texture) s.texture = from.texture;
+        s.anchor.copyFrom(from.anchor);
+        s.position.copyFrom(from.position);
+        s.scale.copyFrom(from.scale);
+        s.tint = from.tint;
+      }
+  }
   removeStructure(id: string) {
+    this.setStructureOver(id, 0, 0, null);
+    this.setStructureLine(id, null);
     const anchor = this.structureAnchors.get(id);
     this.structureAnchors.delete(id);
     this.dropBuildingDressing(id);

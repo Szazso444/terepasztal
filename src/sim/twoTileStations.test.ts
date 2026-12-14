@@ -198,8 +198,8 @@ describe('the content check of a span', () => {
     ])
       expect(of(span), JSON.stringify(span)).toEqual([]);
     for (const span of [
-      { w: 4, h: 1 },
-      { w: 1, h: 4 },
+      { w: 5, h: 1 },
+      { w: 1, h: 5 },
       { w: 1.5, h: 1 },
       { w: 0, h: 1 },
       { w: -1, h: 2 },

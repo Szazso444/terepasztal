@@ -76,14 +76,18 @@ describe('a station turned', () => {
         expect(stationFootprint(def.id, 10, 7, back), label).toEqual(
           stationFootprint(def.id, 10, 7, rot),
         );
-        expect(stationGates(def.id, 10, 7, back), label).toEqual(stationGates(def.id, 10, 7, rot));
+        // a platform beside its line turns the line to its other side (platformDepot.test.ts)
+        if (!def.trackRows)
+          expect(stationGates(def.id, 10, 7, back), label).toEqual(
+            stationGates(def.id, 10, 7, rot),
+          );
         const a = new Station(def.id, 10, 7);
         const b = new Station(def.id, 10, 7);
         a.rot = rot;
         b.rot = back;
         expect([b.w, b.h, b.cx, b.cy], label).toEqual([a.w, a.h, a.cx, a.cy]);
         expect(b.footprint(), label).toEqual(a.footprint());
-        expect(b.gateTiles(), label).toEqual(a.gateTiles());
+        if (!def.trackRows) expect(b.gateTiles(), label).toEqual(a.gateTiles());
       }
   });
 
@@ -354,13 +358,13 @@ describe('for any corner and any whole turn', () => {
           const cover = stationFootprint(def.id, x, y, rot);
           const gates = stationGates(def.id, x, y, rot);
           expect(sorted(cover), `${label}: footprint`).toEqual(want.cover);
-          expect(sorted(gates), `${label}: gates`).toEqual(want.gates);
+          if (!def.trackRows) expect(sorted(gates), `${label}: gates`).toEqual(want.gates);
           // the same lists, in the same order, for every turn on the same axis
           for (const other of [rot + 2, rot - 2, rot + 4, quarter(rot) % 2]) {
             const at = `${label} against ${other}`;
             expect(stationSpan(def, other), at).toEqual(stationSpan(def, rot));
             expect(stationFootprint(def.id, x, y, other), at).toEqual(cover);
-            expect(stationGates(def.id, x, y, other), at).toEqual(gates);
+            if (!def.trackRows) expect(stationGates(def.id, x, y, other), at).toEqual(gates);
           }
         }
       },
@@ -594,8 +598,10 @@ describe('in any small world', () => {
           expect(sa.rot, 'the turn kept').toBe(quarter(t.rot));
           expect(sb.rot, 'the twin keeps its own turn').toBe(quarter(other));
           expect(sb.footprint()).toEqual(sa.footprint());
-          expect(sb.gateTiles()).toEqual(sa.gateTiles());
-          expect(b.builder.platformTiles(sb), 'served from').toEqual(a.builder.platformTiles(sa));
+          if (!sa.def.trackRows) {
+            expect(sb.gateTiles()).toEqual(sa.gateTiles());
+            expect(b.builder.platformTiles(sb), 'served from').toEqual(a.builder.platformTiles(sa));
+          }
           // the station holds the tiles the check looked at, and no others
           const held = new Set(sorted(stationFootprint(t.defId, t.x, t.y, t.rot)));
           for (let y = -2; y <= SIDE + 1; y++)

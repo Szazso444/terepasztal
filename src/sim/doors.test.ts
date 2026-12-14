@@ -365,7 +365,7 @@ describe('the content check of doors', () => {
     expect(spanProblems(span21)).toEqual([]);
     expect(spanProblems(span12)).toEqual([]);
     expect(spanProblems(base)).toEqual([]);
-    for (const span of [{ w: 4, h: 1 }, { w: 1, h: 4 }, { w: 0.5, h: 1 }, { w: 1 }, 'x'])
+    for (const span of [{ w: 5, h: 1 }, { w: 1, h: 5 }, { w: 0.5, h: 1 }, { w: 1 }, 'x'])
       expect(
         spanProblems({ ...base, span } as unknown as StationDef).join('; '),
         JSON.stringify(span),
@@ -691,8 +691,8 @@ describe('the footprint a door is checked against', () => {
         sp.h >= 1 &&
         Number.isInteger(sp.w) &&
         Number.isInteger(sp.h) &&
-        sp.w <= 3 &&
-        sp.h <= 3
+        sp.w <= 4 &&
+        sp.h <= 4
       )
         return odd ? { w: sp.h, h: sp.w } : { w: sp.w, h: sp.h };
       if (!isStation(def)) return { w: 1, h: 1 };
@@ -712,7 +712,7 @@ describe('the footprint a door is checked against', () => {
       { ...plain, id: 'span before long', span: { w: 1, h: 2 }, long: true },
       { ...plain, id: 'span before size', span: { w: 2, h: 1 }, size: 3 },
       // a span the content check refuses is not read: the footprint the def had
-      { ...plain, id: 'span too big', span: { w: 4, h: 1 }, size: 3 },
+      { ...plain, id: 'span too big', span: { w: 5, h: 1 }, size: 3 },
       { ...plain, id: 'span odd', span: { w: 1.5, h: 1 }, long: true },
     ];
     for (const def of defs) {
