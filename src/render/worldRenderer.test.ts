@@ -515,6 +515,7 @@ describe('a building fitted to the ground', () => {
         ready: true,
         root: { visible: false },
         isPainted: () => false,
+        takeChanged: () => null,
         setYards: () => {},
         repaint: () => {},
       },
@@ -1357,6 +1358,67 @@ describe('the harvest highlight in a whole world', () => {
       // a whole world per case: twelve seeds, some 240 frames, keep it well inside its limit
       { seeds: SEEDS.slice(0, 12), shrink: (moves) => shrinkArray(moves) },
     );
+  }, 30_000);
+});
+
+describe('what stands on ground that moved', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const KINDS = [Terrain.Grass, Terrain.Hill, Terrain.Mountain, Terrain.Rock];
+  const SIZE = 40;
+
+  // a whole world per case, twelve cases
+  it('is placed as a walk of the whole map would place it, wherever the edit', () => {
+    let moved = 0;
+    forAll(
+      (rng) => ({
+        terrain: Array.from({ length: 25 }, () => rng.pick(KINDS)),
+        edits: Array.from({ length: rng.int(1, 3) }, () => ({
+          x: rng.int(0, SIZE - 1),
+          y: rng.int(0, SIZE - 1),
+          to: rng.pick(KINDS),
+        })),
+      }),
+      ({ terrain, edits }) => {
+        // blocks of 8 x 8 tiles, so that high ground has room to rise
+        const map = emptyMap(1, SIZE, SIZE);
+        for (let i = 0; i < SIZE * SIZE; i++) {
+          map.terrain[i] = terrain[Math.floor(i / SIZE / 8) * 5 + Math.floor((i % SIZE) / 8)];
+          map.props.set(i, [{ kind: 'oak', variant: 0, ox: 0.4, oy: -0.4 }]);
+        }
+        const world = wholeWorld(map);
+        Object.assign(world, { landscape: working(map).landscape });
+        for (let y = 0; y < SIZE; y += 5)
+          for (let x = 0; x < SIZE; x++) world.setTrack(x, y, 'track/any');
+        world.animate(0);
+        const inner = world as unknown as {
+          trackSprites: Map<number, Sprite>;
+          propSprites: Map<number, Sprite[]>;
+          placeTrackSprite(s: Sprite, x: number, y: number): void;
+          followGround(tiles: null): void;
+        };
+        const places = () => [
+          ...[...inner.trackSprites.values()].map((s) => s.y),
+          ...[...inner.propSprites.values()].flat().map((s) => s.y),
+        ];
+        inner.followGround(null); // the world was built on another landscape
+        for (const { x, y, to } of edits) {
+          const before = places(),
+            placed = vi.spyOn(inner, 'placeTrackSprite');
+          map.terrain[y * SIZE + x] = to;
+          world.refreshGround(x, y);
+          world.animate(0);
+          // at most three of the eight rows, thirteen tiles of each
+          expect(placed.mock.calls.length).toBeLessThanOrEqual(3 * 13);
+          placed.mockRestore();
+          const near = places();
+          inner.followGround(null);
+          expect(near).toEqual(places());
+          if (near.some((v, i) => v !== before[i])) moved++;
+        }
+      },
+      { seeds: SEEDS.slice(0, 12) },
+    );
+    expect(moved).toBeGreaterThan(0);
   }, 30_000);
 });
 
