@@ -3222,13 +3222,13 @@ export class Game implements UiHost {
     this.halos.update(dt);
     this.workBars.sync([...this.builder.works(), ...this.houses.works()]);
     this.syncTrackWarnings();
-    this.situationBadges.sync(
-      this.situations.running.map((r) => ({
-        uid: r.uid,
-        ...r.place.focus,
-        icon: eventIcon(situationIcon(r.id)),
-      })),
-    );
+    const running = this.situations.running.map((r) => ({
+      uid: r.uid,
+      ...r.place.focus,
+      icon: eventIcon(situationIcon(r.id)),
+    }));
+    this.situationBadges.sync(running);
+    this.overview.situations = running;
     this.powerLines.update(dt);
     this.updateTrainMarks(dt);
     this.minimap.draw(this.minimapMarks());
@@ -3541,6 +3541,10 @@ export class Game implements UiHost {
     );
     for (const c of inp.clicks) {
       if (c.button !== 0) continue;
+      if (this.overview.situationAt(...this.overviewLocalTuple(c.x, c.y)) !== null) {
+        this.openSituations();
+        continue;
+      }
       const p = this.overview.pick(...this.overviewLocalTuple(c.x, c.y));
       if (this.recording) {
         if (p?.kind === 'station') {

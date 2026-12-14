@@ -4,6 +4,8 @@ import type { RegionState } from '../world/regions';
 import { PAL, css, hex } from '../art/palette';
 import { STR } from '../strings';
 import { biomeShade } from './biomeShade';
+import type { BadgeAt } from './situationBadges';
+import { SituationMarkers } from './situationMarkers';
 
 /** Same families as the CSS variables, so the overview reads like the rest of the UI. */
 const TITLE_FONT =
@@ -181,6 +183,12 @@ export class OverviewRenderer {
   /** the balance under each town's name, rebuilt only when what it shows changes */
   private townBadges = new Container();
   private badgeNodes = new Map<number, { node: Container; sig: string; w: number; h: number }>();
+  /** Running situations with a place; the game sets it, `refresh` shows a marker for each. */
+  situations: readonly BadgeAt[] = [];
+  private situationMarkers = new SituationMarkers((x, y) => ({
+    x: (x + 0.5) * OV_UNIT,
+    y: (y + 0.5) * OV_UNIT,
+  }));
   /** atlas for locomotive icons (optional; arrows without it) */
   atlas: { has(k: string): boolean; get(k: string): { texture: Texture } } | null = null;
   /** a good's short name, shown in place of an icon the atlas lacks; set by the game */
@@ -210,6 +218,7 @@ export class OverviewRenderer {
       this.markerG,
       this.townBadges,
       this.landmarkMarks,
+      this.situationMarkers.layer,
       this.regionLabels,
     );
     this.rebuildRegions();
@@ -280,6 +289,7 @@ export class OverviewRenderer {
   /** Redraw dynamic content. Cheap enough to run each frame while the overview is visible. */
   refresh() {
     const U = OV_UNIT;
+    this.situationMarkers.sync(this.situations, this.root.scale.x || 1);
     // highlighted path of the hovered train
     this.pathG.clear();
     this.highlight.forEach((leg, li) => {
@@ -687,6 +697,11 @@ export class OverviewRenderer {
   /** Overview-local point -> tile coords (fractional). */
   localToTile(lx: number, ly: number) {
     return { x: lx / OV_UNIT, y: ly / OV_UNIT };
+  }
+
+  /** The uid of the running situation whose marker is under an overview-local point, else null. */
+  situationAt(lx: number, ly: number): number | null {
+    return this.situationMarkers.hit(lx, ly);
   }
 
   /** Find the station or train under an overview-local point. */
