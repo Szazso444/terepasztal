@@ -916,7 +916,7 @@ export class WorldRenderer {
 
   /** Re-texture a ground tile (after flattening a hill, etc). */
   refreshGround(x: number, y: number) {
-    this.landscape.invalidate(x, y);
+    this.landscape.invalidate(x, y, 'ground');
     this.portals.touch(x, y);
     // the water painted there may have moved under a bridge: it is drawn again (animate)
     if (!this.bridgeWaterChanged && this.nearTexturedBridge(x, y)) this.bridgeWaterChanged = true;
