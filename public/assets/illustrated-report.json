@@ -1858,13 +1858,13 @@
     "structures": {
       "frames": 138,
       "uniqueImages": 57,
-      "width": 4020,
+      "width": 3998,
       "height": 2039,
       "capped": {
-        "texels": 9362433,
-        "haze": 223853,
-        "solid": 9120275,
-        "white": 66765,
+        "texels": 9360374,
+        "haze": 222810,
+        "solid": 9119253,
+        "white": 66768,
         "amber": 76473,
         "compressed": 5264
       }
