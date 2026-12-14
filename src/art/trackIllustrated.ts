@@ -77,35 +77,47 @@ interface LineStyle {
 export interface Beam {
   /** the running surface's height over the ground */
   top: number;
-  /** half the slab's width, and the slab's thickness */
+  /** half the flange's width, and its thickness */
   half: number;
-  slab: number;
-  /** half the web's width, and its depth under the slab */
+  flange: number;
+  /** half the web's width, and its depth under the flange */
   webHalf: number;
   web: number;
-  /** half a post's size across the line and along it */
-  postAcross: number;
-  postAlong: number;
+  /** half the low ledge's width under the web, and its depth */
+  ledgeHalf: number;
+  ledge: number;
+  /** each kerb's width, and how far it stands over the running surface */
+  kerb: number;
+  kerbUp: number;
+  /** half a post's side; half its cap across the line and the cap's depth */
+  post: number;
+  cap: number;
+  capDepth: number;
 }
 /**
  * The Maglev Guideway's beam. The Maglev Depot's model carries the same section through its gates
  * (renders/building-models/maglev_depot), so the two meet: change both together.
  */
 export const MAGLEV_BEAM: Beam = {
-  top: 0.2,
-  half: 0.21,
-  slab: 0.05,
-  webHalf: 0.1,
-  web: 0.07,
-  postAcross: 0.085,
-  postAlong: 0.06,
+  top: 0.56,
+  half: 0.27,
+  flange: 0.1,
+  webHalf: 0.14,
+  web: 0.2,
+  ledgeHalf: 0.18,
+  ledge: 0.05,
+  kerb: 0.06,
+  kerbUp: 0.04,
+  post: 0.1,
+  cap: 0.17,
+  capDepth: 0.06,
 };
 /** Does this line run on a beam over the ground (no bed, no sleepers, a taller frame)? */
 export const onBeam = (cls: TrackClass) => !!STYLE[cls].beam;
 /** Screen px of one tile of height, in the game's 2:1 projection. */
 const UP = 39.19;
 /** Room over a frame's tile for a beam that stands on it, in world px. */
-const BEAM_ROOM = 10;
+const BEAM_ROOM = 26;
 const RAIL_STEEL: LineStyle['railColors'] = ['#4c4940', '#827d70', '#d1c7ac'];
 const BRANCH: LineStyle = {
   rail: 0.16,
@@ -351,12 +363,24 @@ function between(a: string, b: string, t: number) {
 }
 /** How lit a standing face is whose outward normal is `o`: the light comes from the upper left. */
 const faceLight = (o: Vec2) => (1 + (o.y - o.x) * 0.7071) / 2;
-const CONCRETE = { top: '#d3d7d5', lit: '#b9bfbe', shade: '#8a9396', under: '#6f787c' };
+/** The guideway's concrete, as on the approved picture (renders/track-art/concept-863/w1-a1.png). */
+const CONCRETE = {
+  top: '#d6cfc5',
+  kerb: '#e6e0d6',
+  groove: '#9d978b',
+  lit: '#b3aca3',
+  shade: '#7f7c74',
+  webLit: '#8f8b82',
+  webShade: '#66635f',
+  ledgeLit: '#a29d8f',
+  postLit: '#c2bcb2',
+  postShade: '#8f8b84',
+};
 
 /**
- * A guideway beam standing over one line: posts a tile apart, the web, the slab's sides and its
- * top, with a guide strip along each edge and a joint over every post. Only faces turned to the
- * camera (which looks from +x, +y) are painted.
+ * A guideway beam standing over one line, as on the approved picture: square posts with a bracket
+ * cap, a low ledge, the web, the wide flange and on it the running surface between two kerbs.
+ * Only faces turned to the camera (which looks from +x, +y) are painted, lowest part first.
  */
 function drawBeam(
   c: CanvasRenderingContext2D,
@@ -369,7 +393,8 @@ function drawBeam(
     const q = project(p);
     return { x: q.x, y: q.y - z * UP * scale };
   };
-  const fill = (pts: { x: number; y: number }[], color: string) => {
+  type P = { x: number; y: number };
+  const fill = (pts: P[], color: string) => {
     c.beginPath();
     pts.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
     c.closePath();
@@ -378,8 +403,9 @@ function drawBeam(
     c.fill();
     c.stroke();
   };
-  const zSlab = beam.top - beam.slab,
-    zWeb = zSlab - beam.web;
+  const zFlange = beam.top - beam.flange,
+    zWeb = zFlange - beam.web,
+    zPost = zWeb - beam.ledge;
   // posts: one for about every tile of the line
   const length = pathLength(points),
     posts = Math.max(1, Math.round(length)),
@@ -398,10 +424,11 @@ function drawBeam(
     }
     walked += len;
   }
-  for (const { p, n } of marks) {
+  /** A block round `p`: half sizes across and along the line, from z0 up to z1, its seen faces. */
+  const block = (p: Vec2, n: Vec2, across: number, along: number, z0: number, z1: number) => {
     const t = { x: n.y, y: -n.x };
     const corner = (u: number, v: number) =>
-      offset(offset(p, n, u * beam.postAcross * scale), t, v * beam.postAlong * scale);
+      offset(offset(p, n, u * across * scale), t, v * along * scale);
     const faces: [Vec2, [number, number], [number, number]][] = [
       [n, [1, -1], [1, 1]],
       [{ x: -n.x, y: -n.y }, [-1, -1], [-1, 1]],
@@ -413,16 +440,17 @@ function drawBeam(
       const p0 = corner(...a),
         p1 = corner(...b);
       fill(
-        [at(p0, 0), at(p1, 0), at(p1, zWeb), at(p0, zWeb)],
-        between(CONCRETE.under, CONCRETE.lit, faceLight(o)),
+        [at(p0, z0), at(p1, z0), at(p1, z1), at(p0, z1)],
+        between(CONCRETE.postShade, CONCRETE.postLit, faceLight(o)),
       );
     }
+  };
+  for (const { p, n } of marks) {
+    block(p, n, beam.post, beam.post, 0, zPost);
+    block(p, n, beam.cap, beam.post, zPost - beam.capDepth, zPost);
   }
-  // the web under the slab, then the slab's sides
-  for (const [half, z0, z1, dark, light] of [
-    [beam.webHalf, zWeb, zSlab, CONCRETE.under, CONCRETE.shade],
-    [beam.half, zSlab, beam.top, CONCRETE.shade, CONCRETE.lit],
-  ] as const)
+  /** The seen side of a strip `half` wide from z0 to z1 along the whole line. */
+  const sides = (half: number, z0: number, z1: number, dark: string, light: string) => {
     for (const side of [-1, 1])
       for (let i = 1; i < points.length; i++) {
         const o = { x: normals[i].x * side, y: normals[i].y * side };
@@ -431,28 +459,40 @@ function drawBeam(
           b = offset(points[i], normals[i], side * half * scale);
         fill([at(a, z0), at(b, z0), at(b, z1), at(a, z1)], between(dark, light, faceLight(o)));
       }
-  const edge = (d: number) => points.map((p, i) => at(offset(p, normals[i], d * scale), beam.top));
-  fill([...edge(beam.half), ...edge(-beam.half).reverse()], CONCRETE.top);
-  const stroke = (pts: { x: number; y: number }[], color: string, width: number) => {
+  };
+  sides(beam.ledgeHalf, zPost, zWeb, CONCRETE.webShade, CONCRETE.ledgeLit);
+  sides(beam.webHalf, zWeb, zFlange, CONCRETE.webShade, CONCRETE.webLit);
+  sides(beam.half, zFlange, beam.top, CONCRETE.shade, CONCRETE.lit);
+  const edge = (d: number, z: number) =>
+    points.map((p, i) => at(offset(p, normals[i], d * scale), z));
+  const strip = (d0: number, d1: number, z: number, color: string) =>
+    fill([...edge(d0, z), ...edge(d1, z).reverse()], color);
+  strip(-beam.half, beam.half, beam.top, CONCRETE.top);
+  // the two kerbs: their inner faces, then their tops, a little over the running surface
+  const zKerb = beam.top + beam.kerbUp,
+    inner = beam.half - beam.kerb;
+  for (const side of [-1, 1]) {
+    for (let i = 1; i < points.length; i++) {
+      // a kerb's inner face looks across the line, toward the other kerb
+      const o = { x: -normals[i].x * side, y: -normals[i].y * side };
+      if (o.x + o.y <= 0) continue;
+      const a = offset(points[i - 1], normals[i - 1], side * inner * scale),
+        b = offset(points[i], normals[i], side * inner * scale);
+      fill([at(a, beam.top), at(b, beam.top), at(b, zKerb), at(a, zKerb)], CONCRETE.groove);
+    }
+    sides(beam.half, beam.top, zKerb, CONCRETE.shade, CONCRETE.lit);
+    strip(side * inner, side * beam.half, zKerb, CONCRETE.kerb);
+  }
+  const stroke = (pts: P[], color: string, width: number) => {
     c.beginPath();
     pts.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
     c.strokeStyle = color;
     c.lineWidth = width * Math.max(scale, 0.75);
     c.stroke();
   };
-  for (const { p, n } of marks)
-    stroke(
-      [
-        at(offset(p, n, -beam.half * scale), beam.top),
-        at(offset(p, n, beam.half * scale), beam.top),
-      ],
-      '#a7aeae',
-      0.3,
-    );
-  for (const d of [-1, 1]) {
-    stroke(edge(d * (beam.half - 0.012)), '#e6e9e6', 0.35);
-    stroke(edge(d * (beam.half - 0.055)), '#6fa9b4', 0.5);
-  }
+  // the step inside each kerb, and the flange's lit upper edge
+  for (const side of [-1, 1])
+    stroke(edge(side * (inner - beam.kerb), beam.top), CONCRETE.groove, 0.3);
 }
 
 function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
@@ -467,15 +507,22 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
   // a raised line leaves only a soft shadow under it
   for (const { points, normals, cls } of all) {
     if (!STYLE[cls].raised && !STYLE[cls].beam) continue;
-    for (const [half, alpha] of [
-      [0.2, 0.1],
-      [0.14, 0.12],
-    ]) {
+    // a beam's shadow falls a little to the lower right, away from the light
+    const fall = STYLE[cls].beam ? { x: 0.2 * scale, y: 0.03 * scale } : { x: 0, y: 0 };
+    for (const [half, alpha] of STYLE[cls].beam
+      ? [
+          [0.26, 0.1],
+          [0.2, 0.16],
+        ]
+      : [
+          [0.2, 0.1],
+          [0.14, 0.12],
+        ]) {
       c.globalAlpha = alpha;
       polygon(
         [
-          ...points.map((p, i) => offset(p, normals[i], half * scale)),
-          ...points.map((p, i) => offset(p, normals[i], -half * scale)).reverse(),
+          ...points.map((p, i) => offset(offset(p, normals[i], half * scale), fall, 1)),
+          ...points.map((p, i) => offset(offset(p, normals[i], -half * scale), fall, 1)).reverse(),
         ],
         '#1c2a16',
       );
@@ -957,13 +1004,19 @@ function drawLevelCrossing(cls: LevelCrossingClass, rotation: number, seed: numb
 /** A frame's anchor row: the tile's middle, however much room the frame has over the tile. */
 const anchorRow = (img: ImageData) => img.height - (H - OY) * R;
 
+/**
+ * `part` picks the frames: the lines on the ground, the lines on a beam (their frames are tall,
+ * and with the others they outgrow one texture), or every frame.
+ */
 export function generateIllustratedTrackAtlas(
   materials: TrackMaterials = NO_MATERIALS,
+  part: 'all' | 'ground' | 'beam' = 'all',
 ): AtlasImage {
   MATERIALS = materials;
   const ab = new AtlasBuilder();
   const put = (key: string, img: ImageData) => ab.add(key, img, OX * R, anchorRow(img));
-  for (const it of TRACK_ITEMS)
+  const wanted = (cls: TrackClass) => part === 'all' || onBeam(cls) === (part === 'beam');
+  for (const it of TRACK_ITEMS.filter((t) => wanted(t.cls)))
     for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
       const key = `track/${itemKey(it)}_${rotation}`;
       if (isUnitKind(it.kind, it.cls)) {
@@ -1008,6 +1061,7 @@ export function generateIllustratedTrackAtlas(
     }
   // the deck a road lays over straight track, anchored as the straight it lies on (#309)
   LEVEL_CROSSING_CLASSES.forEach((cls, i) => {
+    if (!wanted(cls)) return;
     for (let rotation = 0; rotation < rotationCount('straight'); rotation++)
       ab.add(
         levelCrossingFrame(cls, rotation),
@@ -1019,7 +1073,7 @@ export function generateIllustratedTrackAtlas(
   // the three-way switch of every line with curves (#317): a block `2n - 1` wide and `n` deep, so
   // its members and its icon follow the block's own width and depth. Added after every other
   // frame so nothing already drawn moves in the atlas.
-  for (const it of SWITCH3_ITEMS)
+  for (const it of SWITCH3_ITEMS.filter((t) => wanted(t.cls)))
     for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
       const key = `track/${itemKey(it)}_${rotation}`;
       const n = CLASS_N[it.cls];
