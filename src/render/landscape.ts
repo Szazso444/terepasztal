@@ -12,6 +12,7 @@ import { type LandscapeMap } from './landscapeModel';
 import type { Yard } from './buildingYard';
 import {
   buildRelief,
+  updateRelief,
   reliefHeight,
   reliefTop,
   reliefCorners,
@@ -215,6 +216,13 @@ export class Landscape {
   private allDirty = false;
   private invalid = false;
   private heightsDirty = false;
+  /**
+   * The tiles (index `y * w + x`) whose ground the edits since the relief was built changed, when
+   * ground edits are all there were; only these make `updateHeights` update the relief in place.
+   */
+  private groundEdits = new Set<number>();
+  /** Something other than a ground edit (a rail bed, an unknown tile) made the relief dirty. */
+  private rebuildAll = false;
   private statusChanged = false;
   private current: LandscapeStatus = { state: 'loading' };
   private watchers = new Set<(status: LandscapeStatus) => void>();
@@ -747,7 +755,14 @@ export class Landscape {
     for (const id of this.pending) if (!this.flying(id, 1)) return { id, scale: 1 };
     return null;
   }
-  invalidate(x: number, y: number) {
+  /**
+   * The ground changed at (x, y). `ground` says it was an edit of the tile's terrain or level
+   * planes alone, which the relief follows in place over the tiles it can reach (`updateRelief`);
+   * any other edit (a rail bed) rebuilds the relief in full.
+   */
+  invalidate(x: number, y: number, edit: 'ground' | 'any' = 'any') {
+    if (edit === 'ground') this.groundEdits.add(y * this.map.w + x);
+    else this.rebuildAll = true;
     this.reliefEdits++;
     // Off for good, nothing paints or queues; the relief the building rules read still follows
     // the terrain, rebuilt on the next question (`updateHeights`).
@@ -761,7 +776,11 @@ export class Landscape {
   }
   private updateHeights() {
     if (this.heightsDirty) {
-      this.relief = buildRelief(this.map, this.flat, undefined, this.rails);
+      const { relief } = this;
+      if (this.rebuildAll || !updateRelief(this.map, relief, relief.style, this.groundEdits))
+        this.relief = buildRelief(this.map, this.flat, undefined, this.rails);
+      this.groundEdits.clear();
+      this.rebuildAll = false;
       this.heightsDirty = false;
     }
   }
