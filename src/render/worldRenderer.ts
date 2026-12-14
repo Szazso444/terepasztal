@@ -302,6 +302,8 @@ function multiplyColour(a: number, b: number): number {
  */
 /** The frames of a line on a beam (`onBeam`): they stand over the ground. */
 const STANDING_TRACK = /_maglev(_|$)/;
+/** Where each prop and scatter picture stands, in tiles. */
+const PROP_BASE = new WeakMap<Sprite, { x: number; y: number }>();
 
 export class WorldRenderer {
   readonly root = new Container();
@@ -1067,8 +1069,6 @@ export class WorldRenderer {
    * but a deposit while a road does, and those that give way to paving (`clearedByPaving`) while
    * the tile is paved. The map's props stay as they are, so they show again when the paving goes.
    */
-  /** Where each prop and scatter picture stands, in tiles. */
-  private readonly propBase = new WeakMap<Sprite, { x: number; y: number }>();
   /**
    * A guideway beam stands over (x, y) or just in front of it: a thing there would show through
    * the beam, which is drawn with the lines, under everything that stands.
@@ -1115,7 +1115,7 @@ export class WorldRenderer {
         !this.underBeam(s);
   }
   private underBeam(s: Sprite) {
-    const at = this.propBase.get(s);
+    const at = PROP_BASE.get(s);
     return !!at && this.beamOver(at.x, at.y);
   }
 
@@ -1130,7 +1130,7 @@ export class WorldRenderer {
     const wp = tileToWorld(x + p.ox, y + p.oy);
     s.position.set(Math.round(wp.x), Math.round(wp.y + this.elevationOf(x + p.ox, y + p.oy)));
     s.zIndex = depthKey(x + p.ox, y + p.oy, 10);
-    this.propBase.set(s, { x: x + p.ox, y: y + p.oy });
+    PROP_BASE.set(s, { x: x + p.ox, y: y + p.oy });
     s.cullable = true;
     s.tint = this.propTint;
     this.objects.addChild(s);
