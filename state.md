@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-14 (cloud run, 13:30 UTC).
+Last updated: 2026-12-14 (cloud run, 15:00 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-14 13:30 UTC
+none
 
 ## Links
 
@@ -63,7 +63,7 @@ cloud run, started 2026-12-14 13:30 UTC
 
 ## In progress
 
-- **Cloud run 12-14 midday (13:30 UTC):** no new comment on #707; develop green (`fe37e9d0`, #880's merge). **#882** (#881, Rendering: `buildRelief` with the terrace style skips the corner-slope pass `terraces()` overwrote; 480x480 108 -> 40 ms, 160x160 20 -> 7 ms in Node; property test holds corners/centres to `tileLevels` and fails on a broken copy; gate in the cloud: typecheck, lint, format, build, src/render+src/world 1749 tests; nothing on screen) **merged** (14:01 UTC, `0be37df`; #881 closed). **#884** (#883, Sonnet: overview map shows a marker per running situation, the field badge's drawing via `drawBadge`, counter-scaled; a click opens the Situations window; `scope:cross`, 3 lines in `game.ts`; **waits on a render**, page `pages/883.html`). Next for the relief: **#885** (rebuild only the tiles an edit reaches), a Sonnet agent on `rendering/885-relief-local`.
+- **Cloud run 12-14 midday (13:30 UTC):** no new comment on #707; develop green (`fe37e9d0`, #880's merge). **#882** (#881, Rendering: `buildRelief` with the terrace style skips the corner-slope pass `terraces()` overwrote; 480x480 108 -> 40 ms, 160x160 20 -> 7 ms in Node; property test holds corners/centres to `tileLevels` and fails on a broken copy; gate in the cloud: typecheck, lint, format, build, src/render+src/world 1749 tests; nothing on screen) **merged** (14:01 UTC, `0be37df`; #881 closed). **#884** (#883, Sonnet: overview map shows a marker per running situation, the field badge's drawing via `drawBadge`, counter-scaled; a click opens the Situations window; `scope:cross`, 3 lines in `game.ts`; **waits on a render**, page `pages/883.html`). **Merged #886** (#885 closed, Sonnet: `updateRelief` updates the terrace relief in place over the tiles a ground edit reaches, full rebuild otherwise; property test equal to a full build field by field; 480x480 26 -> 0.4 ms per edit; gate in the cloud: 1808 tests in src/render+src/world+ground). Develop CI on `0d132d6` (#886's merge) not yet seen: check it first. Left for the relief: `reliefTop`'s `terraceCaps` is still rebuilt whole on the next call after an edit (lazy, O(n)).
 - **Local run 12-14 (12:11 to 12:59 UTC):** no new comment on #707; develop green (`025bcfc7`). **Merged #874** (badge click, render-checked; #872 closed) and **#880** (#879, Rendering: after a ground edit or a chunk's first paint only the tiles in reach are placed again, `Landscape.takeChanged`; before and after pictures identical). Develop CI on #880's merge not yet seen: check it first.
   **#878 (Maglev beam, the author's live session) is NOT merged on purpose.** Beam, curves, switches, crossing, slopes and the moving train are good. The depot's gate is painted for the old 0.20 beam and the beam now stands at 0.56, so it runs into the wall beside the gate; the author said "az állomás sem jó", and that session's question (new model, gate about 1.1 tiles, four paintings, about $0.25) is unanswered. Do not paint and do not merge before he answers. The middle car `transrapid_car` still has placeholder art.
   **#559 measured on the GPU** (64 trains, 480x480, 3x): max `SimStep.run` 45.7 / 7.3 / 6.0 ms in three minutes; one slow tick inside `Train.tick`, cause open.
@@ -264,7 +264,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
-- 2026-12-14 cloud: a ground edit's relief rebuild is about 2.7x faster (#882); nothing on screen changes.
+- 2026-12-14 cloud: a ground edit's relief update went from about 108 ms to under 1 ms at 480x480 in Node (#882, #886); nothing on screen changes. #884 (situations on the overview map) waits on a render.
 - (Everything up to the 12-14 local run was in the 12-14 summary: #873, #874, #876, #880.)
 - (Everything up to the 12-13 local run was in the 12-13 summary: #853, #862, #854, #864, #860, #869, #870, #866, #850, #858, #859.)
 - (Everything up to the 12-12 local run was in the 12-12 summary: situations live #848, the card pop-up #845, banners #844, #823, saves v32 and v33.)
