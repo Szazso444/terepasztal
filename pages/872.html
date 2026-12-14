@@ -42,7 +42,8 @@ a { color: var(--signal); }
 footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
 </style>
 <main>
-<header><h1>Kattintható helyzetjelvény</h1><p class="stamp">PR #874 · 2026-12-13</p><p class="lead">A futó helyzet kerek jelvényére kattintva megnyílik a Helyzetek ablak.</p></header>
+<header><h1>Kattintható helyzetjelvény</h1><p class="stamp">PR #874 · 2026-12-14</p><p class="lead">A futó helyzet kerek jelvényére kattintva megnyílik a Helyzetek ablak.</p></header>
+<section><div class="shots" style="grid-template-columns:1fr"><figure><img src="kep.jpg" alt="Kerek jelvény a pályaudvar fölött, mellette a megnyíló Helyzetek ablak"><figcaption>Balra a jelvény a pályaudvar fölött, jobbra az ablak, amelyet a kattintás megnyit.</figcaption></figure></div></section>
 <section><h2>Mi változik a játékosnak</h2><ul>
 <li>A jelvény fölött a kurzor kézzé válik.</li>
 <li>Egy bal kattintás megnyitja a Helyzetek ablakot. Ugyanez a kattintás nem épít sínt, és nem jelöl ki semmit alatta, akkor sem, ha épp egy építőeszköz van kézben.</li>
@@ -51,6 +52,6 @@ footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute
 <section><h2>Amit eldöntöttem</h2><ul>
 <li>Az ablak nyílik meg, de még nem görget a kattintott helyzetre. Az ablaknak ehhez nincs kész módja; három helyzetnél egyszerre nem nagy veszteség.</li>
 </ul></section>
-<section><h2>Még hátravan</h2><ul><li>Renderben megnézni a gépeden: a kattintás pontosan a korongra esik-e nagyításnál és görgetésnél is.</li></ul></section>
+<section><h2>Megnézve a játékban</h2><p>Három nagyításon és arrébb görgetve is a korongra esik a kattintás. Pályaeszközzel a kézben is az ablak nyílt meg, és nem épült sín.</p></section>
 <section><h2>Neked szóló kérdés</h2><div class="ask"><p>Görgessen az ablak a kattintott helyzetre?</p><p class="pick">Addig: nem, csak megnyílik.</p></div></section>
 </main>

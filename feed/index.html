@@ -44,85 +44,74 @@ footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute
 </style>
 <main>
   <header>
-    <span class="stamp">2026-12-13 15:37 UTC · helyi futás</span>
+    <span class="stamp">2026-12-14 12:59 UTC · helyi futás</span>
     <h1>Terepasztal napló</h1>
-    <p class="lead">Bekerültek a teraszos hegyek, a vékonyabb ágyazat és a két festett pályaudvar. A futó helyzetek helyét jelvény mutatja a térképen.</p>
+    <p class="lead">A helyzetek jelvénye kattintható lett, és a terep szerkesztése nem akasztja meg a játékot annyira. A Maglev betonpályája jó, a pályaudvarára a te döntésed kell.</p>
   </header>
 
   <section id="kerdesek">
     <h2>Iránykérdések</h2>
     <div class="ask">
-      <strong>Öt függőségfrissítés a jóváhagyásodra vár</strong>
-      <p class="pick">Csak a fejlesztői eszközöket érintik (vite, vitest, cross-spawn, brace-expansion, source-map-js), a tesztjeik zöldek. A <code>gate:approved</code> címke a tiéd, azt korábban sem engedte nekem a rendszer. Ha ráteszed, mergelem őket: <a href="https://github.com/Szazso444/terepasztal/pull/755">#755</a>, <a href="https://github.com/Szazso444/terepasztal/pull/756">#756</a>, <a href="https://github.com/Szazso444/terepasztal/pull/757">#757</a>, <a href="https://github.com/Szazso444/terepasztal/pull/758">#758</a>, <a href="https://github.com/Szazso444/terepasztal/pull/759">#759</a>.</p>
+      <strong>Megépüljön az új Maglev pályaudvar a magas gerendához? (<a href="https://github.com/Szazso444/terepasztal/pull/878">#878</a>)</strong>
+      <p class="pick">Új modell és négy festés kell hozzá, kb. 0,25 dollár. Addig: nem festek, és a PR nyitva marad, mert a gerenda most a kapu mellett fut a falba.</p>
+    </div>
+    <div class="ask">
+      <strong>Hat PR a jóváhagyásodra vár</strong>
+      <p class="pick">Ha ráteszed a <code>gate:approved</code> címkét, mergelem őket. <a href="https://github.com/Szazso444/terepasztal/pull/877">#877</a>: az AGENTS.md zenei bekezdésének javítása. <a href="https://github.com/Szazso444/terepasztal/pull/755">#755</a>, <a href="https://github.com/Szazso444/terepasztal/pull/756">#756</a>, <a href="https://github.com/Szazso444/terepasztal/pull/757">#757</a>, <a href="https://github.com/Szazso444/terepasztal/pull/758">#758</a>, <a href="https://github.com/Szazso444/terepasztal/pull/759">#759</a>: fejlesztői eszközök frissítései.</p>
+    </div>
+    <div class="ask">
+      <strong>A jelvényre kattintva görgessen az ablak az adott helyzetre? (<a href="https://claude.ai/artifact/S6NmiFT63szCatY6KcSCgy">oldal</a>)</strong>
+      <p class="pick">Addig: nem, csak megnyílik.</p>
     </div>
     <div class="ask">
       <strong>Elég a jelvény a helyzet helyén, vagy legyen hó a sínen és víz a hídnál? (<a href="https://claude.ai/artifact/JXQ8UvLdbQPZiuckkZR1tp">oldal</a>)</strong>
       <p class="pick">Addig: csak a jelvény.</p>
     </div>
     <div class="ask">
-      <strong>A Helyzetek ablak bezárása után térjen vissza az Értesítésekhez? (<a href="https://claude.ai/artifact/4FCvke9iZxJRNjVmWG9m7w">oldal</a>)</strong>
-      <p class="pick">Addig: nem, a játékhoz tér vissza.</p>
-    </div>
-    <div class="ask">
-      <strong>Jó így a Maglev pályaudvar? (<a href="https://claude.ai/artifact/SkyqSrkep7G273sa4ct92U">oldal</a>)</strong>
-      <p class="pick">Addig: ez marad. A pálya majdnem olyan széles, mint a csarnok, ezért a kapu szűknek látszik.</p>
-    </div>
-    <div class="ask">
-      <strong>A helyi és a felhős futás ütközése</strong>
-      <p class="pick">Ma nem ütköztek. Javaslat: a helyi futás ne álljon meg a felhő zárján. Addig: marad, ahogy van.</p>
-    </div>
-    <div class="ask">
       <strong>Korábbról nyitva</strong>
-      <p class="pick">A jelzett választás marad: a helyzetek gyakorisága a terv szerinti; az események rajzai laposak; az esemény ablakán nincs X; hóesés nincs, és bukáskor a vonal lassul, nem zárul le; Maglev áram nélkül nem indul el; az alagutak 2b részét nem kezdem el, amíg nem kéred.</p>
+      <p class="pick">A jelzett választás marad: a Helyzetek ablak bezárása a játékhoz visz vissza; a helyzetek gyakorisága a terv szerinti; az események rajzai laposak; az esemény ablakán nincs X; hóesés nincs, és bukáskor a vonal lassul, nem zárul le; Maglev áram nélkül nem indul el; az alagutak 2b részét nem kezdem el, amíg nem kéred.</p>
     </div>
   </section>
 
   <section id="nagyobb">
     <h2>Nagyobb fejlemények</h2>
     <div class="big">
-      <strong>Teraszos hegyek (<a href="https://github.com/Szazso444/terepasztal/pull/853">#853</a>, <a href="https://claude.ai/artifact/WLaiHW4Quof8YnP9RnYpHN">oldal</a>)</strong>
-      <p>A 12-én választott F3-as változat. A hegy minden szintje külön terasz, szelídebb rézsűkkel.</p>
-      <div class="shots" style="grid-template-columns:1fr"><figure><img src="hegy.jpg" alt="Lépcsőzetes hegy vízeséssel"><figcaption>A 4242-es pálya nagy hegye.</figcaption></figure></div>
+      <strong>Maglev a gerendán, még nincs a develop-on (<a href="https://github.com/Szazso444/terepasztal/pull/878">#878</a>)</strong>
+      <p>Nappal és éjjel is megnéztem: egyenes, ív, mindkét váltó, kereszteződés és lejtő rendben van, a Transrapid ívben is a gerendán marad. Két hiba látszik: a kapu a régi, alacsony gerendához készült, és a középső kocsi még csak sötét doboz.</p>
+      <div class="shots" style="grid-template-columns:1fr"><figure><img src="maglev.jpg" alt="Balra a Transrapid a betongerendán, jobbra a pályaudvar kapuja, amely mellett a gerenda a falnak fut"><figcaption>Balra a vonat a gerendán, jobbra a kapu hibája.</figcaption></figure></div>
     </div>
     <div class="big">
-      <strong>Festett pályaudvarok (<a href="https://github.com/Szazso444/terepasztal/pull/854">#854</a>, <a href="https://claude.ai/artifact/U9CSP8QNxvP7ZzyueTTUxZ">oldal</a>; <a href="https://github.com/Szazso444/terepasztal/pull/864">#864</a>, <a href="https://claude.ai/artifact/SkyqSrkep7G273sa4ct92U">oldal</a>)</strong>
-      <p>A Keskeny pályaudvar és a Maglev pályaudvar is festett képet kapott, mind a négy állásban. A Hyperloop csövének kinézete is kész, de ilyen pályát még nem lehet építeni.</p>
-      <div class="shots" style="grid-template-columns:1fr"><figure><img src="palyaudvarok.jpg" alt="Zöld keskeny pályaudvar és fehér Maglev csarnok, két-két állásban"><figcaption>Két-két állás, a kapuhoz futó pályával.</figcaption></figure></div>
+      <strong>Kattintható jelvény (<a href="https://github.com/Szazso444/terepasztal/pull/874">#874</a>, <a href="https://claude.ai/artifact/S6NmiFT63szCatY6KcSCgy">oldal</a>)</strong>
+      <p>A futó helyzet jelvényére kattintva megnyílik a Helyzetek ablak. Építés közben sem kerül alá sín.</p>
+      <div class="shots" style="grid-template-columns:1fr"><figure><img src="jelveny.jpg" alt="Jelvény a pályaudvar fölött és a megnyíló ablak"><figcaption>Balra a jelvény, jobbra az ablak.</figcaption></figure></div>
     </div>
     <div class="big">
-      <strong>Vékonyabb ágyazat (<a href="https://github.com/Szazso444/terepasztal/pull/862">#862</a>, <a href="https://claude.ai/artifact/Y6eP3zq83Ur7pG4bbCDhD7">oldal</a>)</strong>
-      <p>A keskeny nyomtáv és a mellékvonal barna sávja keskenyebb és halványabb.</p>
-      <div class="shots" style="grid-template-columns:1fr"><figure><img src="agyazat.jpg" alt="Különböző sínek vékonyabb ágyazattal"><figcaption>Ívek és váltók is.</figcaption></figure></div>
-    </div>
-    <div class="big">
-      <strong>A helyzetek helye a térképen (<a href="https://github.com/Szazso444/terepasztal/pull/869">#869</a>, <a href="https://claude.ai/artifact/JXQ8UvLdbQPZiuckkZR1tp">oldal</a>)</strong>
-      <p>Minden futó helyzet fölött kerek jelvény áll, ugyanazzal az ikonnal, mint a fenti jelzőn.</p>
-      <div class="shots" style="grid-template-columns:1fr"><figure><img src="jelveny.jpg" alt="Három jelvény a térképen"><figcaption>Árvíz, hótorlasz és sztrájk egyszerre.</figcaption></figure></div>
+      <strong>Kisebb akadás a terep változásakor (<a href="https://github.com/Szazso444/terepasztal/pull/880">#880</a>)</strong>
+      <p>Minden terepváltozás után a játék az egész térkép összes tárgyát újra a helyére tette. Most csak a közelieket. Ez a lépés az alap térképen 8 helyett 1 ezredmásodperc, a legnagyobb mért térképen 48 helyett 23. A látvány nem változott.</p>
     </div>
   </section>
 
   <section id="develop">
     <h2>A develop-ra került</h2>
     <ul>
-      <li><strong>Ma, a gépedről, képi ellenőrzés után:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/853">#853</a> teraszos hegyek, <a href="https://github.com/Szazso444/terepasztal/pull/862">#862</a> vékonyabb ágyazat, <a href="https://github.com/Szazso444/terepasztal/pull/854">#854</a> Keskeny pályaudvar, <a href="https://github.com/Szazso444/terepasztal/pull/864">#864</a> Maglev pályaudvar, <a href="https://github.com/Szazso444/terepasztal/pull/860">#860</a> a Helyzetek ablak az Értesítésekből is nyílik (<a href="https://claude.ai/artifact/4FCvke9iZxJRNjVmWG9m7w">oldal</a>), <a href="https://github.com/Szazso444/terepasztal/pull/869">#869</a> jelvény a helyzetek helyén, <a href="https://github.com/Szazso444/terepasztal/pull/870">#870</a> a kurzor melletti ár nem lóg ki a jobb szélen.</li>
-      <li><strong>Felhő, ma délben:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/866">#866</a> az utolsó öt helyzet eredménye megmarad a mentésben (<a href="https://claude.ai/artifact/VgQbm5G8TJzucWPejeiniJ">oldal</a>), <a href="https://github.com/Szazso444/terepasztal/pull/850">#850</a> az események leírása a dokumentumok közé.</li>
-      <li><strong>Felhő, tegnap este:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/858">#858</a> és <a href="https://github.com/Szazso444/terepasztal/pull/859">#859</a>, a helyzetek mentése és záró tesztjei.</li>
+      <li><strong>Ma, a gépedről:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/874">#874</a> kattintható jelvény, <a href="https://github.com/Szazso444/terepasztal/pull/880">#880</a> gyorsabb terepváltozás.</li>
+      <li><strong>Felhő, tegnap este:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/873">#873</a> a helyzet utáni lassítás pontosan a végén szűnik meg, <a href="https://github.com/Szazso444/terepasztal/pull/876">#876</a> a README a mostani játékot írja le.</li>
     </ul>
   </section>
 
   <section id="folyamatban">
     <h2>Folyamatban</h2>
     <ul>
-      <li>A Maglev szerelvényének és a Hyperloopnak a képei (<a href="https://github.com/Szazso444/terepasztal/issues/863">#863</a>).</li>
-      <li>A szimuláció sebességmérése (<a href="https://github.com/Szazso444/terepasztal/issues/559">#559</a>) ma is elmaradt: a gép használatban volt.</li>
+      <li>A szimuláció sebessége (<a href="https://github.com/Szazso444/terepasztal/issues/559">#559</a>): végre megmértem a gépeden, 64 vonattal. Három percből kettőben teljesül a cél, hogy egy lépés se tartson 8 ezredmásodpercnél tovább (7,3 és 6,0). Az elsőben egyetlen lépés 46 lett; az okát még nem tudom.</li>
+      <li>A Maglev középső kocsija, a Hyperloop kapszulája és pályaudvara (<a href="https://github.com/Szazso444/terepasztal/issues/863">#863</a>).</li>
     </ul>
   </section>
 
   <section id="otletek">
     <h2>Ötletek</h2>
     <ul>
-      <li>A jelvényre kattintva nyíljon a Helyzetek ablak.</li>
-      <li>Az áttekintő térképen is látszódjon, hol fut helyzet. Ott a jelzők most a „return to field view” felirat mellé szorulnak.</li>
+      <li>A domborzatot is csak a változás körül számolja újra a játék. Nagy térképen ez még 30 ezredmásodperc.</li>
+      <li>Az áttekintő térképen is látszódjon, hol fut helyzet.</li>
       <li>Hidak ugyanazon a húzott nyomvonalon, mint a sín.</li>
     </ul>
   </section>

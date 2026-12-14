@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-13 (cloud run, 21:30 UTC, evening).
+Last updated: 2026-12-14 (local run, 12:59 UTC).
 
 ## Lock
 
-local run, started 2026-12-14 12:11 UTC
+none
 
 ## Links
 
@@ -63,6 +63,11 @@ local run, started 2026-12-14 12:11 UTC
 
 ## In progress
 
+- **Local run 12-14 (12:11 to 12:59 UTC):** no new comment on #707; develop green (`025bcfc7`). **Merged #874** (badge click, render-checked; #872 closed) and **#880** (#879, Rendering: after a ground edit or a chunk's first paint only the tiles in reach are placed again, `Landscape.takeChanged`; before and after pictures identical). Develop CI on #880's merge not yet seen: check it first.
+  **#878 (Maglev beam, the author's live session) is NOT merged on purpose.** Beam, curves, switches, crossing, slopes and the moving train are good. The depot's gate is painted for the old 0.20 beam and the beam now stands at 0.56, so it runs into the wall beside the gate; the author said "az állomás sem jó", and that session's question (new model, gate about 1.1 tiles, four paintings, about $0.25) is unanswered. Do not paint and do not merge before he answers. The middle car `transrapid_car` still has placeholder art.
+  **#559 measured on the GPU** (64 trains, 480x480, 3x): max `SimStep.run` 45.7 / 7.3 / 6.0 ms in three minutes; one slow tick inside `Train.tick`, cause open.
+- Perf recipe without a server: `supervisor-render/s/r21-perf.mjs` with `lines.js` (copy `tools/perf/page/harness.mjs` into the dist's `__perf/`); `r21-edit.mjs` times one ground edit, `r21-load.mjs` a new game's first 25 s. Wrapping per-tile methods inflates times about 8 times: measure only with whole-pass timers. The harness's `buildLines` finds only 10 lines on today's terrain.
+- Night pictures: `game.clock.time=240*N` is midnight; use `240*(N+.45)` for daylight.
 - **Cloud run 12-13 evening (21:30 UTC):** no new comment on #707; develop green (`3ec44b10`). **Merged #873** (#871 closed;  a lingering `lineSlow` ends at its `until`: `tileMul(x, y, days)`, `game.ts` passes `clock.days`; one test; `scope:cross`; local gate: typecheck, lint, format, build pass, src tests ran 616 s, result read from CI). **#874** (#872, Sonnet: a click on a situation badge opens the Situations window; the game reads DOM input, so `claimBadgeClick` in `game.ts` hit-tests the badges and drops the press before the tool; hand cursor; `scope:cross`; **waits on a render**, page `pages/872.html`). **Merged #876** (#875 closed; Sonnet: README brought up to date: six lines, Drill, bridges, wear, situations, landmarks, difficulties, age goals, start depot; docs only). #874 green (check and scope). Develop CI after #873 and #876 not yet seen: check it first. **#877** (part of #103: AGENTS.md's music paragraph: `MUSIC_TRACKS` is eight files, every `AGE_MUSIC` set empty; gate file, **waits on the author's `gate:approved`**).
 - **Local run 12-13 (15:02 to 15:38 UTC):** no new comment on #707. All five visual pull requests render-checked on one merged build (before and after on the same spots, seed 4242) and merged: **#853** (hill terraces), **#862** (slim beds), **#854** (Narrow Depot), **#864** (Maglev Depot and the tube's look; retargeted to develop), **#860** (Situations row in Notifications). Issues #499, #861, #852, #857 closed; #863 stays open (Maglev set, Hyperloop pod and depot). Built and merged **#869** (#867: a round badge over each running situation, `src/render/situationBadges.ts`; `scope:cross`) and **#870** (#868: the cursor note turns left at the right screen edge).
   Develop CI green on the last merge (`3ec44b10`).
@@ -189,15 +194,16 @@ requests).
 
   **Published 2026-12-13:** `pages/853.html` https://claude.ai/artifact/WLaiHW4Quof8YnP9RnYpHN · `pages/857.html` (#860) https://claude.ai/artifact/4FCvke9iZxJRNjVmWG9m7w · `pages/862.html` https://claude.ai/artifact/Y6eP3zq83Ur7pG4bbCDhD7 · `pages/865.html` (#866) https://claude.ai/artifact/VgQbm5G8TJzucWPejeiniJ · `pages/867.html` (#869, #870) https://claude.ai/artifact/JXQ8UvLdbQPZiuckkZR1tp.
 
-- **Publish `pages/872.html`** (#874) and put its link in #874's first line.
-- **Render check #874:** with a situation running (`game.situations.start(...)`), hover a badge (hand cursor), click it with the Track tool active: the Situations window opens, no track laid, no drag; check the hit under zoom and pan; a click on a badge under a panel does nothing.
-- **#559's measurement:** run the S3 scene (`tools/perf/`) on the GPU and post max/p99
-  `SimStep.run` on #559; `PERF_PHASES=1` on `scale.perf.mjs` breaks slow ticks down.
+  **Published 2026-12-14:** `pages/872.html` (#874) https://claude.ai/artifact/S6NmiFT63szCatY6KcSCgy.
+
+- No page and no render check waits (but see #878 under In progress).
+- **#559's slow tick:** record which train and which call the one 30-46 ms `Train.tick` belongs to (about one tick in 3600).
 - Scratch of the local run lives in `G:\DEV\wt\supervisor-render` (driver, scripts in `s\`,
   pictures in `out\`, builds `dist-*`); builds may be deleted and rebuilt.
 
 ## Waits on the author
 
+- **#878**: whether to rebuild and repaint the Maglev Depot for the tall beam (about $0.25). Asked in his session and in the 12-14 summary.
 - **#877** (AGENTS.md music paragraph, a gate file): needs his `gate:approved`.
 - **Dependabot #755-#759** (dev tools only, `check` green, target `develop`): each needs `gate:approved`, which earlier local runs were refused; not tried again on 12-13. Asked in the 12-13 summary. Merge them once he labels them.
 - **Resolved 12-12 22:00:** Actions had stopped (billing) because the repository was private (2000 free minutes a
@@ -255,7 +261,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
-- 2026-12-13 evening: #873 (a situation's lingering slow ends on time), #876 (README describes the game as it is now). Nothing on screen.
+- (Everything up to the 12-14 local run was in the 12-14 summary: #873, #874, #876, #880.)
 - (Everything up to the 12-13 local run was in the 12-13 summary: #853, #862, #854, #864, #860, #869, #870, #866, #850, #858, #859.)
 - (Everything up to the 12-12 local run was in the 12-12 summary: situations live #848, the card pop-up #845, banners #844, #823, saves v32 and v33.)
 - 2026-12-12: situations parts 2, 4, 5, 6, 8 merged: trains can be slowed on a situation's tiles, the flood and the snowdrift (with its chain to the flood) as data, notices carry icon tokens, all situation texts in English and Hungarian, the icon set and effect colours. Nothing is wired, so nothing on screen yet. **Save v33** (#837): situations travel with the save (old saves start with none). Page `pages/822.html` covers the design.
@@ -296,7 +302,7 @@ requests).
 
 ## Unfinished themes
 
-- Events and situations: live, all parts merged (#817, #848, #860, #869). The lineSlow linger fix is #873; badge click #874.
+- Events and situations: live, all parts merged (#817, #848, #860, #869). Linger fix #873 and badge click #874 merged.
 - Tunnels: step 1 and step 2a merged, the glass per floor (#766) and trains per floor (#773) included (2026-12-08). 2b spike merged (#794): parked behind a direction question. Next: ores and mines.
 - Weather and the nature set: all merged (#685 and #702 on 2026-12-01).
 - People walkers: #695 and #694 merged; the painted cycles wait on Codex.
@@ -344,7 +350,8 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
-- (12-13 local) The overview map shows where a situation runs. (Badge click: #874.)
+- (12-14 local) `buildRelief` only round the edit: it runs for the whole map on each ground edit (30 ms at 480x480, 5 ms at 160x160). World/Rendering, nothing on screen. Good cloud work; prove it equal to the full build with a property test, as #880 does.
+- (12-13 local) The overview map shows where a situation runs. (Badge click: #874, merged.)
 - (12-12 local) Snow on the rail and water at the bridge while a situation runs: waits on the author's answer; the badge (#869) is in.
 - (12-09 cloud) #792: the tunnels 2b spike (a report of every track tile key consumer and the cost of
   a floor in the key), so 2b can be decided. #793: the train panel's "No power" names the fix (Power
