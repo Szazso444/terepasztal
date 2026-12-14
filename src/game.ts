@@ -1560,6 +1560,7 @@ export class Game implements UiHost {
     this.situationBadges = new SituationBadges(this.world.overlay, (x, y) =>
       this.world.surfacePoint(x, y),
     );
+    this.situationBadges.onPick = () => this.openSituations();
     this.powerLines = new PowerLines((n) => {
       const p = this.world.surfacePoint(n.x, n.y);
       if (n.plant) return { x: p.x - 12, y: p.y - 42 };
@@ -2866,6 +2867,21 @@ export class Game implements UiHost {
     }
     this.setHoverTrain(t);
   }
+  /**
+   * A situation's map badge takes the left press over it: the window opens, and the press is
+   * dropped before the train pick and the build tool read it. The hand shows while over one.
+   */
+  private claimBadgeClick(active: boolean) {
+    const inp = this.input;
+    const m = this.camera.screenToWorld(inp.mouseX, inp.mouseY);
+    const over = active && this.situationBadges.at(m.x, m.y) !== null;
+    this.app.canvas.style.cursor = over ? 'pointer' : '';
+    if (!over || !inp.buttonPressed.has(0)) return;
+    this.situationBadges.tap(m.x, m.y);
+    inp.buttonPressed.delete(0);
+    inp.buttons.delete(0);
+    inp.clicks = inp.clicks.filter((c) => c.button !== 0);
+  }
   private updateFieldTrains(active: boolean, dt: number) {
     if (this.fieldSelected && !this.fleet.byId(this.fieldSelected.id)) this.selectFieldTrain(null);
     const canPick = active && this.build.tool.kind === 'none';
@@ -3142,6 +3158,7 @@ export class Game implements UiHost {
       !this.input.overUi &&
       !this.screens.current &&
       !this.menuOpen;
+    this.claimBadgeClick(fieldActive);
     this.updateFieldTrains(fieldActive, dt);
     this.build.update(fieldActive);
     this.world.setGlassFloor(this.build.drillFloor);
