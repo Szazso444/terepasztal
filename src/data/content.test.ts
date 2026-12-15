@@ -409,7 +409,9 @@ describe('the maintenance rolling stock', () => {
   });
 
   it('has six faster machines of the later ages, light enough for the maintenance locomotive', () => {
-    const later = shipped.content.wagons.filter((w) => w.maintenance && w.tier !== 0);
+    const later = shipped.content.wagons.filter(
+      (w) => w.maintenance && w.tier !== 0 && w.gauge !== 'narrow',
+    );
     expect(later.map((w) => [w.id, w.tier, w.mendSpeed])).toEqual([
       ['mow_crane_car', 1, 1.5],
       ['ballast_hopper', 1, 2],
@@ -424,6 +426,19 @@ describe('the maintenance rolling stock', () => {
       expect([w.class, w.gauge, w.capacity], w.id).toEqual(['frigate', undefined, 0]);
       expect(w.weight, w.id).toBeLessThanOrEqual(engine.power);
     }
+  });
+
+  it('has three faster machines for the narrow gauge, and its little engine hauls all three', () => {
+    const narrow = shipped.content.wagons.filter(
+      (w) => w.maintenance && w.tier !== 0 && w.gauge === 'narrow',
+    );
+    expect(narrow.map((w) => [w.id, w.class, w.tier, w.mendSpeed, w.capacity])).toEqual([
+      ['narrow_tool_van', 'corvette', 1, 1.5, 0],
+      ['narrow_crane_flat', 'corvette', 1, 2, 0],
+      ['narrow_tamper', 'corvette', 2, 3, 0],
+    ]);
+    const engine = shipped.content.locomotives.find((l) => l.id === 'maint_loco_narrow')!;
+    expect(narrow.reduce((t, w) => t + w.weight, 0)).toBeLessThanOrEqual(engine.power);
   });
 
   it('has two yellow Diesel locomotives, none of them a starter', () => {

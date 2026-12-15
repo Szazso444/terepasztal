@@ -522,7 +522,7 @@
     },
     {
       "kind": "3D model",
-      "vehicles": ["narrow_box"],
+      "vehicles": ["narrow_box", "narrow_tool_van"],
       "title": "Talyllyn Railway Van No.6",
       "author": "Elizabeth's Railways and Vehicles",
       "url": "https://3dwarehouse.sketchup.com/model/109d65eb-7c9f-42e3-8037-f59847a47ad2",

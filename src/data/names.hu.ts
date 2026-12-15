@@ -239,6 +239,18 @@ export const HU_NAMES = {
       name: 'Aláverőgép',
       era: 'Megemeli a pályát, alátömi a követ, és megy tovább. Ennél gyorsabban semmi nem javít.',
     },
+    narrow_tool_van: {
+      name: 'Keskeny szerszámkocsi',
+      era: 'Kis sárga kocsi, tele emelővel, kulccsal és sínszeggel. A brigád esőben is szárazon utazik benne.',
+    },
+    narrow_crane_flat: {
+      name: 'Keskeny darus pőrekocsi',
+      era: 'Kézi daru deszkapadlón, mellette sín és talpfa, használatra készen.',
+    },
+    narrow_tamper: {
+      name: 'Keskeny aláverőgép',
+      era: 'Fülke, motor és két sor verőék. A keskeny nyomtávon ennél gyorsabb javító nincs.',
+    },
   },
   cargo: {
     water: { name: 'Víz' },
