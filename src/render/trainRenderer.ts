@@ -107,6 +107,8 @@ export class TrainRenderer {
   private cars = new Map<number, VehicleSprites[]>();
   /** Each train's couplings: one drawn link per joint between two rendered models, in joint order. */
   private links = new Map<number, Graphics[]>();
+  /** The screen points each coupling was last drawn from, so a still one is not drawn again. */
+  private linkDrawn = new WeakMap<Graphics, number[]>();
   /** train under the cursor (bright outline pulse) and the selected one (steady tint) */
   hoverId: number | null = null;
   selectedId: number | null = null;
@@ -783,7 +785,6 @@ export class TrainRenderer {
     }
     pairs.forEach(([A, B], j) => {
       const g = links[j];
-      g.clear();
       // the facing ends: the nearest pair of body ends between the two
       let best: {
         ax: number;
@@ -835,21 +836,38 @@ export class TrainRenderer {
         [x1, y1] = screen(inward(bx, by, b)),
         [hx0, hy0] = screen([ax, ay]),
         [hx1, hy1] = screen([bx, by]);
-      // the bar, a lighter top edge along it, and a heavier coupler head at each face
-      g.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: 1.3, color: 0x1d1b19, cap: 'round' });
-      g.moveTo(x0, y0 - 0.4)
-        .lineTo(x1, y1 - 0.4)
-        .stroke({ width: 0.5, color: 0x7a746c, cap: 'round' });
-      const head = (hx: number, hy: number, ox: number, oy: number) => {
-        const dx = ox - hx,
-          dy = oy - hy,
-          k = Math.min(1, HEAD_PX / (Math.hypot(dx, dy) || 1));
-        g.moveTo(hx, hy)
-          .lineTo(hx + dx * k, hy + dy * k)
-          .stroke({ width: 2.1, color: 0x24211e, cap: 'butt' });
-      };
-      head(hx0, hy0, hx1, hy1);
-      head(hx1, hy1, hx0, hy0);
+      // the shape depends on these eight numbers alone: a coupling that has not moved (a standing
+      // train) keeps what it drew, instead of building its Graphics again every frame
+      const last = this.linkDrawn.get(g);
+      if (
+        !last ||
+        last[0] !== x0 ||
+        last[1] !== y0 ||
+        last[2] !== x1 ||
+        last[3] !== y1 ||
+        last[4] !== hx0 ||
+        last[5] !== hy0 ||
+        last[6] !== hx1 ||
+        last[7] !== hy1
+      ) {
+        this.linkDrawn.set(g, [x0, y0, x1, y1, hx0, hy0, hx1, hy1]);
+        g.clear();
+        // the bar, a lighter top edge along it, and a heavier coupler head at each face
+        g.moveTo(x0, y0).lineTo(x1, y1).stroke(BAR);
+        g.moveTo(x0, y0 - 0.4)
+          .lineTo(x1, y1 - 0.4)
+          .stroke(BAR_EDGE);
+        const head = (hx: number, hy: number, ox: number, oy: number) => {
+          const dx = ox - hx,
+            dy = oy - hy,
+            k = Math.min(1, HEAD_PX / (Math.hypot(dx, dy) || 1));
+          g.moveTo(hx, hy)
+            .lineTo(hx + dx * k, hy + dy * k)
+            .stroke(HEAD);
+        };
+        head(hx0, hy0, hx1, hy1);
+        head(hx1, hy1, hx0, hy0);
+      }
       // under the night's colour where the layer has one (atmosphere.ts)
       setOwnTint(g, tint);
       g.visible = true;
@@ -873,6 +891,10 @@ const COUPLER_UNDER = 0.15;
 const COUPLER_REACH = 0.6;
 /** Length of the heavier coupler head at each body face, world pixels. */
 const HEAD_PX = 1.8;
+/** A coupling's strokes: the bar, the lighter top edge along it, the heavier head at each face. */
+const BAR = { width: 1.3, color: 0x1d1b19, cap: 'round' } as const;
+const BAR_EDGE = { width: 0.5, color: 0x7a746c, cap: 'round' } as const;
+const HEAD = { width: 2.1, color: 0x24211e, cap: 'butt' } as const;
 
 function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t;
