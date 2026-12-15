@@ -119,6 +119,16 @@ export interface VehicleSpec {
   maxLateralPlay: number;
 }
 
+/** The same vehicle standing the other way round in its consist (the tail car of a push-pull set). */
+export function turnedSpec(spec: VehicleSpec): VehicleSpec {
+  return {
+    ...spec,
+    segments: spec.segments
+      .map((s) => ({ ...s, mirror: !s.mirror, front: spec.L - s.front - s.L }))
+      .reverse(),
+  };
+}
+
 /** What a vehicle definition may say about its body. */
 export interface BodyFields {
   size?: VehicleSize;
