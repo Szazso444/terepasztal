@@ -2645,8 +2645,8 @@
     },
     "spriteFacings": 192,
     "truckOffsets": {},
-    "smoke": [],
-    "lamps": []
+    "smoke": [{ "part": "body", "along": 0.103, "up": 13.0 }],
+    "lamps": [{ "part": "body", "along": 0.191, "across": 0.0, "up": 10.1 }]
   },
   "maint_wagon_narrow": {
     "tiles": 0.3198,
@@ -2677,8 +2677,12 @@
     },
     "spriteFacings": 192,
     "truckOffsets": {},
-    "smoke": [],
-    "lamps": []
+    "smoke": [{ "part": "body", "along": 0.298, "up": 18.2 }],
+    "lamps": [
+      { "part": "body", "along": 0.428, "across": 0.0, "up": 17.1 },
+      { "part": "body", "along": 0.428, "across": 0.088, "up": 9.9 },
+      { "part": "body", "along": 0.428, "across": -0.091, "up": 9.9 }
+    ]
   },
   "maint_wagon_branch": {
     "tiles": 1.1132,
@@ -2741,7 +2745,11 @@
     },
     "spriteFacings": 192,
     "truckOffsets": {},
-    "smoke": [],
-    "lamps": []
+    "smoke": [{ "part": "body", "along": 0.224, "up": 13.6 }],
+    "lamps": [
+      { "part": "body", "along": 0.321, "across": 0.0, "up": 12.8 },
+      { "part": "body", "along": 0.321, "across": 0.066, "up": 7.4 },
+      { "part": "body", "along": 0.321, "across": -0.068, "up": 7.4 }
+    ]
   }
 }
