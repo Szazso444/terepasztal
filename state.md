@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-15 (local run, 13:30 UTC).
+Last updated: 2026-12-15 (cloud run, 13:30 UTC).
 
 ## Lock
 
-cloud run, started 2026-12-15 13:30 UTC
+none
 
 ## Links
 
@@ -63,6 +63,7 @@ cloud run, started 2026-12-15 13:30 UTC
 
 ## In progress
 
+- **Cloud run 12-15 midday (13:30 UTC):** no new comment on #707; develop green (`72f8733d`, #884's merge: CI `check` success). Nothing open was mergeable from the cloud (#878 waits on the author's word; #877 and Dependabot on `gate:approved`). Built **#889** (part of #559, Rendering: a coupling whose eight screen points have not moved is neither cleared nor drawn again; stroke styles shared; test fails on develop; gate in the cloud: typecheck, lint, format, build, src/render 1079 tests, scope). **Waits on a render** (pictures identical, re-run `s/r22-alloc.mjs`); no page (nothing changes for the player). #889 green (check, scope). Built **#890** (Sonnet agent, Gameplay: `poseConsist` in `body.ts`, in-place `atInto`/`tangentInto`/`nearestInto`, per-segment layout cache in a `WeakMap`; about 250 600 -> 70 000 bytes per consist posing; `body.poses.invariant.test.ts` hashes the exact float bits of 120 seeded cases; goldens checked independently on develop's own `body.ts`; gate in the cloud: typecheck, lint, format, build, src/sim+src/render 4197 tests; nothing on screen) **merged** 14:21 UTC (`af304fd`, check and scope green). Develop CI on that merge not yet seen: check it first. Comment on #559.
 - **Local run 12-15 (13:10 to 13:30 UTC):** no new comment on #707; develop green before the run (`c9f1e1b1`). Render-checked develop + #884 + #878 in one build (`out/r22`, `out/r22b`). **Merged #884** (overview situation markers: in place, two at one place side by side, a click opens the Situations window and selects nothing; #883 closed; page published). Develop CI on its merge (`72f8733d`) was still running at the end: check it first. **#878 render-checked, NOT merged**: the open-platform Maglev Depot (4 x 2, `trackRows`) is good in all four rotations with a beam laid along its gate row (`gateTiles()`); the author's session owns it and its body/page still describe the old gate; asked in the summary whether it may merge. Comment on #878. **#559 traced**: the rare 13-19 ms tick is a major GC (heap drops of 196 and 238 MB across it; lands in `updatePoses` most, once in `fuelProblem`). Allocation profile: about 29 GB a minute; ~12 GB Pixi render collection (Graphics rebuilt every frame, a renderable sort per frame), ~1.5 GB a per-frame `stroke` in a `couple` step under `drawFrame` (car couplings), ~0.3 GB `drawShore`/`drawStreaks`, ~2.5 GB `updatePoses` + polyline pose maths. Both comments on #559. Scripts `s/r22-over.mjs`, `s/r22-depot.mjs`, `s/r22-slow2.mjs`, `s/r22-alloc.mjs`; `drive.mjs` now exposes raw CDP as `a.send`.
 - **Cloud run 12-14 evening (21:30 UTC):** no new comment on #707; develop green (`0d132d63`, #886's merge). Nothing open was mergeable from the cloud (#884 and #878 need a render; #877 and Dependabot need `gate:approved`). Built **#888** (#887, Rendering: `updateRelief` refreshes the cached `terraceCaps` over the touched cells instead of dropping them; property tests compare every cell's `reliefTop` with a full build and fail with the refresh left out; 480x480 edit + next `reliefTop` 3.6 -> 1.2 ms; gate in the cloud: typecheck, lint, build, src/render 1074 tests; nothing on screen) **merged** (`c9f1e1b`, #887 closed). Develop CI on that merge not yet seen: check it first.
   **#878 changed in the author's session (12-14 19:23-19:48 UTC):** the Maglev Depot is now an open platform station on a 4 x 2 base (`trackRows`), `src/data/stations.json` changed (`scope:cross`), legs behind the beam fixed. His comment says the PR body and page still show the old state. Still not ours to merge without a render; the local run should render-check it and ask him in the summary whether it may merge.
@@ -202,6 +203,7 @@ requests).
 
   **Published 2026-12-15:** `pages/883.html` (#884) https://claude.ai/artifact/XrfTxmvDj6nVV2zByueWeP.
 
+- **#889** (#559 couplings): render check (with #890 now on develop), before and after pictures identical with standing and moving trains; then re-measure the allocation profile (`s/r22-alloc.mjs`). Merge if identical.
 - **#878**: rendered 12-15, good; merge once the author says so in #707 or on the PR (his session may change it again: re-render if it does).
 - Otherwise no page and no render check waits (but see #878 under In progress).
 - **#559 garbage:** after a cloud fix lands (see Ideas), re-measure with `s/r22-alloc.mjs` and `s/r22-slow2.mjs` on dist with `__perf` (copy `tools/perf/page/*.mjs` into the dist's `__perf/`).
@@ -269,6 +271,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-15 cloud: #559 work on the garbage the local run found: #890 merged (posing a moving train makes about 72% less garbage, same poses to the bit; nothing on screen); #889 (couplings of a standing train are no longer redrawn each frame) waits on a render.
 - (Everything up to the 12-15 local run was in the 12-15 summary: #884, #882, #886, #888, the #559 GC finding.)
 - 2026-12-14 evening cloud: #888, the relief keeps its terrace caps after a ground edit (3.6 -> 1.2 ms per edit at 480x480); nothing on screen.
 - 2026-12-14 cloud: a ground edit's relief update went from about 108 ms to under 1 ms at 480x480 in Node (#882, #886); nothing on screen changes. #884 (situations on the overview map) waits on a render.
@@ -361,7 +364,7 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
-- (12-15 local, #559) Cut per-frame garbage, nothing on screen should change: (1) the car couplings (`couple` step under the train renderer's `update` from `drawFrame`) and the shore streaks (`drawShore`/`drawStreaks`) redraw a Graphics every frame: redraw only when the shape changes or move them to sprites; (2) look for the per-frame renderable `sort` in Pixi's `collectRenderablesSimple` (sortableChildren on a big container?); (3) `updatePoses` reuses its arrays and pose objects. Rendering ones need a render check (before/after pictures identical) by the local run.
+- (12-15 local, #559; 12-15 cloud: couplings of a standing train done as #889, `updatePoses` merged as #890; left: shore streaks, the renderable sort) Cut per-frame garbage, nothing on screen should change: (1) the car couplings (`couple` step under the train renderer's `update` from `drawFrame`) and the shore streaks (`drawShore`/`drawStreaks`) redraw a Graphics every frame: redraw only when the shape changes or move them to sprites; (2) look for the per-frame renderable `sort` in Pixi's `collectRenderablesSimple` (sortableChildren on a big container?); (3) `updatePoses` reuses its arrays and pose objects. Rendering ones need a render check (before/after pictures identical) by the local run.
 - (12-14 local, step 1 merged as #882, step 2 is #885) `buildRelief` only round the edit: it runs for the whole map on each ground edit (30 ms at 480x480, 5 ms at 160x160). World/Rendering, nothing on screen. Good cloud work; prove it equal to the full build with a property test, as #880 does.
 - (12-13 local) The overview map shows where a situation runs: built as #884 (12-14 cloud).
 - (12-12 local) Snow on the rail and water at the bridge while a situation runs: waits on the author's answer; the badge (#869) is in.
