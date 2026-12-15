@@ -12,6 +12,7 @@ import { type LandscapeMap } from './landscapeModel';
 import type { Yard } from './buildingYard';
 import {
   buildRelief,
+  updateRelief,
   reliefHeight,
   reliefTop,
   reliefCorners,
@@ -184,6 +185,15 @@ type Waiter = {
  * close views add a limited set of double-resolution copies around the camera. A painted chunk
  * lives on the GPU only, so a lost WebGL context paints it again.
  */
+/** How many tiles away an edit can change the ground's height or picture. */
+export const EDIT_REACH = 6;
+/** Tiles from (x0, y0) to (x1, y1), both included. */
+export interface TileBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
 export class Landscape {
   readonly root = new Container({ cullableChildren: true, sortableChildren: true });
   private slots: Slot[] = [];
@@ -199,11 +209,20 @@ export class Landscape {
   private chunks = new Map<string, Chunk>();
   private tint = 0xffffff;
   private dirtyTiles: { x: number; y: number }[] = [];
+  /** Where the ground moved or was first painted since `takeChanged`; null: anywhere. */
+  private changed: TileBox[] | null = null;
   /** Tiles whose picture changes over unchanged ground (`repaint`), not yet taken by a flush. */
   private repaints: { x: number; y: number }[] = [];
   private allDirty = false;
   private invalid = false;
   private heightsDirty = false;
+  /**
+   * The tiles (index `y * w + x`) whose ground the edits since the relief was built changed, when
+   * ground edits are all there were; only these make `updateHeights` update the relief in place.
+   */
+  private groundEdits = new Set<number>();
+  /** Something other than a ground edit (a rail bed, an unknown tile) made the relief dirty. */
+  private rebuildAll = false;
   private statusChanged = false;
   private current: LandscapeStatus = { state: 'loading' };
   private watchers = new Set<(status: LandscapeStatus) => void>();
@@ -336,6 +355,7 @@ export class Landscape {
     this.sharpPending.clear();
     this.focusKey = '';
     this.visibilityVersion++;
+    this.changed = null;
     if (this.active) this.setStatus({ state: 'loading' });
     this.statusChanged = true;
   }
@@ -485,7 +505,10 @@ export class Landscape {
     this.paintCount++;
     this.paintMilliseconds += data.ms;
     if (old !== Texture.EMPTY) old.destroy(true);
-    else this.visibilityVersion++;
+    else {
+      this.visibilityVersion++;
+      this.changed?.push({ x0: c.x, y0: c.y, x1: c.x + c.w - 1, y1: c.y + c.h - 1 });
+    }
     this.pending.delete(data.id);
     this.settleWaiters();
     this.pump();
@@ -523,6 +546,7 @@ export class Landscape {
     this.setStatus({ state: 'failed', reason });
     this.root.visible = false;
     this.statusChanged = true;
+    this.changed = null;
     this.pending.clear();
     this.sharpPending.clear();
     this.settleWaiters();
@@ -731,7 +755,14 @@ export class Landscape {
     for (const id of this.pending) if (!this.flying(id, 1)) return { id, scale: 1 };
     return null;
   }
-  invalidate(x: number, y: number) {
+  /**
+   * The ground changed at (x, y). `ground` says it was an edit of the tile's terrain or level
+   * planes alone, which the relief follows in place over the tiles it can reach (`updateRelief`);
+   * any other edit (a rail bed) rebuilds the relief in full.
+   */
+  invalidate(x: number, y: number, edit: 'ground' | 'any' = 'any') {
+    if (edit === 'ground') this.groundEdits.add(y * this.map.w + x);
+    else this.rebuildAll = true;
     this.reliefEdits++;
     // Off for good, nothing paints or queues; the relief the building rules read still follows
     // the terrain, rebuilt on the next question (`updateHeights`).
@@ -745,7 +776,11 @@ export class Landscape {
   }
   private updateHeights() {
     if (this.heightsDirty) {
-      this.relief = buildRelief(this.map, this.flat, undefined, this.rails);
+      const { relief } = this;
+      if (this.rebuildAll || !updateRelief(this.map, relief, relief.style, this.groundEdits))
+        this.relief = buildRelief(this.map, this.flat, undefined, this.rails);
+      this.groundEdits.clear();
+      this.rebuildAll = false;
       this.heightsDirty = false;
     }
   }
@@ -763,6 +798,13 @@ export class Landscape {
           if (this.sharpShown && c.sharp) this.sharpPending.add(id);
         }
       moved = this.dirtyTiles.length > 0;
+      for (const { x, y } of this.dirtyTiles)
+        this.changed?.push({
+          x0: x - EDIT_REACH,
+          y0: y - EDIT_REACH,
+          x1: x + EDIT_REACH,
+          y1: y + EDIT_REACH,
+        });
       this.dirtyTiles = [];
       this.repaints = [];
       this.allDirty = false;
@@ -774,15 +816,28 @@ export class Landscape {
     // Painted chunks show as they arrive; the fallback ground covers only the unpainted ones.
     if (!this.active && this.loaded && !this.contextLost) {
       this.setStatus({ state: 'active' });
+      this.changed = null;
       changed = true;
     }
     this.settleWaiters();
     return changed;
   }
+  /**
+   * The tiles whose ground moved (`flush`) or was painted for the first time since the last call,
+   * as boxes that may overlap and run past the map; null when it may be any tile.
+   */
+  takeChanged(): readonly TileBox[] | null {
+    const taken = this.changed;
+    this.changed = [];
+    return taken;
+  }
   /** Does an edit or a tint change not yet taken by a flush reach this chunk's picture? */
   private touchedByEdit(c: Chunk) {
     const near = (p: { x: number; y: number }) =>
-      p.x >= c.x - 6 && p.x < c.x + c.w + 6 && p.y >= c.y - 6 && p.y < c.y + c.h + 6;
+      p.x >= c.x - EDIT_REACH &&
+      p.x < c.x + c.w + EDIT_REACH &&
+      p.y >= c.y - EDIT_REACH &&
+      p.y < c.y + c.h + EDIT_REACH;
     return this.allDirty || this.dirtyTiles.some(near) || this.repaints.some(near);
   }
   /**

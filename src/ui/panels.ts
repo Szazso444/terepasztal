@@ -240,6 +240,8 @@ export interface UiHost {
   applySettings(): void;
   /** store the settings without applying them */
   saveSettings(): void;
+  /** open the situation window */
+  openSituations(): void;
   /** re-tint the world and production for the season; `force` even when it has not changed */
   applySeason(force?: boolean): void;
   /** ask for a town's name; `fresh` marks a just-founded town (its default name is offered) */
@@ -687,8 +689,11 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   decorPanel.onSignalBlock = (dec) => host.highlightSignalBlock(dec);
   const alertBar = new AlertBar(d.atlas, d.tooltip, d.toasts);
   alertBar.onLook = (n) => host.focusNotice(n);
-  const notificationsScreen = new NotificationsScreen(d.settings, d.screens, () =>
-    host.saveSettings(),
+  const notificationsScreen = new NotificationsScreen(
+    d.settings,
+    d.screens,
+    () => host.saveSettings(),
+    () => host.openSituations(),
   );
   alertBar.onSettings = () => notificationsScreen.openFrom(null);
   settingsScreen.onNotifications = () => notificationsScreen.openFrom(settingsScreen);

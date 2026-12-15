@@ -15,6 +15,7 @@ import {
 import { ageScale, EventSystem } from './events';
 import {
   SituationSystem,
+  freeApproach,
   freeStageChoice,
   hourlyChance,
   pickPlace,
@@ -723,4 +724,121 @@ describe('lineSlow, tileMul and lingering', () => {
     expect(sys.lingering).toEqual([]);
     expect(sys.tileMul(10, 5)).toBe(1);
   });
+  it('ends a lingering slow at its `until` when given the day, not at the next hourly step', () => {
+    const def = slowDef('a', {
+      while: [{ kind: 'lineSlow', mul: 0.9 }],
+      fail: [{ kind: 'lineSlow', mul: 0.25, days: 2 }],
+      deadlineDays: 1,
+    });
+    const { sys, at } = setup([def]);
+    begin(sys, 'a', at(3));
+    sys.step(at(4.01), 1);
+    const until = sys.lingering[0].until;
+    // no step since the end: the slow still holds just before `until` and is gone just after it
+    expect(sys.tileMul(10, 5, until - 0.001)).toBe(0.25);
+    expect(sys.tileMul(10, 5, until + 0.001)).toBe(1);
+    // without a day, the last step's day is read, as before
+    expect(sys.tileMul(10, 5)).toBe(0.25);
+  });
+});
+
+describe('free approach and stale stages', () => {
+  const approach = (id: string, cost: number, minAge?: number) =>
+    ({ ...strike.approaches[0], id, cost, minAge }) as SituationDef['approaches'][number];
+  it('the muted choice skips a free approach the age has not reached', () => {
+    const d: SituationDef = {
+      ...strike,
+      approaches: [approach('late', 0, 3), approach('paid', 50), approach('early', 0, 1)],
+    };
+    expect(freeApproach(d, 1).id).toBe('early');
+    expect(freeApproach(d, 3).id).toBe('late');
+    const locked: SituationDef = { ...strike, approaches: [approach('a', 0, 5), approach('b', 9)] };
+    expect(freeApproach(locked, 0).id).toBe('a');
+  });
+  it('a saved stage pop-up whose stage is out of range is dropped on load', () => {
+    const cfg = cfgOf([busy()]);
+    const sys = new SituationSystem(1, cfg);
+    const r = rig();
+    const s = (
+      sys as unknown as {
+        start(d: SituationDef, e: SituationEnv, n: number, c: null): { uid: number };
+      }
+    ).start(sys.def(strike.id)!, r.at(1), 0, null);
+    const j = sys.toJSON();
+    const n = strike.stages.length;
+    j.pending = [
+      { kind: 'stage', uid: s.uid, stage: n },
+      { kind: 'stage', uid: s.uid, stage: -1 },
+      { kind: 'stage', uid: s.uid, stage: 0 },
+    ];
+    const back = new SituationSystem(1, cfg);
+    expect(() => back.load(j)).not.toThrow();
+    expect(back.pending).toEqual([{ kind: 'stage', uid: s.uid, stage: 0 }]);
+  });
+});
+
+describe('the last results', () => {
+  const rec = (day: number, outcome: 'clear' | 'fail' | 'vanished' = 'clear') => ({
+    id: strike.id,
+    outcome,
+    day,
+  });
+  const fresh = () => new SituationSystem(1, cfgOf([strike]));
+
+  it('records an ended situation, newest first, even when nobody dismisses the pop-up', () => {
+    const sys = new SituationSystem(1, cfgOf([{ ...strike, perDay: 1000 }]));
+    const r = rig();
+    sys.check(r.at(3), ON);
+    drive(sys, r, 3, DAY / 48, (c) => (c[1].id === 'stand_firm' ? 'stand_firm' : 'wait_them_out'));
+    expect(sys.results.length).toBeGreaterThan(0);
+    expect(sys.results[0].id).toBe(strike.id);
+    expect(Number.isFinite(sys.results[0].day)).toBe(true);
+  });
+
+  it('comes back from the save in the same order', () => {
+    const sys = fresh();
+    sys.results = [rec(9, 'fail'), rec(5), rec(2, 'vanished')];
+    const back = fresh();
+    back.load(JSON.parse(JSON.stringify(sys.toJSON())));
+    expect(back.results).toEqual(sys.results);
+  });
+
+  it('keeps at most five, the newest', () => {
+    const sys = fresh();
+    sys.load({ results: [1, 2, 3, 4, 5, 6, 7].map((d) => rec(d)) });
+    expect(sys.results.map((r) => r.day)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('a save without the field loads an empty list', () => {
+    const sys = fresh();
+    sys.results = [rec(1)];
+    const j = JSON.parse(JSON.stringify(busyJson()));
+    delete j.results;
+    sys.load(j);
+    expect(sys.results).toEqual([]);
+  });
+
+  it('skips malformed rows and keeps the good ones in order', () => {
+    const sys = fresh();
+    const bad: unknown[] = [
+      null,
+      'x',
+      7,
+      { id: 'gone', outcome: 'clear', day: 1 },
+      { id: strike.id, outcome: 'win', day: 1 },
+      { id: strike.id, outcome: 'clear', day: Number.NaN },
+      { id: strike.id, outcome: 'clear', day: '3' },
+      { id: strike.id, outcome: 'fail' },
+    ];
+    sys.load({ results: [bad[0], rec(8), ...bad, rec(4, 'fail')] as never });
+    expect(sys.results).toEqual([rec(8), rec(4, 'fail')]);
+    sys.load({ results: 'nope' as never });
+    expect(sys.results).toEqual([]);
+  });
+
+  function busyJson() {
+    const sys = fresh();
+    sys.results = [rec(3)];
+    return sys.toJSON();
+  }
 });

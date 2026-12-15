@@ -10,6 +10,7 @@ import { HALF_W, tileToWorld, worldToTileInt } from '../engine/iso';
 import { buildRelief, RELIEF_MAX } from './terrainRelief';
 import type { Yard } from './buildingYard';
 import {
+  EDIT_REACH,
   Landscape,
   JOB_TIMEOUT_MS,
   workerErrorText,
@@ -1146,6 +1147,33 @@ describe('landscape painter', () => {
     for (const c of l.chunks.values()) expect(bornAfter.get(c.sharp!)).toBe(1);
     expect(lifecycle(w)).toBeNull();
     expect(w.states()).toEqual(['loading', 'active', 'loading', 'active']);
+  });
+
+  it('tells where the ground moved or was first painted, and no more', () => {
+    const w = paintWorld();
+    w.landscape.add(0, 0, 8, 8);
+    w.frame();
+    // nothing is known of the time before the first call, nor of the frame it goes active
+    expect(w.landscape.takeChanged()).toBeNull();
+    settle(w);
+    expect(w.landscape.takeChanged()).toBeNull();
+    expect(w.landscape.takeChanged()).toEqual([]);
+    w.landscape.add(8, 0, 8, 8);
+    settle(w);
+    expect(w.landscape.takeChanged()).toEqual([{ x0: 8, y0: 0, x1: 15, y1: 7 }]);
+    // a yard repaints the picture, and the ground stays where it is
+    w.landscape.repaint(3, 3);
+    settle(w);
+    expect(w.landscape.takeChanged()).toEqual([]);
+    w.landscape.invalidate(3, 4);
+    w.frame();
+    expect(w.landscape.takeChanged()).toEqual([
+      { x0: 3 - EDIT_REACH, y0: 4 - EDIT_REACH, x1: 3 + EDIT_REACH, y1: 4 + EDIT_REACH },
+    ]);
+    settle(w);
+    expect(w.landscape.takeChanged()).toEqual([]);
+    w.lose();
+    expect(w.landscape.takeChanged()).toBeNull();
   });
 
   it('keeps no paint that comes back while the context is lost, and paints that chunk after', () => {

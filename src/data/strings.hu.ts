@@ -1019,6 +1019,8 @@ export const HU: Strings = {
     matrix: 'Riasztások és értesítések',
     defaults: 'Alapértékek',
     defaultsHint: 'Vissza a kiinduló csatornákhoz és kapcsolókhoz',
+    situations: 'Helyzetek',
+    situationsHint: 'A folyamatban lévő helyzetek és a korábbiak kimenetele',
     close: 'Bezárás',
     goTo: 'Megmutat',
     criticalPause: 'Kritikus riasztásnál mindig megáll',

@@ -1242,6 +1242,8 @@ const EN = {
     matrix: 'Alerts and notices',
     defaults: 'Defaults',
     defaultsHint: 'Back to the starting channels and switches',
+    situations: 'Situations',
+    situationsHint: 'Running situations and how earlier ones ended',
     close: 'Close',
     goTo: 'Go to',
     criticalPause: 'Always pause on a critical alert',

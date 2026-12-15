@@ -29,6 +29,71 @@ export interface TrackMaterials {
 }
 export const NO_MATERIALS: TrackMaterials = { pxPerTile: 256, lines: {} };
 
+/**
+ * Lines whose painted bed is laid thinner and fainter than it was painted, as [width, strength]
+ * (the author's pick of 2026-12-12: the bed was too big, most of all on Narrow Gauge; Main and Trunk
+ * stay as painted).
+ */
+export const BED_SLIM: Partial<Record<TrackClass, readonly [number, number]>> = {
+  narrow: [0.72, 0.8],
+  branch: [0.86, 0.9],
+};
+
+/**
+ * Which rows of a bed `height` px across stay when it is laid at `width` of its size: the painting
+ * is never squeezed, its middle rows are cut out, so both soft edges and the stones keep their size.
+ * `solid` (first and last solid row) follows the cut.
+ */
+export function slimRows(height: number, width: number, solid?: [number, number]) {
+  const kept = Math.max(2, Math.min(height, Math.round(height * width))),
+    top = Math.ceil(kept / 2),
+    bottom = kept - top,
+    cut = height - kept;
+  return {
+    height: kept,
+    top,
+    bottom,
+    solid:
+      solid && ([Math.min(solid[0], top - 1), Math.max(top, solid[1] - cut)] as [number, number]),
+  };
+}
+
+/** A line's materials with the bed thinned (`slimRows`) and the bed and its shoulders faded. */
+function slimmed(mat: LineMaterials, [width, strength]: readonly [number, number]): LineMaterials {
+  const fade = (img: MaterialImage, rows?: ReturnType<typeof slimRows>) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = rows?.height ?? img.height;
+    const c = canvas.getContext('2d');
+    if (!c) return img;
+    c.globalAlpha = strength;
+    if (!rows) c.drawImage(img, 0, 0);
+    else {
+      c.drawImage(img, 0, 0, img.width, rows.top, 0, 0, img.width, rows.top);
+      c.drawImage(
+        img,
+        0,
+        img.height - rows.bottom,
+        img.width,
+        rows.bottom,
+        0,
+        rows.top,
+        img.width,
+        rows.bottom,
+      );
+    }
+    return canvas as MaterialImage;
+  };
+  if (!mat.bed) return mat;
+  const rows = slimRows(mat.bed.height, width, mat.solid?.bed);
+  return {
+    ...mat,
+    bed: fade(mat.bed, rows),
+    edge: mat.edge && fade(mat.edge),
+    solid: mat.solid && { ...mat.solid, bed: rows.solid },
+  };
+}
+
 const NAMES = ['bed', 'edge', 'sleeper', 'tufts', 'post'] as const;
 
 /** Load the packed materials; anything missing is left out, and nothing at all is no materials. */
@@ -55,7 +120,8 @@ export async function loadTrackMaterials(base: string): Promise<TrackMaterials> 
             if (ok) got[n] = image;
           }),
         );
-        lines[line as TrackClass] = got;
+        const slim = BED_SLIM[line as TrackClass];
+        lines[line as TrackClass] = slim ? slimmed(got, slim) : got;
       }),
     );
     return { pxPerTile: index.pxPerTile, lines };

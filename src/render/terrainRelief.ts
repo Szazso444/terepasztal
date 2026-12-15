@@ -1,6 +1,6 @@
 import { Terrain } from '../world/tiles';
 import { hash2 } from '../engine/rng';
-import { levelTarget, tileLevels } from '../world/elevation';
+import { MAX_LEVEL, levelTarget, maxStep, tileLevels } from '../world/elevation';
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
 import type { LandscapeMap } from './landscapeModel';
 
@@ -49,11 +49,19 @@ export interface ReliefStyle {
   summitMatch?: number;
   /** Preview: summits rise this many levels as painted rock instead of illustrated sprites. */
   paintedPeaks?: number;
+  /**
+   * How strongly a slope's own light and shade show, against 1 as it was before #499 (shipped:
+   * 1.25), so a face turned away from the upper-left light reads apart from one turned to it.
+   */
+  faceLight?: number;
+  /** Lit faces lean warm and faces turned away lean cool by this much, 0..1 (shipped: 0.35). */
+  faceTint?: number;
 }
 /**
  * The shipped style, approved 2026-09-27: terraces. Every hill tile is a level plateau at its own
  * level, a level is a quarter of a tile side, neighbouring tiles differ by up to `maxStep` levels,
- * and the change happens in a rounded bank half a tile wide at the shared edge. Banks show rock;
+ * and the change happens in a rounded bank about two thirds of a tile wide at the shared edge (the
+ * author's pick of 2026-12-12, #499: the mountain is terraces too, no longer one soft slope). Banks show rock;
  * slope tops catch light and their feet sit in soft shadow. (Earlier: corner slopes, { step: 10,
  * maxRise: 1, faces: false }, then { step: side/4, maxRise: 2, faces: true }.)
  */
@@ -62,14 +70,15 @@ export const DEFAULT_RELIEF: ReliefStyle = {
   maxRise: 1,
   faces: true,
   shape: 'terraces',
-  bank: 0.5,
-  softFrom: 3,
+  bank: 0.68,
   rims: true,
   bankGrass: { tone: 'dark', amount: 1 },
   heightLight: 0.06,
   snow: true,
   biomeTops: true,
   summitMatch: 1,
+  faceLight: 1.25,
+  faceTint: 0.35,
 };
 export interface TerrainRelief {
   /** Shared lattice: corner (x,y) is at tile coordinate (x-.5,y-.5). */
@@ -122,6 +131,9 @@ export function buildRelief(
     stride = w + 1,
     step = style.step;
   const corners = new Uint8Array(stride * (h + 1));
+  // Terraces set every corner and centre from the tile levels themselves, so the corner-slope
+  // pass below would be thrown away; skipping it is most of a rebuild's time after a ground edit.
+  if (style.shape === 'terraces') return terraces(map, style, corners, rails);
   // A corner touching a non-hill tile stays at zero, so ordinary ground is always level.
   for (let y = 0; y <= h; y++)
     for (let x = 0; x <= w; x++) {
@@ -211,7 +223,6 @@ export function buildRelief(
     }
   let top = 0;
   for (const c of corners) top = Math.max(top, c);
-  if (style.shape === 'terraces') return terraces(map, style, corners, rails);
   return { corners, centres, style, top: top * step + step };
 }
 
@@ -254,6 +265,184 @@ function terraces(
   const banks = glacierBanks(map, tiles);
   if (banks) top += GLACIER_BANK * style.step;
   return { corners, centres, style, tiles, softFrom, rails: beds, peaks, top: top + 1, ...banks };
+}
+
+/**
+ * How many tiles (by steps along the four sides) a change to one tile's level target can move
+ * another tile's level. A level is the least of every target plus `maxStep` per step away
+ * (tileLevels: a min-plus distance transform) and of the border's cap. Say tile k is moved by a
+ * change of tile e from T to T', and let a = min(T, T') + step * d with d the distance from e to k.
+ * The level of k before or after is a, and a is less than the least of every other term. Those
+ * include k's own target, which is at most MAX_LEVEL, so step * d <= a < MAX_LEVEL. Hence
+ * d <= ceil(MAX_LEVEL / step) - 1: 15 levels' worth of steps on an ordinary map, 3 where the
+ * generated level plane allows steps of 4.
+ */
+export function levelReach(map: LandscapeMap) {
+  return Math.ceil(MAX_LEVEL / maxStep(map)) - 1;
+}
+
+/**
+ * How far from a tile the terms that set its level can be: a term from further than
+ * MAX_LEVEL / step steps away is above any level, so it never is the least.
+ */
+function sourceReach(map: LandscapeMap) {
+  return Math.floor(MAX_LEVEL / maxStep(map));
+}
+
+/**
+ * Brings a terraces relief up to date with ground edits at these tiles (indices, `y * w + x`),
+ * in place, and says whether it could. The edits are the only difference between the map now and
+ * the map the relief was built from. Every field is what `buildRelief` would give for the edited
+ * map: levels, corners and centres within `levelReach` of an edit, the glacier lift and narrow
+ * banks beside the edited tiles, and `top`. `top` is the highest centre plus the margins of the
+ * build, found by one pass over the centres, so it falls when the highest ground is cut down
+ * exactly as a rebuild's would. Levels are read as at most MAX_LEVEL, which the level planes keep.
+ *
+ * False leaves the relief untouched and is for a full rebuild: not a terraces relief of this style,
+ * painted peaks (they rank tiles across the map), a tile off the map or a target above MAX_LEVEL,
+ * ice on the map where the relief has no glacier banks or the reverse, or edits so many that
+ * their windows cost as much as a rebuild.
+ *
+ * Whatever caches by this relief's identity (`capCache`) is updated here over the cells those
+ * tiles touch. A relief handed to the paint workers was cloned by `postMessage`, so changing it
+ * afterwards cannot reach them.
+ */
+export function updateRelief(
+  map: LandscapeMap,
+  relief: TerrainRelief,
+  style: ReliefStyle,
+  edits: ReadonlySet<number>,
+): boolean {
+  const { w, h } = map,
+    { tiles } = relief;
+  if (
+    !tiles ||
+    style.shape !== 'terraces' ||
+    relief.style !== style ||
+    style.paintedPeaks ||
+    relief.peaks
+  )
+    return false;
+  const hasIce = map.terrain.includes(Terrain.Ice);
+  if (hasIce !== !!relief.lift || hasIce !== !!relief.narrow) return false;
+  const reach = levelReach(map),
+    src = sourceReach(map),
+    side = 2 * (reach + src) + 1;
+  if (edits.size * Math.min(side, w) * Math.min(side, h) >= w * h) return false;
+  for (const k of edits)
+    if (!(k >= 0 && k < w * h) || levelTarget(map, k) > MAX_LEVEL) return false;
+
+  const stepL = maxStep(map),
+    stride = w + 1,
+    { corners, centres } = relief;
+  /** The tiles whose level may have changed, per edit (clipped to the map). */
+  const boxes: [number, number, number, number][] = [];
+  for (const e of edits) {
+    const ex = e % w,
+      ey = (e - ex) / w,
+      x0 = Math.max(0, ex - reach),
+      y0 = Math.max(0, ey - reach),
+      x1 = Math.min(w - 1, ex + reach),
+      y1 = Math.min(h - 1, ey + reach);
+    boxes.push([x0, y0, x1, y1]);
+    // The window: the box and the terms that can set a level in it, run through the same
+    // distance transform as tileLevels. Window tiles outside the box may read too high, as they
+    // miss terms from beyond the window, but no tile of the box does.
+    const wx0 = Math.max(0, x0 - src),
+      wy0 = Math.max(0, y0 - src),
+      ww = Math.min(w - 1, x1 + src) - wx0 + 1,
+      wh = Math.min(h - 1, y1 + src) - wy0 + 1,
+      v = new Uint8Array(ww * wh);
+    for (let y = 0; y < wh; y++)
+      for (let x = 0; x < ww; x++) {
+        const tx = wx0 + x,
+          ty = wy0 + y;
+        let t = levelTarget(map, ty * w + tx);
+        if (tx === 0 || ty === 0 || tx === w - 1 || ty === h - 1) t = Math.min(t, 1);
+        v[y * ww + x] = t;
+      }
+    for (let y = 0; y < wh; y++)
+      for (let x = 0; x < ww; x++) {
+        const i = y * ww + x;
+        let t = v[i];
+        if (x) t = Math.min(t, v[i - 1] + stepL);
+        if (y) t = Math.min(t, v[i - ww] + stepL);
+        v[i] = t;
+      }
+    for (let y = wh - 1; y >= 0; y--)
+      for (let x = ww - 1; x >= 0; x--) {
+        const i = y * ww + x;
+        let t = v[i];
+        if (x < ww - 1) t = Math.min(t, v[i + 1] + stepL);
+        if (y < wh - 1) t = Math.min(t, v[i + ww] + stepL);
+        v[i] = t;
+      }
+    for (let ty = y0; ty <= y1; ty++)
+      for (let tx = x0; tx <= x1; tx++) tiles[ty * w + tx] = v[(ty - wy0) * ww + tx - wx0];
+  }
+  // Every window has settled its tiles, so what follows reads the whole map's new levels.
+  const { terrain } = map;
+  for (const [x0, y0, x1, y1] of boxes) {
+    for (let ty = y0; ty <= y1; ty++)
+      for (let tx = x0; tx <= x1; tx++) centres[ty * w + tx] = tiles[ty * w + tx] * style.step;
+    for (let y = y0; y <= y1 + 1; y++)
+      for (let x = x0; x <= x1 + 1; x++) {
+        let level = 255;
+        for (let dy = -1; dy <= 0; dy++)
+          for (let dx = -1; dx <= 0; dx++) {
+            const tx = x + dx,
+              ty = y + dy;
+            level =
+              tx < 0 || ty < 0 || tx >= w || ty >= h ? 0 : Math.min(level, tiles[ty * w + tx]);
+          }
+        corners[y * stride + x] = level;
+      }
+    if (!relief.lift || !relief.narrow) continue;
+    const { narrow } = relief;
+    const land = (i: number) => terrain[i] !== Terrain.Ice && terrain[i] !== Terrain.Water;
+    const width = (a: number, b: number) => {
+      const ice = terrain[a] === Terrain.Ice || terrain[b] === Terrain.Ice;
+      if (!ice) return 0;
+      return land(a) || land(b) ? 2 : tiles[a] !== tiles[b] ? 1 : 0;
+    };
+    // narrow[k] reads tiles k, k + 1 and k + w; a box tile's level reaches back one tile.
+    for (let ty = Math.max(0, y0 - 1); ty <= y1; ty++)
+      for (let tx = Math.max(0, x0 - 1); tx <= x1; tx++) {
+        const k = ty * w + tx;
+        narrow[k] = (tx + 1 < w ? width(k, k + 1) : 0) | ((ty + 1 < h ? width(k, k + w) : 0) << 2);
+      }
+  }
+  if (relief.lift) {
+    // lift[n]: the land beside ice, over index neighbours as glacierBanks reads them, which wrap
+    // from a row's end to the next row's start. Only a terrain change at an edit moves it.
+    const { lift } = relief;
+    const ice = (i: number) => i >= 0 && i < w * h && terrain[i] === Terrain.Ice;
+    for (const e of edits)
+      for (const n of [e, e - 1, e + 1, e - w, e + w]) {
+        if (n < 0 || n >= w * h) continue;
+        const land = terrain[n] !== Terrain.Ice && terrain[n] !== Terrain.Water;
+        lift[n] = land && (ice(n - 1) || ice(n + 1) || ice(n - w) || ice(n + w)) ? GLACIER_BANK : 0;
+      }
+  }
+  let top = 0;
+  for (let k = 0; k < w * h; k++) top = Math.max(top, centres[k]);
+  if (relief.lift) top += GLACIER_BANK * style.step;
+  relief.top = top + 1;
+  const caps = capCache.get(relief);
+  if (caps) {
+    // A cell's cap reads its four tiles, so a changed tile reaches the cells up and left of it.
+    for (const [x0, y0, x1, y1] of boxes) refreshCaps(map, relief, caps, x0 - 1, y0 - 1, x1, y1);
+    // The glacier lift moved only beside an edit, by index, so across a row's end too.
+    if (relief.lift)
+      for (const e of edits)
+        for (const n of [e, e - 1, e + 1, e - w, e + w]) {
+          if (n < 0 || n >= w * h) continue;
+          const nx = n % w,
+            ny = (n - nx) / w;
+          refreshCaps(map, relief, caps, nx - 1, ny - 1, nx, ny);
+        }
+  }
+  return true;
 }
 
 /**
@@ -554,6 +743,46 @@ function terraceCaps(map: LandscapeMap, relief: TerrainRelief) {
     }
   capCache.set(relief, caps);
   return caps;
+}
+
+/**
+ * The highest point of tile k for terraceCaps: its level, glacier lift and any rail bed on it,
+ * rounded to 32 bits at each step as terraceCaps' own plane stores it.
+ */
+function tileTop(relief: TerrainRelief, k: number) {
+  let top = Math.fround(relief.tiles![k] + (relief.lift?.[k] ?? 0));
+  const bed = relief.rails?.get(k);
+  if (bed)
+    for (const b of bed.cross ? [bed, bed.cross] : [bed])
+      for (const s of b.spans) top = Math.fround(Math.max(top, s.a, s.b));
+  return top;
+}
+
+/** Recomputes terraceCaps' cells (x0, y0)..(x1, y1), clipped to the cells it fills. */
+function refreshCaps(
+  map: LandscapeMap,
+  relief: TerrainRelief,
+  caps: Float32Array,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+) {
+  const { w, h } = map,
+    step = relief.style.step;
+  for (let y = Math.max(0, y0); y <= Math.min(h - 2, y1); y++)
+    for (let x = Math.max(0, x0); x <= Math.min(w - 2, x1); x++) {
+      const k = y * w + x;
+      caps[k] =
+        Math.max(
+          tileTop(relief, k),
+          tileTop(relief, k + 1),
+          tileTop(relief, k + w),
+          tileTop(relief, k + w + 1),
+        ) *
+          step +
+        1e-3;
+    }
 }
 
 /**

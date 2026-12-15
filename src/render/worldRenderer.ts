@@ -922,7 +922,7 @@ export class WorldRenderer {
 
   /** Re-texture a ground tile (after flattening a hill, etc). */
   refreshGround(x: number, y: number) {
-    this.landscape.invalidate(x, y);
+    this.landscape.invalidate(x, y, 'ground');
     this.portals.touch(x, y);
     // the water painted there may have moved under a bridge: it is drawn again (animate)
     if (!this.bridgeWaterChanged && this.nearTexturedBridge(x, y)) this.bridgeWaterChanged = true;
@@ -1235,55 +1235,80 @@ export class WorldRenderer {
     // Same resolution cap as the renderer in game.ts.
     this.landscape.focus(this.view, z * Math.min(window.devicePixelRatio || 1, 2));
   }
+  /** The tiles the landscape changed since the last call; null for the whole map. */
+  private changedTiles(): ReadonlySet<number> | null {
+    const boxes = this.landscape.takeChanged(),
+      { w, h } = this.map;
+    if (!boxes) return null;
+    const tiles = new Set<number>();
+    for (const b of boxes) {
+      for (let y = Math.max(0, b.y0); y <= Math.min(h - 1, b.y1); y++)
+        for (let x = Math.max(0, b.x0); x <= Math.min(w - 1, b.x1); x++) tiles.add(y * w + x);
+      // past a quarter of the map the plain walk is the cheaper one
+      if (tiles.size > (w * h) / 4) return null;
+    }
+    return tiles;
+  }
+  /** The fallback ground shows where nothing is painted yet; a peak stands only on painted ground. */
+  private showGround(tiles: ReadonlySet<number> | null) {
+    const { w } = this.map;
+    for (const i of tiles ?? this.groundSprites.keys()) {
+      const s = this.groundSprites[i];
+      if (s)
+        s.visible = !this.landscape.active || !this.landscape.isPainted(i % w, Math.floor(i / w));
+    }
+    if (tiles) for (const i of tiles) this.refreshSummit(i % w, Math.floor(i / w));
+    else this.refreshSummits();
+  }
+  /** The ground of `tiles` (null: of any tile) moved: what stands on it goes with it. */
+  private followGround(tiles: ReadonlySet<number> | null) {
+    const { w } = this.map;
+    this.showGround(tiles);
+    this.harvest.refresh();
+    for (const i of tiles ?? this.trackSprites.keys()) {
+      const s = this.trackSprites.get(i);
+      if (s) this.placeTrackSprite(s, i % w, Math.floor(i / w));
+    }
+    for (const i of tiles ?? this.scatterSprites.keys()) {
+      const x = i % w,
+        y = Math.floor(i / w);
+      for (const { s, ox, oy } of this.scatterSprites.get(i) ?? [])
+        s.y = Math.round(tileToWorld(x + ox, y + oy).y + this.elevationOf(x + ox, y + oy));
+    }
+    for (const i of tiles ?? this.propSprites.keys()) {
+      const sprites = this.propSprites.get(i);
+      if (!sprites) continue;
+      const x = i % w,
+        y = Math.floor(i / w);
+      (this.map.props.get(i) ?? []).forEach((p, j) => {
+        const s = sprites[j];
+        if (s)
+          s.y = Math.round(
+            tileToWorld(x + p.ox, y + p.oy).y + this.elevationOf(x + p.ox, y + p.oy),
+          );
+      });
+    }
+    // a building stands on more than its own tile, and there are few of them
+    for (const [id, a] of this.structureAnchors) {
+      const s = this.structures.get(id);
+      if (!s) continue;
+      const p = this.standPoint(id, a.x, a.y);
+      s.position.set(p.x + a.dx, p.y + a.dy);
+      const footing = this.footings.get(id);
+      if (footing) this.fitPlinth(footing, s);
+      const fit = this.groundFits.get(id);
+      if (fit) placeGroundFit(fit, s);
+      this.windowLights.get(id)?.position.copyFrom(s.position);
+    }
+    for (const l of this.landmarkItems) this.placeLandmarkDressing(l);
+  }
 
   animate(dt: number) {
     this.strip.update(dt);
     this.followDug();
     this.followLines();
     this.glass?.update(this.view);
-    if (this.landscape.flush()) {
-      this.refreshSummits();
-      this.harvest.refresh();
-      for (const [i, s] of this.trackSprites)
-        this.placeTrackSprite(s, i % this.map.w, Math.floor(i / this.map.w));
-      for (const [i, list] of this.scatterSprites) {
-        const x = i % this.map.w,
-          y = Math.floor(i / this.map.w);
-        for (const { s, ox, oy } of list)
-          s.y = Math.round(tileToWorld(x + ox, y + oy).y + this.elevationOf(x + ox, y + oy));
-      }
-      for (const [i, sprites] of this.propSprites) {
-        const props = this.map.props.get(i) ?? [],
-          x = i % this.map.w,
-          y = Math.floor(i / this.map.w);
-        props.forEach((p, j) => {
-          const s = sprites[j];
-          if (s)
-            s.y = Math.round(
-              tileToWorld(x + p.ox, y + p.oy).y + this.elevationOf(x + p.ox, y + p.oy),
-            );
-        });
-      }
-      for (const [id, a] of this.structureAnchors) {
-        const s = this.structures.get(id);
-        if (!s) continue;
-        const p = this.standPoint(id, a.x, a.y);
-        s.position.set(p.x + a.dx, p.y + a.dy);
-        const footing = this.footings.get(id);
-        if (footing) this.fitPlinth(footing, s);
-        const fit = this.groundFits.get(id);
-        if (fit) placeGroundFit(fit, s);
-        this.windowLights.get(id)?.position.copyFrom(s.position);
-      }
-      for (const l of this.landmarkItems) this.placeLandmarkDressing(l);
-      for (let i = 0; i < this.groundSprites.length; i++) {
-        const s = this.groundSprites[i];
-        if (s)
-          s.visible =
-            !this.landscape.active ||
-            !this.landscape.isPainted(i % this.map.w, Math.floor(i / this.map.w));
-      }
-    }
+    if (this.landscape.flush()) this.followGround(this.changedTiles());
     if (this.portalsFailed !== this.landscape.failed) {
       this.portalsFailed = this.landscape.failed;
       this.portals.mark();
@@ -1299,11 +1324,7 @@ export class WorldRenderer {
       this.terrainVisibilityVersion !== this.landscape.visibilityVersion
     ) {
       this.terrainVisibilityVersion = this.landscape.visibilityVersion;
-      for (let i = 0; i < this.groundSprites.length; i++) {
-        const s = this.groundSprites[i];
-        if (s) s.visible = !this.landscape.isPainted(i % this.map.w, Math.floor(i / this.map.w));
-      }
-      this.refreshSummits();
+      this.showGround(this.changedTiles());
     }
     this.waterClock += dt;
     this.rippleRefresh += dt;
