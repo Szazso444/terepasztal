@@ -31,6 +31,9 @@ export const HU_NAMES = {
     maint_loco_narrow: {
       era: 'Kicsi, sárga munkadízel a keskeny nyomtávra. Lassú, olcsó, a javítókocsi tolására épült.',
     },
+    maint_loco_narrow_cab: {
+      era: 'Zárt fülkés sárga munkadízel a keskeny nyomtávra. Gyorsabb és erősebb a nyitott fülkés kicsinél.',
+    },
     maint_loco_branch: {
       era: 'Sárga munkadízel, amely a karbantartó kocsit húzza a vonalon. Lassú és olcsó.',
     },
@@ -246,10 +249,6 @@ export const HU_NAMES = {
     narrow_crane_flat: {
       name: 'Keskeny darus pőrekocsi',
       era: 'Kézi daru deszkapadlón, mellette sín és talpfa, használatra készen.',
-    },
-    narrow_tamper: {
-      name: 'Keskeny aláverőgép',
-      era: 'Fülke, motor és két sor verőék. A keskeny nyomtávon ennél gyorsabb javító nincs.',
     },
   },
   cargo: {

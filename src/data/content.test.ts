@@ -428,22 +428,22 @@ describe('the maintenance rolling stock', () => {
     }
   });
 
-  it('has three faster machines for the narrow gauge, and its little engine hauls all three', () => {
+  it('has two faster wagons for the narrow gauge, and its little engine hauls both', () => {
     const narrow = shipped.content.wagons.filter(
       (w) => w.maintenance && w.tier !== 0 && w.gauge === 'narrow',
     );
     expect(narrow.map((w) => [w.id, w.class, w.tier, w.mendSpeed, w.capacity])).toEqual([
       ['narrow_tool_van', 'corvette', 1, 1.5, 0],
       ['narrow_crane_flat', 'corvette', 1, 2, 0],
-      ['narrow_tamper', 'corvette', 2, 3, 0],
     ]);
     const engine = shipped.content.locomotives.find((l) => l.id === 'maint_loco_narrow')!;
     expect(narrow.reduce((t, w) => t + w.weight, 0)).toBeLessThanOrEqual(engine.power);
   });
 
-  it('has two yellow Diesel locomotives, none of them a starter', () => {
+  it('has three yellow Diesel locomotives, none of them a starter', () => {
     const want = {
       maint_loco_narrow: { class: 'corvette', gauge: 'narrow', speed: 0.7, weight: 5 },
+      maint_loco_narrow_cab: { class: 'corvette', gauge: 'narrow', speed: 0.9, weight: 7 },
       maint_loco_branch: { class: 'frigate', gauge: undefined, speed: 1, weight: 22 },
     };
     for (const [id, f] of Object.entries(want)) {

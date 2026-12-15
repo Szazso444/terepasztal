@@ -66,7 +66,7 @@ describe('the maintenance stock in the crafting pools', () => {
   it('maintenance locomotives are Diesel', () => {
     expect(craftTier('maint_loco_narrow')).toBe(1);
     expect(craftTier('maint_loco_branch')).toBe(1);
-    for (const id of ['maint_loco_narrow', 'maint_loco_branch']) {
+    for (const id of ['maint_loco_narrow', 'maint_loco_narrow_cab', 'maint_loco_branch']) {
       expect(craftPool('loco', 1), id).toContain(id);
       for (const t of [0, 2]) expect(craftPool('loco', t), id).not.toContain(id);
     }

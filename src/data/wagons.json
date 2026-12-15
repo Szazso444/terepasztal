@@ -530,22 +530,5 @@
     "gauge": "narrow",
     "maintenance": true,
     "mendSpeed": 2
-  },
-  {
-    "id": "narrow_tamper",
-    "class": "corvette",
-    "name": "Narrow Tamping Machine",
-    "rarity": "SR",
-    "era": "A cab, an engine and two banks of tines. The narrow gauge has nothing faster.",
-    "body": "van",
-    "paint": "yellow",
-    "carries": "bulk",
-    "capacity": 0,
-    "weight": 9,
-    "tier": 2,
-    "size": "small",
-    "gauge": "narrow",
-    "maintenance": true,
-    "mendSpeed": 3
   }
 ]
