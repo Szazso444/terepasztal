@@ -1080,5 +1080,167 @@
         "to": 1.0
       }
     ]
+  },
+  "tamper": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.13309, 0.25111],
+          [0.753, 0.87102]
+        ]
+      }
+    ]
+  },
+  "ballast_regulator": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.30374, 0.61934]
+      }
+    ]
+  },
+  "mow_crane_car": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.13811, 0.79467]
+      }
+    ]
+  },
+  "catenary_car": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.19276, 0.76639]
+      }
+    ]
+  },
+  "crane_flat": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.21208, 0.78786]
+      }
+    ]
+  },
+  "ballast_hopper": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.12073, 0.25576, 0.38126],
+          [0.61863, 0.74424, 0.87916]
+        ]
+      }
+    ]
+  },
+  "maint_loco_narrow": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.35274, 0.64212]
+      }
+    ]
+  },
+  "maint_wagon_narrow": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.35055, 0.65246]
+      }
+    ]
+  },
+  "maint_loco_branch": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.30665, 0.69349]
+      }
+    ]
+  },
+  "maint_wagon_branch": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.2919, 0.77878]
+      }
+    ]
+  },
+  "narrow_tool_van": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.32134, 0.67837]
+      }
+    ]
+  },
+  "narrow_crane_flat": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.2526, 0.7474]
+      }
+    ]
+  },
+  "maint_loco_narrow_cab": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.30665, 0.6935]
+      }
+    ]
   }
 }
