@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>terepasztal demo save</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #14211b;
+        color: #e8dfc8;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 620px;
+        padding: 24px;
+      }
+      h1 {
+        font:
+          600 22px/1.2 Georgia,
+          serif;
+        letter-spacing: 0.04em;
+        color: #e2b34c;
+        margin: 0 0 12px;
+      }
+      p {
+        margin: 0 0 14px;
+        text-wrap: pretty;
+      }
+      button {
+        display: block;
+        width: 100%;
+        margin: 0 0 10px;
+        padding: 12px 14px;
+        text-align: left;
+        font: inherit;
+        color: #e8dfc8;
+        background: #1f3a2e;
+        border: 1px solid #3d6b55;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      button:hover,
+      button:focus-visible {
+        background: #2a4d3d;
+        outline: 2px solid #e2b34c;
+        outline-offset: 1px;
+      }
+      button b {
+        display: block;
+        color: #e2b34c;
+      }
+      .warn {
+        color: #e0a090;
+        font-size: 14px;
+      }
+      #status {
+        min-height: 1.5em;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Demo save: late Diesel, Electric Age</h1>
+      <p>
+        Loads one of the two demo saves into this browser and continues the game. Seed 444, Normal
+        difficulty, 25 chunks, four towns, 14 trains.
+      </p>
+      <p class="warn">
+        This replaces the game this browser would continue (the autosave under
+        <code>terepasztal.save</code>). Saved slots are left alone.
+      </p>
+      <button data-file="late-diesel-electric-age.save.json">
+        <b>A · One pole short</b>
+        Electric Age. The wires, batteries and power plant stand, but the pole grid is one pole
+        short: place a Power Line on tile 110,107, between the Power Plant and the pole line north
+        of it, and the wires go live (the debug panel, `, shows the tile under the cursor).
+      </button>
+      <button data-file="late-diesel-powered.save.json">
+        <b>B · Power on</b>
+        The same world a few days later: the grid is closed, a TGV runs the express track and a V63
+        hauls goods under the wire. The powered battery has opened the Nuclear Age.
+      </button>
+      <p id="status" role="status"></p>
+    </main>
+    <script>
+      const status = document.getElementById('status');
+      for (const button of document.querySelectorAll('button'))
+        button.addEventListener('click', async () => {
+          status.textContent = 'Loading…';
+          try {
+            const res = await fetch(button.dataset.file);
+            if (!res.ok) throw new Error(`${button.dataset.file}: ${res.status}`);
+            const text = await res.text();
+            JSON.parse(text);
+            // the dev server's own reload snapshot would win over the stored game: drop it
+            sessionStorage.clear();
+            localStorage.setItem('terepasztal.save', text);
+            sessionStorage.setItem('terepasztal.intent', JSON.stringify({ action: 'continue' }));
+            location.href = '/';
+          } catch (e) {
+            status.textContent = `Could not load the save: ${e.message}`;
+          }
+        });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,13 @@
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [seed, mode = 'normal', shot] = process.argv.slice(2);
+const browser = await chromium.connectOverCDP('http://127.0.0.1:9222');
+const page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('5173'));
+await page.evaluate(([seed, mode]) => { localStorage.clear(); sessionStorage.clear(); sessionStorage.setItem('terepasztal.intent', JSON.stringify({ action: 'new', seed: Number(seed), mode, supply: mode === 'easy' ? 'simple' : 'full' })); }, [seed, mode]);
+await page.reload();
+await page.waitForFunction(() => window.game && window.game.fleet && (!document.getElementById("loading-screen") || /Click to begin/.test(document.getElementById("loading-screen").innerText)), null, { timeout: 300000 });
+await page.mouse.click(800, 450);
+await page.waitForTimeout(1500);
+console.log(JSON.stringify(await page.evaluate(() => { const g = window.game; return { seed: g.seed, mode: g.mode, diff: g.difficulty, supply: g.supply, menu: g.menuOpen, map: [g.map.w, g.map.h], depots: g.builder.depots().map((d) => [d.def.id, d.x, d.y]), money: g.economy.money }; })));
+if (shot) await page.screenshot({ path: shot });
+await browser.close();
