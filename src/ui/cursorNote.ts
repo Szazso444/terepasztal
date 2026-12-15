@@ -1,5 +1,13 @@
 import { el } from './dom';
 
+/** The note's distance from the pointer (style.css), and the same again as room at the edge. */
+const GAP = 14;
+
+/** Does a note `width` px wide stand on the pointer's left at `x`, in a view `view` px wide? */
+export function noteTurnsLeft(x: number, width: number, view: number): boolean {
+  return x + GAP + width > view && x - GAP - width >= 0;
+}
+
 /**
  * The note beside the cursor while a line or a route is being laid (the author, 2026-12-08): what
  * it costs, or why it cannot go there, read where the eye already is and not in the bar at the
@@ -10,6 +18,9 @@ export class CursorNote {
   readonly root = el('div', { id: 'cursor-note' });
   private shown: string | null = null;
   private bad = false;
+  /** the note's width, read again only when its text changes */
+  private width = 0;
+  private left = false;
 
   constructor() {
     this.root.style.display = 'none';
@@ -23,10 +34,16 @@ export class CursorNote {
       return;
     }
     if (this.shown === null) this.root.style.display = '';
-    if (text !== this.shown) this.root.textContent = text;
+    if (text !== this.shown) {
+      this.root.textContent = text;
+      this.width = this.root.offsetWidth;
+    }
     if (bad !== this.bad || this.shown === null) this.root.classList.toggle('bad', bad);
     this.shown = text;
     this.bad = bad;
+    const left = noteTurnsLeft(x, this.width, window.innerWidth);
+    if (left !== this.left) this.root.classList.toggle('left', left);
+    this.left = left;
     this.root.style.left = `${Math.round(x)}px`;
     this.root.style.top = `${Math.round(y)}px`;
   }

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONTENT, type EventEffect, type SituationEffect } from '../data/content';
+import {
+  DEFAULT_CONTENT,
+  EVENT_EFFECT_KINDS,
+  SITUATION_EFFECT_KINDS,
+  type EventEffect,
+  type SituationEffect,
+} from '../data/content';
 import { HU } from '../data/strings.hu';
 import { ageScale } from '../sim/events';
 import { ENGLISH } from '../strings';
@@ -106,6 +112,21 @@ describe('effectTone', () => {
       expect(effectTone(e(kind, { mul: 1.2 })), kind).toBe('good');
       expect(effectTone(e(kind, { mul: 0.8 })), kind).toBe('bad');
       expect(effectTone(e(kind, { mul: 1 })), kind).toBe('neutral');
+    }
+  });
+  it('every kind has a tone: green for a gain, red for a loss, grey for a note', () => {
+    const kinds = new Set<string>([...EVENT_EFFECT_KINDS, ...SITUATION_EFFECT_KINDS]);
+    const gain: Partial<SituationEffect> = { amount: 5, mul: 1.2, days: 1, payoutMul: 1.3 };
+    const loss: Partial<SituationEffect> = { amount: -5, mul: 0.8, days: -1 };
+    for (const kind of kinds) {
+      const k = kind as SituationEffect['kind'];
+      const tones = [effectTone(e(k, gain)), effectTone(e(k, loss)), effectTone(e(k))];
+      for (const t of tones) expect(['good', 'bad', 'neutral'], kind).toContain(t);
+      if (kind === 'note') expect(tones, kind).toEqual(['neutral', 'neutral', 'neutral']);
+      else if (kind !== 'setWeather' && kind !== 'offerContract') {
+        expect(tones[0], kind).toBe('good');
+        expect(tones[1], kind).toBe('bad');
+      }
     }
   });
   it('the rest', () => {

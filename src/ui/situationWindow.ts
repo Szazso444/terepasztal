@@ -13,20 +13,21 @@ export interface SituationWindowParts {
   def: (id: string) => SituationDef | undefined;
   /** switch to an approach, paying for it; false when it was refused */
   switchTo: (uid: number, approachId: string) => boolean;
+  /** the last results, newest first */
+  results: () => SituationResult[];
   /** close the window and look at the place */
   goThere: (uid: number) => void;
   /** open this window */
   open: () => void;
 }
 
-/** The results kept for the window's list; they last for the session. */
-const RESULTS = 5;
-/** The picture of a situation's chip. */
+/** The picture of a situation's chip, and of its badge on the map. */
 const CHIP_ICON: Readonly<Record<string, EventIconId>> = {
   snowdrift: 'snow',
   flood: 'water',
   depot_strike: 'crew',
 };
+export const situationIcon = (id: string): EventIconId => CHIP_ICON[id] ?? 'flag';
 
 /**
  * The window of the running situations: for each its picture, progress with the stages, what it
@@ -40,7 +41,6 @@ export class SituationWindow implements Screen {
   readonly title = STR.situations.title;
   readonly root = el('div', { class: 'sit-window' });
   readonly chips = el('div', { id: 'situation-chips' });
-  private results: SituationResult[] = [];
   private drawn = '';
   /** the part of each situation, by uid, that moves with the clock */
   private live = new Map<number, HTMLElement>();
@@ -49,40 +49,36 @@ export class SituationWindow implements Screen {
 
   constructor(private readonly d: SituationWindowParts) {}
 
-  /** A situation ended: the newest result first. */
-  addResult(r: SituationResult) {
-    this.results = [r, ...this.results].slice(0, RESULTS);
-  }
-
   onOpen() {
     this.drawn = '';
     this.refresh();
   }
   refresh() {
     const rows = this.d.rows();
+    const results = this.d.results();
     // the buttons are built again only when what they say changes, so a click is never lost to a
     // redraw; the progress and the outlook, which move all the time, are put in beside them
     const key = JSON.stringify([
       rows.map((r) => [r.uid, r.title, r.because, r.approaches]),
-      this.results,
+      results,
     ]);
     if (key !== this.drawn) {
       this.drawn = key;
-      this.build(rows);
+      this.build(rows, results);
     }
     for (const r of rows) this.live.get(r.uid)?.replaceChildren(...this.facts(r));
   }
 
-  private build(rows: readonly SituationRow[]) {
+  private build(rows: readonly SituationRow[], results: readonly SituationResult[]) {
     this.live.clear();
     this.root.replaceChildren(
       ...(rows.length
         ? rows.map((r) => this.row(r))
         : [el('div', { class: 'sit-none dim', text: STR.situations.empty })]),
-      ...(this.results.length
+      ...(results.length
         ? [
             el('div', { class: 'sit-head', text: STR.situations.lastResults }),
-            ...this.results.map((r) =>
+            ...results.map((r) =>
               el(
                 'div',
                 { class: 'sit-result' },
@@ -123,12 +119,7 @@ export class SituationWindow implements Screen {
   }
 
   private chip(r: SituationRow): HTMLButtonElement {
-    const b = el(
-      'button',
-      { type: 'button' },
-      iconSpan(CHIP_ICON[r.id] ?? 'flag', 'sit-ring'),
-      el('b'),
-    );
+    const b = el('button', { type: 'button' }, iconSpan(situationIcon(r.id), 'sit-ring'), el('b'));
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       sfx('ui.click');

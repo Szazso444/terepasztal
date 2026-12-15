@@ -28,11 +28,9 @@ import { stateOf } from './wear';
 import { findRefugePath, findShuntPath, stateKey, statesReaching } from './recovery';
 import { ENGLISH } from '../strings';
 import {
-  Polyline,
-  poseVehicle,
+  poseConsist,
   turnedSpec,
   vehicleSpec,
-  vehicleFronts,
   consistLength,
   facingOf,
   type VehiclePose,
@@ -1935,8 +1933,6 @@ export class Train {
       sameSpecs(kept.specs, specs)
     )
       return;
-    const order = this.reversed ? [...specs].reverse() : specs;
-    const fronts = vehicleFronts(order.map((s) => s.L));
     // the lengths between trail points, kept with the trail (`pushTrail`); worked out again for a
     // trail set some other way
     if (this.trailLenOf !== trail || this.trailLen.length !== trail.length) {
@@ -1945,13 +1941,9 @@ export class Train {
       );
       this.trailLenOf = trail;
     }
-    const pl = new Polyline(trail, this.trailLen);
-    const total = pl.length;
-    const vposes = order.map((s, i) => poseVehicle(pl, total - fronts[i], s, this.reversed));
-    // keep the arrays in car order (loco first) regardless of travel direction
-    if (this.reversed) vposes.reverse();
-    this.vehiclePoses = vposes;
-    this.poses = vposes.map((v) => ({ x: v.x, y: v.y, heading: v.heading }));
+    const posed = poseConsist(trail, this.trailLen, specs, this.reversed);
+    this.vehiclePoses = posed.vehiclePoses;
+    this.poses = posed.poses;
     this.posedFor = {
       trail,
       n: trail.length,

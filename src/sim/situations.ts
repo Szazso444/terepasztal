@@ -153,9 +153,15 @@ export function payable(cost: number, money: number): boolean {
   return cost === 0 || money - cost >= reserveOf(money);
 }
 export const stageChoiceCost = (c: SituationChoiceDef, tier: number) => costOf(c.effects, tier);
-/** The approach that costs nothing (the first such), the one a muted pop-up takes. */
-export function freeApproach(def: SituationDef): SituationApproachDef {
-  return def.approaches.find((a) => a.cost === 0) ?? def.approaches[0];
+/**
+ * The approach that costs nothing and is open at this tier (the first such), the one a muted
+ * pop-up takes. When none qualifies, the first free one, then the first.
+ */
+export function freeApproach(def: SituationDef, tier: number): SituationApproachDef {
+  const free = def.approaches.filter((a) => a.cost === 0);
+  return (
+    free.find((a) => a.minAge === undefined || tier >= a.minAge) ?? free[0] ?? def.approaches[0]
+  );
 }
 /** The stage choice that costs nothing (the first such). */
 export function freeStageChoice(choices: readonly SituationChoiceDef[]): SituationChoiceDef {
@@ -197,6 +203,17 @@ export function situationEligible(
   return whenHolds(def.when, { ...w, places }, ignoreWeather);
 }
 
+/** How many finished situations the system remembers for the window's list. */
+export const SITUATION_RESULTS_KEPT = 5;
+
+/** One finished situation as the save keeps it: ids and numbers only. */
+export interface SituationResultRecord {
+  id: string;
+  outcome: 'clear' | 'fail' | 'vanished';
+  /** game day it ended */
+  day: number;
+}
+
 /** What the save holds of the system: ids and numbers only. */
 export interface SituationsJSON {
   rng?: number;
@@ -208,6 +225,8 @@ export interface SituationsJSON {
   pending: Pending[];
   chained: ChainedStart[];
   lingering?: Lingering[];
+  /** the last results, newest first (at most `SITUATION_RESULTS_KEPT`) */
+  results?: SituationResultRecord[];
   /** the weather's hold at save time (`Weather.holdToJSON`); the game re-applies it after a load */
   weatherHold?: WeatherHold | null;
 }
@@ -236,6 +255,8 @@ export class SituationSystem {
   running: RunningSituation[] = [];
   /** pop-ups waiting to be shown, in arrival order; only the first is shown at a time */
   pending: Pending[] = [];
+  /** the last results, newest first */
+  results: SituationResultRecord[] = [];
   chained: ChainedStart[] = [];
   lingering: Lingering[] = [];
   /** the day and map width `tileMul` reads, kept from the last `step` */
@@ -309,7 +330,7 @@ export class SituationSystem {
       .some((e) => e.kind === 'townPassengers');
     const targets: { town?: number } = {};
     if (usesTown && env.world.towns.length) targets.town = this.rng.pick(env.world.towns);
-    const first = freeApproach(d);
+    const first = freeApproach(d, env.world.tier);
     const run: RunningSituation = {
       uid: this.nextUid++,
       id: d.id,
@@ -416,6 +437,10 @@ export class SituationSystem {
         env,
       );
     this.pending.push({ kind: 'result', uid: run.uid, id: run.id, outcome });
+    this.results = [{ id: run.id, outcome, day: this.today }, ...this.results].slice(
+      0,
+      SITUATION_RESULTS_KEPT,
+    );
     // a place that vanished is not the player's doing: cleared with no reward, and no chain
     if (outcome === 'vanished') return;
     if (run.chainDepth >= SITUATION_LIMITS.maxChain) return;
@@ -581,9 +606,11 @@ export class SituationSystem {
   /**
    * The factor on a train's speed on tile (x, y): the product of the `lineSlow` of the running
    * situations whose place holds it (the last one of `while`, the last one of the chosen approach)
-   * and of the lingering ones, kept within the limits; 1 off every place.
+   * and of the lingering ones, kept within the limits; 1 off every place. `days` is the game's day
+   * now: a lingering slow ends at its `until` exactly rather than at the next hourly `step`, which
+   * would let it outlive its end by up to an hour. Without it, the day of the last `step` is used.
    */
-  tileMul(x: number, y: number): number {
+  tileMul(x: number, y: number, days = this.today): number {
     // no width yet (a load before the first step): a key would be wrong, so nothing is slowed
     if (!this.width || (!this.running.length && !this.lingering.length)) return 1;
     const key = y * this.width + x;
@@ -601,7 +628,7 @@ export class SituationSystem {
       slow(d.approaches.find((a) => a.id === run.approach)?.effects);
     }
     for (const l of this.lingering)
-      if (l.until > this.today && this.tileSet(l.tiles).has(key)) mul *= l.mul;
+      if (l.until > days && this.tileSet(l.tiles).has(key)) mul *= l.mul;
     return mul === 1 ? 1 : clamp(mul, L.mulMin, L.mulMax);
   }
 
@@ -622,6 +649,7 @@ export class SituationSystem {
       pending: this.pending.map((p) => ({ ...p })),
       chained: this.chained.map((c) => ({ ...c })),
       lingering: this.lingering.map((l) => ({ ...l, tiles: [...l.tiles] })),
+      results: this.results.map((r) => ({ ...r })),
       weatherHold: hold ? { ...hold } : null,
     };
   }
@@ -686,7 +714,14 @@ export class SituationSystem {
     for (const p of Array.isArray(j.pending) ? j.pending : []) {
       if (!p || !finite(p.uid)) continue;
       if (p.kind === 'start' && uids.has(p.uid)) this.pending.push({ kind: 'start', uid: p.uid });
-      else if (p.kind === 'stage' && uids.has(p.uid) && finite(p.stage))
+      else if (
+        p.kind === 'stage' &&
+        uids.has(p.uid) &&
+        finite(p.stage) &&
+        Number.isInteger(p.stage) &&
+        p.stage >= 0 &&
+        p.stage < (this.def(this.running.find((r) => r.uid === p.uid)!.id)?.stages.length ?? 0)
+      )
         this.pending.push({ kind: 'stage', uid: p.uid, stage: p.stage });
       else if (
         p.kind === 'result' &&
@@ -694,6 +729,18 @@ export class SituationSystem {
         (p.outcome === 'clear' || p.outcome === 'fail' || p.outcome === 'vanished')
       )
         this.pending.push({ kind: 'result', uid: p.uid, id: p.id, outcome: p.outcome });
+    }
+    this.results = [];
+    for (const r of Array.isArray(j.results) ? j.results : []) {
+      if (this.results.length >= SITUATION_RESULTS_KEPT) break;
+      if (
+        r &&
+        typeof r === 'object' &&
+        known.has(r.id) &&
+        (r.outcome === 'clear' || r.outcome === 'fail' || r.outcome === 'vanished') &&
+        finite(r.day)
+      )
+        this.results.push({ id: r.id, outcome: r.outcome, day: r.day });
     }
     this.chained = [];
     for (const c of Array.isArray(j.chained) ? j.chained : [])

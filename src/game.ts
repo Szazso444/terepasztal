@@ -172,6 +172,7 @@ import { BuildingPanel } from './ui/buildingPanel';
 import { Floaters } from './render/floaters';
 import { Halos } from './render/halo';
 import { WorkBars } from './render/workBars';
+import { SituationBadges } from './render/situationBadges';
 import { TrackWarnings } from './render/trackWarnings';
 import { TrackXray } from './render/trackXray';
 import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
@@ -191,7 +192,8 @@ import {
   type SituationEnv,
 } from './sim/situations';
 import { WorldSituationMap } from './engine/situationMap';
-import { SituationWindow } from './ui/situationWindow';
+import { eventIcon } from './ui/eventIcons';
+import { SituationWindow, situationIcon } from './ui/situationWindow';
 import { situationResult, situationRow } from './ui/situationView';
 import { EventDesk, type DeskItem } from './engine/eventDesk';
 import { EventPopup } from './ui/eventPopup';
@@ -266,7 +268,7 @@ export class Game implements UiHost {
     eventHour: () => this.eventHour(),
     trainSpeedMul: () => this.events.speedMul(this.clock.days),
     situationHour: () => this.situationHour(),
-    tileMul: (x, y) => this.situations.tileMul(x, y),
+    tileMul: (x, y) => this.situations.tileMul(x, y, this.clock.days),
     stationOutputMul: (s) =>
       this.events.outputMul(this.clock.days, s.id, this.towns.townOfStation(s)?.id),
   });
@@ -340,6 +342,7 @@ export class Game implements UiHost {
   workBars!: WorkBars;
   /** the warning triangles on track closed for wear */
   private trackWarnings!: TrackWarnings;
+  private situationBadges!: SituationBadges;
   /** the laid track seen through hills and trees while a track tool is in hand */
   private trackXray!: TrackXray;
   /** the track version they were last made for */
@@ -829,7 +832,6 @@ export class Game implements UiHost {
       const def = this.situations.def(p.id);
       if (!def) continue;
       const r = situationResult(def, p.outcome, this.economy.tier);
-      this.situationWindow.addResult(r);
       if (alertOn(this.settings.alerts, 'event', 'toast'))
         this.toasts.push(r.text, r.tone === 'good' ? 'good' : 'warn', r.chips);
     }
@@ -868,7 +870,7 @@ export class Game implements UiHost {
         return {
           key: `start ${run.uid}`,
           choose,
-          free: () => void choose(freeApproach(def).id),
+          free: () => void choose(freeApproach(def, this.economy.tier).id),
           show: () => {
             this.eventPopup.setSituation(def, this.economy.tier, run.cause);
             this.screens.open(this.eventPopup);
@@ -1326,6 +1328,11 @@ export class Game implements UiHost {
           return def ? [situationRow(run, def, this.clock.days, this.economy.tier, pays)] : [];
         }),
       def: (id) => this.situations.def(id),
+      results: () =>
+        this.situations.results.flatMap((r) => {
+          const def = this.situations.def(r.id);
+          return def ? [situationResult(def, r.outcome, this.economy.tier)] : [];
+        }),
       switchTo: (uid, id) => this.situations.switchApproach(uid, id, this.situationEnv()),
       goThere: (uid) => {
         const run = this.situations.running.find((r) => r.uid === uid);
@@ -1557,6 +1564,10 @@ export class Game implements UiHost {
     this.trackWarnings = new TrackWarnings(this.world.overlay, (x, y) =>
       this.world.surfacePoint(x, y),
     );
+    this.situationBadges = new SituationBadges(this.world.overlay, (x, y) =>
+      this.world.surfacePoint(x, y),
+    );
+    this.situationBadges.onPick = () => this.openSituations();
     this.powerLines = new PowerLines((n) => {
       const p = this.world.surfacePoint(n.x, n.y);
       if (n.plant) return { x: p.x - 12, y: p.y - 42 };
@@ -2673,6 +2684,9 @@ export class Game implements UiHost {
     const p = t?.poses[0];
     return p ? { x: p.x, y: p.y } : null;
   }
+  openSituations() {
+    this.screens.open(this.situationWindow);
+  }
   /** Look at a notice's object: the overview pans to it and stays, the field view goes there. */
   focusNotice(n: Notice) {
     const p = this.noticePos(n);
@@ -2891,6 +2905,21 @@ export class Game implements UiHost {
       this.build.selectLandmark(null);
     }
     this.setHoverTrain(t);
+  }
+  /**
+   * A situation's map badge takes the left press over it: the window opens, and the press is
+   * dropped before the train pick and the build tool read it. The hand shows while over one.
+   */
+  private claimBadgeClick(active: boolean) {
+    const inp = this.input;
+    const m = this.camera.screenToWorld(inp.mouseX, inp.mouseY);
+    const over = active && this.situationBadges.at(m.x, m.y) !== null;
+    this.app.canvas.style.cursor = over ? 'pointer' : '';
+    if (!over || !inp.buttonPressed.has(0)) return;
+    this.situationBadges.tap(m.x, m.y);
+    inp.buttonPressed.delete(0);
+    inp.buttons.delete(0);
+    inp.clicks = inp.clicks.filter((c) => c.button !== 0);
   }
   private updateFieldTrains(active: boolean, dt: number) {
     if (this.fieldSelected && !this.fleet.byId(this.fieldSelected.id)) this.selectFieldTrain(null);
@@ -3168,6 +3197,7 @@ export class Game implements UiHost {
       !this.input.overUi &&
       !this.screens.current &&
       !this.menuOpen;
+    this.claimBadgeClick(fieldActive);
     this.updateFieldTrains(fieldActive, dt);
     this.build.update(fieldActive);
     this.world.setGlassFloor(this.build.drillFloor);
@@ -3231,6 +3261,13 @@ export class Game implements UiHost {
     this.halos.update(dt);
     this.workBars.sync([...this.builder.works(), ...this.houses.works()]);
     this.syncTrackWarnings();
+    const running = this.situations.running.map((r) => ({
+      uid: r.uid,
+      ...r.place.focus,
+      icon: eventIcon(situationIcon(r.id)),
+    }));
+    this.situationBadges.sync(running);
+    this.overview.situations = running;
     this.powerLines.update(dt);
     this.updateTrainMarks(dt);
     this.minimap.draw(this.minimapMarks());
@@ -3543,6 +3580,10 @@ export class Game implements UiHost {
     );
     for (const c of inp.clicks) {
       if (c.button !== 0) continue;
+      if (this.overview.situationAt(...this.overviewLocalTuple(c.x, c.y)) !== null) {
+        this.openSituations();
+        continue;
+      }
       const p = this.overview.pick(...this.overviewLocalTuple(c.x, c.y));
       if (this.recording) {
         if (p?.kind === 'station') {

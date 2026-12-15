@@ -7,7 +7,7 @@ import { AGE_ORDER } from '../strings';
 import { classOf, classRunsOn, gaugeLine, gaugeNetwork, vehicleAccess } from './compat';
 import { locoDef, wagonDef } from '../gacha/items';
 import { Train } from './trains';
-import { consistLength } from './body';
+import { consistLength, Polyline, poseVehicle, vehicleFronts } from './body';
 
 const MAGNETIC = AGE_ORDER.indexOf('magnetic');
 
@@ -113,5 +113,35 @@ describe('the Transrapid as a push-pull set', () => {
     const xs = t.poses.map((p) => p.x).reverse();
     t.restoreTrail(points, false);
     t.poses.forEach((p, i) => expect(p.x).toBeCloseTo(xs[i], 5));
+  });
+
+  it('stands in a bend as each car would on its own, the tail still turned round', () => {
+    // a quarter turn of 8 tiles' radius between two straights
+    const bend = [
+      ...Array.from({ length: 100 }, (_, i) => [i / 10, 0, Math.round(i / 10), 0, 0, 2]),
+      ...Array.from({ length: 127 }, (_, i) => {
+        const a = i / 80;
+        const [x, y] = [10 + 8 * Math.sin(a), 8 - 8 * Math.cos(a)];
+        return [x, y, Math.round(x), Math.round(y), 0, 2];
+      }),
+    ];
+    const pl = () => new Polyline(bend.map(([x, y]) => ({ x, y })));
+    for (const reversed of [false, true]) {
+      const t = set(2);
+      t.restoreTrail(bend, reversed);
+      const specs = t.vehicleSpecs;
+      const fronts = vehicleFronts((reversed ? [...specs].reverse() : specs).map((s) => s.L));
+      specs.forEach((spec, i) => {
+        const front = fronts[reversed ? specs.length - 1 - i : i];
+        const alone = poseVehicle(pl(), pl().length - front, spec, reversed);
+        expect(t.vehiclePoses[i].x).toBeCloseTo(alone.x, 6);
+        expect(t.vehiclePoses[i].heading).toBeCloseTo(alone.heading, 6);
+        expect(t.vehiclePoses[i].segments.map((s) => s.mirror)).toEqual(
+          alone.segments.map((s) => s.mirror),
+        );
+      });
+      const mirror = (i: number) => t.vehiclePoses[i].segments[0].mirror;
+      expect(mirror(3)).toBe(!mirror(0));
+    }
   });
 });
