@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-14 (cloud run, 22:15 UTC).
+Last updated: 2026-12-15 (local run, 13:30 UTC).
 
 ## Lock
 
-local run, started 2026-12-15 13:10 UTC
+none
 
 ## Links
 
@@ -63,6 +63,7 @@ local run, started 2026-12-15 13:10 UTC
 
 ## In progress
 
+- **Local run 12-15 (13:10 to 13:30 UTC):** no new comment on #707; develop green before the run (`c9f1e1b1`). Render-checked develop + #884 + #878 in one build (`out/r22`, `out/r22b`). **Merged #884** (overview situation markers: in place, two at one place side by side, a click opens the Situations window and selects nothing; #883 closed; page published). Develop CI on its merge (`72f8733d`) was still running at the end: check it first. **#878 render-checked, NOT merged**: the open-platform Maglev Depot (4 x 2, `trackRows`) is good in all four rotations with a beam laid along its gate row (`gateTiles()`); the author's session owns it and its body/page still describe the old gate; asked in the summary whether it may merge. Comment on #878. **#559 traced**: the rare 13-19 ms tick is a major GC (heap drops of 196 and 238 MB across it; lands in `updatePoses` most, once in `fuelProblem`). Allocation profile: about 29 GB a minute; ~12 GB Pixi render collection (Graphics rebuilt every frame, a renderable sort per frame), ~1.5 GB a per-frame `stroke` in a `couple` step under `drawFrame` (car couplings), ~0.3 GB `drawShore`/`drawStreaks`, ~2.5 GB `updatePoses` + polyline pose maths. Both comments on #559. Scripts `s/r22-over.mjs`, `s/r22-depot.mjs`, `s/r22-slow2.mjs`, `s/r22-alloc.mjs`; `drive.mjs` now exposes raw CDP as `a.send`.
 - **Cloud run 12-14 evening (21:30 UTC):** no new comment on #707; develop green (`0d132d63`, #886's merge). Nothing open was mergeable from the cloud (#884 and #878 need a render; #877 and Dependabot need `gate:approved`). Built **#888** (#887, Rendering: `updateRelief` refreshes the cached `terraceCaps` over the touched cells instead of dropping them; property tests compare every cell's `reliefTop` with a full build and fail with the refresh left out; 480x480 edit + next `reliefTop` 3.6 -> 1.2 ms; gate in the cloud: typecheck, lint, build, src/render 1074 tests; nothing on screen) **merged** (`c9f1e1b`, #887 closed). Develop CI on that merge not yet seen: check it first.
   **#878 changed in the author's session (12-14 19:23-19:48 UTC):** the Maglev Depot is now an open platform station on a 4 x 2 base (`trackRows`), `src/data/stations.json` changed (`scope:cross`), legs behind the beam fixed. His comment says the PR body and page still show the old state. Still not ours to merge without a render; the local run should render-check it and ask him in the summary whether it may merge.
 - **Cloud run 12-14 midday (13:30 UTC):** no new comment on #707; develop green (`fe37e9d0`, #880's merge). **#882** (#881, Rendering: `buildRelief` with the terrace style skips the corner-slope pass `terraces()` overwrote; 480x480 108 -> 40 ms, 160x160 20 -> 7 ms in Node; property test holds corners/centres to `tileLevels` and fails on a broken copy; gate in the cloud: typecheck, lint, format, build, src/render+src/world 1749 tests; nothing on screen) **merged** (14:01 UTC, `0be37df`; #881 closed). **#884** (#883, Sonnet: overview map shows a marker per running situation, the field badge's drawing via `drawBadge`, counter-scaled; a click opens the Situations window; `scope:cross`, 3 lines in `game.ts`; **waits on a render**, page `pages/883.html`). **Merged #886** (#885 closed, Sonnet: `updateRelief` updates the terrace relief in place over the tiles a ground edit reaches, full rebuild otherwise; property test equal to a full build field by field; 480x480 26 -> 0.4 ms per edit; gate in the cloud: 1808 tests in src/render+src/world+ground). Develop CI on `0d132d6` (#886's merge) not yet seen: check it first. Left for the relief: `terraceCaps` after an edit is #887/#888.
@@ -199,16 +200,17 @@ requests).
 
   **Published 2026-12-14:** `pages/872.html` (#874) https://claude.ai/artifact/S6NmiFT63szCatY6KcSCgy.
 
-- **#878** (Maglev beam + open platform depot, reworked in the author's session 12-14 evening): render-check the depot on its 4 x 2 base beside the beam; ask him in the summary whether it may merge.
-- **#884** (overview situation markers): render-check and publish `pages/883.html`; replace the first line of #884. Look at: a marker at the place at whole-map zoom and zoomed in, two at one place, a click opens the window and picks no train or station.
+  **Published 2026-12-15:** `pages/883.html` (#884) https://claude.ai/artifact/XrfTxmvDj6nVV2zByueWeP.
+
+- **#878**: rendered 12-15, good; merge once the author says so in #707 or on the PR (his session may change it again: re-render if it does).
 - Otherwise no page and no render check waits (but see #878 under In progress).
-- **#559's slow tick:** record which train and which call the one 30-46 ms `Train.tick` belongs to (about one tick in 3600).
+- **#559 garbage:** after a cloud fix lands (see Ideas), re-measure with `s/r22-alloc.mjs` and `s/r22-slow2.mjs` on dist with `__perf` (copy `tools/perf/page/*.mjs` into the dist's `__perf/`).
 - Scratch of the local run lives in `G:\DEV\wt\supervisor-render` (driver, scripts in `s\`,
   pictures in `out\`, builds `dist-*`); builds may be deleted and rebuilt.
 
 ## Waits on the author
 
-- **#878**: whether to rebuild and repaint the Maglev Depot for the tall beam (about $0.25). Asked in his session and in the 12-14 summary.
+- **#878**: may the Maglev beam and the open-platform depot merge? Rendered good 12-15; asked in the 12-15 summary.
 - **#877** (AGENTS.md music paragraph, a gate file): needs his `gate:approved`.
 - **Dependabot #755-#759** (dev tools only, `check` green, target `develop`): each needs `gate:approved`, which earlier local runs were refused; not tried again on 12-13. Asked in the 12-13 summary. Merge them once he labels them.
 - **Resolved 12-12 22:00:** Actions had stopped (billing) because the repository was private (2000 free minutes a
@@ -267,6 +269,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- (Everything up to the 12-15 local run was in the 12-15 summary: #884, #882, #886, #888, the #559 GC finding.)
 - 2026-12-14 evening cloud: #888, the relief keeps its terrace caps after a ground edit (3.6 -> 1.2 ms per edit at 480x480); nothing on screen.
 - 2026-12-14 cloud: a ground edit's relief update went from about 108 ms to under 1 ms at 480x480 in Node (#882, #886); nothing on screen changes. #884 (situations on the overview map) waits on a render.
 - (Everything up to the 12-14 local run was in the 12-14 summary: #873, #874, #876, #880.)
@@ -358,6 +361,7 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
+- (12-15 local, #559) Cut per-frame garbage, nothing on screen should change: (1) the car couplings (`couple` step under the train renderer's `update` from `drawFrame`) and the shore streaks (`drawShore`/`drawStreaks`) redraw a Graphics every frame: redraw only when the shape changes or move them to sprites; (2) look for the per-frame renderable `sort` in Pixi's `collectRenderablesSimple` (sortableChildren on a big container?); (3) `updatePoses` reuses its arrays and pose objects. Rendering ones need a render check (before/after pictures identical) by the local run.
 - (12-14 local, step 1 merged as #882, step 2 is #885) `buildRelief` only round the edit: it runs for the whole map on each ground edit (30 ms at 480x480, 5 ms at 160x160). World/Rendering, nothing on screen. Good cloud work; prove it equal to the full build with a property test, as #880 does.
 - (12-13 local) The overview map shows where a situation runs: built as #884 (12-14 cloud).
 - (12-12 local) Snow on the rail and water at the bridge while a situation runs: waits on the author's answer; the badge (#869) is in.
