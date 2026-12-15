@@ -388,7 +388,7 @@ describe('validateContent', () => {
 
 describe('the maintenance rolling stock', () => {
   it('has two Steam wagons that carry nothing and say they are maintenance wagons', () => {
-    const wagons = shipped.content.wagons.filter((w) => w.maintenance);
+    const wagons = shipped.content.wagons.filter((w) => w.maintenance && w.tier === 0);
     expect(wagons.map((w) => w.id)).toEqual(['maint_wagon_narrow', 'maint_wagon_branch']);
     for (const w of wagons) {
       expect([w.tier, w.capacity, w.carries, w.weight, w.rarity, w.body, w.paint], w.id).toEqual([
@@ -406,8 +406,24 @@ describe('the maintenance rolling stock', () => {
     expect([branch.class, branch.gauge]).toEqual(['frigate', undefined]);
     // only the Narrow wagon is starter stock: the narrow start has no regular depot
     expect([narrow.starter, branch.starter]).toEqual([true, undefined]);
-    // no other wagon claims to be one
-    expect(shipped.content.wagons.filter((w) => !wagons.includes(w) && w.maintenance)).toEqual([]);
+  });
+
+  it('has six faster machines of the later ages, light enough for the maintenance locomotive', () => {
+    const later = shipped.content.wagons.filter((w) => w.maintenance && w.tier !== 0);
+    expect(later.map((w) => [w.id, w.tier, w.mendSpeed])).toEqual([
+      ['mow_crane_car', 1, 1.5],
+      ['ballast_hopper', 1, 2],
+      ['crane_flat', 1, 2.5],
+      ['ballast_regulator', 2, 3],
+      ['catenary_car', 2, 3],
+      ['tamper', 2, 5],
+    ]);
+    const engine = shipped.content.locomotives.find((l) => l.id === 'maint_loco_branch')!;
+    for (const w of later) {
+      // like the plain wagon they reach every standard line, the Branch included
+      expect([w.class, w.gauge, w.capacity], w.id).toEqual(['frigate', undefined, 0]);
+      expect(w.weight, w.id).toBeLessThanOrEqual(engine.power);
+    }
   });
 
   it('has two yellow Diesel locomotives, none of them a starter', () => {

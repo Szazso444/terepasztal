@@ -1637,6 +1637,7 @@ export const HU: Strings = {
       track: 'Pálya',
     },
     wagon: (carries: string, units: number) => `${carries} · ${units} egység`,
+    mends: (times: number) => `pályát javít, ${times}× sebességgel`,
     plan: {
       rigid: 'Merev test',
       tender: 'Mozdony és szerkocsi',

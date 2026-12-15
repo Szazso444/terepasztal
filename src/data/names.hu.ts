@@ -215,6 +215,30 @@ export const HU_NAMES = {
       name: 'Karbantartó kocsi',
       era: 'Sárga kavicsszóró kocsi javítóbrigáddal. A mellékvonaltól a törzsvonalig javítja a kopott pályát.',
     },
+    mow_crane_car: {
+      name: 'Darus pályakocsi',
+      era: 'Kis fülke, rakfelület és emelőkar. Könnyű, és gyorsabban javít a régi garatkocsinál.',
+    },
+    ballast_hopper: {
+      name: 'Zúzottkőszóró kocsi',
+      era: 'Sárga ikergarat: menet közben szórja a friss követ a kopott pályára.',
+    },
+    crane_flat: {
+      name: 'Darus pőrekocsi',
+      era: 'A saját rakfelületéről emeli a helyére az új sínt és talpfát.',
+    },
+    ballast_regulator: {
+      name: 'Ágyazatrendező gép',
+      era: 'Ekék és kefe: visszarendezi az ágyazatot a helyére.',
+    },
+    catenary_car: {
+      name: 'Felsővezeték-szerelő kocsi',
+      era: 'Guruló műhely, a tetején szerelőállvánnyal. A vezeték alatt van otthon.',
+    },
+    tamper: {
+      name: 'Aláverőgép',
+      era: 'Megemeli a pályát, alátömi a követ, és megy tovább. Ennél gyorsabban semmi nem javít.',
+    },
   },
   cargo: {
     water: { name: 'Víz' },

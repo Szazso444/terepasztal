@@ -1304,6 +1304,15 @@ export class Train {
   get hasMaintenanceWagon(): boolean {
     return this.wagons.some((w) => w.def.maintenance === true);
   }
+  /**
+   * How many times the plain repair rate it mends at: its fastest machine sets the pace, the others
+   * do not add to it (they take turns on the one piece under the train).
+   */
+  get mendSpeed(): number {
+    let best = 0;
+    for (const w of this.wagons) if (w.def.maintenance) best = Math.max(best, w.def.mendSpeed ?? 1);
+    return best || 1;
+  }
   /** Tonnes hauled: wagons plus payload. */
   get weight() {
     let w = 0;
@@ -2578,7 +2587,10 @@ export class Train {
     const job = this.maint;
     const piece = job && ctx.track.get(job.ax, job.ay);
     if (piece && piece.wear.health < 1) {
-      const share = Math.min(1 - piece.wear.health, gdt / rules.trackRepairSeconds);
+      const share = Math.min(
+        1 - piece.wear.health,
+        (gdt * this.mendSpeed) / rules.trackRepairSeconds,
+      );
       this.repairUnpaid = !this.payRepair(piece, share, ctx);
       if (this.repairUnpaid) return;
       ctx.builder.wear.restore(job.ax, job.ay, share);

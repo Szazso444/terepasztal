@@ -96,7 +96,12 @@ describe('the data sheet of a vehicle', () => {
       expect(body, d.id).toContain(STR.roster.sizes[s.size]);
       expect(body, d.id).toContain(STR.vehicle.plan[s.plan]);
       expect(what, d.id).toContain(
-        'type' in d ? STR.roster.type[d.type] : STR.roster.carries[d.carries],
+        'type' in d
+          ? STR.roster.type[d.type]
+          : // a maintenance wagon carries nothing: how fast it mends stands there
+            d.maintenance
+            ? STR.vehicle.mends(d.mendSpeed ?? 1)
+            : STR.roster.carries[d.carries],
       );
     }
   });

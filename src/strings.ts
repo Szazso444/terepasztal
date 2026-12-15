@@ -1876,6 +1876,7 @@ const EN = {
       track: 'Track',
     } as Record<string, string>,
     wagon: (carries: string, units: number) => `${carries} · ${units} units`,
+    mends: (times: number) => `mends track, ${times}× speed`,
     /** the body plans of `src/sim/body.ts`, by id */
     plan: {
       rigid: 'Rigid body',
