@@ -461,6 +461,8 @@ describe('the maintenance rolling stock', () => {
         f.speed,
         f.weight,
       ]);
+      // its model belongs to the narrow gauge; old saves keep the engine they own
+      expect(l.retired ?? false, id).toBe(id === 'maint_loco_branch');
     }
   });
 

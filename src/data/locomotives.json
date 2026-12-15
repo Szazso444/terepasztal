@@ -1053,7 +1053,8 @@
     "fuelCap": 90,
     "fuelPerTile": 0.06,
     "size": "small",
-    "controlClass": "emd"
+    "controlClass": "emd",
+    "retired": true
   },
   {
     "id": "maint_loco_narrow_cab",

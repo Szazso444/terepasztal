@@ -65,11 +65,14 @@ describe('Crafting from a store', () => {
 describe('the maintenance stock in the crafting pools', () => {
   it('maintenance locomotives are Diesel', () => {
     expect(craftTier('maint_loco_narrow')).toBe(1);
-    expect(craftTier('maint_loco_branch')).toBe(1);
-    for (const id of ['maint_loco_narrow', 'maint_loco_narrow_cab', 'maint_loco_branch']) {
+    for (const id of ['maint_loco_narrow', 'maint_loco_narrow_cab']) {
       expect(craftPool('loco', 1), id).toContain(id);
       for (const t of [0, 2]) expect(craftPool('loco', t), id).not.toContain(id);
     }
+  });
+
+  it('the standard-gauge maintenance locomotive is withdrawn: the A1 runs on the narrow gauge only', () => {
+    for (const t of [0, 1, 2]) expect(craftPool('loco', t)).not.toContain('maint_loco_branch');
   });
 
   it('maintenance wagons are Steam', () => {
