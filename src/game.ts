@@ -166,7 +166,6 @@ import { Floaters } from './render/floaters';
 import { Halos } from './render/halo';
 import { WorkBars } from './render/workBars';
 import { SituationBadges } from './render/situationBadges';
-import { TrackWarnings } from './render/trackWarnings';
 import { TrackXray } from './render/trackXray';
 import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
@@ -333,13 +332,9 @@ export class Game implements UiHost {
   halos!: Halos;
   /** a bar over each building being upgraded */
   workBars!: WorkBars;
-  /** the warning triangles on track closed for wear */
-  private trackWarnings!: TrackWarnings;
   private situationBadges!: SituationBadges;
   /** the laid track seen through hills and trees while a track tool is in hand */
   private trackXray!: TrackXray;
-  /** the track version they were last made for */
-  private warnedFor = -1;
   /** relaid pieces (their footprints) waiting for their shimmer to start */
   private pieceHalos: { x: number; y: number; w: number; h: number }[] = [];
   private autosaveTimer = 0;
@@ -1559,9 +1554,6 @@ export class Game implements UiHost {
     const xrayLayer = new Container();
     this.world.root.addChildAt(xrayLayer, this.world.root.getChildIndex(this.world.overlay));
     this.trackXray = new TrackXray(this.world.root, this.world.track, xrayLayer);
-    this.trackWarnings = new TrackWarnings(this.world.overlay, (x, y) =>
-      this.world.surfacePoint(x, y),
-    );
     this.situationBadges = new SituationBadges(this.world.overlay, (x, y) =>
       this.world.surfacePoint(x, y),
     );
@@ -2713,6 +2705,8 @@ export class Game implements UiHost {
   private syncNoticeMarkers() {
     const live = new Set<string>();
     for (const n of this.pinnedNotices()) {
+      // worn and broken track say it by their paint (the author, 2026-12-15)
+      if (n.type === 'trackworn' || n.type === 'trackbroken') continue;
       const p = this.noticePos(n);
       if (!p) continue;
       const id = `notice:${n.key}`;
@@ -3226,7 +3220,6 @@ export class Game implements UiHost {
     this.startPieceHalos();
     this.halos.update(dt);
     this.workBars.sync([...this.builder.works(), ...this.houses.works()]);
-    this.syncTrackWarnings();
     const running = this.situations.running.map((r) => ({
       uid: r.uid,
       ...r.place.focus,
@@ -3240,20 +3233,6 @@ export class Game implements UiHost {
     if (this.debug.open) this.updateDebug();
   }
 
-  /**
-   * A triangle on each unusable piece, at its centre. Made again only when the track version has
-   * moved, which a closure, a repair, a demolition and a load all do.
-   */
-  private syncTrackWarnings() {
-    if (this.warnedFor === this.track.version) return;
-    this.warnedFor = this.track.version;
-    this.trackWarnings.sync(
-      this.builder.wear.failedPieces().map(({ tiles }) => ({
-        x: tiles.reduce((s, t) => s + t.x, 0) / tiles.length,
-        y: tiles.reduce((s, t) => s + t.y, 0) / tiles.length,
-      })),
-    );
-  }
   /** The track tiles the minimap marks, listed again only when the track changes. */
   private minimapTrack: {
     track: TrackGraph;
