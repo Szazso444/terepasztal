@@ -910,8 +910,7 @@ export class Fleet {
     this.reserved.clear();
     for (const t of this.trains) {
       if (t.state !== 'moving') continue;
-      for (const k of t.pathTileKeys(this.map.w, 8))
-        if (!this.reserved.has(k)) this.reserved.set(k, t.id);
+      t.reservePathTiles(this.map.w, 8, this.reserved);
     }
   }
   /**
