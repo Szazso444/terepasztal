@@ -41,8 +41,8 @@ function piece(w: SimWorld, x: number, y: number, kind: TrackKind, a: Dir, b: Di
 
 const call = (s: Station): StopPlan => ({ ...defaultStop(s.id), waitFull: false });
 
-/** A narrow ring (x 10 to 56, rows 18 and 30) with a quarry and a warehouse beside it, and five diesels circling it. */
-function busyWorld() {
+/** The narrow ring alone: rows 18 and 30 from x 10 to 56, joined by curves. */
+function ringWorld() {
   const w = simWorld({ terrain: 'grass', size: 64 });
   for (let x = WEST + 1; x < EAST; x++) {
     piece(w, x, ROW, 'straight', Dir.E, Dir.W);
@@ -56,6 +56,12 @@ function busyWorld() {
   piece(w, EAST, ROW, 'curve', Dir.N, Dir.W);
   piece(w, EAST, TOP, 'curve', Dir.S, Dir.W);
   piece(w, WEST, TOP, 'curve', Dir.S, Dir.E);
+  return w;
+}
+
+/** A narrow ring (x 10 to 56, rows 18 and 30) with a quarry and a warehouse beside it, and five diesels circling it. */
+function busyWorld() {
+  const w = ringWorld();
   const quarry = new Station('quarry', 30, ROW + 1);
   const depot = new Station('warehouse', 46, TOP - 1);
   w.builder.stations.push(quarry, depot);
@@ -137,5 +143,61 @@ describe('a busy tick', () => {
     expect(sums).toEqual(GOLDEN);
     // the scenario really runs: trains under way or at a platform, none jammed
     expect(w.fleet.trains.every((t) => t.state === 'moving' || t.state === 'loading')).toBe(true);
+  });
+
+  it('reads the occupied tiles off the same sample points as occupancyPoints', () => {
+    // a long consist on the ring, so that the samples half a tile apart each count
+    const w = ringWorld();
+    const loco = content.locomotives.find((d) => d.gauge === 'narrow' && d.type === 'diesel')!;
+    const wagon = content.wagons.find((d) => d.gauge === 'narrow' && !d.service)!;
+    const t = new Train([{ uid: 1, level: 0, def: loco }]);
+    t.wagons = [2, 3, 4, 5, 6].map((uid) => ({
+      uid,
+      def: wagon,
+      level: 0,
+      cargo: null,
+      amount: 0,
+      origin: null,
+    }));
+    if (!t.spawnAt(w.track, 40, ROW, Dir.W)) throw new Error('no long train');
+    t.oil = t.oilCap;
+    w.fleet.trains.push(t);
+    const step = new SimStep(w);
+    const ctx = { mode: 'play', weather: false } as const;
+    const mw = w.map.w;
+    let checked = 0;
+    for (let i = 0; i < 400; i++) {
+      if (i % 20 === 0) {
+        const keys: number[] = [];
+        for (const p of t.occupancyPoints()) {
+          const k = Math.floor(p.y + 0.5) * mw + Math.floor(p.x + 0.5);
+          if (!keys.includes(k)) keys.push(k);
+        }
+        expect(keys.length).toBeGreaterThan(3);
+        expect([...t.occupancyKeys(mw)]).toEqual(keys);
+        checked++;
+      }
+      w.clock.run((gdt) => step.run(gdt, ctx));
+    }
+    expect(checked).toBe(20);
+  });
+
+  it('reserves each path tile for the first train that lists it, as the set did', () => {
+    let overlaps = 0;
+    runBusy(1500, (i, world) => {
+      if (i % 100 !== 99) return;
+      const mw = world.map.w;
+      // the whole path, so that the trains' reservations overlap and the first must win
+      const want = new Map<number, number>();
+      const got = new Map<number, number>();
+      for (const t of world.fleet.trains) {
+        for (const k of t.pathTileKeys(mw, Infinity))
+          if (!want.has(k)) want.set(k, t.id);
+          else if (want.get(k) !== t.id) overlaps++;
+        t.reservePathTiles(mw, Infinity, got);
+      }
+      expect([...got]).toEqual([...want]);
+    });
+    expect(overlaps).toBeGreaterThan(0);
   });
 });
