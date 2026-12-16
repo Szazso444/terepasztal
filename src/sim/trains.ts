@@ -697,6 +697,16 @@ export function resetTrainIds(v = 1) {
   nextTrainId = v;
 }
 
+// what a unit holds and burns, named once so the fuel getters, read many times a tick, make no closure
+const fuelCapOf = (l: LocoSlot) => (l.def.fuelCap ?? 0) * levelMul(l.level);
+const waterCapOf = (l: LocoSlot) => (l.def.waterCap ?? 0) * levelMul(l.level);
+const fuelPerTileOf = (l: LocoSlot) => l.def.fuelPerTile ?? 0;
+const waterPerTileOf = (l: LocoSlot) => l.def.waterPerTile ?? 0;
+const powerPerTileOf = (l: LocoSlot) => l.def.powerPerTile ?? 0;
+
+/** the point `Train.occupancyKeys` samples into, kept rather than made afresh */
+const OCCUPANCY_POINT: CarPose = { x: 0, y: 0, heading: 0 };
+
 export class Train {
   readonly id: number;
   name: string;
@@ -1286,16 +1296,18 @@ export class Train {
     if (!svc) return true;
     return this.locos.some((l) => l.def.type === serviceLocoType(svc));
   }
-  /** Refuelling carts of a kind with a matching engine aboard. */
-  private cartsFor(kind: 'coal' | 'fuel' | 'battery') {
-    return this.wagons.filter((w) => w.def.service === kind && this.cartMatched(w));
-  }
+  /** Capacity of the refuelling carts of a kind with a matching engine aboard. */
   private cartCap(kind: 'coal' | 'fuel' | 'battery') {
-    return this.cartsFor(kind).reduce((a, w) => a + (w.def.serviceCap ?? 0), 0);
+    let cap = 0;
+    for (const w of this.wagons)
+      if (w.def.service === kind && this.cartMatched(w)) cap += w.def.serviceCap ?? 0;
+    return cap;
   }
   /** Consumption multiplier from matching carts: each cuts a share, up to a cap. */
   private cartSaving(kind: 'coal' | 'fuel' | 'battery') {
-    return 1 - Math.min(PHYS.cartSavingCap, PHYS.cartSaving * this.cartsFor(kind).length);
+    let carts = 0;
+    for (const w of this.wagons) if (w.def.service === kind && this.cartMatched(w)) carts++;
+    return 1 - Math.min(PHYS.cartSavingCap, PHYS.cartSaving * carts);
   }
   /** Does the train haul a maintenance wagon? Only then may it take the Maintenance mode. */
   get hasMaintenanceWagon(): boolean {
@@ -1454,7 +1466,17 @@ export class Train {
     )
       return kept.keys;
     const keys: number[] = [];
-    for (const p of this.occupancyPoints()) {
+    // the points `occupancyPoints` lists, each read as it is sampled
+    const total = this.trailCum[this.trailCum.length - 1] ?? 0;
+    const len = Math.min(total, this.length);
+    if (trail.length) {
+      const p = OCCUPANCY_POINT;
+      for (let s = 0; s <= len + 1e-6; s += 0.5) {
+        this.sampleTrailInto(total - Math.min(s, len), p);
+        const k = Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5);
+        if (!keys.includes(k)) keys.push(k);
+      }
+      this.sampleTrailInto(total - len, p);
       const k = Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5);
       if (!keys.includes(k)) keys.push(k);
     }
@@ -1491,44 +1513,30 @@ export class Train {
     return sum;
   }
   get coalCap() {
-    return (
-      this.sumBy('steam', (l) => (l.def.fuelCap ?? 0) * levelMul(l.level)) + this.cartCap('coal')
-    );
+    return this.sumBy('steam', fuelCapOf) + this.cartCap('coal');
   }
   get oilCap() {
-    return (
-      this.sumBy('diesel', (l) => (l.def.fuelCap ?? 0) * levelMul(l.level)) + this.cartCap('fuel')
-    );
+    return this.sumBy('diesel', fuelCapOf) + this.cartCap('fuel');
   }
   get waterCap() {
-    return this.sumBy('steam', (l) => (l.def.waterCap ?? 0) * levelMul(l.level));
+    return this.sumBy('steam', waterCapOf);
   }
   /** Power the battery carts can hold for an electric. */
   get batteryCap() {
     return this.cartCap('battery');
   }
   get coalRate() {
-    return (
-      this.burnBy('steam', (l) => l.def.fuelPerTile ?? 0) *
-      rules.runningCostMul *
-      this.cartSaving('coal')
-    );
+    return this.burnBy('steam', fuelPerTileOf) * rules.runningCostMul * this.cartSaving('coal');
   }
   get oilRate() {
-    return (
-      this.burnBy('diesel', (l) => l.def.fuelPerTile ?? 0) *
-      rules.runningCostMul *
-      this.cartSaving('fuel')
-    );
+    return this.burnBy('diesel', fuelPerTileOf) * rules.runningCostMul * this.cartSaving('fuel');
   }
   get waterRate() {
-    return this.burnBy('steam', (l) => l.def.waterPerTile ?? 0) * rules.runningCostMul;
+    return this.burnBy('steam', waterPerTileOf) * rules.runningCostMul;
   }
   get powerRate() {
     return (
-      this.burnBy('electric', (l) => l.def.powerPerTile ?? 0) *
-      rules.runningCostMul *
-      this.cartSaving('battery')
+      this.burnBy('electric', powerPerTileOf) * rules.runningCostMul * this.cartSaving('battery')
     );
   }
   get hasSteam() {
@@ -1615,31 +1623,34 @@ export class Train {
    */
   refreshModes(ctx: TickCtx) {
     const wired = this.onWire(ctx);
-    const usable = (l: LocoSlot) =>
-      l.def.type === 'steam'
-        ? this.coal > 1e-6 && this.water > 1e-6
-        : l.def.type === 'diesel'
-          ? this.oil > 1e-6
-          : wired || this.battery > 1e-6;
     let any = false;
     for (const l of this.locos)
       if (l.mode !== 'standby') {
-        l.engaged = usable(l);
+        l.engaged = this.hasPowerFor(l, wired);
         any ||= l.engaged;
       }
     let promoted = false;
     for (const l of this.locos)
       if (l.mode === 'standby') {
-        l.engaged = !any && !promoted && usable(l);
+        l.engaged = !any && !promoted && this.hasPowerFor(l, wired);
         promoted ||= l.engaged;
       }
+  }
+  /** Does the unit have what it burns: fuel and water, oil, or the wire or a charged battery? */
+  private hasPowerFor(l: LocoSlot, wired: boolean) {
+    return l.def.type === 'steam'
+      ? this.coal > 1e-6 && this.water > 1e-6
+      : l.def.type === 'diesel'
+        ? this.oil > 1e-6
+        : wired || this.battery > 1e-6;
   }
   /** Why the train cannot move right now, or null. */
   fuelProblem(ctx: TickCtx, step: number): 'noFuel' | 'noPower' | null {
     this.refreshModes(ctx);
     if (this.eco) step *= ECO_MUL;
-    if (!this.locos.some((l) => l.engaged))
-      return this.locoDef.type === 'electric' ? 'noPower' : 'noFuel';
+    let engaged = false;
+    for (const l of this.locos) engaged ||= l.engaged;
+    if (!engaged) return this.locoDef.type === 'electric' ? 'noPower' : 'noFuel';
     if (this.coalRate > 0 && this.coal < this.coalRate * step) return 'noFuel';
     if (this.waterRate > 0 && this.water < this.waterRate * step) return 'noFuel';
     if (this.oilRate > 0 && this.oil < this.oilRate * step) return 'noFuel';
@@ -1871,27 +1882,39 @@ export class Train {
   }
 
   private sampleTrail(arc: number): CarPose {
+    return this.sampleTrailInto(arc, { x: 0, y: 0, heading: 0 });
+  }
+  /** `sampleTrail`, written into `out` (which is returned): for the callers that keep no pose. */
+  private sampleTrailInto(arc: number, out: CarPose): CarPose {
     const cum = this.trailCum;
     const pts = this.trail;
-    if (!pts.length) return { x: 0, y: 0, heading: 0 };
+    if (!pts.length) {
+      out.x = 0;
+      out.y = 0;
+      out.heading = 0;
+      return out;
+    }
     if (arc <= 0 || pts.length === 1) {
-      const h = pts.length > 1 ? Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x) : 0;
-      return { x: pts[0].x, y: pts[0].y, heading: h };
+      out.heading = pts.length > 1 ? Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x) : 0;
+      out.x = pts[0].x;
+      out.y = pts[0].y;
+      return out;
     }
     const i = reach(cum, arc);
     if (i >= cum.length) {
       const n = pts.length - 1;
-      const h = Math.atan2(pts[n].y - pts[n - 1].y, pts[n].x - pts[n - 1].x);
-      return { x: pts[n].x, y: pts[n].y, heading: h };
+      out.heading = Math.atan2(pts[n].y - pts[n - 1].y, pts[n].x - pts[n - 1].x);
+      out.x = pts[n].x;
+      out.y = pts[n].y;
+      return out;
     }
     const t = (arc - cum[i - 1]) / (cum[i] - cum[i - 1]);
     const a = pts[i - 1];
     const b = pts[i];
-    return {
-      x: a.x + (b.x - a.x) * t,
-      y: a.y + (b.y - a.y) * t,
-      heading: Math.atan2(b.y - a.y, b.x - a.x),
-    };
+    out.x = a.x + (b.x - a.x) * t;
+    out.y = a.y + (b.y - a.y) * t;
+    out.heading = Math.atan2(b.y - a.y, b.x - a.x);
+    return out;
   }
 
   updatePoses() {
@@ -3847,17 +3870,33 @@ export class Train {
    */
   pathTileKeys(w: number, ahead = Infinity): Set<number> {
     const out = new Set<number>();
-    for (const p of this.poses) out.add(Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5));
+    this.visitPathTiles(w, ahead, (k) => out.add(k));
+    return out;
+  }
+
+  /**
+   * `pathTileKeys(w, ahead)` entered into `into` for this train where no train has a tile yet,
+   * without the set: how the fleet reserves the next stretch of every moving train's path.
+   */
+  reservePathTiles(w: number, ahead: number, into: Map<number, number>) {
+    const id = this.id;
+    this.visitPathTiles(w, ahead, (k) => {
+      if (!into.has(k)) into.set(k, id);
+    });
+  }
+
+  /** The tile keys `pathTileKeys` holds, in its order, each handed to `visit` (repeats included). */
+  private visitPathTiles(w: number, ahead: number, visit: (key: number) => void) {
+    for (const p of this.poses) visit(Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5));
     if ((this.state === 'yielding' || this.state === 'idle') && this.wantTiles)
-      for (const s of this.wantTiles) out.add(s.y * w + s.x);
-    for (const s of this.shunt ?? []) out.add(s.y * w + s.x);
+      for (const s of this.wantTiles) visit(s.y * w + s.x);
+    for (const s of this.shunt ?? []) visit(s.y * w + s.x);
     if (this.path)
       for (let i = this.firstPointFrom(this.pathPos - 0.5); i < this.pathPts.length; i++) {
         if (this.pathCum[i] > this.pathPos + ahead) break;
         const s = this.pathPts[i].seg;
-        out.add(s.y * w + s.x);
+        visit(s.y * w + s.x);
       }
-    return out;
   }
 
   /** Remove from the world: clear platform occupancy. */
