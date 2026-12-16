@@ -46,7 +46,12 @@ export function vehicleFacts(id: string): VehicleFact[] {
       add('water', V.water(l.waterCap, l.waterPerTile), V.tank(l.waterCap, l.waterPerTile));
   } else {
     const w = d as WagonDef;
-    add('carries', V.wagon(R.carries[w.carries] ?? w.carries, w.capacity));
+    add(
+      'carries',
+      w.maintenance
+        ? V.mends(w.mendSpeed ?? 1)
+        : V.wagon(R.carries[w.carries] ?? w.carries, w.capacity),
+    );
     const accepts = (w.accepts ?? []).map((c) => cargoName(c)).join(', ');
     if (accepts) add('takes', accepts);
   }

@@ -522,7 +522,7 @@
     },
     {
       "kind": "3D model",
-      "vehicles": ["narrow_box"],
+      "vehicles": ["narrow_box", "narrow_tool_van"],
       "title": "Talyllyn Railway Van No.6",
       "author": "Elizabeth's Railways and Vehicles",
       "url": "https://3dwarehouse.sketchup.com/model/109d65eb-7c9f-42e3-8037-f59847a47ad2",
@@ -610,7 +610,7 @@
     },
     {
       "kind": "3D model",
-      "vehicles": ["mow_loco"],
+      "vehicles": ["mow_loco", "maint_loco_branch", "maint_loco_narrow_cab"],
       "title": "Locomotive 701 557-1 \"Piggy\"",
       "author": "Petr Š.",
       "url": "https://3dwarehouse.sketchup.com/model/cb45e47c83b8a851ae0bc4b0af15767b",

@@ -200,6 +200,8 @@ export interface WagonDef extends RenderedModelFields {
   serviceCap?: number;
   /** a maintenance wagon: a train hauling one may take the Maintenance routing mode */
   maintenance?: boolean;
+  /** a maintenance wagon: how many times the plain wagon's repair rate it works at (default 1) */
+  mendSpeed?: number;
   /** train class: the smallest line it runs on (missing: Corvette on narrow gauge, else Frigate) */
   class?: TrainClass;
   /** track gauge (default regular) */

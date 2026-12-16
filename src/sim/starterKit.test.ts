@@ -220,7 +220,7 @@ describe('the starter kit of a new game', () => {
   });
 
   it('maintenance wagons are Steam, the narrow one starter stock, the Branch one a Steam draw', () => {
-    const wagons = content.wagons.filter((w) => w.maintenance);
+    const wagons = content.wagons.filter((w) => w.maintenance && w.tier === 0);
     expect(wagons.map((w) => [w.id, w.class, gaugeOf(w)])).toEqual([
       ['maint_wagon_narrow', 'corvette', 'narrow'],
       ['maint_wagon_branch', 'frigate', 'regular'],
@@ -268,6 +268,24 @@ describe('the starter kit of a new game', () => {
     // taking the wagon off takes the flag with it
     train.wagons = train.wagons.slice(0, 1);
     expect(train.hasMaintenanceWagon).toBe(false);
+  });
+
+  it('mends at the pace of its fastest machine, not at their sum', () => {
+    const train = new Train([{ uid: 1, level: 1, def: locoDef('maint_loco_branch') }]);
+    const mends = (...ids: string[]) => {
+      train.wagons = ids.map((id, i) => ({
+        uid: i + 2,
+        def: wagonDef(id),
+        level: 1,
+        cargo: null,
+        amount: 0,
+        origin: null,
+      }));
+      return train.mendSpeed;
+    };
+    expect(mends('maint_wagon_branch')).toBe(1);
+    expect(mends('maint_wagon_branch', 'ballast_hopper')).toBe(2);
+    expect(mends('tamper', 'ballast_regulator', 'crane_flat')).toBe(5);
   });
 
   it('knows the recipe of each model it owns and of no other, every one narrow gauge', () => {
