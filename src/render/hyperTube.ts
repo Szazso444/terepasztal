@@ -121,7 +121,8 @@ function drawTube(dir: TubeDir): Art | null {
     far1 = SEEN + (Math.PI * 3) / 2,
     near0 = SEEN - Math.PI / 2,
     near1 = SEEN + Math.PI / 2;
-  const HOOPS = [-0.5, -0.25, 0.25, 0.5];
+  // one slim hoop midway between two flanges: the glass is most of the tube
+  const HOOPS = [-0.5, 0.5];
 
   // ---- far half: the saddle, the inside, the far hoops
   const far = make();
@@ -150,15 +151,15 @@ function drawTube(dir: TubeDir): Art | null {
     along(c, -Math.PI / 2, '#c9cfd5', 1.4, TUBE_R * 0.94);
     along(c, Math.PI * 0.86, '#aeb7c0', 0.8);
     for (const t of HOOPS) arc(c, t, far0, far1, '#93a0ac', 0.9);
-    arc(c, 0, far0, far1, '#8795a2', 2.2, TUBE_R * 1.04);
+    arc(c, 0, far0, far1, '#8795a2', 1.7, TUBE_R * 1.04);
   }
 
   // ---- near half: glass, hoops, rails
   const near = make();
   {
     const c = near.c;
-    c.globalAlpha = 0.2;
-    poly(c, shell(near0, near1), '#d3ebf7');
+    c.globalAlpha = 0.3;
+    poly(c, shell(near0, near1), '#c4e2f2');
     c.globalAlpha = 0.16;
     poly(c, shell(near0, near0 + 0.7), '#3d5d78');
     c.globalAlpha = 0.55;
@@ -167,16 +168,16 @@ function drawTube(dir: TubeDir): Art | null {
     along(c, SEEN + 0.55, '#ffffff', 2.4);
     c.globalAlpha = 1;
     for (const th of [SEEN + 1.25, SEEN + 0.1, SEEN - 0.95]) {
-      along(c, th, '#5f6d7a', 1.5);
-      along(c, th, th > SEEN ? '#f3f6f8' : '#c3ccd4', 0.9);
+      along(c, th, '#5f6d7a', 1.1);
+      along(c, th, th > SEEN ? '#f3f6f8' : '#c3ccd4', 0.6);
     }
     const hoop = (t: number, width: number, r: number) => {
       arc(c, t, near0, near1, '#55626e', width + 0.9, r);
       arc(c, t, near0, SEEN - 0.2, '#b9c3cc', width, r);
       arc(c, t, SEEN - 0.2, near1, '#f4f7f9', width, r);
     };
-    for (const t of HOOPS) hoop(t, 1, TUBE_R);
-    hoop(0, 2.6, TUBE_R * 1.05);
+    for (const t of HOOPS) hoop(t, 0.7, TUBE_R);
+    hoop(0, 1.9, TUBE_R * 1.05);
   }
   return { back: Texture.from(far.cv), front: Texture.from(near.cv) };
 }

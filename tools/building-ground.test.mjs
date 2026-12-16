@@ -638,13 +638,16 @@ describe(`the ground data of the ${GROUP} frames`, () => {
         .filter((d) => !d.onTrack && !d.power)
         .map((d) => d.id),
     ]);
+    // the Maglev Depot is an open platform on legs beside its line: no wall stands on the ground,
+    // so its frames are not measured (NOT_BUILDINGS) and it wears no yard
+    placed.delete('depot_maglev');
     const atlas = { has: (key) => frames.has(key) };
     const illustrated = new Set(
       Object.keys(JSON.parse(readFileSync(`public/assets/${GROUP}.json`, 'utf8')).frames),
     );
     const families = new Set();
     for (const key of frames.keys()) {
-      if (!key.startsWith(`${GROUP}/`)) continue;
+      if (!key.startsWith(`${GROUP}/`) || key.startsWith(`${GROUP}/depot_maglev_`)) continue;
       // a depot's frame carries its gate axis: depot_r1, depot_narrow_r0
       const family = structureFamily(unturnedFrame(atlas, key)).replace(
         /^(depot|depot_narrow|depot_maglev)_r[01]$/,

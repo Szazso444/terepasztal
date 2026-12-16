@@ -24,6 +24,7 @@ import {
 } from './engine/saveMessages';
 import { worldToTileInt, tileToWorld, HALF_H as HALF_H_PX } from './engine/iso';
 import { ATLAS_GROUPS } from './art/index';
+import { BEAM_RIDE, onBeam } from './art/trackIllustrated';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
@@ -137,7 +138,13 @@ import {
 } from './sim/save';
 import { pruneUnknownContent, type PruneReport } from './sim/saveContent';
 import { ContractDispatcher } from './sim/contractDispatch';
-import { Station, resetStationIds, stationSpan, weeklyOutput } from './sim/stations';
+import {
+  Station,
+  depotTrackTiles,
+  resetStationIds,
+  stationSpan,
+  weeklyOutput,
+} from './sim/stations';
 import { ensureStartDepot, startDepotKind } from './sim/startDepot';
 import { TradeDesk } from './sim/trade';
 import { TownRegistry, TOWN_RADIUS, TOWN_COLORS, type Town } from './sim/towns';
@@ -193,7 +200,7 @@ import { EventPopup } from './ui/eventPopup';
 import { choiceLabel, effectChips, eventTitle, situationTexts } from './ui/eventView';
 import { fullStoreTips, type Tip } from './ui/advisor';
 import { locoFrame, structureFrame } from './art/frames';
-import { DRAWN_FACINGS, mirrorFacing, vehicleSpec } from './sim/body';
+import { DRAWN_FACINGS, UP_TILE_PX, mirrorFacing, vehicleSpec } from './sim/body';
 import { Catenary, type SupplyKind } from './sim/catenary';
 import { biomeDef, biomeAt } from './sim/biomes';
 import { decorDef as decorDefOf } from './sim/build';
@@ -1570,12 +1577,19 @@ export class Game implements UiHost {
     this.world.overlay.addChild(this.powerLines.root);
     this.applySeason(true);
     this.applySettings();
-    this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) =>
-      this.world.railAt(x, y),
-    );
+    // a train on a beam line rides the beam's top, its skirts down the sides
+    this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) => {
+      const rail = this.world.railAt(x, y);
+      const cls = this.track.get(Math.round(x), Math.round(y))?.cls;
+      return cls && onBeam(cls) ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX } : rail;
+    });
     // vehicles still inside an engine shed are hidden until they roll out; a car under the ground
     // is the portals' to hide (`TunnelPortals.dress`), as only they know what shows at a mouth
-    this.trainRenderer.hideAt = (x, y) => this.builder.stationAt(x, y)?.def.depot === true;
+    // a shed hides what stands in it; a platform station beside its line (`trackRows`) is open
+    this.trainRenderer.hideAt = (x, y) => {
+      const def = this.builder.stationAt(x, y)?.def;
+      return def?.depot === true && !def.trackRows;
+    };
     this.peopleRenderer = new PeopleRenderer(this.atlas, this.world.objects, (x, y) =>
       this.world.elevationOf(x, y),
     );
@@ -2314,7 +2328,32 @@ export class Game implements UiHost {
         if (terrainAt(this.map, f.x, f.y) === Terrain.Hill) this.world.setFlattened(f.x, f.y, true);
         this.world.removeProps(f.x, f.y);
       }
-      if (s.def.long) {
+      if (s.def.depot && s.def.trackRows) {
+        // a platform station on a line that runs through it: its picture sorts under the trains
+        // of its first track tile, and its near side and roof are drawn again over them
+        const { w, h } = stationSpan(s.def, s.rot);
+        const first = depotTrackTiles(s.def, s.x, s.y, s.rot).reduce((a, b) =>
+          b.x + b.y < a.x + a.y ? b : a,
+        );
+        const off = tileToWorld(s.x + (w - 1) / 2 - first.x, s.y + (h - 1) / 2 - first.y);
+        const art = `structures/${s.def.art}`;
+        this.world.setStructure(
+          id,
+          first.x,
+          first.y,
+          structureFrame(this.atlas, `${art}_r${s.rot % 2}`, s.rot),
+          8,
+          off.y,
+          off.x,
+        );
+        this.world.setStructureLine(id, depotTrackTiles(s.def, s.x, s.y, s.rot), first.x, first.y);
+        this.world.setStructureOver(
+          id,
+          s.x + w - 1,
+          s.y + h - 1,
+          structureFrame(this.atlas, `${art}_front_r${s.rot % 2}`, s.rot),
+        );
+      } else if (s.def.long) {
         // anchored between its two tiles, sorted with the one nearer the camera
         const front = s.rot % 2 === 0 ? { x: s.x + 1, y: s.y } : { x: s.x, y: s.y + 1 };
         const off = s.rot % 2 === 0 ? tileToWorld(-0.5, 0) : tileToWorld(0, -0.5);

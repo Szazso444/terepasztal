@@ -30,7 +30,7 @@ import {
   unitRailPaths,
   type SwitchForm,
 } from '../world/trackGeom';
-import { generateIllustratedTrackAtlas, sleeperStep } from './trackIllustrated';
+import { generateIllustratedTrackAtlas, onBeam, sleeperStep } from './trackIllustrated';
 
 /**
  * The nominal sleeper spacing per class, in tiles: the issue keeps it as it was before the fix
@@ -238,9 +238,11 @@ class RecordingContext {
 }
 
 const specs = frameSpecs();
+/** A frame of a line on a beam (the Maglev Guideway): no sleepers, and room over its tile. */
+const beamFrame = (spec: FrameSpec) => spec.lines.some((l) => onBeam(l.cls));
 let drawn: Drawn[] = [];
 /** Where the generator anchors every frame, in canvas pixels, and the texels per world pixel. */
-let anchors: { ax: number; ay: number }[] = [];
+let anchors: { key: string; ax: number; ay: number }[] = [];
 let resolution = 0;
 
 beforeAll(() => {
@@ -252,7 +254,7 @@ beforeAll(() => {
   const add = vi.spyOn(AtlasBuilder.prototype, 'add');
   try {
     resolution = generateIllustratedTrackAtlas().resolution ?? 1;
-    anchors = add.mock.calls.map(([, , ax, ay]) => ({ ax, ay }));
+    anchors = add.mock.calls.map(([key, , ax, ay]) => ({ key, ax, ay }));
     const keys = add.mock.calls.map(([key]) => key);
     // the tile centre is where the generator anchors every frame; world pixels are texels / R
     const { ax, ay } = anchors[0];
@@ -298,12 +300,19 @@ describe('the frames the generator paints', () => {
   it('are the ones the world geometry lists, in order, all anchored on the tile centre', () => {
     expect(drawn.map((f) => f.key)).toEqual(specs.map((s) => s.key));
     // the sleepers below are read relative to this anchor, so every frame must share it
-    expect(new Set(anchors.map((a) => `${a.ax},${a.ay}`)).size).toBe(1);
+    const beams = new Set(specs.filter(beamFrame).map((sp) => sp.key));
+    const of = (beam: boolean) =>
+      new Set(anchors.filter((a) => beams.has(a.key) === beam).map((a) => `${a.ax},${a.ay}`));
+    expect(of(false).size).toBe(1);
+    // a beam's frames have room over the tile, the same for all of them
+    expect(of(true).size).toBe(1);
+    expect([...of(true)]).not.toEqual([...of(false)]);
   });
 
   it('hold exactly the sleepers the layout rule gives each rail line, nowhere else', () => {
     const problems: string[] = [];
     specs.forEach((spec, i) => {
+      if (beamFrame(spec)) return;
       const frame = drawn[i];
       const expected = spec.lines.flatMap(ruleSleepers);
       const { index, extra } = pair(expected, frame.sleepers);
@@ -333,6 +342,7 @@ describe('the frames the generator paints', () => {
     }
     const ends: End[] = [];
     specs.forEach((spec, i) => {
+      if (beamFrame(spec)) return;
       for (const end of spec.ends ?? []) {
         if ((spec.ends ?? []).filter((e) => e.dir === end.dir).length !== 1) continue;
         const mid = EDGE_MID[end.dir];

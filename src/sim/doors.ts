@@ -52,7 +52,7 @@ function isStationDef(def: PlaceDef): def is StationDef {
 }
 
 /** The most tiles a `span` has along one side. */
-export const MAX_SPAN = 3;
+export const MAX_SPAN = 4;
 
 /** A `span` a def may hold: whole tiles, 1 to `MAX_SPAN` along each side. */
 function validSpan(span: unknown): span is { w: number; h: number } {

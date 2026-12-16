@@ -1058,5 +1058,16 @@
         "trucks": [[0.42394], [0.94107]]
       }
     ]
+  },
+  "transrapid": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0,
+        "to": 1
+      }
+    ]
   }
 }

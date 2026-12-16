@@ -300,6 +300,11 @@ function multiplyColour(a: number, b: number): number {
  * Isometric world view. Ground tiles live in chunked static containers (culled per chunk);
  * everything with height lives in one depth-sorted object layer so trains can pass behind trees.
  */
+/** The frames of a line on a beam (`onBeam`): they stand over the ground. */
+const STANDING_TRACK = /_maglev(_|$)/;
+/** Where each prop and scatter picture stands, in tiles. */
+const PROP_BASE = new WeakMap<Sprite, { x: number; y: number }>();
+
 export class WorldRenderer {
   readonly root = new Container();
   readonly ground = new Container();
@@ -561,6 +566,7 @@ export class WorldRenderer {
     surfaceVersions.set(this.lights, () => this.landscape.surfaceVersion);
     this.objects.sortableChildren = true;
     this.piers.sortableChildren = true;
+    this.track.sortableChildren = true;
     this.portals = new TunnelPortals({
       layer: this.objects,
       under: () => this.underground,
@@ -1063,6 +1069,37 @@ export class WorldRenderer {
    * but a deposit while a road does, and those that give way to paving (`clearedByPaving`) while
    * the tile is paved. The map's props stay as they are, so they show again when the paving goes.
    */
+  /**
+   * A guideway beam stands over (x, y) or just in front of it: a thing there would show through
+   * the beam, which is drawn with the lines, under everything that stands.
+   */
+  private beamOver(x: number, y: number) {
+    for (const d of [0, 0.35, 0.7]) {
+      const tx = Math.round(x + d),
+        ty = Math.round(y + d);
+      if (tx < 0 || ty < 0 || tx >= this.map.w || ty >= this.map.h) continue;
+      const frame = this.trackFrames.get(idx(this.map, tx, ty));
+      if (frame && STANDING_TRACK.test(frame)) return true;
+    }
+    return false;
+  }
+  /** A beam came or went on (x, y): the things on it and behind it hide or come back. */
+  private beamChanged(x: number, y: number) {
+    for (const [dx, dy] of [
+      [0, 0],
+      [-1, 0],
+      [0, -1],
+      [-1, -1],
+    ]) {
+      const xx = x + dx,
+        yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= this.map.w || yy >= this.map.h) continue;
+      const k = idx(this.map, xx, yy);
+      this.showProps(k);
+      for (const { s, ox, oy } of this.scatterSprites.get(k) ?? [])
+        s.visible = !this.beamOver(xx + ox, yy + oy);
+    }
+  }
   private showProps(i: number, railed = this.trackSprites.has(i)) {
     const flat = this.flattened.has(i),
       road = this.roads.has(i),
@@ -1074,7 +1111,12 @@ export class WorldRenderer {
         !covered &&
         !(railed && this.cutSprites.has(s)) &&
         !(road && !this.deposits.has(s)) &&
-        !(paved && this.paveCleared.has(s));
+        !(paved && this.paveCleared.has(s)) &&
+        !this.underBeam(s);
+  }
+  private underBeam(s: Sprite) {
+    const at = PROP_BASE.get(s);
+    return !!at && this.beamOver(at.x, at.y);
   }
 
   private propSprite(x: number, y: number, p: PropInstance) {
@@ -1088,6 +1130,7 @@ export class WorldRenderer {
     const wp = tileToWorld(x + p.ox, y + p.oy);
     s.position.set(Math.round(wp.x), Math.round(wp.y + this.elevationOf(x + p.ox, y + p.oy)));
     s.zIndex = depthKey(x + p.ox, y + p.oy, 10);
+    PROP_BASE.set(s, { x: x + p.ox, y: y + p.oy });
     s.cullable = true;
     s.tint = this.propTint;
     this.objects.addChild(s);
@@ -1124,7 +1167,9 @@ export class WorldRenderer {
     const sprites = [];
     for (const p of list) {
       const s = this.propSprite(x, y, p);
-      if (s) sprites.push({ s, ox: p.ox, oy: p.oy });
+      if (!s) continue;
+      s.visible = !this.beamOver(x + p.ox, y + p.oy);
+      sprites.push({ s, ox: p.ox, oy: p.oy });
     }
     if (sprites.length) this.scatterSprites.set(i, sprites);
   }
@@ -1261,6 +1306,7 @@ export class WorldRenderer {
   animate(dt: number) {
     this.strip.update(dt);
     this.followDug();
+    this.followLines();
     this.glass?.update(this.view);
     if (this.landscape.flush()) this.followGround(this.changedTiles());
     if (this.portalsFailed !== this.landscape.failed) {
@@ -2229,6 +2275,8 @@ export class WorldRenderer {
   setTrack(x: number, y: number, frame: string | null) {
     const i = idx(this.map, x, y);
     let s = this.trackSprites.get(i);
+    const beam =
+      STANDING_TRACK.test(this.trackFrames.get(i) ?? '') || STANDING_TRACK.test(frame ?? '');
     if (frame) this.trackFrames.set(i, frame);
     else this.trackFrames.delete(i);
     this.refreshSummit(x, y);
@@ -2245,6 +2293,7 @@ export class WorldRenderer {
       this.wheat.near(x, y);
       this.trackUnderRoad(x, y);
       this.portals.touch(x, y);
+      if (beam) this.beamChanged(x, y);
       return;
     }
     const f = this.atlas.get(frame);
@@ -2255,6 +2304,8 @@ export class WorldRenderer {
       this.trackSprites.set(i, s);
     } else s.texture = f.texture;
     s.anchor.set(f.anchorX, f.anchorY);
+    // nearer tiles later: a guideway beam stands over the tile behind it
+    s.zIndex = x + y;
     s.tint = this.trackColour(i);
     this.placeTrackSprite(s, x, y);
     this.showProps(i);
@@ -2262,6 +2313,7 @@ export class WorldRenderer {
     this.wheat.near(x, y);
     this.trackUnderRoad(x, y);
     this.portals.touch(x, y);
+    if (beam) this.beamChanged(x, y);
   }
   /**
    * The track on tile (x, y) changed: where a road lies on it, its level crossing's deck follows,
@@ -2401,6 +2453,7 @@ export class WorldRenderer {
       mesh.texture = s.texture;
     }
     mesh.tint = s.tint;
+    mesh.zIndex = s.zIndex;
     mesh.position.set(p.x, p.y);
     mesh.renderable = !this.railUnder(i);
     s.renderable = false;
@@ -2474,6 +2527,7 @@ export class WorldRenderer {
   }
 
   /** Place or update a tall structure sprite keyed by id in the depth-sorted object layer. */
+  private readonly structureOvers = new Map<string, Sprite>();
   setStructure(id: string, x: number, y: number, frame: string, layer = 20, dy = 0, dx = 0) {
     const f = this.atlas.get(frame);
     const marker = layer >= MARKER_LAYER;
@@ -2869,7 +2923,73 @@ export class WorldRenderer {
     this.windowLights.get(id)?.destroy();
     this.windowLights.delete(id);
   }
+  /**
+   * A second picture of a structure, drawn over the trains: what stands before or over a line
+   * that runs through it (a platform station's near side and roof). It takes the structure's
+   * place and size and sorts with the tile (x, y); null removes it.
+   */
+  setStructureOver(id: string, x: number, y: number, frame: string | null, layer = 60) {
+    const under = this.structures.get(id);
+    let s = this.structureOvers.get(id);
+    if (!under || !frame || !this.atlas.has(frame)) {
+      s?.destroy();
+      this.structureOvers.delete(id);
+      return;
+    }
+    if (!s) {
+      s = new Sprite();
+      s.cullable = true;
+      this.objects.addChild(s);
+      this.structureOvers.set(id, s);
+    }
+    const f = this.atlas.get(frame);
+    s.texture = f.texture;
+    s.anchor.set(f.anchorX, f.anchorY);
+    s.scale.copyFrom(under.scale);
+    s.position.copyFrom(under.position);
+    s.renderable = under.renderable;
+    s.zIndex = depthKey(x, y, layer);
+  }
+  /**
+   * The line through a structure, drawn again over it: track pictures lie under everything that
+   * stands, so a station that a line runs through would cover it. Each tile's track picture is
+   * copied into the objects, sorted with the tile (x, y) just over the structure and under every
+   * train; `followLines` keeps the copies as the track is (a new piece, wear, the season).
+   */
+  setStructureLine(id: string, tiles: readonly { x: number; y: number }[] | null, x = 0, y = 0) {
+    const old = this.structureLines.get(id);
+    if (old) for (const s of old.sprites) s.destroy();
+    this.structureLines.delete(id);
+    if (!tiles?.length) return;
+    const sprites = tiles.map(() => {
+      const s = new Sprite();
+      s.cullable = true;
+      s.zIndex = depthKey(x, y, 9);
+      this.objects.addChild(s);
+      return s;
+    });
+    this.structureLines.set(id, { tiles: tiles.map((t) => idx(this.map, t.x, t.y)), sprites });
+    this.followLines();
+  }
+  private readonly structureLines = new Map<string, { tiles: number[]; sprites: Sprite[] }>();
+  /** Called every frame: each copy of a track picture over a structure follows its tile's. */
+  private followLines() {
+    for (const { tiles, sprites } of this.structureLines.values())
+      for (let k = 0; k < tiles.length; k++) {
+        const from = this.trackSprites.get(tiles[k]),
+          s = sprites[k];
+        s.renderable = !!from && from.renderable;
+        if (!from) continue;
+        if (s.texture !== from.texture) s.texture = from.texture;
+        s.anchor.copyFrom(from.anchor);
+        s.position.copyFrom(from.position);
+        s.scale.copyFrom(from.scale);
+        s.tint = from.tint;
+      }
+  }
   removeStructure(id: string) {
+    this.setStructureOver(id, 0, 0, null);
+    this.setStructureLine(id, null);
     const anchor = this.structureAnchors.get(id);
     this.structureAnchors.delete(id);
     this.dropBuildingDressing(id);
