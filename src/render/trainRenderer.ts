@@ -107,7 +107,7 @@ export class TrainRenderer {
   private cars = new Map<number, VehicleSprites[]>();
   /** Each train's couplings: one drawn link per joint between two rendered models, in joint order. */
   private links = new Map<number, Graphics[]>();
-  /** The screen points each coupling was last drawn from, so a still one is not drawn again. */
+  /** The shape each coupling was last drawn in, so one that keeps its shape is not drawn again. */
   private linkDrawn = new WeakMap<Graphics, number[]>();
   /** train under the cursor (bright outline pulse) and the selected one (steady tint) */
   hoverId: number | null = null;
@@ -840,26 +840,20 @@ export class TrainRenderer {
         [x1, y1] = screen(inward(bx, by, b)),
         [hx0, hy0] = screen([ax, ay]),
         [hx1, hy1] = screen([bx, by]);
-      // the shape depends on these eight numbers alone: a coupling that has not moved (a standing
-      // train) keeps what it drew, instead of building its Graphics again every frame
-      const last = this.linkDrawn.get(g);
-      if (
-        !last ||
-        last[0] !== x0 ||
-        last[1] !== y0 ||
-        last[2] !== x1 ||
-        last[3] !== y1 ||
-        last[4] !== hx0 ||
-        last[5] !== hy0 ||
-        last[6] !== hx1 ||
-        last[7] !== hy1
-      ) {
-        this.linkDrawn.set(g, [x0, y0, x1, y1, hx0, hy0, hx1, hy1]);
+      // drawn from its own first point and then placed there, so a coupling that only moves along
+      // (a train on straight track) keeps what it drew: building a Graphics again costs far more
+      // than moving it. It is drawn again when its shape turns or stretches.
+      g.position.set(x0, y0);
+      const shape = [x1 - x0, y1 - y0, hx0 - x0, hy0 - y0, hx1 - x0, hy1 - y0],
+        last = this.linkDrawn.get(g);
+      if (!last || shape.some((v, i) => Math.abs(v - last[i]) > LINK_STILL_PX)) {
+        this.linkDrawn.set(g, shape);
+        const [bx1, by1, ax0, ay0, ax1, ay1] = shape;
         g.clear();
         // the bar, a lighter top edge along it, and a heavier coupler head at each face
-        g.moveTo(x0, y0).lineTo(x1, y1).stroke(BAR);
-        g.moveTo(x0, y0 - 0.4)
-          .lineTo(x1, y1 - 0.4)
+        g.moveTo(0, 0).lineTo(bx1, by1).stroke(BAR);
+        g.moveTo(0, -0.4)
+          .lineTo(bx1, by1 - 0.4)
           .stroke(BAR_EDGE);
         const head = (hx: number, hy: number, ox: number, oy: number) => {
           const dx = ox - hx,
@@ -869,8 +863,8 @@ export class TrainRenderer {
             .lineTo(hx + dx * k, hy + dy * k)
             .stroke(HEAD);
         };
-        head(hx0, hy0, hx1, hy1);
-        head(hx1, hy1, hx0, hy0);
+        head(ax0, ay0, ax1, ay1);
+        head(ax1, ay1, ax0, ay0);
       }
       // under the night's colour where the layer has one (atmosphere.ts)
       setOwnTint(g, tint);
@@ -895,6 +889,8 @@ const COUPLER_UNDER = 0.15;
 const COUPLER_REACH = 0.6;
 /** Length of the heavier coupler head at each body face, world pixels. */
 const HEAD_PX = 1.8;
+/** A coupling whose points have shifted less than this against each other keeps its drawing, px. */
+const LINK_STILL_PX = 0.01;
 /** A coupling's strokes: the bar, the lighter top edge along it, the heavier head at each face. */
 const BAR = { width: 1.3, color: 0x1d1b19, cap: 'round' } as const;
 const BAR_EDGE = { width: 0.5, color: 0x7a746c, cap: 'round' } as const;
