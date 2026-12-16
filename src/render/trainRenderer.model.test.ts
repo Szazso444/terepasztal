@@ -104,6 +104,13 @@ function keyOf(keys: Map<Texture, string>, s: Container) {
   return keys.get((s as SwingSprite).texture) ?? '';
 }
 
+/** Move a pose over the ground, in tiles. */
+function shiftPose(p: VehiclePose, dx: number, dy: number) {
+  for (const s of p.segments) {
+    s.x += dx;
+    s.y += dy;
+  }
+}
 /** A train of `defs` nose to tail on a straight rail heading `theta`, the first `locos` engines. */
 function trainOf(defs: (BodyFields & { id: string })[], locos: number, theta = 0.3) {
   const cos = Math.cos(theta),
@@ -317,6 +324,63 @@ describe('TrainRenderer with a rendered model', () => {
     const links = layer.children.filter((c) => c instanceof Graphics);
     expect(links).toHaveLength(1);
     expect(links[0].zIndex).toBe(7777);
+  });
+
+  it("keeps a coupling's drawing while its train stands or runs straight on", () => {
+    const { atlas } = modelAtlas(),
+      layer = new Container(),
+      renderer = new TrainRenderer(atlas, layer),
+      defs = [DIESEL, { ...DIESEL, id: 'two' }],
+      train = trainOf(defs, 1);
+    renderer.update([train], 1);
+    const link = layer.children.find((c) => c instanceof Graphics) as Graphics;
+    const drawn = link.context.instructions.map((i) => ({ ...i }));
+    expect(drawn.length).toBeGreaterThan(0);
+    let clears = 0;
+    const clear = link.clear.bind(link);
+    link.clear = () => {
+      clears++;
+      return clear();
+    };
+    // standing still, frame after frame: the same shape, never rebuilt
+    renderer.update([train], 1);
+    renderer.update([train], 0.5);
+    expect(clears).toBe(0);
+    expect(link.context.instructions.map((i) => ({ ...i }))).toEqual(drawn);
+    expect(link.visible).toBe(true);
+    // the same train further on along straight track: the same drawing, at the new place
+    const from = { x: link.x, y: link.y },
+      step = tileToWorld(0.5, 0);
+    const on = trainOf(defs, 1);
+    for (const p of on.vehiclePoses) shiftPose(p, 0.5, 0);
+    renderer.update([on], 1);
+    expect(clears).toBe(0);
+    expect(link.context.instructions.map((i) => ({ ...i }))).toEqual(drawn);
+    expect(link.x - from.x).toBeCloseTo(step.x, 6);
+    expect(link.y - from.y).toBeCloseTo(step.y, 6);
+  });
+
+  it('draws a coupling again when its shape changes, as a fresh renderer would', () => {
+    const { atlas } = modelAtlas(),
+      defs = [DIESEL, { ...DIESEL, id: 'two' }],
+      linkOf = (layer: Container) => layer.children.find((c) => c instanceof Graphics) as Graphics,
+      look = (g: Graphics) => {
+        const { minX, minY, maxX, maxY } = g.bounds;
+        return [g.x, g.y, minX, minY, maxX, maxY];
+      };
+    const layer = new Container(),
+      renderer = new TrainRenderer(atlas, layer);
+    renderer.update([trainOf(defs, 1)], 1);
+    const before = look(linkOf(layer));
+    // the second vehicle swings aside, as on a curve
+    const turned = trainOf(defs, 1);
+    shiftPose(turned.vehiclePoses[1], 0, 0.1);
+    renderer.update([turned], 1);
+    const after = look(linkOf(layer));
+    expect(after.slice(2)).not.toEqual(before.slice(2));
+    const fresh = new Container();
+    new TrainRenderer(atlas, fresh).update([turned], 1);
+    look(linkOf(fresh)).forEach((v, i) => expect(after[i]).toBeCloseTo(v, 6));
   });
 
   it('gives back everything it made when the train goes', () => {
