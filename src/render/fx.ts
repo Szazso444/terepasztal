@@ -399,6 +399,15 @@ export class Rain {
   private drops: { s: Sprite; pace: number }[] = [];
   private readonly clip = new Graphics();
   private corners: { x: number; y: number }[] = [];
+  /** What the clip was last drawn from: redrawn only when one of these changes. */
+  private clipFor: {
+    corners: unknown;
+    w: number;
+    h: number;
+    x: number;
+    y: number;
+    zoom: number;
+  } | null = null;
   constructor(private readonly atlas: AtlasRegistry) {
     this.root.addChild(this.clip);
     this.root.mask = this.clip;
@@ -448,6 +457,18 @@ export class Rain {
         d.s.y = -12 - Math.random() * 40;
       }
     }
+    const k = this.clipFor;
+    if (
+      k &&
+      k.corners === this.corners &&
+      k.w === w &&
+      k.h === h &&
+      k.x === view.x &&
+      k.y === view.y &&
+      k.zoom === view.zoom
+    )
+      return;
+    this.clipFor = { corners: this.corners, w, h, x: view.x, y: view.y, zoom: view.zoom };
     this.clip.clear();
     if (this.corners.length)
       this.clip
@@ -478,6 +499,8 @@ export class Fog {
   private items: { s: Sprite; ox: number; oy: number; vx: number; vy: number; phase: number }[] =
     [];
   private readonly clip = new Graphics();
+  /** What the haze was last drawn from. */
+  private hazeFor: { w: number; h: number; alpha: number } | null = null;
   constructor(private readonly atlas: AtlasRegistry) {
     this.patches.addChild(this.clip);
     this.patches.mask = this.clip;
@@ -534,9 +557,14 @@ export class Fog {
       it.phase += dt * 0.4;
       it.s.position.set(view.x + it.ox * view.w, view.y + it.oy * view.h + Math.sin(it.phase) * 8);
     }
-    this.haze.clear();
-    if (intensity > 0.02)
-      this.haze.rect(0, 0, screenW, screenH).fill({ color: 0x9aa4b4, alpha: intensity * 0.16 });
+    // redrawn only when its size or strength changes, and cleared once when it goes
+    const alpha = intensity > 0.02 ? intensity * 0.16 : 0,
+      h = this.hazeFor;
+    if (!h || h.w !== screenW || h.h !== screenH || h.alpha !== alpha) {
+      this.haze.clear();
+      if (alpha > 0) this.haze.rect(0, 0, screenW, screenH).fill({ color: 0x9aa4b4, alpha });
+      this.hazeFor = { w: screenW, h: screenH, alpha };
+    }
     this.haze.visible = intensity > 0.02;
   }
 }

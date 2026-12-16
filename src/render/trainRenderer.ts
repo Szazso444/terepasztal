@@ -448,7 +448,8 @@ export class TrainRenderer {
     let bi = 0;
     const segments = cur.segments;
     const previous = prev?.segments;
-    c.undercarriage.zIndex = Infinity;
+    // the lowest depth of the segments, set once: a value that is set twice marks the layer to sort
+    let under = Infinity;
     for (let si = 0; si < segments.length; si++) {
       const seg = segments[si];
       const ps = previous?.[si];
@@ -500,7 +501,7 @@ export class TrainRenderer {
       }
       // under the night's colour where the layer has one (atmosphere.ts)
       setOwnTint(s, tint);
-      c.undercarriage.zIndex = Math.min(c.undercarriage.zIndex, s.zIndex - 1);
+      under = Math.min(under, s.zIndex - 1);
       if (c.spec.drawBogies)
         for (let k = 0; k < seg.bogies.length; k++) {
           const b = seg.bogies[k];
@@ -556,6 +557,7 @@ export class TrainRenderer {
         } else c.load.visible = false;
       }
     }
+    c.undercarriage.zIndex = under;
   }
 
   /**
@@ -583,7 +585,8 @@ export class TrainRenderer {
     const narrow = vdef.gauge === 'narrow';
     let bi = 0;
     const previous = prev?.segments;
-    c.undercarriage.zIndex = Infinity;
+    // the lowest depth of the segments, set once: a value that is set twice marks the layer to sort
+    let under = Infinity;
     cur.segments.forEach((seg, si) => {
       const ps = previous?.[si];
       const x = ps ? ps.x + (seg.x - ps.x) * alpha : seg.x;
@@ -657,7 +660,7 @@ export class TrainRenderer {
         (w, frame) => this.poseModel(w, frame, x, y, shown, 15, ground, facings),
       );
       if (ws) ws.zIndex = s.zIndex + 0.005;
-      c.undercarriage.zIndex = Math.min(c.undercarriage.zIndex, s.zIndex - 1);
+      under = Math.min(under, s.zIndex - 1);
       if (c.spec.drawBogies)
         seg.bogies.forEach((b, k) => {
           const pb = ps?.bogies[k];
@@ -747,6 +750,7 @@ export class TrainRenderer {
         } else c.load.visible = false;
       }
     });
+    c.undercarriage.zIndex = under;
     return ends;
   }
 
