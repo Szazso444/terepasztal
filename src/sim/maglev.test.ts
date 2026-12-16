@@ -6,6 +6,8 @@ import { unitDef } from '../world/trackGeom';
 import { AGE_ORDER } from '../strings';
 import { classOf, classRunsOn, gaugeLine, gaugeNetwork, vehicleAccess } from './compat';
 import { locoDef, wagonDef } from '../gacha/items';
+import { Train } from './trains';
+import { consistLength, Polyline, poseVehicle, vehicleFronts } from './body';
 
 const MAGNETIC = AGE_ORDER.indexOf('magnetic');
 
@@ -60,5 +62,86 @@ describe('the Hydrofoil set', () => {
     expect(craftTier('transrapid_car')).toBe(MAGNETIC);
     expect(craftPool('loco', MAGNETIC)).toEqual(['transrapid']);
     expect(craftPool('wagon', MAGNETIC)).toEqual(['transrapid_car']);
+  });
+});
+
+describe('the Transrapid as a push-pull set', () => {
+  const car = () => ({ def: wagonDef('transrapid_car'), level: 1 });
+  const set = (cars: number) => {
+    const t = new Train([{ uid: 1, def: locoDef('transrapid'), level: 1 }]);
+    for (let i = 0; i < cars; i++) t.wagons.push({ ...car(), cargo: null, amount: 0 } as never);
+    return t;
+  };
+  /** a straight run of rail along x, head at x = 30 */
+  const points = Array.from({ length: 301 }, (_, i) => [i / 10, 0, Math.round(i / 10), 0, 0, 2]);
+
+  it('closes with the same end car, turned round, after the middle cars', () => {
+    for (const cars of [0, 1, 3]) {
+      const t = set(cars);
+      expect(t.vehicleSpecs).toHaveLength(cars + 2);
+      const [head, tail] = [t.vehicleSpecs[0], t.vehicleSpecs.at(-1)!];
+      expect(tail.L).toBe(head.L);
+      expect(tail.segments.map((s) => !!s.mirror)).toEqual(head.segments.map((s) => !s.mirror));
+      expect(t.locos).toHaveLength(1);
+      expect(t.wagons).toHaveLength(cars);
+    }
+    const tgv = new Train([{ uid: 1, def: locoDef('tgv'), level: 1 }]);
+    expect(tgv.vehicleSpecs).toHaveLength(1);
+  });
+
+  it('counts the tail in its length', () => {
+    const t = set(2);
+    expect(t.length).toBeCloseTo(consistLength(t.carLengths));
+    expect(t.length).toBeGreaterThan(set(1).length);
+  });
+
+  it('runs as fast with either end ahead, however heavy; a hauled train does not', () => {
+    expect(set(0).reverseFactor).toBe(1);
+    expect(set(8).reverseFactor).toBe(1);
+    expect(new Train([{ uid: 1, def: locoDef('tgv'), level: 1 }]).reverseFactor).toBeLessThan(1);
+  });
+
+  it('has an end car at either end of the rail it stands on, and the leading one lights the way', () => {
+    const t = set(2);
+    t.restoreTrail(points, false);
+    expect(t.leadIndex).toBe(0);
+    expect(t.poses[0].x).toBeGreaterThan(t.poses[3].x);
+    t.restoreTrail(points, true);
+    expect(t.leadIndex).toBe(3);
+    expect(t.poses[3].x).toBeGreaterThan(t.poses[0].x);
+    // symmetrical: turned round, the set stands on the very same rail
+    const xs = t.poses.map((p) => p.x).reverse();
+    t.restoreTrail(points, false);
+    t.poses.forEach((p, i) => expect(p.x).toBeCloseTo(xs[i], 5));
+  });
+
+  it('stands in a bend as each car would on its own, the tail still turned round', () => {
+    // a quarter turn of 8 tiles' radius between two straights
+    const bend = [
+      ...Array.from({ length: 100 }, (_, i) => [i / 10, 0, Math.round(i / 10), 0, 0, 2]),
+      ...Array.from({ length: 127 }, (_, i) => {
+        const a = i / 80;
+        const [x, y] = [10 + 8 * Math.sin(a), 8 - 8 * Math.cos(a)];
+        return [x, y, Math.round(x), Math.round(y), 0, 2];
+      }),
+    ];
+    const pl = () => new Polyline(bend.map(([x, y]) => ({ x, y })));
+    for (const reversed of [false, true]) {
+      const t = set(2);
+      t.restoreTrail(bend, reversed);
+      const specs = t.vehicleSpecs;
+      const fronts = vehicleFronts((reversed ? [...specs].reverse() : specs).map((s) => s.L));
+      specs.forEach((spec, i) => {
+        const front = fronts[reversed ? specs.length - 1 - i : i];
+        const alone = poseVehicle(pl(), pl().length - front, spec, reversed);
+        expect(t.vehiclePoses[i].x).toBeCloseTo(alone.x, 6);
+        expect(t.vehiclePoses[i].heading).toBeCloseTo(alone.heading, 6);
+        expect(t.vehiclePoses[i].segments.map((s) => s.mirror)).toEqual(
+          alone.segments.map((s) => s.mirror),
+        );
+      });
+      const mirror = (i: number) => t.vehiclePoses[i].segments[0].mirror;
+      expect(mirror(3)).toBe(!mirror(0));
+    }
   });
 });

@@ -1,3 +1,4 @@
+import { onBeam } from '../art/trackIllustrated';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   Container,
@@ -188,6 +189,8 @@ function renderer() {
     behindDecks: new Set(),
     structures: new Map(),
     structureAnchors: new Map(),
+    structureOvers: new Map(),
+    structureLines: new Map(),
     windowLights: new Map(),
     groundFits: new Map(),
     buildingLife: { place: () => undefined, remove: () => undefined },
@@ -1671,10 +1674,14 @@ function checkMixedTile(props: PropInstance[], piece: TrackPiece) {
     MIXED_ATLAS,
   );
   const after = afterLaying(props, piece);
+  const beamed = onBeam(piece.cls) || (piece.cls2 !== undefined && onBeam(piece.cls2));
   const sees = (stage: string, inMap: PropInstance[], railed: boolean) => {
     expect(world.map.props.get(ID) ?? [], `${stage}: the map data`).toEqual(inMap);
     for (const [kind, f] of MIXED_FRAMES) {
-      const want = inMap.filter((p) => p.kind === kind && !(railed && kind === 'wheat'));
+      // under a guideway beam nothing on the tile shows: it would show through the beam
+      const want = inMap.filter(
+        (p) => p.kind === kind && !(railed && (kind === 'wheat' || beamed)),
+      );
       expect(drawn(world, f.texture).map(whereIs).sort(byText), `${stage}: ${kind} drawn`).toEqual(
         want.map((p) => placed(world, p.ox, p.oy)).sort(byText),
       );

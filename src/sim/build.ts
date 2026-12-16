@@ -1027,11 +1027,13 @@ export class Builder {
       return STR.build.needBridge;
     if (t !== Terrain.Water && kind === 'bridge') return STR.build.bridgeOnWater;
     const st = this.stationAt(x, y);
-    // a depot is a through-station: plain pieces may run through the shed. A clear member of a
+    // a depot is a through-station: plain pieces may run through the shed, on the rows that carry
+    // track (a platform beside the line holds none). A clear member of a
     // curve or switch (no rail on it) may go over whatever stands there.
     if (
       !clear &&
-      ((st && !(st.def.depot && anchor)) || (this.buildingAt(x, y) && !this.bridgeAt(x, y)))
+      ((st && !(st.carriesTrack(x, y) && anchor)) ||
+        (this.buildingAt(x, y) && !this.bridgeAt(x, y)))
     )
       return STR.build.occupied;
     // a platform carries rail or a road, never both: no level crossing on a bridge (#493)

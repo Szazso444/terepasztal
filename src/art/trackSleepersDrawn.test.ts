@@ -37,6 +37,7 @@ import {
 import {
   generateIllustratedTrackAtlas,
   generateTrackInSteps,
+  onBeam,
   sleeperStep,
   wornPages,
 } from './trackIllustrated';
@@ -299,9 +300,11 @@ function drawing<T>(context: RecordingContext, run: () => T) {
 }
 
 const specs = frameSpecs();
+/** A frame of a line on a beam (the Maglev Guideway): no sleepers, and room over its tile. */
+const beamFrame = (spec: FrameSpec) => spec.lines.some((l) => onBeam(l.cls));
 let drawn: Drawn[] = [];
 /** Where the generator anchors every frame, in canvas pixels, and the texels per world pixel. */
-let anchors: { ax: number; ay: number }[] = [];
+let anchors: { key: string; ax: number; ay: number }[] = [];
 let resolution = 0;
 
 beforeAll(() => {
@@ -313,7 +316,7 @@ beforeAll(() => {
   const add = vi.spyOn(AtlasBuilder.prototype, 'add');
   try {
     resolution = generateIllustratedTrackAtlas().resolution ?? 1;
-    anchors = add.mock.calls.map(([, , ax, ay]) => ({ ax, ay }));
+    anchors = add.mock.calls.map(([key, , ax, ay]) => ({ key, ax, ay }));
     const keys = add.mock.calls.map(([key]) => key);
     // the tile centre is where the generator anchors every frame; world pixels are texels / R
     const { ax, ay } = anchors[0];
@@ -359,12 +362,19 @@ describe('the frames the generator paints', () => {
   it('are the ones the world geometry lists, in order, all anchored on the tile centre', () => {
     expect(drawn.map((f) => f.key)).toEqual(specs.map((s) => s.key));
     // the sleepers below are read relative to this anchor, so every frame must share it
-    expect(new Set(anchors.map((a) => `${a.ax},${a.ay}`)).size).toBe(1);
+    const beams = new Set(specs.filter(beamFrame).map((sp) => sp.key));
+    const of = (beam: boolean) =>
+      new Set(anchors.filter((a) => beams.has(a.key) === beam).map((a) => `${a.ax},${a.ay}`));
+    expect(of(false).size).toBe(1);
+    // a beam's frames have room over the tile, the same for all of them
+    expect(of(true).size).toBe(1);
+    expect([...of(true)]).not.toEqual([...of(false)]);
   });
 
   it('hold exactly the sleepers the layout rule gives each rail line, nowhere else', () => {
     const problems: string[] = [];
     specs.forEach((spec, i) => {
+      if (beamFrame(spec)) return;
       const frame = drawn[i];
       const expected = spec.lines.flatMap(ruleSleepers);
       const { index, extra } = pair(expected, frame.sleepers);
@@ -394,6 +404,7 @@ describe('the frames the generator paints', () => {
     }
     const ends: End[] = [];
     specs.forEach((spec, i) => {
+      if (beamFrame(spec)) return;
       for (const end of spec.ends ?? []) {
         if ((spec.ends ?? []).filter((e) => e.dir === end.dir).length !== 1) continue;
         const mid = EDGE_MID[end.dir];
@@ -431,7 +442,9 @@ describe('the frames the generator paints', () => {
 });
 
 describe('a worn set', () => {
-  const sound = () => drawing(new RecordingContext(), () => generateIllustratedTrackAtlas());
+  // the lines on the ground: a line on a beam never wears
+  const sound = () =>
+    drawing(new RecordingContext(), () => generateIllustratedTrackAtlas(undefined, 'ground'));
   const worn = (
     line: TrackClass,
     state: 'degraded' | 'unusable',
@@ -560,7 +573,7 @@ describe('a worn set', () => {
         .reduce((sum, n) => sum + n, 0);
     };
     const sound = new PaintingContext();
-    drawing(sound, () => generateIllustratedTrackAtlas());
+    drawing(sound, () => generateIllustratedTrackAtlas(undefined, 'ground'));
     expect(sound.cuts.size).toBe(0);
     expect(holes('degraded')).toBeGreaterThan(0);
     expect(holes('unusable')).toBeGreaterThan(holes('degraded'));
@@ -627,7 +640,7 @@ describe('a worn set', () => {
 
   it('rusts the rails, degraded and unusable alike', () => {
     const steel = new PaintingContext();
-    drawing(steel, () => generateIllustratedTrackAtlas());
+    drawing(steel, () => generateIllustratedTrackAtlas(undefined, 'ground'));
     const clean = new Set(steel.strokes);
     for (const state of ['degraded', 'unusable'] as const) {
       const context = new PaintingContext();

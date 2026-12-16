@@ -15,7 +15,7 @@ describe('the rails on a depot floor', () => {
       '10,10 track/straight_narrow_1',
       '11,10 track/straight_narrow_1',
     ]);
-    expect(frames('narrow_depot', 3)).toEqual([
+    expect(frames('narrow_depot', 3).sort()).toEqual([
       '10,10 track/straight_narrow_0',
       '10,11 track/straight_narrow_0',
     ]);
@@ -47,8 +47,22 @@ describe('the rails on a depot floor', () => {
     ]);
   });
 
-  it('are none for a station that is no depot, nor for the Maglev Depot on its guideway', () => {
+  it('leave the tiles alone where the player ran real track through', () => {
+    const t = new TrackGraph(32, 32);
+    lay(t, 10, 10, 'narrow', 1);
+    expect(frames('narrow_depot', 0, t)).toEqual(['11,10 track/straight_narrow_1']);
+  });
+
+  it('keep to the track row of a platform depot', () => {
+    expect(frames('maglev_depot', 0)).toEqual(
+      [10, 11, 12, 13].map((x) => `${x},10 track/straight_maglev_1`),
+    );
+    expect(frames('maglev_depot', 1)).toEqual(
+      [10, 11, 12, 13].map((y) => `11,${y} track/straight_maglev_0`),
+    );
+  });
+
+  it('are none for a station that is no depot', () => {
     expect(frames('station', 0)).toEqual([]);
-    expect(frames('maglev_depot', 0)).toEqual([]);
   });
 });

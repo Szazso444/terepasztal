@@ -109,14 +109,16 @@ export class Glows {
     const seenT = new Set<number>(),
       inside = insideAt.get(this.layer);
     for (const t of trains) {
-      const pose = t.poses[0];
+      // a push-pull set lights the end that leads, whichever way it runs
+      const lead = t.leadIndex ?? 0;
+      const pose = t.poses[lead];
       if (!pose) continue;
       seenT.add(t.id);
-      const dir = pose.heading + (t.reversed ? Math.PI : 0);
+      const dir = pose.heading + (t.reversed && !lead ? Math.PI : 0);
       // a rendered model says where its lamps are; any other engine glows ahead of its middle
       const spots: { x: number; y: number; up: number; size: number; front: number }[] = [];
       for (const lamp of t.locos[0]?.def.lamps ?? []) {
-        const seg = t.vehiclePoses[0]?.segments.find((g) => g.part === lamp.part);
+        const seg = t.vehiclePoses[lead]?.segments.find((g) => g.part === lamp.part);
         if (!seg) continue;
         const nose = seg.angle + (t.reversed ? Math.PI : 0) + (seg.mirror ? Math.PI : 0);
         const c = Math.cos(nose);
@@ -329,9 +331,10 @@ export class GroundLights {
 
 /** The tile a train's lamp lights, just in front of it; null for a train not on the map yet. */
 function headTile(t: Train) {
-  const pose = t.poses[0];
+  const lead = t.leadIndex ?? 0;
+  const pose = t.poses[lead];
   if (!pose) return null;
-  const dir = pose.heading + (t.reversed ? Math.PI : 0);
+  const dir = pose.heading + (t.reversed && !lead ? Math.PI : 0);
   // a rendered model's nose is where its measured length puts it; other engines reach a fixed way
   const reach = t.locos?.[0]?.def.spriteGear ? (t.vehicleSpecs[0]?.L ?? 1) / 2 + 0.6 : 1.1;
   return {

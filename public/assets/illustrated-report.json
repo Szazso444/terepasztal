@@ -1755,29 +1755,57 @@
       "id": "depot_maglev-r0",
       "source": "assets\\source\\models\\depot_maglev-r0.png",
       "frames": [
-        "structures/depot_maglev_r0",
-        "structures/depot_maglev_1"
+        "structures/depot_maglev_r0_r2"
       ]
     },
     {
       "id": "depot_maglev-r1",
       "source": "assets\\source\\models\\depot_maglev-r1.png",
       "frames": [
-        "structures/depot_maglev_r1"
+        "structures/depot_maglev_r1_r3"
       ]
     },
     {
       "id": "depot_maglev-r2",
       "source": "assets\\source\\models\\depot_maglev-r2.png",
       "frames": [
-        "structures/depot_maglev_r0_r2"
+        "structures/depot_maglev_r0",
+        "structures/depot_maglev_1"
       ]
     },
     {
       "id": "depot_maglev-r3",
       "source": "assets\\source\\models\\depot_maglev-r3.png",
       "frames": [
-        "structures/depot_maglev_r1_r3"
+        "structures/depot_maglev_r1"
+      ]
+    },
+    {
+      "id": "depot_maglev-front-r0",
+      "source": "assets\\source\\models\\depot_maglev-front-r0.png",
+      "frames": [
+        "structures/depot_maglev_front_r0_r2"
+      ]
+    },
+    {
+      "id": "depot_maglev-front-r1",
+      "source": "assets\\source\\models\\depot_maglev-front-r1.png",
+      "frames": [
+        "structures/depot_maglev_front_r1_r3"
+      ]
+    },
+    {
+      "id": "depot_maglev-front-r2",
+      "source": "assets\\source\\models\\depot_maglev-front-r2.png",
+      "frames": [
+        "structures/depot_maglev_front_r0"
+      ]
+    },
+    {
+      "id": "depot_maglev-front-r3",
+      "source": "assets\\source\\models\\depot_maglev-front-r3.png",
+      "frames": [
+        "structures/depot_maglev_front_r1"
       ]
     },
     {
@@ -1828,16 +1856,16 @@
       }
     },
     "structures": {
-      "frames": 134,
-      "uniqueImages": 53,
-      "width": 4049,
-      "height": 1638,
+      "frames": 138,
+      "uniqueImages": 57,
+      "width": 3998,
+      "height": 2039,
       "capped": {
-        "texels": 9264805,
-        "haze": 186792,
-        "solid": 9066313,
-        "white": 64574,
-        "amber": 71719,
+        "texels": 9329316,
+        "haze": 215371,
+        "solid": 9095659,
+        "white": 66743,
+        "amber": 76473,
         "compressed": 5264
       }
     },

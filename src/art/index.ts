@@ -28,8 +28,10 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   {
     name: 'track',
     generate: async () =>
-      generateIllustratedTrackAtlas(await loadTrackMaterials(import.meta.env.BASE_URL)),
+      generateIllustratedTrackAtlas(await loadTrackMaterials(import.meta.env.BASE_URL), 'ground'),
   },
+  // the lines on a beam (the Maglev Guideway): tall frames, in a texture of their own
+  { name: 'guideway', generate: () => generateIllustratedTrackAtlas(undefined, 'beam') },
   { name: 'structures', generate: generateStructuresAtlas },
   { name: 'rolling', generate: generateRollingAtlas },
   { name: 'wagons', generate: generateWagonAtlas },

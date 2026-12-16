@@ -543,8 +543,36 @@
  },
  "depot_maglev-r0": {
   "file": "depot_maglev-r0.png",
-  "ax": 179.03,
-  "ay": 194.25,
+  "ax": 361.4,
+  "ay": 326.47,
+  "frames": [
+   "structures/depot_maglev_r0_r2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   4,
+   2
+  ]
+ },
+ "depot_maglev-r1": {
+  "file": "depot_maglev-r1.png",
+  "ax": 361.4,
+  "ay": 371.87,
+  "frames": [
+   "structures/depot_maglev_r1_r3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   4,
+   2
+  ]
+ },
+ "depot_maglev-r2": {
+  "file": "depot_maglev-r2.png",
+  "ax": 292.6,
+  "ay": 370.87,
   "frames": [
    "structures/depot_maglev_r0",
    "structures/depot_maglev_1"
@@ -552,50 +580,78 @@
   "scale": 1,
   "fit": 1,
   "span": [
-   2,
-   1
+   4,
+   2
   ]
  },
- "depot_maglev-r1": {
-  "file": "depot_maglev-r1.png",
-  "ax": 177.83,
-  "ay": 193.68,
+ "depot_maglev-r3": {
+  "file": "depot_maglev-r3.png",
+  "ax": 291.6,
+  "ay": 326.47,
   "frames": [
    "structures/depot_maglev_r1"
   ],
   "scale": 1,
   "fit": 1,
   "span": [
-   2,
-   1
+   4,
+   2
   ]
  },
- "depot_maglev-r2": {
-  "file": "depot_maglev-r2.png",
-  "ax": 178.97,
-  "ay": 193.08,
+ "depot_maglev-front-r0": {
+  "file": "depot_maglev-front-r0.png",
+  "ax": 361.4,
+  "ay": 326.47,
   "frames": [
-   "structures/depot_maglev_r0_r2"
+   "structures/depot_maglev_front_r0_r2"
   ],
   "scale": 1,
   "fit": 1,
   "span": [
-   2,
-   1
+   4,
+   2
   ]
  },
- "depot_maglev-r3": {
-  "file": "depot_maglev-r3.png",
-  "ax": 176.83,
-  "ay": 193.68,
+ "depot_maglev-front-r1": {
+  "file": "depot_maglev-front-r1.png",
+  "ax": 361.4,
+  "ay": 371.87,
   "frames": [
-   "structures/depot_maglev_r1_r3"
+   "structures/depot_maglev_front_r1_r3"
   ],
   "scale": 1,
   "fit": 1,
   "span": [
-   2,
-   1
+   4,
+   2
+  ]
+ },
+ "depot_maglev-front-r2": {
+  "file": "depot_maglev-front-r2.png",
+  "ax": 292.6,
+  "ay": 370.87,
+  "frames": [
+   "structures/depot_maglev_front_r0"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   4,
+   2
+  ]
+ },
+ "depot_maglev-front-r3": {
+  "file": "depot_maglev-front-r3.png",
+  "ax": 272.6,
+  "ay": 326.47,
+  "frames": [
+   "structures/depot_maglev_front_r1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   4,
+   2
   ]
  }
 }
