@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-16 (cloud run, 14:45 UTC).
+Last updated: 2026-12-16 (local run, 17:00 UTC).
 
 ## Lock
 
-local run, started 2026-12-16 16:17 UTC
+none
 
 ## Links
 
@@ -63,6 +63,10 @@ local run, started 2026-12-16 16:17 UTC
 
 ## In progress
 
+- **Local run 12-16 (16:17 to 17:00 UTC):** no new comment on #707; develop green (`ec335f5b`, then `bec60f65`). Render-checked #889 + #893 + #896 in one build: pixel for pixel as develop. **Merged #889, #893, #896**. Built and **merged #898** (#559, Rendering: a moving train's coupling is drawn from its own first point and placed there, drawn again only when its shape changes by more than 0.01 px; 55 -> 9 redraws a frame). Allocation, 64 trains, 480x480, 3x: 26.3 -> 21.8 (the three) -> 17.3 GB a minute (with #898). Develop CI on #898's merge not yet seen: check it first. Whether slow ticks got rarer is **not measured** (`s/r22-slow2.mjs`, 3 minutes a build).
+  **The author's stack #878 -> #891 -> #892 -> #894 -> #895** was not merged: it waits on his word. A whole Transrapid set was driven on the tip of the stack (`s/r23-set.mjs`): good on the beam and reversing; its rear cars hang in the air behind a depot at the end of a line (comment on #891). #895's branch conflicts with develop in `src/sim/trains.ts` since #897; #878 and #891 merge cleanly. The `gate:approved` labels on #878, #891, #892 and #895 were set under his login, but they approve gate files and are not taken as a word to merge.
+- **Frame-exact pictures (since 12-16):** `s/r23-same.mjs` holds the game loop, seeds `Math.random` and ticks frames by hand (`__tick(n)`), so two builds can be compared pixel by pixel with `node cmp.cjs out/<dir>` (`-dist-a` against `-dist-b`, a second develop run in `ctl/`). Noise left: the ground's repaint after a zoom (needs about 9 s) and smoke puffs. `s/r23-who.mjs` counts who clears a Graphics each frame.
+- A cancelled `scope` run that blocks a merge: the local run can `gh run rerun <id>` it.
 - **Cloud run 12-16 midday (13:30 UTC):** no new comment on #707; develop green (`af304fd4`). Nothing open was mergeable from the cloud (#889, #893 wait on a render; #878 on the author's word; #891, #892 and, new from his session overnight, **#894** (painted worn track) and **#895** (maintenance machines' skills), all stacked on #878, his; #877 and Dependabot on `gate:approved`). Built **#896** (part of #559, Sonnet agent, Rendering: the undercarriage depth was set to Infinity and lowered per segment each frame, so Pixi re-sorted the whole `objects` layer every frame even with every train standing; now set once; the rain clip and fog haze are redrawn only when their inputs change; 7 tests, the 'once' ones fail on develop; gate in the cloud: typecheck, lint, format, build, src/render 1085, scope; check and scope green). **Waits on a render** (pictures identical; rain, fog, standing and moving trains); no page. Built **#897** (part of #559, Sonnet agent, Gameplay: a sim tick allocates about 109 -> 76 KB in a busy headless world; fuel getters, `occupancyKeys`, path reservations; `pathTileKeys` and `reservePathTiles` share `visitPathTiles` (my change, against the agent's duplicated loops); golden 6000-tick test, re-run green on an unmodified develop checkout; gate in the cloud: typecheck, lint, format, build, src/sim 3120, src/render+ui+engine 3442, scope). Nothing on screen. QA (Sonnet) approved; its finding (first-come reservations and the 0.5 sample step not pinned) covered by two more tests, each checked against a break. **Merged #897** 14:40 UTC (`ec335f5`, check and scope green). Develop CI on that merge not yet seen: check it first. Left from the agent's profile: pose maths ~17 KB/tick, `Traffic.assign` ~5 KB, `blockingGroups` ~3.5 KB, `Fleet.ctx()` closures ~2 KB (kept: `serviceLookups` keys a WeakMap on the ctx). Note: walkers change their zIndex every frame, so the `objects` sort still runs each frame while people walk.
 - **Cloud run 12-15 evening (21:30 UTC):** no new comment on #707; develop green (`af304fd4`, #890's merge: CI success). Nothing open was mergeable from the cloud: #889 waits on a render; #878 on the author's word; **new from the author's session (20:54 UTC): #891 (Transrapid push-pull set, stacked on #878) and #892 (nine maintenance machines, stacked on #891)**, both his, with pages; not ours to merge, they wait on #878. #877 and Dependabot wait on `gate:approved`. Built **#893** (part of #559, Sonnet agent, Rendering: `WaterMotion.drawStreaks` and what it calls allocate about 82% less, 2.1 -> 0.37 MB per redraw; golden test hashes every Graphics call over five seeded maps; the agent's worktree was cut from `main`, so the goldens were re-taken on develop's own `waterMotion.ts` in this run: same five hashes with the change, a 1e-9 nudge fails; gate in the cloud: typecheck, lint, format, build, src/render 1084 tests, scope). **Waits on a render** (pictures identical); no page. #893 green (check, scope). Comment on #559. Lesson: an `isolation: worktree` agent starts from the main checkout's HEAD (`main` here); switch the checkout to `origin/develop` before spawning, or tell the agent to branch from `origin/develop`.
 - **Cloud run 12-15 midday (13:30 UTC):** no new comment on #707; develop green (`72f8733d`, #884's merge: CI `check` success). Nothing open was mergeable from the cloud (#878 waits on the author's word; #877 and Dependabot on `gate:approved`). Built **#889** (part of #559, Rendering: a coupling whose eight screen points have not moved is neither cleared nor drawn again; stroke styles shared; test fails on develop; gate in the cloud: typecheck, lint, format, build, src/render 1079 tests, scope). **Waits on a render** (pictures identical, re-run `s/r22-alloc.mjs`); no page (nothing changes for the player). #889 green (check, scope). Built **#890** (Sonnet agent, Gameplay: `poseConsist` in `body.ts`, in-place `atInto`/`tangentInto`/`nearestInto`, per-segment layout cache in a `WeakMap`; about 250 600 -> 70 000 bytes per consist posing; `body.poses.invariant.test.ts` hashes the exact float bits of 120 seeded cases; goldens checked independently on develop's own `body.ts`; gate in the cloud: typecheck, lint, format, build, src/sim+src/render 4197 tests; nothing on screen) **merged** 14:21 UTC (`af304fd`, check and scope green). Develop CI on that merge not yet seen: check it first. Comment on #559.
@@ -205,19 +209,17 @@ requests).
 
   **Published 2026-12-15:** `pages/883.html` (#884) https://claude.ai/artifact/XrfTxmvDj6nVV2zByueWeP.
 
-- **#889** (#559 couplings): render check (with #890 now on develop), before and after pictures identical with standing and moving trains; then re-measure the allocation profile (`s/r22-alloc.mjs`). Merge if identical.
-- **#893** (#559 water streaks): render check, pictures identical with wind, rain, shores, rivers and falls in view; re-measure with `s/r22-alloc.mjs`. Merge if identical (can go in one build with #889).
-- **#896** (#559 per-frame redraws): render check, pictures identical with rain, fog, standing and moving trains; can go in one build with #889 and #893. Merge if identical.
 - **#891, #892, #894, #895** (the author's session, stacked on #878): render-check together with #878 once he says #878 may merge.
 - **#878**: rendered 12-15, good; merge once the author says so in #707 or on the PR (his session may change it again: re-render if it does).
 - Otherwise no page and no render check waits (but see #878 under In progress).
+- **#559:** run `s/r22-slow2.mjs` on develop with #898 in, to see whether the slow ticks got rarer.
 - **#559 garbage:** after a cloud fix lands (see Ideas), re-measure with `s/r22-alloc.mjs` and `s/r22-slow2.mjs` on dist with `__perf` (copy `tools/perf/page/*.mjs` into the dist's `__perf/`).
 - Scratch of the local run lives in `G:\DEV\wt\supervisor-render` (driver, scripts in `s\`,
   pictures in `out\`, builds `dist-*`); builds may be deleted and rebuilt.
 
 ## Waits on the author
 
-- **#878**: may the Maglev beam and the open-platform depot merge? Rendered good 12-15; asked in the 12-15 summary.
+- **The stack #878, #891, #892, #894, #895**: may it merge? #878 rendered good 12-15, the moving set 12-16; asked in the 12-15 and 12-16 summaries. Resolve `src/sim/trains.ts` first.
 - **#877** (AGENTS.md music paragraph, a gate file): needs his `gate:approved`.
 - **Dependabot #755-#759** (dev tools only, `check` green, target `develop`): each needs `gate:approved`, which earlier local runs were refused; not tried again on 12-13. Asked in the 12-13 summary. Merge them once he labels them.
 - **Resolved 12-12 22:00:** Actions had stopped (billing) because the repository was private (2000 free minutes a
@@ -276,6 +278,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- (Everything up to the 12-16 local run was in the 12-16 summary: #889, #890, #893, #896, #897, #898.)
 - 2026-12-16 cloud: #559 again: #897 (a simulation tick makes about 30% less garbage, same results to the bit; nothing on screen); #896 (standing trains no longer force a re-sort of the scene each frame; rain and fog masks drawn only when they change) waits on a render.
 - 2026-12-15 evening cloud: #893 (water shore and streak drawing makes about 82% less garbage, same pictures to the bit) waits on a render. The author opened #891 (Transrapid set) and #892 (maintenance machines) on top of #878.
 - 2026-12-15 cloud: #559 work on the garbage the local run found: #890 merged (posing a moving train makes about 72% less garbage, same poses to the bit; nothing on screen); #889 (couplings of a standing train are no longer redrawn each frame) waits on a render.
@@ -371,6 +374,7 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
+- (12-16 local, #559) What is left of the garbage: Pixi sorts the `objects` layer (10 862 children) every frame, about 2 GB a minute, because walkers and moving trains change their zIndex; the water streaks' Graphics geometry; `tangentInto`/pose maths. Good cloud work: give moving things a layer or a depth step so the big layer stays sorted. It changes what overlaps what, so it needs a render check.
 - (12-15 local, #559; 12-15 cloud: couplings of a standing train done as #889, `updatePoses` merged as #890, shore streaks as #893; left: the renderable sort, other per-frame Graphics) Cut per-frame garbage, nothing on screen should change: (1) the car couplings (`couple` step under the train renderer's `update` from `drawFrame`) and the shore streaks (`drawShore`/`drawStreaks`) redraw a Graphics every frame: redraw only when the shape changes or move them to sprites; (2) look for the per-frame renderable `sort` in Pixi's `collectRenderablesSimple` (sortableChildren on a big container?); (3) `updatePoses` reuses its arrays and pose objects. Rendering ones need a render check (before/after pictures identical) by the local run.
 - (12-14 local, step 1 merged as #882, step 2 is #885) `buildRelief` only round the edit: it runs for the whole map on each ground edit (30 ms at 480x480, 5 ms at 160x160). World/Rendering, nothing on screen. Good cloud work; prove it equal to the full build with a property test, as #880 does.
 - (12-13 local) The overview map shows where a situation runs: built as #884 (12-14 cloud).
