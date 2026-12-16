@@ -220,6 +220,8 @@ export function itemKey(it: TrackItem) {
 export interface PieceWear {
   /** share of its maximum HP left, 0 to 1 (`src/sim/wear.ts`) */
   health: number;
+  /** game days the fresh ballast under it still lasts (`TrackWear.bed`); missing: none */
+  bedding?: number;
 }
 
 export interface TrackPiece {

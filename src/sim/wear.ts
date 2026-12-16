@@ -11,6 +11,7 @@ import type { Dir } from '../engine/iso';
 import { pieceCost, type TrackGraph, type TrackClass, type TrackPiece } from '../world/track';
 import type { Builder } from './build';
 import { pieceClassFor } from './compat';
+import { MEND } from './mendSkills';
 import { rules } from './rules';
 import { scaleCost } from './stores';
 
@@ -67,10 +68,14 @@ export function stateOf(p: TrackPiece): WearState {
   return h < rules.trackDegradedAt ? 'degraded' : 'healthy';
 }
 
-/** What `TrackWear` keeps in a save: which first-time warnings the player has had. */
+/**
+ * What `TrackWear` keeps in a save: which first-time warnings the player has had, and the pieces in
+ * fresh ballast, if any, as anchor tile and days left.
+ */
 export interface WearJSON {
   degraded: boolean;
   unusable: boolean;
+  bedding?: [x: number, y: number, days: number][];
 }
 
 /** The wear of a game's track: what trains and time take from it, and the warnings kept in a save. */
@@ -129,8 +134,10 @@ export class TrackWear {
   }
   /** One game day passes: every piece loses its time wear, standing or not. */
   daily(): void {
-    for (const { x, y, piece } of this.track.anchors())
+    for (const { x, y, piece } of this.track.anchors()) {
       if (!this.exempt(x, y)) this.lose(x, y, piece, rules.trackTimeWear * rules.trackWearMul);
+      if (piece.wear.bedding !== undefined && --piece.wear.bedding <= 0) delete piece.wear.bedding;
+    }
   }
   /**
    * What mending `share` of the piece's HP costs: that share of its build cost at the repair price,
@@ -159,6 +166,11 @@ export class TrackWear {
     p.wear.health = Math.min(1, Math.max(0, health));
     this.settle(x, y, p, was);
     this.flush();
+  }
+  /** Fresh ballast under the piece at (x, y): for `MEND.beddingDays` days it wears more slowly. */
+  bed(x: number, y: number): void {
+    const p = this.track.get(x, y);
+    if (p) p.wear.bedding = MEND.beddingDays;
   }
   /** Mend the piece at (x, y) by `share` of its HP, never past full, and tell the trains what opened. */
   restore(x: number, y: number, share: number): void {
@@ -208,11 +220,14 @@ export class TrackWear {
   }
   /**
    * The one place a piece's health changes: it loses `share` of its maximum HP, twice that once
-   * degraded, and never goes below zero.
+   * degraded and less in fresh ballast, and never goes below zero.
    */
   private lose(x: number, y: number, p: TrackPiece, share: number): void {
     const was = stateOf(p);
-    const worn = was === 'healthy' ? share : share * rules.trackDegradedWear;
+    const worn =
+      share *
+      (was === 'healthy' ? 1 : rules.trackDegradedWear) *
+      (p.wear.bedding ? MEND.beddingWear : 1);
     p.wear.health = Math.max(0, p.wear.health - Math.max(0, worn));
     this.settle(x, y, p, was);
   }
@@ -239,10 +254,24 @@ export class TrackWear {
     }
   }
   toJSON(): WearJSON {
-    return { degraded: this.degradedShown, unusable: this.unusableShown };
+    const bedding: WearJSON['bedding'] = [];
+    for (const { x, y, piece } of this.track.anchors())
+      if (piece.wear.bedding) bedding.push([x, y, piece.wear.bedding]);
+    return {
+      degraded: this.degradedShown,
+      unusable: this.unusableShown,
+      ...(bedding.length && { bedding }),
+    };
   }
+  /** Call it with the track in place: the ballast lies under its pieces. */
   fromJSON(j: Partial<WearJSON> | undefined) {
     this.degradedShown = j?.degraded === true;
     this.unusableShown = j?.unusable === true;
+    for (const b of Array.isArray(j?.bedding) ? j.bedding : []) {
+      if (!Array.isArray(b) || !b.every(Number.isFinite)) continue;
+      const [x, y, days] = b;
+      const p = this.track.get(x, y);
+      if (p && days > 0) p.wear.bedding = Math.min(MEND.beddingDays, days);
+    }
   }
 }

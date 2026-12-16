@@ -270,7 +270,7 @@ describe('the starter kit of a new game', () => {
     expect(train.hasMaintenanceWagon).toBe(false);
   });
 
-  it('mends at the pace of its fastest machine, not at their sum', () => {
+  it('mends at the pace of its fastest machine and half of every other', () => {
     const train = new Train([{ uid: 1, level: 1, def: locoDef('maint_loco_branch') }]);
     const mends = (...ids: string[]) => {
       train.wagons = ids.map((id, i) => ({
@@ -284,8 +284,9 @@ describe('the starter kit of a new game', () => {
       return train.mendSpeed;
     };
     expect(mends('maint_wagon_branch')).toBe(1);
-    expect(mends('maint_wagon_branch', 'ballast_hopper')).toBe(2);
-    expect(mends('tamper', 'ballast_regulator', 'crane_flat')).toBe(5);
+    expect(mends('maint_wagon_branch', 'ballast_hopper')).toBe(2.5);
+    expect(mends('tamper', 'ballast_regulator', 'crane_flat')).toBe(7.75);
+    expect(mends('mine_tub')).toBe(1);
   });
 
   it('knows the recipe of each model it owns and of no other, every one narrow gauge', () => {

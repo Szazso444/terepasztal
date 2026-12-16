@@ -412,13 +412,13 @@ describe('the maintenance rolling stock', () => {
     const later = shipped.content.wagons.filter(
       (w) => w.maintenance && w.tier !== 0 && w.gauge !== 'narrow',
     );
-    expect(later.map((w) => [w.id, w.tier, w.mendSpeed])).toEqual([
-      ['mow_crane_car', 1, 1.5],
-      ['ballast_hopper', 1, 2],
-      ['crane_flat', 1, 2.5],
-      ['ballast_regulator', 2, 3],
-      ['catenary_car', 2, 3],
-      ['tamper', 2, 5],
+    expect(later.map((w) => [w.id, w.tier, w.mendSpeed, w.mendSkill])).toEqual([
+      ['mow_crane_car', 1, 1.5, 'junctions'],
+      ['ballast_hopper', 1, 2, 'bedding'],
+      ['crane_flat', 1, 2.5, 'broken'],
+      ['ballast_regulator', 2, 3, 'neighbours'],
+      ['catenary_car', 2, 3, 'wire'],
+      ['tamper', 2, 5, 'early'],
     ]);
     const engine = shipped.content.locomotives.find((l) => l.id === 'maint_loco_branch')!;
     for (const w of later) {
@@ -432,9 +432,11 @@ describe('the maintenance rolling stock', () => {
     const narrow = shipped.content.wagons.filter(
       (w) => w.maintenance && w.tier !== 0 && w.gauge === 'narrow',
     );
-    expect(narrow.map((w) => [w.id, w.class, w.tier, w.mendSpeed, w.capacity])).toEqual([
-      ['narrow_tool_van', 'corvette', 1, 1.5, 0],
-      ['narrow_crane_flat', 'corvette', 1, 2, 0],
+    expect(
+      narrow.map((w) => [w.id, w.class, w.tier, w.mendSpeed, w.capacity, w.mendSkill]),
+    ).toEqual([
+      ['narrow_tool_van', 'corvette', 1, 1.5, 0, 'cheap'],
+      ['narrow_crane_flat', 'corvette', 1, 2, 0, 'broken'],
     ]);
     const engine = shipped.content.locomotives.find((l) => l.id === 'maint_loco_narrow')!;
     expect(narrow.reduce((t, w) => t + w.weight, 0)).toBeLessThanOrEqual(engine.power);

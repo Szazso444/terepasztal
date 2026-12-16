@@ -976,7 +976,8 @@
     "fuelPerTile": 0.045,
     "size": "small",
     "controlClass": "emd",
-    "gauge": "narrow"
+    "gauge": "narrow",
+    "mendSkill": "thrifty"
   },
   {
     "id": "mk45",
@@ -1073,6 +1074,7 @@
     "fuelPerTile": 0.05,
     "size": "small",
     "controlClass": "emd",
-    "gauge": "narrow"
+    "gauge": "narrow",
+    "mendSkill": "steady"
   }
 ]

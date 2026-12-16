@@ -301,9 +301,13 @@ export function draftHolds(d: {
   return d.picks > 0 || d.stops > 0 || d.name.trim() !== '' || d.routeMode !== 'auto';
 }
 
-/** The route as it will run: `create` takes a custom list of under two stops for the automatic. */
-export function routeRuns(routeMode: string, stops: number): string {
-  return routeMode === 'custom' && stops < 2 ? 'auto' : routeMode;
+/**
+ * The route as it will run: `create` takes a custom list of under two stops for the automatic, and
+ * the automatic one of a train of maintenance machines (`isWorksTrain`) is looking after the track.
+ */
+export function routeRuns(routeMode: string, stops: number, works = false): string {
+  const runs = routeMode === 'custom' && stops < 2 ? 'auto' : routeMode;
+  return works && runs === 'auto' ? 'maintenance' : runs;
 }
 
 /** What a click on a row asks for: one more, or with every copy picked one fewer. */

@@ -9,6 +9,7 @@ import { DIR_DX, DIR_DY, DIRS, opposite } from '../engine/iso';
 import type { PathSegment, PathStart } from '../world/pathfinding';
 import type { TrackGraph, TrackPiece } from '../world/track';
 import type { Builder } from './build';
+import { MEND } from './mendSkills';
 import { rules } from './rules';
 import type { Station } from './stations';
 import type { Train } from './trains';
@@ -34,12 +35,15 @@ interface Tile {
   y: number;
 }
 
-/** The tier a piece's health puts it in; null for a piece that needs no looking after. */
-function tierOf(p: TrackPiece): MaintJob['tier'] | null {
+/**
+ * The tier a piece's health puts it in; null for a piece that needs no looking after, at `closeAt`
+ * or over.
+ */
+function tierOf(p: TrackPiece, closeAt = rules.trackCloseAt): MaintJob['tier'] | null {
   const h = p.wear.health;
   if (h <= 0) return 0;
   if (h < rules.trackDegradedAt) return 1;
-  return h < rules.trackCloseAt ? 2 : null;
+  return h < closeAt ? 2 : null;
 }
 
 /**
@@ -119,7 +123,8 @@ export class MaintenanceBoard {
     track: TrackGraph,
     ends: PathStart[],
   ): { job: MaintJob; path: PathSegment[] } | null {
-    for (const jobs of this.openJobs(track)) {
+    const closeAt = t.hasMendSkill('early') ? MEND.earlyAt : rules.trackCloseAt;
+    for (const jobs of this.openJobs(track, Math.max(closeAt, rules.trackCloseAt))) {
       if (!jobs.size) continue;
       const path = this.search(t, track, (x, y) => jobs.has(track.key(x, y)), ends);
       if (!path) continue;
@@ -249,11 +254,11 @@ export class MaintenanceBoard {
     return out;
   }
   /** Every piece no train holds, tier by tier, keyed by the tile a train would stand on. */
-  private openJobs(track: TrackGraph): Map<number, MaintJob>[] {
+  private openJobs(track: TrackGraph, closeAt: number): Map<number, MaintJob>[] {
     const tiers: Map<number, MaintJob>[] = [new Map(), new Map(), new Map()];
     const claimed = this.claimed(track);
     for (const { x: ax, y: ay, piece } of track.anchors()) {
-      const tier = tierOf(piece);
+      const tier = tierOf(piece, closeAt);
       if (tier === null || claimed.has(track.key(ax, ay))) continue;
       for (const { x, y } of this.workTiles(track, ax, ay)) {
         const k = track.key(x, y);
