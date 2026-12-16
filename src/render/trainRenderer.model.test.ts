@@ -319,6 +319,36 @@ describe('TrainRenderer with a rendered model', () => {
     expect(links[0].zIndex).toBe(7777);
   });
 
+  it('draws a coupling again only when its train has moved', () => {
+    const { atlas } = modelAtlas(),
+      layer = new Container(),
+      renderer = new TrainRenderer(atlas, layer),
+      defs = [DIESEL, { ...DIESEL, id: 'two' }],
+      train = trainOf(defs, 1);
+    renderer.update([train], 1);
+    const link = layer.children.find((c) => c instanceof Graphics) as Graphics;
+    const drawn = link.context.instructions.map((i) => ({ ...i }));
+    expect(drawn.length).toBeGreaterThan(0);
+    let clears = 0;
+    const clear = link.clear.bind(link);
+    link.clear = () => {
+      clears++;
+      return clear();
+    };
+    // standing still, frame after frame: the same shape, never rebuilt
+    renderer.update([train], 1);
+    renderer.update([train], 0.5);
+    expect(clears).toBe(0);
+    expect(link.context.instructions.map((i) => ({ ...i }))).toEqual(drawn);
+    expect(link.visible).toBe(true);
+    // the same train a little further on: rebuilt, at the new place
+    const moved = trainOf(defs, 1, 0.5);
+    renderer.update([moved], 1);
+    expect(clears).toBe(1);
+    expect(link.context.instructions.length).toBe(drawn.length);
+    expect(link.context.instructions).not.toEqual(drawn);
+  });
+
   it('gives back everything it made when the train goes', () => {
     const train = trainOf([STEAM], 1),
       { atlas } = modelAtlas(() => true),
