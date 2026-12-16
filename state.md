@@ -4,7 +4,7 @@ Last updated: 2026-12-16 (local run, 17:00 UTC).
 
 ## Lock
 
-none
+live session with the author, merging #878-#895, started 2026-12-16 18:10 UTC
 
 ## Links
 
