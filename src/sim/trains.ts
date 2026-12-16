@@ -3870,16 +3870,7 @@ export class Train {
    */
   pathTileKeys(w: number, ahead = Infinity): Set<number> {
     const out = new Set<number>();
-    for (const p of this.poses) out.add(Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5));
-    if ((this.state === 'yielding' || this.state === 'idle') && this.wantTiles)
-      for (const s of this.wantTiles) out.add(s.y * w + s.x);
-    for (const s of this.shunt ?? []) out.add(s.y * w + s.x);
-    if (this.path)
-      for (let i = this.firstPointFrom(this.pathPos - 0.5); i < this.pathPts.length; i++) {
-        if (this.pathCum[i] > this.pathPos + ahead) break;
-        const s = this.pathPts[i].seg;
-        out.add(s.y * w + s.x);
-      }
+    this.visitPathTiles(w, ahead, (k) => out.add(k));
     return out;
   }
 
@@ -3889,25 +3880,22 @@ export class Train {
    */
   reservePathTiles(w: number, ahead: number, into: Map<number, number>) {
     const id = this.id;
-    for (const p of this.poses) {
-      const k = Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5);
+    this.visitPathTiles(w, ahead, (k) => {
       if (!into.has(k)) into.set(k, id);
-    }
+    });
+  }
+
+  /** The tile keys `pathTileKeys` holds, in its order, each handed to `visit` (repeats included). */
+  private visitPathTiles(w: number, ahead: number, visit: (key: number) => void) {
+    for (const p of this.poses) visit(Math.floor(p.y + 0.5) * w + Math.floor(p.x + 0.5));
     if ((this.state === 'yielding' || this.state === 'idle') && this.wantTiles)
-      for (const s of this.wantTiles) {
-        const k = s.y * w + s.x;
-        if (!into.has(k)) into.set(k, id);
-      }
-    for (const s of this.shunt ?? []) {
-      const k = s.y * w + s.x;
-      if (!into.has(k)) into.set(k, id);
-    }
+      for (const s of this.wantTiles) visit(s.y * w + s.x);
+    for (const s of this.shunt ?? []) visit(s.y * w + s.x);
     if (this.path)
       for (let i = this.firstPointFrom(this.pathPos - 0.5); i < this.pathPts.length; i++) {
         if (this.pathCum[i] > this.pathPos + ahead) break;
         const s = this.pathPts[i].seg;
-        const k = s.y * w + s.x;
-        if (!into.has(k)) into.set(k, id);
+        visit(s.y * w + s.x);
       }
   }
 
