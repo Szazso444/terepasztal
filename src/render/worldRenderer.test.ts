@@ -227,6 +227,7 @@ function renderer() {
     footings: new Map(),
     doorsByTile: new Map(),
     trackSprites: new Map(),
+    shedSprites: new Map(),
     roadAt: () => false,
     texturedParts: new Map(),
     groundSprites: [],
@@ -523,6 +524,7 @@ describe('a building fitted to the ground', () => {
       harvest: { refresh: () => {} },
       strip: { update: () => {} },
       trackSprites: new Map(),
+      shedSprites: new Map(),
       scatterSprites: new Map(),
       propSprites: new Map(),
       ground: { visible: true },
@@ -2416,6 +2418,7 @@ describe('the town paving handed to the painter', () => {
       },
       ...noRoads(),
       trackSprites: new Map(),
+      shedSprites: new Map(),
       refreshScatter: () => {},
     });
     return { world, handed, repainted };
@@ -2553,6 +2556,7 @@ describe('the paving of a town the simulation raises, as the game hands it over'
       },
       ...noRoads(),
       trackSprites: new Map(),
+      shedSprites: new Map(),
       refreshScatter: () => {},
     });
     const game = Object.create(GameClass.prototype) as Game;

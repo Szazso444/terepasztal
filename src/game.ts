@@ -166,6 +166,7 @@ import { Floaters } from './render/floaters';
 import { Halos } from './render/halo';
 import { WorkBars } from './render/workBars';
 import { SituationBadges } from './render/situationBadges';
+import { shedRails } from './render/shedRails';
 import { TrackXray } from './render/trackXray';
 import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
@@ -1951,6 +1952,9 @@ export class Game implements UiHost {
   }
   private onTrackChanged(x: number, y: number) {
     this.railsDirty = true;
+    for (const s of this.builder.stations)
+      if (s.def.depot && s.gateTiles().some((g) => g.x === x && g.y === y))
+        this.world.setShedRails(shedRails(s, this.track));
     this.builder.refreshBridgeCapacity(x, y);
     this.refreshBridges();
     this.ui?.depot.onTrackChanged();
@@ -2302,6 +2306,7 @@ export class Game implements UiHost {
     if (removed) {
       this.onStationOrphaned(s, false);
       this.world.removeStructure(id);
+      if (s.def.depot) this.world.clearShedRails(s.footprint());
       for (const f of s.footprint())
         if (terrainAt(this.map, f.x, f.y) === Terrain.Hill && !this.track.has(f.x, f.y))
           this.world.setFlattened(f.x, f.y, false);
@@ -2311,6 +2316,7 @@ export class Game implements UiHost {
         if (terrainAt(this.map, f.x, f.y) === Terrain.Hill) this.world.setFlattened(f.x, f.y, true);
         this.world.removeProps(f.x, f.y);
       }
+      if (s.def.depot) this.world.setShedRails(shedRails(s, this.track));
       if (s.def.long) {
         // anchored between its two tiles, sorted with the one nearer the camera
         const front = s.rot % 2 === 0 ? { x: s.x + 1, y: s.y } : { x: s.x, y: s.y + 1 };

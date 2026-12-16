@@ -116,6 +116,7 @@ import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
 import { layerPortals, TunnelPortals } from './tunnelPortals';
 import { HyperTubes, tubeDir } from './hyperTube';
+import type { ShedRail } from './shedRails';
 
 export type BridgeStyle = 'textured' | 'kit' | 'procedural';
 /** One bridge tile as the game knows it, for the textured style (setTexturedBridges). */
@@ -350,6 +351,8 @@ export class WorldRenderer {
   /** The void ring's sprites by the strip block that stands on them (`ringKey`). */
   private ringBlocks = new Map<number, Sprite[]>();
   private trackSprites = new Map<number, Sprite>();
+  /** rails on the floors of depots (`shedRails`), by tile */
+  private shedSprites = new Map<number, Sprite>();
   /** The Hyperloop Tube's pieces over its tiles, in the objects layer. */
   readonly tubes = new HyperTubes(this.objects);
   /** The frame each track sprite shows (`setTrack`): a plain straight takes a level crossing. */
@@ -1001,6 +1004,8 @@ export class WorldRenderer {
       this.rebuildProps(x, y);
       const t = this.trackSprites.get(idx(this.map, x, y));
       if (t) this.placeTrackSprite(t, x, y);
+      const shed = this.shedSprites.get(idx(this.map, x, y));
+      if (shed) this.placeShedRail(shed, x, y);
     }
   }
 
@@ -1225,6 +1230,8 @@ export class WorldRenderer {
       const s = this.trackSprites.get(i);
       if (s) this.placeTrackSprite(s, i % w, Math.floor(i / w));
     }
+    for (const [i, s] of this.shedSprites)
+      if (!tiles || tiles.has(i)) this.placeShedRail(s, i % w, Math.floor(i / w));
     for (const i of tiles ?? this.scatterSprites.keys()) {
       const x = i % w,
         y = Math.floor(i / w);
@@ -1737,6 +1744,7 @@ export class WorldRenderer {
     this.trackNight = night;
     for (const pieces of [this.trackSprites, this.trackMeshes, this.decks, this.deckMeshes])
       for (const [i, s] of pieces) s.tint = this.trackColour(i);
+    for (const [i, s] of this.shedSprites) s.tint = this.nightColour(i);
   }
   /**
    * Piers for a bridge platform over land: each stands on the ground under it and reaches up to
@@ -2323,6 +2331,35 @@ export class WorldRenderer {
     this.wheat.near(x, y);
     this.trackUnderRoad(x, y);
     this.portals.touch(x, y);
+  }
+  /** The rails a depot shows on its floor (`shedRails`), in the track layer under its building. */
+  setShedRails(rails: readonly ShedRail[]) {
+    for (const { x, y, frame } of rails) {
+      const i = idx(this.map, x, y),
+        f = this.atlas.get(frame);
+      let s = this.shedSprites.get(i);
+      if (!s) {
+        s = new Sprite(f.texture);
+        s.cullable = true;
+        this.track.addChild(s);
+        this.shedSprites.set(i, s);
+      } else s.texture = f.texture;
+      s.anchor.set(f.anchorX, f.anchorY);
+      s.tint = this.nightColour(i);
+      this.placeShedRail(s, x, y);
+    }
+  }
+  /** The depot on these tiles is gone, and its rails with it. */
+  clearShedRails(tiles: readonly { x: number; y: number }[]) {
+    for (const { x, y } of tiles) {
+      const i = idx(this.map, x, y);
+      this.shedSprites.get(i)?.destroy();
+      this.shedSprites.delete(i);
+    }
+  }
+  private placeShedRail(s: Sprite, x: number, y: number) {
+    const p = tileToWorld(x, y);
+    standOnGround(s, p.x, p.y, { ...LEVEL_GROUND, dz: this.groundAt(x, y).dz });
   }
   /**
    * The track on tile (x, y) changed: where a road lies on it, its level crossing's deck follows,
