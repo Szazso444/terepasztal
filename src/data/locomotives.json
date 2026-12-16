@@ -1033,6 +1033,7 @@
     "powerPerTile": 0.3,
     "size": "medium",
     "inCab": true,
+    "pushPull": true,
     "gauge": "maglev",
     "tier": 4
   },

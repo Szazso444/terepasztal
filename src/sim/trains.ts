@@ -29,6 +29,7 @@ import { findRefugePath, findShuntPath, stateKey, statesReaching } from './recov
 import { ENGLISH } from '../strings';
 import {
   poseConsist,
+  turnedSpec,
   vehicleSpec,
   consistLength,
   facingOf,
@@ -1346,15 +1347,21 @@ export class Train {
   private bodies() {
     const kept = this.bodiesOf;
     const nl = this.locos.length;
-    if (kept && kept.defs.length === nl + this.wagons.length) {
+    const tail = this.tailDef;
+    if (kept && kept.defs.length === nl + this.wagons.length + (tail ? 1 : 0)) {
       let same = true;
       for (let i = 0; i < nl && same; i++) same = kept.defs[i] === this.locos[i].def;
       for (let i = 0; i < this.wagons.length && same; i++)
         same = kept.defs[nl + i] === this.wagons[i].def;
+      if (tail && same) same = kept.defs[kept.defs.length - 1] === tail;
       if (same) return kept;
     }
     const defs: BodyFields[] = [...this.locos.map((l) => l.def), ...this.wagons.map((w) => w.def)];
     const specs = defs.map((d) => vehicleSpec(d));
+    if (tail) {
+      defs.push(tail);
+      specs.push(turnedSpec(vehicleSpec(tail)));
+    }
     const built = { defs, specs, length: consistLength(specs.map((s) => s.L)) };
     this.bodiesOf = built;
     return built;
@@ -1580,8 +1587,24 @@ export class Train {
     }
     return factor;
   }
-  /** Pushing the consist backwards is slow; a heavy train is slower still. */
+  /**
+   * The engine whose second end car closes the train at its tail (a push-pull set), or null. The
+   * tail comes last in `vehicleSpecs` and the poses, after the wagons; it is not in `locos`.
+   */
+  get tailDef(): LocoDef | null {
+    const lead = this.locos[0].def;
+    return lead.pushPull ? lead : null;
+  }
+  /** Where the end that leads stands in the poses: the first vehicle, or a push-pull set's tail. */
+  get leadIndex(): number {
+    return this.reversed && this.tailDef ? this.vehicleSpecs.length - 1 : 0;
+  }
+  /**
+   * Pushing the consist backwards is slow; a heavy train is slower still. A push-pull set has a
+   * cab at either end and loses nothing.
+   */
   get reverseFactor() {
+    if (this.tailDef) return 1;
     const load = this.power > 0 ? Math.min(1, this.weight / this.power) : 1;
     return 0.7 - 0.35 * load;
   }

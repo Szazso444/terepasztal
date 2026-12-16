@@ -67,9 +67,18 @@ interface Placed {
   flip: boolean;
 }
 
+/** The wagon at a place in the consist; null for an engine and for a push-pull set's tail car. */
+function wagonAt(t: Train, i: number) {
+  return t.wagons[i - t.locos.length] ?? null;
+}
+/** The engine at a place in the consist, a push-pull set's tail car included; null for a wagon. */
+function engineAt(t: Train, i: number) {
+  if (i < t.locos.length) return t.locos[i].def;
+  return wagonAt(t, i) ? null : t.tailDef;
+}
 /** One of a train's vehicles by its place in the consist. */
 function vehicleDef(t: Train, i: number) {
-  return i < t.locos.length ? t.locos[i].def : t.wagons[i - t.locos.length].def;
+  return engineAt(t, i) ?? t.wagons[i - t.locos.length].def;
 }
 /**
  * The stem of a vehicle's rendered model (`rolling/loco_<id>`, `rolling/wagon_<id>`), or null for
@@ -78,7 +87,7 @@ function vehicleDef(t: Train, i: number) {
 function modelStem(t: Train, i: number): string | null {
   const def = vehicleDef(t, i);
   if (!def.spriteGear) return null;
-  return `rolling/${i < t.locos.length ? 'loco' : 'wagon'}_${def.id}`;
+  return `rolling/${engineAt(t, i) ? 'loco' : 'wagon'}_${def.id}`;
 }
 
 /**
@@ -154,8 +163,8 @@ export class TrainRenderer {
       for (const s of spec.segments)
         for (let b = 0; b < s.nb; b++) bogies.push(undercarriage.addChild(blank()));
     let load: S | null = null;
-    if (i >= train.locos.length && loadKind(train.wagons[i - train.locos.length].def) !== 'none')
-      load = make();
+    const wagon = wagonAt(train, i);
+    if (wagon && loadKind(wagon.def) !== 'none') load = make();
     return { parts, undercarriage, bogies, load, spec };
   }
 
@@ -389,7 +398,7 @@ export class TrainRenderer {
   private modelsIn(t: Train) {
     const placed = t.vehiclePoses.some(Boolean);
     let ready = true;
-    for (let i = 0; i < t.locos.length + t.wagons.length; i++) {
+    for (let i = 0; i < t.vehicleSpecs.length; i++) {
       const stem = modelStem(t, i);
       if (!stem) continue;
       this.pagesAsked = true;
@@ -446,7 +455,7 @@ export class TrainRenderer {
     if (!cur) return;
     const prev = t.prevVehiclePoses[i];
     const flip = t.reversed ? Math.PI : 0;
-    const isLoco = i < t.locos.length;
+    const engine = engineAt(t, i);
     let bi = 0;
     const segments = cur.segments;
     const previous = prev?.segments;
@@ -460,10 +469,10 @@ export class TrainRenderer {
       const angle = ps ? lerpAngle(ps.angle, seg.angle, alpha) : seg.angle;
       const shown = angle + flip + (seg.mirror ? Math.PI : 0);
       const s = c.parts[si];
-      const keys = isLoco
-        ? this.frameKeys.loco(t.locos[i].def, seg.part)
+      const keys = engine
+        ? this.frameKeys.loco(engine, seg.part)
         : this.frameKeys.wagon(t.wagons[i - t.locos.length].def);
-      const styles = (isLoco ? t.locos[i].def : t.wagons[i - t.locos.length].def).bogieStyle;
+      const styles = vehicleDef(t, i).bogieStyle;
       // a segment drawn back to front turns its gear the other way, and so do its bogies
       const partRoll = roll === undefined ? undefined : seg.mirror ? -roll : roll;
       const key = this.pose(
@@ -529,8 +538,7 @@ export class TrainRenderer {
             continue;
           }
           const heading = ba + (back ? Math.PI : 0);
-          const narrow =
-            (isLoco ? t.locos[i].def : t.wagons[i - t.locos.length].def).gauge === 'narrow';
+          const narrow = vehicleDef(t, i).gauge === 'narrow';
           this.pose(bs, this.frameKeys.bogie(style, b.kind, narrow), bx, by, heading, 14, partRoll);
           bs.visible &&= s.visible;
           // always just under its own body: the depth key is by position, and a bogie
@@ -580,7 +588,7 @@ export class TrainRenderer {
     if (!cur) return ends;
     const prev = t.prevVehiclePoses[i];
     const flip = t.reversed ? Math.PI : 0;
-    const isLoco = i < t.locos.length;
+    const engine = engineAt(t, i);
     const vdef = vehicleDef(t, i);
     const { stem } = c;
     const facings = vdef.spriteFacings ?? 48;
@@ -601,8 +609,8 @@ export class TrainRenderer {
       let frameFor = (f: number) => {
         const own = `${stem}_${seg.part}_f${f}`;
         if (this.atlas.has(own)) return own;
-        return isLoco
-          ? locoFrame(this.atlas, t.locos[i].def, f, seg.part)
+        return engine
+          ? locoFrame(this.atlas, engine, f, seg.part)
           : wagonFrame(this.atlas, t.wagons[i - t.locos.length].def, f);
       };
       const integrated = vdef.wheels?.[seg.part];

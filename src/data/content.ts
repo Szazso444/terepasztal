@@ -159,6 +159,11 @@ export interface LocoDef extends RenderedModelFields {
   collector?: Collector;
   /** fitted with in-cab signalling equipment (runs at in-cab headway where the level has it) */
   inCab?: boolean;
+  /**
+   * a push-pull set: the same end car closes the train at its tail, turned round, and the set runs
+   * as fast with either end ahead. The tail is part of this engine, not a vehicle of its own.
+   */
+  pushPull?: boolean;
   /** train class: the smallest line it runs on (missing: Corvette on narrow gauge, else Frigate) */
   class?: TrainClass;
   /** track gauge (default regular) */
