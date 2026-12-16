@@ -1,5 +1,5 @@
 import { Container, Graphics, MeshSimple, Texture, TilingSprite } from 'pixi.js';
-import { DIR_DX, DIR_DY, tileToWorld, type Dir } from '../engine/iso';
+import { DIR_DX, DIR_DY, HALF_H, HALF_W, tileToWorld, type Dir } from '../engine/iso';
 import { hash2 } from '../engine/rng';
 import type { GameMap } from '../world/tiles';
 import { Terrain } from '../world/tiles';
@@ -301,6 +301,55 @@ export function travelTimes(depth: Uint8Array, w: number, h: number, tx: number,
 export type WaterWind = { strength: number; tile: { x: number; y: number } };
 const CALM: WaterWind = { strength: 0, tile: { x: 1, y: 0 } };
 
+/** The velocity, alpha and horizontal tile scale of each ripple layer. */
+const DRIFTS = [
+  [2.1, 0.7, 0.9, 0.5],
+  [-1.4, 1.1, 0.65, -0.5],
+];
+
+/**
+ * A list of numbers that empties without freeing its storage, so a frame refills it with no
+ * allocation: the streaks of one alpha bucket, in segments of 4 or quads of 8.
+ */
+class Bucket {
+  data = new Float64Array(64);
+  n = 0;
+  private room(extra: number) {
+    if (this.n + extra <= this.data.length) return;
+    const next = new Float64Array(Math.max(this.data.length * 2, this.n + extra));
+    next.set(this.data);
+    this.data = next;
+  }
+  push3(a: number, b: number, c: number) {
+    this.room(3);
+    const d = this.data;
+    d[this.n++] = a;
+    d[this.n++] = b;
+    d[this.n++] = c;
+  }
+  push4(a: number, b: number, c: number, e: number) {
+    this.room(4);
+    const d = this.data;
+    d[this.n++] = a;
+    d[this.n++] = b;
+    d[this.n++] = c;
+    d[this.n++] = e;
+  }
+  push8(a: number, b: number, c: number, e: number, f: number, g: number, h: number, i: number) {
+    this.room(8);
+    const d = this.data;
+    d[this.n++] = a;
+    d[this.n++] = b;
+    d[this.n++] = c;
+    d[this.n++] = e;
+    d[this.n++] = f;
+    d[this.n++] = g;
+    d[this.n++] = h;
+    d[this.n++] = i;
+  }
+}
+const buckets = (): Bucket[] => Array.from({ length: BUCKETS }, () => new Bucket());
+
 type View = { x: number; y: number; w: number; h: number };
 /** The rows of tiles in a view (`viewTileRows`). */
 type Rows = { y0: number; y1: number; x0(y: number): number; x1(y: number): number };
@@ -313,10 +362,23 @@ export class WaterMotion {
   private layers: TilingSprite[] = [];
   private masked = -1;
   private since = REFRESH;
-  private fine: number[][] = Array.from({ length: BUCKETS }, () => []);
-  private broad: number[][] = Array.from({ length: BUCKETS }, () => []);
-  private falling: number[][] = Array.from({ length: BUCKETS }, () => []);
+  private fine = buckets();
+  private broad = buckets();
+  private falling = buckets();
   private point = [0, 0];
+  /** Every bucketed list a frame fills, to empty them together; and scratch the draw reuses. */
+  private lists: Bucket[][] = [];
+  private inView: number[] = [];
+  private rings = [new Bucket(), new Bucket(), new Bucket(), new Bucket()];
+  private quad = [0, 0, 0, 0, 0, 0, 0, 0];
+  /** The reach of a ribbon's two ends, wet then film, and the wave's size and run. */
+  private ribbonK = new Float64Array(6);
+  /** The river tile being laid: clock, elevation, then its x, y, world x, y, inflow, outflow. */
+  private tile = new Float64Array(8);
+  private tileFall = false;
+  private roundStroke = { color: 0, width: 0, alpha: 0, cap: 'round' as const };
+  private plainStroke = { color: 0, width: 0, alpha: 0 };
+  private plainFill = { color: 0, alpha: 0 };
   /** The ground plane the wind's layers lie on, and those layers. */
   private plane = new Container();
   private crests: TilingSprite | null = null;
@@ -347,11 +409,11 @@ export class WaterMotion {
   private energyFor = -1;
   /** The first sample of each shore edge, by `tile * 4 + side`. */
   private edges = new Map<number, number>();
-  private wet: number[][] = Array.from({ length: BUCKETS }, () => []);
-  private film: number[][] = Array.from({ length: BUCKETS }, () => []);
-  private foam: number[][] = Array.from({ length: BUCKETS }, () => []);
-  private clots: number[][] = Array.from({ length: BUCKETS }, () => []);
-  private caps: number[][] = Array.from({ length: BUCKETS }, () => []);
+  private wet = buckets();
+  private film = buckets();
+  private foam = buckets();
+  private clots = buckets();
+  private caps = buckets();
 
   constructor(
     private readonly map: GameMap,
@@ -368,6 +430,16 @@ export class WaterMotion {
     }
     this.root.addChild(this.ripples, this.strokes);
     this.root.visible = false;
+    this.lists = [
+      this.fine,
+      this.broad,
+      this.falling,
+      this.wet,
+      this.film,
+      this.foam,
+      this.clots,
+      this.caps,
+    ];
   }
 
   /** The wind's layers, on a plane turned and squashed as the tiles are. */
@@ -598,6 +670,38 @@ export class WaterMotion {
     }
   }
 
+  /**
+   * A ribbon of a wave's run between shore samples `a` and `b` into one bucket of `out`: the wet
+   * sand (`film` 0) or the film of water (1), their reach in `swash` as drawShore left it. The
+   * floats travel in fields, not arguments, so a call boxes none of them.
+   */
+  private ribbon(out: Bucket[], a: number, b: number, film: number) {
+    const { shore, quad: q, ribbonK: k } = this;
+    const ka = k[film * 2];
+    const kb = k[film * 2 + 1];
+    const big = k[4];
+    const R = k[5];
+    if (ka * big * R < 0.004 && kb * big * R < 0.004) return;
+    const bucket = Math.min(BUCKETS - 1, Math.round(0.5 * BUCKETS));
+    let x = shore.x[a] + shore.nx[a] * 0;
+    let y = shore.y[a] + shore.ny[a] * 0;
+    q[0] = (x - y) * 32;
+    q[1] = (x + y) * 16 + shore.z[a];
+    x = shore.x[b] + shore.nx[b] * 0;
+    y = shore.y[b] + shore.ny[b] * 0;
+    q[2] = (x - y) * 32;
+    q[3] = (x + y) * 16 + shore.z[b];
+    x = shore.x[b] + shore.nx[b] * (kb * big * R);
+    y = shore.y[b] + shore.ny[b] * (kb * big * R);
+    q[4] = (x - y) * 32;
+    q[5] = (x + y) * 16 + shore.z[b];
+    x = shore.x[a] + shore.nx[a] * (ka * big * R);
+    y = shore.y[a] + shore.ny[a] * (ka * big * R);
+    q[6] = (x - y) * 32;
+    q[7] = (x + y) * 16 + shore.z[a];
+    out[bucket].push8(q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]);
+  }
+
   /** The waves breaking on the shores in view, the demo's drawShore at its Swell and Gentle. */
   private drawShore(clock: number, view: View, wind: WaterWind) {
     const { shore, wet, film, foam, clots } = this;
@@ -613,13 +717,7 @@ export class WaterMotion {
     const seed = this.map.seed;
     const tox = wind.tile.x;
     const toy = wind.tile.y;
-    const at = (p: number, off: number, out: number[], o: number) => {
-      const x = shore.x[p] + shore.nx[p] * off;
-      const y = shore.y[p] + shore.ny[p] * off;
-      out[o] = (x - y) * 32;
-      out[o + 1] = (x + y) * 16 + shore.z[p];
-    };
-    const q: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
+    const q = this.quad;
     for (let a = 0; a < shore.n; a++) {
       const b = shore.next[a];
       if (b < 0) continue;
@@ -649,27 +747,33 @@ export class WaterMotion {
         const b0 = swash[0];
         const bWet = swash[3];
         const bFilm = swash[2];
-        const ribbon = (out: number[][], ka: number, kb: number, tone: number) => {
-          if (ka * big * R < 0.004 && kb * big * R < 0.004) return;
-          const bucket = Math.min(BUCKETS - 1, Math.round(tone * BUCKETS));
-          at(a, 0, q, 0);
-          at(b, 0, q, 2);
-          at(b, kb * big * R, q, 4);
-          at(a, ka * big * R, q, 6);
-          out[bucket].push(...q);
-        };
-        ribbon(wet, aWet, bWet, 0.5);
-        ribbon(film, aFilm, bFilm, 0.5);
+        const rk = this.ribbonK;
+        rk[0] = aWet;
+        rk[1] = bWet;
+        rk[2] = aFilm;
+        rk[3] = bFilm;
+        rk[4] = big;
+        rk[5] = R;
+        this.ribbon(wet, a, b, 0);
+        this.ribbon(film, a, b, 1);
         const lace = smooth((landscapeNoise(along * 2.1 + m * 13.7, m * 5.31, seed) - 0.2) / 0.42);
         const fo = a1 * fk * lace;
         if (fo < 0.05) continue;
         const bucket = Math.min(BUCKETS - 1, Math.round(fo * BUCKETS));
-        at(a, a0 >= 0 ? a0 * R * big : a0 * B, q, 0);
-        at(b, b0 >= 0 ? b0 * R * big : b0 * B, q, 2);
-        foam[bucket].push(q[0], q[1], q[2], q[3]);
+        const offA = a0 >= 0 ? a0 * R * big : a0 * B;
+        const offB = b0 >= 0 ? b0 * R * big : b0 * B;
+        const ax = shore.x[a] + shore.nx[a] * offA;
+        const ay = shore.y[a] + shore.ny[a] * offA;
+        q[0] = (ax - ay) * 32;
+        q[1] = (ax + ay) * 16 + shore.z[a];
+        const bx = shore.x[b] + shore.nx[b] * offB;
+        const by = shore.y[b] + shore.ny[b] * offB;
+        q[2] = (bx - by) * 32;
+        q[3] = (bx + by) * 16 + shore.z[b];
+        foam[bucket].push4(q[0], q[1], q[2], q[3]);
         const clot = smooth((landscapeNoise(along * 5.3 + m * 7.9, m * 3.7, seed) - 0.52) / 0.2);
         if (clot > 0.1)
-          clots[Math.min(BUCKETS - 1, Math.round(fo * clot * BUCKETS))].push(
+          clots[Math.min(BUCKETS - 1, Math.round(fo * clot * BUCKETS))].push4(
             q[0],
             q[1],
             q[2],
@@ -728,7 +832,8 @@ export class WaterMotion {
     if (this.crests && this.gusts) {
       const s = wind.strength;
       const turn = Math.atan2(-wind.tile.x, wind.tile.y);
-      for (const l of [this.crests, this.gusts]) l.rotation = turn;
+      this.crests.rotation = turn;
+      this.gusts.rotation = turn;
       // a tile downwind every so many seconds, the crests slower than the swell's crests, the
       // gusts' bands fastest; each keeps its own place as the wind changes
       this.crestAt += dt * (0.08 + 0.14 * s) * TILE_GROUND;
@@ -745,12 +850,13 @@ export class WaterMotion {
       this.gusts.alpha = blown * (0.05 + 0.06 * s);
     }
     if (this.layers.length) {
-      const drifts = [
-        [2.1, 0.7, 0.9, 0.5],
-        [-1.4, 1.1, 0.65, -0.5],
-      ];
-      this.layers.forEach((l, k) => {
-        const [vx, vy, alpha, sx] = drifts[k];
+      for (let k = 0; k < this.layers.length; k++) {
+        const l = this.layers[k];
+        const drift = DRIFTS[k];
+        const vx = drift[0];
+        const vy = drift[1];
+        const alpha = drift[2];
+        const sx = drift[3];
         l.position.set(view.x, view.y);
         l.setSize(view.w, view.h);
         l.alpha = alpha * (1 - 0.8 * blown);
@@ -759,7 +865,7 @@ export class WaterMotion {
           -view.x + clock * vx,
           -view.y + clock * vy + 1.5 * Math.sin(clock * 0.45 + alpha * 5),
         );
-      });
+      }
     }
     this.since += dt;
     if (this.since < REFRESH) return;
@@ -768,15 +874,18 @@ export class WaterMotion {
   }
 
   private drawStreaks(clock: number, view: View, rows: Rows, wind: WaterWind, rain: number) {
-    const { map, strokes: g, fine, broad, falling, point, wet, film, foam, clots, caps } = this;
-    for (const list of [fine, broad, falling, wet, film, foam, clots, caps])
-      for (const b of list) b.length = 0;
+    const { map, strokes: g, fine, broad, falling, wet, film, foam, clots, caps, lists } = this;
+    for (let l = 0; l < lists.length; l++) {
+      const list = lists[l];
+      for (let k = 0; k < list.length; k++) list[k].n = 0;
+    }
     g.clear();
     this.drawShore(clock, view, wind);
     this.drawCaps(clock, view, rows, wind);
     this.rainRings(clock, view, rain);
     const { w, flowDir } = map;
-    const inView: number[] = [];
+    const inView = this.inView;
+    inView.length = 0;
     for (let y = rows.y0; y <= rows.y1; y++)
       for (let x = rows.x0(y), x1 = rows.x1(y); x <= x1; x++) {
         const side = flowDir?.[y * w + x];
@@ -787,12 +896,14 @@ export class WaterMotion {
     for (let k = 0; k < inView.length; k += 2) {
       const x = inView[k];
       const y = inView[k + 1];
-      const c = tileToWorld(x, y);
+      // tileToWorld(x, y), without the object
+      const cx = (x - y) * HALF_W;
+      const cy = (x + y) * HALF_H;
       if (
-        c.x < view.x - margin ||
-        c.x > view.x + view.w + margin ||
-        c.y < view.y - margin ||
-        c.y > view.y + view.h + margin + 60
+        cx < view.x - margin ||
+        cx > view.x + view.w + margin ||
+        cy < view.y - margin ||
+        cy > view.y + view.h + margin + 60
       )
         continue;
       const i = y * w + x;
@@ -802,63 +913,118 @@ export class WaterMotion {
       const z = this.elevation(x, y);
       const wx = x + map.originX;
       const wy = y + map.originY;
-      const lay = (out: number[][], seed: number, half: number, base: number, len: number) => {
-        const pace = 0.7 + 0.6 * hash2(wx, wy, seed);
-        const r = (clock * FLOW * pace + hash2(wx, wy, seed + 1)) % 1;
-        const u = r * (1 - len);
-        // a fall's own streaks take over on its slope
-        if (fall && u + len > 0.5) return;
-        const fade = Math.sin(r * Math.PI);
-        const a = Math.min(BUCKETS - 1, Math.floor((base * fade * BUCKETS) / 0.4));
-        if (a < 1) return;
-        const across = (hash2(wx, wy, seed + 2) - 0.5) * half * 2;
-        channelPoint(from, to, u, point);
-        const ax = point[0];
-        const ay = point[1];
-        channelPoint(from, to, u + len, point);
-        const dx = point[0] - ax;
-        const dy = point[1] - ay;
-        const n = Math.hypot(dx, dy) || 1;
-        const px = (-dy / n) * across;
-        const py = (dx / n) * across;
-        const p = tileToWorld(x + ax + px, y + ay + py);
-        const q = tileToWorld(x + point[0] + px, y + point[1] + py);
-        out[a].push(p.x, p.y + z, q.x, q.y + z);
-      };
       const count = busy ? 2 : 6;
-      for (let s = 0; s < (busy ? 1 : 2); s++) lay(broad, 96 + s * 5, 0.08, 0.1, 0.28);
-      for (let s = 0; s < count; s++) lay(fine, 131 + s * 5, 0.135, 0.3, 0.14);
+      const t = this.tile;
+      t[0] = clock;
+      t[1] = z;
+      t[2] = x;
+      t[3] = y;
+      t[4] = wx;
+      t[5] = wy;
+      t[6] = from;
+      t[7] = to;
+      this.tileFall = !!fall;
+      for (let s = 0; s < (busy ? 1 : 2); s++) this.lay(broad, 96 + s * 5, true);
+      for (let s = 0; s < count; s++) this.lay(fine, 131 + s * 5, false);
       if (fall) this.fallStreaks(x, y, to, wx, wy, clock);
-      if (headwaterAt(map, x, y)) this.spring(c.x, c.y + z, clock, hash2(wx, wy, 94));
+      if (headwaterAt(map, x, y)) this.spring(cx, cy + z, clock, hash2(wx, wy, 94));
     }
-    const draw = (lists: number[][], color: number, width: number, top: number) => {
-      lists.forEach((b, a) => {
-        if (!b.length) return;
-        for (let k = 0; k < b.length; k += 4) g.moveTo(b[k], b[k + 1]).lineTo(b[k + 2], b[k + 3]);
-        g.stroke({ color, width, alpha: (a / BUCKETS) * top, cap: 'round' });
-      });
-    };
-    const quads = (lists: number[][], color: number, top: number) => {
-      lists.forEach((b, a) => {
-        if (!b.length) return;
-        for (let k = 0; k < b.length; k += 8)
-          g.moveTo(b[k], b[k + 1])
-            .lineTo(b[k + 2], b[k + 3])
-            .lineTo(b[k + 4], b[k + 5])
-            .lineTo(b[k + 6], b[k + 7])
-            .closePath();
-        g.fill({ color, alpha: (a / BUCKETS) * top });
-      });
-    };
-    quads(wet, 0x7a5428, 0.3);
-    quads(film, 0xb0dad4, 0.3);
-    draw(foam, 0xdceae6, 2.4, 0.26);
-    draw(clots, 0xe0ece8, 1.6, 0.55);
-    draw(foam, 0xe4eeea, 0.8, 0.8);
-    draw(caps, 0xe2ece8, 1.3, 0.75);
-    draw(broad, STREAK, 1.9, 0.4);
-    draw(fine, STREAK, 0.7, 0.4);
-    draw(falling, FOAM, 1.1, 0.85);
+    this.quads(wet, 0x7a5428, 0.3);
+    this.quads(film, 0xb0dad4, 0.3);
+    this.draw(foam, 0xdceae6, 2.4, 0.26);
+    this.draw(clots, 0xe0ece8, 1.6, 0.55);
+    this.draw(foam, 0xe4eeea, 0.8, 0.8);
+    this.draw(caps, 0xe2ece8, 1.3, 0.75);
+    this.draw(broad, STREAK, 1.9, 0.4);
+    this.draw(fine, STREAK, 0.7, 0.4);
+    this.draw(falling, FOAM, 1.1, 0.85);
+  }
+
+  /**
+   * One streak of the river tile in `this.tile` into its alpha bucket of `out`, if it shows: a broad
+   * one or a fine one. The tile's floats are fields, so a call boxes none of them.
+   */
+  private lay(out: Bucket[], seed: number, broad: boolean) {
+    const point = this.point;
+    const t = this.tile;
+    const clock = t[0];
+    const z = t[1];
+    const x = t[2];
+    const y = t[3];
+    const wx = t[4];
+    const wy = t[5];
+    const from = t[6];
+    const to = t[7];
+    const fall = this.tileFall;
+    const half = broad ? 0.08 : 0.135;
+    const base = broad ? 0.1 : 0.3;
+    const len = broad ? 0.28 : 0.14;
+    const pace = 0.7 + 0.6 * hash2(wx, wy, seed);
+    const r = (clock * FLOW * pace + hash2(wx, wy, seed + 1)) % 1;
+    const u = r * (1 - len);
+    // a fall's own streaks take over on its slope
+    if (fall && u + len > 0.5) return;
+    const fade = Math.sin(r * Math.PI);
+    const a = Math.min(BUCKETS - 1, Math.floor((base * fade * BUCKETS) / 0.4));
+    if (a < 1) return;
+    const across = (hash2(wx, wy, seed + 2) - 0.5) * half * 2;
+    channelPoint(from, to, u, point);
+    const ax = point[0];
+    const ay = point[1];
+    channelPoint(from, to, u + len, point);
+    const dx = point[0] - ax;
+    const dy = point[1] - ay;
+    const n = Math.hypot(dx, dy) || 1;
+    const px = (-dy / n) * across;
+    const py = (dx / n) * across;
+    // tileToWorld of each end, without the objects
+    const p0 = x + ax + px;
+    const p1 = y + ay + py;
+    const q0 = x + point[0] + px;
+    const q1 = y + point[1] + py;
+    out[a].push4(
+      (p0 - p1) * HALF_W,
+      (p0 + p1) * HALF_H + z,
+      (q0 - q1) * HALF_W,
+      (q0 + q1) * HALF_H + z,
+    );
+  }
+
+  /** Strokes each bucket of line segments in `lists`, the bucket's alpha a share of `top`. */
+  private draw(lists: Bucket[], color: number, width: number, top: number) {
+    const g = this.strokes;
+    const style = this.roundStroke;
+    for (let a = 0; a < lists.length; a++) {
+      const b = lists[a];
+      if (!b.n) continue;
+      const d = b.data;
+      for (let k = 0; k < b.n; k += 4) g.moveTo(d[k], d[k + 1]).lineTo(d[k + 2], d[k + 3]);
+      // Pixi copies a style into its own object, so one is reused
+      style.color = color;
+      style.width = width;
+      style.alpha = (a / BUCKETS) * top;
+      g.stroke(style);
+    }
+  }
+
+  /** Fills each bucket of quads in `lists`, the bucket's alpha a share of `top`. */
+  private quads(lists: Bucket[], color: number, top: number) {
+    const g = this.strokes;
+    const style = this.plainFill;
+    for (let a = 0; a < lists.length; a++) {
+      const b = lists[a];
+      if (!b.n) continue;
+      const d = b.data;
+      for (let k = 0; k < b.n; k += 8)
+        g.moveTo(d[k], d[k + 1])
+          .lineTo(d[k + 2], d[k + 3])
+          .lineTo(d[k + 4], d[k + 5])
+          .lineTo(d[k + 6], d[k + 7])
+          .closePath();
+      style.color = color;
+      style.alpha = (a / BUCKETS) * top;
+      g.fill(style);
+    }
   }
 
   /** White caps out on open water in a hard wind: each forms, drifts downwind and fades. */
@@ -889,9 +1055,17 @@ export class WaterMotion {
         const px = x + tox * along - toy * side;
         const py = y + toy * along + tox * side;
         const l = 0.06 + 0.05 * hash2(wx, wy + m, 78) + 0.03 * s;
-        const p = tileToWorld(px + toy * l, py - tox * l);
-        const q = tileToWorld(px - toy * l, py + tox * l);
-        caps[bucket].push(p.x, p.y, q.x, q.y);
+        // tileToWorld of each end, without the objects
+        const p0 = px + toy * l;
+        const p1 = py - tox * l;
+        const q0 = px - toy * l;
+        const q1 = py + tox * l;
+        caps[bucket].push4(
+          (p0 - p1) * HALF_W,
+          (p0 + p1) * HALF_H,
+          (q0 - q1) * HALF_W,
+          (q0 + q1) * HALF_H,
+        );
       }
   }
 
@@ -900,7 +1074,8 @@ export class WaterMotion {
     if (rain < 0.05) return;
     const { map, strokes: g } = this;
     const count = Math.min(300, Math.round(7.5e-4 * view.w * view.h * rain));
-    const rings: number[][] = [[], [], [], []];
+    const rings = this.rings;
+    for (let q = 0; q < rings.length; q++) rings[q].n = 0;
     for (let i = 0; i < count; i++) {
       const period = 0.9 + 0.6 * hash2(i, 3, 501);
       const ph = clock / period + hash2(i, 4, 502);
@@ -913,14 +1088,19 @@ export class WaterMotion {
       if (tx < 0 || ty < 0 || tx > map.w - 1 || ty > map.h - 1) continue;
       if (paintedWater(map, tx, ty) < 0.9) continue;
       const fade = (1 - u) * (1 - u) * (0.6 + 0.4 * hash2(i, c, 505));
-      rings[Math.min(3, Math.floor(fade * 4))].push(x, y, 3.4 * (0.3 + 0.7 * Math.sqrt(u)));
+      rings[Math.min(3, Math.floor(fade * 4))].push3(x, y, 3.4 * (0.3 + 0.7 * Math.sqrt(u)));
     }
-    rings.forEach((list, q) => {
-      if (!list.length) return;
-      for (let k = 0; k < list.length; k += 3)
-        g.ellipse(list[k], list[k + 1], list[k + 2], list[k + 2] / 2);
-      g.stroke({ color: 0xe4eff3, width: 0.6, alpha: 0.1 + 0.11 * q });
-    });
+    const style = this.plainStroke;
+    for (let q = 0; q < rings.length; q++) {
+      const list = rings[q];
+      if (!list.n) continue;
+      const d = list.data;
+      for (let k = 0; k < list.n; k += 3) g.ellipse(d[k], d[k + 1], d[k + 2], d[k + 2] / 2);
+      style.color = 0xe4eff3;
+      style.width = 0.6;
+      style.alpha = 0.1 + 0.11 * q;
+      g.stroke(style);
+    }
   }
 
   /** The white water running down a fall's slope, and its flecks at the foot. */
@@ -936,15 +1116,14 @@ export class WaterMotion {
       const ey = y + dy * along + dx * across;
       const fx = ex + dx * 0.11;
       const fy = ey + dy * 0.11;
-      const a = tileToWorld(ex, ey);
-      const b = tileToWorld(fx, fy);
       const bucket = Math.min(BUCKETS - 1, Math.floor(Math.sin(t * Math.PI) * BUCKETS));
       if (bucket < 1) continue;
-      this.falling[bucket].push(
-        a.x,
-        a.y + this.elevation(ex, ey),
-        b.x,
-        b.y + this.elevation(fx, fy),
+      // tileToWorld of each end, without the objects
+      this.falling[bucket].push4(
+        (ex - ey) * HALF_W,
+        (ex + ey) * HALF_H + this.elevation(ex, ey),
+        (fx - fy) * HALF_W,
+        (fx + fy) * HALF_H + this.elevation(fx, fy),
       );
     }
   }
@@ -952,11 +1131,14 @@ export class WaterMotion {
   private spring(px: number, py: number, clock: number, h: number) {
     const g = this.strokes;
     const t = (clock * 1.2 + h * 5) % 1;
-    g.ellipse(px, py, 2 + t * 7, 1 + t * 3.5).stroke({
-      color: 0xcde2e0,
-      width: 0.7,
-      alpha: 0.45 * (1 - t),
-    });
-    g.circle(px, py, 0.9).fill({ color: FOAM, alpha: 0.85 });
+    const ring = this.plainStroke;
+    ring.color = 0xcde2e0;
+    ring.width = 0.7;
+    ring.alpha = 0.45 * (1 - t);
+    g.ellipse(px, py, 2 + t * 7, 1 + t * 3.5).stroke(ring);
+    const dot = this.plainFill;
+    dot.color = FOAM;
+    dot.alpha = 0.85;
+    g.circle(px, py, 0.9).fill(dot);
   }
 }
