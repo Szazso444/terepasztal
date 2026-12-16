@@ -367,7 +367,7 @@ export function tileVariant(frame: string, x: number, y: number) {
 }
 /** The line a sound track frame draws (`pieceFrame`, a level crossing's deck): a crossing's first. */
 export function frameLine(frame: string): TrackClass {
-  return /^track\/(?:level_crossing|[a-z]+)_([a-z]+)_/.exec(frame)![1] as TrackClass;
+  return /^track\/(?:level_crossing|[a-z]+3?)_([a-z]+)_/.exec(frame)![1] as TrackClass;
 }
 
 /** Frame name of a piece's sprite, worn to `state` (`wornFrame`). */

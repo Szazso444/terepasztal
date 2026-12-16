@@ -15,11 +15,15 @@ import { DIR_DX, DIR_DY, opposite, worldToTile, type Dir, type Vec2 } from '../e
 import {
   CLASS_N,
   SWITCH3_ITEMS,
+  TrackGraph,
   TRACK_ITEMS,
+  frameLine,
   isUnitKind,
   itemKey,
+  pieceFrame,
   pieceLinks,
   rotationCount,
+  wornFrame,
   type TrackClass,
 } from '../world/track';
 import {
@@ -453,10 +457,10 @@ describe('a worn set', () => {
       const keys = [...worn(line, state).anchors.keys()];
       const name = (k: string, v: number) => `${k}_${tag}${v || ''}`;
       const expected = base
-        .filter((k) => new RegExp(`^track/(level_crossing|[a-z]+)_${line}_`).test(k))
+        .filter((k) => new RegExp(`^track/(level_crossing|[a-z]+3?)_${line}_`).test(k))
         // a multi-tile piece's bare name is its icon
         .filter(
-          (k) => !/^track\/(curve|switch)_/.test(k) || CLASS_N[line] === 1 || /_m\d+$/.test(k),
+          (k) => !/^track\/(curve|switch3?)_/.test(k) || CLASS_N[line] === 1 || /_m\d+$/.test(k),
         )
         .flatMap((k) =>
           /^track\/(straight|level_crossing)_/.test(k)
@@ -464,6 +468,23 @@ describe('a worn set', () => {
             : [name(k, 0)],
         );
       expect([...keys].sort()).toEqual([...expected].sort());
+    }
+  });
+
+  it('has the picture of every tile of a worn three-way switch', () => {
+    for (const { cls } of SWITCH3_ITEMS) {
+      if (cls === 'maglev' || cls === 'hyperloop') continue;
+      const keys = worn(cls, 'unusable').anchors;
+      for (let rot = 0; rot < rotationCount('switch3'); rot++) {
+        const track = new TrackGraph(16, 16);
+        track.place(5, 5, 'switch3', rot, cls);
+        expect(track.pieces.size, cls).toBeGreaterThan(0);
+        for (const p of track.pieces.values()) {
+          const sound = pieceFrame(p);
+          expect(frameLine(sound), sound).toBe(cls);
+          expect(keys.has(wornFrame(sound, 'unusable')), sound).toBe(true);
+        }
+      }
     }
   });
 

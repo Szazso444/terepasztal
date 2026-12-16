@@ -38,6 +38,8 @@ beforeEach(() => {
   vi.mocked(generateTrackInSteps).mockClear();
   vi.stubGlobal('Image', StubImage);
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify(INDEX)));
+  // the beds of Narrow Gauge and Branch Line are cut thinner as they load, on a canvas
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
 });
 afterEach(() => vi.unstubAllGlobals());
 

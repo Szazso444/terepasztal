@@ -1060,10 +1060,11 @@ function trackJobs(worn?: WornSet): TrackJob[] {
             ),
         }),
       );
-      if (worn) continue;
+      // the bare name is the toolbar's icon, and on a one-tile line the piece itself
+      if (worn && n > 1) continue;
       const icon = unitIconPaths('switch3', n, rotation).map((points) => ({ points, cls: it.cls }));
       jobs.push({
-        key,
+        key: name(key),
         paint: () => draw(icon, rotation * 13, false, 1 / Math.max(def.w, def.h)),
       });
     }
