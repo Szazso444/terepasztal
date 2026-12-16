@@ -106,6 +106,15 @@ describe('the data sheet of a vehicle', () => {
     }
   });
 
+  it('tells the skill of every maintenance machine that has one, in both languages', () => {
+    const skilled = vehicles.filter((d) => d.mendSkill);
+    expect(skilled).toHaveLength(10);
+    for (const d of skilled) {
+      expect(STR.vehicle.skill[d.mendSkill!], d.id).toBeTruthy();
+      expect(vehicleProperties(d.id), d.id).toContain(STR.vehicle.skill[d.mendSkill!]);
+    }
+  });
+
   it('is the same sheet as labelled facts: the lines, in order, each with a label to read', () => {
     for (const d of vehicles) {
       const facts = vehicleFacts(d.id);

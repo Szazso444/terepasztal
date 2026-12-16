@@ -1,9 +1,10 @@
-import { type Vec2, Dir, DIR_DX, DIR_DY, opposite } from '../engine/iso';
+import { type Vec2, Dir, DIR_DX, DIR_DY, opposite, DIRS } from '../engine/iso';
 import type { TrackGraph, TrackPiece } from '../world/track';
 import { curveFactor } from '../world/trackGeom';
 import { findPath, walkBack, type PathSegment, type PathStart } from '../world/pathfinding';
 import { lineSpeedCap, approachCap } from './lineSpeed';
 import type { MaintenanceBoard, MaintJob } from './maintenance';
+import { MEND, mendRate } from './mendSkills';
 import {
   consistAccess,
   consistGauge,
@@ -17,7 +18,7 @@ import { BRIDGE_SLOW_FACTOR, slowsOnBridge } from './bridges';
 import type { Signals } from './signals';
 import { Terrain, terrainAt, type GameMap } from '../world/tiles';
 import { locoDef, wagonDef, levelMul, type LocoDef, type WagonDef } from '../gacha/items';
-import type { LocoType, TrainClass } from '../data/content';
+import type { LocoType, MendSkill, TrainClass } from '../data/content';
 import type { ResourceStore, StoreRegistry } from './stores';
 import type { Builder } from './build';
 import type { Station } from './stations';
@@ -1302,14 +1303,16 @@ export class Train {
   get hasMaintenanceWagon(): boolean {
     return this.wagons.some((w) => w.def.maintenance === true);
   }
-  /**
-   * How many times the plain repair rate it mends at: its fastest machine sets the pace, the others
-   * do not add to it (they take turns on the one piece under the train).
-   */
+  /** How many times the plain repair rate it mends at, its machines at home nowhere (`mendRate`). */
   get mendSpeed(): number {
-    let best = 0;
-    for (const w of this.wagons) if (w.def.maintenance) best = Math.max(best, w.def.mendSpeed ?? 1);
-    return best || 1;
+    return mendRate(this.wagons.map((w) => w.def));
+  }
+  /** Does one of its machines, or a locomotive of it, have this skill? */
+  hasMendSkill(skill: MendSkill): boolean {
+    return (
+      this.wagons.some((w) => w.def.mendSkill === skill) ||
+      this.locos.some((l) => l.def.mendSkill === skill)
+    );
   }
   /** Tonnes hauled: wagons plus payload. */
   get weight() {
@@ -1534,7 +1537,8 @@ export class Train {
     return (
       this.burnBy('diesel', (l) => l.def.fuelPerTile ?? 0) *
       rules.runningCostMul *
-      this.cartSaving('fuel')
+      this.cartSaving('fuel') *
+      (this.maintaining && this.hasMendSkill('thrifty') ? MEND.fuel : 1)
     );
   }
   get waterRate() {
@@ -2579,17 +2583,49 @@ export class Train {
     const job = this.maint;
     const piece = job && ctx.track.get(job.ax, job.ay);
     if (piece && piece.wear.health < 1) {
-      const share = Math.min(
-        1 - piece.wear.health,
-        (gdt * this.mendSpeed) / rules.trackRepairSeconds,
+      const tiles = ctx.track.unitTiles(job.ax, job.ay);
+      const rate = mendRate(
+        this.wagons.map((w) => w.def),
+        {
+          kind: piece.kind,
+          broken: job.tier === 0,
+          wired: tiles.some((t) => ctx.supplyAt(t.x, t.y) !== null),
+        },
       );
+      const done = (gdt * rate) / rules.trackRepairSeconds;
+      const share = Math.min(1 - piece.wear.health, done);
       this.repairUnpaid = !this.payRepair(piece, share, ctx);
       if (this.repairUnpaid) return;
       ctx.builder.wear.restore(job.ax, job.ay, share);
+      if (this.hasMendSkill('neighbours')) this.mendBeside(piece, tiles, done * MEND.beside, ctx);
       if (piece.wear.health < 1) return;
+      if (this.hasMendSkill('bedding')) ctx.builder.wear.bed(job.ax, job.ay);
     }
     this.payCrew(ctx);
     this.nextWork(ctx);
+  }
+  /**
+   * Mend every piece the line runs on to from the job's `tiles` by `share`, paid like the job. One
+   * no store can pay for is passed over: the job itself goes on.
+   */
+  private mendBeside(
+    job: TrackPiece,
+    tiles: readonly { x: number; y: number }[],
+    share: number,
+    ctx: TickCtx,
+  ) {
+    const seen = new Set([job.wear]);
+    for (const { x, y } of tiles)
+      for (const d of DIRS) {
+        if (!ctx.track.connected(x, y, d)) continue;
+        const at = { x: x + DIR_DX[d], y: y + DIR_DY[d] };
+        const piece = ctx.track.get(at.x, at.y);
+        if (!piece || seen.has(piece.wear)) continue;
+        seen.add(piece.wear);
+        const part = Math.min(1 - piece.wear.health, share);
+        if (part > 0 && this.payRepair(piece, part, ctx))
+          ctx.builder.wear.restore(at.x, at.y, part);
+      }
   }
   /**
    * It calls at no station: the crew settles at the nearest store, however far, and what that
@@ -2606,6 +2642,7 @@ export class Train {
    */
   private payRepair(piece: TrackPiece, share: number, ctx: TickCtx): boolean {
     if (ctx.builder.free) return true;
+    if (this.hasMendSkill('cheap')) share *= MEND.price;
     const owed = { ...this.repairOwed };
     const whole: Record<string, number> = {};
     for (const [k, v] of Object.entries(ctx.builder.wear.repairDue(piece, share))) {
@@ -3028,11 +3065,12 @@ export class Train {
       }
     }
     // line speed: some lines cap top speed, braking ahead of a lower cap
+    const steady = this.maintaining && this.hasMendSkill('steady');
     for (const s of this.pathAhead(12)) {
       const piece = ctx.track.get(s.x, s.y);
       if (!piece) continue;
       let limit = lineSpeedCap(pieceClassFor(piece, s.in));
-      if (stateOf(piece) === 'degraded')
+      if (stateOf(piece) === 'degraded' && !steady)
         limit = Math.min(limit, this.maxSpeed * rules.trackDegradedSpeed);
       if (limit === Infinity) continue;
       const d = s.arc - this.pathPos;

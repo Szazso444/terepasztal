@@ -3438,8 +3438,9 @@ export class Game implements UiHost {
   private wearAt(x: number, y: number): TileSnapshot['wear'] {
     const p = this.track.get(x, y);
     if (!p || !wearsAtAll(p)) return null;
-    const health = p.wear.health;
-    return { percent: health > 0 ? Math.max(1, Math.round(health * 100)) : 0, state: stateOf(p) };
+    const { health, bedding } = p.wear;
+    const percent = health > 0 ? Math.max(1, Math.round(health * 100)) : 0;
+    return { percent, state: stateOf(p), bedding };
   }
   private tileSnap(x: number, y: number): TileSnapshot {
     const dec = this.builder.decorAt(x, y);

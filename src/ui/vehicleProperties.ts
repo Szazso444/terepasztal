@@ -12,7 +12,16 @@ import { STR } from '../strings';
 
 /** What a line of the sheet is about; its label is `STR.vehicle.fact[key]`. */
 export type FactKey =
-  'body' | 'weight' | 'pulls' | 'wheels' | 'fuel' | 'water' | 'carries' | 'takes' | 'track';
+  | 'body'
+  | 'weight'
+  | 'pulls'
+  | 'wheels'
+  | 'fuel'
+  | 'water'
+  | 'carries'
+  | 'takes'
+  | 'skill'
+  | 'track';
 
 export interface VehicleFact {
   key: FactKey;
@@ -55,6 +64,7 @@ export function vehicleFacts(id: string): VehicleFact[] {
     const accepts = (w.accepts ?? []).map((c) => cargoName(c)).join(', ');
     if (accepts) add('takes', accepts);
   }
+  if (d.mendSkill) add('skill', V.skill[d.mendSkill]);
   add('track', runsOn(d));
   return facts;
 }

@@ -415,7 +415,8 @@
     "tier": 1,
     "size": "small",
     "maintenance": true,
-    "mendSpeed": 1.5
+    "mendSpeed": 1.5,
+    "mendSkill": "junctions"
   },
   {
     "id": "ballast_hopper",
@@ -431,7 +432,8 @@
     "tier": 1,
     "size": "medium",
     "maintenance": true,
-    "mendSpeed": 2
+    "mendSpeed": 2,
+    "mendSkill": "bedding"
   },
   {
     "id": "crane_flat",
@@ -447,7 +449,8 @@
     "tier": 1,
     "size": "medium",
     "maintenance": true,
-    "mendSpeed": 2.5
+    "mendSpeed": 2.5,
+    "mendSkill": "broken"
   },
   {
     "id": "ballast_regulator",
@@ -463,7 +466,8 @@
     "tier": 2,
     "size": "medium",
     "maintenance": true,
-    "mendSpeed": 3
+    "mendSpeed": 3,
+    "mendSkill": "neighbours"
   },
   {
     "id": "catenary_car",
@@ -479,7 +483,8 @@
     "tier": 2,
     "size": "medium",
     "maintenance": true,
-    "mendSpeed": 3
+    "mendSpeed": 3,
+    "mendSkill": "wire"
   },
   {
     "id": "tamper",
@@ -495,7 +500,8 @@
     "tier": 2,
     "size": "medium",
     "maintenance": true,
-    "mendSpeed": 5
+    "mendSpeed": 5,
+    "mendSkill": "early"
   },
   {
     "id": "narrow_tool_van",
@@ -512,7 +518,8 @@
     "size": "small",
     "gauge": "narrow",
     "maintenance": true,
-    "mendSpeed": 1.5
+    "mendSpeed": 1.5,
+    "mendSkill": "cheap"
   },
   {
     "id": "narrow_crane_flat",
@@ -529,6 +536,7 @@
     "size": "small",
     "gauge": "narrow",
     "maintenance": true,
-    "mendSpeed": 2
+    "mendSpeed": 2,
+    "mendSkill": "broken"
   }
 ]

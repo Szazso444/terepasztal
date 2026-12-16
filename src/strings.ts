@@ -1056,6 +1056,8 @@ const EN = {
     traffic:
       'Trains on it crawl off. Others look for another way, or wait on the last sound piece until it is repaired.',
     help: 'Repair it by hand, or send a maintenance wagon from the depot.',
+    /** the fresh ballast a ballast hopper left, on the tile tooltip */
+    bedding: (days: number) => `Fresh ballast: ${days} more day${days === 1 ? '' : 's'}`,
     repair: 'Repair',
     repairHint: 'Pick the Repair tool and mend it by hand',
     depot: 'Depot',
@@ -1875,10 +1877,23 @@ const EN = {
       water: 'Water',
       carries: 'Carries',
       takes: 'Takes',
+      skill: 'Skill',
       track: 'Track',
     } as Record<string, string>,
     wagon: (carries: string, units: number) => `${carries} · ${units} units`,
     mends: (times: number) => `mends track, ${times}× speed`,
+    /** what a maintenance machine does that no other does, by `MendSkill` */
+    skill: {
+      junctions: 'twice as fast on switches and crossings',
+      broken: 'twice as fast on broken track',
+      wire: 'twice as fast under the wire',
+      bedding: 'mended track wears 30% slower for 10 days',
+      neighbours: 'mends the track on either side too, at half speed',
+      early: 'looks after track from under 70%',
+      cheap: 'repairs cost 25% less',
+      thrifty: 'burns half the fuel on Maintenance',
+      steady: 'keeps its speed on worn track on Maintenance',
+    } as Record<string, string>,
     /** the body plans of `src/sim/body.ts`, by id */
     plan: {
       rigid: 'Rigid body',

@@ -103,11 +103,28 @@ export interface RenderedModelFields {
   lamps?: { part: PartKind; along: number; across: number; up: number }[];
 }
 
+/** What a maintenance machine does that no other does (`src/sim/mendSkills.ts`). */
+export type MendSkill =
+  // wagons: at home on switches and crossings, on unusable pieces, under the wire
+  | 'junctions'
+  | 'broken'
+  | 'wire'
+  // wagons: leaves fresh ballast, mends the pieces beside its job, looks for work early, works cheap
+  | 'bedding'
+  | 'neighbours'
+  | 'early'
+  | 'cheap'
+  // locomotives: burns less on the mode, keeps its speed on worn track
+  | 'thrifty'
+  | 'steady';
+
 export interface LocoDef extends RenderedModelFields {
   id: string;
   name: string;
   rarity: Rarity;
   type: LocoType;
+  /** a maintenance locomotive: what it does for a train on the Maintenance mode */
+  mendSkill?: MendSkill;
   era: string;
   body: string;
   paint: string;
@@ -202,6 +219,8 @@ export interface WagonDef extends RenderedModelFields {
   maintenance?: boolean;
   /** a maintenance wagon: how many times the plain wagon's repair rate it works at (default 1) */
   mendSpeed?: number;
+  /** a maintenance wagon: what it does that no other does */
+  mendSkill?: MendSkill;
   /** train class: the smallest line it runs on (missing: Corvette on narrow gauge, else Frigate) */
   class?: TrainClass;
   /** track gauge (default regular) */

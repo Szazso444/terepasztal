@@ -350,6 +350,14 @@ describe('the route as it will run', () => {
     expect(routeRuns('auto', 0)).toBe('auto');
     expect(routeRuns('freight', 0)).toBe('freight');
   });
+
+  it('the automatic one of a train of maintenance machines is looking after the track', () => {
+    expect(routeRuns('auto', 0, true)).toBe('maintenance');
+    expect(routeRuns('custom', 1, true)).toBe('maintenance');
+    // a list of stops, or a mode picked by hand, stands
+    expect(routeRuns('custom', 2, true)).toBe('custom');
+    expect(routeRuns('freight', 0, true)).toBe('freight');
+  });
 });
 
 describe('the stepper of a stock row', () => {
