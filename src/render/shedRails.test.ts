@@ -19,10 +19,6 @@ describe('the rails on a depot floor', () => {
       '10,10 track/straight_narrow_0',
       '10,11 track/straight_narrow_0',
     ]);
-    expect(frames('maglev_depot', 2)).toEqual([
-      '10,10 track/straight_maglev_1',
-      '11,10 track/straight_maglev_1',
-    ]);
     expect(new Set(frames('depot', 1).map((f) => f.split(' ')[1]))).toEqual(
       new Set(['track/straight_branch_0']),
     );
@@ -51,7 +47,8 @@ describe('the rails on a depot floor', () => {
     ]);
   });
 
-  it('are none for a station that is no depot', () => {
+  it('are none for a station that is no depot, nor for the Maglev Depot on its guideway', () => {
     expect(frames('station', 0)).toEqual([]);
+    expect(frames('maglev_depot', 0)).toEqual([]);
   });
 });
