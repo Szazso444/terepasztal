@@ -124,9 +124,9 @@ Two warnings come once per game, kept in the save:
 After that there are plain notices: one per unusable piece, gathered into a single notice with a
 count when there are more than three, and the existing `noRoute` notice on each held train.
 
-On the map a degraded and an unusable piece each have their own painted look (section 9). Unusable
-also carries a small warning mark and shows on the minimap. The tile tooltip gives HP in percent and
-the state.
+On the map a degraded and an unusable piece each have their own painted look (section 9). An
+unusable piece also shows on the minimap. Neither carries a warning mark: the paint says it (the
+author, 2026-12-15). The tile tooltip gives HP in percent and the state.
 
 ## 6. Maintenance wagons and trains
 

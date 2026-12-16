@@ -1861,10 +1861,10 @@
       "width": 3998,
       "height": 2039,
       "capped": {
-        "texels": 9360374,
-        "haze": 222810,
-        "solid": 9119253,
-        "white": 66768,
+        "texels": 9329316,
+        "haze": 215371,
+        "solid": 9095659,
+        "white": 66743,
         "amber": 76473,
         "compressed": 5264
       }

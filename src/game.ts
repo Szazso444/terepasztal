@@ -1,5 +1,5 @@
 import { Application, Container, Sprite, extensions, CullerPlugin } from 'pixi.js';
-import { AtlasRegistry } from './engine/atlas';
+import { AtlasRegistry, nextFrame } from './engine/atlas';
 import { browserAtlasCache } from './engine/atlasCache';
 import { onLeave, type LeaveSave } from './engine/leaveGuard';
 import type { BootProgressHook } from './engine/boot';
@@ -23,7 +23,7 @@ import {
   type Said,
 } from './engine/saveMessages';
 import { worldToTileInt, tileToWorld, HALF_H as HALF_H_PX } from './engine/iso';
-import { ATLAS_GROUPS } from './art/index';
+import { ATLAS_GROUPS, wornTrackGroups } from './art/index';
 import { BEAM_RIDE, onBeam } from './art/trackIllustrated';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, daySeconds } from './sim/rules';
@@ -173,7 +173,7 @@ import { Floaters } from './render/floaters';
 import { Halos } from './render/halo';
 import { WorkBars } from './render/workBars';
 import { SituationBadges } from './render/situationBadges';
-import { TrackWarnings } from './render/trackWarnings';
+import { shedRails } from './render/shedRails';
 import { TrackXray } from './render/trackXray';
 import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
@@ -340,13 +340,9 @@ export class Game implements UiHost {
   halos!: Halos;
   /** a bar over each building being upgraded */
   workBars!: WorkBars;
-  /** the warning triangles on track closed for wear */
-  private trackWarnings!: TrackWarnings;
   private situationBadges!: SituationBadges;
   /** the laid track seen through hills and trees while a track tool is in hand */
   private trackXray!: TrackXray;
-  /** the track version they were last made for */
-  private warnedFor = -1;
   /** relaid pieces (their footprints) waiting for their shimmer to start */
   private pieceHalos: { x: number; y: number; w: number; h: number }[] = [];
   private autosaveTimer = 0;
@@ -1479,12 +1475,17 @@ export class Game implements UiHost {
     this.world.underground = this.builder.underground;
     await this.world.loadBridgeSurfaces();
     this.world.onBridgeStyle = () => this.refreshBridges();
-    // worn track is tinted as it is drawn, and again when its state changes
+    // worn track shows its wear as it is drawn, and again when its state changes
     this.world.trackWearAt = (i) => {
       const p = this.track.get(i % this.map.w, Math.floor(i / this.map.w));
       return p ? stateOf(p) : 'healthy';
     };
-    this.builder.wear.onChange = (tiles) => this.world.retintTracks(tiles);
+    this.world.wornTrackGroups = wornTrackGroups;
+    this.atlas.upload = (source) => {
+      this.app.renderer.texture.initSource(source);
+      return nextFrame();
+    };
+    this.builder.wear.onChange = (tiles) => this.world.wearChanged(tiles);
     this.world.occupied = (x, y) =>
       !!(
         this.builder.stationAt(x, y) ||
@@ -1561,9 +1562,6 @@ export class Game implements UiHost {
     const xrayLayer = new Container();
     this.world.root.addChildAt(xrayLayer, this.world.root.getChildIndex(this.world.overlay));
     this.trackXray = new TrackXray(this.world.root, this.world.track, xrayLayer);
-    this.trackWarnings = new TrackWarnings(this.world.overlay, (x, y) =>
-      this.world.surfacePoint(x, y),
-    );
     this.situationBadges = new SituationBadges(this.world.overlay, (x, y) =>
       this.world.surfacePoint(x, y),
     );
@@ -1968,6 +1966,9 @@ export class Game implements UiHost {
   }
   private onTrackChanged(x: number, y: number) {
     this.railsDirty = true;
+    for (const s of this.builder.stations)
+      if (s.def.depot && (s.covers(x, y) || s.gateTiles().some((g) => g.x === x && g.y === y)))
+        this.world.setShedRails(s.footprint(), shedRails(s, this.track));
     this.builder.refreshBridgeCapacity(x, y);
     this.refreshBridges();
     this.ui?.depot.onTrackChanged();
@@ -2319,6 +2320,7 @@ export class Game implements UiHost {
     if (removed) {
       this.onStationOrphaned(s, false);
       this.world.removeStructure(id);
+      if (s.def.depot) this.world.setShedRails(s.footprint(), []);
       for (const f of s.footprint())
         if (terrainAt(this.map, f.x, f.y) === Terrain.Hill && !this.track.has(f.x, f.y))
           this.world.setFlattened(f.x, f.y, false);
@@ -2328,6 +2330,7 @@ export class Game implements UiHost {
         if (terrainAt(this.map, f.x, f.y) === Terrain.Hill) this.world.setFlattened(f.x, f.y, true);
         this.world.removeProps(f.x, f.y);
       }
+      if (s.def.depot) this.world.setShedRails(s.footprint(), shedRails(s, this.track));
       if (s.def.depot && s.def.trackRows) {
         // a platform station on a line that runs through it: its picture sorts under the trains
         // of its first track tile, and its near side and roof are drawn again over them
@@ -2747,6 +2750,8 @@ export class Game implements UiHost {
   private syncNoticeMarkers() {
     const live = new Set<string>();
     for (const n of this.pinnedNotices()) {
+      // worn and broken track say it by their paint (the author, 2026-12-15)
+      if (n.type === 'trackworn' || n.type === 'trackbroken') continue;
       const p = this.noticePos(n);
       if (!p) continue;
       const id = `notice:${n.key}`;
@@ -3260,7 +3265,6 @@ export class Game implements UiHost {
     this.startPieceHalos();
     this.halos.update(dt);
     this.workBars.sync([...this.builder.works(), ...this.houses.works()]);
-    this.syncTrackWarnings();
     const running = this.situations.running.map((r) => ({
       uid: r.uid,
       ...r.place.focus,
@@ -3274,20 +3278,6 @@ export class Game implements UiHost {
     if (this.debug.open) this.updateDebug();
   }
 
-  /**
-   * A triangle on each unusable piece, at its centre. Made again only when the track version has
-   * moved, which a closure, a repair, a demolition and a load all do.
-   */
-  private syncTrackWarnings() {
-    if (this.warnedFor === this.track.version) return;
-    this.warnedFor = this.track.version;
-    this.trackWarnings.sync(
-      this.builder.wear.failedPieces().map(({ tiles }) => ({
-        x: tiles.reduce((s, t) => s + t.x, 0) / tiles.length,
-        y: tiles.reduce((s, t) => s + t.y, 0) / tiles.length,
-      })),
-    );
-  }
   /** The track tiles the minimap marks, listed again only when the track changes. */
   private minimapTrack: {
     track: TrackGraph;

@@ -9,7 +9,7 @@ import {
   Text,
   Texture,
 } from 'pixi.js';
-import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
+import type { AtlasGenerator, AtlasRegistry, FrameInfo } from '../engine/atlas';
 import {
   tileToWorld,
   worldToTile,
@@ -60,6 +60,8 @@ import { underPaintedWater } from './terrainMaterials';
 import { doorstepChanges, pavingDoorsteps, type PavingDoor } from './townPaving';
 import { PAL, type RGB } from '../art/palette';
 import type { WearState } from '../sim/wear';
+import type { WornState } from '../art/trackIllustrated';
+import { frameLine, tileVariant, wornFrame, type TrackClass } from '../world/track';
 import BRIDGE_KIT_JSON from './bridgeKit.json';
 import {
   bridgeTileMeshes,
@@ -114,6 +116,7 @@ import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
 import { layerPortals, TunnelPortals } from './tunnelPortals';
 import { HyperTubes, tubeDir } from './hyperTube';
+import type { ShedRail } from './shedRails';
 
 export type BridgeStyle = 'textured' | 'kit' | 'procedural';
 /** One bridge tile as the game knows it, for the textured style (setTexturedBridges). */
@@ -284,9 +287,8 @@ function placeGroundFit(fit: GroundFitSprites, s: Sprite) {
   fit.weeds.zIndex = s.zIndex + 0.02;
 }
 
-/** What worn track is painted over: a rust that multiplies the ballast's colour. */
-const WEAR_TINT: Record<WearState, number> = {
-  healthy: 0xffffff,
+/** What stands in for worn frames not drawn yet: a rust that multiplies the ballast's colour. */
+const WEAR_TINT: Record<WornState, number> = {
   degraded: 0xd8b070,
   unusable: 0xb05040,
 };
@@ -354,6 +356,8 @@ export class WorldRenderer {
   /** The void ring's sprites by the strip block that stands on them (`ringKey`). */
   private ringBlocks = new Map<number, Sprite[]>();
   private trackSprites = new Map<number, Sprite>();
+  /** rails on the floors of depots (`shedRails`), by tile */
+  private shedSprites = new Map<number, Sprite>();
   /** The Hyperloop Tube's pieces over its tiles, in the objects layer. */
   readonly tubes = new HyperTubes(this.objects);
   /** The frame each track sprite shows (`setTrack`): a plain straight takes a level crossing. */
@@ -1006,6 +1010,8 @@ export class WorldRenderer {
       this.rebuildProps(x, y);
       const t = this.trackSprites.get(idx(this.map, x, y));
       if (t) this.placeTrackSprite(t, x, y);
+      const shed = this.shedSprites.get(idx(this.map, x, y));
+      if (shed) this.placeShedRail(shed, x, y);
     }
   }
 
@@ -1269,6 +1275,8 @@ export class WorldRenderer {
       const s = this.trackSprites.get(i);
       if (s) this.placeTrackSprite(s, i % w, Math.floor(i / w));
     }
+    for (const [i, s] of this.shedSprites)
+      if (!tiles || tiles.has(i)) this.placeShedRail(s, i % w, Math.floor(i / w));
     for (const i of tiles ?? this.scatterSprites.keys()) {
       const x = i % w,
         y = Math.floor(i / w);
@@ -1687,9 +1695,63 @@ export class WorldRenderer {
   }
   /** The wear state of the track piece on tile `i`; the game sets it (`TrackWear`). */
   trackWearAt: (i: number) => WearState = () => 'healthy';
-  /** Tint the track on these tiles again, after their wear changed. */
-  retintTracks(tiles: readonly { x: number; y: number }[]) {
-    for (const t of tiles) this.retintTrack(idx(this.map, t.x, t.y));
+  /** The groups of a line's worn frames (`wornTrackGroups`); the game sets it. None: the tint stays. */
+  wornTrackGroups:
+    ((line: TrackClass, state: WornState) => { name: string; generate: AtlasGenerator }[]) | null =
+    null;
+  /** the lines and states already asked for */
+  private wornAsked = new Set<string>();
+  /** The wear of the pieces on these tiles changed. */
+  wearChanged(tiles: readonly { x: number; y: number }[]) {
+    for (const t of tiles) this.showWear(t.x, t.y);
+  }
+  /** Tile (x, y) as its wear says: the track piece, the deck over it, and how they are tinted. */
+  private showWear(x: number, y: number) {
+    const i = idx(this.map, x, y),
+      frame = this.trackFrames.get(i),
+      s = this.trackSprites.get(i);
+    if (frame === undefined || !s) return;
+    const f = this.atlas.get(this.wornOr(frame, x, y));
+    s.texture = f.texture;
+    s.anchor.set(f.anchorX, f.anchorY);
+    s.tint = this.trackColour(i);
+    this.placeTrackSprite(s, x, y);
+    this.refreshDeck(x, y);
+  }
+  /** The frame `frame` is worn to on tile (x, y), named whether the atlas has it yet or not. */
+  private wornName(frame: string, state: WearState, x: number, y: number) {
+    return wornFrame(frame, state, tileVariant(frame, x, y));
+  }
+  /**
+   * What tile (x, y) shows for `frame`: its worn frame, once the piece's line and state are drawn.
+   * Until then the sound one, which `trackColour` tints, and the set is asked for.
+   */
+  private wornOr(frame: string, x: number, y: number) {
+    const state = this.trackWearAt(idx(this.map, x, y));
+    if (state === 'healthy') return frame;
+    const worn = this.wornName(frame, state, x, y);
+    if (this.atlas.has(worn)) return worn;
+    const line = frameLine(frame);
+    if (this.wornTrackGroups && !this.wornAsked.has(`${line}_${state}`)) {
+      this.wornAsked.add(`${line}_${state}`);
+      for (const group of this.wornTrackGroups(line, state))
+        void this.atlas.drawLate(group, () => this.wornCameIn(line, state));
+    }
+    return frame;
+  }
+  /** A page of worn frames is in: the tiles it has a frame for and that show another turn to it. */
+  private wornCameIn(line: TrackClass, state: WornState) {
+    for (const [i, frame] of this.trackFrames) {
+      if (this.trackWearAt(i) !== state || frameLine(frame) !== line) continue;
+      const x = i % this.map.w,
+        y = Math.floor(i / this.map.w),
+        worn = this.wornName(frame, state, x, y);
+      if (
+        this.atlas.has(worn) &&
+        this.trackSprites.get(i)?.texture !== this.atlas.get(worn).texture
+      )
+        this.showWear(x, y);
+    }
   }
   private retintTrack(i: number) {
     for (const s of [
@@ -1704,8 +1766,14 @@ export class WorldRenderer {
     const hl = this.trackHighlight.get(i);
     if (hl !== undefined) return hl;
     const colour = this.nightColour(i);
-    const rust = WEAR_TINT[this.trackWearAt(i)];
-    return rust === 0xffffff ? colour : multiplyColour(colour, rust);
+    const state = this.trackWearAt(i),
+      frame = this.trackFrames.get(i);
+    if (state === 'healthy' || frame === undefined) return colour;
+    const x = i % this.map.w,
+      y = Math.floor(i / this.map.w);
+    return this.atlas.has(this.wornName(frame, state, x, y))
+      ? colour
+      : multiplyColour(colour, WEAR_TINT[state]);
   }
   private nightColour(i: number) {
     // ballast is light; darken it with the night so the line does not glow through the dark
@@ -1722,6 +1790,7 @@ export class WorldRenderer {
     this.trackNight = night;
     for (const pieces of [this.trackSprites, this.trackMeshes, this.decks, this.deckMeshes])
       for (const [i, s] of pieces) s.tint = this.trackColour(i);
+    for (const [i, s] of this.shedSprites) s.tint = this.nightColour(i);
   }
   /**
    * Piers for a bridge platform over land: each stands on the ground under it and reaches up to
@@ -2296,7 +2365,7 @@ export class WorldRenderer {
       if (beam) this.beamChanged(x, y);
       return;
     }
-    const f = this.atlas.get(frame);
+    const f = this.atlas.get(this.wornOr(frame, x, y));
     if (!s) {
       s = new Sprite(f.texture);
       s.cullable = true;
@@ -2314,6 +2383,33 @@ export class WorldRenderer {
     this.trackUnderRoad(x, y);
     this.portals.touch(x, y);
     if (beam) this.beamChanged(x, y);
+  }
+  /**
+   * The rails a depot on `tiles` shows on its floor (`shedRails`), in the track layer under its
+   * building, in place of those it showed; none when it is gone.
+   */
+  setShedRails(tiles: readonly { x: number; y: number }[], rails: readonly ShedRail[]) {
+    for (const { x, y } of tiles) {
+      const i = idx(this.map, x, y);
+      this.shedSprites.get(i)?.destroy();
+      this.shedSprites.delete(i);
+    }
+    for (const { x, y, frame } of rails) {
+      const i = idx(this.map, x, y),
+        f = this.atlas.get(frame),
+        s = new Sprite(f.texture);
+      s.cullable = true;
+      this.track.addChild(s);
+      this.shedSprites.set(i, s);
+      s.anchor.set(f.anchorX, f.anchorY);
+      s.zIndex = x + y;
+      s.tint = this.nightColour(i);
+      this.placeShedRail(s, x, y);
+    }
+  }
+  private placeShedRail(s: Sprite, x: number, y: number) {
+    const p = tileToWorld(x, y);
+    standOnGround(s, p.x, p.y, { ...LEVEL_GROUND, dz: this.groundAt(x, y).dz });
   }
   /**
    * The track on tile (x, y) changed: where a road lies on it, its level crossing's deck follows,
@@ -2353,7 +2449,7 @@ export class WorldRenderer {
       this.deckMeshes.delete(i);
       return;
     }
-    const f = this.atlas.get(frame);
+    const f = this.atlas.get(this.wornOr(frame, x, y));
     if (!s) {
       s = new Sprite(f.texture);
       s.cullable = true;
@@ -2976,7 +3072,7 @@ export class WorldRenderer {
   private followLines() {
     for (const { tiles, sprites } of this.structureLines.values())
       for (let k = 0; k < tiles.length; k++) {
-        const from = this.trackSprites.get(tiles[k]),
+        const from = this.trackSprites.get(tiles[k]) ?? this.shedSprites.get(tiles[k]),
           s = sprites[k];
         s.renderable = !!from && from.renderable;
         if (!from) continue;

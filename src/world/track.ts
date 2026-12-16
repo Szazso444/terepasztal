@@ -1,7 +1,9 @@
 import { Dir, DIRS, rotateDir, opposite, DIR_DX, DIR_DY, type Vec2 } from '../engine/iso';
+import { hash2 } from '../engine/rng';
 import { content, type Cost } from '../data/content';
 import { rules } from '../sim/rules';
 import { AGE_DEFS } from '../sim/ages';
+import type { WearState } from '../sim/wear';
 import {
   linkPoints,
   linkLength,
@@ -348,14 +350,34 @@ export function memberClear(kind: TrackKind, cls: TrackClass, rot: number, membe
   return forms.every((f) => unitDef(kind as UnitKind, CLASS_N[cls], rot, f).members[member].clear);
 }
 
-/** Frame name of a piece's sprite. */
-export function pieceFrame(p: TrackPiece): string {
+/** The pictures a worn straight has, so that its damage does not repeat tile after tile. */
+export const WORN_STRAIGHTS = 4;
+/** The frames with `WORN_STRAIGHTS` pictures: a level crossing's deck follows its straight. */
+const VARIED = /^track\/(?:straight|level_crossing)_/;
+/**
+ * The frame that shows `frame` in wear `state`: `_d` or `_u` added, and its picture where it has
+ * several. A sound piece's frame keeps its name.
+ */
+export function wornFrame(frame: string, state: WearState, variant = 0): string {
+  return state === 'healthy' ? frame : `${frame}_${state[0]}${variant || ''}`;
+}
+/** Which of its pictures `frame` shows on tile (x, y). */
+export function tileVariant(frame: string, x: number, y: number) {
+  return VARIED.test(frame) ? Math.floor(hash2(x, y, 977) * WORN_STRAIGHTS) : 0;
+}
+/** The line a sound track frame draws (`pieceFrame`, a level crossing's deck): a crossing's first. */
+export function frameLine(frame: string): TrackClass {
+  return /^track\/(?:level_crossing|[a-z]+3?)_([a-z]+)_/.exec(frame)![1] as TrackClass;
+}
+
+/** Frame name of a piece's sprite, worn to `state` (`wornFrame`). */
+export function pieceFrame(p: TrackPiece, state: WearState = 'healthy', variant = 0): string {
   const formTag = p.kind === 'switch' && p.form === 'parallel' ? 'p' : '';
   const base =
     p.kind === 'crossing'
       ? `track/crossing_${p.cls}_${p.cls2 ?? p.cls}_${p.rot}`
       : `track/${p.kind}_${p.cls}_${p.rot}${formTag}`;
-  return p.unit ? `${base}_m${p.unit.member}` : base;
+  return wornFrame(p.unit ? `${base}_m${p.unit.member}` : base, state, variant);
 }
 
 type SegGeom = { pts: Vec2[]; len: number; radius: number | null; route: number | null };
