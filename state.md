@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-17 14:25 UTC (cloud run, midday).
+Last updated: 2026-12-17 22:20 UTC (cloud run, evening).
 
 ## Lock
 
-cloud run, started 2026-12-17 21:30 UTC
+none
 
 ## Links
 
@@ -63,6 +63,7 @@ cloud run, started 2026-12-17 21:30 UTC
 
 ## In progress
 
+- **Cloud run 12-17 evening (21:30 UTC):** no new comment on #707; develop green (`6cf4919e`, #902's merge: CI success). Nothing open was mergeable from the cloud (#900, #901 wait on a render; #877 on `gate:approved`). Two Sonnet agents: (1) #559 simulation garbage: the profile of `tick.garbage.invariant.test.ts` shows a whole sim tick now allocates about **250 B** (`setPath` at dispatch 62, boxed `Math.hypot` in `tangentInto` ~40, which a rewrite cannot keep bit-identical); nothing left worth changing, **the simulation side of #559 is done** (comment on #559); what is left is render-side (#901, per-frame Graphics) and the local run's measurements. (2) **Merged #903** (#779, Verification: `wearBehaviour.test.ts`, 8 tests: a repair with the game paused through `Builder.repairTrack` clears the closure and bumps the version at once for straight/curve/switch, Branch and Main; a train held at a failed piece goes on after the repair; breaks tried; no bug; re-run here: tests, typecheck, lint, format, scope). **Merged #904** (Core: `docs/process/verification.md` gets a Track wear row). **#779 closed** with a comment. Develop CI on #904's merge (`658b7436`) not yet seen: check it first.
 - **Cloud run 12-17 midday (13:30 UTC):** no new comment on #707; develop green (`ecf63428`). Nothing open was mergeable from the cloud (#900 waits on a render, #877 on `gate:approved`). #559 work with two Sonnet agents: **merged #902** (Gameplay: `Traffic.assign` and `blockingGroups` reuse their state; 12 trains in a pinned jam 37.6 -> 12.5 KB and 12.2 -> 2.5 KB per call; golden `traffic.garbage.invariant.test.ts`, re-run green on unmodified develop in this run; gate in the cloud: typecheck, lint, format, build, src/sim+src/testing 3185 tests, scope; QA (Sonnet) approve, nits commented on the PR) at 14:20 UTC (`6cf4919e`). Develop CI on that merge not yet seen: check it first. Opened **#901** (Rendering: the `objects` layer keeps its order with an in-place stable insertion sort instead of Pixi's full sort each frame; 376 KB -> 1.4 KB, 0.50 -> 0.145 ms a frame in Node; twin-container test against Pixi's own sort; check and scope green). **Waits on a render**; no page. Left for #559: pose maths, `pathAhead`/`occupancyKeys`, Pixi's `structureDidChange` instruction rebuild on any zIndex change.
 - **Cloud run 12-16 evening (21:31 UTC):** no new comment on #707; develop green before the run (`31e2a6bc`, #895's merge: CI success). The author labelled **Dependabot #755-#759** `gate:approved` (18:06 UTC, his login, `scope` green): develop + all five merged locally passed typecheck, lint, format, build and the full suite (8471 tests), and **all five merged** (develop `ecf63428`; net change: `vite` ^7.3.8 and `vitest` ^5.1.2 floors in `package.json`). Develop CI on `ecf63428`: success. #900: `check` and `scope` green. Built **#900** (#899, Sonnet agent + wiring here: `TrainRenderer.trackAt`, a car whose centre tile is not track is not drawn; `game.ts` counts a tile inside a neighbouring curve's or switch's block as track, since curves own only the tiles their route crosses; `scope:cross`; gate in the cloud: typecheck, lint, format, build, src/render 1107 tests). **Waits on a render**, page `pages/899.html`.
 - **Live session 12-16 (18:09 to 18:57 UTC):** the author said "Mehet a sor". **Merged #878, #891, #892, #894, #895** in order. One conflict (`oilRate` in `src/sim/trains.ts`: the thrifty skill with develop's `fuelPerTileOf`). Full tests on the final tree: only the environmental asset-pipeline suites fail. Rendered on develop after the merges: the Transrapid set, the worn main line, and a train of three maintenance machines that found and mended the worn piece. Develop CI on #895's merge (`31e2a6bc`) not yet seen: check it first. Opened #899 (the set hangs in the air behind a depot at a line's end). Not rendered: worn bridges and crossings, the set on slopes and bridges.
@@ -338,7 +339,7 @@ requests).
 - Fuel buildings: all merged 2026-12-07 (#690-#692); the narrow depot model and the pump's side views wait on Codex.
 - Bridges: all merged 2026-12-11 (#661-#681 via #664). Left: Codex stone narrow deck repaint (#382); a bare raised platform row with a rail crossing only the middle tile draws no slab there (low).
 - Rare landmarks (#529): all merged 2026-12-07; epic closed.
-- Track wear: all merged 2026-12-08 (#647, #693, save v30; epic #625 closed); leftovers in #779; the two maintenance locos have placeholder art (Codex).
+- Track wear: all merged 2026-12-08 (#647, #693, save v30; epic #625 closed); #779 closed 12-17 (tests #903); the two maintenance locos have placeholder art (Codex).
 - Three-way switch: all merged 2026-12-07 (#752, #761, #760, #762, #764).
 - Track planner: `planLine` (#743) and the drag tool on it (#767) merged 2026-12-08. Next: bridges on the same path, cursor smoothing.
 - Track lines: Maglev #606 merged 2026-12-09 (its set and depot art are temporary, Codex).
@@ -379,6 +380,7 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
+- (12-17 evening cloud) #559's simulation garbage is done (~250 B a tick); do not spend more cloud runs there. Render-side garbage needs the local run's numbers first.
 - (12-17 cloud, #559) Built (#902 merged, #901 waits on a render): `Traffic.assign`/`blockingGroups`/pose maths garbage (Gameplay, `gameplay/559-traffic-garbage`, nothing on screen) and the `objects` layer kept in order without a full sort each frame (Rendering, `rendering/559-objects-sort`, needs a render).
 - (12-16 local) #899: the Maglev set behind a depot at a line's end: built as #900 (12-16 cloud).
 - (12-16 local, #559) What is left of the garbage: Pixi sorts the `objects` layer (10 862 children) every frame, about 2 GB a minute, because walkers and moving trains change their zIndex; the water streaks' Graphics geometry; `tangentInto`/pose maths. Good cloud work: give moving things a layer or a depth step so the big layer stays sorted. It changes what overlaps what, so it needs a render check.
