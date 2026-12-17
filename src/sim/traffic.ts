@@ -17,6 +17,8 @@ const PROGRESS_EPS = 0.05;
 /** Room (tiles) beyond its stopping distance a train needs to give a claimed stretch away. */
 const GIVE_WAY_ROOM = 1;
 
+const NO_PATH: readonly never[] = [];
+
 type Ahead = { x: number; y: number; in: number; out: number; arc: number }[];
 
 export type EpisodeKind =
@@ -121,6 +123,59 @@ interface AheadIndex {
   k0: number;
 }
 
+/** What `Traffic.assign` keeps of a train for one tick, and the objects it keeps them in. */
+class TrainSlot {
+  train!: Train;
+  path: readonly Ahead[number][] = NO_PATH;
+  /** the tile keys and sections of `path`, for a moving train */
+  index: AheadIndex | null = null;
+  /** `index` of a path that is one list (`Train.pathAhead`), made once */
+  readonly own: AheadIndex = { keys: [], secs: [], k0: 0 };
+  stamp = 0;
+}
+
+/**
+ * The tile -> train id map that `assign` builds each tick (set on a key again changes its owner
+ * and keeps its place), over arrays kept from tick to tick. `keys` lists the keys in order.
+ */
+class TileOwners {
+  readonly keys: number[] = [];
+  private owners = new Float64Array(0);
+  private marks = new Int32Array(0);
+  private pass = 0;
+  /** owners of keys outside the arrays: never a tile of the map, but kept all the same */
+  private other = new Map<number, number>();
+  begin(size: number) {
+    if (this.owners.length < size) {
+      this.owners = new Float64Array(size);
+      this.marks = new Int32Array(size);
+      this.pass = 0;
+    }
+    this.pass++;
+    this.keys.length = 0;
+    if (this.other.size) this.other.clear();
+  }
+  private inside(key: number) {
+    return (key | 0) === key && key >= 0 && key < this.owners.length;
+  }
+  get(key: number): number | undefined {
+    if (!this.inside(key)) return this.other.get(key);
+    return this.marks[key] === this.pass ? this.owners[key] : undefined;
+  }
+  set(key: number, id: number) {
+    if (!this.inside(key)) {
+      if (!this.other.has(key)) this.keys.push(key);
+      this.other.set(key, id);
+      return;
+    }
+    if (this.marks[key] !== this.pass) {
+      this.marks[key] = this.pass;
+      this.keys.push(key);
+    }
+    this.owners[key] = id;
+  }
+}
+
 /** A multi-tile piece where roads part or meet: a switch. A multi-tile curve is plain track. */
 function isJunctionUnit(p: TrackPiece) {
   return !!p.unit && p.kind !== 'curve';
@@ -162,6 +217,33 @@ export class Traffic {
   private pathSections = new WeakMap<PathTiles, { built: number; secs: Int32Array }>();
   /** scratch for `assign`: keys of the stretch it is about to claim */
   private toClaim: number[] = [];
+  // scratch of `assign`, `maintainRecoveries` and `giveWay`, cleared for each use instead of made
+  // anew: a tick of busy traffic runs them for every train
+  private readonly slots = new Map<number, TrainSlot>();
+  private readonly occupied = new TileOwners();
+  private tick = 0;
+  private readonly order: Train[] = [];
+  private readonly live = new Map<number, Train>();
+  private readonly contested = new Set<number>();
+  private readonly holders = new Set<number>();
+  private readonly onPath = new Set<number>();
+  private readonly release: number[] = [];
+  /** the clock `byRank` sorts with: the `now` of the `assign` running */
+  private sortNow = 0;
+  /** what `resumeAfterLoad` asks of the train and the tick being run */
+  private resuming: Train | null = null;
+  private resumeTrains: Train[] = [];
+  private resumeNow = 0;
+  private readonly reserveForResuming = (path: readonly PathSegment[], group: number[]) =>
+    this.reserveRecovery(this.resuming!, path, group, this.resumeTrains, this.resumeNow);
+  private readonly byRank = (a: Train, b: Train) =>
+    Number(this.recoveries.active.has(b.id)) - Number(this.recoveries.active.has(a.id)) ||
+    trafficRank(b, this.track) - trafficRank(a, this.track) ||
+    (this.stats.get(a.id)?.lastMoveAt ?? this.sortNow) -
+      (this.stats.get(b.id)?.lastMoveAt ?? this.sortNow) ||
+    b.yieldCount - a.yieldCount ||
+    b.weight - a.weight ||
+    a.id - b.id;
   readonly stats = new Map<number, TrainTraffic>();
   readonly episodes: TrafficEpisode[] = [];
   readonly counters = { stuck: 0, deadlocks: 0, overlaps: 0, yields: 0, headOn: 0, waits: 0 };
@@ -240,9 +322,15 @@ export class Traffic {
     return id === undefined || id === self ? null : id;
   }
   /** Tile keys and sections of a train's path ahead; a list `Train.pathAhead` built is indexed once per path. */
-  private aheadIndex(ahead: readonly { x: number; y: number }[]): AheadIndex {
+  private aheadIndex(ahead: readonly { x: number; y: number }[], into?: AheadIndex): AheadIndex {
     const run = aheadRun(ahead as readonly AheadTile[], this.track.w);
-    if (run) return { keys: run.keys, secs: this.runSections(run.tiles, run.keys), k0: run.from };
+    if (run) {
+      const ix = into ?? { keys: run.keys, secs: run.keys, k0: 0 };
+      ix.keys = run.keys;
+      ix.secs = this.runSections(run.tiles, run.keys);
+      ix.k0 = run.from;
+      return ix;
+    }
     const keys = ahead.map((p) => this.key(p.x, p.y));
     return { keys, secs: keys.map((k) => this.sections.get(k) ?? -(k + 1)), k0: 0 };
   }
@@ -312,7 +400,9 @@ export class Traffic {
   }
 
   private maintainRecoveries(trains: Train[], now: number) {
-    const live = new Map(trains.map((t) => [t.id, t]));
+    const live = this.live;
+    if (live.size) live.clear();
+    if (this.recoveries.active.size) for (const t of trains) live.set(t.id, t);
     for (const [id, plan] of this.recoveries.active) {
       const t = live.get(id);
       // a holding train's path starts afresh only where a shunt turns: it runs its second leg now,
@@ -366,22 +456,36 @@ export class Traffic {
   assign(trains: Train[], now: number) {
     // Trains loaded from a save take their platforms, escapes and paths before anything is
     // claimed, every one of them before any train moves.
-    for (const t of trains)
-      t.resumeAfterLoad(this.builder, now, (path, group) =>
-        this.reserveRecovery(t, path, group, trains, now),
-      );
+    this.resumeTrains = trains;
+    this.resumeNow = now;
+    for (const t of trains) {
+      this.resuming = t;
+      t.resumeAfterLoad(this.builder, now, this.reserveForResuming);
+    }
+    this.resuming = null;
     this.maintainRecoveries(trains, now);
     if (this.track.version !== this.trackVersion) {
       this.rebuildSections();
       this.claims.clear();
     }
-    const byId = new Map(trains.map((t) => [t.id, t]));
-    const occupied = new Map<number, number>();
-    const paths = new Map(trains.map((t) => [t.id, t.pathAhead()]));
+    const { slots, occupied } = this;
+    occupied.begin(this.track.w * this.track.h);
+    const tick = ++this.tick;
+    for (const t of trains) {
+      let slot = slots.get(t.id);
+      if (!slot) slots.set(t.id, (slot = new TrainSlot()));
+      slot.train = t;
+      slot.path = t.pathAhead();
+      slot.stamp = tick;
+    }
+    // a train that left the fleet leaves its slot
+    if (slots.size !== trains.length)
+      for (const [id, slot] of slots) if (slot.stamp !== tick) slots.delete(id);
     // tile keys and sections of every moving train's path ahead
-    const index = new Map<number, AheadIndex>();
-    for (const t of trains)
-      if (t.state === 'moving') index.set(t.id, this.aheadIndex(paths.get(t.id)!));
+    for (const t of trains) {
+      const slot = slots.get(t.id)!;
+      slot.index = t.state === 'moving' ? this.aheadIndex(slot.path, slot.own) : null;
+    }
     // a train keeps the claims under its cars and, moving, those on the path ahead of it
     this.claims.beginKeep();
     for (const t of trains) {
@@ -389,10 +493,11 @@ export class Traffic {
       for (const key of cars) {
         if (this.claims.get(key) === t.id) this.claims.keep(key);
         const owner = occupied.get(key);
-        if (owner !== undefined && owner !== t.id) this.overlap(t, byId.get(owner)!, key, now);
+        if (owner !== undefined && owner !== t.id)
+          this.overlap(t, slots.get(owner)!.train, key, now);
         occupied.set(key, t.id);
       }
-      const ix = index.get(t.id);
+      const ix = slots.get(t.id)!.index;
       if (ix)
         for (let r = ix.k0; r < ix.keys.length; r++)
           if (this.claims.get(ix.keys[r]) === t.id) this.claims.keep(ix.keys[r]);
@@ -400,23 +505,21 @@ export class Traffic {
     this.claims.dropUnkept();
     for (const plan of this.recoveries.active.values())
       for (const key of plan.tiles) this.claims.set(key, plan.owner);
-    for (const [key, owner] of occupied) this.claims.set(key, owner);
-    const order = [...trains].sort(
-      (a, b) =>
-        Number(this.recoveries.active.has(b.id)) - Number(this.recoveries.active.has(a.id)) ||
-        trafficRank(b, this.track) - trafficRank(a, this.track) ||
-        (this.stats.get(a.id)?.lastMoveAt ?? now) - (this.stats.get(b.id)?.lastMoveAt ?? now) ||
-        b.yieldCount - a.yieldCount ||
-        b.weight - a.weight ||
-        a.id - b.id,
-    );
-    for (const t of order) {
+    for (let n = 0; n < occupied.keys.length; n++)
+      this.claims.set(occupied.keys[n], occupied.get(occupied.keys[n])!);
+    const order = this.order;
+    order.length = trains.length;
+    for (let n = 0; n < trains.length; n++) order[n] = trains[n];
+    this.sortNow = now;
+    order.sort(this.byRank);
+    for (let n = 0; n < order.length; n++) {
+      const t = order[n];
       t.claimLimit = Infinity;
       t.claimBlocker = null;
       if (t.state !== 'moving') continue;
-      const ahead = paths.get(t.id)!;
+      const ahead = slots.get(t.id)!.path;
       // ahead[j] stands on keys[k0 + j], in section secs[k0 + j]
-      const { keys, secs, k0 } = index.get(t.id)!;
+      const { keys, secs, k0 } = slots.get(t.id)!.index!;
       const pos = t.pathProgress;
       for (let i = 0; i < ahead.length;) {
         const first = ahead[i];
@@ -440,11 +543,7 @@ export class Traffic {
             break;
           }
         }
-        if (
-          conflict >= 0 &&
-          holder !== null &&
-          this.giveWay(t, ahead, i, end, paths, byId, occupied)
-        ) {
+        if (conflict >= 0 && holder !== null && this.giveWay(t, ahead, i, end)) {
           conflict = -1;
           holder = null;
           // the scan stopped at the holder: the rest of the stretch is t's to claim as well
@@ -454,18 +553,23 @@ export class Traffic {
         }
         if (conflict >= 0 && holder !== null) {
           const p = ahead[conflict];
-          const otherPath = paths.get(holder) ?? [];
-          const other = otherPath.find((q) => q.x === p.x && q.y === p.y);
+          const otherPath = slots.get(holder)?.path ?? NO_PATH;
+          let other: Ahead[number] | undefined;
+          for (let q = 0; q < otherPath.length; q++)
+            if (otherPath[q].x === p.x && otherPath[q].y === p.y) {
+              other = otherPath[q];
+              break;
+            }
           // Compare direction at the contested tile, not headings on unrelated curves.
           const following =
             section > 0 &&
-            byId.get(holder)?.state === 'moving' &&
+            slots.get(holder)?.train.state === 'moving' &&
             other?.in === p.in &&
             other?.out === p.out &&
             this.recoveries.ownerAt(this.key(p.x, p.y), t.id) === null;
           const head = ahead[0];
           const inside = section > 0 && head && this.sectionOf(head.x, head.y) === section;
-          const closing = section > 0 && !!byId.get(holder)?.noWayOn;
+          const closing = section > 0 && !!slots.get(holder)?.train.noWayOn;
           const stop = following || inside || closing ? p.arc : first.arc;
           t.claimLimit = Math.max(0, stop - pos);
           t.claimBlocker = holder;
@@ -495,6 +599,8 @@ export class Traffic {
         i = end;
       }
     }
+    // the order is rebuilt next tick, so it holds no train meanwhile
+    order.length = 0;
   }
 
   /**
@@ -504,49 +610,49 @@ export class Traffic {
    * stretch falls in. On success the holders' claims from that group on are dropped, so they claim
    * again behind `t` (they come later in the order).
    */
-  private giveWay(
-    t: Train,
-    ahead: readonly Ahead[number][],
-    from: number,
-    to: number,
-    paths: Map<number, readonly Ahead[number][]>,
-    byId: Map<number, Train>,
-    occupied: Map<number, number>,
-  ) {
+  private giveWay(t: Train, ahead: readonly Ahead[number][], from: number, to: number) {
+    const { slots, occupied } = this;
     const rank = trafficRank(t, this.track);
     if (rank <= 0 || this.recoveries.active.has(t.id)) return false;
-    const contested = new Set<number>();
-    const holders = new Set<number>();
+    const { contested, holders, onPath, release } = this;
+    contested.clear();
+    holders.clear();
     for (let j = from; j < to; j++) {
       const key = this.key(ahead[j].x, ahead[j].y);
       if (this.recoveries.ownerAt(key, t.id) !== null) return false;
       const h = this.claims.get(key);
       if (h === undefined || h === t.id) continue;
       if (occupied.get(key) === h) return false;
-      const other = byId.get(h);
+      const other = slots.get(h)?.train;
       if (!other || this.recoveries.active.has(h) || trafficRank(other, this.track) >= rank)
         return false;
       contested.add(key);
       holders.add(h);
     }
     if (!holders.size) return false;
-    const onPath = new Set(ahead.map((p) => this.key(p.x, p.y)));
-    const release: [number, number][] = [];
+    onPath.clear();
+    for (let j = 0; j < ahead.length; j++) onPath.add(this.key(ahead[j].x, ahead[j].y));
+    release.length = 0;
     for (const h of holders) {
-      const other = byId.get(h)!;
+      const other = slots.get(h)!.train;
       for (const key of this.carTiles(other)) if (onPath.has(key)) return false;
-      const hp = paths.get(h) ?? [];
-      const k = hp.findIndex((p) => contested.has(this.key(p.x, p.y)));
+      const hp = slots.get(h)?.path ?? NO_PATH;
+      let k = -1;
+      for (let m = 0; m < hp.length; m++)
+        if (contested.has(this.key(hp[m].x, hp[m].y))) {
+          k = m;
+          break;
+        }
       if (k <= 0) return false;
       const g = this.groupStart(hp, k, other.length);
       if (g <= 0 || hp[g].arc - other.pathProgress < other.stopDistance + GIVE_WAY_ROOM)
         return false;
       for (let m = g; m < hp.length; m++) {
         const key = this.key(hp[m].x, hp[m].y);
-        if (this.claims.get(key) === h && occupied.get(key) !== h) release.push([key, h]);
+        if (this.claims.get(key) === h && occupied.get(key) !== h) release.push(key);
       }
     }
-    for (const [key] of release) this.claims.delete(key);
+    for (let m = 0; m < release.length; m++) this.claims.delete(release[m]);
     return true;
   }
   /**
@@ -561,28 +667,28 @@ export class Traffic {
     k0 = 0,
   ) {
     const first = path[i];
-    const sectionAt = (j: number) => (secs ? secs[k0 + j] : this.sectionOf(path[j].x, path[j].y));
-    const section = sectionAt(i);
+    const section = secs ? secs[k0 + i] : this.sectionOf(first.x, first.y);
     let end = i + 1;
     if (section > 0) {
-      while (end < path.length && sectionAt(end) === section) end++;
+      if (secs) while (end < path.length && secs[k0 + end] === section) end++;
+      else while (end < path.length && this.sectionOf(path[end].x, path[end].y) === section) end++;
       return end;
     }
     // Reserve a junction's exit far enough for the rear to clear it before entering.
     // Adjacent junctions extend the required exit; a queue cannot occupy the crossing.
-    const junction = (p: { x: number; y: number }) => {
-      const piece = this.track.get(p.x, p.y);
-      return !!piece && (piece.links.length > 1 || isJunctionUnit(piece));
-    };
-    if (junction(first)) {
+    if (this.isJunction(first)) {
       let exitArc = first.arc;
       while (end < path.length) {
         const next = path[end++];
-        if (junction(next)) exitArc = next.arc;
+        if (this.isJunction(next)) exitArc = next.arc;
         else if (next.arc - exitArc >= length + 1) break;
       }
     }
     return end;
+  }
+  private isJunction(p: { x: number; y: number }) {
+    const piece = this.track.get(p.x, p.y);
+    return !!piece && (piece.links.length > 1 || isJunctionUnit(piece));
   }
   /** Start of the claim group holding `path[k]`, as the train on `path` groups its claims. */
   private groupStart(path: readonly Ahead[number][], k: number, length: number) {
@@ -679,9 +785,7 @@ export class Traffic {
   }
   /** Per-tick bookkeeping: blocked time, movement, stuck episodes. */
   observe(trains: Train[], now: number, gdt: number) {
-    const live = new Set<number>();
     for (const t of trains) {
-      live.add(t.id);
       const s = this.stat(t, now);
       const p = t.poses[0];
       if (!p) continue;
@@ -727,7 +831,12 @@ export class Traffic {
         });
       }
     }
-    for (const id of [...this.stats.keys()]) if (!live.has(id)) this.stats.delete(id);
+    // a train left the fleet when its entry is not one of the trains'
+    if (this.stats.size !== trains.length) {
+      const live = new Set<number>();
+      for (const t of trains) live.add(t.id);
+      for (const id of [...this.stats.keys()]) if (!live.has(id)) this.stats.delete(id);
+    }
   }
   /** Trains currently in a stuck episode with how long. */
   stuckTrains(now: number): { id: number; since: number }[] {
