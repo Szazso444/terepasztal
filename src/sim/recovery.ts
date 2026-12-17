@@ -10,37 +10,65 @@ export interface WaitingTrain {
   blocked: boolean;
 }
 
+// scratch of `blockingGroups`, which runs every tick: kept and reset for each call instead of made
+// anew. The graph is over positions in `trains`; a tick has few trains, so a lookup is a scan.
+const nodes: number[] = [];
+const nodeEdges: number[][] = [];
+const nodeSeen: boolean[] = [];
+const groupPending: number[] = [];
+
+function positionOf(trains: readonly WaitingTrain[], id: number) {
+  for (let n = 0; n < trains.length; n++) if (trains[n].id === id) return n;
+  return -1;
+}
+
+/** The node of train position `at` in the wait-for graph, made on first use (in order of first use). */
+function nodeOf(at: number) {
+  let k = nodes.indexOf(at);
+  if (k < 0) {
+    k = nodes.length;
+    nodes.push(at);
+    (nodeEdges[k] ??= []).length = 0;
+  }
+  return k;
+}
+
 /** Connected wait-for groups, including queues feeding a cycle and parked blockers. */
 export function blockingGroups<T extends WaitingTrain>(trains: T[]): T[][] {
-  const byId = new Map(trains.map((t) => [t.id, t]));
-  const edges = new Map<number, Set<number>>();
-  for (const t of trains) {
+  nodes.length = 0;
+  for (let n = 0; n < trains.length; n++) {
+    const t = trains[n];
     // Include approaching queues too: they may already occupy the first train's escape.
     const other = t.blockedBy ?? t.claimBlocker;
-    if (other === null || other === t.id || !byId.has(other)) continue;
-    for (const [a, b] of [
-      [t.id, other],
-      [other, t.id],
-    ]) {
-      if (!edges.has(a)) edges.set(a, new Set());
-      edges.get(a)!.add(b);
-    }
+    if (other === null || other === t.id) continue;
+    const at = positionOf(trains, other);
+    if (at < 0) continue;
+    const mine = nodeOf(n);
+    const theirs = nodeOf(at);
+    if (!nodeEdges[mine].includes(at)) nodeEdges[mine].push(at);
+    if (!nodeEdges[theirs].includes(n)) nodeEdges[theirs].push(n);
   }
-  const seen = new Set<number>();
   const groups: T[][] = [];
-  for (const id of edges.keys()) {
-    if (seen.has(id)) continue;
+  if (!nodes.length) return groups;
+  const pending = groupPending;
+  for (let k = 0; k < nodes.length; k++) nodeSeen[k] = false;
+  for (let k = 0; k < nodes.length; k++) {
+    if (nodeSeen[k]) continue;
     const group: T[] = [];
-    const pending = [id];
-    seen.add(id);
+    pending.length = 0;
+    pending.push(k);
+    nodeSeen[k] = true;
     while (pending.length) {
       const next = pending.pop()!;
-      group.push(byId.get(next)!);
-      for (const neighbor of edges.get(next) ?? [])
-        if (!seen.has(neighbor)) {
-          seen.add(neighbor);
-          pending.push(neighbor);
+      group.push(trains[nodes[next]]);
+      const list = nodeEdges[next];
+      for (let m = 0; m < list.length; m++) {
+        const nk = nodes.indexOf(list[m]);
+        if (!nodeSeen[nk]) {
+          nodeSeen[nk] = true;
+          pending.push(nk);
         }
+      }
     }
     groups.push(group);
   }
@@ -284,6 +312,7 @@ export class RecoveryReservations {
   }
 
   ownerAt(key: number, self: number) {
+    if (!this.active.size) return null;
     for (const p of this.active.values()) if (p.owner !== self && p.tiles.has(key)) return p.owner;
     return null;
   }
