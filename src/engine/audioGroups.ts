@@ -14,6 +14,7 @@ export const SOUND_GROUPS = [
   'ui',
   'building',
   'trains',
+  'money',
   'events',
 ] as const;
 export type SoundGroup = (typeof SOUND_GROUPS)[number];
@@ -23,22 +24,28 @@ export const EVENT_GROUP: Record<SoundEvent, SoundGroup> = {
   'ui.click': 'ui',
   'ui.open': 'ui',
   'ui.close': 'ui',
+  'ui.tool': 'ui',
+  'ui.lowfunds': 'ui',
   'build.place': 'building',
   'build.remove': 'building',
   'build.invalid': 'building',
   'train.dispatch': 'trains',
   'train.whistle': 'trains',
   'train.arrive': 'trains',
+  'train.load': 'trains',
+  'cash.earn': 'money',
   'station.upgrade': 'events',
   'upgrade.done': 'events',
-  'contract.accept': 'events',
-  'contract.done': 'events',
-  'contract.fail': 'events',
+  'contract.accept': 'money',
+  'contract.done': 'money',
+  'contract.fail': 'money',
   // crafting: the events keep the names of the machine crafting replaced
   'gacha.pull': 'events',
   'gacha.reveal': 'events',
   'gacha.ssr': 'events',
   'tier.up': 'events',
+  'land.buy': 'events',
+  'game.bankrupt': 'events',
 };
 
 /** A row of the Audio screen. `sfx` is Effects, under the name settings files have always had. */
@@ -76,6 +83,7 @@ export const DEFAULT_VOLUMES: Volumes = {
     ui: 1,
     building: 1,
     trains: 1,
+    money: 1,
     events: 1,
   },
   soundOff: {},

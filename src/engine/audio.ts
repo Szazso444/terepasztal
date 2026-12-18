@@ -2,6 +2,20 @@ import { Synth } from './synth';
 import { Ambience } from './ambience';
 import { DEFAULT_VOLUMES, EVENT_GROUP, groupGain, musicGain, type SoundGroup } from './audioGroups';
 import { MusicSelection, rememberPlayed, trackTitle, type MusicPlaylist } from './musicPlaylist';
+import {
+  CROWD_WINDOW_S,
+  crowdGain,
+  DRAG_GAP_MS,
+  dragPitch,
+  HornGate,
+  spatialize,
+  streakAfter,
+  VoiceBudget,
+  VOICE_SPECS,
+  type SfxOpts,
+  type Streak,
+} from './soundMath';
+import { TrainVoices, type VoiceTrain, type VoiceView } from './trainVoices';
 
 /**
  * Sound bus. Every game event calls `sfx(name)`. If `/assets/audio/<name>.ogg` exists it is
@@ -25,6 +39,8 @@ export const SOUND_EVENTS = [
   'ui.click',
   'ui.open',
   'ui.close',
+  'ui.tool',
+  'ui.lowfunds',
   'build.place',
   'build.remove',
   'build.invalid',
@@ -33,6 +49,8 @@ export const SOUND_EVENTS = [
   'train.dispatch',
   'train.whistle',
   'train.arrive',
+  'train.load',
+  'cash.earn',
   'contract.accept',
   'contract.done',
   'contract.fail',
@@ -40,6 +58,8 @@ export const SOUND_EVENTS = [
   'gacha.reveal',
   'gacha.ssr',
   'tier.up',
+  'land.buy',
+  'game.bankrupt',
 ] as const;
 export type SoundEvent = (typeof SOUND_EVENTS)[number];
 
@@ -74,13 +94,21 @@ class AudioBus {
   music = DEFAULT_VOLUMES.music;
   groups: Record<SoundGroup, number> = { ...DEFAULT_VOLUMES.soundGroups };
   private ambience = new Ambience();
-  updateAmbience(rain: number, night: number) {
+  updateAmbience(rain: number, night: number, gust = 0) {
     this.listen();
     if (!this.unlocked) return;
     const ctx = this.synth.ensure();
     if (!ctx) return;
     const weather = groupGain(this, 'weather');
-    this.ambience.update(ctx, weather, groupGain(this, 'environment'), rain, night);
+    this.ambience.update(
+      ctx,
+      weather,
+      groupGain(this, 'environment'),
+      rain,
+      night,
+      gust,
+      this.synth.busInput ?? undefined,
+    );
   }
   debugLog = false;
   /** `silently` is running: no sound effect plays. */
@@ -104,9 +132,81 @@ class AudioBus {
   get playlist(): MusicPlaylist {
     return this.musicSets.playlist;
   }
-  /** Throttle identical events so bursts (drag-laying) do not stack. */
-  private lastPlayed = new Map<string, number>();
+  /** The global voice budget: bursts (drag-laying, a convoy leaving) never stack past it. */
+  readonly budget = new VoiceBudget();
+  private readonly horns = new HornGate();
+  private streak: Streak = { count: 0, at: -1e9 };
+  private readonly cashTimes: number[] = [];
+  private placeChain = { n: 0, at: -1e9 };
+  /** where the camera looks, for positional sounds; null before the game gives it */
+  private listener: VoiceView | null = null;
+  /** the train the player follows or has selected: the one that whistles in */
+  focusTrain: number | null = null;
+  private trainVoices: TrainVoices | null = null;
+  /** the music steps back for a reward: 1 is untouched */
+  private duckLevel = 1;
+  private duckTimer = 0;
   private listening = false;
+
+  /** Where the camera looks. Called every frame by the game; nothing is allocated. */
+  setView(view: VoiceView | null) {
+    this.listener = view;
+  }
+
+  /** The trains running: their voices follow speed and position. `paused` silences them. */
+  updateTrains(dt: number, trains: readonly VoiceTrain[], clockSpeed: number, paused: boolean) {
+    if (!this.unlocked || this.silent) return;
+    const ctx = this.synth.ensure();
+    const bus = this.synth.busInput;
+    if (!ctx || !bus) return;
+    this.trainVoices ??= new TrainVoices(ctx, bus);
+    this.trainVoices.update(
+      dt,
+      trains,
+      this.listener,
+      clockSpeed,
+      paused || ctx.state !== 'running',
+      groupGain(this, 'trains') * 0.5,
+    );
+  }
+
+  /** Counters for the capture scripts and the debug panel. */
+  get stats() {
+    return {
+      peakVoices: this.budget.peak,
+      denied: this.budget.denied,
+      trainVoices: this.trainVoices?.voices ?? 0,
+      peakTrainVoices: this.trainVoices?.peak ?? 0,
+      ...this.synth.reduction,
+    };
+  }
+
+  /** Step the music back to `depth` of its level for `holdMs`, then bring it back over `releaseMs`. */
+  duck(depth: number, holdMs: number, releaseMs: number) {
+    const started = performance.now();
+    const from = this.duckLevel;
+    const target = Math.min(depth, from);
+    if (this.duckTimer) clearTimeout(this.duckTimer);
+    const step = () => {
+      const t = performance.now() - started;
+      let level: number;
+      if (t < 60) level = from + (target - from) * (t / 60);
+      else if (t < 60 + holdMs) level = target;
+      else if (t < 60 + holdMs + releaseMs)
+        level = target + (1 - target) * ((t - 60 - holdMs) / releaseMs);
+      else level = 1;
+      this.duckLevel = level;
+      this.applyDuck();
+      this.duckTimer = level < 1 ? window.setTimeout(step, 30) : 0;
+    };
+    step();
+  }
+
+  /** The element's level follows the duck. */
+  private applyDuck() {
+    const el = this.musicEl;
+    if (el && !this.fading && this.musicLevel > 0) el.volume = this.musicOut;
+  }
 
   /**
    * Unlock on the first user gesture. The listeners are added by the first call that needs
@@ -136,7 +236,7 @@ class AudioBus {
     const el = new Audio(src);
     el.loop = false;
     el.preload = 'auto';
-    el.volume = this.musicLevel;
+    el.volume = this.musicOut;
     el.addEventListener('canplay', () => {
       if (this.musicEl !== el) return;
       // a synth loop may have been covering while the file loaded
@@ -170,6 +270,11 @@ class AudioBus {
   /** The element's level: an element refuses anything over 1. */
   private get musicLevel() {
     return Math.min(1, musicGain(this));
+  }
+
+  /** What the element is set to: its level under the duck a reward may have put on it. */
+  private get musicOut() {
+    return this.musicLevel * this.duckLevel;
   }
 
   /** A track the bus is done with stops, and gives up the file the browser would hold on to. */
@@ -281,7 +386,7 @@ class AudioBus {
     const src = this.musicSets.track;
     if (src === null || v <= 0) return;
     const el = this.musicTrack(src);
-    el.volume = v;
+    el.volume = this.musicOut;
     // refused (no click to carry over), or the file failed: its own error event moves it on
     void el.play().then(
       () => {
@@ -358,7 +463,7 @@ class AudioBus {
     const src = this.musicSets.track;
     if (src !== null) {
       const el = this.musicTrack(src);
-      el.volume = v;
+      el.volume = this.musicOut;
       if (v <= 0 || this.paused) el.pause();
       // every gesture comes through here: a track that plays already is left alone
       else if (el.paused) {
@@ -400,16 +505,72 @@ class AudioBus {
     return f;
   }
 
-  play(name: SoundEvent) {
+  constructor() {
+    this.synth.onDuck = (depth, hold, release) => this.duck(depth, hold, release);
+  }
+
+  /** a click is waiting for the end of its handler, in case the handler opens or closes a screen */
+  private clickPending = false;
+
+  play(name: SoundEvent, given: SfxOpts = {}) {
+    if (name === 'ui.open' || name === 'ui.close') this.clickPending = false;
+    else if (name === 'ui.click' && typeof queueMicrotask === 'function' && !this.silent) {
+      // a button that opens a screen sounds the screen, not the button too: the click waits for
+      // its handler to finish, and the screen change, if there is one, takes its place
+      this.clickPending = true;
+      queueMicrotask(() => {
+        if (!this.clickPending) return;
+        this.clickPending = false;
+        this.playNow(name, given);
+      });
+      return;
+    }
+    this.playNow(name, given);
+  }
+
+  private playNow(name: SoundEvent, given: SfxOpts) {
     this.listen();
     if (this.debugLog) console.debug(`[sfx] ${name}`);
     if (this.silent) return;
-    const vol = groupGain(this, EVENT_GROUP[name]);
+    let vol = groupGain(this, EVENT_GROUP[name]);
     if (vol <= 0) return;
     const now = performance.now();
-    const last = this.lastPlayed.get(name) ?? -1000;
-    if (now - last < 45) return;
-    this.lastPlayed.set(name, now);
+    let opts = given;
+    // the run of a delivery and the climb of a drag-laid line are the bus's to keep
+    if (name === 'cash.earn' && opts.streak === undefined) {
+      this.streak = streakAfter(this.streak, now / 1000);
+      opts = { ...opts, streak: this.streak.count };
+      const win = this.cashTimes;
+      while (win.length > 0 && now - win[0]! > CROWD_WINDOW_S * 1000) win.shift();
+      vol *= crowdGain(win.length);
+      win.push(now);
+    } else if (name === 'build.place' && opts.pitch === undefined) {
+      const chain = this.placeChain;
+      chain.n = now - chain.at < DRAG_GAP_MS ? chain.n + 1 : 0;
+      chain.at = now;
+      opts = { ...opts, pitch: dragPitch(chain.n) };
+    }
+    // where it happened: pan, distance and zoom; a sound beyond hearing is not played at all
+    let sp = undefined;
+    if (opts.pos && this.listener) {
+      const s = this.listener.project(opts.pos.x, opts.pos.y);
+      sp = spatialize(s.x, s.y, this.listener);
+      if (!sp.audible) return;
+    }
+    if (name === 'train.whistle') {
+      const id = opts.trainId ?? -1;
+      if (
+        !this.horns.allow(id, opts.mode ?? 'depart', now, {
+          focused: id === this.focusTrain,
+          audible: true,
+        })
+      )
+        return;
+    }
+    if (!this.budget.request(now, VOICE_SPECS[name])) return;
+    // the long call of a train that comes in under the player's eye
+    if (name === 'train.arrive' && opts.trainId !== undefined && opts.trainId === this.focusTrain)
+      this.play('train.whistle', { ...opts, mode: 'arrive' });
     const f = this.probe(name);
     if (f?.status === 'ready') {
       try {
@@ -421,12 +582,12 @@ class AudioBus {
         /* fall through to the synth */
       }
     }
-    this.synth.play(name, vol);
+    this.synth.play(name, vol, opts, sp);
   }
 }
 export const audio = new AudioBus();
-export function sfx(name: SoundEvent) {
-  audio.play(name);
+export function sfx(name: SoundEvent, opts?: SfxOpts) {
+  audio.play(name, opts);
 }
 /** Run `fn` with no sound effects: what the game lays by itself at the start makes no noise. */
 export function silently<T>(fn: () => T): T {

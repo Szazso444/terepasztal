@@ -2011,12 +2011,13 @@ const EN = {
     music: 'Music',
     /** the rows under Effects, each with what it covers */
     soundGroups: {
-      weather: { label: 'Weather', covers: 'The wind' },
+      weather: { label: 'Weather', covers: 'Wind and rain' },
       environment: { label: 'Environment', covers: 'Birds and crickets' },
       ui: { label: 'UI', covers: 'Buttons and screens' },
       building: { label: 'Building', covers: 'Laying and removing' },
-      trains: { label: 'Trains', covers: 'Departures, whistles, arrivals' },
-      events: { label: 'Events', covers: 'Contracts, ages, upgrades, crafting' },
+      trains: { label: 'Trains', covers: 'Wheels, engines, whistles, arrivals' },
+      money: { label: 'Money', covers: 'Deliveries, payouts, contracts' },
+      events: { label: 'Events', covers: 'Ages, upgrades, land, crafting' },
     },
     audioNote:
       'Pastoral Pulse opens the game, then all eight tracks play in shuffled rounds. A row switched off keeps its level.',

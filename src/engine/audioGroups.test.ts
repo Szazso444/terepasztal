@@ -34,7 +34,9 @@ describe('the group table', () => {
           ? 'building'
           : name.startsWith('train.')
             ? 'trains'
-            : 'events';
+            : name === 'cash.earn' || name.startsWith('contract.')
+              ? 'money'
+              : 'events';
       expect(EVENT_GROUP[name], name).toBe(want);
     }
   });
