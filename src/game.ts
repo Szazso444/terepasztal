@@ -4,6 +4,7 @@ import { browserAtlasCache } from './engine/atlasCache';
 import { onLeave, type LeaveSave } from './engine/leaveGuard';
 import type { BootProgressHook } from './engine/boot';
 import { Camera, ZOOM_STEPS } from './engine/camera';
+import { EdgeScroll } from './engine/edgeScroll';
 import { Input } from './engine/input';
 import { GameLoop, type LoopPhase } from './engine/loop';
 import { AutosavePause } from './engine/autosavePause';
@@ -159,7 +160,7 @@ import { goalKeys } from './ui/guideContent';
 import { ageName, eraView } from './ui/ageTooltip';
 import { fmtMoney } from './ui/dom';
 import { Crafting } from './gacha/crafting';
-import { StoreRegistry, RESOURCE_IDS } from './sim/stores';
+import { StoreRegistry, RESOURCE_IDS, fmtCost } from './sim/stores';
 import { cityTiles } from './sim/city';
 import { bridgeSpan } from './sim/bridges';
 import {
@@ -236,6 +237,8 @@ const EDGE_MARGIN = 14;
 /** Over the HUD only the very edge pans, so the top bar's buttons can be reached. */
 const EDGE_MARGIN_HUD = 2;
 const PAN_SPEED = 900; // screen px / s at zoom 1
+/** a pan counts at most this much time per frame, so a stalled frame cannot throw the view */
+const MAX_PAN_DT = 0.05;
 const TRANSITION_MS = 300;
 /** Relaid track pieces that start their shimmer in one frame; a long stroke's others follow. */
 const PIECE_HALOS_PER_FRAME = 12;
@@ -330,6 +333,7 @@ export class Game implements UiHost {
   private fieldSelected: Train | null = null;
   /** the train the camera stays on */
   readonly follow = new FollowCamera();
+  private readonly edgeScroll = new EdgeScroll();
   /** the seconds each stuck train has stood, as the last look at the notices found them */
   private stuckNow = new Map<number, number>();
   private spawnMarkTimer = 0;
@@ -1621,6 +1625,12 @@ export class Game implements UiHost {
       landmarks: this.landmarks,
     });
     this.build.act = (fn, stroke) => this.commands.act(fn, stroke);
+    // every removal says what went, what came back and where, and that Ctrl+Z undoes it
+    this.build.onRemoved = (refund, store) => {
+      const what = this.commands.history.undoLabel ?? STR.history.removedThing;
+      const back = Object.keys(refund).length ? fmtCost(refund) : '';
+      this.toasts.push(STR.history.removed(what, back, store), 'info');
+    };
     // Start moves a stage without an event, and Cancel goes back to one the world already drew, so
     // the world is redrawn after all three commands
     for (const name of ['startLandmark', 'salvageLandmark', 'cancelLandmark'] as const) {
@@ -3600,21 +3610,26 @@ export class Game implements UiHost {
     // Escape opened or closed something
     if (handlePlayKeys(inp, this.ui.keys)) return;
 
-    // wheel zoom (also crosses the RTS/overview threshold)
-    if (inp.wheelDelta !== 0) {
-      const dir = inp.wheelDelta > 0 ? -1 : 1; // wheel down = zoom out
+    // wheel zoom (also crosses the RTS/overview threshold); PageUp and PageDown zoom about the
+    // middle of the view, for a player without a wheel
+    const keyZoom = (inp.wasPressed('PageUp') ? 1 : 0) - (inp.wasPressed('PageDown') ? 1 : 0);
+    if (inp.wheelDelta !== 0 || keyZoom !== 0) {
+      const dir = keyZoom !== 0 ? keyZoom : inp.wheelDelta > 0 ? -1 : 1; // wheel down = zoom out
       if (this.viewTarget === 0) {
         if (dir < 0 && this.camera.zoomIndex === 0) this.setView(1);
         else {
           // a zoom moves the map under the tooltips: they close
           this.tooltip.stack.closeAll();
           // a train followed stays in the middle: the zoom is about it, not about the pointer
-          if (this.follow.trainId !== null) this.camera.zoomBy(dir);
+          if (this.follow.trainId !== null || keyZoom !== 0) this.camera.zoomBy(dir);
           else this.camera.zoomBy(dir, inp.mouseX, inp.mouseY);
           this.follow.note('zoom');
         }
       } else if (dir > 0) {
-        const t = this.overviewTileAt(inp.mouseX, inp.mouseY);
+        const t = this.overviewTileAt(
+          keyZoom !== 0 ? this.camera.viewW / 2 : inp.mouseX,
+          keyZoom !== 0 ? this.camera.viewH / 2 : inp.mouseY,
+        );
         if (t) this.returnToRts(t.x, t.y);
       }
     }
@@ -3627,7 +3642,9 @@ export class Game implements UiHost {
       if (inp.isDown('KeyS') || inp.isDown('ArrowDown')) dy += 1;
       if (inp.isDown('KeyA') || inp.isDown('ArrowLeft')) dx -= 1;
       if (inp.isDown('KeyD') || inp.isDown('ArrowRight')) dx += 1;
-      // edge scroll
+      // edge scroll: only after the pointer has rested at the edge a moment, and ramping up
+      let edgeX = 0;
+      let edgeY = 0;
       if (
         this.settings.edgeScroll &&
         inp.mouseInside &&
@@ -3638,17 +3655,22 @@ export class Game implements UiHost {
         !(inp.overUi && this.follow.trainId !== null)
       ) {
         const edge = inp.overUi ? EDGE_MARGIN_HUD : EDGE_MARGIN;
-        if (inp.mouseX < edge) dx -= 1;
-        if (inp.mouseX > this.camera.viewW - edge) dx += 1;
-        if (inp.mouseY < edge) dy -= 1;
-        if (inp.mouseY > this.camera.viewH - edge) dy += 1;
+        if (inp.mouseX < edge) edgeX -= 1;
+        if (inp.mouseX > this.camera.viewW - edge) edgeX += 1;
+        if (inp.mouseY < edge) edgeY -= 1;
+        if (inp.mouseY > this.camera.viewH - edge) edgeY += 1;
       }
+      const edgeGain = this.edgeScroll.step(dt, edgeX !== 0 || edgeY !== 0);
+      dx += edgeX * edgeGain;
+      dy += edgeY * edgeGain;
       // a pan moves the map under the tooltips: they close
       if (dx || dy) {
-        const l = Math.hypot(dx, dy);
+        // keys give a full step; an edge ramping up gives less, never more than one
+        const l = Math.max(1, Math.hypot(dx, dy));
         this.tooltip.stack.closeAll();
         this.follow.note('pan');
-        this.camera.pan((dx / l) * PAN_SPEED * dt, (dy / l) * PAN_SPEED * dt);
+        const pdt = Math.min(dt, MAX_PAN_DT);
+        this.camera.pan((dx / l) * PAN_SPEED * pdt, (dy / l) * PAN_SPEED * pdt);
       }
       // middle-drag
       if (inp.buttons.has(1) && (inp.dragDX || inp.dragDY)) {

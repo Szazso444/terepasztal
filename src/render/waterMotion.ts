@@ -579,6 +579,8 @@ export class WaterMotion {
     const x1 = Math.min(w - 1, Math.ceil(Math.max(...xs)) + pad);
     const y0 = Math.max(0, Math.floor(Math.min(...ys)) - pad);
     const y1 = Math.min(h - 1, Math.ceil(Math.max(...ys)) + pad);
+    // a view wholly off the map holds no tile: the block already built stays
+    if (x1 < x0 || y1 < y0) return;
     const step = x1 - x0 > 110 ? 3 : x1 - x0 > 60 ? 2 : 1;
     const inside =
       block.step === step &&

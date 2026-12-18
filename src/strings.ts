@@ -157,6 +157,14 @@ const EN = {
     trainAt: (train: string, station: string) => `${train} is at the platform of ${station}.`,
     contractNoTrain: (contract: string) => `No train can take up ${contract} again.`,
     short: (store: string, what: string) => `${store} is short of ${what}.`,
+    /** the toast of a piece taken off by hand: what, what came back (empty: nothing), where to */
+    removed: (what: string, refund: string, store: string | null) =>
+      `${what}. ${
+        refund
+          ? `Refund ${refund}${store ? ` to ${store}` : ''}.`
+          : 'No refund: the share is under one unit.'
+      } Ctrl+Z brings it back.`,
+    removedThing: 'Removed a piece',
   },
   ages: {
     title: 'Ages',
@@ -411,7 +419,9 @@ const EN = {
       'On a two-way single line, put signals on both approaches to a passing loop, facing into the shared line. Keep the loop long enough for the entire train. The Token level above allows one train per shared plain section, but while Token is chosen trains ignore the signals, so use one or the other. Signals regulate entry; they cannot create a missing siding.',
   },
   hints: {
-    camera: 'WASD / arrows / middle-drag: pan   wheel: zoom   M: overview   `: debug',
+    camera: 'WASD / arrows / middle-drag: pan   wheel / PgUp PgDn: zoom   M: overview',
+    /** only a development build shows this one: the debug panel is not for players */
+    debugKey: '`: debug',
     /** the line under it: the three keys a first game needs, as the player has bound them */
     firstKeys: (depot: string, market: string, pause: string) =>
       `${depot}: depot   ${market}: market   ${pause}: pause`,
@@ -724,8 +734,8 @@ const EN = {
     dragHint: 'drag to lay a line, or click two tiles for a route',
     /** the Bridge tool over a free tile, and over a bridge it can raise */
     bridgeDragHint: 'drag to lay a bridge with its rail',
-    raiseHint: (cost: string) => `Click: raise this bridge one height · ${cost}`,
-    raiseFree: 'Click: raise this bridge one height',
+    raiseHint: (cost: string) => `Shift+click: raise this bridge one height · ${cost}`,
+    raiseFree: 'Shift+click: raise this bridge one height',
     lowerHint: 'Right-click: lower it one height',
     /** a dragged run's straights, its crossings and curves told apart */
     runPieces: (n: number, kind: string) => `${n} x ${kind}`,
@@ -1001,7 +1011,7 @@ const EN = {
     recipeLine: '{input} → {output}',
     recipeAlt: '{input} (or {alt}) → {output}',
     bridgeHint:
-      'Connected straight rails form a continuous span. The weakest platform sets the route limit; upgrade every platform for a heavier train. With the Bridge tool, click a bridge to raise it.',
+      'Connected straight rails form a continuous span. The weakest platform sets the route limit; upgrade every platform for a heavier train. With the Bridge tool, Shift+click a bridge to raise it.',
   },
   upgrade: {
     /**
@@ -2105,6 +2115,8 @@ const EN = {
           { keys: ['W A S D'], text: 'Pan the map; the arrow keys too' },
           { keys: ['Middle-drag'], text: 'Pan the map' },
           { keys: ['Wheel'], text: 'Zoom in and out' },
+          { keys: ['PageUp', 'PageDown'], text: 'Zoom in and out, about the middle of the view' },
+          { keys: ['Screen edge'], text: 'Rest the pointer at an edge to pan (Settings turns it off)' },
           { keys: ['M'], text: 'Overview map, and back' },
           { keys: ['R', 'Enter'], text: 'Overview: record stops for the picked train, finish' },
         ],
@@ -2150,6 +2162,19 @@ const EN = {
         rows: [
           { keys: ['Ctrl+Z'], text: 'Undo the last step' },
           { keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], text: 'Redo it' },
+        ],
+      },
+      {
+        title: 'Mouse',
+        rows: [
+          { keys: ['Left-click'], text: 'Place the piece in hand, or pick a station, train or works' },
+          { keys: ['Left-drag'], text: 'Lay track along the drag; let go to build it' },
+          {
+            keys: ['Right-click'],
+            text: 'Cancel the tool; over a piece with a tool in hand it removes it (Ctrl+Z brings it back)',
+          },
+          { keys: ['Minimap click'], text: 'Move the camera there' },
+          { keys: ['[', ']'], text: 'Drill: dig one floor shallower, one deeper' },
         ],
       },
     ],

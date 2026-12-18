@@ -41,6 +41,7 @@ import {
   type SlotMeta,
 } from '../sim/save';
 import { contentIsCustom, landmarkDef } from '../data/content';
+import { buildingDef } from '../sim/buildings';
 import type { Crafting } from '../gacha/crafting';
 import type { Inventory } from '../gacha/inventory';
 import type { Screen, ScreenManager } from './modal';
@@ -634,7 +635,10 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   for (const c of toolbar.categories)
     for (const it of c.items) {
       const tool = it.tool;
-      if (tool.kind === 'station' || tool.kind === 'decor' || tool.kind === 'building') {
+      // a bridge's card keeps its base price: the status line prices the stretch being laid, and a
+      // card that changed as the player dragged read as a different bridge every time
+      const bridge = tool.kind === 'building' && !!buildingDef(tool.defId).bridge;
+      if (!bridge && (tool.kind === 'station' || tool.kind === 'decor' || tool.kind === 'building')) {
         const id = tool.defId;
         it.costNow = () =>
           scaleCost(it.cost, tool.kind === 'station' && id === 'depot' ? 1 : d.builder.kindMul(id));
@@ -1278,7 +1282,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     d.namePrompt.root,
     el('div', {
       id: 'hint',
-      text: `${STR.hints.camera}   ${STR.hints.firstKeys(
+      text: `${STR.hints.camera}${import.meta.env.DEV ? `   ${STR.hints.debugKey}` : ''}   ${STR.hints.firstKeys(
         goalKeys().keys.depot,
         goalKeys().keys.market,
         STR.guide.keyNames.Space ?? 'Space',
@@ -1347,7 +1351,10 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       return host.overviewTrainId !== null;
     },
     get tooltipsOpen() {
-      return d.tooltip.stack.open;
+      return d.tooltip.stack.pinned;
+    },
+    get hoverTooltipsOpen() {
+      return d.tooltip.stack.open && !d.tooltip.stack.pinned;
     },
     get barMenuOpen() {
       return hud.menuBar.isOpen;
@@ -1357,6 +1364,8 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       // the build controller reads Escape later in the same frame: this one is spent
       if (d.tooltip.stack.escape()) d.build.takeEscape();
     },
+    // a hover tooltip goes without taking the Escape: it belongs to what Escape does next
+    closeHoverTooltips: () => d.tooltip.stack.closeAll(),
     closeBarMenu: () => {
       // an Escape that closed it is spent as well: the tool in hand stays
       hud.menuBar.close();

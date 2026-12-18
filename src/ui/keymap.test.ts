@@ -26,6 +26,7 @@ type StateKey =
   | 'recording'
   | 'overviewTrain'
   | 'tooltipsOpen'
+  | 'hoverTooltipsOpen'
   | 'barMenuOpen';
 type State = { -readonly [K in StateKey]: KeyHost[K] };
 
@@ -53,6 +54,7 @@ function fakeHost(context: KeyContext, over: Partial<State> = {}) {
     recording: false,
     overviewTrain: false,
     tooltipsOpen: false,
+    hoverTooltipsOpen: false,
     barMenuOpen: false,
     ...over,
   };
@@ -60,6 +62,7 @@ function fakeHost(context: KeyContext, over: Partial<State> = {}) {
     ...state,
     toggleDebug: log('toggleDebug'),
     closeTooltips: log('closeTooltips'),
+    closeHoverTooltips: log('closeHoverTooltips'),
     closeBarMenu: log('closeBarMenu'),
     closeScreen: log('closeScreen'),
     closeTrain: log('closeTrain'),
@@ -472,6 +475,40 @@ describe('Escape and the tooltip stack, in every state the keys read', () => {
         expect(handlePlayKeys(keys(['Escape']), host), at).toBe(true);
         expect(calls, at).toEqual(['closeTooltips']);
       }
+  });
+
+  it('a tooltip that only hovers closes with the Escape and the Escape still does its own work', () => {
+    for (const context of CONTEXTS)
+      for (const s of states()) {
+        const bare = fakeHost(context, { ...s, barMenuOpen: false });
+        const endedBare = handlePlayKeys(keys(['Escape']), bare.host);
+        const hover = fakeHost(context, { ...s, hoverTooltipsOpen: true });
+        const ended = handlePlayKeys(keys(['Escape']), hover.host);
+        const at = `${context} ${JSON.stringify(s)}`;
+        expect(hover.calls, at).toEqual(['closeHoverTooltips', ...bare.calls]);
+        expect(ended, at).toBe(endedBare);
+      }
+  });
+
+  it('a pinned tooltip takes the Escape alone, hover or not', () => {
+    for (const context of CONTEXTS)
+      for (const s of states()) {
+        const { host, calls } = fakeHost(context, {
+          ...s,
+          tooltipsOpen: true,
+          hoverTooltipsOpen: true,
+        });
+        handlePlayKeys(keys(['Escape']), host);
+        expect(calls, `${context} ${JSON.stringify(s)}`).toEqual(['closeTooltips']);
+      }
+  });
+
+  it('other keys never close a hover tooltip', () => {
+    for (const code of codes.filter((c) => c !== 'Escape')) {
+      const { host, calls } = fakeHost('play', { hoverTooltipsOpen: true });
+      handlePlayKeys(keys([code]), host);
+      expect(calls, code).not.toContain('closeHoverTooltips');
+    }
   });
 
   it('closes an open menu of the top bar and nothing else, whatever else is', () => {

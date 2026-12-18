@@ -1346,8 +1346,11 @@ export class BuildController {
       this.dragStart = null;
       for (const g of this.lineGhosts) g.visible = false;
       if (line.length > 1) this.act(() => this.builder.placeLine(this.bridgeLine(line, defId)));
-      else if (this.builder.platformAt(t.x, t.y)) this.act(() => this.builder.raiseSpan(t.x, t.y));
-      else this.act(() => this.builder.placeBuilding(t.x, t.y, defId, 0));
+      else if (this.builder.platformAt(t.x, t.y)) {
+        // raising spends resources: it takes Shift, so a plain click on a bridge just laid is safe
+        if (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'))
+          this.act(() => this.builder.raiseSpan(t.x, t.y));
+      } else this.act(() => this.builder.placeBuilding(t.x, t.y, defId, 0));
       return;
     }
     if (line && line.length > 1) {
@@ -2065,8 +2068,24 @@ export class BuildController {
   }
 
   removeAt(x: number, y: number): boolean {
-    return this.act(() => this.remove(x, y));
+    // what the store holds before and after is what came back: the refund share rounds down, so a
+    // small piece can give nothing, and the player is told so rather than left to look at the bar
+    const store = this.builder.refundStoreAt(x, y);
+    const before = store ? new Map(store.held()) : null;
+    const did = this.act(() => this.remove(x, y));
+    if (did) {
+      const back: Cost = {};
+      if (store && before)
+        for (const [id, n] of store.held()) {
+          const gain = n - (before.get(id) ?? 0);
+          if (gain > 0) back[id] = gain;
+        }
+      this.onRemoved?.(back, store ? this.builder.storeLabel(store) : null);
+    }
+    return did;
   }
+  /** A piece came off the map by the player's hand: what came back, and to which store. */
+  onRemoved: ((refund: Cost, store: string | null) => void) | null = null;
   private remove(x: number, y: number): boolean {
     if (this.outOfReach(x, y)) return false;
     const st = this.builder.stationAt(x, y);
