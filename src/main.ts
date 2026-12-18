@@ -300,6 +300,10 @@ async function boot() {
   else if (save) game.applySave(save);
   else if (level) game.applyLevelStart(level);
   else game.startFresh();
+  // the world grew around land the player just bought: the camera frames it before the ground in
+  // view is painted, so the reveal opens onto it
+  const land = start === 'play' && intent?.action === 'continue' ? intent.land : undefined;
+  if (land && save) game.celebrateLand(land);
   // a game starts stopped, and its first resume is 1x whatever speed its save was at
   // (`GameClock.stopAtStart`); the editor stays stopped. A dev reload
   // keeps the speed the snapshot was taken at instead, so a running game stays running, and so
@@ -329,6 +333,7 @@ async function boot() {
     await endLoading(screen, plan, () => game.clock.setSpeed(speed));
   } else if (start !== 'menu') audio.startMusic();
   toasts.release();
+  if (land) game.announceLand();
 }
 
 boot().catch((e) => {

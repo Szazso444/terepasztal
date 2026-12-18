@@ -281,6 +281,8 @@ const EN = {
     buyConfirm: (v: string) => `Buy this chunk for ${v}?`,
     bought: 'Chunk charted. Neighbouring land is now visible.',
     growing: 'Charting new land beyond the edge of the map…',
+    surveying: 'Surveying new land…',
+    landOwned: 'New land is yours! Neighbouring chunks are now in sight.',
     /** after a loop error the map cannot grow now, since growing stores the game first */
     growHeld:
       'The map grows past its edge once you save the game and reload it. Until then nothing is saved automatically, because of the earlier error.',

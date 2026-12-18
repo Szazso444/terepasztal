@@ -167,8 +167,8 @@ describe('groundFraction', () => {
 });
 
 describe('bootPlan', () => {
-  /** into play where the player clicked on the way: the music starts as loading finishes */
-  const INTO_PLAY: BootPlan = { loading: true, reveal: true, clickToBegin: true, music: 'loaded' };
+  /** into play where the player clicked on the way: no splash, the music starts as loading finishes */
+  const INTO_PLAY: BootPlan = { loading: true, reveal: true, clickToBegin: false, music: 'loaded' };
   /** into play on a page opened afresh: the music starts at "Click to begin" */
   const AFRESH: BootPlan = { loading: true, reveal: true, clickToBegin: true, music: 'click' };
   const TITLE: BootPlan = { loading: true, reveal: false, clickToBegin: false, music: null };
@@ -232,11 +232,12 @@ describe('bootPlan', () => {
         expect(bootPlan(intent, { ...flags, devReload: true })).toEqual(NONE);
   });
 
-  it('asks for the click wherever the reveal plays, and reveals only what it loaded', () => {
+  it('asks for the click only on a page opened afresh, and reveals only what it loaded', () => {
     for (const intent of INTENTS)
       for (const flags of FLAGS) {
         const plan = bootPlan(intent, flags);
-        expect(plan.clickToBegin).toBe(plan.reveal);
+        // a page the game reloaded itself, or the title's Continue, was clicked into: no splash
+        expect(plan.clickToBegin).toBe(plan.music === 'click');
         if (plan.reveal) expect(plan.loading).toBe(true);
       }
   });

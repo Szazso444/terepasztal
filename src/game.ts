@@ -31,7 +31,7 @@ import { rules, applyGameRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
 import { gameMode, setGameMode, hasGlobalStock, supplyOfMode, type GameMode } from './sim/gameMode';
 import { ageDef, ageStatus, LAST_AGE, railAge, type AgeSnapshot } from './sim/ages';
-import { setIntentAndReload, testingLevel, setTestingLevel } from './intent';
+import { setIntentAndReload, testingLevel, setTestingLevel, type LandBought } from './intent';
 import { Editor } from './editor/editor';
 import { ageUpText } from './ui/ageUpText';
 import { EditorPanel } from './ui/editorPanel';
@@ -171,7 +171,7 @@ import {
 } from './ui/goalLine';
 import { goalKeys } from './ui/guideContent';
 import { ageName, eraView } from './ui/ageTooltip';
-import { fmtMoney } from './ui/dom';
+import { el, fmtMoney } from './ui/dom';
 import { Crafting } from './gacha/crafting';
 import { StoreRegistry, RESOURCE_IDS, fmtCost } from './sim/stores';
 import { cityTiles } from './sim/city';
@@ -256,6 +256,8 @@ const PAN_SPEED = 900; // screen px / s at zoom 1
 /** a pan counts at most this much time per frame, so a stalled frame cannot throw the view */
 const MAX_PAN_DT = 0.05;
 const TRANSITION_MS = 300;
+/** How long a purchase that grows the world waits, input held, for its sound and floater to play. */
+const LAND_SURVEY_MS = 1400;
 /** Relaid track pieces that start their shimmer in one frame; a long stroke's others follow. */
 const PIECE_HALOS_PER_FRAME = 12;
 /** real seconds a "train arrived" notice lasts, for the player who turned that row on */
@@ -2669,7 +2671,6 @@ export class Game implements UiHost {
     this.regions.own(i);
     this.refreshLandmarks();
     sfx('land.buy');
-    if (this.regions.landCount() <= 2) sfx('milestone.first', { kind: 3, delay: 0.9 });
     const facts = {
       edge:
         this.spec.kind === 'generated' &&
@@ -2685,9 +2686,15 @@ export class Game implements UiHost {
     const after = afterPurchase(facts, grown);
     if (after.reload) {
       this.say(after.said);
-      setIntentAndReload({ action: 'continue', keepSpeed: true });
+      // let the purchase's sound and money floater finish, with the input held, then come back
+      // into the grown world; the new page frames the chunk and plays the stinger
+      // (`celebrateLand`)
+      const map = this.map;
+      const land = { rx: i % map.regionsX, ry: Math.floor(i / map.regionsX), from: map.regionsX };
+      this.surveyLand(() => setIntentAndReload({ action: 'continue', keepSpeed: true, land }));
       return true;
     }
+    this.celebrateStinger();
     this.world.rebuildFog();
     this.overview.rebuildRegions();
     this.minimap.rebuildBase();
@@ -2696,6 +2703,37 @@ export class Game implements UiHost {
     // into a stored save, storage, a broken number) and warns as it does
     if (after.store) this.save(true);
     return true;
+  }
+  /** The first land's stinger, or a smaller sparkle for the later ones, once sound can play. */
+  private celebrateStinger() {
+    if (this.regions.landCount() <= 2) sfx('milestone.first', { kind: 3, delay: 0.9 });
+  }
+  /**
+   * The wait before the world grows: input held under a "Surveying new land…" line while the
+   * purchase's sound and money floater play out, then `go`.
+   */
+  private surveyLand(go: () => void) {
+    // no page (the node tests): nothing to hold and nothing to wait for
+    if (typeof document === 'undefined') return go();
+    const veil = el('div', { class: 'land-survey' }, el('div', { text: STR.overview.surveying }));
+    document.body.append(veil);
+    window.setTimeout(go, LAND_SURVEY_MS);
+  }
+  /**
+   * The world has grown around a chunk the player just bought (`LandBought`, carried over the
+   * reload): the camera frames it, the toast says so and the first-land stinger plays as soon as
+   * sound can (the first gesture, if the browser has not let this page play yet).
+   */
+  celebrateLand(land: LandBought) {
+    const shift = Math.round((this.map.regionsX - land.from) / 2);
+    const r = this.regions.regionRect((land.ry + shift) * this.map.regionsX + (land.rx + shift));
+    const p = tileToWorld(r.x + r.w / 2, r.y + r.h / 2);
+    this.camera.centerOn(p.x, p.y);
+  }
+  /** After the reveal: what the player hears and reads of the land they bought. */
+  announceLand() {
+    this.toasts.push(STR.overview.landOwned, 'good');
+    audio.whenUnlocked(() => this.celebrateStinger());
   }
   /**
    * A town's balance for its label on the big map. The overview asks every frame, so the rows are
