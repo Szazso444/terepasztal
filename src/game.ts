@@ -1588,6 +1588,29 @@ export class Game implements UiHost {
       const def = this.builder.stationAt(x, y)?.def;
       return def?.depot === true && !def.trackRows;
     };
+    // a car still on the virtual run behind a depot's gate stands where no track is; an open
+    // platform depot does not hide it, so it is not drawn until it reaches the line (#899). A tile
+    // inside a curve's or switch's block counts as track: a long body's centre can cut its corner
+    this.trainRenderer.trackAt = (x, y) => {
+      if (this.track.get(x, y)) return true;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!this.track.get(x + dx, y + dy)?.unit) continue;
+          const tiles = this.track.unitTiles(x + dx, y + dy);
+          let x0 = Infinity,
+            y0 = Infinity,
+            x1 = -Infinity,
+            y1 = -Infinity;
+          for (const t of tiles) {
+            x0 = Math.min(x0, t.x);
+            y0 = Math.min(y0, t.y);
+            x1 = Math.max(x1, t.x);
+            y1 = Math.max(y1, t.y);
+          }
+          if (x >= x0 && x <= x1 && y >= y0 && y <= y1) return true;
+        }
+      return false;
+    };
     this.peopleRenderer = new PeopleRenderer(this.atlas, this.world.objects, (x, y) =>
       this.world.elevationOf(x, y),
     );
