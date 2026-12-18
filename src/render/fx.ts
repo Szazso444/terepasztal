@@ -593,7 +593,7 @@ interface Puff {
 }
 
 /** The most puffs alive at once: thirty trains stay cheap. */
-const MAX_PUFFS = 360;
+const MAX_PUFFS = 480;
 
 /** Smoke puffs from steam locomotives that are moving. */
 export class Smoke {
@@ -626,7 +626,7 @@ export class Smoke {
         // 0..1 of a fast run: thicker and bigger puffs the faster it goes
         const sf = Math.max(0.25, Math.min(1, t.speed / 3));
         const acc = (this.acc.get(t.id) ?? 0) + dt * (steam ? 0.6 + t.speed : 0.35 + 0.5 * t.speed);
-        if (acc >= (steam ? 0.35 : 0.6)) {
+        if (acc >= (steam ? 0.2 : 0.6)) {
           this.acc.set(t.id, 0);
           const pose = t.poses[0];
           const dir = pose.heading + (t.reversed ? Math.PI : 0);
@@ -649,7 +649,7 @@ export class Smoke {
           s.anchor.set(0.5);
           s.position.set(w.x, w.y - up + this.railDz(cx, cy));
           const a0 = steam ? 0.45 + 0.4 * sf : 0.22 + 0.12 * sf,
-            size = steam ? 0.7 + 0.5 * sf : 0.4 + 0.15 * sf;
+            size = steam ? 1.05 + 0.6 * sf : 0.4 + 0.15 * sf;
           s.alpha = a0;
           s.scale.set(size);
           if (!steam) s.tint = 0x9a9aa2;
@@ -659,7 +659,7 @@ export class Smoke {
             vx: (Math.random() - 0.5) * 6 - 4 + wx * 0.3,
             vy: (steam ? -12 - 10 * sf : -9) - Math.random() * 6,
             life: 0,
-            max: (steam ? 1.4 + 0.6 * sf : 1.0) + Math.random() * 0.6,
+            max: (steam ? 1.5 + 0.7 * sf : 1.0) + Math.random() * 0.6,
             a0,
             grow: (steam ? 1.2 + 1.2 * sf : 0.8) * size,
           });
