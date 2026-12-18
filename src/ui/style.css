@@ -6332,3 +6332,21 @@ body.title-up #topbar .now-playing:not(.held) {
     max-width: min(560px, calc(100% - 760px));
   }
 }
+
+/* the hint line has a field wording and an overview wording; the overview banner picks (it stands before the hint) */
+#hint .hint-overview,
+#overview-banner.show ~ #hint .hint-field {
+  display: none;
+}
+#overview-banner.show ~ #hint .hint-overview {
+  display: inline;
+}
+
+/* the station panel's five tabs share 400px: tighter, so no label is cut at the edge */
+#station-panel .k-tab {
+  gap: 4px;
+  padding-left: 2px;
+  padding-right: 2px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}

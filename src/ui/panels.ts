@@ -638,7 +638,10 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       // a bridge's card keeps its base price: the status line prices the stretch being laid, and a
       // card that changed as the player dragged read as a different bridge every time
       const bridge = tool.kind === 'building' && !!buildingDef(tool.defId).bridge;
-      if (!bridge && (tool.kind === 'station' || tool.kind === 'decor' || tool.kind === 'building')) {
+      if (
+        !bridge &&
+        (tool.kind === 'station' || tool.kind === 'decor' || tool.kind === 'building')
+      ) {
         const id = tool.defId;
         it.costNow = () =>
           scaleCost(it.cost, tool.kind === 'station' && id === 'depot' ? 1 : d.builder.kindMul(id));
@@ -1280,14 +1283,20 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     stationPanel.root,
     townPanel.root,
     d.namePrompt.root,
-    el('div', {
-      id: 'hint',
-      text: `${STR.hints.camera}${import.meta.env.DEV ? `   ${STR.hints.debugKey}` : ''}   ${STR.hints.firstKeys(
-        goalKeys().keys.depot,
-        goalKeys().keys.market,
-        STR.guide.keyNames.Space ?? 'Space',
-      )}`,
-    }),
+    el(
+      'div',
+      { id: 'hint' },
+      el('span', {
+        class: 'hint-field',
+        text: `${STR.hints.camera}${import.meta.env.DEV ? `   ${STR.hints.debugKey}` : ''}   ${STR.hints.firstKeys(
+          goalKeys().keys.depot,
+          goalKeys().keys.market,
+          STR.guide.keyNames.Space ?? 'Space',
+        )}`,
+      }),
+      // the overview has no wheel zoom and no pan keys to list: its own line stands there
+      el('span', { class: 'hint-overview', text: STR.hints.overview }),
+    ),
     toolbar.root,
     buildingPanel.root,
     decorPanel.root,

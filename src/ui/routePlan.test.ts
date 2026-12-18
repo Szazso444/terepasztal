@@ -124,7 +124,8 @@ describe('a route with two clicks, laid', () => {
       )!;
       expect(r, JSON.stringify(goal)).not.toBeNull();
       // no tile of the route is a tile of the depot, and it leaves by the open side
-      for (const p of r.path) expect(w.builder.stationAt(p.x, p.y), `${p.x},${p.y}`).toBeUndefined();
+      for (const p of r.path)
+        expect(w.builder.stationAt(p.x, p.y), `${p.x},${p.y}`).toBeUndefined();
       expect(r.path[1].x).toBeGreaterThan(gate.x);
       expect(layRoute(w.builder, r)).toBe('laid');
     }

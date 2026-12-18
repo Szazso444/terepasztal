@@ -422,6 +422,8 @@ const EN = {
   },
   hints: {
     camera: 'WASD / arrows / middle-drag: pan   wheel / PgUp PgDn: zoom   M: overview',
+    /** the line under the overview, in place of the field's camera keys */
+    overview: 'Click a chunk: buy it   M / wheel in: back to the field   Esc: menu',
     /** only a development build shows this one: the debug panel is not for players */
     debugKey: '`: debug',
     /** the line under it: the three keys a first game needs, as the player has bound them */
@@ -2128,7 +2130,10 @@ const EN = {
           { keys: ['Middle-drag'], text: 'Pan the map' },
           { keys: ['Wheel'], text: 'Zoom in and out' },
           { keys: ['PageUp', 'PageDown'], text: 'Zoom in and out, about the middle of the view' },
-          { keys: ['Screen edge'], text: 'Rest the pointer at an edge to pan (Settings turns it off)' },
+          {
+            keys: ['Screen edge'],
+            text: 'Rest the pointer at an edge to pan (Settings turns it off)',
+          },
           { keys: ['M'], text: 'Overview map, and back' },
           { keys: ['R', 'Enter'], text: 'Overview: record stops for the picked train, finish' },
         ],
@@ -2179,7 +2184,10 @@ const EN = {
       {
         title: 'Mouse',
         rows: [
-          { keys: ['Left-click'], text: 'Place the piece in hand, or pick a station, train or works' },
+          {
+            keys: ['Left-click'],
+            text: 'Place the piece in hand, or pick a station, train or works',
+          },
           { keys: ['Left-drag'], text: 'Lay track along the drag; let go to build it' },
           {
             keys: ['Right-click'],

@@ -347,8 +347,8 @@ export const HU: Strings = {
       'Kétirányú egyvágányú vonalon a kitérő mindkét végére tegyél jelzőt, a közös vonal felé nézve. A kitérő legyen elég hosszú az egész vonatnak. A fenti Token szint közös szakaszonként egy vonatot enged, de ezen a szinten a vonatok nem figyelik a jelzőket, ezért vagy az egyiket, vagy a másikat használd. A jelzők a behaladást szabályozzák; hiányzó kitérőt nem pótolnak.',
   },
   hints: {
-    camera:
-      'WASD / nyilak / középső húzás: mozgatás   görgő / PgUp PgDn: nagyítás   M: áttekintő',
+    camera: 'WASD / nyilak / középső húzás: mozgatás   görgő / PgUp PgDn: nagyítás   M: áttekintő',
+    overview: 'Kattints egy területre: megveszed   M / görgetés befelé: vissza a térre   Esc: menü',
     debugKey: '`: hibakereső',
     firstKeys: (depot: string, market: string, pause: string) =>
       `${depot}: pályaudvar   ${market}: piac   ${pause}: szünet`,
@@ -1923,7 +1923,10 @@ export const HU: Strings = {
       {
         title: 'Egér',
         rows: [
-          { keys: ['Bal klikk'], text: 'A kézben tartott elem lerakása, vagy állomás, vonat, épület kijelölése' },
+          {
+            keys: ['Bal klikk'],
+            text: 'A kézben tartott elem lerakása, vagy állomás, vonat, épület kijelölése',
+          },
           { keys: ['Bal húzás'], text: 'Sín lerakása a húzás mentén; elengedéskor megépül' },
           {
             keys: ['Jobb klikk'],

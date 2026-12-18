@@ -1214,7 +1214,8 @@ export class BuildController {
           const inX = dx >= 0 && dx < span.w,
             inY = dy >= 0 && dy < span.h;
           if (inX === inY) continue; // inside, or a corner: only the four sides touch
-          if (this.builder.track.has(t.x + dx, t.y + dy)) this.markJoin(t.x + dx, t.y + dy, dx, dy, span);
+          if (this.builder.track.has(t.x + dx, t.y + dy))
+            this.markJoin(t.x + dx, t.y + dy, dx, dy, span);
         }
     while (this.footMarks.length < marks.length) {
       const g = this.world.makeOverlaySprite('terrain/ghost_ok');
