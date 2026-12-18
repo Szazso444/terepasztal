@@ -3113,6 +3113,7 @@ export class Game implements UiHost {
     );
     this.updateCursor();
     this.trainRenderer.update(this.fleet.trains, this.clock.stepAlpha(alpha), dt);
+    this.world.treeSway.fadeAround(this.trainRenderer.positions(), dt);
     // the tube opens round the selected pod, so it is seen where it runs
     this.world.tubes.open(this.fieldSelected?.headPos ?? null);
     const night = this.settings.dayNight ? nightness(this.clock.dayFraction) : 0;
