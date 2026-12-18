@@ -6779,3 +6779,42 @@ body.title-up #topbar .now-playing:not(.held) {
 body:has(#modal-root[style*='display: flex']) #minimap {
   visibility: hidden;
 }
+
+/* the title screen's backdrop: the loading key art, a dark gradient on the frame's side and a slow pan */
+#menu-root {
+  background-color: #0b1b2a;
+  background-image:
+    linear-gradient(
+      90deg,
+      rgba(4, 8, 10, 0.78) 0%,
+      rgba(4, 8, 10, 0.4) 42%,
+      rgba(4, 8, 10, 0.05) 100%
+    ),
+    var(--title-art);
+  background-size:
+    100% 100%,
+    112% auto;
+  background-position:
+    0 0,
+    0% 50%;
+  animation: title-pan 90s ease-in-out infinite alternate;
+}
+@media (max-aspect-ratio: 4 / 3) {
+  #menu-root {
+    background-size:
+      100% 100%,
+      auto 112%;
+  }
+}
+@keyframes title-pan {
+  to {
+    background-position:
+      0 0,
+      100% 50%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #menu-root {
+    animation: none;
+  }
+}
