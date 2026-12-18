@@ -590,7 +590,7 @@ export const HU: Strings = {
   toolbar: {
     track: 'Sín',
     buildings: 'Épületek',
-    tools: 'Jelzők és eszközök',
+    tools: 'Jelzők',
     works: 'Művek',
     stations: 'Állomások',
     town: 'Város',
@@ -2035,6 +2035,7 @@ export const HU: Strings = {
   },
   savedGames: {
     title: 'Mentett játékok',
+    noSaves: 'Még nincs elnevezett mentés. A fenti Mentés fülön adj nevet egynek.',
     save: 'Mentés',
     load: 'Betöltés',
     saveOff: 'Még nem folyik játék: folytasd vagy kezdj újat, utána menthetsz.',

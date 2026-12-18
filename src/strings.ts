@@ -771,7 +771,8 @@ const EN = {
     /** the categories of the build bar */
     track: 'Track',
     buildings: 'Buildings',
-    tools: 'Signals & tools',
+    /** the third category also holds the track and ground tools; it is named for what a player looks for in it */
+    tools: 'Signals',
     works: 'Works',
     /** the types of Buildings */
     stations: 'Stations',
@@ -2314,6 +2315,8 @@ const EN = {
   /** The Saved games screen: one place to save under a name and to load. */
   savedGames: {
     title: 'Saved games',
+    /** the empty named list, on the screen that has its own Save tab */
+    noSaves: 'No named saves yet. Open the Save tab above and give one a name.',
     save: 'Save',
     load: 'Load',
     saveOff: 'No game is being played yet: Continue or start a new game, then save.',

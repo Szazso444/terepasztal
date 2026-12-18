@@ -24,7 +24,7 @@ import {
   type TrackItem,
 } from '../world/track';
 import { DIRS, DIR_DX, DIR_DY, opposite, type Dir } from '../engine/iso';
-import { arrowPolygon, edgeMiddle } from './dirArrow';
+import { arrowPolygon, diamondPolygon, edgeMiddle } from './dirArrow';
 import type { MarkPolygon } from '../render/dirMarks';
 import type { SupplyKind } from '../sim/catenary';
 import { inBounds } from '../world/tiles';
@@ -72,7 +72,10 @@ const OK_TINT = 0x9be8ff;
 const BAD_TINT = 0xff6a5a;
 const REPLACE_TINT = 0xffc860;
 /** the track tile a station ghost joins */
-const JOIN_TINT = 0xffe040;
+const JOIN_TINT = 0xffc21a;
+const JOIN_ARROW = 0x3a2400;
+/** the tile a route will start from, once it is clicked */
+const ROUTE_START = 0x4fd0ff;
 /** rail a route lays inside a tunnel it digs by itself */
 const TUNNEL_TINT = 0xc9a0ff;
 /** rail a route lays on a bridge it builds by itself */
@@ -435,6 +438,13 @@ export class BuildController {
       return;
     }
     this.clearGhostVisibility(true);
+    // a route waiting for its second click shows where it starts: a marked tile, the route's own
+    if (this.routeStart && this.tool.kind === 'track')
+      this.marks.push({
+        pts: diamondPolygon(this.spotOf(this.routeStart.x, this.routeStart.y), 0.7),
+        color: ROUTE_START,
+        alpha: 0.55,
+      });
     // right click: remove if something is there, else cancel the tool
     for (const c of inp.clicks) {
       if (c.button === 2) {
@@ -1172,6 +1182,18 @@ export class BuildController {
     );
   }
 
+  /**
+   * The track tile a station would join: a solid gold diamond with a dark arrow pointing into the
+   * station, so it cannot be taken for the green of the tiles the station stands on.
+   */
+  private markJoin(x: number, y: number, dx: number, dy: number, span: { w: number; h: number }) {
+    const c = this.spotOf(x, y);
+    this.marks.push({ pts: diamondPolygon(c), color: JOIN_TINT });
+    // the way into the station: the track lies on the side the offset names
+    const into: Dir = dx === -1 ? 1 : dx === span.w ? 3 : dy === -1 ? 2 : 0;
+    this.marks.push({ pts: arrowPolygon(c, into, 26, 5), color: JOIN_ARROW });
+  }
+
   private hideFootMarks() {
     for (const g of this.footMarks) g.visible = false;
   }
@@ -1192,8 +1214,7 @@ export class BuildController {
           const inX = dx >= 0 && dx < span.w,
             inY = dy >= 0 && dy < span.h;
           if (inX === inY) continue; // inside, or a corner: only the four sides touch
-          if (this.builder.track.has(t.x + dx, t.y + dy))
-            marks.push({ x: t.x + dx, y: t.y + dy, frame: 'terrain/ghost_ok', tint: JOIN_TINT });
+          if (this.builder.track.has(t.x + dx, t.y + dy)) this.markJoin(t.x + dx, t.y + dy, dx, dy, span);
         }
     while (this.footMarks.length < marks.length) {
       const g = this.world.makeOverlaySprite('terrain/ghost_ok');
@@ -1208,7 +1229,7 @@ export class BuildController {
       this.world.setSpriteFrame(g, m.frame);
       this.placeGhostAt(g, m.x, m.y, true);
       g.tint = m.tint;
-      g.alpha = m.tint === JOIN_TINT ? 1 : 0.6;
+      g.alpha = 0.6;
     });
   }
 

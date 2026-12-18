@@ -44,6 +44,16 @@ export function arrowPolygon(at: Pt, d: Dir, length: number, width: number): Pt[
   ];
 }
 
+/** A tile's diamond, `k` of its full size, around `centre`. */
+export function diamondPolygon(centre: Pt, k = 0.92): Pt[] {
+  return [
+    { x: centre.x, y: centre.y - HALF_H * k },
+    { x: centre.x + HALF_W * k, y: centre.y },
+    { x: centre.x, y: centre.y + HALF_H * k },
+    { x: centre.x - HALF_W * k, y: centre.y },
+  ];
+}
+
 /** The middle of tile edge `d`, the point a rail crosses to the next tile there. */
 export function edgeMiddle(centre: Pt, d: Dir): Pt {
   const v = stepVector(d);

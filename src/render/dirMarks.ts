@@ -4,6 +4,8 @@ import { Container, Graphics } from 'pixi.js';
 export interface MarkPolygon {
   pts: { x: number; y: number }[];
   color: number;
+  /** how much of the fill shows; 0.95 when left out */
+  alpha?: number;
 }
 
 /**
@@ -33,7 +35,7 @@ export class DirMarks {
     this.parent.addChild(this.g);
     for (const p of polys) {
       this.g.poly(p.pts.flatMap((q) => [q.x, q.y]));
-      this.g.fill({ color: p.color, alpha: 0.95 });
+      this.g.fill({ color: p.color, alpha: p.alpha ?? 0.95 });
       this.g.poly(p.pts.flatMap((q) => [q.x, q.y]));
       this.g.stroke({ width: 1.5, color: 0x14110c, alpha: 0.9 });
     }
