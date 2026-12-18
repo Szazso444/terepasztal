@@ -1,4 +1,4 @@
-import { Sprite, type Container } from 'pixi.js';
+import { Graphics, Sprite, type Container } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { PERSON_PX } from './assetScale';
 import { Terrain, type GameMap } from '../world/tiles';
@@ -46,6 +46,8 @@ interface Site {
   grazers: Grazer[];
   flag: Sprite | null;
   figures: Sprite[];
+  /** each figure's ground shadow, its resting height and its bob's phase */
+  shades: { g: Graphics; y: number; ph: number }[];
 }
 
 export class AmbientLife {
@@ -78,7 +80,7 @@ export class AmbientLife {
     const farm = /^structures\/farm/.test(frame),
       station = /^structures\/station_/.test(frame);
     if (!farm && !station) return;
-    const site: Site = { made, grazers: [], flag: null, figures: [] },
+    const site: Site = { made, grazers: [], flag: null, figures: [], shades: [] },
       sx = body.scale.x,
       add = (key: string) => {
         if (!this.atlas.has(key)) return null;
@@ -139,12 +141,21 @@ export class AmbientLife {
       }
       const n = 1 + Math.floor(lotOf(id, 4) * 2);
       for (let k = 0; k < n && this.figures < MAX_FIGURES; k++) {
-        const s = add(`people/walker_${Math.floor(lotOf(id, 50 + k) * 6)}_f0`);
+        const s = add(`people/walker_${Math.floor(lotOf(id, 50 + k) * 4)}_f0`);
         if (!s) continue;
         const f = this.atlas.get(`people/walker_0_f0`);
-        s.scale.set(PERSON_PX / f.h);
+        // two heights, and a soft shadow on the ground that the feet stand in
+        const tall = lotOf(id, 60 + k) < 0.5 ? 1 : 1.18;
+        s.scale.set((PERSON_PX * tall) / f.h);
         s.position.set(body.x + (k ? 18 : -14) * sx, body.y + 8 * sx);
         s.zIndex = body.zIndex + 1;
+        const g = new Graphics();
+        g.ellipse(0, 0, 3.6 * tall, 1.5).fill({ color: 0x14181c, alpha: 0.34 });
+        g.position.set(s.x + 0.8, s.y);
+        g.zIndex = s.zIndex - 0.5;
+        g.eventMode = 'none';
+        this.layer.addChild(g);
+        site.shades.push({ g, y: s.y, ph: lotOf(id, 70 + k) * 6 });
         site.figures.push(s);
         this.figures++;
       }
@@ -170,6 +181,7 @@ export class AmbientLife {
     for (const g of site.grazers) g.s.destroy();
     site.flag?.destroy();
     for (const s of site.figures) s.destroy();
+    for (const h of site.shades) h.g.destroy();
     this.animals -= site.grazers.length;
     this.figures -= site.figures.length;
     this.sites.delete(id);
@@ -199,7 +211,14 @@ export class AmbientLife {
         site.flag.visible = on;
         if (on) site.flag.texture = this.atlas.get(`fx/flag_${Math.floor(this.t * 4) % 3}`).texture;
       }
-      for (const s of site.figures) s.visible = on;
+      site.figures.forEach((s, n) => {
+        s.visible = on;
+        const h = site.shades[n];
+        if (!h) return;
+        h.g.visible = on;
+        // a slow weight shift: half a pixel up and down, each figure on its own beat
+        if (on) s.y = h.y - Math.max(0, Math.sin(this.sky * 5 + h.ph)) * 0.8;
+      });
     }
     this.flock(on ? view : null, night);
   }

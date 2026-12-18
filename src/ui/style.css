@@ -6846,10 +6846,20 @@ body:has(#modal-root[style*='display: flex']) #minimap {
       var(--title-art);
   }
 }
+/* the wordmark as a gold plate: lettering with a dark outline and a drop shadow under it */
 #menu-root .k-frame.k-title .k-head {
+  font-size: 40px;
+  letter-spacing: 0.12em;
+  color: #f4cf7a;
   text-shadow:
-    2px 2px 0 #000,
-    0 0 18px rgba(255, 196, 96, 0.35);
+    -1px -1px 0 #3a2410,
+    1px -1px 0 #3a2410,
+    -1px 1px 0 #3a2410,
+    1px 1px 0 #3a2410,
+    0 3px 0 #6b4418,
+    0 6px 8px rgba(0, 0, 0, 0.7),
+    0 0 22px rgba(255, 196, 96, 0.4);
+  border-bottom: 2px solid rgba(214, 168, 84, 0.55);
 }
 @media (max-aspect-ratio: 4 / 3) {
   #menu-root {

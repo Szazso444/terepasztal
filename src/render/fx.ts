@@ -9,7 +9,9 @@ export function nightness(dayFraction: number): number {
   const h = dayFraction * 24;
   if (h >= 7 && h <= 18) return 0;
   if (h > 18 && h < 22) return (h - 18) / 4;
-  if (h >= 4 && h < 7) return 1 - (h - 4) / 3;
+  // the night lifts early, so the first light is dawn's colour and not a dim night
+  if (h >= 4 && h < 5.2) return 1 - (h - 4) / 1.2;
+  if (h >= 5.2 && h < 7) return 0;
   return 1;
 }
 /** Warm dusk/dawn weight. */
@@ -18,7 +20,7 @@ function duskness(dayFraction: number): number {
 }
 /** The morning's share of it: a rosy, cool light, where the evening's is orange. */
 function dawnness(dayFraction: number): number {
-  return Math.max(0, 1 - Math.abs(dayFraction * 24 - 6.8) / 2);
+  return Math.max(0, 1 - Math.abs(dayFraction * 24 - 5.4) / 1.9);
 }
 function eveningness(dayFraction: number): number {
   return Math.max(0, 1 - Math.abs(dayFraction * 24 - 19) / 1.8);
@@ -58,7 +60,7 @@ export class DayNight {
     const night = [0.43, 0.5, 0.75];
     const dusk = [1.0, 0.78, 0.6];
     // dawn: pink over a cool blue, not the evening's orange
-    const dawn = [0.97, 0.8, 0.84];
+    const dawn = [1.0, 0.68, 0.72];
     const m = enabled ? dawnness(dayFraction) / Math.max(0.001, duskness(dayFraction)) : 0,
       tone = dusk.map((v, i) => v + (dawn[i] - v) * m);
     const c = day.map((v, i) => v * (1 - n - d) + night[i] * n + tone[i] * d);
@@ -411,6 +413,9 @@ export function streakRotation(vx: number, vy: number) {
 export class Rain {
   readonly root = new Container();
   private drops: { s: Sprite; pace: number }[] = [];
+  /** Rings on the ground where drops land: a flat ellipse that opens and fades. */
+  private readonly rings = new Graphics();
+  private splashes: { x: number; y: number; age: number }[] = [];
   private readonly clip = new Graphics();
   private corners: { x: number; y: number }[] = [];
   /** What the clip was last drawn from: redrawn only when one of these changes. */
@@ -424,6 +429,7 @@ export class Rain {
   } | null = null;
   constructor(private readonly atlas: AtlasRegistry) {
     this.root.addChild(this.clip);
+    this.root.addChild(this.rings);
     this.root.mask = this.clip;
   }
   /** The map's size in tiles: its edge is where the rain stops. */
@@ -468,6 +474,25 @@ export class Rain {
       rotation = streakRotation(vx, vy),
       // how far a drop drifts across on its way down, so that the screen fills up to its edges
       drift = (vx / vy) * h;
+    // splashes: new rings in step with the rain, each opening over a third of a second
+    this.rings.clear();
+    const spawn = Math.min(1, dt * want * 0.1);
+    for (let n = Math.floor(spawn) + (Math.random() < spawn % 1 ? 1 : 0); n > 0; n--)
+      if (this.splashes.length < 90)
+        this.splashes.push({ x: Math.random() * w, y: h * (0.12 + Math.random() * 0.88), age: 0 });
+    for (let i = this.splashes.length - 1; i >= 0; i--) {
+      const p = this.splashes[i];
+      p.age += dt;
+      const k = p.age / 0.35;
+      if (k >= 1) {
+        this.splashes.splice(i, 1);
+        continue;
+      }
+      const r = 2 + k * 8;
+      this.rings
+        .ellipse(p.x, p.y, r, r * 0.5)
+        .stroke({ width: 1.4, color: 0xe4eef6, alpha: 0.95 * (1 - k) });
+    }
     for (const d of this.drops) {
       d.s.x += vx * d.pace * dt;
       d.s.y += vy * d.pace * dt;
