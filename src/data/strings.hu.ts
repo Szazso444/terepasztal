@@ -1155,6 +1155,8 @@ export const HU: Strings = {
     contractWait: 'Egy szerződésajánlat hamarosan érkezik, egy napon belül.',
     contractOffer: (key: string, contracts: string) =>
       `Szerződés vár rád: nyomd meg: ${key} (${contracts}), és fogadd el.`,
+    grow: (key: string, price: string) =>
+      `Következő: növekedj. Nyomd meg: ${key}, és kattints egy szomszédos Feltérképezetlen telekre (${price}): több föld, második farm, több szerződés.`,
     nextAge: (age: string, pct: number) =>
       `Következő: ${age}, ${pct}%-nál tartasz. A felső sávban a korszakra állva látod a céljait.`,
     contractNow: (c: {
@@ -2185,11 +2187,11 @@ export const HU: Strings = {
     easy: {
       name: 'Könnyű',
       tagline: 'Egy közös készlet',
-      gist: 'Nyugodt játék: építs, amit szeretnél, a pénz nem szorít.',
+      gist: 'Építéshez nem kell szállítani: minden áru azonnal közös, és a termelési láncok rövidek.',
       lines: [
         'Minden, amit termelsz, rögtön a közös készletbe kerül.',
         'Nincsenek raktárak.',
-        'Szabad építkezésre való.',
+        'A termelési láncok rövidek: kevesebb lépés a nyersanyagtól a kész áruig.',
       ],
       build: 'Közös készlet',
       chain: 'Egyszerű láncok',
@@ -2197,7 +2199,7 @@ export const HU: Strings = {
     normal: {
       name: 'Normál',
       tagline: 'Vidd a pályaudvarra',
-      gist: 'A szokásos játék: a vonataid viszik az árut oda, ahol kell.',
+      gist: 'A vonataid viszik az árut a pályaudvarra, onnan bárhol felhasználható. Teljes termelési láncok.',
       lines: [
         'Az áru a raktárakban és a városi készletekben vár, amíg egy vonat pályaudvarra nem viszi.',
         'A pályaudvaron lévő áru bárhol elkölthető.',
@@ -2209,7 +2211,7 @@ export const HU: Strings = {
     hard: {
       name: 'Nehéz',
       tagline: 'Minden készlet külön',
-      gist: 'Gyakorlott játékosoknak: minden ellátási vonalat te tervezel meg.',
+      gist: 'Nincs közös készlet: minden készlet a saját árut tartja, így minden ellátási vonalat te tervezel. Teljes termelési láncok.',
       lines: [
         'Nincs közös készlet. Minden készlet a saját árut tartja.',
         'Az építkezések az anyagot egy 24 csempén belüli készletből kapják.',

@@ -82,6 +82,7 @@ export interface GoalWords {
     depot: string;
     market: string;
     contracts: string;
+    overview: string;
   };
   categories: { track: string; works: string; buildings: string };
   /** the harvesting station the line suggests (Farm Halt), the town station, the cargo of the first */
@@ -95,6 +96,8 @@ export interface GoalWords {
 
 /** What follows the last step: the advisor's first tip, else the next age. */
 export interface GoalHandover {
+  /** the first purchase that grows the network, until it is made (first contract done, a chunk on offer) */
+  grow?: string | null;
   tip: string | null;
   nextAge: { name: string; percent: number } | null;
 }
@@ -155,7 +158,10 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
       text = s.offers > 0 ? G.contractOffer(w.keys.contracts, w.contractsName) : G.contractWait;
       break;
     default:
-      text = over.tip ?? (over.nextAge ? G.nextAge(over.nextAge.name, over.nextAge.percent) : '');
+      text =
+        over.grow ??
+        over.tip ??
+        (over.nextAge ? G.nextAge(over.nextAge.name, over.nextAge.percent) : '');
   }
   return { done, current, text };
 }

@@ -1417,6 +1417,9 @@ const EN = {
     contractWait: 'A contract offer is on its way. It comes within a day.',
     contractOffer: (key: string, contracts: string) =>
       `A contract is waiting: press ${key} (${contracts}) and accept it.`,
+    /** after the first contract: the money has a use. what to buy, where, why */
+    grow: (key: string, price: string) =>
+      `Next: grow. Press ${key}, click a neighbouring Uncharted chunk (${price}): more land, a second farm, more contracts.`,
     nextAge: (age: string, pct: number) =>
       `Next: the ${age}, ${pct}% there. Rest on the age in the top bar to see its goals.`,
     /** the accepted contract as the goal: what, from where to where, how far, how long, what it pays */
@@ -2507,11 +2510,11 @@ const EN = {
     easy: {
       name: 'Easy',
       tagline: 'One shared stock',
-      gist: 'Relaxed: build whatever you like, money is not the worry.',
+      gist: 'Nothing to haul to build: all goods are shared at once, and production chains are short.',
       lines: [
         'Everything you produce goes straight into the shared stock.',
         'There are no warehouses.',
-        'Made for creative building.',
+        'Production chains are short: fewer steps from raw material to finished goods.',
       ],
       build: 'Shared stock',
       chain: 'Simple chains',
@@ -2519,7 +2522,7 @@ const EN = {
     normal: {
       name: 'Normal',
       tagline: 'Haul it to the depot',
-      gist: 'The standard game: your trains carry goods to where they are needed.',
+      gist: 'Your trains bring goods to a depot, and from there they can be used anywhere. Full production chains.',
       lines: [
         'Goods wait in warehouses and town stores until a train takes them to a depot.',
         'Goods in a depot can be spent anywhere.',
@@ -2531,7 +2534,7 @@ const EN = {
     hard: {
       name: 'Hard',
       tagline: 'Every store on its own',
-      gist: 'For experienced players: you plan every supply line yourself.',
+      gist: 'No shared stock: every store keeps its own goods, so you plan every supply line. Full production chains.',
       lines: [
         'There is no shared stock. Each store keeps its own goods.',
         'Building sites get their material from a store within 24 tiles.',

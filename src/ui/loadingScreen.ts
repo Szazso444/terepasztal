@@ -200,6 +200,15 @@ export class LoadingScreen {
 
   private onKey = (e: KeyboardEvent) => {
     if (!isPlainKey(e)) return;
+    // the reveal is the game coming up: a key that ends it is also the player's first command, so
+    // F or K opens its panel at once. Enter, Space and Tab stay here (they begin, or move focus)
+    if (this.phase === 'reveal' && e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Tab') {
+      if (!e.repeat) {
+        this.unlockAudio();
+        this.skip();
+      }
+      return;
+    }
     // no hotkey of the game acts on a key pressed over this screen, and the audio bus's own
     // keydown listener (a bubble listener on window) does not see it either
     e.stopImmediatePropagation();

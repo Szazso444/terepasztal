@@ -19,7 +19,15 @@ import { TrackGraph } from '../world/track';
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
 const WORDS: GoalWords = {
-  keys: { track: '1', works: '4', buildings: '2', depot: 'F', market: 'K', contracts: 'C' },
+  keys: {
+    track: '1',
+    works: '4',
+    buildings: '2',
+    depot: 'F',
+    market: 'K',
+    contracts: 'C',
+    overview: 'M',
+  },
   categories: { track: 'Track', works: 'Works', buildings: 'Buildings' },
   harvesterName: 'Farm Halt',
   townName: 'Town',
@@ -283,5 +291,26 @@ describe('events wait for the first contract', () => {
   it('lets go on the last day, and when the rule is off', () => {
     expect(holdsEvents({ ...base, days: 20 })).toBe(false);
     expect(holdsEvents({ ...base, hold: 0 })).toBe(false);
+  });
+});
+
+describe('the first purchase after the first contract', () => {
+  const all: Partial<GoalState> = {
+    trackLaid: true,
+    harvester: true,
+    trainSent: true,
+    earned: 1,
+    contractPossible: true,
+    contractTaken: true,
+  };
+  it('speaks before the advisor tip and the next age, once the six steps are done', () => {
+    const over = { grow: 'Buy land', tip: 'Some tip', nextAge: { name: 'Steam Age', percent: 40 } };
+    expect(view(all, over).text).toBe('Buy land');
+    expect(view(all, { ...over, grow: null }).text).toBe('Some tip');
+  });
+  it('does not replace a step that is still to do', () => {
+    const early = { ...all, contractTaken: false, offers: 1 };
+    expect(view(early, { grow: 'Buy land', tip: null, nextAge: null }).current).toBe('contract');
+    expect(view(early, { grow: 'Buy land', tip: null, nextAge: null }).text).not.toBe('Buy land');
   });
 });

@@ -1106,6 +1106,7 @@ export function goalKeys(): Pick<GoalWords, 'keys' | 'categories'> {
       depot: keyOf('depot'),
       market: keyOf('market'),
       contracts: keyOf('contracts'),
+      overview: keyOf('overview'),
     },
     categories: { track: track.label, works: works.label, buildings: buildings.label },
   };
