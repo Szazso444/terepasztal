@@ -34,15 +34,15 @@ export const ISO_SLOPE = HALF_H / HALF_W;
 export const FOOT_TOLERANCE = 2;
 
 /** The shadow colour: a cool slate dark (palette seed #626B6C, darkened), never olive. */
-export const SHADOW_RGB: readonly [number, number, number] = [26, 30, 33];
+export const SHADOW_RGB: readonly [number, number, number] = [20, 24, 28];
 
 /** Foot occlusion: strongest at the foot, gone this far (world px) above it. */
 export const SHADE_BAND = 2.6;
 export const SHADE_ALPHA = 0.32;
 
 /** The cast shadow: how far it reaches along the light (tiles) and how dark it starts. */
-export const SHADOW_REACH = 0.2;
-export const SHADOW_ALPHA = 0.36;
+export const SHADOW_REACH = 0.8;
+export const SHADOW_ALPHA = 0.72;
 /**
  * The light comes from the upper left, so a shadow falls toward +x and a little toward +y (in
  * tiles per tile along the light): to the lower right on screen.
