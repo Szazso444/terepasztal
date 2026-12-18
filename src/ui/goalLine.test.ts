@@ -181,6 +181,13 @@ describe('the goal line carries on while a contract is active', () => {
     const on = view({ ...ALL, contract: contract({ train: 'MAV 490 No. 1' }) }).text;
     expect(on).toContain('MAV 490 No. 1');
     expect(on).not.toContain('Dispatch');
+    // once goods have come in it is under way, not waiting on its current stop
+    const going = view({
+      ...ALL,
+      contract: contract({ train: 'MAV 490 No. 1', delivered: 6 }),
+    }).text;
+    expect(going).toContain('MAV 490 No. 1');
+    expect(going).not.toContain('current stop');
   });
 
   it('takes the place of the next-age handover, which comes back when the contract is gone', () => {

@@ -1157,9 +1157,11 @@ export const HU: Strings = {
       payout: string;
     }) =>
       `Szerződés: vigyél ${c.amount} egység árut (${c.cargo}), ${c.from} állomástól ${c.to} állomásig. ${c.delivered} / ${c.amount} megérkezett, hátra: ${c.left}, díj: ${c.payout}.`,
-    daysLeft: (d: number) => (d < 1 ? 'egy napnál kevesebb' : `${d.toFixed(1)} nap`),
+    daysLeft: (d: number) =>
+      d < 1 ? 'egy napnál kevesebb' : `${d.toFixed(1).replace('.', ',')} nap`,
     trainOn: (train: string, from: string, to: string) =>
       `${train} az aktuális megálló után átveszi: ${from} és ${to} között jár.`,
+    trainWorking: (train: string) => `${train} szállítja.`,
     trainNone: (key: string, cargo: string, dispatch: string, to: string) =>
       `Még nincs vonat rajta: ${key} (Pályaudvar), válassz olyan kocsikat, amelyek ezt szállítják: ${cargo}, aztán: ${dispatch}. A megfelelő kocsikkal induló vonat magától átveszi a munkát, és elviszi ide: ${to}.`,
     contractDone: (amount: number, cargo: string, to: string, money: string) =>

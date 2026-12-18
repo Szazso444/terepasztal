@@ -142,9 +142,11 @@ export function contractText(c: GoalContract, w: GoalWords): string {
     left: G.daysLeft(c.daysLeft),
     payout: c.payout,
   });
-  const tail = c.train
-    ? G.trainOn(c.train, c.from, c.to)
-    : G.trainNone(w.keys.depot, c.cargo, w.dispatchLabel, c.to);
+  const tail = !c.train
+    ? G.trainNone(w.keys.depot, c.cargo, w.dispatchLabel, c.to)
+    : c.delivered > 0
+      ? G.trainWorking(c.train)
+      : G.trainOn(c.train, c.from, c.to);
   return head + ' ' + tail;
 }
 

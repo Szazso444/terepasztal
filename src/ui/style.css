@@ -6445,7 +6445,7 @@ body.title-up #topbar .now-playing:not(.held) {
 @keyframes money-float {
   0% {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(6px);
   }
   12% {
     opacity: 1;
@@ -6456,7 +6456,7 @@ body.title-up #topbar .now-playing:not(.held) {
   }
   100% {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(-8px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

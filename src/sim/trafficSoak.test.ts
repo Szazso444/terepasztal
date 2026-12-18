@@ -89,6 +89,9 @@ function tickState(fleet: Fleet, full: boolean): string {
       const { oilKind, ...tanks } = saved.tanks!;
       Object.assign(saved, { tanks: { ...tanks, kind: 'coal', pref: 'coal', oilKind } });
       delete saved.depot;
+      // what a trip's goods were worth is bookkeeping for the train panel: it moves nothing
+      for (const trip of [saved.trip, saved.lastTrip])
+        if (trip) delete (trip as { worth?: number }).worth;
       parts.push(roundedJSON(saved));
     }
   }

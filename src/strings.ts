@@ -1418,6 +1418,8 @@ const EN = {
     /** a train holds the contract: it takes the haul up after its current stop */
     trainOn: (train: string, from: string, to: string) =>
       `${train} takes it up after its current stop and runs ${from} to ${to}.`,
+    /** a train holds it and goods have come in: it is under way */
+    trainWorking: (train: string) => `${train} is hauling it.`,
     /** no train holds it: how to send goods to the contract's destination */
     trainNone: (key: string, cargo: string, dispatch: string, to: string) =>
       `No train has it yet: press ${key} (Depot), pick wagons that carry ${cargo} and ${dispatch}. A train with the right wagons takes the job and delivers to ${to} by itself.`,
