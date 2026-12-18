@@ -2876,8 +2876,8 @@ export class Game implements UiHost {
       trackLaid = trackBeyondGates(net, gates);
       harvester = b.stations.some(
         (s) =>
-          !s.def.depot &&
-          s.def.produces.length > 0 &&
+          // the step asks for the Farm Halt: a passenger station or another works is not it
+          s.def.id === 'farm' &&
           b.platformTiles(s).some((p) => net.has(this.track.key(p.x, p.y))),
       );
     }
@@ -2887,7 +2887,11 @@ export class Game implements UiHost {
       trainSent,
       delivered: this.deliveredGoods,
       earned: this.economy.earned,
-      contractPossible: this.contracts.canGenerate(),
+      // the step asks for a town station with a platform; two passenger stations make contracts
+      // possible too, but they are not what the line asked for
+      contractPossible:
+        this.contracts.canGenerate() &&
+        b.stations.some((s) => s.def.id === 'town' && b.platformTiles(s).length > 0),
       offers: this.contracts.offers.length,
       contractTaken:
         this.contracts.active.length > 0 ||
@@ -2904,7 +2908,10 @@ export class Game implements UiHost {
       return;
     }
     const state = this.goalState();
-    const first = this.builder.stations.find((s) => !s.def.depot && s.def.produces.length > 0);
+    // the cargo the line names is the Farm Halt's, whatever other station stands first in the list
+    const first =
+      this.builder.stations.find((s) => s.def.id === 'farm') ??
+      this.builder.stations.find((s) => !s.def.depot && s.def.produces.length > 0);
     const cargo = first?.def.produces[0]?.cargo ?? 'wheat';
     const words: GoalWords = {
       ...goalKeys(),

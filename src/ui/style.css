@@ -1206,9 +1206,10 @@ html[lang='hu'] .tb-cats .tt-term {
 /* a narrower bar: every name still reads whole */
 @media (max-width: 1399px) {
   .btn.tb-cat {
-    gap: 5px;
-    padding: 0 6px;
-    letter-spacing: 0.06em;
+    gap: 4px;
+    padding: 0 5px;
+    font-size: 11px;
+    letter-spacing: 0.03em;
   }
 }
 .tb-cat-name {
@@ -6342,11 +6343,16 @@ body.title-up #topbar .now-playing:not(.held) {
   display: inline;
 }
 
-/* the station panel's five tabs share 400px: tighter, so no label is cut at the edge */
-#station-panel .k-tab {
+/* the station panel's five tabs share 400px: each takes its word's width and the rest is shared,
+   with a gap between, so no label is cut or touches the next */
+#station-panel .tp-tabs {
   gap: 4px;
-  padding-left: 2px;
-  padding-right: 2px;
-  letter-spacing: 0;
+  padding: 0 4px;
+}
+#station-panel .btn.tp-tab {
+  flex: 1 1 auto;
+  padding-left: 3px;
+  padding-right: 3px;
+  letter-spacing: 0.03em;
   white-space: nowrap;
 }
