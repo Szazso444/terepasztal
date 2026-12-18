@@ -50,7 +50,8 @@ export class DayNight {
     const n = enabled ? nightness(dayFraction) : 0;
     const d = enabled ? duskness(dayFraction) * (1 - n) : 0;
     const day = [1, 1, 1];
-    const night = [0.36, 0.42, 0.68];
+    // a floor under the dark, so grass, forest and rock keep three values at night
+    const night = [0.43, 0.5, 0.75];
     const dusk = [1.0, 0.78, 0.6];
     const c = day.map((v, i) => v * (1 - n - d) + night[i] * n + dusk[i] * d);
     const rainDim = 1 - 0.28 * rain;
@@ -97,9 +98,9 @@ export class Glows {
       }
       const p = this.surface(st.x, st.y);
       s.position.set(p.x + 10, p.y - 6);
-      s.alpha = night * 0.4;
+      s.alpha = night * 0.6;
       s.visible = night > 0.02;
-      s.scale.set(0.7 + st.level * 0.05);
+      s.scale.set(0.95 + st.level * 0.06);
     }
     for (const [id, s] of this.stationGlows)
       if (!seenS.has(id)) {
