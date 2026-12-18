@@ -92,6 +92,7 @@ import { Inventory } from './gacha/inventory';
 import { Fleet } from './sim/fleet';
 import { TrainRenderer } from './render/trainRenderer';
 import { FollowCamera } from './ui/followCamera';
+import { frameShift } from './ui/dockFraming';
 import { ScreenManager } from './ui/modal';
 import type { DeliveryEvent, Train } from './sim/trains';
 import { defaultStop as defaultStopFor } from './sim/trains';
@@ -159,6 +160,8 @@ import { pieceFrame } from './world/track';
 import { cargoDef, cargoName } from './sim/cargo';
 import {
   depotNetwork,
+  firstTrainClock,
+  holdsEvents,
   goalView,
   offersSale,
   trackBeyondGates,
@@ -824,6 +827,7 @@ export class Game implements UiHost {
   private eventHour() {
     if (this.mode !== 'play') return;
     this.events.prune(this.clock.days);
+    if (this.eventsHeld()) return;
     if (this.events.check(this.eventWorld(), rules)) this.eventDesk.pump();
   }
 
@@ -852,6 +856,15 @@ export class Game implements UiHost {
     };
   }
   /** Once per game hour in play: the running situations move on, and a new one may start. */
+  /** No event or situation starts before the first contract is done (rules.eventsAfterFirstContract). */
+  private eventsHeld() {
+    return holdsEvents({
+      hold: rules.eventsAfterFirstContract,
+      maxDays: rules.eventsHoldMaxDays,
+      days: this.clock.days,
+      contractsDone: this.contracts.stats.completed,
+    });
+  }
   private situationHour() {
     if (this.mode !== 'play') return;
     const env = this.situationEnv();
@@ -861,7 +874,7 @@ export class Game implements UiHost {
     const gone = this.situationsAt === null ? 0 : now - this.situationsAt;
     this.situationsAt = now;
     this.situations.step(env, Math.min(Math.max(gone, 0), env.daySeconds / 24));
-    this.situations.check(env, rules);
+    if (!this.eventsHeld()) this.situations.check(env, rules);
     this.showSituationResults();
     this.eventDesk.pump();
   }
@@ -1746,6 +1759,11 @@ export class Game implements UiHost {
       uiRoot: this.uiRoot,
     });
     this.uiRoot.append(this.situationWindow.chips);
+    const toolShown = this.build.onToolChanged;
+    this.build.onToolChanged = (t) => {
+      toolShown?.(t);
+      if (t.kind === 'station' || t.kind === 'building') setTimeout(() => this.frameTrackEnd(), 60);
+    };
     // Watched once the toast layer is on the page, so the toast gets its full time. Failed is final
     // and replayed to a late watcher, so this toasts once, even for a failure during init.
     this.world.landscape.watchStatus((s) => {
@@ -2912,10 +2930,18 @@ export class Game implements UiHost {
    * starts the clock at 1x, with a note saying so. A player who started it already is not told.
    */
   private startClockOnFirstTrain() {
-    if (!this.resumeOnFirstTrain || this.fleet.trains.length === 0) return;
-    this.resumeOnFirstTrain = false;
-    if (this.clock.speedIndex !== 0 || this.paused || this.mode !== 'play') return;
-    this.clock.setSpeed(1);
+    const r = firstTrainClock({
+      armed: this.resumeOnFirstTrain,
+      trains: this.fleet.trains.length,
+      playing: this.mode === 'play',
+      held: this.paused,
+      speed: this.clock.speedIndex,
+      heldSpeed: this.menuPausedSpeed,
+    });
+    this.resumeOnFirstTrain = r.armed;
+    this.menuPausedSpeed = r.heldSpeed;
+    if (r.speed !== this.clock.speedIndex) this.clock.setSpeed(r.speed);
+    if (!r.note) return;
     this.toasts.push(STR.hud.runningNote(STR.guide.keyNames.Space ?? 'Space'), 'info');
   }
 
@@ -2948,6 +2974,54 @@ export class Game implements UiHost {
   }
 
   /** What the goal line's steps read of the game (`goalLine.ts`). */
+  /**
+   * A station or building tool opened beside the player's track: the dock now stands over the
+   * bottom left of the field, and may cover the track end the next step is built at. Pan the
+   * picture, once, so the end stands in the free field.
+   */
+  private frameTrackEnd() {
+    if (this.mode !== 'play' || this.build.tool.kind === 'none') return;
+    const b = this.builder;
+    const gates = b
+      .depots()
+      .flatMap((d) => stationGates(d.def.id, d.x, d.y, d.rot).map((g) => ({ x: g.x, y: g.y })));
+    const net = depotNetwork(this.track, gates);
+    let end: { x: number; y: number } | null = null;
+    let far = 0;
+    for (const k of net) {
+      const x = k % this.map.w;
+      const y = Math.floor(k / this.map.w);
+      const d = Math.min(...gates.map((g) => Math.abs(g.x - x) + Math.abs(g.y - y)));
+      if (d > far) {
+        far = d;
+        end = { x, y };
+      }
+    }
+    const canvas = this.app.canvas;
+    const dock = document.getElementById('build-dock');
+    if (!end || far < 2 || !dock) return;
+    const cr = canvas.getBoundingClientRect();
+    const w = tileToWorld(end.x + 0.5, end.y + 0.5);
+    const s = this.camera.worldToScreen(w.x, w.y);
+    const boxes = [...dock.children].map((c) => {
+      const r = c.getBoundingClientRect();
+      return {
+        left: r.left - cr.left,
+        top: r.top - cr.top,
+        right: r.right - cr.left,
+        bottom: r.bottom - cr.top,
+      };
+    });
+    const topBar = document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0;
+    const [dx, dy] = frameShift(
+      s.x,
+      s.y,
+      { w: cr.width, h: cr.height, top: topBar - cr.top },
+      boxes,
+    );
+    if (dx || dy) this.camera.pan(-dx, -dy);
+  }
+
   private goalState(): GoalState {
     const b = this.builder;
     const gates = new Set<number>();
@@ -3073,7 +3147,23 @@ export class Game implements UiHost {
     const next = ages[this.economy.tier + 1];
     const nextAge =
       era.percent !== undefined && next ? { name: ageName(next.id), percent: era.percent } : null;
-    line.update(goalView(state, words, { tip: tips[0]?.text ?? null, nextAge }), performance.now());
+    const grow = this.growLine(words);
+    line.update(
+      goalView(state, words, { grow, tip: tips[0]?.text ?? null, nextAge }),
+      performance.now(),
+    );
+  }
+
+  /**
+   * The first purchase: once a contract is done, the money is for land. It stays until the first
+   * chunk beyond the start land is owned, and only names a chunk the player can see and, in time, pay.
+   */
+  private growLine(words: GoalWords): string | null {
+    if (this.contracts.stats.completed === 0 || this.regions.ownedCount() > this.regions.startCount)
+      return null;
+    const i = this.regions.unlocked.findIndex((u, k) => !u && this.regions.isRevealed(k));
+    if (i < 0) return null;
+    return STR.goal.grow(words.keys.overview, fmtMoney(this.regions.price(i)));
   }
 
   /** Plain-language tips for the advisor, worst first. */
@@ -3113,7 +3203,9 @@ export class Game implements UiHost {
     if (b.stations.some((s) => !s.def.depot) && !this.fleet.trains.length)
       tips.push({ key: 'notrain', kind: 'info', text: T.noTrain });
     const idle = this.inventory.free('loco').length;
-    if (idle > 0 && this.fleet.trains.length > 0 && b.stations.length >= 2)
+    // a train still on its first load is the player's work in progress, not a reason to dispatch another
+    const busy = this.fleet.trains.some((t) => t.state === 'loading' || t.state === 'waiting');
+    if (idle > 0 && this.fleet.trains.length > 0 && !busy && this.deliveredGoods)
       tips.push({ key: 'idle', kind: 'info', text: T.idleStock(idle) });
     const steam = this.fleet.trains.some((t) => t.hasSteam);
     if (

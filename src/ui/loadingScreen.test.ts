@@ -217,9 +217,20 @@ describe('the loading screen and the audio bus', () => {
     it('unlocks the bus for a key that skips it, so a skip never costs the music', async () => {
       void screen.reveal();
       await vi.advanceTimersByTimeAsync(SKIP_GUARD_MS);
-      expect(browser.press('x')).toBe(false);
-      expect(browser.reachedAudio).toBe(false);
+      browser.press('x');
       expect(log).toEqual(['reveal start', 'unlock']);
+    });
+
+    it('lets a letter key through to the game while it skips, so F and K work at once', async () => {
+      void screen.reveal();
+      await vi.advanceTimersByTimeAsync(SKIP_GUARD_MS);
+      expect(browser.press('f')).toBe(true);
+    });
+
+    it('keeps Enter and Space from reaching the game during the reveal', async () => {
+      void screen.reveal();
+      await vi.advanceTimersByTimeAsync(SKIP_GUARD_MS);
+      expect(browser.press('Enter')).toBe(false);
     });
 
     it('unlocks the bus for a click that skips it, which is no begin and plays no click', async () => {

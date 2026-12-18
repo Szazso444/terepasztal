@@ -82,6 +82,7 @@ export interface GoalWords {
     depot: string;
     market: string;
     contracts: string;
+    overview: string;
   };
   categories: { track: string; works: string; buildings: string };
   /** the harvesting station the line suggests (Farm Halt), the town station, the cargo of the first */
@@ -95,6 +96,8 @@ export interface GoalWords {
 
 /** What follows the last step: the advisor's first tip, else the next age. */
 export interface GoalHandover {
+  /** the first purchase that grows the network, until it is made (first contract done, a chunk on offer) */
+  grow?: string | null;
   tip: string | null;
   nextAge: { name: string; percent: number } | null;
 }
@@ -155,7 +158,10 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
       text = s.offers > 0 ? G.contractOffer(w.keys.contracts, w.contractsName) : G.contractWait;
       break;
     default:
-      text = over.tip ?? (over.nextAge ? G.nextAge(over.nextAge.name, over.nextAge.percent) : '');
+      text =
+        over.grow ??
+        over.tip ??
+        (over.nextAge ? G.nextAge(over.nextAge.name, over.nextAge.percent) : '');
   }
   return { done, current, text };
 }
@@ -212,6 +218,47 @@ export function contractText(c: GoalContract, w: GoalWords): string {
 
 /** How long a finished step's "done" note stands before the next step's sentence, ms. */
 export const DONE_NOTE_MS = 2600;
+
+/** Whether events wait: before the first contract is done, until the hold's last day. */
+export function holdsEvents(f: {
+  hold: number;
+  maxDays: number;
+  days: number;
+  contractsDone: number;
+}): boolean {
+  return f.hold > 0 && f.contractsDone === 0 && f.days < f.maxDays;
+}
+
+/** What the clock does when the first train of a new game is sent out (`Game.startClockOnFirstTrain`). */
+export interface FirstTrainClock {
+  armed: boolean;
+  trains: number;
+  playing: boolean;
+  /** a screen or menu holds the clock: the speed it will give back is `heldSpeed` */
+  held: boolean;
+  speed: number;
+  heldSpeed: number;
+}
+
+/**
+ * The Depot is a screen, so the first Dispatch happens with the clock held at 0 and the held speed
+ * is what comes back when the screen closes: that speed must become 1x, or closing the Depot undoes
+ * the start. A player who already started the clock is left alone and told nothing.
+ */
+export function firstTrainClock(c: FirstTrainClock): {
+  armed: boolean;
+  speed: number;
+  heldSpeed: number;
+  note: boolean;
+} {
+  const same = { armed: c.armed, speed: c.speed, heldSpeed: c.heldSpeed, note: false };
+  if (!c.armed || c.trains === 0) return same;
+  const was = c.held ? c.heldSpeed : c.speed;
+  if (!c.playing || was !== 0) return { ...same, armed: false };
+  return c.held
+    ? { ...same, armed: false, heldSpeed: 1, note: true }
+    : { ...same, armed: false, speed: 1, note: true };
+}
 
 /**
  * Whether the first goods in a store earn the "sell them" toast: once a game, for a good that sells,
