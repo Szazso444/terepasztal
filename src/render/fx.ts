@@ -413,6 +413,9 @@ export function streakRotation(vx: number, vy: number) {
 export class Rain {
   readonly root = new Container();
   private drops: { s: Sprite; pace: number }[] = [];
+  /** Rings on the ground where drops land: a flat ellipse that opens and fades. */
+  private readonly rings = new Graphics();
+  private splashes: { x: number; y: number; age: number }[] = [];
   private readonly clip = new Graphics();
   private corners: { x: number; y: number }[] = [];
   /** What the clip was last drawn from: redrawn only when one of these changes. */
@@ -426,6 +429,7 @@ export class Rain {
   } | null = null;
   constructor(private readonly atlas: AtlasRegistry) {
     this.root.addChild(this.clip);
+    this.root.addChild(this.rings);
     this.root.mask = this.clip;
   }
   /** The map's size in tiles: its edge is where the rain stops. */
@@ -470,6 +474,25 @@ export class Rain {
       rotation = streakRotation(vx, vy),
       // how far a drop drifts across on its way down, so that the screen fills up to its edges
       drift = (vx / vy) * h;
+    // splashes: new rings in step with the rain, each opening over a third of a second
+    this.rings.clear();
+    const spawn = Math.min(1, dt * want * 0.1);
+    for (let n = Math.floor(spawn) + (Math.random() < spawn % 1 ? 1 : 0); n > 0; n--)
+      if (this.splashes.length < 90)
+        this.splashes.push({ x: Math.random() * w, y: h * (0.12 + Math.random() * 0.88), age: 0 });
+    for (let i = this.splashes.length - 1; i >= 0; i--) {
+      const p = this.splashes[i];
+      p.age += dt;
+      const k = p.age / 0.35;
+      if (k >= 1) {
+        this.splashes.splice(i, 1);
+        continue;
+      }
+      const r = 2 + k * 8;
+      this.rings
+        .ellipse(p.x, p.y, r, r * 0.5)
+        .stroke({ width: 1.4, color: 0xe4eef6, alpha: 0.95 * (1 - k) });
+    }
     for (const d of this.drops) {
       d.s.x += vx * d.pace * dt;
       d.s.y += vy * d.pace * dt;
