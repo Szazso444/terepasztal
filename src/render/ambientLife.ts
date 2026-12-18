@@ -1,8 +1,8 @@
 import { Sprite, type Container } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { PERSON_PX } from './assetScale';
-import { worldToTileInt } from '../engine/iso';
 import { Terrain, type GameMap } from '../world/tiles';
+import { depthKey, tileToWorld, worldToTile, worldToTileInt } from '../engine/iso';
 import { lot } from './lifeMotion';
 
 /**
@@ -13,13 +13,13 @@ import { lot } from './lifeMotion';
  */
 
 /** The most birds, animals and figures alive at once. */
-export const MAX_BIRDS = 8;
-export const MAX_ANIMALS = 24;
+export const MAX_BIRDS = 14;
+export const MAX_ANIMALS = 40;
 const MAX_FIGURES = 12;
 /** A bird's orbit is picked in cells of this many world px; a cell over forest may hold a flock. */
 const CELL = 640;
 const BIRD_Z = 1e7;
-const WING_HZ = 5;
+const WING_HZ = 6;
 
 /** A stable 0..1 from a string and a salt, so a farm's animals do not change from run to run. */
 export function lotOf(id: string, salt: number) {
@@ -34,6 +34,11 @@ interface Grazer {
   /** seconds between lowering and raising the head, and where in that it begins */
   every: number;
   ph: number;
+  /** the tile it stands on, checked again now and then */
+  tx: number;
+  ty: number;
+  /** whether its tile is still open ground */
+  ok: boolean;
 }
 interface Site {
   /** what it was made for: the frame and the body's place, so the same call again changes nothing */
@@ -49,12 +54,17 @@ export class AmbientLife {
   private readonly birds: Sprite[] = [];
   private t = 0;
   private figures = 0;
+  /** whether this frame looks again at the animals' tiles: about once a second */
+  private checkNow = false;
+  private frames = 0;
   private animals = 0;
 
   constructor(
     private readonly atlas: AtlasRegistry,
     private readonly layer: Container,
     private readonly map: GameMap,
+    /** Whether a tile has track or a road on it: no animal stands there. */
+    private readonly blocked: (x: number, y: number) => boolean = () => false,
   ) {}
 
   /** Structure `id` shows `frame` on `body`: give it what lives there; a different one loses it. */
@@ -77,21 +87,36 @@ export class AmbientLife {
         return s;
       };
     if (farm) {
-      const n = 2 + Math.floor(lotOf(id, 1) * 2);
+      const n = 4 + Math.floor(lotOf(id, 1) * 2),
+        foot = worldToTile(body.x, body.y);
       for (let k = 0; k < n && this.animals < MAX_ANIMALS; k++) {
         const kind = lotOf(id, 2 + k) < 0.55 ? 'sheep' : 'cow',
           s = add(`fx/${kind}_0`);
         if (!s) continue;
-        const a = lotOf(id, 10 + k) * Math.PI * 2,
-          r = 46 + lotOf(id, 20 + k) * 34;
-        s.position.set(body.x + Math.cos(a) * r * 1.3, body.y + 14 + Math.sin(a) * r * 0.45);
+        // the yard: tiles up to two from the farm's front, never track, road or water
+        let spot: { x: number; y: number } | null = null;
+        for (let tries = 0; tries < 8 && !spot; tries++) {
+          const tx = Math.round(foot.x) + Math.round((lotOf(id, 10 + k * 8 + tries) - 0.5) * 4),
+            ty = Math.round(foot.y) + Math.round((lotOf(id, 80 + k * 8 + tries) - 0.5) * 4);
+          if (this.open(tx, ty))
+            spot = { x: tx + lotOf(id, 20 + k) - 0.5, y: ty + lotOf(id, 30 + k) - 0.5 };
+        }
+        if (!spot) {
+          s.destroy();
+          continue;
+        }
+        const w = tileToWorld(spot.x, spot.y);
+        s.position.set(Math.round(w.x), Math.round(w.y + (body.y - tileToWorld(foot.x, foot.y).y)));
         s.scale.set(sx);
-        s.zIndex = body.zIndex + (s.y > body.y ? 1 : -1);
+        s.zIndex = depthKey(Math.round(spot.x), Math.round(spot.y), 12);
         site.grazers.push({
           s,
           kind,
-          every: 2.5 + lotOf(id, 30 + k) * 3,
-          ph: lotOf(id, 40 + k) * 6,
+          every: 2.5 + lotOf(id, 40 + k) * 3,
+          ph: lotOf(id, 50 + k) * 6,
+          tx: Math.round(spot.x),
+          ty: Math.round(spot.y),
+          ok: true,
         });
         this.animals++;
       }
@@ -118,6 +143,18 @@ export class AmbientLife {
     this.sites.set(id, site);
   }
 
+  /** Whether an animal may stand on tile (x, y): on the map, dry, off the rails and the roads. */
+  open(x: number, y: number) {
+    if (x < 0 || y < 0 || x >= this.map.w || y >= this.map.h) return false;
+    const t = this.map.terrain[y * this.map.w + x];
+    return t !== Terrain.Water && t !== Terrain.Mountain && !this.blocked(x, y);
+  }
+
+  /** The tiles structure `id`'s animals stand on. */
+  grazerTiles(id: string): [number, number][] {
+    return (this.sites.get(id)?.grazers ?? []).map((g) => [g.tx, g.ty]);
+  }
+
   remove(id: string) {
     const site = this.sites.get(id);
     if (!site) return;
@@ -133,11 +170,15 @@ export class AmbientLife {
   update(dt: number, view: { x: number; y: number; w: number; h: number }, night: number) {
     const on = this.enabled;
     this.t += dt;
+    this.checkNow = ++this.frames % 60 === 0;
     for (const site of this.sites.values()) {
       for (const g of site.grazers) {
-        g.s.visible = on;
+        if (this.checkNow) g.ok = this.open(g.tx, g.ty);
+        g.s.visible = on && g.ok;
         if (!on) continue;
-        const head = Math.floor((this.t + g.ph * g.every) / g.every) % 2;
+        // up, lowering, grazing (twice as long), chewing, and round again
+        const step = Math.floor((this.t + g.ph * g.every) / (g.every / 3)) % 6,
+          head = [0, 1, 2, 2, 3, 2][step];
         g.s.texture = this.atlas.get(`fx/${g.kind}_${head}`).texture;
       }
       if (site.flag) {
@@ -178,7 +219,9 @@ export class AmbientLife {
               r = 70 + 70 * lot(cx, cy, 9 + b);
             s.position.set(wx + Math.cos(a) * r, wy - 120 + Math.sin(a) * r * 0.45);
             s.scale.x = Math.sin(a) > 0 ? -1 : 1;
-            s.texture = this.atlas.get(`fx/bird_${Math.floor(this.t * WING_HZ + b) % 2}`).texture;
+            s.texture = this.atlas.get(
+              `fx/bird_${[0, 1, 2, 1][Math.floor(this.t * WING_HZ + b) % 4]}`,
+            ).texture;
             s.alpha = 1 - night / 0.7;
             s.visible = true;
           }

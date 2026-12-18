@@ -516,7 +516,10 @@ export class WorldRenderer {
     this.landscape = new Landscape(map, this.flattened, this.railBeds);
     this.harvest = new HarvestHighlight(map, (x, y) => this.surfacePoint(x, y));
     this.buildingLife = new BuildingLife(this.atlas, this.objects, this.surfaces);
-    this.ambient = new AmbientLife(this.atlas, this.objects, map);
+    this.ambient = new AmbientLife(this.atlas, this.objects, map, (x, y) => {
+      const i = y * map.w + x;
+      return this.trackFrames.has(i) || this.roads.has(i);
+    });
     this.desertWind = new DesertWind(
       this.objects,
       (x, y) => {
