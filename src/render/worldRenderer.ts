@@ -2993,6 +2993,7 @@ export class WorldRenderer {
   private poolOf(id: string, s: Sprite) {
     let pool = this.lightPools.get(id);
     if (!pool) {
+      if (!this.atlas.has('fx/glow')) return;
       const f = this.atlas.get('fx/glow');
       pool = new Sprite(f.texture);
       pool.anchor.set(f.anchorX, f.anchorY);
