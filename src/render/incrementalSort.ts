@@ -54,8 +54,9 @@ function mark(child: Child): void {
 
 const byZ = (a: Child, b: Child) => a._zIndex - b._zIndex;
 
-/** The moved children of the pass under way and their places; emptied after it. */
+/** The moved children of the pass under way, their depths (read once) and places; emptied after it. */
 const moved: Child[] = [];
+const depth: number[] = [];
 const rank: number[] = [];
 
 /** Which way `sortMarked` went: nothing to do, the moved children merged back, or `Array.sort`. */
@@ -92,10 +93,11 @@ export function sortMarked(items: Child[], maxMoved: number): SortPath {
     return 'full';
   }
 
+  for (let m = 0; m < k; m++) depth.push(moved[m]._zIndex);
   sortByDepth(k);
   // each moved item's place among the kept ones
   for (let m = 0; m < k; m++) {
-    const z = moved[m]._zIndex;
+    const z = depth[m];
     let lo = 0,
       hi = kept;
     while (lo < hi) {
@@ -119,7 +121,7 @@ export function sortMarked(items: Child[], maxMoved: number): SortPath {
     while (r >= rank[m]) items[w--] = items[r--];
     items[w--] = moved[m];
   }
-  moved.length = rank.length = 0;
+  moved.length = depth.length = rank.length = 0;
   return 'merged';
 }
 
@@ -133,20 +135,22 @@ function restore(items: Child[], kept: number): void {
   }
 }
 
-/** Stable sort of `moved` by depth, `rank` kept beside it; insertion, they are few and near order. */
+/** Stable sort of `moved` by depth, with `depth` and `rank`; insertion: they are few and near order. */
 function sortByDepth(k: number): void {
   for (let i = 1; i < k; i++) {
-    const item = moved[i];
-    const z = item._zIndex;
-    if (moved[i - 1]._zIndex <= z) continue;
-    const at = rank[i];
+    const z = depth[i];
+    if (depth[i - 1] <= z) continue;
+    const item = moved[i],
+      at = rank[i];
     let j = i - 1;
-    while (j >= 0 && moved[j]._zIndex > z) {
+    while (j >= 0 && depth[j] > z) {
       moved[j + 1] = moved[j];
+      depth[j + 1] = depth[j];
       rank[j + 1] = rank[j];
       j--;
     }
     moved[j + 1] = item;
+    depth[j + 1] = z;
     rank[j + 1] = at;
   }
 }
