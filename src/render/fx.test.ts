@@ -309,6 +309,24 @@ describe('Smoke', () => {
     expect(layer.children[0].y).toBeCloseTo(w.y - 20 - 10.5, 0);
   });
 
+  it('drifts downwind, and a diesel leaves a thinner puff than steam', () => {
+    const run = (train: Train, wind?: { strength: number; dir: { x: number; y: number } }) => {
+      const layer = new Container();
+      const smoke = new Smoke(ATLAS, layer);
+      smoke.update([train], 0.01, true, wind);
+      const puff = layer.children[0];
+      const x0 = puff.x,
+        a0 = puff.alpha;
+      for (let i = 0; i < 60; i++) smoke.update([], 1 / 60, true, wind);
+      return { a0, moved: puff.x - x0 };
+    };
+    const calm = run(engine({}));
+    const blow = run(engine({}), { strength: 1, dir: { x: 1, y: 0 } });
+    expect(blow.moved).toBeGreaterThan(calm.moved + 5);
+    const diesel = { ...engine({}), hasSteam: false, hasDiesel: true } as unknown as Train;
+    expect(run(diesel).a0).toBeLessThan(run(engine({})).a0);
+  });
+
   it('leaves any other engine ahead of its middle', () => {
     const layer = new Container();
     puff(new Smoke(ATLAS, layer), engine({}));

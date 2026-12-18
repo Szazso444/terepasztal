@@ -3177,7 +3177,12 @@ export class Game implements UiHost {
         : '',
     );
     this.glows.update(this.builder.stations, this.fleet.trains, night);
-    this.smoke.update(this.fleet.trains, dt * this.clock.speed, this.settings.smoke);
+    this.smoke.update(
+      this.fleet.trains,
+      dt * this.clock.speed,
+      this.settings.smoke,
+      this.weather.wind,
+    );
     this.peopleRenderer.update(this.people, dt * this.clock.speed);
     this.world.desertWind.update(
       this.clock.speed ? dt : 0,
