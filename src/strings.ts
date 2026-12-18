@@ -1474,7 +1474,7 @@ const EN = {
       noTrain:
         'Open the Depot (F), pick the locomotive and wagons and press Dispatch. The route is automatic.',
       idleStock: (n: number) =>
-        `${n} locomotive(s) sit idle in the depot. Dispatch them to earn more.`,
+        `${n} ${n === 1 ? 'locomotive sits' : 'locomotives sit'} idle in the depot. Dispatch ${n === 1 ? 'it' : 'them'} to earn more.`,
       lowWheat: (store: string) =>
         `Food is running low at ${store}. Bring wheat from a farm and build a Windmill, or buy food on the Market (K).`,
       famine:
@@ -1491,7 +1491,8 @@ const EN = {
         `${n} needs powered rails: build a Power Plant and Power Line poles along its route.`,
       chunk: (v: string) =>
         `You can afford a new chunk (${v}). Press M and click an Uncharted chunk to expand.`,
-      offers: (n: number) => `${n} contract offer(s) are waiting in Contracts (C).`,
+      offers: (n: number) =>
+        `${n} contract ${n === 1 ? 'offer is' : 'offers are'} waiting in Contracts (C).`,
       failed: (n: string) =>
         `Contract "${n}" failed. Accept only contracts your trains already pass through, and watch the deadline.`,
       capFull: (r: string, store: string) =>
@@ -1744,7 +1745,7 @@ const EN = {
     >,
     trainCount: (n: number) => `${n} train${n === 1 ? '' : 's'}`,
     gateOpen: 'Gate free',
-    gateShut: 'Cannot roll out',
+    gateShut: 'Gate busy',
     /** a train that has just rolled out still stands on the gate */
     gateBusyNow: 'Gate in use',
     /** under the route choice of a first train */
@@ -1797,6 +1798,8 @@ const EN = {
     pickLoco: 'Pick a locomotive',
     maxWagons: (n: number) => `This locomotive pulls at most ${n} wagons`,
     stops: 'Stops',
+    /** the route's stop count, with the plural a count needs */
+    stopCount: (n: number) => `${n} ${n === 1 ? 'stop' : 'stops'}`,
     noStops: 'No stops. Add stations below.',
     addStop: 'Add stop',
     noStations: 'Build stations first.',
@@ -2693,7 +2696,8 @@ const EN = {
     closeHint: (key: string | null) =>
       key && key !== 'Esc' ? `Close · Esc or ${key}` : 'Close · Esc',
     hotkey: (key: string) => `Hotkey: ${key}`,
-    pausedHint: 'The clock stands still while a menu is open.',
+    pausedHint:
+      'The clock stands still while a screen or menu is open, and goes on when you close it.',
     clear: 'Clear',
   },
   editor: {
@@ -2887,7 +2891,7 @@ const EN = {
       maintenance: 'Maintenance',
     } as Record<string, string>,
     modeHint: {
-      schedule: 'Static: follows the stop list below exactly.',
+      schedule: 'Follows the stop list below exactly.',
       transport: 'Dynamic: passengers between Stations.',
       contract: 'Dynamic: carries accepted contracts from origin to destination.',
       freight:

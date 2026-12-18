@@ -10,7 +10,9 @@ function grouped(v: number) {
  * can import it.
  */
 export function fmtMoney(v: number) {
-  return STR.format.money(grouped(v));
+  const r = Math.round(v) || 0;
+  // a debt reads `-$123,456`: the sign leads the whole amount, not the number inside it
+  return r < 0 ? `-${STR.format.money(grouped(-r))}` : STR.format.money(grouped(r));
 }
 export function fmtInt(v: number) {
   return grouped(v);

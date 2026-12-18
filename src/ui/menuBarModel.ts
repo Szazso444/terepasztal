@@ -6,6 +6,7 @@ import type { Gauge } from '../data/content';
 import type { Fleet } from '../sim/fleet';
 import type { Station } from '../sim/stations';
 import type { StoreRegistry } from '../sim/stores';
+import { debugAccess } from '../debugAccess';
 import { STR } from '../strings';
 import { trainsHomeAt } from './depotView';
 import type { IconName } from './kit';
@@ -193,8 +194,9 @@ export const MENU_BAR: readonly MenuEntry[] = [
 /** The bar in a mode: an entry left with nothing to open or do has no place in it. */
 export function entriesFor(mode: MenuMode): MenuEntry[] {
   const inMode = (x: { playOnly?: boolean }) => mode === 'play' || !x.playOnly;
+  const allowed = (i: MenuItem) => i.action !== 'cheat' || debugAccess();
   return MENU_BAR.filter(inMode)
-    .map((e) => ({ ...e, items: e.items.filter(inMode) }))
+    .map((e) => ({ ...e, items: e.items.filter((i) => inMode(i) && allowed(i)) }))
     .filter((e) => e.run || e.items.length);
 }
 

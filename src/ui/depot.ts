@@ -1052,7 +1052,7 @@ export class DepotScreen implements Screen {
         ...rows,
       ),
       well(
-        { title: STR.depot.route, right: `${stops.length} ${STR.depot.stops.toLowerCase()}` },
+        { title: STR.depot.route, right: STR.depot.stopCount(stops.length) },
         labelValue(STR.train.routing, STR.train.mode[t.mode] ?? t.mode),
         note(STR.train.modeHint[t.mode] ?? ''),
         note(STR.depot.scheduleHint),
