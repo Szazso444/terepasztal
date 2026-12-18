@@ -315,7 +315,9 @@ describe('what reads a vehicle length', () => {
     for (const f of readdirSync(dir, { recursive: true }) as string[]) {
       const path = f.split('\\').join('/');
       if (!path.endsWith('.ts') || path.endsWith('.test.ts') || path.endsWith('.d.ts')) continue;
+      // a Windows checkout has CRLF line ends: the search for a function's closing brace is by \n
       const text = readFileSync(new URL(path, dir), 'utf8')
+        .replace(/\r\n/g, '\n')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/.*$/gm, '');
       out.set(path, text);

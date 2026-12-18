@@ -6345,11 +6345,11 @@ body.title-up #topbar .now-playing:not(.held) {
 }
 
 /*
- * The panels that open at the top left stand where the goal line does. A wide window moves the line
- * to their right, so its tick and next step stay in view; a narrow one has no room beside them, and
- * the line waits behind them.
+ * The panels that open at the top left stand where the goal line does. The line moves to their
+ * right, between them and the column on the right, so its tick and next step stay in view at every
+ * width from 1280 up; it never waits behind a panel.
  */
-@media (min-width: 1700px) {
+@media (min-width: 1280px) {
   #goal-line:has(~ #train-panel.open),
   #goal-line:has(~ #station-panel.open),
   #goal-line:has(~ #town-panel:not([style*='none'])),
@@ -6357,18 +6357,26 @@ body.title-up #topbar .now-playing:not(.held) {
   #goal-line:has(~ #decor-panel:not([style*='none'])),
   #goal-line:has(~ #landmark-panel:not([style*='none'])) {
     left: 420px;
-    max-width: min(560px, calc(100% - 1080px));
+    max-width: min(560px, calc(100% - 760px));
   }
 }
-@media (max-width: 1699px) {
-  #goal-line:has(~ #train-panel.open),
-  #goal-line:has(~ #station-panel.open),
-  #goal-line:has(~ #town-panel:not([style*='none'])),
-  #goal-line:has(~ #building-panel:not([style*='none'])),
-  #goal-line:has(~ #decor-panel:not([style*='none'])),
-  #goal-line:has(~ #landmark-panel:not([style*='none'])) {
-    visibility: hidden;
-  }
+
+/* the hint line has a field wording and an overview wording; the overview banner picks (it stands before the hint) */
+#hint .hint-overview,
+#overview-banner.show ~ #hint .hint-field {
+  display: none;
+}
+#overview-banner.show ~ #hint .hint-overview {
+  display: inline;
+}
+
+/* the station panel's five tabs share 400px: tighter, so no label is cut at the edge */
+#station-panel .k-tab {
+  gap: 4px;
+  padding-left: 2px;
+  padding-right: 2px;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 
 /* ---- the screen of the age that is ready (ageScreen.ts) ---- */

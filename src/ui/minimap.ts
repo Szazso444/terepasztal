@@ -1,4 +1,4 @@
-import { HALF_W, HALF_H, tileToWorld } from '../engine/iso';
+import { HALF_W, HALF_H, tileToWorld, worldToTile } from '../engine/iso';
 import type { Camera } from '../engine/camera';
 import { Terrain, type GameMap } from '../world/tiles';
 import type { RegionState } from '../world/regions';
@@ -64,7 +64,12 @@ export class Minimap {
       const r = this.canvas.getBoundingClientRect();
       const mx = ((e.clientX - r.left) / r.width) * W;
       const my = ((e.clientY - r.top) / r.height) * H;
-      onNavigate((mx - this.ox) / this.sx, (my - this.oy) / this.sy);
+      const wx = (mx - this.ox) / this.sx;
+      const wy = (my - this.oy) / this.sy;
+      // outside the playable diamond the map has nothing to show: a click there does nothing
+      const t = worldToTile(wx, wy);
+      if (t.x < -0.5 || t.y < -0.5 || t.x > this.map.w - 0.5 || t.y > this.map.h - 0.5) return;
+      onNavigate(wx, wy);
     };
     this.canvas.addEventListener('mousedown', (e) => {
       nav(e);

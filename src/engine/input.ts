@@ -59,6 +59,8 @@ export class Input {
   readonly buttons = new Set<number>();
   /** buttons that went down this frame (on the canvas) */
   readonly buttonPressed = new Set<number>();
+  /** where the pointer was when the latest button went down this frame; null when none did */
+  pressAt: { x: number; y: number } | null = null;
   /** buttons released this frame (anywhere) */
   readonly buttonReleased = new Set<number>();
   wheelDelta = 0;
@@ -108,6 +110,7 @@ export class Input {
     el.addEventListener('mousedown', (e) => {
       this.buttons.add(e.button);
       this.buttonPressed.add(e.button);
+      this.pressAt = { x: this.mouseX, y: this.mouseY };
       this.lastX = this.mouseX;
       this.lastY = this.mouseY;
       if (e.button === 1) e.preventDefault();
@@ -147,6 +150,7 @@ export class Input {
   endFrame() {
     this.pressed.clear();
     this.buttonPressed.clear();
+    this.pressAt = null;
     this.buttonReleased.clear();
     this.wheelDelta = 0;
     this.clicks.length = 0;

@@ -1,14 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   DONE_NOTE_MS,
+  GOAL_MIN_TRACK,
   GOAL_STEPS,
+  depotNetwork,
   goalView,
+  trackBeyondGates,
   offersSale,
   stepsDone,
   type GoalState,
   type GoalWords,
 } from './goalLine';
 import { STR } from '../strings';
+import { TrackGraph } from '../world/track';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
@@ -136,5 +140,43 @@ describe('the first-sale toast', () => {
     expect(offersSale({ ...base, earned: 1 })).toBe(false);
     expect(offersSale({ ...base, price: 0 })).toBe(false);
     expect(offersSale({ ...base, playing: false })).toBe(false);
+  });
+});
+
+describe('the track step proves track joined to a depot, not any track', () => {
+  const gate = { x: 5, y: 5 };
+  const gates = new Set([5 * 20 + 5]);
+  /** a 20 x 20 graph with the depot's gate rail and the given straights along the row */
+  const graphWith = (xs: number[], row = 5) => {
+    const g = new TrackGraph(20, 20);
+    g.place(gate.x, gate.y, 'straight', 1, 'narrow');
+    for (const x of xs) g.place(x, row, 'straight', 1, 'narrow');
+    return g;
+  };
+  const laid = (g: TrackGraph) => trackBeyondGates(depotNetwork(g, [gate]), gates);
+
+  it('a piece alone on open ground never ticks the step, near or far', () => {
+    expect(laid(graphWith([]))).toBe(false);
+    expect(laid(graphWith([10]))).toBe(false);
+    expect(laid(graphWith([7]))).toBe(false); // one tile gap
+    expect(laid(graphWith([10, 15]))).toBe(false);
+    // a stretch long enough, but beside the depot's rails and not joined to them
+    expect(laid(graphWith([10, 11, 12, 13], 9))).toBe(false);
+  });
+
+  it('a stretch joined to the gate and long enough ticks it', () => {
+    expect(laid(graphWith([6, 7, 8]))).toBe(true);
+    expect(laid(graphWith([6, 7, 8, 9, 10]))).toBe(true);
+  });
+
+  it('a stretch too short to hold a station beside it does not', () => {
+    expect(laid(graphWith([6]))).toBe(false);
+    expect(laid(graphWith([6, 7]))).toBe(GOAL_MIN_TRACK <= 2);
+  });
+
+  it('with no depot rails there is no network', () => {
+    const g = new TrackGraph(20, 20);
+    g.place(7, 5, 'straight', 1, 'narrow');
+    expect(depotNetwork(g, [gate]).size).toBe(0);
   });
 });

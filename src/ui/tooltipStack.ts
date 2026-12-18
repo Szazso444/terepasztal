@@ -193,6 +193,10 @@ export class TooltipStack<C> {
   get open(): boolean {
     return this.tips.length > 0;
   }
+  /** Any tooltip is pinned: the pointer entered it and it locked, so it stays until closed. */
+  get pinned(): boolean {
+    return this.tips.some((t) => t.locked);
+  }
   isLocked(level: number): boolean {
     return this.tips[level]?.locked ?? false;
   }

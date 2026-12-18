@@ -160,6 +160,14 @@ const EN = {
     trainAt: (train: string, station: string) => `${train} is at the platform of ${station}.`,
     contractNoTrain: (contract: string) => `No train can take up ${contract} again.`,
     short: (store: string, what: string) => `${store} is short of ${what}.`,
+    /** the toast of a piece taken off by hand: what, what came back (empty: nothing), where to */
+    removed: (what: string, refund: string, store: string | null) =>
+      `${what}. ${
+        refund
+          ? `Refund ${refund}${store ? ` to ${store}` : ''}.`
+          : 'No refund: the share is under one unit.'
+      } Ctrl+Z brings it back.`,
+    removedThing: 'Removed a piece',
   },
   ages: {
     title: 'Ages',
@@ -448,6 +456,8 @@ const EN = {
       'Guards the track ahead until the next same-direction signal. Select to highlight the block.',
     governs: (dir: string) => `Governs trains travelling ${dir}`,
     governsTravel: (dir: string) => `Governs travel ${dir}`,
+    /** the hint line over the signal's ghost: the arrow on the track is the way it governs */
+    turnArrow: 'R turns the arrow',
     rotate: 'Rotate direction',
     gone: 'That signal is no longer there',
     guideButton: 'Semaphore guide',
@@ -466,7 +476,11 @@ const EN = {
       'On a two-way single line, put signals on both approaches to a passing loop, facing into the shared line. Keep the loop long enough for the entire train. The Token level above allows one train per shared plain section, but while Token is chosen trains ignore the signals, so use one or the other. Signals regulate entry; they cannot create a missing siding.',
   },
   hints: {
-    camera: 'WASD / arrows / middle-drag: pan   wheel: zoom   M: overview   `: debug',
+    camera: 'WASD / arrows / middle-drag: pan   wheel / PgUp PgDn: zoom   M: overview',
+    /** the line under the overview, in place of the field's camera keys */
+    overview: 'Click a chunk: buy it   M / wheel in: back to the field   Esc: menu',
+    /** only a development build shows this one: the debug panel is not for players */
+    debugKey: '`: debug',
     /** the line under it: the three keys a first game needs, as the player has bound them */
     firstKeys: (depot: string, market: string, pause: string) =>
       `${depot}: depot   ${market}: market   ${pause}: pause`,
@@ -779,11 +793,13 @@ const EN = {
     refund: (v: string) => `Refund ${v}`,
     free: 'free',
     rotate: 'R: rotate',
+    /** a curve, switch or crossing was laid with no track beside it */
+    pieceAlone: 'Laid, but it touches no track yet: join it to a line with a straight piece',
     dragHint: 'drag to lay a line, or click two tiles for a route',
     /** the Bridge tool over a free tile, and over a bridge it can raise */
     bridgeDragHint: 'drag to lay a bridge with its rail',
-    raiseHint: (cost: string) => `Click: raise this bridge one height · ${cost}`,
-    raiseFree: 'Click: raise this bridge one height',
+    raiseHint: (cost: string) => `Shift+click: raise this bridge one height · ${cost}`,
+    raiseFree: 'Shift+click: raise this bridge one height',
     lowerHint: 'Right-click: lower it one height',
     /** a dragged run's straights, its crossings and curves told apart */
     runPieces: (n: number, kind: string) => `${n} x ${kind}`,
@@ -815,7 +831,8 @@ const EN = {
     /** the categories of the build bar */
     track: 'Track',
     buildings: 'Buildings',
-    tools: 'Tools',
+    /** the third category also holds the track and ground tools; it is named for what a player looks for in it */
+    tools: 'Signals',
     works: 'Works',
     /** the types of Buildings */
     stations: 'Stations',
@@ -1065,7 +1082,7 @@ const EN = {
     recipeLine: '{input} → {output}',
     recipeAlt: '{input} (or {alt}) → {output}',
     bridgeHint:
-      'Connected straight rails form a continuous span. The weakest platform sets the route limit; upgrade every platform for a heavier train. With the Bridge tool, click a bridge to raise it.',
+      'Connected straight rails form a continuous span. The weakest platform sets the route limit; upgrade every platform for a heavier train. With the Bridge tool, Shift+click a bridge to raise it.',
   },
   upgrade: {
     /**
@@ -1679,6 +1696,11 @@ const EN = {
     trainCount: (n: number) => `${n} train${n === 1 ? '' : 's'}`,
     gateOpen: 'Gate free',
     gateShut: 'Cannot roll out',
+    /** a train that has just rolled out still stands on the gate */
+    gateBusyNow: 'Gate in use',
+    /** under the route choice of a first train */
+    firstTrainTip: 'For a first train, Freight is the easy start: it finds the goods itself.',
+    useFreight: 'Use Freight',
     stripHint: 'A click takes it off · drag or ← → moves it',
     rollOut: 'Roll-out',
     gateAt: (d: string, x: number, y: number, first: string) =>
@@ -1765,6 +1787,8 @@ const EN = {
     },
     next: 'next',
     moveUp: 'Move up',
+    moveDown: 'Move down',
+    lastStop: 'Already the last stop',
     firstStop: 'Already the first stop',
     removeStop: 'Remove the stop',
     add: 'Add',
@@ -2170,6 +2194,11 @@ const EN = {
           { keys: ['W A S D'], text: 'Pan the map; the arrow keys too' },
           { keys: ['Middle-drag'], text: 'Pan the map' },
           { keys: ['Wheel'], text: 'Zoom in and out' },
+          { keys: ['PageUp', 'PageDown'], text: 'Zoom in and out, about the middle of the view' },
+          {
+            keys: ['Screen edge'],
+            text: 'Rest the pointer at an edge to pan (Settings turns it off)',
+          },
           { keys: ['M'], text: 'Overview map, and back' },
           { keys: ['R', 'Enter'], text: 'Overview: record stops for the picked train, finish' },
         ],
@@ -2215,6 +2244,22 @@ const EN = {
         rows: [
           { keys: ['Ctrl+Z'], text: 'Undo the last step' },
           { keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], text: 'Redo it' },
+        ],
+      },
+      {
+        title: 'Mouse',
+        rows: [
+          {
+            keys: ['Left-click'],
+            text: 'Place the piece in hand, or pick a station, train or works',
+          },
+          { keys: ['Left-drag'], text: 'Lay track along the drag; let go to build it' },
+          {
+            keys: ['Right-click'],
+            text: 'Cancel the tool; over a piece with a tool in hand it removes it (Ctrl+Z brings it back)',
+          },
+          { keys: ['Minimap click'], text: 'Move the camera there' },
+          { keys: ['[', ']'], text: 'Drill: dig one floor shallower, one deeper' },
         ],
       },
     ],
@@ -2343,6 +2388,8 @@ const EN = {
   /** The Saved games screen: one place to save under a name and to load. */
   savedGames: {
     title: 'Saved games',
+    /** the empty named list, on the screen that has its own Save tab */
+    noSaves: 'No named saves yet. Open the Save tab above and give one a name.',
     save: 'Save',
     load: 'Load',
     saveOff: 'No game is being played yet: Continue or start a new game, then save.',

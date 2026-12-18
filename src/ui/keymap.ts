@@ -35,13 +35,17 @@ export interface KeyHost {
   readonly recording: boolean;
   /** a train is picked in the overview */
   readonly overviewTrain: boolean;
-  /** a tooltip is open: Escape closes the stack and does nothing else */
+  /** a tooltip is pinned (locked by the pointer): Escape closes the stack and does nothing else */
   readonly tooltipsOpen: boolean;
+  /** tooltips are open and none is pinned: they follow the pointer, and Escape closes them along with whatever it does */
+  readonly hoverTooltipsOpen: boolean;
   /** a menu of the top bar is open: Escape closes it and does nothing else */
   readonly barMenuOpen: boolean;
   toggleDebug(): void;
-  /** close every tooltip */
+  /** close every tooltip, and spend the Escape that did it */
   closeTooltips(): void;
+  /** close the tooltips that only hover; the Escape stays for its real action */
+  closeHoverTooltips(): void;
   /** close the open menu of the top bar */
   closeBarMenu(): void;
   closeScreen(): void;
@@ -142,7 +146,7 @@ const SPEED_STEP_KEYS = [...SPEED_STEP.keys()];
 
 /**
  * Each action returns true when the rest of the frame's input is left alone: Escape opened or
- * closed something. In every context Escape closes an open tooltip stack first, and then nothing
+ * closed something. In every context Escape closes a pinned tooltip stack first, and then nothing
  * else; after that, in the same way, an open menu of the top bar.
  */
 const ACTIONS: Record<KeyAction, (h: KeyHost, b: KeyBinding) => boolean> = {
@@ -363,6 +367,9 @@ export function keyContext(h: Pick<KeyHost, 'menuOpen' | 'viewTarget'>): KeyCont
 export function handlePlayKeys(input: KeyInput, host: KeyHost): boolean {
   const context = keyContext(host);
   const shift = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
+  // a tooltip that only hovers is no reason to swallow Escape: it goes, and Escape still acts
+  if (host.hoverTooltipsOpen && !host.tooltipsOpen && input.wasPressed('Escape'))
+    host.closeHoverTooltips();
   for (const b of KEYMAP) {
     if (b.context !== context || !input.wasPressed(b.code)) continue;
     if (b.shift !== undefined && b.shift !== shift) continue;

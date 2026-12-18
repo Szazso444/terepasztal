@@ -131,6 +131,13 @@ export const HU: Strings = {
     trainAt: (train: string, station: string) => `${train} a peronon áll: ${station}.`,
     contractNoTrain: (contract: string) => `Egyik vonat sem tudja újra vállalni: ${contract}.`,
     short: (store: string, what: string) => `${store}: hiányzik ${what}.`,
+    removed: (what: string, refund: string, store: string | null) =>
+      `${what}. ${
+        refund
+          ? `Visszatérítés: ${refund}${store ? ` ide: ${store}` : ''}.`
+          : 'Nincs visszatérítés: a hányad egy egység alatt van.'
+      } Ctrl+Z visszahozza.`,
+    removedThing: 'Egy elem eltávolítva',
   },
   ages: {
     title: 'Korszakok',
@@ -355,6 +362,7 @@ export const HU: Strings = {
     governs: (dir: string) =>
       `${dir[0].toUpperCase()}${dir.slice(1)} felé haladó vonatokat irányít`,
     governsTravel: (dir: string) => `Irány: ${dir} felé`,
+    turnArrow: 'R: a nyíl forgatása',
     rotate: 'Irány forgatása',
     gone: 'Az a jelző már nincs ott',
     guideButton: 'Szemafor-útmutató',
@@ -373,8 +381,9 @@ export const HU: Strings = {
       'Kétirányú egyvágányú vonalon a kitérő mindkét végére tegyél jelzőt, a közös vonal felé nézve. A kitérő legyen elég hosszú az egész vonatnak. A fenti Token szint közös szakaszonként egy vonatot enged, de ezen a szinten a vonatok nem figyelik a jelzőket, ezért vagy az egyiket, vagy a másikat használd. A jelzők a behaladást szabályozzák; hiányzó kitérőt nem pótolnak.',
   },
   hints: {
-    camera:
-      'WASD / nyilak / középső húzás: mozgatás   görgő: nagyítás   M: áttekintő   `: hibakereső',
+    camera: 'WASD / nyilak / középső húzás: mozgatás   görgő / PgUp PgDn: nagyítás   M: áttekintő',
+    overview: 'Kattints egy területre: megveszed   M / görgetés befelé: vissza a térre   Esc: menü',
+    debugKey: '`: hibakereső',
     firstKeys: (depot: string, market: string, pause: string) =>
       `${depot}: pályaudvar   ${market}: piac   ${pause}: szünet`,
   },
@@ -587,10 +596,11 @@ export const HU: Strings = {
     refund: (v: string) => `Visszatérítés: ${v}`,
     free: 'ingyenes',
     rotate: 'R: forgatás',
+    pieceAlone: 'Lerakva, de még nem érint sínt: egy egyenes darabbal kapcsold vonalhoz',
     dragHint: 'húzd a vonal lefektetéséhez, vagy kattints két csempére az útvonalhoz',
     bridgeDragHint: 'húzd a híd sínnel együtt lefektetéséhez',
-    raiseHint: (cost: string) => `Kattints: a híd egy szinttel feljebb · ${cost}`,
-    raiseFree: 'Kattints: a híd egy szinttel feljebb',
+    raiseHint: (cost: string) => `Shift+kattintás: a híd egy szinttel feljebb · ${cost}`,
+    raiseFree: 'Shift+kattintás: a híd egy szinttel feljebb',
     lowerHint: 'Jobb klikk: egy szinttel lejjebb',
     runPieces: (n: number, kind: string) => `${n} x ${kind}`,
     runCurves: (n: number) => `+${n} ív`,
@@ -616,7 +626,7 @@ export const HU: Strings = {
   toolbar: {
     track: 'Sín',
     buildings: 'Épületek',
-    tools: 'Eszközök',
+    tools: 'Jelzők',
     works: 'Művek',
     stations: 'Állomások',
     town: 'Város',
@@ -834,7 +844,7 @@ export const HU: Strings = {
     recipeLine: '{input} → {output}',
     recipeAlt: '{input} (vagy {alt}) → {output}',
     bridgeHint:
-      'Az összefüggő egyenes sínek folytonos hidat alkotnak. A leggyengébb hídpálya szabja meg az útvonal határát; nehezebb vonathoz minden hídpályát fejlessz. A híd eszközzel a hídra kattintva megemeled.',
+      'Az összefüggő egyenes sínek folytonos hidat alkotnak. A leggyengébb hídpálya szabja meg az útvonal határát; nehezebb vonathoz minden hídpályát fejlessz. A híd eszközzel a hídra Shift+kattintva megemeled.',
   },
   upgrade: {
     button: (level: number, cost: string, hours: number) =>
@@ -1416,6 +1426,9 @@ export const HU: Strings = {
     trainCount: (n: number) => `${n} vonat`,
     gateOpen: 'Kapu szabad',
     gateShut: 'Nem indulhat',
+    gateBusyNow: 'A kapu foglalt',
+    firstTrainTip: 'Első vonatnak a Teherszállítás a könnyű indulás: maga találja meg az árut.',
+    useFreight: 'Teherszállítás',
     stripHint: 'Kattintás: leveszi · húzás vagy ← →: arrébb viszi',
     rollOut: 'Kigördülés',
     gateAt: (d: string, x: number, y: number, first: string) =>
@@ -1503,6 +1516,8 @@ export const HU: Strings = {
     },
     next: 'következő',
     moveUp: 'Feljebb',
+    moveDown: 'Lejjebb',
+    lastStop: 'Már az utolsó megálló',
     firstStop: 'Már az első megálló',
     removeStop: 'Megálló törlése',
     add: 'Hozzáad',
@@ -1888,6 +1903,11 @@ export const HU: Strings = {
           { keys: ['W A S D'], text: 'A térkép mozgatása; a nyilak is' },
           { keys: ['Középső húzás'], text: 'A térkép mozgatása' },
           { keys: ['Görgő'], text: 'Nagyítás és kicsinyítés' },
+          { keys: ['PageUp', 'PageDown'], text: 'Nagyítás és kicsinyítés, a nézet közepe körül' },
+          {
+            keys: ['Képernyő széle'],
+            text: 'A mutatót a szélen tartva a térkép mozog (a Beállítások kikapcsolják)',
+          },
           { keys: ['M'], text: 'Áttekintő térkép, és vissza' },
           {
             keys: ['R', 'Enter'],
@@ -1939,6 +1959,22 @@ export const HU: Strings = {
         rows: [
           { keys: ['Ctrl+Z'], text: 'Az utolsó lépés visszavonása' },
           { keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], text: 'Újra végrehajtja' },
+        ],
+      },
+      {
+        title: 'Egér',
+        rows: [
+          {
+            keys: ['Bal klikk'],
+            text: 'A kézben tartott elem lerakása, vagy állomás, vonat, épület kijelölése',
+          },
+          { keys: ['Bal húzás'], text: 'Sín lerakása a húzás mentén; elengedéskor megépül' },
+          {
+            keys: ['Jobb klikk'],
+            text: 'Az eszköz eldobása; eszközzel a kézben egy elem fölött eltávolítja (Ctrl+Z visszahozza)',
+          },
+          { keys: ['Minitérkép-klikk'], text: 'A kamera odaugrik' },
+          { keys: ['[', ']'], text: 'Fúró: egy szinttel sekélyebb, egy szinttel mélyebb' },
         ],
       },
     ],
@@ -2043,6 +2079,7 @@ export const HU: Strings = {
   },
   savedGames: {
     title: 'Mentett játékok',
+    noSaves: 'Még nincs elnevezett mentés. A fenti Mentés fülön adj nevet egynek.',
     save: 'Mentés',
     load: 'Betöltés',
     saveOff: 'Még nem folyik játék: folytasd vagy kezdj újat, utána menthetsz.',
