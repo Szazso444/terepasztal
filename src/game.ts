@@ -116,6 +116,7 @@ import { SEMAPHORE_STEPS, semaphoreFrame } from './art/structures';
 import { Dir, DIRS, DIR_DX, DIR_DY, depthKey as depthKeyFor } from './engine/iso';
 import { audio, sfx, silently } from './engine/audio';
 import { heardVolumes } from './engine/audioGroups';
+import type { VoiceView } from './engine/trainVoices';
 import {
   SAVE_VERSION,
   buildSave,
@@ -323,6 +324,16 @@ export class Game implements UiHost {
   /** train under the cursor in the field view, and the one picked with a click */
   private fieldHover: Train | null = null;
   private fieldSelected: Train | null = null;
+  /** the camera as the sound reads it: size, zoom, and where a tile lands on the screen */
+  private readonly audioView: VoiceView = {
+    w: 1,
+    h: 1,
+    zoom: 1,
+    project: (tx, ty) => {
+      const p = tileToWorld(tx, ty);
+      return this.camera.worldToScreen(p.x, p.y);
+    },
+  };
   /** the train the camera stays on */
   readonly follow = new FollowCamera();
   /** the seconds each stuck train has stood, as the last look at the notices found them */
@@ -1367,9 +1378,16 @@ export class Game implements UiHost {
       this.world.setLandmarks(this.landmarks.items);
       this.onLandmarkEvent?.(e);
     };
-    this.economy.onMessage = (m, k) => this.toasts.push(m, k);
+    this.economy.onMessage = (m, k) => {
+      this.toasts.push(m, k);
+      // a purchase the money would not cover: a soft double ping, never an alarm
+      if (k === 'warn' && m === STR.build.funds) sfx('ui.lowfunds');
+    };
     this.economy.onAgeUp = (t) => this.onAgeUp(t);
-    this.economy.onBankrupt = () => this.ui.showBankrupt();
+    this.economy.onBankrupt = () => {
+      sfx('game.bankrupt');
+      this.ui.showBankrupt();
+    };
     this.inventory.seedStarter(0);
     this.fleet = new Fleet(this.track, this.builder, this.map, this.inventory, this.economy);
     this.fleet.powered = (x, y) => this.catenary.isLive(x, y);
@@ -2532,7 +2550,7 @@ export class Game implements UiHost {
     if (!this.economy.spend(price)) return false;
     this.regions.own(i);
     this.refreshLandmarks();
-    sfx('tier.up');
+    sfx('land.buy');
     const facts = {
       edge:
         this.spec.kind === 'generated' &&
@@ -3081,6 +3099,22 @@ export class Game implements UiHost {
     this.frameErrors.add(message);
     this.toasts.push(STR.debug.frameError(message), 'warn');
   }
+  /** The sound reads the camera and the trains: where each is on screen, and whether time runs. */
+  private updateTrainSound(dt: number) {
+    const v = this.audioView;
+    v.w = this.camera.viewW;
+    v.h = this.camera.viewH;
+    v.zoom = this.camera.zoom;
+    // the plan view hears nothing of the trains on the ground
+    audio.setView(this.viewTarget === 0 ? v : null);
+    audio.focusTrain = this.fieldSelected?.id ?? this.follow.trainId ?? null;
+    audio.updateTrains(
+      dt,
+      this.mode === 'play' ? this.fleet.trains : [],
+      this.clock.speed,
+      this.paused || this.menuOpen || this.clock.speed <= 0,
+    );
+  }
   private render(alpha: number, dt: number) {
     try {
       this.drawFrame(alpha, dt);
@@ -3158,6 +3192,7 @@ export class Game implements UiHost {
     this.world.setWindowNight(night);
     this.trainRenderer.setWindowNight(night);
     audio.updateAmbience(rainI, night);
+    this.updateTrainSound(dt);
     this.aspectTimer += dt;
     if (this.aspectTimer > 0.1) {
       this.aspectTimer = 0;

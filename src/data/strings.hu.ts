@@ -1769,8 +1769,9 @@ export const HU: Strings = {
       environment: { label: 'Környezet', covers: 'Madarak és tücskök' },
       ui: { label: 'Kezelőfelület', covers: 'Gombok és képernyők' },
       building: { label: 'Építés', covers: 'Lerakás és bontás' },
-      trains: { label: 'Vonatok', covers: 'Indulás, füttyszó, érkezés' },
-      events: { label: 'Események', covers: 'Szerződések, korok, fejlesztések, gyártás' },
+      trains: { label: 'Vonatok', covers: 'Kerekek, motorok, füttyszó, érkezés' },
+      money: { label: 'Pénz', covers: 'Szállítások, kifizetések, szerződések' },
+      events: { label: 'Események', covers: 'Korok, fejlesztések, földvásárlás, gyártás' },
     },
     audioNote:
       'A játékot a Pastoral Pulse nyitja, utána mind a nyolc szám véletlen sorrendben szól, körönként. A kikapcsolt sor megtartja a szintjét.',

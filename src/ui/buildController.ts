@@ -1,4 +1,5 @@
 import type { ReclassDir } from '../world/reclass';
+import { sfx } from '../engine/audio';
 import { ReclassStroke } from './reclassStroke';
 import { layRun, planRun, type RunPlan, type RunStep } from './autoCrossing';
 import {
@@ -251,6 +252,8 @@ export class BuildController {
     // the same shape in another type (Q / E) keeps its turn
     const sameShape =
       this.tool.kind === 'track' && t.kind === 'track' && this.tool.item.kind === t.item.kind;
+    // a tool picked up (by card or hotkey) ticks; putting one down is silent, and so is the same again
+    if (t.kind !== 'none' && (!sameShape || this.tool !== t)) sfx('ui.tool');
     this.tool = t;
     if (!sameShape) this.rot = 0;
     this.stroke.stop();

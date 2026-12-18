@@ -1110,10 +1110,11 @@ describe('the Audio screen', () => {
       G.ui.label,
       G.building.label,
       G.trains.label,
+      G.money.label,
       G.events.label,
     ]);
     const depths = rows.map((r) => /au-depth(\d)/.exec(r.className)?.[1]);
-    expect(depths).toEqual(['0', '1', '1', '2', '2', '2', '2', '2', '2']);
+    expect(depths).toEqual(['0', '1', '1', '2', '2', '2', '2', '2', '2', '2']);
     for (const r of rows) {
       expect(r.all.filter((e) => e.tagName === 'INPUT')).toHaveLength(1);
       expect(r.find('k-sw')).toBeDefined();

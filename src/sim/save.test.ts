@@ -2942,6 +2942,7 @@ describe('the volumes of a settings file', () => {
       ui: 1,
       building: 1,
       trains: 1,
+      money: 1,
       events: 1,
     });
     expect(m.ambient).toBeUndefined();

@@ -37,6 +37,14 @@ function fakeContext() {
     frequency: param(),
     Q: param(),
     pan: param(),
+    detune: param(),
+    playbackRate: param(),
+    threshold: param(),
+    knee: param(),
+    ratio: param(),
+    attack: param(),
+    release: param(),
+    reduction: 0,
     type: '',
     buffer: null,
     loop: false,
@@ -61,7 +69,10 @@ function fakeContext() {
     createBufferSource: node,
     createOscillator: node,
     createStereoPanner: node,
+    createDynamicsCompressor: node,
+    createConvolver: node,
     createBuffer: (_channels: number, length: number) => ({
+      length,
       getChannelData: () => new Float32Array(length),
     }),
   };
@@ -551,6 +562,7 @@ describe('audio in a browser', () => {
       // the gesture unlocked the effects all the same
       const voices = vi.spyOn(ctx, 'createOscillator');
       sfx('ui.click');
+      await Promise.resolve();
       expect(voices).toHaveBeenCalled();
       expect(music()).toHaveLength(0);
     });
@@ -950,6 +962,7 @@ describe('audio in a browser', () => {
       bus.togglePause();
       const voices = vi.spyOn(ctx, 'createOscillator');
       sfx('ui.click');
+      await Promise.resolve();
       expect(voices).toHaveBeenCalled();
     });
 
@@ -1194,9 +1207,10 @@ describe('audio in a browser', () => {
       bus.sfx = 0.5;
       bus.groups.trains = 0.5;
       bus.play('train.whistle');
-      expect(play).toHaveBeenLastCalledWith('train.whistle', 0.125);
+      expect(play).toHaveBeenLastCalledWith('train.whistle', 0.125, {}, undefined);
       bus.play('ui.click');
-      expect(play).toHaveBeenLastCalledWith('ui.click', 0.25);
+      await Promise.resolve(); // a click waits for the end of its handler
+      expect(play).toHaveBeenLastCalledWith('ui.click', 0.25, {}, undefined);
     });
 
     it('plays nothing of a group at 0, and the other groups as ever', async () => {
