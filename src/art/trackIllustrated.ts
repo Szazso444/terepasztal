@@ -383,9 +383,9 @@ const offset = (p: Vec2, n: Vec2, d: number) => ({ x: p.x + n.x * d, y: p.y + n.
  * head raised a little. `width` indexes the line's `widths` and `railColors`, `dy` is in world px.
  */
 const RAIL_LINES: { width: 0 | 1 | 2; dy: number }[] = [
-  { width: 0, dy: 0.35 },
+  { width: 0, dy: 0.75 },
   { width: 1, dy: 0 },
-  { width: 2, dy: -0.3 },
+  { width: 2, dy: -0.5 },
 ];
 
 /**
