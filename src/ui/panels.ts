@@ -1,3 +1,4 @@
+import { debugAccess } from '../debugAccess';
 import { el, fmtMoney } from './dom';
 import { LANGUAGE, STR, type Language } from '../strings';
 import { audio, sfx } from '../engine/audio';
@@ -238,6 +239,10 @@ export interface UiHost {
   // ------------------------------------------------------------ the running game
   /** stop the clock while a menu is up, remembering its speed */
   pauseGame(): void;
+  /** a menu takes the clock over from an open screen, or stops it: the screen no longer holds it */
+  pauseForMenu(): void;
+  /** a screen over the game opens or its last one closes: the clock stops and comes back with it */
+  holdForScreen(open: boolean): void;
   /** the clock runs again at the speed it had */
   resumeGame(): void;
   /** apply the settings (audio, weather, signalling) and store them */
@@ -386,11 +391,11 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     d.screens.root.classList.add('peek');
   };
   d.screens.menuUnder = () => menuOpen();
-  d.screens.pausedUnder = () =>
-    host.mode === 'play' &&
-    (pauseMenu.visible || bankruptScreen.visible || (mainMenu.visible && titleOverGame));
+  // one rule: every screen over a game in play holds the clock, and each says so the same way
+  d.screens.pausedUnder = () => host.mode === 'play';
   d.screens.onChange = (sc) => {
     hud.menuBar.close();
+    host.holdForScreen(!!sc);
     pauseMenu.setCovered(!!sc);
     bankruptScreen.setCovered(!!sc);
     mainMenu.setCovered(!!sc);
@@ -623,7 +628,11 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     toggleDepth: () => host.toggleDepth(),
     regenerate: () => host.regenerate(debug.seedValue),
   });
-  const overviewBanner = el('div', { id: 'overview-banner', text: STR.overview.hint });
+  const overviewBanner = el('div', {
+    id: 'overview-banner',
+    class: 'plain',
+    text: STR.overview.hint,
+  });
   const toolbar = new Toolbar(
     (t: Tool) => d.build.setTool(t),
     () => (host.mode === 'editor' ? 99 : d.economy.tier),
@@ -993,7 +1002,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     // what was done in the game being left is no longer the player's to take back
     d.commands.history.clear();
     titleOverGame = overGame;
-    host.pauseGame();
+    host.pauseForMenu();
     d.screens.close();
     pauseMenu.hide();
     bankruptScreen.hide();
@@ -1007,7 +1016,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
    */
   function showBankrupt() {
     d.commands.history.clear();
-    host.pauseGame();
+    host.pauseForMenu();
     d.screens.close();
     pauseMenu.hide();
     mainMenu.hide();
@@ -1024,7 +1033,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   }
   function openPauseMenu() {
     if (mainMenu.visible || d.economy.bankrupt) return;
-    host.pauseGame();
+    host.pauseForMenu();
     d.screens.close();
     pauseMenu.show({
       testing: !!testingLevel(),
@@ -1379,7 +1388,9 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     get barMenuOpen() {
       return hud.menuBar.isOpen;
     },
-    toggleDebug: () => debug.toggle(),
+    toggleDebug: () => {
+      if (debugAccess()) debug.toggle();
+    },
     closeTooltips: () => {
       // the build controller reads Escape later in the same frame: this one is spent
       if (d.tooltip.stack.escape()) d.build.takeEscape();

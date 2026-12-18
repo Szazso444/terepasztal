@@ -83,8 +83,8 @@ body {
   position: relative;
   width: 100vw;
   height: 100vh;
-  min-width: 1280px;
-  min-height: 720px;
+  min-width: 960px;
+  min-height: 540px;
 }
 #game-canvas {
   position: absolute;
@@ -474,7 +474,7 @@ html[lang='hu'] .panel-name {
 }
 .mb-menu::after {
   content: '▾';
-  font-size: 9px;
+  font-size: 11px;
   opacity: 0.6;
 }
 /* the bar is short of room (Hud.fit): the icon alone, and the tooltip names it */
@@ -801,6 +801,9 @@ html[lang='hu'] .panel-name {
   width: 14px;
   height: 14px;
 }
+.tt-ring.tt-ring-off {
+  display: none;
+}
 .tt-ring circle {
   fill: none;
   stroke-width: 2.4;
@@ -864,8 +867,30 @@ html[lang='hu'] .panel-name {
     0 1px 2px rgba(0, 0, 0, 0.9),
     0 0 8px rgba(0, 0, 0, 0.6);
 }
+/*
+ * The overview's plain wording stands in the hint line at the bottom, so the banner is drawn only
+ * when it says something else (a train picked, a route being recorded), low over the map's edge on
+ * a backdrop of its own, clear of the labels of the rows. The survey map and the advisor are not
+ * drawn over the overview: the first shows the same map twice, the second sat on the labels.
+ */
 #overview-banner.show {
   display: flex;
+  top: auto;
+  bottom: 46px;
+  width: max-content;
+  max-width: calc(100% - 700px);
+  height: auto;
+  padding: 4px 14px;
+  font-size: 14px;
+  background: rgba(26, 37, 29, 0.92);
+  border: 1px solid var(--border-dark);
+}
+#overview-banner.show.plain {
+  display: none;
+}
+#ui-root:has(#overview-banner.show) #minimap,
+#ui-root:has(#overview-banner.show) #advisor {
+  display: none;
 }
 
 /* ---- loading ---- */
@@ -1334,7 +1359,7 @@ html[lang='hu'] .tb-cats .tt-term {
   left: 4px;
   top: 0;
   line-height: 12px;
-  font-size: 10px;
+  font-size: 11px;
   color: #f4ead2;
   text-shadow: 1px 1px 0 #000;
 }
@@ -1366,6 +1391,8 @@ html[lang='hu'] .tb-cats .tt-term {
   transform: translateX(-50%);
   /* centred, so it keeps off the survey map, which stands 456 px from the right, by as much left */
   width: min(380px, calc(100% - 928px));
+  /* but never a sliver: the narrowest window has the survey map small (the compact HUD) */
+  min-width: min(300px, calc(100% - 16px));
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -1390,6 +1417,22 @@ html[lang='hu'] .tb-cats .tt-term {
 }
 .toast.fade {
   opacity: 0;
+}
+/* the count of a message that came again while it was up */
+.toast .toast-count {
+  margin-right: 6px;
+  padding: 0 4px;
+  color: var(--amber);
+  border: 1px solid var(--border-light);
+  font-size: 11px;
+}
+/*
+ * Over an open screen the toasts stand at the top, under its head: the buttons a screen is used
+ * with (Dispatch, Buy, Save) are at its foot, where the toasts of the field stand.
+ */
+body:has(#modal-root[style*='display: flex']) #toasts {
+  top: 70px;
+  bottom: auto !important;
 }
 /* the button of a toast that offers a next step takes the pointer the toast itself does not */
 .toast .toast-act {
@@ -1770,7 +1813,7 @@ body.editor #situation-chips {
 }
 .nt-r.nt-h > b {
   font-weight: 600;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.15;
   color: var(--text-dim);
   text-align: center;
@@ -1902,7 +1945,7 @@ select.text {
   border-radius: 8px;
   background: var(--amber);
   color: var(--stone-dark);
-  font-size: 10px;
+  font-size: 11px;
   font-style: normal;
   font-weight: 700;
   line-height: 14px;
@@ -1957,7 +2000,7 @@ select.text {
   align-items: center;
   gap: 6px;
   padding: 7px 10px 3px;
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--text-dim);
@@ -2024,7 +2067,7 @@ select.text {
   padding: 0 5px;
   border: 1px solid var(--border-light);
   font-family: var(--font-body);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0;
   text-transform: none;
   color: var(--amber);
@@ -2274,7 +2317,7 @@ html[lang='hu'] .btn.tp-tab {
 }
 .tp-line small {
   grid-column: 1 / -1;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-dim);
 }
 /* a town's weekly balance, a row per good: the town panel and a Townhouse's station panel */
@@ -2307,7 +2350,7 @@ html[lang='hu'] .btn.tp-tab {
 .tb-head,
 #station-panel .tb-head {
   color: var(--text-dim);
-  font-size: 10.5px;
+  font-size: 11px;
   white-space: nowrap;
 }
 .tp-goods {
@@ -2485,7 +2528,7 @@ html[lang='hu'] .btn.tp-tab {
   font-variant-numeric: tabular-nums;
 }
 .sp-cargo-head > b {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 400;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -2518,7 +2561,7 @@ html[lang='hu'] .btn.tp-tab {
   position: absolute;
   left: 4px;
   top: 1px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-dim);
 }
 .sp-ladder > .on b {
@@ -2576,11 +2619,11 @@ html[lang='hu'] .btn.tp-tab {
   gap: 2px 8px;
   grid-column: 2 / -1;
   padding-top: 2px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-dim);
 }
 .sp-levels-head b {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 400;
   color: var(--text-dim);
 }
@@ -2604,12 +2647,15 @@ html[lang='hu'] .btn.tp-tab {
   font-variant-numeric: tabular-nums;
 }
 .sp-board small {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-dim);
 }
 /* its title wraps: a track piece's name, type and all, is longer than the head in any language */
 #build-info .panel-name {
-  white-space: normal;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   line-height: 1.2;
 }
 /* the head grows with its wrapped name instead of clipping it, and the type badge drops to its own line */
@@ -2643,7 +2689,7 @@ html[lang='hu'] .btn.tp-tab {
   padding: 0 5px;
   border: 1px solid var(--border-light);
   font-family: var(--font-body);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0;
   text-transform: none;
   color: var(--text-dim);
@@ -2722,7 +2768,7 @@ body.editor #train-panel {
 
 /* ---- tuning ---- */
 .tag {
-  font-size: 9px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 1px;
   color: var(--cyan);
@@ -2788,7 +2834,7 @@ input[type='range'] {
   box-sizing: border-box;
   border: 1px solid var(--border-light);
   border-radius: 50%;
-  font-size: 9px;
+  font-size: 11px;
   line-height: 10px;
   text-align: center;
   color: var(--stone-dark);
@@ -3012,20 +3058,10 @@ input[type='range'] {
   flex-direction: column;
   z-index: 20;
 }
-/* the words on the overview are about 240 px: narrower than their box, they clear the advisor */
-@media (max-width: 1791px) {
-  #overview-banner {
-    width: 360px;
-  }
-}
-/* the alert bar stands in the middle: a narrower window puts the advisor under it, and the words on
-   the overview between the advisor and the Town list */
+/* the alert bar stands in the middle: a narrower window puts the advisor under it */
 @media (max-width: 1639px) {
   #advisor {
     top: 110px;
-  }
-  #overview-banner {
-    left: calc(50% - 184px);
   }
 }
 .badge {
@@ -3267,7 +3303,7 @@ table.market td {
   max-width: 620px;
 }
 .credit-kind {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -3431,7 +3467,7 @@ table.market td {
   background: var(--stone);
   color: var(--text);
   font:
-    600 10.5px/1 var(--font-body),
+    600 11px/1 var(--font-body),
     sans-serif;
   letter-spacing: 0;
   text-transform: none;
@@ -3444,7 +3480,7 @@ table.market td {
   background: color-mix(in srgb, var(--amber) 14%, transparent);
   color: var(--amber);
   font:
-    600 10px/1.5 var(--font-body),
+    600 11px/1.5 var(--font-body),
     sans-serif;
   font-style: normal;
   letter-spacing: 0.08em;
@@ -3611,7 +3647,7 @@ table.market td {
 }
 .k-lab small {
   color: var(--text-dim);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.4;
 }
 .k-ctl {
@@ -4026,7 +4062,7 @@ table.market td {
   box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.45);
   color: var(--text);
   font:
-    10.5px/1.45 var(--font-mono),
+    11px/1.45 var(--font-mono),
     monospace;
 }
 .k-xfer {
@@ -4138,7 +4174,7 @@ table.market td {
   align-self: center;
   padding: 0 5px;
   border: 1px solid var(--border-light);
-  font: 600 10px/15px var(--font-body);
+  font: 600 11px/15px var(--font-body);
   white-space: nowrap;
 }
 .k-card-s {
@@ -4293,7 +4329,7 @@ table.market td {
   background: var(--stone);
   border: 1px solid var(--border-dark);
   color: var(--text);
-  font: 600 10px/15px var(--font-body);
+  font: 600 11px/15px var(--font-body);
   letter-spacing: 0;
   text-align: center;
 }
@@ -4497,7 +4533,7 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
   border: 1px solid var(--border-light);
   color: var(--text);
   font:
-    600 10px/14px var(--font-body),
+    600 11px/14px var(--font-body),
     sans-serif;
   font-style: normal;
   letter-spacing: 0;
@@ -4635,7 +4671,7 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
 .ec-rar {
   display: inline-flex;
   align-items: center;
-  font: 600 10px/1 var(--font-body);
+  font: 600 11px/1 var(--font-body);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -4667,7 +4703,7 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
 .ec-chip {
   padding: 1px 8px;
   border: 1px solid currentColor;
-  font: 600 10px/16px var(--font-body);
+  font: 600 11px/16px var(--font-body);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -4814,7 +4850,7 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
   margin-left: 8px;
   color: var(--amber);
   font:
-    600 10px/1 var(--font-body),
+    600 11px/1 var(--font-body),
     sans-serif;
   font-style: normal;
   letter-spacing: 0.06em;
@@ -4878,7 +4914,7 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
   align-items: center;
   gap: 2px;
   color: var(--text-dim);
-  font-size: 10.5px;
+  font-size: 11px;
   white-space: nowrap;
 }
 .dp-cargo {
@@ -4925,7 +4961,7 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
 .ec-table th {
   padding: 3px 10px;
   color: var(--text-dim);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 400;
   letter-spacing: 0.08em;
   text-align: left;
@@ -5018,7 +5054,7 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
 }
 .ec-qual {
   color: var(--rc);
-  font: 600 10px/17px var(--font-body);
+  font: 600 11px/17px var(--font-body);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -5089,7 +5125,7 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
   padding: 0 6px;
   border: 1px solid var(--border-light);
   color: var(--text-dim);
-  font: 600 9.5px/14px var(--font-body);
+  font: 600 11px/14px var(--font-body);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -5321,7 +5357,7 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
 .k-count {
   flex: none;
   color: var(--text-dim);
-  font-size: 10.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 .k-p.warn {
@@ -5390,7 +5426,7 @@ body.title-up
 .k-tagn {
   margin-left: 8px;
   color: var(--cyan);
-  font-size: 9px;
+  font-size: 11px;
   font-style: normal;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -5428,7 +5464,7 @@ body.title-up
 }
 .k-fk {
   color: var(--text-dim);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -5794,7 +5830,7 @@ body.title-up #topbar .now-playing:not(.held) {
   background: rgba(0, 0, 0, 0.7);
   color: var(--text);
   font:
-    600 9px/11px var(--font-body),
+    600 11px/11px var(--font-body),
     sans-serif;
   font-style: normal;
   pointer-events: none;
@@ -5806,7 +5842,7 @@ body.title-up #topbar .now-playing:not(.held) {
   flex: 1 0 auto;
   align-self: center;
   color: var(--text-dim);
-  font-size: 10.5px;
+  font-size: 11px;
   text-align: right;
 }
 .dp-pickt {
@@ -6494,4 +6530,200 @@ body.title-up #topbar .now-playing:not(.held) {
       opacity: 0;
     }
   }
+}
+
+/*
+ * ---- below 1280 x 720 CSS px: the compact HUD ----
+ * A smaller window (a 1024-wide screen, or a 1366 laptop at 125 % zoom, about 1093 x 614) keeps
+ * every control at its real size and gives the map room instead: the survey map and the outliner
+ * shrink, the build dock stops short of them, and the bars shed what is not a control (the track
+ * title, the age bar, the category words, which the tooltips and the key numbers still carry).
+ * Nothing scales, so type and click targets stay as the larger sizes have them.
+ */
+@media (max-width: 1279px), (max-height: 719px) {
+  #minimap {
+    width: 304px;
+    height: 172px;
+  }
+  #minimap canvas {
+    width: 288px;
+    height: 144px;
+  }
+  #build-dock {
+    right: 320px;
+  }
+  #outliner {
+    width: 264px;
+    bottom: 188px;
+  }
+  #hint {
+    max-width: calc(100% - 340px);
+  }
+  /* the card over the map shrinks with the window: a third of its height at most */
+  #build-info {
+    width: 300px;
+    max-height: 34vh;
+  }
+}
+@media (max-width: 1179px) {
+  #topbar .now-playing {
+    width: auto;
+  }
+  #topbar .now-playing .tt-term:last-child,
+  #topbar .era-bar {
+    display: none;
+  }
+}
+@media (max-width: 1149px) {
+  .btn.tb-cat:not(.tb-repair):not(.tb-dem) .tb-cat-name {
+    display: none;
+  }
+  .btn.tb-cat {
+    justify-content: center;
+    gap: 6px;
+  }
+  .tb-cats .tt-term:has(.btn.tb-cat:not(.tb-repair):not(.tb-dem)) {
+    flex: 0 1 64px;
+    min-width: 0;
+  }
+}
+@media (max-width: 1219px) {
+  html[lang='hu'] .btn.tb-cat:not(.tb-repair):not(.tb-dem) .tb-cat-name {
+    display: none;
+  }
+  html[lang='hu'] .tb-cats .tt-term:has(.btn.tb-cat:not(.tb-repair):not(.tb-dem)) {
+    flex: 0 1 64px;
+    min-width: 0;
+  }
+}
+
+/*
+ * ---- click targets: 24 px at least, text 11 px at least ----
+ * Set last, so it holds for every button and field above without each rule keeping its own size.
+ */
+.btn.small,
+.btn.tb-type,
+.btn.tb-qe,
+.btn.ol-scope,
+.k-num > button,
+.k-num.small > button {
+  min-height: 24px;
+}
+.btn.panel-x {
+  width: 24px;
+  height: 24px;
+}
+#topbar .time .btn {
+  min-width: 24px;
+  height: 24px;
+}
+#topbar .lang .btn {
+  min-height: 24px;
+}
+.k-sw,
+.k-sw.sm {
+  width: 42px;
+  height: 24px;
+}
+.k-sw::after,
+.k-sw.sm::after {
+  top: 3px;
+  left: 3px;
+  width: 17px;
+  height: 16px;
+}
+.k-sw.on::after,
+.k-sw.sm.on::after {
+  left: 22px;
+}
+.k-cell {
+  height: 24px;
+}
+.k-num,
+.k-num.small {
+  height: 26px;
+}
+.k-num > button {
+  width: 24px;
+}
+.k-frame input:not([type='checkbox']):not([type='radio']):not([type='range']) {
+  min-height: 24px;
+  box-sizing: border-box;
+}
+
+/*
+ * ---- scroll areas fade at the edge that cuts them ----
+ * A line sliced in half at the foot of a list says nothing about there being more: the edge fades
+ * while there is more past it (the foot at the top of the list, the head once it has scrolled, both
+ * between) and is plain where the list ends. Driven by the box's own scroll position, so it needs
+ * no script; a box that does not scroll never starts the animation and has no fade.
+ */
+@property --fade-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-bot {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes edge-fade {
+  0% {
+    --fade-top: 0px;
+    --fade-bot: 22px;
+  }
+  4% {
+    --fade-top: 22px;
+  }
+  96% {
+    --fade-bot: 22px;
+  }
+  100% {
+    --fade-top: 22px;
+    --fade-bot: 0px;
+  }
+}
+.panel-body,
+.k-page,
+.k-pane-b,
+.k-scroll,
+.sg-scroll,
+.ec-scroll,
+.ec-list,
+.sit-window,
+.dp-stockw,
+.bi-scroll,
+.tp-scroll,
+#menu-pane {
+  animation: edge-fade linear both;
+  animation-timeline: scroll(self block);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bot)),
+    transparent
+  );
+}
+.k-num input {
+  min-width: 26px;
+}
+.k-seg > button,
+.k-seg.small > button {
+  min-height: 24px;
+  box-sizing: border-box;
+}
+.btn.small {
+  min-width: 24px;
+}
+#topbar .time .btn.pause {
+  min-width: 24px;
+}
+.goal-x {
+  min-width: 24px;
+  min-height: 24px;
+}
+.k-frame input[type='range'] {
+  min-height: 24px;
 }

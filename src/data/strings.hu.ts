@@ -1504,6 +1504,8 @@ export const HU: Strings = {
     pickLoco: 'Válassz mozdonyt',
     maxWagons: (n: number) => `Ez a mozdony legfeljebb ${n} kocsit húz`,
     stops: 'Megállók',
+    /** after a number Hungarian counts in the singular */
+    stopCount: (n: number) => `${n} megálló`,
     noStops: 'Nincs megálló. Adj hozzá állomást lent.',
     addStop: 'Megálló hozzáadása',
     noStations: 'Előbb építs állomásokat.',
@@ -2342,7 +2344,7 @@ export const HU: Strings = {
     closeHint: (key: string | null) =>
       key && key !== 'Esc' ? `Bezárás · Esc vagy ${key}` : 'Bezárás · Esc',
     hotkey: (key: string) => `Gyorsbillentyű: ${key}`,
-    pausedHint: 'Amíg egy menü nyitva van, áll az óra.',
+    pausedHint: 'Amíg egy képernyő vagy menü nyitva van, áll az óra, bezárva újra megy.',
     clear: 'Törlés',
   },
   editor: {

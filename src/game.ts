@@ -955,6 +955,29 @@ export class Game implements UiHost {
     this.menuPausedSpeed = this.clock.speedIndex;
     this.clock.setSpeed(0);
   }
+  /** a screen over the game holds the clock until its last one closes (see `holdForScreen`) */
+  private screenHeld = false;
+  /** A menu stops the clock for good: a screen it replaced no longer holds it. */
+  pauseForMenu() {
+    this.screenHeld = false;
+    this.pauseGame();
+  }
+  /**
+   * Every screen over a game in play stops the clock: it opens paused and the speed comes back when
+   * the last one closes. A pause a menu or an alert already holds is theirs to end, not the
+   * screen's.
+   */
+  holdForScreen(open: boolean) {
+    if (this.mode !== 'play') return;
+    if (open) {
+      if (this.paused) return;
+      this.screenHeld = true;
+      this.pauseGame();
+    } else if (this.screenHeld) {
+      this.screenHeld = false;
+      if (!this.ui.menuOpen) this.resumeGame();
+    }
+  }
   /** The clock runs again at the speed it had (in a game; the editor stays stopped). */
   resumeGame() {
     const begin = this.onTitleContinue;
@@ -3952,6 +3975,8 @@ export class Game implements UiHost {
       this.overviewBanner.textContent = STR.overview.recording(t.name, names);
     } else if (t) this.overviewBanner.textContent = STR.overview.selectHint(t.name);
     else this.overviewBanner.textContent = STR.overview.hint;
+    // the plain wording stands in the hint line already: the banner is for what a picked train asks
+    this.overviewBanner.classList.toggle('plain', !t);
   }
 
   pickPosition(p: { kind: 'station' | 'train'; id: number }): { x: number; y: number } | null {
