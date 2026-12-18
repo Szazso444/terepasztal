@@ -55,6 +55,8 @@ export interface TrainFacts {
   powerRate: number;
   rangeTiles: number;
   lastTrip: TripStats | null;
+  /** the loop being run; a train of the game has one, a literal in a test may leave it out */
+  trip?: TripStats | null;
   freeSpeed: number;
   maxSpeed: number;
   loadFactor: number;
@@ -332,9 +334,43 @@ export interface TrainOverview {
   electric: string | null;
   range: string;
   income: string | null;
+  /** what the last trip (or the one under way, until one has closed) set down, and what it earned */
+  trip: TripLine | null;
   flows: FlowLine[];
   /** why it cannot load, or how its loading goes (`trainNote.ts`) */
   note?: TrainNote | null;
+}
+
+/** What a train delivered on a trip, what the goods were worth, and what it was paid. */
+export interface TripLine {
+  /** the trip is still under way: no loop has closed with a delivery yet */
+  running: boolean;
+  goods: { res: string; amount: number }[];
+  /** the goods at their base price; null for none (people pay by the fare) */
+  worth: string | null;
+  /** money this train brought in on the trip (fares, a contract payout); null for none */
+  paid: string | null;
+}
+
+/**
+ * The trip a train's panel tells about: the last loop that closed, if it delivered or earned
+ * anything, else the loop under way. A freight train earns no fare, so "what it delivered" and
+ * "what that was worth" are the whole answer to "is this train doing anything".
+ */
+export function tripLine(t: Pick<TrainFacts, 'lastTrip' | 'trip'>): TripLine | null {
+  const did = (s: TripStats | null | undefined): s is TripStats =>
+    !!s && (s.income > 0 || Object.values(s.delivered).some((v) => v >= 0.5));
+  const last = did(t.lastTrip) ? t.lastTrip : null;
+  const trip = last ?? (did(t.trip) ? t.trip : null);
+  if (!trip) return null;
+  return {
+    running: !last,
+    goods: Object.entries(trip.delivered)
+      .filter(([, v]) => v >= 0.5)
+      .map(([res, v]) => ({ res, amount: Math.round(v) })),
+    worth: trip.worth > 0 ? fmtMoney(trip.worth) : null,
+    paid: trip.income > 0 ? fmtMoney(trip.income) : null,
+  };
 }
 
 const fmtAmount = (v: number) =>
@@ -385,6 +421,7 @@ export function trainOverview(
         ? STR.trainPanel.unlimited
         : STR.trainPanel.tiles(Math.floor(t.rangeTiles)),
     income: income === null ? null : fmtMoney(income),
+    trip: tripLine(t),
     flows: [
       flowLine(
         STR.trainSide.consumes,

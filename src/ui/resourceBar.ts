@@ -11,6 +11,13 @@ import { tipBuild } from './tooltipRender';
 import { resourceTip, type ResourceSnapshot } from './tooltipContent';
 import { RESOURCE_GROUPS, barGroups } from './resourceOrder';
 import { needsCompact } from './fit';
+import { countStep, isJump } from './countUp';
+import { spendIsShown } from './moneyFeed';
+
+/** How long the money counter keeps its gain or spend colour after a change, ms. */
+const GLOW_MS = 900;
+/** A drop is a spend worth a colour when the drops of the last second add up to this much. */
+const SPEND_WINDOW_MS = 1000;
 
 /** What a store holds: these have a cap and open the market when clicked. */
 const STOCKPILED = new Set(RESOURCE_IDS);
@@ -45,6 +52,14 @@ export class ResourceBar {
   private storeName = '';
   private totals = new Map<string, number>();
   private money = 0;
+  /** the counter as drawn: it counts to `money`; null until the first frame, and after a jump */
+  private shownMoney: number | null = null;
+  private moneyStamp = 0;
+  private lastMoney: number | null = null;
+  private glow: 'gain' | 'spend' | null = null;
+  private glowUntil = 0;
+  private dropped = 0;
+  private droppedAt = 0;
   /** money a game minute each good being bought costs (`TradeDesk.spending`) */
   private buying: Map<string, number> = NOT_BOUGHT;
   private tier = 0;
@@ -190,7 +205,7 @@ export class ResourceBar {
       if (!STOCKPILED.has(id)) {
         const text =
           id === 'money'
-            ? fmtMoney(money)
+            ? fmtMoney(this.countMoney(money))
             : `${Math.floor(id === 'population' ? (this.people?.().residents ?? 0) : (this.passengers?.() ?? 0))}`;
         if (v.textContent !== text) {
           longer ||= text.length !== v.textContent?.length;
@@ -218,6 +233,57 @@ export class ResourceBar {
       longer = true;
     }
     if (longer) this.fit();
+  }
+  /** The counter takes the money as it is at once (a game was loaded or begun), without counting. */
+  snapMoney() {
+    this.shownMoney = null;
+    this.lastMoney = null;
+  }
+  /** Where the money counter stands on screen, for the number that floats off it; null while hidden. */
+  moneyRect(): DOMRect | null {
+    const v = this.values.get('money');
+    if (!v || !v.isConnected) return null;
+    const r = v.getBoundingClientRect();
+    return r.width > 0 ? r : null;
+  }
+  /**
+   * What the counter shows this frame, and its colour: it counts to the money rather than jumping,
+   * glows green for a moment after a gain and red after a spend worth showing. Under reduced
+   * motion it takes the value at once and only changes colour.
+   */
+  private countMoney(money: number): number {
+    const now = performance.now();
+    const dt = Math.min(0.1, Math.max(0, (now - this.moneyStamp) / 1000));
+    this.moneyStamp = now;
+    if (this.lastMoney !== null) {
+      const d = money - this.lastMoney;
+      if (d > 0) {
+        this.glow = 'gain';
+        this.glowUntil = now + GLOW_MS;
+        this.dropped = 0;
+      } else if (d < 0) {
+        if (now - this.droppedAt > SPEND_WINDOW_MS) this.dropped = 0;
+        this.dropped -= d;
+        this.droppedAt = now;
+        if (spendIsShown(this.dropped)) {
+          this.glow = 'spend';
+          this.glowUntil = now + GLOW_MS;
+        }
+      }
+    }
+    this.lastMoney = money;
+    const cell = this.values.get('money');
+    if (cell) {
+      const on = now < this.glowUntil ? this.glow : null;
+      cell.classList.toggle('gain', on === 'gain');
+      cell.classList.toggle('spend', on === 'spend');
+    }
+    const still =
+      this.shownMoney === null ||
+      isJump(this.shownMoney, money) ||
+      globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    this.shownMoney = still ? money : countStep(this.shownMoney!, money, dt);
+    return this.shownMoney;
   }
   /** The weekly flows are worked out again at the next `update` (the panels' refresh). */
   refreshFlows() {

@@ -329,6 +329,25 @@ export class TrainPanel {
       );
     if (v.electric) out.push(this.line(P.electric, v.electric));
     out.push(this.line(STR.train.range, v.range));
+    if (v.trip) {
+      out.push(this.section(v.trip.running ? P.thisTrip : P.lastTrip));
+      out.push(
+        el(
+          'div',
+          { class: 'tp-line' },
+          el('span', { text: P.tripDelivered }),
+          el(
+            'span',
+            { class: 'tp-goods' },
+            ...v.trip.goods.map((g) =>
+              el('span', { class: 'ol-cg' }, this.icon(g.res), String(g.amount)),
+            ),
+          ),
+        ),
+      );
+      if (v.trip.worth) out.push(this.line(P.tripWorth, v.trip.worth));
+      if (v.trip.paid) out.push(this.line(P.tripPaid, v.trip.paid, 'good'));
+    }
     out.push(this.section(P.week));
     out.push(this.line(P.income, v.income ?? P.afterFirstLoop, v.income ? 'good' : 'dim'));
     for (const f of v.flows)

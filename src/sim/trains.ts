@@ -282,7 +282,10 @@ export interface TripStats {
   fuel: Record<string, number>;
   loaded: Record<string, number>;
   delivered: Record<string, number>;
+  /** money this train brought in: fares, and the payout of a contract its delivery finished */
   income: number;
+  /** what the goods it set down are worth at their base price (a freight train earns no fare) */
+  worth: number;
 }
 export function newTrip(now: number): TripStats {
   return {
@@ -293,6 +296,7 @@ export function newTrip(now: number): TripStats {
     loaded: {},
     delivered: {},
     income: 0,
+    worth: 0,
   };
 }
 function bump(rec: Record<string, number>, k: string, v: number) {
@@ -555,7 +559,8 @@ export interface TickCtx {
   /** the pieces maintenance trains look after */
   maintenance: MaintenanceBoard;
   spend: (v: number) => void;
-  earn: (v: number) => void;
+  /** money taken in: a fare, at the train's own place */
+  earn: (v: number, at?: { x: number; y: number }) => void;
   /** is a tile occupied by any train other than `self`? */
   occupied: (x: number, y: number, self: number) => boolean;
   /** ids of the trains standing on a tile */
@@ -695,6 +700,8 @@ export interface DeliveryEvent {
   origin: number;
   station: Station;
   train: Train;
+  /** set by the contract board: the payout of every contract this delivery finished */
+  paid?: number;
 }
 
 let nextTrainId = 1;
@@ -752,8 +759,6 @@ export class Train {
   state: TrainState = 'noRoute';
   /** crate thumps sounded at this stop (not saved): three at most, one per wagon handled */
   private loadThumps = 0;
-  /** what the wagon being unloaded has delivered so far, in money's worth (not saved) */
-  private unloadValue = 0;
   stateTime = 0;
   reversed = false;
   speed = 0;
@@ -2798,10 +2803,12 @@ export class Train {
     sfx('train.whistle', this.sound('depart'));
     return true;
   }
-  /** A wagon is emptied at a stop: the coins of what it carried, and a crate set down. */
+  /**
+   * A wagon of goods is emptied at a stop: a crate set down, and the soft chime of goods delivered.
+   * It is no coin: money has its own sound, played where the money is credited (`Economy.earn`).
+   */
   private wagonEmptied() {
-    sfx('cash.earn', { ...this.sound(), amount: this.unloadValue });
-    this.unloadValue = 0;
+    sfx('train.deliver', this.sound());
     this.thump();
   }
   /** A crate thumped down; three a stop at most, so a long train is not a drum. */
@@ -3435,19 +3442,17 @@ export class Train {
         const origin = w.origin !== null ? ctx.builder.stationById(w.origin) : undefined;
         const dist = origin ? Math.abs(origin.x - st.x) + Math.abs(origin.y - st.y) : 10;
         const fare = n * cargoDef(w.cargo).price * (1 + Math.min(3, dist / 40));
-        ctx.earn(fare);
+        ctx.earn(fare, this.headPos ?? undefined);
         this.trip.income += fare;
         ctx.onPassengers(st, n, false);
         w.amount -= n;
         budget -= n;
         busy = true;
         bump(this.trip.delivered, w.cargo, n);
-        this.unloadValue += fare;
         if (w.amount < 1e-3) {
           w.amount = 0;
           w.cargo = null;
           w.origin = null;
-          this.wagonEmptied();
         }
         continue;
       }
@@ -3462,7 +3467,9 @@ export class Train {
       const event = { cargo: w.cargo, origin: w.origin ?? -1, station: st, train: this };
       const forLandmark =
         wanted > 1e-6 ? ctx.landmarkCredit({ ...event, amount: Math.min(n, wanted) }) : 0;
-      const credited = contractable ? ctx.onDelivery({ ...event, amount: n - forLandmark }) : 0;
+      const handed: DeliveryEvent = { ...event, amount: n - forLandmark };
+      const credited = contractable ? ctx.onDelivery(handed) : 0;
+      if (handed.paid) this.trip.income += handed.paid;
       const toStore = st.isStore ? Math.min(n - forLandmark - credited, st.roomFor(w.cargo)) : 0;
       n = forLandmark + credited + toStore;
       if (n <= 1e-6) continue;
@@ -3476,7 +3483,7 @@ export class Train {
       busy = true;
       if (this.mode === 'freight' && !this.job) this.dropped = true;
       bump(this.trip.delivered, w.cargo, n);
-      this.unloadValue += n * cargoDef(w.cargo).price;
+      this.trip.worth += n * cargoDef(w.cargo).price;
       if (w.amount < 1e-3) {
         w.amount = 0;
         w.cargo = null;

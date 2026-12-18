@@ -1402,6 +1402,31 @@ const EN = {
       `A contract is waiting: press ${key} (${contracts}) and accept it.`,
     nextAge: (age: string, pct: number) =>
       `Next: the ${age}, ${pct}% there. Rest on the age in the top bar to see its goals.`,
+    /** the accepted contract as the goal: what, from where to where, how far, how long, what it pays */
+    contractNow: (c: {
+      amount: number;
+      cargo: string;
+      from: string;
+      to: string;
+      delivered: number;
+      left: string;
+      payout: string;
+    }) =>
+      `Contract: haul ${c.amount} ${c.cargo} from ${c.from} to ${c.to}. ${c.delivered} of ${c.amount} delivered, ${c.left} left, pays ${c.payout}.`,
+    /** days left on the contract, as the goal line says it */
+    daysLeft: (d: number) => (d < 1 ? 'under a day' : `${d.toFixed(1)} days`),
+    /** a train holds the contract: it takes the haul up after its current stop */
+    trainOn: (train: string, from: string, to: string) =>
+      `${train} takes it up after its current stop and runs ${from} to ${to}.`,
+    /** no train holds it: how to send goods to the contract's destination */
+    trainNone: (key: string, cargo: string, dispatch: string, to: string) =>
+      `No train has it yet: press ${key} (Depot), pick wagons that carry ${cargo} and ${dispatch}. A train with the right wagons takes the job and delivers to ${to} by itself.`,
+    /** said for a while when the contract is finished */
+    contractDone: (amount: number, cargo: string, to: string, money: string) =>
+      `Contract complete: ${amount} ${cargo} delivered to ${to}. ${money} earned.`,
+    /** said for a while when the contract failed: what went wrong, and what to do next time */
+    contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
+      `Contract failed: ${delivered} of ${amount} ${cargo} came in before time ran out. Fine ${fine}. Next time check the size and the time left against your trains before accepting.`,
   },
   advisor: {
     button: 'Advisor',
@@ -1447,6 +1472,8 @@ const EN = {
   },
   outliner: {
     tab: { trains: 'Trains', stations: 'Stations', contracts: 'Contracts', works: 'Works' },
+    jobNote: (delivered: number, amount: number, left: string) =>
+      `Contract: ${delivered} / ${amount} delivered, ${left} left`,
     scopeView: 'In view',
     scopeAll: 'All',
     inView: (n: number) => `${n} in view`,
@@ -1525,6 +1552,12 @@ const EN = {
     week: 'A week, by the last loop',
     income: 'Income',
     afterFirstLoop: 'after the first loop',
+    /** what a trip delivered and earned: a freight train earns no fare, so this is its answer */
+    lastTrip: 'Last trip',
+    thisTrip: 'This trip so far',
+    tripDelivered: 'Delivered',
+    tripWorth: 'Goods worth',
+    tripPaid: 'Paid to you',
     stops: 'Stops',
     repeats: 'repeats',
     engine: 'Engine',
@@ -2805,7 +2838,8 @@ const EN = {
     refuelled: 'Refuelled',
     gathered: 'Gathered',
     delivered: 'Delivered',
-    income: 'Income',
+    worth: 'Goods worth',
+    income: 'Income (fares, contract payouts)',
     emergency: 'Emergency refuel (2x cost)',
     emergencyHint:
       "Fills the tanks at double cost from the store in reach of the train: its town's, or the " +

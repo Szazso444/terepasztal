@@ -1147,6 +1147,25 @@ export const HU: Strings = {
       `Szerződés vár rád: nyomd meg: ${key} (${contracts}), és fogadd el.`,
     nextAge: (age: string, pct: number) =>
       `Következő: ${age}, ${pct}%-nál tartasz. A felső sávban a korszakra állva látod a céljait.`,
+    contractNow: (c: {
+      amount: number;
+      cargo: string;
+      from: string;
+      to: string;
+      delivered: number;
+      left: string;
+      payout: string;
+    }) =>
+      `Szerződés: vigyél ${c.amount} egység árut (${c.cargo}), ${c.from} állomástól ${c.to} állomásig. ${c.delivered} / ${c.amount} megérkezett, hátra: ${c.left}, díj: ${c.payout}.`,
+    daysLeft: (d: number) => (d < 1 ? 'egy napnál kevesebb' : `${d.toFixed(1)} nap`),
+    trainOn: (train: string, from: string, to: string) =>
+      `${train} az aktuális megálló után átveszi: ${from} és ${to} között jár.`,
+    trainNone: (key: string, cargo: string, dispatch: string, to: string) =>
+      `Még nincs vonat rajta: ${key} (Pályaudvar), válassz olyan kocsikat, amelyek ezt szállítják: ${cargo}, aztán: ${dispatch}. A megfelelő kocsikkal induló vonat magától átveszi a munkát, és elviszi ide: ${to}.`,
+    contractDone: (amount: number, cargo: string, to: string, money: string) =>
+      `A szerződés teljesült: ${amount} egység árut (${cargo}) szállítottál ide: ${to}. Bevétel: ${money}.`,
+    contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
+      `A szerződés megbukott: ${delivered} / ${amount} (${cargo}) érkezett meg a határidőig. Bírság: ${fine}. Legközelebb vess egybe a méretet és a hátralévő időt a vonataiddal, mielőtt elfogadod.`,
   },
   advisor: {
     button: 'Tanácsadó',
@@ -1191,6 +1210,8 @@ export const HU: Strings = {
   },
   outliner: {
     tab: { trains: 'Vonatok', stations: 'Állomások', contracts: 'Szerződések', works: 'Üzemek' },
+    jobNote: (delivered: number, amount: number, left: string) =>
+      `Szerződés: ${delivered} / ${amount} megérkezett, hátra: ${left}`,
     scopeView: 'Nézetben',
     scopeAll: 'Mind',
     inView: (n: number) => `${n} a nézetben`,
@@ -1266,6 +1287,11 @@ export const HU: Strings = {
     week: 'Egy hét, az utolsó kör alapján',
     income: 'Bevétel',
     afterFirstLoop: 'az első kör után',
+    lastTrip: 'Utolsó út',
+    thisTrip: 'Ez az út eddig',
+    tripDelivered: 'Leszállítva',
+    tripWorth: 'Az áru értéke',
+    tripPaid: 'Neked fizették',
     stops: 'Megállók',
     repeats: 'ismétlődik',
     engine: 'Mozdony',
@@ -2476,7 +2502,8 @@ export const HU: Strings = {
     refuelled: 'Tankolt',
     gathered: 'Felvett',
     delivered: 'Leszállított',
-    income: 'Bevétel',
+    worth: 'Az áru értéke',
+    income: 'Bevétel (viteldíj, szerződés)',
     emergency: 'Sürgősségi tankolás (dupla ár)',
     emergencyHint:
       'Dupla áron feltölti a tartályokat a vonat elérhető készletéből: a városáéból, vagy az építési hatótávon belüli legközelebbiből. A személyzet ott fizeti ki a tartozását.',

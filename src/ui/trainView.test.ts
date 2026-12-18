@@ -17,6 +17,7 @@ import {
   tanksOf,
   trainChip,
   trainOverview,
+  tripLine,
   weeklyFlow,
   weeklyIncome,
 } from './trainView';
@@ -185,6 +186,33 @@ describe('a week of the last loop', () => {
       { res: 'coal', amount: 7 },
     ]);
     expect(weeklyFlow(tripWith({}, 7), { wood: 0.01 })).toBeNull();
+  });
+});
+
+describe('what a trip delivered and earned', () => {
+  it('shows a freight train its goods and what they were worth, though it earned no fare', () => {
+    const last = tripWith({ delivered: { wheat: 17.6 }, worth: 140.8, income: 0 }, 1);
+    const line = tripLine({ lastTrip: last, trip: null });
+    expect(line).toEqual({
+      running: false,
+      goods: [{ res: 'wheat', amount: 18 }],
+      worth: STR.format.money('141'),
+      paid: null,
+    });
+  });
+
+  it('adds what a contract paid when the delivery finished one', () => {
+    const last = tripWith({ delivered: { wheat: 52 }, worth: 416, income: 1136 }, 2);
+    expect(tripLine({ lastTrip: last, trip: null })?.paid).toBe(STR.format.money('1,136'));
+  });
+
+  it('tells the trip under way until a trip that did something has closed', () => {
+    const idle = tripWith({}, 1);
+    const run = { ...tripWith({ delivered: { coal: 4 }, worth: 80 }, 0), endedAt: 0 };
+    expect(tripLine({ lastTrip: idle, trip: run })?.running).toBe(true);
+    expect(tripLine({ lastTrip: idle, trip: null })).toBeNull();
+    const closed = tripWith({ delivered: { coal: 9 }, worth: 180 }, 1);
+    expect(tripLine({ lastTrip: closed, trip: run })?.running).toBe(false);
   });
 });
 

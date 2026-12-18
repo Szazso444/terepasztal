@@ -540,7 +540,7 @@ export class BuildStep implements HistoryStep {
     const { economy } = this.w.builder,
       paid = forward ? money : -money;
     if (paid > 0) economy.spend(paid);
-    else economy.money -= paid;
+    else economy.refund(-paid);
   }
 
   private apply(op: BuildOp, forward: boolean) {

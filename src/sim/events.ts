@@ -86,7 +86,7 @@ const sameSource = (a?: ModifierSource, b?: ModifierSource) =>
 
 export interface EventEconomy {
   money: number;
-  earn(v: number): void;
+  earn(v: number, source?: 'event'): void;
   spend(v: number): boolean;
 }
 export interface EventContract {
@@ -284,7 +284,7 @@ export class EventSystem {
     switch (e.kind) {
       case 'money': {
         const amount = Math.round((e.amount ?? 0) * ageScale(env.world.tier));
-        if (amount > 0) eco.earn(amount);
+        if (amount > 0) eco.earn(amount, 'event');
         else if (amount < 0) eco.spend(-amount);
         break;
       }

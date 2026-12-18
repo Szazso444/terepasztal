@@ -543,7 +543,7 @@ export class SituationSystem {
     switch (e.kind) {
       case 'money': {
         const amount = Math.round((e.amount ?? 0) * ageScale(env.world.tier));
-        if (amount > 0) env.economy.earn(amount);
+        if (amount > 0) env.economy.earn(amount, 'event');
         else if (amount < 0) env.economy.spend(-amount);
         break;
       }

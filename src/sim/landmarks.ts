@@ -320,7 +320,7 @@ export class LandmarkRegistry implements LandmarkEffects {
     if (effect?.kind !== 'grant' || item.paid) return;
     item.paid = true;
     const money = effect.money ?? 0;
-    if (money > 0) this.d.economy.earn(money);
+    if (money > 0) this.d.economy.earn(money, 'landmark', { x: item.x, y: item.y });
     const stored: Cost = {};
     const lost: Cost = {};
     const stores = effect.cargo ? this.d.stores.nearest(item.x, item.y, Infinity) : [];
