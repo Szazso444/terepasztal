@@ -295,8 +295,17 @@ class AudioBus {
     this.synth.markGesture();
     if (!this.unlocked) {
       this.unlocked = true;
+      for (const f of this.onUnlock.splice(0)) f();
     }
     this.applyMusic();
+  }
+
+  private onUnlock: (() => void)[] = [];
+  /** Run `fn` at once if sound can play, else at the first gesture that unlocks it. */
+  whenUnlocked(fn: () => void) {
+    this.listen();
+    if (this.unlocked) fn();
+    else this.onUnlock.push(fn);
   }
 
   /** The element of the file playing now, created on first use. */

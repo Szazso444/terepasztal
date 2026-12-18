@@ -110,9 +110,9 @@ export interface BootFlags {
  * What the boot shows for an intent (`src/intent.ts`; null is a page load with none):
  *
  * - a way into play (a new game, a level, Continue, a save slot, the world grown, and the title's
- *   Continue at boot): the loading screen, "Click to begin", then the reveal. The music starts as
- *   loading finishes, as the player clicked on the way here; on a page opened afresh it starts at
- *   "Click to begin", the page's first click;
+ *   Continue at boot): the loading screen, then the reveal. The music starts as loading finishes,
+ *   as the player clicked on the way here; only a page opened afresh asks "Click to begin", the
+ *   page's first click, which starts the music;
  * - the title screen (no intent, or the menu one): the loading screen alone, as the title is
  *   silent until the player starts;
  * - a dev reload, the editor and the editor's play test: neither.
@@ -135,8 +135,13 @@ export function bootPlan(intent: Intent | null, flags: BootFlags = {}): BootPlan
   }
 }
 
-/** A plan that reveals where it starts the music; the click is asked for wherever it reveals. */
+/**
+ * A plan that reveals where it starts the music. "Click to begin" is asked for only on a page
+ * opened afresh (`music: 'click'`), where it is the page's first click and the music needs it; a
+ * page the game reloaded itself (a new game, the world grown, a language) reveals at once, and its
+ * sound starts at the first click anywhere (`audio.hold`, `audio.unlock`).
+ */
 function plan(loading: boolean, music: MusicStart | null): BootPlan {
   const reveal = music !== null;
-  return { loading, reveal, clickToBegin: reveal, music };
+  return { loading, reveal, clickToBegin: music === 'click', music };
 }

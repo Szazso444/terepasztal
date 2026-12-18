@@ -224,6 +224,8 @@ export const HU: Strings = {
     buyConfirm: (v: string) => `Megveszed ezt a chunkot? Ára: ${v}`,
     bought: 'A chunk feltérképezve. A szomszédos földek mostantól láthatók.',
     growing: 'Új földek feltérképezése a térkép szélén túl…',
+    surveying: 'Új földek felmérése…',
+    landOwned: 'Új föld a tiéd! A szomszédos chunkok már látszanak.',
     growHeld:
       'A térkép akkor nő túl a szélén, ha elmented és újra betöltöd a játékot. Addig a korábbi hiba miatt semmi sem mentődik automatikusan.',
     growRefused:
