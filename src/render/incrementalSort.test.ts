@@ -77,6 +77,53 @@ describe('keepOrderIncrementally', () => {
       mirrored((l) => keepOrderIncrementally(l, 0), seed, 100);
   });
 
+  it('keeps the order when a child already in the layer is moved, with no event to tell of it', () => {
+    const rand = rng(11);
+    const a = new Container(),
+      b = new Container();
+    a.sortableChildren = b.sortableChildren = true;
+    keepOrderIncrementally(a);
+    const pa: Sprite[] = [],
+      pb: Sprite[] = [];
+    for (let i = 0; i < 60; i++) {
+      const z = Math.floor(rand() * 8);
+      for (const [layer, list] of [
+        [a, pa],
+        [b, pb],
+      ] as const) {
+        const s = new Sprite();
+        s.zIndex = z;
+        layer.addChild(s);
+        list.push(s);
+      }
+    }
+    for (let step = 0; step < 200; step++) {
+      const i = Math.floor(rand() * 60),
+        j = Math.floor(rand() * 60),
+        kind = Math.floor(rand() * 4);
+      for (const [layer, list] of [
+        [a, pa],
+        [b, pb],
+      ] as const) {
+        if (kind === 0) layer.addChild(list[i]);
+        else if (kind === 1) layer.addChildAt(list[i], j);
+        else if (kind === 2) layer.setChildIndex(list[i], j);
+        else if (i !== j) layer.swapChildren(list[i], list[j]);
+      }
+      // another child's depth change makes both layers sort
+      const k = Math.floor(rand() * 60),
+        z = Math.floor(rand() * 8);
+      pa[k].zIndex = z;
+      pb[k].zIndex = z;
+      a.sortDirty = b.sortDirty = true;
+      a.sortChildren();
+      b.sortChildren();
+      expect(a.children.map((c) => pa.indexOf(c as Sprite))).toEqual(
+        b.children.map((c) => pb.indexOf(c as Sprite)),
+      );
+    }
+  });
+
   it('keeps the order of a layer that already had children, and of one reordered by hand', () => {
     const rand = rng(3);
     const a = new Container(),

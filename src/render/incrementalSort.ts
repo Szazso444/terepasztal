@@ -17,13 +17,22 @@ import { Container } from 'pixi.js';
  * The mark is a small integer, which reads without garbage. A stable sort's result is unique
  * (zIndex, then the order before the sort), so the order is exactly the one Pixi's own sort gives.
  *
- * It relies on every depth change going through the `zIndex` setter and every child joining through
- * `addChild` or `addChildAt`. Code that reorders `children` by hand, or writes `_zIndex`, must set
- * `layer.sortDirty` and call `markAll(layer)`.
+ * It relies on every depth change going through the `zIndex` setter and every child joining or
+ * moving through `addChild`, `addChildAt`, `setChildIndex` or `swapChildren`. Code that reorders
+ * `children` by hand, or writes `_zIndex`, must set `layer.sortDirty` and call `markAll(layer)`.
  */
 export function keepOrderIncrementally(layer: Container, maxMovedShare = 0.1): void {
   markAll(layer);
   layer.on('childAdded', mark);
+  // moving a child that is already in the layer fires no event: mark what these are handed
+  const own = layer as unknown as Record<string, (...args: unknown[]) => unknown>;
+  for (const name of ['addChild', 'addChildAt', 'setChildIndex', 'swapChildren']) {
+    const pixi = own[name];
+    own[name] = function (this: Container, ...args: unknown[]) {
+      for (const arg of args) if (arg instanceof Container) mark(arg);
+      return pixi.apply(this, args);
+    };
+  }
   layer.sortChildren = function (this: Container) {
     if (!this.sortDirty) return;
     this.sortDirty = false;
