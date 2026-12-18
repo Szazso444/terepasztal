@@ -6799,8 +6799,21 @@ body:has(#modal-root[style*='display: flex']) #minimap {
     0% 50%;
   animation: title-pan 90s ease-in-out infinite alternate;
 }
-#menu-root {
-  padding-left: calc(6vw + 60px);
+/* on a wide screen the frame stands on the right, so the key art's locomotive is clear of it */
+@media (min-width: 1400px) {
+  #menu-root {
+    justify-content: flex-end;
+    padding-left: 0;
+    padding-right: calc(6vw + 40px);
+    background-image:
+      linear-gradient(
+        270deg,
+        rgba(4, 8, 10, 0.78) 0%,
+        rgba(4, 8, 10, 0.4) 36%,
+        rgba(4, 8, 10, 0.05) 100%
+      ),
+      var(--title-art);
+  }
 }
 #menu-root .k-frame.k-title .k-head {
   text-shadow:

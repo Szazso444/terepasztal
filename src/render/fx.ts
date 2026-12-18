@@ -386,6 +386,8 @@ const STREAK_SLANT = -3 / 9;
  * direction over the screen, -1..1: straight down in a calm, slanting further and falling harder
  * as it blows.
  */
+/** The least lean of falling rain, as the tangent of 8 degrees. */
+const RAIN_LEAN = 0.14;
 export function rainVelocity(s: number, across: number) {
   return { vx: across * s * 620, vy: 620 * (1 + 0.35 * s) };
 }
@@ -442,14 +444,19 @@ export class Rain {
       s.position.set(Math.random() * (w + 200) - 100, Math.random() * h);
       s.scale.set(1.4 + Math.random() * 0.8);
       this.root.addChild(s);
-      s.alpha = 0.5 + Math.random() * 0.5;
+      s.alpha = 0.7 + Math.random() * 0.3;
       this.drops.push({ s, pace: 0.85 + Math.random() * 0.3 });
     }
     while (this.drops.length > want) this.drops.pop()!.s.destroy();
     this.root.visible = this.drops.length > 0;
     this.root.alpha = Math.min(0.9, intensity * 1.0);
     if (!this.drops.length) return;
-    const { vx, vy } = rainVelocity(wind.strength, wind.dir.x),
+    const wv = rainVelocity(wind.strength, wind.dir.x),
+      // never straight down: at least an 8 degree lean, with the wind or to the right
+      vy = wv.vy,
+      vx =
+        wv.vx +
+        (Math.abs(wv.vx) < vy * RAIN_LEAN ? Math.sign(wv.vx || 1) * vy * RAIN_LEAN - wv.vx : 0),
       rotation = streakRotation(vx, vy),
       // how far a drop drifts across on its way down, so that the screen fills up to its edges
       drift = (vx / vy) * h;
