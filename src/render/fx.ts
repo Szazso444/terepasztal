@@ -14,10 +14,14 @@ export function nightness(dayFraction: number): number {
 }
 /** Warm dusk/dawn weight. */
 function duskness(dayFraction: number): number {
-  const h = dayFraction * 24;
-  const d1 = Math.max(0, 1 - Math.abs(h - 6.5) / 1.5);
-  const d2 = Math.max(0, 1 - Math.abs(h - 19) / 1.5);
-  return Math.max(d1, d2);
+  return Math.max(dawnness(dayFraction), eveningness(dayFraction));
+}
+/** The morning's share of it: a rosy, cool light, where the evening's is orange. */
+function dawnness(dayFraction: number): number {
+  return Math.max(0, 1 - Math.abs(dayFraction * 24 - 6.8) / 2);
+}
+function eveningness(dayFraction: number): number {
+  return Math.max(0, 1 - Math.abs(dayFraction * 24 - 19) / 1.8);
 }
 
 /**
@@ -53,7 +57,11 @@ export class DayNight {
     // a floor under the dark, so grass, forest and rock keep three values at night
     const night = [0.43, 0.5, 0.75];
     const dusk = [1.0, 0.78, 0.6];
-    const c = day.map((v, i) => v * (1 - n - d) + night[i] * n + dusk[i] * d);
+    // dawn: pink over a cool blue, not the evening's orange
+    const dawn = [0.97, 0.8, 0.84];
+    const m = enabled ? dawnness(dayFraction) / Math.max(0.001, duskness(dayFraction)) : 0,
+      tone = dusk.map((v, i) => v + (dawn[i] - v) * m);
+    const c = day.map((v, i) => v * (1 - n - d) + night[i] * n + tone[i] * d);
     const rainDim = 1 - 0.28 * rain;
     const col =
       (Math.round(c[0] * rainDim * 255) << 16) |
@@ -386,6 +394,8 @@ const STREAK_SLANT = -3 / 9;
  * direction over the screen, -1..1: straight down in a calm, slanting further and falling harder
  * as it blows.
  */
+/** The least lean of falling rain, as the tangent of 8 degrees. */
+const RAIN_LEAN = 0.14;
 export function rainVelocity(s: number, across: number) {
   return { vx: across * s * 620, vy: 620 * (1 + 0.35 * s) };
 }
@@ -442,14 +452,19 @@ export class Rain {
       s.position.set(Math.random() * (w + 200) - 100, Math.random() * h);
       s.scale.set(1.4 + Math.random() * 0.8);
       this.root.addChild(s);
-      s.alpha = 0.5 + Math.random() * 0.5;
+      s.alpha = 0.7 + Math.random() * 0.3;
       this.drops.push({ s, pace: 0.85 + Math.random() * 0.3 });
     }
     while (this.drops.length > want) this.drops.pop()!.s.destroy();
     this.root.visible = this.drops.length > 0;
     this.root.alpha = Math.min(0.9, intensity * 1.0);
     if (!this.drops.length) return;
-    const { vx, vy } = rainVelocity(wind.strength, wind.dir.x),
+    const wv = rainVelocity(wind.strength, wind.dir.x),
+      // never straight down: at least an 8 degree lean, with the wind or to the right
+      vy = wv.vy,
+      vx =
+        wv.vx +
+        (Math.abs(wv.vx) < vy * RAIN_LEAN ? Math.sign(wv.vx || 1) * vy * RAIN_LEAN - wv.vx : 0),
       rotation = streakRotation(vx, vy),
       // how far a drop drifts across on its way down, so that the screen fills up to its edges
       drift = (vx / vy) * h;
@@ -586,7 +601,7 @@ interface Puff {
 }
 
 /** The most puffs alive at once: thirty trains stay cheap. */
-const MAX_PUFFS = 360;
+const MAX_PUFFS = 480;
 
 /** Smoke puffs from steam locomotives that are moving. */
 export class Smoke {
@@ -619,7 +634,7 @@ export class Smoke {
         // 0..1 of a fast run: thicker and bigger puffs the faster it goes
         const sf = Math.max(0.25, Math.min(1, t.speed / 3));
         const acc = (this.acc.get(t.id) ?? 0) + dt * (steam ? 0.6 + t.speed : 0.35 + 0.5 * t.speed);
-        if (acc >= (steam ? 0.35 : 0.6)) {
+        if (acc >= (steam ? 0.2 : 0.6)) {
           this.acc.set(t.id, 0);
           const pose = t.poses[0];
           const dir = pose.heading + (t.reversed ? Math.PI : 0);
@@ -642,7 +657,7 @@ export class Smoke {
           s.anchor.set(0.5);
           s.position.set(w.x, w.y - up + this.railDz(cx, cy));
           const a0 = steam ? 0.45 + 0.4 * sf : 0.22 + 0.12 * sf,
-            size = steam ? 0.7 + 0.5 * sf : 0.4 + 0.15 * sf;
+            size = steam ? 1.05 + 0.6 * sf : 0.4 + 0.15 * sf;
           s.alpha = a0;
           s.scale.set(size);
           if (!steam) s.tint = 0x9a9aa2;
@@ -652,7 +667,7 @@ export class Smoke {
             vx: (Math.random() - 0.5) * 6 - 4 + wx * 0.3,
             vy: (steam ? -12 - 10 * sf : -9) - Math.random() * 6,
             life: 0,
-            max: (steam ? 1.4 + 0.6 * sf : 1.0) + Math.random() * 0.6,
+            max: (steam ? 1.5 + 0.7 * sf : 1.0) + Math.random() * 0.6,
             a0,
             grow: (steam ? 1.2 + 1.2 * sf : 0.8) * size,
           });
