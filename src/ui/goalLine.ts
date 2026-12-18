@@ -106,6 +106,10 @@ export interface GoalView {
   current: GoalStepId | null;
   /** the sentence on the line; empty when there is nothing to say */
   text: string;
+  /** the full sentence for the line's tooltip, when the line is the short form of it */
+  detail?: string;
+  /** how far the contract is, 0 to 1, for the thin bar under the line; absent when it is not about a contract */
+  progress?: number;
 }
 
 /** A step is done when its own condition holds or any later step is: a recalled train stays a train sent. */
@@ -130,7 +134,7 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
   const done = stepsDone(s);
   const current = GOAL_STEPS.find((id) => !done.includes(id)) ?? null;
   let text = '';
-  if (s.contract) return { done, current, text: contractText(s.contract, w) };
+  if (s.contract) return contractView(done, current, s.contract, w);
   switch (current) {
     case 'track':
       text = G.track(w.keys.track, w.categories.track);
@@ -156,6 +160,36 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
   return { done, current, text };
 }
 
+/**
+ * The contract as one short line with a thin bar: what is hauled, how far, to where, how long, what it
+ * pays. The how-to joins the line only when the player has to act (no train holds the contract);
+ * the full sentence is the tooltip.
+ */
+function contractView(
+  done: GoalStepId[],
+  current: GoalStepId | null,
+  c: GoalContract,
+  w: GoalWords,
+): GoalView {
+  const G = STR.goal;
+  const line = G.contractLine({
+    delivered: Math.min(c.amount, Math.floor(c.delivered)),
+    amount: c.amount,
+    cargo: c.cargo,
+    to: c.to,
+    left: G.daysShort(c.daysLeft),
+    payout: c.payout,
+  });
+  const act = c.train ? '' : ' ' + G.trainNoneShort(w.keys.depot, c.cargo, w.dispatchLabel);
+  return {
+    done,
+    current,
+    text: line + act,
+    detail: contractText(c, w),
+    progress: Math.max(0, Math.min(1, c.delivered / Math.max(1, c.amount))),
+  };
+}
+
 /** The active contract as the goal: what and where, how far, how long, and what the train is doing. */
 export function contractText(c: GoalContract, w: GoalWords): string {
   const G = STR.goal;
@@ -164,7 +198,7 @@ export function contractText(c: GoalContract, w: GoalWords): string {
     cargo: c.cargo,
     from: c.from,
     to: c.to,
-    delivered: Math.floor(c.delivered),
+    delivered: Math.min(c.amount, Math.floor(c.delivered)),
     left: G.daysLeft(c.daysLeft),
     payout: c.payout,
   });
@@ -200,6 +234,8 @@ export class GoalLine {
   readonly root = el('div', { id: 'goal-line', class: 'panel' });
   private pips = new Map<GoalStepId, HTMLElement>();
   private text = el('span', { class: 'goal-text' });
+  private barFill = el('i');
+  private bar = el('span', { class: 'goal-bar' }, this.barFill);
   private shown = new Set<GoalStepId>();
   private first = true;
   private note: { text: string; until: number } | null = null;
@@ -227,7 +263,8 @@ export class GoalLine {
       e.stopPropagation();
       this.onHide?.();
     });
-    this.root.append(pips, this.text, close);
+    this.bar.style.display = 'none';
+    this.root.append(pips, this.text, close, this.bar);
     this.root.style.display = 'none';
   }
 
@@ -259,7 +296,8 @@ export class GoalLine {
     if (this.note && now >= this.note.until) this.note = null;
     if (this.said && now >= this.said.until) this.said = null;
     const text = this.said?.text ?? this.note?.text ?? v.text;
-    const key = `${v.done.join(',')}|${v.current}|${text}|${this.note ? 1 : 0}|${this.said ? (this.said.bad ? 2 : 1) : 0}`;
+    const bar = this.said || this.note ? undefined : v.progress;
+    const key = `${v.done.join(',')}|${v.current}|${text}|${this.note ? 1 : 0}|${this.said ? (this.said.bad ? 2 : 1) : 0}|${bar === undefined ? '' : Math.round(bar * 100)}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     for (const [id, pip] of this.pips) {
@@ -267,6 +305,10 @@ export class GoalLine {
       pip.classList.toggle('now', v.current === id);
     }
     this.text.textContent = text;
+    this.root.title = !this.said && !this.note && v.detail ? v.detail : '';
+    this.bar.style.display = bar === undefined ? 'none' : '';
+    this.barFill.style.width = `${Math.round((bar ?? 0) * 100)}%`;
+    this.root.classList.toggle('with-bar', bar !== undefined);
     this.root.classList.toggle(
       'note',
       (this.note !== null && !this.said) || this.said?.bad === false,

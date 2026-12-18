@@ -1435,6 +1435,20 @@ const EN = {
     /** a train holds the contract: it takes the haul up after its current stop */
     trainOn: (train: string, from: string, to: string) =>
       `${train} takes it up after its current stop and runs ${from} to ${to}.`,
+    /** the contract line itself: one short line, the rest is in its tooltip */
+    contractLine: (c: {
+      delivered: number;
+      amount: number;
+      cargo: string;
+      to: string;
+      left: string;
+      payout: string;
+    }) => `Contract: ${c.delivered} / ${c.amount} ${c.cargo} to ${c.to} · ${c.left} · ${c.payout}`,
+    /** time left on the line: whole days, never a fraction */
+    daysShort: (d: number) => (d < 1 ? 'under 1 day' : d < 1.5 ? '1 day' : `${Math.round(d)} days`),
+    /** said on the line only when the player has to act: no train holds the contract */
+    trainNoneShort: (key: string, cargo: string, dispatch: string) =>
+      `No train yet: press ${key} (Depot), wagons for ${cargo}, ${dispatch}.`,
     /** a train holds it and goods have come in: it is under way */
     trainWorking: (train: string) => `${train} is hauling it.`,
     /** no train holds it: how to send goods to the contract's destination */

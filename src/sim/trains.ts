@@ -282,8 +282,10 @@ export interface TripStats {
   fuel: Record<string, number>;
   loaded: Record<string, number>;
   delivered: Record<string, number>;
-  /** money this train brought in: fares, and the payout of a contract its delivery finished */
+  /** fares this train took (the week's income figure projects this, so it stays fares only) */
   income: number;
+  /** the payout of a contract its delivery finished (a one-off, never projected) */
+  paid: number;
   /** what the goods it set down are worth at their base price (a freight train earns no fare) */
   worth: number;
 }
@@ -296,6 +298,7 @@ export function newTrip(now: number): TripStats {
     loaded: {},
     delivered: {},
     income: 0,
+    paid: 0,
     worth: 0,
   };
 }
@@ -3469,7 +3472,7 @@ export class Train {
         wanted > 1e-6 ? ctx.landmarkCredit({ ...event, amount: Math.min(n, wanted) }) : 0;
       const handed: DeliveryEvent = { ...event, amount: n - forLandmark };
       const credited = contractable ? ctx.onDelivery(handed) : 0;
-      if (handed.paid) this.trip.income += handed.paid;
+      if (handed.paid) this.trip.paid += handed.paid;
       const toStore = st.isStore ? Math.min(n - forLandmark - credited, st.roomFor(w.cargo)) : 0;
       n = forLandmark + credited + toStore;
       if (n <= 1e-6) continue;

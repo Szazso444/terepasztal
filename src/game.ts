@@ -1460,7 +1460,7 @@ export class Game implements UiHost {
       );
     this.fleet.junctions.onClear = (id) => this.notices.drop(`j${id}`);
     this.builder.wear.onFirst = (kind, x, y) => this.onFirstWear(kind, x, y);
-    this.fleet.onFlow = (x, y, r, d) => this.floaters.spawn(x, y, r, d);
+    this.fleet.onFlow = (x, y, r, d) => this.floaters.spawn(x, y, r, d, cargoName(r).toLowerCase());
     this.fleet.onPassengers = (st, n, b) =>
       b ? this.people.board(st, n) : this.people.alight(st, n);
     this.people = new PeopleSim(this.map, this.builder);
@@ -3005,10 +3005,12 @@ export class Game implements UiHost {
       const text = (spend ? '-' : '+') + fmtMoney(b.amount);
       // in the world where it happened; and at the counter when it has no place, or is a payout
       // (the player may be looking elsewhere), or is a spend worth showing
-      if (b.at && !spend) this.floaters.money(b.at.x, b.at.y, text, still);
+      const payout = b.source === 'contract';
+      if (b.at && !spend) this.floaters.money(b.at.x, b.at.y, text, still, payout);
       const anchor = this.resourceBar.moneyRect();
       const atCounter = spend ? spendIsShown(b.amount) : !b.at || b.source === 'contract';
-      if (anchor && atCounter) this.moneyFloaters.show(text, spend ? 'spend' : 'gain', anchor);
+      if (anchor && atCounter)
+        this.moneyFloaters.show(text, spend ? 'spend' : 'gain', anchor, payout);
     }
   }
 

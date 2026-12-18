@@ -2,6 +2,8 @@ import { el } from './dom';
 
 /** How long a number stays on screen, ms (the CSS animation runs the same). */
 export const FLOATER_MS = 1700;
+/** A contract payout stays longer: it is the biggest reward moment. */
+export const FLOATER_BIG_MS = 2800;
 /** The most numbers on screen at once: a newer one pushes the oldest off. */
 const MOST = 3;
 
@@ -15,16 +17,20 @@ export class MoneyFloaters {
   private live: HTMLElement[] = [];
 
   /** Show `text` at the left edge of `anchor` (the counter's box), one line above it. */
-  show(text: string, tone: 'gain' | 'spend', anchor: DOMRect) {
+  show(text: string, tone: 'gain' | 'spend', anchor: DOMRect, big = false) {
     while (this.live.length >= MOST) this.live.shift()?.remove();
-    const node = el('div', { class: `money-floater ${tone}`, text });
-    node.style.left = `${Math.round(anchor.left)}px`;
+    const node = el('div', { class: `money-floater ${tone}${big ? ' big' : ''}`, text });
+    // the big one is wider: it starts at the screen's edge so it ends before the Menu button
+    node.style.left = big ? '6px' : `${Math.round(anchor.left)}px`;
     node.style.top = `${Math.round(anchor.top - 22)}px`;
     document.body.append(node);
     this.live.push(node);
-    window.setTimeout(() => {
-      node.remove();
-      this.live = this.live.filter((n) => n !== node);
-    }, FLOATER_MS);
+    window.setTimeout(
+      () => {
+        node.remove();
+        this.live = this.live.filter((n) => n !== node);
+      },
+      big ? FLOATER_BIG_MS : FLOATER_MS,
+    );
   }
 }

@@ -175,6 +175,10 @@ describe('a week of the last loop', () => {
     expect(weeklyFlow(open, { coal: 5 })).toBeNull();
   });
 
+  it('does not project a contract payout into a week: it is a one-off', () => {
+    expect(weeklyIncome(tripWith({ income: 0, paid: 1616 }, 7))).toBe(0);
+  });
+
   it('a loop of two weeks counts half', () => {
     expect(weeklyIncome(tripWith({ income: 1000 }, 14))).toBeCloseTo(500);
     expect(weeklyFlow(tripWith({}, 14), { coal: 8 })).toEqual([{ res: 'coal', amount: 4 }]);
@@ -202,7 +206,7 @@ describe('what a trip delivered and earned', () => {
   });
 
   it('adds what a contract paid when the delivery finished one', () => {
-    const last = tripWith({ delivered: { wheat: 52 }, worth: 416, income: 1136 }, 2);
+    const last = tripWith({ delivered: { wheat: 52 }, worth: 416, paid: 1136 }, 2);
     expect(tripLine({ lastTrip: last, trip: null })?.paid).toBe(STR.format.money('1,136'));
   });
 

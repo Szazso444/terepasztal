@@ -198,49 +198,56 @@ describe('the goal line carries on while a contract is active', () => {
     to: 'Szilpatak Townhouse',
     payout: '$1,136',
     daysLeft: 2.4,
-    train: null as string | null,
+    train: 'MAV 490 No. 1' as string | null,
     ...o,
   });
 
-  it('names what, from where to where, how far, how long and what it pays', () => {
-    const t = view({ ...ALL, contract: contract() }).text;
+  it('is one short line: how far, what, where to, how long, what it pays', () => {
+    const v = view({ ...ALL, contract: contract() });
+    for (const part of ['12 / 52', 'wheat', 'Szilpatak Townhouse', '2 days', '$1,136'])
+      expect(v.text, part).toContain(part);
+    expect(v.text.length).toBeLessThan(90);
+    expect(v.text).not.toMatch(/\d\.\d/);
+  });
+
+  it('carries the bar and the full sentence in the tooltip', () => {
+    const v = view({ ...ALL, contract: contract() });
+    expect(v.progress).toBeCloseTo(12.6 / 52, 5);
     for (const part of [
-      '52',
-      'wheat',
       'Farm Halt',
       'Szilpatak Townhouse',
       '12 of 52',
       '2.4',
       '$1,136',
+      'MAV 490 No. 1',
     ])
-      expect(t, part).toContain(part);
+      expect(v.detail, part).toContain(part);
   });
 
-  it('tells a player with no train on it how to send one, and one with a train who has it', () => {
-    const none = view({ ...ALL, contract: contract() }).text;
-    expect(none).toContain('F');
-    expect(none).toContain('Dispatch');
-    const on = view({ ...ALL, contract: contract({ train: 'MAV 490 No. 1' }) }).text;
-    expect(on).toContain('MAV 490 No. 1');
-    expect(on).not.toContain('Dispatch');
+  it('says how to send a train only when none holds the contract', () => {
+    const none = view({ ...ALL, contract: contract({ train: null }) });
+    expect(none.text).toContain('F');
+    expect(none.text).toContain('Dispatch');
+    expect(none.detail).toContain('Dispatch');
+    const on = view({ ...ALL, contract: contract() });
+    expect(on.text).not.toContain('Dispatch');
+    expect(on.text).not.toContain('No train');
     // once goods have come in it is under way, not waiting on its current stop
-    const going = view({
-      ...ALL,
-      contract: contract({ train: 'MAV 490 No. 1', delivered: 6 }),
-    }).text;
-    expect(going).toContain('MAV 490 No. 1');
-    expect(going).not.toContain('current stop');
+    const going = view({ ...ALL, contract: contract({ delivered: 6 }) });
+    expect(going.detail).toContain('MAV 490 No. 1');
+    expect(going.detail).not.toContain('current stop');
   });
 
   it('takes the place of the next-age handover, which comes back when the contract is gone', () => {
     const over = { tip: null, nextAge: { name: 'Steam Age', percent: 40 } };
     expect(view({ ...ALL, contract: contract() }, over).text).toContain('Contract');
     expect(view({ ...ALL, contract: null }, over).text).toContain('Steam Age');
+    expect(view({ ...ALL, contract: null }, over).progress).toBeUndefined();
   });
 
-  it('never claims more delivered than needed, and never a negative time', () => {
-    const t = view({ ...ALL, contract: contract({ delivered: 52, daysLeft: 0 }) }).text;
-    expect(t).toContain('52 of 52');
-    expect(t).not.toMatch(/-\d/);
+  it('never claims more delivered than needed, nor a negative time, and the bar stays in 0..1', () => {
+    const v = view({ ...ALL, contract: contract({ delivered: 90, daysLeft: -1 }) });
+    expect(v.progress).toBe(1);
+    expect(v.text).not.toMatch(/-\d/);
   });
 });

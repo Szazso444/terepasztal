@@ -1171,6 +1171,18 @@ export const HU: Strings = {
       d < 1 ? 'egy napnál kevesebb' : `${d.toFixed(1).replace('.', ',')} nap`,
     trainOn: (train: string, from: string, to: string) =>
       `${train} az aktuális megálló után átveszi: ${from} és ${to} között jár.`,
+    contractLine: (c: {
+      delivered: number;
+      amount: number;
+      cargo: string;
+      to: string;
+      left: string;
+      payout: string;
+    }) => `Szerződés: ${c.delivered} / ${c.amount} ${c.cargo} → ${c.to} · ${c.left} · ${c.payout}`,
+    daysShort: (d: number) =>
+      d < 1 ? 'egy napnál kevesebb' : d < 1.5 ? '1 nap' : `${Math.round(d)} nap`,
+    trainNoneShort: (key: string, cargo: string, dispatch: string) =>
+      `Még nincs vonat: ${key} (Pályaudvar), kocsik ehhez: ${cargo}, ${dispatch}.`,
     trainWorking: (train: string) => `${train} szállítja.`,
     trainNone: (key: string, cargo: string, dispatch: string, to: string) =>
       `Még nincs vonat rajta: ${key} (Pályaudvar), válassz olyan kocsikat, amelyek ezt szállítják: ${cargo}, aztán: ${dispatch}. A megfelelő kocsikkal induló vonat magától átveszi a munkát, és elviszi ide: ${to}.`,
