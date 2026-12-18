@@ -230,6 +230,7 @@ import {
 } from './sim/underground';
 import { tileLevels } from './world/elevation';
 import { EDGE_STRIP_TILES, edgeStripRequest } from './world/edgeStrip';
+import { farmHaltPlaced, townStationReady } from './ui/goalSteps';
 import { buildEdgeStrip } from './render/edgeStripView';
 import { DecorPanel } from './ui/decorPanel';
 import { PeopleRenderer } from './render/peopleRenderer';
@@ -2874,11 +2875,8 @@ export class Game implements UiHost {
         b.depots().flatMap((d) => stationGates(d.def.id, d.x, d.y, d.rot)),
       );
       trackLaid = trackBeyondGates(net, gates);
-      harvester = b.stations.some(
-        (s) =>
-          // the step asks for the Farm Halt: a passenger station or another works is not it
-          s.def.id === 'farm' &&
-          b.platformTiles(s).some((p) => net.has(this.track.key(p.x, p.y))),
+      harvester = farmHaltPlaced(b.stations, (s) =>
+        b.platformTiles(s).some((p) => net.has(this.track.key(p.x, p.y))),
       );
     }
     return {
@@ -2890,8 +2888,7 @@ export class Game implements UiHost {
       // the step asks for a town station with a platform; two passenger stations make contracts
       // possible too, but they are not what the line asked for
       contractPossible:
-        this.contracts.canGenerate() &&
-        b.stations.some((s) => s.def.id === 'town' && b.platformTiles(s).length > 0),
+        this.contracts.canGenerate() && townStationReady(b.stations, (s) => b.platformTiles(s).length),
       offers: this.contracts.offers.length,
       contractTaken:
         this.contracts.active.length > 0 ||
