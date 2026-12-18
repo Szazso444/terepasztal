@@ -280,7 +280,7 @@ self.onmessage = async (event: MessageEvent) => {
           // value noise stays near the middle, so it is stretched to use the whole range
           const n =
               surfaceNoise(tx / 12, ty / 12, 711) * 0.65 + surfaceNoise(tx / 5, ty / 5, 713) * 0.35,
-            k = Math.max(-1, Math.min(1, (n - 0.5) * 5)) * (1 - waterWeight),
+            k = Math.max(-1, Math.min(1, (n - 0.5) * 12)) * (1 - waterWeight),
             lift = 1 + 0.08 * k;
           color[0] *= lift + 0.05 * k;
           color[1] *= lift;
