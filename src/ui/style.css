@@ -1266,10 +1266,10 @@ html[lang='hu'] .tb-cats .tt-term {
   }
 }
 .tb-cat-name {
-  flex: 1;
+  /* a label never ellipsizes: it takes the room its words need, the button is sized around it */
+  flex: 1 0 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
   white-space: nowrap;
   text-align: left;
 }
@@ -6726,4 +6726,9 @@ body.title-up #topbar .now-playing:not(.held) {
 }
 .k-frame input[type='range'] {
   min-height: 24px;
+}
+
+/* under a screen the survey map is not half covered by its frame and half showing: it goes whole */
+body:has(#modal-root[style*='display: flex']) #minimap {
+  visibility: hidden;
 }

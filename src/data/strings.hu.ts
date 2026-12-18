@@ -1453,7 +1453,7 @@ export const HU: Strings = {
     } as Record<string, string>,
     trainCount: (n: number) => `${n} vonat`,
     gateOpen: 'Kapu szabad',
-    gateShut: 'Nem indulhat',
+    gateShut: 'Kapu foglalt',
     gateBusyNow: 'A kapu foglalt',
     firstTrainTip: 'Első vonatnak a Teherszállítás a könnyű indulás: maga találja meg az árut.',
     useFreight: 'Teherszállítás',
@@ -2527,7 +2527,7 @@ export const HU: Strings = {
       maintenance: 'Karbantartás',
     },
     modeHint: {
-      schedule: 'Statikus: pontosan a lenti megállólistát követi.',
+      schedule: 'Pontosan a lenti megállólistát követi.',
       transport: 'Dinamikus: utasok az állomások között.',
       contract: 'Dinamikus: az elfogadott szerződéseket viszi a kiindulási helyről a célba.',
       freight:

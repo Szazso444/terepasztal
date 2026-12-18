@@ -1731,7 +1731,7 @@ const EN = {
     >,
     trainCount: (n: number) => `${n} train${n === 1 ? '' : 's'}`,
     gateOpen: 'Gate free',
-    gateShut: 'Cannot roll out',
+    gateShut: 'Gate busy',
     /** a train that has just rolled out still stands on the gate */
     gateBusyNow: 'Gate in use',
     /** under the route choice of a first train */
@@ -2875,7 +2875,7 @@ const EN = {
       maintenance: 'Maintenance',
     } as Record<string, string>,
     modeHint: {
-      schedule: 'Static: follows the stop list below exactly.',
+      schedule: 'Follows the stop list below exactly.',
       transport: 'Dynamic: passengers between Stations.',
       contract: 'Dynamic: carries accepted contracts from origin to destination.',
       freight:
