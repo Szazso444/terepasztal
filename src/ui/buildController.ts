@@ -243,7 +243,7 @@ export class BuildController {
     private readonly input: Input,
     private readonly builder: Builder,
     private readonly world: WorldRenderer,
-    private readonly tileUnderMouse: () => { x: number; y: number },
+    private readonly tileUnderMouse: (at?: { x: number; y: number }) => { x: number; y: number },
   ) {
     this.ghostDiamond = world.makeOverlaySprite('terrain/ghost_ok');
     this.ghostDiamond.visible = false;
@@ -358,6 +358,16 @@ export class BuildController {
       const n = this.noteNow as { text: string; bad: boolean } | null;
       this.onNote?.(n?.text ?? null, n?.bad ?? false, this.input.mouseX, this.input.mouseY);
     }
+  }
+
+  /**
+   * The tile the pointer stood on when the button went down. A flick that presses, moves and lets
+   * go inside one frame has left that tile by the time the frame runs, so the press is read at the
+   * place `Input` kept for it, not at the pointer now.
+   */
+  private pressTile(now: Tile): Tile {
+    const p = this.input.pressAt;
+    return p ? this.tileUnderMouse(p) : now;
   }
 
   private frame(active: boolean) {
@@ -534,8 +544,13 @@ export class BuildController {
         else for (const g of this.lineGhosts) g.visible = false;
         return;
       }
-      if (item.kind === 'bridge' && inp.buttonPressed.has(0) && inMap) {
-        this.dragStart = { x: t.x, y: t.y };
+      const pt = this.pressTile(t);
+      if (
+        item.kind === 'bridge' &&
+        inp.buttonPressed.has(0) &&
+        inBounds(this.builder.map, pt.x, pt.y)
+      ) {
+        this.dragStart = { x: pt.x, y: pt.y };
         this.dragAxis = null;
       }
       if (this.dragStart && inp.buttons.has(0)) {
@@ -638,9 +653,10 @@ export class BuildController {
    */
   private updateLineDrag(t: Tile, inMap: boolean, item: TrackItem): boolean {
     const inp = this.input;
-    if (inp.buttonPressed.has(0) && inMap) {
-      this.dragStart = { x: t.x, y: t.y };
-      this.dragTrail = [{ x: t.x, y: t.y }];
+    const pt = this.pressTile(t);
+    if (inp.buttonPressed.has(0) && inBounds(this.builder.map, pt.x, pt.y)) {
+      this.dragStart = { x: pt.x, y: pt.y };
+      this.dragTrail = [{ x: pt.x, y: pt.y }];
     }
     if (!this.dragStart) return false;
     const released = inp.buttonReleased.has(0);
@@ -1193,7 +1209,10 @@ export class BuildController {
       const ew = links.some((l) => l.includes(1) && l.includes(3));
       return `structures/supply_${tool.supply}_${ns && !ew ? 'ns' : ew && !ns ? 'ew' : 'x'}`;
     };
-    if (inp.buttonPressed.has(0) && inMap) this.dragStart = { x: t.x, y: t.y };
+    if (inp.buttonPressed.has(0)) {
+      const pt = this.pressTile(t);
+      if (inBounds(this.builder.map, pt.x, pt.y)) this.dragStart = { ...pt };
+    }
     if (this.dragStart && inp.buttons.has(0)) {
       const line = this.lineTiles(this.dragStart, t).filter((l) =>
         this.builder.track.has(l.x, l.y),
@@ -1321,7 +1340,7 @@ export class BuildController {
     const inp = this.input;
     if (this.ghost) this.ghost.visible = false;
     this.showReach(t, 0);
-    if (inp.buttonPressed.has(0)) this.dragStart = { x: t.x, y: t.y };
+    if (inp.buttonPressed.has(0)) this.dragStart = { ...this.pressTile(t) };
     const line = this.dragStart && lineTiles(this.dragStart, t);
     if (line && inp.buttonReleased.has(0)) {
       this.dragStart = null;
@@ -1481,7 +1500,10 @@ export class BuildController {
     this.ghostDiamond.visible = false;
     this.showDoorMarks();
     // a press starts a stroke on the map, none off it
-    if (inp.buttonPressed.has(0)) this.dragStart = inMap ? { x: t.x, y: t.y } : null;
+    if (inp.buttonPressed.has(0)) {
+      const pt = this.pressTile(t);
+      this.dragStart = inBounds(this.builder.map, pt.x, pt.y) ? { ...pt } : null;
+    }
     if (this.dragStart && inp.buttons.has(0)) {
       const stroke = this.roadStroke(this.dragStart, t);
       this.showRoadMarks(stroke.steps);
@@ -1523,7 +1545,10 @@ export class BuildController {
     this.ghostDiamond.visible = false;
     // a level keeps no raised or lowered ground
     if (this.editor) return;
-    if (inp.buttonPressed.has(0)) this.dragStart = inMap ? { x: t.x, y: t.y } : null;
+    if (inp.buttonPressed.has(0)) {
+      const pt = this.pressTile(t);
+      this.dragStart = inBounds(this.builder.map, pt.x, pt.y) ? { ...pt } : null;
+    }
     if (this.dragStart && inp.buttons.has(0)) {
       this.lookAtGround(strokeTiles(this.dragStart, this.roadEnd(t)), tool.delta);
       return;
@@ -1625,7 +1650,8 @@ export class BuildController {
     if (this.ghost) this.ghost.visible = false;
     this.ghostDiamond.visible = false;
     if (inp.buttonPressed.has(0)) {
-      this.dragStart = inMap ? { x: t.x, y: t.y } : null;
+      const pt = this.pressTile(t);
+      this.dragStart = inBounds(this.builder.map, pt.x, pt.y) ? { ...pt } : null;
       this.dragAxis = null;
     }
     if (this.rampMode) {

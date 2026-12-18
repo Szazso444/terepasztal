@@ -1604,8 +1604,8 @@ export class Game implements UiHost {
       this.world.elevationOf(x, y),
     );
 
-    this.build = new BuildController(this.input, this.builder, this.world, () =>
-      this.tileUnderMouse(),
+    this.build = new BuildController(this.input, this.builder, this.world, (at) =>
+      this.tileUnderMouse(at),
     );
     this.commands = new Commands({
       fleet: this.fleet,
@@ -3862,8 +3862,8 @@ export class Game implements UiHost {
   }
 
   // ---------------------------------------------------------------- cursor / debug
-  tileUnderMouse() {
-    const w = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
+  tileUnderMouse(at?: { x: number; y: number }) {
+    const w = this.camera.screenToWorld(at?.x ?? this.input.mouseX, at?.y ?? this.input.mouseY);
     return this.build.drilling
       ? this.world.tileAtFloor(w.x, w.y)
       : this.world.tileAtSurface(w.x, w.y);
