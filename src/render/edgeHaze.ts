@@ -4,7 +4,7 @@ import { tileToWorld } from '../engine/iso';
 /** How far in from the map's edge the haze reaches, in tiles, and its colour and strength there. */
 export const HAZE_TILES = 8;
 export const HAZE_COLOR = 0x1a3a4e;
-export const HAZE_ALPHA = 0.85;
+export const HAZE_ALPHA = 0.5;
 
 /**
  * A band of sea haze laid along each of the map's four edges, strongest at the edge and gone
