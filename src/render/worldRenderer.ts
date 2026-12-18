@@ -1777,11 +1777,11 @@ export class WorldRenderer {
   }
   private nightColour(i: number) {
     // ballast is light; darken it with the night so the line does not glow through the dark
-    const k = 1 - 0.55 * this.trackNight;
+    const k = 1 - 0.3 * this.trackNight;
     const local = MATERIAL_COLORS[materialAt(this.map, i % this.map.w, Math.floor(i / this.map.w))];
     const r = Math.round((225 + local[0] * 0.1) * k);
     const g = Math.round((225 + local[1] * 0.1) * k);
-    const b = Math.round((225 + local[2] * 0.1) * k + 0x10 * this.trackNight);
+    const b = Math.round((225 + local[2] * 0.1) * k + 0x28 * this.trackNight);
     return (r << 16) | (g << 8) | Math.min(255, b);
   }
   /** Darken every track sprite with the night (0 day .. 1 deep night). */
