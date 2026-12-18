@@ -3024,7 +3024,8 @@ export class Game implements UiHost {
     const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     for (const b of this.moneyFeed.due(this.moneyClock)) {
       const spend = b.source === 'spend';
-      if (!spend) sfx('cash.earn', { amount: b.amount, pos: b.at });
+      if (!spend)
+        sfx('cash.earn', { amount: b.amount, pos: b.at, payout: b.source === 'contract' });
       const text = (spend ? '-' : '+') + fmtMoney(b.amount);
       // in the world where it happened; and at the counter when it has no place, or is a payout
       // (the player may be looking elsewhere), or is a spend worth showing

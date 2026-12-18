@@ -21,6 +21,9 @@ export interface ToneOpts {
   hold?: number;
   /** reverb send, 0..1 */
   send?: number;
+  /** the pitch starts this fraction flat and rises to `freq` in `scoopTime`: a horn's breath */
+  scoop?: number;
+  scoopTime?: number;
 }
 
 export interface NoiseOpts {
@@ -43,6 +46,12 @@ export interface BellOpts {
   ratio?: number;
   send?: number;
   attack?: number;
+  /** the FM index settles here (times the pitch) instead of fading to nothing, and does so over 0.7 of `dur` */
+  floor?: number;
+  /** extra sine partials: [ratio to the pitch, gain, share of `dur` it rings] */
+  partials?: readonly (readonly [number, number, number])[];
+  /** the partials are detuned by up to this many cents, each a different way, every play */
+  spread?: number;
 }
 
 /**
@@ -167,6 +176,26 @@ export class Synth {
   get busInput(): AudioNode | null {
     return this.master;
   }
+  /**
+   * Take a music element into the bus: its sound goes through the master gain, the compressor and
+   * the limiter with everything else, and the returned gain is its level (and its duck). Null
+   * where that cannot be done yet (the context is not running, or it is an offline one).
+   */
+  routeElement(el: HTMLMediaElement): GainNode | null {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || ctx.state !== 'running' || !('createMediaElementSource' in ctx))
+      return null;
+    try {
+      const src = (ctx as AudioContext).createMediaElementSource(el);
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      src.connect(g);
+      g.connect(this.master);
+      return g;
+    } catch {
+      return null;
+    }
+  }
   /** The reverb send input, null before `ensure`. */
   get reverbSend(): AudioNode | null {
     return this.verb;
@@ -210,7 +239,10 @@ export class Synth {
     const ctx = this.ctx!;
     const osc = ctx.createOscillator();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, start);
+    if (opts.scoop) {
+      osc.frequency.setValueAtTime(freq * (1 - opts.scoop), start);
+      osc.frequency.exponentialRampToValueAtTime(freq, start + (opts.scoopTime ?? 0.04));
+    } else osc.frequency.setValueAtTime(freq, start);
     if (opts.slideTo) osc.frequency.exponentialRampToValueAtTime(opts.slideTo, start + dur);
     if (opts.detune) osc.detune.value = opts.detune;
     const g = ctx.createGain();
@@ -331,7 +363,8 @@ export class Synth {
     mod.frequency.setValueAtTime(freq * (opts.ratio ?? 3.5), start);
     const mg = ctx.createGain();
     mg.gain.setValueAtTime(index * freq, start);
-    mg.gain.exponentialRampToValueAtTime(0.01, start + Math.min(0.35, dur));
+    if (opts.floor) mg.gain.exponentialRampToValueAtTime(opts.floor * freq, start + dur * 0.7);
+    else mg.gain.exponentialRampToValueAtTime(0.01, start + Math.min(0.35, dur));
     mod.connect(mg);
     mg.connect(car.frequency);
     const g = ctx.createGain();
@@ -344,6 +377,22 @@ export class Synth {
     mod.start(start);
     car.stop(start + dur + 0.05);
     mod.stop(start + dur + 0.05);
+    // the other partials a struck thing rings with, each fading on its own clock
+    for (const [ratio, gain, share] of opts.partials ?? []) {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = freq * ratio;
+      if (opts.spread) o.detune.value = (Math.random() * 2 - 1) * opts.spread;
+      const pg = ctx.createGain();
+      const pd = Math.max(0.05, dur * share);
+      pg.gain.setValueAtTime(0.0001, start);
+      pg.gain.linearRampToValueAtTime(Math.max(0.0002, vol * gain), start + a);
+      pg.gain.exponentialRampToValueAtTime(0.0001, start + pd);
+      o.connect(pg);
+      this.route(pg, opts.send);
+      o.start(start);
+      o.stop(start + pd + 0.05);
+    }
   }
 
   // ------------------------------------------------------------------ effects
@@ -357,7 +406,7 @@ export class Synth {
     if (!ctx || vol <= 0 || (ctx.state !== 'running' && !this.gestureSeen)) return;
     const recipe = RECIPES[name];
     if (!recipe) return;
-    const t = ctx.currentTime + 0.01 + Math.random() * 0.01;
+    const t = ctx.currentTime + 0.01 + Math.random() * 0.01 + Math.max(0, opts.delay ?? 0);
     const v = Math.min(1, vol) * 0.5 * Math.pow(10, (SYNTH_TRIM_DB[name] ?? 0) / 20);
     const strip = sp ? this.strip(sp) : null;
     this.cur = strip ?? this.master;
