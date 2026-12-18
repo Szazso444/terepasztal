@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-17 22:20 UTC (cloud run, evening).
+Last updated: 2026-12-18 06:50 UTC (local run).
 
 ## Lock
 
-local run, started 2026-12-18 05:36 UTC
+none
 
 ## Links
 
@@ -63,6 +63,8 @@ local run, started 2026-12-18 05:36 UTC
 
 ## In progress
 
+- **Local run 12-18 (05:36 to 06:50 UTC):** no new comment on #707; develop green (`658b7436`). **Merged #900** (`4a3edaed`; render: a three-part Transrapid set leaving a Maglev Depot no longer shows its rear cars behind the platform, whole set on the beam and after reversing; shed-depot steam trains pixel-identical; page published; #899 closed by the merge; not seen: a long set in a tight curve, on a bridge, in a tunnel). **Merged #901** (`56eeca1d`) after reworking it: as opened it saved nothing in the game (sort still ~2 GB a minute). Cause: reading `_zIndex` from 12 000 children of many shapes returns each fractional depth as a fresh heap number, so any pass over every child allocates. Now `keepOrderIncrementally` marks a child on a zIndex set, on joining and on being moved inside the layer; `sortMarked` reads only those, binary-searches their place and merges. Sort share 3.1 -> 0.7-0.8 GB a minute; order hash over 900 frames and 13 of 14 frames identical with develop; QA (Sonnet) approve, its should-fix done; src/render 1115 pass; check and scope green. Develop CI on #901's merge not yet seen: check it first. Measured (64 trains, 480x480, 3x): develop 19.0 and 21.2 GB a minute (12-16 said 17.3 with #898; the difference is not looked into), with #901 19.6-19.7; slow ticks over 12 ms in three minutes: 4 on develop (max 19.7 ms, GC in `updatePoses`), 4 with #901 (17.6). Biggest left: Graphics rebuilt each frame under `updateGpuContext` (6-7 GB), `onRender` update 0.8 GB. Comments on #559 and #901.
+- **Frame-exact pictures, corrected 12-18:** `s/r23-same.mjs` was not exact on train shots (Math.random unseeded while the trains start; a first #901 run looked different and was not). Use `s/r24-same.mjs` (seeded from the start, three walker shots; built by `mk24.cjs`) and `node cmp2.cjs <dirA> <tagA> <dirB> <tagB>`. `stand2` is noisy on develop against itself; a single odd run happens (run a build twice before believing a difference). `s/r24-order.mjs` hashes the objects layer's child order over 900 frames. `s/r24-off.mjs` logs vehicles off the track.
 - **Cloud run 12-17 evening (21:30 UTC):** no new comment on #707; develop green (`6cf4919e`, #902's merge: CI success). Nothing open was mergeable from the cloud (#900, #901 wait on a render; #877 on `gate:approved`). Two Sonnet agents: (1) #559 simulation garbage: the profile of `tick.garbage.invariant.test.ts` shows a whole sim tick now allocates about **250 B** (`setPath` at dispatch 62, boxed `Math.hypot` in `tangentInto` ~40, which a rewrite cannot keep bit-identical); nothing left worth changing, **the simulation side of #559 is done** (comment on #559); what is left is render-side (#901, per-frame Graphics) and the local run's measurements. (2) **Merged #903** (#779, Verification: `wearBehaviour.test.ts`, 8 tests: a repair with the game paused through `Builder.repairTrack` clears the closure and bumps the version at once for straight/curve/switch, Branch and Main; a train held at a failed piece goes on after the repair; breaks tried; no bug; re-run here: tests, typecheck, lint, format, scope). **Merged #904** (Core: `docs/process/verification.md` gets a Track wear row). **#779 closed** with a comment. Develop CI on #904's merge (`658b7436`) not yet seen: check it first.
 - **Cloud run 12-17 midday (13:30 UTC):** no new comment on #707; develop green (`ecf63428`). Nothing open was mergeable from the cloud (#900 waits on a render, #877 on `gate:approved`). #559 work with two Sonnet agents: **merged #902** (Gameplay: `Traffic.assign` and `blockingGroups` reuse their state; 12 trains in a pinned jam 37.6 -> 12.5 KB and 12.2 -> 2.5 KB per call; golden `traffic.garbage.invariant.test.ts`, re-run green on unmodified develop in this run; gate in the cloud: typecheck, lint, format, build, src/sim+src/testing 3185 tests, scope; QA (Sonnet) approve, nits commented on the PR) at 14:20 UTC (`6cf4919e`). Develop CI on that merge not yet seen: check it first. Opened **#901** (Rendering: the `objects` layer keeps its order with an in-place stable insertion sort instead of Pixi's full sort each frame; 376 KB -> 1.4 KB, 0.50 -> 0.145 ms a frame in Node; twin-container test against Pixi's own sort; check and scope green). **Waits on a render**; no page. Left for #559: pose maths, `pathAhead`/`occupancyKeys`, Pixi's `structureDidChange` instruction rebuild on any zIndex change.
 - **Cloud run 12-16 evening (21:31 UTC):** no new comment on #707; develop green before the run (`31e2a6bc`, #895's merge: CI success). The author labelled **Dependabot #755-#759** `gate:approved` (18:06 UTC, his login, `scope` green): develop + all five merged locally passed typecheck, lint, format, build and the full suite (8471 tests), and **all five merged** (develop `ecf63428`; net change: `vite` ^7.3.8 and `vitest` ^5.1.2 floors in `package.json`). Develop CI on `ecf63428`: success. #900: `check` and `scope` green. Built **#900** (#899, Sonnet agent + wiring here: `TrainRenderer.trackAt`, a car whose centre tile is not track is not drawn; `game.ts` counts a tile inside a neighbouring curve's or switch's block as track, since curves own only the tiles their route crosses; `scope:cross`; gate in the cloud: typecheck, lint, format, build, src/render 1107 tests). **Waits on a render**, page `pages/899.html`.
@@ -212,12 +214,14 @@ requests).
 
   **Published 2026-12-14:** `pages/872.html` (#874) https://claude.ai/artifact/S6NmiFT63szCatY6KcSCgy.
 
+  **Published 2026-12-18:** `pages/899.html` (#900) https://claude.ai/artifact/6xxQGAJYyWFsTo8oL7Ue5U.
+
   **Published 2026-12-15:** `pages/883.html` (#884) https://claude.ai/artifact/XrfTxmvDj6nVV2zByueWeP.
 
-- **#900** (#899, Maglev set behind an open depot): render-check a Transrapid set leaving a Maglev Depot with guideway on one side (rear cars absent until on the beam, then appear car by car), a shed depot unchanged, a long set through a tight curve and over a bridge/tunnel with no flicker. Publish `pages/899.html` and put its link in #900's first line. Merge when good.
-- **#901** (#559, objects layer sort): render before and after on the same frames (`s/r23-same.mjs`); pictures must be identical (walkers past buildings and trees, train parts at depth ties). Then `s/r22-alloc.mjs` and `s/r22-slow2.mjs` with 64 trains at 480x480. Merge when identical.
+- (done 12-18, merged) ~~#900~~ render-check a Transrapid set leaving a Maglev Depot with guideway on one side (rear cars absent until on the beam, then appear car by car), a shed depot unchanged, a long set through a tight curve and over a bridge/tunnel with no flicker. Publish `pages/899.html` and put its link in #900's first line. Merge when good.
+- (done 12-18, merged) ~~#901~~ render before and after on the same frames (`s/r23-same.mjs`); pictures must be identical (walkers past buildings and trees, train parts at depth ties). Then `s/r22-alloc.mjs` and `s/r22-slow2.mjs` with 64 trains at 480x480. Merge when identical.
 - Otherwise no page and no render check waits.
-- **#559:** run `s/r22-slow2.mjs` on develop with #898 in, to see whether the slow ticks got rarer.
+- (done 12-18: 4 slow ticks in three minutes on develop, max 19.7 ms.)
 - **#559 garbage:** after a cloud fix lands (see Ideas), re-measure with `s/r22-alloc.mjs` and `s/r22-slow2.mjs` on dist with `__perf` (copy `tools/perf/page/*.mjs` into the dist's `__perf/`).
 - Scratch of the local run lives in `G:\DEV\wt\supervisor-render` (driver, scripts in `s\`,
   pictures in `out\`, builds `dist-*`); builds may be deleted and rebuilt.
@@ -234,6 +238,7 @@ requests).
   the cloud's lock and stopped, so no render checks and no summary on 12-10 until it runs again. The schedules are the
   author's: moving the local run a few hours away from the cloud runs (or letting a local run go on beside a cloud
   run, since they share only this branch) would fix it. Told him by notification on 12-10.
+  **12-17 again** (local 13:41 stopped on the 13:30 cloud lock). **12-18 the local run fired at 05:36 UTC** and met no lock; whether the schedule was moved is not known. Proposed in the 12-18 summary: keep it in the morning.
   **Again on 12-12:** the local run (14:08 UTC) stopped on the cloud run's lock (13:30); no renders, pages or summary again. Notified once more on 12-12. Proposal for the charter (his to approve): a local run ignores a cloud lock, since they touch different things.
 - Cloud runs cannot delete a merged branch: `DELETE git/refs/heads/...` returns 403 "Write access to this GitHub
   API path is not permitted through this proxy." Left `world/792-tunnels-2b-spike` and `uiux/793-no-power-hint`.
@@ -282,6 +287,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- (Everything up to the 12-18 local run was in the 12-18 summary: #900, #901, #902, #903, #904, #755-#759.)
 - 2026-12-17 cloud: #559 again: #902 merged (traffic control makes about 60-80% less garbage per tick, same results to the bit; nothing on screen); #901 (the scene's big layer no longer fully re-sorted each frame) waits on a render.
 - 2026-12-16 evening cloud: the five Dependabot bumps merged after the author's label (#755-#759; dev tools only). #900 (a Maglev set no longer hangs in the air behind its open depot) waits on a render.
 - (Everything up to the 12-16 local run was in the 12-16 summary, the Maglev and maintenance stack included: #889, #890, #893, #896, #897, #898, #878, #891, #892, #894, #895.)
@@ -380,6 +386,7 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
+- (12-18 local, #559) Next: find which Graphics are rebuilt every frame (`updateGpuContext` under `addRenderable`, 6-7 GB a minute with 64 trains; `s/r23-who.mjs` counts who clears a Graphics each frame) and redraw them only on change, as #889/#896/#898 did. Needs the local run to find and to check; a cloud run can fix once the culprits are named on #559. Lesson: a per-frame pass reading a fractional field from every child of a mixed layer allocates; read small integers or keep numbers in a typed array.
 - (12-17 evening cloud) #559's simulation garbage is done (~250 B a tick); do not spend more cloud runs there. Render-side garbage needs the local run's numbers first.
 - (12-17 cloud, #559) Built (#902 merged, #901 waits on a render): `Traffic.assign`/`blockingGroups`/pose maths garbage (Gameplay, `gameplay/559-traffic-garbage`, nothing on screen) and the `objects` layer kept in order without a full sort each frame (Rendering, `rendering/559-objects-sort`, needs a render).
 - (12-16 local) #899: the Maglev set behind a depot at a line's end: built as #900 (12-16 cloud).

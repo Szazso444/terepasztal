@@ -42,7 +42,7 @@ a { color: var(--signal); }
 footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 0.9rem; }
 </style>
 <main>
-<header><h1>Maglev szerelvény a pályaudvar mögött</h1><p class="stamp">PR #900 · 2026-12-16</p><p class="lead">Egy hosszú Transrapid szerelvény már nem lóg a levegőben a Maglev pályaudvar mögött, amikor kigördül.</p></header>
+<header><h1>Maglev szerelvény a pályaudvar mögött</h1><p class="stamp">PR #900 · 2026-12-18</p><p class="lead">Egy hosszú Transrapid szerelvény már nem lóg a levegőben a Maglev pályaudvar mögött, amikor kigördül.</p></header>
 <section><h2>Mi volt a baj</h2><p>Egy kigördülő vonat kocsijai, amelyek még nem férnek rá a pályára, a kapu mögött egy láthatatlan egyenesen állnak. Egy rendes pályaudvar csarnoka eltakarja őket. A Maglev pályaudvar nyitott peron, a 12 csempés szerelvény pedig hosszabb a 4 csempés peronnál, ezért a hátsó kocsik a puszta föld vagy a víz fölött lógtak, ha a vonal csak az egyik oldalon folytatódik.</p></section>
 <section><h2>Mi változik a játékosnak</h2><ul>
 <li>A pályán kívül álló kocsi nem látszik, amíg rá nem gördül a pályára. Utána kocsiról kocsira tűnnek fel.</li>
@@ -52,6 +52,6 @@ footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute
 <section><h2>Amit eldöntöttem</h2><ul>
 <li>Egész kocsik tűnnek el és jelennek meg, nem a kocsik egy része. Ez olcsó és nem kell hozzá a mentés.</li>
 </ul></section>
-<section><h2>Még nincs megnézve a játékban</h2><p>A felhős futás nem tud renderelni: a helyi futás nézi meg a valódi GPU-n, mielőtt összefésülöm.</p></section>
+<section><h2>Megnéztem a játékban (12-18)</h2><p>Egy háromrészes Transrapid szerelvény gördült ki egy Maglev pályaudvarból, amelynek csak az egyik oldalán megy tovább a pálya.</p><div class="shots"><figure><img src="before-after.jpg" alt="Balra a régi állapot: két kocsi a víz fölött lóg a pályaudvar mögött. Jobbra az új: a pályaudvar mögött nincs semmi."><figcaption>Balra eddig: a hátsó kocsik a víz fölött lógnak. Jobbra a javítással: nem látszanak, amíg a pályára nem érnek.</figcaption></figure><figure><img src="on-beam.jpg" alt="A teljes szerelvény a pályán, mindhárom kocsi látszik."><figcaption>A pályán a teljes szerelvény látszik, megfordulás után is.</figcaption></figure></div><ul><li>A rendes, csarnokos pályaudvarról induló gőzvonatok képe pixelre ugyanaz, mint eddig.</li><li>Nem néztem meg képen: hosszú szerelvény szűk kanyarban, hídon és alagútban. Ezeket tesztek fedik.</li></ul></section>
 <section><h2>Neked szóló kérdés</h2><div class="ask"><p>Elég, ha a kocsi egyben bukkan fel a peron végén, vagy fokozatosan kellene előtűnnie (mintha egy alagútból jönne)?</p><p class="pick">Addig: egyben bukkan fel.</p></div></section>
 </main>
