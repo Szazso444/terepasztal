@@ -455,7 +455,7 @@ html[lang='hu'] .panel-name {
 }
 /* the menu bar gives way last, by clipping; the era widget and the date and speed never do */
 #topbar .menus {
-  gap: 5px;
+  gap: 6px;
   padding: 0 6px 0 8px;
   min-width: 0;
   overflow: hidden;
@@ -1027,7 +1027,7 @@ html[lang='hu'] .panel-name {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-height: 30px;
   padding: 4px 6px 0;
 }
@@ -1174,7 +1174,7 @@ html[lang='hu'] .btn.tb-item {
 .tb-cats {
   display: flex;
   align-items: stretch;
-  gap: 6px;
+  gap: 4px;
   height: 40px;
   padding: 4px;
 }
