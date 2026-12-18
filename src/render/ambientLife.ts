@@ -87,6 +87,7 @@ export class AmbientLife {
         return s;
       };
     if (farm) {
+      let herd: { x: number; y: number } | null = null;
       const n = 4 + Math.floor(lotOf(id, 1) * 2),
         foot = worldToTile(body.x, body.y);
       for (let k = 0; k < n && this.animals < MAX_ANIMALS; k++) {
@@ -96,8 +97,12 @@ export class AmbientLife {
         // the yard: tiles up to two from the farm's front, never track, road or water
         let spot: { x: number; y: number } | null = null;
         for (let tries = 0; tries < 8 && !spot; tries++) {
-          const tx = Math.round(foot.x) + Math.round((lotOf(id, 10 + k * 8 + tries) - 0.5) * 4),
-            ty = Math.round(foot.y) + Math.round((lotOf(id, 80 + k * 8 + tries) - 0.5) * 4);
+          // a loose herd: the first animal picks a tile, the others graze within a tile of it
+          const near: number = herd ? 2 : 4,
+            cx: number = herd ? herd.x : Math.round(foot.x),
+            cy: number = herd ? herd.y : Math.round(foot.y),
+            tx: number = cx + Math.round((lotOf(id, 10 + k * 8 + tries) - 0.5) * near),
+            ty: number = cy + Math.round((lotOf(id, 80 + k * 8 + tries) - 0.5) * near);
           if (this.open(tx, ty))
             spot = { x: tx + lotOf(id, 20 + k) - 0.5, y: ty + lotOf(id, 30 + k) - 0.5 };
         }
@@ -107,7 +112,8 @@ export class AmbientLife {
         }
         const w = tileToWorld(spot.x, spot.y);
         s.position.set(Math.round(w.x), Math.round(w.y + (body.y - tileToWorld(foot.x, foot.y).y)));
-        s.scale.set(sx);
+        s.scale.set(sx * 1.4);
+        herd ??= { x: Math.round(spot.x), y: Math.round(spot.y) };
         s.zIndex = depthKey(Math.round(spot.x), Math.round(spot.y), 12);
         site.grazers.push({
           s,
@@ -212,13 +218,17 @@ export class AmbientLife {
             this.map.terrain[tile.y * this.map.w + tile.x] !== Terrain.Forest
           )
             continue;
-          for (let b = 0; b < 2 && n < MAX_BIRDS; b++, n++) {
+          // a flock of three to five crosses the cell's sky from one side to the other and comes
+          // round again, each bird a little behind and beside the one before
+          const size = 3 + Math.floor(lot(cx, cy, 4) * 3),
+            dir = lot(cx, cy, 6) < 0.5 ? -1 : 1,
+            u = (this.t * (0.012 + 0.008 * lot(cx, cy, 8)) + lot(cx, cy, 7)) % 1;
+          for (let b = 0; b < size && n < MAX_BIRDS; b++, n++) {
             const s = this.bird(n),
-              w = 0.35 + 0.2 * lot(cx, cy, 5 + b),
-              a = this.t * w + lot(cx, cy, 7 + b) * 6.28,
-              r = 70 + 70 * lot(cx, cy, 9 + b);
-            s.position.set(wx + Math.cos(a) * r, wy - 120 + Math.sin(a) * r * 0.45);
-            s.scale.x = Math.sin(a) > 0 ? -1.6 : 1.6;
+              along = (u - 0.5) * 3 * CELL * dir - b * 22 * dir;
+            s.position.set(wx + along, wy - 120 + along * 0.25 + (b % 2 ? 1 : -1) * b * 9);
+            s.scale.x = dir > 0 ? 2 : -2;
+            s.scale.y = 2;
             s.texture = this.atlas.get(
               `fx/bird_${[0, 1, 2, 1][Math.floor(this.t * WING_HZ + b) % 4]}`,
             ).texture;
@@ -238,7 +248,7 @@ export class AmbientLife {
       s.anchor.set(f.anchorX, f.anchorY);
       s.eventMode = 'none';
       s.zIndex = BIRD_Z;
-      s.scale.set(1.6);
+      s.scale.set(2);
       this.layer.addChild(s);
       this.birds[i] = s;
     }

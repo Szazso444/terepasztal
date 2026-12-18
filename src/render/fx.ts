@@ -434,7 +434,7 @@ export class Rain {
     wind: { strength: number; dir: { x: number } },
     view: { x: number; y: number; zoom: number },
   ) {
-    const want = Math.round(intensity * 260);
+    const want = Math.round(intensity * 520);
     while (this.drops.length < want) {
       const f = this.atlas.get('fx/rain');
       const s = new Sprite(f.texture);
