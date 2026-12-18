@@ -17,6 +17,8 @@ import { TrainStops } from './scheduleEditor';
 import { spriteImg } from './spritePreview';
 import { ttDim, ttLabel } from './tooltip';
 import { emergencyRefuel } from './trainScreen';
+import { noteLine } from './noteLine';
+import { trainNoteOf } from './trainNote';
 import {
   climbSpeed,
   fmtSpeed,
@@ -152,11 +154,14 @@ export class TrainPanel {
   }
 
   private overviewOf(t: Train) {
-    return trainOverview(
-      t,
-      (id) => this.h.builder.stationById(id)?.name ?? null,
-      this.h.stuckFor(t.id),
-    );
+    return {
+      ...trainOverview(
+        t,
+        (id) => this.h.builder.stationById(id)?.name ?? null,
+        this.h.stuckFor(t.id),
+      ),
+      note: trainNoteOf(t, (id) => this.h.builder.stationById(id)),
+    };
   }
   /** What the Stops or the Consist tab was drawn from. */
   private keyOf(t: Train): unknown {
@@ -274,6 +279,7 @@ export class TrainPanel {
         el('span', { class: `ol-chip sev-${v.chip.sev}` }, buildIcon(v.chip.icon, 13), v.chip.text),
         el('span', { class: 'dim', text: `${v.speed} · ${P.topSpeed(v.topSpeed)}` }),
       ),
+      v.note ? noteLine(v.note, 'tp-note') : null,
       el(
         'div',
         { class: 'tp-status' },

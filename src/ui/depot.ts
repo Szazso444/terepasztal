@@ -18,7 +18,7 @@ import {
 import type { Station } from '../sim/stations';
 import { gaugeOf } from '../sim/compat';
 import { nextStopId } from './trainView';
-import { cargoDef } from '../sim/cargo';
+import { cargoDef, cargoName } from '../sim/cargo';
 import { TRAIN_COLOURS, shownTrainColour } from '../sim/trainColours';
 import type { AtlasRegistry } from '../engine/atlas';
 import { sfx } from '../engine/audio';
@@ -67,6 +67,9 @@ import {
   staleGate,
   stateText,
   stateTone,
+  carriedOf,
+  firstLineStops,
+  runsEmpty,
   stockGroups,
   stockOrder,
   stopSummary,
@@ -116,6 +119,10 @@ interface Check {
   elsewhere: Station | null;
   /** the stations the automatic route would visit, in order */
   auto: string[];
+  /** what the first stop makes, and its name; what every stop of the route makes */
+  firstMade: string[];
+  firstName: string;
+  routeMade: string[];
   /** stations on the depot's rails */
   served: number;
   /** how long the answer stands, ms */
@@ -356,7 +363,7 @@ export class DepotScreen implements Screen {
           primary: true,
           disabled: !!why,
           title: why ?? undefined,
-          onClick: () => this.dispatch(),
+          onClick: () => void this.dispatch(),
         },
       ],
       // what the dock already says is not said twice
@@ -481,12 +488,34 @@ export class DepotScreen implements Screen {
     this.render();
   }
 
-  private dispatch() {
-    if (this.check().reason) return;
+  private async dispatch() {
+    const c = this.check();
+    if (c.reason) return;
+    const wagons = this.wagonDefs;
+    // goods are made on the route and nothing of the train carries them: it would run empty
+    if (
+      this.sentOn === 'schedule' &&
+      runsEmpty(
+        wagons.map((w) => w.accepts),
+        c.routeMade,
+      )
+    ) {
+      const made = c.routeMade.map((g) => cargoName(g).toLowerCase()).join(', ');
+      const said = wagons.length ? STR.depot.emptyText : STR.depot.emptyNoWagons;
+      const go = await this.prompt.confirm(STR.depot.emptyTitle, said(made, c.firstName), {
+        yes: STR.depot.emptyYes,
+        no: STR.depot.emptyNo,
+      });
+      if (!go || this.check().reason) return;
+    }
+    // the first train of a game leaves its stops sooner than a day-long wait for full wagons
+    let stops = this.stops();
+    if (this.fleet.trains.length === 0 && stops.length < 2 && this.sentOn === 'schedule')
+      stops = firstLineStops(this.fleet.autoSchedule(c.depot ?? undefined));
     const res = this.fleet.create(
       this.locoUids,
       this.wagonUids,
-      this.stops(),
+      stops,
       this.nameField.input.value.trim() || undefined,
       this.sentOn,
       this.depotId,
@@ -859,7 +888,8 @@ export class DepotScreen implements Screen {
           clear: () => this.clearConsist(),
         })
       : null;
-    if (!this.locoUids.length) return well({ cls: 'dp-sum' }, strip, note(STR.depot.pickLoco));
+    if (!this.locoUids.length)
+      return well({ cls: 'dp-sum dp-sum-empty' }, strip, note(STR.depot.pickLoco));
     const s = this.newPhysics();
     return well(
       { cls: 'dp-sum' },
@@ -1186,7 +1216,7 @@ export class DepotScreen implements Screen {
       level: g.level,
       inline: true,
       fitted: g.inCab || (kind === 'loco' && !!locoDef(g.defId).inCab),
-      sub: [el('span', { title: stats, text: stats })],
+      sub: [el('span', { title: stats, text: stats }), ...this.fitMark(kind, g)],
       // a barred model still shows why; picking it is allowed so the roll-out box can explain
       reason,
       // a refuelling cart without an engine of its type aboard only adds mass
@@ -1199,6 +1229,21 @@ export class DepotScreen implements Screen {
       card: copyTip(this.fleet, g.uids[0]),
       right: [counts],
     });
+  }
+
+  /**
+   * What a wagon row says of the route's first stop: the goods it makes that this wagon carries
+   * (green), or that it carries none of them (dim). Nothing while the first stop makes nothing.
+   */
+  private fitMark(kind: StockKind, g: StockGroup): HTMLElement[] {
+    if (kind !== 'wagon') return [];
+    const c = this.check();
+    if (!c.firstMade.length) return [];
+    const fits = carriedOf(wagonDef(g.defId).accepts, c.firstMade);
+    const names = (list: string[]) => list.map((x) => cargoName(x).toLowerCase()).join(', ');
+    return fits.length
+      ? [el('span', { class: 'dp-fit', text: STR.depot.carries(names(fits), c.firstName) })]
+      : [el('span', { class: 'dp-nofit', text: STR.depot.cannotCarry(names(c.firstMade)) })];
   }
 
   /** The Roster over this screen, on a copy: Back returns here as it was left. */
@@ -1334,6 +1379,13 @@ export class DepotScreen implements Screen {
       gate: elsewhere ? null : seen.gate,
       elsewhere,
       auto: auto.map((s) => this.builder.stationById(s.stationId)?.name ?? '?'),
+      firstMade: first?.producedCargo() ?? [],
+      firstName: first?.name ?? '',
+      routeMade: [
+        ...new Set(
+          seen.stops.flatMap((s) => this.builder.stationById(s.stationId)?.producedCargo() ?? []),
+        ),
+      ],
       served: auto.length,
       lifetime: checkLifetime(seen),
     };

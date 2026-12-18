@@ -113,6 +113,7 @@ import {
   type Replacement,
 } from './saveSlots';
 import { startNewGame } from './newGameTuning';
+import { goalKeys } from './guideContent';
 
 /**
  * The play UI: every panel, screen and menu of a game, built and wired in one place. The game
@@ -1275,7 +1276,14 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     stationPanel.root,
     townPanel.root,
     d.namePrompt.root,
-    el('div', { id: 'hint', text: STR.hints.camera }),
+    el('div', {
+      id: 'hint',
+      text: `${STR.hints.camera}   ${STR.hints.firstKeys(
+        goalKeys().keys.depot,
+        goalKeys().keys.market,
+        STR.guide.keyNames.Space ?? 'Space',
+      )}`,
+    }),
     toolbar.root,
     buildingPanel.root,
     decorPanel.root,

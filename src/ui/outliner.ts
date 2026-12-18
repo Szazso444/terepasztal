@@ -51,6 +51,8 @@ import { renameField } from './renameField';
 import { spriteImg } from './spritePreview';
 import { ttDim, ttLabel } from './tooltip';
 import type { Chip } from './trainView';
+import { noteLine } from './noteLine';
+import { trainNoteOf } from './trainNote';
 
 /** Seconds between looks at the world: the rows change slowly, the camera at will. */
 const REFRESH_S = 0.25;
@@ -208,6 +210,10 @@ export class Outliner {
       tilePoint: (x, y) => h.tilePoint(x, y),
       stationName: (id) => h.builder.stationById(id)?.name ?? null,
       stuck: (id) => h.stuckFor(id),
+      note: (id) => {
+        const t = h.fleet.byId(id);
+        return t ? trainNoteOf(t, (sid) => h.builder.stationById(sid)) : null;
+      },
       selected: h.selectedTrain()?.id ?? null,
       following: h.followedTrain(),
       expanded: this.expanded,
@@ -429,6 +435,7 @@ export class Outliner {
           ...(cargo.length ? cargo : [el('span', { text: r.work ?? STR.outliner.empty })]),
           route,
         ),
+        r.note ? noteLine(r.note, 'ol-note') : null,
         r.detail ? this.trainDetail(r.detail) : null,
       ),
     );

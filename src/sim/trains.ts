@@ -497,9 +497,9 @@ const ECO_BELOW = 0.3;
 const ECO_MUL = 0.6;
 /** Speed multiplier of a hungry train (`Train.hungry`), on top of the weather's. */
 export const FAMINE_SPEED_MUL = 0.7;
-const MAX_DWELL = 40;
+export const MAX_DWELL = 40;
 /** longest a train waits for full wagons */
-const MAX_DWELL_FULL = 240;
+export const MAX_DWELL_FULL = 240;
 
 /** Per-tick services the simulation hands to every train. */
 export interface TickCtx {

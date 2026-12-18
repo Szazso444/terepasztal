@@ -11,6 +11,7 @@ import { STR } from '../strings';
 import { CLIMB_SPEED } from '../world/railProfile';
 import type { BuildIcon } from './buildIcons';
 import { noteText } from './noteText';
+import type { TrainNote } from './trainNote';
 import { fmtDuration, fmtMoney } from './numberFormat';
 
 /** A status's weight, drawn in the alert bar's `sev-` colours and the good green. */
@@ -332,6 +333,8 @@ export interface TrainOverview {
   range: string;
   income: string | null;
   flows: FlowLine[];
+  /** why it cannot load, or how its loading goes (`trainNote.ts`) */
+  note?: TrainNote | null;
 }
 
 const fmtAmount = (v: number) =>

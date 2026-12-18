@@ -201,7 +201,7 @@ describe('the menu bar and the document', () => {
     bar.setFolded(2);
     expect(folded().map((c) => c.kids[0].kids[1].textContent)).toEqual([
       'Saved games',
-      'Notifications',
+      'Alert settings',
     ]);
     bar.setFolded(0);
     expect(folded()).toEqual([]);

@@ -412,6 +412,9 @@ const EN = {
   },
   hints: {
     camera: 'WASD / arrows / middle-drag: pan   wheel: zoom   M: overview   `: debug',
+    /** the line under it: the three keys a first game needs, as the player has bound them */
+    firstKeys: (depot: string, market: string, pause: string) =>
+      `${depot}: depot   ${market}: market   ${pause}: pause`,
   },
   debug: {
     title: 'Debug',
@@ -1566,6 +1569,17 @@ const EN = {
     refuelShort: 'Not enough fuel and water to fill this group; no resources spent',
   },
   depot: {
+    /** a wagon row, against what the route's first stop makes */
+    carries: (cargo: string, station: string) => `Carries ${cargo}, which ${station} makes`,
+    cannotCarry: (cargo: string) => `Cannot carry ${cargo}`,
+    /** the question at Dispatch when no wagon takes what the route's stops make */
+    emptyTitle: 'This train would run empty',
+    emptyText: (cargo: string, station: string) =>
+      `None of its wagons can carry ${cargo}, which ${station} makes.`,
+    emptyNoWagons: (cargo: string, station: string) =>
+      `It has no wagons, and ${station} makes ${cargo}.`,
+    emptyYes: 'Dispatch anyway',
+    emptyNo: 'Change the wagons',
     title: 'Depot',
     trains: 'Trains in service',
     consist: 'Consist',
@@ -2331,6 +2345,7 @@ const EN = {
     easy: {
       name: 'Easy',
       tagline: 'One shared stock',
+      gist: 'Relaxed: build whatever you like, money is not the worry.',
       lines: [
         'Everything you produce goes straight into the shared stock.',
         'There are no warehouses.',
@@ -2342,6 +2357,7 @@ const EN = {
     normal: {
       name: 'Normal',
       tagline: 'Haul it to the depot',
+      gist: 'The standard game: your trains carry goods to where they are needed.',
       lines: [
         'Goods wait in warehouses and town stores until a train takes them to a depot.',
         'Goods in a depot can be spent anywhere.',
@@ -2353,6 +2369,7 @@ const EN = {
     hard: {
       name: 'Hard',
       tagline: 'Every store on its own',
+      gist: 'For experienced players: you plan every supply line yourself.',
       lines: [
         'There is no shared stock. Each store keeps its own goods.',
         'Building sites get their material from a store within 24 tiles.',
@@ -2638,6 +2655,10 @@ const EN = {
   },
   train: {
     title: 'Train',
+    /** under a train's status: why it never loads, and how a loading train is doing */
+    noWagonFor: (cargo: string) => `No wagon for ${cargo}`,
+    loadingFill: (have: number, cap: number, cargo: string) => `Loading ${have}/${cap} ${cargo}`,
+    leavesIn: (time: string) => `leaves in about ${time}`,
     consist: 'Consist and tanks',
     tripStats: 'Loop statistics',
     gone: 'This train is no longer in service.',

@@ -632,3 +632,43 @@ export function editorSignature(
 ): string {
   return JSON.stringify([stops, stations]);
 }
+
+// ---------------------------------------------------------------- what the wagons carry
+
+/** What a first line leaves its stops at: half a game day, game seconds (see `firstLineStops`). */
+export const FIRST_LINE_DWELL = 120;
+
+/**
+ * The goods of `made` a wagon that takes `accepts` carries, in the order they are made. An empty
+ * answer means the wagon cannot carry anything the stop makes.
+ */
+export function carriedOf(
+  accepts: readonly string[] | undefined,
+  made: readonly string[],
+): string[] {
+  return made.filter((c) => (accepts ?? []).includes(c));
+}
+
+/**
+ * True when the stops make goods and no wagon of the consist carries any of them: the train would
+ * run empty. A consist with no wagon at all is the same case. A route that makes nothing (stops
+ * that only take goods in, or passengers a coach carries) is not asked about.
+ */
+export function runsEmpty(
+  wagonAccepts: readonly (readonly string[] | undefined)[],
+  made: readonly string[],
+): boolean {
+  return made.length > 0 && !wagonAccepts.some((a) => carriedOf(a, made).length > 0);
+}
+
+/**
+ * The stops of the first line of a game: each waits for full wagons only up to `FIRST_LINE_DWELL`,
+ * not the day a stop waits otherwise. A low-output station then sends its first goods on after half a
+ * day instead of a whole one, which is when a new player is watching. A stop with a limit of its own
+ * keeps it, and the schedule stays the player's to edit.
+ */
+export function firstLineStops(stops: readonly StopPlan[]): StopPlan[] {
+  return stops.map((s) =>
+    s.waitFull && !(s.maxDwell && s.maxDwell > 0) ? { ...s, maxDwell: FIRST_LINE_DWELL } : { ...s },
+  );
+}

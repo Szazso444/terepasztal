@@ -341,6 +341,8 @@ export const HU: Strings = {
   hints: {
     camera:
       'WASD / nyilak / középső húzás: mozgatás   görgő: nagyítás   M: áttekintő   `: hibakereső',
+    firstKeys: (depot: string, market: string, pause: string) =>
+      `${depot}: pályaudvar   ${market}: piac   ${pause}: szünet`,
   },
   debug: {
     title: 'Hibakereső',
@@ -1328,6 +1330,16 @@ export const HU: Strings = {
     refuelShort: 'Nincs elég üzemanyag és víz ehhez a csoporthoz; nem fogyott nyersanyag',
   },
   depot: {
+    carries: (cargo: string, station: string) =>
+      `Szállítja ezt: ${cargo} (ezt termeli: ${station})`,
+    cannotCarry: (cargo: string) => `Ezt nem szállítja: ${cargo}`,
+    emptyTitle: 'Ez a vonat üresen futna',
+    emptyText: (cargo: string, station: string) =>
+      `Egyik kocsija sem szállítja ezt: ${cargo}, pedig ezt termeli: ${station}.`,
+    emptyNoWagons: (cargo: string, station: string) =>
+      `Nincs kocsija, pedig ezt termeli: ${station} (${cargo}).`,
+    emptyYes: 'Indítás így is',
+    emptyNo: 'Kocsik módosítása',
     title: 'Pályaudvar',
     trains: 'Forgalomban lévő vonatok',
     consist: 'Szerelvény',
@@ -2056,6 +2068,7 @@ export const HU: Strings = {
     easy: {
       name: 'Könnyű',
       tagline: 'Egy közös készlet',
+      gist: 'Nyugodt játék: építs, amit szeretnél, a pénz nem szorít.',
       lines: [
         'Minden, amit termelsz, rögtön a közös készletbe kerül.',
         'Nincsenek raktárak.',
@@ -2067,6 +2080,7 @@ export const HU: Strings = {
     normal: {
       name: 'Normál',
       tagline: 'Vidd a pályaudvarra',
+      gist: 'A szokásos játék: a vonataid viszik az árut oda, ahol kell.',
       lines: [
         'Az áru a raktárakban és a városi készletekben vár, amíg egy vonat pályaudvarra nem viszi.',
         'A pályaudvaron lévő áru bárhol elkölthető.',
@@ -2078,6 +2092,7 @@ export const HU: Strings = {
     hard: {
       name: 'Nehéz',
       tagline: 'Minden készlet külön',
+      gist: 'Gyakorlott játékosoknak: minden ellátási vonalat te tervezel meg.',
       lines: [
         'Nincs közös készlet. Minden készlet a saját árut tartja.',
         'Az építkezések az anyagot egy 24 csempén belüli készletből kapják.',
@@ -2338,6 +2353,9 @@ export const HU: Strings = {
       'Ez a tábla nem olyan alakú, amilyet a szerkesztő olvas. Állítsd vissza az alapadatokra, vagy importálj javítottat.',
   },
   train: {
+    noWagonFor: (cargo: string) => `Nincs kocsi ehhez: ${cargo}`,
+    loadingFill: (have: number, cap: number, cargo: string) => `Rakodás: ${have}/${cap} ${cargo}`,
+    leavesIn: (time: string) => `kb. ${time} múlva indul`,
     title: 'Vonat',
     consist: 'Szerelvény és tartályok',
     tripStats: 'Kör statisztikái',
