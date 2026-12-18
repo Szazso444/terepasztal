@@ -9,7 +9,9 @@ export function nightness(dayFraction: number): number {
   const h = dayFraction * 24;
   if (h >= 7 && h <= 18) return 0;
   if (h > 18 && h < 22) return (h - 18) / 4;
-  if (h >= 4 && h < 7) return 1 - (h - 4) / 3;
+  // the night lifts early, so the first light is dawn's colour and not a dim night
+  if (h >= 4 && h < 5.2) return 1 - (h - 4) / 1.2;
+  if (h >= 5.2 && h < 7) return 0;
   return 1;
 }
 /** Warm dusk/dawn weight. */
@@ -18,7 +20,7 @@ function duskness(dayFraction: number): number {
 }
 /** The morning's share of it: a rosy, cool light, where the evening's is orange. */
 function dawnness(dayFraction: number): number {
-  return Math.max(0, 1 - Math.abs(dayFraction * 24 - 6.8) / 2);
+  return Math.max(0, 1 - Math.abs(dayFraction * 24 - 5.4) / 1.9);
 }
 function eveningness(dayFraction: number): number {
   return Math.max(0, 1 - Math.abs(dayFraction * 24 - 19) / 1.8);
@@ -58,7 +60,7 @@ export class DayNight {
     const night = [0.43, 0.5, 0.75];
     const dusk = [1.0, 0.78, 0.6];
     // dawn: pink over a cool blue, not the evening's orange
-    const dawn = [0.97, 0.8, 0.84];
+    const dawn = [1.0, 0.68, 0.72];
     const m = enabled ? dawnness(dayFraction) / Math.max(0.001, duskness(dayFraction)) : 0,
       tone = dusk.map((v, i) => v + (dawn[i] - v) * m);
     const c = day.map((v, i) => v * (1 - n - d) + night[i] * n + tone[i] * d);
