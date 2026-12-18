@@ -19,10 +19,10 @@ export function buildEdgeHaze(w: number, h: number): Graphics {
     d = HAZE_TILES,
     edges: [number, number, number, number, number, number][] = [
       // x0, y0, x1, y1 along the edge, then the inward step (dx, dy) in tiles
-      [-b, -b, w - b, -b, 0, d],
-      [-b, h - b, w - b, h - b, 0, -d],
-      [-b, -b, -b, h - b, d, 0],
-      [w - b, -b, w - b, h - b, -d, 0],
+      [-b, -b, w - b, -b, 0, -d],
+      [-b, h - b, w - b, h - b, 0, d],
+      [-b, -b, -b, h - b, -d, 0],
+      [w - b, -b, w - b, h - b, d, 0],
     ];
   for (const [x0, y0, x1, y1, dx, dy] of edges) {
     const a = tileToWorld(x0, y0),

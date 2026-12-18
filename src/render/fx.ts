@@ -442,6 +442,7 @@ export class Rain {
       s.position.set(Math.random() * (w + 200) - 100, Math.random() * h);
       s.scale.set(1.4 + Math.random() * 0.8);
       this.root.addChild(s);
+      s.alpha = 0.5 + Math.random() * 0.5;
       this.drops.push({ s, pace: 0.85 + Math.random() * 0.3 });
     }
     while (this.drops.length > want) this.drops.pop()!.s.destroy();

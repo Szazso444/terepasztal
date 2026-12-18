@@ -281,10 +281,12 @@ self.onmessage = async (event: MessageEvent) => {
           const n =
               surfaceNoise(tx / 12, ty / 12, 711) * 0.65 + surfaceNoise(tx / 5, ty / 5, 713) * 0.35,
             k = Math.max(-1, Math.min(1, (n - 0.5) * 12)) * (1 - waterWeight),
-            lift = 1 + 0.08 * k;
-          color[0] *= lift + 0.05 * k;
+            // one slower drift of hue over about 24 tiles
+            drift = Math.max(-1, Math.min(1, (surfaceNoise(tx / 24, ty / 24, 717) - 0.5) * 8)),
+            lift = 1 + 0.14 * k;
+          color[0] *= lift + 0.06 * k + 0.04 * drift;
           color[1] *= lift;
-          color[2] *= lift - 0.07 * k;
+          color[2] *= lift - 0.08 * k - 0.05 * drift;
         }
         // A building's yard and its door paths are worn into its ground (buildingYard.ts), under
         // the paving; they keep out of the water and off a steep bank, as a yard is level ground.
