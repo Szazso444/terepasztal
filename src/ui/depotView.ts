@@ -419,7 +419,13 @@ export interface GateAnswer {
 export function onlyBusyGates(reason: string | null): boolean {
   if (!reason) return false;
   const [pre, post] = STR.compat.gateBusy(1234567, 7654321).split('1234567,7654321');
-  return reason.split(' · ').every((p) => p.startsWith(pre) && p.endsWith(post));
+  const [spre, spost] = STR.compat.gateStub(1234567, 7654321).split('1234567,7654321');
+  const parts = reason.split(' · ');
+  const busy = (p: string) => p.startsWith(pre) && p.endsWith(post);
+  // a depot's other gate with no track beyond it is simply not in use: it does not make the
+  // refusal one (the gate a train just left is the whole reason)
+  const unused = (p: string) => p.startsWith(spre) && p.endsWith(spost);
+  return parts.some(busy) && parts.every((p) => busy(p) || unused(p));
 }
 
 /** What the depot bar shows of a gate: nothing until it has been asked. */

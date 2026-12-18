@@ -235,6 +235,7 @@ import {
 } from './sim/underground';
 import { tileLevels } from './world/elevation';
 import { EDGE_STRIP_TILES, edgeStripRequest } from './world/edgeStrip';
+import { farmHaltPlaced, townStationReady } from './ui/goalSteps';
 import { buildEdgeStrip } from './render/edgeStripView';
 import { DecorPanel } from './ui/decorPanel';
 import { PeopleRenderer } from './render/peopleRenderer';
@@ -2930,11 +2931,8 @@ export class Game implements UiHost {
         b.depots().flatMap((d) => stationGates(d.def.id, d.x, d.y, d.rot)),
       );
       trackLaid = trackBeyondGates(net, gates);
-      harvester = b.stations.some(
-        (s) =>
-          !s.def.depot &&
-          s.def.produces.length > 0 &&
-          b.platformTiles(s).some((p) => net.has(this.track.key(p.x, p.y))),
+      harvester = farmHaltPlaced(b.stations, (s) =>
+        b.platformTiles(s).some((p) => net.has(this.track.key(p.x, p.y))),
       );
     }
     return {
@@ -2943,7 +2941,11 @@ export class Game implements UiHost {
       trainSent,
       delivered: this.deliveredGoods,
       earned: this.economy.earned,
-      contractPossible: this.contracts.canGenerate(),
+      // the step asks for a town station with a platform; two passenger stations make contracts
+      // possible too, but they are not what the line asked for
+      contractPossible:
+        this.contracts.canGenerate() &&
+        townStationReady(b.stations, (s) => b.platformTiles(s).length),
       offers: this.contracts.offers.length,
       contractTaken:
         this.contracts.active.length > 0 ||
@@ -3013,7 +3015,10 @@ export class Game implements UiHost {
       return;
     }
     const state = this.goalState();
-    const first = this.builder.stations.find((s) => !s.def.depot && s.def.produces.length > 0);
+    // the cargo the line names is the Farm Halt's, whatever other station stands first in the list
+    const first =
+      this.builder.stations.find((s) => s.def.id === 'farm') ??
+      this.builder.stations.find((s) => !s.def.depot && s.def.produces.length > 0);
     const cargo = first?.def.produces[0]?.cargo ?? 'wheat';
     const words: GoalWords = {
       ...goalKeys(),
