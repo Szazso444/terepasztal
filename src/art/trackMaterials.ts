@@ -119,6 +119,21 @@ function lifted(img: MaterialImage): MaterialImage {
   return canvas as MaterialImage;
 }
 
+/** How much darker the painted sleepers are laid, so the rail on them stands clear (ART-09). */
+export const SLEEPER_DARKEN = 0.14;
+function darkened(img: MaterialImage): MaterialImage {
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const c = canvas.getContext('2d');
+  if (!c) return img;
+  c.drawImage(img, 0, 0);
+  c.globalCompositeOperation = 'source-atop';
+  c.fillStyle = `rgba(12, 8, 4, ${SLEEPER_DARKEN})`;
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas as MaterialImage;
+}
+
 const NAMES = ['bed', 'edge', 'sleeper', 'tufts', 'post'] as const;
 
 /** What materials.json says about one set of a line. */
@@ -160,7 +175,12 @@ export async function loadTrackMaterials(
         const slim = BED_SLIM[line as TrackClass];
         const set = slim ? slimmed(got, slim) : got;
         lines[line as TrackClass] = set.bed
-          ? { ...set, bed: lifted(set.bed), edge: set.edge && lifted(set.edge) }
+          ? {
+              ...set,
+              bed: lifted(set.bed),
+              edge: set.edge && lifted(set.edge),
+              sleeper: set.sleeper && darkened(set.sleeper),
+            }
           : set;
       }),
     );
