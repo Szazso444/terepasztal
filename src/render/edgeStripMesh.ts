@@ -21,12 +21,16 @@ import { DEFAULT_RELIEF } from './terrainRelief';
  * so what shows over the map is worked out over the whole layer, not block by block.
  */
 
+/** The colour past the strip: a deep sea teal, the page's own background (game.ts), never black. */
+export const VOID_RGB = [0x0b, 0x1b, 0x2a];
+/** Whether the strip's tiles show their sides: they do not, the edge is a soft skirt, not a grid. */
+export const GRID = false;
 /** The fill of ground, near the map: a shade over the page's own #0a0a0c, so a shape reads on it. */
-const GROUND_FILL = [0x12, 0x14, 0x19];
+const GROUND_FILL = [0x14, 0x22, 0x36];
 /** The fill of water, near the map. */
-const WATER_FILL = [0x0f, 0x26, 0x3d];
+const WATER_FILL = [0x10, 0x2c, 0x46];
 /** What every fill fades to, tile by tile: the page's background. */
-const FADED = [0x0a, 0x0a, 0x0c];
+const FADED = VOID_RGB;
 // the sides are only hinted, a shade above the fill: a white grid read as an editor
 const GROUND_LINE = 0x2c313b;
 const WATER_LINE = 0x2a557a;
@@ -416,6 +420,7 @@ function tileShapes(t: StripTile): { color: number; shape: Shape }[] {
 function lineRuns(tiles: StripTile[]) {
   const lines: number[] = [];
   const runs: number[] = [];
+  if (!GRID) return { lines, runs };
   for (const over of [false, true])
     for (const water of [false, true])
       for (let past = 1; past <= EDGE_STRIP_TILES; past++) {

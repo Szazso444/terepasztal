@@ -1270,7 +1270,7 @@ export class Game implements UiHost {
     await this.app.init({
       canvas,
       resizeTo: window,
-      background: '#0a0a0c',
+      background: '#0b1b2a',
       antialias: false,
       roundPixels: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
@@ -1745,7 +1745,12 @@ export class Game implements UiHost {
     Object.assign(audio, heardVolumes(this.settings));
     writeSettings(this.settings);
     audio.applyMusic();
-    if (!this.settings.weather && this.weather) this.weather.visible = 0;
+    if (this.weather) {
+      // off, the rain stops at once; on, the rain in force shows at once, as the weather only eases
+      // with the clock, and a paused game would show none
+      if (!this.settings.weather) this.weather.visible = 0;
+      else if (this.weather.visible === 0) this.weather.visible = this.weather.intensity;
+    }
     if (this.world) this.applySeason();
     if (this.world) {
       this.world.buildingLife.enabled = this.settings.buildingLife;
@@ -3465,6 +3470,11 @@ export class Game implements UiHost {
       this.camera.viewRect(),
     );
     this.world.wind = this.weather.wind;
+    // paused, the weather does not tick, so a rain that began (or a setting turned on) meanwhile
+    // would stay invisible: let what shows catch up with the weather in force in real time
+    if (!this.clock.speed && this.settings.weather)
+      this.weather.visible +=
+        (this.weather.intensity - this.weather.visible) * Math.min(1, dt * 0.6);
     this.world.rain = this.weather.kind === 'rain' ? this.weather.visible : 0;
     this.world.buildingLife.update(
       this.clock.speed ? dt : 0,

@@ -1832,6 +1832,7 @@ export const HU: Strings = {
     freeOnly: 'Csak szabadok',
     count: (n: number) => `${n} tétel`,
     countOf: (n: number, all: number) => `${n} / ${all} tétel`,
+    stack: (n: number) => `x${n}`,
     empty: 'Nincs találat.',
     copies: (n: number) => `${n} példány`,
     lv: (l: number) => `Sz. ${l}`,

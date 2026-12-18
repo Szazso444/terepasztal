@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { Container, type Graphics } from 'pixi.js';
-import { stripMeshes, type StripMesh } from './edgeStripMesh';
+import { stripMeshes, GRID as STRIP_GRID, type StripMesh } from './edgeStripMesh';
 import {
   EDGE_STRIP_TIMEOUT_MS,
   EdgeStripView,
@@ -291,6 +291,7 @@ describe('the blocks on the page', () => {
   });
 
   it('draws a block with all its fills and one stroke a run, one pixel wide', () => {
+    if (!STRIP_GRID) return; // no sides are drawn: the edge is a soft skirt
     const s = setup(new Set([0]));
     settle(s.view);
     const i = s.list.findIndex((m) => m.region === 0 && !m.front);

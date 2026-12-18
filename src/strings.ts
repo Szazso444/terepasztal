@@ -2124,6 +2124,8 @@ const EN = {
     freeOnly: 'Unassigned only',
     count: (n: number) => `${n} items`,
     countOf: (n: number, all: number) => `${n} of ${all} items`,
+    /** the mark on a card that stands for `n` identical copies */
+    stack: (n: number) => `x${n}`,
     empty: 'Nothing matches.',
     copies: (n: number) => `${n} ${n === 1 ? 'copy' : 'copies'}`,
     lv: (l: number) => `Lv ${l}`,

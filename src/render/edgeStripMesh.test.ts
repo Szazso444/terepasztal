@@ -6,6 +6,7 @@ import {
   meshBuffers,
   stripBlocks,
   stripFade,
+  GRID,
   stripMesh,
   stripMeshes,
 } from './edgeStripMesh';
@@ -330,6 +331,12 @@ describe('the flat form of a block', () => {
   it('holds every line of its tiles, in runs of one colour and alpha that fade outwards', () => {
     for (const b of blocks()) {
       const m = stripMesh(b);
+      if (!GRID) {
+        // the edge is a soft skirt: no sides are drawn
+        expect(m.runs).toHaveLength(0);
+        expect(m.lines).toHaveLength(0);
+        continue;
+      }
       let from = 0,
         r = 0;
       for (const over of [false, true])
