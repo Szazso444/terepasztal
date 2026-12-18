@@ -4,9 +4,9 @@ import { renderPink } from './soundMath';
 const tabHidden = () => typeof document !== 'undefined' && document.hidden;
 
 /** The loudest the rain gets, as a gain on the bed: a soft wash, never a hiss of steam. */
-const RAIN_LEVEL = 0.08;
+const RAIN_LEVEL = 0.1;
 /** The wind's resting level; a storm lifts it. */
-const WIND_LEVEL = 0.12;
+const WIND_LEVEL = 0.2;
 
 /**
  * The beds of the world: a wind of two slowly breathing bands of pink noise (a storm blows it up),
@@ -219,12 +219,12 @@ export class Ambience {
     const pan = Math.random() * 1.4 - 0.7;
     const base = 0.95 + Math.random() * 0.12;
     if (Math.random() < 0.6) {
-      this.chirp(ctx, now, 2400 * base, 3300 * base, 0.1, 0.085, pan, 25);
-      this.chirp(ctx, now + 0.13, 3300 * base, 3600 * base, 0.08, 0.075, pan, 25);
-      this.chirp(ctx, now + 0.25, 3500 * base, 2800 * base, 0.12, 0.07, pan, 25);
+      this.chirp(ctx, now, 2400 * base, 3300 * base, 0.1, 0.17, pan, 25);
+      this.chirp(ctx, now + 0.13, 3300 * base, 3600 * base, 0.08, 0.15, pan, 25);
+      this.chirp(ctx, now + 0.25, 3500 * base, 2800 * base, 0.12, 0.14, pan, 25);
     } else {
-      this.chirp(ctx, now, 1700 * base, 2100 * base, 0.22, 0.085, pan, 6);
-      this.chirp(ctx, now + 0.3, 2100 * base, 1500 * base, 0.3, 0.075, pan, 6);
+      this.chirp(ctx, now, 1700 * base, 2100 * base, 0.22, 0.17, pan, 6);
+      this.chirp(ctx, now + 0.3, 2100 * base, 1500 * base, 0.3, 0.15, pan, 6);
     }
   }
 
