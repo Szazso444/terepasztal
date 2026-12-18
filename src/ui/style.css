@@ -75,7 +75,7 @@ body {
   background: #0e150f;
   color: var(--text);
   font-family: var(--font-body);
-  font-size: 12px;
+  font-size: 13px;
   overflow: hidden;
   user-select: none;
 }
@@ -128,7 +128,7 @@ body {
   gap: 8px;
   padding: 7px 10px;
   font-family: var(--font-title);
-  font-size: 15px;
+  font-size: 14px;
   letter-spacing: 0.1em;
   color: var(--amber);
   text-transform: uppercase;
@@ -1027,7 +1027,7 @@ html[lang='hu'] .panel-name {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   min-height: 30px;
   padding: 4px 6px 0;
 }
@@ -1174,7 +1174,7 @@ html[lang='hu'] .btn.tb-item {
 .tb-cats {
   display: flex;
   align-items: stretch;
-  gap: 4px;
+  gap: 6px;
   height: 40px;
   padding: 4px;
 }
