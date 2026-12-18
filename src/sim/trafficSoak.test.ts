@@ -91,7 +91,10 @@ function tickState(fleet: Fleet, full: boolean): string {
       delete saved.depot;
       // what a trip's goods were worth is bookkeeping for the train panel: it moves nothing
       for (const trip of [saved.trip, saved.lastTrip])
-        if (trip) delete (trip as { worth?: number }).worth;
+        if (trip) {
+          delete (trip as { worth?: number }).worth;
+          delete (trip as { paid?: number }).paid;
+        }
       parts.push(roundedJSON(saved));
     }
   }

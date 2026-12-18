@@ -359,7 +359,7 @@ export interface TripLine {
  */
 export function tripLine(t: Pick<TrainFacts, 'lastTrip' | 'trip'>): TripLine | null {
   const did = (s: TripStats | null | undefined): s is TripStats =>
-    !!s && (s.income > 0 || Object.values(s.delivered).some((v) => v >= 0.5));
+    !!s && (s.income > 0 || s.paid > 0 || Object.values(s.delivered).some((v) => v >= 0.5));
   const last = did(t.lastTrip) ? t.lastTrip : null;
   const trip = last ?? (did(t.trip) ? t.trip : null);
   if (!trip) return null;
@@ -369,7 +369,7 @@ export function tripLine(t: Pick<TrainFacts, 'lastTrip' | 'trip'>): TripLine | n
       .filter(([, v]) => v >= 0.5)
       .map(([res, v]) => ({ res, amount: Math.round(v) })),
     worth: trip.worth > 0 ? fmtMoney(trip.worth) : null,
-    paid: trip.income > 0 ? fmtMoney(trip.income) : null,
+    paid: trip.income + trip.paid > 0 ? fmtMoney(trip.income + trip.paid) : null,
   };
 }
 

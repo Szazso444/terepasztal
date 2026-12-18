@@ -2768,6 +2768,23 @@ input[type='range'] {
   border-left-color: var(--text-bad);
   color: var(--text-bad);
 }
+/* the contract line is one short line: the ticks (all done by then) make room for it */
+#goal-line.with-bar .goal-pips {
+  display: none;
+}
+#goal-line .goal-bar {
+  position: absolute;
+  left: 10px;
+  right: 6px;
+  bottom: 1px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.12);
+}
+#goal-line .goal-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+}
 #goal-line .goal-pips {
   flex: none;
   display: flex;
@@ -6436,6 +6453,16 @@ body.title-up #topbar .now-playing:not(.held) {
   background: rgba(12, 16, 12, 0.78);
   animation: money-float 1.7s ease-out forwards;
 }
+.money-floater.big {
+  /* it must stay inside the title's width at the top left: a wider one would cover the Menu button */
+  font-size: 17px;
+  line-height: 22px;
+  padding: 1px 7px;
+  border-radius: 11px;
+  border: 1px solid rgba(184, 230, 143, 0.7);
+  background: rgba(12, 22, 10, 0.9);
+  animation-duration: 2.8s;
+}
 .money-floater.gain {
   color: #b8e68f;
 }
@@ -6462,6 +6489,9 @@ body.title-up #topbar .now-playing:not(.held) {
 @media (prefers-reduced-motion: reduce) {
   .money-floater {
     animation: money-fade 1.7s linear forwards;
+  }
+  .money-floater.big {
+    animation-duration: 2.8s;
   }
   @keyframes money-fade {
     0%,
