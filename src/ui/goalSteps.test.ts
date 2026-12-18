@@ -6,7 +6,10 @@ const st = (id: string) => ({ def: { id } });
 describe('the goal line station steps', () => {
   it('a passenger station or another works never ticks the Farm Halt step', () => {
     for (const id of ['station', 'lumber', 'quarry', 'pump', 'town', 'warehouse', 'narrow_depot'])
-      expect(farmHaltPlaced([st(id)], () => true), id).toBe(false);
+      expect(
+        farmHaltPlaced([st(id)], () => true),
+        id,
+      ).toBe(false);
     expect(farmHaltPlaced([st('station'), st('farm')], () => true)).toBe(true);
   });
   it('a Farm Halt off the depot rails does not tick it', () => {

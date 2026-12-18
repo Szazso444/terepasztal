@@ -2888,7 +2888,8 @@ export class Game implements UiHost {
       // the step asks for a town station with a platform; two passenger stations make contracts
       // possible too, but they are not what the line asked for
       contractPossible:
-        this.contracts.canGenerate() && townStationReady(b.stations, (s) => b.platformTiles(s).length),
+        this.contracts.canGenerate() &&
+        townStationReady(b.stations, (s) => b.platformTiles(s).length),
       offers: this.contracts.offers.length,
       contractTaken:
         this.contracts.active.length > 0 ||
