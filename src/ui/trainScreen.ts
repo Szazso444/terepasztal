@@ -387,6 +387,7 @@ export class TrainScreen implements Screen {
       this.kv(STR.train.refuelled, () => recordText(fuel().refuelled)),
       this.kv(STR.train.gathered, () => recordText(get()?.loaded ?? {})),
       this.kv(STR.train.delivered, () => recordText(get()?.delivered ?? {})),
+      this.kv(STR.train.worth, () => fmtMoney(get()?.worth ?? 0)),
       this.kv(STR.train.income, () => fmtMoney(get()?.income ?? 0)),
     );
   }

@@ -212,7 +212,7 @@ export class TradeDesk {
         if (qty <= 0) continue;
         stock.take(r, qty);
         const money = qty * this.sellPrice(r);
-        economy.earn(money);
+        economy.earn(money, 'trade');
         out.push({ resource: r, units: -qty, money });
       }
     }

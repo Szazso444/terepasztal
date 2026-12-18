@@ -1895,6 +1895,17 @@ select.text {
   color: var(--amber);
   border-bottom-color: var(--amber);
 }
+.ol-badge {
+  margin-left: 3px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--amber);
+  color: var(--stone-dark);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 14px;
+}
 .ol-tab b {
   font-family: var(--font-title);
   font-size: 11.5px;
@@ -2760,6 +2771,10 @@ input[type='range'] {
 #goal-line.note {
   border-left-color: var(--text-good);
   color: var(--text-good);
+}
+#goal-line.bad {
+  border-left-color: var(--text-bad);
+  color: var(--text-bad);
 }
 #goal-line .goal-pips {
   flex: none;
@@ -6409,4 +6424,68 @@ body.title-up #topbar .now-playing:not(.held) {
   display: grid;
   place-items: center;
   border: none;
+}
+
+/* ---- money counter: the glow after a change, and the number that floats off it ---- */
+#resbar .res .value.gain {
+  color: #b8e68f;
+  text-shadow: 0 0 6px rgba(160, 220, 120, 0.55);
+}
+#resbar .res .value.spend {
+  color: #e49a8a;
+}
+#resbar .res .value.gain,
+#resbar .res .value.spend {
+  transition: color 0.5s ease-out;
+}
+.money-floater {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  padding: 1px 7px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  background: rgba(12, 16, 12, 0.78);
+  animation: money-float 1.7s ease-out forwards;
+}
+.money-floater.gain {
+  color: #b8e68f;
+}
+.money-floater.spend {
+  color: #e49a8a;
+}
+@keyframes money-float {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .money-floater {
+    animation: money-fade 1.7s linear forwards;
+  }
+  @keyframes money-fade {
+    0%,
+    70% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
 }

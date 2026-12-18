@@ -56,6 +56,7 @@ export function tripWith(more: Partial<TripStats>, days: number): TripStats {
     loaded: {},
     delivered: {},
     income: 0,
+    worth: 0,
     ...more,
   };
 }

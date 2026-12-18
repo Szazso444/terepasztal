@@ -2406,7 +2406,7 @@ export class Builder {
       this.setFilled(tile, true);
     }
     // it comes back as it went: it was never earned
-    this.economy.money += back;
+    this.economy.refund(back);
     sfx('build.remove');
     return true;
   }
