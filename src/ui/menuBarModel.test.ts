@@ -49,6 +49,7 @@ const EVERY_ACTION: Record<MenuAction, true> = {
   weather: true,
   dayNight: true,
   advisor: true,
+  goal: true,
   notifications: true,
   guide: true,
 };
@@ -84,7 +85,7 @@ describe('the menu bar in a game', () => {
       'crafting',
       'cheat',
     ]);
-    expect(items('play', 'view')).toEqual(['overview', 'weather', 'dayNight', 'advisor']);
+    expect(items('play', 'view')).toEqual(['overview', 'weather', 'dayNight', 'advisor', 'goal']);
   });
 
   it('gives every entry and every row an icon, the ones asked for by name', () => {
@@ -219,6 +220,7 @@ describe('the menu bar in the level editor', () => {
         'contracts',
         'crafting',
         'depot',
+        'goal',
         'market',
         'notifications',
         'roster',

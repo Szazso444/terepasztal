@@ -87,6 +87,11 @@ const EN = {
     speedKey: (label: string, key: string) => `${label} speed (${key})`,
     pause: 'Pause (Space)',
     resume: 'Resume (Space)',
+    /** by the clock whenever it is stopped: the pill says so in words, as the glyph alone does not */
+    pausedPill: (key: string) => `Paused · press ${key}`,
+    pausedPillTip: 'Time stands still. Build in peace; press Space or the play button to start it.',
+    /** the note when the first dispatch of a new game starts the clock */
+    runningNote: (key: string) => `Time is running now. Pause it with ${key}.`,
     /** the weather words of the top bar, by `WeatherKind` */
     sky: { clear: 'Clear', rain: 'Rain', fog: 'Fog' } as Record<string, string>,
     weatherToggle: 'Weather',
@@ -1240,6 +1245,8 @@ const EN = {
   },
   alerts: {
     title: 'Notifications',
+    /** the top bar's button, which opens the settings of every alert, not the alerts themselves */
+    menu: 'Alert settings',
     open: 'Open',
     matrix: 'Alerts and notices',
     defaults: 'Defaults',
@@ -1287,6 +1294,47 @@ const EN = {
       pin: 'Map pin',
       toast: 'Toast',
     },
+  },
+  /** The goal line under the top bar: the next step of a new game, one line (src/ui/goalLine.ts) */
+  goal: {
+    hide: 'Hide this line. View > Goal line brings it back.',
+    menu: 'Goal line',
+    menuHint: 'The next step of the game, as one line under the top bar',
+    /** the pips: what each step is, as a tooltip */
+    pips: {
+      track: 'Lay track',
+      station: 'Place a station',
+      train: 'Dispatch a train',
+      sell: 'Sell goods',
+      town: 'Build a town station',
+      contract: 'Accept a contract',
+    } as Record<string, string>,
+    /** shown a moment when a step completes */
+    didStep: {
+      track: 'Track laid',
+      station: 'Station placed',
+      train: 'Train dispatched',
+      sell: 'First sale made',
+      town: 'Town station ready',
+      contract: 'Contract accepted',
+    } as Record<string, string>,
+    track: (key: string, cat: string) =>
+      `Lay track out of the depot: press ${key} (${cat}), then drag from the depot's gate.`,
+    station: (key: string, cat: string, name: string) =>
+      `Place a ${name} beside the track: press ${key} (${cat}), pick it and click next to the track.`,
+    train: (key: string, cargo: string, dispatch: string) =>
+      `Press ${key} for the Depot: pick an engine and wagons that carry ${cargo}, then ${dispatch}.`,
+    sellWait: (key: string, market: string) =>
+      `Your train is on its way. What it brings goes into the depot store: open the ${market} (${key}) and sell it.`,
+    sellNow: (key: string, market: string) =>
+      `Goods arrived. Open the ${market} (${key}) and sell them: that is your first income.`,
+    town: (key: string, cat: string, name: string) =>
+      `Contracts pay more than the market. Place a ${name} beside your track (${cat}, key ${key}) so goods have somewhere to go.`,
+    contractWait: 'A contract offer is on its way. It comes within a day.',
+    contractOffer: (key: string, contracts: string) =>
+      `A contract is waiting: press ${key} (${contracts}) and accept it.`,
+    nextAge: (age: string, pct: number) =>
+      `Next: the ${age}, ${pct}% there. Rest on the age in the top bar to see its goals.`,
   },
   advisor: {
     button: 'Advisor',
@@ -2693,6 +2741,10 @@ const EN = {
   },
   market: {
     title: 'Market',
+    /** the toast at the first delivery of a good: it earns nothing until it is sold */
+    firstDelivery: (good: string) =>
+      `The first ${good} reached the depot store. Goods earn money only once sold.`,
+    sellThat: (good: string) => `Sell ${good}`,
     resource: 'Resource',
     have: 'In store',
     buyPrice: 'Buy',

@@ -34,6 +34,7 @@ import { TOWN_RADIUS } from '../sim/towns';
 import { BUY_MUL, SELL_MUL, TradeDesk } from '../sim/trade';
 import { FAMINE_SPEED_MUL } from '../sim/trains';
 import { STR } from '../strings';
+import type { GoalWords } from './goalLine';
 import { Terrain } from '../world/tiles';
 import {
   BUILDABLE_CLASSES,
@@ -1063,4 +1064,23 @@ export function matchingPages(pages: readonly GuidePage[], query: string): Guide
     const text = folded(pageWords(p));
     return words.every((w) => text.includes(w));
   });
+}
+
+/**
+ * The keys and category names the goal line's sentences read (`goalLine.ts`): the same the first
+ * page of the Guide prints, so the two agree on what to press.
+ */
+export function goalKeys(): Pick<GoalWords, 'keys' | 'categories'> {
+  const [track, works, buildings] = [category('track'), category('works'), category('buildings')];
+  return {
+    keys: {
+      track: track.key,
+      works: works.key,
+      buildings: buildings.key,
+      depot: keyOf('depot'),
+      market: keyOf('market'),
+      contracts: keyOf('contracts'),
+    },
+    categories: { track: track.label, works: works.label, buildings: buildings.label },
+  };
 }

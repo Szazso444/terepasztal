@@ -74,6 +74,10 @@ export const HU: Strings = {
     speedKey: (label: string, key: string) => `${label} sebesség (${key})`,
     pause: 'Szünet (Szóköz)',
     resume: 'Folytatás (Szóköz)',
+    pausedPill: (key: string) => `Szünet · nyomd meg: ${key}`,
+    pausedPillTip:
+      'Az idő áll. Építkezz nyugodtan; a Szóközzel vagy a lejátszás gombbal indítható.',
+    runningNote: (key: string) => `Most már telik az idő. Szünet: ${key}.`,
     sky: { clear: 'Derült', rain: 'Eső', fog: 'Köd' },
     weatherToggle: 'Időjárás',
     weatherToggleHint: 'Az eső, a köd és az évszakok be- és kikapcsolása',
@@ -1016,6 +1020,7 @@ export const HU: Strings = {
   },
   alerts: {
     title: 'Értesítések',
+    menu: 'Riasztási beállítások',
     open: 'Megnyitás',
     matrix: 'Riasztások és értesítések',
     defaults: 'Alapértékek',
@@ -1062,6 +1067,44 @@ export const HU: Strings = {
       pin: 'Térképjel',
       toast: 'Buborék',
     },
+  },
+  goal: {
+    hide: 'A sor elrejtése. A Nézet > Célsor visszahozza.',
+    menu: 'Célsor',
+    menuHint: 'A játék következő lépése egy sorban, a felső sáv alatt',
+    pips: {
+      track: 'Sín lefektetése',
+      station: 'Állomás építése',
+      train: 'Vonat indítása',
+      sell: 'Áru eladása',
+      town: 'Városi állomás építése',
+      contract: 'Szerződés elfogadása',
+    },
+    didStep: {
+      track: 'A sín kész',
+      station: 'Az állomás áll',
+      train: 'A vonat elindult',
+      sell: 'Az első eladás megvan',
+      town: 'A városi állomás kész',
+      contract: 'A szerződés elfogadva',
+    },
+    track: (key: string, cat: string) =>
+      `Fektess sínt a pályaudvarból: nyomd meg: ${key} (${cat}), majd húzd a pályaudvar kapujától.`,
+    station: (key: string, cat: string, name: string) =>
+      `Tegyél le egy állomást a sín mellé (${name}): ${key} (${cat}), válaszd ki, és kattints a sín mellé.`,
+    train: (key: string, cargo: string, dispatch: string) =>
+      `${key}: Pályaudvar. Válassz mozdonyt és olyan kocsikat, amelyek ezt szállítják: ${cargo}. Aztán: ${dispatch}.`,
+    sellWait: (key: string, market: string) =>
+      `A vonatod úton van. Amit hoz, a pályaudvar készletébe kerül: nyisd meg a piacot (${market}, ${key}), és add el.`,
+    sellNow: (key: string, market: string) =>
+      `Megjött az áru. Nyisd meg a piacot (${market}, ${key}), és add el: ez az első bevételed.`,
+    town: (key: string, cat: string, name: string) =>
+      `A szerződés többet fizet a piacnál. Tegyél a sín mellé egy várost (${name}; ${cat}, ${key}), hogy legyen hová vinni az árut.`,
+    contractWait: 'Egy szerződésajánlat hamarosan érkezik, egy napon belül.',
+    contractOffer: (key: string, contracts: string) =>
+      `Szerződés vár rád: nyomd meg: ${key} (${contracts}), és fogadd el.`,
+    nextAge: (age: string, pct: number) =>
+      `Következő: ${age}, ${pct}%-nál tartasz. A felső sávban a korszakra állva látod a céljait.`,
   },
   advisor: {
     button: 'Tanácsadó',
@@ -2392,6 +2435,9 @@ export const HU: Strings = {
   },
   market: {
     title: 'Piac',
+    firstDelivery: (good: string) =>
+      `Megérkezett az első szállítmány (${good}) a pályaudvar készletébe. Az áru csak eladva hoz pénzt.`,
+    sellThat: (good: string) => `Eladás: ${good}`,
     resource: 'Nyersanyag',
     have: 'Készleten',
     buyPrice: 'Vétel',
