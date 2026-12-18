@@ -102,6 +102,7 @@ import { BuildingLife } from './buildingLife';
 import { DesertWind } from './desertWind';
 import { Puddles } from './puddles';
 import { TreeSway } from './treeSway';
+import { AmbientLife } from './ambientLife';
 import { doorSides, roadCode, roadSides } from './roadShape';
 import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
@@ -338,6 +339,8 @@ export class WorldRenderer {
   readonly buildingLife: BuildingLife;
   /** the trees in the wind */
   readonly treeSway = new TreeSway();
+  /** birds over the forest, animals by the farms, a flag and figures on the stations */
+  readonly ambient: AmbientLife;
   /** the puddles the rain leaves */
   readonly puddles: Puddles;
   /** tumbleweeds and drifting sand */
@@ -513,6 +516,7 @@ export class WorldRenderer {
     this.landscape = new Landscape(map, this.flattened, this.railBeds);
     this.harvest = new HarvestHighlight(map, (x, y) => this.surfacePoint(x, y));
     this.buildingLife = new BuildingLife(this.atlas, this.objects, this.surfaces);
+    this.ambient = new AmbientLife(this.atlas, this.objects, map);
     this.desertWind = new DesertWind(
       this.objects,
       (x, y) => {
@@ -2663,6 +2667,7 @@ export class WorldRenderer {
       light.zIndex = s.zIndex + 0.01;
       this.poolOf(id, s);
     }
+    if (!marker) this.ambient.place(id, s, frame);
     // Stations reach up to two tiles from their anchor; nature there clears away. Nothing gives way
     // to a marker, which stands on nothing, and the game sets its markers again every half second:
     // building the scatter round them each time drew it again at that rate.
@@ -3037,6 +3042,7 @@ export class WorldRenderer {
   /** A structure's window lights, ground fit, yard and plinth, which only a building has. */
   private dropBuildingDressing(id: string) {
     this.buildingLife.remove(id);
+    this.ambient.remove(id);
     this.dropFooting(id);
     const fit = this.groundFits.get(id);
     if (fit) {
