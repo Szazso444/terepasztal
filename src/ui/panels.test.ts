@@ -116,9 +116,17 @@ describe('the toasts and the build dock', () => {
   const source = readFileSync(new URL('./panels.ts', import.meta.url), 'utf8');
 
   it('watches the dock and moves the toasts over it, as no fixed height holds for every bar', () => {
-    expect(source).toMatch(/new ResizeObserver\([\s\S]{0,160}toastBottom\(/);
+    expect(source).toMatch(/new ResizeObserver\([\s\S]{0,600}toastBottom\(/);
     expect(source).toMatch(/d\.toasts\.root\.style\.bottom\s*=/);
     expect(source).toMatch(/\.observe\(toolbar\.root\)/);
+  });
+});
+
+describe('the pause badge on the screens', () => {
+  const source = readFileSync(new URL('./panels.ts', import.meta.url), 'utf8');
+
+  it('says "Paused" only over a game there is to unpause, not on the screens of the title flow', () => {
+    expect(source).toMatch(/pausedUnder\s*=\s*\(\)\s*=>\s*canSaveHere\(savingSituation\(\)\)/);
   });
 });
 

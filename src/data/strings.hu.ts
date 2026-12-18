@@ -1158,7 +1158,7 @@ export const HU: Strings = {
     contractOffer: (key: string, contracts: string) =>
       `Szerződés vár rád: nyomd meg: ${key} (${contracts}), és fogadd el.`,
     grow: (key: string, price: string) =>
-      `Következő: növekedj. Nyomd meg: ${key}, és kattints egy szomszédos Feltérképezetlen telekre (${price}): több föld, második farm, több szerződés.`,
+      `Következő: növekedj. ${key}, majd kattints egy szomszédos Feltérképezetlen telekre (${price}): több föld, több szerződés.`,
     nextAge: (age: string, pct: number) =>
       `Következő: ${age}, ${pct}%-nál tartasz. A felső sávban a korszakra állva látod a céljait.`,
     contractNow: (c: {

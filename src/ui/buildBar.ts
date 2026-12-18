@@ -617,11 +617,13 @@ const TOAST_GAP = 6;
 
 /**
  * How far off the bottom of the window the toasts stand: over the bar at the height it has now,
- * status line and tiles included, as no fixed height holds for every bar. The card stands left of
- * them. `barHeight` is 0 with the dock hidden.
+ * status line and tiles included, as no fixed height holds for every bar, and over the camera keys'
+ * hint, which stands on the bar's status line: `hintReach` is how far up its top edge reaches (0 with
+ * no hint). A toast over the hint hides the keys it lists. The card stands left of them.
+ * `barHeight` is 0 with the dock hidden.
  */
-export function toastBottom(barHeight: number): number {
-  return Math.max(TOAST_FLOOR, DOCK_BOTTOM + barHeight + TOAST_GAP);
+export function toastBottom(barHeight: number, hintReach = 0): number {
+  return Math.max(TOAST_FLOOR, DOCK_BOTTOM + barHeight + TOAST_GAP, hintReach + TOAST_GAP);
 }
 
 // ---------------------------------------------------------------- tooltips
