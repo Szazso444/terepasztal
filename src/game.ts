@@ -154,7 +154,7 @@ import { NamePrompt } from './ui/namePrompt';
 import { Train as TrainClass, resetTrainIds } from './sim/trains';
 import { pieceFrame } from './world/track';
 import { cargoDef, cargoName } from './sim/cargo';
-import { goalView, type GoalState, type GoalWords } from './ui/goalLine';
+import { goalView, offersSale, type GoalState, type GoalWords } from './ui/goalLine';
 import { goalKeys } from './ui/guideContent';
 import { ageName, eraView } from './ui/ageTooltip';
 import { fmtMoney } from './ui/dom';
@@ -1424,10 +1424,8 @@ export class Game implements UiHost {
     // landmarks are credited first; contracts see only what they leave
     this.fleet.landmarkWants = (s, c) => this.landmarks.wants(s, c);
     this.fleet.landmarkCredit = (e) => this.landmarks.credit(e);
-    this.fleet.onDelivery = (e) => {
-      this.noteDelivery(e);
-      return this.contracts.onDelivery(e);
-    };
+    this.fleet.onStored = (e) => this.noteDelivery(e);
+    this.fleet.onDelivery = (e) => this.contracts.onDelivery(e);
     this.contractJobs = new ContractDispatcher(
       this.fleet,
       this.contracts,
@@ -2820,8 +2818,16 @@ export class Game implements UiHost {
   private noteDelivery(e: DeliveryEvent) {
     if (!e.station.isStore || e.amount <= 0) return;
     this.deliveredGoods = true;
-    if (this.salePrompted || this.economy.earned > 0 || this.mode !== 'play') return;
-    if (!(cargoDef(e.cargo).price > 0)) return;
+    const price = cargoDef(e.cargo).price;
+    if (
+      !offersSale({
+        prompted: this.salePrompted,
+        earned: this.economy.earned,
+        playing: this.mode === 'play',
+        price,
+      })
+    )
+      return;
     this.salePrompted = true;
     const name = cargoName(e.cargo).toLowerCase();
     this.toasts.push(STR.market.firstDelivery(name), 'good', [], {

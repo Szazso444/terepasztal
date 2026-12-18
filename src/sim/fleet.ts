@@ -69,6 +69,8 @@ type RollOut =
 export class Fleet {
   trains: Train[] = [];
   onDelivery: ((e: DeliveryEvent) => number) | null = null;
+  /** told of goods a delivery put into a store, once per drop */
+  onStored: ((e: DeliveryEvent) => void) | null = null;
   /**
    * Set by the game from the landmark registry: how much of the cargo the restoring landmarks in
    * reach of the station still miss, and the credit of a delivery to them (units credited). Trains
@@ -857,6 +859,7 @@ export class Fleet {
       builder: this.builder,
       map: this.map,
       onDelivery: (e: DeliveryEvent) => this.onDelivery?.(e) ?? 0,
+      onStored: (e: DeliveryEvent) => this.onStored?.(e),
       landmarkWants: (s, c) => this.landmarkWants?.(s, c) ?? 0,
       landmarkCredit: (e) => this.landmarkCredit?.(e) ?? 0,
       spend: (v: number) => this.economy.charge(v),

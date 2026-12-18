@@ -117,6 +117,19 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
 export const DONE_NOTE_MS = 2600;
 
 /**
+ * Whether the first goods in a store earn the "sell them" toast: once a game, for a good that sells,
+ * and not for a player who has sold something already (money earned) or is not playing a game.
+ */
+export function offersSale(f: {
+  prompted: boolean;
+  earned: number;
+  playing: boolean;
+  price: number;
+}): boolean {
+  return !f.prompted && f.earned <= 0 && f.playing && f.price > 0;
+}
+
+/**
  * The line on screen: a pip per step (ticked when done), the sentence, and a button that hides it.
  * Hiding is the player's choice and a setting (`Settings.goalLine`); the View menu brings it back.
  */

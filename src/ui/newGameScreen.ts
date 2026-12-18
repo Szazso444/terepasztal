@@ -67,7 +67,10 @@ export class NewGameScreen implements Screen {
     if (!this.enterBound) {
       this.enterBound = true;
       this.seed.input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') this.start();
+        if (e.key !== 'Enter') return;
+        // not on to the picker's focused card: the press is this field's alone
+        e.preventDefault();
+        this.start();
       });
     }
     this.asking = this.actions.asks();

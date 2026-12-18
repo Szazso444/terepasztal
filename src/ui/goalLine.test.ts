@@ -3,6 +3,7 @@ import {
   DONE_NOTE_MS,
   GOAL_STEPS,
   goalView,
+  offersSale,
   stepsDone,
   type GoalState,
   type GoalWords,
@@ -124,5 +125,16 @@ describe('the goal line speaks both languages', () => {
       expect(STR.goal.pips[id], id).toBeTruthy();
       expect(STR.goal.didStep[id], id).toBeTruthy();
     }
+  });
+});
+
+describe('the first-sale toast', () => {
+  const base = { prompted: false, earned: 0, playing: true, price: 5 };
+  it('is offered once, before any money was earned, for a good that sells', () => {
+    expect(offersSale(base)).toBe(true);
+    expect(offersSale({ ...base, prompted: true })).toBe(false);
+    expect(offersSale({ ...base, earned: 1 })).toBe(false);
+    expect(offersSale({ ...base, price: 0 })).toBe(false);
+    expect(offersSale({ ...base, playing: false })).toBe(false);
   });
 });

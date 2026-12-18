@@ -1347,10 +1347,6 @@ const EN = {
     silencedHint: 'The advisor is silenced. Unsilence it to see tips again.',
     allGood: 'Nothing to advise right now. Keep the trains rolling.',
     tips: {
-      noStations:
-        'Build a producing station (farm, lumber yard, quarry or pump) and a second station, joined by track.',
-      oneStation:
-        'Build a second station and connect the two with track so a train has somewhere to go.',
       noPlatform: (n: string) =>
         `${n} has no track next to it. Lay a straight piece touching the station.`,
       noTrain:

@@ -6315,3 +6315,30 @@ body.title-up #topbar .now-playing:not(.held) {
   font-weight: 700;
   color: var(--text);
 }
+
+/*
+ * The panels that open at the top left stand where the goal line does. A wide window moves the line
+ * to their right, so its tick and next step stay in view; a narrow one has no room beside them, and
+ * the line waits behind them.
+ */
+@media (min-width: 1700px) {
+  #goal-line:has(~ #train-panel.open),
+  #goal-line:has(~ #station-panel.open),
+  #goal-line:has(~ #town-panel:not([style*='none'])),
+  #goal-line:has(~ #building-panel:not([style*='none'])),
+  #goal-line:has(~ #decor-panel:not([style*='none'])),
+  #goal-line:has(~ #landmark-panel:not([style*='none'])) {
+    left: 420px;
+    max-width: min(560px, calc(100% - 1080px));
+  }
+}
+@media (max-width: 1699px) {
+  #goal-line:has(~ #train-panel.open),
+  #goal-line:has(~ #station-panel.open),
+  #goal-line:has(~ #town-panel:not([style*='none'])),
+  #goal-line:has(~ #building-panel:not([style*='none'])),
+  #goal-line:has(~ #decor-panel:not([style*='none'])),
+  #goal-line:has(~ #landmark-panel:not([style*='none'])) {
+    visibility: hidden;
+  }
+}

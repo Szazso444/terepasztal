@@ -1116,10 +1116,6 @@ export const HU: Strings = {
     silencedHint: 'A tanácsadó némítva van. Oldd fel, ha újra látni szeretnéd a tippeket.',
     allGood: 'Most nincs mit tanácsolni. Csak gördüljenek a vonatok.',
     tips: {
-      noStations:
-        'Építs egy termelő állomást (tanyai megálló, fatelep, kőfejtő vagy vízszivattyú) és egy második állomást, és kösd össze őket sínnel.',
-      oneStation:
-        'Építs egy második állomást, és kösd össze a kettőt sínnel, hogy a vonatnak legyen hova mennie.',
       noPlatform: (n: string) =>
         `${n}: nincs mellette sín. Fektess egy egyenes elemet az állomáshoz.`,
       noTrain:
