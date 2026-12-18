@@ -1,16 +1,20 @@
 /**
  * Ages. The game moves through six ages: Steam, Diesel, Electric, Nuclear, Magnetic and Hyper;
- * each age unlocks when every goal listed for it in `src/data/ages.json` is met. A goal is a live
- * number to reach (`{ kind, target }`) or a group of alternatives (`{ anyOf: [goal, ...] }`), met
+ * each age is ready when every goal listed for it in `src/data/ages.json` is met, and begins when
+ * the player enters it (`Commands.enterNextAge`; `Economy.checkAge` only says it is ready). A goal
+ * is a live number to reach (`{ kind, target }`) or a group of alternatives
+ * (`{ anyOf: [goal, ...] }`), met
  * once any one of them is. `ages.json` is not a content-editor table; `ageProblems` checks its
  * shape. `economy.tier` holds the index of the current age (0 steam, 1 diesel, 2 electric,
  * 3 nuclear, 4 magnetic, 5 hyper) and gates works, stations, decor and contract templates through
  * their `tier` fields. Stations, works and houses also gain one level per age from the age they
  * appear in (`levelCap` in src/sim/levels.ts).
  *
- * For now an age after Electric only raises the level cap of buildings: no rolling stock,
- * contract or recipe belongs to one. Code that picks amounts or payouts by the age number
- * reads it through `railAge`, which stops at Electric.
+ * What each age opens is worked out from the data (`ageNews` in src/ui/ageNews.ts), not listed here.
+ * Today Nuclear and Hyper open nothing but the next building level; Magnetic opens the maglev
+ * guideway, its depot and one engine and wagon recipe each, besides the level. The goal kinds
+ * `depots` and `wires` exist for `ages.json` but no age uses them yet. Code that picks amounts or
+ * payouts by the age number reads it through `railAge`, which stops at Electric.
  */
 import agesJson from '../data/ages.json';
 
@@ -23,7 +27,10 @@ export const GOAL_KINDS = [
   'wires',
   'chunks',
 ] as const;
-/** `chunks` counts owned chunks (`RegionState.ownedCount`), the start chunk included. */
+/**
+ * `chunks` counts owned chunks (`RegionState.ownedCount`), the start land included, so a goal of
+ * 17 is met by buying 8. The HUD shows the chunks bought beyond the start land (`AgeSnapshot.start`).
+ */
 export type GoalKind = (typeof GOAL_KINDS)[number];
 /** A live number to reach. */
 export interface AgeGoal {
@@ -40,8 +47,14 @@ export interface AgeDef {
   id: string;
   goals: AgeGoalEntry[];
 }
-/** The live numbers every goal is measured against. */
-export type AgeSnapshot = Record<GoalKind, number>;
+/**
+ * The live numbers every goal is measured against. `start` is what the game already held of a
+ * number before the player did anything (the start land): the goal is met by the raw number, as
+ * ever, but its progress is shown as what the player has made of it beyond `start`.
+ */
+export type AgeSnapshot = Record<GoalKind, number> & {
+  start?: Partial<Record<GoalKind, number>>;
+};
 export interface GoalStatus extends AgeGoal {
   current: number;
   done: boolean;
@@ -58,6 +71,8 @@ export interface AgeStatus {
   unlocked: boolean;
   /** the one the player is in */
   current: boolean;
+  /** the next age, its goals met: it waits for the player to enter it (`Economy.ageReady`) */
+  ready?: boolean;
   goals: GoalStatus[];
 }
 
@@ -87,18 +102,27 @@ export function goalsMet(index: number, s: AgeSnapshot): boolean {
   return ageDef(index).goals.every((e) => entryMet(e, s));
 }
 function goalStatus(g: AgeGoal, s: AgeSnapshot): GoalStatus {
-  return { kind: g.kind, target: g.target, current: s[g.kind], done: reached(g, s) };
+  // progress is the player's own: what stood from the start does not count toward it
+  const base = s.start?.[g.kind] ?? 0;
+  return {
+    kind: g.kind,
+    target: Math.max(0, g.target - base),
+    current: Math.max(0, s[g.kind] - base),
+    done: reached(g, s),
+  };
 }
 /**
  * Progress of every age against the snapshot, for the HUD. The goals are flat, in the order
  * `ages.json` lists them; the alternatives of a group follow one another and carry `anyOf`.
+ * `ready` says the next age waits for the player (`Economy.ageReady`).
  */
-export function ageStatus(tier: number, s: AgeSnapshot): AgeStatus[] {
+export function ageStatus(tier: number, s: AgeSnapshot, ready = false): AgeStatus[] {
   return AGE_DEFS.map((a, i) => ({
     index: i,
     id: a.id,
     unlocked: i <= tier,
     current: i === tier,
+    ...(ready && i === tier + 1 ? { ready: true } : {}),
     goals: a.goals.flatMap((e, j) =>
       'anyOf' in e ? e.anyOf.map((g) => ({ ...goalStatus(g, s), anyOf: j })) : [goalStatus(e, s)],
     ),

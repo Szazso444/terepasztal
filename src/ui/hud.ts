@@ -26,14 +26,15 @@ export type HistoryView = Pick<History, 'canUndo' | 'canRedo' | 'undoLabel' | 'r
 /**
  * Top bar: title, the menu bar (`menuBar.ts`) and undo and redo on the left; on the right the
  * music (`nowPlaying.ts`), the season, the era widget (the current age's icon and name, and a bar
- * toward the next age; resting on it lists every age with its goals), then day, clock and speed as
- * the last block.
+ * toward the next age; resting on it lists every age with its goals; once the next age's goals are
+ * met the bar gives way to a large amber button that enters it), then day, clock and speed as the
+ * last block.
  *
  * When the bar is short of room (`fit`) it goes `compact` in two steps: first tighter spacing and
  * the weather words in the Weather row's tooltip; only if that is still not enough, the era widget
  * without the age's name as well (`compact-2`; its tooltip has the name). Then the menu entries
  * lose their labels one by one (`FOLD_ORDER`), the icon staying and the tooltip naming it. The era
- * widget and the date and speed never give way; past that, the menu bar is cut.
+ * widget (its button too) and the date and speed never give way; past that, the menu bar is cut.
  */
 export class Hud {
   readonly root: HTMLElement;
@@ -43,6 +44,8 @@ export class Hud {
   private eraFill = el('div', { class: 'era-fill', style: 'width:0%' });
   private eraBar = el('div', { class: 'era-bar' }, this.eraFill);
   private eraPct = el('span', { class: 'era-pct' });
+  /** the button that takes the bar's place once the next age is ready */
+  private eraEnter = btn('', () => this.onEnterAge?.(), 'pri era-enter');
   /** the age whose icon is drawn */
   private eraId: string | null = null;
   private day = el('span', { class: 'value' });
@@ -59,6 +62,8 @@ export class Hud {
   /** EN | HU, right of the menus and of undo and redo */
   private languageCell = el('div', { class: 'stat lang', title: STR.settings.language });
   onHistory: ((way: HistoryWay) => void) | null = null;
+  /** the era widget's button: open the screen that enters the age that is ready */
+  onEnterAge: (() => void) | null = null;
   /** the language control: it reloads the page, or `showLanguage` puts the control back */
   onLanguage: ((language: Language) => void) | null = null;
   private locked = false;
@@ -105,7 +110,15 @@ export class Hud {
     this.nowPlaying = new NowPlaying(music, (text) => tipBuild(atlas, () => [title(text())]));
     // the whole widget is the term: resting on it opens the ages tooltip
     const era = ttTerm(
-      el('div', { class: 'panel stat era' }, this.eraIcon, this.eraName, this.eraBar, this.eraPct),
+      el(
+        'div',
+        { class: 'panel stat era' },
+        this.eraIcon,
+        this.eraName,
+        this.eraBar,
+        this.eraPct,
+        this.eraEnter,
+      ),
       tipBuild(atlas, () => ageTip(this.ages())),
     );
     // a term around the button: a disabled button still says what it would do
@@ -269,6 +282,17 @@ export class Hud {
     if (this.eraFill.style.width !== width) this.eraFill.style.width = width;
     const label = v.percent === undefined ? STR.ages.current : STR.hud.agePercent(v.percent);
     if (this.eraPct.textContent !== label) this.eraPct.textContent = label;
+    // the next age is ready: the button takes the bar's place (CSS), naming the age it enters
+    const era = this.eraEnter.parentElement;
+    if (era && era.classList.contains('ready') !== !!v.ready) {
+      era.classList.toggle('ready', !!v.ready);
+      this.queueFit();
+    }
+    const enter = v.ready ? STR.ages.enter(v.ready.name) : '';
+    if (this.eraEnter.textContent !== enter) {
+      this.eraEnter.textContent = enter;
+      this.queueFit();
+    }
   }
 
   update(m: HudModel) {

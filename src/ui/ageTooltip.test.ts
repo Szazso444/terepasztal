@@ -343,6 +343,15 @@ describe('eraView', () => {
     const last = ages.length - 1;
     expect(eraView(ages, last)).toEqual({ id: ages[last].id, name: ageName(ages[last].id) });
   });
+  it('offers the next age once it is ready, and not before', () => {
+    const goals = { ...NO_PROGRESS, earned: 100000 };
+    expect(eraView(ageStatus(1, goals), 1).ready).toBeUndefined();
+    const ready = eraView(ageStatus(1, goals, true), 1);
+    expect(ready).toMatchObject({ id: 'diesel', percent: 100 });
+    expect(ready.ready).toEqual({ id: 'electric', name: ageName('electric') });
+    // the age after it is not offered: one at a time
+    expect(eraView(ageStatus(2, goals, true), 2).ready?.id).toBe('nuclear');
+  });
 });
 
 describe('ageName', () => {
@@ -381,5 +390,34 @@ describe('lockTip', () => {
   });
   it('still says what it needs for an age the list does not hold', () => {
     expect(lockTip([], 3).map(blockText)).toEqual([STR.build.tierLocked(3)]);
+  });
+  it('says the age is ready, and where to enter it, once its goals are met', () => {
+    const waiting = [AGES[0], { ...AGES[1], ready: true }, AGES[2]];
+    expect(lockTip(waiting, 1).map(blockText)).toContain(STR.hud.ageReady(1));
+    expect(lockTip(AGES, 1).map(blockText)).not.toContain(STR.hud.ageReady(1));
+    // an age behind the ready one is not ready
+    expect(lockTip(waiting, 2).map(blockText)).not.toContain(STR.hud.ageReady(2));
+  });
+});
+
+describe('ageTip of an age that is ready', () => {
+  it('says ready in the good tone, between the current age and the ones still to come', () => {
+    const doc = ageTip([
+      age('steam', [], false, true),
+      age('diesel', [], true, true),
+      { ...age('electric', [goal('earned', 100, 100)], false, false), ready: true },
+      age('nuclear', [goal('substations', 0, 1)], false, false),
+    ]);
+    const lines = doc.map(blockText);
+    expect(lines).toContain(`${ageName('electric')}: ${STR.ages.ready}`);
+    expect(lines).not.toContain(`${ageName('electric')}: ${STR.ages.locked}`);
+    expect(lines).toContain(`${ageName('nuclear')}: ${STR.ages.locked}`);
+    const row = doc.find((b) => b.kind === 'row' && plain(b.label) === ageName('electric'));
+    expect(row && row.kind === 'row' ? row.tone : null).toBe('good');
+  });
+  it('ends with a hint that says the age is entered, not that it begins by itself', () => {
+    expect(ageHint()).toMatch(/does not begin by itself/);
+    expect(ageHint()).toMatch(/when you enter it/);
+    expect(ageHint()).not.toMatch(/begins once/);
   });
 });

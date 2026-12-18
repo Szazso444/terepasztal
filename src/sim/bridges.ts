@@ -1,8 +1,11 @@
 import type { Building } from './buildings';
-import { buildingDef, buildingLevel } from './buildings';
+import { BUILDING_DEFS, buildingDef, buildingLevel } from './buildings';
 import type { Builder } from './build';
+import type { BuildingDef } from '../data/content';
 import { Dir, DIR_DX, DIR_DY, DIRS, opposite } from '../engine/iso';
+import { STR } from '../strings';
 import { levelAt } from '../world/elevation';
+import { LINES, type TrackClass } from '../world/track';
 
 export type BridgeMaterial = 'wood' | 'stone';
 /** The highest level a deck can be raised to; `Building.deck` is the height, not `level`. */
@@ -21,6 +24,36 @@ export const BRIDGE_SLOW_FACTOR = 0.5;
 export function slowsOnBridge(mass: number, capacity: number): boolean {
   return mass > capacity * BRIDGE_SLOW_SHARE;
 }
+/**
+ * Whether a bridge carries a line of track. A bridge names the heaviest line of the standard
+ * network it carries (`maxLine`, a `TrackClass` id): the lines of that network above it are
+ * refused, a line of any other network is not limited by it, and a bridge that names none (or
+ * names what is no line) carries every line.
+ */
+export function bridgeCarries(bridge: BuildingDef['bridge'], cls: TrackClass): boolean {
+  const limit = bridge?.maxLine ? LINES[bridge.maxLine as TrackClass] : undefined;
+  const line = LINES[cls];
+  return !limit || line.network !== limit.network || line.tier <= limit.tier;
+}
+
+/** The bridges that carry a line, in the order of the data. */
+export function bridgesCarrying(cls: TrackClass): BuildingDef[] {
+  return BUILDING_DEFS.filter((b) => b.bridge && bridgeCarries(b.bridge, cls));
+}
+
+/**
+ * Why a piece of track of these lines (a crossing has two) may not stand on the bridge platform
+ * `deck`, or null when it may: the line is above what the platform's bridge carries. The message
+ * names the bridges that do carry it.
+ */
+export function bridgeRefusal(deck: Building, lines: readonly TrackClass[]): string | null {
+  const def = buildingDef(deck.id);
+  const heavy = lines.find((c) => !bridgeCarries(def.bridge, c));
+  if (!heavy) return null;
+  const needs = bridgesCarrying(heavy).map((b) => b.name);
+  return STR.build.bridgeLine(STR.toolbar.trackClass[heavy], def.name, needs);
+}
+
 export function bridgeCapacity(b: Building): number | null {
   const base = buildingDef(b.id).bridge?.capacity;
   return base ? base * (1 + (buildingLevel(b) - 1) * 0.25) : null;

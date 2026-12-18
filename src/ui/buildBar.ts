@@ -28,6 +28,7 @@ import {
 } from '../world/track';
 import { lockTip } from './ageTooltip';
 import { fmtMoney } from './numberFormat';
+import { bridgeCarried } from './ruleText';
 import type { BuildIcon } from './buildIcons';
 import { toolRotations } from './toolRotation';
 import {
@@ -316,7 +317,7 @@ export function buildCatalog(
     name: d.name,
     cost: d.cost,
     frame: `structures/${d.id}`,
-    desc: STR.toolbar.bridgeDesc(d.bridge!.capacity, d.flavor),
+    desc: STR.toolbar.bridgeDesc(d.bridge!.capacity, bridgeCarried(d), d.flavor),
     tier: d.tier,
     place: STR.toolbar.place.bridgePlatform,
   });

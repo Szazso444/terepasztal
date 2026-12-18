@@ -29,7 +29,11 @@ export class AlertDesk {
     if (!live()) return;
     for (const f of this.tracker.update(list, settings.alerts, clock.time)) {
       if (f.pause) clock.setSpeed(0);
-      if (f.toast) toasts.push(noticeToastText(f.notice), noticeToastKind(f.notice.type));
+      if (f.toast)
+        toasts.push(
+          noticeToastText(f.notice),
+          f.notice.good ? 'good' : noticeToastKind(f.notice.type),
+        );
       if (f.popup) popup.show(f.notice);
     }
     popup.pump();

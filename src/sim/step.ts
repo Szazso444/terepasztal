@@ -110,6 +110,7 @@ export function ageSnapshot(d: AgeDomains): AgeSnapshot {
     substations: d.catenary.substations.filter((s) => s.powered).length,
     wires,
     chunks: d.regions.ownedCount(),
+    start: { chunks: d.regions.startCount },
   };
 }
 
@@ -294,7 +295,7 @@ export class SimStep {
     trade.tick(clock.time, stores, economy);
     if (play && clock.time >= this.nextAgeCheck) {
       this.nextAgeCheck = clock.time + daySeconds() / AGE_CHECKS_PER_DAY;
-      economy.advanceAge(ageSnapshot(this.d));
+      economy.checkAge(ageSnapshot(this.d));
     }
     if (play && this.hooks.eventHour)
       this.nextEventCheck = this.hourly(this.nextEventCheck, this.hooks.eventHour);

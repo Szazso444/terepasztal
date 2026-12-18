@@ -32,6 +32,7 @@ import { gameMode, setGameMode, hasGlobalStock, supplyOfMode, type GameMode } fr
 import { ageDef, ageStatus, LAST_AGE, railAge, type AgeSnapshot } from './sim/ages';
 import { setIntentAndReload, testingLevel, setTestingLevel } from './intent';
 import { Editor } from './editor/editor';
+import { ageUpText } from './ui/ageUpText';
 import { EditorPanel } from './ui/editorPanel';
 import {
   deleteLevel as dropLevel,
@@ -1399,6 +1400,7 @@ export class Game implements UiHost {
       sfx('game.bankrupt');
       this.ui.showBankrupt();
     };
+    this.economy.onAgeReady = (t) => this.onAgeReady(t);
     this.inventory.seedStarter(0);
     this.fleet = new Fleet(this.track, this.builder, this.map, this.inventory, this.economy);
     this.fleet.powered = (x, y) => this.catenary.isLive(x, y);
@@ -2488,10 +2490,26 @@ export class Game implements UiHost {
   /** A new age begins: its works, stations and rolling stock unlock. */
   private onAgeUp(tier: number) {
     this.toolbar.refresh();
-    const text = STR.hud.ageUp(tier);
-    this.notices?.push({ key: `age:${tier}`, kind: 'info', type: 'goal', text, target: null }, 120);
+    const text = ageUpText(tier);
+    this.notices?.push(
+      { key: `age:${tier}`, kind: 'info', type: 'note', text, target: null, good: true },
+      120,
+    );
     sfx('tier.up');
     audio.setAge(ageDef(tier).id);
+    // an age that is ready behind this one is found at the next step, not an hour from now
+    this.sim.nextAgeCheck = 0;
+  }
+  /**
+   * The goals of the next age are met: it waits for the player. The Age goal alert says so once,
+   * and its popup opens the screen where the age is entered (the era widget has the button).
+   */
+  private onAgeReady(tier: number) {
+    const text = STR.hud.ageReady(tier);
+    this.notices?.push(
+      { key: `age:ready:${tier}`, kind: 'info', type: 'goal', text, target: { kind: 'age' } },
+      120,
+    );
   }
   /**
    * A station, works or house finished its upgrade: a halo over it, the chime, a toast, and in play
@@ -2710,7 +2728,8 @@ export class Game implements UiHost {
   }
   /** Tile position of a notice's object, or null. */
   private noticePos(n: Notice): { x: number; y: number } | null {
-    if (!n.target) return null;
+    // the age that is ready has no place: its screen opens from the alert (panels.ts)
+    if (!n.target || n.target.kind === 'age') return null;
     if (n.target.kind === 'tile' || n.target.kind === 'junction')
       return { x: n.target.x, y: n.target.y };
     const t = this.fleet.byId(n.target.id);

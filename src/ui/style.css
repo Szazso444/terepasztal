@@ -580,6 +580,34 @@ html[lang='hu'] .panel-name {
 #topbar.compact-2 .era {
   width: 110px;
 }
+/*
+ * The next age is ready (Hud.updateEra): a large amber button takes the progress bar's place, at
+ * every spacing, and the age's name gives way to it, so the widget stays as wide as it was and the
+ * bar does not fold its menu for it. The icon keeps the age the player is in, the button names the
+ * one it enters.
+ */
+#topbar .era-enter {
+  display: none;
+  flex: none;
+  height: 22px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: bold;
+  line-height: 20px;
+  white-space: nowrap;
+}
+#topbar .era.ready,
+#topbar.compact-2 .era.ready {
+  width: auto;
+}
+#topbar .era.ready .era-name,
+#topbar .era.ready .era-bar,
+#topbar .era.ready .era-pct {
+  display: none;
+}
+#topbar .era.ready .era-enter {
+  display: block;
+}
 
 /* ---- minimap ---- */
 #minimap {
@@ -6341,4 +6369,28 @@ body.title-up #topbar .now-playing:not(.held) {
   #goal-line:has(~ #landmark-panel:not([style*='none'])) {
     visibility: hidden;
   }
+}
+
+/* ---- the screen of the age that is ready (ageScreen.ts) ---- */
+/* the picture is the larger side */
+.age-page > .k-cols {
+  grid-template-columns: 6fr 5fr;
+}
+.age-fig {
+  margin: 0;
+  background: var(--stone-dark);
+  border: 1px solid var(--border-dark);
+  box-shadow: inset 1px 1px 0 var(--border-light);
+}
+.age-fig > .age-pic,
+.age-fig > .tt-pic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+.age-fig > .tt-pic {
+  display: grid;
+  place-items: center;
+  border: none;
 }

@@ -100,8 +100,11 @@ const EN = {
     weatherToggleHintNow: (now: string) => `${now}\nToggle rain, fog and seasons`,
     dayToggle: 'Day / night',
     dayToggleHint: 'Toggle the day and night cycle',
-    ageUp: (t: number) =>
-      `The ${ageLabel(t)} begins. New works, stations and rolling stock unlocked.`,
+    /** the first sentence of the toast that tells an age was entered (`ages.arrived` says the rest) */
+    ageUp: (t: number) => `The ${ageLabel(t)} begins.`,
+    /** the Age goal alert: the next age's goals are met and it waits for the player to enter it */
+    ageReady: (t: number) =>
+      `The ${ageLabel(t)} is ready. Enter it with the button in the top bar.`,
   },
   /** the now-playing widget of the top bar (src/ui/nowPlaying.ts) */
   nowPlaying: {
@@ -171,15 +174,67 @@ const EN = {
       earned: 'Earned in total',
       substations: 'Powered batteries',
       wires: 'Live electrified tiles',
-      chunks: 'Owned chunks',
+      chunks: 'Chunks bought',
     } as Record<string, string>,
     /** heads the goals that are alternatives of one another */
     anyOf: 'One of these:',
     /** the same heading once one of its goals is met */
     anyOfMet: 'One of these: met',
+    /** the age whose goals are all met: it waits for the player to enter it */
+    ready: 'ready',
+    /** the era widget's button and the primary action of the age screen */
+    enter: (age: string) => `Enter the ${age}`,
+    /** the command refused: no age waits for the player */
+    notReady: 'No age is ready to enter.',
+    /**
+     * The screen of the age that is ready (src/ui/ageScreen.ts): its title is the age's name, its
+     * primary action `enter`.
+     */
+    screen: {
+      lead: 'Every goal is met. The age begins when you enter it.',
+      /** the secondary action: it closes the screen and the age keeps waiting */
+      later: 'Later',
+      laterHint: 'The age keeps waiting. Enter it from the top bar whenever you like.',
+      goalsHead: 'Goals reached',
+      bringsHead: 'What it brings',
+      /** an age with nothing new of its own to list */
+      nothingNew: 'No new works, stations or recipes of its own.',
+      /** an age whose only news is the building level: said plainly, with where to use it */
+      levelOnly: (n: number) =>
+        `Nothing new to build or craft. The only change: your buildings can now be upgraded to level ${n}. Open a station or works to upgrade it.`,
+    },
+    /**
+     * The toast after an age is entered (src/ui/ageUpText.ts), made from `ageNews`: the age's first
+     * sentence (`hud.ageUp`), what is new with counts, where to look, and the building level.
+     */
+    arrived: {
+      /** what is new, by kind; `n` things */
+      track: (n: number) => `${n} track ${n === 1 ? 'type' : 'types'}`,
+      stations: (n: number) => `${n} ${n === 1 ? 'station' : 'stations'}`,
+      services: (n: number) => `${n} town ${n === 1 ? 'building' : 'buildings'}`,
+      tools: (n: number) => `${n} ${n === 1 ? 'tool' : 'tools'}`,
+      works: (n: number) => `${n} works`,
+      electric: (n: number) => `${n} power ${n === 1 ? 'supply' : 'supplies'}`,
+      engines: (n: number) => `${n} engine ${n === 1 ? 'recipe' : 'recipes'}`,
+      wagons: (n: number) => `${n} wagon ${n === 1 ? 'recipe' : 'recipes'}`,
+      contracts: (n: number) => `${n} contract ${n === 1 ? 'kind' : 'kinds'}`,
+      /** the whole list: `list` is the parts joined */
+      news: (list: string) => `New: ${list}.`,
+      /** where the things are found; `places` are the `place` names that apply */
+      where: (places: string) => `Find them in ${places}.`,
+      place: {
+        build: 'the build bar',
+        craft: 'Crafting (listed under this age)',
+        contracts: 'Contracts',
+      },
+      level: (n: number) => `Buildings can now be upgraded to level ${n}.`,
+      /** an age that opens nothing but the next level */
+      levelOnly: (n: number) =>
+        `Nothing new to build or craft in it: only buildings can now be upgraded, to level ${n}.`,
+    },
     /** read through `ageHint` (src/ui/ruleText.ts), which passes the hours between two checks */
     hint: (hours: number) =>
-      `An age begins once every goal listed for it is met; under "One of these", one goal is enough. Goals are checked every ${hours === 1 ? 'hour' : `${hours} hours`}. Engines and wagons are sorted by age, but no age locks them; an engine still needs a line that takes its class.`,
+      `An age is ready once every goal listed for it is met; under "One of these", one goal is enough. Goals are checked every ${hours === 1 ? 'hour' : `${hours} hours`}. A ready age does not begin by itself: a button takes the place of the progress bar beside the date, and the age begins when you enter it. An age that is ready behind it comes next. Engines and wagons are sorted by age, but no age locks them; an engine still needs a line that takes its class.`,
     /** a locked item of the build bar: the age that opens it, and the one to reach before that */
     unlocksIn: (age: string) => `Locked. Unlocks in the ${age}`,
     reachFirst: (age: string) => `Reach the ${age} first.`,
@@ -615,6 +670,9 @@ const EN = {
     reclassIdle: (what: string) => `${what}: click a piece or drag along the line`,
     reclassSize: (line: string, need: number, n: number) =>
       `${line} curves and switches are ${need}×${need}, this one is ${n}×${n}: lay it again with Track`,
+    /** a line heavier than a bridge carries, laid or converted on its platform; `needs` are the bridges that carry it */
+    bridgeLine: (line: string, bridge: string, needs: readonly string[]) =>
+      `The ${bridge} cannot carry the ${line}${needs.length ? `: it needs the ${needs.join(' or ')}` : ''}`,
     reclassLeft: (what: string, n: number) =>
       `${what}: ${n === 1 ? 'one piece' : `${n} pieces`} left as ${n === 1 ? 'it was' : 'they were'} (red)`,
     reclass: {
@@ -859,7 +917,9 @@ const EN = {
       cancel: 'Right-click: remove or cancel',
     },
     bridges: 'Bridges',
-    bridgeDesc: (capacity: number, flavor: string) => `${capacity} t capacity. ${flavor}`,
+    /** `carries` is `bridgeCarried` (src/ui/ruleText.ts) */
+    bridgeDesc: (capacity: number, carries: string, flavor: string) =>
+      `${capacity} t capacity. Carries ${carries}. ${flavor}`,
     place: {
       track: 'On grass, forest, sand or hill. Not on rock; water needs a bridge.',
       bridge: 'Only on a water tile, joining track on both banks.',
@@ -994,6 +1054,10 @@ const EN = {
       `${material === 'wood' ? 'Wooden' : 'Stone'} ${viaduct ? 'Viaduct' : 'Bridge'}`,
     deckHeight: 'Height',
     bridgeCapacity: 'Bridge capacity',
+    /** the lines a bridge platform carries (`bridgeCarried`) */
+    bridgeCarries: 'Carries',
+    bridgeAll: 'every line',
+    bridgeSome: (yes: string, no: string) => `${yes}; not ${no}`,
     /** `slowPct` is `BRIDGE_SLOW_FACTOR` in src/sim/bridges.ts as a percent (`bridgeLimit`) */
     bridgeLimit: (capacity: number, slowAbove: number, slowPct: number) =>
       `${capacity} t · ${slowPct}% speed above ${slowAbove} t`,
@@ -3284,7 +3348,7 @@ const EN = {
       reach: 'Building is paid from a store within {reach} tiles of the work.',
       food: 'Crews and residents eat {food} every week. A {windmill} makes it from {wheat}.',
       land: 'Press {key} for the overview map and click an uncharted chunk beside your land to buy it. The first ring costs {price}.',
-      age: 'Rest on the age beside the date to see what each age asks for and what it brings.',
+      age: 'Rest on the age beside the date to see what each age asks for and what it brings. An age does not begin by itself: once its goals are met, a button beside the date enters it.',
       advisor: 'The {advisor} ({view} menu) tells you what to do next.',
     },
     track: {
@@ -3324,6 +3388,10 @@ const EN = {
       colBridge: 'Bridge',
       colCapacity: 'Capacity',
       colPrice: 'Cost',
+      colCarries: 'Carries',
+      /** a line some bridge cannot carry: it is laid only on the bridges that can */
+      bridgeNeeds:
+        '{line} is laid only on the {bridges}. A lighter bridge cannot carry it, and Upgrade leaves track on a lighter bridge as it is.',
       upgradeHead: 'Upgrading a line',
       upgrade: '{name} (key {key}):',
       upgradeSize:
