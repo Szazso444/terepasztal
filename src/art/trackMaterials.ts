@@ -99,6 +99,26 @@ function slimmed(mat: LineMaterials, [width, strength]: readonly [number, number
   };
 }
 
+/**
+ * How much lighter every line's bed and shoulder are laid than they were painted (0 to 1 of a warm
+ * off-white over them), so the line reads as a light band against grass at every zoom (the art
+ * critic's round 1, ART-09). Their transparency is kept; only the value moves.
+ */
+export const BED_LIFT = 0.45;
+const LIFT_COLOUR = '255, 246, 222';
+function lifted(img: MaterialImage): MaterialImage {
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const c = canvas.getContext('2d');
+  if (!c) return img;
+  c.drawImage(img, 0, 0);
+  c.globalCompositeOperation = 'source-atop';
+  c.fillStyle = `rgba(${LIFT_COLOUR}, ${BED_LIFT})`;
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas as MaterialImage;
+}
+
 const NAMES = ['bed', 'edge', 'sleeper', 'tufts', 'post'] as const;
 
 /** What materials.json says about one set of a line. */
@@ -138,7 +158,10 @@ export async function loadTrackMaterials(
           }),
         );
         const slim = BED_SLIM[line as TrackClass];
-        lines[line as TrackClass] = slim ? slimmed(got, slim) : got;
+        const set = slim ? slimmed(got, slim) : got;
+        lines[line as TrackClass] = set.bed
+          ? { ...set, bed: lifted(set.bed), edge: set.edge && lifted(set.edge) }
+          : set;
       }),
     );
     return { pxPerTile: index.pxPerTile, lines };
