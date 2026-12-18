@@ -29,6 +29,8 @@ export interface SfxOpts {
   ref?: number;
   /** seconds to hold the sound back */
   delay?: number;
+  /** which first it is (`milestone.first`): 0 delivery, 1 income, 2 contract, 3 purchase */
+  kind?: number;
 }
 
 // ------------------------------------------------------------------ small helpers
@@ -232,6 +234,10 @@ export const VOICE_SPECS: Record<SoundEvent, VoiceSpec> = {
   'tier.up': { category: 'stinger', priority: 4, gapMs: 1500, lengthMs: 3500 },
   'land.buy': { category: 'stinger', priority: 4, gapMs: 1500, lengthMs: 1500 },
   'game.bankrupt': { category: 'stinger', priority: 4, gapMs: 1500, lengthMs: 3000 },
+  'contract.offer': { category: 'offer', priority: 3, gapMs: 1500, lengthMs: 700 },
+  'train.stuck': { category: 'train.stuck', priority: 1, gapMs: 2000, lengthMs: 800 },
+  'day.break': { category: 'day.break', priority: 1, gapMs: 5000, lengthMs: 3000 },
+  'milestone.first': { category: 'first', priority: 4, gapMs: 500, lengthMs: 2000 },
 };
 
 // ------------------------------------------------------------------ the level table
@@ -268,6 +274,10 @@ export const TARGET_RMS_DB: Record<SoundEvent, number> = {
   'tier.up': -20.5,
   'land.buy': -27,
   'game.bankrupt': -29,
+  'contract.offer': -31,
+  'train.stuck': -31,
+  'day.break': -31,
+  'milestone.first': -25,
 };
 
 /** The events that are a reward or a milestone: never quieter than a routine sound. */
@@ -278,6 +288,7 @@ export const REWARD_EVENTS: readonly SoundEvent[] = [
   'gacha.ssr',
   'tier.up',
   'land.buy',
+  'milestone.first',
 ];
 
 /** The loudest a routine (non-reward) sound may be, dBFS RMS. */

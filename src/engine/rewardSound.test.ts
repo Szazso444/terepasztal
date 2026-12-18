@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ARRIVE_SPACING_S,
   HornGate,
@@ -65,5 +65,35 @@ describe('a trip is not said three times', () => {
     expect(
       g.allow(1, 'depart', ARRIVE_SPACING_S * 1000 + 20_000, { focused: true, audible: true }),
     ).toBe(true);
+  });
+});
+
+describe('the music duck runs whatever the clock resolution', () => {
+  it('reaches its depth in the hold and is back at 1 after the release, with a clock frozen at its first read', async () => {
+    const { audio } = await import('./audio');
+    const bus = audio as unknown as { duckLevel: number };
+    let now = 1000;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const advance = (ms: number) => {
+      for (let i = 0; i < ms; i += 10) {
+        now += 10;
+        vi.advanceTimersByTime(10);
+      }
+    };
+    try {
+      audio.duck(0.5, 200, 300);
+      expect(bus.duckLevel).toBe(1); // t = 0: nothing has moved yet, and it must not end here
+      advance(150);
+      expect(bus.duckLevel).toBeCloseTo(0.5, 5);
+      advance(200);
+      expect(bus.duckLevel).toBeGreaterThan(0.5);
+      expect(bus.duckLevel).toBeLessThan(1);
+      advance(300);
+      expect(bus.duckLevel).toBe(1);
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
