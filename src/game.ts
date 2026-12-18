@@ -1227,7 +1227,7 @@ export class Game implements UiHost {
     await this.app.init({
       canvas,
       resizeTo: window,
-      background: '#0a0a0c',
+      background: '#0b1b2a',
       antialias: false,
       roundPixels: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
