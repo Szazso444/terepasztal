@@ -15,7 +15,17 @@ import { planLine } from '../world/trackPlanner';
 import { layRoute, planRoute, type RoutePlan } from './routePlan';
 import type { Sprite } from 'pixi.js';
 import type { Input } from '../engine/input';
-import { itemKey, footprintOf, isUnitKind, type TrackClass, type TrackItem } from '../world/track';
+import {
+  itemKey,
+  footprintOf,
+  isUnitKind,
+  pieceLinks,
+  type TrackClass,
+  type TrackItem,
+} from '../world/track';
+import { DIRS, DIR_DX, DIR_DY, opposite, type Dir } from '../engine/iso';
+import { arrowPolygon, edgeMiddle } from './dirArrow';
+import type { MarkPolygon } from '../render/dirMarks';
 import type { SupplyKind } from '../sim/catenary';
 import { inBounds } from '../world/tiles';
 import { levelAt } from '../world/elevation';
@@ -345,6 +355,10 @@ export class BuildController {
    */
   onNote: ((text: string | null, bad: boolean, x: number, y: number) => void) | null = null;
   private noteNow: { text: string; bad: boolean } | null = null;
+  /** the arrows this frame draws over the ghosts (`DirMarks`); none by default */
+  private marks: MarkPolygon[] = [];
+  /** a soft word to the player that is no refusal: the game shows it as a toast */
+  onTip: ((text: string) => void) | null = null;
   private note(text: string | undefined, bad: boolean) {
     this.noteNow = text ? { text, bad } : null;
   }
@@ -352,9 +366,11 @@ export class BuildController {
   /** Called every frame while the RTS view is active and the pointer is not over UI. */
   update(active: boolean) {
     this.noteNow = null;
+    this.marks = [];
     try {
       this.frame(active);
     } finally {
+      this.world.dirMarks?.set(this.marks);
       const n = this.noteNow as { text: string; bad: boolean } | null;
       this.onNote?.(n?.text ?? null, n?.bad ?? false, this.input.mouseX, this.input.mouseY);
     }
@@ -580,8 +596,11 @@ export class BuildController {
       }
     } else {
       for (const c of inp.clicks)
-        if (c.button === 0 && inMap)
-          this.act(() => this.builder.placeTrack(t.x, t.y, item, this.rot));
+        if (c.button === 0 && inMap) {
+          const placed = this.act(() => this.builder.placeTrack(t.x, t.y, item, this.rot));
+          // a piece that touches no track is no mistake, but the player should know it stands alone
+          if (placed && !this.touchesTrack(t, item)) this.onTip?.(STR.build.pieceAlone);
+        }
     }
     if (!inMap) {
       if (this.ghost) this.ghost.visible = false;
@@ -613,6 +632,7 @@ export class BuildController {
       for (const g of this.lineGhosts) g.visible = false;
       const g = this.ensureGhost(`track/${key}_${rot}`);
       this.placeGhostAt(g, t.x, t.y, check.ok);
+      if (item.kind !== 'straight' && item.kind !== 'bridge') this.showOpenEnds(t, item);
       const existing = this.builder.track.get(t.x, t.y);
       if (check.ok && existing && !step?.stands) g.tint = REPLACE_TINT;
     }
@@ -623,6 +643,40 @@ export class BuildController {
     this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
     this.ghostDiamond.tint = 0xffffff;
     this.status(this.pieceStatus(t, item, step ?? undefined));
+  }
+
+  /** The tiles around a piece's footprint that hold track: what it would join, or does. */
+  private touchesTrack(t: Tile, item: TrackItem): boolean {
+    const own = footprintOf(t.x, t.y, item.kind, this.rot, item.cls);
+    const mine = new Set(own.map((f) => `${f.x},${f.y}`));
+    return own.some((f) =>
+      DIRS.some((d) => {
+        const x = f.x + DIR_DX[d],
+          y = f.y + DIR_DY[d];
+        return !mine.has(`${x},${y}`) && this.builder.track.has(x, y);
+      }),
+    );
+  }
+
+  /**
+   * The open ends of a curve or a switch about to be laid: an arrow out of each edge its rails
+   * leave by, green where the track beside it opens to meet it, amber where nothing does yet.
+   */
+  private showOpenEnds(t: Tile, item: TrackItem) {
+    if (isUnitKind(item.kind, item.cls)) return;
+    const ends = new Set<Dir>();
+    for (const [a, b] of pieceLinks(item.kind, this.rot)) {
+      ends.add(a);
+      ends.add(b);
+    }
+    const c = this.spotOf(t.x, t.y);
+    for (const d of ends) {
+      const joined = this.builder.track.opensTo(t.x + DIR_DX[d], t.y + DIR_DY[d], opposite(d));
+      this.marks.push({
+        pts: arrowPolygon(edgeMiddle(c, d), d, 22, 4),
+        color: joined ? 0x7ac06a : 0xe8aa48,
+      });
+    }
   }
 
   /** The status line for one piece; `step` is a straight's tile as a run would lay it. */
@@ -1296,8 +1350,17 @@ export class BuildController {
     this.ghostDiamond.tint = 0xffffff;
     const parts = [check.ok ? STR.build.cost(fmtCost(check.cost)) : (check.reason ?? '')];
     if (this.turns()) parts.push(STR.build.rotate);
-    if (def.id === 'signal')
+    if (def.id === 'signal') {
+      // R turns the arrow: the signal governs trains that travel the way it points
+      const at = parts.indexOf(STR.build.rotate);
+      if (at >= 0) parts[at] = STR.signals.turnArrow;
+      else parts.push(STR.signals.turnArrow);
       parts.push(STR.signals.governsTravel(STR.signals.directions[this.rot]));
+      this.marks.push({
+        pts: arrowPolygon(this.spotOf(t.x, t.y), (this.rot % 4) as Dir, 34, 5),
+        color: check.ok ? 0xe8aa48 : 0xd8503c,
+      });
+    }
     this.status(parts.join('   '));
     for (const c of this.input.clicks)
       if (c.button === 0) this.act(() => this.builder.placeDecor(t.x, t.y, tool.defId, this.rot));

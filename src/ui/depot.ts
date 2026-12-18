@@ -1306,6 +1306,20 @@ export class DepotScreen implements Screen {
       }),
     );
     const content: HTMLElement[] = [modes, note(STR.depot.routeHint[shown])];
+    // a first train is easiest as Freight: the one mode that needs no stop list or wagon match
+    if (
+      !this.fleet.trains.length &&
+      shown !== 'freight' &&
+      dispatchModes(this.hasMaintenanceWagon).includes('freight')
+    )
+      content.push(
+        el(
+          'div',
+          { class: 'k-inrow' },
+          el('small', { text: STR.depot.firstTrainTip }),
+          actionButton(STR.depot.useFreight, () => choose('freight'), { cls: 'small' }),
+        ),
+      );
     // only a custom route has a stop list to edit; a dynamic mode has nothing more to set up
     if (shown === 'auto') {
       const row = labelValue(STR.depot.stops, '');

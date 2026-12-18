@@ -328,6 +328,7 @@ export const HU: Strings = {
     governs: (dir: string) =>
       `${dir[0].toUpperCase()}${dir.slice(1)} felé haladó vonatokat irányít`,
     governsTravel: (dir: string) => `Irány: ${dir} felé`,
+    turnArrow: 'R: a nyíl forgatása',
     rotate: 'Irány forgatása',
     gone: 'Az a jelző már nincs ott',
     guideButton: 'Szemafor-útmutató',
@@ -559,6 +560,7 @@ export const HU: Strings = {
     refund: (v: string) => `Visszatérítés: ${v}`,
     free: 'ingyenes',
     rotate: 'R: forgatás',
+    pieceAlone: 'Lerakva, de még nem érint sínt: egy egyenes darabbal kapcsold vonalhoz',
     dragHint: 'húzd a vonal lefektetéséhez, vagy kattints két csempére az útvonalhoz',
     bridgeDragHint: 'húzd a híd sínnel együtt lefektetéséhez',
     raiseHint: (cost: string) => `Shift+kattintás: a híd egy szinttel feljebb · ${cost}`,
@@ -588,7 +590,7 @@ export const HU: Strings = {
   toolbar: {
     track: 'Sín',
     buildings: 'Épületek',
-    tools: 'Eszközök',
+    tools: 'Jelzők és eszközök',
     works: 'Művek',
     stations: 'Állomások',
     town: 'Város',
@@ -1384,6 +1386,9 @@ export const HU: Strings = {
     trainCount: (n: number) => `${n} vonat`,
     gateOpen: 'Kapu szabad',
     gateShut: 'Nem indulhat',
+    gateBusyNow: 'A kapu foglalt',
+    firstTrainTip: 'Első vonatnak a Teherszállítás a könnyű indulás: maga találja meg az árut.',
+    useFreight: 'Teherszállítás',
     stripHint: 'Kattintás: leveszi · húzás vagy ← →: arrébb viszi',
     rollOut: 'Kigördülés',
     gateAt: (d: string, x: number, y: number, first: string) =>
@@ -1471,6 +1476,8 @@ export const HU: Strings = {
     },
     next: 'következő',
     moveUp: 'Feljebb',
+    moveDown: 'Lejjebb',
+    lastStop: 'Már az utolsó megálló',
     firstStop: 'Már az első megálló',
     removeStop: 'Megálló törlése',
     add: 'Hozzáad',

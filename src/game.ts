@@ -155,7 +155,14 @@ import { NamePrompt } from './ui/namePrompt';
 import { Train as TrainClass, resetTrainIds } from './sim/trains';
 import { pieceFrame } from './world/track';
 import { cargoDef, cargoName } from './sim/cargo';
-import { goalView, offersSale, type GoalState, type GoalWords } from './ui/goalLine';
+import {
+  depotNetwork,
+  goalView,
+  offersSale,
+  trackBeyondGates,
+  type GoalState,
+  type GoalWords,
+} from './ui/goalLine';
 import { goalKeys } from './ui/guideContent';
 import { ageName, eraView } from './ui/ageTooltip';
 import { fmtMoney } from './ui/dom';
@@ -1626,6 +1633,7 @@ export class Game implements UiHost {
     });
     this.build.act = (fn, stroke) => this.commands.act(fn, stroke);
     // every removal says what went, what came back and where, and that Ctrl+Z undoes it
+    this.build.onTip = (text) => this.toasts.push(text, 'info');
     this.build.onRemoved = (refund, store) => {
       const what = this.commands.history.undoLabel ?? STR.history.removedThing;
       const back = Object.keys(refund).length ? fmtCost(refund) : '';
@@ -2855,18 +2863,28 @@ export class Game implements UiHost {
     const gates = new Set<number>();
     for (const d of b.depots())
       for (const g of stationGates(d.def.id, d.x, d.y, d.rot)) gates.add(g.y * this.map.w + g.x);
-    let trackLaid = false;
-    for (const k of this.track.pieces.keys())
-      if (!gates.has(k)) {
-        trackLaid = true;
-        break;
-      }
+    const trainSent = this.fleet.trains.length > 0;
+    // the first two steps count only track joined to a depot's rails; a train sent implies both,
+    // so the walk is skipped then
+    let trackLaid = trainSent;
+    let harvester = trainSent;
+    if (!trainSent) {
+      const net = depotNetwork(
+        this.track,
+        b.depots().flatMap((d) => stationGates(d.def.id, d.x, d.y, d.rot)),
+      );
+      trackLaid = trackBeyondGates(net, gates);
+      harvester = b.stations.some(
+        (s) =>
+          !s.def.depot &&
+          s.def.produces.length > 0 &&
+          b.platformTiles(s).some((p) => net.has(this.track.key(p.x, p.y))),
+      );
+    }
     return {
       trackLaid,
-      harvester: b.stations.some(
-        (s) => !s.def.depot && s.def.produces.length > 0 && b.platformTiles(s).length > 0,
-      ),
-      trainSent: this.fleet.trains.length > 0,
+      harvester,
+      trainSent,
       delivered: this.deliveredGoods,
       earned: this.economy.earned,
       contractPossible: this.contracts.canGenerate(),

@@ -223,6 +223,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   fuel: '<path d="M4.5 20V4.5h9V20M3 20h12M13.5 9H16a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V9.5L18.5 7"/><path d="M7 8h4"/>',
   home: '<path d="M3 11.5L12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5M10 20v-5.5h4V20"/>',
   chevl: '<path d="M15 5l-7 7 7 7"/>',

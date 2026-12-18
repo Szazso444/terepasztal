@@ -401,6 +401,8 @@ const EN = {
       'Guards the track ahead until the next same-direction signal. Select to highlight the block.',
     governs: (dir: string) => `Governs trains travelling ${dir}`,
     governsTravel: (dir: string) => `Governs travel ${dir}`,
+    /** the hint line over the signal's ghost: the arrow on the track is the way it governs */
+    turnArrow: 'R turns the arrow',
     rotate: 'Rotate direction',
     gone: 'That signal is no longer there',
     guideButton: 'Semaphore guide',
@@ -731,6 +733,8 @@ const EN = {
     refund: (v: string) => `Refund ${v}`,
     free: 'free',
     rotate: 'R: rotate',
+    /** a curve, switch or crossing was laid with no track beside it */
+    pieceAlone: 'Laid, but it touches no track yet: join it to a line with a straight piece',
     dragHint: 'drag to lay a line, or click two tiles for a route',
     /** the Bridge tool over a free tile, and over a bridge it can raise */
     bridgeDragHint: 'drag to lay a bridge with its rail',
@@ -767,7 +771,7 @@ const EN = {
     /** the categories of the build bar */
     track: 'Track',
     buildings: 'Buildings',
-    tools: 'Tools',
+    tools: 'Signals & tools',
     works: 'Works',
     /** the types of Buildings */
     stations: 'Stations',
@@ -1625,6 +1629,11 @@ const EN = {
     trainCount: (n: number) => `${n} train${n === 1 ? '' : 's'}`,
     gateOpen: 'Gate free',
     gateShut: 'Cannot roll out',
+    /** a train that has just rolled out still stands on the gate */
+    gateBusyNow: 'Gate in use',
+    /** under the route choice of a first train */
+    firstTrainTip: 'For a first train, Freight is the easy start: it finds the goods itself.',
+    useFreight: 'Use Freight',
     stripHint: 'A click takes it off · drag or ← → moves it',
     rollOut: 'Roll-out',
     gateAt: (d: string, x: number, y: number, first: string) =>
@@ -1711,6 +1720,8 @@ const EN = {
     },
     next: 'next',
     moveUp: 'Move up',
+    moveDown: 'Move down',
+    lastStop: 'Already the last stop',
     firstStop: 'Already the first stop',
     removeStop: 'Remove the stop',
     add: 'Add',
