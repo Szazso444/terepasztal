@@ -112,6 +112,7 @@ import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
 import { blockOfTile, type StripMesh } from './edgeStripMesh';
 import { EdgeStripView } from './edgeStripView';
+import { buildEdgeHaze } from './edgeHaze';
 import { insideAt, surfaceVersions, type TileRect } from './fx';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
@@ -615,6 +616,7 @@ export class WorldRenderer {
       this.objects,
       this.fog,
       this.stripFront,
+      buildEdgeHaze(this.map.w, this.map.h),
       this.overlay,
     );
     // Pixi's culler measured every child of these layers each frame; they are culled by chunk
