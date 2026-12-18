@@ -254,7 +254,7 @@ self.onmessage = async (event: MessageEvent) => {
             if (river.bank > 0 && channel < 1) {
               surfaceColor(source, Material.Bank, wx * 2, wy * 2, wet);
               for (let c = 0; c < 3; c++) {
-                const damp = part[c] * 0.8 + (wet[c] - BANK_MEAN[c]) * 0.33;
+                const damp = part[c] * 0.74 + (wet[c] - BANK_MEAN[c]) * 0.33;
                 part[c] += (damp - part[c]) * 0.8 * river.bank;
               }
             }

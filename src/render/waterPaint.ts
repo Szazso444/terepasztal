@@ -72,6 +72,8 @@ export interface Channels {
   rim: Uint8Array;
   /** 1 on land beside ice */
   iced: Uint8Array;
+  /** bits by corner (0 -x-y, 1 +x-y, 2 +x+y, 3 -x+y): corners whose four tiles are all water */
+  fill: Uint8Array;
   /** the falls that reach each tile */
   falls: Map<number, Fall[]>;
   /** the ice fronts that reach each tile */
@@ -100,6 +102,7 @@ export function channelsOf(map: LandscapeMap, step: number, relief?: ArrayLike<n
   const still = new Uint8Array(w * h);
   const rim = new Uint8Array(w * h);
   const iced = new Uint8Array(w * h);
+  const fill = new Uint8Array(w * h);
   const falls = new Map<number, Fall[]>();
   const fronts = new Map<number, IceFront[]>();
   let any = false;
@@ -114,6 +117,20 @@ export function channelsOf(map: LandscapeMap, step: number, relief?: ArrayLike<n
       const ice = terrain[i] === Terrain.Ice;
       if (!ice && !isRiver(map, i)) continue;
       any = true;
+      if (!ice)
+        for (let c = 0; c < 4; c++) {
+          const sx = c === 1 || c === 2 ? 1 : -1,
+            sy = c >= 2 ? 1 : -1,
+            ax = x + sx,
+            ay = y + sy;
+          if (ax < 0 || ay < 0 || ax >= w || ay >= h) continue;
+          if (
+            terrain[y * w + ax] === Terrain.Water &&
+            terrain[ay * w + x] === Terrain.Water &&
+            terrain[ay * w + ax] === Terrain.Water
+          )
+            fill[i] |= 1 << c;
+        }
       const head = headwaterOf(map.feature?.[i] ?? 0) === Headwater.Melt;
       for (let d = 0; d < 4; d++) {
         const nx = x + DX[d];
@@ -188,7 +205,7 @@ export function channelsOf(map: LandscapeMap, step: number, relief?: ArrayLike<n
         add(fronts, n, front);
       }
     }
-  const made = { legs, still, rim, iced, falls, fronts, any };
+  const made = { legs, still, rim, iced, fill, falls, fronts, any };
   cache.set(map.terrain, made);
   return made;
 }
@@ -284,6 +301,16 @@ export function riverAt(
   const wy = y + map.originY;
   const ac = channelDistance(c.legs[i], a, b);
   let d = ac - waterline(wx, wy, map.seed);
+  // where four water tiles meet, the corner is water too: the arcs of the four leave a diamond of
+  // bank there otherwise
+  const corners = c.fill[i];
+  if (corners)
+    for (let k = 0; k < 4; k++)
+      if (corners & (1 << k))
+        d = Math.min(
+          d,
+          Math.hypot(a - (k === 1 || k === 2 ? 0.5 : -0.5), b - (k >= 2 ? 0.5 : -0.5)) - 0.45,
+        );
   const cap = rimCap(c, map, i, a, b, wx, wy);
   if (cap > d) d = cap;
   let water = 1 - smooth((d + 0.03) / 0.06);
