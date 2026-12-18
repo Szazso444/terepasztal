@@ -29,6 +29,22 @@ export interface GoalState {
   offers: number;
   /** a contract is accepted, or was finished or failed */
   contractTaken: boolean;
+  /** the active contract the line follows (the soonest to run out), when there is one */
+  contract?: GoalContract | null;
+}
+
+/** The active contract, as far as the goal line speaks of it. */
+export interface GoalContract {
+  amount: number;
+  delivered: number;
+  cargo: string;
+  from: string;
+  to: string;
+  payout: string;
+  /** game days until it fails */
+  daysLeft: number;
+  /** the name of the train that holds it, null when none does */
+  train: string | null;
 }
 
 /** The words and keys the sentences are built from, read from the game by the caller. */
@@ -88,6 +104,7 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
   const done = stepsDone(s);
   const current = GOAL_STEPS.find((id) => !done.includes(id)) ?? null;
   let text = '';
+  if (s.contract) return { done, current, text: contractText(s.contract, w) };
   switch (current) {
     case 'track':
       text = G.track(w.keys.track, w.categories.track);
@@ -111,6 +128,24 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
       text = over.tip ?? (over.nextAge ? G.nextAge(over.nextAge.name, over.nextAge.percent) : '');
   }
   return { done, current, text };
+}
+
+/** The active contract as the goal: what and where, how far, how long, and what the train is doing. */
+export function contractText(c: GoalContract, w: GoalWords): string {
+  const G = STR.goal;
+  const head = G.contractNow({
+    amount: c.amount,
+    cargo: c.cargo,
+    from: c.from,
+    to: c.to,
+    delivered: Math.floor(c.delivered),
+    left: G.daysLeft(c.daysLeft),
+    payout: c.payout,
+  });
+  const tail = c.train
+    ? G.trainOn(c.train, c.from, c.to)
+    : G.trainNone(w.keys.depot, c.cargo, w.dispatchLabel, c.to);
+  return head + ' ' + tail;
 }
 
 /** How long a finished step's "done" note stands before the next step's sentence, ms. */
@@ -140,6 +175,8 @@ export class GoalLine {
   private shown = new Set<GoalStepId>();
   private first = true;
   private note: { text: string; until: number } | null = null;
+  /** a line said for a while over everything else: a contract finished or failed */
+  private said: { text: string; until: number; bad: boolean } | null = null;
   private lastKey = '';
   /** the player hid the line: the game reads this to write the setting */
   onHide: (() => void) | null = null;
@@ -166,6 +203,12 @@ export class GoalLine {
     this.root.style.display = 'none';
   }
 
+  /** Say a line over the rest for `ms`: the end of a contract, good or bad. */
+  say(text: string, bad: boolean, ms: number, now: number) {
+    this.said = { text, until: now + ms, bad };
+    this.lastKey = '';
+  }
+
   setVisible(on: boolean) {
     this.visible = on;
     this.lastKey = '';
@@ -186,8 +229,9 @@ export class GoalLine {
       }
     this.first = false;
     if (this.note && now >= this.note.until) this.note = null;
-    const text = this.note?.text ?? v.text;
-    const key = `${v.done.join(',')}|${v.current}|${text}|${this.note ? 1 : 0}`;
+    if (this.said && now >= this.said.until) this.said = null;
+    const text = this.said?.text ?? this.note?.text ?? v.text;
+    const key = `${v.done.join(',')}|${v.current}|${text}|${this.note ? 1 : 0}|${this.said ? (this.said.bad ? 2 : 1) : 0}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     for (const [id, pip] of this.pips) {
@@ -195,7 +239,11 @@ export class GoalLine {
       pip.classList.toggle('now', v.current === id);
     }
     this.text.textContent = text;
-    this.root.classList.toggle('note', this.note !== null);
+    this.root.classList.toggle(
+      'note',
+      (this.note !== null && !this.said) || this.said?.bad === false,
+    );
+    this.root.classList.toggle('bad', this.said?.bad === true);
     this.root.style.display = text ? '' : 'none';
   }
 }

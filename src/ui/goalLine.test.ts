@@ -138,3 +138,60 @@ describe('the first-sale toast', () => {
     expect(offersSale({ ...base, playing: false })).toBe(false);
   });
 });
+
+describe('the goal line carries on while a contract is active', () => {
+  const ALL: Partial<GoalState> = {
+    trackLaid: true,
+    harvester: true,
+    trainSent: true,
+    earned: 48,
+    contractPossible: true,
+    contractTaken: true,
+  };
+  const contract = (o: Partial<NonNullable<GoalState['contract']>> = {}) => ({
+    amount: 52,
+    delivered: 12.6,
+    cargo: 'wheat',
+    from: 'Farm Halt',
+    to: 'Szilpatak Townhouse',
+    payout: '$1,136',
+    daysLeft: 2.4,
+    train: null as string | null,
+    ...o,
+  });
+
+  it('names what, from where to where, how far, how long and what it pays', () => {
+    const t = view({ ...ALL, contract: contract() }).text;
+    for (const part of [
+      '52',
+      'wheat',
+      'Farm Halt',
+      'Szilpatak Townhouse',
+      '12 of 52',
+      '2.4',
+      '$1,136',
+    ])
+      expect(t, part).toContain(part);
+  });
+
+  it('tells a player with no train on it how to send one, and one with a train who has it', () => {
+    const none = view({ ...ALL, contract: contract() }).text;
+    expect(none).toContain('F');
+    expect(none).toContain('Dispatch');
+    const on = view({ ...ALL, contract: contract({ train: 'MAV 490 No. 1' }) }).text;
+    expect(on).toContain('MAV 490 No. 1');
+    expect(on).not.toContain('Dispatch');
+  });
+
+  it('takes the place of the next-age handover, which comes back when the contract is gone', () => {
+    const over = { tip: null, nextAge: { name: 'Steam Age', percent: 40 } };
+    expect(view({ ...ALL, contract: contract() }, over).text).toContain('Contract');
+    expect(view({ ...ALL, contract: null }, over).text).toContain('Steam Age');
+  });
+
+  it('never claims more delivered than needed, and never a negative time', () => {
+    const t = view({ ...ALL, contract: contract({ delivered: 52, daysLeft: 0 }) }).text;
+    expect(t).toContain('52 of 52');
+    expect(t).not.toMatch(/-\d/);
+  });
+});
