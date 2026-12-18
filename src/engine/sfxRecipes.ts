@@ -1,6 +1,15 @@
 import type { SoundEvent } from './audio';
 import type { Synth } from './synth';
-import { fromD5, jitter, payoutTier, streakFreq, streakHasFifth, type SfxOpts } from './soundMath';
+import {
+  dbToGain,
+  fromD5,
+  jitter,
+  payoutSize,
+  ramp,
+  streakFreq,
+  streakHasFifth,
+  type SfxOpts,
+} from './soundMath';
 
 /**
  * The sound of each event. A recipe layers a body, a transient and, where the thing rings, a bell
@@ -30,15 +39,24 @@ const D3 = fromD5(-24);
 const A3 = fromD5(-17);
 const F3 = fromD5(-21);
 
-/** A horn: what the locomotive sounds like, and how long (a departure's toot, an arrival's call). */
+/**
+ * A horn: what the locomotive sounds like, and how long (a departure's toot, an arrival's call).
+ * Each age has its own: a chime whistle with breath and a scoop (steam), a two-tone air horn whose
+ * pairs beat (diesel), a clean electric horn with its upper harmonics, a soft airy chirp (maglev).
+ */
 function horn(s: Synth, t: number, vIn: number, o: SfxOpts) {
   const kind = o.variant ?? 'steam';
-  // each voice is trimmed to the same loudness: a saw chime is far hotter than a soft chirp
-  const v = vIn * { steam: 0.17, diesel: 0.25, electric: 0.23, magnetic: 0.75 }[kind];
+  // each voice is trimmed to the same loudness (measured offline, `audio-fix2/render.mjs`)
   const long = o.mode === 'arrive';
+  const v =
+    vIn *
+    { steam: long ? 0.128 : 0.16, diesel: long ? 0.26 : 0.33, electric: 0.26, magnetic: 0.95 }[
+      kind
+    ];
   if (kind === 'steam') {
-    // a chime whistle: three tuned tubes (D F A, a minor chord), each a saw and a square through a
-    // narrow bandpass, breath on top, a little vibrato once it is going
+    // a chime whistle: three tuned tubes (D F A, a minor chord), each a saw and a square through
+    // a wide bandpass (so its harmonics live) with a little unfiltered saw for the reed, a scoop
+    // up to pitch as the steam catches, breath on top, a chiff at the start and a vibrato later
     const toots = long
       ? [[0, 0.62]]
       : [
@@ -46,59 +64,83 @@ function horn(s: Synth, t: number, vIn: number, o: SfxOpts) {
           [0.2, 0.17],
         ];
     for (const [at, hold] of toots) {
+      const attack = long ? 0.07 : 0.035;
+      const decay = long ? 0.28 : 0.1;
       for (const f of [293.7, 349.2, 440]) {
         const ff = j(f, 0.004);
-        s.tone(ff, 'sawtooth', t + at, 0, v * 0.55, {
-          attack: long ? 0.07 : 0.035,
+        s.tone(ff, 'sawtooth', t + at, 0, v * 0.5, {
+          attack,
           hold,
-          decay: long ? 0.28 : 0.1,
-          bandpass: ff,
-          q: 9,
-          lowpass: 2600,
+          decay,
+          bandpass: ff * 1.4,
+          q: 1.3,
+          lowpass: 5200,
           vibrato: ff * 0.004,
-          vibratoRate: 5.5,
+          vibratoRate: j(5.5, 0.1),
+          scoop: 0.06,
+          scoopTime: 0.04,
           send: 0.2,
         });
         s.tone(ff, 'square', t + at, 0, v * 0.17, {
-          attack: long ? 0.07 : 0.035,
+          attack,
           hold,
-          decay: long ? 0.28 : 0.1,
+          decay,
           bandpass: ff,
-          q: 9,
+          q: 2.5,
+          scoop: 0.06,
+          scoopTime: 0.04,
           send: 0.2,
         });
+        s.tone(ff * 2, 'sawtooth', t + at, 0, v * 0.45, { attack, hold, decay, lowpass: 3600 });
+        s.tone(ff * 3, 'sine', t + at, 0, v * 0.2, { attack, hold, decay });
       }
-      s.noise(t + at, hold + 0.1, v * 0.07, { bandpass: 2500, q: 5, attack: 0.05, send: 0.1 });
+      // the chiff, the steam leaving the slot, and the breath that stays
+      s.noise(t + at, 0.06, v * 0.4, { bandpass: 3200, q: 1.2, attack: 0.005, send: 0.1 });
+      s.noise(t + at, hold + 0.1, v * 0.16, { bandpass: 2500, q: 2, attack: 0.05, send: 0.1 });
+      s.noise(t + at, hold + 0.1, v * 0.06, { bandpass: 1100, q: 2, attack: 0.05 });
     }
   } else if (kind === 'diesel') {
-    // a two-tone horn, the pair slightly apart so it beats
+    // a two-tone air horn: two pairs of reeds, each apart so it beats, with the blast of air in
+    // front and the bright bite of a brass reed on top
     const hold = long ? 0.75 : 0.32;
     for (const f of [311, 392]) {
-      for (const cents of [-5, 5]) {
-        s.tone(j(f, 0.003), 'square', t, 0, v * 0.2, {
+      for (const cents of [-7, -2, 3, 8]) {
+        s.tone(j(f, 0.003), 'square', t, 0, v * 0.1, {
           attack: 0.025,
           hold,
           decay: 0.12,
           detune: cents,
-          lowpass: 1800,
+          lowpass: 2600,
+          scoop: 0.03,
+          scoopTime: 0.03,
           send: 0.08,
         });
       }
+      s.tone(f * 2, 'sawtooth', t, 0, v * 0.05, { attack: 0.03, hold, decay: 0.12, lowpass: 3200 });
     }
+    s.noise(t, 0.09, v * 0.2, { bandpass: 3000, q: 0.9, attack: 0.008 });
   } else if (kind === 'electric') {
-    // shorter and cleaner: two sines a major third apart with a third harmonic
+    // shorter and cleaner: two sines a major third apart, their third and fifth harmonics, and
+    // the click of a contactor in front
     const hold = long ? 0.4 : 0.2;
     for (const f of [523, 659]) {
-      s.tone(j(f, 0.003), 'sine', t, 0, v * 0.45, { attack: 0.015, hold, decay: 0.1, send: 0.1 });
-      s.tone(f * 3, 'sine', t, 0, v * 0.09, { attack: 0.015, hold, decay: 0.1 });
+      const ff = j(f, 0.003);
+      s.tone(ff, 'sine', t, 0, v * 0.4, { attack: 0.015, hold, decay: 0.1, send: 0.1 });
+      s.tone(ff * 3, 'sine', t, 0, v * 0.25 * 0.4, { attack: 0.015, hold, decay: 0.1 });
+      s.tone(ff * 5, 'sine', t, 0, v * 0.08 * 0.4, { attack: 0.015, hold, decay: 0.1 });
     }
+    s.noise(t, 0.008, v * 0.25, { highpass: 2500 });
+    s.noise(t, hold, v * 0.04, { bandpass: 4000, q: 1, attack: 0.03 });
   } else {
-    // magnetic: a soft rising chirp, nothing like a bell or a horn
-    s.tone(j(660, 0.01), 'sine', t, long ? 0.45 : 0.25, v * 0.5, {
+    // magnetic: a soft rising chirp, nothing like a bell or a horn, with a slow waver and air
+    const dur = long ? 0.45 : 0.25;
+    s.tone(j(660, 0.01), 'sine', t, dur, v * 0.5, {
       attack: 0.04,
       slideTo: 990,
       decay: 0.2,
       lowpass: 2200,
+      vibrato: 2.3,
+      vibratoRate: 2,
       send: 0.2,
     });
     s.tone(j(1320, 0.01), 'sine', t + 0.03, long ? 0.4 : 0.2, v * 0.14, {
@@ -107,26 +149,74 @@ function horn(s: Synth, t: number, vIn: number, o: SfxOpts) {
       decay: 0.2,
       send: 0.2,
     });
+    s.tone(j(4000, 0.02), 'sine', t + 0.02, dur, v * 0.032, {
+      attack: 0.05,
+      slideTo: 6000,
+      decay: 0.2,
+    });
+    s.noise(t, dur + 0.1, v * 0.03, { bandpass: 5000, q: 1, attack: 0.06 });
   }
 }
 
-/** Coins of one delivery: a bell on the streak's rung, bigger payouts add voices. */
-function cash(s: Synth, t: number, v: number, o: SfxOpts) {
+/** A multiplier from a level in dB. */
+const dbm = (db: number) => dbToGain(db);
+
+/** A level within +-`db` of the one given: no two coins have the same balance of partials. */
+const wob = (db: number) => dbm((Math.random() * 2 - 1) * db);
+
+/**
+ * The coin of a payout. How big the payout is (`size`, 0 to 1: its amount against what the player
+ * has been earning, `payoutSize`) runs through every part of it continuously: level, length, how
+ * many bells and which, the chord below, the shimmer over, the room, and how far the music steps
+ * back. The smallest is a bell with four partials, never a bare sine; the biggest is the loudest
+ * sound of the money.
+ */
+function cash(s: Synth, t: number, vIn: number, o: SfxOpts) {
   const streak = Math.max(1, o.streak ?? 1);
-  const tier = payoutTier(o.amount ?? 0);
+  const size = Math.max(0, Math.min(1, o.size ?? payoutSize(o.amount ?? 0, o.ref, o.payout)));
+  // the layers a bigger payout adds bring their own level, so the first coin gets the lift
+  const v = vIn * dbm(2.5 * (1 - size));
   const f = j(streakFreq(streak), 0.002);
-  s.bell(f, t, v * 0.8, { dur: 0.6, index: 2.2, ratio: 3.5, send: tier > 0 ? 0.18 : 0.08 });
-  // the strike: a bright 8 ms tick on the bell
-  s.noise(t, 0.008, v * 0.18, { highpass: 6000 });
-  if (streakHasFifth(streak)) s.bell(f * 1.5, t + 0.01, v * 0.4, { dur: 0.5, index: 1.6 });
-  if (tier >= 1) {
-    s.bell(f * 2, t, v * 0.3, { dur: 0.55, index: 1.4 });
-    s.bell(f * 1.5, t + 0.09, v * 0.4, { dur: 0.6, index: 1.8, send: 0.18 });
-  }
-  if (tier >= 2) {
+  const dur = 0.45 + 0.9 * size;
+  const ring = {
+    floor: 0.4,
+    spread: 8,
+    attack: 0.001 + Math.random() * 0.003,
+  };
+  s.bell(f, t, v * 0.7, {
+    ...ring,
+    dur,
+    index: 2.2,
+    ratio: 3.5,
+    send: 0.08 + 0.17 * size,
+    partials: [
+      [2, 0.25 * wob(2), 0.65],
+      [2.76, 0.18 * wob(2), 0.4],
+      [5.4, 0.08 * wob(2), 0.2],
+    ],
+  });
+  // the strike: a bright tick on the bell
+  s.noise(t, 0.014, v * 0.22, { highpass: 6000 });
+  const fifth = Math.max(ramp(size, 0.3, 0.6), streakHasFifth(streak) ? 1 : 0);
+  const octave = ramp(size, 0.1, 0.4);
+  const third = ramp(size, 0.4, 0.7);
+  const chord = ramp(size, 0.65, 0.9);
+  const shimmer = ramp(size, 0.3, 0.9);
+  if (fifth > 0)
+    s.bell(f * 1.5, t + 0.01, v * 0.4 * fifth, {
+      dur: 0.5 + 0.3 * size,
+      index: 1.6,
+      spread: 6,
+      partials: [[2, 0.2, 0.5]],
+    });
+  if (octave > 0)
+    s.bell(f * 2, t, v * 0.3 * octave, { dur: 0.55 + 0.4 * size, index: 1.4, spread: 6 });
+  if (third > 0)
+    s.bell(f * 1.5, t + 0.09, v * 0.4 * third, { dur: 0.6 + 0.4 * size, index: 1.8, send: 0.18 });
+  if (chord > 0) {
     // a full chord D A D F, low and round, with the room
     [D4, A4, fromD5(0), F5].forEach((c, i) =>
-      s.tone(c, 'triangle', t + 0.02 * i, 0.8, v * 0.3, {
+      s.tone(c, 'triangle', t + 0.02 * i, 0.8, v * 0.3 * chord, {
         attack: 0.02,
         decay: 0.6,
         lowpass: 2400,
@@ -134,7 +224,16 @@ function cash(s: Synth, t: number, v: number, o: SfxOpts) {
       }),
     );
   }
-  if (tier >= 1 || streak >= 4) s.duck(0.55, 400, 600);
+  if (shimmer > 0)
+    s.noise(t + 0.05, 0.3 + 0.5 * size, v * 0.12 * shimmer, {
+      highpass: 5000,
+      sweepTo: 8000,
+      q: 0.8,
+      attack: 0.04,
+      send: 0.2,
+    });
+  if (size >= 0.4) s.duck(0.8 - 0.4 * size, 200 + 700 * size, 500 + 300 * size);
+  else if (streak >= 4) s.duck(0.65, 300, 500);
 }
 
 export const RECIPES: Record<SoundEvent, Recipe> = {
@@ -145,6 +244,7 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
   'ui.tool': (s, t, v) => {
     // a soft wooden tick
     s.tone(j(1100, 0.04), 'sine', t, 0.02, v * 0.6, { attack: 0.002, decay: 0.02 });
+    s.tone(j(2400, 0.04), 'sine', t, 0.015, v * 0.19, { attack: 0.002, decay: 0.012 });
     s.noise(t, 0.015, v * 0.35, { bandpass: 600, q: 1 });
   },
   'ui.open': (s, t, v) => {
@@ -174,10 +274,17 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
   },
   'build.place': (s, t, v, o) => {
     const p = o.pitch ?? 1;
-    s.tone(j(110, 0.03) * p, 'sine', t, 0.12, v * 0.9, { slideTo: 60 * p, decay: 0.05 });
-    s.noise(t, 0.05, v * 0.4, { bandpass: 1200 * p });
-    // a woody knock so a long drag reads as sleepers going down rather than a hum
-    s.tone(j(380, 0.04) * p, 'triangle', t, 0.025, v * 0.18, { attack: 0.002, decay: 0.02 });
+    const thud = [98, 110, 123][Math.floor(Math.random() * 3)];
+    s.tone(j(thud, 0.04) * p, 'sine', t, 0.12, v * 0.9, {
+      slideTo: 60 * p,
+      decay: 0.04 + Math.random() * 0.03,
+    });
+    s.noise(t, 0.05, v * 0.4, { bandpass: j(1200, 0.1) * p });
+    // a woody knock so a long drag reads as sleepers going down rather than a hum; its pitch is
+    // one of three notes of the key each time, so no two are the same
+    const knock = [293.7, 349.2, 440][Math.floor(Math.random() * 3)];
+    s.tone(knock * p, 'triangle', t, 0.04, v * 0.3, { attack: 0.002, decay: 0.03 });
+    s.noise(t, 0.02, v * 0.3 * wob(2), { bandpass: j(2300, 0.1) * p, q: 1.5 });
   },
   'build.remove': (s, t, v) => {
     s.tone(j(320, 0.03), 'sawtooth', t, 0.16, v * 0.35, { slideTo: 90, lowpass: 900 });
@@ -232,20 +339,32 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
     // a crate set down
     s.tone(j(80, 0.05), 'sine', t, 0.07, v * 0.9, { decay: 0.03 });
     s.noise(t, 0.05, v * 0.4, { bandpass: j(500, 0.08), q: 1 });
+    // the crate's knock, and the second thump as it settles
+    s.tone(j(250, 0.08), 'triangle', t, 0.03, v * 0.3, { attack: 0.002, decay: 0.02 });
+    const again = t + 0.11 + Math.random() * 0.02;
+    s.tone(j(95, 0.06), 'sine', again, 0.05, v * 0.55, { decay: 0.03 });
+    s.noise(again, 0.03, v * 0.2, { bandpass: j(620, 0.1), q: 1.5 });
   },
   'train.deliver': (s, t, v) => {
     // goods set down: two soft wooden plucks climbing A then D (the notes of the music), a sack's
     // thud under the first. Lighter and lower than the coin, which only ever means money
-    s.tone(j(80, 0.05), 'sine', t, 0.06, v * 0.5, { decay: 0.03 });
-    s.tone(j(A4, 0.003), 'triangle', t, 0.16, v * 0.6, {
-      attack: 0.004,
-      decay: 0.12,
-      lowpass: 2600,
+    // one of three pairs of the key each time, a little off pitch, a little different in tone
+    const [lo, hi] = [
+      [A4, fromD5(0)],
+      [C5, fromD5(0)],
+      [A4, F5],
+    ][Math.floor(Math.random() * 3)];
+    s.tone(j(80, 0.08), 'sine', t, 0.06, v * 0.5, { decay: 0.03 });
+    s.tone(j(lo, 0.025), 'triangle', t, 0.16, v * 0.6, {
+      attack: 0.002 + Math.random() * 0.004,
+      decay: 0.09 + Math.random() * 0.06,
+      lowpass: j(2600, 0.2),
     });
-    s.tone(j(fromD5(0), 0.003), 'triangle', t + 0.08, 0.22, v * 0.65, {
-      attack: 0.004,
-      decay: 0.16,
-      lowpass: 2800,
+    s.tone(j(lo, 0.025) * 2, 'sine', t, 0.08, v * 0.1 * Math.random(), { decay: 0.06 });
+    s.tone(j(hi, 0.025), 'triangle', t + 0.07 + Math.random() * 0.03, 0.22, v * 0.65, {
+      attack: 0.002 + Math.random() * 0.004,
+      decay: 0.12 + Math.random() * 0.08,
+      lowpass: j(2800, 0.2),
       send: 0.08,
     });
   },
@@ -257,10 +376,22 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
   },
   'contract.done': (s, t, v) => {
     // D A D, a rising figure on a bell with a low note under it and a shimmer after
-    [fromD5(0), A5, D6].forEach((f, i) =>
-      s.bell(j(f, 0.002), t + i * 0.12, v * 0.7, { dur: 0.5, index: 1.5, send: 0.2 }),
+    // the biggest moment of the money: a fourth bell an octave up the figure (D A D A), a deeper
+    // note under it, the room, and the music stepped well back
+    [fromD5(0), A5, D6, fromD5(19)].forEach((f, i) =>
+      s.bell(j(f, 0.002), t + i * 0.12, v * (i === 3 ? 0.55 : 0.7), {
+        dur: i === 3 ? 0.9 : 0.55,
+        index: 1.5,
+        floor: 0.4,
+        spread: 6,
+        send: 0.22,
+        partials: [
+          [2, 0.2, 0.6],
+          [2.76, 0.12, 0.35],
+        ],
+      }),
     );
-    s.tone(D3, 'sine', t + 0.12, 0.5, v * 0.5, { attack: 0.02, decay: 0.2 });
+    s.tone(D3, 'sine', t + 0.12, 0.8, v * 0.7, { attack: 0.02, decay: 0.3, send: 0.1 });
     s.noise(t + 0.24, 0.4, v * 0.12, {
       highpass: 4000,
       sweepTo: 7000,
@@ -268,7 +399,7 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
       attack: 0.05,
       send: 0.2,
     });
-    s.duck(0.55, 500, 600);
+    s.duck(0.4, 1200, 700);
   },
   'contract.fail': (s, t, v) => {
     // two low soft notes, A then F: sad, not punishing
@@ -350,20 +481,20 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
  * is rendered again and its row follows.
  */
 export const SYNTH_TRIM_DB: Record<SoundEvent, number> = {
-  'ui.click': 7.9,
-  'ui.tool': 5.3,
-  'ui.open': 2.5,
-  'ui.close': -1.2,
+  'ui.click': 10.9,
+  'ui.tool': 11.3,
+  'ui.open': 6,
+  'ui.close': 2.8,
   'ui.lowfunds': -6,
-  'build.place': -2.2,
-  'build.remove': 8.5,
+  'build.place': 0.8,
+  'build.remove': 12.5,
   'build.invalid': -2.2,
   'station.upgrade': -5.5,
   'upgrade.done': -4,
-  'train.dispatch': 3.3,
+  'train.dispatch': 5.3,
   'train.whistle': 0,
   'train.arrive': -0.5,
-  'train.load': -0.6,
+  'train.load': -2.6,
   'train.deliver': -3.9,
   'cash.earn': 1.1,
   'contract.accept': -1.3,
@@ -372,7 +503,7 @@ export const SYNTH_TRIM_DB: Record<SoundEvent, number> = {
   'gacha.pull': 3.7,
   'gacha.reveal': 1,
   'gacha.ssr': -5,
-  'tier.up': -5.1,
+  'tier.up': -2.6,
   'land.buy': -2.3,
   'game.bankrupt': -8.2,
 };
