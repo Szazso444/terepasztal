@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AgeSnapshot } from '../sim/ages';
+import { STR } from '../strings';
+import { ageNews } from './ageNews';
+import { AgeScreen } from './ageScreen';
+import { ageName, levelLine, newsLines } from './ageTooltip';
+import { footerLayout } from './kit';
+
+// the buttons play a sound when clicked; the context that plays it is a browser's
+vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
+
+/** The little of an element the screen and the kit's builders use. */
+class FakeEl {
+  className = '';
+  textContent = '';
+  innerHTML = '';
+  draggable = true;
+  attrs = new Map<string, string>();
+  children: (FakeEl | string)[] = [];
+  constructor(readonly tagName: string) {}
+  setAttribute(k: string, v: string) {
+    this.attrs.set(k, v);
+  }
+  append(...c: (FakeEl | string)[]) {
+    this.children.push(...c);
+  }
+  replaceChildren(...c: (FakeEl | string)[]) {
+    this.children = c;
+  }
+  addEventListener() {}
+  text(): string {
+    return (
+      this.textContent + this.children.map((c) => (c instanceof FakeEl ? c.text() : c)).join('')
+    );
+  }
+  get all(): FakeEl[] {
+    return this.children
+      .filter((c): c is FakeEl => c instanceof FakeEl)
+      .flatMap((c) => [c, ...c.all]);
+  }
+}
+
+/** Chunks enough for the Diesel goal, no residents. */
+const DIESEL: AgeSnapshot = {
+  depots: 1,
+  population: 0,
+  earned: 0,
+  substations: 0,
+  wires: 0,
+  chunks: 9,
+};
+
+describe('AgeScreen', () => {
+  const economy = { tier: 0, ageReady: true };
+  const enterNextAge = vi.fn();
+  const close = vi.fn();
+  const toast = vi.fn();
+  let screen: AgeScreen;
+
+  beforeEach(() => {
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => new FakeEl(tag),
+      createTextNode: (t: string) => t,
+    });
+    economy.tier = 0;
+    economy.ageReady = true;
+    enterNextAge.mockReset().mockReturnValue({ ok: true });
+    close.mockReset();
+    toast.mockReset();
+    screen = new AgeScreen(economy, () => DIESEL, { enterNextAge }, { close }, toast);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const body = () => (screen.root as unknown as FakeEl).text();
+  const primary = () => {
+    const layout = footerLayout(screen.frameFooter(), false, () => {}, true)!;
+    return layout.right[0];
+  };
+
+  it('is the age that waits: its name for the title, entering it for the primary action', () => {
+    screen.onOpen();
+    expect(screen.title).toBe(ageName('diesel'));
+    expect(primary()).toMatchObject({ label: STR.ages.enter(ageName('diesel')), primary: true });
+    expect(primary().disabled).toBe(false);
+    economy.tier = 2;
+    screen.refresh();
+    expect(screen.title).toBe(ageName('nuclear'));
+    expect(primary().label).toBe(STR.ages.enter(ageName('nuclear')));
+  });
+
+  it('leaves the age waiting on Later, as it does on Back from the screen it stands on', () => {
+    const lay = (stacked: boolean) =>
+      footerLayout(screen.frameFooter(), stacked, () => {}, true)!.left.map((a) => a.label);
+    expect(lay(false)).toEqual([STR.ages.screen.later]);
+    expect(lay(true)).toEqual([STR.kit.back, STR.ages.screen.later]);
+    const [later] = footerLayout(screen.frameFooter(), false, () => {}, true)!.left;
+    later.onClick();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(enterNextAge).not.toHaveBeenCalled();
+  });
+
+  it('shows the goals that were met and what the age brings', () => {
+    screen.onOpen();
+    const text = body();
+    // of the two alternatives, the one that carries the age
+    expect(text).toContain(STR.ages.goal.chunks);
+    expect(text).not.toContain(STR.ages.goal.population);
+    expect(text).toContain(STR.ages.screen.lead);
+    const lines = newsLines(ageNews(1));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const l of lines) {
+      expect(text).toContain(l.label.split('{list}')[0]);
+      for (const t of l.things) expect(text).toContain(t.name);
+    }
+  });
+
+  it('says how far the buildings rise, where the age raises them', () => {
+    economy.tier = 2;
+    screen.onOpen();
+    expect(body()).toContain(levelLine(ageNews(3).level));
+  });
+
+  it('enters the age and closes on the primary action', () => {
+    screen.onOpen();
+    primary().onClick();
+    expect(enterNextAge).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('says why when the age cannot be entered after all', () => {
+    enterNextAge.mockReturnValue({ ok: false, message: STR.ages.notReady });
+    screen.onOpen();
+    primary().onClick();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith(STR.ages.notReady, 'warn');
+  });
+
+  it('closes itself once no age is left to enter, and Enter is off meanwhile', () => {
+    screen.onOpen();
+    economy.ageReady = false;
+    expect(primary().disabled).toBe(true);
+    screen.refresh();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+});

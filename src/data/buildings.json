@@ -228,7 +228,8 @@
     "perWeek": 0,
     "bridge": {
       "material": "wood",
-      "capacity": 180
+      "capacity": 180,
+      "maxLine": "main"
     }
   },
   {

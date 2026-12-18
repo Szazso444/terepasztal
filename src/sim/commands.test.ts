@@ -582,6 +582,37 @@ describe('fitInCab', () => {
   });
 });
 
+describe('enterNextAge', () => {
+  const DIESEL = { depots: 1, population: 0, earned: 0, substations: 0, wires: 0, chunks: 9 };
+
+  it('begins the age that is ready, and nothing else does', () => {
+    const w = world();
+    const entered: number[] = [];
+    w.economy.onAgeUp = (t) => entered.push(t);
+    w.economy.checkAge(DIESEL);
+    expect(w.economy.tier, 'the check does not begin it').toBe(0);
+    expect(w.commands.enterNextAge()).toEqual({ ok: true });
+    expect(w.economy.tier).toBe(1);
+    expect(entered).toEqual([1]);
+  });
+
+  it('refuses when no age is ready, and changes nothing', () => {
+    const w = world();
+    const entered: number[] = [];
+    w.economy.onAgeUp = (t) => entered.push(t);
+    expect(w.commands.enterNextAge()).toEqual({ ok: false, message: STR.ages.notReady });
+    w.economy.checkAge({ ...DIESEL, chunks: 1 });
+    expect(w.commands.enterNextAge()).toEqual({ ok: false, message: STR.ages.notReady });
+    expect(w.economy.tier).toBe(0);
+    expect(entered).toEqual([]);
+    // entered once, it is not entered twice
+    w.economy.checkAge(DIESEL);
+    expect(w.commands.enterNextAge()).toEqual({ ok: true });
+    expect(w.commands.enterNextAge()).toEqual({ ok: false, message: STR.ages.notReady });
+    expect(w.economy.tier).toBe(1);
+  });
+});
+
 describe('spotBuy', () => {
   it('quotes the market formula, drift included, to the cent', () => {
     const w = world();

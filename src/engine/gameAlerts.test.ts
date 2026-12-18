@@ -30,6 +30,7 @@ function standIn(more: Record<string, unknown> = {}) {
     ui: { toolbar: { refresh() {} } },
     halos: { spawn() {} },
     follow: new FollowCamera(),
+    sim: { nextAgeCheck: 99 },
     ...more,
   });
   const call = (name: string, ...args: unknown[]) =>
@@ -53,13 +54,34 @@ describe('the notices the game pushes', () => {
     expect(g.pushed.map((n) => [n.key, n.type])).toEqual([['save:pruned', 'note']]);
   });
 
-  it('a new age is the goal row, and its toast comes through that row', () => {
+  it('a new age the player entered is a note: its toast, and no popup', () => {
     const g = standIn();
     g.call('onAgeUp', 1);
     expect(g.toasts).toEqual([]);
     expect(g.pushed).toEqual([
-      expect.objectContaining({ key: 'age:1', type: 'goal', text: STR.hud.ageUp(1), target: null }),
+      expect.objectContaining({ key: 'age:1', type: 'note', text: STR.hud.ageUp(1), target: null }),
     ]);
+  });
+
+  it('an age that is ready is the same row, leads to its screen, and begins nothing', () => {
+    const g = standIn();
+    g.call('onAgeReady', 2);
+    expect(g.toasts).toEqual([]);
+    expect(g.pushed).toEqual([
+      expect.objectContaining({
+        key: 'age:ready:2',
+        type: 'goal',
+        text: STR.hud.ageReady(2),
+        target: { kind: 'age' },
+      }),
+    ]);
+  });
+
+  it('an age that begins has the next one looked at at once, not an hour on', () => {
+    const sim = { nextAgeCheck: 99 };
+    const g = standIn({ sim });
+    g.call('onAgeUp', 1);
+    expect(sim.nextAgeCheck).toBe(0);
   });
 
   it('a finished upgrade keeps its own toast and leads to what was upgraded', () => {

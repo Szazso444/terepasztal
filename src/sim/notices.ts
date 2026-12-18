@@ -16,6 +16,8 @@ export type NoticeTarget =
   | { kind: 'tile'; x: number; y: number }
   /** a junction: centre tile to pan to, contributing tiles to highlight */
   | { kind: 'junction'; id: number; x: number; y: number; tiles: { x: number; y: number }[] }
+  /** no place on the map: the screen of the age that is ready */
+  | { kind: 'age' }
   | null;
 /**
  * The concepts a toast chip can show (spec section 6.4, minus the key badge, which belongs to the

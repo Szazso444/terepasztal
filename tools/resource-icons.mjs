@@ -7,11 +7,15 @@
  *   node tools/resource-icons.mjs --check    # builds in memory, exits 1 if the shipped atlas differs
  *
  * pngjs only. `assets/source/resource-icons-2026-10-29/icons-3.png` is the sheet (its README says
- * where it comes from): twelve icons in a row, in the order of SHEET, on real transparency. Per
- * icon:
+ * where it comes from): twelve icons in a row, in the order of SHEET, on real transparency. The
+ * six icons of the full production chain were painted later, one to a file, in
+ * `assets/source/resource-icons-2026-10-31/` (FILES): 512 x 512 on real transparency, in the sheet's
+ * style. They go through the same steps as the sheet's icons, and join the twelve in the atlas
+ * under the keys the older pictures had. Per icon:
  *
  *   1. Cut. The icons are the sheet's connected parts of alpha over EDGE, left to right, so a
- *      neighbour's rim never comes along, however close the two stand.
+ *      neighbour's rim never comes along, however close the two stand. A file holds one icon: all
+ *      its parts over EDGE are the icon, grains and loose ends included.
  *   2. Edge. The picture's alpha is soft for a few pixels at the rim, with colours there that are
  *      only compression noise. What lies inside the rim is made solid; on the rim the alpha is
  *      stretched between EDGE and SOLID, and the colour comes from the nearest solid pixel, the
@@ -44,6 +48,8 @@ import { packFrames } from './illustrated-sprites.mjs';
 import { isMain } from './is-main.mjs';
 
 export const SHEET_FILE = 'assets/source/resource-icons-2026-10-29/icons-3.png';
+/** Where the icons painted one to a file stand, as `FILES` names them. */
+export const FILES_DIR = 'assets/source/resource-icons-2026-10-31';
 const DEFAULT_ASSETS = 'public/assets';
 /** The sheet's icons, left to right. */
 export const SHEET = [
@@ -60,6 +66,8 @@ export const SHEET = [
   'passengers',
   'population',
 ];
+/** The icons painted one to a file: `<id>.png` in `FILES_DIR`, each under the key `icons/<id>`. */
+export const FILES = ['sand', 'iron_ore', 'copper_ore', 'wire', 'crude', 'diesel'];
 /** Side of a frame in texels: 16 world px at the atlas's four texels per world pixel. */
 export const FRAME = 64;
 /** Longest side of an icon in its frame; the margin keeps the outline off the frame's edge. */
@@ -123,6 +131,28 @@ export function findIcons(sheet) {
     if (pixels.length >= MIN_AREA) icons.push({ box, pixels });
   }
   return icons.sort((a, b) => a.box[0] - b.box[0]);
+}
+
+/**
+ * The picture of a file that holds one icon, as `findIcons` reports an icon: every pixel over EDGE
+ * is a part of it, whatever its connected part's size, so grains and a loose end come along.
+ */
+export function wholeIcon(img) {
+  const { width: w, height: h, data } = img;
+  const box = [w, h, 0, 0];
+  const pixels = [];
+  for (let p = 0; p < w * h; p++) {
+    if (data[p * 4 + 3] <= EDGE) continue;
+    const x = p % w;
+    const y = (p - x) / w;
+    box[0] = Math.min(box[0], x);
+    box[1] = Math.min(box[1], y);
+    box[2] = Math.max(box[2], x);
+    box[3] = Math.max(box[3], y);
+    pixels.push(p);
+  }
+  if (!pixels.length) throw new Error('The picture holds no icon');
+  return { box, pixels };
 }
 
 /** Steps 1 and 2: one icon alone on a canvas of its own size, straight alpha, edge cleaned. */
@@ -340,16 +370,24 @@ export function easeGold(png) {
   return png;
 }
 
+/** One cut icon through steps 3 to 6, as the frame the atlas holds. */
+function finishFrame(id, cut) {
+  const eased = easeGold(sharpen(placeIcon(cut)));
+  const { png } = capPng(eased, { compress: true });
+  return { key: `icons/${id}`, png, ax: FRAME / 2, ay: FRAME / 2 };
+}
+
 /** The finished frames of the sheet, { key, png, ax, ay }. */
 export function finishIcons(sheet) {
   const icons = findIcons(sheet);
   if (icons.length !== SHEET.length)
     throw new Error(`The sheet holds ${icons.length} icons, not ${SHEET.length}`);
-  return SHEET.map((id, i) => {
-    const eased = easeGold(sharpen(placeIcon(cutIcon(sheet, icons[i]))));
-    const { png } = capPng(eased, { compress: true });
-    return { key: `icons/${id}`, png, ax: FRAME / 2, ay: FRAME / 2 };
-  });
+  return SHEET.map((id, i) => finishFrame(id, cutIcon(sheet, icons[i])));
+}
+
+/** The finished frame of an icon painted in a file of its own, { key, png, ax, ay }. */
+export function finishFile(id, img) {
+  return finishFrame(id, cutIcon(img, wholeIcon(img)));
 }
 
 /** A frame of a packed sheet as an image of its own. */
@@ -376,13 +414,24 @@ export function mergeIcons(sheet, json, items) {
   return { sheet: packed.sheet, json: { ...json, frames: packed.frames } };
 }
 
-/** Builds the atlas from the sheet and the shipped atlas; writes it unless `check` is set. */
-export function run({ sheetFile = SHEET_FILE, assets = DEFAULT_ASSETS, check = false } = {}) {
+/**
+ * Builds the atlas from the sheet, the icons painted in files and the shipped atlas; writes it
+ * unless `check` is set.
+ */
+export function run({
+  sheetFile = SHEET_FILE,
+  filesDir = FILES_DIR,
+  assets = DEFAULT_ASSETS,
+  check = false,
+} = {}) {
   const pngPath = join(assets, 'icons.png');
   const jsonPath = join(assets, 'icons.json');
   const shipped = PNG.sync.read(readFileSync(pngPath));
   const shippedText = readFileSync(jsonPath, 'utf8');
-  const items = finishIcons(PNG.sync.read(readFileSync(sheetFile)));
+  const items = [
+    ...finishIcons(PNG.sync.read(readFileSync(sheetFile))),
+    ...FILES.map((id) => finishFile(id, PNG.sync.read(readFileSync(join(filesDir, `${id}.png`))))),
+  ];
   const merged = mergeIcons(shipped, JSON.parse(shippedText), items);
   const text = JSON.stringify(merged.json, null, 2) + '\n';
   if (check) {

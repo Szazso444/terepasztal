@@ -31,10 +31,8 @@ under their old keys, as 64 x 64 texel frames (16 world px at the atlas's four t
 pixel). The steps are in the tool's header. Run it after `tools/illustrated-sprites.mjs`, which
 writes `icons.png` from its older pictures; `tools/resource-icons.test.mjs` fails until it has.
 
-## Still missing
+## The six icons of the full chain
 
-The six icons of the full production chain have no painting: `sand`, `iron_ore`, `copper_ore`,
-`wire`, `crude` and `diesel`. Their frames in `icons.png` stay the older pictures of
-`assets/source/base-v1`, which are not square, so the square icon slots stretch them a little. The
-prompt lists them for a later round: a pale sand heap, rust-red ore lumps, green-orange ore lumps, a
-copper coil, a black drop, a red fuel can.
+The six icons of the full production chain were not in these sheets: `sand`, `iron_ore`, `copper_ore`,
+`wire`, `crude` and `diesel`. They were painted afterwards, one to a file, in
+`../resource-icons-2026-10-31/`, and `tools/resource-icons.mjs` lays them into the same atlas.
