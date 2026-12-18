@@ -12,8 +12,10 @@ export const HAZE_ALPHA = 0.85;
  * Drawn once; the gradient runs across the edge, in world pixels.
  */
 export function buildEdgeHaze(w: number, h: number): Graphics {
-  const g = new Graphics(),
-    b = 0.5,
+  const g = new Graphics();
+  // the gradient is a canvas; with none (the tests run under Node) there is no haze
+  if (typeof document === 'undefined') return g;
+  const b = 0.5,
     d = HAZE_TILES,
     edges: [number, number, number, number, number, number][] = [
       // x0, y0, x1, y1 along the edge, then the inward step (dx, dy) in tiles
