@@ -72,7 +72,7 @@ describe('keepOrderIncrementally', () => {
     for (let seed = 1; seed <= 12; seed++) mirrored((l) => keepOrderIncrementally(l), seed, 150);
   });
 
-  it('gives the same order on the fallback path (budget 0)', () => {
+  it('gives the same order on the fallback path (no moved child allowed)', () => {
     for (let seed = 20; seed <= 24; seed++)
       mirrored((l) => keepOrderIncrementally(l, 0), seed, 100);
   });
@@ -81,5 +81,47 @@ describe('keepOrderIncrementally', () => {
     const items = [3, 1, 3, 1, 2].map((z, i) => ({ _zIndex: z, id: i }));
     sortStable(items, 100);
     expect(items.map((x) => x.id)).toEqual([1, 3, 4, 0, 2]);
+  });
+
+  it('merges children added at the end of a long array without a full sort', () => {
+    const items = Array.from({ length: 5000 }, (_, i) => ({ _zIndex: i >> 1, id: i }));
+    for (let k = 0; k < 6; k++) items.push({ _zIndex: k * 400, id: 5000 + k });
+    const want = [...items].sort((a, b) => a._zIndex - b._zIndex).map((x) => x.id);
+    expect(sortStable(items, 1250)).toBe('merged');
+    expect(items.map((x) => x.id)).toEqual(want);
+    expect(sortStable(items, 1250)).toBe('inOrder');
+  });
+
+  it('hands a bulk change to Array.sort, leaving the same order', () => {
+    const rand = rng(5);
+    const items = Array.from({ length: 400 }, (_, i) => ({
+      _zIndex: Math.floor(rand() * 30),
+      id: i,
+    }));
+    const want = [...items].sort((a, b) => a._zIndex - b._zIndex).map((x) => x.id);
+    expect(sortStable(items, 20)).toBe('full');
+    expect(items.map((x) => x.id)).toEqual(want);
+  });
+
+  it('gives the stable order whatever moved: a few, many, up or down, among ties', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const rand = rng(seed * 7919);
+      const n = 50 + Math.floor(rand() * 600);
+      let items = Array.from({ length: n }, (_, i) => ({
+        _zIndex: Math.floor(rand() * 25),
+        id: i,
+      }));
+      items.sort((a, b) => a._zIndex - b._zIndex);
+      for (let round = 0; round < 12; round++) {
+        // from one child to a third of them moves, so both the insertion and the larger sort run
+        const k = 1 + Math.floor(rand() * rand() * (n / 3));
+        for (let m = 0; m < k; m++)
+          items[Math.floor(rand() * n)]._zIndex = Math.floor(rand() * 25) / (rand() < 0.2 ? 2 : 1);
+        const want = [...items].sort((a, b) => a._zIndex - b._zIndex).map((x) => x.id);
+        sortStable(items, n);
+        expect(items.map((x) => x.id)).toEqual(want);
+        items = [...items];
+      }
+    }
   });
 });
