@@ -559,11 +559,26 @@ function faceGradient(x: number, y: number) {
   if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return;
   if (relief.tiles) {
     // Terraces: the rounded banks have no corner formula; measure the surface itself.
-    const d = 0.05;
-    gradient[0] =
-      (reliefHeight(map, relief, x + d, y) - reliefHeight(map, relief, x - d, y)) / (2 * d);
-    gradient[1] =
-      (reliefHeight(map, relief, x, y + d) - reliefHeight(map, relief, x, y - d)) / (2 * d);
+    // measured over a wide step (and averaged with a narrow one), so a terrace riser grades into its
+    // neighbours instead of lighting as a stripe: the normal is smooth where the heights are stepped
+    // a level top stays level to the light, whatever stands beside it
+    const gx = reliefHeight(map, relief, x + 0.05, y) - reliefHeight(map, relief, x - 0.05, y),
+      gy = reliefHeight(map, relief, x, y + 0.05) - reliefHeight(map, relief, x, y - 0.05);
+    if (gx === 0 && gy === 0) {
+      gradient[0] = 0;
+      gradient[1] = 0;
+      return;
+    }
+    gradient[0] = 0;
+    gradient[1] = 0;
+    for (const d of FACE_STEPS) {
+      gradient[0] +=
+        (reliefHeight(map, relief, x + d, y) - reliefHeight(map, relief, x - d, y)) / (2 * d);
+      gradient[1] +=
+        (reliefHeight(map, relief, x, y + d) - reliefHeight(map, relief, x, y - d)) / (2 * d);
+    }
+    gradient[0] /= FACE_STEPS.length;
+    gradient[1] /= FACE_STEPS.length;
     return;
   }
   const a = c[k] * step,
@@ -573,6 +588,10 @@ function faceGradient(x: number, y: number) {
   gradient[0] = b - a + (a - b - e + d) * v;
   gradient[1] = e - a + (a - b - e + d) * u;
 }
+/** The reaches (tiles) a terrace's cast shadow is averaged over: more of them, a softer edge. */
+const CAST_REACHES = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2];
+/** The steps (tiles) over which the terraced surface's slope is measured and averaged. */
+const FACE_STEPS = [0.1, 0.3, 0.6];
 /**
  * Light from the tile's own surface slope, so each elevated tile reads as a face and slopes
  * change visibly at tile edges. Upper-left light.
@@ -692,11 +711,11 @@ function previewLooks(
   if (style.shadows) {
     // three reaches averaged, so a terrace's edge gives a soft penumbra, not a hard black band
     let cast = 0;
-    for (const d of [0.3, 0.55, 0.85])
+    for (const d of CAST_REACHES)
       cast += unit(
-        (reliefHeight(map, relief, x - d, y) - z - d * style.step * 0.9) / style.step / 0.6,
+        (reliefHeight(map, relief, x - d, y) - z - d * style.step * 0.9) / style.step / 0.9,
       );
-    factor *= 1 - 0.17 * (cast / 3);
+    factor *= 1 - 0.14 * (cast / CAST_REACHES.length);
   }
   return factor;
 }
