@@ -1146,6 +1146,11 @@ export class WorldRenderer {
     const s = new Sprite(f.texture);
     s.anchor.set(f.anchorX, f.anchorY);
     if (isTree(p.kind)) s.scale.set(TREE_SCALE);
+    // a seep is mirrored and sized by its place, so a field of them is not a lattice of one stamp
+    if (p.kind === 'oil') {
+      const q = hash2(x + this.map.originX, y + this.map.originY, this.map.seed + 1409);
+      s.scale.set((q < 0.5 ? -1 : 1) * (0.78 + 0.4 * ((q * 7) % 1)), 0.8 + 0.3 * ((q * 13) % 1));
+    }
     s.renderable = !(this.glassOn && levelAt(this.map, x, y) > 0);
     const wp = tileToWorld(x + p.ox, y + p.oy);
     s.position.set(Math.round(wp.x), Math.round(wp.y + this.elevationOf(x + p.ox, y + p.oy)));
