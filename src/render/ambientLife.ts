@@ -206,7 +206,7 @@ export class AmbientLife {
         y1 = Math.floor((view.y + view.h) / CELL) + 1;
       for (let cy = y0; cy <= y1 && n < MAX_BIRDS; cy++)
         for (let cx = x0; cx <= x1 && n < MAX_BIRDS; cx++) {
-          if (lot(cx, cy, this.map.seed % 997) > 0.6) continue;
+          if (lot(cx, cy, this.map.seed % 997) > 0.4) continue;
           const wx = (cx + 0.5) * CELL,
             wy = (cy + 0.5) * CELL,
             tile = worldToTileInt(wx, wy);

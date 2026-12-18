@@ -6799,6 +6799,14 @@ body:has(#modal-root[style*='display: flex']) #minimap {
     0% 50%;
   animation: title-pan 90s ease-in-out infinite alternate;
 }
+#menu-root {
+  padding-left: calc(6vw + 60px);
+}
+#menu-root .k-frame.k-title .k-head {
+  text-shadow:
+    2px 2px 0 #000,
+    0 0 18px rgba(255, 196, 96, 0.35);
+}
 @media (max-aspect-ratio: 4 / 3) {
   #menu-root {
     background-size:
