@@ -22,6 +22,8 @@ export class AgeScreen implements Screen {
   readonly frameSize = 'M';
   readonly icon = 'up';
   readonly formKeys = true;
+  /** Enter enters the age; Esc, Later and the header's × leave it waiting */
+  readonly focusPrimary = true;
   readonly root = el('div', { class: 'k-page age-page' });
   /** the age this screen shows, so a refresh redraws it only when another comes up */
   private shown = -1;

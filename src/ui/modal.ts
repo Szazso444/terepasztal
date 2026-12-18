@@ -54,6 +54,11 @@ export interface Screen {
    * presses the one that has the focus. Space stays the game's pause key and presses nothing.
    */
   readonly formKeys?: boolean;
+  /**
+   * The focus goes on the footer's primary action when it opens, so Enter presses it. For a screen
+   * the player opened to take one step, where an Enter that presses nothing reads as a dead key.
+   */
+  readonly focusPrimary?: boolean;
   /** the tab strip under the header, read again at every refresh; none without it */
   frameTabs?(): FrameTabs | null;
   /** the footer's actions, read again at every refresh; a screen on another still gets Back */
@@ -377,11 +382,12 @@ export class ScreenManager {
 
   private show(s: Screen | null) {
     this.root.style.display = s ? 'flex' : 'none';
-    if (s)
-      this.frame.show(s, {
-        stacked: this.stacked,
-        paused: !!this.pausedUnder?.(),
-        closable: true,
-      });
+    if (!s) return;
+    this.frame.show(s, {
+      stacked: this.stacked,
+      paused: !!this.pausedUnder?.(),
+      closable: true,
+    });
+    if (s.focusPrimary) this.frame.primaryButton?.focus();
   }
 }

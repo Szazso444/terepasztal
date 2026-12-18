@@ -60,7 +60,13 @@ describe('the notices the game pushes', () => {
     g.call('onAgeUp', 1);
     expect(g.toasts).toEqual([]);
     expect(g.pushed).toEqual([
-      expect.objectContaining({ key: 'age:1', type: 'note', text: ageUpText(1), target: null }),
+      expect.objectContaining({
+        key: 'age:1',
+        type: 'note',
+        text: ageUpText(1),
+        target: null,
+        good: true,
+      }),
     ]);
   });
 

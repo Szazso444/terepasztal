@@ -127,6 +127,11 @@ describe('AgeScreen', () => {
     expect(body()).toContain(STR.ages.screen.levelOnly(ageNews(3).level));
   });
 
+  it('puts the focus on its primary action, so Enter enters the age', () => {
+    expect(screen.focusPrimary).toBe(true);
+    expect(screen.formKeys).toBe(true);
+  });
+
   it('enters the age and closes on the primary action', () => {
     screen.onOpen();
     primary().onClick();
