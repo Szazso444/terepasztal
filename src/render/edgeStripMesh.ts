@@ -22,13 +22,14 @@ import { DEFAULT_RELIEF } from './terrainRelief';
  */
 
 /** The fill of ground, near the map: a shade over the page's own #0a0a0c, so a shape reads on it. */
-const GROUND_FILL = [0x15, 0x17, 0x1c];
+const GROUND_FILL = [0x12, 0x14, 0x19];
 /** The fill of water, near the map. */
-const WATER_FILL = [0x12, 0x35, 0x58];
+const WATER_FILL = [0x0f, 0x26, 0x3d];
 /** What every fill fades to, tile by tile: the page's background. */
 const FADED = [0x0a, 0x0a, 0x0c];
-const GROUND_LINE = 0xffffff;
-const WATER_LINE = 0x6fb4e6;
+// the sides are only hinted, a shade above the fill: a white grid read as an editor
+const GROUND_LINE = 0x2c313b;
+const WATER_LINE = 0x2a557a;
 /** The alpha of a tile's sides right beside the map. */
 const LINE_ALPHA = 0.5;
 /** Of that, what a line keeps over the map: its ground is lighter than the dark past the edge. */

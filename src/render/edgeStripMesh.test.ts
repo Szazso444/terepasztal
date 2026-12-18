@@ -341,7 +341,7 @@ describe('the flat form of a block', () => {
             if (!want.length) continue;
             const to = from + want.length;
             expect(m.runs[r]).toBe(to);
-            expect(m.runs[r + 1]).toBe(water ? 0x6fb4e6 : 0xffffff);
+            expect(m.runs[r + 1]).toBe(water ? 0x2a557a : 0x2c313b);
             expect(m.runs[r + 2]).toBeCloseTo(0.5 * stripFade(past) * (over ? OVER_MAP_ALPHA : 1));
             expect(m.lines.subarray(from, to)).toEqual(Float32Array.from(want));
             from = to;
