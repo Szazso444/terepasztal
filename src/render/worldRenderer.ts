@@ -1146,7 +1146,7 @@ export class WorldRenderer {
     s.cullable = true;
     s.tint = this.propTint;
     this.objects.addChild(s);
-    this.treeSway.add(s, p.kind);
+    this.treeSway.add(s, p.kind, (level) => this.surfaces.faded(key, f, level));
     return s;
   }
   /** Rebuild the visual-only nature on one tile from its current surroundings. */
