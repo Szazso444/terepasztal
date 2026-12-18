@@ -64,6 +64,10 @@ export const SOUND_EVENTS = [
   'tier.up',
   'land.buy',
   'game.bankrupt',
+  'contract.offer',
+  'train.stuck',
+  'day.break',
+  'milestone.first',
 ] as const;
 export type SoundEvent = (typeof SOUND_EVENTS)[number];
 
@@ -81,6 +85,9 @@ const MUSIC_DUCK: Partial<Record<SoundEvent, readonly [number, number, number]>>
   'train.dispatch': [0.7, 80, 200],
   'train.load': [0.72, 40, 140],
 };
+
+/** Seconds a train that cannot go on waits before it says so again. */
+const STUCK_SPACING_S = 60;
 
 /** The gain of the running trains: the player's Trains volume times this (it was 0.5). */
 const TRAIN_VOICE_LEVEL = 0.95;
@@ -157,6 +164,11 @@ class AudioBus {
   /** The global voice budget: bursts (drag-laying, a convoy leaving) never stack past it. */
   readonly budget = new VoiceBudget();
   private readonly horns = new HornGate();
+  /** the firsts already celebrated this session (`milestone.first` kinds), and a stuck train's last call */
+  private readonly firsts = new Set<number>();
+  private readonly stuckAt = new Map<number, number>();
+  /** the game says whether nothing has been earned yet: a first delivery is then a first */
+  noIncomeYet: (() => boolean) | null = null;
   private streak: Streak = { count: 0, at: -1e9 };
   private readonly cashTimes: number[] = [];
   /** the player's recent income, for how big a payout sounds; null before the first */
@@ -224,7 +236,10 @@ class AudioBus {
       else level = 1;
       this.duckLevel = level;
       this.applyDuck();
-      this.duckTimer = level < 1 ? (globalThis.setTimeout(step, 30) as unknown as number) : 0;
+      // run until the whole envelope has passed, not until the level is back at 1: the first step
+      // happens at t = 0 (a coarse clock) where the level is still 1
+      const over = t >= 60 + holdMs + releaseMs;
+      this.duckTimer = over ? 0 : (globalThis.setTimeout(step, 30) as unknown as number);
     };
     step();
   }
@@ -632,6 +647,19 @@ class AudioBus {
       )
         return;
     }
+    if (name === 'milestone.first') {
+      // each kind once: the game decides from the save's own state whether it is a first
+      const kind = opts.kind ?? 0;
+      if (this.firsts.has(kind)) return;
+      this.firsts.add(kind);
+    } else if (name === 'train.stuck') {
+      const id = opts.trainId ?? -1;
+      const last = this.stuckAt.get(id);
+      if (last !== undefined && now >= last && now - last < STUCK_SPACING_S * 1000) return;
+      this.stuckAt.set(id, now);
+    } else if (name === 'train.deliver' && this.noIncomeYet?.() && !this.firsts.has(0)) {
+      this.play('milestone.first', { kind: 0, delay: 0.55 });
+    }
     if (
       name === 'train.arrive' &&
       opts.trainId !== undefined &&
@@ -641,7 +669,9 @@ class AudioBus {
     if (!this.budget.request(now, VOICE_SPECS[name])) return;
     // a routine sound steps the music back a little, so it is heard without being louder
     const under = MUSIC_DUCK[name];
-    if (under && this.musicEl && !this.fading) this.duck(under[0], under[1], under[2]);
+    // a drag lays a tile every 90 ms: only its first tile steps the music back
+    const dragging = name === 'build.place' && this.placeChain.n > 0;
+    if (under && !dragging && this.musicEl && !this.fading) this.duck(under[0], under[1], under[2]);
     // the long call of a train that comes in under the player's eye
     if (name === 'train.arrive' && opts.trainId !== undefined && opts.trainId === this.focusTrain)
       this.play('train.whistle', { ...opts, mode: 'arrive', delay: ARRIVE_WHISTLE_DELAY_S });

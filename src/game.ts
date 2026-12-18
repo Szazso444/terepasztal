@@ -304,6 +304,8 @@ export class Game implements UiHost {
   /** the gains and spends of a moment, merged, for the coin sound and the numbers (`ui/moneyFeed.ts`) */
   private moneyFeed = new MoneyFeed();
   private moneyClock = 0;
+  /** how dark it was a frame ago, for the day-break chime */
+  private lastNight = 0;
   private moneyFloaters = new MoneyFloaters();
   track!: TrackGraph;
   builder!: Builder;
@@ -1509,6 +1511,7 @@ export class Game implements UiHost {
         const policy = contractPolicyFor(this.settings, e.contract.rarity);
         if (policy === 'accept') this.contracts.accept(e.contract, this.clock.time);
         else if (policy === 'deny') this.contracts.decline(e.contract);
+        else sfx('contract.offer');
       }
       const dest = this.builder.stationById(e.contract.destId);
       if (e.kind === 'completed') {
@@ -1524,6 +1527,7 @@ export class Game implements UiHost {
           target: dest ? { kind: 'tile', x: dest.x, y: dest.y } : null,
         });
         sfx('contract.done');
+        if (this.contracts.stats.completed <= 1) sfx('milestone.first', { kind: 2, delay: 1 });
         this.sayContractEnd(e.contract, false);
       } else if (e.kind === 'cancelled') {
         this.toasts.push(
@@ -2647,6 +2651,7 @@ export class Game implements UiHost {
     this.regions.own(i);
     this.refreshLandmarks();
     sfx('land.buy');
+    if (this.regions.landCount() <= 2) sfx('milestone.first', { kind: 3, delay: 0.9 });
     const facts = {
       edge:
         this.spec.kind === 'generated' &&
@@ -3024,8 +3029,11 @@ export class Game implements UiHost {
     const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     for (const b of this.moneyFeed.due(this.moneyClock)) {
       const spend = b.source === 'spend';
-      if (!spend)
+      if (!spend) {
         sfx('cash.earn', { amount: b.amount, pos: b.at, payout: b.source === 'contract' });
+        // the first money of the save
+        if (this.economy.earned <= b.amount + 0.5) sfx('milestone.first', { kind: 1, delay: 0.4 });
+      }
       const text = (spend ? '-' : '+') + fmtMoney(b.amount);
       // in the world where it happened; and at the counter when it has no place, or is a payout
       // (the player may be looking elsewhere), or is a spend worth showing
@@ -3369,6 +3377,7 @@ export class Game implements UiHost {
     v.zoom = this.camera.zoom;
     // the plan view hears nothing of the trains on the ground
     audio.setView(this.viewTarget === 0 ? v : null);
+    audio.noIncomeYet ??= () => this.economy.earned === 0;
     audio.focusTrain = this.fieldSelected?.id ?? this.follow.trainId ?? null;
     audio.updateTrains(
       dt,
@@ -3413,6 +3422,10 @@ export class Game implements UiHost {
     // the tube opens round the selected pod, so it is seen where it runs
     this.world.tubes.open(this.fieldSelected?.headPos ?? null);
     const night = this.settings.dayNight ? nightness(this.clock.dayFraction) : 0;
+    // the day breaks: a chime as the night falls below half, while the clock runs
+    if (this.settings.dayNight && this.clock.speedIndex > 0 && this.lastNight > 0.5 && night <= 0.5)
+      sfx('day.break');
+    this.lastNight = night;
     const rainI = this.settings.weather && this.weather.kind === 'rain' ? this.weather.visible : 0;
     const fogI = this.settings.weather && this.weather.kind === 'fog' ? this.weather.visible : 0;
     this.dayNight.update(this.clock.dayFraction, this.settings.dayNight, rainI);

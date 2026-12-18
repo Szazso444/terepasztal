@@ -50,7 +50,7 @@ function horn(s: Synth, t: number, vIn: number, o: SfxOpts) {
   const long = o.mode === 'arrive';
   const v =
     vIn *
-    { steam: long ? 0.128 : 0.16, diesel: long ? 0.26 : 0.33, electric: 0.26, magnetic: 0.95 }[
+    { steam: long ? 0.128 : 0.16, diesel: long ? 0.26 : 0.33, electric: 0.21, magnetic: 0.95 }[
       kind
     ];
   if (kind === 'steam') {
@@ -123,9 +123,20 @@ function horn(s: Synth, t: number, vIn: number, o: SfxOpts) {
     // shorter and cleaner: two sines a major third apart, their third and fifth harmonics, and
     // the click of a contactor in front
     const hold = long ? 0.4 : 0.2;
-    for (const f of [523, 659]) {
+    for (const f of [523, 659, 784]) {
       const ff = j(f, 0.003);
-      s.tone(ff, 'sine', t, 0, v * 0.4, { attack: 0.015, hold, decay: 0.1, send: 0.1 });
+      // a pair of reeds a few cents apart, a saw's buzz behind, and an octave
+      s.tone(ff, 'sine', t, 0, v * 0.3, { attack: 0.015, hold, decay: 0.1, detune: -6, send: 0.1 });
+      s.tone(ff, 'sine', t, 0, v * 0.3, { attack: 0.015, hold, decay: 0.1, detune: 6, send: 0.1 });
+      s.tone(ff, 'sawtooth', t, 0, v * 0.1, {
+        attack: 0.02,
+        hold,
+        decay: 0.1,
+        lowpass: 2800,
+        scoop: 0.04,
+        scoopTime: 0.03,
+      });
+      s.tone(ff * 2, 'sine', t, 0, v * 0.12, { attack: 0.015, hold, decay: 0.1 });
       s.tone(ff * 3, 'sine', t, 0, v * 0.25 * 0.4, { attack: 0.015, hold, decay: 0.1 });
       s.tone(ff * 5, 'sine', t, 0, v * 0.08 * 0.4, { attack: 0.015, hold, decay: 0.1 });
     }
@@ -236,6 +247,8 @@ function cash(s: Synth, t: number, vIn: number, o: SfxOpts) {
   else if (streak >= 4) s.duck(0.65, 300, 500);
 }
 
+const J = (n: number) => fromD5(n);
+
 export const RECIPES: Record<SoundEvent, Recipe> = {
   'ui.click': (s, t, v) => {
     s.tone(j(2100, 0.04), 'triangle', t, 0.025, v * 0.5, { attack: 0.002, decay: 0.012 });
@@ -322,13 +335,23 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
   'train.arrive': (s, t, v, o) => {
     const steam = (o.variant ?? 'steam') === 'steam';
     // brakes: a squeal that sinks as the train slows, and a thump when it stands
-    s.noise(t, 0.36, v * (steam ? 0.16 : 0.12), {
-      bandpass: j(3200, 0.04),
-      sweepTo: 2200,
-      q: 8,
-      attack: 0.09,
+    const squeal = j(3200, 0.15);
+    s.noise(t, j(0.36, 0.2), v * (steam ? 0.16 : 0.12), {
+      bandpass: squeal,
+      sweepTo: squeal * (0.5 + Math.random() * 0.3),
+      q: 5 + Math.random() * 5,
+      attack: 0.05 + Math.random() * 0.08,
     });
-    s.tone(j(62, 0.04), 'sine', t + 0.3, 0.09, v * 0.7, { decay: 0.05 });
+    if (Math.random() < 0.5)
+      s.noise(t + 0.05, 0.25, v * 0.05, {
+        bandpass: j(1500, 0.2),
+        sweepTo: 900,
+        q: 6,
+        attack: 0.08,
+      });
+    const stop = t + 0.26 + Math.random() * 0.1;
+    s.tone(j(62, 0.15), 'sine', stop, 0.09, v * 0.7, { decay: 0.04 + Math.random() * 0.03 });
+    s.noise(stop, 0.03, v * 0.15, { bandpass: j(300, 0.2), q: 1.2 });
     // and the steam let go
     // (through a lowpass too: the hiss is air, not glass)
     if (steam)
@@ -466,6 +489,78 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
     s.bell(fromD5(0), t + 0.14, v * 0.7, { dur: 0.7, index: 1.6, send: 0.25 });
     s.duck(0.55, 400, 600);
   },
+  'contract.offer': (s, t, v) => {
+    // two quiet rising bells, A then D: something is waiting, nothing is wrong
+    s.bell(j(A5, 0.003), t, v * 0.5, {
+      dur: 0.35,
+      index: 1.2,
+      send: 0.15,
+      partials: [[2, 0.2, 0.5]],
+    });
+    s.bell(j(D6, 0.003), t + 0.13, v * 0.55, {
+      dur: 0.5,
+      index: 1.2,
+      send: 0.2,
+      partials: [[2, 0.2, 0.5]],
+    });
+  },
+  'train.stuck': (s, t, v) => {
+    // a soft low two-tone, A then F, sinking: a train that cannot go on, never an alarm
+    [A3, F3].forEach((f, i) => {
+      s.tone(j(f, 0.01), 'triangle', t + i * 0.2, 0.2, v * 0.6, {
+        attack: 0.01,
+        decay: 0.2,
+        lowpass: 900,
+      });
+      s.tone(f * 2, 'sine', t + i * 0.2, 0.15, v * 0.12, { attack: 0.01, decay: 0.15 });
+    });
+  },
+  'day.break': (s, t, v) => {
+    // a wind chime at dawn: D A E over a long tail, each a little off the beat
+    [fromD5(0), A5, E6].forEach((f, i) =>
+      s.bell(j(f, 0.003), t + i * (0.32 + Math.random() * 0.12), v * (0.5 - 0.08 * i), {
+        dur: 1.6,
+        index: 0.9,
+        send: 0.35,
+        spread: 6,
+        partials: [
+          [2.76, 0.15, 0.5],
+          [5.4, 0.06, 0.25],
+        ],
+      }),
+    );
+  },
+  'milestone.first': (s, t, v, o) => {
+    // a short bell figure of the key, once in a save: each first has its own
+    const figures = [
+      [0, 3, 7],
+      [0, 7, 12],
+      [0, 7, 12, 19],
+      [-5, 0, 7],
+    ];
+    const kind = Math.max(0, Math.min(3, o.kind ?? 0));
+    figures[kind].forEach((n, i) =>
+      s.bell(j(J(n), 0.002), t + i * 0.13, v * 0.7, {
+        dur: 0.6 + 0.1 * i,
+        index: 1.5,
+        floor: 0.4,
+        spread: 6,
+        send: 0.22,
+        partials: [
+          [2, 0.2, 0.6],
+          [2.76, 0.12, 0.35],
+        ],
+      }),
+    );
+    s.noise(t + 0.2, 0.5, v * 0.1, {
+      highpass: 5000,
+      sweepTo: 8000,
+      q: 0.8,
+      attack: 0.04,
+      send: 0.2,
+    });
+    s.duck(0.6, 600, 600);
+  },
   'game.bankrupt': (s, t, v) => {
     // three sinking notes, A F D, left to ring in the room
     [A3, F3, D3].forEach((f, i) =>
@@ -506,4 +601,8 @@ export const SYNTH_TRIM_DB: Record<SoundEvent, number> = {
   'tier.up': -2.6,
   'land.buy': -2.3,
   'game.bankrupt': -8.2,
+  'contract.offer': -4.3,
+  'train.stuck': -5,
+  'day.break': -6.4,
+  'milestone.first': -3,
 };
