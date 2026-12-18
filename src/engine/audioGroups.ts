@@ -51,6 +51,7 @@ export const EVENT_GROUP: Record<SoundEvent, SoundGroup> = {
   'train.stuck': 'trains',
   'day.break': 'events',
   'milestone.first': 'events',
+  'train.goods': 'trains',
 };
 
 /** A row of the Audio screen. `sfx` is Effects, under the name settings files have always had. */

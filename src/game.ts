@@ -311,6 +311,8 @@ export class Game implements UiHost {
   private moneyClock = 0;
   /** how dark it was a frame ago, for the day-break chime */
   private lastNight = 0;
+  private goodsClock = 0;
+  private readonly goodsToldAt = new Map<number, number>();
   private moneyFloaters = new MoneyFloaters();
   track!: TrackGraph;
   builder!: Builder;
@@ -1543,6 +1545,8 @@ export class Game implements UiHost {
         });
         sfx('contract.done');
         if (this.contracts.stats.completed <= 1) sfx('milestone.first', { kind: 2, delay: 1 });
+        else if (this.contracts.stats.completed === 5)
+          sfx('milestone.first', { kind: 9, delay: 1 });
         this.sayContractEnd(e.contract, false);
       } else if (e.kind === 'cancelled') {
         this.toasts.push(
@@ -3132,6 +3136,22 @@ export class Game implements UiHost {
     this.ui.goalLine.say(text, failed, failed ? 14000 : 9000, performance.now());
   }
 
+  /** goods waiting at a stop with no train there: say so, quietly, once in a while */
+  private tellGoods(dt: number) {
+    this.goodsClock += dt;
+    if (this.goodsClock < 6 || this.clock.speedIndex === 0) return;
+    this.goodsClock = 0;
+    for (const st of this.builder.stations) {
+      if (st.def.depot || st.occupants.size > 0 || st.capacity <= 0) continue;
+      if (st.totalStored() < 0.6 * st.capacity) continue;
+      const last = this.goodsToldAt.get(st.id) ?? -1e9;
+      if (this.moneyClock - last < 120) continue;
+      this.goodsToldAt.set(st.id, this.moneyClock);
+      sfx('train.goods', { pos: { x: st.x, y: st.y } });
+      return;
+    }
+  }
+
   /**
    * Tell the player of the money that moved a moment ago: the coin sound, once for each merged
    * burst of what was really credited, with its amount (`MoneyFeed`). A spend is silent.
@@ -3142,9 +3162,16 @@ export class Game implements UiHost {
     for (const b of this.moneyFeed.due(this.moneyClock)) {
       const spend = b.source === 'spend';
       if (!spend) {
-        sfx('cash.earn', { amount: b.amount, pos: b.at, payout: b.source === 'contract' });
-        // the first money of the save
-        if (this.economy.earned <= b.amount + 0.5) sfx('milestone.first', { kind: 1, delay: 0.4 });
+        const payout = b.source === 'contract';
+        // a sale's coin comes after the phrase of the stop that made it; a payout's goes with its fanfare
+        sfx('cash.earn', { amount: b.amount, pos: b.at, payout, delay: payout ? 0 : 0.9 });
+        // the first money of the save, and the round numbers after it
+        const was = this.economy.earned - b.amount;
+        if (was <= 0.5) sfx('milestone.first', { kind: 1, delay: 1.4 });
+        [1000, 10000, 100000].forEach((n, i) => {
+          if (was < n && this.economy.earned >= n)
+            sfx('milestone.first', { kind: 6 + i, delay: 1.4 });
+        });
       }
       const text = (spend ? '-' : '+') + fmtMoney(b.amount);
       // in the world where it happened; and at the counter when it has no place, or is a payout
@@ -3727,6 +3754,7 @@ export class Game implements UiHost {
       this.clearJunctionFlash();
     this.floaters.update(dt);
     this.tellMoney(dt);
+    this.tellGoods(dt);
     this.startPieceHalos();
     this.halos.update(dt);
     this.workBars.sync([...this.builder.works(), ...this.houses.works()]);

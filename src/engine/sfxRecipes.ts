@@ -186,7 +186,8 @@ function cash(s: Synth, t: number, vIn: number, o: SfxOpts) {
   const streak = Math.max(1, o.streak ?? 1);
   const size = Math.max(0, Math.min(1, o.size ?? payoutSize(o.amount ?? 0, o.ref, o.payout)));
   // the layers a bigger payout adds bring their own level, so the first coin gets the lift
-  const v = vIn * dbm(2.5 * (1 - size));
+  // a streak climbs a little each step, so the third is heard above the first
+  const v = vIn * dbm(2.5 * (1 - size) + (streak <= 6 ? 0.9 * (streak - 1) : 0));
   const f = j(streakFreq(streak), 0.002);
   const dur = 0.45 + 0.9 * size;
   const ring = {
@@ -210,6 +211,11 @@ function cash(s: Synth, t: number, vIn: number, o: SfxOpts) {
   s.noise(t, 0.014, v * 0.22, { highpass: 6000 });
   const fifth = Math.max(ramp(size, 0.3, 0.6), streakHasFifth(streak) ? 1 : 0);
   const octave = ramp(size, 0.1, 0.4);
+  // a streak builds: a high partial and a tick on the first few, a little more level each step
+  if (streak <= 6) {
+    s.tone(f * 5.4, 'sine', t, 0.18, v * 0.2, { attack: 0.001, decay: 0.12 });
+    s.noise(t + 0.014, 0.014, v * 0.3, { highpass: 7000 });
+  }
   const third = ramp(size, 0.4, 0.7);
   const chord = ramp(size, 0.65, 0.9);
   const shimmer = ramp(size, 0.3, 0.9);
@@ -224,6 +230,10 @@ function cash(s: Synth, t: number, vIn: number, o: SfxOpts) {
     s.bell(f * 2, t, v * 0.3 * octave, { dur: 0.55 + 0.4 * size, index: 1.4, spread: 6 });
   if (third > 0)
     s.bell(f * 1.5, t + 0.09, v * 0.4 * third, { dur: 0.6 + 0.4 * size, index: 1.8, send: 0.18 });
+  // the largest payouts get a floor under them
+  const sub = ramp(size, 0.85, 1);
+  if (sub > 0)
+    s.tone(f / 2, 'sine', t, 0.9, v * 0.35 * sub, { attack: 0.01, decay: 0.7, send: 0.2 });
   if (chord > 0) {
     // a full chord D A D F, low and round, with the room
     [D4, A4, fromD5(0), F5].forEach((c, i) =>
@@ -253,12 +263,17 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
   'ui.click': (s, t, v) => {
     s.tone(j(2100, 0.04), 'triangle', t, 0.025, v * 0.5, { attack: 0.002, decay: 0.012 });
     s.noise(t, 0.012, v * 0.35, { bandpass: j(3500, 0.05), q: 1.2 });
+    s.tone(j(3500, 0.04), 'sine', t, 0.012, v * 0.4, { attack: 0.001, decay: 0.008 });
+    s.tone(j(900, 0.05), 'sine', t, 0.02, v * 0.25, { attack: 0.002, decay: 0.015 });
   },
   'ui.tool': (s, t, v) => {
     // a soft wooden tick
     s.tone(j(1100, 0.04), 'sine', t, 0.02, v * 0.6, { attack: 0.002, decay: 0.02 });
-    s.tone(j(2400, 0.04), 'sine', t, 0.015, v * 0.19, { attack: 0.002, decay: 0.012 });
+    s.tone(j(2400, 0.04), 'sine', t, 0.015, v * 0.4, { attack: 0.002, decay: 0.012 });
     s.noise(t, 0.015, v * 0.35, { bandpass: 600, q: 1 });
+    s.noise(t, 0.012, v * 0.7, { bandpass: j(4200, 0.05), q: 1.4 });
+    s.tone(j(4400, 0.03), 'sine', t, 0.015, v * 0.25, { attack: 0.001, decay: 0.01 });
+    s.tone(j(550, 0.05), 'triangle', t, 0.02, v * 0.3, { attack: 0.002, decay: 0.015 });
   },
   'ui.open': (s, t, v) => {
     s.tone(j(450, 0.03), 'sine', t, 0.09, v * 0.5, {
@@ -296,12 +311,15 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
     // a woody knock so a long drag reads as sleepers going down rather than a hum; its pitch is
     // one of three notes of the key each time, so no two are the same
     const knock = [293.7, 349.2, 440][Math.floor(Math.random() * 3)];
-    s.tone(knock * p, 'triangle', t, 0.04, v * 0.3, { attack: 0.002, decay: 0.03 });
-    s.noise(t, 0.02, v * 0.3 * wob(2), { bandpass: j(2300, 0.1) * p, q: 1.5 });
+    s.tone(knock * p, 'triangle', t, 0.04, v * 0.5, { attack: 0.002, decay: 0.03 });
+    s.noise(t, 0.02, v * 0.5 * wob(2), { bandpass: j(2300, 0.1) * p, q: 1.5 });
+    s.noise(t, 0.012, v * 0.6, { bandpass: j(4800, 0.12), q: 1.2 });
+    s.tone(knock * 2.01 * p, 'sine', t, 0.025, v * 0.15, { attack: 0.002, decay: 0.02 });
   },
   'build.remove': (s, t, v) => {
     s.tone(j(320, 0.03), 'sawtooth', t, 0.16, v * 0.35, { slideTo: 90, lowpass: 900 });
     s.noise(t + 0.02, 0.12, v * 0.3, { bandpass: 700, sweepTo: 200 });
+    s.noise(t, 0.012, v * 0.4, { bandpass: j(3600, 0.08), q: 1.2 });
   },
   'build.invalid': (s, t, v) => {
     // a two-step bonk, 180 then 140 Hz, with its octave so a small speaker still gives it
@@ -330,6 +348,8 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
     s.tone(j(95, 0.04), 'sine', t, 0.1, v * 0.8, { slideTo: 58, decay: 0.04 });
     s.noise(t, 0.09, v * 0.5, { bandpass: 420, sweepTo: 200, q: 1.2 });
     s.noise(t + 0.06, 0.22, v * 0.2, { pink: true, bandpass: 900, q: 0.8, attack: 0.03 });
+    s.noise(t, 0.012, v * 0.4, { bandpass: j(3000, 0.06), q: 1.2 });
+    s.tone(j(1700, 0.05), 'triangle', t, 0.03, v * 0.2, { attack: 0.002, decay: 0.02 });
   },
   'train.whistle': horn,
   'train.arrive': (s, t, v, o) => {
@@ -364,6 +384,9 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
     s.noise(t, 0.05, v * 0.4, { bandpass: j(500, 0.08), q: 1 });
     // the crate's knock, and the second thump as it settles
     s.tone(j(250, 0.08), 'triangle', t, 0.03, v * 0.3, { attack: 0.002, decay: 0.02 });
+    s.noise(t, 0.04, v * 0.4, { bandpass: j(500, 0.08), q: 1.8 });
+    s.noise(t, 0.015, v * 0.5, { bandpass: j(1600, 0.08), q: 1.2 });
+    s.noise(t, 0.01, v * 0.35, { bandpass: j(3800, 0.08), q: 1.2 });
     const again = t + 0.11 + Math.random() * 0.02;
     s.tone(j(95, 0.06), 'sine', again, 0.05, v * 0.55, { decay: 0.03 });
     s.noise(again, 0.03, v * 0.2, { bandpass: j(620, 0.1), q: 1.5 });
@@ -537,8 +560,16 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
       [0, 7, 12],
       [0, 7, 12, 19],
       [-5, 0, 7],
+      // 4, 5: stock up, ten and twenty-five deliveries in; 6-8: a thousand, ten, a hundred thousand earned
+      [0, 4, 7],
+      [0, 4, 7, 12],
+      [0, 7, 9],
+      [0, 7, 9, 12, 16],
+      [-5, 0, 7, 12, 16, 19],
+      // 9: five contracts done
+      [0, 3, 7, 12, 15],
     ];
-    const kind = Math.max(0, Math.min(3, o.kind ?? 0));
+    const kind = Math.max(0, Math.min(figures.length - 1, o.kind ?? 0));
     figures[kind].forEach((n, i) =>
       s.bell(j(J(n), 0.002), t + i * 0.13, v * 0.7, {
         dur: 0.6 + 0.1 * i,
@@ -561,6 +592,16 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
     });
     s.duck(0.6, 600, 600);
   },
+  'train.goods': (s, t, v) => {
+    // goods waiting: two soft wooden taps, the second a fourth higher
+    s.tone(j(J(7), 0.003), 'triangle', t, 0.1, v * 0.7, { attack: 0.003, decay: 0.07, send: 0.1 });
+    s.noise(t, 0.012, v * 0.2, { bandpass: 2200, q: 1.5 });
+    s.tone(j(J(12), 0.003), 'triangle', t + 0.16, 0.12, v * 0.6, {
+      attack: 0.003,
+      decay: 0.08,
+      send: 0.1,
+    });
+  },
   'game.bankrupt': (s, t, v) => {
     // three sinking notes, A F D, left to ring in the room
     [A3, F3, D3].forEach((f, i) =>
@@ -576,20 +617,21 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
  * is rendered again and its row follows.
  */
 export const SYNTH_TRIM_DB: Record<SoundEvent, number> = {
-  'ui.click': 10.9,
-  'ui.tool': 11.3,
+  'ui.click': 11.0,
+  'ui.tool': 11.4,
   'ui.open': 6,
-  'ui.close': 2.8,
+  'ui.close': 4.8,
   'ui.lowfunds': -6,
-  'build.place': 0.8,
+  'build.place': 1.0,
   'build.remove': 12.5,
   'build.invalid': -2.2,
   'station.upgrade': -5.5,
   'upgrade.done': -4,
-  'train.dispatch': 5.3,
+  'train.dispatch': 7.5,
   'train.whistle': 0,
   'train.arrive': -0.5,
-  'train.load': -2.6,
+  'train.load': -2.2,
+  'train.goods': 0,
   'train.deliver': -3.9,
   'cash.earn': 1.1,
   'contract.accept': -1.3,

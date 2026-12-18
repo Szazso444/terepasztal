@@ -2811,12 +2811,13 @@ export class Train {
    * It is no coin: money has its own sound, played where the money is credited (`Economy.earn`).
    */
   private wagonEmptied() {
-    sfx('train.deliver', this.sound());
+    // the stop reads as a short phrase: the squeal, the crate, the pluck, then the coin
+    sfx('train.deliver', { ...this.sound(), delay: 0.7 });
     this.thump();
   }
   /** A crate thumped down; three a stop at most, so a long train is not a drum. */
   private thump() {
-    if (this.loadThumps++ < 3) sfx('train.load', this.sound());
+    if (this.loadThumps++ < 3) sfx('train.load', { ...this.sound(), delay: 0.35 });
   }
   /** What the sound needs to place and voice this train: where it is, which one, how it runs. */
   private sound(mode?: HornMode): SfxOpts {
@@ -2826,6 +2827,8 @@ export class Train {
       trainId: this.id,
       variant: tractionOf(this.locoDef.type, this.locoDef.gauge === 'maglev'),
       mode,
+      // a departure toot comes after anything the train says as it leaves a stop
+      delay: mode === 'depart' ? 0.6 : undefined,
     };
   }
   /**
@@ -2933,7 +2936,11 @@ export class Train {
     // the way an idle train wants aside is its own (`wantAside`): never a later yield's way on
     if (s !== this.state && (s === 'idle' || this.state === 'idle')) this.wantTiles = null;
     // a train under way that finds no way on says so, quietly (the bus keeps it to once a minute)
-    if (s === 'noRoute' && this.state === 'moving') sfx('train.stuck', this.sound());
+    if (
+      (s === 'noRoute' && this.state === 'moving') ||
+      (s === 'waiting' && this.state !== 'waiting')
+    )
+      sfx('train.stuck', this.sound());
     this.state = s;
     this.stateTime = 0;
     if (s === 'noRoute' && this.consistProblem) this.lastMessage = this.consistProblem;
