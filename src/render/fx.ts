@@ -14,10 +14,14 @@ export function nightness(dayFraction: number): number {
 }
 /** Warm dusk/dawn weight. */
 function duskness(dayFraction: number): number {
-  const h = dayFraction * 24;
-  const d1 = Math.max(0, 1 - Math.abs(h - 6.5) / 1.5);
-  const d2 = Math.max(0, 1 - Math.abs(h - 19) / 1.5);
-  return Math.max(d1, d2);
+  return Math.max(dawnness(dayFraction), eveningness(dayFraction));
+}
+/** The morning's share of it: a rosy, cool light, where the evening's is orange. */
+function dawnness(dayFraction: number): number {
+  return Math.max(0, 1 - Math.abs(dayFraction * 24 - 6.8) / 2);
+}
+function eveningness(dayFraction: number): number {
+  return Math.max(0, 1 - Math.abs(dayFraction * 24 - 19) / 1.8);
 }
 
 /**
@@ -53,7 +57,11 @@ export class DayNight {
     // a floor under the dark, so grass, forest and rock keep three values at night
     const night = [0.43, 0.5, 0.75];
     const dusk = [1.0, 0.78, 0.6];
-    const c = day.map((v, i) => v * (1 - n - d) + night[i] * n + dusk[i] * d);
+    // dawn: pink over a cool blue, not the evening's orange
+    const dawn = [0.97, 0.8, 0.84];
+    const m = enabled ? dawnness(dayFraction) / Math.max(0.001, duskness(dayFraction)) : 0,
+      tone = dusk.map((v, i) => v + (dawn[i] - v) * m);
+    const c = day.map((v, i) => v * (1 - n - d) + night[i] * n + tone[i] * d);
     const rainDim = 1 - 0.28 * rain;
     const col =
       (Math.round(c[0] * rainDim * 255) << 16) |
