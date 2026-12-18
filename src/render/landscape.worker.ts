@@ -605,7 +605,7 @@ function faceGradient(x: number, y: number) {
 /** The reaches (tiles) a terrace's cast shadow is averaged over: more of them, a softer edge. */
 const CAST_REACHES = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2];
 /** The steps (tiles) over which the terraced surface's slope is measured and averaged. */
-const FACE_STEPS = [0.1, 0.3, 0.6];
+const FACE_STEPS = [0.2, 0.5, 0.9, 1.3];
 /**
  * Light from the tile's own surface slope, so each elevated tile reads as a face and slopes
  * change visibly at tile edges. Upper-left light.
@@ -629,7 +629,7 @@ function faceShade(x: number, y: number) {
           reliefHeight(map, relief, x, y - d) -
           4 * h) /
         (d * d);
-    shade *= Math.max(0.88, Math.min(1.12, 1 - curve * 0.0003));
+    shade *= Math.max(0.94, Math.min(1.06, 1 - curve * 0.0001));
   }
   return shade;
 }
