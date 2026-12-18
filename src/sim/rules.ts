@@ -39,6 +39,11 @@ export interface Rules {
   /** 1: each line is built only from its age on (Main Diesel, Trunk Electric, ...); 0: every line at once */
   lineAgeLocks: number;
   loadRateMul: number;
+  /**
+   * Game seconds the first train of a new game waits for full wagons at each stop before it leaves
+   * on what it has (the Depot sets it on that train's stops; later trains keep a day's wait)
+   */
+  firstTrainWaitSeconds: number;
   productionMul: number;
   capacityMul: number;
   /** open offers, and active contracts the player may hold, on the start chunk alone */
@@ -57,6 +62,10 @@ export interface Rules {
   fogChanceMul: number;
   /** 1: small events with choices may fire (`src/sim/events.ts`); 0 turns them off */
   eventsOn: number;
+  /** 1: no event or situation starts before the first contract is done (or day `eventsHoldMaxDays`) */
+  eventsAfterFirstContract: number;
+  /** the day the hold above ends if no contract was done by then */
+  eventsHoldMaxDays: number;
   /** multiplies how often an event fires; 0 also stops them */
   eventRateMul: number;
   mapSize: number;
@@ -173,6 +182,7 @@ export const DEFAULT_RULES: Rules = {
   narrowUnlocked: 1,
   lineAgeLocks: 1,
   loadRateMul: 1,
+  firstTrainWaitSeconds: 120,
   productionMul: 1,
   capacityMul: 1,
   contractOfferCount: 1,
@@ -187,6 +197,8 @@ export const DEFAULT_RULES: Rules = {
   rainChanceMul: 1,
   fogChanceMul: 1,
   eventsOn: 1,
+  eventsAfterFirstContract: 1,
+  eventsHoldMaxDays: 20,
   eventRateMul: 1,
   mapSize: 160,
   waterLevel: 0.36,
@@ -553,6 +565,15 @@ export const RULE_META: RuleMeta[] = [
     hint: 'Main Line from the Diesel Age, Trunk Line from the Electric Age; 0 opens every line at once',
   },
   {
+    key: 'firstTrainWaitSeconds',
+    label: 'First train waits (game s)',
+    group: 'Trains & stations',
+    min: 10,
+    max: 240,
+    step: 10,
+    hint: 'how long the first train of a new game waits for full wagons at a stop before it leaves on what it has; 240 is a whole day',
+  },
+  {
     key: 'loadRateMul',
     label: 'Loading speed x',
     group: 'Trains & stations',
@@ -607,6 +628,24 @@ export const RULE_META: RuleMeta[] = [
     min: 0,
     max: 3,
     step: 0.1,
+  },
+  {
+    key: 'eventsAfterFirstContract',
+    label: 'No events before the first contract (0 or 1)',
+    group: 'Time & weather',
+    min: 0,
+    max: 1,
+    step: 1,
+    hint: 'events and situations wait until the first contract is done, so the first days are not interrupted',
+  },
+  {
+    key: 'eventsHoldMaxDays',
+    label: 'Longest event hold (days)',
+    group: 'Time & weather',
+    min: 1,
+    max: 60,
+    step: 1,
+    hint: 'the hold above ends on this day even if no contract was done',
   },
   {
     key: 'eventsOn',

@@ -6,6 +6,8 @@ import {
   depotNetwork,
   goalView,
   trackBeyondGates,
+  firstTrainClock,
+  holdsEvents,
   offersSale,
   stepsDone,
   type GoalState,
@@ -249,5 +251,37 @@ describe('the goal line carries on while a contract is active', () => {
     const v = view({ ...ALL, contract: contract({ delivered: 90, daysLeft: -1 }) });
     expect(v.progress).toBe(1);
     expect(v.text).not.toMatch(/-\d/);
+  });
+});
+
+describe('the first train starts the clock', () => {
+  const base = { armed: true, trains: 1, playing: true, held: false, speed: 0, heldSpeed: 0 };
+  it('sets 1x on a stopped clock', () => {
+    expect(firstTrainClock(base)).toMatchObject({ armed: false, speed: 1, note: true });
+  });
+  it('sets the speed a held screen gives back, so closing the Depot keeps it running', () => {
+    const r = firstTrainClock({ ...base, held: true });
+    expect(r).toMatchObject({ armed: false, speed: 0, heldSpeed: 1, note: true });
+  });
+  it('leaves a clock the player started, a game not in play, and no train alone', () => {
+    expect(firstTrainClock({ ...base, speed: 2 }).note).toBe(false);
+    expect(firstTrainClock({ ...base, held: true, heldSpeed: 3 })).toMatchObject({
+      heldSpeed: 3,
+      note: false,
+    });
+    expect(firstTrainClock({ ...base, playing: false }).speed).toBe(0);
+    expect(firstTrainClock({ ...base, trains: 0 }).armed).toBe(true);
+  });
+});
+
+describe('events wait for the first contract', () => {
+  const base = { hold: 1, maxDays: 20, days: 5, contractsDone: 0 };
+  it('holds before the first contract, then lets go', () => {
+    expect(holdsEvents(base)).toBe(true);
+    expect(holdsEvents({ ...base, contractsDone: 1 })).toBe(false);
+  });
+  it('lets go on the last day, and when the rule is off', () => {
+    expect(holdsEvents({ ...base, days: 20 })).toBe(false);
+    expect(holdsEvents({ ...base, hold: 0 })).toBe(false);
   });
 });

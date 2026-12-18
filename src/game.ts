@@ -159,6 +159,8 @@ import { pieceFrame } from './world/track';
 import { cargoDef, cargoName } from './sim/cargo';
 import {
   depotNetwork,
+  firstTrainClock,
+  holdsEvents,
   goalView,
   offersSale,
   trackBeyondGates,
@@ -822,6 +824,7 @@ export class Game implements UiHost {
   private eventHour() {
     if (this.mode !== 'play') return;
     this.events.prune(this.clock.days);
+    if (this.eventsHeld()) return;
     if (this.events.check(this.eventWorld(), rules)) this.eventDesk.pump();
   }
 
@@ -850,6 +853,15 @@ export class Game implements UiHost {
     };
   }
   /** Once per game hour in play: the running situations move on, and a new one may start. */
+  /** No event or situation starts before the first contract is done (rules.eventsAfterFirstContract). */
+  private eventsHeld() {
+    return holdsEvents({
+      hold: rules.eventsAfterFirstContract,
+      maxDays: rules.eventsHoldMaxDays,
+      days: this.clock.days,
+      contractsDone: this.contracts.stats.completed,
+    });
+  }
   private situationHour() {
     if (this.mode !== 'play') return;
     const env = this.situationEnv();
@@ -859,7 +871,7 @@ export class Game implements UiHost {
     const gone = this.situationsAt === null ? 0 : now - this.situationsAt;
     this.situationsAt = now;
     this.situations.step(env, Math.min(Math.max(gone, 0), env.daySeconds / 24));
-    this.situations.check(env, rules);
+    if (!this.eventsHeld()) this.situations.check(env, rules);
     this.showSituationResults();
     this.eventDesk.pump();
   }
@@ -2907,10 +2919,18 @@ export class Game implements UiHost {
    * starts the clock at 1x, with a note saying so. A player who started it already is not told.
    */
   private startClockOnFirstTrain() {
-    if (!this.resumeOnFirstTrain || this.fleet.trains.length === 0) return;
-    this.resumeOnFirstTrain = false;
-    if (this.clock.speedIndex !== 0 || this.paused || this.mode !== 'play') return;
-    this.clock.setSpeed(1);
+    const r = firstTrainClock({
+      armed: this.resumeOnFirstTrain,
+      trains: this.fleet.trains.length,
+      playing: this.mode === 'play',
+      held: this.paused,
+      speed: this.clock.speedIndex,
+      heldSpeed: this.menuPausedSpeed,
+    });
+    this.resumeOnFirstTrain = r.armed;
+    this.menuPausedSpeed = r.heldSpeed;
+    if (r.speed !== this.clock.speedIndex) this.clock.setSpeed(r.speed);
+    if (!r.note) return;
     this.toasts.push(STR.hud.runningNote(STR.guide.keyNames.Space ?? 'Space'), 'info');
   }
 
