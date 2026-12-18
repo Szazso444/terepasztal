@@ -49,6 +49,7 @@ export class NewGameScreen implements Screen {
     title: STR.newGameScreen.seedHint,
   });
 
+  private enterBound = false;
   /** the picker Start opens over this screen; Back and Esc return here */
   private readonly difficulty: DifficultyScreen;
 
@@ -62,6 +63,16 @@ export class NewGameScreen implements Screen {
   }
 
   onOpen() {
+    // Enter in the seed field is Start, as in any form
+    if (!this.enterBound) {
+      this.enterBound = true;
+      this.seed.input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        // not on to the picker's focused card: the press is this field's alone
+        e.preventDefault();
+        this.start();
+      });
+    }
     this.asking = this.actions.asks();
     this.seed.input.value = '';
     this.render();

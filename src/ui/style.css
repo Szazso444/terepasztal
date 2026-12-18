@@ -1362,6 +1362,12 @@ html[lang='hu'] .tb-cats .tt-term {
 .toast.fade {
   opacity: 0;
 }
+/* the button of a toast that offers a next step takes the pointer the toast itself does not */
+.toast .toast-act {
+  display: block;
+  margin-top: 8px;
+  pointer-events: auto !important;
+}
 
 /* ---- modal ---- */
 #modal-root {
@@ -2677,6 +2683,94 @@ body.editor #train-panel {
 
 input[type='range'] {
   accent-color: var(--amber);
+}
+
+/* ---- paused pill: the clock stands still, said in words by the clock, in the resource bar's row ---- */
+#paused-pill {
+  position: absolute;
+  top: 30px;
+  right: 8px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--stone-dark);
+  background: var(--amber);
+  border-color: var(--amber-lo);
+  cursor: default;
+  z-index: 6;
+  animation: pausePulse 1.6s ease-in-out infinite;
+}
+
+/* ---- goal line: the next step of a new game, one line under the resource bar, left of the advisor ---- */
+#goal-line {
+  position: absolute;
+  top: 60px;
+  left: 12px;
+  /* clear of the advisor and the outliner on the right, whatever the window */
+  max-width: min(560px, calc(100% - 664px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 10px;
+  border-left: 3px solid var(--amber);
+  font-size: 12.5px;
+  line-height: 16px;
+  z-index: 4;
+}
+#goal-line.note {
+  border-left-color: var(--text-good);
+  color: var(--text-good);
+}
+#goal-line .goal-pips {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+#goal-line .goal-pip {
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--border-light);
+  border-radius: 50%;
+  font-size: 9px;
+  line-height: 10px;
+  text-align: center;
+  color: var(--stone-dark);
+}
+#goal-line .goal-pip.done {
+  background: var(--text-good);
+  border-color: var(--text-good);
+}
+#goal-line .goal-pip.done::after {
+  content: '\2713';
+  font-weight: 700;
+}
+#goal-line .goal-pip.now {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 2px rgba(224, 160, 64, 0.35);
+}
+#goal-line .goal-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#goal-line .goal-x {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--text-dim);
+  font-size: 16px;
+  line-height: 18px;
+  cursor: pointer;
+}
+#goal-line .goal-x:hover {
+  color: var(--text);
 }
 
 /* ---- resource bar ---- */
@@ -4399,6 +4493,23 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
 }
 .dp-sum {
   padding-bottom: 4px;
+  /*
+   * The height the well has with an engine picked (strip, haul meter and physics line), kept from
+   * the start: the stock rows below must not move under the pointer when the first engine is picked.
+   */
+  min-height: 94px;
+  box-sizing: border-box;
+}
+.dp-sum-empty {
+  display: flex;
+  align-items: center;
+}
+.dp-fit {
+  color: var(--text-good);
+  font-weight: 700;
+}
+.dp-nofit {
+  color: var(--text-dim);
 }
 .dp-sum > .k-sec > em {
 }
@@ -6165,4 +6276,69 @@ body.title-up #topbar .now-playing:not(.held) {
   gap: 2px;
   padding: 4px 10px 2px;
   font-size: 11.5px;
+}
+
+/* ---- a train's note: why it cannot load, or how its loading goes ---- */
+.ol-note,
+.tp-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 14px;
+  color: var(--text-dim);
+}
+.ol-note.warn,
+.tp-note.warn {
+  color: var(--text-bad);
+  font-weight: 700;
+}
+.tp-note {
+  margin: 4px 0;
+  font-size: 12px;
+}
+.note-bar {
+  display: block;
+  height: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--border-light);
+}
+.note-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--text-good);
+}
+
+.diff-card .diff-gist {
+  margin: 6px 0;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/*
+ * The panels that open at the top left stand where the goal line does. A wide window moves the line
+ * to their right, so its tick and next step stay in view; a narrow one has no room beside them, and
+ * the line waits behind them.
+ */
+@media (min-width: 1700px) {
+  #goal-line:has(~ #train-panel.open),
+  #goal-line:has(~ #station-panel.open),
+  #goal-line:has(~ #town-panel:not([style*='none'])),
+  #goal-line:has(~ #building-panel:not([style*='none'])),
+  #goal-line:has(~ #decor-panel:not([style*='none'])),
+  #goal-line:has(~ #landmark-panel:not([style*='none'])) {
+    left: 420px;
+    max-width: min(560px, calc(100% - 1080px));
+  }
+}
+@media (max-width: 1699px) {
+  #goal-line:has(~ #train-panel.open),
+  #goal-line:has(~ #station-panel.open),
+  #goal-line:has(~ #town-panel:not([style*='none'])),
+  #goal-line:has(~ #building-panel:not([style*='none'])),
+  #goal-line:has(~ #decor-panel:not([style*='none'])),
+  #goal-line:has(~ #landmark-panel:not([style*='none'])) {
+    visibility: hidden;
+  }
 }

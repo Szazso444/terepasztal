@@ -91,6 +91,7 @@ import { AlertPopup } from './alertPopup';
 import { WearAlertScreen } from './wearAlert';
 import { NotificationsScreen } from './notificationsScreen';
 import { Advisor } from './advisor';
+import { GoalLine } from './goalLine';
 import { BuildInfo } from './buildInfo';
 import { noteStationsFrom } from './noteText';
 import { Outliner } from './outliner';
@@ -112,6 +113,7 @@ import {
   type Replacement,
 } from './saveSlots';
 import { startNewGame } from './newGameTuning';
+import { goalKeys } from './guideContent';
 
 /**
  * The play UI: every panel, screen and menu of a game, built and wired in one place. The game
@@ -310,6 +312,8 @@ export interface PlayUi {
   /** the window of the first track piece to wear out; the game opens it */
   readonly wearAlert: WearAlertScreen;
   readonly advisor: Advisor;
+  /** the next step of a new game, one line under the top bar */
+  readonly goalLine: GoalLine;
   readonly buildInfo: BuildInfo;
   readonly stationPanel: StationPanel;
   readonly townPanel: TownPanel;
@@ -572,6 +576,11 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       host.applySettings();
     },
     advisor: () => advisor.toggle(),
+    goal: () => {
+      d.settings.goalLine = d.settings.goalLine === false;
+      showGoal(d.settings.goalLine);
+      host.saveSettings();
+    },
     notifications: () => notificationsScreen.openFrom(null),
     guide: openGuide,
   };
@@ -725,6 +734,18 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     host.saveSettings();
   };
   advisor.onCount = (count, urgent) => hud.menuBar.setBadge('advisor', count, urgent);
+  const goalLine = new GoalLine();
+  /** the line and the View row follow the setting; hiding it from the line's own × is the same choice */
+  function showGoal(on: boolean) {
+    goalLine.setVisible(on);
+    hud.menuBar.setOn('goal', on);
+  }
+  goalLine.onHide = () => {
+    d.settings.goalLine = false;
+    showGoal(false);
+    host.saveSettings();
+  };
+  showGoal(d.settings.goalLine !== false);
   /** The camera over a tile, keeping its zoom; from the overview, back in the field. */
   const lookAt = (x: number, y: number) => {
     if (host.viewTarget === 1) return host.returnToRts(x, y);
@@ -1237,12 +1258,14 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     bankruptScreen.root,
     d.screens.root,
     advisor.root,
+    goalLine.root,
     outliner.root,
     trainPanel.root,
     el('div', { class: 'vignette' }),
     yieldLabel.root,
     cursorNote.root,
     hud.root,
+    hud.pausedPill,
     hud.menuBar.pane,
     resourceBar.root,
     alertBar.root,
@@ -1253,7 +1276,14 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     stationPanel.root,
     townPanel.root,
     d.namePrompt.root,
-    el('div', { id: 'hint', text: STR.hints.camera }),
+    el('div', {
+      id: 'hint',
+      text: `${STR.hints.camera}   ${STR.hints.firstKeys(
+        goalKeys().keys.depot,
+        goalKeys().keys.market,
+        STR.guide.keyNames.Space ?? 'Space',
+      )}`,
+    }),
     toolbar.root,
     buildingPanel.root,
     decorPanel.root,
@@ -1382,6 +1412,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     trainPanel,
     alerts,
     advisor,
+    goalLine,
     wearAlert,
     buildInfo,
     stationPanel,

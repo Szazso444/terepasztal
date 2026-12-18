@@ -30,6 +30,7 @@ export type MenuAction =
   | 'weather'
   | 'dayNight'
   | 'advisor'
+  | 'goal'
   | 'notifications'
   | 'guide';
 
@@ -163,11 +164,18 @@ export const MENU_BAR: readonly MenuEntry[] = [
       },
       { action: 'dayNight', label: STR.hud.dayToggle, icon: 'moon', hint: STR.hud.dayToggleHint },
       { action: 'advisor', label: STR.advisor.button, icon: 'bulb', badge: true },
+      {
+        action: 'goal',
+        label: STR.goal.menu,
+        icon: 'play',
+        hint: STR.goal.menuHint,
+        playOnly: true,
+      },
     ],
   },
   {
     id: 'notifications',
-    label: STR.alerts.title,
+    label: STR.alerts.menu,
     icon: 'bell',
     run: 'notifications',
     playOnly: true,

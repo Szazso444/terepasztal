@@ -29,7 +29,7 @@ import { layableTrack, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
 import { gameMode, setGameMode, hasGlobalStock, supplyOfMode, type GameMode } from './sim/gameMode';
-import { ageDef, LAST_AGE, railAge, type AgeSnapshot } from './sim/ages';
+import { ageDef, ageStatus, LAST_AGE, railAge, type AgeSnapshot } from './sim/ages';
 import { setIntentAndReload, testingLevel, setTestingLevel } from './intent';
 import { Editor } from './editor/editor';
 import { EditorPanel } from './ui/editorPanel';
@@ -91,7 +91,7 @@ import { Fleet } from './sim/fleet';
 import { TrainRenderer } from './render/trainRenderer';
 import { FollowCamera } from './ui/followCamera';
 import { ScreenManager } from './ui/modal';
-import type { Train } from './sim/trains';
+import type { DeliveryEvent, Train } from './sim/trains';
 import { defaultStop as defaultStopFor } from './sim/trains';
 import { ContractBoard, contractTitle } from './sim/contracts';
 import { LandmarkRegistry, type LandmarkEvent, type LandmarkResult } from './sim/landmarks';
@@ -143,6 +143,8 @@ import {
   Station,
   depotTrackTiles,
   resetStationIds,
+  stationDef,
+  stationGates,
   stationSpan,
   weeklyOutput,
 } from './sim/stations';
@@ -152,7 +154,10 @@ import { TownRegistry, TOWN_RADIUS, TOWN_COLORS, type Town } from './sim/towns';
 import { NamePrompt } from './ui/namePrompt';
 import { Train as TrainClass, resetTrainIds } from './sim/trains';
 import { pieceFrame } from './world/track';
-import { cargoDef } from './sim/cargo';
+import { cargoDef, cargoName } from './sim/cargo';
+import { goalView, offersSale, type GoalState, type GoalWords } from './ui/goalLine';
+import { goalKeys } from './ui/guideContent';
+import { ageName, eraView } from './ui/ageTooltip';
 import { fmtMoney } from './ui/dom';
 import { Crafting } from './gacha/crafting';
 import { StoreRegistry, RESOURCE_IDS } from './sim/stores';
@@ -509,6 +514,11 @@ export class Game implements UiHost {
   readonly trade = new TradeDesk();
   private namePrompt = new NamePrompt();
   private paused = false;
+  /** a new game waits stopped for the player; their first train sends it out and starts the clock */
+  private resumeOnFirstTrain = false;
+  /** goods reached a store since the game began: the goal line's sell step, and the one-time sale prompt */
+  private deliveredGoods = false;
+  private salePrompted = false;
   private menuPausedSpeed = 0;
   /**
    * Set by the boot while the title screen it opened is up (`main.ts`): leaving that title for the
@@ -641,6 +651,7 @@ export class Game implements UiHost {
   /** Starting economy for a brand-new game, from the rules (or a level's start block). */
   startFresh(start?: LevelData['start']) {
     this.commands.history.clear();
+    this.resumeOnFirstTrain = true;
     // a new game begins at noon in the player's current season
     setSeasonOffset(seasonFromDate());
     this.clock.time = daySeconds() * 0.5;
@@ -1431,6 +1442,7 @@ export class Game implements UiHost {
     // landmarks are credited first; contracts see only what they leave
     this.fleet.landmarkWants = (s, c) => this.landmarks.wants(s, c);
     this.fleet.landmarkCredit = (e) => this.landmarks.credit(e);
+    this.fleet.onStored = (e) => this.noteDelivery(e);
     this.fleet.onDelivery = (e) => this.contracts.onDelivery(e);
     this.contractJobs = new ContractDispatcher(
       this.fleet,
@@ -2805,6 +2817,102 @@ export class Game implements UiHost {
       m.zIndex = depthKeyFor(p.x, p.y, 46);
     }
   }
+  /**
+   * A new game starts stopped, so the player can build in peace; the first train they send out
+   * starts the clock at 1x, with a note saying so. A player who started it already is not told.
+   */
+  private startClockOnFirstTrain() {
+    if (!this.resumeOnFirstTrain || this.fleet.trains.length === 0) return;
+    this.resumeOnFirstTrain = false;
+    if (this.clock.speedIndex !== 0 || this.paused || this.mode !== 'play') return;
+    this.clock.setSpeed(1);
+    this.toasts.push(STR.hud.runningNote(STR.guide.keyNames.Space ?? 'Space'), 'info');
+  }
+
+  /**
+   * Goods came to a store. The first time, if nothing was sold yet, a toast offers the Market on
+   * that good: delivered goods earn nothing until sold, and nothing else says so at that moment.
+   */
+  private noteDelivery(e: DeliveryEvent) {
+    if (!e.station.isStore || e.amount <= 0) return;
+    this.deliveredGoods = true;
+    const price = cargoDef(e.cargo).price;
+    if (
+      !offersSale({
+        prompted: this.salePrompted,
+        earned: this.economy.earned,
+        playing: this.mode === 'play',
+        price,
+      })
+    )
+      return;
+    this.salePrompted = true;
+    const name = cargoName(e.cargo).toLowerCase();
+    this.toasts.push(STR.market.firstDelivery(name), 'good', [], {
+      label: STR.market.sellThat(name),
+      run: () => {
+        this.ui.marketScreen.pick(e.cargo);
+        this.screens.open(this.ui.marketScreen);
+      },
+    });
+  }
+
+  /** What the goal line's steps read of the game (`goalLine.ts`). */
+  private goalState(): GoalState {
+    const b = this.builder;
+    const gates = new Set<number>();
+    for (const d of b.depots())
+      for (const g of stationGates(d.def.id, d.x, d.y, d.rot)) gates.add(g.y * this.map.w + g.x);
+    let trackLaid = false;
+    for (const k of this.track.pieces.keys())
+      if (!gates.has(k)) {
+        trackLaid = true;
+        break;
+      }
+    return {
+      trackLaid,
+      harvester: b.stations.some(
+        (s) => !s.def.depot && s.def.produces.length > 0 && b.platformTiles(s).length > 0,
+      ),
+      trainSent: this.fleet.trains.length > 0,
+      delivered: this.deliveredGoods,
+      earned: this.economy.earned,
+      contractPossible: this.contracts.canGenerate(),
+      offers: this.contracts.offers.length,
+      contractTaken:
+        this.contracts.active.length > 0 ||
+        this.contracts.stats.completed > 0 ||
+        this.contracts.stats.failed > 0,
+    };
+  }
+
+  /** The goal line, from what the game holds now; the handover is the advisor's first tip, else the next age. */
+  private updateGoalLine(tips: Tip[]) {
+    const line = this.ui.goalLine;
+    if (this.mode !== 'play' || !line.visible) {
+      line.root.style.display = 'none';
+      return;
+    }
+    const state = this.goalState();
+    const first = this.builder.stations.find((s) => !s.def.depot && s.def.produces.length > 0);
+    const cargo = first?.def.produces[0]?.cargo ?? 'wheat';
+    const words: GoalWords = {
+      ...goalKeys(),
+      harvesterName: stationDef('farm').name,
+      townName: stationDef('town').name,
+      cargoName: cargoName(cargo).toLowerCase(),
+      marketName: STR.topbar.market,
+      contractsName: STR.topbar.contracts,
+      dispatchLabel: STR.depot.dispatch,
+    };
+    const ages = ageStatus(this.economy.tier, this.ageSnapshot());
+    const era = eraView(ages, this.economy.tier);
+    const next = ages[this.economy.tier + 1];
+    const nextAge =
+      era.percent !== undefined && next ? { name: ageName(next.id), percent: era.percent } : null;
+    line.update(goalView(state, words, { tip: tips[0]?.text ?? null, nextAge }), performance.now());
+  }
+
   /** Plain-language tips for the advisor, worst first. */
   private computeTips(): Tip[] {
     const tips: Tip[] = [];
@@ -2837,10 +2945,9 @@ export class Game implements UiHost {
           break;
         }
     }
-    if (b.stations.length === 0) tips.push({ key: 'nostations', kind: 'info', text: T.noStations });
-    else if (b.stations.length === 1)
-      tips.push({ key: 'onestation', kind: 'info', text: T.oneStation });
-    else if (!this.fleet.trains.length)
+    // the depot is a station too: a first line needs one station beside it, and the goal line says
+    // how to build it, so the advisor only speaks once there is a station and no train
+    if (b.stations.some((s) => !s.def.depot) && !this.fleet.trains.length)
       tips.push({ key: 'notrain', kind: 'info', text: T.noTrain });
     const idle = this.inventory.free('loco').length;
     if (idle > 0 && this.fleet.trains.length > 0 && b.stations.length >= 2)
@@ -3254,6 +3361,8 @@ export class Game implements UiHost {
     // the hovered tile's outline takes the colour the harvest layer gives it (#335)
     this.cursor.tint = this.world.harvest.outline;
     this.updateRtsTooltip();
+    this.hud.menuHeld = this.paused;
+    this.startClockOnFirstTrain();
     this.hud.update(this.economy);
     // the selected store, with the grid's power beside it; none but the grid in an empty world
     const shown = this.stores.selected ?? this.stores.grid;
@@ -3293,7 +3402,9 @@ export class Game implements UiHost {
       this.alerts.update(this.notices.list);
       this.situationWindow.updateChips();
       this.eventDesk.pump();
-      this.advisor.update(this.computeTips(), this.notices.list);
+      const tips = this.computeTips();
+      this.advisor.update(tips, this.notices.list);
+      this.updateGoalLine(tips);
       this.syncNoticeMarkers();
       this.syncContractMarker();
     }

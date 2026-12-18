@@ -64,6 +64,13 @@ export class Hud {
   private locked = false;
   private fps = el('span', { class: 'value dim' });
   private nowPlaying: NowPlaying;
+  /**
+   * "Paused · press Space", by the clock, whenever the clock stands still: the highlighted play glyph
+   * alone reads as "already playing". `createPlayUi` puts it in the UI root.
+   */
+  readonly pausedPill = el('div', { id: 'paused-pill', class: 'panel' });
+  /** A menu or the title holds the clock and says so itself: the pill stays out of its way. */
+  menuHeld = false;
   private weather = el('span', { class: 'value' });
   /** the spacing the bar has now, the labels it has folded (`fit`), a fit waiting for the next frame */
   private compact: CompactLevel = 0;
@@ -91,6 +98,9 @@ export class Hud {
       this.speedBtns[i] = b;
       time.append(b);
     }
+    this.pausedPill.textContent = STR.hud.pausedPill(STR.guide.keyNames.Space ?? 'Space');
+    this.pausedPill.title = STR.hud.pausedPillTip;
+    this.pausedPill.style.display = 'none';
     this.menuBar = new MenuBar((doc) => tipBuild(atlas, doc));
     this.nowPlaying = new NowPlaying(music, (text) => tipBuild(atlas, () => [title(text())]));
     // the whole widget is the term: resting on it opens the ages tooltip
@@ -276,5 +286,7 @@ export class Hud {
     if (pb.textContent !== glyph) pb.textContent = glyph;
     pb.classList.toggle('paused', paused);
     pb.title = paused ? STR.hud.resume : STR.hud.pause;
+    const pill = paused && !this.locked && !this.menuHeld ? '' : 'none';
+    if (this.pausedPill.style.display !== pill) this.pausedPill.style.display = pill;
   }
 }

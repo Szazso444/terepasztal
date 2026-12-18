@@ -87,6 +87,11 @@ const EN = {
     speedKey: (label: string, key: string) => `${label} speed (${key})`,
     pause: 'Pause (Space)',
     resume: 'Resume (Space)',
+    /** by the clock whenever it is stopped: the pill says so in words, as the glyph alone does not */
+    pausedPill: (key: string) => `Paused · press ${key}`,
+    pausedPillTip: 'Time stands still. Build in peace; press Space or the play button to start it.',
+    /** the note when the first dispatch of a new game starts the clock */
+    runningNote: (key: string) => `Time is running now. Pause it with ${key}.`,
     /** the weather words of the top bar, by `WeatherKind` */
     sky: { clear: 'Clear', rain: 'Rain', fog: 'Fog' } as Record<string, string>,
     weatherToggle: 'Weather',
@@ -407,6 +412,9 @@ const EN = {
   },
   hints: {
     camera: 'WASD / arrows / middle-drag: pan   wheel: zoom   M: overview   `: debug',
+    /** the line under it: the three keys a first game needs, as the player has bound them */
+    firstKeys: (depot: string, market: string, pause: string) =>
+      `${depot}: depot   ${market}: market   ${pause}: pause`,
   },
   debug: {
     title: 'Debug',
@@ -1240,6 +1248,8 @@ const EN = {
   },
   alerts: {
     title: 'Notifications',
+    /** the top bar's button, which opens the settings of every alert, not the alerts themselves */
+    menu: 'Alert settings',
     open: 'Open',
     matrix: 'Alerts and notices',
     defaults: 'Defaults',
@@ -1288,6 +1298,47 @@ const EN = {
       toast: 'Toast',
     },
   },
+  /** The goal line under the top bar: the next step of a new game, one line (src/ui/goalLine.ts) */
+  goal: {
+    hide: 'Hide this line. View > Goal line brings it back.',
+    menu: 'Goal line',
+    menuHint: 'The next step of the game, as one line under the top bar',
+    /** the pips: what each step is, as a tooltip */
+    pips: {
+      track: 'Lay track',
+      station: 'Place a station',
+      train: 'Dispatch a train',
+      sell: 'Sell goods',
+      town: 'Build a town station',
+      contract: 'Accept a contract',
+    } as Record<string, string>,
+    /** shown a moment when a step completes */
+    didStep: {
+      track: 'Track laid',
+      station: 'Station placed',
+      train: 'Train dispatched',
+      sell: 'First sale made',
+      town: 'Town station ready',
+      contract: 'Contract accepted',
+    } as Record<string, string>,
+    track: (key: string, cat: string) =>
+      `Lay track out of the depot: press ${key} (${cat}), then drag from the depot's gate.`,
+    station: (key: string, cat: string, name: string) =>
+      `Place a ${name} beside the track: press ${key} (${cat}), pick it and click next to the track.`,
+    train: (key: string, cargo: string, dispatch: string) =>
+      `Press ${key} for the Depot: pick an engine and wagons that carry ${cargo}, then ${dispatch}.`,
+    sellWait: (key: string, market: string) =>
+      `Your train is on its way. What it brings goes into the depot store: open the ${market} (${key}) and sell it.`,
+    sellNow: (key: string, market: string) =>
+      `Goods arrived. Open the ${market} (${key}) and sell them: that is your first income.`,
+    town: (key: string, cat: string, name: string) =>
+      `Contracts pay more than the market. Place a ${name} beside your track (${cat}, key ${key}) so goods have somewhere to go.`,
+    contractWait: 'A contract offer is on its way. It comes within a day.',
+    contractOffer: (key: string, contracts: string) =>
+      `A contract is waiting: press ${key} (${contracts}) and accept it.`,
+    nextAge: (age: string, pct: number) =>
+      `Next: the ${age}, ${pct}% there. Rest on the age in the top bar to see its goals.`,
+  },
   advisor: {
     button: 'Advisor',
     title: 'Advisor',
@@ -1296,10 +1347,6 @@ const EN = {
     silencedHint: 'The advisor is silenced. Unsilence it to see tips again.',
     allGood: 'Nothing to advise right now. Keep the trains rolling.',
     tips: {
-      noStations:
-        'Build a producing station (farm, lumber yard, quarry or pump) and a second station, joined by track.',
-      oneStation:
-        'Build a second station and connect the two with track so a train has somewhere to go.',
       noPlatform: (n: string) =>
         `${n} has no track next to it. Lay a straight piece touching the station.`,
       noTrain:
@@ -1518,6 +1565,17 @@ const EN = {
     refuelShort: 'Not enough fuel and water to fill this group; no resources spent',
   },
   depot: {
+    /** a wagon row, against what the route's first stop makes */
+    carries: (cargo: string, station: string) => `Carries ${cargo}, which ${station} makes`,
+    cannotCarry: (cargo: string) => `Cannot carry ${cargo}`,
+    /** the question at Dispatch when no wagon takes what the route's stops make */
+    emptyTitle: 'This train would run empty',
+    emptyText: (cargo: string, station: string) =>
+      `None of its wagons can carry ${cargo}, which ${station} makes.`,
+    emptyNoWagons: (cargo: string, station: string) =>
+      `It has no wagons, and ${station} makes ${cargo}.`,
+    emptyYes: 'Dispatch anyway',
+    emptyNo: 'Change the wagons',
     title: 'Depot',
     trains: 'Trains in service',
     consist: 'Consist',
@@ -2284,6 +2342,7 @@ const EN = {
     easy: {
       name: 'Easy',
       tagline: 'One shared stock',
+      gist: 'Relaxed: build whatever you like, money is not the worry.',
       lines: [
         'Everything you produce goes straight into the shared stock.',
         'There are no warehouses.',
@@ -2295,6 +2354,7 @@ const EN = {
     normal: {
       name: 'Normal',
       tagline: 'Haul it to the depot',
+      gist: 'The standard game: your trains carry goods to where they are needed.',
       lines: [
         'Goods wait in warehouses and town stores until a train takes them to a depot.',
         'Goods in a depot can be spent anywhere.',
@@ -2306,6 +2366,7 @@ const EN = {
     hard: {
       name: 'Hard',
       tagline: 'Every store on its own',
+      gist: 'For experienced players: you plan every supply line yourself.',
       lines: [
         'There is no shared stock. Each store keeps its own goods.',
         'Building sites get their material from a store within 24 tiles.',
@@ -2591,6 +2652,10 @@ const EN = {
   },
   train: {
     title: 'Train',
+    /** under a train's status: why it never loads, and how a loading train is doing */
+    noWagonFor: (cargo: string) => `No wagon for ${cargo}`,
+    loadingFill: (have: number, cap: number, cargo: string) => `Loading ${have}/${cap} ${cargo}`,
+    leavesIn: (time: string) => `leaves in about ${time}`,
     consist: 'Consist and tanks',
     tripStats: 'Loop statistics',
     gone: 'This train is no longer in service.',
@@ -2694,6 +2759,10 @@ const EN = {
   },
   market: {
     title: 'Market',
+    /** the toast at the first delivery of a good: it earns nothing until it is sold */
+    firstDelivery: (good: string) =>
+      `The first ${good} reached the depot store. Goods earn money only once sold.`,
+    sellThat: (good: string) => `Sell ${good}`,
     resource: 'Resource',
     have: 'In store',
     buyPrice: 'Buy',

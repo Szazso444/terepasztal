@@ -107,6 +107,7 @@ export class DifficultyScreen implements Screen {
       { type: 'button', class: `diff-card ${mode}`, 'data-mode': mode },
       plate,
       el('div', { class: 'diff-name' }, el('h2', { text: t.name }), el('p', { text: t.tagline })),
+      el('p', { class: 'diff-gist', text: t.gist }),
       el('ul', {}, ...t.lines.map((l) => el('li', { text: l }))),
       el(
         'dl',
