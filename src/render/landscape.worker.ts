@@ -582,7 +582,7 @@ function faceShade(x: number, y: number) {
   // a stronger light (faceLight) also reaches further down into shade and a little further up
   const k = relief.style.faceLight ?? 1;
   let shade = Math.max(
-    k > 1 ? 0.44 : 0.68,
+    k > 1 ? 0.62 : 0.74,
     Math.min(k > 1 ? 1.27 : 1.24, 1 + (gradient[0] * 0.016 - gradient[1] * 0.019) * k),
   );
   if (relief.style.rims) {
@@ -596,7 +596,7 @@ function faceShade(x: number, y: number) {
           reliefHeight(map, relief, x, y - d) -
           4 * h) /
         (d * d);
-    shade *= Math.max(0.8, Math.min(1.16, 1 - curve * 0.0004));
+    shade *= Math.max(0.88, Math.min(1.12, 1 - curve * 0.0003));
   }
   return shade;
 }
@@ -690,9 +690,11 @@ function previewLooks(
     }
   }
   if (style.shadows) {
-    const d = 0.4,
-      over = (reliefHeight(map, relief, x - d, y) - z - d * style.step * 0.9) / style.step;
-    factor *= 1 - 0.24 * unit(over / 0.6);
+    // three reaches averaged, so a terrace's edge gives a soft penumbra, not a hard black band
+    let cast = 0;
+    for (const d of [0.3, 0.55, 0.85])
+      cast += unit((reliefHeight(map, relief, x - d, y) - z - d * style.step * 0.9) / style.step / 0.6);
+    factor *= 1 - 0.17 * (cast / 3);
   }
   return factor;
 }
