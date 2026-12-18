@@ -318,7 +318,9 @@ describe('the shadow a building casts', () => {
           return right - last;
         };
       // the two scales differ by the texel quantisation of the picture, a share of how far it reaches
-      expect(Math.abs(reach(1) - reach(2))).toBeLessThanOrEqual(Math.max(1.5, 0.12 * SHADOW_REACH * 22));
+      expect(Math.abs(reach(1) - reach(2))).toBeLessThanOrEqual(
+        Math.max(1.5, 0.12 * SHADOW_REACH * 22),
+      );
     });
   }, 30_000);
 });

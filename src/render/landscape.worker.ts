@@ -693,7 +693,9 @@ function previewLooks(
     // three reaches averaged, so a terrace's edge gives a soft penumbra, not a hard black band
     let cast = 0;
     for (const d of [0.3, 0.55, 0.85])
-      cast += unit((reliefHeight(map, relief, x - d, y) - z - d * style.step * 0.9) / style.step / 0.6);
+      cast += unit(
+        (reliefHeight(map, relief, x - d, y) - z - d * style.step * 0.9) / style.step / 0.6,
+      );
     factor *= 1 - 0.17 * (cast / 3);
   }
   return factor;
