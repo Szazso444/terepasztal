@@ -25,6 +25,7 @@ import {
   SHADE_ALPHA,
   SHADE_BAND,
   SHADOW_ALPHA,
+  HEIGHT_REACH,
   SHADOW_REACH,
   SHADOW_RGB,
   SOLID,
@@ -302,7 +303,7 @@ describe('the shadow a building casts', () => {
 
   // slow because each seeded building casts its shadow at several scales: 0.35 s alone, so a limit
   // of 30 s
-  it('reaches as far past the feet at any scale the building is drawn at', () => {
+  it('reaches no further than the longest height shadow, and a larger drawing casts no shorter one', () => {
     forAll(building, (b) => {
       const p = pictureOf(b),
         foot = footContour(p),
@@ -316,11 +317,12 @@ describe('the shadow a building casts', () => {
               if (l.data[(j * l.width + i) * 4 + 3] > 8)
                 right = Math.max(right, l.x + (i + 0.5) / l.resolution);
           return right - last;
-        };
-      // the two scales differ by the texel quantisation of the picture, a share of how far it reaches
-      expect(Math.abs(reach(1) - reach(2))).toBeLessThanOrEqual(
-        Math.max(1.5, 0.12 * SHADOW_REACH * 22),
-      );
+        },
+        longest = (LIGHT.x - LIGHT.y) * HALF_W * HEIGHT_REACH;
+      // the shadow is thrown by the picture's height, so it grows with the scale up to its cap
+      expect(reach(1)).toBeLessThanOrEqual(longest + 3);
+      expect(reach(2)).toBeLessThanOrEqual(longest + 3);
+      expect(reach(2)).toBeGreaterThanOrEqual(reach(1) - 2);
     });
   }, 30_000);
 });
