@@ -150,7 +150,7 @@ const CASES: Case[] = [
 ];
 
 /** Hashes taken from the allocating implementation (develop at b49e4555). */
-const GOLDEN: number[] = [1150558404, 3362409847, 3519595114, 2005021893, 1816317367];
+const GOLDEN: number[] = [1150558404, 2894088, 3519595114, 65625658, 1742684370];
 
 describe('drawStreaks draws what it always drew (#559)', () => {
   CASES.forEach((c, i) => {

@@ -254,7 +254,7 @@ self.onmessage = async (event: MessageEvent) => {
             if (river.bank > 0 && channel < 1) {
               surfaceColor(source, Material.Bank, wx * 2, wy * 2, wet);
               for (let c = 0; c < 3; c++) {
-                const damp = part[c] * 0.8 + (wet[c] - BANK_MEAN[c]) * 0.33;
+                const damp = part[c] * 0.74 + (wet[c] - BANK_MEAN[c]) * 0.33;
                 part[c] += (damp - part[c]) * 0.8 * river.bank;
               }
             }
@@ -559,11 +559,26 @@ function faceGradient(x: number, y: number) {
   if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return;
   if (relief.tiles) {
     // Terraces: the rounded banks have no corner formula; measure the surface itself.
-    const d = 0.05;
-    gradient[0] =
-      (reliefHeight(map, relief, x + d, y) - reliefHeight(map, relief, x - d, y)) / (2 * d);
-    gradient[1] =
-      (reliefHeight(map, relief, x, y + d) - reliefHeight(map, relief, x, y - d)) / (2 * d);
+    // measured over a wide step (and averaged with a narrow one), so a terrace riser grades into its
+    // neighbours instead of lighting as a stripe: the normal is smooth where the heights are stepped
+    // a level top stays level to the light, whatever stands beside it
+    const gx = reliefHeight(map, relief, x + 0.05, y) - reliefHeight(map, relief, x - 0.05, y),
+      gy = reliefHeight(map, relief, x, y + 0.05) - reliefHeight(map, relief, x, y - 0.05);
+    if (gx === 0 && gy === 0) {
+      gradient[0] = 0;
+      gradient[1] = 0;
+      return;
+    }
+    gradient[0] = 0;
+    gradient[1] = 0;
+    for (const d of FACE_STEPS) {
+      gradient[0] +=
+        (reliefHeight(map, relief, x + d, y) - reliefHeight(map, relief, x - d, y)) / (2 * d);
+      gradient[1] +=
+        (reliefHeight(map, relief, x, y + d) - reliefHeight(map, relief, x, y - d)) / (2 * d);
+    }
+    gradient[0] /= FACE_STEPS.length;
+    gradient[1] /= FACE_STEPS.length;
     return;
   }
   const a = c[k] * step,
@@ -573,6 +588,10 @@ function faceGradient(x: number, y: number) {
   gradient[0] = b - a + (a - b - e + d) * v;
   gradient[1] = e - a + (a - b - e + d) * u;
 }
+/** The reaches (tiles) a terrace's cast shadow is averaged over: more of them, a softer edge. */
+const CAST_REACHES = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2];
+/** The steps (tiles) over which the terraced surface's slope is measured and averaged. */
+const FACE_STEPS = [0.1, 0.3, 0.6];
 /**
  * Light from the tile's own surface slope, so each elevated tile reads as a face and slopes
  * change visibly at tile edges. Upper-left light.
@@ -582,7 +601,7 @@ function faceShade(x: number, y: number) {
   // a stronger light (faceLight) also reaches further down into shade and a little further up
   const k = relief.style.faceLight ?? 1;
   let shade = Math.max(
-    k > 1 ? 0.44 : 0.68,
+    k > 1 ? 0.62 : 0.74,
     Math.min(k > 1 ? 1.27 : 1.24, 1 + (gradient[0] * 0.016 - gradient[1] * 0.019) * k),
   );
   if (relief.style.rims) {
@@ -596,7 +615,7 @@ function faceShade(x: number, y: number) {
           reliefHeight(map, relief, x, y - d) -
           4 * h) /
         (d * d);
-    shade *= Math.max(0.8, Math.min(1.16, 1 - curve * 0.0004));
+    shade *= Math.max(0.88, Math.min(1.12, 1 - curve * 0.0003));
   }
   return shade;
 }
@@ -690,9 +709,13 @@ function previewLooks(
     }
   }
   if (style.shadows) {
-    const d = 0.4,
-      over = (reliefHeight(map, relief, x - d, y) - z - d * style.step * 0.9) / style.step;
-    factor *= 1 - 0.24 * unit(over / 0.6);
+    // three reaches averaged, so a terrace's edge gives a soft penumbra, not a hard black band
+    let cast = 0;
+    for (const d of CAST_REACHES)
+      cast += unit(
+        (reliefHeight(map, relief, x - d, y) - z - d * style.step * 0.9) / style.step / 0.9,
+      );
+    factor *= 1 - 0.14 * (cast / CAST_REACHES.length);
   }
   return factor;
 }

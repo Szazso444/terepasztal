@@ -1731,6 +1731,7 @@ export class Game implements UiHost {
     if (this.world) this.applySeason();
     if (this.world) {
       this.world.buildingLife.enabled = this.settings.buildingLife;
+      this.world.ambient.enabled = this.settings.buildingLife;
       this.world.movingWater = this.settings.movingWater;
     }
     if (this.ui) this.hud.setToggles(this.settings.weather, this.settings.dayNight);
@@ -3301,6 +3302,7 @@ export class Game implements UiHost {
     );
     this.updateCursor();
     this.trainRenderer.update(this.fleet.trains, this.clock.stepAlpha(alpha), dt);
+    this.world.treeSway.fadeAround(this.trainRenderer.positions(), dt);
     // the tube opens round the selected pod, so it is seen where it runs
     this.world.tubes.open(this.fieldSelected?.headPos ?? null);
     const night = this.settings.dayNight ? nightness(this.clock.dayFraction) : 0;
@@ -3369,7 +3371,12 @@ export class Game implements UiHost {
         : '',
     );
     this.glows.update(this.builder.stations, this.fleet.trains, night);
-    this.smoke.update(this.fleet.trains, dt * this.clock.speed, this.settings.smoke);
+    this.smoke.update(
+      this.fleet.trains,
+      dt * this.clock.speed,
+      this.settings.smoke,
+      this.weather.wind,
+    );
     this.peopleRenderer.update(this.people, dt * this.clock.speed);
     this.world.desertWind.update(
       this.clock.speed ? dt : 0,
@@ -3387,6 +3394,11 @@ export class Game implements UiHost {
       this.clock.speed ? dt : 0,
       this.weather.wind,
       this.camera.viewRect(),
+    );
+    this.world.ambient.update(
+      this.clock.speed ? dt : 0,
+      this.camera.viewRect(),
+      this.settings.dayNight ? nightness(this.clock.dayFraction) : 0,
     );
     this.world.setAtmosphereTint(this.dayNight.color);
     const fieldActive =

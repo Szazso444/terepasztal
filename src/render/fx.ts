@@ -50,7 +50,8 @@ export class DayNight {
     const n = enabled ? nightness(dayFraction) : 0;
     const d = enabled ? duskness(dayFraction) * (1 - n) : 0;
     const day = [1, 1, 1];
-    const night = [0.36, 0.42, 0.68];
+    // a floor under the dark, so grass, forest and rock keep three values at night
+    const night = [0.43, 0.5, 0.75];
     const dusk = [1.0, 0.78, 0.6];
     const c = day.map((v, i) => v * (1 - n - d) + night[i] * n + dusk[i] * d);
     const rainDim = 1 - 0.28 * rain;
@@ -97,9 +98,9 @@ export class Glows {
       }
       const p = this.surface(st.x, st.y);
       s.position.set(p.x + 10, p.y - 6);
-      s.alpha = night * 0.4;
+      s.alpha = night * 0.6;
       s.visible = night > 0.02;
-      s.scale.set(0.7 + st.level * 0.05);
+      s.scale.set(0.95 + st.level * 0.06);
     }
     for (const [id, s] of this.stationGlows)
       if (!seenS.has(id)) {
@@ -578,7 +579,13 @@ interface Puff {
   vy: number;
   life: number;
   max: number;
+  /** how dark it starts (0..1) and how far it grows over its life */
+  a0: number;
+  grow: number;
 }
+
+/** The most puffs alive at once: thirty trains stay cheap. */
+const MAX_PUFFS = 360;
 
 /** Smoke puffs from steam locomotives that are moving. */
 export class Smoke {
@@ -590,13 +597,28 @@ export class Smoke {
     /** screen offset of the rail under a tile position (negative is up); level when absent */
     private readonly railDz: (x: number, y: number) => number = () => 0,
   ) {}
-  update(trains: Train[], dt: number, enabled: boolean) {
+  /**
+   * `wind` carries the puffs downwind. A steam engine's smoke comes thicker and in faster puffs as
+   * it runs faster; a diesel leaves a thin, small, grey exhaust.
+   */
+  update(
+    trains: Train[],
+    dt: number,
+    enabled: boolean,
+    wind?: { strength: number; dir: { x: number; y: number } },
+  ) {
     const inside = insideAt.get(this.layer);
+    const wx = wind ? wind.dir.x * (4 + 22 * wind.strength) : 0,
+      wy = wind ? wind.dir.y * (2 + 10 * wind.strength) : 0;
     if (enabled)
       for (const t of trains) {
-        if (!t.hasSteam || t.state !== 'moving' || t.speed < 0.05) continue;
-        const acc = (this.acc.get(t.id) ?? 0) + dt * (0.6 + t.speed);
-        if (acc >= 0.35) {
+        const steam = t.hasSteam;
+        if (!(steam || t.hasDiesel) || t.state !== 'moving' || t.speed < 0.05) continue;
+        if (this.puffs.length >= MAX_PUFFS) break;
+        // 0..1 of a fast run: thicker and bigger puffs the faster it goes
+        const sf = Math.max(0.25, Math.min(1, t.speed / 3));
+        const acc = (this.acc.get(t.id) ?? 0) + dt * (steam ? 0.6 + t.speed : 0.35 + 0.5 * t.speed);
+        if (acc >= (steam ? 0.35 : 0.6)) {
           this.acc.set(t.id, 0);
           const pose = t.poses[0];
           const dir = pose.heading + (t.reversed ? Math.PI : 0);
@@ -618,26 +640,34 @@ export class Smoke {
           const s = new Sprite(f.texture);
           s.anchor.set(0.5);
           s.position.set(w.x, w.y - up + this.railDz(cx, cy));
-          s.alpha = 0.8;
+          const a0 = steam ? 0.45 + 0.4 * sf : 0.22 + 0.12 * sf,
+            size = steam ? 0.7 + 0.5 * sf : 0.4 + 0.15 * sf;
+          s.alpha = a0;
+          s.scale.set(size);
+          if (!steam) s.tint = 0x9a9aa2;
           this.layer.addChild(s);
           this.puffs.push({
             s,
-            vx: (Math.random() - 0.5) * 6 - 4,
-            vy: -14 - Math.random() * 6,
+            vx: (Math.random() - 0.5) * 6 - 4 + wx * 0.3,
+            vy: (steam ? -12 - 10 * sf : -9) - Math.random() * 6,
             life: 0,
-            max: 1.6 + Math.random() * 0.6,
+            max: (steam ? 1.4 + 0.6 * sf : 1.0) + Math.random() * 0.6,
+            a0,
+            grow: (steam ? 1.2 + 1.2 * sf : 0.8) * size,
           });
         } else this.acc.set(t.id, acc);
       }
     for (let i = this.puffs.length - 1; i >= 0; i--) {
       const p = this.puffs[i];
       p.life += dt;
+      // it goes with the wind, ever more as it rises and thins out
+      p.vx += (wx - p.vx) * Math.min(1, dt * 0.9);
+      p.vy += (wy - 14 - p.vy) * Math.min(1, dt * 0.25) * 0.5;
       p.s.x += p.vx * dt;
       p.s.y += p.vy * dt;
-      p.vy *= 0.98;
       const k = p.life / p.max;
-      p.s.alpha = 0.8 * (1 - k);
-      p.s.scale.set(1 + k * 1.6);
+      p.s.alpha = p.a0 * (1 - k) * (1 - k * 0.3);
+      p.s.scale.set(p.s.scale.x + (p.grow * dt) / p.max);
       if (k >= 1) {
         p.s.destroy();
         this.puffs.splice(i, 1);

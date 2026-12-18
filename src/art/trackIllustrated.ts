@@ -123,17 +123,17 @@ export const onBeam = (cls: TrackClass) => !!STYLE[cls].beam;
 const UP = 39.19;
 /** Room over a frame's tile for a beam that stands on it, in world px. */
 const BEAM_ROOM = 26;
-const RAIL_STEEL: LineStyle['railColors'] = ['#4c4940', '#827d70', '#d1c7ac'];
+const RAIL_STEEL: LineStyle['railColors'] = ['#4c4940', '#8a8576', '#f4ecd0'];
 const BRANCH: LineStyle = {
   rail: 0.16,
   sleeper: 0.235,
   step: 0.14,
-  shoulder: 0.29,
+  shoulder: 0.33,
   bed: true,
   ballast: ['#827b69', '#a99c82', '#6f695b', '#918570'],
-  tie: '#725039',
-  tieHi: '#a17c52',
-  widths: [1.25, 0.95, 0.4],
+  tie: '#65472f',
+  tieHi: '#8f6e48',
+  widths: [1.25, 0.95, 0.75],
   railColors: RAIL_STEEL,
 };
 const STYLE: Record<TrackClass, LineStyle> = {
@@ -143,8 +143,8 @@ const STYLE: Record<TrackClass, LineStyle> = {
     shoulder: 0.35,
     // pale cool granite chips: clearly lighter than Branch's warm stone, far lighter than Trunk
     ballast: ['#a9aaa7', '#d0d2ce', '#8b8d8a', '#babcb8'],
-    tie: '#cdc9bd',
-    tieHi: '#e6e2d7',
+    tie: '#b6b2a7',
+    tieHi: '#cfcbc0',
   },
   trunk: {
     ...BRANCH,
@@ -154,8 +154,8 @@ const STYLE: Record<TrackClass, LineStyle> = {
     ballast: ['#3c3b3a', '#5a5855', '#2a2a29', '#474644'],
     tie: '#8e8b83',
     tieHi: '#aeaba2',
-    widths: [1.5, 1.15, 0.48],
-    railColors: ['#35332e', '#67635a', '#c2b89e'],
+    widths: [1.5, 1.15, 0.85],
+    railColors: ['#35332e', '#6f6b61', '#ece2c4'],
   },
   // a pale concrete guideway: no ballast, close stator plates, two guide rails
   maglev: {
@@ -164,8 +164,8 @@ const STYLE: Record<TrackClass, LineStyle> = {
     ballast: ['#b8bcbd', '#c9cdce', '#a9adae', '#bfc3c4'],
     tie: '#a4aaac',
     tieHi: '#b4babc',
-    widths: [1.1, 0.85, 0.45],
-    railColors: ['#59646a', '#7c8a91', '#c3dce4'],
+    widths: [1.1, 0.85, 0.7],
+    railColors: ['#59646a', '#7c8a91', '#e4f3f8'],
     beam: MAGLEV_BEAM,
   },
   // Hyperloop has no pieces to draw yet: it takes Branch's look
@@ -177,9 +177,9 @@ const STYLE: Record<TrackClass, LineStyle> = {
     shoulder: 0.19,
     bed: false,
     ballast: BRANCH.ballast,
-    tie: '#664631',
-    tieHi: '#8f6c47',
-    widths: [0.95, 0.72, 0.32],
+    tie: '#5c3f2a',
+    tieHi: '#7f603f',
+    widths: [0.95, 0.72, 0.6],
     railColors: RAIL_STEEL,
   },
 };
