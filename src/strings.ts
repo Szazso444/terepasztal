@@ -95,8 +95,8 @@ const EN = {
     weatherToggleHintNow: (now: string) => `${now}\nToggle rain, fog and seasons`,
     dayToggle: 'Day / night',
     dayToggleHint: 'Toggle the day and night cycle',
-    ageUp: (t: number) =>
-      `The ${ageLabel(t)} begins. New works, stations and rolling stock unlocked.`,
+    /** the first sentence of the toast that tells an age was entered (`ages.arrived` says the rest) */
+    ageUp: (t: number) => `The ${ageLabel(t)} begins.`,
     /** the Age goal alert: the next age's goals are met and it waits for the player to enter it */
     ageReady: (t: number) =>
       `The ${ageLabel(t)} is ready. Enter it with the button in the top bar.`,
@@ -169,7 +169,7 @@ const EN = {
       earned: 'Earned in total',
       substations: 'Powered batteries',
       wires: 'Live electrified tiles',
-      chunks: 'Owned chunks',
+      chunks: 'Chunks bought',
     } as Record<string, string>,
     /** heads the goals that are alternatives of one another */
     anyOf: 'One of these:',
@@ -194,6 +194,38 @@ const EN = {
       bringsHead: 'What it brings',
       /** an age with nothing new of its own to list */
       nothingNew: 'No new works, stations or recipes of its own.',
+      /** an age whose only news is the building level: said plainly, with where to use it */
+      levelOnly: (n: number) =>
+        `Nothing new to build or craft. The only change: your buildings can now be upgraded to level ${n}. Open a station or works to upgrade it.`,
+    },
+    /**
+     * The toast after an age is entered (src/ui/ageUpText.ts), made from `ageNews`: the age's first
+     * sentence (`hud.ageUp`), what is new with counts, where to look, and the building level.
+     */
+    arrived: {
+      /** what is new, by kind; `n` things */
+      track: (n: number) => `${n} track ${n === 1 ? 'type' : 'types'}`,
+      stations: (n: number) => `${n} ${n === 1 ? 'station' : 'stations'}`,
+      services: (n: number) => `${n} town ${n === 1 ? 'building' : 'buildings'}`,
+      tools: (n: number) => `${n} ${n === 1 ? 'tool' : 'tools'}`,
+      works: (n: number) => `${n} works`,
+      electric: (n: number) => `${n} power ${n === 1 ? 'supply' : 'supplies'}`,
+      engines: (n: number) => `${n} engine ${n === 1 ? 'recipe' : 'recipes'}`,
+      wagons: (n: number) => `${n} wagon ${n === 1 ? 'recipe' : 'recipes'}`,
+      contracts: (n: number) => `${n} contract ${n === 1 ? 'kind' : 'kinds'}`,
+      /** the whole list: `list` is the parts joined */
+      news: (list: string) => `New: ${list}.`,
+      /** where the things are found; `places` are the `place` names that apply */
+      where: (places: string) => `Find them in ${places}.`,
+      place: {
+        build: 'the build bar',
+        craft: 'Crafting (listed under this age)',
+        contracts: 'Contracts',
+      },
+      level: (n: number) => `Buildings can now be upgraded to level ${n}.`,
+      /** an age that opens nothing but the next level */
+      levelOnly: (n: number) =>
+        `Nothing new to build or craft in it: only buildings can now be upgraded, to level ${n}.`,
     },
     /** read through `ageHint` (src/ui/ruleText.ts), which passes the hours between two checks */
     hint: (hours: number) =>

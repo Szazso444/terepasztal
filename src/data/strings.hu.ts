@@ -81,8 +81,7 @@ export const HU: Strings = {
       `${now}\nAz eső, a köd és az évszakok be- és kikapcsolása`,
     dayToggle: 'Nappal / éjszaka',
     dayToggleHint: 'A nappalok és éjszakák be- és kikapcsolása',
-    ageUp: (t: number) =>
-      `Elkezdődött: ${ageLabel(t)}. Új üzemek, állomások és járművek érhetők el.`,
+    ageUp: (t: number) => `Elkezdődött: ${ageLabel(t)}.`,
     ageReady: (t: number) => `Készen áll: ${ageLabel(t)}. A felső sáv gombjával léphetsz be.`,
   },
   nowPlaying: {
@@ -142,7 +141,7 @@ export const HU: Strings = {
       earned: 'Összes bevétel',
       substations: 'Táplált akkumulátorok',
       wires: 'Feszültség alatti villamosított csempék',
-      chunks: 'Saját chunkok',
+      chunks: 'Megvásárolt chunkok',
     },
     anyOf: 'Ezek egyike:',
     anyOfMet: 'Ezek egyike: teljesítve',
@@ -156,6 +155,29 @@ export const HU: Strings = {
       goalsHead: 'Teljesült célok',
       bringsHead: 'Mit hoz',
       nothingNew: 'Nincs saját új üzeme, állomása vagy receptje.',
+      levelOnly: (n: number) =>
+        `Nincs semmi új építeni vagy gyártani. Az egyetlen változás: az épületeid mostantól ${n}. szintig fejleszthetők. Nyiss meg egy állomást vagy üzemet a fejlesztéshez.`,
+    },
+    arrived: {
+      track: (n: number) => `${n} sínfajta`,
+      stations: (n: number) => `${n} állomás`,
+      services: (n: number) => `${n} városi épület`,
+      tools: (n: number) => `${n} eszköz`,
+      works: (n: number) => `${n} üzem`,
+      electric: (n: number) => `${n} áramellátási mód`,
+      engines: (n: number) => `${n} mozdonyrecept`,
+      wagons: (n: number) => `${n} kocsirecept`,
+      contracts: (n: number) => `${n} szerződésfajta`,
+      news: (list: string) => `Új: ${list}.`,
+      where: (places: string) => `Itt találod: ${places}.`,
+      place: {
+        build: 'az építősáv',
+        craft: 'a Gyártás (ennek a korszaknak a jegyzékében)',
+        contracts: 'a Szerződések',
+      },
+      level: (n: number) => `Az épületek mostantól ${n}. szintig fejleszthetők.`,
+      levelOnly: (n: number) =>
+        `Nincs benne semmi új építeni vagy gyártani: csak az épületek fejleszthetők mostantól ${n}. szintig.`,
     },
     hint: (hours: number) =>
       `Egy korszak akkor áll készen, ha minden hozzá tartozó cél teljesült; az „Ezek egyike” alatt egy cél is elég. A célokat ${hours === 1 ? 'óránként' : `${hours} óránként`} ellenőrzi a játék. A kész korszak nem kezdődik el magától: a dátum melletti folyamatjelző helyén gomb jelenik meg, és a korszak akkor kezdődik, ha belépsz. Ha mögötte újabb is kész, az következik. A mozdonyok és a kocsik korszak szerint rendezettek, de egyiket sem zárja korszak; a mozdonynak viszont olyan vonal kell, amely elbírja az osztályát.`,

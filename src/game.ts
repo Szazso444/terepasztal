@@ -32,6 +32,7 @@ import { gameMode, setGameMode, hasGlobalStock, supplyOfMode, type GameMode } fr
 import { ageDef, LAST_AGE, railAge, type AgeSnapshot } from './sim/ages';
 import { setIntentAndReload, testingLevel, setTestingLevel } from './intent';
 import { Editor } from './editor/editor';
+import { ageUpText } from './ui/ageUpText';
 import { EditorPanel } from './ui/editorPanel';
 import {
   deleteLevel as dropLevel,
@@ -2459,7 +2460,7 @@ export class Game implements UiHost {
   /** A new age begins: its works, stations and rolling stock unlock. */
   private onAgeUp(tier: number) {
     this.toolbar.refresh();
-    const text = STR.hud.ageUp(tier);
+    const text = ageUpText(tier);
     this.notices?.push({ key: `age:${tier}`, kind: 'info', type: 'note', text, target: null }, 120);
     sfx('tier.up');
     audio.setAge(ageDef(tier).id);

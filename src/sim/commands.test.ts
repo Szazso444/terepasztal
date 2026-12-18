@@ -583,7 +583,7 @@ describe('fitInCab', () => {
 });
 
 describe('enterNextAge', () => {
-  const DIESEL = { depots: 1, population: 0, earned: 0, substations: 0, wires: 0, chunks: 9 };
+  const DIESEL = { depots: 1, population: 0, earned: 0, substations: 0, wires: 0, chunks: 17 };
 
   it('begins the age that is ready, and nothing else does', () => {
     const w = world();

@@ -10,9 +10,11 @@
  * their `tier` fields. Stations, works and houses also gain one level per age from the age they
  * appear in (`levelCap` in src/sim/levels.ts).
  *
- * For now an age after Electric only raises the level cap of buildings: no rolling stock,
- * contract or recipe belongs to one. Code that picks amounts or payouts by the age number
- * reads it through `railAge`, which stops at Electric.
+ * What each age opens is worked out from the data (`ageNews` in src/ui/ageNews.ts), not listed here.
+ * Today Nuclear and Hyper open nothing but the next building level; Magnetic opens the maglev
+ * guideway, its depot and one engine and wagon recipe each, besides the level. The goal kinds
+ * `depots` and `wires` exist for `ages.json` but no age uses them yet. Code that picks amounts or
+ * payouts by the age number reads it through `railAge`, which stops at Electric.
  */
 import agesJson from '../data/ages.json';
 
@@ -25,7 +27,10 @@ export const GOAL_KINDS = [
   'wires',
   'chunks',
 ] as const;
-/** `chunks` counts owned chunks (`RegionState.ownedCount`), the start chunk included. */
+/**
+ * `chunks` counts owned chunks (`RegionState.ownedCount`), the start land included, so a goal of
+ * 17 is met by buying 8. The HUD shows the chunks bought beyond the start land (`AgeSnapshot.start`).
+ */
 export type GoalKind = (typeof GOAL_KINDS)[number];
 /** A live number to reach. */
 export interface AgeGoal {
@@ -42,8 +47,14 @@ export interface AgeDef {
   id: string;
   goals: AgeGoalEntry[];
 }
-/** The live numbers every goal is measured against. */
-export type AgeSnapshot = Record<GoalKind, number>;
+/**
+ * The live numbers every goal is measured against. `start` is what the game already held of a
+ * number before the player did anything (the start land): the goal is met by the raw number, as
+ * ever, but its progress is shown as what the player has made of it beyond `start`.
+ */
+export type AgeSnapshot = Record<GoalKind, number> & {
+  start?: Partial<Record<GoalKind, number>>;
+};
 export interface GoalStatus extends AgeGoal {
   current: number;
   done: boolean;
@@ -91,7 +102,14 @@ export function goalsMet(index: number, s: AgeSnapshot): boolean {
   return ageDef(index).goals.every((e) => entryMet(e, s));
 }
 function goalStatus(g: AgeGoal, s: AgeSnapshot): GoalStatus {
-  return { kind: g.kind, target: g.target, current: s[g.kind], done: reached(g, s) };
+  // progress is the player's own: what stood from the start does not count toward it
+  const base = s.start?.[g.kind] ?? 0;
+  return {
+    kind: g.kind,
+    target: Math.max(0, g.target - base),
+    current: Math.max(0, s[g.kind] - base),
+    done: reached(g, s),
+  };
 }
 /**
  * Progress of every age against the snapshot, for the HUD. The goals are flat, in the order

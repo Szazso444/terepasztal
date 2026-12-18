@@ -21,6 +21,7 @@ import {
   type AgeSnapshot,
 } from './ages';
 import { Economy } from './economy';
+import { ageSnapshot } from './step';
 import { Builder } from './build';
 import { resetStationIds } from './stations';
 import { rules, DEFAULT_RULES } from './rules';
@@ -340,7 +341,7 @@ describe('an age the player enters', () => {
     e.onAgeUp = (t) => entered.push(t);
     return { e, ready, entered };
   }
-  const DIESEL = { ...NEW_GAME, depots: 1, chunks: 9 };
+  const DIESEL = { ...NEW_GAME, depots: 1, chunks: 17 };
 
   it('does not begin by itself: the check only says it is ready, once', () => {
     const { e, ready, entered } = looked();
@@ -375,7 +376,7 @@ describe('an age the player enters', () => {
   it('refuses to enter an age that is not ready, changing nothing', () => {
     const { e, entered } = looked();
     expect(e.enterNextAge()).toBe(false);
-    e.checkAge({ ...NEW_GAME, population: 99, chunks: 8 });
+    e.checkAge({ ...NEW_GAME, population: 99, chunks: 16 });
     expect(e.enterNextAge()).toBe(false);
     expect(e.tier).toBe(0);
     expect(entered).toEqual([]);
@@ -383,7 +384,7 @@ describe('an age the player enters', () => {
 
   it('keeps the next age waiting until the one before it is entered, one at a time', () => {
     const { e, ready, entered } = looked();
-    const everything = { ...AT_ELECTRIC, substations: 1, earned: 500000, chunks: 9 };
+    const everything = { ...AT_ELECTRIC, substations: 1, earned: 500000, chunks: 17 };
     e.checkAge(everything);
     expect(ready).toEqual([1]);
     expect(e.enterNextAge()).toBe(true);
@@ -445,5 +446,60 @@ describe('an age the player enters', () => {
     expect(cards(true)).toEqual([false, true, false, false, false, false]);
     expect(cards(false)).toEqual([false, false, false, false, false, false]);
     expect(ageStatus(2, DIESEL, true).findIndex((a) => a.ready)).toBe(3);
+  });
+});
+
+describe("the progress an age shows is the player's own", () => {
+  const start = 9;
+  /** A game that started on `start` chunks and bought `bought` more, the rest as a new game has it. */
+  const game = (bought: number, over: Partial<AgeSnapshot> = {}): AgeSnapshot => ({
+    ...NEW_GAME,
+    chunks: start + bought,
+    start: { chunks: start },
+    ...over,
+  });
+
+  it('shows no progress on any goal of any age in a fresh game', () => {
+    for (const a of ageStatus(0, game(0)))
+      for (const g of a.goals) expect(g.current, `${a.id} ${g.kind}`).toBe(0);
+  });
+
+  it('measures the chunk goal in chunks bought: the target less the start land', () => {
+    const goal = (s: AgeSnapshot) => ageStatus(0, s)[1].goals.find((g) => g.kind === 'chunks')!;
+    expect(goal(game(0))).toMatchObject({ current: 0, target: 17 - start, done: false });
+    expect(goal(game(3))).toMatchObject({ current: 3, done: false });
+    expect(goal(game(17 - start))).toMatchObject({ current: 17 - start, done: true });
+  });
+
+  it('meets the goal at exactly the state it was met in before: 17 owned chunks, however they came', () => {
+    for (let owned = 1; owned <= 30; owned++) {
+      const before: AgeSnapshot = { ...NEW_GAME, population: 0, chunks: owned };
+      const shown = game(owned - start, { population: 0 });
+      expect(goalsMet(1, shown), `${owned} owned`).toBe(goalsMet(1, before));
+      expect(goalsMet(1, shown), `${owned} owned`).toBe(owned >= 17);
+      const g = ageStatus(0, shown)[1].goals.find((x) => x.kind === 'chunks')!;
+      expect(g.done, `${owned} owned`).toBe(owned >= 17);
+      // never negative, never beyond what the player did
+      expect(g.current).toBe(Math.max(0, owned - start));
+    }
+  });
+
+  it('shows an old save that owns fewer chunks than the start land as no progress', () => {
+    const g = ageStatus(0, game(-4))[1].goals.find((x) => x.kind === 'chunks')!;
+    expect(g.current).toBe(0);
+    expect(g.done).toBe(false);
+  });
+
+  it('is what the live snapshot reports for a real start land', () => {
+    const regions = new RegionState(emptyMap(4242, 96, 96, Terrain.Grass), 1);
+    const s = ageSnapshot({
+      builder: { depotsOf: () => [] },
+      houses: { residentsTotal: () => 0 },
+      economy: { earned: 0 },
+      catenary: { entries: () => [], substations: [] },
+      regions,
+    } as unknown as Parameters<typeof ageSnapshot>[0]);
+    expect(s.start?.chunks).toBe(regions.startCount);
+    for (const a of ageStatus(0, s)) for (const g of a.goals) expect(g.current).toBe(0);
   });
 });

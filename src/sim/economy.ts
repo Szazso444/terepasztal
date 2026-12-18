@@ -14,7 +14,10 @@ export class Economy {
    * (`AGE_DEFS`). Never drops. Contracts read it through `railAge`, which stops at electric.
    */
   tier = 0;
-  /** the high-speed rail quest is done: the fast track may be built */
+  /**
+   * Left over from a high-speed rail quest that is no longer in the game: nothing sets or reads it.
+   * It stays in the save so an older save round-trips unchanged.
+   */
   hsUnlocked = false;
   /**
    * The goals of the next age are met and it waits for the player (`enterNextAge`). Worked out

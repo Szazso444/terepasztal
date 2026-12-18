@@ -99,7 +99,8 @@ export class AgeScreen implements Screen {
       note(l.label.replace('{list}', l.things.map((t) => t.name).join(', '))),
     );
     const level = ageNews(index).level;
-    if (level > 1) brings.push(note(levelLine(level)));
+    // an age with nothing but the level says exactly that, and where the level is used
+    if (level > 1) brings.push(note(brings.length ? levelLine(level) : S.levelOnly(level)));
     this.root.replaceChildren(
       columns(
         [

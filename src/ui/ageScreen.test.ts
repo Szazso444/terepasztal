@@ -47,7 +47,7 @@ const DIESEL: AgeSnapshot = {
   earned: 0,
   substations: 0,
   wires: 0,
-  chunks: 9,
+  chunks: 17,
 };
 
 describe('AgeScreen', () => {
@@ -115,9 +115,16 @@ describe('AgeScreen', () => {
   });
 
   it('says how far the buildings rise, where the age raises them', () => {
+    economy.tier = 1;
+    screen.onOpen();
+    expect(body()).toContain(levelLine(ageNews(2).level));
+  });
+
+  it('says plainly that an age with nothing but the next level brings nothing else', () => {
     economy.tier = 2;
     screen.onOpen();
-    expect(body()).toContain(levelLine(ageNews(3).level));
+    expect(newsLines(ageNews(3))).toEqual([]);
+    expect(body()).toContain(STR.ages.screen.levelOnly(ageNews(3).level));
   });
 
   it('enters the age and closes on the primary action', () => {

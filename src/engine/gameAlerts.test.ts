@@ -3,6 +3,7 @@ import { Game } from '../game';
 import { defaultAlertSettings } from '../sim/alerts';
 import type { Notice } from '../sim/notices';
 import { STR } from '../strings';
+import { ageUpText } from '../ui/ageUpText';
 import type { SaveGame } from '../sim/save';
 import { FollowCamera } from '../ui/followCamera';
 
@@ -59,7 +60,7 @@ describe('the notices the game pushes', () => {
     g.call('onAgeUp', 1);
     expect(g.toasts).toEqual([]);
     expect(g.pushed).toEqual([
-      expect.objectContaining({ key: 'age:1', type: 'note', text: STR.hud.ageUp(1), target: null }),
+      expect.objectContaining({ key: 'age:1', type: 'note', text: ageUpText(1), target: null }),
     ]);
   });
 

@@ -60,6 +60,7 @@ import { ageHint, bridgeCarried, driftHint, modesHint, signalHint } from './rule
 import { tileGoods } from './tileTooltip';
 import { amounts } from './tooltipContent';
 import { fill, num, plain, res, richText, type Inline, type Parts } from './tooltipDoc';
+import { START_RING } from '../world/regions';
 
 /** A picture of something the game has, named by its id. */
 export interface GuidePicture {
@@ -952,11 +953,13 @@ function marketPage(): GuidePage {
   };
 }
 
-/** What an age asks for, as a sentence's list: "Residents 100 or Owned chunks 9". */
+/** What an age asks for, as a sentence's list: "Residents 100 or Chunks bought 8". */
 function goalParts(index: number): Parts {
+  // a new game's start land is not part of what a chunk goal asks of the player
+  const base = (k: GoalKind) => (k === 'chunks' ? (2 * START_RING + 1) ** 2 : 0);
   const goal = (g: { kind: GoalKind; target: number }): Inline[] => [
     `${STR.ages.goal[g.kind]} `,
-    num(fmtGoal(g.kind, g.target)),
+    num(fmtGoal(g.kind, Math.max(0, g.target - base(g.kind)))),
   ];
   return joined(
     AGE_DEFS[index].goals.map((e) =>
