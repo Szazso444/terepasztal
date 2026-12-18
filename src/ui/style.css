@@ -5043,10 +5043,21 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
   height: 96px;
 }
 /* a vehicle's portrait sits on a paper panel, not in a black box */
-.k-page.ec-fixed .k-card > .k-spr:has(> .ec-art) {
+.k-card > .k-spr:has(> .ec-portrait, > .ec-sprite) {
   box-sizing: border-box;
   padding: 8px;
   background: #2b3a2f;
+}
+.k-card > .k-spr > .ec-portrait,
+.k-card > .k-spr > .ec-sprite {
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+}
+/* the portraits are rendered on black: screening lets the paper through wherever it is black */
+.k-card > .k-spr > .ec-portrait {
+  mix-blend-mode: screen;
+  filter: brightness(1.45) contrast(1.1);
 }
 .k-page.ec-fixed .k-card-f {
   flex-wrap: wrap;
