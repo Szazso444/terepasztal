@@ -245,13 +245,29 @@ export class RosterScreen implements Screen {
     ]);
     if (!force && key === this.shown) return;
     this.shown = key;
+    // identical copies (same model and level, none in service or fitted) stand as one card, x3
+    const stacks = new Map<string, number>(),
+      shown: Item[] = [];
+    for (const i of items) {
+      const k = i.assigned === null && !i.inCab ? `${i.defId}|${i.level}` : null;
+      if (k === null || i.uid === this.focus) shown.push(i);
+      else if (stacks.has(k)) stacks.set(k, stacks.get(k)! + 1);
+      else {
+        stacks.set(k, 1);
+        shown.push(i);
+      }
+    }
+    const stackOf = (i: Item) =>
+      i.assigned === null && !i.inCab && i.uid !== this.focus
+        ? (stacks.get(`${i.defId}|${i.level}`) ?? 1)
+        : 1;
     this.scroll.around(() => {
       // the help stays when nothing matches: it is what explains Level up and the fitting
       this.cards.replaceChildren(
         note(STR.roster.help),
         items.length
           ? cardGrid(
-              items.map((i) => this.card(i)),
+              shown.map((i) => this.card(i, stackOf(i))),
               250,
             )
           : emptyState({ text: STR.roster.empty, icon: 'list' }),
@@ -259,7 +275,7 @@ export class RosterScreen implements Screen {
     });
   }
 
-  private card(it: Item): HTMLElement {
+  private card(it: Item, stack = 1): HTMLElement {
     const d = itemDef(it.defId);
     const c = copyCard(this.fleet, it);
     const art = vehicleArt(this.atlas, it.defId, 2);
@@ -279,7 +295,7 @@ export class RosterScreen implements Screen {
     ];
     return card({
       rarity: rarityClass(d.rarity),
-      title: c.name,
+      title: stack > 1 ? `${c.name} ${STR.roster.stack(stack)}` : c.name,
       badge: c.level,
       sprite: art,
       on: it.uid === this.focus,

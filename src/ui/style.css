@@ -5042,6 +5042,12 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
 .k-page.ec-fixed .k-card > .k-spr {
   height: 96px;
 }
+/* a vehicle's portrait sits on a paper panel, not in a black box */
+.k-page.ec-fixed .k-card > .k-spr:has(> .ec-art) {
+  box-sizing: border-box;
+  padding: 8px;
+  background: #2b3a2f;
+}
 .k-page.ec-fixed .k-card-f {
   flex-wrap: wrap;
 }

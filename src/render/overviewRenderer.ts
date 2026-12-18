@@ -30,7 +30,7 @@ export interface LabelBox {
  * left to right, drops below the first box it hits, up to 8 times. Returns the top y of each box,
  * in the order given.
  */
-export function settleLabels(fixed: LabelBox[], boxes: LabelBox[]): number[] {
+export function settleLabels(fixed: LabelBox[], boxes: LabelBox[], gap = 0): number[] {
   const order = boxes
     .map((_, i) => i)
     .sort((i, j) => boxes[i].y - boxes[j].y || boxes[i].x - boxes[j].x);
@@ -44,13 +44,16 @@ export function settleLabels(fixed: LabelBox[], boxes: LabelBox[]): number[] {
         (p) => Math.abs(p.x - x) * 2 < p.w + w && y < p.y + p.h && y + h > p.y,
       );
       if (!hit) break;
-      y = hit.y + hit.h;
+      y = hit.y + hit.h + gap;
     }
     placed.push({ x, y, w, h });
     out[i] = y;
   }
   return out;
 }
+
+/** The space left between labels pushed apart, in the layer's local pixels. */
+const LABEL_GAP = 6;
 
 /** Overview unit: pixels per tile in the layer's local space. */
 export const OV_UNIT = 8;
@@ -238,7 +241,7 @@ export class OverviewRenderer {
         );
         ctx.fillRect(x, y, 1, 1);
       }
-    return new Texture({ source: new ImageSource({ resource: c, scaleMode: 'nearest' }) });
+    return new Texture({ source: new ImageSource({ resource: c, scaleMode: 'linear' }) });
   }
 
   /** Re-render the flat terrain texture after the map changed under us. */
@@ -274,7 +277,7 @@ export class OverviewRenderer {
             fontWeight: 'bold',
             fill: 0xd9d2bd,
             align: 'center',
-            stroke: { color: 0x0a0a0c, width: 3 },
+            stroke: { color: 0x0a0e12, width: 4, join: 'round' },
           },
         });
         t.anchor.set(0.5);
@@ -336,7 +339,7 @@ export class OverviewRenderer {
             fontFamily: BODY_FONT,
             fontSize: 11,
             fill: hex(PAL.white),
-            stroke: { color: 0x000000, width: 3 },
+            stroke: { color: 0x0a0e12, width: 4, join: 'round' },
           },
         });
         label.label = 'label';
@@ -551,7 +554,7 @@ export class OverviewRenderer {
             fontFamily: BODY_FONT,
             fontSize: 10,
             fill: 0xd8cfb8,
-            stroke: { color: 0x000000, width: 3 },
+            stroke: { color: 0x0a0e12, width: 4, join: 'round' },
           },
         });
         label.anchor.set(0.5, 0);
@@ -698,6 +701,7 @@ export class OverviewRenderer {
     const ys = settleLabels(
       fixed,
       entries.map((e) => ({ x: e.baseX, y: e.baseY, w: e.t.width + 4, h: e.t.height + 1 })),
+      LABEL_GAP,
     );
     entries.forEach((e, i) => (e.t.y = ys[i] - e.parentY));
   }
