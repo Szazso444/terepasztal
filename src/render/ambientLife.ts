@@ -17,7 +17,7 @@ export const MAX_BIRDS = 14;
 export const MAX_ANIMALS = 40;
 const MAX_FIGURES = 12;
 /** A bird's orbit is picked in cells of this many world px; a cell over forest may hold a flock. */
-const CELL = 640;
+const CELL = 320;
 const BIRD_Z = 1e7;
 const WING_HZ = 6;
 
@@ -200,7 +200,7 @@ export class AmbientLife {
         y1 = Math.floor((view.y + view.h) / CELL) + 1;
       for (let cy = y0; cy <= y1 && n < MAX_BIRDS; cy++)
         for (let cx = x0; cx <= x1 && n < MAX_BIRDS; cx++) {
-          if (lot(cx, cy, this.map.seed % 997) > 0.5) continue;
+          if (lot(cx, cy, this.map.seed % 997) > 0.6) continue;
           const wx = (cx + 0.5) * CELL,
             wy = (cy + 0.5) * CELL,
             tile = worldToTileInt(wx, wy);
@@ -218,7 +218,7 @@ export class AmbientLife {
               a = this.t * w + lot(cx, cy, 7 + b) * 6.28,
               r = 70 + 70 * lot(cx, cy, 9 + b);
             s.position.set(wx + Math.cos(a) * r, wy - 120 + Math.sin(a) * r * 0.45);
-            s.scale.x = Math.sin(a) > 0 ? -1 : 1;
+            s.scale.x = Math.sin(a) > 0 ? -1.6 : 1.6;
             s.texture = this.atlas.get(
               `fx/bird_${[0, 1, 2, 1][Math.floor(this.t * WING_HZ + b) % 4]}`,
             ).texture;
@@ -238,6 +238,7 @@ export class AmbientLife {
       s.anchor.set(f.anchorX, f.anchorY);
       s.eventMode = 'none';
       s.zIndex = BIRD_Z;
+      s.scale.set(1.6);
       this.layer.addChild(s);
       this.birds[i] = s;
     }

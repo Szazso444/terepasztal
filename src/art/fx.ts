@@ -40,8 +40,8 @@ function smoke(r: number, seed: number): PixelBuf {
 /** A bird in flight, 9 px across: dark body, wings up (0), level (1) or down (2). */
 function bird(wing: 0 | 1 | 2): PixelBuf {
   const b = new PixelBuf(9, 6);
-  const ink: RGB = [30, 32, 38];
-  const lit: RGB = [78, 82, 92];
+  const ink: RGB = [238, 234, 222];
+  const lit: RGB = [150, 158, 172];
   b.set(4, 3, ink);
   b.set(4, 4, ink);
   b.set(3, 3, lit);
