@@ -31,8 +31,10 @@ const A3 = fromD5(-17);
 const F3 = fromD5(-21);
 
 /** A horn: what the locomotive sounds like, and how long (a departure's toot, an arrival's call). */
-function horn(s: Synth, t: number, v: number, o: SfxOpts) {
+function horn(s: Synth, t: number, vIn: number, o: SfxOpts) {
   const kind = o.variant ?? 'steam';
+  // each voice is trimmed to the same loudness: a saw chime is far hotter than a soft chirp
+  const v = vIn * { steam: 0.17, diesel: 0.25, electric: 0.23, magnetic: 0.75 }[kind];
   const long = o.mode === 'arrive';
   if (kind === 'steam') {
     // a chime whistle: three tuned tubes (D F A, a minor chord), each a saw and a square through a
@@ -221,9 +223,10 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
     });
     s.tone(j(62, 0.04), 'sine', t + 0.3, 0.09, v * 0.7, { decay: 0.05 });
     // and the steam let go
+    // (through a lowpass too: the hiss is air, not glass)
     if (steam)
-      s.noise(t + 0.25, 0.9, v * 0.32, { highpass: 4000, pink: false, attack: 0.04, q: 0.5 });
-    else s.noise(t + 0.3, 0.35, v * 0.12, { highpass: 3500, attack: 0.03 });
+      s.noise(t + 0.25, 0.9, v * 0.2, { highpass: 2200, lowpass: 6000, attack: 0.05, q: 0.5 });
+    else s.noise(t + 0.3, 0.35, v * 0.1, { highpass: 2200, lowpass: 6000, attack: 0.03 });
   },
   'train.load': (s, t, v) => {
     // a crate set down
@@ -331,28 +334,28 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
  * is rendered again and its row follows.
  */
 export const SYNTH_TRIM_DB: Record<SoundEvent, number> = {
-  'ui.click': 0,
-  'ui.tool': 0,
-  'ui.open': 0,
-  'ui.close': 0,
-  'ui.lowfunds': 0,
-  'build.place': 0,
-  'build.remove': 0,
-  'build.invalid': 0,
-  'station.upgrade': 0,
-  'upgrade.done': 0,
-  'train.dispatch': 0,
+  'ui.click': 7.9,
+  'ui.tool': 5.3,
+  'ui.open': 2.5,
+  'ui.close': -1.2,
+  'ui.lowfunds': -6,
+  'build.place': -2.2,
+  'build.remove': 8.5,
+  'build.invalid': -2.2,
+  'station.upgrade': -5.5,
+  'upgrade.done': -4,
+  'train.dispatch': 3.3,
   'train.whistle': 0,
-  'train.arrive': 0,
-  'train.load': 0,
-  'cash.earn': 0,
-  'contract.accept': 0,
-  'contract.done': 0,
-  'contract.fail': 0,
-  'gacha.pull': 0,
-  'gacha.reveal': 0,
-  'gacha.ssr': 0,
-  'tier.up': 0,
-  'land.buy': 0,
-  'game.bankrupt': 0,
+  'train.arrive': -0.5,
+  'train.load': -0.6,
+  'cash.earn': 1.1,
+  'contract.accept': -1.3,
+  'contract.done': -2.9,
+  'contract.fail': -7.5,
+  'gacha.pull': 3.7,
+  'gacha.reveal': 1,
+  'gacha.ssr': -5,
+  'tier.up': -5.1,
+  'land.buy': -2.3,
+  'game.bankrupt': -8.2,
 };

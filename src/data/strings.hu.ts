@@ -1765,7 +1765,7 @@ export const HU: Strings = {
     sfx: 'Effektek',
     music: 'Zene',
     soundGroups: {
-      weather: { label: 'Időjárás', covers: 'A szél' },
+      weather: { label: 'Időjárás', covers: 'Szél és eső' },
       environment: { label: 'Környezet', covers: 'Madarak és tücskök' },
       ui: { label: 'Kezelőfelület', covers: 'Gombok és képernyők' },
       building: { label: 'Építés', covers: 'Lerakás és bontás' },

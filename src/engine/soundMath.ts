@@ -87,6 +87,15 @@ export function payoutTier(amount: number): 0 | 1 | 2 {
   return amount >= 5000 ? 2 : amount >= 500 ? 1 : 0;
 }
 
+/**
+ * Twenty deliveries in a minute must stay pleasant: each payout heard in the last few seconds
+ * takes a little off the next one, down to a floor, and a quiet spell restores it.
+ */
+export const CROWD_WINDOW_S = 3;
+export function crowdGain(recent: number): number {
+  return Math.max(0.4, 1 - 0.09 * Math.max(0, recent));
+}
+
 // ------------------------------------------------------------------ voice budget
 
 /** Who wins when the budget is full: the bigger number. */

@@ -172,11 +172,29 @@ describe('audio outside a browser', () => {
     expect(gains[2].gain.setTargetAtTime).toHaveBeenLastCalledWith(0.25, 1, 0.2);
   });
 
-  it('adds no hiss for the rain: the wind is the only noise bed', () => {
-    const { ctx } = fakeContext();
-    const sources = vi.spyOn(ctx, 'createBufferSource');
-    new Ambience().update(ctx, 0.5, 0.5, 1, 0);
-    expect(sources).toHaveBeenCalledOnce();
+  it('keeps the rain a soft wash that follows the weather: dry is silent, a downpour is capped', () => {
+    const { ctx, gains } = fakeContext();
+    const ambience = new Ambience();
+    ambience.update(ctx, 0.5, 0.5, 0, 0);
+    const rainBed = gains[5];
+    expect(rainBed.gain.setTargetAtTime).toHaveBeenLastCalledWith(0, 1, 0.8);
+    ambience.update(ctx, 0.5, 0.5, 1, 0);
+    const [level] = rainBed.gain.setTargetAtTime.mock.lastCall as number[];
+    expect(level).toBeGreaterThan(0);
+    expect(level).toBeLessThanOrEqual(0.08);
+    // it is Weather's, so Weather at 0 silences it
+    expect(rainBed.connect).toHaveBeenCalledWith(gains[1]);
+  });
+
+  it('blows the wind up in a storm and gives it two bands that breathe', () => {
+    const { ctx, gains } = fakeContext();
+    const lfos = vi.spyOn(ctx, 'createOscillator');
+    const ambience = new Ambience();
+    ambience.update(ctx, 0.5, 0, 0, 0, 0);
+    expect(lfos).toHaveBeenCalledTimes(2);
+    const calm = gains[3].gain.setTargetAtTime.mock.lastCall![0] as number;
+    ambience.update(ctx, 0.5, 0, 0, 0, 1);
+    expect(gains[3].gain.setTargetAtTime.mock.lastCall![0] as number).toBeGreaterThan(calm);
   });
 
   it('sends the wind through Weather and the calls through Environment, each alone', () => {
@@ -184,13 +202,14 @@ describe('audio outside a browser', () => {
     const calls = vi.spyOn(ctx, 'createOscillator');
     const ambience = new Ambience();
     ambience.update(ctx, 0.5, 0, 0, 0);
-    expect(calls).not.toHaveBeenCalled(); // Environment off: no call is made, the wind goes on
+    // Environment off: no call is made (the two oscillators are the wind's slow breathing)
+    expect(calls).toHaveBeenCalledTimes(2);
     const [out, weather, environment, wind] = gains;
     expect(weather.connect).toHaveBeenCalledWith(out);
     expect(environment.connect).toHaveBeenCalledWith(out);
     expect(wind.connect).toHaveBeenCalledWith(weather);
     ambience.update(ctx, 0, 0.5, 0, 0);
-    expect(calls).toHaveBeenCalled();
+    expect(calls.mock.calls.length).toBeGreaterThan(2);
     expect(weather.gain.setTargetAtTime).toHaveBeenLastCalledWith(0, 1, 0.2);
   });
 
@@ -1235,7 +1254,15 @@ describe('audio in a browser', () => {
       bus.groups.weather = 0.5;
       bus.groups.environment = 1;
       bus.updateAmbience(0.2, 0.7);
-      expect(update).toHaveBeenCalledWith(expect.anything(), 0.125, 0.25, 0.2, 0.7);
+      expect(update).toHaveBeenCalledWith(
+        expect.anything(),
+        0.125,
+        0.25,
+        0.2,
+        0.7,
+        0,
+        expect.anything(),
+      );
     });
   });
 

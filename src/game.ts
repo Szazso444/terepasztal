@@ -3191,7 +3191,11 @@ export class Game implements UiHost {
     this.world.setTrackNight(night);
     this.world.setWindowNight(night);
     this.trainRenderer.setWindowNight(night);
-    audio.updateAmbience(rainI, night);
+    audio.updateAmbience(
+      rainI,
+      night,
+      this.settings.weather && this.weather.wind.level === 'storm' ? 1 : 0,
+    );
     this.updateTrainSound(dt);
     this.aspectTimer += dt;
     if (this.aspectTimer > 0.1) {

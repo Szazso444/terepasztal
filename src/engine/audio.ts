@@ -3,6 +3,8 @@ import { Ambience } from './ambience';
 import { DEFAULT_VOLUMES, EVENT_GROUP, groupGain, musicGain, type SoundGroup } from './audioGroups';
 import { MusicSelection, rememberPlayed, trackTitle, type MusicPlaylist } from './musicPlaylist';
 import {
+  CROWD_WINDOW_S,
+  crowdGain,
   DRAG_GAP_MS,
   dragPitch,
   HornGate,
@@ -92,13 +94,21 @@ class AudioBus {
   music = DEFAULT_VOLUMES.music;
   groups: Record<SoundGroup, number> = { ...DEFAULT_VOLUMES.soundGroups };
   private ambience = new Ambience();
-  updateAmbience(rain: number, night: number) {
+  updateAmbience(rain: number, night: number, gust = 0) {
     this.listen();
     if (!this.unlocked) return;
     const ctx = this.synth.ensure();
     if (!ctx) return;
     const weather = groupGain(this, 'weather');
-    this.ambience.update(ctx, weather, groupGain(this, 'environment'), rain, night);
+    this.ambience.update(
+      ctx,
+      weather,
+      groupGain(this, 'environment'),
+      rain,
+      night,
+      gust,
+      this.synth.busInput ?? undefined,
+    );
   }
   debugLog = false;
   /** `silently` is running: no sound effect plays. */
@@ -126,6 +136,7 @@ class AudioBus {
   readonly budget = new VoiceBudget();
   private readonly horns = new HornGate();
   private streak: Streak = { count: 0, at: -1e9 };
+  private readonly cashTimes: number[] = [];
   private placeChain = { n: 0, at: -1e9 };
   /** where the camera looks, for positional sounds; null before the game gives it */
   private listener: VoiceView | null = null;
@@ -521,7 +532,7 @@ class AudioBus {
     this.listen();
     if (this.debugLog) console.debug(`[sfx] ${name}`);
     if (this.silent) return;
-    const vol = groupGain(this, EVENT_GROUP[name]);
+    let vol = groupGain(this, EVENT_GROUP[name]);
     if (vol <= 0) return;
     const now = performance.now();
     let opts = given;
@@ -529,6 +540,10 @@ class AudioBus {
     if (name === 'cash.earn' && opts.streak === undefined) {
       this.streak = streakAfter(this.streak, now / 1000);
       opts = { ...opts, streak: this.streak.count };
+      const win = this.cashTimes;
+      while (win.length > 0 && now - win[0]! > CROWD_WINDOW_S * 1000) win.shift();
+      vol *= crowdGain(win.length);
+      win.push(now);
     } else if (name === 'build.place' && opts.pitch === undefined) {
       const chain = this.placeChain;
       chain.n = now - chain.at < DRAG_GAP_MS ? chain.n + 1 : 0;

@@ -9,6 +9,7 @@ import {
   dragPitch,
   HornGate,
   HORN_GLOBAL_MS,
+  crowdGain,
   HORN_PER_TRAIN_S,
   panFromScreen,
   payoutTier,
@@ -96,6 +97,18 @@ describe('the delivery streak', () => {
       expect(payoutTier(a)).toBeGreaterThanOrEqual(prev);
       prev = payoutTier(a);
     }
+  });
+
+  it('eases a crowd of payouts down to a floor and never silences or boosts one', () => {
+    expect(crowdGain(0)).toBe(1);
+    let prev = 1;
+    for (let n = 0; n <= 40; n++) {
+      const g = crowdGain(n);
+      expect(g).toBeLessThanOrEqual(prev);
+      expect(g).toBeGreaterThanOrEqual(0.4);
+      prev = g;
+    }
+    expect(crowdGain(1000)).toBe(0.4);
   });
 });
 

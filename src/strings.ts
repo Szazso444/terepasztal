@@ -2011,7 +2011,7 @@ const EN = {
     music: 'Music',
     /** the rows under Effects, each with what it covers */
     soundGroups: {
-      weather: { label: 'Weather', covers: 'The wind' },
+      weather: { label: 'Weather', covers: 'Wind and rain' },
       environment: { label: 'Environment', covers: 'Birds and crickets' },
       ui: { label: 'UI', covers: 'Buttons and screens' },
       building: { label: 'Building', covers: 'Laying and removing' },
