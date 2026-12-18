@@ -1,102 +1,152 @@
-import type { Container } from 'pixi.js';
+import { Container } from 'pixi.js';
 
 /**
  * Pixi sorts a `sortableChildren` container with a full `Array.sort` each time any child's zIndex
  * changed. The world's objects layer holds ~12 000 children and a few hundred (walkers, trains,
- * smoke) change zIndex or join every frame, so that sort ran every frame and allocated its merge
- * buffers each time.
+ * smoke) change zIndex or join every frame, so that sort ran every frame.
  *
- * `keepOrderIncrementally` replaces the container's `sortChildren` with `sortStable`: the array is
- * already in order but for the children that moved, so those are taken out, sorted among
- * themselves and merged back in one pass. A stable sort's result is unique (zIndex, then the order
- * before the sort), so the order is exactly the one Pixi's own sort gives.
+ * What it costs is reading the depths, more than ordering them. The children are of many shapes
+ * (sprites, graphics, containers, with their own fields), so a read of `_zIndex` is not specialised
+ * and hands back each fractional depth as a fresh heap number: measured with 64 trains at 480x480,
+ * any pass that reads every child's depth each frame (Pixi's sort, an insertion sort, a merge that
+ * looks for the children out of place) makes 2 to 3.5 GB of garbage a minute.
  *
- * An insertion sort is not enough here: a child added to the layer joins at the end of the array,
- * and walking it down to its place shifts every child above it, so a handful of new children a
- * frame cost more shifts than the whole array is long.
+ * So `keepOrderIncrementally` reads the depth only of the children that moved. It marks a child
+ * when its zIndex is set and when it joins the layer; `sortChildren` then takes the marked ones
+ * out, finds each one's place among the others by binary search and merges them back in one pass.
+ * The mark is a small integer, which reads without garbage. A stable sort's result is unique
+ * (zIndex, then the order before the sort), so the order is exactly the one Pixi's own sort gives.
+ *
+ * It relies on every depth change going through the `zIndex` setter and every child joining through
+ * `addChild` or `addChildAt`. Code that reorders `children` by hand, or writes `_zIndex`, must set
+ * `layer.sortDirty` and call `markAll(layer)`.
  */
-export function keepOrderIncrementally(layer: Container, maxMovedShare = 0.25): void {
+export function keepOrderIncrementally(layer: Container, maxMovedShare = 0.1): void {
+  markAll(layer);
+  layer.on('childAdded', mark);
   layer.sortChildren = function (this: Container) {
     if (!this.sortDirty) return;
     this.sortDirty = false;
-    sortStable(this.children, Math.floor(maxMovedShare * this.children.length));
+    sortMarked(this.children, Math.floor(maxMovedShare * this.children.length));
   };
 }
 
-type Z = { _zIndex: number };
+/** Every child counts as moved at the next sort: after `children` was reordered by hand. */
+export function markAll(layer: Container): void {
+  for (const child of layer.children) mark(child);
+}
 
-const byZ = (a: Z, b: Z) => a._zIndex - b._zIndex;
+/** A child of a layer kept in order: `_moved` is 1 from a depth change or joining to the next sort. */
+type Child = { _zIndex: number; _moved?: number; depthOfChildModified?: () => void };
 
-/** The children out of place in the pass under way; emptied after it, so it holds on to none. */
-const moved: Z[] = [];
+const pixiDepthModified = Container.prototype.depthOfChildModified;
 
-/** Which way `sortStable` went: nothing to do, the moved children merged back, or `Array.sort`. */
+/** Stands in for Pixi's `depthOfChildModified` on a marked child: the zIndex setter calls it. */
+function depthModified(this: Container & Child) {
+  this._moved = 1;
+  pixiDepthModified.call(this);
+}
+
+function mark(child: Child): void {
+  child._moved = 1;
+  child.depthOfChildModified = depthModified;
+}
+
+const byZ = (a: Child, b: Child) => a._zIndex - b._zIndex;
+
+/** The moved children of the pass under way and their places; emptied after it. */
+const moved: Child[] = [];
+const rank: number[] = [];
+
+/** Which way `sortMarked` went: nothing to do, the moved children merged back, or `Array.sort`. */
 export type SortPath = 'inOrder' | 'merged' | 'full';
 
 /**
- * Stable in-place sort by `_zIndex` of an array that is in order but for a few items.
+ * Stable in-place sort by `_zIndex` of an array whose items without a mark are in order.
  *
- * An item is out of place when it is below the highest zIndex kept before it. The kept items are
- * then in order among themselves; the others are sorted (stably, they are collected in array order)
- * and merged in from the back. Where a kept and a moved item tie, the kept one stood earlier: a
- * kept item after the moved one is at least as high as the item that put it out of place, which is
- * strictly higher. So a tie puts the moved item behind, and the result is the stable order.
+ * The unmarked items keep their order, so they are closed up at the front and each marked item is
+ * given its place among them: after every unmarked item below it, and among its equals after those
+ * that stood before it (`rank` counts the unmarked items before it, and equals stand together).
+ * The marked items, sorted among themselves, are then merged in from the back by those places.
  *
- * With more than `maxMoved` items out of place (a bulk change) it hands the untouched array to
- * `Array.sort`.
+ * With more than `maxMoved` items marked (a bulk change) the whole array goes to `Array.sort`.
  */
-export function sortStable(items: Z[], maxMoved: number): SortPath {
+export function sortMarked(items: Child[], maxMoved: number): SortPath {
   const n = items.length;
-  let top = -Infinity,
-    count = 0;
-  for (let i = 0; i < n; i++) {
-    const z = items[i]._zIndex;
-    if (z >= top) top = z;
-    else if (++count > maxMoved) {
-      items.sort(byZ);
-      return 'full';
-    }
-  }
-  if (count === 0) return 'inOrder';
-
-  // close the kept items up at the front, the moved ones go aside
-  top = -Infinity;
   let kept = 0;
   for (let i = 0; i < n; i++) {
     const item = items[i];
-    const z = item._zIndex;
-    if (z >= top) {
-      top = z;
-      items[kept++] = item;
-    } else moved.push(item);
+    if (item._moved === 1) {
+      item._moved = 0;
+      moved.push(item);
+      rank.push(kept);
+    } else items[kept++] = item;
   }
-  sortFew(moved);
+  const k = moved.length;
+  if (k === 0) return 'inOrder';
+  if (k > maxMoved) {
+    // back where each stood, so that equals keep their earlier order in the full sort
+    restore(items, kept);
+    items.sort(byZ);
+    moved.length = rank.length = 0;
+    return 'full';
+  }
 
+  sortByDepth(k);
+  // each moved item's place among the kept ones
+  for (let m = 0; m < k; m++) {
+    const z = moved[m]._zIndex;
+    let lo = 0,
+      hi = kept;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (items[mid]._zIndex < z) lo = mid + 1;
+      else hi = mid;
+    }
+    // among kept items of its own depth it stays behind those that stood before it
+    hi = Math.min(rank[m], kept);
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (items[mid]._zIndex <= z) lo = mid + 1;
+      else hi = mid;
+    }
+    rank[m] = lo;
+  }
   // merge from the back: the write place is never below the kept item still to be read
   let w = n - 1,
     r = kept - 1;
-  for (let m = moved.length - 1; m >= 0;) {
-    if (r < 0 || moved[m]._zIndex >= items[r]._zIndex) items[w--] = moved[m--];
-    else items[w--] = items[r--];
+  for (let m = k - 1; m >= 0; m--) {
+    while (r >= rank[m]) items[w--] = items[r--];
+    items[w--] = moved[m];
   }
-  moved.length = 0;
+  moved.length = rank.length = 0;
   return 'merged';
 }
 
-/** Stable sort of the few moved items: insertion while they are a handful, no allocation. */
-function sortFew(list: Z[]): void {
-  if (list.length > 48) {
-    list.sort(byZ);
-    return;
+/** Undo the closing up: every moved item back at the place it stood in. */
+function restore(items: Child[], kept: number): void {
+  let w = items.length - 1,
+    r = kept - 1;
+  for (let m = moved.length - 1; m >= 0; m--) {
+    while (r >= rank[m]) items[w--] = items[r--];
+    items[w--] = moved[m];
   }
-  for (let i = 1; i < list.length; i++) {
-    const item = list[i];
+}
+
+/** Stable sort of `moved` by depth, `rank` kept beside it; insertion, they are few and near order. */
+function sortByDepth(k: number): void {
+  for (let i = 1; i < k; i++) {
+    const item = moved[i];
     const z = item._zIndex;
+    if (moved[i - 1]._zIndex <= z) continue;
+    const at = rank[i];
     let j = i - 1;
-    while (j >= 0 && list[j]._zIndex > z) {
-      list[j + 1] = list[j];
+    while (j >= 0 && moved[j]._zIndex > z) {
+      moved[j + 1] = moved[j];
+      rank[j + 1] = rank[j];
       j--;
     }
-    list[j + 1] = item;
+    moved[j + 1] = item;
+    rank[j + 1] = at;
   }
 }

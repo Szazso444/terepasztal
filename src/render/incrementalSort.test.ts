@@ -1,6 +1,6 @@
 import { Container, Sprite } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
-import { keepOrderIncrementally, sortStable } from './incrementalSort';
+import { keepOrderIncrementally, markAll, sortMarked } from './incrementalSort';
 
 /** a small deterministic generator, so a failure replays */
 function rng(seed: number) {
@@ -77,50 +77,99 @@ describe('keepOrderIncrementally', () => {
       mirrored((l) => keepOrderIncrementally(l, 0), seed, 100);
   });
 
-  it('is stable: equal zIndex keep their earlier order', () => {
-    const items = [3, 1, 3, 1, 2].map((z, i) => ({ _zIndex: z, id: i }));
-    sortStable(items, 100);
-    expect(items.map((x) => x.id)).toEqual([1, 3, 4, 0, 2]);
+  it('keeps the order of a layer that already had children, and of one reordered by hand', () => {
+    const rand = rng(3);
+    const a = new Container(),
+      b = new Container();
+    b.sortableChildren = true;
+    const pa: Sprite[] = [],
+      pb: Sprite[] = [];
+    for (let i = 0; i < 80; i++) {
+      const z = Math.floor(rand() * 9);
+      for (const [layer, list] of [
+        [a, pa],
+        [b, pb],
+      ] as const) {
+        const s = new Sprite();
+        s.zIndex = z;
+        layer.addChild(s);
+        list.push(s);
+      }
+    }
+    a.sortableChildren = true;
+    keepOrderIncrementally(a);
+    const same = () => {
+      a.sortChildren();
+      b.sortChildren();
+      expect(a.children.map((c) => pa.indexOf(c as Sprite))).toEqual(
+        b.children.map((c) => pb.indexOf(c as Sprite)),
+      );
+    };
+    same();
+    a.children.reverse();
+    b.children.reverse();
+    a.sortDirty = b.sortDirty = true;
+    markAll(a);
+    same();
+  });
+});
+
+type Item = { _zIndex: number; _moved?: number; id: number };
+const ids = (items: Item[]) => items.map((x) => x.id);
+const sortedIds = (items: Item[]) => ids([...items].sort((a, b) => a._zIndex - b._zIndex));
+const set = (item: Item, z: number) => {
+  item._zIndex = z;
+  item._moved = 1;
+};
+
+describe('sortMarked', () => {
+  it('is stable: a moved item stays behind its equals that stood before it, ahead of the rest', () => {
+    const items: Item[] = [1, 1, 3, 3, 3, 5].map((z, i) => ({ _zIndex: z, id: i }));
+    set(items[3], 3); // set to the depth it had: it must not leave its place among its equals
+    set(items[0], 3); // comes up from below: it stood before every 3
+    set(items[5], 1); // comes down from above: it stood after every 1
+    const want = sortedIds(items);
+    expect(sortMarked(items, 6)).toBe('merged');
+    expect(ids(items)).toEqual(want);
+    expect(want).toEqual([1, 5, 0, 2, 3, 4]);
   });
 
-  it('merges children added at the end of a long array without a full sort', () => {
-    const items = Array.from({ length: 5000 }, (_, i) => ({ _zIndex: i >> 1, id: i }));
-    for (let k = 0; k < 6; k++) items.push({ _zIndex: k * 400, id: 5000 + k });
-    const want = [...items].sort((a, b) => a._zIndex - b._zIndex).map((x) => x.id);
-    expect(sortStable(items, 1250)).toBe('merged');
-    expect(items.map((x) => x.id)).toEqual(want);
-    expect(sortStable(items, 1250)).toBe('inOrder');
+  it('merges items added at the end of a long array without a full sort', () => {
+    const items: Item[] = Array.from({ length: 5000 }, (_, i) => ({ _zIndex: i >> 1, id: i }));
+    for (let k = 0; k < 6; k++) items.push({ _zIndex: k * 400, _moved: 1, id: 5000 + k });
+    const want = sortedIds(items);
+    expect(sortMarked(items, 500)).toBe('merged');
+    expect(ids(items)).toEqual(want);
+    expect(sortMarked(items, 500)).toBe('inOrder');
   });
 
   it('hands a bulk change to Array.sort, leaving the same order', () => {
     const rand = rng(5);
-    const items = Array.from({ length: 400 }, (_, i) => ({
-      _zIndex: Math.floor(rand() * 30),
-      id: i,
-    }));
-    const want = [...items].sort((a, b) => a._zIndex - b._zIndex).map((x) => x.id);
-    expect(sortStable(items, 20)).toBe('full');
-    expect(items.map((x) => x.id)).toEqual(want);
+    const items: Item[] = Array.from({ length: 400 }, (_, i) => ({ _zIndex: i >> 3, id: i }));
+    for (const item of items) if (rand() < 0.5) set(item, Math.floor(rand() * 50));
+    const want = sortedIds(items);
+    expect(sortMarked(items, 20)).toBe('full');
+    expect(ids(items)).toEqual(want);
+    expect(sortMarked(items, 20)).toBe('inOrder');
   });
 
-  it('gives the stable order whatever moved: a few, many, up or down, among ties', () => {
+  it('gives the stable order whatever moved: a few, many, up or down, among equals', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const rand = rng(seed * 7919);
       const n = 50 + Math.floor(rand() * 600);
-      let items = Array.from({ length: n }, (_, i) => ({
+      const items: Item[] = Array.from({ length: n }, (_, i) => ({
         _zIndex: Math.floor(rand() * 25),
         id: i,
       }));
       items.sort((a, b) => a._zIndex - b._zIndex);
       for (let round = 0; round < 12; round++) {
-        // from one child to a third of them moves, so both the insertion and the larger sort run
         const k = 1 + Math.floor(rand() * rand() * (n / 3));
         for (let m = 0; m < k; m++)
-          items[Math.floor(rand() * n)]._zIndex = Math.floor(rand() * 25) / (rand() < 0.2 ? 2 : 1);
-        const want = [...items].sort((a, b) => a._zIndex - b._zIndex).map((x) => x.id);
-        sortStable(items, n);
-        expect(items.map((x) => x.id)).toEqual(want);
-        items = [...items];
+          set(items[Math.floor(rand() * n)], Math.floor(rand() * 25) / (rand() < 0.2 ? 2 : 1));
+        const want = sortedIds(items);
+        // every third round on the full-sort path
+        sortMarked(items, round % 3 === 2 ? 0 : n);
+        expect(ids(items)).toEqual(want);
       }
     }
   });
