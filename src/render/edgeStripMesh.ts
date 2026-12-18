@@ -379,24 +379,17 @@ export function stripBlocks(
 /** How much of a tile's fill and lines is left `past` tiles from the map. */
 export const stripFade = (past: number) => 1 - (past - 1) / EDGE_STRIP_TILES;
 
-/** A steady 0..1 from a tile's place: the same tile always gets the same one. */
-function tileNoise(x: number, y: number, salt: number) {
-  let h =
-    Math.imul(x + 1013, 374761393) ^ Math.imul(y + 7919, 668265263) ^ Math.imul(salt, 2246822519);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
 /** The sea's own colour beside the map: the strip takes it over near the edge. */
 const SEA_RGB = [0x1c, 0x62, 0x7c];
 /**
- * The colour of a strip tile: its fade, jittered tile by tile so the steps of the fade dither into
- * one another instead of showing as bands, and warmed toward the sea's own colour near the map so
- * the edge is a ragged shore of mixed tiles and not a ruler line.
+ * The colour of a strip tile: its fade, warmed toward the sea's own colour near the map so the
+ * edge runs on into the water. No per-tile jitter: a tile-sized dither reads as a coarse mosaic
+ * beside the fine pixel art (art critic, round 8).
  */
 function tileColor(t: StripTile, fill: readonly number[]) {
-  const k = Math.max(0, Math.min(1, stripFade(t.past) + (tileNoise(t.x, t.y, 1) - 0.5) * 0.4)),
+  const k = stripFade(t.past),
     c = fill.map((v, i) => Math.round(FADED[i] + (v - FADED[i]) * k)),
-    near = Math.max(0, 1 - (t.past - 1 + tileNoise(t.x, t.y, 2) * 2.2) / 3.2) * 0.9,
+    near = Math.max(0, 1 - (t.past - 1) / 3.2) * 0.9,
     m = c.map((v, i) => Math.round(v + (SEA_RGB[i] - v) * near));
   return (m[0] << 16) | (m[1] << 8) | m[2];
 }
