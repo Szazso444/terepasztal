@@ -83,11 +83,16 @@ export function contractLimit(land: number, r: Rules = rules): number {
   return Math.max(1, Math.min(r.contractOfferMax, n));
 }
 
+/** How often, in game days, the board looks for an empty offer slot it could fill. */
+export const FILL_CHECK_DAYS = 0.25;
+
 /** Generates offers, tracks active contracts and applies deliveries. */
 export class ContractBoard {
   contracts: Contract[] = [];
   private nextId = 1;
   private nextRefresh = 0;
+  /** When an empty offer slot is next looked at (not saved: a loaded board looks at once). */
+  private nextFill = 0;
   stats = { completed: 0, failed: 0 };
   onEvent: ((e: ContractEvent) => void) | null = null;
 
@@ -285,6 +290,12 @@ export class ContractBoard {
   }
 
   tick(now: number) {
+    // An empty offer slot is filled within a day of a pair being there to fill it with, so the first
+    // contract does not wait for the long refresh below. Nothing is drawn while there is no pair.
+    if (now >= this.nextFill) {
+      this.nextFill = now + FILL_CHECK_DAYS * daySeconds();
+      if (this.offers.length < this.limit() && this.canGenerate()) this.generate(now);
+    }
     if (now >= this.nextRefresh) {
       this.nextRefresh = now + rules.contractRefreshDays * daySeconds();
       const want = this.limit();
