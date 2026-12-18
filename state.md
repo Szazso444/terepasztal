@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-18 06:50 UTC (local run).
+Last updated: 2026-12-18 14:10 UTC (cloud run).
 
 ## Lock
 
-cloud run, started 2026-12-18 13:30 UTC
+none
 
 ## Links
 
@@ -63,6 +63,7 @@ cloud run, started 2026-12-18 13:30 UTC
 
 ## In progress
 
+- **Cloud run 12-18 midday (13:30 UTC):** no new comment on #707; develop green (`56eeca1d`, #901's merge: CI success). Nothing open was mergeable (#877 waits on `gate:approved`). Sonnet Rendering agent searched src/render for Graphics redrawn each frame with unchanged inputs: in the field view none found (all guarded or animated). The overview map's `refresh()` rebuilt track, stations, trains, towns and markers every frame: opened **#905** (`rendering/559-graphics-redraw`, a per-Graphics input signature in a `WeakMap`, redraw only on change; 3 tests fail on develop; gate in the cloud: typecheck, lint, format, src/render 1118, build, scope). **Waits on a render** (overview); no page (nothing changes for the player). Comment on #559: the 6-7 GB under `updateGpuContext` is still unnamed; the local run should count dirty GraphicsContexts per owner in the field view.
 - **Local run 12-18 (05:36 to 06:50 UTC):** no new comment on #707; develop green (`658b7436`). **Merged #900** (`4a3edaed`; render: a three-part Transrapid set leaving a Maglev Depot no longer shows its rear cars behind the platform, whole set on the beam and after reversing; shed-depot steam trains pixel-identical; page published; #899 closed by hand; not seen: a long set in a tight curve, on a bridge, in a tunnel). **Merged #901** (`56eeca1d`) after reworking it: as opened it saved nothing in the game (sort still ~2 GB a minute). Cause: reading `_zIndex` from 12 000 children of many shapes returns each fractional depth as a fresh heap number, so any pass over every child allocates. Now `keepOrderIncrementally` marks a child on a zIndex set, on joining and on being moved inside the layer; `sortMarked` reads only those, binary-searches their place and merges. Sort share 3.1 -> 0.7-0.8 GB a minute; order hash over 900 frames and 13 of 14 frames identical with develop; QA (Sonnet) approve, its should-fix done; src/render 1115 pass; check and scope green. Develop CI on #901's merge not yet seen: check it first. Measured (64 trains, 480x480, 3x): develop 19.0 and 21.2 GB a minute (12-16 said 17.3 with #898; the difference is not looked into), with #901 19.6-19.7; slow ticks over 12 ms in three minutes: 4 on develop (max 19.7 ms, GC in `updatePoses`), 4 with #901 (17.6). Biggest left: Graphics rebuilt each frame under `updateGpuContext` (6-7 GB), `onRender` update 0.8 GB. Comments on #559 and #901.
 - **Frame-exact pictures, corrected 12-18:** `s/r23-same.mjs` was not exact on train shots (Math.random unseeded while the trains start; a first #901 run looked different and was not). Use `s/r24-same.mjs` (seeded from the start, three walker shots; built by `mk24.cjs`) and `node cmp2.cjs <dirA> <tagA> <dirB> <tagB>`. `stand2` is noisy on develop against itself; a single odd run happens (run a build twice before believing a difference). `s/r24-order.mjs` hashes the objects layer's child order over 900 frames. `s/r24-off.mjs` logs vehicles off the track.
 - **Cloud run 12-17 evening (21:30 UTC):** no new comment on #707; develop green (`6cf4919e`, #902's merge: CI success). Nothing open was mergeable from the cloud (#900, #901 wait on a render; #877 on `gate:approved`). Two Sonnet agents: (1) #559 simulation garbage: the profile of `tick.garbage.invariant.test.ts` shows a whole sim tick now allocates about **250 B** (`setPath` at dispatch 62, boxed `Math.hypot` in `tangentInto` ~40, which a rewrite cannot keep bit-identical); nothing left worth changing, **the simulation side of #559 is done** (comment on #559); what is left is render-side (#901, per-frame Graphics) and the local run's measurements. (2) **Merged #903** (#779, Verification: `wearBehaviour.test.ts`, 8 tests: a repair with the game paused through `Builder.repairTrack` clears the closure and bumps the version at once for straight/curve/switch, Branch and Main; a train held at a failed piece goes on after the repair; breaks tried; no bug; re-run here: tests, typecheck, lint, format, scope). **Merged #904** (Core: `docs/process/verification.md` gets a Track wear row). **#779 closed** with a comment. Develop CI on #904's merge (`658b7436`) not yet seen: check it first.
@@ -220,6 +221,8 @@ requests).
 
 - (done 12-18, merged) ~~#900~~ render-check a Transrapid set leaving a Maglev Depot with guideway on one side (rear cars absent until on the beam, then appear car by car), a shed depot unchanged, a long set through a tight curve and over a bridge/tunnel with no flicker. Publish `pages/899.html` and put its link in #900's first line. Merge when good.
 - (done 12-18, merged) ~~#901~~ render before and after on the same frames (`s/r23-same.mjs`); pictures must be identical (walkers past buildings and trees, train parts at depth ties). Then `s/r22-alloc.mjs` and `s/r22-slow2.mjs` with 64 trains at 480x480. Merge when identical.
+- **#905** (overview map redraws a shape only when its inputs change): render the overview on develop and on #905 (track, stations, a hovered train and its path, towns founded and not, markers); pictures must be identical. Merge when identical (`check`, `scope` green).
+- **#559:** in the field view with 64 trains, count which GraphicsContexts get dirty each frame (wrap `GraphicsContext.prototype.onUpdate` or `clear`, record a stack/label per owner over ~60 frames); post the owners on #559 so a cloud run can fix them. Also check whether the 12-18 allocation trace had the overview open.
 - Otherwise no page and no render check waits.
 - (done 12-18: 4 slow ticks in three minutes on develop, max 19.7 ms.)
 - **#559 garbage:** after a cloud fix lands (see Ideas), re-measure with `s/r22-alloc.mjs` and `s/r22-slow2.mjs` on dist with `__perf` (copy `tools/perf/page/*.mjs` into the dist's `__perf/`).
@@ -287,6 +290,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-18 cloud: #905 (the overview map stops rebuilding unchanged shapes every frame; nothing changes on screen) waits on a render.
 - (Everything up to the 12-18 local run was in the 12-18 summary: #900, #901, #902, #903, #904, #755-#759.)
 - 2026-12-17 cloud: #559 again: #902 merged (traffic control makes about 60-80% less garbage per tick, same results to the bit; nothing on screen); #901 (the scene's big layer no longer fully re-sorted each frame) waits on a render.
 - 2026-12-16 evening cloud: the five Dependabot bumps merged after the author's label (#755-#759; dev tools only). #900 (a Maglev set no longer hangs in the air behind its open depot) waits on a render.
