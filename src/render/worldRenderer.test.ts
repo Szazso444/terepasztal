@@ -159,6 +159,7 @@ const noRoads = () => ({
   cutSprites: new WeakSet(),
   deposits: new WeakSet(),
   paveCleared: new WeakSet(),
+  trees: new WeakSet(),
 });
 
 /**
@@ -228,6 +229,8 @@ function renderer() {
       setYards: () => {},
       setRoads: () => {},
       repaint: () => {},
+      // nothing hides a tree's ground in a one-tile map
+      hiddenBy: () => 0,
     },
     ...noRoads(),
     footings: new Map(),

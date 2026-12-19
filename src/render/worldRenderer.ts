@@ -41,6 +41,7 @@ import { SurfaceAssets, fieldFrames, fieldTexture, windowSprite } from './surfac
 import { footGround, footScatter, type Foot } from './groundFit';
 import { hash2 } from '../engine/rng';
 import { Landscape } from './landscape';
+import { BASE_HIDDEN } from './cliffFace';
 import { DirMarks } from './dirMarks';
 import {
   footprintIndices,
@@ -389,6 +390,8 @@ export class WorldRenderer {
   private deposits = new WeakSet<Sprite>();
   /** The prop sprites that town paving hides (`clearedByPaving`): bushes, flowers, rocks. */
   private paveCleared = new WeakSet<Sprite>();
+  /** The tree sprites: one whose base a bank covers is not drawn (`baseCovered`). */
+  private trees = new WeakSet<Sprite>();
   /** Visual-only nature (scatter.ts) per tile, with each sprite's offset inside its tile. */
   private scatterSprites = new Map<number, { s: Sprite; ox: number; oy: number }[]>();
   /** Stations, buildings and placed decor, as the game knows them; scatter keeps clear. */
@@ -1073,6 +1076,7 @@ export class WorldRenderer {
         if (CUT_BY_TRACK.has(p.kind)) this.cutSprites.add(s);
         if (p.kind === 'coal' || p.kind === 'oil') this.deposits.add(s);
         if (clearedByPaving(p.kind)) this.paveCleared.add(s);
+        if (isTree(p.kind)) this.trees.add(s);
         // a field shows its picture once it is painted (#444)
         if (p.kind === 'wheat' && !this.wheat.sprite(i)) this.wheat.set(i, s);
         sprites.push(s);
@@ -1132,7 +1136,21 @@ export class WorldRenderer {
         !(railed && this.cutSprites.has(s)) &&
         !(road && !this.deposits.has(s)) &&
         !(paved && this.paveCleared.has(s)) &&
-        !this.underBeam(s);
+        !this.underBeam(s) &&
+        !this.baseCovered(s);
+  }
+  /**
+   * A tree's trunk would stand on the face of a bank in front of it, not on ground, when that bank
+   * covers the ground point it grows from: the sprite is not drawn then.
+   */
+  private baseCovered(s: Sprite) {
+    const at = PROP_BASE.get(s);
+    return (
+      !!at &&
+      this.trees.has(s) &&
+      !this.landscape.failed &&
+      this.landscape.hiddenBy(at.x, at.y) > BASE_HIDDEN
+    );
   }
   private underBeam(s: Sprite) {
     const at = PROP_BASE.get(s);
@@ -1362,6 +1380,8 @@ export class WorldRenderer {
             tileToWorld(x + p.ox, y + p.oy).y + this.elevationOf(x + p.ox, y + p.oy),
           );
       });
+      // the ground moved: a bank may now cover a trunk's base, or no longer
+      this.showProps(i);
     }
     // a building stands on more than its own tile, and there are few of them
     for (const [id, a] of this.structureAnchors) {

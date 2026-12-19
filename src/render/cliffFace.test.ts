@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { emptyMap, generateMap } from '../world/mapgen';
 import { Terrain } from '../world/tiles';
 import { buildRelief, reliefHeight } from './terrainRelief';
-import { ledgeAt, tuftShows } from './cliffFace';
+import { BASE_HIDDEN, hiddenBy, ledgeAt, tuftShows } from './cliffFace';
 import { onWall, scatterFor, type ScatterContext } from './scatter';
 import { levelAt } from '../world/elevation';
 
@@ -85,4 +85,18 @@ describe('scatter and walls', () => {
     expect(walls).toBeGreaterThan(50);
     expect(near).toBeGreaterThan(50);
   }, 30_000);
+});
+
+describe('the ground a tree stands on', () => {
+  it('is in view on open ground and on a level top, and hidden at the foot of a high wall', () => {
+    const map = stair(),
+      relief = buildRelief(map, new Set());
+    // the camera looks from the low side (x, y grow towards it): a wall rising along x hides what lies
+    // just behind its crest, not its foot, so look for the hidden ground up the bank, behind the lip
+    expect(hiddenBy(map, relief, 5, 20)).toBeLessThan(BASE_HIDDEN);
+    expect(hiddenBy(map, relief, 20, 20)).toBeLessThan(BASE_HIDDEN);
+    let worst = 0;
+    for (let x = 9; x < 15; x += 0.1) worst = Math.max(worst, hiddenBy(map, relief, x, 20));
+    expect(worst).toBeGreaterThan(BASE_HIDDEN);
+  });
 });
