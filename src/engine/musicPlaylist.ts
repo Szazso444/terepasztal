@@ -65,7 +65,9 @@ function tabStore(): SessionStore | null {
 export function lastPlayed(store = tabStore()): string | null {
   try {
     const stored = store?.getItem(LAST_PLAYED_KEY) ?? null;
-    return stored !== null && Object.hasOwn(RENAMED_TRACKS, stored) ? RENAMED_TRACKS[stored] : stored;
+    return stored !== null && Object.hasOwn(RENAMED_TRACKS, stored)
+      ? RENAMED_TRACKS[stored]
+      : stored;
   } catch {
     return null;
   }

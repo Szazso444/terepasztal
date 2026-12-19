@@ -49,14 +49,7 @@ describe('the title screen stack', () => {
     expect(e.saved.count).toBe(7);
     expect(e.levels.count).toBe(2);
     expect(e.saved.label).toBe(STR.menu.savedGames);
-    for (const id of [
-      'continue',
-      'newGame',
-      'settings',
-      'audio',
-      'sandbox',
-      'credits',
-    ] as const)
+    for (const id of ['continue', 'newGame', 'settings', 'audio', 'sandbox', 'credits'] as const)
       expect(e[id].count, id).toBeUndefined();
     // a count of none is still shown: Levels 0
     expect(byId(state({ levels: 0 })).levels.count).toBe(0);
@@ -72,7 +65,8 @@ describe('the title screen stack', () => {
     expect(e.credits.label).toBe(STR.menu.credits);
     expect(e.sandbox.label).toBe(STR.menu.sandbox);
     // the keys are a tab of Settings, not an entry of the title; nor are the two sandbox tools
-    for (const id of ['controls', 'tuning', 'content']) expect(e[id as keyof typeof e]).toBeUndefined();
+    for (const id of ['controls', 'tuning', 'content'])
+      expect(e[id as keyof typeof e]).toBeUndefined();
   });
 
   it('never gives two buttons one icon, so each is told apart at a glance', () => {

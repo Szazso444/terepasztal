@@ -3,14 +3,7 @@ import type { IconName } from './kit';
 
 /** What the title screen's stack is made of: pure, so it is tested under Node. */
 export type TitleId =
-  | 'continue'
-  | 'newGame'
-  | 'saved'
-  | 'levels'
-  | 'settings'
-  | 'audio'
-  | 'sandbox'
-  | 'credits';
+  'continue' | 'newGame' | 'saved' | 'levels' | 'settings' | 'audio' | 'sandbox' | 'credits';
 
 export interface TitleEntry {
   id: TitleId;

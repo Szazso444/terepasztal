@@ -99,7 +99,10 @@ describe('opening and closing screens', () => {
     const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
     for (let t = 0; t < 1000; t++) {
       const speed = [0, 1, 2, 3, 4][Math.floor(rnd() * 5)];
-      const ops = Array.from({ length: 1 + Math.floor(rnd() * 12) }, () => OPS[Math.floor(rnd() * 4)]);
+      const ops = Array.from(
+        { length: 1 + Math.floor(rnd() * 12) },
+        () => OPS[Math.floor(rnd() * 4)],
+      );
       const names = [...NAMES].sort(() => rnd() - 0.5);
       expect(drive(speed, [...ops], names), `${speed} ${ops.join(',')} ${names.join(',')}`).toBe(
         speed,
@@ -161,7 +164,7 @@ describe('opening and closing screens', () => {
     expect(clock.speedIndex).toBe(2);
   });
 
-  it('carries the first train\'s speed to the end of the hold, as the tutorial needs', () => {
+  it("carries the first train's speed to the end of the hold, as the tutorial needs", () => {
     // the player dispatches from the Depot of a new game that waits stopped: the hold gives back 1x
     const clock = clockAt(0);
     const hold = new ClockHold(clock);

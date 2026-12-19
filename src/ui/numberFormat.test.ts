@@ -27,7 +27,7 @@ describe('counts with their plural', () => {
   });
 });
 
-describe('a contract\'s days, said one way', () => {
+describe("a contract's days, said one way", () => {
   const VALUES = [0, 0.02, 0.3, 0.97, 1, 1.4, 1.5, 2.4, 10.9, 11, 27.9];
 
   it('is "about 11 days" for 10.9, and rounds a day and an hour the same wherever it is shown', async () => {
