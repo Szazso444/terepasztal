@@ -240,6 +240,9 @@ describe('simWorld wiring', () => {
     line(w, 5, 20, 40);
     const quarry = station(w, 'quarry', 10, 19);
     const town = station(w, 'town', 30, 19);
+    // stone in its store: on bare grass a quarry makes almost none, and the board offers only what
+    // the origin can supply
+    quarry.store('stone', 30);
     return { w, quarry, town };
   }
 
