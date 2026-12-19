@@ -175,11 +175,21 @@ export class MarketScreen implements Screen {
     );
   }
 
-  private head(labels: string[]): HTMLElement {
+  /** a column heading is its text, or its text and the tooltip that explains it */
+  private head(labels: (string | [text: string, tip: string])[]): HTMLElement {
     return el(
       'thead',
       {},
-      el('tr', {}, ...labels.map((h, i) => el('th', { class: i ? 'r' : '', text: h }))),
+      el(
+        'tr',
+        {},
+        ...labels.map((h, i) => {
+          const [text, tip] = typeof h === 'string' ? [h, ''] : h;
+          const th = el('th', { class: i ? 'r' : '', text });
+          if (tip) th.title = tip;
+          return th;
+        }),
+      ),
     );
   }
 
@@ -188,7 +198,7 @@ export class MarketScreen implements Screen {
     const body = el('tbody');
     for (const good of goods) {
       const buttons: SpotRow['buttons'] = [];
-      const cell = el('div', { class: 'acts' });
+      const cells = { buy: el('div', { class: 'acts' }), sell: el('div', { class: 'acts' }) };
       for (const kind of ['buy', 'sell'] as const)
         for (const n of SPOT_AMOUNTS) {
           const button = actionButton(
@@ -197,7 +207,7 @@ export class MarketScreen implements Screen {
             { cls: 'small' },
           );
           buttons.push({ kind, n, button });
-          cell.append(button);
+          cells[kind].append(button);
         }
       const tr = el('tr', { class: good.id === this.picked ? 'on' : '' });
       const row: SpotRow = {
@@ -217,7 +227,8 @@ export class MarketScreen implements Screen {
         row.sell,
         row.trend,
         el('td', { class: 'r' }, this.autoBuySwitch(good)),
-        el('td', { class: 'r' }, cell),
+        el('td', { class: 'r' }, cells.buy),
+        el('td', { class: 'r' }, cells.sell),
       );
       body.append(tr);
     }
@@ -230,8 +241,9 @@ export class MarketScreen implements Screen {
         STR.market.buyPrice,
         STR.market.sellPrice,
         STR.market.trend,
-        STR.market.autoBuy,
-        '',
+        [STR.market.autoBuy, STR.market.autoBuyTip],
+        STR.market.buy,
+        STR.market.sell,
       ]),
       body,
     );

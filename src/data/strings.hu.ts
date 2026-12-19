@@ -48,6 +48,9 @@ export const HU: Strings = {
     thousandsMark: '\u00a0',
     money: (amount: string) => `${amount}\u00a0$`,
     days: (days: string) => `${days} nap`,
+    daysAbout: (n: number) => `körülbelül ${n} nap`,
+    hoursAbout: (n: number) => `körülbelül ${n} óra`,
+    underHour: 'egy óránál kevesebb',
     hoursMinutes: (hours: number, minutes: string) => `${hours} ó ${minutes} p`,
   },
   loadingScreen: {
@@ -1179,8 +1182,6 @@ export const HU: Strings = {
       payout: string;
     }) =>
       `Szerződés: vigyél ${c.amount} egység árut (${c.cargo}), ${c.from} állomástól ${c.to} állomásig. ${c.delivered} / ${c.amount} megérkezett, hátra: ${c.left}, díj: ${c.payout}.`,
-    daysLeft: (d: number) =>
-      d < 1 ? 'egy napnál kevesebb' : `${d.toFixed(1).replace('.', ',')} nap`,
     trainOn: (train: string, from: string, to: string) =>
       `${train} az aktuális megálló után átveszi: ${from} és ${to} között jár.`,
     contractLine: (c: {
@@ -1191,8 +1192,6 @@ export const HU: Strings = {
       left: string;
       payout: string;
     }) => `Szerződés: ${c.delivered} / ${c.amount} ${c.cargo} → ${c.to} · ${c.left} · ${c.payout}`,
-    daysShort: (d: number) =>
-      d < 1 ? 'egy napnál kevesebb' : d < 1.5 ? '1 nap' : `${Math.round(d)} nap`,
     trainNoneShort: (key: string, cargo: string, dispatch: string) =>
       `Még nincs vonat: ${key} (Pályaudvar), kocsik ehhez: ${cargo}, ${dispatch}.`,
     trainWorking: (train: string) => `${train} szállítja.`,
@@ -2614,13 +2613,11 @@ export const HU: Strings = {
   },
   market: {
     title: 'Piac',
-    firstDelivery: (good: string) =>
-      `Megérkezett az első szállítmány (${good}) a pályaudvar készletébe. Az áru csak eladva hoz pénzt.`,
     sellThat: (good: string) => `Eladás: ${good}`,
     resource: 'Nyersanyag',
     have: 'Készleten',
-    buyPrice: 'Vétel',
-    sellPrice: 'Eladás',
+    buyPrice: 'Vételár',
+    sellPrice: 'Eladási ár',
     buy: 'Vesz',
     sell: 'Elad',
     full: 'A készlet megtelt',
@@ -2635,6 +2632,7 @@ export const HU: Strings = {
       `Az üzemanyagok (${goods}) ára lassú, heti bolyongással legfeljebb ±${pct}%-ot változik. Ha egy áru elfogy és megvesszük, az ára felmegy (bármelyik árué), és a vásárlás végeztével visszacsúszik.`,
     hint: 'Az árak egységárak. Egy készlet minden áruból a felső határáig tart.',
     autoBuy: 'Auto',
+    autoBuyTip: 'Automatikus vétel: ha ez az áru elfogy, magától megveszi piaci áron.',
     autoBuyHint:
       'Automatikus vétel: ha ez az áru elfogy, piaci áron megvesszük, az üzemeknek és a vonatoknak is, és az ára emelkedik. Drága, és csődbe is vihet.',
     autoBuyFood: 'A lakosság élelmét mindig megvesszük, ha elfogy.',

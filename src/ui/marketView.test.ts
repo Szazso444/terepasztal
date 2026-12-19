@@ -120,3 +120,14 @@ describe('how numbers read', () => {
     expect(pickMarketTab('x', 'deals')).toBe('deals');
   });
 });
+
+describe('the Market table says what its columns are', () => {
+  it('tells the price columns from the button columns, and explains Auto in one sentence', async () => {
+    const { STR } = await import('../strings');
+    // Buy and Sell head the buttons; the prices are told apart from them
+    expect(STR.market.buyPrice).not.toBe(STR.market.buy);
+    expect(STR.market.sellPrice).not.toBe(STR.market.sell);
+    expect(STR.market.autoBuyTip.split(/[.!?]\s/).length).toBe(1);
+    expect(STR.market.autoBuyTip.length).toBeLessThan(120);
+  });
+});

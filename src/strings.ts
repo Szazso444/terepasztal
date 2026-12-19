@@ -59,6 +59,10 @@ const EN = {
     thousandsMark: ',',
     money: (amount: string) => `$${amount}`,
     days: (days: string) => `${days}d`,
+    /** a span of game time said roughly, one way wherever a contract's time is shown */
+    daysAbout: (n: number) => (n === 1 ? 'about 1 day' : `about ${n} days`),
+    hoursAbout: (n: number) => (n === 1 ? 'about 1 hour' : `about ${n} hours`),
+    underHour: 'under an hour',
     hoursMinutes: (hours: number, minutes: string) => `${hours}h ${minutes}m`,
   },
   /** the loading screen (`src/ui/loadingScreen.ts`): one tip is shown, picked at random */
@@ -1448,8 +1452,6 @@ const EN = {
       payout: string;
     }) =>
       `Contract: haul ${c.amount} ${c.cargo} from ${c.from} to ${c.to}. ${c.delivered} of ${c.amount} delivered, ${c.left} left, pays ${c.payout}.`,
-    /** days left on the contract, as the goal line says it */
-    daysLeft: (d: number) => (d < 1 ? 'under a day' : `${d.toFixed(1)} days`),
     /** a train holds the contract: it takes the haul up after its current stop */
     trainOn: (train: string, from: string, to: string) =>
       `${train} takes it up after its current stop and runs ${from} to ${to}.`,
@@ -1462,8 +1464,6 @@ const EN = {
       left: string;
       payout: string;
     }) => `Contract: ${c.delivered} / ${c.amount} ${c.cargo} to ${c.to} · ${c.left} · ${c.payout}`,
-    /** time left on the line: whole days, never a fraction */
-    daysShort: (d: number) => (d < 1 ? 'under 1 day' : d < 1.5 ? '1 day' : `${Math.round(d)} days`),
     /** said on the line only when the player has to act: no train holds the contract */
     trainNoneShort: (key: string, cargo: string, dispatch: string) =>
       `No train yet: press ${key} (Depot), wagons for ${cargo}, ${dispatch}.`,
@@ -2976,14 +2976,12 @@ const EN = {
   },
   market: {
     title: 'Market',
-    /** the toast at the first delivery of a good: it earns nothing until it is sold */
-    firstDelivery: (good: string) =>
-      `The first ${good} reached the depot store. Goods earn money only once sold.`,
+    /** the button of the toast at the first delivery of a good (the goal line says why) */
     sellThat: (good: string) => `Sell ${good}`,
     resource: 'Resource',
     have: 'In store',
-    buyPrice: 'Buy',
-    sellPrice: 'Sell',
+    buyPrice: 'Buy price',
+    sellPrice: 'Sell price',
     buy: 'Buy',
     sell: 'Sell',
     full: 'The store is full',
@@ -3002,6 +3000,8 @@ const EN = {
       `Fuel prices (${goods}) wander up to ±${pct}% on a slow weekly walk. Buying what ran out raises any good's price, and it slides back when the buying stops.`,
     hint: 'Prices are per unit. A store holds up to its cap of each good.',
     autoBuy: 'Auto',
+    /** the tooltip of the Auto column's heading: what the switch does, in one sentence */
+    autoBuyTip: 'Auto-buy: buys this good at the market price by itself whenever it runs out.',
     autoBuyHint:
       'Auto-buy: when this good runs out it is bought at the market price, for works and trains alike, and the price climbs. Costly, and it can end in bankruptcy.',
     autoBuyFood: "The population's food is always bought when it runs out.",

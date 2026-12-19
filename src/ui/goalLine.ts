@@ -2,6 +2,7 @@ import { STR } from '../strings';
 import { el } from './dom';
 import { setRich } from './resIcon';
 import { stripRich } from './resTokens';
+import { fmtDaysAbout } from './numberFormat';
 
 /**
  * The goal line: one line under the top bar that names the next step of a new game, from "lay track
@@ -185,7 +186,7 @@ function contractView(
     amount: c.amount,
     cargo: c.cargo,
     to: c.to,
-    left: G.daysShort(c.daysLeft),
+    left: fmtDaysAbout(c.daysLeft),
     payout: c.payout,
   });
   const act = c.train ? '' : ' ' + G.trainNoneShort(w.keys.depot, c.cargo, w.dispatchLabel);
@@ -207,7 +208,7 @@ export function contractText(c: GoalContract, w: GoalWords): string {
     from: c.from,
     to: c.to,
     delivered: Math.min(c.amount, Math.floor(c.delivered)),
-    left: G.daysLeft(c.daysLeft),
+    left: fmtDaysAbout(c.daysLeft),
     payout: c.payout,
   });
   const tail = !c.train
@@ -323,6 +324,15 @@ export class GoalLine {
     this.lastKey = '';
   }
 
+  /** The overview shows the whole map: the line stays off it, and comes back as it was. */
+  private away = false;
+  setAway(on: boolean) {
+    if (on === this.away) return;
+    this.away = on;
+    this.lastKey = '';
+    if (on) this.root.style.display = 'none';
+  }
+
   setVisible(on: boolean) {
     this.visible = on;
     this.lastKey = '';
@@ -334,7 +344,7 @@ export class GoalLine {
    * next sentence; the first view of a game, or of a loaded one, shows the state as it is, silently.
    */
   update(v: GoalView, now: number) {
-    if (!this.visible) return;
+    if (!this.visible || this.away) return;
     for (const id of v.done)
       if (!this.shown.has(id)) {
         this.shown.add(id);

@@ -2922,7 +2922,8 @@ export class Game implements UiHost {
       return;
     this.salePrompted = true;
     const name = cargoName(e.cargo).toLowerCase();
-    this.toasts.push(STR.market.firstDelivery(namesRich([e.cargo])), 'good', [], {
+    // the goal line says what to do: the toast is only its button
+    this.toasts.push('', 'good', [], {
       label: STR.market.sellThat(name),
       run: () => {
         this.ui.marketScreen.pick(e.cargo);
@@ -3104,6 +3105,8 @@ export class Game implements UiHost {
   /** The goal line, from what the game holds now; the handover is the advisor's first tip, else the next age. */
   private updateGoalLine(tips: Tip[]) {
     const line = this.ui.goalLine;
+    // the overview is the map as a whole: the line does not float over it
+    line.setAway(this.viewTarget === 1);
     if (this.mode !== 'play' || !line.visible) {
       line.root.style.display = 'none';
       return;

@@ -15,7 +15,7 @@ import { RESOURCE_IDS, scaleCost, type ResourceStore } from '../sim/stores';
 import { inSupplyMode } from '../sim/supply';
 import { TRAIN_COLOURS } from '../sim/trainColours';
 import { STR } from '../strings';
-import { fmtDuration, fmtInt } from './numberFormat';
+import { fmtDuration, fmtInt, fmtSpanAbout } from './numberFormat';
 import { worksChip, type Amount } from './outlinerRows';
 import type { BalanceRow } from './townRates';
 import type { WorksStatus } from './tooltipContent';
@@ -472,7 +472,7 @@ function contractLines(s: StationFacts, w: StationWorld): ContractLine[] {
         id: c.id,
         title: `${from ? '→' : '←'} ${other}: ${Math.round(c.amount)} ${cargoName(c.cargo)}`,
         progress: `${Math.floor(c.delivered)}/${c.amount}`,
-        left: fmtDuration(Math.max(0, c.expires - w.now)),
+        left: fmtSpanAbout(Math.max(0, c.expires - w.now)),
         late: w.remaining(c) < 0.25,
       };
     });

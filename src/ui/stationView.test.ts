@@ -12,7 +12,7 @@ import { TRAIN_COLOURS } from '../sim/trainColours';
 import { STR } from '../strings';
 import { line, simWorld, station as placeStation } from '../testing/simWorld';
 import { trainFacts } from '../testing/trainFacts';
-import { fmtDuration } from './numberFormat';
+import { fmtDuration, fmtSpanAbout } from './numberFormat';
 import { worksChip } from './outlinerRows';
 import {
   boardShape,
@@ -548,14 +548,14 @@ describe('the Cargo tab', () => {
         id: 2,
         title: '← Stop 5: 40 Wheat',
         progress: '12/40',
-        left: fmtDuration(200),
+        left: fmtSpanAbout(200),
         late: true,
       },
       {
         id: 1,
         title: '→ Stop 2: 40 Coal',
         progress: '12/40',
-        left: fmtDuration(800),
+        left: fmtSpanAbout(800),
         late: false,
       },
     ]);
@@ -566,7 +566,7 @@ describe('the Cargo tab', () => {
       world({ now: 900, contracts: [contract({ expires: 500 })], stationName: () => null }),
     );
     expect(v.contracts[0].title).toBe('→ ?: 40 Coal');
-    expect(v.contracts[0].left).toBe(fmtDuration(0));
+    expect(v.contracts[0].left).toBe(fmtSpanAbout(0));
   });
 });
 

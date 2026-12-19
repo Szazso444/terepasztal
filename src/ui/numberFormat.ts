@@ -24,6 +24,21 @@ export function fmtDecimal(v: number, digits?: number) {
     STR.format.decimalMark,
   );
 }
+/**
+ * A span of game days said roughly: "about 11 days", under a day "about 6 hours". The one way a
+ * contract's time is told, in the goal line, the Contracts screen, the outliner and a station.
+ */
+export function fmtDaysAbout(days: number): string {
+  const d = Math.max(0, days);
+  const whole = Math.round(d);
+  if (whole >= 1) return STR.format.daysAbout(whole);
+  const hours = Math.round(d * 24);
+  return hours >= 1 ? STR.format.hoursAbout(hours) : STR.format.underHour;
+}
+/** The same for game seconds. */
+export function fmtSpanAbout(sec: number): string {
+  return fmtDaysAbout(sec / daySeconds());
+}
 /** Game seconds as days, or under a day as hours and minutes. */
 export function fmtDuration(sec: number) {
   const days = sec / daySeconds();
