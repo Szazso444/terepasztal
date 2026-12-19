@@ -179,6 +179,9 @@ export class OverviewRenderer {
   /** The `?` glyphs over spotted landmarks, one text kept per mark and shown or hidden. */
   private landmarkMarks = new Container();
   private townG = new Graphics();
+  /** What each Graphics drew from, so a frame whose inputs did not change draws nothing again. */
+  private readonly drawn = new WeakMap<Graphics, unknown[]>();
+  private readonly sig: unknown[] = [];
   private townLabels = new Map<number, Text>();
   /** the balance under each town's name, rebuilt only when what it shows changes */
   private townBadges = new Container();
@@ -286,32 +289,57 @@ export class OverviewRenderer {
         .fill({ color: 0x5ad0ff, alpha: 0.22 });
   }
 
+  /** True, and remembered, when `sig` differs from what `g` was last drawn from. */
+  private changed(g: Graphics, sig: readonly unknown[]): boolean {
+    const last = this.drawn.get(g);
+    if (last && last.length === sig.length && last.every((v, i) => v === sig[i])) return false;
+    this.drawn.set(g, sig.slice());
+    return true;
+  }
+
   /** Redraw dynamic content. Cheap enough to run each frame while the overview is visible. */
   refresh() {
     const U = OV_UNIT;
     this.situationMarkers.sync(this.situations, this.root.scale.x || 1);
     // highlighted path of the hovered train
-    this.pathG.clear();
+    const sig = this.sig;
+    sig.length = 0;
     this.highlight.forEach((leg, li) => {
-      const col = li === 0 ? hex(PAL.cyan) : li === 1 ? hex(PAL.amber) : hex(PAL.white);
-      for (const t of leg)
-        this.pathG.rect(t.x * U + 1, t.y * U + 1, U - 2, U - 2).fill({ color: col, alpha: 0.55 });
+      sig.push(-1 - li);
+      for (const t of leg) sig.push(t.x, t.y);
     });
-    // track
-    this.trackG.clear();
-    for (const t of this.source.trackTiles()) {
-      const cx = (t.x + 0.5) * U;
-      const cy = (t.y + 0.5) * U;
-      for (const [a, b] of t.links) {
-        const pa = edgePoint(a, U);
-        const pb = edgePoint(b, U);
-        this.trackG
-          .moveTo(cx + pa.x, cy + pa.y)
-          .lineTo(cx, cy)
-          .lineTo(cx + pb.x, cy + pb.y);
-      }
+    if (this.changed(this.pathG, sig)) {
+      this.pathG.clear();
+      this.highlight.forEach((leg, li) => {
+        const col = li === 0 ? hex(PAL.cyan) : li === 1 ? hex(PAL.amber) : hex(PAL.white);
+        for (const t of leg)
+          this.pathG.rect(t.x * U + 1, t.y * U + 1, U - 2, U - 2).fill({ color: col, alpha: 0.55 });
+      });
     }
-    this.trackG.stroke({ color: hex(PAL.railLight), width: 2, alpha: 0.9 });
+    // track
+    sig.length = 0;
+    const trackTiles = [...this.source.trackTiles()];
+    for (const t of trackTiles) {
+      sig.push(t.x, t.y);
+      for (const [a, b] of t.links) sig.push(a, b);
+      sig.push(-1);
+    }
+    if (this.changed(this.trackG, sig)) {
+      this.trackG.clear();
+      for (const t of trackTiles) {
+        const cx = (t.x + 0.5) * U;
+        const cy = (t.y + 0.5) * U;
+        for (const [a, b] of t.links) {
+          const pa = edgePoint(a, U);
+          const pb = edgePoint(b, U);
+          this.trackG
+            .moveTo(cx + pa.x, cy + pa.y)
+            .lineTo(cx, cy)
+            .lineTo(cx + pb.x, cy + pb.y);
+        }
+      }
+      this.trackG.stroke({ color: hex(PAL.railLight), width: 2, alpha: 0.9 });
+    }
     // stations
     const stations = this.source.stations();
     const seenS = new Set<number>();
@@ -342,38 +370,10 @@ export class OverviewRenderer {
       node.position.set((s.x + 0.5) * U, (s.y + 0.5) * U);
       const g = node.getChildByLabel('g') as Graphics;
       const hovered = this.hover?.kind === 'station' && this.hover.id === s.id;
-      g.clear();
-      const r = 4 + s.level;
-      const fillCol = hovered
-        ? hex(PAL.amber)
-        : s.kind === 'town' && s.color !== undefined
-          ? s.color
-          : hex(PAL.cyan);
-      if (s.kind === 'depot') {
-        // a depot: square, the size of its two tiles
-        g.rect(-U + 1, -U + 1, 2 * U - 2, 2 * U - 2).fill({ color: 0x000000, alpha: 0.6 });
-        g.rect(-U + 3, -U + 3, 2 * U - 6, 2 * U - 6).fill({ color: fillCol });
-        g.rect(-U + 3, -U + 3, 2 * U - 6, 2 * U - 6).stroke({
-          color: hovered ? hex(PAL.white) : hex(PAL.cyanDark),
-          width: 1.5,
-        });
-      } else {
-        g.circle(0, 0, r + 2).fill({ color: 0x000000, alpha: 0.6 });
-        g.circle(0, 0, r).fill({ color: fillCol });
-        g.circle(0, 0, r).stroke({
-          color: hovered ? hex(PAL.white) : hex(PAL.cyanDark),
-          width: 1.5,
-        });
-        if (s.kind === 'warehouse') {
-          // store fill as a ring
-          const f = Math.max(0, Math.min(1, s.fill ?? 0));
-          const start = -Math.PI / 2;
-          if (f > 0.01)
-            g.moveTo(Math.cos(start) * (r + 3), Math.sin(start) * (r + 3))
-              .arc(0, 0, r + 3, start, start + Math.PI * 2 * f)
-              .stroke({ color: hex(PAL.amber), width: 2 });
-        }
-      }
+      const sk = this.sig;
+      sk.length = 0;
+      sk.push(hovered, s.kind ?? '', s.level, s.fill ?? -1, s.color ?? -1);
+      if (this.changed(g, sk)) this.drawStation(g, s, hovered);
       (node.getChildByLabel('label') as Text).text = s.name;
     }
     for (const [id, n] of this.stationNodes)
@@ -398,8 +398,9 @@ export class OverviewRenderer {
       node.position.set((t.x + 0.5) * U, (t.y + 0.5) * U);
       const hovered = this.hover?.kind === 'train' && this.hover.id === t.id;
       const g = node.getChildByLabel('g') as Graphics;
-      g.clear();
       const frame = t.frame && this.atlas?.has(t.frame) ? t.frame : null;
+      const redraw = this.changed(g, [hovered, frame !== null]);
+      if (redraw) g.clear();
       let icon = node.getChildByLabel('icon') as Sprite | null;
       if (frame) {
         node.rotation = 0;
@@ -413,17 +414,20 @@ export class OverviewRenderer {
         icon.texture = this.atlas!.get(frame).texture;
         icon.scale.set(t.flip ? -0.6 : 0.6, 0.6);
         icon.visible = true;
-        g.circle(0, 2, 12).fill({
-          color: hovered ? hex(PAL.white) : 0x000000,
-          alpha: hovered ? 0.5 : 0.45,
-        });
+        if (redraw)
+          g.circle(0, 2, 12).fill({
+            color: hovered ? hex(PAL.white) : 0x000000,
+            alpha: hovered ? 0.5 : 0.45,
+          });
       } else {
         if (icon) icon.visible = false;
         node.rotation = t.heading;
-        g.poly([7, 0, -5, -4, -3, 0, -5, 4]).fill({
-          color: hovered ? hex(PAL.white) : hex(PAL.amber),
-        });
-        g.poly([7, 0, -5, -4, -3, 0, -5, 4]).stroke({ color: 0x000000, width: 1 });
+        if (redraw) {
+          g.poly([7, 0, -5, -4, -3, 0, -5, 4]).fill({
+            color: hovered ? hex(PAL.white) : hex(PAL.amber),
+          });
+          g.poly([7, 0, -5, -4, -3, 0, -5, 4]).stroke({ color: 0x000000, width: 1 });
+        }
       }
     }
     for (const [id, n] of this.trainNodes)
@@ -432,15 +436,21 @@ export class OverviewRenderer {
         this.trainNodes.delete(id);
       }
     // towns: a tinted reach around each town station, dashed until founded
-    this.townG.clear();
     const towns = this.source.towns();
+    const tg = this.sig;
+    tg.length = 0;
+    for (const t of towns) tg.push(t.id, t.x, t.y, t.radius, t.color, t.founded);
+    const townRedraw = this.changed(this.townG, tg);
+    if (townRedraw) this.townG.clear();
     const seenTown = new Set<number>();
     for (const t of towns) {
       seenTown.add(t.id);
       const cx = (t.x + 0.5) * U;
       const cy = (t.y + 0.5) * U;
       const rad = (t.radius + 0.5) * U;
-      if (t.founded) {
+      if (!townRedraw) {
+        // the rings and dashes are as they were
+      } else if (t.founded) {
         this.townG.circle(cx, cy, rad).fill({ color: t.color, alpha: 0.13 });
         this.townG.circle(cx, cy, rad).stroke({ color: t.color, width: 1.5, alpha: 0.7 });
       } else {
@@ -482,8 +492,13 @@ export class OverviewRenderer {
         this.badgeNodes.delete(id);
       }
     // notice markers
-    this.markerG.clear();
-    for (const m of this.source.markers()) {
+    const markers = this.source.markers();
+    const mg = this.sig;
+    mg.length = 0;
+    for (const m of markers) mg.push(m.x, m.y, m.kind);
+    const markerRedraw = this.changed(this.markerG, mg);
+    if (markerRedraw) this.markerG.clear();
+    for (const m of markerRedraw ? markers : []) {
       const mx = (m.x + 0.5) * U;
       const my = (m.y + 0.5) * U - 12;
       const col =
@@ -493,8 +508,12 @@ export class OverviewRenderer {
     }
     this.drawLandmarkMarks();
     // contracts
-    this.contractG.clear();
     const contracts: ReturnType<OverviewSource['contracts']> = [];
+    const cg = this.sig;
+    cg.length = 0;
+    for (const c of contracts) cg.push(c.id, c.from.x, c.from.y, c.to.x, c.to.y, c.remaining);
+    const contractRedraw = this.changed(this.contractG, cg);
+    if (contractRedraw) this.contractG.clear();
     const seenC = new Set<number>();
     for (const c of contracts) {
       seenC.add(c.id);
@@ -511,30 +530,32 @@ export class OverviewRenderer {
       const sy = ay + ny * 10;
       const ex = bx - nx * 12;
       const ey = by - ny * 12;
-      const urgent = c.remaining < 0.25;
-      const col = urgent ? hex(PAL.red) : hex(PAL.amber);
-      this.contractG.moveTo(sx, sy).lineTo(ex, ey).stroke({ color: col, width: 2, alpha: 0.85 });
-      // arrow head
-      this.contractG
-        .poly([
-          ex,
-          ey,
-          ex - nx * 8 + ny * 5,
-          ey - ny * 8 - nx * 5,
-          ex - nx * 8 - ny * 5,
-          ey - ny * 8 + nx * 5,
-        ])
-        .fill({ color: col });
-      // deadline ring at destination
       const mx = (sx + ex) / 2;
       const my = (sy + ey) / 2;
-      this.contractG.circle(mx, my, 9).fill({ color: 0x000000, alpha: 0.7 });
-      this.contractG.circle(mx, my, 9).stroke({ color: 0x3a3a40, width: 2 });
-      const start = -Math.PI / 2;
-      this.contractG
-        .moveTo(mx + 9 * Math.cos(start), my + 9 * Math.sin(start))
-        .arc(mx, my, 9, start, start + Math.PI * 2 * Math.max(0.02, c.remaining))
-        .stroke({ color: col, width: 2 });
+      if (contractRedraw) {
+        const urgent = c.remaining < 0.25;
+        const col = urgent ? hex(PAL.red) : hex(PAL.amber);
+        this.contractG.moveTo(sx, sy).lineTo(ex, ey).stroke({ color: col, width: 2, alpha: 0.85 });
+        // arrow head
+        this.contractG
+          .poly([
+            ex,
+            ey,
+            ex - nx * 8 + ny * 5,
+            ey - ny * 8 - nx * 5,
+            ex - nx * 8 - ny * 5,
+            ey - ny * 8 + nx * 5,
+          ])
+          .fill({ color: col });
+        // deadline ring at destination
+        this.contractG.circle(mx, my, 9).fill({ color: 0x000000, alpha: 0.7 });
+        this.contractG.circle(mx, my, 9).stroke({ color: 0x3a3a40, width: 2 });
+        const start = -Math.PI / 2;
+        this.contractG
+          .moveTo(mx + 9 * Math.cos(start), my + 9 * Math.sin(start))
+          .arc(mx, my, 9, start, start + Math.PI * 2 * Math.max(0.02, c.remaining))
+          .stroke({ color: col, width: 2 });
+      }
       let label = this.contractLabels.get(c.id);
       if (!label) {
         label = new Text({
@@ -559,6 +580,43 @@ export class OverviewRenderer {
         this.contractLabels.delete(id);
       }
     this.resolveLabelOverlaps();
+  }
+
+  /** A station's disc (or a depot's square), its store ring for a warehouse. */
+  private drawStation(g: Graphics, s: OverviewStation, hovered: boolean) {
+    const U = OV_UNIT;
+    g.clear();
+    const r = 4 + s.level;
+    const fillCol = hovered
+      ? hex(PAL.amber)
+      : s.kind === 'town' && s.color !== undefined
+        ? s.color
+        : hex(PAL.cyan);
+    if (s.kind === 'depot') {
+      // a depot: square, the size of its two tiles
+      g.rect(-U + 1, -U + 1, 2 * U - 2, 2 * U - 2).fill({ color: 0x000000, alpha: 0.6 });
+      g.rect(-U + 3, -U + 3, 2 * U - 6, 2 * U - 6).fill({ color: fillCol });
+      g.rect(-U + 3, -U + 3, 2 * U - 6, 2 * U - 6).stroke({
+        color: hovered ? hex(PAL.white) : hex(PAL.cyanDark),
+        width: 1.5,
+      });
+    } else {
+      g.circle(0, 0, r + 2).fill({ color: 0x000000, alpha: 0.6 });
+      g.circle(0, 0, r).fill({ color: fillCol });
+      g.circle(0, 0, r).stroke({
+        color: hovered ? hex(PAL.white) : hex(PAL.cyanDark),
+        width: 1.5,
+      });
+      if (s.kind === 'warehouse') {
+        // store fill as a ring
+        const f = Math.max(0, Math.min(1, s.fill ?? 0));
+        const start = -Math.PI / 2;
+        if (f > 0.01)
+          g.moveTo(Math.cos(start) * (r + 3), Math.sin(start) * (r + 3))
+            .arc(0, 0, r + 3, start, start + Math.PI * 2 * f)
+            .stroke({ color: hex(PAL.amber), width: 2 });
+      }
+    }
   }
 
   /** A `?` over each spotted landmark in a revealed region, as the world shows it. */
