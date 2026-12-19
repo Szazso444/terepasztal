@@ -1242,5 +1242,17 @@
         "rigid": [0.30665, 0.6935]
       }
     ]
+  },
+  "narrow_tank": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0,
+        "to": 1,
+        "rigid": [0.32249, 0.67751]
+      }
+    ]
   }
 }
