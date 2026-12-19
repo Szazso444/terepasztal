@@ -58,8 +58,10 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   name, the overview colours its reach and the left-hand panel lists population, output and use.
 - **Ages**: every game starts in the **Steam Age**. The next age is ready once its goals are met
   (in `src/data/ages.json`, checked every in-game hour): the **Diesel Age** at 100 residents or 17
-  owned chunks, the **Electric Age** at $100,000 earned in total, the **Nuclear Age** at one
-  powered battery, the **Magnetic Age** at $150,000 earned and the **Hyper Age** at $500,000. A
+  owned chunks, the **Electric Age** at $100,000 earned in total and the **Magnetic Age** at $150,000
+  earned. (`src/data/ages.json` also lists a Nuclear and a Hyper Age, flagged `hidden`: they have
+  nothing of their own yet, so the game neither shows nor offers them, and their building levels
+  open with the Magnetic Age. A save already in one keeps its numbers and shows as the age before.) A
   ready age does not begin by itself: a button beside the date ("Enter the Diesel Age") opens a
   screen with its picture and what it brings, and you enter it there. Each age unlocks its works,
   stations, station levels, contract templates and lines; the top bar shows the current age and
@@ -110,7 +112,7 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   narrow. **Branch**, **Main** and **Trunk Line** make up the standard network (curve and switch
   footprints 2×2, 3×3, 4×4) and are built from the Steam, Diesel and Electric Age; track upgrades
   one line at a time (`U`, `Shift+U`). **Maglev Guideway** (Magnetic Age) and **Hyperloop Tube**
-  (Hyper Age, straights only) are networks of their own. Cost multipliers run 0.6, 1, 1.5, 2.5, 4
+  (the hidden Hyper Age; not offered yet) are networks of their own. Cost multipliers run 0.6, 1, 1.5, 2.5, 4
   and 4 (`LINES` in `src/world/track.ts`). Every footprint, radius and cost derives from the
   line's number `n`.
 - **Track planner**: drag lays straights; clicking the Track tool on one tile and then another

@@ -1,4 +1,4 @@
-import { ageStatus, AGE_DEFS, type AgeSnapshot } from '../sim/ages';
+import { ageStatus, AGE_DEFS, nextAge, type AgeSnapshot } from '../sim/ages';
 import type { Commands } from '../sim/commands';
 import type { Economy } from '../sim/economy';
 import { STR } from '../strings';
@@ -36,9 +36,9 @@ export class AgeScreen implements Screen {
     private readonly toast: (message: string, kind: 'warn') => void,
   ) {}
 
-  /** The age that waits for the player: the one after the current. */
+  /** The age that waits for the player: the next shown one after the current (-1 after the last). */
   private get index() {
-    return this.economy.tier + 1;
+    return nextAge(this.economy.tier) ?? -1;
   }
 
   onOpen() {

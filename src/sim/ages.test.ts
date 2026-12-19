@@ -15,12 +15,20 @@ import {
   RAIL_AGES,
   ageDef,
   ageProblems,
+  SHOWN_AGES,
   ageStatus,
   goalsMet,
+  isHiddenAge,
+  LAST_SHOWN_AGE,
+  levelAge,
+  nextAge,
   railAge,
+  shownAge,
+  unlockAge,
   type AgeSnapshot,
 } from './ages';
 import { Economy } from './economy';
+import { levelCap, ageOfLevel } from './levels';
 import { ageSnapshot } from './step';
 import { Builder } from './build';
 import { resetStationIds } from './stations';
@@ -63,7 +71,7 @@ function electric() {
   return { e, entered };
 }
 
-describe('the six ages', () => {
+describe('the ages', () => {
   it('has six ages in order', () => {
     expect(AGE_DEFS.map((a) => a.id)).toEqual([
       'steam',
@@ -86,25 +94,20 @@ describe('the six ages', () => {
     expect(ageDef(-1).id).toBe('steam');
   });
 
-  it('walks through the new ages as their goals are met and the player enters them', () => {
+  it('walks through the shown ages as their goals are met and the player enters them', () => {
     const { e, entered } = electric();
     play(e, AT_ELECTRIC);
     expect(e.tier).toBe(2);
 
+    // Nuclear is hidden: its battery goal opens nothing, Magnetic follows Electric at its own goal
     play(e, { ...AT_ELECTRIC, substations: 1 });
-    expect(e.tier).toBe(3);
-
+    expect(e.tier).toBe(2);
     play(e, { ...AT_ELECTRIC, substations: 1, earned: 149999 });
-    expect(e.tier).toBe(3);
-    play(e, { ...AT_ELECTRIC, substations: 1, earned: 150000 });
+    expect(e.tier).toBe(2);
+    play(e, { ...AT_ELECTRIC, earned: 150000 });
     expect(e.tier).toBe(4);
 
-    play(e, { ...AT_ELECTRIC, substations: 1, earned: 499999 });
-    expect(e.tier).toBe(4);
-    play(e, { ...AT_ELECTRIC, substations: 1, earned: 500000 });
-    expect(e.tier).toBe(5);
-
-    // the last age has nowhere further to go
+    // Hyper is hidden too: its goal is never asked, and the last shown age has nowhere further to go
     play(e, {
       depots: 1e9,
       population: 1e9,
@@ -113,15 +116,26 @@ describe('the six ages', () => {
       wires: 1e9,
       chunks: 1e9,
     });
-    expect(e.tier).toBe(LAST_AGE);
-    expect(entered).toEqual([3, 4, 5]);
+    expect(e.tier).toBe(4);
+    expect(e.ageReady).toBe(false);
+    expect(entered).toEqual([4]);
   });
 
-  it('enters every age whose goals are met one at a time, as the player enters them', () => {
-    const { e, entered } = electric();
-    play(e, { ...AT_ELECTRIC, substations: 1, earned: 500000 });
-    expect(e.tier).toBe(5);
-    expect(entered).toEqual([3, 4, 5]);
+  it('enters no hidden age, whatever the numbers, from any age', () => {
+    const everything: AgeSnapshot = {
+      depots: 1e9,
+      population: 1e9,
+      earned: 1e12,
+      substations: 1e9,
+      wires: 1e9,
+      chunks: 1e9,
+    };
+    const e = new Economy();
+    const entered: number[] = [];
+    e.onAgeUp = (t) => entered.push(t);
+    play(e, everything);
+    expect(entered).toEqual([...SHOWN_AGES].slice(1));
+    for (const t of entered) expect(isHiddenAge(t), String(t)).toBe(false);
   });
 
   it('keeps the age a save was made in, the new ones too', () => {
@@ -445,7 +459,8 @@ describe('an age the player enters', () => {
     const cards = (ready: boolean) => ageStatus(0, DIESEL, ready).map((a) => !!a.ready);
     expect(cards(true)).toEqual([false, true, false, false, false, false]);
     expect(cards(false)).toEqual([false, false, false, false, false, false]);
-    expect(ageStatus(2, DIESEL, true).findIndex((a) => a.ready)).toBe(3);
+    // the next age after Electric is Magnetic: Nuclear is hidden
+    expect(ageStatus(2, DIESEL, true).findIndex((a) => a.ready)).toBe(4);
   });
 });
 
@@ -501,5 +516,73 @@ describe("the progress an age shows is the player's own", () => {
     } as unknown as Parameters<typeof ageSnapshot>[0]);
     expect(s.start?.chunks).toBe(regions.startCount);
     for (const a of ageStatus(0, s)) for (const g of a.goals) expect(g.current).toBe(0);
+  });
+});
+
+describe('hidden ages', () => {
+  const hidden = AGE_DEFS.flatMap((a, i) => (a.hidden ? [i] : []));
+
+  it('are the ones the data flags, and the first age is never one of them', () => {
+    expect(hidden.map((i) => AGE_DEFS[i].id)).toEqual(['nuclear', 'hyper']);
+    expect(SHOWN_AGES.map((i) => AGE_DEFS[i].id)).toEqual(['steam', 'diesel', 'electric', 'magnetic']);
+    expect(isHiddenAge(0)).toBe(false);
+    expect(ageProblems([{ id: 'a', hidden: true, goals: [] }])).toContain(
+      'age a: the first age cannot be hidden',
+    );
+    expect(ageProblems([{ id: 'a', goals: [] }, { id: 'b', hidden: 1, goals: [] }])).toContain(
+      'age b: hidden must be true or false',
+    );
+  });
+
+  it('are never the next age, from any tier, and the player is never shown in one', () => {
+    for (let tier = 0; tier <= LAST_AGE; tier++) {
+      const next = nextAge(tier);
+      if (next !== null) {
+        expect(next, `after ${tier}`).toBeGreaterThan(tier);
+        expect(isHiddenAge(next), `after ${tier}`).toBe(false);
+      }
+      expect(isHiddenAge(shownAge(tier)), `in ${tier}`).toBe(false);
+      expect(shownAge(tier)).toBeLessThanOrEqual(tier);
+      const cards = ageStatus(tier, NEW_GAME, true);
+      expect(cards.filter((a) => a.current).map((a) => a.index)).toEqual([shownAge(tier)]);
+      expect(cards.filter((a) => a.ready).map((a) => a.index)).toEqual(next === null ? [] : [next]);
+      for (const a of cards.filter((c) => c.hidden)) expect(a.current || a.ready, a.id).toBeFalsy();
+    }
+  });
+
+  it('open their building levels with the shown age that follows them, so no level is lost', () => {
+    for (const h of hidden) {
+      const home = unlockAge(h);
+      expect(isHiddenAge(home), AGE_DEFS[h].id).toBe(false);
+      expect(home).toBeGreaterThanOrEqual(Math.min(h, LAST_SHOWN_AGE));
+      // entering the home age gives every level the hidden age would have
+      expect(levelAge(home)).toBeGreaterThanOrEqual(h);
+    }
+    // the last shown age reaches the level of the very last age, for a building of any first age
+    for (let first = 0; first <= RAIL_AGES - 1; first++)
+      expect(levelCap(first, LAST_SHOWN_AGE), `first age ${first}`).toBe(levelCap(first, LAST_AGE));
+    // and every level a building can reach opens in a shown age
+    for (let first = 0; first <= RAIL_AGES - 1; first++)
+      for (let level = 2; level <= levelCap(first, LAST_AGE); level++)
+        expect(isHiddenAge(ageOfLevel(first, level)), `first ${first} level ${level}`).toBe(false);
+    // levels never drop as the tier rises
+    for (let first = 0; first < AGE_COUNT; first++)
+      for (let t = 1; t <= LAST_AGE; t++)
+        expect(levelCap(first, t)).toBeGreaterThanOrEqual(levelCap(first, t - 1));
+  });
+
+  it('leave a save that already stands in one where it is, shown as the age before it', () => {
+    for (const h of hidden) {
+      const e = new Economy();
+      e.load(JSON.parse(JSON.stringify({ ...new Economy().toJSON(), tier: h })));
+      expect(e.tier).toBe(h);
+      // it keeps the level it had and looks for the next shown age
+      expect(levelAge(e.tier)).toBe(h);
+      const next = nextAge(h);
+      e.checkAge({ ...NEW_GAME, earned: 1e12 });
+      expect(e.ageReady).toBe(next !== null);
+      expect(e.enterNextAge()).toBe(next !== null);
+      if (next !== null) expect(e.tier).toBe(next);
+    }
   });
 });

@@ -157,9 +157,18 @@ describe('ageTip', () => {
   });
   it('names every age of ages.json and every goal kind it uses', () => {
     const lines = ageTip(ageStatus(0, NO_PROGRESS)).map(blockText).join('\n');
-    for (const a of AGE_DEFS) expect(lines, a.id).toContain(STR.ages.name[a.id]);
-    for (const a of ageStatus(0, NO_PROGRESS))
+    for (const a of AGE_DEFS.filter((d) => !d.hidden))
+      expect(lines, a.id).toContain(STR.ages.name[a.id]);
+    for (const a of ageStatus(0, NO_PROGRESS).filter((d) => !d.hidden))
       for (const g of a.goals) expect(lines, g.kind).toContain(STR.ages.goal[g.kind]);
+  });
+
+  it('names no hidden age and none of its goals, from any tier', () => {
+    for (let tier = 0; tier <= 5; tier++) {
+      const lines = ageTip(ageStatus(tier, NO_PROGRESS, true)).map(blockText).join('\n');
+      for (const a of AGE_DEFS.filter((d) => d.hidden))
+        expect(lines, `${a.id} at ${tier}`).not.toContain(STR.ages.name[a.id]);
+    }
   });
 });
 
@@ -231,7 +240,8 @@ describe('what each age brings', () => {
     ]);
     expect(ageNews(2).supplies.length).toBe(3);
     expect(ageNews(1).supplies).toEqual([]);
-    expect(AGE_DEFS.map((_, i) => ageNews(i).level)).toEqual([1, 2, 3, 4, 5, 6]);
+    // Magnetic opens the levels of the hidden ages with its own (4, 5 and 6)
+    expect(AGE_DEFS.map((_, i) => ageNews(i).level)).toEqual([1, 2, 3, 4, 6, 6]);
   });
 
   /** The blocks of the card of one age: from its picture to the next one. */
@@ -245,11 +255,13 @@ describe('what each age brings', () => {
   it('stands a picture at the head of every card, from the one table', () => {
     const doc = tip();
     const pictures = doc.filter((b) => b.kind === 'picture');
+    const shown = AGE_DEFS.filter((a) => !a.hidden);
     expect(pictures).toEqual(
-      AGE_DEFS.map((a) => ({ kind: 'picture', age: a.id, src: agePictureUrl(a.id) })),
+      shown.map((a) => ({ kind: 'picture', age: a.id, src: agePictureUrl(a.id) })),
     );
+    // the table keeps a picture for every age, the hidden ones too, for the day they come back
     expect(Object.keys(AGE_PICTURE)).toEqual(AGE_DEFS.map((a) => a.id));
-    for (const a of AGE_DEFS) expect(card(doc, a.id)[1].kind, a.id).toBe('row');
+    for (const a of shown) expect(card(doc, a.id)[1].kind, a.id).toBe('row');
   });
 
   it('says what is new in an age, each thing a term that opens what the data says of it', () => {
@@ -279,10 +291,12 @@ describe('what each age brings', () => {
     expect(names).toHaveLength(engines + 1);
   });
 
-  it('says of an age with nothing but a level just that', () => {
-    const lines = card(tip(), 'nuclear').map(blockText);
-    expect(lines[lines.length - 1]).toBe(levelLine(4));
-    expect(card(tip(), 'nuclear').filter((b) => b.kind === 'dim')).toHaveLength(1);
+  it('lists no card for an age with nothing but a level: it is hidden', () => {
+    expect(card(tip(), 'nuclear')).toEqual([]);
+    expect(card(tip(), 'hyper')).toEqual([]);
+    // Magnetic, which opens their levels with its own, says how far the buildings rise
+    const lines = card(tip(), 'magnetic').map(blockText);
+    expect(lines[lines.length - 1]).toBe(levelLine(6));
   });
 
   it('calls engines and wagons recipes, and says the level of the first age alone', () => {
@@ -340,8 +354,12 @@ describe('eraView', () => {
     expect(eraView(near, 1).percent).toBe(99);
   });
   it('has no progress at the last age', () => {
-    const last = ages.length - 1;
+    // the last age the player sees: a hidden one after it is not a next age
+    const last = ages.findIndex((a) => a.id === 'magnetic');
     expect(eraView(ages, last)).toEqual({ id: ages[last].id, name: ageName(ages[last].id) });
+    // a save that stands in a hidden age shows as the age before it
+    expect(eraView(ages, 3).id).toBe('electric');
+    expect(eraView(ages, 5).id).toBe('magnetic');
   });
   it('offers the next age once it is ready, and not before', () => {
     const goals = { ...NO_PROGRESS, earned: 100000 };
@@ -350,7 +368,8 @@ describe('eraView', () => {
     expect(ready).toMatchObject({ id: 'diesel', percent: 100 });
     expect(ready.ready).toEqual({ id: 'electric', name: ageName('electric') });
     // the age after it is not offered: one at a time
-    expect(eraView(ageStatus(2, goals, true), 2).ready?.id).toBe('nuclear');
+    // (Nuclear is hidden: Magnetic follows Electric)
+    expect(eraView(ageStatus(2, goals, true), 2).ready?.id).toBe('magnetic');
   });
 });
 
@@ -389,7 +408,8 @@ describe('lockTip', () => {
     expect(lockTip(AGES, 1).map(blockText)).not.toContain(STR.ages.reachFirst(ageName('steam')));
   });
   it('still says what it needs for an age the list does not hold', () => {
-    expect(lockTip([], 3).map(blockText)).toEqual([STR.build.tierLocked(3)]);
+    // an item of a hidden age waits for the shown age that follows it
+    expect(lockTip([], 3).map(blockText)).toEqual([STR.build.tierLocked(4)]);
   });
   it('says the age is ready, and where to enter it, once its goals are met', () => {
     const waiting = [AGES[0], { ...AGES[1], ready: true }, AGES[2]];

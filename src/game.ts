@@ -30,7 +30,15 @@ import { layableTrack, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
 import { gameMode, setGameMode, hasGlobalStock, supplyOfMode, type GameMode } from './sim/gameMode';
-import { ageDef, ageStatus, LAST_AGE, railAge, type AgeSnapshot } from './sim/ages';
+import {
+  ageDef,
+  ageStatus,
+  LAST_AGE,
+  nextAge,
+  railAge,
+  shownAge,
+  type AgeSnapshot,
+} from './sim/ages';
 import { setIntentAndReload, testingLevel, setTestingLevel, type LandBought } from './intent';
 import { Editor } from './editor/editor';
 import { ageUpText } from './ui/ageUpText';
@@ -723,7 +731,7 @@ export class Game implements UiHost {
       this.toolbar.refresh();
     }
     this.stores.beginFlowHistory();
-    audio.setAge(ageDef(this.economy.tier).id);
+    audio.setAge(ageDef(shownAge(this.economy.tier)).id);
   }
 
   /** Place a level's pre-built content into a fresh world (no economy). */
@@ -2023,7 +2031,7 @@ export class Game implements UiHost {
     this.stores.beginFlowHistory();
     this.restoringWorld = false;
     this.refreshBridges();
-    audio.setAge(ageDef(this.economy.tier).id);
+    audio.setAge(ageDef(shownAge(this.economy.tier)).id);
     this.storeLoadedGround();
   }
   /**
@@ -2504,7 +2512,7 @@ export class Game implements UiHost {
       120,
     );
     sfx('tier.up');
-    audio.setAge(ageDef(tier).id);
+    audio.setAge(ageDef(shownAge(tier)).id);
     // an age that is ready behind this one is found at the next step, not an hour from now
     this.sim.nextAgeCheck = 0;
   }
@@ -3123,12 +3131,13 @@ export class Game implements UiHost {
     };
     const ages = ageStatus(this.economy.tier, this.ageSnapshot());
     const era = eraView(ages, this.economy.tier);
-    const next = ages[this.economy.tier + 1];
-    const nextAge =
+    const nextAt = nextAge(this.economy.tier);
+    const next = nextAt === null ? undefined : ages[nextAt];
+    const nextOne =
       era.percent !== undefined && next ? { name: ageName(next.id), percent: era.percent } : null;
     const grow = this.growLine(words);
     line.update(
-      goalView(state, words, { grow, tip: tips[0]?.text ?? null, nextAge }),
+      goalView(state, words, { grow, tip: tips[0]?.text ?? null, nextAge: nextOne }),
       performance.now(),
     );
   }

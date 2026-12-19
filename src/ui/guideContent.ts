@@ -974,6 +974,8 @@ function agesPage(): GuidePage {
   const S = G.ages;
   const blocks: GuideBlock[] = [{ kind: 'text', parts: said(ageHint()) }, para(S.intro)];
   AGE_DEFS.forEach((a, i) => {
+    // an age with nothing to show yet is not in the guide
+    if (a.hidden) return;
     const n = ageNews(i);
     blocks.push(
       head(ageName(a.id)),

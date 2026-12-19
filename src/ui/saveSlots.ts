@@ -1,5 +1,5 @@
 import { STR } from '../strings';
-import { ageDef } from '../sim/ages';
+import { ageDef, shownAge } from '../sim/ages';
 import { SAVE_QUIET_VERSION, SAVE_VERSION, type SlotMeta } from '../sim/save';
 import { fmtMoney } from './dom';
 
@@ -23,7 +23,7 @@ export interface SlotText {
 
 /** The name of the age a save reached (`economy.tier`). */
 export function ageName(tier: number): string {
-  return STR.ages.name[ageDef(tier).id] ?? '';
+  return STR.ages.name[ageDef(shownAge(tier)).id] ?? '';
 }
 
 /**
