@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-18 22:00 UTC (cloud run).
+Last updated: 2026-12-19 14:55 UTC (cloud run).
 
 ## Lock
 
-cloud run, started 2026-12-19 13:30 UTC
+none
 
 ## Links
 
@@ -63,6 +63,7 @@ cloud run, started 2026-12-19 13:30 UTC
 
 ## In progress
 
+- **Cloud run 12-19 midday (13:30 UTC):** no new comment on #707; develop green (`56eeca1d`). Nothing open was mergeable from the cloud (#905, #906 wait on a render; #877 on `gate:approved`). The two property rows with no test got tests (Sonnet Verification agents, each assertion checked against breaks, no bug found, code unchanged): **merged #908** (#907 closed: a drawn facing, mirrored and turned, reproduces the true heading; `src/sim/facings.invariant.test.ts`) and **#911** (#910: money changes only through `spend`/`charge`/`earn` plus the two refund writes `fillDug`/`settle`; cargo conserved; `src/sim/economy.invariant.test.ts`; not driven: passenger fares, landmarks, situations, crafting). Develop CI on `63c71a1f` (#911) and `5ff234f4` (#909) not yet seen: check it first. **Merged #909** (part of #145: CORE.md's State, audit date, test gaps and open issues refreshed from develop, first time since 10-09; verification table names the facings test). #429's second criterion (paint workers share the surface sheet) not started: real sharing needs a `SharedArrayBuffer`, i.e. cross-origin isolation (COOP/COEP headers on the dev server and on the author's website): a direction question.
 - **Cloud run 12-18 evening (21:30 UTC):** no new comment on #707; develop green (`56eeca1d`). Nothing open was mergeable from the cloud (#905 waits on a render, #877 on `gate:approved`). Sonnet Rendering agent built **#906** (#429 first criterion, `rendering/429-tuft-mesh`): each chunk's grass tufts are one `MeshSimple` per colour group from typed arrays (`src/render/grassTufts.ts`, pure, tested) instead of a `Graphics` path (~0.6 MB JS heap per chunk; estimate ~105 KB after, not measured). Reviewed the diff here; gate in the cloud: typecheck, lint, src/render 1118, format, build, scope; CI `check` and `scope` green. **Waits on a render** (tufts at zoom 1 and 2) and a heap measurement; no page. The paint workers' shared surface sheet (#429 second criterion) not started.
 - **Cloud run 12-18 midday (13:30 UTC):** no new comment on #707; develop green (`56eeca1d`, #901's merge: CI success). Nothing open was mergeable (#877 waits on `gate:approved`). Sonnet Rendering agent searched src/render for Graphics redrawn each frame with unchanged inputs: in the field view none found (all guarded or animated). The overview map's `refresh()` rebuilt track, stations, trains, towns and markers every frame: opened **#905** (`rendering/559-graphics-redraw`, a per-Graphics input signature in a `WeakMap`, redraw only on change; 3 tests fail on develop; gate in the cloud: typecheck, lint, format, src/render 1118, build, scope; CI check and scope green). **Waits on a render** (overview); no page (nothing changes for the player). Comment on #559: the 6-7 GB under `updateGpuContext` is still unnamed; the local run should count dirty GraphicsContexts per owner in the field view.
 - **Local run 12-18 (05:36 to 06:50 UTC):** no new comment on #707; develop green (`658b7436`). **Merged #900** (`4a3edaed`; render: a three-part Transrapid set leaving a Maglev Depot no longer shows its rear cars behind the platform, whole set on the beam and after reversing; shed-depot steam trains pixel-identical; page published; #899 closed by hand; not seen: a long set in a tight curve, on a bridge, in a tunnel). **Merged #901** (`56eeca1d`) after reworking it: as opened it saved nothing in the game (sort still ~2 GB a minute). Cause: reading `_zIndex` from 12 000 children of many shapes returns each fractional depth as a fresh heap number, so any pass over every child allocates. Now `keepOrderIncrementally` marks a child on a zIndex set, on joining and on being moved inside the layer; `sortMarked` reads only those, binary-searches their place and merges. Sort share 3.1 -> 0.7-0.8 GB a minute; order hash over 900 frames and 13 of 14 frames identical with develop; QA (Sonnet) approve, its should-fix done; src/render 1115 pass; check and scope green. Develop CI on #901's merge not yet seen: check it first. Measured (64 trains, 480x480, 3x): develop 19.0 and 21.2 GB a minute (12-16 said 17.3 with #898; the difference is not looked into), with #901 19.6-19.7; slow ticks over 12 ms in three minutes: 4 on develop (max 19.7 ms, GC in `updatePoses`), 4 with #901 (17.6). Biggest left: Graphics rebuilt each frame under `updateGpuContext` (6-7 GB), `onRender` update 0.8 GB. Comments on #559 and #901.
@@ -243,6 +244,7 @@ requests).
   the cloud's lock and stopped, so no render checks and no summary on 12-10 until it runs again. The schedules are the
   author's: moving the local run a few hours away from the cloud runs (or letting a local run go on beside a cloud
   run, since they share only this branch) would fix it. Told him by notification on 12-10.
+  **12-19 again:** the local run, scheduled 05:30 UTC, fired at 14:47 (machine off or asleep) and stopped on this cloud run's lock; #905, #906 and the #559 count still wait.
   **12-17 again** (local 13:41 stopped on the 13:30 cloud lock). **12-18 the local run fired at 05:36 UTC** and met no lock; whether the schedule was moved is not known. Proposed in the 12-18 summary: keep it in the morning.
   **Again on 12-12:** the local run (14:08 UTC) stopped on the cloud run's lock (13:30); no renders, pages or summary again. Notified once more on 12-12. Proposal for the charter (his to approve): a local run ignores a cloud lock, since they touch different things.
 - Cloud runs cannot delete a merged branch: `DELETE git/refs/heads/...` returns 403 "Write access to this GitHub
@@ -255,6 +257,7 @@ requests).
 
 ## Direction questions
 
+- (12-19 cloud) #429: the three paint workers each hold their own ~16 MB copy of the surface sheet. Sharing one copy needs a `SharedArrayBuffer`, which browsers give only to a cross-origin-isolated page (COOP/COEP headers on the dev server, the build preview and the website that will host the game; it also limits loading anything from other origins). Chosen: not now; the tufts mesh (#906) is the bigger saving. Alternative: two workers instead of three (about 16 MB less, slower first paint).
 - (12-16 cloud) #900: a car behind an open depot appears whole as it reaches the line, or fades in as from a tunnel? Chosen: whole.
 - (12-14 cloud) #884: a hand cursor over an overview marker too? Chosen: no (the field badge has one).
 - (12-13 cloud) #874: a badge click opens the Situations window; should it also scroll to that situation? Chosen: no, it only opens (the window has no focus by uid).
@@ -292,6 +295,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-19 cloud: the last two rules in the test table without a test now have one: train sprites facing the right way (#908) and money and cargo never appearing or vanishing (#911); no bug found. CORE.md (the project's own record) brought up to date for the first time since October (#909). Nothing on screen.
 - 2026-12-18 evening cloud: #906 (grass tufts drawn as one compact mesh per chunk, much less memory; should look the same) waits on a render.
 - 2026-12-18 cloud: #905 (the overview map stops rebuilding unchanged shapes every frame; nothing changes on screen) waits on a render.
 - (Everything up to the 12-18 local run was in the 12-18 summary: #900, #901, #902, #903, #904, #755-#759.)
