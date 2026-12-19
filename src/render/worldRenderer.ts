@@ -2080,17 +2080,8 @@ export class WorldRenderer {
     this.texturedTiles = tiles;
     this.bridgeWaterChanged = false;
     this.texturedFailed = this.landscape.failed;
-    const surfaces = this.bridgeMode === 'textured' ? this.bridgeSurfaces : null,
-      roadDecks = new Map<number, TexturedBridge>();
-    for (const t of tiles)
-      if (t.carries === 'road' && t.axis !== null) roadDecks.set(idx(this.map, t.x, t.y), t);
-    const sites = surfaces
-        ? tiles.map((t) =>
-            roadDecks.has(idx(this.map, t.x, t.y))
-              ? { ...t, open: this.roadDeckEnds(t), deck: this.roadDeckProfile(t, roadDecks) }
-              : { ...t, deck: this.deckProfile(t.x, t.y, t.axis, t.water, t.height) },
-          )
-        : [],
+    const surfaces = this.bridgeMode === 'textured' ? this.bridgeSurfaces : null;
+    const sites = surfaces ? this.bridgeSitesOf(tiles) : [],
       joins = bridgeJoins(sites, this.map.w),
       ground = (tx: number, ty: number) => this.bridgeGround(tx, ty),
       keep = new Set<number>();
@@ -2118,21 +2109,7 @@ export class WorldRenderer {
       const old = this.texturedParts.get(k);
       if (old?.key === key) continue;
       if (old) for (const c of [old.under, old.near]) destroyBridgeParts(c);
-      const [from, to] = GROUND_BOX,
-        parts = bridgeTileMeshes(
-          {
-            ...site,
-            waterline: this.waterDeck(site.x, site.y) + WATERLINE,
-            ground,
-            top: this.groundTop(site.x + from, site.y + from, site.x + to, site.y + to),
-          },
-          bridgePlan(site, j, site.water),
-          surfaces!,
-        );
-      parts.under.zIndex = site.x + site.y;
-      parts.near.zIndex = depthKey(site.x, site.y, 35);
-      this.piers.addChild(parts.under);
-      this.objects.addChild(parts.near);
+      const parts = this.bridgeParts(site, j, surfaces!);
       this.texturedParts.set(k, { key, ...parts });
     }
     for (const [k, old] of this.texturedParts)
@@ -2141,6 +2118,83 @@ export class WorldRenderer {
         this.texturedParts.delete(k);
       }
     this.refreshDecks(keep);
+  }
+  /** The sites of bridge tiles: each tile with the deck profile it stands on (a road deck's from its run). */
+  private bridgeSitesOf(tiles: readonly TexturedBridge[]) {
+    const roadDecks = new Map<number, TexturedBridge>();
+    for (const t of tiles)
+      if (t.carries === 'road' && t.axis !== null) roadDecks.set(idx(this.map, t.x, t.y), t);
+    return tiles.map((t) =>
+      roadDecks.has(idx(this.map, t.x, t.y))
+        ? { ...t, open: this.roadDeckEnds(t), deck: this.roadDeckProfile(t, roadDecks) }
+        : { ...t, deck: this.deckProfile(t.x, t.y, t.axis, t.water, t.height) },
+    );
+  }
+  /** The meshes of one bridge tile, added to the piers and the objects where the trains pass between them. */
+  private bridgeParts(
+    site: ReturnType<WorldRenderer['bridgeSitesOf']>[number],
+    joins: Parameters<typeof bridgePlan>[1],
+    surfaces: BridgeSurfaces,
+  ) {
+    const [from, to] = GROUND_BOX,
+      parts = bridgeTileMeshes(
+        {
+          ...site,
+          waterline: this.waterDeck(site.x, site.y) + WATERLINE,
+          ground: (tx: number, ty: number) => this.bridgeGround(tx, ty),
+          top: this.groundTop(site.x + from, site.y + from, site.x + to, site.y + to),
+        },
+        bridgePlan(site, joins, site.water),
+        surfaces,
+      );
+    parts.under.zIndex = site.x + site.y;
+    parts.near.zIndex = depthKey(site.x, site.y, 35);
+    this.piers.addChild(parts.under);
+    this.objects.addChild(parts.near);
+    return parts;
+  }
+  private bridgeGhostParts: { under: Container; near: Container }[] = [];
+  /**
+   * The ghost of bridge tiles about to be placed: drawn by the very code that draws a placed bridge
+   * (`bridgeTileMeshes`), from the same `TexturedBridge` the game gives it, joined with the bridges
+   * beside it as the placed ones will be, then tinted and see-through. Returns false when bridges
+   * are not drawn as meshes (the kit and procedural styles), where the caller shows a sprite.
+   */
+  setBridgeGhost(
+    tiles: readonly TexturedBridge[],
+    tintOf: (i: number) => number,
+    alpha = 0.75,
+  ): boolean {
+    this.clearBridgeGhost();
+    const surfaces = this.bridgeMode === 'textured' ? this.bridgeSurfaces : null;
+    if (!surfaces || !tiles.length) return false;
+    const at = new Set(tiles.map((t) => idx(this.map, t.x, t.y))),
+      // the placed bridges the ghost would merge with, so its walls and parapets meet theirs
+      beside = this.texturedTiles.filter(
+        (t) =>
+          !at.has(idx(this.map, t.x, t.y)) &&
+          tiles.some((g) => Math.abs(g.x - t.x) <= 1 && Math.abs(g.y - t.y) <= 1),
+      ),
+      sites = this.bridgeSitesOf([...tiles, ...beside]),
+      joins = bridgeJoins(sites, this.map.w);
+    for (const [i, site] of sites.slice(0, tiles.length).entries()) {
+      const parts = this.bridgeParts(site, joins.get(idx(this.map, site.x, site.y))!, surfaces),
+        tint = tintOf(i);
+      for (const c of [parts.under, parts.near]) {
+        c.alpha = alpha;
+        const paint = (n: Container) => {
+          if ('tint' in n) (n as unknown as { tint: number }).tint = tint;
+          n.children.forEach((k) => paint(k as Container));
+        };
+        paint(c);
+      }
+      this.bridgeGhostParts.push(parts);
+    }
+    return true;
+  }
+  clearBridgeGhost() {
+    for (const p of this.bridgeGhostParts) for (const c of [p.under, p.near]) destroyBridgeParts(c);
+    this.bridgeGhostParts = [];
   }
   /**
    * The edges of road deck `t` its road leaves through (N, E, S, W): its ends along its axis where

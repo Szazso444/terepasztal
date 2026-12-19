@@ -1,7 +1,8 @@
 import type { Tool } from './buildBar';
 import type { StationDef } from '../data/content';
-import { structureFrame } from '../art/frames';
-import { BUILDING_ROTATIONS, nextRotation, rotationAxis } from '../sim/rotation';
+import { stationPicture } from './placedPicture';
+import { BUILDING_ROTATIONS, nextRotation } from '../sim/rotation';
+import { chooseFacing } from '../sim/facing';
 import { stationDef } from '../sim/stations';
 import { decorDef } from '../sim/build';
 import { rotationCount } from '../world/track';
@@ -41,15 +42,11 @@ export function nextToolRotation(tool: Tool, rot: number): number {
 }
 
 /**
- * The rotation a fuel building's ghost takes among `rots`, those that face track
- * (`Builder.trackFacingRots`): `rot` while it is one of them, else the first; with `turn` (R
- * pressed) the next of them. With none it stays, and the ghost shows the reason.
+ * The rotation a building's ghost takes among `rots`, those that face track
+ * (`Builder.trackFacingRots`, `Builder.stationFacingRots`): the one rule of `sim/facing.ts`.
  */
 export function facingRotation(rots: readonly number[], rot: number, turn: boolean): number {
-  if (!rots.length) return rot;
-  const i = rots.indexOf(rot);
-  if (i < 0) return rots[0];
-  return turn ? rots[(i + 1) % rots.length] : rot;
+  return chooseFacing(rots, rot, turn);
 }
 
 /**
@@ -62,8 +59,6 @@ export function stationGhostFrame(
   def: StationDef,
   rot: number,
 ): string {
-  const fam = hasAxisPictures(def)
-    ? `structures/${def.art}_r${rotationAxis(rot)}`
-    : `structures/${def.art}_1`;
-  return structureFrame(atlas, atlas.has(fam) ? fam : 'structures/station_1', rot);
+  // the placed station's own picture (`stationPicture`), at its level 1
+  return stationPicture(atlas, { def, x: 0, y: 0, rot, spriteLevel: 1 }).frame;
 }

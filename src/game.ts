@@ -23,7 +23,7 @@ import {
   purchaseGrows,
   type Said,
 } from './engine/saveMessages';
-import { worldToTileInt, tileToWorld, HALF_H as HALF_H_PX } from './engine/iso';
+import { worldToTileInt, tileToWorld } from './engine/iso';
 import { ATLAS_GROUPS, wornTrackGroups } from './art/index';
 import { BEAM_RIDE, onBeam } from './art/trackIllustrated';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
@@ -115,9 +115,16 @@ import {
   type Season,
 } from './sim/weather';
 import { decorOffset, type Decor, type GroundChange } from './sim/build';
+import {
+  buildingPicture,
+  decorPicture,
+  stationPicture,
+  supplyFrame,
+  texturedBridge,
+} from './ui/placedPicture';
 import { wrapRotation } from './sim/rotation';
 import { SEMAPHORE_STEPS, semaphoreFrame } from './art/structures';
-import { Dir, DIRS, DIR_DX, DIR_DY, depthKey as depthKeyFor } from './engine/iso';
+import { DIR_DX, DIR_DY, depthKey as depthKeyFor } from './engine/iso';
 import { audio, sfx, silently } from './engine/audio';
 import { heardVolumes } from './engine/audioGroups';
 import type { VoiceView } from './engine/trainVoices';
@@ -143,15 +150,7 @@ import {
 } from './sim/save';
 import { pruneUnknownContent, type PruneReport } from './sim/saveContent';
 import { ContractDispatcher } from './sim/contractDispatch';
-import {
-  Station,
-  depotTrackTiles,
-  resetStationIds,
-  stationDef,
-  stationGates,
-  stationSpan,
-  weeklyOutput,
-} from './sim/stations';
+import { Station, resetStationIds, stationDef, stationGates, weeklyOutput } from './sim/stations';
 import { ensureStartDepot, startDepotKind } from './sim/startDepot';
 import { TradeDesk } from './sim/trade';
 import { TownRegistry, TOWN_RADIUS, TOWN_COLORS, type Town } from './sim/towns';
@@ -179,10 +178,8 @@ import { cityTiles } from './sim/city';
 import { bridgeSpan } from './sim/bridges';
 import {
   buildingDef,
-  buildingFrame,
   buildingFromJSON,
   buildingFromLevel,
-  buildingSpan,
   buildingRecipe,
   buildingToJSON,
   type Building,
@@ -2132,21 +2129,20 @@ export class Game implements UiHost {
       if (d.id === 'power_line') this.rebuildPower();
       return;
     }
-    const off = decorOffset(d);
+    const pic = decorPicture(this.atlas, d, this.houses?.frameFor(d));
     if (d.id === 'power_line') {
-      this.world.setStructure(id, d.x, d.y, 'structures/power_line', 14, off.dy, off.dx);
+      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
       this.rebuildPower();
       return;
     }
     if (d.id === 'signal') {
-      this.world.setStructure(id, d.x, d.y, semaphoreFrame(3, 3), 12, off.dy, off.dx);
+      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
       this.signalAspect.set(d.y * this.map.w + d.x, 'green');
     } else {
       const t = terrainAt(this.map, d.x, d.y);
       if (t === Terrain.Hill) this.world.setFlattened(d.x, d.y, true);
       this.world.removeProps(d.x, d.y);
-      const key = this.houses?.frameFor(d) ?? `structures/${d.id}`;
-      this.world.setStructure(id, d.x, d.y, structureFrame(this.atlas, key, d.rot), 20);
+      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
     }
   }
   private onStationOrphaned(s: Station, orphaned: boolean) {
@@ -2214,21 +2210,8 @@ export class Game implements UiHost {
           this.world.removeStructure('bridge-detail:' + b.x + ',' + b.y);
           this.world.setBridgePiers(b.x, b.y, null);
           this.world.setBridgeKit(b.x, b.y, null);
-          // A member of a wide curve or switch, or a crossing, stands on a square pad.
-          const span = !piece || (!piece.unit && climbAxes(piece.links).length === 1);
-          textured.push({
-            x: b.x,
-            y: b.y,
-            material: s.material,
-            carries: !piece && this.builder.roads.has(b.x, b.y) ? 'road' : 'rail',
-            axis: span ? (s.axis as 0 | 1) : null,
-            open: DIRS.map((d) => !!piece?.links.some((l) => l.includes(d))),
-            water,
-            level: b.level ?? 1,
-            height: b.deck,
-            raised,
-            narrow,
-          });
+          // the one description of a bridge tile the Bridge tool's ghost is drawn from too
+          textured.push(texturedBridge(this.builder, b));
           continue;
         }
         if (mode === 'kit') {
@@ -2330,18 +2313,8 @@ export class Game implements UiHost {
       const inside = this.builder.underground.isDug(b.x, b.y);
       if (t === Terrain.Hill && !inside) this.world.setFlattened(b.x, b.y, true);
       if (!inside) this.world.removeProps(b.x, b.y);
-      // a works' picture stands with its anchor on its footprint's centre, sorted with its front tile
-      const { w, h } = buildingSpan(buildingDef(b.id), b.rot ?? 0);
-      const off = tileToWorld(-(w - 1) / 2, -(h - 1) / 2);
-      this.world.setStructure(
-        id,
-        b.x + w - 1,
-        b.y + h - 1,
-        structureFrame(this.atlas, buildingFrame(b), b.rot ?? 0),
-        20,
-        off.y,
-        off.x,
-      );
+      const pic = buildingPicture(this.atlas, b);
+      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
     }
     if (buildingDef(b.id).power || buildingDef(b.id).substation) this.rebuildPower();
   }
@@ -2356,11 +2329,7 @@ export class Game implements UiHost {
       this.world.removeStructure(id);
     } else {
       const p = this.track.get(x, y);
-      const links = p?.links ?? [];
-      const ns = links.some((l) => l.includes(Dir.N) && l.includes(Dir.S));
-      const ew = links.some((l) => l.includes(Dir.E) && l.includes(Dir.W));
-      const axis = ns && !ew ? 'ns' : ew && !ns ? 'ew' : 'x';
-      this.world.setStructure(id, x, y, `structures/supply_${kind}_${axis}`, 13);
+      this.world.setStructure(id, x, y, supplyFrame(kind, p?.links ?? []), 13);
     }
     this.catenary.rebuild(this.builder.buildings.values(), this.power);
   }
@@ -2427,8 +2396,16 @@ export class Game implements UiHost {
       const frame = semaphoreFrame(arms.m, arms.d);
       if (arms.frame === frame) continue;
       arms.frame = frame;
-      const off = decorOffset(d);
-      this.world.setStructure(`decor:${d.x},${d.y}`, d.x, d.y, frame, 12, off.dy, off.dx);
+      const pic = decorPicture(this.atlas, d, undefined, arms);
+      this.world.setStructure(
+        `decor:${d.x},${d.y}`,
+        pic.x,
+        pic.y,
+        frame,
+        pic.layer,
+        pic.dy,
+        pic.dx,
+      );
     }
   }
   /** Re-tint the world and adjust production when the season changes. */
@@ -2458,76 +2435,12 @@ export class Game implements UiHost {
         this.world.removeProps(f.x, f.y);
       }
       if (s.def.depot) this.world.setShedRails(s.footprint(), shedRails(s, this.track));
-      if (s.def.depot && s.def.trackRows) {
-        // a platform station on a line that runs through it: its picture sorts under the trains
-        // of its first track tile, and its near side and roof are drawn again over them
-        const { w, h } = stationSpan(s.def, s.rot);
-        const first = depotTrackTiles(s.def, s.x, s.y, s.rot).reduce((a, b) =>
-          b.x + b.y < a.x + a.y ? b : a,
-        );
-        const off = tileToWorld(s.x + (w - 1) / 2 - first.x, s.y + (h - 1) / 2 - first.y);
-        const art = `structures/${s.def.art}`;
-        this.world.setStructure(
-          id,
-          first.x,
-          first.y,
-          structureFrame(this.atlas, `${art}_r${s.rot % 2}`, s.rot),
-          8,
-          off.y,
-          off.x,
-        );
-        this.world.setStructureLine(id, depotTrackTiles(s.def, s.x, s.y, s.rot), first.x, first.y);
-        this.world.setStructureOver(
-          id,
-          s.x + w - 1,
-          s.y + h - 1,
-          structureFrame(this.atlas, `${art}_front_r${s.rot % 2}`, s.rot),
-        );
-      } else if (s.def.long) {
-        // anchored between its two tiles, sorted with the one nearer the camera
-        const front = s.rot % 2 === 0 ? { x: s.x + 1, y: s.y } : { x: s.x, y: s.y + 1 };
-        const off = s.rot % 2 === 0 ? tileToWorld(-0.5, 0) : tileToWorld(0, -0.5);
-        this.world.setStructure(
-          id,
-          front.x,
-          front.y,
-          structureFrame(this.atlas, `structures/${s.def.art}_r${s.rot % 2}`, s.rot),
-          20,
-          off.y,
-          off.x,
-        );
-      } else if (s.size === 2) {
-        // the sprite is anchored at the footprint centre; sort it with its front tile
-        this.world.setStructure(
-          id,
-          s.x + 1,
-          s.y + 1,
-          structureFrame(
-            this.atlas,
-            `structures/${s.def.art}_r${s.rot % 2}${s.spriteLevel > 1 ? '_lv' + s.spriteLevel : ''}`,
-            s.rot,
-          ),
-          20,
-          -HALF_H_PX,
-        );
-      } else {
-        // one picture on its footprint's centre, sorted with its front tile (a Town Hall of 2 x 1)
-        const { w, h } = stationSpan(s.def, s.rot);
-        const off = tileToWorld(-(w - 1) / 2, -(h - 1) / 2);
-        const fam = `structures/${s.def.art}_${s.spriteLevel}`;
-        this.world.setStructure(
-          id,
-          s.x + w - 1,
-          s.y + h - 1,
-          structureFrame(
-            this.atlas,
-            this.atlas.has(fam) ? fam : `structures/station_${s.spriteLevel}`,
-            s.rot,
-          ),
-          20,
-          off.y,
-          off.x,
-        );
+      // every kind of station is drawn from its `stationPicture`, as its build ghost is
+      const pic = stationPicture(this.atlas, s);
+      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
+      if (pic.line && pic.over) {
+        this.world.setStructureLine(id, pic.line, pic.x, pic.y);
+        this.world.setStructureOver(id, pic.over.x, pic.over.y, pic.over.frame);
       }
       if (this.stationPanel.station === s) this.stationPanel.render();
     }
