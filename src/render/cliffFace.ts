@@ -55,3 +55,16 @@ export function tuftShows(map: LandscapeMap, relief: TerrainRelief, x: number, y
   const seen = surfaceAlongRay(map, relief, x - z / 32, y - z / 32, 10);
   return seen - z <= TUFT_HIDDEN;
 }
+
+/** World pixels a bank may stand in front of a thing's base before the base counts as hidden. */
+export const BASE_HIDDEN = 6;
+
+/**
+ * How many world pixels the surface the camera sees over the ground point under tile coordinates
+ * (x, y) stands above that point: 0 where it is in view, more where a nearer, taller bank covers it.
+ * A tree drawn on such a point would stand its trunk on the bank's face, not on ground.
+ */
+export function hiddenBy(map: LandscapeMap, relief: TerrainRelief, x: number, y: number) {
+  const z = reliefHeight(map, relief, x, y);
+  return Math.max(0, surfaceAlongRay(map, relief, x - z / 32, y - z / 32, 10) - z);
+}

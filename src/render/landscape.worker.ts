@@ -203,14 +203,12 @@ self.onmessage = async (event: MessageEvent) => {
             const ledge = ledgeAt(map, relief, tx, ty);
             if (ledge > 0 || bank > 0) {
               const stacked =
-                terrain === Terrain.Mountain ? 1 : unit((levelSpan(tx, ty) - 1.4) / 0.4);
-              const outcrop = unit(
-                (surfaceNoise(wx * 1.4, wy * 1.4, 631) -
-                  0.6 +
-                  (surfaceNoise(wx * 5, wy * 5, 637) - 0.5) * 0.12) /
-                  0.1,
-              );
-              steep = Math.max(bank * Math.max(stacked, outcrop), ledge * stacked);
+                terrain === Terrain.Mountain ? 1 : unit((levelSpan(tx, ty) - 1.8) / 0.2);
+              // Rock shows only where banks stack or on mountains. A one-level bank stays grass: its
+              // 'odd outcrop' was noise on the steepest hairline of the bank, so it drew thin ruler-straight
+              // slivers of rock along the slope and bare grey patches under trees.
+              // the faint tail of the blend is dropped: it showed as pale hairlines along a bank
+              steep = unit((Math.max(bank * stacked, ledge * stacked) - 0.2) / 0.5);
             } else steep = 0;
           } else
             steep = unit((levels - 1.4 + (surfaceNoise(wx * 3, wy * 3, 617) - 0.5) * 0.6) / 0.4);
@@ -589,11 +587,30 @@ function faceGradient(x: number, y: number) {
       gy = reliefHeight(map, relief, x, y + 0.05) - reliefHeight(map, relief, x, y - 0.05);
     // (a level tread inside a wall is not left level: it takes the wall's light, or it shows as a
     // lit or dark tile-shaped patch in the rock)
+    // How far the level extends round a flat point: all of it (1) leaves the point level to the
+    // light, less of it grades the slope's light in, so a bank's foot starts shading gradually and
+    // the edge of the level top shows no ruler-straight crease.
+    let level = 1;
     if (gx === 0 && gy === 0 && !(wallLight && ledgeAt(map, relief, x, y) > 0)) {
-      gradient[0] = 0;
-      gradient[1] = 0;
-      return;
-    }
+      // solid paving is level to the light all over
+      if (!wallLight) return;
+      const h0 = reliefHeight(map, relief, x, y);
+      level = 0;
+      for (const d of LEVEL_REACHES)
+        if (
+          reliefHeight(map, relief, x + d, y) === h0 &&
+          reliefHeight(map, relief, x - d, y) === h0 &&
+          reliefHeight(map, relief, x, y + d) === h0 &&
+          reliefHeight(map, relief, x, y - d) === h0
+        )
+          level++;
+      level /= LEVEL_REACHES.length;
+      if (level === 1) {
+        gradient[0] = 0;
+        gradient[1] = 0;
+        return;
+      }
+    } else level = 0;
     gradient[0] = 0;
     gradient[1] = 0;
     for (const d of FACE_STEPS) {
@@ -602,8 +619,8 @@ function faceGradient(x: number, y: number) {
       gradient[1] +=
         (reliefHeight(map, relief, x, y + d) - reliefHeight(map, relief, x, y - d)) / (2 * d);
     }
-    gradient[0] /= FACE_STEPS.length;
-    gradient[1] /= FACE_STEPS.length;
+    gradient[0] *= (1 - level) / FACE_STEPS.length;
+    gradient[1] *= (1 - level) / FACE_STEPS.length;
     return;
   }
   const a = c[k] * step,
@@ -617,6 +634,8 @@ function faceGradient(x: number, y: number) {
 const CAST_REACHES = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2];
 /** The steps (tiles) over which the terraced surface's slope is measured and averaged. */
 const FACE_STEPS = [0.2, 0.5, 0.9, 1.3];
+/** Reaches (tiles) over which a point must be level for the light to treat it as a level top. */
+const LEVEL_REACHES = [0.06, 0.09, 0.12, 0.15];
 /**
  * Light from the tile's own surface slope, so each elevated tile reads as a face and slopes
  * change visibly at tile edges. Upper-left light.
@@ -629,17 +648,21 @@ function faceShade(x: number, y: number) {
     k > 1 ? 0.62 : 0.74,
     Math.min(k > 1 ? 1.27 : 1.24, 1 + (gradient[0] * 0.016 - gradient[1] * 0.019) * k),
   );
-  if (relief.style.rims) {
+  // (solid paving is lit by its level alone, the rims' wide reach would shade its edge)
+  if (relief.style.rims && wallLight) {
     // Curvature: convex slope tops catch light, concave feet sit in soft shadow.
-    const d = 0.12,
-      h = reliefHeight(map, relief, x, y),
-      curve =
+    // measured over two reaches and averaged: over a short one a bank's top edge is a spike a few
+    // pixels wide, which shows as a thin ruler-straight line along the edge of every level top
+    const h = reliefHeight(map, relief, x, y);
+    let curve = 0;
+    for (const d of [0.2, 0.35])
+      curve +=
         (reliefHeight(map, relief, x + d, y) +
           reliefHeight(map, relief, x - d, y) +
           reliefHeight(map, relief, x, y + d) +
           reliefHeight(map, relief, x, y - d) -
           4 * h) /
-        (d * d);
+        (d * d * 2);
     shade *= Math.max(0.94, Math.min(1.06, 1 - curve * 0.0001));
   }
   return shade;
