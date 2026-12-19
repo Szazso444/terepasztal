@@ -18,7 +18,7 @@ Last audit: 2026-12-19, on `develop` at `56eeca1d`; facings and the issue list w
 - **Since October** (about 530 merges into `develop`), in themes:
   - tunnels and the Drill, and bridges (raise and lower spans, tall piers, a road on a bridge,
     a bridge kit per gauge);
-  - track wear, repairs and maintenance trains (save v28 onward);
+  - track wear, repairs and maintenance trains (save v30);
   - events and situations, with their popups and notifications;
   - weather and nature: water kinds, headwaters, ice, swaying trees, lit windows at night;
   - landmarks (content, placement, the review scene), two-tile buildings and the town hall;
@@ -272,8 +272,7 @@ Merged as duplicates: A58 (= A08), A60 (= A22), A62 (= A05), A70 (= A06). Refute
 `docs/process/verification.md` keeps the property table. On 2026-12-19:
 
 - **Covered:** save format, map generation, RNG, pathfinding, track geometry, rigid bodies,
-  facings (`src/sim/facings.invariant.test.ts`, #907, PR #908; the table in `verification.md` still
-  shows "—" for it), traffic sections, claims and step outcomes, separation and deadlock, track wear, sprite frames.
+  facings (`src/sim/facings.invariant.test.ts`, #907, PR #908), traffic sections, claims and step outcomes, separation and deadlock, track wear, sprite frames.
 - **Open:**
   - economy conservation (money and cargo change only through a recorded transaction);
   - the gameplay rules inside `src/game.ts` (A02).
