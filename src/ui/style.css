@@ -1471,6 +1471,10 @@ body:has(#modal-root[style*='display: flex']) #toasts {
   margin-top: 8px;
   pointer-events: auto !important;
 }
+/* a toast that is only its button (the first sale: the goal line says the rest) has no line above it */
+.toast .toast-act:first-child {
+  margin-top: 0;
+}
 
 /* ---- modal ---- */
 #modal-root {
@@ -6106,6 +6110,8 @@ body.title-up #topbar .now-playing:not(.held) {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  /* a long name wraps in the list rather than being cut at its edge */
+  white-space: normal;
 }
 .gd-h {
   margin: 12px 14px 2px;
