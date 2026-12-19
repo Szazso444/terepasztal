@@ -17,6 +17,8 @@ import {
 } from './kit';
 import { screenKey } from './keymap';
 import { stackHoldsClock } from './screenKinds';
+import { withIcons } from './resIcon';
+import { hasChips } from './resTokens';
 
 /** S a dialog as tall as its content, M a form, L the full frame. */
 export type FrameSize = 'S' | 'M' | 'L';
@@ -303,7 +305,12 @@ export class ScreenFrame {
         'div',
         { class: 'k-fl' },
         ...this.leftButtons,
-        l.note ? el('span', { class: 'k-note', text: l.note }) : null,
+        // a resource amount in the note is its icon (`resTokens.ts`)
+        l.note
+          ? hasChips(l.note)
+            ? el('span', { class: 'k-note' }, ...withIcons(l.note))
+            : el('span', { class: 'k-note', text: l.note })
+          : null,
       ),
       el('div', { class: 'k-fr' }, ...this.rightButtons),
     );

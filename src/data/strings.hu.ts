@@ -1,4 +1,9 @@
 import type { Strings } from '../strings';
+import { chipToken } from '../sim/chipToken';
+
+/** Mennyiség és a nyersanyag ikonja, ahogy a felület kirajzolja (`resTokens.ts`). */
+const amountOf = (id: string, n: number | undefined, sign = '') =>
+  chipToken({ id, amount: `${sign}${n ?? 0}`, short: false });
 
 /**
  * The game in Hungarian: the table of `strings.ts`, key for key (`Strings` holds the two together).
@@ -491,7 +496,6 @@ export const HU: Strings = {
       ]
         .filter(Boolean)
         .join(', ')}`,
-    digStone: (n: number) => `${n} kő`,
     stoneLost: 'Ezt a követ egy készlet sem veszi át',
     stoneSome: (n: number) => `A készletbe csak ${n} fér`,
     digNothing: 'Itt nincs mit fúrni',
@@ -1889,12 +1893,12 @@ export const HU: Strings = {
       powerPerTile?: number;
     }) =>
       l.type === 'steam'
-        ? `Gőz · ${l.fuelCap} üzemanyag, ${l.waterCap} víz · ${l.fuelPerTile}/${l.waterPerTile} csempénként`
+        ? `Gőz · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} csempénként`
         : l.type === 'diesel'
-          ? `Dízel · ${l.fuelCap} olaj · ${l.fuelPerTile} csempénként`
-          : `Villamos · ${l.powerPerTile} áram csempénként`,
+          ? `Dízel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} csempénként`
+          : `Villamos · ${amountOf('power', l.powerPerTile)} csempénként`,
     serviceLine: (service: string, cap: number) =>
-      `Tankolókocsi: +${cap} ${service === 'battery' ? 'áram' : service === 'fuel' ? 'olaj' : 'szén'}, kocsinként 10%-kal kisebb fogyasztás (csak ${service === 'coal' ? 'gőz' : service === 'fuel' ? 'dízel' : 'villamos'}mozdonyoknak)`,
+      `Tankolókocsi: ${amountOf(service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal', cap, '+')}, kocsinként 10%-kal kisebb fogyasztás (csak ${service === 'coal' ? 'gőz' : service === 'fuel' ? 'dízel' : 'villamos'}mozdonyoknak)`,
     maxLevel: 'Legmagasabb szint',
     assignedTo: (n: string) => `Forgalomban: ${n}`,
     inDepot: 'Pályaudvaron',

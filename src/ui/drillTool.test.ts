@@ -6,6 +6,7 @@ import { SUPPLY_KINDS } from '../sim/catenary';
 import { Economy } from '../sim/economy';
 import { DEFAULT_RULES, rules } from '../sim/rules';
 import { storeWith } from '../testing/storeFixtures';
+import { costRich } from './resTokens';
 import { STR } from '../strings';
 import { emptyMap } from '../world/mapgen';
 import { RegionState } from '../world/regions';
@@ -347,7 +348,7 @@ describe('the Drill', () => {
         moneyRich(plan.cost.money!),
       ),
     );
-    expect(h.status[h.status.length - 1]).toContain(STR.build.digStone(plan.stone));
+    expect(h.status[h.status.length - 1]).toContain(costRich({ stone: plan.stone }));
     const shown = h.marks();
     for (const t of plan.dig)
       expect(shown.find((m) => m.at === `${t.x},${t.y}`)?.frame).toBe('terrain/ghost_ok');

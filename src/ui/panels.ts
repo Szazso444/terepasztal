@@ -23,7 +23,7 @@ import type { Notice, Notices } from '../sim/notices';
 import type { Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import type { Commands } from '../sim/commands';
-import { cargoDef } from '../sim/cargo';
+import { chipToken } from './resTokens';
 import { listRulePresets, rules, stageNewGameTuning } from '../sim/rules';
 import { gameMode, hasGlobalStock, type GameMode } from '../sim/gameMode';
 import {
@@ -437,7 +437,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
         lines
           .map(
             (l) =>
-              `${l.units > 0 ? '+' : ''}${l.units} ${cargoDef(l.resource).name.toLowerCase()} (${fmtMoney(l.money)})`,
+              `${chipToken({ id: l.resource, amount: `${l.units > 0 ? '+' : ''}${l.units}`, short: false })} (${fmtMoney(l.money)})`,
           )
           .join(', '),
       ),

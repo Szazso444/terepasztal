@@ -1,4 +1,9 @@
 import { HU } from './data/strings.hu';
+import { chipToken } from './sim/chipToken';
+
+/** An amount and the icon of the resource it counts, as the token the UI draws (`resTokens.ts`). */
+const amountOf = (id: string, n: number | undefined, sign = '') =>
+  chipToken({ id, amount: `${sign}${n ?? 0}`, short: false });
 
 /** The languages of the game. English is the default; the setting lives with the settings. */
 export const LANGUAGES = ['en', 'hu'] as const;
@@ -638,8 +643,6 @@ const EN = {
       ]
         .filter(Boolean)
         .join(', ')}`,
-    /** the stone a dig brings in */
-    digStone: (n: number) => `${n} stone`,
     /** beside the stone: no store has room for it, or for all of it */
     stoneLost: 'No store takes this stone',
     stoneSome: (n: number) => `Only ${n} fits in the store`,
@@ -2193,12 +2196,12 @@ const EN = {
       powerPerTile?: number;
     }) =>
       l.type === 'steam'
-        ? `Steam · ${l.fuelCap} fuel, ${l.waterCap} water · ${l.fuelPerTile}/${l.waterPerTile} per tile`
+        ? `Steam · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} per tile`
         : l.type === 'diesel'
-          ? `Diesel · ${l.fuelCap} oil · ${l.fuelPerTile} per tile`
-          : `Electric · ${l.powerPerTile} power per tile`,
+          ? `Diesel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} per tile`
+          : `Electric · ${amountOf('power', l.powerPerTile)} per tile`,
     serviceLine: (service: string, cap: number) =>
-      `Refuelling cart: +${cap} ${service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal'}, 10% less use per cart (${service === 'coal' ? 'steam' : service === 'fuel' ? 'diesel' : 'electric'} engines only)`,
+      `Refuelling cart: ${amountOf(service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal', cap, '+')}, 10% less use per cart (${service === 'coal' ? 'steam' : service === 'fuel' ? 'diesel' : 'electric'} engines only)`,
     maxLevel: 'Max level',
     assignedTo: (n: string) => `In service: ${n}`,
     inDepot: 'In depot',

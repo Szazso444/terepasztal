@@ -3,7 +3,7 @@
  * leave, how the pool of an age is grouped, when the unlock button is off and why, and what a
  * waiting draw holds the choices at. DOM-free, so it runs under Node.
  */
-import { cargoWord } from '../sim/cargo';
+import { chipToken } from './resTokens';
 
 /** Recipe list filters, in strip order: everything, a locomotive type or what a wagon carries. */
 export const RECIPE_FILTERS = [
@@ -102,7 +102,12 @@ export function knownShare(
   return { known, total: pool.length, share: pool.length ? known / pool.length : 0 };
 }
 
-/** The materials line of the foot: each resource and how much of it the store holds, whole. */
+/**
+ * The materials line of the foot: each resource and how much of it the store holds, whole, as
+ * amount-and-icon chips (`resTokens.ts`; `stripRich` reads it back as "288 iron").
+ */
 export function stockLine(keys: readonly string[], have: (k: string) => number): string {
-  return keys.map((k) => `${Math.floor(have(k))} ${cargoWord(k)}`).join(' · ');
+  return keys
+    .map((k) => chipToken({ id: k, amount: String(Math.floor(have(k))), short: false }))
+    .join(' · ');
 }
