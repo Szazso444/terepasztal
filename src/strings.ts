@@ -967,7 +967,7 @@ const EN = {
       works:
         'On a free grass, forest, sand or level hill tile. Runs from the nearest store; no track needed.',
       deposit: (k: string) =>
-        `Only on a tile with a ${k} deposit (marked on the map). Runs from the nearest store; no track needed.`,
+        `Only on a tile with ${/^[aeiou]/i.test(k) ? 'an' : 'a'} ${k} deposit (marked on the map). Runs from the nearest store; no track needed.`,
       plant:
         'On a free grass, forest, sand or level hill tile. Chain Power Line poles from it to reach the rails.',
       reclass:
