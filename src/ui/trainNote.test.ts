@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { MAX_DWELL_FULL } from '../sim/trains';
 import { trainNote, type NoteEnv, type NoteFacts } from './trainNote';
 import { rules } from '../sim/rules';
-import { carriedOf, firstLineStops, runsEmpty } from './depotView';
+import { carriedOf, firstLineStops, loadable, runsEmpty } from './depotView';
+import { content } from '../data/content';
 import { defaultStop } from '../sim/trains';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -93,5 +94,18 @@ describe('the Depot knows what the wagons carry', () => {
     expect(runsEmpty([], ['wheat'])).toBe(true);
     expect(runsEmpty([BULK], ['wheat'])).toBe(false);
     expect(runsEmpty([MINERALS], [])).toBe(false);
+  });
+  it('a wagon with no hold carries nothing, whatever its body is listed under', () => {
+    expect(loadable({ accepts: BULK, capacity: 0 })).toEqual([]);
+    expect(loadable({ accepts: BULK, capacity: 12, service: 'coal' })).toEqual([]);
+    expect(loadable({ accepts: BULK, capacity: 12 })).toEqual(BULK);
+    // a train of maintenance wagons alone leaves the wheat behind
+    expect(runsEmpty([loadable({ accepts: BULK, capacity: 0 })], ['wheat'])).toBe(true);
+  });
+  it('no wagon of the game without a hold is said to carry goods', () => {
+    for (const w of content.wagons) {
+      if (w.capacity > 0 && !w.service) continue;
+      expect(carriedOf(loadable(w), w.accepts ?? []), w.id).toEqual([]);
+    }
   });
 });
