@@ -6918,3 +6918,13 @@ body:has(#modal-root[style*='display: flex']) #minimap {
 #resbar .net.bad {
   color: #e0715f;
 }
+
+/* a later age's recipes: locked until the age begins (crafting screen) */
+.ec-locked {
+  opacity: 0.7;
+}
+.ec-locked .tb-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}

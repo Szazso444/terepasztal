@@ -113,9 +113,18 @@ export class Crafting {
     const prices = CRAFT_CONFIG.unlockPrice[kind];
     return prices[Math.min(tier, prices.length - 1)] ?? 0;
   }
+  /**
+   * Recipes of an age are open from that age on: the current age or an earlier one. A recipe of a
+   * later age can be neither bought nor built, however it came to be known (a save that already
+   * holds one keeps it; it waits, listed and locked, until its age begins).
+   */
+  ageOpen(tier: number) {
+    return tier <= this.economy.tier;
+  }
   canDraw(kind: CraftKind, tier: number) {
     return (
       !this.pending &&
+      this.ageOpen(tier) &&
       craftPool(kind, tier).length > 0 &&
       this.economy.canAfford(this.unlockPrice(kind, tier))
     );
@@ -126,7 +135,7 @@ export class Crafting {
    * the player cannot pay or a draw is still waiting for its choice.
    */
   draw(kind: CraftKind, tier: number): PendingDraw | null {
-    if (this.pending) return null;
+    if (this.pending || !this.ageOpen(tier)) return null;
     const pool = craftPool(kind, tier);
     if (!pool.length) return null;
     if (!this.economy.spend(this.unlockPrice(kind, tier))) return null;
@@ -186,7 +195,10 @@ export class Crafting {
   }
   canCraft(defId: string, store: ResourceStore) {
     return (
-      this.recipes.has(defId) && !isRetired(defId) && store.canAfford(this.instanceCost(defId))
+      this.recipes.has(defId) &&
+      !isRetired(defId) &&
+      this.ageOpen(craftTier(defId)) &&
+      store.canAfford(this.instanceCost(defId))
     );
   }
   /**
@@ -195,7 +207,7 @@ export class Crafting {
    * holds.
    */
   craft(defId: string, store: ResourceStore, now: number): CraftResult | null {
-    if (!this.recipes.has(defId) || isRetired(defId)) return null;
+    if (!this.recipes.has(defId) || isRetired(defId) || !this.ageOpen(craftTier(defId))) return null;
     const cost = this.instanceCost(defId);
     if (!store.spend(cost)) return null;
     this.stats.crafts++;

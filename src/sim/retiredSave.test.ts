@@ -36,6 +36,8 @@ function world() {
     stock = looseStore(),
     economy = new Economy(),
     inventory = new Inventory();
+  // the saves hold engines of every age; every age's recipes are open here
+  economy.tier = 5;
   const builder = new Builder(map, new RegionState(map), track, economy, storeWith({}).stores);
   builder.free = true;
   const fleet = new Fleet(track, builder, map, inventory, economy);

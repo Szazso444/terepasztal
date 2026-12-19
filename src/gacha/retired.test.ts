@@ -48,6 +48,8 @@ function workshop(seed: number) {
   const inventory = new Inventory();
   const economy = new Economy();
   economy.money = 1e12;
+  // retirement is the subject here, not the age: every age's recipes are open
+  economy.tier = 5;
   const stock = looseStore(Object.fromEntries(craftResources().map((k) => [k, 1e9])));
   return {
     inventory,
