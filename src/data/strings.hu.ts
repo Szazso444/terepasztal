@@ -2674,6 +2674,18 @@ export const HU: Strings = {
     usedDay: 'Elhasznált / nap',
     trainsOutDay: 'Vonattal elvitt / nap',
     builtToday: 'Építésre ma elment',
+    money: {
+      sales: 'Eladások / nap',
+      contracts: 'Szerződéses kifizetések / nap',
+      fares: 'Jegybevétel / nap',
+      gains: 'Jutalmak és ajándékok / nap',
+      purchases: 'Vásárolt áru / nap',
+      upkeep: 'Fenntartás és javítás / nap',
+      fines: 'Bírságok / nap',
+      losses: 'Események okozta veszteség / nap',
+      build: 'Építésre ment / nap',
+      unbuild: 'Bontásból visszajött / nap',
+    },
     netHint:
       'A termelt és a vonattal érkezett mennyiség, levonva az elhasználtat és az elvitt részt. Az építés nincs benne.',
     netWait: 'A napi érték az első játéknap után jelenik meg.',

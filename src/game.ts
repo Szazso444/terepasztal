@@ -668,6 +668,7 @@ export class Game implements UiHost {
     mode?: GameMode,
   ) {
     this.spec = spec;
+    this.economy.ledger.setClock(() => this.clock.time);
     this.seed = spec.seed;
     setGameMode(mode);
     setSupplyMode(supply);
@@ -698,6 +699,7 @@ export class Game implements UiHost {
     // a brand-new game takes its difficulty's rules (a level plays Normal: the level sets its own)
     if (!start) applyModeRules(gameMode());
     this.economy.money = start ? start.money : rules.startMoney;
+    this.economy.ledger.restart();
     this.resourceBar.snapMoney();
     this.placeLandmarks();
     if (!start) {
@@ -1938,6 +1940,8 @@ export class Game implements UiHost {
     this.clock.time = j.clock.time;
     this.clock.setSpeed(j.clock.speedIndex);
     this.economy.load(j.economy);
+    // the record of how the money moved is not saved: it starts again from the load
+    this.economy.ledger.restart();
     this.resourceBar.snapMoney();
     this.sim.lastDay = j.lastDay;
     this.savedAt = j.savedAt;
@@ -3643,6 +3647,7 @@ export class Game implements UiHost {
       this.economy.money,
       this.economy.tier,
       this.trade.spending(),
+      this.economy.ledger.window(),
     );
     this.hud.setFps(this.settings.showFps ? this.loop.fps : null);
     this.panelRefresh += dt;

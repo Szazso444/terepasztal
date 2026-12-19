@@ -3050,6 +3050,19 @@ const EN = {
     usedDay: 'Used / day',
     trainsOutDay: 'Taken away by trains / day',
     builtToday: 'Spent on building today',
+    /** the funds' rows, by what the money was for (`LedgerKind`); building is shown but not in the net */
+    money: {
+      sales: 'Sales / day',
+      contracts: 'Contract payouts / day',
+      fares: 'Fares / day',
+      gains: 'Rewards and gifts / day',
+      purchases: 'Goods bought / day',
+      upkeep: 'Upkeep and repairs / day',
+      fines: 'Fines / day',
+      losses: 'Losses from events / day',
+      build: 'Spent on building / day',
+      unbuild: 'Handed back by demolition / day',
+    },
     netHint: 'Made and delivered, less used and taken away. What building takes is not counted.',
     netWait: 'The daily rate shows after the first game day.',
     /** a rate is averaged over the days there are: "the last 3.5 days" */

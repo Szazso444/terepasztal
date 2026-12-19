@@ -10,12 +10,20 @@
  */
 import { content, type Cost } from '../data/content';
 import { cargoName } from '../sim/cargo';
+import {
+  MONEY_IN,
+  MONEY_OUT,
+  builtNet,
+  netMoneyPerDay,
+  type LedgerKind,
+  type MoneyWindow,
+} from '../sim/moneyLedger';
 import type { WindowFlow } from '../sim/stores';
 import { STR } from '../strings';
 import type { Biome } from '../world/tiles';
 import { biomeTerm } from './biomeTooltip';
 import { fmtDecimal, fmtMoney } from './numberFormat';
-import { netPerDay, netText, netTone, perDay, rateText } from './netRate';
+import { MIN_DAYS, netPerDay, netText, netTone, perDay, rateText } from './netRate';
 import { makersOf, takenAt, usersOf, type BuildRef } from './resourceOrder';
 import {
   bad,
@@ -137,6 +145,8 @@ export interface ResourceSnapshot {
   consumed?: number;
   /** the store's book over the last days, for the rates a day (`ResourceStore.windowFlow`) */
   window?: WindowFlow;
+  /** how the money moved over the last days, for the funds' net a day (`MoneyLedger`) */
+  money?: MoneyWindow;
   /** food eaten per week (population) */
   eats?: number;
   /** money a game minute the good costs while it is being bought because it ran out */
@@ -271,6 +281,7 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
     ...(s.store && s.id !== 'power' ? [dim(STR.res.shownStore(s.store))] : []),
     ...(s.total !== undefined ? [dim(STR.res.allStores(Math.floor(s.total)))] : []),
     ...(s.window ? rateRows(s.window) : []),
+    ...(s.money ? moneyRows(s.money) : []),
     ...(s.eats !== undefined
       ? [row(STR.res.eats, [num(s.eats.toFixed(1)), ' ', res('food'), ' ', STR.res.perWeek])]
       : []),
@@ -379,6 +390,29 @@ export function rateRows(w: WindowFlow): Block[] {
     ...(w.consumed > 0 ? [row(STR.res.usedDay, per(w.consumed), { indent: true })] : []),
     ...(w.trainsOut > 0 ? [row(STR.res.trainsOutDay, per(w.trainsOut), { indent: true })] : []),
     ...(w.builtToday >= 1 ? [row(STR.res.builtToday, num(Math.round(w.builtToday)))] : []),
+    dim(STR.res.netWindow(fmtDecimal(Math.round(w.days * 10) / 10, 1))),
+  ];
+}
+
+/**
+ * The funds' rates a game day, as a good's: the net first (green when it gains, red when it
+ * drains), then each kind that makes it up, then what building took, which is no part of the net.
+ */
+export function moneyRows(w: MoneyWindow): Block[] {
+  const net = netMoneyPerDay(w, MIN_DAYS);
+  if (net === null) return [dim(STR.res.netWait)];
+  const tone = netTone(net);
+  const per = (n: number) => num(rateText(n / w.days));
+  const kinds = (list: readonly LedgerKind[]): Block[] =>
+    list.flatMap((k) =>
+      w.by[k] > 0 ? [row(STR.res.money[k], per(w.by[k]), { indent: true })] : [],
+    );
+  const built = builtNet(w);
+  return [
+    row(STR.res.netDay, num(netText(net)), tone === 'good' || tone === 'bad' ? { tone } : {}),
+    ...kinds(MONEY_IN),
+    ...kinds(MONEY_OUT),
+    ...(built > 0 ? [row(STR.res.money.build, per(built))] : []),
     dim(STR.res.netWindow(fmtDecimal(Math.round(w.days * 10) / 10, 1))),
   ];
 }
