@@ -36,72 +36,89 @@ export function findPath(
   access?: (piece: TrackPiece, entry: Dir) => boolean,
   tollOf?: (piece: TrackPiece, entry: Dir) => number,
 ): PathSegment[] | null {
-  const key = (x: number, y: number, d: Dir) => (y * track.w + x) * 4 + d;
-  const dist = new Map<number, number>();
-  const prev = new Map<number, number>();
-  const heap = new MinHeap();
+  const w = track.w;
+  const states = w * track.h * 4;
+  const sc = acquireScratch(states);
+  const { stamp, dist, prev, gen } = sc;
+  // dist of a state is only valid when its stamp is this search's generation
+  const heap = sc.heap;
+  heap.clear();
   const starts = new Set<number>();
   for (const s of 'x' in start ? [start] : start) {
-    const sk = key(s.x, s.y, s.in);
+    const sk = (s.y * w + s.x) * 4 + s.in;
     starts.add(sk);
-    dist.set(sk, 0);
+    stamp[sk] = gen;
+    dist[sk] = 0;
     heap.push(0, sk);
   }
   let found = -1;
-  while (heap.size) {
-    const [d, k] = heap.pop();
-    if (d > (dist.get(k) ?? Infinity)) continue;
-    const dir = (k % 4) as Dir;
-    const tile = Math.floor(k / 4);
-    const x = tile % track.w;
-    const y = Math.floor(tile / track.w);
-    // target test: the tile itself is a target (train stops at its centre); but not the start tile unless moved
-    if (isTarget(x, y) && !starts.has(k)) {
-      found = k;
-      break;
-    }
-    if (d > maxCost) break;
-    for (const out of track.exits(x, y, dir)) {
-      const nx = x + DIR_DX[out];
-      const ny = y + DIR_DY[out];
-      const nin = opposite(out);
-      // the neighbour must open back and its class must join ours (no gauge or class break)
-      if (!track.connected(x, y, out)) continue;
-      if (avoid && avoid(nx, ny)) continue;
-      if (access && !access(track.get(nx, ny)!, nin)) continue;
-      const piece = track.get(x, y)!;
-      let cost = track.segLength(x, y, dir, out);
-      if (tollOf) cost *= tollOf(piece, dir);
-      if (isSwitch(piece) && isCurveLink(dir, out)) cost += 0.2;
-      const nk = key(nx, ny, nin);
-      const nd = d + cost;
-      if (nd < (dist.get(nk) ?? Infinity)) {
-        dist.set(nk, nd);
-        prev.set(nk, k);
-        heap.push(nd, nk);
+  try {
+    while (heap.size) {
+      const d = heap.topP();
+      const k = heap.pop();
+      if (d > (stamp[k] === gen ? dist[k] : Infinity)) continue;
+      const dir = (k & 3) as Dir;
+      const tile = k >> 2;
+      const y = Math.floor(tile / w);
+      const x = tile - y * w;
+      // target test: the tile itself is a target (train stops at its centre); but not the start tile unless moved
+      if (isTarget(x, y) && !starts.has(k)) {
+        found = k;
+        break;
+      }
+      if (d > maxCost) break;
+      const piece = track.get(x, y);
+      if (!piece) continue;
+      const links = piece.links;
+      for (let li = 0; li < links.length; li++) {
+        const link = links[li];
+        let out: Dir;
+        if (link[0] === dir) out = link[1];
+        else if (link[1] === dir) out = link[0];
+        else continue;
+        const nx = x + DIR_DX[out];
+        const ny = y + DIR_DY[out];
+        const nin = opposite(out);
+        // the neighbour must open back and its class must join ours (no gauge or class break)
+        if (!track.connected(x, y, out)) continue;
+        if (avoid && avoid(nx, ny)) continue;
+        if (access && !access(track.get(nx, ny)!, nin)) continue;
+        let cost = track.segLength(x, y, dir, out);
+        if (tollOf) cost *= tollOf(piece, dir);
+        if (isSwitch(piece) && isCurveLink(dir, out)) cost += 0.2;
+        const nk = (ny * w + nx) * 4 + nin;
+        const nd = d + cost;
+        if (nd < (stamp[nk] === gen ? dist[nk] : Infinity)) {
+          stamp[nk] = gen;
+          dist[nk] = nd;
+          prev[nk] = k;
+          heap.push(nd, nk);
+        }
       }
     }
+  } finally {
+    sc.busy = false;
   }
   if (found < 0) return null;
   // reconstruct states
-  const states: number[] = [];
+  const chain: number[] = [];
   let cur = found;
-  while (cur !== undefined) {
-    states.push(cur);
+  for (;;) {
+    chain.push(cur);
     if (starts.has(cur)) break;
-    cur = prev.get(cur)!;
+    cur = prev[cur];
   }
-  states.reverse();
+  chain.reverse();
   const segs: PathSegment[] = [];
-  for (let i = 0; i < states.length; i++) {
-    const k = states[i];
+  for (let i = 0; i < chain.length; i++) {
+    const k = chain[i];
     const dir = (k % 4) as Dir;
     const tile = Math.floor(k / 4);
     const x = tile % track.w;
     const y = Math.floor(tile / track.w);
     let out: Dir;
-    if (i + 1 < states.length) {
-      const nk = states[i + 1];
+    if (i + 1 < chain.length) {
+      const nk = chain[i + 1];
       const nin = (nk % 4) as Dir;
       out = opposite(nin);
     } else {
@@ -146,39 +163,100 @@ export function walkBack(
   return out;
 }
 
-class MinHeap {
-  private a: [number, number][] = [];
-  get size() {
-    return this.a.length;
+/** Search arrays kept between calls, so a search pays only for the states it touches. */
+interface Scratch {
+  stamp: Uint32Array;
+  dist: Float64Array;
+  prev: Int32Array;
+  gen: number;
+  heap: MinHeap;
+  busy: boolean;
+}
+let scratch: Scratch | null = null;
+
+function acquireScratch(states: number): Scratch {
+  // a callback that searches again, or a throw mid-search, must not share the arrays
+  if (!scratch || scratch.busy || scratch.stamp.length < states) {
+    const fresh: Scratch = {
+      stamp: new Uint32Array(states),
+      dist: new Float64Array(states),
+      prev: new Int32Array(states),
+      gen: 0,
+      heap: new MinHeap(),
+      busy: false,
+    };
+    if (!scratch || !scratch.busy) scratch = fresh;
+    fresh.gen = 1;
+    fresh.busy = true;
+    return fresh;
   }
-  push(p: number, v: number) {
-    const a = this.a;
-    a.push([p, v]);
-    let i = a.length - 1;
+  scratch.gen++;
+  if (scratch.gen === 0xffffffff) {
+    scratch.stamp.fill(0);
+    scratch.gen = 1;
+  }
+  scratch.busy = true;
+  return scratch;
+}
+
+/** Binary min-heap on parallel arrays; sift order is what breaks ties between equal costs. */
+class MinHeap {
+  private p: number[] = [];
+  private v: number[] = [];
+  get size() {
+    return this.p.length;
+  }
+  clear() {
+    this.p.length = 0;
+    this.v.length = 0;
+  }
+  topP() {
+    return this.p[0];
+  }
+  push(pr: number, val: number) {
+    const p = this.p;
+    const v = this.v;
+    let i = p.length;
+    p.push(pr);
+    v.push(val);
     while (i > 0) {
       const j = (i - 1) >> 1;
-      if (a[j][0] <= a[i][0]) break;
-      [a[i], a[j]] = [a[j], a[i]];
+      if (p[j] <= pr) break;
+      p[i] = p[j];
+      v[i] = v[j];
       i = j;
     }
+    p[i] = pr;
+    v[i] = val;
   }
-  pop(): [number, number] {
-    const a = this.a;
-    const top = a[0];
-    const last = a.pop()!;
-    if (a.length) {
-      a[0] = last;
+  /** Removes the top and returns its value (read the priority with `topP` first). */
+  pop(): number {
+    const p = this.p;
+    const v = this.v;
+    const top = v[0];
+    const lp = p.pop()!;
+    const lv = v.pop()!;
+    const n = p.length;
+    if (n) {
       let i = 0;
       for (;;) {
         const l = i * 2 + 1;
         const r = l + 1;
+        // same choice as swapping the last item down: it sits at i until a child is smaller
         let m = i;
-        if (l < a.length && a[l][0] < a[m][0]) m = l;
-        if (r < a.length && a[r][0] < a[m][0]) m = r;
+        let mp = lp;
+        if (l < n && p[l] < mp) {
+          m = l;
+          mp = p[l];
+        }
+        if (r < n && p[r] < mp) m = r;
         if (m === i) break;
-        [a[i], a[m]] = [a[m], a[i]];
+        p[i] = p[m];
+        v[i] = v[m];
         i = m;
       }
+      p[i] = lp;
+      v[i] = lv;
     }
     return top;
   }
