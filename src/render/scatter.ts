@@ -1,5 +1,6 @@
 import { hash2 } from '../engine/rng';
 import { Biome, Terrain, type GameMap, type PropInstance, type PropKind } from '../world/tiles';
+import { levelAt } from '../world/elevation';
 import { isTree } from './assetScale';
 import { surfaceNoise } from './terrainMaterials';
 
@@ -40,10 +41,21 @@ const N4 = [
 ] as const;
 
 /**
+ * Is tile (x, y) on a wall: a side neighbour more than one level above or below it? Banks that
+ * steep are rock face (the painter shows them as rock), and anything set on the tile, whose
+ * offsets reach up to 0.42 of a tile, would hang on the face rather than stand on ground.
+ */
+export function onWall(map: GameMap, x: number, y: number) {
+  const here = levelAt(map, x, y);
+  return N4.some(([dx, dy]) => Math.abs(levelAt(map, x + dx, y + dy) - here) > 1);
+}
+
+/**
  * Extra nature for a tile, only where it belongs: reeds on shores, bushes and young trees at
  * forest edges, flower meadows in clusters, boulders at rock faces and mountain feet. Seeded by
  * world position, so it survives map expansion; purely visual, so it changes neither generation
- * nor saves. Tiles with generated props, buildings, track or town paving get nothing.
+ * nor saves. Tiles with generated props, buildings, track or town paving get nothing, and neither
+ * does a tile on a wall (`onWall`).
  */
 export function scatterFor(
   map: GameMap,
@@ -56,7 +68,7 @@ export function scatterFor(
   if (x < 0 || y < 0 || x >= w || y >= h) return [];
   const t = map.terrain[i] as Terrain;
   if (t !== Terrain.Grass && t !== Terrain.Hill && t !== Terrain.Sand) return [];
-  if (map.props.has(i) || ctx.occupied(x, y) || ctx.city(x, y)) return [];
+  if (map.props.has(i) || ctx.occupied(x, y) || ctx.city(x, y) || onWall(map, x, y)) return [];
   const b = map.biome[i] as Biome,
     wx = x + map.originX,
     wy = y + map.originY,
