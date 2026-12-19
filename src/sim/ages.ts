@@ -65,6 +65,8 @@ export interface AgeDef {
  */
 export type AgeSnapshot = Record<GoalKind, number> & {
   start?: Partial<Record<GoalKind, number>>;
+  /** what the game asks of every goal, times this (`rules.ageGoalMul`); absent = 1 */
+  goalMul?: number;
 };
 export interface GoalStatus extends AgeGoal {
   current: number;
@@ -136,8 +138,12 @@ export function railAge(tier: number): number {
 export function ageDef(index: number): AgeDef {
   return AGE_DEFS[Math.max(0, Math.min(LAST_AGE, index))];
 }
+/** A goal's target under the game's goal multiplier (`rules.ageGoalMul`), a whole number. */
+export function scaleGoal(target: number, mul = 1): number {
+  return mul === 1 ? target : Math.max(0, Math.round(target * mul));
+}
 function reached(g: AgeGoal, s: AgeSnapshot) {
-  return s[g.kind] >= g.target;
+  return s[g.kind] >= scaleGoal(g.target, s.goalMul);
 }
 function entryMet(e: AgeGoalEntry, s: AgeSnapshot) {
   return 'anyOf' in e ? e.anyOf.some((g) => reached(g, s)) : reached(e, s);
@@ -150,7 +156,7 @@ function goalStatus(g: AgeGoal, s: AgeSnapshot): GoalStatus {
   const base = s.start?.[g.kind] ?? 0;
   return {
     kind: g.kind,
-    target: Math.max(0, g.target - base),
+    target: Math.max(0, scaleGoal(g.target, s.goalMul) - base),
     current: Math.max(0, s[g.kind] - base),
     done: reached(g, s),
   };
@@ -202,7 +208,8 @@ export function ageProblems(defs: unknown): string[] {
     if (!id) out.push(`${where}: needs an id`);
     if (isObj(a) && a.hidden !== undefined && typeof a.hidden !== 'boolean')
       out.push(`${where}: hidden must be true or false`);
-    if (isObj(a) && a.hidden === true && i === 0) out.push(`${where}: the first age cannot be hidden`);
+    if (isObj(a) && a.hidden === true && i === 0)
+      out.push(`${where}: the first age cannot be hidden`);
     const goals = isObj(a) ? a.goals : undefined;
     if (!Array.isArray(goals)) {
       out.push(`${where}: goals must be a list`);

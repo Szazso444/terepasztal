@@ -54,7 +54,8 @@ describe('the hidden ages are named nowhere', () => {
     for (let tier = 0; tier <= LAST_AGE; tier++) {
       const view = eraView(ageStatus(tier, NONE, true), tier);
       expect(isHiddenAge(AGE_DEFS.findIndex((a) => a.id === view.id)), `at ${tier}`).toBe(false);
-      if (view.ready) expect(isHiddenAge(AGE_DEFS.findIndex((a) => a.id === view.ready!.id))).toBe(false);
+      if (view.ready)
+        expect(isHiddenAge(AGE_DEFS.findIndex((a) => a.id === view.ready!.id))).toBe(false);
     }
   });
 

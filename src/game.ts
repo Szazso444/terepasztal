@@ -27,7 +27,7 @@ import { worldToTileInt, tileToWorld } from './engine/iso';
 import { ATLAS_GROUPS, wornTrackGroups } from './art/index';
 import { BEAM_RIDE, onBeam } from './art/trackIllustrated';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
-import { rules, applyGameRules, daySeconds } from './sim/rules';
+import { rules, applyGameRules, applyModeRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
 import { gameMode, setGameMode, hasGlobalStock, supplyOfMode, type GameMode } from './sim/gameMode';
 import {
@@ -691,6 +691,8 @@ export class Game implements UiHost {
     setSeasonOffset(seasonFromDate());
     this.clock.time = daySeconds() * 0.5;
     this.applySeason(true);
+    // a brand-new game takes its difficulty's rules (a level plays Normal: the level sets its own)
+    if (!start) applyModeRules(gameMode());
     this.economy.money = start ? start.money : rules.startMoney;
     this.resourceBar.snapMoney();
     this.placeLandmarks();
@@ -856,6 +858,7 @@ export class Game implements UiHost {
       contracts,
       modifiers: this.events,
       map: this.situationMap,
+      loss: { mul: rules.eventLossMul, fine: rules.eventFailFine },
       fx: {
         // the situations count in days, the weather in seconds of game time
         setWeather: (kind, intensity, untilDay) => {
@@ -895,7 +898,7 @@ export class Game implements UiHost {
       this.situations.dismiss(p);
       const def = this.situations.def(p.id);
       if (!def) continue;
-      const r = situationResult(def, p.outcome, this.economy.tier);
+      const r = situationResult(def, p.outcome, this.economy.tier, p.fine);
       if (alertOn(this.settings.alerts, 'event', 'toast'))
         this.toasts.push(r.text, r.tone === 'good' ? 'good' : 'warn', r.chips);
     }

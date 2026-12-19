@@ -84,8 +84,12 @@ describe('Unlock recipe', () => {
   });
 
   it('is off for an age that has not begun, whatever the pool and the money', () => {
-    expect(unlockOff({ pending: false, poolSize: 3, canAfford: true, locked: true })).toBe('locked');
-    expect(unlockOff({ pending: true, poolSize: 3, canAfford: true, locked: true })).toBe('pending');
+    expect(unlockOff({ pending: false, poolSize: 3, canAfford: true, locked: true })).toBe(
+      'locked',
+    );
+    expect(unlockOff({ pending: true, poolSize: 3, canAfford: true, locked: true })).toBe(
+      'pending',
+    );
   });
 
   it('is on with a pool and the money', () => {

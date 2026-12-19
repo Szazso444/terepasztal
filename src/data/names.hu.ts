@@ -484,6 +484,11 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   inCabCost: { label: 'Vezetőállás-jelzés beszerelése' },
   trackCostScale: { label: 'Sínköltség szorzója' },
   startingResourceScale: { label: 'Kezdő nyersanyagok szorzója' },
+  startSuppliesMul: { label: 'Kezdő szén és víz x' },
+  ageGoalMul: {
+    label: 'Korszakcélok x',
+    hint: 'amit minden korszak kér a belépéshez, ennyiszer; 1 = a felsorolt célok',
+  },
   chunkCost: { label: 'Chunk ára (első gyűrű)' },
   chunkCostMul: { label: 'Chunk árának emelkedése gyűrűnként (×első)' },
   powerCap: { label: 'Áramakkumulátor' },
@@ -550,6 +555,14 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   eventRateMul: {
     label: 'Események gyakorisága x',
     hint: '1-nél nagyjából 2,5 naponta egy esemény; a 0 leállítja őket',
+  },
+  eventLossMul: {
+    label: 'Eseményveszteségek x',
+    hint: 'mennyire lassítja a vonalat és a várost egy hófúvás, árvíz vagy sztrájk; 0 = csak időbe kerül',
+  },
+  eventFailFine: {
+    label: 'Bírság a félresikerült helyzetért',
+    hint: 'ennyi pénzt visz el, ha magára hagyod, és lejár; 0 = semmit',
   },
   fogChanceMul: { label: 'Köd esélye x' },
   mapSize: { label: 'Térkép mérete (csempe)' },

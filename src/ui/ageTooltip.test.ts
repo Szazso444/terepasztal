@@ -165,7 +165,9 @@ describe('ageTip', () => {
 
   it('names no hidden age and none of its goals, from any tier', () => {
     for (let tier = 0; tier <= 5; tier++) {
-      const lines = ageTip(ageStatus(tier, NO_PROGRESS, true)).map(blockText).join('\n');
+      const lines = ageTip(ageStatus(tier, NO_PROGRESS, true))
+        .map(blockText)
+        .join('\n');
       for (const a of AGE_DEFS.filter((d) => d.hidden))
         expect(lines, `${a.id} at ${tier}`).not.toContain(STR.ages.name[a.id]);
     }

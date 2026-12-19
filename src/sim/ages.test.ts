@@ -524,14 +524,22 @@ describe('hidden ages', () => {
 
   it('are the ones the data flags, and the first age is never one of them', () => {
     expect(hidden.map((i) => AGE_DEFS[i].id)).toEqual(['nuclear', 'hyper']);
-    expect(SHOWN_AGES.map((i) => AGE_DEFS[i].id)).toEqual(['steam', 'diesel', 'electric', 'magnetic']);
+    expect(SHOWN_AGES.map((i) => AGE_DEFS[i].id)).toEqual([
+      'steam',
+      'diesel',
+      'electric',
+      'magnetic',
+    ]);
     expect(isHiddenAge(0)).toBe(false);
     expect(ageProblems([{ id: 'a', hidden: true, goals: [] }])).toContain(
       'age a: the first age cannot be hidden',
     );
-    expect(ageProblems([{ id: 'a', goals: [] }, { id: 'b', hidden: 1, goals: [] }])).toContain(
-      'age b: hidden must be true or false',
-    );
+    expect(
+      ageProblems([
+        { id: 'a', goals: [] },
+        { id: 'b', hidden: 1, goals: [] },
+      ]),
+    ).toContain('age b: hidden must be true or false');
   });
 
   it('are never the next age, from any tier, and the player is never shown in one', () => {

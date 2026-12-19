@@ -207,7 +207,8 @@ export class Crafting {
    * holds.
    */
   craft(defId: string, store: ResourceStore, now: number): CraftResult | null {
-    if (!this.recipes.has(defId) || isRetired(defId) || !this.ageOpen(craftTier(defId))) return null;
+    if (!this.recipes.has(defId) || isRetired(defId) || !this.ageOpen(craftTier(defId)))
+      return null;
     const cost = this.instanceCost(defId);
     if (!store.spend(cost)) return null;
     this.stats.crafts++;
