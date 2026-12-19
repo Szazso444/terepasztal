@@ -15,12 +15,11 @@ import {
   type LandmarkStage,
   type ProduceReason,
 } from '../sim/landmarks';
-import { cargoName, cargoWord } from '../sim/cargo';
-import { fmtCost } from '../sim/stores';
+import { cargoName } from '../sim/cargo';
+import { costRich, moneyRich, namesRich } from './resTokens';
 import type { Cost } from '../data/content';
 import type { WindLevel } from '../sim/wind';
 import { STR } from '../strings';
-import { fmtMoney } from './numberFormat';
 
 /** The two paths a surveyed landmark offers. */
 export type LandmarkPathId = 'restore' | 'salvage';
@@ -104,15 +103,15 @@ export function shownName(item: { def: string; stage: string }): string {
 /** A one-time grant, as money and goods in one list. */
 function grantText(e: Extract<LandmarkEffect, { kind: 'grant' }>): string {
   const parts: string[] = [];
-  if (e.money) parts.push(fmtMoney(e.money));
-  if (e.cargo) parts.push(fmtCost(e.cargo));
+  if (e.money) parts.push(moneyRich(e.money));
+  if (e.cargo) parts.push(costRich(e.cargo));
   return parts.join(', ');
 }
 
 /** The toast for goods of a grant that found no store with room; null when all of it arrived. */
 export function grantLossLine(item: { def: string }, lost: Cost): string | null {
   if (!Object.values(lost).some((v) => v > 0)) return null;
-  return STR.landmarks.toasts.lost(landmarkName(item.def), fmtCost(lost));
+  return STR.landmarks.toasts.lost(landmarkName(item.def), costRich(lost));
 }
 
 /** An effect as one line. */
@@ -124,12 +123,12 @@ export function effectLine(e: LandmarkEffect): string {
     case 'produce':
       return e.consumes
         ? L.produceFrom(
-            cargoWord(e.cargo),
+            namesRich([e.cargo]),
             e.perDay,
-            cargoWord(e.consumes.cargo),
+            namesRich([e.consumes.cargo]),
             e.consumes.perDay,
           )
-        : L.produce(cargoWord(e.cargo), e.perDay);
+        : L.produce(namesRich([e.cargo]), e.perDay);
     case 'attraction':
       return L.attraction(e.perDay);
     case 'boost':
@@ -140,7 +139,7 @@ export function effectLine(e: LandmarkEffect): string {
 /** The name of one pick: a produce and a boost have their words, anything else its effect. */
 function pickLabel(e: LandmarkEffect): string {
   const P = STR.landmarks.pick;
-  if (e.kind === 'produce') return P.produce(cargoWord(e.cargo));
+  if (e.kind === 'produce') return P.produce(namesRich([e.cargo]));
   if (e.kind === 'boost') return P.boost;
   return effectLine(e);
 }
@@ -162,7 +161,7 @@ function restorePath(def: LandmarkDef): PathView {
   return {
     id: 'restore',
     name: L.restore,
-    cost: L.restoreCost(fmtCost(def.restore.needs)),
+    cost: L.restoreCost(costRich(def.restore.needs)),
     gives: def.restore.effect ? L.gives(effectLine(def.restore.effect)) : '',
     picks,
   };

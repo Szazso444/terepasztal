@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { splitRich, stripRich } from './resTokens';
 import {
   POOL_ORDER,
   RECIPE_FILTERS,
@@ -115,9 +116,10 @@ describe('a draw waiting for its card', () => {
 describe('the materials line', () => {
   it('names each resource with the whole units the store holds', () => {
     const have: Record<string, number> = { iron: 288.9, wood: 465, coal: 0.4 };
-    expect(stockLine(['iron', 'wood', 'coal'], (k) => have[k])).toBe(
-      '288 iron · 465 wood · 0 coal',
-    );
+    const line = stockLine(['iron', 'wood', 'coal'], (k) => have[k]);
+    expect(stripRich(line)).toBe('288 iron · 465 wood · 0 coal');
+    // each amount is a chip with its icon, not words
+    expect(splitRich(line).filter((p) => typeof p !== 'string')).toHaveLength(3);
     expect(stockLine([], () => 0)).toBe('');
   });
 });

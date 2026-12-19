@@ -7,7 +7,6 @@
  */
 import { STR } from '../strings';
 import type { PlacementCheck } from '../sim/build';
-import { fmtCost } from '../sim/stores';
 import { costRich } from './resTokens';
 import {
   hoursLeft,
@@ -42,7 +41,7 @@ export function upgradeHours(level: number, instant: boolean): number {
 export function siteWaitsLine(w: Work | null | undefined): string | null {
   if (!w || !isSite(w)) return null;
   const short = siteShort(w);
-  return Object.keys(short).length ? STR.stores.siteWaits(fmtCost(short)) : null;
+  return Object.keys(short).length ? STR.stores.siteWaits(costRich(short)) : null;
 }
 
 /** Whether `reason` is the age keeping `level` shut (`STR.build.levelOpens`, any age). */

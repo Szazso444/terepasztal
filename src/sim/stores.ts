@@ -7,6 +7,7 @@ import type { Station } from './stations';
 import type { TownRegistry } from './towns';
 import { CARGO, cargoWord } from './cargo';
 import { STR } from '../strings';
+import { chipToken } from './chipToken';
 
 /** Resource ids that can be kept: every cargo plus stored power. */
 export const RESOURCE_IDS: string[] = [
@@ -19,6 +20,16 @@ export function fmtCost(cost: Cost, mul = 1): string {
   const parts = Object.entries(cost)
     .filter(([, v]) => v > 0)
     .map(([k, v]) => `${Math.ceil(v * mul)} ${cargoWord(k)}`);
+  return parts.length ? parts.join(', ') : STR.build.free;
+}
+/**
+ * A cost as amount-and-icon chips in one string (`src/sim/chipToken.ts`), for a message of the
+ * simulation that the UI draws with icons. `fmtCost` is the same in words.
+ */
+export function fmtCostRich(cost: Cost, mul = 1): string {
+  const parts = Object.entries(cost)
+    .filter(([, v]) => v > 0)
+    .map(([k, v]) => chipToken({ id: k, amount: String(Math.ceil(v * mul)), short: false }));
   return parts.length ? parts.join(', ') : STR.build.free;
 }
 export function scaleCost(cost: Cost, mul: number): Cost {

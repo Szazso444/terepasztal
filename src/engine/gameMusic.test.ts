@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MUSIC_TRACKS } from './musicPlaylist';
+import { ClockHold } from '../sim/clockHold';
 
 // The title screen holds the music back (`audio.hold()` at the start of boot, see main.ts), and
 // closing a menu is how the player leaves it: `closeMenus` in src/ui/panels.ts calls
@@ -97,11 +98,15 @@ async function rig() {
 /** A Game with the prototype's `resumeGame` and the fields it reads, and no DOM. */
 function standIn(Game: { prototype: object }, paused: boolean) {
   const setSpeed = vi.fn();
+  const clock = { speedIndex: 3, setSpeed };
+  // whoever stopped the clock remembers the speed it had: 3
+  const hold = new ClockHold(clock);
+  hold.held = paused;
+  hold.savedSpeed = 3;
   const game = Object.assign(Object.create(Game.prototype), {
-    paused,
+    hold,
     mode: 'play',
-    menuPausedSpeed: 3,
-    clock: { setSpeed },
+    clock,
     economy: { bankrupt: false },
   }) as { paused: boolean; resumeGame(): void; economy: { bankrupt: boolean } };
   return { game, setSpeed };

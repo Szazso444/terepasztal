@@ -42,12 +42,11 @@ export interface MainMenuActions extends SlotActions {
   exportLevel(id: string): string;
   /** Saved games, on its Load tab */
   savedGames(): void;
-  tuning(): void;
-  content(): void;
+  /** the Sandbox: Game tuning and the Content editor */
+  sandbox(): void;
+  /** Settings, whose Controls tab holds the keys */
   settings(): void;
   audio(): void;
-  /** Settings, on its Controls tab */
-  controls(): void;
   credits(): void;
 }
 
@@ -152,12 +151,8 @@ export class MainMenu {
         return a.settings();
       case 'audio':
         return a.audio();
-      case 'controls':
-        return a.controls();
-      case 'tuning':
-        return a.tuning();
-      case 'content':
-        return a.content();
+      case 'sandbox':
+        return a.sandbox();
       case 'credits':
         return a.credits();
     }
@@ -227,8 +222,7 @@ export interface PauseMenuActions extends SlotActions {
   loadGame(): void;
   settings(): void;
   audio(): void;
-  tuning(): void;
-  content(): void;
+  sandbox(): void;
   backToEditor(): void;
   mainMenu(): void;
 }
@@ -271,8 +265,7 @@ export class PauseMenu {
     stack.append(
       item('gear', STR.topbar.settings, () => this.actions.settings()),
       item('speaker', STR.settings.audio, () => this.actions.audio()),
-      item('slider', STR.menu.tuning, () => this.actions.tuning()),
-      item('list', STR.menu.content, () => this.actions.content()),
+      item('slider', STR.menu.sandbox, () => this.actions.sandbox()),
     );
     if (opts.testing)
       stack.append(item('undo', STR.menu.backToEditor, () => this.actions.backToEditor()));

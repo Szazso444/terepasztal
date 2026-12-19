@@ -8,6 +8,7 @@ import {
   MUSIC_TITLES,
   MUSIC_TRACKS,
   musicForAge,
+  RENAMED_TRACKS,
   rememberPlayed,
   trackTitle,
   type SessionStore,
@@ -68,9 +69,31 @@ describe('the tracks', () => {
       expect(credited, track).toContain(title);
     }
     expect(new Set(MUSIC_TRACKS.map(trackTitle)).size).toBe(ALL);
-    expect(trackTitle('/assets/audio/music/pastoral-pulse-liquid-dnb.mp3')).toBe(
-      'Pastoral Pulse (Liquid DnB)',
-    );
+  });
+
+  it('gives every track a short title of its own that names nothing else', () => {
+    // 'Pastoral Pulse' (14 characters) is the longest that fits the now-playing box at 1280 px
+    // whole, measured in the page: no title is longer, so none ends in an ellipsis
+    const MOST = 14;
+    const titles = MUSIC_TRACKS.map((t) => trackTitle(t)!);
+    expect(new Set(titles.map((t) => t.toLowerCase())).size).toBe(ALL);
+    for (const t of titles) {
+      expect(t.length, t).toBeLessThanOrEqual(MOST);
+      // no other game, company, artist or genre label in a title, and no bracketed variants
+      expect(t, t).not.toMatch(/genshin|style|zelda|nintendo|mihoyo|ghibli|[()]/i);
+    }
+  });
+
+  it('keeps no file named after the old titles, and reads an old stored name as the new one', () => {
+    for (const [from, to] of Object.entries(RENAMED_TRACKS)) {
+      expect(MUSIC_TRACKS, from).not.toContain(from);
+      expect(MUSIC_TRACKS, to).toContain(to);
+      expect(existsSync(`public${from}`), from).toBe(false);
+      expect(existsSync(`public${to}`), to).toBe(true);
+      const store = tab();
+      store.setItem('terepasztal.musicLast', from);
+      expect(lastPlayed(store)).toBe(to);
+    }
   });
 
   it('shows no name for a file the table does not list, or an inherited key, or none', () => {

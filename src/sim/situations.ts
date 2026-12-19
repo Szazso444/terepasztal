@@ -472,7 +472,7 @@ export class SituationSystem {
       const money = env.economy.money;
       const want = Math.round(env.loss!.fine * ageScale(env.world.tier));
       fine = Math.max(0, Math.min(want, Math.floor(money - reserveOf(money))));
-      if (fine > 0 && !env.economy.spend(fine)) fine = 0;
+      if (fine > 0 && !env.economy.spend(fine, 'fine')) fine = 0;
     }
     this.pending.push({
       kind: 'result',
@@ -525,7 +525,7 @@ export class SituationSystem {
     if (run.approach !== a.id && !run.paid.includes(a.id)) {
       const cost = approachCost(a, env.world.tier);
       if (!payable(cost, env.economy.money)) return false;
-      if (cost > 0 && !env.economy.spend(cost)) return false;
+      if (cost > 0 && !env.economy.spend(cost, 'event')) return false;
       run.paid.push(a.id);
     }
     if (run.approach !== a.id) {
@@ -588,7 +588,7 @@ export class SituationSystem {
       case 'money': {
         const amount = Math.round((e.amount ?? 0) * ageScale(env.world.tier));
         if (amount > 0) env.economy.earn(amount, 'event');
-        else if (amount < 0) env.economy.spend(-amount);
+        else if (amount < 0) env.economy.spend(-amount, 'event');
         break;
       }
       case 'offerContract':

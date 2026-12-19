@@ -4,7 +4,9 @@
  * dresses it in the DOM helpers of src/ui/tooltip.ts. Keeping the document DOM-free is what lets
  * Node tests read a tooltip's rows, tones and terms.
  */
-import { cargoName } from '../sim/cargo';
+import { cargoName, cargoWord } from '../sim/cargo';
+import { STR } from '../strings';
+import { splitRich, type ResChip } from './resTokens';
 import type { IconName } from './kit';
 import { NO_CHANGE, signedPercent } from './tooltipFormat';
 
@@ -22,6 +24,8 @@ export interface ResPart {
 export interface IconPart {
   /** the resource id (`money` and `population` too), which names the icon `icons/<id>` */
   readonly icon: string;
+  /** the word a plain reading puts in its place (after an amount: "30 wood"); the picture has no text */
+  readonly word?: string;
 }
 /** One of the kit's line icons, in the text's colour: what a menu entry shows. */
 export interface GlyphPart {
@@ -89,8 +93,8 @@ export function res(cargo: string): ResPart {
   return { res: cargo, name: cargoName(cargo) };
 }
 /** The icon `icons/<id>` with no name; plain text reads it as nothing. */
-export function icon(id: string): IconPart {
-  return { icon: id };
+export function icon(id: string, word?: string): IconPart {
+  return word === undefined ? { icon: id } : { icon: id, word };
 }
 /** A line icon of the kit; plain text reads it as nothing. */
 export function glyph(name: IconName): GlyphPart {
@@ -157,8 +161,23 @@ function asParts(p: Inline | Parts): Parts {
  */
 const NUMBER = /(?<![\p{L}\d])[+−]?\$?×?\d+(?:[,\u00a0]\d{3})*(?:[.,]\d+)?(?:\u00a0\$)?[%×]?/gu;
 
-/** Plain text with each number token made a bold one. */
+/**
+ * A resource chip of a string (`resTokens.ts`) as the parts of a line: an amount and its icon as a
+ * bold number and the picture, a name alone as the icon and the word. Funds are their amount.
+ */
+function chipParts(c: ResChip): Inline[] {
+  if (c.id === 'money') return [num(STR.format.money(c.amount))];
+  return c.amount ? [num(c.amount), icon(c.id, ` ${cargoWord(c.id)}`)] : [res(c.id)];
+}
+
+/**
+ * Plain text with each number token made a bold one. A resource amount that travels in the text as
+ * a chip token keeps its icon: the digits of a token are not numbers to cut out of it.
+ */
 export function richText(s: string): Inline[] {
+  if (s.includes('\uE000')) {
+    return splitRich(s).flatMap((p) => (typeof p === 'string' ? richText(p) : chipParts(p)));
+  }
   const out: Inline[] = [];
   let at = 0;
   for (const m of s.matchAll(NUMBER)) {
@@ -204,11 +223,13 @@ export function plain(parts: Parts): string {
           ? p.num
           : 'res' in p
             ? p.name.toLowerCase()
-            : 'icon' in p || 'glyph' in p
-              ? ''
-              : 'dim' in p
-                ? p.dim
-                : p.term,
+            : 'icon' in p
+              ? (p.word ?? '')
+              : 'glyph' in p
+                ? ''
+                : 'dim' in p
+                  ? p.dim
+                  : p.term,
     )
     .join('');
 }

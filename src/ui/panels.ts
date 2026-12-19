@@ -23,7 +23,7 @@ import type { Notice, Notices } from '../sim/notices';
 import type { Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import type { Commands } from '../sim/commands';
-import { cargoDef } from '../sim/cargo';
+import { chipToken } from './resTokens';
 import { listRulePresets, rules, stageNewGameTuning } from '../sim/rules';
 import { gameMode, hasGlobalStock, type GameMode } from '../sim/gameMode';
 import {
@@ -72,6 +72,7 @@ import { AudioScreen } from './audioScreen';
 import { SavedGamesScreen, type SavedTab } from './savedGamesScreen';
 import { CreditsScreen } from './creditsScreen';
 import { GuideScreen } from './guideScreen';
+import { SandboxScreen } from './sandboxScreen';
 import { CraftingScreen } from './craftingScreen';
 import { RosterScreen } from './rosterScreen';
 import { InspectScreen } from './inspectScreen';
@@ -242,8 +243,8 @@ export interface UiHost {
   pauseGame(): void;
   /** a menu takes the clock over from an open screen, or stops it: the screen no longer holds it */
   pauseForMenu(): void;
-  /** a screen over the game opens or its last one closes: the clock stops and comes back with it */
-  holdForScreen(open: boolean): void;
+  /** the open screens hold the clock (one is a decision) or none does: it stops, or comes back */
+  holdForScreen(hold: boolean): void;
   /** the clock runs again at the speed it had */
   resumeGame(): void;
   /** apply the settings (audio, weather, signalling) and store them */
@@ -395,9 +396,12 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   // one rule: every screen over a game in play holds the clock, and each says so the same way
   // ...but only a game there is to unpause: the screens of the title flow hold no clock
   d.screens.pausedUnder = () => canSaveHere(savingSituation());
+  // ...and a screen that lets time run says so, with the clock where it can be read
+  d.screens.runningClock = () =>
+    `${STR.hud.speed[d.clock.speedIndex]} · ${STR.hud.day(d.clock.day)} ${d.clock.formatClock()}`;
   d.screens.onChange = (sc) => {
     hud.menuBar.close();
-    host.holdForScreen(!!sc);
+    host.holdForScreen(d.screens.holdsClock);
     pauseMenu.setCovered(!!sc);
     bankruptScreen.setCovered(!!sc);
     mainMenu.setCovered(!!sc);
@@ -433,7 +437,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
         lines
           .map(
             (l) =>
-              `${l.units > 0 ? '+' : ''}${l.units} ${cargoDef(l.resource).name.toLowerCase()} (${fmtMoney(l.money)})`,
+              `${chipToken({ id: l.resource, amount: `${l.units > 0 ? '+' : ''}${l.units}`, short: false })} (${fmtMoney(l.money)})`,
           )
           .join(', '),
       ),
@@ -473,6 +477,14 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   }, d.namePrompt);
   contentScreen.redraw = () => d.screens.redraw();
   const creditsScreen = new CreditsScreen();
+  // Game tuning and the Content editor under one entry, each opened over it so Back returns to it
+  const sandboxScreen = new SandboxScreen(
+    {
+      tuning: () => d.screens.push(tuningScreen),
+      content: () => d.screens.push(contentScreen),
+    },
+    () => contentIsCustom(),
+  );
   const guideScreen = new GuideScreen(d.atlas);
   const settingsScreen = new SettingsScreen(
     d.settings,
@@ -1246,14 +1258,9 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       deleteLevel: (id) => host.deleteLevel(id),
       importLevel: (json) => host.importLevel(json),
       exportLevel: (id) => JSON.stringify(listLevels().find((l) => l.id === id) ?? null),
-      tuning: () => d.screens.open(tuningScreen),
-      content: () => d.screens.open(contentScreen),
+      sandbox: () => d.screens.open(sandboxScreen),
       settings: () => d.screens.open(settingsScreen),
       audio: toggleAudio,
-      controls: () => {
-        settingsScreen.show('controls');
-        d.screens.open(settingsScreen);
-      },
       credits: () => d.screens.open(creditsScreen),
     },
     d.namePrompt,
@@ -1270,8 +1277,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     loadGame: () => openSaved('load'),
     settings: () => d.screens.open(settingsScreen),
     audio: toggleAudio,
-    tuning: () => d.screens.open(tuningScreen),
-    content: () => d.screens.open(contentScreen),
+    sandbox: () => d.screens.open(sandboxScreen),
     backToEditor: () => host.backToEditor(),
     mainMenu: quitToTitle,
   });

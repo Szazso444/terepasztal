@@ -8,7 +8,7 @@ import type { ContractRarity } from '../sim/contracts';
 import { TRAIN_COLOURS, shownTrainColour } from '../sim/trainColours';
 import { STR } from '../strings';
 import type { TrainNote } from './trainNote';
-import { fmtDuration, fmtInt, fmtMoney } from './numberFormat';
+import { fmtDuration, fmtInt, fmtMoney, fmtSpanAbout } from './numberFormat';
 import type { WorksStatus } from './tooltipContent';
 import {
   arrivalOf,
@@ -320,7 +320,7 @@ export function contractRows(
         title: `${cargoName(c.cargo)} → ${c.dest}`,
         progress: `${fmtInt(Math.floor(c.delivered))} / ${fmtInt(c.amount)}`,
         share: Math.round((c.delivered / c.amount) * 100),
-        left: fmtDuration(Math.max(0, c.expires - now)),
+        left: fmtSpanAbout(Math.max(0, c.expires - now)),
         pay: `+${fmtMoney(c.payout)}`,
         atRisk: contractAtRisk(c.remaining, c.delivered, c.amount),
       })),

@@ -1,4 +1,9 @@
 import { HU } from './data/strings.hu';
+import { chipToken } from './sim/chipToken';
+
+/** An amount and the icon of the resource it counts, as the token the UI draws (`resTokens.ts`). */
+const amountOf = (id: string, n: number | undefined, sign = '') =>
+  chipToken({ id, amount: `${sign}${n ?? 0}`, short: false });
 
 /** The languages of the game. English is the default; the setting lives with the settings. */
 export const LANGUAGES = ['en', 'hu'] as const;
@@ -59,6 +64,10 @@ const EN = {
     thousandsMark: ',',
     money: (amount: string) => `$${amount}`,
     days: (days: string) => `${days}d`,
+    /** a span of game time said roughly, one way wherever a contract's time is shown */
+    daysAbout: (n: number) => (n === 1 ? 'about 1 day' : `about ${n} days`),
+    hoursAbout: (n: number) => (n === 1 ? 'about 1 hour' : `about ${n} hours`),
+    underHour: 'under an hour',
     hoursMinutes: (hours: number, minutes: string) => `${hours}h ${minutes}m`,
   },
   /** the loading screen (`src/ui/loadingScreen.ts`): one tip is shown, picked at random */
@@ -634,8 +643,6 @@ const EN = {
       ]
         .filter(Boolean)
         .join(', ')}`,
-    /** the stone a dig brings in */
-    digStone: (n: number) => `${n} stone`,
     /** beside the stone: no store has room for it, or for all of it */
     stoneLost: 'No store takes this stone',
     stoneSome: (n: number) => `Only ${n} fits in the store`,
@@ -1448,8 +1455,6 @@ const EN = {
       payout: string;
     }) =>
       `Contract: haul ${c.amount} ${c.cargo} from ${c.from} to ${c.to}. ${c.delivered} of ${c.amount} delivered, ${c.left} left, pays ${c.payout}.`,
-    /** days left on the contract, as the goal line says it */
-    daysLeft: (d: number) => (d < 1 ? 'under a day' : `${d.toFixed(1)} days`),
     /** a train holds the contract: it takes the haul up after its current stop */
     trainOn: (train: string, from: string, to: string) =>
       `${train} takes it up after its current stop and runs ${from} to ${to}.`,
@@ -1462,8 +1467,6 @@ const EN = {
       left: string;
       payout: string;
     }) => `Contract: ${c.delivered} / ${c.amount} ${c.cargo} to ${c.to} · ${c.left} · ${c.payout}`,
-    /** time left on the line: whole days, never a fraction */
-    daysShort: (d: number) => (d < 1 ? 'under 1 day' : d < 1.5 ? '1 day' : `${Math.round(d)} days`),
     /** said on the line only when the player has to act: no train holds the contract */
     trainNoneShort: (key: string, cargo: string, dispatch: string) =>
       `No train yet: press ${key} (Depot), wagons for ${cargo}, ${dispatch}.`,
@@ -2193,12 +2196,12 @@ const EN = {
       powerPerTile?: number;
     }) =>
       l.type === 'steam'
-        ? `Steam · ${l.fuelCap} fuel, ${l.waterCap} water · ${l.fuelPerTile}/${l.waterPerTile} per tile`
+        ? `Steam · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} per tile`
         : l.type === 'diesel'
-          ? `Diesel · ${l.fuelCap} oil · ${l.fuelPerTile} per tile`
-          : `Electric · ${l.powerPerTile} power per tile`,
+          ? `Diesel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} per tile`
+          : `Electric · ${amountOf('power', l.powerPerTile)} per tile`,
     serviceLine: (service: string, cap: number) =>
-      `Refuelling cart: +${cap} ${service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal'}, 10% less use per cart (${service === 'coal' ? 'steam' : service === 'fuel' ? 'diesel' : 'electric'} engines only)`,
+      `Refuelling cart: ${amountOf(service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal', cap, '+')}, 10% less use per cart (${service === 'coal' ? 'steam' : service === 'fuel' ? 'diesel' : 'electric'} engines only)`,
     maxLevel: 'Max level',
     assignedTo: (n: string) => `In service: ${n}`,
     inDepot: 'In depot',
@@ -2601,9 +2604,12 @@ const EN = {
     tuning: 'Game tuning',
     content: 'Content editor',
     credits: 'Credits',
-    /** The title screen's button that opens Settings on its Controls tab. */
-    controls: 'Controls',
-    controlsHint: 'The keys, in Settings',
+    /** One entry for the two tools that change the rules instead of playing them. */
+    sandbox: 'Sandbox',
+    sandboxTip: 'Game tuning and the Content editor',
+    sandboxNote: 'Tools that change the rules of the game rather than play it.',
+    tuningHint: 'Sliders for the game rules, and saved presets',
+    contentHint: 'The locomotives, wagons, goods and buildings as tables you can edit',
     newGameHint: 'A fresh map: a seed, then a difficulty',
     savedGamesHint: 'Load the autosave or a named save; delete named saves',
     levelsHint: 'Hand-made maps: play, edit, create or import one',
@@ -2742,7 +2748,9 @@ const EN = {
       key && key !== 'Esc' ? `Close · Esc or ${key}` : 'Close · Esc',
     hotkey: (key: string) => `Hotkey: ${key}`,
     pausedHint:
-      'The clock stands still while a screen or menu is open, and goes on when you close it.',
+      'The clock stands still while this screen is open, because it asks you to decide something. It goes on when you close it.',
+    /** the running clock in the header of a screen that only shows things */
+    runningHint: 'Time keeps running while this screen is open. Space pauses it.',
     clear: 'Clear',
   },
   editor: {
@@ -2971,14 +2979,12 @@ const EN = {
   },
   market: {
     title: 'Market',
-    /** the toast at the first delivery of a good: it earns nothing until it is sold */
-    firstDelivery: (good: string) =>
-      `The first ${good} reached the depot store. Goods earn money only once sold.`,
+    /** the button of the toast at the first delivery of a good (the goal line says why) */
     sellThat: (good: string) => `Sell ${good}`,
     resource: 'Resource',
     have: 'In store',
-    buyPrice: 'Buy',
-    sellPrice: 'Sell',
+    buyPrice: 'Buy price',
+    sellPrice: 'Sell price',
     buy: 'Buy',
     sell: 'Sell',
     full: 'The store is full',
@@ -2997,6 +3003,8 @@ const EN = {
       `Fuel prices (${goods}) wander up to ±${pct}% on a slow weekly walk. Buying what ran out raises any good's price, and it slides back when the buying stops.`,
     hint: 'Prices are per unit. A store holds up to its cap of each good.',
     autoBuy: 'Auto',
+    /** the tooltip of the Auto column's heading: what the switch does, in one sentence */
+    autoBuyTip: 'Auto-buy: buys this good at the market price by itself whenever it runs out.',
     autoBuyHint:
       'Auto-buy: when this good runs out it is bought at the market price, for works and trains alike, and the price climbs. Costly, and it can end in bankruptcy.',
     autoBuyFood: "The population's food is always bought when it runs out.",
@@ -3042,6 +3050,19 @@ const EN = {
     usedDay: 'Used / day',
     trainsOutDay: 'Taken away by trains / day',
     builtToday: 'Spent on building today',
+    /** the funds' rows, by what the money was for (`LedgerKind`); building is shown but not in the net */
+    money: {
+      sales: 'Sales / day',
+      contracts: 'Contract payouts / day',
+      fares: 'Fares / day',
+      gains: 'Rewards and gifts / day',
+      purchases: 'Goods bought / day',
+      upkeep: 'Upkeep and repairs / day',
+      fines: 'Fines / day',
+      losses: 'Losses from events / day',
+      build: 'Spent on building / day',
+      unbuild: 'Handed back by demolition / day',
+    },
     netHint: 'Made and delivered, less used and taken away. What building takes is not counted.',
     netWait: 'The daily rate shows after the first game day.',
     /** a rate is averaged over the days there are: "the last 3.5 days" */

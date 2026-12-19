@@ -4,6 +4,7 @@
  */
 import { LAST_AGE, goalsMet, nextAge, type AgeSnapshot } from './ages';
 import { STR } from '../strings';
+import { MoneyLedger, inKind, outKind, type MoneyOut } from './moneyLedger';
 
 /** Where money came from: the sound and the floater of a gain follow it. `refund` is money handed back (never a reward). */
 export type MoneySource =
@@ -20,6 +21,11 @@ export interface MoneyChange {
 
 export class Economy {
   money = 25000;
+  /**
+   * How the money moved over the last game week, by kind, for the top bar's net a day. Kept in
+   * memory only: the game sets its clock and restarts it with each new game and each load.
+   */
+  readonly ledger = new MoneyLedger();
   /** money taken in over the whole game (contracts, spot sales, fares); one of the age goals */
   earned = 0;
   /**
@@ -57,22 +63,32 @@ export class Economy {
   canAfford(v: number) {
     return this.money > v;
   }
-  spend(v: number): boolean {
+  /**
+   * Pay `v`. `kind` says what for, and is what the ledger books it under: construction by
+   * default, which the net a day leaves out.
+   */
+  spend(v: number, kind: MoneyOut = 'build'): boolean {
     if (!this.canAfford(v)) {
       this.onMessage?.(STR.build.funds, 'warn');
       return false;
     }
     this.money -= v;
-    if (v > 0) this.onSpend?.({ amount: v, source: 'spend' });
+    if (v > 0) {
+      this.ledger.record(outKind(kind), v);
+      this.onSpend?.({ amount: v, source: 'spend' });
+    }
     return true;
   }
   /**
    * Take money with no check: what is bought because it ran out, and a fine, are paid for, below
    * zero too. A charge that leaves 0 or less is bankruptcy.
    */
-  charge(v: number) {
+  charge(v: number, kind: MoneyOut = 'fine') {
     this.money -= v;
-    if (v > 0) this.onSpend?.({ amount: v, source: 'spend' });
+    if (v > 0) {
+      this.ledger.record(outKind(kind), v);
+      this.onSpend?.({ amount: v, source: 'spend' });
+    }
     if (v > 0 && this.money <= 0 && !this.bankrupt) {
       this.bankrupt = true;
       this.onBankrupt?.();
@@ -86,13 +102,17 @@ export class Economy {
     this.money += v;
     if (v > 0) {
       this.earned += v;
+      this.ledger.record(inKind(source), v);
       this.onGain?.({ amount: v, source, at });
     }
   }
   /** Money handed back (a demolished piece, an undo): never earned, and it makes no coin sound. */
   refund(v: number) {
     this.money += v;
-    if (v > 0) this.onGain?.({ amount: v, source: 'refund' });
+    if (v > 0) {
+      this.ledger.record(inKind('refund'), v);
+      this.onGain?.({ amount: v, source: 'refund' });
+    }
   }
   /**
    * @deprecated Reputation is gone; ages are reached through goals. Kept as a no-op so callers

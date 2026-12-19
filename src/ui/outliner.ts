@@ -52,7 +52,7 @@ import { resIcon } from './resIcon';
 import { ttDim, ttLabel } from './tooltip';
 import type { Chip } from './trainView';
 import { noteLine } from './noteLine';
-import { fmtDuration } from './numberFormat';
+import { fmtSpanAbout } from './numberFormat';
 import { trainNoteOf, type TrainNote } from './trainNote';
 
 /** Seconds between looks at the world: the rows change slowly, the camera at will. */
@@ -333,7 +333,7 @@ export class Outliner {
     const c =
       contractId === null ? undefined : this.h.contracts.active.find((a) => a.id === contractId);
     if (!c) return null;
-    const left = fmtDuration(Math.max(0, c.expires - this.h.clock.time));
+    const left = fmtSpanAbout(Math.max(0, c.expires - this.h.clock.time));
     return {
       tone: 'info',
       text: STR.outliner.jobNote(Math.floor(c.delivered), c.amount, left),
