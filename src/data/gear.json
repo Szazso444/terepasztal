@@ -1254,5 +1254,29 @@
         "rigid": [0.32249, 0.67751]
       }
     ]
+  },
+  "water_cart": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0,
+        "to": 1,
+        "rigid": [0.24286, 0.75714]
+      }
+    ]
+  },
+  "battery_cart": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0,
+        "to": 1,
+        "rigid": [0.24306, 0.75694]
+      }
+    ]
   }
 }
