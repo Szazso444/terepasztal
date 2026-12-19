@@ -69,13 +69,7 @@ export function findPath(
       if (d > maxCost) break;
       const piece = track.get(x, y);
       if (!piece) continue;
-      const links = piece.links;
-      for (let li = 0; li < links.length; li++) {
-        const link = links[li];
-        let out: Dir;
-        if (link[0] === dir) out = link[1];
-        else if (link[1] === dir) out = link[0];
-        else continue;
+      for (const out of track.exits(x, y, dir)) {
         const nx = x + DIR_DX[out];
         const ny = y + DIR_DY[out];
         const nin = opposite(out);
