@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-19 14:55 UTC (cloud run).
+Last updated: 2026-12-19 22:25 UTC (cloud run).
 
 ## Lock
 
-cloud run, started 2026-12-19 21:30 UTC
+none
 
 ## Links
 
@@ -63,6 +63,7 @@ cloud run, started 2026-12-19 21:30 UTC
 
 ## In progress
 
+- **Cloud run 12-19 evening (21:30 UTC):** no new comment on #707; develop green (`63c71a1f`). Nothing open was mergeable from the cloud (#905, #906 wait on a render; #877 on `gate:approved`). Two Sonnet agents. **Merged #914** (#912, Core: CORE.md's 2026-10-09 audit table gets a "Status (2026-12-19)" column checked against develop: 46 done, 10 still true, 9 partly; spot-checked A17 done, A41 still true; still true and high: A15 no rule against two ready tasks writing one file, A41 `pack-atlas.mjs` drops `resolution` on a re-pack, A42 `illustrated-sprites.mjs` reads the frame inventory). **#915** (#913, World, `scope:cross`): `findPath` with reused typed arrays and a parallel-array heap, same sift order; 8.8 -> 5.1 ms a call (200x200 lattice, measured here); golden `pathfinding.golden.test.ts` passes on develop's own code too. The agent's first version read `piece.links` and broke two `linePriority.test.ts` tests (stand-in graph); fixed here (`track.exits` again, stand-in gets `h`); gate here: typecheck, lint, format, src/world+src/sim 3864. CI on the fix pending at the end of the run: merge when `check` and `scope` are green (nothing on screen).
 - **Cloud run 12-19 midday (13:30 UTC):** no new comment on #707; develop green (`56eeca1d`). Nothing open was mergeable from the cloud (#905, #906 wait on a render; #877 on `gate:approved`). The two property rows with no test got tests (Sonnet Verification agents, each assertion checked against breaks, no bug found, code unchanged): **merged #908** (#907 closed: a drawn facing, mirrored and turned, reproduces the true heading; `src/sim/facings.invariant.test.ts`) and **#911** (#910: money changes only through `spend`/`charge`/`earn` plus the two refund writes `fillDug`/`settle`; cargo conserved; `src/sim/economy.invariant.test.ts`; not driven: passenger fares, landmarks, situations, crafting). Develop CI on `63c71a1f` (#911) and `5ff234f4` (#909) not yet seen: check it first. **Merged #909** (part of #145: CORE.md's State, audit date, test gaps and open issues refreshed from develop, first time since 10-09; verification table names the facings test). #429's second criterion (paint workers share the surface sheet) not started: real sharing needs a `SharedArrayBuffer`, i.e. cross-origin isolation (COOP/COEP headers on the dev server and on the author's website): a direction question.
 - **Cloud run 12-18 evening (21:30 UTC):** no new comment on #707; develop green (`56eeca1d`). Nothing open was mergeable from the cloud (#905 waits on a render, #877 on `gate:approved`). Sonnet Rendering agent built **#906** (#429 first criterion, `rendering/429-tuft-mesh`): each chunk's grass tufts are one `MeshSimple` per colour group from typed arrays (`src/render/grassTufts.ts`, pure, tested) instead of a `Graphics` path (~0.6 MB JS heap per chunk; estimate ~105 KB after, not measured). Reviewed the diff here; gate in the cloud: typecheck, lint, src/render 1118, format, build, scope; CI `check` and `scope` green. **Waits on a render** (tufts at zoom 1 and 2) and a heap measurement; no page. The paint workers' shared surface sheet (#429 second criterion) not started.
 - **Cloud run 12-18 midday (13:30 UTC):** no new comment on #707; develop green (`56eeca1d`, #901's merge: CI success). Nothing open was mergeable (#877 waits on `gate:approved`). Sonnet Rendering agent searched src/render for Graphics redrawn each frame with unchanged inputs: in the field view none found (all guarded or animated). The overview map's `refresh()` rebuilt track, stations, trains, towns and markers every frame: opened **#905** (`rendering/559-graphics-redraw`, a per-Graphics input signature in a `WeakMap`, redraw only on change; 3 tests fail on develop; gate in the cloud: typecheck, lint, format, src/render 1118, build, scope; CI check and scope green). **Waits on a render** (overview); no page (nothing changes for the player). Comment on #559: the 6-7 GB under `updateGpuContext` is still unnamed; the local run should count dirty GraphicsContexts per owner in the field view.
@@ -295,6 +296,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-19 evening cloud: CORE.md's old audit list now says which of its 65 findings still hold (#914: 46 fixed, 10 still true, 9 partly). Route finding about 1.7 times as fast with the same routes (#915, if merged). Nothing on screen.
 - 2026-12-19 cloud: the last two rules in the test table without a test now have one: train sprites facing the right way (#908) and money and cargo never appearing or vanishing (#911); no bug found. CORE.md (the project's own record) brought up to date for the first time since October (#909). Nothing on screen.
 - 2026-12-18 evening cloud: #906 (grass tufts drawn as one compact mesh per chunk, much less memory; should look the same) waits on a render.
 - 2026-12-18 cloud: #905 (the overview map stops rebuilding unchanged shapes every frame; nothing changes on screen) waits on a render.
@@ -397,7 +399,8 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
-- (12-19 evening cloud) #912: CORE.md's audit table (10-09) is stale (A04, A24 fixed on develop): re-verify each row. #913: pathfinding (#49, the author's 6 of 13) measured on a large network, faster with identical routes, or a report if under 1.5x. Both nothing on screen.
+- (12-19 evening cloud) From #914's still-true list, cheap and nothing on screen: A41 `tools/pack-atlas.mjs` keeps `resolution` (and other top-level fields) on a re-pack (Art); A72 `tools/bridge-kit.mjs` writes sorted, formatted JSON; A31 one shared facing/mirror helper for `trainRenderer` and `previewLayers` (Rendering, needs a render).
+- (12-19 evening cloud, done: #914 merged, #915 open) #912: CORE.md's audit table (10-09) is stale (A04, A24 fixed on develop): re-verify each row. #913: pathfinding (#49, the author's 6 of 13) measured on a large network, faster with identical routes, or a report if under 1.5x. Both nothing on screen.
 - (12-18 local, #559) Next: find which Graphics are rebuilt every frame (`updateGpuContext` under `addRenderable`, 6-7 GB a minute with 64 trains; `s/r23-who.mjs` counts who clears a Graphics each frame) and redraw them only on change, as #889/#896/#898 did. Needs the local run to find and to check; a cloud run can fix once the culprits are named on #559. Lesson: a per-frame pass reading a fractional field from every child of a mixed layer allocates; read small integers or keep numbers in a typed array.
 - (12-17 evening cloud) #559's simulation garbage is done (~250 B a tick); do not spend more cloud runs there. Render-side garbage needs the local run's numbers first.
 - (12-17 cloud, #559) Built (#902 merged, #901 waits on a render): `Traffic.assign`/`blockingGroups`/pose maths garbage (Gameplay, `gameplay/559-traffic-garbage`, nothing on screen) and the `objects` layer kept in order without a full sort each frame (Rendering, `rendering/559-objects-sort`, needs a render).
