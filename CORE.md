@@ -4,23 +4,40 @@ Core's record of the project: where it stands, what was decided, what is wrong w
 is proposed next. Core keeps it true (`docs/process/lifecycle.md`, step 10). Domain roles do not
 read it; they get what they need through their task briefs.
 
-Last audit: 2026-10-09, on `develop` at `cef6d11`.
+Last audit: 2026-12-19, on `develop` at `56eeca1d`; facings and the issue list were read again at `6bfb2fc3`.
 
 ## State
 
 - **The game.** An isometric train logistics game in TypeScript and PixiJS v8, at v0.8.x by the
-  changelog, with no runtime dependency besides Pixi. About 43,000 lines in `src` and 40 test
-  files with 423 tests, all green. Typecheck, lint, build and formatting are clean too.
+  changelog, with no runtime dependency besides Pixi. About 123,000 lines of TypeScript in `src`
+  (294,000 with the test files). The suite is 392 files and 8,513 tests (358 files and 7,920 tests
+  under `src`, 34 files and 593 under `tools`), all green on 2026-12-19; two are marked todo.
+  The main bundle is 2,276 kB (743 kB gzip), up from 1,338 kB in October. The save format is
+  version 33. There are six track lines (`TrackClass` in `src/world/track.ts`): narrow, branch,
+  main, trunk, maglev and hyperloop, on four networks (standard, narrow, maglev, hyperloop).
+- **Since October** (about 530 merges into `develop`), in themes:
+  - tunnels and the Drill, and bridges (raise and lower spans, tall piers, a road on a bridge,
+    a bridge kit per gauge);
+  - track wear, repairs and maintenance trains (save v30);
+  - events and situations, with their popups and notifications;
+  - weather and nature: water kinds, headwaters, ice, swaying trees, lit windows at night;
+  - landmarks (content, placement, the review scene), two-tile buildings and the town hall;
+  - the three-way switch, the track planner, roads laid to street doors, and Maglev and
+    Hyperloop lines with their art;
+  - resource modes and the fuel category (steam burns coal only), and game modes;
+  - UI rework: menu bar, outliner, alerts, train panel modes, model previews;
+  - the #559 performance work: less garbage per tick, the route walked once per tick, cheaper
+    depart and sort passes, local relief redraws. The 36 ms simulation spikes are still open.
+- **Environment.** `npm test` in the hosted container did not finish within ten minutes when run
+  as one command, because the building-queue tests write pictures under `/tmp` and report a full
+  disk. Run as `vitest run src` and `vitest run tools` the two halves pass. The asset pipeline's
+  Blender and Python suites are not run here.
 - **The organisation.** Nine roles (`AGENTS.md`). The ownership map gives every tracked path one
   owner. The scope check runs from `main`'s copy of `.github/workflows/scope.yml` and needs the
   author's own `gate:approved` for gate files. Tasks run on `<role>/<issue>-<slug>` branches into
-  `develop`; the author releases `develop` into `main`.
-- **The organisation reviewed itself.** QA checked the organisation's own files through four
-  lenses. A skeptic then re-checked every finding: 36 held, 23 were refuted. The pull request that
-  brings this file fixes all 36.
-- **First delivery through the process.** #35, the seeded property runner in `src/testing`, went
-  through issue, role agent in its own worktree, QA, pull request (#38) and merge. #36
-  (pathfinding properties) and #37 (track geometry properties) are in progress.
+  `develop`; the author releases `develop` into `main`. The organisation's own files were
+  reviewed through QA in October and the findings fixed; the first task through the process was
+  #35 (PR #38).
 - **The author's machine.** The author works on the `G:` drive. The main clone is
   `G:\DEV\Terepasztal\terepasztal`, and worktrees live under `G:\DEV\Terepasztal\worktrees`
   (`docs/process/workspace.md`).
@@ -252,25 +269,27 @@ Merged as duplicates: A58 (= A08), A60 (= A22), A62 (= A05), A70 (= A06). Refute
 
 ## Test gaps
 
-`docs/process/verification.md` keeps the property table:
+`docs/process/verification.md` keeps the property table. On 2026-12-19:
 
-- **Covered:** save format, map generation, RNG, rigid bodies and traffic sections.
+- **Covered:** save format, map generation, RNG, pathfinding, track geometry, rigid bodies,
+  facings (`src/sim/facings.invariant.test.ts`, #907, PR #908), traffic sections, claims and step outcomes, separation and deadlock, track wear, sprite frames.
 - **Open:**
-  - pathfinding (#36) and track geometry (#37), in progress;
-  - separation and deadlock (A14: the guarantee is checked only by browser scripts);
-  - economy conservation;
-  - facings;
+  - economy conservation (money and cargo change only through a recorded transaction);
   - the gameplay rules inside `src/game.ts` (A02).
 
 ## Branches and issues
 
-- **Branches:**
-  - `main`, `develop` and the task branches;
-  - the nine unmerged branches kept for triage (#28–#34, tags `archive/*`; see
-    `docs/archived-work.md`);
-  - this session's `claude/optimistic-thompson-ndc4an`.
-- **Waiting on the author:** triage issues #28–#34.
-- **Open verification issues:** #36 and #37.
+Open non-epic issues on 2026-12-19, from the GitHub API:
+
+- Art: #863 Maglev and Hyperloop art; #851 bridge kit deck steps (blocked); #551 own locomotive
+  models (blocked); #511 two-tile building ground data; #468 shipped pictures follow the caps;
+  #346 reference photos; #331 people walk cycles; #278 asset pipeline frame contract (blocked).
+- Gameplay: #559 the 36 ms simulation spikes; #534 station and farm halt footprints (triage).
+- Rendering: #429 grass tufts as one mesh per chunk.
+- Verification: #512 a building's wall base fits its footprint (blocked).
+- Core: #597 daily triage report; #294 release with the train slope fix (blocked); #145 gates and
+  this file; #103 docs say what the code does now; #707 supervisor requests.
+- Epics #45 to #55 are open.
 
 ## Proposed issues
 
@@ -278,7 +297,7 @@ Once the author approves, Core files each confirmed finding that needs no decisi
 its owner, in this order:
 
 1. **Determinism and safety nets**
-   - A14: port the traffic scenario into a Node test;
+   - A14: port the traffic scenario into a Node test (done: `src/sim/trafficSoak.test.ts`);
    - A64: draw people's decisions from a seeded RNG (they steer dispatch);
    - A63: make the known-save-keys test check what `snapshot()` writes;
    - A28: reject malformed imports before they overwrite the save;
@@ -290,7 +309,7 @@ its owner, in this order:
    - A25: give the save shape one source;
    - A39: name the bridge threshold as a constant.
 3. **Tests**
-   - A11: pathfinding (#36);
+   - A11: pathfinding (#36) (done: `src/world/pathfinding.test.ts`);
    - A13: golden map cases;
    - A44: frame counts and anchors checked headless (done: #239, PR #347);
    - A45: building-kit counts derived from data.
