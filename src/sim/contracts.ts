@@ -94,7 +94,7 @@ export const SUPPLY_MARGIN = 0.6;
 /** The least an offer asks, units: a weaker source stretches the deadline instead (up to `MAX_STRETCH_DAYS`). */
 export const MIN_OFFER_AMOUNT = 8;
 /** The most days a deadline is stretched past the template's to fit a weak source. A rush order is never stretched. */
-export const MAX_STRETCH_DAYS = 12;
+export const MAX_STRETCH_DAYS = 5;
 /** A modest train: two small wagons, a slow engine, a long stop at each end. */
 export const MODEST_TRAIN = { load: 30, tilesPerSecond: 0.5, dwellSeconds: 40 } as const;
 /** The share of the deadline that carrying the goods may take. */

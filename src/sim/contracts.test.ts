@@ -618,9 +618,9 @@ describe('the offers of a build, held against golden values', () => {
    * their order: a change that moves one is a change to the game, not a number to update.
    */
   it.each([
-    [0, '4045e1ea5994b1e3'],
-    [1, 'e333a68660422a58'],
-    [2, 'df82b91701b251a5'],
+    [0, '04522a49f32fbb99'],
+    [1, '128acb577c9980f5'],
+    [2, '45b59b69b266173b'],
   ])('age %i: forty offers in a row', (tier, want) => {
     const { builder, economy } = world();
     economy.tier = tier;
@@ -646,7 +646,7 @@ describe('the offers of a build, held against golden values', () => {
   };
 
   it('the long refresh alone is the board it always was: sixty days', () => {
-    expect(digest(sixtyDays(false))).toBe('3c4685169769c759');
+    expect(digest(sixtyDays(false))).toBe('86b854668101412d');
   });
 
   it('with the empty-slot fill, the first twenty-eight days are the same and the empty slot after the first offer expires is filled', () => {
@@ -658,7 +658,7 @@ describe('the offers of a build, held against golden values', () => {
     // a slot is empty for one sampled day at most (the tick an offer expires), never for a stretch
     expect(empty(fast)).not.toContain('truetrue');
     expect(empty(slow)).toContain('true'.repeat(10));
-    expect(digest(fast)).toBe('ff7a94983c332311');
+    expect(digest(fast)).toBe('8f59b368e2837b39');
   });
 });
 

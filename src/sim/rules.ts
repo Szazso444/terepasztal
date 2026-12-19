@@ -165,7 +165,7 @@ export interface RuleMeta {
 }
 
 export const DEFAULT_RULES: Rules = {
-  startMoney: 40000,
+  startMoney: 15000,
   buildCostMul: 1,
   upgradeTimeMul: 1,
   refundRate: 0.5,

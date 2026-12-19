@@ -615,6 +615,6 @@ describe('the pages, in every language', () => {
     expect(text).toContain('pályaudvar');
     expect(text).toContain('kőfejtő');
     expect(text).not.toContain('lumber yard');
-    expect(text).toContain('40 000 $');
+    expect(text).toContain('15 000 $');
   }, 30_000);
 });
