@@ -3573,6 +3573,15 @@ export class Game implements UiHost {
       this.app.renderer,
       this.mode === 'play' && this.build.tool.kind === 'track' && this.viewBlend === 0,
     );
+    {
+      // a tool that needs a deposit shows every tile of it
+      const t = this.build.tool;
+      this.world.markDeposits(
+        this.mode === 'play' && t.kind === 'building'
+          ? (buildingDefOf(t.defId)?.deposit ?? null)
+          : null,
+      );
+    }
     this.updateCursor();
     this.trainRenderer.update(this.fleet.trains, this.clock.stepAlpha(alpha), dt);
     this.world.treeSway.fadeAround(this.trainRenderer.positions(), dt);

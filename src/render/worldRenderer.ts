@@ -1139,7 +1139,55 @@ export class WorldRenderer {
     return !!at && this.beamOver(at.x, at.y);
   }
 
+  /**
+   * Whether an oil seep is drawn on tile (x, y). A field has a seep on most of its tiles, which
+   * is the deposit the Derrick needs but not how oil lies in the ground: only the tile with the
+   * lowest hash within two tiles is drawn, so a field shows one or two seeps and a lone seep (the
+   * start's own) always shows. The other tiles are still deposits: hover and building read the map.
+   */
+  private seepShown(x: number, y: number) {
+    const mine = hash2(x + this.map.originX, y + this.map.originY, this.map.seed + 1423);
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx,
+          ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= this.map.w || ny >= this.map.h) continue;
+        if (!this.map.props.get(ny * this.map.w + nx)?.some((q) => q.kind === 'oil')) continue;
+        const other = hash2(nx + this.map.originX, ny + this.map.originY, this.map.seed + 1423);
+        if (other < mine || (other === mine && ny * this.map.w + nx < y * this.map.w + x))
+          return false;
+      }
+    return true;
+  }
+  /** Every tile of a deposit `kind` marked while a tool that needs one is in hand; null clears. */
+  markDeposits(kind: string | null) {
+    if (this.markedDeposit === kind) {
+      if (this.depositMarks.visible)
+        this.depositMarks.alpha = 0.65 + 0.3 * Math.sin(performance.now() / 260);
+      return;
+    }
+    this.markedDeposit = kind;
+    const g = this.depositMarks;
+    g.clear();
+    g.visible = kind !== null;
+    if (!kind) return;
+    this.overlay.addChild(g);
+    for (const [i, list] of this.map.props) {
+      if (!list.some((p) => p.kind === kind)) continue;
+      const x = i % this.map.w,
+        y = Math.floor(i / this.map.w),
+        c = tileToWorld(x, y),
+        dz = this.elevationOf(x, y);
+      g.poly([c.x, c.y + dz - 16, c.x + 32, c.y + dz, c.x, c.y + dz + 16, c.x - 32, c.y + dz])
+        .fill({ color: 0xf2c24a, alpha: 0.28 })
+        .stroke({ width: 2, color: 0xffd866, alpha: 0.95 });
+    }
+  }
+  private markedDeposit: string | null = null;
+  private readonly depositMarks = new Graphics();
   private propSprite(x: number, y: number, p: PropInstance) {
+    if (p.kind === 'oil' && !this.seepShown(x, y)) return null;
     const key = `props/${p.kind}_${p.variant}`;
     if (!this.atlas.has(key)) return null;
     const f = this.atlas.get(key);
