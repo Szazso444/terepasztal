@@ -17,7 +17,7 @@ import type { Builder } from '../sim/build';
 import { cargoDef, cargoName, cargoWord } from '../sim/cargo';
 import { levelMul } from '../gacha/items';
 import type { AtlasRegistry } from '../engine/atlas';
-import { spriteImg } from './spritePreview';
+import { resIcon } from './resIcon';
 import { vehicleArt } from './economyParts';
 import { TrainStops } from './scheduleEditor';
 import {
@@ -283,7 +283,7 @@ export class TrainScreen implements Screen {
 
   /** A resource's atlas icon at the size of a line of text. */
   private resIcon(res: string): HTMLElement {
-    return spriteImg(this.atlas, `icons/${res}`, 1, 'sprite-preview res-icon');
+    return resIcon(this.atlas, res);
   }
 
   private tankInput(t: Train) {

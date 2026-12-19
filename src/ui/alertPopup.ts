@@ -1,6 +1,6 @@
 import type { Notice } from '../sim/notices';
 import { STR } from '../strings';
-import { withAgeIcons } from './ageIcon';
+import { withIcons } from './resIcon';
 import { el } from './dom';
 import type { FootSpec } from './kit';
 import type { Screen, ScreenManager } from './modal';
@@ -38,7 +38,7 @@ export class AlertPopup implements Screen {
     const n = this.queue.shift()!;
     this.notice = n;
     this.title = STR.alerts.type[n.type];
-    this.root.replaceChildren(el('div', { class: 'alert-popup-text' }, ...withAgeIcons(n.text)));
+    this.root.replaceChildren(el('div', { class: 'alert-popup-text' }, ...withIcons(n.text)));
     this.screens.open(this);
   }
 

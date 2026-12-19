@@ -35,6 +35,7 @@ import { setIntentAndReload, testingLevel, setTestingLevel, type LandBought } fr
 import { Editor } from './editor/editor';
 import { ageUpText } from './ui/ageUpText';
 import { EditorPanel } from './ui/editorPanel';
+import { costRich, moneyRich, namesRich } from './ui/resTokens';
 import {
   deleteLevel as dropLevel,
   saveLevel,
@@ -173,7 +174,7 @@ import { goalKeys } from './ui/guideContent';
 import { ageName, eraView } from './ui/ageTooltip';
 import { el, fmtMoney } from './ui/dom';
 import { Crafting } from './gacha/crafting';
-import { StoreRegistry, RESOURCE_IDS, fmtCost } from './sim/stores';
+import { StoreRegistry, RESOURCE_IDS } from './sim/stores';
 import { cityTiles } from './sim/city';
 import { bridgeSpan } from './sim/bridges';
 import {
@@ -1720,7 +1721,7 @@ export class Game implements UiHost {
     this.build.onTip = (text) => this.toasts.push(text, 'info');
     this.build.onRemoved = (refund, store) => {
       const what = this.commands.history.undoLabel ?? STR.history.removedThing;
-      const back = Object.keys(refund).length ? fmtCost(refund) : '';
+      const back = Object.keys(refund).length ? costRich(refund) : '';
       this.toasts.push(STR.history.removed(what, back, store), 'info');
     };
     // Start moves a stage without an event, and Cancel goes back to one the world already drew, so
@@ -3006,7 +3007,7 @@ export class Game implements UiHost {
       return;
     this.salePrompted = true;
     const name = cargoName(e.cargo).toLowerCase();
-    this.toasts.push(STR.market.firstDelivery(name), 'good', [], {
+    this.toasts.push(STR.market.firstDelivery(namesRich([e.cargo])), 'good', [], {
       label: STR.market.sellThat(name),
       run: () => {
         this.ui.marketScreen.pick(e.cargo);
@@ -3111,10 +3112,10 @@ export class Game implements UiHost {
     return {
       amount: c.amount,
       delivered: c.delivered,
-      cargo: cargoName(c.cargo).toLowerCase(),
+      cargo: namesRich([c.cargo]),
       from: this.builder.stationById(c.originId)?.name ?? '?',
       to: this.builder.stationById(c.destId)?.name ?? '?',
-      payout: fmtMoney(c.payout),
+      payout: moneyRich(c.payout),
       daysLeft: Math.max(0, (c.expires - this.clock.time) / daySeconds()),
       train: c.trainId === null ? null : (this.fleet.byId(c.trainId)?.name ?? null),
     };
@@ -3124,15 +3125,15 @@ export class Game implements UiHost {
   private sayContractEnd(c: Contract, failed: boolean) {
     const G = STR.goal;
     const to = this.builder.stationById(c.destId)?.name ?? '?';
-    const cargo = cargoName(c.cargo).toLowerCase();
+    const cargo = namesRich([c.cargo]);
     const text = failed
       ? G.contractFailed(
           Math.floor(c.delivered),
           c.amount,
           cargo,
-          fmtMoney(this.contracts.failFine(c)),
+          moneyRich(this.contracts.failFine(c)),
         )
-      : G.contractDone(c.amount, cargo, to, fmtMoney(c.payout));
+      : G.contractDone(c.amount, cargo, to, moneyRich(c.payout));
     this.ui.goalLine.say(text, failed, failed ? 14000 : 9000, performance.now());
   }
 
@@ -3202,7 +3203,7 @@ export class Game implements UiHost {
       ...goalKeys(),
       harvesterName: stationDef('farm').name,
       townName: stationDef('town').name,
-      cargoName: cargoName(cargo).toLowerCase(),
+      cargoName: namesRich([cargo]),
       marketName: STR.topbar.market,
       contractsName: STR.topbar.contracts,
       dispatchLabel: STR.depot.dispatch,

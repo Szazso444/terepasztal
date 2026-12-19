@@ -2996,6 +2996,20 @@ const EN = {
     shownStore: (name: string) => `The bar shows: ${name}`,
     producedDay: 'Received / last week',
     consumedDay: 'Spent / last week',
+    /**
+     * The top bar's daily rate: what is made, used and taken, per game day, over the last days (at
+     * most seven). The number beside a stock is the net of them; building is kept out of it.
+     */
+    netDay: 'Net / day',
+    madeDay: 'Made / day',
+    trainsInDay: 'Delivered by trains / day',
+    usedDay: 'Used / day',
+    trainsOutDay: 'Taken away by trains / day',
+    builtToday: 'Spent on building today',
+    netHint: 'Made and delivered, less used and taken away. What building takes is not counted.',
+    netWait: 'The daily rate shows after the first game day.',
+    /** a rate is averaged over the days there are: "the last 3.5 days" */
+    netWindow: (days: string) => `Over the last ${days} game days`,
     /** the tooltip of a good being bought because it ran out: what that costs a game minute */
     buying: 'Being bought, money / game minute',
     buyingHint:

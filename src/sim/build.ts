@@ -149,6 +149,8 @@ export interface PlacementCheck {
   payer?: string;
   /** Hard: it goes up as a construction site, at no cost now (`Builder.siteCheck`) */
   site?: boolean;
+  /** refused for want of goods: what the store looked at lacks of them (the reason names it in words) */
+  missing?: Cost;
 }
 
 /** Where the houses keep their works, which the builder cannot reach: set by `HouseRegistry`. */
@@ -584,6 +586,7 @@ export class Builder {
     return {
       ok: false,
       cost,
+      missing: miss,
       reason: stock ? STR.build.noStock(what) : STR.build.noStoreInReach(rules.buildReach, what),
     };
   }
@@ -603,7 +606,7 @@ export class Builder {
   pay(c: PlacementCheck, x: number, y: number, reach = rules.buildReach) {
     if (this.free || c.site || !hasPrice(c.cost)) return true;
     const payer = c.payer === undefined ? null : this.stores.payerOf(c.payer, x, y, reach);
-    return !!payer && payer.spend(c.cost);
+    return !!payer && payer.spend(c.cost, 1, true);
   }
   /**
    * The store that takes in goods from (x, y): while the mode has a global stock, that; else the
@@ -635,7 +638,7 @@ export class Builder {
   /** Give back the refund share of `cost` to the store that takes in goods from (x, y). */
   private refund(cost: Cost, x: number, y: number) {
     if (this.free) return;
-    this.intakeAt(x, y)?.refund(cost, rules.refundRate);
+    this.intakeAt(x, y)?.refund(cost, rules.refundRate, true);
   }
   /**
    * Give back all that was delivered to a site, whole and past the refund rate: to the store that
@@ -646,7 +649,7 @@ export class Builder {
     if (!work?.site) return;
     const to = this.intakeAt(x, y);
     if (!to) return;
-    for (const [id, n] of Object.entries(work.site.got)) if (n > 0) to.add(id, n);
+    for (const [id, n] of Object.entries(work.site.got)) if (n > 0) to.add(id, n, false, true);
   }
   /**
    * Move on a site's material, from the stores in reach of (x, y): `siteRate` units a game day.
@@ -1444,7 +1447,7 @@ export class Builder {
       .filter(([, v]) => v > 0)
       .map(([k, v]) => `${v} ${cargoWord(k)}`)
       .join(', ');
-    return { ok: false, cost, pieces, reason: STR.build.repairNoStore(what) };
+    return { ok: false, cost, pieces, missing: miss, reason: STR.build.repairNoStore(what) };
   }
   /** Mend the pieces on `tiles` at once, paying the price `checkRepair` named. */
   repairTrack(tiles: { x: number; y: number }[]): boolean {
@@ -2376,7 +2379,7 @@ export class Builder {
     });
     this.log?.dig(c, changes, paid);
     this.setDug(c, changes, true);
-    if (c.stone > 0) this.stoneStore(c)?.add('stone', c.stone);
+    if (c.stone > 0) this.stoneStore(c)?.add('stone', c.stone, false, true);
     sfx('build.place');
     return true;
   }

@@ -2,7 +2,8 @@ import { el } from './dom';
 import { STR } from '../strings';
 import { RESOURCE_IDS, type ResourceStore } from '../sim/stores';
 import type { AtlasRegistry } from '../engine/atlas';
-import { spriteImg } from './spritePreview';
+import { resIcon } from './resIcon';
+import { netPerDay, netText, netTone } from './netRate';
 import { ShownFlows } from '../sim/stats';
 import { supplyMode, type SupplyMode } from '../sim/supply';
 import { fmtMoney } from './numberFormat';
@@ -38,6 +39,8 @@ export class ResourceBar {
   /** each resource's value, and the term around its cell that is hidden or shown */
   private values = new Map<string, HTMLElement>();
   private cells = new Map<string, HTMLElement>();
+  /** the net a day beside a stock: its sign and colour say whether the good is gaining or draining */
+  private nets = new Map<string, HTMLElement>();
   /** each group's wrapper, with the separator before it (none before the first) */
   private groups: { root: HTMLElement; sep: HTMLElement | null }[] = [];
   private famine = el('span', { class: 'value red', text: STR.res.famine });
@@ -76,19 +79,16 @@ export class ResourceBar {
       const group = el('div', { class: 'res-group' });
       for (const id of ids) {
         const v = el('span', { class: 'value' });
+        const net = el('span', { class: 'net' });
         // a span: the term around it is one
-        const cell = el(
-          'span',
-          { class: 'res' },
-          spriteImg(atlas, `icons/${id}`, 1, 'sprite-preview res-icon'),
-          v,
-        );
+        const cell = el('span', { class: 'res' }, resIcon(atlas, id), v, net);
         const term = ttTerm(
           cell,
           tipBuild(atlas, () => resourceTip(this.snapshot(id))),
         );
         if (STOCKPILED.has(id)) term.addEventListener('click', () => onClick(id));
         this.values.set(id, v);
+        if (STOCKPILED.has(id)) this.nets.set(id, net);
         this.cells.set(id, term);
         group.append(term);
       }
@@ -107,16 +107,20 @@ export class ResourceBar {
   }
 
   /**
-   * Normal spacing when the cells fit, the `compact` spacing when they would not. Measured with
-   * compact off, so the answer does not depend on the last one. Called only after a relayout, when
-   * a value gets longer, and on resize: never every frame.
+   * Normal spacing when the cells fit, the `compact` spacing when they would not, and past that
+   * the nets a day go (`nonet`) so the stocks stay whole. Measured from the loosest level, so the
+   * answer does not depend on the last one. Called only after a relayout, when a value gets
+   * longer, and on resize: never every frame.
    */
   private fit() {
     const box = this.cellsBox;
     // a hidden bar measures 0: keep the last answer
     if (!box.clientWidth) return;
-    this.root.classList.remove('compact');
-    if (needsCompact(box.scrollWidth, box.clientWidth)) this.root.classList.add('compact');
+    const cls = this.root.classList;
+    cls.remove('compact', 'nonet');
+    if (!needsCompact(box.scrollWidth, box.clientWidth)) return;
+    cls.add('compact');
+    if (needsCompact(box.scrollWidth, box.clientWidth)) cls.add('nonet');
   }
 
   /** What a cell's tooltip shows, read when it opens. */
@@ -133,6 +137,7 @@ export class ResourceBar {
     const flow = st ? this.flows.of(st)[id] : undefined;
     return {
       id,
+      window: st ? this.flows.windowsOf(st)[id] : undefined,
       have: st?.get(id) ?? 0,
       cap: STOCKPILED.has(id) ? (st?.cap(id) ?? Infinity) : Infinity,
       total: this.totals.get(id) ?? 0,
@@ -199,7 +204,7 @@ export class ResourceBar {
     }
     // a longer value can push the bar over too: a new digit, not every frame
     let longer = relayout;
-    const stats = this.flows.of(store);
+    const wins = this.flows.windowsOf(store);
     for (const [id, v] of this.values) {
       if (this.cells.get(id)!.style.display === 'none') continue;
       if (!STOCKPILED.has(id)) {
@@ -219,13 +224,21 @@ export class ResourceBar {
         longer ||= text.length !== v.textContent?.length;
         v.textContent = text;
       }
-      const net = (stats[id]?.produced ?? 0) - (stats[id]?.consumed ?? 0);
-      // what is being bought is red whatever the week's net says
+      // what is being bought is red; a full store is amber
       const bought = (buying.get(id) ?? 0) > 0;
       this.cells.get(id)!.classList.toggle('buying', bought);
-      v.classList.toggle('red', bought || net < -0.01);
-      v.classList.toggle('good', !bought && net > 0.01);
-      v.classList.toggle('amber', !bought && Math.abs(net) <= 0.01 && have >= store.cap(id));
+      v.classList.toggle('red', bought);
+      v.classList.toggle('amber', !bought && have >= store.cap(id));
+      // the net a day beside it: green, red or plain, and nothing before the first game day
+      const net = netPerDay(wins[id]);
+      const tone = netTone(net);
+      const nv = this.nets.get(id)!;
+      const nt = netText(net);
+      if (nv.textContent !== nt) {
+        longer ||= nt.length !== nv.textContent?.length;
+        nv.textContent = nt;
+      }
+      for (const t of ['good', 'bad', 'even'] as const) nv.classList.toggle(t, tone === t);
     }
     const famine = store.famine ? '' : 'none';
     if (this.famine.style.display !== famine) {
