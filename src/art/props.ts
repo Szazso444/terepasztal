@@ -982,32 +982,29 @@ function coalSeam(seed: number, v: number): PixelBuf {
 }
 
 /**
- * Oil seep: a stained halo of darkened soil with a dark blue-black pool in it, a bright sky
- * reflection on the upper-left, a faint iridescent film and a bubble. Three different shapes. No
- * contour: the stain sits in the ground, and the pool is dark but never pure black.
+ * Oil seep: a damp, dark patch sunk into the ground, a faint sheen, a ragged ring of bare, stained
+ * soil with a few dead blades. Three shapes. Low contrast, no bright highlight and no contour: it
+ * should read as ground that is wet, not as an object.
  */
 function oilSeep(seed: number, v: number): PixelBuf {
-  const w = 34;
-  const h = 17 + SHADOW_ROWS;
+  const w = 26;
+  const h = 12 + SHADOW_ROWS;
   const b = new PixelBuf(w, h);
   const base = h - 1 - SHADOW_ROWS;
   const cx = w / 2,
-    cy = base - 4;
-  // the pool's lobes (centre offset x, y, radius x, y), a different set for each variant
+    cy = base - 3;
   const lobes = [
     [
-      [0, 0, 8, 3.6],
-      [-5, 1, 4, 2.4],
+      [0, 0, 5, 2.4],
+      [-3.5, 0.6, 2.6, 1.6],
     ],
     [
-      [-3, -0.5, 6, 3.2],
-      [5, 1.2, 5, 2.6],
-      [1, 3, 3, 1.5],
+      [-2, -0.3, 4, 2.2],
+      [3.5, 0.8, 3.2, 1.7],
     ],
     [
-      [-1, 0, 9, 3],
-      [8, 1.5, 3.5, 1.6],
-      [-7, -1.5, 3, 1.8],
+      [0, 0, 5.6, 2],
+      [5, 1, 2.4, 1.2],
     ],
   ][v % 3];
   const inPool = (x: number, y: number, grow = 0) =>
@@ -1016,38 +1013,27 @@ function oilSeep(seed: number, v: number): PixelBuf {
         ny = (y + 0.5 - cy - dy) / (ry + grow * 0.5);
       return nx * nx + ny * ny <= 1;
     });
-  // the stain: soil darkened and browned, ragged at its edge, fading out in two steps
   for (let y = 0; y < base + 2; y++)
     for (let x = 0; x < w; x++) {
-      const n = (hash2(x >> 1, y >> 1, seed) - 0.5) * 2.2;
-      if (inPool(x, y, 3.4 + n)) b.set(x, y, [58, 44, 34], 120);
-      if (inPool(x, y, 1.9 + n * 0.6)) b.set(x, y, [48, 38, 32], 190);
+      const n = (hash2(x, y, seed) - 0.5) * 2.6;
+      // bare stained soil, ragged, and sparse speckle at its outer edge
+      if (inPool(x, y, 3.2 + n)) b.set(x, y, [92, 78, 56], hash2(y, x, seed + 3) < 0.6 ? 110 : 0);
+      if (inPool(x, y, 1.8 + n * 0.5)) b.set(x, y, [64, 52, 40], 170);
     }
-  // the pool
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       if (!inPool(x, y)) continue;
-      const edge = !inPool(x - 1, y) || !inPool(x, y - 1);
-      b.set(x, y, edge ? [70, 74, 88] : y > cy + 1 ? [24, 27, 36] : [34, 38, 50]);
+      const lit = !inPool(x - 1, y - 1);
+      b.set(x, y, lit ? [58, 56, 56] : y > cy ? [36, 34, 36] : [44, 42, 44], 235);
     }
-  // lower-right rim a little lighter wet soil
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++)
-      if (inPool(x, y) && (!inPool(x + 1, y) || !inPool(x, y + 1)) && hash2(x, y, seed) > 0.4)
-        b.set(x, y, [84, 66, 50]);
-  // the sky in the pool: a bright blue-white band toward the upper left, and a film of colour
-  const [fx, fy, fw] = [
-    [-5, -1, 7],
-    [-7, -1, 6],
-    [-8, -1, 8],
-  ][v % 3];
-  b.rect(cx + fx, cy + fy, fw, 1, [168, 206, 232]);
-  b.rect(cx + fx + 1, cy + fy + 1, Math.max(2, fw - 3), 1, [112, 158, 196]);
-  b.set(cx + fx + fw + 1, cy + fy, [210, 232, 244]);
-  b.set(cx + 2, cy + 1, [132, 104, 168]);
-  b.set(cx + 3, cy + 1, [96, 150, 132]);
-  b.set(cx + 4 + v, cy, [150, 120, 90]);
-  b.set(cx - 2 + v, cy + 2, [220, 236, 246]);
+  // a faint sheen: two dim pixels of cool grey, never white
+  b.set(cx - 2, cy - 1, [78, 86, 92], 200);
+  b.set(cx - 1, cy - 1, [70, 78, 84], 180);
+  // a few dead blades and a pebble at the stain's edge
+  b.set(cx - 7 + v, cy - 2, [138, 120, 70]);
+  b.set(cx - 7 + v, cy - 3, [120, 104, 62]);
+  b.set(cx + 7 - v, cy + 1, [132, 116, 68]);
+  b.set(cx + 6, cy + 3, [118, 108, 96]);
   return b;
 }
 
