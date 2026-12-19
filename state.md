@@ -397,6 +397,7 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
+- (12-19 evening cloud) #912: CORE.md's audit table (10-09) is stale (A04, A24 fixed on develop): re-verify each row. #913: pathfinding (#49, the author's 6 of 13) measured on a large network, faster with identical routes, or a report if under 1.5x. Both nothing on screen.
 - (12-18 local, #559) Next: find which Graphics are rebuilt every frame (`updateGpuContext` under `addRenderable`, 6-7 GB a minute with 64 trains; `s/r23-who.mjs` counts who clears a Graphics each frame) and redraw them only on change, as #889/#896/#898 did. Needs the local run to find and to check; a cloud run can fix once the culprits are named on #559. Lesson: a per-frame pass reading a fractional field from every child of a mixed layer allocates; read small integers or keep numbers in a typed array.
 - (12-17 evening cloud) #559's simulation garbage is done (~250 B a tick); do not spend more cloud runs there. Render-side garbage needs the local run's numbers first.
 - (12-17 cloud, #559) Built (#902 merged, #901 waits on a render): `Traffic.assign`/`blockingGroups`/pose maths garbage (Gameplay, `gameplay/559-traffic-garbage`, nothing on screen) and the `objects` layer kept in order without a full sort each frame (Rendering, `rendering/559-objects-sort`, needs a render).
