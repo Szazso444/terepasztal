@@ -5668,7 +5668,7 @@ body.title-up #topbar .now-playing:not(.held) {
 .np-title.paused {
   color: var(--text-dim);
 }
-/* a little more where the bar has it; from 1500 the widest title (Pastoral Pulse (Genshin Style)) fits whole */
+/* a little more where the bar has it; from 1500 every title fits whole */
 @media (min-width: 1280px) {
   #topbar .now-playing {
     width: 214px;

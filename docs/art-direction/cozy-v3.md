@@ -70,8 +70,8 @@ scale, visibility and depth. Objects are darkened before emissive masks; terrain
 retains its multiply lighting pass. The reconstructed Rocket candidate remains
 QA-only and has not been declared physically calibrated.
 
-The original Pastoral Pulse opens each page session. Genshin style, Chillstep and
-Liquid dnb are then shuffled; later shuffled bags include all four arrangements.
+The original Pastoral Pulse opens each page session. Meadow Bell, Slow Siding and
+Open Line (its three arrangements) are then shuffled; later shuffled bags include all four arrangements.
 No immediate repeats occur. Missing/undecodable tracks are skipped, with the
 existing synth loop as fallback if all fail. MP3 copies match source SHA-256 hashes.
 
