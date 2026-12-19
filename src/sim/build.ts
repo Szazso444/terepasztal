@@ -72,6 +72,7 @@ import { biomeDef, biomeAt } from './biomes';
 import { inSupplyMode } from './supply';
 import { hasGlobalStock, offeredInMode } from './gameMode';
 import { wrapRotation } from './rotation';
+import { facingRotations } from './facing';
 import { STR } from '../strings';
 import { cargoWord } from './cargo';
 import {
@@ -923,11 +924,20 @@ export class Builder {
    * `facesTrack` decor may stand in.
    */
   trackFacingRots(x: number, y: number): number[] {
-    return [0, 1, 2, 3].filter((rot) => {
+    return facingRotations((rot) => {
       const f = facedTile(x, y, rot);
       // rail inside the mountain is no front: the building stands on the surface
       return !!this.gateTrack(f) && this.track.railOn(f.x, f.y);
     });
+  }
+  /**
+   * The rotations of a station of kind `defId` with its corner at (x, y) whose gates touch track
+   * (`hasAdjacentTrack`): the sides a depot turns to face the rails by itself, by the same rule
+   * (`facingRotations`) as a `facesTrack` decor. A station with one picture does not turn, so it
+   * asks nothing of this.
+   */
+  stationFacingRots(defId: string, x: number, y: number): number[] {
+    return facingRotations((rot) => this.hasAdjacentTrack(x, y, defId, rot));
   }
   /**
    * The track tiles a train leaves its route for to reach a decor's service: the tile a

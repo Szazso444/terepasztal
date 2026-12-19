@@ -88,6 +88,9 @@ function harness(w: SimWorld) {
     atlas: { has: () => false },
     makeOverlaySprite: () => new Sprite(),
     setSpriteFrame: () => {},
+    // bridges drawn as meshes need the renderer: the fake draws none, so the sprite ghost shows
+    setBridgeGhost: () => false,
+    clearBridgeGhost: () => {},
     surfacePoint: surface,
     root,
   };
