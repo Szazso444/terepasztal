@@ -3535,6 +3535,19 @@ table.market td {
   text-transform: uppercase;
   white-space: nowrap;
 }
+/* the running clock of a screen that only shows things: day, time and speed, in the header */
+.k-clock {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--iron);
+  color: var(--text-dim);
+  font:
+    600 11px/1.5 var(--font-body),
+    sans-serif;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .k-ic {
   flex: none;
   display: inline-flex;

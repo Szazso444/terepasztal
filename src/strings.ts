@@ -2601,9 +2601,12 @@ const EN = {
     tuning: 'Game tuning',
     content: 'Content editor',
     credits: 'Credits',
-    /** The title screen's button that opens Settings on its Controls tab. */
-    controls: 'Controls',
-    controlsHint: 'The keys, in Settings',
+    /** One entry for the two tools that change the rules instead of playing them. */
+    sandbox: 'Sandbox',
+    sandboxTip: 'Game tuning and the Content editor',
+    sandboxNote: 'Tools that change the rules of the game rather than play it.',
+    tuningHint: 'Sliders for the game rules, and saved presets',
+    contentHint: 'The locomotives, wagons, goods and buildings as tables you can edit',
     newGameHint: 'A fresh map: a seed, then a difficulty',
     savedGamesHint: 'Load the autosave or a named save; delete named saves',
     levelsHint: 'Hand-made maps: play, edit, create or import one',
@@ -2742,7 +2745,9 @@ const EN = {
       key && key !== 'Esc' ? `Close · Esc or ${key}` : 'Close · Esc',
     hotkey: (key: string) => `Hotkey: ${key}`,
     pausedHint:
-      'The clock stands still while a screen or menu is open, and goes on when you close it.',
+      'The clock stands still while this screen is open, because it asks you to decide something. It goes on when you close it.',
+    /** the running clock in the header of a screen that only shows things */
+    runningHint: 'Time keeps running while this screen is open. Space pauses it.',
     clear: 'Clear',
   },
   editor: {

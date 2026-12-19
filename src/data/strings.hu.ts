@@ -2271,8 +2271,11 @@ export const HU: Strings = {
     tuning: 'Játékhangolás',
     content: 'Tartalomszerkesztő',
     credits: 'Készítők',
-    controls: 'Irányítás',
-    controlsHint: 'A billentyűk, a Beállításokban',
+    sandbox: 'Homokozó',
+    sandboxTip: 'Játékhangolás és Tartalomszerkesztő',
+    sandboxNote: 'Eszközök, amelyek a játék szabályait változtatják meg, nem játszanak vele.',
+    tuningHint: 'Csúszkák a játékszabályokhoz, és mentett beállítások',
+    contentHint: 'A mozdonyok, kocsik, áruk és épületek szerkeszthető táblázatai',
     newGameHint: 'Új térkép: mag, majd nehézség',
     savedGamesHint:
       'Az automatikus vagy egy elnevezett mentés betöltése; elnevezett mentések törlése',
@@ -2395,7 +2398,9 @@ export const HU: Strings = {
     closeHint: (key: string | null) =>
       key && key !== 'Esc' ? `Bezárás · Esc vagy ${key}` : 'Bezárás · Esc',
     hotkey: (key: string) => `Gyorsbillentyű: ${key}`,
-    pausedHint: 'Amíg egy képernyő vagy menü nyitva van, áll az óra, bezárva újra megy.',
+    pausedHint:
+      'Amíg ez a képernyő nyitva van, áll az óra, mert döntened kell valamiben. Bezárva újra megy.',
+    runningHint: 'Ez a képernyő nyitva van, de az idő telik. A szóköz megállítja.',
     clear: 'Törlés',
   },
   editor: {

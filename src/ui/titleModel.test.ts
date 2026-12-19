@@ -21,9 +21,7 @@ describe('the title screen stack', () => {
       'levels',
       'settings',
       'audio',
-      'controls',
-      'tuning',
-      'content',
+      'sandbox',
       'credits',
     ]);
   });
@@ -56,9 +54,7 @@ describe('the title screen stack', () => {
       'newGame',
       'settings',
       'audio',
-      'controls',
-      'tuning',
-      'content',
+      'sandbox',
       'credits',
     ] as const)
       expect(e[id].count, id).toBeUndefined();
@@ -66,15 +62,17 @@ describe('the title screen stack', () => {
     expect(byId(state({ levels: 0 })).levels.count).toBe(0);
   });
 
-  it('marks the content editor only when it runs on a stored edit', () => {
-    expect(byId(state()).content.mark).toBeUndefined();
-    expect(byId(state({ contentModified: true })).content.mark).toBe(STR.menu.modified);
+  it('marks the Sandbox only when the content editor runs on a stored edit', () => {
+    expect(byId(state()).sandbox.mark).toBeUndefined();
+    expect(byId(state({ contentModified: true })).sandbox.mark).toBe(STR.menu.modified);
   });
 
-  it('keeps the Credits button the title always had, and Controls opens the keys', () => {
+  it('keeps the Credits button the title always had, and one entry for Game tuning and the Content editor', () => {
     const e = byId(state());
     expect(e.credits.label).toBe(STR.menu.credits);
-    expect(e.controls.label).toBe(STR.menu.controls);
+    expect(e.sandbox.label).toBe(STR.menu.sandbox);
+    // the keys are a tab of Settings, not an entry of the title; nor are the two sandbox tools
+    for (const id of ['controls', 'tuning', 'content']) expect(e[id as keyof typeof e]).toBeUndefined();
   });
 
   it('never gives two buttons one icon, so each is told apart at a glance', () => {

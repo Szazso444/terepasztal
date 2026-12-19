@@ -9,9 +9,7 @@ export type TitleId =
   | 'levels'
   | 'settings'
   | 'audio'
-  | 'controls'
-  | 'tuning'
-  | 'content'
+  | 'sandbox'
   | 'credits';
 
 export interface TitleEntry {
@@ -20,7 +18,7 @@ export interface TitleEntry {
   icon: IconName;
   /** a count at the button's far end */
   count?: number;
-  /** a small word after the label: the content editor holds a custom table */
+  /** a small word after the label: the sandbox holds a custom content table */
   mark?: string;
   /** why it cannot be pressed; it is off with this as its tip */
   off?: string;
@@ -71,12 +69,11 @@ export function titleEntries(s: TitleState): TitleEntry[] {
     },
     { id: 'settings', label: STR.topbar.settings, icon: 'gear' },
     { id: 'audio', label: STR.settings.audio, icon: 'speaker' },
-    { id: 'controls', label: STR.menu.controls, icon: 'keys', tip: STR.menu.controlsHint },
-    { id: 'tuning', label: STR.menu.tuning, icon: 'slider' },
     {
-      id: 'content',
-      label: STR.menu.content,
-      icon: 'list',
+      id: 'sandbox',
+      label: STR.menu.sandbox,
+      icon: 'slider',
+      tip: STR.menu.sandboxTip,
       ...(s.contentModified ? { mark: STR.menu.modified } : {}),
     },
     { id: 'credits', label: STR.menu.credits, icon: 'scroll' },

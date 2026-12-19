@@ -69,6 +69,7 @@ import {
   type OverviewTown,
 } from './render/overviewRenderer';
 import { GameClock, SIM_STEP } from './sim/time';
+import { ClockHold } from './sim/clockHold';
 import { Tooltip, type TipBuild } from './ui/tooltip';
 import { tipKey, type TipTarget } from './ui/tooltipStack';
 import { tipBuild } from './ui/tooltipRender';
@@ -548,13 +549,16 @@ export class Game implements UiHost {
   towns!: TownRegistry;
   readonly trade = new TradeDesk();
   private namePrompt = new NamePrompt();
-  private paused = false;
+  /** who holds the clock still (menus, alerts, decision screens) and the speed to give back */
+  private readonly hold = new ClockHold(this.clock);
+  private get paused() {
+    return this.hold.held;
+  }
   /** a new game waits stopped for the player; their first train sends it out and starts the clock */
   private resumeOnFirstTrain = false;
   /** goods reached a store since the game began: the goal line's sell step, and the one-time sale prompt */
   private deliveredGoods = false;
   private salePrompted = false;
-  private menuPausedSpeed = 0;
   /**
    * Set by the boot while the title screen it opened is up (`main.ts`): leaving that title for the
    * game under it (its Continue) runs this once in place of starting the music, as the boot
@@ -978,33 +982,20 @@ export class Game implements UiHost {
   // ---------------------------------------------------------------- menus
   /** Stop the clock while a menu is up, remembering its speed. */
   pauseGame() {
-    if (this.paused) return;
-    this.paused = true;
-    this.menuPausedSpeed = this.clock.speedIndex;
-    this.clock.setSpeed(0);
+    this.hold.stop();
   }
-  /** a screen over the game holds the clock until its last one closes (see `holdForScreen`) */
-  private screenHeld = false;
   /** A menu stops the clock for good: a screen it replaced no longer holds it. */
   pauseForMenu() {
-    this.screenHeld = false;
-    this.pauseGame();
+    this.hold.stopForMenu();
   }
   /**
-   * Every screen over a game in play stops the clock: it opens paused and the speed comes back when
-   * the last one closes. A pause a menu or an alert already holds is theirs to end, not the
-   * screen's.
+   * The screens over a game in play hold the clock while any of them is a decision (or a menu's):
+   * `src/ui/screenKinds.ts` says which is which. The speed comes back when the last holder closes.
+   * A pause a menu or an alert already holds is theirs to end, not the screens'.
    */
-  holdForScreen(open: boolean) {
+  holdForScreen(hold: boolean) {
     if (this.mode !== 'play') return;
-    if (open) {
-      if (this.paused) return;
-      this.screenHeld = true;
-      this.pauseGame();
-    } else if (this.screenHeld) {
-      this.screenHeld = false;
-      if (!this.ui.menuOpen) this.resumeGame();
-    }
+    this.hold.screens(hold, this.ui.menuOpen);
   }
   /** The clock runs again at the speed it had (in a game; the editor stays stopped). */
   resumeGame() {
@@ -1015,8 +1006,8 @@ export class Game implements UiHost {
     else audio.startMusic();
     // a bankrupt game stays stopped
     if (!this.paused || this.economy.bankrupt) return;
-    this.paused = false;
-    if (this.mode === 'play') this.clock.setSpeed(this.menuPausedSpeed);
+    if (this.mode === 'play') this.hold.release();
+    else this.hold.held = false;
   }
   openMainMenu() {
     this.ui.openMainMenu();
@@ -2903,10 +2894,10 @@ export class Game implements UiHost {
       playing: this.mode === 'play',
       held: this.paused,
       speed: this.clock.speedIndex,
-      heldSpeed: this.menuPausedSpeed,
+      heldSpeed: this.hold.savedSpeed,
     });
     this.resumeOnFirstTrain = r.armed;
-    this.menuPausedSpeed = r.heldSpeed;
+    this.hold.savedSpeed = r.heldSpeed;
     if (r.speed !== this.clock.speedIndex) this.clock.setSpeed(r.speed);
     if (!r.note) return;
     this.toasts.push(STR.hud.runningNote(STR.guide.keyNames.Space ?? 'Space'), 'info');
