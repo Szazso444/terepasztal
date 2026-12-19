@@ -22,6 +22,7 @@ import {
   CRAFT_CONFIG,
   CRAFT_TIERS,
   craftPool,
+  craftTier,
   craftResources,
   craftRarity,
   type Crafting,
@@ -57,6 +58,7 @@ import {
 } from './craftView';
 import { wagonSizeLine } from './depotView';
 import { rarityClass } from './rarityClass';
+import { lockMark } from './toolbar';
 
 const KINDS: CraftKind[] = ['loco', 'wagon'];
 
@@ -190,6 +192,7 @@ export class CraftingScreen implements Screen {
       held,
       this.crafting.recipes.size,
       this.crafting.canDraw(this.kind, this.tier),
+      this.crafting.ageOpen(this.tier),
       pool.length,
     ]);
     if (force || sideKey !== this.sideKey) {
@@ -240,10 +243,18 @@ export class CraftingScreen implements Screen {
         this.render(true);
       },
     });
+    // a later age's recipes are locked until it begins: the lock mark and the age's name, as on a build tile
     decorateSegmented(
       ageSeg,
-      CRAFT_TIERS.map((t) => ageIcon(AGE_ORDER[t])),
+      CRAFT_TIERS.map((t) => (this.crafting.ageOpen(t) ? ageIcon(AGE_ORDER[t]) : lockMark(t))),
     );
+    CRAFT_TIERS.forEach((t, i) => {
+      const b = ageSeg.querySelectorAll('button')[i];
+      if (b && !this.crafting.ageOpen(t)) {
+        b.classList.add('ec-locked');
+        b.title = STR.craft.lockedAge(STR.ages.name[AGE_ORDER[t]] ?? '');
+      }
+    });
     if (held) {
       for (const seg of [kindSeg, ageSeg]) {
         seg.classList.add('ec-held');
@@ -254,6 +265,7 @@ export class CraftingScreen implements Screen {
     const price = this.crafting.unlockPrice(this.kind, this.tier);
     const off = unlockOff({
       pending: !!this.crafting.pending,
+      locked: !this.crafting.ageOpen(this.tier),
       poolSize: pool.length,
       canAfford: this.crafting.canDraw(this.kind, this.tier) || !!this.crafting.pending,
     });
@@ -263,11 +275,13 @@ export class CraftingScreen implements Screen {
       title:
         off === 'pending'
           ? STR.craft.drawPending
-          : off === 'noPool'
-            ? STR.craft.noPool
-            : off === 'funds'
-              ? STR.build.funds
-              : undefined,
+          : off === 'locked'
+            ? STR.craft.lockedAge(STR.ages.name[AGE_ORDER[this.tier]] ?? '')
+            : off === 'noPool'
+              ? STR.craft.noPool
+              : off === 'funds'
+                ? STR.build.funds
+                : undefined,
     });
     return well(
       STR.craft.unlock,
@@ -541,10 +555,16 @@ export class CraftingScreen implements Screen {
           copies,
           `${STR.craft.failChance(Math.round(this.crafting.failChance(id) * 100))} · ${STR.craft.copies(this.inventory.count(id))}`,
         );
-        shortLine.hidden = !short;
-        setText(shortLine, short ? text : '');
-        if (craft.disabled !== short) craft.disabled = short;
-        const tip = short ? text : '';
+        // a recipe of a later age (kept from a save) waits for its age, and says so in the row
+        const locked = !this.crafting.ageOpen(craftTier(id));
+        const lockText = locked
+          ? STR.craft.lockedRecipe(STR.ages.name[AGE_ORDER[craftTier(id)]] ?? '')
+          : '';
+        shortLine.hidden = !(short || locked);
+        setText(shortLine, locked ? lockText : short ? text : '');
+        const off = short || locked;
+        if (craft.disabled !== off) craft.disabled = off;
+        const tip = locked ? lockText : short ? text : '';
         if (craft.title !== tip) craft.title = tip;
       },
     };

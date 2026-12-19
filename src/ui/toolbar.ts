@@ -47,7 +47,7 @@ function lockedButton(cls: string): HTMLButtonElement {
 }
 
 /** The lock and the icon of the age that opens it. */
-function lockMark(tier: number): HTMLElement {
+export function lockMark(tier: number): HTMLElement {
   return el('span', { class: 'tb-lock' }, buildIcon('lock', 12), ageIcon(AGE_ORDER[tier] ?? ''));
 }
 

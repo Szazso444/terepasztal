@@ -1,6 +1,12 @@
 /**
- * Ages. The game moves through six ages: Steam, Diesel, Electric, Nuclear, Magnetic and Hyper;
- * each age is ready when every goal listed for it in `src/data/ages.json` is met, and begins when
+ * Ages. The table holds six ages: Steam, Diesel, Electric, Nuclear, Magnetic and Hyper; the player
+ * is shown and offered four of them, Steam, Diesel, Electric and Magnetic, because Nuclear and Hyper
+ * carry `"hidden": true` in `src/data/ages.json` until they have content of their own (today a
+ * level cap each). Ages are known by their index everywhere, in content and in saves, so a hidden
+ * age keeps its number; `nextAge`, `shownAge` and `unlockAge` are the only places that know the
+ * difference. What a hidden age unlocks (its building level) opens with the shown age that follows
+ * it (the last shown age takes the ones after it); a save in a hidden age keeps its number, shows as
+ * the shown age before it and looks for the next shown one. Each age is ready when every goal listed for it in `src/data/ages.json` is met, and begins when
  * the player enters it (`Commands.enterNextAge`; `Economy.checkAge` only says it is ready). A goal
  * is a live number to reach (`{ kind, target }`) or a group of alternatives
  * (`{ anyOf: [goal, ...] }`), met
@@ -46,6 +52,11 @@ export type AgeGoalEntry = AgeGoal | AnyOfGoal;
 export interface AgeDef {
   id: string;
   goals: AgeGoalEntry[];
+  /**
+   * Not shown or offered anywhere: no age screen, strip, tooltip, button or guide page names it, and
+   * the player never enters it. It keeps its index; its unlocks pass to the next shown age.
+   */
+  hidden?: boolean;
 }
 /**
  * The live numbers every goal is measured against. `start` is what the game already held of a
@@ -54,6 +65,8 @@ export interface AgeDef {
  */
 export type AgeSnapshot = Record<GoalKind, number> & {
   start?: Partial<Record<GoalKind, number>>;
+  /** what the game asks of every goal, times this (`rules.ageGoalMul`); absent = 1 */
+  goalMul?: number;
 };
 export interface GoalStatus extends AgeGoal {
   current: number;
@@ -73,12 +86,45 @@ export interface AgeStatus {
   current: boolean;
   /** the next age, its goals met: it waits for the player to enter it (`Economy.ageReady`) */
   ready?: boolean;
+  /** a hidden age (`AgeDef.hidden`): listed here so the array index is the age index, never shown */
+  hidden?: boolean;
   goals: GoalStatus[];
 }
 
 export const AGE_DEFS: AgeDef[] = agesJson as AgeDef[];
 export const AGE_COUNT = AGE_DEFS.length;
 export const LAST_AGE = AGE_COUNT - 1;
+/** The indexes of the ages the player sees, in order. */
+export const SHOWN_AGES: readonly number[] = AGE_DEFS.flatMap((a, i) => (a.hidden ? [] : [i]));
+export const LAST_SHOWN_AGE = SHOWN_AGES[SHOWN_AGES.length - 1];
+export const isHiddenAge = (index: number) => !!AGE_DEFS[index]?.hidden;
+/** The shown age after `tier`, which may itself be hidden (an old save); null at the last. */
+export function nextAge(tier: number): number | null {
+  return SHOWN_AGES.find((i) => i > tier) ?? null;
+}
+/** The shown age the player is in at `tier`: the last one at or before it (a hidden tier shows as the one before). */
+export function shownAge(tier: number): number {
+  let at = SHOWN_AGES[0];
+  for (const i of SHOWN_AGES) if (i <= tier) at = i;
+  return at;
+}
+/**
+ * The shown age whose entering opens what age `index` unlocks: the age itself when shown, else the
+ * next shown one, else (after the last) the last shown.
+ */
+export function unlockAge(index: number): number {
+  return SHOWN_AGES.find((i) => i >= index) ?? LAST_SHOWN_AGE;
+}
+/**
+ * The age whose building level a game in `tier` has reached: the age itself, or further when the
+ * hidden ages that fold into the shown age it is in have opened their levels with it (Magnetic
+ * opens the levels of Nuclear and Hyper too). A game that stands in a hidden age keeps its own.
+ */
+export function levelAge(tier: number): number {
+  let at = Math.max(0, tier);
+  for (let i = at + 1; i <= LAST_AGE; i++) if (unlockAge(i) <= tier) at = i;
+  return at;
+}
 /** Checks of the next age's goals per in-game day, in play mode only: once an in-game hour. */
 export const AGE_CHECKS_PER_DAY = 24;
 /** Ages that bring their own rolling stock, contracts and land: steam, diesel and electric. */
@@ -92,8 +138,12 @@ export function railAge(tier: number): number {
 export function ageDef(index: number): AgeDef {
   return AGE_DEFS[Math.max(0, Math.min(LAST_AGE, index))];
 }
+/** A goal's target under the game's goal multiplier (`rules.ageGoalMul`), a whole number. */
+export function scaleGoal(target: number, mul = 1): number {
+  return mul === 1 ? target : Math.max(0, Math.round(target * mul));
+}
 function reached(g: AgeGoal, s: AgeSnapshot) {
-  return s[g.kind] >= g.target;
+  return s[g.kind] >= scaleGoal(g.target, s.goalMul);
 }
 function entryMet(e: AgeGoalEntry, s: AgeSnapshot) {
   return 'anyOf' in e ? e.anyOf.some((g) => reached(g, s)) : reached(e, s);
@@ -106,7 +156,7 @@ function goalStatus(g: AgeGoal, s: AgeSnapshot): GoalStatus {
   const base = s.start?.[g.kind] ?? 0;
   return {
     kind: g.kind,
-    target: Math.max(0, g.target - base),
+    target: Math.max(0, scaleGoal(g.target, s.goalMul) - base),
     current: Math.max(0, s[g.kind] - base),
     done: reached(g, s),
   };
@@ -117,12 +167,15 @@ function goalStatus(g: AgeGoal, s: AgeSnapshot): GoalStatus {
  * `ready` says the next age waits for the player (`Economy.ageReady`).
  */
 export function ageStatus(tier: number, s: AgeSnapshot, ready = false): AgeStatus[] {
+  const here = shownAge(tier);
+  const next = nextAge(tier);
   return AGE_DEFS.map((a, i) => ({
     index: i,
     id: a.id,
     unlocked: i <= tier,
-    current: i === tier,
-    ...(ready && i === tier + 1 ? { ready: true } : {}),
+    current: i === here,
+    ...(ready && i === next ? { ready: true } : {}),
+    ...(a.hidden ? { hidden: true } : {}),
     goals: a.goals.flatMap((e, j) =>
       'anyOf' in e ? e.anyOf.map((g) => ({ ...goalStatus(g, s), anyOf: j })) : [goalStatus(e, s)],
     ),
@@ -153,6 +206,10 @@ export function ageProblems(defs: unknown): string[] {
     const id = isObj(a) && typeof a.id === 'string' && a.id ? a.id : null;
     const where = `age ${id ?? i}`;
     if (!id) out.push(`${where}: needs an id`);
+    if (isObj(a) && a.hidden !== undefined && typeof a.hidden !== 'boolean')
+      out.push(`${where}: hidden must be true or false`);
+    if (isObj(a) && a.hidden === true && i === 0)
+      out.push(`${where}: the first age cannot be hidden`);
     const goals = isObj(a) ? a.goals : undefined;
     if (!Array.isArray(goals)) {
       out.push(`${where}: goals must be a list`);

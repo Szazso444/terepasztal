@@ -50,7 +50,10 @@ export const START_TRACK: readonly (readonly [TrackKind, number])[] = [
 ];
 /** Wood, stone and iron on top of the track for crafting one locomotive and four wagons. */
 export const START_CRAFT = { wood: 40, stone: 10, iron: 30 } as const;
-/** Supplies a new game starts with, not scaled by `rules.startingResourceScale`. */
+/**
+ * Supplies a new game starts with, not scaled by `rules.startingResourceScale` (coal and water by
+ * `rules.startSuppliesMul`).
+ */
 export const START_SUPPLIES = { water: 600, wheat: 300, food: 600, coal: 240 } as const;
 
 /**
@@ -65,11 +68,18 @@ export function startStock(): Record<string, number> {
     return n + START_CRAFT[k];
   };
   const s = rules.startingResourceScale;
+  // coal and water: `rules.startSuppliesMul` (Easy starts with twice as much)
+  const supplies = Object.fromEntries(
+    Object.entries(START_SUPPLIES).map(([k, n]) => [
+      k,
+      k === 'coal' || k === 'water' ? Math.round(n * rules.startSuppliesMul) : n,
+    ]),
+  );
   return {
     wood: Math.round(sum('wood') * s),
     stone: Math.round(sum('stone') * s),
     iron: Math.round(sum('iron') * s),
-    ...START_SUPPLIES,
+    ...supplies,
   };
 }
 
@@ -111,6 +121,7 @@ export function ageSnapshot(d: AgeDomains): AgeSnapshot {
     wires,
     chunks: d.regions.ownedCount(),
     start: { chunks: d.regions.startCount },
+    goalMul: rules.ageGoalMul,
   };
 }
 

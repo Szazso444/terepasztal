@@ -245,7 +245,7 @@ const EN = {
       where: (places: string) => `Find them in ${places}.`,
       place: {
         build: 'the build bar',
-        craft: 'Crafting (listed under this age)',
+        craft: 'Crafting (recipes of this age open)',
         contracts: 'Contracts',
       },
       level: (n: number) => `Buildings can now be upgraded to level ${n}.`,
@@ -255,7 +255,7 @@ const EN = {
     },
     /** read through `ageHint` (src/ui/ruleText.ts), which passes the hours between two checks */
     hint: (hours: number) =>
-      `An age is ready once every goal listed for it is met; under "One of these", one goal is enough. Goals are checked every ${hours === 1 ? 'hour' : `${hours} hours`}. A ready age does not begin by itself: a button takes the place of the progress bar beside the date, and the age begins when you enter it. An age that is ready behind it comes next. Engines and wagons are sorted by age, but no age locks them; an engine still needs a line that takes its class.`,
+      `An age is ready once every goal listed for it is met; under "One of these", one goal is enough. Goals are checked every ${hours === 1 ? 'hour' : `${hours} hours`}. A ready age does not begin by itself: a button takes the place of the progress bar beside the date, and the age begins when you enter it. An age that is ready behind it comes next. Engine and wagon recipes open with their age: you can unlock and build only those of the current age or an earlier one, and a recipe held from a later age waits, locked, until that age begins. An engine still needs a line that takes its class.`,
     /** a locked item of the build bar: the age that opens it, and the one to reach before that */
     unlocksIn: (age: string) => `Locked. Unlocks in the ${age}`,
     reachFirst: (age: string) => `Reach the ${age} first.`,
@@ -2018,6 +2018,9 @@ const EN = {
       `Pay once, choose one of ${n} recipe cards. A card you already know pays back in materials instead.`,
     unlockBtn: (price: string) => `Unlock recipe (${price})`,
     drawPending: 'Choose a card first',
+    /** the lock on an age's recipes: bought and built from that age on */
+    lockedAge: (age: string) => `Recipes of this age open in the ${age}`,
+    lockedRecipe: (age: string) => `Known, but it can be built only from the ${age} on`,
     pickTitle: 'Choose one recipe to keep',
     pickHint: 'The other cards are gone once you choose.',
     ownedBadge: (refund: string) => `Known: refunds ${refund}`,
@@ -2522,6 +2525,7 @@ const EN = {
     recommended: 'Recommended',
     buildFrom: 'Build from',
     production: 'Production',
+    changesTitle: 'What it changes',
     easy: {
       name: 'Easy',
       tagline: 'One shared stock',
@@ -2530,6 +2534,14 @@ const EN = {
         'Everything you produce goes straight into the shared stock.',
         'There are no warehouses.',
         'Production chains are short: fewer steps from raw material to finished goods.',
+      ],
+      changes: [
+        'Start with $22,500, and twice the coal and water.',
+        'Contracts pay 20% more, give you 50% longer, and a missed one costs nothing.',
+        'Events come half as often and never slow your line or your towns.',
+        'Track wears half as fast, repairs cost half as much as on Normal.',
+        'Trains burn 30% less fuel.',
+        'Each age asks 30% less before you can enter it.',
       ],
       build: 'Shared stock',
       chain: 'Simple chains',
@@ -2543,6 +2555,13 @@ const EN = {
         'Goods in a depot can be spent anywhere.',
         'Towns draw what they lack from the shared stock.',
       ],
+      changes: [
+        'Start with $15,000.',
+        'Contracts pay as listed, with the listed deadlines and fines.',
+        'Events as often as the game rolls them.',
+        'Track wears at the normal rate; repairs cost 40% of the build price.',
+        'Fuel as listed; the age goals as listed.',
+      ],
       build: 'Shared stock',
       chain: 'Full chains',
     },
@@ -2554,6 +2573,14 @@ const EN = {
         'There is no shared stock. Each store keeps its own goods.',
         'Building sites get their material from a store within 24 tiles.',
         'Towns must be supplied by train.',
+      ],
+      changes: [
+        'Start with $9,500.',
+        'Contract deadlines are 20% shorter, and a missed contract costs twice the fine.',
+        'Events come 50% more often, hit the line and the towns harder, and one left to run out costs cash.',
+        'Track wears 50% faster, and repairs cost 60% of the build price.',
+        'Trains burn 20% more fuel.',
+        'Each age asks 30% more before you can enter it.',
       ],
       build: 'Stores within 24 tiles',
       chain: 'Full chains',
@@ -3714,7 +3741,7 @@ const EN = {
       build:
         'Craft it: spend goods from the store shown on the resource bar. Rarer models cost more and can fail; a failure gives back {pct} of the goods.',
       anyAge:
-        'Recipes are sorted by age, but you may draw any of them at any time. An engine still needs its fuel or its wire, and a line that takes its class.',
+        "Recipes open with their age: you can unlock and build only those of the current age or an earlier one. A later age's tab shows a lock and the age that opens it; a recipe you already hold from a later age waits until that age begins. An engine still needs its fuel or its wire, and a line that takes its class.",
       starters: 'Key {key} opens the {roster}.',
       colAge: 'Age',
       colEngine: 'Engine',

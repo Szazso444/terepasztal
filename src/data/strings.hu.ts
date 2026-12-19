@@ -191,7 +191,7 @@ export const HU: Strings = {
       where: (places: string) => `Itt találod: ${places}.`,
       place: {
         build: 'az építősáv',
-        craft: 'a Gyártás (ennek a korszaknak a jegyzékében)',
+        craft: 'a Gyártás (e korszak receptjei megnyílnak)',
         contracts: 'a Szerződések',
       },
       level: (n: number) => `Az épületek mostantól ${n}. szintig fejleszthetők.`,
@@ -199,7 +199,7 @@ export const HU: Strings = {
         `Nincs benne semmi új építeni vagy gyártani: csak az épületek fejleszthetők mostantól ${n}. szintig.`,
     },
     hint: (hours: number) =>
-      `Egy korszak akkor áll készen, ha minden hozzá tartozó cél teljesült; az „Ezek egyike” alatt egy cél is elég. A célokat ${hours === 1 ? 'óránként' : `${hours} óránként`} ellenőrzi a játék. A kész korszak nem kezdődik el magától: a dátum melletti folyamatjelző helyén gomb jelenik meg, és a korszak akkor kezdődik, ha belépsz. Ha mögötte újabb is kész, az következik. A mozdonyok és a kocsik korszak szerint rendezettek, de egyiket sem zárja korszak; a mozdonynak viszont olyan vonal kell, amely elbírja az osztályát.`,
+      `Egy korszak akkor áll készen, ha minden hozzá tartozó cél teljesült; az „Ezek egyike” alatt egy cél is elég. A célokat ${hours === 1 ? 'óránként' : `${hours} óránként`} ellenőrzi a játék. A kész korszak nem kezdődik el magától: a dátum melletti folyamatjelző helyén gomb jelenik meg, és a korszak akkor kezdődik, ha belépsz. Ha mögötte újabb is kész, az következik. A mozdonyok és a kocsik receptjei a korszakukkal nyílnak meg: csak a mostani vagy egy korábbi korszak receptjét oldhatod fel és gyárthatod le, a későbbi korszakból megmaradt recept pedig zárolva vár, amíg az a korszak el nem kezdődik. A mozdonynak viszont olyan vonal kell, amely elbírja az osztályát.`,
     unlocksIn: (age: string) => `Zárolva. Feloldás: ${age}`,
     reachFirst: (age: string) => `Előbb el kell érni: ${age}.`,
     news: {
@@ -1726,6 +1726,8 @@ export const HU: Strings = {
       `Egyszer fizetsz, és ${n} receptkártyából választasz egyet. Egy már ismert kártya helyette anyagot ad vissza.`,
     unlockBtn: (price: string) => `Recept feloldása (${price})`,
     drawPending: 'Előbb válassz kártyát',
+    lockedAge: (age: string) => `Ennek a korszaknak a receptjei itt nyílnak meg: ${age}`,
+    lockedRecipe: (age: string) => `Ismert, de csak innen építhető: ${age}`,
     pickTitle: 'Válassz egy receptet, amelyet megtartasz',
     pickHint: 'A többi kártya elvész, amint választasz.',
     ownedBadge: (refund: string) => `Ismert: ${refund} visszajár`,
@@ -2194,6 +2196,7 @@ export const HU: Strings = {
     recommended: 'Javasolt',
     buildFrom: 'Építés innen',
     production: 'Termelés',
+    changesTitle: 'Mit változtat',
     easy: {
       name: 'Könnyű',
       tagline: 'Egy közös készlet',
@@ -2202,6 +2205,14 @@ export const HU: Strings = {
         'Minden, amit termelsz, rögtön a közös készletbe kerül.',
         'Nincsenek raktárak.',
         'A termelési láncok rövidek: kevesebb lépés a nyersanyagtól a kész áruig.',
+      ],
+      changes: [
+        '22 500 $-ral indulsz, és kétszer annyi szén és víz van a készletben.',
+        'A szerződések 20%-kal többet fizetnek, 50%-kal több időt adnak, a lemaradás nem kerül semmibe.',
+        'Az események feleannyiszor jönnek, és soha nem lassítják a vonalat vagy a városokat.',
+        'A sín feleannyira kopik, a javítás a Normálénak a fele.',
+        'A vonatok 30%-kal kevesebb üzemanyagot égetnek.',
+        'Minden korszak 30%-kal kevesebbet kér a belépéshez.',
       ],
       build: 'Közös készlet',
       chain: 'Egyszerű láncok',
@@ -2215,6 +2226,13 @@ export const HU: Strings = {
         'A pályaudvaron lévő áru bárhol elkölthető.',
         'A városok a közös készletből veszik, amijük hiányzik.',
       ],
+      changes: [
+        '15 000 $-ral indulsz.',
+        'A szerződések a felsorolt összeget, határidőt és bírságot hozzák.',
+        'Az események olyan gyakran jönnek, ahogy a játék dobja őket.',
+        'A sín a szokásos ütemben kopik; a javítás az építési ár 40%-a.',
+        'Az üzemanyag és a korszakcélok a felsoroltak szerint.',
+      ],
       build: 'Közös készlet',
       chain: 'Teljes láncok',
     },
@@ -2226,6 +2244,14 @@ export const HU: Strings = {
         'Nincs közös készlet. Minden készlet a saját árut tartja.',
         'Az építkezések az anyagot egy 24 csempén belüli készletből kapják.',
         'A városokat vonattal kell ellátni.',
+      ],
+      changes: [
+        '9 500 $-ral indulsz.',
+        'A szerződések határideje 20%-kal rövidebb, a lemaradás kétszeres bírsággal jár.',
+        'Az események 50%-kal gyakrabban jönnek, keményebben érintik a vonalat és a városokat, és ha magadra hagyod, pénzbe kerül.',
+        'A sín 50%-kal gyorsabban kopik, a javítás az építési ár 60%-a.',
+        'A vonatok 20%-kal több üzemanyagot égetnek.',
+        'Minden korszak 30%-kal többet kér a belépéshez.',
       ],
       build: 'Készletek 24 csempén belül',
       chain: 'Teljes láncok',
@@ -3287,7 +3313,7 @@ export const HU: Strings = {
       build:
         'Gyártsd le: az árut a felső sávon látható készlet adja. A ritkább modell többe kerül, és a gyártás el is romolhat; ilyenkor az áru {pct}-a visszajön.',
       anyAge:
-        'A receptek korszak szerint rendezettek, de bármelyiket bármikor húzhatod. A mozdonynak attól még kell az üzemanyaga vagy a vezetéke, és olyan vonal, amely elbírja az osztályát.',
+        'A receptek a korszakukkal nyílnak meg: csak a mostani vagy egy korábbi korszak receptjét oldhatod fel és gyárthatod le. A későbbi korszak fülén lakat és a megnyitó korszak neve látszik; a későbbi korszakból megmaradt recept arra vár, hogy az a korszak elkezdődjön. A mozdonynak attól még kell az üzemanyaga vagy a vezetéke, és olyan vonal, amely elbírja az osztályát.',
       starters: '{roster}: {key} billentyű.',
       colAge: 'Korszak',
       colEngine: 'Mozdony',

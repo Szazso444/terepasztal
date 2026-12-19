@@ -8,7 +8,7 @@ import { testingLevel } from '../intent';
 import type { GameMap } from '../world/tiles';
 import type { RegionState } from '../world/regions';
 import { listLevels } from '../world/level';
-import { ageStatus, type AgeSnapshot } from '../sim/ages';
+import { ageStatus, nextAge, type AgeSnapshot } from '../sim/ages';
 import type { GameClock } from '../sim/time';
 import type { Economy } from '../sim/economy';
 import { RESOURCE_IDS, scaleCost } from '../sim/stores';
@@ -615,7 +615,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   const minimap = new Minimap(d.map, d.regions, d.camera, (wx, wy) => host.centerCamera(wx, wy));
   const debug = new DebugPanel(host.seed, {
     giveMoney: () => (d.economy.money += 10000),
-    nextAge: () => d.economy.setAge(d.economy.tier + 1),
+    nextAge: () => d.economy.setAge(nextAge(d.economy.tier) ?? d.economy.tier),
     giveResources: () => {
       const store = stores.selected;
       if (store) for (const id of RESOURCE_IDS) stores.withGrid(store).add(id, 200);
