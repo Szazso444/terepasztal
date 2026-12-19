@@ -1278,5 +1278,17 @@
         "rigid": [0.24306, 0.75694]
       }
     ]
+  },
+  "orenstein_koppel": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0,
+        "to": 1,
+        "rigid": [0.36585, 0.70732]
+      }
+    ]
   }
 }

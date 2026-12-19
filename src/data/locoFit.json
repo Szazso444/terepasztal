@@ -2799,5 +2799,34 @@
     "truckOffsets": {},
     "smoke": [],
     "lamps": []
+  },
+  "orenstein_koppel": {
+    "tiles": 0.6576,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "body": {
+        "phases": 8,
+        "cycle": 0.372859,
+        "layer": "body-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [
+      {
+        "part": "body",
+        "along": 0.249,
+        "up": 15.5
+      }
+    ],
+    "lamps": [
+      {
+        "part": "body",
+        "along": 0.314,
+        "across": 0,
+        "up": 11.1
+      }
+    ]
   }
 }
