@@ -1245,20 +1245,14 @@ describe('the now-playing widget', () => {
     expect(tips[3]()).toBe(STR.nowPlaying.noTrack);
   });
 
-  it('rolls a title wider than its room, and lets one that fits stand', () => {
+  it('puts the whole title in the box, whatever its width: the page clips it with an ellipsis', () => {
     const d = deck();
     const { w, root } = widget(d);
     const box = root.find('np-title')!;
     const text = root.find('np-text')!;
-    box.clientWidth = 100;
-    text.offsetWidth = 160;
-    d.state.title = 'Pastoral Pulse (Liquid DnB)';
+    d.state.title = 'Pastoral Pulse (Genshin Style)';
     w.update();
-    expect(box.className).toContain('roll');
-    expect(text.props.get('--np-shift')).toBe('-60px');
-    text.offsetWidth = 90;
-    d.state.title = 'Sparse Pulse';
-    w.update();
+    expect(text.textContent).toBe('Pastoral Pulse (Genshin Style)');
     expect(box.className).not.toContain('roll');
   });
 

@@ -42,6 +42,10 @@ export const AGE_ORDER = ['steam', 'diesel', 'electric', 'nuclear', 'magnetic', 
 function ageLabel(t: number) {
   return AGE_NAMES[AGE_ORDER[t]] ?? `age ${t}`;
 }
+/** "a" or "an" before `word`, by its first letter: "an oil deposit", "a coal deposit". */
+export function article(word: string) {
+  return /^[aeiou]/i.test(word) ? 'an' : 'a';
+}
 
 /**
  * All user-facing strings, in English. `data/strings.hu.ts` mirrors this table: the same keys and the
@@ -721,7 +725,7 @@ const EN = {
     funds: 'Not enough funds',
     tierLocked: (t: number) => `Requires the ${ageLabel(t)}`,
     supplyLocked: "Not part of this game's production chain",
-    needDeposit: (k: string) => `Needs a ${k} deposit on the tile`,
+    needDeposit: (k: string) => `Needs ${article(k)} ${k} deposit on the tile`,
     /**
      * Why nothing can be built on a terrain (`unbuildable` in src/sim/build.ts), by
      * `TERRAIN_NAMES`: one line per terrain, as the article differs.
@@ -967,7 +971,7 @@ const EN = {
       works:
         'On a free grass, forest, sand or level hill tile. Runs from the nearest store; no track needed.',
       deposit: (k: string) =>
-        `Only on a tile with a ${k} deposit (marked on the map). Runs from the nearest store; no track needed.`,
+        `Only on a tile with ${article(k)} ${k} deposit (marked on the map). Runs from the nearest store; no track needed.`,
       plant:
         'On a free grass, forest, sand or level hill tile. Chain Power Line poles from it to reach the rails.',
       reclass:
@@ -1407,7 +1411,7 @@ const EN = {
     track: (key: string, cat: string) =>
       `Lay track out of the depot: press ${key} (${cat}), then drag from the depot's gate.`,
     station: (key: string, cat: string, name: string) =>
-      `Place a ${name} beside the track: press ${key} (${cat}), pick it and click next to the track.`,
+      `Place ${article(name)} ${name} beside the track: press ${key} (${cat}), pick it and click next to the track.`,
     train: (key: string, cargo: string, dispatch: string) =>
       `Press ${key} for the Depot: pick an engine and wagons that carry ${cargo}, then ${dispatch}.`,
     sellWait: (key: string, market: string) =>
@@ -1415,7 +1419,7 @@ const EN = {
     sellNow: (key: string, market: string) =>
       `Goods arrived. Open the ${market} (${key}) and sell them: that is your first income.`,
     town: (key: string, cat: string, name: string) =>
-      `Contracts pay more than the market. Place a ${name} beside your track (${cat}, key ${key}) so goods have somewhere to go.`,
+      `Contracts pay more than the market. Place ${article(name)} ${name} beside your track (${cat}, key ${key}) so goods have somewhere to go.`,
     contractWait: 'A contract offer is on its way. It comes within a day.',
     contractOffer: (key: string, contracts: string) =>
       `A contract is waiting: press ${key} (${contracts}) and accept it.`,
@@ -3046,7 +3050,7 @@ const EN = {
   },
   compat: {
     wrongNetwork: (line: string) => `not built for ${line}`,
-    tooBig: (cls: string, line: string) => `a ${cls} is too big for ${line}`,
+    tooBig: (cls: string, line: string) => `${article(cls)} ${cls} is too big for ${line}`,
     runsOn: (cls: string, lines: string[]) =>
       lines.length ? `${cls} · runs on ${lines.join(', ')}` : `${cls} · runs on no track yet`,
     foreAft: (v: number, t: number) =>
