@@ -684,6 +684,18 @@ export function carriedOf(
 }
 
 /**
+ * The goods a wagon can load: what it accepts, or nothing for one with no hold (a maintenance
+ * wagon, a refuelling cart), whatever cargo class its body is listed under.
+ */
+export function loadable(def: {
+  accepts?: readonly string[];
+  capacity: number;
+  service?: string;
+}): readonly string[] {
+  return def.capacity > 0 && !def.service ? (def.accepts ?? []) : [];
+}
+
+/**
  * True when the stops make goods and no wagon of the consist carries any of them: the train would
  * run empty. A consist with no wagon at all is the same case. A route that makes nothing (stops
  * that only take goods in, or passengers a coach carries) is not asked about.
