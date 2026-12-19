@@ -176,6 +176,15 @@ const EN = {
   ages: {
     title: 'Ages',
     name: AGE_NAMES,
+    // the age in one word, for a build tile's lock line
+    short: {
+      steam: 'Steam',
+      diesel: 'Diesel',
+      electric: 'Electric',
+      nuclear: 'Nuclear',
+      magnetic: 'Magnetic',
+      hyper: 'Hyper',
+    } as Record<string, string>,
     current: 'current',
     reached: 'reached',
     locked: 'not yet',

@@ -142,6 +142,14 @@ export const HU: Strings = {
   ages: {
     title: 'Korszakok',
     name: AGE_NAMES,
+    short: {
+      steam: 'Gőz',
+      diesel: 'Dízel',
+      electric: 'Villamos',
+      nuclear: 'Atom',
+      magnetic: 'Mágneses',
+      hyper: 'Hiper',
+    },
     current: 'jelenlegi',
     reached: 'elérve',
     locked: 'még nem',

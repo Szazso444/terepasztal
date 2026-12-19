@@ -339,8 +339,9 @@ export class Toolbar {
   private costLine(it: ToolItem, locked: boolean) {
     const line = el('span', { class: 'tb-cost' });
     if (locked) {
-      // the age's own word: "Age" does not fit a tile
-      const age = ageName(AGE_ORDER[it.tier] ?? '').split(' ')[0];
+      // the age in one word: its full name does not fit a tile
+      const id = AGE_ORDER[it.tier] ?? '';
+      const age = STR.ages.short[id] ?? ageName(id);
       line.append(lockMark(it.tier), age);
       return line;
     }
