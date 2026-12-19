@@ -42,6 +42,7 @@ import {
 import { FRINGE_EARTH, PAVING_FAR, PAVING_FRINGE, PAVING_SOLID, TownPaving } from './townPaving';
 import { BuildingYards } from './buildingYard';
 import { pavingFade, RoadPaint } from './roadPaint';
+import { ledgeAt, tuftShows } from './cliffFace';
 import { hash2 } from '../engine/rng';
 import { Biome, Terrain } from '../world/tiles';
 
@@ -169,6 +170,7 @@ self.onmessage = async (event: MessageEvent) => {
           // paving alone shows and the ground under it is not painted.
           pave = paving.near(tileIndex) ? paving.distance(tx, ty) : -PAVING_FAR,
           solid = pave >= PAVING_SOLID;
+        wallLight = !solid;
         // Pilot: the climate's own ground between the stones (desert sand, taiga moss...).
         const stoneGround = !relief.style.biomeTops
           ? 0
@@ -196,7 +198,10 @@ self.onmessage = async (event: MessageEvent) => {
             // levels within about a tile, or on mountains, are rock.
             const bank = unit((levels - 0.8) / 0.6);
             slope = unit((levels - 0.3) / 0.7);
-            if (bank > 0) {
+            // The level tread at a tile's centre inside a stair of banks is part of the wall: rock
+            // like the banks either side of it, not a patch of ground floating on them.
+            const ledge = ledgeAt(map, relief, tx, ty);
+            if (ledge > 0 || bank > 0) {
               const stacked =
                 terrain === Terrain.Mountain ? 1 : unit((levelSpan(tx, ty) - 1.4) / 0.4);
               const outcrop = unit(
@@ -205,7 +210,7 @@ self.onmessage = async (event: MessageEvent) => {
                   (surfaceNoise(wx * 5, wy * 5, 637) - 0.5) * 0.12) /
                   0.1,
               );
-              steep = bank * Math.max(stacked, outcrop);
+              steep = Math.max(bank * Math.max(stacked, outcrop), ledge * stacked);
             } else steep = 0;
           } else
             steep = unit((levels - 1.4 + (surfaceNoise(wx * 3, wy * 3, 617) - 0.5) * 0.6) / 0.4);
@@ -436,6 +441,8 @@ self.onmessage = async (event: MessageEvent) => {
         const tile = Math.round(ty) * map.w + Math.round(tx);
         const line = snowLineAt(map, snowLevels, tile) - 0.25;
         if (reliefHeight(map, relief, tx, ty) / relief.style.step >= line) continue;
+        // none on a wall, nor on a ledge in it, nor on ground a taller bank hides from the camera
+        if (raised && !tuftShows(map, relief, tx, ty)) continue;
         const sx = (tx - ty) * 32 - left,
           sy = (tx + ty) * 16 - reliefHeight(map, relief, tx, ty) - top;
         const length = 1.6 + hash2(ix, iy, 17) * 1.5;
@@ -559,6 +566,8 @@ const EXPOSED = [1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 
 /** The bank swatch's mean colour: its gravel shows as light and dark about this. */
 const BANK_MEAN = [118, 108, 92];
 const gradient = [0, 0];
+/** Level treads inside a wall take the wall's light (off under solid paving, which is level). */
+let wallLight = true;
 /** Surface slope in world pixels per tile at (x, y): the analytic derivative of its corners. */
 function faceGradient(x: number, y: number) {
   const tx = Math.floor(x + 0.5),
@@ -578,7 +587,9 @@ function faceGradient(x: number, y: number) {
     // a level top stays level to the light, whatever stands beside it
     const gx = reliefHeight(map, relief, x + 0.05, y) - reliefHeight(map, relief, x - 0.05, y),
       gy = reliefHeight(map, relief, x, y + 0.05) - reliefHeight(map, relief, x, y - 0.05);
-    if (gx === 0 && gy === 0) {
+    // (a level tread inside a wall is not left level: it takes the wall's light, or it shows as a
+    // lit or dark tile-shaped patch in the rock)
+    if (gx === 0 && gy === 0 && !(wallLight && ledgeAt(map, relief, x, y) > 0)) {
       gradient[0] = 0;
       gradient[1] = 0;
       return;
