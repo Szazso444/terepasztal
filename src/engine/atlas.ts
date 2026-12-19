@@ -15,6 +15,11 @@ export interface AtlasImage {
   frames: Record<string, FrameDef>;
   /** Physical texels per world pixel. Procedural and legacy atlases use 1. */
   resolution?: number;
+  /**
+   * Sampled smoothly although drawn at 1 texel per world pixel: for pictures that are placed between
+   * pixels (rolling stock glides in sixths of a pixel; nearest sampling would step it by whole ones).
+   */
+  smooth?: boolean;
   /** a file atlas that replaces only its own frames and keeps the generator for the rest */
   partial?: boolean;
   /** a file atlas too large for one texture: `<group>-2` .. `<group>-<pages>` hold the rest */
@@ -310,7 +315,7 @@ export class AtlasRegistry {
     const resolution = atlas.resolution ?? 1;
     const source = new ImageSource({
       resource: atlas.image,
-      scaleMode: resolution > 1 ? 'linear' : 'nearest',
+      scaleMode: resolution > 1 || atlas.smooth ? 'linear' : 'nearest',
       autoGenerateMipmaps: resolution > 1,
     });
     if (own) own.sources.push(source);
