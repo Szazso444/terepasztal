@@ -1,4 +1,5 @@
-import { withAgeIcons } from './ageIcon';
+import { withIcons } from './resIcon';
+import { stripRich } from './resTokens';
 import { el, btn } from './dom';
 import type { UpgradeView } from './upgradeView';
 
@@ -17,8 +18,8 @@ export function upgradeRow(v: UpgradeView, onUpgrade: () => void, cls = 'accent'
     );
   if (v.kind === 'top') return el('span', { class: 'dim', text: v.label });
   const b = btn(v.label, onUpgrade, cls);
-  b.replaceChildren(...withAgeIcons(v.label));
+  b.replaceChildren(...withIcons(v.label));
   b.disabled = !v.enabled;
-  b.title = v.title;
+  b.title = stripRich(v.title);
   return b;
 }

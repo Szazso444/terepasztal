@@ -8,6 +8,7 @@
 import { STR } from '../strings';
 import type { PlacementCheck } from '../sim/build';
 import { fmtCost } from '../sim/stores';
+import { costRich } from './resTokens';
 import {
   hoursLeft,
   isSite,
@@ -71,7 +72,7 @@ export function upgradeView(o: {
   if (!ok && TOP.has(reason)) return { kind: 'top', label: reason };
   const next = o.level + 1;
   // nothing to pay (a depot's, the editor's, an all-zero cost): the button names no cost at all
-  const price = Object.values(cost).some((v) => v > 0) ? fmtCost(cost) : '';
+  const price = Object.values(cost).some((v) => v > 0) ? costRich(cost) : '';
   const label = STR.upgrade.button(next, price, upgradeHours(next, o.instant));
   if (ok) return { kind: 'button', label, enabled: true, title: '' };
   // the age keeps the level shut: the button names the age that opens it, the hover what it costs

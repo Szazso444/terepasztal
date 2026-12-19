@@ -1,10 +1,10 @@
 import { levelMul } from '../gacha/items';
-import { cargoName } from '../sim/cargo';
 import { daySeconds, weekSeconds } from '../sim/rules';
 import type { Station } from '../sim/stations';
 import { MAX_DWELL_FULL, type StopPlan, type Train, type TrainState } from '../sim/trains';
 import { STR } from '../strings';
 import { fmtDuration } from './numberFormat';
+import { namesRich } from './resTokens';
 
 /**
  * One line under a train's status that answers the two things a new player cannot see: why a train
@@ -48,7 +48,8 @@ export interface TrainNote {
   fill: number | null;
 }
 
-const names = (cargo: readonly string[]) => cargo.map((c) => cargoName(c).toLowerCase()).join(', ');
+/** The goods named, each with its icon where the note is drawn (`noteLine`). */
+const names = (cargo: readonly string[]) => namesRich(cargo);
 
 /** What a station makes per game second of a cargo it produces: the rate its tick adds. */
 export function outputPerSecond(st: Station, produced: number): number {

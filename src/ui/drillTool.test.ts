@@ -11,9 +11,18 @@ import { emptyMap } from '../world/mapgen';
 import { RegionState } from '../world/regions';
 import { Terrain } from '../world/tiles';
 import { TrackGraph, type TrackItem } from '../world/track';
-import { BuildBar, buildCatalog, controlsHint, shownItems, type Tool } from './buildBar';
+import { DRILL_AGE } from '../sim/underground';
+import {
+  BuildBar,
+  buildCatalog,
+  controlsHint,
+  enabledItems,
+  isLocked,
+  shownItems,
+  type Tool,
+} from './buildBar';
 import { BuildController } from './buildController';
-import { fmtMoney } from './numberFormat';
+import { moneyRich } from './resTokens';
 
 // the build rules play a sound when something is dug
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -142,10 +151,7 @@ describe('the Drill in the Track menu', () => {
     let at = tier;
     const tools: Tool[] = [];
     const b = new BuildBar(
-      buildCatalog(
-        () => true,
-        () => at,
-      ),
+      buildCatalog(() => true),
       () => at,
       (t) => tools.push(t),
       () => {},
@@ -155,11 +161,19 @@ describe('the Drill in the Track menu', () => {
   const listed = (c: BuildBar, group: string) =>
     shownItems(c.category('track'), group).some((i) => i.key === 'drill');
 
-  it('the Drill is hidden before the diesel age', () => {
+  const drillItem = (c: BuildBar) =>
+    shownItems(c.category('track'), 'branch').find((i) => i.key === 'drill')!;
+
+  it('the Drill is listed before the diesel age, locked, and names the age that opens it', () => {
     const { b, reach } = bar(0);
-    expect(listed(b, 'branch')).toBe(false);
-    reach(1);
     expect(listed(b, 'branch')).toBe(true);
+    expect(isLocked(drillItem(b), 0)).toBe(true);
+    expect(drillItem(b).tier).toBe(DRILL_AGE);
+    // the number key and the cycling skip it while it is locked
+    expect(enabledItems(b.category('track'), 0).some((i) => i.key === 'drill')).toBe(false);
+    reach(DRILL_AGE);
+    expect(isLocked(drillItem(b), DRILL_AGE)).toBe(false);
+    expect(enabledItems(b.category('track'), DRILL_AGE).some((i) => i.key === 'drill')).toBe(true);
   });
 
   it('is on the lists of narrow gauge, branch, main and trunk line only', () => {
@@ -330,7 +344,7 @@ describe('the Drill', () => {
         plan.cut.length,
         raised.length,
         plan.portals.length,
-        fmtMoney(plan.cost.money!),
+        moneyRich(plan.cost.money!),
       ),
     );
     expect(h.status[h.status.length - 1]).toContain(STR.build.digStone(plan.stone));
@@ -497,7 +511,7 @@ describe('back-fill', () => {
       money = h.economy.money;
     h.frame({ x: 24, y: MID });
     const back = rules.drillCost * rules.refundRate;
-    expect(h.status[h.status.length - 1]).toBe(STR.build.backFill(fmtMoney(back)));
+    expect(h.status[h.status.length - 1]).toBe(STR.build.backFill(moneyRich(back)));
     h.frame({ x: 24, y: MID }, { click: 0 });
     expect(h.under.isDug(24, MID)).toBe(false);
     expect(h.economy.money).toBe(money + back);

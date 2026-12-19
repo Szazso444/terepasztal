@@ -1,4 +1,5 @@
 import { el } from './dom';
+import { withIcons } from './resIcon';
 
 /** The note's distance from the pointer (style.css), and the same again as room at the edge. */
 const GAP = 14;
@@ -35,7 +36,7 @@ export class CursorNote {
     }
     if (this.shown === null) this.root.style.display = '';
     if (text !== this.shown) {
-      this.root.textContent = text;
+      this.root.replaceChildren(...withIcons(text));
       this.width = this.root.offsetWidth;
     }
     if (bad !== this.bad || this.shown === null) this.root.classList.toggle('bad', bad);

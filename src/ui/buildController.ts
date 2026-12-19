@@ -37,7 +37,8 @@ import type { WorldRenderer } from '../render/worldRenderer';
 import type { Station } from '../sim/stations';
 import type { Tool } from './toolbar';
 import { STR } from '../strings';
-import { fmtCost, scaleCost } from '../sim/stores';
+import { scaleCost } from '../sim/stores';
+import { costRich, moneyRich, placementReason } from './resTokens';
 import type { Cost } from '../data/content';
 import { buildingDef, standsInside, type Building } from '../sim/buildings';
 import { stationSpan, stationDef } from '../sim/stations';
@@ -67,7 +68,6 @@ import {
   type RoadStrokeCheck,
 } from './roadStroke';
 import { doorReachTiles } from './roadDoors';
-import { fmtMoney } from './numberFormat';
 
 const OK_TINT = 0x9be8ff;
 const BAD_TINT = 0xff6a5a;
@@ -144,11 +144,7 @@ interface DrillRoute {
 
 /** A line's price as the player reads it: the dig in money first, then the materials. */
 function lineCost(cost: Cost): string {
-  const { money = 0, ...rest } = cost;
-  if (money <= 0) return fmtCost(rest);
-  return Object.values(rest).some((v) => v > 0)
-    ? `${fmtMoney(money)}, ${fmtCost(rest)}`
-    : fmtMoney(money);
+  return costRich(cost);
 }
 
 export class BuildController {
@@ -702,9 +698,9 @@ export class BuildController {
         ? STR.build.standsAlready
         : check.ok
           ? replacing
-            ? STR.build.replace(pieceName(existing!.kind), fmtCost(check.cost))
-            : STR.build.cost(fmtCost(check.cost))
-          : (check.reason ?? ''),
+            ? STR.build.replace(pieceName(existing!.kind), costRich(check.cost))
+            : STR.build.cost(costRich(check.cost))
+          : (placementReason(check) ?? ''),
       step?.crossing && check.ok && !step.stands ? STR.build.autoCrossings(1) : '',
       STR.build.rotate,
     ];
@@ -756,7 +752,7 @@ export class BuildController {
       const rot = lies && lies.kind === 'straight' && lies.cls !== item.cls ? lies.rot : this.rot;
       const check = this.builder.checkTrack(x, y, item, rot);
       if (check.ok) this.act(() => this.builder.placeTrack(x, y, item, rot));
-      else this.status(check.reason ?? '');
+      else this.status(placementReason(check) ?? '');
       return true;
     }
     if (trail.length === 1 && this.drilling && !again) {
@@ -777,7 +773,7 @@ export class BuildController {
           );
           if (done === 'noRail') this.status(STR.build.routeTunnelFailed);
           if (done !== 'none') this.rot = line.pieces[0].rot;
-        } else this.status(line.check.reason ?? '');
+        } else this.status(placementReason(line.check) ?? '');
         return true;
       }
       if (this.routeStart) {
@@ -812,7 +808,7 @@ export class BuildController {
           if (done !== 'none' && p && q) this.rot = p.x !== q.x ? 1 : 0;
           // the route is laid: its price and crossing note go with it (#777)
           this.status(done === 'noRail' ? STR.build.routeTunnelFailed : '');
-        } else this.status(route ? (route.check.reason ?? '') : STR.build.routeNone);
+        } else this.status(route ? (placementReason(route.check) ?? '') : STR.build.routeNone);
         return true;
       }
       if (this.routeStart) {
@@ -844,7 +840,9 @@ export class BuildController {
       } else {
         // a stretch that ends and lays nothing always says why, on the status line and as a toast
         const why =
-          (check ? check.reason : STR.build.lineRefused[plan.ok ? 'empty' : plan.reason]) ||
+          (check
+            ? placementReason(check)
+            : STR.build.lineRefused[plan.ok ? 'empty' : plan.reason]) ||
           STR.build.lineRefused.empty;
         this.status(why);
         this.onTip?.(why);
@@ -905,12 +903,13 @@ export class BuildController {
         straights,
         reason: check.ok ? undefined : check.reason,
       };
-    if (pieces.length > 1) this.note(check.ok ? lineCost(check.cost) : check.reason, !check.ok);
+    if (pieces.length > 1)
+      this.note(check.ok ? lineCost(check.cost) : placementReason(check), !check.ok);
     const what = `${STR.build.runPieces(straights, pieceName('straight'))}${curves ? ` ${STR.build.runCurves(curves)}` : ''}`;
     this.status(
       [
         STR.build.lineTotal(what, lineCost(check.cost)),
-        check.ok ? '' : (check.reason ?? ''),
+        check.ok ? '' : (placementReason(check) ?? ''),
         STR.build.lineEscape,
       ]
         .filter(Boolean)
@@ -978,11 +977,11 @@ export class BuildController {
     ]
       .filter(Boolean)
       .join(' ');
-    this.note(check.ok ? lineCost(check.cost) : check.reason, !check.ok);
+    this.note(check.ok ? lineCost(check.cost) : placementReason(check), !check.ok);
     this.status(
       [
         STR.build.lineTotal(what, lineCost(check.cost)),
-        check.ok ? STR.build.routeGoal : (check.reason ?? ''),
+        check.ok ? STR.build.routeGoal : (placementReason(check) ?? ''),
         STR.build.routeEscape,
       ]
         .filter(Boolean)
@@ -1094,11 +1093,11 @@ export class BuildController {
     ]
       .filter(Boolean)
       .join(' ');
-    this.note(check.ok ? fmtCost(check.cost) : check.reason, !check.ok);
+    this.note(check.ok ? costRich(check.cost) : placementReason(check), !check.ok);
     this.status(
       [
-        STR.build.lineTotal(what, fmtCost(check.cost)),
-        check.ok ? STR.build.routeGoal : (check.reason ?? ''),
+        STR.build.lineTotal(what, costRich(check.cost)),
+        check.ok ? STR.build.routeGoal : (placementReason(check) ?? ''),
         STR.build.routeEscape,
       ]
         .filter(Boolean)
@@ -1157,7 +1156,7 @@ export class BuildController {
   /** A run's status: its pieces and price, the crossings it lays by itself, and where it stops. */
   private runStatus(plan: RunPlan, item: TrackItem) {
     const parts = [
-      `${STR.build.runPieces(plan.straights, pieceName(item.kind))}${plan.curves ? ` ${STR.build.runCurves(plan.curves)}` : ''}: ${fmtCost(plan.cost)}`,
+      `${STR.build.runPieces(plan.straights, pieceName(item.kind))}${plan.curves ? ` ${STR.build.runCurves(plan.curves)}` : ''}: ${costRich(plan.cost)}`,
     ];
     if (plan.crossings) parts.push(STR.build.autoCrossings(plan.crossings));
     if (plan.reason) parts.push(plan.reason);
@@ -1266,7 +1265,9 @@ export class BuildController {
     this.ghostDiamond.visible = false;
     this.showFootMarks(t, span, check.ok);
     // what a harvest station would make is the placing tooltip's (updatePlacing), not the line's
-    const parts = [check.ok ? STR.build.cost(fmtCost(check.cost)) : (check.reason ?? '')];
+    const parts = [
+      check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''),
+    ];
     if (this.turns()) parts.push(STR.build.rotate);
     this.status(parts.join('   '));
     for (const c of this.input.clicks) {
@@ -1314,7 +1315,7 @@ export class BuildController {
         const ch = this.builder.checkSupply(l.x, l.y, tool.supply);
         if (ch.ok) for (const [k, v] of Object.entries(ch.cost)) cost[k] = (cost[k] ?? 0) + v;
       }
-      this.status(`${line.length} x ${STR.toolbar.supply[tool.supply]}: ${fmtCost(cost)}`);
+      this.status(`${line.length} x ${STR.toolbar.supply[tool.supply]}: ${costRich(cost)}`);
       return;
     }
     if (this.dragStart && inp.buttonReleased.has(0)) {
@@ -1344,7 +1345,7 @@ export class BuildController {
     this.ghostDiamond.tint = 0xffffff;
     this.status(
       [
-        check.ok ? STR.build.cost(fmtCost(check.cost)) : (check.reason ?? ''),
+        check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''),
         STR.build.dragHint,
       ].join('   '),
     );
@@ -1377,7 +1378,9 @@ export class BuildController {
     );
     this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
     this.ghostDiamond.tint = 0xffffff;
-    const parts = [check.ok ? STR.build.cost(fmtCost(check.cost)) : (check.reason ?? '')];
+    const parts = [
+      check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''),
+    ];
     if (this.turns()) parts.push(STR.build.rotate);
     if (def.id === 'signal') {
       // R turns the arrow: the signal governs trains that travel the way it points
@@ -1417,7 +1420,9 @@ export class BuildController {
     );
     this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
     this.ghostDiamond.tint = 0xffffff;
-    const parts = [check.ok ? STR.build.cost(fmtCost(check.cost)) : (check.reason ?? '')];
+    const parts = [
+      check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''),
+    ];
     if (this.turns()) parts.push(STR.build.rotate);
     this.status(parts.join('   '));
     for (const c of this.input.clicks)
@@ -1457,7 +1462,7 @@ export class BuildController {
         })),
         check.ok,
       );
-      this.status(check.ok ? STR.build.cost(fmtCost(check.cost)) : (check.reason ?? ''));
+      this.status(check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''));
       return;
     }
     for (const g of this.lineGhosts) g.visible = false;
@@ -1465,7 +1470,7 @@ export class BuildController {
       check = raising
         ? this.builder.checkRaise(t.x, t.y)
         : this.builder.checkBuilding(t.x, t.y, defId),
-      cost = fmtCost(check.cost);
+      cost = costRich(check.cost);
     this.placement = { check, at: t };
     if (!raising)
       this.placeGhostAt(
@@ -1484,7 +1489,7 @@ export class BuildController {
     this.status(
       [
         !check.ok
-          ? (check.reason ?? '')
+          ? (placementReason(check) ?? '')
           : raising
             ? cost
               ? STR.build.raiseHint(cost)
@@ -1574,9 +1579,9 @@ export class BuildController {
     const fill = Object.keys(refund).length ? null : this.builder.fillRefund(t.x, t.y);
     this.status(
       fill !== null
-        ? STR.build.backFill(fmtMoney(fill))
+        ? STR.build.backFill(moneyRich(fill))
         : Object.keys(refund).length
-          ? STR.build.refund(fmtCost(refund))
+          ? STR.build.refund(costRich(refund))
           : '',
     );
     for (const c of this.input.clicks) if (c.button === 0) this.removeAt(t.x, t.y);
@@ -1721,7 +1726,7 @@ export class BuildController {
     for (const r of check.refused) mark(r, 'terrain/ghost_bad');
     this.groundMarks = [...marks.values()];
     const money = check.cost.money ?? 0;
-    const price = money > 0 ? fmtMoney(money) : STR.build.free;
+    const price = money > 0 ? moneyRich(money) : STR.build.free;
     // `reason` is the first refused tile's: the line counts the tiles and says so
     if (check.refused.length) {
       this.groundStatus = STR.build.groundRefused(check.refused.length, check.reason ?? '');
@@ -1892,7 +1897,7 @@ export class BuildController {
           plan.cut.length,
           raised.length,
           plan.portals.length,
-          money > 0 ? fmtMoney(money) : STR.build.free,
+          money > 0 ? moneyRich(money) : STR.build.free,
         ),
       ];
     if (plan.stone > 0) {
@@ -2044,9 +2049,9 @@ export class BuildController {
     this.status(
       check.changes.length
         ? Object.keys(check.cost).length
-          ? `${STR.build.reclassCost(what, fmtCost(check.cost))}${check.ok ? '' : ` (${check.reason})`}`
+          ? `${STR.build.reclassCost(what, costRich(check.cost))}${check.ok ? '' : ` (${placementReason(check)})`}`
           : STR.build.reclassFree(what)
-        : (check.reason ?? ''),
+        : (placementReason(check) ?? ''),
     );
   }
 
@@ -2081,8 +2086,8 @@ export class BuildController {
     const frame = check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad';
     const [anchor] = check.pieces;
     this.showReclassMarks(track.unitTiles(anchor.x, anchor.y).map((u) => ({ ...u, frame })));
-    const price = STR.build.repairCost(fmtCost(check.cost));
-    this.status(check.ok ? price : `${price} (${check.reason})`);
+    const price = STR.build.repairCost(costRich(check.cost));
+    this.status(check.ok ? price : `${price} (${placementReason(check)})`);
   }
 
   /** The diamonds of the Upgrade, Downgrade and Repair tools: the frame carries the colour. */
