@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
+import { python, skipWithoutPython } from './python.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -15,12 +16,12 @@ import { TILE_W } from '../../src/engine/iso';
 // The pipeline renders in Python; game_rules.py is its copy of the game's rules. These tests fail
 // when body.ts changes and the copy does not.
 const dir = fileURLToPath(new URL('.', import.meta.url));
-const python = process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
 const PLANS = ['rigid', 'tender', 'garratt', 'meyer'];
 let py;
 
-beforeAll(() => {
-  const script = `
+describe.skipIf(skipWithoutPython)('game_rules.py', () => {
+  beforeAll(() => {
+    const script = `
 import json, game_rules as g
 parts = {}
 for size, plans in g.PLANS.items():
@@ -29,10 +30,9 @@ for size, plans in g.PLANS.items():
 print(json.dumps({"width": g.DRAWN_WIDTH, "facings": g.FACINGS, "drawn": g.drawn_facings(), "dirs": g.directions("game"),
                   "sizes": g.SIZE_TILES, "plans": g.PLANS, "parts": parts}))
 `;
-  py = JSON.parse(execFileSync(python, ['-c', script], { cwd: dir, encoding: 'utf8' }));
-});
+    py = JSON.parse(execFileSync(python, ['-c', script], { cwd: dir, encoding: 'utf8' }));
+  });
 
-describe('game_rules.py', () => {
   it('renders exactly the drawn facings', () => {
     expect(py.facings).toBe(FACINGS);
     expect(py.drawn).toEqual([...DRAWN_FACINGS].sort((a, b) => a - b));
