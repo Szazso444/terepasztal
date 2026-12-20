@@ -38,7 +38,9 @@ export const situationIcon = (id: string): EventIconId => CHIP_ICON[id] ?? 'flag
 export class SituationWindow implements Screen {
   readonly id = 'situations';
   readonly frameSize = 'M';
-  readonly title = STR.situations.title;
+  get title() {
+    return STR.situations.title;
+  }
   readonly root = el('div', { class: 'sit-window' });
   readonly chips = el('div', { id: 'situation-chips' });
   private drawn = '';
@@ -49,6 +51,13 @@ export class SituationWindow implements Screen {
 
   constructor(private readonly d: SituationWindowParts) {}
 
+  /** The language changed: what stands is said again, and the chips are drawn again. */
+  relabel() {
+    this.drawn = '';
+    for (const b of this.drawnChips.values()) b.remove();
+    this.drawnChips.clear();
+    this.refresh();
+  }
   onOpen() {
     this.drawn = '';
     this.refresh();

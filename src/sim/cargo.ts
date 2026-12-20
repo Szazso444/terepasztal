@@ -1,5 +1,5 @@
 import { content, type CargoDef, type CargoClass } from '../data/content';
-import { LANGUAGE, STR } from '../strings';
+import { language, STR } from '../strings';
 
 export type { CargoDef, CargoClass };
 export const CARGO: CargoDef[] = content.cargo;
@@ -12,7 +12,7 @@ export function cargoName(id: string): string {
 }
 /** A good after a number in a line of text: its id as English prints it, else its name. */
 export function cargoWord(id: string): string {
-  return LANGUAGE === 'en' ? id : cargoName(id).toLowerCase();
+  return language() === 'en' ? id : cargoName(id).toLowerCase();
 }
 export function cargoDef(id: string): CargoDef {
   const c = byId.get(id);

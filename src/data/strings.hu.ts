@@ -1943,8 +1943,10 @@ export const HU: Strings = {
       'A játékot a Pastoral Pulse nyitja, utána mind a nyolc szám véletlen sorrendben szól, körönként. A kikapcsolt sor megtartja a szintjét.',
     gameplay: 'Játékmenet',
     language: 'Nyelv',
-    languageNote: 'A nyelvváltás újratölti az oldalt; a folyamatban lévő játékot előbb menti.',
-    languageHeld: 'A nyelv nem változott: a játékot vagy a beállítást nem sikerült menteni.',
+    languageNote:
+      'A váltás azonnal látszik, a játék közben tovább fut; a választás a következő látogatásra is megmarad.',
+    languageHeld:
+      'A nyelv csak erre a látogatásra változott: a böngésző nem tárolta el a beállítást.',
     edgeScroll: 'Görgetés a képernyő szélén',
     autosave: 'Automatikus mentés (percenként)',
     dayNight: 'Nappalok és éjszakák',

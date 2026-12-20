@@ -52,6 +52,10 @@ export class NewGameScreen implements Screen {
   private enterBound = false;
   /** the picker Start opens over this screen; Back and Esc return here */
   private readonly difficulty: DifficultyScreen;
+  /** the picker, for the screens kept by id */
+  get pickerScreen(): Screen {
+    return this.difficulty;
+  }
 
   constructor(
     private readonly actions: NewGameActions,

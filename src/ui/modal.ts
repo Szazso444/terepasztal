@@ -136,6 +136,10 @@ export class ScreenStack<S extends Stackable> {
     if (this.current === s) this.back();
     else this.open(s);
   }
+  /** Each open screen stands in for another, nothing closed or opened: the UI was built again. */
+  swap(by: (s: S) => S) {
+    this.stack = this.stack.map(by);
+  }
 
   private leaveTop() {
     this.stack.pop()?.onClose?.();
@@ -382,6 +386,21 @@ export class ScreenManager {
   /** the top screen stands on another one or on a menu */
   get stacked() {
     return this.stack.depth > 1 || !!this.menuUnder?.();
+  }
+  /** every open screen, the bottom one first */
+  get openScreens(): readonly Screen[] {
+    return this.stack.items;
+  }
+  /**
+   * The UI was built again: each open screen is replaced by its twin in the new one, drawn as it
+   * opens, and the frame shows the top one. No screen closes or opens for the game's purposes, so
+   * the clock, the build tool and the sounds are left as they were.
+   */
+  replaceOpen(twin: (s: Screen) => Screen) {
+    this.stack.swap(twin);
+    for (const s of this.stack.items) s.onOpen?.();
+    const top = this.stack.current;
+    if (top) this.show(top);
   }
   /** Open `s` alone, in place of whatever is up. */
   open(s: Screen) {
