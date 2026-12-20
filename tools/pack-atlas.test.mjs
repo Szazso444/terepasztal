@@ -145,6 +145,59 @@ describe('pack-atlas', () => {
     expect(readFileSync(join(out(), 'rolling.json')).equals(json)).toBe(true);
   });
 
+  it('copies resolution from the source and refuses one outside 1 to 8', () => {
+    const hi = join(dir, 'hi');
+    mkdirSync(hi, { recursive: true });
+    writeFileSync(join(hi, 'one.png'), readFileSync(join(src(), 'wide.png')));
+    writeFileSync(join(hi, 'atlas.json'), JSON.stringify({ resolution: 4 }));
+    run('hires', '--src', hi, '--out', out());
+    expect(readAtlas('hires')).toMatchObject({ resolution: 4, frames: { 'hires/one': {} } });
+    expect(readAtlas('rolling').resolution).toBeUndefined();
+    for (const bad of [0, 9, 'x']) {
+      writeFileSync(join(hi, 'atlas.json'), JSON.stringify({ resolution: bad }));
+      expect(() => run('hires-bad', '--src', hi, '--out', out())).toThrow(/resolution/);
+    }
+  });
+
+  it('refuses to drop frames or a resolution the target holds, unless told to replace', () => {
+    const one = join(dir, 'one');
+    mkdirSync(one, { recursive: true });
+    writeFileSync(join(one, 'wide.png'), readFileSync(join(src(), 'wide.png')));
+    // The target as another tool left it: an extra frame and resolution 4.
+    const target = { resolution: 4, frames: { 'guard/wide': {}, 'guard/other': {} } };
+    const write = () =>
+      writeFileSync(join(out(), 'guard.json'), `${JSON.stringify(target, null, 2)}\n`);
+    write();
+    const before = readFileSync(join(out(), 'guard.json'));
+    let message = '';
+    try {
+      execFileSync(process.execPath, [script, 'guard', '--src', one, '--out', out()], {
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+    } catch (e) {
+      message = String(e.stderr);
+    }
+    expect(message).toContain('guard/other');
+    expect(message).toContain('resolution 4');
+    expect(readFileSync(join(out(), 'guard.json')).equals(before)).toBe(true);
+
+    // Supplying the resolution is not enough while a frame would still be lost.
+    writeFileSync(join(one, 'atlas.json'), JSON.stringify({ resolution: 4 }));
+    expect(() => run('guard', '--src', one, '--out', out())).toThrow(/guard\/other/);
+    // Supplying every frame at the same resolution packs.
+    writeFileSync(join(one, 'other.png'), readFileSync(join(src(), 'tall.png')));
+    run('guard', '--src', one, '--out', out());
+    expect(Object.keys(readAtlas('guard').frames).sort()).toEqual(['guard/other', 'guard/wide']);
+
+    // --replace overwrites whatever the target held.
+    write();
+    rmSync(join(one, 'other.png'));
+    rmSync(join(one, 'atlas.json'));
+    run('guard', '--src', one, '--out', out(), '--replace');
+    expect(readAtlas('guard')).toEqual({ frames: { 'guard/wide': expect.any(Object) } });
+  });
+
   it('refuses a folder it cannot pack', () => {
     expect(() => run('rolling', '--src', join(dir, 'nope'), '--out', out())).toThrow();
     const empty = join(dir, 'empty');
