@@ -70,7 +70,7 @@ export const HU: Strings = {
       'A várost az állomása lerakásakor nevezheted el, és bármikor átnevezheted.',
       'Mutass a dátum melletti korszakra, és látod, mit kér a következő.',
       'A vonat nem indul olyan útra, amelynek a végéről már nem érné el az üzemanyagot.',
-      'Az egyvágányú pályát egész szakaszokban osztja ki a játék, így a vonatok egy szakaszon belül sosem találkoznak szemből.',
+      'Egyvágányú vonalon két vonat csak kitérőnél fér el egymás mellett: váltó, egyenes szakasz, váltó. Építs egyet, mielőtt egy második vonat is rákerül a vonalra.',
     ],
   },
   hud: {
@@ -1467,6 +1467,8 @@ export const HU: Strings = {
       `Egyik kocsija sem szállítja ezt: ${cargo}, pedig ezt termeli: ${station}.`,
     emptyNoWagons: (cargo: string, station: string) =>
       `Nincs kocsija, pedig ezt termeli: ${station} (${cargo}).`,
+    noPassing:
+      'Már van egy vonat ezen a vonalon, és nincs hol két vonat elkerülje egymást. Elakadnak egymásban. Építs kitérőt, amely elég hosszú a vonatnak: váltó, egy szakasz egyenes sín, váltó.',
     emptyYes: 'Indítás így is',
     emptyNo: 'Kocsik módosítása',
     title: 'Pályaudvar',

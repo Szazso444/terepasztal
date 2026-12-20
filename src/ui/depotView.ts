@@ -1,5 +1,7 @@
 import { STR } from '../strings';
 import { rules } from '../sim/rules';
+import type { TrackGraph } from '../world/track';
+import { trainsWithoutPassingPlace } from '../sim/passingPlace';
 import { defaultStop, DYNAMIC_MODES, type RouteMode, type StopPlan } from '../sim/trains';
 
 /**
@@ -823,4 +825,24 @@ export function dockView(c: { reason: string | null; dock: { text: string; ok: b
   why: string | null;
 } {
   return { gate: c.dock.ok ? c.dock.text : '', why: c.reason };
+}
+
+/**
+ * Whether the train about to leave `gate` would share a line with a train already out and no
+ * passing place lies between them (`trainsWithoutPassingPlace`). The trains standing at the
+ * depot's own gates are in the depot, not out. A warning for the dock: Dispatch still works.
+ */
+export function noPassingAhead(
+  track: TrackGraph,
+  gate: { x: number; y: number } | null,
+  depotGates: readonly { x: number; y: number }[],
+  trains: readonly { headTile: { x: number; y: number } | null }[],
+): boolean {
+  if (!gate) return false;
+  const heads = trains.map((t) =>
+    t.headTile && !depotGates.some((g) => g.x === t.headTile!.x && g.y === t.headTile!.y)
+      ? t.headTile
+      : null,
+  );
+  return heads.some((h) => h) && trainsWithoutPassingPlace(track, gate, heads).length > 0;
 }

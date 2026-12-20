@@ -89,7 +89,7 @@ const EN = {
       'Name a town when you place its station. You can rename it any time.',
       'Hover the age beside the date to see what the next age asks for.',
       'A train never starts a leg it could not finish and still reach fuel from.',
-      'Single track is handed out in whole sections, so trains never meet head-on inside one.',
+      'On a single line two trains can pass only at a passing loop: a switch, a straight stretch, a switch. Build one before a second train shares the line.',
     ],
   },
   hud: {
@@ -1767,6 +1767,9 @@ const EN = {
       `None of its wagons can carry ${cargo}, which ${station} makes.`,
     emptyNoWagons: (cargo: string, station: string) =>
       `It has no wagons, and ${station} makes ${cargo}.`,
+    /** beside Dispatch: a train is already out on this line and no loop lets two pass */
+    noPassing:
+      'A train is already out on this line and nothing lets two trains pass. They will block each other. Build a passing loop long enough for the train: a switch, a stretch of straight track, a switch.',
     emptyYes: 'Dispatch anyway',
     emptyNo: 'Change the wagons',
     title: 'Depot',
