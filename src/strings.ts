@@ -1524,6 +1524,15 @@ const EN = {
     /** said for a while when the contract failed: what went wrong, and what to do next time */
     contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
       `Contract failed: ${delivered} of ${amount} ${cargo} came in before time ran out. Fine ${fine}. Next time check the size and the time left against your trains before accepting.`,
+    /** the same, when the train never loaded because its wagons held another cargo it could not put down */
+    contractFailedHeld: (
+      delivered: number,
+      amount: number,
+      cargo: string,
+      fine: string,
+      held: string,
+    ) =>
+      `Contract failed: ${delivered} of ${amount} ${cargo} came in. The train's wagons were full of ${held} and it could not put it down, so no ${cargo} could be loaded. Fine ${fine}. Empty the wagons (or stop loading ${held} on the line) before taking the next contract.`,
   },
   advisor: {
     button: 'Advisor',

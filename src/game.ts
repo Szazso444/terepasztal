@@ -3141,13 +3141,12 @@ export class Game implements UiHost {
     const G = STR.goal;
     const to = this.builder.stationById(c.destId)?.name ?? '?';
     const cargo = namesRich([c.cargo]);
+    const held = failed && c.delivered < 1 ? this.contractJobs.heldBack(c) : null;
+    const fine = failed ? moneyRich(this.contracts.failFine(c)) : '';
     const text = failed
-      ? G.contractFailed(
-          Math.floor(c.delivered),
-          c.amount,
-          cargo,
-          moneyRich(this.contracts.failFine(c)),
-        )
+      ? held
+        ? G.contractFailedHeld(Math.floor(c.delivered), c.amount, cargo, fine, namesRich([held]))
+        : G.contractFailed(Math.floor(c.delivered), c.amount, cargo, fine)
       : G.contractDone(c.amount, cargo, to, moneyRich(c.payout));
     this.ui.goalLine.say(text, failed, failed ? 14000 : 9000, performance.now());
   }

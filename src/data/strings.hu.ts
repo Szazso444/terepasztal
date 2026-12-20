@@ -1235,6 +1235,14 @@ export const HU: Strings = {
       `A szerződés teljesült: ${amount} egység árut (${cargo}) szállítottál ide: ${to}. Bevétel: ${money}.`,
     contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
       `A szerződés megbukott: ${delivered} / ${amount} (${cargo}) érkezett meg a határidőig. Bírság: ${fine}. Legközelebb vess egybe a méretet és a hátralévő időt a vonataiddal, mielőtt elfogadod.`,
+    contractFailedHeld: (
+      delivered: number,
+      amount: number,
+      cargo: string,
+      fine: string,
+      held: string,
+    ) =>
+      `A szerződés megbukott: ${delivered} / ${amount} (${cargo}) érkezett meg. A vonat kocsijai tele voltak ezzel: ${held}, és nem tudta lerakni, ezért nem fért fel rá az áru (${cargo}). Bírság: ${fine}. Ürítsd ki a kocsikat (vagy ne rakodjon ${held} árut az útvonalon), mielőtt a következő szerződést elfogadod.`,
   },
   advisor: {
     button: 'Tanácsadó',
