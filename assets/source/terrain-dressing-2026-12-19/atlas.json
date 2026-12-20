@@ -1,0 +1,153 @@
+{
+  "resolution": 4,
+  "frames": {
+    "dressing/fence_A": {
+      "ax": 40.2,
+      "ay": 65.8
+    },
+    "dressing/fence_B": {
+      "ax": 40.2,
+      "ay": 66.2
+    },
+    "dressing/fence_post": {
+      "ax": 8.5,
+      "ay": 46
+    },
+    "dressing/fence_gate": {
+      "ax": 33.4,
+      "ay": 62.3
+    },
+    "dressing/hedge_A": {
+      "ax": 47.4,
+      "ay": 52.6
+    },
+    "dressing/hedge_B": {
+      "ax": 47.9,
+      "ay": 52.6
+    },
+    "dressing/hedge_block": {
+      "ax": 26.9,
+      "ay": 38.6
+    },
+    "dressing/hedge_end": {
+      "ax": 27.4,
+      "ay": 38.6
+    },
+    "dressing/wall_A": {
+      "ax": 44.8,
+      "ay": 55.1
+    },
+    "dressing/wall_B": {
+      "ax": 44.5,
+      "ay": 55.1
+    },
+    "dressing/wall_pillar": {
+      "ax": 19.5,
+      "ay": 59
+    },
+    "dressing/wall_end": {
+      "ax": 31.7,
+      "ay": 46.2
+    },
+    "dressing/path_A": {
+      "ax": 88.4,
+      "ay": 47
+    },
+    "dressing/path_B": {
+      "ax": 90.2,
+      "ay": 47
+    },
+    "dressing/path_bend_low": {
+      "ax": 91.1,
+      "ay": 15.5
+    },
+    "dressing/path_cross": {
+      "ax": 90.2,
+      "ay": 47
+    },
+    "dressing/crop_wheat": {
+      "ax": 130.7,
+      "ay": 102.4
+    },
+    "dressing/crop_seedlings": {
+      "ax": 129.8,
+      "ay": 82.1
+    },
+    "dressing/crop_plough": {
+      "ax": 130.2,
+      "ay": 78.3
+    },
+    "dressing/crop_cabbage": {
+      "ax": 130.2,
+      "ay": 81
+    },
+    "dressing/path_bend_high": {
+      "ax": 88.4,
+      "ay": 47
+    },
+    "dressing/path_end": {
+      "ax": 88.4,
+      "ay": 47
+    },
+    "dressing/crop_stubble": {
+      "ax": 130.2,
+      "ay": 87.3
+    },
+    "dressing/path_T": {
+      "ax": 90.2,
+      "ay": 47
+    },
+    "dressing/haystack_round": {
+      "ax": 39,
+      "ay": 78
+    },
+    "dressing/hay_rick": {
+      "ax": 35,
+      "ay": 54
+    },
+    "dressing/hay_bales": {
+      "ax": 27,
+      "ay": 42
+    },
+    "dressing/wheat_sheaves": {
+      "ax": 27.5,
+      "ay": 46
+    },
+    "dressing/crate": {
+      "ax": 19,
+      "ay": 30
+    },
+    "dressing/crate_stack": {
+      "ax": 30,
+      "ay": 50
+    },
+    "dressing/sacks": {
+      "ax": 26.5,
+      "ay": 38
+    },
+    "dressing/barrels": {
+      "ax": 25,
+      "ay": 42
+    },
+    "dressing/rocks_small": {
+      "ax": 16,
+      "ay": 22
+    },
+    "dressing/rocks_large": {
+      "ax": 30,
+      "ay": 38
+    },
+    "dressing/trough": {
+      "ax": 22,
+      "ay": 30
+    },
+    "dressing/woodpile": {
+      "ax": 27,
+      "ay": 38
+    },
+    "dressing/shadow_soft": {
+      "ax": 48,
+      "ay": 18
+    }
+  }
+}

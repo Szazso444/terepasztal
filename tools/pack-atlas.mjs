@@ -20,6 +20,7 @@
  * Anchors are given against the untrimmed render, and trimming corrects them, so a fixed
  * camera and one `anchor` entry covers a whole group.
  *
+ * `"resolution": N` in `<src>/atlas.json` is copied to the output (texels per world pixel, as the loader reads it).
  * `"partial": true` in `<src>/atlas.json` is copied to the output. The game then keeps the
  * group's generator and lays these frames over it, instead of replacing the whole group.
  *
@@ -171,7 +172,11 @@ function main() {
       .sort()
       .map((k) => [k, frames[k]]),
   );
-  const table = meta.partial === true ? { partial: true, frames: ordered } : { frames: ordered };
+  const res = Number.isFinite(meta.resolution) ? { resolution: meta.resolution } : {};
+  const table =
+    meta.partial === true
+      ? { ...res, partial: true, frames: ordered }
+      : { ...res, frames: ordered };
   writeFileSync(jsonPath, `${JSON.stringify(table, null, 2)}\n`);
 
   console.log(
