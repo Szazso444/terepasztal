@@ -45,9 +45,20 @@ interface Slot {
   clackN: number;
   /** the level the slot is fading to */
   lastGain: number;
+  /** the speed the voice sounds at: it follows the train's with a coast-down when it stops */
+  v: number;
+  /** where a standing steam engine's slow breathing goes */
+  idleBus: GainNode;
+  idlePhase: number;
 }
 
 const FRAME_STEP = 0.05;
+/** Seconds the voice takes to come down to the train's speed: the coast after a stop. */
+const COAST_S = 0.5;
+/** Below this a voice is the idling of a train that stands, not a train running. */
+const IDLE_SPEED = 0.04;
+/** How loud a standing train is next to a running one. */
+const IDLE_SHARE = 0.8;
 
 /**
  * The sound of trains running: one voice per train among the six nearest the centre of the
@@ -56,6 +67,10 @@ const FRAME_STEP = 0.05;
  * panned and hushed by where the train is on screen. The one-shots are two pre-rendered sample
  * sets, so a chuff costs one buffer source, and the whole update runs 20 times a second, not per
  * frame. Pause silences it, and so does a hidden tab.
+ *
+ * A train that stops does not cut out: its voice coasts down over a second or two, and the one
+ * standing train nearest the centre that is loading idles quietly (a steam engine breathes, a
+ * diesel ticks over, an electric hums), so the dwell is not dead air.
  */
 export class TrainVoices {
   private slots = new Map<number, Slot>();
@@ -69,6 +84,7 @@ export class TrainVoices {
     d: number;
     t: VoiceTrain;
     sp: { pan: number; gain: number; muffle: number };
+    idle: boolean;
   }[] = [];
   private wanted: number[] = [];
   private current: number[] = [];
@@ -120,7 +136,9 @@ export class TrainVoices {
     s.traction = traction;
     s.chuffPhase = 0;
     s.clackPhase = 0;
+    s.idlePhase = 0.5;
     s.lastGain = -1;
+    s.v = t.state === 'moving' ? Math.min(t.speed, 0.3) : 0;
     s.gain.gain.value = 0;
     this.buildEngine(s, traction);
     return s;
@@ -138,8 +156,11 @@ export class TrainVoices {
     chuffBus.gain.value = 0.55;
     const clackBus = ctx.createGain();
     clackBus.gain.value = 0.2;
+    const idleBus = ctx.createGain();
+    idleBus.gain.value = 1.2;
     chuffBus.connect(gain);
     clackBus.connect(gain);
+    idleBus.connect(gain);
     gain.connect(lp);
     if (pan) {
       lp.connect(pan);
@@ -161,6 +182,9 @@ export class TrainVoices {
       chuffN: 0,
       clackN: 0,
       lastGain: -1,
+      v: 0,
+      idleBus,
+      idlePhase: 0,
     };
   }
 
@@ -184,9 +208,10 @@ export class TrainVoices {
     };
     if (traction === 'diesel') {
       f.type = 'lowpass';
-      f.frequency.value = 400;
+      f.frequency.value = 650;
       add('sawtooth', 48);
       add('sawtooth', 96, 7);
+      add('sawtooth', 192, -5);
       const lfo = ctx.createOscillator();
       lfo.frequency.value = 12;
       const depth = ctx.createGain();
@@ -270,7 +295,11 @@ export class TrainVoices {
     if (running && view) {
       let n = 0;
       for (const t of trains) {
-        if (t.state !== 'moving' || t.speed < 0.04) continue;
+        const moving = t.state === 'moving' && t.speed >= IDLE_SPEED;
+        const slot = this.slots.get(t.id);
+        const coasting = !moving && slot !== undefined && slot.v >= IDLE_SPEED;
+        const idle = !moving && !coasting && t.state === 'loading';
+        if (!moving && !coasting && !idle) continue;
         const p = t.headPos;
         if (!p) continue;
         const sc = view.project(p.x, p.y);
@@ -278,18 +307,26 @@ export class TrainVoices {
         if (!sp.audible) continue;
         let c = this.cands[n];
         if (!c) {
-          c = { id: 0, d: 0, t, sp };
+          c = { id: 0, d: 0, t, sp, idle };
           this.cands[n] = c;
         }
         c.id = t.id;
         c.d = 1 / Math.max(0.001, sp.gain);
         c.t = t;
         c.sp = sp;
+        c.idle = idle;
         n++;
       }
       this.cands.length = n;
     }
-    const picked = pickNearest(this.cands, TRAIN_VOICE_CAP);
+    // one standing train at most idles at a time: the nearest
+    let idling = false;
+    const picked = pickNearest(this.cands, TRAIN_VOICE_CAP).filter((c) => {
+      if (!c.idle) return true;
+      if (idling) return false;
+      idling = true;
+      return true;
+    });
     this.wanted.length = 0;
     for (const c of picked) this.wanted.push(c.id);
     this.current.length = 0;
@@ -322,16 +359,34 @@ export class TrainVoices {
     clockSpeed: number,
     level: number,
   ) {
-    const g = sp.gain * level;
+    // the voice follows the train's speed, and eases down to nothing when it stops
+    const target = t.state === 'moving' ? t.speed : 0;
+    s.v += (target - s.v) * (1 - Math.exp(-step / COAST_S));
+    if (target === 0 && s.v < IDLE_SPEED) s.v = 0;
+    const idle = s.v < IDLE_SPEED;
+    const running = Math.min(1, s.v / 0.3);
+    const g = sp.gain * level * (IDLE_SHARE + (1 - IDLE_SHARE) * running);
     if (Math.abs(g - s.lastGain) > 0.002) {
       s.gain.gain.setTargetAtTime(g, now, 0.08);
       s.lastGain = g;
     }
     s.pan?.pan.setTargetAtTime(sp.pan, now, 0.08);
     s.lp.frequency.setTargetAtTime(sp.muffle || 20000, now, 0.1);
-    const share = speedShare(t.speed);
+    const share = speedShare(s.v);
     if (s.traction === 'steam') {
-      s.chuffPhase += chuffRate(t.speed, clockSpeed) * step;
+      if (idle) {
+        // a standing engine breathes: a soft puff every two seconds or so, never the same
+        s.idlePhase += (0.45 + Math.random() * 0.1) * step;
+        if (s.idlePhase >= 1) {
+          s.idlePhase -= 1;
+          this.shot(
+            this.chuffs[s.chuffN++ % this.chuffs.length],
+            s.idleBus,
+            now + Math.random() * step,
+          );
+        }
+      }
+      s.chuffPhase += chuffRate(s.v, clockSpeed) * step;
       let guard = 0;
       while (s.chuffPhase >= 1 && guard++ < 3) {
         s.chuffPhase -= 1;
@@ -340,21 +395,21 @@ export class TrainVoices {
       }
     } else if (s.engine && s.filter) {
       if (s.traction === 'diesel') {
-        s.engine.gain.setTargetAtTime(0.16 + 0.12 * share, now, 0.2);
+        s.engine.gain.setTargetAtTime((idle ? 0.16 : 0.16 + 0.12 * share) * 0.36, now, 0.2);
       } else if (s.traction === 'electric') {
-        const f = 220 + 400 * share;
+        const f = idle ? 110 : 220 + 400 * share;
         s.oscs[0]?.frequency.setTargetAtTime(f, now, 0.15);
         s.oscs[1]?.frequency.setTargetAtTime(f * 2, now, 0.15);
-        s.engine.gain.setTargetAtTime(0.05 + 0.1 * share, now, 0.2);
+        s.engine.gain.setTargetAtTime(idle ? 0.2 : 0.05 + 0.1 * share, now, 0.2);
       } else {
         const f = 140 + 560 * share;
         s.oscs[0]?.frequency.setTargetAtTime(f, now, 0.15);
         s.oscs[1]?.frequency.setTargetAtTime(f * 2, now, 0.15);
-        s.engine.gain.setTargetAtTime(0.06 + 0.12 * share, now, 0.2);
+        s.engine.gain.setTargetAtTime((idle ? 0.12 : 0.06 + 0.12 * share) * 0.55, now, 0.2);
       }
     }
     if (s.traction !== 'magnetic') {
-      s.clackPhase += clackRate(t.speed, clockSpeed) * step;
+      s.clackPhase += clackRate(s.v, clockSpeed) * step;
       let guard = 0;
       while (s.clackPhase >= 1 && guard++ < 3) {
         s.clackPhase -= 1;

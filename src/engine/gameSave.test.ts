@@ -430,7 +430,7 @@ describe('Game.loadSlot, Game.loadSave and Game.importSave', () => {
       expect(bootPlan(intent)).toEqual({
         loading: true,
         reveal: true,
-        clickToBegin: true,
+        clickToBegin: false,
         music: 'loaded',
       });
     },
@@ -797,9 +797,17 @@ describe('Game.buyChunk', () => {
       expect(warn.mock.calls.length, why).toBe(want.logged);
       // a reload lands in the grown game, at the speed it ran; the map is not redrawn first
       expect(reload.mock.calls.length, why).toBe(want.reload ? 1 : 0);
-      expect(session.items.get(INTENT_KEY), why).toBe(
-        want.reload ? JSON.stringify({ action: 'continue', keepSpeed: true }) : undefined,
-      );
+      // and names the chunk it was grown for, so the new page can frame and celebrate it
+      const storedIntent = session.items.get(INTENT_KEY);
+      if (!want.reload) expect(storedIntent, why).toBeUndefined();
+      else {
+        const regionsX = b.map.regionsX;
+        expect(JSON.parse(storedIntent!), why).toEqual({
+          action: 'continue',
+          keepSpeed: true,
+          land: { rx: i % regionsX, ry: Math.floor(i / regionsX), from: regionsX },
+        });
+      }
       const redrawn = want.reload ? 0 : 1;
       expect(rebuilt, why).toEqual({ fog: redrawn, regions: redrawn, minimap: redrawn });
       seen.add(want.reload ? 'reload' : `${want.stored} ${want.toasts.map((t) => t.text)}`);

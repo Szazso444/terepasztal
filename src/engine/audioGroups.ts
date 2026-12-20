@@ -47,6 +47,10 @@ export const EVENT_GROUP: Record<SoundEvent, SoundGroup> = {
   'tier.up': 'events',
   'land.buy': 'events',
   'game.bankrupt': 'events',
+  'contract.offer': 'money',
+  'train.stuck': 'trains',
+  'day.break': 'events',
+  'milestone.first': 'events',
 };
 
 /** A row of the Audio screen. `sfx` is Effects, under the name settings files have always had. */

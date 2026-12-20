@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MAX_DWELL_FULL } from '../sim/trains';
 import { trainNote, type NoteEnv, type NoteFacts } from './trainNote';
-import { FIRST_LINE_DWELL, carriedOf, firstLineStops, runsEmpty } from './depotView';
+import { rules } from '../sim/rules';
+import { carriedOf, firstLineStops, runsEmpty } from './depotView';
 import { defaultStop } from '../sim/trains';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -76,9 +77,9 @@ describe('a loading train says how full it is and when it leaves', () => {
   });
   it('a first line stop waits half the day it waited, and keeps a limit the player set', () => {
     const [a, b] = firstLineStops([defaultStop(1), { ...defaultStop(2), maxDwell: 30 }]);
-    expect(a.maxDwell).toBe(FIRST_LINE_DWELL);
+    expect(a.maxDwell).toBe(rules.firstTrainWaitSeconds);
     expect(b.maxDwell).toBe(30);
-    expect(FIRST_LINE_DWELL).toBeLessThan(MAX_DWELL_FULL);
+    expect(rules.firstTrainWaitSeconds).toBeLessThan(MAX_DWELL_FULL);
   });
 });
 

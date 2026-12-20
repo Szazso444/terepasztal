@@ -992,6 +992,37 @@ html[lang='hu'] .panel-name {
   transform-origin: left center;
   transition: transform 0.25s ease-out;
 }
+/* the hold while a land purchase grows the world: it takes every click, and the line fades in */
+.land-survey {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 18vh;
+  background: rgba(10, 14, 12, 0);
+  animation: land-survey-in 1.2s ease-out forwards;
+  cursor: progress;
+}
+.land-survey > div {
+  padding: 8px 18px;
+  border-radius: 8px;
+  background: rgba(20, 28, 24, 0.82);
+  color: #f1e9c9;
+  font-size: 18px;
+  letter-spacing: 0.02em;
+}
+@keyframes land-survey-in {
+  to {
+    background: rgba(10, 14, 12, 0.35);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .land-survey {
+    animation: none;
+  }
+}
 /* the black layer of the reveal: it fades in over the picture, then the iris is its mask */
 .ls-black {
   position: absolute;
@@ -6798,6 +6829,27 @@ body:has(#modal-root[style*='display: flex']) #minimap {
     0 0,
     0% 50%;
   animation: title-pan 90s ease-in-out infinite alternate;
+}
+/* on a wide screen the frame stands on the right, so the key art's locomotive is clear of it */
+@media (min-width: 1400px) {
+  #menu-root {
+    justify-content: flex-end;
+    padding-left: 0;
+    padding-right: calc(6vw + 40px);
+    background-image:
+      linear-gradient(
+        270deg,
+        rgba(4, 8, 10, 0.78) 0%,
+        rgba(4, 8, 10, 0.4) 36%,
+        rgba(4, 8, 10, 0.05) 100%
+      ),
+      var(--title-art);
+  }
+}
+#menu-root .k-frame.k-title .k-head {
+  text-shadow:
+    2px 2px 0 #000,
+    0 0 18px rgba(255, 196, 96, 0.35);
 }
 @media (max-aspect-ratio: 4 / 3) {
   #menu-root {

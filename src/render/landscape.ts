@@ -53,11 +53,21 @@ const WORKERS = Math.max(
 );
 /** Fresh worker pools started after a failure before the landscape turns off for the session. */
 const RESTARTS = 1;
+/** More pools a slow machine's no-answer gets: a busy one is not a broken one. */
+const TIMEOUT_RESTARTS = 3;
 /**
  * Milliseconds of running time a paint job may go unanswered before it counts as lost and the pool
- * is replaced. A chunk paints in a second or two, a close-view copy in a few.
+ * is replaced. A chunk paints in a second or two, a close-view copy in a few; a
+ * busy machine with a core or two can take a minute, so the wait is 120 s, up to 360 s on few
+ * cores, and a pool lost to no answer is replaced TIMEOUT_RESTARTS more times before the per-tile
+ * ground stands in.
  */
-export const JOB_TIMEOUT_MS = 30_000;
+export const JOB_TIMEOUT_MS =
+  120_000 *
+  Math.min(
+    3,
+    Math.max(1, 4 / (typeof navigator === 'undefined' ? 2 : navigator.hardwareConcurrency || 2)),
+  );
 /**
  * The most one frame adds to a job's waiting time, so a pause (a hidden tab, a sleeping machine)
  * does not count against the job the worker was painting when it began.
@@ -403,11 +413,11 @@ export class Landscape {
    * next failure turns the landscape off. A pool's later errors, such as every worker failing to
    * load the same sheet, are one failure.
    */
-  private crash(slot: Slot | null, reason: string, detail?: unknown) {
+  private crash(slot: Slot | null, reason: string, detail?: unknown, slow = false) {
     if (this.root.destroyed || this.failed || (slot && !this.slots.includes(slot))) return;
     console.error(`Landscape: ${reason}`, ...(detail === undefined ? [] : [detail]));
     this.stop();
-    if (this.starts <= RESTARTS) {
+    if (this.starts <= RESTARTS + (slow ? TIMEOUT_RESTARTS : 0)) {
       console.warn('Landscape: restarting the paint workers');
       // Close-view copies handed to the old pool are asked for again on the next focus.
       this.focusKey = '';
@@ -853,6 +863,8 @@ export class Landscape {
       this.crash(
         late,
         `a paint worker gave no answer in ${JOB_TIMEOUT_MS / 1000} s (${late.job.id})`,
+        undefined,
+        true,
       );
   }
   /**

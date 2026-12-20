@@ -21,13 +21,16 @@ interface Outfit {
   hat?: RGB;
   skirt?: boolean;
 }
-/** worker blue, farmer brown, townsman grey, woman red */
+/** worker ochre, farmer brown, townsman warm grey, woman red: warm shirts that stand off the grass */
 const OUTFITS: Outfit[] = [
-  { body: [72, 96, 124], legs: [52, 68, 88], hat: [84, 108, 132] },
+  { body: [196, 140, 62], legs: [76, 82, 100], hat: [226, 196, 120] },
   { body: [150, 112, 70], legs: [110, 80, 50], hat: [206, 188, 148] },
-  { body: [104, 106, 104], legs: [68, 70, 70], hat: [52, 56, 54] },
+  { body: [188, 178, 150], legs: [86, 78, 70], hat: [74, 62, 54] },
   { body: [152, 74, 70], legs: [112, 52, 50], skirt: true },
 ];
+
+/** the figures' outline: a warm dark grey, lighter than the scenery's, so they do not clot */
+const PEOPLE_OUTLINE: RGB = [62, 58, 56];
 
 /** ~4x10 figure inside a 6x12 buffer (1px margin for the outline). Frame f swaps the legs. */
 function walker(o: Outfit, f: number): PixelBuf {
@@ -67,7 +70,7 @@ function walker(o: Outfit, f: number): PixelBuf {
     b.set(1, 8 + left - 1, HAIR);
     b.set(4, 8 + right - 1, HAIR);
   }
-  b.outline(PAL.outline);
+  b.outline(PEOPLE_OUTLINE);
   return b;
 }
 

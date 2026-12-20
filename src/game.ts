@@ -31,7 +31,7 @@ import { rules, applyGameRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
 import { gameMode, setGameMode, hasGlobalStock, supplyOfMode, type GameMode } from './sim/gameMode';
 import { ageDef, ageStatus, LAST_AGE, railAge, type AgeSnapshot } from './sim/ages';
-import { setIntentAndReload, testingLevel, setTestingLevel } from './intent';
+import { setIntentAndReload, testingLevel, setTestingLevel, type LandBought } from './intent';
 import { Editor } from './editor/editor';
 import { ageUpText } from './ui/ageUpText';
 import { EditorPanel } from './ui/editorPanel';
@@ -92,6 +92,7 @@ import { Inventory } from './gacha/inventory';
 import { Fleet } from './sim/fleet';
 import { TrainRenderer } from './render/trainRenderer';
 import { FollowCamera } from './ui/followCamera';
+import { frameShift } from './ui/dockFraming';
 import { ScreenManager } from './ui/modal';
 import type { DeliveryEvent, Train } from './sim/trains';
 import { defaultStop as defaultStopFor } from './sim/trains';
@@ -159,6 +160,8 @@ import { pieceFrame } from './world/track';
 import { cargoDef, cargoName } from './sim/cargo';
 import {
   depotNetwork,
+  firstTrainClock,
+  holdsEvents,
   goalView,
   offersSale,
   trackBeyondGates,
@@ -168,7 +171,7 @@ import {
 } from './ui/goalLine';
 import { goalKeys } from './ui/guideContent';
 import { ageName, eraView } from './ui/ageTooltip';
-import { fmtMoney } from './ui/dom';
+import { el, fmtMoney } from './ui/dom';
 import { Crafting } from './gacha/crafting';
 import { StoreRegistry, RESOURCE_IDS, fmtCost } from './sim/stores';
 import { cityTiles } from './sim/city';
@@ -253,6 +256,8 @@ const PAN_SPEED = 900; // screen px / s at zoom 1
 /** a pan counts at most this much time per frame, so a stalled frame cannot throw the view */
 const MAX_PAN_DT = 0.05;
 const TRANSITION_MS = 300;
+/** How long a purchase that grows the world waits, input held, for its sound and floater to play. */
+const LAND_SURVEY_MS = 1400;
 /** Relaid track pieces that start their shimmer in one frame; a long stroke's others follow. */
 const PIECE_HALOS_PER_FRAME = 12;
 /** real seconds a "train arrived" notice lasts, for the player who turned that row on */
@@ -304,6 +309,8 @@ export class Game implements UiHost {
   /** the gains and spends of a moment, merged, for the coin sound and the numbers (`ui/moneyFeed.ts`) */
   private moneyFeed = new MoneyFeed();
   private moneyClock = 0;
+  /** how dark it was a frame ago, for the day-break chime */
+  private lastNight = 0;
   private moneyFloaters = new MoneyFloaters();
   track!: TrackGraph;
   builder!: Builder;
@@ -822,6 +829,7 @@ export class Game implements UiHost {
   private eventHour() {
     if (this.mode !== 'play') return;
     this.events.prune(this.clock.days);
+    if (this.eventsHeld()) return;
     if (this.events.check(this.eventWorld(), rules)) this.eventDesk.pump();
   }
 
@@ -850,6 +858,15 @@ export class Game implements UiHost {
     };
   }
   /** Once per game hour in play: the running situations move on, and a new one may start. */
+  /** No event or situation starts before the first contract is done (rules.eventsAfterFirstContract). */
+  private eventsHeld() {
+    return holdsEvents({
+      hold: rules.eventsAfterFirstContract,
+      maxDays: rules.eventsHoldMaxDays,
+      days: this.clock.days,
+      contractsDone: this.contracts.stats.completed,
+    });
+  }
   private situationHour() {
     if (this.mode !== 'play') return;
     const env = this.situationEnv();
@@ -859,7 +876,7 @@ export class Game implements UiHost {
     const gone = this.situationsAt === null ? 0 : now - this.situationsAt;
     this.situationsAt = now;
     this.situations.step(env, Math.min(Math.max(gone, 0), env.daySeconds / 24));
-    this.situations.check(env, rules);
+    if (!this.eventsHeld()) this.situations.check(env, rules);
     this.showSituationResults();
     this.eventDesk.pump();
   }
@@ -1509,6 +1526,7 @@ export class Game implements UiHost {
         const policy = contractPolicyFor(this.settings, e.contract.rarity);
         if (policy === 'accept') this.contracts.accept(e.contract, this.clock.time);
         else if (policy === 'deny') this.contracts.decline(e.contract);
+        else sfx('contract.offer');
       }
       const dest = this.builder.stationById(e.contract.destId);
       if (e.kind === 'completed') {
@@ -1524,6 +1542,7 @@ export class Game implements UiHost {
           target: dest ? { kind: 'tile', x: dest.x, y: dest.y } : null,
         });
         sfx('contract.done');
+        if (this.contracts.stats.completed <= 1) sfx('milestone.first', { kind: 2, delay: 1 });
         this.sayContractEnd(e.contract, false);
       } else if (e.kind === 'cancelled') {
         this.toasts.push(
@@ -1742,6 +1761,11 @@ export class Game implements UiHost {
       uiRoot: this.uiRoot,
     });
     this.uiRoot.append(this.situationWindow.chips);
+    const toolShown = this.build.onToolChanged;
+    this.build.onToolChanged = (t) => {
+      toolShown?.(t);
+      if (t.kind === 'station' || t.kind === 'building') setTimeout(() => this.frameTrackEnd(), 60);
+    };
     // Watched once the toast layer is on the page, so the toast gets its full time. Failed is final
     // and replayed to a late watcher, so this toasts once, even for a failure during init.
     this.world.landscape.watchStatus((s) => {
@@ -2662,9 +2686,15 @@ export class Game implements UiHost {
     const after = afterPurchase(facts, grown);
     if (after.reload) {
       this.say(after.said);
-      setIntentAndReload({ action: 'continue', keepSpeed: true });
+      // let the purchase's sound and money floater finish, with the input held, then come back
+      // into the grown world; the new page frames the chunk and plays the stinger
+      // (`celebrateLand`)
+      const map = this.map;
+      const land = { rx: i % map.regionsX, ry: Math.floor(i / map.regionsX), from: map.regionsX };
+      this.surveyLand(() => setIntentAndReload({ action: 'continue', keepSpeed: true, land }));
       return true;
     }
+    this.celebrateStinger();
     this.world.rebuildFog();
     this.overview.rebuildRegions();
     this.minimap.rebuildBase();
@@ -2673,6 +2703,37 @@ export class Game implements UiHost {
     // into a stored save, storage, a broken number) and warns as it does
     if (after.store) this.save(true);
     return true;
+  }
+  /** The first land's stinger, or a smaller sparkle for the later ones, once sound can play. */
+  private celebrateStinger() {
+    if (this.regions.landCount() <= 2) sfx('milestone.first', { kind: 3, delay: 0.9 });
+  }
+  /**
+   * The wait before the world grows: input held under a "Surveying new land…" line while the
+   * purchase's sound and money floater play out, then `go`.
+   */
+  private surveyLand(go: () => void) {
+    // no page (the node tests): nothing to hold and nothing to wait for
+    if (typeof document === 'undefined') return go();
+    const veil = el('div', { class: 'land-survey' }, el('div', { text: STR.overview.surveying }));
+    document.body.append(veil);
+    window.setTimeout(go, LAND_SURVEY_MS);
+  }
+  /**
+   * The world has grown around a chunk the player just bought (`LandBought`, carried over the
+   * reload): the camera frames it, the toast says so and the first-land stinger plays as soon as
+   * sound can (the first gesture, if the browser has not let this page play yet).
+   */
+  celebrateLand(land: LandBought) {
+    const shift = Math.round((this.map.regionsX - land.from) / 2);
+    const r = this.regions.regionRect((land.ry + shift) * this.map.regionsX + (land.rx + shift));
+    const p = tileToWorld(r.x + r.w / 2, r.y + r.h / 2);
+    this.camera.centerOn(p.x, p.y);
+  }
+  /** After the reveal: what the player hears and reads of the land they bought. */
+  announceLand() {
+    this.toasts.push(STR.overview.landOwned, 'good');
+    audio.whenUnlocked(() => this.celebrateStinger());
   }
   /**
    * A town's balance for its label on the big map. The overview asks every frame, so the rows are
@@ -2907,10 +2968,18 @@ export class Game implements UiHost {
    * starts the clock at 1x, with a note saying so. A player who started it already is not told.
    */
   private startClockOnFirstTrain() {
-    if (!this.resumeOnFirstTrain || this.fleet.trains.length === 0) return;
-    this.resumeOnFirstTrain = false;
-    if (this.clock.speedIndex !== 0 || this.paused || this.mode !== 'play') return;
-    this.clock.setSpeed(1);
+    const r = firstTrainClock({
+      armed: this.resumeOnFirstTrain,
+      trains: this.fleet.trains.length,
+      playing: this.mode === 'play',
+      held: this.paused,
+      speed: this.clock.speedIndex,
+      heldSpeed: this.menuPausedSpeed,
+    });
+    this.resumeOnFirstTrain = r.armed;
+    this.menuPausedSpeed = r.heldSpeed;
+    if (r.speed !== this.clock.speedIndex) this.clock.setSpeed(r.speed);
+    if (!r.note) return;
     this.toasts.push(STR.hud.runningNote(STR.guide.keyNames.Space ?? 'Space'), 'info');
   }
 
@@ -2943,6 +3012,54 @@ export class Game implements UiHost {
   }
 
   /** What the goal line's steps read of the game (`goalLine.ts`). */
+  /**
+   * A station or building tool opened beside the player's track: the dock now stands over the
+   * bottom left of the field, and may cover the track end the next step is built at. Pan the
+   * picture, once, so the end stands in the free field.
+   */
+  private frameTrackEnd() {
+    if (this.mode !== 'play' || this.build.tool.kind === 'none') return;
+    const b = this.builder;
+    const gates = b
+      .depots()
+      .flatMap((d) => stationGates(d.def.id, d.x, d.y, d.rot).map((g) => ({ x: g.x, y: g.y })));
+    const net = depotNetwork(this.track, gates);
+    let end: { x: number; y: number } | null = null;
+    let far = 0;
+    for (const k of net) {
+      const x = k % this.map.w;
+      const y = Math.floor(k / this.map.w);
+      const d = Math.min(...gates.map((g) => Math.abs(g.x - x) + Math.abs(g.y - y)));
+      if (d > far) {
+        far = d;
+        end = { x, y };
+      }
+    }
+    const canvas = this.app.canvas;
+    const dock = document.getElementById('build-dock');
+    if (!end || far < 2 || !dock) return;
+    const cr = canvas.getBoundingClientRect();
+    const w = tileToWorld(end.x + 0.5, end.y + 0.5);
+    const s = this.camera.worldToScreen(w.x, w.y);
+    const boxes = [...dock.children].map((c) => {
+      const r = c.getBoundingClientRect();
+      return {
+        left: r.left - cr.left,
+        top: r.top - cr.top,
+        right: r.right - cr.left,
+        bottom: r.bottom - cr.top,
+      };
+    });
+    const topBar = document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0;
+    const [dx, dy] = frameShift(
+      s.x,
+      s.y,
+      { w: cr.width, h: cr.height, top: topBar - cr.top },
+      boxes,
+    );
+    if (dx || dy) this.camera.pan(-dx, -dy);
+  }
+
   private goalState(): GoalState {
     const b = this.builder;
     const gates = new Set<number>();
@@ -3024,7 +3141,11 @@ export class Game implements UiHost {
     const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     for (const b of this.moneyFeed.due(this.moneyClock)) {
       const spend = b.source === 'spend';
-      if (!spend) sfx('cash.earn', { amount: b.amount, pos: b.at });
+      if (!spend) {
+        sfx('cash.earn', { amount: b.amount, pos: b.at, payout: b.source === 'contract' });
+        // the first money of the save
+        if (this.economy.earned <= b.amount + 0.5) sfx('milestone.first', { kind: 1, delay: 0.4 });
+      }
       const text = (spend ? '-' : '+') + fmtMoney(b.amount);
       // in the world where it happened; and at the counter when it has no place, or is a payout
       // (the player may be looking elsewhere), or is a spend worth showing
@@ -3064,7 +3185,23 @@ export class Game implements UiHost {
     const next = ages[this.economy.tier + 1];
     const nextAge =
       era.percent !== undefined && next ? { name: ageName(next.id), percent: era.percent } : null;
-    line.update(goalView(state, words, { tip: tips[0]?.text ?? null, nextAge }), performance.now());
+    const grow = this.growLine(words);
+    line.update(
+      goalView(state, words, { grow, tip: tips[0]?.text ?? null, nextAge }),
+      performance.now(),
+    );
+  }
+
+  /**
+   * The first purchase: once a contract is done, the money is for land. It stays until the first
+   * chunk beyond the start land is owned, and only names a chunk the player can see and, in time, pay.
+   */
+  private growLine(words: GoalWords): string | null {
+    if (this.contracts.stats.completed === 0 || this.regions.ownedCount() > this.regions.startCount)
+      return null;
+    const i = this.regions.unlocked.findIndex((u, k) => !u && this.regions.isRevealed(k));
+    if (i < 0) return null;
+    return STR.goal.grow(words.keys.overview, fmtMoney(this.regions.price(i)));
   }
 
   /** Plain-language tips for the advisor, worst first. */
@@ -3104,7 +3241,9 @@ export class Game implements UiHost {
     if (b.stations.some((s) => !s.def.depot) && !this.fleet.trains.length)
       tips.push({ key: 'notrain', kind: 'info', text: T.noTrain });
     const idle = this.inventory.free('loco').length;
-    if (idle > 0 && this.fleet.trains.length > 0 && b.stations.length >= 2)
+    // a train still on its first load is the player's work in progress, not a reason to dispatch another
+    const busy = this.fleet.trains.some((t) => t.state === 'loading' || t.state === 'waiting');
+    if (idle > 0 && this.fleet.trains.length > 0 && !busy && this.deliveredGoods)
       tips.push({ key: 'idle', kind: 'info', text: T.idleStock(idle) });
     const steam = this.fleet.trains.some((t) => t.hasSteam);
     if (
@@ -3368,6 +3507,7 @@ export class Game implements UiHost {
     v.zoom = this.camera.zoom;
     // the plan view hears nothing of the trains on the ground
     audio.setView(this.viewTarget === 0 ? v : null);
+    audio.noIncomeYet ??= () => this.economy.earned === 0;
     audio.focusTrain = this.fieldSelected?.id ?? this.follow.trainId ?? null;
     audio.updateTrains(
       dt,
@@ -3412,6 +3552,10 @@ export class Game implements UiHost {
     // the tube opens round the selected pod, so it is seen where it runs
     this.world.tubes.open(this.fieldSelected?.headPos ?? null);
     const night = this.settings.dayNight ? nightness(this.clock.dayFraction) : 0;
+    // the day breaks: a chime as the night falls below half, while the clock runs
+    if (this.settings.dayNight && this.clock.speedIndex > 0 && this.lastNight > 0.5 && night <= 0.5)
+      sfx('day.break');
+    this.lastNight = night;
     const rainI = this.settings.weather && this.weather.kind === 'rain' ? this.weather.visible : 0;
     const fogI = this.settings.weather && this.weather.kind === 'fog' ? this.weather.visible : 0;
     this.dayNight.update(this.clock.dayFraction, this.settings.dayNight, rainI);
