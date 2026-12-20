@@ -2539,8 +2539,8 @@ const EN = {
         'Production chains are short: fewer steps from raw material to finished goods.',
       ],
       changes: [
-        'Start with $22,500, and twice the coal and water.',
-        'Contracts pay 20% more, give you 50% longer, and a missed one costs nothing.',
+        'Start with $22,500 and twice the coal and water, but no wheat.',
+        'Contracts pay 50% more, give you 50% longer, and a missed one costs nothing.',
         'Events come half as often and never slow your line or your towns.',
         'Track wears half as fast, repairs cost half as much as on Normal.',
         'Trains burn 30% less fuel.',
@@ -2579,7 +2579,7 @@ const EN = {
       ],
       changes: [
         'Start with $9,500.',
-        'Contract deadlines are 20% shorter, and a missed contract costs twice the fine.',
+        'Contracts pay 25% less, deadlines are 20% shorter, and a missed contract costs twice the fine.',
         'Events come 50% more often, hit the line and the towns harder, and one left to run out costs cash.',
         'Track wears 50% faster, and repairs cost 60% of the build price.',
         'Trains burn 20% more fuel.',

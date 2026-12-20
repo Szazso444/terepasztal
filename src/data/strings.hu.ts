@@ -2210,8 +2210,8 @@ export const HU: Strings = {
         'A termelési láncok rövidek: kevesebb lépés a nyersanyagtól a kész áruig.',
       ],
       changes: [
-        '22 500 $-ral indulsz, és kétszer annyi szén és víz van a készletben.',
-        'A szerződések 20%-kal többet fizetnek, 50%-kal több időt adnak, a lemaradás nem kerül semmibe.',
+        '22 500 $-ral indulsz, kétszer annyi szén és víz van a készletben, de búza nincs.',
+        'A szerződések 50%-kal többet fizetnek, 50%-kal több időt adnak, a lemaradás nem kerül semmibe.',
         'Az események feleannyiszor jönnek, és soha nem lassítják a vonalat vagy a városokat.',
         'A sín feleannyira kopik, a javítás a Normálénak a fele.',
         'A vonatok 30%-kal kevesebb üzemanyagot égetnek.',
@@ -2250,7 +2250,7 @@ export const HU: Strings = {
       ],
       changes: [
         '9 500 $-ral indulsz.',
-        'A szerződések határideje 20%-kal rövidebb, a lemaradás kétszeres bírsággal jár.',
+        'A szerződések 25%-kal kevesebbet fizetnek, a határidő 20%-kal rövidebb, a lemaradás kétszeres bírsággal jár.',
         'Az események 50%-kal gyakrabban jönnek, keményebben érintik a vonalat és a városokat, és ha magadra hagyod, pénzbe kerül.',
         'A sín 50%-kal gyorsabban kopik, a javítás az építési ár 60%-a.',
         'A vonatok 20%-kal több üzemanyagot égetnek.',

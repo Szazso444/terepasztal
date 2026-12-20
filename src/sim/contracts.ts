@@ -106,9 +106,24 @@ export function outputPerDay(from: Station): number {
     (from.productionPerWeek * from.productionMul) / 7 / Math.max(1, from.producedCargo().length)
   );
 }
+/**
+ * Days of its own output an origin that draws on the shared stock counts as holding. On Easy a
+ * producer's goods go straight into the stock every station and the player share (start goods
+ * included), so what `Station.stored` reads there is the whole pile, not the farm's: 300 wheat the
+ * game started with made the first offer 120 wheat for 12,580. The offer counts the stock only as
+ * far as the origin could have made it itself in this many days.
+ */
+export const SHARED_STOCK_DAYS = 1;
+/** What the origin holds of the cargo, as the board counts it (see `SHARED_STOCK_DAYS`). */
+export function onHand(from: Station, cargo: string): number {
+  const held = from.stored(cargo);
+  return from.outlet?.key === 'global'
+    ? Math.min(held, outputPerDay(from) * SHARED_STOCK_DAYS)
+    : held;
+}
 /** Units of the cargo the origin can have by `days` from now: what stands there and what it makes. */
 export function supplyWithin(from: Station, cargo: string, days: number): number {
-  return from.stored(cargo) + outputPerDay(from) * days;
+  return onHand(from, cargo) + outputPerDay(from) * days;
 }
 /** Game days a modest train needs to carry `amount` over `dist` tiles, with the margin. */
 export function haulDays(amount: number, dist: number): number {
@@ -119,7 +134,7 @@ export function haulDays(amount: number, dist: number): number {
 /** The shortest deadline, in game days, at which an ask of `amount` is feasible; Infinity for none. */
 export function daysNeeded(from: Station, cargo: string, amount: number, dist: number): number {
   const rate = outputPerDay(from);
-  const short = amount / SUPPLY_MARGIN - from.stored(cargo);
+  const short = amount / SUPPLY_MARGIN - onHand(from, cargo);
   const forSupply = short <= 0 ? 0 : rate > 0 ? short / rate : Infinity;
   return Math.max(forSupply, haulDays(amount, dist));
 }
