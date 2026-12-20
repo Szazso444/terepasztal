@@ -128,7 +128,7 @@ const BRANCH: LineStyle = {
   rail: 0.16,
   sleeper: 0.235,
   step: 0.14,
-  shoulder: 0.33,
+  shoulder: 0.29,
   bed: true,
   ballast: ['#827b69', '#a99c82', '#6f695b', '#918570'],
   tie: '#65472f',
