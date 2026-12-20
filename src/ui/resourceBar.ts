@@ -3,7 +3,7 @@ import { STR } from '../strings';
 import { RESOURCE_IDS, type ResourceStore } from '../sim/stores';
 import type { AtlasRegistry } from '../engine/atlas';
 import { resIcon } from './resIcon';
-import { MIN_DAYS, netPerDay, netText, netTone } from './netRate';
+import { MIN_DAYS, barNetText, netPerDay, netTone } from './netRate';
 import { netMoneyPerDay, type MoneyWindow } from '../sim/moneyLedger';
 import { ShownFlows } from '../sim/stats';
 import { supplyMode, type SupplyMode } from '../sim/supply';
@@ -238,7 +238,7 @@ export class ResourceBar {
           // the net a day beside the funds, as beside a stock; construction is not in it
           const net = moneyWindow ? netMoneyPerDay(moneyWindow, MIN_DAYS) : null;
           const nv = this.nets.get(id)!;
-          const nt = netText(net);
+          const nt = barNetText(net);
           if (nv.textContent !== nt) {
             longer ||= nt.length !== nv.textContent?.length;
             nv.textContent = nt;
@@ -263,7 +263,7 @@ export class ResourceBar {
       const net = netPerDay(wins[id]);
       const tone = netTone(net);
       const nv = this.nets.get(id)!;
-      const nt = netText(net);
+      const nt = barNetText(net);
       if (nv.textContent !== nt) {
         longer ||= nt.length !== nv.textContent?.length;
         nv.textContent = nt;

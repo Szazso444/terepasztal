@@ -57,6 +57,15 @@ export function netText(net: number | null): string {
 }
 
 /**
+ * The net as the resource bar prints it beside a stock: like `netText`, but nothing at all for an
+ * even net (a grey "0" after every idle stock reads as ten numbers). The tooltip keeps its "0" row.
+ */
+export function barNetText(net: number | null): string {
+  const t = netText(net);
+  return t === '0' ? '' : t;
+}
+
+/**
  * A row of the breakdown under a net, signed by which way it moves the stock: "+12" in, "−5" out.
  * The rows then add up by eye to the net above them. A rate that rounds to 0 stays "0".
  */

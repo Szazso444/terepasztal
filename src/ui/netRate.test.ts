@@ -1,6 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import type { WindowFlow } from '../sim/stores';
-import { EVEN_BELOW, MIN_DAYS, MINUS, netPerDay, netText, netTone, perDay } from './netRate';
+import {
+  EVEN_BELOW,
+  MIN_DAYS,
+  MINUS,
+  barNetText,
+  netPerDay,
+  netText,
+  netTone,
+  perDay,
+} from './netRate';
 import { rateRows } from './tooltipContent';
 import { blockText } from './tooltipDoc';
 
@@ -55,6 +64,14 @@ describe('the net a day beside a stock', () => {
     expect(netText(0.049)).toBe('0');
     expect(netText(5)).toBe('+5');
     expect(netText(2.04)).toBe('+2');
+  });
+
+  it('the bar prints nothing for an even net, and the same as netText for the rest', () => {
+    for (const n of [0, 0.049, -0.049, EVEN_BELOW / 2]) expect(barNetText(n), String(n)).toBe('');
+    expect(barNetText(null)).toBe('');
+    for (const n of [-40, -0.2, 0.2, 9.99, 40]) expect(barNetText(n), String(n)).toBe(netText(n));
+    // the tooltip row still says 0
+    expect(netText(0)).toBe('0');
   });
 
   it('the sign and the colour agree', () => {
