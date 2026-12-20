@@ -6,6 +6,8 @@ import { resetTrainIds } from './trains';
 import { STR } from '../strings';
 import { contractTitle } from './contracts';
 import { trainsWithoutPassingPlace } from './passingPlace';
+import { Fleet } from './fleet';
+import { CARGO } from './cargo';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
@@ -141,6 +143,31 @@ describe('a second train on a single line', () => {
     // and no contract is queued on a train that is in a jam now
     for (const t of w.fleet.trains)
       if (w.fleet.inJam(t.id)) expect(t.jobs.filter((j) => j.contractId === offer!.id)).toEqual([]);
+  }, 300_000);
+});
+
+describe('the notice for a contract no train can take', () => {
+  it('names the jam only when a jammed train could have taken the contract', () => {
+    const r = play(undefined, 10, true);
+    const { w } = r.s;
+    expect(r.jammedHours).toBeGreaterThan(0);
+    const offer = w.contracts.offers[0] ?? w.contracts.active[0];
+    expect(offer).toBeTruthy();
+    const noticeFor = (c: typeof offer) => {
+      c.status = 'active';
+      w.contractJobs.assign(c);
+      return notices(r.s).find((x) => x.key === `contract:${c.id}:train`)?.text;
+    };
+    // the wheat any of these trains could carry: the jam is the reason
+    const wheat = { ...offer, id: 9001, cargo: 'wheat' };
+    expect(noticeFor(wheat)).toBe(STR.notice.contractTrainsJammed(contractTitle(wheat.name)));
+    // a cargo no wagon of the fleet takes: the jam is not the reason
+    const odd = CARGO.map((c) => c.id).find((id) =>
+      w.fleet.trains.every((t) => Fleet.capacityFor(t, id) <= 0),
+    );
+    expect(odd).toBeTruthy();
+    const other = { ...offer, id: 9002, cargo: odd! };
+    expect(noticeFor(other)).toBe(STR.notice.contractNoTrain(contractTitle(other.name)));
   }, 300_000);
 });
 
