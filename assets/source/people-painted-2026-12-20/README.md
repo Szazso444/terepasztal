@@ -26,6 +26,10 @@ body, puts the anchor on the ground point, shrinks the 360 px figure to 36 texel
 pixel, so 9 px as `PERSON_PX`), and adds the lower-and-side contour and, for the professions, a
 soft ground shadow.
 
+The figures are cut a third wider than painted (`WIDEN`), with a two-texel contour and brighter
+colour: in their painted proportions they were threads that the grass swallowed at 1x. They are
+still finer than the chunky code-drawn figures at that zoom.
+
 ## Known limits
 
 - A walker going left is the right-going picture mirrored, so its light comes from the upper right

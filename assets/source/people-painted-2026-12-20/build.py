@@ -28,6 +28,10 @@ FIGURE_TEXELS = 9 * RESOLUTION  # PERSON_PX
 SHRINK = FIGURE_SRC // FIGURE_TEXELS  # 10
 # The ground point is a little above the lowest sole: the nearer boot stands lower on the page.
 GROUND_SRC = SOLE_SRC - 30
+# At 9 px a figure in its painted proportions is a thread that the grass swallows at 1x, so it is
+# cut a third wider than painted, and its contour and colour are a little heavier.
+WIDEN = 1.35
+RIM_TEXELS = 2
 
 OUTLINE = (46, 40, 38)
 SHADOW = (20, 24, 28)
@@ -97,16 +101,19 @@ def register(frames):
 
 def shrink(frame, ax):
     """The frame at atlas size, its ground point on a whole texel: (image, ax, ay)."""
-    left, right = 24, 24  # texels either side of the ground point
+    left, right = 32, 32  # texels either side of the ground point
     above, below = 46, 5
-    x0 = int(round(ax)) - left * SHRINK
+    x0 = ax - left * SHRINK / WIDEN
     y0 = GROUND_SRC - above * SHRINK
-    w, h = (left + right) * SHRINK, (above + below) * SHRINK
-    canvas = np.zeros((h, w, 4), np.float32)
-    sx0, sy0 = max(x0, 0), max(y0, 0)
-    sx1, sy1 = min(x0 + w, frame.shape[1]), min(y0 + h, frame.shape[0])
-    canvas[sy0 - y0 : sy1 - y0, sx0 - x0 : sx1 - x0] = frame[sy0:sy1, sx0:sx1]
-    small = canvas.reshape(above + below, SHRINK, left + right, SHRINK, 4).mean(axis=(1, 3))
+    w, h = (left + right) * SHRINK / WIDEN, (above + below) * SHRINK
+    pad = 320
+    padded = np.pad(frame, ((pad, pad), (pad, pad), (0, 0)))
+    box = (x0 + pad, y0 + pad, x0 + pad + w, y0 + pad + h)
+    size = (left + right, above + below)
+    small = np.dstack(
+        [np.asarray(Image.fromarray(padded[..., i]).resize(size, Image.BOX, box=box)) for i in range(4)]
+    )
+    assert small[:, [0, -1], 3].max() < 0.5, "a figure is wider than the cut"
     return small, left, above
 
 
@@ -118,25 +125,27 @@ def crisp(p):
     img = img.filter(ImageFilter.UnsharpMask(radius=0.8, percent=60, threshold=0))
     rgb = np.asarray(img).astype(np.float32) / 255
     mean = rgb.mean(axis=2, keepdims=True)
-    rgb = np.clip(mean + (rgb - mean) * 1.08, 0, 1)
+    rgb = np.clip((mean + (rgb - mean) * 1.16) * 1.1, 0, 1)
     alpha = np.clip((alpha - 0.5) * 1.6 + 0.5, 0, 1)
     return np.dstack([rgb, alpha])
 
 
 def rim(p):
     """A selective contour (art direction): lower and side rims only, never the lit top."""
-    rgb, alpha = p[..., :3].copy(), p[..., 3].copy()
-    solid = alpha > 0.5
-    near = np.zeros_like(solid)
-    near[:, 1:] |= solid[:, :-1]  # pixel right of the figure
-    near[:, :-1] |= solid[:, 1:]  # pixel left of it
-    near[1:, :] |= solid[:-1, :]  # pixel under it
-    edge = near & ~solid
-    ink = np.array(OUTLINE, np.float32) / 255
-    add = np.where(edge, np.maximum(0.62 - alpha, 0), 0)
-    total = alpha + add
-    mixed = (rgb * alpha[..., None] + ink * add[..., None]) / np.maximum(total[..., None], 1e-6)
-    return np.dstack([np.where(edge[..., None], mixed, rgb), total])
+    for _ in range(RIM_TEXELS):
+        rgb, alpha = p[..., :3], p[..., 3]
+        solid = alpha > 0.5
+        near = np.zeros_like(solid)
+        near[:, 1:] |= solid[:, :-1]  # pixel right of the figure
+        near[:, :-1] |= solid[:, 1:]  # pixel left of it
+        near[1:, :] |= solid[:-1, :]  # pixel under it
+        edge = near & ~solid
+        ink = np.array(OUTLINE, np.float32) / 255
+        add = np.where(edge, np.maximum(0.75 - alpha, 0), 0)
+        total = alpha + add
+        mixed = (rgb * alpha[..., None] + ink * add[..., None]) / np.maximum(total[..., None], 1e-6)
+        p = np.dstack([np.where(edge[..., None], mixed, rgb), total])
+    return p
 
 
 def shadow(p, ax, ay):
