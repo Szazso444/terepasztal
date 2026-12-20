@@ -791,10 +791,13 @@ describe('a depot gate', () => {
           return;
         }
         if (usable === 1) {
-          // nothing usable beyond the gate: a stub, for a consist of any length
+          // nothing usable beyond the gate, for a consist of any length: a stub when the track
+          // ends there, and when another train stands on the next tile, that train in the way
           seen.stub++;
           expect(gate.ok, why).toBe(false);
-          expect(gate.reason, why).toBe(STR.compat.gateStub(12, ROW));
+          expect(gate.reason, why).toBe(
+            standing === null ? STR.compat.gateStub(12, ROW) : STR.compat.gateTrainAhead(12, ROW),
+          );
           return;
         }
         // a consist exactly as long as the free track may go either way on rounding
@@ -808,7 +811,12 @@ describe('a depot gate', () => {
         } else {
           seen.room++;
           expect(gate.run, why).toBeCloseTo(usable, 9);
-          expect(gate.reason, why).toBe(STR.compat.gateRoom(12, ROW, gate.run, t.length));
+          // a run another train cut short is told as that train in the way, never as a long consist
+          expect(gate.reason, why).toBe(
+            standing === null
+              ? STR.compat.gateRoom(12, ROW, gate.run, t.length)
+              : STR.compat.gateRoomTrain(12, ROW, gate.run, t.length),
+          );
         }
       },
       {

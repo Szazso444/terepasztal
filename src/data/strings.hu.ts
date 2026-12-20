@@ -878,6 +878,7 @@ export const HU: Strings = {
     noPower: (n: string) => `${n}: nincs áram ezen a vonalon`,
     overweight: (n: string) => `${n}: túl nehéz a mozdonyoknak`,
     noRoute: (n: string) => `${n}: nincs útvonal a következő megállóhoz`,
+    noRouteTo: (n: string, stop: string) => `${n}: nincs útvonal ide: ${stop}`,
     stuck: (n: string, sec: number) => `${n}: ${sec} mp óta nem mozdult`,
     ecoMode: (n: string) => `${n}: fogytán az üzemanyag, takarékosan halad`,
     held: (n: string) => `${n}: a forgalom feltartja`,
@@ -1940,7 +1941,7 @@ export const HU: Strings = {
       events: { label: 'Események', covers: 'Korok, fejlesztések, földvásárlás, gyártás' },
     },
     audioNote:
-      'A játékot a Pastoral Pulse nyitja, utána mind a nyolc szám véletlen sorrendben szól, körönként. A kikapcsolt sor megtartja a szintjét.',
+      'A gőzkorban négy gőzös szám szól, a későbbi korokban a másik négy, véletlen sorrendben, körönként. A kikapcsolt sor megtartja a szintjét.',
     gameplay: 'Játékmenet',
     language: 'Nyelv',
     languageNote:
@@ -2212,8 +2213,8 @@ export const HU: Strings = {
         'A termelési láncok rövidek: kevesebb lépés a nyersanyagtól a kész áruig.',
       ],
       changes: [
-        '22 500 $-ral indulsz, és kétszer annyi szén és víz van a készletben.',
-        'A szerződések 20%-kal többet fizetnek, 50%-kal több időt adnak, a lemaradás nem kerül semmibe.',
+        '22 500 $-ral indulsz, kétszer annyi szén és víz van a készletben, de búza nincs.',
+        'A szerződések 50%-kal többet fizetnek, 50%-kal több időt adnak, a lemaradás nem kerül semmibe.',
         'Az események feleannyiszor jönnek, és soha nem lassítják a vonalat vagy a városokat.',
         'A sín feleannyira kopik, a javítás a Normálénak a fele.',
         'A vonatok 30%-kal kevesebb üzemanyagot égetnek.',
@@ -2252,7 +2253,7 @@ export const HU: Strings = {
       ],
       changes: [
         '9 500 $-ral indulsz.',
-        'A szerződések határideje 20%-kal rövidebb, a lemaradás kétszeres bírsággal jár.',
+        'A szerződések 25%-kal kevesebbet fizetnek, a határidő 20%-kal rövidebb, a lemaradás kétszeres bírsággal jár.',
         'Az események 50%-kal gyakrabban jönnek, keményebben érintik a vonalat és a városokat, és ha magadra hagyod, pénzbe kerül.',
         'A sín 50%-kal gyorsabban kopik, a javítás az építési ár 60%-a.',
         'A vonatok 20%-kal több üzemanyagot égetnek.',
@@ -2756,8 +2757,12 @@ export const HU: Strings = {
       `${x},${y} kapu: ${present}; ${name} ezt igényli: ${needs}`,
     gateNoTrack: (x: number, y: number) => `${x},${y} kapu: nincs sín`,
     gateStub: (x: number, y: number) => `${x},${y} kapu: a sín rögtön a kapu után véget ér`,
+    gateTrainAhead: (x: number, y: number) =>
+      `${x},${y} kapu: a kapu mögött rögtön egy vonat áll az úton`,
     gateRoom: (x: number, y: number, run: number, need: number) =>
       `${x},${y} kapu: ${dec(run, 1)} csempe a kifutó, a szerelvény ${dec(need, 1)} hosszú`,
+    gateRoomTrain: (x: number, y: number, run: number, need: number) =>
+      `${x},${y} kapu: ${dec(run, 1)} csempe után vonat áll az úton, a szerelvény ${dec(need, 1)} hosszú`,
     gateBusy: (x: number, y: number) => `${x},${y} kapu: vonat áll rajta`,
     gateNoRoute: (x: number, y: number, s: string) =>
       `${x},${y} kapu: nincs a szerelvény számára járható út ide: ${s}`,

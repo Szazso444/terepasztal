@@ -2,6 +2,7 @@ import { el, btn } from './dom';
 import { STR } from '../strings';
 import type { Notice } from '../sim/notices';
 import { hasGlobalStock } from '../sim/gameMode';
+import { cargoName } from '../sim/cargo';
 import { RESOURCE_IDS, type ResourceStore, type StoreRegistry } from '../sim/stores';
 
 export interface Tip {
@@ -29,7 +30,7 @@ export function fullStoreTips(stores: StoreRegistry): Tip[] {
         kind: 'info',
         text: (store.key === stores.global.key
           ? STR.advisor.tips.capFullStock
-          : STR.advisor.tips.capFull)(id, stores.label(store)),
+          : STR.advisor.tips.capFull)(cargoName(id), stores.label(store)),
       });
   }
   return tips;

@@ -79,6 +79,8 @@ export class Hud {
   readonly pausedPill = el('div', { id: 'paused-pill', class: 'panel' });
   /** A menu or the title holds the clock and says so itself: the pill stays out of its way. */
   menuHeld = false;
+  /** the pill came up or went: the resource bar under it keeps its cells out from under it */
+  onPill: ((shown: boolean) => void) | null = null;
   private weather = el('span', { class: 'value' });
   /** the spacing the bar has now, the labels it has folded (`fit`), a fit waiting for the next frame */
   private compact: CompactLevel = 0;
@@ -319,6 +321,9 @@ export class Hud {
     pb.classList.toggle('paused', paused);
     pb.title = paused ? STR.hud.resume : STR.hud.pause;
     const pill = paused && !this.locked && !this.menuHeld ? '' : 'none';
-    if (this.pausedPill.style.display !== pill) this.pausedPill.style.display = pill;
+    if (this.pausedPill.style.display !== pill) {
+      this.pausedPill.style.display = pill;
+      this.onPill?.(pill === '');
+    }
   }
 }
