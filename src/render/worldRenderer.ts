@@ -1060,6 +1060,7 @@ export class WorldRenderer {
    */
   retileMany(tiles: readonly { x: number; y: number }[]) {
     this.noteLevels(tiles);
+    for (const t of tiles) this.dressing.touch(t.x, t.y);
     const built = tiles.filter((t) => this.isBuilt(t.x, t.y));
     for (const t of built) this.refreshGround(t.x, t.y);
     for (const { x, y } of built) {
@@ -1173,7 +1174,7 @@ export class WorldRenderer {
       s.visible =
         !flat &&
         !covered &&
-        !(felled && !this.deposits.has(s)) &&
+        !(felled && this.trees.has(s)) &&
         !(railed && this.cutSprites.has(s)) &&
         !(road && !this.deposits.has(s)) &&
         !(paved && this.paveCleared.has(s)) &&

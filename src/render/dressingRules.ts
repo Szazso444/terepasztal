@@ -234,6 +234,10 @@ export interface Piece {
 /** What planning reads. */
 export interface PlanEnv {
   map: GameMap;
+  /** tiles under the dressed places' own buildings ("x,y") */
+  footprints?: ReadonlySet<string>;
+  /** tiles another place has already put a flat piece or a single thing on */
+  claimed?: ReadonlySet<string>;
 }
 
 const ring = (n: number) => Math.round(n);
@@ -266,8 +270,14 @@ class Ctx {
       .sort((a, b) => a.k - b.k)
       .map((e) => e.v);
   }
+  /** ground a run may stand beside: open to it, and no dressed place's building */
   ok(x: number, y: number, ground: 'grass' | 'any' = 'grass', scatter = true) {
+    if (this.env.footprints?.has(`${x},${y}`)) return false;
     return staticBlock(this.env.map, x, y, { level: this.level, ground, scatter }) === null;
+  }
+  /** a tile a patch or a single thing may take: `ok`, and no other place's piece on it */
+  free(x: number, y: number, ground: 'grass' | 'any' = 'grass', scatter = true) {
+    return !this.env.claimed?.has(`${x},${y}`) && this.ok(x, y, ground, scatter);
   }
   add(p: Omit<Piece, 'id' | 'level' | 'site'>, role: string) {
     this.out.push({
@@ -432,7 +442,7 @@ function farm(c: Ctx) {
             : [cx - 1, cx + 1, s.y - 3, s.y - 1];
     const tiles: Tile[] = [];
     for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) tiles.push({ x, y });
-    if (tiles.some((t) => !c.ok(t.x, t.y, 'grass', false))) continue;
+    if (tiles.some((t) => !c.free(t.x, t.y, 'grass', false))) continue;
     yard(c, d, { xa, xb, ya, yb }, tiles);
     return;
   }
@@ -443,7 +453,8 @@ function farm(c: Ctx) {
       5,
     )
     .filter(
-      (t) => !c.covered(t.x, t.y) && c.ok(t.x, t.y, 'any', false) && !sameTile(t, s.street?.reach),
+      (t) =>
+        !c.covered(t.x, t.y) && c.free(t.x, t.y, 'any', false) && !sameTile(t, s.street?.reach),
     );
   for (let k = 0; k < Math.min(2, free.length); k++)
     stand(c, c.pick(HAY, 10 + k), free[k], 20 + k, 'hay');
@@ -517,7 +528,7 @@ function goods(c: Ctx, n: number, names: readonly string[]) {
   const s = c.site;
   if (!s.street) return;
   const strip = sideStrip(s, s.street.side).filter(
-    (t) => !sameTile(t, s.street!.reach) && c.ok(t.x, t.y, 'any', false),
+    (t) => !sameTile(t, s.street!.reach) && c.free(t.x, t.y, 'any', false),
   );
   const chosen = c.shuffle(strip, 13).slice(0, n);
   chosen.forEach((t, k) => stand(c, c.pick(names, 80 + k), t, 90 + k, 'goods'));
@@ -552,6 +563,7 @@ function ringObjects(c: Ctx, names: readonly string[], n: number, role: string) 
       if (seen.has(key)) return false;
       seen.add(key);
       if (c.covered(t.x, t.y) || sameTile(t, s.street?.reach)) return false;
+      if (c.env.footprints?.has(key) || c.env.claimed?.has(key)) return false;
       const woods = cleared.has(key);
       return (
         staticBlock(c.env.map, t.x, t.y, {
@@ -582,7 +594,7 @@ function garden(c: Ctx) {
             : d === Dir.S
               ? { x: cx, y: s.y + s.h }
               : { x: cx, y: s.y - 1 };
-    if (!c.ok(g.x, g.y, 'grass', false)) continue;
+    if (!c.free(g.x, g.y, 'grass', false)) continue;
     lay(c, c.pick(GARDEN_CROPS, 21), g, 'garden');
     const family: Family = c.r(22) < 0.5 ? 'hedge' : 'wall',
       lateral = ((d + (c.r(23) < 0.5 ? 1 : 3)) % 4) as Dir,
@@ -663,6 +675,32 @@ export function planSite(env: PlanEnv, site: DressingSite): Piece[] {
   return c.out;
 }
 
+/** A flat piece or a single thing takes its tile; a run or a pillar stands between two. */
+const takes = (p: Piece) => p.layer === 'ground' || p.tiles.length === 1;
+
+/**
+ * Every place's pieces, planned in key order so that none goes under another place's building or on
+ * a tile an earlier place has taken.
+ */
+export function planAll(env: PlanEnv, sites: readonly DressingSite[]) {
+  const footprints = new Set<string>(),
+    claimed = new Set<string>(),
+    plans = new Map<string, Piece[]>();
+  for (const s of sites)
+    for (let y = s.y; y < s.y + s.h; y++)
+      for (let x = s.x; x < s.x + s.w; x++) footprints.add(`${x},${y}`);
+  for (const s of [...sites].sort((a, b) => (a.key < b.key ? -1 : 1))) {
+    const pieces = planSite({ map: env.map, footprints, claimed }, s);
+    plans.set(s.key, pieces);
+    for (const p of pieces.filter(takes)) for (const t of p.tiles) claimed.add(`${t.x},${t.y}`);
+  }
+  return plans;
+}
+
+/** The line between two neighbouring tiles. */
+const lineKey = (a: Tile, b: Tile) =>
+  a.x < b.x || a.y < b.y ? `${a.x},${a.y}|${b.x},${b.y}` : `${b.x},${b.y}|${a.x},${a.y}`;
+
 /** Path pictures by the arms of a tile, one bit per `Dir` (N 1, E 2, S 4, W 8). */
 const PATH_BY_ARMS: readonly (string | null)[] = [
   null,
@@ -706,6 +744,7 @@ function route(
   to: Tile,
   open: (x: number, y: number) => boolean,
   worn: (x: number, y: number) => boolean,
+  walled: (a: Tile, b: Tile) => boolean,
 ): Tile[] | null {
   interface Node {
     x: number;
@@ -731,7 +770,7 @@ function route(
       for (const d of SIDES) {
         const x = n.x + DIR_DX[d],
           y = n.y + DIR_DY[d];
-        if ((n.dir !== -1 && d === opposite(n.dir)) || !open(x, y)) continue;
+        if ((n.dir !== -1 && d === opposite(n.dir)) || !open(x, y) || walled(n, { x, y })) continue;
         const next = cost + (worn(x, y) ? WORN : STEP) + (n.dir !== -1 && d !== n.dir ? TURN : 0);
         (buckets[next] ??= []).push({ x, y, dir: d, len: n.len + 1, prev: n });
       }
@@ -745,7 +784,19 @@ function route(
  * picture follows from the arms that meet on it (bends, junctions, ends). A door no path reaches
  * gets a patch of trodden ground.
  */
-export function planPaths(env: PlanEnv, sites: readonly DressingSite[]): Piece[] {
+export function planPaths(
+  env: PlanEnv,
+  sites: readonly DressingSite[],
+  plans?: ReadonlyMap<string, readonly Piece[]>,
+): Piece[] {
+  // a path goes round what the places have planned, and through a fence only at its gate
+  const claimed = new Set<string>(),
+    fences = new Set<string>();
+  for (const p of [...(plans?.values() ?? [])].flat())
+    if (takes(p)) for (const t of p.tiles) claimed.add(`${t.x},${t.y}`);
+    else if (p.axis && !p.frame.includes('fence_gate')) fences.add(lineKey(p.tiles[0], p.tiles[1]));
+  const at = (s: DressingSite) => new Ctx({ map: env.map, claimed }, s),
+    walled = (a: Tile, b: Tile) => fences.has(lineKey(a, b));
   const foot = new Set<string>(),
     sorted = [...sites].sort((a, b) => (a.key < b.key ? -1 : 1));
   for (const s of sorted)
@@ -762,10 +813,10 @@ export function planPaths(env: PlanEnv, sites: readonly DressingSite[]): Piece[]
 
   for (const a of sorted) {
     if (!a.street) continue;
-    const c = new Ctx(env, a),
+    const c = at(a),
       open = (x: number, y: number) =>
         !foot.has(`${x},${y}`) &&
-        c.ok(x, y, 'any', false) &&
+        c.free(x, y, 'any', false) &&
         (worn.get(`${x},${y}`)?.level ?? c.level) === c.level;
     const targets = sorted
       .filter((b) => b !== a && root(b.key) !== root(a.key))
@@ -783,7 +834,13 @@ export function planPaths(env: PlanEnv, sites: readonly DressingSite[]): Piece[]
       .filter((t) => t.dist <= MAX_DOORS)
       .sort((p, q) => p.dist - q.dist || (p.site.key < q.site.key ? -1 : 1));
     for (const t of targets) {
-      const tiles = route(a.street.reach, t.door.reach, open, (x, y) => worn.has(`${x},${y}`));
+      const tiles = route(
+        a.street.reach,
+        t.door.reach,
+        open,
+        (x, y) => worn.has(`${x},${y}`),
+        walled,
+      );
       if (!tiles) continue;
       const arm = (tile: Tile, d: Dir) => {
         const k = `${tile.x},${tile.y}`;
@@ -819,9 +876,9 @@ export function planPaths(env: PlanEnv, sites: readonly DressingSite[]): Piece[]
   for (const s of sorted) {
     if (s.kind === 'house' || !s.street) continue;
     const t = s.street.reach,
-      c = new Ctx(env, s);
+      c = at(s);
     if (worn.has(`${t.x},${t.y}`) || foot.has(`${t.x},${t.y}`)) continue;
-    if (c.ok(t.x, t.y, 'any', false)) flat('path_patch', t, c.level, s.key, 'patch');
+    if (c.free(t.x, t.y, 'any', false)) flat('path_patch', t, c.level, s.key, 'patch');
   }
   return out;
 }

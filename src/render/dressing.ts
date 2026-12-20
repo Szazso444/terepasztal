@@ -8,8 +8,8 @@ import {
   CHUNK,
   clearingOf,
   showable,
+  planAll,
   planPaths,
-  planSite,
   type DressingSite,
   type DynamicEnv,
   type Piece,
@@ -56,8 +56,10 @@ export class Dressing {
   private readonly flat = new Container();
   private readonly shadows = new Container();
   private chunks = new Map<number, Built>();
-  private plans = new Map<string, Piece[]>();
+  private plans: Map<string, Piece[]> | null = null;
   private pathPieces: Piece[] | null = null;
+  /** the places as last read, and what told them apart */
+  private last: readonly DressingSite[] = [];
   private signature = '';
   /** tiles under a path, crop or patch (no scatter there), and tiles cleared of trees */
   private flatTiles = new Set<number>();
@@ -103,7 +105,7 @@ export class Dressing {
       cleared = new Set<number>(),
       inside = (x: number, y: number) => x >= 0 && y >= 0 && x < map.w && y < map.h;
     if (this.on) {
-      for (const p of [...sites.flatMap((s) => this.plan(s)), ...this.paths(sites)])
+      for (const p of [...[...this.planned(sites).values()].flat(), ...this.paths(sites)])
         if (p.layer === 'ground') for (const t of p.tiles) flat.add(t.y * map.w + t.x);
       for (const s of sites)
         for (const t of clearingOf(s)) if (inside(t.x, t.y)) cleared.add(t.y * map.w + t.x);
@@ -122,26 +124,21 @@ export class Dressing {
   }
 
   /** All the pieces of every place near enough to matter, planned once per change of places. */
-  private plan(site: DressingSite) {
-    let p = this.plans.get(site.key);
-    if (!p) {
-      p = planSite(this.host, site);
-      this.plans.set(site.key, p);
-    }
-    return p;
+  private planned(sites: readonly DressingSite[]) {
+    return (this.plans ??= planAll(this.host, sites));
   }
 
   private paths(sites: readonly DressingSite[]) {
-    return (this.pathPieces ??= planPaths(this.host, sites));
+    return (this.pathPieces ??= planPaths(this.host, sites, this.planned(sites)));
   }
 
   private checkSites(): readonly DressingSite[] {
-    const sites = this.host.sites();
+    const sites = (this.last = this.host.sites());
     let sig = '';
     for (const s of sites) sig += `${s.key}/${s.street?.side}${s.platform?.side};`;
     if (sig !== this.signature) {
       this.signature = sig;
-      this.plans.clear();
+      this.plans = null;
       this.pathPieces = null;
       for (const b of this.chunks.values()) b.dirty = true;
       this.claim(sites);
@@ -179,7 +176,7 @@ export class Dressing {
     const { map } = this.host;
     this.frame++;
     // the places are read twice a second: they change when something is built
-    const sites = this.frame % 30 === 1 || !this.signature ? this.checkSites() : this.host.sites();
+    const sites = this.frame % 30 === 1 || !this.signature ? this.checkSites() : this.last;
     // the tile box of the view, a chunk of margin
     const pad = 3 * HALF_W,
       u0 = (view.x - pad) / HALF_W,
@@ -255,7 +252,7 @@ export class Dressing {
         s.y + s.h + reach > y0 &&
         s.y - reach < y0 + CHUNK
       )
-        near.push(...this.plan(s));
+        near.push(...(this.planned(sites).get(s.key) ?? []));
     near.push(...this.paths(sites));
     const mine = near
       .filter(

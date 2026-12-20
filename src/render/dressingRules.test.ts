@@ -12,6 +12,7 @@ import {
   clearingOf,
   dynamicBlock,
   pathFrame,
+  planAll,
   planPaths,
   planSite,
   showable,
@@ -568,6 +569,38 @@ describe('paths', () => {
     const map = clean(rough());
     const p = planPaths({ map }, [site(map, 'station', 20, 20, Dir.N, Dir.S)]);
     expect(p.map((q) => [q.frame, q.tx, q.ty])).toEqual([[dressingKey('path_patch'), 20, 19]]);
+  });
+});
+
+describe('neighbouring places', () => {
+  it('plan nothing on a building or on each other, and lead no path over a piece', () => {
+    let paths = 0;
+    for (let k = 0; k < 12; k++) {
+      const map = clean(rough(11 + k)),
+        sites = [
+          site(map, 'farm', 20, 20, Dir.S, null, 2, 2),
+          site(map, 'station', 24, 20 + (k % 3), Dir.S, null),
+          site(map, 'town', 20, 25, Dir.N, null, 2, 2),
+          site(map, 'warehouse', 17 - (k % 2), 21, Dir.E, null),
+        ],
+        plans = planAll({ map }, sites),
+        singles = [...plans.values()]
+          .flat()
+          .filter((p) => p.layer === 'ground' || p.tiles.length === 1),
+        by = new Map<string, string>();
+      for (const p of singles) {
+        const { x, y } = p.tiles[0],
+          built = sites.some((s) => x >= s.x && y >= s.y && x < s.x + s.w && y < s.y + s.h);
+        expect(built, p.id).toBe(false);
+        expect(by.get(`${x},${y}`) ?? p.site, p.id).toBe(p.site);
+        by.set(`${x},${y}`, p.site);
+      }
+      for (const q of planPaths({ map }, sites, plans)) {
+        paths++;
+        expect(by.has(`${q.tx},${q.ty}`), q.id).toBe(false);
+      }
+    }
+    expect(paths).toBeGreaterThan(20);
   });
 });
 
