@@ -176,15 +176,21 @@ export class Notices {
           text: STR.notice.overweight(t.name),
           target,
         });
-      else if (t.state === 'noRoute' || t.state === 'stranded')
+      else if (t.state === 'noRoute' || t.state === 'stranded') {
+        // the stop it cannot reach, named, when it has one (a maintenance train has none)
+        const id =
+          t.maintaining || !t.route.length
+            ? undefined
+            : (t.detour ?? t.route[t.routeIndex % t.route.length]);
+        const stop = id === undefined ? undefined : src.builder.stationById(id);
         out.push({
           key: `t${t.id}:route`,
           kind: 'warn',
           type: 'noroute',
-          text: STR.notice.noRoute(t.name),
+          text: stop ? STR.notice.noRouteTo(t.name, stop.name) : STR.notice.noRoute(t.name),
           target,
         });
-      else if (t.state === 'repairing' && t.repairUnpaid)
+      } else if (t.state === 'repairing' && t.repairUnpaid)
         out.push({
           key: `t${t.id}:repairfunds`,
           kind: 'warn',

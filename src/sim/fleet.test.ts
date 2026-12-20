@@ -544,9 +544,9 @@ describe('Fleet.setMode from every train state', () => {
     }),
   );
 
-  it('from noRoute standing over the platform of its pick: no path there, so it waits', () => {
-    // the quarry's gate is under the train's second car: the stop it picks, and one it cannot
-    // reach from where it stands
+  it('from noRoute standing over the platform of its pick: it is at the pick', () => {
+    // the quarry's gate is under the train's second car: the stop it picks, and one no path
+    // leads to from where it stands, which its body already stands on
     const overPick = ({ t, w, sites: [quarry] }: Scene) => {
       t.mode = 'freight';
       expect(w.fleet.chooseNext(t)).toBe(quarry.id);
@@ -554,7 +554,7 @@ describe('Fleet.setMode from every train state', () => {
       const own = { schedule: t.schedule, routeIndex: t.routeIndex };
       t.schedule = [defaultStop(quarry.id)];
       t.routeIndex = 0;
-      expect(t.dispatch(w.track, w.builder, w.map)).toBe(false);
+      expect(t.dispatch(w.track, w.builder, w.map)).toBe(true);
       Object.assign(t, own);
     };
     const standing: Layout = {
