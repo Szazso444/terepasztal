@@ -279,6 +279,9 @@ const TRANSITION_MS = 300;
 const LAND_SURVEY_MS = 1400;
 /** The reveal of bought land: how far back from the chunk the camera opens (world px), and how long the glide onto it lasts. */
 const LAND_PAN_BACK = 650;
+/** A payout, an age begun, new land: how long the delivery chime is held back, and an event pop-up waits, ms. */
+const PAYOUT_MOMENT_MS = 1500;
+const MOMENT_QUIET_S = 12;
 const LAND_PAN_SECONDS = 1.6;
 /** Relaid track pieces that start their shimmer in one frame; a long stroke's others follow. */
 const PIECE_HALOS_PER_FRAME = 12;
@@ -373,6 +376,10 @@ export class Game implements UiHost {
   people!: PeopleSim;
   peopleRenderer!: PeopleRenderer;
   private noticeTimer = 0;
+  /** wall-clock seconds until which an event's pop-up waits: a payout, an age, new land have the floor */
+  private momentUntil = 0;
+  /** the low-money notice stands, so its sound has been played (`tellLowMoney`) */
+  private lowMoneyTold = false;
   /** the reveal of bought land (`celebrateLand`, `announceLand`): the glide, and what the chunk holds */
   private landPan: {
     from: { x: number; y: number };
@@ -1453,6 +1460,7 @@ export class Game implements UiHost {
       muted: () => !alertOn(this.settings.alerts, 'event', 'popup'),
       free: () =>
         this.mode === 'play' &&
+        performance.now() / 1000 >= this.momentUntil &&
         !this.menuOpen &&
         !this.screens.current &&
         !this.namePrompt.open &&
@@ -1559,12 +1567,13 @@ export class Game implements UiHost {
           kind: 'info',
           type: 'done',
           text: STR.notice.contractDone(contractTitle(e.contract.name)),
-          toast: STR.contracts.completed(
-            contractTitle(e.contract.name),
-            fmtMoney(e.contract.payout),
-          ),
+          // the goal line says what it paid for a while and the counter shows it: no third voice
+          toast: null,
           target: dest ? { kind: 'tile', x: dest.x, y: dest.y } : null,
         });
+        // the payout is one moment: its fanfare, no delivery chime under it, no event over it
+        audio.holdDelivery(PAYOUT_MOMENT_MS);
+        this.holdMoment();
         sfx('contract.done');
         if (this.contracts.stats.completed <= 1) sfx('milestone.first', { kind: 2, delay: 1 });
         else if (this.contracts.stats.completed === 5)
@@ -2618,8 +2627,19 @@ export class Game implements UiHost {
     if (!d) console.warn(`[depot] no site near the start takes a ${defId} and its gate track`);
     return d;
   }
+  /** The player has just earned something big: an event's pop-up waits until it has been taken in. */
+  private holdMoment() {
+    this.momentUntil = performance.now() / 1000 + MOMENT_QUIET_S;
+  }
+  /** The low-money notice has just come up: its sound, once for as long as it stands. */
+  private tellLowMoney() {
+    const low = this.mode === 'play' && this.notices.list.some((n) => n.key === 'lowMoney');
+    if (low && !this.lowMoneyTold) sfx('ui.lowfunds');
+    this.lowMoneyTold = low;
+  }
   /** A new age begins: its works, stations and rolling stock unlock. */
   private onAgeUp(tier: number) {
+    this.holdMoment();
     this.toolbar.refresh();
     const text = ageUpText(tier);
     this.notices?.push(
@@ -2834,6 +2854,7 @@ export class Game implements UiHost {
    * glides onto the chunk, a halo rings it, the stinger plays, and the toast says what it holds.
    */
   announceLand() {
+    this.holdMoment();
     const pan = this.landPan;
     if (pan) {
       pan.t = 0;
@@ -3316,13 +3337,16 @@ export class Game implements UiHost {
         const payout = b.source === 'contract';
         // a sale's coin comes after the phrase of the stop that made it; a payout's goes with its fanfare
         sfx('cash.earn', { amount: b.amount, pos: b.at, payout, delay: payout ? 0 : 0.9 });
-        // the first money of the save, and the round numbers after it
+        // the first money of the save, and the round numbers after it; a contract's payout has the
+        // fanfare and its own first-contract stinger, and these would be a pile on top of them
         const was = this.economy.earned - b.amount;
-        if (was <= 0.5) sfx('milestone.first', { kind: 1, delay: 1.4 });
-        [1000, 10000, 100000].forEach((n, i) => {
-          if (was < n && this.economy.earned >= n)
-            sfx('milestone.first', { kind: 6 + i, delay: 1.4 });
-        });
+        if (!payout) {
+          if (was <= 0.5) sfx('milestone.first', { kind: 1, delay: 1.4 });
+          [1000, 10000, 100000].forEach((n, i) => {
+            if (was < n && this.economy.earned >= n)
+              sfx('milestone.first', { kind: 6 + i, delay: 1.4 });
+          });
+        }
       }
       const text = (spend ? '-' : '+') + fmtMoney(b.amount);
       // in the world where it happened; and at the counter when it has no place, or is a payout
@@ -3912,6 +3936,7 @@ export class Game implements UiHost {
       if (this.speedBeforeAgeReady > 0 && !this.hold.held)
         this.agePaused = this.clock.speedIndex === 0;
       this.tellRouteBreaks();
+      this.tellLowMoney();
       this.situationWindow.updateChips();
       this.eventDesk.pump();
       const tips = this.computeTips();

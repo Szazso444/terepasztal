@@ -933,7 +933,8 @@ export const HU: Strings = {
     contractFailed: (n: string) => `Nem teljesült szerződés: ${n}`,
     contractDone: (n: string) => `Teljesült a szerződés: ${n}`,
     contractAtRisk: (n: string) => `Kifut az időből a szerződés: ${n}`,
-    lowMoney: 'Fogy a pénz: ha elfogy, vége a játéknak',
+    lowMoney:
+      'Fogy a pénz, és ha elfogy, vége a játéknak. Adj el árut a piacon, vagy várd meg a szerződés kifizetését.',
     contractOffered: (n: string) => `Új szerződésajánlat: ${n}`,
     arrived: (train: string, station: string) => `${train} megérkezett: ${station}`,
     contractNoTrain: (n: string) =>

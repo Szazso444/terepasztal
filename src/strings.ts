@@ -1197,7 +1197,8 @@ const EN = {
     contractDone: (n: string) => `Contract completed: ${n}`,
     contractAtRisk: (n: string) => `Contract running out of time: ${n}`,
     /** money under `rules.lowMoneyWarn` */
-    lowMoney: 'Money is running low: at 0 the game is over',
+    lowMoney:
+      'Money is running low, and at 0 the game is over. Sell goods at the Market or wait for a contract payout.',
     contractOffered: (n: string) => `New contract offered: ${n}`,
     arrived: (train: string, station: string) => `${train} arrived at ${station}`,
     contractNoTrain: (n: string) => `No train can work "${n}": wrong wagons, no rails or no range`,
