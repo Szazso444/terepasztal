@@ -37,7 +37,8 @@ function rig(opts: { atlas?: boolean; env?: DynamicEnv } = {}) {
   const map = emptyMap(7, 160, 160, Terrain.Grass),
     objects = new Container(),
     ground = new Container();
-  const sites = [farm(20, 20), farm(130, 130)];
+  const sites = [farm(20, 20), farm(130, 130)],
+    regrown: string[] = [];
   const host: DressingHost = {
     atlas: fakeAtlas(opts.atlas ?? true),
     map,
@@ -47,8 +48,9 @@ function rig(opts: { atlas?: boolean; env?: DynamicEnv } = {}) {
     env: () => opts.env ?? { revealed: () => true },
     surface: (x, y) => tileToWorld(x, y),
     tints: () => ({ ground: 0xffffff, props: 0xffffff }),
+    regrow: (x, y) => regrown.push(`${x},${y}`),
   };
-  return { map, objects, ground, sites, dressing: new Dressing(host) };
+  return { map, objects, ground, sites, regrown, dressing: new Dressing(host) };
 }
 
 describe('Dressing', () => {
@@ -82,6 +84,18 @@ describe('Dressing', () => {
     off.dressing.update(viewAround(20, 20, 14));
     expect(off.dressing.stats.sprites).toBe(0);
     expect(off.objects.children.length).toBe(0);
+  });
+
+  it('has the ground under its flat pieces grown again, both when it comes and when it goes', () => {
+    const { dressing, map, sites, regrown } = rig();
+    dressing.update(viewAround(20, 20, 14));
+    const crop = planSite({ map }, sites[0]).find((p) => p.layer === 'ground')!.tiles[0];
+    expect(dressing.covers(crop.x, crop.y)).toBe(true);
+    expect(regrown).toContain(`${crop.x},${crop.y}`);
+    regrown.length = 0;
+    dressing.enabled = false;
+    expect(dressing.covers(crop.x, crop.y)).toBe(false);
+    expect(regrown).toContain(`${crop.x},${crop.y}`);
   });
 
   it('takes no clicks: nothing it draws is interactive', () => {

@@ -6,6 +6,7 @@ import { setOwnTint } from './atmosphere';
 import { SHADOW_FRAME, dressingKey } from './dressingKit';
 import {
   CHUNK,
+  clearingOf,
   showable,
   planPaths,
   planSite,
@@ -29,6 +30,8 @@ export interface DressingHost {
   /** world px of the top of tile (x, y) (fractions are read on their tile) */
   surface(x: number, y: number): { x: number; y: number };
   tints(): { ground: number; props: number };
+  /** what grows on tile (x, y) is looked at again: the dressing covers it or has left it */
+  regrow(x: number, y: number): void;
 }
 
 const chunkKey = (cx: number, cy: number) => cy * 100003 + cx;
@@ -56,6 +59,9 @@ export class Dressing {
   private plans = new Map<string, Piece[]>();
   private pathPieces: Piece[] | null = null;
   private signature = '';
+  /** tiles under a path, crop or patch (no scatter there), and tiles cleared of trees */
+  private flatTiles = new Set<number>();
+  private clearedTiles = new Set<number>();
   private frame = 0;
   private tint = { ground: 0xffffff, props: 0xffffff };
   /** counts for the measurements: sprites alive, chunks built */
@@ -76,6 +82,43 @@ export class Dressing {
     if (v === this.on) return;
     this.on = v;
     if (!v) this.clear();
+    this.signature = '';
+    this.claim([]);
+  }
+
+  /** Whether a flat piece lies on the tile, so nothing scattered grows through it. */
+  covers(x: number, y: number) {
+    return this.flatTiles.has(y * this.host.map.w + x);
+  }
+
+  /** Whether the tile's trees are felled for a lumber camp's clearing. */
+  clears(x: number, y: number) {
+    return this.clearedTiles.has(y * this.host.map.w + x);
+  }
+
+  /** Notes which tiles the plans take, and has those that changed grown again. */
+  private claim(sites: readonly DressingSite[]) {
+    const { map } = this.host,
+      flat = new Set<number>(),
+      cleared = new Set<number>(),
+      inside = (x: number, y: number) => x >= 0 && y >= 0 && x < map.w && y < map.h;
+    if (this.on) {
+      for (const p of [...sites.flatMap((s) => this.plan(s)), ...this.paths(sites)])
+        if (p.layer === 'ground') for (const t of p.tiles) flat.add(t.y * map.w + t.x);
+      for (const s of sites)
+        for (const t of clearingOf(s)) if (inside(t.x, t.y)) cleared.add(t.y * map.w + t.x);
+    }
+    const changed = new Set<number>();
+    for (const [was, now] of [
+      [this.flatTiles, flat],
+      [this.clearedTiles, cleared],
+    ]) {
+      for (const i of was) if (!now.has(i)) changed.add(i);
+      for (const i of now) if (!was.has(i)) changed.add(i);
+    }
+    this.flatTiles = flat;
+    this.clearedTiles = cleared;
+    for (const i of changed) this.host.regrow(i % map.w, Math.floor(i / map.w));
   }
 
   /** All the pieces of every place near enough to matter, planned once per change of places. */
@@ -101,6 +144,7 @@ export class Dressing {
       this.plans.clear();
       this.pathPieces = null;
       for (const b of this.chunks.values()) b.dirty = true;
+      this.claim(sites);
     }
     return sites;
   }

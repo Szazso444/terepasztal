@@ -9,6 +9,7 @@ import {
   BLOCK_KINDS,
   chunkOf,
   CHUNK,
+  clearingOf,
   dynamicBlock,
   pathFrame,
   planPaths,
@@ -22,14 +23,7 @@ import {
   type Piece,
   type SiteKind,
 } from './dressingRules';
-import {
-  DIRECTION_A_ONLY,
-  EMITTABLE,
-  SEGMENT_PX,
-  SHADOW_FRAME,
-  dressingKey,
-  segmentStep,
-} from './dressingKit';
+import { EMITTABLE, SEGMENT_PX, SHADOW_FRAME, dressingKey, segmentStep } from './dressingKit';
 
 const DX = [0, 1, 0, -1];
 const DY = [-1, 0, 1, 0];
@@ -131,7 +125,7 @@ describe('the tile predicate', () => {
       const m = emptyMap(1, 16, 16);
       m.generatedLevel = new Uint8Array(256).fill(NO_LEVEL);
       m.generatedLevel[8 * 16 + 8] = 3;
-      expect(tileBlock({ map: m }, 2, 2)).toBeNull();
+      expect(tileBlock({ map: m }, 2, 2, { scatter: false })).toBeNull();
       m.terrain[3 * 16 + 3] = Terrain.Hill;
       expect(tileBlock({ map: m }, 3, 3)).toBe('cliff');
       return tileBlock({ map: m }, 8, 8);
@@ -197,7 +191,9 @@ describe('the tile predicate', () => {
 
   it('lets a free tile through', () => {
     const m = emptyMap(1, 16, 16);
-    expect(tileBlock({ map: m, revealed: () => true }, 5, 5, { level: 0 })).toBeNull();
+    expect(
+      tileBlock({ map: m, revealed: () => true }, 5, 5, { level: 0, scatter: false }),
+    ).toBeNull();
   });
 });
 
@@ -250,12 +246,13 @@ describe('placement', () => {
     const pieces = all(map, sites);
     for (const p of pieces)
       for (const t of p.tiles) {
-        // standing pieces go with the scatter's pictures; flat ones and runs lie under or beside them
+        // standing pieces go with the scatter; the renderer clears it under flat ones
         expect(
           staticBlock(map, t.x, t.y, {
             level: p.level,
             ground: 'any',
-            scatter: p.layer !== 'object',
+            scatter: false,
+            woods: /woodpile/.test(p.frame),
           }),
         ).toBeNull();
         for (const s of sites)
@@ -267,9 +264,7 @@ describe('placement', () => {
     // flat pieces and runs need open grass, not sand
     for (const p of pieces.filter((q) => q.layer === 'ground' || q.axis))
       for (const t of p.tiles)
-        expect(
-          staticBlock(map, t.x, t.y, { ground: 'grass', scatter: p.layer !== 'object' }),
-        ).toBeNull();
+        expect(staticBlock(map, t.x, t.y, { ground: 'grass', scatter: false })).toBeNull();
   });
 
   it('dresses each kind of place, and no other', () => {
@@ -380,7 +375,7 @@ describe('runs', () => {
   function runs(pieces: Piece[]) {
     const out = new Map<string, number[]>();
     for (const p of pieces) {
-      const m = /(fence|hedge|wall)_([AB])$|fence_gate/.exec(p.frame);
+      const m = /(fence|hedge|wall)_([AB]|end_[xy][mp])$|fence_gate/.exec(p.frame);
       if (!m || !p.axis) continue;
       const family = m[1] ?? 'fence',
         key = `${p.site}|${family}|${p.axis}|${p.axis === 'x' ? p.ty : p.tx}`;
@@ -429,8 +424,8 @@ describe('runs', () => {
   });
 });
 
-describe('direction A pieces', () => {
-  it('are never emitted in direction B, and every emitted frame is in the kit', () => {
+describe('pieces by their axis', () => {
+  it('face the axis of their run, and every emitted frame is in the kit', () => {
     const map = clean(rough(3, 96)),
       pieces: Piece[] = [];
     for (let k = 0; k < 120; k++) {
@@ -457,56 +452,79 @@ describe('direction A pieces', () => {
         ),
       );
     }
-    const gates = pieces.filter((p) => /fence_gate$/.test(p.frame));
-    expect(gates.length).toBeGreaterThan(5);
+    // gates on edges of both directions, and hedge runs rounded at their free ends
+    expect(pieces.filter((p) => /fence_gate$/.test(p.frame)).length).toBeGreaterThan(3);
+    expect(pieces.filter((p) => /fence_gate_B$/.test(p.frame)).length).toBeGreaterThan(3);
+    expect(pieces.filter((p) => /hedge_end_/.test(p.frame)).length).toBeGreaterThan(5);
     const names = new Set<string>(EMITTABLE.map((n) => dressingKey(n)));
     for (const p of pieces) {
       expect(names.has(p.frame), p.frame).toBe(true);
       const bare = p.frame.slice(p.frame.indexOf('/') + 1);
-      if (DIRECTION_A_ONLY.has(bare)) expect(p.axis, p.id).toBe('x');
-      if (/_B$/.test(bare)) expect(p.axis).toBe('y');
-      if (/_A$/.test(bare) || bare === 'fence_gate') expect(p.axis).toBe('x');
+      if (/_B$|_end_y/.test(bare)) expect(p.axis, p.id).toBe('y');
+      if (/_A$|_end_x/.test(bare) || bare === 'fence_gate') expect(p.axis, p.id).toBe('x');
     }
-  });
-
-  it('closes a yard edge whose side has no gate piece with an open gap, not a mirror', () => {
-    const map = clean(rough(3, 96));
-    let gaps = 0;
-    for (let k = 0; k < 80; k++) {
-      const pieces = planSite(
-        { map },
-        site(map, 'farm', 10 + (k % 8) * 10, 10 + Math.floor(k / 8) * 8, Dir.N, Dir.S),
-      );
-      const yEdge = pieces.filter((p) => p.axis === 'y' && /fence_B/.test(p.frame));
-      if (yEdge.length === 0) continue;
-      // a y edge of the yard has 6 slots, an open one has 4
-      const lines = new Map<number, number>();
-      for (const p of yEdge) lines.set(p.tx, (lines.get(p.tx) ?? 0) + 1);
-      for (const n of lines.values()) if (n === 4) gaps++;
-    }
-    expect(gaps).toBeGreaterThan(0);
   });
 });
 
-describe('paths', () => {
-  it('has a picture for exactly the arm pairs that exist', () => {
-    expect(pathFrame(Dir.W, Dir.E)).toBe('path_A');
-    expect(pathFrame(Dir.E, Dir.W)).toBe('path_A');
-    expect(pathFrame(Dir.N, Dir.S)).toBe('path_B');
-    expect(pathFrame(Dir.W, Dir.N)).toBe('path_bend_high');
-    expect(pathFrame(Dir.S, Dir.E)).toBe('path_bend_low');
-    expect(pathFrame(Dir.W, Dir.S)).toBeNull();
-    expect(pathFrame(Dir.N, Dir.E)).toBeNull();
-    expect(pathFrame(Dir.N, Dir.N)).toBeNull();
+describe('lumber clearing', () => {
+  it('fells only in front of the camp, and stacks wood there when forest closes round it', () => {
+    const map = emptyMap(3, 48, 48, Terrain.Forest);
+    map.terrain[20 * 48 + 20] = Terrain.Grass;
+    const s = site(map, 'lumber', 20, 20, Dir.N, Dir.W);
+    const felled = clearingOf(s);
+    for (const t of felled) expect(t.x > s.x || t.y > s.y, `${t.x},${t.y}`).toBe(true);
+    const piles = planSite({ map }, s);
+    expect(piles.length).toBeGreaterThan(0);
+    for (const p of piles) {
+      expect(p.frame).toBe(dressingKey('woodpile'));
+      expect(felled.some((t) => t.x === p.tiles[0].x && t.y === p.tiles[0].y)).toBe(true);
+    }
+    expect(clearingOf(site(map, 'farm', 20, 20))).toEqual([]);
   });
+});
+
+/** The arms a path picture has, from its name. */
+const ARMS: Record<string, Dir[]> = Object.fromEntries(
+  Array.from({ length: 15 }, (_, k) => {
+    const arms = ([Dir.N, Dir.E, Dir.S, Dir.W] as Dir[]).filter((d) => (k + 1) & (1 << d));
+    return [dressingKey(pathFrame(arms)!), arms];
+  }),
+);
+
+describe('paths', () => {
+  it('has a picture of its own for every set of arms', () => {
+    expect(Object.keys(ARMS)).toHaveLength(15);
+    expect(pathFrame([Dir.W, Dir.E])).toBe('path_A');
+    expect(pathFrame([Dir.N, Dir.S])).toBe('path_B');
+    expect(pathFrame([Dir.W, Dir.N])).toBe('path_bend_high');
+    expect(pathFrame([Dir.S, Dir.E])).toBe('path_bend_low');
+    expect(pathFrame([])).toBeNull();
+  });
+
+  /** Every arm of a path tile meets the next tile's arm, or a door's building. */
+  function expectJoined(path: Piece[], sites: DressingSite[]) {
+    const at = new Map(
+      path.filter((p) => p.id.startsWith('path')).map((p) => [`${p.tx},${p.ty}`, p]),
+    );
+    const built = (x: number, y: number) =>
+      sites.some((s) => x >= s.x && y >= s.y && x < s.x + s.w && y < s.y + s.h);
+    for (const p of at.values())
+      for (const d of ARMS[p.frame]) {
+        const x = p.tx + DX[d],
+          y = p.ty + DY[d];
+        if (built(x, y)) continue;
+        const next = at.get(`${x},${y}`);
+        expect(next, `${p.id} has an open arm`).toBeDefined();
+        expect(ARMS[next!.frame]).toContain((d + 2) % 4);
+      }
+  }
 
   it('joins two doors across a few free tiles with a continuous run', () => {
     const map = clean(rough());
-    // two houses 4 tiles apart in a column, doors facing each other
     const a = site(map, 'house', 20, 20, Dir.S, null),
       b = site(map, 'house', 20, 25, Dir.N, null);
     const path = planPaths({ map }, [a, b]);
-    expect(path.map((p) => [p.tx, p.ty])).toEqual([
+    expect(path.map((p) => [p.tx, p.ty]).sort()).toEqual([
       [20, 21],
       [20, 22],
       [20, 23],
@@ -515,37 +533,41 @@ describe('paths', () => {
     expect(path.every((p) => p.frame === dressingKey('path_B') && p.layer === 'ground')).toBe(true);
   });
 
-  it('makes no path where the run is not clean or too far', () => {
+  it('goes round what is in the way, and gives up on a door too far', () => {
     const map = clean(rough());
     const a = site(map, 'house', 20, 20, Dir.S, null),
       b = site(map, 'house', 20, 25, Dir.N, null);
     put(map, 20, 22, 'rock');
-    expect(planPaths({ map }, [a, b])).toEqual([]);
+    const path = planPaths({ map }, [a, b]);
+    expect(path.length).toBeGreaterThan(4);
+    expect(path.some((p) => p.tx === 20 && p.ty === 22)).toBe(false);
+    expectJoined(path, [a, b]);
     const far = site(map, 'house', 20, 40, Dir.N, null);
     expect(planPaths({ map: clean(map) }, [a, far])).toEqual([]);
   });
 
-  it('turns a corner at most once, only where a bend picture exists', () => {
-    const map = clean(rough());
+  it('leaves no open arm, whatever the doors and however many places share the way', () => {
+    const map = clean(rough()),
+      dirs = [Dir.N, Dir.E, Dir.S, Dir.W] as Dir[];
+    let junctions = 0;
     for (let k = 0; k < 40; k++) {
-      const a = site(map, 'house', 20, 20, ([Dir.N, Dir.E, Dir.S, Dir.W] as Dir[])[k % 4], null),
-        b = site(
-          map,
-          'house',
-          20 + (k % 5) - 2,
-          24 + (k % 3),
-          ([Dir.N, Dir.E, Dir.S, Dir.W] as Dir[])[(k >> 2) % 4],
-          null,
-        );
-      const path = planPaths({ map }, [a, b]);
-      const bends = path.filter((p) => /bend/.test(p.frame)).length;
-      expect(bends).toBeLessThanOrEqual(1);
-      // every tile of a path is next to the next one
-      for (let i = 1; i < path.length; i++)
-        expect(Math.abs(path[i].tx - path[i - 1].tx) + Math.abs(path[i].ty - path[i - 1].ty)).toBe(
-          1,
-        );
+      const sites = [
+        site(map, 'house', 20, 20, dirs[k % 4], null),
+        site(map, 'house', 20 + (k % 5) - 2, 24 + (k % 3), dirs[(k >> 2) % 4], null),
+        site(map, 'house', 24 + (k % 2), 21 + (k % 4), dirs[(k >> 1) % 4], null),
+        site(map, 'house', 17, 22 + (k % 3), dirs[(k + 1) % 4], null),
+      ];
+      const path = planPaths({ map }, sites);
+      expectJoined(path, sites);
+      junctions += path.filter((p) => /path_T|path_cross/.test(p.frame)).length;
     }
+    expect(junctions).toBeGreaterThan(5);
+  });
+
+  it('gives a door no path reaches a patch of trodden ground', () => {
+    const map = clean(rough());
+    const p = planPaths({ map }, [site(map, 'station', 20, 20, Dir.N, Dir.S)]);
+    expect(p.map((q) => [q.frame, q.tx, q.ty])).toEqual([[dressingKey('path_patch'), 20, 19]]);
   });
 });
 

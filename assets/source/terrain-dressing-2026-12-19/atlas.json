@@ -29,10 +29,6 @@
       "ax": 26.9,
       "ay": 38.6
     },
-    "dressing/hedge_end": {
-      "ax": 27.4,
-      "ay": 38.6
-    },
     "dressing/wall_A": {
       "ax": 44.8,
       "ay": 55.1
@@ -50,20 +46,20 @@
       "ay": 46.2
     },
     "dressing/path_A": {
-      "ax": 88.4,
-      "ay": 47
+      "ax": 92.0,
+      "ay": 47.0
     },
     "dressing/path_B": {
-      "ax": 90.2,
-      "ay": 47
+      "ax": 92.0,
+      "ay": 47.0
     },
     "dressing/path_bend_low": {
-      "ax": 91.1,
-      "ay": 15.5
+      "ax": 92.0,
+      "ay": 9.0
     },
     "dressing/path_cross": {
-      "ax": 90.2,
-      "ay": 47
+      "ax": 92.0,
+      "ay": 47.0
     },
     "dressing/crop_wheat": {
       "ax": 130.7,
@@ -82,8 +78,8 @@
       "ay": 81
     },
     "dressing/path_bend_high": {
-      "ax": 88.4,
-      "ay": 47
+      "ax": 92.0,
+      "ay": 47.0
     },
     "dressing/path_end": {
       "ax": 88.4,
@@ -148,6 +144,70 @@
     "dressing/shadow_soft": {
       "ax": 48,
       "ay": 18
+    },
+    "dressing/path_bend_left": {
+      "ax": 92.0,
+      "ay": 47.0
+    },
+    "dressing/path_bend_right": {
+      "ax": 4.0,
+      "ay": 47.0
+    },
+    "dressing/path_T_s": {
+      "ax": 92.0,
+      "ay": 47.0
+    },
+    "dressing/path_T_n": {
+      "ax": 92.0,
+      "ay": 47.0
+    },
+    "dressing/path_T_w": {
+      "ax": 92.0,
+      "ay": 47.0
+    },
+    "dressing/path_T_e": {
+      "ax": 92.0,
+      "ay": 47.0
+    },
+    "dressing/path_end_w": {
+      "ax": 92.0,
+      "ay": 47.0
+    },
+    "dressing/path_end_e": {
+      "ax": 39.0,
+      "ay": 22.0
+    },
+    "dressing/path_end_n": {
+      "ax": 40.0,
+      "ay": 47.0
+    },
+    "dressing/path_end_s": {
+      "ax": 92.0,
+      "ay": 22.0
+    },
+    "dressing/path_patch": {
+      "ax": 66.0,
+      "ay": 37.0
+    },
+    "dressing/hedge_end_xm": {
+      "ax": 47.4,
+      "ay": 50.3
+    },
+    "dressing/hedge_end_xp": {
+      "ax": 47.4,
+      "ay": 53.1
+    },
+    "dressing/hedge_end_ym": {
+      "ax": 48.4,
+      "ay": 50.3
+    },
+    "dressing/hedge_end_yp": {
+      "ax": 47.9,
+      "ay": 53.1
+    },
+    "dressing/fence_gate_B": {
+      "ax": 33.7,
+      "ay": 62.3
     }
   }
 }

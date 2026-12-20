@@ -27,15 +27,6 @@ export const SEGMENT_PX: Record<Family, number> = { fence: 16, hedge: 14, wall: 
 /** The step of a run of `family` along its axis, in tiles. */
 export const segmentStep = (family: Family) => SEGMENT_PX[family] / HALF_W;
 
-/** Pieces whose picture exists in one direction only (the light would flip if it were mirrored). */
-export const DIRECTION_A_ONLY: ReadonlySet<string> = new Set([
-  'fence_gate',
-  'hedge_end',
-  'wall_end',
-  'path_end',
-  'path_T',
-]);
-
 export const CROPS = [
   'crop_wheat',
   'crop_seedlings',
@@ -52,8 +43,13 @@ export const EMITTABLE = [
   'fence_A',
   'fence_B',
   'fence_gate',
+  'fence_gate_B',
   'hedge_A',
   'hedge_B',
+  'hedge_end_xm',
+  'hedge_end_xp',
+  'hedge_end_ym',
+  'hedge_end_yp',
   'wall_A',
   'wall_B',
   'wall_pillar',
@@ -61,6 +57,18 @@ export const EMITTABLE = [
   'path_B',
   'path_bend_high',
   'path_bend_low',
+  'path_bend_left',
+  'path_bend_right',
+  'path_T_n',
+  'path_T_e',
+  'path_T_s',
+  'path_T_w',
+  'path_cross',
+  'path_end_n',
+  'path_end_e',
+  'path_end_s',
+  'path_end_w',
+  'path_patch',
   ...CROPS,
   ...HAY,
   ...GOODS,

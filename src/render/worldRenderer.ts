@@ -660,6 +660,11 @@ export class WorldRenderer {
       objects: this.objects,
       ground: this.dressingGround,
       sites: () => this.dressingSites(),
+      regrow: (x, y) => {
+        const i = idx(map, x, y);
+        this.showProps(i);
+        if (!map.props.has(i)) this.buildScatterAt(x, y);
+      },
       env: () => ({
         revealed: (x, y) => this.isBuilt(x, y),
         track: (x, y) => this.trackSprites.has(idx(map, x, y)),
@@ -1162,11 +1167,13 @@ export class WorldRenderer {
     const flat = this.flattened.has(i),
       road = this.roads.has(i),
       paved = this.paved(i),
-      covered = this.landmarkCover.has(i);
+      covered = this.landmarkCover.has(i),
+      felled = this.dressing.clears(i % this.map.w, Math.floor(i / this.map.w));
     for (const s of this.propSprites.get(i) ?? [])
       s.visible =
         !flat &&
         !covered &&
+        !(felled && !this.deposits.has(s)) &&
         !(railed && this.cutSprites.has(s)) &&
         !(road && !this.deposits.has(s)) &&
         !(paved && this.paveCleared.has(s)) &&
@@ -1275,6 +1282,7 @@ export class WorldRenderer {
         this.trackSprites.has(idx(this.map, xx, yy)) ||
         this.roads.has(idx(this.map, xx, yy)) ||
         this.landmarkCover.has(idx(this.map, xx, yy)) ||
+        this.dressing.covers(xx, yy) ||
         this.occupied(xx, yy),
       city: (xx, yy) => this.city.has(idx(this.map, xx, yy)),
       // A stacked bank passes through: one neighbour a level up, another a level down.
