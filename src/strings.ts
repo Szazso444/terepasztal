@@ -1158,6 +1158,11 @@ const EN = {
     /** a construction site, in place of the hours: the units of material still to come */
     site: (units: number) => `Under construction · ${Math.ceil(units)} units of material to come`,
     done: (name: string, level: number) => `${name} is now level ${level}`,
+    /** the same, with what the station gained: the parts are `gainStorage` and `gainOutput`, joined by a comma */
+    doneGain: (name: string, level: number, gains: string) =>
+      `${name} is now level ${level}: ${gains}`,
+    gainStorage: (a: number, b: number) => `storage ${a} → ${b}`,
+    gainOutput: (a: number, b: number) => `${a} → ${b} a week`,
   },
   notice: {
     more: (n: number) => `+${n} more`,

@@ -898,6 +898,10 @@ export const HU: Strings = {
     closed: 'Fejlesztés alatt zárva',
     site: (units: number) => `Építés alatt · még ${Math.ceil(units)} egység anyag érkezik`,
     done: (name: string, level: number) => `${name} most ${level}. szintű`,
+    doneGain: (name: string, level: number, gains: string) =>
+      `${name} most ${level}. szintű: ${gains}`,
+    gainStorage: (a: number, b: number) => `raktár ${a} → ${b}`,
+    gainOutput: (a: number, b: number) => `${a} → ${b} hetente`,
   },
   notice: {
     more: (n: number) => `+${n} további`,
