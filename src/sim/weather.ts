@@ -39,10 +39,34 @@ export function daysUntilNextSeason(day: number) {
 
 /** Multiply tints for ground / props and a production multiplier per station type. */
 export const SEASON_FX: Record<Season, { ground: number; props: number; label: string }> = {
-  spring: { ground: 0xf4fff0, props: 0xffffff, label: STR.placing.season.spring },
-  summer: { ground: 0xfff4dc, props: 0xf8f2dc, label: STR.placing.season.summer },
-  autumn: { ground: 0xffe2bc, props: 0xf0c088, label: STR.placing.season.autumn },
-  winter: { ground: 0xd8e4f0, props: 0xc4d2e4, label: STR.placing.season.winter },
+  spring: {
+    ground: 0xf4fff0,
+    props: 0xffffff,
+    get label() {
+      return STR.placing.season.spring;
+    },
+  },
+  summer: {
+    ground: 0xfff4dc,
+    props: 0xf8f2dc,
+    get label() {
+      return STR.placing.season.summer;
+    },
+  },
+  autumn: {
+    ground: 0xffe2bc,
+    props: 0xf0c088,
+    get label() {
+      return STR.placing.season.autumn;
+    },
+  },
+  winter: {
+    ground: 0xd8e4f0,
+    props: 0xc4d2e4,
+    get label() {
+      return STR.placing.season.winter;
+    },
+  },
 };
 const PRODUCTION: Record<string, [number, number, number, number]> = {
   farm: [1.0, 1.1, 1.35, 0.5],

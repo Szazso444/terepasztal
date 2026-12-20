@@ -1,6 +1,7 @@
 import { debugAccess } from '../debugAccess';
 import { el, fmtMoney } from './dom';
-import { LANGUAGE, STR, type Language } from '../strings';
+import { language, STR, type Language } from '../strings';
+import { carryFields, SCREEN_FIELDS } from './uiCarry';
 import { audio, sfx } from '../engine/audio';
 import type { AtlasRegistry } from '../engine/atlas';
 import type { Camera } from '../engine/camera';
@@ -34,7 +35,6 @@ import {
   hasSlot,
   listSlots,
   readSave,
-  readSettings,
   readSlot,
   uniformContractPolicy,
   type SaveRefusal,
@@ -290,8 +290,8 @@ export interface UiHost {
   backToEditor(): void;
   /** reload to the title screen */
   reloadToMenu(): void;
-  /** reload in the language just stored: `playing` when a game was just stored for it */
-  reloadInLanguage(playing: boolean): void;
+  /** put the game in another language, in place: stored with the settings, nothing reloads */
+  switchLanguage(to: Language): void;
   /** reload on a new map from a seed text */
   regenerate(seed: string): void;
 }
@@ -328,6 +328,7 @@ export interface PlayUi {
   readonly townPanel: TownPanel;
   readonly mainMenu: MainMenu;
   readonly pauseMenu: PauseMenu;
+  readonly bankruptScreen: BankruptScreen;
   /** the title, the pause menu or the bankruptcy screen is up */
   readonly menuOpen: boolean;
   /** a game is being played, a menu over it or not: at the title at boot there is none */
@@ -350,6 +351,14 @@ export interface PlayUi {
   openGuide(): void;
   /** what `handlePlayKeys` reads and calls */
   readonly keys: KeyHost;
+  /** every screen of this UI by its id: a rebuilt UI finds the twin of each screen that is open */
+  readonly screenById: ReadonlyMap<string, Screen>;
+  /** what this UI added to `#ui-root`, in order: the rebuilt one takes the same places */
+  readonly roots: readonly Node[];
+  /** where the title and the saved games were opened from (see `createPlayUi`) */
+  readonly menuState: { titleOverGame: boolean; savedOver: string | null };
+  /** the observers it started; a rebuilt UI stops them */
+  dispose(): void;
 }
 
 /**
@@ -370,9 +379,21 @@ export async function confirmReplaceSave(prompt: Confirm) {
   });
 }
 
-/** Build every panel, screen and menu of a game, wire them and put them in the UI root. */
-export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
+/**
+ * Build every panel, screen and menu of a game, wire them and put them in the UI root. Given the
+ * UI it replaces (`from`, a change of language), it stands in its places and takes over what the
+ * player had up: the open screens and where they were, the menu, the picked train, station and
+ * works, the build tool's category, the lines the goal bar and the alert popup had. `say` gives a
+ * text said before in the language now (null: it cannot be said again).
+ */
+export function createPlayUi(
+  host: UiHost,
+  d: PlayUiDomains,
+  from?: PlayUi,
+  say: (text: string) => string | null = (t) => t,
+): PlayUi {
   const toast = (m: string, k?: 'info' | 'warn' | 'good') => d.toasts.push(m, k);
+  let placeToasts = () => {};
   /**
    * The season production runs in, as `Game.applySeason` sets it on the stations: the calendar's
    * with weather on, spring with it off. The placing tooltip and the station panel work their
@@ -411,6 +432,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       host.endDepotPeek();
     }
     sfx(sc ? 'ui.open' : 'ui.close');
+    placeToasts();
   };
   const trainScreen = new TrainScreen(d.fleet, d.builder, d.commands, d.atlas, toast);
   trainScreen.onLocate = (t) => host.focusTrain(t);
@@ -620,9 +642,9 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   };
   // the game applied its settings before this UI existed
   hud.setToggles(d.settings.weather, d.settings.dayNight);
-  hud.onLanguage = (language) => void switchLanguage(language);
+  hud.onLanguage = (language) => switchLanguage(language);
   noteStationsFrom(() => d.builder.stations);
-  settingsScreen.onLanguage = (language) => void switchLanguage(language);
+  settingsScreen.onLanguage = (language) => switchLanguage(language);
 
   const minimap = new Minimap(d.map, d.regions, d.camera, (wx, wy) => host.centerCamera(wx, wy));
   const debug = new DebugPanel(host.seed, {
@@ -751,15 +773,19 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   );
   alertBar.onSettings = () => notificationsScreen.openFrom(null);
   settingsScreen.onNotifications = () => notificationsScreen.openFrom(settingsScreen);
-  const alerts = new AlertDesk({
-    settings: d.settings,
-    clock: d.clock,
-    toasts: d.toasts,
-    bar: alertBar,
-    popup: new AlertPopup(d.screens, () => !d.namePrompt.open, lookAtNotice),
-    // a toast fired under the loading screen would never be read
-    live: () => host.mode === 'play' && !menuOpen() && !document.getElementById('loading-screen'),
-  });
+  const alertPopup = new AlertPopup(d.screens, () => !d.namePrompt.open, lookAtNotice);
+  const alerts = new AlertDesk(
+    {
+      settings: d.settings,
+      clock: d.clock,
+      toasts: d.toasts,
+      bar: alertBar,
+      popup: alertPopup,
+      // a toast fired under the loading screen would never be read
+      live: () => host.mode === 'play' && !menuOpen() && !document.getElementById('loading-screen'),
+    },
+    from?.alerts.tracker,
+  );
   const wearAlert = new WearAlertScreen(d.screens);
   // the Depot button opens the nearest depot of the piece's gauge on the maintenance wagon
   wearAlert.onDepot = (x, y) => {
@@ -1081,37 +1107,11 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     else host.resumeGame();
   }
   /**
-   * Change the language, which takes a page load (`LANGUAGE`). At the title nothing is asked and
-   * there is nothing to keep. A game in play is stored first, as the autosave stores it, and a
-   * refused save leaves the game and the language as they are. The level editor keeps nothing of
-   * its own here, so it asks before its unsaved changes go. Either way the controls go back.
+   * Change the language: in place, whatever is open, game in play or not. The game stores the
+   * setting and builds this UI again in the new language (`Game.switchLanguage`).
    */
-  async function switchLanguage(language: Language) {
-    const goBack = () => {
-      hud.showLanguage();
-      settingsScreen.render();
-    };
-    if (language === LANGUAGE) return;
-    if (host.editor?.dirty) {
-      const leave = await d.namePrompt.confirm(STR.editor.unsavedTitle, STR.editor.unsaved, {
-        yes: STR.prompt.leave,
-        danger: true,
-      });
-      if (!leave) return goBack();
-    }
-    const playing = canSaveHere(savingSituation());
-    if (playing && !host.save(true)) {
-      d.toasts.push(STR.settings.languageHeld, 'warn');
-      return goBack();
-    }
-    d.settings.language = language;
-    host.saveSettings();
-    if (readSettings().language !== language) {
-      d.settings.language = LANGUAGE;
-      d.toasts.push(STR.settings.languageHeld, 'warn');
-      return goBack();
-    }
-    host.reloadInLanguage(playing);
+  function switchLanguage(to: Language) {
+    if (to !== language()) host.switchLanguage(to);
   }
   /** Where the player stands for saving: no storage is read, so it may be asked at every refresh. */
   function savingSituation(): ReplaceSituation {
@@ -1289,7 +1289,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     backToEditor: () => host.backToEditor(),
   });
 
-  d.uiRoot.append(
+  const roots: Node[] = [
     mainMenu.root,
     pauseMenu.root,
     bankruptScreen.root,
@@ -1334,17 +1334,38 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     d.toasts.root,
     d.tooltip.root,
     d.tooltip.stackRoot,
-  );
+  ];
+  if (from)
+    from.roots.forEach((old, i) => {
+      if (old !== roots[i]) old.parentNode?.replaceChild(roots[i], old);
+    });
+  else d.uiRoot.append(...roots);
 
-  // the toasts stand over the bar, which changes height with what it shows; hidden, it measures 0
+  /**
+   * Where the toasts stand: over the bar, which changes height with what it shows (hidden, it
+   * measures 0) and over the camera keys' hint too, which stands at the bottom left over the
+   * bar's status line. Over an open screen they stand on its lower edge, just above its footer:
+   * its head and its buttons stay clear, and what a toast covers is a few lines of the body.
+   */
+  placeToasts = () => {
+    const frame = d.screens.current ? d.screens.root.querySelector('.k-frame') : null;
+    if (frame) {
+      const at = frame.getBoundingClientRect();
+      const foot = frame.querySelector('.k-foot')?.getBoundingClientRect().height ?? 0;
+      d.toasts.root.style.bottom = `${Math.max(8, window.innerHeight - at.bottom + foot + 8)}px`;
+      return;
+    }
+    const hintBar = d.uiRoot.querySelector<HTMLElement>('#hint');
+    const hintReach = hintBar
+      ? (Number.parseFloat(getComputedStyle(hintBar).bottom) || 0) + hintBar.offsetHeight
+      : 0;
+    d.toasts.root.style.bottom = `${toastBottom(toolbar.barRoot.offsetHeight, hintReach)}px`;
+  };
+  d.toasts.onShow = placeToasts;
+  let dockWatch: ResizeObserver | null = null;
   if (typeof ResizeObserver !== 'undefined') {
-    const dockWatch = new ResizeObserver(() => {
-      // over the camera keys' hint too, which stands at the bottom left over the bar's status line
-      const hintBar = d.uiRoot.querySelector<HTMLElement>('#hint');
-      const hintReach = hintBar
-        ? (Number.parseFloat(getComputedStyle(hintBar).bottom) || 0) + hintBar.offsetHeight
-        : 0;
-      d.toasts.root.style.bottom = `${toastBottom(toolbar.barRoot.offsetHeight, hintReach)}px`;
+    dockWatch = new ResizeObserver(() => {
+      placeToasts();
       // and the panels at the top left end over the dock, whatever it shows (style.css)
       d.uiRoot.style.setProperty('--dock-height', `${toolbar.root.offsetHeight}px`);
     });
@@ -1447,9 +1468,104 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     redo: () => historyStep('redo'),
   };
 
+  // ---------------------------------------------------------------- the screens, by id
+  const screenById = new Map<string, Screen>();
+  for (const sc of [
+    depot,
+    trainScreen,
+    marketScreen,
+    tuningScreen,
+    contentScreen,
+    creditsScreen,
+    sandboxScreen,
+    guideScreen,
+    settingsScreen,
+    audioScreen,
+    craftingScreen,
+    rosterScreen,
+    inspectScreen,
+    contractsScreen,
+    signalGuide,
+    ageScreen,
+    notificationsScreen,
+    wearAlert,
+    alertPopup,
+    savedGames,
+    ...mainMenu.ownScreens,
+  ])
+    screenById.set(sc.id, sc);
+
+  // ---------------------------------------------------------------- what the old UI had up
+  if (from) {
+    const before = from;
+    titleOverGame = before.menuState.titleOverGame;
+    savedOver = (before.menuState.savedOver && screenById.get(before.menuState.savedOver)) || null;
+    // the build tool: its category, the Drill's settings and the card of the tool in hand
+    carryFields(before.toolbar.bar, toolbar.bar, [
+      'open',
+      'drillFloor',
+      'rampMode',
+      'status',
+      'groupOf',
+    ]);
+    if (before.toolbar.bar.editor) toolbar.setEditor(true);
+    toolbar.bar.drilling = d.build.drilling;
+    toolbar.setActive(d.build.tool);
+    buildInfo.show(toolbar.item(d.build.tool));
+    toolbar.refresh();
+    // what stands picked: the panels open on the same train, station, works, piece or landmark
+    carryFields(before.trainPanel, trainPanel, ['tab']);
+    if (before.trainPanel.train) trainPanel.show(before.trainPanel.train);
+    trainPanel.markTab();
+    trainPanel.setOverview(host.viewTarget === 1);
+    carryFields(before.stationPanel, stationPanel, ['tab']);
+    if (before.stationPanel.station) stationPanel.open(before.stationPanel.station);
+    if (before.buildingPanel.building) buildingPanel.open(before.buildingPanel.building);
+    if (before.decorPanel.decor) decorPanel.open(before.decorPanel.decor);
+    if (before.landmarkPanel.item) landmarkPanel.open(before.landmarkPanel.item);
+    carryFields(before.outliner, outliner, ['tab', 'scope', 'expanded', 'picked']);
+    outliner.update(0, true);
+    if (before.advisor.open) advisor.toggle(true);
+    if (before.debug.open) debug.toggle();
+    goalLine.inherit(before.goalLine, say);
+    goalLine.setAway(host.viewTarget === 1);
+    // the menus, then the screens over them
+    const title = before.mainMenu.shownWith;
+    if (title) mainMenu.show(title.save, title.custom);
+    const paused = before.pauseMenu.shownWith;
+    if (paused) pauseMenu.show(paused);
+    const broke = before.bankruptScreen.shownWith;
+    if (broke) bankruptScreen.show(broke);
+    const old = d.screens.openScreens;
+    for (const o of old)
+      if (o.id === 'alert-popup') alertPopup.inherit(o as AlertPopup, say);
+      else if (o.id === 'train' && (o as TrainScreen).train)
+        trainScreen.open((o as TrainScreen).train!);
+    d.screens.replaceOpen((o) => {
+      const twin = screenById.get(o.id);
+      if (!twin) return o;
+      carryFields(o, twin, SCREEN_FIELDS[o.id] ?? []);
+      return twin;
+    });
+    const top = d.screens.current;
+    pauseMenu.setCovered(!!top);
+    bankruptScreen.setCovered(!!top);
+    mainMenu.setCovered(!!top);
+    placeToasts();
+  }
+
   return {
     hud,
     depot,
+    bankruptScreen,
+    screenById,
+    roots,
+    get menuState() {
+      return { titleOverGame, savedOver: savedOver?.id ?? null };
+    },
+    dispose() {
+      dockWatch?.disconnect();
+    },
     marketScreen,
     resourceBar,
     tuningScreen,
