@@ -576,6 +576,12 @@ const EN = {
     service: 'Heading to nearby fuel / water service',
     onContract: (name: string) => `on contract: ${name}`,
     regularRun: 'back on the regular run',
+    /** a contract train at its origin has no wagon free for the load: it puts what it carries down first */
+    wagonsOccupied: (cargo: string) =>
+      `wagons full of ${cargo}: putting it down at the destination first`,
+    /** it could not put that load down on the way and gave the contract back */
+    jobHandedBack: (cargo: string) =>
+      `gave the contract back: wagons full of ${cargo} that no stop on the way takes`,
     noTrackToStop: 'no track to the chosen stop',
     noWork: 'no track to look after',
     noPlatform: (name: string) => `${name} has no platform`,

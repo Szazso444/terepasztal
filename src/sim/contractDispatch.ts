@@ -36,6 +36,7 @@ export class ContractDispatcher {
     private readonly track: TrackGraph,
     private readonly notices: Notices,
   ) {
+    fleet.onJobHandedBack = (t, id, held) => this.handBack(t, id, held);
     const prev = fleet.onChanged;
     fleet.onChanged = () => {
       prev?.();
@@ -53,6 +54,26 @@ export class ContractDispatcher {
       e.kind === 'expired'
     )
       this.release(c);
+  }
+
+  /** trains that gave a contract back: they are not offered it again (not saved: a reload offers it afresh) */
+  private refused = new Map<number, Set<number>>();
+  /** what blocked the train of a contract that was given back, for the failure text */
+  private held = new Map<number, string>();
+  /** The cargo that kept a contract's train from loading, when the train gave the job back. */
+  heldBack(c: Contract): string | null {
+    return this.held.get(c.id) ?? null;
+  }
+  /** A train could not load for the cargo it carried and gave the job back: hand it on, or leave it open. */
+  private handBack(t: Train, id: number, held: string) {
+    const c = this.board.byId(id);
+    if (!c || c.status !== 'active') return;
+    let set = this.refused.get(id);
+    if (!set) this.refused.set(id, (set = new Set()));
+    set.add(t.id);
+    this.held.set(id, held);
+    c.trainId = null;
+    this.assign(c);
   }
 
   /** The train working a contract, if it is still in service. */
@@ -159,6 +180,7 @@ export class ContractDispatcher {
     ignoreJam = false,
   ): Candidate | null {
     if (t.mode === 'maintenance') return null;
+    if (this.refused.get(c.id)?.has(t.id)) return null;
     // a train held in a jam moves no cargo until the jam is cleared: another train takes the work,
     // or the "no train" notice says at once that none can
     if (!ignoreJam && this.fleet.inJam(t.id)) return null;

@@ -454,6 +454,10 @@ export const HU: Strings = {
     service: 'Úton a közeli üzemanyag- vagy vízvételi helyhez',
     onContract: (name: string) => `szerződést teljesít: ${name}`,
     regularRun: 'vissza a szokásos útvonalra',
+    wagonsOccupied: (cargo: string) =>
+      `a kocsik tele vannak (${cargo}); előbb azt rakja le a célállomáson`,
+    jobHandedBack: (cargo: string) =>
+      `visszaadta a szerződést: a kocsik tele vannak (${cargo}), és az útvonalon senki nem veszi át`,
     noTrackToStop: 'nem vezet sín a választott megállóhoz',
     noWork: 'nincs karbantartandó sín',
     noPlatform: (name: string) => `${name}: nincs peronvágány`,
