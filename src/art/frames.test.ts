@@ -6,6 +6,7 @@ import {
   locoFrame,
   wagonFrame,
   loadFrame,
+  loadKind,
   structureFrame,
 } from './frames';
 import { pieceFrame, makePiece, TrackGraph } from '../world/track';
@@ -89,6 +90,26 @@ describe('narrow stock frames', () => {
     expect(bogieFrame(atlas('rolling/bogie_f2'), undefined, 'bogie', 2)).toBe('rolling/bogie_f2');
     expect(loadFrame('heap', 3, true)).toBe('rolling/load_heap_n_f3');
     expect(loadFrame('heap', 3, false)).toBe('rolling/load_heap_f3');
+  });
+});
+
+describe('cargo overlays', () => {
+  const wagon = (id: string) => content.wagons.find((w) => w.id === id)!;
+
+  it('lay nothing on a wagon with a roof, whatever it carries', () => {
+    const roofed = content.wagons.filter((w) => ['box', 'van', 'coach'].includes(w.body));
+    expect(roofed.map((w) => w.id)).toEqual(
+      expect.arrayContaining(['boxcar', 'narrow_box', 'narrow_tool_van', 'brake_van', 'pullman']),
+    );
+    for (const w of roofed)
+      for (const cargo of [undefined, ...content.cargo.map((c) => c.id)])
+        expect(loadKind(w, cargo), `${w.id} with ${cargo}`).toBe('none');
+  });
+
+  it('still show what an open wagon carries', () => {
+    expect(loadKind(wagon('wood_hopper'), 'stone')).toBe('heap');
+    expect(loadKind(wagon('flatbed'), 'wood')).toBe('logs');
+    expect(loadKind(wagon('flatbed'), 'wheat')).toBe('bales');
   });
 });
 
