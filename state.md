@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-19 22:25 UTC (cloud run).
+Last updated: 2026-12-20 15:25 UTC (cloud run).
 
 ## Lock
 
-cloud run, started 2026-12-20 13:30 UTC
+none
 
 ## Links
 
@@ -63,6 +63,8 @@ cloud run, started 2026-12-20 13:30 UTC
 
 ## In progress
 
+- **The author's playtest chain #916 -> #928 (13 links, opened 12-20 03:47 UTC from his session, 365 files, +21.7k/-3.8k):** sound, guided first hour, controls, art rounds 1-8, rewards, difficulty modes, language switch, steam-age music, rendered engine models. Only #916 targets develop. CI: `check` green on every link except **#921** (`src/render/fx.test.ts` smoke test, null puff), fixed by #922's `fx.ts`; #928 (the tip) green. Cloud run 12-20 added `scope:cross` to #916 (its body asked Core for it); `scope` on #916 is now green. Not merged: it is the author's chain (waits on his word, as #878's did), it changes what is on screen (render check, local run), and it edits **AGENTS.md** (music paragraph, also conflicts with #877), which needs his `gate:approved` on the link that carries it. Settings gain `goalLine` and a `money` sound group (no save version bump; settings only). QA has not reviewed any link.
+- **Cloud run 12-20 midday (13:30 UTC):** no new comment on #707; develop green (`f5aa4d6e`, #915's merge: CI success). **Merged #930, #933, #934** (15:20 UTC, develop `4bb01b5c`; issues #929, #931, #932 closed by hand). Develop CI on that merge not yet seen: check it first. #930 (#929, CORE.md A41: `pack-atlas.mjs` copies `resolution` from atlas.json and refuses, writing nothing, when the target JSON holds frames or a resolution the pack does not supply; `--replace` forces; README line, `scope:cross`; the two new tests fail on develop's packer; note: `export_game.py` packing `structures` now fails loudly instead of wiping the 92 illustrated frames). Two Sonnet Art agents: **#933** (#931, A07/A47: `docs/mcp-setup.md` section 6 matches `atlas.ts`) and **#934** (#932, A45: building-kit count test derived from src/data; breaks shown). None needs a render or a page.
 - **Cloud run 12-19 evening (21:30 UTC):** no new comment on #707; develop green (`63c71a1f`). Nothing open was mergeable from the cloud (#905, #906 wait on a render; #877 on `gate:approved`). Two Sonnet agents. **Merged #914** (#912, Core: CORE.md's 2026-10-09 audit table gets a "Status (2026-12-19)" column checked against develop: 46 done, 10 still true, 9 partly; spot-checked A17 done, A41 still true; still true and high: A15 no rule against two ready tasks writing one file, A41 `pack-atlas.mjs` drops `resolution` on a re-pack, A42 `illustrated-sprites.mjs` reads the frame inventory). **#915** (#913, World, `scope:cross`): `findPath` with reused typed arrays and a parallel-array heap, same sift order; 8.8 -> 5.1 ms a call (200x200 lattice, measured here); golden `pathfinding.golden.test.ts` passes on develop's own code too. The agent's first version read `piece.links` and broke two `linePriority.test.ts` tests (stand-in graph); fixed here (`track.exits` again, stand-in gets `h`); gate here: typecheck, lint, format, src/world+src/sim 3864. **Merged #915** 22:33 UTC after `check` and `scope` went green; #913 closes with it. Develop CI on that merge not yet seen: check it first.
 - **Cloud run 12-19 midday (13:30 UTC):** no new comment on #707; develop green (`56eeca1d`). Nothing open was mergeable from the cloud (#905, #906 wait on a render; #877 on `gate:approved`). The two property rows with no test got tests (Sonnet Verification agents, each assertion checked against breaks, no bug found, code unchanged): **merged #908** (#907 closed: a drawn facing, mirrored and turned, reproduces the true heading; `src/sim/facings.invariant.test.ts`) and **#911** (#910: money changes only through `spend`/`charge`/`earn` plus the two refund writes `fillDug`/`settle`; cargo conserved; `src/sim/economy.invariant.test.ts`; not driven: passenger fares, landmarks, situations, crafting). Develop CI on `63c71a1f` (#911) and `5ff234f4` (#909) not yet seen: check it first. **Merged #909** (part of #145: CORE.md's State, audit date, test gaps and open issues refreshed from develop, first time since 10-09; verification table names the facings test). #429's second criterion (paint workers share the surface sheet) not started: real sharing needs a `SharedArrayBuffer`, i.e. cross-origin isolation (COOP/COEP headers on the dev server and on the author's website): a direction question.
 - **Cloud run 12-18 evening (21:30 UTC):** no new comment on #707; develop green (`56eeca1d`). Nothing open was mergeable from the cloud (#905 waits on a render, #877 on `gate:approved`). Sonnet Rendering agent built **#906** (#429 first criterion, `rendering/429-tuft-mesh`): each chunk's grass tufts are one `MeshSimple` per colour group from typed arrays (`src/render/grassTufts.ts`, pure, tested) instead of a `Graphics` path (~0.6 MB JS heap per chunk; estimate ~105 KB after, not measured). Reviewed the diff here; gate in the cloud: typecheck, lint, src/render 1118, format, build, scope; CI `check` and `scope` green. **Waits on a render** (tufts at zoom 1 and 2) and a heap measurement; no page. The paint workers' shared surface sheet (#429 second criterion) not started.
@@ -227,6 +229,7 @@ requests).
 - **#905** (overview map redraws a shape only when its inputs change): render the overview on develop and on #905 (track, stations, a hovered train and its path, towns founded and not, markers); pictures must be identical. Merge when identical (`check`, `scope` green).
 - **#559:** in the field view with 64 trains, count which GraphicsContexts get dirty each frame (wrap `GraphicsContext.prototype.onUpdate` or `clear`, record a stack/label per owner over ~60 frames); post the owners on #559 so a cloud run can fix them. Also check whether the 12-18 allocation trace had the overview open.
 - **#906** (grass tufts as meshes, #429): render the same frames on develop and #906 at zoom 1 and 2 over grassland; tufts must look the same (a few pixels of edge difference from mesh vs stroke rasterising is acceptable, say how many). Measure JS heap and PSS at 144 and 784 chunks with #373's method, before and after; post on #906. Merge when the look holds and `check`, `scope` are green.
+- **Playtest chain #916-#928** (the author's): render-check the tip (#928 merged with develop): sound by ear if possible, first-hour guide, art rounds, cliffs and oil seeps, rendered engines and wagons, the language switch. Report in the summary and ask him whether it may merge.
 - Otherwise no page and no render check waits.
 - (done 12-18: 4 slow ticks in three minutes on develop, max 19.7 ms.)
 - **#559 garbage:** after a cloud fix lands (see Ideas), re-measure with `s/r22-alloc.mjs` and `s/r22-slow2.mjs` on dist with `__perf` (copy `tools/perf/page/*.mjs` into the dist's `__perf/`).
@@ -235,6 +238,7 @@ requests).
 
 ## Waits on the author
 
+- **Playtest chain #916-#928** (his, 12-20): waits on his word to merge, a render check by the local run, and his `gate:approved` for the AGENTS.md line in it.
 - **#877** (AGENTS.md music paragraph, a gate file): needs his `gate:approved`.
 - **Resolved 12-12 22:00:** Actions had stopped (billing) because the repository was private (2000 free minutes a
   month). The author made it public again; CI runs. He asked for a security review first: the whole history (all
@@ -399,6 +403,7 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
+- (12-20 cloud) Built: A41 (#930), A07/A47 (#933), A45 (#934). Left from the still-true list, cheap: A72 (bridgeKit.json through prettier; low value: the geometry has no arrays, so `JSON.stringify` output already passes), A71 (game_rules.test.mjs runs python with no skip; a skip would hide a check, decide with care), A50 (live-loop.md still says no pull request; Core doc), A18 (traffic-current.md not marked historical).
 - (12-19 evening cloud) From #914's still-true list, cheap and nothing on screen: A41 `tools/pack-atlas.mjs` keeps `resolution` (and other top-level fields) on a re-pack (Art); A72 `tools/bridge-kit.mjs` writes sorted, formatted JSON; A31 one shared facing/mirror helper for `trainRenderer` and `previewLayers` (Rendering, needs a render).
 - (12-19 evening cloud, done: #914 and #915 merged) #912: CORE.md's audit table (10-09) is stale (A04, A24 fixed on develop): re-verify each row. #913: pathfinding (#49, the author's 6 of 13) measured on a large network, faster with identical routes, or a report if under 1.5x. Both nothing on screen.
 - (12-18 local, #559) Next: find which Graphics are rebuilt every frame (`updateGpuContext` under `addRenderable`, 6-7 GB a minute with 64 trains; `s/r23-who.mjs` counts who clears a Graphics each frame) and redraw them only on change, as #889/#896/#898 did. Needs the local run to find and to check; a cloud run can fix once the culprits are named on #559. Lesson: a per-frame pass reading a fractional field from every child of a mixed layer allocates; read small integers or keep numbers in a typed array.
