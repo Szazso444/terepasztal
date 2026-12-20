@@ -20,7 +20,7 @@ import type { SituationsJSON } from './situations';
 import type { BuildingJSON } from './buildings';
 import type { ChunkStore, MapGenerator } from '../world/chunks';
 import { HU_MIGRATIONS } from '../data/names.hu';
-import { LANGUAGE, SETTINGS_KEY, languageOf, type Language } from '../strings';
+import { language, SETTINGS_KEY, languageOf, type Language } from '../strings';
 import { CHUNK_TILES } from './expand';
 import { generatorOf, groundOf, lacksGround, worldWithinBound } from './ground';
 import { wrapRotation } from './rotation';
@@ -223,7 +223,7 @@ export interface Settings extends Volumes {
   movingWater: boolean;
   showFps: boolean;
   weather: boolean;
-  /** the language of the text, read as the page loads (`LANGUAGE`) */
+  /** the language of the text, read as the page loads (`language()`) */
   language?: Language;
   /** v6: helper tips shown */
   advisor?: boolean;
@@ -1172,7 +1172,7 @@ export function migrate(j: SaveGame): SaveGame {
     }
     step.run(j);
     if (!step.quiet) {
-      const note = LANGUAGE === 'hu' ? (HU_MIGRATIONS[step.from] ?? step.note) : step.note;
+      const note = language() === 'hu' ? (HU_MIGRATIONS[step.from] ?? step.note) : step.note;
       notes.push(`v${step.from}→v${step.from + 1}: ${note}`);
     }
     j.version = step.from + 1;

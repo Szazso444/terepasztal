@@ -125,7 +125,7 @@ export class TrainPanel {
     this.scroll.scrollTop = 0;
     this.update(0, true);
   }
-  private markTab() {
+  markTab() {
     for (const [id, b] of this.tabs) b.classList.toggle('on', id === this.tab);
   }
 

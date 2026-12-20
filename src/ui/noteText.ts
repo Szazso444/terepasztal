@@ -1,6 +1,6 @@
 import { contractTitle } from '../sim/contracts';
 import type { Station } from '../sim/stations';
-import { ENGLISH, LANGUAGE, STR } from '../strings';
+import { ENGLISH, language, STR } from '../strings';
 
 /** The notes of a table, English to the language on screen, the ones that are plain text. */
 function plainNotes(english: Record<string, unknown>, shown: Record<string, unknown>) {
@@ -9,11 +9,20 @@ function plainNotes(english: Record<string, unknown>, shown: Record<string, unkn
     if (typeof text === 'string') out.push([text, shown[key] as string]);
   return out;
 }
-const NOTES = new Map<string, string>([
-  ...plainNotes(ENGLISH.traffic, STR.traffic),
-  ...plainNotes(ENGLISH.trainNote, STR.trainNote),
-  [ENGLISH.fleet.mixedGaugeTrain, STR.fleet.mixedGaugeTrain],
-]);
+/** English to the language on screen, made again when the language changes. */
+let notes: { language: string; map: Map<string, string> } | null = null;
+function noteTable() {
+  if (notes?.language !== language())
+    notes = {
+      language: language(),
+      map: new Map<string, string>([
+        ...plainNotes(ENGLISH.traffic, STR.traffic),
+        ...plainNotes(ENGLISH.trainNote, STR.trainNote),
+        [ENGLISH.fleet.mixedGaugeTrain, STR.fleet.mixedGaugeTrain],
+      ]),
+    };
+  return notes.map;
+}
 
 /** What a note written by `template` holds in its slot, or null when it is not such a note. */
 function slotOf(template: (name: string) => string, note: string): string | null {
@@ -35,8 +44,8 @@ export function noteStationsFrom(list: typeof stations) {
  * it compares notes and the save holds them, and a note in the save must not depend on the language.
  */
 export function noteText(note: string): string {
-  if (LANGUAGE === 'en' || !note) return note;
-  const known = NOTES.get(note);
+  if (language() === 'en' || !note) return note;
+  const known = noteTable().get(note);
   if (known !== undefined) return known;
   const job = slotOf(ENGLISH.trainNote.onContract, note);
   if (job !== null) return STR.trainNote.onContract(contractTitle(job));

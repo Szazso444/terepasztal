@@ -273,10 +273,10 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
           ),
         ]
       : [];
-  const info = RESOURCE_INFO[s.id] ?? STR.res.info[s.id];
+  const info = resourceInfos()[s.id] ?? STR.res.info[s.id];
   return [
     title(icon(s.id), resourceName(s.id)),
-    row(STOCK_LABEL[s.id] ?? STR.res.have, stock),
+    row(stockLabels()[s.id] ?? STR.res.have, stock),
     // power is the grid's, whichever store the bar shows
     ...(s.store && s.id !== 'power' ? [dim(STR.res.shownStore(s.store))] : []),
     ...(s.total !== undefined ? [dim(STR.res.allStores(Math.floor(s.total)))] : []),
@@ -337,25 +337,25 @@ function trainLines(t: TrainSnapshot): Block[] {
 }
 
 /** What the bar's resources that are not cargo are called; a cargo goes by its own name. */
-const RESOURCE_NAME: Record<string, string> = {
+const resourceNames = (): Record<string, string> => ({
   money: STR.res.funds,
   population: STR.res.population,
   power: STR.res.power,
-};
-const resourceName = (id: string) => RESOURCE_NAME[id] ?? cargoName(id);
+});
+const resourceName = (id: string) => resourceNames()[id] ?? cargoName(id);
 
 /** The stock row's label where it is not a stockpile against its cap. */
-const STOCK_LABEL: Record<string, string> = {
+const stockLabels = (): Record<string, string> => ({
   money: STR.res.funds,
   population: STR.res.people,
   passengers: STR.res.waiting,
-};
+});
 
 /** What funds and population are for; a cargo's is `STR.res.info`. */
-const RESOURCE_INFO: Record<string, string> = {
+const resourceInfos = (): Record<string, string> => ({
   money: STR.res.fundsHint,
   population: STR.res.populationHint,
-};
+});
 
 /** A linked building: its name, opening its own tooltip. */
 function buildingTerm(ref: BuildRef, tier: number): Inline {

@@ -105,6 +105,14 @@ export class MainMenu {
     this.root.style.display = 'none';
   }
 
+  /** What the title is up with, to show it again in a rebuilt UI; null while it is down. */
+  get shownWith() {
+    return this.visible ? this.last : null;
+  }
+  /** The screens the title opens over itself, each by its id. */
+  get ownScreens(): Screen[] {
+    return [this.newGame, this.newGame.pickerScreen, this.levelsScreen];
+  }
   /** `save` is what Continue goes back to, null when there is nothing to continue. */
   show(save: ContinueTarget | null, custom: { content: boolean }) {
     this.visible = true;
@@ -240,6 +248,10 @@ export class PauseMenu {
     this.root.addEventListener('mousedown', (e) => {
       if (e.target === this.root) this.actions.resume();
     });
+  }
+  /** What the menu is up with, to show it again in a rebuilt UI; null while it is down. */
+  get shownWith() {
+    return this.visible ? this.shown : null;
   }
   /** `mode` is the difficulty the game is played on: the menu says it under its buttons. */
   show(opts: { testing: boolean; editor: boolean; mode?: GameMode }) {

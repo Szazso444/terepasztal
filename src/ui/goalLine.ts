@@ -318,6 +318,18 @@ export class GoalLine {
     this.root.style.display = 'none';
   }
 
+  /**
+   * Take over the lines the replaced one had up, said again by `say` (null: the line goes). The
+   * time they stay is in wall-clock seconds, so it carries as it is.
+   */
+  inherit(from: GoalLine, say: (text: string) => string | null) {
+    const said = from.said && say(from.said.text);
+    this.said = said ? { ...from.said!, text: said } : null;
+    const note = from.note && say(from.note.text);
+    this.note = note ? { ...from.note!, text: note } : null;
+    this.lastKey = '';
+  }
+
   /** Say a line over the rest for `ms`: the end of a contract, good or bad. */
   say(text: string, bad: boolean, ms: number, now: number) {
     this.said = { text, until: now + ms, bad };

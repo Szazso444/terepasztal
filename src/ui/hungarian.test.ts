@@ -200,13 +200,13 @@ describe('the language setting', () => {
 
   it('chooses the strings as the page loads, and an unreadable file leaves it English', async () => {
     const hu = await loaded('hu', () => import('../strings'));
-    expect(hu.LANGUAGE).toBe('hu');
+    expect(hu.language()).toBe('hu');
     expect(hu.STR.menu.continue).toBe('Folytatás');
     const en = await loaded('en', () => import('../strings'));
     expect(en.STR.menu.continue).toBe('Continue');
     vi.resetModules();
     vi.stubGlobal('localStorage', { getItem: () => '{not json' });
-    expect((await import('../strings')).LANGUAGE).toBe('en');
+    expect((await import('../strings')).language()).toBe('en');
   });
 });
 
