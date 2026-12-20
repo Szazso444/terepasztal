@@ -47,6 +47,9 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   { name: 'bridges', generate: emptyAtlas },
   // The painted landmarks (tools/landmark-sprites.mjs); plain stand-ins without the file.
   { name: 'landmarks', generate: generateLandmarksAtlas },
+  // Terrain dressing (src/render/dressing.ts): painted fences, hedges, walls, paths, crops, hay and
+  // goods; without the file nothing is drawn.
+  { name: 'dressing', generate: emptyAtlas },
 ];
 
 /** The paint of a worn state each line it draws must have. */

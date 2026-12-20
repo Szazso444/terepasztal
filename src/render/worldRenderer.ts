@@ -112,6 +112,8 @@ import { crossingAxis, levelCrossingFrame } from './levelCrossing';
 import { AtmosphereTint, setOwnTint } from './atmosphere';
 import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
+import { Dressing } from './dressing';
+import type { DressingSite } from './dressingRules';
 import { blockOfTile, type StripMesh } from './edgeStripMesh';
 import { EdgeStripView } from './edgeStripView';
 import { buildEdgeHaze } from './edgeHaze';
@@ -443,6 +445,12 @@ export class WorldRenderer {
   private groundFits = new Map<string, GroundFitSprites>();
   /** The buildings' cast shadows: on the ground, under the track and everything that stands. */
   private contactGround = new Container({ cullableChildren: true });
+  /** The terrain dressing's flat pieces: paths and crops, over the ground and under the track. */
+  private readonly dressingGround = new Container();
+  /** Fences, hedges, paths, crops and small goods round the places (dressing.ts); picture only. */
+  readonly dressing: Dressing;
+  /** The places that are dressed, as the game has them (dressingSites.ts); the game sets it. */
+  dressingSites: () => readonly DressingSite[] = () => [];
   /** Each building's yard and plinth, keyed like its structure. */
   private footings = new Map<string, Footing>();
   /** Whether a road lies on tile (x, y) (src/sim/roads.ts): a door path runs on to it. */
@@ -610,6 +618,7 @@ export class WorldRenderer {
       this.ground,
       this.waterDetails,
       this.waterMotion!.root,
+      this.dressingGround,
       this.contactGround,
       this.glassLayer,
       this.piers,
@@ -643,6 +652,29 @@ export class WorldRenderer {
       this.stripFront,
       this.overlay,
     ]);
+    this.dressing = new Dressing({
+      atlas,
+      map,
+      objects: this.objects,
+      ground: this.dressingGround,
+      sites: () => this.dressingSites(),
+      env: () => ({
+        revealed: (x, y) => this.isBuilt(x, y),
+        track: (x, y) => this.trackSprites.has(idx(map, x, y)),
+        road: (x, y) => this.roads.has(idx(map, x, y)),
+        occupied: (x, y) => this.occupied(x, y),
+        landmark: (x, y) => this.landmarkCover.has(idx(map, x, y)),
+        city: (x, y) => this.city.has(idx(map, x, y)),
+      }),
+      surface: (x, y) => this.surfacePoint(x, y),
+      tints: () => ({ ground: this.groundTint, props: this.propTint }),
+    });
+    if (
+      import.meta.env.DEV &&
+      typeof location !== 'undefined' &&
+      new URLSearchParams(location.search).get('dressing') === 'off'
+    )
+      this.dressing.enabled = false;
     this.buildBorder();
     this.buildGround();
     this.buildProps();
@@ -1266,6 +1298,7 @@ export class WorldRenderer {
   }
   /** Something was built or cleared near (x, y): scatter there follows. */
   private refreshScatter(x: number, y: number, radius: number) {
+    this.dressing.touch(x, y, radius);
     this.puddles.invalidate(x, y);
     this.desertWind.invalidate();
     for (let dy = -radius; dy <= radius; dy++)
@@ -1400,6 +1433,7 @@ export class WorldRenderer {
 
   animate(dt: number) {
     this.strip.update(dt);
+    this.dressing.update(this.view);
     this.followDug();
     this.followLines();
     this.glass?.update(this.view);
@@ -1747,6 +1781,7 @@ export class WorldRenderer {
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;
+    this.dressing.setTint(ground, props);
     for (let i = 0; i < this.groundSprites.length; i++) {
       const s = this.groundSprites[i];
       if (!s) continue;

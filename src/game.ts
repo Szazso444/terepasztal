@@ -59,6 +59,7 @@ import { climbAxes, railProfile } from './world/railProfile';
 import { levelAt } from './world/elevation';
 import { groundAllowsOn } from './world/slope';
 import { RegionState, START_RING } from './world/regions';
+import { dressingSites } from './render/dressingSites';
 import { WorldRenderer, type TexturedBridge } from './render/worldRenderer';
 import { wholePixel } from './render/pixelGrid';
 import {
@@ -1600,6 +1601,12 @@ export class Game implements UiHost {
         this.builder.stationAt(x, y) ||
         this.builder.buildingAt(x, y) ||
         this.builder.decorAt(x, y)
+      );
+    // the terrain dressing is drawn round the places the player has built (picture only)
+    this.world.dressingSites = () =>
+      dressingSites(
+        { stations: this.builder.stations, decor: this.builder.decor.values() },
+        this.map,
       );
     this.world.roadAt = (x, y) => this.builder.roads.has(x, y);
     // an undo gave the tile its props back; what stands on it keeps them out of sight

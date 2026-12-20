@@ -532,6 +532,7 @@ describe('a building fitted to the ground', () => {
       refreshSummits: () => {},
       harvest: { refresh: () => {} },
       strip: { update: () => {} },
+      dressing: { update: () => {} },
       trackSprites: new Map(),
       shedSprites: new Map(),
       scatterSprites: new Map(),
