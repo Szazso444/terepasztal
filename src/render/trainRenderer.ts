@@ -791,10 +791,12 @@ export class TrainRenderer {
    * (consecutive vehicles, and an engine and its tender), from the one's coupling face to the
    * other's, at buffer height over the rail. It stretches and swings with the gap on a curve. Drawn
    * just over the farther body (whose end face is the one the camera sees) and under the nearer
-   * one. A vehicle without a rendered model has no coupling drawn: `drawn` holds nothing for it.
+   * one; under both where they stand side by side across the screen. An engine's drawbar to its
+   * tender is always under both: their ends all but meet, or overlap. A vehicle without a rendered
+   * model has no coupling drawn: `drawn` holds nothing for it.
    */
   private couple(t: Train, drawn: DrawnEnd[][], tint: number) {
-    const pairs: [DrawnEnd[], DrawnEnd[]][] = [];
+    const pairs: [DrawnEnd[], DrawnEnd[], drawbar?: boolean][] = [];
     const specs = t.vehicleSpecs;
     for (let i = 0; i < drawn.length; i++) {
       const segs = specs[i]?.segments ?? [];
@@ -805,7 +807,7 @@ export class TrainRenderer {
         if (!a || !b || a.hinge || b.hinge) continue;
         const parts = [a.part, b.part];
         if (parts.includes('engine') && parts.includes('tender'))
-          pairs.push([[drawn[i][k]], [drawn[i][k + 1]]]);
+          pairs.push([[drawn[i][k]], [drawn[i][k + 1]], true]);
       }
       if (drawn[i].length && drawn[i + 1]?.length) pairs.push([drawn[i], drawn[i + 1]]);
     }
@@ -817,7 +819,7 @@ export class TrainRenderer {
       this.layer.addChild(g);
       links.push(g);
     }
-    pairs.forEach(([A, B], j) => {
+    pairs.forEach(([A, B, drawbar], j) => {
       const g = links[j];
       // the facing ends: the nearest pair of body ends between the two
       let best: {
@@ -850,14 +852,15 @@ export class TrainRenderer {
       const { ax, ay, bx, by, a, b } = best;
       const far = Math.min(a.z, b.z),
         near = Math.max(a.z, b.z),
-        apart = near - far > 1.2;
+        // a gap to see between two cars, one of them nearer the camera than the other
+        between = !drawbar && near - far > 1.2;
       // a little way in under each body, so the bar meets its headstock without a seam; further in
       // under the nearer body, which hides it, so it still meets a picture whose facing is a few
       // degrees off the body's axis
       const inward = (px: number, py: number, e: DrawnEnd) => {
         const c = Math.cos(e.angle),
           s = Math.sin(e.angle),
-          k = apart && e.z === near ? COUPLER_UNDER : COUPLER_IN,
+          k = between && e.z === near ? COUPLER_UNDER : COUPLER_IN,
           u = (px - e.x) * c + (py - e.y) * s > 0 ? -k : k;
         return [px + c * u, py + s * u];
       };
@@ -893,16 +896,19 @@ export class TrainRenderer {
             .lineTo(hx + dx * k, hy + dy * k)
             .stroke(HEAD);
         };
-        head(ax0, ay0, ax1, ay1);
-        head(ax1, ay1, ax0, ay0);
+        // a drawbar has no buffer heads, and its short gap no room for them
+        if (!drawbar) {
+          head(ax0, ay0, ax1, ay1);
+          head(ax1, ay1, ax0, ay0);
+        }
       }
       // under the night's colour where the layer has one (atmosphere.ts)
       setOwnTint(g, tint);
       g.visible = true;
-      // just over the farther body and under the nearer body and its trucks; side by side across
-      // the screen neither covers the gap
+      // just over the farther body and under the nearer body and its trucks, else under both: it
+      // shows in whatever gap their pictures leave
       const mid = depthKey((ax + bx) / 2, (ay + by) / 2, 15);
-      g.zIndex = apart ? Math.min(near - 1.05, Math.max(far + 0.02, mid)) : near + 0.02;
+      g.zIndex = between ? Math.min(near - 1.05, Math.max(far + 0.02, mid)) : far - 0.01;
       // after that: a portal has the last word, or a coupling at its mouth would draw over the dark
       this.portals?.dress(g, (ax + bx) / 2, (ay + by) / 2);
     });
@@ -918,13 +924,13 @@ const COUPLER_UNDER = 0.15;
 /** Body ends further apart than this (tiles) are not coupled (a consist being rebuilt). */
 const COUPLER_REACH = 0.6;
 /** Length of the heavier coupler head at each body face, world pixels. */
-const HEAD_PX = 1.8;
+const HEAD_PX = 1.2;
 /** A coupling whose points have shifted less than this against each other keeps its drawing, px. */
 const LINK_STILL_PX = 0.01;
 /** A coupling's strokes: the bar, the lighter top edge along it, the heavier head at each face. */
-const BAR = { width: 1.3, color: 0x1d1b19, cap: 'round' } as const;
-const BAR_EDGE = { width: 0.5, color: 0x7a746c, cap: 'round' } as const;
-const HEAD = { width: 2.1, color: 0x24211e, cap: 'butt' } as const;
+const BAR = { width: 0.9, color: 0x3a3531, cap: 'round' } as const;
+const BAR_EDGE = { width: 0.4, color: 0x8b847b, cap: 'round' } as const;
+const HEAD = { width: 1.5, color: 0x433e39, cap: 'butt' } as const;
 
 function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t;

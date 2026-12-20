@@ -112,16 +112,13 @@ export function structureFrame(
 export function loadFrame(kind: string, facing: number, narrow: boolean) {
   return `rolling/load_${kind}${narrow ? '_n' : ''}_f${facing}`;
 }
-/** Which cargo overlay a wagon shows for a cargo (none for liquids). */
-export function loadKind(
-  def: WagonDef,
-  cargo?: string | null,
-): 'heap' | 'logs' | 'bales' | 'crates' | 'none' {
+/** Which cargo overlay a wagon shows for a cargo (none for liquids, people and closed wagons). */
+export function loadKind(def: WagonDef, cargo?: string | null): 'heap' | 'logs' | 'bales' | 'none' {
   const cls = cargo ? cargoClass(cargo) : def.carries;
   if (cls === 'liquid' || def.body === 'tank' || cls === 'people') return 'none';
-  if (def.body === 'coach' || def.body === 'van' || def.service) return 'none';
+  // under a roof the load is out of sight: an overlay would float on top of it
+  if (def.body === 'box' || def.body === 'coach' || def.body === 'van') return 'none';
+  if (def.service) return 'none';
   if (cls === 'mineral') return 'heap';
-  if (cargo === 'wheat') return 'bales';
-  if (cargo === 'wood') return 'logs';
-  return def.body === 'box' ? 'crates' : 'logs';
+  return cargo === 'wheat' ? 'bales' : 'logs';
 }
