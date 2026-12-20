@@ -1339,6 +1339,13 @@ html[lang='hu'] .tb-cats .tt-term {
 /* over the closed bar, its status line included; an open bar covers it */
 #hint {
   bottom: 78px;
+  /* it ends where the dock does, so it never runs under the survey map beside it */
+  max-width: calc(100% - 472px);
+}
+/* an open build bar or a tool card stands on the hint's place: the hint steps aside, whole */
+body:has(#toolbar.open) #hint,
+body:has(#build-info:not([style*='none'])) #hint {
+  visibility: hidden;
 }
 
 /* ---- the works and decor panels ---- */
@@ -2708,9 +2715,9 @@ html[lang='hu'] .btn.tp-tab {
 /* its title wraps: a track piece's name, type and all, is longer than the head in any language */
 #build-info .panel-name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
   line-height: 1.2;
 }
 /* the head grows with its wrapped name instead of clipping it, and the type badge drops to its own line */
@@ -2726,8 +2733,58 @@ html[lang='hu'] .btn.tp-tab {
   flex: 0 1 auto;
   width: 340px;
   max-width: 100%;
-  max-height: 330px;
+  /* as tall as its text, up to what the dock leaves; past that the body scrolls and the foot says so */
   min-height: 0;
+}
+/* the sign at the foot that there is more below: the edge fade alone did not say it */
+.bi-more {
+  display: none;
+  margin-left: auto;
+  flex: none;
+  color: var(--amber);
+  font-size: 11px;
+}
+.bi-more.on {
+  display: inline;
+}
+.bi-pay {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-dim);
+}
+.bi-pay-t {
+  min-width: 0;
+}
+/* a train with no cargo: the cargo crate, struck through (its word is the tooltip) */
+.ol-none {
+  position: relative;
+  opacity: 0.6;
+}
+.ol-none::after {
+  content: '';
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: 50%;
+  border-top: 2px solid var(--text-bad);
+  transform: rotate(-40deg);
+}
+/*
+ * The panels that open at the top left stand where the card would: the card steps to their right
+ * rather than cover their problem box or their tabs.
+ */
+body:has(#train-panel.open) #build-info,
+body:has(#station-panel.open) #build-info {
+  margin-left: 408px;
+  max-width: calc(100% - 408px);
+}
+body:has(#town-panel:not([style*='none'])) #build-info,
+body:has(#building-panel:not([style*='none'])) #build-info,
+body:has(#decor-panel:not([style*='none'])) #build-info,
+body:has(#landmark-panel:not([style*='none'])) #build-info {
+  margin-left: 316px;
+  max-width: calc(100% - 316px);
 }
 .bi-ic {
   flex: none;
@@ -2816,6 +2873,13 @@ body.editor #train-panel {
 #modal-root {
   z-index: 70;
 }
+/* a short window: the frame starts below the resource bar, so the stocks stay in view behind a dialog */
+@media (max-height: 799px) {
+  #modal-root {
+    box-sizing: border-box;
+    padding-top: 58px;
+  }
+}
 #pause-root,
 #bankrupt-root {
   background: var(--scrim);
@@ -2854,13 +2918,32 @@ input[type='range'] {
   animation: pausePulse 1.6s ease-in-out infinite;
 }
 
-/* ---- goal line: the next step of a new game, one line under the resource bar, left of the advisor ---- */
-#goal-line {
+/*
+ * The goal line and the alert pins share one strip, so text and pins can never stand on each other:
+ * the pins sit beside the line when there is room and drop under it when there is not. The strip
+ * stays clear of the advisor and the outliner on the right, whatever the window.
+ */
+#top-strip {
   position: absolute;
   top: 60px;
   left: 12px;
-  /* clear of the advisor and the outliner on the right, whatever the window */
   max-width: min(620px, calc(100% - 664px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  /* only the line and the pins take the pointer: the rest of the strip is map */
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* ---- goal line: the next step of a new game, one line under the resource bar, left of the advisor ---- */
+#goal-line {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2923,9 +3006,22 @@ input[type='range'] {
   border-color: var(--amber);
   box-shadow: 0 0 0 2px rgba(224, 160, 64, 0.35);
 }
-#goal-line .goal-text {
+#goal-line .goal-col {
   flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+#goal-line .goal-text {
+  min-width: 0;
+}
+/* the next age, compact, under the sentence: it stays while a contract runs */
+#goal-line .goal-age {
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--text-dim);
 }
 #goal-line .goal-x {
   flex: none;
@@ -3034,11 +3130,10 @@ input[type='range'] {
 }
 /* only the icons and the button take the pointer: the rest of the strip is map */
 #alert-bar {
-  position: absolute;
-  top: 62px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 360px;
+  /* a part of the strip it shares with the goal line (#top-strip) */
+  position: relative;
+  flex: none;
+  width: auto;
   height: 40px;
   display: flex;
   align-items: center;
@@ -6512,12 +6607,12 @@ body.title-up #topbar .now-playing:not(.held) {
  * width from 1280 up; it never waits behind a panel.
  */
 @media (min-width: 1280px) {
-  #goal-line:has(~ #train-panel.open),
-  #goal-line:has(~ #station-panel.open),
-  #goal-line:has(~ #town-panel:not([style*='none'])),
-  #goal-line:has(~ #building-panel:not([style*='none'])),
-  #goal-line:has(~ #decor-panel:not([style*='none'])),
-  #goal-line:has(~ #landmark-panel:not([style*='none'])) {
+  #top-strip:has(~ #train-panel.open),
+  #top-strip:has(~ #station-panel.open),
+  #top-strip:has(~ #town-panel:not([style*='none'])),
+  #top-strip:has(~ #building-panel:not([style*='none'])),
+  #top-strip:has(~ #decor-panel:not([style*='none'])),
+  #top-strip:has(~ #landmark-panel:not([style*='none'])) {
     left: 420px;
     max-width: min(560px, calc(100% - 760px));
   }
@@ -6672,12 +6767,11 @@ body.title-up #topbar .now-playing:not(.held) {
     bottom: 188px;
   }
   #hint {
-    max-width: calc(100% - 340px);
+    max-width: calc(100% - 328px);
   }
   /* the card over the map shrinks with the window: a third of its height at most */
   #build-info {
     width: 300px;
-    max-height: 34vh;
   }
 }
 @media (max-width: 1179px) {

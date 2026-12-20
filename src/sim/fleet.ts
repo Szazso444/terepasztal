@@ -442,6 +442,14 @@ export class Fleet {
     }
     return out;
   }
+  /**
+   * The gates of a depot as the depot bar asks about them: with a stand-in engine, gate by gate,
+   * and no route asked. Nothing is changed.
+   */
+  gateCheck(depot: Station): GateInfo[] {
+    const probe = new Train([this.probeLoco(depot.def.gauge ?? 'regular')], 'probe', -1);
+    return this.gateReport(probe, depot);
+  }
   /** The trains on a tile, other than `self`. */
   private occupants(x: number, y: number, self: number): Train[] {
     const ids = this.occ.get(y * this.map.w + x) ?? [];

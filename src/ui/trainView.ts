@@ -12,7 +12,7 @@ import { CLIMB_SPEED } from '../world/railProfile';
 import type { BuildIcon } from './buildIcons';
 import { noteText } from './noteText';
 import type { TrainNote } from './trainNote';
-import { fmtDuration, fmtMoney } from './numberFormat';
+import { fmtDecimal, fmtDuration, fmtMoney } from './numberFormat';
 
 /** A status's weight, drawn in the alert bar's `sev-` colours and the good green. */
 export type Sev = 'good' | 'info' | 'attention' | 'problem' | 'critical';
@@ -237,7 +237,12 @@ export interface Problem {
 const hoursIn = (sec: number) => Math.floor((sec / daySeconds()) * 24);
 
 /** What is wrong with the train, the worst first; null with nothing wrong. */
-export function problemOf(t: TrainFacts, stuck: number | null): Problem | null {
+export function problemOf(
+  t: TrainFacts,
+  stuck: number | null,
+  /** the stop it is on its way to, when it has one: a lost route names it */
+  nextStop: string | null = null,
+): Problem | null {
   const P = STR.trainPanel.problem;
   const title = STR.depot.state[t.state];
   const note = noteText(t.lastMessage);
@@ -259,7 +264,12 @@ export function problemOf(t: TrainFacts, stuck: number | null): Problem | null {
     case 'stranded':
       return { sev: 'critical', title, text: P.stranded, actions: [] };
     case 'noRoute':
-      return { sev: 'problem', title, text: note || P.noRoute, actions: ['stops'] };
+      return {
+        sev: 'problem',
+        title,
+        text: note || (nextStop ? P.noRouteTo(nextStop) : P.noRoute),
+        actions: ['stops'],
+      };
     case 'overweight':
       return { sev: 'problem', title, text: note || P.overweight, actions: ['depot'] };
     default:
@@ -281,7 +291,7 @@ export function climbSpeed(t: Pick<TrainFacts, 'maxSpeed' | 'loadFactor'>): numb
 }
 
 /** A speed as the panels print it. */
-export const fmtSpeed = (v: number) => `${v.toFixed(2)} ${STR.trainSide.tilesPerSec}`;
+export const fmtSpeed = (v: number) => `${fmtDecimal(v, 2)} ${STR.trainSide.tilesPerSec}`;
 
 /** The contract it works, with how many wait behind it; null with none. */
 export function jobLine(
@@ -374,7 +384,7 @@ export function tripLine(t: Pick<TrainFacts, 'lastTrip' | 'trip'>): TripLine | n
 }
 
 const fmtAmount = (v: number) =>
-  v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10);
+  v >= 10 ? String(Math.round(v)) : fmtDecimal(Math.round(v * 10) / 10);
 
 function flowLine(label: string, list: { res: string; amount: number }[] | null): FlowLine {
   return {
@@ -401,7 +411,7 @@ export function trainOverview(
     next: next === null ? null : stationName(next),
     arrival:
       arrival && STR.trainPanel.arrival(Math.ceil(arrival.tiles), fmtDuration(arrival.seconds)),
-    problem: problemOf(t, stuck),
+    problem: problemOf(t, stuck, next === null ? null : stationName(next)),
     job: jobLine(t, stationName),
     load: Math.round(loadShare(t) * 100),
     cargo: cargoOf(t).map((g) => ({
@@ -415,7 +425,7 @@ export function trainOverview(
       tiles: k.tiles,
       low: k.low,
     })),
-    electric: t.hasElectric ? `${t.powerRate.toFixed(2)} ${STR.trainSide.perTile}` : null,
+    electric: t.hasElectric ? `${fmtDecimal(t.powerRate, 2)} ${STR.trainSide.perTile}` : null,
     range:
       t.rangeTiles === Infinity
         ? STR.trainPanel.unlimited

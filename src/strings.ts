@@ -210,6 +210,28 @@ const EN = {
       wires: 'Live electrified tiles',
       chunks: 'Chunks bought',
     } as Record<string, string>,
+    /**
+     * What the next age still asks for, and what moves it: the goal line and the era tooltip say it
+     * (src/ui/ageTooltip.ts `needText`). `unit` follows the numbers, `how` is the action.
+     */
+    need: (age: string, current: string, target: string, unit: string, how: string) =>
+      `${age}: ${current} / ${target} ${unit}. ${how}`,
+    goalUnit: {
+      depots: 'depots built',
+      population: 'residents',
+      earned: 'earned',
+      substations: 'powered batteries',
+      wires: 'live electrified tiles',
+      chunks: 'chunks bought',
+    } as Record<string, string>,
+    goalHow: {
+      depots: 'Build another Depot.',
+      population: 'Build Houses.',
+      earned: 'Sell goods and finish contracts.',
+      substations: 'Build a Battery and connect it to a Power Plant.',
+      wires: 'Chain Power Line poles from a Power Plant to the rails.',
+      chunks: 'Buy land: open the overview map and click a neighbouring chunk.',
+    } as Record<string, string>,
     /** heads the goals that are alternatives of one another */
     anyOf: 'One of these:',
     /** the same heading once one of its goals is met */
@@ -938,6 +960,8 @@ const EN = {
     typeStep: 'Steps through the types of this category; locked ones are skipped.',
     /** the headings of the build card */
     secCost: 'Cost',
+    /** at the foot of a tool card whose text goes on below the edge */
+    cardMore: 'More below: scroll',
     secMakes: 'Makes',
     secWhere: 'Where it goes',
     secRun: 'The stretch you are laying',
@@ -1607,7 +1631,7 @@ const EN = {
     tilesLeft: (n: number) => `≈ ${n} tiles left`,
     range: 'Range',
     unlimited: '∞',
-    tiles: (n: number) => `${n} tiles`,
+    tiles: (n: number | string) => `${n} tiles`,
     electric: 'Power',
     week: 'A week, by the last loop',
     income: 'Income',
@@ -1636,6 +1660,8 @@ const EN = {
       noPower:
         'No power reaches the line under it. Build a Power Plant and chain Power Line poles to the rails (Tools).',
       noRoute: 'No track leads to the next stop.',
+      /** the same, with the stop named */
+      noRouteTo: (stop: string) => `No track leads to ${stop}.`,
       stranded: 'The track under it is gone. Lay it again and the train runs on.',
       overweight: 'Its load is more than the engines can pull.',
       stuck: 'It has not moved for a long time.',
@@ -1779,9 +1805,17 @@ const EN = {
     useFreight: 'Use Freight',
     stripHint: 'A click takes it off · drag or ← → moves it',
     rollOut: 'Roll-out',
-    gateAt: (d: string, x: number, y: number, first: string) =>
-      `${d}: gate at ${x},${y}, first stop ${first}`,
-    gateOut: (d: string, x: number, y: number) => `${d}: gate at ${x},${y}`,
+    /** which side of the depot a gate is on, as the player sees it on screen */
+    side: {
+      upperLeft: 'upper-left',
+      upperRight: 'upper-right',
+      lowerLeft: 'lower-left',
+      lowerRight: 'lower-right',
+    } as Record<string, string>,
+    gateAt: (d: string, side: string, first: string) => `${d}: ${side} gate, first stop ${first}`,
+    gateOut: (d: string, side: string) => `${d}: ${side} gate`,
+    /** the depot bar's word while no gate has track beside it */
+    gateNoTrack: 'No track at the gate',
     show: 'Show',
     servedBy: (n: number) => `${n} station${n === 1 ? '' : 's'} on this depot's rails`,
     groupStatic: 'Static',
@@ -3138,6 +3172,9 @@ const EN = {
     lateral: (v: number, t: number) =>
       `centre bogie sits ${v.toFixed(2)} tiles off its socket, limit ${t.toFixed(2)}`,
     cannotUse: (name: string, cls: string, why: string) => `${name} cannot run on ${cls}: ${why}`,
+    /** how a refusal names a gate: `gateNamed` says it by its side instead (src/ui/depotView.ts) */
+    gateLabel: (x: number, y: number) => `Gate ${x},${y}`,
+    gateNamed: (side: string) => `${side.charAt(0).toUpperCase()}${side.slice(1)} gate`,
     gateClass: (x: number, y: number, present: string, name: string, needs: string) =>
       `Gate ${x},${y}: ${present}; ${name} needs ${needs}`,
     gateNoTrack: (x: number, y: number) => `Gate ${x},${y}: no track`,

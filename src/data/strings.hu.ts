@@ -170,6 +170,24 @@ export const HU: Strings = {
       wires: 'Feszültség alatti villamosított csempék',
       chunks: 'Megvásárolt chunkok',
     },
+    need: (age: string, current: string, target: string, unit: string, how: string) =>
+      `${age}: ${current} / ${target} ${unit}. ${how}`,
+    goalUnit: {
+      depots: 'megépült pályaudvar',
+      population: 'lakos',
+      earned: 'bevétel',
+      substations: 'táplált akkumulátor',
+      wires: 'feszültség alatti villamosított csempe',
+      chunks: 'megvett chunk',
+    },
+    goalHow: {
+      depots: 'Építs még egy pályaudvart.',
+      population: 'Építs lakóházakat.',
+      earned: 'Adj el árut, és teljesíts szerződéseket.',
+      substations: 'Építs akkumulátort, és kösd erőműhöz.',
+      wires: 'Láncolj távvezeték-oszlopokat az erőműtől a sínekig.',
+      chunks: 'Vegyél földet: nyisd meg az áttekintő térképet, és kattints egy szomszédos chunkra.',
+    },
     anyOf: 'Ezek egyike:',
     anyOfMet: 'Ezek egyike: teljesítve',
     ready: 'kész',
@@ -708,6 +726,7 @@ export const HU: Strings = {
     nextType: 'Következő típus',
     typeStep: 'Végiglépteti a kategória típusait; a zároltakat átugorja.',
     secCost: 'Költség',
+    cardMore: 'Lejjebb folytatódik: görgess',
     secMakes: 'Termel',
     secWhere: 'Hova kerülhet',
     secRun: 'A most húzott szakasz',
@@ -1322,7 +1341,7 @@ export const HU: Strings = {
     tilesLeft: (n: number) => `≈ ${n} csempére elég`,
     range: 'Hatótáv',
     unlimited: '∞',
-    tiles: (n: number) => `${n} csempe`,
+    tiles: (n: number | string) => `${n} csempe`,
     electric: 'Áram',
     week: 'Egy hét, az utolsó kör alapján',
     income: 'Bevétel',
@@ -1350,6 +1369,7 @@ export const HU: Strings = {
       noPower:
         'Nem jut áram az alatta lévő vonalra. Építs erőművet, és láncolj távvezeték-oszlopokat belőle a sínekig (Eszközök).',
       noRoute: 'Nem vezet sín a következő megállóhoz.',
+      noRouteTo: (stop: string) => `Nem vezet sín ide: ${stop}.`,
       stranded: 'Eltűnt alóla a sín. Fektesd le újra, és a vonat továbbmegy.',
       overweight: 'A rakománya több, mint amennyit a mozdonyok elbírnak.',
       stuck: 'Régóta nem mozdult.',
@@ -1487,9 +1507,16 @@ export const HU: Strings = {
     useFreight: 'Teherszállítás',
     stripHint: 'Kattintás: leveszi · húzás vagy ← →: arrébb viszi',
     rollOut: 'Kigördülés',
-    gateAt: (d: string, x: number, y: number, first: string) =>
-      `${d}: kapu ${x},${y}, első megálló: ${first}`,
-    gateOut: (d: string, x: number, y: number) => `${d}: kapu ${x},${y}`,
+    side: {
+      upperLeft: 'bal felső',
+      upperRight: 'jobb felső',
+      lowerLeft: 'bal alsó',
+      lowerRight: 'jobb alsó',
+    },
+    gateAt: (d: string, side: string, first: string) =>
+      `${d}: ${side} kapu, első megálló: ${first}`,
+    gateOut: (d: string, side: string) => `${d}: ${side} kapu`,
+    gateNoTrack: 'Nincs sín a kapunál',
     show: 'Mutasd',
     servedBy: (n: number) => `${n} állomás e pályaudvar sínhálózatán`,
     groupStatic: 'Statikus',
@@ -2753,6 +2780,8 @@ export const HU: Strings = {
       `a középső forgóváz ${dec(v)} csempére kerül a helyétől, a határ ${dec(t)}`,
     cannotUse: (name: string, cls: string, why: string) =>
       `${name} nem járhat ${cls} pályán: ${why}`,
+    gateLabel: (x: number, y: number) => `${x},${y} kapu`,
+    gateNamed: (side: string) => `${side.charAt(0).toUpperCase()}${side.slice(1)} kapu`,
     gateClass: (x: number, y: number, present: string, name: string, needs: string) =>
       `${x},${y} kapu: ${present}; ${name} ezt igényli: ${needs}`,
     gateNoTrack: (x: number, y: number) => `${x},${y} kapu: nincs sín`,

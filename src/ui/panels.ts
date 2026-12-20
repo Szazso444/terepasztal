@@ -1296,7 +1296,8 @@ export function createPlayUi(
     bankruptScreen.root,
     d.screens.root,
     advisor.root,
-    goalLine.root,
+    // the goal line and the alert pins stand in one strip: never one over the other (style.css)
+    el('div', { id: 'top-strip' }, goalLine.root, alertBar.root),
     outliner.root,
     trainPanel.root,
     el('div', { class: 'vignette' }),
@@ -1306,7 +1307,6 @@ export function createPlayUi(
     hud.pausedPill,
     hud.menuBar.pane,
     resourceBar.root,
-    alertBar.root,
     minimap.root,
     debug.root,
     overviewBanner,

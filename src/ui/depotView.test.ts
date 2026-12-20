@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { STR } from '../strings';
+import { STR, setLanguage } from '../strings';
 import { defaultStop, type StopPlan } from '../sim/trains';
 import { clampToRange, stepNumber } from './kit';
 import {
@@ -823,5 +823,104 @@ describe('a gate a train has just rolled out of', async () => {
     expect(shown.tone).toBe('');
     expect(shown.text).toBe(STR.depot.gateBusyNow);
     expect(view.gateShown({ at: 0, lifetime: 1, reason: STR.fleet.needTwoStops }).tone).toBe('bad');
+  });
+});
+
+describe('a depot gate is told by its side, not its tile', async () => {
+  const view = await import('./depotView');
+  const depot = { x: 79, y: 79, w: 2, h: 2 };
+
+  it('finds the side the gate is on, as the isometric map shows it', () => {
+    expect(view.gateSide(depot, { x: 78, y: 79 })).toBe('upperLeft');
+    expect(view.gateSide(depot, { x: 81, y: 80 })).toBe('lowerRight');
+    expect(view.gateSide(depot, { x: 79, y: 78 })).toBe('upperRight');
+    expect(view.gateSide(depot, { x: 80, y: 81 })).toBe('lowerLeft');
+  });
+
+  it('puts the side in place of the coordinates in every refusal, in both languages', () => {
+    const gates = view.gateSpots(depot, [
+      { x: 78, y: 79 },
+      { x: 81, y: 79 },
+    ]);
+    for (const lang of ['en', 'hu'] as const) {
+      setLanguage(lang);
+      try {
+        const refusals = [
+          STR.compat.gateStub(78, 79),
+          STR.compat.gateNoTrack(78, 79),
+          STR.compat.gateBusy(81, 79),
+          STR.compat.gateTrainAhead(81, 79),
+          STR.compat.gateRoom(81, 79, 1.5, 3),
+          STR.compat.gateClass(81, 79, 'Narrow', 'Rocket', 'Standard'),
+          STR.compat.gateNoRoute(81, 79, 'Farm'),
+        ];
+        for (const r of refusals) {
+          const said = view.gateWords(r, gates);
+          expect(said, `${lang}: ${r}`).not.toMatch(/\d\d,\d\d/);
+          expect(said.toLowerCase(), r).toContain(lang === 'en' ? 'gate' : 'kapu');
+        }
+        expect(
+          view.gateWords(`${STR.compat.gateStub(78, 79)} · ${STR.compat.gateBusy(81, 79)}`, gates),
+        ).toContain(` · ${STR.compat.gateNamed(view.sideWord('lowerRight'))}`);
+      } finally {
+        setLanguage('en');
+      }
+    }
+    // without positions the text is left as it was
+    expect(view.gateWords(STR.compat.gateStub(78, 79), undefined)).toBe(
+      STR.compat.gateStub(78, 79),
+    );
+  });
+
+  it('the gate chip says what is true before track exists', () => {
+    const none = view.gateAnswerOf(
+      [
+        { cls: null, ok: false, reason: STR.compat.gateNoTrack(78, 79) },
+        { cls: null, ok: false, reason: STR.compat.gateNoTrack(81, 79) },
+      ],
+      view.gateSpots(depot, [
+        { x: 78, y: 79 },
+        { x: 81, y: 79 },
+      ]),
+    );
+    expect(none.noTrack).toBe(true);
+    const shown = view.gateShown({ at: 0, lifetime: 1, ...none });
+    expect(shown.text).toBe(STR.depot.gateNoTrack);
+    expect(shown.text).not.toBe(STR.depot.gateShut);
+    expect(shown.tone).toBe('');
+    // track beside one gate, a train standing on it: that is a busy gate
+    const busy = view.gateAnswerOf(
+      [
+        { cls: null, ok: false, reason: STR.compat.gateNoTrack(78, 79) },
+        { cls: 'regular', ok: false, reason: STR.compat.gateBusy(81, 79) },
+      ],
+      [],
+    );
+    expect(busy.noTrack).toBe(false);
+    // a gate that is fine makes the depot free whatever the others say
+    const free = view.gateAnswerOf(
+      [
+        { cls: null, ok: false, reason: STR.compat.gateNoTrack(78, 79) },
+        { cls: 'regular', ok: true, reason: null },
+      ],
+      [],
+    );
+    expect(free.reason).toBeNull();
+    expect(view.gateShown({ at: 0, lifetime: 1, ...free }).tone).toBe('ok');
+  });
+
+  it('shows one reason for a blocked Dispatch, never two', () => {
+    const blocked = {
+      reason: STR.fleet.needLoco,
+      dock: { text: STR.fleet.needTwoStops, ok: false },
+    };
+    const v = view.dockView(blocked);
+    expect(v.why).toBe(STR.fleet.needLoco);
+    expect(v.gate).toBe('');
+    const ready = view.dockView({
+      reason: null,
+      dock: { text: 'Depot: upper-left gate', ok: true },
+    });
+    expect(ready).toEqual({ gate: 'Depot: upper-left gate', why: null });
   });
 });
