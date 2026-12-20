@@ -678,6 +678,14 @@ export class WorldRenderer {
       }),
       surface: (x, y) => this.surfacePoint(x, y),
       tints: () => ({ ground: this.groundTint, props: this.propTint }),
+      shadowOf: (frame) =>
+        atlas.has(frame) ? this.surfaces.groundFit(frame, atlas.get(frame), 1).shadow : null,
+      crossAxis: (x, y) => {
+        const i = idx(map, x, y),
+          frame = this.trackFrames.get(i);
+        return frame !== undefined && this.trackSprites.has(i) ? crossingAxis(frame) : null;
+      },
+      setCrossings: (tiles) => this.setPathCrossings(tiles),
     });
     if (
       import.meta.env.DEV &&
@@ -2635,6 +2643,19 @@ export class WorldRenderer {
     }
     this.updateRoads(around);
   }
+  /** The tiles where a dressing path crosses a rail, and the axis it runs along there. */
+  private pathCross = new Map<number, 'x' | 'y'>();
+  /**
+   * The dressing's paths that cross a rail (`Dressing`): each gets the level-crossing deck a road
+   * would, so the crossing reads on the rail. A tile whose crossing came or went is drawn again.
+   */
+  private setPathCrossings(tiles: ReadonlyMap<number, 'x' | 'y'>) {
+    const was = this.pathCross,
+      w = this.map.w;
+    this.pathCross = new Map(tiles);
+    for (const k of new Set([...was.keys(), ...tiles.keys()]))
+      if (was.get(k) !== tiles.get(k)) this.refreshDeck(k % w, Math.floor(k / w));
+  }
   /**
    * The level-crossing deck on tile (x, y) (#309): its frame over a plain straight of a line with
    * level crossings where a road lies on it, at the place and with the transform of the track piece
@@ -2644,8 +2665,11 @@ export class WorldRenderer {
   private refreshDeck(x: number, y: number) {
     const i = idx(this.map, x, y),
       track = this.trackFrames.get(i),
+      // a road lies on it, or a dressing path crosses it square to the track
+      crossed =
+        this.roads.has(i) || (track !== undefined && this.pathCross.get(i) === crossingAxis(track)),
       frame =
-        this.roads.has(i) && track !== undefined && this.trackSprites.has(i)
+        crossed && track !== undefined && this.trackSprites.has(i)
           ? levelCrossingFrame(track)
           : null;
     let s = this.decks.get(i);

@@ -11,18 +11,23 @@ import {
   CHUNK,
   clearingOf,
   dynamicBlock,
+  MAX_ALONG_RAIL,
+  pathCrossings,
   pathFrame,
   planAll,
   planPaths,
   planSite,
+  railChain,
   showable,
   staticBlock,
   tileBlock,
+  YARD_KINDS,
   type BlockKind,
   type DressingSite,
   type DynamicEnv,
   type Piece,
   type SiteKind,
+  type YardKind,
 } from './dressingRules';
 import { EMITTABLE, SEGMENT_PX, SHADOW_FRAME, dressingKey, segmentStep } from './dressingKit';
 
@@ -337,11 +342,11 @@ describe('placement', () => {
       has('quarry', 8, 8, (p) => p.length === 2 && p.every((q) => /rocks_/.test(q.frame))),
     ).toBe(12);
     expect(has('warehouse', 8, 8, (p) => p.length >= 2, 2)).toBe(12);
-    expect(
-      planSite({ map: m }, site(m, 'town', 8, 8, Dir.N, Dir.S, 2)).some(
-        (q) => q.layer === 'ground',
-      ),
-    ).toBe(true);
+    // a town gets a yard (one kind in ten is none at all)
+    let yards = 0;
+    for (let k = 0; k < 12; k++)
+      if (planSite({ map: m }, site(m, 'town', 8 + k * 4, 8, Dir.N, Dir.S, 2)).length) yards++;
+    expect(yards).toBeGreaterThanOrEqual(9);
     // the street door's tile and the track side stay clear of goods
     for (const p of planSite({ map: m }, site(m, 'warehouse', 20, 20, Dir.N, Dir.S, 2)))
       expect(p.tiles.some((t) => t.y > 20 || (t.x === 20 && t.y === 19))).toBe(false);
@@ -453,9 +458,13 @@ describe('runs', () => {
     expect(SEGMENT_PX).toEqual({ fence: 16, hedge: 14, wall: 13.5 });
   });
 
-  it('put a hedge or wall only on garden sides and a fence only in yards', () => {
-    const pieces = planSite({ map }, site(map, 'house', 20, 20, Dir.N, null));
-    for (const p of pieces) expect(/fence_/.test(p.frame)).toBe(false);
+  it('put a fence only where a yard has one: a farm, a paddock, a haystack', () => {
+    for (let k = 0; k < 24; k++)
+      for (const p of planSite(
+        { map },
+        site(map, 'house', 8 + (k % 6) * 9, 8 + (k >> 3) * 9, Dir.N, null),
+      ))
+        if (/fence_/.test(p.frame)) expect(['paddock', 'haystack_fence'], p.id).toContain(p.yard);
   });
 });
 
@@ -635,6 +644,332 @@ describe('neighbouring places', () => {
       }
     }
     expect(paths).toBeGreaterThan(20);
+  });
+});
+
+const DIRS = [Dir.N, Dir.E, Dir.S, Dir.W] as Dir[];
+
+/** The tiles a piece takes: a flat piece or a single thing; a run or a pillar takes none. */
+const takes = (p: Piece) => p.layer === 'ground' || p.tiles.length === 1;
+/** The line between two neighbouring tiles, as a run stands on it. */
+const lineOf = (p: Piece) => {
+  const [a, b] = p.tiles;
+  return a.x < b.x || a.y < b.y ? `${a.x},${a.y}|${b.x},${b.y}` : `${b.x},${b.y}|${a.x},${a.y}`;
+};
+
+describe('yards', () => {
+  const map = clean(rough(5, 96));
+  /** A house at a spot on a grid wide apart enough that its yard has the room it likes. */
+  const lone = (k: number, street: Dir) =>
+    site(map, 'house', 6 + (k % 10) * 8, 6 + Math.floor(k / 10) * 8, street, null);
+
+  it('come in at least eight compositions, each made of pieces', () => {
+    const seen = new Map<YardKind, number>();
+    for (let k = 0; k < 120; k++)
+      for (const street of DIRS) {
+        const s = lone(k, street),
+          pieces = planSite({ map }, s),
+          kinds = new Set(pieces.map((p) => p.yard));
+        // a place's pieces belong to one yard
+        expect(kinds.size, s.key).toBeLessThanOrEqual(1);
+        for (const y of kinds) if (y) seen.set(y, (seen.get(y) ?? 0) + 1);
+      }
+    const used = [...seen.keys()].filter((y) => y !== 'bare');
+    expect(used.length).toBeGreaterThanOrEqual(8);
+    for (const y of YARD_KINDS) if (y !== 'bare') expect(seen.get(y), y).toBeGreaterThan(5);
+    // none of them takes the lot: the commonest is under a third of the houses
+    const total = [...seen.values()].reduce((a, b) => a + b, 0);
+    expect(Math.max(...seen.values()) / total).toBeLessThan(0.34);
+  });
+
+  it('are decided from the seed and the place alone, never from anything else', () => {
+    for (let k = 0; k < 30; k++)
+      for (const street of DIRS) {
+        const s = lone(k, street),
+          a = planSite({ map }, s);
+        expect(planSite({ map }, s)).toEqual(a);
+        expect(planSite({ map: { ...map } as GameMap }, s)).toEqual(a);
+      }
+    // another seed dresses the same houses differently
+    const other = { ...map, seed: map.seed + 7 } as GameMap;
+    let differ = 0;
+    for (let k = 0; k < 30; k++)
+      if (
+        JSON.stringify(planSite({ map: other }, lone(k, Dir.S))) !==
+        JSON.stringify(planSite({ map }, lone(k, Dir.S)))
+      )
+        differ++;
+    expect(differ).toBeGreaterThan(20);
+  });
+
+  it('are oriented to the door: beside it or behind it, the front kept for the path', () => {
+    const front = [Dir.N, Dir.E, Dir.S, Dir.W].map((d) => [DX[d], DY[d]]);
+    let beds = 0;
+    for (let k = 0; k < 120; k++)
+      for (const street of DIRS) {
+        const s = lone(k, street),
+          [fx, fy] = front[street];
+        for (const p of planSite({ map }, s))
+          for (const t of p.tiles) {
+            // how far the tile lies in front of the house, along the way the door looks
+            const ahead = (t.x - s.x) * fx + (t.y - s.y) * fy;
+            // a run stands between two tiles: the one on the yard's side counts
+            const own = p.axis
+              ? Math.min(...p.tiles.map((q) => (q.x - s.x) * fx + (q.y - s.y) * fy))
+              : ahead;
+            expect(own, p.id).toBeLessThanOrEqual(p.yard === 'front_garden' ? 1 : 0);
+            // and never on the door's outside, or the tile past it
+            expect(takes(p) && t.x === s.street!.reach.x && t.y === s.street!.reach.y, p.id).toBe(
+              false,
+            );
+            if (p.yard === 'front_garden' && p.layer === 'ground') {
+              beds++;
+              // a bed either side of the path, on the row of the door's outside
+              expect(ahead, p.id).toBe(1);
+              expect(t.x === s.street!.reach.x && t.y === s.street!.reach.y).toBe(false);
+            }
+          }
+      }
+    expect(beds).toBeGreaterThan(20);
+  });
+
+  it('turn with the door: the same ground and seed, the door on another side, a yard on the same kind of side', () => {
+    // a yard that sits beside the house stays beside it whichever way the door looks
+    for (let k = 0; k < 60; k++) {
+      const sides = new Set<number>();
+      for (const street of DIRS) {
+        const s = lone(k, street);
+        for (const p of planSite({ map }, s))
+          if (p.yard === 'plot' && p.layer === 'ground') {
+            const t = p.tiles[0];
+            sides.add(Math.abs(t.x - s.x) + Math.abs(t.y - s.y));
+          }
+      }
+      // beside the house (distance 1) or on its back corner (2)
+      for (const d of sides) expect(d).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('keep to free ground: nothing on water, a building or the door, and a yard moves where it has no room', () => {
+    // a house in a pool of water on all sides but one: whatever yard it gets lies on land, and a
+    // yard that needs the drowned side is swapped for one that does not
+    const m = clean(rough(9, 64));
+    for (let k = 0; k < 80; k++) {
+      const x = 8 + (k % 8) * 6,
+        y = 8 + Math.floor(k / 8) * 6,
+        s = site(m, 'house', x, y, DIRS[k % 4], null),
+        wet = (dx: number, dy: number) => (m.terrain[(y + dy) * m.w + x + dx] = Terrain.Water);
+      const keep = DIRS[(k >> 2) % 4];
+      for (const d of DIRS) if (d !== keep && d !== s.street!.side) wet(DX[d], DY[d]);
+      for (const p of planSite({ map: m }, s))
+        for (const t of p.tiles) expect(m.terrain[t.y * m.w + t.x], p.id).not.toBe(Terrain.Water);
+    }
+  });
+
+  it('never overlap their neighbours: tiles, lines, buildings and the doors stay apart', () => {
+    let pieces = 0;
+    for (let k = 0; k < 16; k++) {
+      const m = clean(rough(20 + k, 64)),
+        sites: DressingSite[] = [];
+      // a village: houses two to three tiles apart, doors every way
+      for (let i = 0; i < 24; i++)
+        sites.push(
+          site(
+            m,
+            'house',
+            10 + (i % 6) * (2 + (k % 2)),
+            10 + Math.floor(i / 6) * (2 + ((k >> 1) % 2)),
+            DIRS[(i * 3 + k) % 4],
+            null,
+          ),
+        );
+      const plans = planAll({ map: m }, sites),
+        tiles = new Map<string, string>(),
+        lines = new Map<string, string>(),
+        doors = new Set<string>();
+      for (const s of sites) {
+        doors.add(`${s.street!.reach.x},${s.street!.reach.y}`);
+        // the tile beyond the door too
+        doors.add(
+          `${s.street!.reach.x + DX[s.street!.side]},${s.street!.reach.y + DY[s.street!.side]}`,
+        );
+      }
+      for (const [key, list] of plans)
+        for (const p of list) {
+          pieces++;
+          if (takes(p))
+            for (const t of p.tiles) {
+              const at = `${t.x},${t.y}`;
+              expect(tiles.get(at) ?? key, `${p.id} on ${at}`).toBe(key);
+              tiles.set(at, key);
+              expect(doors.has(at), `${p.id} on a door's way`).toBe(false);
+              expect(
+                sites.some((s) => t.x >= s.x && t.y >= s.y && t.x < s.x + s.w && t.y < s.y + s.h),
+                p.id,
+              ).toBe(false);
+            }
+          if (p.axis) {
+            const line = lineOf(p);
+            // a place's own run may be several segments on one line; two places' may not share it
+            expect(lines.get(line) ?? key, `${p.id} shares a line`).toBe(key);
+            lines.set(line, key);
+          }
+        }
+    }
+    expect(pieces).toBeGreaterThan(200);
+  });
+
+  it('leave every street door a way out: a path or a patch, and the doors that can join do', () => {
+    for (let k = 0; k < 16; k++) {
+      const m = clean(rough(40 + k, 64)),
+        sites: DressingSite[] = [];
+      for (let i = 0; i < 20; i++)
+        sites.push(
+          site(
+            m,
+            'house',
+            12 + (i % 5) * (3 + (k % 2)),
+            12 + Math.floor(i / 5) * 3,
+            DIRS[(i * 5 + k) % 4],
+            null,
+          ),
+        );
+      const plans = planAll({ map: m }, sites),
+        path = planPaths({ map: m }, sites, plans),
+        at = new Map(path.map((p) => [`${p.tx},${p.ty}`, p]));
+      for (const s of sites) {
+        const r = s.street!.reach,
+          p = at.get(`${r.x},${r.y}`);
+        // a house next to others joins them: a patch is for a door with no one to join
+        expect(p, `${s.key} has no way out`).toBeDefined();
+        expect(/path_patch/.test(p!.frame), `${s.key} is left on a patch`).toBe(false);
+      }
+    }
+  });
+});
+
+describe('paths and rails', () => {
+  /** The net a set of path pieces makes: tile to its arm bits. */
+  const netOf = (path: Piece[]) => {
+    const net = new Map<string, number>();
+    for (const p of path) {
+      const arms = ARMS[p.frame];
+      if (arms)
+        net.set(
+          `${p.tx},${p.ty}`,
+          arms.reduce((m, d) => m | (1 << d), 0),
+        );
+    }
+    return net;
+  };
+  const along =
+    (row: number, from = 0, to = 60) =>
+    (x: number, y: number) =>
+      y === row && x >= from && x <= to;
+
+  it('reads a rail the way the rule does: the tiles round it count, the rail itself does not', () => {
+    const rail = along(10);
+    // a straight run of six tiles beside the rail is too long (the count stops past the limit); a
+    // crossing of one track is two
+    const beside = new Map<string, number>();
+    for (let x = 5; x < 11; x++) beside.set(`${x},11`, (x > 5 ? 8 : 0) | (x < 10 ? 2 : 0));
+    expect(railChain(beside, rail)).toBeGreaterThan(MAX_ALONG_RAIL);
+    const across = new Map<string, number>();
+    for (let y = 8; y < 13; y++) across.set(`20,${y}`, (y > 8 ? 1 : 0) | (y < 12 ? 4 : 0));
+    expect(railChain(across, rail)).toBe(2);
+    expect(MAX_ALONG_RAIL).toBe(3);
+  });
+
+  it('never runs more than three tiles in a row beside a rail', () => {
+    let hugging = 0,
+      kept = 0;
+    for (let k = 0; k < 40; k++) {
+      const m = clean(rough(60 + k, 64)),
+        row = 21 + (k % 3),
+        rail = along(row, 8, 56),
+        sites: DressingSite[] = [];
+      // two houses and some more, on both sides of a rail, whose doors face along it
+      sites.push(site(m, 'house', 14, row - 1 - (k % 2), Dir.E, null));
+      sites.push(site(m, 'house', 14 + 7 + (k % 3), row - 1 - (k % 2), Dir.W, null));
+      sites.push(site(m, 'house', 18, row + 2 + (k % 2), Dir.N, null));
+      sites.push(site(m, 'house', 22 + (k % 4), row + 2 + (k % 2), Dir.N, null));
+      const plans = planAll({ map: m }, sites),
+        without = netOf(planPaths({ map: m }, sites, plans)),
+        withRail = netOf(planPaths({ map: m, track: rail }, sites, plans));
+      if (railChain(without, rail) > MAX_ALONG_RAIL) hugging++;
+      expect(railChain(withRail, rail), `seed ${k}`).toBeLessThanOrEqual(MAX_ALONG_RAIL);
+      if (withRail.size) kept++;
+    }
+    // the test has teeth: without the rail the same doors do run along it
+    expect(hugging).toBeGreaterThan(10);
+    expect(kept).toBeGreaterThan(30);
+  });
+
+  it('keeps off a rail however the rail runs, and when two routes meet beside it', () => {
+    for (let k = 0; k < 60; k++) {
+      const m = clean(rough(100 + k, 64)),
+        col = k % 2 === 1,
+        at = 24 + (k % 4),
+        rail = col
+          ? (x: number, y: number) => x === at && y >= 6 && y <= 58
+          : (x: number, y: number) => y === at && x >= 6 && x <= 58,
+        sites: DressingSite[] = [];
+      for (let i = 0; i < 8; i++) {
+        const along = 12 + i * 4 + (k % 3),
+          off = (i % 2 ? 2 : -2) - (i % 2 ? 0 : 0) + at - (i % 3 === 0 ? 1 : 0);
+        sites.push(
+          col
+            ? site(m, 'house', off, along, DIRS[(i + k) % 4], null)
+            : site(m, 'house', along, off, DIRS[(i + k) % 4], null),
+        );
+      }
+      const net = netOf(planPaths({ map: m, track: rail }, sites, planAll({ map: m }, sites)));
+      expect(railChain(net, rail), `case ${k}`).toBeLessThanOrEqual(MAX_ALONG_RAIL);
+    }
+  });
+
+  it('crosses a rail straight on, one tile at a time, and only where the game says it may', () => {
+    const m = clean(rough()),
+      a = site(m, 'house', 20, 20, Dir.S, null),
+      b = site(m, 'house', 20, 25, Dir.N, null),
+      rail = along(22);
+    // free to cross: straight over the rail on the line between the doors
+    const free = planPaths({ map: m, track: rail }, [a, b]);
+    expect(free.length).toBeGreaterThan(0);
+    const cross = pathCrossings(free, rail);
+    expect(cross.size).toBe(1);
+    expect(cross.get('20,22')).toBe('y');
+    // square to the track: the rail runs along x, so a path along y crosses it
+    expect(
+      pathCrossings(
+        planPaths({ map: m, track: rail, crossAxis: (x, y) => (rail(x, y) ? 'y' : null) }, [a, b]),
+        rail,
+      ).size,
+    ).toBe(1);
+    // a rail where the game lays no level crossing (a curve, a switch): no path over it
+    const none = planPaths({ map: m, track: rail, crossAxis: () => null }, [a, b]);
+    expect(pathCrossings(none, rail).size).toBe(0);
+    for (const p of none) expect(rail(p.tx, p.ty), p.id).toBe(false);
+    // every crossing tile is a straight piece, entered and left on the same line
+    for (const p of free) if (rail(p.tx, p.ty)) expect(/path_[AB]$/.test(p.frame), p.id).toBe(true);
+    // a path along the rail's own axis is not a crossing
+    expect(
+      pathCrossings(
+        planPaths({ map: m, track: rail, crossAxis: (x, y) => (rail(x, y) ? 'x' : null) }, [a, b]),
+        rail,
+      ).size,
+    ).toBe(0);
+  });
+
+  it('bends as seldom as the ground allows', () => {
+    const bends = (path: Piece[]) => path.filter((p) => /bend/.test(p.frame)).length;
+    for (let k = 0; k < 20; k++) {
+      const m = clean(rough(200 + k, 64)),
+        a = site(m, 'house', 20, 20, Dir.S, null),
+        b = site(m, 'house', 26 + (k % 5), 26 + (k % 3), Dir.N, null);
+      // across open ground two doors are joined by one bend, or none when they line up
+      expect(bends(planPaths({ map: m }, [a, b])), `case ${k}`).toBeLessThanOrEqual(2);
+    }
   });
 });
 

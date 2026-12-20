@@ -1,4 +1,4 @@
-import { Container, Sprite } from 'pixi.js';
+import { Container, Sprite, type Texture } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { tileToWorld, HALF_W, HALF_H } from '../engine/iso';
 import type { GameMap } from '../world/tiles';
@@ -9,11 +9,52 @@ import {
   clearingOf,
   showable,
   planAll,
+  pathCrossings,
   planPaths,
   type DressingSite,
   type DynamicEnv,
   type Piece,
+  type PlanEnv,
 } from './dressingRules';
+
+/** How far from a place a rail still changes the paths round it (tiles): a route and a door gap. */
+const RAIL_REACH = 12;
+
+/**
+ * What a place's own shadow does to a standing piece that lies in it: the piece is drawn in the
+ * depth-sorted layer, above the shadow on the ground (which a building casts at `SHADOW_REACH`
+ * along the light, `LIGHT`: groundFit.ts), so it would stand lit in the shade. It takes this cool
+ * tint over its own instead. The reach is in tiles, by the kind of place.
+ */
+const SHADE = 0xbcc6d8;
+const SHADE_REACH: Record<string, number> = { house: 0.8, farm: 0.9 };
+const SHADE_REACH_DEFAULT = 1;
+/** The light, as groundFit.ts has it: tiles of shadow in y per tile in x. */
+const LIGHT_Y = 0.3;
+
+const channel = (a: number, b: number, shift: number) =>
+  Math.round((((a >> shift) & 255) * ((b >> shift) & 255)) / 255);
+/** Two colours multiplied channel by channel, as a tint does. */
+const multiply = (a: number, b: number) =>
+  (channel(a, b, 16) << 16) | (channel(a, b, 8) << 8) | channel(a, b, 0);
+
+/**
+ * Whether a point (tile coordinates) lies in the shadow a place throws: back along the light from
+ * the point there is the place's footprint, within its reach.
+ */
+export function shadedBy(
+  s: { kind: string; x: number; y: number; w: number; h: number },
+  tx: number,
+  ty: number,
+) {
+  const reach = SHADE_REACH[s.kind] ?? SHADE_REACH_DEFAULT;
+  for (let t = 0.2; t <= reach + 1e-9; t += 0.2) {
+    const x = tx - t,
+      y = ty - t * LIGHT_Y;
+    if (x > s.x - 0.5 && x < s.x + s.w - 0.5 && y > s.y - 0.5 && y < s.y + s.h - 0.5) return true;
+  }
+  return false;
+}
 
 /** The renderer's side of the dressing: what it lends and what it is told (`WorldRenderer`). */
 export interface DressingHost {
@@ -32,6 +73,15 @@ export interface DressingHost {
   tints(): { ground: number; props: number };
   /** what grows on tile (x, y) is looked at again: the dressing covers it or has left it */
   regrow(x: number, y: number): void;
+  /**
+   * The soft shadow a standing frame casts on the ground, as the buildings' do (groundFit.ts,
+   * read from the picture's own pixels), anchored like the frame; null where it has none.
+   */
+  shadowOf?(frame: string): { texture: Texture; anchorX: number; anchorY: number } | null;
+  /** the axis a path crosses the rail on tile (x, y) as a level crossing, or null */
+  crossAxis?(x: number, y: number): 'x' | 'y' | null;
+  /** the tiles a dressing path crosses a rail on, with its axis there: the deck goes over the rail */
+  setCrossings?(tiles: ReadonlyMap<number, 'x' | 'y'>): void;
 }
 
 const chunkKey = (cx: number, cy: number) => cy * 100003 + cx;
@@ -123,19 +173,64 @@ export class Dressing {
     for (const i of changed) this.host.regrow(i % map.w, Math.floor(i / map.w));
   }
 
+  /** What planning reads: the map, and the rails the player has laid (paths keep off them). */
+  private planEnv(): PlanEnv {
+    const { map } = this.host,
+      track = this.host.env().track;
+    return {
+      map,
+      track: track && ((x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && !!track(x, y)),
+      crossAxis: this.host.crossAxis,
+    };
+  }
+
   /** All the pieces of every place near enough to matter, planned once per change of places. */
   private planned(sites: readonly DressingSite[]) {
-    return (this.plans ??= planAll(this.host, sites));
+    return (this.plans ??= planAll(this.planEnv(), sites));
   }
 
   private paths(sites: readonly DressingSite[]) {
-    return (this.pathPieces ??= planPaths(this.host, sites, this.planned(sites)));
+    if (!this.pathPieces) {
+      const env = this.planEnv();
+      this.pathPieces = planPaths(env, sites, this.planned(sites));
+      const crossings = new Map<number, 'x' | 'y'>();
+      if (env.track)
+        for (const [k, axis] of pathCrossings(this.pathPieces, env.track)) {
+          const [x, y] = k.split(',').map(Number);
+          crossings.set(y * this.host.map.w + x, axis);
+        }
+      this.host.setCrossings?.(crossings);
+    }
+    return this.pathPieces;
+  }
+
+  /** The rails round the places, as one number: when it moves the paths are planned again. */
+  private railKey(sites: readonly DressingSite[]) {
+    const track = this.host.env().track;
+    if (!track) return 0;
+    const { map } = this.host,
+      seen = new Set<number>();
+    let h = 0;
+    for (const s of sites)
+      for (let y = Math.max(0, s.y - RAIL_REACH); y < Math.min(map.h, s.y + s.h + RAIL_REACH); y++)
+        for (
+          let x = Math.max(0, s.x - RAIL_REACH);
+          x < Math.min(map.w, s.x + s.w + RAIL_REACH);
+          x++
+        ) {
+          const i = y * map.w + x;
+          if (seen.has(i) || !track(x, y)) continue;
+          seen.add(i);
+          h = (Math.imul(h, 31) + i + 1) | 0;
+        }
+    return h;
   }
 
   private checkSites(): readonly DressingSite[] {
     const sites = (this.last = this.host.sites());
     let sig = '';
     for (const s of sites) sig += `${s.key}/${s.street?.side}${s.platform?.side};`;
+    sig += `|${this.railKey(sites)}`;
     if (sig !== this.signature) {
       this.signature = sig;
       this.plans = null;
@@ -167,7 +262,8 @@ export class Dressing {
     for (const s of this.flat.children) (s as Sprite).tint = ground;
     for (const s of this.shadows.children) (s as Sprite).tint = ground;
     for (const b of this.chunks.values())
-      for (const s of b.sprites) if (s.parent === this.host.objects) setOwnTint(s, props);
+      for (const s of b.sprites)
+        if (s.parent === this.host.objects) setOwnTint(s, this.propTint(s));
   }
 
   /** Once a frame: builds the chunks in view that are not built, and mends those touched. */
@@ -223,6 +319,27 @@ export class Dressing {
     for (const b of this.chunks.values()) n += b.sprites.length;
     this.stats.sprites = n;
     this.stats.chunks = this.chunks.size;
+  }
+
+  /** Sprites standing in a place's own shadow (`shadedBy`). */
+  private readonly shaded = new WeakSet<Sprite>();
+
+  private inShade(p: Piece) {
+    for (const s of this.last)
+      if (
+        p.tx > s.x - 1 &&
+        p.tx < s.x + s.w + 2 &&
+        p.ty > s.y - 1 &&
+        p.ty < s.y + s.h + 2 &&
+        shadedBy(s, p.tx, p.ty)
+      )
+        return true;
+    return false;
+  }
+
+  /** The tint of a standing piece: the weather's, and the shade when it stands in one. */
+  private propTint(s: Sprite) {
+    return this.shaded.has(s) ? multiply(this.tint.props, SHADE) : this.tint.props;
   }
 
   private drop(b: Built) {
@@ -302,13 +419,23 @@ export class Dressing {
     } else {
       s.zIndex = p.depth;
       objects.addChild(s);
-      setOwnTint(s, this.tint.props);
-      if (p.shadow && atlas.has(dressingKey(SHADOW_FRAME))) {
-        const sf = atlas.get(dressingKey(SHADOW_FRAME)),
-          sh = new Sprite(sf.texture);
+      if (this.inShade(p)) this.shaded.add(s);
+      setOwnTint(s, this.propTint(s));
+      // the shadow it casts, from its own pixels as a building's is; a stand-in ellipse if it has none
+      const cast = this.host.shadowOf?.(p.frame);
+      let sh: Sprite | null = null;
+      if (cast) {
+        sh = new Sprite(cast.texture);
+        sh.anchor.set(cast.anchorX, cast.anchorY);
+        sh.position.set(s.x, s.y);
+      } else if (p.shadow && atlas.has(dressingKey(SHADOW_FRAME))) {
+        const sf = atlas.get(dressingKey(SHADOW_FRAME));
+        sh = new Sprite(sf.texture);
         sh.anchor.set(sf.anchorX, sf.anchorY);
         sh.scale.set(p.shadow / sf.w);
         sh.position.set(s.x + 1, s.y);
+      }
+      if (sh) {
         sh.eventMode = 'none';
         sh.cullable = true;
         sh.tint = this.tint.ground;

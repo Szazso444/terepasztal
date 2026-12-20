@@ -1,5 +1,5 @@
 import { hash2 } from '../engine/rng';
-import { Dir, DIR_DX, DIR_DY, depthKey } from '../engine/iso';
+import { Dir, DIR_DX, DIR_DY, depthKey, rotateDir } from '../engine/iso';
 import { Terrain, type GameMap } from '../world/tiles';
 import { levelAt } from '../world/elevation';
 import { isTree } from './assetScale';
@@ -231,7 +231,29 @@ export interface Piece {
   /** width of the contact shadow it throws, world px */
   shadow?: number;
   site: string;
+  /** which yard composition of its place it belongs to (houses and towns) */
+  yard?: YardKind;
 }
+
+/**
+ * The yard compositions a house or a town may get: a bed, a hedged bed, a walled corner, rows of
+ * beds, a haystack in a fence, a woodpile, a small paddock, sheaves, a front garden either side of
+ * the path from the door, or nothing. Each is oriented to the door (`Ctx.front`) and is chosen from
+ * the seed and the place (`yardOf`), among those the free ground has room for.
+ */
+export const YARD_KINDS = [
+  'plot',
+  'hedged_plot',
+  'walled_corner',
+  'bean_rows',
+  'haystack_fence',
+  'woodpile',
+  'paddock',
+  'sheaves',
+  'front_garden',
+  'bare',
+] as const;
+export type YardKind = (typeof YARD_KINDS)[number];
 
 /** What planning reads. */
 export interface PlanEnv {
@@ -240,6 +262,14 @@ export interface PlanEnv {
   footprints?: ReadonlySet<string>;
   /** tiles another place has already put a flat piece or a single thing on */
   claimed?: ReadonlySet<string>;
+  /** tiles that stay open for the way in and out: each door's outside, and the tile beyond it */
+  reserved?: ReadonlySet<string>;
+  /** the lines between two tiles another place's run (fence, hedge, wall) already stands on */
+  lines?: ReadonlySet<string>;
+  /** whether a rail lies on the tile now (the player's work): paths keep off it */
+  track?(x: number, y: number): boolean;
+  /** the axis a path must run along to cross the rail on this tile like a level crossing, or null */
+  crossAxis?(x: number, y: number): 'x' | 'y' | null;
 }
 
 const ring = (n: number) => Math.round(n);
@@ -249,6 +279,17 @@ class Ctx {
   readonly wy: number;
   readonly level: number;
   readonly out: Piece[] = [];
+  /** the way the street door faces; a place without one faces away from its platform, else south */
+  readonly front: Dir;
+  /** the tile outside the street door */
+  readonly reach: Tile | null;
+  /** the yard composition being planned, which the pieces made meanwhile carry */
+  yard: YardKind | undefined;
+  /** tiles this place has taken with a flat piece or a single thing */
+  readonly taken = new Set<string>();
+  /** the run (by number) standing on each line between two tiles */
+  readonly ownLines = new Map<string, number>();
+  private runs = 0;
   private n = 0;
   constructor(
     readonly env: PlanEnv,
@@ -257,6 +298,9 @@ class Ctx {
     this.wx = site.x + env.map.originX;
     this.wy = site.y + env.map.originY;
     this.level = levelAt(env.map, site.x, site.y);
+    this.front =
+      site.street?.side ?? (site.platform ? (((site.platform.side + 2) % 4) as Dir) : Dir.S);
+    this.reach = site.street?.reach ?? null;
   }
   /** a stable number 0..1 for this place and salt */
   r(salt: number) {
@@ -288,21 +332,105 @@ class Ctx {
     });
     return block === null || block === 'prop';
   }
-  /** a tile a patch or a single thing may take: `ok`, and no other place's piece on it */
+  /** a tile no other place or earlier piece of this one has taken, and `ok` */
+  clear(x: number, y: number, ground: 'grass' | 'any' = 'grass', scatter = true) {
+    const k = `${x},${y}`;
+    return !this.env.claimed?.has(k) && !this.taken.has(k) && this.ok(x, y, ground, scatter);
+  }
+  /** a tile a patch or a single thing may take: `clear`, and not a door's way in or out */
   free(x: number, y: number, ground: 'grass' | 'any' = 'grass', scatter = true) {
-    return !this.env.claimed?.has(`${x},${y}`) && this.ok(x, y, ground, scatter);
+    if (this.env.reserved?.has(`${x},${y}`)) return false;
+    if (this.reach && x === this.reach.x && y === this.reach.y) return false;
+    return this.clear(x, y, ground, scatter);
   }
   add(p: Omit<Piece, 'id' | 'level' | 'site'>, role: string) {
-    this.out.push({
+    const piece: Piece = {
       ...p,
       id: `${this.site.key}|${role}|${this.n++}`,
       level: this.level,
       site: this.site.key,
-    });
+    };
+    if (this.yard) piece.yard = this.yard;
+    this.out.push(piece);
+    if (takes(piece)) for (const t of piece.tiles) this.taken.add(`${t.x},${t.y}`);
   }
   covered(x: number, y: number) {
     const s = this.site;
     return x >= s.x && y >= s.y && x < s.x + s.w && y < s.y + s.h;
+  }
+  /** Runs `fn`; if it says no, everything it planned is taken back. */
+  attempt(fn: () => boolean) {
+    const out = this.out.length,
+      n = this.n,
+      runs = this.runs,
+      taken = new Set(this.taken),
+      lines = new Map(this.ownLines);
+    if (fn()) return true;
+    this.out.length = out;
+    this.n = n;
+    this.runs = runs;
+    this.taken.clear();
+    for (const k of taken) this.taken.add(k);
+    this.ownLines.clear();
+    for (const [k, v] of lines) this.ownLines.set(k, v);
+    return false;
+  }
+  /** The next run's number: one run may stand on a line in several segments, two may not. */
+  nextRun() {
+    return ++this.runs;
+  }
+  /** The side's length along the footprint, in tiles. */
+  ext(side: Dir) {
+    return side === Dir.N || side === Dir.S ? this.site.w : this.site.h;
+  }
+  /**
+   * The tile `out` tiles beyond the footprint on `side`, `lat` along that side from its low end:
+   * -1 and the side's length are the corner tiles.
+   */
+  at(side: Dir, lat: number, out = 1): Tile {
+    const s = this.site;
+    return side === Dir.N
+      ? { x: s.x + lat, y: s.y - out }
+      : side === Dir.S
+        ? { x: s.x + lat, y: s.y + s.h - 1 + out }
+        : side === Dir.W
+          ? { x: s.x - out, y: s.y + lat }
+          : { x: s.x + s.w - 1 + out, y: s.y + lat };
+  }
+  /**
+   * A tile on one of the two sides beside the door's, by where it lies against the door: the
+   * `front` and `back` end of the side, its `mid`dle, or the corner tile past either end.
+   */
+  along(side: Dir, where: 'front' | 'mid' | 'back' | 'frontCorner' | 'backCorner'): Tile {
+    const e = this.ext(side),
+      // +1 where the index along the side grows towards the door's side
+      toFront = side === Dir.E || side === Dir.W ? DIR_DY[this.front] : DIR_DX[this.front],
+      lat = {
+        front: toFront > 0 ? e - 1 : 0,
+        back: toFront > 0 ? 0 : e - 1,
+        mid: (e - 1) >> 1,
+        frontCorner: toFront > 0 ? e : -1,
+        backCorner: toFront > 0 ? -1 : e,
+      }[where];
+    return this.at(side, lat);
+  }
+  /** The side opposite the door. */
+  get back(): Dir {
+    return ((this.front + 2) % 4) as Dir;
+  }
+  /** Tiles along the back, from its middle towards `towards` (one of the sides beside the door). */
+  behind(towards: Dir, count: number): Tile[] {
+    const back = this.back,
+      low = back === Dir.N || back === Dir.S ? Dir.W : Dir.N,
+      step = towards === low ? -1 : 1,
+      mid = (this.ext(back) - 1) >> 1;
+    return Array.from({ length: count }, (_, i) => this.at(back, mid + step * i));
+  }
+  /** The two sides beside the door's, the first being the one this place's yard favours. */
+  sides(): [Dir, Dir] {
+    const l = rotateDir(this.front, 3),
+      r = rotateDir(this.front, 1);
+    return this.r(42) < 0.5 ? [l, r] : [r, l];
   }
 }
 
@@ -339,7 +467,8 @@ function run(
     n = Math.floor((edge.to - edge.from) / step + 1e-9),
     left = edge.to - edge.from - n * step,
     base = edge.from + (opts.anchor === 'to' ? left : opts.anchor === 'centre' ? left / 2 : 0),
-    pieces: Piece[] = [];
+    pieces: Piece[] = [],
+    runNo = c.nextRun();
   for (let k = 0; k < n; k++) {
     const mid = base + (k + 0.5) * step;
     if (opts.skip?.(k, n, mid)) continue;
@@ -355,6 +484,13 @@ function run(
               { x: edge.fixed + 0.5, y: along },
             ];
     if (tiles.some((t) => !c.beside(t.x, t.y))) continue;
+    // the way out of a street door stays open, and a line holds one run: another place's, or an
+    // earlier one of this place's, stands there already
+    if (c.reach && tiles.some((t) => t.x === c.reach!.x && t.y === c.reach!.y)) continue;
+    const line = lineKey(tiles[0], tiles[1]),
+      held = c.ownLines.get(line);
+    if (c.env.lines?.has(line) || (held !== undefined && held !== runNo)) continue;
+    c.ownLines.set(line, runNo);
     const gate = opts.gate?.(k, n),
       rounded =
         family === 'hedge' &&
@@ -576,7 +712,8 @@ function ringObjects(c: Ctx, names: readonly string[], n: number, role: string) 
       if (seen.has(key)) return false;
       seen.add(key);
       if (c.covered(t.x, t.y) || sameTile(t, s.street?.reach)) return false;
-      if (c.env.footprints?.has(key) || c.env.claimed?.has(key)) return false;
+      if (c.env.footprints?.has(key) || c.env.claimed?.has(key) || c.env.reserved?.has(key))
+        return false;
       const woods = cleared.has(key);
       return (
         staticBlock(c.env.map, t.x, t.y, {
@@ -592,60 +729,173 @@ function ringObjects(c: Ctx, names: readonly string[], n: number, role: string) 
     .forEach((t, k) => stand(c, c.pick(names, 100 + k), t, 110 + k, role));
 }
 
-/** A garden by a house: a small crop patch with a hedge or a dry wall round two of its sides. */
-function garden(c: Ctx) {
-  const s = c.site;
-  const sides = freeSides(c, false);
-  for (const d of sides) {
-    const cx = s.x + Math.floor((s.w - 1) / 2),
-      cy = s.y + Math.floor((s.h - 1) / 2),
-      g: Tile =
-        d === Dir.E
-          ? { x: s.x + s.w, y: cy }
-          : d === Dir.W
-            ? { x: s.x - 1, y: cy }
-            : d === Dir.S
-              ? { x: cx, y: s.y + s.h }
-              : { x: cx, y: s.y - 1 };
-    if (!c.free(g.x, g.y, 'grass', false)) continue;
-    lay(c, c.pick(GARDEN_CROPS, 21), g, 'garden');
-    const family: Family = c.r(22) < 0.5 ? 'hedge' : 'wall',
-      lateral = ((d + (c.r(23) < 0.5 ? 1 : 3)) % 4) as Dir,
-      edges = [edgeOf(g, d), edgeOf(g, lateral)],
-      step = segmentStep(family),
-      ends = new Set<string>();
-    for (const e of edges) {
-      const other = edges[edges[0] === e ? 1 : 0],
-        corner = other.fixed,
-        anchor = Math.abs(corner - e.from) <= Math.abs(corner - e.to) ? 'from' : 'to',
-        pieces = run(c, family, e, family, { anchor, ends: anchor === 'from' ? 'high' : 'low' });
-      if (family !== 'wall' || !pieces.length) continue;
-      // a pillar at each end of a dry wall; the shared corner gets one
-      for (const [p, sign] of [
-        [pieces[0], -1],
-        [pieces[pieces.length - 1], 1],
-      ] as const) {
-        const tx = p.axis === 'x' ? p.tx + (sign * step) / 2 : p.tx,
-          ty = p.axis === 'y' ? p.ty + (sign * step) / 2 : p.ty,
-          key = tx.toFixed(2) + ',' + ty.toFixed(2);
-        if (ends.has(key)) continue;
-        ends.add(key);
-        c.add(
-          {
-            frame: dressingKey('wall_pillar'),
-            layer: 'object',
-            tx,
-            ty,
-            tiles: p.tiles,
-            depth: depthKey(tx, ty, 9) + 0.5,
-            shadow: SHADOW_WIDTH.wall_pillar,
-          },
-          'pillar',
-        );
-      }
+/** A bed of one of `kinds` on tile `t`, if the ground is free for it. */
+function bed(c: Ctx, t: Tile, salt: number, kinds: readonly string[] = GARDEN_CROPS) {
+  if (!c.free(t.x, t.y, 'grass', false)) return false;
+  lay(c, c.pick(kinds, salt), t, 'bed');
+  return true;
+}
+
+/** A standing single on tile `t`, if the ground is free for it. */
+function thing(c: Ctx, t: Tile, names: readonly string[], salt: number, role: string) {
+  if (!c.free(t.x, t.y, 'any', false)) return false;
+  stand(c, c.pick(names, salt), t, salt + 1, role);
+  return true;
+}
+
+/**
+ * Two edges of tile `t` that meet at a corner, `d1` and `d2` perpendicular, run in `family` (a
+ * hedge or a dry wall with a pillar at each end): the tile is shut in on those sides.
+ */
+function corner(c: Ctx, family: Family, t: Tile, d1: Dir, d2: Dir) {
+  const edges = [edgeOf(t, d1), edgeOf(t, d2)],
+    step = segmentStep(family),
+    ends = new Set<string>();
+  for (const e of edges) {
+    const other = edges[edges[0] === e ? 1 : 0],
+      shared = other.fixed,
+      anchor = Math.abs(shared - e.from) <= Math.abs(shared - e.to) ? 'from' : 'to',
+      pieces = run(c, family, e, family, { anchor, ends: anchor === 'from' ? 'high' : 'low' });
+    if (family !== 'wall' || !pieces.length) continue;
+    for (const [p, sign] of [
+      [pieces[0], -1],
+      [pieces[pieces.length - 1], 1],
+    ] as const) {
+      const tx = p.axis === 'x' ? p.tx + (sign * step) / 2 : p.tx,
+        ty = p.axis === 'y' ? p.ty + (sign * step) / 2 : p.ty,
+        key = tx.toFixed(2) + ',' + ty.toFixed(2);
+      if (ends.has(key)) continue;
+      ends.add(key);
+      c.add(
+        {
+          frame: dressingKey('wall_pillar'),
+          layer: 'object',
+          tx,
+          ty,
+          tiles: p.tiles,
+          depth: depthKey(tx, ty, 9) + 0.5,
+          shadow: SHADOW_WIDTH.wall_pillar,
+        },
+        'pillar',
+      );
     }
-    return;
   }
+}
+
+/** One edge along a row of tiles, on the same `side` of each. */
+function rowEdge(tiles: readonly Tile[], side: Dir): Edge {
+  const a = edgeOf(tiles[0], side),
+    b = edgeOf(tiles[tiles.length - 1], side);
+  return { ...a, from: Math.min(a.from, b.from), to: Math.max(a.to, b.to) };
+}
+
+/**
+ * The yards, each decided against the door: `a` is the side beside the door the place favours, `b`
+ * the other; the front is the door's side and the back is opposite it. A composition says no when
+ * a tile it needs is taken, and the next is tried (`yardOf`).
+ */
+const YARDS: Record<Exclude<YardKind, 'bare'>, (c: Ctx, a: Dir, b: Dir) => boolean> = {
+  plot(c, a) {
+    if (!bed(c, c.along(a, 'mid'), 21)) return false;
+    // a second bed behind the first
+    if (c.r(41) < 0.6) bed(c, c.along(a, 'backCorner'), 24);
+    return true;
+  },
+  hedged_plot(c, a) {
+    const t = c.along(a, 'mid');
+    if (!bed(c, t, 21)) return false;
+    corner(c, 'hedge', t, a, c.back);
+    return true;
+  },
+  walled_corner(c, a) {
+    const t = c.behind(a, 1)[0];
+    if (!bed(c, t, 21, CROPS)) return false;
+    corner(c, 'wall', t, c.back, a);
+    return true;
+  },
+  bean_rows(c, a) {
+    // two or three beds side by side behind the house, a hedge along their far edge
+    const row = c.behind(a, 3);
+    if (!bed(c, row[0], 21, ['crop_seedlings', 'crop_cabbage']) || !bed(c, row[1], 22))
+      return false;
+    let n = 2;
+    if (c.r(43) < 0.55 && bed(c, row[2], 23, ['crop_seedlings', 'crop_cabbage'])) n = 3;
+    run(c, 'hedge', rowEdge(row.slice(0, n), c.back), 'hedge', { anchor: 'centre' });
+    return true;
+  },
+  haystack_fence(c, a) {
+    const t = c.along(a, 'back');
+    if (!thing(c, t, HAY, 40, 'hay')) return false;
+    corner(c, 'fence', t, a, c.back);
+    return true;
+  },
+  woodpile(c, a) {
+    if (!thing(c, c.along(a, 'back'), ['woodpile'], 60, 'woodpile')) return false;
+    thing(c, c.along(a, 'backCorner'), ['barrels', 'crate', 'sacks'], 62, 'goods');
+    return true;
+  },
+  paddock(c, a) {
+    // a pen against the house wall, fenced on its other three sides, with a gate on the far one
+    const t = c.along(a, 'mid');
+    if (!thing(c, t, ['trough'], 70, 'trough')) return false;
+    const far = edgeOf(t, a);
+    for (const e of [far, edgeOf(t, c.front), edgeOf(t, c.back)])
+      run(c, 'fence', e, 'fence', { gate: (k) => e === far && k === 0 });
+    return true;
+  },
+  sheaves(c, a) {
+    if (!thing(c, c.along(a, 'mid'), ['wheat_sheaves'], 80, 'sheaves')) return false;
+    thing(c, c.along(a, 'backCorner'), ['hay_bales', 'wheat_sheaves'], 84, 'sheaves');
+    if (c.r(44) < 0.4) thing(c, c.behind(a, 1)[0], ['hay_bales'], 88, 'sheaves');
+    return true;
+  },
+  front_garden(c, a, b) {
+    // a bed either side of the path from the door, hedged on the sides away from it
+    const reach = c.reach;
+    if (!reach) return false;
+    const ahead = { x: reach.x + DIR_DX[c.front], y: reach.y + DIR_DY[c.front] };
+    if (!c.clear(ahead.x, ahead.y, 'any', false)) return false;
+    const l = c.along(a, 'frontCorner'),
+      r = c.along(b, 'frontCorner');
+    if (!bed(c, l, 21) || !bed(c, r, 22)) return false;
+    corner(c, 'hedge', l, a, c.front);
+    corner(c, 'hedge', r, b, c.front);
+    return true;
+  },
+};
+
+/** How often each yard is meant to come up, against the others. */
+const YARD_WEIGHT: Record<YardKind, number> = {
+  plot: 3,
+  hedged_plot: 3,
+  walled_corner: 2,
+  bean_rows: 2,
+  haystack_fence: 2,
+  woodpile: 2,
+  paddock: 1.5,
+  sheaves: 1.5,
+  front_garden: 2,
+  bare: 1.2,
+};
+
+/**
+ * The yard of a house or a town: the compositions in an order drawn from the place and the seed
+ * (the more often a kind is meant to come up, the earlier it tends to be), and the first that the
+ * ground has room for. Nothing is drawn per frame; the same place always gets the same yard.
+ */
+function yardOf(c: Ctx): YardKind {
+  const [a, b] = c.sides(),
+    order = YARD_KINDS.map((k, i) => ({
+      k,
+      key: -Math.log(Math.max(c.r(200 + i), 1e-6)) / YARD_WEIGHT[k],
+    })).sort((p, q) => p.key - q.key);
+  for (const { k } of order) {
+    if (k === 'bare') return k;
+    c.yard = k;
+    if (c.attempt(() => YARDS[k](c, a, b))) return k;
+  }
+  c.yard = undefined;
+  return 'bare';
 }
 
 /** The edge of tile `t` on side `d`, as a run's line. */
@@ -679,10 +929,8 @@ export function planSite(env: PlanEnv, site: DressingSite): Piece[] {
       ringObjects(c, ['rocks_large', 'rocks_small'], 2, 'rocks');
       break;
     case 'town':
-      garden(c);
-      break;
     case 'house':
-      if (c.r(4) < 0.75) garden(c);
+      yardOf(c);
       break;
   }
   return c.out;
@@ -692,20 +940,30 @@ export function planSite(env: PlanEnv, site: DressingSite): Piece[] {
 const takes = (p: Piece) => p.layer === 'ground' || p.tiles.length === 1;
 
 /**
- * Every place's pieces, planned in key order so that none goes under another place's building or on
- * a tile an earlier place has taken.
+ * Every place's pieces, planned in key order so that none goes under another place's building, on
+ * a tile or a line an earlier place has taken, or across a door's way in and out.
  */
 export function planAll(env: PlanEnv, sites: readonly DressingSite[]) {
   const footprints = new Set<string>(),
     claimed = new Set<string>(),
+    reserved = new Set<string>(),
+    lines = new Set<string>(),
     plans = new Map<string, Piece[]>();
-  for (const s of sites)
+  for (const s of sites) {
     for (let y = s.y; y < s.y + s.h; y++)
       for (let x = s.x; x < s.x + s.w; x++) footprints.add(`${x},${y}`);
+    // a door's outside and the tile beyond it: no yard, goods or crop closes them
+    for (const door of [s.street, s.platform])
+      if (door) {
+        reserved.add(`${door.reach.x},${door.reach.y}`);
+        reserved.add(`${door.reach.x + DIR_DX[door.side]},${door.reach.y + DIR_DY[door.side]}`);
+      }
+  }
   for (const s of [...sites].sort((a, b) => (a.key < b.key ? -1 : 1))) {
-    const pieces = planSite({ map: env.map, footprints, claimed }, s);
+    const pieces = planSite({ map: env.map, footprints, claimed, reserved, lines }, s);
     plans.set(s.key, pieces);
     for (const p of pieces.filter(takes)) for (const t of p.tiles) claimed.add(`${t.x},${t.y}`);
+    for (const p of pieces) if (p.axis) lines.add(lineKey(p.tiles[0], p.tiles[1]));
   }
   return plans;
 }
@@ -742,36 +1000,113 @@ export function pathFrame(arms: readonly Dir[]): string | null {
 /** How far apart two doors may be (tiles, along the grid) to be joined, and a route's length. */
 const MAX_DOORS = 10;
 const MAX_ROUTE = 14;
-/** Route costs: a new tile, a tile already worn (routes merge into one), a corner. */
+/**
+ * Route costs: a new tile, a tile already worn (routes merge into one), a corner, a tile within one
+ * tile of a rail, a rail crossed. A corner costs more than a step, so a route bends only as often
+ * as the ground makes it, and it keeps clear of a rail where it can.
+ */
 const STEP = 20,
-  WORN = 7,
-  TURN = 9;
+  WORN = 10,
+  TURN = 28,
+  NEAR = 18,
+  CROSS = 22;
+/**
+ * The most path tiles in a row that may lie within one tile of a rail. A rail tile a path crosses
+ * is passed without counting, so a straight crossing of one track costs two.
+ */
+export const MAX_ALONG_RAIL = 3;
 
 const dirBetween = (a: Tile, b: Tile): Dir =>
   b.x > a.x ? Dir.E : b.x < a.x ? Dir.W : b.y > a.y ? Dir.S : Dir.N;
 const opposite = (d: Dir): Dir => ((d + 2) % 4) as Dir;
 
-/** The cheapest route from `from` to `to` over open ground (bucket queue, fixed tie order). */
-function route(
-  from: Tile,
-  to: Tile,
-  open: (x: number, y: number) => boolean,
-  worn: (x: number, y: number) => boolean,
-  walled: (a: Tile, b: Tile) => boolean,
-): Tile[] | null {
+/** Whether a rail lies in the eight tiles round (x, y), the tile's own not counted. */
+function nearRail(rail: (x: number, y: number) => boolean, x: number, y: number) {
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && rail(x + dx, y + dy)) return true;
+  return false;
+}
+
+/**
+ * The most path tiles in a row within one tile of a rail, over every walk along the net (`net`:
+ * tile "x,y" to its arm bits). A rail tile on the way passes without counting. Stops counting past
+ * `MAX_ALONG_RAIL`: the answer is then one more than the limit at least.
+ */
+export function railChain(
+  net: ReadonlyMap<string, number>,
+  rail: (x: number, y: number) => boolean,
+) {
+  const at = (k: string) => k.split(',').map(Number) as [number, number],
+    onRail = (k: string) => rail(...at(k)),
+    counted = (k: string) => !onRail(k) && nearRail(rail, ...at(k)),
+    live = (k: string) => onRail(k) || nearRail(rail, ...at(k));
+  let best = 0;
+  const walk = (k: string, seen: Set<string>, n: number) => {
+    n += counted(k) ? 1 : 0;
+    best = Math.max(best, n);
+    if (n > MAX_ALONG_RAIL) return;
+    seen.add(k);
+    const [x, y] = at(k),
+      arms = net.get(k) ?? 0;
+    for (const d of SIDES) {
+      const next = `${x + DIR_DX[d]},${y + DIR_DY[d]}`;
+      if (arms & (1 << d) && net.has(next) && !seen.has(next) && live(next)) walk(next, seen, n);
+    }
+    seen.delete(k);
+  };
+  for (const k of net.keys()) if (live(k)) walk(k, new Set(), 0);
+  return best;
+}
+
+/** What a route may and may not do over the ground (`planPaths`). */
+interface Way {
+  open(x: number, y: number): boolean;
+  worn(x: number, y: number): boolean;
+  walled(a: Tile, b: Tile): boolean;
+  /** a rail lies on the tile; a route crosses it straight on, or not at all */
+  rail?(x: number, y: number): boolean;
+  /** the tile is within one tile of a rail */
+  near?(x: number, y: number): boolean;
+  /** a path along `axis` may cross the rail on the tile */
+  crossing?(x: number, y: number, axis: 'x' | 'y'): boolean;
+}
+
+/**
+ * The cheapest route from `from` to `to` over open ground (bucket queue, fixed tie order), starting
+ * out the way the door it leaves faces (`heading`: a first turn costs a bend). It may
+ * not run more than `MAX_ALONG_RAIL` tiles in a row within one tile of a rail, and crosses a rail
+ * only on a straight line, entering and leaving the rail tile in one direction.
+ */
+function route(from: Tile, to: Tile, way: Way, heading: Dir | -1 = -1): Tile[] | null {
   interface Node {
     x: number;
     y: number;
     dir: Dir | -1;
     len: number;
+    /** path tiles in a row so far that lie within one tile of a rail */
+    run: number;
     prev: Node | null;
   }
-  if (!open(from.x, from.y) || !open(to.x, to.y)) return null;
-  const buckets: Node[][] = [[{ x: from.x, y: from.y, dir: -1, len: 1, prev: null }]],
+  const isRail = (x: number, y: number) => !!way.rail?.(x, y),
+    isNear = (x: number, y: number) => !!way.near?.(x, y);
+  if (!way.open(from.x, from.y) || !way.open(to.x, to.y)) return null;
+  if (isRail(from.x, from.y) || isRail(to.x, to.y)) return null;
+  const buckets: Node[][] = [
+      [
+        {
+          x: from.x,
+          y: from.y,
+          dir: heading,
+          len: 1,
+          run: isNear(from.x, from.y) ? 1 : 0,
+          prev: null,
+        },
+      ],
+    ],
     done = new Set<string>();
   for (let cost = 0; cost < buckets.length; cost++)
     for (const n of buckets[cost] ?? []) {
-      const key = `${n.x},${n.y},${n.dir}`;
+      const key = `${n.x},${n.y},${n.dir},${n.run}`;
       if (done.has(key)) continue;
       done.add(key);
       if (n.x === to.x && n.y === to.y) {
@@ -780,12 +1115,31 @@ function route(
         return out.reverse();
       }
       if (n.len >= MAX_ROUTE) continue;
+      const here = isRail(n.x, n.y);
       for (const d of SIDES) {
+        if (n.dir !== -1 && d === opposite(n.dir)) continue;
+        // out of a crossing straight on
+        if (here && d !== n.dir) continue;
         const x = n.x + DIR_DX[d],
           y = n.y + DIR_DY[d];
-        if ((n.dir !== -1 && d === opposite(n.dir)) || !open(x, y) || walled(n, { x, y })) continue;
-        const next = cost + (worn(x, y) ? WORN : STEP) + (n.dir !== -1 && d !== n.dir ? TURN : 0);
-        (buckets[next] ??= []).push({ x, y, dir: d, len: n.len + 1, prev: n });
+        if (!way.open(x, y) || way.walled(n, { x, y })) continue;
+        const rail = isRail(x, y);
+        if (
+          rail &&
+          (n.dir !== d ||
+            (way.crossing && !way.crossing(x, y, d === Dir.E || d === Dir.W ? 'x' : 'y')))
+        )
+          continue;
+        const counted = !rail && isNear(x, y),
+          run = rail ? n.run : counted ? n.run + 1 : 0;
+        if (run > MAX_ALONG_RAIL) continue;
+        const next =
+          cost +
+          (way.worn(x, y) ? WORN : STEP) +
+          (counted ? NEAR : 0) +
+          (rail ? CROSS : 0) +
+          (n.dir !== -1 && d !== n.dir ? TURN : 0);
+        (buckets[next] ??= []).push({ x, y, dir: d, len: n.len + 1, run, prev: n });
       }
     }
   return null;
@@ -796,6 +1150,11 @@ function route(
  * is not yet joined to, over free flat ground. Routes share tiles where they can, and a tile's
  * picture follows from the arms that meet on it (bends, junctions, ends). A door no path reaches
  * gets a patch of trodden ground.
+ *
+ * The rails the player has laid (`env.track`) shape the net: no run of more than `MAX_ALONG_RAIL`
+ * tiles lies within one tile of a rail, whether one route makes it or two meeting ones, and a rail
+ * is crossed only straight on (and, where the game says which way a level crossing lies,
+ * square to it). A door that cannot be joined that way ends in a patch.
  */
 export function planPaths(
   env: PlanEnv,
@@ -809,7 +1168,11 @@ export function planPaths(
     if (takes(p)) for (const t of p.tiles) claimed.add(`${t.x},${t.y}`);
     else if (p.axis && !p.frame.includes('fence_gate')) fences.add(lineKey(p.tiles[0], p.tiles[1]));
   const at = (s: DressingSite) => new Ctx({ map: env.map, claimed }, s),
-    walled = (a: Tile, b: Tile) => fences.has(lineKey(a, b));
+    walled = (a: Tile, b: Tile) => fences.has(lineKey(a, b)),
+    rail = env.track ? (x: number, y: number) => !!env.track!(x, y) : undefined,
+    near = rail && ((x: number, y: number) => !rail(x, y) && nearRail(rail, x, y)),
+    crossing =
+      env.crossAxis && ((x: number, y: number, axis: 'x' | 'y') => env.crossAxis!(x, y) === axis);
   const foot = new Set<string>(),
     sorted = [...sites].sort((a, b) => (a.key < b.key ? -1 : 1));
   for (const s of sorted)
@@ -829,7 +1192,7 @@ export function planPaths(
     const c = at(a),
       open = (x: number, y: number) =>
         !foot.has(`${x},${y}`) &&
-        c.free(x, y, 'any', false) &&
+        c.clear(x, y, 'any', false) &&
         (worn.get(`${x},${y}`)?.level ?? c.level) === c.level;
     // street doors only: a platform door faces the rails
     const targets = sorted
@@ -847,22 +1210,34 @@ export function planPaths(
       const tiles = route(
         a.street.reach,
         t.door.reach,
-        open,
-        (x, y) => worn.has(`${x},${y}`),
-        walled,
+        { open, worn: (x, y) => worn.has(`${x},${y}`), walled, rail, near, crossing },
+        a.street.side,
       );
       if (!tiles) continue;
-      const arm = (tile: Tile, d: Dir) => {
+      /** the arms the route puts on each of its tiles */
+      const marks: [Tile, Dir][] = [
+        [tiles[0], opposite(a.street.side)],
+        [tiles[tiles.length - 1], opposite(t.door.side)],
+      ];
+      for (let k = 1; k < tiles.length; k++) {
+        marks.push([tiles[k - 1], dirBetween(tiles[k - 1], tiles[k])]);
+        marks.push([tiles[k], dirBetween(tiles[k], tiles[k - 1])]);
+      }
+      if (rail) {
+        // two routes meeting must not make a run along a rail either
+        const trial = new Map<string, number>();
+        for (const [k, w] of worn) trial.set(k, w.arms);
+        for (const [tile, d] of marks) {
+          const k = `${tile.x},${tile.y}`;
+          trial.set(k, (trial.get(k) ?? 0) | (1 << d));
+        }
+        if (railChain(trial, rail) > MAX_ALONG_RAIL) continue;
+      }
+      for (const [tile, d] of marks) {
         const k = `${tile.x},${tile.y}`;
         let w = worn.get(k);
         if (!w) worn.set(k, (w = { t: tile, arms: 0, level: c.level, site: a.key }));
         w.arms |= 1 << d;
-      };
-      arm(tiles[0], opposite(a.street.side));
-      arm(tiles[tiles.length - 1], opposite(t.door.side));
-      for (let k = 1; k < tiles.length; k++) {
-        arm(tiles[k - 1], dirBetween(tiles[k - 1], tiles[k]));
-        arm(tiles[k], dirBetween(tiles[k], tiles[k - 1]));
       }
       group.set(root(a.key), root(t.site.key));
       break;
@@ -888,7 +1263,21 @@ export function planPaths(
     const t = s.street.reach,
       c = at(s);
     if (worn.has(`${t.x},${t.y}`) || foot.has(`${t.x},${t.y}`)) continue;
-    if (c.free(t.x, t.y, 'any', false)) flat('path_patch', t, c.level, s.key, 'patch');
+    if (c.clear(t.x, t.y, 'any', false)) flat('path_patch', t, c.level, s.key, 'patch');
+  }
+  return out;
+}
+
+/**
+ * The path tiles that lie on a rail, with the axis the path runs along there ("x,y" to `x` or `y`):
+ * where the renderer lays a level crossing's deck over the rail.
+ */
+export function pathCrossings(path: readonly Piece[], rail: (x: number, y: number) => boolean) {
+  const out = new Map<string, 'x' | 'y'>();
+  for (const p of path) {
+    if (!/\/path_[AB]$/.test(p.frame)) continue;
+    const t = p.tiles[0];
+    if (rail(t.x, t.y)) out.set(`${t.x},${t.y}`, p.frame.endsWith('_A') ? 'x' : 'y');
   }
   return out;
 }

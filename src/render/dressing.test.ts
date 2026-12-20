@@ -4,7 +4,7 @@ import { emptyMap } from '../world/mapgen';
 import { Terrain } from '../world/tiles';
 import { Dir, tileToWorld } from '../engine/iso';
 import type { AtlasRegistry } from '../engine/atlas';
-import { Dressing, type DressingHost } from './dressing';
+import { Dressing, shadedBy, type DressingHost } from './dressing';
 import { CHUNK, planSite, type DressingSite, type DynamicEnv } from './dressingRules';
 
 const fakeAtlas = (present: boolean) =>
@@ -33,11 +33,18 @@ function viewAround(cx: number, cy: number, tiles: number) {
   return { x: c.x - half, y: c.y - half / 2, w: half * 2, h: half };
 }
 
-function rig(opts: { atlas?: boolean; env?: DynamicEnv } = {}) {
+function rig(
+  opts: {
+    atlas?: boolean;
+    env?: DynamicEnv;
+    sites?: DressingSite[];
+    host?: Partial<DressingHost>;
+  } = {},
+) {
   const map = emptyMap(7, 160, 160, Terrain.Grass),
     objects = new Container(),
     ground = new Container();
-  const sites = [farm(20, 20), farm(130, 130)],
+  const sites = opts.sites ?? [farm(20, 20), farm(130, 130)],
     regrown: string[] = [];
   const host: DressingHost = {
     atlas: fakeAtlas(opts.atlas ?? true),
@@ -49,6 +56,7 @@ function rig(opts: { atlas?: boolean; env?: DynamicEnv } = {}) {
     surface: (x, y) => tileToWorld(x, y),
     tints: () => ({ ground: 0xffffff, props: 0xffffff }),
     regrow: (x, y) => regrown.push(`${x},${y}`),
+    ...opts.host,
   };
   return { map, objects, ground, sites, regrown, dressing: new Dressing(host) };
 }
@@ -127,6 +135,70 @@ describe('Dressing', () => {
     dressing.touch(20, row, 4);
     dressing.update(view);
     expect(dressing.stats.sprites).toBe(before);
+  });
+
+  it('gives every standing piece the shadow its own picture casts, under the buildings', () => {
+    const texture = Texture.EMPTY;
+    const asked: string[] = [];
+    const { dressing, objects, ground } = rig({
+      host: {
+        shadowOf: (frame) => {
+          asked.push(frame);
+          return { texture, anchorX: 0.1, anchorY: 0.2 };
+        },
+      },
+    });
+    dressing.update(viewAround(20, 20, 14));
+    const shadows = ground.children.find((c) => c.label === 'dressing-shadows') as Container;
+    expect(objects.children.length).toBeGreaterThan(5);
+    // one shadow per standing piece, hedges and fences included, at its anchor
+    expect(shadows.children.length).toBe(objects.children.length);
+    expect(asked.some((f) => /fence_/.test(f))).toBe(true);
+    for (const s of shadows.children) {
+      expect(s.eventMode).toBe('none');
+      expect((s as unknown as { anchor: { x: number; y: number } }).anchor.x).toBeCloseTo(0.1);
+    }
+    // the shadows sit in the ground group, below every building's cast shadow and the objects
+    expect(ground.children.indexOf(shadows)).toBeGreaterThan(0);
+  });
+
+  it('tells the renderer where a path crosses a rail, once the rail is there', () => {
+    const house = (x: number, y: number, side: Dir): DressingSite => ({
+      key: `house@${x},${y}`,
+      kind: 'house',
+      x,
+      y,
+      w: 1,
+      h: 1,
+      street: { reach: { x, y: y + (side === Dir.S ? 1 : -1) }, side },
+      platform: null,
+    });
+    const crossings: ReadonlyMap<number, 'x' | 'y'>[] = [];
+    let rail = false;
+    const { dressing, map } = rig({
+      sites: [house(20, 20, Dir.S), house(20, 25, Dir.N)],
+      env: { revealed: () => true, track: (x, y) => rail && y === 22 },
+      host: { setCrossings: (t) => crossings.push(t) },
+    });
+    const view = viewAround(20, 22, 14);
+    dressing.update(view);
+    expect(crossings.at(-1)?.size ?? 0).toBe(0);
+    // laying the rail changes the paths: they are planned again within a second
+    rail = true;
+    for (let k = 0; k < 40; k++) dressing.update(view);
+    const last = crossings.at(-1)!;
+    expect([...last]).toEqual([[22 * map.w + 20, 'y']]);
+  });
+
+  it('shades what stands in the lee of a place, and nothing else', () => {
+    const house = { kind: 'house', x: 20, y: 20, w: 1, h: 1 };
+    // the light comes from the upper left: the shadow falls to +x, a little to +y
+    expect(shadedBy(house, 20.6, 20.2)).toBe(true);
+    expect(shadedBy(house, 20.7, 20.4)).toBe(true);
+    expect(shadedBy(house, 19.2, 20)).toBe(false);
+    expect(shadedBy(house, 20, 19.2)).toBe(false);
+    expect(shadedBy(house, 22.5, 20)).toBe(false);
+    expect(shadedBy(house, 20.6, 21.6)).toBe(false);
   });
 
   it('is the same on a second run: same sprites in the same places', () => {
