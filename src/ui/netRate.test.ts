@@ -78,11 +78,14 @@ describe('the resource tooltip rates', () => {
     const rows = rateRows(flow({ produced: 40, consumed: 8, built: 100, builtToday: 60 }));
     const lines = rows.map(blockText);
     expect(lines[0]).toMatch(/^Net \/ day: \+8$/);
-    expect(lines.some((l) => l.startsWith('Made / day: 10'))).toBe(true);
-    expect(lines.some((l) => l.startsWith('Used / day: 2'))).toBe(true);
+    expect(lines.some((l) => l.startsWith('Made / day: +10'))).toBe(true);
+    expect(lines.some((l) => l.startsWith('Used / day: \u22122'))).toBe(true);
     expect(lines.some((l) => l === 'Spent on building today: 60')).toBe(true);
     // the net row is green for a gain, red for a drain
     expect(rows[0].kind === 'row' && rows[0].tone).toBe('good');
+    // what comes in is green with a plus, what goes out red with a minus: they add up to the net
+    expect(rows[1].kind === 'row' && rows[1].tone).toBe('good');
+    expect(rows[2].kind === 'row' && rows[2].tone).toBe('bad');
     const drain = rateRows(flow({ consumed: 8 }));
     expect(drain[0].kind === 'row' && drain[0].tone).toBe('bad');
   });
