@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { MUSIC_TRACKS } from './musicPlaylist';
+import { STEAM_TRACKS } from './musicPlaylist';
 import { ClockHold } from '../sim/clockHold';
 
 // The title screen holds the music back (`audio.hold()` at the start of boot, see main.ts), and
@@ -146,7 +146,7 @@ describe('Game.resumeGame and the held music', () => {
       expect(playing()).toEqual([]);
       const { game, setSpeed } = standIn(Game, paused);
       game.resumeGame();
-      expect(playing()).toEqual([MUSIC_TRACKS[0]]);
+      expect(playing()).toEqual([STEAM_TRACKS[0]]);
       // the clock is resumed as it was before the music was wired in
       expect(game.paused).toBe(false);
       expect(setSpeed.mock.calls).toEqual(paused ? [[3]] : []);
@@ -161,9 +161,9 @@ describe('Game.resumeGame and the held music', () => {
     const { game } = standIn(Game, true);
     game.resumeGame();
     game.resumeGame();
-    expect(FakeAudio.made.map((el) => el.src)).toEqual([MUSIC_TRACKS[0]]);
+    expect(FakeAudio.made.map((el) => el.src)).toEqual([STEAM_TRACKS[0]]);
     expect(FakeAudio.made[0].play).toHaveBeenCalledTimes(1);
-    expect(playing()).toEqual([MUSIC_TRACKS[0]]);
+    expect(playing()).toEqual([STEAM_TRACKS[0]]);
   });
 
   it('starts nothing before a gesture, and plays on the first one', async () => {
@@ -173,7 +173,7 @@ describe('Game.resumeGame and the held music', () => {
     standIn(Game, true).game.resumeGame(); // a reload into a game: no gesture on this page yet
     expect(playing()).toEqual([]);
     gesture();
-    expect(playing()).toEqual([MUSIC_TRACKS[0]]);
+    expect(playing()).toEqual([STEAM_TRACKS[0]]);
   });
 
   it("hands the title's Continue at boot to the boot once, which starts the music as its loading ends", async () => {
@@ -193,7 +193,7 @@ describe('Game.resumeGame and the held music', () => {
     // the hand-off is spent: a menu closed later lets the music start as before
     game.resumeGame();
     expect(begin).toHaveBeenCalledTimes(1);
-    expect(playing()).toEqual([MUSIC_TRACKS[0]]);
+    expect(playing()).toEqual([STEAM_TRACKS[0]]);
   });
 
   it('changes nothing for a bus nobody held: the first gesture starts the music, as before', async () => {
@@ -201,6 +201,6 @@ describe('Game.resumeGame and the held music', () => {
     standIn(Game, true).game.resumeGame();
     expect(FakeAudio.made).toHaveLength(0);
     gesture();
-    expect(playing()).toEqual([MUSIC_TRACKS[0]]);
+    expect(playing()).toEqual([STEAM_TRACKS[0]]);
   });
 });

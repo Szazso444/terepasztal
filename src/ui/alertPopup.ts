@@ -42,6 +42,19 @@ export class AlertPopup implements Screen {
     this.screens.open(this);
   }
 
+  /** The message the replaced popup had up and those waiting, said again by `say`. */
+  inherit(from: AlertPopup, say: (text: string) => string | null) {
+    const again = (n: Notice): Notice => ({ ...n, text: say(n.text) ?? n.text });
+    this.queue = from.queue.map(again);
+    this.notice = from.notice ? again(from.notice) : null;
+    if (this.notice) {
+      this.title = STR.alerts.type[this.notice.type];
+      this.root.replaceChildren(
+        el('div', { class: 'alert-popup-text' }, ...withIcons(this.notice.text)),
+      );
+    }
+  }
+
   frameFooter(): FootSpec {
     const n = this.notice;
     const goTo = () => {

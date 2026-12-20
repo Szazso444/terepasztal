@@ -90,7 +90,7 @@ import {
 } from './ui/tooltipContent';
 import { siteWaitsLine } from './ui/upgradeView';
 import { tileTip, type TileSnapshot } from './ui/tileTooltip';
-import { STR } from './strings';
+import { STR, language, setLanguage, retranslate, type Language } from './strings';
 import { content, sourceContent, landmarkDef } from './data/content';
 import { TrackGraph, liftLegacyTrack } from './world/track';
 import { Builder } from './sim/build';
@@ -251,7 +251,14 @@ import { DecorPanel } from './ui/decorPanel';
 import { PeopleRenderer } from './render/peopleRenderer';
 import { SimStep, startStock, eaters, ageSnapshot as ageSnapshotOf } from './sim/step';
 import { Commands } from './sim/commands';
-import { createPlayUi, confirmReplaceSave, type PlayUi, type UiHost } from './ui/panels';
+import {
+  createPlayUi,
+  confirmReplaceSave,
+  type PlayUi,
+  type PlayUiDomains,
+  type UiHost,
+} from './ui/panels';
+import { trackListeners } from './ui/uiCarry';
 import { handlePlayKeys } from './ui/keymap';
 
 /** Loop ticks per real second: one tick runs `clock.speed` steps of SIM_STEP game seconds. */
@@ -1165,20 +1172,6 @@ export class Game implements UiHost {
     setIntentAndReload({ action: 'menu' });
   }
   /**
-   * The page again in the language just stored: a game just stored comes back as Continue brings
-   * it, the level editor on its level, the title as the title.
-   */
-  reloadInLanguage(playing: boolean) {
-    const level = this.editor?.level.id;
-    if (level) setIntentAndReload({ action: 'edit', levelId: level });
-    else if (playing) this.reloadIntoStoredSave();
-    else {
-      // the world under the title is no game: the way out does not store it as one
-      this.keepStoredSave = true;
-      this.reloadToMenu();
-    }
-  }
-  /**
    * The debug panel's Regenerate: a new game on its seed text (a number, other text hashed, empty
    * a random seed) in the running game's production chain. The new game replaces the stored one,
    * so the running game is not written back on its way out, as in `reloadIntoStoredSave`.
@@ -1213,7 +1206,14 @@ export class Game implements UiHost {
     const editor = new Editor(this.map, this.builder, this.world, level);
     this.editor = editor;
     this.build.editor = editor;
-    this.editorPanel = new EditorPanel(editor, {
+    this.editorPanel = this.makeEditorPanel(editor);
+    this.uiRoot.append(this.editorPanel.root);
+    this.toasts.push(STR.editor.hint, 'info');
+  }
+
+  /** The level editor's panel, wired to this game. */
+  private makeEditorPanel(editor: Editor): EditorPanel {
+    return new EditorPanel(editor, {
       save: () => {
         if (editor.save()) this.toasts.push(STR.editor.saved(editor.level.name), 'good');
         else this.toasts.push(STR.editor.saveFailed, 'warn');
@@ -1298,8 +1298,6 @@ export class Game implements UiHost {
         editor.dirty = true;
       },
     });
-    this.uiRoot.append(this.editorPanel.root);
-    this.toasts.push(STR.editor.hint, 'info');
   }
 
   /**
@@ -1740,7 +1738,36 @@ export class Game implements UiHost {
     }
     // every panel, screen and menu, wired to this game; it also sets the build controller's
     // selection and status callbacks
-    this.ui = createPlayUi(this, {
+    this.ui = this.buildUi();
+    this.uiRoot.append(this.situationWindow.chips);
+    // Watched once the toast layer is on the page, so the toast gets its full time. Failed is final
+    // and replayed to a late watcher, so this toasts once, even for a failure during init.
+    this.world.landscape.watchStatus((s) => {
+      if (s.state === 'failed') this.toasts.push(STR.debug.landscapeLost, 'warn');
+    });
+    this.fleet.waitingAt = (id) => this.people.waitingAt(id).length;
+    this.fleet.contractDest = (cargo, origin) => {
+      const c = this.contracts.active.find((k) => k.cargo === cargo && k.originId === origin);
+      return c ? c.destId : null;
+    };
+    this.loop = new GameLoop(
+      SIM_HZ,
+      (dt) => this.update(dt),
+      (a, dt) => this.render(a, dt),
+      (err, phase) => this.frameError(err, phase),
+    );
+    this.loop.start();
+    window.addEventListener('beforeunload', (e) => onLeave(e, () => this.saveOnLeave()));
+    await onProgress?.('renderer', 1);
+  }
+
+  // ---------------------------------------------------------------- the language
+  /**
+   * Every panel, screen and menu, built against this game. Given the UI it replaces (a change of
+   * language), the new one stands in the old one's places and takes over what the player had up.
+   */
+  private buildUi(from?: PlayUi): PlayUi {
+    const domains: PlayUiDomains = {
       clock: this.clock,
       economy: this.economy,
       inventory: this.inventory,
@@ -1765,32 +1792,76 @@ export class Game implements UiHost {
       build: this.build,
       tooltip: this.tooltip,
       uiRoot: this.uiRoot,
-    });
-    this.uiRoot.append(this.situationWindow.chips);
+    };
+    const built = trackListeners(() => createPlayUi(this, domains, from, (t) => this.retell(t)));
+    this.uiListeners = built.release;
     const toolShown = this.build.onToolChanged;
     this.build.onToolChanged = (t) => {
       toolShown?.(t);
       if (t.kind === 'station' || t.kind === 'building') setTimeout(() => this.frameTrackEnd(), 60);
     };
-    // Watched once the toast layer is on the page, so the toast gets its full time. Failed is final
-    // and replayed to a late watcher, so this toasts once, even for a failure during init.
-    this.world.landscape.watchStatus((s) => {
-      if (s.state === 'failed') this.toasts.push(STR.debug.landscapeLost, 'warn');
-    });
-    this.fleet.waitingAt = (id) => this.people.waitingAt(id).length;
-    this.fleet.contractDest = (cargo, origin) => {
-      const c = this.contracts.active.find((k) => k.cargo === cargo && k.originId === origin);
-      return c ? c.destId : null;
-    };
-    this.loop = new GameLoop(
-      SIM_HZ,
-      (dt) => this.update(dt),
-      (a, dt) => this.render(a, dt),
-      (err, phase) => this.frameError(err, phase),
+    return built.value;
+  }
+  /** takes off the window and document listeners the UI in place put on */
+  private uiListeners: (() => void) | null = null;
+  /** A text that was said in the other language, said in this one; the empty text stays empty. */
+  private retell(text: string): string | null {
+    return text === '' ? '' : retranslate(text);
+  }
+
+  /**
+   * Put the game in another language, in place: the setting is stored (the next page load starts
+   * in it), the strings and the content's names change, and every panel, screen and menu is built
+   * again against the running game, with what was open still open. The simulation, the clock, the
+   * camera and the build tool are not touched. When the browser will not store the setting the
+   * language still changes for this page, and the player is told once.
+   */
+  switchLanguage(to: Language) {
+    if (to === language()) return;
+    this.settings.language = to;
+    this.saveSettings();
+    const stored = readSettings().language === to;
+    this.applyLanguage(to);
+    if (!stored) this.toasts.push(STR.settings.languageHeld, 'warn');
+  }
+  /** The in-place change itself (`switchLanguage` without the storing). */
+  applyLanguage(to: Language) {
+    if (!setLanguage(to)) return;
+    document.title = STR.title;
+    // what stood said in the other language: said again, or gone
+    this.toasts.relabel(
+      (m) => this.retell(m),
+      (label) => this.retell(label) ?? label,
     );
-    this.loop.start();
-    window.addEventListener('beforeunload', (e) => onLeave(e, () => this.saveOnLeave()));
-    await onProgress?.('renderer', 1);
+    this.notices.relabel((t) => this.retell(t));
+    this.tooltip.stack.closeAll();
+    const old = this.ui;
+    this.uiListeners?.();
+    this.ui = this.buildUi(old);
+    old.dispose();
+    this.situationWindow.relabel();
+    this.syncUi();
+    if (this.editor && this.editorPanel) {
+      const panel = this.makeEditorPanel(this.editor);
+      this.editorPanel.root.replaceWith(panel.root);
+      this.editorPanel = panel;
+    }
+  }
+  /** What the game keeps in the panels besides what they are built from, put in the new ones. */
+  private syncUi() {
+    this.hud.setToggles(this.settings.weather, this.settings.dayNight);
+    if (this.mode === 'editor') {
+      this.hud.setEditor(true);
+      this.toolbar.setEditor(true);
+    }
+    this.minimap.rebuildBase();
+    this.overview.rebuildRegions();
+    this.resourceBar.snapMoney();
+    this.overviewBanner.classList.toggle('show', this.viewTarget === 1);
+    this.toolbar.root.style.display = this.viewTarget === 1 ? 'none' : '';
+    this.townPanel.show(this.viewTarget === 1);
+    this.updateOverviewBanner();
+    this.ui.hud.setHistory(this.commands.history);
   }
 
   // ---------------------------------------------------------------- settings / save

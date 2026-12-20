@@ -47,13 +47,12 @@ export const PAY_PER_AGE = 0.15;
 const contractData = content.contracts;
 const TEMPLATES: ContractTemplate[] = contractData.templates;
 const RARITIES: ContractRarityDef[] = contractData.rarities;
-const TITLES = new Map(TEMPLATES.map((t) => [dataName(t), t.name]));
 /**
  * A contract's name as the player reads it. A contract keeps the name the data gives its template,
  * in English whatever the language on screen; the save holds that one.
  */
 export function contractTitle(name: string): string {
-  return TITLES.get(name) ?? name;
+  return TEMPLATES.find((t) => dataName(t) === name)?.name ?? name;
 }
 
 /** Numbers behind a rarity (Common when the data lacks it). */

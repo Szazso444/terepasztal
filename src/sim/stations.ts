@@ -1,6 +1,6 @@
 import { content, dataName, type StationDef, type Cost } from '../data/content';
 import { DIR_DX, DIR_DY, DIRS, type Dir } from '../engine/iso';
-import { LANGUAGE } from '../strings';
+import { language } from '../strings';
 import type { LevelStation } from '../world/level';
 import { Terrain, inBounds, terrainAt, type GameMap } from '../world/tiles';
 import { rules, daySeconds, weekSeconds, type Rules } from './rules';
@@ -375,7 +375,7 @@ export class Station {
   townName: string | null = null;
   /** The name the player reads. Setting it gives the station that name for good. */
   get name() {
-    if (LANGUAGE === 'en') return this.storedName;
+    if (language() === 'en') return this.storedName;
     return localStationName(this.storedName, this.def, this.townName);
   }
   set name(name: string) {
