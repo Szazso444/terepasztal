@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-20 14:05 UTC (cloud run).
+Last updated: 2026-12-20 16:00 UTC (local run).
 
 ## Lock
 
-local run, started 2026-12-20 15:25 UTC
+none
 
 ## Links
 
@@ -63,6 +63,8 @@ local run, started 2026-12-20 15:25 UTC
 
 ## In progress
 
+- **Local run 12-20 (15:25 to 16:00 UTC):** no new comment on #707; develop green (`4bb01b5c`). Render-checked develop against develop + #905 + #906 on frame-exact pictures (`s/r32-same.mjs`: r24-same plus four grassland spots at zoomIndex 1-5 and eight overview pictures with two situation markers, a hovered station, a hovered train): the overview is 0 px different in all eight; the tufts are pixel-identical (the only differing pixels are the pause button's glow at x 1447-1488, y 0-29, which differs between two develop runs too). JS heap after forced GC with all 400 chunks painted (`s/r32-heap.mjs`): develop 454-468 MB, with #906 112-157 MB; PSS and the 144/784 sizes not measured. **Merged #905 and #906** (develop `6b2e9148`; its CI was still running at the end: check it first). Not in the overview scene: towns. **Playtest chain:** the tip (#928) merges cleanly with develop `6b2e9148`; built and driven (`s/r33-play.mjs`, `s/r33-hu.mjs`, pictures `out/r33`): a new game starts paused with the six-step guide; MÁV 375 and M62 with hoppers run; EN/HU switches in place (no reload, clock runs on); overview opens; no console error. Not seen: sound, cliffs and oil seeps up close, Next-age screen, difficulty modes, the last three engine models, farm animals, the stuck train. Comment on #928. Not merged (his chain, and its AGENTS.md line needs his `gate:approved`). Summary published with the question. **Not done:** the #559 dirty-GraphicsContext count.
+- **Notes from 12-20 local:** the chain's `main.ts` has `if (debugAccess()) window.game = game;`, so `bld.sh`'s sed finds nothing and `__rules` is missing: once the chain is on develop, change the sed in `bld.sh` to match that line. The picture tag in `r24-same`/`r32-same` is the dist folder name (`grass0z1-dist-dev.png`); `cmp2.cjs out/r32 dev out/r32 c` compares `dist-dev` with `dist-c`. PowerShell 5.1 `Set-Content -Encoding UTF8` writes a BOM into `state.md`: edit it from Bash or node. `gh --jq` with spaces breaks under PowerShell quoting: run `gh` from Bash. Escape in a fresh game opens the Menu and it stays open in later shots.
 - **The author's playtest chain #916 -> #928 (13 links, opened 12-20 03:47 UTC from his session, 365 files, +21.7k/-3.8k):** sound, guided first hour, controls, art rounds 1-8, rewards, difficulty modes, language switch, steam-age music, rendered engine models. Only #916 targets develop. CI: `check` green on every link except **#921** (`src/render/fx.test.ts` smoke test, null puff), fixed by #922's `fx.ts`; #928 (the tip) green. Cloud run 12-20 added `scope:cross` to #916 (its body asked Core for it); `scope` on #916 is now green. Not merged: it is the author's chain (waits on his word, as #878's did), it changes what is on screen (render check, local run), and it edits **AGENTS.md** (music paragraph, also conflicts with #877), which needs his `gate:approved` on the link that carries it. Settings gain `goalLine` and a `money` sound group (no save version bump; settings only). QA has not reviewed any link.
 - **Cloud run 12-20 midday (13:30 UTC):** no new comment on #707; develop green (`f5aa4d6e`, #915's merge: CI success). **Merged #930, #933, #934** (14:00 UTC, develop `4bb01b5c`; issues #929, #931, #932 closed by hand). Develop CI on that merge not yet seen: check it first. #930 (#929, CORE.md A41: `pack-atlas.mjs` copies `resolution` from atlas.json and refuses, writing nothing, when the target JSON holds frames or a resolution the pack does not supply; `--replace` forces; README line, `scope:cross`; the two new tests fail on develop's packer; note: `export_game.py` packing `structures` now fails loudly instead of wiping the 92 illustrated frames). Two Sonnet Art agents: **#933** (#931, A07/A47: `docs/mcp-setup.md` section 6 matches `atlas.ts`) and **#934** (#932, A45: building-kit count test derived from src/data; breaks shown). None needs a render or a page.
 - **Cloud run 12-19 evening (21:30 UTC):** no new comment on #707; develop green (`63c71a1f`). Nothing open was mergeable from the cloud (#905, #906 wait on a render; #877 on `gate:approved`). Two Sonnet agents. **Merged #914** (#912, Core: CORE.md's 2026-10-09 audit table gets a "Status (2026-12-19)" column checked against develop: 46 done, 10 still true, 9 partly; spot-checked A17 done, A41 still true; still true and high: A15 no rule against two ready tasks writing one file, A41 `pack-atlas.mjs` drops `resolution` on a re-pack, A42 `illustrated-sprites.mjs` reads the frame inventory). **#915** (#913, World, `scope:cross`): `findPath` with reused typed arrays and a parallel-array heap, same sift order; 8.8 -> 5.1 ms a call (200x200 lattice, measured here); golden `pathfinding.golden.test.ts` passes on develop's own code too. The agent's first version read `piece.links` and broke two `linePriority.test.ts` tests (stand-in graph); fixed here (`track.exits` again, stand-in gets `h`); gate here: typecheck, lint, format, src/world+src/sim 3864. **Merged #915** 22:33 UTC after `check` and `scope` went green; #913 closes with it. Develop CI on that merge not yet seen: check it first.
@@ -226,10 +228,10 @@ requests).
 
 - (done 12-18, merged) ~~#900~~ render-check a Transrapid set leaving a Maglev Depot with guideway on one side (rear cars absent until on the beam, then appear car by car), a shed depot unchanged, a long set through a tight curve and over a bridge/tunnel with no flicker. Publish `pages/899.html` and put its link in #900's first line. Merge when good.
 - (done 12-18, merged) ~~#901~~ render before and after on the same frames (`s/r23-same.mjs`); pictures must be identical (walkers past buildings and trees, train parts at depth ties). Then `s/r22-alloc.mjs` and `s/r22-slow2.mjs` with 64 trains at 480x480. Merge when identical.
-- **#905** (overview map redraws a shape only when its inputs change): render the overview on develop and on #905 (track, stations, a hovered train and its path, towns founded and not, markers); pictures must be identical. Merge when identical (`check`, `scope` green).
+- (done 12-20, merged) ~~#905~~ (overview map redraws a shape only when its inputs change): render the overview on develop and on #905 (track, stations, a hovered train and its path, towns founded and not, markers); pictures must be identical. Merge when identical (`check`, `scope` green).
 - **#559:** in the field view with 64 trains, count which GraphicsContexts get dirty each frame (wrap `GraphicsContext.prototype.onUpdate` or `clear`, record a stack/label per owner over ~60 frames); post the owners on #559 so a cloud run can fix them. Also check whether the 12-18 allocation trace had the overview open.
-- **#906** (grass tufts as meshes, #429): render the same frames on develop and #906 at zoom 1 and 2 over grassland; tufts must look the same (a few pixels of edge difference from mesh vs stroke rasterising is acceptable, say how many). Measure JS heap and PSS at 144 and 784 chunks with #373's method, before and after; post on #906. Merge when the look holds and `check`, `scope` are green.
-- **Playtest chain #916-#928** (the author's): render-check the tip (#928 merged with develop): sound by ear if possible, first-hour guide, art rounds, cliffs and oil seeps, rendered engines and wagons, the language switch. Report in the summary and ask him whether it may merge.
+- (done 12-20, merged; PSS and the 144/784 sizes not measured) ~~#906~~ (grass tufts as meshes, #429): render the same frames on develop and #906 at zoom 1 and 2 over grassland; tufts must look the same (a few pixels of edge difference from mesh vs stroke rasterising is acceptable, say how many). Measure JS heap and PSS at 144 and 784 chunks with #373's method, before and after; post on #906. Merge when the look holds and `check`, `scope` are green.
+- (done 12-20 in part, see In progress; left: sound by ear, cliffs and oil seeps, the last three engine models, Next-age screen) **Playtest chain #916-#928** (the author's): render-check the tip (#928 merged with develop): sound by ear if possible, first-hour guide, art rounds, cliffs and oil seeps, rendered engines and wagons, the language switch. Report in the summary and ask him whether it may merge.
 - Otherwise no page and no render check waits.
 - (done 12-18: 4 slow ticks in three minutes on develop, max 19.7 ms.)
 - **#559 garbage:** after a cloud fix lands (see Ideas), re-measure with `s/r22-alloc.mjs` and `s/r22-slow2.mjs` on dist with `__perf` (copy `tools/perf/page/*.mjs` into the dist's `__perf/`).
@@ -238,7 +240,8 @@ requests).
 
 ## Waits on the author
 
-- **Playtest chain #916-#928** (his, 12-20): waits on his word to merge, a render check by the local run, and his `gate:approved` for the AGENTS.md line in it.
+- **Playtest chain #916-#928** (his, 12-20): waits on his word to merge ("mehet a lánc" in #707, asked in the 12-20 summary) and his `gate:approved` for the AGENTS.md line in it. Render-checked in part 12-20. If it merges, #877 (same paragraph) can be closed.
+- **12-20:** the local run fired at 15:24 UTC instead of 05:30 (no clash: the cloud run had ended 14:05). Proposed again in the summary: a local run ignores a cloud lock.
 - **#877** (AGENTS.md music paragraph, a gate file): needs his `gate:approved`.
 - **Resolved 12-12 22:00:** Actions had stopped (billing) because the repository was private (2000 free minutes a
   month). The author made it public again; CI runs. He asked for a security review first: the whole history (all
@@ -262,7 +265,7 @@ requests).
 
 ## Direction questions
 
-- (12-19 cloud) #429: the three paint workers each hold their own ~16 MB copy of the surface sheet. Sharing one copy needs a `SharedArrayBuffer`, which browsers give only to a cross-origin-isolated page (COOP/COEP headers on the dev server, the build preview and the website that will host the game; it also limits loading anything from other origins). Chosen: not now; the tufts mesh (#906) is the bigger saving. Alternative: two workers instead of three (about 16 MB less, slower first paint).
+- (12-19 cloud, asked in the 12-20 summary) #429: the three paint workers each hold their own ~16 MB copy of the surface sheet. Sharing one copy needs a `SharedArrayBuffer`, which browsers give only to a cross-origin-isolated page (COOP/COEP headers on the dev server, the build preview and the website that will host the game; it also limits loading anything from other origins). Chosen: not now; the tufts mesh (#906) is the bigger saving. Alternative: two workers instead of three (about 16 MB less, slower first paint).
 - (12-16 cloud) #900: a car behind an open depot appears whole as it reaches the line, or fades in as from a tunnel? Chosen: whole.
 - (12-14 cloud) #884: a hand cursor over an overview marker too? Chosen: no (the field badge has one).
 - (12-13 cloud) #874: a badge click opens the Situations window; should it also scroll to that situation? Chosen: no, it only opens (the window has no focus by uid).
@@ -300,6 +303,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- (Everything up to the 12-20 local run was in the 12-20 summary: #905, #906, the chain's render, #908, #909, #911, #914, #915, #930, #933, #934.)
 - 2026-12-19 evening cloud: CORE.md's old audit list now says which of its 65 findings still hold (#914: 46 fixed, 10 still true, 9 partly). Route finding about 1.7 times as fast with the same routes (#915). Nothing on screen.
 - 2026-12-19 cloud: the last two rules in the test table without a test now have one: train sprites facing the right way (#908) and money and cargo never appearing or vanishing (#911); no bug found. CORE.md (the project's own record) brought up to date for the first time since October (#909). Nothing on screen.
 - 2026-12-18 evening cloud: #906 (grass tufts drawn as one compact mesh per chunk, much less memory; should look the same) waits on a render.
