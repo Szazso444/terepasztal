@@ -6,12 +6,12 @@ import { buildingDef, buildingFrame, buildingSpan, type Building } from '../sim/
 import { decorOffset } from '../sim/build';
 import { depotTrackTiles, stationSpan } from '../sim/stations';
 import type { SupplyKind } from '../sim/catenary';
-import type { Builder } from '../sim/build';
+import type { Builder, LinePiece } from '../sim/build';
 import { bridgeSpan } from '../sim/bridges';
 import { Terrain, terrainAt } from '../world/tiles';
 import { levelAt } from '../world/elevation';
 import { climbAxes } from '../world/railProfile';
-import type { TrackClass } from '../world/track';
+import type { TrackClass, TrackItem } from '../world/track';
 import type { TexturedBridge } from '../render/worldRenderer';
 
 /** Whether the atlas has a frame: the registry, or a set of names in a test. */
@@ -179,6 +179,69 @@ export function supplyFrame(kind: SupplyKind, links: readonly (readonly number[]
   const ns = links.some((l) => l.includes(0) && l.includes(2));
   const ew = links.some((l) => l.includes(1) && l.includes(3));
   return `structures/supply_${kind}_${ns && !ew ? 'ns' : ew && !ns ? 'ew' : 'x'}`;
+}
+
+/**
+ * A dragged bridge as a line: each tile's platform before the rail on it. The rail takes the line
+ * of the track it meets at either end, else Branch. The Bridge tool places exactly this, and its
+ * ghost is described from it (`bridgeGhostTiles`), so the two cannot disagree on the rail.
+ */
+export function bridgeLinePieces(
+  builder: Builder,
+  line: readonly { x: number; y: number; rot: number }[],
+  defId: string,
+): LinePiece[] {
+  const [a, b] = [line[0], line[line.length - 1]],
+    step = line[0].rot === 1 ? { x: 1, y: 0 } : { x: 0, y: 1 },
+    way = Math.sign(b.x - a.x + b.y - a.y),
+    before = builder.track.get(a.x - step.x * way, a.y - step.y * way),
+    after = builder.track.get(b.x + step.x * way, b.y + step.y * way),
+    item: TrackItem = { kind: 'straight', cls: before?.cls ?? after?.cls ?? 'branch' };
+  return line.flatMap((l): LinePiece[] => [
+    { kind: 'platform', x: l.x, y: l.y, defId },
+    { kind: 'track', x: l.x, y: l.y, item, rot: l.rot },
+  ]);
+}
+
+/**
+ * The rail the Bridge tool lays on each tile of a drag, as the ghost draws it: the class and
+ * rotation of the track pieces `bridgeLinePieces` hands the release (so it is that rail, not a
+ * second guess). Null for a click, which lays no rail.
+ */
+export function bridgeGhostRails(
+  builder: Builder,
+  tiles: readonly { x: number; y: number; rot: number }[],
+  defId: string,
+  laying: boolean,
+): ({ cls: TrackClass; rot: number } | null)[] {
+  if (!laying) return tiles.map(() => null);
+  return bridgeLinePieces(builder, tiles, defId)
+    .filter((p): p is Extract<LinePiece, { kind: 'track' }> => p.kind === 'track')
+    .map((p) => ({ cls: p.item.cls, rot: p.rot }));
+}
+
+/**
+ * The bridge the Bridge tool's ghost stands for, one `TexturedBridge` per tile of `tiles`, as
+ * `texturedBridge` will describe each placed platform once the tool lays it. `laying` is a drag
+ * (`bridgeLinePieces`: each tile with the straight track the drag lays on it, along its `rot`);
+ * otherwise a click, which stands a bare platform on the tile as it is.
+ */
+export function bridgeGhostTiles(
+  builder: Builder,
+  tiles: readonly { x: number; y: number; rot: number }[],
+  defId: string,
+  laying: boolean,
+): TexturedBridge[] {
+  const rails = bridgeGhostRails(builder, tiles, defId, laying);
+  return tiles.map((l, i) =>
+    texturedBridge(
+      builder,
+      { id: defId, x: l.x, y: l.y, level: 1, deck: undefined },
+      rails[i]
+        ? { links: rails[i]!.rot === 1 ? [[1, 3]] : [[0, 2]], cls: rails[i]!.cls }
+        : undefined,
+    ),
+  );
 }
 
 /**

@@ -10,7 +10,6 @@ import {
   setOffAxis,
   settleTrail,
   turnPath,
-  type RunTile,
 } from './dragPath';
 import { planLine } from '../world/trackPlanner';
 import { layRoute, planRoute, type RoutePlan } from './routePlan';
@@ -59,7 +58,9 @@ import {
   decorPicture,
   stationPicture,
   supplyFrame,
-  texturedBridge,
+  bridgeGhostRails,
+  bridgeGhostTiles,
+  bridgeLinePieces,
   type Picture,
 } from './placedPicture';
 import { pieceName } from './trackGroups';
@@ -79,6 +80,8 @@ import { doorReachTiles } from './roadDoors';
 
 const OK_TINT = 0x9be8ff;
 const BAD_TINT = 0xff6a5a;
+/** A bridge keeps its own colours when it can be built: only a trace of the ghost blue. */
+const BRIDGE_OK_TINT = 0xe8f4ff;
 const REPLACE_TINT = 0xffc860;
 /** the track tile a station ghost joins */
 const JOIN_TINT = 0xffc21a;
@@ -601,22 +604,11 @@ export class BuildController {
       this.builder.buildings.size,
     ]);
     if (key === this.bridgeGhostKey) return true;
-    const cls = laying
-        ? (this.bridgeLine(tiles, defId).find((p) => p.kind === 'track') as
-            { item: TrackItem } | undefined)
-        : undefined,
-      drawn = this.world.setBridgeGhost(
-        tiles.map((l) =>
-          texturedBridge(
-            this.builder,
-            { id: defId, x: l.x, y: l.y, level: 1, deck: undefined },
-            laying
-              ? { links: l.rot === 1 ? [[1, 3]] : [[0, 2]], cls: cls?.item.cls ?? 'branch' }
-              : undefined,
-          ),
-        ),
-        (i) => (oks[i] ? OK_TINT : BAD_TINT),
-      );
+    const drawn = this.world.setBridgeGhost(
+      bridgeGhostTiles(this.builder, tiles, defId, laying),
+      (i) => (oks[i] ? BRIDGE_OK_TINT : BAD_TINT),
+      bridgeGhostRails(this.builder, tiles, defId, laying),
+    );
     this.bridgeGhostKey = drawn ? key : '';
     return drawn;
   }
@@ -1548,7 +1540,8 @@ export class BuildController {
     if (line && inp.buttonReleased.has(0)) {
       this.dragStart = null;
       for (const g of this.lineGhosts) g.visible = false;
-      if (line.length > 1) this.act(() => this.builder.placeLine(this.bridgeLine(line, defId)));
+      if (line.length > 1)
+        this.act(() => this.builder.placeLine(bridgeLinePieces(this.builder, line, defId)));
       else if (this.builder.platformAt(t.x, t.y)) {
         // raising spends resources: it takes Shift, so a plain click on a bridge just laid is safe
         if (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'))
@@ -1557,7 +1550,7 @@ export class BuildController {
       return;
     }
     if (line && line.length > 1) {
-      const check = this.builder.checkLine(this.bridgeLine(line, defId)),
+      const check = this.builder.checkLine(bridgeLinePieces(this.builder, line, defId)),
         frame = structureFrame(this.world.atlas, `structures/${defId}`, 0),
         oks = line.map((_, i) => check.steps[2 * i].ok && check.steps[2 * i + 1].ok);
       this.placement = { check, at: t };
@@ -1567,7 +1560,10 @@ export class BuildController {
           line.map((l, i) => ({ ...l, frame, ok: oks[i] })),
           check.ok,
         );
-      else for (const g of this.lineGhosts) g.visible = false;
+      else {
+        for (const g of this.lineGhosts) g.visible = false;
+        this.ghostDiamond.visible = false;
+      }
       this.status(check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''));
       return;
     }
@@ -1578,22 +1574,26 @@ export class BuildController {
         : this.builder.checkBuilding(t.x, t.y, defId),
       cost = costRich(check.cost);
     this.placement = { check, at: t };
-    if (!raising) {
-      // the platform drawn as it will stand on this tile: over its track, its water, its neighbours
-      if (!this.showBridgeGhost([{ ...t, rot: 0 }], defId, [check.ok], false))
-        this.placeGhostAt(
-          this.ensureGhost(structureFrame(this.world.atlas, `structures/${defId}`, 0)),
-          t.x,
-          t.y,
-          check.ok,
-        );
-    } else this.dropBridgeGhost();
-    this.world.setSpriteFrame(
-      this.ghostDiamond,
-      check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad',
-    );
-    this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
-    this.ghostDiamond.tint = 0xffffff;
+    // the platform drawn as it will stand on this tile: over its track, its water, its neighbours.
+    // The model is its own footprint, so no diamond is laid over it.
+    const meshed = !raising && this.showBridgeGhost([{ ...t, rot: 0 }], defId, [check.ok], false);
+    if (raising) this.dropBridgeGhost();
+    else if (!meshed)
+      this.placeGhostAt(
+        this.ensureGhost(structureFrame(this.world.atlas, `structures/${defId}`, 0)),
+        t.x,
+        t.y,
+        check.ok,
+      );
+    if (meshed) this.ghostDiamond.visible = false;
+    else {
+      this.world.setSpriteFrame(
+        this.ghostDiamond,
+        check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad',
+      );
+      this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
+      this.ghostDiamond.tint = 0xffffff;
+    }
     const lowers = !!raising && this.builder.checkLower(t.x, t.y).ok;
     this.status(
       [
@@ -1622,23 +1622,6 @@ export class BuildController {
     if (check.reason === STR.build.raise.lowest) return false;
     this.act(() => this.builder.lowerSpan(t.x, t.y));
     return true;
-  }
-
-  /**
-   * A dragged bridge as a line: each tile's platform before the rail on it. The rail takes the
-   * line of the track it meets at either end, else Branch.
-   */
-  private bridgeLine(line: readonly RunTile[], defId: string): LinePiece[] {
-    const [a, b] = [line[0], line[line.length - 1]],
-      step = line[0].rot === 1 ? { x: 1, y: 0 } : { x: 0, y: 1 },
-      way = Math.sign(b.x - a.x + b.y - a.y),
-      before = this.builder.track.get(a.x - step.x * way, a.y - step.y * way),
-      after = this.builder.track.get(b.x + step.x * way, b.y + step.y * way),
-      item: TrackItem = { kind: 'straight', cls: before?.cls ?? after?.cls ?? 'branch' };
-    return line.flatMap((l): LinePiece[] => [
-      { kind: 'platform', x: l.x, y: l.y, defId },
-      { kind: 'track', x: l.x, y: l.y, item, rot: l.rot },
-    ]);
   }
 
   /** Whether R turns the tool in hand. */
