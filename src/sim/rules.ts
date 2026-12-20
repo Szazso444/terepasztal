@@ -273,7 +273,7 @@ export const DEFAULT_RULES: Rules = {
  *
  * | | Easy | Normal | Hard |
  * | start money | x1.5 | | x0.625 (9,500: the nearest round number) |
- * | contract payout, fine | x1.2, none | | x1, x2 |
+ * | contract payout, fine | x1.5, none | | x0.75, x2 |
  * | contract deadlines | x1.5 | | x0.8 |
  * | events: rate, harm, fine | x0.5, none, none | x1, x1, none | x1.5, x1.5, a fine |
  * | track wear, repair price | x0.5, 0.2 | x1, 0.4 | x1.5, 0.6 |
@@ -284,7 +284,7 @@ export const DEFAULT_RULES: Rules = {
 export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
   easy: {
     startMoney: 22500,
-    payoutMul: 1.2,
+    payoutMul: 1.5,
     failPenaltyMul: 0,
     deadlineMul: 1.5,
     eventRateMul: 0.5,
@@ -298,6 +298,7 @@ export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
   normal: {},
   hard: {
     startMoney: 9500,
+    payoutMul: 0.75,
     failPenaltyMul: 2,
     deadlineMul: 0.8,
     eventRateMul: 1.5,
