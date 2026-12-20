@@ -1297,6 +1297,7 @@ export class Train {
         // delivered a load: another round until the book closes the contract
         this.jobPhase = 'origin';
         this.routeIndex = 0;
+        this.lastMessage = ENGLISH.trainNote.onContract(this.job.name);
         return 'go';
       }
       return 'go';
