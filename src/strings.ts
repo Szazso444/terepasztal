@@ -25,11 +25,15 @@ function storedLanguage(): Language {
   }
 }
 /**
- * The language of this page load. The strings are chosen once, here, before any module reads them,
- * so changing the language reloads the page (`Game.switchLanguage`). Nothing in the world or the
- * save depends on it: what the simulation keeps is in English, in `ENGLISH` and the data's names.
+ * The language on screen, now: read it where it matters, never keep it (`language()`). It is the
+ * stored one as the page loads and changes in place when the player picks another
+ * (`setLanguage`), with no reload. Nothing in the world or the save depends on it: what the
+ * simulation keeps is in English, in `ENGLISH` and the data's names.
  */
-export const LANGUAGE: Language = storedLanguage();
+let current: Language = storedLanguage();
+export function language(): Language {
+  return current;
+}
 
 /**
  * Age names by index (0 steam, 1 diesel, 2 electric, 3 nuclear, 4 magnetic, 5 hyper); ids match
@@ -2247,9 +2251,11 @@ const EN = {
       'The Steam Age plays four steam tracks and the later ages four others, in shuffled rounds. A row switched off keeps its level.',
     gameplay: 'Gameplay',
     language: 'Language',
-    languageNote: 'Changing the language reloads the page; a game in play is saved first.',
+    languageNote:
+      'The change shows at once, with the game running; the choice is kept for the next visit.',
     /** the game or the setting could not be stored, so nothing changed */
-    languageHeld: 'The language stays as it is: the game or the setting could not be saved.',
+    languageHeld:
+      'The language changed for this visit only: the browser would not store the setting.',
     edgeScroll: 'Edge scrolling',
     autosave: 'Autosave (every minute)',
     dayNight: 'Day / night cycle',
@@ -3802,5 +3808,151 @@ type Widen<T> = T extends string
 /** The shape of a translation: every key of the English table, each function with its arguments. */
 export type Strings = Widen<typeof EN>;
 
-/** All user-facing strings, in the language of this page load. */
-export const STR: typeof EN = LANGUAGE === 'hu' ? (HU as unknown as typeof EN) : EN;
+/** A copy of the table, objects and arrays copied, text and functions shared. */
+function copyTable<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(copyTable) as T;
+  if (v && typeof v === 'object')
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyTable(x)])) as T;
+  return v;
+}
+/**
+ * Lay `from` over `into` without replacing an object or an array of `into`: the sections stay the
+ * same objects, so a module that kept `const T = STR.landmarks.toasts` reads the new language too.
+ */
+function overlay(into: Record<string, unknown>, from: Record<string, unknown>) {
+  for (const [k, v] of Object.entries(from)) {
+    const was = into[k];
+    if (Array.isArray(v) && Array.isArray(was)) {
+      was.length = 0;
+      was.push(...copyTable(v));
+    } else if (
+      v &&
+      typeof v === 'object' &&
+      !Array.isArray(v) &&
+      was &&
+      typeof was === 'object' &&
+      !Array.isArray(was)
+    )
+      overlay(was as Record<string, unknown>, v as Record<string, unknown>);
+    else into[k] = copyTable(v);
+  }
+}
+
+/**
+ * All user-facing strings, in the language on screen. One object for the life of the page: a
+ * change of language (`setLanguage`) writes the other table into its sections, so a section kept
+ * by reference follows. A text or a function read from it and kept does not: read them where
+ * they are shown (`strings.test.ts` fails a module that keeps one at load).
+ */
+export const STR: typeof EN = copyTable(EN);
+
+/** What a function of the table was called with, kept under the text it gave. */
+interface Said {
+  path: string[];
+  args: unknown[];
+}
+/** The latest texts the table's functions gave, newest last: how a text on screen is said again. */
+const said = new Map<string, Said>();
+const SAID_CAP = 800;
+/** Each function of the table, remembering what it says (`retranslate`). */
+function remember(table: Record<string, unknown>, path: string[] = []) {
+  for (const [k, v] of Object.entries(table)) {
+    if (typeof v === 'function') {
+      const fn = v as (...a: unknown[]) => unknown;
+      const at = [...path, k];
+      table[k] = (...args: unknown[]) => {
+        const out = fn(...args);
+        if (typeof out === 'string' && out) {
+          said.delete(out);
+          said.set(out, { path: at, args });
+          if (said.size > SAID_CAP) said.delete(said.keys().next().value as string);
+        }
+        return out;
+      };
+    } else if (v && typeof v === 'object' && !Array.isArray(v))
+      remember(v as Record<string, unknown>, [...path, k]);
+  }
+}
+remember(STR as unknown as Record<string, unknown>);
+
+/** Every plain text of the table by its place, for the text it has in the table now. */
+function leaves(table: unknown, path: string[] = [], out = new Map<string, string[]>()) {
+  if (typeof table === 'string') {
+    if (!out.has(table)) out.set(table, path);
+  } else if (table && typeof table === 'object' && !Array.isArray(table))
+    for (const [k, v] of Object.entries(table)) leaves(v, [...path, k], out);
+  return out;
+}
+/** The text at `path` in the table now: a plain text, or the function there. */
+function at(path: string[]): unknown {
+  let v: unknown = STR;
+  for (const k of path) v = (v as Record<string, unknown> | undefined)?.[k];
+  return v;
+}
+/** What the language left behind, to say a text in the new one (`retranslate`). */
+let behind: { leaves: Map<string, string[]>; words: Map<string, string> } | null = null;
+const wordSources: (() => { name: string }[])[] = [];
+const wordRows = () => wordSources.flatMap((source) => source());
+/** The entries that have a name in the language on screen (the content's): their names follow. */
+export function wordsFrom(source: () => { name: string }[]) {
+  wordSources.push(source);
+}
+
+/**
+ * The same text in the language on screen now, for one said before the language changed: a text
+ * of the table, the answer of one of its functions (said again with the arguments it had, each of
+ * them said again where it was a text of the table or a name of the content), or a name of the
+ * content. Null for one that cannot be told apart from what a player wrote.
+ */
+export function retranslate(text: string): string | null {
+  if (!behind) return text;
+  const again = (t: string, depth: number): string | null => {
+    const call = said.get(t);
+    if (call && depth < 6) {
+      const fn = at(call.path);
+      if (typeof fn !== 'function') return null;
+      const args = call.args.map((a) => (typeof a === 'string' ? (again(a, depth + 1) ?? a) : a));
+      return fn(...args) as string;
+    }
+    const place = behind!.leaves.get(t);
+    if (place) {
+      const now = at(place);
+      if (typeof now === 'string') return now;
+    }
+    return behind!.words.get(t) ?? null;
+  };
+  return again(text, 0);
+}
+
+const localizers: (() => void)[] = [];
+/**
+ * Something that put the language on a table of its own when the page loaded (the content's
+ * names, the tuning's labels) says here how to put it on again; `setLanguage` calls it after the
+ * strings are written.
+ */
+export function onLanguage(redo: () => void) {
+  localizers.push(redo);
+}
+
+/** Write the table of `to` into `STR` and let the localizers follow; false when it already was. */
+export function setLanguage(to: Language): boolean {
+  if (to === current) return false;
+  const before = { leaves: leaves(STR), names: wordRows().map((r) => r.name) };
+  current = to;
+  overlay(STR as unknown as Record<string, unknown>, (to === 'hu' ? HU : EN) as never);
+  remember(STR as unknown as Record<string, unknown>);
+  for (const redo of localizers) redo();
+  const rows = wordRows();
+  behind = {
+    leaves: before.leaves,
+    words: new Map(
+      before.names.flatMap((n, i) => (rows[i] && rows[i].name !== n ? [[n, rows[i].name]] : [])),
+    ),
+  };
+  if (typeof document !== 'undefined') document.documentElement.lang = to;
+  return true;
+}
+if (current === 'hu') {
+  current = 'en';
+  setLanguage('hu');
+}

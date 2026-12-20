@@ -547,6 +547,7 @@ describe('where the pane stands', () => {
 
   it('is a child of the UI root, where the input sees the pointer over it', () => {
     const panels = readFileSync(new URL('./panels.ts', import.meta.url), 'utf8');
-    expect(panels).toMatch(/d\.uiRoot\.append\([^;]*hud\.menuBar\.pane,/);
+    expect(panels).toMatch(/const roots[^;]*hud\.menuBar\.pane,/);
+    expect(panels).toMatch(/d\.uiRoot\.append\(\.\.\.roots\)/);
   });
 });

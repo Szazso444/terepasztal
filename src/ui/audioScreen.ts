@@ -18,7 +18,7 @@ interface VolumeRow {
 }
 
 /** The rows top to bottom; each stands in as far as it has rows over it (`rowsOver`). */
-const ROWS: VolumeRow[] = [
+const rows = (): VolumeRow[] => [
   { key: 'master', label: STR.settings.master },
   { key: 'music', label: STR.settings.music },
   { key: 'sfx', label: STR.settings.sfx },
@@ -45,7 +45,7 @@ export class AudioScreen implements Screen {
 
   onOpen() {
     this.root.replaceChildren(
-      well(null, ...ROWS.map((r) => this.row(r)), note(STR.settings.audioNote)),
+      well(null, ...rows().map((r) => this.row(r)), note(STR.settings.audioNote)),
     );
     this.markSilenced();
   }

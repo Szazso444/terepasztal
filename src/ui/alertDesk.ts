@@ -19,8 +19,11 @@ export interface AlertDeskParts {
 
 /** Hands the notices on, at each refresh: the bar shows them, new ones fire their channels. */
 export class AlertDesk {
-  private tracker = new AlertTracker();
-  constructor(private readonly d: AlertDeskParts) {}
+  /** what it has raised, so a desk that takes its place does not raise it again */
+  constructor(
+    private readonly d: AlertDeskParts,
+    readonly tracker = new AlertTracker(),
+  ) {}
 
   update(list: readonly Notice[]) {
     const { settings, clock, toasts, bar, popup, live } = this.d;

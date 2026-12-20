@@ -1003,11 +1003,19 @@ export const RULE_META: RuleMeta[] = [
     hint: '0 = no rare landmarks in newly generated land',
   },
 ];
-if (LANGUAGE === 'hu')
-  for (const m of RULE_META) {
+/** The labels as the code has them, in English: what the language is put over, again and again. */
+const RULE_META_ENGLISH = RULE_META.map((m) => ({ ...m }));
+/** Put the language on screen on the tuning's labels, groups and hints. */
+function localizeRules() {
+  RULE_META.forEach((m, i) => {
+    Object.assign(m, RULE_META_ENGLISH[i]);
+    if (language() !== 'hu') return;
     m.group = HU_RULE_GROUPS[m.group] ?? m.group;
     Object.assign(m, HU_RULES[m.key]);
-  }
+  });
+}
+localizeRules();
+onLanguage(localizeRules);
 
 /**
  * The key the stored tuning used to live under. Nothing reads or writes it any more; a page load
@@ -1249,5 +1257,5 @@ export function weekSeconds() {
   return daySeconds() * 7;
 }
 import { HU_RULES, HU_RULE_GROUPS } from '../data/names.hu';
-import { LANGUAGE } from '../strings';
+import { language, onLanguage } from '../strings';
 import { gameMode, type GameMode } from './gameMode';
