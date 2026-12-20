@@ -2181,9 +2181,11 @@ export class WorldRenderer {
       ),
       sites = this.bridgeSitesOf([...tiles, ...beside]),
       joins = bridgeJoins(sites, this.map.w);
+    const drawn: { under: Container; near: Container; depth: number }[] = [];
     for (const [i, site] of sites.slice(0, tiles.length).entries()) {
       const parts = this.bridgeParts(site, joins.get(idx(this.map, site.x, site.y))!, surfaces),
         tint = tintOf(i);
+      drawn.push({ ...parts, depth: site.x + site.y });
       for (const c of [parts.under, parts.near]) {
         c.alpha = alpha;
         const paint = (n: Container) => {
@@ -2194,6 +2196,13 @@ export class WorldRenderer {
       }
       this.bridgeGhostParts.push(parts);
     }
+    // Like every other ghost, over the objects: a tree or a house beside the stretch must not
+    // hide the model that will stand there. Far tiles first; each tile's near parapets last, so
+    // the cursor marks (added earlier in the overlay) stay on top of the lot.
+    drawn.sort((a, b) => a.depth - b.depth);
+    let slot = 0;
+    for (const d of drawn) this.overlay.addChildAt(d.under, slot++);
+    for (const d of drawn) this.overlay.addChildAt(d.near, slot++);
     return true;
   }
   clearBridgeGhost() {

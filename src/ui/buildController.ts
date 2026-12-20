@@ -10,7 +10,6 @@ import {
   setOffAxis,
   settleTrail,
   turnPath,
-  type RunTile,
 } from './dragPath';
 import { planLine } from '../world/trackPlanner';
 import { layRoute, planRoute, type RoutePlan } from './routePlan';
@@ -59,7 +58,8 @@ import {
   decorPicture,
   stationPicture,
   supplyFrame,
-  texturedBridge,
+  bridgeGhostTiles,
+  bridgeLinePieces,
   type Picture,
 } from './placedPicture';
 import { pieceName } from './trackGroups';
@@ -601,22 +601,10 @@ export class BuildController {
       this.builder.buildings.size,
     ]);
     if (key === this.bridgeGhostKey) return true;
-    const cls = laying
-        ? (this.bridgeLine(tiles, defId).find((p) => p.kind === 'track') as
-            { item: TrackItem } | undefined)
-        : undefined,
-      drawn = this.world.setBridgeGhost(
-        tiles.map((l) =>
-          texturedBridge(
-            this.builder,
-            { id: defId, x: l.x, y: l.y, level: 1, deck: undefined },
-            laying
-              ? { links: l.rot === 1 ? [[1, 3]] : [[0, 2]], cls: cls?.item.cls ?? 'branch' }
-              : undefined,
-          ),
-        ),
-        (i) => (oks[i] ? OK_TINT : BAD_TINT),
-      );
+    const drawn = this.world.setBridgeGhost(
+      bridgeGhostTiles(this.builder, tiles, defId, laying),
+      (i) => (oks[i] ? OK_TINT : BAD_TINT),
+    );
     this.bridgeGhostKey = drawn ? key : '';
     return drawn;
   }
@@ -1548,7 +1536,8 @@ export class BuildController {
     if (line && inp.buttonReleased.has(0)) {
       this.dragStart = null;
       for (const g of this.lineGhosts) g.visible = false;
-      if (line.length > 1) this.act(() => this.builder.placeLine(this.bridgeLine(line, defId)));
+      if (line.length > 1)
+        this.act(() => this.builder.placeLine(bridgeLinePieces(this.builder, line, defId)));
       else if (this.builder.platformAt(t.x, t.y)) {
         // raising spends resources: it takes Shift, so a plain click on a bridge just laid is safe
         if (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'))
@@ -1557,7 +1546,7 @@ export class BuildController {
       return;
     }
     if (line && line.length > 1) {
-      const check = this.builder.checkLine(this.bridgeLine(line, defId)),
+      const check = this.builder.checkLine(bridgeLinePieces(this.builder, line, defId)),
         frame = structureFrame(this.world.atlas, `structures/${defId}`, 0),
         oks = line.map((_, i) => check.steps[2 * i].ok && check.steps[2 * i + 1].ok);
       this.placement = { check, at: t };
@@ -1622,23 +1611,6 @@ export class BuildController {
     if (check.reason === STR.build.raise.lowest) return false;
     this.act(() => this.builder.lowerSpan(t.x, t.y));
     return true;
-  }
-
-  /**
-   * A dragged bridge as a line: each tile's platform before the rail on it. The rail takes the
-   * line of the track it meets at either end, else Branch.
-   */
-  private bridgeLine(line: readonly RunTile[], defId: string): LinePiece[] {
-    const [a, b] = [line[0], line[line.length - 1]],
-      step = line[0].rot === 1 ? { x: 1, y: 0 } : { x: 0, y: 1 },
-      way = Math.sign(b.x - a.x + b.y - a.y),
-      before = this.builder.track.get(a.x - step.x * way, a.y - step.y * way),
-      after = this.builder.track.get(b.x + step.x * way, b.y + step.y * way),
-      item: TrackItem = { kind: 'straight', cls: before?.cls ?? after?.cls ?? 'branch' };
-    return line.flatMap((l): LinePiece[] => [
-      { kind: 'platform', x: l.x, y: l.y, defId },
-      { kind: 'track', x: l.x, y: l.y, item, rot: l.rot },
-    ]);
   }
 
   /** Whether R turns the tool in hand. */
