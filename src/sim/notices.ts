@@ -142,6 +142,8 @@ export class Notices {
     power: PowerGrid;
     wear: TrackWear;
     stuck?: { id: number; since: number }[];
+    /** the jams in force (`Fleet.jamGroups`): trains that block each other with no passing loop */
+    jams?: { ids: number[]; names: string[]; x: number; y: number }[];
     /** the contract board and the game time */
     contracts?: { board: Pick<ContractBoard, 'active' | 'offers' | 'remaining'>; now: number };
     /** the funds: under `rules.lowMoneyWarn` they raise a warning */
@@ -223,6 +225,15 @@ export class Notices {
           target,
         });
     }
+    // one notice per jam, made again from the fleet at every refresh, so it stands while the jam does
+    for (const j of src.jams ?? [])
+      out.push({
+        key: `jam:${j.ids.join('-')}`,
+        kind: 'bad',
+        type: 'jam',
+        text: STR.notice.jam(j.names),
+        target: { kind: 'tile', x: j.x, y: j.y },
+      });
     for (const s of src.builder.stations) {
       if (src.builder.isOrphaned(s))
         out.push({

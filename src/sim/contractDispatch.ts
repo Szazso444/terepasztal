@@ -82,12 +82,18 @@ export class ContractDispatcher {
     }
     if (!cands.length) {
       c.trainId = null;
+      // the jam is the reason only when a jammed train would have taken the contract but for it
+      const jammed = this.fleet.trains.some(
+        (t) => this.fleet.inJam(t.id) && !!this.evaluate(t, c, origin, dest, true),
+      );
       this.notices.push(
         {
           key: `contract:${c.id}:train`,
           kind: 'warn',
           type: 'contract',
-          text: STR.notice.contractNoTrain(contractTitle(c.name)),
+          text: (jammed ? STR.notice.contractTrainsJammed : STR.notice.contractNoTrain)(
+            contractTitle(c.name),
+          ),
           target: { kind: 'tile', x: dest.x, y: dest.y },
         },
         60,
@@ -145,8 +151,17 @@ export class ContractDispatcher {
    * run to the origin and as many origin–destination rounds as the wagons need, plus a fuel
    * detour when the tanks do not cover the first leg.
    */
-  private evaluate(t: Train, c: Contract, origin: Station, dest: Station): Candidate | null {
+  private evaluate(
+    t: Train,
+    c: Contract,
+    origin: Station,
+    dest: Station,
+    ignoreJam = false,
+  ): Candidate | null {
     if (t.mode === 'maintenance') return null;
+    // a train held in a jam moves no cargo until the jam is cleared: another train takes the work,
+    // or the "no train" notice says at once that none can
+    if (!ignoreJam && this.fleet.inJam(t.id)) return null;
     const cap = Fleet.capacityFor(t, c.cargo);
     if (cap <= 0) return null;
     const unitWeight = cargoDef(c.cargo).weight;

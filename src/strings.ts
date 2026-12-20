@@ -583,12 +583,14 @@ const EN = {
      * a train held in a jam none of its trains can pull aside from: no siding or loop off the
      * others' way holds one of them and leaves it a way on to its stop (a counted deadlock)
      */
-    jammed: 'Jammed: no siding it can pull into to let the other train by',
+    jammed:
+      'Jammed: the line has no passing loop, so neither train can let the other by. Build one: a track beside the line with a switch at each end',
     /**
      * a working train backed off again for the train it last backed off for, before reaching its
      * stop: the line has no siding or loop free for the two to pass (a counted deadlock)
      */
-    keptBack: 'Kept back: it gives way to the same train each time, with nowhere free to pass it',
+    keptBack:
+      'Kept back: it gives way to the same train each time, with nowhere free to pass it. Build a passing loop',
     /** a train waiting where it pulled aside has no track on to its next stop from there */
     noWayOn: 'Pulled aside, with no track on to its next stop',
     replan: 'Escape route unavailable; waiting for a new plan',
@@ -1135,6 +1137,9 @@ const EN = {
     stuck: (n: string, sec: number) => `${n}: has not moved for ${sec} s`,
     ecoMode: (n: string) => `${n}: low on fuel, crawling to save it`,
     held: (n: string) => `${n}: held by traffic`,
+    /** trains that block each other on a line with no passing loop, and what to build (`Fleet.jamGroups`) */
+    jam: (names: string[]) =>
+      `${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} block each other on a single line. Build a passing loop between them: a track beside the line with a switch at each end. A dead-end siding does not let them pass.`,
     junction: (level: string, x: number, y: number, trains: number, wait: number) =>
       `${level} junction at ${x},${y}: ${trains} trains, ${wait} s lost`,
     junctionLevel: {
@@ -1157,6 +1162,9 @@ const EN = {
     contractOffered: (n: string) => `New contract offered: ${n}`,
     arrived: (train: string, station: string) => `${train} arrived at ${station}`,
     contractNoTrain: (n: string) => `No train can work "${n}": wrong wagons, no rails or no range`,
+    /** no free train for a contract because the trains that could take it are held in a jam */
+    contractTrainsJammed: (n: string) =>
+      `No free train for "${n}": the trains that could take it are jammed on a single line. Build a passing loop so they can pass`,
     famine: 'Crews are out of food',
     trackWearing:
       'Track is wearing out. Repair it by hand, or send a maintenance wagon from the depot.',
