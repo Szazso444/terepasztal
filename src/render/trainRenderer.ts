@@ -123,6 +123,15 @@ export class TrainRenderer {
   selectedId: number | null = null;
   /** vehicles standing inside an engine shed are not drawn */
   hideAt: ((x: number, y: number) => boolean) | null = null;
+  /**
+   * Is there a track piece on tile (x, y)? A vehicle whose centre is on a tile without one stands on
+   * the virtual run a train is laid along behind its gate (`Train.spawnAt`), over bare ground, so
+   * none of it is drawn until it rolls onto track. Bridge and tunnel floors are track pieces, so
+   * they count. Null: every vehicle is drawn.
+   */
+  trackAt: ((x: number, y: number) => boolean) | null = null;
+  /** The vehicle being drawn stands off the track: set per vehicle, read when a part is posed. */
+  private offTrack = false;
   private readonly frameKeys: FrameKeys;
   /** The portals in the layer: a car near one is masked, and one inside is hidden. */
   private readonly portals: TunnelPortals | undefined;
@@ -272,7 +281,8 @@ export class TrainRenderer {
       along = g.sgx * cos + g.sgy * sin;
     pitchOnRail(s, snapTrainPixel(wp.x), snapTrainPixel(wp.y), g.dz, along, cos, sin);
     s.zIndex = depthKey(x, y, layer);
-    s.visible = !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
+    s.visible =
+      !this.offTrack && !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
     this.portals?.dress(s, x, y, half, angle);
     return key;
   }
@@ -313,7 +323,8 @@ export class TrainRenderer {
     const turn = exact && facings === 48 ? residualRotation(angle, f) : 0;
     tiltOnRail(s, snapTrainPixel(wp.x), snapTrainPixel(wp.y), g.dz, along, cos, sin, turn);
     s.zIndex = depthKey(x, y, layer);
-    s.visible = !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
+    s.visible =
+      !this.offTrack && !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
     this.portals?.dress(s, x, y, half, angle);
     return { key, frame: fr, flip: !drawn };
   }
@@ -462,6 +473,7 @@ export class TrainRenderer {
     const cur: VehiclePose | undefined = t.vehiclePoses[i];
     if (!cur) return;
     const prev = t.prevVehiclePoses[i];
+    this.offTrack = !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
     const flip = t.reversed ? Math.PI : 0;
     const engine = engineAt(t, i);
     let bi = 0;
@@ -595,6 +607,7 @@ export class TrainRenderer {
     const cur: VehiclePose | undefined = t.vehiclePoses[i];
     if (!cur) return ends;
     const prev = t.prevVehiclePoses[i];
+    this.offTrack = !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
     const flip = t.reversed ? Math.PI : 0;
     const engine = engineAt(t, i);
     const vdef = vehicleDef(t, i);

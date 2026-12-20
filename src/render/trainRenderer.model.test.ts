@@ -509,4 +509,51 @@ describe('TrainRenderer with a rendered model', () => {
     renderer.update([train], 1);
     expect(layer.children[0]).toBeInstanceOf(SwingSprite);
   });
+  describe('a vehicle standing off the track', () => {
+    // three diesels nose to tail on a rail along +x; the track covers only the tiles from `from` on
+    const setup = (trackFrom: number | null) => {
+      const train = trainOf([DIESEL, DIESEL, DIESEL], 3, 0),
+        { atlas } = modelAtlas(),
+        layer = new Container(),
+        renderer = new TrainRenderer(atlas, layer);
+      if (trackFrom !== null) renderer.trackAt = (x) => x >= trackFrom;
+      renderer.update([train], 1);
+      const bodies = layer.children.filter((c) => c instanceof SwingSprite),
+        cx = train.vehiclePoses.map((p) => Math.round(p.x));
+      return { layer, bodies, cx };
+    };
+
+    it('hides every sprite of a vehicle whose centre tile has no track, and shows the rest', () => {
+      const { cx } = setup(null),
+        cut = cx[1];
+      expect(cx[0]).toBeGreaterThan(cut);
+      expect(cx[2]).toBeLessThan(cut);
+      const { layer, bodies } = setup(cut);
+      expect(bodies).toHaveLength(3);
+      expect(bodies.map((b) => b.visible)).toEqual([true, true, false]);
+      // its trucks are not drawn either; the vehicles on track keep theirs
+      const trucks = layer.children.filter((c) => c.sortableChildren);
+      expect(trucks).toHaveLength(3);
+      expect(trucks.map((u) => u.children.some((t) => t.visible))).toEqual([true, true, false]);
+    });
+
+    it('draws everything where nothing says which tiles have track', () => {
+      const { bodies } = setup(null);
+      expect(bodies.every((b) => b.visible)).toBe(true);
+    });
+
+    it('shows a vehicle again as soon as its centre is on track', () => {
+      const train = trainOf([DIESEL], 1, 0),
+        { atlas } = modelAtlas(),
+        layer = new Container(),
+        renderer = new TrainRenderer(atlas, layer),
+        x = Math.round(train.vehiclePoses[0].x);
+      renderer.trackAt = (tx) => tx > x;
+      renderer.update([train], 1);
+      expect(layer.children[0].visible).toBe(false);
+      renderer.trackAt = (tx) => tx >= x;
+      renderer.update([train], 1);
+      expect(layer.children[0].visible).toBe(true);
+    });
+  });
 });

@@ -119,6 +119,7 @@ import { insideAt, surfaceVersions, type TileRect } from './fx';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
 import { layerPortals, TunnelPortals } from './tunnelPortals';
+import { keepOrderIncrementally } from './incrementalSort';
 import { HyperTubes, tubeDir } from './hyperTube';
 import type { ShedRail } from './shedRails';
 
@@ -585,6 +586,7 @@ export class WorldRenderer {
     // the ground lights stand on the surface, and move only when it does
     surfaceVersions.set(this.lights, () => this.landscape.surfaceVersion);
     this.objects.sortableChildren = true;
+    keepOrderIncrementally(this.objects);
     this.piers.sortableChildren = true;
     this.track.sortableChildren = true;
     this.portals = new TunnelPortals({
