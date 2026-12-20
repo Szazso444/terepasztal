@@ -12,6 +12,7 @@ import { loadTrackMaterials, type TrackMaterials } from './trackMaterials';
 import { generateStructuresAtlas } from './structures';
 import { generateRollingAtlas, generateWagonAtlas } from './rolling';
 import { generateFxAtlas } from './fx';
+import { generateAnimalsAtlas } from './animals';
 import { generateIconsAtlas } from './icons';
 import { generatePeopleAtlas } from './people';
 import { generateLandmarksAtlas } from './landmarks';
@@ -36,6 +37,8 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   { name: 'rolling', generate: generateRollingAtlas },
   { name: 'wagons', generate: generateWagonAtlas },
   { name: 'fx', generate: generateFxAtlas },
+  // the sheep and cows by the farms, painted at two texels per pixel
+  { name: 'animals', generate: generateAnimalsAtlas },
   { name: 'icons', generate: generateIconsAtlas },
   { name: 'people', generate: generatePeopleAtlas },
   // placeholder tunnel frames: the glass rooms, the portal throat and ring, brick and coping

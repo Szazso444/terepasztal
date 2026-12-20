@@ -68,6 +68,7 @@ import {
   stateText,
   stateTone,
   carriedOf,
+  loadable,
   firstLineStops,
   runsEmpty,
   stockGroups,
@@ -496,7 +497,7 @@ export class DepotScreen implements Screen {
     if (
       this.sentOn === 'schedule' &&
       runsEmpty(
-        wagons.map((w) => w.accepts),
+        wagons.map((w) => loadable(w)),
         c.routeMade,
       )
     ) {
@@ -1239,7 +1240,7 @@ export class DepotScreen implements Screen {
     if (kind !== 'wagon') return [];
     const c = this.check();
     if (!c.firstMade.length) return [];
-    const fits = carriedOf(wagonDef(g.defId).accepts, c.firstMade);
+    const fits = carriedOf(loadable(wagonDef(g.defId)), c.firstMade);
     const names = (list: string[]) => list.map((x) => cargoName(x).toLowerCase()).join(', ');
     return fits.length
       ? [el('span', { class: 'dp-fit', text: STR.depot.carries(names(fits), c.firstName) })]

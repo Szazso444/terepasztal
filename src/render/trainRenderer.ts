@@ -20,7 +20,7 @@ import { FrameKeys, type KeysByFacing } from './frameKeys';
 import { pitchOnRail, tiltOnRail, LEVEL_GROUND, type Ground } from './slope';
 import { PhaseCounter, WheelRolls, phaseIndex, phaseKey } from './runningGear';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
-import { advanceSpin, spinPhase } from './wheelSpin';
+import { advanceSpin, DistanceGlide, spinPhase } from './wheelSpin';
 import { spriteFacing, snapTrainPixel } from './spriteFacing';
 import {
   facingOf,
@@ -105,8 +105,8 @@ export class TrainRenderer {
   private wheelLayers = new Map<Container, SwingSprite>();
   /** How far through its cycle each wheel layer is (0..1), by the same owner. */
   private spin = new Map<Container, number>();
-  /** The distance each train had run when it was last drawn. */
-  private ran = new Map<number, number>();
+  /** The track each train has covered, glided between sim ticks (`wheelSpin.ts`). */
+  private glide = new DistanceGlide();
   private night = 0;
   setWindowNight(night: number) {
     this.night = night;
@@ -234,7 +234,7 @@ export class TrainRenderer {
     this.rolls.drop(trainId);
     for (const g of this.links.get(trainId) ?? []) g.destroy();
     this.links.delete(trainId);
-    this.ran.delete(trainId);
+    this.glide.drop(trainId);
   }
 
   /**
@@ -293,6 +293,7 @@ export class TrainRenderer {
     ground = this.ground(x, y),
     facings = 48,
     half = 0,
+    exact = false,
   ): Placed {
     const f = spriteFacing(angle, facings);
     const drawn = (facings === 48 && DRAWN_FACINGS.has(f)) || this.atlas.has(frameFor(f));
@@ -307,7 +308,10 @@ export class TrainRenderer {
       cos = Math.cos(angle),
       sin = Math.sin(angle),
       along = g.sgx * cos + g.sgy * sin;
-    tiltOnRail(s, snapTrainPixel(wp.x), snapTrainPixel(wp.y), g.dz, along, cos, sin);
+    // a picture drawn at 48 headings beside a body at 192 (a cargo overlay) is turned the rest of
+    // the way, as the generated vehicles are, instead of stepping 7.5° at a time against the body
+    const turn = exact && facings === 48 ? residualRotation(angle, f) : 0;
+    tiltOnRail(s, snapTrainPixel(wp.x), snapTrainPixel(wp.y), g.dz, along, cos, sin, turn);
     s.zIndex = depthKey(x, y, layer);
     s.visible = !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
     this.portals?.dress(s, x, y, half, angle);
@@ -431,10 +435,8 @@ export class TrainRenderer {
       // the wheels turn with the distance run, backwards while the train runs tail first
       const roll = this.rolls.advance(t.id, t.distance, t.reversed);
       // track covered since the last frame, nose first (a consist running tail first rolls back)
-      const before = this.ran.get(t.id) ?? t.distance;
-      this.ran.set(t.id, t.distance);
-      const moved = t.distance - before;
-      const rolled = Math.abs(moved) < 2 ? (t.reversed ? -moved : moved) : 0;
+      const moved = this.glide.advance(t.id, t.distance, alpha);
+      const rolled = t.reversed ? -moved : moved;
       /** each rendered model's drawn parts this frame, for the couplings between them */
       const drawn = list.map((c, i): DrawnEnd[] => {
         if (c.stem !== null) return this.drawModel(t, i, c, alpha, rolled, tint);
@@ -760,6 +762,7 @@ export class TrainRenderer {
             ground,
             undefined,
             seg.L / 2,
+            true,
           );
           const col = (PAL as unknown as Record<string, RGB>)[cargoDef(w.cargo).color] ?? PAL.white;
           setOwnTint(c.load, hex(col));

@@ -760,6 +760,17 @@ describe('where the toasts stand', () => {
   it('rises with the dock, not in steps', () => {
     expect(toastBottom(500) - toastBottom(400)).toBe(100);
   });
+  it("stands over the camera keys' hint, which stands on the bar's status line", () => {
+    // a closed bar with the hint 78 + 23 px up: a toast at the floor would cover its right end
+    const reach = 78 + 23;
+    expect(toastBottom(42, reach)).toBeGreaterThan(reach);
+    // a toast and the hint never share a pixel row, whatever the bar and the hint's height
+    for (const bar of [0, 42, 187, 560])
+      for (const hint of [0, 101, 124])
+        expect(toastBottom(bar, hint), `${bar}/${hint}`).toBeGreaterThan(hint);
+    // with no hint it is the bar's alone
+    expect(toastBottom(300, 0)).toBe(toastBottom(300));
+  });
   it('keeps its place over a hidden dock (the overview) or a low one', () => {
     expect(toastBottom(0)).toBe(TOAST_FLOOR);
     expect(toastBottom(40)).toBe(TOAST_FLOOR);
