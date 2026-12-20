@@ -48,7 +48,7 @@ import {
   type WorksRow,
 } from './outlinerRows';
 import { renameField } from './renameField';
-import { spriteImg } from './spritePreview';
+import { resIcon } from './resIcon';
 import { ttDim, ttLabel } from './tooltip';
 import type { Chip } from './trainView';
 import { noteLine } from './noteLine';
@@ -401,9 +401,8 @@ export class Outliner {
   // ---------------------------------------------------------------- the parts of a row
 
   private icon(res: string, size = 14) {
-    const i = spriteImg(this.h.atlas, `icons/${res}`, 1, 'sprite-preview res-icon');
+    const i = resIcon(this.h.atlas, res);
     i.style.width = i.style.height = `${size}px`;
-    i.title = cargoName(res);
     return i;
   }
   private goods(list: Amount[]) {

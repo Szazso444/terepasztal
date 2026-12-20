@@ -208,13 +208,9 @@ function ranked<T>(defs: T[], rank: (d: T) => number): T[] {
 const DRILL_SLOT = 100;
 
 /**
- * Every item the bar can offer, by category. `hasFrame` asks the atlas for a station's sprite, and
- * `tier` gives the age reached, for what is not even shown before its age.
+ * Every item the bar can offer, by category. `hasFrame` asks the atlas for a station's sprite.
  */
-export function buildCatalog(
-  hasFrame: (frame: string) => boolean,
-  tier: () => number = () => 0,
-): Category[] {
+export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
   const trackItem = (it: TrackItem): ToolItem => {
     const k = itemKey(it);
     const base = pieceName(it.kind);
@@ -364,10 +360,12 @@ export function buildCatalog(
     frame: '',
     icon: 'drill',
     desc: STR.toolbar.drillHint,
-    tier: 0,
     place: STR.toolbar.place.drill,
-    // a line's age lock is the Drill's too (`Builder.lineLocked`)
-    hidden: () => !!rules.lineAgeLocks && tier() < DRILL_AGE,
+    // a line's age lock is the Drill's too (`Builder.lineLocked`): listed from the start, locked
+    // with the age named until DRILL_AGE
+    get tier() {
+      return rules.lineAgeLocks ? DRILL_AGE : 0;
+    },
     group: DRILL_LINES[0],
     alsoIn: DRILL_LINES.slice(1),
     slot: DRILL_SLOT,

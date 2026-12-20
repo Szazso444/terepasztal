@@ -1,4 +1,4 @@
-import { withAgeIcons } from './ageIcon';
+import { withIcons } from './resIcon';
 import { el } from './dom';
 import { chipSpans } from './eventPopup';
 import type { EffectChip } from './eventView';
@@ -49,7 +49,7 @@ export class Toasts {
     const t = el(
       'div',
       { class: `panel toast ${kind}` },
-      ...withAgeIcons(msg),
+      ...withIcons(msg),
       chips.length ? el('div', { class: 'ev-chips' }, ...chipSpans(chips)) : null,
     );
     const entry: Live = { key, node: t, count: 1, timers: [], badge: null };

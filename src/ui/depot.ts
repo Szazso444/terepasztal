@@ -1,6 +1,8 @@
 import { el, fmtMoney } from './dom';
 import { STR } from '../strings';
 import { noteText } from './noteText';
+import { setRich } from './resIcon';
+import { namesRich } from './resTokens';
 import type { Screen } from './modal';
 import type { Inventory } from '../gacha/inventory';
 import { Fleet, MAX_LOCOS, MAX_WAGONS } from '../sim/fleet';
@@ -1241,10 +1243,15 @@ export class DepotScreen implements Screen {
     const c = this.check();
     if (!c.firstMade.length) return [];
     const fits = carriedOf(loadable(wagonDef(g.defId)), c.firstMade);
-    const names = (list: string[]) => list.map((x) => cargoName(x).toLowerCase()).join(', ');
+    // each good with its icon (resTokens.ts)
+    const say = (cls: string, text: string) => {
+      const s = el('span', { class: cls });
+      setRich(s, text);
+      return s;
+    };
     return fits.length
-      ? [el('span', { class: 'dp-fit', text: STR.depot.carries(names(fits), c.firstName) })]
-      : [el('span', { class: 'dp-nofit', text: STR.depot.cannotCarry(names(c.firstMade)) })];
+      ? [say('dp-fit', STR.depot.carries(namesRich(fits), c.firstName))]
+      : [say('dp-nofit', STR.depot.cannotCarry(namesRich(c.firstMade)))];
   }
 
   /** The Roster over this screen, on a copy: Back returns here as it was left. */

@@ -37,12 +37,13 @@ import type { WorldRenderer } from '../render/worldRenderer';
 import type { Station } from '../sim/stations';
 import type { Tool } from './toolbar';
 import { STR } from '../strings';
-import { fmtCost, scaleCost } from '../sim/stores';
+import { scaleCost } from '../sim/stores';
+import { costRich, moneyRich, placementReason } from './resTokens';
 import type { Cost } from '../data/content';
 import { buildingDef, standsInside, type Building } from '../sim/buildings';
 import { stationSpan, stationDef } from '../sim/stations';
 import type { Decor } from '../sim/build';
-import { decorDef, decorOffset } from '../sim/build';
+import { decorDef } from '../sim/build';
 import type { Editor } from '../editor/editor';
 import type { Terrain } from '../world/tiles';
 import { structureFrame } from '../art/frames';
@@ -52,7 +53,15 @@ import { pickAt } from './selectPick';
 import { rules } from '../sim/rules';
 import { HarvestCells, harvestBreakdown, weeklyOutput } from '../sim/stations';
 import type { Season } from '../sim/weather';
-import { facingRotation, nextToolRotation, stationGhostFrame, toolRotations } from './toolRotation';
+import { facingRotation, hasAxisPictures, nextToolRotation, toolRotations } from './toolRotation';
+import {
+  buildingPicture,
+  decorPicture,
+  stationPicture,
+  supplyFrame,
+  texturedBridge,
+  type Picture,
+} from './placedPicture';
 import { pieceName } from './trackGroups';
 import { placingTip, yieldLabel } from './placingTooltip';
 import type { TipDoc } from './tooltipDoc';
@@ -67,7 +76,6 @@ import {
   type RoadStrokeCheck,
 } from './roadStroke';
 import { doorReachTiles } from './roadDoors';
-import { fmtMoney } from './numberFormat';
 
 const OK_TINT = 0x9be8ff;
 const BAD_TINT = 0xff6a5a;
@@ -144,11 +152,7 @@ interface DrillRoute {
 
 /** A line's price as the player reads it: the dig in money first, then the materials. */
 function lineCost(cost: Cost): string {
-  const { money = 0, ...rest } = cost;
-  if (money <= 0) return fmtCost(rest);
-  return Object.values(rest).some((v) => v > 0)
-    ? `${fmtMoney(money)}, ${fmtCost(rest)}`
-    : fmtMoney(money);
+  return costRich(cost);
 }
 
 export class BuildController {
@@ -353,6 +357,7 @@ export class BuildController {
     for (const g of this.lineGhosts) g.destroy();
     this.lineGhosts = [];
     this.ghostDiamond.visible = false;
+    this.dropBridgeGhost();
   }
 
   /**
@@ -415,8 +420,14 @@ export class BuildController {
     // (once a held track drag has set off, R turns the run instead: `updateTrackTool`)
     const turningDrag =
       this.tool.kind === 'track' && this.dragStart && this.dragAxis && inp.buttons.has(0);
-    // a fuel building turns among the sides that face track (`updateDecorTool`)
-    const facing = this.tool.kind === 'decor' && decorDef(this.tool.defId).facesTrack;
+    // a fuel building, and a depot with track at some of its sides, turn among the sides that
+    // face track (`updateDecorTool`, `updateStationTool`); with none R turns the depot by hand
+    const facing =
+      (this.tool.kind === 'decor' && decorDef(this.tool.defId).facesTrack) ||
+      (this.tool.kind === 'station' &&
+        inMap &&
+        hasAxisPictures(stationDef(this.tool.defId)) &&
+        this.builder.stationFacingRots(this.tool.defId, t.x, t.y).length > 0);
     if (inp.wasPressed('KeyR') && this.turns() && !turningDrag && !facing)
       this.rot = nextToolRotation(this.tool, this.rot);
     if (this.tool.kind === 'drill') {
@@ -462,6 +473,13 @@ export class BuildController {
         else if (this.tool.kind === 'none') this.select(null);
       }
     }
+    // the Bridge tool's mesh ghost lives only while the Bridge tool is over the map
+    if (
+      !inMap ||
+      this.tool.kind !== 'building' ||
+      !buildingDef((this.tool as { defId: string }).defId).bridge
+    )
+      this.dropBridgeGhost();
     switch (this.tool.kind) {
       case 'track':
         this.updateTrackTool(t, inMap);
@@ -511,6 +529,7 @@ export class BuildController {
       for (const g of this.lineGhosts) g.visible = false;
       for (const g of this.reachGhosts) g.visible = false;
       for (const g of this.doorMarks) g.visible = false;
+      this.dropBridgeGhost();
     }
   }
   /** Faint diamonds on every tile within `r` of the cursor (what a service or pole would cover). */
@@ -558,6 +577,64 @@ export class BuildController {
     g.position.set(p.x, p.y);
     g.tint = ok ? OK_TINT : BAD_TINT;
     g.visible = true;
+  }
+
+  private bridgeGhostKey = '';
+  /**
+   * The Bridge tool's ghost: each tile drawn as the placed bridge will be (`texturedBridge`, the
+   * description `Game` hands the renderer for every placed platform), over the track it will have
+   * (the straight a drag lays on it, else the track already there). False when bridges are not
+   * drawn as meshes, and the caller shows a sprite.
+   */
+  private showBridgeGhost(
+    tiles: readonly { x: number; y: number; rot: number }[],
+    defId: string,
+    oks: readonly boolean[],
+    laying = true,
+  ): boolean {
+    const key = JSON.stringify([
+      defId,
+      tiles,
+      oks,
+      laying,
+      this.builder.track.version,
+      this.builder.buildings.size,
+    ]);
+    if (key === this.bridgeGhostKey) return true;
+    const cls = laying
+        ? (this.bridgeLine(tiles, defId).find((p) => p.kind === 'track') as
+            { item: TrackItem } | undefined)
+        : undefined,
+      drawn = this.world.setBridgeGhost(
+        tiles.map((l) =>
+          texturedBridge(
+            this.builder,
+            { id: defId, x: l.x, y: l.y, level: 1, deck: undefined },
+            laying
+              ? { links: l.rot === 1 ? [[1, 3]] : [[0, 2]], cls: cls?.item.cls ?? 'branch' }
+              : undefined,
+          ),
+        ),
+        (i) => (oks[i] ? OK_TINT : BAD_TINT),
+      );
+    this.bridgeGhostKey = drawn ? key : '';
+    return drawn;
+  }
+  private dropBridgeGhost() {
+    if (!this.bridgeGhostKey) return;
+    this.world.clearBridgeGhost();
+    this.bridgeGhostKey = '';
+  }
+
+  /**
+   * The ghost of a thing that will be drawn as `pic` (`placedPicture.ts`): the picture, size and
+   * anchor `setStructure` gives it, on the spot it gives it, tinted by whether it may stand there.
+   */
+  private ghostOfPicture(pic: Picture, ok: boolean): Sprite {
+    const g = this.ensureGhost(pic.frame);
+    this.placeGhostAt(g, pic.x, pic.y, ok);
+    g.position.set(g.position.x + pic.dx, g.position.y + pic.dy);
+    return g;
   }
 
   private updateTrackTool(t: { x: number; y: number }, inMap: boolean) {
@@ -702,9 +779,9 @@ export class BuildController {
         ? STR.build.standsAlready
         : check.ok
           ? replacing
-            ? STR.build.replace(pieceName(existing!.kind), fmtCost(check.cost))
-            : STR.build.cost(fmtCost(check.cost))
-          : (check.reason ?? ''),
+            ? STR.build.replace(pieceName(existing!.kind), costRich(check.cost))
+            : STR.build.cost(costRich(check.cost))
+          : (placementReason(check) ?? ''),
       step?.crossing && check.ok && !step.stands ? STR.build.autoCrossings(1) : '',
       STR.build.rotate,
     ];
@@ -756,7 +833,7 @@ export class BuildController {
       const rot = lies && lies.kind === 'straight' && lies.cls !== item.cls ? lies.rot : this.rot;
       const check = this.builder.checkTrack(x, y, item, rot);
       if (check.ok) this.act(() => this.builder.placeTrack(x, y, item, rot));
-      else this.status(check.reason ?? '');
+      else this.status(placementReason(check) ?? '');
       return true;
     }
     if (trail.length === 1 && this.drilling && !again) {
@@ -777,7 +854,7 @@ export class BuildController {
           );
           if (done === 'noRail') this.status(STR.build.routeTunnelFailed);
           if (done !== 'none') this.rot = line.pieces[0].rot;
-        } else this.status(line.check.reason ?? '');
+        } else this.status(placementReason(line.check) ?? '');
         return true;
       }
       if (this.routeStart) {
@@ -812,7 +889,7 @@ export class BuildController {
           if (done !== 'none' && p && q) this.rot = p.x !== q.x ? 1 : 0;
           // the route is laid: its price and crossing note go with it (#777)
           this.status(done === 'noRail' ? STR.build.routeTunnelFailed : '');
-        } else this.status(route ? (route.check.reason ?? '') : STR.build.routeNone);
+        } else this.status(route ? (placementReason(route.check) ?? '') : STR.build.routeNone);
         return true;
       }
       if (this.routeStart) {
@@ -844,7 +921,9 @@ export class BuildController {
       } else {
         // a stretch that ends and lays nothing always says why, on the status line and as a toast
         const why =
-          (check ? check.reason : STR.build.lineRefused[plan.ok ? 'empty' : plan.reason]) ||
+          (check
+            ? placementReason(check)
+            : STR.build.lineRefused[plan.ok ? 'empty' : plan.reason]) ||
           STR.build.lineRefused.empty;
         this.status(why);
         this.onTip?.(why);
@@ -905,12 +984,13 @@ export class BuildController {
         straights,
         reason: check.ok ? undefined : check.reason,
       };
-    if (pieces.length > 1) this.note(check.ok ? lineCost(check.cost) : check.reason, !check.ok);
+    if (pieces.length > 1)
+      this.note(check.ok ? lineCost(check.cost) : placementReason(check), !check.ok);
     const what = `${STR.build.runPieces(straights, pieceName('straight'))}${curves ? ` ${STR.build.runCurves(curves)}` : ''}`;
     this.status(
       [
         STR.build.lineTotal(what, lineCost(check.cost)),
-        check.ok ? '' : (check.reason ?? ''),
+        check.ok ? '' : (placementReason(check) ?? ''),
         STR.build.lineEscape,
       ]
         .filter(Boolean)
@@ -978,11 +1058,11 @@ export class BuildController {
     ]
       .filter(Boolean)
       .join(' ');
-    this.note(check.ok ? lineCost(check.cost) : check.reason, !check.ok);
+    this.note(check.ok ? lineCost(check.cost) : placementReason(check), !check.ok);
     this.status(
       [
         STR.build.lineTotal(what, lineCost(check.cost)),
-        check.ok ? STR.build.routeGoal : (check.reason ?? ''),
+        check.ok ? STR.build.routeGoal : (placementReason(check) ?? ''),
         STR.build.routeEscape,
       ]
         .filter(Boolean)
@@ -1094,11 +1174,11 @@ export class BuildController {
     ]
       .filter(Boolean)
       .join(' ');
-    this.note(check.ok ? fmtCost(check.cost) : check.reason, !check.ok);
+    this.note(check.ok ? costRich(check.cost) : placementReason(check), !check.ok);
     this.status(
       [
-        STR.build.lineTotal(what, fmtCost(check.cost)),
-        check.ok ? STR.build.routeGoal : (check.reason ?? ''),
+        STR.build.lineTotal(what, costRich(check.cost)),
+        check.ok ? STR.build.routeGoal : (placementReason(check) ?? ''),
         STR.build.routeEscape,
       ]
         .filter(Boolean)
@@ -1157,7 +1237,7 @@ export class BuildController {
   /** A run's status: its pieces and price, the crossings it lays by itself, and where it stops. */
   private runStatus(plan: RunPlan, item: TrackItem) {
     const parts = [
-      `${STR.build.runPieces(plan.straights, pieceName(item.kind))}${plan.curves ? ` ${STR.build.runCurves(plan.curves)}` : ''}: ${fmtCost(plan.cost)}`,
+      `${STR.build.runPieces(plan.straights, pieceName(item.kind))}${plan.curves ? ` ${STR.build.runCurves(plan.curves)}` : ''}: ${costRich(plan.cost)}`,
     ];
     if (plan.crossings) parts.push(STR.build.autoCrossings(plan.crossings));
     if (plan.reason) parts.push(plan.reason);
@@ -1245,17 +1325,40 @@ export class BuildController {
     const tool = this.tool as { kind: 'station'; defId: string };
     if (!inMap) {
       if (this.ghost) this.ghost.visible = false;
+      for (const l of this.lineGhosts) l.visible = false;
       this.ghostDiamond.visible = false;
       this.hideFootMarks();
       return;
     }
+    const def = stationDef(tool.defId);
+    // a depot turns by itself to face the track beside it, as a water tower does; R turns it
+    // among the sides that do (`Builder.stationFacingRots`, the rule of `sim/facing.ts`)
+    if (hasAxisPictures(def))
+      this.rot = facingRotation(
+        this.builder.stationFacingRots(tool.defId, t.x, t.y),
+        this.rot,
+        this.input.wasPressed('KeyR'),
+      );
     const check = this.builder.checkStation(t.x, t.y, tool.defId, this.rot);
     this.placement = { check, at: t };
-    const def = stationDef(tool.defId);
-    const g = this.ensureGhost(stationGhostFrame(this.world.atlas, def, this.rot));
-    // a sprite of more than one tile is anchored at its footprint centre
+    // the ghost is the placed station's own picture (`stationPicture`, which `Game` draws from)
+    const pic = stationPicture(this.world.atlas, {
+      def,
+      x: t.x,
+      y: t.y,
+      rot: this.rot,
+      spriteLevel: 1,
+    });
+    const g = this.ghostOfPicture(pic, check.ok);
+    // a station on a line that runs through it has its near side drawn over the trains too
+    if (pic.over) {
+      this.showGhosts(
+        [{ x: pic.over.x, y: pic.over.y, frame: pic.over.frame, ok: check.ok }],
+        check.ok,
+      );
+      this.lineGhosts[0].position.copyFrom(g.position);
+    } else for (const l of this.lineGhosts) l.visible = false;
     const span = stationSpan(def, this.rot);
-    this.placeGhostAt(g, t.x + (span.w - 1) / 2, t.y + (span.h - 1) / 2, check.ok);
     this.world.setSpriteFrame(
       this.ghostDiamond,
       check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad',
@@ -1266,7 +1369,9 @@ export class BuildController {
     this.ghostDiamond.visible = false;
     this.showFootMarks(t, span, check.ok);
     // what a harvest station would make is the placing tooltip's (updatePlacing), not the line's
-    const parts = [check.ok ? STR.build.cost(fmtCost(check.cost)) : (check.reason ?? '')];
+    const parts = [
+      check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''),
+    ];
     if (this.turns()) parts.push(STR.build.rotate);
     this.status(parts.join('   '));
     for (const c of this.input.clicks) {
@@ -1285,13 +1390,8 @@ export class BuildController {
   private updateSupplyTool(t: { x: number; y: number }, inMap: boolean) {
     const tool = this.tool as { kind: 'supply'; supply: SupplyKind };
     const inp = this.input;
-    const frameOf = (x: number, y: number) => {
-      const p = this.builder.track.get(x, y);
-      const links = p?.links ?? [];
-      const ns = links.some((l) => l.includes(0) && l.includes(2));
-      const ew = links.some((l) => l.includes(1) && l.includes(3));
-      return `structures/supply_${tool.supply}_${ns && !ew ? 'ns' : ew && !ns ? 'ew' : 'x'}`;
-    };
+    const frameOf = (x: number, y: number) =>
+      supplyFrame(tool.supply, this.builder.track.get(x, y)?.links ?? []);
     if (inp.buttonPressed.has(0)) {
       const pt = this.pressTile(t);
       if (inBounds(this.builder.map, pt.x, pt.y)) this.dragStart = { ...pt };
@@ -1314,7 +1414,7 @@ export class BuildController {
         const ch = this.builder.checkSupply(l.x, l.y, tool.supply);
         if (ch.ok) for (const [k, v] of Object.entries(ch.cost)) cost[k] = (cost[k] ?? 0) + v;
       }
-      this.status(`${line.length} x ${STR.toolbar.supply[tool.supply]}: ${fmtCost(cost)}`);
+      this.status(`${line.length} x ${STR.toolbar.supply[tool.supply]}: ${costRich(cost)}`);
       return;
     }
     if (this.dragStart && inp.buttonReleased.has(0)) {
@@ -1344,7 +1444,7 @@ export class BuildController {
     this.ghostDiamond.tint = 0xffffff;
     this.status(
       [
-        check.ok ? STR.build.cost(fmtCost(check.cost)) : (check.reason ?? ''),
+        check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''),
         STR.build.dragHint,
       ].join('   '),
     );
@@ -1367,17 +1467,22 @@ export class BuildController {
       );
     const check = this.builder.checkDecor(t.x, t.y, tool.defId, this.rot);
     this.placement = { check, at: t };
-    const g = this.ensureGhost(structureFrame(this.world.atlas, `structures/${def.id}`, this.rot));
-    this.placeGhostAt(g, t.x, t.y, check.ok);
-    const off = decorOffset({ id: def.id, rot: this.rot });
-    g.position.set(g.position.x + off.dx, g.position.y + off.dy);
+    // the placed decor's own picture and spot (`decorPicture`, which `Game` draws from): a signal
+    // is its semaphore, a pole stands beside its tile. A house is shown finished; placed, it
+    // starts as a building site and ends as this picture.
+    this.ghostOfPicture(
+      decorPicture(this.world.atlas, { id: def.id, x: t.x, y: t.y, rot: this.rot }),
+      check.ok,
+    );
     this.world.setSpriteFrame(
       this.ghostDiamond,
       check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad',
     );
     this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
     this.ghostDiamond.tint = 0xffffff;
-    const parts = [check.ok ? STR.build.cost(fmtCost(check.cost)) : (check.reason ?? '')];
+    const parts = [
+      check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''),
+    ];
     if (this.turns()) parts.push(STR.build.rotate);
     if (def.id === 'signal') {
       // R turns the arrow: the signal governs trains that travel the way it points
@@ -1409,15 +1514,21 @@ export class BuildController {
     const rot = this.turns() ? this.rot : 0;
     const check = this.builder.checkBuilding(t.x, t.y, tool.defId, rot);
     this.placement = { check, at: t };
-    const g = this.ensureGhost(structureFrame(this.world.atlas, `structures/${def.id}`, rot));
-    this.placeGhostAt(g, t.x, t.y, check.ok);
+    // the placed works' own picture and spot (`buildingPicture`, which `Game` draws from): a
+    // works with a span stands on its footprint's centre
+    this.ghostOfPicture(
+      buildingPicture(this.world.atlas, { id: def.id, x: t.x, y: t.y, rot, level: 1 }),
+      check.ok,
+    );
     this.world.setSpriteFrame(
       this.ghostDiamond,
       check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad',
     );
     this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
     this.ghostDiamond.tint = 0xffffff;
-    const parts = [check.ok ? STR.build.cost(fmtCost(check.cost)) : (check.reason ?? '')];
+    const parts = [
+      check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''),
+    ];
     if (this.turns()) parts.push(STR.build.rotate);
     this.status(parts.join('   '));
     for (const c of this.input.clicks)
@@ -1447,17 +1558,17 @@ export class BuildController {
     }
     if (line && line.length > 1) {
       const check = this.builder.checkLine(this.bridgeLine(line, defId)),
-        frame = structureFrame(this.world.atlas, `structures/${defId}`, 0);
+        frame = structureFrame(this.world.atlas, `structures/${defId}`, 0),
+        oks = line.map((_, i) => check.steps[2 * i].ok && check.steps[2 * i + 1].ok);
       this.placement = { check, at: t };
-      this.showGhosts(
-        line.map((l, i) => ({
-          ...l,
-          frame,
-          ok: check.steps[2 * i].ok && check.steps[2 * i + 1].ok,
-        })),
-        check.ok,
-      );
-      this.status(check.ok ? STR.build.cost(fmtCost(check.cost)) : (check.reason ?? ''));
+      // each tile is drawn as the placed bridge will be, with the straight track the drag lays on it
+      if (!this.showBridgeGhost(line, defId, oks))
+        this.showGhosts(
+          line.map((l, i) => ({ ...l, frame, ok: oks[i] })),
+          check.ok,
+        );
+      else for (const g of this.lineGhosts) g.visible = false;
+      this.status(check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''));
       return;
     }
     for (const g of this.lineGhosts) g.visible = false;
@@ -1465,15 +1576,18 @@ export class BuildController {
       check = raising
         ? this.builder.checkRaise(t.x, t.y)
         : this.builder.checkBuilding(t.x, t.y, defId),
-      cost = fmtCost(check.cost);
+      cost = costRich(check.cost);
     this.placement = { check, at: t };
-    if (!raising)
-      this.placeGhostAt(
-        this.ensureGhost(structureFrame(this.world.atlas, `structures/${defId}`, 0)),
-        t.x,
-        t.y,
-        check.ok,
-      );
+    if (!raising) {
+      // the platform drawn as it will stand on this tile: over its track, its water, its neighbours
+      if (!this.showBridgeGhost([{ ...t, rot: 0 }], defId, [check.ok], false))
+        this.placeGhostAt(
+          this.ensureGhost(structureFrame(this.world.atlas, `structures/${defId}`, 0)),
+          t.x,
+          t.y,
+          check.ok,
+        );
+    } else this.dropBridgeGhost();
     this.world.setSpriteFrame(
       this.ghostDiamond,
       check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad',
@@ -1484,7 +1598,7 @@ export class BuildController {
     this.status(
       [
         !check.ok
-          ? (check.reason ?? '')
+          ? (placementReason(check) ?? '')
           : raising
             ? cost
               ? STR.build.raiseHint(cost)
@@ -1574,9 +1688,9 @@ export class BuildController {
     const fill = Object.keys(refund).length ? null : this.builder.fillRefund(t.x, t.y);
     this.status(
       fill !== null
-        ? STR.build.backFill(fmtMoney(fill))
+        ? STR.build.backFill(moneyRich(fill))
         : Object.keys(refund).length
-          ? STR.build.refund(fmtCost(refund))
+          ? STR.build.refund(costRich(refund))
           : '',
     );
     for (const c of this.input.clicks) if (c.button === 0) this.removeAt(t.x, t.y);
@@ -1721,7 +1835,7 @@ export class BuildController {
     for (const r of check.refused) mark(r, 'terrain/ghost_bad');
     this.groundMarks = [...marks.values()];
     const money = check.cost.money ?? 0;
-    const price = money > 0 ? fmtMoney(money) : STR.build.free;
+    const price = money > 0 ? moneyRich(money) : STR.build.free;
     // `reason` is the first refused tile's: the line counts the tiles and says so
     if (check.refused.length) {
       this.groundStatus = STR.build.groundRefused(check.refused.length, check.reason ?? '');
@@ -1892,7 +2006,7 @@ export class BuildController {
           plan.cut.length,
           raised.length,
           plan.portals.length,
-          money > 0 ? fmtMoney(money) : STR.build.free,
+          money > 0 ? moneyRich(money) : STR.build.free,
         ),
       ];
     if (plan.stone > 0) {
@@ -2044,9 +2158,9 @@ export class BuildController {
     this.status(
       check.changes.length
         ? Object.keys(check.cost).length
-          ? `${STR.build.reclassCost(what, fmtCost(check.cost))}${check.ok ? '' : ` (${check.reason})`}`
+          ? `${STR.build.reclassCost(what, costRich(check.cost))}${check.ok ? '' : ` (${placementReason(check)})`}`
           : STR.build.reclassFree(what)
-        : (check.reason ?? ''),
+        : (placementReason(check) ?? ''),
     );
   }
 
@@ -2081,8 +2195,8 @@ export class BuildController {
     const frame = check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad';
     const [anchor] = check.pieces;
     this.showReclassMarks(track.unitTiles(anchor.x, anchor.y).map((u) => ({ ...u, frame })));
-    const price = STR.build.repairCost(fmtCost(check.cost));
-    this.status(check.ok ? price : `${price} (${check.reason})`);
+    const price = STR.build.repairCost(costRich(check.cost));
+    this.status(check.ok ? price : `${price} (${placementReason(check)})`);
   }
 
   /** The diamonds of the Upgrade, Downgrade and Repair tools: the frame carries the colour. */

@@ -52,6 +52,7 @@ import { renderTip } from './tooltipRender';
 import { tileToWorld } from '../engine/iso';
 import { YieldLabel } from './yieldLabel';
 import { CursorNote } from './cursorNote';
+import { bindResAtlas } from './resIcon';
 import { seasonOf, type Season } from '../sim/weather';
 import type { NamePrompt } from './namePrompt';
 import type { BuildController } from './buildController';
@@ -924,6 +925,8 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   // a harvest station's tool: the placing tooltip is the stack's root, the label floats over the tile
   const yieldLabel = new YieldLabel();
   // a line's or a route's price, or its refusal, beside the cursor
+  // the chips in strings (a cost in a toast or the cursor note) draw from the same atlas
+  bindResAtlas(d.atlas);
   const cursorNote = new CursorNote();
   d.build.onNote = (text, bad, x, y) => cursorNote.show(text, bad, x, y);
   d.build.placing = {

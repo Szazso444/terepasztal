@@ -1158,7 +1158,8 @@ export function generateRollingAtlas(): AtlasImage {
         ab.add(`rolling/loco_${d.id}_${part}_f${fi}`, f.finish().toImageData(), f.ox, f.oy);
       }
   }
-  return ab.build(4096);
+  // drawn on a 1x grid, but placed in sixths of a pixel like the painted stock: smooth sampling
+  return { ...ab.build(4096), smooth: true };
 }
 
 /** Wagons, cargo overlays and bogies. */
@@ -1192,5 +1193,6 @@ export function generateWagonAtlas(): AtlasImage {
       ab.add(`rolling/${k}_n_f${fi}`, bogie(k, n).toImageData(), n.ox, n.oy);
     }
   }
-  return ab.build(4096);
+  // drawn on a 1x grid, but placed in sixths of a pixel like the painted stock: smooth sampling
+  return { ...ab.build(4096), smooth: true };
 }

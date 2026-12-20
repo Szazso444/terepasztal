@@ -5,7 +5,7 @@ import { Builder, type PlacementCheck } from '../sim/build';
 import { Economy } from '../sim/economy';
 import { roadCost } from '../sim/roads';
 import { DEFAULT_RULES, rules } from '../sim/rules';
-import { fmtCost } from '../sim/stores';
+import { costRich as fmtCost, missingRich } from './resTokens';
 import { STR } from '../strings';
 import { forAll } from '../testing/property';
 import { emptyMap } from '../world/mapgen';
@@ -266,7 +266,7 @@ describe("a road drag's preview against its release", () => {
     const whole: Cost = {};
     for (const [k, v] of Object.entries(roadCost())) whole[k] = v * tiles.length;
     expect(c.reasons).toEqual([
-      STR.build.noStoreInReach(rules.buildReach, fmtCost(stock.missing(whole))),
+      STR.build.noStoreInReach(rules.buildReach, missingRich(stock.missing(whole))),
     ]);
     expect(tiles.map((t) => builder.placeRoad(t.x, t.y))).toEqual(tiles.map(() => false));
   });
@@ -327,7 +327,7 @@ describe("a road drag's preview against its release", () => {
     );
     expect([preview.laid, preview.refused]).toEqual([3, 2]);
     expect(preview.reasons).toEqual([
-      STR.build.noStoreInReach(rules.buildReach, `${2 * one} stone`),
+      STR.build.noStoreInReach(rules.buildReach, missingRich({ stone: 2 * one })),
     ]);
     expect(laid.map((t) => t.x)).toEqual([6, 7, 8]);
     expect(held.map((d) => d.get('stone'))).toEqual([0, 3 * one]);
