@@ -454,8 +454,10 @@ export const HU: Strings = {
     madeWay: 'Félreállt az útból',
     waitAside: 'Útban van: helyre vár, ahová félreállhat',
     noWayAside: 'Útban van, és nincs olyan kitérő vagy szabad peron, ahová félreállhat',
-    jammed: 'Beszorult: nincs kitérő, ahová beállva átengedhetné a másik vonatot',
-    keptBack: 'Visszatartva: mindig ugyanannak a vonatnak enged utat, és nincs hol kikerülnie',
+    jammed:
+      'Beszorult: a vonalon nincs kitérő, így egyik vonat sem engedheti el a másikat. Építs egyet: a vonal mellett futó vágányt, mindkét végén egy-egy váltóval',
+    keptBack:
+      'Visszatartva: mindig ugyanannak a vonatnak enged utat, és nincs hol kikerülnie. Építs kitérőt',
     noWayOn: 'Félreállt, és innen nem vezet sín a következő megállóhoz',
     replan: 'Nincs szabad félreállási útvonal; új tervre vár',
     stalled: (name: string) => `${name}: a félreállás elakadt; újratervezésre engedve`,
@@ -882,6 +884,8 @@ export const HU: Strings = {
     stuck: (n: string, sec: number) => `${n}: ${sec} mp óta nem mozdult`,
     ecoMode: (n: string) => `${n}: fogytán az üzemanyag, takarékosan halad`,
     held: (n: string) => `${n}: a forgalom feltartja`,
+    jam: (names: string[]) =>
+      `${names.length > 1 ? `${names.slice(0, -1).join(', ')} és ${names[names.length - 1]}` : names[0]} elzárja egymás útját az egyvágányú vonalon. Építs közéjük kitérőt: a vonal mellett futó vágányt, mindkét végén egy-egy váltóval. A zsákvágány nem elég az elkerüléshez.`,
     junction: (level: string, x: number, y: number, trains: number, wait: number) =>
       `${level} csomópont (${x},${y}): ${trains} vonat, ${wait} mp veszteség`,
     junctionLevel: {
@@ -904,6 +908,8 @@ export const HU: Strings = {
     arrived: (train: string, station: string) => `${train} megérkezett: ${station}`,
     contractNoTrain: (n: string) =>
       `„${n}”: egyik vonat sem tudja teljesíteni (rossz kocsik, nincs sín vagy nincs hatótáv)`,
+    contractTrainsJammed: (n: string) =>
+      `„${n}”: nincs szabad vonat, mert akik vállalhatnák, beszorultak egy egyvágányú vonalra. Építs kitérőt, hogy elférjenek egymás mellett`,
     famine: 'Elfogyott a személyzet élelme',
     trackWearing: 'Kopik a sín. Javítsd kézzel, vagy küldj karbantartó kocsit a Pályaudvarról.',
     trackBroken: (x: number, y: number) =>

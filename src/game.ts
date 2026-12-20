@@ -3766,6 +3766,7 @@ export class Game implements UiHost {
         power: this.power,
         wear: this.builder.wear,
         stuck,
+        jams: this.fleet.jamGroups(),
         contracts: { board: this.contracts, now: this.clock.time },
         money: this.economy.money,
       });
