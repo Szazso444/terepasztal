@@ -713,7 +713,7 @@ describe('the Expansion tab', () => {
     const v = stationExpansion(station('station'), world({ age: 2 }));
     expect(v.levels.map((l) => l.locked)).toEqual([false, false, false, true, true, true]);
     expect(v.levels[2].opens).toBeNull();
-    expect(v.levels[3].opens).toBe(STR.build.levelOpens(4, STR.ages.name.nuclear));
+    expect(v.levels[3].opens).toBe(STR.build.levelOpens(4, STR.ages.name.magnetic));
   });
   it('holds everything but level 1 in the first age', () => {
     const v = stationExpansion(station('farm'), world());

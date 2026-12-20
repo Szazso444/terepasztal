@@ -1366,9 +1366,10 @@ describe('the difficulty picker', () => {
     for (const m of ['easy', 'normal', 'hard'] as const) {
       const c = card(m);
       expect(c.text()).toContain(STR.difficulty[m].name);
-      expect(c.all.filter((e) => e.tagName === 'LI').map((e) => e.text())).toEqual(
-        STR.difficulty[m].lines,
-      );
+      expect(c.all.filter((e) => e.tagName === 'LI').map((e) => e.text())).toEqual([
+        ...STR.difficulty[m].lines,
+        ...STR.difficulty[m].changes,
+      ]);
       expect(c.all.filter((e) => e.tagName === 'DT')).toHaveLength(2);
     }
   });

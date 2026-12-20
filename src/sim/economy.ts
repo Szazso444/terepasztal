@@ -2,7 +2,7 @@
  * Money and the current age (steam / diesel / electric / nuclear / magnetic / hyper), reached
  * through goals.
  */
-import { LAST_AGE, goalsMet, type AgeSnapshot } from './ages';
+import { LAST_AGE, goalsMet, nextAge, type AgeSnapshot } from './ages';
 import { STR } from '../strings';
 
 /** Where money came from: the sound and the floater of a gain follow it. `refund` is money handed back (never a reward). */
@@ -24,7 +24,8 @@ export class Economy {
   earned = 0;
   /**
    * index of the current age: 0 steam, 1 diesel, 2 electric, 3 nuclear, 4 magnetic, 5 hyper
-   * (`AGE_DEFS`). Never drops. Contracts read it through `railAge`, which stops at electric.
+   * (`AGE_DEFS`). Never drops. Contracts read it through `railAge`, which stops at electric. Only
+   * the shown ages are entered (`nextAge`); a save that already stands in a hidden one keeps it.
    */
   tier = 0;
   /**
@@ -110,21 +111,25 @@ export class Economy {
   checkAge(s: AgeSnapshot) {
     const first = !this.looked;
     this.looked = true;
-    const next = this.tier + 1;
-    if (this.ageReady || next > LAST_AGE || !goalsMet(next, s)) return;
+    const next = nextAge(this.tier);
+    if (this.ageReady || next === null || !goalsMet(next, s)) return;
     this.ageReady = true;
     if (!first) this.onAgeReady?.(next);
   }
   /** Enter the age that is ready; false, changing nothing, when none is. */
   enterNextAge(): boolean {
-    if (!this.ageReady) return false;
-    this.enterAge(this.tier + 1);
+    const next = nextAge(this.tier);
+    if (!this.ageReady || next === null) return false;
+    this.enterAge(next);
     return true;
   }
   /** Jump straight to an age (level start blocks); fires the unlock hook for each age passed. */
   setAge(tier: number) {
     const target = Math.max(0, Math.min(LAST_AGE, Math.floor(tier)));
-    while (this.tier < target) this.enterAge(this.tier + 1);
+    while (this.tier < target) {
+      const next = nextAge(this.tier);
+      this.enterAge(next !== null && next <= target ? next : target);
+    }
   }
   private enterAge(tier: number) {
     this.tier = tier;

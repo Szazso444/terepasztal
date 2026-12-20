@@ -1,7 +1,7 @@
 import { el, btn } from './dom';
 import { LANGUAGE, LANGUAGES, LANGUAGE_NAME, STR, type Language } from '../strings';
 import { SPEED_ORDER, type GameClock } from '../sim/time';
-import type { AgeStatus } from '../sim/ages';
+import { shownAge, type AgeStatus } from '../sim/ages';
 import type { AtlasRegistry } from '../engine/atlas';
 import { ttTerm, type Tooltip } from './tooltip';
 import { title } from './tooltipDoc';
@@ -273,7 +273,7 @@ export class Hud {
       // fixed markup from ageIcon.ts, never from data
       this.eraIcon.innerHTML = ageIconSvg(v.id, 16);
       // each age has its own colour on the widget: steam amber, diesel rust, electric blue, ...
-      const tone = ERA_TONES[Math.max(0, Math.min(tier, ERA_TONES.length - 1))];
+      const tone = ERA_TONES[Math.max(0, Math.min(shownAge(tier), ERA_TONES.length - 1))];
       this.eraName.style.color = tone;
       this.eraFill.style.background = tone;
       this.eraIcon.style.color = tone;

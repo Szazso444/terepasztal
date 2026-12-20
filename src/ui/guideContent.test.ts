@@ -338,7 +338,7 @@ describe('what the pages say is what the game does', () => {
     const ages = pageWords(page('ages'));
     expect(ages).toContain('engine recipes: ');
     expect(ages).toContain('wagon recipes: ');
-    expect(ages).toContain('no age locks them');
+    expect(ages).toContain('open with their age');
     expect(ages).toContain('steam age buildings rise to level 2');
     expect(ages).toContain('tools: semaphore');
     expect(pageWords(page('stations'))).toContain('some stop earlier: charcoal kiln at level 3');
@@ -367,8 +367,12 @@ describe('what the pages say is what the game does', () => {
   it('gives each age its own heading, picture and what it brings', () => {
     const p = page('ages');
     const heads = blocksOf(p, 'head').map((b) => b.text);
-    expect(heads).toEqual(AGE_DEFS.map((a) => STR.ages.name[a.id]));
-    expect(blocksOf(p, 'pictures').map((b) => b.items[0].id)).toEqual(AGE_DEFS.map((a) => a.id));
+    // Nuclear and Hyper are hidden until they have content: the guide does not name them
+    const shown = AGE_DEFS.filter((a) => !a.hidden);
+    expect(heads).toEqual(shown.map((a) => STR.ages.name[a.id]));
+    expect(blocksOf(p, 'pictures').map((b) => b.items[0].id)).toEqual(shown.map((a) => a.id));
+    expect(pageWords(p)).not.toContain('nuclear age');
+    expect(pageWords(p)).not.toContain('hyper age');
     const text = pageWords(p);
     for (const name of ['Main Line', 'Trunk Line', 'Hydro Plant', 'Battery'])
       expect(text).toContain(name.toLowerCase());
@@ -611,6 +615,6 @@ describe('the pages, in every language', () => {
     expect(text).toContain('pályaudvar');
     expect(text).toContain('kőfejtő');
     expect(text).not.toContain('lumber yard');
-    expect(text).toContain('40 000 $');
+    expect(text).toContain('15 000 $');
   }, 30_000);
 });

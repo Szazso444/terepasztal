@@ -109,6 +109,8 @@ export class DifficultyScreen implements Screen {
       el('div', { class: 'diff-name' }, el('h2', { text: t.name }), el('p', { text: t.tagline })),
       el('p', { class: 'diff-gist', text: t.gist }),
       el('ul', {}, ...t.lines.map((l) => el('li', { text: l }))),
+      el('h3', { class: 'diff-changes-title', text: STR.difficulty.changesTitle }),
+      el('ul', { class: 'diff-changes' }, ...t.changes.map((l) => el('li', { text: l }))),
       el(
         'dl',
         {},

@@ -2751,5 +2751,53 @@
       { "part": "body", "along": 0.321, "across": 0.066, "up": 7.4 },
       { "part": "body", "along": 0.321, "across": -0.068, "up": 7.4 }
     ]
+  },
+  "narrow_tank": {
+    "tiles": 0.5421,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "body": {
+        "phases": 8,
+        "cycle": 0.028972,
+        "layer": "body-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
+  },
+  "water_cart": {
+    "tiles": 1.1227,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "body": {
+        "phases": 8,
+        "cycle": 0.046355,
+        "layer": "body-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
+  },
+  "battery_cart": {
+    "tiles": 1.1548,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "body": {
+        "phases": 8,
+        "cycle": 0.046355,
+        "layer": "body-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
   }
 }

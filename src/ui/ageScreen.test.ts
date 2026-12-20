@@ -84,8 +84,9 @@ describe('AgeScreen', () => {
     expect(primary().disabled).toBe(false);
     economy.tier = 2;
     screen.refresh();
-    expect(screen.title).toBe(ageName('nuclear'));
-    expect(primary().label).toBe(STR.ages.enter(ageName('nuclear')));
+    // Nuclear is hidden: Magnetic is the age after Electric
+    expect(screen.title).toBe(ageName('magnetic'));
+    expect(primary().label).toBe(STR.ages.enter(ageName('magnetic')));
   });
 
   it('leaves the age waiting on Later, as it does on Back from the screen it stands on', () => {
@@ -120,11 +121,22 @@ describe('AgeScreen', () => {
     expect(body()).toContain(levelLine(ageNews(2).level));
   });
 
-  it('says plainly that an age with nothing but the next level brings nothing else', () => {
+  it('offers no hidden age: after the last shown age nothing waits, from any tier', () => {
+    for (const tier of [3, 4, 5]) {
+      economy.tier = tier;
+      screen.onOpen();
+      const names = [ageName('nuclear'), ageName('hyper')];
+      expect(names).not.toContain(screen.title);
+    }
+    economy.tier = 4;
+    expect(screen.frameFooter().actions).toEqual([]);
+  });
+
+  it('says how far the buildings rise in Magnetic, where it opens the levels of the hidden ages', () => {
     economy.tier = 2;
     screen.onOpen();
-    expect(newsLines(ageNews(3))).toEqual([]);
-    expect(body()).toContain(STR.ages.screen.levelOnly(ageNews(3).level));
+    expect(body()).toContain(levelLine(ageNews(4).level));
+    expect(ageNews(4).level).toBe(6);
   });
 
   it('puts the focus on its primary action, so Enter enters the age', () => {

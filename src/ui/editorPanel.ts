@@ -15,7 +15,7 @@ import {
 import { STR } from '../strings';
 import type { Editor } from '../editor/editor';
 import { Terrain, TERRAIN_NAMES } from '../world/tiles';
-import { AGE_COUNT, LAST_AGE, ageDef } from '../sim/ages';
+import { SHOWN_AGES, LAST_AGE, ageDef, shownAge } from '../sim/ages';
 import { SUPPLY_MODES, DEFAULT_SUPPLY, type SupplyMode } from '../sim/supply';
 
 export interface EditorActions {
@@ -31,7 +31,7 @@ export interface EditorActions {
 
 /** The ages a level can start in, in order, each by the name the player reads everywhere. */
 export function startAges(): { tier: number; name: string }[] {
-  return Array.from({ length: AGE_COUNT }, (_, tier) => {
+  return SHOWN_AGES.map((tier) => {
     const id = ageDef(tier).id;
     return { tier, name: STR.ages.name[id] ?? id };
   });
@@ -39,7 +39,7 @@ export function startAges(): { tier: number; name: string }[] {
 
 /** The age a level's start shows: a tier outside the ages is shown as the nearest one. */
 export function shownStartAge(tier: number): number {
-  return Math.min(LAST_AGE, Math.max(0, Math.round(tier) || 0));
+  return shownAge(Math.min(LAST_AGE, Math.max(0, Math.round(tier) || 0)));
 }
 
 /** The brush sizes the painter offers. */
