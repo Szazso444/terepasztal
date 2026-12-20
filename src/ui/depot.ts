@@ -225,6 +225,8 @@ export class DepotScreen implements Screen {
   onFocusTrain: ((t: Train) => void) | null = null;
   /** the player pressed Show: the game peeks at the depot and marks the gate */
   onFocusDepot: ((d: Station, gate: { x: number; y: number } | null) => void) | null = null;
+  /** a train rolled out of Dispatch, and how many trains there are now */
+  onDispatched: ((t: Train, trainsOut: number) => void) | null = null;
   /** the player chose this depot here, as a pick in Fleet does */
   onChooseDepot: ((id: number) => void) | null = null;
   onDetails: ((t: Train) => void) | null = null;
@@ -560,6 +562,7 @@ export class DepotScreen implements Screen {
     this.clearDraft();
     // it stands on the gate now: what was asked of that gate before it went no longer holds
     if (res.depotId !== null) this.gates.delete(res.depotId);
+    this.onDispatched?.(res, this.fleet.trains.length);
     // the train it went out as is picked: Build another is a press away from here
     this.reveal = res;
     this.pick(res);

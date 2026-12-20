@@ -1886,6 +1886,10 @@ const EN = {
     noStations: 'Build stations first.',
     applyRoute: 'Apply route',
     dispatch: 'Dispatch',
+    /** the toast after a later train is sent out: where it goes, and the button that follows it */
+    onItsWay: (name: string, stop: string) => `${name} is on its way to ${stop}`,
+    onItsWayBare: (name: string) => `${name} is on its way`,
+    follow: 'Follow',
     namePlaceholder: 'Train name',
     needTwoStops: 'Route needs at least two stops',
     routeApplied: (n: string) => `${n}: route updated`,

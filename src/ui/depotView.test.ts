@@ -925,3 +925,15 @@ describe('a depot gate is told by its side, not its tile', async () => {
     expect(ready).toEqual({ gate: 'Depot: upper-left gate', why: null });
   });
 });
+
+describe('dispatchLine: a later train says where it goes, the first leaves that to the goal line', () => {
+  it('is silent for the first train of the game', async () => {
+    const { dispatchLine } = await import('./depotView');
+    expect(dispatchLine(1, 'T1', 'Farm Halt')).toBeNull();
+  });
+  it('names the train and the stop for the second and later ones', async () => {
+    const { dispatchLine } = await import('./depotView');
+    expect(dispatchLine(2, 'T2', 'Farm Halt')).toBe(STR.depot.onItsWay('T2', 'Farm Halt'));
+    expect(dispatchLine(5, 'T5', null)).toBe(STR.depot.onItsWayBare('T5'));
+  });
+});

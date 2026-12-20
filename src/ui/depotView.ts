@@ -846,3 +846,13 @@ export function noPassingAhead(
   );
   return heads.some((h) => h) && trainsWithoutPassingPlace(track, gate, heads).length > 0;
 }
+
+/**
+ * What a train sent out says of itself, once: the second and later ones only. The first has its
+ * own step on the goal line ("Train dispatched"), and the line must not be said twice. Null for
+ * the first train; otherwise where it is bound, or just that it is on its way.
+ */
+export function dispatchLine(trainsOut: number, name: string, stop: string | null): string | null {
+  if (trainsOut <= 1) return null;
+  return stop ? STR.depot.onItsWay(name, stop) : STR.depot.onItsWayBare(name);
+}
