@@ -371,10 +371,13 @@ export function tripLine(t: Pick<TrainFacts, 'lastTrip' | 'trip'>): TripLine | n
   const did = (s: TripStats | null | undefined): s is TripStats =>
     !!s && (s.income > 0 || s.paid > 0 || Object.values(s.delivered).some((v) => v >= 0.5));
   const last = did(t.lastTrip) ? t.lastTrip : null;
-  const trip = last ?? (did(t.trip) ? t.trip : null);
+  const now = did(t.trip) ? t.trip : null;
+  // a payment in the loop under way is shown when it happens, not when the loop closes
+  const paidNow = !!now && now.income + now.paid > 0;
+  const trip = paidNow ? now : (last ?? now);
   if (!trip) return null;
   return {
-    running: !last,
+    running: trip === now,
     goods: Object.entries(trip.delivered)
       .filter(([, v]) => v >= 0.5)
       .map(([res, v]) => ({ res, amount: Math.round(v) })),
