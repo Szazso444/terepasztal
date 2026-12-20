@@ -919,10 +919,23 @@ function runOps(ops: Op[]) {
           !railed && (!scene.roads.has(k) || DEPOSITS.has(kind)),
         );
       }
-    for (let k = 0; k < SIZE * SIZE; k++)
-      expect(inside.scatterSprites.has(k), `scatter on ${at(k)} ${where}`).toBe(
-        scatterAtStart.has(k) && !scene.roads.has(k) && !scene.track.has(k),
-      );
+    // (the ground beside road or track is thinned, see clusters.ts: a neighbour of one may lose
+    // scatter it began with, never gain any; away from all of them the scatter is what it began as)
+    const busy = (k: number) => scene.roads.has(k) || scene.track.has(k);
+    for (let k = 0; k < SIZE * SIZE; k++) {
+      const x = k % SIZE,
+        y = Math.floor(k / SIZE);
+      let near = false;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++)
+          if (x + dx >= 0 && y + dy >= 0 && x + dx < SIZE && y + dy < SIZE)
+            near ||= busy((y + dy) * SIZE + x + dx);
+      const has = inside.scatterSprites.has(k);
+      if (busy(k)) expect(has, `scatter on ${at(k)} ${where}`).toBe(false);
+      else if (near)
+        expect(!has || scatterAtStart.has(k), `scatter on ${at(k)} ${where}`).toBe(true);
+      else expect(has, `scatter on ${at(k)} ${where}`).toBe(scatterAtStart.has(k));
+    }
   });
   expect(JSON.stringify([...w.map.props]), 'the map keeps its props').toBe(kept);
 }

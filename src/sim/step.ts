@@ -4,6 +4,7 @@
 // the hooks it passes in.
 
 import { rules, daySeconds } from './rules';
+import { gameMode } from './gameMode';
 import { pieceCost, type TrackKind } from '../world/track';
 import { tickBuildings } from './buildings';
 import { AGE_CHECKS_PER_DAY, type AgeSnapshot } from './ages';
@@ -75,6 +76,10 @@ export function startStock(): Record<string, number> {
       k === 'coal' || k === 'water' ? Math.round(n * rules.startSuppliesMul) : n,
     ]),
   );
+  // Easy's farms hand their goods to the shared pile and the contract trains load from that pile:
+  // the 300 wheat it would start with paid for a dozen contracts in the first three days (each worth
+  // about five times the wheat's market price), so Easy starts without it. The other modes keep it.
+  if (gameMode() === 'easy') supplies.wheat = 0;
   return {
     wood: Math.round(sum('wood') * s),
     stone: Math.round(sum('stone') * s),

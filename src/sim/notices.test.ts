@@ -34,6 +34,10 @@ function train(state: string, more: Partial<Train> = {}): Train {
     eco: false,
     blocked: false,
     blockedTime: 0,
+    maintaining: false,
+    route: [],
+    routeIndex: 0,
+    detour: null,
     ...more,
   } as Train;
 }
@@ -72,6 +76,26 @@ function refreshed(pieces: {
   return n.list;
 }
 const typeOf = (list: Notice[], suffix: string) => list.find((n) => n.key.endsWith(suffix))?.type;
+
+describe('the notice of a train with no route', () => {
+  const textOf = (t: Train) =>
+    refreshed({ trains: [t] }).find((n) => n.key.endsWith(':route'))?.text;
+
+  it('names the stop it cannot reach, and still reports one it cannot name', () => {
+    // the stub builder answers every id with the station "Halt"
+    expect(textOf(train('noRoute', { route: [4, 9], routeIndex: 1 }))).toBe(
+      STR.notice.noRouteTo('Rocket', 'Halt'),
+    );
+    expect(textOf(train('noRoute', { route: [4, 9], routeIndex: 1 }))).toContain('Halt');
+    // a train on a fuel detour is bound for the detour's station
+    expect(textOf(train('noRoute', { route: [4], detour: 9 }))).toContain('Halt');
+    // no stop to name: the plain notice
+    expect(textOf(train('noRoute'))).toBe(STR.notice.noRoute('Rocket'));
+    expect(textOf(train('noRoute', { maintaining: true, route: [4] }))).toBe(
+      STR.notice.noRoute('Rocket'),
+    );
+  });
+});
 
 describe('every notice has an alert type', () => {
   const cases: [string, Notice[], string, AlertType][] = [
