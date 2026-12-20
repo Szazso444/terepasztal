@@ -116,6 +116,14 @@ describe('structure frames', () => {
     );
   });
 
+  it('never turn a painted building into a code-drawn one', () => {
+    const half = { ...turned, painted: (k: string) => k === key || k === `${key}_r1` };
+    expect(structureFrame(half, key, 1)).toBe(`${key}_r1`);
+    expect(structureFrame(half, key, 2)).toBe(key);
+    // all code, as a building without any picture is: the code turns stay
+    expect(structureFrame({ ...turned, painted: () => false }, key, 2)).toBe(`${key}_r2`);
+  });
+
   it('take a negative rotation mod 4', () => {
     expect(structureFrame(turned, key, -1)).toBe(`${key}_r3`);
     expect(structureFrame(turned, key, -2)).toBe(`${key}_r2`);
