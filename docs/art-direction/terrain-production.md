@@ -167,12 +167,19 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
 
 ### Follow-ups on the locked style (2026-09-27)
 
-- Rock only on stacked banks: a single one-level bank stays grass with an occasional noise
-  outcrop; banks that stack two levels within about a tile, and every mountain bank, are rock.
+- Rock only on rock faces (`RockFaces`, `src/render/cliffFace.ts`): the side between two tiles is a
+  face where they differ by two levels or more, or by one with a mountain or rock tile on either
+  side. A single one-level bank elsewhere stays grass with an occasional noise outcrop. A face is
+  solid rock with a ragged outline, never a half-clear wash, and the level treads inside a wall are
+  rock too. A face the camera sees takes a side light (falling to +x darker, to +y lighter), a pale
+  lip and a shaded foot; the rim of a drop turned from the camera, of which only the edge shows, is
+  shaded so it does not draw a bright wire. Rocky ground keeps its stone islands at every height.
   Boulders scatter along stacked banks. `everyBankRock` in the relief style restores the old rule
   for comparison.
-- Summit sprites fade into the rock over a band twice as tall. Plateau tops stay grass, as in
-  the locked version (`everyBankRock` keeps the locked bank rule selectable).
+- Dark ground takes only part of a slope's shade, forest ground at most half, or banks turned from
+  the light show as black bands across a wood.
+- Summit sprites fade into the rock over a band twice as tall. Plateau tops of grass ground stay
+  grass, as in the locked version (`everyBankRock` keeps the locked bank rule selectable).
 - Tile levels live in `src/world/elevation.ts` (hills 2, mountains 4, neighbours within one
   level). The tooltip shows the tile's elevation as a level; sea level is 0. No metres.
 - Rails follow the incline rules in `docs/rail-inclines.md`: each straight line has one
