@@ -397,7 +397,9 @@ export class StationPanel {
     if (v.weekOf) facts.append(this.week(v.weekOf, v.week));
     this.upper.replaceChildren(
       el('p', { class: 'bi-p sp-flavor dim', text: s.def.flavor }),
-      ...v.notes.map((n) => el('div', { class: `tp-note ${n.cls}` }, ...withIcons(n.text))),
+      ...v.notes.map((n) =>
+        el('div', { class: `tp-note ${n.cls}` }, el('span', {}, ...withIcons(n.text))),
+      ),
       facts,
     );
     if (v.production.length) this.upper.append(this.section(P.production, P.perWeek));
@@ -669,7 +671,11 @@ export class StationPanel {
       );
     if (v.next?.unlocks.length)
       out.push(
-        el('div', { class: 'tp-note cyan' }, ...withIcons(P.adds(namesRich(v.next.unlocks)))),
+        el(
+          'div',
+          { class: 'tp-note cyan' },
+          el('span', {}, ...withIcons(P.adds(namesRich(v.next.unlocks)))),
+        ),
       );
     this.upgrade = builder.free ? null : upgradeRow(upgrade, raise);
     out.push(
