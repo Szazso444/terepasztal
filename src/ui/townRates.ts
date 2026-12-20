@@ -1,14 +1,11 @@
 import { STR } from '../strings';
-import { CARGO } from '../sim/cargo';
-
-/** Display names of the cargo, by id. */
-const CARGO_NAMES = new Map(CARGO.map((c) => [c.id, c.name]));
+import { CARGO, cargoName } from '../sim/cargo';
 
 /** What the town panel calls an id in its makes and uses lists, or null for one it skips. */
 export function rateLabel(id: string): string | null {
   if (id === 'power') return STR.town.power;
-  const name = CARGO_NAMES.get(id);
-  return name === undefined ? null : name.toLowerCase();
+  // read each time: the names change with the language, and a table made once keeps the old ones
+  return CARGO.some((c) => c.id === id) ? cargoName(id).toLowerCase() : null;
 }
 
 /**
@@ -66,7 +63,7 @@ export function balanceCells(r: BalanceRow): {
   const used = Math.round(r.used);
   const net = made - used;
   return {
-    label: rateLabel(r.id) ?? r.id,
+    label: rateLabel(r.id) ?? cargoName(r.id),
     made: String(made),
     used: String(used),
     net: net > 0 ? `+${net}` : String(net),

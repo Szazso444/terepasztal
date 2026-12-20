@@ -46,6 +46,8 @@ export class NamePrompt {
   );
   /** what had the focus when the dialog opened */
   private asker: HTMLElement | null = null;
+  /** the question on the screen, to say it again when the language changes (`relabel`) */
+  private current: Question | null = null;
 
   constructor() {
     this.input.addEventListener('keydown', (e) => {
@@ -88,7 +90,30 @@ export class NamePrompt {
     return this.flow.ask({ ...o, title, text }).then((v) => v !== null);
   }
 
+  /**
+   * The question up, said again in the language now: a text said before is said again (`say`), one
+   * that cannot be (a name the player typed) stays. The typed name and the focus are kept.
+   */
+  relabel(say: (text: string) => string | null) {
+    const q = this.current;
+    if (!q || !this.open) return;
+    const again = (t: string | undefined) => (t === undefined ? t : (say(t) ?? t));
+    const asker = this.asker;
+    const typed = q.name !== undefined ? this.input.value : undefined;
+    this.draw({
+      ...q,
+      title: again(q.title) ?? q.title,
+      text: again(q.text) ?? q.text,
+      detail: again(q.detail),
+      yes: again(q.yes),
+      no: again(q.no),
+      name: typed ?? q.name,
+    });
+    this.asker = asker;
+  }
+
   private hide() {
+    this.current = null;
     this.root.style.display = 'none';
     const back = this.asker;
     this.asker = null;
@@ -101,6 +126,7 @@ export class NamePrompt {
   }
 
   private draw(q: Question) {
+    this.current = q;
     const naming = q.name !== undefined;
     const focused = document.activeElement as HTMLElement | null;
     this.asker = focused === document.body ? null : focused;

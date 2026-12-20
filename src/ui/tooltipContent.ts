@@ -23,7 +23,7 @@ import { STR } from '../strings';
 import type { Biome } from '../world/tiles';
 import { biomeTerm } from './biomeTooltip';
 import { fmtDecimal, fmtMoney } from './numberFormat';
-import { MIN_DAYS, netPerDay, netText, netTone, perDay, rateText } from './netRate';
+import { MIN_DAYS, flowText, netPerDay, netText, netTone, perDay, rateText } from './netRate';
 import { makersOf, takenAt, usersOf, type BuildRef } from './resourceOrder';
 import {
   bad,
@@ -382,13 +382,18 @@ export function rateRows(w: WindowFlow): Block[] {
   const net = netPerDay(w);
   if (net === null) return [dim(STR.res.netWait)];
   const tone = netTone(net);
-  const per = (n: number) => num(rateText(perDay(n, w) ?? 0));
+  /** a line of the breakdown: signed and coloured by which way it moves the stock */
+  const line = (label: string, n: number, dir: 'in' | 'out') =>
+    row(label, num(flowText(perDay(n, w) ?? 0, dir)), {
+      indent: true,
+      tone: dir === 'in' ? 'good' : 'bad',
+    });
   return [
     row(STR.res.netDay, num(netText(net)), tone === 'good' || tone === 'bad' ? { tone } : {}),
-    ...(w.produced > 0 ? [row(STR.res.madeDay, per(w.produced), { indent: true })] : []),
-    ...(w.trainsIn > 0 ? [row(STR.res.trainsInDay, per(w.trainsIn), { indent: true })] : []),
-    ...(w.consumed > 0 ? [row(STR.res.usedDay, per(w.consumed), { indent: true })] : []),
-    ...(w.trainsOut > 0 ? [row(STR.res.trainsOutDay, per(w.trainsOut), { indent: true })] : []),
+    ...(w.produced > 0 ? [line(STR.res.madeDay, w.produced, 'in')] : []),
+    ...(w.trainsIn > 0 ? [line(STR.res.trainsInDay, w.trainsIn, 'in')] : []),
+    ...(w.consumed > 0 ? [line(STR.res.usedDay, w.consumed, 'out')] : []),
+    ...(w.trainsOut > 0 ? [line(STR.res.trainsOutDay, w.trainsOut, 'out')] : []),
     ...(w.builtToday >= 1 ? [row(STR.res.builtToday, num(Math.round(w.builtToday)))] : []),
     dim(STR.res.netWindow(fmtDecimal(Math.round(w.days * 10) / 10, 1))),
   ];
@@ -402,17 +407,24 @@ export function moneyRows(w: MoneyWindow): Block[] {
   const net = netMoneyPerDay(w, MIN_DAYS);
   if (net === null) return [dim(STR.res.netWait)];
   const tone = netTone(net);
-  const per = (n: number) => num(rateText(n / w.days));
-  const kinds = (list: readonly LedgerKind[]): Block[] =>
+  const kinds = (list: readonly LedgerKind[], dir: 'in' | 'out'): Block[] =>
     list.flatMap((k) =>
-      w.by[k] > 0 ? [row(STR.res.money[k], per(w.by[k]), { indent: true })] : [],
+      w.by[k] > 0
+        ? [
+            row(STR.res.money[k], num(flowText(w.by[k] / w.days, dir)), {
+              indent: true,
+              tone: dir === 'in' ? 'good' : 'bad',
+            }),
+          ]
+        : [],
     );
   const built = builtNet(w);
   return [
     row(STR.res.netDay, num(netText(net)), tone === 'good' || tone === 'bad' ? { tone } : {}),
-    ...kinds(MONEY_IN),
-    ...kinds(MONEY_OUT),
-    ...(built > 0 ? [row(STR.res.money.build, per(built))] : []),
+    ...kinds(MONEY_IN, 'in'),
+    ...kinds(MONEY_OUT, 'out'),
+    // building is no part of the net, so it stays unsigned and plain
+    ...(built > 0 ? [row(STR.res.money.build, num(rateText(built / w.days)))] : []),
     dim(STR.res.netWindow(fmtDecimal(Math.round(w.days * 10) / 10, 1))),
   ];
 }

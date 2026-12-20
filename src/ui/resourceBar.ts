@@ -33,6 +33,9 @@ const NOT_BOUGHT = new Map<string, number>();
  * (`RESOURCE_GROUPS`), each cell a term whose tooltip links the buildings that make and use it. A
  * resource shows once its age has come or it is in stock (`barGroups`); the famine warning ends it.
  */
+/** the bar's own side padding (style.css `#resbar`), which a reserved end comes on top of */
+const RIGHT_PAD = 11;
+
 export class ResourceBar {
   readonly root = el('div', { id: 'resbar', class: 'strip' });
   /** the groups and the famine warning: it shrinks and clips, so nothing leaves the screen */
@@ -107,6 +110,15 @@ export class ResourceBar {
     // a window resize changes the room
     if (typeof ResizeObserver !== 'undefined')
       new ResizeObserver(() => this.fit()).observe(this.root);
+  }
+
+  /**
+   * Keep `px` of the bar's right end free (the paused pill stands over it): the cells tighten or
+   * lose their nets (`fit`) rather than run under it. 0 gives the end back.
+   */
+  reserve(px: number) {
+    this.root.style.paddingRight = px > 0 ? `${px + RIGHT_PAD}px` : '';
+    this.fit();
   }
 
   /**
