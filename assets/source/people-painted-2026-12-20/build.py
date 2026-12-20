@@ -32,6 +32,17 @@ GROUND_SRC = SOLE_SRC - 30
 # cut a third wider than painted, and its contour and colour are a little heavier.
 WIDEN = 1.35
 RIM_TEXELS = 2
+# At 1x a figure is nine pixels tall and its painted clothes are brown and grey, the colours of the
+# plinths and paths it walks on. `lift` brings the darks up and the colour out, `rim_light` puts the
+# upper-left light on its edge, and `rim` draws the contour a pixel deep on the side away from the
+# light (right and below), so it parts from grass and from stone alike.
+LIFT_GAMMA = 0.72  # < 1 lifts the darks most
+LIFT_SAT = 1.35
+LIFT_ADD = 0.03
+LIGHT_TEXELS = 3  # rim light depth, from the upper-left edge
+LIGHT_MIX = 0.5
+LIGHT = (1.0, 0.93, 0.76)
+SHADE_TEXELS = 4  # contour on the shadow side: one world pixel
 
 OUTLINE = (46, 40, 38)
 SHADOW = (20, 24, 28)
@@ -130,14 +141,40 @@ def crisp(p):
     return np.dstack([rgb, alpha])
 
 
+def lift(p):
+    """Clothes and skin lighter and clearer than painted: darks come up most, then more colour."""
+    rgb, alpha = np.clip(p[..., :3], 0, 1) ** LIFT_GAMMA, p[..., 3]
+    mean = rgb.mean(axis=2, keepdims=True)
+    rgb = np.clip(mean + (rgb - mean) * LIFT_SAT + LIFT_ADD, 0, 1)
+    return np.dstack([rgb, alpha])
+
+
+def rim_light(p):
+    """The light from the upper left, caught on the figure's upper-left edge."""
+    rgb, alpha = p[..., :3], p[..., 3]
+    solid = alpha > 0.5
+    lit = np.zeros_like(solid)
+    for k in range(1, LIGHT_TEXELS + 1):
+        up_left = np.zeros_like(solid)
+        up_left[k:, k:] = solid[:-k, :-k]
+        lit |= solid & ~up_left
+    glow = np.array(LIGHT, np.float32)
+    mix = np.where(lit, LIGHT_MIX, 0)[..., None]
+    return np.dstack([rgb * (1 - mix) + glow * mix, alpha])
+
+
 def rim(p):
-    """A selective contour (art direction): lower and side rims only, never the lit top."""
-    for _ in range(RIM_TEXELS):
+    """
+    A selective contour (art direction): the side rims, deeper on the shadow side (right and
+    below, `SHADE_TEXELS`) than on the light side (left, `RIM_TEXELS`), never the lit top.
+    """
+    for step in range(SHADE_TEXELS):
         rgb, alpha = p[..., :3], p[..., 3]
         solid = alpha > 0.5
         near = np.zeros_like(solid)
         near[:, 1:] |= solid[:, :-1]  # pixel right of the figure
-        near[:, :-1] |= solid[:, 1:]  # pixel left of it
+        if step < RIM_TEXELS:
+            near[:, :-1] |= solid[:, 1:]  # pixel left of it
         near[1:, :] |= solid[:-1, :]  # pixel under it
         edge = near & ~solid
         ink = np.array(OUTLINE, np.float32) / 255
@@ -187,7 +224,7 @@ def main():
                     small, sax, say = shrink(frame, ax)
                     save(
                         f"{profession}_{view}_{pose}_f{k}",
-                        shadow(rim(crisp(small)), sax, say),
+                        shadow(rim(rim_light(lift(crisp(small)))), sax, say),
                         sax,
                         say,
                     )
@@ -200,7 +237,7 @@ def main():
         axs = register(frames)
         for f, k in enumerate((1, 0)):
             small, sax, say = shrink(frames[k], axs[k])
-            save(f"walker_{outfit}_f{f}", rim(crisp(small)), sax, say)
+            save(f"walker_{outfit}_f{f}", rim(rim_light(lift(crisp(small)))), sax, say)
 
     (out / "atlas.json").write_text(
         json.dumps({"resolution": RESOLUTION, "partial": True, "frames": anchors}, indent=2) + "\n",
