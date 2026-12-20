@@ -878,6 +878,7 @@ export const HU: Strings = {
     noPower: (n: string) => `${n}: nincs áram ezen a vonalon`,
     overweight: (n: string) => `${n}: túl nehéz a mozdonyoknak`,
     noRoute: (n: string) => `${n}: nincs útvonal a következő megállóhoz`,
+    noRouteTo: (n: string, stop: string) => `${n}: nincs útvonal ide: ${stop}`,
     stuck: (n: string, sec: number) => `${n}: ${sec} mp óta nem mozdult`,
     ecoMode: (n: string) => `${n}: fogytán az üzemanyag, takarékosan halad`,
     held: (n: string) => `${n}: a forgalom feltartja`,
@@ -2756,8 +2757,12 @@ export const HU: Strings = {
       `${x},${y} kapu: ${present}; ${name} ezt igényli: ${needs}`,
     gateNoTrack: (x: number, y: number) => `${x},${y} kapu: nincs sín`,
     gateStub: (x: number, y: number) => `${x},${y} kapu: a sín rögtön a kapu után véget ér`,
+    gateTrainAhead: (x: number, y: number) =>
+      `${x},${y} kapu: a kapu mögött rögtön egy vonat áll az úton`,
     gateRoom: (x: number, y: number, run: number, need: number) =>
       `${x},${y} kapu: ${dec(run, 1)} csempe a kifutó, a szerelvény ${dec(need, 1)} hosszú`,
+    gateRoomTrain: (x: number, y: number, run: number, need: number) =>
+      `${x},${y} kapu: ${dec(run, 1)} csempe után vonat áll az úton, a szerelvény ${dec(need, 1)} hosszú`,
     gateBusy: (x: number, y: number) => `${x},${y} kapu: vonat áll rajta`,
     gateNoRoute: (x: number, y: number, s: string) =>
       `${x},${y} kapu: nincs a szerelvény számára járható út ide: ${s}`,

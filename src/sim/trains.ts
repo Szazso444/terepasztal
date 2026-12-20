@@ -475,6 +475,8 @@ const LOOKAHEAD = 2.5;
 const HOLD_GAP = 0.45;
 /** tiles short of the end of its path at which a train has arrived */
 const ARRIVE = 1e-3;
+/** A speed below this is standing still (`dispatch`: a train at rest may be at a stop by its body). */
+const STANDING = 1e-3;
 /**
  * Tiles within which a point of the trail counts as on a tile edge: rounding in the car lengths
  * and in the trail's sums. A head on an edge stands on the tile it is leaving; a rear end on the
@@ -2095,10 +2097,26 @@ export class Train {
         }
       }
     }
+    if (!path && this.standsOnPlatform(track, targetSet)) {
+      // No way to a platform tile ahead or behind, and the train stands with its body on one: a
+      // long consist at one station covers the platform of the next, and a search cannot reach a
+      // tile under the train itself (forward it only runs on from the head, and a back-up search
+      // starts from the rear, past it), so it would stand in `noRoute` for good. Loading asks for
+      // no wagon at a given place on the platform, only that the train stands on it. Only a train
+      // at rest and only when no way exists: one under way that merely passes over a platform has
+      // not arrived, and a train that can run to its stop still does.
+      this.path = null;
+      return true;
+    }
     if (!path) return false;
     this.setPath(path, map, track, builder);
     this.trackVersion = track.version;
     return true;
+  }
+
+  /** Whether the train is at rest with some part of its body on one of the platform tiles. */
+  private standsOnPlatform(track: TrackGraph, tiles: ReadonlySet<number>): boolean {
+    return this.speed < STANDING && this.occupancyKeys(track.w).some((k) => tiles.has(k));
   }
 
   /**

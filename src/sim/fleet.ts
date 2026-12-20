@@ -400,6 +400,8 @@ export class Fleet {
       let cin = entry;
       let run = 0;
       let tiles = 0;
+      // the walk ended at a tile another train stands on, with the track going on
+      let cutByTrain = false;
       for (;;) {
         const exits = this.track.exits(cx, cy, cin);
         const out2 = exits.find((e) => e === (cin + 2) % 4) ?? exits[0];
@@ -413,18 +415,27 @@ export class Fleet {
         if (!this.track.connected(cx, cy, out2)) break;
         const np = this.track.get(nx, ny)!;
         if (!t.access.classes.has(pieceClassFor(np, (out2 + 2) % 4))) break;
-        if (this.occupants(nx, ny, t.id).some((o) => !(o.maintaining && o.state === 'idle'))) break;
+        if (this.occupants(nx, ny, t.id).some((o) => !(o.maintaining && o.state === 'idle'))) {
+          cutByTrain = true;
+          break;
+        }
         cx = nx;
         cy = ny;
         cin = (out2 + 2) % 4;
       }
       info.run = run;
+      // a run cut short by a train is that train's doing, not the track's: it ends or is too short
+      // only where the walk stopped for want of track
       if (tiles < 2) {
-        info.reason = STR.compat.gateStub(g.x, g.y);
+        info.reason = cutByTrain
+          ? STR.compat.gateTrainAhead(g.x, g.y)
+          : STR.compat.gateStub(g.x, g.y);
         continue;
       }
       if (run < need) {
-        info.reason = STR.compat.gateRoom(g.x, g.y, run, need);
+        info.reason = cutByTrain
+          ? STR.compat.gateRoomTrain(g.x, g.y, run, need)
+          : STR.compat.gateRoom(g.x, g.y, run, need);
         continue;
       }
       info.ok = true;

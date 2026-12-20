@@ -1131,6 +1131,7 @@ const EN = {
     noPower: (n: string) => `${n}: no power on this line`,
     overweight: (n: string) => `${n}: too heavy for its engines`,
     noRoute: (n: string) => `${n}: no route to its next stop`,
+    noRouteTo: (n: string, stop: string) => `${n}: no route to ${stop}`,
     stuck: (n: string, sec: number) => `${n}: has not moved for ${sec} s`,
     ecoMode: (n: string) => `${n}: low on fuel, crawling to save it`,
     held: (n: string) => `${n}: held by traffic`,
@@ -3141,8 +3142,12 @@ const EN = {
       `Gate ${x},${y}: ${present}; ${name} needs ${needs}`,
     gateNoTrack: (x: number, y: number) => `Gate ${x},${y}: no track`,
     gateStub: (x: number, y: number) => `Gate ${x},${y}: the track ends right after the gate`,
+    gateTrainAhead: (x: number, y: number) =>
+      `Gate ${x},${y}: a train stands in the way just past the gate`,
     gateRoom: (x: number, y: number, run: number, need: number) =>
       `Gate ${x},${y}: ${run.toFixed(1)} tiles of run, the consist is ${need.toFixed(1)} long`,
+    gateRoomTrain: (x: number, y: number, run: number, need: number) =>
+      `Gate ${x},${y}: a train stands in the way after ${run.toFixed(1)} tiles, the consist is ${need.toFixed(1)} long`,
     gateBusy: (x: number, y: number) => `Gate ${x},${y}: a train stands on it`,
     gateNoRoute: (x: number, y: number, s: string) =>
       `Gate ${x},${y}: no route to ${s} the consist may use`,
