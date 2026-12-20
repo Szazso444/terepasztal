@@ -1,0 +1,358 @@
+{
+  "resolution": 4,
+  "partial": true,
+  "frames": {
+    "people/passenger_front_walk_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/passenger_front_walk_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/passenger_front_walk_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/passenger_front_walk_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/passenger_back_walk_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/passenger_back_walk_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/passenger_back_walk_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/passenger_back_walk_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_front_walk_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_front_walk_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_front_walk_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_front_walk_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_front_carry_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_front_carry_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_front_carry_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_front_carry_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_back_walk_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_back_walk_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_back_walk_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_back_walk_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_back_carry_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_back_carry_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_back_carry_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/lumberjack_back_carry_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_front_walk_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_front_walk_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_front_walk_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_front_walk_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_front_carry_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_front_carry_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_front_carry_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_front_carry_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_back_walk_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_back_walk_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_back_walk_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_back_walk_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_back_carry_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_back_carry_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_back_carry_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/stone_mason_back_carry_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_front_walk_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_front_walk_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_front_walk_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_front_walk_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_front_carry_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_front_carry_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_front_carry_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_front_carry_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_back_walk_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_back_walk_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_back_walk_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_back_walk_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_back_carry_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_back_carry_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_back_carry_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/farmer_back_carry_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_front_walk_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_front_walk_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_front_walk_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_front_walk_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_front_carry_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_front_carry_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_front_carry_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_front_carry_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_back_walk_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_back_walk_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_back_walk_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_back_walk_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_back_carry_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_back_carry_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_back_carry_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/pump_hand_back_carry_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/railway_worker_front_walk_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/railway_worker_front_walk_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/railway_worker_front_walk_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/railway_worker_front_walk_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/railway_worker_back_walk_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/railway_worker_back_walk_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/railway_worker_back_walk_f2": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/railway_worker_back_walk_f3": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/walker_0_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/walker_0_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/walker_1_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/walker_1_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/walker_2_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/walker_2_f1": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/walker_3_f0": {
+      "ax": 24,
+      "ay": 46
+    },
+    "people/walker_3_f1": {
+      "ax": 24,
+      "ay": 46
+    }
+  }
+}
