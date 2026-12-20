@@ -1,17 +1,12 @@
 {
   "rocket": {
-    "tiles": 0.75,
+    "tiles": 0.7217,
     "sprite": true,
     "trucks": {},
     "wheels": {
-      "tender": {
-        "phases": 8,
-        "cycle": 0.383844,
-        "layer": "tender-w"
-      },
       "engine": {
         "phases": 8,
-        "cycle": 0.480057,
+        "cycle": 0.730603,
         "layer": "engine-w"
       }
     },
@@ -20,16 +15,16 @@
     "smoke": [
       {
         "part": "engine",
-        "along": 0.174,
-        "up": 20.5
+        "along": 0.229,
+        "up": 27.3
       }
     ],
     "lamps": [
       {
         "part": "engine",
-        "along": 0.193,
-        "across": 0.0,
-        "up": 7.5
+        "along": 0.34,
+        "across": 0,
+        "up": 8.2
       }
     ]
   },
@@ -57,7 +52,7 @@
       {
         "part": "body",
         "along": 0.358,
-        "across": 0.0,
+        "across": 0,
         "up": 8.8
       }
     ]
@@ -114,7 +109,7 @@
       {
         "part": "body",
         "along": 0.289,
-        "up": 10.1
+        "up": 11.6
       }
     ],
     "lamps": [
@@ -122,24 +117,24 @@
         "part": "body",
         "along": 0.354,
         "across": -0.069,
-        "up": 8.5
+        "up": 9.6
       },
       {
         "part": "body",
         "along": 0.354,
         "across": 0.069,
-        "up": 8.5
+        "up": 9.6
       }
     ]
   },
   "mav490": {
-    "tiles": 0.8228,
+    "tiles": 1.1981,
     "sprite": true,
     "trucks": {},
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.302318,
+        "cycle": 0.362782,
         "layer": "body-w"
       }
     },
@@ -148,16 +143,16 @@
     "smoke": [
       {
         "part": "body",
-        "along": 0.336,
-        "up": 18.1
+        "along": 0.393,
+        "up": 22
       }
     ],
     "lamps": [
       {
         "part": "body",
-        "along": 0.409,
-        "across": 0.0,
-        "up": 8.5
+        "along": 0.476,
+        "across": 0,
+        "up": 17.5
       }
     ]
   },
@@ -188,7 +183,7 @@
       {
         "part": "body",
         "along": -0.184,
-        "up": 24.0
+        "up": 18.7
       }
     ],
     "lamps": [
@@ -196,7 +191,7 @@
         "part": "body",
         "along": 0.787,
         "across": 0.016,
-        "up": 20.0
+        "up": 15.9
       }
     ]
   },
@@ -242,31 +237,16 @@
   "mav375": {
     "tiles": 1.753,
     "sprite": true,
-    "trucks": {
-      "body": [0, 1]
-    },
+    "trucks": {},
     "wheels": {
       "body": {
         "phases": 8,
         "cycle": 0.593098,
         "layer": "body-w"
-      },
-      "body-t0": {
-        "phases": 8,
-        "cycle": 0.477512,
-        "integrated": true
-      },
-      "body-t1": {
-        "phases": 8,
-        "cycle": 0.477512,
-        "integrated": true
       }
     },
     "spriteFacings": 192,
-    "truckOffsets": {
-      "body-t0": 0,
-      "body-t1": 0
-    },
+    "truckOffsets": {},
     "smoke": [
       {
         "part": "body",
@@ -441,7 +421,7 @@
       {
         "part": "body",
         "along": 0.931,
-        "across": 0.0,
+        "across": 0,
         "up": 23.4
       },
       {
@@ -807,7 +787,7 @@
       {
         "part": "engine",
         "along": 1.007,
-        "across": 0.0,
+        "across": 0,
         "up": 10.1
       },
       {
@@ -1003,8 +983,8 @@
       {
         "part": "engine",
         "along": 0.875,
-        "across": 0.0,
-        "up": 22.0
+        "across": 0,
+        "up": 22
       },
       {
         "part": "engine",
@@ -2633,13 +2613,13 @@
     "lamps": []
   },
   "narrow_tool_van": {
-    "tiles": 0.5419,
+    "tiles": 0.6191,
     "sprite": true,
     "trucks": {},
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.182348,
+        "cycle": 0.292241,
         "layer": "body-w"
       }
     },
