@@ -20,8 +20,8 @@ export function fragment(...parts: Content[]): DocumentFragment {
 }
 
 /** The painted icon of a resource, `icons/<id>` of the atlas; empty when the atlas has none. */
-export function resIcon(atlas: AtlasRegistry, id: string): HTMLElement {
-  return sharedResIcon(atlas, id, 'ec-res');
+export function resIcon(atlas: AtlasRegistry, id: string, beside = false): HTMLElement {
+  return sharedResIcon(atlas, id, 'ec-res', beside);
 }
 
 /**

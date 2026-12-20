@@ -71,46 +71,47 @@ describe('a tank turns red and amber', () => {
 
 describe('the tanks of a train', () => {
   it('lists fuel and water for a steam engine, naming the fuel', () => {
-    const rows = tankRows(steam, 'Oil');
+    const rows = tankRows(steam);
     expect(rows.map((r) => r.key)).toEqual(['fuel', 'water']);
-    expect(rows[0].label).toBe(`${STR.train.fuel} (coal)`);
+    // the icon names the good: no label writes it
+    expect(rows[0].label).toBe(STR.train.fuel);
     expect(rows[0].icon).toBe('coal');
-    expect(rows[1].label).toBe(STR.train.water);
+    expect(rows[1]).toMatchObject({ icon: 'water', label: '' });
   });
 
-  it('lists the oil for a diesel engine under the oil is named', () => {
-    const rows = tankRows({ ...none, diesel: true, oil: 50, oilCap: 100, oilRate: 0.05 }, 'Diesel');
+  it('lists the oil for a diesel engine with no label beside its icon', () => {
+    const rows = tankRows({ ...none, diesel: true, oil: 50, oilCap: 100, oilRate: 0.05 });
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ key: 'oil', label: 'Diesel', value: 50, cap: 100, tone: '' });
+    expect(rows[0]).toMatchObject({ key: 'oil', label: '', value: 50, cap: 100, tone: '' });
   });
 
   it('lists the battery carts of an electric train and no fuel tank', () => {
-    const rows = tankRows(
-      { ...none, electric: true, battery: 0.5, batteryCap: 60, powerRate: 0.12 },
-      'Oil',
-    );
+    const rows = tankRows({
+      ...none,
+      electric: true,
+      battery: 0.5,
+      batteryCap: 60,
+      powerRate: 0.12,
+    });
     expect(rows.map((r) => r.key)).toEqual(['battery']);
     // half a unit is under five tiles of the power drawn
     expect(rows[0].tone).toBe('bad');
   });
 
   it('has no tank for an electric engine that draws from the wire alone', () => {
-    expect(tankRows({ ...none, electric: true, powerRate: 0.12 }, 'Oil')).toEqual([]);
+    expect(tankRows({ ...none, electric: true, powerRate: 0.12 })).toEqual([]);
   });
 
   it('lists steam first, then oil, then the battery, as one train can hold all three', () => {
-    const rows = tankRows(
-      {
-        ...steam,
-        diesel: true,
-        oil: 10,
-        oilCap: 20,
-        oilRate: 0.01,
-        batteryCap: 60,
-        battery: 60,
-      },
-      'Oil',
-    );
+    const rows = tankRows({
+      ...steam,
+      diesel: true,
+      oil: 10,
+      oilCap: 20,
+      oilRate: 0.01,
+      batteryCap: 60,
+      battery: 60,
+    });
     expect(rows.map((r) => r.key)).toEqual(['fuel', 'water', 'oil', 'battery']);
   });
 

@@ -330,7 +330,8 @@ describe('the Contracts tab', () => {
 
   it('a row: good and destination, progress, pay', () => {
     const [row] = contractRows([contract(1)], 100, null).rows;
-    expect(row.title).toBe('Coal → Birch');
+    expect(row.res).toBe('coal');
+    expect(row.title).toBe('→ Birch');
     expect(row.progress).toBe('25 / 100');
     expect(row.share).toBe(26);
     expect(row.pay).toBe('+$1,200');

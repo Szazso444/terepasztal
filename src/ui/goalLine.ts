@@ -1,7 +1,7 @@
 import { STR } from '../strings';
 import { el } from './dom';
-import { setRich } from './resIcon';
-import { stripRich } from './resTokens';
+import { ttAttach, ttText } from './tooltip';
+import { setRich, withIcons } from './resIcon';
 import { fmtDaysAbout } from './numberFormat';
 
 /**
@@ -376,7 +376,9 @@ export class GoalLine {
       pip.classList.toggle('now', v.current === id);
     }
     setRich(this.text, text);
-    this.root.title = !this.said && !this.note && v.detail ? stripRich(v.detail) : '';
+    // the full sentence on hover, in the game's tooltip so its goods are drawn as icons
+    const detail = !this.said && !this.note ? v.detail : undefined;
+    ttAttach(this.root, 'goal-line', detail ? () => [ttText(...withIcons(detail))] : null);
     this.bar.style.display = bar === undefined ? 'none' : '';
     this.barFill.style.width = `${Math.round((bar ?? 0) * 100)}%`;
     this.root.classList.toggle('with-bar', bar !== undefined);

@@ -1,5 +1,6 @@
 import type { AtlasRegistry } from '../engine/atlas';
 import { el } from './dom';
+import { nameIcon, resName } from './resIcon';
 import { spriteImg } from './spritePreview';
 import { NO_CHANGE, signedPercent } from './tooltipFormat';
 import {
@@ -82,8 +83,9 @@ export function ttPercent(m: number): Node {
 }
 
 /**
- * A resource: its atlas icon `icons/<cargo>` at 16 px (twice the 8 px icon, pixelated), then its
- * name in lower case, underlined, never wrapped.
+ * A resource listed by name, as a guide page lists it: its atlas icon `icons/<cargo>` at 16 px
+ * (twice the 8 px icon, pixelated), then its name in lower case, underlined, never wrapped. A
+ * tooltip shows the icon alone (`ttIcon`).
  */
 export function ttRes(atlas: AtlasRegistry, cargo: string, name: string): HTMLElement {
   return el(
@@ -94,9 +96,17 @@ export function ttRes(atlas: AtlasRegistry, cargo: string, name: string): HTMLEl
   );
 }
 
-/** A resource's atlas icon `icons/<id>` alone, at the size `ttRes` draws it. */
-export function ttIcon(atlas: AtlasRegistry, id: string): HTMLElement {
-  return spriteImg(atlas, `icons/${id}`, 2, 'tt-icon');
+/**
+ * A resource in a tooltip: its atlas icon `icons/<id>` alone, at the size `ttRes` draws it, named
+ * on hover and to a screen reader. An id the atlas has no icon for stands as its name. An empty
+ * `name` is a picture beside words that already say it.
+ */
+export function ttIcon(atlas: AtlasRegistry, id: string, name = resName(id)): HTMLElement {
+  if (name && !atlas.has(`icons/${id}`))
+    return el('span', { class: 'tt-res', text: name.toLowerCase() });
+  const i = spriteImg(atlas, `icons/${id}`, 2, 'tt-icon');
+  if (name) nameIcon(i, name);
+  return i;
 }
 
 /**
@@ -120,6 +130,23 @@ export function ttLabel(mark: Node, cls: string, key: string, build: TipBuild): 
   const t = el('span', { class: `tt-label ${cls}`, 'data-label': key }, mark);
   TERMS.set(t, build);
   return t;
+}
+
+/**
+ * Gives an element that stands on its own (a button, the goal line) a tooltip of the stack, which
+ * can draw a resource's icon where a native `title` cannot. As a label's, it needs no wiring; its
+ * look stays its own. Null takes the tooltip away. Calling it again only renews what it builds.
+ */
+export function ttAttach(t: HTMLElement, key: string, build: TipBuild | null) {
+  if (!build) {
+    t.removeAttribute('data-label');
+    t.classList.remove('tt-tip');
+    TERMS.delete(t);
+    return;
+  }
+  t.classList.add('tt-tip');
+  if (t.getAttribute('data-label') !== key) t.setAttribute('data-label', key);
+  TERMS.set(t, build);
 }
 
 /** A line of plain text. */
@@ -226,7 +253,8 @@ function barAnchor(t: Element, box: DOMRect): Point {
 
 /** Draws the stack's tooltips in one layer and reports the pointer to the stack. */
 /** The label an event's target is part of, null for none. */
-const labelAt = (t: EventTarget | null) => (t instanceof Element ? t.closest('.tt-label') : null);
+const labelAt = (t: EventTarget | null) =>
+  t instanceof Element ? t.closest('.tt-label, .tt-tip') : null;
 
 class TooltipLayer implements TipView<TipContent> {
   readonly root = el('div', { id: 'tooltip-stack' });

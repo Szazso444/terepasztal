@@ -2,7 +2,8 @@ import { el } from './dom';
 import { STR } from '../strings';
 import { RESOURCE_IDS, type ResourceStore } from '../sim/stores';
 import type { AtlasRegistry } from '../engine/atlas';
-import { resIcon } from './resIcon';
+import { chipEl, resIcon } from './resIcon';
+import { splitRich } from './resTokens';
 import { MIN_DAYS, netPerDay, netText, netTone } from './netRate';
 import { netMoneyPerDay, type MoneyWindow } from '../sim/moneyLedger';
 import { ShownFlows } from '../sim/stats';
@@ -47,7 +48,7 @@ export class ResourceBar {
   private nets = new Map<string, HTMLElement>();
   /** each group's wrapper, with the separator before it (none before the first) */
   private groups: { root: HTMLElement; sep: HTMLElement | null }[] = [];
-  private famine = el('span', { class: 'value red', text: STR.res.famine });
+  private famine = el('span', { class: 'value red' });
   /** the rolling weekly flows of the store shown, worked out on `refreshFlows` */
   private flows = new ShownFlows(RESOURCE_IDS);
   /** Supplied by the game: residents, and the food they and the crews eat a week. */
@@ -103,6 +104,10 @@ export class ResourceBar {
       this.cellsBox.append(group);
       this.groups.push({ root: group, sep });
     });
+    // the good's icon in the warning, from this bar's own atlas
+    this.famine.append(
+      ...splitRich(STR.res.famine).map((p) => (typeof p === 'string' ? p : chipEl(p, atlas))),
+    );
     this.cellsBox.append(this.famine);
     this.root.append(this.cellsBox);
     this.famine.style.display = 'none';

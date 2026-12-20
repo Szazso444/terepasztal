@@ -170,7 +170,7 @@ export class MarketScreen implements Screen {
     return el(
       'span',
       { class: 'ec-name' },
-      this.atlas ? resIcon(this.atlas, c.id) : null,
+      this.atlas ? resIcon(this.atlas, c.id, true) : null,
       el('span', { text: c.name }),
     );
   }

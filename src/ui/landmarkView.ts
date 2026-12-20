@@ -15,7 +15,6 @@ import {
   type LandmarkStage,
   type ProduceReason,
 } from '../sim/landmarks';
-import { cargoName } from '../sim/cargo';
 import { costRich, moneyRich, namesRich } from './resTokens';
 import type { Cost } from '../data/content';
 import type { WindLevel } from '../sim/wind';
@@ -184,7 +183,7 @@ function progressOf(item: LandmarkItem, def: LandmarkDef): ProgressView[] {
     // the trains move fractions: a whole unit shows once it is whole
     const shown = Math.min(required, Math.floor(got + 1e-6));
     return {
-      text: STR.landmarks.progress(cargoName(cargo), shown, required),
+      text: STR.landmarks.progress(namesRich([cargo]), shown, required),
       share: required > 0 ? got / required : 1,
     };
   });

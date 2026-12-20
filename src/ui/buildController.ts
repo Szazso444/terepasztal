@@ -2399,7 +2399,8 @@ export class BuildController {
     const check = this.builder.checkStation(x, y, defId, this.rot);
     return placingTip({
       name: def.name,
-      refusal: check.ok ? null : (check.reason ?? ''),
+      // goods a store is short of are chips here, as in the status line (resTokens.ts)
+      refusal: check.ok ? null : (placementReason(check) ?? ''),
       breakdown: check.ok
         ? harvestBreakdown(this.builder.map, x, y, defId, 1, season, rules)
         : null,

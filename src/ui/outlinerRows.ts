@@ -3,7 +3,6 @@
  * them from literals. `outliner.ts` draws them, and compares their text to know when to draw again.
  */
 import { contractAtRisk } from '../sim/alerts';
-import { cargoName } from '../sim/cargo';
 import type { ContractRarity } from '../sim/contracts';
 import { TRAIN_COLOURS, shownTrainColour } from '../sim/trainColours';
 import { STR } from '../strings';
@@ -317,7 +316,8 @@ export function contractRows(
         id: c.id,
         rarity: c.rarity,
         res: c.cargo,
-        title: `${cargoName(c.cargo)} → ${c.dest}`,
+        // the good's icon stands before it
+        title: `→ ${c.dest}`,
         progress: `${fmtInt(Math.floor(c.delivered))} / ${fmtInt(c.amount)}`,
         share: Math.round((c.delivered / c.amount) * 100),
         left: fmtSpanAbout(Math.max(0, c.expires - now)),

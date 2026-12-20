@@ -5,12 +5,13 @@
 import { content, type BuildingDef } from '../data/content';
 import { AGE_CHECKS_PER_DAY } from '../sim/ages';
 import { BRIDGE_SLOW_FACTOR, BRIDGE_SLOW_SHARE, bridgeCarries } from '../sim/bridges';
-import { CARGO, cargoName } from '../sim/cargo';
+import { CARGO } from '../sim/cargo';
 import { rules } from '../sim/rules';
 import { HEADWAY, type SignalLevel } from '../sim/signals';
 import { inSupplyMode } from '../sim/supply';
 import { DRIFT_MAX, DRIFTING } from '../sim/trade';
 import { STR } from '../strings';
+import { namesRich } from './resTokens';
 import { BUILDABLE_CLASSES } from '../world/track';
 
 const HOURS_PER_DAY = 24;
@@ -25,10 +26,7 @@ export function modesHint() {
 /** The fuels of this game's chain whose price wanders, and how far. */
 export function driftHint() {
   const fuels = CARGO.filter((c) => DRIFTING.includes(c.id) && inSupplyMode(c));
-  return STR.market.driftHint(
-    fuels.map((c) => cargoName(c.id).toLowerCase()).join(', '),
-    wholePercent(DRIFT_MAX - 1),
-  );
+  return STR.market.driftHint(namesRich(fuels.map((c) => c.id)), wholePercent(DRIFT_MAX - 1));
 }
 
 /** What a signalling level does: stock without in-cab keeps the gap of an absolute block. */

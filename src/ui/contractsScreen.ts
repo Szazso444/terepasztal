@@ -27,9 +27,9 @@ import {
 } from '../sim/save';
 import type { GameClock } from '../sim/time';
 import type { AtlasRegistry } from '../engine/atlas';
-import { cargoDef } from '../sim/cargo';
 import { fmtSpanAbout } from './numberFormat';
-import { fragment, liveMeter, resIcon, ScrollKeep, setText } from './economyParts';
+import { fragment, liveMeter, ScrollKeep, setText } from './economyParts';
+import { chipEl } from './resIcon';
 import {
   activeByDeadline,
   contractTabs,
@@ -314,7 +314,6 @@ export class ContractsScreen implements Screen {
   // ---------------------------------------------------------------- one card
   private card(c: Contract): HTMLElement {
     const lost = payoutLost(c.status);
-    const cargo = cargoDef(c.cargo);
     const route = el('span', {
       class: 'ec-route',
       text: `${this.stationName(c.originId)} → ${this.stationName(c.destId)}`,
@@ -338,8 +337,11 @@ export class ContractsScreen implements Screen {
       title: contractTitle(c.name),
       right: el('span', { class: `ec-pay ${lost ? 'lost' : ''}`.trim(), text: fmtMoney(c.payout) }),
       sub: fragment(
-        this.atlas ? resIcon(this.atlas, c.cargo) : null,
-        el('b', { text: STR.contracts.cargoAmount(Math.round(c.amount), cargo.name) }),
+        el(
+          'b',
+          {},
+          chipEl({ id: c.cargo, amount: `${Math.round(c.amount)}`, short: false }, this.atlas),
+        ),
         route,
       ),
       body: fragment(...body),

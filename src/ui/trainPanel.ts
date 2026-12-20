@@ -1,6 +1,5 @@
 import type { AtlasRegistry } from '../engine/atlas';
 import type { Builder } from '../sim/build';
-import { cargoName } from '../sim/cargo';
 import { TRAIN_NAME_MAX, type Commands } from '../sim/commands';
 import type { Fleet } from '../sim/fleet';
 import { TRAIN_COLOURS, nextTrainColour, shownTrainColour } from '../sim/trainColours';
@@ -14,7 +13,7 @@ import { vehicleLabels } from './labels';
 import { classBadge } from './lineBadge';
 import { renameField } from './renameField';
 import { TrainStops } from './scheduleEditor';
-import { resIcon } from './resIcon';
+import { resMark } from './resIcon';
 import { ttDim, ttLabel } from './tooltip';
 import { emergencyRefuel } from './trainScreen';
 import { noteLine } from './noteLine';
@@ -224,7 +223,7 @@ export class TrainPanel {
   // ---------------------------------------------------------------- Overview
 
   private icon(res: string) {
-    return resIcon(this.h.atlas, res);
+    return resMark(this.h.atlas, res);
   }
   private meter(percent: number, cls = '') {
     return el('span', { class: `ol-meter ${cls}` }, el('i', { style: `width:${percent}%` }));
@@ -307,7 +306,7 @@ export class TrainPanel {
           el(
             'div',
             { class: 'tp-line' },
-            el('span', {}, this.icon(c.res), cargoName(c.res)),
+            el('span', {}, this.icon(c.res)),
             el('b', { text: String(c.amount) }),
             this.meter(c.share),
           ),
@@ -319,7 +318,7 @@ export class TrainPanel {
         el(
           'div',
           { class: 'tp-line' },
-          el('span', {}, this.icon(k.res), cargoName(k.res)),
+          el('span', {}, this.icon(k.res)),
           el('b', { class: k.low ? 'red' : '', text: `${k.share}%` }),
           this.meter(k.share, k.low ? 'bad' : ''),
           k.tiles === null ? null : el('small', { text: P.tilesLeft(k.tiles) }),

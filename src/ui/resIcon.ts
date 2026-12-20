@@ -32,19 +32,45 @@ export function resName(id: string): string {
 export const resFrame = (id: string) => `icons/${id}`;
 
 /**
- * A resource's icon, named on hover. `cls` adds to the icon's own classes; the default size is the
- * bar's small icon. An id the atlas has no icon for gives an empty span of the same classes.
+ * Names an icon on hover and to a screen reader. A picture that stands where a word stood has to
+ * carry that word; one drawn beside its own word does not, or the word is read twice.
  */
-export function resIcon(atlas: AtlasRegistry, id: string, cls = 'res-icon'): HTMLElement {
+export function nameIcon(i: HTMLElement, name: string) {
+  i.title = name;
+  if (i.tagName === 'IMG') i.setAttribute('alt', name);
+  else {
+    // no picture in the atlas: the empty span that holds its place still says what it is
+    i.setAttribute('role', 'img');
+    i.setAttribute('aria-label', name);
+  }
+}
+
+/**
+ * A resource's icon, named on hover and to a screen reader. `cls` adds to the icon's own classes;
+ * the default size is the bar's small icon. An id the atlas has no icon for gives an empty span of
+ * the same classes. `beside` says that its name is written next to it.
+ */
+export function resIcon(
+  atlas: AtlasRegistry,
+  id: string,
+  cls = 'res-icon',
+  beside = false,
+): HTMLElement {
   const i = spriteImg(atlas, resFrame(id), 1, `sprite-preview ${cls}`);
-  i.title = resName(id);
+  if (beside) i.title = resName(id);
+  else nameIcon(i, resName(id));
   return i;
+}
+
+/** A resource standing for its name in a line: its icon, or the name itself where it has none. */
+export function resMark(atlas: AtlasRegistry, id: string, cls = 'res-icon'): HTMLElement | string {
+  return atlas.has(resFrame(id)) ? resIcon(atlas, id, cls) : resName(id);
 }
 
 /**
  * An amount and its icon, "30 [wood]": red when short. Without the atlas, or an icon for the id,
  * the words stand in ("30 wood"), so a chip is never an amount with nothing to say what it counts.
- * A chip with no amount is a name in a sentence: its icon, then the word.
+ * A chip with no amount is a resource named in a sentence: its icon stands for the word.
  */
 export function chipEl(c: ResChip, atlas: AtlasRegistry | null = bound): HTMLElement {
   const out = el('span', { class: c.short ? 'chip short' : 'chip' });
@@ -55,9 +81,8 @@ export function chipEl(c: ResChip, atlas: AtlasRegistry | null = bound): HTMLEle
     out.append(el('span', { class: 'chip-n', text: c.amount }));
     out.append(icon ?? el('span', { class: 'chip-w', text: ` ${cargoWord(c.id)}` }));
   } else {
-    // a name in a sentence: "[icon] wheat"
-    if (icon) out.append(icon);
-    out.append(el('span', { class: 'chip-w', text: cargoWord(c.id) }));
+    // a name in a sentence: "[icon]"; with no icon, "wheat"
+    out.append(icon ?? el('span', { class: 'chip-w', text: cargoWord(c.id) }));
   }
   return out;
 }

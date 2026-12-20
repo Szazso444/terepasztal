@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { STR } from '../strings';
+import { namesRich } from './resTokens';
 import { defaultStop, type StopPlan } from '../sim/trains';
 import { clampToRange, stepNumber } from './kit';
 import {
@@ -722,7 +723,7 @@ describe('the Add stop list', () => {
   const st = (o: Partial<StationInput> = {}): StationInput => ({
     id: 4,
     name: 'Quarry',
-    produces: ['Stone', 'Iron'],
+    produces: ['stone', 'iron'],
     refuelsFuel: false,
     refuelsWater: false,
     hasPlatform: true,
@@ -730,9 +731,10 @@ describe('the Add stop list', () => {
   });
 
   it('tags a station with what it produces and whether it refuels', () => {
-    expect(stationRow(st()).tags).toEqual(['Stone, Iron']);
+    const goods = namesRich(['stone', 'iron']);
+    expect(stationRow(st()).tags).toEqual([goods]);
     expect(stationRow(st({ refuelsFuel: true, refuelsWater: true })).tags).toEqual([
-      'Stone, Iron',
+      goods,
       STR.depot.fuelTag,
       STR.depot.waterTag,
     ]);

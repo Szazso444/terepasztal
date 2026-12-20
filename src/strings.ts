@@ -4,6 +4,8 @@ import { chipToken } from './sim/chipToken';
 /** An amount and the icon of the resource it counts, as the token the UI draws (`resTokens.ts`). */
 const amountOf = (id: string, n: number | undefined, sign = '') =>
   chipToken({ id, amount: `${sign}${n ?? 0}`, short: false });
+/** A resource named in a line of text: the token its icon alone is drawn from. */
+const goodOf = (id: string) => chipToken({ id, amount: '', short: false });
 
 /** The languages of the game. English is the default; the setting lives with the settings. */
 export const LANGUAGES = ['en', 'hu'] as const;
@@ -1848,7 +1850,8 @@ const EN = {
     detailsHint: 'Open the Train screen over the Depot; Back returns here',
     showHint: 'Look at the depot behind the screen and mark the gate the train would leave by',
     nameHint: 'Train name, 24 characters. Left empty, the game names it.',
-    cartLine: (resource: string, cap: number) => `Refuelling cart · +${cap} ${resource}`,
+    cartLine: (resource: string, cap: number) =>
+      `Refuelling cart · ${amountOf(resource, cap, '+')}`,
     dynamicPlans: 'It plans its own stops; the list applies under Schedule.',
     stopSum: {
       loadNone: 'loads nothing',
@@ -1977,7 +1980,6 @@ const EN = {
       'Each rarity now follows its own setting. This sets all five to Auto-accept and replaces what you chose for each.',
     autoAllYes: 'Set all five',
     /** an order's size: units and cargo */
-    cargoAmount: (n: number, cargo: string) => `${n} u ${cargo}`,
     autoHint:
       'On: offers are accepted as they come, while your land has room for another active contract; the rest wait here. Off: offers wait here for you. Finer control per rarity is on the Settings tab.',
     stats: (done: number, failed: number) => `${done} delivered · ${failed} failed`,
@@ -2091,7 +2093,7 @@ const EN = {
     bogie: (bogies: number, wheels: number) => `${bogies} × ${wheels} wheels`,
     axles: '2 axles · 4 wheels',
     fuel: (cap: number, perTile?: number) => `Fuel ${cap} · ${perTile} per tile`,
-    water: (cap: number, perTile?: number) => `Water ${cap} · ${perTile} per tile`,
+    water: (cap: number, perTile?: number) => `${amountOf('water', cap)} · ${perTile} per tile`,
     /** what the fuel and water lines say after their label, for a row that has the label itself */
     tank: (cap: number, perTile?: number) => `${cap} · ${perTile} per tile`,
     /** the labels of the data sheet's rows, by what the row is */
@@ -2187,9 +2189,9 @@ const EN = {
     crew: 'crew',
     type: { steam: 'Steam', diesel: 'Diesel', electric: 'Electric' } as Record<string, string>,
     carries: {
-      liquid: 'Liquids (water, oil, diesel)',
-      mineral: 'Minerals (coal, stone, iron, ores, sand)',
-      bulk: 'Bulk (wood, wheat, wire)',
+      liquid: `Liquids (${goodOf('water')}, ${goodOf('oil')}, ${goodOf('diesel')})`,
+      mineral: `Minerals (${goodOf('coal')}, ${goodOf('stone')}, ${goodOf('iron')}, ores, ${goodOf('sand')})`,
+      bulk: `Bulk (${goodOf('wood')}, ${goodOf('wheat')}, ${goodOf('wire')})`,
       people: 'Passengers',
     } as Record<string, string>,
     fuelLine: (l: {
@@ -3038,7 +3040,7 @@ const EN = {
     perWeek: '/ week',
     /** the passengers tooltip: travellers waiting at the player's stations */
     waiting: 'Waiting at stations',
-    famine: 'NO WHEAT',
+    famine: `NO ${goodOf('wheat')}`,
     openMarket: 'Open the market',
     have: 'In store / cap',
     /** the top bar's card: the good in every store together */
@@ -3086,7 +3088,7 @@ const EN = {
     fundsHint: 'Earned by deliveries and contracts. Pays for engines and wagons.',
     info: {
       water: 'From Water Pumps. Steam engines drink it; the refinery and power plant use it.',
-      wheat: 'From farms. A Windmill turns each wheat into at least 5 food.',
+      wheat: `From farms. In a Windmill: ${amountOf('wheat', 1)} → at least ${amountOf('food', 5)}.`,
       food: 'Bread from Windmills. Feeds residents and crews weekly; upgrades improve the wheat-to-food ratio.',
       stone: 'From quarries. Builds track and buildings; the grinder turns it into iron.',
       wood: 'From lumber yards. Builds almost everything; the kiln turns it into coal.',
@@ -3411,7 +3413,7 @@ const EN = {
     },
     /** one cargo of the restore while it runs */
     progress: (cargo: string, delivered: number, required: number) =>
-      `${cargo}: ${delivered} / ${required}`,
+      `${cargo} ${delivered} / ${required}`,
     progressHead: 'Delivered',
     conditions: {
       night: 'It can only be finished at night, 20:00 to 05:00',

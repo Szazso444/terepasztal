@@ -17,6 +17,7 @@ import {
   num,
   quiet,
   res,
+  richText,
   row,
   title,
   type Block,
@@ -56,7 +57,7 @@ export interface GroundSnapshot {
  */
 export function placingTip(s: PlacingSnapshot): TipDoc {
   const head = title(STR.placing.title(s.name));
-  if (s.refusal !== null) return [head, bad(s.refusal)];
+  if (s.refusal !== null) return [head, bad(...richText(s.refusal))];
   if (!s.breakdown) return [head, hint(STR.placing.click)];
   return [head, ...harvestRows(s.breakdown, s.cargo, s.weeklyAtLevel1), hint(STR.placing.click)];
 }

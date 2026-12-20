@@ -10,7 +10,6 @@ import {
   buildingSpan,
   type Building,
 } from '../sim/buildings';
-import { cargoName } from '../sim/cargo';
 import { TRAIN_NAME_MAX, type Commands } from '../sim/commands';
 import type { ContractBoard } from '../sim/contracts';
 import type { Fleet } from '../sim/fleet';
@@ -479,10 +478,7 @@ export class Outliner {
       this.bar(d.load),
     );
     for (const k of d.tanks)
-      bars.append(
-        el('span', {}, this.icon(k.res, 12), cargoName(k.res)),
-        this.bar(k.share, k.low ? 'bad' : ''),
-      );
+      bars.append(el('span', {}, this.icon(k.res, 12)), this.bar(k.share, k.low ? 'bad' : ''));
     const next = el(
       'div',
       { class: 'ol-l4' },

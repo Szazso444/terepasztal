@@ -3,7 +3,6 @@ import type { AtlasRegistry } from '../engine/atlas';
 import { biomeAt } from '../sim/biomes';
 import type { Builder } from '../sim/build';
 import { BUILDING_DEFS, buildingRecipe } from '../sim/buildings';
-import { cargoName } from '../sim/cargo';
 import { STATION_NAME_MAX, type Commands } from '../sim/commands';
 import type { ContractBoard } from '../sim/contracts';
 import type { Fleet } from '../sim/fleet';
@@ -22,7 +21,7 @@ import { sectionHeader } from './kit';
 import type { Amount } from './outlinerRows';
 import { groundRows } from './placingTooltip';
 import { renameField } from './renameField';
-import { resIcon, withIcons } from './resIcon';
+import { resMark, withIcons } from './resIcon';
 import { namesRich } from './resTokens';
 import { spriteImg } from './spritePreview';
 import {
@@ -53,7 +52,7 @@ import { blockText, type TipDoc } from './tooltipDoc';
 import { balanceTable } from './townPanel';
 import { townBalance, type BalanceRow } from './townRates';
 import type { Chip } from './trainView';
-import { upgradeRow } from './upgradeRow';
+import { upgradeRow, upgradeTip } from './upgradeRow';
 import { upgradeView, type UpgradeView } from './upgradeView';
 
 /** How the panel draws its ground rows, and the season their yield is worked out for (#336). */
@@ -350,7 +349,7 @@ export class StationPanel {
   // ---------------------------------------------------------------- parts
 
   private icon(res: string) {
-    return resIcon(this.h.atlas, res);
+    return resMark(this.h.atlas, res);
   }
   private section(title: string, right = '') {
     return sectionHeader(title, right);
@@ -412,7 +411,6 @@ export class StationPanel {
             'span',
             {},
             this.icon(p.res),
-            p.name,
             p.tiles === null ? null : el('small', { text: P.tilesAway(p.tiles) }),
             p.chip ? this.chip(p.chip) : null,
           ),
@@ -469,12 +467,7 @@ export class StationPanel {
     );
   }
   private waitingChip(g: Amount) {
-    return el(
-      'span',
-      { class: 'sp-good' },
-      this.icon(g.res),
-      `${cargoName(g.res)} ${fmtInt(g.amount)}`,
-    );
+    return el('span', { class: 'sp-good' }, this.icon(g.res), fmtInt(g.amount));
   }
 
   /**
@@ -521,7 +514,7 @@ export class StationPanel {
         el(
           'div',
           { class: cls },
-          el('span', {}, this.icon(r.res), cargoName(r.res)),
+          el('span', {}, this.icon(r.res)),
           el('b', { text: fmtInt(r.waiting) }),
           r.in === null ? null : el('b', { text: fmtInt(r.in) }),
           r.out === null ? null : el('b', { text: fmtInt(r.out) }),
@@ -539,7 +532,7 @@ export class StationPanel {
         el(
           'div',
           { class: 'sp-goods' },
-          ...v.accepts.map((c) => el('span', { class: 'sp-good' }, this.icon(c), cargoName(c))),
+          ...v.accepts.map((c) => el('span', { class: 'sp-good' }, this.icon(c))),
         ),
       );
     if (v.contracts.length) out.push(this.section(STR.station.contracts));
@@ -641,7 +634,7 @@ export class StationPanel {
   private writeUpgrade(v: UpgradeView) {
     const part = this.upgrade;
     if (!part) return;
-    if (v.kind === 'button') part.title = v.title;
+    if (v.kind === 'button') upgradeTip(part, v.title);
     if (v.kind !== 'work') return;
     part.querySelector<HTMLElement>('.bar-fill')!.style.width = `${Math.round(v.progress * 100)}%`;
     part.querySelector('.bar-label')!.textContent = v.label;

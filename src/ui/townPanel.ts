@@ -5,7 +5,7 @@ import type { HouseRegistry } from '../sim/houses';
 import type { StoreRegistry } from '../sim/stores';
 import { gameMode } from '../sim/gameMode';
 import type { AtlasRegistry } from '../engine/atlas';
-import { resIcon } from './resIcon';
+import { resMark } from './resIcon';
 import { balanceCells, townBalance, type BalanceRow } from './townRates';
 
 /**
@@ -40,7 +40,7 @@ export function balanceTable(
       el(
         'div',
         { class: 'tb-row' },
-        el('span', {}, atlas ? resIcon(atlas, r.id) : null, c.label),
+        el('span', {}, atlas ? resMark(atlas, r.id) : c.label),
         el('b', { text: c.made }),
         el('b', { text: c.used }),
         el('b', { class: c.tone, text: c.net }),

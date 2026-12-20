@@ -10,10 +10,10 @@ import {
   type LocoDef,
   type WagonDef,
 } from '../gacha/items';
-import { cargoDef } from '../sim/cargo';
 import { runsOn } from '../sim/compat';
 import { STR } from '../strings';
 import { wagonSizeLine } from './depotView';
+import { namesRich } from './resTokens';
 import { dim, good, quiet, richText, text, title, vehicle, type TipDoc } from './tooltipDoc';
 
 export type KindFilter = 'all' | 'loco' | 'wagon';
@@ -135,10 +135,7 @@ export function rosterCard(
     if (ld.controlClass) lines.push(STR.depot.controlClass(ld.controlClass));
   } else {
     const wd = d as WagonDef;
-    lines.push(
-      wagonSizeLine(Math.round(wd.capacity * m), wd.weight),
-      (wd.accepts ?? []).map((c) => cargoDef(c).name).join(', '),
-    );
+    lines.push(wagonSizeLine(Math.round(wd.capacity * m), wd.weight), namesRich(wd.accepts ?? []));
     if (wd.service) lines.push(STR.roster.serviceLine(wd.service, wd.serviceCap ?? 0));
   }
   // its train class and the lines it may run on
