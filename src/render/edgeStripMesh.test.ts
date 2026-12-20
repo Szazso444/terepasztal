@@ -6,6 +6,12 @@ import {
   meshBuffers,
   stripBlocks,
   stripFade,
+  stripColor,
+  tileSurface,
+  bandsFor,
+  BANDS,
+  SEA_RGB,
+  type StripTile,
   GRID,
   stripMesh,
   stripMeshes,
@@ -200,6 +206,22 @@ describe('the lines of the strip', () => {
   });
 });
 
+const areaOf = (shape: readonly (readonly [number, number])[]) =>
+  Math.abs(
+    shape.reduce((n, p, i) => {
+      const q = shape[(i + 1) % shape.length];
+      return n + p[0] * q[1] - q[0] * p[1];
+    }, 0),
+  ) / 2;
+/** What a tile keeps of its surface, and all of it, as its two triangles have it. */
+const keptArea = (t: StripTile) => t.surface.reduce((n, b) => n + areaOf(b.shape), 0);
+const wholeArea = ({ corners: [top, right, bottom, left] }: StripTile) =>
+  areaOf([top, bottom, left]) + areaOf([top, right, bottom]);
+const middleOf = (shape: readonly (readonly [number, number])[]) => [
+  shape.reduce((n, p) => n + p[0], 0) / shape.length,
+  shape.reduce((n, p) => n + p[1], 0) / shape.length,
+];
+
 describe('the layer before the map, over the map', () => {
   /** A map of 8 x 8 with a ridge of `level` along column x = 9, before its lower right edge. */
   const ridge = (level: number) =>
@@ -213,24 +235,13 @@ describe('the layer before the map, over the map', () => {
     const t = worldToTile(x, y);
     return t.x > -0.5 && t.y > -0.5 && t.x < 7.5 && t.y < 7.5;
   };
-  const middleOf = (shape: readonly (readonly [number, number])[]) => [
-    shape.reduce((n, p) => n + p[0], 0) / shape.length,
-    shape.reduce((n, p) => n + p[1], 0) / shape.length,
-  ];
-  const areaOf = (shape: readonly (readonly [number, number])[]) =>
-    Math.abs(
-      shape.reduce((n, p, i) => {
-        const q = shape[(i + 1) % shape.length];
-        return n + p[0] * q[1] - q[0] * p[1];
-      }, 0),
-    ) / 2;
 
   it('fills nothing over the map, and all that lies past its edge', () => {
     const tiles = front(ridge(8));
-    const cut = tiles.filter((t) => t.surface[0] !== t.corners);
+    const cut = tiles.filter((t) => keptArea(t) < wholeArea(t) - 1e-6);
     expect(cut.length).toBeGreaterThan(0);
     for (const t of tiles)
-      for (const shape of t.surface) {
+      for (const { shape } of t.surface) {
         const [x, y] = middleOf(shape);
         expect(onMap(x, y), `tile ${t.x}, ${t.y}`).toBe(false);
       }
@@ -239,19 +250,16 @@ describe('the layer before the map, over the map', () => {
   });
 
   it('keeps a tile whole where it lies past the edge', () => {
-    for (const t of front(stripOf(8, 8))) expect(t.surface).toEqual([t.corners]);
+    for (const t of front(stripOf(8, 8))) expect(keptArea(t)).toBeCloseTo(wholeArea(t), 5);
     // the near slope of the ridge comes down past the edge, whole
     const near = front(ridge(2)).find((t) => t.x === 11 && t.y === 3)!;
-    expect(near.surface).toEqual([near.corners]);
+    expect(keptArea(near)).toBeCloseTo(wholeArea(near), 5);
   });
 
   it('cuts a tile along the edge and leaves its size as it was past it', () => {
     const t = front(ridge(2)).find((t) => t.x === 9 && t.y === 3)!;
-    const [top, right, bottom, left] = t.corners;
-    const whole = areaOf([top, bottom, left]) + areaOf([top, right, bottom]);
-    const kept = t.surface.reduce((n, s) => n + areaOf(s), 0);
-    expect(kept).toBeGreaterThan(0);
-    expect(kept).toBeLessThanOrEqual(whole);
+    expect(keptArea(t)).toBeGreaterThan(0);
+    expect(keptArea(t)).toBeLessThanOrEqual(wholeArea(t) + 1e-6);
   });
 
   it('leaves the layer behind the map as it is', () => {
@@ -259,7 +267,7 @@ describe('the layer before the map, over the map', () => {
       .filter((b) => !b.front)
       .flatMap((b) => b.tiles);
     for (const t of back) {
-      expect(t.surface).toEqual([t.corners]);
+      expect(keptArea(t)).toBeCloseTo(wholeArea(t), 5);
       expect(t.over).toEqual([]);
     }
   });
@@ -302,30 +310,61 @@ describe('the flat form of a block', () => {
     for (const b of blocks()) {
       const m = stripMesh(b);
       const walls = b.tiles.reduce((n, t) => n + (t.wallX ? 1 : 0) + (t.wallY ? 1 : 0), 0);
-      const surfaces = b.tiles.reduce((n, t) => n + t.surface.length, 0);
+      const surfaces = b.tiles.reduce((n, t) => n + tileSurface(t).length, 0);
       expect(m.colors).toHaveLength(surfaces + walls);
       expect(m.sizes).toHaveLength(m.colors.length);
       expect(m.points).toHaveLength(m.sizes.reduce((n, s) => n + s * 2, 0));
       expect([m.region, m.front]).toEqual([b.region, b.front]);
-      // the last shape is the surface of the block's last tile, top corner first
-      const last = b.tiles.at(-1)!;
-      if (last.surface[0] !== last.corners) continue;
-      const [top, right, bottom, left] = last.corners;
-      expect(m.points.subarray(-8)).toEqual(
-        Float32Array.from([...top, ...right, ...bottom, ...left]),
+      // the last shape is the last band of the block's last tile
+      const last = tileSurface(b.tiles.at(-1)!).at(-1);
+      if (!last) continue;
+      expect(m.points.subarray(-last.shape.length * 2)).toEqual(
+        Float32Array.from(last.shape.flat()),
       );
+      expect(m.colors.at(-1)).toBe(last.color);
     }
   });
 
   it('fades its fills and tells water from ground', () => {
-    const b = blocks().find((k) => !k.front && k.region === 0)!;
-    const tiles = b.tiles.filter((t) => !t.wallX && !t.wallY);
-    const m = stripMesh({ ...b, tiles });
-    const colorOf = (past: number, water: boolean) =>
-      m.colors[tiles.findIndex((t) => t.past === past && t.water === water)];
     const blue = (c: number) => c & 0xff;
-    expect(blue(colorOf(2, true))).toBeGreaterThan(blue(colorOf(2, false)));
-    expect(blue(colorOf(2, false))).toBeGreaterThan(blue(colorOf(W, false)));
+    expect(blue(stripColor(5.5, true))).toBeGreaterThan(blue(stripColor(5.5, false)));
+    expect(blue(stripColor(1.5, false))).toBeGreaterThan(blue(stripColor(W - 0.5, false)));
+  });
+
+  it('goes over from the edge outwards in steps too small to see', () => {
+    const channels = (c: number) => [c >> 16, (c >> 8) & 0xff, c & 0xff];
+    const step = (a: number, b: number) =>
+      Math.max(...channels(a).map((v, i) => Math.abs(v - channels(b)[i])));
+    // the bands of every tile from the map out, each by its middle
+    const dists = Array.from({ length: W }, (_, past) =>
+      Array.from({ length: bandsFor(past + 1) }, (_, i) => past + (i + 0.5) / bandsFor(past + 1)),
+    ).flat();
+    for (const water of [false, true]) {
+      // at the edge it is the sea's colour, which the map's coast ends in too
+      expect(channels(stripColor(0, water))).toEqual(SEA_RGB);
+      for (let i = 1; i < dists.length; i++)
+        expect(
+          step(stripColor(dists[i - 1], water), stripColor(dists[i], water)),
+          `${water ? 'water' : 'ground'} ${dists[i]} tiles out`,
+        ).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it('gives every band the distance it lies past the map, round the corners too', () => {
+    const tiles = stripBlocks(stripOf(4, 4), oneRegion).flatMap((b) => b.tiles);
+    for (const t of tiles.filter((t) => !t.front)) {
+      for (const { dist, shape } of t.surface) {
+        const [x, y] = middleOf(shape);
+        const at = worldToTile(x, y);
+        // the map's outline runs half a tile outside its outermost tiles
+        const past = Math.max(-0.5 - at.x, at.x - 3.5, -0.5 - at.y, at.y - 3.5);
+        expect(past, `tile ${t.x}, ${t.y}`).toBeCloseTo(dist, 5);
+      }
+      expect(keptArea(t)).toBeCloseTo(wholeArea(t), 5);
+    }
+    // fine bands near the map, a couple farther out
+    expect(tiles.find((t) => t.x === -2 && t.y === 1)!.surface).toHaveLength(BANDS);
+    expect(tiles.find((t) => t.x === -W && t.y === 1)!.surface.length).toBeLessThan(BANDS);
   });
 
   it('holds every line of its tiles, in runs of one colour and alpha that fade outwards', () => {

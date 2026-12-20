@@ -178,6 +178,12 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   for comparison.
 - Dark ground takes only part of a slope's shade, forest ground at most half, or banks turned from
   the light show as black bands across a wood.
+- The map's edge: an irregular coast of the sea's colour reaches in over the ground (`paintCoast`,
+  `src/render/edgeCoast.ts`), under all that stands on it, and the strip past the edge starts from
+  the same colour and fades in bands (`src/render/edgeStripMesh.ts`): an eighth of a tile wide near
+  the map, half a tile farther out, round the corners in an L. No haze is laid over either. A line
+  of the coast's colour, ten pixels wide, closes the seam along the two lower edges, where the strip
+  is cut at the map's outline and the ground's last rows would show as a dashed line.
 - Summit sprites fade into the rock over a band twice as tall. Plateau tops of grass ground stay
   grass, as in the locked version (`everyBankRock` keeps the locked bank rule selectable).
 - Tile levels live in `src/world/elevation.ts` (hills 2, mountains 4, neighbours within one

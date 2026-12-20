@@ -22,6 +22,7 @@ import { picture } from '../testing/townPaving';
 import { LEGACY_MOUNTAIN_LEVEL, tileLevels } from '../world/elevation';
 import { emptyMap } from '../world/mapgen';
 import { EDGE_STRIP_TILES } from '../world/edgeStrip';
+import { COAST_LAYERS, coastReach } from './edgeCoast';
 import { stripMeshes } from './edgeStripMesh';
 import type { TileRect } from './fx';
 import { RegionState } from '../world/regions';
@@ -1160,6 +1161,44 @@ describe('the edge strip', () => {
     expect(at(world.stripBack)).toBeLessThan(at(world.landscape.root));
     expect(at(world.stripFront)).toBeGreaterThan(at(world.objects));
     expect(at(world.stripFront)).toBeLessThan(at(world.overlay));
+  });
+
+  it('has a coast over the ground of the map and under what stands on it', () => {
+    const world = wholeWorld(emptyMap(1, 6, 6));
+    const at = (c: Container) => world.root.getChildIndex(c);
+    const coast = world.root.children.find((c) => c.label === 'coast')!;
+    expect(at(coast)).toBeGreaterThan(at(world.landscape.root));
+    expect(at(coast)).toBeLessThan(at(world.objects));
+  });
+
+  it('closes the seam past the lower edges, where the strip is cut at the outline', () => {
+    const world = wholeWorld(emptyMap(1, 8, 8));
+    const coast = world.root.children.find((c) => c.label === 'coast') as Graphics;
+    // the outline's lowest point, the map's bottom corner: the line over the seam reaches past it
+    expect(coast.getLocalBounds().maxY).toBeGreaterThan(tileToWorld(7.5, 7.5).y);
+  });
+
+  it('paints the coast again when the ground it lies on moves, and only then', () => {
+    const world = wholeWorld(emptyMap(1, 8, 8));
+    const coast = world.root.children.find((c) => c.label === 'coast') as Graphics;
+    world.animate(0.1);
+    const clear = vi.spyOn(coast, 'clear');
+    world.refreshGround(4, 4);
+    world.animate(0.1);
+    expect(clear).not.toHaveBeenCalled();
+    world.refreshGround(1, 4);
+    world.animate(0.1);
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the coast ragged, all but solid at the edge and short of the second tile', () => {
+    const reach = Array.from({ length: 400 }, (_, i) => coastReach(i * 0.25, 5));
+    expect(Math.min(...reach)).toBeGreaterThan(0.1);
+    expect(Math.max(...reach)).toBeLessThanOrEqual(1);
+    expect(Math.max(...reach) - Math.min(...reach)).toBeGreaterThan(0.5);
+    expect(Math.max(...COAST_LAYERS.map(([tiles]) => tiles))).toBeLessThan(1.5);
+    // what still shows of the ground right at the outline, under all the layers
+    expect(COAST_LAYERS.reduce((left, [, alpha]) => left * (1 - alpha), 1)).toBeLessThan(0.15);
   });
 
   it('leaves the void ring as it is on a new game, where no block shows', () => {

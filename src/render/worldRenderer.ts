@@ -116,7 +116,7 @@ import { Dressing } from './dressing';
 import type { DressingSite } from './dressingRules';
 import { blockOfTile, type StripMesh } from './edgeStripMesh';
 import { EdgeStripView } from './edgeStripView';
-import { buildEdgeHaze } from './edgeHaze';
+import { paintCoast } from './edgeCoast';
 import { insideAt, surfaceVersions, type TileRect } from './fx';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
@@ -353,6 +353,9 @@ export class WorldRenderer {
   readonly puddles: Puddles;
   /** tumbleweeds and drifting sand */
   readonly desertWind: DesertWind;
+  /** the coast along the map's edges (edgeCoast.ts), painted again when the ground there moves */
+  private readonly coast = new Graphics();
+  private coastStale = false;
   /** out-of-map void ring */
   readonly border = new Container();
   /** The edge strip behind the map, under the ground, and before it, over all that stands. */
@@ -621,6 +624,7 @@ export class WorldRenderer {
       this.waterDetails,
       this.waterMotion!.root,
       this.dressingGround,
+      this.paintCoast(),
       this.contactGround,
       this.glassLayer,
       this.piers,
@@ -633,7 +637,6 @@ export class WorldRenderer {
       this.objects,
       this.fog,
       this.stripFront,
-      buildEdgeHaze(this.map.w, this.map.h),
       this.overlay,
     );
     // Pixi's culler measured every child of these layers each frame; they are culled by chunk
@@ -984,6 +987,7 @@ export class WorldRenderer {
   refreshGround(x: number, y: number) {
     this.landscape.invalidate(x, y, 'ground');
     this.portals.touch(x, y);
+    this.moveCoast(x, y);
     // the water painted there may have moved under a bridge: it is drawn again (animate)
     if (!this.bridgeWaterChanged && this.nearTexturedBridge(x, y)) this.bridgeWaterChanged = true;
     const i = idx(this.map, x, y);
@@ -1396,6 +1400,16 @@ export class WorldRenderer {
     if (tiles) for (const i of tiles) this.refreshSummit(i % w, Math.floor(i / w));
     else this.refreshSummits();
   }
+  private paintCoast() {
+    const lift = (x: number, y: number) => this.elevationOf(x, y);
+    return paintCoast(this.coast, this.map.w, this.map.h, lift);
+  }
+  /** The ground at (x, y) may move: if the coast lies over it, it is painted again (animate). */
+  private moveCoast(x: number, y: number) {
+    // the coast reaches two tiles in from each edge at most
+    if (x < 2 || y < 2 || x >= this.map.w - 2 || y >= this.map.h - 2) this.coastStale = true;
+  }
+
   /** The ground of `tiles` (null: of any tile) moved: what stands on it goes with it. */
   private followGround(tiles: ReadonlySet<number> | null) {
     const { w } = this.map;
@@ -1450,6 +1464,10 @@ export class WorldRenderer {
     this.followLines();
     this.glass?.update(this.view);
     if (this.landscape.flush()) this.followGround(this.changedTiles());
+    if (this.coastStale) {
+      this.coastStale = false;
+      this.paintCoast();
+    }
     if (this.portalsFailed !== this.landscape.failed) {
       this.portalsFailed = this.landscape.failed;
       this.portals.mark();
@@ -2665,6 +2683,7 @@ export class WorldRenderer {
       else this.railBeds.delete(k);
       this.landscape.invalidate(x, y);
       this.portals.touch(x, y);
+      this.moveCoast(x, y);
       // the relief carves a cut under its rail; an ordinary bed leaves the sheet as it is
       if (this.underground.isCut(x, y)) this.sheetMoves++;
       const s = this.trackSprites.get(k);
