@@ -376,14 +376,23 @@ export function stripBlocks(
   return [...blocks.values()].sort((a, b) => depth(a) - depth(b));
 }
 
-/** `from` faded towards the background by how much of a tile is left, 0 to 1. */
-function faded(from: readonly number[], k: number) {
-  const c = from.map((v, i) => Math.round(FADED[i] + (v - FADED[i]) * k));
-  return (c[0] << 16) | (c[1] << 8) | c[2];
-}
-
 /** How much of a tile's fill and lines is left `past` tiles from the map. */
 export const stripFade = (past: number) => 1 - (past - 1) / EDGE_STRIP_TILES;
+
+/** The sea's own colour beside the map: the strip takes it over near the edge. */
+const SEA_RGB = [0x1c, 0x62, 0x7c];
+/**
+ * The colour of a strip tile: its fade, warmed toward the sea's own colour near the map so the
+ * edge runs on into the water. No per-tile jitter: a tile-sized dither reads as a coarse mosaic
+ * beside the fine pixel art (art critic, round 8).
+ */
+function tileColor(t: StripTile, fill: readonly number[]) {
+  const k = stripFade(t.past),
+    c = fill.map((v, i) => Math.round(FADED[i] + (v - FADED[i]) * k)),
+    near = Math.max(0, 1 - (t.past - 1) / 3.2) * 0.9,
+    m = c.map((v, i) => Math.round(v + (SEA_RGB[i] - v) * near));
+  return (m[0] << 16) | (m[1] << 8) | m[2];
+}
 
 /** A block as the worker hands it to the page, in the order it is drawn. */
 export interface StripMesh {
@@ -403,7 +412,7 @@ export interface StripMesh {
 
 /** The shapes of a tile: its walls down to the ground, whose foot the map covers, and its surface. */
 function tileShapes(t: StripTile): { color: number; shape: Shape }[] {
-  const color = faded(t.water ? WATER_FILL : GROUND_FILL, stripFade(t.past));
+  const color = tileColor(t, t.water ? WATER_FILL : GROUND_FILL);
   const [, right, bottom, left] = t.corners;
   const ground = (dx: number, dy: number): Point => {
     const p = tileToWorld(t.x + dx, t.y + dy);

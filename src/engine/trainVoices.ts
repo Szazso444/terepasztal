@@ -157,7 +157,7 @@ export class TrainVoices {
     const clackBus = ctx.createGain();
     clackBus.gain.value = 0.2;
     const idleBus = ctx.createGain();
-    idleBus.gain.value = 1.2;
+    idleBus.gain.value = 2;
     chuffBus.connect(gain);
     clackBus.connect(gain);
     idleBus.connect(gain);

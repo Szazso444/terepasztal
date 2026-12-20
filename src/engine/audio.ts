@@ -68,6 +68,7 @@ export const SOUND_EVENTS = [
   'train.stuck',
   'day.break',
   'milestone.first',
+  'train.goods',
 ] as const;
 export type SoundEvent = (typeof SOUND_EVENTS)[number];
 
@@ -77,8 +78,8 @@ export type SoundEvent = (typeof SOUND_EVENTS)[number];
  */
 const MUSIC_DUCK: Partial<Record<SoundEvent, readonly [number, number, number]>> = {
   'ui.click': [0.7, 40, 140],
-  'ui.tool': [0.7, 40, 140],
-  'ui.open': [0.65, 80, 200],
+  'ui.tool': [0.6, 40, 140],
+  'ui.open': [0.6, 80, 200],
   'ui.close': [0.65, 80, 200],
   'build.place': [0.7, 50, 160],
   'build.remove': [0.65, 80, 200],
@@ -168,6 +169,7 @@ class AudioBus {
   private readonly firsts = new Set<number>();
   private readonly stuckAt = new Map<number, number>();
   /** the game says whether nothing has been earned yet: a first delivery is then a first */
+  private deliveries = 0;
   noIncomeYet: (() => boolean) | null = null;
   private streak: Streak = { count: 0, at: -1e9 };
   private readonly cashTimes: number[] = [];
@@ -667,7 +669,12 @@ class AudioBus {
       if (last !== undefined && now >= last && now - last < STUCK_SPACING_S * 1000) return;
       this.stuckAt.set(id, now);
     } else if (name === 'train.deliver' && this.noIncomeYet?.() && !this.firsts.has(0)) {
-      this.play('milestone.first', { kind: 0, delay: 0.55 });
+      this.play('milestone.first', { kind: 0, delay: 1.1 });
+    }
+    if (name === 'train.deliver') {
+      this.deliveries++;
+      if (this.deliveries === 10) this.play('milestone.first', { kind: 4, delay: 1.1 });
+      else if (this.deliveries === 25) this.play('milestone.first', { kind: 5, delay: 1.1 });
     }
     if (
       name === 'train.arrive' &&

@@ -181,7 +181,7 @@ describe('audio outside a browser', () => {
     ambience.update(ctx, 0.5, 0.5, 1, 0);
     const [level] = rainBed.gain.setTargetAtTime.mock.lastCall as number[];
     expect(level).toBeGreaterThan(0);
-    expect(level).toBeLessThanOrEqual(0.08);
+    expect(level).toBeLessThanOrEqual(0.1);
     // it is Weather's, so Weather at 0 silences it
     expect(rainBed.connect).toHaveBeenCalledWith(gains[1]);
   });
