@@ -81,15 +81,21 @@ export interface MenuEntry {
 export const MENU_BAR: readonly MenuEntry[] = [
   {
     id: 'menu',
-    label: STR.menu.menuButton,
+    get label() {
+      return STR.menu.menuButton;
+    },
     icon: 'menu',
     run: 'pause',
-    tip: STR.topbar.menuTip,
+    get tip() {
+      return STR.topbar.menuTip;
+    },
     items: [],
   },
   {
     id: 'save',
-    label: STR.topbar.save,
+    get label() {
+      return STR.topbar.save;
+    },
     icon: 'save',
     run: 'save',
     playOnly: true,
@@ -97,7 +103,9 @@ export const MENU_BAR: readonly MenuEntry[] = [
   },
   {
     id: 'savedGames',
-    label: STR.menu.savedGames,
+    get label() {
+      return STR.menu.savedGames;
+    },
     icon: 'saves',
     run: 'savedGames',
     playOnly: true,
@@ -105,7 +113,9 @@ export const MENU_BAR: readonly MenuEntry[] = [
   },
   {
     id: 'settings',
-    label: STR.topbar.settings,
+    get label() {
+      return STR.topbar.settings;
+    },
     icon: 'gear',
     run: 'settings',
     playOnly: true,
@@ -113,70 +123,160 @@ export const MENU_BAR: readonly MenuEntry[] = [
   },
   {
     id: 'audio',
-    label: STR.topbar.audio,
+    get label() {
+      return STR.topbar.audio;
+    },
     icon: 'speaker',
     run: 'audio',
     items: [],
   },
   {
     id: 'fleet',
-    label: STR.topbar.fleet,
+    get label() {
+      return STR.topbar.fleet;
+    },
     icon: 'train',
     items: [
-      { action: 'depot', label: STR.topbar.depot, icon: 'shed', key: 'F', playOnly: true },
-      { action: 'roster', label: STR.topbar.roster, icon: 'list', key: 'V', playOnly: true },
-      { action: 'signals', label: STR.topbar.signals, icon: 'semaphore' },
+      {
+        action: 'depot',
+        get label() {
+          return STR.topbar.depot;
+        },
+        icon: 'shed',
+        key: 'F',
+        playOnly: true,
+      },
+      {
+        action: 'roster',
+        get label() {
+          return STR.topbar.roster;
+        },
+        icon: 'list',
+        key: 'V',
+        playOnly: true,
+      },
+      {
+        action: 'signals',
+        get label() {
+          return STR.topbar.signals;
+        },
+        icon: 'semaphore',
+      },
     ],
   },
   {
     id: 'economy',
-    label: STR.topbar.economy,
+    get label() {
+      return STR.topbar.economy;
+    },
     icon: 'coin',
     items: [
       {
         action: 'contracts',
-        label: STR.topbar.contracts,
+        get label() {
+          return STR.topbar.contracts;
+        },
         icon: 'scroll',
         key: 'C',
         playOnly: true,
       },
       {
         action: 'contractSettings',
-        label: STR.topbar.contractSettings,
+        get label() {
+          return STR.topbar.contractSettings;
+        },
         icon: 'gear',
         playOnly: true,
       },
-      { action: 'market', label: STR.topbar.market, icon: 'scale', key: 'K', playOnly: true },
-      { action: 'crafting', label: STR.topbar.crafting, icon: 'factory', key: 'G', playOnly: true },
-      { action: 'cheat', label: STR.topbar.cheat, icon: 'plus', playOnly: true },
+      {
+        action: 'market',
+        get label() {
+          return STR.topbar.market;
+        },
+        icon: 'scale',
+        key: 'K',
+        playOnly: true,
+      },
+      {
+        action: 'crafting',
+        get label() {
+          return STR.topbar.crafting;
+        },
+        icon: 'factory',
+        key: 'G',
+        playOnly: true,
+      },
+      {
+        action: 'cheat',
+        get label() {
+          return STR.topbar.cheat;
+        },
+        icon: 'plus',
+        playOnly: true,
+      },
     ],
   },
   {
     id: 'view',
-    label: STR.topbar.view,
+    get label() {
+      return STR.topbar.view;
+    },
     icon: 'eye',
     items: [
-      { action: 'overview', label: STR.topbar.overview, icon: 'map', key: 'M' },
+      {
+        action: 'overview',
+        get label() {
+          return STR.topbar.overview;
+        },
+        icon: 'map',
+        key: 'M',
+      },
       {
         action: 'weather',
-        label: STR.hud.weatherToggle,
+        get label() {
+          return STR.hud.weatherToggle;
+        },
         icon: 'cloud',
-        hint: STR.hud.weatherToggleHint,
+        get hint() {
+          return STR.hud.weatherToggleHint;
+        },
       },
-      { action: 'dayNight', label: STR.hud.dayToggle, icon: 'moon', hint: STR.hud.dayToggleHint },
-      { action: 'advisor', label: STR.advisor.button, icon: 'bulb', badge: true },
+      {
+        action: 'dayNight',
+        get label() {
+          return STR.hud.dayToggle;
+        },
+        icon: 'moon',
+        get hint() {
+          return STR.hud.dayToggleHint;
+        },
+      },
+      {
+        action: 'advisor',
+        get label() {
+          return STR.advisor.button;
+        },
+        icon: 'bulb',
+        badge: true,
+      },
       {
         action: 'goal',
-        label: STR.goal.menu,
+        get label() {
+          return STR.goal.menu;
+        },
         icon: 'play',
-        hint: STR.goal.menuHint,
+        get hint() {
+          return STR.goal.menuHint;
+        },
         playOnly: true,
       },
     ],
   },
   {
     id: 'notifications',
-    label: STR.alerts.menu,
+    get label() {
+      return STR.alerts.menu;
+    },
     icon: 'bell',
     run: 'notifications',
     playOnly: true,
@@ -184,7 +284,9 @@ export const MENU_BAR: readonly MenuEntry[] = [
   },
   {
     id: 'guide',
-    label: STR.topbar.guide,
+    get label() {
+      return STR.topbar.guide;
+    },
     icon: 'book',
     run: 'guide',
     items: [],

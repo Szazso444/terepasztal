@@ -259,7 +259,7 @@ export class Commands {
     // zero refuses even goods quoted at nothing)
     if (!(qty >= 1) || !this.economy.canAfford(qty * buy)) return refuse(STR.roster.noMoney);
     // goods come only for money taken
-    if (!this.economy.spend(qty * buy)) return refuse(STR.roster.noMoney);
+    if (!this.economy.spend(qty * buy, 'purchase')) return refuse(STR.roster.noMoney);
     store.add(cargoId, qty);
     return done();
   }

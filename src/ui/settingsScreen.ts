@@ -14,7 +14,7 @@ import {
   well,
   type FootSpec,
 } from './kit';
-import { LANGUAGE, LANGUAGES, LANGUAGE_NAME, STR, type Language } from '../strings';
+import { language, LANGUAGES, LANGUAGE_NAME, STR, type Language } from '../strings';
 import type { FrameTabs, Screen } from './modal';
 import { slotRows, type Confirm } from './saveRows';
 import { autosaveText } from './saveSlots';
@@ -38,9 +38,24 @@ export interface SettingsActions {
 export type SettingsTab = 'gameplay' | 'controls' | 'saves';
 
 const TABS: { id: SettingsTab; label: string }[] = [
-  { id: 'gameplay', label: STR.settings.gameplay },
-  { id: 'controls', label: STR.settings.controls },
-  { id: 'saves', label: STR.settings.saves },
+  {
+    id: 'gameplay',
+    get label() {
+      return STR.settings.gameplay;
+    },
+  },
+  {
+    id: 'controls',
+    get label() {
+      return STR.settings.controls;
+    },
+  },
+  {
+    id: 'saves',
+    get label() {
+      return STR.settings.saves;
+    },
+  },
 ];
 
 interface KeyRow {
@@ -290,7 +305,7 @@ export class SettingsScreen implements Screen {
               STR.settings.language,
               segmented({
                 options: LANGUAGES.map((id) => ({ id, label: LANGUAGE_NAME[id] })),
-                value: LANGUAGE,
+                value: language(),
                 onChange: (id) => this.onLanguage?.(id as Language),
               }),
               STR.settings.languageNote,

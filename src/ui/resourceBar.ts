@@ -3,7 +3,8 @@ import { STR } from '../strings';
 import { RESOURCE_IDS, type ResourceStore } from '../sim/stores';
 import type { AtlasRegistry } from '../engine/atlas';
 import { resIcon } from './resIcon';
-import { netPerDay, netText, netTone } from './netRate';
+import { MIN_DAYS, netPerDay, netText, netTone } from './netRate';
+import { netMoneyPerDay, type MoneyWindow } from '../sim/moneyLedger';
 import { ShownFlows } from '../sim/stats';
 import { supplyMode, type SupplyMode } from '../sim/supply';
 import { fmtMoney } from './numberFormat';
@@ -55,6 +56,8 @@ export class ResourceBar {
   private storeName = '';
   private totals = new Map<string, number>();
   private money = 0;
+  /** how the money moved over the last days (`MoneyLedger`): the net beside the funds and its tooltip */
+  private moneyWindow: MoneyWindow | null = null;
   /** the counter as drawn: it counts to `money`; null until the first frame, and after a jump */
   private shownMoney: number | null = null;
   private moneyStamp = 0;
@@ -88,7 +91,7 @@ export class ResourceBar {
         );
         if (STOCKPILED.has(id)) term.addEventListener('click', () => onClick(id));
         this.values.set(id, v);
-        if (STOCKPILED.has(id)) this.nets.set(id, net);
+        if (STOCKPILED.has(id) || id === 'money') this.nets.set(id, net);
         this.cells.set(id, term);
         group.append(term);
       }
@@ -128,7 +131,8 @@ export class ResourceBar {
     const tier = this.tier;
     const st = this.store;
     // nothing counts money, births or passengers in and out: those tooltips show no flows
-    if (id === 'money') return { id, have: this.money, cap: Infinity, tier };
+    if (id === 'money')
+      return { id, have: this.money, cap: Infinity, tier, money: this.moneyWindow ?? undefined };
     if (id === 'population') {
       const p = this.people?.() ?? { residents: 0, foodPerWeek: 0 };
       return { id, have: p.residents, cap: Infinity, eats: p.foodPerWeek, tier };
@@ -181,7 +185,9 @@ export class ResourceBar {
     money: number,
     tier: number,
     buying: Map<string, number> = NOT_BOUGHT,
+    moneyWindow: MoneyWindow | null = null,
   ) {
+    this.moneyWindow = moneyWindow;
     this.store = store;
     this.buying = buying;
     this.storeName = label;
@@ -215,6 +221,18 @@ export class ResourceBar {
         if (v.textContent !== text) {
           longer ||= text.length !== v.textContent?.length;
           v.textContent = text;
+        }
+        if (id === 'money') {
+          // the net a day beside the funds, as beside a stock; construction is not in it
+          const net = moneyWindow ? netMoneyPerDay(moneyWindow, MIN_DAYS) : null;
+          const nv = this.nets.get(id)!;
+          const nt = netText(net);
+          if (nv.textContent !== nt) {
+            longer ||= nt.length !== nv.textContent?.length;
+            nv.textContent = nt;
+          }
+          const tone = netTone(net);
+          for (const t of ['good', 'bad', 'even'] as const) nv.classList.toggle(t, tone === t);
         }
         continue;
       }

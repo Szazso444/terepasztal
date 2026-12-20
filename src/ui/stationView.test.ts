@@ -7,12 +7,13 @@ import { LEVELS, Station, stationDef, weeklyOutput } from '../sim/stations';
 import { FAMINE_PRODUCTION_MUL } from '../sim/step';
 import type { Flow } from '../sim/stores';
 import { fmtCost } from '../sim/stores';
+import { chipToken, costRich } from './resTokens';
 import { setSupplyMode } from '../sim/supply';
 import { TRAIN_COLOURS } from '../sim/trainColours';
 import { STR } from '../strings';
 import { line, simWorld, station as placeStation } from '../testing/simWorld';
 import { trainFacts } from '../testing/trainFacts';
-import { fmtDuration } from './numberFormat';
+import { fmtDuration, fmtSpanAbout } from './numberFormat';
 import { worksChip } from './outlinerRows';
 import {
   boardShape,
@@ -546,16 +547,16 @@ describe('the Cargo tab', () => {
     expect(v.contracts).toEqual([
       {
         id: 2,
-        title: '← Stop 5: 40 Wheat',
+        title: `← Stop 5: ${chipToken({ id: 'wheat', amount: '40', short: false })}`,
         progress: '12/40',
-        left: fmtDuration(200),
+        left: fmtSpanAbout(200),
         late: true,
       },
       {
         id: 1,
-        title: '→ Stop 2: 40 Coal',
+        title: `→ Stop 2: ${chipToken({ id: 'coal', amount: '40', short: false })}`,
         progress: '12/40',
-        left: fmtDuration(800),
+        left: fmtSpanAbout(800),
         late: false,
       },
     ]);
@@ -565,8 +566,10 @@ describe('the Cargo tab', () => {
       station('station'),
       world({ now: 900, contracts: [contract({ expires: 500 })], stationName: () => null }),
     );
-    expect(v.contracts[0].title).toBe('→ ?: 40 Coal');
-    expect(v.contracts[0].left).toBe(fmtDuration(0));
+    expect(v.contracts[0].title).toBe(
+      `→ ?: ${chipToken({ id: 'coal', amount: '40', short: false })}`,
+    );
+    expect(v.contracts[0].left).toBe(fmtSpanAbout(0));
   });
 });
 
@@ -963,14 +966,14 @@ describe('a construction site', () => {
   it('says what it is waiting for, and is not "closed while it is upgraded"', () => {
     const v = stationOverview(site(), world());
     expect(v.notes).toEqual([
-      { cls: 'amber', text: STR.stores.siteWaits(fmtCost({ wood: 10, stone: 4 })) },
+      { cls: 'amber', text: STR.stores.siteWaits(costRich({ wood: 10, stone: 4 })) },
     ]);
   });
   it('names only what is still short', () => {
     const work = startSite(1, { wood: 10, stone: 4 });
     deliverToSite(work, [looseStore({ wood: 10 })], 10);
     expect(stationOverview(site({ work }), world()).notes).toEqual([
-      { cls: 'amber', text: STR.stores.siteWaits(fmtCost({ stone: 4 })) },
+      { cls: 'amber', text: STR.stores.siteWaits(costRich({ stone: 4 })) },
     ]);
   });
   it('leaves a timed upgrade closed as it was', () => {

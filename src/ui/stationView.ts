@@ -6,6 +6,7 @@
 import type { Cost, StationDef } from '../data/content';
 import { LAST_AGE, ageDef } from '../sim/ages';
 import { cargoDef, cargoName } from '../sim/cargo';
+import { chipToken } from './resTokens';
 import { MAX_LEVEL, ageOfLevel, levelCap } from '../sim/levels';
 import { rules } from '../sim/rules';
 import { LEVELS, weeklyOutput } from '../sim/stations';
@@ -15,7 +16,7 @@ import { RESOURCE_IDS, scaleCost, type ResourceStore } from '../sim/stores';
 import { inSupplyMode } from '../sim/supply';
 import { TRAIN_COLOURS } from '../sim/trainColours';
 import { STR } from '../strings';
-import { fmtDuration, fmtInt } from './numberFormat';
+import { fmtDuration, fmtInt, fmtSpanAbout } from './numberFormat';
 import { worksChip, type Amount } from './outlinerRows';
 import type { BalanceRow } from './townRates';
 import type { WorksStatus } from './tooltipContent';
@@ -470,9 +471,9 @@ function contractLines(s: StationFacts, w: StationWorld): ContractLine[] {
       const other = w.stationName(from ? c.destId : c.originId) ?? '?';
       return {
         id: c.id,
-        title: `${from ? '→' : '←'} ${other}: ${Math.round(c.amount)} ${cargoName(c.cargo)}`,
+        title: `${from ? '→' : '←'} ${other}: ${chipToken({ id: c.cargo, amount: String(Math.round(c.amount)), short: false })}`,
         progress: `${Math.floor(c.delivered)}/${c.amount}`,
-        left: fmtDuration(Math.max(0, c.expires - w.now)),
+        left: fmtSpanAbout(Math.max(0, c.expires - w.now)),
         late: w.remaining(c) < 0.25,
       };
     });

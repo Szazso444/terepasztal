@@ -2011,7 +2011,7 @@ export class BuildController {
       ];
     if (plan.stone > 0) {
       const taken = this.builder.stoneTaken(plan);
-      line.push(STR.build.digStone(plan.stone));
+      line.push(costRich({ stone: plan.stone }));
       if (taken < plan.stone) line.push(taken ? STR.build.stoneSome(taken) : STR.build.stoneLost);
     }
     // short of funds: the plan is shown, with the reason

@@ -59,7 +59,11 @@ export const TAB_FORMS: Record<ContentKey, FormSpec[]> = {
       pick: (b) => b.locomotives,
       list: true,
       declared: { length: 1, maxLateralPlay: 0.35 } satisfies Declared<LocoDef>,
-      unset: { length: STR.content.unsetLength },
+      unset: {
+        get length() {
+          return STR.content.unsetLength;
+        },
+      },
     },
   ],
   wagons: [
@@ -67,11 +71,19 @@ export const TAB_FORMS: Record<ContentKey, FormSpec[]> = {
   ],
   cargo: [{ pick: (b) => b.cargo, list: true }],
   stations: [
-    { pick: (b) => b.stations.levels, list: false, title: STR.content.levels },
+    {
+      pick: (b) => b.stations.levels,
+      list: false,
+      get title() {
+        return STR.content.levels;
+      },
+    },
     {
       pick: (b) => b.stations.defs,
       list: true,
-      title: STR.content.entries,
+      get title() {
+        return STR.content.entries;
+      },
       declared: { lastTier: 2, span: { w: 2, h: 1 } } satisfies Declared<StationDef>,
     },
   ],
@@ -79,11 +91,25 @@ export const TAB_FORMS: Record<ContentKey, FormSpec[]> = {
     {
       pick: (b) => b.contracts,
       list: false,
-      title: STR.content.config,
+      get title() {
+        return STR.content.config;
+      },
       skip: ['templates', 'rarities'],
     },
-    { pick: (b) => b.contracts.templates, list: true, title: STR.content.entries },
-    { pick: (b) => b.contracts.rarities, list: true, title: STR.settings.contractPolicy },
+    {
+      pick: (b) => b.contracts.templates,
+      list: true,
+      get title() {
+        return STR.content.entries;
+      },
+    },
+    {
+      pick: (b) => b.contracts.rarities,
+      list: true,
+      get title() {
+        return STR.settings.contractPolicy;
+      },
+    },
   ],
   decor: [{ pick: (b) => b.decor, list: true }],
   buildings: [{ pick: (b) => b.buildings, list: true }],

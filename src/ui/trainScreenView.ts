@@ -1,4 +1,5 @@
 import { cargoWord } from '../sim/cargo';
+import { chipToken } from './resTokens';
 import { STR } from '../strings';
 import { hasGlobalStock } from '../sim/gameMode';
 import { fmtDecimal } from './numberFormat';
@@ -115,11 +116,13 @@ export function perTileText(t: {
   oilKind: string;
   powerRate: number;
 }): string {
+  const chip = (id: string, amount: number) =>
+    chipToken({ id, amount: fmtDecimal(amount, 2), short: false });
   const rate = [
-    t.coalRate > 0 ? `${fmtDecimal(t.coalRate, 2)} ${cargoWord('coal')}` : '',
-    t.waterRate > 0 ? `${fmtDecimal(t.waterRate, 2)} ${cargoWord('water')}` : '',
-    t.oilRate > 0 ? `${fmtDecimal(t.oilRate, 2)} ${cargoWord(t.oilKind)}` : '',
-    t.powerRate > 0 ? `${fmtDecimal(t.powerRate, 2)} ${cargoWord('power')}` : '',
+    t.coalRate > 0 ? chip('coal', t.coalRate) : '',
+    t.waterRate > 0 ? chip('water', t.waterRate) : '',
+    t.oilRate > 0 ? chip(t.oilKind, t.oilRate) : '',
+    t.powerRate > 0 ? chip('power', t.powerRate) : '',
   ].filter(Boolean);
   return rate.join(', ') || '-';
 }
@@ -132,8 +135,8 @@ export function recordText(rec: Record<string, number>): string {
       .map(([k, v]) => {
         const amount = fmtDecimal(Math.round(v * 10) / 10);
         return k.startsWith('refuel_')
-          ? `${amount} +${cargoWord(k.slice('refuel_'.length))}`
-          : `${amount} ${cargoWord(k)}`;
+          ? chipToken({ id: k.slice('refuel_'.length), amount: `+${amount}`, short: false })
+          : chipToken({ id: k, amount, short: false });
       })
       .join(', ') || '-'
   );

@@ -105,7 +105,7 @@ carries, are still checked by eye with `scratchpad/art-sheets.mjs`.
 `src/engine/musicPlaylist.ts` lists every file by path: `AGE_MUSIC` has a set for each of the six
 ages in `src/data/ages.json`, with its files in `public/assets/audio/music/<age id>/` (steam has
 four placeholder tracks, the other five are empty for now), and `MUSIC_TRACKS` is the default
-set, Pastoral Pulse and its three variations in `public/assets/audio/music/*.mp3`. A set plays its
+set, Pastoral Pulse and its three arrangements (Meadow Bell, Slow Siding, Open Line) in `public/assets/audio/music/*.mp3`. A set plays its
 first track, then all its tracks in shuffled rounds. When the player enters an age (a new game, a
 load, an age-up) and its set differs, the current track fades out and the new set starts. An empty
 set plays `MUSIC_TRACKS`. A file that fails is skipped for the rest of the session; when every file

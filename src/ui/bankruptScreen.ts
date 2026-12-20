@@ -38,6 +38,10 @@ export class BankruptScreen {
     this.root.append(this.frame.root);
     this.root.style.display = 'none';
   }
+  /** What it is up with, to show it again in a rebuilt UI; null while it is down. */
+  get shownWith() {
+    return this.visible ? this.shown : null;
+  }
   show(facts: BankruptFacts) {
     this.shown = facts;
     this.visible = true;

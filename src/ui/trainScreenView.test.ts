@@ -9,9 +9,9 @@ import {
   currentStopIndex,
   emergencyState,
   levelGain,
-  perTileText,
+  perTileText as perTileChips,
   rangeText,
-  recordText,
+  recordText as recordChips,
   splitFuel,
   tankRows,
   tankShare,
@@ -19,6 +19,11 @@ import {
   tankValue,
   type TankInput,
 } from './trainScreenView';
+import { stripRich } from './resTokens';
+
+// the amounts travel as chips; read as words they are what they always said
+const perTileText = (t: Parameters<typeof perTileChips>[0]) => stripRich(perTileChips(t));
+const recordText = (r: Parameters<typeof recordChips>[0]) => stripRich(recordChips(r));
 
 const none: TankInput = {
   steam: false,
@@ -163,7 +168,7 @@ describe('a loop record', () => {
   });
 
   it('writes a refuelling with a plus', () => {
-    expect(recordText({ refuel_coal: 40 })).toBe('40 +coal');
+    expect(recordText({ refuel_coal: 40 })).toBe('+40 coal');
   });
 
   it('splits the fuel into what was used and what was refuelled', () => {
