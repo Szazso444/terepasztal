@@ -116,14 +116,14 @@ describe('the toasts and the build dock', () => {
   const source = readFileSync(new URL('./panels.ts', import.meta.url), 'utf8');
 
   it('watches the dock and moves the toasts over it, as no fixed height holds for every bar', () => {
-    expect(source).toMatch(/placeToasts = \(\) =>[\s\S]{0,1600}toastBottom\(/);
+    expect(source).toMatch(/placeToasts = \(\) =>[\s\S]{0,3000}toastBottom\(/);
     expect(source).toMatch(/new ResizeObserver\([\s\S]{0,200}placeToasts\(/);
     expect(source).toMatch(/d\.toasts\.root\.style\.bottom\s*=/);
     expect(source).toMatch(/\.observe\(toolbar\.root\)/);
   });
 
-  it("docks the toasts on an open screen's lower edge, above its footer", () => {
-    expect(source).toMatch(/\.k-frame[\s\S]{0,400}\.k-foot/);
+  it('places the toasts over an open screen outside its frame or in its footer (toastSpot)', () => {
+    expect(source).toMatch(/\.k-frame[\s\S]{0,1800}toastSpot\(/);
     expect(source).toMatch(/d\.toasts\.onShow = placeToasts/);
   });
 });

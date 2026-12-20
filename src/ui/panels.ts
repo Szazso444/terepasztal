@@ -83,6 +83,7 @@ import { Minimap } from './minimap';
 import { DebugPanel } from './debug';
 import { Toolbar, type Tool } from './toolbar';
 import { toastBottom } from './buildBar';
+import { toastSpot, type Box } from './toastSpot';
 import { BuildingPanel } from './buildingPanel';
 import { DecorPanel } from './decorPanel';
 import { LandmarkPanel } from './landmarkPanel';
@@ -1348,13 +1349,52 @@ export function createPlayUi(
    * its head and its buttons stay clear, and what a toast covers is a few lines of the body.
    */
   placeToasts = () => {
+    const rootStyle = d.toasts.root.style;
     const frame = d.screens.current ? d.screens.root.querySelector('.k-frame') : null;
+    d.toasts.root.classList.remove('in-foot');
+    rootStyle.top = '';
+    rootStyle.left = '';
+    rootStyle.width = '';
+    rootStyle.transform = '';
     if (frame) {
-      const at = frame.getBoundingClientRect();
-      const foot = frame.querySelector('.k-foot')?.getBoundingClientRect().height ?? 0;
-      d.toasts.root.style.bottom = `${Math.max(8, window.innerHeight - at.bottom + foot + 8)}px`;
+      const box = (r: DOMRect): Box => ({
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+      });
+      const footEl = frame.querySelector('.k-foot');
+      const stuff: Box[] = [];
+      footEl?.querySelectorAll('button, input, select, label, .k-note').forEach((n) => {
+        const r = document.createRange();
+        // a note runs the footer's width but says little of it: what it says is what stands there
+        if (n.classList.contains('k-note')) r.selectNodeContents(n);
+        else r.selectNode(n);
+        const b = r.getBoundingClientRect();
+        if (b.width > 0) stuff.push(box(b));
+      });
+      const spot = toastSpot(
+        { w: window.innerWidth, h: window.innerHeight },
+        box(frame.getBoundingClientRect()),
+        footEl ? box(footEl.getBoundingClientRect()) : null,
+        stuff,
+        d.toasts.root.offsetHeight,
+      );
+      if (spot.kind === 'above') {
+        rootStyle.top = `${spot.offset}px`;
+        rootStyle.bottom = 'auto';
+      } else {
+        rootStyle.bottom = `${spot.offset}px`;
+      }
+      if (spot.kind === 'foot') {
+        rootStyle.left = `${spot.left}px`;
+        rootStyle.width = `${spot.width}px`;
+        rootStyle.transform = 'none';
+        d.toasts.root.classList.add('in-foot');
+      }
       return;
     }
+    rootStyle.bottom = '';
     const hintBar = d.uiRoot.querySelector<HTMLElement>('#hint');
     const hintReach = hintBar
       ? (Number.parseFloat(getComputedStyle(hintBar).bottom) || 0) + hintBar.offsetHeight
