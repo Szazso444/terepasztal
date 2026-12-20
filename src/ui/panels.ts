@@ -1,4 +1,4 @@
-import { debugAccess } from '../debugAccess';
+import { debugAccess } from '../engine/debugAccess';
 import { el, fmtMoney } from './dom';
 import { LANGUAGE, STR, type Language } from '../strings';
 import { audio, sfx } from '../engine/audio';
