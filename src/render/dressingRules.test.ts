@@ -244,28 +244,47 @@ describe('placement', () => {
   });
 
   it('never lands on a tile the predicate forbids, nor on a place', () => {
-    const pieces = all(map, sites);
+    const pieces = all(map, sites),
+      // a run or a pillar stands on a line: trees and rocks beside it are no bar
+      onLine = (p: Piece) => !!p.axis || /wall_pillar/.test(p.frame);
     for (const p of pieces)
       for (const t of p.tiles) {
         // standing pieces go with the scatter; the renderer clears it under flat ones
-        expect(
-          staticBlock(map, t.x, t.y, {
-            level: p.level,
-            ground: 'any',
-            scatter: false,
-            woods: /woodpile/.test(p.frame),
-          }),
-        ).toBeNull();
+        const block = staticBlock(map, t.x, t.y, {
+          level: p.level,
+          ground: 'any',
+          scatter: false,
+          woods: onLine(p) || /woodpile/.test(p.frame),
+        });
+        expect(onLine(p) && block === 'prop' ? null : block, p.id).toBeNull();
         for (const s of sites)
           expect(
             t.x >= s.x && t.y >= s.y && t.x < s.x + s.w && t.y < s.y + s.h,
             `${p.id} stands on ${s.key}`,
           ).toBe(false);
       }
-    // flat pieces and runs need open grass, not sand
-    for (const p of pieces.filter((q) => q.layer === 'ground' || q.axis))
+    // flat pieces need open grass, not sand
+    for (const p of pieces.filter((q) => q.layer === 'ground'))
       for (const t of p.tiles)
         expect(staticBlock(map, t.x, t.y, { ground: 'grass', scatter: false })).toBeNull();
+  });
+
+  it('runs a fence past a tree standing outside the yard', () => {
+    const map = clean(rough()),
+      farm = site(map, 'farm', 20, 20, Dir.N, null),
+      fences = () => planSite({ map }, farm).filter((p) => /fence/.test(p.frame)),
+      before = fences();
+    // a tree on the outer tile of one segment
+    const inYard = new Set(
+        planSite({ map }, farm)
+          .filter((p) => p.tiles.length === 1)
+          .map((p) => `${p.tiles[0].x},${p.tiles[0].y}`),
+      ),
+      outer = before
+        .flatMap((p) => p.tiles)
+        .find((t) => !inYard.has(`${t.x},${t.y}`) && Math.abs(t.x - 20) + Math.abs(t.y - 20) > 3)!;
+    put(map, outer.x, outer.y, 'pine');
+    expect(fences().length).toBe(before.length);
   });
 
   it('dresses each kind of place, and no other', () => {

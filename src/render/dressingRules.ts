@@ -270,10 +270,21 @@ class Ctx {
       .sort((a, b) => a.k - b.k)
       .map((e) => e.v);
   }
-  /** ground a run may stand beside: open to it, and no dressed place's building */
+  /** ground a piece may stand on, unless a dressed place's building is on it */
   ok(x: number, y: number, ground: 'grass' | 'any' = 'grass', scatter = true) {
     if (this.env.footprints?.has(`${x},${y}`)) return false;
     return staticBlock(this.env.map, x, y, { level: this.level, ground, scatter }) === null;
+  }
+  /** a tile beside a run's line: trees and rocks there are no bar, a fence passes them */
+  beside(x: number, y: number) {
+    if (this.env.footprints?.has(`${x},${y}`)) return false;
+    const block = staticBlock(this.env.map, x, y, {
+      level: this.level,
+      ground: 'any',
+      scatter: false,
+      woods: true,
+    });
+    return block === null || block === 'prop';
   }
   /** a tile a patch or a single thing may take: `ok`, and no other place's piece on it */
   free(x: number, y: number, ground: 'grass' | 'any' = 'grass', scatter = true) {
@@ -341,7 +352,7 @@ function run(
               { x: edge.fixed - 0.5, y: along },
               { x: edge.fixed + 0.5, y: along },
             ];
-    if (tiles.some((t) => !c.ok(t.x, t.y, 'grass', false))) continue;
+    if (tiles.some((t) => !c.beside(t.x, t.y))) continue;
     const gate = opts.gate?.(k, n),
       rounded =
         family === 'hedge' &&
@@ -818,19 +829,16 @@ export function planPaths(
         !foot.has(`${x},${y}`) &&
         c.free(x, y, 'any', false) &&
         (worn.get(`${x},${y}`)?.level ?? c.level) === c.level;
+    // street doors only: a platform door faces the rails
     const targets = sorted
-      .filter((b) => b !== a && root(b.key) !== root(a.key))
-      .flatMap((b) =>
-        [b.street, b.platform]
-          .filter((d): d is DoorReach => !!d)
-          .map((door) => ({
-            site: b,
-            door,
-            dist:
-              Math.abs(door.reach.x - a.street!.reach.x) +
-              Math.abs(door.reach.y - a.street!.reach.y),
-          })),
-      )
+      .filter((b) => b !== a && b.street && root(b.key) !== root(a.key))
+      .map((b) => ({
+        site: b,
+        door: b.street!,
+        dist:
+          Math.abs(b.street!.reach.x - a.street!.reach.x) +
+          Math.abs(b.street!.reach.y - a.street!.reach.y),
+      }))
       .filter((t) => t.dist <= MAX_DOORS)
       .sort((p, q) => p.dist - q.dist || (p.site.key < q.site.key ? -1 : 1));
     for (const t of targets) {
