@@ -1266,6 +1266,8 @@ export class WorldRenderer {
   }
   /** Something was built or cleared near (x, y): scatter there follows. */
   private refreshScatter(x: number, y: number, radius: number) {
+    // a busy neighbour thins a tile's scatter (clusters.ts), so the ring round it follows too
+    radius = Math.max(radius, 1);
     this.puddles.invalidate(x, y);
     this.desertWind.invalidate();
     for (let dy = -radius; dy <= radius; dy++)

@@ -43,6 +43,7 @@ import { FRINGE_EARTH, PAVING_FAR, PAVING_FRINGE, PAVING_SOLID, TownPaving } fro
 import { BuildingYards } from './buildingYard';
 import { pavingFade, RoadPaint } from './roadPaint';
 import { ledgeAt, tuftShows } from './cliffFace';
+import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
 import { Biome, Terrain } from '../world/tiles';
 
@@ -425,7 +426,11 @@ self.onmessage = async (event: MessageEvent) => {
         ix <= Math.ceil((x + w + ox + 0.7) / 0.18);
         ix++
       ) {
-        if (hash2(ix, iy, 238) > grassDetail(ix * 0.18, iy * 0.18) * 0.34) continue;
+        const tuftRoll = hash2(ix, iy, 238),
+          tuftShare = grassDetail(ix * 0.18, iy * 0.18) * 0.34;
+        // clumps and gaps (clusters.ts): the cheap test first, the field only for the few that pass
+        if (tuftRoll > tuftShare * PEAK) continue;
+        if (tuftRoll > tuftShare * clusterDensity('tuft', ix * 0.18, iy * 0.18, map.seed)) continue;
         const tx = ix * 0.18 - ox + (hash2(ix, iy, 111) - 0.5) * 0.15,
           ty = iy * 0.18 - oy + (hash2(ix, iy, 114) - 0.5) * 0.15;
         if (tx < -0.5 || ty < -0.5 || tx >= map.w - 0.5 || ty >= map.h - 0.5) continue;
@@ -455,7 +460,8 @@ self.onmessage = async (event: MessageEvent) => {
         ix++
       ) {
         const r = hash2(ix, iy, 812);
-        if (r > 0.045) continue;
+        if (r > 0.045 * PEAK) continue;
+        if (r > 0.045 * clusterDensity('pebble', ix * 0.4, iy * 0.4, map.seed)) continue;
         const tx = ix * 0.4 - ox + (hash2(ix, iy, 819) - 0.5) * 0.3,
           ty = iy * 0.4 - oy + (hash2(ix, iy, 817) - 0.5) * 0.3;
         if (tx < -0.5 || ty < -0.5 || tx >= map.w - 0.5 || ty >= map.h - 0.5) continue;
