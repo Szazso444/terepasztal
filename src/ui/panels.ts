@@ -1402,6 +1402,8 @@ export function createPlayUi(
     d.toasts.root.style.bottom = `${toastBottom(toolbar.barRoot.offsetHeight, hintReach)}px`;
   };
   d.toasts.onShow = placeToasts;
+  // the paused pill stands over the right end of the resource bar: its cells keep out from under it
+  hud.onPill = (shown) => resourceBar.reserve(shown ? hud.pausedPill.offsetWidth + 8 : 0);
   let dockWatch: ResizeObserver | null = null;
   if (typeof ResizeObserver !== 'undefined') {
     dockWatch = new ResizeObserver(() => {

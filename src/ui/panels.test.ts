@@ -128,6 +128,18 @@ describe('the toasts and the build dock', () => {
   });
 });
 
+describe('the paused pill and the resource bar under it', () => {
+  const panels = readFileSync(new URL('./panels.ts', import.meta.url), 'utf8');
+  const hud = readFileSync(new URL('./hud.ts', import.meta.url), 'utf8');
+  const bar = readFileSync(new URL('./resourceBar.ts', import.meta.url), 'utf8');
+
+  it('keeps the cells out from under the pill: the bar gives its right end up while it shows', () => {
+    expect(hud).toMatch(/this\.onPill\?\.\(pill === ''\)/);
+    expect(panels).toMatch(/hud\.onPill = \(shown\) =>[\s\S]{0,80}resourceBar\.reserve\(/);
+    expect(bar).toMatch(/reserve\(px: number\)[\s\S]{0,200}paddingRight[\s\S]{0,80}this\.fit\(\)/);
+  });
+});
+
 describe('the pause badge on the screens', () => {
   const source = readFileSync(new URL('./panels.ts', import.meta.url), 'utf8');
 
