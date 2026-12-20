@@ -2,7 +2,7 @@ import { el, fmtMoney } from './dom';
 import { STR } from '../strings';
 import { noteText } from './noteText';
 import { setRich } from './resIcon';
-import { namesRich } from './resTokens';
+import { chipToken, namesRich } from './resTokens';
 import type { Screen } from './modal';
 import type { Inventory } from '../gacha/inventory';
 import { Fleet, MAX_LOCOS, MAX_WAGONS } from '../sim/fleet';
@@ -20,7 +20,6 @@ import {
 import type { Station } from '../sim/stations';
 import { gaugeOf } from '../sim/compat';
 import { nextStopId } from './trainView';
-import { cargoDef, cargoName } from '../sim/cargo';
 import { TRAIN_COLOURS, shownTrainColour } from '../sim/trainColours';
 import type { AtlasRegistry } from '../engine/atlas';
 import { sfx } from '../engine/audio';
@@ -503,7 +502,7 @@ export class DepotScreen implements Screen {
         c.routeMade,
       )
     ) {
-      const made = c.routeMade.map((g) => cargoName(g).toLowerCase()).join(', ');
+      const made = namesRich(c.routeMade);
       const said = wagons.length ? STR.depot.emptyText : STR.depot.emptyNoWagons;
       const go = await this.prompt.confirm(STR.depot.emptyTitle, said(made, c.firstName), {
         yes: STR.depot.emptyYes,
@@ -1025,12 +1024,16 @@ export class DepotScreen implements Screen {
     }
     for (const w of t.wagons) {
       const sub = el('span');
-      this.live.text(sub, () => {
-        if (w.def.service || w.def.capacity <= 0) return wagonStats(w.def, levelMul(w.level));
+      this.live.add(() => {
+        if (w.def.service || w.def.capacity <= 0)
+          return setRich(sub, wagonStats(w.def, levelMul(w.level)));
         const cap = Math.round(w.def.capacity * levelMul(w.level));
-        return w.cargo
-          ? `${cargoDef(w.cargo).name} ${Math.round(w.amount)}/${cap}`
-          : `${STR.depot.empty} ${cap}`;
+        setRich(
+          sub,
+          w.cargo
+            ? chipToken({ id: w.cargo, amount: `${Math.round(w.amount)}/${cap}`, short: false })
+            : `${STR.depot.empty} ${cap}`,
+        );
       });
       rows.push(
         vehicleRow(this.atlas, {

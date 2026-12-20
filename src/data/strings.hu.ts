@@ -1,4 +1,9 @@
 import type { Strings } from '../strings';
+import { chipToken } from '../sim/chipToken';
+
+/** Mennyiség és a nyersanyag ikonja, ahogy a felület kirajzolja (`resTokens.ts`). */
+const amountOf = (id: string, n: number | undefined, sign = '') =>
+  chipToken({ id, amount: `${sign}${n ?? 0}`, short: false });
 
 /**
  * The game in Hungarian: the table of `strings.ts`, key for key (`Strings` holds the two together).
@@ -48,6 +53,9 @@ export const HU: Strings = {
     thousandsMark: '\u00a0',
     money: (amount: string) => `${amount}\u00a0$`,
     days: (days: string) => `${days} nap`,
+    daysAbout: (n: number) => `körülbelül ${n} nap`,
+    hoursAbout: (n: number) => `körülbelül ${n} óra`,
+    underHour: 'egy óránál kevesebb',
     hoursMinutes: (hours: number, minutes: string) => `${hours} ó ${minutes} p`,
   },
   loadingScreen: {
@@ -488,7 +496,6 @@ export const HU: Strings = {
       ]
         .filter(Boolean)
         .join(', ')}`,
-    digStone: (n: number) => `${n} kő`,
     stoneLost: 'Ezt a követ egy készlet sem veszi át',
     stoneSome: (n: number) => `A készletbe csak ${n} fér`,
     digNothing: 'Itt nincs mit fúrni',
@@ -871,6 +878,7 @@ export const HU: Strings = {
     noPower: (n: string) => `${n}: nincs áram ezen a vonalon`,
     overweight: (n: string) => `${n}: túl nehéz a mozdonyoknak`,
     noRoute: (n: string) => `${n}: nincs útvonal a következő megállóhoz`,
+    noRouteTo: (n: string, stop: string) => `${n}: nincs útvonal ide: ${stop}`,
     stuck: (n: string, sec: number) => `${n}: ${sec} mp óta nem mozdult`,
     ecoMode: (n: string) => `${n}: fogytán az üzemanyag, takarékosan halad`,
     held: (n: string) => `${n}: a forgalom feltartja`,
@@ -1179,8 +1187,6 @@ export const HU: Strings = {
       payout: string;
     }) =>
       `Szerződés: vigyél ${c.amount} egység árut (${c.cargo}), ${c.from} állomástól ${c.to} állomásig. ${c.delivered} / ${c.amount} megérkezett, hátra: ${c.left}, díj: ${c.payout}.`,
-    daysLeft: (d: number) =>
-      d < 1 ? 'egy napnál kevesebb' : `${d.toFixed(1).replace('.', ',')} nap`,
     trainOn: (train: string, from: string, to: string) =>
       `${train} az aktuális megálló után átveszi: ${from} és ${to} között jár.`,
     contractLine: (c: {
@@ -1191,8 +1197,6 @@ export const HU: Strings = {
       left: string;
       payout: string;
     }) => `Szerződés: ${c.delivered} / ${c.amount} ${c.cargo} → ${c.to} · ${c.left} · ${c.payout}`,
-    daysShort: (d: number) =>
-      d < 1 ? 'egy napnál kevesebb' : d < 1.5 ? '1 nap' : `${Math.round(d)} nap`,
     trainNoneShort: (key: string, cargo: string, dispatch: string) =>
       `Még nincs vonat: ${key} (Pályaudvar), kocsik ehhez: ${cargo}, ${dispatch}.`,
     trainWorking: (train: string) => `${train} szállítja.`,
@@ -1890,12 +1894,12 @@ export const HU: Strings = {
       powerPerTile?: number;
     }) =>
       l.type === 'steam'
-        ? `Gőz · ${l.fuelCap} üzemanyag, ${l.waterCap} víz · ${l.fuelPerTile}/${l.waterPerTile} csempénként`
+        ? `Gőz · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} csempénként`
         : l.type === 'diesel'
-          ? `Dízel · ${l.fuelCap} olaj · ${l.fuelPerTile} csempénként`
-          : `Villamos · ${l.powerPerTile} áram csempénként`,
+          ? `Dízel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} csempénként`
+          : `Villamos · ${amountOf('power', l.powerPerTile)} csempénként`,
     serviceLine: (service: string, cap: number) =>
-      `Tankolókocsi: +${cap} ${service === 'battery' ? 'áram' : service === 'fuel' ? 'olaj' : 'szén'}, kocsinként 10%-kal kisebb fogyasztás (csak ${service === 'coal' ? 'gőz' : service === 'fuel' ? 'dízel' : 'villamos'}mozdonyoknak)`,
+      `Tankolókocsi: ${amountOf(service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal', cap, '+')}, kocsinként 10%-kal kisebb fogyasztás (csak ${service === 'coal' ? 'gőz' : service === 'fuel' ? 'dízel' : 'villamos'}mozdonyoknak)`,
     maxLevel: 'Legmagasabb szint',
     assignedTo: (n: string) => `Forgalomban: ${n}`,
     inDepot: 'Pályaudvaron',
@@ -1937,11 +1941,13 @@ export const HU: Strings = {
       events: { label: 'Események', covers: 'Korok, fejlesztések, földvásárlás, gyártás' },
     },
     audioNote:
-      'A játékot a Pastoral Pulse nyitja, utána mind a nyolc szám véletlen sorrendben szól, körönként. A kikapcsolt sor megtartja a szintjét.',
+      'A gőzkorban négy gőzös szám szól, a későbbi korokban a másik négy, véletlen sorrendben, körönként. A kikapcsolt sor megtartja a szintjét.',
     gameplay: 'Játékmenet',
     language: 'Nyelv',
-    languageNote: 'A nyelvváltás újratölti az oldalt; a folyamatban lévő játékot előbb menti.',
-    languageHeld: 'A nyelv nem változott: a játékot vagy a beállítást nem sikerült menteni.',
+    languageNote:
+      'A váltás azonnal látszik, a játék közben tovább fut; a választás a következő látogatásra is megmarad.',
+    languageHeld:
+      'A nyelv csak erre a látogatásra változott: a böngésző nem tárolta el a beállítást.',
     edgeScroll: 'Görgetés a képernyő szélén',
     autosave: 'Automatikus mentés (percenként)',
     dayNight: 'Nappalok és éjszakák',
@@ -2207,8 +2213,8 @@ export const HU: Strings = {
         'A termelési láncok rövidek: kevesebb lépés a nyersanyagtól a kész áruig.',
       ],
       changes: [
-        '22 500 $-ral indulsz, és kétszer annyi szén és víz van a készletben.',
-        'A szerződések 20%-kal többet fizetnek, 50%-kal több időt adnak, a lemaradás nem kerül semmibe.',
+        '22 500 $-ral indulsz, kétszer annyi szén és víz van a készletben, de búza nincs.',
+        'A szerződések 50%-kal többet fizetnek, 50%-kal több időt adnak, a lemaradás nem kerül semmibe.',
         'Az események feleannyiszor jönnek, és soha nem lassítják a vonalat vagy a városokat.',
         'A sín feleannyira kopik, a javítás a Normálénak a fele.',
         'A vonatok 30%-kal kevesebb üzemanyagot égetnek.',
@@ -2247,7 +2253,7 @@ export const HU: Strings = {
       ],
       changes: [
         '9 500 $-ral indulsz.',
-        'A szerződések határideje 20%-kal rövidebb, a lemaradás kétszeres bírsággal jár.',
+        'A szerződések 25%-kal kevesebbet fizetnek, a határidő 20%-kal rövidebb, a lemaradás kétszeres bírsággal jár.',
         'Az események 50%-kal gyakrabban jönnek, keményebben érintik a vonalat és a városokat, és ha magadra hagyod, pénzbe kerül.',
         'A sín 50%-kal gyorsabban kopik, a javítás az építési ár 60%-a.',
         'A vonatok 20%-kal több üzemanyagot égetnek.',
@@ -2271,8 +2277,11 @@ export const HU: Strings = {
     tuning: 'Játékhangolás',
     content: 'Tartalomszerkesztő',
     credits: 'Készítők',
-    controls: 'Irányítás',
-    controlsHint: 'A billentyűk, a Beállításokban',
+    sandbox: 'Homokozó',
+    sandboxTip: 'Játékhangolás és Tartalomszerkesztő',
+    sandboxNote: 'Eszközök, amelyek a játék szabályait változtatják meg, nem játszanak vele.',
+    tuningHint: 'Csúszkák a játékszabályokhoz, és mentett beállítások',
+    contentHint: 'A mozdonyok, kocsik, áruk és épületek szerkeszthető táblázatai',
     newGameHint: 'Új térkép: mag, majd nehézség',
     savedGamesHint:
       'Az automatikus vagy egy elnevezett mentés betöltése; elnevezett mentések törlése',
@@ -2395,7 +2404,9 @@ export const HU: Strings = {
     closeHint: (key: string | null) =>
       key && key !== 'Esc' ? `Bezárás · Esc vagy ${key}` : 'Bezárás · Esc',
     hotkey: (key: string) => `Gyorsbillentyű: ${key}`,
-    pausedHint: 'Amíg egy képernyő vagy menü nyitva van, áll az óra, bezárva újra megy.',
+    pausedHint:
+      'Amíg ez a képernyő nyitva van, áll az óra, mert döntened kell valamiben. Bezárva újra megy.',
+    runningHint: 'Ez a képernyő nyitva van, de az idő telik. A szóköz megállítja.',
     clear: 'Törlés',
   },
   editor: {
@@ -2609,13 +2620,11 @@ export const HU: Strings = {
   },
   market: {
     title: 'Piac',
-    firstDelivery: (good: string) =>
-      `Megérkezett az első szállítmány (${good}) a pályaudvar készletébe. Az áru csak eladva hoz pénzt.`,
     sellThat: (good: string) => `Eladás: ${good}`,
     resource: 'Nyersanyag',
     have: 'Készleten',
-    buyPrice: 'Vétel',
-    sellPrice: 'Eladás',
+    buyPrice: 'Vételár',
+    sellPrice: 'Eladási ár',
     buy: 'Vesz',
     sell: 'Elad',
     full: 'A készlet megtelt',
@@ -2630,6 +2639,7 @@ export const HU: Strings = {
       `Az üzemanyagok (${goods}) ára lassú, heti bolyongással legfeljebb ±${pct}%-ot változik. Ha egy áru elfogy és megvesszük, az ára felmegy (bármelyik árué), és a vásárlás végeztével visszacsúszik.`,
     hint: 'Az árak egységárak. Egy készlet minden áruból a felső határáig tart.',
     autoBuy: 'Auto',
+    autoBuyTip: 'Automatikus vétel: ha ez az áru elfogy, magától megveszi piaci áron.',
     autoBuyHint:
       'Automatikus vétel: ha ez az áru elfogy, piaci áron megvesszük, az üzemeknek és a vonatoknak is, és az ára emelkedik. Drága, és csődbe is vihet.',
     autoBuyFood: 'A lakosság élelmét mindig megvesszük, ha elfogy.',
@@ -2667,6 +2677,18 @@ export const HU: Strings = {
     usedDay: 'Elhasznált / nap',
     trainsOutDay: 'Vonattal elvitt / nap',
     builtToday: 'Építésre ma elment',
+    money: {
+      sales: 'Eladások / nap',
+      contracts: 'Szerződéses kifizetések / nap',
+      fares: 'Jegybevétel / nap',
+      gains: 'Jutalmak és ajándékok / nap',
+      purchases: 'Vásárolt áru / nap',
+      upkeep: 'Fenntartás és javítás / nap',
+      fines: 'Bírságok / nap',
+      losses: 'Események okozta veszteség / nap',
+      build: 'Építésre ment / nap',
+      unbuild: 'Bontásból visszajött / nap',
+    },
     netHint:
       'A termelt és a vonattal érkezett mennyiség, levonva az elhasználtat és az elvitt részt. Az építés nincs benne.',
     netWait: 'A napi érték az első játéknap után jelenik meg.',
@@ -2735,8 +2757,12 @@ export const HU: Strings = {
       `${x},${y} kapu: ${present}; ${name} ezt igényli: ${needs}`,
     gateNoTrack: (x: number, y: number) => `${x},${y} kapu: nincs sín`,
     gateStub: (x: number, y: number) => `${x},${y} kapu: a sín rögtön a kapu után véget ér`,
+    gateTrainAhead: (x: number, y: number) =>
+      `${x},${y} kapu: a kapu mögött rögtön egy vonat áll az úton`,
     gateRoom: (x: number, y: number, run: number, need: number) =>
       `${x},${y} kapu: ${dec(run, 1)} csempe a kifutó, a szerelvény ${dec(need, 1)} hosszú`,
+    gateRoomTrain: (x: number, y: number, run: number, need: number) =>
+      `${x},${y} kapu: ${dec(run, 1)} csempe után vonat áll az úton, a szerelvény ${dec(need, 1)} hosszú`,
     gateBusy: (x: number, y: number) => `${x},${y} kapu: vonat áll rajta`,
     gateNoRoute: (x: number, y: number, s: string) =>
       `${x},${y} kapu: nincs a szerelvény számára járható út ide: ${s}`,

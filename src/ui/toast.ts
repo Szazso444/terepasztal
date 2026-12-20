@@ -9,6 +9,10 @@ export const TOAST_CAP = 3;
 interface Live {
   key: string;
   node: HTMLElement;
+  /** what it was pushed with, to say it again in another language (`relabel`) */
+  msg: string;
+  chips: readonly EffectChip[];
+  action?: { label: string; run: () => void };
   count: number;
   timers: ReturnType<typeof setTimeout>[];
   badge: HTMLElement | null;
@@ -22,6 +26,8 @@ interface Live {
 export class Toasts {
   readonly root = el('div', { id: 'toasts' });
   private live: Live[] = [];
+  /** a toast has come up or changed: where the layer stands may depend on it */
+  onShow: (() => void) | null = null;
 
   /** `chips` are what it did, as icons with their numbers on a line of their own */
   push(
@@ -46,13 +52,27 @@ export class Toasts {
       this.arm(again, stay);
       return;
     }
-    const t = el(
-      'div',
-      { class: `panel toast ${kind}` },
+    const t = el('div', { class: `panel toast ${kind}` });
+    const entry: Live = { key, node: t, msg, chips, action, count: 1, timers: [], badge: null };
+    this.fill(entry);
+    this.live.push(entry);
+    this.root.append(t);
+    this.arm(entry, stay);
+    this.onShow?.();
+    // over the cap the oldest goes, one with a button last: it is the one waiting for the player
+    while (this.live.length > TOAST_CAP) {
+      this.drop(this.live.find((l) => !l.node.querySelector('.toast-act')) ?? this.live[0]);
+    }
+  }
+
+  /** The words of a toast: its line, what it did and its button. */
+  private fill(entry: Live) {
+    const { node, msg, chips, action } = entry;
+    node.replaceChildren(
+      ...(entry.badge ? [entry.badge] : []),
       ...withIcons(msg),
-      chips.length ? el('div', { class: 'ev-chips' }, ...chipSpans(chips)) : null,
+      ...(chips.length ? [el('div', { class: 'ev-chips' }, ...chipSpans(chips))] : []),
     );
-    const entry: Live = { key, node: t, count: 1, timers: [], badge: null };
     if (action) {
       const b = el('button', { class: 'btn small toast-act', type: 'button', text: action.label });
       b.addEventListener('click', (e) => {
@@ -60,15 +80,28 @@ export class Toasts {
         this.drop(entry);
         action.run();
       });
-      t.append(b);
+      node.append(b);
     }
-    this.live.push(entry);
-    this.root.append(t);
-    this.arm(entry, stay);
-    // over the cap the oldest goes, one with a button last: it is the one waiting for the player
-    while (this.live.length > TOAST_CAP) {
-      this.drop(this.live.find((l) => !l.node.querySelector('.toast-act')) ?? this.live[0]);
+  }
+
+  /**
+   * The toasts up now, said again: `say` gives the text in the language now, or null for one that
+   * cannot be said again, which goes. A button's label is its own: the one who pushed it says it
+   * again (`label`).
+   */
+  relabel(say: (msg: string) => string | null, label?: (old: string) => string) {
+    for (const l of [...this.live]) {
+      const msg = say(l.msg);
+      if (msg === null) {
+        this.drop(l);
+        continue;
+      }
+      l.msg = msg;
+      l.key = `${l.node.className.split(' ').pop()}|${msg}|${l.chips.length}|${l.action?.label ?? ''}`;
+      if (l.action && label) l.action = { ...l.action, label: label(l.action.label) };
+      this.fill(l);
     }
+    this.onShow?.();
   }
 
   private arm(l: Live, stay: number) {

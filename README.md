@@ -193,14 +193,16 @@ light, broad colour clusters and selective contours. Sound effects are synthesiz
 Audio synthesizer in `src/engine/synth.ts`. Nothing is taken from other games. Sprites and
 individual sound effects can be overridden file by file (see below).
 
-Music is the default set of eight tracks (`MUSIC_TRACKS`): Pastoral Pulse and its three variations in
-`public/assets/audio/music`, and four steam-age tracks in `public/assets/audio/music/steam/`; their
-titles are in `src/engine/musicPlaylist.ts`. Pastoral Pulse opens the game once a tab, as
-`sessionStorage` remembers; after that they play in shuffled rounds. Each of the six ages can have its own set in
-`public/assets/audio/music/<age id>/`, and none has one yet. A set opens on its first track and
-then plays all its tracks in shuffled rounds; entering an age with a different set fades the
-current track out and starts that set. If every file of an age's set fails to play, the default
-set takes over, and if those fail too, the synthesized ambient loop in `src/engine/synth.ts`
+Music follows the age. The Steam Age plays its own four tracks (`STEAM_TRACKS`, in
+`public/assets/audio/music/steam/`); every later age plays the general four (`GENERAL_TRACKS`: Pastoral
+Pulse and its three arrangements Meadow Bell, Slow Siding and Open Line, in `public/assets/audio/music`)
+until it gets files of its own. Titles are in `src/engine/musicPlaylist.ts`. A set opens on its first
+track once a tab, as `sessionStorage` remembers, and then plays all its tracks in shuffled rounds. Each
+of the six ages can have its own set in `public/assets/audio/music/<age id>/`. Entering an age with a
+different set crossfades the track playing into that set's first track over four seconds, and the
+age-up sound ducks the music over it as it does any music; going from one age to another with the
+same set changes nothing. A loaded game starts on its age's set at once. If every file of an age's
+set fails to play, the general set takes over, and if those fail too, the synthesized ambient loop in `src/engine/synth.ts`
 plays, so a build without any music file still has music. The top bar shows what plays, with back,
 pause and forward. The Audio screen sets the volumes, Master over Music and Effects and Effects
 over Weather, Environment, UI, Building, Trains and Events, each row with a slider and a switch
@@ -215,8 +217,8 @@ and generated procedurally otherwise. The JSON is
 pixels from the frame's top-left. Frame names are listed by the generators in `src/art`.
 
 Drop `public/assets/audio/<event>.ogg` (event names in `src/engine/audio.ts`) to replace a
-synthesized sound. Music files are listed by path in `src/engine/musicPlaylist.ts`: `MUSIC_TRACKS`
-is the default set and `AGE_MUSIC` holds each age's set, keyed by the age ids in
+synthesized sound. Music files are listed by path in `src/engine/musicPlaylist.ts`: `GENERAL_TRACKS`
+is the set of every age without files and `AGE_MUSIC` holds each age's set, keyed by the age ids in
 `src/data/ages.json`. To give an age its own music, put the files in
 `public/assets/audio/music/<age id>/` and list them under that age as
 `/assets/audio/music/<age id>/<file>.mp3`; the first one listed plays first.

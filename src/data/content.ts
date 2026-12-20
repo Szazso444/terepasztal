@@ -36,7 +36,7 @@ import stationFullJson from './stations_full.json';
 import buildingFullJson from './buildings_full.json';
 import { HU_NAMES } from './names.hu';
 import { PAST_SHIPPED } from './pastShipped';
-import { LANGUAGE } from '../strings';
+import { language, onLanguage, wordsFrom } from '../strings';
 import type { SupplyMode } from '../sim/supply';
 import { OWN_LENGTH, type PartKind } from '../sim/body';
 import { MAX_LEVEL } from '../sim/levels';
@@ -1952,6 +1952,8 @@ function finalize(b: ContentBundle): ContentBundle {
 
 /** The name each translated entry has in the data; every other entry's name is its own. */
 const DATA_NAME = new WeakMap<object, string>();
+/** Each entry the language was laid over, with the fields as the data has them (`untranslate`). */
+const LAID_OVER = new Map<object, Map<string, unknown>>();
 /**
  * The name the data gives an entry, in English whatever the language on screen. What the world
  * keeps is made from this one (a station's default name, a contract's), and what depends on an
@@ -1969,15 +1971,26 @@ function translate(
   const row = entry as Record<string, unknown>;
   for (const [field, value] of Object.entries(text ?? {})) {
     if (value === undefined || keep(field)) continue;
-    if (field === 'name') DATA_NAME.set(row, row.name as string);
+    if (field === 'name' && !DATA_NAME.has(row)) DATA_NAME.set(row, row.name as string);
+    let was = LAID_OVER.get(row);
+    if (!was) LAID_OVER.set(row, (was = new Map()));
+    if (!was.has(field)) was.set(field, row[field]);
     row[field] = value;
   }
 }
 type Texts = Partial<Record<string, Partial<Record<string, string>>>>;
 /** A table outside the bundle, in the language on screen, by id (the biomes). */
 export function translateRows(rows: { id: string }[], texts: Texts) {
-  if (LANGUAGE !== 'hu') return;
-  for (const r of rows) translate(r, texts[r.id], () => false);
+  OUTSIDE_TABLES.push([rows, texts]);
+  if (language() === 'hu') for (const r of rows) translate(r, texts[r.id], () => false);
+}
+/** The tables `translateRows` was given, to put the language on again. */
+const OUTSIDE_TABLES: [{ id: string }[], Texts][] = [];
+/** Take the language off every entry it was laid over: the data's own text is back. */
+function untranslate() {
+  for (const [row, was] of LAID_OVER)
+    for (const [field, value] of was) (row as Record<string, unknown>)[field] = value;
+  LAID_OVER.clear();
 }
 /**
  * Put the bundle in the language on screen, once, as the overrides were: every consumer sees one
@@ -1985,7 +1998,7 @@ export function translateRows(rows: { id: string }[], texts: Texts) {
  * entry the data does not know has no text here.
  */
 function translated(b: ContentBundle): ContentBundle {
-  if (LANGUAGE !== 'hu') return b;
+  if (language() !== 'hu') return b;
   const over = <T extends { id: string }>(rows: T[], shipped: T[], texts: Texts) => {
     const was = new Map(shipped.map((r) => [r.id, r as unknown as Record<string, unknown>]));
     for (const r of rows) {
@@ -2016,9 +2029,29 @@ const loaded = buildContent();
 const bundle = finalize(loaded.bundle);
 finalize(DEFAULT_CONTENT);
 /** The bundle as the data has it, in English: what the content editor edits and stores. */
-export const sourceContent: ContentBundle = LANGUAGE === 'en' ? bundle : clone(bundle);
+export const sourceContent: ContentBundle = clone(bundle);
 /** The live bundle every module reads from, in the language on screen. */
 export const content: ContentBundle = translated(bundle);
+// the names a text said before a language change is said again with (`retranslate`)
+wordsFrom(() => [
+  ...bundle.locomotives,
+  ...bundle.wagons,
+  ...bundle.cargo,
+  ...bundle.stations.defs,
+  ...bundle.buildings,
+  ...bundle.decor,
+  ...bundle.contracts.templates,
+  ...bundle.contracts.rarities,
+  ...Object.values(bundle.track.pieces),
+]);
+// the language changed: the same bundle, and the tables outside it, in the other language
+onLanguage(() => {
+  untranslate();
+  translated(bundle);
+  if (language() === 'hu')
+    for (const [rows, texts] of OUTSIDE_TABLES)
+      for (const r of rows) translate(r, texts[r.id], () => false);
+});
 
 /**
  * The landmark with this id, or undefined for one the content does not have. Never throws, so a

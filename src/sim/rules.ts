@@ -273,7 +273,7 @@ export const DEFAULT_RULES: Rules = {
  *
  * | | Easy | Normal | Hard |
  * | start money | x1.5 | | x0.625 (9,500: the nearest round number) |
- * | contract payout, fine | x1.2, none | | x1, x2 |
+ * | contract payout, fine | x1.5, none | | x0.75, x2 |
  * | contract deadlines | x1.5 | | x0.8 |
  * | events: rate, harm, fine | x0.5, none, none | x1, x1, none | x1.5, x1.5, a fine |
  * | track wear, repair price | x0.5, 0.2 | x1, 0.4 | x1.5, 0.6 |
@@ -284,7 +284,7 @@ export const DEFAULT_RULES: Rules = {
 export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
   easy: {
     startMoney: 22500,
-    payoutMul: 1.2,
+    payoutMul: 1.5,
     failPenaltyMul: 0,
     deadlineMul: 1.5,
     eventRateMul: 0.5,
@@ -298,6 +298,7 @@ export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
   normal: {},
   hard: {
     startMoney: 9500,
+    payoutMul: 0.75,
     failPenaltyMul: 2,
     deadlineMul: 0.8,
     eventRateMul: 1.5,
@@ -1003,11 +1004,19 @@ export const RULE_META: RuleMeta[] = [
     hint: '0 = no rare landmarks in newly generated land',
   },
 ];
-if (LANGUAGE === 'hu')
-  for (const m of RULE_META) {
+/** The labels as the code has them, in English: what the language is put over, again and again. */
+const RULE_META_ENGLISH = RULE_META.map((m) => ({ ...m }));
+/** Put the language on screen on the tuning's labels, groups and hints. */
+function localizeRules() {
+  RULE_META.forEach((m, i) => {
+    Object.assign(m, RULE_META_ENGLISH[i]);
+    if (language() !== 'hu') return;
     m.group = HU_RULE_GROUPS[m.group] ?? m.group;
     Object.assign(m, HU_RULES[m.key]);
-  }
+  });
+}
+localizeRules();
+onLanguage(localizeRules);
 
 /**
  * The key the stored tuning used to live under. Nothing reads or writes it any more; a page load
@@ -1249,5 +1258,5 @@ export function weekSeconds() {
   return daySeconds() * 7;
 }
 import { HU_RULES, HU_RULE_GROUPS } from '../data/names.hu';
-import { LANGUAGE } from '../strings';
+import { language, onLanguage } from '../strings';
 import { gameMode, type GameMode } from './gameMode';

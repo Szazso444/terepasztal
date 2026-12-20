@@ -3,7 +3,8 @@ import { STR } from '../strings';
 import { RESOURCE_IDS, type ResourceStore } from '../sim/stores';
 import type { AtlasRegistry } from '../engine/atlas';
 import { resIcon } from './resIcon';
-import { netPerDay, netText, netTone } from './netRate';
+import { MIN_DAYS, netPerDay, netText, netTone } from './netRate';
+import { netMoneyPerDay, type MoneyWindow } from '../sim/moneyLedger';
 import { ShownFlows } from '../sim/stats';
 import { supplyMode, type SupplyMode } from '../sim/supply';
 import { fmtMoney } from './numberFormat';
@@ -32,6 +33,9 @@ const NOT_BOUGHT = new Map<string, number>();
  * (`RESOURCE_GROUPS`), each cell a term whose tooltip links the buildings that make and use it. A
  * resource shows once its age has come or it is in stock (`barGroups`); the famine warning ends it.
  */
+/** the bar's own side padding (style.css `#resbar`), which a reserved end comes on top of */
+const RIGHT_PAD = 11;
+
 export class ResourceBar {
   readonly root = el('div', { id: 'resbar', class: 'strip' });
   /** the groups and the famine warning: it shrinks and clips, so nothing leaves the screen */
@@ -55,6 +59,8 @@ export class ResourceBar {
   private storeName = '';
   private totals = new Map<string, number>();
   private money = 0;
+  /** how the money moved over the last days (`MoneyLedger`): the net beside the funds and its tooltip */
+  private moneyWindow: MoneyWindow | null = null;
   /** the counter as drawn: it counts to `money`; null until the first frame, and after a jump */
   private shownMoney: number | null = null;
   private moneyStamp = 0;
@@ -88,7 +94,7 @@ export class ResourceBar {
         );
         if (STOCKPILED.has(id)) term.addEventListener('click', () => onClick(id));
         this.values.set(id, v);
-        if (STOCKPILED.has(id)) this.nets.set(id, net);
+        if (STOCKPILED.has(id) || id === 'money') this.nets.set(id, net);
         this.cells.set(id, term);
         group.append(term);
       }
@@ -104,6 +110,15 @@ export class ResourceBar {
     // a window resize changes the room
     if (typeof ResizeObserver !== 'undefined')
       new ResizeObserver(() => this.fit()).observe(this.root);
+  }
+
+  /**
+   * Keep `px` of the bar's right end free (the paused pill stands over it): the cells tighten or
+   * lose their nets (`fit`) rather than run under it. 0 gives the end back.
+   */
+  reserve(px: number) {
+    this.root.style.paddingRight = px > 0 ? `${px + RIGHT_PAD}px` : '';
+    this.fit();
   }
 
   /**
@@ -128,7 +143,8 @@ export class ResourceBar {
     const tier = this.tier;
     const st = this.store;
     // nothing counts money, births or passengers in and out: those tooltips show no flows
-    if (id === 'money') return { id, have: this.money, cap: Infinity, tier };
+    if (id === 'money')
+      return { id, have: this.money, cap: Infinity, tier, money: this.moneyWindow ?? undefined };
     if (id === 'population') {
       const p = this.people?.() ?? { residents: 0, foodPerWeek: 0 };
       return { id, have: p.residents, cap: Infinity, eats: p.foodPerWeek, tier };
@@ -181,7 +197,9 @@ export class ResourceBar {
     money: number,
     tier: number,
     buying: Map<string, number> = NOT_BOUGHT,
+    moneyWindow: MoneyWindow | null = null,
   ) {
+    this.moneyWindow = moneyWindow;
     this.store = store;
     this.buying = buying;
     this.storeName = label;
@@ -215,6 +233,18 @@ export class ResourceBar {
         if (v.textContent !== text) {
           longer ||= text.length !== v.textContent?.length;
           v.textContent = text;
+        }
+        if (id === 'money') {
+          // the net a day beside the funds, as beside a stock; construction is not in it
+          const net = moneyWindow ? netMoneyPerDay(moneyWindow, MIN_DAYS) : null;
+          const nv = this.nets.get(id)!;
+          const nt = netText(net);
+          if (nv.textContent !== nt) {
+            longer ||= nt.length !== nv.textContent?.length;
+            nv.textContent = nt;
+          }
+          const tone = netTone(net);
+          for (const t of ['good', 'bad', 'even'] as const) nv.classList.toggle(t, tone === t);
         }
         continue;
       }

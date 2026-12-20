@@ -10,12 +10,20 @@
  */
 import { content, type Cost } from '../data/content';
 import { cargoName } from '../sim/cargo';
+import {
+  MONEY_IN,
+  MONEY_OUT,
+  builtNet,
+  netMoneyPerDay,
+  type LedgerKind,
+  type MoneyWindow,
+} from '../sim/moneyLedger';
 import type { WindowFlow } from '../sim/stores';
 import { STR } from '../strings';
 import type { Biome } from '../world/tiles';
 import { biomeTerm } from './biomeTooltip';
 import { fmtDecimal, fmtMoney } from './numberFormat';
-import { netPerDay, netText, netTone, perDay, rateText } from './netRate';
+import { MIN_DAYS, flowText, netPerDay, netText, netTone, perDay, rateText } from './netRate';
 import { makersOf, takenAt, usersOf, type BuildRef } from './resourceOrder';
 import {
   bad,
@@ -137,6 +145,8 @@ export interface ResourceSnapshot {
   consumed?: number;
   /** the store's book over the last days, for the rates a day (`ResourceStore.windowFlow`) */
   window?: WindowFlow;
+  /** how the money moved over the last days, for the funds' net a day (`MoneyLedger`) */
+  money?: MoneyWindow;
   /** food eaten per week (population) */
   eats?: number;
   /** money a game minute the good costs while it is being bought because it ran out */
@@ -263,14 +273,15 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
           ),
         ]
       : [];
-  const info = RESOURCE_INFO[s.id] ?? STR.res.info[s.id];
+  const info = resourceInfos()[s.id] ?? STR.res.info[s.id];
   return [
     title(icon(s.id), resourceName(s.id)),
-    row(STOCK_LABEL[s.id] ?? STR.res.have, stock),
+    row(stockLabels()[s.id] ?? STR.res.have, stock),
     // power is the grid's, whichever store the bar shows
     ...(s.store && s.id !== 'power' ? [dim(STR.res.shownStore(s.store))] : []),
     ...(s.total !== undefined ? [dim(STR.res.allStores(Math.floor(s.total)))] : []),
     ...(s.window ? rateRows(s.window) : []),
+    ...(s.money ? moneyRows(s.money) : []),
     ...(s.eats !== undefined
       ? [row(STR.res.eats, [num(s.eats.toFixed(1)), ' ', res('food'), ' ', STR.res.perWeek])]
       : []),
@@ -326,25 +337,25 @@ function trainLines(t: TrainSnapshot): Block[] {
 }
 
 /** What the bar's resources that are not cargo are called; a cargo goes by its own name. */
-const RESOURCE_NAME: Record<string, string> = {
+const resourceNames = (): Record<string, string> => ({
   money: STR.res.funds,
   population: STR.res.population,
   power: STR.res.power,
-};
-const resourceName = (id: string) => RESOURCE_NAME[id] ?? cargoName(id);
+});
+const resourceName = (id: string) => resourceNames()[id] ?? cargoName(id);
 
 /** The stock row's label where it is not a stockpile against its cap. */
-const STOCK_LABEL: Record<string, string> = {
+const stockLabels = (): Record<string, string> => ({
   money: STR.res.funds,
   population: STR.res.people,
   passengers: STR.res.waiting,
-};
+});
 
 /** What funds and population are for; a cargo's is `STR.res.info`. */
-const RESOURCE_INFO: Record<string, string> = {
+const resourceInfos = (): Record<string, string> => ({
   money: STR.res.fundsHint,
   population: STR.res.populationHint,
-};
+});
 
 /** A linked building: its name, opening its own tooltip. */
 function buildingTerm(ref: BuildRef, tier: number): Inline {
@@ -371,14 +382,49 @@ export function rateRows(w: WindowFlow): Block[] {
   const net = netPerDay(w);
   if (net === null) return [dim(STR.res.netWait)];
   const tone = netTone(net);
-  const per = (n: number) => num(rateText(perDay(n, w) ?? 0));
+  /** a line of the breakdown: signed and coloured by which way it moves the stock */
+  const line = (label: string, n: number, dir: 'in' | 'out') =>
+    row(label, num(flowText(perDay(n, w) ?? 0, dir)), {
+      indent: true,
+      tone: dir === 'in' ? 'good' : 'bad',
+    });
   return [
     row(STR.res.netDay, num(netText(net)), tone === 'good' || tone === 'bad' ? { tone } : {}),
-    ...(w.produced > 0 ? [row(STR.res.madeDay, per(w.produced), { indent: true })] : []),
-    ...(w.trainsIn > 0 ? [row(STR.res.trainsInDay, per(w.trainsIn), { indent: true })] : []),
-    ...(w.consumed > 0 ? [row(STR.res.usedDay, per(w.consumed), { indent: true })] : []),
-    ...(w.trainsOut > 0 ? [row(STR.res.trainsOutDay, per(w.trainsOut), { indent: true })] : []),
+    ...(w.produced > 0 ? [line(STR.res.madeDay, w.produced, 'in')] : []),
+    ...(w.trainsIn > 0 ? [line(STR.res.trainsInDay, w.trainsIn, 'in')] : []),
+    ...(w.consumed > 0 ? [line(STR.res.usedDay, w.consumed, 'out')] : []),
+    ...(w.trainsOut > 0 ? [line(STR.res.trainsOutDay, w.trainsOut, 'out')] : []),
     ...(w.builtToday >= 1 ? [row(STR.res.builtToday, num(Math.round(w.builtToday)))] : []),
+    dim(STR.res.netWindow(fmtDecimal(Math.round(w.days * 10) / 10, 1))),
+  ];
+}
+
+/**
+ * The funds' rates a game day, as a good's: the net first (green when it gains, red when it
+ * drains), then each kind that makes it up, then what building took, which is no part of the net.
+ */
+export function moneyRows(w: MoneyWindow): Block[] {
+  const net = netMoneyPerDay(w, MIN_DAYS);
+  if (net === null) return [dim(STR.res.netWait)];
+  const tone = netTone(net);
+  const kinds = (list: readonly LedgerKind[], dir: 'in' | 'out'): Block[] =>
+    list.flatMap((k) =>
+      w.by[k] > 0
+        ? [
+            row(STR.res.money[k], num(flowText(w.by[k] / w.days, dir)), {
+              indent: true,
+              tone: dir === 'in' ? 'good' : 'bad',
+            }),
+          ]
+        : [],
+    );
+  const built = builtNet(w);
+  return [
+    row(STR.res.netDay, num(netText(net)), tone === 'good' || tone === 'bad' ? { tone } : {}),
+    ...kinds(MONEY_IN, 'in'),
+    ...kinds(MONEY_OUT, 'out'),
+    // building is no part of the net, so it stays unsigned and plain
+    ...(built > 0 ? [row(STR.res.money.build, num(rateText(built / w.days)))] : []),
     dim(STR.res.netWindow(fmtDecimal(Math.round(w.days * 10) / 10, 1))),
   ];
 }

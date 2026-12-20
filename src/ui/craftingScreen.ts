@@ -31,8 +31,9 @@ import {
 import { itemDef, itemKind, type LocoDef, type WagonDef } from '../gacha/items';
 import type { Economy } from '../sim/economy';
 import { cargoWord } from '../sim/cargo';
-import { fmtCost, type ResourceStore, type StoreRegistry } from '../sim/stores';
-import { costRich } from './resTokens';
+import type { ResourceStore, StoreRegistry } from '../sim/stores';
+import { withIcons, setRich } from './resIcon';
+import { costRich, stripRich } from './resTokens';
 import type { Cost } from '../data/content';
 import type { Inventory } from '../gacha/inventory';
 import { cargoDef } from '../sim/cargo';
@@ -403,12 +404,15 @@ export class CraftingScreen implements Screen {
           { class: 'ec-lines' },
           ...lines.filter(Boolean).map((t) => el('div', { text: t })),
         ),
-        el('div', {
-          class: `ec-badge ${owned ? 'known' : 'new'}`,
-          text: owned
-            ? STR.craft.ownedBadge(fmtCost(CRAFT_CONFIG.ownedRefund))
-            : STR.craft.newBadge,
-        }),
+        el(
+          'div',
+          {
+            class: `ec-badge ${owned ? 'known' : 'new'}`,
+          },
+          ...withIcons(
+            owned ? STR.craft.ownedBadge(costRich(CRAFT_CONFIG.ownedRefund)) : STR.craft.newBadge,
+          ),
+        ),
       ),
       foot: fragment(
         actionButton(STR.craft.inspect, () => this.onInspect?.(id), { cls: 'small', icon: 'eye' }),
@@ -549,7 +553,7 @@ export class CraftingScreen implements Screen {
       root,
       update: (_cost, missing) => {
         const short = Object.keys(missing).length > 0;
-        const text = STR.craft.missing(fmtCost(missing));
+        const text = STR.craft.missing(costRich(missing));
         for (const [k, need] of needs) need.classList.toggle('short', !!missing[k]);
         setText(
           copies,
@@ -561,10 +565,10 @@ export class CraftingScreen implements Screen {
           ? STR.craft.lockedRecipe(STR.ages.name[AGE_ORDER[craftTier(id)]] ?? '')
           : '';
         shortLine.hidden = !(short || locked);
-        setText(shortLine, locked ? lockText : short ? text : '');
+        setRich(shortLine, locked ? lockText : short ? text : '');
         const off = short || locked;
         if (craft.disabled !== off) craft.disabled = off;
-        const tip = locked ? lockText : short ? text : '';
+        const tip = locked ? lockText : short ? stripRich(text) : '';
         if (craft.title !== tip) craft.title = tip;
       },
     };

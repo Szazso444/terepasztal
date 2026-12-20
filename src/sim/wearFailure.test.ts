@@ -274,6 +274,7 @@ describe('a failed piece', () => {
   });
 
   it('a train with no way on stops with its head on sound track, its tail where it is', () => {
+    // its stop's platform is under it by then: it is at the stop and loads there
     const w = simWorld({ terrain: 'grass', size: 64 });
     line(w, 4, ROW, 40);
     const st = quarry(w, 5);
@@ -281,12 +282,12 @@ describe('a failed piece', () => {
     const c = clock(w);
     c.until(() => t.headTile!.x === 7, 30);
     fail(w, [7, ROW], [6, ROW]);
-    expect(c.until(() => t.state === 'noRoute', 60)).toBe(true);
+    expect(c.until(() => t.atStation === st, 60)).toBe(true);
     expect(t.headTile).toEqual({ x: 4, y: ROW });
     expect(standsOnFailed(w, t)).toBe(true);
-    // the end of the track holds it; it stands, and tries again
+    // the end of the track holds it where it stands
     c.until(() => false, 20);
-    expect(t.state).toBe('noRoute');
+    expect(t.state).not.toBe('moving');
     expect(t.headTile).toEqual({ x: 4, y: ROW });
   });
 

@@ -1,4 +1,5 @@
 import { el, btn } from './dom';
+import { withIcons } from './resIcon';
 import { STR } from '../strings';
 import type { Builder, Decor } from '../sim/build';
 import type { Commands } from '../sim/commands';
@@ -128,7 +129,7 @@ export class DecorPanel {
     b.innerHTML = '';
     b.append(el('div', { class: 'flavor', text: def.flavor }));
     for (const line of DecorPanel.lines(d, this.builder, this.power, this.houses))
-      b.append(el('div', { class: 'kv' }, el('span', { class: 'k', text: line })));
+      b.append(el('div', { class: 'kv' }, el('span', { class: 'k' }, ...withIcons(line))));
     if (d.id === 'signal')
       b.append(
         btn(

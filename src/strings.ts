@@ -1,4 +1,9 @@
 import { HU } from './data/strings.hu';
+import { chipToken } from './sim/chipToken';
+
+/** An amount and the icon of the resource it counts, as the token the UI draws (`resTokens.ts`). */
+const amountOf = (id: string, n: number | undefined, sign = '') =>
+  chipToken({ id, amount: `${sign}${n ?? 0}`, short: false });
 
 /** The languages of the game. English is the default; the setting lives with the settings. */
 export const LANGUAGES = ['en', 'hu'] as const;
@@ -20,11 +25,15 @@ function storedLanguage(): Language {
   }
 }
 /**
- * The language of this page load. The strings are chosen once, here, before any module reads them,
- * so changing the language reloads the page (`Game.switchLanguage`). Nothing in the world or the
- * save depends on it: what the simulation keeps is in English, in `ENGLISH` and the data's names.
+ * The language on screen, now: read it where it matters, never keep it (`language()`). It is the
+ * stored one as the page loads and changes in place when the player picks another
+ * (`setLanguage`), with no reload. Nothing in the world or the save depends on it: what the
+ * simulation keeps is in English, in `ENGLISH` and the data's names.
  */
-export const LANGUAGE: Language = storedLanguage();
+let current: Language = storedLanguage();
+export function language(): Language {
+  return current;
+}
 
 /**
  * Age names by index (0 steam, 1 diesel, 2 electric, 3 nuclear, 4 magnetic, 5 hyper); ids match
@@ -59,6 +68,10 @@ const EN = {
     thousandsMark: ',',
     money: (amount: string) => `$${amount}`,
     days: (days: string) => `${days}d`,
+    /** a span of game time said roughly, one way wherever a contract's time is shown */
+    daysAbout: (n: number) => (n === 1 ? 'about 1 day' : `about ${n} days`),
+    hoursAbout: (n: number) => (n === 1 ? 'about 1 hour' : `about ${n} hours`),
+    underHour: 'under an hour',
     hoursMinutes: (hours: number, minutes: string) => `${hours}h ${minutes}m`,
   },
   /** the loading screen (`src/ui/loadingScreen.ts`): one tip is shown, picked at random */
@@ -634,8 +647,6 @@ const EN = {
       ]
         .filter(Boolean)
         .join(', ')}`,
-    /** the stone a dig brings in */
-    digStone: (n: number) => `${n} stone`,
     /** beside the stone: no store has room for it, or for all of it */
     stoneLost: 'No store takes this stone',
     stoneSome: (n: number) => `Only ${n} fits in the store`,
@@ -1120,6 +1131,7 @@ const EN = {
     noPower: (n: string) => `${n}: no power on this line`,
     overweight: (n: string) => `${n}: too heavy for its engines`,
     noRoute: (n: string) => `${n}: no route to its next stop`,
+    noRouteTo: (n: string, stop: string) => `${n}: no route to ${stop}`,
     stuck: (n: string, sec: number) => `${n}: has not moved for ${sec} s`,
     ecoMode: (n: string) => `${n}: low on fuel, crawling to save it`,
     held: (n: string) => `${n}: held by traffic`,
@@ -1448,8 +1460,6 @@ const EN = {
       payout: string;
     }) =>
       `Contract: haul ${c.amount} ${c.cargo} from ${c.from} to ${c.to}. ${c.delivered} of ${c.amount} delivered, ${c.left} left, pays ${c.payout}.`,
-    /** days left on the contract, as the goal line says it */
-    daysLeft: (d: number) => (d < 1 ? 'under a day' : `${d.toFixed(1)} days`),
     /** a train holds the contract: it takes the haul up after its current stop */
     trainOn: (train: string, from: string, to: string) =>
       `${train} takes it up after its current stop and runs ${from} to ${to}.`,
@@ -1462,8 +1472,6 @@ const EN = {
       left: string;
       payout: string;
     }) => `Contract: ${c.delivered} / ${c.amount} ${c.cargo} to ${c.to} · ${c.left} · ${c.payout}`,
-    /** time left on the line: whole days, never a fraction */
-    daysShort: (d: number) => (d < 1 ? 'under 1 day' : d < 1.5 ? '1 day' : `${Math.round(d)} days`),
     /** said on the line only when the player has to act: no train holds the contract */
     trainNoneShort: (key: string, cargo: string, dispatch: string) =>
       `No train yet: press ${key} (Depot), wagons for ${cargo}, ${dispatch}.`,
@@ -2193,12 +2201,12 @@ const EN = {
       powerPerTile?: number;
     }) =>
       l.type === 'steam'
-        ? `Steam · ${l.fuelCap} fuel, ${l.waterCap} water · ${l.fuelPerTile}/${l.waterPerTile} per tile`
+        ? `Steam · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} per tile`
         : l.type === 'diesel'
-          ? `Diesel · ${l.fuelCap} oil · ${l.fuelPerTile} per tile`
-          : `Electric · ${l.powerPerTile} power per tile`,
+          ? `Diesel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} per tile`
+          : `Electric · ${amountOf('power', l.powerPerTile)} per tile`,
     serviceLine: (service: string, cap: number) =>
-      `Refuelling cart: +${cap} ${service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal'}, 10% less use per cart (${service === 'coal' ? 'steam' : service === 'fuel' ? 'diesel' : 'electric'} engines only)`,
+      `Refuelling cart: ${amountOf(service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal', cap, '+')}, 10% less use per cart (${service === 'coal' ? 'steam' : service === 'fuel' ? 'diesel' : 'electric'} engines only)`,
     maxLevel: 'Max level',
     assignedTo: (n: string) => `In service: ${n}`,
     inDepot: 'In depot',
@@ -2241,12 +2249,14 @@ const EN = {
       events: { label: 'Events', covers: 'Ages, upgrades, land, crafting' },
     },
     audioNote:
-      'Pastoral Pulse opens the game, then all eight tracks play in shuffled rounds. A row switched off keeps its level.',
+      'The Steam Age plays four steam tracks and the later ages four others, in shuffled rounds. A row switched off keeps its level.',
     gameplay: 'Gameplay',
     language: 'Language',
-    languageNote: 'Changing the language reloads the page; a game in play is saved first.',
+    languageNote:
+      'The change shows at once, with the game running; the choice is kept for the next visit.',
     /** the game or the setting could not be stored, so nothing changed */
-    languageHeld: 'The language stays as it is: the game or the setting could not be saved.',
+    languageHeld:
+      'The language changed for this visit only: the browser would not store the setting.',
     edgeScroll: 'Edge scrolling',
     autosave: 'Autosave (every minute)',
     dayNight: 'Day / night cycle',
@@ -2536,8 +2546,8 @@ const EN = {
         'Production chains are short: fewer steps from raw material to finished goods.',
       ],
       changes: [
-        'Start with $22,500, and twice the coal and water.',
-        'Contracts pay 20% more, give you 50% longer, and a missed one costs nothing.',
+        'Start with $22,500 and twice the coal and water, but no wheat.',
+        'Contracts pay 50% more, give you 50% longer, and a missed one costs nothing.',
         'Events come half as often and never slow your line or your towns.',
         'Track wears half as fast, repairs cost half as much as on Normal.',
         'Trains burn 30% less fuel.',
@@ -2576,7 +2586,7 @@ const EN = {
       ],
       changes: [
         'Start with $9,500.',
-        'Contract deadlines are 20% shorter, and a missed contract costs twice the fine.',
+        'Contracts pay 25% less, deadlines are 20% shorter, and a missed contract costs twice the fine.',
         'Events come 50% more often, hit the line and the towns harder, and one left to run out costs cash.',
         'Track wears 50% faster, and repairs cost 60% of the build price.',
         'Trains burn 20% more fuel.',
@@ -2601,9 +2611,12 @@ const EN = {
     tuning: 'Game tuning',
     content: 'Content editor',
     credits: 'Credits',
-    /** The title screen's button that opens Settings on its Controls tab. */
-    controls: 'Controls',
-    controlsHint: 'The keys, in Settings',
+    /** One entry for the two tools that change the rules instead of playing them. */
+    sandbox: 'Sandbox',
+    sandboxTip: 'Game tuning and the Content editor',
+    sandboxNote: 'Tools that change the rules of the game rather than play it.',
+    tuningHint: 'Sliders for the game rules, and saved presets',
+    contentHint: 'The locomotives, wagons, goods and buildings as tables you can edit',
     newGameHint: 'A fresh map: a seed, then a difficulty',
     savedGamesHint: 'Load the autosave or a named save; delete named saves',
     levelsHint: 'Hand-made maps: play, edit, create or import one',
@@ -2742,7 +2755,9 @@ const EN = {
       key && key !== 'Esc' ? `Close · Esc or ${key}` : 'Close · Esc',
     hotkey: (key: string) => `Hotkey: ${key}`,
     pausedHint:
-      'The clock stands still while a screen or menu is open, and goes on when you close it.',
+      'The clock stands still while this screen is open, because it asks you to decide something. It goes on when you close it.',
+    /** the running clock in the header of a screen that only shows things */
+    runningHint: 'Time keeps running while this screen is open. Space pauses it.',
     clear: 'Clear',
   },
   editor: {
@@ -2971,14 +2986,12 @@ const EN = {
   },
   market: {
     title: 'Market',
-    /** the toast at the first delivery of a good: it earns nothing until it is sold */
-    firstDelivery: (good: string) =>
-      `The first ${good} reached the depot store. Goods earn money only once sold.`,
+    /** the button of the toast at the first delivery of a good (the goal line says why) */
     sellThat: (good: string) => `Sell ${good}`,
     resource: 'Resource',
     have: 'In store',
-    buyPrice: 'Buy',
-    sellPrice: 'Sell',
+    buyPrice: 'Buy price',
+    sellPrice: 'Sell price',
     buy: 'Buy',
     sell: 'Sell',
     full: 'The store is full',
@@ -2997,6 +3010,8 @@ const EN = {
       `Fuel prices (${goods}) wander up to ±${pct}% on a slow weekly walk. Buying what ran out raises any good's price, and it slides back when the buying stops.`,
     hint: 'Prices are per unit. A store holds up to its cap of each good.',
     autoBuy: 'Auto',
+    /** the tooltip of the Auto column's heading: what the switch does, in one sentence */
+    autoBuyTip: 'Auto-buy: buys this good at the market price by itself whenever it runs out.',
     autoBuyHint:
       'Auto-buy: when this good runs out it is bought at the market price, for works and trains alike, and the price climbs. Costly, and it can end in bankruptcy.',
     autoBuyFood: "The population's food is always bought when it runs out.",
@@ -3042,6 +3057,19 @@ const EN = {
     usedDay: 'Used / day',
     trainsOutDay: 'Taken away by trains / day',
     builtToday: 'Spent on building today',
+    /** the funds' rows, by what the money was for (`LedgerKind`); building is shown but not in the net */
+    money: {
+      sales: 'Sales / day',
+      contracts: 'Contract payouts / day',
+      fares: 'Fares / day',
+      gains: 'Rewards and gifts / day',
+      purchases: 'Goods bought / day',
+      upkeep: 'Upkeep and repairs / day',
+      fines: 'Fines / day',
+      losses: 'Losses from events / day',
+      build: 'Spent on building / day',
+      unbuild: 'Handed back by demolition / day',
+    },
     netHint: 'Made and delivered, less used and taken away. What building takes is not counted.',
     netWait: 'The daily rate shows after the first game day.',
     /** a rate is averaged over the days there are: "the last 3.5 days" */
@@ -3114,8 +3142,12 @@ const EN = {
       `Gate ${x},${y}: ${present}; ${name} needs ${needs}`,
     gateNoTrack: (x: number, y: number) => `Gate ${x},${y}: no track`,
     gateStub: (x: number, y: number) => `Gate ${x},${y}: the track ends right after the gate`,
+    gateTrainAhead: (x: number, y: number) =>
+      `Gate ${x},${y}: a train stands in the way just past the gate`,
     gateRoom: (x: number, y: number, run: number, need: number) =>
       `Gate ${x},${y}: ${run.toFixed(1)} tiles of run, the consist is ${need.toFixed(1)} long`,
+    gateRoomTrain: (x: number, y: number, run: number, need: number) =>
+      `Gate ${x},${y}: a train stands in the way after ${run.toFixed(1)} tiles, the consist is ${need.toFixed(1)} long`,
     gateBusy: (x: number, y: number) => `Gate ${x},${y}: a train stands on it`,
     gateNoRoute: (x: number, y: number, s: string) =>
       `Gate ${x},${y}: no route to ${s} the consist may use`,
@@ -3781,5 +3813,151 @@ type Widen<T> = T extends string
 /** The shape of a translation: every key of the English table, each function with its arguments. */
 export type Strings = Widen<typeof EN>;
 
-/** All user-facing strings, in the language of this page load. */
-export const STR: typeof EN = LANGUAGE === 'hu' ? (HU as unknown as typeof EN) : EN;
+/** A copy of the table, objects and arrays copied, text and functions shared. */
+function copyTable<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(copyTable) as T;
+  if (v && typeof v === 'object')
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyTable(x)])) as T;
+  return v;
+}
+/**
+ * Lay `from` over `into` without replacing an object or an array of `into`: the sections stay the
+ * same objects, so a module that kept `const T = STR.landmarks.toasts` reads the new language too.
+ */
+function overlay(into: Record<string, unknown>, from: Record<string, unknown>) {
+  for (const [k, v] of Object.entries(from)) {
+    const was = into[k];
+    if (Array.isArray(v) && Array.isArray(was)) {
+      was.length = 0;
+      was.push(...copyTable(v));
+    } else if (
+      v &&
+      typeof v === 'object' &&
+      !Array.isArray(v) &&
+      was &&
+      typeof was === 'object' &&
+      !Array.isArray(was)
+    )
+      overlay(was as Record<string, unknown>, v as Record<string, unknown>);
+    else into[k] = copyTable(v);
+  }
+}
+
+/**
+ * All user-facing strings, in the language on screen. One object for the life of the page: a
+ * change of language (`setLanguage`) writes the other table into its sections, so a section kept
+ * by reference follows. A text or a function read from it and kept does not: read them where
+ * they are shown (`strings.test.ts` fails a module that keeps one at load).
+ */
+export const STR: typeof EN = copyTable(EN);
+
+/** What a function of the table was called with, kept under the text it gave. */
+interface Said {
+  path: string[];
+  args: unknown[];
+}
+/** The latest texts the table's functions gave, newest last: how a text on screen is said again. */
+const said = new Map<string, Said>();
+const SAID_CAP = 800;
+/** Each function of the table, remembering what it says (`retranslate`). */
+function remember(table: Record<string, unknown>, path: string[] = []) {
+  for (const [k, v] of Object.entries(table)) {
+    if (typeof v === 'function') {
+      const fn = v as (...a: unknown[]) => unknown;
+      const at = [...path, k];
+      table[k] = (...args: unknown[]) => {
+        const out = fn(...args);
+        if (typeof out === 'string' && out) {
+          said.delete(out);
+          said.set(out, { path: at, args });
+          if (said.size > SAID_CAP) said.delete(said.keys().next().value as string);
+        }
+        return out;
+      };
+    } else if (v && typeof v === 'object' && !Array.isArray(v))
+      remember(v as Record<string, unknown>, [...path, k]);
+  }
+}
+remember(STR as unknown as Record<string, unknown>);
+
+/** Every plain text of the table by its place, for the text it has in the table now. */
+function leaves(table: unknown, path: string[] = [], out = new Map<string, string[]>()) {
+  if (typeof table === 'string') {
+    if (!out.has(table)) out.set(table, path);
+  } else if (table && typeof table === 'object' && !Array.isArray(table))
+    for (const [k, v] of Object.entries(table)) leaves(v, [...path, k], out);
+  return out;
+}
+/** The text at `path` in the table now: a plain text, or the function there. */
+function at(path: string[]): unknown {
+  let v: unknown = STR;
+  for (const k of path) v = (v as Record<string, unknown> | undefined)?.[k];
+  return v;
+}
+/** What the language left behind, to say a text in the new one (`retranslate`). */
+let behind: { leaves: Map<string, string[]>; words: Map<string, string> } | null = null;
+const wordSources: (() => { name: string }[])[] = [];
+const wordRows = () => wordSources.flatMap((source) => source());
+/** The entries that have a name in the language on screen (the content's): their names follow. */
+export function wordsFrom(source: () => { name: string }[]) {
+  wordSources.push(source);
+}
+
+/**
+ * The same text in the language on screen now, for one said before the language changed: a text
+ * of the table, the answer of one of its functions (said again with the arguments it had, each of
+ * them said again where it was a text of the table or a name of the content), or a name of the
+ * content. Null for one that cannot be told apart from what a player wrote.
+ */
+export function retranslate(text: string): string | null {
+  if (!behind) return text;
+  const again = (t: string, depth: number): string | null => {
+    const call = said.get(t);
+    if (call && depth < 6) {
+      const fn = at(call.path);
+      if (typeof fn !== 'function') return null;
+      const args = call.args.map((a) => (typeof a === 'string' ? (again(a, depth + 1) ?? a) : a));
+      return fn(...args) as string;
+    }
+    const place = behind!.leaves.get(t);
+    if (place) {
+      const now = at(place);
+      if (typeof now === 'string') return now;
+    }
+    return behind!.words.get(t) ?? null;
+  };
+  return again(text, 0);
+}
+
+const localizers: (() => void)[] = [];
+/**
+ * Something that put the language on a table of its own when the page loaded (the content's
+ * names, the tuning's labels) says here how to put it on again; `setLanguage` calls it after the
+ * strings are written.
+ */
+export function onLanguage(redo: () => void) {
+  localizers.push(redo);
+}
+
+/** Write the table of `to` into `STR` and let the localizers follow; false when it already was. */
+export function setLanguage(to: Language): boolean {
+  if (to === current) return false;
+  const before = { leaves: leaves(STR), names: wordRows().map((r) => r.name) };
+  current = to;
+  overlay(STR as unknown as Record<string, unknown>, (to === 'hu' ? HU : EN) as never);
+  remember(STR as unknown as Record<string, unknown>);
+  for (const redo of localizers) redo();
+  const rows = wordRows();
+  behind = {
+    leaves: before.leaves,
+    words: new Map(
+      before.names.flatMap((n, i) => (rows[i] && rows[i].name !== n ? [[n, rows[i].name]] : [])),
+    ),
+  };
+  if (typeof document !== 'undefined') document.documentElement.lang = to;
+  return true;
+}
+if (current === 'hu') {
+  current = 'en';
+  setLanguage('hu');
+}

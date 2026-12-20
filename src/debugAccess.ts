@@ -18,6 +18,14 @@ function opened(): boolean {
 
 const asked = opened();
 
+/**
+ * The one rule: a dev server, or a tab opened with `#debug`. Pure, so a test states it for every
+ * combination. It decides the cheat row, the debug panel and `window.game`.
+ */
+export function debugRule(dev: boolean, hashAsked: boolean): boolean {
+  return dev || hashAsked;
+}
+
 export function debugAccess(): boolean {
-  return import.meta.env.DEV || asked;
+  return debugRule(import.meta.env.DEV, asked);
 }

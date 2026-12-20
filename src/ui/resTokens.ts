@@ -11,13 +11,13 @@
  */
 import type { Cost } from '../data/content';
 import { cargoWord } from '../sim/cargo';
+import { CHIP_CLOSE, CHIP_OPEN, chipToken } from '../sim/chipToken';
 import { STR } from '../strings';
 import { fmtInt } from './numberFormat';
 import { RESOURCE_GROUPS } from './resourceOrder';
 
 /** Private-use characters no text of the game contains: they mark where a chip stands. */
-export const CHIP_OPEN = '\uE000';
-export const CHIP_CLOSE = '\uE001';
+export { CHIP_OPEN, CHIP_CLOSE, chipToken };
 
 /** One resource amount: its id (which names the icon), the amount as printed, and whether it is short. */
 export interface ResChip {
@@ -29,12 +29,6 @@ export interface ResChip {
 }
 
 export type RichPart = string | ResChip;
-
-/** The token for a chip. A `:` or a marker character in a part would break it, so parts are cleaned. */
-export function chipToken(c: ResChip): string {
-  const clean = (s: string) => s.replace(/[:\uE000\uE001]/g, '');
-  return `${CHIP_OPEN}${clean(c.id)}:${clean(c.amount)}:${c.short ? 's' : ''}${CHIP_CLOSE}`;
-}
 
 /** A text cut into its plain pieces and its chips, in order; a half-written token stays plain. */
 export function splitRich(text: string): RichPart[] {

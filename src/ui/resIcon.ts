@@ -23,7 +23,9 @@ export function bindResAtlas(atlas: AtlasRegistry) {
 
 /** What a resource is called on hover: funds and power too, a cargo by its own name. */
 export function resName(id: string): string {
-  return id === 'money' ? STR.res.funds : cargoName(id);
+  if (id === 'money') return STR.res.funds;
+  if (id === 'population') return STR.res.population;
+  return cargoName(id);
 }
 
 /** The frame of a resource's icon. */

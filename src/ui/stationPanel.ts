@@ -22,7 +22,8 @@ import { sectionHeader } from './kit';
 import type { Amount } from './outlinerRows';
 import { groundRows } from './placingTooltip';
 import { renameField } from './renameField';
-import { resIcon } from './resIcon';
+import { resIcon, withIcons } from './resIcon';
+import { namesRich } from './resTokens';
 import { spriteImg } from './spritePreview';
 import {
   STATION_TABS,
@@ -396,7 +397,9 @@ export class StationPanel {
     if (v.weekOf) facts.append(this.week(v.weekOf, v.week));
     this.upper.replaceChildren(
       el('p', { class: 'bi-p sp-flavor dim', text: s.def.flavor }),
-      ...v.notes.map((n) => el('div', { class: `tp-note ${n.cls}`, text: n.text })),
+      ...v.notes.map((n) =>
+        el('div', { class: `tp-note ${n.cls}` }, el('span', {}, ...withIcons(n.text))),
+      ),
       facts,
     );
     if (v.production.length) this.upper.append(this.section(P.production, P.perWeek));
@@ -545,7 +548,7 @@ export class StationPanel {
         el(
           'div',
           { class: 'tp-line' },
-          el('span', { text: c.title }),
+          el('span', {}, ...withIcons(c.title)),
           el('b', { class: c.late ? 'red' : '', text: `${c.progress} · ${c.left}` }),
         ),
       );
@@ -668,10 +671,11 @@ export class StationPanel {
       );
     if (v.next?.unlocks.length)
       out.push(
-        el('div', {
-          class: 'tp-note cyan',
-          text: P.adds(v.next.unlocks.map(cargoName).join(', ')),
-        }),
+        el(
+          'div',
+          { class: 'tp-note cyan' },
+          el('span', {}, ...withIcons(P.adds(namesRich(v.next.unlocks)))),
+        ),
       );
     this.upgrade = builder.free ? null : upgradeRow(upgrade, raise);
     out.push(
@@ -720,7 +724,7 @@ export class StationPanel {
   private levelRow(l: LevelRow, cls: string, made: boolean) {
     const P = STR.stationPanel;
     const said = [
-      ...l.unlocks.map((c) => P.adds(cargoName(c))),
+      ...l.unlocks.map((c) => P.adds(namesRich([c]))),
       ...(l.hours > 0 ? [`${Math.ceil(l.hours)} h`] : []),
       ...(l.opens ? [l.opens] : []),
     ];
@@ -739,7 +743,7 @@ export class StationPanel {
             'small',
             {},
             ...this.goods(cost.map(([res, amount]) => ({ res, amount }))),
-            said.join(' · '),
+            ...withIcons(said.join(' · ')),
           )
         : null,
     );

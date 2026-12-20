@@ -2,13 +2,16 @@ import { existsSync, readdirSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
   AGE_MUSIC,
+  GENERAL_TRACKS,
   lastPlayed,
   MusicPlaylist,
   MusicSelection,
   MUSIC_TITLES,
   MUSIC_TRACKS,
   musicForAge,
+  RENAMED_TRACKS,
   rememberPlayed,
+  STEAM_TRACKS,
   trackTitle,
   type SessionStore,
 } from './musicPlaylist';
@@ -17,8 +20,12 @@ import ages from '../data/ages.json';
 import credits from '../data/credits.json';
 
 const AGE_IDS = ages.map((a) => a.id);
-const FIRST = '/assets/audio/music/pastoral-pulse.mp3';
+/** what a game opens on: the Steam set's first track */
+const FIRST = '/assets/audio/music/steam/whispering-wheel.mp3';
+const PASTORAL = '/assets/audio/music/pastoral-pulse.mp3';
+/** every file there is, and the size of one set */
 const ALL = MUSIC_TRACKS.length;
+const SET = STEAM_TRACKS.length;
 
 /** A tab's storage, which survives the page loads of a test. */
 function tab(): SessionStore {
@@ -49,13 +56,48 @@ describe('the tracks', () => {
     );
   });
 
-  it('puts Pastoral Pulse first', () => {
-    expect(MUSIC_TRACKS[0]).toBe(FIRST);
+  it('opens the Steam set on Whisper Wheel and the general set on Pastoral Pulse', () => {
+    expect(STEAM_TRACKS[0]).toBe(FIRST);
+    expect(GENERAL_TRACKS[0]).toBe(PASTORAL);
   });
 
-  it('gives the Steam age no set of its own, so it plays all eight', () => {
-    expect(AGE_MUSIC.steam).toEqual([]);
-    for (const id of AGE_IDS) expect(musicForAge(id), id).toBe(MUSIC_TRACKS);
+  it('puts every file in exactly one set: the general four and the steam folder four', () => {
+    expect(GENERAL_TRACKS).toHaveLength(4);
+    expect(STEAM_TRACKS).toHaveLength(4);
+    expect([...GENERAL_TRACKS, ...STEAM_TRACKS]).toEqual([...MUSIC_TRACKS]);
+    for (const t of GENERAL_TRACKS) expect(STEAM_TRACKS as readonly string[], t).not.toContain(t);
+    // a file on disk that no set lists would never play
+    const steamDir = readdirSync('public/assets/audio/music/steam').filter((f) =>
+      f.endsWith('.mp3'),
+    );
+    expect(
+      [...STEAM_TRACKS].map((t) => t.replace('/assets/audio/music/steam/', '')).sort(),
+    ).toEqual(steamDir.sort());
+    const topDir = readdirSync('public/assets/audio/music').filter((f) => f.endsWith('.mp3'));
+    expect([...GENERAL_TRACKS].map((t) => t.replace('/assets/audio/music/', '')).sort()).toEqual(
+      topDir.sort(),
+    );
+  });
+
+  it('gives every age a non-empty set of files that exist and have a title', () => {
+    for (const id of AGE_IDS) {
+      const set = musicForAge(id);
+      expect(set.length, id).toBeGreaterThan(0);
+      for (const file of set) {
+        expect(existsSync(`public${file}`), `${id}: ${file}`).toBe(true);
+        expect(trackTitle(file), `${id}: ${file}`).not.toBeNull();
+      }
+    }
+  });
+
+  it('plays exactly the steam folder in the Steam Age, and none of it in a later age', () => {
+    expect(musicForAge('steam')).toEqual([...STEAM_TRACKS]);
+    for (const id of AGE_IDS.filter((i) => i !== 'steam'))
+      for (const file of musicForAge(id))
+        expect(STEAM_TRACKS as readonly string[], id).not.toContain(file);
+    // from Diesel on, the general set until an age gets files of its own
+    for (const id of AGE_IDS.filter((i) => i !== 'steam' && !AGE_MUSIC[i].length))
+      expect(musicForAge(id), id).toBe(GENERAL_TRACKS);
   });
 
   it('titles every track, from the credits, and never with a file name', () => {
@@ -68,9 +110,31 @@ describe('the tracks', () => {
       expect(credited, track).toContain(title);
     }
     expect(new Set(MUSIC_TRACKS.map(trackTitle)).size).toBe(ALL);
-    expect(trackTitle('/assets/audio/music/pastoral-pulse-liquid-dnb.mp3')).toBe(
-      'Pastoral Pulse (Liquid DnB)',
-    );
+  });
+
+  it('gives every track a short title of its own that names nothing else', () => {
+    // 'Pastoral Pulse' (14 characters) is the longest that fits the now-playing box at 1280 px
+    // whole, measured in the page: no title is longer, so none ends in an ellipsis
+    const MOST = 14;
+    const titles = MUSIC_TRACKS.map((t) => trackTitle(t)!);
+    expect(new Set(titles.map((t) => t.toLowerCase())).size).toBe(ALL);
+    for (const t of titles) {
+      expect(t.length, t).toBeLessThanOrEqual(MOST);
+      // no other game, company, artist or genre label in a title, and no bracketed variants
+      expect(t, t).not.toMatch(/genshin|style|zelda|nintendo|mihoyo|ghibli|[()]/i);
+    }
+  });
+
+  it('keeps no file named after the old titles, and reads an old stored name as the new one', () => {
+    for (const [from, to] of Object.entries(RENAMED_TRACKS)) {
+      expect(MUSIC_TRACKS, from).not.toContain(from);
+      expect(MUSIC_TRACKS, to).toContain(to);
+      expect(existsSync(`public${from}`), from).toBe(false);
+      expect(existsSync(`public${to}`), to).toBe(true);
+      const store = tab();
+      store.setItem('terepasztal.musicLast', from);
+      expect(lastPlayed(store)).toBe(to);
+    }
   });
 
   it('shows no name for a file the table does not list, or an inherited key, or none', () => {
@@ -84,34 +148,33 @@ describe('the playlist', () => {
   it('starts with the original, then plays each mix before repeating', () => {
     const rng = new Rng(19),
       p = new MusicPlaylist(() => rng.next());
-    expect(MUSIC_TRACKS[p.current]).toBe(FIRST);
+    expect(p.tracks[p.current]).toBe(FIRST);
     const opening = [p.current];
-    for (let i = 1; i < ALL; i++) opening.push(p.next()!);
-    expect(new Set(opening).size).toBe(ALL);
+    for (let i = 1; i < SET; i++) opening.push(p.next()!);
+    expect(new Set(opening).size).toBe(SET);
     let previous = p.current;
     for (let round = 0; round < 100; round++) {
       const played = [];
-      for (let i = 0; i < ALL; i++) {
+      for (let i = 0; i < SET; i++) {
         const next = p.next();
         expect(next).not.toBe(previous);
         played.push(next);
         previous = next!;
       }
-      expect(new Set(played).size).toBe(ALL);
+      expect(new Set(played).size).toBe(SET);
     }
   });
   it('skips unavailable files and terminates if all files fail', () => {
     const p = new MusicPlaylist(() => 0.5),
-      failed = new Set([1, 3, 5, 6, 7]);
-    for (let i = 0; i < 20; i++) expect([0, 2, 4]).toContain(p.next(failed));
+      failed = new Set([1, 3]);
+    for (let i = 0; i < 20; i++) expect([0, 2]).toContain(p.next(failed));
     failed.add(0);
     failed.add(2);
-    failed.add(4);
     expect(p.next(failed)).toBeNull();
   });
 });
 
-describe('Pastoral Pulse once, on opening the game', () => {
+describe('a set opens on its first track once a tab', () => {
   const selection = (store: SessionStore | null, seed = 7) => {
     const rng = new Rng(seed);
     return new MusicSelection(
@@ -121,7 +184,7 @@ describe('Pastoral Pulse once, on opening the game', () => {
     );
   };
 
-  it('opens on it in a tab that has played nothing', () => {
+  it('opens on it in a tab that has played nothing: a game starts in the Steam Age', () => {
     expect(selection(tab()).track).toBe(FIRST);
   });
 
@@ -143,7 +206,7 @@ describe('Pastoral Pulse once, on opening the game', () => {
   });
 
   it('does not start a page load with what played last', () => {
-    for (const last of MUSIC_TRACKS)
+    for (const last of STEAM_TRACKS)
       for (let seed = 1; seed <= 60; seed++) {
         const store = tab();
         rememberPlayed(last, store);
@@ -151,28 +214,36 @@ describe('Pastoral Pulse once, on opening the game', () => {
       }
   });
 
-  it('plays the rest after a reload, then whole rounds with Pastoral Pulse among them', () => {
+  it('opens on its first track after a file of another set: that set has not opened yet', () => {
+    for (const last of GENERAL_TRACKS) {
+      const store = tab();
+      rememberPlayed(last, store);
+      expect(selection(store).track, last).toBe(FIRST);
+    }
+  });
+
+  it('plays the rest after a reload, then whole rounds with the first track among them', () => {
     const store = tab();
-    rememberPlayed(MUSIC_TRACKS[3], store);
+    rememberPlayed(STEAM_TRACKS[3], store);
     const s = selection(store);
     const rest = new Set([s.track]);
-    for (let i = 2; i < ALL; i++) rest.add(s.next());
-    expect(rest.size).toBe(ALL - 1);
+    for (let i = 2; i < SET; i++) rest.add(s.next());
+    expect(rest.size).toBe(SET - 1);
     expect(rest.has(FIRST)).toBe(false);
     const round = new Set<string | null>();
-    for (let i = 0; i < ALL; i++) round.add(s.next());
-    expect(round.size).toBe(ALL);
+    for (let i = 0; i < SET; i++) round.add(s.next());
+    expect(round.size).toBe(SET);
   });
 
   it('shuffles: different page loads start on different tracks', () => {
     const starts = new Set<string | null>();
     for (let seed = 1; seed <= 200; seed++) {
       const store = tab();
-      rememberPlayed(MUSIC_TRACKS[1], store);
+      rememberPlayed(STEAM_TRACKS[1], store);
       starts.add(selection(store, seed).track);
     }
-    // all but Pastoral Pulse and the track that played last
-    expect(starts.size).toBe(ALL - 2);
+    // all but the first track and the track that played last
+    expect(starts.size).toBe(SET - 2);
   });
 
   it('opens on it on every load where storage is refused, and throws nothing', () => {
@@ -183,16 +254,15 @@ describe('Pastoral Pulse once, on opening the game', () => {
     expect(() => rememberPlayed(FIRST, null)).not.toThrow();
   });
 
-  it('forgets a file that is gone, and starts a shuffled round all the same', () => {
+  it('ignores a file that is gone, and opens on the first track all the same', () => {
     const store = tab();
     rememberPlayed('/assets/audio/music/removed.mp3', store);
     const s = selection(store);
-    expect(MUSIC_TRACKS).toContain(s.track);
-    expect(s.track).not.toBe(FIRST);
+    expect(s.track).toBe(FIRST);
     expect(s.canGoBack).toBe(false);
   });
 
-  it('does not open on it again when the default set comes back after an age of its own', () => {
+  it('opens a set the tab has not played on its first track, and one it has on the rest', () => {
     const store = tab();
     const rng = new Rng(3);
     const s = new MusicSelection(
@@ -200,14 +270,22 @@ describe('Pastoral Pulse once, on opening the game', () => {
       table(),
       () => lastPlayed(store),
     );
-    rememberPlayed(s.track!, store); // Pastoral Pulse has played
-    rememberPlayed(MUSIC_TRACKS[3], store);
+    rememberPlayed(s.track!, store); // Whisper Wheel has played
     s.setAge('diesel');
     expect(s.track).toBe(DIESEL[0]);
+    rememberPlayed(s.track!, store);
+    // the general set has not played in this tab: it opens on Pastoral Pulse
     s.setAge('electric');
-    expect(MUSIC_TRACKS).toContain(s.track);
-    expect(s.track).not.toBe(FIRST);
-    expect(s.track).not.toBe(MUSIC_TRACKS[3]);
+    expect(s.track).toBe(PASTORAL);
+    rememberPlayed(GENERAL_TRACKS[3], store);
+    // the steam set, back after a load of an older game, was last played before: first track again
+    s.setAge('steam');
+    expect(s.track).toBe(FIRST);
+    // and the general set, once the tab has played in it, takes its turn
+    rememberPlayed(GENERAL_TRACKS[3], store);
+    s.setAge('electric');
+    expect(s.track).not.toBe(PASTORAL);
+    expect(s.track).not.toBe(GENERAL_TRACKS[3]);
   });
 });
 
@@ -241,8 +319,8 @@ describe('back and forward', () => {
     expect([p.next(), p.next()]).toEqual([played[1], played[2]]);
     // the rest of the opening round, with nothing played twice
     const rest = [];
-    for (let i = played.length; i < ALL; i++) rest.push(p.next()!);
-    expect(new Set([...played, ...rest]).size).toBe(ALL);
+    for (let i = played.length; i < SET; i++) rest.push(p.next()!);
+    expect(new Set([...played, ...rest]).size).toBe(SET);
   });
 
   it('goes back to the track left for a new one, and not past a track that has failed', () => {
@@ -262,7 +340,7 @@ describe('back and forward', () => {
 
   it('goes back past a reload, to what played before it', () => {
     const rng = new Rng(5);
-    const p = new MusicPlaylist(() => rng.next(), MUSIC_TRACKS, MUSIC_TRACKS[2]);
+    const p = new MusicPlaylist(() => rng.next(), STEAM_TRACKS, STEAM_TRACKS[2]);
     const opened = p.current;
     expect(p.back()).toBe(2);
     expect(p.next()).toBe(opened);
@@ -301,35 +379,32 @@ describe('back and forward', () => {
   });
 });
 
-/** A table that gives diesel two files of its own and leaves the other ages empty. */
+/** The real table, with two files of their own for diesel. */
 const DIESEL = ['/assets/audio/music/diesel/a.mp3', '/assets/audio/music/diesel/b.mp3'];
-const table = (): Record<string, readonly string[]> => ({
-  ...Object.fromEntries(AGE_IDS.map((id) => [id, []])),
-  diesel: DIESEL,
-});
+const table = (): Record<string, readonly string[]> => ({ ...AGE_MUSIC, diesel: DIESEL });
 
 describe('music by age', () => {
-  it('resolves every age to a set, the default one while the age lists no files', () => {
+  it('resolves every age to a set, the general one while the age lists no files', () => {
     for (const id of AGE_IDS) {
       expect(id in AGE_MUSIC).toBe(true);
       const set = musicForAge(id);
       expect(set.length).toBeGreaterThan(0);
-      if (!AGE_MUSIC[id].length) expect(set).toBe(MUSIC_TRACKS);
+      if (!AGE_MUSIC[id].length) expect(set).toBe(GENERAL_TRACKS);
       else expect(set).toBe(AGE_MUSIC[id]);
     }
-    expect(musicForAge('no-such-age')).toBe(MUSIC_TRACKS);
-    expect(musicForAge(null)).toBe(MUSIC_TRACKS);
+    expect(musicForAge('no-such-age')).toBe(GENERAL_TRACKS);
+    expect(musicForAge(null)).toBe(GENERAL_TRACKS);
     // inherited object keys are not ages
-    expect(musicForAge('constructor')).toBe(MUSIC_TRACKS);
-    expect(musicForAge('toString')).toBe(MUSIC_TRACKS);
+    expect(musicForAge('constructor')).toBe(GENERAL_TRACKS);
+    expect(musicForAge('toString')).toBe(GENERAL_TRACKS);
   });
 
-  it('lists nuclear, magnetic and hyper, which play the default set while they list no files', () => {
+  it('lists nuclear, magnetic and hyper, which play the general set while they list no files', () => {
     for (const id of ['nuclear', 'magnetic', 'hyper']) {
       expect(Object.hasOwn(AGE_MUSIC, id), id).toBe(true);
       const own = AGE_MUSIC[id];
-      expect(musicForAge(id)).toBe(own.length ? own : MUSIC_TRACKS);
-      expect(musicForAge(id, { ...AGE_MUSIC, [id]: [] })).toBe(MUSIC_TRACKS);
+      expect(musicForAge(id)).toBe(own.length ? own : GENERAL_TRACKS);
+      expect(musicForAge(id, { ...AGE_MUSIC, [id]: [] })).toBe(GENERAL_TRACKS);
     }
   });
 
@@ -360,15 +435,68 @@ describe('music by age', () => {
 });
 
 describe('switching sets', () => {
-  it('plays the default set on, unchanged, while no age lists files', () => {
+  it('starts on the Steam set, and reports a change only when the set changes', () => {
     const s = new MusicSelection(
       () => 0.5,
-      Object.fromEntries(AGE_IDS.map((id) => [id, []])),
+      undefined,
       () => null,
     );
-    expect(s.track).toBe(MUSIC_TRACKS[0]);
-    for (const id of [...AGE_IDS, null, 'no-such-age']) expect(s.setAge(id)).toBe(false);
-    expect(s.track).toBe(MUSIC_TRACKS[0]);
+    expect(s.track).toBe(FIRST);
+    expect(s.playlist.tracks).toBe(STEAM_TRACKS);
+    expect(s.setAge('steam')).toBe(false);
+    expect(s.track).toBe(FIRST);
+    expect(s.setAge('diesel')).toBe(true);
+    expect(s.playlist.tracks).toBe(GENERAL_TRACKS);
+    expect(s.track).toBe(PASTORAL);
+    // diesel to electric and on to the hidden ages: the same set, nothing restarts
+    s.next();
+    const playing = s.track;
+    for (const id of [...AGE_IDS.filter((i) => i !== 'steam'), null, 'no-such-age'])
+      expect(s.setAge(id), String(id)).toBe(false);
+    expect(s.track).toBe(playing);
+    expect(s.setAge('steam')).toBe(true);
+    expect(s.track).toBe(FIRST);
+  });
+
+  it('keeps next and back inside the set, whatever the age came from', () => {
+    for (const id of AGE_IDS) {
+      const s = new MusicSelection(
+        () => 0.37,
+        undefined,
+        () => null,
+      );
+      s.setAge(id);
+      const set = musicForAge(id);
+      for (let i = 0; i < 25; i++) expect(set).toContain(s.next());
+      for (let i = 0; i < 25; i++) {
+        const back = s.back();
+        if (back === null) break;
+        expect(set).toContain(back);
+      }
+    }
+  });
+
+  it('ignores a stored track of another set, and an old file name, when a set opens', () => {
+    for (const stored of [
+      ...GENERAL_TRACKS,
+      '/assets/audio/music/pastoral-pulse-genshin-style.mp3',
+      'garbage',
+    ]) {
+      const store = tab();
+      store.setItem('terepasztal.musicLast', stored);
+      const s = new MusicSelection(
+        () => 0.5,
+        undefined,
+        () => lastPlayed(store),
+      );
+      expect(s.track, stored).toBe(FIRST);
+      s.setAge('diesel');
+      // the old name is read as the track it was; a general track the tab played is not replayed
+      const general = lastPlayed(store);
+      expect(GENERAL_TRACKS as readonly string[]).toContain(s.track);
+      if (general !== null && (GENERAL_TRACKS as readonly string[]).includes(general))
+        expect(s.track, stored).not.toBe(general);
+    }
   });
 
   it("switches to a new age's set at its first file, and only when the set changes", () => {
@@ -379,17 +507,17 @@ describe('switching sets', () => {
     );
     expect(s.setAge('steam')).toBe(false);
     s.next();
-    expect(s.track).not.toBe(MUSIC_TRACKS[0]);
+    expect(s.track).not.toBe(FIRST);
     expect(s.setAge('diesel')).toBe(true);
     expect(s.track).toBe(DIESEL[0]);
     expect(s.setAge('diesel')).toBe(false);
     expect(s.track).toBe(DIESEL[0]);
     for (let i = 0; i < 10; i++) expect(DIESEL).toContain(s.next());
     expect(s.setAge('electric')).toBe(true);
-    expect(s.track).toBe(MUSIC_TRACKS[0]);
+    expect(s.track).toBe(PASTORAL);
   });
 
-  it("falls back to the default set when every file of the age's set fails, then to nothing", () => {
+  it("falls back to the general set when every file of the age's set fails, then to nothing", () => {
     const s = new MusicSelection(
       () => 0.5,
       table(),
@@ -397,8 +525,9 @@ describe('switching sets', () => {
     );
     s.setAge('diesel');
     expect(DIESEL).toContain(s.next(true));
-    expect(s.next(true)).toBe(MUSIC_TRACKS[0]);
-    for (let i = 1; i < MUSIC_TRACKS.length; i++) expect(MUSIC_TRACKS).toContain(s.next(true));
+    expect(s.next(true)).toBe(PASTORAL);
+    for (let i = 1; i < GENERAL_TRACKS.length; i++)
+      expect(GENERAL_TRACKS as readonly string[]).toContain(s.next(true));
     expect(s.next(true)).toBeNull();
     expect(s.track).toBeNull();
     expect(s.next()).toBeNull();
@@ -416,11 +545,13 @@ describe('switching sets', () => {
     s.setAge('diesel');
     s.next(true);
     s.next(true);
-    expect(s.track).toBe(MUSIC_TRACKS[0]);
-    // leaving and re-entering the age keeps the default set playing
-    expect(s.setAge('steam')).toBe(false);
+    expect(s.track).toBe(PASTORAL);
+    // leaving the age plays its own set; coming back to it finds its files failed: general again
+    expect(s.setAge('steam')).toBe(true);
+    expect(s.track).toBe(FIRST);
+    expect(s.setAge('diesel')).toBe(true);
+    expect(s.track).toBe(PASTORAL);
     expect(s.setAge('diesel')).toBe(false);
-    expect(s.track).toBe(MUSIC_TRACKS[0]);
   });
 
   it('opens a set past a first file that has already failed', () => {
@@ -432,7 +563,7 @@ describe('switching sets', () => {
     s.setAge('diesel');
     expect(s.next(true)).toBe(DIESEL[1]);
     s.setAge('steam');
-    expect(s.track).toBe(MUSIC_TRACKS[0]);
+    expect(s.track).toBe(FIRST);
     expect(s.setAge('diesel')).toBe(true);
     expect(s.track).toBe(DIESEL[1]);
   });

@@ -1458,18 +1458,42 @@ html[lang='hu'] .tb-cats .tt-term {
   font-size: 11px;
 }
 /*
- * Over an open screen the toasts stand at the top, under its head: the buttons a screen is used
- * with (Dispatch, Buy, Save) are at its foot, where the toasts of the field stand.
+ * Over an open screen the toasts stand outside its frame, under or over it, or in the free stretch
+ * of its footer beside the buttons (`placeToasts`, toastSpot.ts): its head, its close button and
+ * the body being read stay uncovered. In the footer there is room for one line: the newest.
  */
-body:has(#modal-root[style*='display: flex']) #toasts {
-  top: 70px;
-  bottom: auto !important;
+#toasts.in-foot {
+  min-width: 0;
+}
+#toasts.in-foot .toast {
+  position: relative;
+  padding-block: 6px;
+}
+/* the button stands beside the line, not under it: the footer has room for one line only */
+#toasts.in-foot .toast:has(.toast-act) {
+  padding-right: 104px;
+}
+#toasts.in-foot .toast .toast-act {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  transform: translateY(-50%);
+}
+#toasts.in-foot .toast:not(:last-child) {
+  display: none;
 }
 /* the button of a toast that offers a next step takes the pointer the toast itself does not */
 .toast .toast-act {
   display: block;
   margin-top: 8px;
   pointer-events: auto !important;
+}
+/* a toast that is only its button (the first sale: the goal line says the rest) has no line above it */
+.toast .toast-act:first-child {
+  margin-top: 0;
 }
 
 /* ---- modal ---- */
@@ -3533,6 +3557,19 @@ table.market td {
   font-style: normal;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+/* the running clock of a screen that only shows things: day, time and speed, in the header */
+.k-clock {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--iron);
+  color: var(--text-dim);
+  font:
+    600 11px/1.5 var(--font-body),
+    sans-serif;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .k-ic {
@@ -5655,7 +5692,7 @@ body.title-up #topbar .now-playing:not(.held) {
 .np-title.paused {
   color: var(--text-dim);
 }
-/* a little more where the bar has it; from 1500 the widest title (Pastoral Pulse (Genshin Style)) fits whole */
+/* a little more where the bar has it; from 1500 every title fits whole */
 @media (min-width: 1280px) {
   #topbar .now-playing {
     width: 214px;
@@ -6093,6 +6130,8 @@ body.title-up #topbar .now-playing:not(.held) {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  /* a long name wraps in the list rather than being cut at its edge */
+  white-space: normal;
 }
 .gd-h {
   margin: 12px 14px 2px;
