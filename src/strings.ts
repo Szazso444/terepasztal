@@ -2248,7 +2248,7 @@ const EN = {
       events: { label: 'Events', covers: 'Ages, upgrades, land, crafting' },
     },
     audioNote:
-      'Pastoral Pulse opens the game, then all eight tracks play in shuffled rounds. A row switched off keeps its level.',
+      'The Steam Age plays four steam tracks and the later ages four others, in shuffled rounds. A row switched off keeps its level.',
     gameplay: 'Gameplay',
     language: 'Language',
     languageNote:

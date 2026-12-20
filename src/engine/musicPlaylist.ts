@@ -1,17 +1,28 @@
 /**
- * The default set, all eight tracks. Pastoral Pulse opens the game once a tab (`lastPlayed`); from
- * then on they play in shuffled rounds. An age with no files of its own plays this set.
+ * The general set: four tracks. It is the music of every age that has no set of its own, which
+ * is every age from Diesel on for now. Pastoral Pulse opens it.
  */
-export const MUSIC_TRACKS = [
+export const GENERAL_TRACKS = [
   '/assets/audio/music/pastoral-pulse.mp3',
   '/assets/audio/music/meadow-bell.mp3',
   '/assets/audio/music/slow-siding.mp3',
   '/assets/audio/music/open-line.mp3',
+] as const;
+
+/**
+ * The Steam Age's set: the four files of `public/assets/audio/music/steam/`, and only those. A
+ * game opens in this age, so it is also what the title screen fetches ahead. Whisper Wheel, the
+ * first listed, opens it.
+ */
+export const STEAM_TRACKS = [
   '/assets/audio/music/steam/whispering-wheel.mp3',
   '/assets/audio/music/steam/anearach-na-heireann.mp3',
   '/assets/audio/music/steam/interlocking-routes.mp3',
   '/assets/audio/music/steam/sparse-pulse.mp3',
 ] as const;
+
+/** Every music file there is, whichever set it is in. */
+export const MUSIC_TRACKS = [...GENERAL_TRACKS, ...STEAM_TRACKS] as const;
 
 /** What the player reads for each file, whose name they never see. A file added needs its line. */
 export const MUSIC_TITLES: Record<(typeof MUSIC_TRACKS)[number], string> = {
@@ -58,9 +69,10 @@ function tabStore(): SessionStore | null {
 
 /**
  * The file this tab played last, null when it has played none: the game has just been opened, so
- * Pastoral Pulse comes first. A reload, a restart and a new game are all page loads, and only this
- * survives one and ends with the tab. Where storage is refused nothing can be known, and Pastoral
- * Pulse comes first on every load.
+ * a set opens on its first track. A reload, a restart and a new game are all page loads, and only
+ * this survives one and ends with the tab. Where storage is refused nothing can be known, and a
+ * set opens on its first track on every load. A file of another set than the one opening is
+ * ignored by the selection: that set has not opened yet.
  */
 export function lastPlayed(store = tabStore()): string | null {
   try {
@@ -75,7 +87,7 @@ export function lastPlayed(store = tabStore()): string | null {
 
 /**
  * A file has started to play. Written then and not on opening the game: the title holds the music,
- * and its New game reloads the page, which must still open on Pastoral Pulse.
+ * and its New game reloads the page, which must still open on the set's first track.
  */
 export function rememberPlayed(track: string, store = tabStore()) {
   try {
@@ -86,15 +98,13 @@ export function rememberPlayed(track: string, store = tabStore()) {
 }
 
 /**
- * Each age's own set, by the age ids of `src/data/ages.json`: the same melody, Pastoral Pulse,
- * arranged in a genre that fits the age. The author puts an age's files in
- * `public/assets/audio/music/<age id>/` and lists them here as
- * `/assets/audio/music/<age id>/<file>.mp3`. A set plays its first track first and then shuffled
- * rounds of all its tracks, as the default set does. An age that lists nothing plays
- * `MUSIC_TRACKS`.
+ * Each age's own set, by the age ids of `src/data/ages.json`. The author puts an age's files in
+ * `public/assets/audio/music/<age id>/` and lists them here. A set plays its first track first
+ * and then shuffled rounds of all its tracks. An age that lists nothing plays `GENERAL_TRACKS`,
+ * so the ages after Steam share one set until they get their own.
  */
 export const AGE_MUSIC: Record<string, readonly string[]> = {
-  steam: [],
+  steam: STEAM_TRACKS,
   diesel: [],
   electric: [],
   nuclear: [],
@@ -102,13 +112,13 @@ export const AGE_MUSIC: Record<string, readonly string[]> = {
   hyper: [],
 };
 
-/** The set an age plays: its own when it lists files, `MUSIC_TRACKS` otherwise. */
+/** The set an age plays: its own when it lists files, `GENERAL_TRACKS` otherwise. */
 export function musicForAge(
   id: string | null,
   table: Record<string, readonly string[]> = AGE_MUSIC,
 ): readonly string[] {
   const own = id !== null && Object.hasOwn(table, id) ? table[id] : undefined;
-  return own?.length ? own : MUSIC_TRACKS;
+  return own?.length ? own : GENERAL_TRACKS;
 }
 
 /**
@@ -127,7 +137,7 @@ export class MusicPlaylist {
   private ahead: number[] = [];
   constructor(
     private readonly random = Math.random,
-    readonly tracks: readonly string[] = MUSIC_TRACKS,
+    readonly tracks: readonly string[] = STEAM_TRACKS,
     after: string | null = null,
   ) {
     if (after === null) return;
@@ -187,24 +197,26 @@ function sameTracks(a: readonly string[], b: readonly string[]) {
 }
 
 /**
- * Which set the music plays, and which of its files: the audio bus asks and plays the answer. The
- * age's own set plays while any of its files can; once every one has failed, `MUSIC_TRACKS` takes
- * over, and once those have failed too no file is left (`track` is null) and the synth loop
- * plays. A file that failed stays failed for the session, in every set that lists it.
+ * Which set the music plays, and which of its files: the audio bus asks and plays the answer. It
+ * starts on the Steam set, the one a new game opens in, so the title screen fetches that opener.
+ * The age's own set plays while any of its files can; once every one has failed, the general set
+ * takes over (Steam only: the general set has nothing to fall back to), and once those have
+ * failed too no file is left (`track` is null) and the synth loop plays. A file that failed stays
+ * failed for the session, in every set that lists it.
  */
 export class MusicSelection {
   private list: MusicPlaylist;
   /** the set the current age resolves to, whether or not it is the one playing */
-  private wanted: readonly string[] = MUSIC_TRACKS;
+  private wanted: readonly string[] = STEAM_TRACKS;
   private readonly failed = new Set<string>();
   private exhausted = false;
   constructor(
     private readonly random = Math.random,
     private readonly table: Record<string, readonly string[]> = AGE_MUSIC,
-    /** what this tab played last (`lastPlayed`), asked each time the default set opens */
+    /** what this tab played last (`lastPlayed`), asked each time a set opens */
     private readonly recall: () => string | null = lastPlayed,
   ) {
-    this.list = new MusicPlaylist(random, MUSIC_TRACKS, recall());
+    this.list = new MusicPlaylist(random, STEAM_TRACKS, this.openedAfter(STEAM_TRACKS));
   }
 
   /** The playlist of the set playing now. */
@@ -212,7 +224,7 @@ export class MusicSelection {
     return this.list;
   }
 
-  /** The file to play now, or null when every file of the age's set and the default has failed. */
+  /** The file to play now, or null when every file of the age's set and the general one has failed. */
   get track(): string | null {
     return this.exhausted ? null : this.playlist.tracks[this.playlist.current];
   }
@@ -225,7 +237,7 @@ export class MusicSelection {
     const set = musicForAge(id, this.table);
     if (sameTracks(set, this.wanted)) return false;
     this.wanted = set;
-    const tracks = set.some((t) => !this.failed.has(t)) ? set : MUSIC_TRACKS;
+    const tracks = set.some((t) => !this.failed.has(t)) ? set : GENERAL_TRACKS;
     if (sameTracks(tracks, this.playlist.tracks)) return false;
     this.start(tracks);
     return true;
@@ -253,10 +265,18 @@ export class MusicSelection {
     return !this.exhausted && this.playlist.canGoBack(this.unavailable());
   }
 
+  /**
+   * The file this tab played last when it is one of `tracks`: that set has opened already. A file
+   * of another set, or a name that no longer exists, says nothing about this one.
+   */
+  private openedAfter(tracks: readonly string[]): string | null {
+    const last = this.recall();
+    return last !== null && tracks.includes(last) ? last : null;
+  }
+
   private start(tracks: readonly string[]) {
-    // Pastoral Pulse opens the game once: back on the default set, it takes its turn with the rest
-    const after = sameTracks(tracks, MUSIC_TRACKS) ? this.recall() : null;
-    this.list = new MusicPlaylist(this.random, tracks, after);
+    // a set opens on its first track once a tab: back in a set the tab has played, it takes its turn
+    this.list = new MusicPlaylist(this.random, tracks, this.openedAfter(tracks));
     this.exhausted = false;
     // a set opens on its first track unless that one has already failed
     const opening = this.playlist.tracks[this.playlist.current];
@@ -264,10 +284,10 @@ export class MusicSelection {
       this.fallBack();
   }
 
-  /** Every file of the playing set has failed: the default set, or nothing once it has too. */
+  /** Every file of the playing set has failed: the general set, or nothing once it has too. */
   private fallBack() {
-    if (sameTracks(this.playlist.tracks, MUSIC_TRACKS)) this.exhausted = true;
-    else this.start(MUSIC_TRACKS);
+    if (sameTracks(this.playlist.tracks, GENERAL_TRACKS)) this.exhausted = true;
+    else this.start(GENERAL_TRACKS);
   }
 
   private unavailable(): Set<number> {

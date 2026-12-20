@@ -1,6 +1,7 @@
 import { Synth } from './synth';
 import { Ambience } from './ambience';
 import { DEFAULT_VOLUMES, EVENT_GROUP, groupGain, musicGain, type SoundGroup } from './audioGroups';
+import { crossfadeGains, fadePosition, MUSIC_FADE_MS } from './musicFade';
 import { MusicSelection, rememberPlayed, trackTitle, type MusicPlaylist } from './musicPlaylist';
 import {
   CROWD_WINDOW_S,
@@ -23,11 +24,13 @@ import { TrainVoices, type VoiceTrain, type VoiceView } from './trainVoices';
 /**
  * Sound bus. Every game event calls `sfx(name)`. If `/assets/audio/<name>.ogg` exists it is
  * played; otherwise the procedural synthesizer renders the event. Music plays the current age's
- * set (`setAge`, `musicForAge`), every age the eight tracks of the default set for now: Pastoral
- * Pulse once on opening the game, then shuffled rounds. When an age change switches the set, the
- * track playing fades out first and the new set's first track starts only once it has stopped, so
- * two music files never play together. If every file of the age's set fails, the default set
- * plays; if those fail too, the synthesized loop takes over. Volumes come from settings
+ * set (`setAge`, `musicForAge`): the four Steam tracks in the Steam Age, the four general ones
+ * from Diesel on, each set opening on its first track once a tab and then shuffled rounds. When an
+ * age change switches the set, the track playing crossfades into the new set's first track over
+ * `MUSIC_FADE_MS` (equal power; the age-up sound ducks the music over it as it does any music).
+ * The two elements overlap only for that fade, and anything that would leave both ends it first.
+ * If every file of the age's set fails, the general set plays; if those fail too, the synthesized
+ * loop takes over. Volumes come from settings
  * (`audioGroups.ts`). The Web Audio context and the music element are both unlocked on the first
  * user gesture.
  *
@@ -95,12 +98,7 @@ const TRAIN_VOICE_LEVEL = 0.95;
 
 type FileState = { el: HTMLAudioElement; status: 'probing' | 'ready' | 'missing' };
 
-/**
- * How long the track playing takes to fade out when the set changes. The new set's first track
- * starts when it is over, so this is how long the player waits for the new music; keep it at 2 s
- * or less.
- */
-export const MUSIC_FADE_MS = 1500;
+export { MUSIC_FADE_MS };
 
 /** What the now-playing widget shows. */
 export interface MusicView {
@@ -112,9 +110,9 @@ export interface MusicView {
   silent: boolean;
   /** `hold()` is in force: nothing has started, and nothing can be heard */
   held: boolean;
-  /** there is a track to go back to, and no age change is fading the music out */
+  /** there is a track to go back to */
   canGoBack: boolean;
-  /** there is a track to go on to, and no age change is fading the music out */
+  /** there is a track to go on to */
   canGoForward: boolean;
 }
 
@@ -148,10 +146,15 @@ class AudioBus {
   private unlocked = false;
   private musicEl: HTMLAudioElement | null = null;
   /**
-   * The old track, while an age change waits for it to fade out. The new set is already selected,
-   * but `applyMusic` starts nothing until the fade has stopped this one and ended the wait.
+   * The old track, while an age change crossfades it into `musicEl`, the new set's first track.
+   * It is the bus's own and no event of it moves the music; `endFade` lets it go.
    */
   private fading: HTMLAudioElement | null = null;
+  /** when the crossfade began (the new track is playing), null while the new track loads */
+  private fadeStart: number | null = null;
+  private fadeTimer = 0;
+  /** the track that fades out, for the title: it is the one heard until the new one is */
+  private fadingTrack: string | null = null;
   /** `hold()` is in force: no music starts, whatever gesture unlocks the bus. */
   private held = false;
   /** The player paused the music: it stands still, and every volume stays as it is. */
@@ -248,8 +251,45 @@ class AudioBus {
 
   /** The element's level follows the duck. */
   private applyDuck() {
-    const el = this.musicEl;
-    if (el && !this.fading && this.musicLevel > 0) this.setLevel(el, this.musicOut);
+    if (this.musicLevel > 0) this.refreshLevels();
+  }
+
+  /** The level an element is set to: the music's out level, scaled by its side of a crossfade. */
+  private levelFor(el: HTMLAudioElement): number {
+    if (!this.fading) return this.musicOut;
+    const g = crossfadeGains(fadePosition(this.fadeStart, performance.now()));
+    return this.musicOut * (el === this.fading ? g.out : g.in);
+  }
+
+  /** Both elements of the music, the one fading out if there is one, at the level they should have. */
+  private refreshLevels() {
+    if (this.musicEl) this.setLevel(this.musicEl, this.levelFor(this.musicEl));
+    if (this.fading) this.setLevel(this.fading, this.levelFor(this.fading));
+  }
+
+  /** Let the old track of a crossfade go now and leave the new one at its full level. */
+  private endFade() {
+    if (this.fadeTimer) clearTimeout(this.fadeTimer);
+    this.fadeTimer = 0;
+    const old = this.fading;
+    this.fading = null;
+    this.fadeStart = null;
+    this.fadingTrack = null;
+    if (old) this.release(old);
+    if (this.musicEl && this.musicLevel > 0) this.setLevel(this.musicEl, this.musicOut);
+  }
+
+  /** The new track is playing: the levels move along the curve until it is over. */
+  private beginFade() {
+    this.fadeStart = performance.now();
+    const step = () => {
+      this.fadeTimer = 0;
+      if (!this.fading) return;
+      if (fadePosition(this.fadeStart, performance.now()) >= 1) return this.endFade();
+      this.refreshLevels();
+      this.fadeTimer = globalThis.setTimeout(step, 50) as unknown as number;
+    };
+    step();
   }
 
   /**
@@ -264,10 +304,6 @@ class AudioBus {
       if (el.volume !== 1) el.volume = 1;
       g.gain.setTargetAtTime(v, g.context.currentTime, 0.02);
     } else el.volume = v;
-  }
-
-  private levelOf(el: HTMLAudioElement): number {
-    return this.elLevel.get(el) ?? el.volume;
   }
 
   /** Once the context runs, a playing or waiting music element joins the bus; it does so only once. */
@@ -316,7 +352,7 @@ class AudioBus {
     const el = new Audio(src);
     el.loop = false;
     el.preload = 'auto';
-    this.setLevel(el, this.musicOut);
+    this.setLevel(el, this.levelFor(el));
     el.addEventListener('canplay', () => {
       if (this.musicEl !== el) return;
       // a synth loop may have been covering while the file loaded
@@ -328,6 +364,10 @@ class AudioBus {
     });
     el.addEventListener('ended', () => {
       if (this.musicEl === el) this.advanceMusic();
+    });
+    // the crossfade runs from the moment the new track is heard, not from when it was asked for
+    el.addEventListener('playing', () => {
+      if (this.musicEl === el && this.fading && this.fadeStart === null) this.beginFade();
     });
     // a media key or a headset works the element and not the bus, and the widget stays true to it
     const follow = () => this.followElement(el);
@@ -366,6 +406,7 @@ class AudioBus {
 
   /** The file selected has changed: the old one stops, and the new one plays as the rest allows. */
   private changeTrack() {
+    this.endFade(); // a skip or a failure cuts a crossfade short: one track is left, at full level
     const old = this.musicEl;
     this.musicEl = null; // first: nothing the old element does from here on moves the music
     if (old) this.release(old);
@@ -378,15 +419,15 @@ class AudioBus {
     this.changeTrack();
   }
 
-  /** On to the next track, as if this one had ended. An age change fading out comes first. */
+  /** On to the next track, as if this one had ended. A crossfade under way ends first. */
   forward() {
-    if (this.fading || this.musicSets.track === null) return;
+    if (this.musicSets.track === null) return;
     this.advanceMusic();
   }
 
   /** Back to the track played before this one; with none, nothing changes. */
   back() {
-    if (this.fading || this.musicSets.back() === null) return;
+    if (this.musicSets.back() === null) return;
     this.changeTrack();
   }
 
@@ -397,21 +438,26 @@ class AudioBus {
   togglePause() {
     if (this.musicLevel <= 0) return;
     this.paused = !this.paused;
-    // at once, whatever keeps `applyMusic` back: a track fading out is the one to hear now
-    if (this.paused) (this.fading ?? this.musicEl)?.pause();
+    // a crossfade does not wait through a pause: it ends, so the track left is the one to resume
+    if (this.paused) {
+      this.endFade();
+      this.musicEl?.pause(); // at once, whatever keeps applyMusic back (a hold)
+    }
     this.applyMusic();
   }
 
   /** What the now-playing widget shows. */
   get view(): MusicView {
     const track = this.musicSets.track;
+    // until the new set's first track is heard the old one still plays, and it is what is shown
+    const heard = this.fading && this.fadeStart === null ? this.fadingTrack : track;
     return {
-      title: trackTitle(track),
+      title: trackTitle(heard),
       paused: this.paused,
       silent: this.musicLevel <= 0,
       held: this.held,
-      canGoBack: !this.fading && this.musicSets.canGoBack,
-      canGoForward: !this.fading && track !== null,
+      canGoBack: this.musicSets.canGoBack,
+      canGoForward: track !== null,
     };
   }
 
@@ -429,12 +475,11 @@ class AudioBus {
    * Fetch the first track of the playlist now, without playing it, so it starts at once when the
    * music does. It needs no gesture. A track that fails is skipped and the next one is fetched in
    * its place. Does nothing outside a browser, with the music element already there, while an age
-   * change fades the old track out (the end of the fade fetches the set selected last), or once
-   * every file has failed.
+   * change crossfades, or once every file has failed.
    */
   preload() {
     this.listen();
-    if (typeof Audio === 'undefined' || this.fading) return;
+    if (typeof Audio === 'undefined') return;
     const src = this.musicSets.track;
     if (src !== null) this.musicTrack(src);
   }
@@ -461,12 +506,12 @@ class AudioBus {
   tryUnlock() {
     this.listen();
     if (this.unlocked || this.held || this.paused) return;
-    if (this.fading || typeof Audio === 'undefined') return;
+    if (typeof Audio === 'undefined') return;
     const v = this.musicLevel;
     const src = this.musicSets.track;
     if (src === null || v <= 0) return;
     const el = this.musicTrack(src);
-    this.setLevel(el, this.musicOut);
+    this.setLevel(el, this.levelFor(el));
     // refused (no click to carry over), or the file failed: its own error event moves it on
     void el.play().then(
       () => {
@@ -484,18 +529,20 @@ class AudioBus {
 
   /**
    * The player is in this age (an id of `src/data/ages.json`). When its set differs from the one
-   * playing, the current track fades out over `MUSIC_FADE_MS` and the new set starts with its first
-   * track in the step that stops the old one, never before. Nothing audible means no wait: before
-   * the first gesture this only selects the set, and with no track or no music volume the new set
-   * starts at once. A further change during the wait only selects again; the one start that
-   * follows the fade is the set selected last.
+   * playing, the track playing crossfades into the new set's first track over `MUSIC_FADE_MS`:
+   * both play, the old one's level falling and the new one's rising, from the moment the new one
+   * is heard. Nothing audible means nothing to fade: before the first gesture, while paused, with
+   * no music volume or with the track only fetched ahead, the old element is let go and the new
+   * set's first track is the one selected, silently, to start as the rest allows. A further change
+   * during a crossfade ends it first: the track the first one brought in is what fades out.
    */
   setAge(id: string) {
+    const before = this.musicSets.track;
     if (!this.musicSets.setAge(id)) return;
-    if (this.fading) return;
+    this.endFade();
     const old = this.musicEl;
     this.musicEl = null; // the old track's own events no longer move the music on
-    if (!old || old.paused) {
+    if (!old || old.paused || this.musicLevel <= 0 || this.paused || this.held) {
       // nothing audible to fade out: a file fetched ahead is let go for the new set's first track
       if (old) {
         this.release(old);
@@ -505,46 +552,35 @@ class AudioBus {
       return;
     }
     this.fading = old;
-    this.fadeOut(old, () => {
-      this.fading = null;
+    this.fadeStart = null;
+    this.fadingTrack = before;
+    const src = this.musicSets.track;
+    if (src === null) {
+      this.endFade();
       this.applyMusic();
-    });
-  }
-
-  /**
-   * Lower a track the bus has let go of to silence, then stop it and call `done`. Nothing to fade
-   * (no music volume) stops it and calls `done` at once.
-   */
-  private fadeOut(el: HTMLAudioElement, done: () => void) {
-    const from = this.musicLevel > 0 ? this.levelOf(el) : 0;
-    const start = performance.now();
-    const step = () => {
-      const left = 1 - (performance.now() - start) / MUSIC_FADE_MS;
-      if (left <= 0 || from <= 0) {
-        this.release(el);
-        done();
-        return;
-      }
-      this.setLevel(el, from * left);
-      setTimeout(step, 50);
-    };
-    step();
+      return;
+    }
+    const el = this.musicTrack(src);
+    this.route(el);
+    this.setLevel(el, 0); // silent until it plays; the curve raises it
+    this.applyMusic();
   }
 
   /**
    * Start, stop or re-level the music for the current master and music volumes and the pause. It
-   * does nothing before the first gesture, while the music is held, or while an age change waits
-   * for the old track to fade out: the handover ends with its own call.
+   * does nothing before the first gesture or while the music is held. During a crossfade it works
+   * the new track; mute or a pause ends the fade first.
    */
   applyMusic() {
     this.listen();
-    if (!this.unlocked || this.held || this.fading) return;
+    if (!this.unlocked || this.held) return;
     const v = this.musicLevel;
     const src = this.musicSets.track;
+    if (this.fading && (src === null || v <= 0 || this.paused)) this.endFade();
     if (src !== null) {
       const el = this.musicTrack(src);
       this.route(el);
-      this.setLevel(el, this.musicOut);
+      this.refreshLevels(); // both tracks of a crossfade follow a change of the sliders
       if (v <= 0 || this.paused) el.pause();
       // every gesture comes through here: a track that plays already is left alone
       else if (el.paused) {
@@ -687,7 +723,7 @@ class AudioBus {
     const under = MUSIC_DUCK[name];
     // a drag lays a tile every 90 ms: only its first tile steps the music back
     const dragging = name === 'build.place' && this.placeChain.n > 0;
-    if (under && !dragging && this.musicEl && !this.fading) this.duck(under[0], under[1], under[2]);
+    if (under && !dragging && this.musicEl) this.duck(under[0], under[1], under[2]);
     // the long call of a train that comes in under the player's eye
     if (name === 'train.arrive' && opts.trainId !== undefined && opts.trainId === this.focusTrain)
       this.play('train.whistle', { ...opts, mode: 'arrive', delay: ARRIVE_WHISTLE_DELAY_S });

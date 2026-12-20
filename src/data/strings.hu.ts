@@ -1940,7 +1940,7 @@ export const HU: Strings = {
       events: { label: 'Események', covers: 'Korok, fejlesztések, földvásárlás, gyártás' },
     },
     audioNote:
-      'A játékot a Pastoral Pulse nyitja, utána mind a nyolc szám véletlen sorrendben szól, körönként. A kikapcsolt sor megtartja a szintjét.',
+      'A gőzkorban négy gőzös szám szól, a későbbi korokban a másik négy, véletlen sorrendben, körönként. A kikapcsolt sor megtartja a szintjét.',
     gameplay: 'Játékmenet',
     language: 'Nyelv',
     languageNote:
