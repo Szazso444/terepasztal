@@ -96,14 +96,21 @@
     ]
   },
   "adler": {
-    "dbSize": 1,
+    "dbSize": 3,
     "gauge": "regular",
     "parts": [
       {
-        "part": "engine",
+        "part": "tender",
         "from": 0,
+        "to": 0.3316,
+        "rigid": [0.10706, 0.26744]
+      },
+      {
+        "part": "engine",
+        "from": 0.33641,
         "to": 1,
-        "rigid": [0.136, 0.38, 0.664, 0.879]
+        "rigid": [0.43585, 0.65237, 0.84483],
+        "drivers": [0.43585, 0.65237]
       }
     ]
   },

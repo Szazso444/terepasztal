@@ -2828,5 +2828,39 @@
         "up": 11.1
       }
     ]
+  },
+  "adler": {
+    "tiles": 1,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "tender": {
+        "phases": 8,
+        "cycle": 0.050386,
+        "layer": "tender-w"
+      },
+      "engine": {
+        "phases": 8,
+        "cycle": 0.604637,
+        "layer": "engine-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [
+      {
+        "part": "engine",
+        "along": 0.241,
+        "up": 25
+      }
+    ],
+    "lamps": [
+      {
+        "part": "engine",
+        "along": 0.321,
+        "across": 0,
+        "up": 12.3
+      }
+    ]
   }
 }
