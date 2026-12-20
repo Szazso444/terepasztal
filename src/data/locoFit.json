@@ -2799,5 +2799,102 @@
     "truckOffsets": {},
     "smoke": [],
     "lamps": []
+  },
+  "orenstein_koppel": {
+    "tiles": 0.6576,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "body": {
+        "phases": 8,
+        "cycle": 0.372859,
+        "layer": "body-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [
+      {
+        "part": "body",
+        "along": 0.249,
+        "up": 15.5
+      }
+    ],
+    "lamps": [
+      {
+        "part": "body",
+        "along": 0.314,
+        "across": 0,
+        "up": 11.1
+      }
+    ]
+  },
+  "adler": {
+    "tiles": 1,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "tender": {
+        "phases": 8,
+        "cycle": 0.050386,
+        "layer": "tender-w"
+      },
+      "engine": {
+        "phases": 8,
+        "cycle": 0.604637,
+        "layer": "engine-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [
+      {
+        "part": "engine",
+        "along": 0.241,
+        "up": 25
+      }
+    ],
+    "lamps": [
+      {
+        "part": "engine",
+        "along": 0.321,
+        "across": 0,
+        "up": 12.3
+      }
+    ]
+  },
+  "john_bull": {
+    "tiles": 1,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "tender": {
+        "phases": 8,
+        "cycle": 0.030232,
+        "layer": "tender-w"
+      },
+      "engine": {
+        "phases": 8,
+        "cycle": 0.725564,
+        "layer": "engine-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [
+      {
+        "part": "engine",
+        "along": 0.186,
+        "up": 21.3
+      }
+    ],
+    "lamps": [
+      {
+        "part": "engine",
+        "along": 0.25,
+        "across": 0,
+        "up": 12.6
+      }
+    ]
   }
 }
