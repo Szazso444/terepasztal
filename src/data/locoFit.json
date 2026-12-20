@@ -6,7 +6,7 @@
     "wheels": {
       "tender": {
         "phases": 8,
-        "cycle": 0.02679,
+        "cycle": 0.383844,
         "layer": "tender-w"
       },
       "engine": {
@@ -40,7 +40,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.062983,
+        "cycle": 0.251932,
         "layer": "body-w"
       }
     },
@@ -69,7 +69,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.090696,
+        "cycle": 0.362782,
         "layer": "body-w"
       }
     },
@@ -104,7 +104,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.07558,
+        "cycle": 0.302318,
         "layer": "body-w"
       }
     },
@@ -139,7 +139,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.07558,
+        "cycle": 0.302318,
         "layer": "body-w"
       }
     },
@@ -170,12 +170,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.094475,
+        "cycle": 0.377898,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.094475,
+        "cycle": 0.377898,
         "integrated": true
       }
     },
@@ -209,12 +209,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.088176,
+        "cycle": 0.352705,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.088176,
+        "cycle": 0.352705,
         "integrated": true
       }
     },
@@ -253,12 +253,12 @@
       },
       "body-t0": {
         "phases": 8,
-        "cycle": 0.047751,
+        "cycle": 0.477512,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.047751,
+        "cycle": 0.477512,
         "integrated": true
       }
     },
@@ -348,104 +348,78 @@
     ]
   },
   "general": {
-    "tiles": 2.3232,
+    "tiles": 1.7001,
     "sprite": true,
     "trucks": {
-      "tender": [0, 1],
       "engine": [0]
     },
     "wheels": {
-      "tender-t0": {
-        "phases": 8,
-        "cycle": 0.086715,
-        "integrated": true
-      },
-      "tender-t1": {
-        "phases": 8,
-        "cycle": 0.086715,
-        "integrated": true
-      },
       "engine": {
         "phases": 8,
-        "cycle": 0.767536,
+        "cycle": 0.730603,
         "layer": "engine-w"
       },
       "engine-t0": {
         "phases": 8,
-        "cycle": 0.090708,
+        "cycle": 0.362782,
         "integrated": true
       }
     },
     "spriteFacings": 192,
     "truckOffsets": {
-      "tender-t0": 0,
-      "tender-t1": 0,
       "engine-t0": 0
     },
     "smoke": [
       {
         "part": "engine",
-        "along": 0.327,
-        "up": 24.9
+        "along": 0.409,
+        "up": 26.7
       }
     ],
     "lamps": [
       {
         "part": "engine",
-        "along": 0.518,
-        "across": 0.0,
-        "up": 16.7
+        "along": 0.581,
+        "across": 0,
+        "up": 20.1
       }
     ]
   },
   "jupiter": {
-    "tiles": 2.3239,
+    "tiles": 1.5397,
     "sprite": true,
     "trucks": {
-      "tender": [0, 1],
       "engine": [0]
     },
     "wheels": {
-      "tender-t0": {
-        "phases": 8,
-        "cycle": 0.086715,
-        "integrated": true
-      },
-      "tender-t1": {
-        "phases": 8,
-        "cycle": 0.086715,
-        "integrated": true
-      },
       "engine": {
         "phases": 8,
-        "cycle": 0.767889,
+        "cycle": 0.730603,
         "layer": "engine-w"
       },
       "engine-t0": {
         "phases": 8,
-        "cycle": 0.090746,
+        "cycle": 0.362782,
         "integrated": true
       }
     },
     "spriteFacings": 192,
     "truckOffsets": {
-      "tender-t0": 0,
-      "tender-t1": 0,
       "engine-t0": 0
     },
     "smoke": [
       {
         "part": "engine",
-        "along": 0.323,
-        "up": 26.2
+        "along": 0.369,
+        "up": 26.7
       }
     ],
     "lamps": [
       {
         "part": "engine",
-        "along": 0.518,
-        "across": 0.0,
-        "up": 16.7
+        "along": 0.54,
+        "across": 0,
+        "up": 20.1
       }
     ]
   },
@@ -493,12 +467,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.110346,
+        "cycle": 0.441385,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.110346,
+        "cycle": 0.441385,
         "integrated": true
       }
     },
@@ -543,7 +517,7 @@
     "wheels": {
       "tender": {
         "phases": 8,
-        "cycle": 0.050905,
+        "cycle": 0.509054,
         "layer": "tender-w"
       },
       "engine": {
@@ -553,7 +527,7 @@
       },
       "engine-t0": {
         "phases": 8,
-        "cycle": 0.050905,
+        "cycle": 0.509054,
         "integrated": true
       }
     },
@@ -634,12 +608,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.129355,
+        "cycle": 0.517418,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.129355,
+        "cycle": 0.517418,
         "integrated": true
       }
     },
@@ -686,12 +660,12 @@
     "wheels": {
       "tender-t0": {
         "phases": 8,
-        "cycle": 0.109729,
+        "cycle": 0.438916,
         "integrated": true
       },
       "tender-t1": {
         "phases": 8,
-        "cycle": 0.109729,
+        "cycle": 0.438916,
         "integrated": true
       },
       "engine": {
@@ -701,12 +675,12 @@
       },
       "engine-t0": {
         "phases": 8,
-        "cycle": 0.052813,
+        "cycle": 0.63376,
         "integrated": true
       },
       "engine-t1": {
         "phases": 8,
-        "cycle": 0.036576,
+        "cycle": 0.438916,
         "integrated": true
       }
     },
@@ -754,12 +728,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.119504,
+        "cycle": 0.478016,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.119504,
+        "cycle": 0.478016,
         "integrated": true
       }
     },
@@ -798,7 +772,7 @@
     "wheels": {
       "tender": {
         "phases": 8,
-        "cycle": 0.05613,
+        "cycle": 0.561305,
         "layer": "tender-w"
       },
       "engine": {
@@ -808,12 +782,12 @@
       },
       "engine-t0": {
         "phases": 8,
-        "cycle": 0.05613,
+        "cycle": 0.561305,
         "integrated": true
       },
       "engine-t1": {
         "phases": 8,
-        "cycle": 0.05613,
+        "cycle": 0.561305,
         "integrated": true
       }
     },
@@ -859,12 +833,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.131395,
+        "cycle": 0.525581,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.131395,
+        "cycle": 0.525581,
         "integrated": true
       }
     },
@@ -899,12 +873,12 @@
     "wheels": {
       "tender-t0": {
         "phases": 8,
-        "cycle": 0.088642,
+        "cycle": 0.354569,
         "integrated": true
       },
       "tender-t1": {
         "phases": 8,
-        "cycle": 0.088642,
+        "cycle": 0.354569,
         "integrated": true
       },
       "engine": {
@@ -914,12 +888,12 @@
       },
       "engine-t0": {
         "phases": 8,
-        "cycle": 0.142304,
+        "cycle": 0.569215,
         "integrated": true
       },
       "engine-t1": {
         "phases": 8,
-        "cycle": 0.116645,
+        "cycle": 0.466578,
         "integrated": true
       }
     },
@@ -955,12 +929,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.132264,
+        "cycle": 0.529057,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.132264,
+        "cycle": 0.529057,
         "integrated": true
       }
     },
@@ -1000,7 +974,7 @@
     "wheels": {
       "tender": {
         "phases": 8,
-        "cycle": 0.070344,
+        "cycle": 0.703445,
         "layer": "tender-w"
       },
       "engine": {
@@ -1010,7 +984,7 @@
       },
       "engine-t0": {
         "phases": 8,
-        "cycle": 0.056377,
+        "cycle": 0.563774,
         "integrated": true
       }
     },
@@ -1055,12 +1029,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.140553,
+        "cycle": 0.562212,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.140553,
+        "cycle": 0.562212,
         "integrated": true
       }
     },
@@ -1100,12 +1074,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.12584,
+        "cycle": 0.50336,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.12584,
+        "cycle": 0.50336,
         "integrated": true
       }
     },
@@ -1139,12 +1113,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.116115,
+        "cycle": 0.464462,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.116115,
+        "cycle": 0.464462,
         "integrated": true
       }
     },
@@ -1178,12 +1152,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.157458,
+        "cycle": 0.62983,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.157458,
+        "cycle": 0.62983,
         "integrated": true
       }
     },
@@ -1221,7 +1195,7 @@
     "wheels": {
       "tender": {
         "phases": 8,
-        "cycle": 0.041539,
+        "cycle": 0.415386,
         "layer": "tender-w"
       },
       "engine": {
@@ -1263,12 +1237,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.135149,
+        "cycle": 0.540596,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.135149,
+        "cycle": 0.540596,
         "integrated": true
       }
     },
@@ -1307,22 +1281,22 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.125752,
+        "cycle": 0.503008,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.191657,
+        "cycle": 0.766629,
         "integrated": true
       },
       "body-t2": {
         "phases": 8,
-        "cycle": 0.191657,
+        "cycle": 0.766629,
         "integrated": true
       },
       "body-t3": {
         "phases": 8,
-        "cycle": 0.125752,
+        "cycle": 0.503008,
         "integrated": true
       }
     },
@@ -1353,12 +1327,12 @@
     "wheels": {
       "tender-t0": {
         "phases": 8,
-        "cycle": 0.062832,
+        "cycle": 0.502655,
         "integrated": true
       },
       "tender-t1": {
         "phases": 8,
-        "cycle": 0.062832,
+        "cycle": 0.502655,
         "integrated": true
       },
       "engine": {
@@ -1368,7 +1342,7 @@
       },
       "engine-t0": {
         "phases": 8,
-        "cycle": 0.044004,
+        "cycle": 0.52805,
         "integrated": true
       }
     },
@@ -1409,7 +1383,7 @@
     "wheels": {
       "tender": {
         "phases": 8,
-        "cycle": 0.057415,
+        "cycle": 0.574153,
         "layer": "tender-w"
       },
       "engine": {
@@ -1419,7 +1393,7 @@
       },
       "engine-t0": {
         "phases": 8,
-        "cycle": 0.045564,
+        "cycle": 0.455644,
         "integrated": true
       }
     },
@@ -1452,12 +1426,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.129153,
+        "cycle": 0.516612,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.129153,
+        "cycle": 0.516612,
         "integrated": true
       }
     },
@@ -1504,17 +1478,17 @@
     "wheels": {
       "tender": {
         "phases": 8,
-        "cycle": 0.133537,
+        "cycle": 0.534146,
         "layer": "tender-w"
       },
       "tender-t0": {
         "phases": 8,
-        "cycle": 0.133537,
+        "cycle": 0.534146,
         "integrated": true
       },
       "engine-t0": {
         "phases": 8,
-        "cycle": 0.133121,
+        "cycle": 0.532484,
         "integrated": true
       },
       "engine-t1": {
@@ -1529,7 +1503,7 @@
       },
       "engine-t3": {
         "phases": 8,
-        "cycle": 0.113785,
+        "cycle": 0.45514,
         "integrated": true
       }
     },
@@ -1558,7 +1532,7 @@
     ]
   },
   "gmam": {
-    "tiles": 3.7544,
+    "tiles": 3.753,
     "sprite": true,
     "trucks": {
       "body": [0, 1]
@@ -1566,12 +1540,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.546844,
+        "cycle": 0.614714,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.546844,
+        "cycle": 0.614714,
         "integrated": true
       }
     },
@@ -1583,16 +1557,16 @@
     "smoke": [
       {
         "part": "body",
-        "along": 0.552,
-        "up": 30.9
+        "along": 0.553,
+        "up": 27.8
       }
     ],
     "lamps": [
       {
         "part": "body",
-        "along": 1.736,
-        "across": 0.0,
-        "up": 25.8
+        "along": 1.796,
+        "across": 0,
+        "up": 18.2
       }
     ]
   },
@@ -1605,12 +1579,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.115183,
+        "cycle": 0.460733,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.115183,
+        "cycle": 0.460733,
         "integrated": true
       }
     },
@@ -1631,12 +1605,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.138563,
+        "cycle": 0.478671,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.138563,
+        "cycle": 0.478671,
         "integrated": true
       }
     },
@@ -1649,13 +1623,13 @@
     "lamps": []
   },
   "wooden_coach": {
-    "tiles": 1.6403,
+    "tiles": 1.6295,
     "sprite": true,
     "trucks": {},
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.125966,
+        "cycle": 0.503864,
         "layer": "body-w"
       }
     },
@@ -1665,13 +1639,13 @@
     "lamps": []
   },
   "brake_van": {
-    "tiles": 1.32,
+    "tiles": 1.3087,
     "sprite": true,
     "trucks": {},
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.116922,
+        "cycle": 0.503864,
         "layer": "body-w"
       }
     },
@@ -1681,65 +1655,45 @@
     "lamps": []
   },
   "boxcar": {
-    "tiles": 2.2167,
-    "sprite": true,
-    "trucks": {
-      "body": [0, 1]
-    },
-    "wheels": {
-      "body-t0": {
-        "phases": 8,
-        "cycle": 0.12584,
-        "integrated": true
-      },
-      "body-t1": {
-        "phases": 8,
-        "cycle": 0.12584,
-        "integrated": true
-      }
-    },
-    "spriteFacings": 192,
-    "truckOffsets": {
-      "body-t0": 0,
-      "body-t1": 0
-    },
-    "smoke": [],
-    "lamps": []
-  },
-  "flatbed": {
-    "tiles": 1.9791,
-    "sprite": true,
-    "trucks": {
-      "body": [0, 1]
-    },
-    "wheels": {
-      "body-t0": {
-        "phases": 8,
-        "cycle": 0.108331,
-        "integrated": true
-      },
-      "body-t1": {
-        "phases": 8,
-        "cycle": 0.108331,
-        "integrated": true
-      }
-    },
-    "spriteFacings": 192,
-    "truckOffsets": {
-      "body-t0": 0,
-      "body-t1": 0
-    },
-    "smoke": [],
-    "lamps": []
-  },
-  "wood_hopper": {
-    "tiles": 1.371,
+    "tiles": 1.4691,
     "sprite": true,
     "trucks": {},
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.133272,
+        "cycle": 0.503864,
+        "layer": "body-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
+  },
+  "flatbed": {
+    "tiles": 1.6295,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "body": {
+        "phases": 8,
+        "cycle": 0.503864,
+        "layer": "body-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
+  },
+  "wood_hopper": {
+    "tiles": 1.2446,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "body": {
+        "phases": 8,
+        "cycle": 0.503864,
         "layer": "body-w"
       }
     },
@@ -1749,18 +1703,28 @@
     "lamps": []
   },
   "riveted_tank": {
-    "tiles": 1.0949,
+    "tiles": 1.9503,
     "sprite": true,
-    "trucks": {},
+    "trucks": {
+      "body": [0, 1]
+    },
     "wheels": {
-      "body": {
+      "body-t0": {
         "phases": 8,
-        "cycle": 0.108331,
-        "layer": "body-w"
+        "cycle": 0.478671,
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.478671,
+        "integrated": true
       }
     },
     "spriteFacings": 192,
-    "truckOffsets": {},
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0
+    },
     "smoke": [],
     "lamps": []
   },
@@ -1773,12 +1737,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.105937,
+        "cycle": 0.478671,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.105937,
+        "cycle": 0.478671,
         "integrated": true
       }
     },
@@ -1799,12 +1763,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.117426,
+        "cycle": 0.478671,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.117426,
+        "cycle": 0.478671,
         "integrated": true
       }
     },
@@ -1817,7 +1781,7 @@
     "lamps": []
   },
   "bathtub": {
-    "tiles": 2.6544,
+    "tiles": 2.656,
     "sprite": true,
     "trucks": {
       "body": [0, 1]
@@ -1825,12 +1789,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.122363,
+        "cycle": 0.478671,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.122338,
+        "cycle": 0.478671,
         "integrated": true
       }
     },
@@ -1851,12 +1815,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.120172,
+        "cycle": 0.478671,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.120172,
+        "cycle": 0.478671,
         "integrated": true
       }
     },
@@ -1877,12 +1841,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.122678,
+        "cycle": 0.453478,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.122678,
+        "cycle": 0.453478,
         "integrated": true
       }
     },
@@ -1895,7 +1859,7 @@
     "lamps": []
   },
   "dump_hopper": {
-    "tiles": 2.1237,
+    "tiles": 2.1267,
     "sprite": true,
     "trucks": {
       "body": [0, 1]
@@ -1903,12 +1867,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.106605,
+        "cycle": 0.478671,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.106605,
+        "cycle": 0.478671,
         "integrated": true
       }
     },
@@ -1929,12 +1893,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.120172,
+        "cycle": 0.480686,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.120172,
+        "cycle": 0.480686,
         "integrated": true
       }
     },
@@ -1947,45 +1911,7 @@
     "lamps": []
   },
   "heavy_flat": {
-    "tiles": 5.2366,
-    "sprite": true,
-    "trucks": {
-      "body": [0, 1, 2, 3]
-    },
-    "wheels": {
-      "body-t0": {
-        "phases": 8,
-        "cycle": 0.108545,
-        "integrated": true
-      },
-      "body-t1": {
-        "phases": 8,
-        "cycle": 0.108545,
-        "integrated": true
-      },
-      "body-t2": {
-        "phases": 8,
-        "cycle": 0.108545,
-        "integrated": true
-      },
-      "body-t3": {
-        "phases": 8,
-        "cycle": 0.108545,
-        "integrated": true
-      }
-    },
-    "spriteFacings": 192,
-    "truckOffsets": {
-      "body-t0": 0,
-      "body-t1": 0,
-      "body-t2": 0,
-      "body-t3": 0
-    },
-    "smoke": [],
-    "lamps": []
-  },
-  "fuel_cart": {
-    "tiles": 1.5615,
+    "tiles": 5.2382,
     "sprite": true,
     "trucks": {
       "body": [0, 1]
@@ -1993,12 +1919,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.08703,
+        "cycle": 0.453478,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.08703,
+        "cycle": 0.453478,
         "integrated": true
       }
     },
@@ -2010,14 +1936,30 @@
     "smoke": [],
     "lamps": []
   },
-  "coal_cart": {
-    "tiles": 1.2929,
+  "fuel_cart": {
+    "tiles": 1.2446,
     "sprite": true,
     "trucks": {},
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.05613,
+        "cycle": 0.529057,
+        "layer": "body-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
+  },
+  "coal_cart": {
+    "tiles": 1.02,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "body": {
+        "phases": 8,
+        "cycle": 0.529057,
         "layer": "body-w"
       }
     },
@@ -2033,7 +1975,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.047867,
+        "cycle": 0.191468,
         "layer": "body-w"
       }
     },
@@ -2043,13 +1985,13 @@
     "lamps": []
   },
   "narrow_box": {
-    "tiles": 0.5419,
+    "tiles": 1.02,
     "sprite": true,
     "trucks": {},
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.045587,
+        "cycle": 0.352705,
         "layer": "body-w"
       }
     },
@@ -2059,28 +2001,18 @@
     "lamps": []
   },
   "narrow_coach": {
-    "tiles": 0.9296,
+    "tiles": 1.2863,
     "sprite": true,
-    "trucks": {
-      "body": [0, 1]
-    },
+    "trucks": {},
     "wheels": {
-      "body-t0": {
+      "body": {
         "phases": 8,
-        "cycle": 0.045071,
-        "integrated": true
-      },
-      "body-t1": {
-        "phases": 8,
-        "cycle": 0.045071,
-        "integrated": true
+        "cycle": 0.352705,
+        "layer": "body-w"
       }
     },
     "spriteFacings": 192,
-    "truckOffsets": {
-      "body-t0": 0,
-      "body-t1": 0
-    },
+    "truckOffsets": {},
     "smoke": [],
     "lamps": []
   },
@@ -2091,7 +2023,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.041989,
+        "cycle": 0.503864,
         "layer": "body-w"
       }
     },
@@ -2128,12 +2060,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.128246,
+        "cycle": 0.512984,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.128246,
+        "cycle": 0.512984,
         "integrated": true
       }
     },
@@ -2180,22 +2112,22 @@
     "wheels": {
       "rear-t0": {
         "phases": 8,
-        "cycle": 0.115901,
+        "cycle": 0.463605,
         "integrated": true
       },
       "rear-t1": {
         "phases": 8,
-        "cycle": 0.115901,
+        "cycle": 0.463605,
         "integrated": true
       },
       "body-t0": {
         "phases": 8,
-        "cycle": 0.115901,
+        "cycle": 0.463605,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.115901,
+        "cycle": 0.463605,
         "integrated": true
       }
     },
@@ -2248,12 +2180,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.176063,
+        "cycle": 0.704251,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.176063,
+        "cycle": 0.704251,
         "integrated": true
       }
     },
@@ -2293,12 +2225,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.145932,
+        "cycle": 0.583727,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.145932,
+        "cycle": 0.583727,
         "integrated": true
       }
     },
@@ -2339,17 +2271,17 @@
     "wheels": {
       "tender": {
         "phases": 8,
-        "cycle": 0.14083,
+        "cycle": 0.56332,
         "layer": "tender-w"
       },
       "tender-t0": {
         "phases": 8,
-        "cycle": 0.14083,
+        "cycle": 0.56332,
         "integrated": true
       },
       "engine-t0": {
         "phases": 8,
-        "cycle": 0.14083,
+        "cycle": 0.56332,
         "integrated": true
       },
       "engine-t1": {
@@ -2364,7 +2296,7 @@
       },
       "engine-t3": {
         "phases": 8,
-        "cycle": 0.127981,
+        "cycle": 0.511926,
         "integrated": true
       }
     },
@@ -2401,12 +2333,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.040889,
+        "cycle": 0.654217,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.040889,
+        "cycle": 0.654217,
         "integrated": true
       }
     },
@@ -2447,12 +2379,12 @@
     "wheels": {
       "tender": {
         "phases": 8,
-        "cycle": 0.044889,
+        "cycle": 0.448893,
         "layer": "tender-w"
       },
       "tender-t0": {
         "phases": 8,
-        "cycle": 0.044889,
+        "cycle": 0.448893,
         "integrated": true
       },
       "engine": {
@@ -2462,12 +2394,12 @@
       },
       "engine-t0": {
         "phases": 8,
-        "cycle": 0.063255,
+        "cycle": 0.632551,
         "integrated": true
       },
       "engine-t1": {
         "phases": 8,
-        "cycle": 0.051868,
+        "cycle": 0.518678,
         "integrated": true
       }
     },
@@ -2525,12 +2457,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.098505,
+        "cycle": 0.394022,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.098505,
+        "cycle": 0.394022,
         "integrated": true
       }
     },
@@ -2549,7 +2481,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.085405,
+        "cycle": 0.34162,
         "layer": "body-w"
       }
     },
@@ -2565,7 +2497,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.091199,
+        "cycle": 0.364798,
         "layer": "body-w"
       }
     },
@@ -2581,7 +2513,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.108331,
+        "cycle": 0.433323,
         "layer": "body-w"
       }
     },
@@ -2597,7 +2529,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.107827,
+        "cycle": 0.431308,
         "layer": "body-w"
       }
     },
@@ -2615,12 +2547,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.105811,
+        "cycle": 0.423246,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.105811,
+        "cycle": 0.423246,
         "integrated": true
       }
     },
@@ -2639,7 +2571,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.052641,
+        "cycle": 0.210565,
         "layer": "body-w"
       }
     },
@@ -2655,7 +2587,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.047867,
+        "cycle": 0.191468,
         "layer": "body-w"
       }
     },
@@ -2671,7 +2603,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.108331,
+        "cycle": 0.433323,
         "layer": "body-w"
       }
     },
@@ -2691,7 +2623,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.12414,
+        "cycle": 0.496558,
         "layer": "body-w"
       }
     },
@@ -2707,7 +2639,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.045587,
+        "cycle": 0.182348,
         "layer": "body-w"
       }
     },
@@ -2723,7 +2655,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.056987,
+        "cycle": 0.227948,
         "layer": "body-w"
       }
     },
@@ -2739,7 +2671,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.081248,
+        "cycle": 0.324992,
         "layer": "body-w"
       }
     },
@@ -2759,7 +2691,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.028972,
+        "cycle": 0.231777,
         "layer": "body-w"
       }
     },
@@ -2775,7 +2707,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.046355,
+        "cycle": 0.463555,
         "layer": "body-w"
       }
     },
@@ -2791,7 +2723,7 @@
     "wheels": {
       "body": {
         "phases": 8,
-        "cycle": 0.046355,
+        "cycle": 0.463555,
         "layer": "body-w"
       }
     },
@@ -2836,7 +2768,7 @@
     "wheels": {
       "tender": {
         "phases": 8,
-        "cycle": 0.050386,
+        "cycle": 0.403091,
         "layer": "tender-w"
       },
       "engine": {
@@ -2870,7 +2802,7 @@
     "wheels": {
       "tender": {
         "phases": 8,
-        "cycle": 0.030232,
+        "cycle": 0.302318,
         "layer": "tender-w"
       },
       "engine": {
