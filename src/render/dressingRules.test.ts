@@ -269,6 +269,21 @@ describe('placement', () => {
         expect(staticBlock(map, t.x, t.y, { ground: 'grass', scatter: false })).toBeNull();
   });
 
+  it('carries a path under the rails and hides everything else there', () => {
+    const map = clean(rough()),
+      rails = { track: () => true },
+      path = planPaths({ map }, [
+        site(map, 'house', 20, 20, Dir.S, null),
+        site(map, 'house', 20, 25, Dir.N, null),
+      ])[0],
+      crop = planSite({ map }, site(map, 'farm', 20, 20, Dir.N, null)).find(
+        (p) => p.layer === 'ground',
+      )!;
+    expect(showable(map, rails, path)).toBe(true);
+    expect(showable(map, rails, crop)).toBe(false);
+    expect(showable(map, { ...rails, occupied: () => true }, path)).toBe(false);
+  });
+
   it('runs a fence past a tree standing outside the yard', () => {
     const map = clean(rough()),
       farm = site(map, 'farm', 20, 20, Dir.N, null),

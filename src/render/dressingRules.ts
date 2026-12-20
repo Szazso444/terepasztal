@@ -205,7 +205,9 @@ export function tileBlock(env: TileEnv, x: number, y: number, o: BlockOptions = 
  * the level it was planned for. The one rule by which dressing gives way to the player's work.
  */
 export function showable(map: GameMap, env: DynamicEnv, p: Piece) {
-  return p.tiles.every((t) => !dynamicBlock(env, t.x, t.y) && levelAt(map, t.x, t.y) === p.level);
+  // a path runs on under the rails, as a level crossing does; everything else gives way to them
+  const sees = /\/path_(?!patch)/.test(p.frame) ? { ...env, track: undefined } : env;
+  return p.tiles.every((t) => !dynamicBlock(sees, t.x, t.y) && levelAt(map, t.x, t.y) === p.level);
 }
 
 /** One drawn piece. */
