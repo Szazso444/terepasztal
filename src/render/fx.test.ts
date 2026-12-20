@@ -310,21 +310,24 @@ describe('Smoke', () => {
   });
 
   it('drifts downwind, and a diesel leaves a thinner puff than steam', () => {
-    const run = (train: Train, wind?: { strength: number; dir: { x: number; y: number } }) => {
+    type Wind = { strength: number; dir: { x: number; y: number } };
+    const born = (train: Train, wind?: Wind) => {
       const layer = new Container();
       const smoke = new Smoke(ATLAS, layer);
       smoke.update([train], 0.01, true, wind);
-      const puff = layer.children[0];
-      const x0 = puff.x,
-        a0 = puff.alpha;
-      for (let i = 0; i < 60; i++) smoke.update([], 1 / 60, true, wind);
-      return { a0, moved: puff.x - x0 };
+      return { smoke, puff: layer.children[0] };
     };
-    const calm = run(engine({}));
-    const blow = run(engine({}), { strength: 1, dir: { x: 1, y: 0 } });
-    expect(blow.moved).toBeGreaterThan(calm.moved + 5);
+    // a second of drift, on steam: its puff lives longer than that whatever life it draws. A
+    // diesel's can be gone within the second, so of the diesel only its first moment is read.
+    const drift = (wind?: Wind) => {
+      const { smoke, puff } = born(engine({}), wind);
+      const x0 = puff.x;
+      for (let i = 0; i < 60; i++) smoke.update([], 1 / 60, true, wind);
+      return puff.x - x0;
+    };
+    expect(drift({ strength: 1, dir: { x: 1, y: 0 } })).toBeGreaterThan(drift() + 5);
     const diesel = { ...engine({}), hasSteam: false, hasDiesel: true } as unknown as Train;
-    expect(run(diesel).a0).toBeLessThan(run(engine({})).a0);
+    expect(born(diesel).puff.alpha).toBeLessThan(born(engine({})).puff.alpha);
   });
 
   it('leaves any other engine ahead of its middle', () => {
