@@ -2862,5 +2862,39 @@
         "up": 12.3
       }
     ]
+  },
+  "john_bull": {
+    "tiles": 1,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "tender": {
+        "phases": 8,
+        "cycle": 0.030232,
+        "layer": "tender-w"
+      },
+      "engine": {
+        "phases": 8,
+        "cycle": 0.725564,
+        "layer": "engine-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [
+      {
+        "part": "engine",
+        "along": 0.186,
+        "up": 21.3
+      }
+    ],
+    "lamps": [
+      {
+        "part": "engine",
+        "along": 0.25,
+        "across": 0,
+        "up": 12.6
+      }
+    ]
   }
 }

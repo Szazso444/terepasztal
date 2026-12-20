@@ -115,14 +115,21 @@
     ]
   },
   "john_bull": {
-    "dbSize": 1,
+    "dbSize": 3,
     "gauge": "regular",
     "parts": [
       {
-        "part": "engine",
+        "part": "tender",
         "from": 0,
+        "to": 0.28348,
+        "rigid": [0.06696, 0.17121]
+      },
+      {
+        "part": "engine",
+        "from": 0.30754,
         "to": 1,
-        "rigid": [0.229, 0.516, 0.825]
+        "rigid": [0.35886, 0.60906, 0.80794],
+        "drivers": [0.35886, 0.60906]
       }
     ]
   },
