@@ -211,6 +211,8 @@ import { buildingDef as buildingDefOf } from './sim/buildings';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
 import { RouteBreaks } from './sim/routeBreak';
+import { chunkHolds } from './sim/chunkHolds';
+import { holdsLine } from './ui/chunkText';
 import { EventSystem, ageScale, freeChoice, type EventEnv, type EventWorld } from './sim/events';
 import { DEFAULT_CONTENT } from './data/content';
 import {
@@ -274,6 +276,9 @@ const MAX_PAN_DT = 0.05;
 const TRANSITION_MS = 300;
 /** How long a purchase that grows the world waits, input held, for its sound and floater to play. */
 const LAND_SURVEY_MS = 1400;
+/** The reveal of bought land: how far back from the chunk the camera opens (world px), and how long the glide onto it lasts. */
+const LAND_PAN_BACK = 650;
+const LAND_PAN_SECONDS = 1.6;
 /** Relaid track pieces that start their shimmer in one frame; a long stroke's others follow. */
 const PIECE_HALOS_PER_FRAME = 12;
 /** real seconds a "train arrived" notice lasts, for the player who turned that row on */
@@ -367,6 +372,14 @@ export class Game implements UiHost {
   people!: PeopleSim;
   peopleRenderer!: PeopleRenderer;
   private noticeTimer = 0;
+  /** the reveal of bought land (`celebrateLand`, `announceLand`): the glide, and what the chunk holds */
+  private landPan: {
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+    rect: { x: number; y: number; w: number; h: number };
+    t: number;
+  } | null = null;
+  private landHolds = '';
   /** the clock's speed index when the age became ready; 0 when it was stopped or nothing waits */
   private speedBeforeAgeReady = 0;
   /** the Age goal alert stopped the clock (seen after the alerts ran), so Enter gives it back */
@@ -2704,7 +2717,7 @@ export class Game implements UiHost {
     if (!confirmed) {
       // an in-game dialog: a browser confirm() stalls the loop and then lurches to catch up
       void this.namePrompt
-        .confirm(STR.overview.buyTitle, STR.overview.buyConfirm(fmtMoney(price)), {
+        .confirm(STR.overview.buyTitle, this.buyText(i, fmtMoney(price)), {
           yes: STR.prompt.buy,
         })
         .then((ok) => {
@@ -2750,6 +2763,12 @@ export class Game implements UiHost {
     if (after.store) this.save(true);
     return true;
   }
+  /** The buy box: the price, and what the chunk holds. */
+  private buyText(i: number, price: string) {
+    const holds = holdsLine(chunkHolds(this.map, this.regions.regionRect(i)));
+    const ask = STR.overview.buyConfirm(price);
+    return holds ? `${ask} ${holds}` : ask;
+  }
   /** The first land's stinger, or a smaller sparkle for the later ones, once sound can play. */
   private celebrateStinger() {
     if (this.regions.landCount() <= 2) sfx('milestone.first', { kind: 3, delay: 0.9 });
@@ -2772,14 +2791,57 @@ export class Game implements UiHost {
    */
   celebrateLand(land: LandBought) {
     const shift = Math.round((this.map.regionsX - land.from) / 2);
-    const r = this.regions.regionRect((land.ry + shift) * this.map.regionsX + (land.rx + shift));
-    const p = tileToWorld(r.x + r.w / 2, r.y + r.h / 2);
-    this.camera.centerOn(p.x, p.y);
+    const i = (land.ry + shift) * this.map.regionsX + (land.rx + shift);
+    const r = this.regions.regionRect(i);
+    const to = tileToWorld(r.x + r.w / 2, r.y + r.h / 2);
+    // the opening view is half a chunk back towards the land the player already had, so the reveal
+    // can glide onto the new chunk (`announceLand`) instead of cutting to it
+    const own = this.regions.unlocked
+      .map((u, k) => (u && k !== i ? this.regions.regionRect(k) : null))
+      .filter((q): q is NonNullable<typeof q> => !!q);
+    let from = to;
+    if (own.length) {
+      const cx = own.reduce((n, q) => n + q.x + q.w / 2, 0) / own.length;
+      const cy = own.reduce((n, q) => n + q.y + q.h / 2, 0) / own.length;
+      const back = tileToWorld(cx, cy);
+      const dx = back.x - to.x;
+      const dy = back.y - to.y;
+      const len = Math.hypot(dx, dy);
+      const reach = Math.min(len, LAND_PAN_BACK);
+      if (len > 0) from = { x: to.x + (dx / len) * reach, y: to.y + (dy / len) * reach };
+    }
+    this.camera.centerOn(from.x, from.y);
+    this.landPan = { from, to, rect: r, t: -1 };
+    this.landHolds = holdsLine(chunkHolds(this.map, r));
   }
-  /** After the reveal: what the player hears and reads of the land they bought. */
+  /**
+   * After the reveal: what the player sees, hears and reads of the land they bought. The camera
+   * glides onto the chunk, a halo rings it, the stinger plays, and the toast says what it holds.
+   */
   announceLand() {
-    this.toasts.push(STR.overview.landOwned, 'good');
+    const pan = this.landPan;
+    if (pan) {
+      pan.t = 0;
+      this.halos.spawn(pan.rect.x, pan.rect.y, pan.rect.w, pan.rect.h, 'piece');
+    }
+    this.toasts.push(
+      this.landHolds ? STR.overview.landOwnedWith(this.landHolds) : STR.overview.landOwned,
+      'good',
+    );
     audio.whenUnlocked(() => this.celebrateStinger());
+  }
+  /** The glide of the reveal: a smooth step from the opening view to the new chunk. */
+  private stepLandPan(dt: number) {
+    const pan = this.landPan;
+    if (!pan || pan.t < 0) return;
+    pan.t += dt;
+    const k = Math.min(1, pan.t / LAND_PAN_SECONDS);
+    const e = k * k * (3 - 2 * k);
+    this.camera.centerOn(
+      pan.from.x + (pan.to.x - pan.from.x) * e,
+      pan.from.y + (pan.to.y - pan.from.y) * e,
+    );
+    if (k >= 1) this.landPan = null;
   }
   /**
    * A town's balance for its label on the big map. The overview asks every frame, so the rows are
@@ -3636,6 +3698,7 @@ export class Game implements UiHost {
     this.handleInput(dt);
     this.closeTipsOnChange();
     this.followTrain(dt);
+    this.stepLandPan(dt);
     this.camera.update(dt);
     this.updateViewBlend(dt);
     // the beds follow the store: a dig or a fill that moves no ground is heard of nowhere else

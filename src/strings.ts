@@ -331,6 +331,14 @@ const EN = {
     growing: 'Charting new land beyond the edge of the map…',
     surveying: 'Surveying new land…',
     landOwned: 'New land is yours! Neighbouring chunks are now in sight.',
+    /** the toast after the purchase, with what the chunk holds (`holdsLine`) */
+    landOwnedWith: (holds: string) =>
+      `New land is yours! ${holds} Neighbouring chunks are now in sight.`,
+    /** what a chunk holds, said in the buy box and in the toast */
+    holdsLand: (names: string) => `Mostly ${names}.`,
+    holdsAnd: (a: string, b: string) => `${a} and ${b}`,
+    holdsWater: (percent: number) => `${percent}% of it is water.`,
+    holdsOnlyWater: 'Open water: nothing to build on.',
     /** after a loop error the map cannot grow now, since growing stores the game first */
     growHeld:
       'The map grows past its edge once you save the game and reload it. Until then nothing is saved automatically, because of the earlier error.',

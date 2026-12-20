@@ -260,6 +260,12 @@ export const HU: Strings = {
     growing: 'Új földek feltérképezése a térkép szélén túl…',
     surveying: 'Új földek felmérése…',
     landOwned: 'Új föld a tiéd! A szomszédos chunkok már látszanak.',
+    landOwnedWith: (holds: string) =>
+      `Új föld a tiéd! ${holds} A szomszédos chunkok már látszanak.`,
+    holdsLand: (names: string) => `Többnyire ${names}.`,
+    holdsAnd: (a: string, b: string) => `${a} és ${b}`,
+    holdsWater: (percent: number) => `A terület ${percent}%-a víz.`,
+    holdsOnlyWater: 'Nyílt víz: nincs mit építeni rajta.',
     growHeld:
       'A térkép akkor nő túl a szélén, ha elmented és újra betöltöd a játékot. Addig a korábbi hiba miatt semmi sem mentődik automatikusan.',
     growRefused:
