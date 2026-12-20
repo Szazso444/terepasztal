@@ -95,7 +95,7 @@ import { FollowCamera } from './ui/followCamera';
 import { ScreenManager } from './ui/modal';
 import type { DeliveryEvent, Train } from './sim/trains';
 import { defaultStop as defaultStopFor } from './sim/trains';
-import { ContractBoard, contractTitle } from './sim/contracts';
+import { ContractBoard, contractTitle, type Contract } from './sim/contracts';
 import { LandmarkRegistry, type LandmarkEvent, type LandmarkResult } from './sim/landmarks';
 import { placeNewLandmarks } from './engine/landmarkWiring';
 import { Rng } from './engine/rng';
@@ -162,6 +162,7 @@ import {
   goalView,
   offersSale,
   trackBeyondGates,
+  type GoalContract,
   type GoalState,
   type GoalWords,
 } from './ui/goalLine';
@@ -185,6 +186,8 @@ import {
 import { PowerGrid } from './sim/power';
 import { BuildingPanel } from './ui/buildingPanel';
 import { Floaters } from './render/floaters';
+import { MoneyFeed, spendIsShown } from './ui/moneyFeed';
+import { MoneyFloaters } from './ui/moneyFloaters';
 import { Halos } from './render/halo';
 import { WorkBars } from './render/workBars';
 import { SituationBadges } from './render/situationBadges';
@@ -232,6 +235,7 @@ import {
 } from './sim/underground';
 import { tileLevels } from './world/elevation';
 import { EDGE_STRIP_TILES, edgeStripRequest } from './world/edgeStrip';
+import { farmHaltPlaced, townStationReady } from './ui/goalSteps';
 import { buildEdgeStrip } from './render/edgeStripView';
 import { DecorPanel } from './ui/decorPanel';
 import { PeopleRenderer } from './render/peopleRenderer';
@@ -297,6 +301,10 @@ export class Game implements UiHost {
   loop!: GameLoop;
   seed: number;
   economy = new Economy();
+  /** the gains and spends of a moment, merged, for the coin sound and the numbers (`ui/moneyFeed.ts`) */
+  private moneyFeed = new MoneyFeed();
+  private moneyClock = 0;
+  private moneyFloaters = new MoneyFloaters();
   track!: TrackGraph;
   builder!: Builder;
   build!: BuildController;
@@ -669,6 +677,7 @@ export class Game implements UiHost {
     this.clock.time = daySeconds() * 0.5;
     this.applySeason(true);
     this.economy.money = start ? start.money : rules.startMoney;
+    this.resourceBar.snapMoney();
     this.placeLandmarks();
     if (!start) {
       // the starter engines are narrow gauge, so the first depot is too (unless tuning bars it)
@@ -945,6 +954,29 @@ export class Game implements UiHost {
     this.paused = true;
     this.menuPausedSpeed = this.clock.speedIndex;
     this.clock.setSpeed(0);
+  }
+  /** a screen over the game holds the clock until its last one closes (see `holdForScreen`) */
+  private screenHeld = false;
+  /** A menu stops the clock for good: a screen it replaced no longer holds it. */
+  pauseForMenu() {
+    this.screenHeld = false;
+    this.pauseGame();
+  }
+  /**
+   * Every screen over a game in play stops the clock: it opens paused and the speed comes back when
+   * the last one closes. A pause a menu or an alert already holds is theirs to end, not the
+   * screen's.
+   */
+  holdForScreen(open: boolean) {
+    if (this.mode !== 'play') return;
+    if (open) {
+      if (this.paused) return;
+      this.screenHeld = true;
+      this.pauseGame();
+    } else if (this.screenHeld) {
+      this.screenHeld = false;
+      if (!this.ui.menuOpen) this.resumeGame();
+    }
   }
   /** The clock runs again at the speed it had (in a game; the editor stays stopped). */
   resumeGame() {
@@ -1261,7 +1293,7 @@ export class Game implements UiHost {
     await this.app.init({
       canvas,
       resizeTo: window,
-      background: '#0a0a0c',
+      background: '#0b1b2a',
       antialias: false,
       roundPixels: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
@@ -1412,6 +1444,13 @@ export class Game implements UiHost {
       this.ui.showBankrupt();
     };
     this.economy.onAgeReady = (t) => this.onAgeReady(t);
+    // what the game lays by itself (the start depot) is paid for in silence and shows no number
+    this.economy.onGain = (e) => {
+      if (!audio.silent) this.moneyFeed.add(e, this.moneyClock);
+    };
+    this.economy.onSpend = (e) => {
+      if (!audio.silent) this.moneyFeed.add(e, this.moneyClock);
+    };
     this.inventory.seedStarter(0);
     this.fleet = new Fleet(this.track, this.builder, this.map, this.inventory, this.economy);
     this.fleet.powered = (x, y) => this.catenary.isLive(x, y);
@@ -1444,7 +1483,7 @@ export class Game implements UiHost {
       );
     this.fleet.junctions.onClear = (id) => this.notices.drop(`j${id}`);
     this.builder.wear.onFirst = (kind, x, y) => this.onFirstWear(kind, x, y);
-    this.fleet.onFlow = (x, y, r, d) => this.floaters.spawn(x, y, r, d);
+    this.fleet.onFlow = (x, y, r, d) => this.floaters.spawn(x, y, r, d, cargoName(r).toLowerCase());
     this.fleet.onPassengers = (st, n, b) =>
       b ? this.people.board(st, n) : this.people.alight(st, n);
     this.people = new PeopleSim(this.map, this.builder);
@@ -1485,6 +1524,7 @@ export class Game implements UiHost {
           target: dest ? { kind: 'tile', x: dest.x, y: dest.y } : null,
         });
         sfx('contract.done');
+        this.sayContractEnd(e.contract, false);
       } else if (e.kind === 'cancelled') {
         this.toasts.push(
           STR.contracts.cancelledMsg(
@@ -1510,6 +1550,7 @@ export class Game implements UiHost {
         );
         this.lastFailedContract = contractTitle(e.contract.name);
         sfx('contract.fail');
+        this.sayContractEnd(e.contract, true);
       } else if (e.kind === 'accepted') sfx('contract.accept');
     };
 
@@ -1727,7 +1768,12 @@ export class Game implements UiHost {
     Object.assign(audio, heardVolumes(this.settings));
     writeSettings(this.settings);
     audio.applyMusic();
-    if (!this.settings.weather && this.weather) this.weather.visible = 0;
+    if (this.weather) {
+      // off, the rain stops at once; on, the rain in force shows at once, as the weather only eases
+      // with the clock, and a paused game would show none
+      if (!this.settings.weather) this.weather.visible = 0;
+      else if (this.weather.visible === 0) this.weather.visible = this.weather.intensity;
+    }
     if (this.world) this.applySeason();
     if (this.world) {
       this.world.buildingLife.enabled = this.settings.buildingLife;
@@ -1864,6 +1910,7 @@ export class Game implements UiHost {
     this.clock.time = j.clock.time;
     this.clock.setSpeed(j.clock.speedIndex);
     this.economy.load(j.economy);
+    this.resourceBar.snapMoney();
     this.sim.lastDay = j.lastDay;
     this.savedAt = j.savedAt;
     if (j.regions) this.regions.load(j.regions);
@@ -2912,11 +2959,8 @@ export class Game implements UiHost {
         b.depots().flatMap((d) => stationGates(d.def.id, d.x, d.y, d.rot)),
       );
       trackLaid = trackBeyondGates(net, gates);
-      harvester = b.stations.some(
-        (s) =>
-          !s.def.depot &&
-          s.def.produces.length > 0 &&
-          b.platformTiles(s).some((p) => net.has(this.track.key(p.x, p.y))),
+      harvester = farmHaltPlaced(b.stations, (s) =>
+        b.platformTiles(s).some((p) => net.has(this.track.key(p.x, p.y))),
       );
     }
     return {
@@ -2925,13 +2969,72 @@ export class Game implements UiHost {
       trainSent,
       delivered: this.deliveredGoods,
       earned: this.economy.earned,
-      contractPossible: this.contracts.canGenerate(),
+      // the step asks for a town station with a platform; two passenger stations make contracts
+      // possible too, but they are not what the line asked for
+      contractPossible:
+        this.contracts.canGenerate() &&
+        townStationReady(b.stations, (s) => b.platformTiles(s).length),
       offers: this.contracts.offers.length,
       contractTaken:
         this.contracts.active.length > 0 ||
         this.contracts.stats.completed > 0 ||
         this.contracts.stats.failed > 0,
+      contract: this.goalContract(),
     };
+  }
+
+  /** The active contract the goal line follows: the one that runs out first. */
+  private goalContract(): GoalContract | null {
+    const c = [...this.contracts.active].sort((a, b) => a.expires - b.expires)[0];
+    if (!c) return null;
+    return {
+      amount: c.amount,
+      delivered: c.delivered,
+      cargo: cargoName(c.cargo).toLowerCase(),
+      from: this.builder.stationById(c.originId)?.name ?? '?',
+      to: this.builder.stationById(c.destId)?.name ?? '?',
+      payout: fmtMoney(c.payout),
+      daysLeft: Math.max(0, (c.expires - this.clock.time) / daySeconds()),
+      train: c.trainId === null ? null : (this.fleet.byId(c.trainId)?.name ?? null),
+    };
+  }
+
+  /** The goal line says how a contract ended, for a while: the money earned, or what went wrong. */
+  private sayContractEnd(c: Contract, failed: boolean) {
+    const G = STR.goal;
+    const to = this.builder.stationById(c.destId)?.name ?? '?';
+    const cargo = cargoName(c.cargo).toLowerCase();
+    const text = failed
+      ? G.contractFailed(
+          Math.floor(c.delivered),
+          c.amount,
+          cargo,
+          fmtMoney(this.contracts.failFine(c)),
+        )
+      : G.contractDone(c.amount, cargo, to, fmtMoney(c.payout));
+    this.ui.goalLine.say(text, failed, failed ? 14000 : 9000, performance.now());
+  }
+
+  /**
+   * Tell the player of the money that moved a moment ago: the coin sound, once for each merged
+   * burst of what was really credited, with its amount (`MoneyFeed`). A spend is silent.
+   */
+  private tellMoney(dt: number) {
+    this.moneyClock += dt;
+    const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    for (const b of this.moneyFeed.due(this.moneyClock)) {
+      const spend = b.source === 'spend';
+      if (!spend) sfx('cash.earn', { amount: b.amount, pos: b.at });
+      const text = (spend ? '-' : '+') + fmtMoney(b.amount);
+      // in the world where it happened; and at the counter when it has no place, or is a payout
+      // (the player may be looking elsewhere), or is a spend worth showing
+      const payout = b.source === 'contract';
+      if (b.at && !spend) this.floaters.money(b.at.x, b.at.y, text, still, payout);
+      const anchor = this.resourceBar.moneyRect();
+      const atCounter = spend ? spendIsShown(b.amount) : !b.at || b.source === 'contract';
+      if (anchor && atCounter)
+        this.moneyFloaters.show(text, spend ? 'spend' : 'gain', anchor, payout);
+    }
   }
 
   /** The goal line, from what the game holds now; the handover is the advisor's first tip, else the next age. */
@@ -2942,7 +3045,10 @@ export class Game implements UiHost {
       return;
     }
     const state = this.goalState();
-    const first = this.builder.stations.find((s) => !s.def.depot && s.def.produces.length > 0);
+    // the cargo the line names is the Farm Halt's, whatever other station stands first in the list
+    const first =
+      this.builder.stations.find((s) => s.def.id === 'farm') ??
+      this.builder.stations.find((s) => !s.def.depot && s.def.produces.length > 0);
     const cargo = first?.def.produces[0]?.cargo ?? 'wheat';
     const words: GoalWords = {
       ...goalKeys(),
@@ -3389,6 +3495,11 @@ export class Game implements UiHost {
       this.camera.viewRect(),
     );
     this.world.wind = this.weather.wind;
+    // paused, the weather does not tick, so a rain that began (or a setting turned on) meanwhile
+    // would stay invisible: let what shows catch up with the weather in force in real time
+    if (!this.clock.speed && this.settings.weather)
+      this.weather.visible +=
+        (this.weather.intensity - this.weather.visible) * Math.min(1, dt * 0.6);
     this.world.rain = this.weather.kind === 'rain' ? this.weather.visible : 0;
     this.world.buildingLife.update(
       this.clock.speed ? dt : 0,
@@ -3471,6 +3582,7 @@ export class Game implements UiHost {
     if (this.junctionFlash && performance.now() / 1000 > this.junctionFlash.until)
       this.clearJunctionFlash();
     this.floaters.update(dt);
+    this.tellMoney(dt);
     this.startPieceHalos();
     this.halos.update(dt);
     this.workBars.sync([...this.builder.works(), ...this.houses.works()]);
@@ -3875,6 +3987,8 @@ export class Game implements UiHost {
       this.overviewBanner.textContent = STR.overview.recording(t.name, names);
     } else if (t) this.overviewBanner.textContent = STR.overview.selectHint(t.name);
     else this.overviewBanner.textContent = STR.overview.hint;
+    // the plain wording stands in the hint line already: the banner is for what a picked train asks
+    this.overviewBanner.classList.toggle('plain', !t);
   }
 
   pickPosition(p: { kind: 'station' | 'train'; id: number }): { x: number; y: number } | null {

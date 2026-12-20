@@ -1,4 +1,5 @@
 import { el } from './dom';
+import { pictureUrl } from './loadingMath';
 import { actionButton, lineIcon, note, page, well, type IconName } from './kit';
 import { ScreenFrame, type Screen, type ScreenManager } from './modal';
 import { STR } from '../strings';
@@ -58,6 +59,7 @@ export interface MainMenuActions extends SlotActions {
 export class MainMenu {
   readonly root = el('div', { id: 'menu-root', class: 'menu-root' });
   private frame = new ScreenFrame(() => undefined);
+  /** the loading screen's key art, hung behind the title (`#menu-root` in style.css) */
   private newGame: NewGameScreen;
   private levelsScreen: LevelsScreen;
   /** what the title was last shown with: it is drawn again, for its counts, when a screen leaves */
@@ -72,6 +74,7 @@ export class MainMenu {
     prompt: Confirm,
     private readonly screens: Pick<ScreenManager, 'open' | 'push'>,
   ) {
+    this.root.style.setProperty('--title-art', `url(${pictureUrl(import.meta.env.BASE_URL, 1)})`);
     this.newGame = new NewGameScreen(
       {
         newGame: (seed, mode, tuning) => actions.newGame(seed, mode, tuning),

@@ -89,3 +89,60 @@ describe('bankruptcy', () => {
     expect('bankrupt' in e.toJSON()).toBe(false);
   });
 });
+
+describe('what the economy tells of money (the coin sound and the numbers hang from it)', () => {
+  type Op =
+    | { op: 'earn'; v: number }
+    | { op: 'refund'; v: number }
+    | { op: 'spend'; v: number }
+    | { op: 'charge'; v: number };
+  const ops = (rng: import('../engine/rng').Rng): Op[] =>
+    Array.from({ length: rng.int(1, 30) }, () => {
+      const op = (['earn', 'refund', 'spend', 'charge'] as const)[rng.int(0, 3)];
+      return { op, v: [0, rng.range(0, 50), rng.range(0, 5000)][rng.int(0, 2)] };
+    });
+
+  it('announces a gain exactly when the money rose, by exactly that much', () => {
+    forAll(ops, (list) => {
+      const e = new Economy();
+      e.money = 10000;
+      let gained = 0;
+      let spent = 0;
+      e.onGain = (c) => (gained += c.amount);
+      e.onSpend = (c) => (spent += c.amount);
+      const before = e.money;
+      for (const o of list) {
+        if (o.op === 'earn') e.earn(o.v);
+        else if (o.op === 'refund') e.refund(o.v);
+        else if (o.op === 'spend') e.spend(o.v);
+        else e.charge(o.v);
+      }
+      // what was announced is the whole of what the money did, nothing more and nothing less
+      expect(e.money).toBeCloseTo(before + gained - spent, 6);
+    });
+  });
+
+  it('says nothing for a credit of nothing, and counts a refund as no earnings', () => {
+    const e = new Economy();
+    const told = vi.fn();
+    e.onGain = told;
+    e.earn(0);
+    e.refund(0);
+    expect(told).not.toHaveBeenCalled();
+    e.refund(120);
+    expect(e.earned).toBe(0);
+    expect(e.money).toBe(25120);
+    expect(told).toHaveBeenCalledWith({ amount: 120, source: 'refund' });
+    e.earn(48, 'sale');
+    expect(e.earned).toBe(48);
+    expect(told).toHaveBeenLastCalledWith({ amount: 48, source: 'sale', at: undefined });
+  });
+
+  it('keeps the place a gain happened at, for the floater and the pan of the sound', () => {
+    const e = new Economy();
+    const told = vi.fn();
+    e.onGain = told;
+    e.earn(1136, 'contract', { x: 12, y: 7 });
+    expect(told).toHaveBeenCalledWith({ amount: 1136, source: 'contract', at: { x: 12, y: 7 } });
+  });
+});

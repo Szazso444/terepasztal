@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Rng } from '../engine/rng';
 import { forAll, shrinkArray, shrinkInt } from '../testing/property';
 import {
+  BAR_GAP,
   GRACE_MS,
   HOLD_MS,
   RING_C,
@@ -14,6 +15,7 @@ import {
   TIP_OFFSET,
   UPDATE_MS,
   TooltipStack,
+  clearOfBar,
   holdProgress,
   placeTip,
   ringDashOffset,
@@ -903,6 +905,7 @@ const WAITS = [
   SHOW_MS - 1,
   SHOW_MS,
   GRACE_MS - 1,
+  BAR_GAP,
   GRACE_MS,
   UPDATE_MS - 1,
   UPDATE_MS,
@@ -2027,5 +2030,18 @@ describe('the root over the field', () => {
     expect(stack.depth).toBe(1);
     expect(stack.fieldRoot).toBeNull();
     stack.closeAll();
+  });
+});
+
+describe('a tooltip kept clear of its bar', () => {
+  const size = { w: 200, h: 80 };
+  const view = { w: 1366, h: 768 };
+  it('hangs below the lowest bar of the top, never beside the controls', () => {
+    const at = placeTip(clearOfBar({ x: 100, y: 20 }, 'below', 52), size, view);
+    expect(at.y).toBeGreaterThanOrEqual(52 + BAR_GAP);
+  });
+  it('stands above the bar at the foot, whatever its height', () => {
+    const at = placeTip(clearOfBar({ x: 100, y: 700 }, 'above', 720), size, view);
+    expect(at.y + size.h).toBeLessThanOrEqual(720 - BAR_GAP);
   });
 });

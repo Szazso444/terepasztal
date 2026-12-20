@@ -1157,6 +1157,39 @@ export const HU: Strings = {
       `Szerződés vár rád: nyomd meg: ${key} (${contracts}), és fogadd el.`,
     nextAge: (age: string, pct: number) =>
       `Következő: ${age}, ${pct}%-nál tartasz. A felső sávban a korszakra állva látod a céljait.`,
+    contractNow: (c: {
+      amount: number;
+      cargo: string;
+      from: string;
+      to: string;
+      delivered: number;
+      left: string;
+      payout: string;
+    }) =>
+      `Szerződés: vigyél ${c.amount} egység árut (${c.cargo}), ${c.from} állomástól ${c.to} állomásig. ${c.delivered} / ${c.amount} megérkezett, hátra: ${c.left}, díj: ${c.payout}.`,
+    daysLeft: (d: number) =>
+      d < 1 ? 'egy napnál kevesebb' : `${d.toFixed(1).replace('.', ',')} nap`,
+    trainOn: (train: string, from: string, to: string) =>
+      `${train} az aktuális megálló után átveszi: ${from} és ${to} között jár.`,
+    contractLine: (c: {
+      delivered: number;
+      amount: number;
+      cargo: string;
+      to: string;
+      left: string;
+      payout: string;
+    }) => `Szerződés: ${c.delivered} / ${c.amount} ${c.cargo} → ${c.to} · ${c.left} · ${c.payout}`,
+    daysShort: (d: number) =>
+      d < 1 ? 'egy napnál kevesebb' : d < 1.5 ? '1 nap' : `${Math.round(d)} nap`,
+    trainNoneShort: (key: string, cargo: string, dispatch: string) =>
+      `Még nincs vonat: ${key} (Pályaudvar), kocsik ehhez: ${cargo}, ${dispatch}.`,
+    trainWorking: (train: string) => `${train} szállítja.`,
+    trainNone: (key: string, cargo: string, dispatch: string, to: string) =>
+      `Még nincs vonat rajta: ${key} (Pályaudvar), válassz olyan kocsikat, amelyek ezt szállítják: ${cargo}, aztán: ${dispatch}. A megfelelő kocsikkal induló vonat magától átveszi a munkát, és elviszi ide: ${to}.`,
+    contractDone: (amount: number, cargo: string, to: string, money: string) =>
+      `A szerződés teljesült: ${amount} egység árut (${cargo}) szállítottál ide: ${to}. Bevétel: ${money}.`,
+    contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
+      `A szerződés megbukott: ${delivered} / ${amount} (${cargo}) érkezett meg a határidőig. Bírság: ${fine}. Legközelebb vess egybe a méretet és a hátralévő időt a vonataiddal, mielőtt elfogadod.`,
   },
   advisor: {
     button: 'Tanácsadó',
@@ -1201,6 +1234,8 @@ export const HU: Strings = {
   },
   outliner: {
     tab: { trains: 'Vonatok', stations: 'Állomások', contracts: 'Szerződések', works: 'Üzemek' },
+    jobNote: (delivered: number, amount: number, left: string) =>
+      `Szerződés: ${delivered} / ${amount} megérkezett, hátra: ${left}`,
     scopeView: 'Nézetben',
     scopeAll: 'Mind',
     inView: (n: number) => `${n} a nézetben`,
@@ -1276,6 +1311,11 @@ export const HU: Strings = {
     week: 'Egy hét, az utolsó kör alapján',
     income: 'Bevétel',
     afterFirstLoop: 'az első kör után',
+    lastTrip: 'Utolsó út',
+    thisTrip: 'Ez az út eddig',
+    tripDelivered: 'Leszállítva',
+    tripWorth: 'Az áru értéke',
+    tripPaid: 'Neked fizették',
     stops: 'Megállók',
     repeats: 'ismétlődik',
     engine: 'Mozdony',
@@ -1425,7 +1465,7 @@ export const HU: Strings = {
     } as Record<string, string>,
     trainCount: (n: number) => `${n} vonat`,
     gateOpen: 'Kapu szabad',
-    gateShut: 'Nem indulhat',
+    gateShut: 'Kapu foglalt',
     gateBusyNow: 'A kapu foglalt',
     firstTrainTip: 'Első vonatnak a Teherszállítás a könnyű indulás: maga találja meg az árut.',
     useFreight: 'Teherszállítás',
@@ -1476,6 +1516,8 @@ export const HU: Strings = {
     pickLoco: 'Válassz mozdonyt',
     maxWagons: (n: number) => `Ez a mozdony legfeljebb ${n} kocsit húz`,
     stops: 'Megállók',
+    /** after a number Hungarian counts in the singular */
+    stopCount: (n: number) => `${n} megálló`,
     noStops: 'Nincs megálló. Adj hozzá állomást lent.',
     addStop: 'Megálló hozzáadása',
     noStations: 'Előbb építs állomásokat.',
@@ -1804,6 +1846,7 @@ export const HU: Strings = {
     freeOnly: 'Csak szabadok',
     count: (n: number) => `${n} tétel`,
     countOf: (n: number, all: number) => `${n} / ${all} tétel`,
+    stack: (n: number) => `x${n}`,
     empty: 'Nincs találat.',
     copies: (n: number) => `${n} példány`,
     lv: (l: number) => `Sz. ${l}`,
@@ -2314,7 +2357,7 @@ export const HU: Strings = {
     closeHint: (key: string | null) =>
       key && key !== 'Esc' ? `Bezárás · Esc vagy ${key}` : 'Bezárás · Esc',
     hotkey: (key: string) => `Gyorsbillentyű: ${key}`,
-    pausedHint: 'Amíg egy menü nyitva van, áll az óra.',
+    pausedHint: 'Amíg egy képernyő vagy menü nyitva van, áll az óra, bezárva újra megy.',
     clear: 'Törlés',
   },
   editor: {
@@ -2497,7 +2540,7 @@ export const HU: Strings = {
       maintenance: 'Karbantartás',
     },
     modeHint: {
-      schedule: 'Statikus: pontosan a lenti megállólistát követi.',
+      schedule: 'Pontosan a lenti megállólistát követi.',
       transport: 'Dinamikus: utasok az állomások között.',
       contract: 'Dinamikus: az elfogadott szerződéseket viszi a kiindulási helyről a célba.',
       freight:
@@ -2513,7 +2556,8 @@ export const HU: Strings = {
     refuelled: 'Tankolt',
     gathered: 'Felvett',
     delivered: 'Leszállított',
-    income: 'Bevétel',
+    worth: 'Az áru értéke',
+    income: 'Bevétel (viteldíj, szerződés)',
     emergency: 'Sürgősségi tankolás (dupla ár)',
     emergencyHint:
       'Dupla áron feltölti a tartályokat a vonat elérhető készletéből: a városáéból, vagy az építési hatótávon belüli legközelebbiből. A személyzet ott fizeti ki a tartozását.',

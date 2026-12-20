@@ -33,6 +33,7 @@ export const EVENT_GROUP: Record<SoundEvent, SoundGroup> = {
   'train.whistle': 'trains',
   'train.arrive': 'trains',
   'train.load': 'trains',
+  'train.deliver': 'trains',
   'cash.earn': 'money',
   'station.upgrade': 'events',
   'upgrade.done': 'events',

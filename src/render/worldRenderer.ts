@@ -113,6 +113,7 @@ import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
 import { blockOfTile, type StripMesh } from './edgeStripMesh';
 import { EdgeStripView } from './edgeStripView';
+import { buildEdgeHaze } from './edgeHaze';
 import { insideAt, surfaceVersions, type TileRect } from './fx';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
@@ -519,7 +520,10 @@ export class WorldRenderer {
     this.landscape = new Landscape(map, this.flattened, this.railBeds);
     this.harvest = new HarvestHighlight(map, (x, y) => this.surfacePoint(x, y));
     this.buildingLife = new BuildingLife(this.atlas, this.objects, this.surfaces);
-    this.ambient = new AmbientLife(this.atlas, this.objects, map);
+    this.ambient = new AmbientLife(this.atlas, this.objects, map, (x, y) => {
+      const i = y * map.w + x;
+      return this.trackFrames.has(i) || this.roads.has(i);
+    });
     this.desertWind = new DesertWind(
       this.objects,
       (x, y) => {
@@ -615,6 +619,7 @@ export class WorldRenderer {
       this.objects,
       this.fog,
       this.stripFront,
+      buildEdgeHaze(this.map.w, this.map.h),
       this.overlay,
     );
     // Pixi's culler measured every child of these layers each frame; they are culled by chunk
@@ -1149,7 +1154,7 @@ export class WorldRenderer {
     s.cullable = true;
     s.tint = this.propTint;
     this.objects.addChild(s);
-    this.treeSway.add(s, p.kind);
+    this.treeSway.add(s, p.kind, (level) => this.surfaces.faded(key, f, level));
     return s;
   }
   /** Rebuild the visual-only nature on one tile from its current surroundings. */

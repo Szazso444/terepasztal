@@ -1,4 +1,4 @@
-import type { Sprite } from 'pixi.js';
+import type { Sprite, Texture } from 'pixi.js';
 import type { WindState } from '../sim/wind';
 import { TREE_SWAY, gustAt, lot, treeLean } from './lifeMotion';
 
@@ -9,10 +9,11 @@ const MARGIN = 96;
 /** How high up its height the gust that moves a tree is read. */
 const GUST_AT = 0.7;
 /** Trees this close to a train (tiles on the ground, either axis) and in front of it turn see-through. */
-const FADE_TILES = 2;
-/** How see-through they get, and how fast (per second) they ease there and back. */
-export const FADE_ALPHA = 0.55;
-const FADE_RATE = 5;
+const FADE_TILES = 1.3;
+/** How see-through their lower part gets, in steps, and how fast (per second) they ease there and back. */
+export const FADE_ALPHA = 0.35;
+const FADE_STEPS = [1, 0.7, 0.5, FADE_ALPHA];
+const FADE_RATE = 6;
 /** A tree reads the gust once in this many of its moves: a gust is slow, and dear to read. */
 const GUST_EVERY = 4;
 
@@ -27,6 +28,12 @@ interface Tree {
   /** the gust at the tree, and how many moves it was read ago */
   gust: number;
   since: number;
+  /** the picture with its lower part see-through at `level`, where the tree has one */
+  faded: ((level: number) => Texture) | null;
+  base: Texture;
+  /** how far it has faded, 0 (solid) to 1 (fully faded), and the step its texture shows */
+  k: number;
+  shown: number;
 }
 interface View {
   x: number;
@@ -56,7 +63,7 @@ export class TreeSway {
   private readonly faded = new Set<Tree>();
 
   /** Sprite `s`, already placed and scaled, is a `kind` of plant; one that does not sway is left. */
-  add(s: Sprite, kind: string) {
+  add(s: Sprite, kind: string, faded: ((level: number) => Texture) | null = null) {
     const sway = TREE_SWAY[kind];
     if (!sway) return;
     const [amp, hz] = sway,
@@ -74,6 +81,10 @@ export class TreeSway {
       ph: 6.2832 * lot(x, y, 463),
       gust: 0,
       since: Math.floor(lot(x, y, 464) * GUST_EVERY),
+      faded,
+      base: s.texture,
+      k: 0,
+      shown: 0,
     });
   }
 
@@ -119,16 +130,18 @@ export class TreeSway {
     for (const t of near) this.faded.add(t);
     const k = Math.min(1, dt * FADE_RATE);
     for (const t of this.faded) {
-      const want = near.has(t) ? FADE_ALPHA : 1;
       if (t.s.destroyed) {
         this.faded.delete(t);
         continue;
       }
-      t.s.alpha += (want - t.s.alpha) * k;
-      if (want === 1 && t.s.alpha > 0.995) {
-        t.s.alpha = 1;
-        this.faded.delete(t);
+      t.k += ((near.has(t) ? 1 : 0) - t.k) * k;
+      if (t.k < 0.02) t.k = 0;
+      const step = t.faded ? Math.round(t.k * (FADE_STEPS.length - 1)) : 0;
+      if (step !== t.shown) {
+        t.shown = step;
+        t.s.texture = step === 0 || !t.faded ? t.base : t.faded(FADE_STEPS[step]);
       }
+      if (t.k === 0 && t.shown === 0) this.faded.delete(t);
     }
   }
 

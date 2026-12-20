@@ -1419,6 +1419,47 @@ const EN = {
       `A contract is waiting: press ${key} (${contracts}) and accept it.`,
     nextAge: (age: string, pct: number) =>
       `Next: the ${age}, ${pct}% there. Rest on the age in the top bar to see its goals.`,
+    /** the accepted contract as the goal: what, from where to where, how far, how long, what it pays */
+    contractNow: (c: {
+      amount: number;
+      cargo: string;
+      from: string;
+      to: string;
+      delivered: number;
+      left: string;
+      payout: string;
+    }) =>
+      `Contract: haul ${c.amount} ${c.cargo} from ${c.from} to ${c.to}. ${c.delivered} of ${c.amount} delivered, ${c.left} left, pays ${c.payout}.`,
+    /** days left on the contract, as the goal line says it */
+    daysLeft: (d: number) => (d < 1 ? 'under a day' : `${d.toFixed(1)} days`),
+    /** a train holds the contract: it takes the haul up after its current stop */
+    trainOn: (train: string, from: string, to: string) =>
+      `${train} takes it up after its current stop and runs ${from} to ${to}.`,
+    /** the contract line itself: one short line, the rest is in its tooltip */
+    contractLine: (c: {
+      delivered: number;
+      amount: number;
+      cargo: string;
+      to: string;
+      left: string;
+      payout: string;
+    }) => `Contract: ${c.delivered} / ${c.amount} ${c.cargo} to ${c.to} · ${c.left} · ${c.payout}`,
+    /** time left on the line: whole days, never a fraction */
+    daysShort: (d: number) => (d < 1 ? 'under 1 day' : d < 1.5 ? '1 day' : `${Math.round(d)} days`),
+    /** said on the line only when the player has to act: no train holds the contract */
+    trainNoneShort: (key: string, cargo: string, dispatch: string) =>
+      `No train yet: press ${key} (Depot), wagons for ${cargo}, ${dispatch}.`,
+    /** a train holds it and goods have come in: it is under way */
+    trainWorking: (train: string) => `${train} is hauling it.`,
+    /** no train holds it: how to send goods to the contract's destination */
+    trainNone: (key: string, cargo: string, dispatch: string, to: string) =>
+      `No train has it yet: press ${key} (Depot), pick wagons that carry ${cargo} and ${dispatch}. A train with the right wagons takes the job and delivers to ${to} by itself.`,
+    /** said for a while when the contract is finished */
+    contractDone: (amount: number, cargo: string, to: string, money: string) =>
+      `Contract complete: ${amount} ${cargo} delivered to ${to}. ${money} earned.`,
+    /** said for a while when the contract failed: what went wrong, and what to do next time */
+    contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
+      `Contract failed: ${delivered} of ${amount} ${cargo} came in before time ran out. Fine ${fine}. Next time check the size and the time left against your trains before accepting.`,
   },
   advisor: {
     button: 'Advisor',
@@ -1433,7 +1474,7 @@ const EN = {
       noTrain:
         'Open the Depot (F), pick the locomotive and wagons and press Dispatch. The route is automatic.',
       idleStock: (n: number) =>
-        `${n} locomotive(s) sit idle in the depot. Dispatch them to earn more.`,
+        `${n} ${n === 1 ? 'locomotive sits' : 'locomotives sit'} idle in the depot. Dispatch ${n === 1 ? 'it' : 'them'} to earn more.`,
       lowWheat: (store: string) =>
         `Food is running low at ${store}. Bring wheat from a farm and build a Windmill, or buy food on the Market (K).`,
       famine:
@@ -1450,7 +1491,8 @@ const EN = {
         `${n} needs powered rails: build a Power Plant and Power Line poles along its route.`,
       chunk: (v: string) =>
         `You can afford a new chunk (${v}). Press M and click an Uncharted chunk to expand.`,
-      offers: (n: number) => `${n} contract offer(s) are waiting in Contracts (C).`,
+      offers: (n: number) =>
+        `${n} contract ${n === 1 ? 'offer is' : 'offers are'} waiting in Contracts (C).`,
       failed: (n: string) =>
         `Contract "${n}" failed. Accept only contracts your trains already pass through, and watch the deadline.`,
       capFull: (r: string, store: string) =>
@@ -1464,6 +1506,8 @@ const EN = {
   },
   outliner: {
     tab: { trains: 'Trains', stations: 'Stations', contracts: 'Contracts', works: 'Works' },
+    jobNote: (delivered: number, amount: number, left: string) =>
+      `Contract: ${delivered} / ${amount} delivered, ${left} left`,
     scopeView: 'In view',
     scopeAll: 'All',
     inView: (n: number) => `${n} in view`,
@@ -1542,6 +1586,12 @@ const EN = {
     week: 'A week, by the last loop',
     income: 'Income',
     afterFirstLoop: 'after the first loop',
+    /** what a trip delivered and earned: a freight train earns no fare, so this is its answer */
+    lastTrip: 'Last trip',
+    thisTrip: 'This trip so far',
+    tripDelivered: 'Delivered',
+    tripWorth: 'Goods worth',
+    tripPaid: 'Paid to you',
     stops: 'Stops',
     repeats: 'repeats',
     engine: 'Engine',
@@ -1695,7 +1745,7 @@ const EN = {
     >,
     trainCount: (n: number) => `${n} train${n === 1 ? '' : 's'}`,
     gateOpen: 'Gate free',
-    gateShut: 'Cannot roll out',
+    gateShut: 'Gate busy',
     /** a train that has just rolled out still stands on the gate */
     gateBusyNow: 'Gate in use',
     /** under the route choice of a first train */
@@ -1748,6 +1798,8 @@ const EN = {
     pickLoco: 'Pick a locomotive',
     maxWagons: (n: number) => `This locomotive pulls at most ${n} wagons`,
     stops: 'Stops',
+    /** the route's stop count, with the plural a count needs */
+    stopCount: (n: number) => `${n} ${n === 1 ? 'stop' : 'stops'}`,
     noStops: 'No stops. Add stations below.',
     addStop: 'Add stop',
     noStations: 'Build stations first.',
@@ -2089,6 +2141,8 @@ const EN = {
     freeOnly: 'Unassigned only',
     count: (n: number) => `${n} items`,
     countOf: (n: number, all: number) => `${n} of ${all} items`,
+    /** the mark on a card that stands for `n` identical copies */
+    stack: (n: number) => `x${n}`,
     empty: 'Nothing matches.',
     copies: (n: number) => `${n} ${n === 1 ? 'copy' : 'copies'}`,
     lv: (l: number) => `Lv ${l}`,
@@ -2642,7 +2696,8 @@ const EN = {
     closeHint: (key: string | null) =>
       key && key !== 'Esc' ? `Close · Esc or ${key}` : 'Close · Esc',
     hotkey: (key: string) => `Hotkey: ${key}`,
-    pausedHint: 'The clock stands still while a menu is open.',
+    pausedHint:
+      'The clock stands still while a screen or menu is open, and goes on when you close it.',
     clear: 'Clear',
   },
   editor: {
@@ -2836,7 +2891,7 @@ const EN = {
       maintenance: 'Maintenance',
     } as Record<string, string>,
     modeHint: {
-      schedule: 'Static: follows the stop list below exactly.',
+      schedule: 'Follows the stop list below exactly.',
       transport: 'Dynamic: passengers between Stations.',
       contract: 'Dynamic: carries accepted contracts from origin to destination.',
       freight:
@@ -2852,7 +2907,8 @@ const EN = {
     refuelled: 'Refuelled',
     gathered: 'Gathered',
     delivered: 'Delivered',
-    income: 'Income',
+    worth: 'Goods worth',
+    income: 'Income (fares, contract payouts)',
     emergency: 'Emergency refuel (2x cost)',
     emergencyHint:
       "Fills the tanks at double cost from the store in reach of the train: its town's, or the " +

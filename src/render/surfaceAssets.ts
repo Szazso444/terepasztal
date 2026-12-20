@@ -222,6 +222,29 @@ export class SurfaceAssets {
     return result;
   }
   /**
+   * Picture `key` with its lower part see-through: the top 40 % is kept, and from there the alpha
+   * eases down to `level` (0..1) by 60 % of the height and stays there. A tree between the eye and
+   * a train shows the train through its trunk and lower leaves, not through its crown.
+   */
+  faded(key: string, f: FrameInfo, level: number) {
+    const id = `${key}|fade${level}`;
+    let result = this.pictures.get(id);
+    if (!result) {
+      const { canvas, ctx, pixels } = read(f),
+        { width: w, height: h, data } = pixels;
+      for (let y = 0; y < h; y++) {
+        const t = Math.max(0, Math.min(1, (y / h - 0.4) / 0.2)),
+          k = 1 - (1 - level) * t * t * (3 - 2 * t);
+        for (let x = 0; x < w; x++)
+          data[(y * w + x) * 4 + 3] = Math.round(data[(y * w + x) * 4 + 3] * k);
+      }
+      ctx.putImageData(pixels, 0, 0);
+      result = texture(canvas, f);
+      this.pictures.set(id, result);
+    }
+    return result;
+  }
+  /**
    * The crane's load cut out of building `key`'s picture: the picture without it, and the load as
    * a texture of its own, anchored at the pivot it hangs from. Nothing stands behind the load, so
    * the two laid over each other are the picture.

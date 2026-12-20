@@ -7,6 +7,7 @@ import {
   RING_R,
   RING_SIZE,
   TooltipStack,
+  clearOfBar,
   holdProgress,
   placeTip,
   ringDashOffset,
@@ -207,6 +208,22 @@ function circle(cls: string): SVGCircleElement {
   return c;
 }
 
+/**
+ * Where a panel term's tooltip goes: beside the term, except for the bars. A term in the top bar
+ * opens below the resource bar and one in the build toolbar above it, so neither lies over the next
+ * control along the bar.
+ */
+function barAnchor(t: Element, box: DOMRect): Point {
+  const base = termAnchor(box);
+  if (t.closest('#topbar')) {
+    const res = document.getElementById('resbar')?.getBoundingClientRect();
+    return clearOfBar(base, 'below', Math.max(box.bottom, res?.bottom ?? 0));
+  }
+  const tb = t.closest('#toolbar');
+  if (tb) return clearOfBar(base, 'above', tb.getBoundingClientRect().top);
+  return base;
+}
+
 /** Draws the stack's tooltips in one layer and reports the pointer to the stack. */
 /** The label an event's target is part of, null for none. */
 const labelAt = (t: EventTarget | null) => (t instanceof Element ? t.closest('.tt-label') : null);
@@ -251,7 +268,7 @@ class TooltipLayer implements TipView<TipContent> {
     this.stack?.termEnter(
       -1,
       t,
-      () => termAnchor(t.isConnected ? t.getBoundingClientRect() : was),
+      () => barAnchor(t, t.isConnected ? t.getBoundingClientRect() : was),
       build,
     );
   }
@@ -273,6 +290,8 @@ class TooltipLayer implements TipView<TipContent> {
     ring.setAttribute('viewBox', `0 0 ${RING_SIZE} ${RING_SIZE}`);
     ring.setAttribute('aria-hidden', 'true');
     ring.append(track, arc);
+    // the ring counts down to the lock, which only a tooltip with terms in it is for
+    ring.classList.toggle('tt-ring-off', !body.querySelector('.tt-term'));
     const box = el('div', { class: 'tt panel', role: 'tooltip' }, body, ring);
     const d: Drawn = {
       box,
@@ -310,6 +329,9 @@ class TooltipLayer implements TipView<TipContent> {
     const d = this.drawn[level];
     if (!d) return true;
     d.body.replaceChildren(...content);
+    d.box
+      .querySelector('.tt-ring')
+      ?.classList.toggle('tt-ring-off', !d.body.querySelector('.tt-term'));
     this.slotTerms(d, level);
     this.place(d);
     // the term the pointer is on is still there: its slot holds the new element

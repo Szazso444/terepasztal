@@ -274,6 +274,18 @@ self.onmessage = async (event: MessageEvent) => {
           }
           for (let c = 0; c < 3; c++) color[c] += part[c] * weight;
         }
+        // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
+        // not one carpet (render only: the terrain and biome planes are untouched)
+        if (!solid && waterWeight < 1) {
+          // value noise stays near the middle, so it is stretched to use the whole range
+          const n =
+              surfaceNoise(tx / 12, ty / 12, 711) * 0.65 + surfaceNoise(tx / 5, ty / 5, 713) * 0.35,
+            k = Math.max(-1, Math.min(1, (n - 0.5) * 12)) * (1 - waterWeight),
+            lift = 1 + 0.08 * k;
+          color[0] *= lift + 0.05 * k;
+          color[1] *= lift;
+          color[2] *= lift - 0.07 * k;
+        }
         // A building's yard and its door paths are worn into its ground (buildingYard.ts), under
         // the paving; they keep out of the water and off a steep bank, as a yard is level ground.
         if (!solid && yards.near(tileIndex)) {
@@ -716,6 +728,19 @@ function previewLooks(
         (reliefHeight(map, relief, x - d, y) - z - d * style.step * 0.9) / style.step / 0.9,
       );
     factor *= 1 - 0.14 * (cast / CAST_REACHES.length);
+    // a darker stripe along the foot of a cliff: the ground a higher tile stands right beside
+    if (cast > 0) {
+      const near = 0.3,
+        wall = Math.max(
+          reliefHeight(map, relief, x - near, y),
+          reliefHeight(map, relief, x, y - near),
+          reliefHeight(map, relief, x - near, y - near),
+        );
+      factor *= 1 - 0.26 * unit((wall - z) / style.step / 0.6);
+    }
   }
+  // the rock's colour drifts over many tiles, up to a tenth, more where it is steep
+  if (steep > 0.15)
+    factor *= 1 + 0.4 * (surfaceNoise(wx * 0.07, wy * 0.07, 705) - 0.5) * Math.min(1, steep);
   return factor;
 }
