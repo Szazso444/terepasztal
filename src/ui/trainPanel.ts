@@ -161,7 +161,11 @@ export class TrainPanel {
         (id) => this.h.builder.stationById(id)?.name ?? null,
         this.h.stuckFor(t.id),
       ),
-      note: trainNoteOf(t, (id) => this.h.builder.stationById(id)),
+      note: trainNoteOf(
+        t,
+        (id) => this.h.builder.stationById(id),
+        (id) => this.h.fleet.byId(id),
+      ),
     };
   }
   /** What the Stops or the Consist tab was drawn from. */

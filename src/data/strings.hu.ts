@@ -2558,6 +2558,8 @@ export const HU: Strings = {
     noWagonFor: (cargo: string) => `Nincs kocsi ehhez: ${cargo}`,
     loadingFill: (have: number, cap: number, cargo: string) => `Rakodás: ${have}/${cap} ${cargo}`,
     leavesIn: (time: string) => `kb. ${time} múlva indul`,
+    waitingBehind: (name: string) => `${name} mögött vár`,
+    waitingBehindLoading: (name: string) => `${name} mögött vár, mert az éppen rakodik`,
     title: 'Vonat',
     consist: 'Szerelvény és tartályok',
     tripStats: 'Kör statisztikái',

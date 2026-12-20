@@ -220,8 +220,11 @@ export class Outliner {
         if (!t) return null;
         // a loading note is more to the point than the contract's; otherwise the job's progress shows
         return (
-          trainNoteOf(t, (sid) => h.builder.stationById(sid)) ??
-          this.jobNote(t.job?.contractId ?? null)
+          trainNoteOf(
+            t,
+            (sid) => h.builder.stationById(sid),
+            (tid) => h.fleet.byId(tid),
+          ) ?? this.jobNote(t.job?.contractId ?? null)
         );
       },
       selected: h.selectedTrain()?.id ?? null,

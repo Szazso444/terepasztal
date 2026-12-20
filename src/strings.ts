@@ -2929,6 +2929,9 @@ const EN = {
     noWagonFor: (cargo: string) => `No wagon for ${cargo}`,
     loadingFill: (have: number, cap: number, cargo: string) => `Loading ${have}/${cap} ${cargo}`,
     leavesIn: (time: string) => `leaves in about ${time}`,
+    /** a train held up by one ahead of it: whom it waits for, and why that one stands */
+    waitingBehind: (name: string) => `Waiting behind ${name}`,
+    waitingBehindLoading: (name: string) => `Waiting behind ${name}, which is loading`,
     consist: 'Consist and tanks',
     tripStats: 'Loop statistics',
     gone: 'This train is no longer in service.',
