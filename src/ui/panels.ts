@@ -1410,6 +1410,8 @@ export function createPlayUi(
       placeToasts();
       // and the panels at the top left end over the dock, whatever it shows (style.css)
       d.uiRoot.style.setProperty('--dock-height', `${toolbar.root.offsetHeight}px`);
+      // the tool card steps aside of a panel: the panel only keeps clear of the bar itself
+      d.uiRoot.style.setProperty('--bar-height', `${toolbar.barRoot.offsetHeight}px`);
     });
     dockWatch.observe(toolbar.root);
     dockWatch.observe(toolbar.barRoot);

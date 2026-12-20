@@ -1356,8 +1356,8 @@ body:has(#build-info:not([style*='none'])) #hint {
   left: 8px;
   top: 62px;
   width: 300px;
-  /* clear of the camera keys' hint and of the build dock, whichever stands higher */
-  max-height: min(calc(100% - 170px), calc(100% - 78px - var(--dock-height, 0px)));
+  /* clear of the camera keys' hint and of the build bar; the tool card stands beside the panel, not under it */
+  max-height: min(calc(100% - 170px), calc(100% - 78px - var(--bar-height, 0px)));
   display: flex;
   flex-direction: column;
 }
@@ -2250,7 +2250,7 @@ select.text {
   position: absolute;
   left: 8px;
   top: 62px;
-  bottom: calc(var(--dock-height, 0px) + 16px);
+  bottom: calc(var(--bar-height, 0px) + 16px);
   width: 400px;
   max-height: 640px;
   display: flex;
@@ -3300,7 +3300,7 @@ table.market td {
   left: 8px;
   top: 62px;
   width: 260px;
-  max-height: min(calc(100% - 170px), calc(100% - 78px - var(--dock-height, 0px)));
+  max-height: min(calc(100% - 170px), calc(100% - 78px - var(--bar-height, 0px)));
   display: flex;
   flex-direction: column;
   z-index: 5;

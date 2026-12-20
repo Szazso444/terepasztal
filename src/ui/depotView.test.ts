@@ -876,13 +876,14 @@ describe('a depot gate is told by its side, not its tile', async () => {
     const none = view.gateAnswerOf(
       [
         { cls: null, ok: false, reason: STR.compat.gateNoTrack(78, 79) },
-        { cls: null, ok: false, reason: STR.compat.gateNoTrack(81, 79) },
+        { cls: 'narrow', ok: false, reason: STR.compat.gateStub(81, 79) },
       ],
       view.gateSpots(depot, [
         { x: 78, y: 79 },
         { x: 81, y: 79 },
       ]),
     );
+    // the starting depot: a stub of track at its gates, no more
     expect(none.noTrack).toBe(true);
     const shown = view.gateShown({ at: 0, lifetime: 1, ...none });
     expect(shown.text).toBe(STR.depot.gateNoTrack);

@@ -462,6 +462,23 @@ export function gateWords(reason: string, gates: readonly GateSpot[] | undefined
 }
 
 /**
+ * Whether every refusal is that there is no track to leave on: none at the gate, or a stub that
+ * ends right after it. The starting depot stands so, with its short stub, until the player lays track.
+ */
+function noUsableTrack(reasons: readonly string[]): boolean {
+  const is = (p: string, make: (x: number, y: number) => string) => {
+    const [pre, post] = make(1234567, 7654321).split('1234567,7654321');
+    return p.startsWith(pre) && p.endsWith(post);
+  };
+  return (
+    reasons.length > 0 &&
+    reasons.every((r) =>
+      r.split(' · ').every((p) => is(p, STR.compat.gateNoTrack) || is(p, STR.compat.gateStub)),
+    )
+  );
+}
+
+/**
  * What the depot bar knows of a depot's gates, from the gate report of a stand-in engine: the
  * gates alone, with no route asked, so a depot with no station yet is not "busy".
  */
@@ -477,7 +494,7 @@ export function gateAnswerOf(
           .map((g) => g.reason ?? '')
           .filter(Boolean)
           .join(' · ') || null,
-    noTrack: !free && report.every((g) => g.cls === null),
+    noTrack: !free && noUsableTrack(report.map((g) => g.reason ?? '').filter(Boolean)),
     gates,
   };
 }
