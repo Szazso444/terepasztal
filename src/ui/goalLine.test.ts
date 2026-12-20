@@ -308,6 +308,12 @@ describe('the first purchase after the first contract', () => {
     expect(view(all, over).text).toBe('Buy land');
     expect(view(all, { ...over, grow: null }).text).toBe('Some tip');
   });
+  it('gives way to an offer that waits: the offer outranks the grow hint', () => {
+    const over = { grow: 'Buy land', tip: 'Some tip', nextAge: { name: 'Steam Age', percent: 40 } };
+    const waiting = view({ ...all, offers: 1 }, over);
+    expect(waiting.text).toBe(STR.goal.contractOffer('C', 'Contracts'));
+    expect(view({ ...all, offers: 0 }, over).text).toBe('Buy land');
+  });
   it('does not replace a step that is still to do', () => {
     const early = { ...all, contractTaken: false, offers: 1 };
     expect(view(early, { grow: 'Buy land', tip: null, nextAge: null }).current).toBe('contract');
