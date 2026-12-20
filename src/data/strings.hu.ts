@@ -900,6 +900,7 @@ export const HU: Strings = {
     overweight: (n: string) => `${n}: túl nehéz a mozdonyoknak`,
     noRoute: (n: string) => `${n}: nincs útvonal a következő megállóhoz`,
     noRouteTo: (n: string, stop: string) => `${n}: nincs útvonal ide: ${stop}`,
+    showTrain: 'Megmutat',
     stuck: (n: string, sec: number) => `${n}: ${sec} mp óta nem mozdult`,
     ecoMode: (n: string) => `${n}: fogytán az üzemanyag, takarékosan halad`,
     held: (n: string) => `${n}: a forgalom feltartja`,

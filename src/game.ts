@@ -209,6 +209,7 @@ import { PowerLines } from './render/powerLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
+import { RouteBreaks } from './sim/routeBreak';
 import { EventSystem, ageScale, freeChoice, type EventEnv, type EventWorld } from './sim/events';
 import { DEFAULT_CONTENT } from './data/content';
 import {
@@ -365,6 +366,8 @@ export class Game implements UiHost {
   people!: PeopleSim;
   peopleRenderer!: PeopleRenderer;
   private noticeTimer = 0;
+  /** which trains have been told of a lost route, once per break (`tellRouteBreaks`) */
+  private routeBreaks = new RouteBreaks();
   private noticeMarkers = new Set<string>();
   private lastFailedContract = '';
   private hoverTrain: Train | null = null;
@@ -2907,6 +2910,37 @@ export class Game implements UiHost {
   private pinnedNotices() {
     return this.notices.list.filter((n) => alertOn(this.settings.alerts, n.type, 'pin'));
   }
+  /**
+   * A train that has just lost its route: one toast naming it and the stop it cannot reach, with a
+   * button that shows the train. Once per break. Unless the player turned the toast channel of the
+   * "no route" row on: the alert desk says it then, and this would be the second voice.
+   */
+  private tellRouteBreaks() {
+    if (this.mode !== 'play') return;
+    const fresh = this.routeBreaks.update(this.fleet.trains, this.clock.time);
+    if (alertOn(this.settings.alerts, 'noroute', 'toast')) return;
+    for (const id of fresh) {
+      const t = this.fleet.byId(id);
+      if (!t) continue;
+      const stopId =
+        t.maintaining || !t.route.length
+          ? undefined
+          : (t.detour ?? t.route[t.routeIndex % t.route.length]);
+      const stop = stopId === undefined ? undefined : this.builder.stationById(stopId);
+      this.toasts.push(
+        stop ? STR.notice.noRouteTo(t.name, stop.name) : STR.notice.noRoute(t.name),
+        'warn',
+        [],
+        {
+          label: STR.notice.showTrain,
+          run: () => {
+            const p = this.fleet.byId(id)?.poses[0];
+            if (p) this.lookAtTile({ x: p.x, y: p.y });
+          },
+        },
+      );
+    }
+  }
   /** A train reached a station: routine, so a notice only if the player turned its row on. */
   private noteArrival(t: Train, s: Station) {
     if (!Object.values(this.settings.alerts.channels.arrived).some(Boolean)) return;
@@ -3773,6 +3807,7 @@ export class Game implements UiHost {
         money: this.economy.money,
       });
       this.alerts.update(this.notices.list);
+      this.tellRouteBreaks();
       this.situationWindow.updateChips();
       this.eventDesk.pump();
       const tips = this.computeTips();

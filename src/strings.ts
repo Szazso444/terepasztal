@@ -1158,6 +1158,8 @@ const EN = {
     overweight: (n: string) => `${n}: too heavy for its engines`,
     noRoute: (n: string) => `${n}: no route to its next stop`,
     noRouteTo: (n: string, stop: string) => `${n}: no route to ${stop}`,
+    /** the button of the toast that says a train lost its route: it leads to the train */
+    showTrain: 'Show',
     stuck: (n: string, sec: number) => `${n}: has not moved for ${sec} s`,
     ecoMode: (n: string) => `${n}: low on fuel, crawling to save it`,
     held: (n: string) => `${n}: held by traffic`,
