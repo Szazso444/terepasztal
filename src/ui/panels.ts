@@ -1,4 +1,4 @@
-import { debugAccess } from '../debugAccess';
+import { debugAccess } from '../engine/debugAccess';
 import { el, fmtMoney } from './dom';
 import { language, STR, type Language } from '../strings';
 import { carryFields, SCREEN_FIELDS } from './uiCarry';

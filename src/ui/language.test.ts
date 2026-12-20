@@ -2,14 +2,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
-import { HU } from './data/strings.hu';
-import { ENGLISH, STR, language, retranslate, setLanguage } from './strings';
-import { content, dataName } from './data/content';
-import { BIOME_DEFS } from './sim/biomes';
-import { RULE_META } from './sim/rules';
-import { fmtInt, fmtMoney } from './ui/numberFormat';
-import { screenKey } from './ui/keymap';
-import { noteText } from './ui/noteText';
+import { HU } from '../data/strings.hu';
+import { ENGLISH, STR, language, retranslate, setLanguage } from '../strings';
+import { content, dataName } from '../data/content';
+import { BIOME_DEFS } from '../sim/biomes';
+import { RULE_META } from '../sim/rules';
+import { fmtInt, fmtMoney } from './numberFormat';
+import { screenKey } from './keymap';
+import { noteText } from './noteText';
 
 /**
  * The language changes while the page stays: nothing may keep a text it read from the table at
@@ -18,7 +18,7 @@ import { noteText } from './ui/noteText';
  * formats follow, and back again.
  */
 
-const SRC = join(__dirname);
+const SRC = join(__dirname, '..');
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {

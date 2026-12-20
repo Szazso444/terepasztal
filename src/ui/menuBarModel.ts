@@ -6,7 +6,7 @@ import type { Gauge } from '../data/content';
 import type { Fleet } from '../sim/fleet';
 import type { Station } from '../sim/stations';
 import type { StoreRegistry } from '../sim/stores';
-import { debugAccess } from '../debugAccess';
+import { debugAccess } from '../engine/debugAccess';
 import { STR } from '../strings';
 import { trainsHomeAt } from './depotView';
 import type { IconName } from './kit';

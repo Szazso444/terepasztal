@@ -1,4 +1,4 @@
-"""install_vehicle.py <game worktree> <id> [<id> ...]   (GAME_FACINGS=192)
+"""install_vehicle.py <game worktree> <id> [<id> ...]   (GAME_FACINGS=192, MODELS3D=<the models3d folder>)
 Installs a normalised model (models3d/<id>: parts.json + game_raw/) into the game's .webp rolling atlas WITHOUT touching
 public/assets/rolling.webp (the big resident sheet): every frame is packed once, from the lossless game_raw PNGs, into
   - the vehicle's own pages  rolling-<kind>_<id>-<k>.webp/.json
@@ -8,7 +8,8 @@ public/assets/rolling.webp (the big resident sheet): every frame is packed once,
 rolling.json gets the vehicle's index entry (and "shared": ["rolling-shared-2"]); locoFit.json / gear.json get the
 vehicle's row spliced in as text (existing rows and the file's line endings are left exactly as they are)."""
 import sys, os, json, shutil, time, pickle, re
-H = 'G:/DEV/Terepasztal/models3d'
+H = os.environ.get('MODELS3D', '').replace('\\', '/').rstrip('/')
+if not H: raise SystemExit('set MODELS3D to the models3d folder: the one that holds <id>/parts.json, <id>/game_raw and tools/install.py')
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(1, H + '/tools')
 import numpy as np

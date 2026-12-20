@@ -26,7 +26,7 @@ import type { GameMode } from './sim/gameMode';
 import { armDevReload, takeDevSession, reportDevTraffic } from './engine/devsession';
 import { groundPassPending, startupToasts } from './engine/saveMessages';
 import { audio } from './engine/audio';
-import { debugAccess } from './debugAccess';
+import { debugAccess } from './engine/debugAccess';
 import { language, STR } from './strings';
 import {
   BOOT_STAGES,

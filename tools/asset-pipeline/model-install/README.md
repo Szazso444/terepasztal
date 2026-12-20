@@ -7,4 +7,5 @@ sheet `rolling.webp`, which re-encodes (lossily) every other vehicle's preview f
 small resident page `rolling-shared-2` (rebuilt from lossless stores in `models3d/_resident/*.pkl`), `rolling.json` gets the
 index entry and `locoFit.json` / `gear.json` get the row spliced in as text.
 `atlas_proof.py <game> <git ref>` decodes every frame of every page at the ref and in the working tree and counts differences.
-Paths are the owner's machine (`G:/DEV/Terepasztal/models3d`); the scripts are copies of what was run.
+The models folder (`models3d`, holding `<id>/parts.json`, `<id>/game_raw` and `tools/install.py`) is named by the
+`MODELS3D` environment variable; the scripts are copies of what was run.
