@@ -21,8 +21,7 @@ const NO_PATH: readonly never[] = [];
 
 type Ahead = { x: number; y: number; in: number; out: number; arc: number }[];
 
-export type EpisodeKind =
-  'stuck' | 'unstuck' | 'deadlock' | 'overlap' | 'yield' | 'headOn' | 'recovery';
+export type EpisodeKind = 'stuck' | 'unstuck' | 'deadlock' | 'overlap' | 'yield' | 'recovery';
 export interface TrafficEpisode {
   /** game time */
   t: number;
@@ -246,9 +245,12 @@ export class Traffic {
     a.id - b.id;
   readonly stats = new Map<number, TrainTraffic>();
   readonly episodes: TrafficEpisode[] = [];
+  /**
+   * `waits` counts ticks a train was held on a contested section, not episodes. `headOn` is never
+   * raised; it stays only because the tick digests of the soak and garbage tests hash every counter.
+   */
   readonly counters = { stuck: 0, deadlocks: 0, overlaps: 0, yields: 0, headOn: 0, waits: 0 };
   private overlapSeen = new Map<string, number>();
-  onEpisode: ((e: TrafficEpisode) => void) | null = null;
   /** set by the fleet: junction statistics for `report()` */
   junctionReport: (() => JunctionStats[]) | null = null;
 
@@ -350,11 +352,6 @@ export class Traffic {
   }
   sectionOf(x: number, y: number) {
     return this.sections.get(this.key(x, y)) ?? -(this.key(x, y) + 1);
-  }
-  /** length of the plain section a tile belongs to (1 for node tiles) */
-  sectionLength(x: number, y: number) {
-    const id = this.sectionOf(x, y);
-    return id > 0 ? (this.sectionTiles.get(id)?.length ?? 1) : 1;
   }
 
   // ------------------------------------------------------------------ claims
@@ -724,7 +721,6 @@ export class Traffic {
     this.episodes.push(e);
     if (this.episodes.length > 400) this.episodes.splice(0, this.episodes.length - 400);
     if (this.verbose) console.log(`[traffic ${e.t.toFixed(0)}s] ${e.kind}: ${e.text}`);
-    this.onEpisode?.(e);
   }
   private overlap(a: Train, b: Train, k: number, now: number) {
     const id = a.id < b.id ? `${a.id}:${b.id}` : `${b.id}:${a.id}`;
