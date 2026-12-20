@@ -3758,7 +3758,7 @@ export class Game implements UiHost {
     this.noticeTimer += dt;
     if (this.noticeTimer > 0.5) {
       this.noticeTimer = 0;
-      const stuck = this.traffic.stuckTrains(this.clock.time);
+      const stuck = this.traffic.stuckTrains(this.clock.time, this.fleet.trains);
       this.stuckNow = new Map(stuck.map((s) => [s.id, s.since]));
       this.notices.refresh({
         trains: this.fleet.trains,

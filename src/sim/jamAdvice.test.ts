@@ -146,6 +146,49 @@ describe('a second train on a single line', () => {
   }, 300_000);
 });
 
+describe('a train held behind another', () => {
+  it('is not stuck while the train in front loads or runs, and is once the two block each other', () => {
+    const s = jamScene();
+    const { w } = s;
+    // a slow farm, so the first train loads for a long time with the second waiting behind it
+    rules.productionMul = 3;
+    let accepted = false;
+    let second = false;
+    let calmHours = 0;
+    const stuckWhileWorking: string[] = [];
+    let stuckInJam = 0;
+    for (let hour = 0; hour < 24 * 10; hour++) {
+      s.run(daySeconds() / 24);
+      if (!accepted) accepted = s.acceptOffer();
+      if (accepted && !second)
+        try {
+          s.addTrain('T2');
+          second = true;
+        } catch {
+          /* the gate is busy */
+        }
+      const stuck = w.fleet.traffic.stuckTrains(w.clock.time, w.fleet.trains).map((x) => x.id);
+      const jammed = w.fleet.jamGroups().flatMap((g) => g.ids);
+      for (const t of w.fleet.trains) {
+        const ahead = w.fleet.trains.find((o) => o.id === (t.blockedBy ?? t.claimBlocker));
+        const calm = t.blocked && ahead?.state === 'loading' && !ahead.blocked;
+        if (calm) {
+          calmHours++;
+          if (stuck.includes(t.id))
+            stuckWhileWorking.push(`hour ${hour}: ${t.name} behind ${ahead.name}`);
+        }
+        if (jammed.includes(t.id) && stuck.includes(t.id)) stuckInJam++;
+      }
+    }
+    // the train really waited behind a loading one for long, and was never called stuck for it
+    expect(calmHours).toBeGreaterThan(12);
+    expect(stuckWhileWorking).toEqual([]);
+    // the jam itself still counts as stuck
+    expect(w.fleet.traffic.counters.deadlocks).toBeGreaterThan(0);
+    expect(stuckInJam).toBeGreaterThan(0);
+  }, 300_000);
+});
+
 describe('the notice for a contract no train can take', () => {
   it('names the jam only when a jammed train could have taken the contract', () => {
     const r = play(undefined, 10, true);

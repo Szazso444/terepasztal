@@ -838,12 +838,41 @@ export class Traffic {
       for (const id of [...this.stats.keys()]) if (!live.has(id)) this.stats.delete(id);
     }
   }
-  /** Trains currently in a stuck episode with how long. */
-  stuckTrains(now: number): { id: number; since: number }[] {
+  /**
+   * Trains currently in a stuck episode with how long. With the fleet's `trains` given, a train
+   * held behind one that is loading or running is left out: it waits for something that ends. The
+   * episode is still counted and logged (`observe`); only what the player is told is calmer.
+   */
+  stuckTrains(now: number, trains?: Train[]): { id: number; since: number }[] {
     const out: { id: number; since: number }[] = [];
-    for (const [id, s] of this.stats)
-      if (s.stuckSince !== null) out.push({ id, since: now - s.stuckSince });
+    for (const [id, s] of this.stats) {
+      if (s.stuckSince === null) continue;
+      const t = trains?.find((x) => x.id === id);
+      if (t && trains && this.waitsForProgress(t, trains, now)) continue;
+      out.push({ id, since: now - s.stuckSince });
+    }
     return out;
+  }
+  /**
+   * Whether a train held behind another waits for something that will end: the train in its way is
+   * loading, or is on the move itself (or is held behind one that is). A ring of trains waiting for
+   * each other, a chain that ends in a train that cannot move, or no train named, is not.
+   */
+  private waitsForProgress(t: Train, trains: Train[], now: number): boolean {
+    const seen = new Set<number>([t.id]);
+    let cur = t;
+    for (;;) {
+      const id = cur.blockedBy ?? cur.claimBlocker;
+      if (id === null || id === undefined) return false;
+      const o = trains.find((x) => x.id === id);
+      if (!o || seen.has(o.id)) return false;
+      if (o.state === 'loading' && !o.blocked) return true;
+      const s = this.stats.get(o.id);
+      const running = o.state === 'moving' && !o.blocked && o.claimBlocker === null;
+      if (running && s && now - s.lastMoveAt < STUCK_AFTER) return true;
+      seen.add(o.id);
+      cur = o;
+    }
   }
   /** Summary for the debug panel and `game.traffic.report()`. */
   recoverySummary(trains: Train[]) {
