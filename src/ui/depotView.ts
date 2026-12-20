@@ -411,6 +411,92 @@ export interface GateAnswer {
   lifetime: number;
   /** why not; null when one could */
   reason: string | null;
+  /** no gate of the depot has track beside it yet: the refusal is "lay some", not "a train stands there" */
+  noTrack?: boolean;
+  /** where each gate stands, to say it in words in place of its tile coordinates */
+  gates?: readonly GateSpot[];
+}
+
+/** Which side of a depot a gate is on, as the player sees the map. */
+export type GateSide = 'upperLeft' | 'upperRight' | 'lowerLeft' | 'lowerRight';
+
+/** A gate by its tile, with the side it is on. */
+export interface GateSpot {
+  x: number;
+  y: number;
+  side: GateSide;
+}
+
+/**
+ * The side of a depot a gate lies on. The map is drawn 2:1 isometric, so the tile axes run
+ * diagonally on screen: the gate on the -x side is at the upper left, +x lower right, -y upper
+ * right, +y lower left.
+ */
+export function gateSide(
+  depot: { x: number; y: number; w: number; h: number },
+  gate: { x: number; y: number },
+): GateSide {
+  const dx = gate.x - (depot.x + (depot.w - 1) / 2);
+  const dy = gate.y - (depot.y + (depot.h - 1) / 2);
+  if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? 'upperLeft' : 'lowerRight';
+  return dy < 0 ? 'upperRight' : 'lowerLeft';
+}
+
+/** The side as a word: "upper-left". */
+export const sideWord = (side: GateSide): string => STR.depot.side[side] ?? side;
+
+/** The gates of a depot with their sides. */
+export function gateSpots(
+  depot: { x: number; y: number; w: number; h: number },
+  gates: readonly { x: number; y: number }[],
+): GateSpot[] {
+  return gates.map((g) => ({ x: g.x, y: g.y, side: gateSide(depot, g) }));
+}
+
+/** A refusal with each gate named by its side ("Upper-left gate: no track") instead of its tile. */
+export function gateWords(reason: string, gates: readonly GateSpot[] | undefined): string {
+  let out = reason;
+  for (const g of gates ?? [])
+    out = out.split(STR.compat.gateLabel(g.x, g.y)).join(STR.compat.gateNamed(sideWord(g.side)));
+  return out;
+}
+
+/**
+ * Whether every refusal is that there is no track to leave on: none at the gate, or a stub that
+ * ends right after it. The starting depot stands so, with its short stub, until the player lays track.
+ */
+function noUsableTrack(reasons: readonly string[]): boolean {
+  const is = (p: string, make: (x: number, y: number) => string) => {
+    const [pre, post] = make(1234567, 7654321).split('1234567,7654321');
+    return p.startsWith(pre) && p.endsWith(post);
+  };
+  return (
+    reasons.length > 0 &&
+    reasons.every((r) =>
+      r.split(' · ').every((p) => is(p, STR.compat.gateNoTrack) || is(p, STR.compat.gateStub)),
+    )
+  );
+}
+
+/**
+ * What the depot bar knows of a depot's gates, from the gate report of a stand-in engine: the
+ * gates alone, with no route asked, so a depot with no station yet is not "busy".
+ */
+export function gateAnswerOf(
+  report: readonly { cls: unknown; ok: boolean; reason: string | null }[],
+  gates: readonly GateSpot[],
+): Pick<GateAnswer, 'reason' | 'noTrack' | 'gates'> {
+  const free = report.some((g) => g.ok);
+  return {
+    reason: free
+      ? null
+      : report
+          .map((g) => g.reason ?? '')
+          .filter(Boolean)
+          .join(' · ') || null,
+    noTrack: !free && noUsableTrack(report.map((g) => g.reason ?? '').filter(Boolean)),
+    gates,
+  };
 }
 
 /**
@@ -436,10 +522,14 @@ export function gateShown(a: GateAnswer | undefined): {
   why: string;
 } {
   if (!a) return { text: '', tone: '', why: '' };
-  if (onlyBusyGates(a.reason)) return { text: STR.depot.gateBusyNow, tone: '', why: a.reason! };
+  const said = (r: string) => gateWords(r, a.gates);
+  // no track beside any gate: nothing stands on it, the depot is simply not laid out yet
+  if (a.noTrack && a.reason) return { text: STR.depot.gateNoTrack, tone: '', why: said(a.reason) };
+  if (onlyBusyGates(a.reason))
+    return { text: STR.depot.gateBusyNow, tone: '', why: said(a.reason!) };
   return a.reason === null
     ? { text: STR.depot.gateOpen, tone: 'ok', why: STR.depot.gateOpen }
-    : { text: STR.depot.gateShut, tone: 'bad', why: a.reason };
+    : { text: STR.depot.gateShut, tone: 'bad', why: said(a.reason) };
 }
 
 /**
@@ -720,4 +810,17 @@ export function firstLineStops(
   return stops.map((s) =>
     s.waitFull && !(s.maxDwell && s.maxDwell > 0) ? { ...s, maxDwell: dwell } : { ...s },
   );
+}
+
+/**
+ * The roll-out block says one thing about why Dispatch is out of reach: the first unmet condition
+ * (`Fleet.dispatchCheck` asks them in order: an engine, the consist, the depot, the route, the
+ * gates), as `why`, beside the button. The gate line only says where a train would leave from, and
+ * stays empty when it would not, so the two never give two different reasons.
+ */
+export function dockView(c: { reason: string | null; dock: { text: string; ok: boolean } }): {
+  gate: string;
+  why: string | null;
+} {
+  return { gate: c.dock.ok ? c.dock.text : '', why: c.reason };
 }

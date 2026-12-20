@@ -70,6 +70,49 @@ export function ageProgress(s: AgeStatus): number {
   return sum / rows.length;
 }
 
+/**
+ * What the next age asks for first. Every entry of its goals must be met; of the entries still
+ * open, the one nearest done (an `anyOf` group counts by its best alternative) is the one to work
+ * on, and it comes with the alternative that is nearest. Driven by the goal kinds in the data, so no
+ * age and no kind is named here. Null when no age is left, or when every goal is met (the age is
+ * ready and waits for the player).
+ */
+export function nextNeed(ages: AgeStatus[]): { age: AgeStatus; goal: GoalStatus } | null {
+  const age = ages.find((a) => !a.hidden && !a.unlocked);
+  if (!age) return null;
+  let best: GoalStatus | null = null;
+  let bestAt = -1;
+  for (const r of goalRows(age.goals)) {
+    if (r.some((g) => g.done)) continue;
+    const near = r.reduce((a, b) => (goalProgress(b) > goalProgress(a) ? b : a));
+    if (goalProgress(near) > bestAt) {
+      best = near;
+      bestAt = goalProgress(near);
+    }
+  }
+  return best ? { age, goal: best } : null;
+}
+
+/**
+ * The next age in one sentence: where its nearest unmet goal stands and what moves it ("Diesel Age:
+ * 40 / 100 residents. Build Houses."), or that it is ready. Empty when no age is left.
+ */
+export function needText(ages: AgeStatus[]): string {
+  const need = nextNeed(ages);
+  if (need) {
+    const { age, goal: g } = need;
+    return STR.ages.need(
+      ageName(age.id),
+      fmtGoal(g.kind, g.current),
+      fmtGoal(g.kind, g.target),
+      STR.ages.goalUnit[g.kind],
+      STR.ages.goalHow[g.kind],
+    );
+  }
+  const next = ages.find((a) => !a.hidden && !a.unlocked);
+  return next?.ready ? STR.hud.ageReady(next.index) : '';
+}
+
 /** What the era widget shows: the current age, and the whole percent toward the next one. */
 export interface EraView {
   id: string;
@@ -249,6 +292,9 @@ function newsOf(id: string): Block[] {
  */
 export function ageTip(ages: AgeStatus[]): TipDoc {
   const out: Block[] = [title(STR.ages.title)];
+  // the age to come: where its nearest goal stands, and what moves it
+  const need = needText(ages);
+  if (need) out.push(dim(need));
   for (const a of ages) {
     if (a.hidden) continue;
     const name = ageName(a.id);

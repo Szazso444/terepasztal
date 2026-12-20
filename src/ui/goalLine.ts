@@ -102,7 +102,8 @@ export interface GoalHandover {
   /** the first purchase that grows the network, until it is made (first contract done, a chunk on offer) */
   grow?: string | null;
   tip: string | null;
-  nextAge: { name: string; percent: number } | null;
+  /** `need` is the sentence of what it asks for first (`needText`), when there is one to say */
+  nextAge: { name: string; percent: number; need?: string } | null;
 }
 
 export interface GoalView {
@@ -114,6 +115,12 @@ export interface GoalView {
   text: string;
   /** the full sentence for the line's tooltip, when the line is the short form of it */
   detail?: string;
+  /**
+   * The next age, compact, on a line of its own under the sentence: where its nearest goal stands
+   * and what moves it. Present once the first steps are done, also while a contract runs; absent
+   * when the sentence is that line itself.
+   */
+  age?: string;
   /** how far the contract is, 0 to 1, for the thin bar under the line; absent when it is not about a contract */
   progress?: number;
 }
@@ -140,7 +147,10 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
   const done = stepsDone(s);
   const current = GOAL_STEPS.find((id) => !done.includes(id)) ?? null;
   let text = '';
-  if (s.contract) return contractView(done, current, s.contract, w);
+  const ageLine = over.nextAge
+    ? (over.nextAge.need ?? G.nextAge(over.nextAge.name, over.nextAge.percent))
+    : '';
+  if (s.contract) return { ...contractView(done, current, s.contract, w), ...ageOf(ageLine) };
   switch (current) {
     case 'track':
       text = G.track(w.keys.track, w.categories.track);
@@ -161,13 +171,13 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
       text = s.offers > 0 ? G.contractOffer(w.keys.contracts, w.contractsName) : G.contractWait;
       break;
     default:
-      text =
-        over.grow ??
-        over.tip ??
-        (over.nextAge ? G.nextAge(over.nextAge.name, over.nextAge.percent) : '');
+      text = over.grow ?? over.tip ?? ageLine;
   }
-  return { done, current, text };
+  // the steps are done: the next age stays in view, unless the sentence is already about it
+  return { done, current, text, ...(current === null && text !== ageLine ? ageOf(ageLine) : {}) };
 }
+
+const ageOf = (line: string): { age?: string } => (line ? { age: line } : {});
 
 /**
  * The contract as one short line with a thin bar: what is hauled, how far, to where, how long, what it
@@ -284,6 +294,7 @@ export class GoalLine {
   readonly root = el('div', { id: 'goal-line', class: 'panel' });
   private pips = new Map<GoalStepId, HTMLElement>();
   private text = el('span', { class: 'goal-text' });
+  private age = el('span', { class: 'goal-age' });
   private barFill = el('i');
   private bar = el('span', { class: 'goal-bar' }, this.barFill);
   private shown = new Set<GoalStepId>();
@@ -314,7 +325,7 @@ export class GoalLine {
       this.onHide?.();
     });
     this.bar.style.display = 'none';
-    this.root.append(pips, this.text, close, this.bar);
+    this.root.append(pips, el('span', { class: 'goal-col' }, this.text, this.age), close, this.bar);
     this.root.style.display = 'none';
   }
 
@@ -368,7 +379,8 @@ export class GoalLine {
     if (this.said && now >= this.said.until) this.said = null;
     const text = this.said?.text ?? this.note?.text ?? v.text;
     const bar = this.said || this.note ? undefined : v.progress;
-    const key = `${v.done.join(',')}|${v.current}|${text}|${this.note ? 1 : 0}|${this.said ? (this.said.bad ? 2 : 1) : 0}|${bar === undefined ? '' : Math.round(bar * 100)}`;
+    const age = this.said || this.note ? '' : (v.age ?? '');
+    const key = `${v.done.join(',')}|${v.current}|${text}|${age}|${this.note ? 1 : 0}|${this.said ? (this.said.bad ? 2 : 1) : 0}|${bar === undefined ? '' : Math.round(bar * 100)}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     for (const [id, pip] of this.pips) {
@@ -376,6 +388,8 @@ export class GoalLine {
       pip.classList.toggle('now', v.current === id);
     }
     setRich(this.text, text);
+    setRich(this.age, age);
+    this.age.style.display = age ? '' : 'none';
     this.root.title = !this.said && !this.note && v.detail ? stripRich(v.detail) : '';
     this.bar.style.display = bar === undefined ? 'none' : '';
     this.barFill.style.width = `${Math.round((bar ?? 0) * 100)}%`;

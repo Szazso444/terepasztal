@@ -179,7 +179,7 @@ import {
   type GoalWords,
 } from './ui/goalLine';
 import { goalKeys } from './ui/guideContent';
-import { ageName, eraView } from './ui/ageTooltip';
+import { ageName, eraView, needText } from './ui/ageTooltip';
 import { el, fmtMoney } from './ui/dom';
 import { Crafting } from './gacha/crafting';
 import { StoreRegistry, RESOURCE_IDS } from './sim/stores';
@@ -3230,7 +3230,9 @@ export class Game implements UiHost {
     const nextAt = nextAge(this.economy.tier);
     const next = nextAt === null ? undefined : ages[nextAt];
     const nextOne =
-      era.percent !== undefined && next ? { name: ageName(next.id), percent: era.percent } : null;
+      era.percent !== undefined && next
+        ? { name: ageName(next.id), percent: era.percent, need: needText(ages) || undefined }
+        : null;
     const grow = this.growLine(words);
     line.update(
       goalView(state, words, { grow, tip: tips[0]?.text ?? null, nextAge: nextOne }),

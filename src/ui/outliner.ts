@@ -428,6 +428,16 @@ export class Outliner {
     );
   }
 
+  /** No cargo aboard: the crate of the cargo icons, struck through; the word is its tooltip. */
+  private emptyMark() {
+    const mark = buildIcon('cargo', 14);
+    mark.classList.add('ol-none');
+    mark.title = STR.outliner.empty;
+    mark.setAttribute('role', 'img');
+    mark.setAttribute('aria-label', STR.outliner.empty);
+    return mark;
+  }
+
   private trainRow(r: TrainRow) {
     const name = el('b', { class: 'ol-name', text: r.name, title: STR.outliner.renameTip });
     const stripe = ttLabel(el('i'), 'ol-stripe', `ol-stripe-${r.id}`, () => [
@@ -459,7 +469,7 @@ export class Outliner {
         el(
           'div',
           { class: 'ol-l2' },
-          ...(cargo.length ? cargo : [el('span', { text: r.work ?? STR.outliner.empty })]),
+          ...(cargo.length ? cargo : [r.work ? el('span', { text: r.work }) : this.emptyMark()]),
           route,
         ),
         r.note ? noteLine(r.note, 'ol-note') : null,

@@ -18,6 +18,7 @@ import { resIcon } from './resIcon';
 import { ttDim, ttLabel } from './tooltip';
 import { emergencyRefuel } from './trainScreen';
 import { noteLine } from './noteLine';
+import { fmtDecimal } from './numberFormat';
 import { trainNoteOf } from './trainNote';
 import {
   climbSpeed,
@@ -410,7 +411,7 @@ export class TrainPanel {
       this.line(P.pulls, P.tons(Math.round(ph.haul))),
       this.section(P.train),
       this.line(P.wagons, String(t.wagons.length)),
-      this.line(P.length, P.tiles(Math.round(t.length * 10) / 10)),
+      this.line(P.length, P.tiles(fmtDecimal(Math.round(t.length * 10) / 10))),
       this.line(P.weight, P.tons(Math.round(t.weight)), t.weight > t.power ? 'red' : ''),
       el('p', { class: 'bi-p dim', text: P.climb(fmtSpeed(climbSpeed(t))) }),
     );

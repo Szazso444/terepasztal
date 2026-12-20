@@ -53,9 +53,14 @@ import {
   clickedCount,
   copiesLike,
   dispatchModes,
+  dockView,
   draftHolds,
   foldStock,
+  gateAnswerOf,
   gateShown,
+  gateSide,
+  gateSpots,
+  gateWords,
   haulShare,
   haulTone,
   likeNotice,
@@ -72,6 +77,7 @@ import {
   loadable,
   firstLineStops,
   runsEmpty,
+  sideWord,
   stockGroups,
   stockOrder,
   stopSummary,
@@ -252,16 +258,21 @@ export class DepotScreen implements Screen {
     );
     // the dock stands under the detail pane's scroll
     this.split.root.lastElementChild?.append(this.dock);
-    this.dockLive.text(this.gateLine, () => this.check().dock.text);
-    // a long refusal is clipped in the dock: the whole of it is the line's title
+    // the dock says where a train would leave from; why Dispatch is out of reach is said once, by
+    // the button (`dockView`)
+    this.dockLive.text(this.gateLine, () => dockView(this.check()).gate);
     this.dockLive.add(() => {
-      const t = this.check().dock.text;
+      const t = dockView(this.check()).gate;
       if (this.gateLine.title !== t) this.gateLine.title = t;
     });
     this.dockLive.tone(this.gateLine, ['ok', 'bad'], () => (this.check().dock.ok ? 'ok' : 'bad'));
     this.dockLive.text(this.servedLine, () => {
       const c = this.check();
-      return this.dockNotice() ?? (c.depot ? `· ${STR.depot.servedBy(c.served)}` : '');
+      const notice = this.dockNotice();
+      if (notice) return notice;
+      if (!c.depot) return '';
+      const served = STR.depot.servedBy(c.served);
+      return dockView(c).gate ? `· ${served}` : served;
     });
     this.dockLive.toggle(this.servedLine, 'dp-notice', () => this.dockNotice() !== null);
     this.dockLive.add(() => {
@@ -369,7 +380,7 @@ export class DepotScreen implements Screen {
         },
       ],
       // what the dock already says is not said twice
-      note: why && why !== c.dock.text ? why : undefined,
+      note: dockView(c).why ?? undefined,
     };
   }
 
@@ -422,7 +433,10 @@ export class DepotScreen implements Screen {
 
   /** What the last action came to, unless the gate line says the same. */
   private dockNotice(): string | null {
-    return this.notice && this.notice !== this.check().dock.text ? this.notice : null;
+    const c = this.check();
+    return this.notice && this.notice !== c.dock.text && this.notice !== c.reason
+      ? this.notice
+      : null;
   }
 
   private pick(t: Train) {
@@ -607,11 +621,12 @@ export class DepotScreen implements Screen {
   /** Each depot's gates: a new depot at once, the others one at a time as their answer runs out. */
   private askGates(depots: readonly Station[]) {
     const ask = (d: Station, now: number) => {
-      const r = this.fleet.previewSpawn([], [], d.id);
+      // the gates alone: a depot with no station yet has gates that are fine
+      const answer = gateAnswerOf(this.fleet.gateCheck(d), gateSpots(d, d.gateTiles()));
       this.gates.set(d.id, {
         at: now,
-        lifetime: checkLifetime(r),
-        reason: r.reason,
+        lifetime: checkLifetime({ gate: answer.reason === null, routeFailed: false }),
+        ...answer,
       });
     };
     const now = performance.now();
@@ -1384,7 +1399,11 @@ export class DepotScreen implements Screen {
     const depot = chosen ?? seen.depot ?? null;
     const auto = this.fleet.autoSchedule(depot ?? undefined);
     const first = this.builder.stationById(seen.stops[0]?.stationId);
-    const refused = refusalAt(seen, chosen);
+    const side = (d: Station, g: { x: number; y: number }) => sideWord(gateSide(d, g));
+    // a refusal names a gate by its side of the depot, never by its tile
+    const words = (r: string | null, d: Station | null) =>
+      r && d ? gateWords(r, gateSpots(d, d.gateTiles())) : r;
+    const refused = words(refusalAt(seen, chosen), seen.depot ?? depot);
     const elsewhere = seen.depot && chosen && seen.depot.id !== chosen.id ? seen.depot : null;
     const dock =
       seen.gate && seen.depot && !refused
@@ -1392,13 +1411,17 @@ export class DepotScreen implements Screen {
             // a maintenance train has no first stop: it goes where the track needs it
             text:
               mode === 'maintenance'
-                ? STR.depot.gateOut(seen.depot.name, seen.gate.x, seen.gate.y)
-                : STR.depot.gateAt(seen.depot.name, seen.gate.x, seen.gate.y, first?.name ?? '?'),
+                ? STR.depot.gateOut(seen.depot.name, side(seen.depot, seen.gate))
+                : STR.depot.gateAt(
+                    seen.depot.name,
+                    side(seen.depot, seen.gate),
+                    first?.name ?? '?',
+                  ),
             ok: true,
           }
         : { text: refused ?? '', ok: false };
     const value: Check = {
-      reason: refusalAt(asked, chosen),
+      reason: words(refusalAt(asked, chosen), asked.depot ?? depot),
       dock,
       depot,
       gate: elsewhere ? null : seen.gate,
