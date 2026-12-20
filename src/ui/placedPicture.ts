@@ -204,6 +204,23 @@ export function bridgeLinePieces(
 }
 
 /**
+ * The rail the Bridge tool lays on each tile of a drag, as the ghost draws it: the class and
+ * rotation of the track pieces `bridgeLinePieces` hands the release (so it is that rail, not a
+ * second guess). Null for a click, which lays no rail.
+ */
+export function bridgeGhostRails(
+  builder: Builder,
+  tiles: readonly { x: number; y: number; rot: number }[],
+  defId: string,
+  laying: boolean,
+): ({ cls: TrackClass; rot: number } | null)[] {
+  if (!laying) return tiles.map(() => null);
+  return bridgeLinePieces(builder, tiles, defId)
+    .filter((p): p is Extract<LinePiece, { kind: 'track' }> => p.kind === 'track')
+    .map((p) => ({ cls: p.item.cls, rot: p.rot }));
+}
+
+/**
  * The bridge the Bridge tool's ghost stands for, one `TexturedBridge` per tile of `tiles`, as
  * `texturedBridge` will describe each placed platform once the tool lays it. `laying` is a drag
  * (`bridgeLinePieces`: each tile with the straight track the drag lays on it, along its `rot`);
@@ -215,16 +232,13 @@ export function bridgeGhostTiles(
   defId: string,
   laying: boolean,
 ): TexturedBridge[] {
-  const rail = laying
-    ? (bridgeLinePieces(builder, tiles, defId).find((p) => p.kind === 'track') as
-        { item: TrackItem } | undefined)
-    : undefined;
-  return tiles.map((l) =>
+  const rails = bridgeGhostRails(builder, tiles, defId, laying);
+  return tiles.map((l, i) =>
     texturedBridge(
       builder,
       { id: defId, x: l.x, y: l.y, level: 1, deck: undefined },
-      laying
-        ? { links: l.rot === 1 ? [[1, 3]] : [[0, 2]], cls: rail?.item.cls ?? 'branch' }
+      rails[i]
+        ? { links: rails[i]!.rot === 1 ? [[1, 3]] : [[0, 2]], cls: rails[i]!.cls }
         : undefined,
     ),
   );

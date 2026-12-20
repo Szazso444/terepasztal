@@ -58,6 +58,7 @@ import {
   decorPicture,
   stationPicture,
   supplyFrame,
+  bridgeGhostRails,
   bridgeGhostTiles,
   bridgeLinePieces,
   type Picture,
@@ -79,6 +80,8 @@ import { doorReachTiles } from './roadDoors';
 
 const OK_TINT = 0x9be8ff;
 const BAD_TINT = 0xff6a5a;
+/** A bridge keeps its own colours when it can be built: only a trace of the ghost blue. */
+const BRIDGE_OK_TINT = 0xe8f4ff;
 const REPLACE_TINT = 0xffc860;
 /** the track tile a station ghost joins */
 const JOIN_TINT = 0xffc21a;
@@ -603,7 +606,8 @@ export class BuildController {
     if (key === this.bridgeGhostKey) return true;
     const drawn = this.world.setBridgeGhost(
       bridgeGhostTiles(this.builder, tiles, defId, laying),
-      (i) => (oks[i] ? OK_TINT : BAD_TINT),
+      (i) => (oks[i] ? BRIDGE_OK_TINT : BAD_TINT),
+      bridgeGhostRails(this.builder, tiles, defId, laying),
     );
     this.bridgeGhostKey = drawn ? key : '';
     return drawn;
@@ -1556,7 +1560,10 @@ export class BuildController {
           line.map((l, i) => ({ ...l, frame, ok: oks[i] })),
           check.ok,
         );
-      else for (const g of this.lineGhosts) g.visible = false;
+      else {
+        for (const g of this.lineGhosts) g.visible = false;
+        this.ghostDiamond.visible = false;
+      }
       this.status(check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''));
       return;
     }
@@ -1567,22 +1574,26 @@ export class BuildController {
         : this.builder.checkBuilding(t.x, t.y, defId),
       cost = costRich(check.cost);
     this.placement = { check, at: t };
-    if (!raising) {
-      // the platform drawn as it will stand on this tile: over its track, its water, its neighbours
-      if (!this.showBridgeGhost([{ ...t, rot: 0 }], defId, [check.ok], false))
-        this.placeGhostAt(
-          this.ensureGhost(structureFrame(this.world.atlas, `structures/${defId}`, 0)),
-          t.x,
-          t.y,
-          check.ok,
-        );
-    } else this.dropBridgeGhost();
-    this.world.setSpriteFrame(
-      this.ghostDiamond,
-      check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad',
-    );
-    this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
-    this.ghostDiamond.tint = 0xffffff;
+    // the platform drawn as it will stand on this tile: over its track, its water, its neighbours.
+    // The model is its own footprint, so no diamond is laid over it.
+    const meshed = !raising && this.showBridgeGhost([{ ...t, rot: 0 }], defId, [check.ok], false);
+    if (raising) this.dropBridgeGhost();
+    else if (!meshed)
+      this.placeGhostAt(
+        this.ensureGhost(structureFrame(this.world.atlas, `structures/${defId}`, 0)),
+        t.x,
+        t.y,
+        check.ok,
+      );
+    if (meshed) this.ghostDiamond.visible = false;
+    else {
+      this.world.setSpriteFrame(
+        this.ghostDiamond,
+        check.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad',
+      );
+      this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
+      this.ghostDiamond.tint = 0xffffff;
+    }
     const lowers = !!raising && this.builder.checkLower(t.x, t.y).ok;
     this.status(
       [

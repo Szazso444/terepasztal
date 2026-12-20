@@ -1,4 +1,5 @@
 import {
+  AlphaFilter,
   Assets,
   Container,
   Sprite,
@@ -78,12 +79,14 @@ import {
   bridgeJoins,
   ACROSS,
   bridgePlan,
+  deckAtOffset,
   deckSamples,
   NARROW,
   roadDeckSamples,
   type BridgeCarries,
   type BridgeSite,
 } from './bridgeLayout';
+import { multiplyTint } from './ghostTint';
 import { HarvestHighlight } from './harvestHighlight';
 import { groundOf as groundDataOf, type FrameGround } from '../art/buildingGround';
 import { buildingYard, footprintTiles, sameYard, yardTiles, type Yard } from './buildingYard';
@@ -2158,16 +2161,23 @@ export class WorldRenderer {
     return parts;
   }
   private bridgeGhostParts: { under: Container; near: Container }[] = [];
+  /** The ghost's one group: its alpha is applied to the whole picture, not to each mesh. */
+  private bridgeGhostRoot: Container | null = null;
   /**
    * The ghost of bridge tiles about to be placed: drawn by the very code that draws a placed bridge
    * (`bridgeTileMeshes`), from the same `TexturedBridge` the game gives it, joined with the bridges
-   * beside it as the placed ones will be, then tinted and see-through. Returns false when bridges
-   * are not drawn as meshes (the kit and procedural styles), where the caller shows a sprite.
+   * beside it as the placed ones will be. Every mesh keeps its own face shading (`tintOf` only
+   * multiplies it, so a bridge that can be built keeps its colours and one that cannot goes red),
+   * and the whole group is blended see-through once (a filter), so overlapping faces do not show
+   * through each other. `rails` is the rail a drag lays on each tile: its straight, drawn on the
+   * deck. Returns false when bridges are not drawn as meshes (the kit and procedural styles),
+   * where the caller shows a sprite.
    */
   setBridgeGhost(
     tiles: readonly TexturedBridge[],
     tintOf: (i: number) => number,
-    alpha = 0.75,
+    rails: readonly ({ cls: string; rot: number } | null)[] = [],
+    alpha = 0.85,
   ): boolean {
     this.clearBridgeGhost();
     const surfaces = this.bridgeMode === 'textured' ? this.bridgeSurfaces : null;
@@ -2180,34 +2190,61 @@ export class WorldRenderer {
           tiles.some((g) => Math.abs(g.x - t.x) <= 1 && Math.abs(g.y - t.y) <= 1),
       ),
       sites = this.bridgeSitesOf([...tiles, ...beside]),
-      joins = bridgeJoins(sites, this.map.w);
-    const drawn: { under: Container; near: Container; depth: number }[] = [];
+      joins = bridgeJoins(sites, this.map.w),
+      root = Object.assign(new Container(), { sortableChildren: true }),
+      drawn: { under: Container; near: Container; rail: Sprite | null; depth: number }[] = [];
     for (const [i, site] of sites.slice(0, tiles.length).entries()) {
       const parts = this.bridgeParts(site, joins.get(idx(this.map, site.x, site.y))!, surfaces),
-        tint = tintOf(i);
-      drawn.push({ ...parts, depth: site.x + site.y });
-      for (const c of [parts.under, parts.near]) {
-        c.alpha = alpha;
-        const paint = (n: Container) => {
-          if ('tint' in n) (n as unknown as { tint: number }).tint = tint;
-          n.children.forEach((k) => paint(k as Container));
+        tint = tintOf(i),
+        shade = (n: Container) => {
+          if ('tint' in n) {
+            const m = n as unknown as { tint: number };
+            m.tint = multiplyTint(m.tint, tint);
+          }
+          n.children.forEach((k) => shade(k as Container));
         };
-        paint(c);
+      shade(parts.under);
+      shade(parts.near);
+      let rail: Sprite | null = null;
+      const r = rails[i];
+      if (r) {
+        const frame = `track/straight_${r.cls}_${r.rot % 2}`;
+        if (this.atlas.has(frame)) {
+          const p = tileToWorld(site.x, site.y);
+          rail = this.makeOverlaySprite(frame);
+          rail.position.set(p.x, p.y - deckAtOffset(site, 0, 0));
+          rail.tint = tint;
+        }
       }
       this.bridgeGhostParts.push(parts);
+      drawn.push({ ...parts, rail, depth: site.x + site.y });
     }
-    // Like every other ghost, over the objects: a tree or a house beside the stretch must not
-    // hide the model that will stand there. Far tiles first; each tile's near parapets last, so
-    // the cursor marks (added earlier in the overlay) stay on top of the lot.
+    // Far tiles first: every deck, then the rails on them, then each tile's near parapets.
     drawn.sort((a, b) => a.depth - b.depth);
-    let slot = 0;
-    for (const d of drawn) this.overlay.addChildAt(d.under, slot++);
-    for (const d of drawn) this.overlay.addChildAt(d.near, slot++);
+    // (the parts carry the zIndex the placed bridge sorts by, which would put the rails first)
+    const n = drawn.length;
+    drawn.forEach((d, k) => {
+      d.under.zIndex = k;
+      if (d.rail) d.rail.zIndex = n + k;
+      d.near.zIndex = 2 * n + k;
+      root.addChild(d.under, d.near);
+      if (d.rail) root.addChild(d.rail);
+    });
+    root.filters = [new AlphaFilter({ alpha })];
+    // Like every other ghost, over the objects (a tree beside the stretch must not hide it), but
+    // under the cursor marks the overlay already holds.
+    this.overlay.addChildAt(root, 0);
+    this.bridgeGhostRoot = root;
     return true;
   }
   clearBridgeGhost() {
     for (const p of this.bridgeGhostParts) for (const c of [p.under, p.near]) destroyBridgeParts(c);
     this.bridgeGhostParts = [];
+    if (this.bridgeGhostRoot) {
+      // the filter and the rail sprites go with the group; its meshes are already destroyed above
+      this.bridgeGhostRoot.destroy({ children: true });
+      this.bridgeGhostRoot = null;
+    }
   }
   /**
    * The edges of road deck `t` its road leaves through (N, E, S, W): its ends along its axis where

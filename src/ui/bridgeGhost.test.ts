@@ -8,7 +8,12 @@ import { RegionState } from '../world/regions';
 import { emptyMap } from '../world/mapgen';
 import { TrackGraph } from '../world/track';
 import { Terrain } from '../world/tiles';
-import { bridgeGhostTiles, bridgeLinePieces, texturedBridge } from './placedPicture';
+import {
+  bridgeGhostRails,
+  bridgeGhostTiles,
+  bridgeLinePieces,
+  texturedBridge,
+} from './placedPicture';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 beforeEach(() => {
@@ -77,6 +82,25 @@ describe('the Bridge tool ghost is the bridge the release places', () => {
               expect(ghost[i], `tile ${l.x},${l.y}`).toEqual(texturedBridge(w.builder, b!));
             });
           });
+
+  for (const id of ['bridge_wood', 'bridge_stone'])
+    for (const c of CASES)
+      for (const back of [false, true])
+        it(`the rail drawn on the ghost is the rail the release lays: ${id}, ${c.name}${back ? ', backwards' : ''}`, () => {
+          const w = world(),
+            line = stretch(c.x, c.y, 4, c.rot, back),
+            rails = bridgeGhostRails(w.builder, line, id, true);
+          expect(rails).toHaveLength(4);
+          expect(w.builder.placeLine(bridgeLinePieces(w.builder, line, id))).toBe(true);
+          line.forEach((l, i) => {
+            const piece = w.track.get(l.x, l.y)!;
+            expect(piece.cls, `class at ${l.x},${l.y}`).toBe(rails[i]!.cls);
+            // the straight it lays runs the way the ghost's rail is turned
+            expect(piece.links.some((k) => k.includes(rails[i]!.rot === 1 ? 1 : 0))).toBe(true);
+          });
+          // a click lays no rail
+          expect(bridgeGhostRails(w.builder, line, id, false)).toEqual(line.map(() => null));
+        });
 
   it('keeps the line of the track it meets: a narrow gauge track beyond the end narrows the ghost', () => {
     const w = world(),
