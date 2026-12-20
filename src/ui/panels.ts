@@ -248,6 +248,8 @@ export interface UiHost {
   holdForScreen(hold: boolean): void;
   /** the clock runs again at the speed it had */
   resumeGame(): void;
+  /** the age screen entered the age: the clock gets its speed back and the world answers */
+  ageEntered(): void;
   /** apply the settings (audio, weather, signalling) and store them */
   applySettings(): void;
   /** store the settings without applying them */
@@ -757,6 +759,7 @@ export function createPlayUi(
     d.commands,
     d.screens,
     (message, kind) => d.toasts.push(message, kind),
+    () => host.ageEntered(),
   );
   const openAge = () => {
     if (host.mode === 'play' && !menuOpen() && d.economy.ageReady) d.screens.open(ageScreen);

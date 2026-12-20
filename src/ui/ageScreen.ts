@@ -34,6 +34,8 @@ export class AgeScreen implements Screen {
     private readonly commands: Pick<Commands, 'enterNextAge'>,
     private readonly screens: Pick<ScreenManager, 'close'>,
     private readonly toast: (message: string, kind: 'warn') => void,
+    /** the age was entered: the screen is closed; the game gives the clock back and answers in the world */
+    private readonly onEntered: () => void = () => {},
   ) {}
 
   /** The age that waits for the player: the next shown one after the current (-1 after the last). */
@@ -76,6 +78,7 @@ export class AgeScreen implements Screen {
     const result = this.commands.enterNextAge();
     this.screens.close();
     if (!result.ok) this.toast(result.message, 'warn');
+    else this.onEntered();
   }
 
   private draw() {

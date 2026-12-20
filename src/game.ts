@@ -135,6 +135,7 @@ import { wrapRotation } from './sim/rotation';
 import { SEMAPHORE_STEPS, semaphoreFrame } from './art/structures';
 import { DIR_DX, DIR_DY, depthKey as depthKeyFor } from './engine/iso';
 import { audio, sfx, silently } from './engine/audio';
+import { AGE_READY_KIND } from './engine/soundMath';
 import { heardVolumes } from './engine/audioGroups';
 import type { VoiceView } from './engine/trainVoices';
 import {
@@ -366,6 +367,10 @@ export class Game implements UiHost {
   people!: PeopleSim;
   peopleRenderer!: PeopleRenderer;
   private noticeTimer = 0;
+  /** the clock's speed index when the age became ready; 0 when it was stopped or nothing waits */
+  private speedBeforeAgeReady = 0;
+  /** the Age goal alert stopped the clock (seen after the alerts ran), so Enter gives it back */
+  private agePaused = false;
   /** which trains have been told of a lost route, once per break (`tellRouteBreaks`) */
   private routeBreaks = new RouteBreaks();
   private noticeMarkers = new Set<string>();
@@ -2618,10 +2623,29 @@ export class Game implements UiHost {
    */
   private onAgeReady(tier: number) {
     const text = STR.hud.ageReady(tier);
+    // the speed the player had: the Age goal alert may stop the clock for its popup before the
+    // screen opens, and entering the age gives the speed back (`ageEntered`)
+    this.speedBeforeAgeReady = this.clock.speedIndex;
     this.notices?.push(
       { key: `age:ready:${tier}`, kind: 'info', type: 'goal', text, target: { kind: 'age' } },
       120,
     );
+    // one stinger a session for each age: the figure of an age that is ready
+    sfx('milestone.first', { kind: AGE_READY_KIND + tier });
+  }
+  /**
+   * The age screen's Enter went through: the clock goes back to the speed it had when the age
+   * became ready (the alert stopped it; the screen's close gave back that stop), and the world
+   * answers with the halo over the depot where the new age's trains roll out.
+   */
+  ageEntered() {
+    if (this.mode !== 'play') return;
+    const depot = this.builder.depots()[0];
+    if (depot) this.halos.spawn(depot.x, depot.y, depot.w, depot.h, 'building');
+    if (this.agePaused && !this.hold.held && this.clock.speedIndex === 0)
+      this.clock.setSpeed(this.speedBeforeAgeReady);
+    this.speedBeforeAgeReady = 0;
+    this.agePaused = false;
   }
   /**
    * A station, works or house finished its upgrade: a halo over it, the chime, a toast, and in play
@@ -3807,6 +3831,8 @@ export class Game implements UiHost {
         money: this.economy.money,
       });
       this.alerts.update(this.notices.list);
+      if (this.speedBeforeAgeReady > 0 && !this.hold.held)
+        this.agePaused = this.clock.speedIndex === 0;
       this.tellRouteBreaks();
       this.situationWindow.updateChips();
       this.eventDesk.pump();
