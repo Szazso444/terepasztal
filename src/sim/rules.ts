@@ -56,6 +56,14 @@ export interface Rules {
   deadlineMul: number;
   payoutMul: number;
   failPenaltyMul: number;
+  /** share of a payout added when a contract is finished within `contractSpeedWithin` of its deadline */
+  contractSpeedBonus: number;
+  /** the part of the deadline (from accepting) a contract must be finished in for the speed bonus */
+  contractSpeedWithin: number;
+  /** share of the payout each contract completed in a row before it adds (a failure ends the run) */
+  contractStreakStep: number;
+  /** the most the run of on-time contracts adds, as a share of the payout */
+  contractStreakMax: number;
   daySeconds: number;
   seasonDays: number;
   rainChanceMul: number;
@@ -203,6 +211,10 @@ export const DEFAULT_RULES: Rules = {
   deadlineMul: 1,
   payoutMul: 1,
   failPenaltyMul: 1,
+  contractSpeedBonus: 0.2,
+  contractSpeedWithin: 0.5,
+  contractStreakStep: 0.05,
+  contractStreakMax: 0.25,
   daySeconds: 240,
   seasonDays: 6,
   rainChanceMul: 1,
@@ -556,6 +568,42 @@ export const RULE_META: RuleMeta[] = [
   },
   { key: 'payoutMul', label: 'Contract payout x', group: 'Contracts', min: 0, max: 5, step: 0.1 },
   { key: 'failPenaltyMul', label: 'Miss penalty x', group: 'Contracts', min: 0, max: 5, step: 0.1 },
+  {
+    key: 'contractSpeedBonus',
+    label: 'Quick-delivery bonus',
+    group: 'Contracts',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    hint: 'share of the payout added when a contract is finished within the part of its deadline below; 0 = none',
+  },
+  {
+    key: 'contractSpeedWithin',
+    label: 'Quick delivery within (share of deadline)',
+    group: 'Contracts',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    hint: 'counted from accepting; 0.5 = the first half of the deadline',
+  },
+  {
+    key: 'contractStreakStep',
+    label: 'Streak bonus per contract in a row',
+    group: 'Contracts',
+    min: 0,
+    max: 0.5,
+    step: 0.01,
+    hint: 'share of the payout each contract completed in a row adds to the next ones; a missed or cancelled contract ends the run',
+  },
+  {
+    key: 'contractStreakMax',
+    label: 'Streak bonus, most',
+    group: 'Contracts',
+    min: 0,
+    max: 2,
+    step: 0.05,
+    hint: 'the most the run of contracts in a row adds, as a share of the payout',
+  },
   {
     key: 'deadlineMul',
     label: 'Deadline length x',
