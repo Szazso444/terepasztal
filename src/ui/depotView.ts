@@ -1,5 +1,7 @@
 import { STR } from '../strings';
 import { rules } from '../sim/rules';
+import type { TrackGraph } from '../world/track';
+import { trainsWithoutPassingPlace } from '../sim/passingPlace';
 import { defaultStop, DYNAMIC_MODES, type RouteMode, type StopPlan } from '../sim/trains';
 
 /**
@@ -823,4 +825,34 @@ export function dockView(c: { reason: string | null; dock: { text: string; ok: b
   why: string | null;
 } {
   return { gate: c.dock.ok ? c.dock.text : '', why: c.reason };
+}
+
+/**
+ * Whether the train about to leave `gate` would share a line with a train already out and no
+ * passing place lies between them (`trainsWithoutPassingPlace`). The trains standing at the
+ * depot's own gates are in the depot, not out. A warning for the dock: Dispatch still works.
+ */
+export function noPassingAhead(
+  track: TrackGraph,
+  gate: { x: number; y: number } | null,
+  depotGates: readonly { x: number; y: number }[],
+  trains: readonly { headTile: { x: number; y: number } | null }[],
+): boolean {
+  if (!gate) return false;
+  const heads = trains.map((t) =>
+    t.headTile && !depotGates.some((g) => g.x === t.headTile!.x && g.y === t.headTile!.y)
+      ? t.headTile
+      : null,
+  );
+  return heads.some((h) => h) && trainsWithoutPassingPlace(track, gate, heads).length > 0;
+}
+
+/**
+ * What a train sent out says of itself, once: the second and later ones only. The first has its
+ * own step on the goal line ("Train dispatched"), and the line must not be said twice. Null for
+ * the first train; otherwise where it is bound, or just that it is on its way.
+ */
+export function dispatchLine(trainsOut: number, name: string, stop: string | null): string | null {
+  if (trainsOut <= 1) return null;
+  return stop ? STR.depot.onItsWay(name, stop) : STR.depot.onItsWayBare(name);
 }

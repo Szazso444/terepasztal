@@ -645,6 +645,16 @@ class AudioBus {
     this.playNow(name, given);
   }
 
+  /** wall-clock ms until which a train's delivery chime is held back (`holdDelivery`) */
+  private payoutUntil = 0;
+  /**
+   * A contract has just paid out: for `ms` the delivery that paid it plays no chime of its own, so
+   * the payout is one clear moment (`train.deliver`, and the first-delivery stinger behind it).
+   */
+  holdDelivery(ms: number) {
+    this.payoutUntil = performance.now() + ms;
+  }
+
   private playNow(name: SoundEvent, given: SfxOpts) {
     this.listen();
     if (this.debugLog) console.debug(`[sfx] ${name}`);
@@ -693,6 +703,12 @@ class AudioBus {
         })
       )
         return;
+    }
+    // a contract paid out at this delivery: its fanfare is the one moment, the train's own
+    // delivery chime and the "first delivery" stinger would be a second and a third voice on it
+    if (name === 'train.deliver' && now < this.payoutUntil) {
+      this.deliveries++;
+      return;
     }
     if (name === 'milestone.first') {
       // each kind once: the game decides from the save's own state whether it is a first

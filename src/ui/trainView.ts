@@ -7,7 +7,7 @@ import { levelMul } from '../gacha/items';
 import { contractTitle } from '../sim/contracts';
 import { daySeconds } from '../sim/rules';
 import type { TrainState, TripStats } from '../sim/trains';
-import { STR } from '../strings';
+import { ENGLISH, STR } from '../strings';
 import { CLIMB_SPEED } from '../world/railProfile';
 import type { BuildIcon } from './buildIcons';
 import { noteText } from './noteText';
@@ -236,6 +236,10 @@ export interface Problem {
 /** Whole hours in `sec` game seconds. */
 const hoursIn = (sec: number) => Math.floor((sec / daySeconds()) * 24);
 
+/** Notes that tell of a change of way, which a train that stands stuck has not made. */
+const movedNote = (message: string) =>
+  message === ENGLISH.trainNote.rerouted || message === ENGLISH.trainNote.detouring;
+
 /** What is wrong with the train, the worst first; null with nothing wrong. */
 export function problemOf(
   t: TrainFacts,
@@ -278,7 +282,8 @@ export function problemOf(
     return {
       sev: 'critical',
       title: P.stuckFor(hoursIn(stuck)),
-      text: note || P.stuck,
+      // a note that says it moved ("rerouted around traffic") is false for a train that has not
+      text: (movedNote(t.lastMessage) ? '' : note) || P.stuck,
       actions: ['stops'],
     };
   if (t.hungry) return { sev: 'attention', title: P.hungry, text: STR.train.hungry, actions: [] };
@@ -371,10 +376,13 @@ export function tripLine(t: Pick<TrainFacts, 'lastTrip' | 'trip'>): TripLine | n
   const did = (s: TripStats | null | undefined): s is TripStats =>
     !!s && (s.income > 0 || s.paid > 0 || Object.values(s.delivered).some((v) => v >= 0.5));
   const last = did(t.lastTrip) ? t.lastTrip : null;
-  const trip = last ?? (did(t.trip) ? t.trip : null);
+  const now = did(t.trip) ? t.trip : null;
+  // a payment in the loop under way is shown when it happens, not when the loop closes
+  const paidNow = !!now && now.income + now.paid > 0;
+  const trip = paidNow ? now : (last ?? now);
   if (!trip) return null;
   return {
-    running: !last,
+    running: trip === now,
     goods: Object.entries(trip.delivered)
       .filter(([, v]) => v >= 0.5)
       .map(([res, v]) => ({ res, amount: Math.round(v) })),

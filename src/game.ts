@@ -135,6 +135,7 @@ import { wrapRotation } from './sim/rotation';
 import { SEMAPHORE_STEPS, semaphoreFrame } from './art/structures';
 import { DIR_DX, DIR_DY, depthKey as depthKeyFor } from './engine/iso';
 import { audio, sfx, silently } from './engine/audio';
+import { AGE_READY_KIND, pickStinger } from './engine/soundMath';
 import { heardVolumes } from './engine/audioGroups';
 import type { VoiceView } from './engine/trainVoices';
 import {
@@ -209,6 +210,10 @@ import { PowerLines } from './render/powerLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
+import { RouteBreaks } from './sim/routeBreak';
+import { chunkHolds } from './sim/chunkHolds';
+import { upgradeLine } from './ui/stationView';
+import { holdsLine } from './ui/chunkText';
 import { EventSystem, ageScale, freeChoice, type EventEnv, type EventWorld } from './sim/events';
 import { DEFAULT_CONTENT } from './data/content';
 import {
@@ -272,6 +277,14 @@ const MAX_PAN_DT = 0.05;
 const TRANSITION_MS = 300;
 /** How long a purchase that grows the world waits, input held, for its sound and floater to play. */
 const LAND_SURVEY_MS = 1400;
+/** The reveal of bought land: how far back from the chunk the camera opens (world px), and how long the glide onto it lasts. */
+const LAND_PAN_BACK = 650;
+/** A payout, an age begun, new land: how long the delivery chime is held back, and an event pop-up waits, ms. */
+const PAYOUT_MOMENT_MS = 1500;
+/** Money stingers queued within this many ms of each other are one moment: the biggest plays. */
+const STINGER_MERGE_MS = 900;
+const MOMENT_QUIET_S = 12;
+const LAND_PAN_SECONDS = 1.6;
 /** Relaid track pieces that start their shimmer in one frame; a long stroke's others follow. */
 const PIECE_HALOS_PER_FRAME = 12;
 /** real seconds a "train arrived" notice lasts, for the player who turned that row on */
@@ -365,6 +378,28 @@ export class Game implements UiHost {
   people!: PeopleSim;
   peopleRenderer!: PeopleRenderer;
   private noticeTimer = 0;
+  /** wall-clock seconds until which an event's pop-up waits: a payout, an age, new land have the floor */
+  private momentUntil = 0;
+  /** the low-money notice stands, so its sound has been played (`tellLowMoney`) */
+  private lowMoneyTold = false;
+  /** money stingers that landed in this frame; the biggest one plays (`pickStinger`) */
+  private stingers: number[] = [];
+  /** wall clock ms when the first of them was queued: the rest of a moment arrives within a few frames */
+  private stingerSince = 0;
+  /** the reveal of bought land (`celebrateLand`, `announceLand`): the glide, and what the chunk holds */
+  private landPan: {
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+    rect: { x: number; y: number; w: number; h: number };
+    t: number;
+  } | null = null;
+  private landHolds = '';
+  /** the clock's speed index when the age became ready; 0 when it was stopped or nothing waits */
+  private speedBeforeAgeReady = 0;
+  /** the Age goal alert stopped the clock (seen after the alerts ran), so Enter gives it back */
+  private agePaused = false;
+  /** which trains have been told of a lost route, once per break (`tellRouteBreaks`) */
+  private routeBreaks = new RouteBreaks();
   private noticeMarkers = new Set<string>();
   private lastFailedContract = '';
   private hoverTrain: Train | null = null;
@@ -1431,6 +1466,7 @@ export class Game implements UiHost {
       muted: () => !alertOn(this.settings.alerts, 'event', 'popup'),
       free: () =>
         this.mode === 'play' &&
+        performance.now() / 1000 >= this.momentUntil &&
         !this.menuOpen &&
         !this.screens.current &&
         !this.namePrompt.open &&
@@ -1543,10 +1579,12 @@ export class Game implements UiHost {
           ),
           target: dest ? { kind: 'tile', x: dest.x, y: dest.y } : null,
         });
+        // the payout is one moment: its fanfare, no delivery chime under it, no event over it
+        audio.holdDelivery(PAYOUT_MOMENT_MS);
+        this.holdMoment();
         sfx('contract.done');
-        if (this.contracts.stats.completed <= 1) sfx('milestone.first', { kind: 2, delay: 1 });
-        else if (this.contracts.stats.completed === 5)
-          sfx('milestone.first', { kind: 9, delay: 1 });
+        if (this.contracts.stats.completed <= 1) this.queueStinger(2);
+        else if (this.contracts.stats.completed === 5) this.queueStinger(9);
         this.sayContractEnd(e.contract, false);
       } else if (e.kind === 'cancelled') {
         this.toasts.push(
@@ -2596,8 +2634,30 @@ export class Game implements UiHost {
     if (!d) console.warn(`[depot] no site near the start takes a ${defId} and its gate track`);
     return d;
   }
+  /** The money stingers that landed together (a payout is also the first money, say): the biggest plays. */
+  private queueStinger(kind: number) {
+    if (!this.stingers.length) this.stingerSince = performance.now();
+    this.stingers.push(kind);
+  }
+  private playStinger() {
+    if (!this.stingers.length || performance.now() - this.stingerSince < STINGER_MERGE_MS) return;
+    const kind = pickStinger(this.stingers);
+    this.stingers.length = 0;
+    if (kind !== null) sfx('milestone.first', { kind, delay: 0.2 });
+  }
+  /** The player has just earned something big: an event's pop-up waits until it has been taken in. */
+  private holdMoment() {
+    this.momentUntil = performance.now() / 1000 + MOMENT_QUIET_S;
+  }
+  /** The low-money notice has just come up: its sound, once for as long as it stands. */
+  private tellLowMoney() {
+    const low = this.mode === 'play' && this.notices.list.some((n) => n.key === 'lowMoney');
+    if (low && !this.lowMoneyTold) sfx('ui.lowfunds');
+    this.lowMoneyTold = low;
+  }
   /** A new age begins: its works, stations and rolling stock unlock. */
   private onAgeUp(tier: number) {
+    this.holdMoment();
     this.toolbar.refresh();
     const text = ageUpText(tier);
     this.notices?.push(
@@ -2615,10 +2675,29 @@ export class Game implements UiHost {
    */
   private onAgeReady(tier: number) {
     const text = STR.hud.ageReady(tier);
+    // the speed the player had: the Age goal alert may stop the clock for its popup before the
+    // screen opens, and entering the age gives the speed back (`ageEntered`)
+    this.speedBeforeAgeReady = this.clock.speedIndex;
     this.notices?.push(
       { key: `age:ready:${tier}`, kind: 'info', type: 'goal', text, target: { kind: 'age' } },
       120,
     );
+    // one stinger a session for each age: the figure of an age that is ready
+    sfx('milestone.first', { kind: AGE_READY_KIND + tier });
+  }
+  /**
+   * The age screen's Enter went through: the clock goes back to the speed it had when the age
+   * became ready (the alert stopped it; the screen's close gave back that stop), and the world
+   * answers with the halo over the depot where the new age's trains roll out.
+   */
+  ageEntered() {
+    if (this.mode !== 'play') return;
+    const depot = this.builder.depots()[0];
+    if (depot) this.halos.spawn(depot.x, depot.y, depot.w, depot.h, 'building');
+    if (this.agePaused && !this.hold.held && this.clock.speedIndex === 0)
+      this.clock.setSpeed(this.speedBeforeAgeReady);
+    this.speedBeforeAgeReady = 0;
+    this.agePaused = false;
   }
   /**
    * A station, works or house finished its upgrade: a halo over it, the chime, a toast, and in play
@@ -2628,7 +2707,7 @@ export class Game implements UiHost {
   private onUpgraded(e: Upgraded) {
     this.halos.spawn(e.x, e.y, e.w, e.h, 'building');
     sfx('upgrade.done');
-    const text = STR.upgrade.done(e.name, e.level);
+    const text = this.upgradeText(e);
     if (e.kind !== 'house') this.toasts.push(text, 'good');
     if (this.mode === 'play')
       this.notices.push({
@@ -2639,6 +2718,12 @@ export class Game implements UiHost {
         toast: null,
         target: { kind: 'tile', x: e.x, y: e.y },
       });
+  }
+  /** "Farm Halt is now level 2: storage 60 → 120, 27.4 → 45.7 a week": what the level gave a station. */
+  private upgradeText(e: Upgraded): string {
+    const s =
+      e.kind === 'station' ? this.builder?.stations.find((x) => x.x === e.x && x.y === e.y) : null;
+    return upgradeLine(s, e.name, e.level);
   }
   /**
    * Track raised to a bigger line shimmers piece by piece (`startPieceHalos`); track lowered does
@@ -2677,7 +2762,7 @@ export class Game implements UiHost {
     if (!confirmed) {
       // an in-game dialog: a browser confirm() stalls the loop and then lurches to catch up
       void this.namePrompt
-        .confirm(STR.overview.buyTitle, STR.overview.buyConfirm(fmtMoney(price)), {
+        .confirm(STR.overview.buyTitle, this.buyText(i, fmtMoney(price)), {
           yes: STR.prompt.buy,
         })
         .then((ok) => {
@@ -2723,6 +2808,12 @@ export class Game implements UiHost {
     if (after.store) this.save(true);
     return true;
   }
+  /** The buy box: the price, and what the chunk holds. */
+  private buyText(i: number, price: string) {
+    const holds = holdsLine(chunkHolds(this.map, this.regions.regionRect(i)));
+    const ask = STR.overview.buyConfirm(price);
+    return holds ? `${ask} ${holds}` : ask;
+  }
   /** The first land's stinger, or a smaller sparkle for the later ones, once sound can play. */
   private celebrateStinger() {
     if (this.regions.landCount() <= 2) sfx('milestone.first', { kind: 3, delay: 0.9 });
@@ -2745,14 +2836,58 @@ export class Game implements UiHost {
    */
   celebrateLand(land: LandBought) {
     const shift = Math.round((this.map.regionsX - land.from) / 2);
-    const r = this.regions.regionRect((land.ry + shift) * this.map.regionsX + (land.rx + shift));
-    const p = tileToWorld(r.x + r.w / 2, r.y + r.h / 2);
-    this.camera.centerOn(p.x, p.y);
+    const i = (land.ry + shift) * this.map.regionsX + (land.rx + shift);
+    const r = this.regions.regionRect(i);
+    const to = tileToWorld(r.x + r.w / 2, r.y + r.h / 2);
+    // the opening view is half a chunk back towards the land the player already had, so the reveal
+    // can glide onto the new chunk (`announceLand`) instead of cutting to it
+    const own = this.regions.unlocked
+      .map((u, k) => (u && k !== i ? this.regions.regionRect(k) : null))
+      .filter((q): q is NonNullable<typeof q> => !!q);
+    let from = to;
+    if (own.length) {
+      const cx = own.reduce((n, q) => n + q.x + q.w / 2, 0) / own.length;
+      const cy = own.reduce((n, q) => n + q.y + q.h / 2, 0) / own.length;
+      const back = tileToWorld(cx, cy);
+      const dx = back.x - to.x;
+      const dy = back.y - to.y;
+      const len = Math.hypot(dx, dy);
+      const reach = Math.min(len, LAND_PAN_BACK);
+      if (len > 0) from = { x: to.x + (dx / len) * reach, y: to.y + (dy / len) * reach };
+    }
+    this.camera.centerOn(from.x, from.y);
+    this.landPan = { from, to, rect: r, t: -1 };
+    this.landHolds = holdsLine(chunkHolds(this.map, r));
   }
-  /** After the reveal: what the player hears and reads of the land they bought. */
+  /**
+   * After the reveal: what the player sees, hears and reads of the land they bought. The camera
+   * glides onto the chunk, a halo rings it, the stinger plays, and the toast says what it holds.
+   */
   announceLand() {
-    this.toasts.push(STR.overview.landOwned, 'good');
+    this.holdMoment();
+    const pan = this.landPan;
+    if (pan) {
+      pan.t = 0;
+      this.halos.spawn(pan.rect.x, pan.rect.y, pan.rect.w, pan.rect.h, 'piece');
+    }
+    this.toasts.push(
+      this.landHolds ? STR.overview.landOwnedWith(this.landHolds) : STR.overview.landOwned,
+      'good',
+    );
     audio.whenUnlocked(() => this.celebrateStinger());
+  }
+  /** The glide of the reveal: a smooth step from the opening view to the new chunk. */
+  private stepLandPan(dt: number) {
+    const pan = this.landPan;
+    if (!pan || pan.t < 0) return;
+    pan.t += dt;
+    const k = Math.min(1, pan.t / LAND_PAN_SECONDS);
+    const e = k * k * (3 - 2 * k);
+    this.camera.centerOn(
+      pan.from.x + (pan.to.x - pan.from.x) * e,
+      pan.from.y + (pan.to.y - pan.from.y) * e,
+    );
+    if (k >= 1) this.landPan = null;
   }
   /**
    * A town's balance for its label on the big map. The overview asks every frame, so the rows are
@@ -2906,6 +3041,37 @@ export class Game implements UiHost {
   /** What the Map pin cells let through. */
   private pinnedNotices() {
     return this.notices.list.filter((n) => alertOn(this.settings.alerts, n.type, 'pin'));
+  }
+  /**
+   * A train that has just lost its route: one toast naming it and the stop it cannot reach, with a
+   * button that shows the train. Once per break. Unless the player turned the toast channel of the
+   * "no route" row on: the alert desk says it then, and this would be the second voice.
+   */
+  private tellRouteBreaks() {
+    if (this.mode !== 'play') return;
+    const fresh = this.routeBreaks.update(this.fleet.trains, this.clock.time);
+    if (alertOn(this.settings.alerts, 'noroute', 'toast')) return;
+    for (const id of fresh) {
+      const t = this.fleet.byId(id);
+      if (!t) continue;
+      const stopId =
+        t.maintaining || !t.route.length
+          ? undefined
+          : (t.detour ?? t.route[t.routeIndex % t.route.length]);
+      const stop = stopId === undefined ? undefined : this.builder.stationById(stopId);
+      this.toasts.push(
+        stop ? STR.notice.noRouteTo(t.name, stop.name) : STR.notice.noRoute(t.name),
+        'warn',
+        [],
+        {
+          label: STR.notice.showTrain,
+          run: () => {
+            const p = this.fleet.byId(id)?.poses[0];
+            if (p) this.lookAtTile({ x: p.x, y: p.y });
+          },
+        },
+      );
+    }
   }
   /** A train reached a station: routine, so a notice only if the player turned its row on. */
   private noteArrival(t: Train, s: Station) {
@@ -3141,13 +3307,12 @@ export class Game implements UiHost {
     const G = STR.goal;
     const to = this.builder.stationById(c.destId)?.name ?? '?';
     const cargo = namesRich([c.cargo]);
+    const held = failed && c.delivered < 1 ? this.contractJobs.heldBack(c) : null;
+    const fine = failed ? moneyRich(this.contracts.failFine(c)) : '';
     const text = failed
-      ? G.contractFailed(
-          Math.floor(c.delivered),
-          c.amount,
-          cargo,
-          moneyRich(this.contracts.failFine(c)),
-        )
+      ? held
+        ? G.contractFailedHeld(Math.floor(c.delivered), c.amount, cargo, fine, namesRich([held]))
+        : G.contractFailed(Math.floor(c.delivered), c.amount, cargo, fine)
       : G.contractDone(c.amount, cargo, to, moneyRich(c.payout));
     this.ui.goalLine.say(text, failed, failed ? 14000 : 9000, performance.now());
   }
@@ -3181,12 +3346,12 @@ export class Game implements UiHost {
         const payout = b.source === 'contract';
         // a sale's coin comes after the phrase of the stop that made it; a payout's goes with its fanfare
         sfx('cash.earn', { amount: b.amount, pos: b.at, payout, delay: payout ? 0 : 0.9 });
-        // the first money of the save, and the round numbers after it
+        // the first money of the save, and the round numbers after it; they can land with a
+        // contract's own stinger, and one plays (`pickStinger`, in `drawFrame`)
         const was = this.economy.earned - b.amount;
-        if (was <= 0.5) sfx('milestone.first', { kind: 1, delay: 1.4 });
+        if (was <= 0.5) this.queueStinger(1);
         [1000, 10000, 100000].forEach((n, i) => {
-          if (was < n && this.economy.earned >= n)
-            sfx('milestone.first', { kind: 6 + i, delay: 1.4 });
+          if (was < n && this.economy.earned >= n) this.queueStinger(6 + i);
         });
       }
       const text = (spend ? '-' : '+') + fmtMoney(b.amount);
@@ -3578,6 +3743,8 @@ export class Game implements UiHost {
     this.handleInput(dt);
     this.closeTipsOnChange();
     this.followTrain(dt);
+    this.stepLandPan(dt);
+    this.playStinger();
     this.camera.update(dt);
     this.updateViewBlend(dt);
     // the beds follow the store: a dig or a fill that moves no ground is heard of nowhere else
@@ -3760,7 +3927,12 @@ export class Game implements UiHost {
     this.noticeTimer += dt;
     if (this.noticeTimer > 0.5) {
       this.noticeTimer = 0;
-      const stuck = this.traffic.stuckTrains(this.clock.time, this.fleet.trains);
+      const jams = this.fleet.jamGroups();
+      const stuck = this.traffic.stuckTrains(
+        this.clock.time,
+        this.fleet.trains,
+        new Set(jams.flatMap((j) => j.ids)),
+      );
       this.stuckNow = new Map(stuck.map((s) => [s.id, s.since]));
       this.notices.refresh({
         trains: this.fleet.trains,
@@ -3768,11 +3940,15 @@ export class Game implements UiHost {
         power: this.power,
         wear: this.builder.wear,
         stuck,
-        jams: this.fleet.jamGroups(),
+        jams,
         contracts: { board: this.contracts, now: this.clock.time },
         money: this.economy.money,
       });
       this.alerts.update(this.notices.list);
+      if (this.speedBeforeAgeReady > 0 && !this.agePaused && this.clock.speedIndex === 0)
+        this.agePaused = true;
+      this.tellRouteBreaks();
+      this.tellLowMoney();
       this.situationWindow.updateChips();
       this.eventDesk.pump();
       const tips = this.computeTips();

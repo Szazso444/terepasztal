@@ -843,15 +843,38 @@ export class Traffic {
    * held behind one that is loading or running is left out: it waits for something that ends. The
    * episode is still counted and logged (`observe`); only what the player is told is calmer.
    */
-  stuckTrains(now: number, trains?: Train[]): { id: number; since: number }[] {
+  stuckTrains(
+    now: number,
+    trains?: Train[],
+    jammed?: ReadonlySet<number>,
+  ): { id: number; since: number }[] {
     const out: { id: number; since: number }[] = [];
     for (const [id, s] of this.stats) {
       if (s.stuckSince === null) continue;
+      // a train in a jam has the jam's notice, with its advice; the stuck one would be a second alert
+      if (jammed?.has(id)) continue;
       const t = trains?.find((x) => x.id === id);
       if (t && trains && this.waitsForProgress(t, trains, now)) continue;
+      if (t && trains && this.waitsInRing(t, trains)) continue;
       out.push({ id, since: now - s.stuckSince });
     }
     return out;
+  }
+  /**
+   * Whether a train is one of a ring of trains each waiting for the next (two facing each other on
+   * a single line, say). That is a jam, or about to be one: the fleet names it once it has found
+   * that no train of it can pull aside, and the jam notice carries the advice. Until then the ring
+   * is not "stuck" for the player; it is not a train that waits for nothing.
+   */
+  private waitsInRing(t: Train, trains: Train[]): boolean {
+    const seen = new Set<number>();
+    let cur: Train | undefined = t;
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      const id: number | null | undefined = cur.blockedBy ?? cur.claimBlocker;
+      cur = id === null || id === undefined ? undefined : trains.find((x) => x.id === id);
+    }
+    return cur?.id === t.id;
   }
   /**
    * Whether a train held behind another waits for something that will end: the train in its way is

@@ -109,3 +109,41 @@ describe('the Depot knows what the wagons carry', () => {
     }
   });
 });
+
+describe('a held train names the one it waits behind', () => {
+  const by =
+    (list: { id: number; name: string; state: string; blocked?: boolean }[]) => (id: number) =>
+      list.find((x) => x.id === id) as never;
+  const held = { id: 2, state: 'moving', blocked: true, blockedBy: 1, claimBlocker: null } as never;
+
+  it('says whom, and that it loads, when the train ahead is loading', async () => {
+    const { behindOf } = await import('./trainNote');
+    const b = behindOf(held, by([{ id: 1, name: 'T1', state: 'loading' }]));
+    expect(b).toEqual({ name: 'T1', loading: true });
+    const n = trainNote(facts({ route: [], behind: b }), env());
+    expect(n?.text).toMatch(/T1/);
+    expect(n?.text).not.toBe(
+      trainNote(facts({ route: [], behind: { name: 'T1', loading: false } }), env())?.text,
+    );
+  });
+  it('names the claim holder when no train is directly in front', async () => {
+    const { behindOf } = await import('./trainNote');
+    const t = { id: 2, state: 'moving', blocked: true, blockedBy: null, claimBlocker: 3 } as never;
+    expect(behindOf(t, by([{ id: 3, name: 'T3', state: 'moving' }]))).toEqual({
+      name: 'T3',
+      loading: false,
+    });
+  });
+  it('says nothing of a train that is not held, or whose holder is unknown', async () => {
+    const { behindOf } = await import('./trainNote');
+    const free = {
+      id: 2,
+      state: 'moving',
+      blocked: false,
+      blockedBy: 1,
+      claimBlocker: null,
+    } as never;
+    expect(behindOf(free, by([{ id: 1, name: 'T1', state: 'loading' }]))).toBeNull();
+    expect(behindOf(held, by([]))).toBeNull();
+  });
+});

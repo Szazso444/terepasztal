@@ -168,3 +168,33 @@ describe('AgeScreen', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('AgeScreen tells the game when the age is entered', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => new FakeEl(tag),
+      createTextNode: (t: string) => t,
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const run = (result: { ok: boolean; message?: string }) => {
+    const order: string[] = [];
+    const screen = new AgeScreen(
+      { tier: 0, ageReady: true },
+      () => DIESEL,
+      { enterNextAge: () => result as never },
+      { close: () => order.push('close') },
+      () => order.push('toast'),
+      () => order.push('entered'),
+    );
+    const layout = footerLayout(screen.frameFooter(), false, () => {}, true)!;
+    layout.right[0].onClick();
+    return order;
+  };
+  it('after the screen is closed (its hold on the clock is let go first)', () => {
+    expect(run({ ok: true })).toEqual(['close', 'entered']);
+  });
+  it('not at all when the age was refused', () => {
+    expect(run({ ok: false, message: 'no' })).toEqual(['close', 'toast']);
+  });
+});

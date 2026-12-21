@@ -1297,6 +1297,20 @@ describe('audio in a browser', () => {
       expect(play).toHaveBeenLastCalledWith('ui.click', 0.25, {}, undefined);
     });
 
+    it('keeps the delivery chime out of a contract payout, and gives it back after', async () => {
+      const { bus } = await musicBus({});
+      const play = vi.spyOn(bus.synth, 'play').mockImplementation(() => {});
+      bus.holdDelivery(60_000);
+      bus.play('train.deliver');
+      expect(play).not.toHaveBeenCalled();
+      // the fanfare of the payout itself is not held
+      bus.play('contract.done');
+      expect(play).toHaveBeenCalledOnce();
+      bus.holdDelivery(-1);
+      bus.play('train.deliver');
+      expect(play).toHaveBeenCalledTimes(2);
+    });
+
     it('plays nothing of a group at 0, and the other groups as ever', async () => {
       const { bus } = await musicBus({});
       const play = vi.spyOn(bus.synth, 'play').mockImplementation(() => {});

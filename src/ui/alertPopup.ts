@@ -26,6 +26,8 @@ export class AlertPopup implements Screen {
     private readonly free: () => boolean,
     /** look at what a notice points to */
     private readonly look: (n: Notice) => void,
+    /** the button a notice offers (`Notice.action`) */
+    private readonly act: ((n: Notice) => void) | null = null,
   ) {}
 
   show(n: Notice) {
@@ -62,17 +64,30 @@ export class AlertPopup implements Screen {
       if (n) this.look(n);
     };
     // with no target the frame's own Close is the way out; the age that is ready leads to a screen
+    const doAct =
+      n?.action && this.act
+        ? [
+            {
+              label: n.action.label,
+              onClick: () => {
+                this.screens.close();
+                this.act?.(n);
+              },
+            },
+          ]
+        : [];
     return {
       actions: n?.target
         ? [
             { label: STR.alerts.close, onClick: () => this.screens.close() },
+            ...doAct,
             {
               label: n.target.kind === 'age' ? STR.alerts.open : STR.alerts.goTo,
               onClick: goTo,
               primary: true,
             },
           ]
-        : [],
+        : doAct,
     };
   }
 }

@@ -7073,3 +7073,20 @@ body:has(#modal-root[style*='display: flex']) #minimap {
   align-items: center;
   gap: 2px;
 }
+
+/* beside Dispatch: a train is out on this line and nothing lets two pass; calm, on a line of its own */
+.dp-rl > .k-note.dp-jam {
+  flex: 1 1 100%;
+  min-width: 0;
+  color: var(--amber);
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+.dp-jam:empty {
+  display: none;
+}
+.dp-rl-g:has(> .dp-jam:not(:empty)) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}

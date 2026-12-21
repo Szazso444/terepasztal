@@ -22,7 +22,7 @@ import type { LocoType, MendSkill, TrainClass } from '../data/content';
 import type { ResourceStore, StoreRegistry } from './stores';
 import type { Builder } from './build';
 import type { Station } from './stations';
-import { cargoDef, cargoClass } from './cargo';
+import { cargoDef, cargoClass, cargoName } from './cargo';
 import { content } from '../data/content';
 import { rules, daySeconds, weekSeconds } from './rules';
 import { stateOf } from './wear';
@@ -1161,6 +1161,7 @@ export class Train {
     if (!this.suspended) this.suspended = { schedule: this.schedule, routeIndex: this.routeIndex };
     this.job = j;
     this.jobPhase = 'origin';
+    this.putDownTried = false;
     this.schedule = [jobStop(j.originId, 'origin'), jobStop(j.destId, 'dest')];
     this.routeIndex = 0;
     this.detour = null;
@@ -1214,6 +1215,41 @@ export class Train {
     } else if (moving) this.setState('noRoute');
     else this.stateTime = 0;
   }
+  /**
+   * The train stood at the job's origin with no wagon free for the load and has already run a
+   * lap to put what it carried down at the destination: if it is still full, it gives the job back
+   * rather than wait. Not saved: after a load it simply tries the lap once more.
+   */
+  private putDownTried = false;
+  /** contracts this train gave back, for the fleet to pass on (`takeHandedBack`) */
+  private handedBack: { contractId: number; held: string }[] = [];
+  /** The contracts the train gave back since it was last asked, with what blocked it. */
+  takeHandedBack() {
+    const out = this.handedBack;
+    this.handedBack = [];
+    return out;
+  }
+  /** What the wagons carry that is not the job's load from its origin (null: nothing). */
+  private foreignCargo(): string | null {
+    const j = this.job;
+    for (const w of this.wagons)
+      if (w.cargo && w.amount > 1e-3 && !(j && w.cargo === j.cargo && w.origin === j.originId))
+        return w.cargo;
+    return null;
+  }
+  /** A wagon that takes the job's cargo and is empty, so the load has somewhere to go. */
+  private hasJobRoom() {
+    const j = this.job;
+    return (
+      !!j &&
+      this.wagons.some(
+        (w) =>
+          w.def.capacity > 0 &&
+          (w.def.accepts ?? []).includes(j.cargo) &&
+          (!w.cargo || w.amount <= 1e-3),
+      )
+    );
+  }
   /** Any of the job's cargo aboard, taken on at its origin. */
   private hasJobCargo() {
     const j = this.job;
@@ -1229,15 +1265,39 @@ export class Train {
   private stepJob(st: Station | null): 'go' | 'stay' | 'none' {
     if (this.job) {
       if (this.jobPhase === 'origin' && st?.id === this.job.originId) {
-        if (!this.hasJobCargo()) return 'stay';
-        this.jobPhase = 'dest';
-        this.routeIndex = 1;
-        return 'go';
+        if (this.hasJobCargo() || this.hasJobRoom()) {
+          this.putDownTried = false;
+          if (!this.hasJobCargo()) return 'stay';
+          this.jobPhase = 'dest';
+          this.routeIndex = 1;
+          return 'go';
+        }
+        // every wagon for the load is taken by something else: waiting here would be for ever.
+        // Run to the destination first, which takes the goods into its store; if the wagons are
+        // still full after that lap, the stops of the contract do not take them: give it back
+        const held = this.foreignCargo() ?? this.job.cargo;
+        if (!this.putDownTried) {
+          this.putDownTried = true;
+          this.jobPhase = 'dest';
+          this.routeIndex = 1;
+          this.lastMessage = ENGLISH.trainNote.wagonsOccupied(cargoName(held));
+          return 'go';
+        }
+        this.handedBack.push({ contractId: this.job.contractId, held });
+        this.putDownTried = false;
+        this.resumeProgram(false);
+        this.lastMessage = ENGLISH.trainNote.jobHandedBack(cargoName(held));
+        if (this.jobs.length) {
+          this.startJob();
+          return 'go';
+        }
+        return 'none';
       }
       if (this.jobPhase === 'dest' && st?.id === this.job.destId) {
         // delivered a load: another round until the book closes the contract
         this.jobPhase = 'origin';
         this.routeIndex = 0;
+        this.lastMessage = ENGLISH.trainNote.onContract(this.job.name);
         return 'go';
       }
       return 'go';
@@ -3463,7 +3523,9 @@ export class Train {
       if (stop.unload === 'none') break;
       if (!w.cargo || w.amount <= 0) continue;
       // never hand back what was taken on right here (a warehouse would just refill the wagon)
-      if (w.origin === st.id) continue;
+      // (a contract train on its way to put down what blocks its wagons does hand it back)
+      if (w.origin === st.id && !(this.job && this.jobPhase === 'dest' && !this.hasJobCargo()))
+        continue;
       if (cargoClass(w.cargo) === 'people') {
         // passengers only alight at a station that takes them (a town) and pay per head
         if (!st.accepts(w.cargo)) continue;

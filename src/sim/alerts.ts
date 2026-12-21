@@ -64,7 +64,8 @@ export const ALERT_DEFS: Record<
   full: { severity: 'problem', start: MARKED },
   starved: { severity: 'attention', start: MARKED },
   contract: { severity: 'attention', start: MARKED },
-  jam: { severity: 'attention', start: MARKED },
+  // the stuck toast of a jam is gone (a jam has this one), so the jam must speak up with its way out
+  jam: { severity: 'attention', start: ['icon', 'pin', 'toast'] },
   trackworn: { severity: 'attention', start: MARKED, event: true },
   slow: { severity: 'info', start: ['icon'] },
   note: { severity: 'info', start: ['icon', 'toast'], event: true },

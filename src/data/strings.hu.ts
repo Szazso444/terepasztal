@@ -70,7 +70,7 @@ export const HU: Strings = {
       'A várost az állomása lerakásakor nevezheted el, és bármikor átnevezheted.',
       'Mutass a dátum melletti korszakra, és látod, mit kér a következő.',
       'A vonat nem indul olyan útra, amelynek a végéről már nem érné el az üzemanyagot.',
-      'Az egyvágányú pályát egész szakaszokban osztja ki a játék, így a vonatok egy szakaszon belül sosem találkoznak szemből.',
+      'Egyvágányú vonalon két vonat csak kitérőnél fér el egymás mellett: váltó, egyenes szakasz, váltó. Építs egyet, mielőtt egy második vonat is rákerül a vonalra.',
     ],
   },
   hud: {
@@ -255,11 +255,17 @@ export const HU: Strings = {
     price: (v: number) => money(v),
     buyHint: 'kattints a vásárláshoz',
     buyTitle: 'Chunk vásárlása',
-    buyConfirm: (v: string) => `Megveszed ezt a chunkot? Ára: ${v}`,
+    buyConfirm: (v: string) => `Megveszed ezt a chunkot? Ára: ${v}.`,
     bought: 'A chunk feltérképezve. A szomszédos földek mostantól láthatók.',
     growing: 'Új földek feltérképezése a térkép szélén túl…',
     surveying: 'Új földek felmérése…',
     landOwned: 'Új föld a tiéd! A szomszédos chunkok már látszanak.',
+    landOwnedWith: (holds: string) =>
+      `Új föld a tiéd! ${holds} A szomszédos chunkok már látszanak.`,
+    holdsLand: (names: string) => `Többnyire ${names}.`,
+    holdsAnd: (a: string, b: string) => `${a} és ${b}`,
+    holdsWater: (percent: number) => `A terület ${percent}%-a víz.`,
+    holdsOnlyWater: 'Nyílt víz: nincs mit építeni rajta.',
     growHeld:
       'A térkép akkor nő túl a szélén, ha elmented és újra betöltöd a játékot. Addig a korábbi hiba miatt semmi sem mentődik automatikusan.',
     growRefused:
@@ -454,6 +460,10 @@ export const HU: Strings = {
     service: 'Úton a közeli üzemanyag- vagy vízvételi helyhez',
     onContract: (name: string) => `szerződést teljesít: ${name}`,
     regularRun: 'vissza a szokásos útvonalra',
+    wagonsOccupied: (cargo: string) =>
+      `a kocsik tele vannak (${cargo}); előbb azt rakja le a célállomáson`,
+    jobHandedBack: (cargo: string) =>
+      `visszaadta a szerződést: a kocsik tele vannak (${cargo}), és az útvonalon senki nem veszi át`,
     noTrackToStop: 'nem vezet sín a választott megállóhoz',
     noWork: 'nincs karbantartandó sín',
     noPlatform: (name: string) => `${name}: nincs peronvágány`,
@@ -473,7 +483,7 @@ export const HU: Strings = {
     waitAside: 'Útban van: helyre vár, ahová félreállhat',
     noWayAside: 'Útban van, és nincs olyan kitérő vagy szabad peron, ahová félreállhat',
     jammed:
-      'Beszorult: a vonalon nincs kitérő, így egyik vonat sem engedheti el a másikat. Építs egyet: a vonal mellett futó vágányt, mindkét végén egy-egy váltóval',
+      'Beszorult: a vonalon nincs kitérő, így egyik vonat sem engedheti el a másikat. Hívd vissza az egyiket a pályaudvarra, hogy szabad legyen a vonal, aztán építs kitérőt: a vonal mellett futó vágányt, mindkét végén egy-egy váltóval',
     keptBack:
       'Visszatartva: mindig ugyanannak a vonatnak enged utat, és nincs hol kikerülnie. Építs kitérőt',
     noWayOn: 'Félreállt, és innen nem vezet sín a következő megállóhoz',
@@ -892,6 +902,11 @@ export const HU: Strings = {
     closed: 'Fejlesztés alatt zárva',
     site: (units: number) => `Építés alatt · még ${Math.ceil(units)} egység anyag érkezik`,
     done: (name: string, level: number) => `${name} most ${level}. szintű`,
+    doneGain: (name: string, level: number, gains: string) =>
+      `${name} most ${level}. szintű: ${gains}`,
+    gainStorage: (a: number, b: number) => `raktár ${a} → ${b}`,
+    gainOutput: (a: number, b: number) =>
+      `${String(a).replace('.', ',')} → ${String(b).replace('.', ',')} hetente`,
   },
   notice: {
     more: (n: number) => `+${n} további`,
@@ -900,11 +915,15 @@ export const HU: Strings = {
     overweight: (n: string) => `${n}: túl nehéz a mozdonyoknak`,
     noRoute: (n: string) => `${n}: nincs útvonal a következő megállóhoz`,
     noRouteTo: (n: string, stop: string) => `${n}: nincs útvonal ide: ${stop}`,
+    showTrain: 'Megmutat',
     stuck: (n: string, sec: number) => `${n}: ${sec} mp óta nem mozdult`,
     ecoMode: (n: string) => `${n}: fogytán az üzemanyag, takarékosan halad`,
     held: (n: string) => `${n}: a forgalom feltartja`,
-    jam: (names: string[]) =>
-      `${names.length > 1 ? `${names.slice(0, -1).join(', ')} és ${names[names.length - 1]}` : names[0]} elzárja egymás útját az egyvágányú vonalon. Építs közéjük kitérőt: a vonal mellett futó vágányt, mindkét végén egy-egy váltóval. A zsákvágány nem elég az elkerüléshez.`,
+    jam: (names: string[], recall: string | null) =>
+      `${names.length > 1 ? `${names.slice(0, -1).join(', ')} és ${names[names.length - 1]}` : names[0]} elzárja egymás útját az egyvágányú vonalon. ${recall ? `Azonnal: hívd vissza a pályaudvarra a(z) ${recall} vonatot, a többi mehet tovább (a fedélzeten lévő rakományt eladja a játék). ` : ''}Tartós megoldás: építs kitérőt a vonalra: mellette futó vágányt, mindkét végén egy-egy váltóval. A zsákvágány nem elég az elkerüléshez.`,
+    jamToast: (names: string[], recall: string | null) =>
+      `${names.join(' és ')} elzárja egymás útját az egyvágányú vonalon.${recall ? ` Hívd vissza a(z) ${recall} vonatot, hogy szabad legyen a vonal.` : ''}`,
+    recallTrain: (n: string) => `Visszahív: ${n}`,
     junction: (level: string, x: number, y: number, trains: number, wait: number) =>
       `${level} csomópont (${x},${y}): ${trains} vonat, ${wait} mp veszteség`,
     junctionLevel: {
@@ -922,7 +941,8 @@ export const HU: Strings = {
     contractFailed: (n: string) => `Nem teljesült szerződés: ${n}`,
     contractDone: (n: string) => `Teljesült a szerződés: ${n}`,
     contractAtRisk: (n: string) => `Kifut az időből a szerződés: ${n}`,
-    lowMoney: 'Fogy a pénz: ha elfogy, vége a játéknak',
+    lowMoney:
+      'Fogy a pénz, és ha elfogy, vége a játéknak. Adj el árut a piacon, vagy várd meg a szerződés kifizetését.',
     contractOffered: (n: string) => `Új szerződésajánlat: ${n}`,
     arrived: (train: string, station: string) => `${train} megérkezett: ${station}`,
     contractNoTrain: (n: string) =>
@@ -1231,6 +1251,14 @@ export const HU: Strings = {
       `A szerződés teljesült: ${amount} egység árut (${cargo}) szállítottál ide: ${to}. Bevétel: ${money}.`,
     contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
       `A szerződés megbukott: ${delivered} / ${amount} (${cargo}) érkezett meg a határidőig. Bírság: ${fine}. Legközelebb vess egybe a méretet és a hátralévő időt a vonataiddal, mielőtt elfogadod.`,
+    contractFailedHeld: (
+      delivered: number,
+      amount: number,
+      cargo: string,
+      fine: string,
+      held: string,
+    ) =>
+      `A szerződés megbukott: ${delivered} / ${amount} (${cargo}) érkezett meg. A vonat kocsijai tele voltak ezzel: ${held}, és nem tudta lerakni, ezért nem fért fel rá az áru (${cargo}). Bírság: ${fine}. Ürítsd ki a kocsikat (vagy ne rakodjon ${held} árut az útvonalon), mielőtt a következő szerződést elfogadod.`,
   },
   advisor: {
     button: 'Tanácsadó',
@@ -1466,6 +1494,8 @@ export const HU: Strings = {
       `Egyik kocsija sem szállítja ezt: ${cargo}, pedig ezt termeli: ${station}.`,
     emptyNoWagons: (cargo: string, station: string) =>
       `Nincs kocsija, pedig ezt termeli: ${station} (${cargo}).`,
+    noPassing:
+      'Ezen a vonalon már jár egy vonat, és nincs kitérő, ahol elkerülhetnék egymást: szemből találkoznak, és mindkettő megáll. Építs kitérőt, amelyben elfér a vonat: váltó, egy szakasz egyenes sín, váltó.',
     emptyYes: 'Indítás így is',
     emptyNo: 'Kocsik módosítása',
     title: 'Pályaudvar',
@@ -1572,6 +1602,9 @@ export const HU: Strings = {
     noStations: 'Előbb építs állomásokat.',
     applyRoute: 'Útvonal alkalmazása',
     dispatch: 'Indítás',
+    onItsWay: (name: string, stop: string) => `${name} úton van ide: ${stop}`,
+    onItsWayBare: (name: string) => `${name} útnak indult`,
+    follow: 'Követés',
     namePlaceholder: 'Vonat neve',
     needTwoStops: 'Az útvonalhoz legalább két megálló kell',
     routeApplied: (n: string) => `${n}: útvonal frissítve`,
@@ -2555,6 +2588,8 @@ export const HU: Strings = {
     noWagonFor: (cargo: string) => `Nincs kocsi ehhez: ${cargo}`,
     loadingFill: (have: number, cap: number, cargo: string) => `Rakodás: ${have}/${cap} ${cargo}`,
     leavesIn: (time: string) => `kb. ${time} múlva indul`,
+    waitingBehind: (name: string) => `${name} mögött vár`,
+    waitingBehindLoading: (name: string) => `${name} mögött vár, mert az éppen rakodik`,
     title: 'Vonat',
     consist: 'Szerelvény és tartályok',
     tripStats: 'Kör statisztikái',

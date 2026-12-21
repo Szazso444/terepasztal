@@ -29,6 +29,8 @@ export interface NoteFacts {
   /** the station it stands at, and the stop it was given there */
   hereId: number | null;
   stop: Pick<StopPlan, 'waitFull' | 'load' | 'maxDwell'> | null;
+  /** held up by the train ahead of it, which it names; null when nothing holds it or it is not known */
+  behind?: { name: string; loading: boolean } | null;
 }
 
 /** What the note asks of the world. */
@@ -73,6 +75,15 @@ export function trainNote(f: NoteFacts, env: NoteEnv): TrainNote | null {
     )
       return { tone: 'warn', text: STR.train.noWagonFor(names(made)), fill: null };
   }
+  // the amber "Held": it says whom it waits for, so the wait is not a mystery
+  if (f.behind)
+    return {
+      tone: 'info',
+      text: f.behind.loading
+        ? STR.train.waitingBehindLoading(f.behind.name)
+        : STR.train.waitingBehind(f.behind.name),
+      fill: null,
+    };
   if (f.state !== 'loading' || f.hereId === null || f.stop?.load === 'none') return null;
   const made = env.produced(f.hereId);
   const options = holders.filter((w) => (w.def.accepts ?? []).some((c) => made.includes(c)));
@@ -92,10 +103,27 @@ export function trainNote(f: NoteFacts, env: NoteEnv): TrainNote | null {
   return { tone: 'info', text: `${head} · ${STR.train.leavesIn(fmtDuration(left))}`, fill };
 }
 
+/**
+ * The train a held train waits for: the one the traffic control holds it behind (`blockedBy`, or
+ * the train whose claim stops it). Null when nothing names it, or the train is not held.
+ */
+export function behindOf(
+  t: Pick<Train, 'state' | 'blocked' | 'blockedBy' | 'claimBlocker' | 'id'>,
+  byId: (id: number) => Pick<Train, 'name' | 'state' | 'blocked' | 'id'> | undefined,
+): { name: string; loading: boolean } | null {
+  // the amber state: held means blocked while moving (`stateText`)
+  if (!(t.blocked && t.state === 'moving')) return null;
+  const id = t.blockedBy ?? t.claimBlocker;
+  const other = id === null ? undefined : byId(id);
+  if (!other || other.id === t.id) return null;
+  return { name: other.name, loading: other.state === 'loading' };
+}
+
 /** The facts of a train, and the world around it, as the note reads them. */
-export function noteFactsOf(t: Train): NoteFacts {
+export function noteFactsOf(t: Train, byId?: (id: number) => Train | undefined): NoteFacts {
   const hereId = t.atStation?.id ?? null;
   return {
+    behind: byId ? behindOf(t, byId) : null,
     state: t.state,
     wagons: t.wagons,
     stateTime: t.stateTime,
@@ -121,6 +149,7 @@ export function noteEnvOf(stationById: (id: number) => Station | undefined): Not
 export function trainNoteOf(
   t: Train,
   stationById: (id: number) => Station | undefined,
+  byId?: (id: number) => Train | undefined,
 ): TrainNote | null {
-  return trainNote(noteFactsOf(t), noteEnvOf(stationById));
+  return trainNote(noteFactsOf(t, byId), noteEnvOf(stationById));
 }

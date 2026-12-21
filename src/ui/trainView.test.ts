@@ -219,6 +219,18 @@ describe('what a trip delivered and earned', () => {
     const closed = tripWith({ delivered: { coal: 9 }, worth: 180 }, 1);
     expect(tripLine({ lastTrip: closed, trip: run })?.running).toBe(false);
   });
+
+  it('shows a running trip that already holds a payment, not the last closed one', () => {
+    const closed = tripWith({ delivered: { coal: 9 }, worth: 180, paid: 67 }, 1);
+    const paying = {
+      ...tripWith({ delivered: { wheat: 5 }, worth: 74, paid: 1556 }, 0),
+      endedAt: 0,
+    };
+    const line = tripLine({ lastTrip: closed, trip: paying });
+    expect(line?.running).toBe(true);
+    expect(line?.paid).toBe(STR.format.money('1,556'));
+    expect(line?.goods).toEqual([{ res: 'wheat', amount: 5 }]);
+  });
 });
 
 describe('the arrival', () => {

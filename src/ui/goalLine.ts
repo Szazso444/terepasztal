@@ -171,7 +171,11 @@ export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalVi
       text = s.offers > 0 ? G.contractOffer(w.keys.contracts, w.contractsName) : G.contractWait;
       break;
     default:
-      text = over.grow ?? over.tip ?? ageLine;
+      // a contract offer that waits is the thing to do now: it outranks the purchase to grow with
+      text =
+        s.offers > 0
+          ? G.contractOffer(w.keys.contracts, w.contractsName)
+          : (over.grow ?? over.tip ?? ageLine);
   }
   // the steps are done: the next age stays in view, unless the sentence is already about it
   return { done, current, text, ...(current === null && text !== ageLine ? ageOf(ageLine) : {}) };
