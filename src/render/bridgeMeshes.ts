@@ -446,7 +446,9 @@ export function bridgeTileMeshes(tile: BridgeTile, plan: BridgePlan, surfaces: B
     s.draw();
     p.flush();
   }
-  if (t.water && feet.length) under.addChild(waterFade(feet, t.waterline ?? WATERLINE));
+  // a foot over painted water fades into it whether or not the tile itself is water: a tile at a
+  // bridge's end is land, and the river painted over its edge still stands round the post there
+  if (feet.length) under.addChild(waterFade(feet, t.waterline ?? WATERLINE));
   // The deck slab, then the far parapets on it.
   p.part = 'deck';
   prism(p, plan.deck, deck, underside, side, top, !stone);

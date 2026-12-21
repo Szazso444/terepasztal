@@ -1185,11 +1185,11 @@ describe('bridge meshes over the painted waterline', () => {
    * within half a pixel below their foot (the fade reaches the waterline, a face may end half a
    * pixel over it).
    */
-  const fadeOffFaces = (c: Crossing) => {
+  const fadeOffFaces = (c: Crossing, land = false) => {
     const ground = bankGround(c.banks),
       out: { tile: string; bands: number; off: string[] }[] = [];
     for (const { tile, plan } of tilesOf(c, ground)) {
-      const { under } = bridgeTileMeshes(tile, plan, surfaces),
+      const { under } = bridgeTileMeshes(land ? { ...tile, water: false } : tile, plan, surfaces),
         faces = new Set<string>();
       for (const m of meshes(under))
         if (m.label.startsWith('support:'))
@@ -1241,6 +1241,27 @@ describe('bridge meshes over the painted waterline', () => {
       overWater,
       (c) => {
         for (const { tile, off } of fadeOffFaces(c))
+          expect(off.slice(0, 5), `tile ${tile}: ${off.length} off its faces`).toEqual([]);
+      },
+      { seeds: SEEDS.slice(0, 40), shrink: shrinkCrossing },
+    );
+  }, 30_000);
+
+  it('fades a foot in painted water the same on a land tile as on a water tile', () => {
+    // A bridge's end tile is land, and the river painted over its edge still stands round a post
+    // there: its foot fades into the water as one on a water tile does, not a bare stick that ends
+    // short of the surface.
+    forAll(
+      overWater,
+      (c) => {
+        // the same plans, the tile's own flag the only difference
+        const wet = fadeOffFaces(c),
+          dry = fadeOffFaces(c, true);
+        expect(
+          dry.map((d) => [d.tile, d.bands]),
+          'bands on land tiles',
+        ).toEqual(wet.map((d) => [d.tile, d.bands]));
+        for (const { tile, off } of dry)
           expect(off.slice(0, 5), `tile ${tile}: ${off.length} off its faces`).toEqual([]);
       },
       { seeds: SEEDS.slice(0, 40), shrink: shrinkCrossing },
