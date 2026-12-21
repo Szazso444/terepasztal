@@ -325,10 +325,26 @@ describe('the flat form of a block', () => {
     }
   });
 
-  it('fades its fills and tells water from ground', () => {
+  it('fades its fills, and draws water and ground alike: no ghost of a tile in the dark', () => {
     const blue = (c: number) => c & 0xff;
-    expect(blue(stripColor(5.5, true))).toBeGreaterThan(blue(stripColor(5.5, false)));
-    expect(blue(stripColor(1.5, false))).toBeGreaterThan(blue(stripColor(W - 0.5, false)));
+    expect(blue(stripColor(1.5))).toBeGreaterThan(blue(stripColor(W - 0.5)));
+    // the same colours at a distance whatever stands there, so no tile's shape shows far out
+    const strip = stripOf(8, 8, (x, y) => ({
+      terrain: (x + y) % 2 ? Terrain.Water : Terrain.Grass,
+    }));
+    const tiles = stripBlocks(strip, oneRegion).flatMap((b) => b.tiles);
+    const colours = (water: boolean, past: number) =>
+      [
+        ...new Set(
+          tiles
+            .filter((t) => t.water === water && t.past === past)
+            .flatMap((t) => tileSurface(t).map((s) => s.color)),
+        ),
+      ].sort();
+    for (let past = 1; past <= W; past++) {
+      expect(colours(true, past).length, `water ${past} out`).toBeGreaterThan(0);
+      expect(colours(true, past), `${past} tiles out`).toEqual(colours(false, past));
+    }
   });
 
   it('goes over from the edge outwards in steps too small to see', () => {
@@ -339,15 +355,13 @@ describe('the flat form of a block', () => {
     const dists = Array.from({ length: W }, (_, past) =>
       Array.from({ length: bandsFor(past + 1) }, (_, i) => past + (i + 0.5) / bandsFor(past + 1)),
     ).flat();
-    for (const water of [false, true]) {
-      // at the edge it is the sea's colour, which the map's coast ends in too
-      expect(channels(stripColor(0, water))).toEqual(SEA_RGB);
-      for (let i = 1; i < dists.length; i++)
-        expect(
-          step(stripColor(dists[i - 1], water), stripColor(dists[i], water)),
-          `${water ? 'water' : 'ground'} ${dists[i]} tiles out`,
-        ).toBeLessThanOrEqual(4);
-    }
+    // at the edge it is the sea's colour, which the map's coast ends in too
+    expect(channels(stripColor(0))).toEqual(SEA_RGB);
+    for (let i = 1; i < dists.length; i++)
+      expect(
+        step(stripColor(dists[i - 1]), stripColor(dists[i])),
+        `${dists[i]} tiles out`,
+      ).toBeLessThanOrEqual(4);
   });
 
   it('gives every band the distance it lies past the map, round the corners too', () => {

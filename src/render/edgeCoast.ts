@@ -19,6 +19,20 @@ export const COAST_LAYERS: readonly (readonly [number, number])[] = [
 /** Tiles between two points of the coast's outline: about four world pixels. */
 const COAST_STEP = 0.125;
 /**
+ * How far the shore itself (where the sea's solid colour ends and the layers begin) may lie in from
+ * the map's outline, in tiles. With the layers' reach it stays within the two tiles the renderer
+ * paints the coast again for (`moveCoast`, worldRenderer.ts).
+ */
+export const COAST_WOBBLE = 0.6;
+/**
+ * Tiles the solid sea colour reaches out past the outline. The painted ground's last pixels lie up
+ * to a pixel or two beyond it, past where any layer begins, and showed there as a pale dotted
+ * hairline on the sea side of the sand.
+ */
+export const COAST_OVERLAP = 0.14;
+/** Tiles from a corner over which the shore settles back onto the outline, so two edges meet. */
+const CORNER_TAPER = 3;
+/**
  * World pixels of the line over the seam at the two lower edges, centred on the map's outline. The
  * ground's last rows are painted in alternate pixels, and where the coast is thin (a headland) they
  * show through it as a dashed line: the half of the line over the ground hides them.
@@ -32,6 +46,21 @@ const SEAM_WIDTH = 10;
 export function coastReach(t: number, seed: number): number {
   const bay = Math.max(0, Math.min(1, (surfaceNoise(t * 0.45, seed * 3.7, 941) - 0.5) * 2 + 0.5));
   return 0.15 + 0.65 * bay + 0.2 * surfaceNoise(t * 2.6, seed * 5.3, 947);
+}
+
+const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+/**
+ * How far in from the outline the shore lies `t` tiles along an edge of `length` tiles, 0 to
+ * COAST_WOBBLE: a slow swell over some ten tiles, so the line of the coast is no ruler line from one
+ * corner to the next. It is 0 at both corners. A pure function of its arguments, so the coast is
+ * the same every time it is painted.
+ */
+export function coastShore(t: number, length: number, seed: number): number {
+  const swell =
+    0.7 * surfaceNoise(t * 0.11, seed * 4.9, 953) + 0.3 * surfaceNoise(t * 0.29, seed * 7.3, 959);
+  const corner = unit(Math.min(t, length - t) / CORNER_TAPER);
+  return COAST_WOBBLE * unit((swell - 0.25) / 0.5) * corner;
 }
 
 /**
@@ -64,12 +93,21 @@ export function paintCoast(
         p = tileToWorld(x, y);
       return [p.x, p.y + lift(clampX(x), clampY(y))];
     };
+    // the sea: solid from just past the outline to the shore, which wanders in from it
+    const out: number[] = [],
+      shore: number[][] = [];
+    for (let t = 0; t <= e.length; t += COAST_STEP) {
+      out.push(...at(t, -COAST_OVERLAP));
+      shore.push(at(t, coastShore(t, e.length, edge)));
+    }
+    g.poly([...out, ...shore.slice().reverse().flat()]).fill({ color: COAST_COLOR });
     COAST_LAYERS.forEach(([reach, alpha], layer) => {
       const near: number[] = [],
         far: number[][] = [];
       for (let t = 0; t <= e.length; t += COAST_STEP) {
-        near.push(...at(t, 0));
-        far.push(at(t, reach * coastReach(t, edge * COAST_LAYERS.length + layer)));
+        const shore = coastShore(t, e.length, edge);
+        near.push(...at(t, shore));
+        far.push(at(t, shore + reach * coastReach(t, edge * COAST_LAYERS.length + layer)));
       }
       g.poly([...near, ...far.reverse().flat()]).fill({ color: COAST_COLOR, alpha });
     });
