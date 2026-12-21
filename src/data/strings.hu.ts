@@ -1491,7 +1491,7 @@ export const HU: Strings = {
     emptyNoWagons: (cargo: string, station: string) =>
       `Nincs kocsija, pedig ezt termeli: ${station} (${cargo}).`,
     noPassing:
-      'Már van egy vonat ezen a vonalon, és nincs hol két vonat elkerülje egymást. Elakadnak egymásban. Építs kitérőt, amely elég hosszú a vonatnak: váltó, egy szakasz egyenes sín, váltó.',
+      'Ezen a vonalon már jár egy vonat, és nincs kitérő, ahol elkerülhetnék egymást: szemből találkoznak, és mindkettő megáll. Építs kitérőt, amelyben elfér a vonat: váltó, egy szakasz egyenes sín, váltó.',
     emptyYes: 'Indítás így is',
     emptyNo: 'Kocsik módosítása',
     title: 'Pályaudvar',
