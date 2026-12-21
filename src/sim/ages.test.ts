@@ -46,7 +46,7 @@ beforeEach(() => {
 /** Every goal of the first three ages met, none of the new ones. */
 const AT_ELECTRIC: AgeSnapshot = {
   depots: 3,
-  population: 1000,
+  population: 150,
   earned: 100000,
   substations: 0,
   wires: 0,
@@ -182,8 +182,8 @@ describe('the diesel goal', () => {
 
   it('opens exactly on 100 residents or seventeen chunks, whatever the depots, around every threshold', () => {
     for (const depots of DEPOT_COUNTS)
-      for (const population of [0, 99, 100, 1000])
-        for (const chunks of [1, 9, 16, 17, 32]) {
+      for (const population of [0, 99, 100, 199])
+        for (const chunks of [1, 9, 16, 17, 18]) {
           const opens = population >= 100 || chunks >= 17;
           expect(
             ageAfter({ depots, population, chunks }),
@@ -592,5 +592,58 @@ describe('hidden ages', () => {
       expect(e.enterNextAge()).toBe(next !== null);
       if (next !== null) expect(e.tier).toBe(next);
     }
+  });
+});
+
+describe('no shown age hangs on money alone', () => {
+  it('gives every earned-money gate an alternative that is not money', () => {
+    // `earned` counts money made, and one rare contract can pay most of it: a gate on it alone
+    // would be a lottery, so each shown age that has one lists a second road in the same group
+    for (const def of AGE_DEFS) {
+      if (def.hidden) continue;
+      for (const entry of def.goals) {
+        const goals = 'anyOf' in entry ? entry.anyOf : [entry];
+        if (!goals.some((g) => g.kind === 'earned')) continue;
+        expect(
+          goals.some((g) => g.kind === 'population' || g.kind === 'chunks'),
+          `${def.id}: an earned gate with no other road`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('keeps each alternative road further along in the later ages', () => {
+    const target = (id: string, kind: string) => {
+      const def = AGE_DEFS.find((d) => d.id === id)!;
+      for (const e of def.goals)
+        for (const g of 'anyOf' in e ? e.anyOf : [e]) if (g.kind === kind) return g.target;
+      return undefined;
+    };
+    for (const kind of ['population', 'chunks']) {
+      const seq = ['diesel', 'electric', 'magnetic'].map((id) => target(id, kind));
+      expect(
+        seq.every((t) => t !== undefined),
+        `${kind} on every age`,
+      ).toBe(true);
+      expect(seq[1]!, kind).toBeGreaterThan(seq[0]!);
+      expect(seq[2]!, kind).toBeGreaterThan(seq[1]!);
+    }
+  });
+});
+
+describe('the Electric and Magnetic gates have three roads', () => {
+  it('opens each on money, residents or land, any one alone, and on none of them just short', () => {
+    // Electric: $100,000 earned, 200 residents, or 19 chunks
+    expect(ageAfter({ population: 100, earned: 100000 }), 'Electric on money').toBe(2);
+    expect(ageAfter({ population: 200 }), 'Electric on residents').toBe(2);
+    expect(ageAfter({ chunks: 19 }), 'Electric on land').toBe(2);
+    expect(ageAfter({ population: 199, chunks: 18, earned: 99999 }), 'Electric just short').toBe(1);
+    // Magnetic follows (Nuclear between them is hidden): $150,000, 300 residents, or 23 chunks
+    expect(ageAfter({ population: 100, earned: 150000 }), 'Magnetic on money').toBe(4);
+    expect(ageAfter({ population: 300 }), 'Magnetic on residents').toBe(4);
+    expect(ageAfter({ chunks: 23 }), 'Magnetic on land').toBe(4);
+    expect(ageAfter({ population: 299, chunks: 22, earned: 100000 }), 'Magnetic just short').toBe(
+      2,
+    );
   });
 });

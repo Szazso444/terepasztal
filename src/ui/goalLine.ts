@@ -74,6 +74,8 @@ export interface GoalContract {
   daysLeft: number;
   /** the name of the train that holds it, null when none does */
   train: string | null;
+  /** the quick-delivery bonus still open: what it adds (a money chip) and the game days it stays */
+  quick?: { bonus: string; days: number } | null;
 }
 
 /** The words and keys the sentences are built from, read from the game by the caller. */
@@ -230,7 +232,9 @@ export function contractText(c: GoalContract, w: GoalWords): string {
     : c.delivered > 0
       ? G.trainWorking(c.train)
       : G.trainOn(c.train, c.from, c.to);
-  return head + ' ' + tail;
+  // the quick-delivery bonus is said in the tooltip only: the line itself stays as short as it was
+  const quick = c.quick ? ' ' + G.quickGoal(c.quick.bonus, fmtDaysAbout(c.quick.days)) : '';
+  return head + quick + ' ' + tail;
 }
 
 /** How long a finished step's "done" note stands before the next step's sentence, ms. */

@@ -503,7 +503,26 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   shortPriceSlide: { label: 'Az ár visszacsúszása (hét)' },
   lowMoneyWarn: { label: 'Alacsony pénz figyelmeztetése ez alatt' },
   payoutMul: { label: 'Szerződés kifizetése x' },
-  failPenaltyMul: { label: 'Mulasztási bírság x' },
+  failPenaltyMul: {
+    label: 'Mulasztási bírság x',
+    hint: 'az elmulasztott határidő bírságát szorozza, ami a kifizetés egy hányada; a felmondás a bírság felébe kerül; 0 = nincs bírság, nincs felmondási díj',
+  },
+  contractSpeedBonus: {
+    label: 'Gyors teljesítés jutalma',
+    hint: 'a kifizetés ennyivel nő, ha a szerződés a lenti határidő-részen belül teljesül; 0 = nincs',
+  },
+  contractSpeedWithin: {
+    label: 'Gyors teljesítés határa (a határidő hányada)',
+    hint: 'az elfogadástól számítva; 0,5 = a határidő első fele',
+  },
+  contractStreakStep: {
+    label: 'Sorozatjutalom szerződésenként',
+    hint: 'minden egymás után teljesített szerződés ennyivel növeli a következők kifizetését; egy elmulasztott vagy lemondott szerződés megszakítja a sorozatot',
+  },
+  contractStreakMax: {
+    label: 'Sorozatjutalom legfeljebb',
+    hint: 'a sorozat legfeljebb ennyivel növeli a kifizetést, a kifizetés hányadában',
+  },
   deadlineMul: { label: 'Határidő hossza x' },
   contractOfferCount: {
     label: 'Nyitott ajánlatok a kezdő chunkon',

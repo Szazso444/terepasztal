@@ -42,7 +42,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 33;
+export const SAVE_VERSION = 34;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -858,6 +858,15 @@ export const MIGRATIONS: Migration[] = [
         lingering: [],
         weatherHold: null,
       }),
+  },
+  {
+    from: 33,
+    quiet: true,
+    note: 'contracts keep a streak: the count of contracts completed in a row starts at 0',
+    run: (j) => {
+      const stats = isRecord(j.contracts) && isRecord(j.contracts.stats) ? j.contracts.stats : null;
+      if (stats && stats.streak === undefined) stats.streak = 0;
+    },
   },
 ];
 /**

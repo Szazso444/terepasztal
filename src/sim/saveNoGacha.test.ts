@@ -114,7 +114,8 @@ describe('the step from v23', () => {
       ],
       nextId: 3,
       nextRefresh: 40,
-      stats: { completed: 0, failed: 0 },
+      // the later step that gives the board a streak has run too
+      stats: { completed: 0, failed: 0, streak: 0 },
       rng: 5,
     });
     expect(after.inventory).toEqual({

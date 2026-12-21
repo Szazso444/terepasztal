@@ -12,6 +12,7 @@ import {
 import { GAME_MODES, setGameMode, type GameMode } from './gameMode';
 import { scaleGoal } from './ages';
 import { startStock } from './step';
+import { content } from '../data/content';
 import { ENGLISH } from '../strings';
 import { HU } from '../data/strings.hu';
 
@@ -135,18 +136,26 @@ describe('the difficulty cards say what the rules do', () => {
   function figures(mode: GameMode): string[][] {
     const r = modeRules(mode);
     const vs = (k: keyof Rules) => pct((r[k] as number) / (n[k] as number));
-    const rows: string[][] = [[], [], [], [], [], []];
+    const rows: string[][] = [[], [], [], [], [], [], [], []];
+    // the last two lines of a card: what a missed deadline costs, and the price of the land
+    const fine = Math.round(content.contracts.failFine * r.failPenaltyMul * 100);
     if (mode === 'easy') {
       rows[1] = [vs('payoutMul'), vs('deadlineMul')];
       rows[4] = [vs('runningCostMul')];
       rows[5] = [vs('ageGoalMul')];
+      // Easy: a miss costs nothing, so the line carries no percentage
+      expect(fine).toBe(0);
     } else if (mode === 'hard') {
       rows[1] = [vs('payoutMul'), vs('deadlineMul')];
       rows[2] = [vs('eventRateMul')];
       rows[3] = [vs('trackWearMul'), Math.round(r.trackRepairPrice * 100) + '%'];
       rows[4] = [vs('runningCostMul')];
       rows[5] = [vs('ageGoalMul')];
-    } else rows[3] = [Math.round(r.trackRepairPrice * 100) + '%'];
+      rows[6] = [fine + '%'];
+    } else {
+      rows[3] = [Math.round(r.trackRepairPrice * 100) + '%'];
+      rows[5] = [fine + '%'];
+    }
     return rows;
   }
   const grouped = (v: number, sep: string) => String(v).replace(/\B(?=(\d{3})+$)/g, sep);
@@ -165,6 +174,11 @@ describe('the difficulty cards say what the rules do', () => {
         }
         const m = grouped(modeRules(mode).startMoney, sep);
         expect(lines[0], `${mode} start money`).toContain(lead + m);
+        // the land price is the rule's, on the last line of the card
+        const land = grouped(modeRules(mode).chunkCost, sep);
+        expect(lines[lines.length - 1], `${mode} land price`).toContain(lead + land);
+        // a card that says cancelling costs half of the fine: the data says so
+        if (mode !== 'easy') expect(content.contracts.cancelFineShare).toBe(0.5);
       }
     });
 

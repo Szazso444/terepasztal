@@ -5098,3 +5098,27 @@ describe('v30 to v31', () => {
     expect(KNOWN_SAVE_KEYS.has('events')).toBe(true);
   });
 });
+
+describe('v33 to v34', () => {
+  it('adds only the contract streak, as 0', () => {
+    const file = {
+      ...oldestSave(),
+      version: 33,
+      contracts: { contracts: [], stats: { completed: 4, failed: 1 } },
+    } as unknown as SaveGame;
+    const j = runStep(33, file);
+    expect(j.contracts).toEqual({ contracts: [], stats: { completed: 4, failed: 1, streak: 0 } });
+    expect(MIGRATIONS.find((m) => m.from === 33)).toBeDefined();
+  });
+
+  it('keeps a streak a file already has, and a file with no contracts block as it is', () => {
+    const had = {
+      ...oldestSave(),
+      version: 33,
+      contracts: { contracts: [], stats: { completed: 9, failed: 0, streak: 7 } },
+    } as unknown as SaveGame;
+    expect((runStep(33, had).contracts as { stats: { streak: number } }).stats.streak).toBe(7);
+    const bare = { ...oldestSave(), version: 33 } as SaveGame;
+    expect(runStep(33, bare).contracts).toEqual(bare.contracts);
+  });
+});

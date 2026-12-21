@@ -6,6 +6,7 @@ import { contractTitle, type ContractBoard } from './contracts';
 import { buildingDef, missingInput } from './buildings';
 import { cargoName } from './cargo';
 import { STR } from '../strings';
+import { chipToken } from './chipToken';
 import { rules } from './rules';
 import { RESOURCE_IDS } from './stores';
 import { trainToRecall, recallFactsOf } from './jamWayOut';
@@ -92,6 +93,14 @@ const BROKEN_EACH = 3;
  * Everything that deserves a marker: derived notices are recomputed from the live state every
  * refresh, transient ones (a failed contract, a purchase) are pushed with a lifetime.
  */
+/** An amount of money as a chip in a string (the UI draws its icon), thousands apart as the language writes them. */
+const moneyChip = (n: number, short = false) =>
+  chipToken({
+    id: 'money',
+    amount: Math.round(n).toLocaleString('en-US').replace(/,/g, STR.format.thousandsMark),
+    short,
+  });
+
 export class Notices {
   list: Notice[] = [];
   private transient: Notice[] = [];
@@ -148,7 +157,10 @@ export class Notices {
     /** the jams in force (`Fleet.jamGroups`): trains that block each other with no passing loop */
     jams?: { ids: number[]; names: string[]; x: number; y: number }[];
     /** the contract board and the game time */
-    contracts?: { board: Pick<ContractBoard, 'active' | 'offers' | 'remaining'>; now: number };
+    contracts?: {
+      board: Pick<ContractBoard, 'active' | 'offers' | 'remaining' | 'failFine' | 'fineCovered'>;
+      now: number;
+    };
     /** the funds: under `rules.lowMoneyWarn` they raise a warning */
     money?: number;
   }) {
@@ -350,14 +362,25 @@ export class Notices {
             text: STR.notice.contractAtRisk(contractTitle(c.name)),
             target: destOf(c.destId),
           });
-      for (const c of board.offers)
+      for (const c of board.offers) {
+        // what a miss would cost, said where the player is asked; and when the money cannot cover
+        // it, that it would end the game (nothing on Easy, where a miss costs nothing)
+        const fine = board.failFine(c);
+        const name = contractTitle(c.name);
+        const text =
+          fine <= 0
+            ? STR.notice.contractOffered(name)
+            : board.fineCovered(c)
+              ? STR.notice.contractOfferedFine(name, moneyChip(fine))
+              : STR.notice.contractOfferedRisk(name, moneyChip(fine, true));
         out.push({
           key: `offer:${c.id}`,
           kind: 'info',
           type: 'offer',
-          text: STR.notice.contractOffered(contractTitle(c.name)),
+          text,
           target: destOf(c.destId),
         });
+      }
     }
     if (src.money !== undefined && src.money < rules.lowMoneyWarn)
       out.push({

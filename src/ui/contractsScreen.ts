@@ -30,15 +30,21 @@ import type { AtlasRegistry } from '../engine/atlas';
 import { cargoDef } from '../sim/cargo';
 import { fmtSpanAbout } from './numberFormat';
 import { fragment, liveMeter, resIcon, ScrollKeep, setText } from './economyParts';
+import { setRich } from './resIcon';
+import { moneyRich } from './resTokens';
 import {
   activeByDeadline,
   contractTabs,
   deliveredShare,
   emptyKind,
+  fineLine,
+  offerBonusLine,
   payoutLost,
   pickTab,
+  quickOpenLine,
   recentContracts,
   statusTone,
+  streakNextLine,
   tabOfStatus,
   tabOnReturn,
   timeIsLow,
@@ -141,7 +147,10 @@ export class ContractsScreen implements Screen {
   }
   frameFooter(): FootSpec {
     const s = this.board.stats;
-    return { note: STR.contracts.stats(s.completed, s.failed) };
+    // the streak the next contract will get, once there is one
+    const streak = streakNextLine(s.streak, this.board.streakBonusShare(s.streak));
+    const stats = STR.contracts.stats(s.completed, s.failed);
+    return { note: streak ? `${stats} · ${streak}` : stats };
   }
 
   /** Stand on a tab: the empty Active tab points at the offers, Contract settings at Settings. */
@@ -177,6 +186,8 @@ export class ContractsScreen implements Screen {
       this.board.limit(),
       list.length ? true : this.board.canGenerate(),
       this.autoAccept?.state() ?? null,
+      // the streak the offers say they would add to
+      this.board.stats.streak,
       this.focused,
       list.map((c) => [
         c.id,
@@ -358,6 +369,30 @@ export class ContractsScreen implements Screen {
         el('b', { text: fmtSpanAbout(c.duration) }),
       ),
     );
+    // what a missed deadline costs, before the player commits to it; red, and saying the game
+    // would end, while the money does not cover that fine (read again every refresh: money moves)
+    if (this.board.failFine(c) > 0) {
+      const fineEl = el('div', { class: 'k-card-s' });
+      let shown = '';
+      this.live.push(() => {
+        const line = fineLine(this.board.failFine(c), this.board.fineCovered(c));
+        const text = line?.text ?? '';
+        if (text !== shown) {
+          shown = text;
+          setRich(fineEl, text);
+        }
+        fineEl.classList.toggle('ec-risk', line?.risk === true);
+        fineEl.style.display = line ? '' : 'none';
+      });
+      body.push(fineEl);
+    }
+    // quick delivery and the streak so far: what they would add, in one line
+    const bonus = offerBonusLine(this.board.offerBonuses(c), this.board.stats.streak);
+    if (bonus) {
+      const line = el('div', { class: 'k-card-s ec-quick' });
+      setRich(line, bonus);
+      body.push(line);
+    }
     const expires = el('span', { class: 'k-note ec-grow' });
     this.live.push(() =>
       setText(
@@ -403,6 +438,20 @@ export class ContractsScreen implements Screen {
       got.set(`${Math.floor(c.delivered)} / ${c.amount}`, deliveredShare(c), '');
     });
     body.push(time.root, got.root);
+    // while the quick-delivery window is open: what it adds and how long it stays; gone once past
+    if (this.board.speedWindow(c, this.clock.time)) {
+      const quick = el('div', { class: 'k-card-s ec-quick' });
+      let shown = '';
+      this.live.push(() => {
+        const text = quickOpenLine(this.board.speedWindow(c, this.clock.time), fmtSpanAbout);
+        if (text !== shown) {
+          shown = text;
+          setRich(quick, text);
+        }
+        quick.style.display = text ? '' : 'none';
+      });
+      body.push(quick);
+    }
     const train = c.trainId === null ? null : this.trainName?.(c.trainId);
     foot.push(
       train
@@ -414,7 +463,10 @@ export class ContractsScreen implements Screen {
           )
         : el('span', { class: 'k-note ec-grow ec-warn', text: STR.contracts.noTrain }),
       actionButton(
-        STR.contracts.cancelFine(fmtMoney(this.board.cancelFine(c))),
+        // where cancelling costs nothing the button says plain Cancel, not "fine 0"
+        this.board.cancelFine(c) > 0
+          ? STR.contracts.cancelFine(fmtMoney(this.board.cancelFine(c)))
+          : STR.contracts.cancelFree,
         () => void this.cancel(c),
         { cls: 'small danger' },
       ),
@@ -434,21 +486,28 @@ export class ContractsScreen implements Screen {
   }
 
   private async cancel(c: Contract) {
-    const fine = fmtMoney(this.board.cancelFine(c));
+    const amount = this.board.cancelFine(c);
+    const fine = moneyRich(amount, true);
     if (!this.board.canCancel(c)) {
       // the fine would take the last of the money: no click may end the game
       if (c.status === 'active') this.toast(STR.contracts.cancelNoMoney(fine), 'warn');
       return;
     }
+    const name = contractTitle(c.name);
+    // the fee, and that the streak ends with it
+    const streak = this.board.stats.streak;
+    const ends = streak >= 1 ? ` ${STR.contracts.streakEnds(streak)}` : '';
     const ok = await this.prompt.confirm(
       STR.contracts.cancelTitle,
-      STR.contracts.confirmCancel(contractTitle(c.name), fine),
+      (amount > 0
+        ? STR.contracts.confirmCancel(name, moneyRich(amount))
+        : STR.contracts.confirmCancelFree(name)) + ends,
       { yes: STR.contracts.cancelTitle, no: STR.contracts.keepContract, danger: true },
     );
     if (!ok) return;
-    if (this.board.cancel(c))
-      this.toast(STR.contracts.cancelledMsg(contractTitle(c.name), fine), 'warn');
-    else if (c.status === 'active') this.toast(STR.contracts.cancelNoMoney(fine), 'warn');
+    // the game says it was cancelled (its event carries the fine and the streak lost)
+    if (!this.board.cancel(c) && c.status === 'active')
+      this.toast(STR.contracts.cancelNoMoney(fine), 'warn');
     this.build(true);
   }
 }

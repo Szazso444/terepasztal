@@ -601,8 +601,8 @@ export interface ContractConfig {
   refreshIntervalDays: number;
   templates: ContractTemplate[];
   rarities: ContractRarityDef[];
-  /** fraction of the payout charged for cancelling an active contract */
-  cancelFine: number;
+  /** share of the missed-deadline fine charged for cancelling an active contract (0.5: half) */
+  cancelFineShare: number;
   /** fraction of the payout charged when the deadline is missed */
   failFine: number;
 }

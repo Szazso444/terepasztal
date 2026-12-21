@@ -15,6 +15,7 @@ import { simWorld, line } from '../testing/simWorld';
 import type { Builder } from './build';
 import type { Store } from './stores';
 import type { Contract } from './contracts';
+import { chipToken } from './chipToken';
 import type { PowerGrid } from './power';
 import type { Train } from './trains';
 
@@ -161,7 +162,13 @@ describe('the derived notices that are new', () => {
     if (!b) throw new Error(`no ${id} at ${x},${y}`);
     return b;
   }
-  const refresh = (w: ReturnType<typeof simWorld>, contracts?: Partial<Contract>[], now = 0) => {
+  const refresh = (
+    w: ReturnType<typeof simWorld>,
+    contracts?: Partial<Contract>[],
+    now = 0,
+    /** what a miss costs, and whether the money covers it */
+    fine = { amount: 0, covered: true },
+  ) => {
     w.notices.refresh({
       trains: [],
       builder: w.builder,
@@ -176,6 +183,8 @@ describe('the derived notices that are new', () => {
             return (contracts ?? []).filter((c) => c.status === 'offer') as Contract[];
           },
           remaining: (c, t) => Math.max(0, (c.expires - t) / c.duration),
+          failFine: () => fine.amount,
+          fineCovered: () => fine.covered,
         },
         now,
       },
@@ -305,6 +314,23 @@ describe('the derived notices that are new', () => {
     expect(n.key).toBe('offer:4');
     expect(n.text).toBe(STR.notice.contractOffered('Wood run'));
     expect(refresh(w, []).filter((m) => m.type === 'offer')).toEqual([]);
+  });
+
+  it('an offer says what a miss costs, and that it would end the game when the money cannot cover it', () => {
+    const { w } = depotWorld({});
+    const offer = [{ id: 4, name: 'Wood run', status: 'offer', destId: w.builder.stations[0].id }];
+    const money = (n: number, short = false) =>
+      chipToken({ id: 'money', amount: n.toLocaleString('en-US'), short });
+    const text = (fine: { amount: number; covered: boolean }) =>
+      refresh(w, offer as Partial<Contract>[], 0, fine).filter((m) => m.type === 'offer')[0];
+    const covered = text({ amount: 1900, covered: true });
+    expect(covered.text).toBe(STR.notice.contractOfferedFine('Wood run', money(1900)));
+    const risk = text({ amount: 1900, covered: false });
+    expect(risk.text).toBe(STR.notice.contractOfferedRisk('Wood run', money(1900, true)));
+    // the same offer, the same key: only its words change as the money moves
+    expect(risk.key).toBe(covered.key);
+    // nothing to say where a miss costs nothing (Easy)
+    expect(text({ amount: 0, covered: true }).text).toBe(STR.notice.contractOffered('Wood run'));
   });
 });
 

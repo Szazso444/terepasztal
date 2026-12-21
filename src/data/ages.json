@@ -24,8 +24,20 @@
     "id": "electric",
     "goals": [
       {
-        "kind": "earned",
-        "target": 100000
+        "anyOf": [
+          {
+            "kind": "earned",
+            "target": 100000
+          },
+          {
+            "kind": "population",
+            "target": 200
+          },
+          {
+            "kind": "chunks",
+            "target": 19
+          }
+        ]
       }
     ]
   },
@@ -43,8 +55,20 @@
     "id": "magnetic",
     "goals": [
       {
-        "kind": "earned",
-        "target": 150000
+        "anyOf": [
+          {
+            "kind": "earned",
+            "target": 150000
+          },
+          {
+            "kind": "population",
+            "target": 300
+          },
+          {
+            "kind": "chunks",
+            "target": 23
+          }
+        ]
       }
     ]
   },

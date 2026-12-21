@@ -71,10 +71,10 @@ describe('bringing a bundle in as text', () => {
     it('keeps an edit, and leaves the ticket fields behind', () => {
       const draft = clone(content);
       const edited = exported();
-      edited.cancelFine = 0.5;
+      edited.cancelFineShare = 0.25;
       importBundle(draft, JSON.stringify({ contracts: edited }));
       expect(Object.keys(changedTables(draft))).toEqual(['contracts']);
-      expect(draft.contracts.cancelFine).toBe(0.5);
+      expect(draft.contracts.cancelFineShare).toBe(0.25);
       expect(JSON.stringify(draft.contracts)).not.toMatch(/ticket/i);
     });
 

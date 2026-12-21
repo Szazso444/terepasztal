@@ -828,9 +828,20 @@ describe('a stored contracts edit, from before the tickets left', () => {
    * branch in `content.ts` and the tests here that apply one can go with it.
    */
   const STAMP = '39fa427f';
-  /** That table: today's with the fields it held. */
+  /**
+   * That table: today's with the fields it held, and the numbers it held (the fine and the two
+   * rarest multipliers have changed since; the stamp is of the table as it was).
+   */
   function withTickets() {
     const t = clone(shipped.DEFAULT_CONTENT.contracts);
+    t.failFine = 0.005;
+    // the cancellation fee was its own share of the payout then, not half the fine
+    delete (t as Partial<typeof t>).cancelFineShare;
+    (t as unknown as Table).cancelFine = 0.0025;
+    for (const r of t.rarities) {
+      if (r.id === 'epic') r.rewardMul = 15;
+      if (r.id === 'legendary') r.rewardMul = 50;
+    }
     const tickets = [1, 1, 2, 3, 2];
     const ticketMul = [1, 2, 3, 5, 10];
     t.templates.forEach((row, i) => ((row as unknown as Table).tickets = tickets[i]));
@@ -849,46 +860,48 @@ describe('a stored contracts edit, from before the tickets left', () => {
     expect(PAST_SHIPPED.contracts).toContain(STAMP);
   });
 
-  it("applies over today's table without its ticket fields, and without a word", async () => {
+  // The carry-over of such an edit (ticket fields dropped, the edit applied to today's table) lasts
+  // only while the table that ships is the first without tickets. The fine and the two rarest
+  // rewards changed it, so these edits are stale now, like an edit of any older table.
+  it("is set aside as stale, not applied over today's table, once the shipped table changed", async () => {
     const edited = withTickets();
     edited.rarities[0].rewardMul = 7;
     const mod = await load(stamped({ contracts: edited }, STAMP));
-    expect(mod.contentOverrideReport()).toEqual({ applied: ['contracts'], setAside: [] });
-    expect(mod.content.contracts.rarities[0].rewardMul).toBe(7);
+    const { applied, setAside } = mod.contentOverrideReport();
+    expect(applied).toEqual([]);
+    expect(setAside.map((s) => [s.key, s.reason])).toEqual([['contracts', 'stale']]);
+    expect(mod.content.contracts.rarities[0].rewardMul).toBe(
+      shipped.DEFAULT_CONTENT.contracts.rarities[0].rewardMul,
+    );
     noTicket(mod.content.contracts);
-    noTicket(mod.sourceContent.contracts);
-    expect(console.warn).not.toHaveBeenCalled();
+    expect(warnedAbout('contracts')).toBe(true);
   });
 
-  it('is no edit at all when all it changed was a ticket field', async () => {
+  it('leaves the shipped table in force when all it changed was a ticket field', async () => {
     const edited = withTickets();
     (edited.templates[0] as unknown as Table).tickets = 9;
     const mod = await load(stamped({ contracts: edited }, STAMP));
-    expect(mod.contentOverrideReport()).toEqual({ applied: [], setAside: [] });
+    expect(mod.contentOverrideReport().applied).toEqual([]);
     expect(mod.contentIsCustom()).toBe(false);
-    expect(console.warn).not.toHaveBeenCalled();
   });
 
-  it("is stored under today's stamp by the next Apply", async () => {
+  it("carries nothing into the editor's draft: it starts as today's table", async () => {
     const edited = withTickets();
-    edited.cancelFine = 0.5;
+    edited.cancelFineShare = 0.25;
     const mod = await load(stamped({ contracts: edited }, STAMP));
     const draft = clone(mod.sourceContent);
     expect(mod.validateContent(draft)).toEqual([]);
-    expect(Object.keys(mod.changedTables(draft))).toEqual(['contracts']);
-    expect(mod.writeContentOverrides(mod.changedTables(draft))).toBe(true);
-    const stored = localStorage.getItem(KEY)!;
-    noTicket(stored);
-    expect(JSON.parse(stored)).toEqual(stamped({ contracts: draft.contracts }));
+    expect(Object.keys(mod.changedTables(draft))).toEqual([]);
+    expect(draft.contracts.cancelFineShare).toBe(shipped.DEFAULT_CONTENT.contracts.cancelFineShare);
   });
 
-  it('still answers to validation: a broken edit is set aside as invalid', async () => {
+  it('sets a broken edit aside too: as stale, the first reason it meets', async () => {
     const edited = withTickets();
     (edited.rarities[0] as unknown as Table).weight = 'heavy';
     const mod = await load(stamped({ contracts: edited }, STAMP));
     const { applied, setAside } = mod.contentOverrideReport();
     expect(applied).toEqual([]);
-    expect(setAside.map((s) => [s.key, s.reason])).toEqual([['contracts', 'invalid']]);
+    expect(setAside.map((s) => [s.key, s.reason])).toEqual([['contracts', 'stale']]);
   });
 
   it('is stale as before when it was made from an older table than that', async () => {
@@ -904,12 +917,12 @@ describe('a stored contracts edit, from before the tickets left', () => {
     vi.doMock('./contracts.json', () => ({ default: changed }));
     try {
       const edited = withTickets();
-      edited.cancelFine = 0.5;
+      edited.cancelFineShare = 0.25;
       const mod = await load(stamped({ contracts: edited }, STAMP));
       const { applied, setAside } = mod.contentOverrideReport();
       expect(applied).toEqual([]);
       expect(setAside.map((s) => [s.key, s.reason])).toEqual([['contracts', 'stale']]);
-      expect(mod.content.contracts.cancelFine).toBe(changed.cancelFine);
+      expect(mod.content.contracts.cancelFineShare).toBe(changed.cancelFineShare);
       expect(warnedAbout('contracts')).toBe(true);
     } finally {
       vi.doUnmock('./contracts.json');
@@ -918,10 +931,10 @@ describe('a stored contracts edit, from before the tickets left', () => {
 
   it('in the old whole-bundle format: an edit converts without the ticket fields', async () => {
     const edited = withTickets();
-    edited.cancelFine = 0.5;
+    edited.cancelFineShare = 0.25;
     const mod = await load(oldBundle((b) => (b.contracts = edited)));
     expect(mod.contentOverrideReport().applied).toEqual(['contracts']);
-    expect(mod.content.contracts.cancelFine).toBe(0.5);
+    expect(mod.content.contracts.cancelFineShare).toBe(0.25);
     noTicket(mod.content.contracts);
     noTicket(localStorage.getItem(KEY));
     expect(console.warn).not.toHaveBeenCalled();
