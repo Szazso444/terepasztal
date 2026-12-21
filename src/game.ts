@@ -212,7 +212,7 @@ import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
 import { RouteBreaks } from './sim/routeBreak';
 import { chunkHolds } from './sim/chunkHolds';
-import { levelGain } from './ui/stationView';
+import { upgradeLine } from './ui/stationView';
 import { holdsLine } from './ui/chunkText';
 import { EventSystem, ageScale, freeChoice, type EventEnv, type EventWorld } from './sim/events';
 import { DEFAULT_CONTENT } from './data/content';
@@ -2714,16 +2714,8 @@ export class Game implements UiHost {
   /** "Farm Halt is now level 2: storage 60 → 120, 27.4 → 45.7 a week": what the level gave a station. */
   private upgradeText(e: Upgraded): string {
     const s =
-      e.kind === 'station' ? this.builder.stations.find((x) => x.x === e.x && x.y === e.y) : null;
-    if (!s || e.level < 2) return STR.upgrade.done(e.name, e.level);
-    const g = levelGain(s, e.level - 1, e.level);
-    const parts = [
-      ...(g.storage ? [STR.upgrade.gainStorage(...g.storage)] : []),
-      ...(g.output ? [STR.upgrade.gainOutput(...g.output)] : []),
-    ];
-    return parts.length
-      ? STR.upgrade.doneGain(e.name, e.level, parts.join(', '))
-      : STR.upgrade.done(e.name, e.level);
+      e.kind === 'station' ? this.builder?.stations.find((x) => x.x === e.x && x.y === e.y) : null;
+    return upgradeLine(s, e.name, e.level);
   }
   /**
    * Track raised to a bigger line shimmers piece by piece (`startPieceHalos`); track lowered does

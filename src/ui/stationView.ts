@@ -820,3 +820,23 @@ export function levelGain(
     output: ob === null || oa === ob ? null : [oa, ob],
   };
 }
+
+/**
+ * The line for a finished upgrade: what a station at level 2 or more gained (storage, weekly
+ * output), else the plain "is now level N". `s` is null for anything that is not a station.
+ */
+export function upgradeLine(
+  s: StationFacts | null | undefined,
+  name: string,
+  level: number,
+): string {
+  if (!s || level < 2) return STR.upgrade.done(name, level);
+  const g = levelGain(s, level - 1, level);
+  const parts = [
+    ...(g.storage ? [STR.upgrade.gainStorage(...g.storage)] : []),
+    ...(g.output ? [STR.upgrade.gainOutput(...g.output)] : []),
+  ];
+  return parts.length
+    ? STR.upgrade.doneGain(name, level, parts.join(', '))
+    : STR.upgrade.done(name, level);
+}
