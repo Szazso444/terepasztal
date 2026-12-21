@@ -1134,7 +1134,8 @@ describe('SimStep: money and stock', () => {
         let ages: number[] = [];
         const onEvent = w.contracts.onEvent;
         w.contracts.onEvent = (e) => {
-          if (e.kind === 'completed') completed.push(e.contract.payout);
+          // what the board paid: the payout with its speed and streak bonuses
+          if (e.kind === 'completed') completed.push(e.parts?.total ?? e.contract.payout);
           if (e.kind === 'failed') fines.push(w.contracts.failFine(e.contract));
           if (e.kind === 'cancelled') throw new Error('a step cancelled a contract');
           onEvent?.(e);

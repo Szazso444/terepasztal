@@ -8,7 +8,9 @@ import { Rng } from '../engine/rng';
 import { Builder } from './build';
 import { Economy } from './economy';
 import { resetStationIds } from './stations';
-import { rules, DEFAULT_RULES, daySeconds } from './rules';
+import { rules, DEFAULT_RULES, daySeconds, modeRules } from './rules';
+import { content } from '../data/content';
+import type { GameMode } from './gameMode';
 import {
   ContractBoard,
   contractLimit,
@@ -16,6 +18,7 @@ import {
   outputPerDay,
   supplyWithin,
   SUPPLY_MARGIN,
+  type ContractEvent,
   type Contract,
 } from './contracts';
 import {
@@ -573,7 +576,7 @@ describe('what a contract holds', () => {
     expect(JSON.stringify(back.toJSON())).toBe(text);
   });
 
-  it('pays money alone: a delivery that finishes one adds its payout and nothing else', () => {
+  it('pays money alone: a late delivery that finishes one adds its payout and nothing else', () => {
     const { builder, economy } = world();
     const board = new ContractBoard(new Rng(SEED), builder, economy);
     const c = board.generate(NOW, true)!;
@@ -581,12 +584,11 @@ describe('what a contract holds', () => {
     const before = JSON.stringify(economy.toJSON());
     const station = builder.stationById(c.destId)!;
     const money = economy.money;
-    board.onDelivery({
-      cargo: c.cargo,
-      amount: c.amount,
-      origin: c.originId,
-      station,
-    } as DeliveryEvent);
+    // late and first in a row: no speed bonus, no streak bonus, the payout as offered
+    board.onDelivery(
+      { cargo: c.cargo, amount: c.amount, origin: c.originId, station } as DeliveryEvent,
+      NOW + c.duration * 0.9,
+    );
     expect(c.status).toBe('done');
     expect(economy.money).toBe(money + c.payout);
     const { money: _m, earned: _e, ...rest } = JSON.parse(before) as Record<string, unknown>;
@@ -616,11 +618,13 @@ describe('the offers of a build, held against golden values', () => {
    * The goldens were taken from the build that still paid tickets, whose fields went out of every
    * contract without a draw of the stream changing. They pin the money, the number of offers and
    * their order: a change that moves one is a change to the game, not a number to update.
+   * Re-blessed once, on purpose, with the Epic and Legendary rewards (15 and 50 became 6 and 12): the
+   * draws, the asks and the deadlines are what they were, and only the payouts moved.
    */
   it.each([
-    [0, '04522a49f32fbb99'],
-    [1, '128acb577c9980f5'],
-    [2, '45b59b69b266173b'],
+    [0, '5f0d135b3541c7f1'],
+    [1, 'a31e4fc331c40935'],
+    [2, '39bb623823fa1112'],
   ])('age %i: forty offers in a row', (tier, want) => {
     const { builder, economy } = world();
     economy.tier = tier;
@@ -646,7 +650,7 @@ describe('the offers of a build, held against golden values', () => {
   };
 
   it('the long refresh alone is the board it always was: sixty days', () => {
-    expect(digest(sixtyDays(false))).toBe('86b854668101412d');
+    expect(digest(sixtyDays(false))).toBe('b761ec23e9a88547');
   });
 
   it('with the empty-slot fill, the first twenty-eight days are the same and the empty slot after the first offer expires is filled', () => {
@@ -658,7 +662,7 @@ describe('the offers of a build, held against golden values', () => {
     // a slot is empty for one sampled day at most (the tick an offer expires), never for a stretch
     expect(empty(fast)).not.toContain('truetrue');
     expect(empty(slow)).toContain('true'.repeat(10));
-    expect(digest(fast)).toBe('8f59b368e2837b39');
+    expect(digest(fast)).toBe('febf0300562442eb');
   });
 });
 
@@ -799,5 +803,147 @@ describe('an offer can be met by the pair it names', () => {
     const board = new ContractBoard(new Rng(SEED), builder, economy);
     expect(board.canGenerate()).toBe(false);
     expect(board.generate(NOW, true)).toBeNull();
+  });
+});
+
+describe('what a contract pays and costs: fine, speed bonus, streak', () => {
+  /** A board with one contract accepted at NOW; `finish(c, elapsedShare)` delivers it that far into its deadline. */
+  function desk() {
+    const { builder, economy } = world();
+    const board = new ContractBoard(new Rng(SEED), builder, economy);
+    const take = () => {
+      const c = board.generate(NOW, true)!;
+      expect(board.accept(c, NOW)).toBe(true);
+      return c;
+    };
+    const finish = (c: Contract, share: number) => {
+      const station = builder.stationById(c.destId)!;
+      const at = NOW + c.duration * share;
+      board.onDelivery(
+        { cargo: c.cargo, amount: c.amount, origin: c.originId, station } as DeliveryEvent,
+        at,
+      );
+    };
+    return { board, economy, take, finish };
+  }
+
+  it('fines a miss at the payout times the rule times the mode multiplier, and never on Easy', () => {
+    const { board, take } = desk();
+    const c = take();
+    const fine = (mul: number) => {
+      rules.failPenaltyMul = mul;
+      return board.failFine(c);
+    };
+    expect(fine(1)).toBe(Math.round(c.payout * content.contracts.failFine));
+    expect(fine(2)).toBe(Math.round(c.payout * content.contracts.failFine * 2));
+    expect(fine(0)).toBe(0);
+    // the shipped rule is a real fine: well over the cancellation fine, and Hard is twice Normal
+    expect(content.contracts.failFine).toBeGreaterThan(content.contracts.cancelFine * 10);
+    expect(modeRules('easy').failPenaltyMul).toBe(0);
+    expect(modeRules('hard').failPenaltyMul).toBe(2 * modeRules('normal').failPenaltyMul);
+  });
+
+  it('adds the speed bonus only at or before the share of the deadline the rule names', () => {
+    const { board, economy, take, finish } = desk();
+    const within = rules.contractSpeedWithin;
+    for (const [share, quick] of [
+      [0.1, true],
+      [within, true],
+      [within + 0.01, false],
+      [0.99, false],
+    ] as const) {
+      const c = take();
+      const before = economy.money;
+      board.stats.streak = 0;
+      finish(c, share);
+      const want = c.payout + (quick ? Math.round(c.payout * rules.contractSpeedBonus) : 0);
+      expect(economy.money - before, `finished ${share} into the deadline`).toBe(want);
+    }
+  });
+
+  it('raises the streak on a completion, caps its bonus, and a failure or a cancellation ends it', () => {
+    const { board, economy, take, finish } = desk();
+    // a late finish earns no speed bonus, so the money shows the streak alone
+    const seen: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      const c = take();
+      const before = economy.money;
+      finish(c, 0.9);
+      seen.push((economy.money - before) / c.payout - 1);
+      expect(board.stats.streak).toBe(i + 1);
+    }
+    for (let i = 0; i < seen.length; i++)
+      expect(seen[i]).toBeCloseTo(
+        Math.min(rules.contractStreakMax, i * rules.contractStreakStep),
+        2,
+      );
+    expect(Math.max(...seen)).toBeCloseTo(rules.contractStreakMax, 2);
+    expect(board.stats.streak).toBeGreaterThan(rules.contractStreakMax / rules.contractStreakStep);
+    // a failure resets it, and so does giving one up
+    const f = take();
+    board.tick(f.expires);
+    expect(f.status).toBe('failed');
+    expect(board.stats.streak).toBe(0);
+    finish(take(), 0.9);
+    expect(board.stats.streak).toBe(1);
+    const g = take();
+    expect(board.cancel(g)).toBe(true);
+    expect(board.stats.streak).toBe(0);
+  });
+
+  it('hands the parts of the payout to the completion event, adding up to what was paid', () => {
+    const { board, economy, take, finish } = desk();
+    const events: ContractEvent[] = [];
+    board.onEvent = (e) => events.push(e);
+    board.stats.streak = 3;
+    const c = take();
+    const before = economy.money;
+    finish(c, 0.2);
+    const done = events.find((e) => e.kind === 'completed')!;
+    const p = done.parts!;
+    expect(p.base).toBe(c.payout);
+    expect(p.streak).toBe(3);
+    expect(p.speedBonus).toBeGreaterThan(0);
+    expect(p.streakBonus).toBeGreaterThan(0);
+    expect(p.total).toBe(p.base + p.speedBonus + p.streakBonus);
+    expect(economy.money - before).toBe(p.total);
+  });
+
+  it('keeps the streak through a save, and gives a save without one a streak of 0', () => {
+    const { board, take, finish } = desk();
+    for (let i = 0; i < 3; i++) finish(take(), 0.9);
+    const saveA = saved(board) as ReturnType<ContractBoard['toJSON']>;
+    expect(saveA.stats.streak).toBe(3);
+    const { builder, economy } = world();
+    const b = new ContractBoard(new Rng(SEED), builder, economy);
+    b.load(saveA);
+    expect(b.stats.streak).toBe(3);
+    const old = JSON.parse(JSON.stringify(saveA)) as Record<string, Record<string, unknown>>;
+    delete old.stats.streak;
+    const c = new ContractBoard(new Rng(SEED), builder, economy);
+    c.load(old as unknown as ReturnType<ContractBoard['toJSON']>);
+    expect(c.stats.streak).toBe(0);
+  });
+});
+
+describe('rarity and land in the shipped data', () => {
+  it('keeps one rare roll from deciding a run', () => {
+    // the mean multiplier over the weights stays under 2.5, and no rarity pays more than 15x common
+    const rs = content.contracts.rarities;
+    const total = rs.reduce((n, r) => n + r.weight, 0);
+    const mean = rs.reduce((n, r) => n + r.weight * r.rewardMul, 0) / total;
+    expect(mean).toBeLessThan(2.5);
+    expect(Math.max(...rs.map((r) => r.rewardMul))).toBeLessThanOrEqual(15);
+    // rarer is never worth less
+    const byWeight = [...rs].sort((a, b) => b.weight - a.weight);
+    for (let i = 1; i < byWeight.length; i++)
+      expect(byWeight[i].rewardMul).toBeGreaterThanOrEqual(byWeight[i - 1].rewardMul);
+  });
+
+  it('prices the first ring of land by the mode: Easy below Normal below Hard', () => {
+    const price = (m: GameMode) => modeRules(m).chunkCost;
+    expect(price('easy')).toBeLessThan(price('normal'));
+    expect(price('normal')).toBeLessThan(price('hard'));
+    expect(price('normal')).toBe(DEFAULT_RULES.chunkCost);
   });
 });
