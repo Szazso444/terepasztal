@@ -1,6 +1,8 @@
 import { debugAccess } from '../engine/debugAccess';
 import { el, fmtMoney } from './dom';
 import { language, STR, type Language } from '../strings';
+import { nextStopId } from './trainView';
+import { dispatchLine } from './depotView';
 import { carryFields, SCREEN_FIELDS } from './uiCarry';
 import { audio, sfx } from '../engine/audio';
 import type { AtlasRegistry } from '../engine/atlas';
@@ -248,6 +250,8 @@ export interface UiHost {
   holdForScreen(hold: boolean): void;
   /** the clock runs again at the speed it had */
   resumeGame(): void;
+  /** the age screen entered the age: the clock gets its speed back and the world answers */
+  ageEntered(): void;
   /** apply the settings (audio, weather, signalling) and store them */
   applySettings(): void;
   /** store the settings without applying them */
@@ -407,6 +411,23 @@ export function createPlayUi(
   const hud = new Hud(d.clock, ages, d.atlas, d.tooltip, audio);
   const depot = new DepotScreen(d.inventory, d.fleet, d.builder, d.atlas, d.namePrompt);
   depot.onFocusTrain = (t) => host.focusTrain(t);
+  // the second train and later: where it goes, and a way to watch it (the first has its goal step)
+  depot.onDispatched = (t, trainsOut) => {
+    const next = nextStopId(t);
+    const line = dispatchLine(
+      trainsOut,
+      t.name,
+      next === null ? null : (d.builder.stationById(next)?.name ?? null),
+    );
+    if (line)
+      d.toasts.push(line, 'info', [], {
+        label: STR.depot.follow,
+        run: () => {
+          host.focusTrain(t);
+          host.selectFieldTrain(t);
+        },
+      });
+  };
   depot.onRedraw = () => d.screens.redraw();
   depot.stuckFor = (id) => host.stuckFor(id);
   depot.onFocusDepot = (dep, gate) => {
@@ -757,6 +778,7 @@ export function createPlayUi(
     d.commands,
     d.screens,
     (message, kind) => d.toasts.push(message, kind),
+    () => host.ageEntered(),
   );
   const openAge = () => {
     if (host.mode === 'play' && !menuOpen() && d.economy.ageReady) d.screens.open(ageScreen);

@@ -801,3 +801,22 @@ export function stationTimetable(s: StationFacts, w: StationWorld): StationTimet
     queued: rows.filter((r) => r.state === 'queued').length,
   };
 }
+
+/**
+ * What a station gained by rising from level `from` to level `to` (`s` is at `to` now): its storage
+ * and what it makes in a week, each as before and after; null where the level did not change it.
+ */
+export function levelGain(
+  s: StationFacts,
+  from: number,
+  to: number,
+): { storage: [number, number] | null; output: [number, number] | null } {
+  const a = storageAt(s, from);
+  const b = storageAt(s, to);
+  const oa = outputAt(s, from) ?? 0;
+  const ob = outputAt(s, to);
+  return {
+    storage: a === b ? null : [a, b],
+    output: ob === null || oa === ob ? null : [oa, ob],
+  };
+}

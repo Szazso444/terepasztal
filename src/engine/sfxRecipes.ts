@@ -1,6 +1,7 @@
 import type { SoundEvent } from './audio';
 import type { Synth } from './synth';
 import {
+  AGE_READY_KIND,
   dbToGain,
   fromD5,
   jitter,
@@ -568,8 +569,10 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
       [-5, 0, 7, 12, 16, 19],
       // 9: five contracts done
       [0, 3, 7, 12, 15],
+      // 10: an age is ready (kinds from AGE_READY_KIND up, one for each age): an open rising fifth and fourth
+      [0, 7, 12, 17, 19],
     ];
-    const kind = Math.max(0, Math.min(figures.length - 1, o.kind ?? 0));
+    const kind = (o.kind ?? 0) >= AGE_READY_KIND ? 10 : Math.max(0, Math.min(9, o.kind ?? 0));
     figures[kind].forEach((n, i) =>
       s.bell(j(J(n), 0.002), t + i * 0.13, v * 0.7, {
         dur: 0.6 + 0.1 * i,

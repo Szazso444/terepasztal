@@ -89,7 +89,7 @@ const EN = {
       'Name a town when you place its station. You can rename it any time.',
       'Hover the age beside the date to see what the next age asks for.',
       'A train never starts a leg it could not finish and still reach fuel from.',
-      'Single track is handed out in whole sections, so trains never meet head-on inside one.',
+      'On a single line two trains can pass only at a passing loop: a switch, a straight stretch, a switch. Build one before a second train shares the line.',
     ],
   },
   hud: {
@@ -331,6 +331,14 @@ const EN = {
     growing: 'Charting new land beyond the edge of the map…',
     surveying: 'Surveying new land…',
     landOwned: 'New land is yours! Neighbouring chunks are now in sight.',
+    /** the toast after the purchase, with what the chunk holds (`holdsLine`) */
+    landOwnedWith: (holds: string) =>
+      `New land is yours! ${holds} Neighbouring chunks are now in sight.`,
+    /** what a chunk holds, said in the buy box and in the toast */
+    holdsLand: (names: string) => `Mostly ${names}.`,
+    holdsAnd: (a: string, b: string) => `${a} and ${b}`,
+    holdsWater: (percent: number) => `${percent}% of it is water.`,
+    holdsOnlyWater: 'Open water: nothing to build on.',
     /** after a loop error the map cannot grow now, since growing stores the game first */
     growHeld:
       'The map grows past its edge once you save the game and reload it. Until then nothing is saved automatically, because of the earlier error.',
@@ -1156,6 +1164,11 @@ const EN = {
     /** a construction site, in place of the hours: the units of material still to come */
     site: (units: number) => `Under construction · ${Math.ceil(units)} units of material to come`,
     done: (name: string, level: number) => `${name} is now level ${level}`,
+    /** the same, with what the station gained: the parts are `gainStorage` and `gainOutput`, joined by a comma */
+    doneGain: (name: string, level: number, gains: string) =>
+      `${name} is now level ${level}: ${gains}`,
+    gainStorage: (a: number, b: number) => `storage ${a} → ${b}`,
+    gainOutput: (a: number, b: number) => `${a} → ${b} a week`,
   },
   notice: {
     more: (n: number) => `+${n} more`,
@@ -1164,6 +1177,8 @@ const EN = {
     overweight: (n: string) => `${n}: too heavy for its engines`,
     noRoute: (n: string) => `${n}: no route to its next stop`,
     noRouteTo: (n: string, stop: string) => `${n}: no route to ${stop}`,
+    /** the button of the toast that says a train lost its route: it leads to the train */
+    showTrain: 'Show',
     stuck: (n: string, sec: number) => `${n}: has not moved for ${sec} s`,
     ecoMode: (n: string) => `${n}: low on fuel, crawling to save it`,
     held: (n: string) => `${n}: held by traffic`,
@@ -1188,7 +1203,8 @@ const EN = {
     contractDone: (n: string) => `Contract completed: ${n}`,
     contractAtRisk: (n: string) => `Contract running out of time: ${n}`,
     /** money under `rules.lowMoneyWarn` */
-    lowMoney: 'Money is running low: at 0 the game is over',
+    lowMoney:
+      'Money is running low, and at 0 the game is over. Sell goods at the Market or wait for a contract payout.',
     contractOffered: (n: string) => `New contract offered: ${n}`,
     arrived: (train: string, station: string) => `${train} arrived at ${station}`,
     contractNoTrain: (n: string) => `No train can work "${n}": wrong wagons, no rails or no range`,
@@ -1780,6 +1796,9 @@ const EN = {
       `None of its wagons can carry ${cargo}, which ${station} makes.`,
     emptyNoWagons: (cargo: string, station: string) =>
       `It has no wagons, and ${station} makes ${cargo}.`,
+    /** beside Dispatch: a train is already out on this line and no loop lets two pass */
+    noPassing:
+      'A train is already out on this line and nothing lets two trains pass. They will block each other. Build a passing loop long enough for the train: a switch, a stretch of straight track, a switch.',
     emptyYes: 'Dispatch anyway',
     emptyNo: 'Change the wagons',
     title: 'Depot',
@@ -1888,6 +1907,10 @@ const EN = {
     noStations: 'Build stations first.',
     applyRoute: 'Apply route',
     dispatch: 'Dispatch',
+    /** the toast after a later train is sent out: where it goes, and the button that follows it */
+    onItsWay: (name: string, stop: string) => `${name} is on its way to ${stop}`,
+    onItsWayBare: (name: string) => `${name} is on its way`,
+    follow: 'Follow',
     namePlaceholder: 'Train name',
     needTwoStops: 'Route needs at least two stops',
     routeApplied: (n: string) => `${n}: route updated`,
@@ -2939,6 +2962,9 @@ const EN = {
     noWagonFor: (cargo: string) => `No wagon for ${cargo}`,
     loadingFill: (have: number, cap: number, cargo: string) => `Loading ${have}/${cap} ${cargo}`,
     leavesIn: (time: string) => `leaves in about ${time}`,
+    /** a train held up by one ahead of it: whom it waits for, and why that one stands */
+    waitingBehind: (name: string) => `Waiting behind ${name}`,
+    waitingBehindLoading: (name: string) => `Waiting behind ${name}, which is loading`,
     consist: 'Consist and tanks',
     tripStats: 'Loop statistics',
     gone: 'This train is no longer in service.',
