@@ -446,7 +446,7 @@ export function stripBlocks(
 export const stripFade = (past: number) => 1 - (past - 1) / EDGE_STRIP_TILES;
 
 /** The sea's own colour beside the map: the strip takes it over near the edge. */
-export const SEA_RGB = [0x1c, 0x62, 0x7c];
+export const SEA_RGB = [0x2c, 0x5e, 0x6e];
 
 /**
  * The colour of the strip `dist` tiles past the map's edge: the sea's own at the edge, where the

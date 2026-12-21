@@ -86,10 +86,11 @@ const SIGHT = 1.5,
 export const GROUND_BOX = [-0.6, 0.6 + SIGHT] as const;
 /**
  * Tile offsets from a bridge tile, along both axes, of the tiles whose terrain and paving make the
- * water painted in its GROUND_BOX: the painter's blend at a point reads tiles to 0.4 tile from it,
- * and the next tile on (terrainMaterials.ts).
+ * water painted in its GROUND_BOX: the painter's blend at a point reads the tiles its moved point
+ * (REACH, 1.5 tiles at most with the borders' wander) lands on or beside, and a tile has weight
+ * to a little over half a tile from its centre (SEAM). A test holds this to those constants.
  */
-export const WATER_TILES = [-1, 3] as const;
+export const WATER_TILES = [-2, 4] as const;
 /** World px of wall a raised span's arch leaves under the deck. */
 const ARCH_HEAD = 5;
 /** About half a world pixel on screen, in tile units along an axis. */
