@@ -155,7 +155,7 @@ const CASES: Case[] = [
  * along: the implementation was not what changed, the shoreline it is given was. Case 0 kept its
  * value.
  */
-const GOLDEN: number[] = [1150558404, 1449762148, 906918632, 337556725, 2313961766];
+const GOLDEN: number[] = [1150558404, 610714233, 767238336, 4133427559, 1950946985];
 
 describe('drawStreaks draws what it always drew (#559)', () => {
   CASES.forEach((c, i) => {

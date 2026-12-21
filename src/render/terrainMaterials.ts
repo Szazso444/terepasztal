@@ -82,33 +82,36 @@ export function surfaceMaterial(map: LandscapeMap, x: number, y: number) {
 }
 /**
  * How far, at most, the borders between materials wander off the tiles' own edges, in tiles along
- * either axis: a slow swell over some five tiles and a finer one over about one and a quarter. Draw
- * time only: the terrain and biome planes are untouched.
+ * either axis, in three swells: a long one over some eleven tiles that bends a long border, one
+ * over four that makes it meander, and a fine one over a tile and a quarter that roughens it. Draw
+ * time only: the terrain and biome planes are untouched. The steepest each can make the offset
+ * (3 times its size times its frequency) adds up to under 1 per tile, so a border bends and never
+ * folds back on itself.
  */
-export const WANDER_LARGE = 0.6;
-export const WANDER_SMALL = 0.2;
-export const MAX_WANDER = WANDER_LARGE + WANDER_SMALL;
+export const WANDER_LARGE = 0.55;
+export const WANDER_MID = 0.4;
+export const WANDER_SMALL = 0.15;
+export const MAX_WANDER = WANDER_LARGE + WANDER_MID + WANDER_SMALL;
 /** The share of the wander a coast (land against water) takes: the shore stays near its tiles. */
 export const COAST_WANDER = 0.65;
 /** The wander's noise lattice is turned this far off the tile axes, so its swells are not square. */
 const TURN = [Math.cos(0.52), Math.sin(0.52)] as const;
-/** Value noise sits near its middle; this stretches it over -1..1 (smoothly, and no further). */
-const spread = (n: number) => n * 2 - 1;
 /**
  * The offset of the borders at world point (wx, wy), tiles, in `out`: smooth value noise of the
  * world position alone, so every chunk, whatever its origin, reads the same offset. At most
- * MAX_WANDER on either axis and changing by less than a tile per tile, so it bends a border (the
- * painter's fine warp, far faster, is what crinkles it).
+ * MAX_WANDER on either axis (the painter's fine warp, far faster, is what crinkles a border).
  */
 export function borderWander(wx: number, wy: number, out: number[]) {
   const a = wx * TURN[0] + wy * TURN[1],
     b = wy * TURN[0] - wx * TURN[1];
   out[0] =
-    WANDER_LARGE * spread(surfaceNoise(a * 0.2, b * 0.2, 1301)) +
-    WANDER_SMALL * spread(surfaceNoise(a * 0.8, b * 0.8, 1303));
+    WANDER_LARGE * (surfaceNoise(a * 0.09, b * 0.09, 1301) * 2 - 1) +
+    WANDER_MID * (surfaceNoise(a * 0.25, b * 0.25, 1311) * 2 - 1) +
+    WANDER_SMALL * (surfaceNoise(a * 0.8, b * 0.8, 1303) * 2 - 1);
   out[1] =
-    WANDER_LARGE * spread(surfaceNoise(a * 0.2 + 37.3, b * 0.2 - 11.9, 1307)) +
-    WANDER_SMALL * spread(surfaceNoise(a * 0.8 - 5.1, b * 0.8 + 19.7, 1309));
+    WANDER_LARGE * (surfaceNoise(a * 0.09 + 37.3, b * 0.09 - 11.9, 1307) * 2 - 1) +
+    WANDER_MID * (surfaceNoise(a * 0.25 - 23.1, b * 0.25 + 8.7, 1313) * 2 - 1) +
+    WANDER_SMALL * (surfaceNoise(a * 0.8 - 5.1, b * 0.8 + 19.7, 1309) * 2 - 1);
 }
 
 /**
@@ -196,7 +199,7 @@ export function surfaceLocation(map: LandscapeMap, x: number, y: number) {
 }
 
 /** Where between two tile centres (tile units from the first) the blend's seam starts, and how wide it is. */
-const SEAM = 0.47,
+export const SEAM = 0.47,
   SEAM_WIDTH = 0.06;
 /** Feather only a 0.06-tile strip following the irregular interlock. */
 export function surfaceBlend(map: LandscapeMap, x: number, y: number, out: number[]) {
@@ -262,7 +265,7 @@ const ALL_WATER = 1 - 1e-6;
  * Farther than `surfaceLocation` moves a point (tile units, along either axis): the land's warp of
  * 0.29 and its tufts of 0.11 at most (the coast's warp is 0.12), and the borders' wander on top.
  */
-const REACH = 0.4 + MAX_WANDER;
+export const REACH = 0.4 + MAX_WANDER;
 /**
  * Whether the tiles the blend at (x, y) gives any weight are all water (1), none (0) or some (-1).
  * Tile T has weight where the moved point lies between 1 - SEAM before it and SEAM + SEAM_WIDTH
