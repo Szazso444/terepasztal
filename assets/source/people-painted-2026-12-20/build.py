@@ -31,16 +31,17 @@ GROUND_SRC = SOLE_SRC - 30
 # At 9 px a figure in its painted proportions is a thread that the grass swallows at 1x, so it is
 # cut a third wider than painted, and its contour and colour are a little heavier.
 WIDEN = 1.35
-RIM_TEXELS = 2
+RIM_TEXELS = 3  # contour on the light side's left edge
+TOP_TEXELS = 2  # and a thin one over the head, so the figure never melts into light grass
 # At 1x a figure is nine pixels tall and its painted clothes are brown and grey, the colours of the
 # plinths and paths it walks on. `lift` brings the darks up and the colour out, `rim_light` puts the
 # upper-left light on its edge, and `rim` draws the contour a pixel deep on the side away from the
 # light (right and below), so it parts from grass and from stone alike.
-LIFT_GAMMA = 0.72  # < 1 lifts the darks most
-LIFT_SAT = 1.35
-LIFT_ADD = 0.03
-LIGHT_TEXELS = 3  # rim light depth, from the upper-left edge
-LIGHT_MIX = 0.5
+LIFT_GAMMA = 0.8  # < 1 lifts the darks most
+LIFT_SAT = 1.6
+LIFT_ADD = 0.02
+LIGHT_TEXELS = 2  # rim light depth, from the upper-left edge, inside the contour
+LIGHT_MIX = 0.38
 LIGHT = (1.0, 0.93, 0.76)
 SHADE_TEXELS = 4  # contour on the shadow side: one world pixel
 
@@ -166,7 +167,8 @@ def rim_light(p):
 def rim(p):
     """
     A selective contour (art direction): the side rims, deeper on the shadow side (right and
-    below, `SHADE_TEXELS`) than on the light side (left, `RIM_TEXELS`), never the lit top.
+    below, `SHADE_TEXELS`) than on the light side (left, `RIM_TEXELS`), and only a thin one over the
+    top (`TOP_TEXELS`): at nine pixels a figure with no ink on its lit edge melts into light grass.
     """
     for step in range(SHADE_TEXELS):
         rgb, alpha = p[..., :3], p[..., 3]
@@ -176,6 +178,8 @@ def rim(p):
         if step < RIM_TEXELS:
             near[:, :-1] |= solid[:, 1:]  # pixel left of it
         near[1:, :] |= solid[:-1, :]  # pixel under it
+        if step < TOP_TEXELS:
+            near[:-1, :] |= solid[1:, :]  # pixel over it
         edge = near & ~solid
         ink = np.array(OUTLINE, np.float32) / 255
         add = np.where(edge, np.maximum(0.75 - alpha, 0), 0)
