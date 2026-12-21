@@ -1253,8 +1253,8 @@ export const HU: Strings = {
       `Ha ${left} belül leszállítod, ${bonus} gyors teljesítési jutalmat kapsz.`,
     trainNone: (key: string, cargo: string, dispatch: string, to: string) =>
       `Még nincs vonat rajta: ${key} (Pályaudvar), válassz olyan kocsikat, amelyek ezt szállítják: ${cargo}, aztán: ${dispatch}. A megfelelő kocsikkal induló vonat magától átveszi a munkát, és elviszi ide: ${to}.`,
-    contractDone: (amount: number, cargo: string, to: string, money: string) =>
-      `A szerződés teljesült: ${amount} egység árut (${cargo}) szállítottál ide: ${to}. Bevétel: ${money}.`,
+    contractDone: (amount: number, cargo: string, to: string, paid: string) =>
+      `A szerződés teljesült: ${amount} egység árut (${cargo}) szállítottál ide: ${to}. ${paid}.`,
     contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
       `A szerződés megbukott: ${delivered} / ${amount} (${cargo}) érkezett meg a határidőig. Bírság: ${fine}. Legközelebb vess egybe a méretet és a hátralévő időt a vonataiddal, mielőtt elfogadod.`,
     contractFailedFree: (delivered: number, amount: number, cargo: string) =>
@@ -2314,8 +2314,8 @@ export const HU: Strings = {
         'A sín feleannyira kopik, a javítás a Normálénak a fele.',
         'A vonatok 30%-kal kevesebb üzemanyagot égetnek.',
         'Minden korszak 30%-kal kevesebbet kér a belépéshez.',
-        'Az elmulasztott határidő nem kerül semmibe, a felmondás sem.',
-        'A föld első gyűrűje 9 000 $ chunkonként, minden további gyűrű drágább.',
+        'Nincs bírság az elmulasztott határidőért, felmondásért sem.',
+        'Föld: 9 000 $ chunkonként, kintebb drágább.',
       ],
       build: 'Közös készlet',
       chain: 'Egyszerű láncok',
@@ -2335,8 +2335,8 @@ export const HU: Strings = {
         'Az események olyan gyakran jönnek, ahogy a játék dobja őket.',
         'A sín a szokásos ütemben kopik; a javítás az építési ár 40%-a.',
         'Az üzemanyag és a korszakcélok a felsoroltak szerint.',
-        'Az elmulasztott határidő a kifizetés 15%-ába kerül; a felmondás ennek a felébe.',
-        'A föld első gyűrűje 12 000 $ chunkonként, minden további gyűrű drágább.',
+        'Elmulasztott határidő: a kifizetés 15%-a; felmondás: fele.',
+        'Föld: 12 000 $ chunkonként, kintebb drágább.',
       ],
       build: 'Közös készlet',
       chain: 'Teljes láncok',
@@ -2357,8 +2357,8 @@ export const HU: Strings = {
         'A sín 50%-kal gyorsabban kopik, a javítás az építési ár 60%-a.',
         'A vonatok 20%-kal több üzemanyagot égetnek.',
         'Minden korszak 30%-kal többet kér a belépéshez.',
-        'Az elmulasztott határidő a kifizetés 30%-ába kerül; a felmondás ennek a felébe.',
-        'A föld első gyűrűje 16 000 $ chunkonként, minden további gyűrű drágább.',
+        'Elmulasztott határidő: a kifizetés 30%-a; felmondás: fele.',
+        'Föld: 16 000 $ chunkonként, kintebb drágább.',
       ],
       build: 'Készletek 24 csempén belül',
       chain: 'Teljes láncok',

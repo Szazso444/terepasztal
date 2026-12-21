@@ -3337,7 +3337,8 @@ export class Game implements UiHost {
           : G.contractFailedFree(Math.floor(c.delivered), c.amount, cargo)
       : // the money actually paid, and what the streak gives the next contract
         [
-          G.contractDone(c.amount, cargo, to, moneyRich(paid?.total ?? c.payout)),
+          // the total here; the toast of the same moment carries how it was made up
+          G.contractDone(c.amount, cargo, to, STR.contracts.paid(moneyRich(paidOf(c, paid).total))),
           streakNextLine(
             this.contracts.stats.streak,
             this.contracts.streakBonusShare(this.contracts.stats.streak),

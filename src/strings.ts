@@ -1548,8 +1548,8 @@ const EN = {
     trainNone: (key: string, cargo: string, dispatch: string, to: string) =>
       `No train has it yet: press ${key} (Depot), pick wagons that carry ${cargo} and ${dispatch}. A train with the right wagons takes the job and delivers to ${to} by itself.`,
     /** said for a while when the contract is finished */
-    contractDone: (amount: number, cargo: string, to: string, money: string) =>
-      `Contract complete: ${amount} ${cargo} delivered to ${to}. ${money} earned.`,
+    contractDone: (amount: number, cargo: string, to: string, paid: string) =>
+      `Contract complete: ${amount} ${cargo} delivered to ${to}. ${paid}.`,
     /** said for a while when the contract failed: what went wrong, and what to do next time */
     contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
       `Contract failed: ${delivered} of ${amount} ${cargo} came in before time ran out. Fine ${fine}. Next time check the size and the time left against your trains before accepting.`,
@@ -2678,8 +2678,8 @@ const EN = {
         'Track wears half as fast, repairs cost half as much as on Normal.',
         'Trains burn 30% less fuel.',
         'Each age asks 30% less before you can enter it.',
-        'A missed deadline costs nothing, and neither does cancelling.',
-        'The first ring of land costs $9,000 a chunk, and each ring further out costs more.',
+        'No fine for a missed deadline, and none for cancelling.',
+        'Land: $9,000 a chunk, dearer further out.',
       ],
       build: 'Shared stock',
       chain: 'Simple chains',
@@ -2699,8 +2699,8 @@ const EN = {
         'Events as often as the game rolls them.',
         'Track wears at the normal rate; repairs cost 40% of the build price.',
         'Fuel as listed; the age goals as listed.',
-        'A missed deadline costs 15% of the payout; cancelling costs half of that.',
-        'The first ring of land costs $12,000 a chunk, and each ring further out costs more.',
+        'Missed deadline: 15% of the payout; cancelling, half.',
+        'Land: $12,000 a chunk, dearer further out.',
       ],
       build: 'Shared stock',
       chain: 'Full chains',
@@ -2721,8 +2721,8 @@ const EN = {
         'Track wears 50% faster, and repairs cost 60% of the build price.',
         'Trains burn 20% more fuel.',
         'Each age asks 30% more before you can enter it.',
-        'A missed deadline costs 30% of the payout; cancelling costs half of that.',
-        'The first ring of land costs $16,000 a chunk, and each ring further out costs more.',
+        'Missed deadline: 30% of the payout; cancelling, half.',
+        'Land: $16,000 a chunk, dearer further out.',
       ],
       build: 'Stores within 24 tiles',
       chain: 'Full chains',
