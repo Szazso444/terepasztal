@@ -4,9 +4,10 @@ import golden from '../art/atlasFrames.golden.json';
 import { structureFrame } from '../art/frames';
 import { TILE_W, tileToWorld } from '../engine/iso';
 import { structureScale } from '../render/assetScale';
-import { BUILDING_DEFS, buildingSpan } from '../sim/buildings';
+import { tieOffsets } from '../render/depthTies';
+import { BUILDING_DEFS, buildingFootprint, buildingSpan } from '../sim/buildings';
 import { DECOR_DEFS } from '../sim/build';
-import { STATION_DEFS, stationSpan } from '../sim/stations';
+import { STATION_DEFS, stationFootprint, stationSpan } from '../sim/stations';
 import { buildingPicture, decorPicture, stationPicture, supplyFrame } from './placedPicture';
 import { stationGhostFrame } from './toolRotation';
 
@@ -91,6 +92,54 @@ describe('a ghost is drawn from the picture the placed thing has', () => {
   });
 });
 
+describe('which of two buildings that sort alike is drawn over', () => {
+  it("gives a building its footprint, and its picture sorts with the footprint's front tile", () => {
+    for (const def of STATION_DEFS)
+      for (const rot of ROTS) {
+        const pic = stationPicture(atlas, { def, x: 5, y: 7, rot, spriteLevel: 1 });
+        if (def.depot && def.trackRows) {
+          expect(pic.foot, `${def.id} sorts under the trains`).toBeUndefined();
+          continue;
+        }
+        const foot = pic.foot!;
+        const tiles = stationFootprint(def.id, 5, 7, rot);
+        expect((foot.x1 - foot.x0) * (foot.y1 - foot.y0), `${def.id} r${rot} area`).toBe(
+          tiles.length,
+        );
+        for (const t of tiles)
+          expect(t.x >= foot.x0 && t.x < foot.x1 && t.y >= foot.y0 && t.y < foot.y1).toBe(true);
+        expect(pic.x + pic.y, `${def.id} r${rot} front`).toBe(foot.x1 - 1 + foot.y1 - 1);
+      }
+    for (const def of BUILDING_DEFS.filter((d) => !d.bridge))
+      for (const rot of ROTS) {
+        const pic = buildingPicture(atlas, { id: def.id, x: 5, y: 7, rot, level: 1 });
+        const foot = pic.foot!;
+        expect((foot.x1 - foot.x0) * (foot.y1 - foot.y0), `${def.id} r${rot} area`).toBe(
+          buildingFootprint(def.id, 5, 7, rot).length,
+        );
+        expect(pic.x + pic.y, `${def.id} r${rot} front`).toBe(foot.x1 - 1 + foot.y1 - 1);
+      }
+  });
+
+  it('draws a depot over the warehouse that stands behind it, as in the art review scene', () => {
+    // a narrow depot at (79,79) and a warehouse at (80,78) sorted alike: the warehouse, placed
+    // later, was drawn over the end of the depot
+    const look = (id: string, x: number, y: number) =>
+      stationPicture(atlas, {
+        def: STATION_DEFS.find((d) => d.id === id)!,
+        x,
+        y,
+        rot: 0,
+        spriteLevel: 1,
+      });
+    const depot = look('narrow_depot', 79, 79);
+    const warehouse = look('warehouse', 80, 78);
+    expect(depot.x + depot.y).toBe(warehouse.x + warehouse.y);
+    const [d, w] = tieOffsets([depot.foot!, warehouse.foot!]);
+    expect(d).toBeGreaterThan(w);
+  });
+});
+
 describe('the Charcoal Kiln', () => {
   const frame = painted.frames['structures/kiln' as keyof typeof painted.frames] as {
     w: number;
@@ -105,20 +154,20 @@ describe('the Charcoal Kiln', () => {
     h: (f.h / painted.resolution) * scale,
   });
 
-  it('stands on one tile and its picture agrees: narrower than the tile it stands on', () => {
+  it('stands on one tile and its picture agrees: no wider than the tile it stands on', () => {
     const def = BUILDING_DEFS.find((d) => d.id === 'kiln')!;
     expect(buildingSpan(def, 0)).toEqual({ w: 1, h: 1 });
     const k = drawn(frame, structureScale('structures/kiln'));
-    expect(k.w).toBeLessThan(TILE_W / 2);
+    expect(k.w).toBeLessThanOrEqual(TILE_W);
   });
 
-  it("is about half a farm halt's size on screen, every level", () => {
+  it('is drawn as it was packed, every level (the halving of 2026-12-19 is undone)', () => {
     for (const suffix of ['', '_lv2', '_lv3', '_lv4']) {
-      expect(structureScale(`structures/kiln${suffix}`)).toBe(0.5);
+      expect(structureScale(`structures/kiln${suffix}`)).toBe(1);
     }
+    // it stands beside a farm halt, not dwarfed by it: over half its height
     const k = drawn(frame, structureScale('structures/kiln')),
       f = drawn(farm, structureScale('structures/farm_1'));
-    expect(k.h / f.h).toBeGreaterThan(0.3);
-    expect(k.h / f.h).toBeLessThan(0.55);
+    expect(k.h / f.h).toBeGreaterThan(0.55);
   });
 });

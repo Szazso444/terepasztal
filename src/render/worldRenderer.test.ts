@@ -203,6 +203,8 @@ function renderer() {
     structures: new Map(),
     structureAnchors: new Map(),
     structureOvers: new Map(),
+    tieGroups: new Map(),
+    tieKeys: new Map(),
     structureLines: new Map(),
     windowLights: new Map(),
     lightPools: new Map(),

@@ -121,6 +121,7 @@ import { insideAt, surfaceVersions, type TileRect } from './fx';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
 import { layerPortals, TunnelPortals } from './tunnelPortals';
+import { tieOffsets, type Footprint } from './depthTies';
 import { keepOrderIncrementally } from './incrementalSort';
 import { HyperTubes, tubeDir } from './hyperTube';
 import type { ShedRail } from './shedRails';
@@ -2866,9 +2867,74 @@ export class WorldRenderer {
     return this.landscape.groundAllows(x, y, need);
   }
 
+  /**
+   * The buildings that share a depth key, by key, with the tiles each stands on: they are drawn in
+   * the order of those tiles, not of the order they were placed in (depthTies.ts).
+   */
+  private readonly tieGroups = new Map<number, Map<string, Footprint>>();
+  private readonly tieKeys = new Map<string, number>();
+  /**
+   * Building `id` is sorted at `key` and stands on `foot` (none: it takes no part). The others of
+   * its key are put in order again; the depth `id` itself is drawn at is returned.
+   */
+  private sortAmongEquals(id: string, key: number, foot: Footprint | undefined): number {
+    const was = this.tieKeys.get(id);
+    if (was !== undefined && (was !== key || !foot)) {
+      this.tieKeys.delete(id);
+      const old = this.tieGroups.get(was);
+      old?.delete(id);
+      if (old?.size) this.orderTies(was, id);
+      else this.tieGroups.delete(was);
+    }
+    if (!foot) return key;
+    let group = this.tieGroups.get(key);
+    if (!group) this.tieGroups.set(key, (group = new Map()));
+    group.set(id, foot);
+    this.tieKeys.set(id, key);
+    return key + this.orderTies(key, id);
+  }
+  /** Raise each building of a depth key to its place among them; `self`'s step is returned, not applied. */
+  private orderTies(key: number, self: string | null): number {
+    const group = this.tieGroups.get(key);
+    if (!group) return 0;
+    const ids = [...group.keys()];
+    const offsets = tieOffsets([...group.values()]);
+    let own = 0;
+    ids.forEach((id, i) => {
+      if (id === self) own = offsets[i];
+      else this.raiseTo(id, key + offsets[i]);
+    });
+    return own;
+  }
+  /** Move a building's picture to depth `to`, and what is drawn with it by the same step. */
+  private raiseTo(id: string, to: number) {
+    const s = this.structures.get(id);
+    if (!s) return;
+    const by = to - s.zIndex;
+    if (by === 0) return;
+    s.zIndex = to;
+    const fit = this.groundFits.get(id);
+    for (const part of [
+      this.windowLights.get(id),
+      fit?.foot,
+      fit?.weeds,
+      this.footings.get(id)?.plinth,
+    ])
+      if (part) part.zIndex += by;
+  }
+
   /** Place or update a tall structure sprite keyed by id in the depth-sorted object layer. */
   private readonly structureOvers = new Map<string, Sprite>();
-  setStructure(id: string, x: number, y: number, frame: string, layer = 20, dy = 0, dx = 0) {
+  setStructure(
+    id: string,
+    x: number,
+    y: number,
+    frame: string,
+    layer = 20,
+    dy = 0,
+    dx = 0,
+    foot?: Footprint,
+  ) {
     const f = this.atlas.get(frame);
     const marker = layer >= MARKER_LAYER;
     this.structureAnchors.set(id, { x, y, dx, dy, marker });
@@ -2882,7 +2948,7 @@ export class WorldRenderer {
     // texture, anchor and size: a reused sprite never keeps the size of the frame it showed
     const building = this.setSpriteFrame(s, frame);
     this.seatOnRail(s, id, x, y, dx, dy);
-    s.zIndex = depthKey(x, y, layer);
+    s.zIndex = this.sortAmongEquals(id, depthKey(x, y, layer), foot);
     // only a building has window lights and a ground fit; drop those of a building shown before
     // nor has one that stands in a room inside a mountain: no ground to fit, no sky over it
     if (!building || this.floorUnder(id, x, y) !== undefined) this.dropBuildingDressing(id);
@@ -3359,6 +3425,7 @@ export class WorldRenderer {
       }
   }
   removeStructure(id: string) {
+    this.sortAmongEquals(id, 0, undefined);
     this.setStructureOver(id, 0, 0, null);
     this.setStructureLine(id, null);
     const anchor = this.structureAnchors.get(id);

@@ -2422,7 +2422,7 @@ export class Game implements UiHost {
       if (t === Terrain.Hill && !inside) this.world.setFlattened(b.x, b.y, true);
       if (!inside) this.world.removeProps(b.x, b.y);
       const pic = buildingPicture(this.atlas, b);
-      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
+      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx, pic.foot);
     }
     if (buildingDef(b.id).power || buildingDef(b.id).substation) this.rebuildPower();
   }
@@ -2545,7 +2545,7 @@ export class Game implements UiHost {
       if (s.def.depot) this.world.setShedRails(s.footprint(), shedRails(s, this.track));
       // every kind of station is drawn from its `stationPicture`, as its build ghost is
       const pic = stationPicture(this.atlas, s);
-      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
+      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx, pic.foot);
       if (pic.line && pic.over) {
         this.world.setStructureLine(id, pic.line, pic.x, pic.y);
         this.world.setStructureOver(id, pic.over.x, pic.over.y, pic.over.frame);

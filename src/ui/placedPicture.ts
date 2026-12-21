@@ -13,6 +13,7 @@ import { levelAt } from '../world/elevation';
 import { climbAxes } from '../world/railProfile';
 import type { TrackClass } from '../world/track';
 import type { TexturedBridge } from '../render/worldRenderer';
+import type { Footprint } from '../render/depthTies';
 
 /** Whether the atlas has a frame: the registry, or a set of names in a test. */
 export interface FrameNames {
@@ -33,6 +34,18 @@ export interface Picture {
   layer: number;
   dx: number;
   dy: number;
+  /** the tiles it stands on, for a building: of two that sort alike the nearer is drawn over */
+  foot?: Footprint;
+}
+
+/** The footprint of a building of `w` x `h` tiles with its corner at (x, y). */
+function footOf(x: number, y: number, w: number, h: number): Footprint {
+  return { x0: x, y0: y, x1: x + w, y1: y + h };
+}
+/** The span of a station of `def` turned to `rot`, as the arguments of `footOf`. */
+function spanOf(def: StationDef, rot: number): [number, number] {
+  const { w, h } = stationSpan(def, rot);
+  return [w, h];
 }
 
 /** What a station is drawn from: a placed `Station`, or the one a ghost stands for. */
@@ -91,6 +104,7 @@ export function stationPicture(atlas: FrameNames, s: StationLook): StationPictur
       layer: 20,
       dx: off.x,
       dy: off.y,
+      foot: footOf(s.x, s.y, ...spanOf(def, s.rot)),
     };
   }
   if (size === 2) {
@@ -106,6 +120,7 @@ export function stationPicture(atlas: FrameNames, s: StationLook): StationPictur
       layer: 20,
       dx: 0,
       dy: -HALF_H_PX,
+      foot: footOf(s.x, s.y, ...spanOf(def, s.rot)),
     };
   }
   // one picture on its footprint's centre, sorted with its front tile (a Town Hall of 2 x 1)
@@ -123,6 +138,7 @@ export function stationPicture(atlas: FrameNames, s: StationLook): StationPictur
     layer: 20,
     dx: off.x,
     dy: off.y,
+    foot: footOf(s.x, s.y, w, h),
   };
 }
 
@@ -141,6 +157,7 @@ export function buildingPicture(
     layer: 20,
     dx: off.x,
     dy: off.y,
+    foot: footOf(b.x, b.y, w, h),
   };
 }
 
