@@ -193,7 +193,7 @@ export class ContractBoard {
   private nextFill = 0;
   /** `streak`: contracts completed in a row since the last failure or cancellation (saved) */
   stats = { completed: 0, failed: 0, streak: 0 };
-  /** the game time of the last tick, for a delivery that does not say when it was */
+  /** the game time of the last tick (saved), for a delivery that does not say when it was */
   private lastNow = 0;
   onEvent: ((e: ContractEvent) => void) | null = null;
 
@@ -360,6 +360,7 @@ export class ContractBoard {
     if (c.status !== 'offer' || this.activeFull()) return false;
     c.status = 'active';
     c.acceptedAt = now;
+    this.lastNow = Math.max(this.lastNow, now);
     c.expires = now + c.duration;
     this.onEvent?.({ kind: 'accepted', contract: c });
     return true;
@@ -519,11 +520,14 @@ export class ContractBoard {
       nextId: this.nextId,
       nextRefresh: this.nextRefresh,
       stats: this.stats,
+      now: this.lastNow,
       /** offer generator state; a save without it stays on the stream seeded from the map */
       rng: this.rng.state,
     };
   }
-  load(j: Omit<ReturnType<ContractBoard['toJSON']>, 'rng'> & { rng?: unknown }) {
+  load(
+    j: Omit<ReturnType<ContractBoard['toJSON']>, 'rng' | 'now'> & { rng?: unknown; now?: number },
+  ) {
     this.contracts = j.contracts.map((c) => ({
       ...c,
       rarity: CONTRACT_RARITIES.includes(c.rarity) ? c.rarity : 'common',
@@ -531,7 +535,8 @@ export class ContractBoard {
     }));
     this.nextId = j.nextId;
     this.nextRefresh = j.nextRefresh;
-    this.stats = { streak: 0, ...j.stats };
+    this.stats = { ...j.stats, streak: j.stats.streak ?? 0 };
+    this.lastNow = typeof j.now === 'number' ? j.now : 0;
     if (typeof j.rng === 'number') this.rng.state = j.rng;
   }
 }
