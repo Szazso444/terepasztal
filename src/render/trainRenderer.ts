@@ -790,6 +790,9 @@ export class TrainRenderer {
               seg.L / 2,
               true,
             );
+            // every copy takes the depth of the wagon's middle: placed by its own position the far ones
+            // would be drawn under the body they lie on
+            sprite.zIndex = depthKey(x, y, 16);
             setOwnTint(sprite, hex(col));
           });
         } else {

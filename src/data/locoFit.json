@@ -1794,7 +1794,7 @@
     "load": {
       "lift": 5,
       "copies": 3,
-      "spacing": 0.8
+      "spacing": 0.7
     },
     "smoke": [],
     "lamps": []
