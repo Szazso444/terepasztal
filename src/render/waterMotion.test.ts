@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Dir } from '../engine/iso';
 import { emptyMap } from '../world/mapgen';
 import { Terrain, type GameMap } from '../world/tiles';
+import { COAST_WANDER, MAX_WANDER } from './terrainMaterials';
 import { WaterMotion, channelPoint, inflow, slowness, travelTimes } from './waterMotion';
 
 /** A river along row 3, flowing east, with a thinner one joining it from the north at column 4. */
@@ -44,9 +45,12 @@ describe('the waves on a shore', () => {
   it('finds the waterline along the shore', () => {
     const s = motionOn(coast(), { x: 1, y: 0 });
     expect(s.n).toBeGreaterThan(0);
+    // the shore between tiles 11 and 12, as far off it as the coast's warp (0.12) and the borders'
+    // wander allow
+    const off = 0.12 + COAST_WANDER * MAX_WANDER;
     for (const x of s.x) {
-      expect(x).toBeGreaterThan(11);
-      expect(x).toBeLessThan(12);
+      expect(x).toBeGreaterThan(11 - off);
+      expect(x).toBeLessThan(12 + off);
     }
   });
 

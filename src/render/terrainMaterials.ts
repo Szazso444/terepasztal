@@ -80,7 +80,101 @@ export function surfaceMaterial(map: LandscapeMap, x: number, y: number) {
   const [u, v] = surfaceLocation(map, x, y);
   return materialAt(map, u, v);
 }
-function surfaceLocation(map: LandscapeMap, x: number, y: number) {
+/**
+ * How far, at most, the borders between materials wander off the tiles' own edges, in tiles along
+ * either axis: a slow swell over some five tiles and a finer one over about one and a quarter. Draw
+ * time only: the terrain and biome planes are untouched.
+ */
+export const WANDER_LARGE = 0.6;
+export const WANDER_SMALL = 0.2;
+export const MAX_WANDER = WANDER_LARGE + WANDER_SMALL;
+/** The share of the wander a coast (land against water) takes: the shore stays near its tiles. */
+export const COAST_WANDER = 0.65;
+/** The wander's noise lattice is turned this far off the tile axes, so its swells are not square. */
+const TURN = [Math.cos(0.52), Math.sin(0.52)] as const;
+/** Value noise sits near its middle; this stretches it over -1..1 (smoothly, and no further). */
+const spread = (n: number) => n * 2 - 1;
+/**
+ * The offset of the borders at world point (wx, wy), tiles, in `out`: smooth value noise of the
+ * world position alone, so every chunk, whatever its origin, reads the same offset. At most
+ * MAX_WANDER on either axis and changing by less than a tile per tile, so it bends a border (the
+ * painter's fine warp, far faster, is what crinkles it).
+ */
+export function borderWander(wx: number, wy: number, out: number[]) {
+  const a = wx * TURN[0] + wy * TURN[1],
+    b = wy * TURN[0] - wx * TURN[1];
+  out[0] =
+    WANDER_LARGE * spread(surfaceNoise(a * 0.2, b * 0.2, 1301)) +
+    WANDER_SMALL * spread(surfaceNoise(a * 0.8, b * 0.8, 1303));
+  out[1] =
+    WANDER_LARGE * spread(surfaceNoise(a * 0.2 + 37.3, b * 0.2 - 11.9, 1307)) +
+    WANDER_SMALL * spread(surfaceNoise(a * 0.8 - 5.1, b * 0.8 + 19.7, 1309));
+}
+
+/**
+ * Per tile, how freely a border may wander there: 0 on a river's or a glacier's tile, where the
+ * channel is cut to the tile's own geometry, rising to 1 two tiles from one. Rivers and ice do not
+ * change once a map is made (waterPaint.ts), so it is kept with the terrain plane. Null: no river
+ * or ice on the map, wander everywhere.
+ */
+const calms = new WeakMap<Uint8Array, Float32Array | null>();
+function calmOf(map: LandscapeMap): Float32Array | null {
+  const known = calms.get(map.terrain);
+  if (known !== undefined) return known;
+  const { w, h, terrain } = map;
+  const source = (i: number) => terrain[i] === Terrain.Ice || isRiver(map, i);
+  let calm: Float32Array | null = null;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (!source(y * w + x)) continue;
+      calm ??= new Float32Array(w * h).fill(1);
+      // the tiles within two of it: 0 on it, up to 1 at two tiles
+      for (let v = Math.max(0, y - 2); v <= Math.min(h - 1, y + 2); v++)
+        for (let u = Math.max(0, x - 2); u <= Math.min(w - 1, x + 2); u++) {
+          const near = smooth((Math.hypot(u - x, v - y) - 0.5) / 1.5);
+          if (near < calm[v * w + u]) calm[v * w + u] = near;
+        }
+    }
+  calms.set(terrain, calm);
+  return calm;
+}
+/** The calm at map point (x, y): the tile calms interpolated between the tiles' centres. */
+function calmAt(calm: Float32Array, map: LandscapeMap, x: number, y: number) {
+  const fx = Math.max(0, Math.min(map.w - 1, x)),
+    fy = Math.max(0, Math.min(map.h - 1, y)),
+    ix = Math.min(map.w - 2, Math.floor(fx)),
+    iy = Math.min(map.h - 2, Math.floor(fy));
+  if (ix < 0 || iy < 0) return calm[Math.round(fy) * map.w + Math.round(fx)];
+  const u = fx - ix,
+    v = fy - iy,
+    k = iy * map.w + ix;
+  return (
+    (calm[k] * (1 - u) + calm[k + 1] * u) * (1 - v) +
+    (calm[k + map.w] * (1 - u) + calm[k + map.w + 1] * u) * v
+  );
+}
+
+/**
+ * How much of a coast map point (x, y) is, 0 on land two tiles from water to 1 at the water's own
+ * edge and in it: the water of the four tiles round the point, interpolated between their centres
+ * and doubled, so it climbs over the half tile of land beside the shore and is whole from there.
+ * Continuous, so the borders' wander eases toward the coast's instead of jumping where the point
+ * crosses into its reach.
+ */
+function shoreShare(map: LandscapeMap, x: number, y: number) {
+  const ix = Math.floor(x),
+    iy = Math.floor(y),
+    u = x - ix,
+    v = y - iy,
+    w = (tx: number, ty: number) => (materialAt(map, tx, ty) === Material.Water ? 1 : 0),
+    g =
+      (w(ix, iy) * (1 - u) + w(ix + 1, iy) * u) * (1 - v) +
+      (w(ix, iy + 1) * (1 - u) + w(ix + 1, iy + 1) * u) * v;
+  return smooth(g * 2);
+}
+
+const swell = [0, 0];
+export function surfaceLocation(map: LandscapeMap, x: number, y: number) {
   const wx = x + map.originX,
     wy = y + map.originY;
   const coastal =
@@ -91,9 +185,13 @@ function surfaceLocation(map: LandscapeMap, x: number, y: number) {
     materialAt(map, x, y - 0.4) === 5;
   const width = coastal ? 0.12 : 0.29;
   const q = coastal ? 0 : (surfaceNoise(wx * 10, wy * 10, 65) - 0.5) * 0.22;
+  // the borders' slow wander, less beside water and none beside a river or a glacier
+  borderWander(wx, wy, swell);
+  const calm = calmOf(map),
+    free = (1 - (1 - COAST_WANDER) * shoreShare(map, x, y)) * (calm ? calmAt(calm, map, x, y) : 1);
   return [
-    x + (surfaceNoise(wx * 3.1, wy * 3.1, 5) - 0.5) * width * 2 + q,
-    y + (surfaceNoise(wx * 3.1, wy * 3.1, 11) - 0.5) * width * 2 + q * 0.7,
+    x + (surfaceNoise(wx * 3.1, wy * 3.1, 5) - 0.5) * width * 2 + q + swell[0] * free,
+    y + (surfaceNoise(wx * 3.1, wy * 3.1, 11) - 0.5) * width * 2 + q * 0.7 + swell[1] * free,
   ];
 }
 
@@ -162,9 +260,9 @@ export function paintedWater(
 const ALL_WATER = 1 - 1e-6;
 /**
  * Farther than `surfaceLocation` moves a point (tile units, along either axis): the land's warp of
- * 0.29 and its tufts of 0.11 at most (the coast's warp is 0.12).
+ * 0.29 and its tufts of 0.11 at most (the coast's warp is 0.12), and the borders' wander on top.
  */
-const REACH = 0.4;
+const REACH = 0.4 + MAX_WANDER;
 /**
  * Whether the tiles the blend at (x, y) gives any weight are all water (1), none (0) or some (-1).
  * Tile T has weight where the moved point lies between 1 - SEAM before it and SEAM + SEAM_WIDTH
