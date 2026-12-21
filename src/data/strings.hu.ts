@@ -945,9 +945,9 @@ export const HU: Strings = {
       'Fogy a pénz, és ha elfogy, vége a játéknak. Adj el árut a piacon, vagy várd meg a szerződés kifizetését.',
     contractOffered: (n: string) => `Új szerződésajánlat: ${n}`,
     contractOfferedFine: (n: string, fine: string) =>
-      `Új szerződésajánlat: ${n}. Az elmulasztott határidő ${fine} bírsággal jár`,
+      `Új szerződésajánlat: ${n}. Bírság, ha lekésed: ${fine}`,
     contractOfferedRisk: (n: string, fine: string) =>
-      `Új szerződésajánlat: ${n}. A határidő elmulasztása véget vetne a játéknak: nem fedezed a ${fine} bírságot`,
+      `Új szerződésajánlat: ${n}. Ha lekésed, vége a játéknak: nincs elég pénzed a bírságra. Bírság: ${fine}`,
     arrived: (train: string, station: string) => `${train} megérkezett: ${station}`,
     contractNoTrain: (n: string) =>
       `„${n}”: egyik vonat sem tudja teljesíteni (rossz kocsik, nincs sín vagy nincs hatótáv)`,
@@ -1754,13 +1754,13 @@ export const HU: Strings = {
     bonusStreak: (m: string) => `${m} sorozat`,
     streakNext: (n: number, pct: string) => `Sorozat x${n}: a következő szerződés +${pct}%`,
     streakLost: (n: number) => `Sorozat x${n} megszakadt`,
-    streakEnds: (n: number) => `A ${n} hosszú sorozatod megszakad.`,
-    fineIf: (fine: string) => `Elmulasztott határidő: ${fine}`,
+    streakEnds: (n: number) => `Megszakad a sorozatod (x${n}).`,
+    fineIf: (fine: string) => `Bírság, ha lekésed: ${fine}`,
     fineRisk: (fine: string) =>
-      `A határidő elmulasztása véget vetne a játéknak: nem fedezed a ${fine} bírságot`,
+      `Ha lekésed, vége a játéknak: nincs elég pénzed a bírságra. Bírság: ${fine}`,
     quickOffer: (m: string) => `Gyors teljesítés +${m}`,
     streakOffer: (n: number, m: string) => `Sorozat x${n} +${m}`,
-    quickOpen: (bonus: string, left: string) => `Gyors teljesítés +${bonus}: még ${left}`,
+    quickOpen: (bonus: string, left: string) => `Gyors teljesítés +${bonus} · még ${left}`,
     failedFree: (n: string) => `${n} nem teljesült`,
     failedMsg: (n: string, fine: string) => `${n} nem teljesült: ${fine} bírság`,
     autoLabel: 'Automatikus elfogadás',

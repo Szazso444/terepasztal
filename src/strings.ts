@@ -1213,7 +1213,7 @@ const EN = {
     contractOffered: (n: string) => `New contract offered: ${n}`,
     /** the same, with what a missed deadline costs; or what it would do when the money cannot cover it */
     contractOfferedFine: (n: string, fine: string) =>
-      `New contract offered: ${n}. A missed deadline costs ${fine}`,
+      `New contract offered: ${n}. Fine if missed: ${fine}`,
     contractOfferedRisk: (n: string, fine: string) =>
       `New contract offered: ${n}. Missing its deadline would end the game: you cannot cover the ${fine} fine`,
     arrived: (train: string, station: string) => `${train} arrived at ${station}`,
@@ -2072,16 +2072,16 @@ const EN = {
     streakNext: (n: number, pct: string) => `Streak x${n}: next contract +${pct}%`,
     /** a failure or a cancellation ended a streak of n */
     streakLost: (n: number) => `Streak x${n} lost`,
-    streakEnds: (n: number) => `Your streak of ${n} ends.`,
+    streakEnds: (n: number) => `Your streak (x${n}) ends.`,
     /** an offer's line: what a missed deadline costs; and when the money cannot cover it */
-    fineIf: (fine: string) => `Missed deadline: ${fine}`,
+    fineIf: (fine: string) => `Fine if missed: ${fine}`,
     fineRisk: (fine: string) =>
       `Missing this deadline would end the game: you cannot cover the ${fine} fine`,
     /** an offer's one line of what being quick, and the streak so far, would add */
     quickOffer: (m: string) => `Quick delivery +${m}`,
     streakOffer: (n: number, m: string) => `Streak x${n} +${m}`,
     /** an active contract while the quick-delivery window is open: what it adds, how long it stays open */
-    quickOpen: (bonus: string, left: string) => `Quick delivery +${bonus}: ${left} left`,
+    quickOpen: (bonus: string, left: string) => `Quick delivery +${bonus} · ${left} left`,
     /** where a miss costs nothing (Easy) */
     failedFree: (n: string) => `${n} failed`,
     failedMsg: (n: string, fine: string) => `${n} failed: fined ${fine}`,
