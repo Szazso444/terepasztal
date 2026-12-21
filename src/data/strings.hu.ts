@@ -255,7 +255,7 @@ export const HU: Strings = {
     price: (v: number) => money(v),
     buyHint: 'kattints a vásárláshoz',
     buyTitle: 'Chunk vásárlása',
-    buyConfirm: (v: string) => `Megveszed ezt a chunkot? Ára: ${v}`,
+    buyConfirm: (v: string) => `Megveszed ezt a chunkot? Ára: ${v}.`,
     bought: 'A chunk feltérképezve. A szomszédos földek mostantól láthatók.',
     growing: 'Új földek feltérképezése a térkép szélén túl…',
     surveying: 'Új földek felmérése…',
