@@ -336,6 +336,12 @@ describe('a game in Hungarian', () => {
     expect(noteText(en.trainNote.noPlatform('Grand Central Station'))).toBe(
       'Grand Central Station: nincs peronvágány',
     );
+    // the contract-job notes carry the cargo, shown by its Hungarian name
+    expect(noteText(en.trainNote.wagonsOccupied('Wheat'))).toBe(STR.trainNote.wagonsOccupied('Búza'));
+    expect(noteText(en.trainNote.jobHandedBack('Wheat'))).toBe(STR.trainNote.jobHandedBack('Búza'));
+    expect(noteText(en.trainNote.jobHandedBack('Unknown goods'))).toBe(
+      STR.trainNote.jobHandedBack('Unknown goods'),
+    );
     expect(noteText('')).toBe('');
   });
 
