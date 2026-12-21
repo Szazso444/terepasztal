@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-21 14:05 UTC (cloud run).
+Last updated: 2026-12-21 22:07 UTC (cloud run).
 
 ## Lock
 
-cloud run, started 2026-12-21 21:31 UTC
+none
 
 ## Links
 
@@ -63,6 +63,7 @@ cloud run, started 2026-12-21 21:31 UTC
 
 ## In progress
 
+- **Cloud run 12-21 evening (21:31 UTC):** no new comment on #707; develop green (`b012b5fe`). Nothing open was mergeable from the cloud (#943-#945 wait on a render, chain #916-#928 and the new **#946** on the author's word, #877 on `gate:approved`). **#946** (the author's link 14 on top of #928, opened 12-21 20:23 UTC: contract fines 15 %/30 %, quick-delivery bonus, on-time streak, **save v34**, jams that say the way out; 98 files, no `scope:cross` yet, he says Core adds it once it targets develop): Sonnet QA (logic only) approve, 5 should-fix (silent v33->v34 load with the higher fine; auto-accept checks each fine alone; a train that handed a job back stays refused until reload; `held` not cleared on reassignment; generic notice after a hand-back), posted on #946. Built **#948** (#947, CORE.md A42, Sonnet Art agent: `tools/generator-frames.mjs` lists the generators' frames under Node through a Vite server; `illustrated-sprites.mjs` `build()` uses it instead of `frame-inventory.json`; byte-identical output; gate here: typecheck, lint, prettier, two suites 25 pass, scope). Nothing on screen. **Merged #948** 22:05 UTC (`0b675360`, check and scope green; #947 closed). Develop CI on that merge not yet seen: check it first. CORE.md row A42 can be marked done at the next audit refresh.
 - **Cloud run 12-21 midday (13:30 UTC):** no new comment on #707; develop green (`b012b5fe`). Nothing open was mergeable (playtest chain waits on the author's word, #877 on `gate:approved`). Built the three #559 fixes from the local run's dirty-context count, each a pull request that **waits on a render** (local run): **#943** (`rendering/559-spark-sprites`, by the supervisor: power-line sparks are pooled 1-px sprites, nothing cleared per frame; gate here: typecheck, lint, src/render+gameSave 1173, format, build, scope), **#944** (`rendering/559-streak-mesh`, Sonnet agent: water streaks write into reused typed arrays shown by 9x7 `MeshSimple`s updated in place; rain/spring rings stay on the small Graphics; round caps become a pointed tip; the streak invariant test's five hashes re-taken since the streaks left the Graphics), **#945** (`rendering/559-coupling-sprites`, Sonnet agent: each coupling is a container of four `Texture.WHITE` sprites placed per frame; round caps become square ends extended by half a width). Both agents' diffs reviewed here; CI: `check` and `scope` green on all three (13:53-13:56 UTC). No page (nothing changes for the player).
 - **Local run 12-21 (05:36 to 05:50 UTC):** no new comment on #707 (it holds one comment, of 12-05); develop green (`b012b5fe`, #942's merge: CI success). Nothing merged. **Playtest chain:** all 13 links got `gate:approved` and `scope:cross` under his login on 12-20 15:29 UTC (before the 12-20 summary asked); no word in #707, so still not merged (labels approve gate files, as with #878); the tip still merges cleanly with develop `b012b5fe` (`git merge-tree`; not built or typechecked on the merge today). **#559 dirty-context count done** (comment on #559; `s/r34-dirty.mjs`, `s/r34-size.mjs` wrap `GraphicsContext.onUpdate`; develop built as `dist-dev` with `__perf`): allocation 15.0 GB a minute (64 trains, 480x480, 3x; `updateGpuContext` ~5.9 GB); about 12 contexts dirtied a frame, none created per frame: car couplings 9.7-9.9 a frame (52 Graphics, 8 path ops each), power-line sparks 1 a frame (cleared even when empty), water streaks 0.33-0.39 a frame (one Graphics, 2139 path ops: the likely bulk), day/night overlay 0.2, water ripple details 0.11-0.14 (80 path ops). The split between streaks and couplings is not profiled. The 12-18 trace did not have the overview open. Summary published. The local run started on time (05:36 UTC).
 - **Cloud run 12-20 evening (21:30 UTC):** no new comment on #707; develop green (`6b2e9148`, #906's merge: CI success). Nothing open was mergeable (the playtest chain waits on the author; #877 on `gate:approved`). Worked the CORE.md still-true list. **Merged #936** (#935, Core: `docs/live-loop.md` names the live loop as the author's path, agents go through pull requests; CORE.md A50 done, economy conservation listed as covered), **#938** (#937, Art, A71: the seven Python-backed suites under `tools/asset-pipeline` skip with a warning when no interpreter runs and `CI` is unset; on CI a missing one still fails; helper `tools/asset-pipeline/python.mjs`; checked with, without and CI-without Python) and **#940** (#939, Gameplay, A18: `docs/traffic-current.md` rewritten from today's code, cited by function name; Sonnet agent, constants spot-checked). **#942** (#941, Sonnet Gameplay agent: unused traffic members and the unreachable shunt moves removed, -2585 lines mostly tests of the dead code; kept `counters.headOn` (goldens hash it) and the saved second-leg shunt state (save shape); gate here: typecheck, lint, format, src/sim+src/testing 3166 pass). **Merged #942** 22:22 UTC (`b012b5fe`, check and scope green; #941 closed). Develop CI on `7ff0bfd9` (#940's merge): success; on `b012b5fe` not yet seen: check it first. **The local run's full suite should now show no asset-pipeline failures** (only `ownership.test.mjs` "a non-ASCII path" stays environmental).
@@ -246,6 +247,8 @@ requests).
 
 - **Playtest chain #916-#928** (his, 12-20): waits on his word to merge ("mehet a lánc" in #707, asked in the 12-20 and 12-21 summaries). `gate:approved` is on all 13 links since 12-20 15:29 UTC (his login). Render-checked in part 12-20. If it merges, #877 (same paragraph) can be closed.
 - **12-20:** the local run fired at 15:24 UTC instead of 05:30 (no clash: the cloud run had ended 14:05). Proposed again in the summary: a local run ignores a cloud lock.
+- **#946** (his link 14, save v34): waits on his word with the chain; QA findings on the PR. When #928 merges, retarget #946 to develop and add `scope:cross`.
+- `.claude/agents/art.md` line 78 still tells Art about `frame-inventory.json` (gate file, after #948).
 - **#877** (AGENTS.md music paragraph, a gate file): needs his `gate:approved`.
 - **Resolved 12-12 22:00:** Actions had stopped (billing) because the repository was private (2000 free minutes a
   month). The author made it public again; CI runs. He asked for a security review first: the whole history (all
@@ -307,6 +310,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-21 evening cloud: an art tool now takes its list of pictures straight from the game's own generators instead of an old snapshot (#948); nothing on screen. QA review of the author's link 14 (#946: contract fines and bonuses, save v34) posted on the PR: approve, five should-fix.
 - (Everything up to the 12-21 local run was in the 12-21 summary: #936, #938, #940, #942, the #559 owners.)
 - (Everything up to the 12-20 local run was in the 12-20 summary: #905, #906, the chain's render, #908, #909, #911, #914, #915, #930, #933, #934.)
 - 2026-12-19 evening cloud: CORE.md's old audit list now says which of its 65 findings still hold (#914: 46 fixed, 10 still true, 9 partly). Route finding about 1.7 times as fast with the same routes (#915). Nothing on screen.
@@ -412,6 +416,7 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
+- (12-21 evening cloud) CORE.md A42: `tools/illustrated-sprites.mjs` takes its frame list from the src/art generators, not the stale browser snapshot `frame-inventory.json` (Art, tools only, nothing on screen). Built this run, see In progress.
 - (12-21 local, #559; built 12-21 cloud as #944 streaks, #945 couplings, #943 sparks, all wait on a render) (1) Water streaks: draw once per visible water set into a mesh or sprites and animate by offset/alpha, or redraw at 5-8 Hz; (2) couplings: a line sprite placed, turned and scaled instead of a Graphics redrawn per frame; (3) power-line sparks: no `clear()` when no edge is live and nothing was drawn; sparks as sprites. After each, the local run re-measures with `s/r22-alloc.mjs` and `s/r34-dirty.mjs` on a dist with `__perf`.
 - (12-20 evening cloud) Built: A50 (#936), A71 (#938), A18 (#940), dead traffic code (#941/#942). Left cheap: A72 (low value). Follow-ups of #941: drop `counters.headOn` with a golden re-bless (needs the author's word, it is a golden), drop the saved shunt second leg (save shape).
 - (12-20 cloud) Built: A41 (#930), A07/A47 (#933), A45 (#934). Left from the still-true list, cheap: A72 (bridgeKit.json through prettier; low value: the geometry has no arrays, so `JSON.stringify` output already passes), A71 (game_rules.test.mjs runs python with no skip; a skip would hide a check, decide with care), A50 (live-loop.md still says no pull request; Core doc), A18 (traffic-current.md not marked historical).
