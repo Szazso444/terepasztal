@@ -408,6 +408,7 @@ const EN = {
       dryshrub: 'dry shrub',
     } as Record<string, string>,
     uncharted: 'Uncharted: buy the chunk in the overview (M)',
+    underSea: 'The sea covers part of this tile: nothing can be built here',
     track: (k: string) => `Track: ${k}`,
     powered: 'Powered rails',
     noTrack: 'No track can be laid here',
@@ -603,6 +604,8 @@ const EN = {
   build: {
     offMap: 'Outside the map',
     locked: 'Uncharted region',
+    /** the sea of the map's rounded corner or bay covers part of the tile */
+    underSea: 'Under the sea: nothing can be built here',
     rock: 'Cannot lay track on rock',
     /** track tried on rock or a mountain where none of its ends joins a line already there */
     mountainLine: 'Mountain track must continue an existing line',

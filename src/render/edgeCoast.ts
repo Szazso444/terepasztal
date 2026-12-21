@@ -110,6 +110,21 @@ export function seaCovers(x: number, y: number, w: number, h: number, margin = 0
 }
 
 /**
+ * Whether the tile (x, y) is not wholly land: the sea of the coast covers its middle or one of its
+ * corners, so a rounded corner of the map hides part of it. Nothing is built on such a tile.
+ */
+export function tileUnderSea(x: number, y: number, w: number, h: number): boolean {
+  if (Math.min(x, y, w - 1 - x, h - 1 - y) >= COAST_WOBBLE + 1) return false;
+  return [
+    [0.5, 0.5],
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ].some(([dx, dy]) => seaCovers(x + dx, y + dy, w, h, 0));
+}
+
+/**
  * An irregular coast of shallows along the map's four edges, over the painted ground and under what
  * stands on it, so the land does not stop at a ruler line: the edge strip past it starts from the
  * same colour. It follows the ground: `lift` gives the screen offset of the ground at a tile point

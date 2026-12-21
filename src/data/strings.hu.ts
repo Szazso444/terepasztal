@@ -328,6 +328,7 @@ export const HU: Strings = {
       dryshrub: 'száraz cserje',
     },
     uncharted: 'Feltérképezetlen: vedd meg a chunkot az áttekintő térképen (M)',
+    underSea: 'A tenger ennek a csempének egy részét elfedi: itt nem lehet építeni',
     track: (k: string) => `Sín: ${k}`,
     powered: 'Feszültség alatti sín',
     noTrack: 'Ide nem lehet sínt fektetni',
@@ -469,6 +470,7 @@ export const HU: Strings = {
   build: {
     offMap: 'A térképen kívül',
     locked: 'Feltérképezetlen terület',
+    underSea: 'A tenger alatt: itt nem lehet építeni',
     rock: 'Sziklára nem lehet sínt fektetni',
     mountainLine: 'A hegyi sínnek meglévő vonalat kell folytatnia',
     needBridge: 'A vízhez híd kell',

@@ -60,6 +60,7 @@ import { levelAt } from './world/elevation';
 import { groundAllowsOn } from './world/slope';
 import { RegionState, START_RING } from './world/regions';
 import { dressingSites } from './render/dressingSites';
+import { tileUnderSea } from './render/edgeCoast';
 import { WorldRenderer, type TexturedBridge } from './render/worldRenderer';
 import { wholePixel } from './render/pixelGrid';
 import {
@@ -1393,6 +1394,7 @@ export class Game implements UiHost {
     this.builder.groundCheck = (x, y, need) => groundAllowsOn(this.map, x, y, need);
     this.builder.busy = (x, y) => this.fleet.occupied(x, y, -1);
     this.builder.onStationChanged = (s, removed) => this.onStationChanged(s, removed);
+    this.builder.underSea = (x, y) => tileUnderSea(x, y, this.map.w, this.map.h);
     this.builder.onDecorChanged = (d, removed) => this.onDecorChanged(d, removed);
     this.builder.onStationOrphaned = (s, orphaned) => this.onStationOrphaned(s, orphaned);
     this.builder.onUpgraded = (e) => this.onUpgraded(e);
@@ -3978,6 +3980,7 @@ export class Game implements UiHost {
       x,
       y,
       charted: this.regions.isTileUnlocked(x, y),
+      underSea: tileUnderSea(x, y, this.map.w, this.map.h),
       track: this.trackName(x, y),
       wear: this.wearAt(x, y),
       decor: dec
