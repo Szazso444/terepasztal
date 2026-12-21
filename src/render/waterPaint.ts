@@ -234,12 +234,17 @@ function channelDistance(legs: number, a: number, b: number): number {
   return d;
 }
 
-/** Half the river's water at world point (wx, wy): it wanders, so no two banks run parallel. */
+/**
+ * Half the river's water at world point (wx, wy): it wanders, so no two banks run parallel, and
+ * swells and narrows over a couple of tiles (pools and runs), so the river is no ribbon of one
+ * width. Never past 0.49, so the water stays on its own tile: `riverAt` is read per tile.
+ */
 function waterline(wx: number, wy: number, seed: number) {
   return (
-    0.35 +
-    (landscapeNoise(wx * 3.1 + 19, wy * 3.1 + 41, seed) - 0.5) * 0.16 +
-    (landscapeNoise(wx * 9.3 + 7, wy * 9.3 + 23, seed) - 0.5) * 0.05
+    0.33 +
+    (landscapeNoise(wx * 0.55 + 61, wy * 0.55 + 13, seed) - 0.5) * 0.18 +
+    (landscapeNoise(wx * 3.1 + 19, wy * 3.1 + 41, seed) - 0.5) * 0.1 +
+    (landscapeNoise(wx * 9.3 + 7, wy * 9.3 + 23, seed) - 0.5) * 0.04
   );
 }
 

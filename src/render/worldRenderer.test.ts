@@ -27,9 +27,11 @@ import {
   COAST_OVERLAP,
   COAST_TILES,
   COAST_WOBBLE,
+  CORNER_RADIUS,
   coastReach,
   coastShore,
   paintCoast,
+  seaCovers,
 } from './edgeCoast';
 import { stripMeshes } from './edgeStripMesh';
 import type { TileRect } from './fx';
@@ -387,18 +389,24 @@ describe('a building fitted to the ground', () => {
       { kind: 'oak', variant: 2, ox: 0.1, oy: 0.1 },
       { kind: 'coal', variant: 0, ox: -0.1, oy: 0 },
     ];
-    Object.assign(world, { isBuilt: () => true });
+    // a tile in the middle of a 40 x 40 map: the one tile of the stand-in map is a corner, which
+    // the sea of the coast covers (seaCovers)
+    const tile = 20 * 40 + 20;
+    Object.assign(world, {
+      isBuilt: () => true,
+      map: { w: 40, h: 40, originX: 0, originY: 0, terrain: [0], biome: [0] },
+    });
     (world as unknown as { buildPropsAt(i: number, l: PropInstance[]): void }).buildPropsAt(
-      0,
+      tile,
       props,
     );
     const sprites = (world as unknown as { propSprites: Map<number, Sprite[]> }).propSprites.get(
-      0,
+      tile,
     )!;
     const shown = () => sprites.map((s) => s.visible);
     expect(sprites.length).toBe(3);
     expect(shown()).toEqual([true, true, true]);
-    world.setCity(new Set([0]));
+    world.setCity(new Set([tile]));
     expect(shown()).toEqual([false, true, true]);
     world.setCity(new Set());
     expect(shown()).toEqual([true, true, true]);
@@ -1188,14 +1196,14 @@ describe('the edge strip', () => {
   });
 
   it('paints the coast again when the ground it lies on moves, and only then', () => {
-    const world = wholeWorld(emptyMap(1, 8, 8));
+    const world = wholeWorld(emptyMap(1, 24, 24));
     const coast = world.root.children.find((c) => c.label === 'coast') as Graphics;
     world.animate(0.1);
     const clear = vi.spyOn(coast, 'clear');
-    world.refreshGround(4, 4);
+    world.refreshGround(12, 12);
     world.animate(0.1);
     expect(clear).not.toHaveBeenCalled();
-    world.refreshGround(1, 4);
+    world.refreshGround(1, 12);
     world.animate(0.1);
     expect(clear).toHaveBeenCalledTimes(1);
   });
@@ -1210,7 +1218,7 @@ describe('the edge strip', () => {
     expect(COAST_LAYERS.reduce((left, [, alpha]) => left * (1 - alpha), 1)).toBeLessThan(0.15);
   });
 
-  it('lets the shore wander in from the outline, with inlets and headlands, within bounds, and back to it at the corners', () => {
+  it('lets the shore wander in from the outline, with inlets and headlands, within bounds, and round the corners', () => {
     const length = 160;
     let widest = 0,
       headlands = 0,
@@ -1221,18 +1229,19 @@ describe('the edge strip', () => {
       );
       expect(Math.min(...shore)).toBeGreaterThanOrEqual(0);
       expect(Math.max(...shore)).toBeLessThanOrEqual(COAST_WOBBLE);
-      // the two edges that meet at a corner meet there
-      expect(shore[0]).toBe(0);
-      expect(shore.at(-1)).toBe(0);
-      // no saw: an eighth of a tile moves it by an inlet's flank at most
-      for (let i = 1; i < shore.length; i++)
+      // the two edges that meet at a corner meet there, the shore cut in by the corner's radius
+      expect(shore[0]).toBeCloseTo(CORNER_RADIUS, 9);
+      expect(shore.at(-1)).toBeCloseTo(CORNER_RADIUS, 9);
+      // no saw: an eighth of a tile moves it by an inlet's flank at most (the first tile of a
+      // corner's arc, standing square to the edge, is steeper)
+      for (let i = 9; i < shore.length - 8; i++)
         expect(Math.abs(shore[i] - shore[i - 1]), `edge ${seed} at ${i / 8}`).toBeLessThan(0.2);
       widest = Math.max(widest, Math.max(...shore) - Math.min(...shore));
       headlands += shore.filter((v) => v < 0.2).length;
       samples += shore.length;
     }
-    // inlets cut further in than the swell alone (0.6 tile), and headlands stay out at the outline
-    expect(widest).toBeGreaterThan(0.9);
+    // inlets cut further in than the swell alone (1.3 tiles), and headlands stay out at the outline
+    expect(widest).toBeGreaterThan(1.8);
     expect(headlands / samples).toBeGreaterThan(0.08);
     expect(headlands / samples).toBeLessThan(0.7);
     // the same every time it is asked
@@ -1241,6 +1250,45 @@ describe('the edge strip', () => {
     expect(COAST_WOBBLE + Math.max(...COAST_LAYERS.map(([tiles]) => tiles))).toBeLessThanOrEqual(
       COAST_TILES,
     );
+  });
+
+  it('rounds each corner as an arc of CORNER_RADIUS, and draws no stand on the sea of the coast', () => {
+    const length = 160;
+    // the arc is a circle: the corner's own point is a radius in, and R tiles along it is back out
+    for (const seed of [0, 1, 2, 3]) {
+      for (const along of [0, 0.5, 1, 2, 3.5, CORNER_RADIUS]) {
+        const arc = CORNER_RADIUS - Math.sqrt(CORNER_RADIUS ** 2 - (CORNER_RADIUS - along) ** 2);
+        expect(
+          coastShore(along, length, seed),
+          `${along} along edge ${seed}`,
+        ).toBeGreaterThanOrEqual(arc - 1e-9);
+      }
+    }
+    // a point is under the sea where the shore lies over it, and not where it lies short of it
+    const w = 160,
+      h = 160;
+    expect(seaCovers(80, 80, w, h)).toBe(false);
+    // the very corner tile, the outline's own point
+    expect(seaCovers(0, 0, w, h)).toBe(true);
+    expect(seaCovers(w - 1, h - 1, w, h)).toBe(true);
+    // and agrees with the coast a tile inside the shore, on every edge
+    for (const edge of [0, 1, 2, 3]) {
+      // somewhere along the edge where the shore lies well in
+      let t = 20;
+      while (t < 140 && coastShore(t, edge < 2 ? w : h, edge) < 1.2) t += 0.5;
+      expect(t, `a bay on edge ${edge}`).toBeLessThan(140);
+      const shore = coastShore(t, edge < 2 ? w : h, edge);
+      const at = (depth: number): [number, number] =>
+        edge === 0
+          ? [t - 0.5, depth - 0.5]
+          : edge === 1
+            ? [t - 0.5, h - 0.5 - depth]
+            : edge === 2
+              ? [depth - 0.5, t - 0.5]
+              : [w - 0.5 - depth, t - 0.5];
+      expect(seaCovers(...at(Math.max(0, shore - 0.6)), w, h)).toBe(true);
+      expect(seaCovers(...at(shore + 0.6), w, h)).toBe(false);
+    }
   });
 
   it('paints the sea solid past the outline, over the last pixels of the ground', () => {

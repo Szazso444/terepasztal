@@ -116,7 +116,7 @@ import { Dressing } from './dressing';
 import type { DressingSite } from './dressingRules';
 import { blockOfTile, type StripMesh } from './edgeStripMesh';
 import { EdgeStripView } from './edgeStripView';
-import { COAST_TILES, paintCoast } from './edgeCoast';
+import { COAST_TILES, paintCoast, seaCovers } from './edgeCoast';
 import { insideAt, surfaceVersions, type TileRect } from './fx';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
@@ -1173,7 +1173,8 @@ export class WorldRenderer {
       const k = idx(this.map, xx, yy);
       this.showProps(k);
       for (const { s, ox, oy } of this.scatterSprites.get(k) ?? [])
-        s.visible = !this.beamOver(xx + ox, yy + oy);
+        s.visible =
+          !this.beamOver(xx + ox, yy + oy) && !seaCovers(xx + ox, yy + oy, this.map.w, this.map.h);
     }
   }
   private showProps(i: number, railed = this.trackSprites.has(i)) {
@@ -1191,7 +1192,13 @@ export class WorldRenderer {
         !(road && !this.deposits.has(s)) &&
         !(paved && this.paveCleared.has(s)) &&
         !this.underBeam(s) &&
-        !this.baseCovered(s);
+        !this.baseCovered(s) &&
+        !this.inTheSea(s);
+  }
+  /** A prop whose base lies under the sea of the map's coast (edgeCoast.ts) would stand in the water. */
+  private inTheSea(s: Sprite) {
+    const at = PROP_BASE.get(s);
+    return !!at && seaCovers(at.x, at.y, this.map.w, this.map.h);
   }
   /**
    * A tree's trunk would stand on the face of a bank in front of it, not on ground, when that bank
@@ -1314,7 +1321,9 @@ export class WorldRenderer {
     for (const p of list) {
       const s = this.propSprite(x, y, p);
       if (!s) continue;
-      s.visible = !this.beamOver(x + p.ox, y + p.oy);
+      s.visible =
+        !this.beamOver(x + p.ox, y + p.oy) &&
+        !seaCovers(x + p.ox, y + p.oy, this.map.w, this.map.h);
       sprites.push({ s, ox: p.ox, oy: p.oy });
     }
     if (sprites.length) this.scatterSprites.set(i, sprites);

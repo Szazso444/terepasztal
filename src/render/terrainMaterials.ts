@@ -176,7 +176,142 @@ function shoreShare(map: LandscapeMap, x: number, y: number) {
   return smooth(g * 2);
 }
 
-const swell = [0, 0];
+/**
+ * How far, at most, a border between two kinds of ground drifts in the open, in tiles along either
+ * axis: one very slow swell, some twenty-five tiles across, so that a long straight border of the
+ * generated map (a biome's edge runs dead straight over forty tiles) bends in broad bays and
+ * headlands, where `borderWander` only roughens it. Draw time only, like the wander. Its steepest
+ * (3 times its size times its frequency) is under a third of a tile per tile, and the ramp near water
+ * adds a little under half, so a border bends and never folds.
+ */
+export const DRIFT = 2.6;
+const DRIFT_FREQUENCY = 0.04;
+/**
+ * Tiles from water, ice or stone (a rock or mountain tile, whose relief the material has to follow)
+ * where the drift starts, and where it is whole. Within the first it is nothing, so everything the
+ * painter, the bridges and the shore read round the water, and the stone's own edge, is as it was
+ * (REACH); between the two it eases in over a stretch long enough not to fold the ground (on the
+ * generated maps, 96 tiles across and a quarter water, the open ground beyond DRIFT_FULL is rare, so
+ * it is the ramp that carries most of the drift).
+ */
+export const DRIFT_FROM = 2.5;
+export const DRIFT_FULL = 6.5;
+/**
+ * The corner values of the lattice cell the last `borderDrift` read (both axes, four corners
+ * each): the painter walks pixel after pixel, thousands to a cell of the drift's swell, so the
+ * hashes are made once per cell and not once per point. The value is the same either way.
+ */
+let driftCellX = NaN,
+  driftCellY = NaN;
+const driftCorners = new Float64Array(8);
+/** The offset of the open ground's borders at world point (wx, wy), tiles, in `out`. */
+export function borderDrift(wx: number, wy: number, out: number[]) {
+  const a = (wx * TURN[0] + wy * TURN[1]) * DRIFT_FREQUENCY,
+    b = (wy * TURN[0] - wx * TURN[1]) * DRIFT_FREQUENCY,
+    ix = Math.floor(a),
+    iy = Math.floor(b);
+  if (ix !== driftCellX || iy !== driftCellY) {
+    for (let axis = 0; axis < 2; axis++) {
+      const seed = axis ? 1327 : 1321;
+      driftCorners[axis * 4] = hash2(ix, iy, seed);
+      driftCorners[axis * 4 + 1] = hash2(ix + 1, iy, seed);
+      driftCorners[axis * 4 + 2] = hash2(ix, iy + 1, seed);
+      driftCorners[axis * 4 + 3] = hash2(ix + 1, iy + 1, seed);
+    }
+    driftCellX = ix;
+    driftCellY = iy;
+  }
+  const u = smooth(a - ix),
+    v = smooth(b - iy);
+  for (let axis = 0; axis < 2; axis++) {
+    const k = axis * 4,
+      c0 = driftCorners[k],
+      c1 = driftCorners[k + 1],
+      c2 = driftCorners[k + 2],
+      c3 = driftCorners[k + 3];
+    out[axis] =
+      DRIFT * ((c0 + (c1 - c0) * u + (c2 - c0) * v + (c0 - c1 - c2 + c3) * u * v) * 2 - 1);
+  }
+}
+
+/**
+ * Per tile, the distance in tiles from the nearest water, ice or stone tile, up to DRIFT_FULL + 2
+ * (so that the values the drift reads between two tiles are true up to DRIFT_FULL). The
+ * terrain plane does not change once a map is made, so it is kept with it.
+ */
+const openRanges = new WeakMap<Uint8Array, Float32Array>();
+function openRangeOf(map: LandscapeMap): Float32Array {
+  const known = openRanges.get(map.terrain);
+  if (known) return known;
+  const { w, h, terrain } = map,
+    range = new Float32Array(w * h).fill(DRIFT_FULL + 2),
+    D = Math.SQRT2;
+  for (let i = 0; i < w * h; i++) {
+    const t = terrain[i];
+    if (t === Terrain.Water || t === Terrain.Ice || t === Terrain.Rock || t === Terrain.Mountain)
+      range[i] = 0;
+  }
+  // a two-pass chamfer distance: down and right, then up and left
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      let d = range[i];
+      if (x > 0) d = Math.min(d, range[i - 1] + 1);
+      if (y > 0) {
+        d = Math.min(d, range[i - w] + 1);
+        if (x > 0) d = Math.min(d, range[i - w - 1] + D);
+        if (x < w - 1) d = Math.min(d, range[i - w + 1] + D);
+      }
+      range[i] = d;
+    }
+  for (let y = h - 1; y >= 0; y--)
+    for (let x = w - 1; x >= 0; x--) {
+      const i = y * w + x;
+      let d = range[i];
+      if (x < w - 1) d = Math.min(d, range[i + 1] + 1);
+      if (y < h - 1) {
+        d = Math.min(d, range[i + w] + 1);
+        if (x < w - 1) d = Math.min(d, range[i + w + 1] + D);
+        if (x > 0) d = Math.min(d, range[i + w - 1] + D);
+      }
+      range[i] = d;
+    }
+  openRanges.set(terrain, range);
+  return range;
+}
+/** The last map `driftShare` read and its ranges, so the lookup is not paid for at every pixel. */
+let lastTerrain: Uint8Array | null = null,
+  lastRange: Float32Array | null = null;
+/** How much of the drift map point (x, y) takes: 0 within DRIFT_FROM tiles of water, ice or stone, 1 from DRIFT_FULL. */
+export function driftShare(map: LandscapeMap, x: number, y: number) {
+  let range: Float32Array;
+  if (map.terrain === lastTerrain && lastRange) range = lastRange;
+  else {
+    range = openRangeOf(map);
+    lastTerrain = map.terrain;
+    lastRange = range;
+  }
+  const fx = Math.max(0, Math.min(map.w - 1, x)),
+    fy = Math.max(0, Math.min(map.h - 1, y)),
+    ix = Math.min(map.w - 2, Math.floor(fx)),
+    iy = Math.min(map.h - 2, Math.floor(fy));
+  let d: number;
+  if (ix < 0 || iy < 0) d = range[Math.round(fy) * map.w + Math.round(fx)];
+  else {
+    const u = fx - ix,
+      v = fy - iy,
+      k = iy * map.w + ix;
+    d =
+      (range[k] * (1 - u) + range[k + 1] * u) * (1 - v) +
+      (range[k + map.w] * (1 - u) + range[k + map.w + 1] * u) * v;
+  }
+  if (d <= DRIFT_FROM) return 0;
+  if (d >= DRIFT_FULL) return 1;
+  return smooth((d - DRIFT_FROM) / (DRIFT_FULL - DRIFT_FROM));
+}
+
+const swell = [0, 0],
+  drift = [0, 0];
 export function surfaceLocation(map: LandscapeMap, x: number, y: number) {
   const wx = x + map.originX,
     wy = y + map.originY;
@@ -186,15 +321,27 @@ export function surfaceLocation(map: LandscapeMap, x: number, y: number) {
     materialAt(map, x - 0.4, y) === 5 ||
     materialAt(map, x, y + 0.4) === 5 ||
     materialAt(map, x, y - 0.4) === 5;
-  const width = coastal ? 0.12 : 0.29;
-  const q = coastal ? 0 : (surfaceNoise(wx * 10, wy * 10, 65) - 0.5) * 0.22;
+  const width = coastal ? 0.22 : 0.29;
+  const q = (surfaceNoise(wx * 10, wy * 10, 65) - 0.5) * (coastal ? 0.11 : 0.22);
   // the borders' slow wander, less beside water and none beside a river or a glacier
   borderWander(wx, wy, swell);
   const calm = calmOf(map),
     free = (1 - (1 - COAST_WANDER) * shoreShare(map, x, y)) * (calm ? calmAt(calm, map, x, y) : 1);
+  // and, far from water and stone, the wide drift that bends a long straight border
+  const open = driftShare(map, x, y);
+  if (open > 0) borderDrift(wx, wy, drift);
+  else drift[0] = drift[1] = 0;
   return [
-    x + (surfaceNoise(wx * 3.1, wy * 3.1, 5) - 0.5) * width * 2 + q + swell[0] * free,
-    y + (surfaceNoise(wx * 3.1, wy * 3.1, 11) - 0.5) * width * 2 + q * 0.7 + swell[1] * free,
+    x +
+      (surfaceNoise(wx * 3.1, wy * 3.1, 5) - 0.5) * width * 2 +
+      q +
+      swell[0] * free +
+      drift[0] * open,
+    y +
+      (surfaceNoise(wx * 3.1, wy * 3.1, 11) - 0.5) * width * 2 +
+      q * 0.7 +
+      swell[1] * free +
+      drift[1] * open,
   ];
 }
 
@@ -263,7 +410,7 @@ export function paintedWater(
 const ALL_WATER = 1 - 1e-6;
 /**
  * Farther than `surfaceLocation` moves a point (tile units, along either axis): the land's warp of
- * 0.29 and its tufts of 0.11 at most (the coast's warp is 0.12), and the borders' wander on top.
+ * 0.29 and its tufts of 0.11 at most (the coast's warp is 0.22 and its tufts 0.055), and the borders' wander on top.
  */
 export const REACH = 0.4 + MAX_WANDER;
 /**

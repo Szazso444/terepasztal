@@ -19,14 +19,20 @@ export const COAST_LAYERS: readonly (readonly [number, number])[] = [
 /** Tiles between two points of the coast's outline: about four world pixels. */
 const COAST_STEP = 0.125;
 /**
- * How far the shore itself (where the sea's solid colour ends and the layers begin) lies in from the
- * map's outline at most, in tiles: the slow swell's 0.6 and an inlet's 0.8 over it, and the ripple.
+ * The radius of the rounded corner, tiles: the shore at a corner cuts in this far and curves back
+ * to the outline over this many tiles along each edge, so the map is no sharp-cornered diamond.
  */
-export const COAST_WOBBLE = 1.5;
-/** Of that, what the slow swell alone reaches: a gentle bay. */
-const SWELL = 0.6;
+export const CORNER_RADIUS = 4;
+/**
+ * How far the shore itself (where the sea's solid colour ends and the layers begin) lies in from the
+ * map's outline at most, in tiles: at a rounded corner, the radius; along an edge the swell's 1.3
+ * and an inlet's 1.3 over it, and the ripple.
+ */
+export const COAST_WOBBLE = 4;
+/** Of that, what the slow swell alone reaches: a broad bay. */
+const SWELL = 1.3;
 /** What an inlet adds to the swell where one cuts in, tiles. */
-const INLET = 0.8;
+const INLET = 1.3;
 /** The ripple on the shore: the ragged line of small headlands, tiles either way. */
 const RIPPLE = 0.14;
 /**
@@ -41,7 +47,7 @@ export const COAST_TILES = Math.ceil(COAST_WOBBLE + COAST_LAYERS[0][0]);
  * hairline on the sea side of the sand.
  */
 export const COAST_OVERLAP = 0.14;
-/** Tiles from a corner over which the shore settles back onto the outline, so two edges meet. */
+/** Tiles from a corner, past the rounding, over which the bays and inlets come in. */
 const CORNER_TAPER = 3;
 /**
  * World pixels of the line over the seam at the two lower edges, centred on the map's outline. The
@@ -65,17 +71,42 @@ const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
  * How far in from the outline the shore lies `t` tiles along an edge of `length` tiles, 0 to
  * COAST_WOBBLE: a slow swell over some ten tiles, inlets every few tiles that cut in up to a tile
  * further with headlands between them, and a fine ripple on the line, so the coast is no ruler line
- * from one corner to the next. It is 0 at both corners. A pure function of its arguments, so the
- * coast is the same every time it is painted.
+ * from one corner to the next. At a corner it is the arc of a circle of CORNER_RADIUS tiles, and
+ * the bays come in past it. A pure function of its arguments, so the coast is the same every time
+ * it is painted.
  */
 export function coastShore(t: number, length: number, seed: number): number {
   const swell =
-      0.7 * surfaceNoise(t * 0.11, seed * 4.9, 953) + 0.3 * surfaceNoise(t * 0.29, seed * 7.3, 959),
-    inlet = unit((surfaceNoise(t * 0.19, seed * 6.1, 967) - 0.58) / 0.22),
+      0.7 * surfaceNoise(t * 0.08, seed * 4.9, 953) + 0.3 * surfaceNoise(t * 0.21, seed * 7.3, 959),
+    inlet = unit((surfaceNoise(t * 0.13, seed * 6.1, 967) - 0.55) / 0.42),
     ripple = surfaceNoise(t * 1.9, seed * 8.3, 971) * 2 - 1;
-  const corner = unit(Math.min(t, length - t) / CORNER_TAPER);
+  const along = Math.min(t, length - t),
+    taper = unit((along - CORNER_RADIUS) / CORNER_TAPER);
   const shore = SWELL * unit((swell - 0.25) / 0.5) + INLET * inlet + RIPPLE * ripple;
-  return Math.min(COAST_WOBBLE, Math.max(0, shore)) * corner;
+  // the corner's arc: R at the corner itself, back to the outline R tiles along the edge
+  const arc =
+    along >= CORNER_RADIUS
+      ? 0
+      : CORNER_RADIUS - Math.sqrt(CORNER_RADIUS ** 2 - (CORNER_RADIUS - along) ** 2);
+  return Math.min(COAST_WOBBLE, Math.max(arc, Math.max(0, shore) * taper));
+}
+
+/**
+ * Whether the map point (x, y), tiles, lies under the sea of the coast: closer to the outline than
+ * the shore is, less `margin` (so a tree right at the water's edge goes too). A tree or stone
+ * there would stand in the sea.
+ */
+export function seaCovers(x: number, y: number, w: number, h: number, margin = 0.25): boolean {
+  // too far in from every edge for any shore to reach
+  if (Math.min(x + 0.5, y + 0.5, w - 0.5 - x, h - 0.5 - y) >= COAST_WOBBLE + margin) return false;
+  // each edge as paintCoast has it: the tiles along it, how far in the point is, the edge's length
+  const edges: [number, number, number][] = [
+    [x + 0.5, y + 0.5, w],
+    [x + 0.5, h - 0.5 - y, w],
+    [y + 0.5, x + 0.5, h],
+    [y + 0.5, w - 0.5 - x, h],
+  ];
+  return edges.some(([t, depth, length], edge) => depth < coastShore(t, length, edge) - margin);
 }
 
 /**

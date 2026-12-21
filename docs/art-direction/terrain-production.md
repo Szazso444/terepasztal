@@ -228,6 +228,22 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   (up to 1.5 tiles in; `COAST_TILES` is how far in the coast is painted again when ground moves). The
   sea of the edge (`SEA_RGB`, #2c5e6e) is a teal greyed toward the painted water (about 50 106 115) instead of
   the saturated blue it was, so its fade into the dark reads as a shore, not a glow.
+- Open ground drifts (2026-12-21, critic round art2-3). The wander bends a border by a tile or so,
+  but a biome's edge in the generated map runs dead straight over forty tiles and still read as a
+  ruler line at the far zoom: sand rectangles, a taiga edge along one tile axis. `borderDrift`
+  (`terrainMaterials.ts`) adds one very slow swell of up to 2.6 tiles (smooth noise some
+  twenty-five tiles across, steepest a third of a tile per tile, so a border bends and never folds)
+  on top of the wander, to the ground only: it is nothing within `DRIFT_FROM` = 2.5 tiles of water,
+  ice or stone (a rock or mountain tile, whose relief the material has to follow) and whole from
+  `DRIFT_FULL` = 6.5 (`driftShare`, from a chamfer distance per map, kept with its terrain plane like
+  `calmOf`). So the shore, the river banks, the bridges' `REACH` and the stone's own edge are as
+  they were; only borders between two kinds of open ground move. Draw time only. Trees and
+  dressing still stand on whole tiles, so a forest's floor may now run up to two tiles past its
+  trees or stop short of them.
+- The map's corners are round (2026-12-21): `coastShore` is the arc of a circle of `CORNER_RADIUS`
+  = 4 tiles at each corner, the bays are broader (1.3 tiles) and the inlets deeper (1.3) than they
+  were (0.6, 0.8), up to `COAST_WOBBLE` = 4 tiles in, and `seaCovers` hides a tree or stone whose
+  base would stand in the sea (the sprites the ground carries cannot stand in water).
 - Summit sprites fade into the rock over a band twice as tall. Plateau tops of grass ground stay
   grass, as in the locked version (`everyBankRock` keeps the locked bank rule selectable).
 - Tile levels live in `src/world/elevation.ts` (hills 2, mountains 4, neighbours within one

@@ -152,10 +152,11 @@ const CASES: Case[] = [
 /**
  * Hashes taken from the allocating implementation (develop at b49e4555); cases 1 to 4 were taken again
  * on 2026-12-20, when the borders' wander (`borderWander`) moved the painted shore the streaks lie
- * along: the implementation was not what changed, the shoreline it is given was. Case 0 kept its
- * value.
+ * along, and cases 1 to 3 again on 2026-12-21, when the coast's own warp widened (0.12 to 0.22
+ * tile) and a river's width began to swell and narrow (`waterline`): the implementation was not
+ * what changed, the shoreline it is given was. Case 0 and case 4 kept their values.
  */
-const GOLDEN: number[] = [1150558404, 610714233, 767238336, 4133427559, 1950946985];
+const GOLDEN: number[] = [1150558404, 1461638035, 1888447975, 2216820131, 1950946985];
 
 describe('drawStreaks draws what it always drew (#559)', () => {
   CASES.forEach((c, i) => {
