@@ -5,6 +5,7 @@ import type { GameMap } from '../world/tiles';
 import { Terrain } from '../world/tiles';
 import { headwaterAt, waterfallAt } from '../world/waterfalls';
 import { landscapeNoise } from './landscapeModel';
+import { StreakBatch } from './streakMesh';
 import { paintedWater } from './terrainMaterials';
 
 /**
@@ -348,6 +349,57 @@ class Bucket {
     d[this.n++] = i;
   }
 }
+
+/** The draws of a refresh in order: colour, line width (0 for filled quads) and top alpha. */
+const PASSES = [
+  { color: 0x7a5428, width: 0, top: 0.3 },
+  { color: 0xb0dad4, width: 0, top: 0.3 },
+  { color: 0xdceae6, width: 2.4, top: 0.26 },
+  { color: 0xe0ece8, width: 1.6, top: 0.55 },
+  { color: 0xe4eeea, width: 0.8, top: 0.8 },
+  { color: 0xe2ece8, width: 1.3, top: 0.75 },
+  { color: STREAK, width: 1.9, top: 0.4 },
+  { color: STREAK, width: 0.7, top: 0.4 },
+  { color: FOAM, width: 1.1, top: 0.85 },
+] as const;
+
+/** One alpha bucket of one pass: its geometry and the mesh showing it, updated in place. */
+class StreakPart {
+  readonly batch = new StreakBatch();
+  readonly mesh: MeshSimple;
+  constructor(color: number, alpha: number) {
+    const b = this.batch;
+    this.mesh = new MeshSimple({
+      texture: Texture.WHITE,
+      vertices: b.positions,
+      uvs: b.uvs,
+      indices: b.indices,
+    });
+    this.mesh.tint = color;
+    this.mesh.alpha = alpha;
+    // refresh() uploads, at the refresh rate and only what changed
+    this.mesh.autoUpdate = false;
+    this.mesh.visible = false;
+  }
+  /** Hands the filled batch to the GPU buffers. */
+  commit() {
+    const b = this.batch;
+    b.finish();
+    const geo = this.mesh.geometry;
+    const pos = geo.getBuffer('aPosition');
+    if (b.grew) {
+      b.grew = false;
+      pos.data = b.positions;
+      geo.getBuffer('aUV').data = b.uvs;
+      geo.indexBuffer.data = b.indices;
+    } else if (b.touched) {
+      pos.update(b.vertices * 8);
+      geo.indexBuffer.update(b.touched * 4);
+    }
+    this.mesh.visible = b.indexCount > 0;
+  }
+}
+
 const buckets = (): Bucket[] => Array.from({ length: BUCKETS }, () => new Bucket());
 
 type View = { x: number; y: number; w: number; h: number };
@@ -357,6 +409,8 @@ type Rows = { y0: number; y1: number; x0(y: number): number; x1(y: number): numb
 export class WaterMotion {
   readonly root = new Container();
   private strokes = new Graphics();
+  /** The streak meshes, by pass then alpha bucket; bucket 0 is invisible and has none. */
+  private parts: StreakPart[][] = [];
   private ripples = new Container();
   private mask = new Graphics();
   private layers: TilingSprite[] = [];
@@ -376,7 +430,6 @@ export class WaterMotion {
   /** The river tile being laid: clock, elevation, then its x, y, world x, y, inflow, outflow. */
   private tile = new Float64Array(8);
   private tileFall = false;
-  private roundStroke = { color: 0, width: 0, alpha: 0, cap: 'round' as const };
   private plainStroke = { color: 0, width: 0, alpha: 0 };
   private plainFill = { color: 0, alpha: 0 };
   /** The ground plane the wind's layers lie on, and those layers. */
@@ -429,6 +482,15 @@ export class WaterMotion {
       this.ripples.mask = this.mask;
     }
     this.root.addChild(this.ripples, this.strokes);
+    for (const pass of PASSES) {
+      const row: StreakPart[] = [];
+      for (let a = 0; a < BUCKETS; a++) {
+        const part = new StreakPart(pass.color, (a / BUCKETS) * pass.top);
+        row.push(part);
+        if (a > 0) this.root.addChild(part.mesh);
+      }
+      this.parts.push(row);
+    }
     this.root.visible = false;
     this.lists = [
       this.fine,
@@ -929,15 +991,15 @@ export class WaterMotion {
       if (fall) this.fallStreaks(x, y, to, wx, wy, clock);
       if (headwaterAt(map, x, y)) this.spring(cx, cy + z, clock, hash2(wx, wy, 94));
     }
-    this.quads(wet, 0x7a5428, 0.3);
-    this.quads(film, 0xb0dad4, 0.3);
-    this.draw(foam, 0xdceae6, 2.4, 0.26);
-    this.draw(clots, 0xe0ece8, 1.6, 0.55);
-    this.draw(foam, 0xe4eeea, 0.8, 0.8);
-    this.draw(caps, 0xe2ece8, 1.3, 0.75);
-    this.draw(broad, STREAK, 1.9, 0.4);
-    this.draw(fine, STREAK, 0.7, 0.4);
-    this.draw(falling, FOAM, 1.1, 0.85);
+    this.fill(0, wet);
+    this.fill(1, film);
+    this.fill(2, foam);
+    this.fill(3, clots);
+    this.fill(4, foam);
+    this.fill(5, caps);
+    this.fill(6, broad);
+    this.fill(7, fine);
+    this.fill(8, falling);
   }
 
   /**
@@ -990,40 +1052,22 @@ export class WaterMotion {
     );
   }
 
-  /** Strokes each bucket of line segments in `lists`, the bucket's alpha a share of `top`. */
-  private draw(lists: Bucket[], color: number, width: number, top: number) {
-    const g = this.strokes;
-    const style = this.roundStroke;
-    for (let a = 0; a < lists.length; a++) {
+  /** Writes each bucket of `lists` into pass `pass`'s mesh for that alpha: lines, or quads. */
+  private fill(pass: number, lists: Bucket[]) {
+    const width = PASSES[pass].width;
+    const row = this.parts[pass];
+    for (let a = 1; a < lists.length; a++) {
       const b = lists[a];
-      if (!b.n) continue;
+      const part = row[a];
+      const batch = part.batch;
+      batch.reset();
       const d = b.data;
-      for (let k = 0; k < b.n; k += 4) g.moveTo(d[k], d[k + 1]).lineTo(d[k + 2], d[k + 3]);
-      // Pixi copies a style into its own object, so one is reused
-      style.color = color;
-      style.width = width;
-      style.alpha = (a / BUCKETS) * top;
-      g.stroke(style);
-    }
-  }
-
-  /** Fills each bucket of quads in `lists`, the bucket's alpha a share of `top`. */
-  private quads(lists: Bucket[], color: number, top: number) {
-    const g = this.strokes;
-    const style = this.plainFill;
-    for (let a = 0; a < lists.length; a++) {
-      const b = lists[a];
-      if (!b.n) continue;
-      const d = b.data;
-      for (let k = 0; k < b.n; k += 8)
-        g.moveTo(d[k], d[k + 1])
-          .lineTo(d[k + 2], d[k + 3])
-          .lineTo(d[k + 4], d[k + 5])
-          .lineTo(d[k + 6], d[k + 7])
-          .closePath();
-      style.color = color;
-      style.alpha = (a / BUCKETS) * top;
-      g.fill(style);
+      if (width > 0)
+        for (let k = 0; k < b.n; k += 4) batch.segment(d[k], d[k + 1], d[k + 2], d[k + 3], width);
+      else
+        for (let k = 0; k < b.n; k += 8)
+          batch.quad(d[k], d[k + 1], d[k + 2], d[k + 3], d[k + 4], d[k + 5], d[k + 6], d[k + 7]);
+      part.commit();
     }
   }
 
