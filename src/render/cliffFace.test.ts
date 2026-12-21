@@ -119,7 +119,7 @@ function along(map: ReturnType<typeof stepped>, x0: number, x1: number, y = 12, 
   const rocks = new RockFaces(map, buildRelief(map, new Set()));
   const out: (RockSample & { x: number })[] = [];
   for (let x = x0; x <= x1; x += step) {
-    const s: RockSample = { rock: 0, light: 1 };
+    const s: RockSample = { rock: 0, light: 1, edge: -1 };
     rocks.sample(x, y, x, y, s);
     out.push({ x, ...s });
   }
@@ -169,7 +169,7 @@ describe('where the terraces show rock', () => {
     );
     const south = stepped(Terrain.Hill, (_, y) => (y < 12 ? 2 : 0));
     const rocks = new RockFaces(south, buildRelief(south, new Set()));
-    const s: RockSample = { rock: 0, light: 1 };
+    const s: RockSample = { rock: 0, light: 1, edge: -1 };
     rocks.sample(8, 11.5, 8, 11.5, s);
     for (const p of east) expect(p.light).toBeLessThan(0.95);
     expect(s.light).toBeGreaterThan(1.02);
@@ -189,7 +189,7 @@ describe('where the terraces show rock', () => {
     const map = stepped(Terrain.Hill, (x, y) => (x < 12 && y < 12 ? 4 : 0));
     const rocks = new RockFaces(map, buildRelief(map, new Set()));
     const at = (x: number, y: number) => {
-      const s: RockSample = { rock: 0, light: 1 };
+      const s: RockSample = { rock: 0, light: 1, edge: -1 };
       rocks.sample(x, y, x, y, s);
       return s;
     };
@@ -209,5 +209,81 @@ describe('where the terraces show rock', () => {
         }
     expect(worstRock).toBeLessThan(0.2);
     expect(worstLight).toBeLessThan(0.12);
+  });
+});
+
+describe('the outline of a face', () => {
+  /** Where, along +x from the middle of a bank at `x0`, the rock gives out on the plateau side. */
+  const rimAt = (map: ReturnType<typeof stepped>, y: number, x0: number, past: number) => {
+    const rocks = new RockFaces(map, buildRelief(map, new Set())),
+      s: RockSample = { rock: 0, light: 1, edge: -1 };
+    for (let x = x0; x < x0 + past; x += 1 / 64) {
+      rocks.sample(x, y, x, y, s);
+      if (s.rock < 0.5) return x;
+    }
+    return x0 + past;
+  };
+
+  it('wanders along a long straight wall, over a tile or two, so no ruler line is left', () => {
+    const map = stepped(Terrain.Hill, (x) => (x < 12 ? 2 : 0));
+    // the wall falls to +x at x = 11.5; rows over 18 tiles of it
+    const rims: number[] = [];
+    for (let y = 3; y < 21; y += 1 / 4) rims.push(rimAt(map, y, 11.5, 1));
+    expect(Math.max(...rims) - Math.min(...rims)).toBeGreaterThan(0.3);
+    // slowly, not as a saw: neighbouring rows, a quarter tile apart, stay close
+    let step = 0;
+    for (let i = 1; i < rims.length; i++) step = Math.max(step, Math.abs(rims[i] - rims[i - 1]));
+    expect(step).toBeLessThan(0.3);
+  });
+
+  it('keeps the middle of every face rock whatever its outline does', () => {
+    for (const terrain of [Terrain.Hill, Terrain.Mountain]) {
+      const map = stepped(terrain, (x) => (x < 12 ? 4 : 0));
+      for (let y = 3; y < 21; y += 1 / 8)
+        for (const p of along(map, 11.46, 11.54, y, 1 / 32)) expect(p.rock, `${p.x},${y}`).toBe(1);
+    }
+  });
+
+  it('says how far inside the rock a point is: negative outside it, positive well inside', () => {
+    const map = stepped(Terrain.Hill, (x) => (x < 12 ? 2 : 0));
+    const rocks = new RockFaces(map, buildRelief(map, new Set())),
+      s: RockSample = { rock: 0, light: 1, edge: -1 };
+    for (let y = 4; y < 20; y += 0.5) {
+      rocks.sample(11.5, y, 11.5, y, s);
+      expect(s.edge, `bank ${y}`).toBeGreaterThan(0);
+      rocks.sample(8, y, 8, y, s);
+      expect(s.edge, `plain ${y}`).toBeLessThan(0);
+      rocks.sample(15, y, 15, y, s);
+      expect(s.edge, `foot ${y}`).toBeLessThan(0);
+    }
+    // it agrees with the rock itself: where the rock shows, the outline is inside it
+    const rim = rimAt(map, 12.5, 11.5, 1);
+    rocks.sample(rim - 0.03, 12.5, rim - 0.03, 12.5, s);
+    expect(s.edge).toBeGreaterThan(-0.1);
+    rocks.sample(rim + 0.1, 12.5, rim + 0.1, 12.5, s);
+    expect(s.edge).toBeLessThan(0.1);
+  });
+
+  it('is the same every time it is asked, and for every copy of the map', () => {
+    const map = stepped(Terrain.Hill, (x) => (x < 12 ? 2 : 0));
+    const a = along(map, 10.5, 13.5, 9, 1 / 16),
+      b = along(map, 10.5, 13.5, 9, 1 / 16);
+    expect(a).toEqual(b);
+  });
+
+  it('thins a one-level face of loose rock into outcrops, with gaps of grass between them', () => {
+    // a one-level bank between rock tiles is a low face; between mountain tiles it is never thinned
+    const low = stepped(Terrain.Rock, (x) => (x < 12 ? 1 : 0)),
+      rocks = new RockFaces(low, buildRelief(low, new Set())),
+      s: RockSample = { rock: 0, light: 1, edge: -1 };
+    let rows = 0,
+      shown = 0;
+    for (let y = 2; y < 22; y += 1 / 8) {
+      rocks.sample(11.5, y, 11.5, y, s);
+      rows++;
+      if (s.rock > 0.5) shown++;
+    }
+    expect(shown / rows).toBeGreaterThan(0.25);
+    expect(shown / rows).toBeLessThan(0.95);
   });
 });

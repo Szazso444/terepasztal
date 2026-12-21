@@ -22,7 +22,14 @@ import { picture } from '../testing/townPaving';
 import { LEGACY_MOUNTAIN_LEVEL, tileLevels } from '../world/elevation';
 import { emptyMap } from '../world/mapgen';
 import { EDGE_STRIP_TILES } from '../world/edgeStrip';
-import { COAST_LAYERS, coastReach } from './edgeCoast';
+import {
+  COAST_LAYERS,
+  COAST_OVERLAP,
+  COAST_WOBBLE,
+  coastReach,
+  coastShore,
+  paintCoast,
+} from './edgeCoast';
 import { stripMeshes } from './edgeStripMesh';
 import type { TileRect } from './fx';
 import { RegionState } from '../world/regions';
@@ -1029,6 +1036,7 @@ describe('summit peaks', () => {
     Object.defineProperties(world.landscape, {
       active: { value: true },
       isPainted: { value: () => true },
+      covers: { value: () => true },
       summit: { value: (x: number, y: number) => x === 16 && y === 16 },
     });
     vi.spyOn(world.surfaces as { summit(): Texture }, 'summit').mockReturnValue(Texture.WHITE);
@@ -1199,6 +1207,43 @@ describe('the edge strip', () => {
     expect(Math.max(...COAST_LAYERS.map(([tiles]) => tiles))).toBeLessThan(1.5);
     // what still shows of the ground right at the outline, under all the layers
     expect(COAST_LAYERS.reduce((left, [, alpha]) => left * (1 - alpha), 1)).toBeLessThan(0.15);
+  });
+
+  it('lets the shore wander in from the outline, slowly, within bounds, and back to it at the corners', () => {
+    const length = 160;
+    let widest = 0;
+    for (const seed of [0, 1, 2, 3]) {
+      const shore = Array.from({ length: length * 8 + 1 }, (_, i) =>
+        coastShore(i / 8, length, seed),
+      );
+      expect(Math.min(...shore)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...shore)).toBeLessThanOrEqual(COAST_WOBBLE);
+      // the two edges that meet at a corner meet there
+      expect(shore[0]).toBe(0);
+      expect(shore.at(-1)).toBe(0);
+      // a swell over many tiles, no saw: an eighth of a tile moves it very little
+      for (let i = 1; i < shore.length; i++)
+        expect(Math.abs(shore[i] - shore[i - 1]), `edge ${seed} at ${i / 8}`).toBeLessThan(0.05);
+      widest = Math.max(widest, Math.max(...shore) - Math.min(...shore));
+    }
+    expect(widest).toBeGreaterThan(0.3);
+    // the same every time it is asked
+    expect(coastShore(40.5, length, 2)).toBe(coastShore(40.5, length, 2));
+    // with the layers it stays inside the two tiles the coast is painted again for (moveCoast)
+    expect(COAST_WOBBLE + Math.max(...COAST_LAYERS.map(([tiles]) => tiles))).toBeLessThanOrEqual(2);
+  });
+
+  it('paints the sea solid past the outline, over the last pixels of the ground', () => {
+    const w = 32,
+      h = 24,
+      g = paintCoast(new Graphics(), w, h, () => 0),
+      b = g.getLocalBounds(),
+      corner = tileToWorld(-0.5, -0.5),
+      far = tileToWorld(w - 0.5, h - 0.5);
+    // a pixel or two of the ground lies past the outline: the sea covers it, on the upper edges too
+    expect(COAST_OVERLAP).toBeGreaterThan(0.1);
+    expect(b.minY).toBeLessThan(corner.y - 0.1 * 16);
+    expect(b.maxY).toBeGreaterThanOrEqual(far.y);
   });
 
   it('leaves the void ring as it is on a new game, where no block shows', () => {

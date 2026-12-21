@@ -25,10 +25,12 @@ import { DEFAULT_RELIEF } from './terrainRelief';
 export const VOID_RGB = [0x0b, 0x1b, 0x2a];
 /** Whether the strip's tiles show their sides: they do not, the edge is a soft skirt, not a grid. */
 export const GRID = false;
-/** The fill of ground, near the map: a shade over the page's own #0a0a0c, so a shape reads on it. */
-const GROUND_FILL = [0x14, 0x22, 0x36];
-/** The fill of water, near the map. */
-const WATER_FILL = [0x10, 0x2c, 0x46];
+/**
+ * The fill of the strip, near the map: a shade over the page's own #0a0a0c. Ground and water share
+ * it. Apart (ground 14 22 36, water 10 2c 46) they drew the shapes of the map's own tiles, ghosts
+ * a few levels brighter or darker than the dark round them, far out in the sea.
+ */
+const FILL = [0x12, 0x27, 0x3e];
 /** What every fill fades to, tile by tile: the page's background. */
 const FADED = VOID_RGB;
 // the sides are only hinted, a shade above the fill: a white grid read as an editor
@@ -451,12 +453,12 @@ export const SEA_RGB = [0x1c, 0x62, 0x7c];
  * map's coast ends in it too (edgeCoast.ts), and from there into its fade. It depends on the
  * distance alone: a tile-sized dither or step reads as a coarse mosaic beside the fine pixel art.
  */
-export function stripColor(dist: number, water: boolean) {
+export function stripColor(dist: number) {
   // tiles past as `stripFade` counts them: the middle of the first tile is half a tile out
   const past = Math.max(1, dist + 0.5),
     k = stripFade(past),
     near = Math.max(0, 1 - (past - 1) / 3.2);
-  const [r, g, b] = (water ? WATER_FILL : GROUND_FILL).map((v, i) => {
+  const [r, g, b] = FILL.map((v, i) => {
     const faded = FADED[i] + (v - FADED[i]) * k;
     return Math.round(faded + (SEA_RGB[i] - faded) * near);
   });
@@ -465,7 +467,7 @@ export function stripColor(dist: number, water: boolean) {
 
 /** The surface of a tile with its colours, a band at a time. */
 export function tileSurface(t: StripTile): { color: number; shape: Shape }[] {
-  return t.surface.map(({ dist, shape }) => ({ color: stripColor(dist, t.water), shape }));
+  return t.surface.map(({ dist, shape }) => ({ color: stripColor(dist), shape }));
 }
 
 /** A block as the worker hands it to the page, in the order it is drawn. */
@@ -487,7 +489,7 @@ export interface StripMesh {
 /** The shapes of a tile: its walls down to the ground, whose foot the map covers, and its surface. */
 function tileShapes(t: StripTile): { color: number; shape: Shape }[] {
   // a wall stands at the map's edge
-  const color = stripColor(0, t.water);
+  const color = stripColor(0);
   const [, right, bottom, left] = t.corners;
   const ground = (dx: number, dy: number): Point => {
     const p = tileToWorld(t.x + dx, t.y + dy);

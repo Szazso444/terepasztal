@@ -37,6 +37,8 @@ import {
   type ViewProgress,
 } from './viewPainted';
 
+/** Tiles along a chunk's side: the renderer adds its chunks on this grid (worldRenderer.ts). */
+const CHUNK = 8;
 /** Raster pixels per world pixel of the close-view chunk copies. */
 const SHARP_SCALE = 2;
 /** Screen pixels per world pixel above which chunks in view get a close-view copy. */
@@ -518,7 +520,13 @@ export class Landscape {
     if (old !== Texture.EMPTY) old.destroy(true);
     else {
       this.visibilityVersion++;
-      this.changed?.push({ x0: c.x, y0: c.y, x1: c.x + c.w - 1, y1: c.y + c.h - 1 });
+      // the fallback ground under the chunks round it may go too (`covers`)
+      this.changed?.push({
+        x0: c.x - CHUNK,
+        y0: c.y - CHUNK,
+        x1: c.x + c.w - 1 + CHUNK,
+        y1: c.y + c.h - 1 + CHUNK,
+      });
     }
     this.pending.delete(data.id);
     this.settleWaiters();
@@ -720,8 +728,28 @@ export class Landscape {
     this.repaints.push({ x, y });
   }
   isPainted(x: number, y: number) {
-    const chunk = this.chunks.get(`${Math.floor(x / 8) * 8},${Math.floor(y / 8) * 8}`);
+    const chunk = this.chunks.get(
+      `${Math.floor(x / CHUNK) * CHUNK},${Math.floor(y / CHUNK) * CHUNK}`,
+    );
     return !!chunk && chunk.base !== Texture.EMPTY;
+  }
+  /**
+   * Is the fallback ground of tile (x, y) covered by paint: its chunk is painted, and so is every
+   * chunk next to it. A painted chunk leaves a pixel clear where the ground it shows belongs to a
+   * neighbour, which draws it, and a tall bank of the chunk's own pushes that ground a few tiles over
+   * the border: with that neighbour not painted yet the clear pixel shows the page, a black wedge at
+   * the foot of a mountain. The fallback ground stays up until the ring round the tile is painted.
+   */
+  covers(x: number, y: number) {
+    const cx = Math.floor(x / CHUNK) * CHUNK,
+      cy = Math.floor(y / CHUNK) * CHUNK;
+    for (let dy = -CHUNK; dy <= CHUNK; dy += CHUNK)
+      for (let dx = -CHUNK; dx <= CHUNK; dx += CHUNK) {
+        const chunk = this.chunks.get(`${cx + dx},${cy + dy}`);
+        // a chunk past the map's edge is nothing to wait for
+        if (chunk && chunk.base === Texture.EMPTY) return false;
+      }
+    return true;
   }
   /** Hands every idle worker its next chunk, unless the WebGL context is lost. */
   private pump() {

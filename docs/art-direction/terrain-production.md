@@ -184,6 +184,32 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   the map, half a tile farther out, round the corners in an L. No haze is laid over either. A line
   of the coast's colour, ten pixels wide, closes the seam along the two lower edges, where the strip
   is cut at the map's outline and the ground's last rows would show as a dashed line.
+- Rock, painted, graded and outlined (2026-12-20). The rock texture is a painting
+  (`assets/source/terrain-production/rock-painted.png`, one cool stone family in soft slabs, made
+  with the Codex image tool; the photographic `rock-surface.png` it replaced was the fault: a pasted
+  photograph with per-pixel grain). The painter grades each rock cell once when it loads the sheets
+  (`src/render/rockGrade.ts`): the cell's 5th and 95th percentile of luma become the ends of a
+  slate-violet to oat ramp, so the cracks are never black and every rock cell (rock, mountain, high
+  rock) sits in the same range; lichen is pulled to the moss green. Lit stone leans warm and shaded
+  stone cool violet-grey (`finishRock`), and light above the knee is rolled off under the cursor
+  white instead of clipped. The picture is read by screen position, not ground position, so a steep
+  face no longer smears into vertical streaks, and in patches 1/0.6 tile wide so the slabs do not
+  tile like shingles. A face is narrower and wider by turns over a tile or two and a one-level face
+  of loose rock thins into outcrops, so a long wall is no ruler line and a ring of rock tiles no
+  rectangle; the middle of a face stays whole. Along the outline a moss lip runs on the top edge,
+  the ground at the foot is darkened (baked ambient occlusion) and the lower and side rims of a
+  ledge take the sprites' selective dark contour. To repaint the rock, replace `rock-painted.png`
+  (and `rock-painted-high.png`, the same picture turned over its diagonal, for the wild sheet) and
+  run `node tools/terrain-surfaces.mjs` and `node tools/wild-surfaces.mjs`; the grade needs nothing
+  tuned for a lighter or darker picture.
+- The black wedges, straight cuts and slits seen at chunk borders are the landscape while it
+  fills in, not seams: a painted chunk leaves clear pixels where a neighbour owns the ground, and its
+  own fallback tiles were hidden already. `Landscape.covers` keeps them up until the ring of chunks
+  round the tile is painted.
+- The map's edge (follow-up): the sea is solid from just past the outline to a shore that wanders
+  in from it by up to 0.6 tile (`coastShore`, deterministic, back on the outline at the corners), so
+  the ground's last pixels no longer show as a dotted hairline, and the strip past it has one fill
+  for ground and water, so no ghost of a tile shows in the dark.
 - Summit sprites fade into the rock over a band twice as tall. Plateau tops of grass ground stay
   grass, as in the locked version (`everyBankRock` keeps the locked bank rule selectable).
 - Tile levels live in `src/world/elevation.ts` (hills 2, mountains 4, neighbours within one
