@@ -7079,6 +7079,9 @@ body:has(#modal-root[style*='display: flex']) #minimap {
   flex: 1 1 100%;
   min-width: 0;
   color: var(--amber);
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
 }
 .dp-jam:empty {
   display: none;
