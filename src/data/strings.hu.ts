@@ -944,6 +944,10 @@ export const HU: Strings = {
     lowMoney:
       'Fogy a pénz, és ha elfogy, vége a játéknak. Adj el árut a piacon, vagy várd meg a szerződés kifizetését.',
     contractOffered: (n: string) => `Új szerződésajánlat: ${n}`,
+    contractOfferedFine: (n: string, fine: string) =>
+      `Új szerződésajánlat: ${n}. Az elmulasztott határidő ${fine} bírsággal jár`,
+    contractOfferedRisk: (n: string, fine: string) =>
+      `Új szerződésajánlat: ${n}. A határidő elmulasztása véget vetne a játéknak: nem fedezed a ${fine} bírságot`,
     arrived: (train: string, station: string) => `${train} megérkezett: ${station}`,
     contractNoTrain: (n: string) =>
       `„${n}”: egyik vonat sem tudja teljesíteni (rossz kocsik, nincs sín vagy nincs hatótáv)`,
@@ -1245,12 +1249,18 @@ export const HU: Strings = {
     trainNoneShort: (key: string, cargo: string, dispatch: string) =>
       `Még nincs vonat: ${key} (Pályaudvar), kocsik ehhez: ${cargo}, ${dispatch}.`,
     trainWorking: (train: string) => `${train} szállítja.`,
+    quickGoal: (bonus: string, left: string) =>
+      `Ha ${left} belül leszállítod, ${bonus} gyors teljesítési jutalmat kapsz.`,
     trainNone: (key: string, cargo: string, dispatch: string, to: string) =>
       `Még nincs vonat rajta: ${key} (Pályaudvar), válassz olyan kocsikat, amelyek ezt szállítják: ${cargo}, aztán: ${dispatch}. A megfelelő kocsikkal induló vonat magától átveszi a munkát, és elviszi ide: ${to}.`,
     contractDone: (amount: number, cargo: string, to: string, money: string) =>
       `A szerződés teljesült: ${amount} egység árut (${cargo}) szállítottál ide: ${to}. Bevétel: ${money}.`,
     contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
       `A szerződés megbukott: ${delivered} / ${amount} (${cargo}) érkezett meg a határidőig. Bírság: ${fine}. Legközelebb vess egybe a méretet és a hátralévő időt a vonataiddal, mielőtt elfogadod.`,
+    contractFailedFree: (delivered: number, amount: number, cargo: string) =>
+      `A szerződés megbukott: ${delivered} / ${amount} (${cargo}) érkezett meg a határidőig, de ez most nem kerül semmibe. Legközelebb vess egybe a méretet és a hátralévő időt a vonataiddal, mielőtt elfogadod.`,
+    contractFailedHeldFree: (delivered: number, amount: number, cargo: string, held: string) =>
+      `A szerződés megbukott: ${delivered} / ${amount} (${cargo}) érkezett meg. A vonat kocsijai tele voltak ezzel: ${held}, és nem tudta lerakni, ezért nem fért fel rá az áru (${cargo}). Ürítsd ki a kocsikat (vagy ne rakodjon ${held} árut az útvonalon), mielőtt a következő szerződést elfogadod.`,
     contractFailedHeld: (
       delivered: number,
       amount: number,
@@ -1736,7 +1746,22 @@ export const HU: Strings = {
     accepted: (n: string) => `${n} elfogadva`,
     activeFull: (n: number) =>
       `A földed ${n} aktív szerződést bír el. Teljesíts egyet, vagy vásárolj földet, hogy többet vállalhass.`,
-    completed: (n: string, pay: string) => `${n} teljesítve: ${pay}`,
+    completedPaid: (n: string, paid: string) => `${n} teljesítve. ${paid}`,
+    paid: (total: string) => `Kifizetve ${total}`,
+    paidParts: (total: string, base: string, extras: string) =>
+      `Kifizetve ${total}: ${base} + ${extras}`,
+    bonusQuick: (m: string) => `${m} gyors`,
+    bonusStreak: (m: string) => `${m} sorozat`,
+    streakNext: (n: number, pct: string) => `Sorozat x${n}: a következő szerződés +${pct}%`,
+    streakLost: (n: number) => `Sorozat x${n} megszakadt`,
+    streakEnds: (n: number) => `A ${n} hosszú sorozatod megszakad.`,
+    fineIf: (fine: string) => `Elmulasztott határidő: ${fine}`,
+    fineRisk: (fine: string) =>
+      `A határidő elmulasztása véget vetne a játéknak: nem fedezed a ${fine} bírságot`,
+    quickOffer: (m: string) => `Gyors teljesítés +${m}`,
+    streakOffer: (n: number, m: string) => `Sorozat x${n} +${m}`,
+    quickOpen: (bonus: string, left: string) => `Gyors teljesítés +${bonus}: még ${left}`,
+    failedFree: (n: string) => `${n} nem teljesült`,
     failedMsg: (n: string, fine: string) => `${n} nem teljesült: ${fine} bírság`,
     autoLabel: 'Automatikus elfogadás',
     autoSubOn: 'Be: az ajánlatokat érkezéskor elfogadja.',
@@ -1758,11 +1783,15 @@ export const HU: Strings = {
     sideEmpty: 'Nincs aktív szerződés.',
     sideEmptyOffers: 'Ajánlatok várnak a táblán.',
     cancelFine: (fine: string) => `Felmondás (bírság: ${fine})`,
+    cancelFree: 'Felmondás',
     cancelled: 'Felmondva',
     cancelledMsg: (n: string, fine: string) => `${n} felmondva: ${fine} bírság`,
-    cancelNoMoney: (fine: string) => `Nem mondható fel: a ${fine} bírság elvinné az utolsó pénzed`,
+    cancelledFree: (n: string) => `${n} felmondva`,
+    cancelNoMoney: (fine: string) =>
+      `Nem mondható fel: a ${fine} bírság elvinné az utolsó pénzed. A határidő elmulasztása véget vetne a játéknak, ezért teljesítsd időre, vagy keress előbb többet`,
     cancelTitle: 'Szerződés felmondása',
     confirmCancel: (n: string, fine: string) => `Felmondod: „${n}”? A bírság ${fine}.`,
+    confirmCancelFree: (n: string) => `Felmondod: „${n}”? Ez nem kerül semmibe.`,
     keepContract: 'Megtartás',
     train: 'Vonat',
     noTrain: 'Egyik vonat sem tudja teljesíteni',
@@ -2280,11 +2309,13 @@ export const HU: Strings = {
       ],
       changes: [
         '22 500 $-ral indulsz, kétszer annyi szén és víz van a készletben, de búza nincs.',
-        'A szerződések 50%-kal többet fizetnek, 50%-kal több időt adnak, a lemaradás nem kerül semmibe.',
+        'A szerződések 50%-kal többet fizetnek, és 50%-kal több időt adnak.',
         'Az események feleannyiszor jönnek, és soha nem lassítják a vonalat vagy a városokat.',
         'A sín feleannyira kopik, a javítás a Normálénak a fele.',
         'A vonatok 30%-kal kevesebb üzemanyagot égetnek.',
         'Minden korszak 30%-kal kevesebbet kér a belépéshez.',
+        'Az elmulasztott határidő nem kerül semmibe, a felmondás sem.',
+        'A föld első gyűrűje 9 000 $ chunkonként, minden további gyűrű drágább.',
       ],
       build: 'Közös készlet',
       chain: 'Egyszerű láncok',
@@ -2300,10 +2331,12 @@ export const HU: Strings = {
       ],
       changes: [
         '15 000 $-ral indulsz.',
-        'A szerződések a felsorolt összeget, határidőt és bírságot hozzák.',
+        'A szerződések a felsorolt összeget és határidőt hozzák.',
         'Az események olyan gyakran jönnek, ahogy a játék dobja őket.',
         'A sín a szokásos ütemben kopik; a javítás az építési ár 40%-a.',
         'Az üzemanyag és a korszakcélok a felsoroltak szerint.',
+        'Az elmulasztott határidő a kifizetés 15%-ába kerül; a felmondás ennek a felébe.',
+        'A föld első gyűrűje 12 000 $ chunkonként, minden további gyűrű drágább.',
       ],
       build: 'Közös készlet',
       chain: 'Teljes láncok',
@@ -2319,11 +2352,13 @@ export const HU: Strings = {
       ],
       changes: [
         '9 500 $-ral indulsz.',
-        'A szerződések 25%-kal kevesebbet fizetnek, a határidő 20%-kal rövidebb, a lemaradás kétszeres bírsággal jár.',
+        'A szerződések 25%-kal kevesebbet fizetnek, és a határidő 20%-kal rövidebb.',
         'Az események 50%-kal gyakrabban jönnek, keményebben érintik a vonalat és a városokat, és ha magadra hagyod, pénzbe kerül.',
         'A sín 50%-kal gyorsabban kopik, a javítás az építési ár 60%-a.',
         'A vonatok 20%-kal több üzemanyagot égetnek.',
         'Minden korszak 30%-kal többet kér a belépéshez.',
+        'Az elmulasztott határidő a kifizetés 30%-ába kerül; a felmondás ennek a felébe.',
+        'A föld első gyűrűje 16 000 $ chunkonként, minden további gyűrű drágább.',
       ],
       build: 'Készletek 24 csempén belül',
       chain: 'Teljes láncok',

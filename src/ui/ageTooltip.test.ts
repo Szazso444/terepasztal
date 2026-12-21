@@ -172,6 +172,30 @@ describe('ageTip', () => {
     expect(heading).toMatchObject({ tone: 'good' });
     expect(met.map(blockText)).not.toContain(STR.ages.anyOf);
   });
+  it('lists all three alternatives of the Electric and Magnetic goals, and the next-age line names the nearest', () => {
+    for (const id of ['electric', 'magnetic']) {
+      const group = AGE_DEFS.find((d) => d.id === id)!.goals.find((e) => 'anyOf' in e) as {
+        anyOf: { kind: GoalKind; target: number }[];
+      };
+      expect(group.anyOf, id).toHaveLength(3);
+      // residents are the nearest of the three
+      const near = group.anyOf.find((g) => g.kind === 'population')!;
+      const snap = { ...NO_PROGRESS, population: Math.floor(near.target * 0.75) };
+      let ages: AgeStatus[] = [];
+      for (let tier = 0; tier <= 5 && nextNeed(ages)?.age.id !== id; tier++)
+        ages = ageStatus(tier, snap);
+      expect(nextNeed(ages)?.age.id, id).toBe(id);
+      // the age card shows every alternative, under one heading
+      const lines = ageTip(ages).map(blockText);
+      for (const g of group.anyOf)
+        expect(lines.join('\n'), `${id} ${g.kind}`).toContain(STR.ages.goal[g.kind]);
+      expect(lines.filter((l) => l === STR.ages.anyOf).length, id).toBeGreaterThanOrEqual(1);
+      // the goal line's hint names one road the player can take: the nearest one
+      const hint = needText(ages);
+      expect(hint, id).toContain(STR.ages.goalUnit.population);
+      expect(hint, id).toContain(STR.ages.goalHow.population);
+    }
+  });
   it('names every age of ages.json and every goal kind it uses', () => {
     const lines = ageTip(ageStatus(0, NO_PROGRESS)).map(blockText).join('\n');
     for (const a of AGE_DEFS.filter((d) => !d.hidden))

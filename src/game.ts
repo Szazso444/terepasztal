@@ -106,7 +106,14 @@ import { frameShift } from './ui/dockFraming';
 import { ScreenManager } from './ui/modal';
 import type { DeliveryEvent, Train } from './sim/trains';
 import { defaultStop as defaultStopFor } from './sim/trains';
-import { ContractBoard, contractTitle, type Contract } from './sim/contracts';
+import {
+  ContractBoard,
+  answerOffer,
+  contractTitle,
+  type Contract,
+  type PayoutParts,
+} from './sim/contracts';
+import { paidLine, paidOf, streakLostLine, streakNextLine } from './ui/contractsView';
 import { LandmarkRegistry, type LandmarkEvent, type LandmarkResult } from './sim/landmarks';
 import { placeNewLandmarks } from './engine/landmarkWiring';
 import { Rng } from './engine/rng';
@@ -1562,9 +1569,9 @@ export class Game implements UiHost {
       this.contractJobs.onEvent(e);
       if (e.kind === 'offered') {
         const policy = contractPolicyFor(this.settings, e.contract.rarity);
-        if (policy === 'accept') this.contracts.accept(e.contract, this.clock.time);
-        else if (policy === 'deny') this.contracts.decline(e.contract);
-        else sfx('contract.offer');
+        // an auto-accept never takes an offer whose fine the money does not cover: it asks
+        const taken = answerOffer(this.contracts, e.contract, policy, this.clock.time);
+        if (taken === 'asked') sfx('contract.offer');
       }
       const dest = this.builder.stationById(e.contract.destId);
       if (e.kind === 'completed') {
@@ -1573,9 +1580,10 @@ export class Game implements UiHost {
           kind: 'info',
           type: 'done',
           text: STR.notice.contractDone(contractTitle(e.contract.name)),
-          toast: STR.contracts.completed(
+          // what was actually paid (the total with its bonuses), and how it was made up
+          toast: STR.contracts.completedPaid(
             contractTitle(e.contract.name),
-            fmtMoney(e.contract.payout),
+            paidLine(paidOf(e.contract, e.parts)),
           ),
           target: dest ? { kind: 'tile', x: dest.x, y: dest.y } : null,
         });
@@ -1585,26 +1593,33 @@ export class Game implements UiHost {
         sfx('contract.done');
         if (this.contracts.stats.completed <= 1) this.queueStinger(2);
         else if (this.contracts.stats.completed === 5) this.queueStinger(9);
-        this.sayContractEnd(e.contract, false);
+        this.sayContractEnd(e.contract, false, paidOf(e.contract, e.parts));
       } else if (e.kind === 'cancelled') {
-        this.toasts.push(
-          STR.contracts.cancelledMsg(
-            contractTitle(e.contract.name),
-            fmtMoney(this.contracts.cancelFine(e.contract)),
-          ),
-          'warn',
-        );
+        const fee = this.contracts.cancelFine(e.contract);
+        const name = contractTitle(e.contract.name);
+        // the fee actually charged (none on Easy), and the streak it ended
+        const said =
+          fee > 0
+            ? STR.contracts.cancelledMsg(name, moneyRich(fee))
+            : STR.contracts.cancelledFree(name);
+        const lost = streakLostLine(e.lostStreak);
+        this.toasts.push(lost ? `${said}. ${lost}` : said, 'warn');
       } else if (e.kind === 'failed') {
+        const lost = streakLostLine(e.lostStreak);
+        const name = contractTitle(e.contract.name);
+        const fine = this.contracts.failFine(e.contract);
+        // the fine actually charged (none on Easy), and the streak it ended
+        const said =
+          fine > 0
+            ? STR.contracts.failedMsg(name, moneyRich(fine))
+            : STR.contracts.failedFree(name);
         this.notices.push(
           {
             key: `contract:${e.contract.id}`,
             kind: 'bad',
             type: 'ctfail',
-            text: STR.notice.contractFailed(contractTitle(e.contract.name)),
-            toast: STR.contracts.failedMsg(
-              contractTitle(e.contract.name),
-              fmtMoney(this.contracts.failFine(e.contract)),
-            ),
+            text: STR.notice.contractFailed(name),
+            toast: lost ? `${said}. ${lost}` : said,
             target: dest ? { kind: 'tile', x: dest.x, y: dest.y } : null,
           },
           60,
@@ -3290,9 +3305,11 @@ export class Game implements UiHost {
   private goalContract(): GoalContract | null {
     const c = [...this.contracts.active].sort((a, b) => a.expires - b.expires)[0];
     if (!c) return null;
+    const window = this.contracts.speedWindow(c, this.clock.time);
     return {
       amount: c.amount,
       delivered: c.delivered,
+      quick: window ? { bonus: moneyRich(window.bonus), days: window.left / daySeconds() } : null,
       cargo: namesRich([c.cargo]),
       from: this.builder.stationById(c.originId)?.name ?? '?',
       to: this.builder.stationById(c.destId)?.name ?? '?',
@@ -3303,17 +3320,31 @@ export class Game implements UiHost {
   }
 
   /** The goal line says how a contract ended, for a while: the money earned, or what went wrong. */
-  private sayContractEnd(c: Contract, failed: boolean) {
+  private sayContractEnd(c: Contract, failed: boolean, paid?: PayoutParts) {
     const G = STR.goal;
     const to = this.builder.stationById(c.destId)?.name ?? '?';
     const cargo = namesRich([c.cargo]);
     const held = failed && c.delivered < 1 ? this.contractJobs.heldBack(c) : null;
-    const fine = failed ? moneyRich(this.contracts.failFine(c)) : '';
+    const amount = failed ? this.contracts.failFine(c) : 0;
+    const fine = failed ? moneyRich(amount) : '';
     const text = failed
       ? held
-        ? G.contractFailedHeld(Math.floor(c.delivered), c.amount, cargo, fine, namesRich([held]))
-        : G.contractFailed(Math.floor(c.delivered), c.amount, cargo, fine)
-      : G.contractDone(c.amount, cargo, to, moneyRich(c.payout));
+        ? amount > 0
+          ? G.contractFailedHeld(Math.floor(c.delivered), c.amount, cargo, fine, namesRich([held]))
+          : G.contractFailedHeldFree(Math.floor(c.delivered), c.amount, cargo, namesRich([held]))
+        : amount > 0
+          ? G.contractFailed(Math.floor(c.delivered), c.amount, cargo, fine)
+          : G.contractFailedFree(Math.floor(c.delivered), c.amount, cargo)
+      : // the money actually paid, and what the streak gives the next contract
+        [
+          G.contractDone(c.amount, cargo, to, moneyRich(paid?.total ?? c.payout)),
+          streakNextLine(
+            this.contracts.stats.streak,
+            this.contracts.streakBonusShare(this.contracts.stats.streak),
+          ),
+        ]
+          .filter(Boolean)
+          .join(' ');
     this.ui.goalLine.say(text, failed, failed ? 14000 : 9000, performance.now());
   }
 

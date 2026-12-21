@@ -4877,6 +4877,20 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
   color: var(--text);
   font-weight: 600;
 }
+.ec-ct .k-card-s.ec-risk {
+  color: var(--text-bad);
+  font-weight: 600;
+  padding: 4px 6px;
+  border: 1px solid var(--red);
+  border-radius: 4px;
+  background: rgba(176, 58, 48, 0.18);
+}
+.ec-ct .k-card-s.ec-risk .chip {
+  color: var(--text-bad);
+}
+.ec-ct .k-card-s.ec-quick {
+  color: var(--text-good);
+}
 .ec-ct .k-meter {
   padding: 2px 0;
 }

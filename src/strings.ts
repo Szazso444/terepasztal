@@ -1211,6 +1211,11 @@ const EN = {
     lowMoney:
       'Money is running low, and at 0 the game is over. Sell goods at the Market or wait for a contract payout.',
     contractOffered: (n: string) => `New contract offered: ${n}`,
+    /** the same, with what a missed deadline costs; or what it would do when the money cannot cover it */
+    contractOfferedFine: (n: string, fine: string) =>
+      `New contract offered: ${n}. A missed deadline costs ${fine}`,
+    contractOfferedRisk: (n: string, fine: string) =>
+      `New contract offered: ${n}. Missing its deadline would end the game: you cannot cover the ${fine} fine`,
     arrived: (train: string, station: string) => `${train} arrived at ${station}`,
     contractNoTrain: (n: string) => `No train can work "${n}": wrong wagons, no rails or no range`,
     /** no free train for a contract because the trains that could take it are held in a jam */
@@ -1536,6 +1541,9 @@ const EN = {
       `No train yet: press ${key} (Depot), wagons for ${cargo}, ${dispatch}.`,
     /** a train holds it and goods have come in: it is under way */
     trainWorking: (train: string) => `${train} is hauling it.`,
+    /** the quick-delivery bonus still open on the contract: in the line's tooltip */
+    quickGoal: (bonus: string, left: string) =>
+      `Deliver within ${left} for a quick-delivery bonus of ${bonus}.`,
     /** no train holds it: how to send goods to the contract's destination */
     trainNone: (key: string, cargo: string, dispatch: string, to: string) =>
       `No train has it yet: press ${key} (Depot), pick wagons that carry ${cargo} and ${dispatch}. A train with the right wagons takes the job and delivers to ${to} by itself.`,
@@ -1545,6 +1553,11 @@ const EN = {
     /** said for a while when the contract failed: what went wrong, and what to do next time */
     contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
       `Contract failed: ${delivered} of ${amount} ${cargo} came in before time ran out. Fine ${fine}. Next time check the size and the time left against your trains before accepting.`,
+    /** the same where a miss costs nothing (Easy): no fine in it */
+    contractFailedFree: (delivered: number, amount: number, cargo: string) =>
+      `Contract failed: ${delivered} of ${amount} ${cargo} came in before time ran out, but it costs nothing this time. Next time check the size and the time left against your trains before accepting.`,
+    contractFailedHeldFree: (delivered: number, amount: number, cargo: string, held: string) =>
+      `Contract failed: ${delivered} of ${amount} ${cargo} came in. The train's wagons were full of ${held} and it could not put it down, so no ${cargo} could be loaded. Empty the wagons (or stop loading ${held} on the line) before taking the next contract.`,
     /** the same, when the train never loaded because its wagons held another cargo it could not put down */
     contractFailedHeld: (
       delivered: number,
@@ -2046,7 +2059,31 @@ const EN = {
     accepted: (n: string) => `${n} accepted`,
     activeFull: (n: number) =>
       `Your land supports ${n} active contract${n === 1 ? '' : 's'}. Finish one or buy land to take on more.`,
-    completed: (n: string, pay: string) => `${n} delivered: ${pay}`,
+    /** a finished contract's toast: `paid` says what came in, in one line */
+    completedPaid: (n: string, paid: string) => `${n} delivered. ${paid}`,
+    /** no bonus applied: just the total */
+    paid: (total: string) => `Paid ${total}`,
+    /** a bonus applied: the total, the offered payout, then each bonus (`bonusQuick`, `bonusStreak`) */
+    paidParts: (total: string, base: string, extras: string) =>
+      `Paid ${total}: ${base} + ${extras}`,
+    bonusQuick: (m: string) => `${m} quick`,
+    bonusStreak: (m: string) => `${m} streak`,
+    /** contracts completed in a row, and what the next one adds (a percent, no sign) */
+    streakNext: (n: number, pct: string) => `Streak x${n}: next contract +${pct}%`,
+    /** a failure or a cancellation ended a streak of n */
+    streakLost: (n: number) => `Streak x${n} lost`,
+    streakEnds: (n: number) => `Your streak of ${n} ends.`,
+    /** an offer's line: what a missed deadline costs; and when the money cannot cover it */
+    fineIf: (fine: string) => `Missed deadline: ${fine}`,
+    fineRisk: (fine: string) =>
+      `Missing this deadline would end the game: you cannot cover the ${fine} fine`,
+    /** an offer's one line of what being quick, and the streak so far, would add */
+    quickOffer: (m: string) => `Quick delivery +${m}`,
+    streakOffer: (n: number, m: string) => `Streak x${n} +${m}`,
+    /** an active contract while the quick-delivery window is open: what it adds, how long it stays open */
+    quickOpen: (bonus: string, left: string) => `Quick delivery +${bonus}: ${left} left`,
+    /** where a miss costs nothing (Easy) */
+    failedFree: (n: string) => `${n} failed`,
     failedMsg: (n: string, fine: string) => `${n} failed: fined ${fine}`,
     autoLabel: 'Auto-accept',
     autoSubOn: 'On: offers are accepted as they come.',
@@ -2070,13 +2107,17 @@ const EN = {
     sideEmpty: 'No active contracts.',
     sideEmptyOffers: 'Offers waiting on the board.',
     cancelFine: (fine: string) => `Cancel (fine ${fine})`,
+    /** where cancelling costs nothing (Easy) */
+    cancelFree: 'Cancel',
     cancelled: 'Cancelled',
     cancelledMsg: (n: string, fine: string) => `${n} cancelled: fined ${fine}`,
+    cancelledFree: (n: string) => `${n} cancelled`,
     /** Cancel refused: the fine would take the last of the money. */
     cancelNoMoney: (fine: string) =>
-      `Cannot cancel: the fine of ${fine} would take the last of your money`,
+      `Cannot cancel: the fine of ${fine} would take the last of your money. Missing the deadline would end the game, so deliver in time or earn more first`,
     cancelTitle: 'Cancel contract',
     confirmCancel: (n: string, fine: string) => `Cancel "${n}"? The fine is ${fine}.`,
+    confirmCancelFree: (n: string) => `Cancel "${n}"? It costs nothing.`,
     /** The no of that question: the contract stays. */
     keepContract: 'Keep',
     train: 'Train',
@@ -2632,11 +2673,13 @@ const EN = {
       ],
       changes: [
         'Start with $22,500 and twice the coal and water, but no wheat.',
-        'Contracts pay 50% more, give you 50% longer, and a missed one costs nothing.',
+        'Contracts pay 50% more and give you 50% longer.',
         'Events come half as often and never slow your line or your towns.',
         'Track wears half as fast, repairs cost half as much as on Normal.',
         'Trains burn 30% less fuel.',
         'Each age asks 30% less before you can enter it.',
+        'A missed deadline costs nothing, and neither does cancelling.',
+        'The first ring of land costs $9,000 a chunk, and each ring further out costs more.',
       ],
       build: 'Shared stock',
       chain: 'Simple chains',
@@ -2652,10 +2695,12 @@ const EN = {
       ],
       changes: [
         'Start with $15,000.',
-        'Contracts pay as listed, with the listed deadlines and fines.',
+        'Contracts pay as listed, with the listed deadlines.',
         'Events as often as the game rolls them.',
         'Track wears at the normal rate; repairs cost 40% of the build price.',
         'Fuel as listed; the age goals as listed.',
+        'A missed deadline costs 15% of the payout; cancelling costs half of that.',
+        'The first ring of land costs $12,000 a chunk, and each ring further out costs more.',
       ],
       build: 'Shared stock',
       chain: 'Full chains',
@@ -2671,11 +2716,13 @@ const EN = {
       ],
       changes: [
         'Start with $9,500.',
-        'Contracts pay 25% less, deadlines are 20% shorter, and a missed contract costs twice the fine.',
+        'Contracts pay 25% less, and deadlines are 20% shorter.',
         'Events come 50% more often, hit the line and the towns harder, and one left to run out costs cash.',
         'Track wears 50% faster, and repairs cost 60% of the build price.',
         'Trains burn 20% more fuel.',
         'Each age asks 30% more before you can enter it.',
+        'A missed deadline costs 30% of the payout; cancelling costs half of that.',
+        'The first ring of land costs $16,000 a chunk, and each ring further out costs more.',
       ],
       build: 'Stores within 24 tiles',
       chain: 'Full chains',

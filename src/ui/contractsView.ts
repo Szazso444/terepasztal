@@ -1,3 +1,7 @@
+import { STR } from '../strings';
+import type { PayoutParts } from '../sim/contracts';
+import { moneyRich } from './resTokens';
+
 /**
  * What the Contracts screen decides, apart from drawing it: the tabs and their counts, which
  * contracts a tab lists and in what order, what a card says about time and delivery, and the words
@@ -112,4 +116,75 @@ export function tabOfStatus(status: string): ContractTab | null {
   if (status === 'offer') return 'offers';
   if (status === 'active') return 'active';
   return status === 'done' || status === 'failed' || status === 'cancelled' ? 'history' : null;
+}
+// ---------------------------------------------------------------- what pays, and what a miss costs
+
+/** A share as the whole percent the player reads ("15"); no sign, no mark. */
+export function sharePercent(share: number): string {
+  return String(Math.round(share * 100));
+}
+
+/**
+ * What a finished contract paid, in one line: "Paid 2,380: 1,900 + 380 quick + 100 streak" (every
+ * amount a money chip), or only the total when no bonus applied.
+ */
+export function paidLine(
+  p: Pick<PayoutParts, 'base' | 'speedBonus' | 'streakBonus' | 'total'>,
+): string {
+  const S = STR.contracts;
+  const extras = [
+    p.speedBonus > 0 ? S.bonusQuick(moneyRich(p.speedBonus)) : '',
+    p.streakBonus > 0 ? S.bonusStreak(moneyRich(p.streakBonus)) : '',
+  ].filter(Boolean);
+  return extras.length
+    ? S.paidParts(moneyRich(p.total), moneyRich(p.base), extras.join(' + '))
+    : S.paid(moneyRich(p.total));
+}
+
+/** The streak the next contract will get, "Streak x3: next contract +15%"; empty below 1. */
+export function streakNextLine(streak: number, nextShare: number): string {
+  return streak >= 1 ? STR.contracts.streakNext(streak, sharePercent(nextShare)) : '';
+}
+
+/** "Streak x4 lost" for a run that a failure or a cancellation ended; empty when there was none. */
+export function streakLostLine(lost: number | undefined): string {
+  return lost && lost >= 1 ? STR.contracts.streakLost(lost) : '';
+}
+
+/**
+ * An offer's line about the fine for a missed deadline: its amount, or, when the money does not
+ * cover it, the warning that missing it would end the game (`risk`). Null where the fine is nothing.
+ */
+export function fineLine(fine: number, covered: boolean): { text: string; risk: boolean } | null {
+  if (fine <= 0) return null;
+  return covered
+    ? { text: STR.contracts.fineIf(moneyRich(fine)), risk: false }
+    : { text: STR.contracts.fineRisk(moneyRich(fine, true)), risk: true };
+}
+
+/**
+ * An offer's one short line of what being quick, and the streak so far, would add on top of its
+ * payout; empty when neither adds anything.
+ */
+export function offerBonusLine(b: { quick: number; streak: number }, streakNow: number): string {
+  const S = STR.contracts;
+  return [
+    b.quick > 0 ? S.quickOffer(moneyRich(b.quick)) : '',
+    b.streak > 0 ? S.streakOffer(streakNow, moneyRich(b.streak)) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** The quick-delivery line of an active contract while its window is open; empty once it has passed. */
+export function quickOpenLine(
+  w: { left: number; bonus: number } | null,
+  span: (s: number) => string,
+): string {
+  return w ? STR.contracts.quickOpen(moneyRich(w.bonus), span(w.left)) : '';
+}
+
+/** What a completed contract paid: the parts the event carries, else the offered payout alone. */
+export function paidOf(c: { payout: number }, parts?: PayoutParts): PayoutParts {
+  return parts ?? { base: c.payout, speedBonus: 0, streakBonus: 0, streak: 0, total: c.payout };
 }
