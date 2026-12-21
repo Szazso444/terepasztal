@@ -210,6 +210,22 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   in from it by up to 0.6 tile (`coastShore`, deterministic, back on the outline at the corners), so
   the ground's last pixels no longer show as a dotted hairline, and the strip past it has one fill
   for ground and water, so no ghost of a tile shows in the dark.
+- Borders wander (2026-12-20, critic T3). Where one material meets another the painter used the
+  tile's own diamond, with a fine warp of a third of a tile, so a long border ran as a ruler-straight
+  diagonal or as a regular stair. `borderWander` (`src/render/terrainMaterials.ts`) adds a slow
+  offset of up to 0.8 tile either way (a swell of 0.6 over some five tiles and a finer one of 0.2 over
+  one and a quarter), a smooth noise of the world position alone, so every chunk and every worker reads the
+  same one; the lattice is turned off the tile axes so the swells are not square. A coast takes
+  65 % of it, eased in over the half tile beside the shore, and next to a river or a glacier it dies away to nothing within two tiles (`calmOf`:
+  their channel is cut to the tile's own geometry). It is draw time only: the terrain and biome
+  planes, and so the map generation's golden hashes, are untouched. `waterReach` (what a bridge
+  support asks the waterline) allows for it through `REACH`. Trees and other dressing still stand
+  on whole tiles: the forest's _floor_ wanders, the tree sprites on it do not.
+- The map's outer shore (follow-up 2): `coastShore` has inlets that cut up to 0.8 tile deeper than the
+  slow swell, headlands between them that stay on the outline, and a ripple of 0.14 tile on the line
+  (up to 1.5 tiles in; `COAST_TILES` is how far in the coast is painted again when ground moves). The
+  sea of the edge (`SEA_RGB`, #2c5e6e) is a teal greyed toward the painted water (about 50 106 115) instead of
+  the saturated blue it was, so its fade into the dark reads as a shore, not a glow.
 - Summit sprites fade into the rock over a band twice as tall. Plateau tops of grass ground stay
   grass, as in the locked version (`everyBankRock` keeps the locked bank rule selectable).
 - Tile levels live in `src/world/elevation.ts` (hills 2, mountains 4, neighbours within one
