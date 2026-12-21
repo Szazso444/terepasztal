@@ -3927,7 +3927,12 @@ export class Game implements UiHost {
     this.noticeTimer += dt;
     if (this.noticeTimer > 0.5) {
       this.noticeTimer = 0;
-      const stuck = this.traffic.stuckTrains(this.clock.time, this.fleet.trains);
+      const jams = this.fleet.jamGroups();
+      const stuck = this.traffic.stuckTrains(
+        this.clock.time,
+        this.fleet.trains,
+        new Set(jams.flatMap((j) => j.ids)),
+      );
       this.stuckNow = new Map(stuck.map((s) => [s.id, s.since]));
       this.notices.refresh({
         trains: this.fleet.trains,
@@ -3935,7 +3940,7 @@ export class Game implements UiHost {
         power: this.power,
         wear: this.builder.wear,
         stuck,
-        jams: this.fleet.jamGroups(),
+        jams,
         contracts: { board: this.contracts, now: this.clock.time },
         money: this.economy.money,
       });

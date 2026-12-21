@@ -60,16 +60,11 @@ describe('the alert rows', () => {
   });
 
   it('starts every alert on the alert icon and the map pin, and a critical pause says why', () => {
-    for (const t of [
-      'noroute',
-      'trackbroken',
-      'full',
-      'starved',
-      'contract',
-      'jam',
-      'trackworn',
-    ] as const)
+    for (const t of ['noroute', 'trackbroken', 'full', 'starved', 'contract', 'trackworn'] as const)
       expect(on(t), t).toEqual(['icon', 'pin']);
+    // the jam is the one voice for two trains in each other's way: it says so, with its way out
+    expect(on('jam')).toEqual(['icon', 'pin', 'toast']);
+    expect(ALERT_DEFS.jam.severity).not.toBe('critical');
     expect(on('ctfail')).toEqual(['icon', 'pin', 'toast']);
     expect(on('nofuel')).toEqual(['icon', 'pin', 'toast']);
     expect(on('stuck')).toEqual(['icon', 'pin', 'toast']);

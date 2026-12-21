@@ -147,7 +147,7 @@ describe('a second train on a single line', () => {
 });
 
 describe('a train held behind another', () => {
-  it('is not stuck while the train in front loads or runs, and is once the two block each other', () => {
+  it('is not stuck while the train in front loads or runs, nor once the two block each other: the jam says so', () => {
     const s = jamScene();
     const { w } = s;
     // a slow farm, so the first train loads for a long time with the second waiting behind it
@@ -157,6 +157,7 @@ describe('a train held behind another', () => {
     let calmHours = 0;
     const stuckWhileWorking: string[] = [];
     let stuckInJam = 0;
+    let jamHours = 0;
     for (let hour = 0; hour < 24 * 10; hour++) {
       s.run(daySeconds() / 24);
       if (!accepted) accepted = s.acceptOffer();
@@ -167,8 +168,10 @@ describe('a train held behind another', () => {
         } catch {
           /* the gate is busy */
         }
-      const stuck = w.fleet.traffic.stuckTrains(w.clock.time, w.fleet.trains).map((x) => x.id);
       const jammed = w.fleet.jamGroups().flatMap((g) => g.ids);
+      const stuck = w.fleet.traffic
+        .stuckTrains(w.clock.time, w.fleet.trains, new Set(jammed))
+        .map((x) => x.id);
       for (const t of w.fleet.trains) {
         const ahead = w.fleet.trains.find((o) => o.id === (t.blockedBy ?? t.claimBlocker));
         const calm = t.blocked && ahead?.state === 'loading' && !ahead.blocked;
@@ -178,14 +181,16 @@ describe('a train held behind another', () => {
             stuckWhileWorking.push(`hour ${hour}: ${t.name} behind ${ahead.name}`);
         }
         if (jammed.includes(t.id) && stuck.includes(t.id)) stuckInJam++;
+        if (jammed.includes(t.id)) jamHours++;
       }
     }
     // the train really waited behind a loading one for long, and was never called stuck for it
     expect(calmHours).toBeGreaterThan(12);
     expect(stuckWhileWorking).toEqual([]);
-    // the jam itself still counts as stuck
+    // the jam is counted, and told by its own notice: its trains are not told of again as stuck
     expect(w.fleet.traffic.counters.deadlocks).toBeGreaterThan(0);
-    expect(stuckInJam).toBeGreaterThan(0);
+    expect(jamHours).toBeGreaterThan(0);
+    expect(stuckInJam).toBe(0);
   }, 300_000);
 });
 

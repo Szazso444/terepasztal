@@ -15,6 +15,8 @@ export interface AlertDeskParts {
   popup: Pick<AlertPopup, 'show' | 'pump'>;
   /** a game is running and on screen: not in the editor, under a menu or the loading screen */
   live: () => boolean;
+  /** the button of a notice that offers one (`Notice.action`) */
+  act?: (n: Notice) => void;
 }
 
 /** Hands the notices on, at each refresh: the bar shows them, new ones fire their channels. */
@@ -26,17 +28,21 @@ export class AlertDesk {
   ) {}
 
   update(list: readonly Notice[]) {
-    const { settings, clock, toasts, bar, popup, live } = this.d;
+    const { settings, clock, toasts, bar, popup, live, act } = this.d;
     bar.update(list, settings.alerts);
     // what comes up behind a menu waits: the menu's resume would undo a pause
     if (!live()) return;
     for (const f of this.tracker.update(list, settings.alerts, clock.time)) {
       if (f.pause) clock.setSpeed(0);
-      if (f.toast)
+      if (f.toast) {
+        const a = f.notice.action;
         toasts.push(
           noticeToastText(f.notice),
           f.notice.good ? 'good' : noticeToastKind(f.notice.type),
+          [],
+          a && act ? { label: a.label, run: () => act(f.notice) } : undefined,
         );
+      }
       if (f.popup) popup.show(f.notice);
     }
     popup.pump();

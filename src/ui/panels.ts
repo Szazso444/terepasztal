@@ -786,8 +786,18 @@ export function createPlayUi(
   hud.onEnterAge = openAge;
   /** what a notice points to: a place on the map, or for the age that is ready its screen */
   const lookAtNotice = (n: Notice) => (n.target?.kind === 'age' ? openAge() : host.focusNotice(n));
+  /** the button of a notice: the Depot opens on the train and asks the recall question, as its own button would */
+  const actOnNotice = (n: Notice) => {
+    if (n.action?.kind !== 'recall') return;
+    const t = d.fleet.byId(n.action.trainId);
+    if (!t) return;
+    depot.showTrain(t);
+    d.screens.open(depot);
+    depot.askRecall(t);
+  };
   const alertBar = new AlertBar(d.atlas, d.tooltip, d.toasts);
   alertBar.onLook = lookAtNotice;
+  alertBar.onAct = actOnNotice;
   const notificationsScreen = new NotificationsScreen(
     d.settings,
     d.screens,
@@ -796,7 +806,7 @@ export function createPlayUi(
   );
   alertBar.onSettings = () => notificationsScreen.openFrom(null);
   settingsScreen.onNotifications = () => notificationsScreen.openFrom(settingsScreen);
-  const alertPopup = new AlertPopup(d.screens, () => !d.namePrompt.open, lookAtNotice);
+  const alertPopup = new AlertPopup(d.screens, () => !d.namePrompt.open, lookAtNotice, actOnNotice);
   const alerts = new AlertDesk(
     {
       settings: d.settings,
@@ -806,6 +816,7 @@ export function createPlayUi(
       popup: alertPopup,
       // a toast fired under the loading screen would never be read
       live: () => host.mode === 'play' && !menuOpen() && !document.getElementById('loading-screen'),
+      act: actOnNotice,
     },
     from?.alerts.tracker,
   );

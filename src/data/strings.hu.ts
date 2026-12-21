@@ -483,7 +483,7 @@ export const HU: Strings = {
     waitAside: 'Útban van: helyre vár, ahová félreállhat',
     noWayAside: 'Útban van, és nincs olyan kitérő vagy szabad peron, ahová félreállhat',
     jammed:
-      'Beszorult: a vonalon nincs kitérő, így egyik vonat sem engedheti el a másikat. Építs egyet: a vonal mellett futó vágányt, mindkét végén egy-egy váltóval',
+      'Beszorult: a vonalon nincs kitérő, így egyik vonat sem engedheti el a másikat. Hívd vissza az egyiket a pályaudvarra, hogy szabad legyen a vonal, aztán építs kitérőt: a vonal mellett futó vágányt, mindkét végén egy-egy váltóval',
     keptBack:
       'Visszatartva: mindig ugyanannak a vonatnak enged utat, és nincs hol kikerülnie. Építs kitérőt',
     noWayOn: 'Félreállt, és innen nem vezet sín a következő megállóhoz',
@@ -919,8 +919,11 @@ export const HU: Strings = {
     stuck: (n: string, sec: number) => `${n}: ${sec} mp óta nem mozdult`,
     ecoMode: (n: string) => `${n}: fogytán az üzemanyag, takarékosan halad`,
     held: (n: string) => `${n}: a forgalom feltartja`,
-    jam: (names: string[]) =>
-      `${names.length > 1 ? `${names.slice(0, -1).join(', ')} és ${names[names.length - 1]}` : names[0]} elzárja egymás útját az egyvágányú vonalon. Építs közéjük kitérőt: a vonal mellett futó vágányt, mindkét végén egy-egy váltóval. A zsákvágány nem elég az elkerüléshez.`,
+    jam: (names: string[], recall: string | null) =>
+      `${names.length > 1 ? `${names.slice(0, -1).join(', ')} és ${names[names.length - 1]}` : names[0]} elzárja egymás útját az egyvágányú vonalon. ${recall ? `Azonnal: hívd vissza a pályaudvarra a(z) ${recall} vonatot, a többi mehet tovább (a fedélzeten lévő rakományt eladja a játék). ` : ''}Tartós megoldás: építs kitérőt a vonalra: mellette futó vágányt, mindkét végén egy-egy váltóval. A zsákvágány nem elég az elkerüléshez.`,
+    jamToast: (names: string[], recall: string | null) =>
+      `${names.join(' és ')} elzárja egymás útját az egyvágányú vonalon.${recall ? ` Hívd vissza a(z) ${recall} vonatot, hogy szabad legyen a vonal.` : ''}`,
+    recallTrain: (n: string) => `Visszahív: ${n}`,
     junction: (level: string, x: number, y: number, trains: number, wait: number) =>
       `${level} csomópont (${x},${y}): ${trains} vonat, ${wait} mp veszteség`,
     junctionLevel: {
