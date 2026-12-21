@@ -29,7 +29,15 @@ import {
   type SiteKind,
   type YardKind,
 } from './dressingRules';
-import { EMITTABLE, SEGMENT_PX, SHADOW_FRAME, dressingKey, segmentStep } from './dressingKit';
+import {
+  EMITTABLE,
+  FLOWER_BEDS,
+  SEGMENT_PX,
+  SHADOW_FRAME,
+  YARD_PIECES,
+  dressingKey,
+  segmentStep,
+} from './dressingKit';
 
 const DX = [0, 1, 0, -1];
 const DY = [-1, 0, 1, 0];
@@ -504,6 +512,8 @@ describe('pieces by their axis', () => {
     for (const p of pieces) {
       expect(names.has(p.frame), p.frame).toBe(true);
       const bare = p.frame.slice(p.frame.indexOf('/') + 1);
+      // the yard pieces that come in both axes are single things, not runs: no axis of their own
+      if (bare.startsWith('yard_')) continue;
       if (/_B$|_end_y/.test(bare)) expect(p.axis, p.id).toBe('y');
       if (/_A$|_end_x/.test(bare) || bare === 'fence_gate') expect(p.axis, p.id).toBe('x');
     }
@@ -659,9 +669,19 @@ const lineOf = (p: Piece) => {
 
 describe('yards', () => {
   const map = clean(rough(5, 96));
-  /** A house at a spot on a grid wide apart enough that its yard has the room it likes. */
+  /**
+   * A house at a spot on a loose grid wide apart enough that its yard has the room it likes (not on
+   * a lattice: the places hash by position, and a lattice of equal steps would favour some kinds).
+   */
   const lone = (k: number, street: Dir) =>
-    site(map, 'house', 6 + (k % 10) * 8, 6 + Math.floor(k / 10) * 8, street, null);
+    site(
+      map,
+      'house',
+      6 + (k % 10) * 8 + ((k * 7) % 5),
+      6 + Math.floor(k / 10) * 8 + ((k * 3) % 4),
+      street,
+      null,
+    );
 
   it('come in at least eight compositions, each made of pieces', () => {
     const seen = new Map<YardKind, number>();
@@ -680,6 +700,26 @@ describe('yards', () => {
     // none of them takes the lot: the commonest is under a third of the houses
     const total = [...seen.values()].reduce((a, b) => a + b, 0);
     expect(Math.max(...seen.values()) / total).toBeLessThan(0.34);
+  });
+
+  it('use every picture of the yard kit, and line the long ones up with the wall they stand by', () => {
+    const seen = new Set<string>();
+    for (let k = 0; k < 120; k++)
+      for (const street of DIRS) {
+        const s = lone(k, street);
+        for (const p of planSite({ map }, s)) {
+          const bare = p.frame.slice(p.frame.indexOf('/') + 1);
+          seen.add(bare);
+          const along = /^yard_(?:washing|handcart|barrow)_([AB])$/.exec(bare)?.[1];
+          if (!along) continue;
+          const t = p.tiles[0];
+          // the _A picture runs along x: it stands on the row north or south of the house
+          if (along === 'A') expect(Math.abs(t.y - s.y), p.id).toBe(1);
+          else expect(Math.abs(t.x - s.x), p.id).toBe(1);
+        }
+      }
+    for (const name of YARD_PIECES) expect(seen.has(name), name).toBe(true);
+    for (const name of FLOWER_BEDS) expect(seen.has(name), name).toBe(true);
   });
 
   it('are decided from the seed and the place alone, never from anything else', () => {

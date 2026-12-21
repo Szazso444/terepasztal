@@ -6,10 +6,13 @@ import { isTree } from './assetScale';
 import { onWall, scatterFor } from './scatter';
 import {
   CROPS,
+  FLOWER_BEDS,
   GARDEN_CROPS,
   GOODS,
   HAY,
+  ORCHARD,
   SHADOW_WIDTH,
+  alongAxis,
   dressingKey,
   segmentStep,
   type Family,
@@ -238,8 +241,10 @@ export interface Piece {
 /**
  * The yard compositions a house or a town may get: a bed, a hedged bed, a walled corner, rows of
  * beds, a haystack in a fence, a woodpile, a small paddock, sheaves, a front garden either side of
- * the path from the door, or nothing. Each is oriented to the door (`Ctx.front`) and is chosen from
- * the seed and the place (`yardOf`), among those the free ground has room for.
+ * the path from the door, a well, an orchard row, flower beds, an apiary, a washing line, a handcart
+ * with goods, a scarecrow in its plot, a compost heap with a barrow, or nothing. Each is oriented
+ * to the door (`Ctx.front`) and is chosen from the seed and the place (`yardOf`), among those the
+ * free ground has room for.
  */
 export const YARD_KINDS = [
   'plot',
@@ -251,6 +256,14 @@ export const YARD_KINDS = [
   'paddock',
   'sheaves',
   'front_garden',
+  'well_yard',
+  'orchard',
+  'flower_beds',
+  'apiary',
+  'washing',
+  'cart_yard',
+  'scarecrow_plot',
+  'compost',
   'bare',
 ] as const;
 export type YardKind = (typeof YARD_KINDS)[number];
@@ -419,12 +432,12 @@ class Ctx {
     return ((this.front + 2) % 4) as Dir;
   }
   /** Tiles along the back, from its middle towards `towards` (one of the sides beside the door). */
-  behind(towards: Dir, count: number): Tile[] {
+  behind(towards: Dir, count: number, out = 1): Tile[] {
     const back = this.back,
       low = back === Dir.N || back === Dir.S ? Dir.W : Dir.N,
       step = towards === low ? -1 : 1,
       mid = (this.ext(back) - 1) >> 1;
-    return Array.from({ length: count }, (_, i) => this.at(back, mid + step * i));
+    return Array.from({ length: count }, (_, i) => this.at(back, mid + step * i, out));
   }
   /** The two sides beside the door's, the first being the one this place's yard favours. */
   sides(): [Dir, Dir] {
@@ -737,8 +750,15 @@ function bed(c: Ctx, t: Tile, salt: number, kinds: readonly string[] = GARDEN_CR
 }
 
 /** A standing single on tile `t`, if the ground is free for it. */
-function thing(c: Ctx, t: Tile, names: readonly string[], salt: number, role: string) {
-  if (!c.free(t.x, t.y, 'any', false)) return false;
+function thing(
+  c: Ctx,
+  t: Tile,
+  names: readonly string[],
+  salt: number,
+  role: string,
+  ground: 'grass' | 'any' = 'any',
+) {
+  if (!c.free(t.x, t.y, ground, false)) return false;
   stand(c, c.pick(names, salt), t, salt + 1, role);
   return true;
 }
@@ -834,6 +854,72 @@ const YARDS: Record<Exclude<YardKind, 'bare'>, (c: Ctx, a: Dir, b: Dir) => boole
     thing(c, c.along(a, 'backCorner'), ['barrels', 'crate', 'sacks'], 62, 'goods');
     return true;
   },
+  well_yard(c, a, b) {
+    // a well against the wall, a rain barrel on the wall's other side
+    if (!thing(c, c.along(a, 'mid'), ['yard_well'], 120, 'well')) return false;
+    thing(c, c.along(b, 'mid'), ['yard_rain_barrel'], 122, 'barrel');
+    if (c.r(45) < 0.5) thing(c, c.along(a, 'backCorner'), ['crate', 'barrels'], 124, 'goods');
+    return true;
+  },
+  orchard(c, a) {
+    // a row of fruit trees behind the house, now and then a second row behind it
+    const row = c.behind(a, 3),
+      trees = (tiles: Tile[], salt: number) =>
+        tiles.filter((t, k) => thing(c, t, ORCHARD, salt + 2 * k, 'tree', 'grass')).length;
+    if (trees(row, 130) < 2) return false;
+    if (c.r(46) < 0.5) trees(c.behind(a, 3, 2), 140);
+    return true;
+  },
+  flower_beds(c, a, b) {
+    // a bed or two of flowers beside the house, a bench of skeps now and then in the other bed's place
+    const t = c.along(a, 'mid');
+    if (!bed(c, t, 150, FLOWER_BEDS)) return false;
+    const second = c.r(47) < 0.5 ? c.along(a, 'backCorner') : c.along(b, 'mid');
+    bed(c, second, 152, FLOWER_BEDS);
+    return true;
+  },
+  apiary(c, a) {
+    if (!thing(c, c.along(a, 'mid'), ['yard_skeps'], 160, 'skeps')) return false;
+    bed(c, c.along(a, 'backCorner'), 162, FLOWER_BEDS);
+    if (c.r(48) < 0.5) bed(c, c.behind(a, 1)[0], 164, FLOWER_BEDS);
+    return true;
+  },
+  washing(c, a, b) {
+    // a line along the wall: the axis of the tiles the wall runs along
+    const axis = a === Dir.N || a === Dir.S ? 'x' : 'y';
+    if (!thing(c, c.along(a, 'mid'), [alongAxis('yard_washing', axis)], 170, 'washing'))
+      return false;
+    thing(c, c.along(a, 'backCorner'), ['yard_rain_barrel', 'crate'], 172, 'goods');
+    if (c.r(49) < 0.4) bed(c, c.along(b, 'mid'), 174, ['crop_cabbage', 'crop_seedlings']);
+    return true;
+  },
+  cart_yard(c, a) {
+    const axis = a === Dir.N || a === Dir.S ? 'x' : 'y';
+    if (!thing(c, c.along(a, 'mid'), [alongAxis('yard_handcart', axis)], 180, 'cart')) return false;
+    thing(
+      c,
+      c.along(a, 'backCorner'),
+      ['hay_bales', 'barrels', 'sacks', 'crate_stack'],
+      182,
+      'goods',
+    );
+    return true;
+  },
+  scarecrow_plot(c, a) {
+    // a plot with its scarecrow standing in it, and a second bed behind
+    const t = c.along(a, 'mid');
+    if (!bed(c, t, 190, ['crop_wheat', 'crop_seedlings', 'crop_plough'])) return false;
+    stand(c, 'yard_scarecrow', t, 192, 'scarecrow', 0.05);
+    if (c.r(50) < 0.6) bed(c, c.along(a, 'backCorner'), 194, ['crop_wheat', 'crop_stubble']);
+    return true;
+  },
+  compost(c, a, b) {
+    const axis = a === Dir.N || a === Dir.S ? 'x' : 'y';
+    if (!thing(c, c.along(a, 'mid'), ['yard_compost'], 230, 'compost')) return false;
+    thing(c, c.along(a, 'backCorner'), [alongAxis('yard_barrow', axis)], 232, 'barrow');
+    if (c.r(51) < 0.4) thing(c, c.along(b, 'mid'), ['woodpile'], 234, 'woodpile');
+    return true;
+  },
   paddock(c, a) {
     // a pen against the house wall, fenced on its other three sides, with a gate on the far one
     const t = c.along(a, 'mid');
@@ -875,6 +961,14 @@ const YARD_WEIGHT: Record<YardKind, number> = {
   paddock: 1.5,
   sheaves: 1.5,
   front_garden: 2,
+  well_yard: 1.6,
+  orchard: 2,
+  flower_beds: 2,
+  apiary: 1.4,
+  washing: 1.6,
+  cart_yard: 1.4,
+  scarecrow_plot: 1.6,
+  compost: 1.4,
   bare: 1.2,
 };
 
@@ -952,11 +1046,18 @@ export function planAll(env: PlanEnv, sites: readonly DressingSite[]) {
   for (const s of sites) {
     for (let y = s.y; y < s.y + s.h; y++)
       for (let x = s.x; x < s.x + s.w; x++) footprints.add(`${x},${y}`);
-    // a door's outside and the tile beyond it: no yard, goods or crop closes them
+    // a door's outside, the tile beyond it and the two beside that: no yard, goods or crop closes
+    // them, so the way out always has a tile to leave by, whatever the neighbours' yards take
     for (const door of [s.street, s.platform])
       if (door) {
+        const bx = door.reach.x + DIR_DX[door.side],
+          by = door.reach.y + DIR_DY[door.side];
         reserved.add(`${door.reach.x},${door.reach.y}`);
-        reserved.add(`${door.reach.x + DIR_DX[door.side]},${door.reach.y + DIR_DY[door.side]}`);
+        reserved.add(`${bx},${by}`);
+        for (const turn of [1, 3] as const) {
+          const d = rotateDir(door.side, turn);
+          reserved.add(`${bx + DIR_DX[d]},${by + DIR_DY[d]}`);
+        }
       }
   }
   for (const s of [...sites].sort((a, b) => (a.key < b.key ? -1 : 1))) {

@@ -38,6 +38,30 @@ export const HAY = ['haystack_round', 'hay_rick', 'hay_bales', 'wheat_sheaves'] 
 export const GOODS = ['crate', 'crate_stack', 'sacks', 'barrels'] as const;
 export const GARDEN_CROPS = ['crop_cabbage', 'crop_seedlings', 'crop_plough'] as const;
 
+/**
+ * The yard pieces (painted from `sheet-yard`, the second kit): flat flower beds, orchard trees, and
+ * the small things a cottage yard has. A piece that lies along one tile axis comes in both: the
+ * `_A` picture runs down to the right ("\", along x), the `_B` one down to the left ("/", along y).
+ */
+export const FLOWER_BEDS = ['yard_flowers_red', 'yard_flowers_blue'] as const;
+export const ORCHARD = ['yard_tree_apple', 'yard_tree_blossom'] as const;
+export const YARD_PIECES = [
+  'yard_well',
+  'yard_skeps',
+  'yard_scarecrow',
+  'yard_rain_barrel',
+  'yard_compost',
+  'yard_washing_A',
+  'yard_washing_B',
+  'yard_handcart_A',
+  'yard_handcart_B',
+  'yard_barrow_A',
+  'yard_barrow_B',
+  ...ORCHARD,
+] as const;
+/** The picture of `base` that runs along `axis` of the tiles (`yard_washing` -> `yard_washing_A`). */
+export const alongAxis = (base: string, axis: 'x' | 'y') => `${base}_${axis === 'x' ? 'A' : 'B'}`;
+
 /** Every picture the placement rules can emit (the test reads the packed atlas against it). */
 export const EMITTABLE = [
   'fence_A',
@@ -76,6 +100,8 @@ export const EMITTABLE = [
   'rocks_large',
   'trough',
   'woodpile',
+  ...FLOWER_BEDS,
+  ...YARD_PIECES,
 ] as const;
 
 /** The soft contact shadow under a standing piece; one picture, scaled. */
@@ -96,4 +122,17 @@ export const SHADOW_WIDTH: Readonly<Record<string, number>> = {
   trough: 11,
   woodpile: 12,
   wall_pillar: 6,
+  yard_well: 13,
+  yard_skeps: 11,
+  yard_scarecrow: 6,
+  yard_rain_barrel: 10,
+  yard_compost: 14,
+  yard_washing_A: 20,
+  yard_washing_B: 20,
+  yard_handcart_A: 15,
+  yard_handcart_B: 15,
+  yard_barrow_A: 11,
+  yard_barrow_B: 11,
+  yard_tree_apple: 16,
+  yard_tree_blossom: 16,
 };

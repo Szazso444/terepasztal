@@ -208,6 +208,66 @@
     "dressing/fence_gate_B": {
       "ax": 33.7,
       "ay": 62.3
+    },
+    "dressing/yard_well": {
+      "ax": 39.5,
+      "ay": 94.0
+    },
+    "dressing/yard_skeps": {
+      "ax": 31.5,
+      "ay": 47.0
+    },
+    "dressing/yard_washing_A": {
+      "ax": 69.5,
+      "ay": 117.0
+    },
+    "dressing/yard_washing_B": {
+      "ax": 69.5,
+      "ay": 117.0
+    },
+    "dressing/yard_handcart_B": {
+      "ax": 45.5,
+      "ay": 71.0
+    },
+    "dressing/yard_handcart_A": {
+      "ax": 45.5,
+      "ay": 71.0
+    },
+    "dressing/yard_flowers_red": {
+      "ax": 109.0,
+      "ay": 64.2
+    },
+    "dressing/yard_flowers_blue": {
+      "ax": 109.0,
+      "ay": 64.2
+    },
+    "dressing/yard_tree_apple": {
+      "ax": 54.0,
+      "ay": 102.0
+    },
+    "dressing/yard_tree_blossom": {
+      "ax": 53.5,
+      "ay": 102.0
+    },
+    "dressing/yard_scarecrow": {
+      "ax": 36.0,
+      "ay": 85.0
+    },
+    "dressing/yard_rain_barrel": {
+      "ax": 31.5,
+      "ay": 70.0
+    },
+    "dressing/yard_compost": {
+      "ax": 37.5,
+      "ay": 54.0
+    },
+    "dressing/yard_barrow_A": {
+      "ax": 33.5,
+      "ay": 48.0
+    },
+    "dressing/yard_barrow_B": {
+      "ax": 33.5,
+      "ay": 48.0
     }
   }
 }
