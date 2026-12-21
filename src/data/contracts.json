@@ -99,5 +99,5 @@
     }
   ],
   "cancelFine": 0.0025,
-  "failFine": 0.005
+  "failFine": 0.15
 }
