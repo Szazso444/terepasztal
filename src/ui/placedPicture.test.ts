@@ -154,20 +154,20 @@ describe('the Charcoal Kiln', () => {
     h: (f.h / painted.resolution) * scale,
   });
 
-  it('stands on one tile and its picture agrees: no wider than the tile it stands on', () => {
+  it('stands on one tile and its picture agrees: narrower than the tile it stands on', () => {
     const def = BUILDING_DEFS.find((d) => d.id === 'kiln')!;
     expect(buildingSpan(def, 0)).toEqual({ w: 1, h: 1 });
     const k = drawn(frame, structureScale('structures/kiln'));
-    expect(k.w).toBeLessThanOrEqual(TILE_W);
+    expect(k.w).toBeLessThan(TILE_W / 2);
   });
 
-  it('is drawn as it was packed, every level (the halving of 2026-12-19 is undone)', () => {
+  it("is about half a farm halt's size on screen, every level", () => {
     for (const suffix of ['', '_lv2', '_lv3', '_lv4']) {
-      expect(structureScale(`structures/kiln${suffix}`)).toBe(1);
+      expect(structureScale(`structures/kiln${suffix}`)).toBe(0.5);
     }
-    // it stands beside a farm halt, not dwarfed by it: over half its height
     const k = drawn(frame, structureScale('structures/kiln')),
       f = drawn(farm, structureScale('structures/farm_1'));
-    expect(k.h / f.h).toBeGreaterThan(0.55);
+    expect(k.h / f.h).toBeGreaterThan(0.3);
+    expect(k.h / f.h).toBeLessThan(0.55);
   });
 });

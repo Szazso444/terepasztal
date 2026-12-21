@@ -119,7 +119,8 @@ const MODELS = new Set([
 const MODEL_PICK: Record<string, number> = {
   water_tower: 0.5,
   fuel_stop: 0.5,
-  // the Charcoal Kiln is drawn as packed again (2026-12-21); it was halved on 2026-12-19
+  // the Charcoal Kiln, a one-tile oven, at half its size (2026-12-19)
+  kiln: 0.5,
 };
 /** The pick a frame has: its family's multiplier, else none. */
 const pickOf = (frame: string) => PICK[structureFamily(frame)] ?? 1;
