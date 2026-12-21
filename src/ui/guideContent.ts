@@ -846,7 +846,7 @@ function contractsPage(): GuidePage {
         ...(hurried.length ? [fill(S.deadlineKinds, { kinds: names(hurried, G.or) })] : []),
         fill(S.fines, {
           fail: num(percent(C.failFine * rules.failPenaltyMul)),
-          cancel: num(percent(C.cancelFine)),
+          cancel: num(percent(C.failFine * C.cancelFineShare * rules.failPenaltyMul)),
         }),
         said(S.lapse),
       ),

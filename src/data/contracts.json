@@ -98,6 +98,6 @@
       "maxOpen": 1
     }
   ],
-  "cancelFine": 0.0025,
+  "cancelFineShare": 0.5,
   "failFine": 0.15
 }

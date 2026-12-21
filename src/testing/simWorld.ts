@@ -28,7 +28,7 @@ import { Weather, productionMul, seasonOf } from '../sim/weather';
 import { biomeAt, biomeDef } from '../sim/biomes';
 import { Fleet } from '../sim/fleet';
 import { PeopleSim } from '../sim/people';
-import { ContractBoard } from '../sim/contracts';
+import { ContractBoard, answerOffer } from '../sim/contracts';
 import { ContractDispatcher } from '../sim/contractDispatch';
 import { TradeDesk } from '../sim/trade';
 import { Notices } from '../sim/notices';
@@ -236,9 +236,12 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
   contracts.onEvent = (e) => {
     contractJobs.onEvent(e);
     if (e.kind !== 'offered') return;
-    const policy = contractPolicyFor(DEFAULT_SETTINGS, e.contract.rarity);
-    if (policy === 'accept') contracts.accept(e.contract, clock.time);
-    else if (policy === 'deny') contracts.decline(e.contract);
+    answerOffer(
+      contracts,
+      e.contract,
+      contractPolicyFor(DEFAULT_SETTINGS, e.contract.rarity),
+      clock.time,
+    );
   };
   fleet.waitingAt = (id) => people.waitingAt(id).length;
   fleet.contractDest = (cargo, origin) => {

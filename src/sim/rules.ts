@@ -570,7 +570,15 @@ export const RULE_META: RuleMeta[] = [
     step: 100,
   },
   { key: 'payoutMul', label: 'Contract payout x', group: 'Contracts', min: 0, max: 5, step: 0.1 },
-  { key: 'failPenaltyMul', label: 'Miss penalty x', group: 'Contracts', min: 0, max: 5, step: 0.1 },
+  {
+    key: 'failPenaltyMul',
+    label: 'Miss penalty x',
+    group: 'Contracts',
+    min: 0,
+    max: 5,
+    step: 0.1,
+    hint: 'multiplies the fine for a missed deadline, a share of the payout; cancelling costs half the fine; 0 = no fine, no cancel fee',
+  },
   {
     key: 'contractSpeedBonus',
     label: 'Quick-delivery bonus',

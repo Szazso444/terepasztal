@@ -835,6 +835,9 @@ describe('a stored contracts edit, from before the tickets left', () => {
   function withTickets() {
     const t = clone(shipped.DEFAULT_CONTENT.contracts);
     t.failFine = 0.005;
+    // the cancellation fee was its own share of the payout then, not half the fine
+    delete (t as Partial<typeof t>).cancelFineShare;
+    (t as unknown as Table).cancelFine = 0.0025;
     for (const r of t.rarities) {
       if (r.id === 'epic') r.rewardMul = 15;
       if (r.id === 'legendary') r.rewardMul = 50;
@@ -884,12 +887,12 @@ describe('a stored contracts edit, from before the tickets left', () => {
 
   it("carries nothing into the editor's draft: it starts as today's table", async () => {
     const edited = withTickets();
-    edited.cancelFine = 0.5;
+    edited.cancelFineShare = 0.25;
     const mod = await load(stamped({ contracts: edited }, STAMP));
     const draft = clone(mod.sourceContent);
     expect(mod.validateContent(draft)).toEqual([]);
     expect(Object.keys(mod.changedTables(draft))).toEqual([]);
-    expect(draft.contracts.cancelFine).toBe(shipped.DEFAULT_CONTENT.contracts.cancelFine);
+    expect(draft.contracts.cancelFineShare).toBe(shipped.DEFAULT_CONTENT.contracts.cancelFineShare);
   });
 
   it('sets a broken edit aside too: as stale, the first reason it meets', async () => {
@@ -914,12 +917,12 @@ describe('a stored contracts edit, from before the tickets left', () => {
     vi.doMock('./contracts.json', () => ({ default: changed }));
     try {
       const edited = withTickets();
-      edited.cancelFine = 0.5;
+      edited.cancelFineShare = 0.25;
       const mod = await load(stamped({ contracts: edited }, STAMP));
       const { applied, setAside } = mod.contentOverrideReport();
       expect(applied).toEqual([]);
       expect(setAside.map((s) => [s.key, s.reason])).toEqual([['contracts', 'stale']]);
-      expect(mod.content.contracts.cancelFine).toBe(changed.cancelFine);
+      expect(mod.content.contracts.cancelFineShare).toBe(changed.cancelFineShare);
       expect(warnedAbout('contracts')).toBe(true);
     } finally {
       vi.doUnmock('./contracts.json');
@@ -928,10 +931,10 @@ describe('a stored contracts edit, from before the tickets left', () => {
 
   it('in the old whole-bundle format: an edit converts without the ticket fields', async () => {
     const edited = withTickets();
-    edited.cancelFine = 0.5;
+    edited.cancelFineShare = 0.25;
     const mod = await load(oldBundle((b) => (b.contracts = edited)));
     expect(mod.contentOverrideReport().applied).toEqual(['contracts']);
-    expect(mod.content.contracts.cancelFine).toBe(0.5);
+    expect(mod.content.contracts.cancelFineShare).toBe(0.25);
     noTicket(mod.content.contracts);
     noTicket(localStorage.getItem(KEY));
     expect(console.warn).not.toHaveBeenCalled();

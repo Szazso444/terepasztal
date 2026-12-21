@@ -13,6 +13,7 @@ import { content } from '../data/content';
 import type { GameMode } from './gameMode';
 import {
   ContractBoard,
+  answerOffer,
   contractLimit,
   isFeasible,
   outputPerDay,
@@ -837,10 +838,96 @@ describe('what a contract pays and costs: fine, speed bonus, streak', () => {
     expect(fine(1)).toBe(Math.round(c.payout * content.contracts.failFine));
     expect(fine(2)).toBe(Math.round(c.payout * content.contracts.failFine * 2));
     expect(fine(0)).toBe(0);
-    // the shipped rule is a real fine: well over the cancellation fine, and Hard is twice Normal
-    expect(content.contracts.failFine).toBeGreaterThan(content.contracts.cancelFine * 10);
+    // the shipped rule is a real fine, and Hard is twice Normal
+    expect(content.contracts.failFine).toBeGreaterThan(0);
     expect(modeRules('easy').failPenaltyMul).toBe(0);
     expect(modeRules('hard').failPenaltyMul).toBe(2 * modeRules('normal').failPenaltyMul);
+  });
+
+  it('charges half the fine for a cancel: never more than failing, nothing where failing is free', () => {
+    const { board, take } = desk();
+    const c = take();
+    expect(content.contracts.cancelFineShare).toBe(0.5);
+    for (const mode of ['easy', 'normal', 'hard'] as const) {
+      rules.failPenaltyMul = modeRules(mode).failPenaltyMul;
+      const fail = board.failFine(c);
+      const cancel = board.cancelFine(c);
+      expect(cancel, mode).toBeLessThanOrEqual(fail);
+      expect(Math.abs(cancel - fail / 2), mode).toBeLessThanOrEqual(0.5);
+      if (fail === 0) expect(cancel, mode).toBe(0);
+      else expect(cancel, mode).toBeGreaterThan(0);
+    }
+    rules.failPenaltyMul = modeRules('normal').failPenaltyMul;
+  });
+
+  it('never auto-accepts an offer whose fine the money does not cover, and asks instead', () => {
+    const { board, economy } = desk();
+    for (const policy of ['accept', 'prompt', 'deny'] as const) {
+      for (const covered of [true, false]) {
+        const offer = board.generate(NOW, true)!;
+        economy.money = covered ? board.failFine(offer) + 1 : board.failFine(offer);
+        expect(board.fineCovered(offer)).toBe(covered);
+        const result = answerOffer(board, offer, policy, NOW);
+        const label = `${policy}, fine ${covered ? 'covered' : 'not covered'}`;
+        if (policy === 'deny') expect(result, label).toBe('declined');
+        else if (policy === 'accept' && covered) expect(result, label).toBe('accepted');
+        else expect(result, label).toBe('asked');
+        // a left-over offer stays an offer the player is asked about; nothing else changed it
+        expect(offer.status, label).toBe(
+          result === 'asked' ? 'offer' : result === 'declined' ? 'expired' : 'active',
+        );
+        if (offer.status === 'active') board.cancel(offer);
+        if (offer.status === 'offer') board.decline(offer);
+      }
+    }
+  });
+
+  it('auto-accepts anything on Easy, where a miss costs nothing', () => {
+    const { board, economy } = desk();
+    rules.failPenaltyMul = modeRules('easy').failPenaltyMul;
+    const offer = board.generate(NOW, true)!;
+    economy.money = 1;
+    expect(board.failFine(offer)).toBe(0);
+    expect(answerOffer(board, offer, 'accept', NOW)).toBe('accepted');
+  });
+
+  it('keeps the quick-delivery window open until the share of the deadline the rule names', () => {
+    const { board, take } = desk();
+    const c = take();
+    const bonus = Math.round(c.payout * rules.contractSpeedBonus);
+    const at = (share: number) => NOW + c.duration * share;
+    const w = board.speedWindow(c, at(0.1))!;
+    expect(w.bonus).toBe(bonus);
+    expect(w.left).toBeCloseTo(c.duration * (rules.contractSpeedWithin - 0.1), 6);
+    // it agrees with what completing would pay: open exactly while the bonus applies
+    for (const share of [
+      0,
+      0.25,
+      rules.contractSpeedWithin,
+      rules.contractSpeedWithin + 0.01,
+      0.9,
+    ]) {
+      expect(board.speedWindow(c, at(share)) !== null, `at ${share}`).toBe(
+        board.payoutParts(c, at(share)).speedBonus > 0,
+      );
+    }
+    c.status = 'done';
+    expect(board.speedWindow(c, at(0.1))).toBeNull();
+  });
+
+  it('says what a failure or a cancellation ended: the streak it was', () => {
+    const { board, take, finish } = desk();
+    const events: ContractEvent[] = [];
+    board.onEvent = (e) => events.push(e);
+    for (let i = 0; i < 3; i++) finish(take(), 0.9);
+    expect(board.stats.streak).toBe(3);
+    const a = take();
+    expect(board.cancel(a)).toBe(true);
+    expect(events.at(-1)).toMatchObject({ kind: 'cancelled', lostStreak: 3 });
+    expect(board.stats.streak).toBe(0);
+    const b = take();
+    board.tick(b.expires);
+    expect(events.at(-1)).toMatchObject({ kind: 'failed', lostStreak: 0 });
   });
 
   it('adds the speed bonus only at or before the share of the deadline the rule names', () => {
