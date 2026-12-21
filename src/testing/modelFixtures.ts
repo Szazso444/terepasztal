@@ -11,6 +11,7 @@ const MODEL_FIELDS: (keyof RenderedModelFields)[] = [
   'wheels',
   'spriteFacings',
   'boxes',
+  'load',
   'smoke',
   'lamps',
 ];

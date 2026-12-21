@@ -111,6 +111,14 @@ describe('cargo overlays', () => {
     expect(loadKind(wagon('flatbed'), 'wood')).toBe('logs');
     expect(loadKind(wagon('flatbed'), 'wheat')).toBe('bales');
   });
+
+  it('lay nothing on a model that is closed on top, though its body class is a hopper', () => {
+    const covered = content.wagons.filter((w) => w.load?.none);
+    expect(covered.map((w) => w.id)).toContain('dump_hopper');
+    for (const w of covered)
+      for (const cargo of [undefined, ...content.cargo.map((c) => c.id)])
+        expect(loadKind(w, cargo), `${w.id} with ${cargo}`).toBe('none');
+  });
 });
 
 describe('structure frames', () => {

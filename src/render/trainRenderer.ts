@@ -38,6 +38,8 @@ interface Sprites<S> {
   undercarriage: Container;
   bogies: S[];
   load: S | null;
+  /** the further overlays of a long wagon's load (`LoadFit.copies`), after `load` */
+  loadMore: S[];
   spec: VehicleSpec;
 }
 /** A vehicle on the generated or painted sprites: 48 facings, wheel phases by `_w<k>` frames. */
@@ -172,9 +174,13 @@ export class TrainRenderer {
       for (const s of spec.segments)
         for (let b = 0; b < s.nb; b++) bogies.push(undercarriage.addChild(blank()));
     let load: S | null = null;
+    const loadMore: S[] = [];
     const wagon = wagonAt(train, i);
-    if (wagon && loadKind(wagon.def) !== 'none') load = make();
-    return { parts, undercarriage, bogies, load, spec };
+    if (wagon && loadKind(wagon.def) !== 'none') {
+      load = make();
+      for (let k = 1; k < (wagon.def.load?.copies ?? 1); k++) loadMore.push(make());
+    }
+    return { parts, undercarriage, bogies, load, loadMore, spec };
   }
 
   /** Where each car stands in the layer (world px), for what must not hide a train. */
@@ -235,6 +241,7 @@ export class TrainRenderer {
     }
     c.undercarriage.destroy({ children: true });
     c.load?.destroy();
+    for (const s of c.loadMore) s.destroy();
   }
 
   remove(trainId: number) {
@@ -585,6 +592,7 @@ export class TrainRenderer {
           const col = (PAL as unknown as Record<string, RGB>)[cargoDef(w.cargo).color] ?? PAL.white;
           setOwnTint(c.load, hex(col));
         } else c.load.visible = false;
+        for (const m of c.loadMore) m.visible = false;
       }
     }
     c.undercarriage.zIndex = under;
@@ -758,28 +766,36 @@ export class TrainRenderer {
             if (ws) ws.visible = false;
           }
         });
-      // the cargo overlay keeps its procedural place, on a rendered open wagon too (for now: it
-      // will need the model's own load box)
+      // the cargo overlay of a rendered open wagon sits as its model's `load` fit says: raised to the
+      // rim of a deep body, laid several times along a long one
       if (c.load && si === 0) {
         const w = t.wagons[i - t.locos.length];
+        const fit = w.def.load;
         if (w.cargo && w.amount > 0.5) {
           const kind = loadKind(w.def, w.cargo);
           const thin = w.def.gauge === 'narrow';
-          this.poseModel(
-            c.load,
-            (f) => loadFrame(kind, f, thin),
-            x,
-            y,
-            shown,
-            16,
-            ground,
-            undefined,
-            seg.L / 2,
-            true,
-          );
+          const seat = fit?.lift ? { ...ground, dz: ground.dz - fit.lift } : ground;
           const col = (PAL as unknown as Record<string, RGB>)[cargoDef(w.cargo).color] ?? PAL.white;
-          setOwnTint(c.load, hex(col));
-        } else c.load.visible = false;
+          [c.load, ...c.loadMore].forEach((sprite, k, all) => {
+            const d = (k - (all.length - 1) / 2) * (fit?.spacing ?? 0.8);
+            this.poseModel(
+              sprite,
+              (f) => loadFrame(kind, f, thin),
+              x + Math.cos(angle) * d,
+              y + Math.sin(angle) * d,
+              shown,
+              16,
+              seat,
+              undefined,
+              seg.L / 2,
+              true,
+            );
+            setOwnTint(sprite, hex(col));
+          });
+        } else {
+          c.load.visible = false;
+          for (const m of c.loadMore) m.visible = false;
+        }
       }
     });
     c.undercarriage.zIndex = under;

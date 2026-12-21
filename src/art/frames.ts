@@ -119,6 +119,8 @@ export function loadKind(def: WagonDef, cargo?: string | null): 'heap' | 'logs' 
   // under a roof the load is out of sight: an overlay would float on top of it
   if (def.body === 'box' || def.body === 'coach' || def.body === 'van') return 'none';
   if (def.service) return 'none';
+  // its own model is closed on top (a covered hopper): the heap would stand on the lid
+  if (def.load?.none) return 'none';
   if (cls === 'mineral') return 'heap';
   return cargo === 'wheat' ? 'bales' : 'logs';
 }

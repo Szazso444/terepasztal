@@ -97,6 +97,8 @@ export interface RenderedModelFields {
    * that box (body.ts swingMesh).
    */
   boxes?: Record<string, [number, number, number, number]>;
+  /** Where its cargo overlay sits on its own model (`LoadFit`); a wagon without one carries the generic placement. */
+  load?: LoadFit;
   /** where smoke leaves it: the part, tiles ahead of that part's centre, pixels above the rail */
   smoke?: { part: PartKind; along: number; up: number }[];
   /** its headlamps: the part, tiles ahead of and to the left of that part's centre, pixels above the rail */
@@ -878,6 +880,7 @@ const MODEL_FIELDS: (keyof RenderedModelFields)[] = [
   'wheels',
   'spriteFacings',
   'boxes',
+  'load',
   'smoke',
   'lamps',
 ];
@@ -1886,6 +1889,20 @@ export interface WheelFit {
   integrated?: boolean;
   layer?: string;
 }
+/**
+ * How a wagon's cargo overlay sits on its rendered model. The overlay is one heap, stack or set of logs
+ * with a fixed footprint and floor height, drawn over the body: a deep wagon's heap would stand in front
+ * of its wall and a long one would show a handful in its middle.
+ */
+export interface LoadFit {
+  /** the model is closed on top (a covered hopper): no overlay, as under a roof it would float */
+  none?: boolean;
+  /** world px the overlay is raised (the floor of a deep wagon is below its rim) */
+  lift?: number;
+  /** how many overlays are laid along the body, `spacing` tiles apart centre to centre (default 1) */
+  copies?: number;
+  spacing?: number;
+}
 /** One vehicle's fit (engines and wagons): its length in tiles, whether its sprite is a rendered model, its smoke outlets. */
 export interface LocoFit {
   tiles: number;
@@ -1897,6 +1914,7 @@ export interface LocoFit {
   wheels?: Record<string, WheelFit>;
   spriteFacings?: number;
   boxes?: Record<string, [number, number, number, number]>;
+  load?: LoadFit;
 }
 /**
  * Fill each vehicle's rendered-model fields from the measured gear and fit tables (one table for
@@ -1928,6 +1946,7 @@ export function fillModels(
     set(d, 'wheels', f.wheels);
     set(d, 'spriteFacings', f.spriteFacings);
     set(d, 'boxes', f.boxes);
+    set(d, 'load', f.load);
     return f;
   };
   for (const d of b.locomotives) {
