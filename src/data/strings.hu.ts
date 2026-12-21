@@ -905,7 +905,8 @@ export const HU: Strings = {
     doneGain: (name: string, level: number, gains: string) =>
       `${name} most ${level}. szintű: ${gains}`,
     gainStorage: (a: number, b: number) => `raktár ${a} → ${b}`,
-    gainOutput: (a: number, b: number) => `${a} → ${b} hetente`,
+    gainOutput: (a: number, b: number) =>
+      `${String(a).replace('.', ',')} → ${String(b).replace('.', ',')} hetente`,
   },
   notice: {
     more: (n: number) => `+${n} további`,
