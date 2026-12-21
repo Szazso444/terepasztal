@@ -219,9 +219,18 @@ class Painter {
 type Upright = { x: number; y: number; s: number; top: number; bottom: number; near?: boolean };
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 /** The upright at `x, y` between `top` and `foot`, cut to the ground in front (Painter.horizon). */
-function upright(p: Painter, x: number, y: number, s: number, top: number, foot: number): Upright {
-  // A foot no ground nearby reaches up to is never cut.
-  if (foot >= (p.t.top ?? Infinity)) return { x, y, s, top, bottom: foot };
+function upright(
+  p: Painter,
+  x: number,
+  y: number,
+  s: number,
+  top: number,
+  foot: number,
+  always = false,
+): Upright {
+  // A foot no ground nearby reaches up to is never cut (but a brace's foot, which stands on
+  // nothing that was cut for it, is always asked: it must split as it would with no bound).
+  if (!always && foot >= (p.t.top ?? Infinity)) return { x, y, s, top, bottom: foot };
   const h = p.horizon(x, y);
   return { x, y, s, top, bottom: Math.max(foot, h), near: h > foot - NEAR_PX };
 }
@@ -579,23 +588,33 @@ function trestle(p: Painter, w: number, underside: Z, feet: Foot[]) {
       for (const [za, zb] of [
         [low + d, high - 1],
         [high - 1, low + d],
-      ])
-        p.quad(
+      ]) {
+        // A brace is a wall too: the bank in front of the post line may rise between the posts,
+        // so its lower edge is cut to the ground in front all along it, not only at the posts.
+        const len = Math.hypot(c.x - a.x, c.y - a.y),
+          centre = (k: number) => lerp(za, zb, k);
+        wall(
+          p,
           'woodGrain',
           light,
-          [
-            screen(a.x, a.y, za + d),
-            screen(c.x, c.y, zb + d),
-            screen(c.x, c.y, zb - d),
-            screen(a.x, a.y, za - d),
-          ],
-          [
-            [0, 0],
-            [0, (1.4 * tall) / STOREY],
-            [0.4, (1.4 * tall) / STOREY],
-            [0.4, 0],
-          ],
+          len,
+          GRADE,
+          (k) =>
+            upright(
+              p,
+              lerp(a.x, c.x, k),
+              lerp(a.y, c.y, k),
+              k * len * EDGE,
+              centre(k) + d,
+              centre(k) - d,
+              true,
+            ),
+          (sd, z) => {
+            const k = sd / (len * EDGE);
+            return [(0.4 * (centre(k) + d - z)) / (2 * d), (1.4 * tall * k) / STOREY];
+          },
         );
+      }
       if (s < storeys - 1)
         prism(
           p,

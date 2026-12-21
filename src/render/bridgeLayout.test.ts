@@ -1161,18 +1161,16 @@ describe('bridge meshes over the painted waterline', () => {
               (p) => paintedWater(m, p.x, p.y, town(Math.round(p.y) * W + Math.round(p.x))) === 0,
             )
             .map((p) => `${p.label} at ${p.x.toFixed(3)},${p.y.toFixed(3)}`);
-        // Over a shore that wanders (borderWander) a foot may stand up to a pixel above its exact
-        // cut where the shore bends between two looks of Painter.horizon, almost all of it under
-        // the deck (shownUnder leaves out what a deck top covers): what is left is a quarter-pixel
-        // row along one foot. Past the 8 a case allows, a support is cut wrongly over a bank.
+        // Nothing of a support shows over a bank: not at a post, and not along a trestle's braces,
+        // which are cut to the ground in front all along them.
         expect(
           onBank.length,
           `${onBank.length} quarter pixels over bank: ${onBank.slice(0, 5)}`,
-        ).toBeLessThanOrEqual(8);
+        ).toBe(0);
         return shown.length > 0;
       },
       {
-        seeds: SEEDS.slice(0, 16),
+        seeds: SEEDS.slice(0, 40),
         shrink: function* (c) {
           for (const water of shrinkArray(c.water)) yield { ...c, water };
           for (const paved of shrinkArray(c.paved)) yield { ...c, paved };
