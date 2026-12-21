@@ -1567,8 +1567,10 @@ export class Game implements UiHost {
           kind: 'info',
           type: 'done',
           text: STR.notice.contractDone(contractTitle(e.contract.name)),
-          // the goal line says what it paid for a while and the counter shows it: no third voice
-          toast: null,
+          toast: STR.contracts.completed(
+            contractTitle(e.contract.name),
+            fmtMoney(e.contract.payout),
+          ),
           target: dest ? { kind: 'tile', x: dest.x, y: dest.y } : null,
         });
         // the payout is one moment: its fanfare, no delivery chime under it, no event over it
