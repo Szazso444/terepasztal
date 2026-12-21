@@ -18,6 +18,7 @@ import { worksChip } from './outlinerRows';
 import {
   boardShape,
   levelGain,
+  upgradeLine,
   callState,
   callsShape,
   fillTone,
@@ -709,6 +710,24 @@ describe('the Expansion tab', () => {
       if (promised.output !== null && (before.output ?? 0) !== promised.output)
         expect(gain.output).toEqual([before.output ?? 0, promised.output]);
     }
+  });
+  it('words a finished upgrade: the gain for a station at level 2, the plain line for the rest', () => {
+    const s = new Station('farm', 3, 3);
+    s.level = 2;
+    const g = levelGain(s, 1, 2);
+    const line = upgradeLine(s, 'Farm Halt', 2);
+    expect(line).toBe(
+      STR.upgrade.doneGain(
+        'Farm Halt',
+        2,
+        [
+          ...(g.storage ? [STR.upgrade.gainStorage(...g.storage)] : []),
+          ...(g.output ? [STR.upgrade.gainOutput(...g.output)] : []),
+        ].join(', '),
+      ),
+    );
+    expect(upgradeLine(null, 'Oak House', 2)).toBe(STR.upgrade.done('Oak House', 2));
+    expect(upgradeLine(s, 'Farm Halt', 1)).toBe(STR.upgrade.done('Farm Halt', 1));
   });
   it('pays nothing for a level it has', () => {
     const v = stationExpansion(station('station', { level: 3 }), world());

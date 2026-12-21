@@ -608,3 +608,17 @@ export function renderPink(n: number, rand: () => number): Float32Array {
   }
   return out;
 }
+
+/**
+ * The money stingers (`milestone.first` kinds): the first money, the first and the fifth contract,
+ * and the earned round numbers. Several can land in one moment (a first payout is all of the first
+ * contract, the first money and 1,000 earned); exactly one plays, the biggest of them. Listed by
+ * rank, biggest first.
+ */
+export const MONEY_STINGER_RANK = [8, 7, 9, 2, 6, 1] as const;
+
+/** The one stinger of those that landed together, or null when none did. */
+export function pickStinger(kinds: readonly number[]): number | null {
+  for (const k of MONEY_STINGER_RANK) if (kinds.includes(k)) return k;
+  return null;
+}

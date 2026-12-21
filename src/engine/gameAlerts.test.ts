@@ -107,6 +107,18 @@ describe('the notices the game pushes', () => {
     ]);
   });
 
+  it('a house upgrade is the plain line; a station not in the builder falls back to it too', () => {
+    const g = standIn({ builder: { stations: [] } });
+    g.call('onUpgraded', { kind: 'station', name: 'Halt', level: 2, x: 3, y: 4, w: 1, h: 1 });
+    g.call('onUpgraded', { kind: 'house', name: 'Oak House', level: 2, x: 5, y: 6, w: 1, h: 1 });
+    expect(g.pushed.map((n) => n.text)).toEqual([
+      STR.upgrade.done('Halt', 2),
+      STR.upgrade.done('Oak House', 2),
+    ]);
+    // the house has its halo and notice, no toast of its own
+    expect(g.toasts).toEqual([STR.upgrade.done('Halt', 2)]);
+  });
+
   describe('a train arriving', () => {
     const train = { id: 7, name: 'Rocket' };
     const station = { name: 'Halt' };

@@ -255,7 +255,7 @@ export const HU: Strings = {
     price: (v: number) => money(v),
     buyHint: 'kattints a vásárláshoz',
     buyTitle: 'Chunk vásárlása',
-    buyConfirm: (v: string) => `Megveszed ezt a chunkot? Ára: ${v}`,
+    buyConfirm: (v: string) => `Megveszed ezt a chunkot? Ára: ${v}.`,
     bought: 'A chunk feltérképezve. A szomszédos földek mostantól láthatók.',
     growing: 'Új földek feltérképezése a térkép szélén túl…',
     surveying: 'Új földek felmérése…',
@@ -905,7 +905,8 @@ export const HU: Strings = {
     doneGain: (name: string, level: number, gains: string) =>
       `${name} most ${level}. szintű: ${gains}`,
     gainStorage: (a: number, b: number) => `raktár ${a} → ${b}`,
-    gainOutput: (a: number, b: number) => `${a} → ${b} hetente`,
+    gainOutput: (a: number, b: number) =>
+      `${String(a).replace('.', ',')} → ${String(b).replace('.', ',')} hetente`,
   },
   notice: {
     more: (n: number) => `+${n} további`,
@@ -1491,7 +1492,7 @@ export const HU: Strings = {
     emptyNoWagons: (cargo: string, station: string) =>
       `Nincs kocsija, pedig ezt termeli: ${station} (${cargo}).`,
     noPassing:
-      'Már van egy vonat ezen a vonalon, és nincs hol két vonat elkerülje egymást. Elakadnak egymásban. Építs kitérőt, amely elég hosszú a vonatnak: váltó, egy szakasz egyenes sín, váltó.',
+      'Ezen a vonalon már jár egy vonat, és nincs kitérő, ahol elkerülhetnék egymást: szemből találkoznak, és mindkettő megáll. Építs kitérőt, amelyben elfér a vonat: váltó, egy szakasz egyenes sín, váltó.',
     emptyYes: 'Indítás így is',
     emptyNo: 'Kocsik módosítása',
     title: 'Pályaudvar',

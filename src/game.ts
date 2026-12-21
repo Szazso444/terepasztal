@@ -135,7 +135,7 @@ import { wrapRotation } from './sim/rotation';
 import { SEMAPHORE_STEPS, semaphoreFrame } from './art/structures';
 import { DIR_DX, DIR_DY, depthKey as depthKeyFor } from './engine/iso';
 import { audio, sfx, silently } from './engine/audio';
-import { AGE_READY_KIND } from './engine/soundMath';
+import { AGE_READY_KIND, pickStinger } from './engine/soundMath';
 import { heardVolumes } from './engine/audioGroups';
 import type { VoiceView } from './engine/trainVoices';
 import {
@@ -212,7 +212,7 @@ import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
 import { RouteBreaks } from './sim/routeBreak';
 import { chunkHolds } from './sim/chunkHolds';
-import { levelGain } from './ui/stationView';
+import { upgradeLine } from './ui/stationView';
 import { holdsLine } from './ui/chunkText';
 import { EventSystem, ageScale, freeChoice, type EventEnv, type EventWorld } from './sim/events';
 import { DEFAULT_CONTENT } from './data/content';
@@ -281,6 +281,8 @@ const LAND_SURVEY_MS = 1400;
 const LAND_PAN_BACK = 650;
 /** A payout, an age begun, new land: how long the delivery chime is held back, and an event pop-up waits, ms. */
 const PAYOUT_MOMENT_MS = 1500;
+/** Money stingers queued within this many ms of each other are one moment: the biggest plays. */
+const STINGER_MERGE_MS = 900;
 const MOMENT_QUIET_S = 12;
 const LAND_PAN_SECONDS = 1.6;
 /** Relaid track pieces that start their shimmer in one frame; a long stroke's others follow. */
@@ -380,6 +382,10 @@ export class Game implements UiHost {
   private momentUntil = 0;
   /** the low-money notice stands, so its sound has been played (`tellLowMoney`) */
   private lowMoneyTold = false;
+  /** money stingers that landed in this frame; the biggest one plays (`pickStinger`) */
+  private stingers: number[] = [];
+  /** wall clock ms when the first of them was queued: the rest of a moment arrives within a few frames */
+  private stingerSince = 0;
   /** the reveal of bought land (`celebrateLand`, `announceLand`): the glide, and what the chunk holds */
   private landPan: {
     from: { x: number; y: number };
@@ -1567,17 +1573,18 @@ export class Game implements UiHost {
           kind: 'info',
           type: 'done',
           text: STR.notice.contractDone(contractTitle(e.contract.name)),
-          // the goal line says what it paid for a while and the counter shows it: no third voice
-          toast: null,
+          toast: STR.contracts.completed(
+            contractTitle(e.contract.name),
+            fmtMoney(e.contract.payout),
+          ),
           target: dest ? { kind: 'tile', x: dest.x, y: dest.y } : null,
         });
         // the payout is one moment: its fanfare, no delivery chime under it, no event over it
         audio.holdDelivery(PAYOUT_MOMENT_MS);
         this.holdMoment();
         sfx('contract.done');
-        if (this.contracts.stats.completed <= 1) sfx('milestone.first', { kind: 2, delay: 1 });
-        else if (this.contracts.stats.completed === 5)
-          sfx('milestone.first', { kind: 9, delay: 1 });
+        if (this.contracts.stats.completed <= 1) this.queueStinger(2);
+        else if (this.contracts.stats.completed === 5) this.queueStinger(9);
         this.sayContractEnd(e.contract, false);
       } else if (e.kind === 'cancelled') {
         this.toasts.push(
@@ -2627,6 +2634,17 @@ export class Game implements UiHost {
     if (!d) console.warn(`[depot] no site near the start takes a ${defId} and its gate track`);
     return d;
   }
+  /** The money stingers that landed together (a payout is also the first money, say): the biggest plays. */
+  private queueStinger(kind: number) {
+    if (!this.stingers.length) this.stingerSince = performance.now();
+    this.stingers.push(kind);
+  }
+  private playStinger() {
+    if (!this.stingers.length || performance.now() - this.stingerSince < STINGER_MERGE_MS) return;
+    const kind = pickStinger(this.stingers);
+    this.stingers.length = 0;
+    if (kind !== null) sfx('milestone.first', { kind, delay: 0.2 });
+  }
   /** The player has just earned something big: an event's pop-up waits until it has been taken in. */
   private holdMoment() {
     this.momentUntil = performance.now() / 1000 + MOMENT_QUIET_S;
@@ -2704,16 +2722,8 @@ export class Game implements UiHost {
   /** "Farm Halt is now level 2: storage 60 → 120, 27.4 → 45.7 a week": what the level gave a station. */
   private upgradeText(e: Upgraded): string {
     const s =
-      e.kind === 'station' ? this.builder.stations.find((x) => x.x === e.x && x.y === e.y) : null;
-    if (!s || e.level < 2) return STR.upgrade.done(e.name, e.level);
-    const g = levelGain(s, e.level - 1, e.level);
-    const parts = [
-      ...(g.storage ? [STR.upgrade.gainStorage(...g.storage)] : []),
-      ...(g.output ? [STR.upgrade.gainOutput(...g.output)] : []),
-    ];
-    return parts.length
-      ? STR.upgrade.doneGain(e.name, e.level, parts.join(', '))
-      : STR.upgrade.done(e.name, e.level);
+      e.kind === 'station' ? this.builder?.stations.find((x) => x.x === e.x && x.y === e.y) : null;
+    return upgradeLine(s, e.name, e.level);
   }
   /**
    * Track raised to a bigger line shimmers piece by piece (`startPieceHalos`); track lowered does
@@ -3336,16 +3346,13 @@ export class Game implements UiHost {
         const payout = b.source === 'contract';
         // a sale's coin comes after the phrase of the stop that made it; a payout's goes with its fanfare
         sfx('cash.earn', { amount: b.amount, pos: b.at, payout, delay: payout ? 0 : 0.9 });
-        // the first money of the save, and the round numbers after it; a contract's payout has the
-        // fanfare and its own first-contract stinger, and these would be a pile on top of them
+        // the first money of the save, and the round numbers after it; they can land with a
+        // contract's own stinger, and one plays (`pickStinger`, in `drawFrame`)
         const was = this.economy.earned - b.amount;
-        if (!payout) {
-          if (was <= 0.5) sfx('milestone.first', { kind: 1, delay: 1.4 });
-          [1000, 10000, 100000].forEach((n, i) => {
-            if (was < n && this.economy.earned >= n)
-              sfx('milestone.first', { kind: 6 + i, delay: 1.4 });
-          });
-        }
+        if (was <= 0.5) this.queueStinger(1);
+        [1000, 10000, 100000].forEach((n, i) => {
+          if (was < n && this.economy.earned >= n) this.queueStinger(6 + i);
+        });
       }
       const text = (spend ? '-' : '+') + fmtMoney(b.amount);
       // in the world where it happened; and at the counter when it has no place, or is a payout
@@ -3737,6 +3744,7 @@ export class Game implements UiHost {
     this.closeTipsOnChange();
     this.followTrain(dt);
     this.stepLandPan(dt);
+    this.playStinger();
     this.camera.update(dt);
     this.updateViewBlend(dt);
     // the beds follow the store: a dig or a fill that moves no ground is heard of nowhere else

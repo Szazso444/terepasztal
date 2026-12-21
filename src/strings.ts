@@ -1798,7 +1798,7 @@ const EN = {
       `It has no wagons, and ${station} makes ${cargo}.`,
     /** beside Dispatch: a train is already out on this line and no loop lets two pass */
     noPassing:
-      'A train is already out on this line and nothing lets two trains pass. They will block each other. Build a passing loop long enough for the train: a switch, a stretch of straight track, a switch.',
+      'A train is already out on this line and there is no passing place where they could pass: they would meet head-on and both stop. Build a passing loop the train fits in: a switch, a stretch of straight track, a switch.',
     emptyYes: 'Dispatch anyway',
     emptyNo: 'Change the wagons',
     title: 'Depot',
