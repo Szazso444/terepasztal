@@ -576,6 +576,12 @@ const EN = {
     service: 'Heading to nearby fuel / water service',
     onContract: (name: string) => `on contract: ${name}`,
     regularRun: 'back on the regular run',
+    /** a contract train at its origin has no wagon free for the load: it puts what it carries down first */
+    wagonsOccupied: (cargo: string) =>
+      `wagons full of ${cargo}: putting it down at the destination first`,
+    /** it could not put that load down on the way and gave the contract back */
+    jobHandedBack: (cargo: string) =>
+      `gave the contract back: wagons full of ${cargo} that no stop on the way takes`,
     noTrackToStop: 'no track to the chosen stop',
     noWork: 'no track to look after',
     noPlatform: (name: string) => `${name} has no platform`,
@@ -1518,6 +1524,15 @@ const EN = {
     /** said for a while when the contract failed: what went wrong, and what to do next time */
     contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
       `Contract failed: ${delivered} of ${amount} ${cargo} came in before time ran out. Fine ${fine}. Next time check the size and the time left against your trains before accepting.`,
+    /** the same, when the train never loaded because its wagons held another cargo it could not put down */
+    contractFailedHeld: (
+      delivered: number,
+      amount: number,
+      cargo: string,
+      fine: string,
+      held: string,
+    ) =>
+      `Contract failed: ${delivered} of ${amount} ${cargo} came in. The train's wagons were full of ${held} and it could not put it down, so no ${cargo} could be loaded. Fine ${fine}. Empty the wagons (or stop loading ${held} on the line) before taking the next contract.`,
   },
   advisor: {
     button: 'Advisor',

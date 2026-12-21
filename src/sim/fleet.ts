@@ -101,6 +101,8 @@ export class Fleet {
   gridBegin: () => void = () => {};
   /** a train entered or left service */
   onChanged: (() => void) | null = null;
+  /** a train gave a contract job back (it could not load for the cargo it carried): the contract's book decides */
+  onJobHandedBack: ((t: Train, contractId: number, held: string) => void) | null = null;
 
   constructor(
     readonly track: TrackGraph,
@@ -1283,6 +1285,7 @@ export class Fleet {
     for (const t of this.trains) {
       const before = t.atStation;
       t.tick(gdt, ctx);
+      for (const h of t.takeHandedBack()) this.onJobHandedBack?.(t, h.contractId, h.held);
       if (t.atStation && t.atStation !== before) this.onArrive?.(t, t.atStation);
       if (t.state === 'loading' && t.atStation) this.lastServed.set(t.atStation.id, now);
     }
