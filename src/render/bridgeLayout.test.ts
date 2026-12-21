@@ -1247,6 +1247,52 @@ describe('bridge meshes over the painted waterline', () => {
     );
   }, 30_000);
 
+  it('shows a post on the shoreline as a post or not at all, never as a sliver of one face', () => {
+    // A timber span with a shore of any slant running through its posts. Where a post stands half
+    // in the bank, the rest of it is a strip narrower than a face (2.88 px), hanging in the water
+    // beside the bank like a loose stick. A bank further in front hides a post up to a height that
+    // differs by less than 3 px across it: a run of columns over 4 px tall is measured, and
+    // counts where some of it is over 8 px.
+    const face = 0.09 * 32,
+      slivers: string[] = [];
+    let shown = 0;
+    for (const axis of [0, 1] as const)
+      for (let turn = 0; turn < 16; turn++)
+        for (let off = -0.6; off <= 0.6; off += 0.03) {
+          const a = (turn / 8) * Math.PI,
+            ground = (x: number, y: number) =>
+              (x - 8) * Math.cos(a) + (y - 9) * Math.sin(a) > off ? WATERLINE : 0,
+            [{ under }] = build([span(8, 9, axis, 0, { material: 'wood', water: true })], ground),
+            tall: [number, number, number][] = [];
+          for (const m of meshes(under)) {
+            if (!m.label.startsWith('support:')) continue;
+            const v = m.geometry.positions;
+            for (let q = 0; q < v.length; q += 8) {
+              const h = Math.max(v[q + 7] - v[q + 1], v[q + 5] - v[q + 3]);
+              if (h > 4) tall.push([Math.min(v[q], v[q + 2]), Math.max(v[q], v[q + 2]), h]);
+            }
+          }
+          tall.sort((p, q) => p[0] - q[0]);
+          const runs: [number, number, number][] = [];
+          for (const [x0, x1, h] of tall) {
+            const last = runs[runs.length - 1];
+            if (last && x0 <= last[1] + 0.1) {
+              last[1] = Math.max(last[1], x1);
+              last[2] = Math.max(last[2], h);
+            } else runs.push([x0, x1, h]);
+          }
+          const posts = runs.filter((r) => r[2] > 8);
+          shown += posts.length;
+          for (const [x0, x1] of posts)
+            if (x1 - x0 < face - 0.3)
+              slivers.push(
+                `axis ${axis} turn ${turn} off ${off.toFixed(2)}: ${(x1 - x0).toFixed(2)} px`,
+              );
+        }
+    expect(shown).toBeGreaterThan(500);
+    expect(slivers.slice(0, 8), `${slivers.length} slivers`).toEqual([]);
+  });
+
   it('fades a foot in painted water the same on a land tile as on a water tile', () => {
     // A bridge's end tile is land, and the river painted over its edge still stands round a post
     // there: its foot fades into the water as one on a water tile does, not a bare stick that ends
