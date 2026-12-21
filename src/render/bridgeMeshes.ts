@@ -547,7 +547,6 @@ function trestle(p: Painter, w: number, underside: Z, feet: Foot[]) {
   const t = p.t,
     axis = t.axis!,
     post = 0.045,
-    floor: Z = () => -Infinity,
     at = (l: number, across: number) => {
       const o = spanPoint(axis, l, across);
       return { x: t.x + o.x, y: t.y + o.y };
@@ -568,8 +567,11 @@ function trestle(p: Painter, w: number, underside: Z, feet: Foot[]) {
     return { l, ...c, foot: p.horizon(c.x, c.y), head: underside(c.x, c.y) };
   });
   for (const e of ends) {
+    // A post in a bank's rim shows no lower than its middle does: what is left of it past the rim
+    // is a sliver of one face, which hangs in the water beside the bank like a loose stick. A
+    // slope across the foot moves it by less than RISE_PX, and leaves each face its own foot.
     const r = box(e.l - post, e.l + post, w - post, w + post),
-      cut = prism(p, r, underside, floor, 'woodGrain', null);
+      cut = prism(p, r, underside, () => e.foot - RISE_PX, 'woodGrain', null);
     p.flush();
     feet.push({ x: e.x, y: e.y + post, half: post, cut });
   }
