@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { STR, setLanguage } from '../strings';
-import { cargoName } from '../sim/cargo';
+import { cargoName, cargoWord } from '../sim/cargo';
+import { namesRich, stripRich } from './resTokens';
 import { rules, DEFAULT_RULES } from '../sim/rules';
 import type { Store } from '../sim/stores';
 import { simWorld, line } from '../testing/simWorld';
@@ -30,9 +31,9 @@ describe('the tips about a full store (fullStoreTips)', () => {
     const tips = fullStoreTips(w.stores);
     expect(tips.map((t) => t.text).sort()).toEqual(
       [
-        T.capFullStock(cargoName('coal'), w.stores.label(w.stores.global)),
-        T.capFull(cargoName('wood'), w.stores.label(town)),
-        T.capFull(cargoName('stone'), w.stores.label(warehouse)),
+        T.capFullStock(namesRich(['coal']), w.stores.label(w.stores.global)),
+        T.capFull(namesRich(['wood']), w.stores.label(town)),
+        T.capFull(namesRich(['stone']), w.stores.label(warehouse)),
       ].sort(),
     );
     expect(new Set(tips.map((t) => t.key)).size).toBe(3);
@@ -45,7 +46,7 @@ describe('the tips about a full store (fullStoreTips)', () => {
     depotWith(w, {}, { x: 40, y: 24 });
     fill(w.stores.global, 'coal');
     const [tip] = fullStoreTips(w.stores);
-    expect(tip.text).toBe(T.capFullStock(cargoName('coal'), w.stores.label(w.stores.global)));
+    expect(tip.text).toBe(T.capFullStock(namesRich(['coal']), w.stores.label(w.stores.global)));
     expect(tip.text).toContain('Depot');
     expect(tip.text).not.toContain('Warehouse');
   });
@@ -67,15 +68,15 @@ describe('the tips about a full store (fullStoreTips)', () => {
     fill(b, 'wood');
     w.stores.selected = a;
     expect(fullStoreTips(w.stores).map((t) => t.text)).toEqual([
-      T.capFull(cargoName('coal'), w.stores.label(a)),
+      T.capFull(namesRich(['coal']), w.stores.label(a)),
     ]);
     w.stores.selected = b;
     expect(fullStoreTips(w.stores).map((t) => t.text)).toEqual([
-      T.capFull(cargoName('wood'), w.stores.label(b)),
+      T.capFull(namesRich(['wood']), w.stores.label(b)),
     ]);
   });
 
-  it('names the good by its name in the language on screen, never by its id', () => {
+  it('names the good by its icon, which reads as its name in the language on screen', () => {
     try {
       for (const lang of ['en', 'hu'] as const) {
         setLanguage(lang);
@@ -84,8 +85,10 @@ describe('the tips about a full store (fullStoreTips)', () => {
         depotWith(w, {}, { x: 40, y: 24 });
         fill(w.stores.global, 'water');
         const text = fullStoreTips(w.stores)[0].text;
-        expect(text, lang).toContain(cargoName('water'));
-        if (cargoName('water') !== 'water') expect(text, lang).not.toMatch(/\bwater\b/);
+        expect(text, lang).toContain(namesRich(['water']));
+        // read back as words it is the good's word in this language, not its id
+        expect(stripRich(text), lang).toContain(cargoWord('water'));
+        if (cargoWord('water') !== 'water') expect(stripRich(text), lang).not.toMatch(/\bwater\b/);
       }
       setLanguage('hu');
       expect(cargoName('water')).not.toBe('water');

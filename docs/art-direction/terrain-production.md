@@ -167,12 +167,85 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
 
 ### Follow-ups on the locked style (2026-09-27)
 
-- Rock only on stacked banks: a single one-level bank stays grass with an occasional noise
-  outcrop; banks that stack two levels within about a tile, and every mountain bank, are rock.
+- Rock only on rock faces (`RockFaces`, `src/render/cliffFace.ts`): the side between two tiles is a
+  face where they differ by two levels or more, or by one with a mountain or rock tile on either
+  side. A single one-level bank elsewhere stays grass with an occasional noise outcrop. A face is
+  solid rock with a ragged outline, never a half-clear wash, and the level treads inside a wall are
+  rock too. A face the camera sees takes a side light (falling to +x darker, to +y lighter), a pale
+  lip and a shaded foot; the rim of a drop turned from the camera, of which only the edge shows, is
+  shaded so it does not draw a bright wire. Rocky ground keeps its stone islands at every height.
   Boulders scatter along stacked banks. `everyBankRock` in the relief style restores the old rule
   for comparison.
-- Summit sprites fade into the rock over a band twice as tall. Plateau tops stay grass, as in
-  the locked version (`everyBankRock` keeps the locked bank rule selectable).
+- Dark ground takes only part of a slope's shade, forest ground at most half, or banks turned from
+  the light show as black bands across a wood.
+- The map's edge: an irregular coast of the sea's colour reaches in over the ground (`paintCoast`,
+  `src/render/edgeCoast.ts`), under all that stands on it, and the strip past the edge starts from
+  the same colour and fades in bands (`src/render/edgeStripMesh.ts`): an eighth of a tile wide near
+  the map, half a tile farther out, round the corners in an L. No haze is laid over either. A line
+  of the coast's colour, ten pixels wide, closes the seam along the two lower edges, where the strip
+  is cut at the map's outline and the ground's last rows would show as a dashed line.
+- Rock, painted, graded and outlined (2026-12-20). The rock texture is a painting
+  (`assets/source/terrain-production/rock-painted.png`, one cool stone family in soft slabs, made
+  with the Codex image tool; the photographic `rock-surface.png` it replaced was the fault: a pasted
+  photograph with per-pixel grain). The painter grades each rock cell once when it loads the sheets
+  (`src/render/rockGrade.ts`): the cell's 5th and 95th percentile of luma become the ends of a
+  slate-violet to oat ramp, so the cracks are never black and every rock cell (rock, mountain, high
+  rock) sits in the same range; lichen is pulled to the moss green. Lit stone leans warm and shaded
+  stone cool violet-grey (`finishRock`), and light above the knee is rolled off under the cursor
+  white instead of clipped. The picture is read by screen position, not ground position, so a steep
+  face no longer smears into vertical streaks, and in patches 1/0.6 tile wide so the slabs do not
+  tile like shingles. A face is narrower and wider by turns over a tile or two and a one-level face
+  of loose rock thins into outcrops, so a long wall is no ruler line and a ring of rock tiles no
+  rectangle; the middle of a face stays whole. Along the outline a moss lip runs on the top edge,
+  the ground at the foot is darkened (baked ambient occlusion) and the lower and side rims of a
+  ledge take the sprites' selective dark contour. To repaint the rock, replace `rock-painted.png`
+  (and `rock-painted-high.png`, the same picture turned over its diagonal, for the wild sheet) and
+  run `node tools/terrain-surfaces.mjs` and `node tools/wild-surfaces.mjs`; the grade needs nothing
+  tuned for a lighter or darker picture.
+- The black wedges, straight cuts and slits seen at chunk borders are the landscape while it
+  fills in, not seams: a painted chunk leaves clear pixels where a neighbour owns the ground, and its
+  own fallback tiles were hidden already. `Landscape.covers` keeps them up until the ring of chunks
+  round the tile is painted.
+- The map's edge (follow-up): the sea is solid from just past the outline to a shore that wanders
+  in from it by up to 0.6 tile (`coastShore`, deterministic, back on the outline at the corners), so
+  the ground's last pixels no longer show as a dotted hairline, and the strip past it has one fill
+  for ground and water, so no ghost of a tile shows in the dark.
+- Borders wander (2026-12-20, critic T3). Where one material meets another the painter used the
+  tile's own diamond, with a fine warp of a third of a tile, so a long border ran as a ruler-straight
+  diagonal or as a regular stair. `borderWander` (`src/render/terrainMaterials.ts`) adds an offset
+  of up to 1.1 tiles either way in three swells (0.55 over some eleven tiles bends a long border,
+  0.4 over four makes it meander, 0.15 over one and a quarter roughens it): smooth noise of the
+  world position alone, so every chunk and every worker reads the same one, its lattice turned off
+  the tile axes so the swells are not square. A coast takes 65 % of it, eased in over the half tile
+  beside the shore, and next to a river or a glacier it dies away to nothing within two tiles
+  (`calmOf`: their channel is cut to the tile's own geometry). It is draw time only: the terrain
+  and biome planes, and so the map generation's golden hashes, are untouched. `waterReach` (what a
+  bridge support asks the waterline) allows for it through `REACH`, and a bridge's picture is keyed
+  to the tiles in `WATER_TILES` (now two before and four past it). Trees and other dressing still
+  stand on whole tiles: the forest's _floor_ wanders, the tree sprites on it do not.
+- The map's outer shore (follow-up 2): `coastShore` has inlets that cut up to 0.8 tile deeper than the
+  slow swell, headlands between them that stay on the outline, and a ripple of 0.14 tile on the line
+  (up to 1.5 tiles in; `COAST_TILES` is how far in the coast is painted again when ground moves). The
+  sea of the edge (`SEA_RGB`, #2c5e6e) is a teal greyed toward the painted water (about 50 106 115) instead of
+  the saturated blue it was, so its fade into the dark reads as a shore, not a glow.
+- Open ground drifts (2026-12-21, critic round art2-3). The wander bends a border by a tile or so,
+  but a biome's edge in the generated map runs dead straight over forty tiles and still read as a
+  ruler line at the far zoom: sand rectangles, a taiga edge along one tile axis. `borderDrift`
+  (`terrainMaterials.ts`) adds one very slow swell of up to 2.6 tiles (smooth noise some
+  twenty-five tiles across, steepest a third of a tile per tile, so a border bends and never folds)
+  on top of the wander, to the ground only: it is nothing within `DRIFT_FROM` = 2.5 tiles of water,
+  ice or stone (a rock or mountain tile, whose relief the material has to follow) and whole from
+  `DRIFT_FULL` = 6.5 (`driftShare`, from a chamfer distance per map, kept with its terrain plane like
+  `calmOf`). So the shore, the river banks, the bridges' `REACH` and the stone's own edge are as
+  they were; only borders between two kinds of open ground move. Draw time only. Trees and
+  dressing still stand on whole tiles, so a forest's floor may now run up to two tiles past its
+  trees or stop short of them.
+- The map's corners are round (2026-12-21): `coastShore` is the arc of a circle of `CORNER_RADIUS`
+  = 4 tiles at each corner, the bays are broader (1.3 tiles) and the inlets deeper (1.3) than they
+  were (0.6, 0.8), up to `COAST_WOBBLE` = 4 tiles in, and `seaCovers` hides a tree or stone whose
+  base would stand in the sea (the sprites the ground carries cannot stand in water).
+- Summit sprites fade into the rock over a band twice as tall. Plateau tops of grass ground stay
+  grass, as in the locked version (`everyBankRock` keeps the locked bank rule selectable).
 - Tile levels live in `src/world/elevation.ts` (hills 2, mountains 4, neighbours within one
   level). The tooltip shows the tile's elevation as a level; sea level is 0. No metres.
 - Rails follow the incline rules in `docs/rail-inclines.md`: each straight line has one

@@ -4,6 +4,8 @@ import { chipToken } from '../sim/chipToken';
 /** Mennyiség és a nyersanyag ikonja, ahogy a felület kirajzolja (`resTokens.ts`). */
 const amountOf = (id: string, n: number | undefined, sign = '') =>
   chipToken({ id, amount: `${sign}${n ?? 0}`, short: false });
+/** Egy nyersanyag a szövegben: a jelölő, amelyből csak az ikonja rajzolódik ki. */
+const goodOf = (id: string) => chipToken({ id, amount: '', short: false });
 
 /**
  * The game in Hungarian: the table of `strings.ts`, key for key (`Strings` holds the two together).
@@ -350,6 +352,7 @@ export const HU: Strings = {
       dryshrub: 'száraz cserje',
     },
     uncharted: 'Feltérképezetlen: vedd meg a chunkot az áttekintő térképen (M)',
+    underSea: 'A tenger ennek a csempének egy részét elfedi: itt nem lehet építeni',
     track: (k: string) => `Sín: ${k}`,
     powered: 'Feszültség alatti sín',
     noTrack: 'Ide nem lehet sínt fektetni',
@@ -497,6 +500,7 @@ export const HU: Strings = {
   build: {
     offMap: 'A térképen kívül',
     locked: 'Feltérképezetlen terület',
+    underSea: 'A tenger alatt: itt nem lehet építeni',
     rock: 'Sziklára nem lehet sínt fektetni',
     mountainLine: 'A hegyi sínnek meglévő vonalat kell folytatnia',
     needBridge: 'A vízhez híd kell',
@@ -1633,7 +1637,7 @@ export const HU: Strings = {
     showHint:
       'Megmutatja a pályaudvart a képernyő mögött, és megjelöli a kaput, amelyen a vonat indulna',
     nameHint: 'Vonat neve, 24 karakter. Üresen a játék ad nevet.',
-    cartLine: (resource: string, cap: number) => `Tankolókocsi · +${cap} ${resource}`,
+    cartLine: (resource: string, cap: number) => `Tankolókocsi · ${amountOf(resource, cap, '+')}`,
     dynamicPlans: 'A megállóit maga tervezi; a lista Menetrend módban érvényes.',
     stopSum: {
       loadNone: 'nem rakodik',
@@ -1775,7 +1779,6 @@ export const HU: Strings = {
     autoAllText:
       'Most minden ritkaság a saját beállítását követi. Ez mind az ötöt automatikus elfogadásra állítja, és felülírja, amit külön választottál.',
     autoAllYes: 'Mind az öt',
-    cargoAmount: (n: number, cargo: string) => `${n} u ${cargo.toLowerCase()}`,
     autoHint:
       'Be: az ajánlatokat érkezéskor elfogadja, amíg a földeden van hely még egy aktív szerződésnek; a többi itt vár. Ki: az ajánlatok itt várnak rád. A ritkaságonkénti beállítás a Beállítások fülön van.',
     stats: (done: number, failed: number) => `${done} teljesítve · ${failed} sikertelen`,
@@ -1887,7 +1890,7 @@ export const HU: Strings = {
     bogie: (bogies: number, wheels: number) => `${bogies} × ${wheels} kerék`,
     axles: '2 tengely · 4 kerék',
     fuel: (cap: number, perTile?: number) => `Üzemanyag ${cap} · ${perTile} csempénként`,
-    water: (cap: number, perTile?: number) => `Víz ${cap} · ${perTile} csempénként`,
+    water: (cap: number, perTile?: number) => `${amountOf('water', cap)} · ${perTile} csempénként`,
     tank: (cap: number, perTile?: number) => `${cap} · ${perTile} csempénként`,
     fact: {
       body: 'Test',
@@ -1975,9 +1978,9 @@ export const HU: Strings = {
     crew: 'személyzet',
     type: { steam: 'Gőz', diesel: 'Dízel', electric: 'Villamos' },
     carries: {
-      liquid: 'Folyadék (víz, olaj, gázolaj)',
-      mineral: 'Ásvány (szén, kő, vas, ércek, homok)',
-      bulk: 'Ömlesztett (fa, búza, huzal)',
+      liquid: `Folyadék (${goodOf('water')}, ${goodOf('oil')}, ${goodOf('diesel')})`,
+      mineral: `Ásvány (${goodOf('coal')}, ${goodOf('stone')}, ${goodOf('iron')}, ércek, ${goodOf('sand')})`,
+      bulk: `Ömlesztett (${goodOf('wood')}, ${goodOf('wheat')}, ${goodOf('wire')})`,
       people: 'Utasok',
     },
     fuelLine: (l: {
@@ -2051,6 +2054,9 @@ export const HU: Strings = {
     buildingLifeHint: 'Kéményfüst, a kőbánya darúja és a szélmalom vitorlái',
     movingWater: 'Mozgó víz',
     movingWaterHint: 'A tenger, a tavak, a folyók és a vízesések',
+    chunkPreview: 'Átlátszó feltérképezetlen chunkok',
+    chunkPreviewHint:
+      'A birtokod melletti chunkok könnyű fátyolon át látszanak, így vétel előtt látod, mi van bennük',
     weather: 'Időjárás és évszakok',
     showFps: 'FPS kijelzése',
     controls: 'Irányítás',
@@ -2767,7 +2773,7 @@ export const HU: Strings = {
     eats: 'Eszik',
     perWeek: '/ hét',
     waiting: 'Állomásokon vár',
-    famine: 'NINCS BÚZA',
+    famine: `NINCS ${goodOf('wheat')}`,
     openMarket: 'A piac megnyitása',
     have: 'Készleten / felső határ',
     allStores: (n: number) => `Minden készlet: ${n}`,
@@ -2806,7 +2812,7 @@ export const HU: Strings = {
     fundsHint: 'Szállításokért és szerződésekért jár. Ebből fizeted a mozdonyokat és a kocsikat.',
     info: {
       water: 'Vízszivattyúkból. A gőzmozdonyok isszák; a finomító és az erőmű is használja.',
-      wheat: 'Tanyákról. A szélmalom minden búzából legalább 5 élelmet készít.',
+      wheat: `Tanyákról. Szélmalomban: ${amountOf('wheat', 1)} → legalább ${amountOf('food', 5)}.`,
       food: 'Kenyér a szélmalmokból. Hetente etet lakosokat és személyzetet; a fejlesztések javítják a búza-élelem arányt.',
       stone: 'Kőfejtőkből. Sínhez és épületekhez kell; a kőőrlő vasat készít belőle.',
       wood: 'Fatelepekről. Szinte mindenhez kell; a faszénégető szenet készít belőle.',
@@ -3097,7 +3103,7 @@ export const HU: Strings = {
       boost: 'Gyorsabb rakodás a környéken',
     },
     progress: (cargo: string, delivered: number, required: number) =>
-      `${cargo}: ${delivered} / ${required}`,
+      `${cargo} ${delivered} / ${required}`,
     progressHead: 'Leszállítva',
     conditions: {
       night: 'Csak éjjel fejezhető be, 20:00 és 05:00 között',

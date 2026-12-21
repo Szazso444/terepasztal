@@ -25,10 +25,12 @@ import { DEFAULT_RELIEF } from './terrainRelief';
 export const VOID_RGB = [0x0b, 0x1b, 0x2a];
 /** Whether the strip's tiles show their sides: they do not, the edge is a soft skirt, not a grid. */
 export const GRID = false;
-/** The fill of ground, near the map: a shade over the page's own #0a0a0c, so a shape reads on it. */
-const GROUND_FILL = [0x14, 0x22, 0x36];
-/** The fill of water, near the map. */
-const WATER_FILL = [0x10, 0x2c, 0x46];
+/**
+ * The fill of the strip, near the map: a shade over the page's own #0a0a0c. Ground and water share
+ * it. Apart (ground 14 22 36, water 10 2c 46) they drew the shapes of the map's own tiles, ghosts
+ * a few levels brighter or darker than the dark round them, far out in the sea.
+ */
+const FILL = [0x12, 0x27, 0x3e];
 /** What every fill fades to, tile by tile: the page's background. */
 const FADED = VOID_RGB;
 // the sides are only hinted, a shade above the fill: a white grid read as an editor
@@ -59,6 +61,8 @@ export interface StripTile {
   water: boolean;
   /** tiles past the map, 1 right beside it to EDGE_STRIP_TILES */
   past: number;
+  /** the way it lies from the map: the axis it is farthest past, both where it is as far past */
+  away: readonly [number, number];
   /** before the map on screen (past a lower edge only): drawn over it */
   front: boolean;
   /** its corners on screen: towards -x-y, +x-y, +x+y and -x+y, so top, right, bottom and left */
@@ -71,7 +75,13 @@ export interface StripTile {
   /** those of its lines that lie over the map's ground on screen (the layer before the map) */
   over: number[];
   /** what stays filled of its surface: all of it, but for what lies over the map's ground */
-  surface: Shape[];
+  surface: Band[];
+}
+
+/** A piece of a tile's surface: how far past the map's edge it lies, in tiles, and its corners. */
+export interface Band {
+  dist: number;
+  shape: Shape;
 }
 
 /**
@@ -213,21 +223,23 @@ function pastOutline(shape: Shape, outline: readonly Point[]): Shape[] {
 }
 
 /**
- * What stays solid of the surface of a tile before the map. On screen a tile's left and right
- * corners stand a tile apart, and its top and bottom both between them, whatever the heights: the
- * line from top to bottom always cuts it in two triangles, which a cut can follow.
+ * What stays solid of the surface of a tile before the map: its bands as they are where the whole
+ * tile lies past the outline, else what of each does. A band is a narrow slice of the tile, near
+ * enough to convex for the cut.
  */
-function solidSurface(corners: StripTile['corners'], outline: readonly Point[]): Shape[] {
+function solidSurface(
+  corners: StripTile['corners'],
+  bands: Band[],
+  outline: readonly Point[],
+): Band[] {
   const past = outline.some((a, i) => {
     const b = outline[(i + 1) % outline.length];
     return corners.every((p) => sideOf(a, b, p) <= 0);
   });
-  if (past) return [corners];
-  const [top, right, bottom, left] = corners;
-  return [
-    pastOutline([top, bottom, left], outline),
-    pastOutline([top, right, bottom], outline),
-  ].flat();
+  if (past) return bands;
+  return bands.flatMap(({ dist, shape }) =>
+    pastOutline(shape, outline).map((piece) => ({ dist, shape: piece })),
+  );
 }
 
 /** The stretch of the line `a` to `b` inside `outline`, as parts of it from 0 to 1; null if none. */
@@ -313,6 +325,56 @@ export function blockOfTile(
   };
 }
 
+/** Which way tile (x, y), past a map of w x h, lies from it: along the axis it is farthest past. */
+function awayFrom(x: number, y: number, w: number, h: number): readonly [number, number] {
+  const px = Math.max(-x, x - (w - 1)),
+    py = Math.max(-y, y - (h - 1));
+  return [px >= py ? (x < 0 ? -1 : 1) : 0, py >= px ? (y < 0 ? -1 : 1) : 0];
+}
+
+/** Tiles from the map within which the strip's colour changes fast. */
+const BANDED_TILES = 5;
+/** The bands such a tile is cut into along the edge, each about four world pixels wide. */
+export const BANDS = 8;
+/** The bands of a tile farther out, where the fade is slow. */
+const FAR_BANDS = 2;
+/** How many bands a tile `past` tiles from the map is cut into. */
+export const bandsFor = (past: number) => (past <= BANDED_TILES ? BANDS : FAR_BANDS);
+
+/**
+ * A tile cut into bands along the map's edge, from the edge outwards: along the axis it lies away
+ * from the map, and at the map's corner, where it lies away along both, in an L round that corner.
+ */
+function bandsOf(
+  [top, right, bottom, left]: StripTile['corners'],
+  [ax, ay]: StripTile['away'],
+  past: number,
+): Band[] {
+  /** The point `s` of the way out across the tile along x and `t` along y. */
+  const at = (s: number, t: number): Point => {
+    const u = ax < 0 ? 1 - s : s,
+      v = ay < 0 ? 1 - t : t;
+    return [
+      (top[0] * (1 - u) + right[0] * u) * (1 - v) + (left[0] * (1 - u) + bottom[0] * u) * v,
+      (top[1] * (1 - u) + right[1] * u) * (1 - v) + (left[1] * (1 - u) + bottom[1] * u) * v,
+    ];
+  };
+  const count = bandsFor(past);
+  const bands: Band[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = i / count,
+      b = (i + 1) / count,
+      // the near side of the tile is `past - 1` tiles out
+      dist = past - 1 + (i + 0.5) / count;
+    if (ax && ay) {
+      bands.push({ dist, shape: [at(a, 0), at(b, 0), at(b, b), at(a, a)] });
+      bands.push({ dist, shape: [at(0, a), at(a, a), at(b, b), at(0, b)] });
+    } else if (ax) bands.push({ dist, shape: [at(a, 0), at(b, 0), at(b, 1), at(a, 1)] });
+    else bands.push({ dist, shape: [at(0, a), at(1, a), at(1, b), at(0, b)] });
+  }
+  return bands;
+}
+
 /**
  * The strip's tiles by the region (`regionOf`, of a map tile) they lie past, the nearest there is,
  * in the order they are drawn: from the back to the front, the two layers apart
@@ -337,18 +399,22 @@ export function stripBlocks(
         cornerPoint(strip, x + 1, y + 1),
         cornerPoint(strip, x, y + 1),
       ];
+      const past = Math.max(-x, -y, x - (w - 1), y - (h - 1)),
+        away = awayFrom(x, y, w, h),
+        bands = bandsOf(corners, away, past);
       tiles.push({
         x,
         y,
         water: edgeTile(strip, x, y).terrain === Terrain.Water,
-        past: Math.max(-x, -y, x - (w - 1), y - (h - 1)),
+        past,
+        away,
         front,
         corners,
         wallX: !front && inMap(x + 1, y),
         wallY: !front && inMap(x, y + 1),
         lines: [],
         over: [],
-        surface: front ? solidSurface(corners, outline) : [corners],
+        surface: front ? solidSurface(corners, bands, outline) : bands,
       });
     }
   tiles.sort((a, b) => a.x + a.y - (b.x + b.y));
@@ -380,18 +446,28 @@ export function stripBlocks(
 export const stripFade = (past: number) => 1 - (past - 1) / EDGE_STRIP_TILES;
 
 /** The sea's own colour beside the map: the strip takes it over near the edge. */
-const SEA_RGB = [0x1c, 0x62, 0x7c];
+export const SEA_RGB = [0x2c, 0x5e, 0x6e];
+
 /**
- * The colour of a strip tile: its fade, warmed toward the sea's own colour near the map so the
- * edge runs on into the water. No per-tile jitter: a tile-sized dither reads as a coarse mosaic
- * beside the fine pixel art (art critic, round 8).
+ * The colour of the strip `dist` tiles past the map's edge: the sea's own at the edge, where the
+ * map's coast ends in it too (edgeCoast.ts), and from there into its fade. It depends on the
+ * distance alone: a tile-sized dither or step reads as a coarse mosaic beside the fine pixel art.
  */
-function tileColor(t: StripTile, fill: readonly number[]) {
-  const k = stripFade(t.past),
-    c = fill.map((v, i) => Math.round(FADED[i] + (v - FADED[i]) * k)),
-    near = Math.max(0, 1 - (t.past - 1) / 3.2) * 0.9,
-    m = c.map((v, i) => Math.round(v + (SEA_RGB[i] - v) * near));
-  return (m[0] << 16) | (m[1] << 8) | m[2];
+export function stripColor(dist: number) {
+  // tiles past as `stripFade` counts them: the middle of the first tile is half a tile out
+  const past = Math.max(1, dist + 0.5),
+    k = stripFade(past),
+    near = Math.max(0, 1 - (past - 1) / 3.2);
+  const [r, g, b] = FILL.map((v, i) => {
+    const faded = FADED[i] + (v - FADED[i]) * k;
+    return Math.round(faded + (SEA_RGB[i] - faded) * near);
+  });
+  return (r << 16) | (g << 8) | b;
+}
+
+/** The surface of a tile with its colours, a band at a time. */
+export function tileSurface(t: StripTile): { color: number; shape: Shape }[] {
+  return t.surface.map(({ dist, shape }) => ({ color: stripColor(dist), shape }));
 }
 
 /** A block as the worker hands it to the page, in the order it is drawn. */
@@ -412,7 +488,8 @@ export interface StripMesh {
 
 /** The shapes of a tile: its walls down to the ground, whose foot the map covers, and its surface. */
 function tileShapes(t: StripTile): { color: number; shape: Shape }[] {
-  const color = tileColor(t, t.water ? WATER_FILL : GROUND_FILL);
+  // a wall stands at the map's edge
+  const color = stripColor(0);
   const [, right, bottom, left] = t.corners;
   const ground = (dx: number, dy: number): Point => {
     const p = tileToWorld(t.x + dx, t.y + dy);
@@ -421,7 +498,7 @@ function tileShapes(t: StripTile): { color: number; shape: Shape }[] {
   const out: { color: number; shape: Shape }[] = [];
   if (t.wallX) out.push({ color, shape: [right, bottom, ground(0.5, 0.5), ground(0.5, -0.5)] });
   if (t.wallY) out.push({ color, shape: [left, bottom, ground(0.5, 0.5), ground(-0.5, 0.5)] });
-  for (const shape of t.surface) out.push({ color, shape });
+  out.push(...tileSurface(t));
   return out;
 }
 

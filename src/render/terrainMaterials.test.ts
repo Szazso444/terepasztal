@@ -4,7 +4,23 @@ import { SEEDS, forAll, shrinkArray } from '../testing/property';
 import { emptyMap } from '../world/mapgen';
 import { Terrain } from '../world/tiles';
 import { Material } from './landscapeModel';
-import { paintedWater, surfaceBlend, surfaceColor, underPaintedWater } from './terrainMaterials';
+import {
+  COAST_WANDER,
+  DRIFT,
+  DRIFT_FROM,
+  DRIFT_FULL,
+  MAX_WANDER,
+  REACH,
+  borderDrift,
+  borderWander,
+  driftShare,
+  paintedWater,
+  surfaceBlend,
+  surfaceColor,
+  surfaceLocation,
+  surfaceMaterial,
+  underPaintedWater,
+} from './terrainMaterials';
 
 // The waterline bridges cut what stands in the water to (underPaintedWater) is the landscape
 // painter's own: the water's share of the blend it paints (paintedWater, which the painter weighs
@@ -246,9 +262,10 @@ describe('the painted waterline, on any shore', () => {
 
   // 1500 points on each of 50 maps, read twice each: about a second alone
   it('agrees with the blend read as far from a lone water tile as its water is painted', () => {
-    // Away from the coast the painter's warp moves a point up to 0.4 tile, so the water of a lone
-    // tile is painted alone up to some 0.8 tile from its centre, where the ground round it is not
-    // coastal. Points in the ring 0.7 to 0.85 tile out are where the rule's reach must hold.
+    // Away from the coast the painter's warp and the borders' wander move a point up to 0.4 tile
+    // and MAX_WANDER more, so the water of a lone tile is painted alone up to some 0.8 tile from
+    // its centre, where the ground round it is not coastal, and not at all at its far side. Points
+    // in the ring 0.5 to 1.4 tile out are where the rule's reach must hold.
     forAll(
       (rng) => {
         const w = rng.int(4, 12),
@@ -267,8 +284,8 @@ describe('the painted waterline, on any shore', () => {
         for (let y = b; y < h; y += 3) for (let x = a; x < w; x += 3) c.water.push(y * w + x);
         for (let n = 0; n < 1500; n++) {
           const k = rng.pick(c.water),
-            out = rng.range(0.7, 0.85) * (rng.chance(0.5) ? 1 : -1),
-            across = rng.range(-0.85, 0.85),
+            out = rng.range(0.5, 1.4) * (rng.chance(0.5) ? 1 : -1),
+            across = rng.range(-1.4, 1.4),
             [dx, dy] = rng.chance(0.5) ? [out, across] : [across, out];
           c.points.push([(k % w) + dx, Math.floor(k / w) + dy]);
         }
@@ -334,5 +351,189 @@ describe('open water', () => {
       }
     // (a step this hard leaves a margin either side of it; the painted water has no such step)
     expect(near / all).toBeGreaterThan(0.7);
+  });
+});
+
+describe('the wander of the borders between materials', () => {
+  const offset = (wx: number, wy: number) => {
+    const out = [0, 0];
+    borderWander(wx, wy, out);
+    return out;
+  };
+
+  it('is a pure function of the world position, within bounds, and slow enough to bend, not fold', () => {
+    let widest = 0;
+    for (let n = 0; n < 4000; n++) {
+      const wx = ((n * 7919) % 20000) / 3 - 3000,
+        wy = ((n * 104729) % 20000) / 3 - 3000,
+        [dx, dy] = offset(wx, wy);
+      expect(offset(wx, wy)).toEqual([dx, dy]);
+      expect(Math.abs(dx)).toBeLessThanOrEqual(MAX_WANDER);
+      expect(Math.abs(dy)).toBeLessThanOrEqual(MAX_WANDER);
+      widest = Math.max(widest, Math.abs(dx), Math.abs(dy));
+      // a sixteenth of a tile moves it by a fraction of that, along either axis
+      for (const [sx, sy] of [
+        [1 / 16, 0],
+        [0, 1 / 16],
+      ]) {
+        const [ex, ey] = offset(wx + sx, wy + sy);
+        expect(Math.hypot(ex - dx, ey - dy) * 16, `at ${wx},${wy}`).toBeLessThan(1);
+      }
+    }
+    // it does reach a good part of its bound
+    expect(widest).toBeGreaterThan(MAX_WANDER * 0.6);
+  });
+
+  /** A map of plains and desert, split along x = 5.5 (between tiles 5 and 6), `h` tiles tall. */
+  function split(w: number, h: number, originX = 0, originY = 0, from = 6) {
+    const m = emptyMap(1, w, h, Terrain.Grass, originX, originY);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) m.biome[y * w + x] = x + originX >= from + 0 ? 2 : 0;
+    return m;
+  }
+
+  it('reads the same in a chunk as in the whole map, whatever the chunk or its origin', () => {
+    const W = 40,
+      H = 40,
+      big = emptyMap(7, W, H, Terrain.Grass, 1234, -987);
+    // the chunk: tiles 8..32 on both axes, its own origin, the same world
+    const x0 = 8,
+      y0 = 8,
+      n = 24;
+    for (let i = 0; i < W * H; i++) {
+      big.biome[i] = [0, 2, 3, 4, 8][(i * 31 + ((i / W) | 0) * 17) % 5 === 0 ? 1 : (i >> 3) % 4];
+      // water only inside the chunk's tiles: how far open ground drifts (borderDrift) reads the
+      // distance to water, and a chunk cannot see water outside itself
+      const tx = i % W,
+        ty = (i / W) | 0;
+      if (i % 11 === 0 && tx >= x0 && tx < x0 + n && ty >= y0 && ty < y0 + n)
+        big.terrain[i] = Terrain.Water;
+    }
+    const chunk = emptyMap(7, n, n, Terrain.Grass, big.originX + x0, big.originY + y0);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        chunk.terrain[y * n + x] = big.terrain[(y0 + y) * W + x0 + x];
+        chunk.biome[y * n + x] = big.biome[(y0 + y) * W + x0 + x];
+      }
+    const a = new Array<number>(12),
+      b = new Array<number>(12);
+    let checked = 0;
+    // far enough in that the ground a point reads (its warp, the wander and the drift, and the
+    // blend's own tiles) lies inside the chunk
+    const margin = Math.ceil(REACH + DRIFT) + 2;
+    for (let y = margin; y < n - margin; y += 0.173)
+      for (let x = margin; x < n - margin; x += 0.211) {
+        surfaceBlend(chunk, x, y, a);
+        surfaceBlend(big, x + x0, y + y0, b);
+        // the same materials and weights (the tile indexes differ by the map they index)
+        expect(a.slice(0, 4), `materials at ${x},${y}`).toEqual(b.slice(0, 4));
+        for (let k = 4; k < 8; k++) expect(a[k], `weight ${k} at ${x},${y}`).toBeCloseTo(b[k], 6);
+        const [u, v] = surfaceLocation(chunk, x, y),
+          [p, q] = surfaceLocation(big, x + x0, y + y0);
+        expect(u + x0).toBeCloseTo(p, 9);
+        expect(v + y0).toBeCloseTo(q, 9);
+        checked++;
+      }
+    expect(checked).toBeGreaterThan(1000);
+  });
+
+  it('bends a straight border in a slow swell, none of it further than the wander allows', () => {
+    const W = 12,
+      H = 140,
+      m = split(W, H);
+    // where the plains end along each row: the share of the scan that is plains
+    const border = (y: number) => {
+      let plains = 0;
+      for (let x = 3; x < 8; x += 1 / 64) if (surfaceMaterial(m, x, y) === Material.Grass) plains++;
+      return 3 + plains / 64;
+    };
+    const rows = Array.from({ length: 120 }, (_, i) => border(10 + i)),
+      near = Math.abs(rows[0] - 5.5);
+    // wander, drift and warp together keep it within their reach of the straight line
+    for (const x of rows) expect(Math.abs(x - 5.5)).toBeLessThan(0.4 + MAX_WANDER + DRIFT);
+    expect(near).toBeLessThan(0.4 + MAX_WANDER + DRIFT);
+    // the means over six rows (the fine warp averages out) swing by a good part of a tile
+    const means = Array.from(
+      { length: 20 },
+      (_, i) => rows.slice(i * 6, i * 6 + 6).reduce((s, v) => s + v, 0) / 6,
+    );
+    expect(Math.max(...means) - Math.min(...means)).toBeGreaterThan(0.35);
+  });
+
+  it('drifts open ground in a swell too slow to fold it, within its bound', () => {
+    let widest = 0;
+    const out = [0, 0],
+      at = [0, 0];
+    for (let n = 0; n < 4000; n++) {
+      const wx = ((n * 7919) % 20000) / 3 - 3000,
+        wy = ((n * 104729) % 20000) / 3 - 3000;
+      borderDrift(wx, wy, out);
+      expect(Math.abs(out[0])).toBeLessThanOrEqual(DRIFT);
+      expect(Math.abs(out[1])).toBeLessThanOrEqual(DRIFT);
+      widest = Math.max(widest, Math.abs(out[0]), Math.abs(out[1]));
+      // a tile along either axis moves it by a third of a tile at most: a bend, never a fold
+      for (const [sx, sy] of [
+        [1, 0],
+        [0, 1],
+      ]) {
+        borderDrift(wx + sx, wy + sy, at);
+        expect(Math.hypot(at[0] - out[0], at[1] - out[1]), `at ${wx},${wy}`).toBeLessThan(0.35);
+      }
+    }
+    expect(widest).toBeGreaterThan(DRIFT * 0.6);
+  });
+
+  it('keeps the drift off within DRIFT_FROM tiles of water, ice or stone, and brings it in slowly', () => {
+    // a 90-tile strip of plains with a lake at its west end (tiles 0..3), a mountain at its east
+    // end (tiles 86..89), and a glacier tile in the middle of the north row
+    const Wd = 90,
+      Hd = 40,
+      m = emptyMap(5, Wd, Hd, Terrain.Grass, 300, 300);
+    for (let y = 0; y < Hd; y++) {
+      for (let x = 0; x < 4; x++) m.terrain[y * Wd + x] = Terrain.Water;
+      for (let x = Wd - 4; x < Wd; x++) m.terrain[y * Wd + x] = Terrain.Mountain;
+    }
+    m.terrain[Wd / 2] = Terrain.Ice;
+    // nothing round it, the open drift is whole
+    expect(driftShare(emptyMap(5, Wd, Hd, Terrain.Grass), 40, 20)).toBe(1);
+    const y = 20;
+    let before = 0;
+    for (let x = 3; x <= 45; x += 0.25) {
+      const share = driftShare(m, x, y),
+        range = x - 3;
+      if (range <= DRIFT_FROM) expect(share, `${x} tiles in`).toBe(0);
+      if (range >= DRIFT_FULL) expect(share, `${x} tiles in`).toBeCloseTo(1, 9);
+      // it only comes in: no dip between the water and the open
+      expect(share).toBeGreaterThanOrEqual(before - 1e-9);
+      before = share;
+      // a tile along it moves the share by well under half: the ramp is four tiles long
+      expect(driftShare(m, x + 1, y) - share).toBeLessThan(0.4);
+    }
+    // stone and a glacier hold it off as water does
+    expect(driftShare(m, Wd - 4.5 - 2, y)).toBe(0);
+    expect(driftShare(m, Wd / 2 + 1, 1)).toBe(0);
+  });
+
+  it('leaves the ground beside a river its own, and wanders freely two tiles from it', () => {
+    const W = 24,
+      H = 12;
+    const make = (flow: boolean) => {
+      const m = emptyMap(3, W, H, Terrain.Grass, 500, 700);
+      for (let y = 0; y < H; y++) m.terrain[y * W + 6] = Terrain.Water;
+      if (flow) m.flowDir = new Uint8Array(W * H).map((_, i) => (i % W === 6 ? 1 : 0));
+      return m;
+    };
+    const river = make(true),
+      lake = make(false);
+    const swell = [0, 0];
+    for (let y = 2; y < H - 2; y++) {
+      borderWander(500 + 6, 700 + y, swell);
+      // on the river's own tile: the border keeps to the tile, where a lake's wanders
+      const [rx] = surfaceLocation(river, 6, y),
+        [lx] = surfaceLocation(lake, 6, y);
+      expect(lx - rx, `row ${y}`).toBeCloseTo(COAST_WANDER * swell[0], 9);
+      // two tiles off it, a river and a lake are one: it wanders there
+      expect(surfaceLocation(river, 12, y)).toEqual(surfaceLocation(lake, 12, y));
+    }
   });
 });

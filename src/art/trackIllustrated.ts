@@ -1017,9 +1017,12 @@ export function tilePaths(it: TrackItem, rotation: number): RailPath[] {
   return paths;
 }
 
-/** Dressed limestone setts, a little greyer than the masonry: base, lit, shadow. */
-const SETT: RGB[] = PAL.stone.map((s) => shade(mix(s, PAL.rock[0], 0.4), 0.96));
-const SETT_JOINT = shade(SETT[2], 0.66);
+/**
+ * Dressed limestone setts, a little greyer than the masonry and lighter than the track bed and the
+ * dirt road they cross (at 1x a deck of the bed's own tone is lost in it): base, lit, shadow.
+ */
+const SETT: RGB[] = PAL.stone.map((s) => shade(mix(s, PAL.rock[0], 0.4), 1.12));
+const SETT_JOINT = shade(SETT[2], 0.58);
 /** Packed earth, browner and darker than a dirt road: base, lit, shadow. */
 const EARTH: RGB[] = [mix(PAL.furrow, PAL.hill[0], 0.5), PAL.hill[0], shade(PAL.furrow, 0.85)];
 /** Weathered check planks, paler than the earth they lie in: base, lit, shadow. */

@@ -14,6 +14,7 @@ import {
   type FootSpec,
 } from './kit';
 import { rarityStars } from './labels';
+import { withIcons } from './resIcon';
 import type { Screen } from './modal';
 import { forgetFrames, frameForItem, spriteDataUrl } from './spritePreview';
 import { vehicleFacts } from './vehicleProperties';
@@ -188,7 +189,9 @@ export class InspectScreen implements Screen {
               STR.vehicle.kind,
               itemKind(id) === 'loco' ? STR.rollingStock.loco : STR.rollingStock.wagon,
             ),
-            ...vehicleFacts(id).map((f) => labelValue(STR.vehicle.fact[f.key], f.value)),
+            ...vehicleFacts(id).map((f) =>
+              labelValue(STR.vehicle.fact[f.key], el('span', {}, ...withIcons(f.value))),
+            ),
           ),
         ],
       ),

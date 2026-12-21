@@ -23,7 +23,14 @@ import {
   TILE_SIDE_PX,
   type ReliefStyle,
 } from './terrainRelief';
-import { surfaceMaterial, surfaceColor, surfaceBlend, grassDetail } from './terrainMaterials';
+import {
+  MAX_WANDER,
+  surfaceMaterial,
+  surfaceColor,
+  surfaceBlend,
+  surfaceLocation,
+  grassDetail,
+} from './terrainMaterials';
 import { readFileSync } from 'node:fs';
 import { lineSpans, type RailBed } from '../world/railProfile';
 import { SEEDS, forAll, shrinkArray } from '../testing/property';
@@ -85,7 +92,8 @@ describe('connected illustrated terrain', () => {
           .reduce((n, t, i) => n + (t === 1 ? weights[i + 4] : 0), 0);
         if (forest > 1e-8 && forest < 1 - 1e-8) {
           softEdges++;
-          expect(Math.abs(x - 7.5)).toBeLessThan(0.45);
+          // the warp's 0.4 tile (0.45 at the seam) and the borders' wander on top
+          expect(Math.abs(x - 7.5)).toBeLessThan(0.45 + MAX_WANDER);
         }
       }
     expect(light && rich).toBe(true);
@@ -356,8 +364,18 @@ describe('connected illustrated terrain', () => {
     for (let y = 0; y < 16; y++)
       for (let x = 0; x < 16; x++)
         m.terrain[y * 16 + x] = (x + y) % 2 ? Terrain.Water : Terrain.Grass;
+    // A centre is its own tile's material unless the warp and the borders' wander carry it out of
+    // the tile (surfaceLocation): the lone tiles of a checkerboard are all border.
+    let kept = 0;
     for (let y = 1; y < 15; y++)
-      for (let x = 1; x < 15; x++) expect(surfaceMaterial(m, x, y)).toBe((x + y) % 2 ? 5 : 0);
+      for (let x = 1; x < 15; x++) {
+        const [u, v] = surfaceLocation(m, x, y);
+        if (Math.abs(u - x) >= 0.49 || Math.abs(v - y) >= 0.49) continue;
+        expect(surfaceMaterial(m, x, y)).toBe((x + y) % 2 ? 5 : 0);
+        kept++;
+      }
+    // most of them stay in their tile, a quarter at least in a checkerboard
+    expect(kept).toBeGreaterThan(14 * 14 * 0.25);
   });
 });
 

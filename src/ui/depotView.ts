@@ -1,4 +1,5 @@
 import { STR } from '../strings';
+import { namesRich } from './resTokens';
 import { rules } from '../sim/rules';
 import type { TrackGraph } from '../world/track';
 import { trainsWithoutPassingPlace } from '../sim/passingPlace';
@@ -719,7 +720,7 @@ export function stopSummary(s: StopPlan): string[] {
 export interface StationInput {
   id: number;
   name: string;
-  /** names of what it produces */
+  /** the cargo it produces, by id */
   produces: readonly string[];
   refuelsFuel: boolean;
   refuelsWater: boolean;
@@ -740,7 +741,8 @@ export function stationRow(s: StationInput): StationRow {
     name: s.name,
     hasPlatform: s.hasPlatform,
     tags: [
-      s.produces.join(', ') || '-',
+      // each good's icon (resTokens.ts)
+      namesRich(s.produces) || '-',
       s.refuelsFuel ? STR.depot.fuelTag : '',
       s.refuelsWater ? STR.depot.waterTag : '',
       s.hasPlatform ? '' : STR.station.noPlatform,

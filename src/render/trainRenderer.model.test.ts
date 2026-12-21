@@ -414,6 +414,38 @@ describe('TrainRenderer with a rendered model', () => {
     for (const l of lights) expect(l.mask).toBe(mask);
   });
 
+  /** The depths a coupling and the bodies it joins are drawn at, on a rail heading `theta`. */
+  function couplingDepths(defs: (BodyFields & { id: string })[], theta: number) {
+    const { atlas } = modelAtlas(),
+      layer = new Container();
+    new TrainRenderer(atlas, layer).update([trainOf(defs, 1, theta)], 1);
+    const link = layer.children.find((c) => c instanceof Graphics)!,
+      bodies = layer.children.filter((c) => c instanceof SwingSprite).map((c) => c.zIndex);
+    return { link: link.zIndex, far: Math.min(...bodies), near: Math.max(...bodies) };
+  }
+  /** Down and up the screen, across it both ways (x + y stands still), and between. */
+  const HEADINGS = [0, 0.3, Math.PI / 2, 2.2, Math.PI, 4.0, -Math.PI / 4, (3 * Math.PI) / 4];
+  const ACROSS = [-Math.PI / 4, (3 * Math.PI) / 4];
+
+  it('draws the drawbar of an engine and its tender under both of them', () => {
+    for (const theta of HEADINGS) {
+      const d = couplingDepths([STEAM], theta);
+      expect(d.link, `heading ${theta}`).toBeLessThan(d.far);
+    }
+  });
+
+  it('draws the coupling across a gap between cars over the farther one only, never both', () => {
+    for (const theta of HEADINGS) {
+      const d = couplingDepths([DIESEL, { ...DIESEL, id: 'two' }], theta);
+      // side by side across the screen neither body is farther: under both
+      if (ACROSS.includes(theta)) expect(d.link, `heading ${theta}`).toBeLessThan(d.far);
+      else {
+        expect(d.link, `heading ${theta}`).toBeGreaterThan(d.far);
+        expect(d.link, `heading ${theta}`).toBeLessThan(d.near);
+      }
+    }
+  });
+
   it('a coupling takes its depth from a portal last, as a body and a truck do', () => {
     const { atlas } = modelAtlas(),
       layer = new Container();

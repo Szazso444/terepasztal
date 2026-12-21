@@ -15,6 +15,7 @@ import { forAll } from '../testing/property';
 import { emptyMap } from '../world/mapgen';
 import { Terrain, type Biome, type GameMap } from '../world/tiles';
 import { groundRows, harvestRows, placingTip, yieldLabel } from './placingTooltip';
+import { placementReason } from './resTokens';
 import {
   blockText,
   partsOf,
@@ -176,6 +177,19 @@ describe('the placing tooltip', () => {
       expect(doc[1]).toEqual({ kind: 'text', parts: [reason], tone: 'bad' });
       expect(rowsOf(doc)).toEqual([]);
     }
+  });
+
+  it('draws the goods a store is short of as icons, not as words', () => {
+    const doc = placingTip({
+      name: 'Farm Halt',
+      refusal: placementReason({ reason: STR.build.noStock('30 wood'), missing: { wood: 30 } })!,
+      breakdown: null,
+      cargo: ['wheat'],
+      weeklyAtLevel1: WEEKLY,
+    });
+    const { parts } = doc[1] as unknown as { parts: unknown[] };
+    expect(parts.some((p) => (p as { icon?: string }).icon === 'wood')).toBe(true);
+    expect(parts.filter((p) => typeof p === 'string').join('')).not.toContain('wood');
   });
 });
 

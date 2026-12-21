@@ -59,6 +59,8 @@ import { climbAxes, railProfile } from './world/railProfile';
 import { levelAt } from './world/elevation';
 import { groundAllowsOn } from './world/slope';
 import { RegionState, START_RING } from './world/regions';
+import { dressingSites } from './render/dressingSites';
+import { tileUnderSea } from './render/edgeCoast';
 import { WorldRenderer, type TexturedBridge } from './render/worldRenderer';
 import { wholePixel } from './render/pixelGrid';
 import {
@@ -1434,6 +1436,7 @@ export class Game implements UiHost {
     this.builder.groundCheck = (x, y, need) => groundAllowsOn(this.map, x, y, need);
     this.builder.busy = (x, y) => this.fleet.occupied(x, y, -1);
     this.builder.onStationChanged = (s, removed) => this.onStationChanged(s, removed);
+    this.builder.underSea = (x, y) => tileUnderSea(x, y, this.map.w, this.map.h);
     this.builder.onDecorChanged = (d, removed) => this.onDecorChanged(d, removed);
     this.builder.onStationOrphaned = (s, orphaned) => this.onStationOrphaned(s, orphaned);
     this.builder.onUpgraded = (e) => this.onUpgraded(e);
@@ -1651,6 +1654,12 @@ export class Game implements UiHost {
         this.builder.stationAt(x, y) ||
         this.builder.buildingAt(x, y) ||
         this.builder.decorAt(x, y)
+      );
+    // the terrain dressing is drawn round the places the player has built (picture only)
+    this.world.dressingSites = () =>
+      dressingSites(
+        { stations: this.builder.stations, decor: this.builder.decor.values() },
+        this.map,
       );
     this.world.roadAt = (x, y) => this.builder.roads.has(x, y);
     // an undo gave the tile its props back; what stands on it keeps them out of sight
@@ -1957,6 +1966,7 @@ export class Game implements UiHost {
       this.world.buildingLife.enabled = this.settings.buildingLife;
       this.world.ambient.enabled = this.settings.buildingLife;
       this.world.movingWater = this.settings.movingWater;
+      this.world.chunkPreview = !!this.settings.chunkPreview;
     }
     if (this.ui) this.hud.setToggles(this.settings.weather, this.settings.dayNight);
     if (this.fleet) this.fleet.signals.level = this.settings.signalling ?? 'auto';
@@ -2468,7 +2478,7 @@ export class Game implements UiHost {
       if (t === Terrain.Hill && !inside) this.world.setFlattened(b.x, b.y, true);
       if (!inside) this.world.removeProps(b.x, b.y);
       const pic = buildingPicture(this.atlas, b);
-      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
+      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx, pic.foot);
     }
     if (buildingDef(b.id).power || buildingDef(b.id).substation) this.rebuildPower();
   }
@@ -2591,7 +2601,7 @@ export class Game implements UiHost {
       if (s.def.depot) this.world.setShedRails(s.footprint(), shedRails(s, this.track));
       // every kind of station is drawn from its `stationPicture`, as its build ghost is
       const pic = stationPicture(this.atlas, s);
-      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
+      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx, pic.foot);
       if (pic.line && pic.over) {
         this.world.setStructureLine(id, pic.line, pic.x, pic.y);
         this.world.setStructureOver(id, pic.over.x, pic.over.y, pic.over.frame);
@@ -4182,6 +4192,7 @@ export class Game implements UiHost {
       x,
       y,
       charted: this.regions.isTileUnlocked(x, y),
+      underSea: tileUnderSea(x, y, this.map.w, this.map.h),
       track: this.trackName(x, y),
       wear: this.wearAt(x, y),
       decor: dec

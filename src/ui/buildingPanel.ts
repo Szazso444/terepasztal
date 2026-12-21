@@ -15,8 +15,7 @@ import {
 import { rules } from '../sim/rules';
 import type { ResourceStore } from '../sim/stores';
 import { setRich } from './resIcon';
-import { chipToken, costRich } from './resTokens';
-import { cargoName } from '../sim/cargo';
+import { chipToken, costRich, namesRich } from './resTokens';
 import { siteWaitsLine, upgradeView } from './upgradeView';
 import { upgradeRow } from './upgradeRow';
 import { bridgeCarried, bridgeLimit } from './ruleText';
@@ -86,7 +85,9 @@ export class BuildingPanel {
         return { text: STR.building.full, cls: 'amber' };
       case 'starved':
         return {
-          text: STR.building.starved(s.missing ? cargoName(s.missing) : STR.building.unknownInput),
+          text: STR.building.starved(
+            s.missing ? namesRich([s.missing]) : STR.building.unknownInput,
+          ),
           cls: 'red',
         };
       case 'running':
@@ -117,11 +118,13 @@ export class BuildingPanel {
     this.title.textContent = STR.building.title(span || def.name, buildingLevel(b));
     const body = this.body;
     body.innerHTML = '';
-    // a value may carry amounts with their icons (resTokens.ts)
+    // a label or a value may carry resources as their icons (resTokens.ts)
     const row = (k: string, v: string, cls = '') => {
+      const key = el('span', { class: 'k' });
+      setRich(key, k);
       const val = el('span', { class: `v ${cls}` });
       setRich(val, v);
-      return el('div', { class: 'kv' }, el('span', { class: 'k', text: k }), val);
+      return el('div', { class: 'kv' }, key, val);
     };
     // what it runs from: its town's store, else the nearest in reach
     const store = this.builder.stores.worksStore(b);
@@ -148,7 +151,7 @@ export class BuildingPanel {
       body.append(row(STR.building.made, made || '-'));
       for (const k of Object.keys(def.recipe.out))
         body.append(
-          row(STR.building.inStock(cargoName(k)), String(Math.floor(store?.get(k) ?? 0))),
+          row(STR.building.inStock(namesRich([k])), String(Math.floor(store?.get(k) ?? 0))),
         );
     } else {
       body.append(el('p', { class: 'dim', text: STR.building.bridgeHint }));

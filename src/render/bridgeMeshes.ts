@@ -86,10 +86,11 @@ const SIGHT = 1.5,
 export const GROUND_BOX = [-0.6, 0.6 + SIGHT] as const;
 /**
  * Tile offsets from a bridge tile, along both axes, of the tiles whose terrain and paving make the
- * water painted in its GROUND_BOX: the painter's blend at a point reads tiles to 0.4 tile from it,
- * and the next tile on (terrainMaterials.ts).
+ * water painted in its GROUND_BOX: the painter's blend at a point reads the tiles its moved point
+ * (REACH, 1.5 tiles at most with the borders' wander) lands on or beside, and a tile has weight
+ * to a little over half a tile from its centre (SEAM). A test holds this to those constants.
  */
-export const WATER_TILES = [-1, 3] as const;
+export const WATER_TILES = [-2, 4] as const;
 /** World px of wall a raised span's arch leaves under the deck. */
 const ARCH_HEAD = 5;
 /** About half a world pixel on screen, in tile units along an axis. */
@@ -218,9 +219,18 @@ class Painter {
 type Upright = { x: number; y: number; s: number; top: number; bottom: number; near?: boolean };
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 /** The upright at `x, y` between `top` and `foot`, cut to the ground in front (Painter.horizon). */
-function upright(p: Painter, x: number, y: number, s: number, top: number, foot: number): Upright {
-  // A foot no ground nearby reaches up to is never cut.
-  if (foot >= (p.t.top ?? Infinity)) return { x, y, s, top, bottom: foot };
+function upright(
+  p: Painter,
+  x: number,
+  y: number,
+  s: number,
+  top: number,
+  foot: number,
+  always = false,
+): Upright {
+  // A foot no ground nearby reaches up to is never cut (but a brace's foot, which stands on
+  // nothing that was cut for it, is always asked: it must split as it would with no bound).
+  if (!always && foot >= (p.t.top ?? Infinity)) return { x, y, s, top, bottom: foot };
   const h = p.horizon(x, y);
   return { x, y, s, top, bottom: Math.max(foot, h), near: h > foot - NEAR_PX };
 }
@@ -436,7 +446,9 @@ export function bridgeTileMeshes(tile: BridgeTile, plan: BridgePlan, surfaces: B
     s.draw();
     p.flush();
   }
-  if (t.water && feet.length) under.addChild(waterFade(feet, t.waterline ?? WATERLINE));
+  // a foot over painted water fades into it whether or not the tile itself is water: a tile at a
+  // bridge's end is land, and the river painted over its edge still stands round the post there
+  if (feet.length) under.addChild(waterFade(feet, t.waterline ?? WATERLINE));
   // The deck slab, then the far parapets on it.
   p.part = 'deck';
   prism(p, plan.deck, deck, underside, side, top, !stone);
@@ -578,23 +590,33 @@ function trestle(p: Painter, w: number, underside: Z, feet: Foot[]) {
       for (const [za, zb] of [
         [low + d, high - 1],
         [high - 1, low + d],
-      ])
-        p.quad(
+      ]) {
+        // A brace is a wall too: the bank in front of the post line may rise between the posts,
+        // so its lower edge is cut to the ground in front all along it, not only at the posts.
+        const len = Math.hypot(c.x - a.x, c.y - a.y),
+          centre = (k: number) => lerp(za, zb, k);
+        wall(
+          p,
           'woodGrain',
           light,
-          [
-            screen(a.x, a.y, za + d),
-            screen(c.x, c.y, zb + d),
-            screen(c.x, c.y, zb - d),
-            screen(a.x, a.y, za - d),
-          ],
-          [
-            [0, 0],
-            [0, (1.4 * tall) / STOREY],
-            [0.4, (1.4 * tall) / STOREY],
-            [0.4, 0],
-          ],
+          len,
+          GRADE,
+          (k) =>
+            upright(
+              p,
+              lerp(a.x, c.x, k),
+              lerp(a.y, c.y, k),
+              k * len * EDGE,
+              centre(k) + d,
+              centre(k) - d,
+              true,
+            ),
+          (sd, z) => {
+            const k = sd / (len * EDGE);
+            return [(0.4 * (centre(k) + d - z)) / (2 * d), (1.4 * tall * k) / STOREY];
+          },
         );
+      }
       if (s < storeys - 1)
         prism(
           p,

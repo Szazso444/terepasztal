@@ -20,6 +20,7 @@ import {
   type LandmarkView,
   type PathView,
 } from './landmarkView';
+import { withIcons } from './resIcon';
 
 /** What the panel reads, and what its buttons ask for: the registry is read, never driven. */
 export interface LandmarkPanelHost {
@@ -111,7 +112,12 @@ export class LandmarkPanel {
     for (const p of v.paths) out.push(this.pathWell(v, p));
     if (v.progress.length) {
       const head = STR.landmarks.progressHead;
-      const rows: HTMLElement[] = v.progress.map((p) => meter(p.text, '', p.share));
+      // each line names its good by the icon (resTokens.ts)
+      const rows: HTMLElement[] = v.progress.map((p) => {
+        const m = meter('', '', p.share);
+        m.firstElementChild!.replaceChildren(...withIcons(p.text));
+        return m;
+      });
       if (v.condition) rows.push(...this.conditionNotes(v));
       if (v.effect) rows.push(note(v.effect));
       if (v.actions.includes('cancel'))

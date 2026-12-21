@@ -6,9 +6,9 @@
  */
 import { itemDef, itemKind, type LocoDef, type WagonDef } from '../gacha/items';
 import { BOGIE_AXLES, vehicleSpec } from '../sim/body';
-import { cargoName } from '../sim/cargo';
 import { runsOn } from '../sim/compat';
 import { STR } from '../strings';
+import { namesRich } from './resTokens';
 
 /** What a line of the sheet is about; its label is `STR.vehicle.fact[key]`. */
 export type FactKey =
@@ -61,7 +61,7 @@ export function vehicleFacts(id: string): VehicleFact[] {
         ? V.mends(w.mendSpeed ?? 1)
         : V.wagon(R.carries[w.carries] ?? w.carries, w.capacity),
     );
-    const accepts = (w.accepts ?? []).map((c) => cargoName(c)).join(', ');
+    const accepts = namesRich(w.accepts ?? []);
     if (accepts) add('takes', accepts);
   }
   if (d.mendSkill) add('skill', V.skill[d.mendSkill]);

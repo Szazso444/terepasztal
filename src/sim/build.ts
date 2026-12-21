@@ -690,8 +690,15 @@ export class Builder {
     this.onBuildingChanged?.(b, removed);
     if (buildingDef(b.id).power) this.stores.refresh();
   }
+  /** Whether the sea of the map's coast covers part of the tile (the game sets it): see `tileUnderSea`. */
+  underSea: ((x: number, y: number) => boolean) | null = null;
   private unlocked(x: number, y: number) {
+    if (this.underSea?.(x, y)) return false;
     return this.free || this.regions.isTileUnlocked(x, y);
+  }
+  /** Why `unlocked` is false at (x, y): its chunk is not bought, or the sea covers part of it. */
+  private lockedReason(x: number, y: number) {
+    return !this.free && !this.regions.isTileUnlocked(x, y) ? STR.build.locked : STR.build.underSea;
   }
   /**
    * Why the Drill's work on (x, y) keeps off what stands on the surface, or null on open ground: a
@@ -1039,7 +1046,7 @@ export class Builder {
     clear = false,
   ): string | null {
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
-    if (!this.unlocked(x, y)) return STR.build.locked;
+    if (!this.unlocked(x, y)) return this.lockedReason(x, y);
     // a landmark's tiles hold no track, not even a clear member of a curve
     if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     const t = terrainAt(this.map, x, y);
@@ -1733,7 +1740,7 @@ export class Builder {
       return { ok: false, cost: {}, reason: STR.build.narrowLocked };
     for (const { x: tx, y: ty } of stationFootprint(defId, x, y, rot)) {
       if (!inBounds(this.map, tx, ty)) return { ok: false, cost: {}, reason: STR.build.offMap };
-      if (!this.unlocked(tx, ty)) return { ok: false, cost: {}, reason: STR.build.locked };
+      if (!this.unlocked(tx, ty)) return { ok: false, cost: {}, reason: this.lockedReason(tx, ty) };
       if (this.landmarks?.occupies(tx, ty))
         return { ok: false, cost: {}, reason: STR.build.landmark };
       const drilled = this.railsOnly(tx, ty);
@@ -1938,7 +1945,7 @@ export class Builder {
   canPlaceDecor(x: number, y: number, defId: string): string | null {
     const def = decorDef(defId);
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
-    if (!this.unlocked(x, y)) return STR.build.locked;
+    if (!this.unlocked(x, y)) return this.lockedReason(x, y);
     if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     if (this.decorAt(x, y) || this.buildingAt(x, y)) return STR.build.occupied;
     if (onRails(defId)) {
@@ -2064,7 +2071,8 @@ export class Builder {
     const tiles = buildingFootprint(defId, x, y, wrapRotation(rot));
     for (const t of tiles) {
       if (!inBounds(this.map, t.x, t.y)) return { ok: false, cost: {}, reason: STR.build.offMap };
-      if (!this.unlocked(t.x, t.y)) return { ok: false, cost: {}, reason: STR.build.locked };
+      if (!this.unlocked(t.x, t.y))
+        return { ok: false, cost: {}, reason: this.lockedReason(t.x, t.y) };
       if (this.landmarks?.occupies(t.x, t.y))
         return { ok: false, cost: {}, reason: STR.build.landmark };
     }
@@ -2189,7 +2197,7 @@ export class Builder {
   /** Why the refused tile (x, y) of a raise or lower may not move. */
   private groundRefusal({ x, y }: { x: number; y: number }, delta: 1 | -1): string {
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
-    if (!this.unlocked(x, y)) return STR.build.locked;
+    if (!this.unlocked(x, y)) return this.lockedReason(x, y);
     if (terrainAt(this.map, x, y) === Terrain.Water) return STR.build.groundMovesWater;
     if (this.groundTaken(x, y)) return STR.build.occupied;
     if (delta < 0 && touchesWater(this.map, x, y)) return STR.build.groundBesideWater;
@@ -2309,7 +2317,7 @@ export class Builder {
     if (!plan.ok) {
       const [t] = plan.refused;
       const uncharted = inBounds(this.map, t.x, t.y) && !this.unlocked(t.x, t.y);
-      return uncharted ? { ...plan, reason: STR.build.locked } : plan;
+      return uncharted ? { ...plan, reason: this.lockedReason(t.x, t.y) } : plan;
     }
     const cost = this.priced(plan.cost, 1),
       stone = this.free ? 0 : plan.stone;
@@ -2351,7 +2359,7 @@ export class Builder {
     if (!plan.ok) {
       const [t] = plan.refused;
       const uncharted = inBounds(this.map, t.x, t.y) && !this.unlocked(t.x, t.y);
-      return uncharted ? { ...plan, reason: STR.build.locked } : plan;
+      return uncharted ? { ...plan, reason: this.lockedReason(t.x, t.y) } : plan;
     }
     const cost = this.priced(plan.cost, 1),
       stone = this.free ? 0 : plan.stone;
@@ -2470,7 +2478,7 @@ export class Builder {
   // ------------------------------------------------------------------ electrification
   checkSupply(x: number, y: number, kind: SupplyKind): PlacementCheck {
     if (!inBounds(this.map, x, y)) return { ok: false, cost: {}, reason: STR.build.offMap };
-    if (!this.unlocked(x, y)) return { ok: false, cost: {}, reason: STR.build.locked };
+    if (!this.unlocked(x, y)) return { ok: false, cost: {}, reason: this.lockedReason(x, y) };
     if (!this.free && SUPPLY_DEFS[kind].tier > this.economy.tier)
       return { ok: false, cost: {}, reason: STR.build.tierLocked(SUPPLY_DEFS[kind].tier) };
     if (!this.track.has(x, y)) return { ok: false, cost: {}, reason: STR.build.needTrackHere };
@@ -2572,7 +2580,7 @@ export class Builder {
   /** `checkRoad`'s rules without the price, against `roads`: this builder's, or a copy. */
   private roadRules(x: number, y: number, roads = this.roads): string | null {
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
-    if (!this.unlocked(x, y)) return STR.build.locked;
+    if (!this.unlocked(x, y)) return this.lockedReason(x, y);
     if (this.landmarks?.occupies(x, y)) return STR.build.landmark;
     if (roads.has(x, y)) return STR.build.roadHere;
     const drilled = this.railsOnly(x, y);

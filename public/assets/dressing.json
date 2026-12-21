@@ -1,0 +1,541 @@
+{
+  "resolution": 4,
+  "frames": {
+    "dressing/barrels": {
+      "x": 1036,
+      "y": 353,
+      "w": 47,
+      "h": 44,
+      "ax": 23,
+      "ay": 40
+    },
+    "dressing/crate": {
+      "x": 1390,
+      "y": 353,
+      "w": 35,
+      "h": 32,
+      "ax": 17,
+      "ay": 28
+    },
+    "dressing/crate_stack": {
+      "x": 539,
+      "y": 353,
+      "w": 57,
+      "h": 52,
+      "ax": 28,
+      "ay": 48
+    },
+    "dressing/crop_cabbage": {
+      "x": 773,
+      "y": 1,
+      "w": 256,
+      "h": 143,
+      "ax": 128.2,
+      "ay": 79
+    },
+    "dressing/crop_plough": {
+      "x": 1030,
+      "y": 1,
+      "w": 256,
+      "h": 140,
+      "ax": 128.2,
+      "ay": 76.3
+    },
+    "dressing/crop_seedlings": {
+      "x": 516,
+      "y": 1,
+      "w": 256,
+      "h": 144,
+      "ax": 127.80000000000001,
+      "ay": 80.1
+    },
+    "dressing/crop_stubble": {
+      "x": 259,
+      "y": 1,
+      "w": 256,
+      "h": 149,
+      "ax": 128.2,
+      "ay": 85.3
+    },
+    "dressing/crop_wheat": {
+      "x": 1,
+      "y": 1,
+      "w": 257,
+      "h": 165,
+      "ax": 128.7,
+      "ay": 100.4
+    },
+    "dressing/fence_A": {
+      "x": 1,
+      "y": 272,
+      "w": 78,
+      "h": 80,
+      "ax": 38.2,
+      "ay": 63.8
+    },
+    "dressing/fence_B": {
+      "x": 80,
+      "y": 272,
+      "w": 78,
+      "h": 80,
+      "ax": 38.2,
+      "ay": 64.2
+    },
+    "dressing/fence_gate": {
+      "x": 964,
+      "y": 272,
+      "w": 63,
+      "h": 73,
+      "ax": 31.4,
+      "ay": 60.3
+    },
+    "dressing/fence_gate_B": {
+      "x": 1206,
+      "y": 272,
+      "w": 63,
+      "h": 72,
+      "ax": 31.700000000000003,
+      "ay": 60.3
+    },
+    "dressing/fence_post": {
+      "x": 968,
+      "y": 353,
+      "w": 14,
+      "h": 48,
+      "ax": 6.5,
+      "ay": 44
+    },
+    "dressing/hay_bales": {
+      "x": 1084,
+      "y": 353,
+      "w": 51,
+      "h": 44,
+      "ax": 25,
+      "ay": 40
+    },
+    "dressing/hay_rick": {
+      "x": 165,
+      "y": 353,
+      "w": 67,
+      "h": 56,
+      "ax": 33,
+      "ay": 52
+    },
+    "dressing/haystack_round": {
+      "x": 159,
+      "y": 272,
+      "w": 75,
+      "h": 80,
+      "ax": 37,
+      "ay": 76
+    },
+    "dressing/hedge_A": {
+      "x": 594,
+      "y": 272,
+      "w": 91,
+      "h": 76,
+      "ax": 45.4,
+      "ay": 50.6
+    },
+    "dressing/hedge_B": {
+      "x": 686,
+      "y": 272,
+      "w": 92,
+      "h": 76,
+      "ax": 45.9,
+      "ay": 50.6
+    },
+    "dressing/hedge_block": {
+      "x": 233,
+      "y": 353,
+      "w": 51,
+      "h": 56,
+      "ax": 24.9,
+      "ay": 36.6
+    },
+    "dressing/hedge_end_xm": {
+      "x": 779,
+      "y": 272,
+      "w": 91,
+      "h": 74,
+      "ax": 45.4,
+      "ay": 48.3
+    },
+    "dressing/hedge_end_xp": {
+      "x": 409,
+      "y": 272,
+      "w": 91,
+      "h": 77,
+      "ax": 45.4,
+      "ay": 51.1
+    },
+    "dressing/hedge_end_ym": {
+      "x": 871,
+      "y": 272,
+      "w": 92,
+      "h": 74,
+      "ax": 46.4,
+      "ay": 48.3
+    },
+    "dressing/hedge_end_yp": {
+      "x": 501,
+      "y": 272,
+      "w": 92,
+      "h": 77,
+      "ax": 45.9,
+      "ay": 51.1
+    },
+    "dressing/path_A": {
+      "x": 289,
+      "y": 167,
+      "w": 179,
+      "h": 90,
+      "ax": 90,
+      "ay": 45
+    },
+    "dressing/path_B": {
+      "x": 469,
+      "y": 167,
+      "w": 180,
+      "h": 90,
+      "ax": 90,
+      "ay": 45
+    },
+    "dressing/path_T": {
+      "x": 1016,
+      "y": 167,
+      "w": 176,
+      "h": 90,
+      "ax": 88.2,
+      "ay": 45
+    },
+    "dressing/path_T_e": {
+      "x": 1193,
+      "y": 167,
+      "w": 180,
+      "h": 90,
+      "ax": 90,
+      "ay": 45
+    },
+    "dressing/path_T_n": {
+      "x": 1374,
+      "y": 167,
+      "w": 180,
+      "h": 90,
+      "ax": 90,
+      "ay": 45
+    },
+    "dressing/path_T_s": {
+      "x": 1555,
+      "y": 167,
+      "w": 179,
+      "h": 90,
+      "ax": 90,
+      "ay": 45
+    },
+    "dressing/path_T_w": {
+      "x": 1735,
+      "y": 167,
+      "w": 180,
+      "h": 90,
+      "ax": 90,
+      "ay": 45
+    },
+    "dressing/path_bend_high": {
+      "x": 285,
+      "y": 353,
+      "w": 180,
+      "h": 56,
+      "ax": 90,
+      "ay": 45
+    },
+    "dressing/path_bend_left": {
+      "x": 650,
+      "y": 167,
+      "w": 91,
+      "h": 90,
+      "ax": 90,
+      "ay": 45
+    },
+    "dressing/path_bend_low": {
+      "x": 597,
+      "y": 353,
+      "w": 179,
+      "h": 52,
+      "ax": 90,
+      "ay": 7
+    },
+    "dressing/path_bend_right": {
+      "x": 742,
+      "y": 167,
+      "w": 92,
+      "h": 90,
+      "ax": 2,
+      "ay": 45
+    },
+    "dressing/path_cross": {
+      "x": 835,
+      "y": 167,
+      "w": 180,
+      "h": 90,
+      "ax": 90,
+      "ay": 45
+    },
+    "dressing/path_end": {
+      "x": 1331,
+      "y": 272,
+      "w": 125,
+      "h": 68,
+      "ax": 86.4,
+      "ay": 45
+    },
+    "dressing/path_end_e": {
+      "x": 1904,
+      "y": 272,
+      "w": 126,
+      "h": 65,
+      "ax": 37,
+      "ay": 20
+    },
+    "dressing/path_end_n": {
+      "x": 1586,
+      "y": 272,
+      "w": 128,
+      "h": 67,
+      "ax": 38,
+      "ay": 45
+    },
+    "dressing/path_end_s": {
+      "x": 1,
+      "y": 353,
+      "w": 126,
+      "h": 65,
+      "ax": 90,
+      "ay": 20
+    },
+    "dressing/path_end_w": {
+      "x": 1457,
+      "y": 272,
+      "w": 128,
+      "h": 68,
+      "ax": 90,
+      "ay": 45
+    },
+    "dressing/path_patch": {
+      "x": 1715,
+      "y": 272,
+      "w": 127,
+      "h": 67,
+      "ax": 64,
+      "ay": 35
+    },
+    "dressing/rocks_large": {
+      "x": 1136,
+      "y": 353,
+      "w": 57,
+      "h": 40,
+      "ax": 28,
+      "ay": 36
+    },
+    "dressing/rocks_small": {
+      "x": 1468,
+      "y": 353,
+      "w": 29,
+      "h": 24,
+      "ax": 14,
+      "ay": 20
+    },
+    "dressing/sacks": {
+      "x": 1194,
+      "y": 353,
+      "w": 50,
+      "h": 40,
+      "ax": 24.5,
+      "ay": 36
+    },
+    "dressing/shadow_soft": {
+      "x": 1297,
+      "y": 353,
+      "w": 92,
+      "h": 34,
+      "ax": 46,
+      "ay": 17
+    },
+    "dressing/trough": {
+      "x": 1426,
+      "y": 353,
+      "w": 41,
+      "h": 32,
+      "ax": 20,
+      "ay": 28
+    },
+    "dressing/wall_A": {
+      "x": 235,
+      "y": 272,
+      "w": 86,
+      "h": 79,
+      "ax": 42.8,
+      "ay": 53.1
+    },
+    "dressing/wall_B": {
+      "x": 322,
+      "y": 272,
+      "w": 86,
+      "h": 79,
+      "ax": 42.5,
+      "ay": 53.1
+    },
+    "dressing/wall_end": {
+      "x": 1843,
+      "y": 272,
+      "w": 60,
+      "h": 66,
+      "ax": 29.7,
+      "ay": 44.2
+    },
+    "dressing/wall_pillar": {
+      "x": 128,
+      "y": 353,
+      "w": 36,
+      "h": 61,
+      "ax": 17.5,
+      "ay": 57
+    },
+    "dressing/wheat_sheaves": {
+      "x": 983,
+      "y": 353,
+      "w": 52,
+      "h": 48,
+      "ax": 25.5,
+      "ay": 44
+    },
+    "dressing/woodpile": {
+      "x": 1245,
+      "y": 353,
+      "w": 51,
+      "h": 40,
+      "ax": 25,
+      "ay": 36
+    },
+    "dressing/yard_barrow_A": {
+      "x": 777,
+      "y": 353,
+      "w": 64,
+      "h": 50,
+      "ax": 31.5,
+      "ay": 46
+    },
+    "dressing/yard_barrow_B": {
+      "x": 842,
+      "y": 353,
+      "w": 64,
+      "h": 50,
+      "ax": 31.5,
+      "ay": 46
+    },
+    "dressing/yard_compost": {
+      "x": 466,
+      "y": 353,
+      "w": 72,
+      "h": 56,
+      "ax": 35.5,
+      "ay": 52
+    },
+    "dressing/yard_flowers_blue": {
+      "x": 1561,
+      "y": 1,
+      "w": 215,
+      "h": 116,
+      "ax": 107,
+      "ay": 62.2
+    },
+    "dressing/yard_flowers_red": {
+      "x": 1777,
+      "y": 1,
+      "w": 215,
+      "h": 116,
+      "ax": 107,
+      "ay": 62.2
+    },
+    "dressing/yard_handcart_A": {
+      "x": 1028,
+      "y": 272,
+      "w": 88,
+      "h": 73,
+      "ax": 43.5,
+      "ay": 69
+    },
+    "dressing/yard_handcart_B": {
+      "x": 1117,
+      "y": 272,
+      "w": 88,
+      "h": 73,
+      "ax": 43.5,
+      "ay": 69
+    },
+    "dressing/yard_rain_barrel": {
+      "x": 1270,
+      "y": 272,
+      "w": 60,
+      "h": 72,
+      "ax": 29.5,
+      "ay": 68
+    },
+    "dressing/yard_scarecrow": {
+      "x": 1916,
+      "y": 167,
+      "w": 69,
+      "h": 87,
+      "ax": 34,
+      "ay": 83
+    },
+    "dressing/yard_skeps": {
+      "x": 907,
+      "y": 353,
+      "w": 60,
+      "h": 49,
+      "ax": 29.5,
+      "ay": 45
+    },
+    "dressing/yard_tree_apple": {
+      "x": 1,
+      "y": 167,
+      "w": 105,
+      "h": 104,
+      "ax": 52,
+      "ay": 100
+    },
+    "dressing/yard_tree_blossom": {
+      "x": 107,
+      "y": 167,
+      "w": 104,
+      "h": 104,
+      "ax": 51.5,
+      "ay": 100
+    },
+    "dressing/yard_washing_A": {
+      "x": 1287,
+      "y": 1,
+      "w": 136,
+      "h": 119,
+      "ax": 67.5,
+      "ay": 115
+    },
+    "dressing/yard_washing_B": {
+      "x": 1424,
+      "y": 1,
+      "w": 136,
+      "h": 119,
+      "ax": 67.5,
+      "ay": 115
+    },
+    "dressing/yard_well": {
+      "x": 212,
+      "y": 167,
+      "w": 76,
+      "h": 96,
+      "ax": 37.5,
+      "ay": 92
+    }
+  }
+}

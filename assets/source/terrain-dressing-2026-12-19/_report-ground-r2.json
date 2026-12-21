@@ -1,0 +1,530 @@
+[
+ {
+  "name": "path_A_r2",
+  "cell": 1,
+  "bleed": false,
+  "sheetBBox": [
+   48,
+   94,
+   193,
+   100
+  ],
+  "baseSlopeEnds": 0.41025641025641024,
+  "baseSlopeMid": 0.5025569723277266,
+  "baseSlopeLeftHalf": 0.522608969977391,
+  "baseSlopeRightHalf": -0.06974604343025392,
+  "edgeLum": 113.20319391025642,
+  "solidLum": 126.6438695784046,
+  "edgePixels": 624,
+  "scale": 0.9,
+  "anchor": [
+   88.4,
+   47.0
+  ],
+  "texels": [
+   178,
+   94
+  ],
+  "worldPx": [
+   44.5,
+   23.5
+  ],
+  "bottomRow": 91,
+  "centreCol": 88.5,
+  "endsTexels": [
+   [
+    36.2,
+    42.5
+   ],
+   [
+    141.5,
+    85.7
+   ]
+  ],
+  "endSpanWorldPx": 26.3
+ },
+ {
+  "name": "path_B_r2",
+  "cell": 2,
+  "bleed": false,
+  "sheetBBox": [
+   334,
+   94,
+   194,
+   99
+  ],
+  "baseSlopeEnds": -0.42016806722689076,
+  "baseSlopeMid": -0.5086918788133816,
+  "baseSlopeLeftHalf": 0.022585009926782883,
+  "baseSlopeRightHalf": -0.49052213609175643,
+  "edgeLum": 111.23470395869191,
+  "solidLum": 128.81576241935483,
+  "edgePixels": 581,
+  "scale": 0.9,
+  "anchor": [
+   90.2,
+   47.0
+  ],
+  "texels": [
+   179,
+   93
+  ],
+  "worldPx": [
+   44.8,
+   23.2
+  ],
+  "bottomRow": 90,
+  "centreCol": 89.0,
+  "endsTexels": [
+   [
+    35.3,
+    85.7
+   ],
+   [
+    142.4,
+    40.7
+   ]
+  ],
+  "endSpanWorldPx": 26.8
+ },
+ {
+  "name": "path_bend_low_r2",
+  "cell": 3,
+  "bleed": false,
+  "sheetBBox": [
+   621,
+   129,
+   196,
+   64
+  ],
+  "baseSlopeEnds": 0.008403361344537815,
+  "baseSlopeMid": 0.005108225108224831,
+  "baseSlopeLeftHalf": 0.01677215189873469,
+  "baseSlopeRightHalf": -0.021494644595910335,
+  "edgeLum": 110.09455126300149,
+  "solidLum": 125.58285237711522,
+  "edgePixels": 673,
+  "scale": 0.9,
+  "anchor": [
+   91.1,
+   15.5
+  ],
+  "texels": [
+   180,
+   62
+  ],
+  "worldPx": [
+   45.0,
+   15.5
+  ],
+  "bottomRow": 59,
+  "centreCol": 89.5,
+  "endsTexels": [
+   [
+    36.2,
+    54.2
+   ],
+   [
+    143.3,
+    55.1
+   ]
+  ],
+  "endSpanWorldPx": 26.8
+ },
+ {
+  "name": "path_cross_r2",
+  "cell": 4,
+  "bleed": false,
+  "sheetBBox": [
+   910,
+   94,
+   195,
+   99
+  ],
+  "baseSlopeEnds": -0.008547008547008548,
+  "baseSlopeMid": 0.00841573742899226,
+  "baseSlopeLeftHalf": 0.02813642054148445,
+  "baseSlopeRightHalf": -0.04897634011558018,
+  "edgeLum": 114.42210348977136,
+  "solidLum": 129.3802624614827,
+  "edgePixels": 831,
+  "scale": 0.9,
+  "anchor": [
+   90.2,
+   47.0
+  ],
+  "texels": [
+   180,
+   93
+  ],
+  "worldPx": [
+   45.0,
+   23.2
+  ],
+  "bottomRow": 90,
+  "centreCol": 89.5,
+  "endsTexels": [
+   [
+    37.1,
+    86.6
+   ],
+   [
+    142.4,
+    85.7
+   ]
+  ],
+  "endSpanWorldPx": 26.3
+ },
+ {
+  "name": "crop_wheat_r2",
+  "cell": 5,
+  "bleed": true,
+  "sheetBBox": [
+   0,
+   333,
+   286,
+   183
+  ],
+  "baseSlopeEnds": 0.0,
+  "baseSlopeMid": 0.001801602153714884,
+  "baseSlopeLeftHalf": 0.5077701950142764,
+  "baseSlopeRightHalf": -0.5063688463174094,
+  "edgeLum": 149.4560352664577,
+  "solidLum": 139.3776951416309,
+  "edgePixels": 1276,
+  "scale": 0.9,
+  "anchor": [
+   130.7,
+   102.4
+  ],
+  "texels": [
+   261,
+   169
+  ],
+  "worldPx": [
+   65.2,
+   42.2
+  ],
+  "bottomRow": 166,
+  "centreCol": 130.0,
+  "endsTexels": [
+   [
+    53.3,
+    127.1
+   ],
+   [
+    208.1,
+    127.1
+   ]
+  ],
+  "endSpanWorldPx": 38.7
+ },
+ {
+  "name": "crop_seedlings_r2",
+  "cell": 6,
+  "bleed": false,
+  "sheetBBox": [
+   290,
+   356,
+   284,
+   160
+  ],
+  "baseSlopeEnds": -0.005780346820809248,
+  "baseSlopeMid": -0.006972487606290092,
+  "baseSlopeLeftHalf": 0.5045828065739572,
+  "baseSlopeRightHalf": -0.506928272007452,
+  "edgeLum": 86.34852801358234,
+  "solidLum": 82.40670854038575,
+  "edgePixels": 589,
+  "scale": 0.9,
+  "anchor": [
+   129.8,
+   82.1
+  ],
+  "texels": [
+   260,
+   148
+  ],
+  "worldPx": [
+   65.0,
+   37.0
+  ],
+  "bottomRow": 145,
+  "centreCol": 129.5,
+  "endsTexels": [
+   [
+    51.5,
+    106.4
+   ],
+   [
+    207.2,
+    105.5
+   ]
+  ],
+  "endSpanWorldPx": 38.9
+ },
+ {
+  "name": "crop_plough_r2",
+  "cell": 7,
+  "bleed": true,
+  "sheetBBox": [
+   577,
+   360,
+   285,
+   156
+  ],
+  "baseSlopeEnds": 0.0,
+  "baseSlopeMid": -0.00037720744942834026,
+  "baseSlopeLeftHalf": 0.5051295032502375,
+  "baseSlopeRightHalf": -0.5074218829104316,
+  "edgeLum": 68.68159064327484,
+  "solidLum": 62.615806159190065,
+  "edgePixels": 513,
+  "scale": 0.9,
+  "anchor": [
+   130.2,
+   78.3
+  ],
+  "texels": [
+   260,
+   144
+  ],
+  "worldPx": [
+   65.0,
+   36.0
+  ],
+  "bottomRow": 141,
+  "centreCol": 129.5,
+  "endsTexels": [
+   [
+    52.4,
+    102.8
+   ],
+   [
+    207.2,
+    102.8
+   ]
+  ],
+  "endSpanWorldPx": 38.7
+ },
+ {
+  "name": "crop_cabbage_r2",
+  "cell": 8,
+  "bleed": true,
+  "sheetBBox": [
+   865,
+   357,
+   285,
+   159
+  ],
+  "baseSlopeEnds": 0.0,
+  "baseSlopeMid": -0.0012426889861713547,
+  "baseSlopeLeftHalf": 0.506700957858285,
+  "baseSlopeRightHalf": -0.506461999554485,
+  "edgeLum": 71.58354339622643,
+  "solidLum": 80.37698783282636,
+  "edgePixels": 530,
+  "scale": 0.9,
+  "anchor": [
+   130.2,
+   81.0
+  ],
+  "texels": [
+   260,
+   147
+  ],
+  "worldPx": [
+   65.0,
+   36.8
+  ],
+  "bottomRow": 144,
+  "centreCol": 129.5,
+  "endsTexels": [
+   [
+    52.4,
+    105.5
+   ],
+   [
+    207.2,
+    105.5
+   ]
+  ],
+  "endSpanWorldPx": 38.7
+ },
+ {
+  "name": "path_bend_high_r2",
+  "cell": 9,
+  "bleed": false,
+  "sheetBBox": [
+   48,
+   670,
+   192,
+   62
+  ],
+  "baseSlopeEnds": -0.017094017094017096,
+  "baseSlopeMid": -0.01234746475909947,
+  "baseSlopeLeftHalf": 0.4165834165834168,
+  "baseSlopeRightHalf": -0.4154792575845207,
+  "edgeLum": 115.31567915309445,
+  "solidLum": 128.51922139550263,
+  "edgePixels": 614,
+  "scale": 0.9,
+  "anchor": [
+   88.4,
+   47.0
+  ],
+  "texels": [
+   177,
+   60
+  ],
+  "worldPx": [
+   44.2,
+   15.0
+  ],
+  "bottomRow": 57,
+  "centreCol": 88.0,
+  "endsTexels": [
+   [
+    35.3,
+    42.5
+   ],
+   [
+    140.6,
+    40.7
+   ]
+  ],
+  "endSpanWorldPx": 26.3
+ },
+ {
+  "name": "path_end_r2",
+  "cell": 10,
+  "bleed": false,
+  "sheetBBox": [
+   336,
+   670,
+   139,
+   75
+  ],
+  "baseSlopeEnds": 0.3953488372093023,
+  "baseSlopeMid": 0.4963870177587261,
+  "baseSlopeLeftHalf": 0.5204716336295283,
+  "baseSlopeRightHalf": -0.006459330143540974,
+  "edgeLum": 111.32601291512914,
+  "solidLum": 128.21883980689051,
+  "edgePixels": 542,
+  "scale": 0.9,
+  "anchor": [
+   88.4,
+   47.0
+  ],
+  "texels": [
+   129,
+   72
+  ],
+  "worldPx": [
+   32.2,
+   18.0
+  ],
+  "bottomRow": 69,
+  "centreCol": 64.0,
+  "endsTexels": [
+   [
+    25.4,
+    38.0
+   ],
+   [
+    102.8,
+    68.6
+   ]
+  ],
+  "endSpanWorldPx": 19.4
+ },
+ {
+  "name": "crop_stubble_r2",
+  "cell": 11,
+  "bleed": true,
+  "sheetBBox": [
+   577,
+   638,
+   285,
+   166
+  ],
+  "baseSlopeEnds": 0.0,
+  "baseSlopeMid": -0.001915375604318018,
+  "baseSlopeLeftHalf": 0.5085923735849819,
+  "baseSlopeRightHalf": -0.5094672039853392,
+  "edgeLum": 138.66641183431952,
+  "solidLum": 119.6911862467812,
+  "edgePixels": 845,
+  "scale": 0.9,
+  "anchor": [
+   130.2,
+   87.3
+  ],
+  "texels": [
+   260,
+   153
+  ],
+  "worldPx": [
+   65.0,
+   38.2
+  ],
+  "bottomRow": 150,
+  "centreCol": 129.5,
+  "endsTexels": [
+   [
+    52.4,
+    110.9
+   ],
+   [
+    207.2,
+    110.9
+   ]
+  ],
+  "endSpanWorldPx": 38.7
+ },
+ {
+  "name": "path_T_r2",
+  "cell": 12,
+  "bleed": false,
+  "sheetBBox": [
+   910,
+   670,
+   195,
+   100
+  ],
+  "baseSlopeEnds": 0.0,
+  "baseSlopeMid": 0.005769880585786518,
+  "baseSlopeLeftHalf": 0.03175305706951285,
+  "baseSlopeRightHalf": -0.04873607405252952,
+  "edgeLum": 109.76926514131895,
+  "solidLum": 127.46440836229122,
+  "edgePixels": 743,
+  "scale": 0.9,
+  "anchor": [
+   90.2,
+   47.0
+  ],
+  "texels": [
+   180,
+   94
+  ],
+  "worldPx": [
+   45.0,
+   23.5
+  ],
+  "bottomRow": 91,
+  "centreCol": 89.5,
+  "endsTexels": [
+   [
+    37.1,
+    86.6
+   ],
+   [
+    142.4,
+    86.6
+   ]
+  ],
+  "endSpanWorldPx": 26.3
+ }
+]

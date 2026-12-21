@@ -285,6 +285,10 @@ Separate `bogie` frames have two axles/four wheels; `bogie3` has three axles/six
 image. Geometry stays in `vehicleSpec` and rigid-body posing: one sprite per rigid segment,
 independent bogie motion, no curved slicing or artificial hinges. Keep 48 facings and the
 existing mirrored/residual-rotation treatment. Art must not change compatibility verdicts.
+**Running gear stands on the rail gap.** The contact centre of every wheel set sits on the rail line
+of its gauge (±0.9976 m regular, ±0.499 m narrow: `RAIL_OFFSET` in `src/art/trackIllustrated.ts`);
+wheels, rods and truck frames are built at that track width, the carbody is not widened to match.
+A new model measures its wheels against these two numbers before it is rendered.
 
 | Wagon family / definitions                               | Defining visual cue                                                                        |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------ |

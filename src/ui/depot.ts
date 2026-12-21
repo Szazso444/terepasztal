@@ -1,8 +1,8 @@
 import { el, fmtMoney } from './dom';
 import { STR } from '../strings';
 import { noteText } from './noteText';
-import { setRich } from './resIcon';
-import { chipToken, namesRich } from './resTokens';
+import { setRich, withIcons } from './resIcon';
+import { chipToken, namesRich, stripRich } from './resTokens';
 import type { Screen } from './modal';
 import type { Inventory } from '../gacha/inventory';
 import { Fleet, MAX_LOCOS, MAX_WAGONS } from '../sim/fleet';
@@ -1258,7 +1258,7 @@ export class DepotScreen implements Screen {
       level: g.level,
       inline: true,
       fitted: g.inCab || (kind === 'loco' && !!locoDef(g.defId).inCab),
-      sub: [el('span', { title: stats, text: stats }), ...this.fitMark(kind, g)],
+      sub: [el('span', { title: stripRich(stats) }, ...withIcons(stats)), ...this.fitMark(kind, g)],
       // a barred model still shows why; picking it is allowed so the roll-out box can explain
       reason,
       // a refuelling cart without an engine of its type aboard only adds mass

@@ -169,6 +169,7 @@ export class SettingsScreen implements Screen {
       | 'smoke'
       | 'buildingLife'
       | 'movingWater'
+      | 'chunkPreview'
       | 'showFps'
       | 'weather',
     hint?: string,
@@ -320,6 +321,11 @@ export class SettingsScreen implements Screen {
               STR.settings.buildingLifeHint,
             ),
             this.switchRow(STR.settings.movingWater, 'movingWater', STR.settings.movingWaterHint),
+            this.switchRow(
+              STR.settings.chunkPreview,
+              'chunkPreview',
+              STR.settings.chunkPreviewHint,
+            ),
             this.switchRow(STR.settings.weather, 'weather'),
             this.switchRow(STR.settings.showFps, 'showFps'),
             formRow(

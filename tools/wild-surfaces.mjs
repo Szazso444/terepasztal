@@ -29,7 +29,11 @@ const CELLS = [
   { name: 'fall-lit', source: `${WATER}/fall-sheet-lit.png`, cap: FOAM_CAP },
   { name: 'fall-shade', source: `${WATER}/fall-sheet-shade.png`, cap: FOAM_CAP },
   { name: 'snow', source: `${MOUNTAIN}/snow.png`, cap: SNOW_CAP },
-  { name: 'high-rock', source: `${MOUNTAIN}/mountain-rock-high.png`, cap: SNOW_CAP },
+  {
+    name: 'high-rock',
+    source: 'assets/source/terrain-production/rock-painted-high.png',
+    cap: SNOW_CAP,
+  },
   { name: 'alpine', source: `${MOUNTAIN}/alpine-ground.png`, cap: SNOW_CAP },
   { name: 'ice', source: `${MOUNTAIN}/glacier-ice.png`, cap: SNOW_CAP },
   { name: 'moraine', source: `${MOUNTAIN}/moraine.png`, cap: SNOW_CAP },

@@ -90,18 +90,23 @@ function renderBlock(b: Exclude<Block, { kind: 'picture' }>, atlas: AtlasRegistr
   }
 }
 
-export function renderParts(parts: Parts, atlas: AtlasRegistry): (Node | string)[] {
-  return parts.map((p) => renderInline(p, atlas));
+/**
+ * A line's parts as nodes. A resource is its icon alone; `named` keeps its name beside the icon,
+ * for a page that lists resources (the guide).
+ */
+export function renderParts(parts: Parts, atlas: AtlasRegistry, named = false): (Node | string)[] {
+  return parts.map((p) => renderInline(p, atlas, named));
 }
 
-function renderInline(p: Inline, atlas: AtlasRegistry): Node | string {
+function renderInline(p: Inline, atlas: AtlasRegistry, named: boolean): Node | string {
   if (typeof p === 'string') {
     const parts = withAgeIcons(p);
     return parts.length === 1 ? parts[0] : el('span', {}, ...parts);
   }
   if ('num' in p) return ttNum(p.num);
-  if ('res' in p) return ttRes(atlas, p.res, p.name);
-  if ('icon' in p) return ttIcon(atlas, p.icon);
+  if ('res' in p) return named ? ttRes(atlas, p.res, p.name) : ttIcon(atlas, p.res, p.name);
+  // an icon that reads as no words of its own is a picture beside them: it needs no name
+  if ('icon' in p) return p.word === '' ? ttIcon(atlas, p.icon, '') : ttIcon(atlas, p.icon);
   if ('glyph' in p) return lineIcon(p.glyph);
   if ('dim' in p) return ttQuiet(p.dim);
   return ttTerm(p.term, () => renderTip(p.tip(), atlas));

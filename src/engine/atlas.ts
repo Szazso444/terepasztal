@@ -106,6 +106,8 @@ function atlasFileUrl(base: string, group: string, ext: 'json' | 'png' | 'webp')
  */
 export class AtlasRegistry {
   private frames = new Map<string, FrameInfo>();
+  /** names whose frame came from a shipped file, not from a generator */
+  private fromFiles = new Set<string>();
   /** Counts the changes to the frames: what was worked out from `has` holds until this moves. */
   framesVersion = 0;
   private sources: ImageSource[] = [];
@@ -222,10 +224,14 @@ export class AtlasRegistry {
 
   /** A group's file with its further pages and its index of vehicle pages. */
   private async registerFile(name: string, file: AtlasImage) {
-    this.register(file);
+    const take = (page: AtlasImage) => {
+      this.register(page);
+      for (const key of Object.keys(page.frames)) this.fromFiles.add(key);
+    };
+    take(file);
     for (const page of file.shared ?? []) {
       const p = await this.tryLoadFile(page);
-      if (typeof p !== 'string') this.register(p);
+      if (typeof p !== 'string') take(p);
     }
     for (const [stem, pages] of Object.entries(file.vehicles ?? {}))
       this.vehicles.set(`${name}/${stem}`, {
@@ -239,7 +245,7 @@ export class AtlasRegistry {
       });
     for (let i = 2; i <= (file.pages ?? 1); i++) {
       const page = await this.tryLoadFile(`${name}-${i}`);
-      if (typeof page !== 'string') this.register(page);
+      if (typeof page !== 'string') take(page);
     }
   }
 
@@ -347,6 +353,11 @@ export class AtlasRegistry {
 
   has(key: string) {
     return this.frames.has(key);
+  }
+
+  /** Whether the frame is a shipped picture and not a generator's stand-in. */
+  painted(key: string) {
+    return this.fromFiles.has(key);
   }
 
   /**

@@ -6,6 +6,7 @@ import {
   locoFrame,
   wagonFrame,
   loadFrame,
+  loadKind,
   structureFrame,
 } from './frames';
 import { pieceFrame, makePiece, TrackGraph } from '../world/track';
@@ -92,6 +93,34 @@ describe('narrow stock frames', () => {
   });
 });
 
+describe('cargo overlays', () => {
+  const wagon = (id: string) => content.wagons.find((w) => w.id === id)!;
+
+  it('lay nothing on a wagon with a roof, whatever it carries', () => {
+    const roofed = content.wagons.filter((w) => ['box', 'van', 'coach'].includes(w.body));
+    expect(roofed.map((w) => w.id)).toEqual(
+      expect.arrayContaining(['boxcar', 'narrow_box', 'narrow_tool_van', 'brake_van', 'pullman']),
+    );
+    for (const w of roofed)
+      for (const cargo of [undefined, ...content.cargo.map((c) => c.id)])
+        expect(loadKind(w, cargo), `${w.id} with ${cargo}`).toBe('none');
+  });
+
+  it('still show what an open wagon carries', () => {
+    expect(loadKind(wagon('wood_hopper'), 'stone')).toBe('heap');
+    expect(loadKind(wagon('flatbed'), 'wood')).toBe('logs');
+    expect(loadKind(wagon('flatbed'), 'wheat')).toBe('bales');
+  });
+
+  it('lay nothing on a model that is closed on top, though its body class is a hopper', () => {
+    const covered = content.wagons.filter((w) => w.load?.none);
+    expect(covered.map((w) => w.id)).toContain('dump_hopper');
+    for (const w of covered)
+      for (const cargo of [undefined, ...content.cargo.map((c) => c.id)])
+        expect(loadKind(w, cargo), `${w.id} with ${cargo}`).toBe('none');
+  });
+});
+
 describe('structure frames', () => {
   const key = 'structures/farm_2';
   const turned = atlas(`${key}_r1`, `${key}_r2`, `${key}_r3`);
@@ -114,6 +143,14 @@ describe('structure frames', () => {
     expect(structureFrame(atlas('structures/depot_r1_r3'), 'structures/depot_r1', 1)).toBe(
       'structures/depot_r1',
     );
+  });
+
+  it('never turn a painted building into a code-drawn one', () => {
+    const half = { ...turned, painted: (k: string) => k === key || k === `${key}_r1` };
+    expect(structureFrame(half, key, 1)).toBe(`${key}_r1`);
+    expect(structureFrame(half, key, 2)).toBe(key);
+    // all code, as a building without any picture is: the code turns stay
+    expect(structureFrame({ ...turned, painted: () => false }, key, 2)).toBe(`${key}_r2`);
   });
 
   it('take a negative rotation mod 4', () => {
