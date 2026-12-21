@@ -976,7 +976,7 @@ export class WorldRenderer {
     s.anchor.set(f.anchorX, f.anchorY);
     const p = tileToWorld(x, y);
     s.position.set(p.x, p.y);
-    s.visible = !this.landscape.active || !this.landscape.isPainted(x, y);
+    s.visible = !this.landscape.active || !this.landscape.covers(x, y);
     if (this.map.terrain[idx(this.map, x, y)] === Terrain.Water) {
       this.waterSprites.push({ s, base: frame.slice(0, -3) });
     }
@@ -997,7 +997,7 @@ export class WorldRenderer {
     const f = this.atlas.get(frame);
     s.texture = f.texture;
     s.anchor.set(f.anchorX, f.anchorY);
-    s.visible = !this.landscape.active || !this.landscape.isPainted(x, y);
+    s.visible = !this.landscape.active || !this.landscape.covers(x, y);
     const isWater = this.map.terrain[i] === Terrain.Water;
     const wi = this.waterSprites.findIndex((w) => w.s === s);
     if (isWater && wi < 0) this.waterSprites.push({ s, base: frame.slice(0, -3) });
@@ -1390,13 +1390,15 @@ export class WorldRenderer {
     }
     return tiles;
   }
-  /** The fallback ground shows where nothing is painted yet; a peak stands only on painted ground. */
+  /**
+   * The fallback ground shows where nothing is painted yet, and where paint leaves it a hole (see
+   * `Landscape.covers`); a peak stands only on painted ground.
+   */
   private showGround(tiles: ReadonlySet<number> | null) {
     const { w } = this.map;
     for (const i of tiles ?? this.groundSprites.keys()) {
       const s = this.groundSprites[i];
-      if (s)
-        s.visible = !this.landscape.active || !this.landscape.isPainted(i % w, Math.floor(i / w));
+      if (s) s.visible = !this.landscape.active || !this.landscape.covers(i % w, Math.floor(i / w));
     }
     if (tiles) for (const i of tiles) this.refreshSummit(i % w, Math.floor(i / w));
     else this.refreshSummits();
