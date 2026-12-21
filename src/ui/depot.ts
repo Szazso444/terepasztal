@@ -504,6 +504,11 @@ export class DepotScreen implements Screen {
     );
   }
 
+  /** Ask whether to recall a train, as the Recall button does (a notice's button comes here). */
+  askRecall(t: Train) {
+    return this.recall(t);
+  }
+
   private async recall(t: Train) {
     const ok = await this.prompt.confirm(STR.depot.recallTitle, STR.depot.confirmRecall(t.name), {
       yes: STR.depot.recall,

@@ -45,6 +45,8 @@ export class AlertBar {
   private places = new Map<string, CyclePlace>();
   /** look at what a notice points to */
   onLook: ((n: Notice) => void) | null = null;
+  /** the button a notice offers (`Notice.action`) */
+  onAct: ((n: Notice) => void) | null = null;
   /** the button: open the Notifications screen */
   onSettings: (() => void) | null = null;
 
@@ -92,7 +94,13 @@ export class AlertBar {
     sfx('ui.click');
     this.places.set(group.id, { key: step.notice.key, at: step.at });
     this.onLook?.(step.notice);
-    this.toasts.push(step.line);
+    const n = step.notice;
+    this.toasts.push(
+      step.line,
+      'info',
+      [],
+      n.action ? { label: n.action.label, run: () => this.onAct?.(n) } : undefined,
+    );
   }
 
   private drop(id: string, icon: AlertIcon) {
