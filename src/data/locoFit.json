@@ -1663,6 +1663,10 @@
     },
     "spriteFacings": 192,
     "truckOffsets": {},
+    "load": {
+      "copies": 2,
+      "spacing": 0.6
+    },
     "smoke": [],
     "lamps": []
   },
@@ -1731,6 +1735,10 @@
       "body-t0": 0,
       "body-t1": 0
     },
+    "load": {
+      "copies": 2,
+      "spacing": 0.8
+    },
     "smoke": [],
     "lamps": []
   },
@@ -1783,6 +1791,11 @@
       "body-t0": 0,
       "body-t1": 0
     },
+    "load": {
+      "lift": 5,
+      "copies": 3,
+      "spacing": 0.7
+    },
     "smoke": [],
     "lamps": []
   },
@@ -1808,6 +1821,10 @@
     "truckOffsets": {
       "body-t0": 0,
       "body-t1": 0
+    },
+    "load": {
+      "copies": 3,
+      "spacing": 0.8
     },
     "smoke": [],
     "lamps": []
@@ -1861,6 +1878,9 @@
       "body-t0": 0,
       "body-t1": 0
     },
+    "load": {
+      "none": true
+    },
     "smoke": [],
     "lamps": []
   },
@@ -1887,6 +1907,11 @@
       "body-t0": 0,
       "body-t1": 0
     },
+    "load": {
+      "lift": 5,
+      "copies": 2,
+      "spacing": 0.75
+    },
     "smoke": [],
     "lamps": []
   },
@@ -1912,6 +1937,10 @@
     "truckOffsets": {
       "body-t0": 0,
       "body-t1": 0
+    },
+    "load": {
+      "copies": 2,
+      "spacing": 0.8
     },
     "smoke": [],
     "lamps": []
