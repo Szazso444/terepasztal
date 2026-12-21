@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-21 05:50 UTC (local run).
+Last updated: 2026-12-21 13:32 UTC (cloud run, in progress).
 
 ## Lock
 
-none
+cloud run, started 2026-12-21 13:32 UTC
 
 ## Links
 
