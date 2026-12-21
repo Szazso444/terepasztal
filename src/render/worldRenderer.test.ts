@@ -25,6 +25,7 @@ import { EDGE_STRIP_TILES } from '../world/edgeStrip';
 import {
   COAST_LAYERS,
   COAST_OVERLAP,
+  COAST_TILES,
   COAST_WOBBLE,
   coastReach,
   coastShore,
@@ -1209,9 +1210,11 @@ describe('the edge strip', () => {
     expect(COAST_LAYERS.reduce((left, [, alpha]) => left * (1 - alpha), 1)).toBeLessThan(0.15);
   });
 
-  it('lets the shore wander in from the outline, slowly, within bounds, and back to it at the corners', () => {
+  it('lets the shore wander in from the outline, with inlets and headlands, within bounds, and back to it at the corners', () => {
     const length = 160;
-    let widest = 0;
+    let widest = 0,
+      headlands = 0,
+      samples = 0;
     for (const seed of [0, 1, 2, 3]) {
       const shore = Array.from({ length: length * 8 + 1 }, (_, i) =>
         coastShore(i / 8, length, seed),
@@ -1221,16 +1224,23 @@ describe('the edge strip', () => {
       // the two edges that meet at a corner meet there
       expect(shore[0]).toBe(0);
       expect(shore.at(-1)).toBe(0);
-      // a swell over many tiles, no saw: an eighth of a tile moves it very little
+      // no saw: an eighth of a tile moves it by an inlet's flank at most
       for (let i = 1; i < shore.length; i++)
-        expect(Math.abs(shore[i] - shore[i - 1]), `edge ${seed} at ${i / 8}`).toBeLessThan(0.05);
+        expect(Math.abs(shore[i] - shore[i - 1]), `edge ${seed} at ${i / 8}`).toBeLessThan(0.2);
       widest = Math.max(widest, Math.max(...shore) - Math.min(...shore));
+      headlands += shore.filter((v) => v < 0.2).length;
+      samples += shore.length;
     }
-    expect(widest).toBeGreaterThan(0.3);
+    // inlets cut further in than the swell alone (0.6 tile), and headlands stay out at the outline
+    expect(widest).toBeGreaterThan(0.9);
+    expect(headlands / samples).toBeGreaterThan(0.08);
+    expect(headlands / samples).toBeLessThan(0.7);
     // the same every time it is asked
     expect(coastShore(40.5, length, 2)).toBe(coastShore(40.5, length, 2));
-    // with the layers it stays inside the two tiles the coast is painted again for (moveCoast)
-    expect(COAST_WOBBLE + Math.max(...COAST_LAYERS.map(([tiles]) => tiles))).toBeLessThanOrEqual(2);
+    // with the layers it stays inside the tiles the coast is painted again for (moveCoast)
+    expect(COAST_WOBBLE + Math.max(...COAST_LAYERS.map(([tiles]) => tiles))).toBeLessThanOrEqual(
+      COAST_TILES,
+    );
   });
 
   it('paints the sea solid past the outline, over the last pixels of the ground', () => {

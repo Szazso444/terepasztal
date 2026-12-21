@@ -19,11 +19,22 @@ export const COAST_LAYERS: readonly (readonly [number, number])[] = [
 /** Tiles between two points of the coast's outline: about four world pixels. */
 const COAST_STEP = 0.125;
 /**
- * How far the shore itself (where the sea's solid colour ends and the layers begin) may lie in from
- * the map's outline, in tiles. With the layers' reach it stays within the two tiles the renderer
- * paints the coast again for (`moveCoast`, worldRenderer.ts).
+ * How far the shore itself (where the sea's solid colour ends and the layers begin) lies in from the
+ * map's outline at most, in tiles: the slow swell's 0.6 and an inlet's 0.8 over it, and the ripple.
  */
-export const COAST_WOBBLE = 0.6;
+export const COAST_WOBBLE = 1.5;
+/** Of that, what the slow swell alone reaches: a gentle bay. */
+const SWELL = 0.6;
+/** What an inlet adds to the swell where one cuts in, tiles. */
+const INLET = 0.8;
+/** The ripple on the shore: the ragged line of small headlands, tiles either way. */
+const RIPPLE = 0.14;
+/**
+ * Tiles in from the outline the coast reaches at most, the shore and the deepest layer past it:
+ * the ground this near the edge moving means the coast is painted again (`moveCoast`,
+ * worldRenderer.ts).
+ */
+export const COAST_TILES = Math.ceil(COAST_WOBBLE + COAST_LAYERS[0][0]);
 /**
  * Tiles the solid sea colour reaches out past the outline. The painted ground's last pixels lie up
  * to a pixel or two beyond it, past where any layer begins, and showed there as a pale dotted
@@ -52,15 +63,19 @@ const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 /**
  * How far in from the outline the shore lies `t` tiles along an edge of `length` tiles, 0 to
- * COAST_WOBBLE: a slow swell over some ten tiles, so the line of the coast is no ruler line from one
- * corner to the next. It is 0 at both corners. A pure function of its arguments, so the coast is
- * the same every time it is painted.
+ * COAST_WOBBLE: a slow swell over some ten tiles, inlets every few tiles that cut in up to a tile
+ * further with headlands between them, and a fine ripple on the line, so the coast is no ruler line
+ * from one corner to the next. It is 0 at both corners. A pure function of its arguments, so the
+ * coast is the same every time it is painted.
  */
 export function coastShore(t: number, length: number, seed: number): number {
   const swell =
-    0.7 * surfaceNoise(t * 0.11, seed * 4.9, 953) + 0.3 * surfaceNoise(t * 0.29, seed * 7.3, 959);
+      0.7 * surfaceNoise(t * 0.11, seed * 4.9, 953) + 0.3 * surfaceNoise(t * 0.29, seed * 7.3, 959),
+    inlet = unit((surfaceNoise(t * 0.19, seed * 6.1, 967) - 0.58) / 0.22),
+    ripple = surfaceNoise(t * 1.9, seed * 8.3, 971) * 2 - 1;
   const corner = unit(Math.min(t, length - t) / CORNER_TAPER);
-  return COAST_WOBBLE * unit((swell - 0.25) / 0.5) * corner;
+  const shore = SWELL * unit((swell - 0.25) / 0.5) + INLET * inlet + RIPPLE * ripple;
+  return Math.min(COAST_WOBBLE, Math.max(0, shore)) * corner;
 }
 
 /**

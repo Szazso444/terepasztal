@@ -116,7 +116,7 @@ import { Dressing } from './dressing';
 import type { DressingSite } from './dressingRules';
 import { blockOfTile, type StripMesh } from './edgeStripMesh';
 import { EdgeStripView } from './edgeStripView';
-import { paintCoast } from './edgeCoast';
+import { COAST_TILES, paintCoast } from './edgeCoast';
 import { insideAt, surfaceVersions, type TileRect } from './fx';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
@@ -1409,8 +1409,9 @@ export class WorldRenderer {
   }
   /** The ground at (x, y) may move: if the coast lies over it, it is painted again (animate). */
   private moveCoast(x: number, y: number) {
-    // the coast reaches two tiles in from each edge at most
-    if (x < 2 || y < 2 || x >= this.map.w - 2 || y >= this.map.h - 2) this.coastStale = true;
+    // the coast reaches COAST_TILES in from each edge at most
+    const n = COAST_TILES;
+    if (x < n || y < n || x >= this.map.w - n || y >= this.map.h - n) this.coastStale = true;
   }
 
   /** The ground of `tiles` (null: of any tile) moved: what stands on it goes with it. */
