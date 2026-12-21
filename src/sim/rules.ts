@@ -292,6 +292,7 @@ export const DEFAULT_RULES: Rules = {
  * | fuel use | x0.7 | | x1.2 |
  * | start coal and water | x2 | | |
  * | age goals | x0.7 | | x1.3 |
+ * | first-ring chunk price | 9,000 | 12,000 | 16,000 |
  */
 export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
   easy: {
@@ -306,6 +307,7 @@ export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
     runningCostMul: 0.7,
     startSuppliesMul: 2,
     ageGoalMul: 0.7,
+    chunkCost: 9000,
   },
   normal: {},
   hard: {
@@ -320,6 +322,7 @@ export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
     trackRepairPrice: 0.6,
     runningCostMul: 1.2,
     ageGoalMul: 1.3,
+    chunkCost: 16000,
   },
 };
 
