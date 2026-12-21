@@ -84,7 +84,7 @@
       "id": "epic",
       "name": "Epic",
       "weight": 6,
-      "rewardMul": 15,
+      "rewardMul": 6,
       "amountMul": 4,
       "deadlineMul": 0.85
     },
@@ -92,7 +92,7 @@
       "id": "legendary",
       "name": "Legendary",
       "weight": 1,
-      "rewardMul": 50,
+      "rewardMul": 12,
       "amountMul": 6,
       "deadlineMul": 0.8,
       "maxOpen": 1
