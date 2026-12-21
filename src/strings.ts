@@ -1221,6 +1221,9 @@ const EN = {
     /** no free train for a contract because the trains that could take it are held in a jam */
     contractTrainsJammed: (n: string) =>
       `No free train for "${n}": the trains that could take it are jammed on a single line. Build a passing loop so they can pass`,
+    /** no train for a contract: the one that had it gave it back, its wagons full of another cargo */
+    contractTrainFull: (n: string, held: string) =>
+      `No free train for "${n}": its train has its wagons full of ${held}. Once they are emptied it takes the contract up again`,
     famine: 'Crews are out of food',
     trackWearing:
       'Track is wearing out. Repair it by hand, or send a maintenance wagon from the depot.',

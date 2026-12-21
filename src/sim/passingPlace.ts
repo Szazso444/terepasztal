@@ -19,7 +19,7 @@ export interface TilePoint {
  * The track as a graph: a node per tile edge (`tile * 4 + dir`, a "port"), an edge per link inside
  * a tile and per join between two tiles. Clear members of a curve or switch block carry no rail.
  */
-function portGraph(track: TrackGraph): { adj: Map<number, [number, number][]>; edges: number } {
+function portGraph(track: TrackGraph): Map<number, [number, number][]> {
   const adj = new Map<number, [number, number][]>();
   let edges = 0;
   const link = (a: number, b: number) => {
@@ -45,19 +45,18 @@ function portGraph(track: TrackGraph): { adj: Map<number, [number, number][]>; e
       if (k * 4 + d < nk * 4 + opposite(d)) link(k * 4 + d, nk * 4 + opposite(d));
     }
   }
-  return { adj, edges };
+  return adj;
 }
 
 /**
  * The bridges of the graph (edges no ring runs through), by an iterative depth-first search that
  * tells edges apart by id, so two edges between the same ports make a ring.
  */
-function bridges(adj: Map<number, [number, number][]>, edges: number): Set<number> {
+function bridges(adj: Map<number, [number, number][]>): Set<number> {
   const disc = new Map<number, number>();
   const low = new Map<number, number>();
   const out = new Set<number>();
   let time = 0;
-  void edges;
   for (const root of adj.keys()) {
     if (disc.has(root)) continue;
     disc.set(root, ++time);
@@ -102,8 +101,8 @@ export function trainsWithoutPassingPlace(
   gate: TilePoint,
   heads: readonly (TilePoint | null)[],
 ): number[] {
-  const { adj, edges } = portGraph(track);
-  const bridge = bridges(adj, edges);
+  const adj = portGraph(track);
+  const bridge = bridges(adj);
   // the rings: the ports joined by non-bridge edges form one component each
   const comp = new Map<number, number>();
   const size: number[] = [];

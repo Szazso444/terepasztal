@@ -103,6 +103,8 @@ export class Fleet {
   onChanged: (() => void) | null = null;
   /** a train gave a contract job back (it could not load for the cargo it carried): the contract's book decides */
   onJobHandedBack: ((t: Train, contractId: number, held: string) => void) | null = null;
+  /** a train emptied wagons at a stop: the cargo kinds they can take again */
+  onWagonsFreed: ((t: Train, kinds: ReadonlySet<string>) => void) | null = null;
 
   constructor(
     readonly track: TrackGraph,
@@ -1286,6 +1288,8 @@ export class Fleet {
       const before = t.atStation;
       t.tick(gdt, ctx);
       for (const h of t.takeHandedBack()) this.onJobHandedBack?.(t, h.contractId, h.held);
+      const freed = t.takeFreed();
+      if (freed) this.onWagonsFreed?.(t, freed);
       if (t.atStation && t.atStation !== before) this.onArrive?.(t, t.atStation);
       if (t.state === 'loading' && t.atStation) this.lastServed.set(t.atStation.id, now);
     }
@@ -1398,7 +1402,9 @@ export class Fleet {
   }
   /**
    * The jams in force now, for the player to be told of: the trains in each (still in the fleet
-   * and still held) and a tile of the line they block. Empty when nothing is jammed.
+   * and still held) and a tile of the line they block. Empty when nothing is jammed. A jam that a
+   * train joined or left stands in the log under both sets of trains for a while: it is told once,
+   * by the larger set.
    */
   jamGroups(): { ids: number[]; names: string[]; x: number; y: number }[] {
     const out: { ids: number[]; names: string[]; x: number; y: number }[] = [];
@@ -1420,7 +1426,15 @@ export class Fleet {
         y: jam.y,
       });
     }
-    return out;
+    return out.filter(
+      (g, i) =>
+        !out.some(
+          (o, k) =>
+            k !== i &&
+            g.ids.every((id) => o.ids.includes(id)) &&
+            (o.ids.length > g.ids.length || k < i),
+        ),
+    );
   }
   /** Whether a train is held in a jam in force (`jamGroups`): it can work no contract until it is free. */
   inJam(id: number): boolean {
