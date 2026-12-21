@@ -3933,8 +3933,8 @@ export class Game implements UiHost {
         money: this.economy.money,
       });
       this.alerts.update(this.notices.list);
-      if (this.speedBeforeAgeReady > 0 && !this.hold.held)
-        this.agePaused = this.clock.speedIndex === 0;
+      if (this.speedBeforeAgeReady > 0 && !this.agePaused && this.clock.speedIndex === 0)
+        this.agePaused = true;
       this.tellRouteBreaks();
       this.tellLowMoney();
       this.situationWindow.updateChips();
