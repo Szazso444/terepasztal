@@ -1959,6 +1959,9 @@ export const HU: Strings = {
     buildingLifeHint: 'Kéményfüst, a kőbánya darúja és a szélmalom vitorlái',
     movingWater: 'Mozgó víz',
     movingWaterHint: 'A tenger, a tavak, a folyók és a vízesések',
+    chunkPreview: 'Átlátszó feltérképezetlen chunkok',
+    chunkPreviewHint:
+      'A birtokod melletti chunkok könnyű fátyolon át látszanak, így vétel előtt látod, mi van bennük',
     weather: 'Időjárás és évszakok',
     showFps: 'FPS kijelzése',
     controls: 'Irányítás',

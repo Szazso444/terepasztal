@@ -221,6 +221,11 @@ export interface Settings extends Volumes {
   buildingLife: boolean;
   /** the sea, lakes, rivers and falls move; off, still water with its faint glints */
   movingWater: boolean;
+  /**
+   * the chunks beside the land you own, not yet bought, show through a light veil, so you can see
+   * what a chunk holds before you pay for it; off or absent, the dark veil of before
+   */
+  chunkPreview?: boolean;
   showFps: boolean;
   weather: boolean;
   /** the language of the text, read as the page loads (`language()`) */

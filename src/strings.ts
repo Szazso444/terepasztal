@@ -2270,6 +2270,9 @@ const EN = {
     buildingLifeHint: "Chimney smoke, the quarry crane and the windmill's sails",
     movingWater: 'Moving water',
     movingWaterHint: 'The sea, lakes, rivers and waterfalls',
+    chunkPreview: 'See-through uncharted chunks',
+    chunkPreviewHint:
+      'The chunks beside your land show through a light veil, so you see what a chunk holds before you buy it',
     weather: 'Weather and seasons',
     showFps: 'Show FPS',
     controls: 'Controls',

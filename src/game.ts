@@ -1913,6 +1913,7 @@ export class Game implements UiHost {
       this.world.buildingLife.enabled = this.settings.buildingLife;
       this.world.ambient.enabled = this.settings.buildingLife;
       this.world.movingWater = this.settings.movingWater;
+      this.world.chunkPreview = !!this.settings.chunkPreview;
     }
     if (this.ui) this.hud.setToggles(this.settings.weather, this.settings.dayNight);
     if (this.fleet) this.fleet.signals.level = this.settings.signalling ?? 'auto';

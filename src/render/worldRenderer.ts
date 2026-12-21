@@ -117,6 +117,7 @@ import type { DressingSite } from './dressingRules';
 import { blockOfTile, type StripMesh } from './edgeStripMesh';
 import { EdgeStripView } from './edgeStripView';
 import { COAST_TILES, paintCoast, seaCovers } from './edgeCoast';
+import { treeStands } from './treeGround';
 import { insideAt, surfaceVersions, type TileRect } from './fx';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
@@ -125,6 +126,10 @@ import { tieOffsets, type Footprint } from './depthTies';
 import { keepOrderIncrementally } from './incrementalSort';
 import { HyperTubes, tubeDir } from './hyperTube';
 import type { ShedRail } from './shedRails';
+
+/** The alpha of the veil over an uncharted chunk beside the land: the usual, and the see-through one. */
+const VEIL_DARK = 0.62;
+const VEIL_LIGHT = 0.18;
 
 export type BridgeStyle = 'textured' | 'kit' | 'procedural';
 /** One bridge tile as the game knows it, for the textured style (setTexturedBridges). */
@@ -314,6 +319,8 @@ function multiplyColour(a: number, b: number): number {
 const STANDING_TRACK = /_maglev(_|$)/;
 /** Where each prop and scatter picture stands, in tiles. */
 const PROP_BASE = new WeakMap<Sprite, { x: number; y: number }>();
+/** Tree sprites whose base lies on painted water or bare rock (treeGround.ts): never drawn. */
+const OFF_GROUND = new WeakSet<Sprite>();
 
 export class WorldRenderer {
   readonly root = new Container();
@@ -490,6 +497,15 @@ export class WorldRenderer {
   private rippleRefresh = 0;
   /** Whether all water moves (the setting); off, the still water of before #365. */
   movingWater = true;
+  /** The veil over an uncharted chunk beside the land: dark, or (the setting) a light one. */
+  private veil = VEIL_DARK;
+  /** The chunks not yet bought show through a light veil (the setting). */
+  set chunkPreview(on: boolean) {
+    const veil = on ? VEIL_LIGHT : VEIL_DARK;
+    if (veil === this.veil) return;
+    this.veil = veil;
+    this.rebuildFog();
+  }
   /** The wind the water moves in (`Weather`); the game sets it each frame. */
   wind: WaterWind | undefined;
   /** How much rain shows, 0 to 1, for the rings on the water; the game sets it each frame. */
@@ -1175,7 +1191,9 @@ export class WorldRenderer {
       this.showProps(k);
       for (const { s, ox, oy } of this.scatterSprites.get(k) ?? [])
         s.visible =
-          !this.beamOver(xx + ox, yy + oy) && !seaCovers(xx + ox, yy + oy, this.map.w, this.map.h);
+          !this.beamOver(xx + ox, yy + oy) &&
+          !seaCovers(xx + ox, yy + oy, this.map.w, this.map.h) &&
+          !OFF_GROUND.has(s);
     }
   }
   private showProps(i: number, railed = this.trackSprites.has(i)) {
@@ -1194,7 +1212,8 @@ export class WorldRenderer {
         !(paved && this.paveCleared.has(s)) &&
         !this.underBeam(s) &&
         !this.baseCovered(s) &&
-        !this.inTheSea(s);
+        !this.inTheSea(s) &&
+        !OFF_GROUND.has(s);
   }
   /** A prop whose base lies under the sea of the map's coast (edgeCoast.ts) would stand in the water. */
   private inTheSea(s: Sprite) {
@@ -1284,6 +1303,8 @@ export class WorldRenderer {
     s.position.set(Math.round(wp.x), Math.round(wp.y + this.elevationOf(x + p.ox, y + p.oy)));
     s.zIndex = depthKey(x + p.ox, y + p.oy, 10);
     PROP_BASE.set(s, { x: x + p.ox, y: y + p.oy });
+    // a tree the wandering shore or a cliff has reached would stand on water or rock: not drawn
+    if (isTree(p.kind) && !treeStands(this.map, x + p.ox, y + p.oy)) OFF_GROUND.add(s);
     s.cullable = true;
     s.tint = this.propTint;
     this.objects.addChild(s);
@@ -1324,7 +1345,8 @@ export class WorldRenderer {
       if (!s) continue;
       s.visible =
         !this.beamOver(x + p.ox, y + p.oy) &&
-        !seaCovers(x + p.ox, y + p.oy, this.map.w, this.map.h);
+        !seaCovers(x + p.ox, y + p.oy, this.map.w, this.map.h) &&
+        !OFF_GROUND.has(s);
       sprites.push({ s, ox: p.ox, oy: p.oy });
     }
     if (sprites.length) this.scatterSprites.set(i, sprites);
@@ -1371,7 +1393,7 @@ export class WorldRenderer {
       const g = new Graphics();
       g.poly([a.x, a.y - HALF_H, b.x, b.y - HALF_H, c.x, c.y - HALF_H, d.x, d.y - HALF_H]).fill({
         color: 0x08080c,
-        alpha: 0.62,
+        alpha: this.veil,
       });
       g.cullable = true;
       this.fog.addChild(g);
