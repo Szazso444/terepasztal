@@ -170,6 +170,7 @@ void surf(inout Water w) {
   // the water on the sand, clear at its edge
   float in01 = u - wave[now].y;
   float sheet = near01(-0.01, 0.40, in01) * near01(brim, 0.25 * brim, u) * near01(-0.3, 0.3, age)
+    * mix(1.0, near01(0.55, 0.93, straight), near01(0.0, 0.3, u))
     * (1.0 - near01(up + ebb * 0.6, up + ebb * 1.2, age));
   lay(w, mix(vec3(0.36, 0.70, 0.66), vec3(0.58, 0.74, 0.60), near01(0.8, 4.5, age)), 0.62 * sheet * strong);
   // the lace lies still in the front's own measure, stretched as it runs, then drawn back
