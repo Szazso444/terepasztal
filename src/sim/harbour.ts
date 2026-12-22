@@ -3,7 +3,7 @@
  * front to the rails and its back to the water, where a jetty runs out from it. The tiles the
  * jetty needs lie behind the footprint, as wide as it and `jetty` tiles deep. The Builder keeps
  * them water and free (`Builder.checkStation`), and the renderer draws the jetty and berths the
- * harbour's boats there (src/render/harbourWater.ts).
+ * harbour's boats there (src/render/harbourView.ts).
  */
 import type { StationDef } from '../data/content';
 import { DIR_DX, DIR_DY, Dir } from '../engine/iso';

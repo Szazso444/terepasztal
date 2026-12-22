@@ -93,6 +93,8 @@ export class Jetties {
     }
     const lamps: Jetty['lamps'] = [];
     for (const { far, side, quay } of LAMPS) {
+      // turned to 3, the tower hides the quay's lantern
+      if (quay && h.rot === 3) continue;
       const p = at(h, far, side),
         glow = (k: typeof LIGHT, parent: Container, up: number) => {
           const s = this.sprite('fx/glow', p.x, p.y, parent);
@@ -108,7 +110,10 @@ export class Jetties {
       if (!light || !glimmer) continue;
       light.label = 'emissive';
       // the quay's lantern is in the house's picture, so its light goes over the whole of it
-      light.zIndex = quay ? depthKey(h.x + h.w - 1, h.y + h.h - 1, 21.5) : depthKey(p.x, p.y, 11);
+      // the jetty's stands on the outermost piece, which can lie nearer the camera than its lamp
+      light.zIndex = quay
+        ? depthKey(h.x + h.w - 1, h.y + h.h - 1, 21.5)
+        : Math.max(depthKey(p.x, p.y, 11), (pieces.at(-1)?.zIndex ?? 0) + 1);
       lamps.push({ light, glimmer });
     }
     return {
