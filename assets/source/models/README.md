@@ -24,6 +24,10 @@ overhangs them by 10% at most.
 - Every level of a building shows the same picture (`frames`). The depot has a picture per
   rotation (`depot-r0` to `depot-r3`); no other building turns for now, though every building
   has its four painted views outside the repository.
+- The house (`townhouse`) is no 3D model's picture: its levels 2 to 4 were painted over a flat
+  block-out on the cottage's footprint (2026-12-22, one sheet), 15% larger than the cottage's plan,
+  so that a town shows how far its houses have grown. They pack like the models
+  (`MODEL_FRAMES` in `src/render/assetScale.ts`); level 1 keeps the cottage of `base-v1`.
 - `scale` is the factor on the model's own tile units (`fit` included); `span` the footprint the
   author chose.
 - The water tower, the coaling stage and the Fuel Pump (2026-10-31) have their four views

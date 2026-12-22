@@ -181,8 +181,9 @@ describe('every pot', () => {
           );
           measured++;
         }
-    // the townhouses and the pumping station: the other pictures the demo measured are 3D models now
-    expect(measured).toBeGreaterThanOrEqual(8);
+    // the cottage and the pumping station: the other pictures the demo measured are 3D models now,
+    // and the house's levels 2 to 4 have pictures of their own
+    expect(measured).toBeGreaterThanOrEqual(5);
   });
 
   it('is the same on frames that share a picture', () => {
@@ -202,7 +203,6 @@ describe('every pot', () => {
     // show their 3D models since 2026-10-27
     const asked = {
       'structures/townhouse': [[175.5, 6]],
-      'structures/townhouse_3': [[175.5, 6]],
       'structures/townhouse_s0': [[121.5, 4]],
       'structures/townhouse_s2': [[142.4, 5]],
       'structures/pump_1': [[120.3, 6]],

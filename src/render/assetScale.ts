@@ -82,6 +82,16 @@ export const MODEL_FAMILIES: ReadonlySet<string> = new Set([
   'fuel_pump',
 ]);
 /**
+ * Single frames packed at the size they are drawn, in a family that is measured by its door: the
+ * house's levels 2 to 4, each with a picture of its own on the cottage's footprint
+ * (assets/source/models, `townhouse_2` to `townhouse_4`).
+ */
+export const MODEL_FRAMES: ReadonlySet<string> = new Set([
+  'townhouse_2',
+  'townhouse_3',
+  'townhouse_4',
+]);
+/**
  * The author's size pick for a family drawn from its 3D model (2026-12-08, judged in the game): a
  * multiplier on the size its frames are packed at, for every level and turn. The Water Tower and
  * the Coaling Stage stood far too tall beside a station: half the height and half the width, a
@@ -137,6 +147,7 @@ export function hasScaleReference(frame: string) {
 export function structureScale(frame: string, illustratedHeight?: number) {
   const name = structureFamily(frame);
   if (MODEL_FAMILIES.has(name)) return MODEL_SCALE[name] ?? 1;
+  if (MODEL_FRAMES.has(frame.replace('structures/', ''))) return 1;
   const door =
     illustratedHeight && DOOR_FRACTION[name]
       ? illustratedHeight * DOOR_FRACTION[name]
