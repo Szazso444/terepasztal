@@ -1,0 +1,129 @@
+/**
+ * The sprites of the river banks (riverBank.ts): stones and plants among the things that stand on
+ * the map, sorted by depth with them; their foam and shadow lie on the ground under them.
+ */
+import { Sprite, type Container } from 'pixi.js';
+import type { AtlasRegistry } from '../engine/atlas';
+import { hash2 } from '../engine/rng';
+import { depthKey } from '../engine/iso';
+import { seaCovers } from './edgeCoast';
+import { bankFor, type BankContext, type BankPiece } from './riverBank';
+import type { GameMap } from '../world/tiles';
+
+export interface BankHost {
+  atlas: AtlasRegistry;
+  map: GameMap;
+  /** where standing things go (sorted by depth) */
+  objects: Container;
+  /** the ground layer the foam and the shadows lie on */
+  ground: Container;
+  context: BankContext;
+  surface(x: number, y: number): { x: number; y: number };
+  tint(): number;
+  /** a beam or the like over the point: nothing stands there */
+  hidden(x: number, y: number): boolean;
+}
+
+interface Placed {
+  body: Sprite;
+  shade: Sprite | null;
+  foam: Sprite | null;
+  phase: number;
+}
+
+/** Seconds between two looks at the foam: it breathes very slowly. */
+const FOAM_EVERY = 0.15;
+
+export class RiverBanks {
+  private readonly tiles = new Map<number, Placed[]>();
+  private shown = true;
+  private since = 0;
+
+  constructor(private readonly host: BankHost) {}
+
+  /** Whether the pictures are there; without them the shore keeps its tufts (scatter.ts). */
+  get ready() {
+    return this.host.atlas.has('banks/rock_s');
+  }
+
+  /** How many sprites are on the map, for the frame budget. */
+  get count() {
+    let n = 0;
+    for (const list of this.tiles.values())
+      for (const p of list) n += 1 + (p.shade ? 1 : 0) + (p.foam ? 1 : 0);
+    return n;
+  }
+
+  drop(i: number) {
+    for (const p of this.tiles.get(i) ?? [])
+      for (const s of [p.body, p.shade, p.foam]) s?.destroy();
+    this.tiles.delete(i);
+  }
+
+  build(x: number, y: number) {
+    const { map } = this.host;
+    if (x < 0 || y < 0 || x >= map.w || y >= map.h) return;
+    const i = y * map.w + x;
+    this.drop(i);
+    if (!this.ready) return;
+    const placed: Placed[] = [];
+    for (const piece of bankFor(map, x, y, this.host.context)) {
+      if (this.host.hidden(piece.x, piece.y) || seaCovers(piece.x, piece.y, map.w, map.h)) continue;
+      placed.push(this.place(piece));
+    }
+    if (placed.length) this.tiles.set(i, placed);
+  }
+
+  private sprite(key: string, at: { x: number; y: number }, parent: Container) {
+    if (!this.host.atlas.has(key)) return null;
+    const f = this.host.atlas.get(key);
+    const s = new Sprite(f.texture);
+    s.anchor.set(f.anchorX, f.anchorY);
+    s.position.set(Math.round(at.x), Math.round(at.y));
+    s.cullable = true;
+    s.visible = this.shown;
+    parent.addChild(s);
+    return s;
+  }
+
+  private place(piece: BankPiece): Placed {
+    const at = this.host.surface(piece.x, piece.y);
+    const key = `banks/${piece.id}`;
+    const shade = this.sprite(`${key}_shade`, at, this.host.ground);
+    const foam = piece.foam ? this.sprite(`${key}_foam`, at, this.host.ground) : null;
+    const body = this.sprite(key, at, this.host.objects)!;
+    body.zIndex = depthKey(piece.x, piece.y, 10);
+    body.tint = this.host.tint();
+    const { map } = this.host;
+    const phase =
+      hash2(
+        Math.round((piece.x + map.originX) * 16),
+        Math.round((piece.y + map.originY) * 16),
+        map.seed + 2141,
+      ) *
+      Math.PI *
+      2;
+    return { body, shade, foam, phase };
+  }
+
+  setTint(tint: number) {
+    for (const list of this.tiles.values()) for (const p of list) p.body.tint = tint;
+  }
+
+  /**
+   * `near` false (the far view) hides everything; with `moving` the foam breathes, else it lies
+   * still.
+   */
+  update(dt: number, clock: number, near: boolean, moving: boolean) {
+    const turned = near !== this.shown;
+    this.shown = near;
+    this.since += dt;
+    if (!turned && (!near || this.since < FOAM_EVERY)) return;
+    this.since = 0;
+    for (const list of this.tiles.values())
+      for (const p of list) {
+        if (turned) for (const s of [p.body, p.shade, p.foam]) if (s) s.visible = near;
+        if (p.foam) p.foam.alpha = moving ? 0.8 + 0.2 * Math.sin(clock * 1.1 + p.phase) : 0.9;
+      }
+  }
+}

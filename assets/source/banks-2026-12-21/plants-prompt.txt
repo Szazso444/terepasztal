@@ -1,0 +1,8 @@
+Paint a sprite sheet of small meadow plants for an isometric game, in exactly the art style, leaf shapes and pixel-art finish of image 1 (its two flowering shrubs, its fern and its grasses; copy the style only). Image 2 is a second look reference: the game's painted world, copy none of its layout.
+Camera: orthographic 2:1 isometric, no perspective.
+Layout: a strict grid of 4 columns by 2 rows, 8 cells, one separate plant centred in each cell, wide empty gaps.
+The pieces, row by row, left to right. This list is complete.
+Row 1: (1) a low round leafy bush, deep green, no flowers. (2) a wider leafy bush of two mounds, fresh mid green, no flowers. (3) a slightly taller leafy bush, olive green with a few red berries. (4) a saguaro cactus with two arms, sturdy, ribbed.
+Row 2: each a wide low clump of meadow flowers with visible green leaves, wider than tall: (5) white daisies with yellow hearts. (6) yellow buttercups. (7) pink flowers. (8) blue and purple flowers.
+One light from the upper left: clearly lit upper left, darker lower right, so every plant reads as a volume. Broad painted colour clusters, no noise, no text.
+Background: fully transparent, no ground, no soil, no drop shadow.

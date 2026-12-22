@@ -1,0 +1,11 @@
+Paint a sprite sheet of river bank scenery for an isometric game, in exactly the art style of image 1 (image 1 is a look reference only: copy its rock shapes, colours, plants and pixel-art finish, but none of its layout, water, trees or bridge).
+Camera: orthographic 2:1 isometric, no perspective, the same for every piece.
+Layout: a strict grid of 4 columns by 4 rows, 16 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell, all pieces drawn at one common scale.
+The rocks are the cream-grey blocky limestone boulders of image 1: rounded cube-like blocks with flat tops, a few dark crevices.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) one single small block stone. (2) one single medium boulder. (3) one single large boulder with a small stone leaning on it. (4) a low flowering shrub, rounded green leaves with many small pink-white blossoms.
+Row 2: (5) a row of 3 blocks running along an isometric axis going DOWN to the RIGHT (slope 1:2). (6) a longer row of 5 blocks of mixed sizes running DOWN to the RIGHT (slope 1:2). (7) a row of 3 blocks running along the other isometric axis going DOWN to the LEFT (slope 1:2). (8) a longer row of 5 blocks of mixed sizes running DOWN to the LEFT (slope 1:2).
+Row 3: (9) a tall stacked rock outcrop, three levels of blocks, taller than wide. (10) two separate block stones close together, flat bottoms. (11) three separate block stones of different sizes, flat bottoms. (12) a tight cluster of 4 blocks, two big two small.
+Row 4: (13) a clump of reeds with thin upright blades and three brown cattails. (14) a dense clump of long arching yellow-green grass blades. (15) a clump of green fern fronds. (16) a low flowering shrub, green leaves with many small white and yellow blossoms.
+One light from the upper left: tops brightest cream, left-facing sides medium, right-facing sides in cool grey shade. Broad painted colour clusters, no noise, no outlines glow, no text, no numbers, no grid lines.
+Background: fully transparent. No water, no foam, no ground, no grass patch under the pieces, no drop shadow.

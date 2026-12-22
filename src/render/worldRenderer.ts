@@ -54,6 +54,7 @@ import {
 import { landmarkDef } from '../data/content';
 import { standOnGround, LEVEL_GROUND, type Ground } from './slope';
 import { clearedByPaving, scatterFor } from './scatter';
+import { RiverBanks } from './riverBankView';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, type WaterWind } from './waterMotion';
 import { isRiver } from './waterPaint';
@@ -712,6 +713,25 @@ export class WorldRenderer {
       this.stripFront,
       this.overlay,
     ]);
+    this.banks = new RiverBanks({
+      atlas,
+      map,
+      objects: this.objects,
+      ground: this.contactGround,
+      context: {
+        occupied: (x, y) => this.tileTaken(x, y),
+        paved: (x, y) => this.city.has(idx(map, x, y)),
+        deck: (x, y) => {
+          const i = idx(map, x, y);
+          return (
+            map.terrain[i] === Terrain.Water && (this.trackSprites.has(i) || this.roads.has(i))
+          );
+        },
+      },
+      surface: (x, y) => this.surfacePoint(x, y),
+      tint: () => this.propTint,
+      hidden: (x, y) => this.beamOver(x, y),
+    });
     this.dressing = new Dressing({
       atlas,
       map,
@@ -754,6 +774,7 @@ export class WorldRenderer {
     this.rebuildFog();
   }
 
+  private readonly banks: RiverBanks;
   private city = new Set<number>();
   /** The doorsteps the painter lays (`pavingDoorsteps`), four numbers each. */
   private doorsteps: readonly number[] = [];
@@ -1024,6 +1045,7 @@ export class WorldRenderer {
         const list = this.map.props.get(i);
         if (list && !this.propSprites.has(i)) this.buildPropsAt(i, list);
         else if (!list) this.buildScatterAt(x, y);
+        if (list) this.banks.build(x, y);
       }
     this.applyTintTo(r.x, r.y, x1, y1);
   }
@@ -1355,15 +1377,13 @@ export class WorldRenderer {
     const i = idx(this.map, x, y);
     for (const { s } of this.scatterSprites.get(i) ?? []) s.destroy();
     this.scatterSprites.delete(i);
+    this.banks.drop(i);
     if (this.behindDecks.has(i)) return;
     if (!this.isBuilt(x, y)) return;
+    this.banks.build(x, y);
     const list = scatterFor(this.map, x, y, {
-      occupied: (xx, yy) =>
-        this.trackSprites.has(idx(this.map, xx, yy)) ||
-        this.roads.has(idx(this.map, xx, yy)) ||
-        this.landmarkCover.has(idx(this.map, xx, yy)) ||
-        this.dressing.covers(xx, yy) ||
-        this.occupied(xx, yy),
+      banks: this.banks.ready,
+      occupied: (xx, yy) => this.tileTaken(xx, yy),
       city: (xx, yy) => this.city.has(idx(this.map, xx, yy)),
       // A stacked bank passes through: one neighbour a level up, another a level down.
       steep: (xx, yy) => {
@@ -1389,6 +1409,17 @@ export class WorldRenderer {
     }
     if (sprites.length) this.scatterSprites.set(i, sprites);
   }
+  /** Track, a road, a building, a landmark or dressing stands on the tile. */
+  private tileTaken(x: number, y: number) {
+    const i = idx(this.map, x, y);
+    return (
+      this.trackSprites.has(i) ||
+      this.roads.has(i) ||
+      this.landmarkCover.has(i) ||
+      this.dressing.covers(x, y) ||
+      this.occupied(x, y)
+    );
+  }
   /** Something was built or cleared near (x, y): scatter there follows. */
   private refreshScatter(x: number, y: number, radius: number) {
     // a busy neighbour thins a tile's scatter (clusters.ts), so the ring round it follows too
@@ -1402,6 +1433,7 @@ export class WorldRenderer {
           yy = y + dy;
         if (xx >= 0 && yy >= 0 && xx < this.map.w && yy < this.map.h)
           if (!this.map.props.has(idx(this.map, xx, yy))) this.buildScatterAt(xx, yy);
+          else this.banks.build(xx, yy);
       }
   }
 
@@ -1557,6 +1589,7 @@ export class WorldRenderer {
   animate(dt: number) {
     this.strip.update(dt);
     this.dressing.update(this.view);
+    this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater);
     this.followDug();
     this.followLines();
     this.glass?.update(this.view);
@@ -1912,6 +1945,7 @@ export class WorldRenderer {
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;
+    this.banks.setTint(props);
     this.dressing.setTint(ground, props);
     for (let i = 0; i < this.groundSprites.length; i++) {
       const s = this.groundSprites[i];

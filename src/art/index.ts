@@ -56,6 +56,9 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   // The painted signs of the far map and of the menu and build bars (tools/interface-icons.mjs);
   // without the file the line icons of src/ui stand in.
   { name: 'signs', generate: emptyAtlas },
+  // The rocks, reeds and shrubs of the river banks and lake shores (tools/bank-sprites.mjs;
+  // src/render/riverBank.ts places them); without the file the shore keeps its reed tufts.
+  { name: 'banks', generate: emptyAtlas },
 ];
 
 /** The paint of a worn state each line it draws must have. */
