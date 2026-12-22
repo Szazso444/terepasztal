@@ -896,8 +896,10 @@ function plot(c: Ctx) {
   if (cornerA) {
     if (c.r(26) < 0.22) put(c, alongAxis('yard_washing', across), ca, 'washing', 2);
     else {
-      floor(c, c.pick(CROPS, 27), ca, 'bed', 2);
-      put(c, 'yard_scarecrow', ca, 'scarecrow', 2);
+      const crop = c.pick(CROPS, 27),
+        before = c.out.length;
+      floor(c, crop, ca, 'bed', 2);
+      if (c.out.length > before && c.r(29) < 1 / 3) put(c, 'yard_scarecrow', ca, 'scarecrow', 2);
     }
   }
   if (cornerB) {
@@ -1045,9 +1047,39 @@ export function atStage(pieces: readonly Piece[], stage: YardStage = 1) {
   return pieces.filter((p) => stage >= (p.from ?? 0) && stage <= (p.to ?? 4));
 }
 
+/** A bed: soil or flowers, unlike paving and trodden earth. */
+const isBed = (p: Piece) => p.layer === 'ground' && !p.walk && !p.frame.endsWith('path_patch');
+
+/**
+ * What every place shows at its stage. A tile holds a bed or paving, never both: where a bed lies,
+ * of this place or another, the paving leaves the tile out, and two places never pave one tile.
+ */
+export function shownAll(
+  layout: ReadonlyMap<string, readonly Piece[]>,
+  sites: readonly DressingSite[],
+) {
+  const plans = new Map(sites.map((s) => [s.key, atStage(layout.get(s.key)!, s.stage)]));
+  const at = (p: Piece) => `${p.tiles[0].x},${p.tiles[0].y}`,
+    beds = new Set<string>(),
+    paved = new Map<string, string>();
+  for (const pieces of plans.values()) for (const p of pieces) if (isBed(p)) beds.add(at(p));
+  for (const key of [...plans.keys()].sort())
+    plans.set(
+      key,
+      plans.get(key)!.filter((p) => {
+        if (p.layer !== 'ground' || !p.walk) return true;
+        const k = at(p);
+        if (beds.has(k) || (paved.get(k) ?? key) !== key) return false;
+        paved.set(k, key);
+        return true;
+      }),
+    );
+  return plans;
+}
+
 /** The pieces one place shows. */
 export function planSite(env: PlanEnv, site: DressingSite): Piece[] {
-  return atStage(layoutSite(env, site), site.stage);
+  return shownAll(new Map([[site.key, layoutSite(env, site)]]), [site]).get(site.key)!;
 }
 
 /** A flat piece or a single thing takes its tile; a run or a pillar stands between two. */
@@ -1096,8 +1128,7 @@ export function layoutAll(env: PlanEnv, sites: readonly DressingSite[]) {
 
 /** Each place's shown pieces: its layout at its stage. A stage never moves a tile's owner. */
 export function planAll(env: PlanEnv, sites: readonly DressingSite[]) {
-  const layout = layoutAll(env, sites);
-  return new Map(sites.map((s) => [s.key, atStage(layout.get(s.key)!, s.stage)]));
+  return shownAll(layoutAll(env, sites), sites);
 }
 
 /** The line between two neighbouring tiles. */
