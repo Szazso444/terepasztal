@@ -1,4 +1,4 @@
-import { drawBit, paintRim, paintSand, RIM_STEP, strew } from './beachPaint';
+import { drawBit, layGreen, paintRim, paintSand, RIM_STEP, strew, vergeAt } from './beachPaint';
 import { duneLight } from './duneLight';
 import { Material, materialAt, snowLineAt, stoneFill, type LandscapeMap } from './landscapeModel';
 import {
@@ -306,17 +306,21 @@ self.onmessage = async (event: MessageEvent) => {
         }
         // The green of an island comes over its sand, and any green ground ends on the sand in a rim.
         const shore = shoreOf(map);
-        if (!solid && !paved && (beach > 0.004 || shore.beach(tx - RIM_STEP, ty) > 0.01)) {
+        if (!solid && !paved && (beach > 0.004 || shore.beach(tx, ty, 0.5) > 0.01)) {
           const over = shore.green(tx, ty),
             // the land's green here and a step toward the sun; stone and desert have no such rim
             land = SOFT.has(blend[0]) ? 1 : 0,
             bare = shore.beach(tx, ty),
             green = 1 - bare * (1 - over),
             sunward = 1 - shore.beach(tx - RIM_STEP, ty) * (1 - shore.green(tx - RIM_STEP, ty));
-          if (over > 0) {
+          // dry grass between the sand and the ground behind it, whatever that is
+          const verge = shore.isle[tileIndex] ? 0 : vergeAt(shore, wx, wy, tx, ty, bare);
+          if (over > 0 || verge > 0.01) {
             surfaceColor(source, Material.Grass, wx, wy, wet);
-            const lay = over * beach;
-            for (let c = 0; c < 3; c++) color[c] += (wet[c] * ISLE_GREEN[c] - color[c]) * lay;
+            if (verge > 0.01) layGreen(color, wet, verge * (1 - waterWeight), 1, wx, wy);
+            // straw at the rim of an island's green, fresh inside
+            if (over > 0)
+              layGreen(color, wet, over * beach, 0.5 * (1 - shore.green(tx, ty, 0.3)), wx, wy);
             sand *= 1 - over;
             beach *= 1 - over;
           }
@@ -637,8 +641,6 @@ const EXPOSED = [1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 
 const BANK_MEAN = [118, 108, 92];
 /** How far the beach's sand is lifted toward the warm end of the patches, 0 to 1. */
 const BEACH_LIFT = 0.45;
-/** What an island's green multiplies the meadow's by: a little fresher. */
-const ISLE_GREEN = [0.92, 1.03, 0.86];
 /** The ground that ends on a beach in a rim of its own: grass, forest floor, moss. */
 const SOFT: ReadonlySet<number> = new Set([
   Material.Grass,

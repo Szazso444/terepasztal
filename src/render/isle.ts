@@ -84,6 +84,7 @@ export const LOW_ISLE: ReadonlySet<string> = new Set([
   'banks/dunegrass',
   'banks/seakale',
   'banks/driftwood',
+  'banks/rocks_weed',
   'banks/fern',
   'banks/rock_s',
   'banks/pebbles',
@@ -140,6 +141,7 @@ const GREEN: Odds = [
     ['isle/sticks', 1.4],
     ['isle/trunk', 0.8],
     ['banks/driftwood', 0.8],
+    ['banks/rocks_weed', 1],
     ['isle/terns', 0.7],
     ['isle/crab', 0.3],
   ];
@@ -271,11 +273,11 @@ function spotAt(map: GameMap, shore: Shore, x: number, y: number, coast: 1 | 2):
     put(boat, ...at(-0.4, to.u));
     put('isle/fire', ...at(0.62, 0.2));
     put('isle/signpost', ...at(0.4, 0.55));
-  } else if (kind < 0.55) {
+  } else if (kind < 0.6) {
     put('isle/boat', ...at(0, to.u));
     put('isle/fire', ...at(0.55, to.u - 0.35));
     put('isle/pots', ...at(-0.5, to.u - 0.3));
-  } else if (kind < 0.75) {
+  } else if (kind < 0.88) {
     put('isle/boat_over', ...at(0, to.u - 0.05));
     put('isle/nets', ...at(0.52, to.u - 0.2));
     put('isle/pots', ...at(-0.45, to.u - 0.15));
@@ -371,13 +373,17 @@ export function isleFor(map: GameMap, x: number, y: number, ctx: BankContext): I
     }
   const clear = (id: string, px: number, py: number, tight = 1) =>
     taken.every((o) => Math.hypot(o.x - px, o.y - py) >= (roomOf(o.id) + roomOf(id)) * tight) &&
-    // nothing tall right in front of a hut or a shelter
+    // nothing that stands hides what is behind it: a hut from further off than a boat or a fire
     (FLAT.has(id) ||
       near.every((o) => {
-        if (!/hut|shelter/.test(o.id)) return true;
         const dx = px - o.x,
-          dy = py - o.y;
-        return !(dx + dy > 0 && dx + dy < 1.2 && Math.abs(dx - dy) < 0.65);
+          dy = py - o.y,
+          far = /hut|shelter/.test(o.id);
+        return !(
+          dx + dy > 0 &&
+          dx + dy < (far ? 1.2 : 1) &&
+          Math.abs(dx - dy) < (far ? 0.65 : 0.5)
+        );
       }));
   const add = (id: string, px: number, py: number, foam: boolean, r: number, tight = 1) => {
     if (!mine(px, py) || !clear(id, px, py, tight) || !free(px, py, Math.min(0.24, roomOf(id))))
@@ -456,8 +462,10 @@ function stones(
     /** wet right in front of the point, where its foot shows under the water */
     wet = (px: number, py: number) =>
       shore.line(px + 0.16, py + 0.16) > 0.02 && shore.line(px + 0.3, py + 0.3) > 0.06;
+  // now a pile of them, now one, now a gap: not a wall along the shore
+  const most = [0, 1, 1, 2][Math.floor(roll(199) * 4)];
   let placed = 0;
-  for (let n = 0; n < 12 && placed < 2; n++) {
+  for (let n = 0; n < 12 && placed < most; n++) {
     const px = x + (roll(200 + n * 3) - 0.5) * 0.96,
       py = y + (roll(201 + n * 3) - 0.5) * 0.96,
       line = shore.line(px, py);

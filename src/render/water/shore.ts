@@ -33,8 +33,8 @@ const TO_TILES = (BLUR * Math.sqrt(2 * Math.PI)) / 2;
 /** Tiles the noise moves the line at most, by size: a point or a cove, a bend, a ripple. */
 const NOISE = [
   { size: 0.24, frequency: 0.17, seed: 2203 },
-  { size: 0.22, frequency: 0.46, seed: 2207 },
-  { size: 0.1, frequency: 1.35, seed: 2213 },
+  { size: 0.17, frequency: 0.46, seed: 2207 },
+  { size: 0.07, frequency: 1.35, seed: 2213 },
 ] as const;
 /** What the noise is multiplied by beside stone and ice, whose edge stands where their steps are. */
 const STONE_CALM = 0.35;
@@ -583,18 +583,19 @@ export class Shore {
   }
   /**
    * The share of green on an island's sand at (x, y), 0 to 1: it covers the island's inside, comes
-   * over the sand in tongues and leaves a bare strip along the water. 0 off the islands.
+   * over the sand in tongues and leaves a bare strip along the water. 0 off the islands. `inner`
+   * asks for what lies that many tiles further in.
    */
-  green(x: number, y: number) {
+  green(x: number, y: number, inner = 0) {
     if (!this.any) return 0;
     let tile = this.index(Math.round(x), Math.round(y));
     if (this.kind[tile] !== LAND) tile = this.nearest(x, y, isLand);
     if (tile < 0 || !this.isle[tile]) return 0;
-    const bare = -this.line(x, y) - BARE_STRIP;
+    const bare = -this.line(x, y) - BARE_STRIP - inner;
     if (bare < -GREEN_EDGE) return 0;
     const wx = x + this.map.originX,
       wy = y + this.map.originY;
-    let f = this.inlandAt(x, y) - GREEN_FROM,
+    let f = this.inlandAt(x, y) - GREEN_FROM - inner,
       fine = 0;
     for (const n of GREEN_NOISE) {
       const d = n.size * (noise(wx * n.frequency, wy * n.frequency, n.seed) * 2 - 1);

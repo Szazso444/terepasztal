@@ -75,6 +75,36 @@ export function paintSand(
   }
 }
 
+/** What dry grass at the back of a beach multiplies the meadow's by. */
+const STRAW = [1.32, 1.12, 0.92];
+/** How far (tiles) it grows into the ground behind the sand, and how much of it that covers. */
+const VERGE = 0.3,
+  VERGE_COVER = 0.72;
+/** The share of dry grass between a beach and the ground behind it, where the beach has `bare`. */
+export function vergeAt(shore: Shore, wx: number, wy: number, x: number, y: number, bare: number) {
+  const reach = VERGE * (0.35 + 1.3 * surfaceNoise(wx * 2.1, wy * 2.1, 1637)),
+    ragged = (surfaceNoise(wx * 10, wy * 10, 1641) - 0.5) * 0.3;
+  return shore.beach(x, y, reach + ragged) * (1 - bare) * VERGE_COVER;
+}
+/** Lays the grass colour `grass` over `color` by `share`, straw where `dry`, in darker and lighter tufts. */
+export function layGreen(
+  color: number[],
+  grass: readonly number[],
+  share: number,
+  dry: number,
+  wx: number,
+  wy: number,
+) {
+  const tuft =
+    0.86 +
+    0.3 * surfaceNoise(wx * 2.2, wy * 2.2, 1643) +
+    0.22 * (surfaceNoise(wx * 7, wy * 7, 1647) - 0.5);
+  for (let c = 0; c < 3; c++)
+    color[c] += (grass[c] * tuft * (FRESH[c] + (STRAW[c] - FRESH[c]) * dry) - color[c]) * share;
+}
+/** What an island's green multiplies the meadow's by: a little fresher. */
+const FRESH = [0.9, 1.02, 0.84];
+
 /** Off the point toward the sun (tiles along x) where the green's edge is read. */
 const RIM = 0.055;
 /** What the green's lit rim and the sand in its shadow are multiplied by. */
@@ -105,7 +135,7 @@ export interface Bit {
 const STREW = 0.13;
 /** How far from the water the tide leaves its line, and how wide that is. */
 const WRACK = 0.27,
-  WRACK_WIDE = 0.05;
+  WRACK_WIDE = 0.055;
 
 /** The bits on the sand of map rectangle (x, y, w, h). */
 export function strew(
@@ -121,7 +151,7 @@ export function strew(
   for (let j = Math.floor((y + oy) / STREW); j <= Math.ceil((y + h + oy) / STREW); j++)
     for (let i = Math.floor((x + ox) / STREW); i <= Math.ceil((x + w + ox) / STREW); i++) {
       const r = hash2(i, j, 1701);
-      if (r > 0.6) continue;
+      if (r > 0.72) continue;
       const wx = (i + hash2(i, j, 1703)) * STREW,
         wy = (j + hash2(i, j, 1705)) * STREW,
         px = wx - ox,
@@ -135,7 +165,7 @@ export function strew(
         size = 0.55 + hash2(i, j, 1713) * 0.75,
         turn = (hash2(i, j, 1717) - 0.5) * 1.6;
       if (near)
-        out.push({ x: px, y: py, size: size * 1.35, turn, kind: r < 0.09 ? 'shell' : 'weed' });
+        out.push({ x: px, y: py, size: size * 0.8, turn, kind: r < 0.09 ? 'shell' : 'weed' });
       else if (r < 0.075)
         out.push({
           x: px,
@@ -159,8 +189,8 @@ const BITS: Readonly<Record<Bit['kind'], readonly [number[], number[]]>> = {
     [186, 170, 142],
   ],
   weed: [
-    [74, 66, 38],
-    [112, 98, 54],
+    [112, 92, 54],
+    [146, 124, 76],
   ],
   chip: [
     [140, 118, 94],

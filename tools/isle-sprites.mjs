@@ -140,10 +140,10 @@ function soften(plane, w, h, r) {
 
 /** The shadow's colour, and the most it covers. */
 const SHADE = [26, 38, 58],
-  SHADE_COVER = 0.42;
+  SHADE_COVER = 0.36;
 /** Where a point one texel up throws its shadow: right and down along the ground's own axis. */
-const CAST_X = 0.62,
-  CAST_Y = 0.31;
+const CAST_X = 0.5,
+  CAST_Y = 0.25;
 
 /** The shadow `png` throws from its footing at (ax, ay), away from the upper left: { png, ax, ay }. */
 export function castOf(png, ax, ay) {
@@ -158,8 +158,7 @@ export function castOf(png, ax, ay) {
       const up = Math.max(0, ay - y),
         px = Math.round(x + up * CAST_X) + PAD,
         py = Math.round(Math.max(y, ay) + up * CAST_Y);
-      for (let v = 0; v < 2; v++)
-        if (px < w && py + v < h) plane[(py + v) * w + px] = 1;
+      for (let v = 0; v < 2; v++) if (px < w && py + v < h) plane[(py + v) * w + px] = 1;
     }
   const soft = soften(plane, w, h, 3),
     out = blank(w, h);
@@ -271,6 +270,15 @@ function footOf(png) {
   return xs.reduce((a, b) => a + b, 0) / xs.length;
 }
 
+/** The sheet's stone a shade warmer and lighter, as the sand about it throws the sun back. */
+function sunned(png) {
+  for (let i = 0; i < png.data.length; i += 4)
+    [1.13, 1.08, 1].forEach((k, c) => {
+      png.data[i + c] = Math.min(255, Math.round(png.data[i + c] * k));
+    });
+  return png;
+}
+
 /** The finished frames of one sheet, { key, png, ax, ay }. */
 export function finishSheet(sheet, cells, pieces) {
   return pieces.flatMap((piece, i) => {
@@ -279,7 +287,7 @@ export function finishSheet(sheet, cells, pieces) {
       h = Math.round((cut.height * w) / cut.width),
       out = blank(w + 2 * PAD, h + 2 * PAD);
     PNG.bitblt(lanczos(cut, w, h), out, 0, 0, w, h, PAD, PAD);
-    const png = capPng(sharpen(out)).png,
+    const png = capPng(sharpen(piece.kind === 'rock' ? sunned(out) : out)).png,
       ax = piece.kind === 'trunk' ? footOf(png) : png.width / 2,
       ay = png.height - PAD - Math.round(piece.foot * w),
       frame = (suffix, f) => ({ key: `isle/${piece.id}${suffix}`, ...f });
