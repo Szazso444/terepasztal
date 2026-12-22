@@ -61,10 +61,10 @@ void depth(inout Water w) {
   float foot = near01(0.16, 0.0, w.shore);
   c *= mix(vec3(0.95, 0.98, 0.97), vec3(0.70, 0.74, 0.74), foot);
   float clear = max(near01(-0.02, 0.36, w.shore), 0.66 * foot);
-  // past the map's outline there is no painted ground to show
-  clear = max(clear, near01(-0.35, -0.05, w.past));
   // in a river and at its mouth the painter has water: a little of its streaks, none of its bank
   clear = mix(clear, mix(0.40, 0.90, near01(0.0, 0.12, w.shore)), near01(0.0, 0.3, w.river));
+  // past the map's outline there is no painted ground to show
+  clear = max(clear, near01(-0.35, -0.05, w.past));
   w.color = c;
   w.alpha = w.wet * clear;
 }`,

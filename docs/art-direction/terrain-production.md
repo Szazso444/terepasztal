@@ -235,8 +235,11 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   repeat both ways: stones in groups and the floor of sand and weed (`bottomPaint.ts`), drawn as the
   camera sees them and lit from the upper left, and the swells, small waves and dashes of the open
   water (`surfacePaint.ts`), drawn with the wind blowing down the sheet. A group of stones shows or
-  hides as a whole. A lake has the sea's colours and is only shallower (`LAKE_DEPTH`, `field.ts`).
-- The water's drawing goes on seven tiles past the map's outline (`edge.ts`) and thins out over the
+  hides as a whole, by what is read at its middle, and all of it blurs with depth. A lake has the sea's colours and is only shallower (`LAKE_DEPTH`, `field.ts`).
+- Under the first stretch of water the beach's own sand goes on; how wide that is comes from
+  `shallows` (`field.ts`): wide in a bay, narrow off a point and off rock. Rivers have the same water
+  over gravel.
+- The water's drawing goes on `EDGE_SEA` tiles past the map's outline (`edge.ts`) and thins out over the
   edge strip, and the coast along the outline is part of its field: a shore with shallows and a
   bottom like any other. `paintCoast` is drawn only where the shader is not. Even where `coastShore`
   lies on the outline the water stands 0.36 to 0.8 tile in (`coastShallows`), seen through: such a
