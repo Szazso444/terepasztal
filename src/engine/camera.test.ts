@@ -173,7 +173,10 @@ describe('zooming out past the field', () => {
     expect(Math.hypot(c.x - p.x, c.y - p.y)).toBeLessThan(1);
     c.flyTo(0, 0, { step: 1 });
     c.update(1 / 60);
+    // left again on the way there, the place to come back to is the end of the flight
+    expect(c.destination).toEqual({ x: 0, y: 0, step: 1 });
     c.pan(10, 0);
+    expect(c.destination).toEqual({ x: c.x, y: c.y, step: 1 });
     const { x, y } = c;
     c.update(1 / 60);
     expect([c.x, c.y]).toEqual([x, y]);

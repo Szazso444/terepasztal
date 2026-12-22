@@ -207,4 +207,16 @@ describe('the overview redrawing its shapes', () => {
     r.refresh(VIEW);
     expect(clears).not.toHaveBeenCalled();
   });
+
+  it('takes the wash off a chunk the pointer left while the borders were drawn again', () => {
+    const { r } = world();
+    const wash = (r as unknown as { hoverG: Graphics }).hoverG;
+    r.refresh(VIEW);
+    r.hoverChunk = 0;
+    r.refresh(VIEW);
+    expect(wash.context.instructions.length).toBeGreaterThan(0);
+    r.hoverChunk = -1;
+    r.refresh({ ...VIEW, zoom: VIEW.zoom * 2 });
+    expect(wash.context.instructions).toHaveLength(0);
+  });
 });
