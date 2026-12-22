@@ -6,6 +6,7 @@ import { Terrain } from '../world/tiles';
 import { headwaterAt, waterfallAt } from '../world/waterfalls';
 import { landscapeNoise } from './landscapeModel';
 import { paintedWater } from './terrainMaterials';
+import { BANDS, FoamMesh, paintedTexture } from './waterFoam';
 
 /**
  * Moving water over the painted ground, the art demo's Animated water (the author's decision of
@@ -101,24 +102,6 @@ function rippleTexture(): Texture | null {
   return Texture.from(c);
 }
 
-/** A canvas of `w` x `h` filled pixel by pixel as a texture; null under Node. */
-function painted(w: number, h: number, pixel: (x: number, y: number, out: number[]) => void) {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  const image = ctx.createImageData(w, h);
-  const out = [0, 0, 0, 0];
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      pixel(x, y, out);
-      image.data.set(out, (y * w + x) * 4);
-    }
-  ctx.putImageData(image, 0, 0);
-  return Texture.from(c);
-}
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** The corner each side of a tile starts at, going round it clockwise. */
 const CORNER_X = [-0.5, 0.5, 0.5, -0.5];
@@ -176,7 +159,7 @@ function swellTexture() {
   const W = 1024;
   const H = SWELL_PERIOD * SWELL_ROWS;
   const TAU = Math.PI * 2;
-  return painted(W, H, (x, y, out) => {
+  return paintedTexture(W, H, (x, y, out) => {
     const row = Math.floor(y / SWELL_PERIOD);
     const u = (x / W) * TAU;
     // a crest wanders along its length: no swell is ruled
@@ -207,7 +190,7 @@ function swellTexture() {
 function gustTexture() {
   const S = 512;
   const TAU = Math.PI * 2;
-  return painted(S, S, (x, y, out) => {
+  return paintedTexture(S, S, (x, y, out) => {
     const u = (x / S) * TAU;
     const v = (y / S) * TAU;
     const g =
@@ -246,6 +229,11 @@ function swashAt(u: number, ua: number) {
 }
 /** Samples of a tile's edge of shore. */
 const EDGE_SAMPLES = 5;
+/** The widest gap between the ends of two edges, in tiles, that a wave runs on over. */
+const JOIN = 0.8;
+/** How far the foam of a wave reaches back on the water and forward over the sand, in tiles. */
+const TAIL = 0.26;
+const LIP = 0.09;
 /** How far upwind open water counts, in tiles. */
 const FETCH = 7;
 /** The widest view, in world px, that still draws the shore's waves. */
@@ -386,16 +374,19 @@ export class WaterMotion {
     ny: new Float32Array(0),
     z: new Float32Array(0),
     next: new Int32Array(0),
+    /** the way along the shore to the sample, tiles, where its chain of samples began at 0 */
+    run: new Float32Array(0),
     energy: new Float32Array(0),
   };
+  /** the sample before each on the shore, or -1 */
+  private before = new Int32Array(0);
   private energyFor = -1;
   /** The first sample of each shore edge, by `tile * 4 + side`. */
   private edges = new Map<number, number>();
   private wet = buckets();
   private film = buckets();
-  private foam = buckets();
-  private clots = buckets();
-  private caps = buckets();
+  /** the lace of the breaking waves and the white caps */
+  private readonly foam: FoamMesh;
 
   constructor(
     private readonly map: GameMap,
@@ -411,17 +402,9 @@ export class WaterMotion {
       this.ripples.mask = this.mask;
     }
     this.root.addChild(this.ripples, this.strokes);
+    this.foam = new FoamMesh(this.root);
     this.root.visible = false;
-    this.lists = [
-      this.fine,
-      this.broad,
-      this.falling,
-      this.wet,
-      this.film,
-      this.foam,
-      this.clots,
-      this.caps,
-    ];
+    this.lists = [this.fine, this.broad, this.falling, this.wet, this.film];
   }
 
   /** The wind's layers, on a plane turned and squashed as the tiles are. */
@@ -497,7 +480,7 @@ export class WaterMotion {
           }
         }
       }
-    this.shore = {
+    const shore = {
       n: xs.length,
       x: Float32Array.from(xs),
       y: Float32Array.from(ys),
@@ -505,10 +488,69 @@ export class WaterMotion {
       ny: Float32Array.from(nys),
       z: Float32Array.from(zs),
       next: Int32Array.from(next),
+      run: new Float32Array(xs.length),
       energy: new Float32Array(xs.length),
     };
+    this.shore = shore;
+    this.joinShore();
     this.energyFor = -1;
     this.rebuildDepth();
+  }
+
+  /**
+   * Joins the samples of neighbouring edges where the shore runs on, so a wave runs along it in one
+   * line, and rounds the line: the tiles' corners do not show in the foam.
+   */
+  private joinShore() {
+    const { shore, map } = this;
+    const { n, x, y, nx, ny, next, run } = shore;
+    const starts = new Map<number, number>();
+    const corner = (cx: number, cy: number) =>
+      Math.round(cy * 2 + 1) * (map.w * 2 + 5) + cx * 2 + 1;
+    const ways = new Map<number, number>();
+    for (const [key, first] of this.edges) {
+      const i = key >> 2;
+      const tx = i % map.w;
+      const ty = Math.floor(i / map.w);
+      const dx = DIR_DX[(key & 3) as Dir];
+      const dy = DIR_DY[(key & 3) as Dir];
+      starts.set(corner(tx + (dx + dy) / 2, ty + (dy - dx) / 2), first);
+      ways.set(first + EDGE_SAMPLES - 1, corner(tx + (dx - dy) / 2, ty + (dy + dx) / 2));
+    }
+    const prev = new Int32Array(n).fill(-1);
+    for (const [last, at] of ways) {
+      const to = starts.get(at);
+      if (to !== undefined && Math.hypot(x[to] - x[last], y[to] - y[last]) < JOIN) next[last] = to;
+    }
+    for (let a = 0; a < n; a++) if (next[a] >= 0) prev[next[a]] = a;
+    for (const v of [x, y, nx, ny, x, y, nx, ny]) {
+      const was = v.slice();
+      for (let a = 0; a < n; a++) {
+        const p = prev[a] < 0 ? a : prev[a];
+        const q = next[a] < 0 ? a : next[a];
+        v[a] = (was[p] + 2 * was[a] + was[q]) / 4;
+      }
+    }
+    for (let a = 0; a < n; a++) {
+      const l = Math.hypot(nx[a], ny[a]) || 1;
+      nx[a] /= l;
+      ny[a] /= l;
+    }
+    // how far along each chain a sample lies; a chain that closes on itself starts anywhere
+    const seen = new Uint8Array(n);
+    const follow = (a: number) => {
+      for (let at = 0, b = a; ;) {
+        seen[b] = 1;
+        run[b] = at;
+        const c = next[b];
+        if (c < 0 || seen[c]) return;
+        at += Math.hypot(x[c] - x[b], y[c] - y[b]);
+        b = c;
+      }
+    };
+    for (let a = 0; a < n; a++) if (prev[a] < 0) follow(a);
+    for (let a = 0; a < n; a++) if (!seen[a]) follow(a);
+    this.before = prev;
   }
 
   /** How far each tile lies from land, up to DEEP, for the swells and the white caps. */
@@ -658,6 +700,15 @@ export class WaterMotion {
       }
       shore.energy[p] = facing * (open / FETCH);
     }
+    // where the shore turns out of the wind the waves die away along it
+    for (let round = 0; round < 3; round++) {
+      const was = shore.energy.slice();
+      for (let p = 0; p < shore.n; p++) {
+        const a = this.before[p] < 0 ? p : this.before[p];
+        const b = shore.next[p] < 0 ? p : shore.next[p];
+        shore.energy[p] = (was[a] + 2 * was[p] + was[b]) / 4;
+      }
+    }
   }
 
   /**
@@ -694,7 +745,7 @@ export class WaterMotion {
 
   /** The waves breaking on the shores in view, the demo's drawShore at its Swell and Gentle. */
   private drawShore(clock: number, view: View, wind: WaterWind) {
-    const { shore, wet, film, foam, clots } = this;
+    const { shore, wet, film, foam } = this;
     const s = wind.strength;
     if (s < 0.05 || !shore.n || view.w > SHORE_VIEW) return;
     this.shoreEnergy(wind);
@@ -749,26 +800,22 @@ export class WaterMotion {
         const lace = smooth((landscapeNoise(along * 2.1 + m * 13.7, m * 5.31, seed) - 0.2) / 0.42);
         const fo = a1 * fk * lace;
         if (fo < 0.05) continue;
-        const bucket = Math.min(BUCKETS - 1, Math.round(fo * BUCKETS));
+        const band = Math.min(BANDS, Math.round(fo * BANDS));
+        if (band < 1) continue;
         const offA = a0 >= 0 ? a0 * R * big : a0 * B;
         const offB = b0 >= 0 ? b0 * R * big : b0 * B;
-        const ax = shore.x[a] + shore.nx[a] * offA;
-        const ay = shore.y[a] + shore.ny[a] * offA;
-        q[0] = (ax - ay) * 32;
-        q[1] = (ax + ay) * 16 + shore.z[a];
-        const bx = shore.x[b] + shore.nx[b] * offB;
-        const by = shore.y[b] + shore.ny[b] * offB;
-        q[2] = (bx - by) * 32;
-        q[3] = (bx + by) * 16 + shore.z[b];
-        foam[bucket].push4(q[0], q[1], q[2], q[3]);
-        const clot = smooth((landscapeNoise(along * 5.3 + m * 7.9, m * 3.7, seed) - 0.52) / 0.2);
-        if (clot > 0.1)
-          clots[Math.min(BUCKETS - 1, Math.round(fo * clot * BUCKETS))].push4(
-            q[0],
-            q[1],
-            q[2],
-            q[3],
-          );
+        // round from the tail at `a`: tail at `b`, then the lip at `b` and `a`
+        for (let c = 0; c < 4; c++) {
+          const at = c === 0 || c === 3 ? a : b;
+          const off = (at === a ? offA : offB) + (c < 2 ? -TAIL : LIP);
+          const px = shore.x[at] + shore.nx[at] * off;
+          const py = shore.y[at] + shore.ny[at] * off;
+          q[c * 2] = (px - py) * 32;
+          q[c * 2 + 1] = (px + py) * 16 + shore.z[at];
+        }
+        const from = shore.run[a] + m * 0.37;
+        const step = Math.hypot(shore.x[b] - shore.x[a], shore.y[b] - shore.y[a]);
+        foam.edge(q, from, from + step, band);
       }
     }
   }
@@ -870,14 +917,16 @@ export class WaterMotion {
   }
 
   private drawStreaks(clock: number, view: View, rows: Rows, wind: WaterWind, rain: number) {
-    const { map, strokes: g, fine, broad, falling, wet, film, foam, clots, caps, lists } = this;
+    const { map, strokes: g, fine, broad, falling, wet, film, foam, lists } = this;
     for (let l = 0; l < lists.length; l++) {
       const list = lists[l];
       for (let k = 0; k < list.length; k++) list[k].n = 0;
     }
     g.clear();
+    foam.begin();
     this.drawShore(clock, view, wind);
     this.drawCaps(clock, view, rows, wind);
+    foam.end();
     this.rainRings(clock, view, rain);
     const { w, flowDir } = map;
     const inView = this.inView;
@@ -927,10 +976,6 @@ export class WaterMotion {
     }
     this.quads(wet, 0x7a5428, 0.3);
     this.quads(film, 0xb0dad4, 0.3);
-    this.draw(foam, 0xdceae6, 2.4, 0.26);
-    this.draw(clots, 0xe0ece8, 1.6, 0.55);
-    this.draw(foam, 0xe4eeea, 0.8, 0.8);
-    this.draw(caps, 0xe2ece8, 1.3, 0.75);
     this.draw(broad, STREAK, 1.9, 0.4);
     this.draw(fine, STREAK, 0.7, 0.4);
     this.draw(falling, FOAM, 1.1, 0.85);
@@ -1027,7 +1072,7 @@ export class WaterMotion {
   private drawCaps(clock: number, view: View, rows: Rows, wind: WaterWind) {
     const s = wind.strength;
     if (s < CAPS_FROM || view.w > SHORE_VIEW) return;
-    const { map, caps, depth } = this;
+    const { map, foam, depth, quad: q } = this;
     const { w, terrain } = map;
     const tox = wind.tile.x;
     const toy = wind.tile.y;
@@ -1044,24 +1089,24 @@ export class WaterMotion {
         const f = c - m;
         if (f > 0.5 || hash2(wx + m, wy, 75) > odds) continue;
         const a = smooth(f / 0.07) * (1 - smooth((f - 0.1) / 0.4));
-        const bucket = Math.min(BUCKETS - 1, Math.floor(a * BUCKETS));
-        if (bucket < 1) continue;
+        const band = Math.round(a * BANDS * 0.7);
+        if (band < 1) continue;
         const along = hash2(wx, wy + m, 76) - 0.5 + 0.05 + 0.22 * f;
         const side = hash2(wx + 1, wy + m, 77) - 0.5;
         const px = x + tox * along - toy * side;
         const py = y + toy * along + tox * side;
-        const l = 0.06 + 0.05 * hash2(wx, wy + m, 78) + 0.03 * s;
-        // tileToWorld of each end, without the objects
-        const p0 = px + toy * l;
-        const p1 = py - tox * l;
-        const q0 = px - toy * l;
-        const q1 = py + tox * l;
-        caps[bucket].push4(
-          (p0 - p1) * HALF_W,
-          (p0 + p1) * HALF_H,
-          (q0 - q1) * HALF_W,
-          (q0 + q1) * HALF_H,
-        );
+        const l = 0.13 + 0.1 * hash2(wx, wy + m, 78) + 0.04 * s;
+        const deep = l * 0.8;
+        // the crest lies across the wind and leans downwind; round from its back
+        for (let c = 0; c < 4; c++) {
+          const side = c === 0 || c === 3 ? l : -l;
+          const down = c < 2 ? -deep : deep * 0.6;
+          const cx = px + toy * side + tox * down;
+          const cy = py - tox * side + toy * down;
+          q[c * 2] = (cx - cy) * HALF_W;
+          q[c * 2 + 1] = (cx + cy) * HALF_H;
+        }
+        foam.cap(q, hash2(wx, wy + m, 79), band);
       }
   }
 

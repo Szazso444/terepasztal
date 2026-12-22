@@ -8,7 +8,7 @@ import { WaterMotion, type WaterWind } from './waterMotion';
  * #559: drawStreaks must draw exactly what it drew when it allocated freely. The test records
  * every command it sends to the Graphics (method, arguments, style, in order) and hashes the
  * numbers (to `STEPS`), so a changed coordinate, order or style changes the hash. The golden values were
- * taken from the allocating implementation.
+ * taken from the allocating implementation, and again when the foam became a painted mesh.
  */
 
 const METHODS = [
@@ -93,13 +93,25 @@ function run(c: Case, map: GameMap) {
   const motion = new WaterMotion(map, elevation, () => true);
   const rec = new Recorder();
   spy(motion, rec);
+  // the foam of the waves and the white caps are quads of a mesh of their own
+  const { foam } = motion as unknown as {
+    foam: Record<'edge' | 'cap', (p: ArrayLike<number>, ...a: number[]) => void>;
+  };
+  for (const name of ['edge', 'cap'] as const) {
+    const orig = foam[name].bind(foam);
+    foam[name] = (p, ...a) => {
+      rec.record(name, [...Array.from(p), ...a]);
+      rec.filled[name] = (rec.filled[name] ?? 0) + 1;
+      orig(p, ...a);
+    };
+  }
   const rows = () => viewTileRows(c.view, 120, map.w, map.h);
   let last = 0;
   for (const clock of c.clocks) {
     motion.update(clock - last + 0.04, clock, c.view, rows, map.w * map.h, c.wind, c.rain);
     last = clock;
     const lists = motion as unknown as Record<string, { n: number }[]>;
-    for (const name of ['fine', 'broad', 'falling', 'wet', 'film', 'foam', 'clots', 'caps'])
+    for (const name of ['fine', 'broad', 'falling', 'wet', 'film'])
       rec.filled[name] = (rec.filled[name] ?? 0) + lists[name].reduce((n, b) => n + b.n, 0);
   }
   return rec;
@@ -164,7 +176,7 @@ const CASES: Case[] = [
  * then written again with the numbers rounded to `STEPS`, from a run whose exact hashes were still
  * the earlier ones: case 1 hashed apart on the Node 22 of the CI by exact bits.
  */
-const GOLDEN: number[] = [3113516876, 829655652, 2923503943, 2196614506, 3800545003];
+const GOLDEN: number[] = [3113516876, 521376440, 3415631966, 3568951026, 3800545003];
 
 describe('drawStreaks draws what it always drew (#559)', () => {
   CASES.forEach((c, i) => {
@@ -187,7 +199,7 @@ describe('drawStreaks draws what it always drew (#559)', () => {
       circles += rec.counts.circle ?? 0;
       rings += rec.counts.ellipse ?? 0;
     }
-    for (const k of ['fine', 'broad', 'falling', 'wet', 'film', 'foam', 'clots', 'caps'])
+    for (const k of ['fine', 'broad', 'falling', 'wet', 'film', 'edge', 'cap'])
       expect(total[k], k).toBeGreaterThan(100);
     expect(circles).toBeGreaterThan(0);
     expect(rings).toBeGreaterThan(100);
