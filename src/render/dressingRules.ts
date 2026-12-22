@@ -12,11 +12,14 @@ import {
   HAY,
   ORCHARD,
   SHADOW_WIDTH,
+  SHRUBS,
+  STREET_TREES,
   alongAxis,
   dressingKey,
   segmentStep,
   type Family,
 } from './dressingKit';
+import type { YardStage } from './dressingStage';
 
 /*
  * Where the terrain dressing goes. Everything here is pure: a piece is decided from the world seed,
@@ -32,7 +35,8 @@ export interface Tile {
   y: number;
 }
 
-export type SiteKind = 'farm' | 'lumber' | 'quarry' | 'station' | 'warehouse' | 'town' | 'house';
+export type SiteKind =
+  'farm' | 'lumber' | 'quarry' | 'station' | 'warehouse' | 'depot' | 'town' | 'house';
 
 /** A door's outside: the tile across the side it faces and the side. */
 export interface DoorReach {
@@ -52,6 +56,8 @@ export interface DressingSite {
   h: number;
   street: DoorReach | null;
   platform: DoorReach | null;
+  /** how developed it is (dressingStage.ts): houses, town halls and stations; 1 if not said */
+  stage?: YardStage;
 }
 
 /** Why a tile cannot carry dressing. */
@@ -210,7 +216,12 @@ export function tileBlock(env: TileEnv, x: number, y: number, o: BlockOptions = 
 export function showable(map: GameMap, env: DynamicEnv, p: Piece) {
   // a path runs on under the rails, as a level crossing does; everything else gives way to them
   const sees = /\/path_(?!patch)/.test(p.frame) ? { ...env, track: undefined } : env;
-  return p.tiles.every((t) => !dynamicBlock(sees, t.x, t.y) && levelAt(map, t.x, t.y) === p.level);
+  // a town's own paving is ground to a yard, not work that takes the tile
+  const over = p.paved ? { ...sees, city: undefined } : sees;
+  // a yard's fence or wall stands along a lane: only a road on both its sides takes its line
+  const lane = p.paved && p.axis && !p.tiles.every((t) => env.road?.(t.x, t.y));
+  const last = lane ? { ...over, road: undefined } : over;
+  return p.tiles.every((t) => !dynamicBlock(last, t.x, t.y) && levelAt(map, t.x, t.y) === p.level);
 }
 
 /** One drawn piece. */
@@ -234,39 +245,14 @@ export interface Piece {
   /** width of the contact shadow it throws, world px */
   shadow?: number;
   site: string;
-  /** which yard composition of its place it belongs to (houses and towns) */
-  yard?: YardKind;
+  /** the stages of its place it shows at (both included); at every one if not said */
+  from?: YardStage;
+  to?: YardStage;
+  /** flat paving people walk on: it takes its tile from no other piece and no path */
+  walk?: boolean;
+  /** it may stand on the town's paving */
+  paved?: boolean;
 }
-
-/**
- * The yard compositions a house or a town may get: a bed, a hedged bed, a walled corner, rows of
- * beds, a haystack in a fence, a woodpile, a small paddock, sheaves, a front garden either side of
- * the path from the door, a well, an orchard row, flower beds, an apiary, a washing line, a handcart
- * with goods, a scarecrow in its plot, a compost heap with a barrow, or nothing. Each is oriented
- * to the door (`Ctx.front`) and is chosen from the seed and the place (`yardOf`), among those the
- * free ground has room for.
- */
-export const YARD_KINDS = [
-  'plot',
-  'hedged_plot',
-  'walled_corner',
-  'bean_rows',
-  'haystack_fence',
-  'woodpile',
-  'paddock',
-  'sheaves',
-  'front_garden',
-  'well_yard',
-  'orchard',
-  'flower_beds',
-  'apiary',
-  'washing',
-  'cart_yard',
-  'scarecrow_plot',
-  'compost',
-  'bare',
-] as const;
-export type YardKind = (typeof YARD_KINDS)[number];
 
 /** What planning reads. */
 export interface PlanEnv {
@@ -283,9 +269,20 @@ export interface PlanEnv {
   track?(x: number, y: number): boolean;
   /** the axis a path must run along to cross the rail on this tile like a level crossing, or null */
   crossAxis?(x: number, y: number): 'x' | 'y' | null;
+  /** whether a road lies on the tile now (the player's work): lanes get a verge */
+  road?(x: number, y: number): boolean;
 }
 
 const ring = (n: number) => Math.round(n);
+
+/** The places whose pieces may stand on the town's paving. */
+const PAVED_KINDS: ReadonlySet<SiteKind> = new Set([
+  'house',
+  'town',
+  'station',
+  'warehouse',
+  'depot',
+]);
 
 class Ctx {
   readonly wx: number;
@@ -296,8 +293,8 @@ class Ctx {
   readonly front: Dir;
   /** the tile outside the street door */
   readonly reach: Tile | null;
-  /** the yard composition being planned, which the pieces made meanwhile carry */
-  yard: YardKind | undefined;
+  /** the stages the pieces made meanwhile show at */
+  span: readonly [YardStage, YardStage] | undefined;
   /** tiles this place has taken with a flat piece or a single thing */
   readonly taken = new Set<string>();
   /** the run (by number) standing on each line between two tiles */
@@ -354,6 +351,7 @@ class Ctx {
   free(x: number, y: number, ground: 'grass' | 'any' = 'grass', scatter = true) {
     if (this.env.reserved?.has(`${x},${y}`)) return false;
     if (this.reach && x === this.reach.x && y === this.reach.y) return false;
+    if (this.env.road?.(x, y)) return false;
     return this.clear(x, y, ground, scatter);
   }
   add(p: Omit<Piece, 'id' | 'level' | 'site'>, role: string) {
@@ -363,30 +361,14 @@ class Ctx {
       level: this.level,
       site: this.site.key,
     };
-    if (this.yard) piece.yard = this.yard;
+    if (this.span) [piece.from, piece.to] = this.span;
+    if (PAVED_KINDS.has(this.site.kind)) piece.paved = true;
     this.out.push(piece);
     if (takes(piece)) for (const t of piece.tiles) this.taken.add(`${t.x},${t.y}`);
   }
   covered(x: number, y: number) {
     const s = this.site;
     return x >= s.x && y >= s.y && x < s.x + s.w && y < s.y + s.h;
-  }
-  /** Runs `fn`; if it says no, everything it planned is taken back. */
-  attempt(fn: () => boolean) {
-    const out = this.out.length,
-      n = this.n,
-      runs = this.runs,
-      taken = new Set(this.taken),
-      lines = new Map(this.ownLines);
-    if (fn()) return true;
-    this.out.length = out;
-    this.n = n;
-    this.runs = runs;
-    this.taken.clear();
-    for (const k of taken) this.taken.add(k);
-    this.ownLines.clear();
-    for (const [k, v] of lines) this.ownLines.set(k, v);
-    return false;
   }
   /** The next run's number: one run may stand on a line in several segments, two may not. */
   nextRun() {
@@ -474,6 +456,8 @@ function run(
     ends?: 'low' | 'high';
     /** which end the first segment starts at; the leftover goes to the other, or half to each */
     anchor?: 'from' | 'to' | 'centre';
+    /** the run it replaces at another stage, whose lines it may stand on */
+    runNo?: number;
   } = {},
 ) {
   const step = segmentStep(family),
@@ -481,7 +465,7 @@ function run(
     left = edge.to - edge.from - n * step,
     base = edge.from + (opts.anchor === 'to' ? left : opts.anchor === 'centre' ? left / 2 : 0),
     pieces: Piece[] = [],
-    runNo = c.nextRun();
+    runNo = opts.runNo ?? c.nextRun();
   for (let k = 0; k < n; k++) {
     const mid = base + (k + 0.5) * step;
     if (opts.skip?.(k, n, mid)) continue;
@@ -554,9 +538,9 @@ function stand(c: Ctx, name: string, t: Tile, salt: number, role: string, jitter
 }
 
 /** A flat piece on one tile. */
-function lay(c: Ctx, name: string, t: Tile, role: string) {
+function lay(c: Ctx, name: string, t: Tile, role: string, walk = false) {
   c.add(
-    { frame: dressingKey(name), layer: 'ground', tx: t.x, ty: t.y, tiles: [t], depth: 0 },
+    { frame: dressingKey(name), layer: 'ground', tx: t.x, ty: t.y, tiles: [t], depth: 0, walk },
     role,
   );
 }
@@ -675,6 +659,10 @@ function yard(
     used.add(order[i]);
   }
   const rest = order.filter((t) => !used.has(t));
+  // sheaves stand on the reaped and the ripe beds
+  let k = 0;
+  for (const p of c.out.filter((q) => /crop_(wheat|stubble)$/.test(q.frame)))
+    stand(c, 'wheat_sheaves', p.tiles[0], 75 + k++, 'sheaves', 0.22);
   for (let i = 0; i < hay && i < rest.length; i++)
     stand(c, c.pick(HAY, 40 + i), rest[i], 60 + i, 'hay');
   if (hay < rest.length && c.r(12) < 0.6) stand(c, 'trough', rest[hay], 70, 'trough');
@@ -742,254 +730,272 @@ function ringObjects(c: Ctx, names: readonly string[], n: number, role: string) 
     .forEach((t, k) => stand(c, c.pick(names, 100 + k), t, 110 + k, role));
 }
 
-/** A bed of one of `kinds` on tile `t`, if the ground is free for it. */
-function bed(c: Ctx, t: Tile, salt: number, kinds: readonly string[] = GARDEN_CROPS) {
-  if (!c.free(t.x, t.y, 'grass', false)) return false;
-  lay(c, c.pick(kinds, salt), t, 'bed');
-  return true;
+/** A thing placed within tile `t`: `f` tiles towards the door's side, `o` towards `side`. */
+function put(
+  c: Ctx,
+  name: string,
+  t: Tile,
+  role: string,
+  from: YardStage,
+  o: { to?: YardStage; f?: number; o?: number; side?: Dir } = {},
+) {
+  const side = o.side ?? c.front,
+    tx = t.x + DIR_DX[c.front] * (o.f ?? 0) + DIR_DX[side] * (o.o ?? 0),
+    ty = t.y + DIR_DY[c.front] * (o.f ?? 0) + DIR_DY[side] * (o.o ?? 0);
+  c.span = [from, o.to ?? 4];
+  c.add(
+    {
+      frame: dressingKey(name),
+      layer: 'object',
+      tx,
+      ty,
+      tiles: [t],
+      depth: depthKey(tx, ty, 10),
+      shadow: SHADOW_WIDTH[name],
+    },
+    role,
+  );
+  c.span = undefined;
 }
 
-/** A standing single on tile `t`, if the ground is free for it. */
-function thing(
+/** A flat piece on tile `t` over a span of stages. */
+function floor(
   c: Ctx,
+  name: string,
   t: Tile,
-  names: readonly string[],
-  salt: number,
   role: string,
-  ground: 'grass' | 'any' = 'any',
+  from: YardStage,
+  to: YardStage = 4,
+  walk = false,
 ) {
-  if (!c.free(t.x, t.y, ground, false)) return false;
-  stand(c, c.pick(names, salt), t, salt + 1, role);
-  return true;
+  c.span = [from, to];
+  lay(c, name, t, role, walk);
+  c.span = undefined;
 }
+
+/** The axis of the lines that run across the door's way (the front and back edges). */
+const acrossDoor = (c: Ctx) => (c.front === Dir.N || c.front === Dir.S ? 'x' : 'y');
 
 /**
- * Two edges of tile `t` that meet at a corner, `d1` and `d2` perpendicular, run in `family` (a
- * hedge or a dry wall with a pillar at each end): the tile is shut in on those sides.
+ * One line of a plot's edge through its stages: picket fence, then a dry stone wall with its
+ * pillars, then (but at the back, where the wall stays) a clipped hedge. A `gate` line has its
+ * opening by the house.
  */
-function corner(c: Ctx, family: Family, t: Tile, d1: Dir, d2: Dir) {
-  const edges = [edgeOf(t, d1), edgeOf(t, d2)],
-    step = segmentStep(family),
-    ends = new Set<string>();
-  for (const e of edges) {
-    const other = edges[edges[0] === e ? 1 : 0],
-      shared = other.fixed,
-      anchor = Math.abs(shared - e.from) <= Math.abs(shared - e.to) ? 'from' : 'to',
-      pieces = run(c, family, e, family, { anchor, ends: anchor === 'from' ? 'high' : 'low' });
-    if (family !== 'wall' || !pieces.length) continue;
-    for (const [p, sign] of [
-      [pieces[0], -1],
-      [pieces[pieces.length - 1], 1],
-    ] as const) {
-      const tx = p.axis === 'x' ? p.tx + (sign * step) / 2 : p.tx,
-        ty = p.axis === 'y' ? p.ty + (sign * step) / 2 : p.ty,
-        key = tx.toFixed(2) + ',' + ty.toFixed(2);
-      if (ends.has(key)) continue;
-      ends.add(key);
-      c.add(
-        {
-          frame: dressingKey('wall_pillar'),
-          layer: 'object',
-          tx,
-          ty,
-          tiles: p.tiles,
-          depth: depthKey(tx, ty, 9) + 0.5,
-          shadow: SHADOW_WIDTH.wall_pillar,
-        },
-        'pillar',
-      );
+function enclose(c: Ctx, e: Edge, from: YardStage, kind: 'side' | 'front' | 'back') {
+  const runNo = c.nextRun(),
+    gate = kind === 'front' ? (k: number) => k === 0 : undefined,
+    part = (family: Family, a: YardStage, b: YardStage) => {
+      c.span = [a, b];
+      const pieces = run(c, family, e, family, {
+        runNo,
+        anchor: 'centre',
+        // a picket line has a wooden gate, a wall or a hedge a plain gap
+        ...(family === 'picket' ? { gate } : { skip: gate }),
+      });
+      c.span = undefined;
+      return pieces;
+    };
+  part('picket', from, 2);
+  part('wall', from > 3 ? from : 3, kind === 'back' ? 4 : 3);
+  if (kind !== 'back') part('hedge', 4, 4);
+}
+
+/** A pillar where two walls of a plot's back corner meet. */
+function pillar(c: Ctx, t: Tile, side: Dir) {
+  const tx = t.x + (DIR_DX[side] + DIR_DX[c.back]) * 0.5,
+    ty = t.y + (DIR_DY[side] + DIR_DY[c.back]) * 0.5;
+  c.span = [3, 4];
+  c.add(
+    {
+      frame: dressingKey('wall_pillar'),
+      layer: 'object',
+      tx,
+      ty,
+      tiles: [t],
+      depth: depthKey(tx, ty, 9) + 0.5,
+      shadow: SHADOW_WIDTH.wall_pillar,
+    },
+    'pillar',
+  );
+  c.span = undefined;
+}
+
+/** What may stand in the working side of a garden, one to a house. */
+const ACCENTS = [
+  'shed',
+  'shed',
+  'yard_well',
+  'yard_well',
+  'yard_rain_barrel',
+  'yard_skeps',
+  'yard_handcart',
+];
+
+/**
+ * A house's plot. Every spot is decided here for all stages at once, so a stage only adds to or
+ * replaces what stood on the same spot, and no neighbour's share moves when a house grows: the
+ * garden side (`a`), the working side (`b`), the back, the two back corners and the doorstep.
+ */
+function plot(c: Ctx) {
+  const sides = c.sides(),
+    roomy = (d: Dir) => {
+      const t = c.along(d, 'mid');
+      return c.free(t.x, t.y, 'grass', false);
+    },
+    // the garden goes where there is room for it: a neighbour may hold the favoured side
+    [a, b] = !roomy(sides[0]) && roomy(sides[1]) ? [sides[1], sides[0]] : sides,
+    ta = c.along(a, 'mid'),
+    tb = c.along(b, 'mid'),
+    tk = c.behind(a, 1)[0],
+    ca = c.along(a, 'backCorner'),
+    cb = c.along(b, 'backCorner'),
+    free = (t: Tile) => c.free(t.x, t.y, 'grass', false),
+    garden = free(ta),
+    work = free(tb),
+    orchard = free(tk),
+    cornerA = free(ca),
+    cornerB = free(cb),
+    across = acrossDoor(c),
+    picked = c.pick(ACCENTS, 24),
+    accent = picked === 'yard_handcart' ? alongAxis(picked, across) : picked;
+
+  if (garden) {
+    floor(c, 'path_patch', ta, 'bed', 0, 0);
+    floor(c, c.pick(GARDEN_CROPS, 21), ta, 'bed', 1, 1);
+    floor(c, c.pick(FLOWER_BEDS, 22), ta, 'bed', 2);
+    const bloom = c.pick(SHRUBS, 23);
+    put(c, bloom, ta, 'shrub', 3, { f: -0.3, o: 0.3, side: a });
+    put(c, bloom, ta, 'shrub', 3, { f: 0.04, o: 0.38, side: a });
+    put(c, 'gate_lamp', ta, 'lamp', 3, { f: 0.44, o: -0.4, side: a });
+    put(c, alongAxis('planter', across), ta, 'planter', 4, { f: 0.4, o: 0.04, side: a });
+    put(c, 'lamp_post', ta, 'streetlamp', 4, { f: 0.42, o: 0.42, side: a });
+    enclose(c, edgeOf(ta, a), 1, 'side');
+    enclose(c, edgeOf(ta, c.back), 1, 'back');
+    enclose(c, edgeOf(ta, c.front), 1, 'front');
+    pillar(c, ta, a);
+    // with no room for a working side the garden holds the wood pile and the shed or well
+    if (!work) {
+      put(c, 'woodpile', ta, 'woodpile', 1, { f: 0.04, o: -0.4, side: a });
+      put(c, accent, ta, 'accent', 2, { f: -0.3, o: -0.24, side: a });
     }
   }
-}
-
-/** One edge along a row of tiles, on the same `side` of each. */
-function rowEdge(tiles: readonly Tile[], side: Dir): Edge {
-  const a = edgeOf(tiles[0], side),
-    b = edgeOf(tiles[tiles.length - 1], side);
-  return { ...a, from: Math.min(a.from, b.from), to: Math.max(a.to, b.to) };
-}
-
-/**
- * The yards, each decided against the door: `a` is the side beside the door the place favours, `b`
- * the other; the front is the door's side and the back is opposite it. A composition says no when
- * a tile it needs is taken, and the next is tried (`yardOf`).
- */
-const YARDS: Record<Exclude<YardKind, 'bare'>, (c: Ctx, a: Dir, b: Dir) => boolean> = {
-  plot(c, a) {
-    if (!bed(c, c.along(a, 'mid'), 21)) return false;
-    // a second bed behind the first
-    if (c.r(41) < 0.6) bed(c, c.along(a, 'backCorner'), 24);
-    return true;
-  },
-  hedged_plot(c, a) {
-    const t = c.along(a, 'mid');
-    if (!bed(c, t, 21)) return false;
-    corner(c, 'hedge', t, a, c.back);
-    return true;
-  },
-  walled_corner(c, a) {
-    const t = c.behind(a, 1)[0];
-    if (!bed(c, t, 21, CROPS)) return false;
-    corner(c, 'wall', t, c.back, a);
-    return true;
-  },
-  bean_rows(c, a) {
-    // two or three beds side by side behind the house, a hedge along their far edge
-    const row = c.behind(a, 3);
-    if (!bed(c, row[0], 21, ['crop_seedlings', 'crop_cabbage']) || !bed(c, row[1], 22))
-      return false;
-    let n = 2;
-    if (c.r(43) < 0.55 && bed(c, row[2], 23, ['crop_seedlings', 'crop_cabbage'])) n = 3;
-    run(c, 'hedge', rowEdge(row.slice(0, n), c.back), 'hedge', { anchor: 'centre' });
-    return true;
-  },
-  haystack_fence(c, a) {
-    const t = c.along(a, 'back');
-    if (!thing(c, t, HAY, 40, 'hay')) return false;
-    corner(c, 'fence', t, a, c.back);
-    return true;
-  },
-  woodpile(c, a) {
-    if (!thing(c, c.along(a, 'back'), ['woodpile'], 60, 'woodpile')) return false;
-    thing(c, c.along(a, 'backCorner'), ['barrels', 'crate', 'sacks'], 62, 'goods');
-    return true;
-  },
-  well_yard(c, a, b) {
-    // a well against the wall, a rain barrel on the wall's other side
-    if (!thing(c, c.along(a, 'mid'), ['yard_well'], 120, 'well')) return false;
-    thing(c, c.along(b, 'mid'), ['yard_rain_barrel'], 122, 'barrel');
-    if (c.r(45) < 0.5) thing(c, c.along(a, 'backCorner'), ['crate', 'barrels'], 124, 'goods');
-    return true;
-  },
-  orchard(c, a) {
-    // a row of fruit trees behind the house, now and then a second row behind it
-    const row = c.behind(a, 3),
-      trees = (tiles: Tile[], salt: number) =>
-        tiles.filter((t, k) => thing(c, t, ORCHARD, salt + 2 * k, 'tree', 'grass')).length;
-    if (trees(row, 130) < 2) return false;
-    if (c.r(46) < 0.5) trees(c.behind(a, 3, 2), 140);
-    return true;
-  },
-  flower_beds(c, a, b) {
-    // a bed or two of flowers beside the house, a bench of skeps now and then in the other bed's place
-    const t = c.along(a, 'mid');
-    if (!bed(c, t, 150, FLOWER_BEDS)) return false;
-    const second = c.r(47) < 0.5 ? c.along(a, 'backCorner') : c.along(b, 'mid');
-    bed(c, second, 152, FLOWER_BEDS);
-    return true;
-  },
-  apiary(c, a) {
-    if (!thing(c, c.along(a, 'mid'), ['yard_skeps'], 160, 'skeps')) return false;
-    bed(c, c.along(a, 'backCorner'), 162, FLOWER_BEDS);
-    if (c.r(48) < 0.5) bed(c, c.behind(a, 1)[0], 164, FLOWER_BEDS);
-    return true;
-  },
-  washing(c, a, b) {
-    // a line along the wall: the axis of the tiles the wall runs along
-    const axis = a === Dir.N || a === Dir.S ? 'x' : 'y';
-    if (!thing(c, c.along(a, 'mid'), [alongAxis('yard_washing', axis)], 170, 'washing'))
-      return false;
-    thing(c, c.along(a, 'backCorner'), ['yard_rain_barrel', 'crate'], 172, 'goods');
-    if (c.r(49) < 0.4) bed(c, c.along(b, 'mid'), 174, ['crop_cabbage', 'crop_seedlings']);
-    return true;
-  },
-  cart_yard(c, a) {
-    const axis = a === Dir.N || a === Dir.S ? 'x' : 'y';
-    if (!thing(c, c.along(a, 'mid'), [alongAxis('yard_handcart', axis)], 180, 'cart')) return false;
-    thing(
-      c,
-      c.along(a, 'backCorner'),
-      ['hay_bales', 'barrels', 'sacks', 'crate_stack'],
-      182,
-      'goods',
-    );
-    return true;
-  },
-  scarecrow_plot(c, a) {
-    // a plot with its scarecrow standing in it, and a second bed behind
-    const t = c.along(a, 'mid');
-    if (!bed(c, t, 190, ['crop_wheat', 'crop_seedlings', 'crop_plough'])) return false;
-    stand(c, 'yard_scarecrow', t, 192, 'scarecrow', 0.05);
-    if (c.r(50) < 0.6) bed(c, c.along(a, 'backCorner'), 194, ['crop_wheat', 'crop_stubble']);
-    return true;
-  },
-  compost(c, a, b) {
-    const axis = a === Dir.N || a === Dir.S ? 'x' : 'y';
-    if (!thing(c, c.along(a, 'mid'), ['yard_compost'], 230, 'compost')) return false;
-    thing(c, c.along(a, 'backCorner'), [alongAxis('yard_barrow', axis)], 232, 'barrow');
-    if (c.r(51) < 0.4) thing(c, c.along(b, 'mid'), ['woodpile'], 234, 'woodpile');
-    return true;
-  },
-  paddock(c, a) {
-    // a pen against the house wall, fenced on its other three sides, with a gate on the far one
-    const t = c.along(a, 'mid');
-    if (!thing(c, t, ['trough'], 70, 'trough')) return false;
-    const far = edgeOf(t, a);
-    for (const e of [far, edgeOf(t, c.front), edgeOf(t, c.back)])
-      run(c, 'fence', e, 'fence', { gate: (k) => e === far && k === 0 });
-    return true;
-  },
-  sheaves(c, a) {
-    if (!thing(c, c.along(a, 'mid'), ['wheat_sheaves'], 80, 'sheaves')) return false;
-    thing(c, c.along(a, 'backCorner'), ['hay_bales', 'wheat_sheaves'], 84, 'sheaves');
-    if (c.r(44) < 0.4) thing(c, c.behind(a, 1)[0], ['hay_bales'], 88, 'sheaves');
-    return true;
-  },
-  front_garden(c, a, b) {
-    // a bed either side of the path from the door, hedged on the sides away from it
-    const reach = c.reach;
-    if (!reach) return false;
-    const ahead = { x: reach.x + DIR_DX[c.front], y: reach.y + DIR_DY[c.front] };
-    if (!c.clear(ahead.x, ahead.y, 'any', false)) return false;
-    const l = c.along(a, 'frontCorner'),
-      r = c.along(b, 'frontCorner');
-    if (!bed(c, l, 21) || !bed(c, r, 22)) return false;
-    corner(c, 'hedge', l, a, c.front);
-    corner(c, 'hedge', r, b, c.front);
-    return true;
-  },
-};
-
-/** How often each yard is meant to come up, against the others. */
-const YARD_WEIGHT: Record<YardKind, number> = {
-  plot: 3,
-  hedged_plot: 3,
-  walled_corner: 2,
-  bean_rows: 2,
-  haystack_fence: 2,
-  woodpile: 2,
-  paddock: 1.5,
-  sheaves: 1.5,
-  front_garden: 2,
-  well_yard: 1.6,
-  orchard: 2,
-  flower_beds: 2,
-  apiary: 1.4,
-  washing: 1.6,
-  cart_yard: 1.4,
-  scarecrow_plot: 1.6,
-  compost: 1.4,
-  bare: 1.2,
-};
-
-/**
- * The yard of a house or a town: the compositions in an order drawn from the place and the seed
- * (the more often a kind is meant to come up, the earlier it tends to be), and the first that the
- * ground has room for. Nothing is drawn per frame; the same place always gets the same yard.
- */
-function yardOf(c: Ctx): YardKind {
-  const [a, b] = c.sides(),
-    order = YARD_KINDS.map((k, i) => ({
-      k,
-      key: -Math.log(Math.max(c.r(200 + i), 1e-6)) / YARD_WEIGHT[k],
-    })).sort((p, q) => p.key - q.key);
-  for (const { k } of order) {
-    if (k === 'bare') return k;
-    c.yard = k;
-    if (c.attempt(() => YARDS[k](c, a, b))) return k;
+  if (work) {
+    floor(c, 'yard_cobble', tb, 'cobble', 4, 4, true);
+    put(c, 'woodpile', tb, 'woodpile', 1, { f: -0.3, o: 0.16, side: b });
+    put(c, accent, tb, 'accent', 2, { f: 0.02, o: -0.04, side: b });
+    put(c, alongAxis('bench', across), tb, 'bench', 4, { f: 0.38, o: 0.06, side: b });
+    enclose(c, edgeOf(tb, b), 2, 'side');
+    enclose(c, edgeOf(tb, c.back), 2, 'back');
+    enclose(c, edgeOf(tb, c.front), 2, 'front');
+    pillar(c, tb, b);
   }
-  c.yard = undefined;
-  return 'bare';
+  // a town plot is cobbled behind the house as well
+  if (orchard) floor(c, 'yard_cobble', tk, 'backCobble', 4, 4, true);
+  if (cornerA) floor(c, 'yard_cobble', ca, 'sideCobble', 4, 4, true);
+  if (orchard) put(c, c.pick(ORCHARD, 25), tk, 'tree', 2, { f: -0.05 });
+  if (cornerA) {
+    if (c.r(26) < 0.22) put(c, alongAxis('yard_washing', across), ca, 'washing', 2);
+    else {
+      floor(c, c.pick(CROPS, 27), ca, 'bed', 2);
+      put(c, 'yard_scarecrow', ca, 'scarecrow', 2);
+    }
+  }
+  if (cornerB) {
+    const heap = ['yard_compost', 'hay_bales', alongAxis('yard_barrow', across)];
+    put(c, c.pick(heap, 28), cb, 'compost', 2, { to: 3, f: 0.1 });
+    floor(c, 'yard_cobble', cb, 'cornerCobble', 4, 4, true);
+    put(c, 'tub_geranium', cb, 'compost', 4, { f: 0.1 });
+  }
+  // the paving before the door, over the path there
+  if (c.reach) {
+    const tx = c.site.x + DIR_DX[c.front] * 0.6,
+      ty = c.site.y + DIR_DY[c.front] * 0.6;
+    c.span = [3, 4];
+    c.add(
+      {
+        frame: dressingKey('doorstep'),
+        layer: 'ground',
+        tx,
+        ty,
+        tiles: [c.reach],
+        depth: 0,
+        walk: true,
+      },
+      'doorstep',
+    );
+    c.span = undefined;
+  }
+}
+
+/**
+ * The forecourt of a town hall or a station: paving before the street door that widens with the
+ * town, lamps at its ends, then benches and planters, then trees, topiary and, at a town hall, a
+ * fountain. The way from the door stays open.
+ */
+function forecourt(c: Ctx) {
+  const s = c.site,
+    side = s.street?.side ?? c.front,
+    across = side === Dir.N || side === Dir.S ? 'x' : 'y',
+    near = sideStrip(s, side),
+    far = sideStrip(s, side, 2),
+    flanks = SIDES.filter((d) => d !== side && d !== s.platform?.side && d !== (side + 2) % 4);
+  for (const [strip, from] of [
+    [near, 1],
+    [far, 3],
+  ] as const)
+    for (const t of strip)
+      if (c.clear(t.x, t.y, 'any', false)) floor(c, 'yard_cobble', t, 'cobble', from, 4, true);
+  const open = (t: Tile) => c.free(t.x, t.y, 'any', false),
+    used = new Set<string>(),
+    place = (strip: readonly Tile[], k: number, name: string, from: YardStage, f = 0) => {
+      const t = strip[k];
+      if (!t || used.has(`${t.x},${t.y}`) || !open(t)) return;
+      used.add(`${t.x},${t.y}`);
+      put(c, name, t, 'civic', from, { f });
+    };
+  const last = near.length - 1;
+  place(near, 0, 'lamp_post', 1);
+  place(near, last, 'lamp_post', 1);
+  place(near, 1, alongAxis('bench', across), 2);
+  place(near, last - 1, alongAxis('planter', across), 2);
+  if (s.kind === 'town') place(far, Math.floor(far.length / 2) + 1, 'fountain', 3, 0.1);
+  place(far, 0, c.pick(STREET_TREES, 31), 2);
+  place(far, far.length - 1, c.pick(STREET_TREES, 32), 3);
+  place(far, 1, alongAxis('bench', across), 3);
+  place(far, far.length - 2, 'tub_geranium', 4);
+  for (const [n, d] of flanks.entries()) {
+    const strip = sideStrip(s, d);
+    place(strip, 1, 'topiary', 2);
+    place(strip, strip.length - 2, n ? c.pick(STREET_TREES, 33) : 'lamp_post', 3);
+    place(strip, 2, alongAxis('planter', d === Dir.N || d === Dir.S ? 'x' : 'y'), 4);
+  }
+}
+
+/** A warehouse's or a depot's yard: a hand crane, stacked timber, crates and barrels. */
+function worksYard(c: Ctx) {
+  const s = c.site,
+    skip = s.platform?.side,
+    tiles = SIDES.filter((d) => d !== skip).flatMap((d) => sideStrip(s, d)),
+    // nothing on the track's side, its corners included
+    seen = new Set<string>(
+      skip === undefined ? [] : sideStrip(s, skip).map((t) => `${t.x},${t.y}`),
+    ),
+    pool = c.shuffle(tiles, 13).filter((t) => {
+      const k = `${t.x},${t.y}`;
+      if (seen.has(k) || c.covered(t.x, t.y) || !c.free(t.x, t.y, 'any', false)) return false;
+      seen.add(k);
+      return true;
+    });
+  const axis = c.r(61) < 0.5 ? 'x' : 'y',
+    list = [
+      'hand_crane',
+      alongAxis('timber_logs', axis),
+      alongAxis('timber_planks', axis === 'x' ? 'y' : 'x'),
+      c.pick(GOODS, 62),
+      c.pick(GOODS, 63),
+      'barrels',
+    ];
+  pool.slice(0, list.length).forEach((t, k) => stand(c, list[k], t, 90 + k, 'goods', 0.08));
 }
 
 /** The edge of tile `t` on side `d`, as a run's line. */
@@ -1003,8 +1009,8 @@ function edgeOf(t: Tile, d: Dir): Edge {
         : { axis: 'y', fixed: t.x + 0.5, from: t.y - 0.5, to: t.y + 0.5 };
 }
 
-/** The pieces of one place, decided from the seed and the place alone. */
-export function planSite(env: PlanEnv, site: DressingSite): Piece[] {
+/** Every piece a place can ever have, at all its stages, decided from the seed and the place. */
+function layoutSite(env: PlanEnv, site: DressingSite): Piece[] {
   const c = new Ctx(env, site);
   switch (site.kind) {
     case 'farm':
@@ -1012,9 +1018,11 @@ export function planSite(env: PlanEnv, site: DressingSite): Piece[] {
       break;
     case 'station':
       goods(c, 2 + Math.floor(c.r(1) * 2), ['crate', 'sacks', 'barrels']);
+      forecourt(c);
       break;
     case 'warehouse':
-      goods(c, 3 + Math.floor(c.r(1) * 2), GOODS);
+    case 'depot':
+      worksYard(c);
       break;
     case 'lumber':
       ringObjects(c, ['woodpile'], 2 + (c.r(2) < 0.5 ? 1 : 0), 'woodpile');
@@ -1023,21 +1031,33 @@ export function planSite(env: PlanEnv, site: DressingSite): Piece[] {
       ringObjects(c, ['rocks_large', 'rocks_small'], 2, 'rocks');
       break;
     case 'town':
+      forecourt(c);
+      break;
     case 'house':
-      yardOf(c);
+      plot(c);
       break;
   }
   return c.out;
 }
 
+/** The pieces of a layout that its place shows at its stage. */
+export function atStage(pieces: readonly Piece[], stage: YardStage = 1) {
+  return pieces.filter((p) => stage >= (p.from ?? 0) && stage <= (p.to ?? 4));
+}
+
+/** The pieces one place shows. */
+export function planSite(env: PlanEnv, site: DressingSite): Piece[] {
+  return atStage(layoutSite(env, site), site.stage);
+}
+
 /** A flat piece or a single thing takes its tile; a run or a pillar stands between two. */
-const takes = (p: Piece) => p.layer === 'ground' || p.tiles.length === 1;
+const takes = (p: Piece) => !p.walk && (p.layer === 'ground' || p.tiles.length === 1);
 
 /**
  * Every place's pieces, planned in key order so that none goes under another place's building, on
  * a tile or a line an earlier place has taken, or across a door's way in and out.
  */
-export function planAll(env: PlanEnv, sites: readonly DressingSite[]) {
+export function layoutAll(env: PlanEnv, sites: readonly DressingSite[]) {
   const footprints = new Set<string>(),
     claimed = new Set<string>(),
     reserved = new Set<string>(),
@@ -1050,9 +1070,11 @@ export function planAll(env: PlanEnv, sites: readonly DressingSite[]) {
     // them, so the way out always has a tile to leave by, whatever the neighbours' yards take
     for (const door of [s.street, s.platform])
       if (door) {
+        reserved.add(`${door.reach.x},${door.reach.y}`);
+        // a door on a lane has its way out: the gardens across the lane keep their room
+        if (env.road?.(door.reach.x, door.reach.y)) continue;
         const bx = door.reach.x + DIR_DX[door.side],
           by = door.reach.y + DIR_DY[door.side];
-        reserved.add(`${door.reach.x},${door.reach.y}`);
         reserved.add(`${bx},${by}`);
         for (const turn of [1, 3] as const) {
           const d = rotateDir(door.side, turn);
@@ -1061,12 +1083,21 @@ export function planAll(env: PlanEnv, sites: readonly DressingSite[]) {
       }
   }
   for (const s of [...sites].sort((a, b) => (a.key < b.key ? -1 : 1))) {
-    const pieces = planSite({ map: env.map, footprints, claimed, reserved, lines }, s);
+    const pieces = layoutSite(
+      { map: env.map, footprints, claimed, reserved, lines, road: env.road },
+      s,
+    );
     plans.set(s.key, pieces);
     for (const p of pieces.filter(takes)) for (const t of p.tiles) claimed.add(`${t.x},${t.y}`);
     for (const p of pieces) if (p.axis) lines.add(lineKey(p.tiles[0], p.tiles[1]));
   }
   return plans;
+}
+
+/** Each place's shown pieces: its layout at its stage. A stage never moves a tile's owner. */
+export function planAll(env: PlanEnv, sites: readonly DressingSite[]) {
+  const layout = layoutAll(env, sites);
+  return new Map(sites.map((s) => [s.key, atStage(layout.get(s.key)!, s.stage)]));
 }
 
 /** The line between two neighbouring tiles. */
@@ -1360,7 +1391,7 @@ export function planPaths(
     });
   for (const w of worn.values()) flat(PATH_BY_ARMS[w.arms]!, w.t, w.level, w.site, 'path');
   for (const s of sorted) {
-    if (s.kind === 'house' || !s.street) continue;
+    if (!s.street) continue;
     const t = s.street.reach,
       c = at(s);
     if (worn.has(`${t.x},${t.y}`) || foot.has(`${t.x},${t.y}`)) continue;
@@ -1389,3 +1420,87 @@ export const chunkOf = (p: Piece) => ({
   cx: Math.floor(ring(p.tx) / CHUNK),
   cy: Math.floor(ring(p.ty) / CHUNK),
 });
+
+/** How far from a house a lane still gets its verge (tiles). */
+const VERGE_REACH = 3;
+
+/**
+ * The verges of the lanes between the houses: on the free tiles beside a road near a house of stage
+ * 2 or more, now and then a street tree or a flowering shrub, and from stage 3 a stretch of dry
+ * stone wall along the lane. Decided by each tile alone, from the seed.
+ */
+export function planVerges(
+  env: PlanEnv,
+  sites: readonly DressingSite[],
+  layout: ReadonlyMap<string, readonly Piece[]>,
+): Piece[] {
+  const road = env.road;
+  if (!road) return [];
+  const taken = new Set<string>();
+  for (const p of [...layout.values()].flat()) for (const t of p.tiles) taken.add(`${t.x},${t.y}`);
+  for (const s of sites) {
+    for (let y = s.y; y < s.y + s.h; y++)
+      for (let x = s.x; x < s.x + s.w; x++) taken.add(`${x},${y}`);
+    for (const door of [s.street, s.platform])
+      if (door) taken.add(`${door.reach.x},${door.reach.y}`);
+  }
+  /** road tile -> the highest stage of a house near it */
+  const lanes = new Map<string, { t: Tile; stage: number }>();
+  for (const s of sites) {
+    if (s.kind !== 'house' || (s.stage ?? 1) < 2) continue;
+    for (let y = s.y - VERGE_REACH; y <= s.y + VERGE_REACH; y++)
+      for (let x = s.x - VERGE_REACH; x <= s.x + VERGE_REACH; x++) {
+        if (!inside(env.map, x, y) || !road(x, y)) continue;
+        const k = `${x},${y}`,
+          was = lanes.get(k);
+        lanes.set(k, { t: { x, y }, stage: Math.max(was?.stage ?? 0, s.stage!) });
+      }
+  }
+  const out: Piece[] = [];
+  for (const [, lane] of [...lanes].sort((a, b) => (a[0] < b[0] ? -1 : 1)))
+    for (const d of SIDES) {
+      const t = { x: lane.t.x + DIR_DX[d], y: lane.t.y + DIR_DY[d] },
+        k = `${t.x},${t.y}`;
+      if (taken.has(k) || !inside(env.map, t.x, t.y) || road(t.x, t.y)) continue;
+      const level = levelAt(env.map, t.x, t.y);
+      if (level !== levelAt(env.map, lane.t.x, lane.t.y)) continue;
+      if (staticBlock(env.map, t.x, t.y, { level, scatter: false }) !== null) continue;
+      taken.add(k);
+      const wx = t.x + env.map.originX,
+        wy = t.y + env.map.originY,
+        r = hash2(wx, wy, env.map.seed + 911),
+        piece = (name: string, tx: number, ty: number, n: number) =>
+          out.push({
+            id: `verge|${wx},${wy}|${n}`,
+            frame: dressingKey(name),
+            layer: 'object',
+            tx,
+            ty,
+            tiles: [t],
+            level,
+            depth: depthKey(tx, ty, 9),
+            shadow: SHADOW_WIDTH[name],
+            site: 'verge',
+            paved: true,
+          });
+      if (r < 0.3) {
+        const which = Math.floor(hash2(wx, wy, env.map.seed + 912) * STREET_TREES.length);
+        piece(STREET_TREES[which], t.x + DIR_DX[d] * 0.12, t.y + DIR_DY[d] * 0.12, 0);
+      } else if (r < 0.62 && lane.stage >= 3) {
+        // a stretch of wall along the lane, just off the road
+        const along = d === Dir.N || d === Dir.S ? 'x' : 'y',
+          step = segmentStep('wall');
+        for (const [n, at] of [-0.5, 0.5].entries())
+          piece(
+            `wall_${along === 'x' ? 'A' : 'B'}`,
+            t.x - DIR_DX[d] * 0.4 + (along === 'x' ? at * step : 0),
+            t.y - DIR_DY[d] * 0.4 + (along === 'y' ? at * step : 0),
+            n,
+          );
+      } else if (r < 0.74) {
+        const which = Math.floor(hash2(wx, wy, env.map.seed + 913) * SHRUBS.length);
+        piece(SHRUBS[which], t.x + DIR_DX[d] * 0.2, t.y + DIR_DY[d] * 0.2, 0);
+      }
+    }
+  return out;
+}

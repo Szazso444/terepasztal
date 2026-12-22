@@ -737,6 +737,7 @@ export class WorldRenderer {
       map,
       objects: this.objects,
       ground: this.dressingGround,
+      lights: this.lights,
       sites: () => this.dressingSites(),
       regrow: (x, y) => {
         const i = idx(map, x, y);
@@ -3490,6 +3491,7 @@ export class WorldRenderer {
     pool.scale.set(1.15 * s.scale.x);
   }
   setWindowNight(night: number) {
+    this.dressing.setNight(night);
     for (const [id, pool] of this.lightPools) {
       const owner = this.structures.get(id);
       pool.alpha = night * 0.34;

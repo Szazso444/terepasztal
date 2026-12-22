@@ -46,20 +46,20 @@
       "ay": 46.2
     },
     "dressing/path_A": {
-      "ax": 92.0,
-      "ay": 47.0
+      "ax": 92,
+      "ay": 47
     },
     "dressing/path_B": {
-      "ax": 92.0,
-      "ay": 47.0
+      "ax": 92,
+      "ay": 47
     },
     "dressing/path_bend_low": {
-      "ax": 92.0,
-      "ay": 9.0
+      "ax": 92,
+      "ay": 9
     },
     "dressing/path_cross": {
-      "ax": 92.0,
-      "ay": 47.0
+      "ax": 92,
+      "ay": 47
     },
     "dressing/crop_wheat": {
       "ax": 130.7,
@@ -78,8 +78,8 @@
       "ay": 81
     },
     "dressing/path_bend_high": {
-      "ax": 92.0,
-      "ay": 47.0
+      "ax": 92,
+      "ay": 47
     },
     "dressing/path_end": {
       "ax": 88.4,
@@ -146,48 +146,48 @@
       "ay": 18
     },
     "dressing/path_bend_left": {
-      "ax": 92.0,
-      "ay": 47.0
+      "ax": 92,
+      "ay": 47
     },
     "dressing/path_bend_right": {
-      "ax": 4.0,
-      "ay": 47.0
+      "ax": 4,
+      "ay": 47
     },
     "dressing/path_T_s": {
-      "ax": 92.0,
-      "ay": 47.0
+      "ax": 92,
+      "ay": 47
     },
     "dressing/path_T_n": {
-      "ax": 92.0,
-      "ay": 47.0
+      "ax": 92,
+      "ay": 47
     },
     "dressing/path_T_w": {
-      "ax": 92.0,
-      "ay": 47.0
+      "ax": 92,
+      "ay": 47
     },
     "dressing/path_T_e": {
-      "ax": 92.0,
-      "ay": 47.0
+      "ax": 92,
+      "ay": 47
     },
     "dressing/path_end_w": {
-      "ax": 92.0,
-      "ay": 47.0
+      "ax": 92,
+      "ay": 47
     },
     "dressing/path_end_e": {
-      "ax": 39.0,
-      "ay": 22.0
+      "ax": 39,
+      "ay": 22
     },
     "dressing/path_end_n": {
-      "ax": 40.0,
-      "ay": 47.0
+      "ax": 40,
+      "ay": 47
     },
     "dressing/path_end_s": {
-      "ax": 92.0,
-      "ay": 22.0
+      "ax": 92,
+      "ay": 22
     },
     "dressing/path_patch": {
-      "ax": 66.0,
-      "ay": 37.0
+      "ax": 66,
+      "ay": 37
     },
     "dressing/hedge_end_xm": {
       "ax": 47.4,
@@ -211,63 +211,159 @@
     },
     "dressing/yard_well": {
       "ax": 39.5,
-      "ay": 94.0
+      "ay": 94
     },
     "dressing/yard_skeps": {
       "ax": 31.5,
-      "ay": 47.0
+      "ay": 47
     },
     "dressing/yard_washing_A": {
       "ax": 69.5,
-      "ay": 117.0
+      "ay": 117
     },
     "dressing/yard_washing_B": {
       "ax": 69.5,
-      "ay": 117.0
+      "ay": 117
     },
     "dressing/yard_handcart_B": {
       "ax": 45.5,
-      "ay": 71.0
+      "ay": 71
     },
     "dressing/yard_handcart_A": {
       "ax": 45.5,
-      "ay": 71.0
+      "ay": 71
     },
     "dressing/yard_flowers_red": {
-      "ax": 109.0,
+      "ax": 109,
       "ay": 64.2
     },
     "dressing/yard_flowers_blue": {
-      "ax": 109.0,
+      "ax": 109,
       "ay": 64.2
     },
     "dressing/yard_tree_apple": {
-      "ax": 54.0,
-      "ay": 102.0
+      "ax": 54,
+      "ay": 102
     },
     "dressing/yard_tree_blossom": {
       "ax": 53.5,
-      "ay": 102.0
+      "ay": 102
     },
     "dressing/yard_scarecrow": {
-      "ax": 36.0,
-      "ay": 85.0
+      "ax": 36,
+      "ay": 85
     },
     "dressing/yard_rain_barrel": {
       "ax": 31.5,
-      "ay": 70.0
+      "ay": 70
     },
     "dressing/yard_compost": {
       "ax": 37.5,
-      "ay": 54.0
+      "ay": 54
     },
     "dressing/yard_barrow_A": {
       "ax": 33.5,
-      "ay": 48.0
+      "ay": 48
     },
     "dressing/yard_barrow_B": {
       "ax": 33.5,
-      "ay": 48.0
+      "ay": 48
+    },
+    "dressing/picket_A": {
+      "ax": 36,
+      "ay": 50
+    },
+    "dressing/picket_B": {
+      "ax": 36,
+      "ay": 50
+    },
+    "dressing/yard_cobble": {
+      "ax": 122.5,
+      "ay": 62
+    },
+    "dressing/doorstep": {
+      "ax": 56,
+      "ay": 29
+    },
+    "dressing/shed": {
+      "ax": 52,
+      "ay": 84
+    },
+    "dressing/lamp_post": {
+      "ax": 15,
+      "ay": 124
+    },
+    "dressing/bench_B": {
+      "ax": 35,
+      "ay": 51
+    },
+    "dressing/bench_A": {
+      "ax": 35,
+      "ay": 51
+    },
+    "dressing/planter_B": {
+      "ax": 34,
+      "ay": 41
+    },
+    "dressing/planter_A": {
+      "ax": 34,
+      "ay": 41
+    },
+    "dressing/shrub_pink": {
+      "ax": 27,
+      "ay": 36
+    },
+    "dressing/shrub_white": {
+      "ax": 26,
+      "ay": 36
+    },
+    "dressing/topiary": {
+      "ax": 20,
+      "ay": 63
+    },
+    "dressing/tub_geranium": {
+      "ax": 23,
+      "ay": 44
+    },
+    "dressing/hand_crane": {
+      "ax": 42.5,
+      "ay": 99
+    },
+    "dressing/timber_logs_B": {
+      "ax": 50,
+      "ay": 57
+    },
+    "dressing/timber_logs_A": {
+      "ax": 50,
+      "ay": 57
+    },
+    "dressing/timber_planks_B": {
+      "ax": 50,
+      "ay": 58
+    },
+    "dressing/timber_planks_A": {
+      "ax": 50,
+      "ay": 58
+    },
+    "dressing/fountain": {
+      "ax": 58,
+      "ay": 76
+    },
+    "dressing/tree_green": {
+      "ax": 50,
+      "ay": 125
+    },
+    "dressing/tree_autumn": {
+      "ax": 50,
+      "ay": 126
+    },
+    "dressing/tree_birch": {
+      "ax": 38,
+      "ay": 127
+    },
+    "dressing/gate_lamp": {
+      "ax": 19,
+      "ay": 88
     }
   }
 }

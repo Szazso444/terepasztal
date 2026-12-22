@@ -1,0 +1,13 @@
+Make one sprite sheet of small isometric game props for a cosy railway town game.
+Image 1 is for the look only (palette, painted pixel-art finish, stone, wood, iron, plants, lamp posts, benches): copy its style and scale relationships, not its layout.
+
+Camera for every object: orthographic 2:1 isometric, no perspective; flat bases run along lines at 26.6 degrees to the horizontal. One light from the upper left: left and top faces lit, right faces in shade. Broad painted colour clusters, crisp edges, no noise, no text.
+
+Layout: a strict grid of 4 columns by 4 rows, each object alone and centred in its own cell, wide empty gaps, nothing touching or crossing a cell border. No ground, no ground tile, no ground shadow, fully transparent background.
+
+The closed inventory, row by row, left to right:
+Row 1: (1) a small wooden garden shed with a slate grey pitched roof and one plank door, about as tall as a single storey; (2) a tall slim black iron street lamp post with one glowing amber lantern on top; (3) a wooden park bench with black iron legs, its length running from upper left down to lower right; (4) a long stone planter box filled with red and white flowers, its length running from upper left down to lower right.
+Row 2: (5) a round flowering shrub with pink blossoms; (6) a round flowering shrub with white blossoms; (7) a clipped cone-shaped evergreen in a square wooden tub; (8) a wooden half-barrel planter with red geraniums.
+Row 3: (9) a small wooden hand crane like the one in image 1, dark timber jib and a hanging hook, on a square timber base; (10) a neat stack of round brown logs, ends visible, held by short posts; (11) a stack of pale sawn planks on two bearers; (12) a small round stone town fountain with a basin of blue water and a stone centre pillar.
+Row 4: (13) a young round leafy green tree with a short trunk; (14) a young round autumn tree with orange leaves and a short trunk; (15) a young slender birch with yellow-green leaves and a white trunk; (16) a square stone gate pillar with a coping stone and a small iron lantern on it.
+This list is complete; nothing else is in the picture.

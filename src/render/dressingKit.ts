@@ -14,7 +14,7 @@ export const DRESSING_GROUP = 'dressing';
 /** The frame key of a kit piece. */
 export const dressingKey = (name: string) => `${DRESSING_GROUP}/${name}`;
 
-export type Family = 'fence' | 'hedge' | 'wall';
+export type Family = 'fence' | 'picket' | 'hedge' | 'wall';
 
 /**
  * Horizontal world px between the end posts of one segment of each family, as measured on the
@@ -22,7 +22,12 @@ export type Family = 'fence' | 'hedge' | 'wall';
  * less for the two others. One tile step along an axis moves 32 world px across the screen
  * (`HALF_W`), so this is also the step along the run, in tiles, times 32.
  */
-export const SEGMENT_PX: Record<Family, number> = { fence: 16, hedge: 14, wall: 13.5 };
+export const SEGMENT_PX: Record<Family, number> = {
+  fence: 16,
+  picket: 16,
+  hedge: 14,
+  wall: 13.5,
+};
 
 /** The step of a run of `family` along its axis, in tiles. */
 export const segmentStep = (family: Family) => SEGMENT_PX[family] / HALF_W;
@@ -61,6 +66,41 @@ export const YARD_PIECES = [
 ] as const;
 /** The picture of `base` that runs along `axis` of the tiles (`yard_washing` -> `yard_washing_A`). */
 export const alongAxis = (base: string, axis: 'x' | 'y') => `${base}_${axis === 'x' ? 'A' : 'B'}`;
+
+/**
+ * The town pieces (`tools/yard-props.mjs`): what a grown house, a town hall, a station and a works
+ * yard get. The bench, the planter and the stacked timber lie along one tile axis and come in both.
+ */
+export const TOWN_PIECES = [
+  'picket_A',
+  'picket_B',
+  'yard_cobble',
+  'doorstep',
+  'shed',
+  'lamp_post',
+  'gate_lamp',
+  'bench_A',
+  'bench_B',
+  'planter_A',
+  'planter_B',
+  'shrub_pink',
+  'shrub_white',
+  'topiary',
+  'tub_geranium',
+  'hand_crane',
+  'timber_logs_A',
+  'timber_logs_B',
+  'timber_planks_A',
+  'timber_planks_B',
+  'fountain',
+  'tree_green',
+  'tree_autumn',
+  'tree_birch',
+] as const;
+export const SHRUBS = ['shrub_pink', 'shrub_white'] as const;
+export const STREET_TREES = ['tree_green', 'tree_autumn', 'tree_birch'] as const;
+/** The pieces with a lantern: they are lit at dusk. Height of the light above the foot, world px. */
+export const LAMP_HEIGHT: Readonly<Record<string, number>> = { lamp_post: 28, gate_lamp: 22 };
 
 /** Every picture the placement rules can emit (the test reads the packed atlas against it). */
 export const EMITTABLE = [
@@ -102,6 +142,7 @@ export const EMITTABLE = [
   'woodpile',
   ...FLOWER_BEDS,
   ...YARD_PIECES,
+  ...TOWN_PIECES,
 ] as const;
 
 /** The soft contact shadow under a standing piece; one picture, scaled. */
@@ -135,4 +176,24 @@ export const SHADOW_WIDTH: Readonly<Record<string, number>> = {
   yard_barrow_B: 11,
   yard_tree_apple: 16,
   yard_tree_blossom: 16,
+  shed: 24,
+  lamp_post: 7,
+  gate_lamp: 9,
+  bench_A: 15,
+  bench_B: 15,
+  planter_A: 15,
+  planter_B: 15,
+  shrub_pink: 12,
+  shrub_white: 12,
+  topiary: 9,
+  tub_geranium: 10,
+  hand_crane: 20,
+  timber_logs_A: 22,
+  timber_logs_B: 22,
+  timber_planks_A: 22,
+  timber_planks_B: 22,
+  fountain: 27,
+  tree_green: 17,
+  tree_autumn: 17,
+  tree_birch: 12,
 };
