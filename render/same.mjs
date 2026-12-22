@@ -12,7 +12,7 @@ export default async (a)=>{
       window.__tick=(n)=>{for(let i=0;i<n;i++){v.loop.last=window.__T;window.__T+=1000/60;v.loop.tick(window.__T)}return v.clock.time}}});`});
   await a.nav('#seed=4242&new');await a.ev('__seed(1);1');
   // the music title and CSS transitions run on wall time: they differ between two runs of the same build
-  await a.ev(`(()=>{const s=document.createElement('style');s.textContent='*,*::before,*::after{animation:none!important;transition:none!important}.now-playing,.toast,[stroke-dashoffset]{visibility:hidden!important}';document.head.append(s);
+  await a.ev(`(()=>{const s=document.createElement('style');s.textContent='*,*::before,*::after{animation:none!important;transition:none!important}.now-playing,.toast,[stroke-dashoffset]{visibility:hidden!important}.sit-ring{--done:0%!important}';document.head.append(s);
     // draws a frame without advancing anything (the same time stamp, so dt is 0). The swaying things and the smoke step
     // once per call whatever dt is, and how many of these draws a wait takes differs from run to run: held for them
     // (the rain is held with them; a draw has no time to move it anyway)
