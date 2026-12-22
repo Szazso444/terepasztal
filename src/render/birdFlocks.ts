@@ -1,0 +1,533 @@
+import { Sprite, type Container, type Texture } from 'pixi.js';
+import type { AtlasRegistry } from '../engine/atlas';
+import { depthKey, TILE_H, TILE_W } from '../engine/iso';
+import { hash2 } from '../engine/rng';
+import { Biome, Terrain } from '../world/tiles';
+import {
+  BIRD_HEADINGS,
+  FLAP_FRAMES,
+  GLIDE_FRAME,
+  SHADOW_FRAME,
+  birdFrame,
+  type BirdSpecies,
+} from '../art/wildlife';
+import {
+  SLANT,
+  changeLeader,
+  courseOf,
+  groundAt,
+  biomeOf,
+  headingIndex,
+  vPlaces,
+  type Land,
+  type Place,
+} from './wildlifeRules';
+
+/**
+ * The birds: V formations of geese, cranes and ducks that cross the screen with the wind, and the
+ * birds that belong to a place (storks and a buzzard circling, crows over the woods, swallows over
+ * water and towns, gulls on the coast). Picture only. A bird is a sprite and, from high up, a faint
+ * shadow on the ground; both are made once and reused.
+ */
+
+/** V formations in the sky at once, and places with their own birds. */
+const FLOCKS = 2;
+export const MAX_V = 15;
+export const MIN_V = 5;
+const PLACES = 4;
+/** The most birds of one place. */
+const PLACE_BIRDS = 9;
+export const MAX_FLYERS = 56;
+const BIRD_Z = 1e7;
+/** A square of world px that may hold birds of its own. */
+const CELL = 560;
+
+export interface View {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface SkyWind {
+  dir: { x: number; y: number };
+  strength: number;
+}
+
+const BEAT: Record<BirdSpecies, number> = {
+  goose: 2.4,
+  crane: 1.5,
+  stork: 1.6,
+  duck: 4.6,
+  buzzard: 1.8,
+  crow: 3.2,
+  swallow: 6,
+  gull: 2.2,
+  heron: 1.7,
+};
+const SHADOW_SIZE: Record<BirdSpecies, number> = {
+  goose: 1,
+  crane: 1.2,
+  stork: 1.2,
+  duck: 0.7,
+  buzzard: 1.15,
+  crow: 0.65,
+  swallow: 0.45,
+  gull: 0.9,
+  heron: 1.1,
+};
+
+/** The textures and anchors of every species, looked up once. */
+export class BirdArt {
+  private readonly textures = new Map<BirdSpecies, Texture[]>();
+  private readonly anchors = new Map<BirdSpecies, { x: number; y: number }[]>();
+  constructor(private readonly atlas: AtlasRegistry) {}
+
+  /** Point sprite `s` at a bird of `species` flying (vx, vy), at moment `frame` of its beat. */
+  pose(s: Sprite, species: BirdSpecies, vx: number, vy: number, frame: number) {
+    let t = this.textures.get(species);
+    if (!t) {
+      t = [];
+      const a: { x: number; y: number }[] = [];
+      for (let h = 0; h < BIRD_HEADINGS; h++)
+        for (let f = 0; f <= GLIDE_FRAME; f++) {
+          const info = this.atlas.get(birdFrame(species, h, f));
+          t.push(info.texture);
+          a.push({ x: info.anchorX, y: info.anchorY });
+        }
+      this.textures.set(species, t);
+      this.anchors.set(species, a);
+    }
+    const i = headingIndex(vx, vy) * (GLIDE_FRAME + 1) + frame;
+    if (s.texture !== t[i]) {
+      s.texture = t[i];
+      const a = this.anchors.get(species)![i];
+      s.anchor.set(a.x, a.y);
+    }
+    s.scale.x = vx < 0 ? -1 : 1;
+  }
+}
+
+/** The moment of the beat for a bird `phase` beats along: gliding for part of each long round. */
+export function beatFrame(phase: number, glide: number) {
+  const round = (phase / 9) % 1;
+  if (round < glide) return GLIDE_FRAME;
+  return Math.floor((phase % 1) * FLAP_FRAMES);
+}
+
+interface Bird {
+  s: Sprite;
+  shadow: Sprite;
+  /** beats flown, and beats a second */
+  phase: number;
+  rate: number;
+  /** where it is in the flock, eased toward its place: px behind the leader and to the side */
+  back: number;
+  side: number;
+}
+
+interface Flock {
+  species: BirdSpecies;
+  n: number;
+  left: number;
+  places: Place[];
+  order: number[];
+  birds: Bird[];
+  /** seconds until it sets out, while it is not in the sky */
+  wait: number;
+  flying: boolean;
+  x: number;
+  y: number;
+  angle: number;
+  travelled: number;
+  reach: number;
+  height: number;
+  speed: number;
+  change: number;
+  round: number;
+}
+
+type PlaceKind = 'storks' | 'buzzard' | 'crows' | 'swallows' | 'gulls';
+interface Sky {
+  key: number;
+  kind: PlaceKind;
+  species: BirdSpecies;
+  n: number;
+  x: number;
+  y: number;
+  seed: number;
+  birds: Bird[];
+}
+
+const PLACE_SPECIES: Record<PlaceKind, BirdSpecies> = {
+  storks: 'stork',
+  buzzard: 'buzzard',
+  crows: 'crow',
+  swallows: 'swallow',
+  gulls: 'gull',
+};
+
+/** What flies round a square, from what lies under it and a roll. */
+export function placeKind(terrain: number, biome: number, town: boolean, r: number) {
+  if (terrain < 0 || r > 0.62) return null;
+  const k = r / 0.62;
+  if (town) return 'swallows';
+  if (biome === Biome.Ocean || biome === Biome.Beach) return 'gulls';
+  if (terrain === Terrain.Water) return k < 0.7 ? 'swallows' : 'gulls';
+  if (terrain === Terrain.Forest) return k < 0.6 ? 'crows' : 'buzzard';
+  if (terrain === Terrain.Grass) return k < 0.4 ? 'crows' : k < 0.7 ? 'storks' : 'buzzard';
+  return k < 0.5 ? 'buzzard' : null;
+}
+
+/** Where bird `i` of a place's flight is at time `t`, relative to the place. */
+export function flightAt(
+  kind: PlaceKind,
+  seed: number,
+  i: number,
+  t: number,
+  out: { x: number; y: number },
+) {
+  const a = hash2(seed, i, 3),
+    b = hash2(seed, i, 5),
+    turn = hash2(seed, 0, 7) < 0.5 ? -1 : 1;
+  if (kind === 'storks' || kind === 'buzzard' || kind === 'gulls') {
+    const radius = (kind === 'buzzard' ? 80 : kind === 'storks' ? 58 : 70) + (a - 0.5) * 36,
+      angle = turn * t * (kind === 'gulls' ? 0.42 : 0.3) + a * 9 + i * 2.1;
+    // the circle drifts, so it is not drawn on the same spot for ever
+    out.x = Math.cos(angle) * radius + Math.sin(t * 0.045 + b * 6) * 90;
+    out.y = Math.sin(angle) * radius * SLANT + Math.cos(t * 0.037 + a * 6) * 40;
+  } else if (kind === 'crows') {
+    const c = t * 0.16 + hash2(seed, 0, 11) * 6;
+    out.x = Math.sin(c) * 190 * turn + (a - 0.5) * 80 + Math.sin(t * 0.9 + i) * 9;
+    out.y = Math.sin(c * 2) * 55 + (b - 0.5) * 44 + Math.cos(t * 1.1 + i * 2) * 5;
+  } else {
+    const c = t * (0.8 + a * 0.3) * turn + b * 6;
+    out.x = Math.sin(c) * (80 + b * 60) + Math.sin(c * 2.3 + i) * 24;
+    out.y = Math.sin(c * 2 + a * 4) * 34 + Math.cos(c * 0.7) * 18;
+  }
+  return out;
+}
+
+export interface SkyGround {
+  town(x: number, y: number): boolean;
+  elevation(x: number, y: number): number;
+}
+
+export class BirdFlocks {
+  private readonly flocks: Flock[] = [];
+  private readonly places: Sky[] = [];
+  private readonly spare: Bird[][] = [];
+  private readonly course = { x: 1, y: 0 };
+  private readonly at = { x: 0, y: 0 };
+  private readonly on = { x: 0, y: 0 };
+  private since = 1;
+  private t = 0;
+  private alpha = 1;
+  /** birds drawn in the last frame */
+  count = 0;
+
+  constructor(
+    private readonly atlas: AtlasRegistry,
+    private readonly layer: Container,
+    private readonly land: Land,
+    private readonly ground: SkyGround,
+    readonly art: BirdArt,
+  ) {
+    for (let i = 0; i < FLOCKS; i++)
+      this.flocks.push({
+        species: 'goose',
+        n: 0,
+        left: 0,
+        places: [],
+        order: [],
+        birds: [],
+        wait: i ? 24 : 3,
+        flying: false,
+        x: 0,
+        y: 0,
+        angle: 0,
+        travelled: 0,
+        reach: 0,
+        height: 0,
+        speed: 0,
+        change: 0,
+        round: i * 100,
+      });
+  }
+
+  private bird(): Bird {
+    const make = (key: string, z: number) => {
+      const f = this.atlas.get(key),
+        s = new Sprite({ texture: f.texture, cullable: true });
+      s.anchor.set(f.anchorX, f.anchorY);
+      s.eventMode = 'none';
+      s.visible = false;
+      s.zIndex = z;
+      this.layer.addChild(s);
+      return s;
+    };
+    return {
+      s: make(birdFrame('goose', 4, GLIDE_FRAME), BIRD_Z),
+      shadow: make(SHADOW_FRAME, 0),
+      phase: 0,
+      rate: 1,
+      back: 0,
+      side: 0,
+    };
+  }
+
+  private hide(birds: Bird[]) {
+    for (const b of birds) b.s.visible = b.shadow.visible = false;
+  }
+
+  /** Draw bird `b` at ground point (gx, gy), `height` above it, flying (vx, vy). */
+  private draw(
+    b: Bird,
+    species: BirdSpecies,
+    gx: number,
+    gy: number,
+    height: number,
+    vx: number,
+    vy: number,
+    glide: number,
+    view: View,
+  ) {
+    const sx = gx,
+      sy = gy - height;
+    // the light is up to the left, so the shadow lies down to the right of the bird
+    const hx = gx + height * 0.3,
+      tx = hx / TILE_W + gy / TILE_H,
+      ty = gy / TILE_H - hx / TILE_W,
+      onLand = tx >= 0 && ty >= 0 && tx < this.land.w - 1 && ty < this.land.h - 1,
+      hy = gy + (onLand ? this.ground.elevation(tx, ty) : 0),
+      seen =
+        sx > view.x - 24 &&
+        sx < view.x + view.w + 24 &&
+        sy > view.y - 24 &&
+        sy < view.y + view.h + 24;
+    b.s.visible = seen;
+    if (seen) {
+      this.art.pose(b.s, species, vx, vy, beatFrame(b.phase, glide));
+      b.s.position.set(sx, sy);
+      b.s.alpha = this.alpha;
+      this.count++;
+    }
+    const shade =
+      onLand &&
+      height > 24 &&
+      hx > view.x &&
+      hx < view.x + view.w &&
+      hy > view.y &&
+      hy < view.y + view.h;
+    b.shadow.visible = shade;
+    if (shade) {
+      b.shadow.position.set(hx, hy);
+      b.shadow.scale.set(SHADOW_SIZE[species]);
+      b.shadow.alpha = 0.3 * this.alpha;
+      b.shadow.zIndex = depthKey(Math.round(tx), Math.round(ty), 2);
+    }
+  }
+
+  private setOut(f: Flock, view: View, wind: SkyWind, slot: number) {
+    const roll = (i: number) => hash2(++f.round, i, this.land.seed ^ (0x7711 + slot)),
+      r = roll(0);
+    f.species = r < 0.5 ? 'goose' : r < 0.82 ? 'crane' : 'duck';
+    f.n = MIN_V + Math.floor(roll(1) * (MAX_V - MIN_V + 1));
+    // one arm is often longer than the other
+    f.left = Math.round((f.n - 1) * (roll(2) < 0.5 ? 0.5 : 0.25 + roll(3) * 0.5));
+    f.places = vPlaces(f.n, f.left);
+    f.order = f.places.map((_, i) => i);
+    // across the screen, a little up or down
+    f.angle = (roll(4) < 0.5 ? 0 : Math.PI) + (roll(5) - 0.5) * 1.3;
+    const c = courseOf(f.angle, wind, this.course);
+    f.reach = Math.hypot(view.w, view.h) / 2 + 120;
+    f.height = 90 + roll(6) * 60;
+    f.speed = f.species === 'crane' ? 34 : f.species === 'goose' ? 42 : 56;
+    // a third of the way in from the edge it comes from, the first time; after that from outside
+    const back = f.reach * (f.round % 100 === 1 ? 0.62 : 1),
+      aside = (roll(7) - 0.5) * view.h * 0.5;
+    f.x = view.x + view.w / 2 - c.x * back - c.y * aside;
+    f.y = view.y + view.h / 2 - c.y * back + c.x * aside * SLANT + f.height;
+    f.travelled = 0;
+    f.change = 9 + roll(8) * 12;
+    f.flying = true;
+    while (f.birds.length < f.n) f.birds.push(this.bird());
+    this.hide(f.birds);
+    f.birds.forEach((b, i) => {
+      const p = f.places[i] ?? f.places[0];
+      b.back = p.back * 13;
+      b.side = p.side * 9;
+      b.phase = roll(20 + i) * 9;
+      b.rate = BEAT[f.species] * (0.9 + roll(40 + i) * 0.2);
+    });
+  }
+
+  private fly(f: Flock, slot: number, dt: number, view: View, wind: SkyWind) {
+    if (!f.flying) {
+      f.wait -= dt;
+      if (f.wait > 0) return;
+      this.setOut(f, view, wind, slot);
+    }
+    const c = courseOf(f.angle, wind, this.course),
+      v = f.speed * (1 + wind.strength * 0.35);
+    f.x += c.x * v * dt;
+    f.y += c.y * v * dt;
+    f.travelled += v * dt;
+    f.change -= dt;
+    if (f.change <= 0) {
+      changeLeader(f.order, f.left, hash2(++f.round, 1, 5) < 0.5);
+      f.change = 10 + hash2(f.round, 2, 5) * 14;
+    }
+    const gone =
+      f.travelled > f.reach * 2 + 260 ||
+      Math.hypot(f.x - view.x - view.w / 2, f.y - f.height - view.y - view.h / 2) > f.reach * 2.4;
+    if (gone) {
+      f.flying = false;
+      f.wait = 10 + hash2(++f.round, 3, 5) * 30;
+      this.hide(f.birds);
+      return;
+    }
+    // the V lies on the ground plane, behind the course
+    const gl = Math.hypot(c.x, c.y / SLANT) || 1,
+      gx = c.x / gl,
+      gy = c.y / SLANT / gl,
+      ease = Math.min(1, dt * 0.9);
+    for (let i = 0; i < f.n; i++) {
+      const b = f.birds[f.order[i]],
+        p = f.places[i];
+      b.back += (p.back * 13 - b.back) * ease;
+      b.side += (p.side * 9 - b.side) * ease;
+      b.phase += b.rate * dt;
+      const k = f.order[i],
+        along = -b.back + Math.sin(this.t * 0.7 + k * 1.9) * 2.5,
+        across = b.side + Math.sin(this.t * 0.9 + k * 2.7) * 2;
+      this.draw(
+        b,
+        f.species,
+        f.x + gx * along - gy * across,
+        f.y + (gy * along + gx * across) * SLANT,
+        f.height + Math.sin(b.phase * Math.PI * 2) * 0.8,
+        c.x,
+        c.y,
+        f.species === 'crane' ? 0.22 : f.species === 'goose' ? 0.1 : 0,
+        view,
+      );
+    }
+    for (let i = f.n; i < f.birds.length; i++)
+      f.birds[i].s.visible = f.birds[i].shadow.visible = false;
+  }
+
+  /** Which squares in view have birds of their own; looked at once a second. */
+  private settle(view: View) {
+    const ox = (this.land.originX - this.land.originY) * (TILE_W / 2),
+      oy = (this.land.originX + this.land.originY) * (TILE_H / 2),
+      x0 = Math.floor((view.x + ox) / CELL),
+      x1 = Math.floor((view.x + view.w + ox) / CELL),
+      y0 = Math.floor((view.y + oy) / CELL),
+      y1 = Math.floor((view.y + view.h + oy) / CELL);
+    for (let i = this.places.length - 1; i >= 0; i--) {
+      const p = this.places[i],
+        cx = Math.floor((p.x + ox) / CELL),
+        cy = Math.floor((p.y + oy) / CELL);
+      if (cx >= x0 - 1 && cx <= x1 + 1 && cy >= y0 - 1 && cy <= y1 + 1) continue;
+      this.hide(p.birds);
+      this.spare.push(p.birds);
+      this.places.splice(i, 1);
+    }
+    for (let cy = y0; cy <= y1 && this.places.length < PLACES; cy++)
+      for (let cx = x0; cx <= x1 && this.places.length < PLACES; cx++) {
+        const key = (cy + 4096) * 8192 + cx + 4096;
+        if (this.places.some((p) => p.key === key)) continue;
+        const seed = this.land.seed | 0,
+          x = (cx + 0.2 + hash2(cx, cy, seed + 41) * 0.6) * CELL - ox,
+          y = (cy + 0.2 + hash2(cx, cy, seed + 43) * 0.6) * CELL - oy,
+          tx = Math.round(x / TILE_W + y / TILE_H),
+          ty = Math.round(y / TILE_H - x / TILE_W),
+          kind = placeKind(
+            groundAt(this.land, tx, ty),
+            biomeOf(this.land, tx, ty),
+            this.ground.town(tx, ty),
+            hash2(cx, cy, seed + 47),
+          );
+        if (!kind) continue;
+        const r = hash2(cx, cy, seed + 53),
+          n =
+            kind === 'buzzard'
+              ? 1
+              : kind === 'storks'
+                ? 2 + Math.floor(r * 2)
+                : kind === 'crows'
+                  ? 5 + Math.floor(r * (PLACE_BIRDS - 4))
+                  : 3 + Math.floor(r * 4),
+          birds = this.spare.pop() ?? [];
+        while (birds.length < n) birds.push(this.bird());
+        const species = PLACE_SPECIES[kind];
+        birds.forEach((b, i) => {
+          b.phase = hash2(key, i, 3) * 9;
+          b.rate = BEAT[species] * (0.88 + hash2(key, i, 4) * 0.24);
+        });
+        this.places.push({ key, kind, species, n, x, y, seed: key, birds });
+      }
+  }
+
+  /**
+   * `dt` is real seconds (the birds fly on while the game is paused), `alpha` how much of the sky
+   * shows: 0 at night and in the far view.
+   */
+  update(dt: number, view: View, wind: SkyWind, alpha: number) {
+    this.count = 0;
+    this.t += dt;
+    this.alpha = alpha;
+    if (alpha <= 0.01) {
+      for (const f of this.flocks) this.hide(f.birds);
+      for (const p of this.places) this.hide(p.birds);
+      return;
+    }
+    this.since += dt;
+    if (this.since >= 1) {
+      this.since = 0;
+      this.settle(view);
+    }
+    for (let i = 0; i < this.flocks.length; i++) this.fly(this.flocks[i], i, dt, view, wind);
+    for (const p of this.places) {
+      const height =
+          p.kind === 'swallows'
+            ? 18
+            : p.kind === 'crows'
+              ? 52
+              : p.kind === 'gulls'
+                ? 70
+                : p.kind === 'storks'
+                  ? 115
+                  : 140,
+        glide =
+          p.kind === 'buzzard'
+            ? 0.82
+            : p.kind === 'storks'
+              ? 0.7
+              : p.kind === 'gulls'
+                ? 0.55
+                : p.kind === 'swallows'
+                  ? 0.3
+                  : 0.15;
+      for (let i = 0; i < p.n; i++) {
+        const b = p.birds[i];
+        b.phase += b.rate * dt;
+        const now = flightAt(p.kind, p.seed, i, this.t, this.at),
+          next = flightAt(p.kind, p.seed, i, this.t + 0.08, this.on);
+        this.draw(
+          b,
+          p.species,
+          p.x + now.x,
+          p.y + now.y,
+          height + (hash2(p.seed, i, 9) - 0.5) * height * 0.25,
+          next.x - now.x,
+          next.y - now.y,
+          glide,
+          view,
+        );
+      }
+      for (let i = p.n; i < p.birds.length; i++)
+        p.birds[i].s.visible = p.birds[i].shadow.visible = false;
+    }
+  }
+}
