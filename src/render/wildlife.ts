@@ -10,6 +10,7 @@ import { BirdArt, BirdFlocks, beatFrame, type SkyWind, type View } from './birdF
 import {
   FRIGHT_RADIUS,
   HOME_CELL,
+  apart,
   groundAt,
   homeOf,
   membersOf,
@@ -193,21 +194,53 @@ export class Wildlife {
     return n;
   }
 
+  /**
+   * Whether `who` may stop at (x, y): no other animal has its place within a body length. `going`
+   * reads where each is going; otherwise its place at home. `but` is the animal asking.
+   */
+  private free(who: Member, x: number, y: number, mates: Animal[], but?: Animal, going = false) {
+    const clear = (b: Animal) =>
+      b === but || apart(who, x, y, b.who, going ? b.tx : b.hx, going ? b.ty : b.hy);
+    if (!mates.every(clear)) return false;
+    for (const g of this.groups.values())
+      if (g.animals !== mates && !g.animals.every(clear)) return false;
+    return true;
+  }
+
+  /** The open, free place nearest (x, y), looked for outward in a widening spiral. */
+  private spot(
+    kind: GroupKind,
+    who: Member,
+    x: number,
+    y: number,
+    mates: Animal[],
+    but?: Animal,
+    going = false,
+  ) {
+    for (let i = 0; i < 80; i++) {
+      // the golden angle: every step looks a new way
+      const r = Math.sqrt(i) * 0.4,
+        px = x + Math.cos(i * 2.39996) * r,
+        py = y + Math.sin(i * 2.39996) * r;
+      if (this.open(kind, px, py) && this.free(who, px, py, mates, but, going))
+        return { x: px, y: py };
+    }
+    return null;
+  }
+
   private create(key: number, home: Home): Group {
     const animals: Animal[] = [];
     membersOf(home.kind, home.seed).forEach((who, i) => {
-      // its own spot, within a tile and a half of the home
-      let x = home.x,
-        y = home.y;
-      for (let k = 0; k < 8; k++) {
-        const px = home.x + (hash2(home.seed, i * 8 + k, 1) - 0.5) * 3,
-          py = home.y + (hash2(home.seed, i * 8 + k, 2) - 0.5) * 3;
-        if (this.open(home.kind, px, py)) {
-          x = px;
-          y = py;
-          break;
-        }
-      }
+      // its own spot, within a tile and a half of the home; one with no room stays away
+      const at = this.spot(
+        home.kind,
+        who,
+        home.x + (hash2(home.seed, i, 1) - 0.5) * 3,
+        home.y + (hash2(home.seed, i, 2) - 0.5) * 3,
+        animals,
+      );
+      if (!at) return;
+      const { x, y } = at;
       const s = new Sprite({ cullable: true });
       s.eventMode = 'none';
       s.visible = false;
@@ -390,23 +423,29 @@ export class Wildlife {
     g.time = 0;
     if (mood === 'alert' || mood === 'graze')
       for (const a of g.animals) {
-        a.act = mood === 'alert' ? 'up' : 'graze';
         a.left = 1 + hash2(g.home.seed, ++a.turns, 7) * 4;
-        a.tx = a.x;
-        a.ty = a.y;
+        // one on its way walks on to its own place, alarmed or not: stopped half way it could
+        // stand on another's
+        a.tx = a.hx;
+        a.ty = a.hy;
+        const off = a.x !== a.tx || a.y !== a.ty;
+        a.act = off ? 'walk' : mood === 'alert' ? 'up' : 'graze';
+        if (off) this.face(a, a.tx - a.x, a.ty - a.y);
       }
     if (mood === 'flee') {
       const to = this.cover(g);
+      // nobody has a place in cover yet
       for (const a of g.animals) {
-        const dx = a.hx - g.home.x,
-          dy = a.hy - g.home.y;
+        a.tx = Infinity;
+        a.ty = Infinity;
+      }
+      for (const a of g.animals) {
         a.hop = -1;
-        a.tx = to ? to.x + dx : a.x;
-        a.ty = to ? to.y + dy : a.y;
-        if (to && !this.open(g.home.kind, a.tx, a.ty)) {
-          a.tx = to.x;
-          a.ty = to.y;
-        }
+        const x = to ? to.x + a.hx - g.home.x : a.x,
+          y = to ? to.y + a.hy - g.home.y : a.y,
+          at = this.spot(g.home.kind, a.who, x, y, g.animals, a, true);
+        a.tx = at ? at.x : a.x;
+        a.ty = at ? at.y : a.y;
         this.face(a, a.tx - a.x, a.ty - a.y);
       }
     }
@@ -469,7 +508,11 @@ export class Wildlife {
     if (a.act !== 'walk') return;
     const x = g.home.x + (hash2(seed, a.turns, 17) - 0.5) * 3.2,
       y = g.home.y + (hash2(seed, a.turns, 19) - 0.5) * 3.2;
-    if (this.open(g.home.kind, x, y) && this.open(g.home.kind, (x + a.x) / 2, (y + a.y) / 2)) {
+    if (
+      this.open(g.home.kind, x, y) &&
+      this.open(g.home.kind, (x + a.x) / 2, (y + a.y) / 2) &&
+      this.free(a.who, x, y, g.animals, a)
+    ) {
       a.tx = a.hx = x;
       a.ty = a.hy = y;
       this.face(a, x - a.x, y - a.y);
@@ -497,7 +540,11 @@ export class Wildlife {
         a.seen = Math.min(1, a.seen + real);
         if (a.act === 'walk' && this.walk(a, stroll, dt)) a.left = 0;
         if (a.who === 'drake' || a.who === 'duck') this.hop(g, a, dt);
-        if (a.left <= 0) this.choose(g, a);
+        // a walk is finished first: left off half way, it would stand on another's place
+        const under = a.act === 'walk' && (a.x !== a.tx || a.y !== a.ty);
+        if (a.left <= 0 && !under) this.choose(g, a);
+      } else if (g.mood === 'alert') {
+        if (a.act === 'walk' && this.walk(a, stroll, real)) a.act = 'up';
       } else if (g.mood === 'flee') {
         const there = this.walk(a, flies ? run * 1.4 : run, real) || g.time > FLEE_LIMIT;
         if (flies) a.air = Math.min(60, a.air + real * 34);
@@ -559,7 +606,9 @@ export class Wildlife {
   /** The pose's frame: what it does, or how it moves. */
   private pose(g: Group, a: Animal): string {
     const moving =
-        (g.mood === 'flee' || g.mood === 'return' || (g.mood === 'graze' && a.act === 'walk')) &&
+        (g.mood === 'flee' ||
+          g.mood === 'return' ||
+          ((g.mood === 'graze' || g.mood === 'alert') && a.act === 'walk')) &&
         (a.x !== a.tx || a.y !== a.ty),
       running = moving && g.mood === 'flee',
       who = a.who;

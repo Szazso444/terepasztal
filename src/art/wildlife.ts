@@ -582,12 +582,12 @@ const FLYERS: Record<BirdSpecies, Flyer> = {
     head: 1.15,
     bill: 1.4,
     tail: 1.6,
-    back: [180, 162, 138],
-    belly: [238, 230, 212],
-    wings: [198, 184, 162],
-    tips: [96, 84, 78],
+    back: [158, 138, 114],
+    belly: [232, 222, 202],
+    wings: [146, 130, 112],
+    tips: [72, 62, 60],
     tipAt: 0.68,
-    headColour: [126, 108, 92],
+    headColour: [104, 88, 76],
     billColour: [240, 146, 60],
     tailColour: [236, 232, 222],
   },
@@ -601,9 +601,9 @@ const FLYERS: Record<BirdSpecies, Flyer> = {
     bill: 1.8,
     tail: 1.6,
     legs: 5,
-    back: [178, 190, 206],
-    belly: [208, 216, 226],
-    wings: [192, 204, 220],
+    back: [156, 170, 190],
+    belly: [194, 204, 216],
+    wings: [164, 178, 200],
     tips: [58, 58, 72],
     tipAt: 0.64,
     headColour: [98, 92, 106],
@@ -773,6 +773,8 @@ export function wingAngles(f: number): [number, number] {
   return [0.12 + 0.72 * Math.cos(a), 0.55 * Math.cos(a - 1.25)];
 }
 
+/** how far back a point of the wing lies for each step out along it */
+const SWEEP = 0.28;
 const LIGHT: P3 = [-0.45, 0.84, 0.3];
 /** toward the camera: from the front of the ground and above */
 const EYE: P3 = [0, 0.56, 0.83];
@@ -841,7 +843,7 @@ function paintBird(kind: BirdSpecies, heading: number, frame: number) {
         const inner = Math.min(out, mid),
           outer = Math.max(0, out - mid);
         return [
-          x,
+          x - out * SWEEP - Math.max(0, out - mid) * SWEEP,
           side * (b.r * 0.6 + inner * Math.cos(a) + outer * Math.cos(a + c)),
           0.3 + inner * Math.sin(a) + outer * Math.sin(a + c),
         ];
@@ -851,7 +853,7 @@ function paintBird(kind: BirdSpecies, heading: number, frame: number) {
         ch * 0.55 +
         Math.sin((o / b.wing) * Math.PI) * ch * 0.16 -
         Math.max(0, o / b.wing - 0.55) * ch * 1.5,
-      rear = (o: number) => -ch * 0.5 + Math.max(0, o / b.wing - 0.5) * ch * 0.25;
+      rear = (o: number) => -ch * 0.5 + Math.max(0, o / b.wing - 0.5) * ch * 0.5;
     const band = (from: number, to: number, top: RGB, low: RGB, bias: number, back = rear) =>
       sheet(
         [at(lead(from), from), at(lead(to), to), at(back(to), to), at(back(from), from)],
