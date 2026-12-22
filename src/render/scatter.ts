@@ -13,6 +13,8 @@ export interface ScatterContext {
   city(x: number, y: number): boolean;
   /** Ground too steep for rails: an exposed hill face. */
   steep(x: number, y: number): boolean;
+  /** The painted banks are there (riverBank.ts): a shore tile takes nothing from here. */
+  banks?: boolean;
 }
 
 /**
@@ -117,6 +119,7 @@ export function scatterFor(
   // Shore: reeds lean out toward the water they grow in.
   const water = N4.filter(([dx, dy]) => terrainAt(dx, dy) === Terrain.Water);
   if (water.length && t !== Terrain.Sand && b !== Biome.Desert && b !== Biome.Ocean) {
+    if (ctx.banks) return out;
     const bed = dens('reeds') * busy;
     if (r < 0.42 * bed) {
       const [dx, dy] = water[Math.floor(hash2(wx, wy, map.seed + 1321) * water.length)];
