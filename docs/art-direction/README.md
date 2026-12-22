@@ -87,7 +87,7 @@ keeps its own plot in its picture. The ocean panel's railway is a bridge, not tr
 | Desert         | Oat/ochre sand, warm rock, sparse cactus and occasional oasis palm.                | Keep sand less bright than selection indicators; no continuous high-contrast dune stripes. |
 | Taiga          | Cooler blue-green conifers, subdued lichen ground. Optional cosmetic snow accents. | Distinguish pine and spruce by shape, not just colour.                                     |
 | Swamp          | Peat greens, shallow teal pockets, reeds and occasional deadwood.                  | Shallow wet ground must remain distinct from actual unbuildable water.                     |
-| Ocean          | Quiet teal water, limited horizontal glints, sandy and rocky shores.               | Do not texture it so strongly that bridge feet or moving trains disappear.                 |
+| Ocean          | Pale aqua over sand at the shore, turquoise, teal, deep blue off a wide shelf.     | Do not texture it so strongly that bridge feet or moving trains disappear.                 |
 | Lake           | The sea's water: all still water looks the same.                                   | No lake picture and no shore ring (the author, 2026-10-12).                                |
 | River          | Own lighter current, a waterline that wanders into the ground beside it.           | Never a straight stone rim; a mouth fades into still water along no line.                  |
 | Beach          | Pale sea-shore sand with a wet band.                                               | Only on the sea shore; lakes and rivers have no beach.                                     |

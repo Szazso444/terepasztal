@@ -624,7 +624,7 @@ export class WorldRenderer {
         lag: (i) => (this.lags ??= lagsOf(map))(i),
         lost: () => {
           this.landscape.paintWater();
-          if (this.waterMotion) this.waterMotion.layered = true;
+          this.waterMotion?.drawLayers();
         },
       });
     this.landscape = new Landscape(

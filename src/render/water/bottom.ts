@@ -2,8 +2,8 @@ import type { WaterPart } from './parts';
 
 /**
  * The bottom of the water as it lies there dry: sand off a beach, gravel off a green shore, stone
- * off rock, with sand ripples along the shore, beds of dark weed and scattered stones, lit from
- * the upper left. depth.ts puts the water over it. It leaves `alpha` at 1 on water: near the shore
+ * off rock, with sand ripples along the shore, beds of dark weed and scattered stones, lit from the
+ * upper left. depth.ts puts the water over it. It leaves `alpha` at 1 on water: near the shore
  * depth.ts lets the painted ground through instead.
  */
 export const bottom: WaterPart = {

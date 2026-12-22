@@ -888,6 +888,11 @@ export class WaterMotion {
     }
   }
 
+  /** The water's shader cannot be had: its layers are drawn here from the next frame on. */
+  drawLayers() {
+    this.layered = true;
+    this.masked = -1;
+  }
   /** An edit moved a shore: it is sampled again on the next frame. */
   shoreMoved() {
     this.masked = -1;

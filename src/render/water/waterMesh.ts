@@ -158,8 +158,10 @@ export class WaterMesh {
   touch(tiles: ReadonlySet<number> | null) {
     if (this.failed || !this.field || this.stale) return;
     const { w, h } = this.host.map;
-    this.bare = true;
-    if (!tiles) return;
+    if (!tiles) {
+      this.bare = true;
+      return;
+    }
     let changed = false;
     const reach = Math.ceil(SIGHT_REACH);
     const again = new Set<number>();
@@ -167,6 +169,7 @@ export class WaterMesh {
       for (let y = Math.floor(i / w) - reach; y <= Math.floor(i / w); y++)
         for (let x = (i % w) - reach; x <= i % w; x++)
           if (x >= 0 && y >= 0 && x < w && y < h) again.add(y * w + x);
+    for (const i of tiles) this.bare ||= this.beside(i % w, Math.floor(i / w), REACH);
     for (const i of again)
       if (this.beside(i % w, Math.floor(i / w), 1)) {
         sightOf(this.field, this.fieldHost, i % w, Math.floor(i / w));
