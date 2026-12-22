@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { python, skipWithoutPython } from '../python.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,7 +15,6 @@ import { forAll, SEEDS, shrinkArray } from '../../../src/testing/property';
 // so its imports (bpy left out), functions and TOLERANCE are read out of its syntax tree and run
 // without Blender; the oracles are here.
 const dir = fileURLToPath(new URL('.', import.meta.url));
-const python = process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
 const TOLERANCE = 1e-6;
 
 /** JSON that keeps NaN and the infinities, as the tokens `__NaN__`, `__Infinity__`, `__-Infinity__`. */
@@ -257,7 +257,7 @@ function* shrinkModel(c) {
 // largest difference within a factor of two of the tolerance.
 const MODEL_SEEDS = Array.from({ length: 400 }, (_, i) => i + 1);
 
-describe('verify_construction: does a replay match the model', () => {
+describe.skipIf(skipWithoutPython)('verify_construction: does a replay match the model', () => {
   it('matches exactly when all but coordinates are equal and every coordinate is within 1e-6', () => {
     const gen = (rng) => withReplay(modelCase(rng));
     const run = batch(COMPARE, gen, MODEL_SEEDS);
@@ -336,7 +336,7 @@ function close(x, y) {
   return x === y;
 }
 
-describe('verify_construction: does a replayed calibration match', () => {
+describe.skipIf(skipWithoutPython)('verify_construction: does a replayed calibration match', () => {
   it('matches exactly when the structure is equal and every number is within 1e-6', () => {
     const gen = (rng) => {
       const value = calibration(rng);

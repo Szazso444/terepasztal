@@ -230,7 +230,8 @@ straight into `public/assets`.
 `npm run pack-atlas -- <group>` packs a folder of rendered frames (`art-src/<group>/*.png`, with
 one `atlas.json` carrying the group's anchor) into `public/assets/<group>.png` + `.json`. It trims
 each frame, corrects the anchor for the trim, and is deterministic, so re-packing unchanged art
-changes nothing.
+changes nothing. It copies `partial` and `resolution` from `atlas.json`, and refuses to overwrite a
+`<group>.json` that holds frames or a resolution the pack does not supply (`--replace` forces it).
 
 In a dev build the PixiJS browser extension can inspect the scene graph; the hook-up is stripped
 from production bundles.

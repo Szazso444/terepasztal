@@ -1176,55 +1176,6 @@ export class Fleet {
     }
     return null;
   }
-  /**
-   * Somewhere out of the way for a train that idles in others' path: the nearest station with a
-   * free platform whose platform tiles are not on the waiting train's path. Sends it there.
-   */
-  parkElsewhere(t: Train, behind: Train, ctx: TickCtx, force = false): boolean {
-    const theirs = behind.pathTileKeys(this.map.w);
-    const head = t.poses[0] ?? { x: 0, y: 0 };
-    // only spots the rails under the train lead to: a nearer station on another line would be
-    // chosen, found unreachable and leave the train parked where it stands with a dead route
-    const ht = t.headTile;
-    const reach = ht ? this.reachableTiles([ht.y * this.map.w + ht.x]) : null;
-    const spots = this.builder.stations.filter((s) => {
-      if (s === t.atStation) return false;
-      const plat = this.builder.platformTiles(s);
-      if (!plat.length || !s.hasFreePlatform()) return false;
-      return plat.some(
-        (p) =>
-          !theirs.has(p.y * this.map.w + p.x) &&
-          !this.occupied(p.x, p.y, t.id) &&
-          (!reach || reach.has(p.y * this.map.w + p.x)),
-      );
-    });
-    const dist = (s: Station) => Math.abs(s.cx - head.x) + Math.abs(s.cy - head.y);
-    spots.sort((a, b) => dist(a) - dist(b));
-    const was = { schedule: t.schedule, routeIndex: t.routeIndex, atStation: t.atStation };
-    const wasReversed = t.reversed;
-    // nearest first; the first spot with a path clear of standing trains wins. When forced
-    // (the queue behind has waited long enough) a path through the queue will do: the train
-    // then meets the others head-on and the usual give-way rules move the queue back for it
-    const tries = spots.slice(0, 4);
-    for (const plain of force ? [false, true] : [false])
-      for (const target of tries) {
-        t.atStation = null;
-        t.schedule = [defaultStop(target.id)];
-        t.routeIndex = 0;
-        const avoid = plain ? undefined : (x: number, y: number) => this.occupied(x, y, t.id);
-        if (!t.dispatch(this.track, this.builder, this.map, avoid)) continue;
-        if (was.atStation) was.atStation.occupants.delete(t.id);
-        if (wasReversed !== t.reversed) t.updatePoses();
-        t.lastMessage = ENGLISH.trainNote.movingAway;
-        t.onPathReady(ctx);
-        return true;
-      }
-    // nowhere to go: keep the route and the platform it had
-    t.schedule = was.schedule;
-    t.routeIndex = was.routeIndex;
-    t.atStation = was.atStation;
-    return false;
-  }
   /** set by the game: destination station of an active contract for this cargo/origin, if any */
   contractDest: ((cargo: string, origin: number) => number | null) | null = null;
   /** game time a train last loaded at each station; stations left alone climb in priority */

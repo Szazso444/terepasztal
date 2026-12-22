@@ -8,6 +8,15 @@ export function multiplyTint(base: number, color: number): number {
   return out;
 }
 
+/**
+ * Set `object.tint` to `rgb` unless it shows that already. Pixi's setter converts the value through
+ * its shared `Color` even when nothing changes, and that conversion makes garbage; reading `tint`
+ * makes none (#559).
+ */
+export function writeTint(object: Container, rgb: number) {
+  if (object.tint !== rgb) object.tint = rgb;
+}
+
 /** An object's own tint and the tint it shows, its own times the atmosphere's colour. */
 interface Tinted {
   base: number;
@@ -54,7 +63,7 @@ export class AtmosphereTint {
   /** Give `object` (a child of the layer) the tint `base` of its own, shown under the colour. */
   tint(object: Container, base: number) {
     if (object.label === 'emissive') {
-      object.tint = base;
+      writeTint(object, base);
       return;
     }
     const applied = multiplyTint(base, this.color),
@@ -63,7 +72,7 @@ export class AtmosphereTint {
       t.base = base;
       t.applied = applied;
     } else this.tints.set(object, { base, applied });
-    object.tint = applied;
+    writeTint(object, applied);
   }
 
   /** Tint the layer's objects by `color` (0xRRGGBB); white leaves their own tints. */
@@ -117,5 +126,5 @@ const atmospheres = new WeakMap<Container, AtmosphereTint>();
 export function setOwnTint(object: Container, base: number) {
   const atmosphere = object.parent ? atmospheres.get(object.parent) : undefined;
   if (atmosphere) atmosphere.tint(object, base);
-  else object.tint = base;
+  else writeTint(object, base);
 }

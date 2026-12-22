@@ -108,7 +108,7 @@ import { doorSides, roadCode, roadSides } from './roadShape';
 import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
 import { crossingAxis, levelCrossingFrame } from './levelCrossing';
-import { AtmosphereTint, setOwnTint } from './atmosphere';
+import { AtmosphereTint, setOwnTint, writeTint } from './atmosphere';
 import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
 import { blockOfTile, type StripMesh } from './edgeStripMesh';
@@ -117,6 +117,7 @@ import { insideAt, surfaceVersions, type TileRect } from './fx';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
 import { layerPortals, TunnelPortals } from './tunnelPortals';
+import { keepOrderIncrementally } from './incrementalSort';
 import { HyperTubes, tubeDir } from './hyperTube';
 import type { ShedRail } from './shedRails';
 
@@ -578,6 +579,7 @@ export class WorldRenderer {
     // the ground lights stand on the surface, and move only when it does
     surfaceVersions.set(this.lights, () => this.landscape.surfaceVersion);
     this.objects.sortableChildren = true;
+    keepOrderIncrementally(this.objects);
     this.piers.sortableChildren = true;
     this.track.sortableChildren = true;
     this.portals = new TunnelPortals({
@@ -3041,7 +3043,7 @@ export class WorldRenderer {
     this.atmosphere.apply(color);
     // the front of the edge strip stands over the night overlay, as the objects do; its back lies
     // under it, and the two take the same colour
-    this.stripFront.tint = color;
+    writeTint(this.stripFront, color);
   }
   /** A structure's window lights, ground fit, yard and plinth, which only a building has. */
   private dropBuildingDressing(id: string) {

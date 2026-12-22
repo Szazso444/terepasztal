@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Container, Graphics, Sprite, Texture, type Matrix } from 'pixi.js';
+import { CouplingSprites } from './couplingSprites';
 import { TrainRenderer } from './trainRenderer';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { SwingSprite } from './swingSprite';
@@ -245,7 +246,7 @@ describe('TrainRenderer with a rendered model', () => {
       const { atlas } = modelAtlas(),
         layer = new Container();
       new TrainRenderer(atlas, layer).update([trainOf(defs, 1)], 1);
-      return layer.children.filter((c) => c instanceof Graphics).length;
+      return layer.children.filter((c) => c instanceof CouplingSprites).length;
     };
     const model = { ...DIESEL, id: 'two' };
     expect(links([DIESEL, model])).toBe(1);
@@ -321,53 +322,52 @@ describe('TrainRenderer with a rendered model', () => {
       },
     } as unknown as TunnelPortals);
     new TrainRenderer(atlas, layer).update([trainOf([DIESEL, { ...DIESEL, id: 'two' }], 1)], 1);
-    const links = layer.children.filter((c) => c instanceof Graphics);
+    const links = layer.children.filter((c) => c instanceof CouplingSprites);
     expect(links).toHaveLength(1);
     expect(links[0].zIndex).toBe(7777);
   });
 
-  it("keeps a coupling's drawing while its train stands or runs straight on", () => {
+  it("keeps a coupling's look while its train stands or runs straight on", () => {
     const { atlas } = modelAtlas(),
       layer = new Container(),
       renderer = new TrainRenderer(atlas, layer),
       defs = [DIESEL, { ...DIESEL, id: 'two' }],
       train = trainOf(defs, 1);
     renderer.update([train], 1);
-    const link = layer.children.find((c) => c instanceof Graphics) as Graphics;
-    const drawn = link.context.instructions.map((i) => ({ ...i }));
-    expect(drawn.length).toBeGreaterThan(0);
-    let clears = 0;
-    const clear = link.clear.bind(link);
-    link.clear = () => {
-      clears++;
-      return clear();
-    };
-    // standing still, frame after frame: the same shape, never rebuilt
+    const link = layer.children.find((c) => c instanceof CouplingSprites) as CouplingSprites;
+    const kids = [...link.children],
+      look = () =>
+        link.children.map((c) => [c.x, c.y, c.rotation, c.scale.x, c.scale.y].map((v) => v));
+    const drawn = look();
+    expect(drawn.length).toBe(4);
+    // standing still, frame after frame: the same sprites in the same places
     renderer.update([train], 1);
     renderer.update([train], 0.5);
-    expect(clears).toBe(0);
-    expect(link.context.instructions.map((i) => ({ ...i }))).toEqual(drawn);
+    expect(link.children).toEqual(kids);
+    expect(look()).toEqual(drawn);
     expect(link.visible).toBe(true);
-    // the same train further on along straight track: the same drawing, at the new place
+    // the same train further on along straight track: the same look, at the new place
     const from = { x: link.x, y: link.y },
       step = tileToWorld(0.5, 0);
     const on = trainOf(defs, 1);
     for (const p of on.vehiclePoses) shiftPose(p, 0.5, 0);
     renderer.update([on], 1);
-    expect(clears).toBe(0);
-    expect(link.context.instructions.map((i) => ({ ...i }))).toEqual(drawn);
+    expect(link.children).toEqual(kids);
+    look().forEach((row, i) => row.forEach((v, j) => expect(v).toBeCloseTo(drawn[i][j], 6)));
     expect(link.x - from.x).toBeCloseTo(step.x, 6);
     expect(link.y - from.y).toBeCloseTo(step.y, 6);
   });
 
-  it('draws a coupling again when its shape changes, as a fresh renderer would', () => {
+  it('places a coupling again when its shape changes, as a fresh renderer would', () => {
     const { atlas } = modelAtlas(),
       defs = [DIESEL, { ...DIESEL, id: 'two' }],
-      linkOf = (layer: Container) => layer.children.find((c) => c instanceof Graphics) as Graphics,
-      look = (g: Graphics) => {
-        const { minX, minY, maxX, maxY } = g.bounds;
-        return [g.x, g.y, minX, minY, maxX, maxY];
-      };
+      linkOf = (layer: Container) =>
+        layer.children.find((c) => c instanceof CouplingSprites) as CouplingSprites,
+      look = (g: CouplingSprites) => [
+        g.x,
+        g.y,
+        ...g.children.flatMap((c) => [c.x, c.y, c.rotation, c.scale.x, c.scale.y]),
+      ];
     const layer = new Container(),
       renderer = new TrainRenderer(atlas, layer);
     renderer.update([trainOf(defs, 1)], 1);
@@ -406,5 +406,52 @@ describe('TrainRenderer with a rendered model', () => {
     Object.assign(train, { vehicleSpecs: [vehicleSpec(DIESEL)] });
     renderer.update([train], 1);
     expect(layer.children[0]).toBeInstanceOf(SwingSprite);
+  });
+  describe('a vehicle standing off the track', () => {
+    // three diesels nose to tail on a rail along +x; the track covers only the tiles from `from` on
+    const setup = (trackFrom: number | null) => {
+      const train = trainOf([DIESEL, DIESEL, DIESEL], 3, 0),
+        { atlas } = modelAtlas(),
+        layer = new Container(),
+        renderer = new TrainRenderer(atlas, layer);
+      if (trackFrom !== null) renderer.trackAt = (x) => x >= trackFrom;
+      renderer.update([train], 1);
+      const bodies = layer.children.filter((c) => c instanceof SwingSprite),
+        cx = train.vehiclePoses.map((p) => Math.round(p.x));
+      return { layer, bodies, cx };
+    };
+
+    it('hides every sprite of a vehicle whose centre tile has no track, and shows the rest', () => {
+      const { cx } = setup(null),
+        cut = cx[1];
+      expect(cx[0]).toBeGreaterThan(cut);
+      expect(cx[2]).toBeLessThan(cut);
+      const { layer, bodies } = setup(cut);
+      expect(bodies).toHaveLength(3);
+      expect(bodies.map((b) => b.visible)).toEqual([true, true, false]);
+      // its trucks are not drawn either; the vehicles on track keep theirs
+      const trucks = layer.children.filter((c) => c.sortableChildren);
+      expect(trucks).toHaveLength(3);
+      expect(trucks.map((u) => u.children.some((t) => t.visible))).toEqual([true, true, false]);
+    });
+
+    it('draws everything where nothing says which tiles have track', () => {
+      const { bodies } = setup(null);
+      expect(bodies.every((b) => b.visible)).toBe(true);
+    });
+
+    it('shows a vehicle again as soon as its centre is on track', () => {
+      const train = trainOf([DIESEL], 1, 0),
+        { atlas } = modelAtlas(),
+        layer = new Container(),
+        renderer = new TrainRenderer(atlas, layer),
+        x = Math.round(train.vehiclePoses[0].x);
+      renderer.trackAt = (tx) => tx > x;
+      renderer.update([train], 1);
+      expect(layer.children[0].visible).toBe(false);
+      renderer.trackAt = (tx) => tx >= x;
+      renderer.update([train], 1);
+      expect(layer.children[0].visible).toBe(true);
+    });
   });
 });
