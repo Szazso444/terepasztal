@@ -7,16 +7,21 @@ import { value } from './noise';
  * bottom.ts lays them on the map and gives them their colours.
  *
  * stones: r how light, lit from the upper left; g how high over the bottom, 0 where there is none;
- *         b from what share of rock in a place on its group shows, the same over the group;
- *         a the shade it throws on the bottom.
- * floor:  r blades of weed; g how light they are; b the sand's ripples and spots, 0.5 even sand;
- *         a broken shell and gravel.
+ *         b the sand heaped against its foot; a the shade it throws on the bottom.
+ * floor:  r blades of weed; g how light they are; b the sand's ripples, spots and grain, 0.5 even
+ *         sand; a pebbles and shells: 0 none, else how light.
+ * groups: which group of stones a point belongs to: r, g the way to its middle, right and down, in
+ *         GROUP_REACH world pixels either way of 0.5; b from what share of rock in a place on the
+ *         group shows; a how far its stones reach from the middle, in GROUP_REACH.
  */
 export const SHEET_W = 1024,
   SHEET_H = 512;
 /** Texels a world pixel of the stones and of the floor. */
 export const STONES_RES = 1.5,
-  FLOOR_RES = 1;
+  FLOOR_RES = 1.5;
+/** Texels a world pixel of the groups, and the reach of their numbers. */
+export const GROUPS_RES = 0.25,
+  GROUP_REACH = 128;
 
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrap = (k: number, n: number) => ((k % n) + n) % n;
@@ -28,6 +33,11 @@ const GROUPS_X = 9,
 /** The light on a block's faces: right on the screen, toward the camera, up. */
 const LIGHT = [-0.66, 0.02, 0.75];
 
+export interface Sheet {
+  pixels: Uint8Array;
+  w: number;
+  h: number;
+}
 interface Stone {
   x: number;
   y: number;
@@ -37,13 +47,24 @@ interface Stone {
   id: number;
 }
 
+/**
+ * The middles of the groups lie on a grid of quarter tiles on the map, so what the shader works out
+ * for one can be rounded to it, and every point of a group gets the very same middle.
+ */
+export const GROUP_GRID = 4;
+
 /** The middle and the threshold of group (i, j). */
 function groupAt(i: number, j: number) {
   const a = wrap(i, GROUPS_X),
-    b = wrap(j, GROUPS_Y);
+    b = wrap(j, GROUPS_Y),
+    x = ((i + 0.5 + 0.62 * (hash2(a, b, 201) - 0.5)) / GROUPS_X) * SHEET_W,
+    y = ((j + 0.5 + 0.62 * (hash2(a, b, 203) - 0.5)) / GROUPS_Y) * SHEET_H,
+    // in tiles; a repeat of the sheet is a whole number of them
+    u = Math.round((x / 64 + y / 32) * GROUP_GRID) / GROUP_GRID,
+    v = Math.round((y / 32 - x / 64) * GROUP_GRID) / GROUP_GRID;
   return {
-    x: ((i + 0.5 + 0.62 * (hash2(a, b, 201) - 0.5)) / GROUPS_X) * SHEET_W,
-    y: ((j + 0.5 + 0.62 * (hash2(a, b, 203) - 0.5)) / GROUPS_Y) * SHEET_H,
+    x: (u - v) * 32,
+    y: (u + v) * 16,
     from: 0.04 + 0.92 * hash2(a, b, 207),
     n: 3 + Math.floor(11 * hash2(a, b, 209) ** 1.6),
     big: 9 + 15 * hash2(a, b, 211) ** 1.3,
@@ -69,6 +90,79 @@ function inside(edges: Float64Array, x: number, y: number) {
   for (let k = 0; k < edges.length && near >= -0.01; k += 3)
     near = Math.min(near, edges[k] * x + edges[k + 1] * y + edges[k + 2]);
   return near;
+}
+
+const groupsAll = () => {
+  const out: ReturnType<typeof groupAt>[] = [];
+  for (let j = -1; j <= GROUPS_Y; j++) for (let i = -1; i <= GROUPS_X; i++) out.push(groupAt(i, j));
+  return out;
+};
+/** The group whose middle lies nearest to a point of the sheet, itself or a repeat of it. */
+function groupOf(groups: ReturnType<typeof groupsAll>, x: number, y: number) {
+  const px = wrap(x, SHEET_W),
+    py = wrap(y, SHEET_H),
+    ci = Math.floor((px / SHEET_W) * GROUPS_X),
+    cj = Math.floor((py / SHEET_H) * GROUPS_Y);
+  let near = Infinity,
+    best = groups[0];
+  for (let j = cj; j <= cj + 2; j++)
+    for (let i = ci; i <= ci + 2; i++) {
+      const g = groups[j * (GROUPS_X + 2) + i],
+        d = (g.x - px) ** 2 + 3.2 * (g.y - py) ** 2;
+      if (d < near) {
+        near = d;
+        best = g;
+      }
+    }
+  return best;
+}
+/** The stones of the sheet, those that lie in their own group's part of it alone. */
+function stonesOf(groups: ReturnType<typeof groupsAll>) {
+  const stones: (Stone & { out: number })[] = [];
+  for (let j = 0; j < GROUPS_Y; j++)
+    for (let i = 0; i < GROUPS_X; i++) {
+      const g = groupAt(i, j);
+      for (let c = 0; c < g.n; c++) {
+        const id = g.id * 32 + c,
+          a = hash2(id, 1, 213) * 6.283,
+          out = c === 0 ? 0 : g.big * (0.9 + 1.7 * hash2(id, 2, 213)),
+          r = c === 0 ? g.big : Math.max(2.6, g.big * (0.18 + 0.62 * hash2(id, 3, 213) ** 2)),
+          x = g.x + Math.cos(a) * out,
+          y = g.y + Math.sin(a) * out * 0.56,
+          tall = r * (0.45 + 0.45 * hash2(id, 4, 213));
+        // its shade and its foot stay in the group's part too, or it would be cut
+        const own = [
+          [-1.4, 0],
+          [2.1, 0.3],
+          [0, 1.1],
+          [0, -0.6 - tall / r],
+        ].every(([u, v]) => groupOf(groups, x + u * r, y + v * r).id === g.id);
+        if (own) stones.push({ x, y, r, tall, id, out: out + r });
+      }
+    }
+  return stones;
+}
+
+export function groupsPixels(): Sheet {
+  const w = SHEET_W * GROUPS_RES,
+    h = SHEET_H * GROUPS_RES,
+    pixels = new Uint8Array(w * h * 4),
+    groups = groupsAll(),
+    reach = new Map<number, number>();
+  for (const s of stonesOf(groups))
+    reach.set(s.id >> 5, Math.max(reach.get(s.id >> 5) ?? 0, s.out));
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const px = (x + 0.5) / GROUPS_RES,
+        py = (y + 0.5) / GROUPS_RES,
+        g = groupOf(groups, px, py),
+        o = (y * w + x) * 4;
+      pixels[o] = byte(0.5 + (g.x - px) / (2 * GROUP_REACH));
+      pixels[o + 1] = byte(0.5 + (g.y - py) / (2 * GROUP_REACH));
+      pixels[o + 2] = byte(g.from);
+      pixels[o + 3] = byte((reach.get(g.id) ?? 0) / GROUP_REACH);
+    }
+  return { pixels, w, h };
 }
 
 /** One block: its foot a rough ring of corners, its top a smaller one, lifted. */
@@ -155,66 +249,37 @@ function drawStone(
     }
 }
 
-export function stonesPixels(): { pixels: Uint8Array; w: number; h: number } {
+export function stonesPixels(): Sheet {
   const k = STONES_RES,
     w = SHEET_W * k,
     h = SHEET_H * k,
     pixels = new Uint8Array(w * h * 4),
-    stones: Stone[] = [];
-  for (let j = 0; j < GROUPS_Y; j++)
-    for (let i = 0; i < GROUPS_X; i++) {
-      const g = groupAt(i, j);
-      for (let c = 0; c < g.n; c++) {
-        const id = g.id * 32 + c,
-          a = hash2(id, 1, 213) * 6.283,
-          out = c === 0 ? 0 : g.big * (0.9 + 1.7 * hash2(id, 2, 213)),
-          r = c === 0 ? g.big : Math.max(2.6, g.big * (0.18 + 0.62 * hash2(id, 3, 213) ** 2));
-        stones.push({
-          x: g.x + Math.cos(a) * out,
-          y: g.y + Math.sin(a) * out * 0.56,
-          r,
-          tall: r * (0.45 + 0.45 * hash2(id, 4, 213)),
-          id,
-        });
+    stones = stonesOf(groupsAll());
+  /** the most of `size` in an ellipse, all of it out to `full` of the way and none at its rim */
+  const spread = (
+    c: number,
+    [cx, cy, rx, ry]: number[],
+    size: number,
+    full: number,
+    ragged: number,
+  ) => {
+    const more = 1 + ragged / 2;
+    for (let y = Math.floor(cy - ry * more); y <= cy + ry * more; y++)
+      for (let x = Math.floor(cx - rx * more); x <= cx + rx * more; x++) {
+        const u = wrap(x, w),
+          v = wrap(y, h),
+          wild = ragged * (value(u / w, v / h, 90, 233, 45) - 0.5),
+          d = Math.hypot((x - cx) / rx, (y - cy) / ry) + wild,
+          o = (v * w + u) * 4 + c;
+        pixels[o] = Math.max(pixels[o], byte(size * smooth((1 - d) / (1 - full))));
       }
-    }
-  // a group's own part of the sheet, all that is nearest to its middle, in squares of four texels
-  const step = 4,
-    groups: ReturnType<typeof groupAt>[] = [];
-  for (let j = -1; j <= GROUPS_Y; j++)
-    for (let i = -1; i <= GROUPS_X; i++) groups.push(groupAt(i, j));
-  for (let y = 0; y < h; y += step)
-    for (let x = 0; x < w; x += step) {
-      const px = (x + step / 2) / k,
-        py = (y + step / 2) / k,
-        ci = Math.floor((px / SHEET_W) * GROUPS_X),
-        cj = Math.floor((py / SHEET_H) * GROUPS_Y);
-      let near = Infinity,
-        from = 0;
-      for (let j = cj; j <= cj + 2; j++)
-        for (let i = ci; i <= ci + 2; i++) {
-          const g = groups[j * (GROUPS_X + 2) + i],
-            d = (g.x - px) ** 2 + 3.2 * (g.y - py) ** 2;
-          if (d < near) {
-            near = d;
-            from = byte(g.from);
-          }
-        }
-      for (let v = y; v < y + step; v++)
-        for (let u = x; u < x + step; u++) pixels[(v * w + u) * 4 + 2] = from;
-    }
-  // shade: soft, on the side away from the light
+  };
   for (const s of stones) {
-    const cx = (s.x + s.r * 0.42) * k,
-      cy = (s.y + s.r * 0.16) * k,
-      rx = s.r * 1.45 * k,
-      ry = s.r * 0.86 * k;
-    for (let y = Math.floor(cy - ry); y <= cy + ry; y++)
-      for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
-        const d = Math.hypot((x - cx) / rx, (y - cy) / ry),
-          o = (wrap(y, h) * w + wrap(x, w)) * 4 + 3;
-        pixels[o] = Math.max(pixels[o], byte(0.85 * smooth((1 - d) / 0.55)));
-      }
+    const { x, y, r } = s;
+    // the shade it throws, away from the light; the dark right at its foot; sand heaped round it
+    spread(3, [(x + r * 0.5) * k, (y + r * 0.14) * k, r * 1.5 * k, r * 0.84 * k], 0.62, 0.05, 0.3);
+    spread(3, [(x + r * 0.08) * k, (y + r * 0.05) * k, r * 1.28 * k, r * 0.8 * k], 0.9, 0.5, 0.16);
+    spread(2, [(x - r * 0.1) * k, (y + r * 0.1) * k, r * 1.7 * k, r * 1.1 * k], 1, 0.3, 0.45);
   }
   stones.sort((a, b) => a.y - b.y);
   for (const s of stones)
@@ -229,9 +294,10 @@ export function stonesPixels(): { pixels: Uint8Array; w: number; h: number } {
 /** Rows of sand ripples down a sheet, and how far each slants over its width. */
 const RIPPLES = 58,
   SLANT = 11;
-const TUFTS = 2600;
+const TUFTS = 4200,
+  PEBBLES = 5200;
 
-export function floorPixels(): { pixels: Uint8Array; w: number; h: number } {
+export function floorPixels(): Sheet {
   const w = SHEET_W * FLOOR_RES,
     h = SHEET_H * FLOOR_RES,
     pixels = new Uint8Array(w * h * 4);
@@ -249,10 +315,25 @@ export function floorPixels(): { pixels: Uint8Array; w: number; h: number } {
         where = smooth((value(u, v, 9, 305, 6) + 0.35 * fine - 0.34) / 0.3),
         spots = value(u, v, 24, 307, 14) - 0.5 + 0.5 * (value(u, v, 90, 309, 52) - 0.5);
       pixels[o + 1] = 90;
-      pixels[o + 2] = byte(0.5 + 0.24 * ridge * where + 0.2 * spots);
-      const speck = hash2(x >> 1, y >> 1, 311);
-      pixels[o + 3] = byte(speck > 0.982 ? 0.35 + 0.65 * hash2(x, y, 313) : 0);
+      const grain = hash2(x, y, 311) - 0.5 + 0.7 * (hash2(x >> 1, y >> 1, 315) - 0.5);
+      pixels[o + 2] = byte(0.5 + 0.115 * ridge * where + 0.2 * spots + 0.055 * grain);
     }
+  // pebbles and shells in loose drifts, each lit on its upper left
+  for (let n = 0; n < PEBBLES; n++) {
+    const x = hash2(n, 1, 313) * w,
+      y = hash2(n, 2, 313) * h;
+    if (value(x / w, y / h, 11, 319, 7) < 0.4 + 0.25 * hash2(n, 3, 313)) continue;
+    const r = (0.9 + 1.9 * hash2(n, 4, 313) ** 3) * FLOOR_RES,
+      flat = 0.55 + 0.25 * hash2(n, 5, 313),
+      light = 0.3 + 0.5 * hash2(n, 6, 313) ** 1.5;
+    for (let j = Math.floor(-r); j <= r; j++)
+      for (let i = Math.floor(-r); i <= r; i++) {
+        const d = Math.hypot(i, j / flat) / r;
+        if (d > 1) continue;
+        const o = (wrap(Math.round(y) + j, h) * w + wrap(Math.round(x) + i, w)) * 4;
+        pixels[o + 3] = byte(Math.max(0.2, light - (0.2 * (i + j)) / r));
+      }
+  }
   // weed: tufts of bent blades, dark at the foot and lighter at the tip
   const dot = (x: number, y: number, a: number, light: number) => {
     const ix = Math.floor(x),
@@ -273,7 +354,7 @@ export function floorPixels(): { pixels: Uint8Array; w: number; h: number } {
   ]).sort((a, b) => a[1] - b[1]);
   for (const [tx, ty, t] of tufts) {
     const blades = 6 + Math.floor(7 * hash2(t, 3, 317)),
-      size = 7 + 10 * hash2(t, 4, 317);
+      size = (5 + 7 * hash2(t, 4, 317)) * FLOOR_RES;
     for (let b = 0; b < blades; b++) {
       const id = t * 16 + b,
         spread = (b + 0.5) / blades - 0.5 + 0.25 * (hash2(id, 1, 331) - 0.5),

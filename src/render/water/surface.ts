@@ -14,6 +14,17 @@ import { SURFACE_SIZE, surfacePixels } from './surfacePaint';
 const TILE_GROUND = 32 * Math.SQRT2;
 /** Tiles the wind's picture spans, along the wind and across it. */
 const SPAN = SURFACE_SIZE / TILE_GROUND;
+/**
+ * How each layer lies on the ground: turned off the wind, and how much finer than the picture. No
+ * two run the same way, so the sea is no set of parallel rows.
+ */
+const layer = (turn: number, fine: number) => ({
+  c: (Math.cos(turn) * fine) / SPAN,
+  s: (Math.sin(turn) * fine) / SPAN,
+});
+const SWELL = layer(0.2, 1),
+  CREST = layer(-0.17, 1.12),
+  GUST = layer(0.6, 0.55);
 /** World px a repeat of the ripples spans. */
 const RIPPLE = [384, 192];
 /** Each layer of ripples: px a second downwind and across the wind. */
@@ -55,12 +66,21 @@ function run(frame: WaterFrame) {
   }
 }
 
+/** Writes where layer `l` lies, `along` tiles down the wind, as a share of the picture. */
+function place(l: ReturnType<typeof layer>, along: number, out: Float32Array, k: number) {
+  out[k] = wrap(l.c * mid.across - l.s * along, 1);
+  out[k + 1] = wrap(l.s * mid.across + l.c * along, 1);
+}
+const glslLayer = (l: ReturnType<typeof layer>) =>
+  `mat2(${l.c.toFixed(6)}, ${l.s.toFixed(6)}, ${(-l.s).toFixed(6)}, ${l.c.toFixed(6)})`;
+
 export const surface: WaterPart = {
   name: 'surface',
   uniforms: () => ({
     uSurfaceMid: { value: new Float32Array(2), type: 'vec2<f32>' },
-    // across, then the swells', the crests' and the gusts' place along the wind
+    // where each layer of the picture lies: the swells and the crests, then the gusts
     uSurfaceAt: { value: new Float32Array(4), type: 'vec4<f32>' },
+    uSurfaceGust: { value: new Float32Array(2), type: 'vec2<f32>' },
     uSurfaceDrift: { value: new Float32Array(4), type: 'vec4<f32>' },
     // how strong: ripples, crests, swells, gusts
     uSurfaceShare: { value: new Float32Array(4), type: 'vec4<f32>' },
@@ -102,10 +122,9 @@ export const surface: WaterPart = {
       share = u.uSurfaceShare as Float32Array;
     middle[0] = mid.x;
     middle[1] = mid.y;
-    at[0] = wrap(mid.across, SPAN);
-    at[1] = wrap(mid.swell, SPAN);
-    at[2] = wrap(mid.crest, SPAN);
-    at[3] = wrap(mid.gust, SPAN);
+    place(SWELL, mid.swell, at, 0);
+    place(CREST, mid.crest, at, 2);
+    place(GUST, mid.gust, u.uSurfaceGust as Float32Array, 0);
     for (let k = 0; k < 2; k++) {
       const bob = 1.5 * Math.sin(frame.clock * 0.45 + (k ? 3.25 : 4.5));
       drift[k * 2] = wrap(drifted[k * 2], RIPPLE[0]);
@@ -119,17 +138,17 @@ export const surface: WaterPart = {
     share[3] = blown * (0.5 + 0.5 * s);
   },
   glsl: `
-vec4 surfaceWaves(vec2 to, float along) {
-  return textureLod(uSurfaceWaves, vec2(to.y + uSurfaceAt.x, to.x + along) * ${(1 / SPAN).toFixed(6)}, max(0.0, 0.3 - log2(uZoom)));
+vec4 surfaceWaves(vec2 uv) {
+  return textureLod(uSurfaceWaves, uv, max(0.0, 0.3 - log2(uZoom)));
 }
 void surfaceLook(in Water w) {
-  vec2 to = downwind(w.p - uSurfaceMid);
-  surfaceSwell = surfaceWaves(to, w.lag + uSurfaceAt.y);
-  surfaceCrest = surfaceWaves(to, uSurfaceAt.z);
+  vec2 to = downwind(w.p - uSurfaceMid).yx;
+  surfaceSwell = surfaceWaves(${glslLayer(SWELL)} * (to + vec2(0.0, w.lag)) + uSurfaceAt.xy);
+  surfaceCrest = surfaceWaves(${glslLayer(CREST)} * to + uSurfaceAt.zw);
 }
 void surface(inout Water w) {
   vec4 swell = surfaceSwell, crest = surfaceCrest;
-  vec4 gust = surfaceWaves(downwind(w.p - uSurfaceMid), uSurfaceAt.w);
+  vec4 gust = surfaceWaves(${glslLayer(GUST)} * downwind(w.p - uSurfaceMid).yx + uSurfaceGust);
   vec4 one = vec4(0.0), two = vec4(0.0);
   if (uSurfaceShare.x > 0.0) {
     vec2 rip = w.px / vec2(${RIPPLE[0]}.0, ${RIPPLE[1]}.0);
@@ -139,14 +158,18 @@ void surface(inout Water w) {
   }
   float open = w.wet * (1.0 - w.river) * near01(0.02, 0.5, w.shore);
   if (open <= 0.0) return;
-  // the waves are lower over the shallows, and there the bottom is what one looks at
-  float deep = open * (0.26 + 0.74 * near01(0.25, 0.9, w.depth));
-  float slope = (swell.r - 0.5) * uSurfaceShare.z * 0.50 + (crest.a - 0.5) * uSurfaceShare.y * 0.75;
-  float dark = near01(0.52, 0.80, gust.g) * uSurfaceShare.w;
-  w.color *= 1.0 + deep * (slope * 0.75 - 0.16 * dark);
-  w.color += deep * max(0.0, slope - 0.06) * vec3(0.10, 0.20, 0.22);
-  float dash = crest.b * uSurfaceShare.y * open * (0.55 + 0.9 * dark) * (0.5 + 0.5 * near01(0.1, 0.7, w.depth));
-  w.color = mix(w.color, vec3(0.86, 0.94, 0.94), clamp(dash, 0.0, 0.9));
+  // over the shallows the water is clear glass, and the bottom is what one looks at
+  float deep = open * near01(0.38, 0.92, w.depth);
+  // where a gust lies the water is rough, elsewhere all but smooth
+  float rough = mix(0.45, near01(0.40, 0.70, gust.g), min(1.0, uSurfaceShare.w * 1.6));
+  // here the long swells tell, there the small waves of two crossing trains
+  float kind = near01(0.35, 0.65, depthPatch);
+  float slope = (swell.r - 0.5) * uSurfaceShare.z * (0.16 + 0.42 * kind)
+    + (crest.a + swell.a - 1.0) * uSurfaceShare.y * (0.52 - 0.26 * kind) * (0.25 + 0.95 * rough);
+  w.color *= 1.0 + deep * (slope * 0.80 + (0.5 - rough) * 0.16 * uSurfaceShare.w);
+  w.color += deep * max(0.0, slope - 0.05) * vec3(0.10, 0.19, 0.21);
+  float dash = crest.b * uSurfaceShare.y * open * near01(0.35, 0.75, rough) * (0.12 + 0.98 * near01(0.35, 0.85, w.depth));
+  w.color = mix(w.color, vec3(0.80, 0.90, 0.91), clamp(dash * 1.15, 0.0, 0.85));
   float a = w.alpha;
   layTexel(w, one, uSurfaceShare.x * 0.9 * open);
   layTexel(w, two, uSurfaceShare.x * 0.65 * open);

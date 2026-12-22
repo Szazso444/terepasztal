@@ -256,8 +256,8 @@ export function buildField(
   const cw = w * WAY_RES,
     ch = h * WAY_RES,
     step = R / WAY_RES,
-    /** sand, rock, lake, way x, way y, the shelf's width, the distance */
-    N = 7;
+    /** sand, rock, lake, way x, way y, the shelf's width, the distance, land */
+    N = 8;
   let slow: Float32Array = new Float32Array(cw * ch * N);
   for (let j = 0; j < ch; j++)
     for (let i = 0; i < cw; i++) {
@@ -287,13 +287,16 @@ export function buildField(
       const wx = x + map.originX,
         wy = y + map.originY;
       slow[o + 6] = side[k] > 0 ? Math.min(FAR, line.d[k] / R) : 0;
+      slow[o + 7] = side[k] > 0 ? 0 : 1;
       slow[o] = sand;
       slow[o + 1] = rock;
       slow[o + 2] = lake;
       // wide here and narrow there, over some ten tiles and some four
       slow[o + 5] =
         (SHELF_GREEN * (1 - sand - rock) + SHELF_SAND * sand + SHELF_ROCK * rock) *
-        (0.7 + 0.55 * noise(wx * 0.1, wy * 0.1, 2311) + 0.3 * noise(wx * 0.27, wy * 0.27, 2333));
+        (0.42 +
+          1.05 * noise(wx * 0.09, wy * 0.09, 2311) +
+          0.35 * noise(wx * 0.27, wy * 0.27, 2333));
     }
   slow = soften(slow, cw, ch, N, 2);
   const read = (c: number, x: number, y: number) => {
@@ -336,10 +339,24 @@ export function buildField(
               Math.min(d * 0.75, 3) *
               // in the open sea there is no shelf to bend
               (1 - smooth((d - 5.5) / 2.3)),
-            t = clamp(Math.max(0, out + bend) / (1.55 * Math.max(0.8, read(5, x, y))));
+            // bars and troughs that follow the coast for a while and break off
+            trough =
+              0.38 *
+              Math.sin(out * 2.1 + 7 * noise(wx * 0.11, wy * 0.11, 2351)) *
+              smooth((out - 1) / 1.5) *
+              smooth((noise(wx * 0.17, wy * 0.17, 2353) - 0.35) / 0.3) *
+              (1 - smooth((d - 5.5) / 2.3)),
+            t = Math.max(
+              clamp(Math.max(0, out + bend + trough) / (1.55 * Math.max(0.8, read(5, x, y)))),
+              // however wide the shelf, it has ended where the distance does
+              smooth((d - 5.5) / 2.3),
+            );
           near[o + 1] = Math.round((d / FAR) * 255);
           near[o + 2] = Math.round(
-            (1 - (1 - t) ** 1.7) * (1 - (1 - LAKE_DEPTH) * clamp(read(2, x, y))) * 255,
+            (1 - (1 - t) ** 1.7) *
+              shallows(d, read(7, x, y), read(0, x, y), read(1, x, y), wx, wy) *
+              (1 - (1 - LAKE_DEPTH) * clamp(read(2, x, y))) *
+              255,
           );
         }
       } else if (!water) near[o] = 0;
@@ -361,6 +378,22 @@ export function buildField(
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) if (host.screened(x, y)) sightOf(made, host, x, y);
   return made;
+}
+
+/**
+ * The first stretch of water off a shore, all but clear: the share of its depth the shelf has there,
+ * 0 at the shore to 1 where that stretch ends. It is wide in a bay, where more `land` lies round the
+ * point than round one `d` tiles off a straight shore, narrow off a point of land and off rock, and
+ * wanders on its own besides.
+ */
+function shallows(d: number, land: number, sand: number, rock: number, wx: number, wy: number) {
+  const straight = 1 / (1 + Math.exp(1.42 * d)),
+    own =
+      0.12 +
+      1.25 * noise(wx * 0.16 + 3.1, wy * 0.16, 2357) ** 1.4 +
+      0.95 * noise(wx * 0.55, wy * 0.55, 2359) ** 1.6,
+    width = (0.5 + 0.52 * sand - 0.2 * rock) * own * Math.exp(5 * (Math.min(1, land) - straight));
+  return 1 - Math.exp(-((d / Math.max(0.14, Math.min(2.2, width))) ** 1.35));
 }
 
 /** The share of a river at a point; a map or a corner of it without still water has only rivers. */

@@ -54,8 +54,8 @@ export function surfacePixels(): Uint8Array {
   const n = SURFACE_SIZE,
     m = n / 2,
     pixels = new Uint8Array(n * n * 4),
-    swell = sea(m, 26, 9, 30, 0.42, 401),
-    small = sea(m, 34, 44, 128, 0.7, 409);
+    swell = sea(m, 30, 8, 30, 0.8, 401),
+    small = sea(m, 38, 40, 124, 1.1, 409);
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
       const o = (y * n + x) * 4,
@@ -68,26 +68,28 @@ export function surfacePixels(): Uint8Array {
       );
       pixels[o + 3] = byte(0.5 + 0.2 * small[k]);
     }
-  // the dashes: short, bent downwind at the ends, tapered, many faint and a few bright
-  for (let k = 0; k < 3400; k++) {
+  // the dashes: thin and tapered, in loose drifts of their own lengths with empty water between
+  for (let k = 0; k < 9000; k++) {
     const x = hash2(k, 1, 431) * n,
       y = hash2(k, 2, 431) * n,
-      group = value(x / n, y / n, 9, 433, 14) * 0.7 + value(x / n, y / n, 26, 435, 34) * 0.3,
-      strong = smooth((group - 0.5) / 0.26);
-    if (hash2(k, 3, 431) > 0.16 + 0.84 * strong) continue;
-    const long = 2.2 + 4.6 * hash2(k, 4, 431) ** 1.5 * (0.5 + 0.5 * strong),
-      bright = (0.22 + 0.78 * hash2(k, 5, 431) ** 2.2) * (0.45 + 0.55 * strong),
-      thick = 0.7 + 0.6 * bright,
-      bend = 0.16 * (hash2(k, 6, 431) - 0.3),
-      slant = 0.36 * (hash2(k, 7, 431) - 0.5);
-    for (let j = Math.floor(-4 - long * 0.3); j <= 4 + long * 0.3; j++)
+      group = value(x / n, y / n, 7, 433, 13) * 0.68 + value(x / n, y / n, 23, 435, 41) * 0.32,
+      strong = smooth((group - 0.57) / 0.2);
+    if (hash2(k, 3, 431) >= strong) continue;
+    // a drift has long dashes or short ones
+    const drift = value(x / n, y / n, 5, 437, 8),
+      long = 1.4 + (2 + 7 * drift) * hash2(k, 4, 431) ** 1.7,
+      bright = (0.16 + 0.84 * hash2(k, 5, 431) ** 2.4) * (0.4 + 0.6 * strong),
+      thick = 0.45 + 0.55 * bright,
+      bend = 0.14 * (hash2(k, 6, 431) - 0.4),
+      slant = 0.34 * (hash2(k, 7, 431) - 0.5);
+    for (let j = Math.floor(-3 - long * 0.3); j <= 3 + long * 0.3; j++)
       for (let i = Math.floor(-long); i <= long; i++) {
         const t = i / long,
           at = slant * i - bend * long * (1 - t * t) * 0.8,
           half = thick * Math.sqrt(Math.max(0, 1 - t * t)),
           a = smooth((half + 0.6 - Math.abs(j - at)) / 1.1) * bright;
         if (a <= 0) continue;
-        const o = ((((Math.round(y) + j + n) % n) * n + ((Math.round(x) + i + n) % n)) * 4 + 2) | 0;
+        const o = (((Math.round(y) + j + n) % n) * n + ((Math.round(x) + i + n) % n)) * 4 + 2;
         pixels[o] = Math.max(pixels[o], byte(a));
       }
   }

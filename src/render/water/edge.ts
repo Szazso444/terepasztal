@@ -9,9 +9,13 @@ import { FIELD_RES, WAY_RES, type WaterField } from './field';
  * (edgeCoast.ts) is a shore like any other, with its shallows and its bottom. For that the field is
  * worked out on the map with a rim of sea round it.
  */
-export const EDGE_SEA = 7;
-/** Tiles past the outline from which the drawing thins out. */
-export const EDGE_THINS = 1.5;
+export const EDGE_SEA = 18;
+/**
+ * Tiles past the outline from which the drawing thins out, and how much earlier or later it does so
+ * from place to place: the sea ends in the dark as in a haze, along no line.
+ */
+export const EDGE_THINS = 2,
+  EDGE_WANDER = 8;
 /** `map` with `rim` tiles of sea round it. */
 export function rimmed(map: LandscapeMap, rim = EDGE_SEA): LandscapeMap {
   const { w, h } = map,
