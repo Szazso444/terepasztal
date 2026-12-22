@@ -83,13 +83,16 @@ export const MODEL_FAMILIES: ReadonlySet<string> = new Set([
 ]);
 /**
  * Single frames packed at the size they are drawn, in a family that is measured by its door: the
- * house's levels 2 to 4, each with a picture of its own on the cottage's footprint
- * (assets/source/models, `townhouse_2` to `townhouse_4`).
+ * house's levels 2 to 4, two looks each, with pictures of their own on the cottage's footprint
+ * (assets/source/models, `townhouse_2` to `townhouse_42`).
  */
 export const MODEL_FRAMES: ReadonlySet<string> = new Set([
   'townhouse_2',
   'townhouse_3',
   'townhouse_4',
+  'townhouse_22',
+  'townhouse_32',
+  'townhouse_42',
 ]);
 /**
  * The author's size pick for a family drawn from its 3D model (2026-12-08, judged in the game): a

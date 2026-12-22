@@ -124,7 +124,7 @@ const MODEL_PICK: Record<string, number> = {
   kiln: 0.5,
 };
 /** The house's levels with pictures of their own, packed at the size they are drawn (2026-12-22). */
-const LEVEL_FRAMES = [2, 3, 4].map((n) => `structures/townhouse_${n}`);
+const LEVEL_FRAMES = [2, 3, 4, 22, 32, 42].map((n) => `structures/townhouse_${n}`);
 /** The pick a frame has: its family's multiplier, else none. */
 const pickOf = (frame: string) => PICK[structureFamily(frame)] ?? 1;
 /**
@@ -252,16 +252,22 @@ describe('building scale', () => {
 
 describe('the levels of a house', () => {
   type Packed = { x: number; y: number; w: number; h: number; ax: number; ay: number };
-  const drawn = ['structures/townhouse', ...LEVEL_FRAMES].map((key) => {
+  const draw = (key: string) => {
     const f = (atlas.frames as Record<string, Packed>)[key],
       scale = structureScale(key, f.h / atlas.resolution) / atlas.resolution;
     return { key, at: `${f.x},${f.y}`, w: f.w * scale, h: f.h * scale };
-  });
+  };
+  const drawn = ['structures/townhouse', ...LEVEL_FRAMES].map(draw);
 
-  it('each show a picture of their own, taller with every level', () => {
+  it('each show a picture of their own, taller with every level in either look', () => {
     expect(new Set(drawn.map((d) => d.at)).size).toBe(drawn.length);
-    for (let i = 1; i < drawn.length; i++)
-      expect(drawn[i].h, drawn[i].key).toBeGreaterThan(drawn[i - 1].h);
+    for (const look of ['', '2'])
+      for (const level of [2, 3, 4]) {
+        const below =
+          level > 2 ? `structures/townhouse_${level - 1}${look}` : 'structures/townhouse';
+        const key = `structures/townhouse_${level}${look}`;
+        expect(draw(key).h, key).toBeGreaterThan(draw(below).h);
+      }
   });
 
   it('keep to their tile', () => {

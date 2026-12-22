@@ -359,18 +359,13 @@ describe('levels by age', () => {
       'structures/windmill_lv4',
     ]);
     const h = house(w, 20, 20);
-    const houseFrames = [1, 2, 3, 4, 5, 6].map((level) => {
-      h.level = level;
-      return w.houses.frame(h);
-    });
-    expect(houseFrames).toEqual([
-      'structures/townhouse',
-      'structures/townhouse_2',
-      'structures/townhouse_3',
-      'structures/townhouse_4',
-      'structures/townhouse_4',
-      'structures/townhouse_4',
-    ]);
+    // a tile keeps its look, one of two, through every level
+    const looks = [...Array(12).keys()].map((x) =>
+      [1, 2, 3, 4, 5, 6].map((level) => w.houses.frame({ ...h, x, level })).join(),
+    );
+    const levels = (look: string) =>
+      ['', '_2', '_3', '_4', '_4', '_4'].map((l) => `structures/townhouse${l && l + look}`).join();
+    expect(new Set(looks)).toEqual(new Set([levels(''), levels('2')]));
     const farm = new Station('farm', 10, 10);
     const sprites = [1, 2, 3, 4, 5, 6].map((level) => {
       farm.level = level;
