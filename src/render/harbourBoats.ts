@@ -12,6 +12,7 @@ import { DIR_DX, DIR_DY } from '../engine/iso';
 import { seaward, type Harbour } from '../sim/harbour';
 import { levelAt } from '../world/elevation';
 import { Terrain, type GameMap } from '../world/tiles';
+import { JETTY } from './water/boats';
 import { BERTH, BOATS, PER_TILE, near, voyageAt, type Voyage } from './sailing';
 
 /** A boat's place at the jetty, from the middle of the footprint: tiles out and to one side. */
@@ -21,15 +22,37 @@ interface Place {
   side: number;
   /** the bow points this way: inland, or along the quay */
   bow: 'in' | 'along';
+  /** what its bow and its stern are tied to */
+  ropes: readonly [Post, Post];
+}
+/** A pile or a bollard a rope is made fast to: its foot, and the knot's height in world pixels. */
+export interface Post {
+  far: number;
+  side: number;
+  up: number;
 }
 /** The jetty's end (tools/asset-pipeline/harbour/render.py) and a boat's lane beside the deck. */
-export const JETTY_END = 2.44,
+export const JETTY_END = JETTY.end,
   LANE = 0.42;
+/** The tall piles at both ends of the jetty, on one side of it. */
+const piles = (side: number): [Post, Post] => [
+  { far: JETTY.first, side: side * JETTY.side, up: 6.5 },
+  { far: JETTY.first + JETTY.step * (JETTY.pairs - 1), side: side * JETTY.side, up: 6.5 },
+];
 /** The two that sail, one on each side of the jetty, and the dinghy that waits under the crane. */
 export const BERTHS: readonly Place[] = [
-  { id: 'fishing_blue', far: 1.62, side: LANE, bow: 'in' },
-  { id: 'fishing_brown', far: 1.62, side: -LANE, bow: 'in' },
-  { id: 'dinghy', far: 1.0, side: -0.69, bow: 'along' },
+  { id: 'fishing_blue', far: 1.62, side: LANE, bow: 'in', ropes: piles(1) },
+  { id: 'fishing_brown', far: 1.62, side: -LANE, bow: 'in', ropes: piles(-1) },
+  {
+    id: 'dinghy',
+    far: 1.0,
+    side: -0.69,
+    bow: 'along',
+    ropes: [
+      { far: 0.73, side: -0.36, up: 5 },
+      { far: 0.73, side: -0.92, up: 5 },
+    ],
+  },
 ];
 /** Where a boat backing out begins to turn, and the bend it backs through. */
 const TURN_AT = 2.2,
@@ -81,11 +104,14 @@ export function at(h: Harbour, far: number, side: number): { x: number; y: numbe
 }
 
 /** The boats of a harbour as they lie at its jetty. */
-export function moored(h: Harbour): { id: string; x: number; y: number; angle: number }[] {
+export function moored(
+  h: Harbour,
+): { id: string; x: number; y: number; angle: number; ropes: readonly [Post, Post] }[] {
   const out = seaward(h.rot),
     inland = Math.atan2(-DIR_DY[out], -DIR_DX[out]);
   return BERTHS.map((b) => ({
     id: b.id,
+    ropes: b.ropes,
     ...at(h, b.far, b.side),
     angle: b.bow === 'in' ? inland : inland + Math.PI / 2,
   }));

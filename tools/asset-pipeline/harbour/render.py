@@ -9,6 +9,7 @@ Needs the `bpy` package (Blender 5). Writes, for each rotation r0 to r3:
 - water-r<k>.png: the shade and the light rim on the water round the quay and the piles;
 and harbour.json with every picture's size and anchor, the middle of the footprint on the ground,
 and in `glass` where its window panes show, as shares of the picture: [x, y, width, height].
+`--only jetty` draws that alone. What lies on the shore beside the house is in yard.py.
 
 One unit is one tile, x runs along the house and y out to the water. The frame, the camera, the light
 and the contours are the boats' (../boats/render.py).
@@ -398,6 +399,26 @@ def house():
     return k
 
 
+def pot(k, x, y, z, r, along=True):
+    """A lobster pot: a low vault of hoops on a flat floor, netted in between."""
+    a, b = (r * 1.45, r) if along else (r, r * 1.45)
+    k.box(OAK, x, y, z, 2 * a, 2 * b, 0.007)
+    way = Vector((1, 0, 0)) if along else Vector((0, 1, 0))
+    side = Vector((0, 1, 0)) if along else Vector((1, 0, 0))
+    at = Vector((x, y, z + 0.005))
+    n, length = 8, max(a, b)
+    ring = [side * (r * 0.92 * math.cos(math.pi * i / n)) + Vector((0, 0, r * 1.15 * math.sin(math.pi * i / n))) for i in range(n + 1)]
+    verts = [tuple(at + way * (s * length * 0.9) + p) for s in (-1, 1) for p in ring]
+    m = n + 1
+    k.part('6f7450', verts, [(i, i + 1, m + i + 1, m + i) for i in range(n)] + [tuple(range(m)), tuple(range(2 * m - 1, m - 1, -1))])
+    for s in (-0.9, -0.3, 0.3, 0.9):
+        since = len(k.parts)
+        for i in range(n):
+            p, q = (at + way * (s * length) + v * 1.04 for v in (ring[i], ring[i + 1]))
+            k.rod('b08a55', tuple(p), tuple(q), 0.0052, n=5)
+        k.join(since)
+
+
 PILES = [0.92 + 0.38 * i for i in range(5)]
 
 
@@ -412,12 +433,23 @@ def jetty():
         a, b = max(a, DECK_FROM), min(b, DECK_TO)
         for x in (-h * 0.72, h * 0.72):
             k.slab(OAK_D, x - 0.017, x + 0.017, a, b, TOP - 0.05, TOP - 0.014)
-    for y in PILES:
+    for i, y in enumerate(PILES):
         for s in (-1, 1):
             x = s * (h + 0.012)
-            k.rod(OAK, (x, y, -0.03), (x, y, TOP + 0.045), 0.024, 0.021, 10)
-            k.rod('b08a5a', (x, y, TOP + 0.045), (x, y, TOP + 0.052), 0.021, 0.018, 10)
-            k.rod('4b5a3f', (x, y, -0.03), (x, y, 0.004), 0.0255, 0.0255, 10)
+            # every other pile stands up over the deck, with a turn of rope round its neck
+            tall = i in (0, 2, 4)
+            top = TOP + (0.125 if tall else 0.05) + 0.01 * float(k.rng.random())
+            k.rod(OAK, (x, y, -0.03), (x, y, top), 0.028, 0.025, 10)
+            k.rod('b9946a', (x, y, top), (x, y, top + 0.007), 0.025, 0.02, 10)
+            # black from the wash, and a beard of weed at the waterline
+            k.rod('41301f', (x, y, -0.03), (x, y, 0.036), 0.0288, 0.0284, 10)
+            k.rod('56703a', (x, y, -0.03), (x, y, 0.017), 0.0305, 0.0295, 10)
+            if tall:
+                since = len(k.parts)
+                for turn in range(3):
+                    z = top - 0.046 + 0.0105 * turn
+                    k.rod(ROPE, (x, y, z), (x, y, z + 0.0095), 0.0315, 0.0315, 10)
+                k.join(since)
         k.slab(OAK_D, -h, h, y - 0.015, y + 0.015, TOP - 0.068, TOP - 0.045)
     for i in range(n):
         y = DECK_FROM + (i + 0.5) * w
@@ -434,6 +466,17 @@ def jetty():
     k.barrel(-0.09, 1.2, TOP)
     k.bollard(-0.1, 1.55, TOP)
     k.bollard(0.1, 1.95, TOP)
+    # a lobster pot, a basket of fish and a ladder down to the boats
+    pot(k, -0.075, 1.86, TOP, 0.04)
+    k.rod('a67c48', (0.09, 1.44, TOP), (0.09, 1.44, TOP + 0.035), 0.028, 0.034, 10)
+    since = len(k.parts)
+    for i in range(5):
+        k.ball(['c3ccd2', 'aab6bf', 'd5dbdd'][i % 3], 0.09 + 0.014 * math.cos(i * 1.3), 1.44 + 0.014 * math.sin(i * 1.3), TOP + 0.036, 0.012, 0.6, 6)
+    k.join(since)
+    for x in (-0.03, 0.03):
+        k.rod(OAK, (x, DECK_TO + 0.012, -0.03), (x, DECK_TO + 0.012, TOP + 0.05), 0.007, n=6)
+    for i in range(4):
+        k.rod(OAK, (-0.03, DECK_TO + 0.012, 0.008 + 0.024 * i), (0.03, DECK_TO + 0.012, 0.008 + 0.024 * i), 0.005, n=6)
     pieces = [[] for _ in range(SEGMENTS)]
     for p in k.parts:
         y = sum(v[1] for v in p[1]) / len(p[1])
@@ -564,11 +607,16 @@ def main():
     p.add_argument('--out', required=True)
     p.add_argument('--rots', default='0,1,2,3')
     p.add_argument('--samples', type=int, default=48)
+    p.add_argument('--only', default='harbour,jetty,water', help='draw these alone and keep the others')
     o = p.parse_args(sys.argv[1:])
     os.makedirs(o.out, exist_ok=True)
     tmp = os.path.join(o.out, '.shot.png')
     rots = [int(r) for r in o.rots.split(',')]
+    only, listed = o.only.split(','), os.path.join(o.out, 'harbour.json')
     meta = {}
+    if os.path.exists(listed):
+        with open(listed) as f:
+            meta = json.load(f)
 
     def put(name, a, ax, ay, glass=()):
         whole = ax, ay
@@ -584,20 +632,22 @@ def main():
             ]
         print(name, meta[name], flush=True)
 
-    shots, ax, ay, glass = shoot(house(), rots, o.samples, tmp)
-    for r, a, g in zip(rots, shots, glass):
-        put(f'harbour-r{r}', a, ax, ay, g)
-    for n, piece in enumerate(jetty()):
+    if 'harbour' in only:
+        shots, ax, ay, glass = shoot(house(), rots, o.samples, tmp)
+        for r, a, g in zip(rots, shots, glass):
+            put(f'harbour-r{r}', a, ax, ay, g)
+    for n, piece in enumerate(jetty() if 'jetty' in only else []):
         shots, ax, ay, _ = shoot(piece, rots, o.samples, tmp)
         for r, a in zip(rots, shots):
             put(f'jetty-r{r}-{n}', a, ax, ay)
-    for r in rots:
+    for r in rots if 'water' in only else []:
         put(f'water-r{r}', *water(r))
     if len(rots) == 4:
-        with open(os.path.join(o.out, 'harbour.json'), 'w') as f:
+        with open(listed, 'w') as f:
             json.dump({k: meta[k] for k in sorted(meta)}, f, indent=2)
             f.write('\n')
-    os.remove(tmp)
+    if os.path.exists(tmp):
+        os.remove(tmp)
 
 
 if __name__ == '__main__':

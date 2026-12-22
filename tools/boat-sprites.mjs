@@ -11,7 +11,9 @@
  * `boats/<boat>_<heading>`, with the light ring on the water as `boats/<boat>_<heading>_foam`;
  * `boats/wake` is one short stroke of the wake. The harbour's jetty lies here too, beside its boats:
  * `boats/jetty_r<turn>_<piece>` from the quay outward, and `boats/jetty_water_r<turn>`, the shade and
- * the light rim on the water under it and the quay (tools/asset-pipeline/harbour/render.py).
+ * the light rim on the water under it and the quay (tools/asset-pipeline/harbour/render.py);
+ * `boats/yard_<piece>_r<turn>` is what lies on the shore beside it (harbour/yard.py), `boats/rope` a
+ * rope that hangs between a boat and its post.
  *
  * pngjs only.
  */
@@ -83,11 +85,45 @@ export function wake() {
   return out;
 }
 
+/** A rope that hangs between two points a picture's width apart, anchored on its left end. */
+export function rope() {
+  const w = 24 * RESOLUTION,
+    h = 30,
+    out = blank(w + 2, h);
+  for (let x = 0; x < w; x++) {
+    const t = x / (w - 1),
+      y = 4 + 80 * t * (1 - t);
+    for (let v = 0; v < h; v++) {
+      const d = Math.abs(v - y) / Math.hypot(1, (80 * (1 - 2 * t)) / w);
+      if (d > 3.2) continue;
+      const strand = d < 1.9,
+        turn = (x + v) % 6 < 3,
+        tone = !strand ? [58, 42, 28] : turn ? [214, 186, 128] : [176, 146, 94];
+      out.data.set([...tone, d < 2.6 ? 255 : 120], (v * out.width + x + 1) * 4);
+    }
+  }
+  return out;
+}
+
+/** What lies on the shore beside a harbour, anchored on its middle on the ground. */
+export function yardFrames(source = join(HARBOUR_DIR, 'yard')) {
+  const pictures = JSON.parse(readFileSync(join(source, 'yard.json'), 'utf8'));
+  return Object.entries(pictures).map(([id, { ax, ay }]) => ({
+    key: `boats/yard_${id.replace('-', '_')}`,
+    png: capPng(PNG.sync.read(readFileSync(join(source, `${id}.png`)))).png,
+    ax,
+    ay,
+  }));
+}
+
 /** Every frame of the atlas, { key, png, ax, ay }. */
 export function boatFrames(source = SOURCE_DIR) {
   const boats = JSON.parse(readFileSync(join(source, 'boats.json'), 'utf8'));
   const stroke = wake();
-  const items = [{ key: 'boats/wake', png: stroke, ax: stroke.width / 2, ay: stroke.height / 2 }];
+  const items = [
+    { key: 'boats/wake', png: stroke, ax: stroke.width / 2, ay: stroke.height / 2 },
+    { key: 'boats/rope', png: capPng(rope()).png, ax: 1, ay: 4 },
+  ];
   for (const [id, { w, h, ax, ay }] of Object.entries(boats)) {
     const sheet = PNG.sync.read(readFileSync(join(source, `${id}.png`)));
     for (let k = 0; k < HEADINGS; k++) {
@@ -125,7 +161,10 @@ export function jettyFrames(source = HARBOUR_DIR) {
 
 /** Builds the atlas; writes it unless `check` is set. */
 export function run({ source = SOURCE_DIR, atlas = ATLAS, check = false } = {}) {
-  const { sheet, frames } = packFrames([...boatFrames(source), ...jettyFrames()], 4096);
+  const { sheet, frames } = packFrames(
+    [...boatFrames(source), ...jettyFrames(), ...yardFrames()],
+    4096,
+  );
   const text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n';
   if (check) {
     const shipped = PNG.sync.read(readFileSync(`${atlas}.png`));

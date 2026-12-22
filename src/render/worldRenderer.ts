@@ -556,6 +556,7 @@ export class WorldRenderer {
     standing: [],
     standingVersion: 0,
     lanterns: [],
+    harbours: [],
   };
   /** The game is paused: the boats and the swans stay where they are. */
   paused = false;
@@ -805,6 +806,7 @@ export class WorldRenderer {
       tint: () => this.propTint,
       behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
       hidden: (x, y) => this.beamOver(x, y),
+      shaded: () => this.water !== null && this.water.drawn && !this.landscape.failed,
     });
     this.dressing = new Dressing({
       atlas,
@@ -1815,6 +1817,7 @@ export class WorldRenderer {
     f.standing = this.banks.standing;
     f.standingVersion = this.banks.standingVersion;
     f.lanterns = floaters.lanterns;
+    f.harbours = floaters.harbours;
     water.update(f);
   }
 

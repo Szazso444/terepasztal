@@ -33,6 +33,8 @@ export interface BankHost {
   behindRails(x: number, y: number): boolean;
   /** a beam or the like over the point: nothing stands there */
   hidden(x: number, y: number): boolean;
+  /** the water's shader draws (waterMesh.ts); left out, it does not */
+  shaded?(): boolean;
 }
 
 interface Placed {
@@ -90,6 +92,7 @@ export class RiverBanks {
       lights: host.lights,
       surface: host.surface,
       tint: host.tint,
+      shaded: () => host.shaded?.() ?? false,
       clear: (x, y) =>
         host.revealed(x, y) &&
         !context.occupied(x, y) &&

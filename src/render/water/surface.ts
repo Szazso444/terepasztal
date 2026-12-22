@@ -107,7 +107,7 @@ export const surface: WaterPart = {
   },
   glsl: `
 void surface(inout Water w) {
-  float open = w.wet * (1.0 - w.river) * near01(0.02, 0.35, w.shore);
+  float open = w.wet * (1.0 - w.river) * near01(0.02, 0.35, w.shore) * (1.0 - 0.8 * w.calm);
   vec2 to = downwind(w.p - uSurfaceMid);
   vec2 rip = w.px / vec2(${RIPPLE[0]}.0, ${RIPPLE[1]}.0);
   vec4 one = texture(uSurfaceRipple, rip - uSurfaceDrift.xy / vec2(${RIPPLE[0]}.0, ${RIPPLE[1]}.0));

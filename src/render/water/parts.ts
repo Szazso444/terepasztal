@@ -5,6 +5,7 @@ import { boats } from './boats';
 import { bottom } from './bottom';
 import { depth } from './depth';
 import { shoreFoam } from './shoreFoam';
+import { shelter } from './shelter';
 import { sky } from './sky';
 import { surf } from './surf';
 import { surface } from './surface';
@@ -24,6 +25,21 @@ export interface AfloatView {
   lamp: number;
   /** how far it has come into sight, 0 to 1 */
   alpha: number;
+  /** a phase of its own, radians */
+  phase: number;
+  /** half its width at the waterline, in tiles */
+  beam: number;
+  /** how it turns: radians a tile of its way */
+  bend: number;
+  /** tiles of its way behind it that show a wake */
+  wake: number;
+}
+/** A harbour on the water: the middle of its house, and the unit vector out along its jetty. */
+export interface HarbourAt {
+  x: number;
+  y: number;
+  outX: number;
+  outY: number;
 }
 /** A thing that stands in the water: a stone with a foam ring, or a pile. Map tiles. */
 export interface StandsInWater {
@@ -66,6 +82,8 @@ export interface WaterFrame {
   standingVersion: number;
   /** The harbours' lanterns, lit at night; a new list when a harbour comes or goes. */
   lanterns: readonly WaterLamp[];
+  /** The harbours themselves; a new list when one comes or goes. */
+  harbours: readonly HarbourAt[];
 }
 
 /** What a part is made from; asked for again when the terrain changes. */
@@ -103,6 +121,7 @@ export interface WaterPart {
 export const WATER_PARTS: readonly WaterPart[] = [
   bottom,
   depth,
+  shelter,
   surface,
   surf,
   shoreFoam,

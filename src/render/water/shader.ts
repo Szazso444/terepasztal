@@ -11,7 +11,7 @@ import type { Uniforms, WaterPart } from './parts';
  *
  * A part is one file: GLSL that defines `void <name>(inout Water w)`, and in TypeScript its
  * uniforms, its textures and what it does each frame. The parts are called in the order of
- * WATER_PARTS: bottom, depth, surface, surf, shoreFoam, boats, sky. Each finds in `w` what those
+ * WATER_PARTS: bottom, depth, shelter, surface, surf, shoreFoam, boats, sky. Each finds in `w` what those
  * before it left and changes it. All functions share one name space, so a part's own helpers,
  * constants and uniforms start with its name (`surfLace`, `uSurfSpeed`).
  *
@@ -29,6 +29,7 @@ import type { Uniforms, WaterPart } from './parts';
  *   river, lake, sea    whose water it is, together 1; soft over a tile at a mouth
  *   wet    1 on water, 0 on land, soft over the painter's own edge
  *   seen   0 where a nearer bank hides the point or a fall's foam lies; the assembly applies it
+ *   calm   1 in the still water of a harbour, 0 outside (shelter.ts writes it): waves fade by it
  *   texel  tiles a screen pixel spans: what is finer than about 2 of it only shimmers
  * and written by the parts:
  *   color  what the mesh shows, plain (not multiplied by alpha)
@@ -100,7 +101,7 @@ struct Water {
   vec2 way; float lag; float shelf;
   float sand; float rock; float green;
   float river; float lake; float sea;
-  float wet; float texel; float seen;
+  float wet; float texel; float seen; float calm;
   vec3 color; float alpha; vec3 glow;
 };
 float near01(float from, float to, float v) { return smoothstep(from, to, v); }
@@ -147,6 +148,7 @@ Water readWater() {
   w.shelf = way.a * ${f(SHELF_MAX)};
   w.wet = smoothstep(-0.03, 0.03, w.shore);
   w.seen = smoothstep(0.46, 0.56, lie.a);
+  w.calm = 0.0;
   w.texel = 1.0 / (32.0 * uZoom);
   w.color = vec3(0.0);
   w.alpha = 0.0;

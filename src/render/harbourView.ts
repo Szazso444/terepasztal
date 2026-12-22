@@ -8,8 +8,11 @@ import { Sprite, type Container } from 'pixi.js';
 import { depthKey, Dir } from '../engine/iso';
 import type { FloatHost } from './boatView';
 import { seaward, type Harbour } from '../sim/harbour';
-import { JETTY_END, at } from './harbourBoats';
-import type { StandsInWater, WaterLamp } from './water/parts';
+import { at } from './harbourBoats';
+import { yardOf, type YardPiece } from './harbourYard';
+import { JETTY } from './water/boats';
+import type { Mirrors } from './water/mirror';
+import type { HarbourAt, StandsInWater, WaterLamp } from './water/parts';
 
 /** Pieces of a jetty from the quay outward, where the first one's middle is, and their step. */
 const PIECES = 4,
@@ -46,22 +49,43 @@ interface Jetty {
   lamps: { light: Sprite; glimmer: Sprite }[];
 }
 
-/** Where a jetty's piles stand: to either side of its middle, and from the quay out, in tiles. */
-const PILE_SIDE = 0.2,
-  PILES = [0.85, 1.35, 1.85, JETTY_END - 0.09];
+/** Where a jetty's piles stand, from the quay out, in tiles (tools/asset-pipeline/harbour/render.py). */
+const PILES = Array.from({ length: JETTY.pairs }, (_, k) => JETTY.first + JETTY.step * k);
+/** Seconds between two looks at what was built where the yard's things lie. */
+const YARD_EVERY = 0.5;
+/** How much of the house shows in the still water before its quay. */
+const HOUSE_COVER = 0.58;
+
+/** The house by turn, where its quay faces the camera, and how far out its wall stands. */
+const HOUSE: Readonly<Record<number, string>> = {
+    1: 'structures/harbour_1_r1',
+    2: 'structures/harbour_1_r2',
+  },
+  WALL = 0.3;
+
+interface Lying {
+  piece: YardPiece;
+  sprite: Sprite;
+}
 
 export class Jetties {
   /** its piles and its lanterns, for the water's shader; new lists when a harbour comes or goes */
   piles: readonly StandsInWater[] = [];
   lanterns: readonly WaterLamp[] = [];
+  /** the harbours for the water's shader; a new list when one comes or goes */
+  places: readonly HarbourAt[] = [];
+  private harbours: readonly Harbour[] = [];
+  private yard: Lying[] = [];
+  private sinceYard = 0;
   private list: Jetty[] = [];
   private shown = true;
+  private shaded = false;
   private night = 0;
 
   constructor(private readonly host: FloatHost) {}
 
   get count() {
-    let n = 0;
+    let n = this.yard.length;
     for (const j of this.list) n += j.pieces.length + (j.water ? 1 : 0) + j.lamps.length * 2;
     return n;
   }
@@ -73,9 +97,9 @@ export class Jetties {
     this.list = harbours.map((h) => this.build(h));
     this.piles = harbours.flatMap((h) =>
       PILES.flatMap((far) =>
-        [-PILE_SIDE, PILE_SIDE].map((side) => ({
+        [-JETTY.side, JETTY.side].map((side) => ({
           ...at(h, far, side),
-          r: 0.05,
+          r: 0.03,
           kind: 'pile' as const,
         })),
       ),
@@ -83,6 +107,13 @@ export class Jetties {
     this.lanterns = harbours.flatMap((h) =>
       LAMPS.map(({ far, side }) => ({ ...at(h, far, side), up: LAMP_HEIGHT })),
     );
+    this.harbours = harbours;
+    this.places = harbours.map((h) => {
+      const c = at(h, 0, 0),
+        o = at(h, 1, 0);
+      return { x: c.x, y: c.y, outX: o.x - c.x, outY: o.y - c.y };
+    });
+    this.layYard();
     this.setTint(this.host.tint());
     this.setNight(this.night);
   }
@@ -143,7 +174,62 @@ export class Jetties {
     };
   }
 
+  /** What lies on the shore beside the harbours; again when the ground there changes. */
+  layYard() {
+    for (const { sprite } of this.yard) sprite.destroy();
+    this.yard = [];
+    for (const h of this.harbours)
+      for (const piece of yardOf(this.host.map, h, this.host.clear)) {
+        const sprite = this.sprite(
+          `boats/yard_${piece.id}_r${piece.rot}`,
+          piece.x,
+          piece.y,
+          this.host.objects,
+        );
+        if (!sprite) continue;
+        sprite.zIndex = depthKey(piece.x, piece.y, 10);
+        sprite.tint = this.host.tint();
+        this.yard.push({ piece, sprite });
+      }
+  }
+  /** A frame: what lies in the yard goes when something is built there and comes back after. */
+  update(dt: number) {
+    this.sinceYard += dt;
+    if (this.sinceYard < YARD_EVERY) return;
+    this.sinceYard = 0;
+    for (const { piece, sprite } of this.yard)
+      sprite.visible = this.shown && piece.tiles.every((t) => this.host.clear(t.x, t.y));
+  }
+  /**
+   * The houses in the water before them. Only a quay that faces the camera shows its house there.
+   * A point of the wall `t` over its foot is seen `t` below that foot, and the foot runs off
+   * slantwise over the screen; the quay's own edge hides the first of it.
+   */
+  mirror(into: Mirrors) {
+    if (!this.shown) return;
+    for (const h of this.harbours) {
+      const key = HOUSE[h.rot];
+      if (!key || !this.host.atlas.has(key)) continue;
+      const f = this.host.atlas.get(key),
+        c = at(h, 0, 0),
+        p = this.host.surface(c.x, c.y),
+        lean = seaward(h.rot) === Dir.E ? -1 : 1;
+      into.lay(
+        f.texture,
+        f.anchorX,
+        f.anchorY,
+        p.x,
+        p.y + WALL * 64,
+        HOUSE_COVER,
+        lean,
+        (JETTY.quay - 2 * WALL) * 32,
+        lean / 2,
+      );
+    }
+  }
+
   setTint(tint: number) {
+    for (const { sprite } of this.yard) sprite.tint = tint;
     for (const j of this.list) for (const s of j.pieces) s.tint = tint;
   }
   /** The night, 0 day to 1 deep night. */
@@ -157,11 +243,18 @@ export class Jetties {
         glimmer.alpha = night * GLIMMER.alpha;
       }
   }
-  /** `near` false (the far view) hides them. */
-  show(near: boolean) {
-    if (near === this.shown) return;
+  /** `near` false (the far view) hides them; `shaded`: the water's shader draws. */
+  show(near: boolean, shaded: boolean) {
+    if (near === this.shown && shaded === this.shaded) return;
     this.shown = near;
-    for (const j of this.list) for (const s of [...j.pieces, j.water]) if (s) s.visible = near;
+    this.shaded = shaded;
+    for (const j of this.list) {
+      for (const s of j.pieces) s.visible = near;
+      // the shader draws the water about the jetty itself
+      if (j.water) j.water.visible = near && !this.shaded;
+    }
+    for (const { sprite } of this.yard) sprite.visible = near;
+    this.sinceYard = YARD_EVERY;
     this.setNight(this.night);
   }
 }
