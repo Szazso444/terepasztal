@@ -144,6 +144,8 @@ interface Flock {
   speed: number;
   change: number;
   round: number;
+  /** how many times it has set out */
+  flights: number;
 }
 
 type PlaceKind = 'storks' | 'buzzard' | 'crows' | 'swallows' | 'gulls';
@@ -251,6 +253,7 @@ export class BirdFlocks {
         speed: 0,
         change: 0,
         round: i * 100,
+        flights: 0,
       });
   }
 
@@ -343,7 +346,7 @@ export class BirdFlocks {
     f.height = 90 + roll(6) * 60;
     f.speed = f.species === 'crane' ? 34 : f.species === 'goose' ? 42 : 56;
     // a third of the way in from the edge it comes from, the first time; after that from outside
-    const back = f.reach * (f.round % 100 === 1 ? 0.62 : 1),
+    const back = f.reach * (f.flights++ ? 1 : 0.62),
       aside = (roll(7) - 0.5) * view.h * 0.5;
     f.x = view.x + view.w / 2 - c.x * back - c.y * aside;
     f.y = view.y + view.h / 2 - c.y * back + c.x * aside * SLANT + f.height;
