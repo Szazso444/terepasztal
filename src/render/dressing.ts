@@ -545,6 +545,7 @@ export class Dressing {
         this.host.surface(Math.round(p.tx), Math.round(p.ty)).y -
         tileToWorld(Math.round(p.tx), Math.round(p.ty)).y;
     s.position.set(Math.round(here.x), Math.round(here.y + lift));
+    let sh: Sprite | null = null;
     if (p.layer === 'ground') {
       s.tint = this.tint.ground;
       this.flat.addChild(s);
@@ -555,7 +556,6 @@ export class Dressing {
       setOwnTint(s, this.propTint(s));
       // the shadow it casts, from its own pixels as a building's is; a stand-in ellipse if it has none
       const cast = this.host.shadowOf?.(p.frame);
-      let sh: Sprite | null = null;
       if (cast) {
         sh = new Sprite(cast.texture);
         sh.anchor.set(cast.anchorX, cast.anchorY);
@@ -578,10 +578,12 @@ export class Dressing {
     }
     const k = `${p.id}/${p.frame}`,
       since = this.fresh.get(k);
-    if (since !== undefined) {
-      s.alpha = Math.min(1, (this.clock - since) / FADE);
-      this.fading.set(s, k);
-    }
+    // a new piece comes into sight together with its shadow
+    if (since !== undefined)
+      for (const one of sh ? [s, sh] : [s]) {
+        one.alpha = Math.min(1, (this.clock - since) / FADE);
+        this.fading.set(one, k);
+      }
     return out;
   }
 

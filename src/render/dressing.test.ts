@@ -106,6 +106,27 @@ describe('Dressing', () => {
     expect(regrown).toContain(`${crop.x},${crop.y}`);
   });
 
+  it('brings a new piece into sight together with its shadow, never the shadow first', () => {
+    const { dressing, objects, ground, sites } = rig({
+      sites: [farm(20, 20)],
+      host: { shadowOf: () => ({ texture: Texture.EMPTY, anchorX: 0.5, anchorY: 1 }) },
+    });
+    const view = viewAround(24, 20, 14),
+      shadows = () => (ground.children[1] as Container).children;
+    dressing.update(view);
+    const before = new Set([...objects.children, ...shadows()]);
+    sites.push(farm(28, 20));
+    for (let k = 0; k < 60; k++) dressing.update(view);
+    const news = objects.children.filter((s) => !before.has(s) && s.alpha < 1);
+    expect(news.length).toBeGreaterThan(0);
+    for (const s of news) {
+      const under = shadows().find((q) => q.x === s.x && q.y === s.y && q.alpha < 1);
+      expect(under?.alpha).toBeCloseTo(s.alpha, 5);
+    }
+    for (let k = 0; k < 180; k++) dressing.update(view);
+    for (const s of [...objects.children, ...shadows()]) expect(s.alpha).toBe(1);
+  });
+
   it('takes no clicks: nothing it draws is interactive', () => {
     const { dressing, objects, ground } = rig();
     dressing.update(viewAround(20, 20, 14));
