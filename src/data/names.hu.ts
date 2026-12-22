@@ -281,6 +281,11 @@ export const HU_NAMES = {
       flavor:
         'Vizet szivattyúz a gőzmozdonyoknak és az üzemeknek. Teljesen feltölti a víztartályokat. Fűre vagy erdőbe kerül, közvetlenül a víz mellé.',
     },
+    harbour: {
+      name: 'Kikötő',
+      flavor:
+        'A hajói halat hoznak: élelmet a lakosoknak és a személyzetnek. A partra kerül, előtte sín, mögötte nyílt víz, ahová a stégje benyúlik.',
+    },
     town: {
       name: 'Városháza',
       flavor:

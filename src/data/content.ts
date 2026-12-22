@@ -289,6 +289,12 @@ export interface StationDef {
   standOn?: StandOn[];
   /** placed only with water on one of its four sides, of any biome (pumps) */
   needsWater?: boolean;
+  /**
+   * a harbour: how many tiles its jetty runs out over the water behind it. The water on the side
+   * away from its platform, as wide as its footprint and this deep, is kept free
+   * (`jettyTiles` in src/sim/harbour.ts), and its boats lie there. Its street door is at one end.
+   */
+  jetty?: number;
   /** local store: holds anything trains bring, per level */
   stockpile?: boolean;
   /** deliveries here enter the depot's store */
@@ -1281,6 +1287,8 @@ const CHECKS: Record<ContentKey, Check> = {
         out.push(`station ${s.id}: standOn must list some of ${STAND_ON.join(', ')}`);
       if (s.needsWater !== undefined && typeof s.needsWater !== 'boolean')
         out.push(`station ${s.id}: needsWater must be true or false`);
+      if (s.jetty !== undefined && !(Number.isInteger(s.jetty) && (s.jetty as number) >= 1))
+        out.push(`station ${s.id}: jetty must be a whole number of tiles, 1 or more`);
       for (const p of spanProblems(s)) out.push(`station ${s.id}: ${p}`);
       for (const p of doorProblems(s)) out.push(`station ${s.id}: ${p}`);
     }

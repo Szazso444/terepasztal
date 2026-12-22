@@ -617,7 +617,11 @@ export const HU: Strings = {
     standOn: { pump: 'Vízszivattyú csak fűre vagy erdőbe kerülhet.' },
     needGround: (grounds: readonly string[]) =>
       `Ezen kell állnia: ${grounds.map(ground).join(' vagy ')}`,
-    besideWater: { pump: 'A vízszivattyúnak közvetlenül a víz mellett kell állnia.' },
+    besideWater: {
+      pump: 'A vízszivattyúnak közvetlenül a víz mellett kell állnia.',
+      harbour: 'A kikötő mögé három mező mély nyílt víz kell, a stégnek és a hajóknak.',
+    },
+    jettyTaken: 'Valami útban van a stégnek',
     needTrack: 'Sínhez kell érnie',
     depotLocked: (n: number) => `A következő pályaudvar ${n} saját chunknál nyílik meg`,
     townTooClose: (d: number) => `A városi állomások legalább ${d} csempére legyenek egymástól`,
@@ -773,6 +777,8 @@ export const HU: Strings = {
         'Fűre, erdőbe, homokra vagy sík dombcsempére, egyik oldalán sínnel; az a sín lesz a peron.',
       stationOn: {
         pump: 'Fűre vagy erdőbe, közvetlenül víz mellé, egyik oldalán sínnel; az a sín lesz a peron.',
+        harbour:
+          'A partra: mögötte három mező mély nyílt víz a stégnek és a hajóknak, egy másik oldalán sín; az a sín lesz a peron. Magától háttal fordul a víznek; az R a többi oldalt próbálja.',
       },
       depot:
         '2×2 csempe, ingyenes. R forgatja; a négy kapu két szemközti oldalon van; fektess sínt hozzájuk. Kilenc megvett chunkonként eggyel több pályaudvar.',
@@ -2817,7 +2823,7 @@ export const HU: Strings = {
     info: {
       water: 'Vízszivattyúkból. A gőzmozdonyok isszák; a finomító és az erőmű is használja.',
       wheat: `Tanyákról. Szélmalomban: ${amountOf('wheat', 1)} → legalább ${amountOf('food', 5)}.`,
-      food: 'Kenyér a szélmalmokból. Hetente etet lakosokat és személyzetet; a fejlesztések javítják a búza-élelem arányt.',
+      food: 'Kenyér a szélmalmokból és hal a kikötőkből. Hetente etet lakosokat és személyzetet; a fejlesztések javítják a búza-élelem arányt.',
       stone: 'Kőfejtőkből. Sínhez és épületekhez kell; a kőőrlő vasat készít belőle.',
       wood: 'Fatelepekről. Szinte mindenhez kell; a faszénégető szenet készít belőle.',
       coal: 'Faszénégetőkből vagy a Piacról. Gőzmozdonyok tüzelője és erőművek fűtőanyaga.',
@@ -3066,6 +3072,7 @@ export const HU: Strings = {
       lumber: 'fatelepek',
       quarry: 'kőfejtők',
       pump: 'vízszivattyúk',
+      harbour: 'kikötők',
       mine: 'vasbányák',
       sand_pit: 'homokbányák',
       copper_mine: 'rézbányák',

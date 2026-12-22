@@ -75,6 +75,7 @@ import { inSupplyMode } from './supply';
 import { hasGlobalStock, offeredInMode } from './gameMode';
 import { wrapRotation } from './rotation';
 import { facingRotations } from './facing';
+import { FAIRWAY, jettyTiles } from './harbour';
 import { STR } from '../strings';
 import { cargoWord } from './cargo';
 import {
@@ -954,10 +955,12 @@ export class Builder {
   /**
    * The rotations of a station of kind `defId` with its corner at (x, y) whose gates touch track
    * (`hasAdjacentTrack`): the sides a depot turns to face the rails by itself, by the same rule
-   * (`facingRotations`) as a `facesTrack` decor. A station with one picture does not turn, so it
-   * asks nothing of this.
+   * (`facingRotations`) as a `facesTrack` decor. A harbour turns its back to the water its jetty
+   * needs. A station with one picture does not turn, so it asks nothing of this.
    */
   stationFacingRots(defId: string, x: number, y: number): number[] {
+    const def = stationDef(defId);
+    if (def.jetty) return facingRotations((rot) => this.jettyRefusal(def, x, y, rot) === null);
     return facingRotations((rot) => this.hasAdjacentTrack(x, y, defId, rot));
   }
   /**
@@ -1861,7 +1864,9 @@ export class Builder {
     }
     if (!def.depot && !this.hasAdjacentTrack(x, y, defId, rot))
       return { ok: false, cost: {}, reason: STR.build.needTrack };
-    const own = this.stationGround(def, stationFootprint(defId, x, y, rot));
+    const own =
+      this.stationGround(def, stationFootprint(defId, x, y, rot)) ??
+      this.jettyRefusal(def, x, y, rot);
     if (own) return { ok: false, cost: {}, reason: own };
     return this.siteCheck(
       this.priced(
@@ -1896,6 +1901,36 @@ export class Builder {
           y = t.y + DDY[d];
         return !inside(x, y) && terrainAt(this.map, x, y) === Terrain.Water;
       }),
+    );
+  }
+  /**
+   * Why a harbour's jetty has no place behind it, or null: every tile of it (`jettyTiles`) must be
+   * water as high as the ground the harbour stands on, in an owned chunk, with no bridge on it and
+   * no other harbour's jetty, and there must be water past its end (`FAIRWAY`). Null for a station
+   * without a jetty.
+   */
+  private jettyRefusal(def: StationDef, x: number, y: number, rot: number): string | null {
+    const tiles = jettyTiles(def, x, y, rot),
+      level = levelAt(this.map, x, y);
+    for (const t of jettyTiles(def, x, y, rot, FAIRWAY))
+      if (
+        !inBounds(this.map, t.x, t.y) ||
+        terrainAt(this.map, t.x, t.y) !== Terrain.Water ||
+        levelAt(this.map, t.x, t.y) !== level
+      )
+        return STR.build.besideWater[def.id] ?? STR.build.needWaterside;
+    for (const t of tiles) {
+      if (!this.unlocked(t.x, t.y)) return this.lockedReason(t.x, t.y);
+      if (this.landmarks?.occupies(t.x, t.y)) return STR.build.landmark;
+      if (this.buildingAt(t.x, t.y) || this.track.has(t.x, t.y) || this.jettyAt(t.x, t.y))
+        return STR.build.jettyTaken;
+    }
+    return null;
+  }
+  /** The harbour whose jetty lies on (x, y): nothing else is built there. */
+  jettyAt(x: number, y: number): Station | undefined {
+    return this.stations.find((s) =>
+      jettyTiles(s.def, s.x, s.y, s.rot).some((t) => t.x === x && t.y === y),
     );
   }
   /** Output multiplier a harvesting station would get on a tile (1 for others). */
@@ -2243,7 +2278,8 @@ export class Builder {
         (def.bridge ? this.track.has(tx, ty) : this.track.railOn(tx, ty)) ||
         this.stationAt(tx, ty) ||
         this.decorAt(tx, ty) ||
-        this.buildingAt(tx, ty)
+        this.buildingAt(tx, ty) ||
+        this.jettyAt(tx, ty)
       )
         return { ok: false, cost: {}, reason: STR.build.occupied };
       if (this.roads.has(tx, ty)) return { ok: false, cost: {}, reason: STR.build.roadInWay };

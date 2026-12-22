@@ -9,7 +9,7 @@ import { rotationCount } from '../world/track';
 
 /** A station with a picture per axis (`_r0`, `_r1`): a depot of two tiles or a long station. */
 export function hasAxisPictures(def: StationDef) {
-  return (def.size ?? 1) > 1 || !!def.long || !!(def.depot && def.trackRows);
+  return (def.size ?? 1) > 1 || !!def.long || !!(def.depot && def.trackRows) || !!def.jetty;
 }
 
 /**

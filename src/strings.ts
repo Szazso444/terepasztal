@@ -810,7 +810,12 @@ const EN = {
      * A station that `needsWater` tried with no water on any of its four sides, by
      * `StationDef.id`. One without a line here says `needWaterside`.
      */
-    besideWater: { pump: 'A water pump needs water right beside it.' } as Record<string, string>,
+    besideWater: {
+      pump: 'A water pump needs water right beside it.',
+      harbour: 'A harbour needs open water behind it, three tiles deep, for its jetty and boats.',
+    } as Record<string, string>,
+    /** a harbour tried where a bridge or another harbour's jetty lies in the way of its own */
+    jettyTaken: 'Something is in the way of the jetty',
     needTrack: 'Must touch track',
     /** a water tower, a coaling stage or a Fuel Pump turned away from the track beside it */
     facesTrack: 'Its front must face the track',
@@ -1024,6 +1029,8 @@ const EN = {
        */
       stationOn: {
         pump: 'On grass or forest with water right beside it, and track touching one side; that track becomes the platform.',
+        harbour:
+          'On the shore: open water three tiles deep behind it for the jetty and the boats, and track touching another side; that track becomes the platform. It turns its back to the water; R tries the other sides.',
       } as Record<string, string>,
       depot:
         'Two by two tiles, free. R rotates: the four gates lie on two opposite sides; lay track up to them. One more depot for every nine chunks you buy.',
@@ -3236,7 +3243,7 @@ const EN = {
     info: {
       water: 'From Water Pumps. Steam engines drink it; the refinery and power plant use it.',
       wheat: `From farms. In a Windmill: ${amountOf('wheat', 1)} → at least ${amountOf('food', 5)}.`,
-      food: 'Bread from Windmills. Feeds residents and crews weekly; upgrades improve the wheat-to-food ratio.',
+      food: 'Bread from Windmills and fish from harbours. Feeds residents and crews weekly; upgrades improve the wheat-to-food ratio.',
       stone: 'From quarries. Builds track and buildings; the grinder turns it into iron.',
       wood: 'From lumber yards. Builds almost everything; the kiln turns it into coal.',
       coal: 'From charcoal kilns or the Market. Steam engine fuel and power plant feed.',
@@ -3501,6 +3508,7 @@ const EN = {
       lumber: 'lumber yards',
       quarry: 'quarries',
       pump: 'water pumps',
+      harbour: 'harbours',
       mine: 'iron mines',
       sand_pit: 'sand pits',
       copper_mine: 'copper mines',
