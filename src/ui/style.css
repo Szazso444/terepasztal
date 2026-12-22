@@ -6658,6 +6658,21 @@ body.title-up #topbar .now-playing:not(.held) {
     max-width: min(560px, calc(100% - 760px));
   }
 }
+/* a narrower window: the same, with the panel's own width, so the pins never lie on its title */
+@media (max-width: 1279px) {
+  #top-strip:has(~ #train-panel.open),
+  #top-strip:has(~ #station-panel.open),
+  #top-strip:has(~ #building-panel:not([style*='none'])),
+  #top-strip:has(~ #decor-panel:not([style*='none'])),
+  #top-strip:has(~ #landmark-panel:not([style*='none'])) {
+    left: 416px;
+    max-width: calc(100% - 732px);
+  }
+  #top-strip:has(~ #town-panel:not([style*='none'])) {
+    left: 276px;
+    max-width: calc(100% - 592px);
+  }
+}
 
 /* the hint line has a field wording and an overview wording; the overview banner picks (it stands before the hint) */
 #hint .hint-overview,
