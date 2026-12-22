@@ -54,9 +54,13 @@ export class Spray {
     this.rocks = rocks;
     this.was = new Float32Array(rocks.length).fill(-1);
   }
+  /** The light on what stands, less the season's colour: spray is white in every one. */
   setTint(tint: number) {
-    this.tint = tint;
-    for (const b of this.bursts) b.s.tint = tint;
+    const c = [tint >> 16, (tint >> 8) & 255, tint & 255],
+      grey = (c[0] + c[1] + c[2]) / 3;
+    const [r, g, b] = c.map((v) => Math.min(255, Math.round((grey * 0.75 + v * 0.25) * 1.28)));
+    this.tint = (r << 16) | (g << 8) | b;
+    for (const burst of this.bursts) burst.s.tint = this.tint;
   }
 
   /** `view` null hides it all. */

@@ -236,6 +236,8 @@ export class RiverBanks {
       ) *
       Math.PI *
       2;
+    // no two groups of sunken stones alike
+    if (sunken && phase > Math.PI) body.scale.x *= -1;
     const afloat = AFLOAT.has(piece.id);
     const stands: StandsInWater | null = piece.foam
       ? {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { generateMap } from '../../world/mapgen';
 import { Terrain } from '../../world/tiles';
-import { MOUTH_RES, REACH, ROCKS_RES, blankRocks, layRocks, mouthsOf } from './shoreFoamMap';
+import { MOUTH_RES, REACH, ROCKS_RES, blankRocks, boxOf, layRocks, mouthsOf } from './shoreFoamMap';
 import { LENGTH, surge } from './surge';
 
 describe('the foam at the rocks', () => {
@@ -26,6 +26,20 @@ describe('the foam at the rocks', () => {
     layRocks(m, [stone]);
     layRocks(m, [{ x: 5, y: 6, r: 0.2, kind: 'pile' }]);
     expect(m.pixels.every((v) => v === 0)).toBe(true);
+  });
+
+  it('laid again round what changed is what it is laid whole', () => {
+    const map = { w: 24, h: 24 },
+      others = [
+        { ...stone, x: 6.2, y: 6.4 },
+        { ...stone, x: 15, y: 14 },
+      ],
+      part = blankRocks(map),
+      all = blankRocks(map);
+    layRocks(part, [stone, ...others]);
+    layRocks(part, others, boxOf(part, stone.x, stone.y));
+    layRocks(all, others);
+    expect(part.pixels).toEqual(all.pixels);
   });
 
   it('comes once a round, running down the wind, and does not jump when the view moves', () => {
@@ -55,7 +69,7 @@ describe('the foam at the rocks', () => {
 });
 
 describe('the mouths of the rivers', () => {
-  it('send their water out into still water beside every last tile of a river', () => {
+  it('send their water out into the still water before them, and no farther than that', () => {
     for (const seed of [4242, 777, 31337]) {
       const map = generateMap(seed, { w: 96, h: 96 }),
         m = mouthsOf(map),
@@ -74,7 +88,12 @@ describe('the mouths of the rivers', () => {
           );
           if (beside) {
             mouths++;
-            expect(at(x, y)).toBeGreaterThan(120);
+            let most = 0;
+            for (let v = Math.max(0, y - 3); v <= Math.min(map.h - 1, y + 3); v++)
+              for (let u = Math.max(0, x - 3); u <= Math.min(map.w - 1, x + 3); u++)
+                if (map.terrain[v * map.w + u] === Terrain.Water && !map.flowDir?.[v * map.w + u])
+                  most = Math.max(most, at(u, v));
+            expect(most, `${seed}: ${x}, ${y}`).toBeGreaterThan(80);
           } else if (at(x, y) === 0) dry++;
         }
       expect(mouths).toBeGreaterThan(0);

@@ -7,6 +7,7 @@ import {
   REACH,
   ROCKS_RES,
   blankRocks,
+  boxOf,
   layRocks,
   layTrees,
   mouthsOf,
@@ -46,11 +47,23 @@ function show(to: BufferImageSource, made: { width: number; height: number; pixe
   to.resize(made.width, made.height, 1);
   to.update();
 }
+/** More changes than this at once, and it is all laid again. */
+const FEW = 24;
+/** The rocks laid last: one that goes and one that comes are other objects (riverBankView.ts). */
+let laid = new Set<StandsInWater>();
 function follow(standing: readonly StandsInWater[]) {
   if (!rocks || !land || !rocksSource) return;
-  layRocks(rocks, standing);
-  const { props } = land as Partial<GameMap>;
-  if (props) layTrees(rocks, land, props);
+  const now = new Set(standing.filter((s) => s.foot)),
+    changed = [...now].filter((s) => !laid.has(s)).concat([...laid].filter((s) => !now.has(s))),
+    { props } = land as Partial<GameMap>;
+  laid = now;
+  if (!changed.length) return;
+  for (const box of changed.length > FEW
+    ? [undefined]
+    : changed.map((s) => boxOf(rocks!, s.x, s.y))) {
+    layRocks(rocks, standing, box);
+    if (props) layTrees(rocks, land, props, box);
+  }
   rocksSource.update();
 }
 
@@ -71,6 +84,9 @@ export const shoreFoam: WaterPart = {
     show(rocksSource!, rocks);
     show(mouthsSource!, mouthsOf(map));
     seen = -1;
+    laid = new Set();
+    const { props } = map as Partial<GameMap>;
+    if (props) layTrees(rocks, map, props);
   },
   update(frame, u) {
     const at = u.uShoreFoamSurge as Float32Array;
@@ -101,7 +117,7 @@ void shoreFoamMouth(inout Water w, vec4 m) {
   float bar = near01(0.75, 0.05, abs(out01 - bend)) * near01(0.08, 0.5, abs(side + (broad.g - 0.5) * 0.4) + (fine.r - 0.5) * 0.3)
     * near01(0.12, 0.5, m.r) * w.sea;
   vec3 silt = mix(vec3(0.25, 0.60, 0.60), vec3(0.47, 0.71, 0.60), near01(0.3, 0.75, thread.r));
-  lay(w, silt, still * full * (0.30 + 0.30 * near01(0.35, 0.7, thread.r)));
+  lay(w, silt, still * full * (0.40 + 0.34 * near01(0.35, 0.7, thread.r)));
   lay(w, vec3(0.80, 0.73, 0.52) * (0.92 + 0.16 * fine.r), still * bar * 0.50);
   // ripples that stand where the current meets the bar, bowed outward
   float wave = sin((out01 * 2.7 + (broad.r - 0.5) * 1.5 + (fine.g - 0.5) * 0.5 - uTime * 0.07) * 6.2832);
@@ -162,11 +178,13 @@ void shoreFoamRock(inout Water w, float near) {
   float web = noiseAt(q, 2.9).b * 0.75 + noiseAt(q * 1.7 + 3.0, 2.9).b * 0.35;
   // the burst runs out fast, then slows; the lace behind it opens
   float front = (0.13 + 0.56 * sqrt(t)) * mix(0.42, 1.0, face) * (0.45 + 0.75 * blow);
-  float inside = near01(front + 0.03, front - 0.05, ragged);
+  // the rim follows the bubbles
+  float inside = near01(front + 0.04, front - 0.07, ragged + 0.10 * (0.5 - web) + (soft.g - 0.5) * 0.16);
   float fresh = pow(1.0 - t, 1.4);
-  float cells = near01(mix(0.10, 0.72, sqrt(t)), mix(0.34, 0.95, t), web);
+  float cells = near01(mix(0.20, 0.72, sqrt(t)), mix(0.52, 0.95, t), web);
   float foam = inside * cells * (0.35 + 0.65 * fresh) * mix(0.45, 1.0, face);
-  foam = max(foam, near01(0.050, 0.0, abs(ragged - front)) * fresh * 0.8 * mix(0.2, 1.0, face) * near01(0.30, 0.55, n.g));
+  // thick at the rock while it bursts
+  foam = max(foam, near01(0.20, 0.04, ragged) * near01(0.35, 0.0, t) * near01(0.35, 0.75, face) * blow);
   // the line that stays at the foot, and the streaks in the lee
   foam = max(foam, near01(0.085, 0.03, ragged) * (0.55 + 0.35 * sin(uTime * 1.3 + soft.r * 9.0)) * near01(0.25, 0.5, n.g + 0.15));
   foam = max(foam, near01(0.75, 0.15, ragged) * (1.0 - face) * near01(0.62, 0.9, web) * 0.5 * blow);

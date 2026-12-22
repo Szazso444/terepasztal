@@ -228,7 +228,7 @@ export function build(sheet, banks, stones) {
         p.id,
         repaint(png, (r, g, b, a) => {
           const l = (r + g + b) / 765;
-          return [168 + 66 * l, 200 + 46 * l, 206 + 44 * l, a].map(Math.round);
+          return [178 + 57 * l ** 0.7, 208 + 34 * l ** 0.7, 212 + 28 * l ** 0.7, a].map(Math.round);
         }),
         ax,
         ay,

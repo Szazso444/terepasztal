@@ -40,11 +40,37 @@ export function blankRocks(map: { w: number; h: number }): RockMap {
   return { width, height, pixels: new Uint8Array(width * height * 2) };
 }
 
-/** Lays the rocks of `standing` into `to`, over nothing but themselves. */
-export function layRocks(to: RockMap, standing: readonly StandsInWater[]) {
-  const { width, height, pixels } = to,
+/** A box of texels, both ends in it. */
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+/** The whole picture. */
+const whole = (m: RockMap): Box => ({ x0: 0, y0: 0, x1: m.width - 1, y1: m.height - 1 });
+/** The texels a rock at (x, y) can have changed. */
+export function boxOf(m: RockMap, x: number, y: number): Box {
+  const r = (REACH + 1) * ROCKS_RES,
+    cx = Math.round((x + 0.5) * ROCKS_RES),
+    cy = Math.round((y + 0.5) * ROCKS_RES);
+  return {
+    x0: Math.max(0, cx - r),
+    y0: Math.max(0, cy - r),
+    x1: Math.min(m.width - 1, cx + r),
+    y1: Math.min(m.height - 1, cy + r),
+  };
+}
+function clear(m: RockMap, b: Box, channel: number) {
+  for (let y = b.y0; y <= b.y1; y++)
+    for (let x = b.x0; x <= b.x1; x++) m.pixels[(y * m.width + x) * 2 + channel] = 0;
+}
+
+/** Lays the rocks of `standing` into `to`, over nothing but themselves; only within `box`. */
+export function layRocks(to: RockMap, standing: readonly StandsInWater[], box = whole(to)) {
+  const { width, pixels } = to,
     R = ROCKS_RES;
-  for (let k = 0; k < pixels.length; k += 2) pixels[k] = 0;
+  clear(to, box, 0);
   const reach = REACH * R;
   for (const s of standing) {
     if (!s.foot) continue;
@@ -53,8 +79,8 @@ export function layRocks(to: RockMap, standing: readonly StandsInWater[]) {
     let span = 0;
     for (const v of s.foot) span = Math.max(span, Math.abs(v));
     const r = Math.ceil(reach + span * R);
-    for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(height - 1, cy + r); y++)
-      for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(width - 1, cx + r); x++) {
+    for (let y = Math.max(box.y0, Math.floor(cy - r)); y <= Math.min(box.y1, cy + r); y++)
+      for (let x = Math.max(box.x0, Math.floor(cx - r)); x <= Math.min(box.x1, cx + r); x++) {
         let d = 1e9;
         for (let n = 0; n < s.foot.length; n += 2) {
           const dx = cx + s.foot[n] * R - x,
@@ -72,15 +98,17 @@ export function layRocks(to: RockMap, standing: readonly StandsInWater[]) {
 type Props = ReadonlyMap<number, readonly { kind: string; ox: number; oy: number }[]>;
 
 /** Lays the mirror images of the trees that stand behind water, seen from the camera. */
-export function layTrees(to: RockMap, map: LandscapeMap, props: Props) {
-  const { width, height, pixels } = to,
+export function layTrees(to: RockMap, map: LandscapeMap, props: Props, box = whole(to)) {
+  const { width, pixels } = to,
     R = ROCKS_RES,
     { w, h, terrain } = map;
-  for (let k = 1; k < pixels.length; k += 2) pixels[k] = 0;
+  clear(to, box, 1);
   const wet = (x: number, y: number) => x < w && y < h && terrain[y * w + x] === Terrain.Water;
   for (const [i, list] of props) {
     const tx = i % w,
       ty = Math.floor(i / w);
+    if ((tx + 3) * R < box.x0 || (ty + 3) * R < box.y0) continue;
+    if ((tx - 1) * R > box.x1 || (ty - 1) * R > box.y1) continue;
     if (!wet(tx + 1, ty) && !wet(tx, ty + 1) && !wet(tx + 1, ty + 1)) continue;
     for (const p of list) {
       if (!isTree(p.kind)) continue;
@@ -90,7 +118,7 @@ export function layTrees(to: RockMap, map: LandscapeMap, props: Props) {
         for (let x = Math.floor((bx - 0.1) * R); x <= (bx + 1.9) * R; x++) {
           const gx = x + R / 2,
             gy = y + R / 2;
-          if (gx < 0 || gy < 0 || gx >= width || gy >= height) continue;
+          if (gx < box.x0 || gy < box.y0 || gx > box.x1 || gy > box.y1) continue;
           const dx = x / R - bx,
             dy = y / R - by,
             across = ((dx - dy) * 32) / CROWN.across,
