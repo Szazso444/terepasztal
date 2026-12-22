@@ -182,6 +182,15 @@ describe('buying a council', () => {
     expect(s.w.council.buyLevel(s.town)).toBe(false);
   });
 
+  it('tells the price to a town that is not founded yet too', () => {
+    const s = scene({ houses: 0 });
+    expect(s.w.council.canBuyLevel(s.town)).toMatchObject({
+      ok: false,
+      money: COUNCIL_LEVELS[0].money,
+      cost: COUNCIL_LEVELS[0].goods,
+    });
+  });
+
   it('is refused to a hamlet and to a town that cannot pay', () => {
     const small = scene({ houses: 1 });
     expect(small.w.council.buyLevel(small.town)).toBe(false);

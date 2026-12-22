@@ -138,10 +138,11 @@ export class TownCouncil {
     if (!next) return no(T.highest);
     const hall = this.towns.station(t);
     const m = this.towns.members(t);
-    if (!hall || !this.towns.founded(t, m)) return no(T.unfounded);
     const free = this.builder.free;
     const money = free ? 0 : Math.round(next.money * rules.buildCostMul);
     const goods = free ? {} : scaleCost(next.goods, rules.buildCostMul);
+    // the price is told all the same: no price would read as a free one
+    if (!hall || !this.towns.founded(t, m)) return no(T.unfounded, goods, money);
     if (!free && this.towns.population(t, m) < next.residents)
       return no(T.needResidents(next.residents), goods, money);
     const check = this.builder.affordable(goods, hall.x, hall.y);
