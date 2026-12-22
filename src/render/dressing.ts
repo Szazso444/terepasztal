@@ -9,8 +9,8 @@ import {
   CHUNK,
   clearingOf,
   showable,
-  atStage,
   layoutAll,
+  shownAll,
   pathCrossings,
   planPaths,
   planVerges,
@@ -223,7 +223,7 @@ export class Dressing {
   private planned(sites: readonly DressingSite[]) {
     if (!this.plans) {
       const layout = (this.layout = layoutAll(this.planEnv(), sites));
-      this.plans = new Map(sites.map((s) => [s.key, atStage(layout.get(s.key)!, s.stage)]));
+      this.plans = shownAll(layout, sites);
     }
     return this.plans;
   }

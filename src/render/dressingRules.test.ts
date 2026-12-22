@@ -666,6 +666,53 @@ const lineOf = (p: Piece) => {
   return a.x < b.x || a.y < b.y ? `${a.x},${a.y}|${b.x},${b.y}` : `${b.x},${b.y}|${a.x},${a.y}`;
 };
 
+describe('beds and paving', () => {
+  // the living-world town: rows of houses on lanes, every one grown, a hall and a station by them
+  const map = emptyMap(4242, 64, 64, Terrain.Grass),
+    sites: DressingSite[] = [];
+  for (const [dy, side] of [
+    [-6, Dir.S],
+    [-4, Dir.N],
+    [-1, Dir.S],
+    [1, Dir.N],
+    [4, Dir.S],
+    [6, Dir.N],
+  ] as const)
+    for (let k = 0; k < 10; k++)
+      sites.push(site(map, 'house', 20 + 2 * k, 30 + dy, side, null, 1, 1, 4));
+  sites.push(site(map, 'town', 24, 39, Dir.N, Dir.S, 2, 1, 4));
+  sites.push(site(map, 'station', 27, 39, Dir.N, Dir.S, 1, 1, 4));
+  const road = (_x: number, y: number) => [25, 30, 35].includes(y);
+
+  it('never puts two places’ ground on a tile, nor paving on a bed', () => {
+    for (const stage of [2, 3, 4] as const) {
+      const all = [
+        ...planAll(
+          { map, road },
+          sites.map((s) => ({ ...s, stage })),
+        ).values(),
+      ].flat();
+      const tiles = new Map<string, typeof all>();
+      for (const p of all.filter((q) => q.layer === 'ground')) {
+        const k = `${p.tiles[0].x},${p.tiles[0].y}`;
+        tiles.set(k, [...(tiles.get(k) ?? []), p]);
+      }
+      const beds = (ps: typeof all) => ps.filter((p) => !p.walk && !p.frame.endsWith('path_patch'));
+      for (const ps of tiles.values()) {
+        expect(new Set(ps.map((p) => p.site)).size).toBe(1);
+        if (beds(ps).length) expect(ps.some((p) => p.walk)).toBe(false);
+      }
+      // a rich town keeps gardens, and a scarecrow only stands on a bed, in one bed of three at most
+      const garden = [...tiles.values()].filter((ps) => beds(ps).length),
+        scarecrows = all.filter((p) => p.frame.endsWith('yard_scarecrow'));
+      expect(garden.length).toBeGreaterThan(30);
+      expect(scarecrows.length).toBeLessThan(garden.length / 3);
+      for (const p of scarecrows)
+        expect(beds(tiles.get(`${p.tiles[0].x},${p.tiles[0].y}`) ?? []).length).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe('yards', () => {
   const map = clean(rough(5, 96));
   const STAGES: YardStage[] = [0, 1, 2, 3, 4];
