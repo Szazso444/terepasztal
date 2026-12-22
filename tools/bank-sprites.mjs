@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
- * Cuts the painted river bank pieces (rock groups, reeds, ferns, flowering shrubs) out of their
- * sheets and packs them into the atlas group `banks` (`public/assets/banks.{png,json}`), which
- * src/render/riverBank.ts places along rivers and lake shores.
+ * Cuts the painted river bank pieces (rock groups, reeds, ferns, flowering shrubs) and the wild
+ * plants of open land out of their sheets and packs them into the atlas group `banks`
+ * (`public/assets/banks.{png,json}`), which src/render/riverBank.ts places along rivers and lake
+ * shores and src/render/meadow.ts on meadows, at the edge of woods and on the moor.
  *
  *   node tools/bank-sprites.mjs            # writes the banks atlas
  *   node tools/bank-sprites.mjs --check    # builds in memory, exits 1 if the shipped atlas differs
  *
- * pngjs only. Every piece has its picture `banks/<id>` and a contact shadow `banks/<id>_shade`. A
+ * pngjs only. A piece has its picture `banks/<id>` and a contact shadow `banks/<id>_shade` (a wild
+ * plant has the shadow in its picture, since there are thousands of them). A
  * stone also has `banks/<id>_foam`, the broken light ring where it stands in water, drawn from the
  * stone's own lower outline.
  *
@@ -74,6 +76,27 @@ export const STONE_PIECES = [
   ['stones_reed', 19, 0.2],
   ['stones_fern', 21, 0.2],
 ].map(([id, width, foot]) => ({ id, width, foot, stone: true, plain: true }));
+
+/** The wild plants of open land, a sheet of its own (`../meadow-2026-12-22/`), cut like the first. */
+export const MEADOW = '../meadow-2026-12-22/meadow-a1.png';
+export const MEADOW_PIECES = [
+  ['poppies', 21, 0.22],
+  ['cornflowers', 21, 0.22],
+  ['oxeyes', 21, 0.22],
+  ['lupins', 16, 0.2],
+  ['grass_tall', 20, 0.2],
+  ['grass_feather', 21, 0.2],
+  ['clover', 23, 0.28],
+  ['foxgloves', 14, 0.2],
+  ['ferns', 21, 0.24],
+  ['toadstools', 12, 0.24],
+  ['bilberry', 15, 0.16],
+  ['bluebells', 17, 0.2],
+  ['heather', 21, 0.24],
+  ['cotton', 16, 0.18],
+  ['juniper', 22, 0.24],
+  ['heather_rock', 21, 0.24],
+].map(([id, width, foot]) => ({ id, width, foot, stone: false, grounded: true }));
 
 export const PLANTS = 'plants-a1.png';
 /** The plants sheet: 4 cells by 2. */
@@ -229,6 +252,22 @@ export const foamOf = (png) =>
 export const shadeOf = (png) =>
   skirt(png, (d) => (d < 9 ? [14, 30, 26, Math.round(110 * (1 - d / 9))] : null));
 
+/** The picture with its soft shade under it, for a piece that is one sprite. */
+function grounded(png) {
+  const out = shadeOf(png);
+  for (let i = 0; i < png.data.length; i += 4) {
+    const a = png.data[i + 3] / 255,
+      under = (out.data[i + 3] / 255) * 0.75 * (1 - a),
+      whole = a + under;
+    for (let c = 0; c < 3; c++)
+      out.data[i + c] = whole
+        ? Math.round((png.data[i + c] * a + out.data[i + c] * under) / whole)
+        : 0;
+    out.data[i + 3] = Math.round(whole * 255);
+  }
+  return out;
+}
+
 /** The piece cut, scaled to its width and set into a padded frame. */
 function finish(cut, piece) {
   const w = piece.width * RESOLUTION;
@@ -260,6 +299,7 @@ export function finishSheet(sheet, pieces = PIECES) {
       ax,
       ay,
     });
+    if (piece.grounded) return [frame('', capPng(grounded(png)).png)];
     return [
       frame('', png),
       frame('_shade', capPng(shadeOf(png)).png),
@@ -278,7 +318,11 @@ const sameText = (path, text) => readFileSync(path, 'utf8').replaceAll('\r\n', '
 export function run({ source = SOURCE_DIR, assets = DEFAULT_ASSETS, check = false } = {}) {
   const read = (name) => PNG.sync.read(readFileSync(join(source, name)));
   const banks = read(SHEET);
-  const items = [...finishSheet(banks), ...finishSheet(read(STONES), STONE_PIECES)];
+  const items = [
+    ...finishSheet(banks),
+    ...finishSheet(read(STONES), STONE_PIECES),
+    ...finishSheet(read(MEADOW), MEADOW_PIECES),
+  ];
   const { sheet, frames } = packFrames(items, 2048);
   const text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n';
   const pngPath = join(assets, 'banks.png');

@@ -7,6 +7,7 @@ import type { AtlasRegistry } from '../engine/atlas';
 import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
 import { seaCovers } from './edgeCoast';
+import { meadowFor } from './meadow';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { GameMap } from '../world/tiles';
 
@@ -67,7 +68,8 @@ export class RiverBanks {
     this.drop(i);
     if (!this.ready) return;
     const placed: Placed[] = [];
-    for (const piece of bankFor(map, x, y, this.host.context)) {
+    const { context } = this.host;
+    for (const piece of [...bankFor(map, x, y, context), ...meadowFor(map, x, y, context)]) {
       if (this.host.hidden(piece.x, piece.y) || seaCovers(piece.x, piece.y, map.w, map.h)) continue;
       placed.push(this.place(piece));
     }

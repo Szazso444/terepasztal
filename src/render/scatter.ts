@@ -172,9 +172,10 @@ export function scatterFor(
     const drift = clusterNoise('drift', wx, wy, map.seed),
       copse = dens('thicket') * busy,
       heart = COPSE_SHARE * copse * copse;
-    if (drift > DRIFT_CORE && r < 0.5 * busy) {
+    // the painted drifts of meadow.ts leave little room for the small flower clumps
+    if (drift > DRIFT_CORE && r < (ctx.banks ? 0.12 : 0.5) * busy) {
       put('flowers', 4, 0);
-      if (r < 0.14) put('flowers', 4, 1);
+      if (r < 0.14 && !ctx.banks) put('flowers', 4, 1);
     } else if (drift > DRIFT_RIM && drift <= DRIFT_CORE && r < 0.12 * busy) put('bush', 3, 0);
     else if (r < heart)
       put(r < heart * 0.3 ? (b === Biome.Plains ? 'oak' : 'birch') : 'bush', 3, 0);

@@ -8,7 +8,7 @@ import {
   type Renderer,
   type TextureSource,
 } from 'pixi.js';
-import { type LandscapeMap } from './landscapeModel';
+import { Material, type LandscapeMap } from './landscapeModel';
 import { hiddenBy } from './cliffFace';
 import type { Yard } from './buildingYard';
 import {
@@ -77,6 +77,17 @@ export const JOB_TIMEOUT_MS =
  */
 const FRAME_LIMIT_MS = 1_000;
 /** The level where snow starts, by biome id (`snowLevel`, src/data/biomes.json). */
+/**
+ * The colour of the grass strokes on each ground (`Material`): a lighter tone of that ground. On
+ * the cool ground of the north the meadow's yellow strokes looked like marks laid over the map.
+ */
+const BLADES: readonly (readonly [number, readonly [number, number, number]])[] = [
+  [Material.Grass, [172, 175, 84]],
+  [Material.Forest, [131, 145, 70]],
+  [Material.Taiga, [139, 157, 116]],
+  [Material.Swamp, [128, 144, 88]],
+  [Material.Rock, [150, 156, 112]],
+];
 const SNOW_LEVELS: readonly number[] = BIOME_DEFS.map((def) => def.snowLevel);
 /** How the landscape starts its paint workers. The game uses the browser's; tests pass stubs. */
 export type PainterPool = {
@@ -495,9 +506,9 @@ export class Landscape {
     c.details.clear();
     c.details.position.set(data.left, data.top);
     const grass = data.grass;
-    for (let group = 0; group < 2; group++) {
+    for (const [ground, base] of BLADES) {
       for (let i = 0; i < grass.length; i += 4) {
-        if (grass[i + 3] !== group) continue;
+        if (grass[i + 3] !== ground) continue;
         const sx = grass[i],
           sy = grass[i + 1],
           length = grass[i + 2];
@@ -511,11 +522,10 @@ export class Landscape {
           .moveTo(sx + 1.1, sy)
           .lineTo(sx + 1.65, sy - length * 0.5);
       }
-      const base = group ? [131, 145, 70] : [172, 175, 84];
       let colour = 0;
       for (let j = 0; j < 3; j++)
         colour |= Math.round((base[j] * ((data.tint >> (16 - j * 8)) & 255)) / 255) << (16 - j * 8);
-      c.details.stroke({ color: colour, width: 0.65, alpha: group ? 0.65 : 0.68 });
+      c.details.stroke({ color: colour, width: 0.65, alpha: 0.66 });
     }
     this.paintCount++;
     this.paintMilliseconds += data.ms;
