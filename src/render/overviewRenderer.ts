@@ -275,7 +275,8 @@ export class OverviewRenderer {
   /** the zoom the ground's lines were drawn for, in `LINE_STEP`s */
   private lineStep = NaN;
   private drawnPath: unknown = null;
-  private drawnHover = -1;
+  /** the chunk the wash was drawn for, NaN when it has to be drawn or taken off again */
+  private drawnHover = NaN;
   private drawnTowns = '';
 
   constructor(
@@ -338,7 +339,7 @@ export class OverviewRenderer {
       for (const [ax, ay, bx, by] of outer) g.moveTo(ax, ay).lineTo(bx, by);
       g.stroke({ color, width, alpha, cap: 'round' });
     }
-    this.drawnHover = -1;
+    this.drawnHover = NaN;
     this.drawnTrack = -1;
   }
 

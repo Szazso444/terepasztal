@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { python, skipWithoutPython } from './python.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +12,6 @@ import { forAll, SEEDS, shrinkArray } from '../../src/testing/property';
 // Blender: a 5.2.x executable (--blender) or the bpy 5.2.x module in this Python, nothing else.
 // The module is Python: each property's cases run in one Python process, the oracles are here.
 const dir = fileURLToPath(new URL('.', import.meta.url));
-const python = process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
 const POSIX = process.platform !== 'win32';
 const NO_FAKE_EXE = 'the fake Blender executable is a POSIX script';
 
@@ -155,7 +155,7 @@ function expectRefusalNames(refusal, c) {
   expect(refusal, 'and how to give it one').toContain('--blender');
 }
 
-describe('blender_runner: which Blender a step may run on', () => {
+describe.skipIf(skipWithoutPython)('blender_runner: which Blender a step may run on', () => {
   it('reads any `blender --version` back to its release and build, and accepts exactly 5.2.x', () => {
     const run = batch(
       `${PRELUDE}
@@ -298,7 +298,7 @@ if end == 'exitMessage':
 const ENDS = ['ok', 'ok', 'exit0', 'exitNone', 'raise', 'exit1', 'exitMessage'];
 const FAILS = new Set(['raise', 'exit1', 'exitMessage']);
 
-describe('blender_runner: running a step', () => {
+describe.skipIf(skipWithoutPython)('blender_runner: running a step', () => {
   it('leaves this process as it found it after any sequence of in-process steps, failed or not', () => {
     // A step fails exactly when it raises or exits non-zero. After every step sys.argv and the
     // stdout and stderr descriptors are the caller's again, every step began with one factory

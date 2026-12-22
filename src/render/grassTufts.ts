@@ -1,0 +1,81 @@
+/**
+ * Grass tufts of a painted chunk as compact geometry. Each tuft is four short strokes; each stroke
+ * is a thin quad (butt ends) so a chunk's tufts become one mesh per colour group built from typed
+ * arrays, instead of a Graphics path that keeps every command as a JS object. Pure, no Pixi.
+ */
+import { Material } from './landscapeModel';
+
+/** Stroke width of a tuft blade in world pixels. */
+export const TUFT_WIDTH = 0.65;
+
+/** The four blades of a tuft: [x0, x1, tip height as a share of the tuft length]. Start at y = 0. */
+export const TUFT_BLADES: readonly (readonly [number, number, number, number])[] = [
+  [-1.2, -1.5, 0.65, 0],
+  [-0.35, -0.45, 1, 0],
+  [0.45, 0.7, 0.82, 0],
+  [1.1, 1.65, 0.5, 0],
+];
+
+/**
+ * The colour of the tufts on each ground (`Material`): a lighter tone of that ground. On the cool
+ * ground of the north the meadow's yellow strokes looked like marks laid over the map.
+ */
+export const TUFT_COLOURS: readonly (readonly [number, readonly [number, number, number]])[] = [
+  [Material.Grass, [172, 175, 84]],
+  [Material.Forest, [131, 145, 70]],
+  [Material.Taiga, [139, 157, 116]],
+  [Material.Swamp, [128, 144, 88]],
+  [Material.Rock, [150, 156, 112]],
+];
+export const TUFT_ALPHA = 0.66;
+
+export interface TuftMesh {
+  /** x, y pairs, 4 vertices per segment. */
+  positions: Float32Array;
+  /** Two triangles per segment. */
+  indices: Uint32Array;
+  /** 0xRRGGBB, the ground's tuft colour times the chunk tint. */
+  colour: number;
+  alpha: number;
+}
+
+/** One mesh per ground of `TUFT_COLOURS`, in its order, from `[sx, sy, length, ground]` quads. */
+export function buildTuftMeshes(grass: ArrayLike<number>, tint: number): TuftMesh[] {
+  const half = TUFT_WIDTH / 2;
+  return TUFT_COLOURS.map(([ground, base]) => {
+    let tufts = 0;
+    for (let i = 0; i + 3 < grass.length; i += 4) if (grass[i + 3] === ground) tufts++;
+    const segments = tufts * TUFT_BLADES.length;
+    const positions = new Float32Array(segments * 8);
+    const indices = new Uint32Array(segments * 6);
+    let s = 0;
+    for (let i = 0; i + 3 < grass.length; i += 4) {
+      if (grass[i + 3] !== ground) continue;
+      const sx = grass[i],
+        sy = grass[i + 1],
+        length = grass[i + 2];
+      for (const [bx0, bx1, share] of TUFT_BLADES) {
+        const x0 = sx + bx0,
+          y0 = sy,
+          x1 = sx + bx1,
+          y1 = sy - length * share;
+        const dx = x1 - x0,
+          dy = y1 - y0;
+        const len = Math.hypot(dx, dy);
+        const nx = len > 0 ? (-dy / len) * half : 0,
+          ny = len > 0 ? (dx / len) * half : 0;
+        const v = s * 4;
+        positions.set(
+          [x0 + nx, y0 + ny, x0 - nx, y0 - ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny],
+          s * 8,
+        );
+        indices.set([v, v + 1, v + 2, v + 2, v + 1, v + 3], s * 6);
+        s++;
+      }
+    }
+    let colour = 0;
+    for (let j = 0; j < 3; j++)
+      colour |= Math.round((base[j] * ((tint >> (16 - j * 8)) & 255)) / 255) << (16 - j * 8);
+    return { positions, indices, colour, alpha: TUFT_ALPHA };
+  });
+}

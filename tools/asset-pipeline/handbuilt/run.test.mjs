@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { python, skipWithoutPython } from '../python.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,7 +13,6 @@ import { forAll, SEEDS, shrinkArray } from '../../../src/testing/property';
 // with inputs that differ from the recipe lock. The module is Python: each property's cases run
 // in one Python process, the oracles are here.
 const dir = fileURLToPath(new URL('.', import.meta.url));
-const python = process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
 
 /** Runs `code` with `input` as JSON on stdin; the code writes its answer to the file OUT, its first argument. */
 function py(code, input) {
@@ -122,7 +122,7 @@ function* shrinkName(name) {
   for (let i = 0; i < name.length; i++) yield name.slice(0, i) + name.slice(i + 1);
 }
 
-describe('handbuilt/run.py: project paths', () => {
+describe.skipIf(skipWithoutPython)('handbuilt/run.py: project paths', () => {
   it('refuses a component that ends in a space or a dot, or is blank, on every platform', () => {
     const names = [' ', 'a ', 'a.', 'a /b', 'a/ /b', 'a/b.', '...', '. ', '.. '];
     const accepted = ['.', '..', 'a/./b', 'a//b', '.hidden', 'a.b/c', '01.png'];
@@ -271,8 +271,11 @@ const OPS = ['insert', 'delete', 'replace', 'crlf', 'lf', 'crBeforeLf'];
 const LINE_ENDS = ['crlf', 'lf', 'crBeforeLf'];
 const BYTES = [0x0a, 0x0d, 0x20, 0x22, 0x30, 0x61, 0x7b, 0x00, 0xc3, 0xff];
 
-describe('handbuilt/run.py: the recipe lock', () => {
-  const [inputs] = py(LOCK, ['INPUTS']);
+describe.skipIf(skipWithoutPython)('handbuilt/run.py: the recipe lock', () => {
+  let inputs;
+  beforeAll(() => {
+    [inputs] = py(LOCK, ['INPUTS']);
+  }, 60_000);
 
   it('locks the SW1 v4 to its project files and the pipeline that builds it', () => {
     expect(inputs).toEqual(

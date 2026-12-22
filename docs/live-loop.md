@@ -1,6 +1,8 @@
 # The live loop
 
-Speak a prompt, watch the change land in the running game, no branch and no pull request.
+Speak a prompt, watch the change land in the running game. This is the author's own path: the
+author works on a local checkout and commits straight to `develop`, with no task branch and no
+pull request.
 
 > Since the agent organisation (`docs/process/lifecycle.md`), the live loop is the author's own
 > path: the author may commit and push their own work straight to `develop`. An agent never uses
@@ -87,14 +89,18 @@ rather than describing what you see.
 
 `docs/mcp-setup.md` covers the setup, and the Blender and Unity servers alongside it.
 
-## What replaces the pull request
+## Checks without a pull request
 
-Nothing about dropping the PR cycle removes the need for the checks; it moves them earlier.
+The author's live work skips the pull request, not the checks; they move earlier.
 
-- `npm run test:watch` in its own terminal is the review that runs on every save.
+- `npm run test:watch` in its own terminal re-runs the tests on every save.
 - The type overlay in the browser is the second one.
-- **Commit locally, often.** Git is the undo buffer that made a PR feel safe. `git add -A && git
-commit` after anything that works costs nothing and gives you somewhere to go back to when a
-  spoken instruction turns out to have been ambiguous.
-- Push when you want the CI workflow to run it properly. `main` still gets the gate; your working
-  session does not have to wait for it.
+- **Commit locally, often.** `git add -A && git commit` after anything that works costs nothing
+  and gives you somewhere to go back to when a spoken instruction turns out to have been
+  ambiguous.
+- Before pushing to `develop`, run what CI runs (`npm run typecheck`, `npm run lint`, `npm test`,
+  `npm run build`, `npm run format:check`). CI runs them again on every push to `develop`, and
+  `develop` reaches `main` only when the author releases it.
+
+Agents do not use this path. Their work goes through a `<role>/<issue>-<slug>` branch and a pull
+request into `develop`, gated by CI, the scope check and QA (`docs/process/lifecycle.md`).
