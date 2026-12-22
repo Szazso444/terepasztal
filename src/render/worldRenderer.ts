@@ -115,7 +115,7 @@ import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
 import { crossingAxis, levelCrossingFrame } from './levelCrossing';
 import { straightOf, type RailTile } from './linesideRules';
-import { AtmosphereTint, setOwnTint } from './atmosphere';
+import { AtmosphereTint, setOwnTint, writeTint } from './atmosphere';
 import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
 import { Dressing } from './dressing';
@@ -3639,7 +3639,7 @@ export class WorldRenderer {
     this.atmosphere.apply(color);
     // the front of the edge strip stands over the night overlay, as the objects do; its back lies
     // under it, and the two take the same colour
-    this.stripFront.tint = color;
+    writeTint(this.stripFront, color);
   }
   /** How much of the map's own rim shows, 0 to 1: the far view hides one that lies out in the dark. */
   showRim(alpha: number) {

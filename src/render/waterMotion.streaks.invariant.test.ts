@@ -5,10 +5,13 @@ import { viewTileRows } from './worldRenderer';
 import { WaterMotion, type WaterWind } from './waterMotion';
 
 /**
- * #559: drawStreaks must draw exactly what it drew when it allocated freely. The test records
- * every command it sends to the Graphics (method, arguments, style, in order) and hashes the
- * numbers (to `STEPS`), so a changed coordinate, order or style changes the hash. The golden values were
- * taken from the allocating implementation, and again when the foam became a painted mesh.
+ * #559: drawStreaks must keep drawing the same streaks. The test records every command still sent
+ * to the Graphics (the springs and the rain rings: method, arguments, style, in order) and hashes
+ * the numbers of every streak mesh (to `STEPS`) after each refresh (positions, indices, tint, alpha), so a
+ * changed coordinate, order or style changes the hash. The foam's quads (`FoamMesh`) are recorded as
+ * they are asked for. The goldens were taken again when the streaks moved from Graphics strokes to
+ * meshes, and when the foam's streaks became painted quads; the geometry test below ties the meshes
+ * to the buckets they came from.
  */
 
 const METHODS = [
@@ -63,6 +66,21 @@ class Recorder {
   }
 }
 
+type Part = {
+  batch: { vertices: number; indexCount: number; positions: Float32Array; indices: Uint32Array };
+  mesh: { tint: number; alpha: number; visible: boolean };
+};
+const partsOf = (motion: WaterMotion) => (motion as unknown as { parts: Part[][] }).parts;
+
+function hashMeshes(motion: WaterMotion, rec: Recorder) {
+  for (const row of partsOf(motion))
+    for (const { batch, mesh } of row) {
+      rec.value([batch.vertices, batch.indexCount, mesh.tint, mesh.alpha, mesh.visible ? 1 : 0]);
+      for (let i = 0; i < batch.vertices * 2; i++) rec.num(batch.positions[i]);
+      for (let i = 0; i < batch.indexCount; i++) rec.num(batch.indices[i]);
+    }
+}
+
 function spy(motion: WaterMotion, rec: Recorder) {
   const g = (motion as unknown as { strokes: Record<string, (...a: unknown[]) => unknown> })
     .strokes;
@@ -110,6 +128,7 @@ function run(c: Case, map: GameMap) {
   for (const clock of c.clocks) {
     motion.update(clock - last + 0.04, clock, c.view, rows, map.w * map.h, c.wind, c.rain);
     last = clock;
+    hashMeshes(motion, rec);
     const lists = motion as unknown as Record<string, { n: number }[]>;
     for (const name of ['fine', 'broad', 'falling', 'wet', 'film'])
       rec.filled[name] = (rec.filled[name] ?? 0) + lists[name].reduce((n, b) => n + b.n, 0);
@@ -127,7 +146,7 @@ const CASES: Case[] = [
     clocks: [3.1, 3.9, 17.25, 40.5],
     wind: { strength: 0, tile: { x: 1, y: 0 } },
     rain: 0,
-    min: { moveTo: 200, lineTo: 200, stroke: 4 },
+    min: { stroke: 4 },
   },
   {
     seed: 7412,
@@ -136,7 +155,7 @@ const CASES: Case[] = [
     clocks: [5.2, 5.8, 22.7],
     wind: { strength: 0.7, tile: { x: 0.6, y: 0.8 } },
     rain: 0.8,
-    min: { moveTo: 200, lineTo: 200, stroke: 4, ellipse: 20 },
+    min: { stroke: 4, ellipse: 20 },
   },
   {
     seed: 31,
@@ -145,7 +164,7 @@ const CASES: Case[] = [
     clocks: [1.5, 9.75, 60.1],
     wind: { strength: 0.95, tile: { x: -1, y: 0 } },
     rain: 0.3,
-    min: { moveTo: 200, lineTo: 200, stroke: 4 },
+    min: { stroke: 4 },
   },
   {
     seed: 905,
@@ -154,7 +173,7 @@ const CASES: Case[] = [
     clocks: [2.2, 11.4],
     wind: { strength: 0.5, tile: { x: 0, y: -1 } },
     rain: 1,
-    min: { moveTo: 200, lineTo: 200, stroke: 4 },
+    min: { stroke: 4 },
   },
   {
     seed: 4242,
@@ -163,20 +182,15 @@ const CASES: Case[] = [
     clocks: [0.3, 8.8],
     wind: { strength: 0.25, tile: { x: -0.7, y: 0.7 } },
     rain: 0.1,
-    min: { moveTo: 100, lineTo: 100, stroke: 2 },
+    min: { stroke: 2 },
   },
 ];
 
 /**
- * Hashes taken from the allocating implementation (develop at b49e4555); cases 1 to 4 were taken again
- * on 2026-12-20, when the borders' wander (`borderWander`) moved the painted shore the streaks lie
- * along, and cases 1 to 3 again on 2026-12-21, when the coast's own warp widened (0.12 to 0.22
- * tile) and a river's width began to swell and narrow (`waterline`): the implementation was not
- * what changed, the shoreline it is given was. Case 0 and case 4 kept their values. All five were
- * then written again with the numbers rounded to `STEPS`, from a run whose exact hashes were still
- * the earlier ones: case 1 hashed apart on the Node 22 of the CI by exact bits.
+ * Hashes of the mesh implementation, the numbers rounded to `STEPS`. They are taken again when the shore
+ * the streaks lie along moves (`borderWander`, `waterline`): then the implementation is not what changed.
  */
-const GOLDEN: number[] = [3113516876, 521376440, 3415631966, 3568951026, 3800545003];
+const GOLDEN: number[] = [3777145914, 2365113809, 3187220888, 2330561023, 1384145393];
 
 describe('drawStreaks draws what it always drew (#559)', () => {
   CASES.forEach((c, i) => {
@@ -187,6 +201,34 @@ describe('drawStreaks draws what it always drew (#559)', () => {
         expect(rec.counts[k] ?? 0).toBeGreaterThanOrEqual(n);
       expect(rec.hash).toBe(GOLDEN[i]);
     });
+  });
+
+  it('every bucketed segment and quad is in its mesh, and nothing else is visible', () => {
+    for (const c of CASES) {
+      const map = generateMap(c.seed, { w: c.size, h: c.size });
+      const motion = new WaterMotion(map, elevation, () => true);
+      const rows = () => viewTileRows(c.view, 120, map.w, map.h);
+      for (const clock of c.clocks) {
+        motion.update(0.04, clock, c.view, rows, map.w * map.h, c.wind, c.rain);
+        const lists = motion as unknown as Record<string, { n: number }[]>;
+        const names = ['wet', 'film', 'broad', 'fine', 'falling'];
+        const parts = partsOf(motion);
+        names.forEach((name, pass) => {
+          const width = [0, 0, 1, 1, 1][pass];
+          for (let a = 0; a < parts[pass].length; a++) {
+            const b = parts[pass][a].batch;
+            const n = a === 0 ? 0 : lists[name][a].n / (width ? 4 : 8);
+            expect(b.vertices, `${name} ${a}`).toBe(n * (width ? 6 : 4));
+            expect(b.indexCount).toBe(n * (width ? 12 : 6));
+            // every index a draw of the whole array reads is inside this fill's vertices, or 0
+            // (one assertion a mesh: one an index took over the 5 s limit on CI)
+            let top = 0;
+            for (let i = 0; i < b.indices.length; i++) top = Math.max(top, b.indices[i]);
+            expect(top, `${name} ${a}`).toBeLessThan(Math.max(1, b.vertices));
+          }
+        });
+      }
+    }
   });
 
   it('the cases reach every kind of streak, the springs and the rain between them', () => {

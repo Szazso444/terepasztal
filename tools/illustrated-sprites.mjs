@@ -13,6 +13,7 @@ import { PNG } from 'pngjs';
 import { isMain } from './is-main.mjs';
 import { smoothPng } from './pixel-art.mjs';
 import { addCounts, capFrame } from './atlas-cap.mjs';
+import { generatorFrames } from './generator-frames.mjs';
 
 const DENSITY = 4;
 const SOURCE = 'assets/source/base-v1';
@@ -438,8 +439,9 @@ function smoothedGround(src, key) {
   return smoothedSources.get(key);
 }
 
-export function build(output = 'public/assets') {
-  const inventory = readJson('docs/art-direction/frame-inventory.json');
+export async function build(output = 'public/assets') {
+  // the target frames, their sizes and anchors come from the generators as they are now
+  const inventory = await generatorFrames();
   const coverage = readJson(join(SOURCE, 'coverage.json'));
   const groups = new Map(),
     claimed = new Set(),
@@ -629,4 +631,4 @@ export function build(output = 'public/assets') {
   return report;
 }
 
-if (isMain(import.meta.url)) build(process.argv[2]);
+if (isMain(import.meta.url)) await build(process.argv[2]);

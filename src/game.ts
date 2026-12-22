@@ -491,13 +491,13 @@ export class Game implements UiHost {
   private panelRefresh = 0;
   /** where the field was left for the far view, to come back to; null once the player went elsewhere */
   private fieldCamera: { x: number; y: number; step: number } | null = null;
+  /** seconds since the trains on the ground were last placed */
+  private trainWait = 0;
   /**
    * 0 = the field, 1 = the overview: the same camera zoomed out past the field (`Camera.farLevel`),
    * where the map's signs answer the pointer. The blend is how settled the change is; what the eye
    * sees fades by the zoom itself (`Camera.farness`).
    */
-  /** seconds since the trains on the ground were last placed */
-  private trainWait = 0;
   viewBlend = 0;
   viewTarget: 0 | 1 = 0;
   private cursor!: Sprite;
@@ -3768,7 +3768,8 @@ export class Game implements UiHost {
     this.camera.zoomIndex = 2;
     this.camera.zoom = ZOOM_STEPS[2];
     this.camera.centerOn(p.x, p.y);
-    this.setView(0);
+    // the camera stands at the depot now: `setView` would fly it back to where the field was left
+    this.showView(0);
     this.spawnMarkTimer = gate ? 6 : 0;
     if (gate) {
       const sp = this.world.setStructure('spawn-preview', gate.x, gate.y, 'terrain/ghost_ok', 30);
@@ -4491,11 +4492,11 @@ export class Game implements UiHost {
   /** Glide out to the whole land, or back to where the field was left. */
   setView(v: 0 | 1) {
     if (this.viewTarget === v) return;
-    const { x, y, zoomIndex } = this.camera;
     if (v === 1) {
-      this.fieldCamera = { x, y, step: zoomIndex };
+      this.fieldCamera = this.camera.destination;
       this.camera.flyOut();
     } else {
+      const { x, y } = this.camera;
       const back = this.fieldCamera ?? { x, y, step: 1 };
       this.camera.flyTo(back.x, back.y, { step: back.step });
     }
