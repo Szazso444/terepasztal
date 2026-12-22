@@ -102,7 +102,6 @@ export class TownCouncil {
   private readonly states = new Map<number, CouncilState>();
   /** game time at which the ranks are looked at next; not saved */
   private nextRankCheck = 0;
-  onMessage: ((msg: string, kind: 'info' | 'warn' | 'good') => void) | null = null;
   onRank: ((t: Town, rank: number) => void) | null = null;
   /** set by the game: a train stands at the station, which keeps it open */
   trainAt: ((s: Station) => boolean) | null = null;
@@ -391,7 +390,10 @@ export class TownCouncil {
       if (!plot || dist(full) <= plot.dist) out.unshift(upgrade);
       else out.push(upgrade);
     }
-    return { jobs: out, idle: locked ? { state: 'ageLocked', level: locked } : { state: 'noPlot' } };
+    return {
+      jobs: out,
+      idle: locked ? { state: 'ageLocked', level: locked } : { state: 'noPlot' },
+    };
   }
 
   /** The works or station of the town to upgrade next: the lowest level, then the nearest. */

@@ -91,7 +91,11 @@ function railNear(b: Builder, x: number, y: number): boolean {
 function clearOf(b: Builder, x: number, y: number): boolean {
   for (let dy = -1; dy <= 1; dy++)
     for (let dx = -1; dx <= 1; dx++)
-      if (b.track.has(x + dx, y + dy) || b.stationAt(x + dx, y + dy) || b.buildingAt(x + dx, y + dy))
+      if (
+        b.track.has(x + dx, y + dy) ||
+        b.stationAt(x + dx, y + dy) ||
+        b.buildingAt(x + dx, y + dy)
+      )
         return false;
   return true;
 }
@@ -159,7 +163,11 @@ export function findPlot(
       const { reach } = doorsOf(def, x, y, rot).find((d) => d.kind === 'street')!;
       const on = b.roads.has(reach.x, reach.y);
       if (!on && (!open(b, reach.x, reach.y) || b.track.has(reach.x, reach.y))) continue;
-      const rank = on ? 2 : roadBeside(b, reach.x, reach.y) && !b.roadRefusal(reach.x, reach.y) ? 1 : 0;
+      const rank = on
+        ? 2
+        : roadBeside(b, reach.x, reach.y) && !b.roadRefusal(reach.x, reach.y)
+          ? 1
+          : 0;
       const dist = chebyshev(hall, reach.x, reach.y);
       if (!door || rank > door.rank || (rank === door.rank && dist < door.dist))
         door = { rot, rank, dist };
@@ -198,7 +206,8 @@ export function findStreet(
   if (!hall) return null;
   const platforms = new Set<number>();
   for (const s of b.stations)
-    for (const g of s.def.depot ? s.gateTiles() : b.platformTiles(s)) platforms.add(key(b, g.x, g.y));
+    for (const g of s.def.depot ? s.gateTiles() : b.platformTiles(s))
+      platforms.add(key(b, g.x, g.y));
   const fronts = doorFronts(b);
   const fits = (x: number, y: number) =>
     inBounds(b.map, x, y) &&
@@ -255,7 +264,9 @@ export function findStreet(
       if (!plots.size) continue;
       const end = tiles[tiles.length - 1];
       const score =
-        plots.size - 0.5 * chebyshev(hall, end.x, end.y) + hash2(end.x * 7 + t.id, end.y * 13, seed);
+        plots.size -
+        0.5 * chebyshev(hall, end.x, end.y) +
+        hash2(end.x * 7 + t.id, end.y * 13, seed);
       if (!best || score > best.score) best = { tiles, score };
     }
   if (!best) return null;

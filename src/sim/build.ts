@@ -1962,8 +1962,7 @@ export class Builder {
   }
   /** Road tiles the town lays. */
   townStreet(tiles: readonly { x: number; y: number }[]) {
-    for (const t of tiles)
-      if (this.roads.add(t.x, t.y)) this.onRoadChanged?.(t.x, t.y);
+    for (const t of tiles) if (this.roads.add(t.x, t.y)) this.onRoadChanged?.(t.x, t.y);
   }
   /** Why a road may not be laid on (x, y), price aside; null when it may. */
   roadRefusal(x: number, y: number): string | null {

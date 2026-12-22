@@ -839,7 +839,7 @@ describe('refusal', () => {
     expectRefused(g, 'undo', STR.history.builtOver);
   });
 
-  it('a level the town council raised since is not taken back with the player\'s own', () => {
+  it("a level the town council raised since is not taken back with the player's own", () => {
     const g = game();
     line(g, 10, ROW, 30);
     const s = g.builder.placeStation(15, ROW - 1, 'farm')!;

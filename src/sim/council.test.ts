@@ -103,7 +103,12 @@ function openComponents(w: SimWorld): number {
       seen.add(y * map.w + x);
       while (todo.length) {
         const [cx, cy] = todo.pop()!;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
           const nx = cx + dx;
           const ny = cy + dy;
           if (open(nx, ny) && !seen.has(ny * map.w + nx)) {
@@ -276,7 +281,8 @@ describe('a council at work', () => {
     for (const h of made) expect([h.x, h.y, badPlot(s.w, h)]).toEqual([h.x, h.y, null]);
     // nothing was demolished
     expect(s.w.builder.stations.length).toBe(stations);
-    for (const k of first) expect(s.w.builder.decorAt(...(k.split(',').map(Number) as [number, number]))).toBeDefined();
+    for (const k of first)
+      expect(s.w.builder.decorAt(...(k.split(',').map(Number) as [number, number]))).toBeDefined();
     for (const h of made) expect(near(h, s.w.towns.station(s.town)!)).toBeLessThanOrEqual(7);
   });
 
@@ -316,7 +322,8 @@ describe('a council at work', () => {
     run(s, 24, 1200);
     expect(s.w.builder.roads.size).toBeGreaterThan(0);
     expect(s.store.get('stone')).toBeLessThan(stone);
-    for (const { x, y } of s.w.builder.roads.list()) expect(s.w.builder.track.has(x, y)).toBe(false);
+    for (const { x, y } of s.w.builder.roads.list())
+      expect(s.w.builder.track.has(x, y)).toBe(false);
   });
 
   it('upgrades a station of the town only at level 3', () => {
