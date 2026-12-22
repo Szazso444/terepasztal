@@ -11,6 +11,7 @@ import {
   bandsFor,
   BANDS,
   SEA_RGB,
+  seaWander,
   type StripTile,
   GRID,
   stripMesh,
@@ -215,7 +216,7 @@ const areaOf = (shape: readonly (readonly [number, number])[]) =>
   ) / 2;
 /** What a tile keeps of its surface, and all of it, as its two triangles have it. */
 const keptArea = (t: StripTile) => t.surface.reduce((n, b) => n + areaOf(b.shape), 0);
-const wholeArea = ({ corners: [top, right, bottom, left] }: StripTile) =>
+const wholeArea = ({ sea: [top, right, bottom, left] }: StripTile) =>
   areaOf([top, bottom, left]) + areaOf([top, right, bottom]);
 const middleOf = (shape: readonly (readonly [number, number])[]) => [
   shape.reduce((n, p) => n + p[0], 0) / shape.length,
@@ -237,29 +238,32 @@ describe('the layer before the map, over the map', () => {
   };
 
   it('fills nothing over the map, and all that lies past its edge', () => {
-    const tiles = front(ridge(8));
-    const cut = tiles.filter((t) => keptArea(t) < wholeArea(t) - 1e-6);
-    expect(cut.length).toBeGreaterThan(0);
-    for (const t of tiles)
-      for (const { shape } of t.surface) {
-        const [x, y] = middleOf(shape);
-        expect(onMap(x, y), `tile ${t.x}, ${t.y}`).toBe(false);
-      }
-    // what the cut takes is what lies on the map: a tile wholly on it keeps nothing
-    expect(cut.some((t) => t.surface.length === 0)).toBe(true);
+    for (const level of [0, 2, 8])
+      for (const t of front(ridge(level)))
+        for (const { shape } of t.surface) {
+          const [x, y] = middleOf(shape);
+          expect(onMap(x, y), `tile ${t.x}, ${t.y}`).toBe(false);
+        }
+  });
+
+  it('lies flat whatever ground would go on there: the light water is beside every cliff', () => {
+    const flat = front(stripOf(8, 8)),
+      high = front(stripOf(8, 8, (x, y) => ({ level: x < 8 && y < 8 ? 6 : 5 })));
+    flat.forEach((t, i) => {
+      // near the map's left and right corners it climbs to the layer behind the map
+      if (Math.min(t.x, t.y) >= 6) expect(high[i].surface).toEqual(t.surface);
+    });
+    // the band right beside the edge begins at the edge itself
+    for (const t of flat.filter((t) => t.past === 1 && t.y < 8)) {
+      const near = worldToTile(...t.sea[0]),
+        far = worldToTile(...t.sea[3]);
+      expect(near.x).toBeCloseTo(7.5, 6);
+      expect(far.x).toBeCloseTo(7.5, 6);
+    }
   });
 
   it('keeps a tile whole where it lies past the edge', () => {
     for (const t of front(stripOf(8, 8))) expect(keptArea(t)).toBeCloseTo(wholeArea(t), 5);
-    // the near slope of the ridge comes down past the edge, whole
-    const near = front(ridge(2)).find((t) => t.x === 11 && t.y === 3)!;
-    expect(keptArea(near)).toBeCloseTo(wholeArea(near), 5);
-  });
-
-  it('cuts a tile along the edge and leaves its size as it was past it', () => {
-    const t = front(ridge(2)).find((t) => t.x === 9 && t.y === 3)!;
-    expect(keptArea(t)).toBeGreaterThan(0);
-    expect(keptArea(t)).toBeLessThanOrEqual(wholeArea(t) + 1e-6);
   });
 
   it('leaves the layer behind the map as it is', () => {
@@ -364,7 +368,7 @@ describe('the flat form of a block', () => {
       ).toBeLessThanOrEqual(4);
   });
 
-  it('gives every band the distance it lies past the map, round the corners too', () => {
+  it('gives every band the distance it lies past the map, moved by the wander at most', () => {
     const tiles = stripBlocks(stripOf(4, 4), oneRegion).flatMap((b) => b.tiles);
     for (const t of tiles.filter((t) => !t.front)) {
       for (const { dist, shape } of t.surface) {
@@ -372,13 +376,35 @@ describe('the flat form of a block', () => {
         const at = worldToTile(x, y);
         // the map's outline runs half a tile outside its outermost tiles
         const past = Math.max(-0.5 - at.x, at.x - 3.5, -0.5 - at.y, at.y - 3.5);
-        expect(past, `tile ${t.x}, ${t.y}`).toBeCloseTo(dist, 5);
+        expect(past - dist, `tile ${t.x}, ${t.y}`).toBeGreaterThan(-1.5);
+        expect(past - dist, `tile ${t.x}, ${t.y}`).toBeLessThan(3.5);
       }
       expect(keptArea(t)).toBeCloseTo(wholeArea(t), 5);
     }
     // fine bands near the map, a couple farther out
     expect(tiles.find((t) => t.x === -2 && t.y === 1)!.surface).toHaveLength(BANDS);
     expect(tiles.find((t) => t.x === -W && t.y === 1)!.surface.length).toBeLessThan(BANDS);
+  });
+
+  it('wanders along the coast, and never folds over itself or leaves the strip', () => {
+    for (let edge = 1; edge <= 4; edge++) {
+      let least = Infinity,
+        most = -Infinity;
+      for (let along = -W; along <= 240 + W; along++) {
+        expect(seaWander(0, along, edge)).toBe(0);
+        expect(seaWander(W, along, edge)).toBe(0);
+        for (let past = 0; past < W; past++) {
+          const a = past + seaWander(past, along, edge),
+            b = past + 1 + seaWander(past + 1, along, edge);
+          expect(b, `${along} along, ${past} out`).toBeGreaterThan(a);
+        }
+        least = Math.min(least, seaWander(4, along, edge));
+        most = Math.max(most, seaWander(4, along, edge));
+      }
+      // broad shallows and narrow ones on every side of the map
+      expect(least).toBeLessThan(-0.7);
+      expect(most).toBeGreaterThan(2);
+    }
   });
 
   it('holds every line of its tiles, in runs of one colour and alpha that fade outwards', () => {

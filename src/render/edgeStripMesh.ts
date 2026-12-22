@@ -1,6 +1,7 @@
 import { tileToWorld } from '../engine/iso';
 import { EDGE_STRIP_TILES, edgeTile, inEdgeStrip, type EdgeStrip } from '../world/edgeStrip';
 import { Terrain } from '../world/tiles';
+import { surfaceNoise } from './terrainMaterials';
 import { DEFAULT_RELIEF } from './terrainRelief';
 
 /**
@@ -67,6 +68,8 @@ export interface StripTile {
   front: boolean;
   /** its corners on screen: towards -x-y, +x-y, +x+y and -x+y, so top, right, bottom and left */
   corners: [Point, Point, Point, Point];
+  /** the same four where the sea over it is drawn (`seaPoint`): what its surface fills */
+  sea: [Point, Point, Point, Point];
   /** whether the side towards +x, and the one towards +y, faces the map: a wall stands on it */
   wallX: boolean;
   wallY: boolean;
@@ -113,6 +116,53 @@ export function cornerLevel(strip: EdgeStrip, cx: number, cy: number): number {
 function cornerPoint(strip: EdgeStrip, cx: number, cy: number): Point {
   const p = tileToWorld(cx - 0.5, cy - 0.5);
   return [p.x, p.y - cornerLevel(strip, cx, cy) * STEP];
+}
+
+/** Tiles along an edge from the corner it shares with the layer behind, over which it comes down. */
+const DESCENT = 6;
+/** Tiles the sea's bands wander in towards the map and out from it, at most. */
+const WANDER_IN = 1.4,
+  WANDER_OUT = 3.4;
+/** Tiles past the edge at which they wander the most; from there it dies away to the last tile. */
+const WANDER_FULL = 4;
+
+const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+/**
+ * How far out the water `past` tiles from an edge of the map is drawn beyond where it lies, `along`
+ * tiles down that edge (`edge` tells the four apart). The shallows round the map are broad here and
+ * narrow there, so the light water beside the land is no ruled band. Nothing moves at the edge
+ * itself, nor at the strip's end, and the order of what lies further out is kept.
+ */
+export function seaWander(past: number, along: number, edge: number): number {
+  if (past <= 0 || past >= EDGE_STRIP_TILES) return 0;
+  const n =
+      0.65 * surfaceNoise(along * 0.075, edge * 5.7, 977) +
+      0.35 * surfaceNoise(along * 0.23, edge * 9.1, 983),
+    reach = ease((n - 0.25) / 0.5) * (WANDER_IN + WANDER_OUT) - WANDER_IN;
+  return (
+    reach *
+    (past < WANDER_FULL
+      ? ease(past / WANDER_FULL)
+      : 1 - ease((past - WANDER_FULL) / (EDGE_STRIP_TILES - WANDER_FULL)))
+  );
+}
+
+/**
+ * Where the sea at tile corner (`cx`, `cy`) is drawn. It lies flat before the map: raised with the
+ * ground that would go on there, its dark far water stood right against the foot of a cliff on the
+ * map's edge. Behind the map it meets the edge at the ground's own height, and the two layers meet
+ * at the map's left and right corners.
+ */
+function seaPoint(strip: EdgeStrip, cx: number, cy: number, front: boolean): Point {
+  const { w, h } = strip,
+    dx = cx < 0 ? -1 : cx > w ? 1 : 0,
+    dy = cy < 0 ? -1 : cy > h ? 1 : 0,
+    x = cx - 0.5 + dx * seaWander(dx < 0 ? -cx : cx - w, cy, dx < 0 ? 1 : 2),
+    y = cy - 0.5 + dy * seaWander(dy < 0 ? -cy : cy - h, cx, dy < 0 ? 3 : 4),
+    p = tileToWorld(x, y),
+    stands = front ? 1 - ease(Math.min(cx, cy) / DESCENT) : 1;
+  return [p.x, p.y - (stands > 0 ? cornerLevel(strip, cx, cy) * STEP * stands : 0)];
 }
 
 /**
@@ -346,7 +396,7 @@ export const bandsFor = (past: number) => (past <= BANDED_TILES ? BANDS : FAR_BA
  * from the map, and at the map's corner, where it lies away along both, in an L round that corner.
  */
 function bandsOf(
-  [top, right, bottom, left]: StripTile['corners'],
+  [top, right, bottom, left]: StripTile['sea'],
   [ax, ay]: StripTile['away'],
   past: number,
 ): Band[] {
@@ -401,7 +451,13 @@ export function stripBlocks(
       ];
       const past = Math.max(-x, -y, x - (w - 1), y - (h - 1)),
         away = awayFrom(x, y, w, h),
-        bands = bandsOf(corners, away, past);
+        sea: StripTile['sea'] = [
+          seaPoint(strip, x, y, front),
+          seaPoint(strip, x + 1, y, front),
+          seaPoint(strip, x + 1, y + 1, front),
+          seaPoint(strip, x, y + 1, front),
+        ],
+        bands = bandsOf(sea, away, past);
       tiles.push({
         x,
         y,
@@ -410,11 +466,12 @@ export function stripBlocks(
         away,
         front,
         corners,
+        sea,
         wallX: !front && inMap(x + 1, y),
         wallY: !front && inMap(x, y + 1),
         lines: [],
         over: [],
-        surface: front ? solidSurface(corners, bands, outline) : bands,
+        surface: front ? solidSurface(sea, bands, outline) : bands,
       });
     }
   tiles.sort((a, b) => a.x + a.y - (b.x + b.y));

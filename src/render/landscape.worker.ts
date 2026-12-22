@@ -1,11 +1,5 @@
 import { duneLight } from './duneLight';
-import {
-  Material,
-  materialAt,
-  snowLineAt,
-  stoneGroundAt,
-  type LandscapeMap,
-} from './landscapeModel';
+import { Material, materialAt, snowLineAt, stoneFill, type LandscapeMap } from './landscapeModel';
 import {
   heightFactor,
   snowChannelLight,
@@ -32,6 +26,7 @@ import {
   channelsOf,
   fallAt,
   frontAt,
+  glaze,
   iceAt,
   isRiver,
   moraineAt,
@@ -46,7 +41,7 @@ import { pavingFade, RoadPaint } from './roadPaint';
 import { ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
-import { Biome, Terrain } from '../world/tiles';
+import { Terrain } from '../world/tiles';
 
 let map: LandscapeMap,
   relief: TerrainRelief,
@@ -173,12 +168,6 @@ self.onmessage = async (event: MessageEvent) => {
           pave = paving.near(tileIndex) ? paving.distance(tx, ty) : -PAVING_FAR,
           solid = pave >= PAVING_SOLID;
         wallLight = !solid;
-        // Pilot: the climate's own ground between the stones (desert sand, taiga moss...).
-        const stoneGround = !relief.style.biomeTops
-          ? 0
-          : map.biome[tileIndex] === Biome.Mountain
-            ? Material.Alpine
-            : stoneGroundAt(map, tileIndex);
         color[0] = color[1] = color[2] = 0;
         // ice and the moraine that keeps snow off, as much of each as this point holds
         let ice = 0,
@@ -240,7 +229,8 @@ self.onmessage = async (event: MessageEvent) => {
             wy,
             part,
             EXPOSED[material] ? steep : undefined,
-            stoneGround,
+            // the climate's own ground between the stones (desert sand, taiga moss...)
+            relief.style.biomeTops ? stoneFill(map, tile) : 0,
           );
           if (map.terrain[tile] === Terrain.Ice) {
             for (let c = 0; c < 3; c++) part[c] *= RUBBLE_TONE[c];
@@ -248,10 +238,13 @@ self.onmessage = async (event: MessageEvent) => {
             rubble += (1 - channel) * weight;
             if (channel > 0) {
               surfaceColor(source, Material.Ice, wx, wy, wet);
-              for (let c = 0; c < 3; c++) part[c] += (wet[c] * ICE_TONE[c] - part[c]) * channel;
+              for (let c = 0; c < 3; c++) wet[c] *= ICE_TONE[c];
+              glaze(wx, wy, map.seed, wet);
+              for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * channel;
             }
           } else if (material !== Material.Water && channels.iced[tile]) {
-            const bank = moraineAt(map, tile, tx, ty);
+            // loose rubble does not lie on a wall: the rock beside it goes on there
+            const bank = moraineAt(map, tile, tx, ty) * (1 - 0.8 * (steep ?? 0));
             rubble += bank * weight;
             if (bank > 0) {
               surfaceColor(source, Material.Moraine, wx, wy, wet);
@@ -343,7 +336,8 @@ self.onmessage = async (event: MessageEvent) => {
           // Grass on a slope reads a shade apart from grass on the flat.
           const bankGrass = relief.style.bankGrass;
           if (bankGrass && slope > 0) {
-            const k = slope * (1 - (steep ?? 0)) * takes * bankGrass.amount,
+            // sand has no grass to darken: the cool tone made mud of a dune's side
+            const k = slope * (1 - (steep ?? 0)) * takes * bankGrass.amount * (1 - sand),
               tone = BANK_TONES[bankGrass.tone];
             for (let c = 0; c < 3; c++) color[c] *= 1 + (tone[c] - 1) * k;
           }
@@ -687,14 +681,17 @@ function faceShade(x: number, y: number) {
   }
   return shade;
 }
+/** The most of a slope's shade that open ground takes, and a forest's floor. */
+const OPEN_SHADE = 0.62,
+  FOREST_SHADE = 0.5;
 /**
- * The share of a slope's shade the ground of this colour takes: all of it on light ground and on
- * rock, less on dark ground and a forest's, where a bank turned from the light would otherwise
- * show as a black band across the wood.
+ * The share of a slope's shade the ground of this colour takes: all of it on rock, less on open
+ * ground, where a low bank turned from the light lay on a meadow as a smear of soot, and least on
+ * dark ground and a forest's, where it would show as a black band across the wood.
  */
 function groundShade(color: readonly number[], forest: boolean, rock: number) {
   const luma = 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2],
-    takes = Math.max(0.3, Math.min(forest ? 0.5 : 1, (luma - 50) / 75));
+    takes = Math.max(0.3, Math.min(forest ? FOREST_SHADE : OPEN_SHADE, (luma - 50) / 75));
   return takes + (1 - takes) * rock;
 }
 /** Smoothstep of t clamped to 0..1. */

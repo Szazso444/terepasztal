@@ -54,6 +54,7 @@ import {
 import { landmarkDef } from '../data/content';
 import { standOnGround, LEVEL_GROUND, type Ground } from './slope';
 import { clearedByPaving, scatterFor } from './scatter';
+import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, type WaterWind } from './waterMotion';
@@ -391,6 +392,10 @@ export class WorldRenderer {
   /** The edge strip behind the map, under the ground, and before it, over all that stands. */
   readonly stripBack = new Container();
   readonly stripFront = new Container();
+  /** The rocks in the strip's sea, behind the map and before it (reefs.ts), once it is there. */
+  private readonly reefBack = new Container();
+  private readonly reefFront = new Container();
+  private reefs: ReefView | null = null;
   /** The strip's blocks, each shown while the region beside it is revealed. */
   private readonly strip = new EdgeStripView(this.stripBack, this.stripFront, (region) =>
     this.regions.isRevealed(region),
@@ -691,6 +696,7 @@ export class WorldRenderer {
     this.root.addChild(
       this.border,
       this.stripBack,
+      this.reefBack,
       this.landscape.root,
       this.ground,
       this.waterDetails,
@@ -710,6 +716,7 @@ export class WorldRenderer {
       this.fog,
       this.fogHem,
       this.stripFront,
+      this.reefFront,
       this.overlay,
     );
     // Pixi's culler measured every child of these layers each frame; they are culled by chunk
@@ -717,6 +724,7 @@ export class WorldRenderer {
     cullByChunk(this.root, [
       this.border,
       this.stripBack,
+      this.reefBack,
       this.landscape.root,
       this.ground,
       this.contactGround,
@@ -728,6 +736,7 @@ export class WorldRenderer {
       this.objects,
       this.fog,
       this.stripFront,
+      this.reefFront,
       this.overlay,
     ]);
     this.banks = new RiverBanks({
@@ -1632,6 +1641,7 @@ export class WorldRenderer {
 
   animate(dt: number) {
     this.strip.update(dt);
+    this.reefs?.update(dt, this.waterClock, this.movingWater);
     this.dressing.update(this.view, dt);
     this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater);
     this.banks.floaters.update(
@@ -1894,11 +1904,15 @@ export class WorldRenderer {
         sp.visible = !covered;
     };
     this.strip.set(meshes);
+    this.reefs ??= new ReefView(this.atlas, this.map, this.reefBack, this.reefFront, (x, y) =>
+      this.isBuilt(x, y),
+    );
     this.reportStripReach();
   }
   /** The strip goes on from the regions in view and from no others. */
   private showEdgeStrip() {
     this.strip.refresh();
+    this.reefs?.refresh();
     this.reportStripReach();
   }
   /** Tells what stands past the map now: each region in view, out to the strip's far edge. */
@@ -3640,10 +3654,18 @@ export class WorldRenderer {
     // the front of the edge strip stands over the night overlay, as the objects do; its back lies
     // under it, and the two take the same colour
     writeTint(this.stripFront, color);
+    writeTint(this.reefFront, color);
   }
   /** How much of the map's own rim shows, 0 to 1: the far view hides one that lies out in the dark. */
   showRim(alpha: number) {
-    for (const layer of [this.border, this.coast, this.stripBack, this.stripFront]) {
+    for (const layer of [
+      this.border,
+      this.coast,
+      this.stripBack,
+      this.stripFront,
+      this.reefBack,
+      this.reefFront,
+    ]) {
       layer.alpha = alpha;
       layer.visible = alpha > 0;
     }

@@ -93,10 +93,10 @@ export function coastShore(t: number, length: number, seed: number): number {
 
 /**
  * Whether the map point (x, y), tiles, lies under the sea of the coast: closer to the outline than
- * the shore is, less `margin` (so a tree right at the water's edge goes too). A tree or stone
- * there would stand in the sea.
+ * the shore is and `margin` tiles past it, where the shallows still run over the ground (so a tree
+ * right at the water's edge goes too). A tree or a flower there would stand in the sea.
  */
-export function seaCovers(x: number, y: number, w: number, h: number, margin = 0.25): boolean {
+export function seaCovers(x: number, y: number, w: number, h: number, margin = 0.3): boolean {
   // too far in from every edge for any shore to reach
   if (Math.min(x + 0.5, y + 0.5, w - 0.5 - x, h - 0.5 - y) >= COAST_WOBBLE + margin) return false;
   // each edge as paintCoast has it: the tiles along it, how far in the point is, the edge's length
@@ -106,7 +106,7 @@ export function seaCovers(x: number, y: number, w: number, h: number, margin = 0
     [y + 0.5, x + 0.5, h],
     [y + 0.5, w - 0.5 - x, h],
   ];
-  return edges.some(([t, depth, length], edge) => depth < coastShore(t, length, edge) - margin);
+  return edges.some(([t, depth, length], edge) => depth < coastShore(t, length, edge) + margin);
 }
 
 /**

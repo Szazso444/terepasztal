@@ -14,6 +14,7 @@ import {
   borderDrift,
   borderWander,
   driftShare,
+  openDrift,
   paintedWater,
   surfaceBlend,
   surfaceColor,
@@ -457,7 +458,7 @@ describe('the wander of the borders between materials', () => {
       { length: 20 },
       (_, i) => rows.slice(i * 6, i * 6 + 6).reduce((s, v) => s + v, 0) / 6,
     );
-    expect(Math.max(...means) - Math.min(...means)).toBeGreaterThan(0.35);
+    expect(Math.max(...means) - Math.min(...means)).toBeGreaterThan(0.6);
   });
 
   it('drifts open ground in a swell too slow to fold it, within its bound', () => {
@@ -471,16 +472,33 @@ describe('the wander of the borders between materials', () => {
       expect(Math.abs(out[0])).toBeLessThanOrEqual(DRIFT);
       expect(Math.abs(out[1])).toBeLessThanOrEqual(DRIFT);
       widest = Math.max(widest, Math.abs(out[0]), Math.abs(out[1]));
-      // a tile along either axis moves it by a third of a tile at most: a bend, never a fold
+      // a tile along either axis moves it by well under a tile: a bend, never a fold
       for (const [sx, sy] of [
         [1, 0],
         [0, 1],
       ]) {
         borderDrift(wx + sx, wy + sy, at);
-        expect(Math.hypot(at[0] - out[0], at[1] - out[1]), `at ${wx},${wy}`).toBeLessThan(0.35);
+        expect(Math.hypot(at[0] - out[0], at[1] - out[1]), `at ${wx},${wy}`).toBeLessThan(0.6);
       }
     }
     expect(widest).toBeGreaterThan(DRIFT * 0.6);
+  });
+
+  it('has no drift at all beside water, ice or stone, and the smaller swell before the slow one', () => {
+    const W = 40,
+      m = emptyMap(5, W, 24, Terrain.Grass),
+      out = [0, 0];
+    for (let y = 0; y < 24; y++) m.terrain[y * W + 10] = Terrain.Rock;
+    let near = 0;
+    for (let y = 2; y < 22; y += 0.5) {
+      openDrift(m, 11.4, y, out);
+      expect(out).toEqual([0, 0]);
+      // two and a half tiles off, the slow swell has not begun
+      openDrift(m, 12.5, y, out);
+      expect(driftShare(m, 12.5, y)).toBe(0);
+      near = Math.max(near, Math.abs(out[0]));
+    }
+    expect(near).toBeGreaterThan(0.05);
   });
 
   it('keeps the drift off within DRIFT_FROM tiles of water, ice or stone, and brings it in slowly', () => {
@@ -552,10 +570,10 @@ describe('the wander of the borders between materials', () => {
       for (let y = 2; y < H - 2; y++) {
         borderWander(500 + 6, 700 + y, swell);
         const drift = [0, 0];
-        if (driftShare(open, 6, y) > 0) borderDrift(500 + 6, 700 + y, drift);
+        openDrift(open, 6, y, drift);
         const [ox] = surfaceLocation(open, 6, y),
           [sx] = surfaceLocation(m, 6, y);
-        expect(ox - sx, `row ${y}`).toBeCloseTo(swell[0] + drift[0] * driftShare(open, 6, y), 9);
+        expect(ox - sx, `row ${y}`).toBeCloseTo(swell[0] + drift[0], 9);
       }
     }
   });

@@ -5,8 +5,8 @@
  */
 
 /** How much of the shade sand does not take, and how its red and blue lean at the darkest. */
-const LIFT = 0.42,
-  RED = 0.13,
+const LIFT = 0.5,
+  RED = 0.15,
   BLUE = 0.09;
 
 const clamp = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t);

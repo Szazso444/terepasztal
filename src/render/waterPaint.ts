@@ -382,14 +382,46 @@ export function iceAt(c: Channels, map: LandscapeMap, i: number, x: number, y: n
   const wx = x + map.originX;
   const wy = y + map.originY;
   // full width: the banks of rubble lie on the tiles beside it, the edge between wandering
-  let line = 0.42 + (landscapeNoise(wx * 3.7 + 11, wy * 3.7 + 2, map.seed) - 0.5) * 0.12;
-  // toward its end the ice draws in to the rounded snout its front shows (snout)
+  const wander =
+    (landscapeNoise(wx * 3.7 + 11, wy * 3.7 + 2, map.seed) - 0.5) * 0.12 +
+    (landscapeNoise(wx * 8.9 + 5, wy * 8.9 + 31, map.seed) - 0.5) * 0.05;
+  let line = 0.42 + wander,
+    past = -9;
   for (const f of c.fronts.get(i) ?? []) {
     if (!f.end) continue;
     const e = (x - f.mx) * f.dx + (y - f.my) * f.dy;
+    // toward its end the ice draws in to the rounded snout its front shows (snout)
     line -= 0.07 * smooth((e + 0.35) / 0.35);
+    // where no front shows, from behind or over level ground, the tongue itself is rounded: the
+    // ice stopped along the tile's edge there, a flat blue diamond
+    if (f.near && f.zHi > f.zLo) continue;
+    const across = (x - f.mx) * f.dy - (y - f.my) * f.dx;
+    past = Math.max(past, e + 0.12 + 1.5 * across * across - 1.3 * wander);
   }
-  return 1 - smooth((channelDistance(c.legs[i], x - tx, y - ty) - line + 0.02) / 0.04);
+  const d = Math.max(channelDistance(c.legs[i], x - tx, y - ty) - line, past);
+  return 1 - smooth((d + 0.02) / 0.04);
+}
+
+/** Old snow on the ice, and the deep blue of a crevasse, before the height light. */
+const FIRN = [190, 200, 206];
+const CREVASSE = [84, 128, 156];
+/**
+ * What lies on the ice at world point (wx, wy), over its colour `ice`: drifts of old snow, and a few
+ * bent crevasses where the wind has swept it bare. Without them a small glacier is a sheet of blue.
+ */
+export function glaze(wx: number, wy: number, seed: number, ice: number[]) {
+  const drift =
+      0.62 * landscapeNoise(wx * 1.7 + 3, wy * 1.7 + 47, seed) +
+      0.38 * landscapeNoise(wx * 6.3 + 29, wy * 6.3 + 5, seed),
+    snow = 0.86 * smooth((drift - 0.4) / 0.14),
+    bend = landscapeNoise(wx * 2.3 + 13, wy * 2.3 + 71, seed),
+    turn = wx * 2.7 - wy * 1.6 + 2.2 * bend,
+    gap = Math.abs(turn - Math.floor(turn) - 0.5),
+    crack = (1 - smooth((gap - 0.02) / 0.05)) * smooth((0.6 - drift) / 0.12) * 0.75;
+  for (let c = 0; c < 3; c++) {
+    ice[c] += (FIRN[c] - ice[c]) * snow;
+    ice[c] += (CREVASSE[c] - ice[c]) * crack;
+  }
 }
 
 /** How much moraine lies at (x, y) of land tile `i` beside ice: the bank, thinning out away from it. */

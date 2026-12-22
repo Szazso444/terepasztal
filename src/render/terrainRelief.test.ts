@@ -24,6 +24,7 @@ import {
   type ReliefStyle,
 } from './terrainRelief';
 import {
+  DRIFT,
   MAX_WANDER,
   surfaceMaterial,
   surfaceColor,
@@ -92,8 +93,8 @@ describe('connected illustrated terrain', () => {
           .reduce((n, t, i) => n + (t === 1 ? weights[i + 4] : 0), 0);
         if (forest > 1e-8 && forest < 1 - 1e-8) {
           softEdges++;
-          // the warp's 0.4 tile (0.45 at the seam) and the borders' wander on top
-          expect(Math.abs(x - 7.5)).toBeLessThan(0.45 + MAX_WANDER);
+          // the warp's 0.4 tile (0.45 at the seam), the borders' wander and the open ground's drift
+          expect(Math.abs(x - 7.5)).toBeLessThan(0.45 + MAX_WANDER + DRIFT);
         }
       }
     expect(light && rich).toBe(true);
