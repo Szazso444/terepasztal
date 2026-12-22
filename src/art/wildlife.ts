@@ -379,7 +379,7 @@ function paintQuad(kind: GroundSpecies, pose: QuadPose, flip: boolean) {
   }
   // neck, head and what grows on it
   const down = pose === 'graze',
-    n = down ? 1.15 : pose === 'lower' ? 0.2 : pose.startsWith('run') ? q.lift * 0.5 : q.lift,
+    n = down ? 1.15 : pose === 'lower' ? 0.2 : pose.startsWith('run') ? q.lift * 0.8 : q.lift,
     h = down ? 1.25 : pose === 'lower' ? 0.7 : kind === 'boar' || kind === 'piglet' ? 0.5 : 0.35,
     root: V = [-q.rx * 0.78, by - q.ry * 0.35],
     // a grazing neck is long enough to reach the grass
@@ -582,13 +582,13 @@ const FLYERS: Record<BirdSpecies, Flyer> = {
     head: 1.15,
     bill: 1.4,
     tail: 1.6,
-    back: [150, 134, 114],
-    belly: [222, 212, 194],
-    wings: [158, 146, 130],
-    tips: [92, 82, 78],
+    back: [180, 162, 138],
+    belly: [238, 230, 212],
+    wings: [198, 184, 162],
+    tips: [96, 84, 78],
     tipAt: 0.68,
-    headColour: [112, 96, 84],
-    billColour: [232, 140, 60],
+    headColour: [126, 108, 92],
+    billColour: [240, 146, 60],
     tailColour: [236, 232, 222],
   },
   crane: {
@@ -601,9 +601,9 @@ const FLYERS: Record<BirdSpecies, Flyer> = {
     bill: 1.8,
     tail: 1.6,
     legs: 5,
-    back: [160, 172, 188],
-    belly: [188, 198, 210],
-    wings: [166, 178, 196],
+    back: [178, 190, 206],
+    belly: [208, 216, 226],
+    wings: [192, 204, 220],
     tips: [58, 58, 72],
     tipAt: 0.64,
     headColour: [98, 92, 106],
@@ -968,11 +968,12 @@ function paintBird(kind: BirdSpecies, heading: number, frame: number) {
 
 function paintShadow() {
   const paint = new Paint(28, 14, 14, 7, 1);
+  // a flat middle and a soft rim, so it still reads once it is laid on faintly
   paint.fill(ell(0, 0, 6.5, 3), (x, y) => [
     16,
     22,
     30,
-    Math.max(0, 1 - Math.hypot(x / 6.5, y / 3) ** 2),
+    Math.max(0, Math.min(1, 1.7 * (1 - Math.hypot(x / 6.5, y / 3) ** 2))),
   ]);
   const s = paint.resolve(),
     data = new ImageData(28, 14);
