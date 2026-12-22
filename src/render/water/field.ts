@@ -39,8 +39,8 @@ export const SHELF_MAX = 8;
 const SHELF_GREEN = 2.9,
   SHELF_SAND = 4.6,
   SHELF_ROCK = 1.7;
-/** Of that, what a lake has. */
-const SHELF_LAKE = 0.8;
+/** The deepest a lake gets: its bottom never sinks quite out of sight. */
+const LAKE_DEPTH = 0.82;
 
 export interface WaterField {
   w: number;
@@ -283,7 +283,6 @@ export function buildField(map: LandscapeMap, host: FieldHost = BARE): WaterFiel
       // wide here and narrow there, over some ten tiles and some four
       slow[o + 5] =
         (SHELF_GREEN * (1 - sand - rock) + SHELF_SAND * sand + SHELF_ROCK * rock) *
-        (1 - (1 - SHELF_LAKE) * lake) *
         (0.7 + 0.55 * noise(wx * 0.1, wy * 0.1, 2311) + 0.3 * noise(wx * 0.27, wy * 0.27, 2333));
     }
   slow = soften(slow, cw, ch, N, 2);
@@ -320,11 +319,16 @@ export function buildField(map: LandscapeMap, host: FieldHost = BARE): WaterFiel
             wy = y + map.originY,
             // out from the shore the distance is a soft one: no ridge shows midway between two
             out = d + (read(6, x, y) - d) * smooth((d - 0.5) / 1.5),
-            // the shelf's edge wanders on its own, so it is no echo of the shore
-            bend = (noise(wx * 0.42, wy * 0.42, 2341) - 0.5) * 2 * Math.min(d * 0.4, 1.1),
+            // the shelf's edge wanders on its own, in bays and in fingers: it is no echo of the shore
+            bend =
+              (1.3 * (noise(wx * 0.19, wy * 0.19, 2341) - 0.5) +
+                0.9 * (noise(wx * 0.52, wy * 0.52, 2347) - 0.5)) *
+              Math.min(d * 0.8, 2.3),
             t = clamp(Math.max(0, out + bend) / (1.55 * Math.max(0.8, read(5, x, y))));
           near[o + 1] = Math.round((d / FAR) * 255);
-          near[o + 2] = Math.round((1 - (1 - t) ** 1.7) * 255);
+          near[o + 2] = Math.round(
+            (1 - (1 - t) ** 1.7) * (1 - (1 - LAKE_DEPTH) * clamp(read(2, x, y))) * 255,
+          );
         }
       } else if (!water) near[o] = 0;
       lie[o + 3] = 255;

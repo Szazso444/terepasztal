@@ -127,9 +127,13 @@ const READ = `
 Water readWater() {
   Water w;
   vec2 uv = (vTile + 0.5) / uMap;
-  vec4 near = texture(uNear, uv);
-  vec4 lie = texture(uLie, uv);
-  vec4 way = texture(uWay, uv);
+  vec4 near = textureLod(uNear, uv, 0.0);
+  // the open sea, the most of what is drawn: no shore near enough to tell anything of it
+  vec4 lie = vec4(1.0, 0.0, 0.0, 1.0), way = vec4(0.5, 0.5, 0.0, 0.6);
+  if (near.b < 0.998 || near.g < ${f((FAR - 0.6) / FAR)} || near.a > 0.0) {
+    lie = textureLod(uLie, uv, 0.0);
+    way = textureLod(uWay, uv, 0.0);
+  }
   w.p = vTile;
   w.at = vTile + uOrigin;
   w.px = vPx;

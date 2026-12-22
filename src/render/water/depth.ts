@@ -2,52 +2,62 @@ import { BED_SINK } from './bed';
 import type { WaterPart } from './parts';
 
 /**
- * The water over the bottom: pale aqua at the edge, turquoise, teal, and a deep blue off the shelf,
- * each a wide band whose edge the field makes irregular. The bottom shows less and less down to
- * about 0.6 of the depth. Sunlight plays on it in the shallows. A lake is greener and darker than
- * the sea; over a river there is only a tint, so its painted streaks and banks stay.
+ * The water over the bottom: pale aqua at the edge, turquoise over the shelf, teal at its rim, and
+ * a deep blue off it. The rim is cut into fingers and patches, never a band drawn round the shore.
+ * What lies on the bottom loses its red first and then its shape; what stands up from it keeps
+ * more. Sunlight plays on the shallows. All still water has these colours, a lake too: it is only
+ * shallower (field.ts). Over a river there is only a tint, clear at its sides and deep down its
+ * middle, so its painted streaks and banks stay.
  */
 export const depth: WaterPart = {
   name: 'depth',
   glsl: `
-vec3 depthRamp(float d, vec3 a, vec3 b, vec3 c, vec3 e) {
-  vec3 k = mix(a, b, near01(0.02, 0.30, d));
-  k = mix(k, c, near01(0.24, 0.64, d));
-  return mix(k, e, near01(0.58, 1.0, d));
-}
 void depth(inout Water w) {
   if (w.wet <= 0.0) return;
-  vec4 slow = noiseAt(w.at + uTime * 0.012, 23.0);
-  vec4 patchy = noiseAt(w.at, 41.0);
-  float d = clamp(w.depth + (slow.g - 0.5) * 0.16 * near01(0.05, 0.4, w.depth), 0.0, 1.0);
+  // one look for both: broad patches of current, and the rim's fingers
+  vec4 slow = noiseAt(w.at + uTime * vec2(0.010, -0.006), 64.0);
+  float patchy = slow.r - 0.5;
+  float d = w.depth;
+  if (d < 0.998) {
+    vec4 fine = noiseAt(w.at, 32.0 / 3.0);
+    float ragged = 0.9 * (slow.g - 0.5) + 0.62 * (fine.g - 0.5) + 0.10 * (fine.a - 0.5);
+    d = clamp(d + ragged * 0.62 * near01(0.12, 0.62, d) * near01(1.0, 0.90, d), 0.0, 1.0);
+  }
   // a river's water runs on out into the still water, over a channel of its own
   d = max(d, 0.42 * near01(0.0, 0.7, w.river));
-  vec3 sea = depthRamp(d, vec3(0.47, 0.76, 0.68), vec3(0.24, 0.63, 0.63), vec3(0.09, 0.42, 0.50),
-    vec3(0.055, 0.225, 0.335));
-  vec3 lake = depthRamp(d, vec3(0.42, 0.60, 0.48), vec3(0.24, 0.51, 0.47), vec3(0.12, 0.37, 0.42),
-    vec3(0.075, 0.255, 0.335));
-  vec3 water = mix(sea, lake, w.lake);
-  // the open water is not one sheet: broad darker and lighter stretches
-  water *= 1.0 + (patchy.r - 0.5) * 0.30 * near01(0.35, 0.9, d);
-  // light on the bottom: two webs that drift through each other
-  float shallow = near01(0.62, 0.12, d) * near01(0.12, 0.6, w.shore) * (1.0 - uNight) * (1.0 - w.river);
-  if (shallow > 0.0) {
-    vec2 q = w.at + (slow.rg - 0.5) * 0.9;
-    float web = noiseAt(q + uTime * vec2(0.035, 0.021), 6.5).b
-      * noiseAt(q * 1.13 - uTime * vec2(0.027, 0.039), 6.5).b;
-    w.color += vec3(0.95, 1.0, 0.85) * near01(0.34, 0.85, web) * 0.15 * shallow * (1.0 - 0.7 * uRain);
+  vec3 water = mix(vec3(0.50, 0.79, 0.70), vec3(0.17, 0.59, 0.58), near01(0.04, 0.34, d));
+  water = mix(water, vec3(0.045, 0.415, 0.475), near01(0.36, 0.74, d));
+  water = mix(water, vec3(0.060, 0.215, 0.335), near01(0.68, 0.97, d));
+  // the open water is not one sheet: broad stretches darker and bluer, lighter and greener
+  water *= 1.0 + patchy * vec3(0.30, 0.42, 0.26) * near01(0.3, 0.9, d);
+  vec3 c = water;
+  if (d < 0.93) {
+    vec3 floor3 = w.color;
+    float shallow = near01(0.58, 0.10, d) * near01(0.10, 0.6, w.shore) * (1.0 - uNight) * (1.0 - w.river) * uLife;
+    if (shallow > 0.0) {
+      // light on the bottom: two webs that drift through each other
+      vec2 q = w.at + patchy * 2.0;
+      float web = noiseAt(q + uTime * vec2(0.035, 0.021), 7.0).b
+        * noiseAt(q * 1.13 - uTime * vec2(0.027, 0.039), 7.0).b;
+      floor3 += vec3(0.95, 1.0, 0.80) * near01(0.30, 0.80, web) * 0.20 * shallow * (1.0 - 0.7 * uRain);
+    }
+    // even at the edge there is a hand of water over the sand
+    float over = (d + 0.20 * near01(-0.02, 0.10, w.shore)) * (1.0 - 0.68 * bottomRise);
+    float cover = mix(1.0 - exp(-over * 2.7), 1.0, near01(0.62, 0.93, d));
+    c = mix(floor3 * exp(-over * vec3(3.4, 0.55, 0.75)), water, cover);
   }
-  float cover = 1.0 - exp(-d * 4.2);
-  vec3 through = w.color * mix(vec3(1.0), vec3(0.50, 0.86, 0.86), near01(0.0, 0.35, d));
-  vec3 c = mix(through, water, clamp(0.30 + 0.70 * cover, 0.0, 1.0));
   // the clear edge: the painted ground itself, wet, then more and more of the water's own
-  float clear = mix(0.46, 1.0, near01(0.0, ${(BED_SINK - 0.08).toFixed(2)}, w.shore));
-  c = mix(c * vec3(0.80, 0.93, 0.90), c, near01(0.0, 0.22, w.shore));
+  float clear = mix(0.62, 1.0, near01(0.02, ${(BED_SINK - 0.2).toFixed(2)}, w.shore));
+  // the water stands a little proud of the sand: a dark foot, and light gathered just inside it
+  float rim = near01(0.085, 0.0, w.shore), lens = near01(0.05, 0.10, w.shore) * near01(0.21, 0.11, w.shore);
+  c = mix(c, vec3(0.33, 0.40, 0.32), rim * 0.60);
+  c = mix(c, vec3(0.86, 0.95, 0.84), lens * 0.42 * (1.0 - 0.6 * uNight));
+  clear = max(clear, max(rim * 0.62, lens * 0.60));
   // at a mouth the painter leaves no bottom: there the drawing hides its water at once
   clear = mix(clear, 0.92 * near01(0.0, 0.10, w.shore), near01(0.0, 0.3, w.river));
   // a river keeps its painting under a tint, deeper down its middle
-  vec3 flow = mix(vec3(0.20, 0.54, 0.60), vec3(0.06, 0.34, 0.46), near01(0.05, 0.36, w.shore));
+  vec3 flow = mix(vec3(0.34, 0.66, 0.60), vec3(0.035, 0.36, 0.44), near01(0.03, 0.36, w.shore));
   w.color = mix(c, flow, near01(0.0, 1.0, w.river));
-  w.alpha = w.wet * mix(clear, 0.42 * near01(0.0, 0.2, w.shore), near01(0.35, 1.0, w.river));
+  w.alpha = w.wet * mix(clear, mix(0.34, 0.54, near01(0.04, 0.34, w.shore)), near01(0.35, 1.0, w.river));
 }`,
 };

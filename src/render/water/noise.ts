@@ -12,15 +12,15 @@ export const BUBBLES = 16;
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrap = (k: number, n: number) => ((k % n) + n) % n;
 
-/** Value noise with `cells` cells a side that wraps, at (u, v) in 0..1. */
-function value(u: number, v: number, cells: number, seed: number) {
+/** Value noise with `cells` cells a side (`rows` down) that wraps, at (u, v) in 0..1. */
+export function value(u: number, v: number, cells: number, seed: number, rows = cells) {
   const x = u * cells,
-    y = v * cells,
+    y = v * rows,
     ix = Math.floor(x),
     iy = Math.floor(y),
     a = smooth(x - ix),
     b = smooth(y - iy),
-    at = (i: number, j: number) => hash2(wrap(i, cells), wrap(j, cells), seed);
+    at = (i: number, j: number) => hash2(wrap(i, cells), wrap(j, rows), seed);
   return (
     (at(ix, iy) * (1 - a) + at(ix + 1, iy) * a) * (1 - b) +
     (at(ix, iy + 1) * (1 - a) + at(ix + 1, iy + 1) * a) * b
