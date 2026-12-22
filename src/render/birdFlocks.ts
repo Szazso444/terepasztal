@@ -1,6 +1,6 @@
 import { Sprite, type Container, type Texture } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
-import { depthKey, TILE_H, TILE_W } from '../engine/iso';
+import { TILE_H, TILE_W } from '../engine/iso';
 import { hash2 } from '../engine/rng';
 import { Biome, Terrain } from '../world/tiles';
 import {
@@ -64,6 +64,21 @@ const BEAT: Record<BirdSpecies, number> = {
   gull: 2.2,
   heron: 1.7,
 };
+/**
+ * How large a flying bird is drawn over its picture's own size: it is up toward the eye, and at its
+ * ground size a goose was lost in the woods at zoom 1.
+ */
+export const SKY_SCALE: Record<BirdSpecies, number> = {
+  goose: 1.35,
+  crane: 1.3,
+  stork: 1.25,
+  duck: 1.25,
+  buzzard: 1.3,
+  crow: 1.3,
+  swallow: 1.4,
+  gull: 1.25,
+  heron: 1,
+};
 const SHADOW_SIZE: Record<BirdSpecies, number> = {
   goose: 1,
   crane: 1.2,
@@ -103,7 +118,8 @@ export class BirdArt {
       const a = this.anchors.get(species)![i];
       s.anchor.set(a.x, a.y);
     }
-    s.scale.x = vx < 0 ? -1 : 1;
+    const k = SKY_SCALE[species];
+    s.scale.set(vx < 0 ? -k : k, k);
   }
 }
 
@@ -270,7 +286,7 @@ export class BirdFlocks {
     };
     return {
       s: make(birdFrame('goose', 4, GLIDE_FRAME), BIRD_Z),
-      shadow: make(SHADOW_FRAME, 0),
+      shadow: make(SHADOW_FRAME, BIRD_Z - 1),
       phase: 0,
       rate: 1,
       back: 0,
@@ -325,8 +341,7 @@ export class BirdFlocks {
     if (shade) {
       b.shadow.position.set(hx, hy);
       b.shadow.scale.set(SHADOW_SIZE[species]);
-      b.shadow.alpha = 0.3 * this.alpha;
-      b.shadow.zIndex = depthKey(Math.round(tx), Math.round(ty), 2);
+      b.shadow.alpha = 0.26 * this.alpha;
     }
   }
 
