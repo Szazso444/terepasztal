@@ -196,6 +196,15 @@ class Painter {
    * bank in front of it instead of hanging over it.
    */
   horizon(x: number, y: number) {
+    // the ground of a tile does not change while it is built, and its walls, rings, shadow and
+    // ripples ask for many of the same points
+    const key = `${x},${y}`;
+    let h = this.sights.get(key);
+    if (h === undefined) this.sights.set(key, (h = this.lookAhead(x, y)));
+    return h;
+  }
+  private sights = new Map<string, number>();
+  private lookAhead(x: number, y: number) {
     const t = this.t,
       e = 1e-3,
       top = t.top ?? Infinity,
