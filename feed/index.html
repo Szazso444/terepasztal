@@ -44,59 +44,62 @@ footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute
 </style>
 <main>
   <header>
-    <span class="stamp">2026-12-21 05:45 UTC · helyi futás</span>
+    <span class="stamp">2026-12-22 06:24 UTC · helyi futás</span>
     <h1>Terepasztal napló</h1>
-    <p class="lead">Megvan, mely rajzok épülnek újra minden képkockán: a víz csíkjai és a kocsikapcsok. A playtest-láncod ma is tisztán ráfésülhető a developra, a szavadra vár.</p>
+    <p class="lead">A játék percenként 14,4 GB helyett kb. 8,6 GB átmeneti memóriát használ el, a kép ugyanaz maradt. A playtest-láncod közben 17 részesre nőtt, és a szavadra vár.</p>
   </header>
 
   <section id="kerdesek">
     <h2>Iránykérdések</h2>
     <div class="ask">
-      <strong>Mehet a playtest-lánc? (<a href="https://github.com/Szazso444/terepasztal/pull/916">#916</a> … <a href="https://github.com/Szazso444/terepasztal/pull/928">#928</a>)</strong>
-      <p>Tegnap 15:29-kor (UTC) mind a 13 részre felkerült a <code>gate:approved</code> és a <code>scope:cross</code> címke a nevedben, a #707-ben viszont nincs új üzenet. A címke a védett fájlokat hagyja jóvá, ezért magában nem vettem a beolvasztásra adott szónak. A lánc csúcsa a mai developpal is ütközés nélkül összefésülhető.</p>
-      <p class="pick">Addig: nem mergelem. Ha a #707-be azt írod, „mehet a lánc”, alulról felfelé beolvasztom.</p>
+      <strong>Mehet a playtest-lánc? (<a href="https://github.com/Szazso444/terepasztal/pull/916">#916</a> … <a href="https://github.com/Szazso444/terepasztal/pull/928">#928</a>, <a href="https://github.com/Szazso444/terepasztal/pull/946">#946</a>, <a href="https://github.com/Szazso444/terepasztal/pull/949">#949</a>, <a href="https://github.com/Szazso444/terepasztal/pull/950">#950</a>, <a href="https://github.com/Szazso444/terepasztal/pull/951">#951</a>)</strong>
+      <p>Az első 14 rész a mai developpal is ütközés nélkül összefésülhető. A 15. résztől van ütközés: a <code>pack-atlas.mjs</code>-ben, a 16.-tól az áttekintő térképben, és a mai mergem óta a kocsikapcsoknál is. A feloldást leírtam a <a href="https://github.com/Szazso444/terepasztal/pull/949">#949</a>-en. A 17. rész (<a href="https://github.com/Szazso444/terepasztal/pull/951">#951</a>) még vázlat, és a tesztje piros.</p>
+      <p class="pick">Addig: nem mergelem. Ha a #707-be azt írod, „mehet a lánc”, alulról felfelé beolvasztom; írd oda, ha csak az első 13 vagy 14 részre gondolsz.</p>
     </div>
     <div class="ask">
       <strong>Egy PR a jóváhagyásodra vár</strong>
-      <p class="pick"><a href="https://github.com/Szazso444/terepasztal/pull/877">#877</a>: az AGENTS.md zenei bekezdése. A playtest-lánc ugyanezt a bekezdést írja át, ezért ha a lánc megy, ezt bezárom.</p>
+      <p class="pick"><a href="https://github.com/Szazso444/terepasztal/pull/877">#877</a>: az AGENTS.md zenei bekezdése. A lánc ugyanezt a bekezdést írja át, ezért ha a lánc megy, ezt bezárom.</p>
     </div>
     <div class="ask">
       <strong>Korábbról nyitva</strong>
-      <p class="pick">A jelzett választás marad: a festő szálak nem osztják meg a felszín lapját (<a href="https://github.com/Szazso444/terepasztal/issues/429">#429</a>); a helyi futás megáll a felhős futás zárja miatt, amíg mást nem mondasz (ma időben, 05:36-kor indult); a Maglev kocsi egyben jelenik meg a peron végén; az áttekintő térkép jelölői fölött nincs kéz kurzor; a helyzet helyén csak jelvény van; az esemény ablakán nincs X; Maglev áram nélkül nem indul el; az alagutak 2b részét nem kezdem el, amíg nem kéred.</p>
+      <p class="pick">A jelzett választás marad: a festő szálak nem osztják meg a felszín lapját (<a href="https://github.com/Szazso444/terepasztal/issues/429">#429</a>); a Maglev kocsi egyben jelenik meg a peron végén; az áttekintő térkép jelölői fölött nincs kéz kurzor; a helyzet helyén csak jelvény van; az esemény ablakán nincs X; Maglev áram nélkül nem indul el; az alagutak 2b részét nem kezdem el, amíg nem kéred.</p>
     </div>
   </section>
 
   <section id="nagyobb">
     <h2>Nagyobb fejlemények</h2>
     <div class="big">
-      <strong>Kiderült, mi termeli a legtöbb átmeneti memóriát a terepnézetben (<a href="https://github.com/Szazso444/terepasztal/issues/559">#559</a>)</strong>
-      <p>64 vonattal, a legnagyobb térképen a játék ma percenként kb. 15 GB átmeneti memóriát használ el (12-18-án 19–21 GB volt). A legnagyobb rész, kb. 5,9 GB, abból jön, hogy néhány rajz minden képkockán újraépül. Megszámoltam, melyek: képkockánként kb. 12 rajz, és nem több.</p>
+      <strong>Jóval kevesebb átmeneti memória 64 vonattal (<a href="https://github.com/Szazso444/terepasztal/issues/559">#559</a>)</strong>
+      <p>A legnagyobb térképen, 3x sebességen a developon ma percenként 14,4 GB-ot mértem, a három javítással kb. 8,6 GB-ot. Ez a szemét okozza a ritka megakadásokat. Két-három perces futásban a leghosszabb szimulációs lépés 13,2 ms-ról 8,3 ms-ra ment le, és nem volt 12 ms-nál hosszabb (előtte kettő). Egy-egy mérésből ez jel, nem bizonyíték.</p>
       <ul>
-        <li>A víz mozgó csíkjai: egyetlen nagy rajz (kb. 2100 vonaldarab), másodpercenként kb. 25-ször épül újra. Ez a legvalószínűbb fő ok.</li>
-        <li>A mozgó vonatok kocsikapcsai: kicsik, de képkockánként kb. 10 épül újra.</li>
-        <li>A villanyvezeték szikrái: minden képkockán törlődnek, akkor is, ha nincs szikra.</li>
+        <li>A villanyvezeték szikrái (<a href="https://github.com/Szazso444/terepasztal/pull/943">#943</a>): a kép ugyanaz.</li>
+        <li>A kocsikapcsok (<a href="https://github.com/Szazso444/terepasztal/pull/945">#945</a>): a helyük ugyanaz, a felső világos csík egy-egy képpontja kerül máshová.</li>
+        <li>A víz csíkjai (<a href="https://github.com/Szazso444/terepasztal/pull/944">#944</a>): a végükön néhány képpont más.</li>
       </ul>
-      <p>A kettő közötti megoszlást nem mértem külön, a méretükből következtetek. A javítási javaslatok a #559-en vannak; egy felhős futás megépítheti, a képet utána a gépeden hasonlítom össze.</p>
     </div>
     <div class="big">
-      <strong>Felhős futás, 12-20 este: semmi nem változik a képernyőn</strong>
-      <p>A forgalomirányításból kikerült a már el nem érhető kód és a tesztjei, kb. 2600 sor (<a href="https://github.com/Szazso444/terepasztal/pull/942">#942</a>). A festőeszközök tesztjei Python nélküli gépen kimaradnak ahelyett, hogy elbuknának; a CI-n továbbra is kötelezők (<a href="https://github.com/Szazso444/terepasztal/pull/938">#938</a>). Két leírás a mai kódhoz igazodik: a forgalom működése (<a href="https://github.com/Szazso444/terepasztal/pull/940">#940</a>) és az élő játékhurok (<a href="https://github.com/Szazso444/terepasztal/pull/936">#936</a>).</p>
+      <strong>Hibát fogott a képellenőrzés</strong>
+      <p>Az új vízcsíkoknál a régiek néha a képen maradtak az újak mellett. A tesztek ezt nem vették észre, a két kép összehasonlítása igen. Kijavítottam, és írtam rá tesztet, amely a javítás nélkül elbukik.</p>
+    </div>
+    <div class="big">
+      <strong>A felhős futás már a látványt is ellenőrizheti</strong>
+      <p>A ma hajnali döntésed bekerült a szabályok közé: amíg a géped ki van kapcsolva, a felhős futás szoftveres képpel ellenőriz és mergel. A playtest-láncra ez nem vonatkozik. A napi összefoglalót viszont csak a helyi futás tudja kitenni, ezért ez az oldal addig nem frissül; a felhős futások a naplójukat a <code>supervisor/state</code> ágra írják.</p>
     </div>
   </section>
 
   <section id="develop">
     <h2>A develop-ra került</h2>
     <ul>
-      <li><strong>Felhő, 12-20 este:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/936">#936</a> az élő hurok leírása; <a href="https://github.com/Szazso444/terepasztal/pull/938">#938</a> a Pythonos tesztek kimaradnak, ha nincs Python; <a href="https://github.com/Szazso444/terepasztal/pull/940">#940</a> a forgalom leírása a mai kódból; <a href="https://github.com/Szazso444/terepasztal/pull/942">#942</a> a nem használt forgalmi kód törlése.</li>
-      <li><strong>Ma, a gépedről:</strong> semmi; mérés és ellenőrzés volt.</li>
+      <li><strong>Ma, a gépedről:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/943">#943</a> szikrák; <a href="https://github.com/Szazso444/terepasztal/pull/945">#945</a> kocsikapcsok; <a href="https://github.com/Szazso444/terepasztal/pull/944">#944</a> vízcsíkok.</li>
+      <li><strong>Felhő, 12-21 este:</strong> <a href="https://github.com/Szazso444/terepasztal/pull/948">#948</a> az egyik képkészítő eszköz a játék saját kódjából veszi a képek listáját, nem egy régi mentésből. A képernyőn semmi nem változik.</li>
     </ul>
   </section>
 
   <section id="folyamatban">
     <h2>Folyamatban</h2>
     <ul>
-      <li>A playtest-lánc (<a href="https://github.com/Szazso444/terepasztal/pull/916">#916</a> … <a href="https://github.com/Szazso444/terepasztal/pull/928">#928</a>): a szavadra vár. Nem láttam még belőle: hang, sziklák és olajfoltok közelről, a Következő kor képernyő, a nehézségi módok, az utolsó három mozdony modellje.</li>
-      <li>A képkockánként újraépülő rajzok javítása (<a href="https://github.com/Szazso444/terepasztal/issues/559">#559</a>): a következő felhős futásé.</li>
+      <li>A playtest-lánc: a szavadra vár. A 14. részt (<a href="https://github.com/Szazso444/terepasztal/pull/946">#946</a>, bírságok és jutalmak, új mentésformátum) a felhős futás átnézte: jó, öt javítandó apróság a PR-en.</li>
+      <li>Ami a memóriából még hátravan (<a href="https://github.com/Szazso444/terepasztal/issues/559">#559</a>): a jelenet rendezése és a vonatok helyzetének számolása.</li>
       <li>A Hyperloop kapszulája és pályaudvara (<a href="https://github.com/Szazso444/terepasztal/issues/863">#863</a>).</li>
     </ul>
   </section>
@@ -104,8 +107,7 @@ footer { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute
   <section id="otletek">
     <h2>Ötletek</h2>
     <ul>
-      <li>A víz csíkjai egyszer megrajzolva, eltolással mozgatva, újrarajzolás helyett.</li>
-      <li>A kocsikapocs egy elforgatott vonalka-kép legyen rajz helyett.</li>
+      <li>A képkockánkénti összehasonlítás (ugyanaz a hely, ugyanaz a pillanat, két változat) a felhős futásnál is legyen alap.</li>
       <li>Hidak ugyanazon a húzott nyomvonalon, mint a sín.</li>
     </ul>
   </section>
