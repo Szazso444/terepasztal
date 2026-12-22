@@ -183,7 +183,9 @@ export class Dressing {
         ...this.paths(sites),
         ...this.verges(sites),
       ])
-        if (p.layer === 'ground') for (const t of p.tiles) flat.add(t.y * map.w + t.x);
+        // the things of the countryside want their spot free as well: no stones round a jetty
+        if (p.layer === 'ground' || p.site === 'country')
+          for (const t of p.tiles) flat.add(t.y * map.w + t.x);
       for (const s of sites)
         for (const t of clearingOf(s)) if (inside(t.x, t.y)) cleared.add(t.y * map.w + t.x);
     }

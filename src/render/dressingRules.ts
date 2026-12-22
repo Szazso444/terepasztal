@@ -1702,7 +1702,7 @@ export function planCountry(
       /** how far towards that side it stands from the tile's middle */
       off: number;
     }[] = [
-      { name: (_, d) => alongAxis('jetty', across(d)), fits: shore, off: 0.72 },
+      { name: (_, d) => alongAxis('jetty', across(d)), fits: shore, off: 0.86 },
       {
         name: (_, d) => alongAxis('rowing_boat', across(d) === 'x' ? 'y' : 'x'),
         fits: shore,
