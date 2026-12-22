@@ -39,6 +39,9 @@ export function biomeOf(land: Land, x: number, y: number) {
     : land.biome[y * land.w + x];
 }
 
+/** How many levels the ground may rise or fall in a tile where they stand: past it, it is rock face. */
+export const WALK_SLOPE = 1.4;
+
 /** Whether a member of a group may walk (a duck: swim) on tile (x, y), by the ground alone. */
 export function walkable(land: Land, kind: GroupKind, x: number, y: number) {
   const t = groundAt(land, x, y);

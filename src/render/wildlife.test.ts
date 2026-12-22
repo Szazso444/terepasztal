@@ -1,7 +1,7 @@
 import { Container, Texture } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import type { AtlasRegistry } from '../engine/atlas';
-import { TILE_H, TILE_W } from '../engine/iso';
+import { ELEV_PX, TILE_H, TILE_W } from '../engine/iso';
 import { hash2 } from '../engine/rng';
 import { Terrain } from '../world/tiles';
 import { MAX_GROUPS, MAX_WILD, Wildlife, type WildWorld } from './wildlife';
@@ -58,11 +58,11 @@ const viewOf = (size: number) => ({
   h: 800,
 });
 
-function wild(m: Land, taken: Set<number>) {
+function wild(m: Land, taken: Set<number>, elevation = (_x: number, _y: number) => 0) {
   return new Wildlife(atlas, new Container(), m, {
     clear: (x, y) => x >= 0 && y >= 0 && x < m.w && y < m.h && !taken.has(y * m.w + x),
     town: () => false,
-    elevation: () => 0,
+    elevation,
   });
 }
 
@@ -119,6 +119,32 @@ describe('where wild animals live', () => {
       seen += w.count;
     }
     expect(seen).toBeGreaterThan(0);
+  });
+
+  it('never puts an animal on a bank so steep that it shows as rock face', () => {
+    // terraces four tiles deep, two levels of bank between them: grass by the map, a wall to look at
+    const height = (x: number) => {
+        const t = ((x % 6) + 6) % 6;
+        return -ELEV_PX * 2 * (Math.floor(x / 6) * 2 + Math.max(0, t - 4));
+      },
+      steep = (x: number) =>
+        Math.max(Math.abs(height(x + 1) - height(x)), Math.abs(height(x - 1) - height(x)));
+    let looked = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const m = land(seed),
+        w = wild(m, new Set(), height);
+      for (let f = 0; f < 400; f++) {
+        w.update(0.1, viewOf(m.w), calm, 0.1);
+        for (const g of w.groups.values())
+          for (const a of g.animals) {
+            if (g.mood !== 'graze' || g.home.kind === 'ducks' || a.air > 0) continue;
+            looked++;
+            // where it stops; on its way from one terrace to the next it may cross
+            expect(steep(a.hx), `${seed} ${a.who} at ${a.hx}`).toBeLessThan(ELEV_PX * 1.5);
+          }
+      }
+    }
+    expect(looked).toBeGreaterThan(1000);
   });
 
   it('never stops two animals of a group on the same spot', () => {

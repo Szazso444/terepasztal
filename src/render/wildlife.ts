@@ -1,6 +1,6 @@
 import { Sprite, type Container, type Texture } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
-import { depthKey, TILE_H, TILE_W } from '../engine/iso';
+import { depthKey, ELEV_PX, TILE_H, TILE_W } from '../engine/iso';
 import { hash2 } from '../engine/rng';
 import { Terrain } from '../world/tiles';
 import { groundFrame, type BirdSpecies } from '../art/wildlife';
@@ -10,6 +10,7 @@ import { BirdArt, BirdFlocks, beatFrame, type SkyWind, type View } from './birdF
 import {
   FRIGHT_RADIUS,
   HOME_CELL,
+  WALK_SLOPE,
   apart,
   groundAt,
   homeOf,
@@ -170,7 +171,20 @@ export class Wildlife {
   private open(kind: GroupKind, x: number, y: number) {
     const tx = Math.round(x) - this.land.originX,
       ty = Math.round(y) - this.land.originY;
-    return walkable(this.land, kind, tx, ty) && this.ground.clear(tx, ty);
+    return (
+      walkable(this.land, kind, tx, ty) &&
+      this.ground.clear(tx, ty) &&
+      (kind === 'ducks' || this.level(x - this.land.originX, y - this.land.originY))
+    );
+  }
+
+  /** Whether the ground round point (x, y) of the map is flat enough to stand on, not a rock face. */
+  private level(x: number, y: number) {
+    const here = this.ground.elevation(x, y),
+      most = WALK_SLOPE * ELEV_PX,
+      near = (dx: number, dy: number) =>
+        Math.abs(this.ground.elevation(x + dx, y + dy) - here) <= most;
+    return near(1, 0) && near(-1, 0) && near(0, 1) && near(0, -1);
   }
 
   /** Whether the home is fit to live in: room round it, and no town close by. */
