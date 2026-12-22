@@ -61,16 +61,23 @@ none
   `gate:approved` label (read as undermining oversight) and force-pushing. See "Waits on the
   author".
 
-## How the cloud run renders (measured in cloud sessions on 2026-12-21)
+## How the cloud run renders (measured in cloud sessions on 2026-12-21 and 12-22)
 
-- Chrome for Testing is at `/usr/bin/google-chrome`, Playwright in `/opt/node-tools/node_modules/playwright`
-  (or `/opt/node22/lib/node_modules/playwright`). Flags: `--use-angle=swiftshader --enable-unsafe-swiftshader
-  --ignore-gpu-blocklist`. Playwright adds `--disable-gpu` by itself and then the page has no WebGL and every
-  picture is blank: launch with `ignoreDefaultArgs: ['--disable-gpu']`.
-- The game loads in about 30 s and runs at 7 to 9 frames a second. Wait for `window.game?.fleet`, then set
-  what you need through `window.game` (`#seed=4242&new` in the address gives a new game).
-- Serve a checkout with `npx vite --host 127.0.0.1 --port <port> --strictPort` in the background, one port
-  for `develop` and one for `develop` with the pull request merged in (a local merge, never pushed).
+- **Use `render/check.sh`** (this branch, `render/README.md`). It builds develop and develop with the pull
+  request, takes the same 29 frames of both on the software renderer, develop twice as the control, and lists
+  the changed pixels with zoomed pictures. In the background with a log file, about 7 minutes:
+  `bash render/check.sh <game checkout> /home/user/render-out <branch> > /home/user/render.log 2>&1`.
+  A second branch on the same develop: `REUSE_A=1`, about 4 and a half minutes.
+- Measured 12-22: the control and #943 (draws nothing different) were the same in all 29 pictures. Three
+  planted faults showed (water colour, couplings 3 px off, walkers 1.2 times too large). #944's stale streaks,
+  found on the real GPU, show on the software renderer too (18 pictures, `shore` 7438 px).
+- Not covered: speed and memory on a graphics card, sound, and the places listed at the end of the README.
+- By hand, for other pictures: Chrome for Testing is at `/usr/bin/google-chrome`, Playwright in
+  `/opt/node-tools/node_modules/playwright` (or `/opt/node22/lib/node_modules/playwright`). Flags:
+  `--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`. Playwright adds `--disable-gpu`
+  by itself and then the page has no WebGL and every picture is blank: launch with
+  `ignoreDefaultArgs: ['--disable-gpu']`. The game loads in about 30 s and runs at 7 to 9 frames a second; wait
+  for `window.game?.fleet` (`#seed=4242&new` in the address gives a new game).
 - Look at the pictures themselves. Equal file sizes all through mean blank pictures.
 
 ## In progress

@@ -115,7 +115,14 @@ request with one click. Pure upkeep (formatting, a test timeout, a develop merge
   needs the machine under "For the local run" in `state.md`.
 - **Render check in the cloud** (the author's decision, 2026-12-22). Render `develop` and `develop`
   with the pull request on the same frames, with the software renderer, and look at the pictures
-  yourself. Recipe: "How the cloud run renders" in `state.md`.
+  yourself. Tool: `render/check.sh` on this branch; read `render/README.md` first.
+  - Explain every difference the tool lists. Where the look should stay the same, a whole stroke or
+    shape that is on one side only is a fault until its cause is shown, however few pixels it has:
+    look at the `.zoom.png` pictures, a full picture hides it (#944's stale water streaks looked
+    like normal water there).
+  - A change that none of the pictures shows has not been checked. The standard pictures leave out
+    menus, building, bridges, tunnels, waterfalls and most vehicles: add the places the pull
+    request touches to a copy of `render/same.mjs` (`SCRIPT=<file>`), or leave it for the local run.
   - Merge when the change looks as its pull request says, nothing else changed, there is no page
     error, and `check` and `scope` are green. An empty or one-colour picture is a failed check,
     not a pass.
