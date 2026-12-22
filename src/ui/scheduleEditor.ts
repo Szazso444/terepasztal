@@ -16,6 +16,7 @@ import {
 import {
   DWELL_RANGE,
   appendStop,
+  moveStopDown,
   editorSignature,
   moveStopUp,
   removeStopAt,
@@ -112,7 +113,7 @@ export class ScheduleEditor {
   private addRow(r: StationRow): HTMLElement {
     const add = () => {
       if (!r.hasPlatform) return;
-      appendStop(this.schedule, r.id);
+      appendStop(this.schedule, r.id, !!this.builder.stationById(r.id)?.def.depot);
       this.restructured();
     };
     const tags = r.tags.filter((t) => t !== STR.station.noPlatform).join(' · ');
@@ -216,6 +217,18 @@ export class ScheduleEditor {
             icon: 'up',
             disabled: i === 0,
             title: i === 0 ? o.firstStop : o.moveUp,
+          },
+        ),
+        actionButton(
+          '',
+          () => {
+            if (moveStopDown(this.schedule, i)) this.restructured();
+          },
+          {
+            cls: 'small dp-ico',
+            icon: 'down',
+            disabled: i === this.schedule.length - 1,
+            title: i === this.schedule.length - 1 ? o.lastStop : o.moveDown,
           },
         ),
         actionButton(

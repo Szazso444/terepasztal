@@ -309,7 +309,7 @@ export class SavedGamesScreen implements Screen {
       ),
       well(
         { title: STR.savedGames.named, right: String(slots.length) },
-        ...slotRows(this.actions, this.prompt, () => this.render(), STR.menu.noSaves, {
+        ...slotRows(this.actions, this.prompt, () => this.render(), STR.savedGames.noSaves, {
           loadTitle: tip,
           track: this.track,
         }),

@@ -60,3 +60,37 @@ describe('a key on a form control', () => {
     expect(browserInput().press('BODY', 'ArrowDown', 'ArrowDown')).toBe(true);
   });
 });
+
+describe('a press let go inside the frame it began in', () => {
+  it('keeps where the pointer stood when the button went down, whatever it did after', () => {
+    const win = new Map<string, ((e: unknown) => void)[]>();
+    const el = new Map<string, ((e: unknown) => void)[]>();
+    vi.stubGlobal('window', {
+      addEventListener: (type: string, fn: (e: unknown) => void) =>
+        win.set(type, [...(win.get(type) ?? []), fn]),
+    });
+    vi.stubGlobal('document', { addEventListener: () => {} });
+    const canvas = {
+      addEventListener: (type: string, fn: (e: unknown) => void) =>
+        el.set(type, [...(el.get(type) ?? []), fn]),
+      getBoundingClientRect: () => ({ left: 0, top: 0 }),
+      focus: () => {},
+    };
+    const input = new Input(canvas as unknown as HTMLElement);
+    const fire = (m: Map<string, ((e: unknown) => void)[]>, type: string, e: object) =>
+      m.get(type)?.forEach((fn) => fn({ target: canvas, preventDefault: () => {}, ...e }));
+    const at = (clientX: number, clientY: number) => ({ clientX, clientY, button: 0 });
+
+    // one frame: move to A, press, move to B, release: the frame sees the pointer at B
+    fire(win, 'mousemove', at(10, 20));
+    fire(el, 'mousedown', at(10, 20));
+    fire(win, 'mousemove', at(300, 400));
+    fire(win, 'mouseup', at(300, 400));
+    expect(input.buttonPressed.has(0)).toBe(true);
+    expect(input.buttonReleased.has(0)).toBe(true);
+    expect([input.mouseX, input.mouseY]).toEqual([300, 400]);
+    expect(input.pressAt).toEqual({ x: 10, y: 20 });
+    input.endFrame();
+    expect(input.pressAt).toBeNull();
+  });
+});

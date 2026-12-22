@@ -412,6 +412,16 @@ export interface GateAnswer {
   reason: string | null;
 }
 
+/**
+ * Whether a refusal is only that a train stands on every gate: a train that has just rolled out
+ * does that, and the gate is free again as it leaves. Nothing is wrong, so it is not shown as red.
+ */
+export function onlyBusyGates(reason: string | null): boolean {
+  if (!reason) return false;
+  const [pre, post] = STR.compat.gateBusy(1234567, 7654321).split('1234567,7654321');
+  return reason.split(' · ').every((p) => p.startsWith(pre) && p.endsWith(post));
+}
+
 /** What the depot bar shows of a gate: nothing until it has been asked. */
 export function gateShown(a: GateAnswer | undefined): {
   text: string;
@@ -419,6 +429,7 @@ export function gateShown(a: GateAnswer | undefined): {
   why: string;
 } {
   if (!a) return { text: '', tone: '', why: '' };
+  if (onlyBusyGates(a.reason)) return { text: STR.depot.gateBusyNow, tone: '', why: a.reason! };
   return a.reason === null
     ? { text: STR.depot.gateOpen, tone: 'ok', why: STR.depot.gateOpen }
     : { text: STR.depot.gateShut, tone: 'bad', why: a.reason };
@@ -559,6 +570,13 @@ export function moveStopUp(stops: StopPlan[], i: number): boolean {
   return true;
 }
 
+/** A stop moved one place down; the last stays. Returns whether anything moved. */
+export function moveStopDown(stops: StopPlan[], i: number): boolean {
+  if (i < 0 || i >= stops.length - 1) return false;
+  [stops[i + 1], stops[i]] = [stops[i], stops[i + 1]];
+  return true;
+}
+
 /** A stop taken out. Returns whether there was one. */
 export function removeStopAt(stops: StopPlan[], i: number): boolean {
   if (i < 0 || i >= stops.length) return false;
@@ -566,9 +584,19 @@ export function removeStopAt(stops: StopPlan[], i: number): boolean {
   return true;
 }
 
-/** A stop at the end, with the game's defaults. */
-export function appendStop(stops: StopPlan[], stationId: number): StopPlan {
+/**
+ * A new stop, with the game's defaults. A depot has nothing to wait for: its stop does not wait
+ * for full wagons, which would hold a train at the shed for a load no one brings.
+ */
+export function newStop(stationId: number, isDepot: boolean): StopPlan {
   const s = defaultStop(stationId);
+  if (isDepot) s.waitFull = false;
+  return s;
+}
+
+/** A stop at the end, with the game's defaults. */
+export function appendStop(stops: StopPlan[], stationId: number, isDepot = false): StopPlan {
+  const s = newStop(stationId, isDepot);
   stops.push(s);
   return s;
 }

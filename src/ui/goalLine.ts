@@ -11,11 +11,37 @@ import { el } from './dom';
 export const GOAL_STEPS = ['track', 'station', 'train', 'sell', 'town', 'contract'] as const;
 export type GoalStepId = (typeof GOAL_STEPS)[number];
 
+/** The least track, past the depot's gates, that counts as laid: room for a station beside it. */
+export const GOAL_MIN_TRACK = 3;
+
+/** The part of the track graph the steps read. */
+export interface GoalTrack {
+  key(x: number, y: number): number;
+  has(x: number, y: number): boolean;
+  reach(seeds: number[]): Set<number>;
+}
+
+/**
+ * The tiles of track joined to a depot's rails: everything `reach` finds from the gates that carry
+ * a piece. A piece laid alone on open ground is not in it, so it proves nothing.
+ */
+export function depotNetwork(track: GoalTrack, gates: readonly { x: number; y: number }[]) {
+  const seeds = gates.filter((g) => track.has(g.x, g.y)).map((g) => track.key(g.x, g.y));
+  return seeds.length ? track.reach(seeds) : new Set<number>();
+}
+
+/** Whether a network holds `GOAL_MIN_TRACK` tiles of track beyond the depots' own gates. */
+export function trackBeyondGates(network: ReadonlySet<number>, gates: ReadonlySet<number>) {
+  let n = 0;
+  for (const k of network) if (!gates.has(k) && ++n >= GOAL_MIN_TRACK) return true;
+  return false;
+}
+
 /** What the game holds, as far as the steps care. */
 export interface GoalState {
-  /** a track piece lies beyond the gates of the depots */
+  /** a stretch of track joined to a depot's rails, long enough for a station beside it, lies beyond its gates */
   trackLaid: boolean;
-  /** a station that produces goods stands on track */
+  /** a station that produces goods stands on track that is joined to a depot's rails */
   harvester: boolean;
   /** a train was dispatched (one stands in the fleet) */
   trainSent: boolean;

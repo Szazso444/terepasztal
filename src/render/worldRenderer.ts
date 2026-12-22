@@ -41,6 +41,7 @@ import { SurfaceAssets, fieldFrames, fieldTexture, windowSprite } from './surfac
 import { footGround, footScatter, type Foot } from './groundFit';
 import { hash2 } from '../engine/rng';
 import { Landscape } from './landscape';
+import { DirMarks } from './dirMarks';
 import {
   footprintIndices,
   landmarkPlacement,
@@ -327,6 +328,8 @@ export class WorldRenderer {
   /** The night and season colour over the objects (`setAtmosphereTint`). */
   private readonly atmosphere = new AtmosphereTint(this.objects);
   readonly overlay = new Container(); // cursors, ghosts – drawn over objects
+  /** arrows over the ghosts: which way a signal governs, where a piece is open */
+  readonly dirMarks = new DirMarks(this.overlay);
   readonly fog = new Container();
   /** additive ground lights (per-tile lighting), drawn over track and under objects */
   readonly lights = new Container();

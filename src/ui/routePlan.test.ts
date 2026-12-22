@@ -101,6 +101,35 @@ describe('a route with two clicks, laid', () => {
     w.builder.placeLine(first.pieces);
     expect(planRoute(w.builder, { x: 7, y: 10 }, { x: 7, y: 20 }, 'branch', 0)).toBeNull();
   });
+  it('a route set off from a depot gate never runs back through the depot', () => {
+    for (const goal of [
+      { dx: 6, dy: 0 },
+      { dx: 0, dy: 4 },
+      { dx: 3, dy: -5 },
+    ]) {
+      const w = world();
+      const depot = w.builder.placeStation(9, 10, 'narrow_depot', 0);
+      expect(depot).not.toBeNull();
+      const gate = depot!.gateTiles().find((g) => g.x > 10)!;
+      w.builder.placeLine([
+        { kind: 'track', x: gate.x, y: gate.y, item: { kind: 'straight', cls: 'narrow' }, rot: 1 },
+      ]);
+      expect(w.builder.track.has(gate.x, gate.y)).toBe(true);
+      const r = planRoute(
+        w.builder,
+        gate,
+        { x: gate.x + goal.dx, y: gate.y + goal.dy },
+        'narrow',
+        0,
+      )!;
+      expect(r, JSON.stringify(goal)).not.toBeNull();
+      // no tile of the route is a tile of the depot, and it leaves by the open side
+      for (const p of r.path)
+        expect(w.builder.stationAt(p.x, p.y), `${p.x},${p.y}`).toBeUndefined();
+      expect(r.path[1].x).toBeGreaterThan(gate.x);
+      expect(layRoute(w.builder, r)).toBe('laid');
+    }
+  });
   it('a route the stock cannot pay is refused whole, with its price', () => {
     const w = world(32, 2);
     const r = planRoute(w.builder, { x: 4, y: 10 }, { x: 20, y: 10 }, 'branch', 0)!;

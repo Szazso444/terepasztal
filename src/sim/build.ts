@@ -613,6 +613,14 @@ export class Builder {
     if (hasGlobalStock()) return this.stores.global;
     return this.stores.supplierFor(x, y) ?? this.stores.nearest(x, y, Infinity)[0];
   }
+  /** The store a refund for work at (x, y) goes to (`refund`), for the words that say where it went. */
+  refundStoreAt(x: number, y: number): ResourceStore | undefined {
+    return this.intakeAt(x, y);
+  }
+  /** The name of a store as the player knows it. */
+  storeLabel(s: ResourceStore): string {
+    return this.stores.label(s);
+  }
   /** The stone of a dig goes to the store for the dug tile with the lowest key (`dig`). */
   private stoneStore(c: DigWork) {
     if (!c.dig.length) return undefined;
