@@ -36,12 +36,12 @@ describe('building inventory', () => {
 
   it('covers every family the content calls for, once each, with their pictures', () => {
     // the selection rule of loadInventory, read straight from src/data: a station family per
-    // distinct art (the Maglev Depot's own art is settled elsewhere), a family per full-chain
+    // distinct art (the Maglev Depot's and the harbour's own are settled elsewhere), a family per full-chain
     // station, one per building that is not a bridge, one per decor that is not on the track,
     // power or the Fuel Pump
     const data = (file) => JSON.parse(readFileSync(join('src/data', file), 'utf8'));
     const expected = [];
-    const arts = new Set(['depot_maglev']);
+    const arts = new Set(['depot_maglev', 'harbour']);
     for (const d of data('stations.json').defs)
       if (!arts.has(d.art)) {
         arts.add(d.art);

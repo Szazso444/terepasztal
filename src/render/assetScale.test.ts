@@ -98,6 +98,7 @@ const PICK: Record<string, number> = {
  * and picks above no longer size them.
  */
 const MODELS = new Set([
+  'harbour',
   'farm',
   'lumber',
   'quarry',

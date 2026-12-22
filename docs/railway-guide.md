@@ -41,6 +41,13 @@ Bring wheat from a Farm Halt to a Depot, then build a **Windmill** from Works. I
 is one wheat to five food, at up to 60 batches per week. Levels 2–6 improve that ratio to 7,
 9, 11, 13 and 15 food; each upgrade also increases throughput by half the base rate. Residents
 and crews each use one food per week at default tuning. Food can also be bought on the Market.
+
+A **Harbour** brings in fish as food from the first age on. It stands between a rail and open
+water: the track runs along its front, and behind it the water must be three tiles deep and as
+wide as the building, two for the jetty and one for the boats to pass. It turns its back to the
+water by itself; **R** tries the other sides that fit. No bridge can cross its jetty. The boats
+that sail from it are only for show.
+
 Refineries now need two stone per batch, alongside their previous inputs.
 
 Production, consumption and market deals use seven-day weeks. Production and upkeep flow

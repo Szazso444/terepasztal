@@ -241,7 +241,9 @@ describe('the doors of every place', () => {
           // the platform door on the front, where the platform track runs, the street door behind
           expect(platforms.length, label).toBe(1);
           expect(platforms[0].side, label).toBe(FRONT[rot]);
-          expect(street.side, label).toBe(opposite(platforms[0].side));
+          // (a harbour's in an end wall: the water is behind it)
+          const behind = opposite(platforms[0].side);
+          expect(street.side, label).toBe(def.jetty ? rotateDir(platforms[0].side, 3) : behind);
           stations++;
         }
       }

@@ -7,6 +7,7 @@ import { DEFAULT_RULES, rules } from '../sim/rules';
 import { STATION_DEFS, harvestBreakdown, type Station } from '../sim/stations';
 import { costRich as fmtCost } from './resTokens';
 import { seasonOf, setSeasonOffset } from '../sim/weather';
+import { waterBehind } from '../testing/harbourGround';
 import { line, simWorld, station as placeStation, type SimWorld } from '../testing/simWorld';
 import { STR } from '../strings';
 import { TRACK_ITEMS } from '../world/track';
@@ -144,6 +145,12 @@ function sites(w: SimWorld, defId: string, want = 4): Tile[] {
     } catch {
       continue;
     }
+    waterBehind(
+      w.map,
+      STATION_DEFS.find((d) => d.id === defId)!,
+      at.x,
+      at.y,
+    );
     if (w.builder.checkStation(at.x, at.y, defId, 0).ok) out.push(at);
   }
   return out;

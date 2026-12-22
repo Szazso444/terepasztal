@@ -57,7 +57,7 @@ import { pickAt } from './selectPick';
 import { rules } from '../sim/rules';
 import { HarvestCells, harvestBreakdown, weeklyOutput } from '../sim/stations';
 import type { Season } from '../sim/weather';
-import { facingRotation, hasAxisPictures, nextToolRotation, toolRotations } from './toolRotation';
+import { facingRotation, nextToolRotation, toolRotations, turnsStation } from './toolRotation';
 import {
   buildingPicture,
   decorPicture,
@@ -438,7 +438,7 @@ export class BuildController {
       (this.tool.kind === 'decor' && decorDef(this.tool.defId).facesTrack) ||
       (this.tool.kind === 'station' &&
         inMap &&
-        hasAxisPictures(stationDef(this.tool.defId)) &&
+        turnsStation(stationDef(this.tool.defId)) &&
         this.builder.stationFacingRots(this.tool.defId, t.x, t.y).length > 0);
     if (inp.wasPressed('KeyR') && this.turns() && !turningDrag && !facing)
       this.rot = nextToolRotation(this.tool, this.rot);
@@ -1414,7 +1414,7 @@ export class BuildController {
     const def = stationDef(tool.defId);
     // a depot turns by itself to face the track beside it, as a water tower does; R turns it
     // among the sides that do (`Builder.stationFacingRots`, the rule of `sim/facing.ts`)
-    if (hasAxisPictures(def))
+    if (turnsStation(def))
       this.rot = facingRotation(
         this.builder.stationFacingRots(tool.defId, t.x, t.y),
         this.rot,
@@ -1471,15 +1471,15 @@ export class BuildController {
   /** A harbour's jetty as it will stand, before the ghost `house` or behind it. */
   private showJettyGhost(house: Sprite, ok: boolean) {
     const frames = jettyFrames(this.rot),
-      layer = house.parent!;
+      layer = house.parent;
     this.showGhosts(
       frames.map((frame) => ({ x: 0, y: 0, frame })),
       ok,
     );
     for (const l of this.lineGhosts.slice(0, frames.length)) {
       l.position.copyFrom(house.position);
-      if (jettyBehind(this.rot)) layer.addChildAt(l, layer.getChildIndex(house));
-      else layer.addChild(l);
+      if (jettyBehind(this.rot)) layer?.addChildAt(l, layer.getChildIndex(house));
+      else layer?.addChild(l);
     }
   }
 

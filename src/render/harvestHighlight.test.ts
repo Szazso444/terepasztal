@@ -521,6 +521,8 @@ describe('the harvest highlight, for any map, tool, selection and pointer', () =
         expect(h.layer.visible).toBe(want.length > 0);
         expect(h.layer.visible ? drawn(h.layer) : []).toEqual(diamonds(want, surface));
         const lit = new Set(want.map(key));
+        // a harbour is two tiles, neither of which can be the water it counts
+        if (stationDef(c.id).jetty) return;
         for (let rot = 0; rot < 4; rot++)
           for (const t of stationFootprint(c.id, c.x, c.y, rot))
             expect(lit.has(key(t)), `${key(t)} under it, turned ${rot}`).toBe(false);
