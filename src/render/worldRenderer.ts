@@ -60,7 +60,8 @@ import { RiverBanks } from './riverBankView';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
-import type { WaterFrame } from './water/parts';
+import type { ShoreLight, WaterFrame } from './water/parts';
+import { lightWater } from './water/shoreLights';
 import { editedShore } from './water/shore';
 import { WaterMesh } from './water/waterMesh';
 import { isRiver } from './waterPaint';
@@ -485,6 +486,8 @@ export class WorldRenderer {
   >();
   private surfaces = new SurfaceAssets();
   private windowLights = new Map<string, Sprite>();
+  /** seconds until the windows by the water are looked for again */
+  private shoreLit = 0;
   /** The warm pool of light each lit building throws on the ground at night, by structure. */
   private lightPools = new Map<string, Sprite>();
   /** The landmarks as the game last handed them in (`setLandmarks`). */
@@ -556,6 +559,7 @@ export class WorldRenderer {
     standing: [],
     standingVersion: 0,
     lanterns: [],
+    shoreLights: [],
   };
   /** The game is paused: the boats and the swans stay where they are. */
   paused = false;
@@ -1797,6 +1801,35 @@ export class WorldRenderer {
     this.updateFields();
   }
 
+  /** The lit windows by the water, looked for again once a second while it is dark. */
+  private lightShore(dt: number) {
+    this.shoreLit -= dt;
+    if (this.shoreLit > 0 || this.forWater.night <= 0.02) return;
+    this.shoreLit = 1;
+    const out: ShoreLight[] = [];
+    for (const [id, { texture, anchor, position, scale }] of this.windowLights) {
+      const spots = this.surfaces.windowSpots.get(texture),
+        on = this.structureAnchors.get(id);
+      if (!spots?.length || !on || !this.structures.get(id)?.visible) continue;
+      const width = texture.width * scale.x,
+        height = texture.height * scale.y;
+      lightWater(
+        this.map,
+        (x, y) => this.elevationOf(x, y),
+        {
+          left: position.x - anchor.x * width,
+          top: position.y - anchor.y * height,
+          width,
+          height,
+          ground: this.elevationOf(on.x, on.y),
+        },
+        spots,
+        out,
+      );
+    }
+    this.forWater.shoreLights = out;
+  }
+
   /** Hands the water's shader the frame (water/parts.ts). */
   private drawWater(dt: number) {
     const { water, forWater: f, view } = this;
@@ -1819,6 +1852,7 @@ export class WorldRenderer {
     f.standing = this.banks.standing;
     f.standingVersion = this.banks.standingVersion;
     f.lanterns = floaters.lanterns;
+    this.lightShore(dt);
     water.update(f);
   }
 

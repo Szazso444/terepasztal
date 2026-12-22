@@ -375,8 +375,8 @@ export class WaterMesh {
         ((map.originX % 4096) + 4096) % 4096,
         ((map.originY % 4096) + 4096) % 4096,
       ]);
-      const field = withoutRim(this.field!);
-      for (const { part, uniforms } of parts) part.site?.({ map, field }, uniforms);
+      const site = { map, field: withoutRim(this.field!), elevation: this.host.elevation };
+      for (const { part, uniforms } of parts) part.site?.(site, uniforms);
       const shader = new Shader({
           glProgram: GlProgram.from({
             vertex: VERTEX,
