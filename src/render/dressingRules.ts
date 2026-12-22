@@ -1410,6 +1410,40 @@ export function railChain(
   return best;
 }
 
+/** How far past the places a road is followed (tiles): one that leaves them comes back as another. */
+const ROAD_ROUND = MAX_DOORS + 6;
+
+/** The road tiles round the places ("x,y"), each to the name of the road it hangs together with. */
+function roadNets(env: PlanEnv, sites: readonly DressingSite[]) {
+  const out = new Map<string, string>(),
+    { road, map } = env;
+  if (!road || !sites.length) return out;
+  const tiles = new Set<string>();
+  for (const s of sites) {
+    if (!s.street) continue;
+    const { x, y } = s.street.reach;
+    for (let ty = Math.max(0, y - ROAD_ROUND); ty <= Math.min(map.h - 1, y + ROAD_ROUND); ty++)
+      for (let tx = Math.max(0, x - ROAD_ROUND); tx <= Math.min(map.w - 1, x + ROAD_ROUND); tx++)
+        if (road(tx, ty)) tiles.add(`${tx},${ty}`);
+  }
+  for (const k of tiles) {
+    if (out.has(k)) continue;
+    const name = `~road ${k}`,
+      queue = [k];
+    out.set(k, name);
+    for (const t of queue) {
+      const [x, y] = t.split(',').map(Number);
+      for (const d of SIDES) {
+        const next = `${x + DIR_DX[d]},${y + DIR_DY[d]}`;
+        if (!tiles.has(next) || out.has(next)) continue;
+        out.set(next, name);
+        queue.push(next);
+      }
+    }
+  }
+  return out;
+}
+
 /** What a route may and may not do over the ground (`planPaths`). */
 interface Way {
   open(x: number, y: number): boolean;
@@ -1421,15 +1455,18 @@ interface Way {
   near?(x: number, y: number): boolean;
   /** a path along `axis` may cross the rail on the tile */
   crossing?(x: number, y: number, axis: 'x' | 'y'): boolean;
+  /** the tile is a road the route may end at */
+  road?(x: number, y: number): boolean;
 }
 
 /**
  * The cheapest route from `from` to `to` over open ground (bucket queue, fixed tie order), starting
  * out the way the door it leaves faces (`heading`: a first turn costs a bend). It may
  * not run more than `MAX_ALONG_RAIL` tiles in a row within one tile of a rail, and crosses a rail
- * only on a straight line, entering and leaving the rail tile in one direction.
+ * only on a straight line, entering and leaving the rail tile in one direction. With no `to` it ends
+ * at the first road (`way.road`): the road's tile is the last of the route.
  */
-function route(from: Tile, to: Tile, way: Way, heading: Dir | -1 = -1): Tile[] | null {
+function route(from: Tile, to: Tile | null, way: Way, heading: Dir | -1 = -1): Tile[] | null {
   interface Node {
     x: number;
     y: number;
@@ -1441,8 +1478,8 @@ function route(from: Tile, to: Tile, way: Way, heading: Dir | -1 = -1): Tile[] |
   }
   const isRail = (x: number, y: number) => !!way.rail?.(x, y),
     isNear = (x: number, y: number) => !!way.near?.(x, y);
-  if (!way.open(from.x, from.y) || !way.open(to.x, to.y)) return null;
-  if (isRail(from.x, from.y) || isRail(to.x, to.y)) return null;
+  if (!way.open(from.x, from.y) || isRail(from.x, from.y)) return null;
+  if (to && (!way.open(to.x, to.y) || isRail(to.x, to.y))) return null;
   const buckets: Node[][] = [
       [
         {
@@ -1461,7 +1498,7 @@ function route(from: Tile, to: Tile, way: Way, heading: Dir | -1 = -1): Tile[] |
       const key = `${n.x},${n.y},${n.dir},${n.run}`;
       if (done.has(key)) continue;
       done.add(key);
-      if (n.x === to.x && n.y === to.y) {
+      if (to ? n.x === to.x && n.y === to.y : way.road!(n.x, n.y)) {
         const out: Tile[] = [];
         for (let k: Node | null = n; k; k = k.prev) out.push({ x: k.x, y: k.y });
         return out.reverse();
@@ -1473,8 +1510,9 @@ function route(from: Tile, to: Tile, way: Way, heading: Dir | -1 = -1): Tile[] |
         // out of a crossing straight on
         if (here && d !== n.dir) continue;
         const x = n.x + DIR_DX[d],
-          y = n.y + DIR_DY[d];
-        if (!way.open(x, y) || way.walled(n, { x, y })) continue;
+          y = n.y + DIR_DY[d],
+          end = !to && way.road!(x, y);
+        if ((!end && !way.open(x, y)) || way.walled(n, { x, y })) continue;
         const rail = isRail(x, y);
         if (
           rail &&
@@ -1507,6 +1545,10 @@ function route(from: Tile, to: Tile, way: Way, heading: Dir | -1 = -1): Tile[] |
  * tiles lies within one tile of a rail, whether one route makes it or two meeting ones, and a rail
  * is crossed only straight on (and, where the game says which way a level crossing lies,
  * square to it). A door that cannot be joined that way ends in a patch.
+ *
+ * A road (`env.road`) is part of the net already: the places on one road are joined by it, no path
+ * lies on it or beside another way to the same place, and a place off it may join by a path that
+ * ends at the road.
  */
 export function planPaths(
   env: PlanEnv,
@@ -1521,6 +1563,7 @@ export function planPaths(
     else if (p.axis && !p.frame.includes('fence_gate')) fences.add(lineKey(p.tiles[0], p.tiles[1]));
   const at = (s: DressingSite) => new Ctx({ map: env.map, claimed }, s),
     walled = (a: Tile, b: Tile) => fences.has(lineKey(a, b)),
+    levelIs = (x: number, y: number, level: number) => levelAt(env.map, x, y) === level,
     rail = env.track ? (x: number, y: number) => !!env.track!(x, y) : undefined,
     near = rail && ((x: number, y: number) => !rail(x, y) && nearRail(rail, x, y)),
     crossing =
@@ -1539,42 +1582,68 @@ export function planPaths(
     return up === undefined ? k : root(up);
   };
 
+  // the roads as they hang together: each has a group of its own, with every door that is on it
+  const roads = roadNets(env, sorted);
+  for (const s of sorted) {
+    const net = s.street && roads.get(`${s.street.reach.x},${s.street.reach.y}`);
+    if (net) group.set(root(s.key), root(net));
+  }
+
   for (const a of sorted) {
     if (!a.street) continue;
     const c = at(a),
       open = (x: number, y: number) =>
         !foot.has(`${x},${y}`) &&
+        !env.road?.(x, y) &&
         c.clear(x, y, 'any', false) &&
         (worn.get(`${x},${y}`)?.level ?? c.level) === c.level;
     // street doors only: a platform door faces the rails
-    const targets = sorted
-      .filter((b) => b !== a && b.street && root(b.key) !== root(a.key))
-      .map((b) => ({
-        site: b,
-        door: b.street!,
-        dist:
-          Math.abs(b.street!.reach.x - a.street!.reach.x) +
-          Math.abs(b.street!.reach.y - a.street!.reach.y),
-      }))
+    const far = (t: Tile) => Math.abs(t.x - a.street!.reach.x) + Math.abs(t.y - a.street!.reach.y),
+      targets: { key: string; door: DressingSite['street']; dist: number }[] = sorted
+        .filter((b) => b !== a && b.street && root(b.key) !== root(a.key))
+        .map((b) => ({ key: b.key, door: b.street, dist: far(b.street!.reach) }));
+    // the nearest road that does not lead here yet, at its nearest tile
+    let road: { key: string; dist: number } | null = null;
+    for (const [k, net] of roads) {
+      if (root(net) === root(a.key)) continue;
+      const [x, y] = k.split(',').map(Number),
+        dist = far({ x, y });
+      if (!road || dist < road.dist) road = { key: net, dist };
+    }
+    if (road) targets.push({ ...road, door: null });
+    const reachable = targets
       .filter((t) => t.dist <= MAX_DOORS)
-      .sort((p, q) => p.dist - q.dist || (p.site.key < q.site.key ? -1 : 1));
-    for (const t of targets) {
+      // of a door and a road as far, the road
+      .sort((p, q) => p.dist - q.dist || (p.key < q.key ? -1 : 1));
+    for (const t of reachable) {
       const tiles = route(
         a.street.reach,
-        t.door.reach,
-        { open, worn: (x, y) => worn.has(`${x},${y}`), walled, rail, near, crossing },
+        t.door?.reach ?? null,
+        {
+          open,
+          worn: (x, y) => worn.has(`${x},${y}`),
+          walled,
+          rail,
+          near,
+          crossing,
+          road: (x, y) => {
+            const net = roads.get(`${x},${y}`);
+            // not on to a level crossing, nor up or down to it
+            return !!net && root(net) !== root(a.key) && !rail?.(x, y) && levelIs(x, y, c.level);
+          },
+        },
         a.street.side,
       );
       if (!tiles) continue;
-      /** the arms the route puts on each of its tiles */
-      const marks: [Tile, Dir][] = [
-        [tiles[0], opposite(a.street.side)],
-        [tiles[tiles.length - 1], opposite(t.door.side)],
-      ];
-      for (let k = 1; k < tiles.length; k++) {
+      /** the arms the route puts on each of its tiles; a road at its end has its own */
+      const marks: [Tile, Dir][] = [[tiles[0], opposite(a.street.side)]],
+        last = tiles.length - 1;
+      if (t.door) marks.push([tiles[last], opposite(t.door.side)]);
+      for (let k = 1; k <= last; k++) {
         marks.push([tiles[k - 1], dirBetween(tiles[k - 1], tiles[k])]);
-        marks.push([tiles[k], dirBetween(tiles[k], tiles[k - 1])]);
+        if (k < last || t.door) marks.push([tiles[k], dirBetween(tiles[k], tiles[k - 1])]);
       }
+      const joined = t.door ? t.key : roads.get(`${tiles[last].x},${tiles[last].y}`)!;
       if (rail) {
         // two routes meeting must not make a run along a rail either
         const trial = new Map<string, number>();
@@ -1591,7 +1660,7 @@ export function planPaths(
         if (!w) worn.set(k, (w = { t: tile, arms: 0, level: c.level, site: a.key }));
         w.arms |= 1 << d;
       }
-      group.set(root(a.key), root(t.site.key));
+      group.set(root(a.key), root(joined));
       break;
     }
   }
@@ -1614,7 +1683,7 @@ export function planPaths(
     if (!s.street) continue;
     const t = s.street.reach,
       c = at(s);
-    if (worn.has(`${t.x},${t.y}`) || foot.has(`${t.x},${t.y}`)) continue;
+    if (worn.has(`${t.x},${t.y}`) || foot.has(`${t.x},${t.y}`) || env.road?.(t.x, t.y)) continue;
     if (c.clear(t.x, t.y, 'any', false)) flat('path_patch', t, c.level, s.key, 'patch');
   }
   return out;
@@ -1630,6 +1699,25 @@ export function pathCrossings(path: readonly Piece[], rail: (x: number, y: numbe
     if (!/\/path_[AB]$/.test(p.frame)) continue;
     const t = p.tiles[0];
     if (rail(t.x, t.y)) out.set(`${t.x},${t.y}`, p.frame.endsWith('_A') ? 'x' : 'y');
+  }
+  return out;
+}
+
+/**
+ * The road tiles a path ends at ("x,y"), each with the sides it comes from (bits as `Dir`): the road
+ * runs an arm to it there, as it does to a street door.
+ */
+export function pathJoins(path: readonly Piece[], road: (x: number, y: number) => boolean) {
+  const out = new Map<string, number>();
+  for (const p of path) {
+    const arms = PATH_BY_ARMS.findIndex((f) => f !== null && p.frame === dressingKey(f)),
+      { x, y } = p.tiles[0];
+    for (const d of SIDES) {
+      const nx = x + DIR_DX[d],
+        ny = y + DIR_DY[d];
+      if (arms > 0 && arms & (1 << d) && road(nx, ny))
+        out.set(`${nx},${ny}`, (out.get(`${nx},${ny}`) ?? 0) | (1 << opposite(d)));
+    }
   }
   return out;
 }

@@ -1086,11 +1086,17 @@ export function tilePaths(it: TrackItem, rotation: number): RailPath[] {
 }
 
 /**
- * Dressed limestone setts, a little greyer than the masonry and lighter than the track bed and the
- * dirt road they cross (at 1x a deck of the bed's own tone is lost in it): base, lit, shadow.
+ * The timber deck of a road over standard gauge: weathered oak baulks, warmer than the stone of the
+ * bed and lighter than the sleepers, so that the deck reads on the line from afar. Base, lit, shadow.
  */
-const SETT: RGB[] = PAL.stone.map((s) => shade(mix(s, PAL.rock[0], 0.4), 1.12));
-const SETT_JOINT = shade(SETT[2], 0.58);
+const BAULK: RGB[] = [
+  mix(PAL.timber[1], PAL.furrow, 0.35),
+  shade(mix(PAL.timber[1], PAL.stone[0], 0.3), 1.08),
+  shade(PAL.timber[2], 1.02),
+];
+const BAULK_JOINT = shade(PAL.timber[2], 0.5);
+/** The gravel a road is ramped up to the rails with, over the shoulder of the bed (roadPaint.ts). */
+const RAMP: RGB = [176, 154, 116];
 /** Packed earth, browner and darker than a dirt road: base, lit, shadow. */
 const EARTH: RGB[] = [mix(PAL.furrow, PAL.hill[0], 0.5), PAL.hill[0], shade(PAL.furrow, 0.85)];
 /** Weathered check planks, paler than the earth they lie in: base, lit, shadow. */
@@ -1142,11 +1148,12 @@ export function railReach(cls: TrackClass, along: Vec2, side: Vec2) {
 /**
  * The deck a road lays over straight track of class `cls` at `rotation`, drawn on the straight's
  * own canvas so it lies exactly over that frame: `LEVEL_CROSSING_ACROSS` either side of the centre
- * line and `LEVEL_CROSSING_ALONG` either way along it. Regular track gets dressed setts, narrow
+ * line and `LEVEL_CROSSING_ALONG` either way along it, and the road's gravel ramped up to it over the
+ * shoulders of the bed. Regular track gets timber baulks laid beside the rails, narrow
  * packed earth with timber check planks along both sides of each rail. Neither is laid within
  * `railReach` of a rail, and last the rails' own strokes are cut out of the deck, so the track's
  * railheads show through it. In a worn look the deck has gone to dirt and weeds, and some of its
- * setts and boards are gone, showing the worn bed under them; `railSeed` is the seed of the straight
+ * boards are gone, showing the worn bed under them; `railSeed` is the seed of the straight
  * under it (`draw`), so the cut follows that straight's bent rails.
  */
 function drawLevelCrossing(
@@ -1203,7 +1210,8 @@ function drawLevelCrossing(
   const dirty = (color: RGB, a: number, b: number) =>
     LOOK ? mix(color, EARTH[2], LOOK.dirt * (0.5 + hash2(a, b, seed + 19))) : color;
   /** Is this block gone? */
-  const lost = (a: number, b: number) => !!LOOK && hash2(a, b, seed + 23) < LOOK.holes;
+  const lost = (a: number, b: number, more = 1) =>
+    !!LOOK && hash2(a, b, seed + 23) < LOOK.holes * more;
   /** What is gone from the deck, to be cut out of it once its edge is drawn. */
   const holes: [number, number, number, number][] = [];
   /** The reach of the rail on side `s` (-1 or 1) towards the centre line, or away from it. */
@@ -1211,6 +1219,38 @@ function drawLevelCrossing(
     const d = inward ? -s : s;
     return railReach(cls, t, { x: n.x * d, y: n.y * d });
   };
+  // the ramps: soft along their sides, and thin where they come off the bed on to the road's own
+  // gravel
+  const foot = STYLE[cls].shoulder + 0.06;
+  for (const s of [-1, 1])
+    for (const [w, from, to, alpha] of [
+      [1.02, across - 0.02, foot, 0.35],
+      [0.88, across - 0.02, foot - 0.02, 0.6],
+      [0.72, across - 0.02, foot - 0.05, 0.75],
+    ])
+      quad(
+        Math.min(s * from, s * to),
+        Math.max(s * from, s * to),
+        -along * w,
+        along * w,
+        LOOK ? mix(RAMP, EARTH[2], LOOK.dirt * 0.5) : RAMP,
+        alpha,
+      );
+  for (let i = 0; i < 14; i++) {
+    const s = i % 2 ? 1 : -1,
+      p = project(
+        at(
+          s * (across + hash2(i, 11, seed) * (foot - across)),
+          (hash2(i, 12, seed) - 0.5) * 1.7 * along,
+        ),
+      );
+    c.globalAlpha = 0.55;
+    c.fillStyle = css(shade(RAMP, i % 3 ? 0.78 : 1.14));
+    c.beginPath();
+    c.ellipse(p.x, p.y, 0.7, 0.45, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.globalAlpha = 1;
   c.beginPath();
   [at(-across, -along), at(across, -along), at(across, along), at(-across, along)].forEach(
     (p, i) => {
@@ -1222,34 +1262,42 @@ function drawLevelCrossing(
   c.closePath();
   c.clip();
   if (cls !== 'narrow') {
-    const joint = 0.006,
-      pitch = 0.1;
-    quad(-across, across, -along, along, SETT_JOINT);
-    // courses of setts run beside the rails, half a sett out of step with their neighbours: three
-    // between the flangeways, one of edge setts outside each rail
+    const joint = 0.007;
+    quad(-across, across, -along, along, BAULK_JOINT);
+    // baulks beside the rails, four between the flangeways and one outside each rail, each whole or
+    // of two lengths butted at a seeded place
     const zones: [number, number, number][] = [
       [-across, -rail - reach(-1, false), 1],
-      [-rail + reach(-1, true) + FLANGE, rail - reach(1, true) - FLANGE, 3],
+      [-rail + reach(-1, true) + FLANGE, rail - reach(1, true) - FLANGE, 4],
       [rail + reach(1, false), across, 1],
     ];
     let course = 0;
     for (const [from, to, count] of zones)
       for (let i = 0; i < count; i++, course++) {
-        const u0 = from + ((to - from) * i) / count + joint,
-          u1 = from + ((to - from) * (i + 1)) / count - joint;
-        for (let k = -1; k * pitch < 2 * along; k++) {
-          const start = -along + (k + (course % 2) / 2) * pitch,
-            v0 = Math.max(-along, start) + joint,
-            v1 = Math.min(along, start + pitch) - joint;
-          if (v1 - v0 < 0.015) continue;
-          if (lost(course, k)) {
-            holes.push([u0 - joint, u1 + joint, v0 - joint, v1 + joint]);
+        const u0 = from + ((to - from) * i) / count + joint / 2,
+          u1 = from + ((to - from) * (i + 1)) / count - joint / 2,
+          split = course % 2 ? null : (hash2(course, 3, seed) - 0.5) * 0.16,
+          lengths: [number, number][] =
+            split === null
+              ? [[-along, along]]
+              : [
+                  [-along, split - joint / 2],
+                  [split + joint / 2, along],
+                ];
+        for (const [k, [v0, v1]] of lengths.entries()) {
+          // a deck has few baulks, so that more of each hundred go
+          if (lost(course, k, 1.6)) {
+            holes.push([u0 - joint / 2, u1 + joint / 2, v0, v1]);
             continue;
           }
-          const pick = hash2(course, k, seed),
-            base = dirty(pick > 0.7 ? SETT[1] : pick < 0.25 ? SETT[2] : SETT[0], course, k);
+          const base = dirty(mix(BAULK[0], BAULK[2], hash2(course, k, seed) * 0.4), course, k);
           quad(u0, u1, v0, v1, base);
-          rims(u0, u1, v0, v1, 0.011, shade(base, 1.07), shade(base, 0.8));
+          rims(u0, u1, v0, v1, 0.01, BAULK[1], BAULK[2]);
+          // the grain: a pale and a dark streak along the board
+          const w = u1 - u0,
+            g = u0 + w * (0.3 + 0.3 * hash2(course, k + 4, seed));
+          quad(g, g + 0.006, v0 + 0.02, v1 - 0.03, BAULK[1], 0.45);
+          quad(g + 0.016, g + 0.021, v0 + 0.03, v1 - 0.015, BAULK[2], 0.5);
         }
       }
     for (const s of [-1, 1])

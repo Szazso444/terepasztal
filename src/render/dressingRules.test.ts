@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { emptyMap } from '../world/mapgen';
 import { Terrain, type GameMap, type PropKind } from '../world/tiles';
 import { NO_LEVEL } from '../world/elevation';
-import { Dir } from '../engine/iso';
+import { DIR_DX, DIR_DY, Dir } from '../engine/iso';
 import { scatterFor } from './scatter';
 import {
   BLOCK_KINDS,
@@ -13,6 +13,7 @@ import {
   dynamicBlock,
   MAX_ALONG_RAIL,
   pathCrossings,
+  pathJoins,
   pathFrame,
   layoutAll,
   planAll,
@@ -1072,6 +1073,68 @@ describe('paths and rails', () => {
         rail,
       ).size,
     ).toBe(0);
+  });
+
+  it('takes a road for part of the net: none on it, none between doors it joins, one to it', () => {
+    const m = clean(rough()),
+      row = 24,
+      road = along(row, 14, 34),
+      // two doors on the road, one off it, one beyond reach of it
+      a = site(m, 'house', 16, row - 1, Dir.S, null),
+      b = site(m, 'house', 22, row - 1, Dir.S, null),
+      off = site(m, 'house', 28, row - 5, Dir.S, null),
+      sites = [a, b, off];
+    expect(planPaths({ map: m }, [a, b]).length).toBeGreaterThan(2);
+    expect(planPaths({ map: m, road }, [a, b])).toEqual([]);
+    const path = planPaths({ map: m, road }, sites);
+    expect(path.length).toBeGreaterThan(1);
+    for (const p of path) expect(road(p.tx, p.ty), p.id).toBe(false);
+    // straight from the door to the road, and the road is told where
+    expect(path.map((p) => [p.tx, p.ty]).sort()).toEqual(
+      [row - 4, row - 3, row - 2, row - 1].map((y) => [28, y]),
+    );
+    expect([...pathJoins(path, road)]).toEqual([[`28,${row}`, 1 << Dir.N]]);
+  });
+
+  it('ends no path in the open: every arm of a path tile leads to a path, a door or a road', () => {
+    let joined = 0;
+    for (let k = 0; k < 40; k++) {
+      const m = clean(rough(300 + k, 64)),
+        col = 24 + (k % 5),
+        road = (x: number, y: number) =>
+          (x === col && y > 14 && y < 44) || (y === 30 && x > 12 && x <= col),
+        rail = along(36, 6, 58),
+        sites: DressingSite[] = [];
+      for (let i = 0; i < 7; i++) {
+        const x = 14 + ((i * 7 + k * 3) % 26),
+          y = 16 + ((i * 11 + k) % 26);
+        if (!road(x, y) && !rail(x, y)) sites.push(site(m, 'house', x, y, DIRS[(i + k) % 4], null));
+      }
+      const path = planPaths({ map: m, road, track: rail }, sites, planAll({ map: m }, sites)),
+        net = netOf(path),
+        doors = new Set(
+          sites.map((s) => `${s.street!.reach.x},${s.street!.reach.y}|${s.street!.side}`),
+        );
+      joined += pathJoins(path, road).size;
+      for (const [t, arms] of net) {
+        const [x, y] = t.split(',').map(Number);
+        expect(road(x, y), `case ${k}: ${t} lies on the road`).toBe(false);
+        for (const d of DIRS) {
+          if (!(arms & (1 << d))) continue;
+          const nx = x + DIR_DX[d],
+            ny = y + DIR_DY[d],
+            back = (d + 2) % 4,
+            there = net.get(`${nx},${ny}`);
+          expect(
+            (there !== undefined && !!(there & (1 << back))) ||
+              doors.has(`${t}|${back}`) ||
+              road(nx, ny),
+            `case ${k}: ${t} toward ${d}`,
+          ).toBe(true);
+        }
+      }
+    }
+    expect(joined).toBeGreaterThan(10);
   });
 
   it('bends as seldom as the ground allows', () => {

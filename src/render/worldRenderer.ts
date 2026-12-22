@@ -791,6 +791,11 @@ export class WorldRenderer {
         return frame !== undefined && this.trackSprites.has(i) ? crossingAxis(frame) : null;
       },
       setCrossings: (tiles) => this.setPathCrossings(tiles),
+      setRoadJoins: (tiles) => {
+        const was = this.pathJoins;
+        this.pathJoins = tiles;
+        this.updateRoads(new Set([...was.keys(), ...tiles.keys()]));
+      },
       lines: { version: () => this.lineVersion, rails: () => this.groundRails() },
     });
     if (
@@ -931,9 +936,12 @@ export class WorldRenderer {
    */
   private roadCodeAt(x: number, y: number) {
     if (!this.hasRoad(x, y)) return -1;
-    const doors = this.doorsByReach.get(idx(this.map, x, y)) ?? [],
-      sides = roadSides((rx, ry) => this.hasRoad(rx, ry), doors, x, y);
-    let pinned = doorSides(doors, x, y);
+    const i = idx(this.map, x, y),
+      doors = this.doorsByReach.get(i) ?? [],
+      // a dressing path that ends here is met as a door is
+      paths = this.pathJoins.get(i) ?? 0,
+      sides = roadSides((rx, ry) => this.hasRoad(rx, ry), doors, x, y) | paths;
+    let pinned = doorSides(doors, x, y) | paths;
     for (const d of DIRS)
       if (sides & (1 << d) && this.crossingAt(x + DIR_DX[d], y + DIR_DY[d])) pinned |= 1 << d;
     return roadCode(sides, pinned, this.crossingAt(x, y));
@@ -2965,6 +2973,8 @@ export class WorldRenderer {
     }
     this.updateRoads(around);
   }
+  /** The road tiles a dressing path ends at, and the sides it comes from. */
+  private pathJoins: ReadonlyMap<number, number> = new Map();
   /** The tiles where a dressing path crosses a rail, and the axis it runs along there. */
   private pathCross = new Map<number, 'x' | 'y'>();
   /**

@@ -12,6 +12,7 @@ import {
   layoutAll,
   shownAll,
   pathCrossings,
+  pathJoins,
   planCountry,
   planPaths,
   planVerges,
@@ -108,6 +109,8 @@ export interface DressingHost {
   lights?: Container;
   /** the tiles a dressing path crosses a rail on, with its axis there: the deck goes over the rail */
   setCrossings?(tiles: ReadonlyMap<number, 'x' | 'y'>): void;
+  /** the road tiles a dressing path ends at, with the sides it comes from: the road meets it there */
+  setRoadJoins?(tiles: ReadonlyMap<number, number>): void;
 }
 
 const chunkKey = (cx: number, cy: number) => cy * 100003 + cx;
@@ -280,6 +283,13 @@ export class Dressing {
           crossings.set(y * this.host.map.w + x, axis);
         }
       this.host.setCrossings?.(crossings);
+      const joins = new Map<number, number>();
+      if (env.road)
+        for (const [k, sides] of pathJoins(this.pathPieces, env.road)) {
+          const [x, y] = k.split(',').map(Number);
+          joins.set(y * this.host.map.w + x, sides);
+        }
+      this.host.setRoadJoins?.(joins);
     }
     return this.pathPieces;
   }

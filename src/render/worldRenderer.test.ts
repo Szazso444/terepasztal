@@ -157,6 +157,7 @@ function pictureOf(key: string, f: FrameInfo) {
 const noRoads = () => ({
   roads: new Set(),
   roadCodes: new Map(),
+  pathJoins: new Map(),
   bridgeDecks: new Set(),
   doorsByReach: new Map(),
   trackFrames: new Map(),

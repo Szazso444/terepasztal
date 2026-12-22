@@ -566,7 +566,7 @@ describe('a worn set', () => {
     expect([60, 180, 300].some((half) => taken.has(half))).toBe(true);
   });
 
-  it('wears a crossing deck too: setts gone, more of them on unusable track', () => {
+  it('wears a crossing deck too: baulks gone, more of them on unusable track', () => {
     const holes = (state: 'degraded' | 'unusable') => {
       const context = new PaintingContext();
       const keys = [...worn('branch', state, context).anchors.keys()];
