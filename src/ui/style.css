@@ -255,13 +255,16 @@ html[lang='hu'] .panel-name {
 .dim {
   color: var(--text-dim);
 }
-.amber {
+.amber,
+.tp-note.amber {
   color: var(--amber);
 }
-.cyan {
+.cyan,
+.tp-note.cyan {
   color: var(--cyan);
 }
-.red {
+.red,
+.tp-note.red {
   color: #e0715f;
 }
 .green {
