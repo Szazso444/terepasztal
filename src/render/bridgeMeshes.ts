@@ -826,7 +826,11 @@ function endPillars(p: Painter, plan: BridgePlan, deck: Z, nearSide: boolean, su
     const inner = sign * (across.parapet - 0.012),
       outer = sign * (across.deck + (nearSide ? 0.06 : 0.012)),
       shaft = box(axis, e * 0.37, e * 0.5, inner, outer),
-      bottom: Z = nearSide ? () => -Infinity : lift(-DECK),
+      // it stands on the bank; over water it stops at the deck's underside, or it would hang
+      // beside the arches as a lone stick
+      foot = mapPoint(t, e * 0.43, outer),
+      bottom: Z =
+        nearSide && p.ground(foot.x, foot.y) > surface + 2 ? () => -Infinity : lift(-DECK),
       material: Surface = stone ? 'stoneWall' : 'woodGrain',
       height = stone ? 6 : 9;
     if (stone) {
@@ -838,9 +842,9 @@ function endPillars(p: Painter, plan: BridgePlan, deck: Z, nearSide: boolean, su
       };
       const wing = box(axis, e * 0.5, e * 0.59, inner, sign * across.deck),
         end = mapPoint(t, e * 0.5, 0),
-        foot = deck(end.x, end.y);
+        level = deck(end.x, end.y);
       p.part = 'abutment';
-      prism(p, wing, top, () => foot, 'stoneWall', 'stoneTrim');
+      prism(p, wing, top, () => level, 'stoneWall', 'stoneTrim');
       p.flush();
       p.part = 'parapet';
     }
