@@ -3,6 +3,7 @@ import banks from '../../public/assets/banks.json';
 import { generateMap } from '../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
 import type { BankContext, BankPiece } from './riverBank';
+import { BOATS } from './sailing';
 import { AFLOAT, WATER_LIFE, waterLifeFor } from './waterLife';
 import { isRiver } from './waterPaint';
 
@@ -50,7 +51,8 @@ describe('life on the water', () => {
       }
     });
     for (const id of WATER_LIFE) {
-      expect(banks.frames, id).toHaveProperty([`banks/${id}`]);
+      // the boats have pictures of their own (sailing.test.ts)
+      if (!BOATS[id]) expect(banks.frames, id).toHaveProperty([`banks/${id}`]);
       expect(seen, id).toContain(id);
     }
     for (const id of AFLOAT) expect(WATER_LIFE).toContain(id);

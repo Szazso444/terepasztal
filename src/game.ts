@@ -3857,6 +3857,7 @@ export class Game implements UiHost {
     if (this.railsDirty) this.refreshRails();
     if (this.bridgesDirty) this.refreshBridges();
     this.world.waterLife = 1 - ramp(this.camera.farness, 0, 0.4);
+    this.world.paused = !this.clock.speed;
     this.world.animate(dt);
     this.world.applyCamera(this.camera);
     this.layoutViews();

@@ -2,7 +2,8 @@
  * What lives and floats on still water: lily pads in the quiet bays of a lake, swans and ducks out
  * on it, a heron and a fish weir by the shore; on the sea fishing boats, a sail, a tug, a buoy, and
  * now and then a lighthouse on a rock off the coast. The pictures are in the `banks` atlas group
- * (tools/bank-sprites.mjs) and riverBankView.ts draws them, as it draws the stones of a bank.
+ * (tools/bank-sprites.mjs), the boats' in `boats`; riverBankView.ts and boatView.ts draw them. Where
+ * a boat sails from the place it has here, sailing.ts says.
  *
  * Seeded by world position and picture only: neither map generation nor a save knows of it, no boat
  * carries anything, and a tile with a bridge, track or building on it takes none.

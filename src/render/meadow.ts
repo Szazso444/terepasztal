@@ -14,7 +14,7 @@ import { levelAt } from '../world/elevation';
 import { Biome, climateAtIndex, Terrain, type GameMap } from '../world/tiles';
 import { clusterDensity, clusterNoise } from './clusters';
 import { surfaceNoise } from './terrainMaterials';
-import type { BankContext, BankPiece } from './riverBank';
+import { wetAt, type BankContext, type BankPiece } from './riverBank';
 import { onWall } from './scatter';
 
 /** Flowers that make a drift, one kind to a drift. */
@@ -71,7 +71,9 @@ const DRIFT = 0.56,
   HIGH_UP = 0.16,
   CAIRN = 0.008,
   /** tiles across one patch of a single kind of flower */
-  PATCH = 11;
+  PATCH = 11,
+  /** half the footing of a plant on the beach (tiles): it keeps this far off the painted water */
+  FOOTING = 0.2;
 
 const N4 = [
   [0, -1],
@@ -131,7 +133,24 @@ export function meadowFor(map: GameMap, x: number, y: number, ctx: BankContext):
     if (wet) {
       if (r < AT_TIDE) put(pick(TIDE, roll(1)), 2, 0.25);
     } else if (r < ON_SHORE) put(pick(SHORE, roll(1)), 2);
-    return out;
+    // the sand of a beach is narrow: one with its foot in the water moves up from it, or is not there
+    const dryAt = (px: number, py: number) =>
+      [-FOOTING, 0, FOOTING].every((a) =>
+        [-FOOTING, 0, FOOTING].every((b) => !wetAt(map, px + a, py + b, ctx)),
+      );
+    return out.flatMap((p) => {
+      let up = 0,
+        side = 0;
+      for (const [dx, dy] of N4)
+        if (inside(x + dx, y + dy) && map.terrain[(y + dy) * w + x + dx] === Terrain.Water) {
+          side -= dx;
+          up -= dy;
+        }
+      for (const k of [0, 0.12, 0.24])
+        if (dryAt(p.x + side * k, p.y + up * k))
+          return [{ ...p, x: p.x + side * k, y: p.y + up * k }];
+      return [];
+    });
   }
   if (dry) {
     const patch = surfaceNoise(wx / 7 + 11.3, wy / 7 + 5.9, map.seed + 2269);

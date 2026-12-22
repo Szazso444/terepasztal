@@ -1,0 +1,134 @@
+#!/usr/bin/env node
+/**
+ * Packs the boats that sail into the atlas group `boats` (`public/assets/boats.{png,json}`), which
+ * src/render/riverBankView.ts draws on the courses of src/render/sailing.ts.
+ *
+ *   node tools/boat-sprites.mjs            # writes the boats atlas
+ *   node tools/boat-sprites.mjs --check    # builds in memory, exits 1 if the shipped atlas differs
+ *
+ * The pictures are drawn by tools/asset-pipeline/boats/render.py from models made in code: a sheet
+ * of HEADINGS frames to a boat, heading 0 along the map's +x, going on toward +y. A frame is
+ * `boats/<boat>_<heading>`, with the light ring on the water as `boats/<boat>_<heading>_foam`;
+ * `boats/wake` is one short stroke of the wake.
+ *
+ * pngjs only.
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PNG } from 'pngjs';
+import { capPng } from './atlas-cap.mjs';
+import { foamOf } from './bank-sprites.mjs';
+import { packFrames } from './illustrated-sprites.mjs';
+import { isMain } from './is-main.mjs';
+
+export const SOURCE_DIR = 'assets/source/boats-2026-12-22';
+const ATLAS = 'public/assets/boats';
+/** Texels to a world pixel. */
+export const RESOLUTION = 4;
+/** Headings a boat is drawn at, and frames in a row of its sheet. */
+export const HEADINGS = 24;
+const COLUMNS = 6;
+/** Clear texels kept round a frame. */
+const PAD = 2;
+
+const blank = (width, height) => {
+  const png = new PNG({ width, height });
+  png.data.fill(0);
+  return png;
+};
+
+/** Frame `i` of a sheet of `w` x `h` frames. */
+function frameOf(sheet, w, h, i) {
+  const out = blank(w, h);
+  PNG.bitblt(sheet, out, (i % COLUMNS) * w, Math.floor(i / COLUMNS) * h, w, h, 0, 0);
+  return out;
+}
+
+/** The picture without its clear margin, and how much came off at the left and the top. */
+export function trim(png) {
+  let x0 = png.width,
+    y0 = png.height,
+    x1 = -1,
+    y1 = -1;
+  for (let y = 0; y < png.height; y++)
+    for (let x = 0; x < png.width; x++)
+      if (png.data[(y * png.width + x) * 4 + 3]) {
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+      }
+  if (x1 < 0) throw new Error('An empty frame');
+  x0 = Math.max(0, x0 - PAD);
+  y0 = Math.max(0, y0 - PAD);
+  const w = Math.min(png.width, x1 + PAD + 1) - x0,
+    h = Math.min(png.height, y1 + PAD + 1) - y0,
+    out = blank(w, h);
+  PNG.bitblt(png, out, x0, y0, w, h, 0, 0);
+  return { png: out, x: x0, y: y0 };
+}
+
+/** One stroke of the wake: a short bright line with a faint tail. */
+export function wake() {
+  const out = blank(30, 9);
+  for (let y = 0; y < 9; y++)
+    for (let x = 0; x < 30; x++) {
+      const t = x / 29,
+        d = Math.abs(y - 4) / (0.8 + 2.6 * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.1)));
+      if (d < 1) out.data.set([206, 229, 230, d < 0.55 ? 205 : 110], (y * 30 + x) * 4);
+    }
+  return out;
+}
+
+/** Every frame of the atlas, { key, png, ax, ay }. */
+export function boatFrames(source = SOURCE_DIR) {
+  const boats = JSON.parse(readFileSync(join(source, 'boats.json'), 'utf8'));
+  const stroke = wake();
+  const items = [{ key: 'boats/wake', png: stroke, ax: stroke.width / 2, ay: stroke.height / 2 }];
+  for (const [id, { w, h, ax, ay }] of Object.entries(boats)) {
+    const sheet = PNG.sync.read(readFileSync(join(source, `${id}.png`)));
+    for (let k = 0; k < HEADINGS; k++) {
+      const whole = capPng(frameOf(sheet, w, h, k)).png;
+      for (const [suffix, picture] of [
+        ['', whole],
+        ['_foam', capPng(foamOf(whole)).png],
+      ]) {
+        const cut = trim(picture);
+        items.push({
+          key: `boats/${id}_${k}${suffix}`,
+          png: cut.png,
+          ax: ax - cut.x,
+          ay: ay - cut.y,
+        });
+      }
+    }
+  }
+  return items;
+}
+
+/** Builds the atlas; writes it unless `check` is set. */
+export function run({ source = SOURCE_DIR, atlas = ATLAS, check = false } = {}) {
+  const { sheet, frames } = packFrames(boatFrames(source), 2048);
+  const text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n';
+  if (check) {
+    const shipped = PNG.sync.read(readFileSync(`${atlas}.png`));
+    const same =
+      readFileSync(`${atlas}.json`, 'utf8').replaceAll('\r\n', '\n') === text &&
+      shipped.width === sheet.width &&
+      Buffer.compare(shipped.data, sheet.data) === 0;
+    return { same, sheet };
+  }
+  writeFileSync(`${atlas}.png`, PNG.sync.write(sheet));
+  writeFileSync(`${atlas}.json`, text);
+  return { same: false, sheet };
+}
+
+if (isMain(import.meta.url)) {
+  const check = process.argv.includes('--check');
+  const { same, sheet } = run({ check });
+  if (check) {
+    console.log(same ? 'boats is up to date' : 'boats differs from its sheets');
+    process.exit(same ? 0 : 1);
+  }
+  console.log(`boats: ${sheet.width}x${sheet.height}`);
+}

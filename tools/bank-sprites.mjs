@@ -119,8 +119,13 @@ export const WILD_PIECES = [
   ['cairn', 12, 0.24],
 ].map(([id, width, foot]) => ({ id, width, foot, stone: false, grounded: true }));
 
-/** What floats or stands in still water; the foam ring is where the hull or the foot meets it. */
+/**
+ * What floats or stands in still water; the foam ring is where the hull or the foot meets it. The
+ * sheet's five boats show one side only: those in the game sail and turn, from models of their own
+ * (tools/boat-sprites.mjs), so their cells are left out.
+ */
 export const WATERLIFE = '../waterlife-2026-12-22/waterlife-a1.png';
+const BOATS = ['fishing_brown', 'fishing_blue', 'tug', 'dinghy', 'barge'];
 export const WATER_PIECES = [
   ['fishing_brown', 27, 0.2],
   ['fishing_blue', 27, 0.2],
@@ -138,7 +143,14 @@ export const WATER_PIECES = [
   ['lilies_yellow', 29, 0.26],
   ['fish_weir', 26, 0.26],
   ['lighthouse', 24, 0.24],
-].map(([id, width, foot]) => ({ id, width, foot, stone: false, afloat: !/lilies/.test(id) }));
+].map(([id, width, foot]) => ({
+  id,
+  width,
+  foot,
+  stone: false,
+  afloat: !/lilies/.test(id),
+  out: BOATS.includes(id),
+}));
 
 export const PLANTS = 'plants-a1.png';
 /** The plants sheet: 4 cells by 2. */
@@ -332,6 +344,7 @@ function toned(png) {
 /** The finished frames of a sheet of `pieces`, { key, png, ax, ay }. */
 export function finishSheet(sheet, pieces = PIECES) {
   return pieces.flatMap((piece, i) => {
+    if (piece.out) return [];
     const png = finish(cutCell(cell(sheet, COLUMNS, ROWS, i)), piece);
     const ax = png.width / 2;
     const ay = png.height - PAD - Math.round(piece.foot * piece.width * RESOLUTION);

@@ -1,16 +1,18 @@
 /**
  * The sprites of the river banks (riverBank.ts): stones and plants among the things that stand on
- * the map, sorted by depth with them; their foam and shadow lie on the ground under them.
+ * the map, sorted by depth with them; their foam and shadow lie on the ground under them. What goes
+ * about on the water, and the lighthouse, is drawn by boatView.ts.
  */
 import { Sprite, type Container } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
+import { Floaters, floats } from './boatView';
 import { seaCovers } from './edgeCoast';
 import { meadowFor, WILD_PLANTS } from './meadow';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import { AFLOAT, waterLifeFor } from './waterLife';
-import type { GameMap } from '../world/tiles';
+import { Terrain, type GameMap } from '../world/tiles';
 
 export interface BankHost {
   atlas: AtlasRegistry;
@@ -19,7 +21,11 @@ export interface BankHost {
   objects: Container;
   /** the ground layer the foam and the shadows lie on */
   ground: Container;
+  /** the additive layer the boats' lanterns shine into */
+  lights: Container;
   context: BankContext;
+  /** the tile is in sight */
+  revealed(x: number, y: number): boolean;
   surface(x: number, y: number): { x: number; y: number };
   tint(): number;
   /** rails run just in front of the point, on the camera's side */
@@ -45,7 +51,27 @@ export class RiverBanks {
   private shown = true;
   private since = 0;
 
-  constructor(private readonly host: BankHost) {}
+  /** what goes about on the water */
+  readonly floaters: Floaters;
+
+  constructor(private readonly host: BankHost) {
+    const { context } = host;
+    this.floaters = new Floaters({
+      atlas: host.atlas,
+      map: host.map,
+      objects: host.objects,
+      ground: host.ground,
+      lights: host.lights,
+      surface: host.surface,
+      tint: host.tint,
+      clear: (x, y) =>
+        host.revealed(x, y) &&
+        !context.occupied(x, y) &&
+        !context.deck(x, y) &&
+        !host.hidden(x, y) &&
+        !seaCovers(x, y, host.map.w, host.map.h),
+    });
+  }
 
   /** Whether the pictures are there; without them the shore keeps its tufts (scatter.ts). */
   get ready() {
@@ -54,7 +80,7 @@ export class RiverBanks {
 
   /** How many sprites are on the map, for the frame budget. */
   get count() {
-    let n = 0;
+    let n = this.floaters.count;
     for (const list of this.tiles.values())
       for (const p of list) n += 1 + (p.shade ? 1 : 0) + (p.foam ? 1 : 0);
     return n;
@@ -64,6 +90,7 @@ export class RiverBanks {
     for (const p of this.tiles.get(i) ?? [])
       for (const s of [p.body, p.shade, p.foam]) s?.destroy();
     this.tiles.delete(i);
+    this.floaters.drop(i);
   }
 
   build(x: number, y: number) {
@@ -72,6 +99,7 @@ export class RiverBanks {
     const i = y * map.w + x;
     this.drop(i);
     if (!this.ready) return;
+    if (map.terrain[i] === Terrain.Water) this.floaters.invalidate();
     const placed: Placed[] = [];
     const { context } = this.host;
     for (const piece of [
@@ -80,7 +108,8 @@ export class RiverBanks {
       ...waterLifeFor(map, x, y, context),
     ]) {
       if (this.host.hidden(piece.x, piece.y) || seaCovers(piece.x, piece.y, map.w, map.h)) continue;
-      placed.push(this.place(piece));
+      if (floats(piece.id)) this.floaters.add(i, piece);
+      else placed.push(this.place(piece));
     }
     if (placed.length) this.tiles.set(i, placed);
   }
@@ -122,6 +151,7 @@ export class RiverBanks {
 
   setTint(tint: number) {
     for (const list of this.tiles.values()) for (const p of list) p.body.tint = tint;
+    this.floaters.setTint(tint);
   }
 
   /**

@@ -1012,10 +1012,18 @@ function forecourt(c: Ctx) {
       if (!t || used.has(`${t.x},${t.y}`) || !open(t)) return;
       used.add(`${t.x},${t.y}`);
       put(c, name, t, 'civic', from, { f });
+    },
+    /** a lamp that has a second lantern once the town is grown */
+    lamp = (k: number) => {
+      const t = near[k];
+      if (!t || used.has(`${t.x},${t.y}`) || !open(t)) return;
+      used.add(`${t.x},${t.y}`);
+      put(c, 'lamp_post', t, 'civic', 1, { to: 2 });
+      put(c, 'lamp_double', t, 'civic', 3);
     };
   const last = near.length - 1;
-  place(near, 0, 'lamp_post', 1);
-  place(near, last, 'lamp_post', 1);
+  lamp(0);
+  lamp(last);
   place(near, 1, alongAxis('bench', across), 2);
   place(near, last - 1, alongAxis('planter', across), 2);
   if (s.kind === 'town') place(far, Math.floor(far.length / 2) + 1, 'fountain', 3, 0.1);
@@ -1026,7 +1034,7 @@ function forecourt(c: Ctx) {
   for (const [n, d] of flanks.entries()) {
     const strip = sideStrip(s, d);
     place(strip, 1, 'topiary', 2);
-    place(strip, strip.length - 2, n ? c.pick(STREET_TREES, 33) : 'lamp_double', 3);
+    place(strip, strip.length - 2, c.pick(STREET_TREES, 33 + n), 3);
     place(strip, 2, alongAxis('planter', d === Dir.N || d === Dir.S ? 'x' : 'y'), 4);
   }
   if (s.kind === 'town') {

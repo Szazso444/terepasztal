@@ -523,6 +523,8 @@ export class WorldRenderer {
   private rippleRefresh = 0;
   /** Whether all water moves (the setting); off, the still water of before #365. */
   movingWater = true;
+  /** The game is paused: the boats and the swans stay where they are. */
+  paused = false;
   /**
    * How much of the water's small life shows, 0 to 1: the far view fades it out, where a ripple is
    * thinner than a pixel and the whole land's would be drawn at once.
@@ -730,6 +732,8 @@ export class WorldRenderer {
       map,
       objects: this.objects,
       ground: this.contactGround,
+      lights: this.lights,
+      revealed: (x, y) => this.isBuilt(x, y),
       context: {
         occupied: (x, y) => this.tileTaken(x, y),
         paved: (x, y) => this.city.has(idx(map, x, y)),
@@ -1625,6 +1629,14 @@ export class WorldRenderer {
     this.strip.update(dt);
     this.dressing.update(this.view);
     this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater);
+    this.banks.floaters.update(
+      this.paused ? 0 : dt,
+      dt,
+      this.waterClock,
+      this.waterLife > 0,
+      this.movingWater,
+      this.view,
+    );
     this.followDug();
     this.followLines();
     this.glass?.update(this.view);
@@ -3526,6 +3538,7 @@ export class WorldRenderer {
   }
   setWindowNight(night: number) {
     this.dressing.setNight?.(night);
+    this.banks.floaters.setNight(night);
     for (const [id, pool] of this.lightPools) {
       const owner = this.structures.get(id);
       pool.alpha = night * 0.34;

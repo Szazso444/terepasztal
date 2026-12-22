@@ -219,7 +219,11 @@ export const LAMP_HEIGHT: Readonly<Record<string, number>> = {
   lamp_post: 28,
   gate_lamp: 22,
   post_clock: 24,
-  lamp_double: 24,
+  lamp_double: 21.5,
+};
+/** Where the lanterns of a piece with several hang, world px to the side of its foot. */
+export const LANTERNS_AT: Readonly<Record<string, readonly number[]>> = {
+  lamp_double: [-3.6, 3.6],
 };
 
 /** Every picture the placement rules can emit (the test reads the packed atlas against it). */

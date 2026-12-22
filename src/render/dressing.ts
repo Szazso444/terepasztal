@@ -3,7 +3,7 @@ import type { AtlasRegistry } from '../engine/atlas';
 import { tileToWorld, HALF_W, HALF_H } from '../engine/iso';
 import type { GameMap } from '../world/tiles';
 import { setOwnTint } from './atmosphere';
-import { LAMP_HEIGHT, SHADOW_FRAME, dressingKey } from './dressingKit';
+import { LAMP_HEIGHT, LANTERNS_AT, SHADOW_FRAME, dressingKey } from './dressingKit';
 import type { YardStage } from './dressingStage';
 import {
   CHUNK,
@@ -345,15 +345,17 @@ export class Dressing {
   }
 
   /**
-   * A lamp's lights: the pool in the additive layer on the ground, and the glow round its lantern,
-   * which stands with the lamp and is not darkened by the night (`emissive`, atmosphere.ts).
+   * A lamp's lights: the pool in the additive layer on the ground, and the glow round each of its
+   * lanterns, which stands with the lamp and is not darkened by the night (`emissive`,
+   * atmosphere.ts).
    */
   private lampLights(p: Piece, x: number, y: number): Sprite[] {
     const { atlas, lights, objects } = this.host,
-      height = LAMP_HEIGHT[p.frame.slice(p.frame.indexOf('/') + 1)];
+      name = p.frame.slice(p.frame.indexOf('/') + 1),
+      height = LAMP_HEIGHT[name];
     if (!height || !lights || !atlas.has('fx/glow')) return [];
     const f = atlas.get('fx/glow'),
-      make = (k: typeof POOL, py: number, into: Container) => {
+      make = (k: typeof POOL, px: number, py: number, into: Container) => {
         const s = new Sprite(f.texture);
         s.anchor.set(f.anchorX, f.anchorY);
         s.blendMode = 'add';
@@ -361,7 +363,7 @@ export class Dressing {
         s.eventMode = 'none';
         s.cullable = true;
         s.scale.set(k.scale);
-        s.position.set(x, py);
+        s.position.set(px, py);
         this.light(s, k);
         this.lamps.set(s, k);
         if (into === objects) {
@@ -371,7 +373,10 @@ export class Dressing {
         into.addChild(s);
         return s;
       };
-    return [make(POOL, y, lights), make(LANTERN, y - height, objects)];
+    return [
+      make(POOL, x, y, lights),
+      ...(LANTERNS_AT[name] ?? [0]).map((dx) => make(LANTERN, x + dx, y - height, objects)),
+    ];
   }
 
   /** Something near (x, y) was built, cleared or changed: the pieces there are looked at again. */
