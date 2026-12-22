@@ -178,7 +178,14 @@ describe('going out to the overview and back', () => {
     },
     build: { setTool() {} },
     overview: {},
-    camera: { x: 640, y: 320, zoomIndex: 3, flyOut: vi.fn(), flyTo: vi.fn() },
+    camera: {
+      x: 640,
+      y: 320,
+      zoomIndex: 3,
+      destination: { x: 640, y: 320, step: 3 },
+      flyOut: vi.fn(),
+      flyTo: vi.fn(),
+    },
     setHoverTrain() {},
     updateOverviewBanner() {},
   });
