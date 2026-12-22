@@ -326,6 +326,18 @@ function multiplyColour(a: number, b: number): number {
 const STANDING_TRACK = /_maglev(_|$)/;
 /** Where each prop and scatter picture stands, in tiles. */
 const PROP_BASE = new WeakMap<Sprite, { x: number; y: number }>();
+/** The props no taller than a wagon's wheels, and their sprites. */
+const LOW_PROPS: ReadonlySet<PropKind> = new Set([
+  'flowers',
+  'bush',
+  'stump',
+  'log',
+  'fern',
+  'mushrooms',
+  'heather',
+  'dryshrub',
+]);
+const LOW = new WeakSet<Sprite>();
 /** Tree sprites whose base lies on painted water or bare rock (treeGround.ts): never drawn. */
 const OFF_GROUND = new WeakSet<Sprite>();
 
@@ -1369,7 +1381,8 @@ export class WorldRenderer {
     if (isTree(p.kind) && !treeStands(this.map, x + p.ox, y + p.oy)) OFF_GROUND.add(s);
     s.cullable = true;
     s.tint = this.propTint;
-    this.objects.addChild(s);
+    if (LOW_PROPS.has(p.kind)) LOW.add(s);
+    this.lay(s, x, y);
     this.treeSway.add(s, p.kind, (level) => this.surfaces.faded(key, f, level));
     return s;
   }
@@ -1407,11 +1420,18 @@ export class WorldRenderer {
         !this.beamOver(x + p.ox, y + p.oy) &&
         !seaCovers(x + p.ox, y + p.oy, this.map.w, this.map.h) &&
         !OFF_GROUND.has(s);
-      // as the wild plants (riverBankView.ts): under a train that passes in front of them
-      if (p.kind === 'flowers' && this.behindRails(x, y)) this.contactGround.addChild(s);
       sprites.push({ s, ox: p.ox, oy: p.oy });
     }
     if (sprites.length) this.scatterSprites.set(i, sprites);
+  }
+  /**
+   * Puts a prop on the map: among the standing things, or on the ground if it is low and rails run
+   * just in front of it. A long wagon is sorted by its middle, so a bush beside its front half would
+   * be drawn over its deck.
+   */
+  private lay(s: Sprite, x: number, y: number) {
+    const layer = LOW.has(s) && this.behindRails(x, y) ? this.contactGround : this.objects;
+    if (s.parent !== layer) layer.addChild(s);
   }
   /** Do rails run on a tile just in front of (x, y), the camera's side? */
   private behindRails(x: number, y: number) {
@@ -1445,7 +1465,10 @@ export class WorldRenderer {
           yy = y + dy;
         if (xx >= 0 && yy >= 0 && xx < this.map.w && yy < this.map.h)
           if (!this.map.props.has(idx(this.map, xx, yy))) this.buildScatterAt(xx, yy);
-          else this.banks.build(xx, yy);
+          else {
+            this.banks.build(xx, yy);
+            for (const s of this.propSprites.get(idx(this.map, xx, yy)) ?? []) this.lay(s, xx, yy);
+          }
       }
   }
 
