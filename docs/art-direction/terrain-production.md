@@ -239,7 +239,7 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
 - The water's drawing goes on seven tiles past the map's outline (`edge.ts`) and thins out over the
   edge strip, and the coast along the outline is part of its field: a shore with shallows and a
   bottom like any other. `paintCoast` is drawn only where the shader is not. Even where `coastShore`
-  lies on the outline the water stands up to `COAST_SHALLOWS` = 0.8 tile in, seen through: such a
+  lies on the outline the water stands 0.36 to 0.8 tile in (`coastShallows`), seen through: such a
   tile is still land and may be built on.
 - The map's corners are round (2026-12-21): `coastShore` is the arc of a circle of `CORNER_RADIUS`
   = 4 tiles at each corner, the bays are broader (1.3 tiles) and the inlets deeper (1.3) than they

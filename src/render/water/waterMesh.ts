@@ -300,9 +300,10 @@ export class WaterMesh {
         }
         const z = elevation(x, y),
           near = this.beside(x, y, REACH);
-        if (near && (terrain[y * w + x] === Terrain.Water || this.beach(x, y, z)))
-          main.add(x, y, () => z);
-        else if (this.coast(x, y)) main.add(x, y, shoreLift);
+        const water = terrain[y * w + x] === Terrain.Water;
+        // the coast first: a beach on the outline has to meet the sea past it corner for corner
+        if (!water && this.coast(x, y)) main.add(x, y, shoreLift);
+        else if (near && (water || this.beach(x, y, z))) main.add(x, y, () => z);
       }
     const old = this.geometry;
     this.geometry = main.geometry();

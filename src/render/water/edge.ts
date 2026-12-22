@@ -1,7 +1,6 @@
 import { Biome, Terrain } from '../../world/tiles';
-import { COAST_SHALLOWS, COAST_WOBBLE, coastShore } from '../edgeCoast';
+import { COAST_WOBBLE, coastShallows, coastShore } from '../edgeCoast';
 import type { LandscapeMap } from '../landscapeModel';
-import { surfaceNoise } from '../terrainMaterials';
 import { FIELD_RES, WAY_RES, type WaterField } from './field';
 
 /**
@@ -13,14 +12,6 @@ import { FIELD_RES, WAY_RES, type WaterField } from './field';
 export const EDGE_SEA = 7;
 /** Tiles past the outline from which the drawing thins out. */
 export const EDGE_THINS = 1.5;
-/**
- * The least the coast lies in from the outline, in tiles, and what it wanders on top of that: past
- * the outline there is no painted ground for a clear edge to show, so the water has to be its own
- * by there. Under a tile, so the last row of tiles still reads as land.
- */
-const COAST_LEAST = 0.36,
-  COAST_WANDER = COAST_SHALLOWS - COAST_LEAST;
-
 /** `map` with `rim` tiles of sea round it. */
 export function rimmed(map: LandscapeMap, rim = EDGE_SEA): LandscapeMap {
   const { w, h } = map,
@@ -55,9 +46,7 @@ export function coastSide(x: number, y: number, w: number, h: number): number {
     // no coast reaches this far in
     if (inward > COAST_WOBBLE + 1) return;
     const t = Math.max(0, Math.min(length, along));
-    const n = (surfaceNoise(t * 0.5, edge * 9.7, 991) - 0.3) / 0.4,
-      least = COAST_LEAST + COAST_WANDER * Math.max(0, Math.min(1, n));
-    most = Math.max(most, Math.max(least, coastShore(t, length, edge)) - inward);
+    most = Math.max(most, Math.max(coastShallows(t, edge), coastShore(t, length, edge)) - inward);
   };
   look(x + 0.5, y + 0.5, w, 0);
   look(x + 0.5, h - 0.5 - y, w, 1);
