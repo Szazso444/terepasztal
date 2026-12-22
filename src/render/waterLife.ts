@@ -72,9 +72,10 @@ export function waterLifeFor(map: GameMap, x: number, y: number, ctx: BankContex
   if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) return [];
   if (terrain[i] !== Terrain.Water || isRiver(map, i)) return [];
   if (ctx.occupied(x, y) || ctx.deck(x, y)) return [];
-  // a bay the generator did not make ocean is the sea's all the same: no pads in the surf
-  const sea = map.biome[i] === Biome.Ocean || shoreOf(map).body[i] === 2,
+  const sea = map.biome[i] === Biome.Ocean,
     level = levelAt(map, x, y);
+  // a bay of the sea that is no ocean to the generator is too rough for pads and too tight for boats
+  if (!sea && shoreOf(map).body[i] === 2) return [];
   let land = 0;
   for (let dy = -1; dy <= 1; dy++)
     for (let dx = -1; dx <= 1; dx++) {
