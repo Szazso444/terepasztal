@@ -1930,12 +1930,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.589521,
+        "cycle": 0.50336,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.589521,
+        "cycle": 0.50336,
         "integrated": true
       }
     },
