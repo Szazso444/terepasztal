@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { Container, Graphics, Sprite, Texture, type Matrix } from 'pixi.js';
-import { TrainRenderer } from './trainRenderer';
+import { NIGHT_SHARE, TrainRenderer } from './trainRenderer';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { SwingSprite } from './swingSprite';
 import { spriteFacing } from './spriteFacing';
 import { facingOf, residualRotation } from '../sim/body';
-import { AtmosphereTint, multiplyTint } from './atmosphere';
-import { pitchTilt, type Ground } from './slope';
+import { AtmosphereTint, shareOf } from './atmosphere';
+import type { Ground } from './slope';
 import { tileToWorld } from '../engine/iso';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
 import type { LocoDef, WagonDef } from '../data/content';
@@ -264,20 +264,24 @@ describe('TrainRenderer with a rendered model', () => {
     expect(wheels.visible).toBe(false);
   });
 
-  it('tilts as a whole on a grade', () => {
+  it('pitches as a solid body on a grade: its picture bends, and it stays on the rail', () => {
     const train = trainOf([DIESEL], 1, 0),
-      ground = (x: number): Ground => ({ dz: -8 * x, sgx: -8, sgy: 0 }),
       { atlas } = modelAtlas(),
-      layer = new Container();
-    new TrainRenderer(atlas, layer, ground).update([train], 1);
-    const body = layer.children[0];
-    body.updateLocalTransform();
-    const m: Matrix = body.localTransform,
-      want = pitchTilt(-8, 1, 0);
-    expect(m.a).toBeCloseTo(want.a, 6);
-    expect(m.b).toBeCloseTo(want.b, 6);
-    expect(m.c).toBeCloseTo(want.c, 6);
-    expect(m.d).toBeCloseTo(want.d, 6);
+      shown = (ground?: (x: number) => Ground) => {
+        const layer = new Container();
+        new TrainRenderer(atlas, layer, ground).update([train], 1);
+        return layer.children[0] as SwingSprite;
+      };
+    const level = shown(),
+      climbing = shown((x) => ({ dz: -8 * x, sgx: -8, sgy: 0 }));
+    // the picture is not sheared or squashed as a whole
+    climbing.updateLocalTransform();
+    const m: Matrix = climbing.localTransform;
+    expect([m.a, m.b, m.c, m.d]).toEqual([1, 0, 0, 1]);
+    // level it is the picture as it is; climbing, points of it move by where they are on the body
+    expect(level.geometry.positions.length).toBe(8);
+    expect(climbing.geometry.positions.length).toBeGreaterThan(8);
+    expect(climbing.y - level.y).toBeCloseTo(-8 * train.vehiclePoses[0]!.x, 0);
   });
 
   it('is drawn once its pages are in, and only its pages are asked for', () => {
@@ -387,7 +391,8 @@ describe('TrainRenderer with a rendered model', () => {
       lights = sprites.filter((c) => c.label === 'emissive'),
       solid = sprites.filter((c) => c.label !== 'emissive');
     expect(solid.length).toBeGreaterThanOrEqual(3);
-    for (const s of solid) expect(s.tint).toBe(multiplyTint(0xffffff, night));
+    // a train takes only its share of the night, all of it alike
+    for (const s of solid) expect(s.tint).toBe(shareOf(night, NIGHT_SHARE));
     expect(lights).toHaveLength(2);
     for (const l of lights) {
       expect(lit.keyOf(l)).toContain('_lit_f');

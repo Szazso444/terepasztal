@@ -1,3 +1,4 @@
+import { TextureSource } from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { AtlasRegistry, type AtlasImage } from './atlas';
 import { AtlasCache, type AtlasCodec, type AtlasStore, type CachedAtlas } from './atlasCache';
@@ -183,6 +184,24 @@ describe('AtlasRegistry', () => {
       'Atlas: props falls back to procedural art: /assets/props.json has no frames object',
       'Atlas: track falls back to procedural art: /assets/track.json answered 404',
     ]);
+  });
+
+  it('hands each file it takes to the tone, by name, and draws from what that returns', async () => {
+    served.set('terrain', 'ok');
+    const atlas = new AtlasRegistry(new Set());
+    const asked: string[] = [];
+    const toned = new TextureSource({ width: 2, height: 2 });
+    atlas.tone = (page) => {
+      asked.push(page);
+      return toned;
+    };
+    await atlas.load(['terrain', 'icons'].map((n) => ({ name: n, generate: generator(n) })));
+    // the generated group is not a file: it has the tone it was drawn with
+    expect(asked).toEqual(['terrain']);
+    const fromFile = atlas.keys('terrain/').filter((k) => atlas.painted(k));
+    expect(fromFile.length).toBeGreaterThan(0);
+    for (const key of fromFile) expect(atlas.get(key).texture.source).toBe(toned);
+    expect(atlas.get('icons/a').texture.source).not.toBe(toned);
   });
 
   it('fetches the files under the base path the build is served from', async () => {

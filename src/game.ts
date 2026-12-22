@@ -102,6 +102,7 @@ import { buildIconSvg } from './ui/buildIcons';
 import { Toasts } from './ui/toast';
 import { Inventory } from './gacha/inventory';
 import { Fleet } from './sim/fleet';
+import { IronTone } from './render/ironTone';
 import { TrainRenderer } from './render/trainRenderer';
 import { FollowCamera } from './ui/followCamera';
 import { frameShift } from './ui/dockFraming';
@@ -1375,6 +1376,8 @@ export class Game implements UiHost {
       void import('@pixi/devtools').then((d) => d.initDevtools({ app: this.app }));
     canvas.tabIndex = 0;
     this.input = new Input(canvas);
+    const iron = new IronTone(this.app.renderer);
+    this.atlas.tone = (page, source) => iron.tone(page, source);
     await this.atlas.load(
       ATLAS_GROUPS,
       (settled, total) => void onProgress?.('pictures', settled / total),

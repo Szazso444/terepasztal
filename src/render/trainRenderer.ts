@@ -17,7 +17,8 @@ import {
   bogieStyleOf,
 } from '../art/frames';
 import { FrameKeys, type KeysByFacing } from './frameKeys';
-import { pitchOnRail, tiltOnRail, LEVEL_GROUND, type Ground } from './slope';
+import { LEVEL_GRADE, heightOf, type Bend } from './bodyPitch';
+import { pitchOnRail, LEVEL_GROUND, type Ground } from './slope';
 import { PhaseCounter, WheelRolls, phaseIndex, phaseKey } from './runningGear';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { advanceSpin, DistanceGlide, spinPhase } from './wheelSpin';
@@ -294,6 +295,24 @@ export class TrainRenderer {
     return key;
   }
 
+  /** The pitch `poseModel` last placed a sprite with. */
+  private bend: Bend = { length: 1, width: 1, height: 1, cos: 1, sin: 0, grade: 0, turn: 0 };
+  /** The box of each rendered body part, by its part's name. */
+  private boxes = new Map<string, Box>();
+
+  /** The box of `body`, its height read off the first picture of it that is shown, `frame`. */
+  private boxOf(body: Body, frame: FrameInfo, cos: number, sin: number): Box {
+    let box = this.boxes.get(body.stem);
+    if (!box) {
+      const { length } = body,
+        width = body.narrow ? NARROW_WIDTH : BODY_WIDTH,
+        height = heightOf(frame.anchorY * frame.h, length, width, cos, sin);
+      box = { length, width, height };
+      this.boxes.set(body.stem, box);
+    }
+    return box;
+  }
+
   /**
    * Place a rendered model's sprite at the nearest rendered heading. Prefer a real rear/other-side
    * frame; a set with 48 headings uses a mirrored twin when that heading is absent. It is placed in
@@ -311,15 +330,15 @@ export class TrainRenderer {
     facings = 48,
     half = 0,
     exact = false,
+    body?: Body,
   ): Placed {
     const f = spriteFacing(angle, facings);
     const drawn = (facings === 48 && DRAWN_FACINGS.has(f)) || this.atlas.has(frameFor(f));
     const twin = (((facings / 4 - f) % facings) + facings) % facings;
     const key = frameFor(drawn ? f : twin);
     const fr = this.atlas.get(key);
-    s.show(fr, !drawn);
     const wp = tileToWorld(x, y);
-    // Each body part and truck stands on the rail under it, tilted along its own heading only (the
+    // Each body part and truck stands on the rail under it, pitched along its own heading only (the
     // rail is level across the track).
     const g = ground,
       cos = Math.cos(angle),
@@ -328,7 +347,20 @@ export class TrainRenderer {
     // a picture drawn at 48 headings beside a body at 192 (a cargo overlay) is turned the rest of
     // the way, as the generated vehicles are, instead of stepping 7.5° at a time against the body
     const turn = exact && facings === 48 ? residualRotation(angle, f) : 0;
-    tiltOnRail(s, snapTrainPixel(wp.x), snapTrainPixel(wp.y), g.dz, along, cos, sin, turn);
+    const bend = this.bend,
+      box = body ? this.boxOf(body, fr, cos, sin) : TRUCK_BOX;
+    bend.length = box.length;
+    bend.width = box.width;
+    bend.height = box.height;
+    bend.cos = cos;
+    bend.sin = sin;
+    bend.grade = -along / UP_TILE_PX;
+    // on level rail the picture is turned as it is; on a grade it is turned before it is pitched
+    const level = Math.abs(bend.grade) <= LEVEL_GRADE;
+    bend.turn = level ? 0 : turn;
+    s.rotation = level ? turn : 0;
+    s.show(fr, !drawn, bend);
+    s.position.set(snapTrainPixel(wp.x), snapTrainPixel(wp.y) + g.dz);
     s.zIndex = depthKey(x, y, layer);
     s.visible =
       !this.offTrack && !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
@@ -379,7 +411,7 @@ export class TrainRenderer {
       return ws;
     }
     place(ws, (f) => `${stem}_w${phase}_f${f}`);
-    setOwnTint(ws, tint);
+    setOwnTint(ws, tint, NIGHT_SHARE);
     ws.visible = owner.visible;
     return ws;
   }
@@ -538,7 +570,7 @@ export class TrainRenderer {
         if (light) light.visible = false;
       }
       // under the night's colour where the layer has one (atmosphere.ts)
-      setOwnTint(s, tint);
+      setOwnTint(s, tint, NIGHT_SHARE);
       under = Math.min(under, s.zIndex - 1);
       if (c.spec.drawBogies)
         for (let k = 0; k < seg.bogies.length; k++) {
@@ -590,12 +622,13 @@ export class TrainRenderer {
             seg.L / 2,
           );
           const col = (PAL as unknown as Record<string, RGB>)[cargoDef(w.cargo).color] ?? PAL.white;
-          setOwnTint(c.load, hex(col));
+          setOwnTint(c.load, hex(col), NIGHT_SHARE);
         } else c.load.visible = false;
         for (const m of c.loadMore) m.visible = false;
       }
     }
     c.undercarriage.zIndex = under;
+    setOwnTint(c.undercarriage, 0xffffff, NIGHT_SHARE);
   }
 
   /**
@@ -650,7 +683,21 @@ export class TrainRenderer {
         frameFor = (f: number) => `${stem}_${seg.part}_w${phase}_f${f}`;
       }
       const ground = this.bodyGround(seg, ps, alpha, x, y);
-      const placed = this.poseModel(s, frameFor, x, y, shown, 15, ground, facings, seg.L / 2);
+      const body = { stem: `${stem}_${seg.part}`, length: seg.L, narrow };
+      const half = seg.L / 2;
+      const placed = this.poseModel(
+        s,
+        frameFor,
+        x,
+        y,
+        shown,
+        15,
+        ground,
+        facings,
+        half,
+        false,
+        body,
+      );
       const key = placed.key;
       const fr = placed.frame;
       // A rendered model brings its window panes as a frame of its own (`…_lit_f<n>`). Procedural
@@ -668,7 +715,11 @@ export class TrainRenderer {
           this.modelLights.set(s, light);
         }
         // the panes' picture uses exactly the body's anchor and facing
-        light.show(lit ?? { ...fr, texture: this.surfaces.window(key, fr, true) }, placed.flip);
+        light.show(
+          lit ?? { ...fr, texture: this.surfaces.window(key, fr, true) },
+          placed.flip,
+          this.bend,
+        );
         light.alpha = this.night * 0.9;
         light.position.copyFrom(s.position);
         light.scale.copyFrom(s.scale);
@@ -682,7 +733,7 @@ export class TrainRenderer {
         if (light) light.visible = false;
       }
       // under the night's colour where the layer has one (atmosphere.ts)
-      setOwnTint(s, tint);
+      setOwnTint(s, tint, NIGHT_SHARE);
       ends.push({ x, y, angle, L: seg.L, z: s.zIndex, visible: s.visible });
       // wheels fixed in this part's frame (coupled wheels and their rods, a rigid tender's, a
       // two-axle wagon's): a layer of their own drawn right over the body, posed as it is
@@ -696,7 +747,7 @@ export class TrainRenderer {
         shown,
         facings,
         tint,
-        (w, frame) => this.poseModel(w, frame, x, y, shown, 15, ground, facings),
+        (w, frame) => this.poseModel(w, frame, x, y, shown, 15, ground, facings, 0, false, body),
       );
       if (ws) ws.zIndex = s.zIndex + 0.005;
       under = Math.min(under, s.zIndex - 1);
@@ -789,11 +840,12 @@ export class TrainRenderer {
               undefined,
               seg.L / 2,
               true,
+              body,
             );
             // every copy takes the depth of the wagon's middle: placed by its own position the far ones
             // would be drawn under the body they lie on
             sprite.zIndex = depthKey(x, y, 16);
-            setOwnTint(sprite, hex(col));
+            setOwnTint(sprite, hex(col), NIGHT_SHARE);
           });
         } else {
           c.load.visible = false;
@@ -802,6 +854,7 @@ export class TrainRenderer {
       }
     });
     c.undercarriage.zIndex = under;
+    setOwnTint(c.undercarriage, 0xffffff, NIGHT_SHARE);
     return ends;
   }
 
@@ -922,7 +975,7 @@ export class TrainRenderer {
         }
       }
       // under the night's colour where the layer has one (atmosphere.ts)
-      setOwnTint(g, tint);
+      setOwnTint(g, tint, NIGHT_SHARE);
       g.visible = true;
       // just over the farther body and under the nearer body and its trucks, else under both: it
       // shows in whatever gap their pictures leave
@@ -933,6 +986,25 @@ export class TrainRenderer {
     });
   }
 }
+
+/**
+ * How much of the night's colour a train takes. Black iron has little light to lose: under the whole
+ * of it an engine is a hole in the picture, where the player most wants to see what runs.
+ */
+export const NIGHT_SHARE = 0.6;
+/** The size of a body as it pitches on a grade, tiles. */
+type Box = Pick<Bend, 'length' | 'width' | 'height'>;
+/** A body part with a rendered model: its name, its length and its gauge, for the box it pitches as. */
+interface Body {
+  stem: string;
+  length: number;
+  narrow: boolean;
+}
+/** A body's width over its sides, tiles (3 m; 2.1 m on the narrow gauge). */
+const BODY_WIDTH = 0.48,
+  NARROW_WIDTH = 0.34;
+/** A truck: its wheels and frames, under the body. */
+const TRUCK_BOX: Box = { length: 0.5, width: 0.36, height: 0.15 };
 
 /** A coupling's height over the rail, tiles of height (about 1.06 m, buffer height). */
 const COUPLER_H = 0.17;
