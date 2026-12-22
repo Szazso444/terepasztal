@@ -314,13 +314,13 @@ self.onmessage = async (event: MessageEvent) => {
             green = 1 - bare * (1 - over),
             sunward = 1 - shore.beach(tx - RIM_STEP, ty) * (1 - shore.green(tx - RIM_STEP, ty));
           // dry grass between the sand and the ground behind it, whatever that is
-          const verge = shore.isle[tileIndex] ? 0 : vergeAt(shore, wx, wy, tx, ty, bare);
+          const verge = shore.isle[tileIndex] || !land ? 0 : vergeAt(shore, wx, wy, tx, ty, bare);
           if (over > 0 || verge > 0.01) {
             surfaceColor(source, Material.Grass, wx, wy, wet);
             if (verge > 0.01) layGreen(color, wet, verge * (1 - waterWeight), 1, wx, wy);
             // straw at the rim of an island's green, fresh inside
             if (over > 0)
-              layGreen(color, wet, over * beach, 0.5 * (1 - shore.green(tx, ty, 0.3)), wx, wy);
+              layGreen(color, wet, over * beach, 0.35 * (1 - shore.green(tx, ty, 0.3)), wx, wy);
             sand *= 1 - over;
             beach *= 1 - over;
           }

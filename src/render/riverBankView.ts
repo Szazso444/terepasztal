@@ -10,7 +10,7 @@ import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
 import { Floaters, floats } from './boatView';
 import { seaCovers } from './edgeCoast';
-import { isleFor, LOW_ISLE, onIsle, type IslePiece } from './isle';
+import { clearOfSpots, FAR_ISLE, isleFor, LOW_ISLE, onIsle, type IslePiece } from './isle';
 import { meadowFor, WILD_PLANTS } from './meadow';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { StandsInWater } from './water/parts';
@@ -56,6 +56,8 @@ interface Placed {
   loose: boolean;
   /** where it rides, if it rides the swell */
   rides: number | null;
+  /** it stays in the far view */
+  far: boolean;
 }
 
 /** Half the footing of a stone at the waterline, in tiles, by picture; the others are small ones. */
@@ -178,7 +180,9 @@ export class RiverBanks {
     // an island's stones are its own (isle.ts), where its pictures are there
     const isle = this.host.atlas.has('isle/hut');
     for (const piece of [
-      ...(isle && onIsle(map, x, y) ? [] : bankFor(map, x, y, context)),
+      ...(isle && onIsle(map, x, y)
+        ? []
+        : bankFor(map, x, y, context).filter((p) => !isle || clearOfSpots(map, p))),
       ...meadowFor(map, x, y, context),
       ...(isle ? isleFor(map, x, y, context) : []),
       ...waterLifeFor(map, x, y, context),
@@ -222,8 +226,12 @@ export class RiverBanks {
       body.zIndex = depthKey(piece.x, piece.y, 10);
       body.tint = host.tint();
       if (piece.flip) body.scale.x = -1;
-      if (key.startsWith('isle/palm')) host.sway?.(body, key);
     }
+    for (const s of [body, shade, foam, under])
+      if (s && piece.size) s.scale.set(s.scale.x * piece.size, piece.size);
+    if (body && key.startsWith('isle/palm')) host.sway?.(body, key);
+    const far = FAR_ISLE.test(key);
+    for (const s of [body, shade, under]) if (s && far) s.visible = true;
     const burns = BURNS[key];
     let light: Sprite | null = null;
     if (burns && (light = this.sprite('fx/glow', { x: at.x, y: at.y - burns.up }, host.lights))) {
@@ -254,6 +262,7 @@ export class RiverBanks {
       phase,
       loose: afloat || piece.id.startsWith('lilies'),
       rides: afloat && body ? body.y : null,
+      far,
     };
   }
 
@@ -272,7 +281,7 @@ export class RiverBanks {
   }
 
   /**
-   * `near` false (the far view) hides everything; with `moving` the foam breathes, else it lies
+   * `near` false (the far view) hides all but an island's palms and stones; with `moving` the foam breathes, else it lies
    * still. What lies loose on the water a harbour's boats sail is not shown.
    */
   update(dt: number, clock: number, near: boolean, moving: boolean) {
@@ -286,7 +295,8 @@ export class RiverBanks {
     for (const [i, list] of this.tiles)
       for (const p of list) {
         if (turned)
-          for (const s of spritesOf(p)) if (s) s.visible = near && !(p.loose && this.lanes.has(i));
+          for (const s of spritesOf(p))
+            if (s) s.visible = (near || (p.far && s !== p.foam)) && !(p.loose && this.lanes.has(i));
         if (p.foam) p.foam.alpha = moving ? 0.8 + 0.2 * Math.sin(clock * 1.1 + p.phase) : 0.9;
         if (p.rides !== null && p.body)
           p.body.y = p.rides + (moving ? 0.7 * Math.sin(clock * 1.4 + p.phase) : 0);

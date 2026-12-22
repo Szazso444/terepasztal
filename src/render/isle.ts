@@ -23,6 +23,8 @@ export interface IslePiece extends BankPiece {
   flat?: boolean;
   /** drawn the other way round; only for a piece whose light does not show it */
   flip?: boolean;
+  /** its size against the picture's own, 1 where it is left out */
+  size?: number;
   /** the shadow alone, of a palm the map itself has here */
   shadow?: boolean;
 }
@@ -76,10 +78,17 @@ const TURNS: ReadonlySet<string> = new Set([
   'isle/sunflowers',
   'isle/crab',
   'isle/terns',
+  'isle/skerry',
 ]);
+/** What comes in sizes: plants and stones; what people made has one. */
+const SIZED =
+  /palm|almond|banana|thicket|grape|hibiscus|bougain|dunegrass|reef|crag|shelf|boulders|leaning|skerry|twins|mossy/;
+/** What stands out from far off: drawn in the far view too (riverBankView.ts). */
+export const FAR_ISLE =
+  /^isle\/(palm|almond|banana|hut|shelter|wreck|reef|crag|shelf|boulders|leaning|skerry|twins|mossy)/;
 /** Low plants and finds: behind rails they lie on the ground (riverBankView.ts). */
 export const LOW_ISLE: ReadonlySet<string> = new Set([
-  ...TURNS,
+  ...[...TURNS].filter((id) => id !== 'isle/skerry'),
   'isle/trunk',
   'banks/dunegrass',
   'banks/seakale',
@@ -102,6 +111,8 @@ const GREEN: Odds = [
     ['isle/palm_young', 1.6],
     ['isle/banana', 1.2],
     ['isle/sunflowers', 1],
+    ['isle/mossy', 0.7],
+    ['banks/boulder_moss', 1],
   ],
   /** where its sand turns green, and on its dry sand */
   VERGE: Odds = [
@@ -130,7 +141,7 @@ const GREEN: Odds = [
     ['isle/dunegrass_wide', 4],
     ['isle/dunegrass_tuft', 5],
     ['banks/dunegrass', 3],
-    ['banks/seakale', 1.6],
+    ['banks/seakale', 1],
     ['isle/sticks', 1],
     ['isle/shells', 0.6],
   ],
@@ -149,7 +160,7 @@ const GREEN: Odds = [
 const IN_GREEN = 0.4,
   ON_VERGE = 0.26,
   ON_STRAND = 0.17,
-  BEACH_VERGE_SHARE = 0.2,
+  BEACH_VERGE_SHARE = 0.4,
   BEACH_STRAND_SHARE = 0.1,
   SIDE = 4;
 
@@ -313,6 +324,13 @@ function spotsNear(map: GameMap, shore: Shore, x: number, y: number) {
   return out;
 }
 
+/** Whether a stone or plant of the bank (riverBank.ts) leaves the spots on the beach free. */
+export function clearOfSpots(map: GameMap, p: { id: string; x: number; y: number }) {
+  return spotsNear(map, shoreOf(map), Math.round(p.x), Math.round(p.y)).every(
+    (o) => Math.hypot(o.x - p.x, o.y - p.y) >= roomOf(o.id) + 0.2,
+  );
+}
+
 /** The palm drawn for one the map has at (x, y): it leans out over the water it stands by. */
 export function palmAt(map: GameMap, x: number, y: number) {
   const shore = shoreOf(map),
@@ -391,6 +409,7 @@ export function isleFor(map: GameMap, x: number, y: number, ctx: BankContext): I
     const piece: IslePiece = { id, x: px, y: py, foam };
     if (FLAT.has(id)) piece.flat = true;
     if (TURNS.has(id) && r < 0.5) piece.flip = true;
+    if (SIZED.test(id)) piece.size = 0.78 + 0.36 * ((r * 7.3) % 1);
     out.push(piece);
     taken.push(piece);
     return true;
@@ -420,7 +439,11 @@ export function isleFor(map: GameMap, x: number, y: number, ctx: BankContext): I
       if (add(`isle/${id}`, px, py, false, 1)) break;
     }
 
-  // the small things, point by point over the tile
+  // the small things, point by point over the tile; a beach's grass in patches with bare sand between
+  const patch = Math.max(
+    0,
+    Math.min(1, (surfaceNoise(wx * 0.7 + 9.1, wy * 0.7, map.seed + 2467) - 0.42) * 6),
+  );
   for (let b = 0; b < SIDE; b++)
     for (let a = 0; a < SIDE; a++) {
       const k = 40 + (b * SIDE + a) * 5,
@@ -438,8 +461,8 @@ export function isleFor(map: GameMap, x: number, y: number, ctx: BankContext): I
       if (green > 0.6) {
         if (r < IN_GREEN) add(draw(GREEN, like), px, py, false, roll(k + 4), 0.85);
       } else if (off > 0.36) {
-        if (r < (coast === 1 ? ON_VERGE : BEACH_VERGE_SHARE))
-          add(draw(coast === 1 ? VERGE : BEACH_VERGE, like), px, py, false, roll(k + 4));
+        if (r < (coast === 1 ? ON_VERGE : 0.03 + BEACH_VERGE_SHARE * patch))
+          add(draw(coast === 1 ? VERGE : BEACH_VERGE, like), px, py, false, roll(k + 4), 0.75);
       } else if (r < (coast === 1 ? ON_STRAND : BEACH_STRAND_SHARE)) {
         const id = draw(coast === 1 ? STRAND : BEACH_STRAND, roll(k + 3));
         // a trunk's length stays on the sand

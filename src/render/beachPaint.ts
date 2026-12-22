@@ -76,7 +76,7 @@ export function paintSand(
 }
 
 /** What dry grass at the back of a beach multiplies the meadow's by. */
-const STRAW = [1.32, 1.12, 0.92];
+const STRAW = [1.12, 0.98, 0.98];
 /** How far (tiles) it grows into the ground behind the sand, and how much of it that covers. */
 const VERGE = 0.3,
   VERGE_COVER = 0.72;
@@ -151,7 +151,7 @@ export function strew(
   for (let j = Math.floor((y + oy) / STREW); j <= Math.ceil((y + h + oy) / STREW); j++)
     for (let i = Math.floor((x + ox) / STREW); i <= Math.ceil((x + w + ox) / STREW); i++) {
       const r = hash2(i, j, 1701);
-      if (r > 0.72) continue;
+      if (r > 0.42) continue;
       const wx = (i + hash2(i, j, 1703)) * STREW,
         wy = (j + hash2(i, j, 1705)) * STREW,
         px = wx - ox,
@@ -161,11 +161,17 @@ export function strew(
       // the tide's line wanders, and breaks off here and there
       const tide = WRACK + (surfaceNoise(wx * 1.3, wy * 1.3, 1709) - 0.5) * 0.22,
         broken = surfaceNoise(wx * 0.8, wy * 0.8, 1711),
-        near = Math.abs(off - tide) < WRACK_WIDE && broken > 0.42,
+        near = Math.abs(off - tide) < WRACK_WIDE && broken > 0.5,
         size = 0.55 + hash2(i, j, 1713) * 0.75,
         turn = (hash2(i, j, 1717) - 0.5) * 1.6;
       if (near)
-        out.push({ x: px, y: py, size: size * 0.8, turn, kind: r < 0.09 ? 'shell' : 'weed' });
+        out.push({
+          x: px,
+          y: py,
+          size: size * 0.62,
+          turn: turn * 0.5,
+          kind: r < 0.09 ? 'shell' : 'weed',
+        });
       else if (r < 0.075)
         out.push({
           x: px,
