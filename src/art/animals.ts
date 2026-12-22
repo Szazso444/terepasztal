@@ -34,11 +34,11 @@ export function animalFrame(kind: AnimalKind, coat: number, pose: AnimalPose, fa
   return `animals/${kind}_${coat}_${pose}_${facing}`;
 }
 
-type V = readonly [number, number];
+export type V = readonly [number, number];
 type Rgba = readonly [number, number, number, number?];
 
 /** A region of the design plane (x right, y down, the ground at y = 0). */
-interface Shape {
+export interface Shape {
   x0: number;
   y0: number;
   x1: number;
@@ -47,7 +47,7 @@ interface Shape {
 }
 type Shader = (x: number, y: number) => Rgba;
 
-function ell(cx: number, cy: number, rx: number, ry: number, dir: V = [-1, 0]): Shape {
+export function ell(cx: number, cy: number, rx: number, ry: number, dir: V = [-1, 0]): Shape {
   const [dx, dy] = dir,
     n = Math.hypot(dx, dy) || 1,
     ux = dx / n,
@@ -68,7 +68,7 @@ function ell(cx: number, cy: number, rx: number, ry: number, dir: V = [-1, 0]): 
   };
 }
 
-function caps(x0: number, y0: number, x1: number, y1: number, r0: number, r1 = r0): Shape {
+export function caps(x0: number, y0: number, x1: number, y1: number, r0: number, r1 = r0): Shape {
   const dx = x1 - x0,
     dy = y1 - y0,
     len2 = dx * dx + dy * dy || 1,
@@ -88,7 +88,7 @@ function caps(x0: number, y0: number, x1: number, y1: number, r0: number, r1 = r
   };
 }
 
-function any(...shapes: Shape[]): Shape {
+export function any(...shapes: Shape[]): Shape {
   return {
     x0: Math.min(...shapes.map((s) => s.x0)),
     y0: Math.min(...shapes.map((s) => s.y0)),
@@ -99,7 +99,7 @@ function any(...shapes: Shape[]): Shape {
 }
 
 /** A colour that is lit from the upper left across `s` and falls into a cool shade at the lower right. */
-function lit(base: RGB, s: Shape, k = 1): Shader {
+export function lit(base: RGB, s: Shape, k = 1): Shader {
   const cx = (s.x0 + s.x1) / 2,
     cy = (s.y0 + s.y1) / 2,
     rx = (s.x1 - s.x0) / 2 || 1,
@@ -114,7 +114,7 @@ function lit(base: RGB, s: Shape, k = 1): Shader {
 }
 
 /** The painting surface: world pixels in, texels out, samples in between. */
-class Paint {
+export class Paint {
   readonly sw: number;
   readonly sh: number;
   private readonly rgba: Float32Array;
@@ -197,7 +197,7 @@ interface Coat {
   hoof: RGB;
 }
 
-const INK: RGB = [44, 34, 40];
+export const INK: RGB = [44, 34, 40];
 
 const COWS: Coat[] = [
   {
@@ -455,9 +455,19 @@ function paintAnimal(
     );
   }
 
-  // down to texels: the body gets its contour, the shadow goes under it
-  const b = body.resolve(),
-    g = ground.resolve(),
+  return { buf: finish(body, ground), ax: ox, ay: oy + 1 };
+}
+
+/**
+ * Down to texels: the body gets its contour (of alpha `rim`), and the ground painting, if there is
+ * one, goes under it. Every picture gets a nearly clear pixel in each corner, so the frames of an
+ * animal all have the same ink bounds, the packer trims them alike and the picture does not jump.
+ */
+export function finish(body: Paint, ground: Paint | null, rim = 215, corners = true): PixelBuf {
+  const wpx = body.w,
+    hpx = body.h,
+    b = body.resolve(),
+    g = ground?.resolve(),
     buf = new PixelBuf(wpx, hpx);
   for (let i = 0; i < wpx * hpx; i++) {
     const a = b.a[i];
@@ -469,17 +479,17 @@ function paintAnimal(
       Math.round(a * 255),
     );
   }
-  buf.outline(INK, 215);
+  buf.outline(INK, rim);
   const out = new PixelBuf(wpx, hpx);
   for (let y = 0; y < hpx; y++)
     for (let x = 0; x < wpx; x++) {
       const i = y * wpx + x,
-        sa = g.a[i],
+        sa = g ? g.a[i] : 0,
         ba = buf.alpha(x, y) / 255,
         top = buf.get(x, y),
         a = ba + sa * (1 - ba);
       if (a < 0.02) continue;
-      const sc: RGB = sa > 0 ? [g.r[i] / sa, g.g[i] / sa, g.b[i] / sa] : [20, 26, 32],
+      const sc: RGB = g && sa > 0 ? [g.r[i] / sa, g.g[i] / sa, g.b[i] / sa] : [20, 26, 32],
         c = top ?? sc;
       out.set(
         x,
@@ -492,8 +502,7 @@ function paintAnimal(
         Math.round(a * 255),
       );
     }
-  // every frame of an animal has the same ink bounds, so the packer trims them all alike and the
-  // picture does not jump when the head frame changes: a nearly clear pixel in each corner
+  if (!corners) return out;
   for (const [x, y] of [
     [0, 0],
     [wpx - 1, 0],
@@ -501,7 +510,7 @@ function paintAnimal(
     [wpx - 1, hpx - 1],
   ])
     if (out.alpha(x, y) === 0) out.set(x, y, [0, 0, 0], 1);
-  return { buf: out, ax: ox, ay: oy + 1 };
+  return out;
 }
 
 /** The atlas of the animals: every kind, coat, pose and facing, at two texels per world pixel. */

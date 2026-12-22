@@ -1981,6 +1981,7 @@ export class Game implements UiHost {
     if (this.world) {
       this.world.buildingLife.enabled = this.settings.buildingLife;
       this.world.ambient.enabled = this.settings.buildingLife;
+      this.world.wildlife.enabled = this.settings.buildingLife;
       this.world.movingWater = this.settings.movingWater;
       this.world.chunkPreview = !!this.settings.chunkPreview;
     }
@@ -3949,11 +3950,14 @@ export class Game implements UiHost {
       this.weather.wind,
       this.camera.viewRect(),
     );
-    this.world.ambient.update(
-      this.clock.speed ? dt : 0,
-      this.camera.viewRect(),
-      this.settings.dayNight ? nightness(this.clock.dayFraction) : 0,
-    );
+    const dusk = this.settings.dayNight ? nightness(this.clock.dayFraction) : 0;
+    this.world.ambient.update(this.clock.speed ? dt : 0, dusk);
+    this.world.wildlife.update(this.clock.speed ? dt : 0, this.camera.viewRect(), {
+      wind: this.weather.wind,
+      night: dusk,
+      farness: this.camera.farness,
+      trains: () => this.trainRenderer.positions(),
+    });
     this.world.setAtmosphereTint(this.dayNight.color);
     const fieldActive =
       this.viewTarget === 0 &&

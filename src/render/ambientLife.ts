@@ -2,26 +2,21 @@ import { Graphics, Sprite, type Container } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { PERSON_PX } from './assetScale';
 import { Terrain, type GameMap } from '../world/tiles';
-import { depthKey, tileToWorld, worldToTile, worldToTileInt } from '../engine/iso';
+import { depthKey, tileToWorld, worldToTile } from '../engine/iso';
 import { lot } from './lifeMotion';
 import { setOwnTint } from './atmosphere';
 import { animalFrame, COATS, type AnimalPose } from '../art/animals';
 
 /**
- * Ambient life: birds over the forest, a few grazing animals by each farm, a flag and a figure or
- * two on each station. It is picture only: nothing here is in the simulation or the save, and every
+ * Ambient life: a few grazing animals by each farm, a flag and a figure or two on each station
+ * (the birds and the wild animals are wildlife.ts). It is picture only: nothing here is in the simulation or the save, and every
  * position comes from the map's seed and the structure's id, so the same save always shows the
  * same life. It is off with "Building life" (the player's less-motion setting).
  */
 
-/** The most birds, animals and figures alive at once. */
-export const MAX_BIRDS = 14;
+/** The most animals and figures alive at once. */
 export const MAX_ANIMALS = 40;
 const MAX_FIGURES = 12;
-/** A bird's orbit is picked in cells of this many world px; a cell over forest may hold a flock. */
-const CELL = 320;
-const BIRD_Z = 1e7;
-const WING_HZ = 6;
 
 /** A stable 0..1 from a string and a salt, so a farm's animals do not change from run to run. */
 export function lotOf(id: string, salt: number) {
@@ -122,14 +117,13 @@ interface Site {
 export class AmbientLife {
   enabled = true;
   private readonly sites = new Map<string, Site>();
-  private readonly birds: Sprite[] = [];
   private t = 0;
   private figures = 0;
   /** whether this frame looks again at the animals' tiles: about once a second */
   private checkNow = false;
   private frames = 0;
   private animals = 0;
-  /** the birds' own time: it runs on while the game is paused */
+  /** the figures' own time: it runs on while the game is paused */
   private sky = 0;
   private lastNow = 0;
   /** the night the animals are tinted for, and its step, so they are only touched when it moves */
@@ -268,12 +262,11 @@ export class AmbientLife {
     this.sites.delete(id);
   }
 
-  /** `view` is in world px; `night` 0..1; `dt` is 0 while the game is paused. */
-  update(dt: number, view: { x: number; y: number; w: number; h: number }, night: number) {
+  /** `night` 0..1; `dt` is 0 while the game is paused. */
+  update(dt: number, night: number) {
     const on = this.enabled;
     this.t += dt;
-    // the sky does not stop with the clock: a paused game's birds keep flying, or they sit on the
-    // grass like dark holes
+    // the figures do not stop with the clock
     const now = typeof performance === 'undefined' ? 0 : performance.now() / 1000;
     this.sky += this.lastNow ? Math.min(0.1, now - this.lastNow) : 0;
     this.lastNow = now;
@@ -309,7 +302,6 @@ export class AmbientLife {
         if (on) s.y = h.y - Math.max(0, Math.sin(this.sky * 5 + h.ph)) * 0.8;
       });
     }
-    this.flock(on ? view : null, night);
   }
 
   /** Dim the animals for `night`, in thirty-second steps. */
@@ -320,64 +312,5 @@ export class AmbientLife {
     this.nightStep = step;
     const tint = animalTint(step / 32);
     for (const site of this.sites.values()) for (const g of site.grazers) setOwnTint(g.s, tint);
-  }
-
-  /** Birds circle over forest cells in view, at most MAX_BIRDS of them. */
-  private flock(view: { x: number; y: number; w: number; h: number } | null, night: number) {
-    let n = 0;
-    if (view && night < 0.7 && this.atlas.has('fx/bird_0')) {
-      const x0 = Math.floor(view.x / CELL) - 1,
-        x1 = Math.floor((view.x + view.w) / CELL) + 1,
-        y0 = Math.floor(view.y / CELL) - 1,
-        y1 = Math.floor((view.y + view.h) / CELL) + 1;
-      for (let cy = y0; cy <= y1 && n < MAX_BIRDS; cy++)
-        for (let cx = x0; cx <= x1 && n < MAX_BIRDS; cx++) {
-          if (lot(cx, cy, this.map.seed % 997) > 0.4) continue;
-          const wx = (cx + 0.5) * CELL,
-            wy = (cy + 0.5) * CELL,
-            tile = worldToTileInt(wx, wy);
-          if (
-            tile.x < 0 ||
-            tile.y < 0 ||
-            tile.x >= this.map.w ||
-            tile.y >= this.map.h ||
-            this.map.terrain[tile.y * this.map.w + tile.x] !== Terrain.Forest
-          )
-            continue;
-          // a flock of three to five crosses the cell's sky from one side to the other and comes
-          // round again, each bird a little behind and beside the one before
-          const size = 3 + Math.floor(lot(cx, cy, 4) * 3),
-            dir = lot(cx, cy, 6) < 0.5 ? -1 : 1,
-            u = (this.sky * (0.012 + 0.008 * lot(cx, cy, 8)) + lot(cx, cy, 7)) % 1;
-          for (let b = 0; b < size && n < MAX_BIRDS; b++, n++) {
-            const s = this.bird(n),
-              along = (u - 0.5) * 3 * CELL * dir - b * 22 * dir;
-            s.position.set(wx + along, wy - 150 + along * 0.25 + (b % 2 ? 1 : -1) * b * 9);
-            s.scale.x = dir > 0 ? 2 : -2;
-            s.scale.y = 2;
-            s.texture = this.atlas.get(
-              `fx/bird_${[0, 1, 2, 1][Math.floor(this.sky * WING_HZ + b) % 4]}`,
-            ).texture;
-            s.alpha = 1 - night / 0.7;
-            s.visible = true;
-          }
-        }
-    }
-    for (let i = n; i < this.birds.length; i++) this.birds[i].visible = false;
-  }
-
-  private bird(i: number) {
-    let s = this.birds[i];
-    if (!s) {
-      const f = this.atlas.get('fx/bird_0');
-      s = new Sprite({ texture: f.texture, cullable: true });
-      s.anchor.set(f.anchorX, f.anchorY);
-      s.eventMode = 'none';
-      s.zIndex = BIRD_Z;
-      s.scale.set(2);
-      this.layer.addChild(s);
-      this.birds[i] = s;
-    }
-    return s;
   }
 }

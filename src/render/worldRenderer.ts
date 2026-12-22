@@ -108,6 +108,7 @@ import { DesertWind } from './desertWind';
 import { Puddles } from './puddles';
 import { TreeSway } from './treeSway';
 import { AmbientLife } from './ambientLife';
+import { Wildlife } from './wildlife';
 import { doorSides, roadCode, roadSides } from './roadShape';
 import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
@@ -362,6 +363,8 @@ export class WorldRenderer {
   readonly treeSway = new TreeSway();
   /** birds over the forest, animals by the farms, a flag and figures on the stations */
   readonly ambient: AmbientLife;
+  /** the birds and the wild animals */
+  readonly wildlife: Wildlife;
   /** the puddles the rain leaves */
   readonly puddles: Puddles;
   /** tumbleweeds and drifting sand */
@@ -570,6 +573,25 @@ export class WorldRenderer {
     this.ambient = new AmbientLife(this.atlas, this.objects, map, (x, y) => {
       const i = y * map.w + x;
       return this.trackFrames.has(i) || this.roads.has(i);
+    });
+    this.wildlife = new Wildlife(this.atlas, this.objects, map, {
+      clear: (x, y) => {
+        if (x < 0 || y < 0 || x >= map.w || y >= map.h) return false;
+        const i = idx(map, x, y);
+        return (
+          this.isBuilt(x, y) &&
+          !this.trackFrames.has(i) &&
+          !this.trackSprites.has(i) &&
+          !this.roads.has(i) &&
+          !this.landmarkCover.has(i) &&
+          !this.city.has(i) &&
+          !this.occupied(x, y) &&
+          !this.dressing.covers(x, y) &&
+          !map.props.get(i)?.some((p) => p.kind === 'wheat')
+        );
+      },
+      town: (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && this.city.has(idx(map, x, y)),
+      elevation: (x, y) => this.elevationOf(x, y),
     });
     this.desertWind = new DesertWind(
       this.objects,

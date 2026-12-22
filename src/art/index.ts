@@ -13,6 +13,7 @@ import { generateStructuresAtlas } from './structures';
 import { generateRollingAtlas, generateWagonAtlas } from './rolling';
 import { generateFxAtlas } from './fx';
 import { generateAnimalsAtlas } from './animals';
+import { generateWildlifeAtlas } from './wildlife';
 import { generateIconsAtlas } from './icons';
 import { generatePeopleAtlas } from './people';
 import { generateLandmarksAtlas } from './landmarks';
@@ -39,6 +40,8 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   { name: 'fx', generate: generateFxAtlas },
   // the sheep and cows by the farms, painted at two texels per pixel
   { name: 'animals', generate: generateAnimalsAtlas },
+  // the wild animals and the birds (src/render/wildlife.ts, birdFlocks.ts)
+  { name: 'wildlife', generate: generateWildlifeAtlas },
   { name: 'icons', generate: generateIconsAtlas },
   { name: 'people', generate: generatePeopleAtlas },
   // placeholder tunnel frames: the glass rooms, the portal throat and ring, brick and coping
