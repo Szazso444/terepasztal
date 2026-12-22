@@ -19,6 +19,7 @@ import {
   type Tuft,
 } from './groundFit';
 import { snowChannelLight, snowTint } from './terrainRelief';
+import { windowSpots, type WindowSpot } from './water/shoreLights';
 import { FIELD_RES, type FieldFrame, type FieldPicture } from './wheatField';
 
 // Reviewed regions on the packed, rectified source frames: x/y/width/height.
@@ -382,6 +383,8 @@ const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 export class SurfaceAssets {
   private pictures = new Map<string, Texture>();
   private windows = new Map<string, Texture>();
+  /** Where the windows of each lit picture are, for their light on the water. */
+  readonly windowSpots = new WeakMap<Texture, readonly WindowSpot[]>();
   private landmarkTextures = new Map<string, Texture>();
   private cranes = new Map<string, { picture: Texture; load: AnchoredTexture }>();
   private groundFits = new Map<string, GroundFitArt>();
@@ -695,12 +698,16 @@ export class SurfaceAssets {
           WINDOW_REGIONS[name.replace(/_\d+(?=(_r[1-3])?$)/, '')] ??
           WINDOW_REGIONS[family] ??
           [];
+      const lit = new Uint32Array(w),
+        rows = new Float64Array(w),
+        foot = new Uint32Array(w);
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {
           const i = (y * w + x) * 4,
             r = p[i],
             g = p[i + 1],
             b = p[i + 2];
+          if (p[i + 3] > 127) foot[x] = y;
           const amber = [PAL.amber, PAL.amberDark].some(
             (c) => r === c[0] && g === c[1] && b === c[2],
           );
@@ -712,10 +719,15 @@ export class SurfaceAssets {
             p[i] = 255;
             p[i + 1] = 187;
             p[i + 2] = 91;
+            if (p[i + 3] > 127) {
+              lit[x]++;
+              rows[x] += y;
+            }
           } else p[i + 3] = 0;
         }
       ctx.putImageData(pixels, 0, 0);
       result = texture(canvas, f);
+      this.windowSpots.set(result, windowSpots(lit, rows, foot, w, h));
       this.windows.set(key, result);
     }
     return result;
