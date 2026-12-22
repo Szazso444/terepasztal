@@ -1,7 +1,8 @@
 /**
- * Two switches of one line that face each other on lines closer than 2n − 1 tiles run into each
- * other through their middle legs (the `join` forms): the lanes meet smoothly, trains cross both
- * ways, the ghost finds the place, and other track at an exit parts them again.
+ * Two switches of one line that face each other on lines closer than 2n − 1 tiles, neighbouring ones
+ * included, run into each other through their middle legs (the `join` forms): the lanes meet
+ * smoothly, trains cross both ways and the ghost finds the place. Switches in their full blocks are
+ * parted by other track at an exit; on lines closer than the switch is wide both keep narrow blocks.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyMap } from '../world/mapgen';
@@ -20,6 +21,7 @@ import {
 import {
   facingSwitch,
   joinSpans,
+  nearAnchor,
   unitDef,
   unitRailPaths,
   type SwitchForm,
@@ -41,7 +43,22 @@ const ROTS = [0, 1, 2, 3, 4, 5, 6, 7];
 const PAIRS = CLASSES.flatMap((cls) =>
   joinSpans(CLASS_N[cls]).flatMap((d) => ROTS.map((rot) => ({ cls, d, rot }))),
 );
+/** Those that stand in their full blocks, and those on lines closer than the switch is wide. */
+const FULL = PAIRS.filter((p) => p.d >= CLASS_N[p.cls]),
+  NEAR = PAIRS.filter((p) => p.d < CLASS_N[p.cls]);
 const AT = { x: 30, y: 30 };
+/** Where a train enters the switch that stands at `at` in this form, and the edge it comes in by. */
+function toeOf(
+  cls: TrackClass,
+  at: { x: number; y: number },
+  rot: number,
+  form: SwitchForm,
+  route = 0,
+) {
+  const def = unitDef('switch', CLASS_N[cls], rot, form),
+    m = def.members[def.routes[route].members[0]];
+  return { x: at.x + m.dx, y: at.y + m.dy, out: m.links.find((l) => l.route === route)!.in };
+}
 
 function world() {
   const map = emptyMap(4242, 60, 60, Terrain.Grass);
@@ -56,7 +73,10 @@ function pair(cls: TrackClass, d: number, rot: number) {
   const w = world(),
     f = facingSwitch(CLASS_N[cls], rot, d),
     other = { x: AT.x + f.dx, y: AT.y + f.dy, rot: f.rot };
-  for (const s of [{ ...AT, rot }, other]) w.track.place(s.x, s.y, 'switch', s.rot, cls, undefined);
+  // on lines closer than the switch is wide both stand in their narrow blocks from the start
+  const near = d < CLASS_N[cls] ? (`join${d}` as const) : undefined;
+  for (const s of [{ ...AT, rot }, other])
+    w.track.place(s.x, s.y, 'switch', s.rot, cls, undefined, near);
   w.track.refreshSwitchForms();
   return { ...w, other };
 }
@@ -98,11 +118,9 @@ describe('the lane between two facing switches', () => {
         const turn = Math.atan2(a1.y - a0.y, a1.x - a0.x) - Math.atan2(b0.y - b1.y, b0.x - b1.x);
         expect(Math.abs(Math.sin(turn)), where).toBeLessThan(0.03);
         // and the lines they leave are d apart
-        const across = f.dx * (rot % 2 ? 0 : 1) + f.dy * (rot % 2 ? 1 : 0);
-        const toe = (r: number) => switchPorts('switch', n, r).through[0];
-        const [p, q] = [toe(rot), toe(f.rot)];
-        const gap = rot % 2 ? q.y - p.y : q.x - p.x;
-        expect(Math.abs(across + gap), where).toBe(d);
+        const p = toeOf(cls, { x: 0, y: 0 }, rot, `join${d}`),
+          q = toeOf(cls, { x: f.dx, y: f.dy }, f.rot, `join${d}`);
+        expect(Math.abs(rot % 2 ? q.y - p.y : q.x - p.x), where).toBe(d);
       }
   });
 
@@ -133,9 +151,11 @@ describe('the lane between two facing switches', () => {
 
   it('lays no rail on a tile where a building may stand under the other forms', () => {
     for (const { cls, d, rot } of PAIRS) {
-      const def = unitDef('switch', CLASS_N[cls], rot, `join${d}`);
+      const form: SwitchForm = `join${d}`,
+        def = unitDef('switch', CLASS_N[cls], rot, form);
       def.members.forEach((m, i) => {
-        if (memberClear('switch', cls, rot, i)) expect(m.links, `${cls} d=${d}`).toHaveLength(0);
+        if (memberClear('switch', cls, rot, i, form))
+          expect(m.links, `${cls} d=${d}`).toHaveLength(0);
       });
     }
   });
@@ -147,12 +167,8 @@ describe('two facing switches on the map', () => {
       const { track, other } = pair(cls, d, rot),
         where = `${cls} d=${d} rot=${rot}`;
       expect([form(track, AT), form(track, other)], where).toEqual([`join${d}`, `join${d}`]);
-      const toe = (s: typeof other) => {
-        const p = switchPorts('switch', CLASS_N[cls], s.rot).through[0];
-        return { x: s.x + p.x, y: s.y + p.y, out: p.out };
-      };
-      const a = toe({ ...AT, rot }),
-        b = toe(other);
+      const a = toeOf(cls, AT, rot, `join${d}`),
+        b = toeOf(cls, other, other.rot, `join${d}`);
       expect(route(track, a, a.out, b), where).toBe(true);
       expect(route(track, b, b.out, a), where).toBe(true);
     }
@@ -171,7 +187,7 @@ describe('two facing switches on the map', () => {
   });
 
   it('part when one is taken away, or track is laid at a side exit, and join again', () => {
-    for (const { cls, d, rot } of PAIRS.filter((p) => p.cls === 'main')) {
+    for (const { cls, d, rot } of FULL.filter((p) => p.cls === 'main')) {
       const { builder, track, other } = pair(cls, d, rot);
       const e = track.switchExit(AT.x, AT.y, rot, cls, 'turn'),
         where = `d=${d} rot=${rot}`;
@@ -198,14 +214,122 @@ describe('two facing switches on the map', () => {
     expect(form(track, AT)).toBeUndefined();
   });
 
-  it('come back joined from a save, which holds no form', () => {
+  it('come back joined from a save', () => {
     for (const { cls, d, rot } of PAIRS.filter((p) => p.rot % 3 === 0)) {
       const { track, other } = pair(cls, d, rot);
       const loaded = new TrackGraph(60, 60);
       for (const t of track.tuples()) loaded.placeTuple(t);
       loaded.refreshSwitchForms();
       expect([form(loaded, AT), form(loaded, other)]).toEqual([`join${d}`, `join${d}`]);
+      expect(loaded.pieces).toEqual(track.pieces);
     }
+  });
+});
+
+type Step = { dx: number; dy: number };
+const add = (p: { x: number; y: number }, s: Step) => ({ x: p.x + s.dx, y: p.y + s.dy }),
+  sub = (p: { x: number; y: number }, s: Step) => ({ x: p.x - s.dx, y: p.y - s.dy });
+
+describe('switches on lines closer than they are wide', () => {
+  /** Two lines `d` apart along the turn `rot`, each broken for the switch that will stand in it. */
+  function lines(cls: TrackClass, d: number, rot: number) {
+    const w = world(),
+      n = CLASS_N[cls],
+      own = add(AT, nearAnchor(n, rot, d)),
+      f = facingSwitch(n, rot, d),
+      other = add(own, f),
+      held = sub(other, nearAnchor(n, f.rot, d)),
+      a = toeOf(cls, own, rot, `join${d}`),
+      b = toeOf(cls, other, f.rot, `join${d}`);
+    const straights = (toe: typeof a) => {
+      // the switch takes n tiles in from its toe; the line runs on at both ends
+      const back = opposite(toe.out);
+      for (let i = -12; i < 12; i++)
+        if (i < 0 || i >= n)
+          w.track.place(
+            toe.x + DIR_DX[back] * i,
+            toe.y + DIR_DY[back] * i,
+            'straight',
+            rot % 2,
+            cls,
+          );
+    };
+    straights(a);
+    straights(b);
+    return { ...w, own, other, held, rot2: f.rot, a, b };
+  }
+
+  it('are laid one after the other in two whole lines, and trains cross both ways', () => {
+    for (const { cls, d, rot } of NEAR) {
+      const { builder, track, own, other, held, rot2, a, b } = lines(cls, d, rot),
+        item = { kind: 'switch', cls } as const,
+        where = `${cls} d=${d} rot=${rot}`;
+      const before = track.pieces.size;
+      expect(builder.placeTrack(AT.x, AT.y, item, rot), where).toBe(true);
+      expect(form(track, own), where).toBe(`join${d}`);
+      // alone it leads nowhere: its lane ends between the lines
+      expect(route(track, a, a.out, b), where).toBe(false);
+      const snap = snapSwitch(builder, held.x, held.y, item, rot2);
+      expect(snap && [snap.x, snap.y], where).toEqual([held.x, held.y]);
+      expect(builder.placeLine(snap!.pieces), where).toBe(true);
+      expect(form(track, other), where).toBe(`join${d}`);
+      expect(route(track, a, a.out, b), where).toBe(true);
+      expect(route(track, b, b.out, a), where).toBe(true);
+      // both lines still run through, from one end to the other
+      const n = CLASS_N[cls];
+      for (const t of [a, b]) {
+        const back = opposite(t.out),
+          end = { x: t.x + DIR_DX[back] * (n + 3), y: t.y + DIR_DY[back] * (n + 3) };
+        expect(route(track, t, t.out, end), where).toBe(true);
+      }
+      const added = track.unitTiles(own.x, own.y).length + track.unitTiles(other.x, other.y).length;
+      expect(track.pieces.size, where).toBe(before + added);
+      // taken away, one leaves the other where it stands
+      expect(builder.removeTrack(other.x, other.y), where).toBe(true);
+      expect(form(track, own), where).toBe(`join${d}`);
+      expect(route(track, a, a.out, b), where).toBe(false);
+    }
+  });
+
+  it('make one in its full block give up what the join does not need, as worn as it was', () => {
+    for (const { cls, d, rot } of NEAR) {
+      const { builder, track } = world(),
+        n = CLASS_N[cls],
+        item = { kind: 'switch', cls } as const,
+        own = add(AT, nearAnchor(n, rot, d)),
+        f = facingSwitch(n, rot, d),
+        other = add(own, f),
+        held = sub(other, nearAnchor(n, f.rot, d)),
+        where = `${cls} d=${d} rot=${rot}`;
+      builder.placeTrack(AT.x, AT.y, item, rot);
+      track.get(AT.x, AT.y)!.wear.health = 0.5;
+      expect(builder.placeTrack(held.x, held.y, item, f.rot), where).toBe(true);
+      expect([form(track, own), form(track, other)], where).toEqual([`join${d}`, `join${d}`]);
+      expect(track.get(own.x, own.y)!.wear.health, where).toBe(0.5);
+      expect([...track.anchors()], where).toHaveLength(2);
+      expect(track.pieces.size, where).toBe(
+        2 * unitDef('switch', n, rot, `join${d}`).members.length,
+      );
+    }
+  });
+
+  it('are refused where another line than their own runs past, or a line across', () => {
+    const { builder, track } = world(),
+      item = { kind: 'switch', cls: 'main' } as const;
+    for (let y = 25; y < 40; y++) track.place(AT.x + 1, y, 'straight', 0, 'branch');
+    expect(builder.checkTrack(AT.x, AT.y, item, 0).ok).toBe(false);
+    for (let y = 25; y < 40; y++) track.remove(AT.x + 1, y);
+    for (let x = AT.x + 1; x < 40; x++) track.place(x, AT.y + 1, 'straight', 1, 'main');
+    expect(builder.checkTrack(AT.x, AT.y, item, 0).ok).toBe(false);
+  });
+
+  it('lead only into the switch they face: track laid at the end of the lane stays apart', () => {
+    const { builder, track } = lines('main', 2, 0);
+    builder.placeTrack(AT.x, AT.y, { kind: 'switch', cls: 'main' }, 0);
+    const e = track.switchExit(AT.x, AT.y, 0, 'main', 'join2');
+    track.place(e.x, e.y, 'straight', 0, 'main');
+    expect(track.connected(e.x, e.y, opposite(e.out))).toBe(false);
+    expect(track.connected(e.x - DIR_DX[e.out], e.y - DIR_DY[e.out], e.out)).toBe(false);
   });
 });
 
@@ -214,9 +338,14 @@ describe('the ghost of a switch held near one it faces', () => {
     for (const { cls, d, rot } of PAIRS) {
       if (cls === 'maglev') continue;
       const { builder, track } = world(),
-        f = facingSwitch(CLASS_N[cls], rot, d),
-        at = { x: AT.x + f.dx, y: AT.y + f.dy };
+        n = CLASS_N[cls],
+        near = d < n,
+        f = facingSwitch(n, rot, d);
       track.place(AT.x, AT.y, 'switch', rot, cls);
+      // where the two end up, and the anchor the player holds the second one by
+      const first = near ? add(AT, nearAnchor(n, rot, d)) : AT,
+        second = add(first, f),
+        at = near ? sub(second, nearAnchor(n, f.rot, d)) : second;
       const item = { kind: 'switch', cls } as const,
         where = `${cls} d=${d} rot=${rot}`;
       const snap = snapSwitch(builder, at.x, at.y, item, f.rot);
@@ -227,19 +356,18 @@ describe('the ghost of a switch held near one it faces', () => {
         const s = snapSwitch(builder, at.x + u.x * off, at.y + u.y * off, item, f.rot);
         expect(s && [s.x, s.y], `${where} off ${off}`).toEqual([at.x, at.y]);
       }
-      expect(track.formFor(at.x, at.y, f.rot, cls), where).toBe(`join${d}`);
       builder.placeLine(snap!.pieces);
-      expect([form(track, AT), form(track, at)], where).toEqual([`join${d}`, `join${d}`]);
+      expect([form(track, first), form(track, second)], where).toEqual([`join${d}`, `join${d}`]);
     }
   });
 
-  it('leaves a switch in its own line when the lines are too close to join', () => {
+  it('leaves a switch in its own line when the one near it does not face it from there', () => {
     const { builder } = world(),
       item = { kind: 'switch', cls: 'main' } as const;
     builder.placeTrack(AT.x, AT.y, item, 0);
-    // a second line two tiles over, broken where a switch would go
+    // a second line six tiles over, broken where a switch would go
     const f = facingSwitch(3, 0, 3),
-      at = { x: AT.x + f.dx - 1, y: AT.y + f.dy + 1 };
+      at = { x: AT.x + f.dx + 3, y: AT.y + f.dy + 1 };
     const [toe, far] = switchPorts('switch', 3, f.rot).through;
     for (const p of [toe, far])
       builder.placeTrack(
@@ -264,6 +392,8 @@ describe('the frames of a joined switch', () => {
       span: 3,
       turn: frame.replace('j3', ''),
     });
+    // a narrow block numbers its tiles its own way: the turn's frame is that of the same tile
+    expect(joinedFrame('track/switch_main_4j1_m2')?.turn).toBe('track/switch_main_4_m8');
     expect(joinedFrame('track/switch_main_5p_m2')).toBeNull();
     expect(switchForms(3)).toEqual(['turn', 'parallel', 'join3', 'join4']);
   });

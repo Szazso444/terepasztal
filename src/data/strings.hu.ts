@@ -648,6 +648,8 @@ export const HU: Strings = {
     free: 'ingyenes',
     rotate: 'R: forgatás',
     pieceAlone: 'Lerakva, de még nem érint sínt: egy egyenes darabbal kapcsold vonalhoz',
+    switchWaits:
+      'Az ága félúton véget ér a szomszéd vonal felé: tegyél oda egy felé néző váltót, és a kettő összeér',
     dragHint: 'húzd a vonal lefektetéséhez, vagy kattints két csempére az útvonalhoz',
     bridgeDragHint: 'húzd a híd sínnel együtt lefektetéséhez',
     raiseHint: (cost: string) => `Shift+kattintás: a híd egy szinttel feljebb · ${cost}`,
@@ -3290,6 +3292,8 @@ export const HU: Strings = {
         'Az ív és a váltó egy négyzetnyi csempét foglal, a méretük a táblázatban áll. Az ív belső csempéi foglaltak maradnak. A széles ívet gyorsabban veszi a vonat: a táblázat azt mutatja, a sebessége hány százalékát tartja meg.',
       pieces:
         'Árak ezen a vonalon ({line}): egyenes {straight}, ív {curve}, váltó {switch}. A többi vonal ehhez mért árát a táblázat adja meg.',
+      joins:
+        'Egy vonal két egymás felé néző váltója az ágával összeér, szomszédos és távolabbi síneken is. Vidd a másodikat az első közelébe: a helyére ugrik, és mutatja a kapcsolatot.',
       slopesHead: 'Lejtők',
       straights: 'Az egyenes sín és a keresztezés emelkedhet, csempénként legfeljebb egy szintet.',
       smooth: 'Az ívnek és a váltónak egyenletes terep kell, vagy hídpálya minden csempéje alatt.',

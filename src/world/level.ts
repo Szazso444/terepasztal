@@ -1,5 +1,5 @@
 import type { GameMap } from './tiles';
-import { TRACK_ITEMS, type TrackTuple } from './track';
+import { TRACK_ITEMS, nearForm, type TrackTuple } from './track';
 import { DEFAULT_SUPPLY, type SupplyMode } from '../sim/supply';
 import { decorateProps, placeOilFields, emptyMap } from './mapgen';
 
@@ -133,14 +133,15 @@ export function deleteLevel(id: string) {
 export function layableTrack(track: TrackTuple[], buildings: LevelBuilding[] = []) {
   const laid: TrackTuple[] = [];
   const out = [...buildings];
-  for (const [x, y, stored, rot, line, line2] of track) {
+  for (const [x, y, stored, rot, line, line2, , near] of track) {
     const kind = stored === 'bridge' ? 'straight' : stored;
     const cls = line ?? 'branch';
     const has = TRACK_ITEMS.some(
       (i) => i.kind === kind && i.cls === cls && (kind !== 'crossing' || i.cls2 === (line2 ?? cls)),
     );
     if (!has) continue;
-    laid.push([x, y, kind, rot, line, line2]);
+    if (nearForm(kind, line, near)) laid.push([x, y, kind, rot, line, null, 1, near]);
+    else laid.push([x, y, kind, rot, line, line2]);
     if (stored === 'bridge' && !out.some((b) => b[0] === x && b[1] === y))
       out.push([x, y, 'bridge_wood', 0]);
   }

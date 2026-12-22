@@ -1,5 +1,5 @@
 import { Terrain, inBounds, type GameMap } from '../world/tiles';
-import { footprintOf } from '../world/track';
+import { footprintOf, nearForm } from '../world/track';
 import { stationFootprint } from '../sim/stations';
 import { buildingDef } from '../sim/buildings';
 import { onRails } from '../sim/mountainTrack';
@@ -92,8 +92,8 @@ function repairedGround(map: GameMap, built: BuiltObjects): Map<number, Terrain>
   };
   // the tiles track stands on as rails, where a signal stands as its track does
   const rails = new Set<number>();
-  for (const [x, y, kind, rot, cls] of built.track)
-    for (const f of footprintOf(x, y, kind, rot, cls ?? 'branch')) {
+  for (const [x, y, kind, rot, cls, , , near] of built.track)
+    for (const f of footprintOf(x, y, kind, rot, cls ?? 'branch', nearForm(kind, cls, near))) {
       const i = f.y * map.w + f.x;
       const standing: Standing =
         kind === 'bridge' ? 'water' : platforms.has(i) ? 'platform' : 'rails';
@@ -154,8 +154,8 @@ export function repairBuiltRoads(map: GameMap, built: BuiltObjects): { x: number
   const after = repairedGround(map, built);
   const decks = platformKeys(map, built);
   const railed = new Set<number>();
-  for (const [x, y, kind, rot, cls] of built.track)
-    for (const f of footprintOf(x, y, kind, rot, cls ?? 'branch'))
+  for (const [x, y, kind, rot, cls, , , near] of built.track)
+    for (const f of footprintOf(x, y, kind, rot, cls ?? 'branch', nearForm(kind, cls, near)))
       if (inBounds(map, f.x, f.y)) railed.add(f.y * map.w + f.x);
   const out: { x: number; y: number }[] = [];
   const met = new Set<number>();

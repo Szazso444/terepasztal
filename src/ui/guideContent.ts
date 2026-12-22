@@ -339,6 +339,7 @@ function trackPage(): GuidePage {
           switch: costCell(pieceCost('switch', 'branch')),
           line: lineName('branch'),
         }),
+        said(S.joins),
       ),
       head(S.slopesHead),
       list(said(S.straights), said(S.smooth), said(S.level), said(S.climb)),

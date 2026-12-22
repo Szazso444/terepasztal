@@ -864,6 +864,9 @@ const EN = {
     rotate: 'R: rotate',
     /** a curve, switch or crossing was laid with no track beside it */
     pieceAlone: 'Laid, but it touches no track yet: join it to a line with a straight piece',
+    /** a switch was laid beside a line that runs closer than its turn is wide */
+    switchWaits:
+      'Its branch ends half way to the line beside it: lay a switch there that faces this one and the two join',
     dragHint: 'drag to lay a line, or click two tiles for a route',
     /** the Bridge tool over a free tile, and over a bridge it can raise */
     bridgeDragHint: 'drag to lay a bridge with its rail',
@@ -3762,6 +3765,8 @@ const EN = {
         'A curve or a switch fills a square of tiles, the size in the table, and the inner tiles of a curve stay blocked. A train takes a wide curve faster: the table gives the share of its speed it keeps.',
       pieces:
         'On {line} a straight costs {straight}, a curve {curve} and a switch {switch}. The table gives the other lines against it.',
+      joins:
+        'Two switches of one line that face each other join by their branches, on lines side by side as well as further apart. Hold the second one near the first: it moves to the place and shows the join.',
       slopesHead: 'Slopes',
       straights: 'Straight track and crossings may climb, one level per tile at most.',
       smooth: 'Curves and switches need smooth ground, or a bridge platform under every tile.',

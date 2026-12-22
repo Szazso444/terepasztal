@@ -2043,12 +2043,12 @@ export class WorldRenderer {
   /** the lines and states already asked for */
   private wornAsked = new Set<string>();
   /** The frames the track tool shows on standing track in place of its own (`previewTrack`). */
-  private trackPreview = new Map<number, string>();
+  private trackPreview = new Map<number, string | null>();
   /**
    * Show standing track as it would be after the piece in the player's hand is laid: each listed
-   * tile takes `frame`, in the ghost's `tint`, until a call no longer lists it.
+   * tile takes `frame`, in the ghost's `tint`, until a call no longer lists it; null leaves it bare.
    */
-  previewTrack(tiles: readonly { x: number; y: number; frame: string }[], tint: number) {
+  previewTrack(tiles: readonly { x: number; y: number; frame: string | null }[], tint: number) {
     const next = new Map(tiles.map((t) => [idx(this.map, t.x, t.y), t.frame]));
     this.previewTint = tint;
     for (const i of [...this.trackPreview.keys()])
@@ -2070,9 +2070,14 @@ export class WorldRenderer {
   /** Tile (x, y) as its wear says: the track piece, the deck over it, and how they are tinted. */
   private showWear(x: number, y: number) {
     const i = idx(this.map, x, y),
-      frame = this.trackPreview.get(i) ?? this.trackFrames.get(i),
+      held = this.trackPreview.get(i),
+      frame = held ?? this.trackFrames.get(i),
       s = this.trackSprites.get(i);
     if (frame === undefined || !s) return;
+    if (held === null) {
+      s.texture = Texture.EMPTY;
+      return;
+    }
     const f = this.atlas.get(this.wornOr(frame, x, y));
     s.texture = f.texture;
     s.anchor.set(f.anchorX, f.anchorY);

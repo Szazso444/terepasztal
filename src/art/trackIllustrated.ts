@@ -273,6 +273,10 @@ export function railSleepers(path: RailPath, scale = 1): number[] {
 let ROOM = 0;
 /** What a frame that draws on a neighbouring tile has more on every side, in world px: a tile's step. */
 const SPILL = { x: 32, y: 16 };
+/** A tile beside the frame's own that it draws on as well, and how far in from the edge between them. */
+export interface Spill extends Vec2 {
+  deep: number;
+}
 const project = (p: Vec2) => ({ x: OX + (p.x - p.y) * 32, y: OY + ROOM + (p.x + p.y) * 16 });
 /** The painted materials the frames are drawn with (`generateIllustratedTrackAtlas`). */
 let MATERIALS: TrackMaterials = NO_MATERIALS;
@@ -400,7 +404,7 @@ const RAIL_LINES: { width: 0 | 1 | 2; dy: number }[] = [
  * `spill` lists neighbouring tiles the frame draws on as well; the canvas then has half a tile more
  * on every side.
  */
-function tileCanvas(room = 0, spill: readonly Vec2[] = []) {
+function tileCanvas(room = 0, spill: readonly Spill[] = []) {
   const canvas = document.createElement('canvas');
   const more = spill.length ? SPILL : { x: 0, y: 0 };
   const w = (W + 2 * more.x) * R,
@@ -436,17 +440,26 @@ function tileCanvas(room = 0, spill: readonly Vec2[] = []) {
   };
   // the tile's diamond, and with `room` everything that stands on it up to that height
   c.beginPath();
-  for (const t of [{ x: 0, y: 0 }, ...spill]) {
-    const x = OX + (t.x - t.y) * 32,
-      y = OY + (t.x + t.y) * 16;
-    c.moveTo(x, y - 16.3);
-    c.lineTo(x + 32.6, y);
-    c.lineTo(x + 32.6, y + room);
-    c.lineTo(x, y + room + 16.3);
-    c.lineTo(x - 32.6, y + room);
-    c.lineTo(x - 32.6, y);
+  const open = (x0: number, y0: number, x1: number, y1: number) => {
+    const at = (x: number, y: number) => [OX + (x - y) * 32, OY + (x + y) * 16];
+    const [top, right, low, left] = [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+    c.moveTo(top[0], top[1] - 0.3);
+    c.lineTo(right[0] + 0.6, right[1]);
+    c.lineTo(right[0] + 0.6, right[1] + room);
+    c.lineTo(low[0], low[1] + room + 0.3);
+    c.lineTo(left[0] - 0.6, left[1] + room);
+    c.lineTo(left[0] - 0.6, left[1]);
     c.closePath();
-  }
+  };
+  open(-0.5, -0.5, 0.5, 0.5);
+  // a neighbour as deep as the frame may draw on it, from the edge between the two
+  for (const { x, y, deep } of spill)
+    open(
+      x < 0 ? -0.5 - deep : x * 0.5 - (y ? 0.5 : 0),
+      y < 0 ? -0.5 - deep : y * 0.5 - (x ? 0.5 : 0),
+      x > 0 ? 0.5 + deep : x * 0.5 + (y ? 0.5 : 0),
+      y > 0 ? 0.5 + deep : y * 0.5 + (x ? 0.5 : 0),
+    );
   c.clip();
   return { c, polygon, line, image: () => c.getImageData(0, 0, w, h) };
 }
@@ -698,7 +711,7 @@ function draw(
   seed: number,
   bridge = false,
   scale = 1,
-  spill: readonly Vec2[] = [],
+  spill: readonly Spill[] = [],
 ) {
   const standing = paths.some(({ cls }) => STYLE[cls].beam);
   const { c, polygon, line, image } = tileCanvas(standing ? BEAM_ROOM : 0, spill);
@@ -1315,13 +1328,15 @@ interface TrackJob {
  * The tiles beside each member of a piece that its bed runs over and no switch of the pair covers.
  * The flat S of two joined switches far apart crosses from block to block so slantwise that its
  * shoulders pass over the tile next to the block's corner; the member beside it draws that part.
+ * Between neighbouring lines that tile is the other line's own, and the shoulder stops short of its
+ * sleepers.
  */
 export function spillTiles(
   kind: UnitKind,
   cls: TrackClass,
   rotation: number,
   form: SwitchForm,
-): Vec2[][] {
+): Spill[][] {
   const n = CLASS_N[cls],
     members = unitDef(kind, n, rotation, form).members,
     span = joinSpan(form);
@@ -1342,11 +1357,12 @@ export function spillTiles(
         reach,
     );
   // across the line, so that of the two tiles beside the crossing each switch draws one
-  const across = rotation % 2 ? { x: 0, y: 1 } : { x: 1, y: 0 };
+  const across = rotation % 2 ? { x: 0, y: 1 } : { x: 1, y: 0 },
+    deep = span === 1 ? 0.5 - (STYLE[cls].beam ? 0.32 : 0.27) : 1;
   return members.map((m) =>
-    [across, { x: -across.x, y: -across.y }].filter(
-      (d) => !covered.has(`${m.dx + d.x},${m.dy + d.y}`) && touches(m.dx + d.x, m.dy + d.y),
-    ),
+    [across, { x: -across.x, y: -across.y }]
+      .filter((d) => !covered.has(`${m.dx + d.x},${m.dy + d.y}`) && touches(m.dx + d.x, m.dy + d.y))
+      .map((d) => ({ ...d, deep })),
   );
 }
 /**

@@ -107,7 +107,9 @@ export type UnitKind = 'curve' | 'switch' | 'switch3';
  * Which way a switch's diverging lane is laid: `turn` leaves through the side of the block,
  * `parallel` bends back into an S and leaves through the far end, one track over, and `join<d>`
  * is half of an S to a switch that faces this one on a line `d` tiles over: it leaves through the
- * far end on the slant and runs straight into the other's lane, which is laid the same way.
+ * far end on the slant and runs straight into the other's lane, which is laid the same way. On
+ * lines closer than the switch is wide (`isNear`) the block is only as wide as its half of the S,
+ * so that the other line runs past it.
  */
 export type SwitchForm = 'turn' | 'parallel' | JoinForm;
 export type JoinForm = `join${number}`;
@@ -117,27 +119,77 @@ export function joinSpan(form: SwitchForm | undefined): number | null {
   return form?.startsWith('join') ? Number(form.slice(4)) : null;
 }
 /**
- * The line distances at which two facing switches of block size `n` join by a `join` form. Closer
- * lines run through each other's blocks (1 apart is the `parallel` form); at `2n - 1` and more the
- * two turns meet as they are.
+ * The line distances at which two facing switches of block size `n` join by a `join` form: every one
+ * from neighbouring lines up to `2n - 2`. At `2n - 1` and more the two turns meet as they are.
  */
 export function joinSpans(n: number): number[] {
-  return Array.from({ length: Math.max(0, n - 1) }, (_, i) => n + i);
+  return Array.from({ length: 2 * n - 2 }, (_, i) => i + 1);
 }
 /**
- * Where the switch stands that faces one of block size `n` and rotation `rot` over `d` tiles: the
- * offset of its anchor, and its rotation. Their blocks touch, end to end along the lines.
+ * Is this the form of a switch on a line closer to the next one than the switch is wide? Its block
+ * is narrow. The switch is laid in it and stays so, while the other forms come and go with the track
+ * around it.
  */
-export function facingSwitch(n: number, rot: number, d: number) {
-  let dx = (rot >= 4 ? -1 : 1) * (d - n + 1),
-    dy = n;
-  for (let s = 0; s < rot % 4; s++) [dx, dy] = [-dy, dx];
-  return { dx: dx + 0, dy: dy + 0, rot: (((rot % 4) + 2) % 4) + (rot >= 4 ? 4 : 0) };
+export function isNear(n: number, form: SwitchForm | undefined): boolean {
+  const d = joinSpan(form);
+  return d !== null && d < n;
 }
+/** The tiles between the toes of two joined switches along their lines, both ends counted. */
+const joinLength = (n: number, d: number) => (d < n && d % 2 ? 2 * n - 1 : 2 * n);
 
 /** Block size at rotation 0: a three-way switch is `2n - 1` wide and `n` deep, the rest `n × n`. */
-export function unitSize(kind: UnitKind, n: number): { w: number; h: number } {
+export function unitSize(
+  kind: UnitKind,
+  n: number,
+  form: SwitchForm = 'turn',
+): { w: number; h: number } {
+  if (kind === 'switch' && isNear(n, form)) return { w: Math.floor(joinSpan(form)! / 2) + 1, h: n };
   return kind === 'switch3' ? { w: 2 * n - 1, h: n } : { w: n, h: n };
+}
+/** From a block's own coordinates at rotation 0 to those it has turned to `rot`, both from its anchor. */
+function turned(base: { w: number; h: number }, rot: number, mirror: boolean) {
+  return (p: Vec2): Vec2 => {
+    let x = mirror ? base.w - 1 - p.x : p.x;
+    let y = p.y;
+    let w = base.w;
+    let h = base.h;
+    for (let s = 0; s < rot % 4; s++) {
+      const rx = x - (w - 1) / 2;
+      const ry = y - (h - 1) / 2;
+      x = -ry + (h - 1) / 2;
+      y = rx + (w - 1) / 2;
+      [w, h] = [h, w];
+    }
+    return { x, y };
+  };
+}
+const switchFrame = (n: number, rot: number, form: SwitchForm) =>
+  turned(unitSize('switch', n, form), rot, rot >= 4);
+/**
+ * Where the switch stands that faces one of block size `n` and rotation `rot` over `d` tiles: the
+ * offset of its anchor, and its rotation. Their blocks touch end to end along the lines; on lines an
+ * odd number of tiles apart and closer than the block is wide they touch side by side.
+ */
+export function facingSwitch(n: number, rot: number, d: number) {
+  const form: SwitchForm = `join${d}`,
+    other = ((rot + 2) % 4) + (rot >= 4 ? 4 : 0),
+    toe = switchFrame(n, rot, form)({ x: d, y: joinLength(n, d) - 1 }),
+    own = switchFrame(n, other, form)({ x: 0, y: 0 });
+  return { dx: toe.x - own.x, dy: toe.y - own.y, rot: other };
+}
+/**
+ * From the anchor of a switch `n` wide to the anchor of the same switch in the narrow block of
+ * `join<d>`, on the same line with its toe on the same tile.
+ */
+export function nearAnchor(n: number, rot: number, d: number) {
+  const wide = switchFrame(n, rot, 'turn')({ x: 0, y: 0 }),
+    near = switchFrame(n, rot, `join${d}`)({ x: 0, y: 0 });
+  return { dx: wide.x - near.x, dy: wide.y - near.y };
+}
+/** How many tiles a tile of a switch's full block lies from the switch's own line. */
+export function tilesOffLine(n: number, rot: number, dx: number, dy: number) {
+  const toe = switchFrame(n, rot, 'turn')({ x: 0, y: 0 });
+  return Math.abs(rot % 2 ? dy - toe.y : dx - toe.x);
 }
 
 /**
@@ -162,23 +214,9 @@ export function unitDef(
   const hit = unitCache.get(key);
   if (hit) return hit;
   const R = n - 0.5;
-  const base = unitSize(kind, n);
-  const mirror = kind === 'switch' && rot >= 4;
+  const base = unitSize(kind, n, form);
   const steps = rot % 4;
-  const xf = (p: Vec2): Vec2 => {
-    let x = mirror ? base.w - 1 - p.x : p.x;
-    let y = p.y;
-    let w = base.w;
-    let h = base.h;
-    for (let s = 0; s < steps; s++) {
-      const rx = x - (w - 1) / 2;
-      const ry = y - (h - 1) / 2;
-      x = -ry + (h - 1) / 2;
-      y = rx + (w - 1) / 2;
-      [w, h] = [h, w];
-    }
-    return { x, y };
-  };
+  const xf = turned(base, rot, kind === 'switch' && rot >= 4);
   const odd = steps % 2 === 1;
   const W = odd ? base.h : base.w;
   const H = odd ? base.w : base.h;
@@ -281,19 +319,24 @@ const OFF_CORNER = 0.01;
  * anchor's north edge heading south, one arc to the middle of the S, on the block's far edge, where
  * the other switch's half takes over in the same direction. Over 2n tiles, two arcs of one radius
  * give tan(θ/2) = d/2n and R sin θ = n. With an odd `d` the middle is a tile corner, so the two
- * halves meet a hair beside it: `long` says on which side, and the two of a pair differ.
+ * halves meet a hair beside it: `long` says on which side, and the two of a pair differ. Closer than
+ * the block is wide an odd S is one tile shorter instead: its middle lies on the edge between two
+ * tiles side by side, and neither half needs a tile of the other's line.
  */
 function joinLeg(n: number, d: number, long: boolean): { pts: Vec2[]; radius: number } {
-  const theta = 2 * Math.atan(d / (2 * n));
-  const R = n / Math.sin(theta);
-  const reach = d % 2 ? 1 + ((long ? 1 : -1) * OFF_CORNER * 2) / d : 1;
+  const half = joinLength(n, d) / 2;
+  const theta = 2 * Math.atan(d / (2 * half));
+  const R = half / Math.sin(theta);
+  const corner = d % 2 === 1 && Number.isInteger(half);
+  const reach = corner ? 1 + ((long ? 1 : -1) * OFF_CORNER * 2) / d : 1;
   const STEPS = 96;
   const pts = Array.from({ length: STEPS + 1 }, (_, i) => {
     const a = theta * (i / STEPS);
     return { x: (R - R * Math.cos(a)) * reach, y: -0.5 + R * Math.sin(a) };
   });
   // exactly on the edge, as the tile across it starts there
-  pts[STEPS].y = n - 0.5;
+  pts[STEPS].y = half - 0.5;
+  if (!corner) pts[STEPS].x = d / 2;
   return { pts, radius: R };
 }
 

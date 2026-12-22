@@ -16,6 +16,7 @@ import { Train, defaultStop } from './trains';
 import { levelAt, tileLevels } from '../world/elevation';
 import { Terrain, type PropInstance } from '../world/tiles';
 import type { TrackItem } from '../world/track';
+import { facingSwitch, nearAnchor } from '../world/trackGeom';
 
 type Tile = { x: number; y: number };
 
@@ -180,6 +181,29 @@ describe('building, one action one step', () => {
     expect(form()).toBe('turn');
     g.history.redo();
     expect(form()).toBe('parallel');
+  });
+
+  it('a switch on the next line: the one it joins gives up its block and gets it back', () => {
+    const g = game();
+    const item: TrackItem = { kind: 'switch', cls: 'main' };
+    for (const rot of [0, 5]) {
+      const at = { x: 20 + rot * 3, y: ROW };
+      g.commands.act(() => g.builder.placeTrack(at.x, at.y, item, rot));
+      g.track.get(at.x, at.y)!.wear.health = 0.5;
+      const own = nearAnchor(3, rot, 1),
+        f = facingSwitch(3, rot, 1),
+        back = nearAnchor(3, f.rot, 1);
+      const held = { x: at.x + own.dx + f.dx - back.dx, y: at.y + own.dy + f.dy - back.dy };
+      // a wire over the whole block: what hung over the tiles given up goes with their rail
+      const wired = g.track.unitTiles(at.x, at.y);
+      g.commands.act(() => wired.forEach((t) => g.builder.placeSupply(t.x, t.y, 'catenary')));
+      roundTrip(g, () => g.builder.placeTrack(held.x, held.y, item, f.rot));
+      expect(g.history.undoLabel).toBe('Built 3 tiles of Main Line');
+      expect(g.track.get(at.x + own.dx, at.y + own.dy)).toMatchObject({ form: 'join1' });
+      for (const t of wired)
+        expect(!!g.catenary.supplyAt(t.x, t.y)).toBe(g.track.get(t.x, t.y)?.rot === rot);
+      roundTrip(g, () => g.builder.removeTrack(at.x + own.dx, at.y + own.dy));
+    }
   });
 
   it('a station, with the spur to the roads it got for free', () => {

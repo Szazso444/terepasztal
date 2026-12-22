@@ -26,7 +26,7 @@ import {
   type TrackClass,
   type TrackItem,
 } from '../world/track';
-import { joinSpans, type SwitchForm } from '../world/trackGeom';
+import { isNear, joinSpans, type SwitchForm } from '../world/trackGeom';
 import { DIRS, DIR_DX, DIR_DY, opposite, type Dir } from '../engine/iso';
 import { arrowPolygon, diamondPolygon, edgeMiddle } from './dirArrow';
 import type { MarkPolygon } from '../render/dirMarks';
@@ -373,7 +373,7 @@ export class BuildController {
    */
   onNote: ((text: string | null, bad: boolean, x: number, y: number) => void) | null = null;
   /** The switch that would swing its leg to the one held, as `showGhosts` lists tiles. */
-  private joined: { x: number; y: number; frame: string }[] = [];
+  private joined: { x: number; y: number; frame: string | null }[] = [];
   private noteNow: { text: string; bad: boolean } | null = null;
   /** the arrows this frame draws over the ghosts (`DirMarks`); none by default */
   private marks: MarkPolygon[] = [];
@@ -692,9 +692,11 @@ export class BuildController {
             this.act(() => this.builder.placeLine(snap.pieces));
             continue;
           }
+          const waits = this.waitsForPartner(t, item);
           const placed = this.act(() => this.builder.placeTrack(t.x, t.y, item, this.rot));
           // a piece that touches no track is no mistake, but the player should know it stands alone
           if (placed && !this.touchesTrack(t, item)) this.onTip?.(STR.build.pieceAlone);
+          else if (placed && waits) this.onTip?.(STR.build.switchWaits);
         }
     }
     if (!inMap) {
@@ -770,27 +772,47 @@ export class BuildController {
   /**
    * The ghosts of a wide piece, one per footprint tile. A switch that can stand there shows in the
    * form it would take, and where it would run into a switch that faces it, that one swings its leg
-   * to it as well (`joined`).
+   * to it as well (`joined`). Beside a close line it shows in its narrow block, and the switch it
+   * faces without the tiles it would give up.
    */
   private unitGhosts(x: number, y: number, item: TrackItem, rot: number, ok: boolean) {
     const { track } = this.builder;
     const frames = (ax: number, ay: number, r: number, form?: SwitchForm) =>
-      footprintOf(ax, ay, item.kind, r, item.cls).map((f, m) => ({
+      footprintOf(ax, ay, item.kind, r, item.cls, form).map((f, m) => ({
         x: f.x,
         y: f.y,
         frame: `track/${itemKey(item)}_${r}${formTag(form)}_m${m}`,
       }));
     if (item.kind !== 'switch') return frames(x, y, rot);
     // drawn when first asked for: by the time the player finds the place they are in
-    for (const span of joinSpans(CLASS_N[item.cls]))
-      this.world.askJoin?.({ line: item.cls, rot, span });
+    const n = CLASS_N[item.cls];
+    for (const span of joinSpans(n))
+      if (span >= n) this.world.askJoin?.({ line: item.cls, rot, span });
+    const drawn = (g: { x: number; y: number; frame: string }) => ({
+      ...g,
+      frame: this.world.drawnTrack?.(g.frame) ?? g.frame,
+    });
+    const site = track.switchPlace(x, y, rot, item.cls);
+    if (isNear(n, site.form)) {
+      const partner = ok ? track.nearPartner(x, y, rot, item.cls) : null;
+      if (partner)
+        this.joined = [
+          ...this.builder.freedBy(x, y, item, rot).map((t) => ({ ...t, frame: null })),
+          ...frames(partner.other.x, partner.other.y, partner.other.rot, partner.form).map(drawn),
+        ];
+      return frames(site.x, site.y, rot, site.form).map(drawn);
+    }
     if (!ok) return frames(x, y, rot);
     const other = track.joinAt(x, y, rot, item.cls);
     if (other) this.joined = frames(other.x, other.y, other.rot, other.form);
-    return frames(x, y, rot, track.formFor(x, y, rot, item.cls)).map((g) => ({
-      ...g,
-      frame: this.world.drawnTrack?.(g.frame) ?? g.frame,
-    }));
+    return frames(x, y, rot, track.formFor(x, y, rot, item.cls)).map(drawn);
+  }
+
+  /** Would a switch laid here stand beside a close line, with no switch there to join yet? */
+  private waitsForPartner(t: Tile, item: TrackItem): boolean {
+    const { track } = this.builder;
+    if (item.kind !== 'switch' || track.nearPartner(t.x, t.y, this.rot, item.cls)) return false;
+    return isNear(CLASS_N[item.cls], track.switchPlace(t.x, t.y, this.rot, item.cls).form);
   }
 
   /** The tiles around a piece's footprint that hold track: what it would join, or does. */

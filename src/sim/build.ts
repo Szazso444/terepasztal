@@ -4,6 +4,7 @@ import { NO_LEVEL, levelAt, tileLevels } from '../world/elevation';
 import { reshape, type Reshape } from '../world/reshape';
 import type { RegionState } from '../world/regions';
 import {
+  CLASS_N,
   TrackGraph,
   pieceCost,
   footprintOf,
@@ -20,6 +21,7 @@ import {
   type TrackKind,
   type TrackPiece,
 } from '../world/track';
+import { nearAnchor, type SwitchForm } from '../world/trackGeom';
 import { DIR_DX as DDX, DIR_DY as DDY, opposite } from '../engine/iso';
 import { SUPPLY_DEFS, type Catenary, type SupplyKind } from './catenary';
 import { TrackWear } from './wear';
@@ -1053,6 +1055,7 @@ export class Builder {
     anchor: boolean,
     replace: boolean,
     clear = false,
+    freed = false,
   ): string | null {
     if (!inBounds(this.map, x, y)) return STR.build.offMap;
     if (!this.unlocked(x, y)) return this.lockedReason(x, y);
@@ -1081,7 +1084,7 @@ export class Builder {
     const existing = this.track.get(x, y);
     // a wide piece needs its whole footprint free of track; a one-tile piece may replace another
     // one-tile piece (outside a line) but never a member of a wide one
-    if (existing && (!anchor || existing.unit || !replace)) return STR.build.trackInWay;
+    if (existing && !freed && (!anchor || existing.unit || !replace)) return STR.build.trackInWay;
     return null;
   }
   /**
@@ -1132,10 +1135,14 @@ export class Builder {
     if (this.lineLocked(itemAge(item)))
       return { ok: false, cost: {}, reason: STR.build.tierLocked(itemAge(item)) };
     const wide = isUnitKind(kind, item.cls);
-    const tiles = footprintOf(x, y, kind, rot, item.cls);
+    const { x: ax, y: ay, form } = this.switchSite(x, y, item, rot);
+    const tiles = footprintOf(ax, ay, kind, rot, item.cls, form);
+    // the switch it faces gives up what its narrow block does not need
+    const freed = new Set(this.freedBy(x, y, item, rot).map((t) => this.key(t.x, t.y)));
     for (const [i, t] of tiles.entries()) {
-      const clear = wide && memberClear(kind, item.cls, rot, i);
-      const why = this.checkTrackTile(t.x, t.y, kind, !wide, replace, clear);
+      const clear = wide && memberClear(kind, item.cls, rot, i, form);
+      const free = freed.has(this.key(t.x, t.y));
+      const why = this.checkTrackTile(t.x, t.y, kind, !wide, replace, clear, free);
       if (why) return { ok: false, cost: {}, reason: why };
     }
     const inside = this.insideRefusal(tiles);
@@ -1151,7 +1158,7 @@ export class Builder {
     if (heavy) return { ok: false, cost: {}, reason: heavy };
     // class compatibility with the neighbours the new piece would open onto
     const probe = new TrackGraph(this.map.w, this.map.h);
-    probe.place(x, y, kind, rot, item.cls, item.cls2);
+    probe.place(ax, ay, kind, rot, item.cls, item.cls2, form);
     // A road on a tile the piece covers makes a level crossing there, which only a plain straight
     // across the road can be (src/sim/roads.ts).
     for (const t of tiles) {
@@ -1278,7 +1285,8 @@ export class Builder {
   placeTrack(x: number, y: number, item: TrackItem, rot: number): boolean {
     const c = this.checkTrack(x, y, item, rot);
     if (!c.ok) return false;
-    const existing = this.track.get(x, y);
+    // a wide piece replaces nothing: the tile the pointer holds its anchor on may be another's
+    const existing = isUnitKind(item.kind, item.cls) ? undefined : this.track.get(x, y);
     if (
       existing &&
       existing.kind === item.kind &&
@@ -1293,10 +1301,54 @@ export class Builder {
     sfx('build.place');
     return true;
   }
+  /** Where a piece held with its anchor at (x, y) is laid, and a switch's form (`switchPlace`). */
+  private switchSite(x: number, y: number, item: TrackItem, rot: number) {
+    if (item.kind !== 'switch') return { x, y, form: 'turn' as SwitchForm };
+    return this.track.switchPlace(x, y, rot, item.cls);
+  }
+  /**
+   * The tiles the switch that one held at (x, y) would join gives up for it: what its full block
+   * covers and its narrow one does not (`TrackGraph.nearPartner`).
+   */
+  freedBy(x: number, y: number, item: TrackItem, rot: number) {
+    if (item.kind !== 'switch' || !isUnitKind('switch', item.cls)) return [];
+    const partner = this.track.nearPartner(x, y, rot, item.cls);
+    if (!partner?.full) return [];
+    const { other, form, full } = partner;
+    const kept = footprintOf(other.x, other.y, 'switch', other.rot, item.cls, form);
+    return this.track
+      .unitTiles(full.x, full.y)
+      .filter((t) => !kept.some((k) => k.x === t.x && k.y === t.y));
+  }
   /** Lay a piece its check let through, with everything that follows from it: no price, no sound. */
   private layTrack(x: number, y: number, item: TrackItem, rot: number) {
-    this.log?.track(x, y, { ...item, rot });
-    this.trackChanged(this.track.place(x, y, item.kind, rot, item.cls, item.cls2));
+    const site = this.switchSite(x, y, item, rot),
+      partner = item.kind === 'switch' ? this.track.nearPartner(x, y, rot, item.cls) : null;
+    const freed = this.freedBy(x, y, item, rot);
+    if (freed.length) this.clearRailside(freed);
+    const tiles = partner?.full ? this.narrow(partner.full, partner.other, partner.form) : [];
+    this.log?.track(site.x, site.y, {
+      ...item,
+      rot,
+      ...(site.form !== 'turn' && { form: site.form }),
+    });
+    tiles.push(...this.track.place(site.x, site.y, item.kind, rot, item.cls, item.cls2, site.form));
+    this.trackChanged(tiles);
+  }
+  /** The switch in the full block at `full` stands in its narrow one from now on; the tiles of both. */
+  private narrow(
+    full: { x: number; y: number },
+    to: { x: number; y: number; rot: number },
+    form: SwitchForm,
+  ): { x: number; y: number }[] {
+    const { cls, wear } = this.track.get(full.x, full.y)!;
+    this.log?.track(full.x, full.y, null, undefined, true);
+    const tiles = this.track.removeAt(full.x, full.y);
+    const now = { kind: 'switch', cls, rot: to.rot, form, health: wear.health } as const;
+    this.log?.track(to.x, to.y, now, undefined, true);
+    this.track.place(to.x, to.y, 'switch', to.rot, cls, undefined, form);
+    for (const t of this.track.unitTiles(to.x, to.y)) this.track.get(t.x, t.y)!.wear = wear;
+    return tiles;
   }
   /** The track on `tiles` was laid or lifted: everything that follows from it. */
   private trackChanged(tiles: { x: number; y: number }[]) {
@@ -1308,16 +1360,32 @@ export class Builder {
     for (const t of this.track.refreshSwitchForms(tiles)) this.onTrackChanged?.(t.x, t.y);
     for (const t of tiles) this.checkOrphans(t.x, t.y);
   }
+  /** The anchor of the switch in a narrow block whose full block would have its anchor at (x, y). */
+  private nearStanding(x: number, y: number, item: TrackItem, rot: number) {
+    const n = CLASS_N[item.cls];
+    for (let d = 1; d < n; d++) {
+      const own = nearAnchor(n, rot, d),
+        at = { x: x + own.dx, y: y + own.dy },
+        p = this.track.get(at.x, at.y);
+      if (p?.kind !== 'switch' || p.cls !== item.cls || p.rot !== rot || p.form !== `join${d}`)
+        continue;
+      if (p.unit?.ax === at.x && p.unit.ay === at.y) return at;
+    }
+    return null;
+  }
   /**
    * The piece with its anchor at (x,y) stands already: the same kind, class and turn (a switch's
    * form aside, which the track around it chooses). A line skips it.
    */
   private standing(x: number, y: number, item: TrackItem, rot: number) {
-    const [t] = footprintOf(x, y, item.kind, rot, item.cls);
-    const p = this.track.get(t.x, t.y);
+    const { x: ax, y: ay } =
+      item.kind === 'switch' ? (this.nearStanding(x, y, item, rot) ?? { x, y }) : { x, y };
+    const p = this.track.get(ax, ay);
     if (!p) return false;
     const n = rotationCount(item.kind);
-    const anchor = isUnitKind(item.kind, item.cls) ? p.unit?.ax === x && p.unit.ay === y : !p.unit;
+    const anchor = isUnitKind(item.kind, item.cls)
+      ? p.unit?.ax === ax && p.unit.ay === ay
+      : !p.unit;
     return (
       anchor &&
       p.kind === item.kind &&
@@ -1492,12 +1560,7 @@ export class Builder {
     const p = this.track.get(x, y);
     if (!p) return false;
     const tiles = this.track.unitTiles(x, y);
-    // a signal or pole standing on the tile goes with it
-    for (const t of tiles) {
-      const dec = this.decorAt(t.x, t.y);
-      if (dec && decorDef(dec.id).onTrack && !decorDef(dec.id).anyTile) this.removeDecor(t.x, t.y);
-    }
-    for (const t of tiles) if (this.catenary?.supplyAt(t.x, t.y)) this.removeSupply(t.x, t.y);
+    this.clearRailside(tiles);
     const anchor = this.track.anchorOf(x, y);
     this.log?.track(anchor.x, anchor.y, null);
     this.track.removeAt(x, y);
@@ -1505,6 +1568,14 @@ export class Builder {
     this.trackChanged(tiles);
     sfx('build.remove');
     return true;
+  }
+  /** Take what stands only where there is rail off `tiles`, whose rail goes: signals, poles, wires. */
+  private clearRailside(tiles: readonly { x: number; y: number }[]) {
+    for (const t of tiles) {
+      const dec = this.decorAt(t.x, t.y);
+      if (dec && decorDef(dec.id).onTrack && !decorDef(dec.id).anyTile) this.removeDecor(t.x, t.y);
+    }
+    for (const t of tiles) if (this.catenary?.supplyAt(t.x, t.y)) this.removeSupply(t.x, t.y);
   }
   /** Re-evaluate platform access of the stations around a changed track tile. */
   private checkOrphans(x: number, y: number) {
