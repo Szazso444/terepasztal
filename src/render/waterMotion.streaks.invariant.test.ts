@@ -199,8 +199,10 @@ describe('drawStreaks draws what it always drew (#559)', () => {
             expect(b.vertices, `${name} ${a}`).toBe(n * (width ? 6 : 4));
             expect(b.indexCount).toBe(n * (width ? 12 : 6));
             // every index a draw of the whole array reads is inside this fill's vertices, or 0
-            for (let i = 0; i < b.indices.length; i++)
-              expect(b.indices[i]).toBeLessThan(Math.max(1, b.vertices));
+            // (one assertion a mesh: one an index took over the 5 s limit on CI)
+            let top = 0;
+            for (let i = 0; i < b.indices.length; i++) top = Math.max(top, b.indices[i]);
+            expect(top, `${name} ${a}`).toBeLessThan(Math.max(1, b.vertices));
           }
         });
       }
