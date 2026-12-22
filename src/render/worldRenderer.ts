@@ -356,6 +356,8 @@ export class WorldRenderer {
    * track and under the ground lights, the harvest highlight and everything that stands.
    */
   readonly crossings = new Container();
+  /** The trains' shadows (trainShadow.ts), over the rails and under everything that stands. */
+  readonly trainShade = new Container();
   readonly platforms = new Container();
   /** Piers of bridges carried over land, standing on the ground under their decks. */
   private piers = new Container();
@@ -713,6 +715,7 @@ export class WorldRenderer {
       this.platforms,
       this.track,
       this.crossings,
+      this.trainShade,
       this.glassOver,
       this.lights,
       this.harvest.layer,
@@ -3075,6 +3078,10 @@ export class WorldRenderer {
       sgx: bed.axis === 'x' ? grade : 0,
       sgy: bed.axis === 'y' ? grade : 0,
     };
+  }
+  /** Whether tile position (x, y) is on a floor dug under the ground, seen or not. */
+  underHill(x: number, y: number) {
+    return this.underground.floorAt(Math.round(x), Math.round(y)) !== undefined;
   }
   /** Height of a bridge deck above the ground under it, in world pixels (0 off bridges). */
   deckLift(x: number, y: number) {

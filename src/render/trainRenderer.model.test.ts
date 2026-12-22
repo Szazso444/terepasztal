@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Container, Graphics, Sprite, Texture, type Matrix } from 'pixi.js';
 import { CouplingSprites } from './couplingSprites';
-import { NIGHT_SHARE, TrainRenderer } from './trainRenderer';
+import { ENGINE_NIGHT_SHARE, NIGHT_SHARE, TrainRenderer } from './trainRenderer';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { SwingSprite } from './swingSprite';
 import { spriteFacing } from './spriteFacing';
@@ -374,6 +374,19 @@ describe('TrainRenderer with a rendered model', () => {
     }
   });
 
+  it('darkens the wagons with the houses, more than the black engine ahead of them', () => {
+    const night = 0x5b6bad,
+      layer = new Container(),
+      atmosphere = new AtmosphereTint(layer),
+      renderer = new TrainRenderer(modelAtlas().atlas, layer);
+    atmosphere.apply(night);
+    renderer.update([trainOf([PLAIN_WAGON], 0)], 1);
+    const tints = layer.children.filter((c) => c instanceof Sprite).map((c) => c.tint);
+    expect(tints).toContain(shareOf(night, NIGHT_SHARE));
+    expect(tints).not.toContain(shareOf(night, ENGINE_NIGHT_SHARE));
+    expect(NIGHT_SHARE).toBeGreaterThan(ENGINE_NIGHT_SHARE);
+  });
+
   it('shows its body and wheels under the night colour, once, and its windows at their own', () => {
     const night = 0x5b6bad,
       train = trainOf([STEAM], 1),
@@ -392,8 +405,8 @@ describe('TrainRenderer with a rendered model', () => {
       lights = sprites.filter((c) => c.label === 'emissive'),
       solid = sprites.filter((c) => c.label !== 'emissive');
     expect(solid.length).toBeGreaterThanOrEqual(3);
-    // a train takes only its share of the night, all of it alike
-    for (const s of solid) expect(s.tint).toBe(shareOf(night, NIGHT_SHARE));
+    // an engine takes only its share of the night, all of it alike
+    for (const s of solid) expect(s.tint).toBe(shareOf(night, ENGINE_NIGHT_SHARE));
     expect(lights).toHaveLength(2);
     for (const l of lights) {
       expect(lit.keyOf(l)).toContain('_lit_f');

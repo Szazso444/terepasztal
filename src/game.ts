@@ -104,6 +104,7 @@ import { Inventory } from './gacha/inventory';
 import { Fleet } from './sim/fleet';
 import { IronTone } from './render/ironTone';
 import { TrainRenderer } from './render/trainRenderer';
+import { TrainShadows } from './render/trainShadow';
 import { FollowCamera } from './ui/followCamera';
 import { frameShift } from './ui/dockFraming';
 import { ScreenManager } from './ui/modal';
@@ -1779,6 +1780,16 @@ export class Game implements UiHost {
       const cls = this.track.get(Math.round(x), Math.round(y))?.cls;
       return cls && onBeam(cls) ? { ...rail, dz: rail.dz - BEAM_RIDE * UP_TILE_PX } : rail;
     });
+    // a shadow on a bridge stays on its deck; under the ground no light throws one
+    const shadows = new TrainShadows(
+      (x, y) => this.world.deckLift(Math.round(x), Math.round(y)) > 1,
+    );
+    this.world.trainShade.addChild(shadows.mesh);
+    this.trainRenderer.shadows = shadows;
+    this.trainRenderer.shadeless = (x, y) => {
+      const cls = this.track.get(Math.round(x), Math.round(y))?.cls;
+      return (!!cls && onBeam(cls)) || this.world.underHill(x, y);
+    };
     // vehicles still inside an engine shed are hidden until they roll out; a car under the ground
     // is the portals' to hide (`TunnelPortals.dress`), as only they know what shows at a mouth
     // a shed hides what stands in it; a platform station beside its line (`trackRows`) is open

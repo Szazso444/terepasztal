@@ -24,6 +24,7 @@ import { PhaseCounter, WheelRolls, phaseIndex, phaseKey } from './runningGear';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { advanceSpin, DistanceGlide, spinPhase } from './wheelSpin';
 import { spriteFacing, snapTrainPixel } from './spriteFacing';
+import type { ShadowBody, TrainShadows } from './trainShadow';
 import {
   facingOf,
   DRAWN_FACINGS,
@@ -116,6 +117,7 @@ export class TrainRenderer {
     this.night = night;
     for (const light of this.windowLights.values()) light.alpha = night * 0.9;
     for (const light of this.modelLights.values()) light.alpha = night * 0.9;
+    this.shadows?.setNight(night);
   }
   private cars = new Map<number, VehicleSprites[]>();
   /** Each train's couplings: one drawn link per joint between two rendered models, in joint order. */
@@ -123,6 +125,12 @@ export class TrainRenderer {
   /** train under the cursor (bright outline pulse) and the selected one (steady tint) */
   hoverId: number | null = null;
   selectedId: number | null = null;
+  /** the shadow the trains lay on the ground (trainShadow.ts); none when absent */
+  shadows: TrainShadows | null = null;
+  /** whether a place is under the ground, where no light throws one */
+  shadeless: ((x: number, y: number) => boolean) | null = null;
+  /** How much of its shadow each body part throws now: it comes and goes softly at a portal. */
+  private shade = new WeakMap<Container, number>();
   /** vehicles standing inside an engine shed are not drawn */
   hideAt: ((x: number, y: number) => boolean) | null = null;
   /**
@@ -132,6 +140,8 @@ export class TrainRenderer {
    * they count. Null: every vehicle is drawn.
    */
   trackAt: ((x: number, y: number) => boolean) | null = null;
+  /** How much of the night the vehicle being drawn takes, set per vehicle. */
+  private share = NIGHT_SHARE;
   /** The vehicle being drawn stands off the track: set per vehicle, read when a part is posed. */
   private offTrack = false;
   private readonly frameKeys: FrameKeys;
@@ -410,7 +420,7 @@ export class TrainRenderer {
       return ws;
     }
     place(ws, (f) => `${stem}_w${phase}_f${f}`);
-    setOwnTint(ws, tint, NIGHT_SHARE);
+    setOwnTint(ws, tint, this.share);
     ws.visible = owner.visible;
     return ws;
   }
@@ -470,6 +480,7 @@ export class TrainRenderer {
   update(trains: Iterable<Train>, alpha: number, dt = 0) {
     this.clock += dt;
     const seen = new Set<number>();
+    this.shadows?.begin();
     for (const t of trains) {
       if (!this.modelsIn(t)) continue;
       seen.add(t.id);
@@ -493,10 +504,47 @@ export class TrainRenderer {
         return [];
       });
       this.couple(t, drawn, tint);
+      this.throwShadow(t, list, alpha, dt);
     }
+    this.shadows?.end();
     for (const id of [...this.cars.keys()]) if (!seen.has(id)) this.remove(id);
     // vehicles no longer shown give their pages back after a while
     if (this.pagesAsked) this.atlas.sweep();
+  }
+
+  /** The shadow of one train, from where its bodies were just drawn. */
+  private throwShadow(t: Train, list: VehicleSprites[], alpha: number, dt: number) {
+    if (!this.shadows) return;
+    const bodies: ShadowBody[] = [],
+      lifts: number[] = [];
+    list.forEach((c, i) => {
+      const cur = t.vehiclePoses[i],
+        previous = t.prevVehiclePoses[i]?.segments,
+        narrow = vehicleDef(t, i).gauge === 'narrow';
+      cur?.segments.forEach((seg, k) => {
+        const ps = previous?.[k],
+          s = c.parts[k],
+          x = ps ? lerp(ps.x, seg.x, alpha) : seg.x,
+          y = ps ? lerp(ps.y, seg.y, alpha) : seg.y,
+          angle = ps ? lerpAngle(ps.angle, seg.angle, alpha) : seg.angle,
+          shown = s?.visible && !s.mask && !this.shadeless?.(x, y) ? 1 : 0,
+          was = this.shade.get(s) ?? shown,
+          strength = was + Math.sign(shown - was) * Math.min(Math.abs(shown - was), dt * 4),
+          box = c.stem === null ? undefined : this.boxes.get(`${c.stem}_${seg.part}`);
+        this.shade.set(s, strength);
+        bodies.push({
+          x,
+          y,
+          angle,
+          length: seg.L,
+          width: box?.width ?? (narrow ? NARROW_WIDTH : BODY_WIDTH),
+          height: box?.height ?? (narrow ? 0.4 : 0.55),
+          strength,
+        });
+        lifts.push(this.bodyGround(seg, ps, alpha, x, y).dz);
+      });
+    });
+    this.shadows.add(bodies, lifts);
   }
 
   /** Draw vehicle `i` of a train, one without a rendered model. */
@@ -512,6 +560,7 @@ export class TrainRenderer {
     if (!cur) return;
     const prev = t.prevVehiclePoses[i];
     this.offTrack = !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
+    this.share = nightShare(t, i);
     const flip = t.reversed ? Math.PI : 0;
     const engine = engineAt(t, i);
     let bi = 0;
@@ -569,7 +618,7 @@ export class TrainRenderer {
         if (light) light.visible = false;
       }
       // under the night's colour where the layer has one (atmosphere.ts)
-      setOwnTint(s, tint, NIGHT_SHARE);
+      setOwnTint(s, tint, this.share);
       under = Math.min(under, s.zIndex - 1);
       if (c.spec.drawBogies)
         for (let k = 0; k < seg.bogies.length; k++) {
@@ -621,13 +670,13 @@ export class TrainRenderer {
             seg.L / 2,
           );
           const col = (PAL as unknown as Record<string, RGB>)[cargoDef(w.cargo).color] ?? PAL.white;
-          setOwnTint(c.load, hex(col), NIGHT_SHARE);
+          setOwnTint(c.load, hex(col), this.share);
         } else c.load.visible = false;
         for (const m of c.loadMore) m.visible = false;
       }
     }
     c.undercarriage.zIndex = under;
-    setOwnTint(c.undercarriage, 0xffffff, NIGHT_SHARE);
+    setOwnTint(c.undercarriage, 0xffffff, this.share);
   }
 
   /**
@@ -648,6 +697,7 @@ export class TrainRenderer {
     if (!cur) return ends;
     const prev = t.prevVehiclePoses[i];
     this.offTrack = !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
+    this.share = nightShare(t, i);
     const flip = t.reversed ? Math.PI : 0;
     const engine = engineAt(t, i);
     const vdef = vehicleDef(t, i);
@@ -732,7 +782,7 @@ export class TrainRenderer {
         if (light) light.visible = false;
       }
       // under the night's colour where the layer has one (atmosphere.ts)
-      setOwnTint(s, tint, NIGHT_SHARE);
+      setOwnTint(s, tint, this.share);
       ends.push({ x, y, angle, L: seg.L, z: s.zIndex, visible: s.visible });
       // wheels fixed in this part's frame (coupled wheels and their rods, a rigid tender's, a
       // two-axle wagon's): a layer of their own drawn right over the body, posed as it is
@@ -844,7 +894,7 @@ export class TrainRenderer {
             // every copy takes the depth of the wagon's middle: placed by its own position the far ones
             // would be drawn under the body they lie on
             sprite.zIndex = depthKey(x, y, 16);
-            setOwnTint(sprite, hex(col), NIGHT_SHARE);
+            setOwnTint(sprite, hex(col), this.share);
           });
         } else {
           c.load.visible = false;
@@ -853,7 +903,7 @@ export class TrainRenderer {
       }
     });
     c.undercarriage.zIndex = under;
-    setOwnTint(c.undercarriage, 0xffffff, NIGHT_SHARE);
+    setOwnTint(c.undercarriage, 0xffffff, this.share);
     return ends;
   }
 
@@ -962,10 +1012,16 @@ export class TrainRenderer {
 }
 
 /**
- * How much of the night's colour a train takes. Black iron has little light to lose: under the whole
- * of it an engine is a hole in the picture, where the player most wants to see what runs.
+ * How much of the night's colour a train takes: the wagons nearly all of it, as the houses do, or
+ * they glow in the dark. Black iron has little light to lose: under the whole of it an engine is a
+ * hole in the picture, where the player most wants to see what runs.
  */
-export const NIGHT_SHARE = 0.6;
+export const NIGHT_SHARE = 0.92;
+export const ENGINE_NIGHT_SHARE = 0.72;
+/** The share of the vehicle at a place in the consist. */
+function nightShare(t: Train, i: number) {
+  return i < t.locos.length ? ENGINE_NIGHT_SHARE : NIGHT_SHARE;
+}
 /** The size of a body as it pitches on a grade, tiles. */
 type Box = Pick<Bend, 'length' | 'width' | 'height'>;
 /** A body part with a rendered model: its name, its length and its gauge, for the box it pitches as. */
