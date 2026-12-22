@@ -11,8 +11,8 @@ const GUST_AT = 0.7;
 /** Trees this close to a train (tiles on the ground, either axis) and in front of it turn see-through. */
 const FADE_TILES = 1.3;
 /** How see-through their lower part gets, in steps, and how fast (per second) they ease there and back. */
-export const FADE_ALPHA = 0.35;
-const FADE_STEPS = [1, 0.7, 0.5, FADE_ALPHA];
+export const FADE_ALPHA = 0.38;
+const FADE_STEPS = [1, 0.8, 0.6, FADE_ALPHA];
 const FADE_RATE = 6;
 /** A tree reads the gust once in this many of its moves: a gust is slow, and dear to read. */
 const GUST_EVERY = 4;

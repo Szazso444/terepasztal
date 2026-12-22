@@ -401,9 +401,8 @@ export class SurfaceAssets {
     return result;
   }
   /**
-   * Picture `key` with its lower part see-through: the top 40 % is kept, and from there the alpha
-   * eases down to `level` (0..1) by 60 % of the height and stays there. A tree between the eye and
-   * a train shows the train through its trunk and lower leaves, not through its crown.
+   * Picture `key` see-through at `level` (0..1), its crown a little less so than its trunk. The
+   * whole tree goes: one that kept its crown and lost its foot hung in the air.
    */
   faded(key: string, f: FrameInfo, level: number) {
     const id = `${key}|fade${level}`;
@@ -412,8 +411,7 @@ export class SurfaceAssets {
       const { canvas, ctx, pixels } = read(f),
         { width: w, height: h, data } = pixels;
       for (let y = 0; y < h; y++) {
-        const t = Math.max(0, Math.min(1, (y / h - 0.4) / 0.2)),
-          k = 1 - (1 - level) * t * t * (3 - 2 * t);
+        const k = 1 - (1 - level) * (0.72 + (0.28 * y) / h);
         for (let x = 0; x < w; x++)
           data[(y * w + x) * 4 + 3] = Math.round(data[(y * w + x) * 4 + 3] * k);
       }

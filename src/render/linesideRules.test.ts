@@ -134,6 +134,37 @@ describe('what stands along a line', () => {
     expect(named(plan(line('x', 20, 60, 25), { sites: [depot] }), 'water_crane')).toEqual([]);
   });
 
+  it('stands nothing tall right before something that stands, which would be drawn over it', () => {
+    const rails = line('x', 20, 33, 40),
+      free = plan(rails, { sites: [depot] }),
+      crane = named(free, 'water_crane')[0].tiles[0],
+      statue = (x: number, y: number, layer: 'object' | 'ground') =>
+        ({
+          id: 's',
+          frame: 's',
+          layer,
+          tx: x,
+          ty: y,
+          tiles: [{ x, y }],
+          level: 0,
+          depth: 0,
+        }) as Piece,
+      moved = (layer: 'object' | 'ground') =>
+        planLineside(
+          {
+            map: emptyMap(7, 90, 90, Terrain.Grass),
+            rails,
+            track: (x, y) => rails.some((r) => r.x === x && r.y === y),
+          },
+          [depot],
+          [statue(crane.x, crane.y - 1, layer)],
+        );
+    const [other] = named(moved('object'), 'water_crane');
+    expect(other.tiles[0]).not.toEqual(crane);
+    // what lies on the ground hides nothing
+    expect(named(moved('ground'), 'water_crane')[0].tiles[0]).toEqual(crane);
+  });
+
   it('uses every picture made for it', () => {
     const roads = ['50,19', '50,20', '50,21', '19,50', '20,50', '21,50'],
       by = { ...depot, y: 22, platform: null },

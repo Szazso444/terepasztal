@@ -244,6 +244,8 @@ export class OverviewRenderer {
   private stationLayer = new Container();
   private townLayer = new Container();
   private trainLayer = new Container();
+  /** the counters' stems, under every seal and banner they pass */
+  private stemLayer = new Container();
   private noticeLayer = new Container();
   private landmarkMarks = new Container();
   private stationNodes = new Map<number, StationNode>();
@@ -297,6 +299,7 @@ export class OverviewRenderer {
     this.signs.addChild(
       this.priceLayer,
       this.landmarkMarks,
+      this.stemLayer,
       this.stationLayer,
       this.townLayer,
       this.trainLayer,
@@ -751,7 +754,8 @@ export class OverviewRenderer {
           sig: '',
         };
         body.addChild(node.plate, node.icon, count);
-        node.box.addChild(node.stem, body);
+        node.box.addChild(body);
+        this.stemLayer.addChild(node.stem);
         this.trainLayer.addChild(node.box);
         this.trainNodes.set(t.id, node);
       }
@@ -764,6 +768,8 @@ export class OverviewRenderer {
         this.buildCounter(node, t, s.tone, n, picked || hovered);
       }
       this.stand(node.box, s, picked || hovered ? 1.15 : 1);
+      node.stem.position.copyFrom(node.box.position);
+      node.stem.scale.copyFrom(node.box.scale);
       this.raise(node, seen.size === 1 && node.raised < 0);
       node.box.zIndex = first(t) ? s.y : 1e6;
     }
@@ -771,6 +777,7 @@ export class OverviewRenderer {
     for (const [id, n] of this.trainNodes)
       if (!seen.has(id)) {
         n.box.destroy({ children: true });
+        n.stem.destroy();
         this.trainNodes.delete(id);
       }
   }
