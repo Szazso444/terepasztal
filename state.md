@@ -61,6 +61,18 @@ none
   `gate:approved` label (read as undermining oversight) and force-pushing. See "Waits on the
   author".
 
+## How the cloud run renders (measured in cloud sessions on 2026-12-21)
+
+- Chrome for Testing is at `/usr/bin/google-chrome`, Playwright in `/opt/node-tools/node_modules/playwright`
+  (or `/opt/node22/lib/node_modules/playwright`). Flags: `--use-angle=swiftshader --enable-unsafe-swiftshader
+  --ignore-gpu-blocklist`. Playwright adds `--disable-gpu` by itself and then the page has no WebGL and every
+  picture is blank: launch with `ignoreDefaultArgs: ['--disable-gpu']`.
+- The game loads in about 30 s and runs at 7 to 9 frames a second. Wait for `window.game?.fleet`, then set
+  what you need through `window.game` (`#seed=4242&new` in the address gives a new game).
+- Serve a checkout with `npx vite --host 127.0.0.1 --port <port> --strictPort` in the background, one port
+  for `develop` and one for `develop` with the pull request merged in (a local merge, never pushed).
+- Look at the pictures themselves. Equal file sizes all through mean blank pictures.
+
 ## In progress
 
 - **Cloud run 12-21 evening (21:31 UTC):** no new comment on #707; develop green (`b012b5fe`). Nothing open was mergeable from the cloud (#943-#945 wait on a render, chain #916-#928 and the new **#946** on the author's word, #877 on `gate:approved`). **#946** (the author's link 14 on top of #928, opened 12-21 20:23 UTC: contract fines 15 %/30 %, quick-delivery bonus, on-time streak, **save v34**, jams that say the way out; 98 files, no `scope:cross` yet, he says Core adds it once it targets develop): Sonnet QA (logic only) approve, 5 should-fix (silent v33->v34 load with the higher fine; auto-accept checks each fine alone; a train that handed a job back stays refused until reload; `held` not cleared on reassignment; generic notice after a hand-back), posted on #946. Built **#948** (#947, CORE.md A42, Sonnet Art agent: `tools/generator-frames.mjs` lists the generators' frames under Node through a Vite server; `illustrated-sprites.mjs` `build()` uses it instead of `frame-inventory.json`; byte-identical output; gate here: typecheck, lint, prettier, two suites 25 pass, scope). Nothing on screen. **Merged #948** 22:05 UTC (`0b675360`, check and scope green; #947 closed). Develop CI on that merge not yet seen: check it first. CORE.md row A42 can be marked done at the next audit refresh.
@@ -391,6 +403,9 @@ requests).
 
 Standing preferences as of 2026-11-24. The author's newer word in #707 overrides any of them.
 
+- **2026-12-22:** the cloud run may merge pull requests that change what shows on screen after checking them on
+  a software render (charter, "Render check in the cloud"). Asked and answered in a live session. The playtest
+  chain #916-#928 with #946 and what stands on it was not part of that answer: it still waits on his word.
 - 2026-12-11 (live, in the local session): **every pull request gets a page** where it applies, stacks included, telling plainly what the player gets ("A hídköteges PR-t sem értem"). Bridge stack page: https://claude.ai/artifact/9uHXzENJuNHH5Z63mmkbpz (`pages/664.html`, linked from #664-#681). He liked it and said **"mehet"**: the bridge stack is approved to merge.
 - 2026-12-11, events, his answers to the six questions of page 772: make **situations as in Stellaris** (multi-day, progress bar, approaches, stages; mock-up https://claude.ai/artifact/5nfJDC1PArJDGTd8HnPfqs, `pages/820.html`). (1) failing a situation never costs money, on every difficulty; (2) no "reputation later" reward (he did not know it); (3) events pause the game; (4) frequency "depends": per situation; (5) chained events: yes; (6) events that set the weather: yes. Open on the mock-up: keep the ten quick events beside situations (chosen yes); start with three situations (chosen: snowdrift chain, flood at the bridge, depot strike). #820's X: hidden (mock-up shows it; no answer yet).
 - 2026-12-11, on the events mock-up: do not write "costs no money" in the UI; mock-ups show the game UI in English; the UI must be more intuitive with many icons, as in Stellaris (banner picture, icon + colour per effect, stage icons on the track, approach cards with big icons). Mock-up v2 published at the same link.

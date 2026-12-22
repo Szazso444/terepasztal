@@ -77,11 +77,13 @@ so keep them true.
 - Tests, typecheck, lint and build pass before a merge. A claim that something works rests on a
   command you ran in this run.
 - A pull request that changes what shows on screen (art, rendering, layout, a visible look) is
-  checked in a real render before it merges; only the local run can do that. The cloud run
-  lists it under "For the local run".
+  checked in a real render before it merges. Since 2026-12-22 the cloud run may do this check
+  itself on a software render (the author's yes, that day) and merge on it: see "Render check in
+  the cloud". What a software render cannot settle goes under "For the local run".
 - A pull request that changes nothing on screen (rules, logic, data, tests, tools, documents,
   texts) needs no render check. Either run merges it once `check` and `scope` are green and a
-  review found nothing. In a stack, merge up to the first pull request that needs a render.
+  review found nothing. In a stack, merge up to the first pull request whose render check is
+  still open.
 - The author's standing preferences, as they were on 2026-11-24, are in `state.md` under
   "Author's decisions". Read them before design work.
 
@@ -111,8 +113,22 @@ request with one click. Pure upkeep (formatting, a test timeout, a develop merge
 - You work in a fresh checkout. Fetch `supervisor/state` and `develop` first.
 - You cannot render with the author's GPU, see `G:\DEV\wt`, or message local sessions. Write what
   needs the machine under "For the local run" in `state.md`.
-- Never wait for the local run. A queue that waits on it is no reason to stop: merge what needs
-  no render, then go on down the priority list (unfinished themes, your own ideas) and build
+- **Render check in the cloud** (the author's decision, 2026-12-22). Render `develop` and `develop`
+  with the pull request on the same frames, with the software renderer, and look at the pictures
+  yourself. Recipe: "How the cloud run renders" in `state.md`.
+  - Merge when the change looks as its pull request says, nothing else changed, there is no page
+    error, and `check` and `scope` are green. An empty or one-colour picture is a failed check,
+    not a pass.
+  - Say in a comment on the pull request that it was checked on a software render, which places
+    you looked at and what you saw. List the merge under "Bigger developments" (a visible look)
+    and under "For the local run" as "look again on the real GPU".
+  - Do not merge on it when the change is about speed on the graphics card, or when the pictures
+    leave you in doubt: say so on the pull request and list it for the local run. The software
+    renderer runs at 7 to 9 frames a second; its timings say nothing about the author's machine.
+  - This changes only who may do the render check. A pull request that waits on the author's own
+    word or on his `gate:approved` still waits for that.
+- Never wait for the local run. A queue that waits on it is no reason to stop: merge what is
+  ready, then go on down the priority list (unfinished themes, your own ideas) and build
   new work on fresh branches. A run that ends with "nothing merged, nothing started" while
   work is open is a failed run. The author's machine may be off for days.
 - If the local run has left no journal entry for 2 days, say so once under "Waits on the
