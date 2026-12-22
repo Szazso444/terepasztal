@@ -29,14 +29,14 @@ export interface Reef {
 const NEAR = ['outcrop', 'rock_l', 'cluster', 'ledge', 'split', 'trio'],
   FAR = ['rock_m', 'pair', 'boulder', 'rock_s', 'slab', 'pebbles'];
 /** Where the slow noise along the coast is above this, a reef lies off it. */
-const KNOT = 0.54;
+const KNOT = 0.6;
 /** Of the places in a reef, those with a rock; elsewhere a lone one is rare. */
-const IN_KNOT = 0.8,
-  ALONE = 0.05;
+const IN_KNOT = 0.9,
+  ALONE = 0.015;
 /** The farthest a rock stands past the map's outline, in tiles. */
 export const REEF_REACH = 2.6;
 /** Tiles along the coast to a place for a rock. */
-const EVERY = 0.8;
+const EVERY = 0.62;
 
 /** The rocks round `map`, the same every time. */
 export function reefsOf(map: GameMap): Reef[] {
@@ -48,7 +48,7 @@ export function reefsOf(map: GameMap): Reef[] {
       far = edge === 1 || edge === 3,
       length = alongX ? w : h,
       origin = alongX ? map.originX : map.originY;
-    for (let n = 0, t = CORNER_RADIUS; t < length - CORNER_RADIUS; n++, t += EVERY) {
+    for (let t = CORNER_RADIUS; t < length - CORNER_RADIUS; t += EVERY) {
       const at = t + origin,
         roll = (k: number) => hash2(Math.round(at * 5), edge * 31 + k, seed + 2711),
         knot = surfaceNoise(at * 0.13, edge * 6.7 + 0.5, seed + 2719) > KNOT;

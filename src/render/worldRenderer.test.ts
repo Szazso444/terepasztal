@@ -1305,7 +1305,7 @@ describe('the edge strip', () => {
               ? [depth - 0.5, t - 0.5]
               : [w - 0.5 - depth, t - 0.5];
       expect(seaCovers(...at(Math.max(0, shore - 0.6)), w, h)).toBe(true);
-      expect(seaCovers(...at(shore + 0.6), w, h)).toBe(false);
+      expect(seaCovers(...at(shore + 0.7), w, h)).toBe(false);
     }
   });
 

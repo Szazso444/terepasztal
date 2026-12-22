@@ -126,7 +126,7 @@ import { Dressing } from './dressing';
 import type { DressingSite } from './dressingRules';
 import { blockOfTile, type StripMesh } from './edgeStripMesh';
 import { EdgeStripView } from './edgeStripView';
-import { COAST_TILES, paintCoast, seaCovers } from './edgeCoast';
+import { CALM_TILES, COAST_TILES, paintCoast, seaCovers } from './edgeCoast';
 import { treeStands } from './treeGround';
 import { insideAt, surfaceVersions, type TileRect } from './fx';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
@@ -333,6 +333,9 @@ function multiplyColour(a: number, b: number): number {
  */
 /** The frames of a line on a beam (`onBeam`): they stand over the ground. */
 const STANDING_TRACK = /_maglev(_|$)/;
+/** Rows of tiles from a far edge that a crest over the sea lies in, and its height, world px. */
+const CREST_TILES = 1.6,
+  CREST_DROP = 14;
 /** Where each prop and scatter picture stands, in tiles. */
 const PROP_BASE = new WeakMap<Sprite, { x: number; y: number }>();
 /** The props no taller than a wagon's wheels, and their sprites. */
@@ -1302,9 +1305,22 @@ export class WorldRenderer {
       for (const { s, ox, oy } of this.scatterSprites.get(k) ?? [])
         s.visible =
           !this.beamOver(xx + ox, yy + oy) &&
-          !seaCovers(xx + ox, yy + oy, this.map.w, this.map.h) &&
+          !this.offShore(xx + ox, yy + oy) &&
           !OFF_GROUND.has(s);
     }
+  }
+  /**
+   * What stands at (x, y) would stand in the sea past the map: the coast covers the place, or it is
+   * the crest of a cliff that falls to one of the two far edges, whose foot the ground hides, so
+   * that a tree there grows out of the water.
+   */
+  private offShore(x: number, y: number) {
+    const { w, h } = this.map,
+      here = this.elevationOf(x, y),
+      crest =
+        (y < CREST_TILES && this.elevationOf(x, 0) - here > CREST_DROP) ||
+        (x < CREST_TILES && this.elevationOf(0, y) - here > CREST_DROP);
+    return crest || seaCovers(x, y, w, h);
   }
   private showProps(i: number, railed = this.trackSprites.has(i)) {
     const flat = this.flattened.has(i),
@@ -1330,7 +1346,7 @@ export class WorldRenderer {
   /** A prop whose base lies under the sea of the map's coast (edgeCoast.ts) would stand in the water. */
   private inTheSea(s: Sprite) {
     const at = PROP_BASE.get(s);
-    return !!at && seaCovers(at.x, at.y, this.map.w, this.map.h);
+    return !!at && this.offShore(at.x, at.y);
   }
   /**
    * A tree's trunk would stand on the face of a bank in front of it, not on ground, when that bank
@@ -1456,7 +1472,7 @@ export class WorldRenderer {
       if (!s) continue;
       s.visible =
         !this.beamOver(x + p.ox, y + p.oy) &&
-        !seaCovers(x + p.ox, y + p.oy, this.map.w, this.map.h) &&
+        !this.offShore(x + p.ox, y + p.oy) &&
         !OFF_GROUND.has(s);
       sprites.push({ s, ox: p.ox, oy: p.oy });
     }
@@ -1603,12 +1619,15 @@ export class WorldRenderer {
   }
   private paintCoast() {
     const lift = (x: number, y: number) => this.elevationOf(x, y);
-    return paintCoast(this.coast, this.map.w, this.map.h, lift);
+    const { w, h, terrain } = this.map,
+      water = (x: number, y: number) =>
+        x >= 0 && y >= 0 && x < w && y < h && terrain[y * w + x] === Terrain.Water;
+    return paintCoast(this.coast, w, h, lift, water);
   }
   /** The ground at (x, y) may move: if the coast lies over it, it is painted again (animate). */
   private moveCoast(x: number, y: number) {
-    // the coast reaches COAST_TILES in from each edge at most
-    const n = COAST_TILES;
+    // the coast reaches COAST_TILES in from each edge at most, the calm of open water CALM_TILES
+    const n = Math.max(COAST_TILES, CALM_TILES + 1);
     if (x < n || y < n || x >= this.map.w - n || y >= this.map.h - n) this.coastStale = true;
   }
 

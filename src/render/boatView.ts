@@ -41,7 +41,7 @@ const PADDLE_REACH = 0.42,
 /** What burns at night: a boat's lantern and its light on the water, and the lighthouse's lamp. */
 const LANTERN = { tint: 0xffd27a, alpha: 0.95, scale: 0.17 },
   GLIMMER = { tint: 0xffa347, alpha: 0.34, scale: 0.55 },
-  LIGHTHOUSE = { tint: 0xfff0c0, alpha: 1, scale: 0.42, height: 33 };
+  LIGHTHOUSE = { tint: 0xfff0c0, alpha: 1, scale: 0.42, height: 25 };
 /** The lighthouse's beam: its reach in tiles, half its angle, and its turns a second. */
 const BEAM = { reach: 5.5, half: 0.13, pace: 0.055 };
 /** Strokes on each side of a wake, and the tiles between them. */
@@ -427,21 +427,29 @@ export class Floaters {
   }
 }
 
-/** A lighthouse's beam on the water: a wedge of light that fades out, laid flat by the 2:1 camera. */
+/**
+ * A lighthouse's beam on the water: a wedge of light that fades out along its way and towards both
+ * its sides, laid flat by the 2:1 camera.
+ */
 function beamOf() {
   const flat = new Container({ cullable: false, eventMode: 'none' }),
     wedge = new Graphics(),
     r = BEAM.reach * 45,
-    steps = 9;
+    steps = 9,
+    slices = 6;
   for (let k = 0; k < steps; k++) {
-    const far = (r * (k + 1)) / steps;
-    for (const way of [0, Math.PI])
-      wedge
-        .moveTo(0, 0)
-        .lineTo(far * Math.cos(way - BEAM.half), far * Math.sin(way - BEAM.half))
-        .lineTo(far * Math.cos(way + BEAM.half), far * Math.sin(way + BEAM.half))
-        .closePath()
-        .fill({ color: 0xffe4a0, alpha: 0.012 + 0.07 * (1 - k / steps) ** 1.5 });
+    const far = (r * (k + 1)) / steps,
+      alpha = (0.012 + 0.07 * (1 - k / steps) ** 1.5) / (slices * 0.6);
+    for (let n = 1; n <= slices; n++) {
+      const half = BEAM.half * 1.35 * (n / slices);
+      for (const way of [0, Math.PI])
+        wedge
+          .moveTo(0, 0)
+          .lineTo(far * Math.cos(way - half), far * Math.sin(way - half))
+          .lineTo(far * Math.cos(way + half), far * Math.sin(way + half))
+          .closePath()
+          .fill({ color: 0xffe4a0, alpha });
+    }
   }
   wedge.blendMode = 'add';
   flat.scale.y = 0.5;

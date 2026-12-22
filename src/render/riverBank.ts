@@ -137,6 +137,17 @@ function outerBend(legs: number, a: number, b: number) {
   return Math.hypot(a - cx, b - cy) > 0.5;
 }
 
+/**
+ * How rocky a shore is at world point (x, y), 0 to 1: heaps a few tiles long, the biggest stones in
+ * their middle, and long stretches of bare bank between them. A quicker field alone set a stone
+ * every tile or two, and a river seen from far off wore them as a string of beads.
+ */
+export function rockiness(x: number, y: number, seed: number): number {
+  const slow = surfaceNoise(x * 0.21, y * 0.21, seed + 2113),
+    quick = surfaceNoise(x * 0.62, y * 0.62, seed + 2111);
+  return 0.49 + (0.68 * slow + 0.32 * quick - 0.5) * 1.55;
+}
+
 /** The pieces standing on tile (x, y). */
 export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): BankPiece[] {
   if (!inside(map, x, y) || !byWater(map, x, y)) return [];
@@ -220,12 +231,11 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
       swamp = biome === Biome.Swamp;
     const PX = p.x + map.originX,
       PY = p.y + map.originY;
-    // slow fields: clumps of rock a tile or two long with gaps between them
-    let rock = surfaceNoise(PX * 0.62, PY * 0.62, map.seed + 2111);
+    let rock = rockiness(PX, PY, map.seed);
     if (nearRock) rock += 0.14;
     if (nearDeck) rock += 0.05;
     if (river && outerBend(channels.legs[i], p.x - x, p.y - y)) rock += 0.12;
-    if (sand) rock -= 0.16;
+    if (sand) rock -= 0.26;
     if (swamp) rock -= 0.12;
     if (taiga) rock -= 0.05;
     const green = surfaceNoise(PX * 0.85, PY * 0.85, map.seed + 2117);

@@ -87,15 +87,12 @@
     "fx/fog_0": "77x38@39,19",
     "fx/fog_1": "78x38@39,19",
     "fx/fog_2": "76x38@38,19",
-    "fx/glow": "54x34@27,17",
-    "fx/glow_small": "22x14@11,7",
     "fx/halo_beam": "36x72@18,72",
     "fx/halo_ring": "62x30@31,15",
     "fx/headwater_f0": "8x4@4,2",
     "fx/headwater_f1": "12x6@6,3",
     "fx/headwater_f2": "16x8@8,4",
     "fx/headwater_f3": "20x10@10,5",
-    "fx/light_tile": "60x30@30,15",
     "fx/rain": "4x13@1,13",
     "fx/spark": "7x7@3.5,3.5"
   },
@@ -834,6 +831,11 @@
     "landmarks/rootbound_workshop": "62x79@31,63",
     "landmarks/sleeping_foundry": "158x147@79,107",
     "landmarks/stormglass_observatory": "62x103@31,87"
+  },
+  "light": {
+    "fx/glow": "62x38@31,19",
+    "fx/glow_small": "26x18@13,9",
+    "fx/light_tile": "62x32@31,16"
   },
   "people": {
     "people/farmer_back_carry_f0": "11x9@6,8",

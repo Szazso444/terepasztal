@@ -3,25 +3,6 @@ import { hash2 } from '../engine/rng';
 import { mix, PAL, type RGB } from './palette';
 import { PixelBuf } from './pixels';
 
-/** Additive lantern glow: dithered radial falloff, slightly squashed to sit on the ground. */
-function glow(w: number, h: number, seed: number): PixelBuf {
-  const b = new PixelBuf(w, h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const nx = (x + 0.5 - w / 2) / (w / 2);
-      const ny = (y + 0.5 - h / 2) / (h / 2);
-      const d = Math.sqrt(nx * nx + ny * ny);
-      if (d >= 1) continue;
-      const f = (1 - d) * (1 - d);
-      // ordered dither so the falloff reads as painted rather than smooth
-      const n = hash2(x >> 1, y >> 1, seed);
-      const a = Math.round(Math.min(255, f * 255 * (0.8 + n * 0.4)));
-      if (a < 8) continue;
-      b.set(x, y, PAL.amber, a);
-    }
-  return b;
-}
-
 /** A bird in flight, 9 px across: dark body, wings up (0), level (1) or down (2). */
 function bird(wing: 0 | 1 | 2): PixelBuf {
   const b = new PixelBuf(9, 6);
@@ -77,22 +58,6 @@ function fogPatch(seed: number): PixelBuf {
     }
   return b;
 }
-
-/** Ground light: diamond-shaped additive patch for per-tile lighting near lanterns. */
-function lightDiamond(): PixelBuf {
-  const b = new PixelBuf(64, 32);
-  for (let y = 0; y < 32; y++)
-    for (let x = 0; x < 64; x++) {
-      const e = Math.abs(x + 0.5 - 32) / 32 + Math.abs(y + 0.5 - 16) / 16;
-      if (e > 1) continue;
-      const n = hash2(x >> 1, y >> 1, 77);
-      const a = Math.round((1 - e) * 110 * (0.8 + n * 0.4));
-      if (a < 4) continue;
-      b.set(x, y, PAL.amber, a);
-    }
-  return b;
-}
-
 /*
  * The upgrade halo: a ring, a beam and sparks, drawn as light on transparent for additive
  * blending, so they carry no contour and no ground shadow. Warm gold is the amber accent touched
@@ -209,11 +174,6 @@ export function generateFxAtlas(): AtlasImage {
     const fp = fogPatch(20 + i);
     ab.add(`fx/fog_${i}`, fp.toImageData(), fp.w / 2, fp.h / 2);
   }
-  ab.add('fx/light_tile', lightDiamond().toImageData(), 32, 16);
-  const g = glow(64, 40, 1);
-  ab.add('fx/glow', g.toImageData(), 32, 20);
-  const gs = glow(28, 18, 2);
-  ab.add('fx/glow_small', gs.toImageData(), 14, 9);
   // ambient life: birds over the forest, a flag on each station (the animals are the `animals` group)
   for (const wing of [0, 1, 2] as const) ab.add(`fx/bird_${wing}`, bird(wing).toImageData(), 4, 5);
   for (let k = 0; k < 3; k++) ab.add(`fx/flag_${k}`, flag(k).toImageData(), 1, 13);
