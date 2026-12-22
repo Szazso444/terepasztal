@@ -25,6 +25,37 @@ import { FIELD_RES, type FieldFrame, type FieldPicture } from './wheatField';
 // The colour selector is deliberately restricted to these windows, so blue roof
 // outlines, open warehouse bays and water-tower pipes cannot become lamps.
 const WINDOW_REGIONS: Record<string, number[][]> = {
+  // the harbour's four sides each have their own (assets/source/harbour-2026-12-22/harbour.json)
+  harbour: [
+    [0.566, 0.656, 0.031, 0.084],
+    [0.569, 0.454, 0.031, 0.087],
+    [0.681, 0.454, 0.031, 0.089],
+    [0.579, 0.309, 0.123, 0.072],
+  ],
+  harbour_r1: [
+    [0.727, 0.36, 0.031, 0.089],
+    [0.647, 0.416, 0.032, 0.087],
+    [0.329, 0.609, 0.031, 0.082],
+    [0.327, 0.405, 0.031, 0.089],
+    [0.215, 0.405, 0.031, 0.089],
+    [0.224, 0.26, 0.123, 0.072],
+  ],
+  harbour_r2: [
+    [0.621, 0.68, 0.032, 0.075],
+    [0.542, 0.634, 0.031, 0.067],
+    [0.768, 0.662, 0.033, 0.077],
+    [0.776, 0.554, 0.021, 0.033],
+    [0.285, 0.461, 0.031, 0.071],
+    [0.288, 0.29, 0.031, 0.074],
+    [0.298, 0.167, 0.123, 0.06],
+  ],
+  harbour_r3: [
+    [0.271, 0.689, 0.035, 0.08],
+    [0.277, 0.578, 0.021, 0.033],
+    [0.758, 0.481, 0.031, 0.067],
+    [0.754, 0.301, 0.031, 0.078],
+    [0.653, 0.173, 0.123, 0.064],
+  ],
   station: [
     [0.185, 0.54, 0.08, 0.16],
     [0.545, 0.68, 0.065, 0.14],
@@ -657,8 +688,13 @@ export class SurfaceAssets {
     if (!result) {
       const { canvas, ctx, pixels } = read(f),
         { width: w, height: h, data: p } = pixels;
-      const own = key.replace('structures/', '').replace(/_r[1-3]$/, ''),
-        regions = WINDOW_REGIONS[own] ?? WINDOW_REGIONS[family] ?? [];
+      const name = key.replace('structures/', ''),
+        regions =
+          WINDOW_REGIONS[name.replace(/_r[1-3]$/, '')] ??
+          // a family with a picture for every turn: its name and the turn, without the level
+          WINDOW_REGIONS[name.replace(/_\d+(?=(_r[1-3])?$)/, '')] ??
+          WINDOW_REGIONS[family] ??
+          [];
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {
           const i = (y * w + x) * 4,

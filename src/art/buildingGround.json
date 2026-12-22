@@ -2809,6 +2809,506 @@
         }
       ]
     },
+    "structures/harbour_1": {
+      "source": "illustrated",
+      "rot": 0,
+      "footprint": [
+        [0, 0],
+        [1, 0]
+      ],
+      "foot": [
+        [-6.63, -24.19],
+        [54, 6.13],
+        [16.88, 24.69],
+        [-43.75, -5.62]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "S",
+        "edge": [
+          [-43.75, -5.62],
+          [16.88, 24.69]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
+    "structures/harbour_1_r1": {
+      "source": "illustrated",
+      "rot": 1,
+      "footprint": [
+        [0, 0],
+        [0, 1]
+      ],
+      "foot": [
+        [18.62, -19.19],
+        [54.75, -1.12],
+        [-6.87, 29.69],
+        [-43, 11.62]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "W",
+        "edge": [
+          [18.62, -19.19],
+          [-43, 11.62]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/harbour_1_r2": {
+      "source": "illustrated",
+      "rot": 2,
+      "footprint": [
+        [0, 0],
+        [1, 0]
+      ],
+      "foot": [
+        [-17.88, -18.81],
+        [43, 11.63],
+        [6.88, 29.69],
+        [-54, -0.75]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "N",
+        "edge": [
+          [-17.88, -18.81],
+          [43, 11.63]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/harbour_1_r3": {
+      "source": "illustrated",
+      "rot": 3,
+      "footprint": [
+        [0, 0],
+        [0, 1]
+      ],
+      "foot": [
+        [6.63, -24.19],
+        [43.75, -5.62],
+        [-16.88, 24.69],
+        [-54, 6.13]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "E",
+        "edge": [
+          [43.75, -5.62],
+          [-16.88, 24.69]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
+    "structures/harbour_2": {
+      "source": "illustrated",
+      "rot": 0,
+      "footprint": [
+        [0, 0],
+        [1, 0]
+      ],
+      "foot": [
+        [-6.63, -24.19],
+        [54, 6.13],
+        [16.88, 24.69],
+        [-43.75, -5.62]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "S",
+        "edge": [
+          [-43.75, -5.62],
+          [16.88, 24.69]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
+    "structures/harbour_2_r1": {
+      "source": "illustrated",
+      "rot": 1,
+      "footprint": [
+        [0, 0],
+        [0, 1]
+      ],
+      "foot": [
+        [18.62, -19.19],
+        [54.75, -1.12],
+        [-6.87, 29.69],
+        [-43, 11.62]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "W",
+        "edge": [
+          [18.62, -19.19],
+          [-43, 11.62]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/harbour_2_r2": {
+      "source": "illustrated",
+      "rot": 2,
+      "footprint": [
+        [0, 0],
+        [1, 0]
+      ],
+      "foot": [
+        [-17.88, -18.81],
+        [43, 11.63],
+        [6.88, 29.69],
+        [-54, -0.75]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "N",
+        "edge": [
+          [-17.88, -18.81],
+          [43, 11.63]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/harbour_2_r3": {
+      "source": "illustrated",
+      "rot": 3,
+      "footprint": [
+        [0, 0],
+        [0, 1]
+      ],
+      "foot": [
+        [6.63, -24.19],
+        [43.75, -5.62],
+        [-16.88, 24.69],
+        [-54, 6.13]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "E",
+        "edge": [
+          [43.75, -5.62],
+          [-16.88, 24.69]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
+    "structures/harbour_3": {
+      "source": "illustrated",
+      "rot": 0,
+      "footprint": [
+        [0, 0],
+        [1, 0]
+      ],
+      "foot": [
+        [-6.63, -24.19],
+        [54, 6.13],
+        [16.88, 24.69],
+        [-43.75, -5.62]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "S",
+        "edge": [
+          [-43.75, -5.62],
+          [16.88, 24.69]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
+    "structures/harbour_3_r1": {
+      "source": "illustrated",
+      "rot": 1,
+      "footprint": [
+        [0, 0],
+        [0, 1]
+      ],
+      "foot": [
+        [18.62, -19.19],
+        [54.75, -1.12],
+        [-6.87, 29.69],
+        [-43, 11.62]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "W",
+        "edge": [
+          [18.62, -19.19],
+          [-43, 11.62]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/harbour_3_r2": {
+      "source": "illustrated",
+      "rot": 2,
+      "footprint": [
+        [0, 0],
+        [1, 0]
+      ],
+      "foot": [
+        [-17.88, -18.81],
+        [43, 11.63],
+        [6.88, 29.69],
+        [-54, -0.75]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "N",
+        "edge": [
+          [-17.88, -18.81],
+          [43, 11.63]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/harbour_3_r3": {
+      "source": "illustrated",
+      "rot": 3,
+      "footprint": [
+        [0, 0],
+        [0, 1]
+      ],
+      "foot": [
+        [6.63, -24.19],
+        [43.75, -5.62],
+        [-16.88, 24.69],
+        [-54, 6.13]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "E",
+        "edge": [
+          [43.75, -5.62],
+          [-16.88, 24.69]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
+    "structures/harbour_4": {
+      "source": "illustrated",
+      "rot": 0,
+      "footprint": [
+        [0, 0],
+        [1, 0]
+      ],
+      "foot": [
+        [-6.63, -24.19],
+        [54, 6.13],
+        [16.88, 24.69],
+        [-43.75, -5.62]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "S",
+        "edge": [
+          [-43.75, -5.62],
+          [16.88, 24.69]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
+    "structures/harbour_4_r1": {
+      "source": "illustrated",
+      "rot": 1,
+      "footprint": [
+        [0, 0],
+        [0, 1]
+      ],
+      "foot": [
+        [18.62, -19.19],
+        [54.75, -1.12],
+        [-6.87, 29.69],
+        [-43, 11.62]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "W",
+        "edge": [
+          [18.62, -19.19],
+          [-43, 11.62]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/harbour_4_r2": {
+      "source": "illustrated",
+      "rot": 2,
+      "footprint": [
+        [0, 0],
+        [1, 0]
+      ],
+      "foot": [
+        [-17.88, -18.81],
+        [43, 11.63],
+        [6.88, 29.69],
+        [-54, -0.75]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "N",
+        "edge": [
+          [-17.88, -18.81],
+          [43, 11.63]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/harbour_4_r3": {
+      "source": "illustrated",
+      "rot": 3,
+      "footprint": [
+        [0, 0],
+        [0, 1]
+      ],
+      "foot": [
+        [6.63, -24.19],
+        [43.75, -5.62],
+        [-16.88, 24.69],
+        [-54, 6.13]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "E",
+        "edge": [
+          [43.75, -5.62],
+          [-16.88, 24.69]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
+    "structures/harbour_5": {
+      "source": "illustrated",
+      "rot": 0,
+      "footprint": [
+        [0, 0],
+        [1, 0]
+      ],
+      "foot": [
+        [-6.63, -24.19],
+        [54, 6.13],
+        [16.88, 24.69],
+        [-43.75, -5.62]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "S",
+        "edge": [
+          [-43.75, -5.62],
+          [16.88, 24.69]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
+    "structures/harbour_5_r1": {
+      "source": "illustrated",
+      "rot": 1,
+      "footprint": [
+        [0, 0],
+        [0, 1]
+      ],
+      "foot": [
+        [18.62, -19.19],
+        [54.75, -1.12],
+        [-6.87, 29.69],
+        [-43, 11.62]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "W",
+        "edge": [
+          [18.62, -19.19],
+          [-43, 11.62]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/harbour_5_r2": {
+      "source": "illustrated",
+      "rot": 2,
+      "footprint": [
+        [0, 0],
+        [1, 0]
+      ],
+      "foot": [
+        [-17.88, -18.81],
+        [43, 11.63],
+        [6.88, 29.69],
+        [-54, -0.75]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "N",
+        "edge": [
+          [-17.88, -18.81],
+          [43, 11.63]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/harbour_5_r3": {
+      "source": "illustrated",
+      "rot": 3,
+      "footprint": [
+        [0, 0],
+        [0, 1]
+      ],
+      "foot": [
+        [6.63, -24.19],
+        [43.75, -5.62],
+        [-16.88, 24.69],
+        [-54, 6.13]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "E",
+        "edge": [
+          [43.75, -5.62],
+          [-16.88, 24.69]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
     "structures/hydro_plant": {
       "source": "illustrated",
       "rot": 0,

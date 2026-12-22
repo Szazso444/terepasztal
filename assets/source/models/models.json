@@ -821,5 +821,77 @@
    1,
    1
   ]
+ },
+ "harbour-r0": {
+  "file": "../harbour-2026-12-22/harbour-r0.png",
+  "ax": 189,
+  "ay": 203,
+  "frames": [
+   "structures/harbour_1",
+   "structures/harbour_2",
+   "structures/harbour_3",
+   "structures/harbour_4",
+   "structures/harbour_5"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   1
+  ]
+ },
+ "harbour-r1": {
+  "file": "../harbour-2026-12-22/harbour-r1.png",
+  "ax": 189,
+  "ay": 183,
+  "frames": [
+   "structures/harbour_1_r1",
+   "structures/harbour_2_r1",
+   "structures/harbour_3_r1",
+   "structures/harbour_4_r1",
+   "structures/harbour_5_r1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   1
+  ]
+ },
+ "harbour-r2": {
+  "file": "../harbour-2026-12-22/harbour-r2.png",
+  "ax": 230,
+  "ay": 238,
+  "frames": [
+   "structures/harbour_1_r2",
+   "structures/harbour_2_r2",
+   "structures/harbour_3_r2",
+   "structures/harbour_4_r2",
+   "structures/harbour_5_r2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   1
+  ]
+ },
+ "harbour-r3": {
+  "file": "../harbour-2026-12-22/harbour-r3.png",
+  "ax": 230,
+  "ay": 243,
+  "frames": [
+   "structures/harbour_1_r3",
+   "structures/harbour_2_r3",
+   "structures/harbour_3_r3",
+   "structures/harbour_4_r3",
+   "structures/harbour_5_r3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   2,
+   1
+  ]
  }
 }

@@ -769,6 +769,10 @@ export function generateStructuresAtlas(): AtlasImage {
     }
     ab.add(`structures/${art}_1`, narrowDepot(0).toImageData(), NOX, NOY);
   }
+  // the harbour is drawn from its model (assets/source/harbour-2026-12-22), a picture for every turn;
+  // until the atlas is packed a warehouse stands in for it
+  for (let l = 1; l <= 5; l++)
+    addTurns(ab, `structures/harbour_${l}`, () => STATION_FAMILIES.warehouse(1), OX, OY);
   // the Maglev station's near side and roof, drawn again over the trains (painted; empty until packed)
   for (const r of [0, 1]) {
     ab.add(`structures/depot_maglev_front_r${r}`, new ImageData(2, 2), 1, 1);

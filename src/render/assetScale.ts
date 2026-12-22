@@ -67,6 +67,7 @@ export const MODEL_FAMILIES: ReadonlySet<string> = new Set([
   'quarry',
   'town',
   'warehouse',
+  'harbour',
   'station',
   'kiln',
   'grinder',

@@ -200,6 +200,11 @@ export const POT_GROUPS = [
   { keys: names(...levels('power_plant')), work: true, stack: true, at: [[521, 27]] },
   { keys: names(...levels('ironworks')), work: true, stack: true, at: [[75, 15]] },
   { keys: names(...levels('diesel_refinery')), work: true, stack: true, at: [[182, 90]] },
+  // the harbour: the smokery's chimney, in each of its four views
+  { keys: modelFrames('harbour-r0'), work: true, stack: true, at: [[126, 17]] },
+  { keys: modelFrames('harbour-r1'), work: true, stack: true, at: [[293, 18]] },
+  { keys: modelFrames('harbour-r2'), work: true, stack: true, at: [[293, 156]] },
+  { keys: modelFrames('harbour-r3'), work: true, stack: true, at: [[126, 141]] },
   // the depot: the three stacks that rise out of its outline, in each of its four views; lit by
   // lot like a house's
   {

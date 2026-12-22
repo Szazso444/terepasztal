@@ -9,7 +9,9 @@
  * The pictures are drawn by tools/asset-pipeline/boats/render.py from models made in code: a sheet
  * of HEADINGS frames to a boat, heading 0 along the map's +x, going on toward +y. A frame is
  * `boats/<boat>_<heading>`, with the light ring on the water as `boats/<boat>_<heading>_foam`;
- * `boats/wake` is one short stroke of the wake.
+ * `boats/wake` is one short stroke of the wake. The harbour's jetty lies here too, beside its boats:
+ * `boats/jetty_r<turn>_<piece>` from the quay outward, and `boats/jetty_water_r<turn>`, the shade and
+ * the light rim on the water under it and the quay (tools/asset-pipeline/harbour/render.py).
  *
  * pngjs only.
  */
@@ -22,6 +24,7 @@ import { packFrames } from './illustrated-sprites.mjs';
 import { isMain } from './is-main.mjs';
 
 export const SOURCE_DIR = 'assets/source/boats-2026-12-22';
+export const HARBOUR_DIR = 'assets/source/harbour-2026-12-22';
 const ATLAS = 'public/assets/boats';
 /** Texels to a world pixel. */
 export const RESOLUTION = 4;
@@ -106,9 +109,23 @@ export function boatFrames(source = SOURCE_DIR) {
   return items;
 }
 
+/** The jetty's frames, anchored like the harbour's own picture on the middle of its footprint. */
+export function jettyFrames(source = HARBOUR_DIR) {
+  const pictures = JSON.parse(readFileSync(join(source, 'harbour.json'), 'utf8')),
+    items = [];
+  for (const [id, { ax, ay }] of Object.entries(pictures)) {
+    const [kind, turn, piece] = id.split('-');
+    if (kind !== 'jetty' && kind !== 'water') continue;
+    const png = PNG.sync.read(readFileSync(join(source, `${id}.png`)));
+    const key = kind === 'water' ? `jetty_water_${turn}` : `jetty_${turn}_${piece}`;
+    items.push({ key: `boats/${key}`, png: capPng(png).png, ax, ay });
+  }
+  return items;
+}
+
 /** Builds the atlas; writes it unless `check` is set. */
 export function run({ source = SOURCE_DIR, atlas = ATLAS, check = false } = {}) {
-  const { sheet, frames } = packFrames(boatFrames(source), 2048);
+  const { sheet, frames } = packFrames([...boatFrames(source), ...jettyFrames()], 4096);
   const text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n';
   if (check) {
     const shipped = PNG.sync.read(readFileSync(`${atlas}.png`));
