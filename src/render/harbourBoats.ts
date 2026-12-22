@@ -49,8 +49,8 @@ export const BERTHS: readonly Place[] = [
     side: -0.69,
     bow: 'along',
     ropes: [
-      { far: 0.73, side: -0.36, up: 5 },
       { far: 0.73, side: -0.92, up: 5 },
+      { far: 0.73, side: -0.36, up: 5 },
     ],
   },
 ];

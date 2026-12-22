@@ -7,7 +7,7 @@ import { Sprite, type Container } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
-import { Floaters, floats } from './boatView';
+import { Floaters, floats, type FloatHost } from './boatView';
 import { seaCovers } from './edgeCoast';
 import { meadowFor, WILD_PLANTS } from './meadow';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
@@ -33,8 +33,8 @@ export interface BankHost {
   behindRails(x: number, y: number): boolean;
   /** a beam or the like over the point: nothing stands there */
   hidden(x: number, y: number): boolean;
-  /** the water's shader draws (waterMesh.ts); left out, it does not */
-  shaded?(): boolean;
+  /** the water's shader draws, with its picture of the shore (waterMesh.ts) */
+  shaded?(): ReturnType<FloatHost['shaded']>;
 }
 
 interface Placed {
@@ -83,7 +83,13 @@ export class RiverBanks {
   private piles: readonly StandsInWater[] = [];
 
   constructor(private readonly host: BankHost) {
-    const { context } = host;
+    const { context } = host,
+      clear = (x: number, y: number) =>
+        host.revealed(x, y) &&
+        !context.occupied(x, y) &&
+        !context.deck(x, y) &&
+        !host.hidden(x, y) &&
+        !seaCovers(x, y, host.map.w, host.map.h);
     this.floaters = new Floaters({
       atlas: host.atlas,
       map: host.map,
@@ -92,13 +98,9 @@ export class RiverBanks {
       lights: host.lights,
       surface: host.surface,
       tint: host.tint,
-      shaded: () => host.shaded?.() ?? false,
-      clear: (x, y) =>
-        host.revealed(x, y) &&
-        !context.occupied(x, y) &&
-        !context.deck(x, y) &&
-        !host.hidden(x, y) &&
-        !seaCovers(x, y, host.map.w, host.map.h),
+      shaded: () => host.shaded?.() ?? null,
+      clear,
+      bare: (x, y) => clear(x, y) && !this.tiles.has(y * host.map.w + x),
       lies: (i) => {
         if (host.map.terrain[i] !== Terrain.Water) return null;
         const list = this.tiles.get(i);

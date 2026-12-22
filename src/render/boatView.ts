@@ -5,7 +5,7 @@
  * (harbourBoats.ts). At night a boat's lantern burns and the lamp of a lighthouse turns.
  * riverBankView.ts says what floats on which tile.
  */
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { Container, Graphics, Sprite, type TextureSource } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
@@ -31,8 +31,11 @@ export interface FloatHost {
   tint(): number;
   /** the tile is in sight and nothing is built on it */
   clear(x: number, y: number): boolean;
-  /** the water's shader draws: wakes, foam and shade are its work (water/boats.ts) */
-  shaded(): boolean;
+  /** the water's shader draws: wakes, foam and shade are its work (water/boats.ts). Its
+   * picture of the shore (`near` in water/field.ts), or null while it does not */
+  shaded(): { near: TextureSource; w: number; h: number } | null;
+  /** clear ground (`clear`) that no plant or stone of the shore stands on either */
+  bare(x: number, y: number): boolean;
   /** what lies in the water of tile `i`: a rock or a reed bed that stays, or pads and the like */
   lies(i: number): 'fixed' | 'loose' | null;
 }
@@ -280,7 +283,6 @@ export class Floaters {
   /** Gives every boat its course, or none. One that keeps its course sails on without a jump. */
   private plan() {
     this.stale = false;
-    this.jetties.layYard();
     const { map, clear, lies } = this.host,
       boats: Floater[] = [],
       still = new Set<number>(),
@@ -335,19 +337,27 @@ export class Floaters {
     if (this.stale) this.plan();
     if (moving) this.sailed += sail;
     const shaded = this.host.shaded();
-    this.jetties.show(near, shaded);
+    this.jetties.show(near, shaded !== null);
     this.jetties.update(dt);
     this.afloatCount = 0;
     if (shaded && !this.mirrors) this.host.ground.addChild((this.mirrors = new Mirrors()).root);
     const mirrors = shaded && near ? this.mirrors : null;
     if (this.mirrors) this.mirrors.root.visible = mirrors !== null;
-    mirrors?.begin(clock, moving ? 1 : 0.4);
+    if (shaded) mirrors?.begin(clock, moving ? 1 : 0.4, shaded);
     if (mirrors) this.jetties.mirror(mirrors);
     for (const f of this.all()) {
       f.shownFor = Math.min(APPEAR, f.shownFor + dt);
       this.move(f, dt, clock, near, moving, view, mirrors);
     }
     mirrors?.end();
+  }
+
+  /** The water's field was worked out again after `update`: its picture of the shore is another. */
+  followShore() {
+    if (!this.mirrors?.root.visible) return;
+    const shore = this.host.shaded();
+    if (shore) this.mirrors.follow(shore);
+    else this.mirrors.root.visible = false;
   }
 
   private move(
@@ -466,6 +476,8 @@ export class Floaters {
           seen.anchorY,
           px,
           py,
+          x,
+          y,
           alpha * (MIRROR.sailing + (MIRROR.still - MIRROR.sailing) * f.rest),
         );
       }

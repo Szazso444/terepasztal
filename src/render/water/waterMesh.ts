@@ -104,6 +104,15 @@ export class WaterMesh {
     return !this.failed;
   }
 
+  private shoreNow: { near: TextureSource; w: number; h: number } | null = null;
+  /** The field's picture `near` and the map's size, once the water is drawn; else null. */
+  get shore() {
+    if (this.failed || !this.checked || !this.near) return null;
+    if (this.shoreNow?.near !== this.near)
+      this.shoreNow = { near: this.near, w: this.host.map.w, h: this.host.map.h };
+    return this.shoreNow;
+  }
+
   /** A renderer without WebGL, or one whose driver refuses the shader, gets the painted water. */
   private check(renderer: Renderer) {
     this.checked = true;

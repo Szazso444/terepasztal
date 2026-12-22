@@ -92,10 +92,13 @@ void boats(inout Water w) {
         // the lighthouse's rock: a wave climbs it on the weather side, and foam is left all round
         float ang = dot(d / max(r, 0.01), uWind.xy);
         float beat = 0.5 + 0.5 * sin(uTime * 1.15 + ang * 1.6);
-        float edge = r - 0.31 - 0.04 * sin(atan(d.y, d.x) * 5.0);
+        // ragged: tongues of foam reach out between the stones of its foot
+        vec4 rag = noiseAt(w.at + uWind.xy * uTime * 0.02, 3.7);
+        float edge = (r - 0.29) * (1.0 + 2.6 * (rag.g - 0.35)) + 0.10 * (rag.r - 0.5);
         float wide = 0.10 + (0.10 + 0.22 * uWind.z) * beat * (0.65 - 0.35 * ang);
-        lace = max(lace, near01(wide, 0.0, edge) * (0.62 + 0.3 * uWind.z) * on);
-        foam = max(foam, near01(wide * 0.45, 0.0, edge) * (0.35 + 0.45 * beat) * (0.7 - 0.3 * ang) * on);
+        lace = max(lace, near01(wide * 1.7, -0.04, edge) * (0.60 + 0.16 * uWind.z) * on);
+        dark = max(dark, near01(0.12, 0.0, edge) * 0.4 * on);
+        foam = max(foam, near01(wide * 0.55, -0.02, edge) * (0.22 + 0.42 * beat) * (0.75 - 0.35 * ang) * on);
         shade = max(shade, near01(0.34, 0.1, length(d - vec2(0.3, 0.0) + wob)) * seen * on);
       } else {
         for (int k = 0; k < 2; k++) {
@@ -183,7 +186,7 @@ void boats(inout Water w) {
   vec4 web = noiseAt(w.at + wob * 0.8, 2.1);
   vec4 grain = noiseAt(w.at, 5.3);
   float cells = near01(0.92 - lace, 1.22 - lace, web.b * 0.85 + 0.30 * (grain.r - 0.5) + 0.10);
-  float whole = near01(0.30, 0.62, foam * (0.72 + 0.56 * web.b));
+  float whole = near01(0.22, 0.72, foam * (0.62 + 0.45 * web.b + 0.5 * (grain.a - 0.35)));
   // air beaten into the water makes it pale before it shows as foam
   lay(w, vec3(0.50, 0.78, 0.78), min(0.42, 0.40 * lace + 0.25 * foam));
   lay(w, vec3(0.90, 0.96, 0.95), max(cells * min(1.0, lace * 1.35) * 0.85, whole * 0.92));

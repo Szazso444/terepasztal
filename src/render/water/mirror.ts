@@ -19,14 +19,16 @@ import {
  */
 /** Pictures a page can take at a time. */
 const MOST = 24;
-/** Numbers to a corner: place, place in the page, the page's columns it may read, depth, cover. */
-const STRIDE = 8;
+/** Numbers to a corner: place, place in the page, the page's columns it may read, depth, cover, tile. */
+const STRIDE = 10;
 
 const VERTEX = `#version 300 es
 in vec2 aPosition;
 in vec2 aUV;
 in vec2 aSpan;
 in vec2 aLie;
+in vec2 aTile;
+out vec2 vTile;
 out vec2 vPx;
 out vec2 vUV;
 out vec2 vSpan;
@@ -39,6 +41,7 @@ void main() {
   vUV = aUV;
   vSpan = aSpan;
   vLie = aLie;
+  vTile = aTile;
   mat3 m = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
   gl_Position = vec4((m * vec3(aPosition, 1.0)).xy, 0.0, 1.0);
 }`;
@@ -48,8 +51,10 @@ in vec2 vPx;
 in vec2 vUV;
 in vec2 vSpan;
 in vec2 vLie;
+in vec2 vTile;
 out vec4 finalColor;
 uniform sampler2D uTexture;
+uniform sampler2D uShore;
 uniform float uClock;
 uniform float uStir;
 uniform float uTexel;
@@ -75,8 +80,10 @@ void main() {
   float gaps = 0.62 * cloud(vec2(vPx.x * 0.085 + uClock * 0.22, slant * 0.62 - uClock * 0.55) + 61.0)
     + 0.38 * cloud(vec2(vPx.x * 0.19 - uClock * 0.31, slant * 1.25 + uClock * 0.4) + 17.0);
   float keep = smoothstep(-0.10, 0.16, gaps - 0.27 - 0.0085 * max(down, 0.0) * uStir);
-  float a = keep * vLie.y * smoothstep(-0.6, 0.8, down) * exp(-max(down, 0.0) * 0.030);
-  finalColor = vec4(mix(c.rgb, c.a * vec3(0.07, 0.36, 0.41), 0.24) * vec3(0.88, 0.98, 0.98), c.a) * a;
+  // none on the land, and little in the clear edge
+  float water = smoothstep(0.53, 0.68, texture(uShore, vTile).r);
+  float a = keep * water * vLie.y * smoothstep(-0.6, 0.8, down) * exp(-max(down, 0.0) * 0.030);
+  finalColor = vec4(mix(c.rgb, c.a * vec3(0.07, 0.36, 0.41), 0.16) * vec3(1.02, 1.08, 1.08), c.a) * a;
 }`;
 
 interface Page {
@@ -89,6 +96,7 @@ interface Page {
 
 export class Mirrors {
   readonly root = new Container({ eventMode: 'none' });
+  private shore: { near: TextureSource; w: number; h: number } | null = null;
   private readonly pages = new Map<TextureSource, Page>();
 
   constructor() {
@@ -104,13 +112,23 @@ export class Mirrors {
     return n;
   }
 
-  /** Starts a frame: nothing is mirrored until it is laid again. */
-  begin(clock: number, stir: number) {
+  /**
+   * Starts a frame: nothing is mirrored until it is laid again. `shore` is the water field's
+   * picture `near` and the map's size, `stir` how far the ripples break what they show.
+   */
+  begin(clock: number, stir: number, shore: { near: TextureSource; w: number; h: number }) {
+    this.follow(shore);
     for (const p of this.pages.values()) {
       p.used = 0;
       p.uniforms.uniforms.uClock = clock;
       p.uniforms.uniforms.uStir = stir;
     }
+  }
+  /** The field was worked out again: its old picture is gone. */
+  follow(shore: { near: TextureSource; w: number; h: number }) {
+    if (shore.near !== this.shore?.near)
+      for (const p of this.pages.values()) p.mesh.shader!.resources.uShore = shore.near;
+    this.shore = shore;
   }
   /** Ends it: what was laid goes to the graphics card. */
   end() {
@@ -140,7 +158,7 @@ export class Mirrors {
         offset: offset * 4,
       }),
       geometry = new Geometry({
-        attributes: { aPosition: at(0), aUV: at(2), aSpan: at(4), aLie: at(6) },
+        attributes: { aPosition: at(0), aUV: at(2), aSpan: at(4), aLie: at(6), aTile: at(8) },
         indexBuffer: index,
       }),
       uniforms = new UniformGroup({
@@ -150,7 +168,7 @@ export class Mirrors {
       }),
       shader = new Shader({
         glProgram: GlProgram.from({ vertex: VERTEX, fragment: FRAGMENT, name: 'water-mirror' }),
-        resources: { uTexture: source, uSampler: source.style, mirror: uniforms },
+        resources: { uTexture: source, uShore: this.shore!.near, mirror: uniforms },
       }),
       mesh = new Mesh({ geometry, shader });
     // it is laid all over the view: never culled by where its corners were
@@ -162,7 +180,7 @@ export class Mirrors {
   }
 
   /**
-   * Lays `texture` upside down with its anchor at (x, y), world pixels: what is `t` above the anchor
+   * Lays `texture` upside down with its anchor at (x, y), world pixels, over map point (tx, ty): what is `t` above the anchor
    * comes to lie `t` below it. `skew` leans it for a wall that runs off slantwise: world pixels down
    * for each to the right. The picture shows from `from` pixels below the line through the anchor,
    * leaned by `edge` in the same way.
@@ -173,6 +191,8 @@ export class Mirrors {
     anchorY: number,
     x: number,
     y: number,
+    tx: number,
+    ty: number,
     cover: number,
     skew = 0,
     from = 0,
@@ -199,6 +219,8 @@ export class Mirrors {
       p.data[o++] = Math.max(x0, x2) - 0.5 / texture.source.width;
       p.data[o++] = dy - from - edge * dx;
       p.data[o++] = cover;
+      p.data[o++] = (tx + dx / 64 + dy / 32 + 0.5) / this.shore!.w;
+      p.data[o++] = (ty + dy / 32 - dx / 64 + 0.5) / this.shore!.h;
     }
   }
 }

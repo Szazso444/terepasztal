@@ -806,7 +806,7 @@ export class WorldRenderer {
       tint: () => this.propTint,
       behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
       hidden: (x, y) => this.beamOver(x, y),
-      shaded: () => this.water !== null && this.water.drawn && !this.landscape.failed,
+      shaded: () => (this.landscape.failed ? null : (this.water?.shore ?? null)),
     });
     this.dressing = new Dressing({
       atlas,
@@ -1819,6 +1819,7 @@ export class WorldRenderer {
     f.lanterns = floaters.lanterns;
     f.harbours = floaters.harbours;
     water.update(f);
+    floaters.followShore();
   }
 
   /**
