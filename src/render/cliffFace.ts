@@ -77,7 +77,7 @@ const TALL_HALF = 0.37;
 /** Tiles over which rock gives way to ground: about four world pixels, so a face has an edge. */
 const ROCK_EDGE = 0.07;
 /** How much lighter the top edge of a face is, and how much darker the ground at its foot. */
-const LIP = 0.1;
+const LIP = 0.16;
 const LIP_WIDTH = 0.09;
 const FOOT = 0.24;
 const FOOT_WIDTH = 0.2;
@@ -104,20 +104,12 @@ const EAST = 1,
   SOUTH_DOWN = 16,
   EAST_TALL = 32,
   SOUTH_TALL = 64,
-  KNOWN = 128,
-  EAST_LOW = 256,
-  SOUTH_LOW = 512;
+  KNOWN = 128;
 
 /** The rock at a point: how much of it shows (0..1), and the light of the face's edges (1 none). */
 export interface RockSample {
   rock: number;
   light: number;
-  /**
-   * How far inside the rock's outline the point lies, in tiles (negative outside it): the distance
-   * the outline's noise has already been added to. Well outside the reach of any rock it is -1,
-   * well inside it is 1.
-   */
-  edge: number;
 }
 
 /**
@@ -129,13 +121,13 @@ export interface RockSample {
  * Tiles are worked out once each; make a new one when the relief changes.
  */
 export class RockFaces {
-  private readonly tiles: Uint16Array;
+  private readonly tiles: Uint8Array;
 
   constructor(
     private readonly map: LandscapeMap,
     private readonly relief: TerrainRelief,
   ) {
-    this.tiles = new Uint16Array(map.w * map.h);
+    this.tiles = new Uint8Array(map.w * map.h);
   }
 
   private level(x: number, y: number, or: number) {
@@ -155,20 +147,6 @@ export class RockFaces {
     const here = this.level(x, y, 0),
       drop = here - this.level(nx, ny, here);
     return Math.abs(drop) >= 2 || (drop && (this.rocky(x, y) || this.rocky(nx, ny))) ? drop : 0;
-  }
-
-  /** Is the face between two tiles a low one: a single level, and no mountain on either side of it? */
-  private low(x: number, y: number, nx: number, ny: number) {
-    return (
-      Math.abs(this.level(x, y, 0) - this.level(nx, ny, 0)) === 1 &&
-      !this.mountain(x, y) &&
-      !this.mountain(nx, ny)
-    );
-  }
-
-  private mountain(x: number, y: number) {
-    const { w, h } = this.map;
-    return x >= 0 && y >= 0 && x < w && y < h && this.map.terrain[y * w + x] === Terrain.Mountain;
   }
 
   /** Is the whole of tile (x, y) rock: a ledge of a wall, or the mid-slope of a mountain? */
@@ -200,18 +178,9 @@ export class RockFaces {
     bits = KNOWN;
     const east = this.face(x, y, x + 1, y),
       south = this.face(x, y, x, y + 1);
-    if (east)
-      bits |=
-        EAST |
-        (east > 0 ? EAST_DOWN : 0) |
-        (Math.abs(east) > 1 ? EAST_TALL : 0) |
-        (this.low(x, y, x + 1, y) ? EAST_LOW : 0);
+    if (east) bits |= EAST | (east > 0 ? EAST_DOWN : 0) | (Math.abs(east) > 1 ? EAST_TALL : 0);
     if (south)
-      bits |=
-        SOUTH |
-        (south > 0 ? SOUTH_DOWN : 0) |
-        (Math.abs(south) > 1 ? SOUTH_TALL : 0) |
-        (this.low(x, y, x, y + 1) ? SOUTH_LOW : 0);
+      bits |= SOUTH | (south > 0 ? SOUTH_DOWN : 0) | (Math.abs(south) > 1 ? SOUTH_TALL : 0);
     if (this.inWall(x, y)) bits |= FILL;
     return (this.tiles[k] = bits);
   }
@@ -244,7 +213,6 @@ export class RockFaces {
   sample(x: number, y: number, wx: number, wy: number, out: RockSample) {
     out.rock = 0;
     out.light = 1;
-    out.edge = -1;
     const tx = Math.round(x),
       ty = Math.round(y),
       u = x - tx,
@@ -273,18 +241,12 @@ export class RockFaces {
       // the middle of a wall, no face near: the noise cannot eat into it
       if (fill >= NOISE_REACH) {
         out.rock = 1;
-        out.edge = 1;
         return;
       }
     }
-    const jitter = Math.max(
-      MOST_IN,
+    const jitter =
       (surfaceNoise(wx * 2.1, wy * 2.1, 791) - 0.5) * 0.26 +
-        (surfaceNoise(wx * 6.5, wy * 6.5, 793) - 0.5) * 0.12,
-    );
-    wide = NARROW + (WIDE - NARROW) * unit((surfaceNoise(wx * 0.5, wy * 0.5, 795) - 0.2) / 0.6);
-    // a low face thins out here and there, into outcrops with grass banks between them
-    thin = LOW_FACE * unit((surfaceNoise(wx * 0.7, wy * 0.7, 797) - 0.5) / 0.2);
+      (surfaceNoise(wx * 6.5, wy * 6.5, 793) - 0.5) * 0.12;
     // how far inside a face the point lies, and the light of the faces about it
     inside = -1;
     east = south = lip = foot = back = 0;
@@ -294,16 +256,12 @@ export class RockFaces {
       sv = v < 0 ? -1 : 1;
     const eastEnd = (bits: number, x: number) => this.ends(x, ty + sv, bits, EAST, EAST_DOWN, v),
       southEnd = (bits: number, y: number) => this.ends(tx + su, y, bits, SOUTH, SOUTH_DOWN, u);
-    if (own & EAST) side(false, own, EAST_TALL, EAST_LOW, 0.5 - u, u - 0.5, eastEnd(own, tx));
-    if (left & EAST)
-      side(false, left, EAST_TALL, EAST_LOW, u + 0.5, u + 0.5, eastEnd(left, tx - 1));
-    if (own & SOUTH) side(true, own, SOUTH_TALL, SOUTH_LOW, 0.5 - v, v - 0.5, southEnd(own, ty));
-    if (above & SOUTH)
-      side(true, above, SOUTH_TALL, SOUTH_LOW, v + 0.5, v + 0.5, southEnd(above, ty - 1));
-    if (reach)
-      inside = Math.max(inside, reach * wide - Math.hypot(0.5 - Math.abs(u), 0.5 - Math.abs(v)));
-    out.edge = Math.max(inside, fill) + jitter;
-    out.rock = unit(out.edge / ROCK_EDGE + 0.5);
+    if (own & EAST) side(false, own, EAST_TALL, 0.5 - u, u - 0.5, eastEnd(own, tx));
+    if (left & EAST) side(false, left, EAST_TALL, u + 0.5, u + 0.5, eastEnd(left, tx - 1));
+    if (own & SOUTH) side(true, own, SOUTH_TALL, 0.5 - v, v - 0.5, southEnd(own, ty));
+    if (above & SOUTH) side(true, above, SOUTH_TALL, v + 0.5, v + 0.5, southEnd(above, ty - 1));
+    if (reach) inside = Math.max(inside, reach - Math.hypot(0.5 - Math.abs(u), 0.5 - Math.abs(v)));
+    out.rock = unit((Math.max(inside, fill) + jitter) / ROCK_EDGE + 0.5);
     // a face the camera sees takes its side's light; the edge at its top and the shadow at its foot.
     // A lone rim turned from the camera is shaded; inside a wall the slope's own light is enough.
     const wall = Math.min(1, Math.max(0, fill + 0.5)),
@@ -323,20 +281,8 @@ const SIDES = [
   [0, -1],
 ] as const;
 // The faces about the point being sampled, kept here so a sample allocates nothing.
-/**
- * A face is wide and narrow by turns along its length, over a tile or two, between these shares of
- * its width: its outline bends, so a long face is no ruler line. The centre of a bank stays rock.
- */
-const NARROW = 0.55;
-const WIDE = 1.45;
-/** The outline's noise cannot pull it in past this (tiles), so the middle of a face is always whole. */
-const MOST_IN = -0.14;
-/** How much of the width a low face (one level, between ground that is not mountain) may lose. */
-const LOW_FACE = 0.45;
 let inside = -1,
   rough = 0,
-  thin = 0,
-  wide = 1,
   east = 0,
   south = 0,
   lip = 0,
@@ -352,12 +298,11 @@ function side(
   southern: boolean,
   tile: number,
   tall: number,
-  low: number,
   from: number,
   along: number,
   light: number,
 ) {
-  const at = (tile & tall ? TALL_HALF : FACE_HALF) * wide - (tile & low ? thin : 0) - from;
+  const at = (tile & tall ? TALL_HALF : FACE_HALF) - from;
   if (at > inside) inside = at;
   const on = at + rough;
   const lit = unit(on / FACE_EDGE) * light;
