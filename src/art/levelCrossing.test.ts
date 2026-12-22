@@ -121,6 +121,8 @@ class RecordingContext {
     this.path.push({ x, y });
   }
   closePath() {}
+  save() {}
+  restore() {}
   clip() {
     this.frames[this.frames.length - 1].clips.push([...this.path]);
   }

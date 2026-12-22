@@ -438,30 +438,43 @@ function tileCanvas(room = 0, spill: readonly Spill[] = []) {
     c.lineJoin = 'round';
     c.stroke();
   };
-  // the tile's diamond, and with `room` everything that stands on it up to that height
-  c.beginPath();
-  const open = (x0: number, y0: number, x1: number, y1: number) => {
-    const at = (x: number, y: number) => [OX + (x - y) * 32, OY + (x + y) * 16];
-    const [top, right, low, left] = [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
-    c.moveTo(top[0], top[1] - 0.3);
-    c.lineTo(right[0] + 0.6, right[1]);
-    c.lineTo(right[0] + 0.6, right[1] + room);
-    c.lineTo(low[0], low[1] + room + 0.3);
-    c.lineTo(left[0] - 0.6, left[1] + room);
-    c.lineTo(left[0] - 0.6, left[1]);
-    c.closePath();
+  /** Draw only on the frame's own tiles from here on, up to `up` px over the ground. */
+  const clip = (up: number) => {
+    c.beginPath();
+    const open = (x0: number, y0: number, x1: number, y1: number) => {
+      const at = (x: number, y: number) => [OX + (x - y) * 32, OY + room + (x + y) * 16];
+      const [top, right, low, left] = [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+      c.moveTo(top[0], top[1] - up - 0.3);
+      c.lineTo(right[0] + 0.6, right[1] - up);
+      c.lineTo(right[0] + 0.6, right[1]);
+      c.lineTo(low[0], low[1] + 0.3);
+      c.lineTo(left[0] - 0.6, left[1]);
+      c.lineTo(left[0] - 0.6, left[1] - up);
+      c.closePath();
+    };
+    open(-0.5, -0.5, 0.5, 0.5);
+    // a neighbour as deep as the frame may draw on it, from the edge between the two
+    for (const { x, y, deep } of spill)
+      open(
+        x < 0 ? -0.5 - deep : x * 0.5 - (y ? 0.5 : 0),
+        y < 0 ? -0.5 - deep : y * 0.5 - (x ? 0.5 : 0),
+        x > 0 ? 0.5 + deep : x * 0.5 + (y ? 0.5 : 0),
+        y > 0 ? 0.5 + deep : y * 0.5 + (x ? 0.5 : 0),
+      );
+    c.clip();
   };
-  open(-0.5, -0.5, 0.5, 0.5);
-  // a neighbour as deep as the frame may draw on it, from the edge between the two
-  for (const { x, y, deep } of spill)
-    open(
-      x < 0 ? -0.5 - deep : x * 0.5 - (y ? 0.5 : 0),
-      y < 0 ? -0.5 - deep : y * 0.5 - (x ? 0.5 : 0),
-      x > 0 ? 0.5 + deep : x * 0.5 + (y ? 0.5 : 0),
-      y > 0 ? 0.5 + deep : y * 0.5 + (x ? 0.5 : 0),
-    );
-  c.clip();
-  return { c, polygon, line, image: () => c.getImageData(0, 0, w, h) };
+  // the tile's diamond, and with `room` everything that stands on it up to that height
+  clip(room);
+  return { c, polygon, line, clip, image: () => c.getImageData(0, 0, w, h) };
+}
+
+/** The path run on straight by `by` tiles at both ends. */
+function longer(points: Vec2[], by: number): Vec2[] {
+  const on = (from: Vec2, to: Vec2) => {
+    const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    return { x: to.x + ((to.x - from.x) / len) * by, y: to.y + ((to.y - from.y) / len) * by };
+  };
+  return [on(points[1], points[0]), ...points, on(points.at(-2)!, points.at(-1)!)];
 }
 
 /** The unit left-hand normal at each point of a path, from the chord between its neighbours. */
@@ -537,12 +550,15 @@ function distanceTo(pts: Vec2[], q: Vec2) {
 /**
  * The beams of one frame, part by part over all of them: posts, sides, tops, kerbs. Where two
  * beams meet (a crossing, a switch) they are one slab: no side and no kerb runs inside the other.
+ * Each part is held under its own height (`clip`), so the beam's far end shows nothing of what the
+ * piece has behind it, which would lie on the next tile's deck.
  */
 function drawBeam(
   c: CanvasRenderingContext2D,
   lines: { points: Vec2[]; normals: Vec2[] }[],
   beam: Beam,
   scale: number,
+  clip: (up: number) => void,
 ) {
   const parts = lines.map(({ points, normals }, i) =>
     beamParts(
@@ -554,7 +570,14 @@ function drawBeam(
       lines.filter((_, j) => j !== i).map((l) => l.points),
     ),
   );
-  for (const part of ['posts', 'lower', 'top', 'kerbs'] as const) for (const p of parts) p[part]();
+  c.save();
+  clip(beam.top * UP * scale);
+  for (const part of ['posts', 'lower', 'top'] as const) for (const p of parts) p[part]();
+  c.restore();
+  c.save();
+  clip((beam.top + beam.kerbUp) * UP * scale);
+  for (const p of parts) p.kerbs();
+  c.restore();
 }
 
 function beamParts(
@@ -714,18 +737,26 @@ function draw(
   spill: readonly Spill[] = [],
 ) {
   const standing = paths.some(({ cls }) => STYLE[cls].beam);
-  const { c, polygon, line, image } = tileCanvas(standing ? BEAM_ROOM : 0, spill);
+  const { c, polygon, line, clip, image } = tileCanvas(standing ? BEAM_ROOM : 0, spill);
   const all = paths.map(({ points, cls, run }) => ({
     points,
     cls,
     run,
     normals: railNormals(points),
   }));
+  // a beam's shadow lies on the ground of the frame's own tiles: over them stands the next tile's beam
+  if (standing) {
+    c.save();
+    clip(0);
+  }
   // a raised line leaves only a soft shadow under it
   for (const { points, normals, cls } of all) {
     if (!STYLE[cls].raised && !STYLE[cls].beam) continue;
     // a beam's shadow falls a little to the lower right, away from the light
     const fall = STYLE[cls].beam ? { x: 0.2 * scale, y: 0.03 * scale } : { x: 0, y: 0 };
+    // it falls along the line too: longer at both ends, it leaves no gap at a tile's edge
+    const run = STYLE[cls].beam ? longer(points, 0.25 * scale) : points,
+      sides = STYLE[cls].beam ? railNormals(run) : normals;
     for (const [half, alpha] of STYLE[cls].beam
       ? [
           [0.26, 0.1],
@@ -738,14 +769,15 @@ function draw(
       c.globalAlpha = alpha;
       polygon(
         [
-          ...points.map((p, i) => offset(offset(p, normals[i], half * scale), fall, 1)),
-          ...points.map((p, i) => offset(offset(p, normals[i], -half * scale), fall, 1)).reverse(),
+          ...run.map((p, i) => offset(offset(p, sides[i], half * scale), fall, 1)),
+          ...run.map((p, i) => offset(offset(p, sides[i], -half * scale), fall, 1)).reverse(),
         ],
         '#1c2a16',
       );
     }
     c.globalAlpha = 1;
   }
+  if (standing) c.restore();
   const rows = all.filter(({ cls }) => !STYLE[cls].raised && !STYLE[cls].beam);
   // every road's shoulders before any road's bed: where two roads meet, no shoulder lies on a bed
   if (!bridge)
@@ -867,7 +899,8 @@ function draw(
   }
   // a beam stands over everything on the ground
   const standingLines = all.filter(({ cls }) => STYLE[cls].beam);
-  if (standingLines.length) drawBeam(c, standingLines, STYLE[standingLines[0].cls].beam!, scale);
+  if (standingLines.length)
+    drawBeam(c, standingLines, STYLE[standingLines[0].cls].beam!, scale, clip);
   return image();
 }
 

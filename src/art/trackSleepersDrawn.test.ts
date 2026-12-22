@@ -241,6 +241,8 @@ class RecordingContext {
     return new FakeImageData(w, h);
   }
   scale() {}
+  save() {}
+  restore() {}
   clip() {}
   stroke() {}
   ellipse() {}
