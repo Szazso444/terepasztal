@@ -22,7 +22,8 @@ export const setClustersOn = (value: boolean) => {
   on = value;
 };
 
-export type ClusterFamily = 'tuft' | 'pebble' | 'reeds' | 'rocks' | 'bushes' | 'drift' | 'thicket';
+export type ClusterFamily =
+  'tuft' | 'pebble' | 'reeds' | 'rocks' | 'bushes' | 'drift' | 'thicket' | 'lily';
 
 /** Cluster size per family, in tiles across one clump (the lowest octave's wavelength). */
 export const CLUSTER_SIZE: Record<ClusterFamily, number> = {
@@ -33,6 +34,7 @@ export const CLUSTER_SIZE: Record<ClusterFamily, number> = {
   bushes: 6,
   drift: 8, // flowers in a drift across open grass
   thicket: 9, // a copse in a clearing
+  lily: 5, // lily pads in one corner of a lake
 };
 
 /**
@@ -59,6 +61,7 @@ const FAMILY_SEED: Record<ClusterFamily, number> = {
   bushes: 4139,
   drift: 4153,
   thicket: 4157,
+  lily: 4159,
 };
 
 /** Value noise in 0..1 at world tile (wx, wy); smooth, with mean 0.5. */

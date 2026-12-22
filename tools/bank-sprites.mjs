@@ -119,6 +119,27 @@ export const WILD_PIECES = [
   ['cairn', 12, 0.24],
 ].map(([id, width, foot]) => ({ id, width, foot, stone: false, grounded: true }));
 
+/** What floats or stands in still water; the foam ring is where the hull or the foot meets it. */
+export const WATERLIFE = '../waterlife-2026-12-22/waterlife-a1.png';
+export const WATER_PIECES = [
+  ['fishing_brown', 27, 0.2],
+  ['fishing_blue', 27, 0.2],
+  ['tug', 38, 0.22],
+  ['dinghy', 25, 0.2],
+  ['barge', 46, 0.28],
+  ['raft', 38, 0.26],
+  ['buoy', 8, 0.3],
+  ['mooring', 11, 0.24],
+  ['swan', 11, 0.24],
+  ['swan_family', 17, 0.16],
+  ['ducks', 16, 0.3],
+  ['heron', 10, 0.24],
+  ['lilies_white', 27, 0.26],
+  ['lilies_yellow', 29, 0.26],
+  ['fish_weir', 26, 0.26],
+  ['lighthouse', 24, 0.24],
+].map(([id, width, foot]) => ({ id, width, foot, stone: false, afloat: !/lilies/.test(id) }));
+
 export const PLANTS = 'plants-a1.png';
 /** The plants sheet: 4 cells by 2. */
 const PLANT_CELLS = [
@@ -321,6 +342,8 @@ export function finishSheet(sheet, pieces = PIECES) {
       ay,
     });
     if (piece.grounded) return [frame('', capPng(grounded(png)).png)];
+    if ('afloat' in piece)
+      return [frame('', png), ...(piece.afloat ? [frame('_foam', capPng(foamOf(png)).png)] : [])];
     return [
       frame('', png),
       frame('_shade', capPng(shadeOf(png)).png),
@@ -344,6 +367,7 @@ export function run({ source = SOURCE_DIR, assets = DEFAULT_ASSETS, check = fals
     ...finishSheet(read(STONES), STONE_PIECES),
     ...finishSheet(read(MEADOW), MEADOW_PIECES),
     ...finishSheet(read(WILDS), WILD_PIECES),
+    ...finishSheet(read(WATERLIFE), WATER_PIECES),
   ];
   const { sheet, frames } = packFrames(items, 2048);
   const text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n';

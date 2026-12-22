@@ -4,6 +4,7 @@ import { generateMap } from '../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
 import { WILD_PLANTS } from './meadow';
 import { bankFor, TALL, wetAt, type BankContext, type BankPiece } from './riverBank';
+import { WATER_LIFE } from './waterLife';
 
 const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
 const PLANT = /^(reed|fern|shrub|stones_)/;
@@ -89,9 +90,10 @@ describe('river banks', () => {
     for (const seed of [4242, 7, 31337])
       for (const p of all(generateMap(seed, { w: 96, h: 96 }), open)) used.add(p.id);
     for (const id of used) expect(banks.frames).toHaveProperty([`banks/${id}`]);
-    // the wild plants of open land are in the same atlas, and have a test of their own
+    // the wild plants and the life on the water are in the same atlas, with tests of their own
     const shipped = Object.keys(banks.frames).filter(
-      (k) => !/_(shade|foam)$/.test(k) && !WILD_PLANTS.has(k.slice(6)),
+      (k) =>
+        !/_(shade|foam)$/.test(k) && !WILD_PLANTS.has(k.slice(6)) && !WATER_LIFE.has(k.slice(6)),
     );
     const unused = shipped.filter((k) => !used.has(k.slice(6)));
     expect(unused).toEqual([]);

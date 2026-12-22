@@ -9,6 +9,7 @@ import { depthKey } from '../engine/iso';
 import { seaCovers } from './edgeCoast';
 import { meadowFor, WILD_PLANTS } from './meadow';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
+import { AFLOAT, waterLifeFor } from './waterLife';
 import type { GameMap } from '../world/tiles';
 
 export interface BankHost {
@@ -32,6 +33,8 @@ interface Placed {
   shade: Sprite | null;
   foam: Sprite | null;
   phase: number;
+  /** where it rides, if it rides the swell */
+  rides: number | null;
 }
 
 /** Seconds between two looks at the foam: it breathes very slowly. */
@@ -71,7 +74,11 @@ export class RiverBanks {
     if (!this.ready) return;
     const placed: Placed[] = [];
     const { context } = this.host;
-    for (const piece of [...bankFor(map, x, y, context), ...meadowFor(map, x, y, context)]) {
+    for (const piece of [
+      ...bankFor(map, x, y, context),
+      ...meadowFor(map, x, y, context),
+      ...waterLifeFor(map, x, y, context),
+    ]) {
       if (this.host.hidden(piece.x, piece.y) || seaCovers(piece.x, piece.y, map.w, map.h)) continue;
       placed.push(this.place(piece));
     }
@@ -110,7 +117,7 @@ export class RiverBanks {
       ) *
       Math.PI *
       2;
-    return { body, shade, foam, phase };
+    return { body, shade, foam, phase, rides: AFLOAT.has(piece.id) ? body.y : null };
   }
 
   setTint(tint: number) {
@@ -131,6 +138,8 @@ export class RiverBanks {
       for (const p of list) {
         if (turned) for (const s of [p.body, p.shade, p.foam]) if (s) s.visible = near;
         if (p.foam) p.foam.alpha = moving ? 0.8 + 0.2 * Math.sin(clock * 1.1 + p.phase) : 0.9;
+        if (p.rides !== null)
+          p.body.y = p.rides + (moving ? 0.7 * Math.sin(clock * 1.4 + p.phase) : 0);
       }
   }
 }
