@@ -7,7 +7,7 @@ import { WaterMotion, type WaterWind } from './waterMotion';
 /**
  * #559: drawStreaks must draw exactly what it drew when it allocated freely. The test records
  * every command it sends to the Graphics (method, arguments, style, in order) and hashes the
- * float bits, so a changed coordinate, order or style changes the hash. The golden values were
+ * numbers (to `STEPS`), so a changed coordinate, order or style changes the hash. The golden values were
  * taken from the allocating implementation.
  */
 
@@ -25,6 +25,12 @@ const METHODS = [
 
 const f64 = new Float64Array(1);
 const u32 = new Uint32Array(f64.buffer);
+/**
+ * Steps a unit is cut into before it is hashed: about 0.0001 px. Math.sin, exp, atan2 and tanh may
+ * differ in their last bit from one V8 to the next, so exact floats hash apart on another Node.
+ * The number is odd on purpose, so no round coordinate lies where the rounding turns.
+ */
+const STEPS = 8191.37;
 
 class Recorder {
   hash = 0x811c9dc5;
@@ -35,7 +41,7 @@ class Recorder {
     this.hash = Math.imul(this.hash ^ v, 0x01000193) >>> 0;
   }
   num(v: number) {
-    f64[0] = v;
+    f64[0] = Math.round(v * STEPS) + 0;
     this.mix(u32[0]);
     this.mix(u32[1]);
   }
@@ -154,9 +160,11 @@ const CASES: Case[] = [
  * on 2026-12-20, when the borders' wander (`borderWander`) moved the painted shore the streaks lie
  * along, and cases 1 to 3 again on 2026-12-21, when the coast's own warp widened (0.12 to 0.22
  * tile) and a river's width began to swell and narrow (`waterline`): the implementation was not
- * what changed, the shoreline it is given was. Case 0 and case 4 kept their values.
+ * what changed, the shoreline it is given was. Case 0 and case 4 kept their values. All five were
+ * then written again with the numbers rounded to `STEPS`, from a run whose exact hashes were still
+ * the earlier ones: case 1 hashed apart on the Node 22 of the CI by exact bits.
  */
-const GOLDEN: number[] = [1150558404, 1461638035, 1888447975, 2216820131, 1950946985];
+const GOLDEN: number[] = [3113516876, 829655652, 2923503943, 2196614506, 3800545003];
 
 describe('drawStreaks draws what it always drew (#559)', () => {
   CASES.forEach((c, i) => {
