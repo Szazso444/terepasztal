@@ -245,6 +245,23 @@ describe('a second switch snaps its leg onto the first', () => {
     }
   });
 
+  it('joins Main Lines 3 tiles apart with Branch switches, which reach far enough', () => {
+    const w = world();
+    const lay = (x: number, y: number) =>
+      w.builder.placeTrack(x, y, { kind: 'straight', cls: 'main' }, 1);
+    const up = rotFor(2, Dir.E, Dir.S),
+      low = rotFor(2, Dir.W, Dir.N);
+    expect(w.builder.placeTrack(40, 40, { kind: 'switch', cls: 'branch' }, up)).toBe(true);
+    for (let x = 30; x < 40; x++) lay(x, 40);
+    for (let x = 30; x < 41; x++) lay(x, 43);
+    for (let x = 43; x < 50; x++) lay(x, 43);
+    const snap = snapSwitch(w.builder, 41, 42, { kind: 'switch', cls: 'branch' }, low)!;
+    expect([snap.x, snap.y, snap.pieces.length]).toEqual([41, 42, 1]);
+    expect(w.builder.placeLine(snap.pieces)).toBe(true);
+    expect(route(w.track, { x: 30, y: 40 }, Dir.E, { x: 49, y: 43 })).toBe(true);
+    expect(route(w.track, { x: 49, y: 43 }, Dir.W, { x: 30, y: 40 })).toBe(true);
+  });
+
   it('snaps onto an open end of plain track too', () => {
     for (const cls of CLASSES) {
       const w = world();
