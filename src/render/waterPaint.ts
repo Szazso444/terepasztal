@@ -382,7 +382,13 @@ export function iceAt(c: Channels, map: LandscapeMap, i: number, x: number, y: n
   const wx = x + map.originX;
   const wy = y + map.originY;
   // full width: the banks of rubble lie on the tiles beside it, the edge between wandering
-  const line = 0.42 + (landscapeNoise(wx * 3.7 + 11, wy * 3.7 + 2, map.seed) - 0.5) * 0.12;
+  let line = 0.42 + (landscapeNoise(wx * 3.7 + 11, wy * 3.7 + 2, map.seed) - 0.5) * 0.12;
+  // toward its end the ice draws in to the rounded snout its front shows (snout)
+  for (const f of c.fronts.get(i) ?? []) {
+    if (!f.end) continue;
+    const e = (x - f.mx) * f.dx + (y - f.my) * f.dy;
+    line -= 0.07 * smooth((e + 0.35) / 0.35);
+  }
   return 1 - smooth((channelDistance(c.legs[i], x - tx, y - ty) - line + 0.02) / 0.04);
 }
 
@@ -597,6 +603,12 @@ export function fallAt(
 const CAVE_C = 0.035;
 const CAVE_HW = 0.23;
 
+/** How high the end of the ice stands `al` tiles off its middle, 0 to 1: a rounded snout, uneven. */
+function snout(al: number) {
+  const a = Math.abs(al + 0.05 * (n2(al * 5 + 2, 3.7) - 0.5)) / 0.46;
+  return Math.max(0, 1 - a ** 4) * (0.97 + 0.16 * (n2(al * 7 + 4, 8.8) - 0.5));
+}
+
 /**
  * What ice front `f` lays over map point (x, y) of surface height `z`: on the bank between the last
  * ice and its melt, the ice cliff with a broken lip and a low dark cave, its floor the meltwater,
@@ -612,17 +624,35 @@ export function frontAt(f: IceFront, x: number, y: number, z: number, read: Shee
   const depth = f.zHi - z;
   if (f.near && hF > 0.2 && depth > -0.2 && e < 0.3) {
     const half = 0.42 + 0.07 * (1 - hF / face) + 0.05 * (n2(depth * 0.4 + al * 3, 17.3) - 0.5);
-    const iw = smooth((half - Math.abs(al)) / 0.04);
+    // the glacier's end is a snout, rounded off at its sides; a step in the ice runs full width
+    const top = f.end ? face * (snout(al) + 0.02) : face;
+    const iw = smooth((half - Math.abs(al)) / 0.04) * (f.end ? smooth((top - hF) / 0.9 + 0.5) : 1);
+    if (f.end && iw < 1) {
+      // the rubble the ice has pushed up at its shoulders, over the melt's own bank
+      const lump = n2(al * 15 + 9, e * 26 + depth * 0.35 + 3.1);
+      const stone = 0.74 + 0.5 * lump - 0.3 * smooth((0.1 - Math.abs(lump - 0.5)) / 0.08) * 0.6;
+      const a = smooth((0.58 - Math.abs(al)) / 0.14) * smooth(hF / 1.5) * smooth(depth / 2.5);
+      over(o, 150 * stone, 150 * stone, 142 * stone, a * (1 - iw));
+    }
     if (iw > 0) {
       read(f.sheet, al + 0.5, depth / 16, texel);
-      const lum = texel[0] * 0.3 + texel[1] * 0.59 + texel[2] * 0.11;
+      let lum = texel[0] * 0.3 + texel[1] * 0.59 + texel[2] * 0.11;
+      if (f.end) {
+        // clear ice, not masonry: upright flutes with thin blue cracks, a little of the sheet in it
+        const flute = n2(al * 13 + 0.05 * depth, depth * 0.07 + 6.2);
+        const crack = smooth((0.055 - Math.abs(n2(al * 8 + 21, depth * 0.09 + 1.4) - 0.5)) / 0.05);
+        lum = 188 + (lum - 172) * 0.25 + (flute - 0.5) * 50 - crack * 24;
+        texel[0] = texel[1] = texel[2] = lum;
+      }
       const lc = (168 + (lum - 172) * 1.3) * (1.04 - 0.2 * (1 - hF / face));
       let r = texel[0] + (lc * 0.72 - texel[0]) * 0.88;
       let g = texel[1] + (lc * 1.0 - texel[1]) * 0.88;
       let b = texel[2] + (lc * 1.12 - texel[2]) * 0.88;
       const block = Math.floor(al * 15 + 0.6 * n2(al * 3 + 1, 5.1));
       const jag = 0.3 + 1.8 * n2(block * 7.3, 2.1);
-      if (depth < jag) {
+      // the top of the snout is snow: it runs on into the ice behind it
+      const lip = f.end ? (top - hF) * 0.4 : depth;
+      if (lip < jag) {
         const lit = 0.92 + 0.1 * n2(block * 3.1, 9.2);
         r = 214 * lit;
         g = 222 * lit;
@@ -634,8 +664,9 @@ export function frontAt(f: IceFront, x: number, y: number, z: number, read: Shee
       b += (100 - b) * dirt * 0.6;
       const cx = (al - CAVE_C) / CAVE_HW;
       if (f.end && Math.abs(cx) < 1) {
+        // a low hollow the melt has eaten out, its roof uneven
         const H =
-          face * (0.52 + 0.06 * n2(al * 7 + 2, 4.4)) * Math.sqrt(1 - cx * cx) * (1 + 0.28 * cx);
+          face * (0.24 + 0.26 * n2(al * 9 + 2, 4.4)) * (1 - cx * cx) ** 0.7 * (1 + 0.28 * cx);
         if (hF < H) {
           const q = hF / H;
           const deep = smooth((0.8 - Math.abs(cx)) / 0.5) * smooth((0.95 - q) / 0.45);
