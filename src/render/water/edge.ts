@@ -18,7 +18,7 @@ export const EDGE_THINS = 1.5;
  * the outline there is no painted ground for a clear edge to show, so the water has to be its own
  * by there. Under a tile, so the last row of tiles still reads as land.
  */
-const COAST_LEAST = 0.42,
+const COAST_LEAST = 0.36,
   COAST_WANDER = COAST_SHALLOWS - COAST_LEAST;
 
 /** `map` with `rim` tiles of sea round it. */
@@ -55,7 +55,8 @@ export function coastSide(x: number, y: number, w: number, h: number): number {
     // no coast reaches this far in
     if (inward > COAST_WOBBLE + 1) return;
     const t = Math.max(0, Math.min(length, along));
-    const least = COAST_LEAST + COAST_WANDER * surfaceNoise(t * 0.55, edge * 9.7, 991);
+    const n = (surfaceNoise(t * 0.5, edge * 9.7, 991) - 0.3) / 0.4,
+      least = COAST_LEAST + COAST_WANDER * Math.max(0, Math.min(1, n));
     most = Math.max(most, Math.max(least, coastShore(t, length, edge)) - inward);
   };
   look(x + 0.5, y + 0.5, w, 0);

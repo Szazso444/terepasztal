@@ -37,8 +37,8 @@ describe('the sea round the map', () => {
   it('has the coast in from the outline everywhere, and never past the tiles it may take', () => {
     for (let t = 0; t <= W; t += 0.13) {
       // on the outline itself there is water already
-      expect(coastSide(t - 0.5, -0.5, W, H)).toBeGreaterThan(0.4);
-      expect(coastSide(t - 0.5, H - 0.5, W, H)).toBeGreaterThan(0.4);
+      expect(coastSide(t - 0.5, -0.5, W, H)).toBeGreaterThan(0.3);
+      expect(coastSide(t - 0.5, H - 0.5, W, H)).toBeGreaterThan(0.3);
     }
     for (let y = COAST_TILES; y < H - COAST_TILES; y++)
       for (let x = COAST_TILES; x < W - COAST_TILES; x++)

@@ -28,7 +28,7 @@ void depth(inout Water w) {
   water = mix(water, vec3(0.045, 0.415, 0.475), near01(0.36, 0.74, d));
   water = mix(water, vec3(0.060, 0.215, 0.335), near01(0.68, 0.97, d));
   // the open water is not one sheet: broad stretches darker and bluer, lighter and greener
-  water *= 1.0 + patchy * vec3(0.30, 0.42, 0.26) * near01(0.3, 0.9, d);
+  water *= 1.0 + patchy * vec3(0.40, 0.60, 0.38) * near01(0.3, 0.9, d);
   vec3 c = water;
   if (d < 0.93) {
     vec3 floor3 = w.color;

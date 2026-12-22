@@ -94,6 +94,8 @@ export const surface: WaterPart = {
     run(frame);
     const s = frame.wind.strength,
       blown = smooth(s / 0.2),
+      // a calm sea still breathes
+      moved = 0.16 + 0.84 * blown,
       middle = u.uSurfaceMid as Float32Array,
       at = u.uSurfaceAt as Float32Array,
       drift = u.uSurfaceDrift as Float32Array,
@@ -110,8 +112,10 @@ export const surface: WaterPart = {
       drift[k * 2 + 1] = wrap(drifted[k * 2 + 1], RIPPLE[1]) + bob;
     }
     share[0] = (1 - blown) * frame.life;
-    share[1] = blown * (0.55 + 0.45 * s) * (0.35 + 0.65 * frame.life);
-    share[2] = blown * (0.5 + 0.5 * s) * (0.4 + 0.6 * frame.life);
+    share[1] = moved * (0.55 + 0.45 * s) * (0.35 + 0.65 * frame.life);
+    // from afar their rows would be the first thing one sees
+    const close = 0.6 + 0.4 * smooth((frame.zoom - 0.5) / 1);
+    share[2] = moved * (0.5 + 0.5 * s) * (0.4 + 0.6 * frame.life) * close;
     share[3] = blown * (0.5 + 0.5 * s);
   },
   glsl: `
@@ -137,7 +141,7 @@ void surface(inout Water w) {
   if (open <= 0.0) return;
   // the waves are lower over the shallows, and there the bottom is what one looks at
   float deep = open * (0.26 + 0.74 * near01(0.25, 0.9, w.depth));
-  float slope = (swell.r - 0.5) * uSurfaceShare.z * 0.62 + (crest.a - 0.5) * uSurfaceShare.y * 0.75;
+  float slope = (swell.r - 0.5) * uSurfaceShare.z * 0.50 + (crest.a - 0.5) * uSurfaceShare.y * 0.75;
   float dark = near01(0.52, 0.80, gust.g) * uSurfaceShare.w;
   w.color *= 1.0 + deep * (slope * 0.75 - 0.16 * dark);
   w.color += deep * max(0.0, slope - 0.06) * vec3(0.10, 0.20, 0.22);

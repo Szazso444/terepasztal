@@ -48,7 +48,7 @@ export const COAST_TILES = Math.ceil(COAST_WOBBLE + COAST_LAYERS[0][0]);
  */
 export const COAST_OVERLAP = 0.14;
 /** Tiles in from the outline that water stands on at the most where the shore lies on it. */
-export const COAST_SHALLOWS = 0.68;
+export const COAST_SHALLOWS = 0.8;
 /** Tiles from a corner, past the rounding, over which the bays and inlets come in. */
 const CORNER_TAPER = 3;
 /**

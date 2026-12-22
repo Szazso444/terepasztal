@@ -231,6 +231,16 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   bottom, the water's colour by depth and its motion. `shader.ts` holds the contract its parts keep.
   Under its edge the painter goes on with the bottom for 0.6 tile (`bed.ts`). Without WebGL the
   painted water shows, as before.
+- What the shader lays on the map comes from three sheets painted once at the start, as numbers that
+  repeat both ways: stones in groups and the floor of sand and weed (`bottomPaint.ts`), drawn as the
+  camera sees them and lit from the upper left, and the swells, small waves and dashes of the open
+  water (`surfacePaint.ts`), drawn with the wind blowing down the sheet. A group of stones shows or
+  hides as a whole. A lake has the sea's colours and is only shallower (`LAKE_DEPTH`, `field.ts`).
+- The water's drawing goes on seven tiles past the map's outline (`edge.ts`) and thins out over the
+  edge strip, and the coast along the outline is part of its field: a shore with shallows and a
+  bottom like any other. `paintCoast` is drawn only where the shader is not. Even where `coastShore`
+  lies on the outline the water stands up to `COAST_SHALLOWS` = 0.8 tile in, seen through: such a
+  tile is still land and may be built on.
 - The map's corners are round (2026-12-21): `coastShore` is the arc of a circle of `CORNER_RADIUS`
   = 4 tiles at each corner, the bays are broader (1.3 tiles) and the inlets deeper (1.3) than they
   were (0.6, 0.8), up to `COAST_WOBBLE` = 4 tiles in, and `seaCovers` hides a tree or stone whose
