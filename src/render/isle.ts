@@ -288,7 +288,7 @@ function spotAt(map: GameMap, shore: Shore, x: number, y: number, coast: 1 | 2):
     put('isle/boat', ...at(0, to.u));
     put('isle/fire', ...at(0.55, to.u - 0.35));
     put('isle/pots', ...at(-0.5, to.u - 0.3));
-  } else if (kind < 0.88) {
+  } else if (kind < (coast === 1 ? 0.88 : 0.95)) {
     put('isle/boat_over', ...at(0, to.u - 0.05));
     put('isle/nets', ...at(0.52, to.u - 0.2));
     put('isle/pots', ...at(-0.45, to.u - 0.15));
@@ -391,16 +391,16 @@ export function isleFor(map: GameMap, x: number, y: number, ctx: BankContext): I
     }
   const clear = (id: string, px: number, py: number, tight = 1) =>
     taken.every((o) => Math.hypot(o.x - px, o.y - py) >= (roomOf(o.id) + roomOf(id)) * tight) &&
-    // nothing that stands hides what is behind it: a hut from further off than a boat or a fire
+    // nothing that stands hides what is behind it: a hut or a boat from further off than a fire
     (FLAT.has(id) ||
       near.every((o) => {
         const dx = px - o.x,
           dy = py - o.y,
-          far = /hut|shelter/.test(o.id);
+          far = /hut|shelter/.test(o.id) || (/boat|wreck/.test(o.id) && !LOW_ISLE.has(id));
         return !(
           dx + dy > 0 &&
-          dx + dy < (far ? 1.2 : 1) &&
-          Math.abs(dx - dy) < (far ? 0.65 : 0.5)
+          dx + dy < (far ? 1.35 : 1) &&
+          Math.abs(dx - dy) < (far ? 0.72 : 0.5)
         );
       }));
   const add = (id: string, px: number, py: number, foam: boolean, r: number, tight = 1) => {
@@ -486,7 +486,7 @@ function stones(
     wet = (px: number, py: number) =>
       shore.line(px + 0.16, py + 0.16) > 0.02 && shore.line(px + 0.3, py + 0.3) > 0.06;
   // now a pile of them, now one, now a gap: not a wall along the shore
-  const most = [0, 1, 1, 2][Math.floor(roll(199) * 4)];
+  const most = [0, 0, 1, 1, 2][Math.floor(roll(199) * 5)];
   let placed = 0;
   for (let n = 0; n < 12 && placed < most; n++) {
     const px = x + (roll(200 + n * 3) - 0.5) * 0.96,

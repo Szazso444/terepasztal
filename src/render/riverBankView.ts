@@ -49,8 +49,9 @@ interface Placed {
   foam: Sprite | null;
   /** its foot under the water (isle.ts) */
   under: Sprite | null;
-  /** its light at night: a fire, the lantern of a hut */
-  light: Sprite | null;
+  /** what it burns at night: the glow of the flame, and the light round it on the ground */
+  glow: Sprite | null;
+  pool: Sprite | null;
   phase: number;
   /** it gives way to a harbour's boats: pads and what rides the swell */
   loose: boolean;
@@ -80,13 +81,20 @@ const STONE_FOOT: Readonly<Record<string, number>> = {
   'isle/twins': 0.24,
   'isle/mossy': 0.3,
 };
-/** What burns at night on an island: how high over its foot (world px), how wide, how bright. */
-const BURNS: Readonly<Record<string, { up: number; scale: number; alpha: number; tint: number }>> =
-  {
-    'isle/fire': { up: 3, scale: 0.85, alpha: 0.8, tint: 0xff9a3c },
-    'isle/hut': { up: 1, scale: 0.55, alpha: 0.6, tint: 0xffc36a },
-  };
-const spritesOf = (p: Placed) => [p.body, p.shade, p.foam, p.under, p.light];
+/**
+ * What burns at night on an island, a fire and the lantern at a hut's door: where from its foot
+ * (world px), its colour, the size of the flame's own glow and of the light it throws round it.
+ */
+const BURNS: Readonly<
+  Record<string, { x: number; y: number; tint: number; glow: number; pool: number }>
+> = {
+  'isle/fire': { x: 0, y: -3, tint: 0xff9a3c, glow: 0.42, pool: 2 },
+  'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
+};
+/** How bright the two are at deep night. */
+const GLOW = 0.95,
+  POOL = 0.75;
+const spritesOf = (p: Placed) => [p.body, p.shade, p.foam, p.under, p.glow, p.pool];
 /** Seconds between two looks at the foam: it breathes very slowly. */
 const FOAM_EVERY = 0.15;
 
@@ -233,12 +241,21 @@ export class RiverBanks {
     const far = FAR_ISLE.test(key);
     for (const s of [body, shade, under]) if (s && far) s.visible = true;
     const burns = BURNS[key];
-    let light: Sprite | null = null;
-    if (burns && (light = this.sprite('fx/glow', { x: at.x, y: at.y - burns.up }, host.lights))) {
-      light.blendMode = 'add';
-      light.tint = burns.tint;
-      light.scale.set(burns.scale, burns.scale * 0.6);
-      light.alpha = this.night * burns.alpha;
+    const lit = burns && { x: at.x + burns.x, y: at.y + burns.y },
+      glow = lit ? this.sprite('fx/glow', lit, host.objects) : null,
+      pool = lit ? this.sprite('fx/glow', lit, host.lights) : null;
+    if (glow && pool) {
+      for (const s of [glow, pool]) {
+        s.blendMode = 'add';
+        s.tint = burns.tint;
+      }
+      // the flame itself is not darkened by the night
+      glow.label = 'emissive';
+      glow.zIndex = depthKey(piece.x, piece.y, 10.5);
+      glow.scale.set(burns.glow);
+      pool.scale.set(burns.pool);
+      glow.alpha = this.night * GLOW;
+      pool.alpha = this.night * POOL;
     }
     const { map } = this.host;
     const phase =
@@ -258,7 +275,8 @@ export class RiverBanks {
       shade,
       foam,
       under,
-      light,
+      glow,
+      pool,
       phase,
       loose: afloat || piece.id.startsWith('lilies'),
       rides: afloat && body ? body.y : null,
@@ -277,7 +295,10 @@ export class RiverBanks {
     if (night === this.night) return;
     this.night = night;
     for (const list of this.tiles.values())
-      for (const p of list) if (p.light) p.light.alpha = night * BURNS[p.id].alpha;
+      for (const p of list) {
+        if (p.glow) p.glow.alpha = night * GLOW;
+        if (p.pool) p.pool.alpha = night * POOL;
+      }
   }
 
   /**

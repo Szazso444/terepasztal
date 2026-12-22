@@ -76,7 +76,7 @@ export function paintSand(
 }
 
 /** What dry grass at the back of a beach multiplies the meadow's by. */
-const STRAW = [1.12, 0.98, 0.98];
+const STRAW = [1.24, 1.07, 0.96];
 /** How far (tiles) it grows into the ground behind the sand, and how much of it that covers. */
 const VERGE = 0.3,
   VERGE_COVER = 0.72;
