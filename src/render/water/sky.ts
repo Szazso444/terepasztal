@@ -158,7 +158,7 @@ void sky(inout Water w) {
   float dusk = uSkyShare.x, night = uSkyShare.y, rain = uSkyShare.z;
   // rain darkens the sand beside the water
   if (w.wet < 1.0 && rain > 0.0)
-    lay(w, vec3(0.33, 0.255, 0.17), 0.46 * rain * w.sand * near01(-1.35, -0.25, w.shore) * (1.0 - w.wet));
+    lay(w, vec3(0.33, 0.255, 0.17), 0.30 * rain * w.sand * near01(-1.45, -0.1, w.shore) * (1.0 - w.wet));
   if (w.wet <= 0.0) return;
   float open = w.wet * near01(0.0, 0.4, w.shore) * (1.0 - 0.6 * w.river);
   float deep = near01(0.15, 0.8, w.depth);
@@ -174,10 +174,10 @@ void sky(inout Water w) {
     w.color = mix(w.color, slate, dusk * 0.62 * deep * (1.0 - foam));
     w.color += dusk * deep * open * back * vec3(0.24, 0.12, 0.05);
     float toSun = near01(1.15, 0.0, place.x + 0.35 * place.y);
-    float cut = mix(0.40, 0.16, toSun) - 0.45 * back - 0.12 * (broad.g - 0.5);
+    float cut = mix(0.31, 0.15, toSun) - 0.45 * back - 0.12 * (broad.g - 0.5);
     float glint = near01(cut, cut + 0.15, chop) * (0.35 + 0.65 * near01(cut + 0.04, cut + 0.36, chop));
     w.glow += dusk * (1.0 - 0.8 * rain) * open * (0.35 + 0.65 * deep) * mix(vec3(0.95, 0.58, 0.42), vec3(1.0, 0.66, 0.30), toSun)
-      * (1.30 * glint * (0.45 + 0.55 * toSun) + 0.085 * toSun);
+      * (1.45 * glint * (0.55 + 0.45 * toSun) + 0.085 * toSun);
   }
   if (night > 0.0) {
     vec3 dark = mix(vec3(0.72, 0.74, 0.62), vec3(0.80, 0.50, 0.44), deep);
@@ -197,6 +197,7 @@ void sky(inout Water w) {
     float squall = near01(0.44, 0.66, broad.r);
     dull *= 1.0 - 0.20 * squall + 0.22 * chop;
     w.color = mix(w.color, dull, rain * (1.0 - foam) * w.wet);
+    lay(w, vec3(0.25, 0.37, 0.39), 0.42 * rain * w.river * w.wet * (1.0 - foam));
     // white tops in the wind, more of them in the squalls
     float cut = 0.44 - 0.17 * near01(0.35, 0.9, uWind.z) - 0.10 * squall;
     float top = near01(cut, cut + 0.10, chop) * near01(0.35, 0.8, w.depth) * near01(0.3, 0.5, uWind.z);
@@ -221,14 +222,14 @@ vec3 skyLight(in Water w) {
   float side = (place.x - 0.60 + 0.12 * place.y + 0.10 * (broad.g - 0.5)) / (0.13 + 0.12 * place.y);
   float path = exp(-side * side);
   float ruffled = broad.r - 0.5;
-  float cut = 0.45 - 0.33 * path - 0.36 * ruffled;
+  float cut = 0.43 - 0.31 * path - 0.36 * ruffled;
   float glint = near01(cut, cut + 0.15, chop) * (0.42 + 0.58 * near01(cut + 0.05, cut + 0.42, chop));
   // seen from far off the glints run together
   float fine = near01(0.075, 0.03, w.texel);
   glint = mix(0.30 * path * (0.8 + ruffled), glint, fine);
   float moon = near01(0.35, 0.95, night) * fair * open;
   vec3 sum = moon * (vec3(0.52, 0.64, 0.80) * glint * (0.45 + 0.55 * path) + vec3(0.022, 0.040, 0.062) * path);
-  float lit = near01(0.03, 0.55, night) * w.wet;
+  float lit = near01(0.08, 0.85, night) * w.wet;
   for (int i = 0; i < uSkyLampCount; i++) {
     vec4 l = uSkyLamps[i];
     vec2 d = w.px - l.xy;
@@ -241,7 +242,7 @@ vec3 skyLight(in Water w) {
     float dash = near01(-0.06, 0.12, chop + 0.24 * (1.0 - x) - 0.10 * t);
     float col = line * dash * near01(2.1, 0.3, x);
     float pool = exp(-(d.x * d.x + 4.0 * d.y * d.y) / 190.0);
-    sum += lit * l.w * (vec3(1.0, 0.62, 0.22) * (0.80 * col + 0.16 * pool)
+    sum += lit * l.w * (vec3(1.0, 0.58, 0.18) * (0.84 * col + 0.16 * pool)
       + vec3(0.30, 0.26, 0.16) * col * near01(1.0, 0.0, x) * line);
   }
   for (int i = 0; i < ${BEAMS}; i++) {
@@ -250,8 +251,8 @@ vec3 skyLight(in Water w) {
     vec2 d = (w.px - b.xy) * vec2(1.0, 2.0) / 45.0, way = vec2(cos(b.z), sin(b.z));
     float along = abs(dot(d, way)), off = abs(d.x * way.y - d.y * way.x);
     if (along > 10.0 || off > 0.3 + 0.2 * along) continue;
-    float ray = near01(0.05 + 0.17 * along, 0.02 * along, off) * near01(10.0, 1.0, along) * near01(0.1, 0.8, along);
-    sum += lit * b.w * ray * vec3(1.0, 0.86, 0.58) * (0.10 + 0.62 * near01(0.0, 0.22, chop));
+    float ray = near01(0.06 + 0.20 * along, 0.02 * along, off) * near01(10.0, 1.0, along) * near01(0.1, 0.8, along);
+    sum += lit * b.w * ray * vec3(1.0, 0.86, 0.58) * (0.13 + 0.60 * near01(0.0, 0.22, chop));
   }
   return sum;
 }`,

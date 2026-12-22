@@ -87,7 +87,7 @@ export function lightWater(
         x,
         y: foot + lower,
         up: foot + lower - (at.top + s.v * at.height),
-        bright: 0.85 - (0.5 * d) / BEFORE,
+        bright: 0.65 - (0.35 * d) / BEFORE,
       });
       break;
     }

@@ -231,6 +231,12 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   bottom, the water's colour by depth and its motion. `shader.ts` holds the contract its parts keep.
   Under its edge the painter goes on with the bottom for 0.6 tile (`bed.ts`). Without WebGL the
   painted water shows, as before.
+- Dusk, night and rain change the water beyond the tint over the whole picture
+  (`src/render/water/sky.ts`): slate and violet water with warm glints toward the low sun on the
+  left; blue-black open water with the moon's path, which keeps its place in the view; every boat's
+  lantern, harbour lamp and lit window near water (`shoreLights.ts`) drawn out downward, and the
+  lighthouse's beam on the wave tops; in rain a grey-green sea with rings and squalls. A fair day
+  costs nothing.
 - The map's corners are round (2026-12-21): `coastShore` is the arc of a circle of `CORNER_RADIUS`
   = 4 tiles at each corner, the bays are broader (1.3 tiles) and the inlets deeper (1.3) than they
   were (0.6, 0.8), up to `COAST_WOBBLE` = 4 tiles in, and `seaCovers` hides a tree or stone whose
