@@ -334,6 +334,7 @@ describe('bridge meshes', () => {
     stoneWall: Texture.WHITE,
     woodTop: Texture.WHITE,
     woodGrain: Texture.WHITE,
+    stoneTrim: Texture.WHITE,
   };
   /** Screen points of every mesh in `c` whose label starts with `part`. */
   const points = (c: Container, part: string) =>
@@ -401,6 +402,8 @@ describe('bridge meshes', () => {
       vertices = (c: Container, part = '') =>
         c.children
           .filter((m): m is MeshSimple => m instanceof MeshSimple && m.label.startsWith(part))
+          // an abutment's wing wall stands on top of the bank, not behind it
+          .filter((m) => !m.label.startsWith('abutment:'))
           .flatMap((m) => {
             const v = m.geometry.positions,
               out: [number, number][] = [];
@@ -482,6 +485,7 @@ describe('bridge meshes over the painted waterline', () => {
     stoneWall: Texture.WHITE,
     woodTop: Texture.WHITE,
     woodGrain: Texture.WHITE,
+    stoneTrim: Texture.WHITE,
   };
   const meshes = (c: Container) =>
     c.children.filter((m): m is MeshSimple => m instanceof MeshSimple);
@@ -652,7 +656,7 @@ describe('bridge meshes over the painted waterline', () => {
     // A timber span over open water; a narrow bank ahead hides the far corner of one post's +x
     // face, though not the post's own foot point.
     const bank = (x: number, y: number) =>
-        x - y >= 0.08 && x - y <= 0.2 && x + y > 11.2 && x + y < 11.6,
+        x - y >= -0.17 && x - y <= -0.07 && x + y > 11.2 && x + y < 11.6,
       fills = (ground: (x: number, y: number) => number) => {
         const [tile] = build([span(5, 5, 1, 0, { material: 'wood', water: true })], ground),
           fade = tile.under.children.find((c): c is Graphics => c instanceof Graphics)!;
@@ -1560,6 +1564,41 @@ describe('bridge meshes over the painted waterline', () => {
         if (inside) yield [sx, sy] as const;
       }
   }
+});
+
+describe("a bridge's dressing", () => {
+  const surfaces: BridgeSurfaces = {
+    stoneTop: Texture.WHITE,
+    stoneWall: Texture.WHITE,
+    woodTop: Texture.WHITE,
+    woodGrain: Texture.WHITE,
+    stoneTrim: Texture.WHITE,
+  };
+  const build = (sites: Site[], ground: (x: number, y: number) => number) =>
+    plans(sites).map((t) =>
+      bridgeTileMeshes({ ...t.site, water: !!t.site.water, level: 1, ground }, t.plan, surfaces),
+    );
+  const run = (material: 'stone' | 'wood') =>
+    [3, 4, 5].map((x) => span(x, 5, 1, 0, { material, water: true }));
+  const onWater = (parts: { under: Container }[]) =>
+    parts.flatMap((t) => t.under.children.filter((c) => c.label === 'water'));
+
+  it('lays its shadow and the ripples round its feet on open water only', () => {
+    for (const material of ['stone', 'wood'] as const) {
+      expect(onWater(build(run(material), () => WATERLINE)).length).toBeGreaterThan(0);
+      expect(onWater(build(run(material), () => 0))).toEqual([]);
+    }
+  });
+
+  it('knows where a run ends, and ends nowhere inside it or under a pad', () => {
+    const [a, b, c] = plans(run('stone'));
+    expect([a.plan.ends, b.plan.ends, c.plan.ends]).toEqual([
+      { lo: true, hi: false },
+      { lo: false, hi: false },
+      { lo: false, hi: true },
+    ]);
+    expect(plans([pad(3, 5)])[0].plan.ends).toEqual({ lo: false, hi: false });
+  });
 });
 
 it('joins are symmetric', () => {

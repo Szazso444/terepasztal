@@ -1,7 +1,7 @@
 /** Repeating bridge surfaces from the illustrated kit: the painted faces of the kit pieces,
  * flattened back to rectangles, so the procedural bridge shapes can wear the kit's stone and
  * timber. node tools/bridge-surfaces.mjs [sourceDir] [outDir]
- * Writes bridge-surface-{stone-top,stone-wall,wood-top,wood-grain}.png (power-of-two sizes,
+ * Writes bridge-surface-{stone-top,stone-wall,stone-trim,wood-top,wood-grain}.png (power-of-two sizes,
  * repeating), which src/render/worldRenderer.ts loads for the textured bridges.
  * Uses pngjs (dev dependency) only.
  */
@@ -131,24 +131,6 @@ function resize(p, w, h) {
     }
   return o;
 }
-/** Rows whose average luminance is a mortar line: the darkest band of each course. */
-function mortarRows(p) {
-  const rows = [];
-  for (let y = 0; y < p.height; y++) {
-    let s = 0;
-    for (let x = Math.floor(p.width * 0.15); x < p.width * 0.85; x++) {
-      const k = (y * p.width + x) * 4;
-      s += 0.3 * p.data[k] + 0.59 * p.data[k + 1] + 0.11 * p.data[k + 2];
-    }
-    rows.push(s / (p.width * 0.7));
-  }
-  const floor = Math.min(...rows),
-    starts = [];
-  for (let y = 1; y < rows.length; y++)
-    if (rows[y] < floor + 25 && rows[y - 1] >= floor + 25) starts.push(y);
-  return starts;
-}
-
 /**
  * The deck planks as a repeat. The painted pad's seams lean a little across it and end where the
  * pad ends, so its top is sheared until they run straight along the texture, cut to one square of
@@ -180,36 +162,53 @@ const write = (name, png) =>
 // Dressed flags and deck planks: one repeat covers one tile.
 write('stone-top', resize(slabTop('stone-pad', 512), 128, 128));
 write('wood-top', plankDeck(slabTop('wood-pad', 512), 128));
-// Coursed masonry from the pier: two courses in running bond, one block long. The courses
-// without a joint of their own get one at the repeat seam.
-const pier = uprightFace('stone-pier', 110, 128),
-  rows = mortarRows(pier),
-  wall = crop(pier, 8, rows[0], 120, rows[2] - rows[0]);
-{
-  // Mortar colour from the first course joint; a joint at the seam for the course lacking one.
-  const k = 4 * (2 * wall.width + 60),
-    mortar = [wall.data[k], wall.data[k + 1], wall.data[k + 2]],
-    jointless = (from, to) => {
-      // A course with no mortar-dark column away from its ends carries no joint inside it.
-      for (let x = 15; x < wall.width - 15; x++) {
-        let dark = 0;
-        for (let y = from; y < to; y++)
-          if (wall.data[4 * (y * wall.width + x)] < mortar[0] + 40) dark++;
-        if (dark > (to - from) * 0.6) return false;
-      }
-      return true;
-    },
-    courses = [
-      [0, rows[1] - rows[0]],
-      [rows[1] - rows[0], wall.height],
-    ];
-  for (const [from, to] of courses)
-    if (jointless(from, to))
-      for (let y = from; y < to; y++)
-        for (let x = 0; x < 6; x++)
-          for (let c = 0; c < 3; c++) wall.data[4 * (y * wall.width + x) + c] = mortar[c];
+/**
+ * Ashlar masonry in the colour of the kit's painted pier, with its grain laid faintly over broad
+ * calm blocks: four courses in running bond, a soft joint, each block lit on its top edge and
+ * shaded on its lower one. One repeat is 24 x 18 world px (bridgeMeshes.ts, SCALE).
+ */
+const pier = uprightFace('stone-pier', 110, 128);
+function colour(p) {
+  // the mean of the painting's lighter half: its stones, not its joints
+  const all = [];
+  for (let i = 0; i < p.width * p.height; i++) all.push([...p.data.subarray(i * 4, i * 4 + 3)]);
+  all.sort((a, b) => b[0] + b[1] + b[2] - (a[0] + a[1] + a[2]));
+  const half = all.slice(0, all.length >> 1);
+  return [0, 1, 2].map((c) => half.reduce((s, x) => s + x[c], 0) / half.length);
 }
-write('stone-wall', resize(wall, 64, 128));
+const stone = colour(pier);
+/** A fixed scatter in 0..1. */
+const scatter = (a, b) => Math.abs(Math.sin(a * 127.1 + b * 311.7) * 43758.5453) % 1;
+/** `courses` rows of `blocks` stones each, tinted by `lift`, with joints and lit edges. */
+function ashlar(w, h, courses, blocks, lift, seed) {
+  const o = new PNG({ width: w, height: h }),
+    bh = h / courses,
+    bw = w / blocks,
+    joint = Math.max(2, Math.round(w / 56));
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const row = Math.floor(y / bh),
+        shift = courses > 1 ? (row % 2) * bw * 0.5 + scatter(row, seed) * bw * 0.2 : 0,
+        u = (x + shift) % w,
+        col = Math.floor(u / bw),
+        inX = u - col * bw,
+        inY = y - row * bh;
+      let k = lift * (0.93 + scatter(row * 9 + col, seed + 3) * 0.12);
+      if (inX < joint || inY < joint) k = lift * 0.74;
+      else if (inY < joint * 2.5) k *= 1.08;
+      else if (inY > bh - joint * 1.5) k *= 0.92;
+      // the painting's own grain, faintly
+      const g = ((y % pier.height) * pier.width + (x % pier.width)) * 4;
+      const grain = (pier.data[g] - stone[0]) * 0.08;
+      for (let c = 0; c < 3; c++)
+        o.data[(y * w + x) * 4 + c] = Math.max(0, Math.min(255, Math.round(stone[c] * k + grain)));
+      o.data[(y * w + x) * 4 + 3] = 255;
+    }
+  return o;
+}
+write('stone-wall', ashlar(128, 128, 4, 3, 0.97, 5));
+// The trim: one course of pale stones, for voussoirs, string courses, copings and caps.
+write('stone-trim', ashlar(128, 32, 1, 4, 1.13, 11));
 // Timber grain from a trestle post, running along the texture's v.
 const post = uprightFace('wood-post', 60, 64);
 write('wood-grain', resize(crop(post, 10, 60, 48, post.height - 120), 32, 256));

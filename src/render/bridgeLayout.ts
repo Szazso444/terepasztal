@@ -165,6 +165,11 @@ export interface BridgePlan {
    * The line's bed carries on there, wherever the painted water reaches past the tile.
    */
   abutments: { e: boolean; s: boolean };
+  /**
+   * A span's ends along its run where no bridge tile goes on: `lo` toward -x (-y along y), `hi`
+   * toward +x (+y). There the bridge meets the bank and stands its end pillars. A pad has none.
+   */
+  ends: { lo: boolean; hi: boolean };
 }
 
 /** Across offsets from the tile centre, all in one place: a deck's edge is the tile's. */
@@ -174,14 +179,14 @@ export const ACROSS = {
   /** Inner face of a parapet; its outer face is the deck edge. */
   parapet: 0.44,
   /** A lone bridge's outer supports. */
-  support: { pier: 0.38, trestle: 0.38, arch: 0.44 },
+  support: { pier: 0.38, trestle: 0.44, arch: 0.44 },
 } as const;
 export const PARAPET = ACROSS.parapet;
 /** The same under narrow gauge: a bridge is as wide as its track. */
 export const NARROW = {
   deck: 0.3,
   parapet: 0.24,
-  support: { pier: 0.2, trestle: 0.2, arch: 0.24 },
+  support: { pier: 0.2, trestle: 0.24, arch: 0.24 },
 } as const;
 /** Along offset and half thickness of the stone piers under a span over land. */
 export const PIER_AT = 0.38;
@@ -250,6 +255,7 @@ export function bridgePlan(site: BridgeSite, joins: Joins, water: boolean): Brid
       arches: [],
       blocks: [],
       abutments,
+      ends: { lo: !joins[axis === 1 ? W : N], hi: !joins[axis === 1 ? E : S] },
     };
   const side = across.deck,
     wall = across.parapet;
@@ -305,5 +311,6 @@ function padPlan(
         cy = sy > 0 && joins[S] ? 0.5 : sy * across.support.pier;
       piers.push({ x0: cx - h, x1: cx + h, y0: cy - h, y1: cy + h });
     }
-  return { deck, parapets, piers, trestles: [], arches: [], blocks: [], abutments };
+  const ends = { lo: false, hi: false };
+  return { deck, parapets, piers, trestles: [], arches: [], blocks: [], abutments, ends };
 }
