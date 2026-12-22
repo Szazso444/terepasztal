@@ -11,24 +11,13 @@ const LIFT = 0.42,
 
 const clamp = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t);
 
-/** How far a painted ground colour (0..255) is dry sand: none of it for grass, rock and snow. */
-export function sandShare(r: number, g: number, b: number) {
-  return (
-    clamp((r - b - 40) / 45) *
-    clamp((r - g - 4) / 14) *
-    clamp((0.3 * r + 0.59 * g + 0.11 * b - 125) / 45)
-  );
-}
-
 /**
- * Takes the light `shade` for `color`, which is the ground's before it is lit: leans the colour of
- * shaded sand and returns the light to multiply it with. Lit sand, and all other ground, is left
- * as it is. `dry` is the share of the point that is ground, not water, ice or snow.
+ * Takes the light `shade` for ground of which `sand` (0..1) is sand: leans the colour of shaded
+ * sand in `color`, which is not lit yet, and returns the light to multiply it with. Lit sand, and
+ * all other ground, is left as it is.
  */
-export function duneLight(color: number[], shade: number, dry = 1) {
-  if (shade >= 1) return shade;
-  const sand = sandShare(color[0], color[1], color[2]) * dry;
-  if (sand <= 0) return shade;
+export function duneLight(color: number[], shade: number, sand: number) {
+  if (shade >= 1 || sand <= 0) return shade;
   const light = 1 - (1 - shade) * (1 - LIFT * sand),
     dark = clamp((1 - light) / 0.3) * sand;
   color[0] *= 1 + RED * dark;

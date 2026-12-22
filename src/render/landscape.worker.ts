@@ -1,4 +1,4 @@
-import { duneLight, sandShare } from './duneLight';
+import { duneLight } from './duneLight';
 import {
   Material,
   materialAt,
@@ -215,6 +215,8 @@ self.onmessage = async (event: MessageEvent) => {
           } else
             steep = unit((levels - 1.4 + (surfaceNoise(wx * 3, wy * 3, 617) - 0.5) * 0.6) / 0.4);
         }
+        // how much of the point is sand: the beach's and the desert's, less the rock that shows in it
+        let sand = 0;
         for (let m = 0; m < 4 && !solid; m++) {
           const weight = blend[m + 4];
           if (!weight) continue;
@@ -277,6 +279,8 @@ self.onmessage = async (event: MessageEvent) => {
               for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * channel;
             }
           }
+          if (material === Material.Sand || material === Material.Desert)
+            sand += weight * (1 - channel) * (1 - (EXPOSED[material] ? (steep ?? 0) : 0));
           for (let c = 0; c < 3; c++) color[c] += part[c] * weight;
         }
         // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
@@ -284,7 +288,7 @@ self.onmessage = async (event: MessageEvent) => {
         if (!solid && waterWeight < 1) {
           // value noise stays near the middle, so it is stretched to use the whole range; sand takes a
           // fifth of it, as the whole of it turns a yellow plain to grey
-          const takes = 1 - 0.8 * sandShare(color[0], color[1], color[2]),
+          const takes = 1 - 0.8 * sand,
             n =
               surfaceNoise(tx / 12, ty / 12, 711) * 0.65 + surfaceNoise(tx / 5, ty / 5, 713) * 0.35,
             k = Math.max(-1, Math.min(1, (n - 0.5) * 12)) * (1 - waterWeight) * takes,
@@ -363,7 +367,7 @@ self.onmessage = async (event: MessageEvent) => {
             Math.max(waterWeight, ice, rubble),
             source,
           );
-          shade = duneLight(color, shade, 1 - Math.max(waterWeight, ice, snowed));
+          shade = duneLight(color, shade, sand * (1 - Math.max(waterWeight, ice, snowed)));
         }
         if (pave > -PAVING_FRINGE) {
           // The ground under the season's tint, then the paving, or the packed earth just outside
