@@ -7,7 +7,7 @@ import type { AtlasRegistry } from '../engine/atlas';
 import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
 import { seaCovers } from './edgeCoast';
-import { meadowFor } from './meadow';
+import { meadowFor, WILD_PLANTS } from './meadow';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { GameMap } from '../world/tiles';
 
@@ -21,6 +21,8 @@ export interface BankHost {
   context: BankContext;
   surface(x: number, y: number): { x: number; y: number };
   tint(): number;
+  /** rails run just in front of the point, on the camera's side */
+  behindRails(x: number, y: number): boolean;
   /** a beam or the like over the point: nothing stands there */
   hidden(x: number, y: number): boolean;
 }
@@ -93,7 +95,10 @@ export class RiverBanks {
     const key = `banks/${piece.id}`;
     const shade = this.sprite(`${key}_shade`, at, this.host.ground);
     const foam = piece.foam ? this.sprite(`${key}_foam`, at, this.host.ground) : null;
-    const body = this.sprite(key, at, this.host.objects)!;
+    // a low plant behind the rails lies on the ground: a long wagon is sorted by its middle, and the
+    // plants beside its front half would be drawn over it
+    const low = WILD_PLANTS.has(piece.id) && this.host.behindRails(piece.x, piece.y);
+    const body = this.sprite(key, at, low ? this.host.ground : this.host.objects)!;
     body.zIndex = depthKey(piece.x, piece.y, 10);
     body.tint = this.host.tint();
     const { map } = this.host;

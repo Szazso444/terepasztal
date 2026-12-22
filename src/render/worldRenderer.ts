@@ -730,6 +730,7 @@ export class WorldRenderer {
       },
       surface: (x, y) => this.surfacePoint(x, y),
       tint: () => this.propTint,
+      behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
       hidden: (x, y) => this.beamOver(x, y),
     });
     this.dressing = new Dressing({
@@ -1406,9 +1407,19 @@ export class WorldRenderer {
         !this.beamOver(x + p.ox, y + p.oy) &&
         !seaCovers(x + p.ox, y + p.oy, this.map.w, this.map.h) &&
         !OFF_GROUND.has(s);
+      // as the wild plants (riverBankView.ts): under a train that passes in front of them
+      if (p.kind === 'flowers' && this.behindRails(x, y)) this.contactGround.addChild(s);
       sprites.push({ s, ox: p.ox, oy: p.oy });
     }
     if (sprites.length) this.scatterSprites.set(i, sprites);
+  }
+  /** Do rails run on a tile just in front of (x, y), the camera's side? */
+  private behindRails(x: number, y: number) {
+    return [
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ].some(([dx, dy]) => this.trackSprites.has(idx(this.map, x + dx, y + dy)));
   }
   /** Track, a road, a building, a landmark or dressing stands on the tile. */
   private tileTaken(x: number, y: number) {
