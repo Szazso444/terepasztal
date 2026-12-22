@@ -22,6 +22,7 @@ import { type Station, resetStationIds } from '../sim/stations';
 import { resetTrainIds } from '../sim/trains';
 import { TownRegistry } from '../sim/towns';
 import { HouseRegistry } from '../sim/houses';
+import { TownCouncil } from '../sim/council';
 import { PowerGrid } from '../sim/power';
 import { Catenary } from '../sim/catenary';
 import { Weather, productionMul, seasonOf } from '../sim/weather';
@@ -69,6 +70,7 @@ export interface SimWorld {
   readonly stores: StoreRegistry;
   readonly towns: TownRegistry;
   readonly houses: HouseRegistry;
+  readonly council: TownCouncil;
   readonly power: PowerGrid;
   readonly catenary: Catenary;
   readonly weather: Weather;
@@ -168,6 +170,7 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
   const houses = new HouseRegistry(builder, towns);
   towns.residentsAt = (x, y) => houses.residentsAt(x, y);
   builder.onIndustryPlaced = (x, y) => houses.industryPlaced(x, y);
+  const council = new TownCouncil(builder, houses, towns, seed);
   const power = new PowerGrid(map);
   const catenary = new Catenary(map);
   builder.catenary = catenary;
@@ -259,6 +262,7 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
     stores,
     towns,
     houses,
+    council,
     power,
     catenary,
     weather,

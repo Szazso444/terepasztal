@@ -6,6 +6,7 @@ import type { LevelData } from '../world/level';
 import type { Rules } from './rules';
 import type { TownJSON } from './towns';
 import type { HousesJSON } from './houses';
+import type { CouncilJSON } from './council';
 import type { SupplyMode } from './supply';
 import type { GameMode } from './gameMode';
 import type { SignalLevel } from './signals';
@@ -42,7 +43,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 34;
+export const SAVE_VERSION = 35;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -176,6 +177,11 @@ export interface SaveParts {
    */
   events: EventsJSON;
   situations: SituationsJSON;
+  /**
+   * v35: the town councils (`TownCouncil.toJSON`): level, switch, reserve, best rank told and
+   * last meeting per town. The step from v34 leaves it empty: no town has a council.
+   */
+  council: CouncilJSON;
 }
 /** The fields every format version since v1 has; the others arrived later and may be missing. */
 type SaveCore =
@@ -873,6 +879,12 @@ export const MIGRATIONS: Migration[] = [
       if (stats && stats.streak === undefined) stats.streak = 0;
     },
   },
+  {
+    from: 34,
+    quiet: true,
+    note: 'town councils arrived: no town has one until the player sets it up',
+    run: (j) => (j.council = j.council ?? { list: [] }),
+  },
 ];
 /**
  * The oldest format that loads without a word: only quiet steps (`Migration.quiet`) stand between
@@ -918,6 +930,7 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   landmarks: true,
   events: true,
   situations: true,
+  council: true,
 };
 /** The names a type declares, without the `string` and `number` of an index signature. */
 type DeclaredKey<T> = keyof {

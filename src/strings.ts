@@ -3404,6 +3404,53 @@ const EN = {
     firstTrain: (town: string, n: number) =>
       `The first train reached ${town}: ${n} newcomers moved in`,
   },
+  council: {
+    tab: 'Council',
+    names: ['Village council', 'Town council', 'City government'] as readonly string[],
+    none: 'Nobody governs this town: it grows only as you build.',
+    does: [
+      'Builds new houses and upgrades full ones when the town runs short of room. One work at a time.',
+      'Also lays new streets. Two works at a time.',
+      'Also upgrades the stations and works of the town. Three works at a time.',
+    ] as readonly string[],
+    buy: (name: string) => `Set up: ${name}`,
+    next: 'Next level',
+    price: 'Price',
+    highest: 'The council is at its highest level',
+    unfounded: 'The town is not founded yet: it needs a House and a warehouse',
+    needResidents: (n: number) => `Needs ${n} residents`,
+    governing: 'Governing',
+    switchedOff: 'Switched off',
+    switchOn: 'Switch on',
+    switchOff: 'Switch off',
+    reserve: 'Keep back of each good',
+    reserveHint: 'The council spends only what the store holds above this. It never spends money.',
+    doing: 'Building',
+    state: 'Now',
+    nothing: 'Nothing under way',
+    work: (name: string, level: number, pct: number) =>
+      level ? `${name} to level ${level} (${pct}%)` : `${name} (${pct}%)`,
+    job: {
+      house: 'a new house',
+      upgrade: (level: number) => `a house to level ${level}`,
+      street: 'a new street',
+      works: (name: string, level: number) => `${name} to level ${level}`,
+    },
+    ready: (job: string) => `Next: ${job}`,
+    busy: 'Every builder is at work',
+    calm: (residents: number, capacity: number) =>
+      `Nothing to build: the homes have room (${residents} of ${capacity})`,
+    food: (have: number, need: number) =>
+      `Waiting for food: ${have} in store, ${need} before it adds homes`,
+    goods: (job: string) => `Waiting for ${job}, short of:`,
+    cap: (cap: number, need: number) =>
+      `The store holds ${cap} at most, price and reserve need ${need}: keep less back or add a warehouse`,
+    noPlot: 'No free plot in reach',
+    ageLocked: (level: number) => `Homes are full: house level ${level} opens in a later age`,
+    ranks: ['Hamlet', 'Village', 'Town', 'City'] as readonly string[],
+    rankUp: (town: string, rank: number) =>
+      `${town} is a ${['hamlet', 'village', 'town', 'city'][rank]} now`,
+  },
   house: {
     level: (l: number) => `Level ${l}`,
     residents: 'Residents',
