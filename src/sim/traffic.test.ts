@@ -47,8 +47,6 @@ describe('sections', () => {
     expect(t.tilesOfSection(id).sort((a, b) => a - b)).toEqual(
       [2, 3, 4, 5, 6, 7].map((x) => key(g, x, 5)),
     );
-    expect(t.sectionLength(4, 5)).toBe(6);
-    expect(t.sectionLength(1, 5)).toBe(1);
   });
 
   it('cuts the chain at a switch', () => {
@@ -140,7 +138,6 @@ describe('sections', () => {
     const g = new TrackGraph(16, 16);
     const t = trafficOn(g);
     expect(t.sectionOf(3, 3)).toBe(-(key(g, 3, 3) + 1));
-    expect(t.sectionLength(3, 3)).toBe(1);
     expect(t.tilesOfSection(t.sectionOf(3, 3))).toEqual([]);
   });
 

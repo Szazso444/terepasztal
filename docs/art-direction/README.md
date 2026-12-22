@@ -27,6 +27,8 @@ rotations as placeholder turns of today's picture (`_r1` to `_r3`, `src/art/stru
 - [Frame inventory](frame-inventory.json): exact names, groups, native dimensions and anchors.
   These are packed, transparency-trimmed frame dimensions and pixel anchors; a 64×32
   generator canvas can therefore appear narrower in the catalog without changing tile size.
+  It is a browser-built snapshot for reading and can lag behind the generators; the art tools do
+  not take their frame list from it (`tools/generator-frames.mjs`).
 - Images titled concept/reference describe the intended direction. Images prefixed `current-`
   are actual existing sprites, regenerated from the atlas whenever the generators change. They
   now show the redesigned art; the pre-redesign baseline sheets are the `art-*-before.png` files

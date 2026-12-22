@@ -161,6 +161,11 @@ export class Camera {
   private get shift() {
     return Math.min(FAR_INSET.left, this.viewW * 0.08);
   }
+  /** Where the view will stand: the end of a flight under way, else where it is now. */
+  get destination(): { x: number; y: number; step: number } {
+    const { x, y } = this.hold?.home ? this.hold : this;
+    return { x, y, step: this.step };
+  }
   /** The view is on its way to another zoom or place. */
   get moving() {
     return this.zoom !== this.targetZoom || !!this.hold?.home;

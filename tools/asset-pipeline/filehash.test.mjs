@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { python, skipWithoutPython } from './python.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,6 @@ import { forAll, SEEDS, shrinkArray } from '../../src/testing/property';
 const dir = fileURLToPath(new URL('.', import.meta.url));
 const REPO = resolve(dir, '../..');
 const SW1 = 'assets/source/sw1-picture-v4-2026-10-08';
-const python = process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
 
 /** Runs `code` with `input` as JSON on stdin; the code writes its answer to the file OUT, its first argument. */
 function py(code, input) {
@@ -142,7 +142,7 @@ function checkouts(files, { normalise }) {
   };
 }
 
-describe('filehash: one hash for an input on every checkout', () => {
+describe.skipIf(skipWithoutPython)('filehash: one hash for an input on every checkout', () => {
   it('hashes a text input with CRLF read as LF and any other file as its bytes', () => {
     const [text] = digests(['TEXT']);
     expect(text).toEqual(expect.arrayContaining(['.py', '.json']));
