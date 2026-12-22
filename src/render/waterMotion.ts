@@ -464,8 +464,8 @@ export class WaterMotion {
   /** the lace of the breaking waves and the white caps */
   private readonly foam: FoamMesh;
   /**
-   * Whether the ripples, crests, swells and gusts are drawn here; not where the water has a shader
-   * of its own, which draws them (water/surface.ts).
+   * Whether the ripples, crests, swells and gusts and the waves on the shores are drawn here; not
+   * where the water has a shader of its own, which draws them (water/surface.ts, water/surf.ts).
    */
   layered = true;
 
@@ -585,7 +585,6 @@ export class WaterMotion {
     this.shore = shore;
     this.joinShore();
     this.energyFor = -1;
-    this.depth = depthOf(map);
   }
 
   /**
@@ -939,7 +938,8 @@ export class WaterMotion {
     this.root.visible = view !== null;
     if (!view) return;
     if (tiles !== this.masked) {
-      this.rebuildShore();
+      this.depth = depthOf(this.map);
+      if (this.layered) this.rebuildShore();
       if (this.layered && this.layers.length) this.rebuildMask(tiles);
       this.masked = tiles;
     }
@@ -1008,7 +1008,7 @@ export class WaterMotion {
     }
     g.clear();
     foam.begin();
-    this.drawShore(clock, view, wind);
+    if (this.layered) this.drawShore(clock, view, wind);
     this.drawCaps(clock, view, rows, wind);
     foam.end();
     this.rainRings(clock, view, rain);
