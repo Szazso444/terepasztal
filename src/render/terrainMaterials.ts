@@ -470,10 +470,6 @@ const SURFACE_WINDOW = [0.25, 0.3, 0.75, 0.7] as const;
  * per art pixel; 0.4 shows one art pixel per world pixel, the density of the placed sprites.
  */
 const SURFACE_RATE = 0.4;
-/** Source travel per tile of the stone's picture (the other screen-aligned pictures read 0.23). */
-const ROCK_RATE = 0.14;
-/** Patches of stone per tile: fewer, larger patches, so the slabs do not tile like shingles. */
-const ROCK_GRID = 0.6;
 /** Seam width in patch cells. Patch interiors show one unblended source sample. */
 const PATCH_SEAM = 0.16;
 const CANDIDATES = 6;
@@ -701,14 +697,8 @@ function sampleSurface(
   const sheet = wild ? wildSheets.get(samples)! : samples;
   const size = Math.round(Math.sqrt(sheet.length / (4 * (wild ? WILD_CELLS : 10))));
   const rock = wild || material === 7 || material === 9;
-  const grid = rock ? ROCK_GRID : 0.72,
-    // the stone itself is read at a larger scale, so its boulders are broad clusters, not grain
-    rate =
-      material === Material.HighRock || material === 7 || material === 9
-        ? ROCK_RATE
-        : rock
-          ? 0.23
-          : SURFACE_RATE;
+  const grid = rock ? 0.9 : 0.72,
+    rate = rock ? 0.23 : SURFACE_RATE;
   const sx = x * grid + (surfaceNoise(x * 1.3, y * 1.3, 41) - 0.5) * 0.3,
     sy = y * grid + (surfaceNoise(x * 1.3, y * 1.3, 43) - 0.5) * 0.3,
     ix = Math.floor(sx),
@@ -734,9 +724,6 @@ function sampleSurface(
   if (light) for (let c = 0; c < 3; c++) out[c] += light.mean[c] - broad[c];
 }
 
-/** How much of the rock the moss at a face's top covers where it is thickest, and its tone over the ground's. */
-const MOSS_COVER = 0.85;
-const MOSS_TONE = [0.92, 0.97, 0.9];
 /** Grass remains the dominant surface, with coherent exposed stone islands and narrow edges. */
 export function rockExposure(x: number, y: number) {
   const n = surfaceNoise(x * 0.85, y * 0.85, 607) + (surfaceNoise(x * 4, y * 4, 613) - 0.5) * 0.06;
@@ -755,11 +742,6 @@ export function surfaceColor(
   exposure?: number,
   /** Ground between stones on rock and mountain tiles (grass unless the biome says otherwise). */
   rockGround = 0,
-  /** Where the rock reads its picture, when not at (x, y): see `screenAligned`. */
-  rx = x,
-  ry = y,
-  /** How much of the rock is under the moss of a face's top edge (0..1). */
-  moss = 0,
 ) {
   const rocky = material === 7 || material === 9 || material === Material.HighRock;
   if (exposure === undefined) {
@@ -775,22 +757,12 @@ export function surfaceColor(
     sampleSurface(samples, ground, x, y, out);
     return;
   }
-  sampleSurface(samples, rocky ? material : 7, rx, ry, out);
+  sampleSurface(samples, rocky ? material : 7, x, y, out);
   const r = out[0],
     g = out[1],
     b = out[2];
   sampleSurface(samples, ground, x, y, out);
-  const gr = out[0],
-    gg = out[1],
-    gb = out[2];
   out[0] += (r - out[0]) * exposure;
   out[1] += (g - out[1]) * exposure;
   out[2] += (b - out[2]) * exposure;
-  if (moss > 0) {
-    // the top of a face is mossy: the ground's own colour, a little darker, over the rock
-    const k = moss * exposure * MOSS_COVER;
-    out[0] += (gr * MOSS_TONE[0] - out[0]) * k;
-    out[1] += (gg * MOSS_TONE[1] - out[1]) * k;
-    out[2] += (gb * MOSS_TONE[2] - out[2]) * k;
-  }
 }

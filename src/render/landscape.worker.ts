@@ -3,7 +3,6 @@ import {
   materialAt,
   snowLineAt,
   stoneGroundAt,
-  WILD_CELLS,
   type LandscapeMap,
 } from './landscapeModel';
 import {
@@ -44,7 +43,6 @@ import { FRINGE_EARTH, PAVING_FAR, PAVING_FRINGE, PAVING_SOLID, TownPaving } fro
 import { BuildingYards } from './buildingYard';
 import { pavingFade, RoadPaint } from './roadPaint';
 import { ledgeAt, tuftShows, RockFaces, type RockSample } from './cliffFace';
-import { finishRock, gradeRockSheet, gradeWildRock } from './rockGrade';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
 import { Biome, Terrain } from '../world/tiles';
@@ -70,10 +68,7 @@ let snowLevels: readonly number[] = [];
 let channels: Channels;
 /** Where the terraces show rock (cliffFace.ts); null on a relief without tile levels. */
 let rocks: RockFaces | null = null;
-const face: RockSample = { rock: 0, light: 1, edge: -1 };
-/** What the rim of the rock at the point being painted adds: moss over the rock, and the light of its contour and shadow. */
-let rimMoss = 0,
-  rimLight = 1;
+const face: RockSample = { rock: 0, light: 1 };
 /** The sheet the current job reads, for `wildTexel`. */
 let sheet: Uint8ClampedArray;
 const readSheet = (material: number, u: number, v: number, out: number[]) =>
@@ -92,7 +87,6 @@ self.onmessage = async (event: MessageEvent) => {
       ctx.drawImage(bitmap, 0, 0);
       bitmap.close();
       samples = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      gradeRockSheet(samples);
       reduced = halve(samples, canvas.width, canvas.height);
       shareSurfaceDetail(samples, reduced);
       await loadWild(data.url);
@@ -191,9 +185,7 @@ self.onmessage = async (event: MessageEvent) => {
         color[0] = color[1] = color[2] = 0;
         // ice and the moraine that keeps snow off, as much of each as this point holds
         let ice = 0,
-          rubble = 0,
-          // how much of this point is rock, for its finish
-          rockness = 0;
+          rubble = 0;
         // Water keeps its colours under the season's tint, and so does the paving (below). The
         // water's share is the waterline bridges cut their supports to (paintedWater): none on a
         // town's tile, which is paved over its water too.
@@ -205,9 +197,6 @@ self.onmessage = async (event: MessageEvent) => {
           levels = -1;
         face.rock = 0;
         face.light = 1;
-        face.edge = -1;
-        rimMoss = 0;
-        rimLight = 1;
         if (!solid && relief.style.faces && relief.style.rockFaces !== false && raised) {
           faceGradient(tx, ty);
           levels = Math.hypot(gradient[0], gradient[1]) / relief.style.step;
@@ -217,7 +206,6 @@ self.onmessage = async (event: MessageEvent) => {
             slope = unit((levels - 0.3) / 0.7);
             rocks.sample(tx, ty, wx, wy, face);
             steep = face.rock;
-            if (face.edge > -RIM_OUT && face.edge < RIM_IN) rimAt(tx, ty, wx, wy, z);
           } else
             steep = unit((levels - 1.4 + (surfaceNoise(wx * 3, wy * 3, 617) - 0.5) * 0.6) / 0.4);
         }
@@ -241,22 +229,7 @@ self.onmessage = async (event: MessageEvent) => {
           // rock and mountain ground keeps its stone islands between the faces, on every chunk alike
           if (exposure !== undefined && exposure < 1 && rocks && ROCKY[material])
             exposure = Math.max(exposure, rockExposure(wx, wy));
-          // rock reads its picture where the point lies on the screen, not on the ground, so a face
-          // does not smear the picture down its height
-          if (ROCKY[material] || exposure !== undefined)
-            rockness += weight * (exposure ?? (ROCKY[material] ? rockExposure(wx, wy) : 0));
-          surfaceColor(
-            source,
-            material,
-            wx,
-            wy,
-            part,
-            exposure,
-            stoneGround,
-            bx + map.originX,
-            by + map.originY,
-            rimMoss,
-          );
+          surfaceColor(source, material, wx, wy, part, exposure, stoneGround);
           if (map.terrain[tile] === Terrain.Ice) {
             for (let c = 0; c < 3; c++) part[c] *= RUBBLE_TONE[c];
             ice += channel * weight;
@@ -380,7 +353,6 @@ self.onmessage = async (event: MessageEvent) => {
         }
         // the light edge at the top of a face and the shadow at its foot, on land
         if (face.light !== 1) shade *= 1 + (face.light - 1) * (1 - waterWeight);
-        if (rimLight !== 1) shade *= 1 + (rimLight - 1) * (1 - waterWeight);
         if (pave > -PAVING_FRINGE) {
           // The ground under the season's tint, then the paving, or the packed earth just outside
           // it, over its land: neither reaches into water.
@@ -405,7 +377,6 @@ self.onmessage = async (event: MessageEvent) => {
             const keep = Math.max(waterWeight, ice, snowed);
             color[c] *= shade * (keep + ((1 - keep) * ((tint >> (16 - c * 8)) & 255)) / 255);
           }
-        if (rockness > 0.01) finishRock(color, shade, rockness * (1 - waterWeight) * (1 - snowed));
         // Snow and ice stay under the cursor's white, however high they lie.
         if (ice > 0 || snowed > 0)
           for (let c = 0; c < 3; c++) color[c] = Math.min(color[c], SNOW_CAP[c]);
@@ -555,7 +526,6 @@ async function loadWild(url: string) {
     ctx.drawImage(bitmap, 0, 0);
     bitmap.close();
     const wild = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    gradeWildRock(wild, WILD_CELLS);
     shareWildSheet(samples, wild);
     shareWildSheet(reduced, halve(wild, canvas.width, canvas.height));
   } catch {
@@ -596,40 +566,6 @@ function onRoad(x: number, y: number) {
 function pavedGround(x: number, y: number) {
   const own = materialAt(map, Math.round(x), Math.round(y));
   return own === Material.Water ? Material.Grass : own;
-}
-/** Tiles outside the rock's outline the ground's occlusion reaches, and inside it the moss and contour. */
-const RIM_OUT = 0.34;
-const RIM_IN = 0.24;
-/** How far behind or ahead (tiles) the surface is read to tell a foot from a top. */
-const RIM_LOOK = 0.32;
-/** The rise over that look, in levels, that makes a foot or a top whole. */
-const RIM_RISE = 0.7;
-const OCCLUSION = 0.42;
-const OCCLUSION_WIDTH = 0.34;
-const CONTOUR = 0.5;
-const CONTOUR_WIDTH = 0.05;
-const MOSS_WIDTH = 0.2;
-/**
- * The rim of the rock about a point: the moss over its top edge (the surface drops away in front of
- * the point), and at its foot (a wall stands behind it) the dark contour of the rock's lower rim, as
- * the sprites have it on theirs, and the ambient occlusion on the ground in front.
- */
-function rimAt(x: number, y: number, wx: number, wy: number, z: number) {
-  const step = relief.style.step,
-    e = face.edge;
-  const foot = unit(
-      (reliefHeight(map, relief, x - RIM_LOOK, y - RIM_LOOK) - z) / (step * RIM_RISE),
-    ),
-    top = unit((z - reliefHeight(map, relief, x + RIM_LOOK, y + RIM_LOOK)) / (step * RIM_RISE));
-  if (e > 0) {
-    if (e < CONTOUR_WIDTH) rimLight *= 1 - CONTOUR * foot * (1 - unit(e / CONTOUR_WIDTH));
-    if (e < MOSS_WIDTH)
-      rimMoss =
-        top *
-        unit(e / 0.03) *
-        (1 - e / MOSS_WIDTH) *
-        unit((surfaceNoise(wx * 4.2, wy * 4.2, 799) - 0.25) / 0.4);
-  } else if (e > -OCCLUSION_WIDTH) rimLight *= 1 - OCCLUSION * foot * (1 + e / OCCLUSION_WIDTH);
 }
 /** Materials whose rock exposure follows the slope (materials 0, 1, 3, 4, 7, 9 and the high rock). */
 const EXPOSED = [1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0];
