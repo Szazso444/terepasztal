@@ -17,13 +17,16 @@ import { layRoute, planRoute, type RoutePlan } from './routePlan';
 import type { Sprite } from 'pixi.js';
 import type { Input } from '../engine/input';
 import {
+  CLASS_N,
   itemKey,
   footprintOf,
+  formTag,
   isUnitKind,
   pieceLinks,
   type TrackClass,
   type TrackItem,
 } from '../world/track';
+import { joinSpans, type SwitchForm } from '../world/trackGeom';
 import { DIRS, DIR_DX, DIR_DY, opposite, type Dir } from '../engine/iso';
 import { arrowPolygon, diamondPolygon, edgeMiddle } from './dirArrow';
 import type { MarkPolygon } from '../render/dirMarks';
@@ -369,6 +372,8 @@ export class BuildController {
    * once a frame, null when the frame has none.
    */
   onNote: ((text: string | null, bad: boolean, x: number, y: number) => void) | null = null;
+  /** The switch that would swing its leg to the one held, as `showGhosts` lists tiles. */
+  private joined: { x: number; y: number; frame: string }[] = [];
   private noteNow: { text: string; bad: boolean } | null = null;
   /** the arrows this frame draws over the ghosts (`DirMarks`); none by default */
   private marks: MarkPolygon[] = [];
@@ -382,9 +387,11 @@ export class BuildController {
   update(active: boolean) {
     this.noteNow = null;
     this.marks = [];
+    this.joined = [];
     try {
       this.frame(active);
     } finally {
+      this.world.previewTrack?.(this.joined, OK_TINT);
       this.world.dirMarks?.set(this.marks);
       const n = this.noteNow as { text: string; bad: boolean } | null;
       this.onNote?.(n?.text ?? null, n?.bad ?? false, this.input.mouseX, this.input.mouseY);
@@ -714,11 +721,7 @@ export class BuildController {
     if (isUnitKind(item.kind, item.cls)) {
       // one ghost per footprint tile
       if (this.ghost) this.ghost.visible = false;
-      const tiles = footprintOf(t.x, t.y, item.kind, this.rot, item.cls);
-      this.showGhosts(
-        tiles.map((f, i) => ({ x: f.x, y: f.y, frame: `track/${key}_${this.rot}_m${i}` })),
-        check.ok,
-      );
+      this.showGhosts(this.unitGhosts(t.x, t.y, item, this.rot, check.ok), check.ok);
     } else {
       for (const g of this.lineGhosts) g.visible = false;
       const g = this.ensureGhost(`track/${key}_${rot}`);
@@ -743,13 +746,9 @@ export class BuildController {
     if (this.ghost) this.ghost.visible = false;
     this.showGhosts(
       pieces.flatMap((p) => {
-        const frame = `track/${itemKey(p.item)}_${p.rot}`;
-        if (!isUnitKind(p.item.kind, p.item.cls)) return [{ x: p.x, y: p.y, frame }];
-        return footprintOf(p.x, p.y, p.item.kind, p.rot, p.item.cls).map((f, m) => ({
-          x: f.x,
-          y: f.y,
-          frame: `${frame}_m${m}`,
-        }));
+        if (isUnitKind(p.item.kind, p.item.cls))
+          return this.unitGhosts(p.x, p.y, p.item, p.rot, check.ok);
+        return [{ x: p.x, y: p.y, frame: `track/${itemKey(p.item)}_${p.rot}` }];
       }),
       check.ok,
     );
@@ -766,6 +765,32 @@ export class BuildController {
         .filter(Boolean)
         .join('   '),
     );
+  }
+
+  /**
+   * The ghosts of a wide piece, one per footprint tile. A switch that can stand there shows in the
+   * form it would take, and where it would run into a switch that faces it, that one swings its leg
+   * to it as well (`joined`).
+   */
+  private unitGhosts(x: number, y: number, item: TrackItem, rot: number, ok: boolean) {
+    const { track } = this.builder;
+    const frames = (ax: number, ay: number, r: number, form?: SwitchForm) =>
+      footprintOf(ax, ay, item.kind, r, item.cls).map((f, m) => ({
+        x: f.x,
+        y: f.y,
+        frame: `track/${itemKey(item)}_${r}${formTag(form)}_m${m}`,
+      }));
+    if (item.kind !== 'switch') return frames(x, y, rot);
+    // drawn when first asked for: by the time the player finds the place they are in
+    for (const span of joinSpans(CLASS_N[item.cls]))
+      this.world.askJoin?.({ line: item.cls, rot, span });
+    if (!ok) return frames(x, y, rot);
+    const other = track.joinAt(x, y, rot, item.cls);
+    if (other) this.joined = frames(other.x, other.y, other.rot, other.form);
+    return frames(x, y, rot, track.formFor(x, y, rot, item.cls)).map((g) => ({
+      ...g,
+      frame: this.world.drawnTrack?.(g.frame) ?? g.frame,
+    }));
   }
 
   /** The tiles around a piece's footprint that hold track: what it would join, or does. */

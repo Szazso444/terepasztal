@@ -18,6 +18,7 @@ import {
   itemKey,
   rotationCount,
   type TrackClass,
+  switchForms,
 } from '../world/track';
 import { unitIconPaths, unitRailPaths, type SwitchForm } from '../world/trackGeom';
 import {
@@ -99,7 +100,7 @@ function everyRun(): Run[] {
       if (isUnitKind(it.kind, it.cls)) {
         const kind = it.kind as 'curve' | 'switch';
         const n = CLASS_N[it.cls];
-        const forms: SwitchForm[] = kind === 'switch' ? ['turn', 'parallel'] : ['turn'];
+        const forms: SwitchForm[] = kind === 'switch' ? switchForms(n) : ['turn'];
         for (const form of forms) {
           const road = unitRailPaths(kind, n, rotation, form).map((points) => ({
             points,

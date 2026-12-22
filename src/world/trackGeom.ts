@@ -104,10 +104,36 @@ const unitCache = new Map<string, UnitDef>();
 export type UnitKind = 'curve' | 'switch' | 'switch3';
 
 /**
- * Which way a 2×2 switch's diverging lane is laid: `turn` leaves through the side of the block,
- * `parallel` bends back into an S and leaves through the far end, one track over.
+ * Which way a switch's diverging lane is laid: `turn` leaves through the side of the block,
+ * `parallel` bends back into an S and leaves through the far end, one track over, and `join<d>`
+ * is half of an S to a switch that faces this one on a line `d` tiles over: it leaves through the
+ * far end on the slant and runs straight into the other's lane, which is laid the same way.
  */
-export type SwitchForm = 'turn' | 'parallel';
+export type SwitchForm = 'turn' | 'parallel' | JoinForm;
+export type JoinForm = `join${number}`;
+
+/** How many tiles apart the lines of a `join` form lie; null for the other forms. */
+export function joinSpan(form: SwitchForm | undefined): number | null {
+  return form?.startsWith('join') ? Number(form.slice(4)) : null;
+}
+/**
+ * The line distances at which two facing switches of block size `n` join by a `join` form. Closer
+ * lines run through each other's blocks (1 apart is the `parallel` form); at `2n - 1` and more the
+ * two turns meet as they are.
+ */
+export function joinSpans(n: number): number[] {
+  return Array.from({ length: Math.max(0, n - 1) }, (_, i) => n + i);
+}
+/**
+ * Where the switch stands that faces one of block size `n` and rotation `rot` over `d` tiles: the
+ * offset of its anchor, and its rotation. Their blocks touch, end to end along the lines.
+ */
+export function facingSwitch(n: number, rot: number, d: number) {
+  let dx = (rot >= 4 ? -1 : 1) * (d - n + 1),
+    dy = n;
+  for (let s = 0; s < rot % 4; s++) [dx, dy] = [-dy, dx];
+  return { dx: dx + 0, dy: dy + 0, rot: (((rot % 4) + 2) % 4) + (rot >= 4 ? 4 : 0) };
+}
 
 /** Block size at rotation 0: a three-way switch is `2n - 1` wide and `n` deep, the rest `n × n`. */
 export function unitSize(kind: UnitKind, n: number): { w: number; h: number } {
@@ -119,7 +145,8 @@ export function unitSize(kind: UnitKind, n: number): { w: number; h: number } {
  * Rotation 0 enters the anchor row from the north; the curve leaves eastward with radius `n - 0.5`
  * centred on the block corner, the switch also runs straight through to the south. Switch
  * rotations 4..7 are the mirror family (diverging west). A `parallel` switch's diverging lane is an
- * S ending at the south edge of tile (1, n-1). A three-way switch enters the middle column and
+ * S ending at the south edge of tile (1, n-1), a `join` switch's the first half of a longer one
+ * (`joinLeg`). A three-way switch enters the middle column and
  * runs straight (route 0), turns east (route 1) or west (route 2); its top corners stay empty.
  * Rotating turns the block about its centre and swaps its width and depth, the anchor staying the
  * top-left tile. Every route is sampled densely, then clipped to the tiles it crosses so each
@@ -181,6 +208,9 @@ export function unitDef(
     if (form === 'parallel') {
       const s = sCurve(n);
       routes.push({ pts: s.pts.map(xf), radius: s.radius, diverging: true });
+    } else if (joinSpan(form) !== null) {
+      const leg = joinLeg(n, joinSpan(form)!, steps < 2);
+      routes.push({ pts: leg.pts.map(xf), radius: leg.radius, diverging: true });
     } else routes.push({ pts: arcFrom(0, 1), radius: R, diverging: true });
   } else routes.push({ pts: arcFrom(0, 1), radius: R, diverging: false });
 
@@ -241,6 +271,30 @@ function sCurve(n: number): { pts: Vec2[]; radius: number } {
     .reverse()
     .map((p) => ({ x: 2 * mid.x - p.x, y: 2 * mid.y - p.y }));
   return { pts: [...first, ...second], radius: R };
+}
+
+/** How far (tiles) a `join` lane over an odd span keeps off the corner its middle would run through. */
+const OFF_CORNER = 0.01;
+
+/**
+ * Half the S between two facing switches on lines `d` apart, their blocks end to end: from the
+ * anchor's north edge heading south, one arc to the middle of the S, on the block's far edge, where
+ * the other switch's half takes over in the same direction. Over 2n tiles, two arcs of one radius
+ * give tan(θ/2) = d/2n and R sin θ = n. With an odd `d` the middle is a tile corner, so the two
+ * halves meet a hair beside it: `long` says on which side, and the two of a pair differ.
+ */
+function joinLeg(n: number, d: number, long: boolean): { pts: Vec2[]; radius: number } {
+  const theta = 2 * Math.atan(d / (2 * n));
+  const R = n / Math.sin(theta);
+  const reach = d % 2 ? 1 + ((long ? 1 : -1) * OFF_CORNER * 2) / d : 1;
+  const STEPS = 96;
+  const pts = Array.from({ length: STEPS + 1 }, (_, i) => {
+    const a = theta * (i / STEPS);
+    return { x: (R - R * Math.cos(a)) * reach, y: -0.5 + R * Math.sin(a) };
+  });
+  // exactly on the edge, as the tile across it starts there
+  pts[STEPS].y = n - 0.5;
+  return { pts, radius: R };
 }
 
 interface ClippedTile {
@@ -329,7 +383,9 @@ export function unitIconPaths(
 /**
  * The rails of a multi-tile piece as the drawing takes them: one unbroken line per road, in block
  * coordinates (the anchor tile's centre is the origin). The per-tile links repeat points at every
- * tile edge and hold a zero-length step where the S lane crosses the block's centre corner.
+ * tile edge and hold a zero-length step where the S lane crosses the block's centre corner. The
+ * lane of a `join` form runs on to its end in the facing switch: its bed crosses the edge between
+ * them whole, on the slant, and its sleepers keep one pitch.
  */
 export function unitRailPaths(
   kind: UnitKind,
@@ -337,5 +393,12 @@ export function unitRailPaths(
   rot: number,
   form: SwitchForm = 'turn',
 ): Vec2[][] {
-  return unitDef(kind, n, rot, form).routes.map((r) => r.pts);
+  const paths = unitDef(kind, n, rot, form).routes.map((r) => r.pts);
+  const span = joinSpan(form);
+  if (kind !== 'switch' || span === null) return paths;
+  const f = facingSwitch(n, rot, span),
+    rest = unitDef('switch', n, f.rot, form).routes[1].pts;
+  // the other half starts at its own switch; the point where the two meet is here already
+  const on = rest.slice(0, -1).map((p) => ({ x: p.x + f.dx, y: p.y + f.dy }));
+  return [paths[0], [...paths[1], ...on.reverse()]];
 }

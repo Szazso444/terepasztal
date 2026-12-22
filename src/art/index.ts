@@ -6,6 +6,7 @@ import {
   generateIllustratedTrackAtlas,
   generateTrackInSteps,
   wornPages,
+  type JoinSet,
   type WornState,
 } from './trackIllustrated';
 import { loadTrackMaterials, type TrackMaterials } from './trackMaterials';
@@ -93,6 +94,21 @@ export function wornTrackGroups(line: TrackClass, state: WornState) {
     generate: async () =>
       generateTrackInSteps(await (paint ??= wornPaint(line, state)), { line, state, page }),
   }));
+}
+
+/** Two joined switches of a line in one state (`JoinSet`), drawn late as the worn frames are. */
+export function joinTrackGroup(set: JoinSet) {
+  const { line, state, join, rot } = set;
+  return {
+    name: `track-${line}-join${join}-${rot}-${state}`,
+    generate: async () =>
+      generateTrackInSteps(
+        await (state === 'healthy'
+          ? loadTrackMaterials(import.meta.env.BASE_URL)
+          : wornPaint(line, state)),
+        set,
+      ),
+  };
 }
 
 function emptyAtlas() {

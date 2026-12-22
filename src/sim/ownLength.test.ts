@@ -37,6 +37,7 @@ import { Terrain, type GameMap } from '../world/tiles';
 import { findPath, type PathSegment } from '../world/pathfinding';
 import { RegionState } from '../world/regions';
 import {
+  CLASS_N,
   TRACK_CLASSES,
   TRACK_ITEMS,
   TrackGraph,
@@ -45,6 +46,7 @@ import {
   type SwitchForm,
   type TrackClass,
   type TrackItem,
+  switchForms,
 } from '../world/track';
 import { DIR_DX, DIR_DY, DIRS, Dir, opposite, type Vec2 } from '../engine/iso';
 import { forAll, shrinkArray, shrinkInt } from '../testing/property';
@@ -1165,9 +1167,6 @@ describe('a depot gate, before and after a short consist had to look past it', (
     fill: TrackClass | null;
   }
 
-  /** The ways a switch may be laid; any other piece is laid the first way. */
-  const FORMS: SwitchForm[] = ['turn', 'parallel'];
-
   /** The tiles of a piece laid with its anchor at (20, 12), in member order. */
   const membersOf = ({ item, rot, form }: Pick<GateLayout, 'item' | 'rot' | 'form'>) =>
     new TrackGraph(40, 24).place(20, 12, item.kind, rot, item.cls, item.cls2, form);
@@ -1177,7 +1176,9 @@ describe('a depot gate, before and after a short consist had to look past it', (
     const out: GateLayout[] = [];
     for (const item of TRACK_ITEMS)
       for (let rot = 0; rot < rotationCount(item.kind); rot++)
-        for (const form of item.kind === 'switch' ? FORMS : FORMS.slice(0, 1)) {
+        for (const form of item.kind === 'switch'
+          ? switchForms(CLASS_N[item.cls])
+          : (['turn'] as const)) {
           const tiles = membersOf({ item, rot, form });
           tiles.forEach((m, member) => {
             const at = tiles.map((p) => ({ x: p.x - m.x + GATE.x, y: p.y - m.y + GATE.y }));

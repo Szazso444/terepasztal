@@ -1,7 +1,8 @@
 // Where a switch held in the hand joins track that stands: the ghost moves there. Two turn legs
 // meet head on, when the lines they leave are 2n − 1 rows apart (each leg reaches n − 0.5 across),
-// or with straights of the held line between them when the lines are further apart; closer lines
-// cannot be joined by two turns. A port of the held switch also snaps to an open track end. Only
+// or with straights of the held line between them when the lines are further apart. On lines n to
+// 2n − 2 rows apart two switches of one line that face each other stand end to end, and their legs
+// run into each other as one S (the `join` forms, trackGeom.ts). A port of the held switch also snaps to an open track end. Only
 // the place changes, never the turn the player holds, and nothing that stands is touched.
 
 import { DIRS, DIR_DX, DIR_DY, opposite, type Dir } from '../engine/iso';
@@ -14,7 +15,7 @@ import {
   type TrackGraph,
   type TrackItem,
 } from '../world/track';
-import { unitDef, type UnitKind } from '../world/trackGeom';
+import { facingSwitch, joinSpans, unitDef, type UnitKind } from '../world/trackGeom';
 import type { Builder, LinePiece, PlacementCheck } from './build';
 
 /** A way out of a tile: the tile's place and the edge the rail leaves by. */
@@ -61,6 +62,8 @@ interface Candidate {
   /** 0 two legs, and the held switch carries a line on; 1 two legs; 2 an open track end */
   tier: number;
   dist: number;
+  /** how far the held switch leaves the line it is held on, in tiles */
+  off: number;
 }
 
 /**
@@ -89,6 +92,10 @@ export function snapSwitch(
     ends.has(portKey(x + p.x + DIR_DX[p.out], y + p.y + DIR_DY[p.out], opposite(p.out), track.w));
   // the held switch joins something where it is: an open end alone does not pull it away
   const settled = heldPorts.some((p) => meets(px, py, p));
+  // held in a line of its own, it leaves it only for a place where it carries a line on as well
+  const inLine = held.through.some((p) => meets(px, py, p));
+  const alongX = DIR_DX[held.through[0].out] !== 0;
+  const offLine = (x: number, y: number) => Math.abs(alongX ? y - py : x - px);
 
   const found: Candidate[] = [];
   for (const [key, end] of ends) {
@@ -110,12 +117,27 @@ export function snapSwitch(
         if (dist > n) continue;
         const carries = toLeg && held.through.some((q) => meets(x, y, q));
         // rails in between are only offered where a second line asks for them
-        if (k > 0 && !carries) continue;
-        found.push({ x, y, gap, tier: toLeg ? (carries ? 0 : 1) : 2, dist });
+        if ((k > 0 || (toLeg && inLine)) && !carries) continue;
+        found.push({ x, y, gap, tier: toLeg ? (carries ? 0 : 1) : 2, dist, off: offLine(x, y) });
       }
     }
   }
-  found.sort((a, b) => a.tier - b.tier || a.dist - b.dist || a.gap.length - b.gap.length);
+  // the places where the held switch would face one that stands and run into it
+  if (item.kind === 'switch')
+    for (const s of plainSwitches(track, px, py, 3 * n, item.cls))
+      for (const d of joinSpans(n)) {
+        const f = facingSwitch(n, s.rot, d),
+          x = s.x + f.dx,
+          y = s.y + f.dy,
+          dist = Math.max(Math.abs(x - px), Math.abs(y - py));
+        if (f.rot !== rot || dist > n || !track.joinAt(x, y, rot, item.cls)) continue;
+        const carries = held.through.some((q) => meets(x, y, q));
+        if (inLine && !carries) continue;
+        found.push({ x, y, gap: [], tier: carries ? 0 : 1, dist, off: offLine(x, y) });
+      }
+  found.sort(
+    (a, b) => a.tier - b.tier || a.dist - b.dist || a.off - b.off || a.gap.length - b.gap.length,
+  );
   for (const c of found) {
     const pieces: SwitchSnap['pieces'] = c.gap.map((g) => ({
       kind: 'track',
@@ -140,6 +162,24 @@ export function snapSwitch(
       };
   }
   return null;
+}
+
+/** The switches of line `cls` with their anchor within `r` tiles of (px, py). */
+function plainSwitches(
+  track: TrackGraph,
+  px: number,
+  py: number,
+  r: number,
+  cls: TrackItem['cls'],
+): { x: number; y: number; rot: number }[] {
+  const out: { x: number; y: number; rot: number }[] = [];
+  for (let y = Math.max(0, py - r); y <= Math.min(track.h - 1, py + r); y++)
+    for (let x = Math.max(0, px - r); x <= Math.min(track.w - 1, px + r); x++) {
+      const p = track.get(x, y);
+      if (p?.kind === 'switch' && p.cls === cls && p.unit?.ax === x && p.unit.ay === y)
+        out.push({ x, y, rot: p.rot });
+    }
+  return out;
 }
 
 function portKey(x: number, y: number, out: Dir, w: number) {
@@ -167,7 +207,7 @@ function openEnds(track: TrackGraph, px: number, py: number, r: number) {
       if (
         (piece.kind === 'switch' || piece.kind === 'switch3') &&
         piece.unit &&
-        piece.form !== 'parallel'
+        (piece.form ?? 'turn') === 'turn'
       ) {
         const { ax, ay } = piece.unit;
         for (const p of switchPorts(piece.kind, CLASS_N[piece.cls], piece.rot).legs)

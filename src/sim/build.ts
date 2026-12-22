@@ -367,6 +367,11 @@ export class Builder {
   ) {
     this.buildings = new BuildingMap(map.w, map.h);
     this.wear = new TrackWear(track, this);
+    // two facing switches run into each other on one level, on the same side of a tunnel's wall
+    track.mayJoin = (a, b) =>
+      (this.deckAt(a.x, a.y) ?? this.railAt(a.x, a.y)) ===
+        (this.deckAt(b.x, b.y) ?? this.railAt(b.x, b.y)) &&
+      this.underground.isDug(a.x, a.y) === this.underground.isDug(b.x, b.y);
   }
 
   // ------------------------------------------------------------------ helpers

@@ -11,6 +11,7 @@ import {
   TRACK_ITEMS,
   isUnitKind,
   rotationCount,
+  switchForms,
 } from '../world/track';
 import { unitDef, unitIconPaths, unitRailPaths, type SwitchForm } from '../world/trackGeom';
 import { RAIL_OFFSET, railLines, tilePaths, type RailPath } from './trackIllustrated';
@@ -25,7 +26,7 @@ function everyPath(): { name: string; path: RailPath }[] {
       const name = `${it.kind}/${it.cls}/${it.cls2 ?? ''}/${rotation}`;
       if (isUnitKind(it.kind, it.cls)) {
         const kind = it.kind as 'curve' | 'switch' | 'switch3';
-        const forms: SwitchForm[] = kind === 'switch' ? ['turn', 'parallel'] : ['turn'];
+        const forms: SwitchForm[] = kind === 'switch' ? switchForms(CLASS_N[it.cls]) : ['turn'];
         for (const form of forms)
           unitRailPaths(kind, CLASS_N[it.cls], rotation, form).forEach((points, i) =>
             out.push({ name: `${name}/${form}/${i}`, path: { points, cls: it.cls } }),

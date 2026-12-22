@@ -24,7 +24,7 @@ import {
   type Said,
 } from './engine/saveMessages';
 import { worldToTileInt, tileToWorld } from './engine/iso';
-import { ATLAS_GROUPS, wornTrackGroups } from './art/index';
+import { ATLAS_GROUPS, joinTrackGroup, wornTrackGroups } from './art/index';
 import { BEAM_RIDE, onBeam } from './art/trackIllustrated';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
 import { rules, applyGameRules, applyModeRules, daySeconds } from './sim/rules';
@@ -815,6 +815,8 @@ export class Game implements UiHost {
       for (const t of this.track.place(x, y, kind, rot, cls ?? 'branch', cls2))
         this.onTrackChanged(t.x, t.y);
     }
+    const works = buildings.map(buildingFromLevel).filter((b) => inBounds(this.map, b.x, b.y));
+    for (const b of works) this.builder.buildings.set(b.y * this.map.w + b.x, b);
     for (const t of this.track.refreshSwitchForms()) this.onTrackChanged(t.x, t.y);
     resetStationIds(1);
     for (const sj of level.stations) {
@@ -831,12 +833,7 @@ export class Game implements UiHost {
       this.onDecorChanged(d, false);
     }
     this.houses.finishAll();
-    for (const bj of buildings) {
-      const b = buildingFromLevel(bj);
-      if (!inBounds(this.map, b.x, b.y)) continue;
-      this.builder.buildings.set(b.y * this.map.w + b.x, b);
-      this.onBuildingChanged(b, false);
-    }
+    for (const b of works) this.onBuildingChanged(b, false);
     this.builder.refreshStationBoosts();
     this.builder.refreshHarvest();
     // the stations went in past the builder: the stores are derived from them once
@@ -1660,6 +1657,7 @@ export class Game implements UiHost {
       return p ? stateOf(p) : 'healthy';
     };
     this.world.wornTrackGroups = wornTrackGroups;
+    this.world.joinTrackGroup = joinTrackGroup;
     this.atlas.upload = (source) => {
       this.app.renderer.texture.initSource(source);
       return nextFrame();
@@ -2147,7 +2145,12 @@ export class Game implements UiHost {
     for (const tuple of j.track) {
       for (const t of this.track.placeTuple(tuple)) this.onTrackChanged(t.x, t.y);
     }
-    // switch forms follow the track around them: chosen again once every piece is down
+    // switch forms follow the track around them and the decks under them: chosen again once every
+    // piece is down
+    const works = ((j.buildings ?? []) as Parameters<typeof buildingFromJSON>[0][]).map(
+      buildingFromJSON,
+    );
+    for (const b of works) this.builder.buildings.set(b.y * this.map.w + b.x, b);
     for (const t of this.track.refreshSwitchForms()) this.onTrackChanged(t.x, t.y);
     this.builder.wear.fromJSON(j.wear);
     if (j.wires) {
@@ -2185,11 +2188,7 @@ export class Game implements UiHost {
       this.onDecorChanged(d, false);
     }
     this.houses.load(j.houses);
-    for (const bj of j.buildings ?? []) {
-      const b = buildingFromJSON(bj);
-      this.builder.buildings.set(b.y * this.map.w + b.x, b);
-      this.onBuildingChanged(b, false);
-    }
+    for (const b of works) this.onBuildingChanged(b, false);
     this.towns.load(j.towns);
     this.council.load(j.council);
     // every game has a depot; goods saved with no place of their own wait in it

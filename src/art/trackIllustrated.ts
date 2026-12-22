@@ -2,11 +2,13 @@ import { AtlasBuilder, nextFrame, type AtlasImage } from '../engine/atlas';
 import type { Vec2 } from '../engine/iso';
 import { hash2 } from '../engine/rng';
 import {
+  facingSwitch,
   linkPoints,
   unitDef,
   unitIconPaths,
   unitRailPaths,
   type SwitchForm,
+  type UnitKind,
 } from '../world/trackGeom';
 import {
   TRACK_CLASSES,
@@ -14,6 +16,7 @@ import {
   SWITCH3_ITEMS,
   WORN_STRAIGHTS,
   CLASS_N,
+  formTag,
   itemKey,
   isUnitKind,
   pieceLinks,
@@ -1262,9 +1265,23 @@ const STEP_MS = 6;
  */
 const PAGE_FRAMES = 32;
 
-/** What to draw: one line's worn frames, or the sound track on the ground or on a beam. */
-type TrackSet = WornSet | 'ground' | 'beam';
-const wornOf = (set?: TrackSet) => (typeof set === 'object' ? set : undefined);
+/**
+ * Two switches of one line that face each other over `join` tiles (their `join` form), at turn `rot`
+ * and the one opposite, in one state. There are many such sets (12 of a Trunk Line, 32 frames each)
+ * and few pairs, so a set is drawn when a pair first needs it.
+ */
+export interface JoinSet {
+  line: TrackClass;
+  state: WearState;
+  join: number;
+  rot: number;
+}
+/** What to draw: one line's worn frames, two joined switches, or the sound track on the ground or on a beam. */
+type TrackSet = WornSet | JoinSet | 'ground' | 'beam';
+const wornOf = (set?: TrackSet): { line: TrackClass; state: WornState } | undefined => {
+  const late = typeof set === 'object' ? set : undefined;
+  return late && late.state !== 'healthy' ? { line: late.line, state: late.state } : undefined;
+};
 /** A frame's anchor row: the tile's middle, however much room the frame has over the tile. */
 const anchorRow = (img: ImageData) => img.height - (H - OY) * R;
 
@@ -1274,11 +1291,44 @@ interface TrackJob {
   paint: () => ImageData;
 }
 /**
+ * One frame per tile of a wide piece of line `cls`, named `key` and the tile's number. Every member
+ * draws the whole piece, shifted into its own tile and clipped to it, so rails and ballast run on
+ * across tile edges; the empty inner tile shows only the ballast that spills into it. Each road is
+ * one unbroken line, so sleepers keep their spacing and rails their direction where tiles meet.
+ */
+function memberJobs(
+  kind: UnitKind,
+  cls: TrackClass,
+  rotation: number,
+  form: SwitchForm,
+  key: (member: number) => string,
+): TrackJob[] {
+  const n = CLASS_N[cls],
+    roads = unitRailPaths(kind, n, rotation, form);
+  return unitDef(kind, n, rotation, form).members.map((own, i) => {
+    const paths = roads.map((pts) => ({
+      points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
+      cls,
+    }));
+    return { key: key(i), paint: () => draw(paths, rotation * 13) };
+  });
+}
+/** The frames of two joined switches (`JoinSet`). */
+function joinJobs({ line, state, join, rot }: JoinSet): TrackJob[] {
+  const form: SwitchForm = `join${join}`;
+  return [rot, facingSwitch(CLASS_N[line], rot, join).rot].flatMap((r) =>
+    memberJobs('switch', line, r, form, (i) =>
+      wornFrame(`track/switch_${line}_${r}${formTag(form)}_m${i}`, state),
+    ),
+  );
+}
+/**
  * The frames of a set, in order. A worn set lists one line in one state, a part the sound track on
  * the ground or on a beam, and nothing given every frame of sound track. A worn set starts with its straights and decks, which fit one page (`PAGE_FRAMES`), so a
  * deck never comes in after the straight under it.
  */
 function trackJobs(set?: TrackSet): TrackJob[] {
+  if (typeof set === 'object' && 'join' in set) return joinJobs(set);
   const worn = wornOf(set);
   const wanted = (cls: TrackClass) =>
     worn ? cls === worn.line : !set || onBeam(cls) === (set === 'beam');
@@ -1292,28 +1342,11 @@ function trackJobs(set?: TrackSet): TrackJob[] {
       if (isUnitKind(it.kind, it.cls)) {
         const forms: SwitchForm[] = it.kind === 'switch' ? ['turn', 'parallel'] : ['turn'];
         for (const form of forms) {
-          const def = unitDef(it.kind as 'curve' | 'switch', CLASS_N[it.cls], rotation, form);
-          const tag = form === 'parallel' ? 'p' : '';
-          // every member draws the whole piece, shifted into its own tile and clipped to it, so
-          // rails and ballast run on across tile edges; the empty inner tile shows only the
-          // ballast that spills into it. Each road is one unbroken line, so sleepers keep their
-          // spacing and rails their direction where tiles meet.
-          const roads = unitRailPaths(
-            it.kind as 'curve' | 'switch',
-            CLASS_N[it.cls],
-            rotation,
-            form,
+          jobs.push(
+            ...memberJobs(it.kind as 'curve' | 'switch', it.cls, rotation, form, (i) =>
+              name(`${key}${formTag(form)}_m${i}`),
+            ),
           );
-          def.members.forEach((own, i) => {
-            const paths = roads.map((pts) => ({
-              points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
-              cls: it.cls,
-            }));
-            jobs.push({
-              key: name(`${key}${tag}_m${i}`),
-              paint: () => draw(paths, rotation * 13),
-            });
-          });
           // the toolbar icon: the whole piece, small, on one tile
           if (form === 'turn' && !worn) {
             const n = CLASS_N[it.cls];
@@ -1354,20 +1387,7 @@ function trackJobs(set?: TrackSet): TrackJob[] {
       const key = `track/${itemKey(it)}_${rotation}`;
       const n = CLASS_N[it.cls];
       const def = unitDef('switch3', n, rotation);
-      const roads = unitRailPaths('switch3', n, rotation);
-      def.members.forEach((own, i) =>
-        jobs.push({
-          key: name(`${key}_m${i}`),
-          paint: () =>
-            draw(
-              roads.map((pts) => ({
-                points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
-                cls: it.cls,
-              })),
-              rotation * 13,
-            ),
-        }),
-      );
+      jobs.push(...memberJobs('switch3', it.cls, rotation, 'turn', (i) => name(`${key}_m${i}`)));
       // the bare name is the toolbar's icon, and on a one-tile line the piece itself
       if (worn && n > 1) continue;
       const icon = unitIconPaths('switch3', n, rotation).map((points) => ({ points, cls: it.cls }));
@@ -1389,10 +1409,10 @@ export function wornPages(line: TrackClass) {
 
 /**
  * The frames of a set one by one, each `yield` a point it can stop at, and its atlas at the end. A
- * `worn` page is a picture just high enough to hold them. Run by `trackSteps`.
+ * page of a set drawn late is a picture just high enough to hold them. Run by `trackSteps`.
  */
 function* trackFrames(set?: TrackSet): Generator<void, AtlasImage, undefined> {
-  const page = wornOf(set)?.page;
+  const page = typeof set === 'object' && !('join' in set) ? set.page : undefined;
   const jobs = trackJobs(set);
   const ab = new AtlasBuilder();
   for (const { key, paint } of page === undefined
@@ -1402,7 +1422,9 @@ function* trackFrames(set?: TrackSet): Generator<void, AtlasImage, undefined> {
     ab.add(key, image, OX * R, anchorRow(image));
     yield;
   }
-  return { ...ab.build(2048, page === undefined), resolution: R };
+  // a set drawn during play is just high enough to hold its frames
+  const whole = page === undefined && !(typeof set === 'object' && 'join' in set);
+  return { ...ab.build(2048, whole), resolution: R };
 }
 
 /**

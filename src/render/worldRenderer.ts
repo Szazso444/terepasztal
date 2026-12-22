@@ -64,8 +64,8 @@ import { underPaintedWater } from './terrainMaterials';
 import { doorstepChanges, pavingDoorsteps, type PavingDoor } from './townPaving';
 import { PAL, type RGB } from '../art/palette';
 import type { WearState } from '../sim/wear';
-import type { WornState } from '../art/trackIllustrated';
-import { frameLine, tileVariant, wornFrame, type TrackClass } from '../world/track';
+import type { JoinSet, WornState } from '../art/trackIllustrated';
+import { frameLine, tileVariant, joinedFrame, wornFrame, type TrackClass } from '../world/track';
 import BRIDGE_KIT_JSON from './bridgeKit.json';
 import {
   bridgeTileMeshes,
@@ -2033,8 +2033,31 @@ export class WorldRenderer {
   wornTrackGroups:
     ((line: TrackClass, state: WornState) => { name: string; generate: AtlasGenerator }[]) | null =
     null;
+  /** The group of two joined switches (`joinTrackGroup`); the game sets it, as `wornTrackGroups`. */
+  joinTrackGroup: ((set: JoinSet) => { name: string; generate: AtlasGenerator }) | null = null;
   /** the lines and states already asked for */
   private wornAsked = new Set<string>();
+  /** The frames the track tool shows on standing track in place of its own (`previewTrack`). */
+  private trackPreview = new Map<number, string>();
+  /**
+   * Show standing track as it would be after the piece in the player's hand is laid: each listed
+   * tile takes `frame`, in the ghost's `tint`, until a call no longer lists it.
+   */
+  previewTrack(tiles: readonly { x: number; y: number; frame: string }[], tint: number) {
+    const next = new Map(tiles.map((t) => [idx(this.map, t.x, t.y), t.frame]));
+    this.previewTint = tint;
+    for (const i of [...this.trackPreview.keys()])
+      if (!next.has(i)) {
+        this.trackPreview.delete(i);
+        this.showWear(i % this.map.w, Math.floor(i / this.map.w));
+      }
+    for (const [i, frame] of next) {
+      if (this.trackPreview.get(i) === frame) continue;
+      this.trackPreview.set(i, frame);
+      this.showWear(i % this.map.w, Math.floor(i / this.map.w));
+    }
+  }
+  private previewTint = 0xffffff;
   /** The wear of the pieces on these tiles changed. */
   wearChanged(tiles: readonly { x: number; y: number }[]) {
     for (const t of tiles) this.showWear(t.x, t.y);
@@ -2042,7 +2065,7 @@ export class WorldRenderer {
   /** Tile (x, y) as its wear says: the track piece, the deck over it, and how they are tinted. */
   private showWear(x: number, y: number) {
     const i = idx(this.map, x, y),
-      frame = this.trackFrames.get(i),
+      frame = this.trackPreview.get(i) ?? this.trackFrames.get(i),
       s = this.trackSprites.get(i);
     if (frame === undefined || !s) return;
     const f = this.atlas.get(this.wornOr(frame, x, y));
@@ -2062,20 +2085,45 @@ export class WorldRenderer {
    */
   private wornOr(frame: string, x: number, y: number) {
     const state = this.trackWearAt(idx(this.map, x, y));
-    if (state === 'healthy') return frame;
+    if (state === 'healthy') return this.drawnTrack(frame);
     const worn = this.wornName(frame, state, x, y);
     if (this.atlas.has(worn)) return worn;
     const line = frameLine(frame);
-    if (this.wornTrackGroups && !this.wornAsked.has(`${line}_${state}`)) {
+    const joined = joinedFrame(frame);
+    if (joined) this.askJoin(joined, state);
+    else if (this.wornTrackGroups && !this.wornAsked.has(`${line}_${state}`)) {
       this.wornAsked.add(`${line}_${state}`);
       for (const group of this.wornTrackGroups(line, state))
         void this.atlas.drawLate(group, () => this.wornCameIn(line, state));
     }
-    return frame;
+    return this.drawnTrack(frame);
   }
-  /** A page of worn frames is in: the tiles it has a frame for and that show another turn to it. */
-  private wornCameIn(line: TrackClass, state: WornState) {
-    for (const [i, frame] of this.trackFrames) {
+  /**
+   * The sound track frame to show for `frame`: a joined switch's is drawn when one is first asked
+   * for, and until it is in the switch shows as it turns alone.
+   */
+  drawnTrack(frame: string) {
+    if (this.atlas.has(frame)) return frame;
+    const joined = joinedFrame(frame);
+    if (!joined) return frame;
+    this.askJoin(joined);
+    return joined.turn;
+  }
+  /** Have a switch of `line` at turn `rot` drawn joined to one `span` tiles over, and that one. */
+  askJoin(of: { line: TrackClass; rot: number; span: number }, state: WearState = 'healthy') {
+    // two that face each other differ by half a turn: one set, named by the lower turn
+    const { line, span } = of,
+      rot = of.rot & ~2,
+      key = `${line}_join${span}_${rot}_${state}`;
+    if (!this.joinTrackGroup || this.wornAsked.has(key)) return;
+    this.wornAsked.add(key);
+    const group = this.joinTrackGroup({ line, state, join: span, rot });
+    void this.atlas.drawLate(group, () => this.wornCameIn(line, state));
+  }
+  /** A page of late frames is in: the tiles it has a frame for and that show another turn to it. */
+  private wornCameIn(line: TrackClass, state: WearState) {
+    for (const [i, own] of this.trackFrames) {
+      const frame = this.trackPreview.get(i) ?? own;
       if (this.trackWearAt(i) !== state || frameLine(frame) !== line) continue;
       const x = i % this.map.w,
         y = Math.floor(i / this.map.w),
@@ -2099,6 +2147,7 @@ export class WorldRenderer {
   private trackColour(i: number) {
     const hl = this.trackHighlight.get(i);
     if (hl !== undefined) return hl;
+    if (this.trackPreview.has(i)) return this.previewTint;
     const colour = this.nightColour(i);
     const state = this.trackWearAt(i),
       frame = this.trackFrames.get(i);

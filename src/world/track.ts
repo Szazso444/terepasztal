@@ -8,6 +8,9 @@ import {
   linkPoints,
   linkLength,
   isCurveLink,
+  facingSwitch,
+  joinSpan,
+  joinSpans,
   unitDef,
   type MemberLink,
   type SwitchForm,
@@ -235,7 +238,7 @@ export interface TrackPiece {
   links: Link[];
   /** part of a multi-tile piece: anchor tile and member index */
   unit?: { ax: number; ay: number; member: number };
-  /** 2×2 switches: which diverging lane is laid (absent: turn); chosen by the track around it */
+  /** wide switches: which diverging lane is laid (absent: turn); chosen by the track around it */
   form?: SwitchForm;
   wear: PieceWear;
 }
@@ -343,13 +346,23 @@ export function footprintOf(
 
 /**
  * Is member `member` of a curve or switch clear of its rail? The block reserves the tile, but a
- * building may stand on it. A switch counts in both forms, since laying or lifting track past its
- * S exit turns it from one form into the other.
+ * building may stand on it. A switch counts in all its forms, since laying or lifting track round
+ * it turns it from one form into another.
  */
 export function memberClear(kind: TrackKind, cls: TrackClass, rot: number, member: number) {
   if (!isUnitKind(kind, cls)) return false;
-  const forms: SwitchForm[] = kind === 'switch' ? ['turn', 'parallel'] : ['turn'];
+  const forms = kind === 'switch' ? switchForms(CLASS_N[cls]) : (['turn'] as const);
   return forms.every((f) => unitDef(kind as UnitKind, CLASS_N[cls], rot, f).members[member].clear);
+}
+
+/** Every form a switch of block size `n` can take. */
+export function switchForms(n: number): SwitchForm[] {
+  return ['turn', 'parallel', ...joinSpans(n).map((d): SwitchForm => `join${d}`)];
+}
+/** What a form adds to the name of a switch's frames. */
+export function formTag(form: SwitchForm | undefined): string {
+  const span = joinSpan(form);
+  return span !== null ? `j${span}` : form === 'parallel' ? 'p' : '';
 }
 
 /** The pictures a worn straight has, so that its damage does not repeat tile after tile. */
@@ -363,6 +376,21 @@ const VARIED = /^track\/(?:straight|level_crossing)_/;
 export function wornFrame(frame: string, state: WearState, variant = 0): string {
   return state === 'healthy' ? frame : `${frame}_${state[0]}${variant || ''}`;
 }
+/**
+ * What a `join` form's `frame` shows: the line, the turn and how far apart the lines are, and the
+ * same tile's frame of the switch turning alone. Null for any other frame.
+ */
+export function joinedFrame(frame: string) {
+  const m = /^track\/switch_([a-z]+)_(\d)j(\d+)(_m\d+)$/.exec(frame);
+  if (!m) return null;
+  const line = m[1] as TrackClass;
+  return {
+    line,
+    rot: Number(m[2]),
+    span: Number(m[3]),
+    turn: `track/switch_${line}_${m[2]}${m[4]}`,
+  };
+}
 /** Which of its pictures `frame` shows on tile (x, y). */
 export function tileVariant(frame: string, x: number, y: number) {
   return VARIED.test(frame) ? Math.floor(hash2(x, y, 977) * WORN_STRAIGHTS) : 0;
@@ -374,11 +402,11 @@ export function frameLine(frame: string): TrackClass {
 
 /** Frame name of a piece's sprite, worn to `state` (`wornFrame`). */
 export function pieceFrame(p: TrackPiece, state: WearState = 'healthy', variant = 0): string {
-  const formTag = p.kind === 'switch' && p.form === 'parallel' ? 'p' : '';
+  const tag = p.kind === 'switch' ? formTag(p.form) : '';
   const base =
     p.kind === 'crossing'
       ? `track/crossing_${p.cls}_${p.cls2 ?? p.cls}_${p.rot}`
-      : `track/${p.kind}_${p.cls}_${p.rot}${formTag}`;
+      : `track/${p.kind}_${p.cls}_${p.rot}${tag}`;
   return wornFrame(p.unit ? `${base}_m${p.unit.member}` : base, state, variant);
 }
 
@@ -392,6 +420,11 @@ const REVERSED = new WeakMap<object, Vec2[]>();
 export class TrackGraph {
   readonly pieces = new Map<number, TrackPiece>();
   version = 0;
+  /**
+   * May the lanes of two facing switches run into each other over the edge between these tiles?
+   * The builder answers from the ground: both must lie at one height.
+   */
+  mayJoin: (a: { x: number; y: number }, b: { x: number; y: number }) => boolean = () => true;
   constructor(
     readonly w: number,
     readonly h: number,
@@ -453,7 +486,7 @@ export class TrackGraph {
         if (!links.some(([a, b]) => (a === l.in && b === l.out) || (a === l.out && b === l.in)))
           links.push([l.in, l.out]);
       const piece: TrackPiece = { kind, rot, cls, links, unit: { ax: x, ay: y, member: i }, wear };
-      if (kind === 'switch' && form === 'parallel') piece.form = form;
+      if (kind === 'switch' && form !== 'turn') piece.form = form;
       this.pieces.set(this.key(mx, my), piece);
       out.push({ x: mx, y: my });
     });
@@ -493,7 +526,7 @@ export class TrackGraph {
     ].links;
   }
   /**
-   * Where a switch's diverging lane leaves its block: the tile beyond and the edge. A 2×2 switch
+   * Where a switch's diverging lane leaves its block: the tile beyond and the edge. A plain switch
    * has one lane (route 1) in each form; a three-way switch (`kind` 'switch3') has route 1 to the
    * east side and route 2 to the west at rotation 0, and no other form.
    */
@@ -520,9 +553,63 @@ export class TrackGraph {
     return classesJoin(cls, portClass(q, opposite(e.out)));
   }
   /**
-   * Re-choose the form of every 2×2 switch whose block touches one of `near` (every switch when
-   * omitted): `parallel` when joinable track lies past the S exit and nothing meets the turn exit,
-   * otherwise `turn`. Rewrites the switches that change and returns their tiles.
+   * The switch whose lane runs into this one's in a `join` form, both of one line and on lines `d`
+   * apart: its anchor. Null where none faces it, or the ground keeps them apart.
+   */
+  private facing(ax: number, ay: number, rot: number, cls: TrackClass) {
+    const n = CLASS_N[cls];
+    for (const d of joinSpans(n)) {
+      const f = facingSwitch(n, rot, d),
+        x = ax + f.dx,
+        y = ay + f.dy,
+        q = this.get(x, y);
+      if (q?.kind !== 'switch' || q.cls !== cls || q.rot !== f.rot) continue;
+      if (q.unit?.ax !== x || q.unit.ay !== y) continue;
+      const form: SwitchForm = `join${d}`,
+        e = this.switchExit(ax, ay, rot, cls, form);
+      if (!this.mayJoin({ x: e.x - DIR_DX[e.out], y: e.y - DIR_DY[e.out] }, e)) return null;
+      return { x, y, rot: f.rot, form };
+    }
+    return null;
+  }
+  /**
+   * The form that track at one of its own exits asks of the switch anchored at (ax, ay), laid or
+   * not: the turn at its side exit, else `parallel` past its S exit. Null where neither is met. The
+   * lane of the switch at `but`, which faces it, does not count.
+   */
+  private metForm(
+    ax: number,
+    ay: number,
+    rot: number,
+    cls: TrackClass,
+    but: { x: number; y: number } | null,
+  ): SwitchForm | null {
+    for (const form of ['turn', 'parallel'] as const) {
+      const e = this.switchExit(ax, ay, rot, cls, form);
+      const q = this.get(e.x, e.y)?.unit;
+      if (but && q && q.ax === but.x && q.ay === but.y) continue;
+      if (this.meets(ax, ay, cls, e)) return form;
+    }
+    return null;
+  }
+  /**
+   * The switch whose lane runs into that of a plain switch anchored at (ax, ay), laid or only held
+   * there, and the form both take: each faces the other and has nothing at its own exits.
+   */
+  joinAt(ax: number, ay: number, rot: number, cls: TrackClass) {
+    const other = this.facing(ax, ay, rot, cls);
+    if (!other || this.metForm(ax, ay, rot, cls, other)) return null;
+    return this.metForm(other.x, other.y, other.rot, cls, { x: ax, y: ay }) ? null : other;
+  }
+  /** The form the track around it asks of the switch anchored at (ax, ay), laid or only held there. */
+  formFor(ax: number, ay: number, rot: number, cls: TrackClass): SwitchForm {
+    const met = this.metForm(ax, ay, rot, cls, this.facing(ax, ay, rot, cls));
+    return met ?? this.joinAt(ax, ay, rot, cls)?.form ?? 'turn';
+  }
+  /**
+   * Re-choose the form of every wide switch whose block touches one of `near` (every switch when
+   * omitted), and of the switch each faces (`formFor`). Rewrites the switches that change and
+   * returns their tiles.
    */
   refreshSwitchForms(near?: { x: number; y: number }[]): { x: number; y: number }[] {
     const found: { x: number; y: number; piece: TrackPiece }[] = [];
@@ -537,12 +624,16 @@ export class TrackGraph {
       }
       found.push(t);
     }
+    // two that face each other choose together: what is laid at one's side exit parts both
+    if (near)
+      for (const { x, y, piece } of [...found]) {
+        const other = this.facing(x, y, piece.rot, piece.cls);
+        if (other && !found.some((f) => f.x === other.x && f.y === other.y))
+          found.push({ x: other.x, y: other.y, piece: this.get(other.x, other.y)! });
+      }
     const changed: { x: number; y: number }[] = [];
     for (const { x, y, piece } of found) {
-      const s = this.switchExit(x, y, piece.rot, piece.cls, 'parallel');
-      const side = this.switchExit(x, y, piece.rot, piece.cls, 'turn');
-      const want: SwitchForm =
-        this.meets(x, y, piece.cls, s) && !this.meets(x, y, piece.cls, side) ? 'parallel' : 'turn';
+      const want = this.formFor(x, y, piece.rot, piece.cls);
       if ((piece.form ?? 'turn') === want) continue;
       // a bridge platform's capacity lives on each tile's piece: carry it over
       const caps = this.unitTiles(x, y).map((t) => ({
