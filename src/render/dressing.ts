@@ -25,8 +25,8 @@ const RAIL_REACH = 12;
 /** Seconds a piece that a new stage brings takes to come into sight. */
 const FADE = 2;
 /** A lamp's two lights at full night: the pool at its foot and the glow round its lantern. */
-const POOL = { tint: 0xffa347, alpha: 0.32, scale: 0.7 },
-  LANTERN = { tint: 0xffd27a, alpha: 0.75, scale: 0.24 };
+const POOL = { tint: 0xffa347, alpha: 0.46, scale: 0.95 },
+  LANTERN = { tint: 0xffd27a, alpha: 0.9, scale: 0.3 };
 
 /**
  * What a place's own shadow does to a standing piece that lies in it: the piece is drawn in the

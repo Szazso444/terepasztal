@@ -889,9 +889,12 @@ function plot(c: Ctx) {
     enclose(c, edgeOf(tb, c.front), 2, 'front');
     pillar(c, tb, b);
   }
+  // a town plot is cobbled behind the house as well
+  if (orchard) floor(c, 'yard_cobble', tk, 'backCobble', 4, 4, true);
+  if (cornerA) floor(c, 'yard_cobble', ca, 'sideCobble', 4, 4, true);
   if (orchard) put(c, c.pick(ORCHARD, 25), tk, 'tree', 2, { f: -0.05 });
   if (cornerA) {
-    if (c.r(26) < 0.5) put(c, alongAxis('yard_washing', across), ca, 'washing', 2);
+    if (c.r(26) < 0.22) put(c, alongAxis('yard_washing', across), ca, 'washing', 2);
     else {
       floor(c, c.pick(CROPS, 27), ca, 'bed', 2);
       put(c, 'yard_scarecrow', ca, 'scarecrow', 2);
