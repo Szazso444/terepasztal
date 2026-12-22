@@ -38,6 +38,7 @@ import {
   SEGMENT_PX,
   SHADOW_FRAME,
   SQUARE_PIECES,
+  STREET_PIECES,
   TOWN_PIECES,
   YARD_PIECES,
   dressingKey,
@@ -1126,7 +1127,7 @@ describe('squares and countryside', () => {
       const m = country(seed);
       for (const name of names(planCountry({ map: m, road: lanes }, farms(m), []))) seen.add(name);
     }
-    for (const name of [...SQUARE_PIECES, ...COUNTRY_PIECES, ...WORKS_PIECES])
+    for (const name of [...SQUARE_PIECES, ...COUNTRY_PIECES, ...WORKS_PIECES, ...STREET_PIECES])
       expect(seen, name).toContain(name);
   });
 

@@ -668,6 +668,114 @@
     "dressing/log_sledge_A": {
       "ax": 44,
       "ay": 48
+    },
+    "dressing/car_black_A": {
+      "ax": 50,
+      "ay": 65
+    },
+    "dressing/car_black_B": {
+      "ax": 50,
+      "ay": 65
+    },
+    "dressing/car_green_B": {
+      "ax": 54,
+      "ay": 52
+    },
+    "dressing/car_green_A": {
+      "ax": 54,
+      "ay": 52
+    },
+    "dressing/van_A": {
+      "ax": 53,
+      "ay": 62
+    },
+    "dressing/van_B": {
+      "ax": 53,
+      "ay": 62
+    },
+    "dressing/cab_B": {
+      "ax": 58,
+      "ay": 70
+    },
+    "dressing/cab_A": {
+      "ax": 58,
+      "ay": 70
+    },
+    "dressing/phone_box": {
+      "ax": 19,
+      "ay": 63
+    },
+    "dressing/letter_box": {
+      "ax": 13,
+      "ay": 55
+    },
+    "dressing/news_stand_B": {
+      "ax": 38,
+      "ay": 62
+    },
+    "dressing/news_stand_A": {
+      "ax": 38,
+      "ay": 62
+    },
+    "dressing/hydrant": {
+      "ax": 11,
+      "ay": 40
+    },
+    "dressing/tram_shelter_B": {
+      "ax": 44,
+      "ay": 75
+    },
+    "dressing/tram_shelter_A": {
+      "ax": 44,
+      "ay": 75
+    },
+    "dressing/lamp_double": {
+      "ax": 25,
+      "ay": 109
+    },
+    "dressing/flower_cart_B": {
+      "ax": 39,
+      "ay": 63
+    },
+    "dressing/flower_cart_A": {
+      "ax": 39,
+      "ay": 63
+    },
+    "dressing/organ_B": {
+      "ax": 34,
+      "ay": 59
+    },
+    "dressing/organ_A": {
+      "ax": 34,
+      "ay": 59
+    },
+    "dressing/horse_trough_B": {
+      "ax": 38,
+      "ay": 47
+    },
+    "dressing/horse_trough_A": {
+      "ax": 38,
+      "ay": 47
+    },
+    "dressing/railing_A": {
+      "ax": 56,
+      "ay": 57
+    },
+    "dressing/railing_B": {
+      "ax": 56,
+      "ay": 57
+    },
+    "dressing/rose_bed_B": {
+      "ax": 54,
+      "ay": 37
+    },
+    "dressing/rose_bed_A": {
+      "ax": 54,
+      "ay": 37
+    },
+    "dressing/drinking_fountain": {
+      "ax": 20,
+      "ay": 81
     }
   }
 }

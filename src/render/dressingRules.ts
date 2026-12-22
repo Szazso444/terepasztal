@@ -1026,7 +1026,7 @@ function forecourt(c: Ctx) {
   for (const [n, d] of flanks.entries()) {
     const strip = sideStrip(s, d);
     place(strip, 1, 'topiary', 2);
-    place(strip, strip.length - 2, n ? c.pick(STREET_TREES, 33) : 'lamp_post', 3);
+    place(strip, strip.length - 2, n ? c.pick(STREET_TREES, 33) : 'lamp_double', 3);
     place(strip, 2, alongAxis('planter', d === Dir.N || d === Dir.S ? 'x' : 'y'), 4);
   }
   if (s.kind === 'town') {
@@ -1057,19 +1057,39 @@ function forecourt(c: Ctx) {
     s.kind === 'town'
       ? [
           ['street_pump', 1],
-          ['flower_round', 2],
+          [c.r(39) < 0.5 ? 'flower_round' : alongAxis('rose_bed', way), 2],
           ['statue', 3],
           ['bandstand', 3],
-          [alongAxis('box_hedge', way), 4],
-          ['memorial', 4],
-          ['cafe_table', 4],
+          // no two squares alike
+          ...c.shuffle<readonly [string, YardStage]>(
+            [
+              [alongAxis('box_hedge', way), 4],
+              ['memorial', 4],
+              ['cafe_table', 4],
+              ['drinking_fountain', 3],
+              [alongAxis('organ', way), 3],
+              [alongAxis('flower_cart', way), 4],
+              ['phone_box', 4],
+            ],
+            38,
+          ),
         ]
       : [
           ['post_clock', 1],
-          [alongAxis('bike_rack', way), 2],
-          ['poster_column', 3],
-          ['kiosk', 3],
-          ['cafe_table', 4],
+          [alongAxis(c.r(39) < 0.5 ? 'bike_rack' : 'horse_trough', way), 2],
+          ...c.shuffle<readonly [string, YardStage]>(
+            [
+              ['poster_column', 3],
+              ['kiosk', 3],
+              ['cafe_table', 4],
+              ['letter_box', 2],
+              [alongAxis('news_stand', way), 3],
+              [alongAxis('tram_shelter', way), 3],
+              [alongAxis('cab', way), 3],
+              ['phone_box', 4],
+            ],
+            38,
+          ),
         ],
     'civic',
     true,
@@ -1677,7 +1697,9 @@ export function planVerges(
         const along = d === Dir.N || d === Dir.S ? 'x' : 'y',
           step = segmentStep('wall');
         // now and then an old stretch, fallen in the middle
-        if (r > 0.57)
+        if (r > 0.52 && r < 0.585 && lane.stage >= 4)
+          piece(alongAxis('railing', along), t.x - DIR_DX[d] * 0.4, t.y - DIR_DY[d] * 0.4, 0);
+        else if (r > 0.57)
           piece(alongAxis('wall_gap', along), t.x - DIR_DX[d] * 0.4, t.y - DIR_DY[d] * 0.4, 0);
         else
           for (const [n, at] of [-0.5, 0.5].entries())
@@ -1691,9 +1713,23 @@ export function planVerges(
         const which = Math.floor(hash2(wx, wy, env.map.seed + 913) * SHRUBS.length);
         piece(SHRUBS[which], t.x + DIR_DX[d] * 0.2, t.y + DIR_DY[d] * 0.2, 0);
       } else if (r < 0.8 && lane.stage >= 3) {
-        const street = ['poster_column', 'street_pump', alongAxis('bike_rack', d % 2 ? 'y' : 'x')],
+        const side = d % 2 ? 'y' : 'x',
+          street = ['poster_column', 'street_pump', 'letter_box', 'phone_box', 'hydrant'].concat(
+            alongAxis('bike_rack', side),
+            alongAxis('news_stand', side),
+          ),
           which = Math.floor(hash2(wx, wy, env.map.seed + 914) * street.length);
         piece(street[which], t.x + DIR_DX[d] * 0.12, t.y + DIR_DY[d] * 0.12, 0);
+      } else if (r < 0.88 && lane.stage >= 4) {
+        // parked beside the lane, along it
+        const parked = ['car_black', 'car_green', 'van', 'cab'],
+          which = Math.floor(hash2(wx, wy, env.map.seed + 915) * parked.length);
+        piece(
+          alongAxis(parked[which], d % 2 ? 'y' : 'x'),
+          t.x - DIR_DX[d] * 0.2,
+          t.y - DIR_DY[d] * 0.2,
+          0,
+        );
       }
     }
   return out;
