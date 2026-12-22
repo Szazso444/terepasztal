@@ -9,7 +9,8 @@ import type { WaterPart } from './parts';
  * bends it a little. depth.ts puts the water over it. It leaves `alpha` at 1 on water: near the
  * shore depth.ts lets the painted ground through instead.
  *
- * For depth.ts it also leaves `bottomRise`, how far what stands here reaches up toward the top.
+ * For depth.ts it also leaves `bottomRise`, how far what stands here reaches up toward the top, and
+ * `bottomBroad`, the clouds it laid the stones and the weed out by.
  */
 /** The depth from which nothing of the bottom shows. */
 export const BOTTOM_ENDS = 0.93;
@@ -23,6 +24,8 @@ const sheet = (made: { pixels: Uint8Array; w: number; h: number }) =>
     format: 'rgba8unorm',
     alphaMode: 'no-premultiply-alpha',
     scaleMode: 'linear',
+    // the zoom has a few fixed steps: no need to blend between two sizes
+    mipmapFilter: 'nearest',
     addressMode: 'repeat',
     autoGenerateMipmaps: true,
     autoGarbageCollect: false,
@@ -33,15 +36,21 @@ export const bottom: WaterPart = {
   textures: () => ({ uBottomStones: sheet(stonesPixels()), uBottomFloor: sheet(floorPixels()) }),
   glsl: `
 float bottomRise = 0.0;
+vec4 bottomBroad = vec4(0.5);
+// surface.ts: the waves over this point, which bend what is seen through them
+vec4 surfaceSwell, surfaceCrest;
+void surfaceLook(in Water w);
 void bottom(inout Water w) {
   w.alpha = w.wet;
   w.color = vec3(0.30, 0.40, 0.36);
+  surfaceLook(w);
+  if (w.wet <= 0.0 || w.depth > 0.998) return;
+  vec4 broad = bottomBroad = noiseAt(w.at, 16.0);
   // land has no bottom, a river has its painted one, and the open sea shows none
-  if (w.wet <= 0.0 || w.depth > ${f(BOTTOM_ENDS)} || w.river > 0.99) return;
-  vec4 broad = noiseAt(w.at, 16.0);
-  vec2 bend = noiseAt(w.at + uTime * vec2(0.055, 0.032), 3.0).rg - 0.5;
+  if (w.depth > ${f(BOTTOM_ENDS)} || w.river > 0.99) return;
+  vec2 bend = vec2(surfaceSwell.r + surfaceCrest.a - 1.0, surfaceSwell.r - 0.5);
   // on the sheets: right on the screen is +x, down it +y, in world pixels
-  vec2 q = vec2(w.at.x - w.at.y, 0.5 * (w.at.x + w.at.y)) * 32.0 + bend * vec2(9.0, 5.0) * near01(0.0, 0.5, w.depth);
+  vec2 q = vec2(w.at.x - w.at.y, 0.5 * (w.at.x + w.at.y)) * 32.0 + bend * vec2(6.0, 5.0) * near01(0.0, 0.5, w.depth);
   q /= vec2(${f(SHEET_W)}, ${f(SHEET_H)});
   float lod = -log2(uZoom);
   vec4 stone = textureLod(uBottomStones, q, max(0.0, lod + ${f(Math.log2(STONES_RES))}));

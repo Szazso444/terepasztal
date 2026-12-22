@@ -19,8 +19,7 @@ void depth(inout Water w) {
   float patchy = slow.r - 0.5;
   float d = w.depth;
   if (d < 0.998) {
-    vec4 fine = noiseAt(w.at, 32.0 / 3.0);
-    float ragged = 0.9 * (slow.g - 0.5) + 0.62 * (fine.g - 0.5) + 0.10 * (fine.a - 0.5);
+    float ragged = 0.9 * (slow.g - 0.5) + 0.62 * (0.5 - bottomBroad.r) + 0.10 * (bottomBroad.a - 0.5);
     d = clamp(d + ragged * 0.62 * near01(0.12, 0.62, d) * near01(1.0, 0.90, d), 0.0, 1.0);
   }
   // a river's water runs on out into the still water, over a channel of its own
@@ -35,11 +34,11 @@ void depth(inout Water w) {
     vec3 floor3 = w.color;
     float shallow = near01(0.58, 0.10, d) * near01(0.10, 0.6, w.shore) * (1.0 - uNight) * (1.0 - w.river) * uLife;
     if (shallow > 0.0) {
-      // light on the bottom: two webs that drift through each other
-      vec2 q = w.at + patchy * 2.0;
-      float web = noiseAt(q + uTime * vec2(0.035, 0.021), 7.0).b
-        * noiseAt(q * 1.13 - uTime * vec2(0.027, 0.039), 7.0).b;
-      floor3 += vec3(0.95, 1.0, 0.80) * near01(0.30, 0.80, web) * 0.20 * shallow * (1.0 - 0.7 * uRain);
+      // light on the bottom: a web that drifts one way while the waves over it bend it another
+      vec2 q = w.at + (bottomBroad.rg - 0.5) * 1.6 + uTime * vec2(0.030, 0.018)
+        + (vec2(surfaceSwell.r, surfaceCrest.a) - 0.5) * 0.55;
+      float web = noiseAt(q, 5.5).b;
+      floor3 += vec3(0.95, 1.0, 0.80) * near01(0.52, 0.98, web) * 0.17 * shallow * (1.0 - 0.7 * uRain);
     }
     // even at the edge there is a hand of water over the sand
     float over = (d + 0.20 * near01(-0.02, 0.10, w.shore)) * (1.0 - 0.68 * bottomRise);
@@ -53,6 +52,8 @@ void depth(inout Water w) {
   c = mix(c, vec3(0.33, 0.40, 0.32), rim * 0.60);
   c = mix(c, vec3(0.86, 0.95, 0.84), lens * 0.42 * (1.0 - 0.6 * uNight));
   clear = max(clear, max(rim * 0.62, lens * 0.60));
+  // past the map's outline there is no painted ground to show
+  clear = max(clear, near01(-0.35, -0.05, w.past));
   // at a mouth the painter leaves no bottom: there the drawing hides its water at once
   clear = mix(clear, 0.92 * near01(0.0, 0.10, w.shore), near01(0.0, 0.3, w.river));
   // a river keeps its painting under a tint, deeper down its middle

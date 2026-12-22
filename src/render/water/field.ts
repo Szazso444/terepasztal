@@ -72,9 +72,14 @@ function noise(x: number, y: number, seed: number) {
 
 /**
  * The painted water's side of every point of the grid, tiles: the still water's line, and a river's
- * channel where it is wider.
+ * channel where it is wider. `sea` tells of water the terrain does not have, the coast along the
+ * map's edge (edge.ts): how far out in it a point lies.
  */
-export function waterSide(map: LandscapeMap, shore: Shore = shoreOf(map)): Float32Array {
+export function waterSide(
+  map: LandscapeMap,
+  shore: Shore = shoreOf(map),
+  sea?: (x: number, y: number) => number,
+): Float32Array {
   const R = FIELD_RES,
     W = map.w * R,
     H = map.h * R,
@@ -94,6 +99,7 @@ export function waterSide(map: LandscapeMap, shore: Shore = shoreOf(map)): Float
             riverAt(channels, map, tile, x, y, river);
             s = Math.max(s, river.line!);
           }
+          if (sea) s = Math.max(s, sea(x, y));
           side[(ty * R + j) * W + tx * R + i] = s;
         }
     }
@@ -229,15 +235,19 @@ const OVER_PX = 8;
 /** Points a tile the camera's sight is worked out at, where something stands before it. */
 const SIGHT = 4;
 
-/** The field of `map`; null where it has no water at all. */
-export function buildField(map: LandscapeMap, host: FieldHost = BARE): WaterField | null {
+/** The field of `map`; null where it has no water at all. `sea`: see `waterSide`. */
+export function buildField(
+  map: LandscapeMap,
+  host: FieldHost = BARE,
+  sea?: (x: number, y: number) => number,
+): WaterField | null {
   if (!map.terrain.includes(Terrain.Water)) return null;
   const R = FIELD_RES,
     { w, h } = map,
     W = w * R,
     H = h * R,
     shore = shoreOf(map),
-    side = waterSide(map, shore),
+    side = waterSide(map, shore, sea),
     line = nearestShore(side, W, H, FAR * R),
     near = new Uint8Array(W * H * 4),
     lie = new Uint8Array(W * H * 4);
@@ -273,7 +283,7 @@ export function buildField(map: LandscapeMap, host: FieldHost = BARE): WaterFiel
           to = side[k] > 0 ? 1 : -1;
         slow[o + 3] = (dx / l) * to;
         slow[o + 4] = (dy / l) * to;
-      }
+      } else if (side[k] > 0) lake = shore.body[Math.round(y) * w + Math.round(x)] === 1 ? 1 : 0;
       const wx = x + map.originX,
         wy = y + map.originY;
       slow[o + 6] = side[k] > 0 ? Math.min(FAR, line.d[k] / R) : 0;

@@ -47,6 +47,8 @@ export const COAST_TILES = Math.ceil(COAST_WOBBLE + COAST_LAYERS[0][0]);
  * hairline on the sea side of the sand.
  */
 export const COAST_OVERLAP = 0.14;
+/** Tiles in from the outline that water stands on at the most where the shore lies on it. */
+export const COAST_SHALLOWS = 0.68;
 /** Tiles from a corner, past the rounding, over which the bays and inlets come in. */
 const CORNER_TAPER = 3;
 /**
@@ -106,7 +108,11 @@ export function seaCovers(x: number, y: number, w: number, h: number, margin = 0
     [y + 0.5, x + 0.5, h],
     [y + 0.5, w - 0.5 - x, h],
   ];
-  return edges.some(([t, depth, length], edge) => depth < coastShore(t, length, edge) + margin);
+  // the water comes in a little over the outline even where the shore does not (water/edge.ts)
+  const least = margin > 0 ? COAST_SHALLOWS : 0;
+  return edges.some(
+    ([t, depth, length], edge) => depth < Math.max(least, coastShore(t, length, edge) + margin),
+  );
 }
 
 /**

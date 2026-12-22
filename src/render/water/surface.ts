@@ -75,6 +75,7 @@ export const surface: WaterPart = {
         // the channels are numbers, not a colour with its alpha
         alphaMode: 'no-premultiply-alpha',
         scaleMode: 'linear',
+        mipmapFilter: 'nearest',
         addressMode: 'repeat',
         autoGenerateMipmaps: true,
         autoGarbageCollect: false,
@@ -114,14 +115,17 @@ export const surface: WaterPart = {
     share[3] = blown * (0.5 + 0.5 * s);
   },
   glsl: `
-vec4 surfaceWaves(vec2 to, float along, float size) {
-  return texture(uSurfaceWaves, vec2(to.y + uSurfaceAt.x, to.x + along) * (size / ${SPAN.toFixed(4)}));
+vec4 surfaceWaves(vec2 to, float along) {
+  return textureLod(uSurfaceWaves, vec2(to.y + uSurfaceAt.x, to.x + along) * ${(1 / SPAN).toFixed(6)}, max(0.0, 0.3 - log2(uZoom)));
+}
+void surfaceLook(in Water w) {
+  vec2 to = downwind(w.p - uSurfaceMid);
+  surfaceSwell = surfaceWaves(to, w.lag + uSurfaceAt.y);
+  surfaceCrest = surfaceWaves(to, uSurfaceAt.z);
 }
 void surface(inout Water w) {
-  vec2 to = downwind(w.p - uSurfaceMid);
-  vec4 swell = surfaceWaves(to, w.lag + uSurfaceAt.y, 1.0);
-  vec4 crest = surfaceWaves(to, uSurfaceAt.z, 1.0);
-  vec4 gust = surfaceWaves(to, uSurfaceAt.w, 1.0);
+  vec4 swell = surfaceSwell, crest = surfaceCrest;
+  vec4 gust = surfaceWaves(downwind(w.p - uSurfaceMid), uSurfaceAt.w);
   vec4 one = vec4(0.0), two = vec4(0.0);
   if (uSurfaceShare.x > 0.0) {
     vec2 rip = w.px / vec2(${RIPPLE[0]}.0, ${RIPPLE[1]}.0);

@@ -623,6 +623,7 @@ export class WorldRenderer {
         revealed: (x, y) => this.isBuilt(x, y),
         lag: (i) => (this.lags ??= lagsOf(map))(i),
         lost: () => {
+          this.coast.renderable = true;
           this.landscape.paintWater();
           this.waterMotion?.drawLayers();
         },
@@ -761,9 +762,12 @@ export class WorldRenderer {
       this.fog,
       this.fogHem,
       this.stripFront,
+      ...(this.water ? [this.water.front] : []),
       this.reefFront,
       this.overlay,
     );
+    // the water's own drawing has the coast in it
+    this.coast.renderable = !this.water?.drawn;
     // Pixi's culler measured every child of these layers each frame; they are culled by chunk
     // instead (chunkCull.ts), keeping their children, and so the depth order, as they are
     cullByChunk(this.root, [
@@ -3780,6 +3784,7 @@ export class WorldRenderer {
   }
   /** How much of the map's own rim shows, 0 to 1: the far view hides one that lies out in the dark. */
   showRim(alpha: number) {
+    if (this.water) this.water.rimShown = alpha;
     for (const layer of [
       this.border,
       this.coast,
