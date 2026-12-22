@@ -133,14 +133,14 @@ void shoreFoamMouth(inout Water w, vec4 m) {
 // the trees behind, broken by the ripples
 void shoreFoamMirror(inout Water w) {
   float quiet = 1.0 - 0.85 * w.sea;
-  float shake = sin(w.px.y * 1.15 + uTime * 1.3 + w.px.x * 0.05) * 0.030
-    + (noiseAt(w.at * vec2(1.0) + vec2(uTime * 0.03, 0.0), 2.4).r - 0.5) * 0.14;
+  vec4 n = noiseAt(w.at + vec2(uTime * 0.03, 0.0), 2.4);
+  float shake = sin(w.px.y * 1.15 + uTime * 1.3 + w.px.x * 0.05) * 0.030 + (n.r - 0.5) * 0.14;
   float dark = textureLod(uShoreFoamRocks, (w.p + vec2(shake, -shake) + 0.5) / uMap, 0.0).g;
   // the bank of the far shore itself, a short dark band under it
   float bank = near01(0.35, 1.1, -w.way.x - w.way.y) * near01(0.62, 0.02, w.shore + shake) * (w.green + 0.4 * w.rock);
-  dark = max(dark, bank * 0.75);
+  dark = max(dark, bank * (0.30 + 0.45 * n.g));
   if (dark <= 0.0) return;
-  float band = 0.72 + 0.28 * sin(w.px.y * 1.9 - uTime * 0.9);
+  float band = 0.80 + 0.20 * sin(w.px.y * 1.9 - uTime * 0.9 + n.r * 14.0);
   lay(w, vec3(0.075, 0.215, 0.155), dark * quiet * band * w.wet * 0.62 * (1.0 - 0.5 * uRain));
 }
 
