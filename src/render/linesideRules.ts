@@ -239,22 +239,32 @@ export function planLineside(
     for (const { r, i } of near)
       if (put(r, i, CRANE_OFF, alongAxis('water_crane', cross(r.axis)), 'crane')) break;
   }
-  // the poles, every fourth tile or the one beside it, and a wire from each to the next
+  // the poles, every fourth tile or the one beside it, and a wire from each to the next; one that
+  // no wire reaches is left out
   for (const r of runs) {
     if (r.n < POLE_RUN || !WIRED.has(r.cls)) continue;
-    let last: { p: Piece; i: number } | null = null;
+    let last: { p: Piece; i: number; hung: boolean } | null = null;
+    const drop = (end: typeof last) => {
+      if (!end || end.hung) return;
+      out.splice(out.indexOf(end.p), 1);
+      taken.delete(key(end.p.tiles[0]));
+    };
     for (let i = 0; i < r.n; i++) {
       if (mod(along(r, i), POLE_STEP) !== 0) continue;
       for (const k of [i, i + 1, i - 1]) {
         if (k < 0 || k >= r.n) continue;
         const p = put(r, k, POLE_OFF, alongAxis('telegraph_pole', r.axis), 'pole');
         if (!p) continue;
-        if (last && k - last.i <= WIRE_MAX && last.p.level === p.level)
+        const hung: boolean = !!last && k - last.i <= WIRE_MAX && last.p.level === p.level;
+        if (last && hung) {
           out.push(wire(map, r.axis, last.p, p, (t) => free(t, p.level)));
-        last = { p, i: k };
+          last.hung = true;
+        } else drop(last);
+        last = { p, i: k, hung };
         break;
       }
     }
+    drop(last);
   }
   for (const r of runs)
     for (let i = 0; i < r.n; i++) {

@@ -69,6 +69,16 @@ describe('what stands along a line', () => {
     }
   });
 
+  it('leaves out a pole that no wire reaches', () => {
+    // the ground beside the line is taken but for one tile where a pole would stand
+    const rails = line('x', 20, 20, 25),
+      more = rails.map((r) => `${r.x},19`).filter((k) => k !== '32,19');
+    expect(named(plan(rails, { more }), 'telegraph_pole')).toEqual([]);
+    const pieces = plan(line('x', 20, 20, 25), { more: ['28,19', '29,19', '27,19'] });
+    for (const p of named(pieces, 'telegraph_pole'))
+      expect(pieces.some((w) => w.wire && w.tiles.some((t) => t.x === p.tiles[0].x))).toBe(true);
+  });
+
   it('puts nothing tall in front of a line, nor over a wagon behind it in the order', () => {
     const rails = line('x', 20, 20, 40),
       pieces = plan(rails, { roads: ['30,19', '30,20', '30,21'], sites: [depot] });
