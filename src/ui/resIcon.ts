@@ -20,6 +20,7 @@ let bound: AtlasRegistry | null = null;
 export function bindResAtlas(atlas: AtlasRegistry) {
   bound = atlas;
 }
+export const boundAtlas = () => bound;
 
 /** What a resource is called on hover: funds and power too, a cargo by its own name. */
 export function resName(id: string): string {

@@ -62,10 +62,9 @@ import { RegionState, START_RING } from './world/regions';
 import { dressingSites } from './render/dressingSites';
 import { tileUnderSea } from './render/edgeCoast';
 import { WorldRenderer, type TexturedBridge } from './render/worldRenderer';
-import { wholePixel } from './render/pixelGrid';
 import {
   OverviewRenderer,
-  OV_UNIT,
+  ramp,
   overviewBalance,
   type OverviewSource,
   type OverviewTown,
@@ -76,7 +75,7 @@ import { Tooltip, type TipBuild } from './ui/tooltip';
 import { tipKey, type TipTarget } from './ui/tooltipStack';
 import { tipBuild } from './ui/tooltipRender';
 import { rateLabel, townBalance } from './ui/townRates';
-import { nextStopId } from './ui/trainView';
+import { nextStopId, trainChip } from './ui/trainView';
 import type { TipDoc } from './ui/tooltipDoc';
 import {
   chunkTip,
@@ -99,6 +98,7 @@ import { Builder } from './sim/build';
 import { stateOf, wearsAtAll } from './sim/wear';
 import { Economy } from './sim/economy';
 import { BuildController } from './ui/buildController';
+import { buildIconSvg } from './ui/buildIcons';
 import { Toasts } from './ui/toast';
 import { Inventory } from './gacha/inventory';
 import { Fleet } from './sim/fleet';
@@ -241,8 +241,8 @@ import { EventDesk, type DeskItem } from './engine/eventDesk';
 import { EventPopup } from './ui/eventPopup';
 import { choiceLabel, effectChips, eventTitle, situationTexts } from './ui/eventView';
 import { fullStoreTips, type Tip } from './ui/advisor';
-import { locoFrame, structureFrame } from './art/frames';
-import { DRAWN_FACINGS, UP_TILE_PX, mirrorFacing, vehicleSpec } from './sim/body';
+import { structureFrame } from './art/frames';
+import { UP_TILE_PX } from './sim/body';
 import { Catenary, type SupplyKind } from './sim/catenary';
 import { biomeDef, biomeAt } from './sim/biomes';
 import { decorDef as decorDefOf } from './sim/build';
@@ -283,7 +283,14 @@ const EDGE_MARGIN_HUD = 2;
 const PAN_SPEED = 900; // screen px / s at zoom 1
 /** a pan counts at most this much time per frame, so a stalled frame cannot throw the view */
 const MAX_PAN_DT = 0.05;
-const TRANSITION_MS = 300;
+const TRANSITION_MS = 220;
+/**
+ * From this far out (`Camera.farness`) the small motion on the ground is under a pixel: the trees
+ * stand still, and the trains, each under its counter, are placed every `trains` seconds.
+ */
+const FAR_CALM = { from: 0.55, trains: 0.25 };
+/** The build bar's glyph for a station the far view has no good to show for. */
+const MAP_SIGN = { depot: 'train', warehouse: 'cargo', station: 'station' } as const;
 /** How long a purchase that grows the world waits, input held, for its sound and floater to play. */
 const LAND_SURVEY_MS = 1400;
 /** The reveal of bought land: how far back from the chunk the camera opens (world px), and how long the glide onto it lasts. */
@@ -478,9 +485,15 @@ export class Game implements UiHost {
   private aspectTimer = 0;
   private bobTime = 0;
   private panelRefresh = 0;
-  /** the tile an alert panned the overview to; null while it shows the whole map */
-  private overviewFocus: { x: number; y: number } | null = null;
-  /** 0 = RTS view, 1 = overview. Animated. */
+  /** where the field was left for the far view, to come back to; null once the player went elsewhere */
+  private fieldCamera: { x: number; y: number; step: number } | null = null;
+  /**
+   * 0 = the field, 1 = the overview: the same camera zoomed out past the field (`Camera.farLevel`),
+   * where the map's signs answer the pointer. The blend is how settled the change is; what the eye
+   * sees fades by the zoom itself (`Camera.farness`).
+   */
+  /** seconds since the trains on the ground were last placed */
+  private trainWait = 0;
   viewBlend = 0;
   viewTarget: 0 | 1 = 0;
   private cursor!: Sprite;
@@ -509,6 +522,8 @@ export class Game implements UiHost {
           return d ? { x: i.x + (d.w - 1) / 2, y: i.y + (d.d - 1) / 2 } : { x: i.x, y: i.y };
         }),
     trackTiles: () => this.trackTilesForOverview(),
+    trackVersion: () => this.track.version,
+    money: () => this.economy.money,
     stations: () =>
       this.builder.stations.map((s) => ({
         id: s.id,
@@ -528,6 +543,7 @@ export class Game implements UiHost {
           s.def.id === 'town'
             ? TOWN_COLORS[(this.towns.byStation(s.id)?.color ?? 0) % TOWN_COLORS.length]
             : undefined,
+        gives: s.def.stockpile || s.def.depot ? undefined : s.def.produces[0]?.cargo,
       })),
     towns: () =>
       this.towns.towns
@@ -538,6 +554,7 @@ export class Game implements UiHost {
           const population = this.towns.population(t, m);
           return {
             id: t.id,
+            station: st.id,
             x: st.x,
             y: st.y,
             radius: TOWN_RADIUS,
@@ -552,22 +569,21 @@ export class Game implements UiHost {
     trains: () =>
       this.fleet.trains
         .filter((t) => t.poses.length)
-        .map((t) => ({
-          id: t.id,
-          x: t.poses[0].x,
-          y: t.poses[0].y,
-          name: t.name,
-          heading: t.poses[0].heading + (t.reversed ? Math.PI : 0),
-          frame: locoFrame(
-            this.atlas,
-            t.locoDef,
-            DRAWN_FACINGS.has(t.facingOf(0, t.poses[0]))
-              ? t.facingOf(0, t.poses[0])
-              : mirrorFacing(t.facingOf(0, t.poses[0])),
-            vehicleSpec(t.locoDef).segments[0].part,
-          ),
-          flip: !DRAWN_FACINGS.has(t.facingOf(0, t.poses[0])),
-        })),
+        .map((t) => {
+          const { x, y, heading } = t.poses[0];
+          const along = heading + (t.reversed ? Math.PI : 0);
+          const { sev } = trainChip(t, this.stuckFor(t.id));
+          return {
+            id: t.id,
+            x,
+            y,
+            name: t.name,
+            frame: `signs/${t.locoDef.gauge === 'maglev' ? 'maglev' : t.locoDef.type}`,
+            // painted running to the right, where tile x grows and y falls
+            flip: Math.cos(along) - Math.sin(along) < 0,
+            tone: sev === 'good' || sev === 'info' ? 'good' : sev === 'attention' ? 'wait' : 'bad',
+          };
+        }),
     markers: () =>
       this.pinnedNotices()
         .map((n) => {
@@ -576,18 +592,6 @@ export class Game implements UiHost {
         })
         .concat(this.contractMarkerPos())
         .filter((m): m is { x: number; y: number; kind: Notice['kind'] } => !!m),
-    contracts: () =>
-      this.contracts.active.map((c) => {
-        const a = this.builder.stationById(c.originId);
-        const b = this.builder.stationById(c.destId);
-        return {
-          id: c.id,
-          from: { x: a?.x ?? 0, y: a?.y ?? 0 },
-          to: { x: b?.x ?? 0, y: b?.y ?? 0 },
-          remaining: this.contracts.remaining(c, this.clock.time),
-          label: `${Math.round(c.amount)} ${cargoDef(c.cargo).name}`,
-        };
-      }),
   };
 
   readonly spec: WorldSpec;
@@ -1674,8 +1678,15 @@ export class Game implements UiHost {
     };
     this.builder.onGroundChanged = (changes) => this.onGroundChanged(changes);
     this.world.harvest.canStand = (x, y, id, rot) => this.builder.checkStation(x, y, id, rot).ok;
-    this.overview = new OverviewRenderer(this.map, this.regions, this.overviewSource);
+    this.overview = new OverviewRenderer(this.map, this.regions, this.overviewSource, {
+      ground: (x, y) => this.world.surfacePoint(x, y),
+      rail: (x, y) => {
+        const p = tileToWorld(x, y);
+        return { x: p.x, y: p.y + this.world.railAt(x, y).dz };
+      },
+    });
     this.overview.atlas = this.atlas;
+    this.overview.sign = (kind) => buildIconSvg(MAP_SIGN[kind], 24);
     this.overview.goodName = (id) => (rateLabel(id) ?? id).slice(0, 4);
     this.world.setLandmarks(this.landmarks.items);
     this.overview.root.visible = false;
@@ -1987,7 +1998,7 @@ export class Game implements UiHost {
         trade: this.trade.toJSON(),
         inventory: this.inventory.toJSON(),
         crafting: this.crafting.toJSON(),
-        camera: { x: this.camera.x, y: this.camera.y, zoomIndex: this.camera.zoomIndex },
+        camera: this.savedCamera(),
         lastDay: this.sim.lastDay,
         decor: [...this.builder.decor.values()].map((d) => [d.x, d.y, d.id, d.rot]),
         weather: this.weather.toJSON(),
@@ -3057,10 +3068,11 @@ export class Game implements UiHost {
   private lookAtTile(p: { x: number; y: number }) {
     this.follow.note('alert');
     if (this.viewTarget === 1) {
-      this.overviewFocus = p;
-      // leaving the overview lands on it too
       const w = tileToWorld(p.x, p.y);
-      this.centerCamera(w.x, w.y);
+      this.tooltip.stack.closeAll();
+      // the first far step still has room to look round in; leaving the overview lands there too
+      this.fieldCamera = null;
+      this.camera.flyTo(w.x, w.y, { far: 1 });
     } else this.returnToRts(p.x, p.y);
   }
   /** What the Map pin cells let through. */
@@ -3628,9 +3640,9 @@ export class Game implements UiHost {
     if (this.viewTarget === 1) this.focusTrain(t);
     this.selectFieldTrain(t);
   }
-  /** What the camera shows, in world pixels; null in the overview, which shows everything. */
+  /** What the camera shows, in world pixels. */
   viewRect() {
-    return this.viewTarget === 1 ? null : this.camera.viewRect();
+    return this.camera.viewRect();
   }
   /**
    * Where a tile point is drawn, its ground's height included, in world pixels; in a tunnel or a
@@ -3730,11 +3742,18 @@ export class Game implements UiHost {
   endDepotPeek() {
     this.world.removeStructure('spawn-preview');
   }
+  /** The camera as a save keeps it: the field's, also while the far view is up. */
+  private savedCamera() {
+    const { x, y, zoomIndex } = this.camera;
+    const f = this.fieldCamera;
+    return f && this.viewTarget === 1 ? { x: f.x, y: f.y, zoomIndex: f.step } : { x, y, zoomIndex };
+  }
   /** The camera over a world point (the minimap). */
   centerCamera(wx: number, wy: number) {
     // a pan from the minimap closes the tooltips as the field's own pans do
     this.tooltip.stack.closeAll();
     this.follow.note('pan');
+    this.fieldCamera = null;
     this.camera.centerOn(wx, wy);
   }
 
@@ -3782,7 +3801,10 @@ export class Game implements UiHost {
   private drawFrame(alpha: number, dt: number) {
     this.camera.viewW = this.app.screen.width;
     this.camera.viewH = this.app.screen.height;
+    this.camera.setLand(this.regions.revealedBounds());
     this.handleInput(dt);
+    // the zoom decides which view it is, whoever moved it
+    this.showView(this.camera.farLevel > 0 ? 1 : 0);
     this.closeTipsOnChange();
     this.followTrain(dt);
     this.stepLandPan(dt);
@@ -3796,6 +3818,7 @@ export class Game implements UiHost {
     }
     if (this.railsDirty) this.refreshRails();
     if (this.bridgesDirty) this.refreshBridges();
+    this.world.waterLife = 1 - ramp(this.camera.farness, 0, 0.4);
     this.world.animate(dt);
     this.world.applyCamera(this.camera);
     this.layoutViews();
@@ -3813,7 +3836,11 @@ export class Game implements UiHost {
       );
     }
     this.updateCursor();
-    this.trainRenderer.update(this.fleet.trains, this.clock.stepAlpha(alpha), dt);
+    this.trainWait += dt;
+    if (this.camera.farness < FAR_CALM.from || this.trainWait >= FAR_CALM.trains) {
+      this.trainRenderer.update(this.fleet.trains, this.clock.stepAlpha(alpha), this.trainWait);
+      this.trainWait = 0;
+    }
     this.world.treeSway.fadeAround(this.trainRenderer.positions(), dt);
     // the tube opens round the selected pod, so it is seen where it runs
     this.world.tubes.open(this.fieldSelected?.headPos ?? null);
@@ -3899,11 +3926,12 @@ export class Game implements UiHost {
       this.weather.wind,
       this.camera.viewRect(),
     );
-    this.world.treeSway.update(
-      this.clock.speed ? dt : 0,
-      this.weather.wind,
-      this.camera.viewRect(),
-    );
+    if (this.camera.farness < FAR_CALM.from)
+      this.world.treeSway.update(
+        this.clock.speed ? dt : 0,
+        this.weather.wind,
+        this.camera.viewRect(),
+      );
     this.world.wind = this.weather.wind;
     // paused, the weather does not tick, so a rain that began (or a setting turned on) meanwhile
     // would stay invisible: let what shows catch up with the weather in force in real time
@@ -4233,31 +4261,22 @@ export class Game implements UiHost {
     // Escape opened or closed something
     if (handlePlayKeys(inp, this.ui.keys)) return;
 
-    // wheel zoom (also crosses the RTS/overview threshold); PageUp and PageDown zoom about the
-    // middle of the view, for a player without a wheel
+    // wheel zoom, on out from the field into the overview and back; PageUp and PageDown zoom about
+    // the middle of the view, for a player without a wheel
     const keyZoom = (inp.wasPressed('PageUp') ? 1 : 0) - (inp.wasPressed('PageDown') ? 1 : 0);
     if (inp.wheelDelta !== 0 || keyZoom !== 0) {
       const dir = keyZoom !== 0 ? keyZoom : inp.wheelDelta > 0 ? -1 : 1; // wheel down = zoom out
-      if (this.viewTarget === 0) {
-        if (dir < 0 && this.camera.zoomIndex === 0) this.setView(1);
-        else {
-          // a zoom moves the map under the tooltips: they close
-          this.tooltip.stack.closeAll();
-          // a train followed stays in the middle: the zoom is about it, not about the pointer
-          if (this.follow.trainId !== null || keyZoom !== 0) this.camera.zoomBy(dir);
-          else this.camera.zoomBy(dir, inp.mouseX, inp.mouseY);
-          this.follow.note('zoom');
-        }
-      } else if (dir > 0) {
-        const t = this.overviewTileAt(
-          keyZoom !== 0 ? this.camera.viewW / 2 : inp.mouseX,
-          keyZoom !== 0 ? this.camera.viewH / 2 : inp.mouseY,
-        );
-        if (t) this.returnToRts(t.x, t.y);
-      }
+      // a zoom moves the map under the tooltips: they close
+      this.tooltip.stack.closeAll();
+      if (dir < 0 && this.camera.farLevel === 0)
+        this.fieldCamera = { x: this.camera.x, y: this.camera.y, step: 0 };
+      // a train followed stays in the middle: the zoom is about it, not about the pointer
+      if (this.follow.trainId !== null || keyZoom !== 0) this.camera.zoomBy(dir);
+      else this.camera.zoomBy(dir, inp.mouseX, inp.mouseY);
+      this.follow.note('zoom');
     }
 
-    if (this.viewTarget === 0) {
+    {
       // pan: keys
       let dx = 0;
       let dy = 0;
@@ -4292,6 +4311,7 @@ export class Game implements UiHost {
         const l = Math.max(1, Math.hypot(dx, dy));
         this.tooltip.stack.closeAll();
         this.follow.note('pan');
+        this.fieldCamera = null;
         const pdt = Math.min(dt, MAX_PAN_DT);
         this.camera.pan((dx / l) * PAN_SPEED * pdt, (dy / l) * PAN_SPEED * pdt);
       }
@@ -4299,22 +4319,23 @@ export class Game implements UiHost {
       if (inp.buttons.has(1) && (inp.dragDX || inp.dragDY)) {
         this.tooltip.stack.closeAll();
         this.follow.note('pan');
+        this.fieldCamera = null;
         this.camera.pan(-inp.dragDX, -inp.dragDY);
       }
-    } else if (this.viewBlend > 0.99) {
-      this.handleOverviewPointer();
     }
+    if (this.viewTarget === 1 && this.viewBlend > 0.99) this.handleOverviewPointer();
   }
 
   private handleOverviewPointer() {
     const inp = this.input;
-    const lp = this.overviewLocal(inp.mouseX, inp.mouseY);
-    const pick = this.overview.pick(lp.x, lp.y);
+    const lp = this.camera.screenToWorld(inp.mouseX, inp.mouseY);
+    const pick = inp.overUi ? null : this.overview.pick(lp.x, lp.y);
     this.overview.hover = pick;
     const hoverTile = this.overviewTileAt(inp.mouseX, inp.mouseY);
     const hoverChunk = hoverTile ? this.regions.regionIndex(hoverTile.x, hoverTile.y) : -1;
     const buyable =
       hoverChunk >= 0 && !this.regions.unlocked[hoverChunk] && this.regions.isRevealed(hoverChunk);
+    this.overview.hoverChunk = buyable && !pick && !inp.overUi ? hoverChunk : -1;
     this.hoverTip(
       pick
         ? { target: { kind: pick.kind, id: pick.id }, doc: () => pickTip(this.pickSnap(pick)) }
@@ -4327,11 +4348,12 @@ export class Game implements UiHost {
     );
     for (const c of inp.clicks) {
       if (c.button !== 0) continue;
-      if (this.overview.situationAt(...this.overviewLocalTuple(c.x, c.y)) !== null) {
+      const at = this.camera.screenToWorld(c.x, c.y);
+      if (this.overview.situationAt(at.x, at.y) !== null) {
         this.openSituations();
         continue;
       }
-      const p = this.overview.pick(...this.overviewLocalTuple(c.x, c.y));
+      const p = this.overview.pick(at.x, at.y);
       if (this.recording) {
         if (p?.kind === 'station') {
           this.recording.stops.push(p.id);
@@ -4425,11 +4447,23 @@ export class Game implements UiHost {
   toggleOverview() {
     this.setView(this.viewTarget === 0 ? 1 : 0);
   }
+  /** Glide out to the whole land, or back to where the field was left. */
   setView(v: 0 | 1) {
     if (this.viewTarget === v) return;
+    const { x, y, zoomIndex } = this.camera;
+    if (v === 1) {
+      this.fieldCamera = { x, y, step: zoomIndex };
+      this.camera.flyOut();
+    } else {
+      const back = this.fieldCamera ?? { x, y, step: 1 };
+      this.camera.flyTo(back.x, back.y, { step: back.step });
+    }
+    this.showView(v);
+  }
+  /** What the interface offers in each view; the camera is moved by whoever changes it. */
+  private showView(v: 0 | 1) {
+    if (this.viewTarget === v) return;
     this.viewTarget = v;
-    // kept on the way out, so the view blends from where the overview stood
-    if (v === 1) this.overviewFocus = null;
     // the map and the overview do not share their tooltips
     this.tooltip.stack.closeAll();
     this.overviewBanner.classList.toggle('show', v === 1);
@@ -4441,71 +4475,50 @@ export class Game implements UiHost {
       this.build.setTool({ kind: 'none' });
     }
     if (v === 0) {
+      this.fieldCamera = null;
       this.overview.hover = null;
+      this.overview.hoverChunk = -1;
       this.ovSelected = null;
       this.recording = null;
       this.setHoverTrain(null);
       this.updateOverviewBanner();
     }
   }
+  /** Down to a tile in the field: a glide from the overview, a cut within the field. */
   returnToRts(tx: number, ty: number) {
     this.follow.note('jump');
     const p = tileToWorld(tx, ty);
-    this.camera.zoomIndex = 1;
-    this.camera.zoom = ZOOM_STEPS[1];
-    this.camera.centerOn(p.x, p.y);
-    this.setView(0);
+    if (this.viewTarget === 1) this.camera.flyTo(p.x, p.y, { step: 1 });
+    else {
+      this.camera.zoomIndex = 1;
+      this.camera.zoom = ZOOM_STEPS[1];
+      this.camera.centerOn(p.x, p.y);
+    }
+    this.showView(0);
   }
   private updateViewBlend(dt: number) {
     const step = dt * (1000 / TRANSITION_MS);
     if (this.viewBlend < this.viewTarget) this.viewBlend = Math.min(1, this.viewBlend + step);
     else if (this.viewBlend > this.viewTarget) this.viewBlend = Math.max(0, this.viewBlend - step);
   }
+  /** The overview lies on the world: its signs come in, and the world's own quieten, by the zoom. */
   private layoutViews() {
-    const e = easeInOut(this.viewBlend);
-    // world: fade + shrink towards the camera centre
-    const w = this.world.root;
-    const shrink = 1 - 0.45 * e;
-    w.scale.set(this.camera.zoom * shrink);
-    w.position.set(
-      wholePixel(this.camera.viewW / 2 - this.camera.x * this.camera.zoom * shrink),
-      wholePixel(this.camera.viewH / 2 - this.camera.y * this.camera.zoom * shrink),
-    );
-    w.alpha = 1 - e;
-    w.visible = this.viewBlend < 1;
-    // overview: fit map, scale in from 1.6x centred on the camera tile
+    const { zoom, farness } = this.camera;
+    const { x, y } = this.world.root;
     const o = this.overview.root;
-    o.visible = this.viewBlend > 0;
-    o.alpha = e;
-    const vw = this.camera.viewW;
-    const vh = this.camera.viewH;
-    const ob = this.overview.bounds();
-    const fit = Math.min((vw - 300) / ob.w, (vh - 90) / ob.h);
-    const camTile = worldToTileInt(this.camera.x, this.camera.y);
-    const s = fit * (1.6 - 0.6 * e);
-    const focus = this.overviewFocus;
-    const endX = focus ? (focus.x + 0.5) * OV_UNIT : ob.x + ob.w / 2;
-    const endY = focus ? (focus.y + 0.5) * OV_UNIT : ob.y + ob.h / 2;
-    const centerX = lerp((camTile.x + 0.5) * OV_UNIT, endX, e);
-    const centerY = lerp((camTile.y + 0.5) * OV_UNIT, endY, e);
-    o.scale.set(s);
-    o.position.set(vw / 2 - centerX * s, vh / 2 + 18 - centerY * s);
-    if (o.visible) this.overview.refresh();
-  }
-  private overviewLocal(sx: number, sy: number) {
-    const o = this.overview.root;
-    return { x: (sx - o.x) / o.scale.x, y: (sy - o.y) / o.scale.y };
-  }
-  private overviewLocalTuple(sx: number, sy: number): [number, number] {
-    const p = this.overviewLocal(sx, sy);
-    return [p.x, p.y];
+    o.visible = farness > 0;
+    if (o.visible) {
+      this.overview.picked = this.ovSelected;
+      this.overview.refresh({ zoom, x, y, farness });
+    }
+    // the map wears its own marks for these, and a night as dark as the field's would hide the land
+    this.situationBadges.show(farness < 0.15);
+    this.dayNight.overlay.alpha = 1 - 0.55 * ramp(farness, 0, 1);
   }
   overviewTileAt(sx: number, sy: number) {
-    const p = this.overviewLocal(sx, sy);
-    const t = this.overview.localToTile(p.x, p.y);
-    const tx = Math.floor(t.x);
-    const ty = Math.floor(t.y);
-    return inBounds(this.map, tx, ty) ? { x: tx, y: ty } : null;
+    const w = this.camera.screenToWorld(sx, sy);
+    const t = worldToTileInt(w.x, w.y);
+    return inBounds(this.map, t.x, t.y) ? t : null;
   }
 
   // ---------------------------------------------------------------- cursor / debug
@@ -4587,12 +4600,6 @@ export class Game implements UiHost {
   }
 }
 
-function easeInOut(t: number) {
-  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-}
-function lerp(a: number, b: number, t: number) {
-  return a + (b - a) * t;
-}
 function hsl(h: number, s: number, l: number): number {
   const c = (1 - Math.abs(2 * l - 1)) * s;
   const x = c * (1 - Math.abs(((h / 60) % 2) - 1));

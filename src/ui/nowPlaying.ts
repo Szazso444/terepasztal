@@ -3,6 +3,7 @@ import { lineIcon, type IconName } from './kit';
 import { ttTerm, type TipBuild } from './tooltip';
 import { STR } from '../strings';
 import type { MusicView } from '../engine/audio';
+import { paintedIcon, type PaintedIcon } from './paintedIcon';
 
 /** What the widget reads and works: the audio bus. */
 export interface MusicDeck {
@@ -10,6 +11,18 @@ export interface MusicDeck {
   togglePause(): void;
   back(): void;
   forward(): void;
+}
+
+/** The painted icon of each button; silence keeps its line icon. */
+const PAINTED: Partial<Record<IconName, PaintedIcon>> = {
+  play: 'play',
+  pause: 'pause',
+  trackback: 'previous',
+  trackforward: 'next',
+};
+function deckIcon(icon: IconName): Node {
+  const painted = PAINTED[icon];
+  return painted ? paintedIcon(painted, 14, () => lineIcon(icon)) : lineIcon(icon);
 }
 
 /**
@@ -70,7 +83,7 @@ export class NowPlaying {
       },
       'small',
     );
-    b.append(lineIcon(icon));
+    b.append(deckIcon(icon));
     return b;
   }
 
@@ -104,7 +117,7 @@ export class NowPlaying {
     const icon = now.silent ? 'speakeroff' : now.paused ? 'play' : 'pause';
     if (icon !== this.toggleIcon) {
       this.toggleIcon = icon;
-      this.toggleBtn.replaceChildren(lineIcon(icon));
+      this.toggleBtn.replaceChildren(deckIcon(icon));
     }
     const still = now.paused || now.silent;
     if (still !== (was?.paused || was?.silent)) this.box.classList.toggle('paused', still);

@@ -1,5 +1,5 @@
 import { btn, el } from './dom';
-import { lineIcon } from './kit';
+import { lineIcon, type IconName } from './kit';
 import {
   MENU_BAR,
   MenuBarState,
@@ -16,6 +16,25 @@ import {
 import { STR } from '../strings';
 import { ttTerm, type TipBuild } from './tooltip';
 import type { TipDoc } from './tooltipDoc';
+import { paintedIcon, type PaintedIcon } from './paintedIcon';
+
+/** The painted icon of each of the bar's own entries; the rows of its menus keep their line icons. */
+const PAINTED: Partial<Record<IconName, PaintedIcon>> = {
+  menu: 'menu',
+  save: 'save',
+  saves: 'saves',
+  gear: 'gear',
+  speaker: 'speaker',
+  train: 'train',
+  coin: 'coins',
+  eye: 'view',
+  bell: 'bell',
+  book: 'book',
+};
+function entryIcon(icon: IconName): Node {
+  const painted = PAINTED[icon];
+  return painted ? paintedIcon(painted, 18, () => lineIcon(icon)) : lineIcon(icon);
+}
 
 /** Is this event on the map: anything not under `#ui-root`, as the input sees it. */
 const onMap = (e: Event) => !(e.target as Element | null)?.closest?.('#ui-root');
@@ -84,7 +103,7 @@ export class MenuBar {
     const cls = entry.run ? 'small mb-entry' : 'small mb-entry mb-menu';
     const b = btn('', () => this.clicked(entry.id), cls);
     b.setAttribute('aria-label', entry.label);
-    b.append(lineIcon(entry.icon), el('span', { class: 'mb-label', text: entry.label }));
+    b.append(entryIcon(entry.icon), el('span', { class: 'mb-label', text: entry.label }));
     if (!entry.run) {
       b.setAttribute('aria-haspopup', 'menu');
       b.setAttribute('aria-expanded', 'false');

@@ -50,6 +50,9 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   // Terrain dressing (src/render/dressing.ts): painted fences, hedges, walls, paths, crops, hay and
   // goods; without the file nothing is drawn.
   { name: 'dressing', generate: emptyAtlas },
+  // The painted signs of the far map and of the menu and build bars (tools/interface-icons.mjs);
+  // without the file the line icons of src/ui stand in.
+  { name: 'signs', generate: emptyAtlas },
 ];
 
 /** The paint of a worn state each line it draws must have. */

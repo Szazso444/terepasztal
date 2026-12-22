@@ -1,29 +1,35 @@
-import { Container, Graphics, Sprite, Text, Texture, ImageSource } from 'pixi.js';
-import { Terrain, type GameMap } from '../world/tiles';
+import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { HALF_H, HALF_W, tileToWorld } from '../engine/iso';
+import type { GameMap } from '../world/tiles';
 import type { RegionState } from '../world/regions';
-import { PAL, css, hex } from '../art/palette';
+import { PAL, hex } from '../art/palette';
 import { STR } from '../strings';
-import { biomeShade } from './biomeShade';
+import {
+  BODY_FONT,
+  COUNTER,
+  SEAL,
+  SKIN,
+  TITLE_FONT,
+  TRAIN_TONE,
+  drawPin,
+  PIN,
+  raiseOver,
+  type LabelBox,
+  drawPlate,
+  drawSeal,
+  fitSprite,
+  halo,
+  picture,
+  priceTag,
+  stackCounters,
+  type Stack,
+  type TrainTone,
+} from './mapMarkers';
 import type { BadgeAt } from './situationBadges';
 import { SituationMarkers } from './situationMarkers';
 
-/** Same families as the CSS variables, so the overview reads like the rest of the UI. */
-const TITLE_FONT =
-  "'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, 'Times New Roman', serif";
-const BODY_FONT = "Verdana, Tahoma, 'DejaVu Sans', sans-serif";
-
-/** The UI skin (style.css) as the overview's chips wear it: panel, bevel edge, good, bad, dim. */
-const PANEL_FILL = 0x1a251d;
-const PANEL_EDGE = 0x6c7f60;
-const TONE = { bad: 0xe0675b, good: 0x9cc06a, dim: 0xa49b80 };
-
-/** A label's box on the overview: its centre x, its top y and its size. */
-export interface LabelBox {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+/** A chip's colours, as the UI's. */
+const TONE = { bad: SKIN.bad, good: SKIN.good, dim: SKIN.dim };
 
 /**
  * Where labels settle so none lies on another or on a `fixed` box: each box, top to bottom then
@@ -52,12 +58,6 @@ export function settleLabels(fixed: LabelBox[], boxes: LabelBox[], gap = 0): num
   return out;
 }
 
-/** The space left between labels pushed apart, in the layer's local pixels. */
-const LABEL_GAP = 6;
-
-/** Overview unit: pixels per tile in the layer's local space. */
-export const OV_UNIT = 8;
-
 export interface OverviewStation {
   id: number;
   x: number;
@@ -70,9 +70,13 @@ export interface OverviewStation {
   fill?: number;
   /** town colour for a town station */
   color?: number;
+  /** the good it gives first, whose icon it wears */
+  gives?: string;
 }
 export interface OverviewTown {
   id: number;
+  /** the town's own station, which its banner stands for */
+  station: number;
   x: number;
   y: number;
   radius: number;
@@ -117,11 +121,11 @@ export interface OverviewTrain {
   x: number;
   y: number;
   name: string;
-  heading: number;
-  /** atlas frame of the leading locomotive facing its direction of travel */
+  /** atlas frame of the leading locomotive, side on */
   frame?: string;
-  /** the frame shows the mirrored heading: draw it flipped */
+  /** it runs to the left: draw the frame flipped */
   flip?: boolean;
+  tone: TrainTone;
 }
 export interface OverviewMarker {
   x: number;
@@ -133,504 +137,481 @@ export interface OverviewLandmark {
   x: number;
   y: number;
 }
-export interface OverviewContract {
-  id: number;
-  from: { x: number; y: number };
-  to: { x: number; y: number };
-  /** 0..1 fraction of deadline remaining */
-  remaining: number;
-  label: string;
-}
 export interface OverviewSource {
   trackTiles(): Iterable<{ x: number; y: number; links: [number, number][] }>;
+  /** a number that moves when the track does, so the lines are drawn again only then */
+  trackVersion(): number;
   stations(): OverviewStation[];
   trains(): OverviewTrain[];
-  contracts(): OverviewContract[];
   markers(): OverviewMarker[];
   towns(): OverviewTown[];
   /** the spotted landmarks; a source without landmarks leaves it out */
   landmarks?(): OverviewLandmark[];
+  /** the money in hand, which a chunk's price is held against */
+  money(): number;
 }
 
-const FLAT_COLORS: Record<number, string> = {
-  [Terrain.Grass]: '#4e6339',
-  [Terrain.Forest]: '#38492b',
-  [Terrain.Hill]: css([132, 116, 80]),
-  [Terrain.Water]: css([62, 110, 120]),
-  [Terrain.Rock]: css([120, 116, 106]),
-  [Terrain.Sand]: css([198, 180, 136]),
-  [Terrain.Mountain]: css([134, 130, 122]),
-  [Terrain.Ice]: css([188, 203, 208]),
-};
+/** What the glyph of a station without a good of its own shows. */
+export type SignKind = 'depot' | 'warehouse' | 'station';
+/** The painted pictures of the signs (tools/interface-icons.mjs), shown larger than a good's icon. */
+const PICTURE = { good: 18, building: 25, town: 27 };
 
-/** Flat top-down schematic of the whole map (the "strategic" layer). */
+/** What the far view needs of the game's drawing. */
+export interface OverviewPlaces {
+  /** the ground under a tile point, in world pixels */
+  ground(x: number, y: number): { x: number; y: number };
+  /** the rail over a tile point, in world pixels */
+  rail(x: number, y: number): { x: number; y: number };
+}
+
+/** The view the markers are laid out for: the world's own transform on screen. */
+export interface OverviewView {
+  zoom: number;
+  /** where world (0, 0) is on screen */
+  x: number;
+  y: number;
+  /** 0 in the field, 1 where the whole land shows (`Camera.farness`) */
+  farness: number;
+}
+
+/** From `from` to `to` of `v`, 0 to 1, easing in and out. */
+export function ramp(v: number, from: number, to: number) {
+  const t = Math.max(0, Math.min(1, (v - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Line widths on the ground, in world pixels, and the least each keeps on screen from far out. */
+const RAIL_LINE = { casing: [15, 4.6], core: [7, 2.2] } as const;
+const BORDER = { glow: [54, 14], casing: [16, 5], line: [7, 2.4] } as const;
+/** The lines are drawn again whenever the zoom has moved by this ratio. */
+const LINE_STEP = 1.15;
+/** The side of a chunk a neighbour lies past: dx, dy, and the edge's two corners in chunk units. */
+const SIDES = [
+  [0, -1, 0, 0, 1, 0],
+  [1, 0, 1, 0, 1, 1],
+  [0, 1, 1, 1, 0, 1],
+  [-1, 0, 0, 1, 0, 0],
+] as const;
+/** Half a step along each of the four links of a track piece. */
+const EDGE = [
+  [0, -0.5],
+  [0.5, 0],
+  [0, 0.5],
+  [-0.5, 0],
+] as const;
+
+interface TrainNode {
+  box: Container;
+  /** the counter itself, `raised` over what stands under it, and the stem down to the train */
+  body: Container;
+  stem: Graphics;
+  raised: number;
+  plate: Graphics;
+  icon: Sprite;
+  count: Text;
+  sig: string;
+}
+interface StationNode {
+  box: Container;
+  seal: Graphics;
+  label: Text;
+  sig: string;
+}
+
+/**
+ * The far view: what comes over the world as the camera zooms out past the field, at the world's
+ * own angle and place. The land's borders, the rails and the towns' reach lie on the ground and
+ * shrink with it; the counters, seals and names stand over it at one size on screen. `root` takes
+ * the world's transform, so its local pixels are world pixels.
+ */
 export class OverviewRenderer {
   readonly root = new Container();
-  private terrain: Sprite;
-  private regionLayer = new Graphics();
-  private regionLabels = new Container();
-  /** the price tags among the labels: the town names stand there too and outlive a rebuild */
-  private priceTags: Text[] = [];
-  private trackG = new Graphics();
-  private contractG = new Graphics();
-  private stationLayer = new Container();
-  private trainLayer = new Container();
-  private stationNodes = new Map<number, Container>();
-  private trainNodes = new Map<number, Container>();
-  private contractLabels = new Map<number, Text>();
-  private powerG = new Graphics();
-  private pathG = new Graphics();
-  private markerG = new Graphics();
-  /** The `?` glyphs over spotted landmarks, one text kept per mark and shown or hidden. */
-  private landmarkMarks = new Container();
+  /** lies on the ground */
+  private readonly flat = new Container();
+  /** stands over it */
+  private readonly signs = new Container();
+  private regionG = new Graphics();
+  private hoverG = new Graphics();
   private townG = new Graphics();
-  private townLabels = new Map<number, Text>();
-  /** the balance under each town's name, rebuilt only when what it shows changes */
-  private townBadges = new Container();
-  private badgeNodes = new Map<number, { node: Container; sig: string; w: number; h: number }>();
+  private powerG = new Graphics();
+  private trackCasing = new Graphics();
+  private trackCore = new Graphics();
+  private pathG = new Graphics();
+  private priceLayer = new Container();
+  private prices = new Map<number, { tag: Container; sig: string }>();
+  private stationLayer = new Container();
+  private townLayer = new Container();
+  private trainLayer = new Container();
+  private noticeLayer = new Container();
+  private landmarkMarks = new Container();
+  private stationNodes = new Map<number, StationNode>();
+  private trainNodes = new Map<number, TrainNode>();
+  private stacks: Stack<OverviewTrain>[] = [];
+  /** the signs of this frame a later one stands clear of, in screen pixels from the world's origin */
+  private taken: LabelBox[] = [];
+  /** the banners, by the town's own station */
+  private townNodes = new Map<number, { box: Container; sig: string; w: number; h: number }>();
   /** Running situations with a place; the game sets it, `refresh` shows a marker for each. */
   situations: readonly BadgeAt[] = [];
-  private situationMarkers = new SituationMarkers((x, y) => ({
-    x: (x + 0.5) * OV_UNIT,
-    y: (y + 0.5) * OV_UNIT,
-  }));
-  /** atlas for locomotive icons (optional; arrows without it) */
+  private situationMarkers = new SituationMarkers((x, y) => this.places.ground(x, y));
+  /** atlas for the icons on the signs (optional; glyphs without it) */
   atlas: { has(k: string): boolean; get(k: string): { texture: Texture } } | null = null;
   /** a good's short name, shown in place of an icon the atlas lacks; set by the game */
   goodName: (id: string) => string = (id) => id;
+  /** the drawn glyph of a station's seal, as SVG; set by the game */
+  sign: (kind: SignKind) => string = () => '';
   /** tiles to highlight (a hovered train's predicted path), outermost leg first */
   highlight: { x: number; y: number }[][] = [];
-  /** Set by the game: the tile currently hovered in overview space. */
+  /** Set by the game: what the pointer is on. */
   hover: { kind: 'station' | 'train'; id: number } | null = null;
+  /** Set by the game: the chunk for sale under the pointer, -1 for none. */
+  hoverChunk = -1;
+  /** Set by the game: the train picked, which leads its stack and wears a bright rim. */
+  picked: number | null = null;
+  private view: OverviewView = { zoom: 1, x: 0, y: 0, farness: 0 };
+  private drawnTrack = -1;
+  /** the zoom the ground's lines were drawn for, in `LINE_STEP`s */
+  private lineStep = NaN;
+  private drawnPath: unknown = null;
+  private drawnHover = -1;
+  private drawnTowns = '';
 
   constructor(
     readonly map: GameMap,
     readonly regions: RegionState,
     private readonly source: OverviewSource,
+    private readonly places: OverviewPlaces,
   ) {
-    this.terrain = new Sprite(this.buildTerrainTexture());
-    this.terrain.scale.set(OV_UNIT);
-    this.root.addChild(
-      this.terrain,
-      this.regionLayer,
+    this.flat.addChild(
+      this.regionG,
+      this.hoverG,
       this.townG,
       this.powerG,
-      this.trackG,
+      this.trackCasing,
+      this.trackCore,
       this.pathG,
-      this.contractG,
-      this.stationLayer,
-      this.trainLayer,
-      this.markerG,
-      this.townBadges,
-      this.landmarkMarks,
-      this.situationMarkers.layer,
-      this.regionLabels,
     );
+    this.signs.addChild(
+      this.priceLayer,
+      this.landmarkMarks,
+      this.stationLayer,
+      this.townLayer,
+      this.trainLayer,
+      this.noticeLayer,
+      this.situationMarkers.layer,
+    );
+    this.root.addChild(this.flat, this.signs);
     this.rebuildRegions();
   }
 
-  private buildTerrainTexture(): Texture {
-    const c = document.createElement('canvas');
-    c.width = this.map.w;
-    c.height = this.map.h;
-    const ctx = c.getContext('2d')!;
-    for (let y = 0; y < this.map.h; y++)
-      for (let x = 0; x < this.map.w; x++) {
-        ctx.fillStyle = biomeShade(
-          FLAT_COLORS[this.map.terrain[y * this.map.w + x]],
-          this.map.biome[y * this.map.w + x],
-          this.map.terrain[y * this.map.w + x],
-        );
-        ctx.fillRect(x, y, 1, 1);
-      }
-    return new Texture({ source: new ImageSource({ resource: c, scaleMode: 'linear' }) });
-  }
-
-  /** Re-render the flat terrain texture after the map changed under us. */
-  rebuildTerrain() {
-    this.terrain.texture = this.buildTerrainTexture();
-  }
-  /** Local-space rectangle of every revealed chunk (what the view should fit). */
-  bounds() {
-    const b = this.regions.revealedBounds();
-    return { x: b.x * OV_UNIT, y: b.y * OV_UNIT, w: b.w * OV_UNIT, h: b.h * OV_UNIT };
-  }
-
+  /** The land's borders: a bright line round what is owned, a faint one between chunks. */
   rebuildRegions() {
-    this.regionLayer.clear();
-    for (const t of this.priceTags) t.destroy();
-    this.priceTags = [];
-    const rs = this.map.regionSize * OV_UNIT;
-    for (let i = 0; i < this.regions.unlocked.length; i++) {
-      const r = this.regions.regionRect(i);
-      const x = r.x * OV_UNIT;
-      const y = r.y * OV_UNIT;
-      if (!this.regions.isRevealed(i)) {
-        this.regionLayer.rect(x, y, rs, rs).fill({ color: 0x0a0a0c });
-        continue;
+    const g = this.regionG.clear();
+    const { regionsX, regionSize: n } = this.map;
+    const { unlocked } = this.regions;
+    const regionsY = Math.ceil(unlocked.length / regionsX);
+    const corner = (x: number, y: number) => tileToWorld(x - 0.5, y - 0.5);
+    const outer: [number, number, number, number][] = [];
+    for (let i = 0; i < unlocked.length; i++) {
+      if (!this.regions.isRevealed(i)) continue;
+      const rx = i % regionsX;
+      const ry = Math.floor(i / regionsX);
+      for (const [dx, dy, ax, ay, bx, by] of SIDES) {
+        const inside = rx + dx >= 0 && ry + dy >= 0 && rx + dx < regionsX && ry + dy < regionsY;
+        const next = inside && unlocked[(ry + dy) * regionsX + rx + dx];
+        const a = corner((rx + ax) * n, (ry + ay) * n);
+        const b = corner((rx + bx) * n, (ry + by) * n);
+        if (unlocked[i] && !next) outer.push([a.x, a.y, b.x, b.y]);
+        // a line shared by two chunks is drawn once, from the one before it
+        else if (dx + dy > 0 || !inside) g.moveTo(a.x, a.y).lineTo(b.x, b.y);
       }
-      if (!this.regions.unlocked[i]) {
-        this.regionLayer.rect(x, y, rs, rs).fill({ color: 0x06060a, alpha: 0.72 });
-        const t = new Text({
-          // one small price tag a chunk; the haloed text stays legible over the map's pixels
-          text: STR.overview.price(this.regions.price(i)),
-          style: {
-            fontFamily: BODY_FONT,
-            fontSize: 14,
-            fontWeight: 'bold',
-            fill: 0xd9d2bd,
-            align: 'center',
-            stroke: { color: 0x0a0e12, width: 4, join: 'round' },
-          },
-        });
-        t.anchor.set(0.5);
-        t.position.set(x + rs / 2, y + rs / 2);
-        this.regionLabels.addChild(t);
-        this.priceTags.push(t);
-      }
-      this.regionLayer.rect(x, y, rs, rs).stroke({ color: 0x2a2a2e, width: 2, alpha: 0.8 });
     }
+    g.stroke({ color: SKIN.ink, width: this.wide([4, 1.2]), alpha: 0.28 });
+    for (const [width, color, alpha] of [
+      [this.wide(BORDER.glow), SKIN.gold, 0.1],
+      [this.wide(BORDER.glow) / 2, SKIN.gold, 0.12],
+      [this.wide(BORDER.casing), SKIN.dark, 0.75],
+      [this.wide(BORDER.line), SKIN.gold, 1],
+    ] as const) {
+      for (const [ax, ay, bx, by] of outer) g.moveTo(ax, ay).lineTo(bx, by);
+      g.stroke({ color, width, alpha, cap: 'round' });
+    }
+    this.drawnHover = -1;
+    this.drawnTrack = -1;
+  }
+
+  /** The ground moved: the rails drawn over it are laid again. */
+  rebuildTerrain() {
+    this.drawnTrack = -1;
+    this.drawnPath = null;
   }
 
   /** Tint every electrified tile; called when poles or plants change. */
   rebuildPower(grid: { poweredTiles(): Iterable<{ x: number; y: number }> }) {
     this.powerG.clear();
-    for (const t of grid.poweredTiles())
-      this.powerG
-        .rect(t.x * OV_UNIT, t.y * OV_UNIT, OV_UNIT, OV_UNIT)
-        .fill({ color: 0x5ad0ff, alpha: 0.22 });
+    for (const t of grid.poweredTiles()) this.diamond(this.powerG, t.x, t.y, 1);
+    this.powerG.fill({ color: 0x5ad0ff, alpha: 0.2 });
+  }
+  /** The outline of `n` x `n` tiles from (x, y), as the ground shows it. */
+  private diamond(g: Graphics, x: number, y: number, n: number) {
+    const p = tileToWorld(x, y);
+    g.poly([
+      p.x,
+      p.y - HALF_H,
+      p.x + n * HALF_W,
+      p.y + (n - 1) * HALF_H,
+      p.x,
+      p.y + (2 * n - 1) * HALF_H,
+      p.x - n * HALF_W,
+      p.y + (n - 1) * HALF_H,
+    ]);
   }
 
-  /** Redraw dynamic content. Cheap enough to run each frame while the overview is visible. */
-  refresh() {
-    const U = OV_UNIT;
-    this.situationMarkers.sync(this.situations, this.root.scale.x || 1);
-    // highlighted path of the hovered train
-    this.pathG.clear();
-    this.highlight.forEach((leg, li) => {
-      const col = li === 0 ? hex(PAL.cyan) : li === 1 ? hex(PAL.amber) : hex(PAL.white);
-      for (const t of leg)
-        this.pathG.rect(t.x * U + 1, t.y * U + 1, U - 2, U - 2).fill({ color: col, alpha: 0.55 });
-    });
-    // track
-    this.trackG.clear();
-    for (const t of this.source.trackTiles()) {
-      const cx = (t.x + 0.5) * U;
-      const cy = (t.y + 0.5) * U;
-      for (const [a, b] of t.links) {
-        const pa = edgePoint(a, U);
-        const pb = edgePoint(b, U);
-        this.trackG
-          .moveTo(cx + pa.x, cy + pa.y)
-          .lineTo(cx, cy)
-          .lineTo(cx + pb.x, cy + pb.y);
-      }
+  /** Follow the world: run each frame while any of the far view shows. */
+  refresh(view: OverviewView) {
+    this.view = view;
+    this.root.scale.set(view.zoom);
+    this.root.position.set(view.x, view.y);
+    // the lines on the ground come first, then the signs grow out of it
+    this.flat.alpha = ramp(view.farness, 0, 0.6);
+    this.signs.alpha = ramp(view.farness, 0.08, 0.45);
+    const step = Math.round(Math.log(view.zoom) / Math.log(LINE_STEP));
+    if (step !== this.lineStep) {
+      this.lineStep = step;
+      this.drawnTrack = -1;
+      this.drawnPath = null;
+      this.drawnTowns = '';
+      this.rebuildRegions();
     }
-    this.trackG.stroke({ color: hex(PAL.railLight), width: 2, alpha: 0.9 });
-    // stations
-    const stations = this.source.stations();
-    const seenS = new Set<number>();
-    for (const s of stations) {
-      seenS.add(s.id);
-      let node = this.stationNodes.get(s.id);
-      if (!node) {
-        node = new Container();
-        const g = new Graphics();
-        g.label = 'g';
-        const label = new Text({
-          text: s.name,
-          style: {
-            fontFamily: BODY_FONT,
-            fontSize: 11,
-            fill: hex(PAL.white),
-            stroke: { color: 0x0a0e12, width: 4, join: 'round' },
-          },
-        });
-        label.label = 'label';
-        label.anchor.set(0.5, 0);
-        label.position.set(0, 8);
-        node.addChild(g, label);
-        node.eventMode = 'static';
-        this.stationLayer.addChild(node);
-        this.stationNodes.set(s.id, node);
-      }
-      node.position.set((s.x + 0.5) * U, (s.y + 0.5) * U);
-      const g = node.getChildByLabel('g') as Graphics;
-      const hovered = this.hover?.kind === 'station' && this.hover.id === s.id;
-      g.clear();
-      const r = 4 + s.level;
-      const fillCol = hovered
-        ? hex(PAL.amber)
-        : s.kind === 'town' && s.color !== undefined
-          ? s.color
-          : hex(PAL.cyan);
-      if (s.kind === 'depot') {
-        // a depot: square, the size of its two tiles
-        g.rect(-U + 1, -U + 1, 2 * U - 2, 2 * U - 2).fill({ color: 0x000000, alpha: 0.6 });
-        g.rect(-U + 3, -U + 3, 2 * U - 6, 2 * U - 6).fill({ color: fillCol });
-        g.rect(-U + 3, -U + 3, 2 * U - 6, 2 * U - 6).stroke({
-          color: hovered ? hex(PAL.white) : hex(PAL.cyanDark),
-          width: 1.5,
-        });
-      } else {
-        g.circle(0, 0, r + 2).fill({ color: 0x000000, alpha: 0.6 });
-        g.circle(0, 0, r).fill({ color: fillCol });
-        g.circle(0, 0, r).stroke({
-          color: hovered ? hex(PAL.white) : hex(PAL.cyanDark),
-          width: 1.5,
-        });
-        if (s.kind === 'warehouse') {
-          // store fill as a ring
-          const f = Math.max(0, Math.min(1, s.fill ?? 0));
-          const start = -Math.PI / 2;
-          if (f > 0.01)
-            g.moveTo(Math.cos(start) * (r + 3), Math.sin(start) * (r + 3))
-              .arc(0, 0, r + 3, start, start + Math.PI * 2 * f)
-              .stroke({ color: hex(PAL.amber), width: 2 });
-        }
-      }
-      (node.getChildByLabel('label') as Text).text = s.name;
-    }
-    for (const [id, n] of this.stationNodes)
-      if (!seenS.has(id)) {
-        n.destroy();
-        this.stationNodes.delete(id);
-      }
-    // trains
-    const trains = this.source.trains();
-    const seenT = new Set<number>();
-    for (const t of trains) {
-      seenT.add(t.id);
-      let node = this.trainNodes.get(t.id);
-      if (!node) {
-        node = new Container();
-        const g = new Graphics();
-        g.label = 'g';
-        node.addChild(g);
-        this.trainLayer.addChild(node);
-        this.trainNodes.set(t.id, node);
-      }
-      node.position.set((t.x + 0.5) * U, (t.y + 0.5) * U);
-      const hovered = this.hover?.kind === 'train' && this.hover.id === t.id;
-      const g = node.getChildByLabel('g') as Graphics;
-      g.clear();
-      const frame = t.frame && this.atlas?.has(t.frame) ? t.frame : null;
-      let icon = node.getChildByLabel('icon') as Sprite | null;
-      if (frame) {
-        node.rotation = 0;
-        if (!icon) {
-          icon = new Sprite();
-          icon.label = 'icon';
-          icon.anchor.set(0.5, 0.7);
-          icon.scale.set(0.6);
-          node.addChild(icon);
-        }
-        icon.texture = this.atlas!.get(frame).texture;
-        icon.scale.set(t.flip ? -0.6 : 0.6, 0.6);
-        icon.visible = true;
-        g.circle(0, 2, 12).fill({
-          color: hovered ? hex(PAL.white) : 0x000000,
-          alpha: hovered ? 0.5 : 0.45,
-        });
-      } else {
-        if (icon) icon.visible = false;
-        node.rotation = t.heading;
-        g.poly([7, 0, -5, -4, -3, 0, -5, 4]).fill({
-          color: hovered ? hex(PAL.white) : hex(PAL.amber),
-        });
-        g.poly([7, 0, -5, -4, -3, 0, -5, 4]).stroke({ color: 0x000000, width: 1 });
-      }
-    }
-    for (const [id, n] of this.trainNodes)
-      if (!seenT.has(id)) {
-        n.destroy();
-        this.trainNodes.delete(id);
-      }
-    // towns: a tinted reach around each town station, dashed until founded
-    this.townG.clear();
-    const towns = this.source.towns();
-    const seenTown = new Set<number>();
-    for (const t of towns) {
-      seenTown.add(t.id);
-      const cx = (t.x + 0.5) * U;
-      const cy = (t.y + 0.5) * U;
-      const rad = (t.radius + 0.5) * U;
-      if (t.founded) {
-        this.townG.circle(cx, cy, rad).fill({ color: t.color, alpha: 0.13 });
-        this.townG.circle(cx, cy, rad).stroke({ color: t.color, width: 1.5, alpha: 0.7 });
-      } else {
-        for (let a = 0; a < Math.PI * 2; a += Math.PI / 12)
-          this.townG
-            .moveTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad)
-            .lineTo(cx + Math.cos(a + Math.PI / 24) * rad, cy + Math.sin(a + Math.PI / 24) * rad)
-            .stroke({ color: t.color, width: 1, alpha: 0.6 });
-      }
-      let label = this.townLabels.get(t.id);
-      if (!label) {
-        label = new Text({
-          text: '',
-          style: {
-            fontFamily: TITLE_FONT,
-            fontSize: 14,
-            fill: 0xffffff,
-            stroke: { color: 0x000000, width: 4 },
-            letterSpacing: 1,
-          },
-        });
-        label.anchor.set(0.5, 1);
-        this.regionLabels.addChild(label);
-        this.townLabels.set(t.id, label);
-      }
-      label.text = t.founded ? `${t.name} · ${t.population}` : t.name;
-      label.style.fill = t.color;
-      label.position.set(cx, cy - rad - 2);
-      this.drawBalance(t, cx, cy - rad - 2);
-    }
-    for (const [id, l] of this.townLabels)
-      if (!seenTown.has(id)) {
-        l.destroy();
-        this.townLabels.delete(id);
-      }
-    for (const [id, b] of this.badgeNodes)
-      if (!seenTown.has(id)) {
-        b.node.destroy({ children: true });
-        this.badgeNodes.delete(id);
-      }
-    // notice markers
-    this.markerG.clear();
-    for (const m of this.source.markers()) {
-      const mx = (m.x + 0.5) * U;
-      const my = (m.y + 0.5) * U - 12;
-      const col =
-        m.kind === 'bad' ? hex(PAL.red) : m.kind === 'warn' ? hex(PAL.amber) : hex(PAL.cyan);
-      this.markerG.circle(mx, my, 6).fill({ color: 0x000000, alpha: 0.7 });
-      this.markerG.circle(mx, my, 4).fill({ color: col });
-    }
+    this.drawTrack();
+    this.drawPath();
+    this.drawChunks();
+    this.taken = [];
+    this.drawTowns();
+    this.drawStations();
+    this.drawNotices();
+    this.drawTrains();
     this.drawLandmarkMarks();
-    // contracts
-    this.contractG.clear();
-    const contracts: ReturnType<OverviewSource['contracts']> = [];
-    const seenC = new Set<number>();
-    for (const c of contracts) {
-      seenC.add(c.id);
-      const ax = (c.from.x + 0.5) * U;
-      const ay = (c.from.y + 0.5) * U;
-      const bx = (c.to.x + 0.5) * U;
-      const by = (c.to.y + 0.5) * U;
-      const dx = bx - ax;
-      const dy = by - ay;
-      const len = Math.hypot(dx, dy) || 1;
-      const nx = dx / len;
-      const ny = dy / len;
-      const sx = ax + nx * 10;
-      const sy = ay + ny * 10;
-      const ex = bx - nx * 12;
-      const ey = by - ny * 12;
-      const urgent = c.remaining < 0.25;
-      const col = urgent ? hex(PAL.red) : hex(PAL.amber);
-      this.contractG.moveTo(sx, sy).lineTo(ex, ey).stroke({ color: col, width: 2, alpha: 0.85 });
-      // arrow head
-      this.contractG
-        .poly([
-          ex,
-          ey,
-          ex - nx * 8 + ny * 5,
-          ey - ny * 8 - nx * 5,
-          ex - nx * 8 - ny * 5,
-          ey - ny * 8 + nx * 5,
-        ])
-        .fill({ color: col });
-      // deadline ring at destination
-      const mx = (sx + ex) / 2;
-      const my = (sy + ey) / 2;
-      this.contractG.circle(mx, my, 9).fill({ color: 0x000000, alpha: 0.7 });
-      this.contractG.circle(mx, my, 9).stroke({ color: 0x3a3a40, width: 2 });
-      const start = -Math.PI / 2;
-      this.contractG
-        .moveTo(mx + 9 * Math.cos(start), my + 9 * Math.sin(start))
-        .arc(mx, my, 9, start, start + Math.PI * 2 * Math.max(0.02, c.remaining))
-        .stroke({ color: col, width: 2 });
-      let label = this.contractLabels.get(c.id);
-      if (!label) {
-        label = new Text({
-          text: c.label,
-          style: {
-            fontFamily: BODY_FONT,
-            fontSize: 10,
-            fill: 0xd8cfb8,
-            stroke: { color: 0x0a0e12, width: 4, join: 'round' },
-          },
-        });
-        label.anchor.set(0.5, 0);
-        this.contractG.parent!.addChild(label);
-        this.contractLabels.set(c.id, label);
-      }
-      label.text = c.label;
-      label.position.set(mx, my + 11);
-    }
-    for (const [id, l] of this.contractLabels)
-      if (!seenC.has(id)) {
-        l.destroy();
-        this.contractLabels.delete(id);
-      }
-    this.resolveLabelOverlaps();
+    this.situationMarkers.sync(this.situations, view.zoom);
+    this.settleNames();
   }
-
-  /** A `?` over each spotted landmark in a revealed region, as the world shows it. */
-  private drawLandmarkMarks() {
-    const U = OV_UNIT;
-    const marks = (this.source.landmarks?.() ?? []).filter((l) =>
-      this.regions.isTileRevealed(Math.floor(l.x), Math.floor(l.y)),
+  /** A ground line's width in world pixels at this zoom. */
+  private wide([world, screen]: readonly [number, number]) {
+    return Math.max(world, screen / this.view.zoom);
+  }
+  /** Stands a sign over a world point: one size on screen, on a whole pixel so its text is sharp. */
+  private stand(box: Container, p: { x: number; y: number }, size = 1) {
+    const { zoom, x, y, farness } = this.view;
+    box.scale.set((size * (0.75 + 0.25 * ramp(farness, 0.08, 0.45))) / zoom);
+    box.position.set(
+      (Math.round(p.x * zoom + x) - x) / zoom,
+      (Math.round(p.y * zoom + y) - y) / zoom,
     );
-    marks.forEach((l, n) => {
-      let t = this.landmarkMarks.children[n] as Text | undefined;
-      if (!t) {
-        t = new Text({
-          text: '?',
-          style: {
-            fontFamily: TITLE_FONT,
-            fontSize: 16,
-            fontWeight: 'bold',
-            fill: 0xf2d27a,
-            stroke: { color: 0x000000, width: 4 },
-          },
-        });
-        t.anchor.set(0.5);
-        this.landmarkMarks.addChild(t);
-      }
-      t.visible = true;
-      t.position.set((l.x + 0.5) * U, (l.y + 0.5) * U);
-    });
-    for (let n = marks.length; n < this.landmarkMarks.children.length; n++)
-      this.landmarkMarks.children[n].visible = false;
   }
 
-  /**
-   * The town's balance as a strip of chips just under its name, in the UI's panel skin. It is
-   * redrawn only when the chips change; every other frame it just follows the label.
-   */
-  private drawBalance(t: OverviewTown, x: number, y: number) {
-    const chips = balanceChips(t.balance);
-    const sig = chips.map((c) => `${c.id}${c.text}${c.tone}`).join(',');
-    let entry = this.badgeNodes.get(t.id);
-    if (!entry) {
-      entry = { node: new Container(), sig: '', w: 0, h: 0 };
-      this.townBadges.addChild(entry.node);
-      this.badgeNodes.set(t.id, entry);
+  /** A sign's box on screen where it stands now, `w` by `h` at full size with its foot on its place. */
+  private boxOf(sign: Container, w: number, h: number): LabelBox {
+    const { zoom } = this.view;
+    const k = sign.scale.y * zoom;
+    return { x: sign.x * zoom, y: sign.y * zoom - h * k, w: w * k, h: h * k };
+  }
+
+  /** The rails as a map's railway line, bends and all. */
+  private drawTrack() {
+    const version = this.source.trackVersion();
+    if (version === this.drawnTrack) return;
+    this.drawnTrack = version;
+    const tiles = [...this.source.trackTiles()];
+    for (const [g, color, width, alpha] of [
+      [this.trackCasing, SKIN.dark, this.wide(RAIL_LINE.casing), 0.85],
+      [this.trackCore, SKIN.paper, this.wide(RAIL_LINE.core), 1],
+    ] as const) {
+      g.clear();
+      for (const t of tiles) {
+        const c = this.places.rail(t.x, t.y);
+        for (const [a, b] of t.links) {
+          const pa = this.places.rail(t.x + EDGE[a][0], t.y + EDGE[a][1]);
+          const pb = this.places.rail(t.x + EDGE[b][0], t.y + EDGE[b][1]);
+          g.moveTo(pa.x, pa.y).quadraticCurveTo(c.x, c.y, pb.x, pb.y);
+        }
+      }
+      if (tiles.length) g.stroke({ color, width, alpha, cap: 'round', join: 'round' });
     }
-    if (entry.sig !== sig) {
-      entry.sig = sig;
-      entry.node.removeChildren().forEach((c) => c.destroy({ children: true }));
-      if (chips.length) {
-        const badge = this.buildBadge(chips);
-        entry.node.addChild(badge.box);
-        entry.w = badge.w;
-        entry.h = badge.h;
-      } else {
-        entry.w = entry.h = 0;
+  }
+  /** The way of the train under the pointer, its next leg brightest. */
+  private drawPath() {
+    if (this.drawnPath === this.highlight) return;
+    this.drawnPath = this.highlight;
+    this.pathG.clear();
+    const colors = [hex(PAL.cyan), hex(PAL.amber), hex(PAL.white)];
+    this.highlight.forEach((leg, i) => {
+      if (!leg.length) return;
+      leg.forEach((t, n) => {
+        const p = this.places.rail(t.x, t.y);
+        if (n) this.pathG.lineTo(p.x, p.y);
+        else this.pathG.moveTo(p.x, p.y);
+      });
+      this.pathG.stroke({
+        color: colors[Math.min(i, colors.length - 1)],
+        width: this.wide(RAIL_LINE.core) * 1.5,
+        alpha: 0.95,
+        cap: 'round',
+        join: 'round',
+      });
+    });
+  }
+
+  /** The chunks for sale: a price on each, and a wash over the one under the pointer. */
+  private drawChunks() {
+    if (this.drawnHover !== this.hoverChunk) {
+      this.drawnHover = this.hoverChunk;
+      this.hoverG.clear();
+      if (this.hoverChunk >= 0) {
+        const r = this.regions.regionRect(this.hoverChunk);
+        this.diamond(this.hoverG, r.x, r.y, r.w);
+        this.hoverG
+          .fill({ color: SKIN.gold, alpha: 0.22 })
+          .stroke({ color: SKIN.gold, width: this.wide(BORDER.line), alpha: 0.9 });
       }
     }
-    entry.node.position.set(x, y + 3);
+    const money = this.source.money();
+    const { unlocked } = this.regions;
+    for (let i = 0; i < unlocked.length; i++) {
+      const old = this.prices.get(i);
+      if (unlocked[i] || !this.regions.isRevealed(i)) {
+        if (old) {
+          old.tag.destroy({ children: true });
+          this.prices.delete(i);
+        }
+        continue;
+      }
+      const price = this.regions.price(i);
+      const afford = money >= price;
+      const sig = `${price}${afford}`;
+      let tag = old?.tag;
+      if (!tag || old!.sig !== sig) {
+        tag?.destroy({ children: true });
+        tag = priceTag(STR.overview.price(price), afford);
+        this.priceLayer.addChild(tag);
+        this.prices.set(i, { tag, sig });
+      }
+      const r = this.regions.regionRect(i);
+      this.stand(tag, tileToWorld(r.x + (r.w - 1) / 2, r.y + (r.h - 1) / 2));
+      tag.alpha = i === this.hoverChunk ? 1 : 0.9;
+    }
+  }
+
+  /** Each town: its reach tinted on the ground, dashed until founded, and its name over it. */
+  private drawTowns() {
+    const towns = this.source.towns();
+    const sig = towns.map((t) => `${t.x},${t.y},${t.radius},${t.color},${t.founded}`).join(';');
+    if (sig !== this.drawnTowns) {
+      this.drawnTowns = sig;
+      const g = this.townG.clear();
+      for (const t of towns) {
+        const p = tileToWorld(t.x, t.y);
+        // a circle on the ground, as the camera's angle shows it
+        const rx = (t.radius + 0.5) * HALF_W * Math.SQRT2;
+        const ry = (t.radius + 0.5) * HALF_H * Math.SQRT2;
+        if (t.founded)
+          g.ellipse(p.x, p.y, rx, ry)
+            .fill({ color: t.color, alpha: 0.2 })
+            .stroke({ color: t.color, width: this.wide([7, 2]), alpha: 0.85 });
+        else {
+          for (let a = 0; a < Math.PI * 2; a += Math.PI / 12)
+            g.moveTo(p.x + Math.cos(a) * rx, p.y + Math.sin(a) * ry).lineTo(
+              p.x + Math.cos(a + Math.PI / 24) * rx,
+              p.y + Math.sin(a + Math.PI / 24) * ry,
+            );
+          g.stroke({ color: t.color, width: this.wide([6, 1.8]), alpha: 0.7 });
+        }
+      }
+    }
+    const seen = new Set<number>();
+    for (const t of towns) {
+      seen.add(t.station);
+      const chips = balanceChips(t.balance);
+      const key = [t.name, t.founded, t.population, t.color, ...chips.map((c) => c.id + c.text)];
+      let node = this.townNodes.get(t.station);
+      if (!node || node.sig !== key.join()) {
+        node?.box.destroy({ children: true });
+        const made = this.buildTown(t, chips);
+        node = { ...made, sig: key.join() };
+        this.townLayer.addChild(made.box);
+        this.townNodes.set(t.station, node);
+      }
+      this.stand(node.box, this.places.ground(t.x, t.y));
+      this.taken.push(this.boxOf(node.box, node.w, node.h));
+    }
+    for (const [id, n] of this.townNodes)
+      if (!seen.has(id)) {
+        n.box.destroy({ children: true });
+        this.townNodes.delete(id);
+      }
+  }
+  /** A town's banner: its colour, name and people, and under them what it is short of. */
+  private buildTown(t: OverviewTown, chips: BalanceChip[]) {
+    const box = new Container();
+    const name = new Text({
+      text: t.name,
+      style: { fontFamily: TITLE_FONT, fontSize: 15, fontWeight: 'bold', fill: SKIN.ink },
+    });
+    const row: Container[] = [name];
+    let w = name.width;
+    const town = this.atlas?.has('signs/town') ? this.atlas.get('signs/town').texture : null;
+    if (town) {
+      const s = new Sprite(town);
+      fitSprite(s, PICTURE.town / 2 - 3, 0, PICTURE.town, PICTURE.town);
+      name.x = PICTURE.town + 1;
+      w += PICTURE.town + 1;
+      row.unshift(s);
+    }
+    if (t.founded) {
+      const people = this.good('population', 14);
+      const n = new Text({
+        text: String(t.population),
+        style: { fontFamily: BODY_FONT, fontSize: 12, fill: SKIN.paper },
+      });
+      people.position.set(w + 14, 0);
+      n.position.set(w + 24, 0);
+      row.push(people, n);
+      w += 24 + n.width;
+    }
+    const PLATE = { h: 24, lift: 12 };
+    const plate = new Graphics();
+    const full = Math.ceil(w) + 24;
+    drawPlate(plate, full, PLATE.h, PLATE.lift, t.color);
+    const mid = -PLATE.lift - PLATE.h / 2;
+    plate.rect(-full / 2, -PLATE.lift - PLATE.h, 6, PLATE.h).fill({ color: t.color });
+    for (const c of row) {
+      if (c instanceof Text) c.anchor.set(0, 0.5);
+      c.position.set(c.x - full / 2 + 14, mid);
+    }
+    box.addChild(plate, ...row);
+    let h = PLATE.lift + PLATE.h;
+    if (chips.length) {
+      const badge = this.buildBadge(chips);
+      badge.box.position.set(0, -h - badge.h - 3);
+      box.addChildAt(badge.box, 0);
+      h += badge.h + 3;
+      return { box, w: Math.max(full, badge.w), h };
+    }
+    return { box, w: full, h };
+  }
+  /** A good's painted icon centred on (0, 0), or its short name where the atlas has none. */
+  private good(id: string, size: number): Container {
+    const frame = `icons/${id}`;
+    if (this.atlas?.has(frame)) {
+      const s = new Sprite(this.atlas.get(frame).texture);
+      fitSprite(s, 0, 0, size, size);
+      return s;
+    }
+    const t = new Text({
+      text: this.goodName(id),
+      style: { fontFamily: BODY_FONT, fontSize: 10, fill: SKIN.ink },
+    });
+    t.anchor.set(0.5);
+    return t;
   }
 
   /** The chips side by side, centred on x = 0 and hanging from y = 0, with the size they take. */
@@ -639,112 +620,335 @@ export class OverviewRenderer {
     const bg = new Graphics();
     const row = new Container();
     box.addChild(bg, row);
-    const ICON = 12;
-    const GAP = 6;
-    const PAD_X = 5;
-    const PAD_Y = 2;
+    const ICON = 15;
+    const GAP = 7;
+    const PAD_X = 6;
+    const h = ICON + 5;
     let x = 0;
     for (const c of chips) {
-      const color = TONE[c.tone];
-      const frame = `icons/${c.id}`;
-      if (this.atlas?.has(frame)) {
-        const icon = new Sprite(this.atlas.get(frame).texture);
-        icon.width = ICON;
-        icon.height = ICON;
-        icon.position.set(x, 0);
-        row.addChild(icon);
-        x += ICON + 2;
-      } else {
-        // an icon the atlas lacks: the good's short name in its place
-        const name = new Text({
-          text: this.goodName(c.id),
-          style: { fontFamily: BODY_FONT, fontSize: 10, fill: color },
-        });
-        name.position.set(x, 1);
-        row.addChild(name);
-        x += name.width + 2;
-      }
-      if (c.text) {
-        const num = new Text({
-          text: c.text,
-          style: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: 'bold', fill: color },
-        });
-        num.position.set(x, 0);
-        row.addChild(num);
-        x += num.width;
-      }
-      x += GAP;
+      const icon = this.good(c.id, ICON);
+      const iw = Math.max(ICON, icon.width);
+      icon.position.set(x + iw / 2, h / 2);
+      row.addChild(icon);
+      x += iw + 3;
+      const num = new Text({
+        text: c.text,
+        style: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: 'bold', fill: TONE[c.tone] },
+      });
+      num.anchor.set(0, 0.5);
+      num.position.set(x, h / 2);
+      row.addChild(num);
+      x += num.width + GAP;
     }
     const w = x - GAP + 2 * PAD_X;
-    const h = ICON + 2 * PAD_Y;
-    row.position.set(-w / 2 + PAD_X, PAD_Y);
-    bg.roundRect(-w / 2, 0, w, h, 3).fill({ color: PANEL_FILL, alpha: 0.88 });
-    bg.roundRect(-w / 2, 0, w, h, 3).stroke({ color: PANEL_EDGE, width: 1 });
+    row.position.set(-w / 2 + PAD_X, 0);
+    bg.roundRect(-w / 2, 0, w, h, 3)
+      .fill({ color: SKIN.panel, alpha: 0.92 })
+      .stroke({ color: SKIN.edge, width: 1 });
     return { box, w, h };
   }
 
-  /**
-   * Push overlapping labels down so close stations and contracts stay readable. Runs on the
-   * label set as laid out this frame; base positions are re-applied before each pass. A town's
-   * name and its balance chips stay where they are and the others make room.
-   */
-  private resolveLabelOverlaps() {
-    const entries: { t: Text; baseX: number; baseY: number; parentY: number }[] = [];
-    for (const node of this.stationNodes.values()) {
-      const t = node.getChildByLabel('label') as Text;
-      entries.push({ t, baseX: node.x, baseY: node.y + 8, parentY: node.y });
-    }
-    for (const t of this.contractLabels.values())
-      entries.push({ t, baseX: t.x, baseY: t.y, parentY: 0 });
-    const fixed: LabelBox[] = [];
-    for (const [id, l] of this.townLabels) {
-      fixed.push({ x: l.x, y: l.y - l.height, w: l.width + 4, h: l.height + 1 });
-      const b = this.badgeNodes.get(id);
-      if (b && b.w) fixed.push({ x: b.node.x, y: b.node.y, w: b.w + 4, h: b.h + 1 });
-    }
-    const ys = settleLabels(
-      fixed,
-      entries.map((e) => ({ x: e.baseX, y: e.baseY, w: e.t.width + 4, h: e.t.height + 1 })),
-      LABEL_GAP,
-    );
-    entries.forEach((e, i) => (e.t.y = ys[i] - e.parentY));
-  }
-
-  /** Overview-local point -> tile coords (fractional). */
-  localToTile(lx: number, ly: number) {
-    return { x: lx / OV_UNIT, y: ly / OV_UNIT };
-  }
-
-  /** The uid of the running situation whose marker is under an overview-local point, else null. */
-  situationAt(lx: number, ly: number): number | null {
-    return this.situationMarkers.hit(lx, ly);
-  }
-
-  /** Find the station or train under an overview-local point. */
-  pick(lx: number, ly: number): { kind: 'station' | 'train'; id: number } | null {
-    const U = OV_UNIT;
-    let best: { kind: 'station' | 'train'; id: number; d: number } | null = null;
-    for (const t of this.source.trains()) {
-      const d = Math.hypot((t.x + 0.5) * U - lx, (t.y + 0.5) * U - ly);
-      if (d < 9 && (!best || d < best.d)) best = { kind: 'train', id: t.id, d };
-    }
+  /** A seal over each station; a town's own station has its banner instead. */
+  private drawStations() {
+    const seen = new Set<number>();
     for (const s of this.source.stations()) {
-      const d = Math.hypot((s.x + 0.5) * U - lx, (s.y + 0.5) * U - ly);
-      if (d < 12 && (!best || d < best.d)) best = { kind: 'station', id: s.id, d };
+      if (s.kind === 'town') continue;
+      seen.add(s.id);
+      let node = this.stationNodes.get(s.id);
+      if (!node) {
+        const label = new Text({
+          text: s.name,
+          style: { fontFamily: BODY_FONT, fontSize: 11, fill: SKIN.ink, stroke: halo() },
+        });
+        label.anchor.set(0.5, 0);
+        const seal = new Graphics();
+        const box = new Container();
+        const kind = s.kind === 'depot' || s.kind === 'warehouse' ? s.kind : 'station';
+        const good = kind === 'station' && s.gives ? `icons/${s.gives}` : null;
+        const frame = good && this.atlas?.has(good) ? good : `signs/${kind}`;
+        const texture = this.atlas?.has(frame) ? this.atlas.get(frame).texture : null;
+        const size = !texture || frame === good ? PICTURE.good : PICTURE.building;
+        const icon = picture(texture, this.sign(kind), size, '#2b3a2d');
+        icon.position.set(0, -SEAL.lift - SEAL.r);
+        box.addChild(seal, icon, label);
+        this.stationLayer.addChild(box);
+        node = { box, seal, label, sig: '' };
+        this.stationNodes.set(s.id, node);
+      }
+      const hovered = this.hover?.kind === 'station' && this.hover.id === s.id;
+      const fill = s.kind === 'warehouse' ? Math.round((s.fill ?? 0) * 40) / 40 : null;
+      const sig = `${hovered}${fill}`;
+      if (sig !== node.sig) {
+        node.sig = sig;
+        const ring = hovered ? SKIN.gold : s.kind === 'depot' ? 0x4f7f8a : SKIN.edge;
+        drawSeal(node.seal.clear(), ring, hovered, fill);
+      }
+      if (node.label.text !== s.name) node.label.text = s.name;
+      // from far out only the depots and the stores keep their size; the rest draw back
+      const small = s.kind === 'other' && !hovered ? 1 - 0.4 * ramp(this.view.farness, 0.4, 1) : 1;
+      this.stand(node.box, this.places.ground(s.x, s.y), small);
+      node.box.zIndex = hovered ? 1e6 : s.x + s.y;
+      this.taken.push(this.boxOf(node.box, 2 * SEAL.r, 2 * SEAL.r + SEAL.lift));
     }
-    return best ? { kind: best.kind, id: best.id } : null;
+    this.stationLayer.sortableChildren = true;
+    for (const [id, n] of this.stationNodes)
+      if (!seen.has(id)) {
+        n.box.destroy({ children: true });
+        this.stationNodes.delete(id);
+      }
   }
-}
 
-function edgePoint(dir: number, U: number) {
-  switch (dir) {
-    case 0:
-      return { x: 0, y: -U / 2 };
-    case 1:
-      return { x: U / 2, y: 0 };
-    case 2:
-      return { x: 0, y: U / 2 };
-    default:
-      return { x: -U / 2, y: 0 };
+  /** A counter over each train, or over each knot of trains with how many stand in it. */
+  private drawTrains() {
+    const { zoom } = this.view;
+    const first = (t: OverviewTrain) =>
+      t.id === this.picked || (this.hover?.kind === 'train' && this.hover.id === t.id) ? 0 : 1;
+    const trains = this.source.trains().map((t) => ({ ...t, tile: { x: t.x, y: t.y } }));
+    for (const t of trains) Object.assign(t, this.places.rail(t.x, t.y));
+    trains.sort((a, b) => first(a) - first(b) || a.id - b.id);
+    this.stacks = stackCounters(trains, {
+      x: (COUNTER.w - 6) / zoom,
+      y: (COUNTER.h - 4) / zoom,
+    });
+    const seen = new Set<number>();
+    for (const s of this.stacks) {
+      const t = s.lead;
+      seen.add(t.id);
+      let node = this.trainNodes.get(t.id);
+      if (!node) {
+        const count = new Text({
+          text: '',
+          style: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: 'bold', fill: SKIN.dark },
+        });
+        count.anchor.set(0.5);
+        const body = new Container();
+        node = {
+          box: new Container(),
+          body,
+          stem: new Graphics(),
+          raised: -1,
+          plate: new Graphics(),
+          icon: new Sprite(),
+          count,
+          sig: '',
+        };
+        body.addChild(node.plate, node.icon, count);
+        node.box.addChild(node.stem, body);
+        this.trainLayer.addChild(node.box);
+        this.trainNodes.set(t.id, node);
+      }
+      const picked = t.id === this.picked;
+      const hovered = this.hover?.kind === 'train' && this.hover.id === t.id;
+      const n = s.ids.length;
+      const sig = [t.frame, t.flip, s.tone, picked, hovered, n].join();
+      if (sig !== node.sig) {
+        node.sig = sig;
+        this.buildCounter(node, t, s.tone, n, picked || hovered);
+      }
+      this.stand(node.box, s, picked || hovered ? 1.15 : 1);
+      this.raise(node, seen.size === 1 && node.raised < 0);
+      node.box.zIndex = first(t) ? s.y : 1e6;
+    }
+    this.trainLayer.sortableChildren = true;
+    for (const [id, n] of this.trainNodes)
+      if (!seen.has(id)) {
+        n.box.destroy({ children: true });
+        this.trainNodes.delete(id);
+      }
+  }
+  /** Lifts a counter clear of the signs under it, a little a frame, so it glides over a station. */
+  private raise(node: TrainNode, at = false) {
+    const { w, h, lift } = COUNTER;
+    const box = this.boxOf(node.box, w, h + lift);
+    const k = node.box.scale.y * this.view.zoom;
+    // its own pointer may stand in a seal: only the plate has to be clear
+    const want = raiseOver(this.taken, { ...box, h: h * k }) / k;
+    const was = Math.max(0, node.raised);
+    const near = at || node.raised < 0 || Math.abs(want - was) < 0.6;
+    const now = near ? want : was + (want - was) * 0.2;
+    if (now !== node.raised) {
+      node.raised = now;
+      node.body.y = -now;
+      node.stem.clear();
+      if (now > 1) {
+        node.stem
+          .moveTo(0, 0)
+          .lineTo(0, -now - 2)
+          .stroke({ color: SKIN.dark, width: 4, alpha: 0.8 });
+        node.stem
+          .moveTo(0, 0)
+          .lineTo(0, -now - 2)
+          .stroke({ color: SKIN.edge, width: 1.6 });
+      }
+    }
+    this.taken.push({ ...box, y: box.y - now * k, h: h * k });
+  }
+  private buildCounter(
+    node: TrainNode,
+    t: OverviewTrain,
+    tone: TrainTone,
+    n: number,
+    bright: boolean,
+  ) {
+    const { w, h, lift } = COUNTER;
+    const top = -lift - h;
+    const g = node.plate.clear();
+    // more plates behind the first one: a stack
+    if (n > 1)
+      g.roundRect(-w / 2 + 4, top - 5, w, h, 3)
+        .fill({ color: SKIN.panel })
+        .stroke({ color: SKIN.edge, width: 1.5 });
+    drawPlate(g, w, h, lift, bright ? SKIN.gold : SKIN.edge);
+    // lighter behind the engine, so a black one still reads
+    g.roundRect(-w / 2 + 6, top + 2, w - 8, h - 4, 2).fill({ color: SKIN.paper, alpha: 0.88 });
+    g.rect(-w / 2 + 1, top + 1, 4, h - 2).fill({ color: TRAIN_TONE[tone] });
+    const frame = t.frame && this.atlas?.has(t.frame) ? this.atlas.get(t.frame).texture : null;
+    node.icon.visible = !!frame;
+    if (frame) {
+      node.icon.texture = frame;
+      // the picture is square and the engine in it wide: only its clear rows pass the plate's edge
+      fitSprite(node.icon, 2.5, top + h / 2, w - 13, w - 13, t.flip);
+    }
+    node.count.visible = n > 1;
+    if (n > 1) {
+      node.count.text = String(n);
+      node.count.position.set(w / 2 + 2, top - 1);
+      const r = n > 9 ? 10 : 8;
+      g.circle(w / 2 + 2, top - 1, r)
+        .fill({ color: SKIN.gold })
+        .stroke({ color: SKIN.dark, width: 1.5 });
+    }
+  }
+
+  /** A pin over each pinned notice. */
+  private drawNotices() {
+    const list = this.source.markers();
+    list.forEach((m, i) => {
+      let g = this.noticeLayer.children[i] as Graphics | undefined;
+      if (!g) this.noticeLayer.addChild((g = new Graphics()));
+      const color = m.kind === 'bad' ? 0xc8442f : m.kind === 'warn' ? 0xd9902a : 0x3f8f9c;
+      if (g.label !== m.kind) {
+        g.label = m.kind;
+        drawPin(g.clear(), color);
+      }
+      g.visible = true;
+      const p = this.places.ground(m.x, m.y);
+      this.stand(g, p);
+      const box = this.boxOf(g, PIN.w, PIN.h);
+      const up = raiseOver(this.taken, box);
+      this.stand(g, { x: p.x, y: p.y - up / this.view.zoom });
+      this.taken.push({ ...box, y: box.y - up });
+    });
+    for (let i = list.length; i < this.noticeLayer.children.length; i++)
+      this.noticeLayer.children[i].visible = false;
+  }
+
+  /** A `?` over each spotted landmark in a revealed region, as the world shows it. */
+  private drawLandmarkMarks() {
+    const marks = (this.source.landmarks?.() ?? []).filter((l) =>
+      this.regions.isTileRevealed(Math.floor(l.x), Math.floor(l.y)),
+    );
+    marks.forEach((l, n) => {
+      let box = this.landmarkMarks.children[n];
+      if (!box) {
+        const g = new Graphics();
+        drawSeal(g, SKIN.gold, false, null);
+        const frame = 'signs/landmark';
+        const tower = this.atlas?.has(frame) ? new Sprite(this.atlas.get(frame).texture) : null;
+        if (tower) fitSprite(tower, 0, -SEAL.lift - SEAL.r, PICTURE.building, PICTURE.building);
+        const t = new Text({
+          text: '?',
+          style: {
+            fontFamily: TITLE_FONT,
+            fontSize: tower ? 14 : 17,
+            fontWeight: 'bold',
+            fill: tower ? SKIN.gold : 0x6b4a14,
+            ...(tower ? { stroke: halo() } : {}),
+          },
+        });
+        t.anchor.set(0.5);
+        t.position.set(
+          tower ? SEAL.r - 2 : 0,
+          tower ? -SEAL.lift - 2 * SEAL.r + 2 : -SEAL.lift - SEAL.r,
+        );
+        box = new Container();
+        box.addChild(g, ...(tower ? [tower] : []), t);
+        this.landmarkMarks.addChild(box);
+      }
+      box.visible = true;
+      this.stand(box, this.places.ground(l.x, l.y));
+    });
+    for (let n = marks.length; n < this.landmarkMarks.children.length; n++)
+      this.landmarkMarks.children[n].visible = false;
+  }
+
+  /**
+   * The stations' names under their seals, in screen pixels. One that would lie on a town's banner,
+   * a counter or another name moves down a little; one that would have to go further is left out,
+   * so the farther the view, the fewer names it carries. The one under the pointer always shows.
+   */
+  private settleNames() {
+    const { zoom } = this.view;
+    const at = (c: Container) => ({ x: c.x * zoom, y: c.y * zoom });
+    const fixed: LabelBox[] = [];
+    for (const n of this.townNodes.values()) {
+      const p = at(n.box);
+      fixed.push({ x: p.x, y: p.y - n.h, w: n.w + 4, h: n.h + 2 });
+    }
+    for (const n of this.trainNodes.values()) {
+      const p = at(n.box);
+      fixed.push({
+        x: p.x,
+        y: p.y - n.raised - COUNTER.h - COUNTER.lift,
+        w: COUNTER.w,
+        h: COUNTER.h,
+      });
+    }
+    const nodes = [...this.stationNodes.entries()];
+    for (const [, n] of nodes) {
+      const p = at(n.box);
+      const k = n.box.scale.y * zoom;
+      const h = (2 * SEAL.r + SEAL.lift) * k;
+      fixed.push({ x: p.x, y: p.y - h, w: 2 * SEAL.r * k, h });
+    }
+    const boxes = nodes.map(([, n]) => {
+      const p = at(n.box);
+      return { x: p.x, y: p.y + 3, w: n.label.width + 6, h: n.label.height };
+    });
+    const ys = settleLabels(fixed, boxes);
+    nodes.forEach(([id, n], i) => {
+      const down = ys[i] - boxes[i].y;
+      const hovered = this.hover?.kind === 'station' && this.hover.id === id;
+      n.label.y = 3 + (down <= boxes[i].h ? down : 0);
+      n.label.visible = hovered || down <= boxes[i].h;
+    });
+  }
+
+  /** The uid of the running situation whose marker is under a world point, else null. */
+  situationAt(wx: number, wy: number): number | null {
+    return this.situationMarkers.hit(wx, wy);
+  }
+
+  /** The train or station whose sign is under a world point; the trains lie over the stations. */
+  pick(wx: number, wy: number): { kind: 'station' | 'train'; id: number } | null {
+    const { zoom } = this.view;
+    const inside = (p: { x: number; y: number }, w: number, h: number, up = 0) =>
+      Math.abs(wx - p.x) * zoom <= w / 2 &&
+      (p.y - wy) * zoom <= h + up &&
+      (wy - p.y) * zoom <= 4 - up;
+    const over = this.stacks.filter((s) =>
+      inside(s, COUNTER.w, COUNTER.h + COUNTER.lift, this.trainNodes.get(s.lead.id)?.raised ?? 0),
+    );
+    if (over.length) return { kind: 'train', id: over[0].lead.id };
+    let best: { id: number; d: number } | null = null;
+    for (const s of this.source.stations()) {
+      const p = this.places.ground(s.x, s.y);
+      const town = s.kind === 'town' ? this.townNodes.get(s.id) : undefined;
+      const seal = { w: 2 * SEAL.r + 4, h: 2 * SEAL.r + SEAL.lift + 2 };
+      if (!inside(town?.box ?? p, (town ?? seal).w, (town ?? seal).h)) continue;
+      const d = Math.hypot(p.x - wx, p.y - wy);
+      if (!best || d < best.d) best = { id: s.id, d };
+    }
+    return best ? { kind: 'station', id: best.id } : null;
   }
 }

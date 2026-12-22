@@ -14,6 +14,7 @@ import { segmented } from './kit';
 import { MenuBar } from './menuBar';
 import { NowPlaying, type MusicDeck } from './nowPlaying';
 import type { History } from '../sim/history';
+import { paintedIcon } from './paintedIcon';
 
 export interface HudModel {
   /** current age index (0 steam, 1 diesel, 2 electric, 3 nuclear, 4 magnetic, 5 hyper) */
@@ -54,6 +55,8 @@ export class Hud {
   private day = el('span', { class: 'value' });
   private clockEl = el('span', { class: 'value' });
   private speedBtns: HTMLButtonElement[] = [];
+  /** what the pause button shows: play while the clock stands; null before it was drawn */
+  private pauseDrawn: boolean | null = null;
   /** the menus: `createPlayUi` wires them and puts their pane in `#ui-root` */
   readonly menuBar: MenuBar;
   private undoBtn = this.historyBtn('undo');
@@ -158,8 +161,14 @@ export class Hud {
 
   private historyBtn(way: HistoryWay) {
     const b = btn('', () => this.onHistory?.(way), 'small');
-    // fixed markup from historyControls.ts, never from data
-    b.innerHTML = historyIconSvg(way, 14);
+    b.append(
+      paintedIcon(way, 18, () => {
+        const line = el('span');
+        // fixed markup from historyControls.ts, never from data
+        line.innerHTML = historyIconSvg(way, 14);
+        return line;
+      }),
+    );
     b.disabled = true;
     return b;
   }
@@ -316,8 +325,11 @@ export class Hud {
     );
     const paused = this.clock.speedIndex === 0;
     const pb = this.speedBtns[0];
-    const glyph = paused ? '▶' : '❚❚';
-    if (pb.textContent !== glyph) pb.textContent = glyph;
+    if (paused !== this.pauseDrawn) {
+      this.pauseDrawn = paused;
+      const line = () => document.createTextNode(paused ? '▶' : '❚❚');
+      pb.replaceChildren(paintedIcon(paused ? 'play' : 'pause', 16, line));
+    }
     pb.classList.toggle('paused', paused);
     pb.title = paused ? STR.hud.resume : STR.hud.pause;
     const pill = paused && !this.locked && !this.menuHeld ? '' : 'none';

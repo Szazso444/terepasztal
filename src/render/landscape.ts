@@ -122,6 +122,8 @@ class ChunkSource extends BufferImageSource {
       // The worker's pixels are in RGBA order; plain bytes would be read as BGRA.
       format: 'rgba8unorm',
       scaleMode: 'linear',
+      // the far view draws the ground at a tenth of its size, where it would shimmer without them
+      autoGenerateMipmaps: true,
       autoGarbageCollect: false,
     });
   }

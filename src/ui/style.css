@@ -1089,6 +1089,22 @@ html[lang='hu'] .panel-name {
   display: inline-flex;
   flex: none;
 }
+/* a painted icon (paintedIcon.ts): its size is set where it is made */
+.painted-slot {
+  display: inline-flex;
+  flex: none;
+}
+.painted-ic {
+  display: block;
+  image-rendering: auto;
+  pointer-events: none;
+}
+.btn.tb-cat .painted-slot {
+  margin: -3px -1px;
+}
+.btn.mb-entry .painted-slot {
+  margin: -2px 0;
+}
 .tb-kbd {
   flex: none;
   font-family: var(--font-mono);
@@ -2998,13 +3014,24 @@ input[type='range'] {
   background: var(--text-good);
   border-color: var(--text-good);
 }
-#goal-line .goal-pip.done::after {
+#goal-line .goal-pip.done:not(.painted)::after {
   content: '\2713';
   font-weight: 700;
 }
 #goal-line .goal-pip.now {
   border-color: var(--amber);
   box-shadow: 0 0 0 2px rgba(224, 160, 64, 0.35);
+}
+/* the painted medals bring their own rim and colour */
+#goal-line .goal-pip.painted {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: 20px;
+  border: none;
+  background: none;
+  box-shadow: none;
 }
 #goal-line .goal-col {
   flex: 1 1 auto;

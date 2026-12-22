@@ -36,16 +36,19 @@ const textures = new Map<string, Promise<Texture>>();
  * An icon as the browser draws it, so it is the very picture of the chip: Pixi's own SVG reader
  * loses parts of a path with several outlines. The sprite is empty until its texture is ready.
  */
-export function iconSprite(svg: string): Container {
-  let texture = textures.get(svg);
+export function iconSprite(svg: string, ink = INK): Container {
+  const key = ink + svg;
+  let texture = textures.get(key);
   if (!texture) {
     const image = new Image(ICON_PX, ICON_PX);
     image.src = `data:image/svg+xml,${encodeURIComponent(
       svg
-        .replace('currentColor', INK)
+        .replaceAll('currentColor', ink)
+        // markup made for the page has no namespace, and a picture of its own needs one
+        .replace(/^<svg (?![^>]*xmlns=)/, '<svg xmlns="http://www.w3.org/2000/svg" ')
         .replace('width="24" height="24"', `width="${ICON_PX}" height="${ICON_PX}"`),
     )}`;
-    textures.set(svg, (texture = image.decode().then(() => Texture.from(image))));
+    textures.set(key, (texture = image.decode().then(() => Texture.from(image))));
   }
   const sprite = new Sprite(Texture.EMPTY);
   texture
@@ -64,7 +67,10 @@ export function iconSprite(svg: string): Container {
  * One badge, centred on its own origin with the stem's tip `STEM` below it: the amber ring, the
  * dark disc and the icon. The field badges and the overview's markers both draw it.
  */
-export function drawBadge(icon: string, glyph: (svg: string) => Container = iconSprite): Container {
+export function drawBadge(
+  icon: string,
+  glyph: (svg: string) => Container = (svg) => iconSprite(svg),
+): Container {
   const badge = new Container();
   badge.label = LABEL;
   badge.cullable = true;
@@ -128,6 +134,10 @@ export class SituationBadges {
   }
   get count() {
     return this.badges.size;
+  }
+  /** Out of sight while the overview wears its own marks for them; still kept in step. */
+  show(on: boolean) {
+    for (const b of this.badges.values()) b.visible = on;
   }
 
   private draw(icon: string): Container {

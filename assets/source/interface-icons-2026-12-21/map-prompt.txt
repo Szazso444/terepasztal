@@ -1,0 +1,20 @@
+Paint a sheet of game interface icons.
+
+Image 1 is the game's own set of resource icons. It is for the look only: copy its thick dark-brown outline of even width, its clean chunky shapes, its broad painted colour areas with one soft highlight, and its light from the upper left. Copy none of its objects.
+
+Every icon is drawn very simply and boldly, because the game shows it only 18 to 30 pixels wide: few large parts, strong contrast between neighbouring parts, no thin lines, no small details, no texture noise. Each icon has the thick dark outline all the way round it, and is one connected object.
+
+The sheet is a square grid of 3 columns and 3 rows. From left to right, row by row:
+Row 1, cell 1: a small steam locomotive seen exactly from the side, facing right: dark green round boiler with one brass band, tall black chimney at the right, brass dome, cab with one cream window at the left, three big red wheels, a red buffer beam at the right end.
+Row 1, cell 2: a diesel locomotive seen exactly from the side, facing right: one long boxy body, dark green below and cream above, a sloping cab window at the right end, two dark bogies with two wheels each.
+Row 1, cell 3: an electric locomotive seen exactly from the side, facing right: one boxy blue body with a cream stripe, a cab window at each end, two dark bogies with two wheels each, one large diamond-shaped pantograph standing on the roof.
+Row 2, cell 1: a sleek magnetic train seen exactly from the side, facing right: one low white streamlined body with a long pointed nose at the right, a dark window band and an orange stripe, no wheels, on a short grey beam.
+Row 2, cell 2: a brick engine shed seen from the front: a wide red-brick front with a dark slate gable roof, one very large round-arched black doorway, short rails coming out of it.
+Row 2, cell 3: a goods warehouse seen from the front: a wide low wooden building, brown planks, a dark grey roof, one big sliding door in light wood with an X brace, one crate beside it.
+Row 3, cell 1: a railway station house seen from the front: cream walls, a red tiled gable roof, one round white clock under the gable, one door, a green awning over the door.
+Row 3, cell 2: a little town: three houses close together, the middle one a church with a pointed blue spire, the others with red roofs and cream walls.
+Row 3, cell 3: an old round stone watchtower with battlements, one dark window and one small red flag on top.
+
+This list is complete: nothing else is in the picture. Each icon stands alone in the middle of its cell, all are about the same size and fill about two thirds of the cell, with wide empty gaps between them. No frames, no grid lines, no labels, no letters, no numbers, no text.
+
+Background: fully transparent, no ground, no ground shadow.

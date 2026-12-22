@@ -500,6 +500,11 @@ export class WorldRenderer {
   private rippleRefresh = 0;
   /** Whether all water moves (the setting); off, the still water of before #365. */
   movingWater = true;
+  /**
+   * How much of the water's small life shows, 0 to 1: the far view fades it out, where a ripple is
+   * thinner than a pixel and the whole land's would be drawn at once.
+   */
+  waterLife = 1;
   /** The veil over an uncharted chunk beside the land: dark, or (the setting) a light one. */
   private veil = VEIL_DARK;
   /** The chunks not yet bought show through a light veil (the setting). */
@@ -1537,6 +1542,9 @@ export class WorldRenderer {
     if (this.rippleRefresh > 0.12 && this.view) {
       this.rippleRefresh = 0;
       this.waterDetails.clear();
+    }
+    this.waterDetails.alpha = this.waterLife;
+    if (this.rippleRefresh === 0 && this.waterLife > 0 && this.view) {
       const view = this.view,
         rows = viewTileRows(view, RIPPLE_MARGIN, this.map.w, this.map.h);
       for (let y = rows.y0; y <= rows.y1; y++)
@@ -1561,17 +1569,18 @@ export class WorldRenderer {
             .stroke({ color: 0xb7d1be, width: 0.6, alpha: 0.04 + 0.055 * (1 + Math.sin(phase)) });
         }
     }
+    if (this.waterMotion) this.waterMotion.root.alpha = this.waterLife;
     this.waterMotion?.update(
       dt,
       this.waterClock,
-      this.movingWater ? this.view : null,
+      this.movingWater && this.waterLife > 0 ? this.view : null,
       () => viewTileRows(this.view!, RIPPLE_MARGIN, this.map.w, this.map.h),
       this.builtRegions.size,
       this.wind,
       this.rain,
     );
     this.waterPhase += dt;
-    if (this.waterPhase > 0.28) {
+    if (this.waterPhase > 0.28 && this.waterLife > 0) {
       this.waterPhase = 0;
       this.waterFrame = (this.waterFrame + 1) % 4;
       for (const w of this.waterSprites) {

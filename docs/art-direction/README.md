@@ -320,6 +320,11 @@ pictures until they are painted (`assets/source/resource-icons-2026-10-29/README
 strong single silhouette with a selective outline, not a miniature painting. Use the same object
 meaning in tooltips, recipes, cargo and inventory.
 
+The interface's own icons (menu bar, build bar, clock, goal line) and the signs of the far map are
+painted in the same style: `tools/interface-icons.mjs` cuts them from three sheets into the group
+`signs` (`assets/source/interface-icons-2026-12-21/README.md`). The rows of the drop-down menus and the
+small status marks in the lists keep their line icons, which take the colour of the text.
+
 | Icon set                   | Proposed visual distinction                                                                            |
 | -------------------------- | ------------------------------------------------------------------------------------------------------ |
 | Water / wheat / food       | Drop or water vessel / tied wheat ears / recognisable bread loaf. Food must never look like raw wheat. |

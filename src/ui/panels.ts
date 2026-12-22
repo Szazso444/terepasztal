@@ -218,8 +218,8 @@ export interface UiHost {
   pickTrain(t: Train): void;
   /** which train the camera follows */
   readonly follow: FollowCamera;
-  /** what the camera shows, in world pixels; null in the overview, which shows everything */
-  viewRect(): ViewRect | null;
+  /** what the camera shows, in world pixels */
+  viewRect(): ViewRect;
   /** where a tile point is drawn, in world pixels */
   tilePoint(x: number, y: number): { x: number; y: number };
   /** the seconds a train has stood stuck; null if it has not */
@@ -408,6 +408,8 @@ export function createPlayUi(
 
   /** progress towards every age: the era widget's, and what the build bar's locks wait for */
   const ages = () => ageStatus(d.economy.tier, host.ageSnapshot(), d.economy.ageReady);
+  // the chips in strings (a cost in a toast or the cursor note) and the painted icons draw from it
+  bindResAtlas(d.atlas);
   const hud = new Hud(d.clock, ages, d.atlas, d.tooltip, audio);
   const depot = new DepotScreen(d.inventory, d.fleet, d.builder, d.atlas, d.namePrompt);
   depot.onFocusTrain = (t) => host.focusTrain(t);
@@ -997,8 +999,6 @@ export function createPlayUi(
   // a harvest station's tool: the placing tooltip is the stack's root, the label floats over the tile
   const yieldLabel = new YieldLabel();
   // a line's or a route's price, or its refusal, beside the cursor
-  // the chips in strings (a cost in a toast or the cursor note) draw from the same atlas
-  bindResAtlas(d.atlas);
   const cursorNote = new CursorNote();
   d.build.onNote = (text, bad, x, y) => cursorNote.show(text, bad, x, y);
   d.build.placing = {

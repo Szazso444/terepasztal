@@ -3,6 +3,7 @@ import { el } from './dom';
 import { ttAttach, ttText } from './tooltip';
 import { setRich, withIcons } from './resIcon';
 import { fmtDaysAbout } from './numberFormat';
+import { paintedIcon } from './paintedIcon';
 
 /**
  * The goal line: one line under the top bar that names the next step of a new game, from "lay track
@@ -392,8 +393,16 @@ export class GoalLine {
     if (key === this.lastKey) return;
     this.lastKey = key;
     for (const [id, pip] of this.pips) {
-      pip.classList.toggle('done', v.done.includes(id));
-      pip.classList.toggle('now', v.current === id);
+      const done = v.done.includes(id);
+      const now = v.current === id;
+      pip.classList.toggle('done', done);
+      pip.classList.toggle('now', now);
+      const icon = done ? 'done' : now ? 'current' : 'open';
+      if (pip.dataset.icon === icon) continue;
+      pip.dataset.icon = icon;
+      const none = () => document.createTextNode('');
+      pip.replaceChildren(paintedIcon(icon, now ? 20 : 17, none));
+      pip.classList.toggle('painted', !!pip.firstElementChild);
     }
     setRich(this.text, text);
     setRich(this.age, age);

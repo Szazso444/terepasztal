@@ -31,6 +31,7 @@ import { costChips, setRich } from './resIcon';
 import { ttTerm, type Tooltip } from './tooltip';
 import type { TipDoc } from './tooltipDoc';
 import { tipBuild } from './tooltipRender';
+import { paintedIcon, type PaintedIcon } from './paintedIcon';
 
 export type { CategoryId, Tool, ToolItem } from './buildBar';
 
@@ -50,6 +51,19 @@ function lockedButton(cls: string): HTMLButtonElement {
 export function lockMark(tier: number): HTMLElement {
   return el('span', { class: 'tb-lock' }, buildIcon('lock', 12), ageIcon(AGE_ORDER[tier] ?? ''));
 }
+
+/** The painted icon of each of the bar's categories, and its size; the editor's terrain has none. */
+const PAINTED: Partial<Record<CategoryId, PaintedIcon>> = {
+  track: 'track',
+  buildings: 'buildings',
+  tools: 'tools',
+  works: 'works',
+  roads: 'roads',
+};
+const CAT_ICON = 24;
+/** The arrow of a step to the one before or the one after. */
+const step = (to: 'left' | 'right') =>
+  paintedIcon(to, 14, () => buildIcon(to === 'left' ? 'chevl' : 'chevr', 14));
 
 /**
  * The bottom build bar, drawn from `BuildBar`. From the bottom up: the categories with Repair and
@@ -104,7 +118,10 @@ export class Toolbar {
     for (const c of this.bar.categories) {
       const b = btn('', () => this.bar.toggleCategory(c.id), 'tb-cat');
       const key = el('kbd', { class: 'tb-kbd' });
-      b.append(buildIcon(c.icon, 18), el('span', { class: 'tb-cat-name', text: c.label }), key);
+      const painted = PAINTED[c.id];
+      const line = () => buildIcon(c.icon, 18);
+      const icon = painted ? paintedIcon(painted, CAT_ICON, line) : line();
+      b.append(icon, el('span', { class: 'tb-cat-name', text: c.label }), key);
       const term = this.term(b, () => categoryTip(c, this.bar.keyOf(c.id)));
       this.catButtons.set(c.id, b);
       this.catKeys.set(c.id, key);
@@ -113,13 +130,13 @@ export class Toolbar {
     }
     this.repairBtn = btn('', () => this.bar.toggleRepair(), 'tb-cat tb-repair');
     this.repairBtn.append(
-      buildIcon('repair', 18),
+      paintedIcon('repair', CAT_ICON, () => buildIcon('repair', 18)),
       el('span', { class: 'tb-cat-name', text: STR.toolbar.repair }),
     );
     this.repairTerm = this.term(this.repairBtn, repairTip);
     this.removeBtn = btn('', () => this.bar.toggleDemolish(), 'tb-cat tb-dem');
     this.removeBtn.append(
-      buildIcon('demolish', 18),
+      paintedIcon('demolish', CAT_ICON, () => buildIcon('demolish', 18)),
       el('span', { class: 'tb-cat-name', text: STR.toolbar.demolish }),
       el('kbd', { class: 'tb-kbd', text: 'X' }),
     );
@@ -290,10 +307,10 @@ export class Toolbar {
     const key = (k: string) => el('kbd', { class: 'tb-kbd', text: k });
     const lower = btn('', () => this.onFloor?.(-1), 'tb-qe');
     lower.title = STR.toolbar.drillFloorLower;
-    lower.append(buildIcon('chevl', 14), key('['));
+    lower.append(step('left'), key('['));
     const raise = btn('', () => this.onFloor?.(1), 'tb-qe');
     raise.title = STR.toolbar.drillFloorRaise;
-    raise.append(key(']'), buildIcon('chevr', 14));
+    raise.append(key(']'), step('right'));
     const name = el('span', {
       class: 'tb-floor',
       text: STR.toolbar.drillFloor(this.bar.drillFloor),
@@ -305,8 +322,8 @@ export class Toolbar {
   private arrow(dir: 1 | -1) {
     const b = btn('', () => this.bar.cycleGroup(dir), 'tb-qe');
     const key = el('kbd', { class: 'tb-kbd', text: dir < 0 ? 'Q' : 'E' });
-    if (dir < 0) b.append(buildIcon('chevl', 14), key);
-    else b.append(key, buildIcon('chevr', 14));
+    if (dir < 0) b.append(step('left'), key);
+    else b.append(key, step('right'));
     return this.term(b, () => arrowTip(dir));
   }
 
