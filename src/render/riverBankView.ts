@@ -39,6 +39,8 @@ interface Placed {
   shade: Sprite | null;
   foam: Sprite | null;
   phase: number;
+  /** it gives way to a harbour's boats: pads and what rides the swell */
+  loose: boolean;
   /** where it rides, if it rides the swell */
   rides: number | null;
 }
@@ -50,6 +52,8 @@ export class RiverBanks {
   private readonly tiles = new Map<number, Placed[]>();
   private shown = true;
   private since = 0;
+  /** the lanes of the harbours' boats the pieces were last hidden for */
+  private lanes: ReadonlySet<number> | null = null;
 
   /** what goes about on the water */
   readonly floaters: Floaters;
@@ -70,6 +74,12 @@ export class RiverBanks {
         !context.deck(x, y) &&
         !host.hidden(x, y) &&
         !seaCovers(x, y, host.map.w, host.map.h),
+      lies: (i) => {
+        if (host.map.terrain[i] !== Terrain.Water) return null;
+        const list = this.tiles.get(i);
+        if (!list) return null;
+        return list.every((p) => p.loose) ? 'loose' : 'fixed';
+      },
     });
   }
 
@@ -146,7 +156,15 @@ export class RiverBanks {
       ) *
       Math.PI *
       2;
-    return { body, shade, foam, phase, rides: AFLOAT.has(piece.id) ? body.y : null };
+    const afloat = AFLOAT.has(piece.id);
+    return {
+      body,
+      shade,
+      foam,
+      phase,
+      loose: afloat || piece.id.startsWith('lilies'),
+      rides: afloat ? body.y : null,
+    };
   }
 
   setTint(tint: number) {
@@ -156,17 +174,20 @@ export class RiverBanks {
 
   /**
    * `near` false (the far view) hides everything; with `moving` the foam breathes, else it lies
-   * still.
+   * still. What lies loose on the water a harbour's boats sail is not shown.
    */
   update(dt: number, clock: number, near: boolean, moving: boolean) {
-    const turned = near !== this.shown;
+    const turned = near !== this.shown || this.lanes !== this.floaters.lanes;
     this.shown = near;
+    this.lanes = this.floaters.lanes;
     this.since += dt;
     if (!turned && (!near || this.since < FOAM_EVERY)) return;
     this.since = 0;
-    for (const list of this.tiles.values())
+    for (const [i, list] of this.tiles)
       for (const p of list) {
-        if (turned) for (const s of [p.body, p.shade, p.foam]) if (s) s.visible = near;
+        if (turned)
+          for (const s of [p.body, p.shade, p.foam])
+            if (s) s.visible = near && !(p.loose && this.lanes.has(i));
         if (p.foam) p.foam.alpha = moving ? 0.8 + 0.2 * Math.sin(clock * 1.1 + p.phase) : 0.9;
         if (p.rides !== null)
           p.body.y = p.rides + (moving ? 0.7 * Math.sin(clock * 1.4 + p.phase) : 0);

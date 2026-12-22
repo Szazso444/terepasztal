@@ -1,15 +1,19 @@
 /**
  * The boats, swans and ducks on the water, drawn as sprites among the things that stand on the map:
  * boats that sail follow their course (sailing.ts) with a short wake behind them, the others lie at
- * anchor, and the birds paddle to and fro. At night a boat's lantern burns and the lamp of a
- * lighthouse turns. riverBankView.ts says what floats on which tile.
+ * anchor, and the birds paddle to and fro. A harbour's boats lie at its jetty and sail from there
+ * (harbourBoats.ts). At night a boat's lantern burns and the lamp of a lighthouse turns.
+ * riverBankView.ts says what floats on which tile.
  */
 import { Container, Graphics, Sprite } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { hash2 } from '../engine/rng';
-import { depthKey } from '../engine/iso';
+import { depthKey, Dir } from '../engine/iso';
+import { seaward, type Harbour } from '../sim/harbour';
 import type { GameMap } from '../world/tiles';
 import type { BankPiece } from './riverBank';
+import { moored, outward, planHarbour } from './harbourBoats';
+import { Jetties } from './harbourView';
 import { BOATS, headingOf, planVoyages, voyageAt, type Voyage } from './sailing';
 
 export interface FloatHost {
@@ -25,6 +29,8 @@ export interface FloatHost {
   tint(): number;
   /** the tile is in sight and nothing is built on it */
   clear(x: number, y: number): boolean;
+  /** what lies in the water of tile `i`: a rock or a reed bed that stays, or pads and the like */
+  lies(i: number): 'fixed' | 'loose' | null;
 }
 
 /** The birds that paddle about, and the way their picture faces: 1 right, -1 left, 0 either way. */
@@ -60,6 +66,14 @@ interface Floater {
   lamp: { lantern: Sprite; glimmer: Sprite } | null;
   beam: Container | null;
   shownFor: number;
+  /** a boat at a jetty is drawn over the quay before it, whatever its depth */
+  over: number;
+  /** the tile it belongs to */
+  tile: number;
+}
+interface Port {
+  harbour: Harbour;
+  boats: Floater[];
 }
 
 /** Whether a piece of waterLife.ts is drawn here rather than as one of the bank's still pieces. */
@@ -67,25 +81,36 @@ export const floats = (id: string) => id in BOATS || id in PADDLE || id === 'lig
 
 export class Floaters {
   private readonly tiles = new Map<number, Floater[]>();
+  private readonly ports = new Map<string, Port>();
+  private readonly jetties: Jetties;
   /** the courses are to be laid again: what floats, or what is built on the water, has changed */
   private stale = false;
   private night = 0;
+  /** the water the harbours' boats sail: birds and pads keep off it */
+  lanes: ReadonlySet<number> = new Set();
   /** seconds sailed; it stands still while the game is paused */
   private sailed = 0;
 
-  constructor(private readonly host: FloatHost) {}
+  constructor(private readonly host: FloatHost) {
+    this.jetties = new Jetties(host);
+  }
+
+  /** Everything that floats: by the tile it belongs to, then the harbours' boats. */
+  private *all(): Generator<Floater> {
+    for (const list of this.tiles.values()) yield* list;
+    for (const port of this.ports.values()) yield* port.boats;
+  }
 
   /** Boats under way, for the tests and the console. */
   get sailing() {
     let n = 0;
-    for (const list of this.tiles.values()) for (const f of list) if (f.voyage) n++;
+    for (const f of this.all()) if (f.voyage) n++;
     return n;
   }
   get count() {
-    let n = 0;
-    for (const list of this.tiles.values())
-      for (const f of list)
-        n += 1 + (f.foam ? 1 : 0) + f.wake.length + (f.lamp ? 2 : 0) + (f.beam ? 1 : 0);
+    let n = this.jetties.count;
+    for (const f of this.all())
+      n += 1 + (f.foam ? 1 : 0) + f.wake.length + (f.lamp ? 2 : 0) + (f.beam ? 1 : 0);
     return n;
   }
 
@@ -97,30 +122,71 @@ export class Floaters {
   drop(i: number) {
     const list = this.tiles.get(i);
     if (!list) return;
-    for (const f of list) {
-      for (const s of [f.body, f.foam, ...f.wake, f.lamp?.lantern, f.lamp?.glimmer]) s?.destroy();
-      f.beam?.destroy({ children: true });
-    }
+    for (const f of list) this.clear(f);
     this.tiles.delete(i);
+    this.stale = true;
+  }
+  private clear(f: Floater) {
+    for (const s of [f.body, f.foam, ...f.wake, f.lamp?.lantern, f.lamp?.glimmer]) s?.destroy();
+    f.beam?.destroy({ children: true });
+  }
+
+  /** The harbours on the map: their jetties, and the boats that belong there. */
+  setHarbours(harbours: readonly Harbour[]) {
+    const key = (h: Harbour) => `${h.x},${h.y},${h.rot}`,
+      keep = new Set(harbours.map(key));
+    if (keep.size === this.ports.size && [...keep].every((k) => this.ports.has(k))) return;
+    for (const [k, port] of this.ports)
+      if (!keep.has(k)) {
+        for (const f of port.boats) this.clear(f);
+        this.ports.delete(k);
+      }
+    for (const h of harbours) {
+      if (this.ports.has(key(h))) continue;
+      const out = seaward(h.rot),
+        // the water lies on the camera's side: the boats lie before the quay
+        before = out === Dir.E || out === Dir.S,
+        over = before ? depthKey(h.x + h.w - 1, h.y + h.h - 1, 21) : -Infinity,
+        boats: Floater[] = [];
+      for (const b of moored(h)) {
+        const f = this.make(b.id, b.x, b.y, headingOf(b.angle), over);
+        if (f) boats.push(f);
+      }
+      this.ports.set(key(h), { harbour: h, boats });
+    }
+    this.jetties.set(harbours);
     this.stale = true;
   }
 
   /** What floats on tile `i`; false for a piece whose picture is missing. */
   add(i: number, piece: BankPiece): boolean {
-    const { atlas, map } = this.host;
+    const { map } = this.host;
     const boat = piece.id in BOATS;
     const wx = Math.round((piece.x + map.originX) * 16),
       wy = Math.round((piece.y + map.originY) * 16);
     const heading = boat ? Math.floor(hash2(wx, wy, map.seed + 2143) * 24) : 0;
-    const key = boat ? `boats/${piece.id}_${heading}` : `banks/${piece.id}`;
-    if (!atlas.has(key)) return false;
+    const f = this.make(piece.id, piece.x, piece.y, heading);
+    if (!f) return false;
+    const list = this.tiles.get(i);
+    if (list) list.push(f);
+    else this.tiles.set(i, [f]);
+    this.stale = true;
+    return true;
+  }
+
+  private make(id: string, x: number, y: number, heading: number, over = -Infinity) {
+    const { map } = this.host,
+      key = id in BOATS ? `boats/${id}_${heading}` : `banks/${id}`;
+    if (!this.host.atlas.has(key)) return null;
     const foam = this.sprite(`${key}_foam`, this.host.ground);
     const body = this.sprite(key, this.host.objects)!;
     body.tint = this.host.tint();
+    const wx = Math.round((x + map.originX) * 16),
+      wy = Math.round((y + map.originY) * 16);
     const f: Floater = {
-      id: piece.id,
-      x: piece.x,
-      y: piece.y,
+      id,
+      x,
+      y,
       phase: hash2(wx, wy, map.seed + 2141) * Math.PI * 2,
       body,
       foam,
@@ -130,12 +196,10 @@ export class Floaters {
       lamp: null,
       beam: null,
       shownFor: APPEAR,
+      over,
+      tile: Math.round(y) * map.w + Math.round(x),
     };
-    const list = this.tiles.get(i);
-    if (list) list.push(f);
-    else this.tiles.set(i, [f]);
-    this.stale = true;
-    return true;
+    return f;
   }
 
   private sprite(key: string, parent: Container) {
@@ -152,36 +216,54 @@ export class Floaters {
   }
 
   setTint(tint: number) {
-    for (const list of this.tiles.values()) for (const f of list) f.body.tint = tint;
+    for (const f of this.all()) f.body.tint = tint;
+    this.jetties.setTint(tint);
   }
   /** The night, 0 day to 1 deep night. */
   setNight(night: number) {
     this.night = night;
+    this.jetties.setNight(night);
   }
 
   /** Gives every boat its course, or none. One that keeps its course sails on without a jump. */
   private plan() {
     this.stale = false;
-    const { map, clear } = this.host,
+    const { map, clear, lies } = this.host,
       boats: Floater[] = [],
-      still = new Set<number>();
+      still = new Set<number>(),
+      towers = new Set<number>();
     for (const [i, list] of this.tiles)
       for (const f of list)
         if (f.id in BOATS) boats.push(f);
-        else still.add(i);
-    const plan = planVoyages(map, boats, still, clear);
-    boats.forEach((f, n) => {
-      const next = plan.get(n) ?? null,
-        was = f.voyage;
-      if (was?.length === next?.length && was?.points[1].x === next?.points[1].x) return;
-      f.voyage = next;
-      f.shownFor = 0;
-      for (const s of f.wake) s.destroy();
-      f.wake = [];
-      if (next && this.host.atlas.has('boats/wake'))
-        for (let k = 0; k < WAKE * 2; k++)
-          f.wake.push(this.sprite('boats/wake', this.host.ground)!);
-    });
+        else {
+          still.add(i);
+          if (f.id === 'lighthouse') towers.add(i);
+        }
+    const open = (loose: boolean) => (x: number, y: number) => {
+      const lying = lies(y * map.w + x);
+      return clear(x, y) && lying !== 'fixed' && (loose || !lying);
+    };
+    // a harbour's boats have the first choice of the water before it
+    const taken = new Set<number>();
+    for (const { harbour, boats: own } of this.ports.values()) {
+      const plan = planHarbour(map, harbour, towers, taken, open(true));
+      own.forEach((f, n) => this.send(f, plan.get(n) ?? null));
+    }
+    this.lanes = new Set(taken);
+    for (const { harbour } of this.ports.values())
+      for (const t of harbour.water) still.add(t.y * map.w + t.x);
+    const plan = planVoyages(map, boats, still, open(false), taken);
+    boats.forEach((f, n) => this.send(f, plan.get(n) ?? null));
+  }
+  private send(f: Floater, next: Voyage | null) {
+    const was = f.voyage;
+    if (was?.length === next?.length && was?.points[1].x === next?.points[1].x) return;
+    f.voyage = next;
+    f.shownFor = 0;
+    for (const s of f.wake) s.destroy();
+    f.wake = [];
+    if (next && this.host.atlas.has('boats/wake'))
+      for (let k = 0; k < WAKE * 2; k++) f.wake.push(this.sprite('boats/wake', this.host.ground)!);
   }
 
   /**
@@ -199,11 +281,11 @@ export class Floaters {
   ) {
     if (this.stale) this.plan();
     if (moving) this.sailed += sail;
-    for (const list of this.tiles.values())
-      for (const f of list) {
-        f.shownFor = Math.min(APPEAR, f.shownFor + dt);
-        this.move(f, clock, near, moving, view);
-      }
+    this.jetties.show(near);
+    for (const f of this.all()) {
+      f.shownFor = Math.min(APPEAR, f.shownFor + dt);
+      this.move(f, clock, near, moving, view);
+    }
   }
 
   private move(
@@ -215,10 +297,13 @@ export class Floaters {
   ) {
     let { x, y } = f,
       far = 0,
+      pace = 1,
       turn = 1;
     const facing = PADDLE[f.id];
     if (f.voyage) {
-      far = f.voyage.start + this.sailed * BOATS[f.id].speed;
+      const { port } = f.voyage;
+      if (port) ({ far, pace } = outward(f.voyage, port, this.sailed));
+      else far = f.voyage.start + this.sailed * BOATS[f.id].speed;
       const at = voyageAt(f.voyage, far);
       x = at.x;
       y = at.y;
@@ -236,6 +321,7 @@ export class Floaters {
     const at = this.host.surface(x, y),
       shown =
         near &&
+        !(facing !== undefined && this.lanes.has(f.tile)) &&
         (!view ||
           (at.x > view.x - MARGIN &&
             at.x < view.x + view.w + MARGIN &&
@@ -260,12 +346,18 @@ export class Floaters {
     f.body.scale.x = turn;
     f.body.alpha = alpha;
     f.body.zIndex = depthKey(x, y, 10);
+    if (!f.voyage || pace === 0) f.body.zIndex = Math.max(f.body.zIndex, f.over);
     if (f.foam) {
       f.foam.position.set(px, py);
       f.foam.scale.x = turn;
       f.foam.alpha = alpha * (moving ? 0.8 + 0.2 * Math.sin(clock * 1.1 + f.phase) : 0.9);
     }
-    if (f.voyage && f.wake.length) this.trail(f, f.voyage, far, clock, alpha);
+    if (f.voyage && f.wake.length) {
+      // a boat at the jetty or backing out leaves no wake, and one under way draws it out slowly
+      const { port } = f.voyage,
+        drawn = !port ? 1 : pace <= 0 ? 0 : Math.min(1, (far - port.astern) / 1.6);
+      this.trail(f, f.voyage, far, clock, alpha * drawn * (pace < 1 ? 0.5 : 1));
+    }
   }
 
   /** The wake: strokes that spread and fade behind the stern, along the way it came. */
@@ -289,8 +381,9 @@ export class Floaters {
         s.rotation = Math.atan2((Math.cos(a) + Math.sin(a)) / 2, Math.cos(a) - Math.sin(a));
         s.scale.set(0.9 + 0.5 * (1 - fade), 0.9);
         s.alpha =
-          alpha * Math.min(1, fade * 1.1) * Math.min(1, (back - half * 0.7) * 8) * 0.75 +
-          0.05 * Math.sin(clock * 2 + k);
+          alpha *
+          (Math.min(1, fade * 1.1) * Math.min(1, (back - half * 0.7) * 8) * 0.75 +
+            0.05 * Math.sin(clock * 2 + k));
       }
     }
   }

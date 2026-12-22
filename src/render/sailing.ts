@@ -10,6 +10,7 @@
 import { hash2 } from '../engine/rng';
 import { levelAt } from '../world/elevation';
 import { Terrain, type GameMap } from '../world/tiles';
+import type { Port } from './harbourBoats';
 import { isRiver } from './waterPaint';
 
 /** Headings a boat is drawn at; heading 0 sails along +x, the next ones turn toward +y. */
@@ -39,8 +40,8 @@ export const BERTH = 0.4;
 /** The longest and the shortest round looked for, as the long half axis in tiles. */
 const SIZES = [10, 7.5, 5.5, 4, 2.8];
 /** Bearings tried for each size, and points checked along a tile of the course. */
-const BEARINGS = 8,
-  PER_TILE = 4;
+const BEARINGS = 8;
+export const PER_TILE = 4;
 
 export interface Vessel {
   id: string;
@@ -54,8 +55,10 @@ export interface Voyage {
   /** points of the closed course, evenly apart */
   points: readonly { x: number; y: number }[];
   length: number;
-  /** how far along it is at time 0, in tiles */
+  /** how far along it is at time 0, in tiles; a harbour's boat: in seconds */
   start: number;
+  /** a round from a harbour's jetty, with a rest there (harbourBoats.ts) */
+  port?: Port;
 }
 
 /** A closed bend through `v`: an ellipse with a swell in its sides, `a` by `b` tiles. */
@@ -96,7 +99,7 @@ const ROUND = Array.from({ length: 8 }, (_, k) => [
   Math.sin((k * Math.PI) / 4),
 ]);
 /** The tiles within `r` of a point, by their index; null past the map's edge. */
-function near(map: GameMap, x: number, y: number, r: number): number[] | null {
+export function near(map: GameMap, x: number, y: number, r: number): number[] | null {
   const out: number[] = [];
   for (const [dx, dy] of [[0, 0], ...ROUND]) {
     const tx = Math.round(x + dx * r),
@@ -111,13 +114,14 @@ function near(map: GameMap, x: number, y: number, r: number): number[] | null {
  * The courses of the vessels that sail, by their place in `vessels`. `clear(x, y)` says that a tile
  * is in sight with nothing built on it, and `still` are the tiles of what stands or lies in the
  * water. The vessels choose in an order of their own (by the seed), and none takes water that an
- * earlier one sails.
+ * earlier one sails, or that is `taken` already (by a harbour's boats).
  */
 export function planVoyages(
   map: GameMap,
   vessels: readonly Vessel[],
   still: ReadonlySet<number>,
   clear: (x: number, y: number) => boolean,
+  taken = new Set<number>(),
 ): Map<number, Voyage> {
   const roll = (v: Vessel, k: number) =>
     hash2(
@@ -126,7 +130,6 @@ export function planVoyages(
       map.seed + 2503 + k,
     );
   const homes = new Set(vessels.map((v) => Math.round(v.y) * map.w + Math.round(v.x)));
-  const taken = new Set<number>();
   const out = new Map<number, Voyage>();
   const order = vessels
     .map((v, n) => ({ v, n, r: roll(v, 0) }))
@@ -192,9 +195,19 @@ export function voyageAt(v: Voyage, far: number): { x: number; y: number; angle:
     k = Math.floor(at) % n,
     f = at - Math.floor(at),
     p = v.points[k],
-    q = v.points[(k + 1) % n],
-    // the way over a tile's length, so a heading does not flicker on the bends of the course
-    b = v.points[(k + n - 2) % n],
+    q = v.points[(k + 1) % n];
+  if (v.port) {
+    // its bow does not follow the course where it backs, so every point knows its heading
+    const a = v.port.angles[k],
+      turn = v.port.angles[(k + 1) % n] - a;
+    return {
+      x: p.x + (q.x - p.x) * f,
+      y: p.y + (q.y - p.y) * f,
+      angle: a + Math.atan2(Math.sin(turn), Math.cos(turn)) * f,
+    };
+  }
+  // the way over a tile's length, so a heading does not flicker on the bends of the course
+  const b = v.points[(k + n - 2) % n],
     e = v.points[(k + 3) % n];
   return {
     x: p.x + (q.x - p.x) * f,

@@ -1929,8 +1929,8 @@ export class Builder {
   }
   /** The harbour whose jetty lies on (x, y): nothing else is built there. */
   jettyAt(x: number, y: number): Station | undefined {
-    return this.stations.find((s) =>
-      jettyTiles(s.def, s.x, s.y, s.rot).some((t) => t.x === x && t.y === y),
+    return this.stations.find(
+      (s) => s.def.jetty && jettyTiles(s.def, s.x, s.y, s.rot).some((t) => t.x === x && t.y === y),
     );
   }
   /** Output multiplier a harvesting station would get on a tile (1 for others). */

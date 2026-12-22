@@ -49,3 +49,23 @@ export function jettyTiles(
       });
   return tiles;
 }
+
+/** A harbour as its picture needs it: corner, footprint as it stands, turn, and its jetty's tiles. */
+export interface Harbour {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rot: number;
+  water: readonly { x: number; y: number }[];
+}
+
+/** The harbours among the stations. */
+export function harboursOf(
+  stations: Iterable<{ x: number; y: number; w: number; h: number; rot: number; def: StationDef }>,
+): Harbour[] {
+  const out: Harbour[] = [];
+  for (const { x, y, w, h, rot, def } of stations)
+    if (def.jetty) out.push({ x, y, w, h, rot, water: jettyTiles(def, x, y, rot) });
+  return out;
+}

@@ -249,6 +249,7 @@ import { Catenary, type SupplyKind } from './sim/catenary';
 import { biomeDef, biomeAt } from './sim/biomes';
 import { decorDef as decorDefOf } from './sim/build';
 import { HouseRegistry } from './sim/houses';
+import { harboursOf } from './sim/harbour';
 import { TownCouncil } from './sim/council';
 import { townRankIndex } from './sim/townRank';
 import { PeopleSim } from './sim/people';
@@ -1668,7 +1669,8 @@ export class Game implements UiHost {
       !!(
         this.builder.stationAt(x, y) ||
         this.builder.buildingAt(x, y) ||
-        this.builder.decorAt(x, y)
+        this.builder.decorAt(x, y) ||
+        this.builder.jettyAt(x, y)
       );
     // the terrain dressing is drawn round the places the player has built (picture only)
     this.world.dressingSites = () =>
@@ -2641,6 +2643,7 @@ export class Game implements UiHost {
       }
       if (this.stationPanel.station === s) this.stationPanel.render();
     }
+    if (s.def.jetty) this.world.setHarbours(harboursOf(this.builder.stations));
     this.towns?.refresh();
   }
   /** A save from another format version was loaded: say which and what was defaulted. */

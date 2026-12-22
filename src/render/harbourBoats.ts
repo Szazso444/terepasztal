@@ -1,0 +1,271 @@
+/**
+ * The boats of a harbour (src/sim/harbour.ts): where they berth at its jetty and the round each
+ * sails from there. A boat lies alongside with its bow to the quay; it backs out past the end of
+ * the jetty, turns, goes round over open water and comes in again, and rests before the next round.
+ * The boats of one harbour take turns: they all need the same time for a round and its rest, and
+ * leave evenly apart.
+ *
+ * Picture only. boatView.ts draws the boats, harbourView.ts the jetty.
+ */
+import { hash2 } from '../engine/rng';
+import { DIR_DX, DIR_DY } from '../engine/iso';
+import { seaward, type Harbour } from '../sim/harbour';
+import { levelAt } from '../world/elevation';
+import { Terrain, type GameMap } from '../world/tiles';
+import { BERTH, BOATS, PER_TILE, near, type Voyage } from './sailing';
+
+/** A boat's place at the jetty, from the middle of the footprint: tiles out and to one side. */
+interface Place {
+  id: string;
+  far: number;
+  side: number;
+  /** the bow points this way: inland, or along the quay */
+  bow: 'in' | 'along';
+}
+/** The jetty's end (tools/asset-pipeline/harbour/render.py) and a boat's lane beside the deck. */
+export const JETTY_END = 2.44,
+  LANE = 0.42;
+/** The two that sail, one on each side of the jetty, and the dinghy that waits under the crane. */
+export const BERTHS: readonly Place[] = [
+  { id: 'fishing_blue', far: 1.62, side: LANE, bow: 'in' },
+  { id: 'fishing_brown', far: 1.62, side: -LANE, bow: 'in' },
+  { id: 'dinghy', far: 1.0, side: -0.69, bow: 'along' },
+];
+/** Where a boat backing out begins to turn, and the bend it backs through. */
+const TURN_AT = 2.2,
+  BEND = 0.55;
+/** Rounds looked for, the widest first: how far out and how far to the side, in tiles. */
+const ROUNDS = [
+  [9, 7],
+  [9, 4],
+  [6.5, 5],
+  [6.5, 3],
+  [4.5, 3.5],
+  [7, 1.8],
+  [4.5, 2],
+  [2.4, 4],
+  [3, 2.4],
+  [2.2, 1.6],
+  [1.6, 1.3],
+] as const;
+/** The pace of a boat backing out or coming alongside, as a share of its own. */
+const SLOW = 0.5;
+/** Tiles over which it comes in slowly. */
+const COMING_IN = 1.3;
+/** The least a boat rests at the jetty, in seconds. */
+const REST = 14;
+
+/** The parts of a harbour boat's round: backed, at full pace, coming in, and the rest before it. */
+export interface Port {
+  /** the heading at every point of the course, in radians from +x toward +y */
+  angles: readonly number[];
+  /** tiles it backs at the start, and comes in slowly at the end */
+  astern: number;
+  slow: number;
+  /** seconds at the jetty */
+  rest: number;
+}
+
+const middle = (h: Harbour) => ({ x: h.x + (h.w - 1) / 2, y: h.y + (h.h - 1) / 2 });
+
+/** A point `far` tiles out and `side` tiles to the side of a harbour, in map tiles. */
+export function at(h: Harbour, far: number, side: number): { x: number; y: number } {
+  const out = seaward(h.rot),
+    c = middle(h),
+    dx = DIR_DX[out],
+    dy = DIR_DY[out];
+  // the side is a quarter clockwise from the way out
+  return { x: c.x + dx * far - dy * side, y: c.y + dy * far + dx * side };
+}
+
+/** The boats of a harbour as they lie at its jetty. */
+export function moored(h: Harbour): { id: string; x: number; y: number; angle: number }[] {
+  const out = seaward(h.rot),
+    inland = Math.atan2(-DIR_DY[out], -DIR_DX[out]);
+  return BERTHS.map((b) => ({
+    id: b.id,
+    ...at(h, b.far, b.side),
+    angle: b.bow === 'in' ? inland : inland + Math.PI / 2,
+  }));
+}
+
+interface Step {
+  far: number;
+  side: number;
+}
+/** A quarter of an ellipse from `a`, setting off along `from`, to `b`, `n` points without `a`. */
+function quarter(a: Step, b: Step, from: 'far' | 'side'): Step[] {
+  const n = Math.max(
+    6,
+    Math.ceil((Math.abs(b.far - a.far) + Math.abs(b.side - a.side)) * PER_TILE * 2),
+  );
+  return Array.from({ length: n }, (_, k) => {
+    const t = ((k + 1) / n) * (Math.PI / 2),
+      s = Math.sin(t),
+      c = 1 - Math.cos(t);
+    return from === 'far'
+      ? { far: a.far + (b.far - a.far) * s, side: a.side + (b.side - a.side) * c }
+      : { far: a.far + (b.far - a.far) * c, side: a.side + (b.side - a.side) * s };
+  });
+}
+function straight(a: Step, b: Step): Step[] {
+  const n = Math.max(2, Math.ceil(Math.hypot(b.far - a.far, b.side - a.side) * PER_TILE * 2));
+  return Array.from({ length: n }, (_, k) => ({
+    far: a.far + ((b.far - a.far) * (k + 1)) / n,
+    side: a.side + ((b.side - a.side) * (k + 1)) / n,
+  }));
+}
+
+/** The round of the boat at `b`, `out` by `wide` tiles, turned toward `way` (1 or -1). */
+function round(b: Place, out: number, wide: number, way: number) {
+  const berth = { far: b.far, side: b.side },
+    turn = { far: TURN_AT, side: b.side },
+    backed = { far: TURN_AT + BEND, side: b.side - way * BEND },
+    first = { far: backed.far + out * 0.45, side: b.side + way * wide },
+    top = { far: backed.far + out, side: b.side + way * wide * 0.5 },
+    last = { far: backed.far + out * 0.4, side: b.side };
+  return {
+    astern: [berth, ...straight(berth, turn), ...quarter(turn, backed, 'far')],
+    ahead: [
+      backed,
+      ...quarter(backed, first, 'side'),
+      ...quarter(first, top, 'far'),
+      ...quarter(top, last, 'side'),
+      ...straight(last, berth),
+    ],
+  };
+}
+
+/** Points evenly apart along a line of steps, on the map, each with the heading there. */
+function even(h: Harbour, line: readonly Step[], backward: boolean) {
+  const pts = line.map((p) => at(h, p.far, p.side)),
+    far = [0];
+  for (let k = 1; k < pts.length; k++)
+    far.push(far[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y));
+  const length = far[pts.length - 1],
+    n = Math.max(4, Math.round(length * PER_TILE)),
+    points: { x: number; y: number }[] = [],
+    angles: number[] = [];
+  for (let k = 0, i = 0; k < n; k++) {
+    const d = (length * k) / n;
+    while (far[i + 1] < d) i++;
+    const f = (d - far[i]) / (far[i + 1] - far[i] || 1),
+      p = pts[i],
+      q = pts[i + 1];
+    points.push({ x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f });
+    // the way from the middle of the piece before to the middle of this one
+    const b = pts[Math.max(0, i - 1)],
+      e = pts[Math.min(pts.length - 1, i + 2)];
+    angles.push(Math.atan2(e.y - b.y, e.x - b.x) + (backward ? Math.PI : 0));
+  }
+  return { points, angles, length };
+}
+
+/** Seconds a round takes at `speed`, without the rest. */
+const underWay = (length: number, p: Pick<Port, 'astern' | 'slow'>, speed: number) =>
+  (p.astern + p.slow) / (speed * SLOW) + (length - p.astern - p.slow) / speed;
+
+/**
+ * The rounds of a harbour's boats by their place in `BERTHS`, for those that find one: over water of
+ * one level where `clear` says nothing stands, clear of `still` and of the water `taken` by others,
+ * which it adds its own to. The jetty's tiles are theirs, whatever `clear` says of them.
+ */
+export function planHarbour(
+  map: GameMap,
+  h: Harbour,
+  still: ReadonlySet<number>,
+  taken: Set<number>,
+  clear: (x: number, y: number) => boolean,
+): Map<number, Voyage> {
+  const quay = at(h, 1, 0.5),
+    level = levelAt(map, Math.round(quay.x), Math.round(quay.y)),
+    own = new Set(h.water.map((t) => t.y * map.w + t.x)),
+    free = (i: number) =>
+      own.has(i) ||
+      (map.terrain[i] === Terrain.Water &&
+        levelAt(map, i % map.w, Math.floor(i / map.w)) === level &&
+        !taken.has(i) &&
+        !still.has(i) &&
+        clear(i % map.w, Math.floor(i / map.w))),
+    found = new Map<number, Voyage>(),
+    mine = new Set<number>();
+  BERTHS.forEach((b, n) => {
+    if (b.bow !== 'in') return;
+    const { half } = BOATS[b.id],
+      away = Math.sign(b.side);
+    search: for (const [out, wide] of ROUNDS)
+      for (const way of [away, -away]) {
+        const steps = round(b, out, wide, way),
+          back = even(h, steps.astern, true),
+          on = even(h, steps.ahead, false),
+          swept = new Set<number>();
+        const passes = (p: { x: number; y: number }, r: number) => {
+          const tiles = near(map, p.x, p.y, r);
+          tiles?.forEach((i) => swept.add(i));
+          return tiles !== null && tiles.every(free);
+        };
+        // alongside the jetty the hull keeps to its own lane; out on the water it keeps its berth
+        const lane = (k: number, of: number, length: number, end: boolean) =>
+          (end ? length * (1 - k / of) : (length * k) / of) < TURN_AT - b.far + 0.3;
+        if (
+          !back.points.every((p, k) =>
+            passes(p, lane(k, back.points.length, back.length, false) ? half + 0.15 : half + BERTH),
+          ) ||
+          !on.points.every((p, k) =>
+            passes(p, lane(k, on.points.length, on.length, true) ? half + 0.15 : half + BERTH),
+          )
+        )
+          continue;
+        for (const i of swept) mine.add(i);
+        const length = back.length + on.length;
+        found.set(n, {
+          id: b.id,
+          points: [...back.points, ...on.points],
+          length,
+          start: 0,
+          port: {
+            angles: [...back.angles, ...on.angles],
+            astern: back.length,
+            slow: COMING_IN,
+            rest: REST,
+          },
+        });
+        break search;
+      }
+  });
+  for (const i of mine) taken.add(i);
+  // the longest round and its rest set the time of all of them; `start` is a boat's turn, in seconds
+  const cycle = Math.max(
+      0,
+      ...[...found.values()].map((v) => REST + underWay(v.length, v.port!, BOATS[v.id].speed)),
+    ),
+    first = hash2(h.x + map.originX, h.y + map.originY, map.seed + 2557);
+  let turn = 0;
+  for (const v of found.values()) {
+    v.port!.rest = cycle - underWay(v.length, v.port!, BOATS[v.id].speed);
+    v.start = cycle * (first + turn++ / found.size);
+  }
+  return found;
+}
+
+/**
+ * How far along its round a harbour boat is `seconds` after time 0, in tiles, and its pace: 0 at the
+ * jetty, below 0 backing out, up to 1 on the water.
+ */
+export function outward(v: Voyage, port: Port, seconds: number): { far: number; pace: number } {
+  const { speed } = BOATS[v.id],
+    cycle = port.rest + underWay(v.length, port, speed);
+  let t = (((v.start + seconds) % cycle) + cycle) % cycle;
+  t -= port.rest;
+  if (t <= 0) return { far: 0, pace: 0 };
+  const back = port.astern / (speed * SLOW);
+  if (t < back) return { far: t * speed * SLOW, pace: -SLOW };
+  t -= back;
+  const main = v.length - port.astern - port.slow;
+  if (t < main / speed) {
+    const far = t * speed;
+    return { far: port.astern + far, pace: 1 };
+  }
+  t -= main / speed;
+  return { far: Math.min(v.length - 1e-6, v.length - port.slow + t * speed * SLOW), pace: SLOW };
+}

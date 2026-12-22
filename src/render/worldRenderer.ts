@@ -32,6 +32,7 @@ import {
   type PropKind,
   idx,
   inBounds,
+  terrainAt,
 } from '../world/tiles';
 import { EDGE_STRIP_TILES } from '../world/edgeStrip';
 import type { RegionState } from '../world/regions';
@@ -56,6 +57,7 @@ import { standOnGround, LEVEL_GROUND, type Ground } from './slope';
 import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
+import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, type WaterWind } from './waterMotion';
 import { isRiver } from './waterPaint';
@@ -255,6 +257,8 @@ interface GroundFitSprites {
   weeds: Sprite;
   /** The texture they are drawn on, the building's own; null when nothing grows. */
   weedsTexture: Texture | null;
+  /** The picture's anchor in tiles. */
+  anchor: { x: number; y: number };
   /** The picture's feet and the tile it stands on, which the weeds grow from. */
   feet: readonly Foot[];
   x: number;
@@ -3244,6 +3248,11 @@ export class WorldRenderer {
       if (part) part.zIndex += by;
   }
 
+  /** The harbours: their jetties and boats on the water behind them (boatView.ts). */
+  setHarbours(harbours: readonly Harbour[]) {
+    this.banks.floaters.setHarbours(harbours);
+  }
+
   /** Place or update a tall structure sprite keyed by id in the depth-sorted object layer. */
   private readonly structureOvers = new Map<string, Sprite>();
   setStructure(
@@ -3277,7 +3286,7 @@ export class WorldRenderer {
       // a copy of its atlas frame, texel for texel, sampled without mipmaps (surfaceAssets.ts)
       s.texture = this.surfaces.picture(frame, f);
       this.buildingLife.place(id, s, frame, building.scale);
-      const art = this.fitToGround(id, s, frame, f, building.scale, x, y);
+      const art = this.fitToGround(id, s, frame, f, building.scale, x, y, dx, dy);
       this.setFooting(id, s, frame, building.scale, x, y, dx, dy, art.base ?? null);
       let light = this.windowLights.get(id);
       if (!light) {
@@ -3318,6 +3327,8 @@ export class WorldRenderer {
     scale: number,
     x: number,
     y: number,
+    dx: number,
+    dy: number,
   ) {
     const art = this.surfaces.groundFit(frame, f, scale);
     let fit = this.groundFits.get(id);
@@ -3327,6 +3338,7 @@ export class WorldRenderer {
         foot: new Sprite({ cullable: true }),
         weeds: new Sprite({ cullable: true }),
         weedsTexture: null,
+        anchor: { x, y },
         feet: [],
         x: 0,
         y: 0,
@@ -3348,6 +3360,15 @@ export class WorldRenderer {
     fit.feet = art.feet;
     fit.x = Math.round(x);
     fit.y = Math.round(y);
+    const off = worldToTile(dx, dy);
+    fit.anchor = { x: x + off.x, y: y + off.y };
+    // a shadow is fainter on water, which throws the sky back
+    const wet = [
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ].filter(([ox, oy]) => terrainAt(this.map, fit.x + ox, fit.y + oy) === Terrain.Water);
+    fit.shadow.alpha = 1 - 0.16 * wet.length;
     this.growWeeds(fit);
     setOwnTint(fit.weeds, this.propTint);
     placeGroundFit(fit, s);
@@ -3495,13 +3516,26 @@ export class WorldRenderer {
   }
   /** Draw a building's weeds and pebbles for the ground its tile has now (none on paving). */
   private growWeeds(fit: GroundFitSprites) {
-    const { x, y, feet } = fit,
+    const { x, y } = fit,
+      feet = fit.feet,
       ground = footGround(materialAt(this.map, x, y), this.city.has(idx(this.map, x, y))),
       on = `${x},${y}|${ground}`;
     if (fit.drawn?.feet === feet && fit.drawn.on === on) return;
     fit.drawn = { feet, on };
+    // none grows along a wall that stands in the water: a harbour's quay
+    const dry = feet.filter((f) => {
+      const at = worldToTile(f.x, f.y),
+        [ox, oy] = f.right ? [0.15, 0] : [0, 0.15];
+      return (
+        terrainAt(
+          this.map,
+          Math.round(fit.anchor.x + at.x + ox),
+          Math.round(fit.anchor.y + at.y + oy),
+        ) !== Terrain.Water
+      );
+    });
     const art = this.surfaces.weeds(
-      footScatter(feet, x + this.map.originX, y + this.map.originY, ground),
+      footScatter(dry, x + this.map.originX, y + this.map.originY, ground),
       ground,
     );
     showWeeds(fit, art?.texture ?? null);
