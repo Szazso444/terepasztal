@@ -825,6 +825,9 @@ export function generateStructuresAtlas(): AtlasImage {
       CIVIC_OX,
       CIVIC_OY,
     );
+  // the second look of a house (sim/houses.ts): a painting of its own, the same drawing without it
+  for (let l = 2; l <= 4; l++)
+    addTurns(ab, `structures/townhouse_${l}2`, () => residence(l), CIVIC_OX, CIVIC_OY);
   ab.add('structures/power_line', powerLine().toImageData(), 8, 35);
   return ab.build(2048);
 }

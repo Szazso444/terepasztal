@@ -1830,6 +1830,27 @@
       ]
     },
     {
+      "id": "townhouse_22",
+      "source": "assets\\source\\models\\townhouse_22.png",
+      "frames": [
+        "structures/townhouse_22"
+      ]
+    },
+    {
+      "id": "townhouse_32",
+      "source": "assets\\source\\models\\townhouse_32.png",
+      "frames": [
+        "structures/townhouse_32"
+      ]
+    },
+    {
+      "id": "townhouse_42",
+      "source": "assets\\source\\models\\townhouse_42.png",
+      "frames": [
+        "structures/townhouse_42"
+      ]
+    },
+    {
       "id": "windmill",
       "source": "assets\\source\\windmill-2026-10-17\\windmill-a0-r0.png",
       "frames": [
@@ -1877,15 +1898,15 @@
       }
     },
     "structures": {
-      "frames": 138,
-      "uniqueImages": 60,
-      "width": 3998,
-      "height": 2250,
+      "frames": 141,
+      "uniqueImages": 63,
+      "width": 4035,
+      "height": 2267,
       "capped": {
-        "texels": 9334237,
-        "haze": 217886,
-        "solid": 9097994,
-        "white": 66813,
+        "texels": 9339333,
+        "haze": 220511,
+        "solid": 9100419,
+        "white": 66859,
         "amber": 76474,
         "compressed": 5264
       }

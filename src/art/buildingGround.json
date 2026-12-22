@@ -8327,6 +8327,114 @@
         }
       ]
     },
+    "structures/townhouse_22": {
+      "source": "illustrated",
+      "rot": 0,
+      "footprint": [[0, 0]],
+      "foot": [
+        [-5.63, -12.17],
+        [24.39, 2.84],
+        [5.66, 12.21],
+        [-24.36, -2.8]
+      ],
+      "fit": "walls",
+      "baked": 2,
+      "front": {
+        "side": "S",
+        "edge": [
+          [-24.36, -2.8],
+          [5.66, 12.21]
+        ],
+        "visible": true
+      },
+      "doors": [
+        {
+          "kind": "street",
+          "tile": [0, 0],
+          "side": "S",
+          "reach": [0, 1],
+          "point": [-7.48, 3.2],
+          "width": 2.8,
+          "offset": 0.06
+        }
+      ]
+    },
+    "structures/townhouse_22_r1": {
+      "source": "generated",
+      "rot": 1,
+      "footprint": [[0, 0]],
+      "foot": [
+        [1.47, -7.75],
+        [20, 1.51],
+        [-1.47, 12.25],
+        [-20, 2.99]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "W",
+        "edge": [
+          [1.47, -7.75],
+          [-20, 2.99]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/townhouse_22_r2": {
+      "source": "generated",
+      "rot": 2,
+      "footprint": [[0, 0]],
+      "foot": [
+        [-1.47, -7.75],
+        [20, 2.99],
+        [1.47, 12.25],
+        [-20, 1.51]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "N",
+        "edge": [
+          [-1.47, -7.75],
+          [20, 2.99]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/townhouse_22_r3": {
+      "source": "generated",
+      "rot": 3,
+      "footprint": [[0, 0]],
+      "foot": [
+        [1.47, -7.75],
+        [20, 1.51],
+        [-1.47, 12.25],
+        [-20, 2.99]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "E",
+        "edge": [
+          [20, 1.51],
+          [-1.47, 12.25]
+        ],
+        "visible": true
+      },
+      "doors": [
+        {
+          "kind": "street",
+          "tile": [0, 0],
+          "side": "E",
+          "reach": [1, 0],
+          "point": [8, 0.26],
+          "width": 4,
+          "offset": 0.06
+        }
+      ]
+    },
     "structures/townhouse_2_r1": {
       "source": "generated",
       "rot": 1,
@@ -8435,6 +8543,104 @@
         }
       ]
     },
+    "structures/townhouse_32": {
+      "source": "illustrated",
+      "rot": 0,
+      "footprint": [[0, 0]],
+      "foot": [
+        [-4.11, -13.58],
+        [24.14, 2.24],
+        [3.89, 12.36],
+        [-24.36, -3.46]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "S",
+        "edge": [
+          [-24.36, -3.46],
+          [3.89, 12.36]
+        ],
+        "visible": true
+      },
+      "doors": [
+        {
+          "kind": "street",
+          "tile": [0, 0],
+          "side": "S",
+          "reach": [0, 1],
+          "point": [-16.98, 0.74],
+          "width": 3.3,
+          "offset": -0.24
+        }
+      ]
+    },
+    "structures/townhouse_32_r1": {
+      "source": "generated",
+      "rot": 1,
+      "footprint": [[0, 0]],
+      "foot": [
+        [1.47, -7.75],
+        [20, 1.51],
+        [-1.47, 12.25],
+        [-20, 2.99]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "W",
+        "edge": [
+          [1.47, -7.75],
+          [-20, 2.99]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/townhouse_32_r2": {
+      "source": "generated",
+      "rot": 2,
+      "footprint": [[0, 0]],
+      "foot": [
+        [-1.47, -7.75],
+        [20, 2.99],
+        [1.47, 12.25],
+        [-20, 1.51]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "N",
+        "edge": [
+          [-1.47, -7.75],
+          [20, 2.99]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/townhouse_32_r3": {
+      "source": "generated",
+      "rot": 3,
+      "footprint": [[0, 0]],
+      "foot": [
+        [1.47, -7.75],
+        [20, 1.51],
+        [-1.47, 12.25],
+        [-20, 2.99]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "E",
+        "edge": [
+          [20, 1.51],
+          [-1.47, 12.25]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
     "structures/townhouse_3_r1": {
       "source": "generated",
       "rot": 1,
@@ -8532,6 +8738,94 @@
           "offset": 0.3
         }
       ]
+    },
+    "structures/townhouse_42": {
+      "source": "illustrated",
+      "rot": 0,
+      "footprint": [[0, 0]],
+      "foot": [
+        [-5.78, -12.28],
+        [24.45, 2.84],
+        [5.68, 12.22],
+        [-24.55, -2.89]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "S",
+        "edge": [
+          [-24.55, -2.89],
+          [5.68, 12.22]
+        ],
+        "visible": true
+      },
+      "doors": []
+    },
+    "structures/townhouse_42_r1": {
+      "source": "generated",
+      "rot": 1,
+      "footprint": [[0, 0]],
+      "foot": [
+        [1.47, -7.75],
+        [20, 1.51],
+        [-1.47, 12.25],
+        [-20, 2.99]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "W",
+        "edge": [
+          [1.47, -7.75],
+          [-20, 2.99]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/townhouse_42_r2": {
+      "source": "generated",
+      "rot": 2,
+      "footprint": [[0, 0]],
+      "foot": [
+        [-1.47, -7.75],
+        [20, 2.99],
+        [1.47, 12.25],
+        [-20, 1.51]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "N",
+        "edge": [
+          [-1.47, -7.75],
+          [20, 2.99]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/townhouse_42_r3": {
+      "source": "generated",
+      "rot": 3,
+      "footprint": [[0, 0]],
+      "foot": [
+        [1.47, -7.75],
+        [20, 1.51],
+        [-1.47, 12.25],
+        [-20, 2.99]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "E",
+        "edge": [
+          [20, 1.51],
+          [-1.47, 12.25]
+        ],
+        "visible": true
+      },
+      "doors": []
     },
     "structures/townhouse_4_r1": {
       "source": "generated",

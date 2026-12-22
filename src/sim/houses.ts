@@ -7,6 +7,7 @@ import { content, type Cost } from '../data/content';
 import { rules, daySeconds } from './rules';
 import { STR } from '../strings';
 import { sfx } from '../engine/audio';
+import { hash2 } from '../engine/rng';
 import {
   advanceWork,
   isSite,
@@ -24,6 +25,11 @@ import {
 export const HOUSE_ID = 'townhouse';
 /** The highest level with a picture of its own (`townhouse_4`); the levels above draw that one. */
 export const HOUSE_TOP_PICTURE = 4;
+/**
+ * A house from level 2 up has two looks, `townhouse_2` and `townhouse_22`, so that a street is no
+ * row of one house. The tile decides, for good: nothing of it is kept in the save.
+ */
+const secondLook = (x: number, y: number) => hash2(x, y, 0x40a5e) < 0.5;
 /** Houses belong to the first age: their levels open one per age from the Steam age. */
 const HOUSE_FIRST_AGE = 0;
 
@@ -180,7 +186,8 @@ export class HouseRegistry {
     const s = this.stage(h);
     if (s < 3) return `structures/${HOUSE_ID}_s${s}`;
     const l = Math.min(h.level, HOUSE_TOP_PICTURE);
-    return l > 1 ? `structures/${HOUSE_ID}_${l}` : `structures/${HOUSE_ID}`;
+    if (l < 2) return `structures/${HOUSE_ID}`;
+    return `structures/${HOUSE_ID}_${l}${secondLook(h.x, h.y) ? '2' : ''}`;
   }
   /** Frame for any decor piece: houses by stage and level, everything else by id. */
   frameFor(d: Decor) {

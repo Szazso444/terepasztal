@@ -118,6 +118,27 @@ export const POT_GROUPS = [
       [155, 47],
     ],
   },
+  // their second looks
+  { keys: names('townhouse_22'), work: false, stack: true, at: [[105, 6]] },
+  {
+    keys: names('townhouse_32'),
+    work: false,
+    stack: true,
+    at: [
+      [49, 5],
+      [109, 24],
+    ],
+  },
+  {
+    keys: names('townhouse_42'),
+    work: false,
+    stack: true,
+    at: [
+      [53, 5],
+      [106, 30],
+      [158, 58],
+    ],
+  },
   { keys: names('townhouse_s0'), work: false, exact: true, at: [[121.5, 4]] },
   { keys: names('townhouse_s1', 'townhouse_s2'), work: false, exact: true, at: [[142.4, 5]] },
   // stations: one stack, the clock gable is none; a turned placeholder has a stove pipe at the back

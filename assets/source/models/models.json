@@ -695,5 +695,47 @@
    1,
    1
   ]
+ },
+ "townhouse_22": {
+  "file": "townhouse_22.png",
+  "ax": 108.44,
+  "ay": 186.13,
+  "frames": [
+   "structures/townhouse_22"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_32": {
+  "file": "townhouse_32.png",
+  "ax": 105.43,
+  "ay": 218.69,
+  "frames": [
+   "structures/townhouse_32"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_42": {
+  "file": "townhouse_42.png",
+  "ax": 109.2,
+  "ay": 248.65,
+  "frames": [
+   "structures/townhouse_42"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
  }
 }
