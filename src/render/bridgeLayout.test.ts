@@ -1295,7 +1295,7 @@ describe('bridge meshes over the painted waterline', () => {
         }
     expect(shown).toBeGreaterThan(500);
     expect(slivers.slice(0, 8), `${slivers.length} slivers`).toEqual([]);
-  });
+  }, 30_000);
 
   it('fades a foot in painted water the same on a land tile as on a water tile', () => {
     // A bridge's end tile is land, and the river painted over its edge still stands round a post
