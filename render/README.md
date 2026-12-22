@@ -44,7 +44,8 @@ The pixel counts alone do not say which fault is which: look at every spot of th
 
 No `AudioContext` (the synth draws from `Math.random` at wall-clock moments), sway, smoke and rain held between
 draws, the wheel phase set to zero before each shot (it depended on when sprite pages loaded), toasts and the
-tooltip ring hidden.
+tooltip ring hidden, the situation chips' progress ring held at zero (`.sit-ring`, set from script: it made the
+control differ in `over-cz3` and `over3` on 12-22; with it pinned, all 29 the same).
 
 ## What it does not cover
 
