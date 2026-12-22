@@ -185,6 +185,8 @@ function pieceAt(track: TrackGraph, x: number, y: number): PieceSpec | null {
   return p ? { ...pieceSpec(p), health: p.wear.health } : null;
 }
 const stationLevelOf = (s: Station): StationLevel => ({ level: s.level, work: s.work });
+/** The level a station or works has, or is on its way to. */
+const reaches = (x: { level?: number; work?: Work | null }) => x.work?.to ?? x.level ?? 1;
 const worksLevelOf = (b: Building): WorksLevel => ({ level: b.level, work: b.work });
 
 /** The money an operation cost: only those that move ground or dig carry any. */
@@ -510,6 +512,12 @@ export class BuildStep implements HistoryStep {
       if (op.op === 'ground' || op.op === 'dig')
         for (const c of op.changes)
           if (!c.held && b.holdsLevel(c.x, c.y)) return STR.history.builtOver;
+    // a level raised again since (the town council does) is not this step's to take back
+    for (const op of this.ops) {
+      if (op.op !== 'stationLevel' && op.op !== 'worksLevel') continue;
+      const now = op.op === 'stationLevel' ? op.station : op.building;
+      if (reaches(now) > reaches(forward ? op.was : op.now)) return STR.history.builtOver;
+    }
     const rails: Tile[] = [];
     for (const op of this.ops) {
       if (op.op === 'track' && (forward ? op.was : op.now)) rails.push(...op.tiles);

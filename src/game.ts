@@ -248,6 +248,8 @@ import { Catenary, type SupplyKind } from './sim/catenary';
 import { biomeDef, biomeAt } from './sim/biomes';
 import { decorDef as decorDefOf } from './sim/build';
 import { HouseRegistry } from './sim/houses';
+import { TownCouncil } from './sim/council';
+import { townRankIndex } from './sim/townRank';
 import { PeopleSim } from './sim/people';
 import { ownsBorderChunk } from './sim/expand';
 import { generatorOf, groundOf } from './sim/ground';
@@ -378,6 +380,7 @@ export class Game implements UiHost {
   stores = new StoreRegistry();
   power!: PowerGrid;
   houses!: HouseRegistry;
+  council!: TownCouncil;
   /** overview: train picked with a click, and a route being recorded for it */
   private ovSelected: number | null = null;
   private recording: { trainId: number; stops: number[] } | null = null;
@@ -563,6 +566,7 @@ export class Game implements UiHost {
             color: TOWN_COLORS[t.color % TOWN_COLORS.length],
             founded: m.houses > 0 && m.warehouses > 0,
             population,
+            rank: STR.council.ranks[townRankIndex(population)],
             balance: this.overviewBalanceOf(t, m, population),
           };
         })
@@ -1435,6 +1439,9 @@ export class Game implements UiHost {
         20,
       );
     this.builder.onIndustryPlaced = (x, y) => this.houses.industryPlaced(x, y);
+    this.council = new TownCouncil(this.builder, this.houses, this.towns, this.seed);
+    this.council.trainAt = (s) => !!this.fleet.trainAt(s);
+    this.council.onRank = (t, rank) => this.onTownRank(t, rank);
     this.power = new PowerGrid(this.map);
     this.catenary = new Catenary(this.map);
     this.builder.catenary = this.catenary;
@@ -1811,6 +1818,7 @@ export class Game implements UiHost {
       inventory: this.inventory,
       towns: this.towns,
       houses: this.houses,
+      council: this.council,
       contracts: this.contracts,
       contractJobs: this.contractJobs,
       clock: this.clock,
@@ -1879,6 +1887,7 @@ export class Game implements UiHost {
       trade: this.trade,
       towns: this.towns,
       houses: this.houses,
+      council: this.council,
       power: this.power,
       notices: this.notices,
       atlas: this.atlas,
@@ -2021,6 +2030,7 @@ export class Game implements UiHost {
         buildings: [...this.builder.buildings.values()].map(buildingToJSON),
         wires: this.catenary.toJSON(),
         houses: this.houses.toJSON(),
+        council: this.council.toJSON(),
         people: this.people.toJSON(),
         roads: this.builder.roads.toJSON(),
         landmarks: this.landmarks.toJSON(),
@@ -2177,6 +2187,7 @@ export class Game implements UiHost {
       this.onBuildingChanged(b, false);
     }
     this.towns.load(j.towns);
+    this.council.load(j.council);
     // every game has a depot; goods saved with no place of their own wait in it
     this.ensureDepot();
     // the stations and towns went in past the builder: the stores are derived from them, then
@@ -2744,10 +2755,12 @@ export class Game implements UiHost {
   /**
    * A station, works or house finished its upgrade: a halo over it, the chime, a toast, and in play
    * a notice that leads to it. A house's level already has its toast (`HouseRegistry.onMessage`),
-   * so it gets no second one here.
+   * so it gets no second one here. What the town council raised gets the halo alone: it happens
+   * unasked and often, and the town hall's panel lists it.
    */
   private onUpgraded(e: Upgraded) {
     this.halos.spawn(e.x, e.y, e.w, e.h, 'building');
+    if (e.council) return;
     sfx('upgrade.done');
     const text = this.upgradeText(e);
     if (e.kind !== 'house') this.toasts.push(text, 'good');
@@ -2760,6 +2773,21 @@ export class Game implements UiHost {
         toast: null,
         target: { kind: 'tile', x: e.x, y: e.y },
       });
+  }
+  /** A town has grown into a bigger kind of place: said once, with a way to it. */
+  private onTownRank(t: Town, rank: number) {
+    const st = this.towns.station(t);
+    if (!st || this.mode !== 'play') return;
+    const text = STR.council.rankUp(t.name, rank);
+    this.toasts.push(text, 'good');
+    this.notices.push({
+      key: `rank:${t.id}`,
+      kind: 'info',
+      type: 'note',
+      text,
+      toast: null,
+      target: { kind: 'tile', x: st.x, y: st.y },
+    });
   }
   /** "Farm Halt is now level 2: storage 60 → 120, 27.4 → 45.7 a week": what the level gave a station. */
   private upgradeText(e: Upgraded): string {

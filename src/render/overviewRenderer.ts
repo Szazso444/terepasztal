@@ -84,6 +84,8 @@ export interface OverviewTown {
   color: number;
   founded: boolean;
   population: number;
+  /** hamlet, village, town or city, in the player's language */
+  rank: string;
   /** what the town makes less what it uses per good, worst first, at most 3 (`overviewBalance`) */
   balance: { id: string; net: number }[];
 }
@@ -531,7 +533,14 @@ export class OverviewRenderer {
     for (const t of towns) {
       seen.add(t.station);
       const chips = balanceChips(t.balance);
-      const key = [t.name, t.founded, t.population, t.color, ...chips.map((c) => c.id + c.text)];
+      const key = [
+        t.name,
+        t.founded,
+        t.population,
+        t.rank,
+        t.color,
+        ...chips.map((c) => c.id + c.text),
+      ];
       let node = this.townNodes.get(t.station);
       if (!node || node.sig !== key.join()) {
         node?.box.destroy({ children: true });
@@ -567,6 +576,14 @@ export class OverviewRenderer {
       row.unshift(s);
     }
     if (t.founded) {
+      const kind = new Text({
+        text: t.rank,
+        style: { fontFamily: BODY_FONT, fontSize: 11, fill: SKIN.paper },
+      });
+      kind.alpha = 0.75;
+      kind.position.set(w + 8, 0);
+      row.push(kind);
+      w += 8 + kind.width;
       const people = this.good('population', 14);
       const n = new Text({
         text: String(t.population),

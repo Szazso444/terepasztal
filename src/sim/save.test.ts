@@ -166,6 +166,7 @@ function fullParts(): SaveParts {
       lingering: [],
       weatherHold: null,
     },
+    council: { list: [{ town: 1, level: 2, on: true, reserve: 100, rank: 1, met: 40 }] },
   };
 }
 
@@ -255,6 +256,7 @@ describe('the migration registry', () => {
       [27, 'landmarks', block],
       [29, 'wear', block],
       [30, 'events', block],
+      [34, 'council', block],
     ];
     for (let version = SAVE_MIN_VERSION; version < SAVE_VERSION; version++) {
       const j = migrate({ ...oldestSave(), version });
@@ -331,6 +333,7 @@ const DECLARED: Record<keyof Declared<SaveGame>, true> = {
   landmarks: true,
   events: true,
   situations: true,
+  council: true,
   loadedFrom: true,
   migrationNotes: true,
 };

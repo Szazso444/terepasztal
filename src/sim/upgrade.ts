@@ -27,6 +27,8 @@ export interface Work {
   left: number;
   total: number;
   site?: Site;
+  /** the town council started it: it is told quietly */
+  council?: true;
 }
 
 /** Game hours an upgrade takes, to level 2, 3, 4, 5 and 6. */
@@ -135,6 +137,7 @@ export function hoursLeft(w: Work): number {
 export function workToJSON(w: Work | null | undefined): Work | null {
   if (!w) return null;
   const j: Work = { to: w.to, left: w.left, total: w.total };
+  if (w.council) j.council = true;
   if (w.site) j.site = { need: { ...w.site.need }, got: { ...w.site.got } };
   return j;
 }
@@ -174,12 +177,14 @@ function siteFromJSON(to: unknown, site: unknown, level: number, max: number): W
  */
 export function workFromJSON(v: unknown, level: number, max = Infinity): Work | null {
   if (!v || typeof v !== 'object') return null;
-  const { to, left, total, site } = v as Record<string, unknown>;
+  const { to, left, total, site, council } = v as Record<string, unknown>;
   if (site !== undefined) return siteFromJSON(to, site, level, max);
   if (typeof to !== 'number' || typeof left !== 'number' || typeof total !== 'number') return null;
   if (to !== level + 1 || to > max) return null;
   if (!Number.isFinite(total) || !(total > 0) || !Number.isFinite(left)) return null;
-  return { to, left: Math.min(total, Math.max(0, left)), total };
+  const w: Work = { to, left: Math.min(total, Math.max(0, left)), total };
+  if (council === true) w.council = true;
+  return w;
 }
 
 /** What `onUpgraded` reports when a level rises: what rose, where it stands, how big, and to what. */
@@ -193,6 +198,8 @@ export interface Upgraded {
   h: number;
   name: string;
   level: number;
+  /** the town council's own upgrade: no chime and no notice */
+  council?: true;
 }
 
 /** A work under way where it stands, for the bars drawn over the world. */

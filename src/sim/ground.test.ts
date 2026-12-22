@@ -166,6 +166,7 @@ function partsOf(world: SaveParts['world'], supply: SupplyMode = 'simple'): Save
     trade: { deals: {}, nextAt: 0, fuelMul: 1, driftDay: 0 },
     crafting: { recipes: [], stats: { unlocks: 0, crafts: 0, failures: 0 } },
     houses: { list: [], arrivals: [], visited: [] },
+    council: { list: [] },
     supply,
     mode: 'normal',
     people: { rng: 7 },

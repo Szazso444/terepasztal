@@ -31,7 +31,8 @@ import {
 } from './trainView';
 import { siteWaitsLine, upgradeHours, type UpgradeView } from './upgradeView';
 
-export type StationTab = 'overview' | 'cargo' | 'trains' | 'expansion' | 'timetable';
+/** `council` is a Townhouse's own tab, past the ones every kind has. */
+export type StationTab = 'overview' | 'cargo' | 'trains' | 'expansion' | 'timetable' | 'council';
 /** The tabs, in the order the panel has them: every kind keeps goods, takes trains and has levels. */
 export const STATION_TABS: readonly StationTab[] = [
   'overview',

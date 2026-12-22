@@ -12,6 +12,7 @@ import type { Economy } from './economy';
 import type { ResourceStore } from './stores';
 import { ALWAYS_BOUGHT, type TradeDesk } from './trade';
 import type { Town, TownRegistry } from './towns';
+import type { TownCouncil } from './council';
 import type { HouseRegistry } from './houses';
 import type { ContractBoard } from './contracts';
 import type { ContractDispatcher } from './contractDispatch';
@@ -36,6 +37,8 @@ export interface CommandDeps {
   contracts: ContractBoard;
   contractJobs: ContractDispatcher;
   clock: GameClock;
+  /** the town councils; a game without them has none */
+  council?: TownCouncil;
   /** the rare landmarks; a game without them (a level) has none */
   landmarks?: LandmarkRegistry;
 }
@@ -60,6 +63,7 @@ export class Commands {
   private readonly trade: TradeDesk;
   private readonly inventory: Inventory;
   private readonly landmarks: LandmarkRegistry | undefined;
+  private readonly council: TownCouncil | undefined;
   /** what an undo reads and changes */
   private readonly buildWorld: BuildWorld;
   /** what the player can take back; belongs to this session and is never saved */
@@ -72,6 +76,7 @@ export class Commands {
     this.trade = deps.trade;
     this.inventory = deps.inventory;
     this.landmarks = deps.landmarks;
+    this.council = deps.council;
     this.buildWorld = deps;
   }
 
@@ -193,6 +198,30 @@ export class Commands {
     });
     return done();
   }
+  // ------------------------------------------------------------ town council
+  /** Buy the town's next council level at its town hall. Not a step of the history. */
+  buyCouncil(t: Town): CommandResult {
+    const c = this.councilOf(t);
+    if (!c) return refuse(STR.town.gone);
+    const check = c.canBuyLevel(t);
+    return c.buyLevel(t) ? done() : refuse(check.reason ?? STR.build.funds);
+  }
+  setCouncilOn(t: Town, on: boolean): CommandResult {
+    const c = this.councilOf(t);
+    if (!c) return refuse(STR.town.gone);
+    c.setOn(t, on);
+    return done();
+  }
+  setCouncilReserve(t: Town, reserve: number): CommandResult {
+    const c = this.councilOf(t);
+    if (!c) return refuse(STR.town.gone);
+    c.setReserve(t, reserve);
+    return done();
+  }
+  private councilOf(t: Town): TownCouncil | undefined {
+    return this.buildWorld.towns.towns.includes(t) ? this.council : undefined;
+  }
+
   /** Turn a signal to govern the next direction of travel: north, east, south, west in turn. */
   turnSignal(d: Decor): CommandResult {
     if (d.id !== 'signal' || this.builder.decorAt(d.x, d.y) !== d) return refuse(STR.signals.gone);

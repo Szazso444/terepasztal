@@ -2974,6 +2974,54 @@ export const HU: Strings = {
     firstTrain: (town: string, n: number) =>
       `${town}: megérkezett az első vonat, ${n} új lakos költözött be`,
   },
+  council: {
+    tab: 'Tanács',
+    names: ['Elöljáróság', 'Városi tanács', 'Magisztrátus'],
+    none: 'Ezt a települést még senki sem irányítja: csak akkor nő, ha te építesz.',
+    does: [
+      'Új házakat épít és bővíti a megtelteket, ha a település kinőtte magát. Egyszerre egy munka.',
+      'Utcákat is nyit. Egyszerre két munka.',
+      'A település állomásait és üzemeit is fejleszti. Egyszerre három munka.',
+    ],
+    buy: (name: string) => `Megalakítás: ${name}`,
+    next: 'Következő szint',
+    price: 'Ára',
+    highest: 'A vezetés a legmagasabb szinten van',
+    unfounded: 'A település még nincs megalapítva: kell egy lakóház és egy raktár',
+    needResidents: (n: number) => `${n} lakos kell hozzá`,
+    governing: 'Dolgozik',
+    switchedOff: 'Kikapcsolva',
+    switchOn: 'Bekapcsolás',
+    switchOff: 'Kikapcsolás',
+    reserve: 'Ennyi maradjon minden áruból',
+    reserveHint: 'A tanács csak az ezen felüli készletet költi el. Pénzt soha nem költ.',
+    doing: 'Épül',
+    state: 'Most',
+    nothing: 'Nincs folyó munka',
+    work: (name: string, level: number, pct: number) =>
+      level ? `${name}: ${level}. szint (${pct}%)` : `${name} (${pct}%)`,
+    job: {
+      house: 'egy új ház',
+      upgrade: (level: number) => `egy ház ${level}. szintje`,
+      street: 'egy új utca',
+      works: (name: string, level: number) => `${name} ${level}. szintje`,
+    },
+    ready: (job: string) => `Következik: ${job}`,
+    busy: 'Minden építő dolgozik',
+    calm: (residents: number, capacity: number) =>
+      `Nincs mit építeni: van még hely a házakban (${residents} / ${capacity})`,
+    food: (have: number, need: number) =>
+      `Élelemre vár: ${have} van a raktárban, ${need} kell az új otthonokhoz`,
+    goods: (job: string) => `Erre vár: ${job}. Hiányzik:`,
+    cap: (cap: number, need: number) =>
+      `A raktárba legfeljebb ${cap} fér, az ár és a tartalék ${need}: tarts vissza kevesebbet, vagy építs raktárt`,
+    noPlot: 'Nincs szabad telek a közelben',
+    ageLocked: (level: number) =>
+      `Megteltek a házak: a ${level}. házszint egy későbbi korszakban nyílik meg`,
+    ranks: ['Tanya', 'Falu', 'Kisváros', 'Város'],
+    rankUp: (town: string, rank: number) =>
+      `${town} mostantól ${['tanya', 'falu', 'kisváros', 'város'][rank]}`,
+  },
   house: {
     level: (l: number) => `${l}. szint`,
     residents: 'Lakosok',

@@ -20,6 +20,7 @@ import type { Builder, Decor } from '../sim/build';
 import { contractTitle, type ContractBoard } from '../sim/contracts';
 import type { TradeDesk } from '../sim/trade';
 import type { Town, TownRegistry } from '../sim/towns';
+import type { TownCouncil } from '../sim/council';
 import type { HouseRegistry } from '../sim/houses';
 import type { PowerGrid } from '../sim/power';
 import type { Notice, Notices } from '../sim/notices';
@@ -142,6 +143,7 @@ export interface PlayUiDomains {
   trade: TradeDesk;
   towns: TownRegistry;
   houses: HouseRegistry;
+  council?: TownCouncil;
   power: PowerGrid;
   notices: Notices;
   atlas: AtlasRegistry;
@@ -929,6 +931,7 @@ export function createPlayUi(
     board: d.contracts,
     clock: d.clock,
     towns: d.towns,
+    council: d.council,
     fleet: d.fleet,
     stores,
     atlas: d.atlas,
@@ -943,7 +946,7 @@ export function createPlayUi(
     onRenameTown: (t) => host.renameTown(t),
     onTrain: pickTrain,
   });
-  const townPanel = new TownPanel(d.towns, d.houses, stores, d.atlas);
+  const townPanel = new TownPanel(d.towns, d.houses, stores, d.atlas, d.council);
   townPanel.onGo = (t) => {
     const st = d.towns.station(t);
     // the one stock is on the top bar already; only Hard has a store to show

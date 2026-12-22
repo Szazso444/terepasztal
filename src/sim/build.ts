@@ -156,6 +156,8 @@ export interface PlacementCheck {
 
 /** Where the houses keep their works, which the builder cannot reach: set by `HouseRegistry`. */
 export interface HouseWorks {
+  /** the town council put the house up (it does not raise the player's repeat price) */
+  byCouncil(x: number, y: number): boolean;
   /** the work on the house at the tile, if any */
   at(x: number, y: number): Work | undefined;
   /** put a work on the house just placed at the tile */
@@ -553,7 +555,8 @@ export class Builder {
   kindCount(defId: string) {
     let n = 0;
     for (const s of this.stations) if (s.def.id === defId) n++;
-    for (const d of this.decor.values()) if (d.id === defId) n++;
+    for (const d of this.decor.values())
+      if (d.id === defId && !this.houseWorks?.byCouncil(d.x, d.y)) n++;
     for (const b of this.buildings.values()) if (b.id === defId) n++;
     return n;
   }
@@ -840,7 +843,7 @@ export class Builder {
    * The building's level rises by one: it opens again, and the change is reported. A new works'
    * site, which brings the level it has, only opens it.
    */
-  private finishBuilding(b: Building) {
+  private finishBuilding(b: Building, council = b.work?.council) {
     const def = buildingDef(b.id);
     if (b.work && b.work.to <= buildingLevel(b)) {
       delete b.work;
@@ -858,6 +861,7 @@ export class Builder {
       h: 1,
       name: def.name,
       level: b.level,
+      ...(council && { council }),
     });
   }
   /** A works' level changed: a bridge carries another load now, and the change is reported. */
@@ -1919,7 +1923,7 @@ export class Builder {
     return true;
   }
   /** The station's level rises by one: it opens again, and the change is reported. */
-  private finishStation(s: Station) {
+  private finishStation(s: Station, council = s.work?.council) {
     // a new station's site, which brings the level it has, only opens it
     if (s.work && s.work.to <= s.level) {
       s.work = null;
@@ -1937,7 +1941,56 @@ export class Builder {
       h: s.h,
       name: s.name,
       level: s.level,
+      ...(council && { council }),
     });
+  }
+
+  // ------------------------------------------------------------------ the town council
+  // What a council does by itself (src/sim/council.ts). It has chosen the spot and pays for it,
+  // so none of these asks for money or goods, makes a sound, or is a step the player can undo.
+
+  /** A house the town puts up, with the one road tile at its door when a street runs past it. */
+  townHouse(x: number, y: number, rot: number): boolean {
+    if (this.canPlaceDecor(x, y, 'townhouse')) return false;
+    const d: Decor = { id: 'townhouse', x, y, rot: wrapRotation(rot) };
+    this.standDecor(d);
+    const [door] = streetDoors(decorPlace(d));
+    const { reach } = door;
+    const beside = DIRS.some((s) => this.roads.has(reach.x + DIR_DX[s], reach.y + DIR_DY[s]));
+    if (beside && !this.roadRefusal(reach.x, reach.y)) this.townStreet([reach]);
+    return true;
+  }
+  /** Road tiles the town lays. */
+  townStreet(tiles: readonly { x: number; y: number }[]) {
+    for (const t of tiles) if (this.roads.add(t.x, t.y)) this.onRoadChanged?.(t.x, t.y);
+  }
+  /** Why a road may not be laid on (x, y), price aside; null when it may. */
+  roadRefusal(x: number, y: number): string | null {
+    return this.roadRules(x, y);
+  }
+  /** Start a station's next level for the council. */
+  townUpgradeStation(s: Station): boolean {
+    if (!this.stations.includes(s) || s.work || s.def.depot || s.level >= MAX_LEVEL) return false;
+    const work = startWork(s.level + 1);
+    if (!work) {
+      this.finishStation(s, true);
+      return true;
+    }
+    s.work = { ...work, council: true };
+    this.stationChanged(s, false);
+    return true;
+  }
+  /** Start a works' next level for the council. */
+  townUpgradeWorks(b: Building): boolean {
+    if (this.buildingAt(b.x, b.y) !== b || b.work || !buildingUpgradeCost(b)) return false;
+    const work = startWork(buildingLevel(b) + 1);
+    if (!work) {
+      this.finishBuilding(b, true);
+      return true;
+    }
+    b.work = { ...work, council: true };
+    this.buildingChanged(b, false);
+    return true;
   }
 
   // ------------------------------------------------------------------ decor

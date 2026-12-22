@@ -839,6 +839,19 @@ describe('refusal', () => {
     expectRefused(g, 'undo', STR.history.builtOver);
   });
 
+  it("a level the town council raised since is not taken back with the player's own", () => {
+    const g = game();
+    line(g, 10, ROW, 30);
+    const s = g.builder.placeStation(15, ROW - 1, 'farm')!;
+    g.commands.act(() => g.builder.upgradeStation(s));
+    g.builder.tickWorks(1e6);
+    expect(g.builder.townUpgradeStation(s)).toBe(true);
+    expectRefused(g, 'undo', STR.history.builtOver);
+    g.builder.tickWorks(1e6);
+    expectRefused(g, 'undo', STR.history.builtOver);
+    expect(s.level).toBe(3);
+  });
+
   it('a station gone past the history cannot get its level back', () => {
     const g = game();
     line(g, 10, ROW, 30);
