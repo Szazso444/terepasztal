@@ -12,7 +12,7 @@ import {
 } from 'pixi.js';
 import type { AtlasRegistry, FrameInfo } from '../engine/atlas';
 import { Dir, ELEV_PX, depthKey, tileToWorld, worldToTileInt } from '../engine/iso';
-import type { Rng } from '../engine/rng';
+import { Rng } from '../engine/rng';
 import type { Game } from '../game';
 import { DEFAULT_RULES, rules } from '../sim/rules';
 import { harvestBreakdown } from '../sim/stations';
@@ -1347,6 +1347,34 @@ describe('the edge strip', () => {
     regions.own(regions.regionIndex(80, 80));
     world.rebuildFog();
     expect(ring(world).every((sp) => sp.visible)).toBe(true);
+  });
+
+  it('gives its place, as it fades far out, to a veil over what stands past the known land', () => {
+    const { regions, world } = world160();
+    expect(world.fogHem.visible).toBe(false);
+    world.showRim(0.25);
+    expect([world.border.alpha, world.fogHem.alpha]).toEqual([0.25, 0.75]);
+    world.showRim(0);
+    expect([world.border.visible, world.fogHem.visible]).toEqual([false, true]);
+    // it lies over no known chunk, whichever ones he owns, and over what is past a veiled one's edge
+    const rng = new Rng(7);
+    for (let n = 0; n < 6; n++) {
+      if (n) for (let k = 0; k < 3; k++) regions.own(rng.int(0, regions.unlocked.length - 1));
+      world.rebuildFog();
+      for (let i = 0; i < regions.unlocked.length; i++) {
+        if (!regions.isRevealed(i)) continue;
+        const r = regions.regionRect(i);
+        for (let y = r.y; y < r.y + r.h; y += 3)
+          for (let x = r.x; x < r.x + r.w; x += 3)
+            expect(world.fogHem.containsPoint(tileToWorld(x, y)), `${n}: ${x},${y}`).toBe(false);
+      }
+      const top = regions.unlocked.findIndex((_, i) => regions.isRevealed(i));
+      const { x, y } = regions.regionRect(top);
+      const past = world.fogHem.containsPoint(tileToWorld(x + 5, y - 1));
+      expect(past).toBe(!regions.unlocked[top]);
+    }
+    world.showRim(1);
+    expect([world.border.alpha, world.fogHem.visible]).toEqual([1, false]);
   });
 
   it('shows the blocks of the regions in view when it comes in, with nothing else asked', () => {

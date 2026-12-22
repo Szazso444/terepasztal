@@ -133,6 +133,8 @@ import type { ShedRail } from './shedRails';
 /** The alpha of the veil over an uncharted chunk beside the land: the usual, and the see-through one. */
 const VEIL_DARK = 0.62;
 const VEIL_LIGHT = 0.18;
+/** Tiles a hill or a treetop at a chunk's upper edges may stand up past it (`fogHem`). */
+const HEM_TILES = 3;
 
 export type BridgeStyle = 'textured' | 'kit' | 'procedural';
 /** One bridge tile as the game knows it, for the textured style (setTexturedBridges). */
@@ -393,6 +395,11 @@ export class WorldRenderer {
   private structures = new Map<string, Sprite>();
   private groundSprites: Sprite[] = [];
   private fogShapes = new Map<number, Graphics>();
+  /**
+   * The veil over what stands up past a chunk's upper edges where nothing beyond them is known. It
+   * shows as the map's rim goes (`showRim`): the sea there needs no veil.
+   */
+  readonly fogHem = new Graphics({ visible: false });
   /** regions whose ground and props have been built */
   private builtRegions = new Set<number>();
   private waterSprites: { s: Sprite; base: string }[] = [];
@@ -661,6 +668,7 @@ export class WorldRenderer {
       this.harvest.layer,
       this.objects,
       this.fog,
+      this.fogHem,
       this.stripFront,
       this.overlay,
     );
@@ -1387,6 +1395,9 @@ export class WorldRenderer {
   rebuildFog() {
     for (const g of this.fogShapes.values()) g.destroy();
     this.fogShapes.clear();
+    this.fogHem.clear();
+    const known = (x: number, y: number) =>
+      inBounds(this.map, x, y) && this.regions.isRevealed(this.regions.regionIndex(x, y));
     for (let i = 0; i < this.regions.unlocked.length; i++) {
       if (!this.regions.isRevealed(i)) continue;
       this.buildRegion(i);
@@ -1406,6 +1417,18 @@ export class WorldRenderer {
       g.cullable = true;
       this.fog.addChild(g);
       this.fogShapes.set(i, g);
+      // straight up from an edge lies HEM_TILES off both ways, so by the top corner the hem is cut
+      // short where it would come over the chunk across it
+      const cut = known(r.x - 1, r.y - 1) ? HEM_TILES : 0;
+      const hem = (px: number, py: number, qx: number, qy: number, tx: number, ty: number) => {
+        const up = (x: number, y: number) => tileToWorld(x - HEM_TILES, y - HEM_TILES);
+        const shape = [tileToWorld(px, py), up(px, py), up(tx, ty), tileToWorld(qx, qy)];
+        this.fogHem
+          .poly(shape.flatMap((v) => [v.x, v.y - HALF_H]))
+          .fill({ color: 0x08080c, alpha: this.veil });
+      };
+      if (!known(r.x - 1, r.y)) hem(r.x, y1, r.x, r.y, r.x, r.y + cut);
+      if (!known(r.x, r.y - 1)) hem(x1, r.y, r.x, r.y, r.x + cut, r.y);
     }
     // a region just revealed brings its landmarks' pictures
     this.syncLandmarks();
@@ -3427,6 +3450,8 @@ export class WorldRenderer {
       layer.alpha = alpha;
       layer.visible = alpha > 0;
     }
+    this.fogHem.alpha = 1 - alpha;
+    this.fogHem.visible = alpha < 1;
   }
   /** A structure's window lights, ground fit, yard and plinth, which only a building has. */
   private dropBuildingDressing(id: string) {
