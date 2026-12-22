@@ -3,6 +3,7 @@ import { emptyMap } from '../world/mapgen';
 import { Terrain } from '../world/tiles';
 import { Dir } from '../engine/iso';
 import type { DressingSite, Piece } from './dressingRules';
+import { LINESIDE_PIECES } from './dressingKit';
 import { POLE_STEP, planLineside, straightOf, type RailTile } from './linesideRules';
 
 const map = emptyMap(7, 80, 80, Terrain.Grass);
@@ -121,6 +122,15 @@ describe('what stands along a line', () => {
     expect(cranes[0].frame).toMatch(/_B$/);
     expect(cranes[0].tiles[0].y).toBe(32);
     expect(named(plan(line('x', 20, 60, 25), { sites: [depot] }), 'water_crane')).toEqual([]);
+  });
+
+  it('uses every picture made for it', () => {
+    const roads = ['50,19', '50,20', '50,21', '19,50', '20,50', '21,50'],
+      by = { ...depot, y: 22, platform: null },
+      shown = [line('x', 20, 20, 60), line('y', 20, 20, 60)].flatMap((rails) =>
+        plan(rails, { roads, sites: [rails[0].axis === 'x' ? by : { ...by, x: 22, y: 30 }] }),
+      );
+    for (const name of LINESIDE_PIECES) expect(named(shown, name).length, name).toBeGreaterThan(0);
   });
 
   it('gives a beam no telegraph', () => {

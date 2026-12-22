@@ -32,7 +32,6 @@ import {
 } from './dressingRules';
 import {
   COUNTRY_PIECES,
-  LINESIDE_PIECES,
   WORKS_PIECES,
   EMITTABLE,
   FLOWER_BEDS,
@@ -1130,13 +1129,7 @@ describe('squares and countryside', () => {
       const m = country(seed);
       for (const name of names(planCountry({ map: m, road: lanes }, farms(m), []))) seen.add(name);
     }
-    for (const name of [
-      ...SQUARE_PIECES,
-      ...COUNTRY_PIECES,
-      ...WORKS_PIECES,
-      ...STREET_PIECES,
-      ...LINESIDE_PIECES,
-    ])
+    for (const name of [...SQUARE_PIECES, ...COUNTRY_PIECES, ...WORKS_PIECES, ...STREET_PIECES])
       expect(seen, name).toContain(name);
   });
 
