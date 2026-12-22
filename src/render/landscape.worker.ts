@@ -1,3 +1,4 @@
+import { duneLight, sandShare } from './duneLight';
 import {
   Material,
   materialAt,
@@ -281,12 +282,15 @@ self.onmessage = async (event: MessageEvent) => {
         // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
         // not one carpet (render only: the terrain and biome planes are untouched)
         if (!solid && waterWeight < 1) {
-          // value noise stays near the middle, so it is stretched to use the whole range
-          const n =
+          // value noise stays near the middle, so it is stretched to use the whole range; sand takes a
+          // fifth of it, as the whole of it turns a yellow plain to grey
+          const takes = 1 - 0.8 * sandShare(color[0], color[1], color[2]),
+            n =
               surfaceNoise(tx / 12, ty / 12, 711) * 0.65 + surfaceNoise(tx / 5, ty / 5, 713) * 0.35,
-            k = Math.max(-1, Math.min(1, (n - 0.5) * 12)) * (1 - waterWeight),
+            k = Math.max(-1, Math.min(1, (n - 0.5) * 12)) * (1 - waterWeight) * takes,
             // one slower drift of hue over about 24 tiles
-            drift = Math.max(-1, Math.min(1, (surfaceNoise(tx / 24, ty / 24, 717) - 0.5) * 8)),
+            drift =
+              Math.max(-1, Math.min(1, (surfaceNoise(tx / 24, ty / 24, 717) - 0.5) * 8)) * takes,
             lift = 1 + 0.14 * k;
           color[0] *= lift + 0.06 * k + 0.04 * drift;
           color[1] *= lift;
@@ -359,6 +363,7 @@ self.onmessage = async (event: MessageEvent) => {
             Math.max(waterWeight, ice, rubble),
             source,
           );
+          shade = duneLight(color, shade, 1 - Math.max(waterWeight, ice, snowed));
         }
         if (pave > -PAVING_FRINGE) {
           // The ground under the season's tint, then the paving, or the packed earth just outside

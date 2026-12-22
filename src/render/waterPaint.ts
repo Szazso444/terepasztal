@@ -357,7 +357,13 @@ export function bankMaterial(map: LandscapeMap, i: number, x: number, y: number)
   const land = (nx: number, ny: number) =>
     nx >= 0 && ny >= 0 && nx < w && ny < h && terrain[ny * w + nx] !== Terrain.Water;
   const pick = (nx: number, ny: number) => materialAt(map, nx, ny);
-  const xFirst = Math.abs(fx) >= Math.abs(fy);
+  // the line where one bank's ground gives way to the other's is ragged, not the tile's diagonal
+  const wx = x + map.originX,
+    wy = y + map.originY,
+    ragged =
+      (landscapeNoise(wx * 2.6, wy * 2.6, 811) - 0.5) * 0.5 +
+      (landscapeNoise(wx * 9, wy * 9, 813) - 0.5) * 0.16;
+  const xFirst = Math.abs(fx) >= Math.abs(fy) + ragged;
   if (xFirst ? land(tx + sx, ty) : land(tx, ty + sy))
     return xFirst ? pick(tx + sx, ty) : pick(tx, ty + sy);
   if (xFirst ? land(tx, ty + sy) : land(tx + sx, ty))
