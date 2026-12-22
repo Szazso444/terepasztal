@@ -27,11 +27,11 @@ council is the opposite on each count: paid, opt-in, seeded, and bounded by a re
 Three levels, bought at the town hall (a founded town, enough residents, money and goods from the
 store that would pay for any building work there; money and goods scale with `buildCostMul`):
 
-| Level | Name (hu)    | Needs       | Price                                   | Does                                  | Works at once | Meets every    |
-| ----- | ------------ | ----------- | --------------------------------------- | ------------------------------------- | ------------- | -------------- |
-| 1     | Elöljáróság  | 50 residents  | €1 500, 80 wood, 60 stone              | builds houses, upgrades full houses   | 1             | 12 game hours  |
-| 2     | Tanács       | 150 residents | €4 000, 160 wood, 150 stone, 30 iron   | also lays streets                     | 2             | 6 game hours   |
-| 3     | Magisztrátus | 400 residents | €10 000, 250 wood, 300 stone, 120 iron | also upgrades stations and works      | 3             | 4 game hours   |
+| Level | Name (hu)    | Needs         | Price                                  | Does                                | Works at once | Meets every   |
+| ----- | ------------ | ------------- | -------------------------------------- | ----------------------------------- | ------------- | ------------- |
+| 1     | Elöljáróság  | 50 residents  | €1 500, 80 wood, 60 stone              | builds houses, upgrades full houses | 1             | 12 game hours |
+| 2     | Tanács       | 150 residents | €4 000, 160 wood, 150 stone, 30 iron   | also lays streets                   | 2             | 6 game hours  |
+| 3     | Magisztrátus | 400 residents | €10 000, 250 wood, 300 stone, 120 iron | also upgrades stations and works    | 3             | 4 game hours  |
 
 Level 1 both builds and upgrades because house levels open one per age: a council that only
 upgraded would do nothing in the first age.
