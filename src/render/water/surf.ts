@@ -134,11 +134,11 @@ void surf(inout Water w) {
       lay(w, vec3(0.30, 0.22, 0.12), wrack * 0.45 * w.sand * near01(0.10, 0.35, open.r) * near01(0.18, 0.4, reach) * (1.0 - w.wet));
     }
     lay(w, mix(vec3(0.30, 0.27, 0.20), vec3(0.50, 0.37, 0.20), w.sand), wet * dry * mix(0.34, 0.52, w.sand));
-    lay(w, vec3(0.70, 0.80, 0.80), fresh * dry * w.sand * (0.12 + 0.30 * near01(0.40, 0.75, grain.r)) * (1.0 - 0.5 * uNight));
+    lay(w, vec3(0.70, 0.80, 0.80), fresh * dry * w.sand * (0.06 + 0.24 * near01(0.45, 0.80, grain.r)) * (1.0 - 0.5 * uNight));
   }
   if (uLife <= 0.0) return;
   // where the waves of two shores meet neither is whole
-  float strong = mix(0.75, 1.0, near01(0.02, 0.30, e)) * uLife * still * near01(0.30, 0.72, straight);
+  float strong = mix(0.75, 1.0, near01(0.02, 0.30, e)) * uLife * still * near01(0.12, 0.48, straight);
   float brim = min(0.9, breaks * 1.3 + 0.38);
   for (int k = 2; k >= 0; k--) {
     float x = wave[k].x, age = wave[k].z, run = wave[k].w, big = size[k].x, back = size[k].y;
@@ -170,11 +170,12 @@ void surf(inout Water w) {
     at += (cloud.rg - 0.5) * 0.50;
     float cells = noiseAt(at, 3.3).b, froth = noiseAt(at + 2.3, 1.5).b;
     float net = cells * 0.74 + froth * 0.36;
-    // thick at the front, a net of bubbles behind it, threads at the end; it thins with its age
+    // thick at the water's edge, which it follows down again, a net of bubbles behind it and where
+    // the water has left it, threads at the end; it thins with its age
     float tail = 1.0 - clamp(d / deep, 0.0, 1.0);
-    float thick = 0.12 + 0.30 * near01(0.0, 0.55, tail) + 0.62 * near01(0.72, 1.0, tail) + 0.80 * (cloud.r - 0.5);
+    float thick = 0.12 + 0.30 * near01(0.0, 0.55, tail) + 0.62 * near01(0.28 * deep, 0.0, in01) * near01(-0.05, 0.03, in01) + 0.80 * (cloud.r - 0.5);
     thick *= near01(-0.9, 0.4, age) * near01(0.0, 0.35, tail) * near01(-0.02, 0.025, d) * strong
-      * (1.0 - 0.60 * near01(0.9, up + ebb, age)) * (1.0 - near01(up + ebb * 0.6, last, age));
+      * (1.0 - 0.50 * near01(0.9, up + ebb, age)) * (1.0 - near01(up + ebb * 0.6, last, age));
     float foam = near01(1.0 - thick - 0.09, 1.0 - thick + 0.11, net) * near01(0.05, 0.20, thick);
     // the water under it is in its shade
     lay(w, vec3(0.10, 0.38, 0.40), 0.30 * near01(0.04, 0.16, e) * near01(0.70 - thick, 1.05 - thick, net) * near01(0.05, 0.3, thick) * near01(-0.02, 0.15, in01));
