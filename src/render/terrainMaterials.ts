@@ -116,16 +116,17 @@ export function borderWander(wx: number, wy: number, out: number[]) {
 
 /**
  * Per tile, how freely a border may wander there: 0 on a river's or a glacier's tile, where the
- * channel is cut to the tile's own geometry, rising to 1 two tiles from one. Rivers and ice do not
- * change once a map is made (waterPaint.ts), so it is kept with the terrain plane. Null: no river
- * or ice on the map, wander everywhere.
+ * channel is cut to the tile's own geometry, and on stone, whose edge has to stand where the steps of
+ * the mountain are; rising to 1 two tiles from one. It is kept with the terrain plane, which the
+ * painter gets anew with every change of the map. Null: none of these on the map, wander everywhere.
  */
 const calms = new WeakMap<Uint8Array, Float32Array | null>();
+const STILL: ReadonlySet<number> = new Set([Terrain.Ice, Terrain.Rock, Terrain.Mountain]);
 function calmOf(map: LandscapeMap): Float32Array | null {
   const known = calms.get(map.terrain);
   if (known !== undefined) return known;
   const { w, h, terrain } = map;
-  const source = (i: number) => terrain[i] === Terrain.Ice || isRiver(map, i);
+  const source = (i: number) => STILL.has(terrain[i]) || isRiver(map, i);
   let calm: Float32Array | null = null;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
@@ -323,7 +324,7 @@ export function surfaceLocation(map: LandscapeMap, x: number, y: number) {
     materialAt(map, x, y - 0.4) === 5;
   const width = coastal ? 0.22 : 0.29;
   const q = (surfaceNoise(wx * 10, wy * 10, 65) - 0.5) * (coastal ? 0.11 : 0.22);
-  // the borders' slow wander, less beside water and none beside a river or a glacier
+  // the borders' slow wander, less beside water and none beside a river, a glacier or stone
   borderWander(wx, wy, swell);
   const calm = calmOf(map),
     free = (1 - (1 - COAST_WANDER) * shoreShare(map, x, y)) * (calm ? calmAt(calm, map, x, y) : 1);

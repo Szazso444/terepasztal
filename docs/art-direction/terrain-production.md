@@ -167,13 +167,8 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
 
 ### Follow-ups on the locked style (2026-09-27)
 
-- Rock only on rock faces (`RockFaces`, `src/render/cliffFace.ts`): the side between two tiles is a
-  face where they differ by two levels or more, or by one with a mountain or rock tile on either
-  side. A single one-level bank elsewhere stays grass with an occasional noise outcrop. A face is
-  solid rock with a ragged outline, never a half-clear wash, and the level treads inside a wall are
-  rock too. A face the camera sees takes a side light (falling to +x darker, to +y lighter), a pale
-  lip and a shaded foot; the rim of a drop turned from the camera, of which only the edge shows, is
-  shaded so it does not draw a bright wire. Rocky ground keeps its stone islands at every height.
+- Rock only on stacked banks: a single one-level bank stays grass with an occasional noise
+  outcrop; banks that stack two levels within about a tile, and every mountain bank, are rock.
   Boulders scatter along stacked banks. `everyBankRock` in the relief style restores the old rule
   for comparison.
 - Dark ground takes only part of a slope's shade, forest ground at most half, or banks turned from
@@ -203,8 +198,9 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   0.4 over four makes it meander, 0.15 over one and a quarter roughens it): smooth noise of the
   world position alone, so every chunk and every worker reads the same one, its lattice turned off
   the tile axes so the swells are not square. A coast takes 65 % of it, eased in over the half tile
-  beside the shore, and next to a river or a glacier it dies away to nothing within two tiles
-  (`calmOf`: their channel is cut to the tile's own geometry). It is draw time only: the terrain
+  beside the shore, and next to a river, a glacier or stone it dies away to nothing within two
+  tiles (`calmOf`: the channel is cut to the tile's own geometry, and a mountain's edge has to stand
+  where its steps are). It is draw time only: the terrain
   and biome planes, and so the map generation's golden hashes, are untouched. `waterReach` (what a
   bridge support asks the waterline) allows for it through `REACH`, and a bridge's picture is keyed
   to the tiles in `WATER_TILES` (now two before and four past it). Trees and other dressing still

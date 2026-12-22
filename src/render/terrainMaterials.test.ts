@@ -536,4 +536,27 @@ describe('the wander of the borders between materials', () => {
       expect(surfaceLocation(river, 12, y)).toEqual(surfaceLocation(lake, 12, y));
     }
   });
+
+  it('keeps the edge of stone on its tiles, where the steps of the mountain are', () => {
+    const W = 24,
+      H = 12;
+    const make = (stone: Terrain | null) => {
+      const m = emptyMap(3, W, H, Terrain.Grass, 500, 700);
+      if (stone !== null) for (let y = 0; y < H; y++) m.terrain[y * W + 6] = stone;
+      return m;
+    };
+    const open = make(null),
+      swell = [0, 0];
+    for (const stone of [Terrain.Rock, Terrain.Mountain]) {
+      const m = make(stone);
+      for (let y = 2; y < H - 2; y++) {
+        borderWander(500 + 6, 700 + y, swell);
+        const drift = [0, 0];
+        if (driftShare(open, 6, y) > 0) borderDrift(500 + 6, 700 + y, drift);
+        const [ox] = surfaceLocation(open, 6, y),
+          [sx] = surfaceLocation(m, 6, y);
+        expect(ox - sx, `row ${y}`).toBeCloseTo(swell[0] + drift[0] * driftShare(open, 6, y), 9);
+      }
+    }
+  });
 });
