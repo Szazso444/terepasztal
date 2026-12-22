@@ -1958,6 +1958,11 @@ export class WorldRenderer {
    * Until then the sound one, which `trackColour` tints, and the set is asked for.
    */
   private wornOr(frame: string, x: number, y: number) {
+    // on a timber bridge the rail lies on the planks, without the ground's ballast
+    if (this.plankDecks.has(idx(this.map, x, y))) {
+      const planks = frame.replace('track/straight_', 'track/bridge_');
+      if (planks !== frame && this.atlas.has(planks)) return planks;
+    }
     const state = this.trackWearAt(idx(this.map, x, y));
     if (state === 'healthy') return frame;
     const worn = this.wornName(frame, state, x, y);
@@ -2002,7 +2007,7 @@ export class WorldRenderer {
     if (state === 'healthy' || frame === undefined) return colour;
     const x = i % this.map.w,
       y = Math.floor(i / this.map.w);
-    return this.atlas.has(this.wornName(frame, state, x, y))
+    return this.atlas.has(this.wornName(frame, state, x, y)) && !this.plankDecks.has(i)
       ? colour
       : multiplyColour(colour, WEAR_TINT[state]);
   }
@@ -2167,13 +2172,14 @@ export class WorldRenderer {
     if (this.bridgeSurfaces) return true;
     const base = `${import.meta.env.BASE_URL}assets/bridge-surface-`;
     try {
-      const [stoneTop, stoneWall, woodTop, woodGrain] = await Promise.all(
-        ['stone-top', 'stone-wall', 'wood-top', 'wood-grain'].map((n) =>
+      const [stoneTop, stoneWall, woodTop, woodGrain, stoneTrim] = await Promise.all(
+        ['stone-top', 'stone-wall', 'wood-top', 'wood-grain', 'stone-trim'].map((n) =>
           Assets.load<Texture>(`${base}${n}.png`),
         ),
       );
-      for (const t of [stoneTop, stoneWall, woodTop, woodGrain]) prepareSurface(t.source);
-      this.bridgeSurfaces = { stoneTop, stoneWall, woodTop, woodGrain };
+      const surfaces = { stoneTop, stoneWall, woodTop, woodGrain, stoneTrim };
+      for (const t of Object.values(surfaces)) prepareSurface(t.source);
+      this.bridgeSurfaces = surfaces;
       return true;
     } catch {
       return false;
@@ -2262,6 +2268,20 @@ export class WorldRenderer {
         this.texturedParts.delete(k);
       }
     this.refreshDecks(keep);
+    this.layPlanks(sites);
+  }
+  /** The tiles whose rail runs over a timber deck, and their track drawn again when that changes. */
+  private plankDecks = new Set<number>();
+  private layPlanks(sites: readonly BridgeSite[]) {
+    const old = this.plankDecks;
+    this.plankDecks = new Set(
+      sites
+        .filter((s) => s.material === 'wood' && s.carries !== 'road' && s.axis !== null)
+        .map((s) => idx(this.map, s.x, s.y)),
+    );
+    for (const k of new Set([...old, ...this.plankDecks]))
+      if (old.has(k) !== this.plankDecks.has(k))
+        this.showWear(k % this.map.w, Math.floor(k / this.map.w));
   }
   /** The sites of bridge tiles: each tile with the deck profile it stands on (a road deck's from its run). */
   private bridgeSitesOf(tiles: readonly TexturedBridge[]) {
@@ -2288,7 +2308,8 @@ export class WorldRenderer {
           ground: (tx: number, ty: number) => this.bridgeGround(tx, ty),
           top: this.groundTop(site.x + from, site.y + from, site.x + to, site.y + to),
         },
-        bridgePlan(site, joins, site.water),
+        // stone over a valley stands on arches as it does over water
+        bridgePlan(site, joins, site.water || this.overValley(site)),
         surfaces,
       );
     parts.under.zIndex = site.x + site.y;
@@ -2296,6 +2317,14 @@ export class WorldRenderer {
     this.piers.addChild(parts.under);
     this.objects.addChild(parts.near);
     return parts;
+  }
+  /** A stone span with the ground far enough under its deck for an arch. */
+  private overValley(site: BridgeSite) {
+    return (
+      site.material === 'stone' &&
+      site.axis !== null &&
+      site.deck[2] - this.bridgeGround(site.x, site.y) > 10
+    );
   }
   private bridgeGhostParts: { under: Container; near: Container }[] = [];
   /** The ghost's one group: its alpha is applied to the whole picture, not to each mesh. */
