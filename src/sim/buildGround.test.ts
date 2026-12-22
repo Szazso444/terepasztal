@@ -230,7 +230,9 @@ describe('the ground each kind stands on, against the rule before the helper', (
             const station = grassWorld();
             paint(station.map, [tile], t);
             waterBehind(station.map, def, X, Y, rot);
-            if (!def.depot) station.builder.track.place(X - 1, Y, 'straight', 1, 'branch');
+            // (a harbour turned to r3 has its jetty on that side, so its track runs on the other)
+            const beside = def.jetty && rot === 3 ? X + 1 : X - 1;
+            if (!def.depot) station.builder.track.place(beside, Y, 'straight', 1, 'branch');
             // the water behind a harbour lies too low where its own corner is a hill
             const low = def.jetty && t === Terrain.Hill && tile.x === X && tile.y === Y;
             expect(station.builder.checkStation(X, Y, def.id, rot).reason, what).toBe(
