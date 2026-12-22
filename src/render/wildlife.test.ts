@@ -8,6 +8,7 @@ import { MAX_GROUPS, MAX_WILD, Wildlife, type WildWorld } from './wildlife';
 import { MAX_V, MIN_V, beatFrame, placeKind } from './birdFlocks';
 import {
   HOME_CELL,
+  apart,
   changeLeader,
   courseOf,
   headingOf,
@@ -119,6 +120,40 @@ describe('where wild animals live', () => {
     }
     expect(seen).toBeGreaterThan(0);
   });
+
+  it('never stops two animals of a group on the same spot', () => {
+    let pairs = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = land(seed),
+        w = wild(m, new Set()),
+        view = viewOf(m.w),
+        was = new Map<object, string>();
+      for (let f = 0; f < 4000; f++) {
+        // a train comes by now and then, so they also stop in cover and on the way home
+        const g0 = [...w.groups.values()][0],
+          x = g0 ? g0.home.x - 2 : 0,
+          y = g0 ? g0.home.y : 0,
+          train = { x: ((x - y) * TILE_W) / 2, y: ((x + y) * TILE_H) / 2 },
+          near = g0 !== undefined && f % 1500 > 1400;
+        w.update(0.05, view, near ? { ...calm, trains: () => [train] } : calm, 0.05);
+        for (const g of w.groups.values()) {
+          const stopped = g.animals.filter((a) => {
+            const at = `${a.x},${a.y}`,
+              same = was.get(a) === at;
+            was.set(a, at);
+            return same && a.s.visible && !a.air;
+          });
+          stopped.forEach((a, i) => {
+            for (const b of stopped.slice(i + 1)) {
+              pairs++;
+              expect(apart(a.who, a.x, a.y, b.who, b.x, b.y), `seed ${seed} step ${f}`).toBe(true);
+            }
+          });
+        }
+      }
+    }
+    expect(pairs).toBeGreaterThan(1000);
+  }, 120_000);
 
   it('gives a herd more than one of each it should, the same every time', () => {
     for (let seed = 0; seed < 50; seed++) {

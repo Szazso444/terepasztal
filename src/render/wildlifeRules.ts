@@ -1,3 +1,4 @@
+import { TILE_H, TILE_W } from '../engine/iso';
 import { hash2 } from '../engine/rng';
 import { Biome, Terrain } from '../world/tiles';
 import type { GroundSpecies } from '../art/wildlife';
@@ -140,6 +141,35 @@ export function membersOf(kind: GroupKind, seed: number): Member[] {
     case 'ducks':
       return Array.from({ length: 3 + roll(1, 3) }, (_, i): Member => (i % 2 ? 'duck' : 'drake'));
   }
+}
+
+/** An animal's length on screen, world px. */
+export const BODY_PX: Record<Member, number> = {
+  stag: 22,
+  hind: 20,
+  fawn: 13,
+  boar: 19,
+  piglet: 11,
+  fox: 17,
+  hare: 10,
+  chamois: 17,
+  heron: 12,
+  stork: 12,
+  frog: 6,
+  drake: 12,
+  duck: 12,
+};
+
+/**
+ * Whether `a` with its feet at tile point (ax, ay) and `b` at (bx, by) stand clear of each other:
+ * a body length, the mean of the two, between their feet on screen.
+ */
+export function apart(a: Member, ax: number, ay: number, b: Member, bx: number, by: number) {
+  const dx = ax - bx,
+    dy = ay - by;
+  return (
+    Math.hypot((dx - dy) * (TILE_W / 2), (dx + dy) * (TILE_H / 2)) >= (BODY_PX[a] + BODY_PX[b]) / 2
+  );
 }
 
 /** A train this near (tiles) sends a group off. */
