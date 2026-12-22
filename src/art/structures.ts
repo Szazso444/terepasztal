@@ -825,9 +825,12 @@ export function generateStructuresAtlas(): AtlasImage {
       CIVIC_OX,
       CIVIC_OY,
     );
-  // the second look of a house (sim/houses.ts): a painting of its own, the same drawing without it
-  for (let l = 2; l <= 4; l++)
-    addTurns(ab, `structures/townhouse_${l}2`, () => residence(l), CIVIC_OX, CIVIC_OY);
+  // a house's other looks and its two highest levels (HOUSE_LOOKS, sim/houses.ts): paintings of
+  // their own, and without them the drawing of their level
+  for (const look of [12, 13, 22, 32, 42, 5, 52, 6, 62]) {
+    const level = Math.min(4, look > 9 ? Math.floor(look / 10) : look);
+    addTurns(ab, `structures/townhouse_${look}`, () => residence(level), CIVIC_OX, CIVIC_OY);
+  }
   ab.add('structures/power_line', powerLine().toImageData(), 8, 35);
   return ab.build(2048);
 }

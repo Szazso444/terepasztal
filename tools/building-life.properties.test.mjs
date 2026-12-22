@@ -109,6 +109,8 @@ describe('every pot, judged on the pixels alone', () => {
       'structures/townhouse_2': [2, false],
       'structures/townhouse_3': [2, false],
       'structures/townhouse_4': [2, false],
+      'structures/townhouse_12': [1, false],
+      'structures/townhouse_13': [1, false],
       'structures/townhouse_22': [1, false],
       'structures/townhouse_32': [2, false],
       'structures/townhouse_42': [3, false],

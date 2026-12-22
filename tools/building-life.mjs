@@ -118,7 +118,10 @@ export const POT_GROUPS = [
       [155, 47],
     ],
   },
-  // their second looks
+  // the other cottages
+  { keys: names('townhouse_12'), work: false, stack: true, at: [[48, 10]] },
+  { keys: names('townhouse_13'), work: false, stack: true, at: [[154, 37]] },
+  // the second looks
   { keys: names('townhouse_22'), work: false, stack: true, at: [[105, 6]] },
   {
     keys: names('townhouse_32'),

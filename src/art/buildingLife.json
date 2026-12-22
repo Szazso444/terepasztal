@@ -202,6 +202,8 @@
       { "dx": 29.18, "dy": -48.38, "work": false }
     ],
     "structures/townhouse": [{ "dx": 15.1, "dy": -49.25, "work": false }],
+    "structures/townhouse_12": [{ "dx": -11.36, "dy": -41.18, "work": false }],
+    "structures/townhouse_13": [{ "dx": 15.27, "dy": -25.91, "work": false }],
     "structures/townhouse_2": [
       { "dx": -12.86, "dy": -50.56, "work": false },
       { "dx": 11.95, "dy": -38.56, "work": false }

@@ -83,17 +83,12 @@ export const MODEL_FAMILIES: ReadonlySet<string> = new Set([
 ]);
 /**
  * Single frames packed at the size they are drawn, in a family that is measured by its door: the
- * house's levels 2 to 4, two looks each, with pictures of their own on the cottage's footprint
- * (assets/source/models, `townhouse_2` to `townhouse_42`).
+ * house's levels and looks (HOUSE_LOOKS, sim/houses.ts) but the first cottage, with pictures of
+ * their own on its footprint (assets/source/models, `townhouse_2` to `townhouse_62`).
  */
-export const MODEL_FRAMES: ReadonlySet<string> = new Set([
-  'townhouse_2',
-  'townhouse_3',
-  'townhouse_4',
-  'townhouse_22',
-  'townhouse_32',
-  'townhouse_42',
-]);
+export const MODEL_FRAMES: ReadonlySet<string> = new Set(
+  [12, 13, 2, 22, 3, 32, 4, 42, 5, 52, 6, 62].map((look) => `townhouse_${look}`),
+);
 /**
  * The author's size pick for a family drawn from its 3D model (2026-12-08, judged in the game): a
  * multiplier on the size its frames are packed at, for every level and turn. The Water Tower and

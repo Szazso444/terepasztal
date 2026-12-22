@@ -23,13 +23,19 @@ import {
 
 /** Decor id of the townhouse (its tile, cost and toolbar slot stay with the decor system). */
 export const HOUSE_ID = 'townhouse';
-/** The highest level with a picture of its own (`townhouse_4`); the levels above draw that one. */
-export const HOUSE_TOP_PICTURE = 4;
 /**
- * A house from level 2 up has two looks, `townhouse_2` and `townhouse_22`, so that a street is no
- * row of one house. The tile decides, for good: nothing of it is kept in the save.
+ * The looks of a finished house by level, as what follows `townhouse` in the frame's name, so that
+ * a street is no row of one house. The tile decides which one stands there, for good: nothing of
+ * it is kept in the save. A level past the last draws the last.
  */
-const secondLook = (x: number, y: number) => hash2(x, y, 0x40a5e) < 0.5;
+export const HOUSE_LOOKS: readonly (readonly string[])[] = [
+  ['', '_12', '_13'],
+  ['_22', '_2'],
+  ['_32', '_3'],
+  ['_42', '_4'],
+  ['_52', '_5'],
+  ['_62', '_6'],
+];
 /** Houses belong to the first age: their levels open one per age from the Steam age. */
 const HOUSE_FIRST_AGE = 0;
 
@@ -181,13 +187,12 @@ export class HouseRegistry {
     if (this.finished(h)) return 3;
     return Math.min(2, Math.floor(h.progress * 3)) as HouseStage;
   }
-  /** Atlas frame of a house at its stage and level (above the highest picture, that one). */
+  /** Atlas frame of a house at its stage, or its level's look for its tile. */
   frame(h: House) {
     const s = this.stage(h);
     if (s < 3) return `structures/${HOUSE_ID}_s${s}`;
-    const l = Math.min(h.level, HOUSE_TOP_PICTURE);
-    if (l < 2) return `structures/${HOUSE_ID}`;
-    return `structures/${HOUSE_ID}_${l}${secondLook(h.x, h.y) ? '2' : ''}`;
+    const looks = HOUSE_LOOKS[Math.min(h.level, HOUSE_LOOKS.length) - 1];
+    return `structures/${HOUSE_ID}${looks[Math.floor(hash2(h.x, h.y, 0x40a5e) * looks.length)]}`;
   }
   /** Frame for any decor piece: houses by stage and level, everything else by id. */
   frameFor(d: Decor) {

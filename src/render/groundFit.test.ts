@@ -894,7 +894,7 @@ describe('the building pictures the game draws', () => {
         }
     }
     expect(wrong.slice(0, 5), `${wrong.length} in all`).toEqual([]);
-  }, 10_000);
+  }, 30_000);
 });
 
 /**

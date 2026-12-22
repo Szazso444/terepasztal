@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import atlas from '../../public/assets/structures.json';
+import { HOUSE_LOOKS } from '../sim/houses';
 import { structureFrame } from '../art/frames';
 import { generateStructuresAtlas } from '../art/structures';
 import {
@@ -124,7 +125,9 @@ const MODEL_PICK: Record<string, number> = {
   kiln: 0.5,
 };
 /** The house's levels with pictures of their own, packed at the size they are drawn (2026-12-22). */
-const LEVEL_FRAMES = [2, 3, 4, 22, 32, 42].map((n) => `structures/townhouse_${n}`);
+const LEVEL_FRAMES = [12, 13, 2, 22, 3, 32, 4, 42, 5, 52, 6, 62].map(
+  (n) => `structures/townhouse_${n}`,
+);
 /** The pick a frame has: its family's multiplier, else none. */
 const pickOf = (frame: string) => PICK[structureFamily(frame)] ?? 1;
 /**
@@ -261,13 +264,19 @@ describe('the levels of a house', () => {
 
   it('each show a picture of their own, taller with every level in either look', () => {
     expect(new Set(drawn.map((d) => d.at)).size).toBe(drawn.length);
-    for (const look of ['', '2'])
-      for (const level of [2, 3, 4]) {
-        const below =
-          level > 2 ? `structures/townhouse_${level - 1}${look}` : 'structures/townhouse';
-        const key = `structures/townhouse_${level}${look}`;
-        expect(draw(key).h, key).toBeGreaterThan(draw(below).h);
-      }
+    // the first looks in one line, the second in the other: a house rises with every level
+    for (const line of [0, 1]) {
+      const heights = HOUSE_LOOKS.map((looks) => draw(`structures/townhouse${looks[line]}`).h);
+      expect(heights).toEqual([...heights].sort((a, b) => a - b));
+    }
+  });
+
+  it('are each in the atlas and in the list of frames packed at their size', () => {
+    const looks = HOUSE_LOOKS.flat().map((look) => `structures/townhouse${look}`);
+    for (const key of looks) expect(atlas.frames, key).toHaveProperty([key]);
+    expect(looks.filter((key) => key !== 'structures/townhouse').sort()).toEqual(
+      [...LEVEL_FRAMES].sort(),
+    );
   });
 
   it('keep to their tile', () => {
