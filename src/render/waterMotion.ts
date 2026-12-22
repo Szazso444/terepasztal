@@ -26,6 +26,9 @@ import { BANDS, FoamMesh, paintedTexture } from './waterFoam';
  * they run downwind and never out from the middle. In a hard wind white caps form and fade, and rain rings the water. In a
  * calm only the ripples show.
  *
+ * Where the water has a shader (water/shader.ts) it draws all of the still water but the caps and
+ * the rain; what stands here for it is for a machine without one (`layered`).
+ *
  * The streaks are drawn by alpha bucket, a path a bucket, so a screen of river is a few draws.
  */
 

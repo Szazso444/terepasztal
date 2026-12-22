@@ -12,8 +12,8 @@ import { shoreExposure } from './surfShore';
  * All of it follows from one number, the beat: `uSurfBeat.x` counts waves, and each stretch of
  * shore is a little ahead of its neighbour or behind it, so a front comes in slanting and in
  * lengths. A wave is known by the whole number of its beat, from which its size and its shape
- * along the shore follow; at any time up to three of them show at a place, one coming, one running
- * back, one drying. How big they are depends on the wind and on how much open water lies upwind
+ * along the shore follow; two of them show at a place at any time, one coming and one drawing back,
+ * and three in a gale. How big they are depends on the wind and on how much open water lies upwind
  * (surfShore.ts): a lee shore and a calm have a small, slow lap.
  */
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -84,7 +84,10 @@ void surf(inout Water w) {
   float laceDeep = 0.14 + 2.1 * e;
   // in a hard wind it breaks far out and takes longer to come in, and the next is close behind
   float up = SURF_UP + 1.7 * hard, ebb = SURF_BACK - 0.5 * hard, last = up + ebb * 1.55;
-  float every = uSurfBeat.y, ahead = uSurfBeat.z, gone = 3.0 * every - ahead;
+  float every = uSurfBeat.y, ahead = uSurfBeat.z;
+  // two waves show at a place; in a gale they follow so close that there are three
+  float gale = near01(0.5, 0.85, uWind.z), gone = (2.0 + gale) * every - ahead;
+  int waves = gale > 0.0 ? 3 : 2;
   // past the furthest a wave shows, and above all it wets, there is nothing to do
   if (u > breaks * 1.3 + (e > 0.03 ? ahead * 0.62 + 0.9 + 0.8 * hard : 0.4) || u < -2.1 * reach - 0.2) return;
 
@@ -98,7 +101,7 @@ void surf(inout Water w) {
   vec4 wave[3];
   vec4 size[3];
   float wet = 0.0, fresh = 0.0;
-  for (int k = 0; k < 3; k++) {
+  for (int k = 0; k < waves; k++) {
     float id = mod(first - float(k), ${BEATS}.0);
     float age = (f + float(k)) * every - ahead;
     wave[k] = vec4(99.0);
@@ -117,7 +120,7 @@ void surf(inout Water w) {
     size[k] = vec4(big, back, id, near01(0.32, 0.62, own.g));
     if (age > 0.0) {
       float dries = mix(x, -0.25 * run, near01(up + 1.0, gone, age));
-      wet = max(wet, near01(dries - 0.05, dries + 0.07, u) * (1.0 - 0.45 * near01(4.0, gone, age)));
+      wet = max(wet, near01(dries - 0.05, dries + 0.07, u) * (1.0 - 0.35 * near01(4.0, gone, age)) * near01(gone, gone - 1.5, age));
       float dulls = mix(x, 0.05, near01(up + 0.4, up + ebb + 1.0, age));
       fresh = max(fresh, near01(dulls - 0.02, dulls + 0.10, u));
     }
@@ -140,53 +143,60 @@ void surf(inout Water w) {
   // where the waves of two shores meet neither is whole
   float strong = mix(0.75, 1.0, near01(0.02, 0.30, e)) * uLife * still * near01(0.12, 0.48, straight);
   float brim = min(0.9, breaks * 1.3 + 0.38);
-  for (int k = 2; k >= 0; k--) {
-    float x = wave[k].x, age = wave[k].z, run = wave[k].w, big = size[k].x, back = size[k].y;
-    float d = u - x;
-    float deep = laceDeep * big * (0.35 + 0.65 * near01(-0.6, 1.9, age)) * (1.0 + 0.5 * back);
-    if (d < -0.45 - 0.4 * hard || d > max(deep, 0.75 + 0.6 * hard) && u > brim || age > last) continue;
-    // the wave before it breaks: its dark face, its light back
-    float lift = near01(-ahead, -0.35 * ahead, age) * (1.0 - near01(-0.1, 1.0, age))
-      * near01(0.03, 0.35, e) * clamp(big, 0.0, 1.0) * uLife * w.wet * near01(5.0, 3.8, u) * size[k].w * near01(0.66, 0.95, straight);
-    if (lift > 0.0) {
-      float broadly = 1.0 + 0.4 * hard;
-      float face = (d / broadly + 0.12) / 0.13, crown = (d - 0.02) / (0.05 * broadly), spine = (d / broadly - 0.22) / 0.24;
-      lay(w, vec3(0.03, 0.30, 0.38), 0.50 * lift * near01(0.7, -0.8, age) * exp(-face * face));
-      lay(w, vec3(0.42, 0.80, 0.76), (0.42 - 0.12 * hard) * lift * exp(-spine * spine));
-      lay(w, vec3(0.80, 0.95, 0.92), 0.34 * lift * exp(-crown * crown));
-    }
-    if (d < -0.06 || age < -1.0) continue;
-    // the water on the sand, clear at its edge
-    float in01 = u - wave[k].y;
-    float sheet = near01(-0.01, 0.40, in01) * near01(brim, 0.25 * brim, u) * near01(-0.3, 0.3, age)
-      * (1.0 - near01(up + ebb * 0.6, up + ebb * 1.2, age));
-    lay(w, mix(vec3(0.36, 0.70, 0.66), vec3(0.58, 0.74, 0.60), near01(0.8, 4.5, age)), 0.62 * sheet * strong);
-    // the lace lies still in the front's own measure, stretched as it runs, then drawn back
-    float rest = run + 0.30;
-    float lace = d - back * rest * 0.42 * near01(0.0, 1.7 * rest, d);
-    lace /= 1.0 + 0.35 * near01(0.0, up, age);
-    vec2 at = foot - way * lace + vec2(0.618034, 0.754878) * mod(size[k].z, 64.0) * 5.0;
-    vec4 cloud = noiseAt(at, 7.0);
-    at += (cloud.rg - 0.5) * 0.50;
-    float cells = noiseAt(at, 3.3).b, froth = noiseAt(at + 2.3, 1.5).b;
-    float net = cells * 0.74 + froth * 0.36;
-    // thick at the water's edge, which it follows down again, a net of bubbles behind it and where
-    // the water has left it, threads at the end; it thins with its age
-    float tail = 1.0 - clamp(d / deep, 0.0, 1.0);
-    float thick = 0.12 + 0.30 * near01(0.0, 0.55, tail) + 0.62 * near01(0.28 * deep, 0.0, in01) * near01(-0.05, 0.03, in01) + 0.80 * (cloud.r - 0.5);
-    thick *= near01(-0.9, 0.4, age) * near01(0.0, 0.35, tail) * near01(-0.02, 0.025, d) * strong
-      * (1.0 - 0.50 * near01(0.9, up + ebb, age)) * (1.0 - near01(up + ebb * 0.6, last, age));
-    float foam = near01(1.0 - thick - 0.09, 1.0 - thick + 0.11, net) * near01(0.05, 0.20, thick);
-    // the water under it is in its shade
-    lay(w, vec3(0.10, 0.38, 0.40), 0.30 * near01(0.04, 0.16, e) * near01(0.70 - thick, 1.05 - thick, net) * near01(0.05, 0.3, thick) * near01(-0.02, 0.15, in01));
-    // the line of bubbles along the front, which stays where the wave stood, and the clear lip before it
-    float rim = d / 0.032, lip = (d + 0.02) / 0.05;
-    rim = exp(-rim * rim) * near01(-0.3, 0.2, age) * strong
-      * (1.0 - near01(up + 0.5, up + ebb, age)) * near01(0.36, 0.60, cloud.g + 0.30 * near01(0.05, 0.25, e) * near01(3.0, 1.0, age));
-    lay(w, vec3(0.80, 0.93, 0.93), 0.35 * exp(-lip * lip) * near01(-0.2, 0.3, age) * near01(up + 1.0, up, age) * strong);
-    foam = max(foam * near01(0.04, 0.16, e), rim * 0.8) * mix(0.70, 0.95, near01(0.03, 0.22, e));
-    float white = near01(0.10, 0.75, thick) * (0.72 + 0.28 * near01(0.25, 0.65, froth));
-    lay(w, mix(vec3(0.72, 0.88, 0.86), vec3(1.0, 0.985, 0.95), white), foam);
+  // the wave before it breaks: its dark face, its light back. Only the newest has not broken yet
+  float d = u - wave[0].x;
+  float lift = near01(-ahead, -0.35 * ahead, wave[0].z) * (1.0 - near01(-0.1, 1.0, wave[0].z))
+    * near01(0.03, 0.35, e) * clamp(size[0].x, 0.0, 1.0) * uLife * w.wet * near01(5.0, 3.8, u) * size[0].w * near01(0.66, 0.95, straight);
+  if (lift > 0.0) {
+    float broadly = 1.0 + 0.4 * hard;
+    float face = (d / broadly + 0.12) / 0.13, crown = (d - 0.02) / (0.05 * broadly), spine = (d / broadly - 0.22) / 0.24;
+    lay(w, vec3(0.03, 0.30, 0.38), 0.50 * lift * near01(0.7, -0.8, wave[0].z) * exp(-face * face));
+    lay(w, vec3(0.42, 0.80, 0.76), (0.42 - 0.12 * hard) * lift * exp(-spine * spine));
+    lay(w, vec3(0.80, 0.95, 0.92), 0.34 * lift * exp(-crown * crown));
   }
+  // the foam here is that of the newest wave whose front has passed; what the one before it left
+  // is gone by the time the new one is white
+  int now = waves - 1;
+  for (int k = waves - 2; k >= 0; k--) {
+    float past = u - wave[k].x;
+    if (past < -0.05) continue;
+    if (wave[k].z > -0.5) now = k;
+    else strong *= 1.0 - near01(-1.3, -0.5, wave[k].z) * near01(-0.05, 0.05, past);
+  }
+  float age = wave[now].z, run = wave[now].w, big = size[now].x, back = size[now].y;
+  d = u - wave[now].x;
+  float deep = laceDeep * big * (0.35 + 0.65 * near01(-0.6, 1.9, age)) * (1.0 + 0.5 * back);
+  if (d < -0.06 || age < -1.0 || age > last || d > deep && u > brim) return;
+  // the water on the sand, clear at its edge
+  float in01 = u - wave[now].y;
+  float sheet = near01(-0.01, 0.40, in01) * near01(brim, 0.25 * brim, u) * near01(-0.3, 0.3, age)
+    * (1.0 - near01(up + ebb * 0.6, up + ebb * 1.2, age));
+  lay(w, mix(vec3(0.36, 0.70, 0.66), vec3(0.58, 0.74, 0.60), near01(0.8, 4.5, age)), 0.62 * sheet * strong);
+  // the lace lies still in the front's own measure, stretched as it runs, then drawn back
+  float rest = run + 0.30;
+  float lace = d - back * rest * 0.42 * near01(0.0, 1.7 * rest, d);
+  lace /= 1.0 + 0.35 * near01(0.0, up, age);
+  vec2 at = foot - way * lace + vec2(0.618034, 0.754878) * mod(size[now].z, 64.0) * 5.0;
+  vec4 cloud = noiseAt(at, 7.0);
+  at += (cloud.rg - 0.5) * 0.50;
+  float cells = noiseAt(at, 3.3).b, froth = noiseAt(at + 2.3, 1.5).b;
+  float net = cells * 0.74 + froth * 0.36;
+  // thick at the water's edge, which it follows down again, a net of bubbles behind it and where
+  // the water has left it, threads at the end; it thins with its age
+  float tail = 1.0 - clamp(d / deep, 0.0, 1.0);
+  float thick = 0.12 + 0.30 * near01(0.0, 0.55, tail) + 0.62 * near01(0.28 * deep, 0.0, in01) * near01(-0.05, 0.03, in01) + 0.80 * (cloud.r - 0.5);
+  thick *= near01(-0.5, 0.6, age) * near01(0.0, 0.35, tail) * near01(-0.02, 0.025, d) * strong
+    * (1.0 - 0.50 * near01(0.9, up + ebb, age)) * (1.0 - near01(up + ebb * 0.6, last, age));
+  float foam = near01(1.0 - thick - 0.09, 1.0 - thick + 0.11, net) * near01(0.05, 0.20, thick);
+  // the water under it is in its shade
+  lay(w, vec3(0.10, 0.38, 0.40), 0.30 * near01(0.04, 0.16, e) * near01(0.70 - thick, 1.05 - thick, net) * near01(0.05, 0.3, thick) * near01(-0.02, 0.15, in01));
+  // the line of bubbles along the front, which stays where the wave stood, and the clear lip before it
+  float rim = d / 0.032, lip = (d + 0.02) / 0.05;
+  rim = exp(-rim * rim) * near01(-0.3, 0.2, age) * strong
+    * (1.0 - near01(up + 0.5, up + ebb, age)) * near01(0.36, 0.60, cloud.g + 0.30 * near01(0.05, 0.25, e) * near01(3.0, 1.0, age));
+  lay(w, vec3(0.80, 0.93, 0.93), 0.35 * exp(-lip * lip) * near01(-0.2, 0.3, age) * near01(up + 1.0, up, age) * strong);
+  foam = max(foam * near01(0.04, 0.16, e), rim * 0.8) * mix(0.70, 0.95, near01(0.03, 0.22, e));
+  float white = near01(0.10, 0.75, thick) * (0.72 + 0.28 * near01(0.25, 0.65, froth));
+  lay(w, mix(vec3(0.72, 0.88, 0.86), vec3(1.0, 0.985, 0.95), white), foam);
 }`,
 };
