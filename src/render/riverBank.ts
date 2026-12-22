@@ -272,7 +272,7 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
     // reeds and ferns at the water's edge
     if (green > (swamp ? 0.3 : taiga ? 0.62 : 0.47) && plants < 3) {
       const q = roll(p.x, p.y, 4),
-        id = q < 0.45 ? 'reed_grass' : q < (taiga ? 0.6 : 0.72) ? 'reed_cattail' : 'fern',
+        id = q < 0.3 ? 'reed_grass' : q < (taiga ? 0.6 : 0.72) ? 'reed_cattail' : 'fern',
         d = id === 'fern' ? 0.14 : 0.04;
       if (add(id, p.x + p.nx * d, p.y + p.ny * d, 0.36, false)) plants++;
     }
