@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Container, Sprite } from 'pixi.js';
-import { AtmosphereTint, multiplyTint, setOwnTint } from './atmosphere';
+import { AtmosphereTint, multiplyTint, setOwnTint, writeTint } from './atmosphere';
 import { Rng } from '../engine/rng';
 
 const makeRng = (seed: number) => {
@@ -184,5 +184,51 @@ describe('AtmosphereTint', () => {
     const loose = new Sprite();
     setOwnTint(loose, 0x654321);
     expect(loose.tint).toBe(0x654321);
+  });
+
+  it('writes a tint only when it changes, as Pixi makes garbage on every write (#559)', () => {
+    const writes = { n: 0 };
+    /** A sprite that counts what is written to its `tint`, and otherwise behaves as one. */
+    const counted = () => {
+      const s = new Sprite(),
+        own =
+          Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Sprite.prototype), 'tint') ??
+          Object.getOwnPropertyDescriptor(Container.prototype, 'tint')!;
+      Object.defineProperty(s, 'tint', {
+        get: () => own.get!.call(s) as number,
+        set: (v: number) => {
+          writes.n++;
+          own.set!.call(s, v);
+        },
+      });
+      return s;
+    };
+    const layer = new Container(),
+      atmosphere = new AtmosphereTint(layer);
+    const objects = Array.from({ length: 300 }, () => layer.addChild(counted()));
+    atmosphere.apply(0x808080);
+    const afterColour = writes.n;
+    expect(afterColour).toBe(objects.length);
+    // the same colour again, a full sweep over the layer included: nothing is written
+    for (let i = 0; i < 4; i++) atmosphere.apply(0x808080);
+    expect(writes.n).toBe(afterColour);
+    // an object taken out and put back already shows its tint: nothing is written
+    layer.removeChild(objects[0]);
+    layer.addChild(objects[0]);
+    atmosphere.apply(0x808080);
+    expect(writes.n).toBe(afterColour);
+    // an own tint that changes is written, once
+    setOwnTint(objects[1], 0x00ff00);
+    expect(writes.n).toBe(afterColour + 1);
+    expect(objects[1].tint).toBe(multiplyTint(0x00ff00, 0x808080));
+    setOwnTint(objects[1], 0x00ff00);
+    expect(writes.n).toBe(afterColour + 1);
+    // and the helper on its own
+    const loose = counted();
+    writeTint(loose, 0xffffff);
+    writeTint(loose, 0x123456);
+    writeTint(loose, 0x123456);
+    expect(loose.tint).toBe(0x123456);
+    expect(writes.n).toBe(afterColour + 2);
   });
 });

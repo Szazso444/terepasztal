@@ -106,7 +106,7 @@ import { doorSides, roadCode, roadSides } from './roadShape';
 import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
 import { crossingAxis, levelCrossingFrame } from './levelCrossing';
-import { AtmosphereTint, setOwnTint } from './atmosphere';
+import { AtmosphereTint, setOwnTint, writeTint } from './atmosphere';
 import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
 import { blockOfTile, type StripMesh } from './edgeStripMesh';
@@ -3006,7 +3006,7 @@ export class WorldRenderer {
     this.atmosphere.apply(color);
     // the front of the edge strip stands over the night overlay, as the objects do; its back lies
     // under it, and the two take the same colour
-    this.stripFront.tint = color;
+    writeTint(this.stripFront, color);
   }
   /** A structure's window lights, ground fit, yard and plinth, which only a building has. */
   private dropBuildingDressing(id: string) {
