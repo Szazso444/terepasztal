@@ -2,14 +2,16 @@
  * The game's sentences that name a number of the rules. The number is read here, from where the
  * sim keeps it, so the sentence cannot drift from what the game does. DOM-free.
  */
-import { content } from '../data/content';
+import { content, type BuildingDef } from '../data/content';
 import { AGE_CHECKS_PER_DAY } from '../sim/ages';
-import { BRIDGE_SLOW_FACTOR, BRIDGE_SLOW_SHARE } from '../sim/bridges';
+import { BRIDGE_SLOW_FACTOR, BRIDGE_SLOW_SHARE, bridgeCarries } from '../sim/bridges';
 import { CARGO, cargoName } from '../sim/cargo';
+import { rules } from '../sim/rules';
 import { HEADWAY, type SignalLevel } from '../sim/signals';
 import { inSupplyMode } from '../sim/supply';
 import { DRIFT_MAX, DRIFTING } from '../sim/trade';
 import { STR } from '../strings';
+import { BUILDABLE_CLASSES } from '../world/track';
 
 const HOURS_PER_DAY = 24;
 const wholePercent = (share: number) => Math.round(share * 100);
@@ -43,7 +45,20 @@ export function bridgeLimit(capacity: number) {
   );
 }
 
-/** How an age begins, and how often its goals are asked. */
+/**
+ * What lines of track a bridge carries, in words: every line, or the lines it carries and the ones
+ * it does not (a wooden bridge does not carry the Trunk Line). Read from the bridge's own data.
+ */
+export function bridgeCarried(def: BuildingDef): string {
+  const lines = BUILDABLE_CLASSES.filter((c) => c !== 'narrow' || !!rules.narrowUnlocked);
+  const name = (c: (typeof lines)[number]) => STR.toolbar.trackClass[c];
+  const no = lines.filter((c) => !bridgeCarries(def.bridge, c));
+  if (!no.length) return STR.building.bridgeAll;
+  const yes = lines.filter((c) => bridgeCarries(def.bridge, c));
+  return STR.building.bridgeSome(yes.map(name).join(', '), no.map(name).join(', '));
+}
+
+/** How an age is ready, how the player enters it, and how often its goals are asked. */
 export function ageHint() {
   return STR.ages.hint(HOURS_PER_DAY / AGE_CHECKS_PER_DAY);
 }

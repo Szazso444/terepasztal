@@ -498,9 +498,9 @@ const ECO_BELOW = 0.3;
 const ECO_MUL = 0.6;
 /** Speed multiplier of a hungry train (`Train.hungry`), on top of the weather's. */
 export const FAMINE_SPEED_MUL = 0.7;
-const MAX_DWELL = 40;
+export const MAX_DWELL = 40;
 /** longest a train waits for full wagons */
-const MAX_DWELL_FULL = 240;
+export const MAX_DWELL_FULL = 240;
 
 /** Per-tick services the simulation hands to every train. */
 export interface TickCtx {
@@ -509,6 +509,8 @@ export interface TickCtx {
   map: GameMap;
   /** apply a delivery to contracts; returns units credited to a contract */
   onDelivery: (e: DeliveryEvent) => number;
+  /** goods a delivery put into a store (a depot's, a warehouse's); tells, changes nothing */
+  onStored?: (e: DeliveryEvent) => void;
   /** what the restoring landmarks in reach of the station still miss of the cargo (0: none) */
   landmarkWants: (station: Station, cargo: string) => number;
   /** credit a delivery to those landmarks, which come before contracts; returns units credited */
@@ -3466,6 +3468,7 @@ export class Train {
       if (n <= 1e-6) continue;
       if (toStore > 0) {
         st.store(w.cargo, toStore);
+        ctx.onStored?.({ ...event, amount: toStore });
         this.flowAcc[w.cargo] = (this.flowAcc[w.cargo] ?? 0) + toStore;
       }
       w.amount -= n;

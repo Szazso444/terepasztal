@@ -21,6 +21,7 @@ import {
   type AgeSnapshot,
 } from './ages';
 import { Economy } from './economy';
+import { ageSnapshot } from './step';
 import { Builder } from './build';
 import { resetStationIds } from './stations';
 import { rules, DEFAULT_RULES } from './rules';
@@ -43,6 +44,15 @@ const AT_ELECTRIC: AgeSnapshot = {
   wires: 0,
   chunks: 1,
 };
+
+/**
+ * What a player does about the goals: a check, then each age that is ready entered, one at a time,
+ * the game checking again at once after an age begins.
+ */
+function play(e: Economy, s: AgeSnapshot) {
+  do e.checkAge(s);
+  while (e.enterNextAge());
+}
 
 /** An economy that has just entered the Electric Age, with the age-up hook recorded. */
 function electric() {
@@ -76,26 +86,26 @@ describe('the six ages', () => {
     expect(ageDef(-1).id).toBe('steam');
   });
 
-  it('walks through the new ages as their goals are met', () => {
+  it('walks through the new ages as their goals are met and the player enters them', () => {
     const { e, entered } = electric();
-    e.advanceAge(AT_ELECTRIC);
+    play(e, AT_ELECTRIC);
     expect(e.tier).toBe(2);
 
-    e.advanceAge({ ...AT_ELECTRIC, substations: 1 });
+    play(e, { ...AT_ELECTRIC, substations: 1 });
     expect(e.tier).toBe(3);
 
-    e.advanceAge({ ...AT_ELECTRIC, substations: 1, earned: 149999 });
+    play(e, { ...AT_ELECTRIC, substations: 1, earned: 149999 });
     expect(e.tier).toBe(3);
-    e.advanceAge({ ...AT_ELECTRIC, substations: 1, earned: 150000 });
+    play(e, { ...AT_ELECTRIC, substations: 1, earned: 150000 });
     expect(e.tier).toBe(4);
 
-    e.advanceAge({ ...AT_ELECTRIC, substations: 1, earned: 499999 });
+    play(e, { ...AT_ELECTRIC, substations: 1, earned: 499999 });
     expect(e.tier).toBe(4);
-    e.advanceAge({ ...AT_ELECTRIC, substations: 1, earned: 500000 });
+    play(e, { ...AT_ELECTRIC, substations: 1, earned: 500000 });
     expect(e.tier).toBe(5);
 
     // the last age has nowhere further to go
-    e.advanceAge({
+    play(e, {
       depots: 1e9,
       population: 1e9,
       earned: 1e12,
@@ -107,9 +117,9 @@ describe('the six ages', () => {
     expect(entered).toEqual([3, 4, 5]);
   });
 
-  it('passes every age whose goals are met in one check', () => {
+  it('enters every age whose goals are met one at a time, as the player enters them', () => {
     const { e, entered } = electric();
-    e.advanceAge({ ...AT_ELECTRIC, substations: 1, earned: 500000 });
+    play(e, { ...AT_ELECTRIC, substations: 1, earned: 500000 });
     expect(e.tier).toBe(5);
     expect(entered).toEqual([3, 4, 5]);
   });
@@ -136,7 +146,7 @@ const NEW_GAME: AgeSnapshot = {
 /** The age a Steam-age economy reaches on one check of a new game's numbers changed by `s`. */
 function ageAfter(s: Partial<AgeSnapshot>) {
   const e = new Economy();
-  e.advanceAge({ ...NEW_GAME, ...s });
+  play(e, { ...NEW_GAME, ...s });
   return e.tier;
 }
 
@@ -183,20 +193,21 @@ describe('the diesel goal', () => {
     for (const depots of DEPOT_COUNTS) expect(card(depots), `${depots} depots`).toEqual(goals);
   });
 
-  it('leaves a save past the Diesel age where it is, and moves a Steam save up on its next check', () => {
+  it('leaves a save past the Diesel age where it is, and makes the next age of a Steam save ready on its next check', () => {
     for (let tier = 1; tier <= LAST_AGE; tier++) {
       const e = new Economy();
       e.setAge(tier);
       const back = new Economy();
       back.load(JSON.parse(JSON.stringify(e.toJSON())));
-      back.advanceAge(NEW_GAME);
+      play(back, NEW_GAME);
       expect(back.tier, `a save in age ${tier}`).toBe(tier);
     }
     const steam = new Economy();
     steam.load(JSON.parse(JSON.stringify(new Economy().toJSON())));
     expect(steam.tier).toBe(0);
-    steam.advanceAge({ ...NEW_GAME, depots: 1, chunks: 17 });
-    expect(steam.tier).toBe(1);
+    steam.checkAge({ ...NEW_GAME, depots: 1, chunks: 17 });
+    expect(steam.ageReady).toBe(true);
+    expect(steam.tier).toBe(0);
   });
 });
 
@@ -316,5 +327,179 @@ describe('the age trains, contracts and land see', () => {
     const diesel = offers(builder, SEEDS[0], 1);
     const electricOffers = offers(builder, SEEDS[0], 2);
     expect(electricOffers).not.toEqual(diesel);
+  });
+});
+
+describe('an age the player enters', () => {
+  /** A Steam-age economy whose first check has found the world as it stood. */
+  function looked() {
+    const e = new Economy();
+    e.checkAge(NEW_GAME);
+    const ready: number[] = [];
+    const entered: number[] = [];
+    e.onAgeReady = (t) => ready.push(t);
+    e.onAgeUp = (t) => entered.push(t);
+    return { e, ready, entered };
+  }
+  const DIESEL = { ...NEW_GAME, depots: 1, chunks: 17 };
+
+  it('does not begin by itself: the check only says it is ready, once', () => {
+    const { e, ready, entered } = looked();
+    expect(e.ageReady).toBe(false);
+    e.checkAge(DIESEL);
+    expect(e.ageReady).toBe(true);
+    expect(e.tier).toBe(0);
+    expect(ready).toEqual([1]);
+    // every later check leaves it waiting and tells nobody again
+    e.checkAge(DIESEL);
+    e.checkAge(NEW_GAME);
+    expect(e.ageReady).toBe(true);
+    expect(e.tier).toBe(0);
+    expect(ready).toEqual([1]);
+    expect(entered).toEqual([]);
+  });
+
+  it('begins when the player enters it, and asks for nothing more of the goals', () => {
+    const { e, ready, entered } = looked();
+    e.checkAge(DIESEL);
+    expect(e.enterNextAge()).toBe(true);
+    expect(e.tier).toBe(1);
+    expect(e.ageReady).toBe(false);
+    expect(entered).toEqual([1]);
+    // no age is ready now: entering again changes nothing
+    expect(e.enterNextAge()).toBe(false);
+    expect(e.tier).toBe(1);
+    expect(entered).toEqual([1]);
+    expect(ready).toEqual([1]);
+  });
+
+  it('refuses to enter an age that is not ready, changing nothing', () => {
+    const { e, entered } = looked();
+    expect(e.enterNextAge()).toBe(false);
+    e.checkAge({ ...NEW_GAME, population: 99, chunks: 16 });
+    expect(e.enterNextAge()).toBe(false);
+    expect(e.tier).toBe(0);
+    expect(entered).toEqual([]);
+  });
+
+  it('keeps the next age waiting until the one before it is entered, one at a time', () => {
+    const { e, ready, entered } = looked();
+    const everything = { ...AT_ELECTRIC, substations: 1, earned: 500000, chunks: 17 };
+    e.checkAge(everything);
+    expect(ready).toEqual([1]);
+    expect(e.enterNextAge()).toBe(true);
+    // the game checks again as soon as an age begins: the next one says it is ready, only now
+    e.checkAge(everything);
+    expect(ready).toEqual([1, 2]);
+    expect(e.tier).toBe(1);
+    expect(e.enterNextAge()).toBe(true);
+    expect(e.tier).toBe(2);
+    expect(entered).toEqual([1, 2]);
+  });
+
+  it('is found again after a load, from the goals, and says nothing about it', () => {
+    const { e } = looked();
+    e.checkAge(DIESEL);
+    expect(e.toJSON()).not.toHaveProperty('ageReady');
+    const back = new Economy();
+    const ready: number[] = [];
+    back.onAgeReady = (t) => ready.push(t);
+    back.load(JSON.parse(JSON.stringify(e.toJSON())));
+    expect(back.ageReady).toBe(false);
+    back.checkAge(DIESEL);
+    expect(back.ageReady).toBe(true);
+    expect(back.tier).toBe(0);
+    expect(ready, 'the first check after a load only finds it').toEqual([]);
+    // a load that finds the goals not met has no age waiting
+    const short = new Economy();
+    short.load(JSON.parse(JSON.stringify(e.toJSON())));
+    short.checkAge(NEW_GAME);
+    expect(short.ageReady).toBe(false);
+  });
+
+  it('no longer waits once the age was entered another way (Next age in the debug panel)', () => {
+    const { e } = looked();
+    e.checkAge(DIESEL);
+    e.setAge(1);
+    expect(e.ageReady).toBe(false);
+    e.checkAge(DIESEL);
+    expect(e.ageReady).toBe(false);
+  });
+
+  it('stops at the last age: nothing is ready past it', () => {
+    const e = new Economy();
+    e.setAge(LAST_AGE);
+    e.checkAge({
+      depots: 1e9,
+      population: 1e9,
+      earned: 1e12,
+      substations: 1e9,
+      wires: 1e9,
+      chunks: 1e9,
+    });
+    expect(e.ageReady).toBe(false);
+    expect(e.enterNextAge()).toBe(false);
+  });
+
+  it('shows the age that is ready on the age card', () => {
+    const cards = (ready: boolean) => ageStatus(0, DIESEL, ready).map((a) => !!a.ready);
+    expect(cards(true)).toEqual([false, true, false, false, false, false]);
+    expect(cards(false)).toEqual([false, false, false, false, false, false]);
+    expect(ageStatus(2, DIESEL, true).findIndex((a) => a.ready)).toBe(3);
+  });
+});
+
+describe("the progress an age shows is the player's own", () => {
+  const start = 9;
+  /** A game that started on `start` chunks and bought `bought` more, the rest as a new game has it. */
+  const game = (bought: number, over: Partial<AgeSnapshot> = {}): AgeSnapshot => ({
+    ...NEW_GAME,
+    chunks: start + bought,
+    start: { chunks: start },
+    ...over,
+  });
+
+  it('shows no progress on any goal of any age in a fresh game', () => {
+    for (const a of ageStatus(0, game(0)))
+      for (const g of a.goals) expect(g.current, `${a.id} ${g.kind}`).toBe(0);
+  });
+
+  it('measures the chunk goal in chunks bought: the target less the start land', () => {
+    const goal = (s: AgeSnapshot) => ageStatus(0, s)[1].goals.find((g) => g.kind === 'chunks')!;
+    expect(goal(game(0))).toMatchObject({ current: 0, target: 17 - start, done: false });
+    expect(goal(game(3))).toMatchObject({ current: 3, done: false });
+    expect(goal(game(17 - start))).toMatchObject({ current: 17 - start, done: true });
+  });
+
+  it('meets the goal at exactly the state it was met in before: 17 owned chunks, however they came', () => {
+    for (let owned = 1; owned <= 30; owned++) {
+      const before: AgeSnapshot = { ...NEW_GAME, population: 0, chunks: owned };
+      const shown = game(owned - start, { population: 0 });
+      expect(goalsMet(1, shown), `${owned} owned`).toBe(goalsMet(1, before));
+      expect(goalsMet(1, shown), `${owned} owned`).toBe(owned >= 17);
+      const g = ageStatus(0, shown)[1].goals.find((x) => x.kind === 'chunks')!;
+      expect(g.done, `${owned} owned`).toBe(owned >= 17);
+      // never negative, never beyond what the player did
+      expect(g.current).toBe(Math.max(0, owned - start));
+    }
+  });
+
+  it('shows an old save that owns fewer chunks than the start land as no progress', () => {
+    const g = ageStatus(0, game(-4))[1].goals.find((x) => x.kind === 'chunks')!;
+    expect(g.current).toBe(0);
+    expect(g.done).toBe(false);
+  });
+
+  it('is what the live snapshot reports for a real start land', () => {
+    const regions = new RegionState(emptyMap(4242, 96, 96, Terrain.Grass), 1);
+    const s = ageSnapshot({
+      builder: { depotsOf: () => [] },
+      houses: { residentsTotal: () => 0 },
+      economy: { earned: 0 },
+      catenary: { entries: () => [], substations: [] },
+      regions,
+    } as unknown as Parameters<typeof ageSnapshot>[0]);
+    expect(s.start?.chunks).toBe(regions.startCount);
+    for (const a of ageStatus(0, s)) for (const g of a.goals) expect(g.current).toBe(0);
   });
 });

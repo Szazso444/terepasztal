@@ -87,6 +87,11 @@ const EN = {
     speedKey: (label: string, key: string) => `${label} speed (${key})`,
     pause: 'Pause (Space)',
     resume: 'Resume (Space)',
+    /** by the clock whenever it is stopped: the pill says so in words, as the glyph alone does not */
+    pausedPill: (key: string) => `Paused · press ${key}`,
+    pausedPillTip: 'Time stands still. Build in peace; press Space or the play button to start it.',
+    /** the note when the first dispatch of a new game starts the clock */
+    runningNote: (key: string) => `Time is running now. Pause it with ${key}.`,
     /** the weather words of the top bar, by `WeatherKind` */
     sky: { clear: 'Clear', rain: 'Rain', fog: 'Fog' } as Record<string, string>,
     weatherToggle: 'Weather',
@@ -95,8 +100,11 @@ const EN = {
     weatherToggleHintNow: (now: string) => `${now}\nToggle rain, fog and seasons`,
     dayToggle: 'Day / night',
     dayToggleHint: 'Toggle the day and night cycle',
-    ageUp: (t: number) =>
-      `The ${ageLabel(t)} begins. New works, stations and rolling stock unlocked.`,
+    /** the first sentence of the toast that tells an age was entered (`ages.arrived` says the rest) */
+    ageUp: (t: number) => `The ${ageLabel(t)} begins.`,
+    /** the Age goal alert: the next age's goals are met and it waits for the player to enter it */
+    ageReady: (t: number) =>
+      `The ${ageLabel(t)} is ready. Enter it with the button in the top bar.`,
   },
   /** the now-playing widget of the top bar (src/ui/nowPlaying.ts) */
   nowPlaying: {
@@ -166,15 +174,67 @@ const EN = {
       earned: 'Earned in total',
       substations: 'Powered batteries',
       wires: 'Live electrified tiles',
-      chunks: 'Owned chunks',
+      chunks: 'Chunks bought',
     } as Record<string, string>,
     /** heads the goals that are alternatives of one another */
     anyOf: 'One of these:',
     /** the same heading once one of its goals is met */
     anyOfMet: 'One of these: met',
+    /** the age whose goals are all met: it waits for the player to enter it */
+    ready: 'ready',
+    /** the era widget's button and the primary action of the age screen */
+    enter: (age: string) => `Enter the ${age}`,
+    /** the command refused: no age waits for the player */
+    notReady: 'No age is ready to enter.',
+    /**
+     * The screen of the age that is ready (src/ui/ageScreen.ts): its title is the age's name, its
+     * primary action `enter`.
+     */
+    screen: {
+      lead: 'Every goal is met. The age begins when you enter it.',
+      /** the secondary action: it closes the screen and the age keeps waiting */
+      later: 'Later',
+      laterHint: 'The age keeps waiting. Enter it from the top bar whenever you like.',
+      goalsHead: 'Goals reached',
+      bringsHead: 'What it brings',
+      /** an age with nothing new of its own to list */
+      nothingNew: 'No new works, stations or recipes of its own.',
+      /** an age whose only news is the building level: said plainly, with where to use it */
+      levelOnly: (n: number) =>
+        `Nothing new to build or craft. The only change: your buildings can now be upgraded to level ${n}. Open a station or works to upgrade it.`,
+    },
+    /**
+     * The toast after an age is entered (src/ui/ageUpText.ts), made from `ageNews`: the age's first
+     * sentence (`hud.ageUp`), what is new with counts, where to look, and the building level.
+     */
+    arrived: {
+      /** what is new, by kind; `n` things */
+      track: (n: number) => `${n} track ${n === 1 ? 'type' : 'types'}`,
+      stations: (n: number) => `${n} ${n === 1 ? 'station' : 'stations'}`,
+      services: (n: number) => `${n} town ${n === 1 ? 'building' : 'buildings'}`,
+      tools: (n: number) => `${n} ${n === 1 ? 'tool' : 'tools'}`,
+      works: (n: number) => `${n} works`,
+      electric: (n: number) => `${n} power ${n === 1 ? 'supply' : 'supplies'}`,
+      engines: (n: number) => `${n} engine ${n === 1 ? 'recipe' : 'recipes'}`,
+      wagons: (n: number) => `${n} wagon ${n === 1 ? 'recipe' : 'recipes'}`,
+      contracts: (n: number) => `${n} contract ${n === 1 ? 'kind' : 'kinds'}`,
+      /** the whole list: `list` is the parts joined */
+      news: (list: string) => `New: ${list}.`,
+      /** where the things are found; `places` are the `place` names that apply */
+      where: (places: string) => `Find them in ${places}.`,
+      place: {
+        build: 'the build bar',
+        craft: 'Crafting (listed under this age)',
+        contracts: 'Contracts',
+      },
+      level: (n: number) => `Buildings can now be upgraded to level ${n}.`,
+      /** an age that opens nothing but the next level */
+      levelOnly: (n: number) =>
+        `Nothing new to build or craft in it: only buildings can now be upgraded, to level ${n}.`,
+    },
     /** read through `ageHint` (src/ui/ruleText.ts), which passes the hours between two checks */
     hint: (hours: number) =>
-      `An age begins once every goal listed for it is met; under "One of these", one goal is enough. Goals are checked every ${hours === 1 ? 'hour' : `${hours} hours`}. Engines and wagons are sorted by age, but no age locks them; an engine still needs a line that takes its class.`,
+      `An age is ready once every goal listed for it is met; under "One of these", one goal is enough. Goals are checked every ${hours === 1 ? 'hour' : `${hours} hours`}. A ready age does not begin by itself: a button takes the place of the progress bar beside the date, and the age begins when you enter it. An age that is ready behind it comes next. Engines and wagons are sorted by age, but no age locks them; an engine still needs a line that takes its class.`,
     /** a locked item of the build bar: the age that opens it, and the one to reach before that */
     unlocksIn: (age: string) => `Locked. Unlocks in the ${age}`,
     reachFirst: (age: string) => `Reach the ${age} first.`,
@@ -407,6 +467,9 @@ const EN = {
   },
   hints: {
     camera: 'WASD / arrows / middle-drag: pan   wheel: zoom   M: overview   `: debug',
+    /** the line under it: the three keys a first game needs, as the player has bound them */
+    firstKeys: (depot: string, market: string, pause: string) =>
+      `${depot}: depot   ${market}: market   ${pause}: pause`,
   },
   debug: {
     title: 'Debug',
@@ -607,6 +670,9 @@ const EN = {
     reclassIdle: (what: string) => `${what}: click a piece or drag along the line`,
     reclassSize: (line: string, need: number, n: number) =>
       `${line} curves and switches are ${need}×${need}, this one is ${n}×${n}: lay it again with Track`,
+    /** a line heavier than a bridge carries, laid or converted on its platform; `needs` are the bridges that carry it */
+    bridgeLine: (line: string, bridge: string, needs: readonly string[]) =>
+      `The ${bridge} cannot carry the ${line}${needs.length ? `: it needs the ${needs.join(' or ')}` : ''}`,
     reclassLeft: (what: string, n: number) =>
       `${what}: ${n === 1 ? 'one piece' : `${n} pieces`} left as ${n === 1 ? 'it was' : 'they were'} (red)`,
     reclass: {
@@ -851,7 +917,9 @@ const EN = {
       cancel: 'Right-click: remove or cancel',
     },
     bridges: 'Bridges',
-    bridgeDesc: (capacity: number, flavor: string) => `${capacity} t capacity. ${flavor}`,
+    /** `carries` is `bridgeCarried` (src/ui/ruleText.ts) */
+    bridgeDesc: (capacity: number, carries: string, flavor: string) =>
+      `${capacity} t capacity. Carries ${carries}. ${flavor}`,
     place: {
       track: 'On grass, forest, sand or hill. Not on rock; water needs a bridge.',
       bridge: 'Only on a water tile, joining track on both banks.',
@@ -986,6 +1054,10 @@ const EN = {
       `${material === 'wood' ? 'Wooden' : 'Stone'} ${viaduct ? 'Viaduct' : 'Bridge'}`,
     deckHeight: 'Height',
     bridgeCapacity: 'Bridge capacity',
+    /** the lines a bridge platform carries (`bridgeCarried`) */
+    bridgeCarries: 'Carries',
+    bridgeAll: 'every line',
+    bridgeSome: (yes: string, no: string) => `${yes}; not ${no}`,
     /** `slowPct` is `BRIDGE_SLOW_FACTOR` in src/sim/bridges.ts as a percent (`bridgeLimit`) */
     bridgeLimit: (capacity: number, slowAbove: number, slowPct: number) =>
       `${capacity} t · ${slowPct}% speed above ${slowAbove} t`,
@@ -1240,6 +1312,8 @@ const EN = {
   },
   alerts: {
     title: 'Notifications',
+    /** the top bar's button, which opens the settings of every alert, not the alerts themselves */
+    menu: 'Alert settings',
     open: 'Open',
     matrix: 'Alerts and notices',
     defaults: 'Defaults',
@@ -1288,6 +1362,47 @@ const EN = {
       toast: 'Toast',
     },
   },
+  /** The goal line under the top bar: the next step of a new game, one line (src/ui/goalLine.ts) */
+  goal: {
+    hide: 'Hide this line. View > Goal line brings it back.',
+    menu: 'Goal line',
+    menuHint: 'The next step of the game, as one line under the top bar',
+    /** the pips: what each step is, as a tooltip */
+    pips: {
+      track: 'Lay track',
+      station: 'Place a station',
+      train: 'Dispatch a train',
+      sell: 'Sell goods',
+      town: 'Build a town station',
+      contract: 'Accept a contract',
+    } as Record<string, string>,
+    /** shown a moment when a step completes */
+    didStep: {
+      track: 'Track laid',
+      station: 'Station placed',
+      train: 'Train dispatched',
+      sell: 'First sale made',
+      town: 'Town station ready',
+      contract: 'Contract accepted',
+    } as Record<string, string>,
+    track: (key: string, cat: string) =>
+      `Lay track out of the depot: press ${key} (${cat}), then drag from the depot's gate.`,
+    station: (key: string, cat: string, name: string) =>
+      `Place a ${name} beside the track: press ${key} (${cat}), pick it and click next to the track.`,
+    train: (key: string, cargo: string, dispatch: string) =>
+      `Press ${key} for the Depot: pick an engine and wagons that carry ${cargo}, then ${dispatch}.`,
+    sellWait: (key: string, market: string) =>
+      `Your train is on its way. What it brings goes into the depot store: open the ${market} (${key}) and sell it.`,
+    sellNow: (key: string, market: string) =>
+      `Goods arrived. Open the ${market} (${key}) and sell them: that is your first income.`,
+    town: (key: string, cat: string, name: string) =>
+      `Contracts pay more than the market. Place a ${name} beside your track (${cat}, key ${key}) so goods have somewhere to go.`,
+    contractWait: 'A contract offer is on its way. It comes within a day.',
+    contractOffer: (key: string, contracts: string) =>
+      `A contract is waiting: press ${key} (${contracts}) and accept it.`,
+    nextAge: (age: string, pct: number) =>
+      `Next: the ${age}, ${pct}% there. Rest on the age in the top bar to see its goals.`,
+  },
   advisor: {
     button: 'Advisor',
     title: 'Advisor',
@@ -1296,10 +1411,6 @@ const EN = {
     silencedHint: 'The advisor is silenced. Unsilence it to see tips again.',
     allGood: 'Nothing to advise right now. Keep the trains rolling.',
     tips: {
-      noStations:
-        'Build a producing station (farm, lumber yard, quarry or pump) and a second station, joined by track.',
-      oneStation:
-        'Build a second station and connect the two with track so a train has somewhere to go.',
       noPlatform: (n: string) =>
         `${n} has no track next to it. Lay a straight piece touching the station.`,
       noTrain:
@@ -1518,6 +1629,17 @@ const EN = {
     refuelShort: 'Not enough fuel and water to fill this group; no resources spent',
   },
   depot: {
+    /** a wagon row, against what the route's first stop makes */
+    carries: (cargo: string, station: string) => `Carries ${cargo}, which ${station} makes`,
+    cannotCarry: (cargo: string) => `Cannot carry ${cargo}`,
+    /** the question at Dispatch when no wagon takes what the route's stops make */
+    emptyTitle: 'This train would run empty',
+    emptyText: (cargo: string, station: string) =>
+      `None of its wagons can carry ${cargo}, which ${station} makes.`,
+    emptyNoWagons: (cargo: string, station: string) =>
+      `It has no wagons, and ${station} makes ${cargo}.`,
+    emptyYes: 'Dispatch anyway',
+    emptyNo: 'Change the wagons',
     title: 'Depot',
     trains: 'Trains in service',
     consist: 'Consist',
@@ -2284,6 +2406,7 @@ const EN = {
     easy: {
       name: 'Easy',
       tagline: 'One shared stock',
+      gist: 'Relaxed: build whatever you like, money is not the worry.',
       lines: [
         'Everything you produce goes straight into the shared stock.',
         'There are no warehouses.',
@@ -2295,6 +2418,7 @@ const EN = {
     normal: {
       name: 'Normal',
       tagline: 'Haul it to the depot',
+      gist: 'The standard game: your trains carry goods to where they are needed.',
       lines: [
         'Goods wait in warehouses and town stores until a train takes them to a depot.',
         'Goods in a depot can be spent anywhere.',
@@ -2306,6 +2430,7 @@ const EN = {
     hard: {
       name: 'Hard',
       tagline: 'Every store on its own',
+      gist: 'For experienced players: you plan every supply line yourself.',
       lines: [
         'There is no shared stock. Each store keeps its own goods.',
         'Building sites get their material from a store within 24 tiles.',
@@ -2591,6 +2716,10 @@ const EN = {
   },
   train: {
     title: 'Train',
+    /** under a train's status: why it never loads, and how a loading train is doing */
+    noWagonFor: (cargo: string) => `No wagon for ${cargo}`,
+    loadingFill: (have: number, cap: number, cargo: string) => `Loading ${have}/${cap} ${cargo}`,
+    leavesIn: (time: string) => `leaves in about ${time}`,
     consist: 'Consist and tanks',
     tripStats: 'Loop statistics',
     gone: 'This train is no longer in service.',
@@ -2694,6 +2823,10 @@ const EN = {
   },
   market: {
     title: 'Market',
+    /** the toast at the first delivery of a good: it earns nothing until it is sold */
+    firstDelivery: (good: string) =>
+      `The first ${good} reached the depot store. Goods earn money only once sold.`,
+    sellThat: (good: string) => `Sell ${good}`,
     resource: 'Resource',
     have: 'In store',
     buyPrice: 'Buy',
@@ -3215,7 +3348,7 @@ const EN = {
       reach: 'Building is paid from a store within {reach} tiles of the work.',
       food: 'Crews and residents eat {food} every week. A {windmill} makes it from {wheat}.',
       land: 'Press {key} for the overview map and click an uncharted chunk beside your land to buy it. The first ring costs {price}.',
-      age: 'Rest on the age beside the date to see what each age asks for and what it brings.',
+      age: 'Rest on the age beside the date to see what each age asks for and what it brings. An age does not begin by itself: once its goals are met, a button beside the date enters it.',
       advisor: 'The {advisor} ({view} menu) tells you what to do next.',
     },
     track: {
@@ -3255,6 +3388,10 @@ const EN = {
       colBridge: 'Bridge',
       colCapacity: 'Capacity',
       colPrice: 'Cost',
+      colCarries: 'Carries',
+      /** a line some bridge cannot carry: it is laid only on the bridges that can */
+      bridgeNeeds:
+        '{line} is laid only on the {bridges}. A lighter bridge cannot carry it, and Upgrade leaves track on a lighter bridge as it is.',
       upgradeHead: 'Upgrading a line',
       upgrade: '{name} (key {key}):',
       upgradeSize:

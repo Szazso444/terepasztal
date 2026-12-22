@@ -62,6 +62,8 @@ import { fmtMoney } from './numberFormat';
 const OK_TINT = 0x9be8ff;
 const BAD_TINT = 0xff6a5a;
 const REPLACE_TINT = 0xffc860;
+/** the track tile a station ghost joins */
+const JOIN_TINT = 0xffe040;
 /** rail a route lays inside a tunnel it digs by itself */
 const TUNNEL_TINT = 0xc9a0ff;
 /** rail a route lays on a bridge it builds by itself */
@@ -145,6 +147,8 @@ export class BuildController {
   private reachGhosts: Sprite[] = [];
   /** the road tool's marks, one per distinct street-door reach tile; apart from `lineGhosts` */
   private doorMarks: Sprite[] = [];
+  /** the tile diamonds under a station ghost: its footprint, and the track tile it would join */
+  private footMarks: Sprite[] = [];
   /** the reach tiles `doorMarks` stand on, as of the last look at the doors */
   private doorTiles: Tile[] = [];
   /** what the last look at the doors saw (counts of places) and how many frames ago it was */
@@ -327,6 +331,7 @@ export class BuildController {
   private clearGhost() {
     for (const g of this.reachGhosts) g.visible = false;
     for (const g of this.doorMarks) g.visible = false;
+    this.hideFootMarks();
     this.doorSeen = '';
     if (this.ghost) {
       this.ghost.destroy();
@@ -1100,11 +1105,52 @@ export class BuildController {
     );
   }
 
+  private hideFootMarks() {
+    for (const g of this.footMarks) g.visible = false;
+  }
+
+  /**
+   * Under a station ghost: a bright diamond on every tile it would stand on (green, red where it
+   * is refused) and a gold one on each track tile beside it, which is the tile it joins.
+   */
+  private showFootMarks(t: { x: number; y: number }, span: { w: number; h: number }, ok: boolean) {
+    const marks: { x: number; y: number; frame: string; tint: number }[] = [];
+    const foot = ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad';
+    for (let dx = 0; dx < span.w; dx++)
+      for (let dy = 0; dy < span.h; dy++)
+        marks.push({ x: t.x + dx, y: t.y + dy, frame: foot, tint: ok ? OK_TINT : BAD_TINT });
+    if (ok)
+      for (let dx = -1; dx <= span.w; dx++)
+        for (let dy = -1; dy <= span.h; dy++) {
+          const inX = dx >= 0 && dx < span.w,
+            inY = dy >= 0 && dy < span.h;
+          if (inX === inY) continue; // inside, or a corner: only the four sides touch
+          if (this.builder.track.has(t.x + dx, t.y + dy))
+            marks.push({ x: t.x + dx, y: t.y + dy, frame: 'terrain/ghost_ok', tint: JOIN_TINT });
+        }
+    while (this.footMarks.length < marks.length) {
+      const g = this.world.makeOverlaySprite('terrain/ghost_ok');
+      this.footMarks.push(g);
+    }
+    this.footMarks.forEach((g, i) => {
+      const m = marks[i];
+      if (!m) {
+        g.visible = false;
+        return;
+      }
+      this.world.setSpriteFrame(g, m.frame);
+      this.placeGhostAt(g, m.x, m.y, true);
+      g.tint = m.tint;
+      g.alpha = m.tint === JOIN_TINT ? 1 : 0.6;
+    });
+  }
+
   private updateStationTool(t: { x: number; y: number }, inMap: boolean) {
     const tool = this.tool as { kind: 'station'; defId: string };
     if (!inMap) {
       if (this.ghost) this.ghost.visible = false;
       this.ghostDiamond.visible = false;
+      this.hideFootMarks();
       return;
     }
     const check = this.builder.checkStation(t.x, t.y, tool.defId, this.rot);
@@ -1121,7 +1167,8 @@ export class BuildController {
     this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
     this.ghostDiamond.tint = 0xffffff;
     // the tile diamond shows under a one-tile station only; a wider one's picture covers its tiles
-    this.ghostDiamond.visible = span.w === 1 && span.h === 1;
+    this.ghostDiamond.visible = false;
+    this.showFootMarks(t, span, check.ok);
     // what a harvest station would make is the placing tooltip's (updatePlacing), not the line's
     const parts = [check.ok ? STR.build.cost(fmtCost(check.cost)) : (check.reason ?? '')];
     if (this.turns()) parts.push(STR.build.rotate);

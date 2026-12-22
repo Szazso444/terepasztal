@@ -1,0 +1,201 @@
+import { STR } from '../strings';
+import { el } from './dom';
+
+/**
+ * The goal line: one line under the top bar that names the next step of a new game, from "lay track
+ * out of the depot" to the first contract, driven by what the game holds and never by a timer.
+ * When the six steps are done it hands over to the advisor's first tip, or the next age. The model
+ * (`goalView`) is plain data in, plain data out, so it is tested under Node; `GoalLine` draws it.
+ */
+
+export const GOAL_STEPS = ['track', 'station', 'train', 'sell', 'town', 'contract'] as const;
+export type GoalStepId = (typeof GOAL_STEPS)[number];
+
+/** What the game holds, as far as the steps care. */
+export interface GoalState {
+  /** a track piece lies beyond the gates of the depots */
+  trackLaid: boolean;
+  /** a station that produces goods stands on track */
+  harvester: boolean;
+  /** a train was dispatched (one stands in the fleet) */
+  trainSent: boolean;
+  /** goods reached a depot or town store since the game began */
+  delivered: boolean;
+  /** money earned in all (a sale, a contract) */
+  earned: number;
+  /** a producer and a station that takes its goods stand on track: a contract can be offered */
+  contractPossible: boolean;
+  /** open contract offers */
+  offers: number;
+  /** a contract is accepted, or was finished or failed */
+  contractTaken: boolean;
+}
+
+/** The words and keys the sentences are built from, read from the game by the caller. */
+export interface GoalWords {
+  keys: {
+    track: string;
+    works: string;
+    buildings: string;
+    depot: string;
+    market: string;
+    contracts: string;
+  };
+  categories: { track: string; works: string; buildings: string };
+  /** the harvesting station the line suggests (Farm Halt), the town station, the cargo of the first */
+  harvesterName: string;
+  townName: string;
+  cargoName: string;
+  marketName: string;
+  contractsName: string;
+  dispatchLabel: string;
+}
+
+/** What follows the last step: the advisor's first tip, else the next age. */
+export interface GoalHandover {
+  tip: string | null;
+  nextAge: { name: string; percent: number } | null;
+}
+
+export interface GoalView {
+  /** the steps done, whatever order they were done in (a step done implies those before it) */
+  done: readonly GoalStepId[];
+  /** the step to do now; null once all are done */
+  current: GoalStepId | null;
+  /** the sentence on the line; empty when there is nothing to say */
+  text: string;
+}
+
+/** A step is done when its own condition holds or any later step is: a recalled train stays a train sent. */
+export function stepsDone(s: GoalState): GoalStepId[] {
+  const own: Record<GoalStepId, boolean> = {
+    track: s.trackLaid,
+    station: s.harvester,
+    train: s.trainSent,
+    sell: s.earned > 0,
+    town: s.contractPossible,
+    contract: s.contractTaken,
+  };
+  let latest = -1;
+  GOAL_STEPS.forEach((id, i) => {
+    if (own[id]) latest = i;
+  });
+  return GOAL_STEPS.filter((_, i) => i <= latest);
+}
+
+export function goalView(s: GoalState, w: GoalWords, over: GoalHandover): GoalView {
+  const G = STR.goal;
+  const done = stepsDone(s);
+  const current = GOAL_STEPS.find((id) => !done.includes(id)) ?? null;
+  let text = '';
+  switch (current) {
+    case 'track':
+      text = G.track(w.keys.track, w.categories.track);
+      break;
+    case 'station':
+      text = G.station(w.keys.works, w.categories.works, w.harvesterName);
+      break;
+    case 'train':
+      text = G.train(w.keys.depot, w.cargoName, w.dispatchLabel);
+      break;
+    case 'sell':
+      text = (s.delivered ? G.sellNow : G.sellWait)(w.keys.market, w.marketName);
+      break;
+    case 'town':
+      text = G.town(w.keys.buildings, w.categories.buildings, w.townName);
+      break;
+    case 'contract':
+      text = s.offers > 0 ? G.contractOffer(w.keys.contracts, w.contractsName) : G.contractWait;
+      break;
+    default:
+      text = over.tip ?? (over.nextAge ? G.nextAge(over.nextAge.name, over.nextAge.percent) : '');
+  }
+  return { done, current, text };
+}
+
+/** How long a finished step's "done" note stands before the next step's sentence, ms. */
+export const DONE_NOTE_MS = 2600;
+
+/**
+ * Whether the first goods in a store earn the "sell them" toast: once a game, for a good that sells,
+ * and not for a player who has sold something already (money earned) or is not playing a game.
+ */
+export function offersSale(f: {
+  prompted: boolean;
+  earned: number;
+  playing: boolean;
+  price: number;
+}): boolean {
+  return !f.prompted && f.earned <= 0 && f.playing && f.price > 0;
+}
+
+/**
+ * The line on screen: a pip per step (ticked when done), the sentence, and a button that hides it.
+ * Hiding is the player's choice and a setting (`Settings.goalLine`); the View menu brings it back.
+ */
+export class GoalLine {
+  readonly root = el('div', { id: 'goal-line', class: 'panel' });
+  private pips = new Map<GoalStepId, HTMLElement>();
+  private text = el('span', { class: 'goal-text' });
+  private shown = new Set<GoalStepId>();
+  private first = true;
+  private note: { text: string; until: number } | null = null;
+  private lastKey = '';
+  /** the player hid the line: the game reads this to write the setting */
+  onHide: (() => void) | null = null;
+  visible = true;
+
+  constructor() {
+    const pips = el('span', { class: 'goal-pips' });
+    for (const id of GOAL_STEPS) {
+      const pip = el('span', { class: 'goal-pip', title: STR.goal.pips[id] });
+      this.pips.set(id, pip);
+      pips.append(pip);
+    }
+    const close = el('button', {
+      class: 'goal-x',
+      type: 'button',
+      title: STR.goal.hide,
+      text: '×',
+    });
+    close.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onHide?.();
+    });
+    this.root.append(pips, this.text, close);
+    this.root.style.display = 'none';
+  }
+
+  setVisible(on: boolean) {
+    this.visible = on;
+    this.lastKey = '';
+    if (!on) this.root.style.display = 'none';
+  }
+
+  /**
+   * Show a view. A step that has just become done says so for a moment (`DONE_NOTE_MS`) before the
+   * next sentence; the first view of a game, or of a loaded one, shows the state as it is, silently.
+   */
+  update(v: GoalView, now: number) {
+    if (!this.visible) return;
+    for (const id of v.done)
+      if (!this.shown.has(id)) {
+        this.shown.add(id);
+        if (!this.first)
+          this.note = { text: `✓ ${STR.goal.didStep[id]}`, until: now + DONE_NOTE_MS };
+      }
+    this.first = false;
+    if (this.note && now >= this.note.until) this.note = null;
+    const text = this.note?.text ?? v.text;
+    const key = `${v.done.join(',')}|${v.current}|${text}|${this.note ? 1 : 0}`;
+    if (key === this.lastKey) return;
+    this.lastKey = key;
+    for (const [id, pip] of this.pips) {
+      pip.classList.toggle('done', v.done.includes(id));
+      pip.classList.toggle('now', v.current === id);
+    }
+    this.text.textContent = text;
+    this.root.classList.toggle('note', this.note !== null);
+    this.root.style.display = text ? '' : 'none';
+  }
+}

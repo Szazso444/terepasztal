@@ -15,10 +15,10 @@ import {
   portClass,
   classesJoin,
   rotationCount,
+  type TrackClass,
   type TrackItem,
   type TrackKind,
   type TrackPiece,
-  type TrackClass,
 } from '../world/track';
 import { DIR_DX as DDX, DIR_DY as DDY, opposite } from '../engine/iso';
 import { SUPPLY_DEFS, type Catenary, type SupplyKind } from './catenary';
@@ -76,6 +76,7 @@ import { STR } from '../strings';
 import { cargoWord } from './cargo';
 import {
   bridgeCapacity,
+  bridgeRefusal,
   connectedPlatforms,
   MAX_DECK_HEIGHT,
   RAISE_SHARE,
@@ -1057,6 +1058,22 @@ export class Builder {
     return c.ok ? this.affordable(c.cost, x, y) : c;
   }
   /**
+   * Why a piece of line `cls` (and `cls2`, for a crossing) may not stand on `tiles`: one of them
+   * is a bridge platform whose bridge does not carry the line (`bridgeCarries`). Null when it may.
+   */
+  private deckRefusal(
+    tiles: readonly { x: number; y: number }[],
+    cls: TrackClass,
+    cls2?: TrackClass,
+  ): string | null {
+    for (const t of tiles) {
+      const deck = this.bridgeAt(t.x, t.y);
+      const why = deck && bridgeRefusal(deck, cls2 ? [cls, cls2] : [cls]);
+      if (why) return why;
+    }
+    return null;
+  }
+  /**
    * `checkTrack`'s rules and price, without asking whether the stock can pay. `replace` lets a
    * one-tile piece go over another one-tile piece; without it any track in the way refuses.
    */
@@ -1092,6 +1109,9 @@ export class Builder {
     // a ramp climbs along one line: nothing but a straight lies on it
     if (kind !== 'straight' && tiles.some((t) => this.underground.rampAt(t.x, t.y)))
       return { ok: false, cost: {}, reason: STR.build.rampStraightOnly };
+    // a platform carries only the lines its bridge does: a Trunk Line wants a stone bridge
+    const heavy = this.deckRefusal(tiles, item.cls, item.cls2);
+    if (heavy) return { ok: false, cost: {}, reason: heavy };
     // class compatibility with the neighbours the new piece would open onto
     const probe = new TrackGraph(this.map.w, this.map.h);
     probe.place(x, y, kind, rot, item.cls, item.cls2);
@@ -1312,6 +1332,12 @@ export class Builder {
       )
     )
       return refused(STR.build.landmark);
+    // the line a piece would become must be one its platform's bridge carries; track already
+    // laid on a lighter one (an older save) stays, and downgrading it is always possible
+    for (const c of plan.changes) {
+      const heavy = this.deckRefusal(footprintOf(c.x, c.y, c.kind, c.rot, c.cls), c.cls, c.cls2);
+      if (heavy) return refused(heavy);
+    }
     const crossing = this.reclassCrossing(plan.changes);
     if (crossing) return refused(crossing);
     const cost: Cost = {};

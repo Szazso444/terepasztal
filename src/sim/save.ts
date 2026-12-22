@@ -227,6 +227,8 @@ export interface Settings extends Volumes {
   language?: Language;
   /** v6: helper tips shown */
   advisor?: boolean;
+  /** the goal line under the top bar is shown (a setting, not part of a save); absent means shown */
+  goalLine?: boolean;
   /** v8 (retired in v9): accept contract offers as they come; migrated into `contractPolicy` */
   autoContracts?: boolean;
   /** v9: what happens to a new offer of each rarity */

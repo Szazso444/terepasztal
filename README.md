@@ -56,12 +56,16 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 - **Towns**: a Town Station (25 tiles from any other) with a Townhouse and a Warehouse within seven
   tiles founds a town; name it when placing (rename any time). Stations inside carry the town's
   name, the overview colours its reach and the left-hand panel lists population, output and use.
-- **Ages**: six, from the **Steam Age** (where every game starts) through Diesel, Electric,
-  Nuclear and Magnetic to the **Hyper Age**. Each opens once its goals in `src/data/ages.json`
-  are met, checked every in-game hour: Diesel at 100 population or 17 chunks owned, Electric at
-  $100,000 earned in total, Nuclear at one powered battery, Magnetic at $150,000 earned, Hyper at
-  $500,000. Each age unlocks its works, stations, station levels, contract templates and lines;
-  the top bar shows the current age and hovering it lists the goals with progress bars.
+- **Ages**: every game starts in the **Steam Age**. The next age is ready once its goals are met
+  (in `src/data/ages.json`, checked every in-game hour): the **Diesel Age** at 100 residents or 17
+  owned chunks, the **Electric Age** at $100,000 earned in total, the **Nuclear Age** at one
+  powered battery, the **Magnetic Age** at $150,000 earned and the **Hyper Age** at $500,000. A
+  ready age does not begin by itself: a button beside the date ("Enter the Diesel Age") opens a
+  screen with its picture and what it brings, and you enter it there. Each age unlocks its works,
+  stations, station levels, contract templates and lines; the top bar shows the current age and
+  hovering it lists the goals with progress bars.
+- **Bridges**: a wooden bridge carries the Narrow Gauge, Branch and Main Line; the Trunk Line runs
+  only on a stone bridge (`maxLine` of the bridge in `src/data/buildings.json`).
 - **Works**: Charcoal Kiln (wood → coal), Stone Grinder (stone → iron), Oil Refinery
   (coal + water → oil), Power Plant (coal or oil + wood + water → power). The Market (`K`) buys
   and sells any resource for money; fuel prices (oil, diesel, crude) wander up to ±40 % on a slow

@@ -16,6 +16,8 @@ export type NoticeTarget =
   | { kind: 'tile'; x: number; y: number }
   /** a junction: centre tile to pan to, contributing tiles to highlight */
   | { kind: 'junction'; id: number; x: number; y: number; tiles: { x: number; y: number }[] }
+  /** no place on the map: the screen of the age that is ready */
+  | { kind: 'age' }
   | null;
 /**
  * The concepts a toast chip can show (spec section 6.4, minus the key badge, which belongs to the
@@ -72,6 +74,8 @@ export interface Notice {
   target: NoticeTarget;
   /** what the Toast channel says in place of `text`; null when the event has a toast of its own */
   toast?: string | null;
+  /** its toast is good news (an age begun), in the good tone whatever its row says */
+  good?: boolean;
   /** small chips drawn beside the text in a toast; absent for a notice with none */
   icons?: NoticeIcon[];
   /** wall-clock seconds; transient notices vanish after this */
