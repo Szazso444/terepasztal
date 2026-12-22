@@ -8,12 +8,12 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { hash2 } from '../engine/rng';
-import { depthKey, Dir } from '../engine/iso';
-import { seaward, type Harbour } from '../sim/harbour';
+import { depthKey } from '../engine/iso';
+import type { Harbour } from '../sim/harbour';
 import type { GameMap } from '../world/tiles';
 import type { BankPiece } from './riverBank';
 import { moored, outward, planHarbour } from './harbourBoats';
-import { Jetties } from './harbourView';
+import { Jetties, jettyBehind } from './harbourView';
 import { BOATS, headingOf, planVoyages, voyageAt, type Voyage } from './sailing';
 
 export interface FloatHost {
@@ -70,6 +70,8 @@ interface Floater {
   over: number;
   /** the tile it belongs to */
   tile: number;
+  /** it makes room for a harbour's boats: a bird, or a boat at anchor */
+  loose: boolean;
 }
 interface Port {
   harbour: Harbour;
@@ -86,7 +88,7 @@ export class Floaters {
   /** the courses are to be laid again: what floats, or what is built on the water, has changed */
   private stale = false;
   private night = 0;
-  /** the water the harbours' boats sail: birds and pads keep off it */
+  /** the water the harbours' boats sail: birds, pads and boats at anchor keep off it */
   lanes: ReadonlySet<number> = new Set();
   /** seconds sailed; it stands still while the game is paused */
   private sailed = 0;
@@ -143,13 +145,11 @@ export class Floaters {
       }
     for (const h of harbours) {
       if (this.ports.has(key(h))) continue;
-      const out = seaward(h.rot),
-        // the water lies on the camera's side: the boats lie before the quay
-        before = out === Dir.E || out === Dir.S,
-        over = before ? depthKey(h.x + h.w - 1, h.y + h.h - 1, 21) : -Infinity,
+      // where the water lies on the camera's side, the boats lie before the quay
+      const over = !jettyBehind(h.rot) ? depthKey(h.x + h.w - 1, h.y + h.h - 1, 21) : -Infinity,
         boats: Floater[] = [];
       for (const b of moored(h)) {
-        const f = this.make(b.id, b.x, b.y, headingOf(b.angle), over);
+        const f = this.make(b.id, b.x, b.y, headingOf(b.angle), true, over);
         if (f) boats.push(f);
       }
       this.ports.set(key(h), { harbour: h, boats });
@@ -174,7 +174,7 @@ export class Floaters {
     return true;
   }
 
-  private make(id: string, x: number, y: number, heading: number, over = -Infinity) {
+  private make(id: string, x: number, y: number, heading: number, berth = false, over = -Infinity) {
     const { map } = this.host,
       key = id in BOATS ? `boats/${id}_${heading}` : `banks/${id}`;
     if (!this.host.atlas.has(key)) return null;
@@ -198,6 +198,7 @@ export class Floaters {
       shownFor: APPEAR,
       over,
       tile: Math.round(y) * map.w + Math.round(x),
+      loose: !berth && id !== 'lighthouse',
     };
     return f;
   }
@@ -321,7 +322,7 @@ export class Floaters {
     const at = this.host.surface(x, y),
       shown =
         near &&
-        !(facing !== undefined && this.lanes.has(f.tile)) &&
+        !(f.loose && !f.voyage && this.lanes.has(f.tile)) &&
         (!view ||
           (at.x > view.x - MARGIN &&
             at.x < view.x + view.w + MARGIN &&

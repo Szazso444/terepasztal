@@ -2,8 +2,8 @@
  * The boats of a harbour (src/sim/harbour.ts): where they berth at its jetty and the round each
  * sails from there. A boat lies alongside with its bow to the quay; it backs out past the end of
  * the jetty, turns, goes round over open water and comes in again, and rests before the next round.
- * The boats of one harbour take turns: they all need the same time for a round and its rest, and
- * leave evenly apart.
+ * The boats of one harbour take turns: they need the same time for a round and its rest, and leave
+ * so far apart that they never meet.
  *
  * Picture only. boatView.ts draws the boats, harbourView.ts the jetty.
  */
@@ -12,7 +12,7 @@ import { DIR_DX, DIR_DY } from '../engine/iso';
 import { seaward, type Harbour } from '../sim/harbour';
 import { levelAt } from '../world/elevation';
 import { Terrain, type GameMap } from '../world/tiles';
-import { BERTH, BOATS, PER_TILE, near, type Voyage } from './sailing';
+import { BERTH, BOATS, PER_TILE, near, voyageAt, type Voyage } from './sailing';
 
 /** A boat's place at the jetty, from the middle of the footprint: tiles out and to one side. */
 interface Place {
@@ -52,6 +52,8 @@ const ROUNDS = [
 const SLOW = 0.5;
 /** Tiles over which it comes in slowly. */
 const COMING_IN = 1.3;
+/** Tiles from its berth over which a boat has the deck beside it. */
+const ALONGSIDE = 0.5;
 /** The least a boat rests at the jetty, in seconds. */
 const REST = 14;
 
@@ -93,20 +95,28 @@ interface Step {
   far: number;
   side: number;
 }
-/** A quarter of an ellipse from `a`, setting off along `from`, to `b`, `n` points without `a`. */
+/** The longest an arc is for its width: a longer one starts or ends with a straight. */
+const SLIM = 1.7;
+/** From `a`, setting off along `from`, round a quarter of an ellipse to `b`; without `a` itself. */
 function quarter(a: Step, b: Step, from: 'far' | 'side'): Step[] {
-  const n = Math.max(
-    6,
-    Math.ceil((Math.abs(b.far - a.far) + Math.abs(b.side - a.side)) * PER_TILE * 2),
-  );
-  return Array.from({ length: n }, (_, k) => {
-    const t = ((k + 1) / n) * (Math.PI / 2),
-      s = Math.sin(t),
-      c = 1 - Math.cos(t);
-    return from === 'far'
-      ? { far: a.far + (b.far - a.far) * s, side: a.side + (b.side - a.side) * c }
-      : { far: a.far + (b.far - a.far) * c, side: a.side + (b.side - a.side) * s };
-  });
+  const far = b.far - a.far,
+    side = b.side - a.side,
+    f = Math.sign(far) * Math.min(Math.abs(far), SLIM * Math.abs(side)),
+    s = Math.sign(side) * Math.min(Math.abs(side), SLIM * Math.abs(far)),
+    // the straights go before the arc or after it, along the way it sets off or arrives
+    p = from === 'far' ? { far: b.far - f, side: a.side } : { far: a.far, side: b.side - s },
+    q = from === 'far' ? { far: b.far, side: a.side + s } : { far: a.far + f, side: b.side },
+    n = Math.max(6, Math.ceil((Math.abs(f) + Math.abs(s)) * PER_TILE * 2)),
+    arc = Array.from({ length: n }, (_, k) => {
+      const t = ((k + 1) / n) * (Math.PI / 2),
+        out = Math.sin(t),
+        off = 1 - Math.cos(t);
+      return from === 'far'
+        ? { far: p.far + (q.far - p.far) * out, side: p.side + (q.side - p.side) * off }
+        : { far: p.far + (q.far - p.far) * off, side: p.side + (q.side - p.side) * out };
+    }),
+    gap = (c: Step, d: Step) => Math.hypot(d.far - c.far, d.side - c.side) > 1e-3;
+  return [...(gap(a, p) ? straight(a, p) : []), ...arc, ...(gap(q, b) ? straight(q, b) : [])];
 }
 function straight(a: Step, b: Step): Step[] {
   const n = Math.max(2, Math.ceil(Math.hypot(b.far - a.far, b.side - a.side) * PER_TILE * 2));
@@ -240,12 +250,44 @@ export function planHarbour(
       ...[...found.values()].map((v) => REST + underWay(v.length, v.port!, BOATS[v.id].speed)),
     ),
     first = hash2(h.x + map.originX, h.y + map.originY, map.seed + 2557);
-  let turn = 0;
   for (const v of found.values()) {
     v.port!.rest = cycle - underWay(v.length, v.port!, BOATS[v.id].speed);
-    v.start = cycle * (first + turn++ / found.size);
+    v.start = 0;
   }
+  const [one, two] = found.values();
+  if (one) one.start = cycle * first;
+  if (one && two) two.start = one.start + cycle * apart(one, two, cycle);
   return found;
+}
+
+/** Moments of a cycle two boats are compared at. */
+const MOMENTS = 96;
+/** The share of a cycle by which `b` runs before `a` so that they keep widest apart, near half. */
+function apart(a: Voyage, b: Voyage, cycle: number): number {
+  const track = (v: Voyage) =>
+    Array.from({ length: MOMENTS }, (_, k) => {
+      const { far } = outward({ ...v, start: 0 }, v.port!, (cycle * k) / MOMENTS);
+      return { ...voyageAt(v, far), alongside: Math.min(far, v.length - far) < ALONGSIDE };
+    });
+  const as = track(a),
+    bs = track(b);
+  let best = 0.5,
+    most = -Infinity;
+  for (let shift = 0; shift < MOMENTS; shift++) {
+    let least = Infinity;
+    for (let k = 0; k < MOMENTS && least > most; k++) {
+      const p = as[k],
+        q = bs[(k + shift) % MOMENTS];
+      // the deck is between two that lie alongside
+      if (!p.alongside || !q.alongside) least = Math.min(least, Math.hypot(p.x - q.x, p.y - q.y));
+    }
+    const score = Math.min(least, 2) - Math.abs(shift / MOMENTS - 0.5) * 0.5;
+    if (score > most) {
+      most = score;
+      best = shift / MOMENTS;
+    }
+  }
+  return best;
 }
 
 /**

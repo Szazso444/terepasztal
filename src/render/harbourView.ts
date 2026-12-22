@@ -5,24 +5,44 @@
  * group (tools/boat-sprites.mjs), anchored on the middle of the harbour's footprint.
  */
 import { Sprite, type Container } from 'pixi.js';
-import { depthKey } from '../engine/iso';
+import { depthKey, Dir } from '../engine/iso';
 import type { FloatHost } from './boatView';
-import type { Harbour } from '../sim/harbour';
+import { seaward, type Harbour } from '../sim/harbour';
 import { at } from './harbourBoats';
 
 /** Pieces of a jetty from the quay outward, where the first one's middle is, and their step. */
 const PIECES = 4,
   FIRST = 0.75,
   STEP = 0.5;
-/** The lantern: where it stands, and its light's height over the water in world pixels. */
-const LAMP = { far: 2.36, side: -0.1, height: 16 },
+/**
+ * The lanterns, the jetty's and the one on the quay, which is part of the house's picture: where
+ * they stand, and their light's height over the water in world pixels.
+ */
+const LAMPS = [
+    { far: 2.36, side: -0.1, quay: false },
+    { far: 0.62, side: 0.885, quay: true },
+  ],
+  LAMP_HEIGHT = 16,
   LIGHT = { tint: 0xffd27a, alpha: 0.95, scale: 0.2 },
   GLIMMER = { tint: 0xffa347, alpha: 0.4, scale: 0.8 };
+
+/** The frame of piece `n` of a jetty turned to `rot`; all are anchored on the harbour's middle. */
+const pieceFrame = (rot: number, n: number) => `boats/jetty_r${rot}_${n}`;
+/** The frames of the whole jetty of a harbour turned to `rot`, the far ones first. */
+export function jettyFrames(rot: number): string[] {
+  const list = Array.from({ length: PIECES }, (_, n) => pieceFrame(rot, n));
+  return jettyBehind(rot) ? list.reverse() : list;
+}
+/** Whether a jetty lies on the far side of its harbour, seen from the camera. */
+export function jettyBehind(rot: number): boolean {
+  const out = seaward(rot);
+  return out === Dir.N || out === Dir.W;
+}
 
 interface Jetty {
   pieces: Sprite[];
   water: Sprite | null;
-  lamp: { light: Sprite; glimmer: Sprite } | null;
+  lamps: { light: Sprite; glimmer: Sprite }[];
 }
 
 export class Jetties {
@@ -34,13 +54,14 @@ export class Jetties {
 
   get count() {
     let n = 0;
-    for (const j of this.list) n += j.pieces.length + (j.water ? 1 : 0) + (j.lamp ? 2 : 0);
+    for (const j of this.list) n += j.pieces.length + (j.water ? 1 : 0) + j.lamps.length * 2;
     return n;
   }
 
   set(harbours: readonly Harbour[]) {
     for (const j of this.list)
-      for (const s of [...j.pieces, j.water, j.lamp?.light, j.lamp?.glimmer]) s?.destroy();
+      for (const s of [...j.pieces, j.water, ...j.lamps.flatMap((l) => [l.light, l.glimmer])])
+        s?.destroy();
     this.list = harbours.map((h) => this.build(h));
     this.setTint(this.host.tint());
     this.setNight(this.night);
@@ -64,32 +85,36 @@ export class Jetties {
     const c = at(h, 0, 0),
       pieces: Sprite[] = [];
     for (let n = 0; n < PIECES; n++) {
-      const s = this.sprite(`boats/jetty_r${h.rot}_${n}`, c.x, c.y, this.host.objects);
+      const s = this.sprite(pieceFrame(h.rot, n), c.x, c.y, this.host.objects);
       if (!s) continue;
       const p = at(h, FIRST + STEP * n, 0);
       s.zIndex = depthKey(p.x, p.y, 10);
       pieces.push(s);
     }
-    const lamp = at(h, LAMP.far, LAMP.side),
-      glow = (k: typeof LIGHT, parent: Container, up: number) => {
-        const s = this.sprite('fx/glow', lamp.x, lamp.y, parent);
-        if (!s) return null;
-        s.position.y -= up;
-        s.blendMode = 'add';
-        s.tint = k.tint;
-        s.scale.set(k.scale);
-        return s;
-      },
-      light = glow(LIGHT, this.host.objects, LAMP.height),
-      glimmer = glow(GLIMMER, this.host.lights, -2);
-    if (light) {
+    const lamps: Jetty['lamps'] = [];
+    for (const { far, side, quay } of LAMPS) {
+      const p = at(h, far, side),
+        glow = (k: typeof LIGHT, parent: Container, up: number) => {
+          const s = this.sprite('fx/glow', p.x, p.y, parent);
+          if (!s) return null;
+          s.position.y -= up;
+          s.blendMode = 'add';
+          s.tint = k.tint;
+          s.scale.set(k.scale);
+          return s;
+        },
+        light = glow(LIGHT, this.host.objects, LAMP_HEIGHT),
+        glimmer = glow(GLIMMER, this.host.lights, -2);
+      if (!light || !glimmer) continue;
       light.label = 'emissive';
-      light.zIndex = depthKey(lamp.x, lamp.y, 11);
+      // the quay's lantern is in the house's picture, so its light goes over the whole of it
+      light.zIndex = quay ? depthKey(h.x + h.w - 1, h.y + h.h - 1, 21.5) : depthKey(p.x, p.y, 11);
+      lamps.push({ light, glimmer });
     }
     return {
       pieces,
       water: this.sprite(`boats/jetty_water_r${h.rot}`, c.x, c.y, this.host.ground),
-      lamp: light && glimmer ? { light, glimmer } : null,
+      lamps,
     };
   }
 
@@ -100,12 +125,12 @@ export class Jetties {
   setNight(night: number) {
     this.night = night;
     const lit = this.shown && night > 0.05;
-    for (const { lamp } of this.list) {
-      if (!lamp) continue;
-      lamp.light.visible = lamp.glimmer.visible = lit;
-      lamp.light.alpha = night * LIGHT.alpha;
-      lamp.glimmer.alpha = night * GLIMMER.alpha;
-    }
+    for (const { lamps } of this.list)
+      for (const { light, glimmer } of lamps) {
+        light.visible = glimmer.visible = lit;
+        light.alpha = night * LIGHT.alpha;
+        glimmer.alpha = night * GLIMMER.alpha;
+      }
   }
   /** `near` false (the far view) hides them. */
   show(near: boolean) {

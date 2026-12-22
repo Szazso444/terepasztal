@@ -36,6 +36,7 @@ import { levelAt } from '../world/elevation';
 import type { Builder, GroundCheck, LinePiece, PlacementCheck } from '../sim/build';
 import { onRails } from '../sim/mountainTrack';
 import { MAX_FLOOR, type DigPlan } from '../sim/underground';
+import { jettyBehind, jettyFrames } from '../render/harbourView';
 import type { WorldRenderer } from '../render/worldRenderer';
 import type { Station } from '../sim/stations';
 import type { Tool } from './toolbar';
@@ -1437,7 +1438,8 @@ export class BuildController {
         check.ok,
       );
       this.lineGhosts[0].position.copyFrom(g.position);
-    } else for (const l of this.lineGhosts) l.visible = false;
+    } else if (def.jetty) this.showJettyGhost(g, check.ok);
+    else for (const l of this.lineGhosts) l.visible = false;
     const span = stationSpan(def, this.rot);
     this.world.setSpriteFrame(
       this.ghostDiamond,
@@ -1463,6 +1465,21 @@ export class BuildController {
           if (s.def.id === 'town') this.onTownPlaced?.(s);
         }
       }
+    }
+  }
+
+  /** A harbour's jetty as it will stand, before the ghost `house` or behind it. */
+  private showJettyGhost(house: Sprite, ok: boolean) {
+    const frames = jettyFrames(this.rot),
+      layer = house.parent!;
+    this.showGhosts(
+      frames.map((frame) => ({ x: 0, y: 0, frame })),
+      ok,
+    );
+    for (const l of this.lineGhosts.slice(0, frames.length)) {
+      l.position.copyFrom(house.position);
+      if (jettyBehind(this.rot)) layer.addChildAt(l, layer.getChildIndex(house));
+      else layer.addChild(l);
     }
   }
 
