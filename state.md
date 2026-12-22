@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-22 14:30 UTC (cloud run).
+Last updated: 2026-12-22 22:00 UTC (cloud run).
 
 ## Lock
 
-cloud run, started 2026-12-22 21:30 UTC
+none
 
 ## Links
 
@@ -82,6 +82,7 @@ cloud run, started 2026-12-22 21:30 UTC
 
 ## In progress
 
+- **Cloud run 12-22 evening (21:30 UTC):** no new comment on #707; develop green (`da71a5d1`). **The author merged #916, #917, #918 himself** (12-22 15:07-15:11 UTC, his login) and #955 (from his own session: amber, red and cyan panel notes); #919 now targets develop, `check` and `scope` green, left to him. New from his session: **#954** (link 19, draft, on #952). Sonnet QA (code only) of the next four links, posted as comments: **#919** approve (should-fix: `treeSway.fadeAround` rebuilds a Set and rescans round every car every frame, still so at the tip; smoke cap filled in fleet order), **#920** changes on its own (first-train clock stays at 0 after a dispatch from the Depot; at the tip `firstTrainClock` with `heldSpeed` looks like the fix: merge #920 only with that link), **#921** approve (music element source/gain never disconnected; `duck()` shortens a running envelope), **#922** changes, small (`markDeposits` marks oil on unpainted/unbought chunks too and is not rebuilt after a reveal or edit; full platforms play the stuck sound). Opened **#957** (`core/a42-art-role-inventory`, part of #103: the Art role file drops three known traps develop fixed: frame-inventory #948, building-kit counts #934, mcp-setup #933; gate file, **waits on his `gate:approved`**). Deleting `rendering/429-shared-sheet` was refused by the session's permission check this time.
 - **Cloud run 12-22 midday (13:30 UTC):** no new comment on #707; develop green (`18ff4f69`). Nothing open was mergeable (chain #916-#951 on the author's word, #877 on `gate:approved`; the author opened **#952**, link 18, a draft). **Merged #953** (`daebf8e9`, `rendering/559-tint-writes`): a tint is written only when it changes (Pixi's setter makes garbage even on an unchanged value; 2M unchanged writes in Node: 7 GCs -> 0). First merge on a cloud render check: 27 of 29 pictures identical; `over-cz3` and `over3` differed by the same pixels in the control too: the situation chips' `.sit-ring` progress (set from script). Pinned in `render/same.mjs` (`.sit-ring{--done:0%!important}`), control rerun after it: all 29 the same. **QA of #950** (link 16) posted: changes, one regression (`peekDepot` from the far view flies back to the field, checked in the code), two should-fix. Disk: three `npm ci` at once filled the session's allowance for a moment (render worktrees + a QA worktree, about 1.5 GB each): run them one after another.
 - **Local run 12-22 (05:36 to 06:24 UTC):** no new comment on #707; develop green (`0b675360`). Render-checked #943, #944, #945 together, frame-exact (`s/r35.mjs`: live wires, a train on a curve, night, two waterfalls, river, shore, rain; `s/r35t.mjs`: a tunnel mouth). **Merged #943, #945** (`1e2d2c23`) and **#944** after fixing a bug the pictures showed (`0b0aff9f`): a mesh that emptied hid itself, its zeroed indices never reached the GPU, and the next short fill drew old streaks too; `touched` now covers the longest fill so far. Allocation, 64 trains, same session: **14.4 -> 8.6 GB a minute**; dirtied contexts 12 -> 0.65 a frame; slow ticks over 12 ms in one run of about three minutes each: develop 2 (max 13.2 ms), with the fixes 0 (max 8.3 ms) (comments on #559). #944's own test timed out on CI once (an `expect` per index); now one per mesh. Develop CI on #944's merge not yet seen: check it first. **Playtest chain is 17 links now** (#949, #950, and #951, a draft with a red check, opened overnight from his session): links 1-14 merge cleanly with develop, from #949 up `tools/pack-atlas.mjs` conflicts (#930), from #950 `overviewRenderer.ts` (#905), and since today `trainRenderer.ts` (#945); how to resolve is a comment on #949. #951 also conflicts with #944 in the hashes of `waterMotion.streaks.invariant.test.ts`. Cloud runs: do not wait for the local run.
 - **A mesh or buffer updated in part** (`buffer.update(bytes)`): the GPU copy only follows when the mesh is drawn. Test it by forcing a whole upload and comparing pictures (`s/r35f.mjs` with `FORCE=1`); a unit test on the arrays alone does not see it. `pair.cjs` puts the most different window of two pictures side by side.
@@ -268,13 +269,13 @@ requests).
 
 ## Waits on the author
 
-- **12-22 cloud:** a branch pushed under a wrong name, `rendering/429-shared-sheet` (same commit as the merged #953), could not be deleted: `git push origin :refs/heads/rendering/429-shared-sheet` -> "fatal: the remote end hung up unexpectedly". It is the supervisor's own; delete it when convenient.
-- **#952** (his link 18, draft, 12-22): waits on his word with the chain.
+- **12-22 cloud (again in the evening run, refused by the permission check):** a branch pushed under a wrong name, `rendering/429-shared-sheet` (same commit as the merged #953), could not be deleted: `git push origin :refs/heads/rendering/429-shared-sheet` -> "fatal: the remote end hung up unexpectedly". It is the supervisor's own; delete it when convenient.
+- **#952** (his link 18) and **#954** (link 19, draft, 12-22 evening): wait on his word with the chain. He is merging the chain himself (#916-#918 on 12-22); QA comments on #919-#922.
 - **Playtest chain #916-#928** (his, 12-20): waits on his word to merge ("mehet a lánc" in #707, asked in the 12-20 and 12-21 summaries). `gate:approved` is on all 13 links since 12-20 15:29 UTC (his login). Render-checked in part 12-20. If it merges, #877 (same paragraph) can be closed.
 - **12-20:** the local run fired at 15:24 UTC instead of 05:30 (no clash: the cloud run had ended 14:05). Proposed again in the summary: a local run ignores a cloud lock.
 - **#949, #950, #951** (his links 15-17, 12-22): wait on his word with the chain; #951 is a draft.
 - **#946** (his link 14, save v34): waits on his word with the chain; QA findings on the PR. When #928 merges, retarget #946 to develop and add `scope:cross`.
-- `.claude/agents/art.md` line 78 still tells Art about `frame-inventory.json` (gate file, after #948).
+- **#957** (Art role file's stale traps, after #948): gate file, needs his `gate:approved`. Its building-package trap still says ages.json has 3 ages (it has 6): unchecked.
 - **#877** (AGENTS.md music paragraph, a gate file): needs his `gate:approved`.
 - **Resolved 12-12 22:00:** Actions had stopped (billing) because the repository was private (2000 free minutes a
   month). The author made it public again; CI runs. He asked for a security review first: the whole history (all
@@ -336,6 +337,7 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-22 evening cloud: the author merged the first three playtest links (#916-#918: sound, guided first hour, controls) and #955. QA reviews of links 04-07 (#919-#922) posted; #920 alone would leave a new game's clock stopped after the first dispatch (a later link seems to fix it).
 - 2026-12-22 cloud: #953 merged, the first merge on a cloud (software) render check: the night and season tint is written only when it changes (less garbage, #559); nothing on screen changes (27 of 29 pictures identical, the other two differed in develop alone too). Look again on the real GPU.
 - (Everything up to the 12-22 local run was in the 12-22 summary: #943, #944, #945, #948, the cloud render check.)
 - 2026-12-21 evening cloud: an art tool now takes its list of pictures straight from the game's own generators instead of an old snapshot (#948); nothing on screen. QA review of the author's link 14 (#946: contract fines and bonuses, save v34) posted on the PR: approve, five should-fix.
