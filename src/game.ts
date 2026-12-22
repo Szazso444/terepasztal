@@ -3969,6 +3969,7 @@ export class Game implements UiHost {
       dt * this.clock.speed,
       this.settings.smoke,
       this.weather.wind,
+      this.dayNight.color,
     );
     this.peopleRenderer.update(this.people, dt * this.clock.speed);
     this.world.desertWind.update(

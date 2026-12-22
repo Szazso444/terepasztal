@@ -330,6 +330,63 @@ describe('Smoke', () => {
     expect(born(diesel).puff.alpha).toBeLessThan(born(engine({})).puff.alpha);
   });
 
+  it('lays the puffs of one long frame along the way the chimney went in it', () => {
+    const layer = new Container(),
+      smoke = new Smoke(ATLAS, layer),
+      t = { ...engine({}), speed: 1 } as unknown as Train,
+      from = tileToWorld(5.24, 5).x,
+      to = tileToWorld(6.24, 5).x;
+    smoke.update([t], 0.001, true);
+    t.poses[0].x = 6;
+    smoke.update([t], 1, true);
+    const xs = layer.children.slice(1).map((c) => c.x);
+    expect(xs.length).toBeGreaterThan(4);
+    // a puff drifts a few pixels within its first second
+    expect(Math.min(...xs)).toBeLessThan(from + (to - from) * 0.4);
+    expect(Math.max(...xs)).toBeGreaterThan(from + (to - from) * 0.7);
+  });
+
+  it('rises thinly from a steam engine that stands with its fire lit, and from no other', () => {
+    const count = (part: object) => {
+      const layer = new Container(),
+        smoke = new Smoke(ATLAS, layer),
+        t = { ...engine({}), ...part } as unknown as Train;
+      for (let i = 0; i < 60; i++) smoke.update([t], 1 / 60, true);
+      return layer.children.length;
+    };
+    const stands = { state: 'loading', speed: 0 },
+      running = count({ speed: 1 });
+    expect(count({ ...stands, coal: 5 })).toBeGreaterThan(0);
+    expect(count({ ...stands, coal: 5 })).toBeLessThan(running / 2);
+    expect(count({ ...stands, coal: 0 })).toBe(0);
+    expect(count({ ...stands, hasSteam: false, hasDiesel: true })).toBe(0);
+  });
+
+  it('takes the colour of the hour, as it lies over the night', () => {
+    const layer = new Container(),
+      smoke = new Smoke(ATLAS, layer),
+      sum = () => {
+        const c = (layer.children[0] as Sprite).tint;
+        return (c >> 16) + ((c >> 8) & 255) + (c & 255);
+      };
+    smoke.update([engine({})], 0.001, true);
+    const day = sum();
+    smoke.update([], 0.001, true, undefined, 0x6e80bf);
+    expect(sum()).toBeLessThan(day * 0.7);
+    smoke.update([], 0.001, true);
+    expect(sum()).toBe(day);
+  });
+
+  it('stays within its bounds however many trains there are and however long a frame', () => {
+    const layer = new Container(),
+      smoke = new Smoke(ATLAS, layer),
+      many = Array.from({ length: 300 }, (_, id) => ({ ...engine({}), id }) as unknown as Train);
+    for (let i = 0; i < 40; i++) smoke.update(many, 0.5, true);
+    expect(layer.children.length).toBeLessThanOrEqual(720);
+    for (let i = 0; i < 20; i++) smoke.update([], 0.5, true);
+    expect(layer.children).toHaveLength(0);
+  });
+
   it('leaves any other engine ahead of its middle', () => {
     const layer = new Container();
     puff(new Smoke(ATLAS, layer), engine({}));

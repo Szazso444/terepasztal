@@ -13,6 +13,7 @@ import { loadTrackMaterials, type TrackMaterials } from './trackMaterials';
 import { generateStructuresAtlas } from './structures';
 import { generateRollingAtlas, generateWagonAtlas } from './rolling';
 import { generateFxAtlas } from './fx';
+import { generateSteamAtlas } from './steam';
 import { generateAnimalsAtlas } from './animals';
 import { generateWildlifeAtlas } from './wildlife';
 import { generateIconsAtlas } from './icons';
@@ -39,6 +40,8 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   { name: 'rolling', generate: generateRollingAtlas },
   { name: 'wagons', generate: generateWagonAtlas },
   { name: 'fx', generate: generateFxAtlas },
+  // the billows of the engines' smoke, painted at four texels per pixel (src/render/fx.ts, Smoke)
+  { name: 'steam', generate: generateSteamAtlas },
   // the sheep and cows by the farms, painted at two texels per pixel
   { name: 'animals', generate: generateAnimalsAtlas },
   // the wild animals and the birds (src/render/wildlife.ts, birdFlocks.ts)

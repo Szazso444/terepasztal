@@ -1,4 +1,5 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
+import { STEAM_PUFFS, steamFrame } from '../art/steam';
 import type { AtlasRegistry } from '../engine/atlas';
 import { tileToWorld } from '../engine/iso';
 import type { Station } from '../sim/stations';
@@ -623,18 +624,67 @@ interface Puff {
   vy: number;
   life: number;
   max: number;
-  /** how dark it starts (0..1) and how far it grows over its life */
+  /** how dense it starts (0..1), how big, and how far it grows over its life */
   a0: number;
+  size: number;
   grow: number;
+  /** its own colour by day */
+  tint: number;
 }
 
 /** The most puffs alive at once: thirty trains stay cheap. */
-const MAX_PUFFS = 480;
+const MAX_PUFFS = 720;
+/** Above this many trains each one smokes the thinner, so that the last ones smoke as well. */
+const FULL_SMOKE = 24;
+/** The share of a puff's life it keeps its body before it thins out. */
+const DENSE = 0.35;
+/** How much of the evening's and the night's colour the smoke takes. */
+const NIGHT_SHARE = 0.88;
+/** An engine that moved further than this between two frames, in pixels, was set down elsewhere. */
+const LEAP = 90;
+/** A steam engine setting off, under this speed, blows its cylinders clear. */
+const DRAIN_SPEED = 0.6;
 
-/** Smoke puffs from steam locomotives that are moving. */
+/** What leaves an engine: puffs per second, and what each is like. */
+interface Exhaust {
+  rate: number;
+  alpha: number;
+  size: number;
+  grow: number;
+  life: number;
+  rise: number;
+}
+/** `run` is 0..1 of a fast run: the faster an engine goes, the thicker its smoke. */
+const EXHAUST = {
+  steam: (speed: number, run: number): Exhaust => ({
+    rate: 4 + 5 * Math.min(4, speed),
+    alpha: 0.9 + 0.08 * run,
+    size: 0.42 + 0.12 * run,
+    grow: 1.05 + 0.7 * run,
+    life: 2 + 1.2 * run,
+    rise: 17 + 5 * run,
+  }),
+  /** a fire kept in while the engine stands */
+  idle: (): Exhaust => ({ rate: 1.6, alpha: 0.55, size: 0.24, grow: 0.5, life: 1.7, rise: 13 }),
+  diesel: (speed: number, run: number): Exhaust => ({
+    rate: 1.5 + 1.2 * Math.min(4, speed),
+    alpha: 0.26 + 0.14 * run,
+    size: 0.2 + 0.05 * run,
+    grow: 0.4 + 0.15 * run,
+    life: 1.0,
+    rise: 10,
+  }),
+} as const;
+
+/** The smoke of the engines: a plume of painted billows (src/art/steam.ts) over their way. */
 export class Smoke {
   private puffs: Puff[] = [];
-  private acc = new Map<number, number>();
+  /** By train: the puff it owes, its next picture, and where its chimney was a frame ago. */
+  private stacks = new Map<
+    number,
+    { owed: number; drain: number; n: number; x: number; y: number }
+  >();
+  private light = 0xffffff;
   constructor(
     private readonly atlas: AtlasRegistry,
     private readonly layer: Container,
@@ -643,79 +693,166 @@ export class Smoke {
   ) {}
   /**
    * `wind` carries the puffs downwind. A steam engine's smoke comes thicker and in faster puffs as
-   * it runs faster; a diesel leaves a thin, small, grey exhaust.
+   * it runs faster, and rises thinly while it stands; a diesel leaves a thin, small, grey exhaust.
+   * `light` is the colour of the hour over the world (`DayNight.color`): the layer lies above it.
    */
   update(
     trains: Train[],
     dt: number,
     enabled: boolean,
     wind?: { strength: number; dir: { x: number; y: number } },
+    light = 0xffffff,
   ) {
-    const inside = insideAt.get(this.layer);
     const wx = wind ? wind.dir.x * (4 + 22 * wind.strength) : 0,
       wy = wind ? wind.dir.y * (2 + 10 * wind.strength) : 0;
-    if (enabled)
-      for (const t of trains) {
-        const steam = t.hasSteam;
-        if (!(steam || t.hasDiesel) || t.state !== 'moving' || t.speed < 0.05) continue;
-        if (this.puffs.length >= MAX_PUFFS) break;
-        // 0..1 of a fast run: thicker and bigger puffs the faster it goes
-        const sf = Math.max(0.25, Math.min(1, t.speed / 3));
-        const acc = (this.acc.get(t.id) ?? 0) + dt * (steam ? 0.6 + t.speed : 0.35 + 0.5 * t.speed);
-        if (acc >= (steam ? 0.2 : 0.6)) {
-          this.acc.set(t.id, 0);
-          const pose = t.poses[0];
-          const dir = pose.heading + (t.reversed ? Math.PI : 0);
-          let cx = pose.x + Math.cos(dir) * 0.24;
-          let cy = pose.y + Math.sin(dir) * 0.24;
-          let up = 30;
-          // a rendered model says where its chimney is: on its own part, ahead of that part's centre
-          const outlet = t.locos[0]?.def.smoke?.[0];
-          const seg = outlet && t.vehiclePoses[0]?.segments.find((g) => g.part === outlet.part);
-          if (outlet && seg) {
-            const nose = seg.angle + (t.reversed ? Math.PI : 0) + (seg.mirror ? Math.PI : 0);
-            cx = seg.x + Math.cos(nose) * outlet.along;
-            cy = seg.y + Math.sin(nose) * outlet.along;
-            up = outlet.up;
-          }
-          if (inside?.(cx, cy)) continue;
-          const w = tileToWorld(cx, cy);
-          const f = this.atlas.get(`fx/smoke_${Math.floor(Math.random() * 3)}`);
-          const s = new Sprite(f.texture);
-          s.anchor.set(0.5);
-          s.position.set(w.x, w.y - up + this.railDz(cx, cy));
-          const a0 = steam ? 0.45 + 0.4 * sf : 0.22 + 0.12 * sf,
-            size = steam ? 1.05 + 0.6 * sf : 0.4 + 0.15 * sf;
-          s.alpha = a0;
-          s.scale.set(size);
-          if (!steam) s.tint = 0x9a9aa2;
-          this.layer.addChild(s);
-          this.puffs.push({
-            s,
-            vx: (Math.random() - 0.5) * 6 - 4 + wx * 0.3,
-            vy: (steam ? -12 - 10 * sf : -9) - Math.random() * 6,
-            life: 0,
-            max: (steam ? 1.5 + 0.7 * sf : 1.0) + Math.random() * 0.6,
-            a0,
-            grow: (steam ? 1.2 + 1.2 * sf : 0.8) * size,
-          });
-        } else this.acc.set(t.id, acc);
-      }
+    if (light !== this.light) {
+      this.light = light;
+      for (const p of this.puffs) p.s.tint = this.lit(p.tint);
+    }
     for (let i = this.puffs.length - 1; i >= 0; i--) {
       const p = this.puffs[i];
-      p.life += dt;
-      // it goes with the wind, ever more as it rises and thins out
-      p.vx += (wx - p.vx) * Math.min(1, dt * 0.9);
-      p.vy += (wy - 14 - p.vy) * Math.min(1, dt * 0.25) * 0.5;
-      p.s.x += p.vx * dt;
-      p.s.y += p.vy * dt;
-      const k = p.life / p.max;
-      p.s.alpha = p.a0 * (1 - k) * (1 - k * 0.3);
-      p.s.scale.set(p.s.scale.x + (p.grow * dt) / p.max);
-      if (k >= 1) {
-        p.s.destroy();
-        this.puffs.splice(i, 1);
+      this.age(p, dt, wx, wy);
+      if (p.life < p.max) continue;
+      p.s.destroy();
+      this.puffs.splice(i, 1);
+    }
+    if (enabled && dt > 0) this.emit(trains, dt, wx, wy);
+  }
+
+  private lit(tint: number) {
+    return this.light === 0xffffff ? tint : mul(tint, lerpColor(0xffffff, this.light, NIGHT_SHARE));
+  }
+
+  private emit(trains: Train[], dt: number, wx: number, wy: number) {
+    const inside = insideAt.get(this.layer),
+      thin = Math.min(1, FULL_SMOKE / Math.max(1, trains.length));
+    for (const t of trains) {
+      const steam = t.hasSteam,
+        moving = t.state === 'moving' && t.speed >= 0.05,
+        pose = t.poses[0];
+      if (!pose || !(steam ? moving || t.coal > 0 : t.hasDiesel && moving)) continue;
+      const run = Math.max(0.25, Math.min(1, t.speed / 3)),
+        kind = !steam ? 'diesel' : moving ? 'steam' : 'idle',
+        out = EXHAUST[kind](t.speed, run),
+        at = chimney(t),
+        dir = pose.heading + (t.reversed ? Math.PI : 0),
+        w = tileToWorld(at.x, at.y),
+        x = w.x,
+        y = w.y - at.up + this.railDz(at.x, at.y);
+      let stack = this.stacks.get(t.id);
+      if (!stack) this.stacks.set(t.id, (stack = { owed: 1, drain: 0, n: t.id, x, y }));
+      if (Math.hypot(x - stack.x, y - stack.y) > LEAP) Object.assign(stack, { x, y });
+      stack.owed = Math.min(stack.owed + dt * out.rate * thin, 12);
+      const count = Math.floor(stack.owed);
+      stack.owed -= count;
+      const hidden = inside?.(at.x, at.y);
+      for (let k = 1; k <= count && !hidden && this.puffs.length < MAX_PUFFS; k++) {
+        // a frame that owes several lays them along the way the chimney went in it
+        const f = k / count,
+          // the beat of the exhaust: a big puff, a small one
+          beat = kind === 'steam' ? (stack.n % 2 ? 1.12 : 0.85) : 1,
+          p = this.puff(stack.n++, stack.x + (x - stack.x) * f, stack.y + (y - stack.y) * f, {
+            vx: (Math.random() - 0.5) * 9 + wx * 0.25,
+            vy: -out.rise * (0.8 + 0.5 * Math.random()),
+            max: out.life * (0.7 + 0.6 * Math.random()),
+            a0: out.alpha,
+            size: out.size * beat,
+            grow: out.grow * beat * (0.7 + 0.6 * Math.random()),
+            tint: steam ? STEAM_TINTS[stack.n % STEAM_TINTS.length] : DIESEL_TINT,
+          });
+        this.age(p, (1 - f) * dt, wx, wy);
       }
+      Object.assign(stack, { x, y });
+      if (kind !== 'steam' || t.speed >= DRAIN_SPEED || hidden) continue;
+      stack.drain += dt * 7;
+      if (stack.drain < 1 || this.puffs.length >= MAX_PUFFS) continue;
+      stack.drain = 0;
+      // out of the cylinders on the viewer's side, low and away from the engine
+      const side = Math.cos(dir) >= Math.sin(dir) ? 1 : -1,
+        ox = -Math.sin(dir) * side,
+        oy = Math.cos(dir) * side,
+        q = tileToWorld(at.x + ox * 0.13, at.y + oy * 0.13),
+        away = tileToWorld(ox, oy);
+      this.puff(stack.n++, q.x, q.y - 3 + this.railDz(at.x, at.y), {
+        vx: away.x * 0.55,
+        vy: away.y * 0.55 - 2,
+        max: 0.7 + 0.3 * Math.random(),
+        a0: 0.7,
+        size: 0.2,
+        grow: 0.55,
+        tint: 0xffffff,
+      });
+    }
+    if (this.stacks.size > trains.length * 2 + 8) {
+      const here = new Set(trains.map((t) => t.id));
+      for (const id of this.stacks.keys()) if (!here.has(id)) this.stacks.delete(id);
     }
   }
+
+  private puff(n: number, x: number, y: number, how: Omit<Puff, 's' | 'life'>): Puff {
+    const f = this.atlas.get(steamFrame(Math.abs(n * 5) % STEAM_PUFFS)),
+      s = new Sprite(f.texture),
+      p: Puff = { ...how, s, life: 0 };
+    s.anchor.set(0.5);
+    s.position.set(x, y);
+    s.scale.set(p.size);
+    s.alpha = p.a0;
+    s.tint = this.lit(p.tint);
+    s.cullable = true;
+    this.layer.addChild(s);
+    this.puffs.push(p);
+    return p;
+  }
+
+  /** It goes with the wind, ever more as it rises, swells fast at first and thins out at last. */
+  private age(p: Puff, dt: number, wx: number, wy: number) {
+    p.life += dt;
+    p.vx += (wx - p.vx) * Math.min(1, dt * 0.9);
+    p.vy += (wy - 9 - p.vy) * Math.min(1, dt * 0.7);
+    p.s.x += p.vx * dt;
+    p.s.y += p.vy * dt;
+    const k = Math.min(1, p.life / p.max);
+    p.s.alpha = p.a0 * (1 - Math.pow(Math.max(0, (k - DENSE) / (1 - DENSE)), 1.2));
+    p.s.scale.set(p.size + p.grow * Math.pow(k, 0.7));
+  }
+}
+
+/** Coal smoke in the steam: some puffs are a little warmer and darker than others. */
+const STEAM_TINTS = [0xffffff, 0xf3efe8, 0xffffff, 0xe6e1d9, 0xf9f6f0];
+const DIESEL_TINT = 0x8f8f98;
+
+/** Where an engine's smoke leaves it: a tile position, and pixels above the rail there. */
+function chimney(t: Train) {
+  const flip = t.reversed ? Math.PI : 0,
+    // a rendered model says where its chimney is: on its own part, ahead of that part's centre
+    outlet = t.locos[0]?.def.smoke?.[0],
+    seg = outlet && t.vehiclePoses[0]?.segments.find((g) => g.part === outlet.part);
+  if (outlet && seg) {
+    const nose = seg.angle + flip + (seg.mirror ? Math.PI : 0);
+    return {
+      x: seg.x + Math.cos(nose) * outlet.along,
+      y: seg.y + Math.sin(nose) * outlet.along,
+      up: outlet.up,
+    };
+  }
+  const { x, y, heading } = t.poses[0],
+    dir = heading + flip;
+  return { x: x + Math.cos(dir) * 0.24, y: y + Math.sin(dir) * 0.24, up: 30 };
+}
+
+/** Two colours, channel by channel: `a` towards `b`, and one laid over the other. */
+function lerpColor(a: number, b: number, k: number) {
+  let out = 0;
+  for (const sh of [16, 8, 0]) {
+    const p = (a >> sh) & 255,
+      q = (b >> sh) & 255;
+    out |= Math.round(p + (q - p) * k) << sh;
+  }
+  return out;
+}
+function mul(a: number, b: number) {
+  let out = 0;
+  for (const sh of [16, 8, 0])
+    out |= Math.round((((a >> sh) & 255) * ((b >> sh) & 255)) / 255) << sh;
+  return out;
 }

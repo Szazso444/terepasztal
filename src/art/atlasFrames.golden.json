@@ -97,9 +97,6 @@
     "fx/headwater_f3": "20x10@10,5",
     "fx/light_tile": "60x30@30,15",
     "fx/rain": "4x13@1,13",
-    "fx/smoke_0": "6x6@3,3",
-    "fx/smoke_1": "12x11@6,5",
-    "fx/smoke_2": "16x16@8,8",
     "fx/spark": "7x7@3.5,3.5"
   },
   "guideway": {
@@ -2721,6 +2718,14 @@
     "rolling/loco_steam_streamlined_medium_rust_tender_f6": "21x32@10,28"
   },
   "signs": {},
+  "steam": {
+    "steam/puff_0": "60x60@30,30",
+    "steam/puff_1": "63x62@31,32",
+    "steam/puff_2": "60x57@31,28",
+    "steam/puff_3": "62x65@29,33",
+    "steam/puff_4": "59x61@29,30",
+    "steam/puff_5": "59x61@29,31"
+  },
   "structures": {
     "structures/alert": "14x14@7,14",
     "structures/bridge_detail_stone_0_2_deck": "7x13@13,12",

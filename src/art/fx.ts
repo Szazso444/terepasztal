@@ -22,21 +22,6 @@ function glow(w: number, h: number, seed: number): PixelBuf {
   return b;
 }
 
-function smoke(r: number, seed: number): PixelBuf {
-  const s = r * 2 + 2;
-  const b = new PixelBuf(s, s);
-  for (let y = 0; y < s; y++)
-    for (let x = 0; x < s; x++) {
-      const nx = (x + 0.5 - s / 2) / r;
-      const ny = (y + 0.5 - s / 2) / r;
-      const d = Math.sqrt(nx * nx + ny * ny) + (hash2(x, y, seed) - 0.5) * 0.35;
-      if (d >= 1) continue;
-      const shade = 170 + Math.floor(hash2(x >> 1, y >> 1, seed + 3) * 44) - (ny > 0 ? 34 : 0);
-      b.set(x, y, [shade + 6, shade + 2, shade - 8], d > 0.8 ? 90 : 170);
-    }
-  return b;
-}
-
 /** A bird in flight, 9 px across: dark body, wings up (0), level (1) or down (2). */
 function bird(wing: 0 | 1 | 2): PixelBuf {
   const b = new PixelBuf(9, 6);
@@ -229,10 +214,6 @@ export function generateFxAtlas(): AtlasImage {
   ab.add('fx/glow', g.toImageData(), 32, 20);
   const gs = glow(28, 18, 2);
   ab.add('fx/glow_small', gs.toImageData(), 14, 9);
-  for (let i = 0; i < 3; i++) {
-    const p = smoke(3 + i * 2, 10 + i);
-    ab.add(`fx/smoke_${i}`, p.toImageData(), p.w / 2, p.h / 2);
-  }
   // ambient life: birds over the forest, a flag on each station (the animals are the `animals` group)
   for (const wing of [0, 1, 2] as const) ab.add(`fx/bird_${wing}`, bird(wing).toImageData(), 4, 5);
   for (let k = 0; k < 3; k++) ab.add(`fx/flag_${k}`, flag(k).toImageData(), 1, 13);
