@@ -26,7 +26,7 @@ import { cargoDef, cargoClass, cargoName } from './cargo';
 import { content } from '../data/content';
 import { rules, daySeconds, weekSeconds } from './rules';
 import { stateOf } from './wear';
-import { findRefugePath, findShuntPath, stateKey, statesReaching } from './recovery';
+import { findRefugePath, stateKey, statesReaching } from './recovery';
 import { ENGLISH } from '../strings';
 import {
   poseConsist,
@@ -3812,10 +3812,9 @@ export class Train {
 
   /**
    * Head-on meeting: back off to the previous stop (or any path that avoids the other train)
-   * and let the oncoming train through. Returns false when there is nowhere to go. With `shunt`,
-   * when no refuge can be run straight into, a move that reverses once partway (`findShuntPath`).
+   * and let the oncoming train through. Returns false when there is nowhere to go.
    */
-  planRetreat(ctx: TickCtx, group: number[] = [], shunt = false): RetreatPlan | null {
+  planRetreat(ctx: TickCtx, group: number[] = []): RetreatPlan | null {
     if (!this.trail.length || this.blockedBy === null || this.holding) return null;
     if (['noFuel', 'noPower', 'overweight', 'stranded'].includes(this.state)) return null;
     const members = [...new Set([this.id, this.blockedBy, ...group])];
@@ -3827,10 +3826,7 @@ export class Train {
     const platforms = new Set<number>();
     for (const station of ctx.builder.stations)
       for (const tile of ctx.builder.platformTiles(station)) platforms.add(tile.y * w + tile.x);
-    return (
-      this.refugePlan(ctx, members, theirs, platforms) ??
-      (shunt ? this.refugePlan(ctx, members, theirs, platforms, undefined, undefined, true) : null)
-    );
+    return this.refugePlan(ctx, members, theirs, platforms);
   }
 
   /**
@@ -3840,27 +3836,16 @@ export class Train {
    * track, a platform or a depot gate no other train is bound for. The way there crosses no other
    * train, no other escape and no claim of a train outside the group; the group's claims give way to
    * the move. With `through` the way may cross the trains of the group: the way it would take were
-   * they to back off. With `shunt`, when no such place can be run straight into, a move that
-   * reverses once partway to one, a siding first. Null when there is nowhere to go.
+   * they to back off. Null when there is nowhere to go.
    */
-  planAside(
-    ctx: TickCtx,
-    group: number[],
-    spots: AsideSpots,
-    through = false,
-    shunt = false,
-  ): RetreatPlan | null {
+  planAside(ctx: TickCtx, group: number[], spots: AsideSpots, through = false): RetreatPlan | null {
     if (this.state !== 'idle' && this.state !== 'repairing') return null;
     if (this.holding || !this.trail.length) return null;
     const members = [...new Set([this.id, ...group])];
     const past = through ? new Set(group) : undefined;
-    const plan = (only?: Set<number>, turn = false) =>
-      this.refugePlan(ctx, members, spots.theirs, spots.bound, past, only, turn);
-    return (
-      plan(spots.sidings) ??
-      plan() ??
-      (shunt ? (plan(spots.sidings, true) ?? plan(undefined, true)) : null)
-    );
+    const plan = (only?: Set<number>) =>
+      this.refugePlan(ctx, members, spots.theirs, spots.bound, past, only);
+    return plan(spots.sidings) ?? plan();
   }
   /**
    * The way an idle train in the way would take aside were the trains in that way gone (from
@@ -3911,7 +3896,7 @@ export class Train {
    * the routes in `theirs` and off the tiles in `barred` (and on the tiles of `only`, when given),
    * from which the train has a way on (`onwardTest`). The way never crosses another train or
    * another escape, nor a claim of a train outside `members`; with `through`, it may cross the
-   * trains in that set. With `shunt` the way reverses once partway (`findShuntPath`).
+   * trains in that set.
    */
   private refugePlan(
     ctx: TickCtx,
@@ -3920,7 +3905,6 @@ export class Train {
     barred: Set<number>,
     through?: Set<number>,
     only?: Set<number>,
-    shunt = false,
   ): RetreatPlan | null {
     const w = ctx.track.w;
     const standing = through
@@ -3952,45 +3936,11 @@ export class Train {
     const track = ctx.track;
     const arc = (way: PathSegment[]) =>
       way.reduce((sum, p) => sum + track.segLength(p.x, p.y, p.in, p.out), 0);
-    // the tiles under the cars, one crossing each from the head to the rear end, as the
-    // turned-round trail runs over them: those behind its head a shunt counts on (`findShuntPath`)
-    const under: PathSegment[] = [];
-    if (shunt)
-      for (const { seg } of reversed.trail) {
-        const last = under.at(-1);
-        if (!last || last.x !== seg.x || last.y !== seg.y) under.push(seg);
-      }
     const plans: RetreatPlan[] = [];
     for (const flip of [false, true]) {
       const points = flip ? reversed.trail : this.trail;
       const head = points[points.length - 1]?.seg;
       if (!head) continue;
-      if (shunt) {
-        const rear = (way: readonly PathSegment[]) => rearOn(track, way, this.length);
-        // the tiles behind its head, rear end first, crossed the way it sets off
-        const behind = flip
-          ? under.slice(0, -1)
-          : under
-              .slice(1)
-              .reverse()
-              .map((s) => ({ x: s.x, y: s.y, in: s.out, out: s.in }));
-        const legs = findShuntPath(
-          track,
-          head,
-          this.length,
-          avoid,
-          refuge,
-          this.canUse,
-          rear,
-          onward,
-          behind,
-        );
-        if (legs) {
-          const distance = arc(legs.out) + arc(legs.back);
-          plans.push({ path: legs.out, back: legs.back, flip, group: members, distance });
-        }
-        continue;
-      }
       const path = findRefugePath(track, head, this.length, avoid, refuge, this.canUse, onward);
       if (path) plans.push({ path, flip, group: members, distance: arc(path) });
     }

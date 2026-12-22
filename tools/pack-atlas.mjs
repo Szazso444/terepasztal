@@ -20,9 +20,14 @@
  * Anchors are given against the untrimmed render, and trimming corrects them, so a fixed
  * camera and one `anchor` entry covers a whole group.
  *
- * `"resolution": N` in `<src>/atlas.json` is copied to the output (texels per world pixel, as the loader reads it).
  * `"partial": true` in `<src>/atlas.json` is copied to the output. The game then keeps the
  * group's generator and lays these frames over it, instead of replacing the whole group.
+ * `"resolution"` (1 to 8, texels per world pixel) is copied too.
+ *
+ * The output file is written whole. When `<out>/<group>.json` already exists and holds frames
+ * this pack does not supply (another tool, such as `tools/illustrated-sprites.mjs`, may have
+ * written them) or a different `resolution`, the tool refuses and writes nothing; `--replace`
+ * overwrites it anyway.
  *
  * Every trimmed frame goes through the atlas cap pass (`tools/atlas-cap.mjs`): alpha under 16 is
  * dropped and 250 and over made solid, and no texel stays at or above the cursor white or as
@@ -37,7 +42,7 @@ function parseArgs(argv) {
   const [group, ...rest] = argv;
   if (!group || group.startsWith('--')) {
     console.error(
-      'usage: node tools/pack-atlas.mjs <group> [--src DIR] [--out DIR] [--prefix P] [--max N] [--pad N] [--no-trim]',
+      'usage: node tools/pack-atlas.mjs <group> [--src DIR] [--out DIR] [--prefix P] [--max N] [--pad N] [--no-trim] [--replace]',
     );
     process.exit(2);
   }
@@ -49,10 +54,12 @@ function parseArgs(argv) {
     max: 1024,
     pad: 1,
     trim: true,
+    replace: false,
   };
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === '--no-trim') opts.trim = false;
+    else if (a === '--replace') opts.replace = true;
     else if (a === '--src') opts.src = rest[++i];
     else if (a === '--out') opts.out = rest[++i];
     else if (a === '--prefix') opts.prefix = rest[++i];
@@ -122,6 +129,20 @@ function shelfPack(items, maxW, pad) {
   return { w: Math.max(1, usedW), h: Math.max(1, y + shelfH + pad) };
 }
 
+/** What overwriting `existing` with a pack of `frames` at `resolution` would lose, in words. */
+function wouldLose(existing, frames, resolution) {
+  const lost = [];
+  const missing = Object.keys(existing.frames ?? {}).filter((k) => !(k in frames));
+  if (missing.length) {
+    const shown = missing.sort().slice(0, 5).join(', ');
+    const more = missing.length > 5 ? ` and ${missing.length - 5} more` : '';
+    lost.push(`holds ${missing.length} frames this pack does not supply (${shown}${more})`);
+  }
+  if ((existing.resolution ?? 1) !== resolution)
+    lost.push(`has resolution ${existing.resolution ?? 1}, this pack ${resolution}`);
+  return lost;
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   const src = resolve(opts.src);
@@ -129,6 +150,9 @@ function main() {
 
   const metaPath = join(src, 'atlas.json');
   const meta = existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, 'utf8')) : {};
+  const resolution = meta.resolution ?? 1;
+  if (!Number.isFinite(resolution) || resolution < 1 || resolution > 8)
+    throw new Error(`${opts.src}/atlas.json has resolution ${meta.resolution}, outside 1 to 8`);
   const files = readdirSync(src)
     .filter((f) => f.toLowerCase().endsWith('.png'))
     .sort();
@@ -165,6 +189,13 @@ function main() {
   mkdirSync(resolve(opts.out), { recursive: true });
   const pngPath = join(resolve(opts.out), `${opts.group}.png`);
   const jsonPath = join(resolve(opts.out), `${opts.group}.json`);
+  if (!opts.replace && existsSync(jsonPath)) {
+    const lost = wouldLose(JSON.parse(readFileSync(jsonPath, 'utf8')), frames, resolution);
+    if (lost.length)
+      throw new Error(
+        `${jsonPath} ${lost.join(' and ')}; nothing written (pass --replace to overwrite it)`,
+      );
+  }
   writeFileSync(pngPath, PNG.sync.write(sheet));
   // Sorted keys so a re-pack of unchanged art produces an unchanged file.
   const ordered = Object.fromEntries(
@@ -172,11 +203,11 @@ function main() {
       .sort()
       .map((k) => [k, frames[k]]),
   );
-  const res = Number.isFinite(meta.resolution) ? { resolution: meta.resolution } : {};
-  const table =
-    meta.partial === true
-      ? { ...res, partial: true, frames: ordered }
-      : { ...res, frames: ordered };
+  const table = {
+    ...(meta.partial === true ? { partial: true } : {}),
+    ...(meta.resolution !== undefined ? { resolution } : {}),
+    frames: ordered,
+  };
   writeFileSync(jsonPath, `${JSON.stringify(table, null, 2)}\n`);
 
   console.log(
