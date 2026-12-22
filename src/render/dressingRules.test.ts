@@ -32,6 +32,7 @@ import {
 } from './dressingRules';
 import {
   COUNTRY_PIECES,
+  WORKS_PIECES,
   EMITTABLE,
   FLOWER_BEDS,
   SEGMENT_PX,
@@ -124,6 +125,9 @@ function sitesOn(map: GameMap): DressingSite[] {
 }
 
 const clean = (map: GameMap) => emptyMap(map.seed, map.w, map.h, Terrain.Grass);
+
+/** What a lumber camp sets out. */
+const LUMBER_THINGS = /woodpile|log_stack|board_stack|sawdust|log_sledge/;
 
 describe('the tile predicate', () => {
   /** each kind, made to happen on a tile of its own: the predicate must name exactly it */
@@ -274,7 +278,8 @@ describe('placement', () => {
           level: p.level,
           ground: 'any',
           scatter: false,
-          woods: onLine(p) || /woodpile/.test(p.frame),
+          // a lumber camp's things stand on the ground it has cleared
+          woods: onLine(p) || /\|woodpile\|/.test(p.id),
         });
         expect(onLine(p) && block === 'prop' ? null : block, p.id).toBeNull();
         for (const s of sites)
@@ -346,15 +351,15 @@ describe('placement', () => {
       ),
     ).toBeGreaterThanOrEqual(10);
     expect(
-      has(
-        'lumber',
-        8,
-        8,
-        (p) => p.every((q) => q.frame === dressingKey('woodpile')) && p.length > 0,
-      ),
+      has('lumber', 8, 8, (p) => p.every((q) => LUMBER_THINGS.test(q.frame)) && p.length >= 3),
     ).toBe(12);
     expect(
-      has('quarry', 8, 8, (p) => p.length === 2 && p.every((q) => /rocks_/.test(q.frame))),
+      has(
+        'quarry',
+        8,
+        8,
+        (p) => p.length === 4 && p.every((q) => /rocks_|stone_|grindstone|workbench/.test(q.frame)),
+      ),
     ).toBe(12);
     expect(has('warehouse', 8, 8, (p) => p.length >= 2, 2)).toBe(12);
     // a town hall's forecourt grows with the town: nothing round no houses, more with each step
@@ -529,7 +534,7 @@ describe('lumber clearing', () => {
     const piles = planSite({ map }, s);
     expect(piles.length).toBeGreaterThan(0);
     for (const p of piles) {
-      expect(p.frame).toBe(dressingKey('woodpile'));
+      expect(p.frame).toMatch(LUMBER_THINGS);
       expect(felled.some((t) => t.x === p.tiles[0].x && t.y === p.tiles[0].y)).toBe(true);
     }
     expect(clearingOf(site(map, 'farm', 20, 20))).toEqual([]);
@@ -1100,8 +1105,9 @@ describe('squares and countryside', () => {
 
   it('use every picture of their kits', () => {
     const seen = new Set<string>();
+    const kinds = ['town', 'station', 'farm', 'depot', 'warehouse', 'lumber', 'quarry'] as const;
     for (let k = 0; k < 60; k++)
-      for (const kind of ['town', 'station', 'farm'] as const)
+      for (const kind of kinds)
         for (const name of names(
           planSite(
             { map },
@@ -1120,7 +1126,8 @@ describe('squares and countryside', () => {
       const m = country(seed);
       for (const name of names(planCountry({ map: m, road: lanes }, farms(m), []))) seen.add(name);
     }
-    for (const name of [...SQUARE_PIECES, ...COUNTRY_PIECES]) expect(seen, name).toContain(name);
+    for (const name of [...SQUARE_PIECES, ...COUNTRY_PIECES, ...WORKS_PIECES])
+      expect(seen, name).toContain(name);
   });
 
   it('put each thing of the country where it belongs, apart from its like, on free ground', () => {

@@ -780,9 +780,11 @@ function ringObjects(c: Ctx, names: readonly string[], n: number, role: string) 
         }) === null
       );
     });
+  // each thing once before any comes twice
+  const order = c.shuffle(names, 19);
   c.shuffle(pool, 17)
     .slice(0, n)
-    .forEach((t, k) => stand(c, c.pick(names, 100 + k), t, 110 + k, role));
+    .forEach((t, k) => stand(c, order[k % order.length], t, 110 + k, role));
 }
 
 /** A thing placed within tile `t`: `f` tiles towards the door's side, `o` towards `side`. */
@@ -1074,7 +1076,10 @@ function forecourt(c: Ctx) {
   );
 }
 
-/** A warehouse's or a depot's yard: a hand crane, stacked timber, crates and barrels. */
+/**
+ * A warehouse's or a depot's yard: at the depot what the line is kept up with (sleepers, rails, coal,
+ * tools), at the warehouse a crane and what waits for a train.
+ */
 function worksYard(c: Ctx) {
   const s = c.site,
     skip = s.platform?.side,
@@ -1090,15 +1095,41 @@ function worksYard(c: Ctx) {
       return true;
     });
   const axis = c.r(61) < 0.5 ? 'x' : 'y',
-    list = [
-      'hand_crane',
-      alongAxis('timber_logs', axis),
-      alongAxis('timber_planks', axis === 'x' ? 'y' : 'x'),
-      c.pick(GOODS, 62),
-      c.pick(GOODS, 63),
-      'barrels',
-    ];
-  pool.slice(0, list.length).forEach((t, k) => stand(c, list[k], t, 90 + k, 'goods', 0.08));
+    other = axis === 'x' ? 'y' : 'x',
+    list =
+      s.kind === 'depot'
+        ? [
+            alongAxis('coal_bunker', axis),
+            alongAxis('sleepers', axis),
+            alongAxis('tool_chests', other),
+            ...c.shuffle(
+              [
+                alongAxis('rail_pile', other),
+                alongAxis('track_hut', axis),
+                alongAxis('flywheel', other),
+                'ballast_heap',
+                'oil_drums',
+              ],
+              62,
+            ),
+          ]
+        : [
+            c.r(64) < 0.5 ? 'hand_crane' : alongAxis('derrick', axis),
+            ...c.shuffle(
+              [
+                alongAxis('timber_logs', axis),
+                alongAxis('timber_planks', other),
+                alongAxis('barrel_heap', axis),
+                alongAxis('girders', other),
+                'sack_heap',
+                'brick_pallet',
+                'crate_stack',
+                c.pick(GOODS, 63),
+              ],
+              62,
+            ),
+          ];
+  pool.slice(0, 6).forEach((t, k) => stand(c, list[k], t, 90 + k, 'goods', 0.08));
 }
 
 /** The edge of tile `t` on side `d`, as a run's line. */
@@ -1128,10 +1159,31 @@ function layoutSite(env: PlanEnv, site: DressingSite): Piece[] {
       worksYard(c);
       break;
     case 'lumber':
-      ringObjects(c, ['woodpile'], 2 + (c.r(2) < 0.5 ? 1 : 0), 'woodpile');
+      ringObjects(
+        c,
+        [
+          'woodpile',
+          'log_stack_A',
+          'log_stack_B',
+          'board_stack_A',
+          'board_stack_B',
+          'sawdust',
+        ].concat('log_sledge_A', 'log_sledge_B'),
+        3 + (c.r(2) < 0.5 ? 1 : 0),
+        'woodpile',
+      );
       break;
     case 'quarry':
-      ringObjects(c, ['rocks_large', 'rocks_small'], 2, 'rocks');
+      ringObjects(
+        c,
+        ['rocks_large', 'rocks_small', 'stone_blocks', 'grindstone_A', 'grindstone_B'].concat(
+          'stone_blocks',
+          'workbench_A',
+          'workbench_B',
+        ),
+        4,
+        'rocks',
+      );
       break;
     case 'town':
       forecourt(c);

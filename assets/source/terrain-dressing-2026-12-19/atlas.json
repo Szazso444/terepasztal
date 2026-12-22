@@ -532,6 +532,142 @@
     "dressing/jetty_B": {
       "ax": 60,
       "ay": 56
+    },
+    "dressing/sleepers_B": {
+      "ax": 46,
+      "ay": 55
+    },
+    "dressing/sleepers_A": {
+      "ax": 46,
+      "ay": 55
+    },
+    "dressing/rail_pile_B": {
+      "ax": 54,
+      "ay": 39
+    },
+    "dressing/rail_pile_A": {
+      "ax": 54,
+      "ay": 39
+    },
+    "dressing/track_hut_B": {
+      "ax": 52,
+      "ay": 77
+    },
+    "dressing/track_hut_A": {
+      "ax": 52,
+      "ay": 77
+    },
+    "dressing/coal_bunker_B": {
+      "ax": 48,
+      "ay": 49
+    },
+    "dressing/coal_bunker_A": {
+      "ax": 48,
+      "ay": 49
+    },
+    "dressing/ballast_heap": {
+      "ax": 42,
+      "ay": 48
+    },
+    "dressing/tool_chests_B": {
+      "ax": 31,
+      "ay": 49
+    },
+    "dressing/tool_chests_A": {
+      "ax": 31,
+      "ay": 49
+    },
+    "dressing/log_stack_B": {
+      "ax": 47,
+      "ay": 52
+    },
+    "dressing/log_stack_A": {
+      "ax": 47,
+      "ay": 52
+    },
+    "dressing/board_stack_B": {
+      "ax": 47,
+      "ay": 56
+    },
+    "dressing/board_stack_A": {
+      "ax": 47,
+      "ay": 56
+    },
+    "dressing/sawdust": {
+      "ax": 42,
+      "ay": 46
+    },
+    "dressing/stone_blocks": {
+      "ax": 43,
+      "ay": 48
+    },
+    "dressing/brick_pallet": {
+      "ax": 34,
+      "ay": 51
+    },
+    "dressing/barrel_heap_B": {
+      "ax": 35,
+      "ay": 58
+    },
+    "dressing/barrel_heap_A": {
+      "ax": 35,
+      "ay": 58
+    },
+    "dressing/oil_drums": {
+      "ax": 31,
+      "ay": 47
+    },
+    "dressing/derrick_B": {
+      "ax": 42,
+      "ay": 72
+    },
+    "dressing/derrick_A": {
+      "ax": 42,
+      "ay": 72
+    },
+    "dressing/girders_B": {
+      "ax": 48,
+      "ay": 48
+    },
+    "dressing/girders_A": {
+      "ax": 48,
+      "ay": 48
+    },
+    "dressing/flywheel_B": {
+      "ax": 32,
+      "ay": 63
+    },
+    "dressing/flywheel_A": {
+      "ax": 32,
+      "ay": 63
+    },
+    "dressing/grindstone_B": {
+      "ax": 31,
+      "ay": 53
+    },
+    "dressing/grindstone_A": {
+      "ax": 31,
+      "ay": 53
+    },
+    "dressing/sack_heap": {
+      "ax": 38,
+      "ay": 44
+    },
+    "dressing/workbench_B": {
+      "ax": 48,
+      "ay": 74
+    },
+    "dressing/workbench_A": {
+      "ax": 48,
+      "ay": 74
+    },
+    "dressing/log_sledge_B": {
+      "ax": 44,
+      "ay": 48
+    },
+    "dressing/log_sledge_A": {
+      "ax": 44,
+      "ay": 48
     }
   }
 }
