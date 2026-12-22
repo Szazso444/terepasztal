@@ -251,21 +251,27 @@
       {
         "part": "body",
         "along": 0.635,
-        "up": 25.1
+        "up": 28.0
       }
     ],
     "lamps": [
       {
         "part": "body",
-        "along": 0.751,
-        "across": -0.114,
-        "up": 8.5
+        "along": 0.831,
+        "across": -0.152,
+        "up": 9.4
       },
       {
         "part": "body",
-        "along": 0.751,
-        "across": 0.114,
-        "up": 8.5
+        "along": 0.831,
+        "across": 0.152,
+        "up": 9.4
+      },
+      {
+        "part": "body",
+        "along": 0.773,
+        "across": 0,
+        "up": 20.0
       }
     ]
   },
@@ -285,8 +291,8 @@
     "smoke": [
       {
         "part": "body",
-        "along": 0.485,
-        "up": 23.1
+        "along": 0.494,
+        "up": 26.7
       }
     ],
     "lamps": [
@@ -1924,12 +1930,12 @@
     "wheels": {
       "body-t0": {
         "phases": 8,
-        "cycle": 0.453478,
+        "cycle": 0.589521,
         "integrated": true
       },
       "body-t1": {
         "phases": 8,
-        "cycle": 0.453478,
+        "cycle": 0.589521,
         "integrated": true
       }
     },
