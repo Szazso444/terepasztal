@@ -3,22 +3,30 @@ import type { AtlasRegistry } from '../engine/atlas';
 import { tileToWorld, HALF_W, HALF_H } from '../engine/iso';
 import type { GameMap } from '../world/tiles';
 import { setOwnTint } from './atmosphere';
-import { SHADOW_FRAME, dressingKey } from './dressingKit';
+import { LAMP_HEIGHT, SHADOW_FRAME, dressingKey } from './dressingKit';
+import type { YardStage } from './dressingStage';
 import {
   CHUNK,
   clearingOf,
   showable,
-  planAll,
+  atStage,
+  layoutAll,
   pathCrossings,
   planPaths,
+  planVerges,
   type DressingSite,
   type DynamicEnv,
   type Piece,
   type PlanEnv,
 } from './dressingRules';
 
-/** How far from a place a rail still changes the paths round it (tiles): a route and a door gap. */
+/** How far from a place a rail or a road still changes what is planned round it (tiles). */
 const RAIL_REACH = 12;
+/** Seconds a piece that a new stage brings takes to come into sight. */
+const FADE = 2;
+/** A lamp's two lights at full night: the pool at its foot and the glow round its lantern. */
+const POOL = { tint: 0xffa347, alpha: 0.32, scale: 0.7 },
+  LANTERN = { tint: 0xffd27a, alpha: 0.75, scale: 0.24 };
 
 /**
  * What a place's own shadow does to a standing piece that lies in it: the piece is drawn in the
@@ -80,6 +88,8 @@ export interface DressingHost {
   shadowOf?(frame: string): { texture: Texture; anchorX: number; anchorY: number } | null;
   /** the axis a path crosses the rail on tile (x, y) as a level crossing, or null */
   crossAxis?(x: number, y: number): 'x' | 'y' | null;
+  /** the additive layer over the night overlay, where the lamps' light goes */
+  lights?: Container;
   /** the tiles a dressing path crosses a rail on, with its axis there: the deck goes over the rail */
   setCrossings?(tiles: ReadonlyMap<number, 'x' | 'y'>): void;
 }
@@ -106,8 +116,20 @@ export class Dressing {
   private readonly flat = new Container();
   private readonly shadows = new Container();
   private chunks = new Map<number, Built>();
+  /** every place's pieces at all stages, and those it shows now */
+  private layout: Map<string, Piece[]> | null = null;
   private plans: Map<string, Piece[]> | null = null;
   private pathPieces: Piece[] | null = null;
+  private vergePieces: Piece[] | null = null;
+  /** shows every place at one stage (for pictures and measurements) */
+  stageOverride: YardStage | null = null;
+  /** what the places showed before the last change, to fade in what a new stage brings */
+  private shown = new Set<string>();
+  private readonly fresh = new Map<string, number>();
+  private readonly fading = new Map<Sprite, string>();
+  private readonly lamps = new Map<Sprite, { alpha: number }>();
+  private night = 0;
+  private clock = 0;
   /** the places as last read, and what told them apart */
   private last: readonly DressingSite[] = [];
   private signature = '';
@@ -155,7 +177,11 @@ export class Dressing {
       cleared = new Set<number>(),
       inside = (x: number, y: number) => x >= 0 && y >= 0 && x < map.w && y < map.h;
     if (this.on) {
-      for (const p of [...[...this.planned(sites).values()].flat(), ...this.paths(sites)])
+      for (const p of [
+        ...[...this.planned(sites).values()].flat(),
+        ...this.paths(sites),
+        ...this.verges(sites),
+      ])
         if (p.layer === 'ground') for (const t of p.tiles) flat.add(t.y * map.w + t.x);
       for (const s of sites)
         for (const t of clearingOf(s)) if (inside(t.x, t.y)) cleared.add(t.y * map.w + t.x);
@@ -181,18 +207,41 @@ export class Dressing {
       map,
       track: track && ((x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && !!track(x, y)),
       crossAxis: this.host.crossAxis,
+      road: this.roadOn(),
     };
   }
 
-  /** All the pieces of every place near enough to matter, planned once per change of places. */
+  private roadOn() {
+    const { map } = this.host,
+      road = this.host.env().road;
+    return (
+      road && ((x: number, y: number) => x >= 0 && y >= 0 && x < map.w && y < map.h && !!road(x, y))
+    );
+  }
+
+  /** What every place shows, planned once per change of places or of their stages. */
   private planned(sites: readonly DressingSite[]) {
-    return (this.plans ??= planAll(this.planEnv(), sites));
+    if (!this.plans) {
+      const layout = (this.layout = layoutAll(this.planEnv(), sites));
+      this.plans = new Map(sites.map((s) => [s.key, atStage(layout.get(s.key)!, s.stage)]));
+    }
+    return this.plans;
+  }
+
+  private verges(sites: readonly DressingSite[]) {
+    if (!this.vergePieces) {
+      this.planned(sites);
+      this.vergePieces = planVerges(this.planEnv(), sites, this.layout!);
+    }
+    return this.vergePieces;
   }
 
   private paths(sites: readonly DressingSite[]) {
     if (!this.pathPieces) {
       const env = this.planEnv();
-      this.pathPieces = planPaths(env, sites, this.planned(sites));
+      this.planned(sites);
+      // round everything a place may ever hold, so a path does not move as a yard grows
+      this.pathPieces = planPaths(env, sites, this.layout!);
       const crossings = new Map<number, 'x' | 'y'>();
       if (env.track)
         for (const [k, axis] of pathCrossings(this.pathPieces, env.track)) {
@@ -204,10 +253,10 @@ export class Dressing {
     return this.pathPieces;
   }
 
-  /** The rails round the places, as one number: when it moves the paths are planned again. */
-  private railKey(sites: readonly DressingSite[]) {
-    const track = this.host.env().track;
-    if (!track) return 0;
+  /** The rails and roads round the places, as one number: when it moves they are planned again. */
+  private workKey(sites: readonly DressingSite[]) {
+    const { track, road } = this.host.env();
+    if (!track && !road) return 0;
     const { map } = this.host,
       seen = new Set<number>();
     let h = 0;
@@ -219,26 +268,101 @@ export class Dressing {
           x++
         ) {
           const i = y * map.w + x;
-          if (seen.has(i) || !track(x, y)) continue;
+          if (seen.has(i)) continue;
           seen.add(i);
-          h = (Math.imul(h, 31) + i + 1) | 0;
+          const n = (track?.(x, y) ? 1 : 0) + (road?.(x, y) ? 2 : 0);
+          if (n) h = (Math.imul(h, 31) + i * 4 + n) | 0;
         }
     return h;
   }
 
   private checkSites(): readonly DressingSite[] {
-    const sites = (this.last = this.host.sites());
+    const over = this.stageOverride,
+      read = this.host.sites(),
+      sites = (this.last = over === null ? read : read.map((s) => ({ ...s, stage: over })));
     let sig = '';
-    for (const s of sites) sig += `${s.key}/${s.street?.side}${s.platform?.side};`;
-    sig += `|${this.railKey(sites)}`;
+    for (const s of sites) sig += `${s.key}/${s.street?.side}${s.platform?.side}${s.stage ?? ''};`;
+    sig += `|${this.workKey(sites)}`;
     if (sig !== this.signature) {
+      // a game's first yards are simply there; what comes to a town that has some fades in
+      const grown = this.shown.size > 0;
       this.signature = sig;
-      this.plans = null;
-      this.pathPieces = null;
+      this.plans = this.layout = null;
+      this.pathPieces = this.vergePieces = null;
       for (const b of this.chunks.values()) b.dirty = true;
       this.claim(sites);
+      this.noteFresh(sites, grown);
     }
     return sites;
+  }
+
+  /** What is new since the last plan fades in; the first plan of a game is simply there. */
+  private noteFresh(sites: readonly DressingSite[], grown: boolean) {
+    const now = new Set<string>();
+    for (const p of [...[...this.planned(sites).values()].flat(), ...this.verges(sites)]) {
+      const k = `${p.id}/${p.frame}`;
+      now.add(k);
+      if (grown && !this.shown.has(k)) this.fresh.set(k, this.clock);
+    }
+    this.shown = now;
+  }
+
+  /** Brings the new pieces into sight. */
+  private fade() {
+    for (const [s, k] of this.fading) {
+      const since = this.fresh.get(k),
+        t = since === undefined ? 1 : Math.min(1, (this.clock - since) / FADE);
+      if (s.destroyed) this.fading.delete(s);
+      else {
+        s.alpha = t;
+        if (t >= 1) {
+          this.fading.delete(s);
+          this.fresh.delete(k);
+        }
+      }
+    }
+  }
+
+  /** The night, 0 day to 1 deep night: the lamps burn with it. */
+  setNight(night: number) {
+    if (night === this.night) return;
+    this.night = night;
+    for (const [s, k] of this.lamps) this.light(s, k);
+  }
+
+  private light(s: Sprite, k: { alpha: number }) {
+    s.alpha = this.night * k.alpha;
+    s.visible = this.night > 0.05;
+  }
+
+  /**
+   * A lamp's lights: the pool in the additive layer on the ground, and the glow round its lantern,
+   * which stands with the lamp and is not darkened by the night (`emissive`, atmosphere.ts).
+   */
+  private lampLights(p: Piece, x: number, y: number): Sprite[] {
+    const { atlas, lights, objects } = this.host,
+      height = LAMP_HEIGHT[p.frame.slice(p.frame.indexOf('/') + 1)];
+    if (!height || !lights || !atlas.has('fx/glow')) return [];
+    const f = atlas.get('fx/glow'),
+      make = (k: typeof POOL, py: number, into: Container) => {
+        const s = new Sprite(f.texture);
+        s.anchor.set(f.anchorX, f.anchorY);
+        s.blendMode = 'add';
+        s.tint = k.tint;
+        s.eventMode = 'none';
+        s.cullable = true;
+        s.scale.set(k.scale);
+        s.position.set(x, py);
+        this.light(s, k);
+        this.lamps.set(s, k);
+        if (into === objects) {
+          s.label = 'emissive';
+          s.zIndex = p.depth + 0.01;
+        }
+        into.addChild(s);
+        return s;
+      };
+    return [make(POOL, y, lights), make(LANTERN, y - height, objects)];
   }
 
   /** Something near (x, y) was built, cleared or changed: the pieces there are looked at again. */
@@ -263,7 +387,8 @@ export class Dressing {
     for (const s of this.shadows.children) (s as Sprite).tint = ground;
     for (const b of this.chunks.values())
       for (const s of b.sprites)
-        if (s.parent === this.host.objects) setOwnTint(s, this.propTint(s));
+        if (s.parent === this.host.objects && s.label !== 'emissive')
+          setOwnTint(s, this.propTint(s));
   }
 
   /** Once a frame: builds the chunks in view that are not built, and mends those touched. */
@@ -271,6 +396,8 @@ export class Dressing {
     if (!this.on || !view) return;
     const { map } = this.host;
     this.frame++;
+    this.clock += 1 / 60;
+    if (this.fading.size) this.fade();
     // the places are read twice a second: they change when something is built
     const sites = this.frame % 30 === 1 || !this.signature ? this.checkSites() : this.last;
     // the tile box of the view, a chunk of margin
@@ -343,7 +470,11 @@ export class Dressing {
   }
 
   private drop(b: Built) {
-    for (const s of b.sprites) if (!s.destroyed) s.destroy();
+    for (const s of b.sprites) {
+      this.lamps.delete(s);
+      this.fading.delete(s);
+      if (!s.destroyed) s.destroy();
+    }
     b.sprites = [];
   }
 
@@ -370,14 +501,14 @@ export class Dressing {
         s.y - reach < y0 + CHUNK
       )
         near.push(...(this.planned(sites).get(s.key) ?? []));
-    near.push(...this.paths(sites));
+    near.push(...this.paths(sites), ...this.verges(sites));
     const mine = near
       .filter(
         (p) =>
           Math.floor(Math.round(p.tx) / CHUNK) === cx &&
           Math.floor(Math.round(p.ty) / CHUNK) === cy,
       )
-      .sort((p, q) => (p.id < q.id ? -1 : 1));
+      .sort((p, q) => Number(!!p.walk) - Number(!!q.walk) || (p.id < q.id ? -1 : 1));
     const flatTaken = new Set<string>(),
       standTaken = new Set<string>();
     this.stats.pieces = mine.length;
@@ -390,7 +521,8 @@ export class Dressing {
         '/' +
         p.tx.toFixed(2) +
         ',' +
-        p.ty.toFixed(2);
+        p.ty.toFixed(2) +
+        (p.walk ? '/walk' : '');
       const taken = p.layer === 'ground' ? flatTaken : standTaken;
       if (taken.has(spot)) continue;
       taken.add(spot);
@@ -442,6 +574,13 @@ export class Dressing {
         this.shadows.addChild(sh);
         out.push(sh);
       }
+      out.push(...this.lampLights(p, s.x, s.y));
+    }
+    const k = `${p.id}/${p.frame}`,
+      since = this.fresh.get(k);
+    if (since !== undefined) {
+      s.alpha = Math.min(1, (this.clock - since) / FADE);
+      this.fading.set(s, k);
     }
     return out;
   }

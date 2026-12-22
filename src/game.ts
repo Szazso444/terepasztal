@@ -1664,7 +1664,11 @@ export class Game implements UiHost {
     // the terrain dressing is drawn round the places the player has built (picture only)
     this.world.dressingSites = () =>
       dressingSites(
-        { stations: this.builder.stations, decor: this.builder.decor.values() },
+        {
+          stations: this.builder.stations,
+          decor: this.builder.decor.values(),
+          house: (x, y) => this.houses.at(x, y),
+        },
         this.map,
       );
     this.world.roadAt = (x, y) => this.builder.roads.has(x, y);

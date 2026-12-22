@@ -14,30 +14,32 @@ import {
   MAX_ALONG_RAIL,
   pathCrossings,
   pathFrame,
+  layoutAll,
   planAll,
   planPaths,
   planSite,
+  planVerges,
   railChain,
   showable,
   staticBlock,
   tileBlock,
-  YARD_KINDS,
   type BlockKind,
   type DressingSite,
   type DynamicEnv,
   type Piece,
   type SiteKind,
-  type YardKind,
 } from './dressingRules';
 import {
   EMITTABLE,
   FLOWER_BEDS,
   SEGMENT_PX,
   SHADOW_FRAME,
+  TOWN_PIECES,
   YARD_PIECES,
   dressingKey,
   segmentStep,
 } from './dressingKit';
+import type { YardStage } from './dressingStage';
 
 const DX = [0, 1, 0, -1];
 const DY = [-1, 0, 1, 0];
@@ -52,6 +54,7 @@ function site(
   platform: Dir | null = Dir.S,
   w = 1,
   h = 1,
+  stage?: YardStage,
 ): DressingSite {
   // the door tile is the footprint's first tile on its side
   const door = (side: Dir) => {
@@ -68,6 +71,7 @@ function site(
     h,
     street: door(street),
     platform: platform === null ? null : door(platform),
+    stage,
   };
 }
 
@@ -350,11 +354,12 @@ describe('placement', () => {
       has('quarry', 8, 8, (p) => p.length === 2 && p.every((q) => /rocks_/.test(q.frame))),
     ).toBe(12);
     expect(has('warehouse', 8, 8, (p) => p.length >= 2, 2)).toBe(12);
-    // a town gets a yard (one kind in ten is none at all)
-    let yards = 0;
-    for (let k = 0; k < 12; k++)
-      if (planSite({ map: m }, site(m, 'town', 8 + k * 4, 8, Dir.N, Dir.S, 2)).length) yards++;
-    expect(yards).toBeGreaterThanOrEqual(9);
+    // a town hall's forecourt grows with the town: nothing round no houses, more with each step
+    const hall = (stage: YardStage) =>
+      planSite({ map: m }, site(m, 'town', 20, 20, Dir.N, Dir.S, 2, 1, stage)).length;
+    expect(hall(0)).toBe(0);
+    for (let t = 1; t <= 4; t++)
+      expect(hall(t as YardStage)).toBeGreaterThan(hall((t - 1) as YardStage));
     // the street door's tile and the track side stay clear of goods
     for (const p of planSite({ map: m }, site(m, 'warehouse', 20, 20, Dir.N, Dir.S, 2)))
       expect(p.tiles.some((t) => t.y > 20 || (t.x === 20 && t.y === 19))).toBe(false);
@@ -423,10 +428,11 @@ describe('runs', () => {
   function runs(pieces: Piece[]) {
     const out = new Map<string, number[]>();
     for (const p of pieces) {
-      const m = /(fence|hedge|wall)_([AB]|end_[xy][mp])$|fence_gate/.exec(p.frame);
+      const m = /(fence|picket|hedge|wall)_([AB])$|fence_gate/.exec(p.frame);
       if (!m || !p.axis) continue;
       const family = m[1] ?? 'fence',
-        key = `${p.site}|${family}|${p.axis}|${p.axis === 'x' ? p.ty : p.tx}`;
+        // one line between two tiles is one run; neighbouring lines are each centred on their own
+        key = `${p.site}|${family}|${p.axis}|${lineOf(p)}|${p.axis === 'x' ? p.ty : p.tx}`;
       (out.get(key) ?? out.set(key, []).get(key)!).push(p.axis === 'x' ? p.tx : p.ty);
     }
     return out;
@@ -445,6 +451,7 @@ describe('runs', () => {
           Dir.S,
           1,
           1,
+          (1 + (k % 4)) as YardStage,
         );
         for (const [key, at] of runs(planSite({ map }, s))) {
           const family = key.split('|')[1] as keyof typeof SEGMENT_PX,
@@ -463,16 +470,7 @@ describe('runs', () => {
 
   it('use the measured post-to-post spans', () => {
     expect(segmentStep('fence')).toBe(0.5);
-    expect(SEGMENT_PX).toEqual({ fence: 16, hedge: 14, wall: 13.5 });
-  });
-
-  it('put a fence only where a yard has one: a farm, a paddock, a haystack', () => {
-    for (let k = 0; k < 24; k++)
-      for (const p of planSite(
-        { map },
-        site(map, 'house', 8 + (k % 6) * 9, 8 + (k >> 3) * 9, Dir.N, null),
-      ))
-        if (/fence_/.test(p.frame)) expect(['paddock', 'haystack_fence'], p.id).toContain(p.yard);
+    expect(SEGMENT_PX).toEqual({ fence: 16, picket: 16, hedge: 14, wall: 13.5 });
   });
 });
 
@@ -504,18 +502,16 @@ describe('pieces by their axis', () => {
         ),
       );
     }
-    // gates on edges of both directions, and hedge runs rounded at their free ends
+    // gates on edges of both directions
     expect(pieces.filter((p) => /fence_gate$/.test(p.frame)).length).toBeGreaterThan(3);
     expect(pieces.filter((p) => /fence_gate_B$/.test(p.frame)).length).toBeGreaterThan(3);
-    expect(pieces.filter((p) => /hedge_end_/.test(p.frame)).length).toBeGreaterThan(5);
     const names = new Set<string>(EMITTABLE.map((n) => dressingKey(n)));
     for (const p of pieces) {
       expect(names.has(p.frame), p.frame).toBe(true);
       const bare = p.frame.slice(p.frame.indexOf('/') + 1);
-      // the yard pieces that come in both axes are single things, not runs: no axis of their own
-      if (bare.startsWith('yard_')) continue;
-      if (/_B$|_end_y/.test(bare)) expect(p.axis, p.id).toBe('y');
-      if (/_A$|_end_x/.test(bare) || bare === 'fence_gate') expect(p.axis, p.id).toBe('x');
+      // only the runs carry an axis: the other pieces that come in both are single things
+      if (!/^(fence|picket|hedge|wall)_|^fence_gate/.test(bare) || bare === 'wall_pillar') continue;
+      expect(p.axis, p.id).toBe(/_B$/.test(bare) ? 'y' : 'x');
     }
   });
 });
@@ -597,7 +593,9 @@ describe('paths', () => {
     expect(path.some((p) => p.tx === 20 && p.ty === 22)).toBe(false);
     expectJoined(path, [a, b]);
     const far = site(map, 'house', 20, 40, Dir.N, null);
-    expect(planPaths({ map: clean(map) }, [a, far])).toEqual([]);
+    // no path between them: each door has its own patch of trodden ground
+    for (const p of planPaths({ map: clean(map) }, [a, far]))
+      expect(p.frame).toBe(dressingKey('path_patch'));
   });
 
   it('leaves no open arm, whatever the doors and however many places share the way', () => {
@@ -633,13 +631,14 @@ describe('neighbouring places', () => {
         sites = [
           site(map, 'farm', 20, 20, Dir.S, null, 2, 2),
           site(map, 'station', 24, 20 + (k % 3), Dir.S, null),
-          site(map, 'town', 20, 25, Dir.N, null, 2, 2),
+          site(map, 'town', 20, 25, Dir.N, null, 2, 2, 4),
           site(map, 'warehouse', 17 - (k % 2), 21, Dir.E, null),
         ],
         plans = planAll({ map }, sites),
         singles = [...plans.values()]
           .flat()
-          .filter((p) => p.layer === 'ground' || p.tiles.length === 1),
+          // paving is walked on: it takes its tile from nothing
+          .filter((p) => !p.walk && (p.layer === 'ground' || p.tiles.length === 1)),
         by = new Map<string, string>();
       for (const p of singles) {
         const { x, y } = p.tiles[0],
@@ -660,7 +659,7 @@ describe('neighbouring places', () => {
 const DIRS = [Dir.N, Dir.E, Dir.S, Dir.W] as Dir[];
 
 /** The tiles a piece takes: a flat piece or a single thing; a run or a pillar takes none. */
-const takes = (p: Piece) => p.layer === 'ground' || p.tiles.length === 1;
+const takes = (p: Piece) => !p.walk && (p.layer === 'ground' || p.tiles.length === 1);
 /** The line between two neighbouring tiles, as a run stands on it. */
 const lineOf = (p: Piece) => {
   const [a, b] = p.tiles;
@@ -669,11 +668,12 @@ const lineOf = (p: Piece) => {
 
 describe('yards', () => {
   const map = clean(rough(5, 96));
+  const STAGES: YardStage[] = [0, 1, 2, 3, 4];
   /**
    * A house at a spot on a loose grid wide apart enough that its yard has the room it likes (not on
-   * a lattice: the places hash by position, and a lattice of equal steps would favour some kinds).
+   * a lattice: the places hash by position).
    */
-  const lone = (k: number, street: Dir) =>
+  const lone = (k: number, street: Dir, stage?: YardStage) =>
     site(
       map,
       'house',
@@ -681,51 +681,74 @@ describe('yards', () => {
       6 + Math.floor(k / 10) * 8 + ((k * 3) % 4),
       street,
       null,
+      1,
+      1,
+      stage,
     );
+  /** The spot a piece stands on: its line, or its tile and what lies or stands there. */
+  const spot = (p: Piece) =>
+    p.axis
+      ? `line ${lineOf(p)}`
+      : `${p.layer} ${p.tiles[0].x},${p.tiles[0].y} ${p.id.split('|')[1]}`;
 
-  it('come in at least eight compositions, each made of pieces', () => {
-    const seen = new Map<YardKind, number>();
-    for (let k = 0; k < 120; k++)
+  it('only add to or replace what stood on the same spot, stage by stage', () => {
+    for (let k = 0; k < 60; k++)
       for (const street of DIRS) {
-        const s = lone(k, street),
-          pieces = planSite({ map }, s),
-          kinds = new Set(pieces.map((p) => p.yard));
-        // a place's pieces belong to one yard
-        expect(kinds.size, s.key).toBeLessThanOrEqual(1);
-        for (const y of kinds) if (y) seen.set(y, (seen.get(y) ?? 0) + 1);
-      }
-    const used = [...seen.keys()].filter((y) => y !== 'bare');
-    expect(used.length).toBeGreaterThanOrEqual(8);
-    for (const y of YARD_KINDS) if (y !== 'bare') expect(seen.get(y), y).toBeGreaterThan(5);
-    // none of them takes the lot: the commonest is under a third of the houses
-    const total = [...seen.values()].reduce((a, b) => a + b, 0);
-    expect(Math.max(...seen.values()) / total).toBeLessThan(0.34);
-  });
-
-  it('use every picture of the yard kit, and line the long ones up with the wall they stand by', () => {
-    const seen = new Set<string>();
-    for (let k = 0; k < 120; k++)
-      for (const street of DIRS) {
-        const s = lone(k, street);
-        for (const p of planSite({ map }, s)) {
-          const bare = p.frame.slice(p.frame.indexOf('/') + 1);
-          seen.add(bare);
-          const along = /^yard_(?:washing|handcart|barrow)_([AB])$/.exec(bare)?.[1];
-          if (!along) continue;
-          const t = p.tiles[0];
-          // the _A picture runs along x: it stands on the row north or south of the house
-          if (along === 'A') expect(Math.abs(t.y - s.y), p.id).toBe(1);
-          else expect(Math.abs(t.x - s.x), p.id).toBe(1);
+        const plans = STAGES.map((t) => planSite({ map }, lone(k, street, t)));
+        for (let t = 1; t < plans.length; t++) {
+          const now = new Set(plans[t].map(spot)),
+            at = new Map(plans[t].map((p) => [p.id, p]));
+          for (const p of plans[t - 1]) {
+            expect(now.has(spot(p)), `${p.id} gone at stage ${t}`).toBe(true);
+            const same = at.get(p.id);
+            if (same) expect(same).toEqual(p);
+          }
         }
       }
-    for (const name of YARD_PIECES) expect(seen.has(name), name).toBe(true);
-    for (const name of FLOWER_BEDS) expect(seen.has(name), name).toBe(true);
+  });
+
+  it('get richer: a bare plot first, more with each stage up to a garden', () => {
+    const count = STAGES.map((t) => planSite({ map }, lone(3, Dir.S, t)).length);
+    expect(count[0]).toBeLessThanOrEqual(1);
+    for (let t = 1; t < 4; t++) expect(count[t]).toBeGreaterThan(count[t - 1]);
+    expect(count[4]).toBeGreaterThanOrEqual(count[3]);
+  });
+
+  it('use every picture of the town and yard kits', () => {
+    const seen = new Set<string>();
+    const note = (list: Piece[]) => {
+      for (const p of list) seen.add(p.frame.slice(p.frame.indexOf('/') + 1));
+    };
+    for (let k = 0; k < 120; k++)
+      for (const street of DIRS)
+        for (const t of STAGES) note(planSite({ map }, lone(k, street, t)));
+    for (let k = 0; k < 30; k++)
+      for (const kind of ['town', 'warehouse'] as const)
+        note(
+          planSite(
+            { map },
+            site(
+              map,
+              kind,
+              8 + (k % 6) * 12,
+              8 + Math.floor(k / 6) * 12,
+              DIRS[k % 4],
+              null,
+              2,
+              2,
+              4,
+            ),
+          ),
+        );
+    // the rest of the trees are the verges' (planVerges)
+    for (const name of [...TOWN_PIECES, ...YARD_PIECES, ...FLOWER_BEDS])
+      if (!name.startsWith('tree_')) expect(seen.has(name), name).toBe(true);
   });
 
   it('are decided from the seed and the place alone, never from anything else', () => {
     for (let k = 0; k < 30; k++)
       for (const street of DIRS) {
-        const s = lone(k, street),
+        const s = lone(k, street, 3),
           a = planSite({ map }, s);
         expect(planSite({ map }, s)).toEqual(a);
         expect(planSite({ map: { ...map } as GameMap }, s)).toEqual(a);
@@ -735,74 +758,66 @@ describe('yards', () => {
     let differ = 0;
     for (let k = 0; k < 30; k++)
       if (
-        JSON.stringify(planSite({ map: other }, lone(k, Dir.S))) !==
-        JSON.stringify(planSite({ map }, lone(k, Dir.S)))
+        JSON.stringify(planSite({ map: other }, lone(k, Dir.S, 3))) !==
+        JSON.stringify(planSite({ map }, lone(k, Dir.S, 3)))
       )
         differ++;
     expect(differ).toBeGreaterThan(20);
   });
 
-  it('are oriented to the door: beside it or behind it, the front kept for the path', () => {
-    const front = [Dir.N, Dir.E, Dir.S, Dir.W].map((d) => [DX[d], DY[d]]);
-    let beds = 0;
-    for (let k = 0; k < 120; k++)
+  it('keep the door and the way from it open', () => {
+    for (let k = 0; k < 60; k++)
       for (const street of DIRS) {
-        const s = lone(k, street),
-          [fx, fy] = front[street];
+        const s = lone(k, street, 4),
+          r = s.street!.reach;
         for (const p of planSite({ map }, s))
-          for (const t of p.tiles) {
-            // how far the tile lies in front of the house, along the way the door looks
-            const ahead = (t.x - s.x) * fx + (t.y - s.y) * fy;
-            // a run stands between two tiles: the one on the yard's side counts
-            const own = p.axis
-              ? Math.min(...p.tiles.map((q) => (q.x - s.x) * fx + (q.y - s.y) * fy))
-              : ahead;
-            expect(own, p.id).toBeLessThanOrEqual(p.yard === 'front_garden' ? 1 : 0);
-            // and never on the door's outside, or the tile past it
-            expect(takes(p) && t.x === s.street!.reach.x && t.y === s.street!.reach.y, p.id).toBe(
-              false,
-            );
-            if (p.yard === 'front_garden' && p.layer === 'ground') {
-              beds++;
-              // a bed either side of the path, on the row of the door's outside
-              expect(ahead, p.id).toBe(1);
-              expect(t.x === s.street!.reach.x && t.y === s.street!.reach.y).toBe(false);
-            }
-          }
+          if (takes(p))
+            for (const t of p.tiles) expect(t.x === r.x && t.y === r.y, p.id).toBe(false);
       }
-    expect(beds).toBeGreaterThan(20);
   });
 
-  it('turn with the door: the same ground and seed, the door on another side, a yard on the same kind of side', () => {
-    // a yard that sits beside the house stays beside it whichever way the door looks
-    for (let k = 0; k < 60; k++) {
-      const sides = new Set<number>();
-      for (const street of DIRS) {
-        const s = lone(k, street);
-        for (const p of planSite({ map }, s))
-          if (p.yard === 'plot' && p.layer === 'ground') {
-            const t = p.tiles[0];
-            sides.add(Math.abs(t.x - s.x) + Math.abs(t.y - s.y));
-          }
-      }
-      // beside the house (distance 1) or on its back corner (2)
-      for (const d of sides) expect(d).toBeLessThanOrEqual(2);
-    }
+  it('keep their wall on a lane, and stand on the town paving', () => {
+    const m = clean(rough()),
+      s = site(m, 'house', 20, 20, Dir.S, null, 1, 1, 3),
+      walls = planSite({ map: m }, s).filter((p) => p.axis),
+      line = walls[0],
+      one = line.tiles[0];
+    expect(showable(m, { road: (x, y) => x === one.x && y === one.y }, line)).toBe(true);
+    expect(showable(m, { road: () => true }, line)).toBe(false);
+    for (const p of walls) expect(showable(m, { city: () => true }, p)).toBe(true);
   });
 
-  it('keep to free ground: nothing on water, a building or the door, and a yard moves where it has no room', () => {
-    // a house in a pool of water on all sides but one: whatever yard it gets lies on land, and a
-    // yard that needs the drowned side is swapped for one that does not
+  it('give a lane its verge only beside houses that have grown, never on the road', () => {
+    const m = clean(rough()),
+      road = (_x: number, y: number) => y === 22,
+      village = (stage: YardStage) =>
+        Array.from({ length: 8 }, (_, i) =>
+          site(m, 'house', 10 + i * 3, 20, Dir.S, null, 1, 1, stage),
+        ),
+      verges = (stage: YardStage) => {
+        const sites = village(stage);
+        return planVerges({ map: m, road }, sites, layoutAll({ map: m }, sites));
+      };
+    expect(verges(1)).toHaveLength(0);
+    const some = verges(4);
+    expect(some.length).toBeGreaterThan(5);
+    for (const p of some) for (const t of p.tiles) expect(road(t.x, t.y), p.id).toBe(false);
+    expect(verges(4)).toEqual(some);
+  });
+
+  it('keep to free ground: nothing on water, a building or the door', () => {
     const m = clean(rough(9, 64));
     for (let k = 0; k < 80; k++) {
       const x = 8 + (k % 8) * 6,
         y = 8 + Math.floor(k / 8) * 6,
-        s = site(m, 'house', x, y, DIRS[k % 4], null),
+        s = site(m, 'house', x, y, DIRS[k % 4], null, 1, 1, 4),
         wet = (dx: number, dy: number) => (m.terrain[(y + dy) * m.w + x + dx] = Terrain.Water);
       const keep = DIRS[(k >> 2) % 4];
       for (const d of DIRS) if (d !== keep && d !== s.street!.side) wet(DX[d], DY[d]);
       for (const p of planSite({ map: m }, s))
-        for (const t of p.tiles) expect(m.terrain[t.y * m.w + t.x], p.id).not.toBe(Terrain.Water);
+        // a run stands between two tiles, and a doorstep lies on the door's side
+        if (takes(p))
+          for (const t of p.tiles) expect(m.terrain[t.y * m.w + t.x], p.id).not.toBe(Terrain.Water);
     }
   });
 
