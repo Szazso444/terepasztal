@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { python, skipWithoutPython } from '../python.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,7 +13,6 @@ import { forAll, SEEDS, shrinkArray } from '../../../src/testing/property';
 // how that Blender is reached. The module is Python: each property's cases run in one Python
 // process, the oracles are here.
 const dir = fileURLToPath(new URL('.', import.meta.url));
-const python = process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
 
 /** Runs `code` with `input` as JSON on stdin; the code writes its answer to the file OUT, its first argument. */
 function py(code, input) {
@@ -115,7 +115,7 @@ function reusable(c) {
   );
 }
 
-describe('painted/run.py: the render cache', () => {
+describe.skipIf(skipWithoutPython)('painted/run.py: the render cache', () => {
   it('reuses a bundle exactly while its receipt holds for every file it lists', () => {
     // A text file whose line ends alone changed still holds: the same bundle on a CRLF checkout.
     const input = (c) => ({

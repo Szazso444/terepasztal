@@ -1,6 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { Graphics } from 'pixi.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tileToWorld } from '../engine/iso';
+import { Terrain } from '../world/tiles';
+import { emptyMap } from '../world/mapgen';
+import { RegionState } from '../world/regions';
 import { townBalance } from '../ui/townRates';
-import { balanceChips, overviewBalance, settleLabels } from './overviewRenderer';
+import {
+  OverviewRenderer,
+  balanceChips,
+  overviewBalance,
+  settleLabels,
+  type OverviewSource,
+  type OverviewStation,
+  type OverviewTown,
+  type OverviewTrain,
+  type OverviewView,
+} from './overviewRenderer';
 
 describe('a town on the overview', () => {
   it('lists its net per good, worst first, at most 3', () => {
@@ -81,5 +96,115 @@ describe('labels settling around the name and chips of a town', () => {
         ],
       ),
     ).toEqual([0, 0]);
+  });
+});
+
+describe('the overview redrawing its shapes', () => {
+  const W = 16;
+  /** the far view of the whole map, standing still */
+  const VIEW: OverviewView = { zoom: 0.5, x: 0, y: 0, farness: 1 };
+  const world = () => {
+    const track = [
+      { x: 1, y: 1, links: [[0, 2]] as [number, number][] },
+      { x: 2, y: 1, links: [[0, 2]] as [number, number][] },
+    ];
+    let version = 1;
+    const stations: OverviewStation[] = [{ id: 1, x: 3, y: 3, name: 'A', level: 1 }];
+    const trains: OverviewTrain[] = [{ id: 1, x: 13, y: 2, name: 'T', tone: 'good' }];
+    const towns: OverviewTown[] = [
+      {
+        id: 1,
+        station: 9,
+        x: 8,
+        y: 8,
+        radius: 3,
+        name: 'Town',
+        color: 0xff0000,
+        founded: true,
+        population: 10,
+        balance: [],
+      },
+    ];
+    const source: OverviewSource = {
+      trackTiles: () => track,
+      trackVersion: () => version,
+      stations: () => stations,
+      trains: () => trains,
+      markers: () => [],
+      towns: () => towns,
+      money: () => 100,
+    };
+    const map = emptyMap(7, W, W, Terrain.Grass);
+    const regions = new RegionState(map, 9);
+    const r = new OverviewRenderer(map, regions, source, {
+      ground: tileToWorld,
+      rail: tileToWorld,
+    });
+    const lay = () => {
+      track.push({ x: 3, y: 1, links: [[0, 2]] });
+      version++;
+    };
+    return { r, lay, trains, towns };
+  };
+  let clears: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    // a canvas that measures every text as the same box, so labels lay out without a DOM
+    const ctx = {
+      fillRect() {},
+      measureText: () => ({
+        width: 40,
+        actualBoundingBoxAscent: 8,
+        actualBoundingBoxDescent: 2,
+        fontBoundingBoxAscent: 8,
+        fontBoundingBoxDescent: 2,
+      }),
+      getImageData: () => ({ data: new Uint8ClampedArray(4 * 64 * 64) }),
+    };
+    // a sign's picture that never finishes loading
+    vi.stubGlobal(
+      'Image',
+      class {
+        decode = () => new Promise(() => {});
+      },
+    );
+    vi.stubGlobal('CanvasRenderingContext2D', class {});
+    vi.stubGlobal('document', {
+      createElement: () => ({ width: 0, height: 0, getContext: () => ctx }),
+    });
+    clears = vi.spyOn(Graphics.prototype, 'clear');
+  });
+  afterEach(() => {
+    clears.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it('draws nothing again for a second frame with the same inputs', () => {
+    const { r } = world();
+    r.refresh(VIEW);
+    clears.mockClear();
+    r.refresh(VIEW);
+    expect(clears).not.toHaveBeenCalled();
+  });
+
+  it('draws again the shape whose input changed, and only that one', () => {
+    const { r, lay, towns } = world();
+    r.refresh(VIEW);
+    clears.mockClear();
+    lay();
+    r.refresh(VIEW);
+    expect(clears).toHaveBeenCalledTimes(2); // the rails: their dark casing and the line on it
+    clears.mockClear();
+    towns[0].radius = 4;
+    r.refresh(VIEW);
+    expect(clears).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a moving train drawn: it moves its node, not its shape', () => {
+    const { r, trains } = world();
+    r.refresh(VIEW);
+    clears.mockClear();
+    trains[0].y = 3;
+    r.refresh(VIEW);
+    expect(clears).not.toHaveBeenCalled();
   });
 });

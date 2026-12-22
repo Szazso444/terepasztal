@@ -1,13 +1,14 @@
 import {
   BufferImageSource,
   Container,
-  Graphics,
+  MeshSimple,
   RendererType,
   Sprite,
   Texture,
   type Renderer,
   type TextureSource,
 } from 'pixi.js';
+import { buildTuftMeshes } from './grassTufts';
 import { type LandscapeMap } from './landscapeModel';
 import { hiddenBy } from './cliffFace';
 import type { Yard } from './buildingYard';
@@ -182,7 +183,7 @@ type Chunk = {
   w: number;
   h: number;
   sprite: Sprite;
-  details: Graphics;
+  details: Container;
   base: Texture;
   sharp: Texture | null;
   sharpVersion: number;
@@ -363,7 +364,7 @@ export class Landscape {
       c.sharp = null;
       c.sharpVersion = -1;
       c.sprite.texture = Texture.EMPTY;
-      c.details.clear();
+      this.setTufts(c.details, null, 0);
       this.pending.add(id);
     }
     // Close-view copies are asked for again on the next focus.
@@ -492,31 +493,8 @@ export class Landscape {
       c.sharp = null;
     }
     this.show(c);
-    c.details.clear();
+    this.setTufts(c.details, data.grass, data.tint);
     c.details.position.set(data.left, data.top);
-    const grass = data.grass;
-    for (let group = 0; group < 2; group++) {
-      for (let i = 0; i < grass.length; i += 4) {
-        if (grass[i + 3] !== group) continue;
-        const sx = grass[i],
-          sy = grass[i + 1],
-          length = grass[i + 2];
-        c.details
-          .moveTo(sx - 1.2, sy)
-          .lineTo(sx - 1.5, sy - length * 0.65)
-          .moveTo(sx - 0.35, sy)
-          .lineTo(sx - 0.45, sy - length)
-          .moveTo(sx + 0.45, sy)
-          .lineTo(sx + 0.7, sy - length * 0.82)
-          .moveTo(sx + 1.1, sy)
-          .lineTo(sx + 1.65, sy - length * 0.5);
-      }
-      const base = group ? [131, 145, 70] : [172, 175, 84];
-      let colour = 0;
-      for (let j = 0; j < 3; j++)
-        colour |= Math.round((base[j] * ((data.tint >> (16 - j * 8)) & 255)) / 255) << (16 - j * 8);
-      c.details.stroke({ color: colour, width: 0.65, alpha: group ? 0.65 : 0.68 });
-    }
     this.paintCount++;
     this.paintMilliseconds += data.ms;
     if (old !== Texture.EMPTY) old.destroy(true);
@@ -673,11 +651,28 @@ export class Landscape {
         snowLevels: SNOW_LEVELS,
       });
   }
+  /** Replaces a chunk's tufts with one mesh per colour group, or none for `null`. */
+  private setTufts(details: Container, grass: ArrayLike<number> | null, tint: number) {
+    for (const old of details.removeChildren()) old.destroy();
+    if (!grass) return;
+    for (const m of buildTuftMeshes(grass, tint)) {
+      if (m.indices.length === 0) continue;
+      const mesh = new MeshSimple({
+        texture: Texture.WHITE,
+        vertices: m.positions,
+        uvs: new Float32Array(m.positions.length),
+        indices: m.indices,
+      });
+      mesh.tint = m.colour;
+      mesh.alpha = m.alpha;
+      details.addChild(mesh);
+    }
+  }
   add(x: number, y: number, w: number, h: number) {
     const id = `${x},${y}`;
     if (this.chunks.has(id) || this.failed) return;
     const sprite = new Sprite({ cullable: true }),
-      details = new Graphics({ cullable: true });
+      details = new Container({ cullable: true });
     sprite.zIndex = x + y;
     details.zIndex = x + y + 0.01;
     this.root.addChild(sprite, details);
