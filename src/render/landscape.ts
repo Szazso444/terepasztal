@@ -274,6 +274,11 @@ export class Landscape {
     /** Rail profile of each straight track tile; its bed follows the line (terrainRelief.ts). */
     private readonly rails: ReadonlyMap<number, RailBed> = new Map(),
     private readonly painters: PainterPool = BROWSER_PAINTERS,
+    /**
+     * Whether the water has a drawing of its own over the painted ground (water/waterMesh.ts): the
+     * painter then goes on with the bottom under its edge (water/bed.ts).
+     */
+    private bed = false,
   ) {
     this.relief = buildRelief(map, flat, undefined, rails);
     // Runs on every frame the landscape is on the stage, shown or not.
@@ -648,6 +653,7 @@ export class Landscape {
         doorsteps: this.doorsteps,
         yards: this.yards,
         roads: this.roads,
+        bed: this.bed,
         snowLevels: SNOW_LEVELS,
       });
   }
@@ -747,6 +753,12 @@ export class Landscape {
         if (chunk && chunk.base === Texture.EMPTY) return false;
       }
     return true;
+  }
+  /** The water's own drawing cannot be had: every chunk is painted again with the water in it. */
+  paintWater() {
+    if (!this.bed) return;
+    this.bed = false;
+    this.invalid = this.allDirty = true;
   }
   /** Hands every idle worker its next chunk, unless the WebGL context is lost. */
   private pump() {

@@ -11,6 +11,7 @@ import { Floaters, floats } from './boatView';
 import { seaCovers } from './edgeCoast';
 import { meadowFor, WILD_PLANTS } from './meadow';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
+import type { StandsInWater } from './water/parts';
 import { AFLOAT, waterLifeFor } from './waterLife';
 import { Terrain, type GameMap } from '../world/tiles';
 
@@ -35,6 +36,9 @@ export interface BankHost {
 }
 
 interface Placed {
+  x: number;
+  y: number;
+  id: string;
   body: Sprite;
   shade: Sprite | null;
   foam: Sprite | null;
@@ -45,6 +49,17 @@ interface Placed {
   rides: number | null;
 }
 
+/** Half the footing of a stone at the waterline, in tiles, by picture; the others are small ones. */
+const STONE_FOOT: Readonly<Record<string, number>> = {
+  rock_s: 0.1,
+  pebbles: 0.1,
+  boulder: 0.14,
+  cluster: 0.22,
+  rock_l: 0.22,
+  outcrop: 0.26,
+  ledge: 0.26,
+  slab: 0.2,
+};
 /** Seconds between two looks at the foam: it breathes very slowly. */
 const FOAM_EVERY = 0.15;
 
@@ -57,6 +72,13 @@ export class RiverBanks {
 
   /** what goes about on the water */
   readonly floaters: Floaters;
+
+  /** What stands in the water with foam round it, and the harbours' piles, for the water's shader. */
+  readonly standing: StandsInWater[] = [];
+  /** Changes when `standing` does. */
+  standingVersion = 0;
+  private stands = false;
+  private piles: readonly StandsInWater[] = [];
 
   constructor(private readonly host: BankHost) {
     const { context } = host;
@@ -88,6 +110,21 @@ export class RiverBanks {
     return this.host.atlas.has('banks/rock_s');
   }
 
+  /** Brings `standing` up to date; cheap while nothing was built or cleared. */
+  private listStanding() {
+    const { piles } = this.floaters;
+    if (this.stands && piles === this.piles) return;
+    this.stands = true;
+    this.piles = piles;
+    this.standing.length = 0;
+    for (const list of this.tiles.values())
+      for (const p of list)
+        if (p.foam)
+          this.standing.push({ x: p.x, y: p.y, r: STONE_FOOT[p.id] ?? 0.16, kind: 'stone' });
+    this.standing.push(...piles);
+    this.standingVersion++;
+  }
+
   /** How many sprites are on the map, for the frame budget. */
   get count() {
     let n = this.floaters.count;
@@ -97,6 +134,7 @@ export class RiverBanks {
   }
 
   drop(i: number) {
+    if (this.tiles.has(i)) this.stands = false;
     for (const p of this.tiles.get(i) ?? [])
       for (const s of [p.body, p.shade, p.foam]) s?.destroy();
     this.tiles.delete(i);
@@ -121,7 +159,10 @@ export class RiverBanks {
       if (floats(piece.id)) this.floaters.add(i, piece);
       else placed.push(this.place(piece));
     }
-    if (placed.length) this.tiles.set(i, placed);
+    if (placed.length) {
+      this.tiles.set(i, placed);
+      this.stands = false;
+    }
   }
 
   private sprite(key: string, at: { x: number; y: number }, parent: Container) {
@@ -158,6 +199,9 @@ export class RiverBanks {
       2;
     const afloat = AFLOAT.has(piece.id);
     return {
+      x: piece.x,
+      y: piece.y,
+      id: piece.id,
       body,
       shade,
       foam,
@@ -177,6 +221,7 @@ export class RiverBanks {
    * still. What lies loose on the water a harbour's boats sail is not shown.
    */
   update(dt: number, clock: number, near: boolean, moving: boolean) {
+    this.listStanding();
     const turned = near !== this.shown || this.lanes !== this.floaters.lanes;
     this.shown = near;
     this.lanes = this.floaters.lanes;

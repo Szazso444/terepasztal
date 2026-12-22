@@ -10,6 +10,10 @@ import {
   type TerrainRelief,
 } from './terrainRelief';
 import {
+  BLEND_SIZE,
+  SLOTS,
+  SLOT_TILE,
+  SLOT_WEIGHT,
   grassDetail,
   hasWildSheet,
   paintedWater,
@@ -42,6 +46,8 @@ import { ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
 import { Terrain } from '../world/tiles';
+import { shoreOf } from './water/shore';
+import { BED_SINK } from './water/bed';
 
 let map: LandscapeMap,
   relief: TerrainRelief,
@@ -67,6 +73,11 @@ let sheet: Uint8ClampedArray;
 const readSheet = (material: number, u: number, v: number, out: number[]) =>
   wildTexel(sheet, material, u, v, out);
 const river: RiverPoint = { water: 0, still: 0, bank: 0 };
+/**
+ * Tiles the bottom is painted out from the still water's shore, under the water's own drawing
+ * (water/waterMesh.ts); 0 where there is none and the painted water is what shows.
+ */
+let sink = 0;
 const lay: Lay = { r: 0, g: 0, b: 0, a: 0, dark: 0 };
 self.onmessage = async (event: MessageEvent) => {
   const data = event.data;
@@ -93,6 +104,7 @@ self.onmessage = async (event: MessageEvent) => {
       channels = channelsOf(map, relief.style.step, relief.tiles ?? undefined);
       version = data.version;
       tint = data.tint;
+      sink = data.bed ? BED_SINK : 0;
       paving = new TownPaving(
         map.w,
         map.h,
@@ -139,7 +151,7 @@ self.onmessage = async (event: MessageEvent) => {
       color = [0, 0, 0],
       part = [0, 0, 0],
       wet = [0, 0, 0],
-      blend = new Array<number>(12);
+      blend = new Array<number>(BLEND_SIZE);
     let raised = false;
     for (let ty = Math.max(0, y - 2); ty < Math.min(map.h, y + h + 3) && !raised; ty++)
       for (let tx = Math.max(0, x - 2); tx < Math.min(map.w, x + w + 3); tx++)
@@ -175,7 +187,9 @@ self.onmessage = async (event: MessageEvent) => {
         // Water keeps its colours under the season's tint, and so does the paving (below). The
         // water's share is the waterline bridges cut their supports to (paintedWater): none on a
         // town's tile, which is paved over its water too.
-        const waterWeight = solid ? 0 : paintedWater(map, tx, ty, paved, blend);
+        const waterWeight = solid ? 0 : paintedWater(map, tx, ty, paved, blend, sink);
+        // how far under the still water the bottom is that is painted here
+        const under = sink > 0 && !solid ? shoreOf(map).line(tx, ty) : 0;
         // Tile-face style: rock shows where the slope is steep, not in random islands.
         let steep: number | undefined,
           slope = 0,
@@ -206,14 +220,14 @@ self.onmessage = async (event: MessageEvent) => {
         }
         // how much of the point is sand: the beach's and the desert's, less the rock that shows in it
         let sand = 0;
-        for (let m = 0; m < 4 && !solid; m++) {
-          const weight = blend[m + 4];
+        for (let m = 0; m < SLOTS && !solid; m++) {
+          const weight = blend[m + SLOT_WEIGHT];
           if (!weight) continue;
           let material = blend[m];
           // Under a town's paving its water is its own ground, which worn setts show.
           if (paved && material === Material.Water) material = pavedGround(tx, ty);
           if (z > 2 && terrain === Terrain.Mountain && material === 7) material = Material.HighRock;
-          const tile = blend[m + 8];
+          const tile = blend[m + SLOT_TILE];
           // A river is narrower than its tile: the ground beside it is its neighbours', damp.
           let channel = 0;
           if (material === Material.Water && isRiver(map, tile)) {
@@ -272,7 +286,13 @@ self.onmessage = async (event: MessageEvent) => {
               for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * channel;
             }
           }
-          if (material === Material.Sand || material === Material.Desert)
+          // no grass grows under water: the ground goes on as gravel
+          if (under > 0 && material !== Material.Water && !SANDS.has(material)) {
+            surfaceColor(source, Material.Bank, wx, wy, wet);
+            const gravel = unit(under / 0.2);
+            for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * gravel;
+          }
+          if (SANDS.has(material))
             sand += weight * (1 - channel) * (1 - (EXPOSED[material] ? (steep ?? 0) : 0));
           for (let c = 0; c < 3; c++) color[c] += part[c] * weight;
         }
@@ -577,6 +597,8 @@ function pavedGround(x: number, y: number) {
 const EXPOSED = [1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0];
 /** The bank swatch's mean colour: its gravel shows as light and dark about this. */
 const BANK_MEAN = [118, 108, 92];
+/** The materials that are sand. */
+const SANDS: ReadonlySet<number> = new Set([Material.Sand, Material.Desert, Material.Beach]);
 const gradient = [0, 0];
 /** Level treads inside a wall take the wall's light (off under solid paving, which is level). */
 let wallLight = true;

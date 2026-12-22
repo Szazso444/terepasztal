@@ -59,7 +59,10 @@ import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
-import { WaterMotion, type WaterWind } from './waterMotion';
+import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
+import type { WaterFrame } from './water/parts';
+import { editedShore } from './water/shore';
+import { WaterMesh } from './water/waterMesh';
 import { isRiver } from './waterPaint';
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
 import { DEFAULT_RELIEF, heightFactor, RELIEF_MAX } from './terrainRelief';
@@ -535,6 +538,25 @@ export class WorldRenderer {
   private rippleRefresh = 0;
   /** Whether all water moves (the setting); off, the still water of before #365. */
   movingWater = true;
+  /** the water's own drawing; null under Node or without WebGL, where the painted water shows */
+  readonly water: WaterMesh | null = null;
+  private lags: ((i: number) => number) | null = null;
+  private readonly forWater: WaterFrame & { tint: [number, number, number] } = {
+    dt: 0,
+    clock: 0,
+    view: { x: 0, y: 0, w: 0, h: 0 },
+    zoom: 1,
+    wind: { strength: 0, tile: { x: 1, y: 0 } },
+    rain: 0,
+    night: 0,
+    tint: [1, 1, 1],
+    life: 1,
+    afloat: [],
+    afloatCount: 0,
+    standing: [],
+    standingVersion: 0,
+    lanterns: [],
+  };
   /** The game is paused: the boats and the swans stay where they are. */
   paused = false;
   /**
@@ -594,7 +616,24 @@ export class WorldRenderer {
     readonly map: GameMap,
     readonly regions: RegionState,
   ) {
-    this.landscape = new Landscape(map, this.flattened, this.railBeds);
+    if (WaterMesh.possible())
+      this.water = new WaterMesh({
+        map,
+        elevation: (x, y) => this.elevationOf(x, y),
+        revealed: (x, y) => this.isBuilt(x, y),
+        lag: (i) => (this.lags ??= lagsOf(map))(i),
+        lost: () => {
+          this.landscape.paintWater();
+          if (this.waterMotion) this.waterMotion.layered = true;
+        },
+      });
+    this.landscape = new Landscape(
+      map,
+      this.flattened,
+      this.railBeds,
+      undefined,
+      this.water !== null,
+    );
     this.harvest = new HarvestHighlight(map, (x, y) => this.surfacePoint(x, y));
     this.buildingLife = new BuildingLife(this.atlas, this.objects, this.surfaces);
     this.ambient = new AmbientLife(this.atlas, this.objects, map, (x, y) => {
@@ -660,6 +699,7 @@ export class WorldRenderer {
       (x, y) => this.elevationOf(x, y),
       (x, y) => this.isBuilt(x, y),
     );
+    this.waterMotion.layered = this.water === null;
     this.wheat = new WheatFields(map.w, map.h);
     this.wheatHost = {
       site: (x, y) => this.fieldSite(x, y),
@@ -703,6 +743,7 @@ export class WorldRenderer {
       this.reefBack,
       this.landscape.root,
       this.ground,
+      ...(this.water ? [this.water.root] : []),
       this.waterDetails,
       this.waterMotion!.root,
       this.dressingGround,
@@ -1050,6 +1091,7 @@ export class WorldRenderer {
   private buildRegion(ri: number) {
     if (this.builtRegions.has(ri)) return;
     this.builtRegions.add(ri);
+    this.water?.reveal();
     const r = this.regions.regionRect(ri);
     const { w, h } = this.map;
     const x1 = Math.min(w, r.x + r.w);
@@ -1114,6 +1156,11 @@ export class WorldRenderer {
 
   /** Re-texture a ground tile (after flattening a hill, etc). */
   refreshGround(x: number, y: number) {
+    if (editedShore(this.map, x, y)) {
+      this.lags = null;
+      this.water?.shoreMoved();
+      this.waterMotion?.shoreMoved();
+    }
     this.landscape.invalidate(x, y, 'ground');
     this.portals.touch(x, y);
     this.moveCoast(x, y);
@@ -1610,6 +1657,7 @@ export class WorldRenderer {
   private followGround(tiles: ReadonlySet<number> | null) {
     const { w } = this.map;
     this.showGround(tiles);
+    this.water?.touch(tiles);
     this.harvest.refresh();
     for (const i of tiles ?? this.trackSprites.keys()) {
       const s = this.trackSprites.get(i);
@@ -1733,6 +1781,7 @@ export class WorldRenderer {
       this.wind,
       this.rain,
     );
+    this.drawWater(dt);
     this.waterPhase += dt;
     if (this.waterPhase > 0.28 && this.waterLife > 0) {
       this.waterPhase = 0;
@@ -1742,6 +1791,31 @@ export class WorldRenderer {
       }
     }
     this.updateFields();
+  }
+
+  /** Hands the water's shader the frame (water/parts.ts). */
+  private drawWater(dt: number) {
+    const { water, forWater: f, view } = this;
+    if (!water || !view) return;
+    // the painted ground has gone for good: the per-tile ground has its own water
+    if (this.landscape.failed) {
+      water.root.visible = false;
+      return;
+    }
+    const { floaters } = this.banks;
+    f.dt = this.movingWater ? dt : 0;
+    f.clock += f.dt;
+    f.view = view;
+    f.zoom = this.root.scale.x;
+    if (this.wind) f.wind = this.wind;
+    f.rain = this.rain;
+    f.life = this.waterLife;
+    f.afloat = floaters.afloat;
+    f.afloatCount = floaters.afloatCount;
+    f.standing = this.banks.standing;
+    f.standingVersion = this.banks.standingVersion;
+    f.lanterns = floaters.lanterns;
+    water.update(f);
   }
 
   /**
@@ -3669,6 +3743,7 @@ export class WorldRenderer {
     pool.scale.set(1.15 * s.scale.x);
   }
   setWindowNight(night: number) {
+    this.forWater.night = night;
     this.dressing.setNight?.(night);
     this.banks.floaters.setNight(night);
     for (const [id, pool] of this.lightPools) {
@@ -3696,6 +3771,7 @@ export class WorldRenderer {
    * objects added since the last call are tinted (atmosphere.ts).
    */
   setAtmosphereTint(color: number) {
+    for (let c = 0; c < 3; c++) this.forWater.tint[c] = ((color >> (16 - c * 8)) & 255) / 255;
     this.atmosphere.apply(color);
     // the front of the edge strip stands over the night overlay, as the objects do; its back lies
     // under it, and the two take the same colour

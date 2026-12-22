@@ -8,7 +8,8 @@ import { Sprite, type Container } from 'pixi.js';
 import { depthKey, Dir } from '../engine/iso';
 import type { FloatHost } from './boatView';
 import { seaward, type Harbour } from '../sim/harbour';
-import { at } from './harbourBoats';
+import { JETTY_END, at } from './harbourBoats';
+import type { StandsInWater, WaterLamp } from './water/parts';
 
 /** Pieces of a jetty from the quay outward, where the first one's middle is, and their step. */
 const PIECES = 4,
@@ -45,7 +46,14 @@ interface Jetty {
   lamps: { light: Sprite; glimmer: Sprite }[];
 }
 
+/** Where a jetty's piles stand: to either side of its middle, and from the quay out, in tiles. */
+const PILE_SIDE = 0.2,
+  PILES = [0.85, 1.35, 1.85, JETTY_END - 0.09];
+
 export class Jetties {
+  /** its piles and its lanterns, for the water's shader; new lists when a harbour comes or goes */
+  piles: readonly StandsInWater[] = [];
+  lanterns: readonly WaterLamp[] = [];
   private list: Jetty[] = [];
   private shown = true;
   private night = 0;
@@ -63,6 +71,18 @@ export class Jetties {
       for (const s of [...j.pieces, j.water, ...j.lamps.flatMap((l) => [l.light, l.glimmer])])
         s?.destroy();
     this.list = harbours.map((h) => this.build(h));
+    this.piles = harbours.flatMap((h) =>
+      PILES.flatMap((far) =>
+        [-PILE_SIDE, PILE_SIDE].map((side) => ({
+          ...at(h, far, side),
+          r: 0.05,
+          kind: 'pile' as const,
+        })),
+      ),
+    );
+    this.lanterns = harbours.flatMap((h) =>
+      LAMPS.map(({ far, side }) => ({ ...at(h, far, side), up: LAMP_HEIGHT })),
+    );
     this.setTint(this.host.tint());
     this.setNight(this.night);
   }

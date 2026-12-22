@@ -14,7 +14,8 @@ import type { GameMap } from '../world/tiles';
 import type { BankPiece } from './riverBank';
 import { moored, outward, planHarbour } from './harbourBoats';
 import { Jetties, jettyBehind } from './harbourView';
-import { BOATS, headingOf, planVoyages, voyageAt, type Voyage } from './sailing';
+import type { AfloatView } from './water/parts';
+import { BOATS, BOAT_HEADINGS, headingOf, planVoyages, voyageAt, type Voyage } from './sailing';
 
 export interface FloatHost {
   atlas: AtlasRegistry;
@@ -92,6 +93,9 @@ export class Floaters {
   lanes: ReadonlySet<number> = new Set();
   /** seconds sailed; it stands still while the game is paused */
   private sailed = 0;
+  /** what floats in view, for the water's shader: the first `afloatCount` of the list */
+  readonly afloat: AfloatView[] = [];
+  afloatCount = 0;
 
   constructor(private readonly host: FloatHost) {
     this.jetties = new Jetties(host);
@@ -101,6 +105,14 @@ export class Floaters {
   private *all(): Generator<Floater> {
     for (const list of this.tiles.values()) yield* list;
     for (const port of this.ports.values()) yield* port.boats;
+  }
+
+  /** The piles of the harbours' jetties, a new list when they change; and their lanterns. */
+  get piles() {
+    return this.jetties.piles;
+  }
+  get lanterns() {
+    return this.jetties.lanterns;
   }
 
   /** Boats under way, for the tests and the console. */
@@ -283,6 +295,7 @@ export class Floaters {
     if (this.stale) this.plan();
     if (moving) this.sailed += sail;
     this.jetties.show(near);
+    this.afloatCount = 0;
     for (const f of this.all()) {
       f.shownFor = Math.min(APPEAR, f.shownFor + dt);
       this.move(f, clock, near, moving, view);
@@ -299,7 +312,8 @@ export class Floaters {
     let { x, y } = f,
       far = 0,
       pace = 1,
-      turn = 1;
+      turn = 1,
+      angle = f.heading * ((2 * Math.PI) / BOAT_HEADINGS);
     const facing = PADDLE[f.id];
     if (f.voyage) {
       const { port } = f.voyage;
@@ -308,6 +322,7 @@ export class Floaters {
       const at = voyageAt(f.voyage, far);
       x = at.x;
       y = at.y;
+      angle = at.angle;
       f.heading = headingOf(at.angle);
     } else if (facing !== undefined) {
       // across the screen and back, a little nearer on the way out: a slim round
@@ -334,6 +349,23 @@ export class Floaters {
     for (const s of f.wake) s.visible = shown;
     this.shine(f, at, shown ? alpha : 0, x, y);
     if (!shown) return;
+    const boat = BOATS[f.id],
+      drawn = (this.afloat[this.afloatCount++] ??= {
+        x: 0,
+        y: 0,
+        angle: 0,
+        speed: 0,
+        half: 0,
+        lamp: 0,
+        alpha: 0,
+      });
+    drawn.x = x;
+    drawn.y = y;
+    drawn.angle = angle;
+    drawn.speed = f.voyage && boat ? boat.speed * pace : 0;
+    drawn.half = boat?.half ?? 0;
+    drawn.lamp = boat?.lamp ?? (f.id === 'lighthouse' ? LIGHTHOUSE.height : 0);
+    drawn.alpha = alpha;
     const px = Math.round(at.x * 4) / 4,
       py = Math.round(at.y * 4) / 4,
       swell = f.id !== 'lighthouse' && moving;

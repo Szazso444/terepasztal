@@ -1,7 +1,15 @@
 import { hash2 } from '../engine/rng';
 import { Terrain } from '../world/tiles';
-import { FIRST_WILD, Material, WILD_CELLS, materialAt, type LandscapeMap } from './landscapeModel';
+import {
+  FIRST_WILD,
+  Material,
+  WILD_CELLS,
+  groundMaterial,
+  materialAt,
+  type LandscapeMap,
+} from './landscapeModel';
 import { channelsOf, isRiver, riverWater } from './waterPaint';
+import { isLand, isStill, shoreOf } from './water/shore';
 
 /** Each sheet's wild sheet of the same scale (`shareWildSheet`); none until it has loaded. */
 const wildSheets = new WeakMap<Uint8ClampedArray, Uint8ClampedArray>();
@@ -74,11 +82,6 @@ export function surfaceNoise(x: number, y: number, seed: number) {
     c = hash2(ix, iy + 1, seed),
     d = hash2(ix + 1, iy + 1, seed);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-/** Narrow material ownership changes; never blur the texture into a colour field. */
-export function surfaceMaterial(map: LandscapeMap, x: number, y: number) {
-  const [u, v] = surfaceLocation(map, x, y);
-  return materialAt(map, u, v);
 }
 /**
  * How far, at most, the borders between materials wander off the tiles' own edges, in tiles along
@@ -370,8 +373,43 @@ export function surfaceLocation(map: LandscapeMap, x: number, y: number) {
 /** Where between two tile centres (tile units from the first) the blend's seam starts, and how wide it is. */
 export const SEAM = 0.47,
   SEAM_WIDTH = 0.06;
-/** Feather only a 0.06-tile strip following the irregular interlock. */
-export function surfaceBlend(map: LandscapeMap, x: number, y: number, out: number[]) {
+/**
+ * The blend of a point holds SLOTS materials: those of the four tiles round it, then the still
+ * water, then the beach. The list has the materials first, then their weights (from SLOT_WEIGHT)
+ * and the tiles they are of (from SLOT_TILE).
+ */
+export const SLOTS = 6,
+  SLOT_WEIGHT = SLOTS,
+  SLOT_TILE = SLOTS * 2,
+  BLEND_SIZE = SLOTS * 3;
+const WATER_SLOT = 4,
+  BEACH_SLOT = 5;
+/**
+ * What is painted at map point (x, y), in `out`: the materials of the four tiles the borders'
+ * wander leads to, feathered over a 0.06-tile strip that follows their irregular interlock; over
+ * them the beach and the still water, each to the smooth line of its own (water/shore.ts). A tile
+ * of still water or of the beach has no say as a tile: past its line the ground nearest to the
+ * point goes on. `sink` moves the still water's line that many tiles out from the shore, so what
+ * the bottom is painted with shows under the water's drawing.
+ */
+export function surfaceBlend(map: LandscapeMap, x: number, y: number, out: number[], sink = 0) {
+  const shore = shoreOf(map);
+  // beside a river's mouth the water keeps its line: the river's own picture runs into it there
+  const out0 = sink && shore.any ? sink * (1 - smooth(shore.river(x, y) * 3)) : 0,
+    still = shore.share(x, y, out0);
+  out[WATER_SLOT] = out[BEACH_SLOT] = Material.Water;
+  out[SLOT_WEIGHT + WATER_SLOT] = still;
+  out[SLOT_WEIGHT + BEACH_SLOT] = 0;
+  const water = still > 0 ? shore.nearest(x, y, isStill) : -1;
+  out[SLOT_TILE + WATER_SLOT] = out[SLOT_TILE + BEACH_SLOT] = Math.max(0, water);
+  if (still >= 1) {
+    for (let m = 0; m < 4; m++) {
+      out[m] = Material.Water;
+      out[SLOT_WEIGHT + m] = 0;
+      out[SLOT_TILE + m] = Math.max(0, water);
+    }
+    return;
+  }
   const [u, v] = surfaceLocation(map, x, y),
     ix = Math.floor(u),
     iy = Math.floor(v);
@@ -381,20 +419,71 @@ export function surfaceBlend(map: LandscapeMap, x: number, y: number, out: numbe
   out[1] = materialAt(map, ix + 1, iy);
   out[2] = materialAt(map, ix, iy + 1);
   out[3] = materialAt(map, ix + 1, iy + 1);
-  out[4] = (1 - fx) * (1 - fy);
-  out[5] = fx * (1 - fy);
-  out[6] = (1 - fx) * fy;
-  out[7] = fx * fy;
+  out[SLOT_WEIGHT] = (1 - fx) * (1 - fy);
+  out[SLOT_WEIGHT + 1] = fx * (1 - fy);
+  out[SLOT_WEIGHT + 2] = (1 - fx) * fy;
+  out[SLOT_WEIGHT + 3] = fx * fy;
   // the tiles the four materials are of, off the map its edge tile as materialAt reads
   const at = (tx: number, ty: number) =>
     Math.max(0, Math.min(map.h - 1, ty)) * map.w + Math.max(0, Math.min(map.w - 1, tx));
-  out[8] = at(ix, iy);
-  out[9] = at(ix + 1, iy);
-  out[10] = at(ix, iy + 1);
-  out[11] = at(ix + 1, iy + 1);
+  out[SLOT_TILE] = at(ix, iy);
+  out[SLOT_TILE + 1] = at(ix + 1, iy);
+  out[SLOT_TILE + 2] = at(ix, iy + 1);
+  out[SLOT_TILE + 3] = at(ix + 1, iy + 1);
+  if (!shore.any) return;
+
+  let beach = shore.beach(x, y),
+    rivers = 0;
+  const { kind, sand } = shore,
+    // the ground that goes on where a tile gives way is read near the point, its border ragged
+    nx = x + (u - x) * 0.35,
+    ny = y + (v - y) * 0.35;
+  for (let m = 0; m < 4; m++) {
+    const w = out[SLOT_WEIGHT + m];
+    if (!w) continue;
+    const tile = out[SLOT_TILE + m];
+    if (isRiver(map, tile)) {
+      rivers += w;
+      continue;
+    }
+    const lies = isStill(kind[tile]);
+    if (!lies && !(sand[tile] && beach < 1)) continue;
+    let ground = shore.nearest(nx, ny, (k, i) => isLand(k) && !sand[i]);
+    if (ground < 0) {
+      // sand alone is near: the beach has all of it
+      if (sand[tile] || shore.nearest(nx, ny, isLand) >= 0) beach = 1;
+      ground = tile;
+    }
+    out[SLOT_TILE + m] = ground;
+    out[m] = isLand(kind[ground])
+      ? materialAt(map, ground % map.w, Math.floor(ground / map.w))
+      : groundMaterial(map.climate?.[ground] ?? map.biome[ground]);
+  }
+  const land = 1 - still;
+  if (beach > 0) {
+    const tile = shore.nearest(x, y, (k, i) => sand[i] > 0);
+    if (tile < 0) beach = 0;
+    else {
+      out[BEACH_SLOT] = sand[tile] === 2 ? Material.Beach : Material.Sand;
+      out[SLOT_TILE + BEACH_SLOT] = tile;
+      out[SLOT_WEIGHT + BEACH_SLOT] = land * beach * (1 - rivers);
+    }
+  }
+  for (let m = 0; m < 4; m++) {
+    if (!out[SLOT_WEIGHT + m]) continue;
+    out[SLOT_WEIGHT + m] *= isRiver(map, out[SLOT_TILE + m]) ? land : land * (1 - beach);
+  }
+}
+/** The material that has the most of map point (x, y); a river's tile is water, bank and all. */
+export function surfaceMaterial(map: LandscapeMap, x: number, y: number) {
+  surfaceBlend(map, x, y, blendAt);
+  let best = 0;
+  for (let m = 1; m < SLOTS; m++)
+    if (blendAt[SLOT_WEIGHT + m] > blendAt[SLOT_WEIGHT + best]) best = m;
+  return blendAt[best];
 }
 
-const blendAt: number[] = new Array(12);
+const blendAt: number[] = new Array(BLEND_SIZE).fill(0);
 /**
  * The landscape painter's water at map point (x, y): the share of the water material in the blend
  * it paints there (`surfaceBlend`, left in `blend`), from 0 (none) to 1 (water alone). The edge
@@ -410,20 +499,22 @@ export function paintedWater(
   y: number,
   paved = false,
   blend: number[] = blendAt,
+  sink = 0,
 ): number {
-  surfaceBlend(map, x, y, blend);
+  surfaceBlend(map, x, y, blend, sink);
   if (paved) return 0;
   let water = 0;
   if (!map.flowDir) {
-    for (let m = 0; m < 4; m++) if (blend[m] === Material.Water) water += blend[m + 4];
+    for (let m = 0; m < SLOTS; m++) if (blend[m] === Material.Water) water += blend[SLOT_WEIGHT + m];
     return water;
   }
   // a river is narrower than its tile
   const channels = channelsOf(map, 1);
-  for (let m = 0; m < 4; m++) {
-    if (blend[m] !== Material.Water) continue;
-    const tile = blend[m + 8];
-    water += blend[m + 4] * (isRiver(map, tile) ? riverWater(channels, map, tile, x, y) : 1);
+  for (let m = 0; m < SLOTS; m++) {
+    if (blend[m] !== Material.Water || !blend[SLOT_WEIGHT + m]) continue;
+    const tile = blend[SLOT_TILE + m];
+    water +=
+      blend[SLOT_WEIGHT + m] * (isRiver(map, tile) ? riverWater(channels, map, tile, x, y) : 1);
   }
   return water;
 }
@@ -435,29 +526,6 @@ const ALL_WATER = 1 - 1e-6;
  * 0.29 and its tufts of 0.11 at most (the coast's warp is 0.22 and its tufts 0.055), and the borders' wander on top.
  */
 export const REACH = 0.4 + MAX_WANDER;
-/**
- * Whether the tiles the blend at (x, y) gives any weight are all water (1), none (0) or some (-1).
- * Tile T has weight where the moved point lies between 1 - SEAM before it and SEAM + SEAM_WIDTH
- * after it, and the moved point lies within REACH of (x, y).
- */
-function waterReach(map: LandscapeMap, x: number, y: number) {
-  const before = REACH + SEAM + SEAM_WIDTH,
-    after = REACH + 1 - SEAM,
-    x0 = Math.max(0, Math.floor(x - before) + 1),
-    x1 = Math.min(map.w - 1, Math.ceil(x + after) - 1),
-    y0 = Math.max(0, Math.floor(y - before) + 1),
-    y1 = Math.min(map.h - 1, Math.ceil(y + after) - 1);
-  let water = 0;
-  // Read off the map, a tile is its edge tile (materialAt), so the clamped box holds them all.
-  for (let ty = y0; ty <= y1; ty++)
-    for (let tx = x0; tx <= x1; tx++) {
-      if (map.terrain[ty * map.w + tx] !== Terrain.Water) continue;
-      // a river's tile may be bank at the point, so all of it is known only by blending
-      if (isRiver(map, ty * map.w + tx)) return -1;
-      water++;
-    }
-  return water === (x1 - x0 + 1) * (y1 - y0 + 1) ? 1 : water ? -1 : 0;
-}
 /** Map offset along both axes of the point half a world pixel lower on screen. */
 const HALF_PIXEL_DOWN = 1 / 64;
 /**
@@ -476,11 +544,8 @@ export function underPaintedWater(
 ): boolean {
   const water = (u: number, v: number) => {
     if (u < -0.5 || v < -0.5 || u >= map.w - 0.5 || v >= map.h - 0.5) return false;
-    // Where the blend can read only land, or only water, it is known without blending.
-    const reach = waterReach(map, u, v),
-      tilePaved = reach !== 0 && paved(Math.round(v) * map.w + Math.round(u));
-    if (reach === 0 || (reach === 1 && !tilePaved)) return reach === 1;
-    return paintedWater(map, u, v, tilePaved) >= ALL_WATER;
+    if (paved(Math.round(v) * map.w + Math.round(u))) return false;
+    return shoreOf(map).share(u, v) >= 1 || paintedWater(map, u, v) >= ALL_WATER;
   };
   return water(x, y) && water(x + HALF_PIXEL_DOWN, y + HALF_PIXEL_DOWN);
 }

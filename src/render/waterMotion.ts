@@ -72,7 +72,7 @@ export function channelPoint(from: number, to: number, u: number, out: number[])
 }
 
 /** A tile of ripples, the game's own short curved strokes in loose clusters. Null under Node. */
-function rippleTexture(): Texture | null {
+export function rippleTexture(): Texture | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = 768;
@@ -114,7 +114,7 @@ const SWELL_PERIOD = 64;
 const SWELL_ROWS = 4;
 
 /** Fine crests along x, lit, with their trough just downwind: ripples of the wind. */
-function crestTexture(): Texture | null {
+export function crestTexture(): Texture | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = 1024;
@@ -156,7 +156,7 @@ function crestTexture(): Texture | null {
  * on its windward face and shaded in its lee, with a fine top line. Rows differ, and the picture
  * wraps both ways.
  */
-function swellTexture() {
+export function swellTexture() {
   const W = 1024;
   const H = SWELL_PERIOD * SWELL_ROWS;
   const TAU = Math.PI * 2;
@@ -188,7 +188,7 @@ function swellTexture() {
 }
 
 /** Soft dark patches for the gusts, wrapping both ways. */
-function gustTexture() {
+export function gustTexture() {
   const S = 512;
   const TAU = Math.PI * 2;
   return paintedTexture(S, S, (x, y, out) => {
@@ -267,6 +267,33 @@ export function shallowLag(depth: number): number {
   return lag;
 }
 const LAG = Float32Array.from({ length: DEEP + 1 }, (_, d) => shallowLag(d));
+/** How far each tile lies from land, in steps along the sides, up to DEEP. */
+function depthOf(map: Pick<GameMap, 'w' | 'h' | 'terrain'>) {
+  const { w, h, terrain } = map;
+  const depth = new Uint8Array(w * h).fill(DEEP);
+  let edge: number[] = [];
+  for (let i = 0; i < w * h; i++)
+    if (terrain[i] !== Terrain.Water) {
+      depth[i] = 0;
+      edge.push(i);
+    }
+  for (let d = 1; d < DEEP && edge.length; d++) {
+    const out: number[] = [];
+    for (const i of edge)
+      for (const n of [i - 1, i + 1, i - w, i + w])
+        if (n >= 0 && n < w * h && depth[n] === DEEP) {
+          depth[n] = d;
+          out.push(n);
+        }
+    edge = out;
+  }
+  return depth;
+}
+/** How far a swell has fallen behind on each tile of `map` (`shallowLag`), for the water's shader. */
+export function lagsOf(map: Pick<GameMap, 'w' | 'h' | 'terrain'>): (i: number) => number {
+  const depth = depthOf(map);
+  return (i) => LAG[depth[i]];
+}
 
 /** The wind as the water reads it (`WindState`). */
 export type WaterWind = { strength: number; tile: { x: number; y: number } };
@@ -436,6 +463,11 @@ export class WaterMotion {
   private film = buckets();
   /** the lace of the breaking waves and the white caps */
   private readonly foam: FoamMesh;
+  /**
+   * Whether the ripples, crests, swells and gusts are drawn here; not where the water has a shader
+   * of its own, which draws them (water/surface.ts).
+   */
+  layered = true;
 
   constructor(
     private readonly map: GameMap,
@@ -553,7 +585,7 @@ export class WaterMotion {
     this.shore = shore;
     this.joinShore();
     this.energyFor = -1;
-    this.rebuildDepth();
+    this.depth = depthOf(map);
   }
 
   /**
@@ -610,29 +642,6 @@ export class WaterMotion {
     for (let a = 0; a < n; a++) if (prev[a] < 0) follow(a);
     for (let a = 0; a < n; a++) if (!seen[a]) follow(a);
     this.before = prev;
-  }
-
-  /** How far each tile lies from land, up to DEEP, for the swells and the white caps. */
-  private rebuildDepth() {
-    const { w, h, terrain } = this.map;
-    const depth = new Uint8Array(w * h).fill(DEEP);
-    let edge: number[] = [];
-    for (let i = 0; i < w * h; i++)
-      if (terrain[i] !== Terrain.Water) {
-        depth[i] = 0;
-        edge.push(i);
-      }
-    for (let d = 1; d < DEEP && edge.length; d++) {
-      const out: number[] = [];
-      for (const i of edge)
-        for (const n of [i - 1, i + 1, i - w, i + w])
-          if (n >= 0 && n < w * h && depth[n] === DEEP) {
-            depth[n] = d;
-            out.push(n);
-          }
-      edge = out;
-    }
-    this.depth = depth;
   }
 
   /**
@@ -879,6 +888,11 @@ export class WaterMotion {
     }
   }
 
+  /** An edit moved a shore: it is sampled again on the next frame. */
+  shoreMoved() {
+    this.masked = -1;
+  }
+
   /** The still water ripples may show on, out to the painted waterline on its shores. */
   private rebuildMask(tiles: number) {
     this.masked = tiles;
@@ -921,9 +935,19 @@ export class WaterMotion {
     if (!view) return;
     if (tiles !== this.masked) {
       this.rebuildShore();
-      if (this.layers.length) this.rebuildMask(tiles);
+      if (this.layered && this.layers.length) this.rebuildMask(tiles);
       this.masked = tiles;
     }
+    this.ripples.visible = this.layered;
+    if (this.layered) this.driftLayers(dt, clock, view, wind);
+    this.since += dt;
+    if (this.since < REFRESH) return;
+    this.since = 0;
+    this.drawStreaks(clock, view, rows(), wind, rain);
+  }
+
+  /** Moves the wind's layers and the ripples. */
+  private driftLayers(dt: number, clock: number, view: View, wind: WaterWind) {
     const blown = smooth(wind.strength / 0.2);
     if (this.crests && this.gusts) {
       const s = wind.strength;
@@ -969,10 +993,6 @@ export class WaterMotion {
         );
       }
     }
-    this.since += dt;
-    if (this.since < REFRESH) return;
-    this.since = 0;
-    this.drawStreaks(clock, view, rows(), wind, rain);
   }
 
   private drawStreaks(clock: number, view: View, rows: Rows, wind: WaterWind, rain: number) {
