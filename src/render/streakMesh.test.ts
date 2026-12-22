@@ -77,7 +77,23 @@ describe('StreakBatch', () => {
     b.reset();
     b.segment(0, 0, 1, 1, 1);
     b.finish();
-    expect(b.touched).toBe(SEGMENT_INDICES);
+    expect(b.touched).toBe(first);
+  });
+
+  it('uploads over a long fill even when an empty one, never drawn, came between', () => {
+    // an empty batch hides its mesh, so its zeroed tail never reaches the GPU: the next short fill
+    // has to cover the long one again or its old streaks show with the new ones
+    const b = new StreakBatch(256);
+    for (let i = 0; i < 20; i++) b.segment(i, 0, i + 1, 1, 1);
+    b.finish();
+    const long = b.indexCount;
+    b.reset();
+    b.finish();
+    b.reset();
+    b.segment(0, 0, 1, 1, 1);
+    b.finish();
+    expect(b.touched).toBe(long);
+    for (let i = SEGMENT_INDICES; i < long; i++) expect(b.indices[i]).toBe(0);
   });
 
   it('grows by doubling, keeps what was written and allocates nothing in steady state', () => {

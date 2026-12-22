@@ -42,11 +42,15 @@ export class StreakBatch {
   /** Zeroes the indices of the last fill this one did not reach; call once the fill is done. */
   finish() {
     if (this.previous > this.indexCount) this.indices.fill(0, this.indexCount, this.previous);
-    this.touched = Math.max(this.indexCount, this.previous);
+    this.touched = Math.max(this.indexCount, this.touched);
     this.previous = this.indexCount;
   }
 
-  /** How many indices the GPU copy has to take: the last fill, and the stale tail it zeroed. */
+  /**
+   * How many indices the GPU copy has to take: as many as any fill has held, the stale tail zeroed.
+   * Not only as many as the last fill: an empty batch hides its mesh, so its zeroes are not uploaded
+   * and the GPU still holds the fill before it.
+   */
   touched = 0;
 
   private room(vertices: number, indices: number) {
