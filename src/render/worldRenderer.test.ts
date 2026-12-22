@@ -559,6 +559,7 @@ describe('a building fitted to the ground', () => {
       propSprites: new Map(),
       ground: { visible: true },
       view: null,
+      waterDetails: { alpha: 1 },
       waterClock: 0,
       rippleRefresh: 0,
       waterPhase: 0,

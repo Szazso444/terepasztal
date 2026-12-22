@@ -586,6 +586,8 @@ export class Game implements UiHost {
         }),
     markers: () =>
       this.pinnedNotices()
+        // a train says how it fares on its own counter
+        .filter((n) => n.target?.kind !== 'train')
         .map((n) => {
           const p = this.noticePos(n);
           return p ? { x: p.x, y: p.y, kind: n.kind } : null;
@@ -4514,6 +4516,10 @@ export class Game implements UiHost {
     // the map wears its own marks for these, and a night as dark as the field's would hide the land
     this.situationBadges.show(farness < 0.15);
     this.dayNight.overlay.alpha = 1 - 0.55 * ramp(farness, 0, 1);
+    // a rim with land still unseen before it would hang round the known land like a frame
+    const seen = this.regions.revealedBounds();
+    const whole = seen.w >= this.map.w && seen.h >= this.map.h;
+    this.world.showRim(whole ? 1 : 1 - ramp(farness, 0.1, 0.5));
   }
   overviewTileAt(sx: number, sy: number) {
     const w = this.camera.screenToWorld(sx, sy);

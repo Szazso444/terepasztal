@@ -3421,6 +3421,13 @@ export class WorldRenderer {
     // under it, and the two take the same colour
     this.stripFront.tint = color;
   }
+  /** How much of the map's own rim shows, 0 to 1: the far view hides one that lies out in the dark. */
+  showRim(alpha: number) {
+    for (const layer of [this.border, this.coast, this.stripBack, this.stripFront]) {
+      layer.alpha = alpha;
+      layer.visible = alpha > 0;
+    }
+  }
   /** A structure's window lights, ground fit, yard and plinth, which only a building has. */
   private dropBuildingDressing(id: string) {
     this.buildingLife.remove(id);
