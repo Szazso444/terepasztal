@@ -26,6 +26,7 @@ import {
   WATERLINE,
   type BridgeSurfaces,
 } from './bridgeMeshes';
+import { editedShore } from './water/shore';
 import { REACH, SEAM, SEAM_WIDTH, paintedWater, underPaintedWater } from './terrainMaterials';
 import type { Rng } from '../engine/rng';
 import { SEEDS, forAll, shrinkArray } from '../testing/property';
@@ -750,12 +751,15 @@ describe('bridge meshes over the painted waterline', () => {
         const k = y * W + x,
           was = m.terrain[k];
         m.terrain[k] = was === Terrain.Water ? Terrain.Grass : Terrain.Water;
+        editedShore(m, x, y);
         if (water() !== first[0] || draw() !== first[1]) changed.push(`${x},${y}`);
         m.terrain[k] = was;
+        editedShore(m, x, y);
       }
     expect(changed).toEqual([]);
     // The window's own tiles do matter: a bank right in front of the near supports hides them.
     m.terrain[(site.y + 1) * W + site.x] = Terrain.Grass;
+    editedShore(m, site.x, site.y + 1);
     expect(draw()).not.toBe(first[1]);
   }, 30_000);
 
@@ -1023,8 +1027,8 @@ describe('bridge meshes over the painted waterline', () => {
       [from, to] = WATER_TILES;
     forAll(
       (rng) => {
-        const w = rng.int(3, 9),
-          h = rng.int(3, 9),
+        const w = rng.int(3, 14),
+          h = rng.int(3, 14),
           density = rng.range(0.2, 0.9),
           x = rng.int(0, w - 1),
           y = rng.int(0, h - 1),
@@ -1072,9 +1076,11 @@ describe('bridge meshes over the painted waterline', () => {
           const was = m.terrain[tile];
           if (paving) paved[paved.has(tile) ? 'delete' : 'add'](tile);
           else m.terrain[tile] = was === Terrain.Water ? Terrain.Grass : Terrain.Water;
+          editedShore(m, tile % c.w, Math.floor(tile / c.w));
           expect(read(), `${paving ? 'paving' : 'water'} of tile ${tile}`).toBe(before);
           if (paving) paved[paved.has(tile) ? 'delete' : 'add'](tile);
           else m.terrain[tile] = was;
+          editedShore(m, tile % c.w, Math.floor(tile / c.w));
         }
       },
       {

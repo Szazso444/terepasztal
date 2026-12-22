@@ -1,4 +1,5 @@
 import { FAR, LAG_MAX, NEAR, SHELF_MAX } from './field';
+import { NOISE_SIZE } from './noise';
 import type { Uniforms, WaterPart } from './parts';
 
 /**
@@ -27,6 +28,7 @@ import type { Uniforms, WaterPart } from './parts';
  *   sand, rock, green   what the nearest shore is of, together 1
  *   river, lake, sea    whose water it is, together 1; soft over a tile at a mouth
  *   wet    1 on water, 0 on land, soft over the painter's own edge
+ *   seen   0 where a nearer bank hides the point or a fall's foam lies; the assembly applies it
  *   texel  tiles a screen pixel spans: what is finer than about 2 of it only shimmers
  * and written by the parts:
  *   color  what the mesh shows, plain (not multiplied by alpha)
@@ -61,10 +63,10 @@ import type { Uniforms, WaterPart } from './parts';
  * (screen pixels per world pixel), and the light, which comes from the upper left of the screen:
  * SUN, a unit vector in tiles that points to it.
  *
- * Cost: this runs for every pixel of open sea. Prefer one more channel of a noise lookup to
- * arithmetic, and leave early (`if (w.far > 2.0) return;`) where a part has nothing to do. Do not
- * take derivatives (dFdx) or sample with implicit ones inside such a branch: use `textureLod`, or
- * look up first.
+ * Cost: this runs for every pixel of open sea, which has the depth at 1. Prefer one more channel of
+ * a noise lookup to arithmetic, and leave early (`if (w.far > 2.0) return;`) where a part has
+ * nothing to do. `noiseAt`, `bump` and `textureLod` may stand in such a branch; `texture` and
+ * dFdx may not: they need the pixels beside, so look up first and branch after.
  */
 export const VERTEX = `#version 300 es
 in vec2 aPosition;
@@ -98,7 +100,7 @@ struct Water {
   vec2 way; float lag; float shelf;
   float sand; float rock; float green;
   float river; float lake; float sea;
-  float wet; float texel;
+  float wet; float texel; float seen;
   vec3 color; float alpha; vec3 glow;
 };
 float near01(float from, float to, float v) { return smoothstep(from, to, v); }
@@ -111,10 +113,11 @@ void lay(inout Water w, vec3 c, float a) {
 void layTexel(inout Water w, vec4 t, float a) {
   lay(w, t.rgb / max(t.a, 0.004), t.a * a);
 }
-vec4 noiseAt(vec2 tiles, float size) { return texture(uNoise, tiles / size); }
+vec4 noiseAt(vec2 tiles, float size) {
+  return textureLod(uNoise, tiles / size, max(0.0, log2(${f(NOISE_SIZE / 32)} / (size * uZoom))));
+}
 float bump(vec2 tiles, float size) {
-  return texture(uNoise, (tiles - SUN * size * 0.012) / size).r
-    - texture(uNoise, (tiles + SUN * size * 0.012) / size).r;
+  return noiseAt(tiles - SUN * size * 0.012, size).r - noiseAt(tiles + SUN * size * 0.012, size).r;
 }
 vec2 downwind(vec2 v) {
   return vec2(dot(v, uWind.xy), dot(v, vec2(-uWind.y, uWind.x)));
@@ -143,13 +146,13 @@ Water readWater() {
   w.lag = way.b * ${f(LAG_MAX)};
   w.shelf = way.a * ${f(SHELF_MAX)};
   w.wet = smoothstep(-0.03, 0.03, w.shore);
+  w.seen = smoothstep(0.46, 0.56, lie.a);
   w.texel = 1.0 / (32.0 * uZoom);
   w.color = vec3(0.0);
   w.alpha = 0.0;
   w.glow = vec3(0.0);
   return w;
 }
-float inSight() { return smoothstep(0.46, 0.56, texture(uLie, (vTile + 0.5) / uMap).a); }
 `;
 
 /** The uniforms every part can read. */
@@ -203,13 +206,12 @@ ${light ? p.light : p.glsl}`,
   Water w = readWater();
   vec3 sum = vec3(0.0);
 ${used.map((p) => `  sum += ${p.name}Light(w);`).join('\n')}
-  finalColor = vec4(sum * inSight(), 0.0);`
+  finalColor = vec4(sum * w.seen, 0.0);`
     : `
   Water w = readWater();
 ${used.map((p) => `  ${p.name}(w);`).join('\n')}
-  float seen = inSight();
-  float a = clamp(w.alpha, 0.0, 1.0) * seen;
-  finalColor = vec4(clamp(w.color, 0.0, 1.0) * a + w.glow * seen / max(uTint, vec3(0.05)), a);`;
+  float a = clamp(w.alpha, 0.0, 1.0) * w.seen;
+  finalColor = vec4(clamp(w.color, 0.0, 1.0) * a + w.glow * w.seen / max(uTint, vec3(0.05)), a);`;
   return `${declare(COMMON())}${HEADER}${READ}${pieces.join('\n')}
 void main() {${body}
 }`.replace(/^/, '#version 300 es\nprecision highp float;\n');

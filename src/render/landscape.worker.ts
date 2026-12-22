@@ -14,6 +14,7 @@ import {
   SLOTS,
   SLOT_TILE,
   SLOT_WEIGHT,
+  WATER_SLOT,
   grassDetail,
   hasWildSheet,
   paintedWater,
@@ -219,7 +220,8 @@ self.onmessage = async (event: MessageEvent) => {
             steep = unit((levels - 1.4 + (surfaceNoise(wx * 3, wy * 3, 617) - 0.5) * 0.6) / 0.4);
         }
         // how much of the point is sand: the beach's and the desert's, less the rock that shows in it
-        let sand = 0;
+        let sand = 0,
+          beach = 0;
         for (let m = 0; m < SLOTS && !solid; m++) {
           const weight = blend[m + SLOT_WEIGHT];
           if (!weight) continue;
@@ -227,6 +229,8 @@ self.onmessage = async (event: MessageEvent) => {
           // Under a town's paving its water is its own ground, which worn setts show.
           if (paved && material === Material.Water) material = pavedGround(tx, ty);
           if (z > 2 && terrain === Terrain.Mountain && material === 7) material = Material.HighRock;
+          // under the water's own drawing the only still water that shows is at a river's mouth
+          if (sink > 0 && m === WATER_SLOT) material = Material.River;
           const tile = blend[m + SLOT_TILE];
           // A river is narrower than its tile: the ground beside it is its neighbours', damp.
           let channel = 0;
@@ -256,7 +260,7 @@ self.onmessage = async (event: MessageEvent) => {
               glaze(wx, wy, map.seed, wet);
               for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * channel;
             }
-          } else if (material !== Material.Water && channels.iced[tile]) {
+          } else if (blend[m] !== Material.Water && channels.iced[tile]) {
             // loose rubble does not lie on a wall: the rock beside it goes on there
             const bank = moraineAt(map, tile, tx, ty) * (1 - 0.8 * (steep ?? 0));
             rubble += bank * weight;
@@ -274,7 +278,7 @@ self.onmessage = async (event: MessageEvent) => {
             }
             if (channel > 0) {
               surfaceColor(source, Material.River, wx, wy, wet);
-              if (river.still > 0) {
+              if (river.still > 0 && !sink) {
                 const r = wet[0];
                 const g = wet[1];
                 const b = wet[2];
@@ -287,13 +291,14 @@ self.onmessage = async (event: MessageEvent) => {
             }
           }
           // no grass grows under water: the ground goes on as gravel
-          if (under > 0 && material !== Material.Water && !SANDS.has(material)) {
+          if (under > 0 && blend[m] !== Material.Water && !SANDS.has(material)) {
             surfaceColor(source, Material.Bank, wx, wy, wet);
             const gravel = unit(under / 0.2);
             for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * gravel;
           }
           if (SANDS.has(material))
             sand += weight * (1 - channel) * (1 - (EXPOSED[material] ? (steep ?? 0) : 0));
+          if (material === Material.Beach) beach += weight * (1 - channel);
           for (let c = 0; c < 3; c++) color[c] += part[c] * weight;
         }
         // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
@@ -304,7 +309,10 @@ self.onmessage = async (event: MessageEvent) => {
           const takes = 1 - 0.8 * sand,
             n =
               surfaceNoise(tx / 12, ty / 12, 711) * 0.65 + surfaceNoise(tx / 5, ty / 5, 713) * 0.35,
-            k = Math.max(-1, Math.min(1, (n - 0.5) * 12)) * (1 - waterWeight) * takes,
+            k =
+              Math.max(-1, Math.min(1, (n - 0.5) * 12)) * (1 - waterWeight) * takes +
+              // the sea's sand is one warm, bright strip all along the shore
+              BEACH_LIFT * beach,
             // one slower drift of hue over about 24 tiles
             drift =
               Math.max(-1, Math.min(1, (surfaceNoise(tx / 24, ty / 24, 717) - 0.5) * 8)) * takes,
@@ -597,6 +605,8 @@ function pavedGround(x: number, y: number) {
 const EXPOSED = [1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0];
 /** The bank swatch's mean colour: its gravel shows as light and dark about this. */
 const BANK_MEAN = [118, 108, 92];
+/** How far the beach's sand is lifted toward the warm end of the patches, 0 to 1. */
+const BEACH_LIFT = 0.75;
 /** The materials that are sand. */
 const SANDS: ReadonlySet<number> = new Set([Material.Sand, Material.Desert, Material.Beach]);
 const gradient = [0, 0];

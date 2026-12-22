@@ -39,7 +39,7 @@ const NOISE = [
 /** What the noise is multiplied by beside stone and ice, whose edge stands where their steps are. */
 const STONE_CALM = 0.35;
 /** How sure the middle of a tile is of being what the tile is, in tiles from the line. */
-export const MIDDLE = 0.24;
+export const MIDDLE = 0.32;
 /** The same for the ground where two land tiles meet at a corner between two of water. */
 const CORNER = 0.14;
 /** The reach of what is given back to a corner: short of the middles round it. */
@@ -48,10 +48,12 @@ const CORNER_REACH = 0.7;
 const BANK = 0.3;
 /** Tiles over which the painter blends the water into the land. */
 export const SHORE_EDGE = 0.07;
+/** Tiles over which a river's water turns into the still water it runs into, to either side. */
+const MOUTH_REACH = 1.6;
 /** Tiles of the coast's own sand from the water (Chebyshev): its inland border is the beach's. */
 const BEACH_REACH = 3;
 /** Tiles over which the beach gives way to the ground behind it. */
-const BEACH_EDGE = 0.2;
+const BEACH_EDGE = 0.12;
 
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -400,7 +402,7 @@ export class Shore {
                 SPREAD.land[p] > 1e-6
                   ? this.beachAt(SPREAD.sand[p] / SPREAD.land[p], x, y)
                   : this.beachAt(0, x, y);
-            if (river) river[k] = this.riversAt(tx, ty, i * STRIDE, j * STRIDE);
+            if (river) river[k] = this.riversAt(tx, ty, x, y);
           }
       }
     return made;
@@ -462,15 +464,16 @@ export class Shore {
     return f;
   }
 
-  /** The rivers' share of the water round a point. */
-  private riversAt(tx: number, ty: number, px: number, py: number) {
+  /** The rivers' share of the water within MOUTH_REACH of a point of tile (tx, ty). */
+  private riversAt(tx: number, ty: number, x: number, y: number) {
     let river = 0,
       all = 0;
-    for (let b = -1; b <= 1; b++)
-      for (let a = -1; a <= 1; a++) {
-        const k = this.kind[this.index(tx + a, ty + b)];
+    for (let v = ty - TAPS; v <= ty + TAPS; v++)
+      for (let u = tx - TAPS; u <= tx + TAPS; u++) {
+        const k = this.kind[this.index(u, v)];
         if (k === LAND) continue;
-        const w = PHASES[px + a + TAPS] * PHASES[py + b + TAPS];
+        const w =
+          Math.max(0, MOUTH_REACH - Math.abs(u - x)) * Math.max(0, MOUTH_REACH - Math.abs(v - y));
         all += w;
         if (k !== STILL) river += w;
       }
@@ -507,9 +510,12 @@ export class Shore {
   share(x: number, y: number, sink = 0) {
     return this.any ? smooth((this.line(x, y) - sink) / SHORE_EDGE + 0.5) : 0;
   }
-  /** The share of the beach in the land at (x, y), 0 to 1; 0 where no sand of a shore is near. */
-  beach(x: number, y: number) {
-    return this.any ? smooth(this.read('beach', x, y, -1) / BEACH_EDGE + 0.5) : 0;
+  /**
+   * The share of the beach in the land at (x, y), 0 to 1, its border moved `fray` tiles; 0 where no
+   * sand of a shore is near.
+   */
+  beach(x: number, y: number, fray = 0) {
+    return this.any ? smooth((this.read('beach', x, y, -9) + fray) / BEACH_EDGE + 0.5) : 0;
   }
   /** How much of the water round (x, y) is a river's, 0 to 1, over about a tile. */
   river(x: number, y: number) {

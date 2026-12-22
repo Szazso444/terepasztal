@@ -41,7 +41,13 @@ function fixture() {
         m.terrain[y * W + x] = Terrain.Water;
   return m;
 }
-const PAVED = 4 * W + 8;
+/** The paved tile: one on the river's bank that the painted water reaches into. */
+const PAVED = (() => {
+  const m = fixture();
+  for (let y = 3; y < 13; y++)
+    for (let v = -0.5; v < 0.5; v += 1 / 16) if (paintedWater(m, 7.55, y + v) > 0) return y * W + 8;
+  throw Error('the water reaches into no tile of the bank');
+})();
 const paved = (tile: number) => tile === PAVED;
 const tileOf = (x: number, y: number) => Math.round(y) * W + Math.round(x);
 /** Every point of the grid over the river and the lake. */
@@ -146,7 +152,8 @@ describe('the painted waterline', () => {
 
   it('has no water on a paved tile, nor off the map', () => {
     let reached = 0;
-    for (let y = 3.5; y < 4.5; y += 1 / 64)
+    const row = Math.floor(PAVED / W);
+    for (let y = row - 0.5; y < row + 0.5; y += 1 / 64)
       for (let x = 7.5; x < 8.5; x += 1 / 64) {
         // the river's shore reaches into the town's tile, and is paved over there
         if (paintedWater(m, x, y) > 0) reached++;
@@ -230,8 +237,7 @@ function blendShare(m: ReturnType<typeof shoreMap>, x: number, y: number) {
   const blend = new Array<number>(BLEND_SIZE);
   surfaceBlend(m, x, y, blend);
   let share = 0;
-  for (let k = 0; k < SLOTS; k++)
-    if (blend[k] === Material.Water) share += blend[k + SLOT_WEIGHT];
+  for (let k = 0; k < SLOTS; k++) if (blend[k] === Material.Water) share += blend[k + SLOT_WEIGHT];
   return share;
 }
 /**
@@ -434,7 +440,8 @@ describe('the wander of the borders between materials', () => {
         surfaceBlend(big, x + x0, y + y0, b);
         // the same materials and weights (the tile indexes differ by the map they index)
         expect(a.slice(0, SLOTS), `materials at ${x},${y}`).toEqual(b.slice(0, SLOTS));
-        for (let k = SLOT_WEIGHT; k < SLOT_TILE; k++) expect(a[k], `weight ${k} at ${x},${y}`).toBeCloseTo(b[k], 6);
+        for (let k = SLOT_WEIGHT; k < SLOT_TILE; k++)
+          expect(a[k], `weight ${k} at ${x},${y}`).toBeCloseTo(b[k], 6);
         const [u, v] = surfaceLocation(chunk, x, y),
           [p, q] = surfaceLocation(big, x + x0, y + y0);
         expect(u + x0).toBeCloseTo(p, 9);

@@ -284,7 +284,7 @@ export function buildField(map: LandscapeMap, host: FieldHost = BARE): WaterFiel
       slow[o + 5] =
         (SHELF_GREEN * (1 - sand - rock) + SHELF_SAND * sand + SHELF_ROCK * rock) *
         (1 - (1 - SHELF_LAKE) * lake) *
-        (0.45 + 0.8 * noise(wx * 0.1, wy * 0.1, 2311) + 0.35 * noise(wx * 0.27, wy * 0.27, 2333));
+        (0.7 + 0.55 * noise(wx * 0.1, wy * 0.1, 2311) + 0.3 * noise(wx * 0.27, wy * 0.27, 2333));
     }
   slow = soften(slow, cw, ch, N, 2);
   const read = (c: number, x: number, y: number) => {
@@ -321,7 +321,7 @@ export function buildField(map: LandscapeMap, host: FieldHost = BARE): WaterFiel
             // out from the shore the distance is a soft one: no ridge shows midway between two
             out = d + (read(6, x, y) - d) * smooth((d - 0.5) / 1.5),
             // the shelf's edge wanders on its own, so it is no echo of the shore
-            bend = (noise(wx * 0.42, wy * 0.42, 2341) - 0.5) * 2 * Math.min(d * 0.45, 1.3),
+            bend = (noise(wx * 0.42, wy * 0.42, 2341) - 0.5) * 2 * Math.min(d * 0.4, 1.1),
             t = clamp(Math.max(0, out + bend) / (1.55 * Math.max(0.8, read(5, x, y))));
           near[o + 1] = Math.round((d / FAR) * 255);
           near[o + 2] = Math.round((1 - (1 - t) ** 1.7) * 255);

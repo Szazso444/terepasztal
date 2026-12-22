@@ -103,11 +103,11 @@ const SIGHT = 1.5,
 export const GROUND_BOX = [-0.6, 0.6 + SIGHT] as const;
 /**
  * Tile offsets from a bridge tile, along both axes, of the tiles whose terrain and paving make the
- * water painted in its GROUND_BOX: the painter's blend at a point reads the tiles its moved point
- * (REACH, 1.5 tiles at most with the borders' wander) lands on or beside, and a tile has weight
- * to a little over half a tile from its centre (SEAM). A test holds this to those constants.
+ * water painted in its GROUND_BOX: the shore line at a point is blurred from the tiles within two of
+ * those beside it, and a river's tile among them is a mouth by the tile next to it
+ * (water/shore.ts). A test holds this to what the painter reads.
  */
-export const WATER_TILES = [-2, 4] as const;
+export const WATER_TILES = [-4, 6] as const;
 /** World px of wall an arch leaves under the deck, and how high it rises from its spring. */
 const ARCH_HEAD = 4;
 const ARCH_RISE = 1.15 * ARCH_OPEN * Math.hypot(32, 16);

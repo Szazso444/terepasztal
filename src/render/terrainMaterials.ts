@@ -382,8 +382,8 @@ export const SLOTS = 6,
   SLOT_WEIGHT = SLOTS,
   SLOT_TILE = SLOTS * 2,
   BLEND_SIZE = SLOTS * 3;
-const WATER_SLOT = 4,
-  BEACH_SLOT = 5;
+export const WATER_SLOT = 4;
+const BEACH_SLOT = 5;
 /**
  * What is painted at map point (x, y), in `out`: the materials of the four tiles the borders'
  * wander leads to, feathered over a 0.06-tile strip that follows their irregular interlock; over
@@ -432,9 +432,16 @@ export function surfaceBlend(map: LandscapeMap, x: number, y: number, out: numbe
   out[SLOT_TILE + 3] = at(ix + 1, iy + 1);
   if (!shore.any) return;
 
-  let beach = shore.beach(x, y),
+  // the beach's inland border is ragged as the ground's own borders are
+  const wx = x + map.originX,
+    wy = y + map.originY,
+    fray =
+      (surfaceNoise(wx * 2.7, wy * 2.7, 1401) - 0.5) * 0.3 +
+      (surfaceNoise(wx * 9, wy * 9, 1409) - 0.5) * 0.16;
+  let beach = shore.beach(x, y, fray),
     rivers = 0;
   const { kind, sand } = shore,
+    own = at(Math.round(x), Math.round(y)),
     // the ground that goes on where a tile gives way is read near the point, its border ragged
     nx = x + (u - x) * 0.35,
     ny = y + (v - y) * 0.35;
@@ -447,6 +454,12 @@ export function surfaceBlend(map: LandscapeMap, x: number, y: number, out: numbe
       continue;
     }
     const lies = isStill(kind[tile]);
+    if (lies && isRiver(map, own)) {
+      // the warp reads past a river's mouth: the river goes on up to the still water's line
+      out[SLOT_TILE + m] = own;
+      rivers += w;
+      continue;
+    }
     if (!lies && !(sand[tile] && beach < 1)) continue;
     let ground = shore.nearest(nx, ny, (k, i) => isLand(k) && !sand[i]);
     if (ground < 0) {
@@ -505,7 +518,8 @@ export function paintedWater(
   if (paved) return 0;
   let water = 0;
   if (!map.flowDir) {
-    for (let m = 0; m < SLOTS; m++) if (blend[m] === Material.Water) water += blend[SLOT_WEIGHT + m];
+    for (let m = 0; m < SLOTS; m++)
+      if (blend[m] === Material.Water) water += blend[SLOT_WEIGHT + m];
     return water;
   }
   // a river is narrower than its tile

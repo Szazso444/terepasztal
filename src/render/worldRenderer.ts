@@ -3743,7 +3743,7 @@ export class WorldRenderer {
     pool.scale.set(1.15 * s.scale.x);
   }
   setWindowNight(night: number) {
-    this.forWater.night = night;
+    if (this.water) this.forWater.night = night;
     this.dressing.setNight?.(night);
     this.banks.floaters.setNight(night);
     for (const [id, pool] of this.lightPools) {
