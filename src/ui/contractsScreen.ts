@@ -29,7 +29,10 @@ import type { GameClock } from '../sim/time';
 import type { AtlasRegistry } from '../engine/atlas';
 import { fmtSpanAbout } from './numberFormat';
 import { fragment, liveMeter, ScrollKeep, setText } from './economyParts';
-import { chipEl, setRich } from './resIcon';
+import { resFrame, resName, setRich } from './resIcon';
+import { spriteImg } from './spritePreview';
+import { stationPicture } from './placedPicture';
+import { cargoWord } from '../sim/cargo';
 import { moneyRich } from './resTokens';
 import {
   activeByDeadline,
@@ -163,6 +166,11 @@ export class ContractsScreen implements Screen {
   private stationName(id: number) {
     return this.builder.stationById(id)?.name ?? '?';
   }
+  /** The frame a station stands on the map with, null for one that is gone. */
+  private stationFrame(id: number): string | null {
+    const st = this.builder.stationById(id);
+    return st && this.atlas ? stationPicture(this.atlas, st).frame : null;
+  }
 
   // ---------------------------------------------------------------- what the tab is made of
   private contractsOf(tab: ContractTab): Contract[] {
@@ -194,6 +202,8 @@ export class ContractsScreen implements Screen {
         c.trainId === null ? null : (this.trainName?.(c.trainId) ?? null),
         this.stationName(c.originId),
         this.stationName(c.destId),
+        this.stationFrame(c.originId),
+        this.stationFrame(c.destId),
       ]),
     ]);
   }
@@ -322,12 +332,42 @@ export class ContractsScreen implements Screen {
   }
 
   // ---------------------------------------------------------------- one card
+  /** One end of a contract: the station as it stands on the map, its name under it. */
+  private end(id: number): HTMLElement {
+    const frame = this.stationFrame(id);
+    return el(
+      'span',
+      { class: 'ec-end' },
+      el(
+        'span',
+        { class: 'ec-end-pic' },
+        frame && this.atlas ? spriteImg(this.atlas, frame, 2, 'ec-end-i') : null,
+      ),
+      el('span', { class: 'ec-end-n', text: this.stationName(id) }),
+    );
+  }
+  /** What goes from where to where: the load between the pictures of the two stations. */
+  private trip(c: Contract): HTMLElement {
+    const amount = `${Math.round(c.amount)}`,
+      icon = this.atlas?.has(resFrame(c.cargo))
+        ? spriteImg(this.atlas, resFrame(c.cargo), 4, 'ec-load-i')
+        : null;
+    return el(
+      'div',
+      { class: 'ec-trip' },
+      this.end(c.originId),
+      el(
+        'span',
+        { class: 'ec-load', title: resName(c.cargo) },
+        icon,
+        el('b', { text: `${amount} ${cargoWord(c.cargo)}` }),
+        el('i', { class: 'ec-arrow' }),
+      ),
+      this.end(c.destId),
+    );
+  }
   private card(c: Contract): HTMLElement {
     const lost = payoutLost(c.status);
-    const route = el('span', {
-      class: 'ec-route',
-      text: `${this.stationName(c.originId)} → ${this.stationName(c.destId)}`,
-    });
     const rarityName = STR.contracts.rarity[c.rarity] ?? c.rarity;
     const body: HTMLElement[] = [];
     const foot: (HTMLElement | null)[] = [];
@@ -346,15 +386,7 @@ export class ContractsScreen implements Screen {
       ),
       title: contractTitle(c.name),
       right: el('span', { class: `ec-pay ${lost ? 'lost' : ''}`.trim(), text: fmtMoney(c.payout) }),
-      sub: fragment(
-        el(
-          'b',
-          {},
-          chipEl({ id: c.cargo, amount: `${Math.round(c.amount)}`, short: false }, this.atlas),
-        ),
-        route,
-      ),
-      body: fragment(...body),
+      body: fragment(this.trip(c), ...body),
       foot: fragment(...foot),
     });
     if (this.focused === c.id) this.focusEl = built;
