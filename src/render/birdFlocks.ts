@@ -340,8 +340,8 @@ export class BirdFlocks {
     b.shadow.visible = shade;
     if (shade) {
       b.shadow.position.set(hx, hy);
-      b.shadow.scale.set(SHADOW_SIZE[species]);
-      b.shadow.alpha = 0.26 * this.alpha;
+      b.shadow.scale.set(SHADOW_SIZE[species] * 1.5);
+      b.shadow.alpha = 0.34 * this.alpha;
     }
   }
 
