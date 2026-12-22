@@ -1148,6 +1148,7 @@ function gameOn(w: SimWorld): Game {
     stores: w.stores,
     towns: w.towns,
     houses: w.houses,
+    council: w.council,
     power: w.power,
     catenary: w.catenary,
     weather: w.weather,
