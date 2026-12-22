@@ -241,6 +241,8 @@ export interface Piece {
   level: number;
   /** the axis of a straight run piece */
   axis?: 'x' | 'y';
+  /** a telegraph wire: no picture, but lines between two poles `span` tiles apart, middle at (tx, ty) */
+  wire?: { axis: 'x' | 'y'; span: number };
   depth: number;
   /** width of the contact shadow it throws, world px */
   shadow?: number;
@@ -1135,6 +1137,8 @@ function worksYard(c: Ctx) {
                 alongAxis('rail_pile', other),
                 alongAxis('track_hut', axis),
                 alongAxis('flywheel', other),
+                alongAxis('rail_trolley', axis),
+                'water_tank',
                 'ballast_heap',
                 'oil_drums',
               ],
@@ -1149,6 +1153,7 @@ function worksYard(c: Ctx) {
                 alongAxis('timber_planks', other),
                 alongAxis('barrel_heap', axis),
                 alongAxis('girders', other),
+                alongAxis('loading_ramp', other),
                 'sack_heap',
                 'brick_pallet',
                 'crate_stack',
@@ -1208,8 +1213,11 @@ function layoutSite(env: PlanEnv, site: DressingSite): Piece[] {
           'stone_blocks',
           'workbench_A',
           'workbench_B',
+          'mine_tub_A',
+          'mine_tub_B',
+          'ore_heap',
         ),
-        4,
+        5,
         'rocks',
       );
       break;

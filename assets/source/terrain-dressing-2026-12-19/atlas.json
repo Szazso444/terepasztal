@@ -776,6 +776,82 @@
     "dressing/drinking_fountain": {
       "ax": 20,
       "ay": 81
+    },
+    "dressing/telegraph_pole_B": {
+      "ax": 50,
+      "ay": 238
+    },
+    "dressing/telegraph_pole_A": {
+      "ax": 50,
+      "ay": 238
+    },
+    "dressing/water_crane_A": {
+      "ax": 29.5,
+      "ay": 145
+    },
+    "dressing/water_crane_B": {
+      "ax": 76.5,
+      "ay": 145
+    },
+    "dressing/water_tank": {
+      "ax": 62,
+      "ay": 142
+    },
+    "dressing/distance_stone": {
+      "ax": 13,
+      "ay": 33
+    },
+    "dressing/buffer_stop_B": {
+      "ax": 44,
+      "ay": 46
+    },
+    "dressing/buffer_stop_A": {
+      "ax": 44,
+      "ay": 46
+    },
+    "dressing/rail_trolley_B": {
+      "ax": 44,
+      "ay": 58
+    },
+    "dressing/rail_trolley_A": {
+      "ax": 44,
+      "ay": 58
+    },
+    "dressing/loading_ramp_B": {
+      "ax": 52,
+      "ay": 46
+    },
+    "dressing/loading_ramp_A": {
+      "ax": 52,
+      "ay": 46
+    },
+    "dressing/cabbage_bed_B": {
+      "ax": 52,
+      "ay": 58
+    },
+    "dressing/cabbage_bed_A": {
+      "ax": 52,
+      "ay": 58
+    },
+    "dressing/keepers_box_B": {
+      "ax": 38,
+      "ay": 105
+    },
+    "dressing/keepers_box_A": {
+      "ax": 38,
+      "ay": 105
+    },
+    "dressing/mine_tub_B": {
+      "ax": 34,
+      "ay": 52
+    },
+    "dressing/mine_tub_A": {
+      "ax": 34,
+      "ay": 52
+    },
+    "dressing/ore_heap": {
+      "ax": 42,
+      "ay": 37
     }
   }
 }

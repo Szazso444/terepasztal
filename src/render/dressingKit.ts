@@ -211,6 +211,28 @@ export const WORKS_PIECES = [
   'workbench_B',
   'log_sledge_A',
   'log_sledge_B',
+  'water_tank',
+  'rail_trolley_A',
+  'rail_trolley_B',
+  'loading_ramp_A',
+  'loading_ramp_B',
+  'mine_tub_A',
+  'mine_tub_B',
+  'ore_heap',
+] as const;
+/** What stands along the player's lines (`linesideRules.ts`). */
+export const LINESIDE_PIECES = [
+  'telegraph_pole_A',
+  'telegraph_pole_B',
+  'water_crane_A',
+  'water_crane_B',
+  'keepers_box_A',
+  'keepers_box_B',
+  'buffer_stop_A',
+  'buffer_stop_B',
+  'distance_stone',
+  'cabbage_bed_A',
+  'cabbage_bed_B',
 ] as const;
 export const SHRUBS = ['shrub_pink', 'shrub_white'] as const;
 export const STREET_TREES = ['tree_green', 'tree_autumn', 'tree_birch'] as const;
@@ -270,6 +292,7 @@ export const EMITTABLE = [
   ...SQUARE_PIECES,
   ...COUNTRY_PIECES,
   ...WORKS_PIECES,
+  ...LINESIDE_PIECES,
   ...STREET_PIECES,
 ] as const;
 
@@ -427,4 +450,23 @@ export const SHADOW_WIDTH: Readonly<Record<string, number>> = {
   workbench_B: 22,
   log_sledge_A: 20,
   log_sledge_B: 20,
+  water_tank: 28,
+  rail_trolley_A: 20,
+  rail_trolley_B: 20,
+  loading_ramp_A: 23,
+  loading_ramp_B: 23,
+  mine_tub_A: 15,
+  mine_tub_B: 15,
+  ore_heap: 19,
+  telegraph_pole_A: 7,
+  telegraph_pole_B: 7,
+  water_crane_A: 10,
+  water_crane_B: 10,
+  keepers_box_A: 17,
+  keepers_box_B: 17,
+  buffer_stop_A: 18,
+  buffer_stop_B: 18,
+  distance_stone: 6,
+  cabbage_bed_A: 23,
+  cabbage_bed_B: 23,
 };

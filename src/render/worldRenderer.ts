@@ -114,6 +114,7 @@ import { doorSides, roadCode, roadSides } from './roadShape';
 import { paintedRoads } from './roadPaint';
 import { RoadWalk, roadWalks } from './roadWalk';
 import { crossingAxis, levelCrossingFrame } from './levelCrossing';
+import { straightOf, type RailTile } from './linesideRules';
 import { AtmosphereTint, setOwnTint } from './atmosphere';
 import { wholePixel } from './pixelGrid';
 import { cullByChunk } from './chunkCull';
@@ -405,6 +406,8 @@ export class WorldRenderer {
   readonly tubes = new HyperTubes(this.objects);
   /** The frame each track sprite shows (`setTrack`): a plain straight takes a level crossing. */
   private trackFrames = new Map<number, string>();
+  /** moves when a track or a road does: what stands along the lines follows it (dressing.ts) */
+  private lineVersion = 0;
   /** The level-crossing decks by tile, and the meshes of those on a climbing straight. */
   private decks = new Map<number, Sprite>();
   private deckMeshes = new Map<number, Mesh>();
@@ -779,6 +782,7 @@ export class WorldRenderer {
         return frame !== undefined && this.trackSprites.has(i) ? crossingAxis(frame) : null;
       },
       setCrossings: (tiles) => this.setPathCrossings(tiles),
+      lines: { version: () => this.lineVersion, rails: () => this.groundRails() },
     });
     if (
       import.meta.env.DEV &&
@@ -853,6 +857,7 @@ export class WorldRenderer {
    */
   roadChanged(x: number, y: number) {
     const { w, h } = this.map;
+    this.lineVersion++;
     if (x >= 0 && y >= 0 && x < w && y < h) {
       const k = y * w + x;
       if (this.roadAt(x, y)) this.roads.add(k);
@@ -1627,7 +1632,7 @@ export class WorldRenderer {
 
   animate(dt: number) {
     this.strip.update(dt);
-    this.dressing.update(this.view);
+    this.dressing.update(this.view, dt);
     this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater);
     this.banks.floaters.update(
       this.paused ? 0 : dt,
@@ -2841,8 +2846,21 @@ export class WorldRenderer {
       this.platformMasks.delete(key);
     }
   }
+  /** The straight track that lies on the ground: not on a bridge, a ramp or in a tunnel. */
+  private *groundRails(): Iterable<RailTile> {
+    for (const [i, frame] of this.trackFrames) {
+      const s = straightOf(frame);
+      if (!s) continue;
+      const x = i % this.map.w,
+        y = Math.floor(i / this.map.w);
+      if (this.deckTops?.has(i)) continue;
+      if (Math.abs(this.railAt(x, y).dz - this.elevationOf(x, y)) < 1) yield { x, y, ...s };
+    }
+  }
+
   setTrack(x: number, y: number, frame: string | null) {
     const i = idx(this.map, x, y);
+    if (this.trackFrames.get(i) !== (frame ?? undefined)) this.lineVersion++;
     let s = this.trackSprites.get(i);
     const beam =
       STANDING_TRACK.test(this.trackFrames.get(i) ?? '') || STANDING_TRACK.test(frame ?? '');

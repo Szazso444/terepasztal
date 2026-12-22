@@ -1,4 +1,4 @@
-import { Container, Sprite, type Texture } from 'pixi.js';
+import { Container, Graphics, GraphicsContext, Sprite, type Texture } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { tileToWorld, HALF_W, HALF_H } from '../engine/iso';
 import type { GameMap } from '../world/tiles';
@@ -20,9 +20,22 @@ import {
   type Piece,
   type PlanEnv,
 } from './dressingRules';
+import { planLineside, type RailTile } from './linesideRules';
 
 /** How far from a place a rail or a road still changes what is planned round it (tiles). */
 const RAIL_REACH = 12;
+/** Seconds the player's lines are left alone before what stands along them is planned again. */
+const LINE_REST = 1.5;
+/**
+ * Where a telegraph pole's wires hang, world px from its foot: along its crossarm (toward the viewer's
+ * right on a line along y, the other way on one along x) and up. How far a wire sags, per tile.
+ */
+const WIRES = [
+    [-10, 58.5],
+    [9.75, 48],
+    [-5.5, 47.5],
+  ] as const,
+  SAG = 0.9;
 /** Seconds a piece that a new stage brings takes to come into sight. */
 const FADE = 2;
 /** A lamp's two lights at full night: the pool at its foot and the glow round its lantern. */
@@ -89,6 +102,8 @@ export interface DressingHost {
   shadowOf?(frame: string): { texture: Texture; anchorX: number; anchorY: number } | null;
   /** the axis a path crosses the rail on tile (x, y) as a level crossing, or null */
   crossAxis?(x: number, y: number): 'x' | 'y' | null;
+  /** the player's lines: the straight track that lies on the ground, and a number that moves with it */
+  lines?: { version(): number; rails(): Iterable<RailTile> };
   /** the additive layer over the night overlay, where the lamps' light goes */
   lights?: Container;
   /** the tiles a dressing path crosses a rail on, with its axis there: the deck goes over the rail */
@@ -97,8 +112,10 @@ export interface DressingHost {
 
 const chunkKey = (cx: number, cy: number) => cy * 100003 + cx;
 
+/** What a piece is drawn as: a sprite, or the lines of a wire. */
+type Drawn = Sprite | Graphics;
 interface Built {
-  sprites: Sprite[];
+  sprites: Drawn[];
   dirty: boolean;
   seen: number;
 }
@@ -122,12 +139,17 @@ export class Dressing {
   private plans: Map<string, Piece[]> | null = null;
   private pathPieces: Piece[] | null = null;
   private vergePieces: Piece[] | null = null;
+  /** what stands along the lines, by chunk, and the state of the lines it was planned for */
+  private linePieces: Map<number, Piece[]> | null = null;
+  private lineKey = '';
+  private lineSeen = { key: '', at: 0 };
+  private readonly wires = new Map<string, GraphicsContext>();
   /** shows every place at one stage (for pictures and measurements) */
   stageOverride: YardStage | null = null;
   /** what the places showed before the last change, to fade in what a new stage brings */
   private shown = new Set<string>();
   private readonly fresh = new Map<string, number>();
-  private readonly fading = new Map<Sprite, string>();
+  private readonly fading = new Map<Drawn, string>();
   private readonly lamps = new Map<Sprite, { alpha: number }>();
   private night = 0;
   private clock = 0;
@@ -305,6 +327,52 @@ export class Dressing {
     return sites;
   }
 
+  /**
+   * Plans what stands along the lines again once they have rested: not at every tile of a line that
+   * is being laid. Only the chunks it changes are drawn again.
+   */
+  private checkLines(sites: readonly DressingSite[]) {
+    const { lines, map } = this.host;
+    if (!lines) return;
+    const key = `${lines.version()}|${this.signature}`;
+    if (key !== this.lineSeen.key) this.lineSeen = { key, at: this.clock };
+    if (key === this.lineKey || (this.linePieces && this.clock - this.lineSeen.at < LINE_REST))
+      return;
+    this.lineKey = key;
+    const env = this.host.env(),
+      had = this.linePieces,
+      next = new Map<number, Piece[]>(),
+      pieces = planLineside(
+        {
+          map,
+          rails: lines.rails(),
+          track: (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && !!env.track?.(x, y),
+          road: this.roadOn(),
+        },
+        sites,
+        [...[...this.planned(sites).values()].flat(), ...this.paths(sites), ...this.verges(sites)],
+      );
+    for (const p of pieces) {
+      const k = chunkKey(
+        Math.floor(Math.round(p.tx) / CHUNK),
+        Math.floor(Math.round(p.ty) / CHUNK),
+      );
+      (next.get(k) ?? next.set(k, []).get(k)!).push(p);
+    }
+    const name = (p: Piece) => `${p.id}/${p.frame}@${p.tx},${p.ty}/${p.wire?.span}`;
+    for (const k of new Set([...next.keys(), ...(had?.keys() ?? [])])) {
+      const was = new Set((had?.get(k) ?? []).map(name)),
+        now = next.get(k) ?? [];
+      if (was.size === now.length && now.every((p) => was.has(name(p)))) continue;
+      const b = this.chunks.get(k);
+      if (b) b.dirty = true;
+      if (had)
+        for (const p of now)
+          if (!was.has(name(p))) this.fresh.set(`${p.id}/${p.frame}`, this.clock);
+    }
+    this.linePieces = next;
+  }
+
   /** What is new since the last plan fades in; the first plan of a game is simply there. */
   private noteFresh(sites: readonly DressingSite[], grown: boolean) {
     const now = new Set<string>();
@@ -405,15 +473,17 @@ export class Dressing {
           setOwnTint(s, this.propTint(s));
   }
 
-  /** Once a frame: builds the chunks in view that are not built, and mends those touched. */
-  update(view: { x: number; y: number; w: number; h: number } | null) {
+  /** Once a frame, `dt` seconds after the last: builds the chunks in view that are not built, and mends those touched. */
+  update(view: { x: number; y: number; w: number; h: number } | null, dt = 1 / 60) {
     if (!this.on || !view) return;
     const { map } = this.host;
     this.frame++;
-    this.clock += 1 / 60;
+    this.clock += dt;
     if (this.fading.size) this.fade();
     // the places are read twice a second: they change when something is built
-    const sites = this.frame % 30 === 1 || !this.signature ? this.checkSites() : this.last;
+    const look = this.frame % 30 === 1 || !this.signature,
+      sites = look ? this.checkSites() : this.last;
+    if (look) this.checkLines(sites);
     // the tile box of the view, a chunk of margin
     const pad = 3 * HALF_W,
       u0 = (view.x - pad) / HALF_W,
@@ -463,7 +533,7 @@ export class Dressing {
   }
 
   /** Sprites standing in a place's own shadow (`shadedBy`). */
-  private readonly shaded = new WeakSet<Sprite>();
+  private readonly shaded = new WeakSet<Drawn>();
 
   private inShade(p: Piece) {
     for (const s of this.last)
@@ -479,13 +549,13 @@ export class Dressing {
   }
 
   /** The tint of a standing piece: the weather's, and the shade when it stands in one. */
-  private propTint(s: Sprite) {
+  private propTint(s: Drawn) {
     return this.shaded.has(s) ? multiply(this.tint.props, SHADE) : this.tint.props;
   }
 
   private drop(b: Built) {
     for (const s of b.sprites) {
-      this.lamps.delete(s);
+      this.lamps.delete(s as Sprite);
       this.fading.delete(s);
       if (!s.destroyed) s.destroy();
     }
@@ -516,6 +586,7 @@ export class Dressing {
       )
         near.push(...(this.planned(sites).get(s.key) ?? []));
     near.push(...this.paths(sites), ...this.verges(sites));
+    near.push(...(this.linePieces?.get(chunkKey(cx, cy)) ?? []));
     const mine = near
       .filter(
         (p) =>
@@ -528,7 +599,7 @@ export class Dressing {
     this.stats.pieces = mine.length;
     for (const p of mine) {
       const key = p.frame;
-      if (!atlas.has(key)) continue;
+      if (!p.wire && !atlas.has(key)) continue;
       // one flat piece and one single per tile; run segments are told apart by their position
       const spot =
         p.tiles.map((t) => `${t.x},${t.y}`).join('|') +
@@ -546,7 +617,43 @@ export class Dressing {
     return b.sprites.length;
   }
 
-  private show(p: Piece, key: string): Sprite[] {
+  /** Adds the wires between two poles, hung a little lower in the middle. */
+  private hang(p: Piece): Graphics {
+    const { axis, span } = p.wire!,
+      name = `${axis}${span}`,
+      half = tileToWorld(axis === 'x' ? span / 2 : 0, axis === 'y' ? span / 2 : 0),
+      zero = tileToWorld(0, 0);
+    let shape = this.wires.get(name);
+    if (!shape) {
+      this.wires.set(name, (shape = new GraphicsContext()));
+      const dx = half.x - zero.x,
+        dy = half.y - zero.y;
+      for (const [side, up] of WIRES) {
+        const x = axis === 'y' ? side : -side;
+        shape.moveTo(x - dx, -up - dy).quadraticCurveTo(x, -up + 2 * SAG * span, x + dx, dy - up);
+      }
+      shape.stroke({ color: 0x1d2026, width: 1, alpha: 0.55 });
+    }
+    const g = new Graphics(shape),
+      at = tileToWorld(p.tx, p.ty),
+      foot = p.tiles[0],
+      lift = this.host.surface(foot.x, foot.y).y - tileToWorld(foot.x, foot.y).y;
+    g.eventMode = 'none';
+    g.cullable = true;
+    g.position.set(at.x, at.y + lift);
+    g.zIndex = p.depth;
+    this.host.objects.addChild(g);
+    const k = `${p.id}/${p.frame}`,
+      since = this.fresh.get(k);
+    if (since !== undefined) {
+      g.alpha = Math.min(1, (this.clock - since) / FADE);
+      this.fading.set(g, k);
+    }
+    return g;
+  }
+
+  private show(p: Piece, key: string): Drawn[] {
+    if (p.wire) return [this.hang(p)];
     const { atlas, objects } = this.host,
       f = atlas.get(key),
       s = new Sprite(f.texture),
@@ -603,6 +710,7 @@ export class Dressing {
 
   destroy() {
     this.clear();
+    for (const shape of this.wires.values()) shape.destroy();
     this.flat.destroy({ children: true });
     this.shadows.destroy({ children: true });
   }

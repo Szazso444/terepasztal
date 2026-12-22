@@ -32,6 +32,7 @@ import {
 } from './dressingRules';
 import {
   COUNTRY_PIECES,
+  LINESIDE_PIECES,
   WORKS_PIECES,
   EMITTABLE,
   FLOWER_BEDS,
@@ -359,7 +360,9 @@ describe('placement', () => {
         'quarry',
         8,
         8,
-        (p) => p.length === 4 && p.every((q) => /rocks_|stone_|grindstone|workbench/.test(q.frame)),
+        (p) =>
+          p.length === 5 &&
+          p.every((q) => /rocks_|stone_|mine_tub|ore_heap|grindstone|workbench/.test(q.frame)),
       ),
     ).toBe(12);
     expect(has('warehouse', 8, 8, (p) => p.length >= 2, 2)).toBe(12);
@@ -1127,7 +1130,13 @@ describe('squares and countryside', () => {
       const m = country(seed);
       for (const name of names(planCountry({ map: m, road: lanes }, farms(m), []))) seen.add(name);
     }
-    for (const name of [...SQUARE_PIECES, ...COUNTRY_PIECES, ...WORKS_PIECES, ...STREET_PIECES])
+    for (const name of [
+      ...SQUARE_PIECES,
+      ...COUNTRY_PIECES,
+      ...WORKS_PIECES,
+      ...STREET_PIECES,
+      ...LINESIDE_PIECES,
+    ])
       expect(seen, name).toContain(name);
   });
 
