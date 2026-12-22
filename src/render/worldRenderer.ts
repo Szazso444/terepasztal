@@ -57,6 +57,7 @@ import { standOnGround, LEVEL_GROUND, type Ground } from './slope';
 import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
+import { palmAt } from './isle';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -805,6 +806,8 @@ export class WorldRenderer {
       tint: () => this.propTint,
       behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
       hidden: (x, y) => this.beamOver(x, y),
+      sway: (s, key) =>
+        this.treeSway.add(s, 'palm', (level) => this.surfaces.faded(key, atlas.get(key), level)),
     });
     this.dressing = new Dressing({
       atlas,
@@ -1440,12 +1443,14 @@ export class WorldRenderer {
   private readonly depositMarks = new Graphics();
   private propSprite(x: number, y: number, p: PropInstance) {
     if (p.kind === 'oil' && !this.seepShown(x, y)) return null;
-    const key = `props/${p.kind}_${p.variant}`;
+    // a palm has the islands' picture, which leans out over the water it stands by (isle.ts)
+    const isle = p.kind === 'palm' && this.atlas.has('isle/hut'),
+      key = isle ? `isle/${palmAt(this.map, x + p.ox, y + p.oy)}` : `props/${p.kind}_${p.variant}`;
     if (!this.atlas.has(key)) return null;
     const f = this.atlas.get(key);
     const s = new Sprite(f.texture);
     s.anchor.set(f.anchorX, f.anchorY);
-    if (isTree(p.kind)) s.scale.set(TREE_SCALE);
+    if (isTree(p.kind) && !isle) s.scale.set(TREE_SCALE);
     // a seep is mirrored and sized by its place, so a field of them is not a lattice of one stamp
     if (p.kind === 'oil') {
       const q = hash2(x + this.map.originX, y + this.map.originY, this.map.seed + 1409);
@@ -3745,7 +3750,7 @@ export class WorldRenderer {
   setWindowNight(night: number) {
     if (this.water) this.forWater.night = night;
     this.dressing.setNight?.(night);
-    this.banks.floaters.setNight(night);
+    this.banks.setNight(night);
     for (const [id, pool] of this.lightPools) {
       const owner = this.structures.get(id);
       pool.alpha = night * 0.34;

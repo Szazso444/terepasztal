@@ -1,6 +1,6 @@
 import { hash2 } from '../../engine/rng';
 import { levelAt } from '../../world/elevation';
-import { Biome, Terrain } from '../../world/tiles';
+import { Biome, climateAtIndex, Terrain } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 
 /**
@@ -33,8 +33,8 @@ const TO_TILES = (BLUR * Math.sqrt(2 * Math.PI)) / 2;
 /** Tiles the noise moves the line at most, by size: a point or a cove, a bend, a ripple. */
 const NOISE = [
   { size: 0.24, frequency: 0.17, seed: 2203 },
-  { size: 0.17, frequency: 0.46, seed: 2207 },
-  { size: 0.07, frequency: 1.35, seed: 2213 },
+  { size: 0.22, frequency: 0.46, seed: 2207 },
+  { size: 0.1, frequency: 1.35, seed: 2213 },
 ] as const;
 /** What the noise is multiplied by beside stone and ice, whose edge stands where their steps are. */
 const STONE_CALM = 0.35;
@@ -54,6 +54,21 @@ const MOUTH_REACH = 1.6;
 const BEACH_REACH = 3;
 /** Tiles over which the beach gives way to the ground behind it. */
 const BEACH_EDGE = 0.12;
+
+/** Tiles inland the distance to the water is worked out: further in it stays that. */
+export const INLAND_MAX = 5;
+/**
+ * The green of an island: tiles from the water where it begins, how far noise moves its border by
+ * size (tongues over the sand, tufts, blades), and the strip along the water it always leaves bare.
+ */
+const GREEN_FROM = 0.66,
+  GREEN_NOISE = [
+    { size: 0.62, frequency: 0.83, seed: 2221 },
+    { size: 0.3, frequency: 2.3, seed: 2227 },
+    { size: 0.11, frequency: 8.5, seed: 2237 },
+  ] as const,
+  BARE_STRIP = 0.3,
+  GREEN_EDGE = 0.1;
 
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -163,6 +178,10 @@ export class Shore {
   readonly body: Uint8Array;
   /** 1 on a lake's own sand, 2 on the sea's, 0 elsewhere */
   readonly sand: Uint8Array;
+  /** tiles from the middle of each land tile to that of the nearest water, up to INLAND_MAX */
+  readonly inland: Float32Array;
+  /** 1 on the land of the sea's own climate: an island's, sand and all */
+  readonly isle: Uint8Array;
   /** 1 on still water beside higher land */
   private readonly banked: Uint8Array;
   /** 1 within a tile of stone or ice */
@@ -183,6 +202,8 @@ export class Shore {
     this.kind = new Uint8Array(n);
     this.body = new Uint8Array(n);
     this.sand = new Uint8Array(n);
+    this.inland = new Float32Array(n);
+    this.isle = new Uint8Array(n);
     this.banked = new Uint8Array(n);
     this.stony = new Uint8Array(n);
     this.own = new Float32Array(n).fill(NaN);
@@ -198,6 +219,7 @@ export class Shore {
     this.any = any;
     if (!any) return;
     this.fillBodies();
+    this.fillInland();
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const i = y * w + x,
@@ -219,6 +241,31 @@ export class Shore {
           if (terrain[k] === Terrain.Sand && map.biome[k] !== Biome.Desert)
             this.sand[k] = Math.max(this.sand[k], this.body[i]);
         });
+      }
+  }
+
+  /** `inland` and `isle`: two sweeps over the map, each tile from those beside it. */
+  private fillInland() {
+    const { map, inland, isle } = this,
+      { w, h, terrain } = map;
+    for (let i = 0; i < w * h; i++) {
+      const land = terrain[i] !== Terrain.Water;
+      inland[i] = land ? INLAND_MAX : 0;
+      isle[i] = land && climateAtIndex(map, i) === Biome.Ocean ? 1 : 0;
+    }
+    const from = (i: number, x: number, y: number, step: number) => {
+      if (x >= 0 && y >= 0 && x < w && y < h)
+        inland[i] = Math.min(inland[i], inland[y * w + x] + step);
+    };
+    for (const back of [1, -1])
+      for (let k = 0; k < w * h; k++) {
+        const i = back > 0 ? k : w * h - 1 - k,
+          x = i % w,
+          y = Math.floor(i / w);
+        from(i, x - back, y, 1);
+        from(i, x, y - back, 1);
+        from(i, x - back, y - back, Math.SQRT2);
+        from(i, x + back, y - back, Math.SQRT2);
       }
   }
 
@@ -516,6 +563,45 @@ export class Shore {
    */
   beach(x: number, y: number, fray = 0) {
     return this.any ? smooth((this.read('beach', x, y, -9) + fray) / BEACH_EDGE + 0.5) : 0;
+  }
+  /** About how many tiles (x, y) lies inland of the water, 0 at a shore, smooth from tile to tile. */
+  inlandAt(x: number, y: number) {
+    const tx = Math.round(x),
+      ty = Math.round(y),
+      u = x - tx,
+      v = y - ty;
+    let sum = 0;
+    for (let b = -1; b <= 1; b++) {
+      const wy = b ? 0.5 * (0.5 + b * v) ** 2 : 0.75 - v * v;
+      for (let a = -1; a <= 1; a++)
+        sum +=
+          wy *
+          (a ? 0.5 * (0.5 + a * u) ** 2 : 0.75 - u * u) *
+          this.inland[this.index(tx + a, ty + b)];
+    }
+    return Math.max(0, sum - 0.5);
+  }
+  /**
+   * The share of green on an island's sand at (x, y), 0 to 1: it covers the island's inside, comes
+   * over the sand in tongues and leaves a bare strip along the water. 0 off the islands.
+   */
+  green(x: number, y: number) {
+    if (!this.any) return 0;
+    let tile = this.index(Math.round(x), Math.round(y));
+    if (this.kind[tile] !== LAND) tile = this.nearest(x, y, isLand);
+    if (tile < 0 || !this.isle[tile]) return 0;
+    const bare = -this.line(x, y) - BARE_STRIP;
+    if (bare < -GREEN_EDGE) return 0;
+    const wx = x + this.map.originX,
+      wy = y + this.map.originY;
+    let f = this.inlandAt(x, y) - GREEN_FROM,
+      fine = 0;
+    for (const n of GREEN_NOISE) {
+      const d = n.size * (noise(wx * n.frequency, wy * n.frequency, n.seed) * 2 - 1);
+      f += d;
+      if (n !== GREEN_NOISE[0]) fine += d;
+    }
+    return smooth(Math.min(f, bare + fine * 0.4) / GREEN_EDGE + 0.5);
   }
   /** How much of the water round (x, y) is a river's, 0 to 1, over about a tile. */
   river(x: number, y: number) {
