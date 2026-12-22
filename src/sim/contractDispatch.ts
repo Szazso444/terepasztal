@@ -5,7 +5,7 @@ import type { Station } from './stations';
 import type { Builder } from './build';
 import type { TrackGraph } from '../world/track';
 import { findPath, type PathSegment } from '../world/pathfinding';
-import { cargoDef } from './cargo';
+import { cargoDef, cargoName } from './cargo';
 import type { Notices } from './notices';
 import { STR } from '../strings';
 
@@ -37,6 +37,7 @@ export class ContractDispatcher {
     private readonly notices: Notices,
   ) {
     fleet.onJobHandedBack = (t, id, held) => this.handBack(t, id, held);
+    fleet.onWagonsFreed = (t, kinds) => this.wagonsFreed(t, kinds);
     const prev = fleet.onChanged;
     fleet.onChanged = () => {
       prev?.();
@@ -56,13 +57,19 @@ export class ContractDispatcher {
       this.release(c);
   }
 
-  /** trains that gave a contract back: they are not offered it again (not saved: a reload offers it afresh) */
+  /**
+   * Trains that gave a contract back: they are not offered it again until a wagon that takes its
+   * cargo has been emptied (`wagonsFreed`). Not saved: a reload offers it afresh.
+   */
   private refused = new Map<number, Set<number>>();
-  /** what blocked the train of a contract that was given back, for the failure text */
-  private held = new Map<number, string>();
-  /** The cargo that kept a contract's train from loading, when the train gave the job back. */
+  /** the train that gave a contract back last and the cargo that blocked it, for the texts */
+  private held = new Map<number, { train: number; cargo: string }>();
+  /**
+   * The cargo that kept a contract's train from loading, when the train gave the job back. Null
+   * once another train has taken the contract over: how it ends is that train's doing.
+   */
   heldBack(c: Contract): string | null {
-    return this.held.get(c.id) ?? null;
+    return this.held.get(c.id)?.cargo ?? null;
   }
   /** A train could not load for the cargo it carried and gave the job back: hand it on, or leave it open. */
   private handBack(t: Train, id: number, held: string) {
@@ -71,9 +78,17 @@ export class ContractDispatcher {
     let set = this.refused.get(id);
     if (!set) this.refused.set(id, (set = new Set()));
     set.add(t.id);
-    this.held.set(id, held);
+    this.held.set(id, { train: t.id, cargo: held });
     c.trainId = null;
     this.assign(c);
+  }
+  /** A train emptied wagons: a contract it gave back for want of them is open to it again. */
+  private wagonsFreed(t: Train, kinds: ReadonlySet<string>) {
+    for (const [id, trains] of this.refused) {
+      const c = this.board.byId(id);
+      if (!c || !kinds.has(c.cargo) || !trains.delete(t.id)) continue;
+      if (c.status === 'active' && !this.trainFor(c)) this.assign(c);
+    }
   }
 
   /** The train working a contract, if it is still in service. */
@@ -107,14 +122,21 @@ export class ContractDispatcher {
       const jammed = this.fleet.trains.some(
         (t) => this.fleet.inJam(t.id) && !!this.evaluate(t, c, origin, dest, true),
       );
+      // the train that gave it back is still in service: its full wagons are the reason
+      const held = this.held.get(c.id);
+      const full =
+        !!held && !!this.refused.get(c.id)?.has(held.train) && !!this.fleet.byId(held.train);
+      const name = contractTitle(c.name);
       this.notices.push(
         {
           key: `contract:${c.id}:train`,
           kind: 'warn',
           type: 'contract',
-          text: (jammed ? STR.notice.contractTrainsJammed : STR.notice.contractNoTrain)(
-            contractTitle(c.name),
-          ),
+          text: jammed
+            ? STR.notice.contractTrainsJammed(name)
+            : full
+              ? STR.notice.contractTrainFull(name, cargoName(held.cargo))
+              : STR.notice.contractNoTrain(name),
           target: { kind: 'tile', x: dest.x, y: dest.y },
         },
         60,
@@ -144,11 +166,13 @@ export class ContractDispatcher {
       cargo: c.cargo,
     });
     c.trainId = best.train.id;
+    if (this.held.get(c.id)?.train !== best.train.id) this.held.delete(c.id);
     return best.train;
   }
 
   /** The contract is over: its train drops the job and goes back to its program. */
   release(c: Contract) {
+    this.refused.delete(c.id);
     for (const t of this.fleet.trains) t.dropJob(c.id);
   }
 

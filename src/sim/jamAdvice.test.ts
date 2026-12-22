@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { jamScene, type JamScene, type Siding } from '../testing/jamScene';
 import { rules, DEFAULT_RULES, daySeconds } from './rules';
 import { setSupplyMode, DEFAULT_SUPPLY } from './supply';
-import { resetTrainIds } from './trains';
+import { resetTrainIds, type Train } from './trains';
 import { STR } from '../strings';
 import { contractTitle } from './contracts';
 import { trainsWithoutPassingPlace } from './passingPlace';
@@ -192,6 +192,39 @@ describe('a train held behind another', () => {
     expect(jamHours).toBeGreaterThan(0);
     expect(stuckInJam).toBe(0);
   }, 300_000);
+});
+
+describe('a jam that grows or shrinks', () => {
+  it('is told once, by its larger set of trains, and other jams beside it', () => {
+    const { fleet } = jamScene().w;
+    const trains = [1, 2, 3, 8, 9].map(
+      (id) =>
+        ({
+          id,
+          name: `T${id}`,
+          headTile: { x: id, y: 0 },
+          blocked: true,
+          claimBlocker: null,
+        }) as unknown as Train,
+    );
+    vi.spyOn(fleet, 'byId').mockImplementation((id) => trains.find((t) => t.id === id));
+    const log = fleet as unknown as { noteJam(group: Train[], now: number): void };
+    const note = (...ids: number[]) =>
+      log.noteJam(
+        ids.map((id) => trains.find((t) => t.id === id)!),
+        fleet.clockTime,
+      );
+    const told = () => fleet.jamGroups().map((g) => g.ids.join('-'));
+    note(1, 2);
+    note(8, 9);
+    expect(told().sort()).toEqual(['1-2', '8-9']);
+    // a third train runs up behind the first two
+    note(3, 1, 2);
+    expect(told().sort()).toEqual(['1-2-3', '8-9']);
+    // and gets away: the two left are one jam, not two
+    Object.assign(trains[2], { blocked: false });
+    expect(told().sort()).toEqual(['1-2', '8-9']);
+  });
 });
 
 describe('the notice for a contract no train can take', () => {

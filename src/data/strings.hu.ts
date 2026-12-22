@@ -957,6 +957,8 @@ export const HU: Strings = {
       `„${n}”: egyik vonat sem tudja teljesíteni (rossz kocsik, nincs sín vagy nincs hatótáv)`,
     contractTrainsJammed: (n: string) =>
       `„${n}”: nincs szabad vonat, mert akik vállalhatnák, beszorultak egy egyvágányú vonalra. Építs kitérőt, hogy elférjenek egymás mellett`,
+    contractTrainFull: (n: string, held: string) =>
+      `„${n}”: nincs szabad vonat, mert a vonata kocsijai tele vannak (${held}). Ha kiürülnek, újra vállalja`,
     famine: 'Elfogyott a személyzet élelme',
     trackWearing: 'Kopik a sín. Javítsd kézzel, vagy küldj karbantartó kocsit a Pályaudvarról.',
     trackBroken: (x: number, y: number) =>

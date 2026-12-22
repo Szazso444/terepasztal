@@ -1229,6 +1229,14 @@ export class Train {
     this.handedBack = [];
     return out;
   }
+  /** Cargo kinds that found a wagon emptied since the fleet last asked (`takeFreed`). Not saved. */
+  private freed: Set<string> | null = null;
+  /** The cargo kinds the wagons emptied since the last ask can take again (null: none was emptied). */
+  takeFreed(): ReadonlySet<string> | null {
+    const out = this.freed;
+    this.freed = null;
+    return out;
+  }
   /** What the wagons carry that is not the job's load from its origin (null: nothing). */
   private foreignCargo(): string | null {
     const j = this.job;
@@ -3580,6 +3588,7 @@ export class Train {
         w.amount = 0;
         w.cargo = null;
         w.origin = null;
+        for (const c of w.def.accepts ?? []) (this.freed ??= new Set()).add(c);
         this.wagonEmptied();
       }
     }

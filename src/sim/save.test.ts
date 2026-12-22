@@ -194,7 +194,8 @@ describe('the migration registry', () => {
     // station's, past the step that starts the works list, a works with no level, no work and no
     // rotation for the steps that fill a works', and past the step that builds the world
     // description, a generated world with no ground stored for the step that starts its store, and
-    // a wide straight and a transition for the step from v21 that lays the six lines.
+    // a wide straight and a transition for the step from v21 that lays the six lines, and the
+    // contract counts every game keeps for the step from v33 that starts the streak beside them.
     // A step that leaves the file as it found it must be quiet: the step from v24 fills in nothing,
     // as a file without the underground or the ground levels is a map as generated with nothing
     // dug, so there is nothing to put there.
@@ -216,6 +217,14 @@ describe('the migration registry', () => {
                 [3, 3, 'straight', 1, 'regular'],
                 [4, 3, 'transition', 1, 'regular'],
               ] as unknown as TrackTuple[],
+            }
+          : {}),
+        ...(m.from === 33
+          ? {
+              contracts: {
+                contracts: [],
+                stats: { completed: 4, failed: 1 },
+              } as unknown as SaveGame['contracts'],
             }
           : {}),
       };
@@ -5120,5 +5129,11 @@ describe('v33 to v34', () => {
     expect((runStep(33, had).contracts as { stats: { streak: number } }).stats.streak).toBe(7);
     const bare = { ...oldestSave(), version: 33 } as SaveGame;
     expect(runStep(33, bare).contracts).toEqual(bare.contracts);
+  });
+
+  it('tells the player: the fines it brings hold for the contracts the file has active', () => {
+    const j = migrate({ ...oldestSave(), version: 33 } as SaveGame);
+    expect(j.loadedFrom).toBe(33);
+    expect(j.migrationNotes?.[0]).toMatch(/deadline costs far more.*already taken/);
   });
 });

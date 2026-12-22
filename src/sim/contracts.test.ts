@@ -882,6 +882,24 @@ describe('what a contract pays and costs: fine, speed bonus, streak', () => {
     }
   });
 
+  it('counts the fines of the contracts already taken before it auto-accepts another', () => {
+    const { board, economy } = desk();
+    // land for two active contracts: the fines are what stands in the way, not the land
+    rules.contractOfferCount = 2;
+    economy.money = 1e6;
+    const first = board.generate(NOW, true)!;
+    expect(answerOffer(board, first, 'accept', NOW)).toBe('accepted');
+    const second = board.generate(NOW, true)!;
+    // enough for either fine alone, and one short of leaving anything after both
+    const both = board.failFine(first) + board.failFine(second);
+    economy.money = both;
+    expect(board.fineCovered(second)).toBe(true);
+    expect(answerOffer(board, second, 'accept', NOW)).toBe('asked');
+    expect(second.status).toBe('offer');
+    economy.money = both + 1;
+    expect(answerOffer(board, second, 'accept', NOW)).toBe('accepted');
+  });
+
   it('auto-accepts anything on Easy, where a miss costs nothing', () => {
     const { board, economy } = desk();
     rules.failPenaltyMul = modeRules('easy').failPenaltyMul;

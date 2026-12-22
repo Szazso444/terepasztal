@@ -866,8 +866,8 @@ export const MIGRATIONS: Migration[] = [
   },
   {
     from: 33,
-    quiet: true,
-    note: 'contracts keep a streak: the count of contracts completed in a row starts at 0',
+    // told, not quiet: the fines grew in the same build, for the contracts the file has active too
+    note: 'missing a contract deadline costs far more than before (15% of the payout on Normal, 30% on Hard, nothing on Easy) and giving a contract up costs half of that, for the contracts already taken too; contracts finished in time one after another earn a growing bonus, and that streak starts at 0',
     run: (j) => {
       const stats = isRecord(j.contracts) && isRecord(j.contracts.stats) ? j.contracts.stats : null;
       if (stats && stats.streak === undefined) stats.streak = 0;

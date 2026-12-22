@@ -3,7 +3,12 @@ import { newGame, type ModeRun } from '../testing/modeRun';
 import { DEFAULT_RULES, rules, daySeconds } from './rules';
 import { setSeasonOffset } from './weather';
 import { firstLineStops } from '../ui/depotView';
-import type { Train } from './trains';
+import { resetTrainIds, type Train } from './trains';
+import type { Contract } from './contracts';
+import { jamScene } from '../testing/jamScene';
+import { STR } from '../strings';
+import { contractTitle } from './contracts';
+import { cargoName } from './cargo';
 
 // A train that carries something else when a contract job starts must not wait at the job's origin
 // for ever (RW2-03): the stop list of the first line is farm, town, depot, and the depot's stock
@@ -145,6 +150,32 @@ describe('a contract job and the cargo already aboard', () => {
     handedBack = [];
   });
 
+  it('a contract given back is hauled by the same train once its wagons have been emptied', () => {
+    const back: Contract[] = [];
+    const w = play(14, (r, t) => {
+      const town = r.town()!;
+      town.store('food', town.roomFor('food'));
+      for (const wag of t.wagons) {
+        wag.cargo = 'food';
+        wag.amount = 5;
+        wag.origin = r.depot.id;
+      }
+      const prev = r.w.fleet.onJobHandedBack;
+      r.w.fleet.onJobHandedBack = (tr, id, held) => {
+        const c = r.w.contracts.byId(id)!;
+        prev?.(tr, id, held);
+        // the only train is the one that gave it back: nobody has the contract for now
+        if (!back.length) expect(c.trainId).toBeNull();
+        back.push(c);
+        // the town eats: on its next call the train can put the Food down
+        town.take('food', town.stored('food'));
+      };
+    });
+    expect(back.length).toBeGreaterThanOrEqual(1);
+    expect(back[0].trainId).toBe(w.run.w.fleet.trains[0].id);
+    expect(back[0].delivered).toBeGreaterThan(0);
+  }, 60_000);
+
   it('on the audit line most contracts of 40 days are paid, none dies empty at the origin', () => {
     const w = play(40);
     const row = w.run.row();
@@ -153,4 +184,65 @@ describe('a contract job and the cargo already aboard', () => {
     expect(w.zeroWhileBlocked).toBe(0);
     expect(w.worstBlocked).toBeLessThanOrEqual(LOAD_CYCLE);
   }, 120_000);
+});
+
+describe('a contract whose train gave it back', () => {
+  /** the opening with one train on a wheat contract, which it then gives back over Food aboard */
+  function handedBack() {
+    resetTrainIds();
+    const s = jamScene();
+    for (let h = 0; h < 24 * 6 && !s.acceptOffer(); h++) s.run(daySeconds() / 24);
+    const c = s.w.contracts.active[0];
+    expect(c.trainId).toBe(s.t1.id);
+    s.t1.dropJob(c.id);
+    s.w.fleet.onJobHandedBack!(s.t1, c.id, 'food');
+    const notice = () => {
+      s.w.notices.refresh({
+        trains: s.w.fleet.trains,
+        builder: s.w.builder,
+        power: s.w.power,
+        wear: s.w.builder.wear,
+        jams: s.w.fleet.jamGroups(),
+      });
+      return s.w.notices.list.find((n) => n.key === `contract:${c.id}:train`)?.text;
+    };
+    return { s, c, jobs: s.w.contractJobs, notice };
+  }
+
+  it('says that the full wagons are the reason when no other train can take over', () => {
+    const { c, jobs, notice } = handedBack();
+    expect(c.trainId).toBeNull();
+    expect(jobs.heldBack(c)).toBe('food');
+    expect(notice()).toBe(STR.notice.contractTrainFull(contractTitle(c.name), cargoName('food')));
+  });
+
+  it('is open to that train again when a wagon for its cargo is emptied, not before', () => {
+    const { s, c, jobs } = handedBack();
+    jobs.reassignOrphans();
+    expect(c.trainId).toBeNull();
+    s.w.fleet.onWagonsFreed!(s.t1, new Set(['coal']));
+    expect(c.trainId).toBeNull();
+    s.w.fleet.onWagonsFreed!(s.t1, new Set([c.cargo]));
+    expect(c.trainId).toBe(s.t1.id);
+    // the same train: what blocked it is still part of the story
+    expect(jobs.heldBack(c)).toBe('food');
+  });
+
+  it('does not blame the first train’s wagons once another train has it', () => {
+    const { s, c, jobs } = handedBack();
+    let t2: Train | null = null;
+    for (let h = 0; h < 48 && !t2; h++) {
+      s.run(daySeconds() / 24);
+      try {
+        t2 = s.addTrain('T2');
+      } catch {
+        /* a train still stands at the gate */
+      }
+    }
+    // T1 may have emptied its wagons meanwhile: what counts is the contract on the other train
+    s.t1.dropJob(c.id);
+    s.w.fleet.onJobHandedBack!(s.t1, c.id, 'food');
+    expect(c.trainId).toBe(t2!.id);
+    expect(jobs.heldBack(c)).toBeNull();
+  });
 });

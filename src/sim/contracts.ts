@@ -63,8 +63,9 @@ export type OfferPolicy = 'accept' | 'prompt' | 'deny';
 
 /**
  * Apply a policy to a new offer. This is the one place the rule lives: an offer is never accepted
- * automatically when the money does not cover the fine for missing its deadline (that miss would
- * end the game), nor while the land is full; it stays on the board to be answered by the player.
+ * automatically when the money does not cover missing it and every contract already taken (those
+ * misses would end the game), nor while the land is full; it stays on the board to be answered by
+ * the player.
  * Returns what became of it.
  */
 export function answerOffer(
@@ -77,7 +78,7 @@ export function answerOffer(
     board.decline(c);
     return 'declined';
   }
-  if (policy === 'accept' && board.fineCovered(c) && board.accept(c, now)) return 'accepted';
+  if (policy === 'accept' && board.allFinesCovered(c) && board.accept(c, now)) return 'accepted';
   return 'asked';
 }
 
@@ -446,6 +447,14 @@ export class ContractBoard {
    */
   fineCovered(c: Contract) {
     return this.economy.canAfford(this.failFine(c));
+  }
+  /**
+   * Whether the money covers missing `c` and every active contract too: several fines can be due
+   * before any of them pays, and each alone may fit where their sum does not.
+   */
+  allFinesCovered(c: Contract) {
+    const taken = this.active.filter((a) => a !== c).reduce((sum, a) => sum + this.failFine(a), 0);
+    return this.economy.canAfford(taken + this.failFine(c));
   }
   /**
    * The quick-delivery window of an active contract: how long it stays open (seconds) and what
