@@ -86,10 +86,37 @@ export const POT_GROUPS = [
   },
   // townhouses
   {
-    keys: names('townhouse', 'townhouse_2', 'townhouse_3', 'townhouse_4'),
+    keys: names('townhouse'),
     work: false,
     exact: true,
     at: [[175.5, 6]],
+  },
+  // the house's higher levels, each with a chimney at both ends of the roof
+  {
+    keys: names('townhouse_2'),
+    work: false,
+    at: [
+      [56.5, 3],
+      [153, 50],
+    ],
+  },
+  {
+    keys: names('townhouse_3'),
+    work: false,
+    at: [
+      [55, 3],
+      [156, 53],
+    ],
+  },
+  {
+    // its pots stand low against the roof behind them, so the seeds are texels inside a pot
+    keys: names('townhouse_4'),
+    work: false,
+    stack: true,
+    at: [
+      [73, 8],
+      [155, 47],
+    ],
   },
   { keys: names('townhouse_s0'), work: false, exact: true, at: [[121.5, 4]] },
   { keys: names('townhouse_s1', 'townhouse_s2'), work: false, exact: true, at: [[142.4, 5]] },

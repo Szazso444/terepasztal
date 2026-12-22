@@ -653,5 +653,47 @@
    4,
    2
   ]
+ },
+ "townhouse_2": {
+  "file": "townhouse_2.png",
+  "ax": 104.93,
+  "ay": 203.26,
+  "frames": [
+   "structures/townhouse_2"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_3": {
+  "file": "townhouse_3.png",
+  "ax": 105.43,
+  "ay": 216.78,
+  "frames": [
+   "structures/townhouse_3"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "townhouse_4": {
+  "file": "townhouse_4.png",
+  "ax": 110.21,
+  "ay": 244.64,
+  "frames": [
+   "structures/townhouse_4"
+  ],
+  "scale": 0.1261,
+  "fit": 1.15,
+  "span": [
+   1,
+   1
+  ]
  }
 }

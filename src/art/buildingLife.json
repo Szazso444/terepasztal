@@ -202,9 +202,18 @@
       { "dx": 29.18, "dy": -48.38, "work": false }
     ],
     "structures/townhouse": [{ "dx": 15.1, "dy": -49.25, "work": false }],
-    "structures/townhouse_2": [{ "dx": 15.1, "dy": -49.25, "work": false }],
-    "structures/townhouse_3": [{ "dx": 15.1, "dy": -49.25, "work": false }],
-    "structures/townhouse_4": [{ "dx": 15.1, "dy": -49.25, "work": false }],
+    "structures/townhouse_2": [
+      { "dx": -12.86, "dy": -50.56, "work": false },
+      { "dx": 11.95, "dy": -38.56, "work": false }
+    ],
+    "structures/townhouse_3": [
+      { "dx": -13.48, "dy": -53.94, "work": false },
+      { "dx": 11.77, "dy": -41.44, "work": false }
+    ],
+    "structures/townhouse_4": [
+      { "dx": -9.3, "dy": -60.91, "work": false },
+      { "dx": 11.2, "dy": -50.66, "work": false }
+    ],
     "structures/townhouse_s0": [{ "dx": 9.11, "dy": -32.12, "work": false }],
     "structures/townhouse_s1": [{ "dx": 10.4, "dy": -39, "work": false }],
     "structures/townhouse_s2": [{ "dx": 10.4, "dy": -39, "work": false }],

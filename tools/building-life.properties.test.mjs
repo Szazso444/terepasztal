@@ -106,8 +106,9 @@ describe('every pot, judged on the pixels alone', () => {
       'structures/town_2': [2, false],
       'structures/town_3': [2, false],
       'structures/townhouse': [1, false],
-      'structures/townhouse_2': [1, false],
-      'structures/townhouse_3': [1, false],
+      'structures/townhouse_2': [2, false],
+      'structures/townhouse_3': [2, false],
+      'structures/townhouse_4': [2, false],
       'structures/townhouse_s0': [1, false],
       'structures/townhouse_s1': [1, false],
       'structures/townhouse_s2': [1, false],
@@ -125,10 +126,8 @@ describe('every pot, judged on the pixels alone', () => {
   });
 
   it('sits where the issue measured it on the frames its picture shares', () => {
-    // townhouse_2, townhouse_4 and townhouse_s1 are not in the other test's table
+    // townhouse_s1 is not in the other test's table
     const asked = {
-      'structures/townhouse_2': [175.5, 6],
-      'structures/townhouse_4': [175.5, 6],
       'structures/townhouse_s1': [142.4, 5],
     };
     for (const [key, [x, y]] of Object.entries(asked)) {
