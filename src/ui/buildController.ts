@@ -2,6 +2,7 @@ import type { ReclassDir } from '../world/reclass';
 import { sfx } from '../engine/audio';
 import { ReclassStroke } from './reclassStroke';
 import { layRun, planRun, type RunPlan, type RunStep } from './autoCrossing';
+import { snapSwitch, type SwitchSnap } from '../sim/switchSnap';
 import {
   elbowPath,
   extendTrail,
@@ -679,6 +680,11 @@ export class BuildController {
     } else {
       for (const c of inp.clicks)
         if (c.button === 0 && inMap) {
+          const snap = snapSwitch(this.builder, t.x, t.y, item, this.rot);
+          if (snap) {
+            this.act(() => this.builder.placeLine(snap.pieces));
+            continue;
+          }
           const placed = this.act(() => this.builder.placeTrack(t.x, t.y, item, this.rot));
           // a piece that touches no track is no mistake, but the player should know it stands alone
           if (placed && !this.touchesTrack(t, item)) this.onTip?.(STR.build.pieceAlone);
@@ -692,6 +698,9 @@ export class BuildController {
       this.status('');
       return;
     }
+    // a switch held near an end it could join shows where it would join it
+    const snap = snapSwitch(this.builder, t.x, t.y, item, this.rot);
+    if (snap) return this.showSwitchSnap(snap, item);
     // a straight over a line across it previews the crossing it would lay there
     const step =
       item.kind === 'straight'
@@ -725,6 +734,38 @@ export class BuildController {
     this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
     this.ghostDiamond.tint = 0xffffff;
     this.status(this.pieceStatus(t, item, step ?? undefined));
+  }
+
+  /** The ghost, price and status line of a switch at the join it snapped to, straights and all. */
+  private showSwitchSnap(snap: SwitchSnap, item: TrackItem) {
+    const { x, y, check, pieces } = snap;
+    this.placement = { check, at: { x, y } };
+    if (this.ghost) this.ghost.visible = false;
+    this.showGhosts(
+      pieces.flatMap((p) => {
+        const frame = `track/${itemKey(p.item)}_${p.rot}`;
+        if (!isUnitKind(p.item.kind, p.item.cls)) return [{ x: p.x, y: p.y, frame }];
+        return footprintOf(p.x, p.y, p.item.kind, p.rot, p.item.cls).map((f, m) => ({
+          x: f.x,
+          y: f.y,
+          frame: `${frame}_m${m}`,
+        }));
+      }),
+      check.ok,
+    );
+    const straights = pieces.length - 1;
+    const price = straights
+      ? STR.build.lineTotal(
+          `${STR.build.runPieces(1, pieceName(item.kind))} + ${STR.build.runPieces(straights, pieceName('straight'))}`,
+          lineCost(check.cost),
+        )
+      : STR.build.cost(costRich(check.cost));
+    if (straights) this.note(check.ok ? lineCost(check.cost) : placementReason(check), !check.ok);
+    this.status(
+      [check.ok ? price : (placementReason(check) ?? ''), STR.build.rotate]
+        .filter(Boolean)
+        .join('   '),
+    );
   }
 
   /** The tiles around a piece's footprint that hold track: what it would join, or does. */
