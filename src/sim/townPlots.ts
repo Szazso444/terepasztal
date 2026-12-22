@@ -4,7 +4,7 @@
  * in front of a door, never closing a way across the land, and nothing is demolished. Ties are
  * broken by the map seed, so one seed grows one town.
  */
-import { facedTile, unbuildable, type Builder } from './build';
+import { unbuildable, type Builder } from './build';
 import { doorsOf, type PlaceDef } from './doors';
 import { roadCost } from './roads';
 import type { Town, TownRegistry } from './towns';
@@ -192,7 +192,7 @@ export function findPlot(
 
 /**
  * The next stretch of street: a straight run of up to `STREET_LENGTH` tiles going on from a road
- * of the town, or from the town hall's door when the town has none. No tile of it is on or beside
+ * of the town, or from a door of the town (the town hall's among them) when it has none. No tile of it is on or beside
  * the rails, on a platform, or beside another road, and it has to open plots beside it.
  */
 export function findStreet(
@@ -221,11 +221,13 @@ export function findStreet(
   const starts: { x: number; y: number }[] = [];
   for (const p of townTiles(b, towns, t, radius)) if (b.roads.has(p.x, p.y)) starts.push(p);
   const first = !starts.length;
-  if (first) {
-    const front = facedTile(hall.x, hall.y, 0);
-    const door = doorsOf(hall.def, hall.x, hall.y, hall.rot).find((d) => d.kind === 'street');
-    starts.push(door?.reach ?? front);
-  }
+  // the town hall's door, and where that one is shut the other doors of the town
+  if (first)
+    for (const p of b.doorPlaces()) {
+      if (towns.townAt(p.x, p.y)?.id !== t.id) continue;
+      const door = doorsOf(p.def, p.x, p.y, p.rot).find((d) => d.kind === 'street');
+      if (door) starts.push(door.reach);
+    }
 
   let best: { tiles: { x: number; y: number }[]; score: number } | null = null;
   for (const from of starts)

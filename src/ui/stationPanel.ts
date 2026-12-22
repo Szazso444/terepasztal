@@ -196,7 +196,9 @@ export class StationPanel {
     if (this.held || this.renaming) return;
     // only a Townhouse has a council, and the level editor has none
     const governed = this.h.council && !this.h.builder.free ? this.townOf(s) : null;
-    this.tabs.get('council')!.style.display = governed ? '' : 'none';
+    const councilButton = this.tabs.get('council')!;
+    councilButton.style.display = governed ? '' : 'none';
+    councilButton.parentElement?.classList.toggle('six', !!governed);
     if (this.tab === 'council' && !governed) this.tab = 'overview';
     for (const [id, b] of this.tabs) b.classList.toggle('on', id === this.tab);
     this.drawHead(s);

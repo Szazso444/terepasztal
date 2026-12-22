@@ -326,6 +326,19 @@ describe('a council at work', () => {
       expect(s.w.builder.track.has(x, y)).toBe(false);
   });
 
+  it('lays its first street from another door when the town hall’s is blocked', () => {
+    const s = scene();
+    s.w.builder.free = true;
+    // the town hall’s street door opens onto (30, 29)
+    s.w.builder.placeDecor(30, 29, HOUSE_ID, 0);
+    s.w.builder.free = false;
+    s.w.houses.finishAll();
+    for (const h of s.w.houses.houses.values()) h.residents = s.w.houses.capacity(h);
+    govern(s, 2);
+    run(s, 24, 1200);
+    expect(s.w.builder.roads.size).toBeGreaterThan(0);
+  });
+
   it('upgrades a station of the town only at level 3', () => {
     const at2 = scene({ full: false });
     at2.w.economy.tier = 1;

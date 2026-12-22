@@ -32,10 +32,11 @@ export function councilTab(v: CouncilView, act: CouncilActions): HTMLElement[] {
     if (v.line)
       out.push(
         sectionHeader(T.state),
+        // the tone goes on the span: `.tp-note` sets its own dim colour
         el(
           'div',
-          { class: `tp-note ${TONE[v.line.tone]}` },
-          el('span', {}, ...withIcons(v.line.text)),
+          { class: 'tp-note' },
+          el('span', { class: TONE[v.line.tone] }, ...withIcons(v.line.text)),
         ),
       );
     out.push(
@@ -57,7 +58,8 @@ export function councilTab(v: CouncilView, act: CouncilActions): HTMLElement[] {
   }
   const n = v.next;
   if (!n) return [...out, note(T.highest, 'tp-note')];
-  const buy = btn(n.button, () => act.buy(), 'accent');
+  // the accent colour would hide that the button is shut
+  const buy = btn(n.button, () => act.buy(), n.enabled ? 'accent' : '');
   buy.disabled = !n.enabled;
   // with no council the header already offers the first level: its price is all that is left to say
   if (v.on !== null) out.push(sectionHeader(T.next, n.name), note(n.does, 'tp-note'));
@@ -72,6 +74,8 @@ export function councilTab(v: CouncilView, act: CouncilActions): HTMLElement[] {
     el('div', { class: 'tp-note' }, buy),
   );
   if (n.reason)
-    out.push(el('div', { class: 'tp-note amber' }, el('span', {}, ...withIcons(n.reason))));
+    out.push(
+      el('div', { class: 'tp-note' }, el('span', { class: 'amber' }, ...withIcons(n.reason))),
+    );
   return out;
 }

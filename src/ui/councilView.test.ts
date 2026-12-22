@@ -87,6 +87,14 @@ describe('what the town hall says about its council', () => {
     expect(v.works[0]).toContain('%');
   });
 
+  it('never calls an unfinished work finished', () => {
+    const s = scene();
+    s.govern(1);
+    s.w.council.tick(1);
+    for (const h of s.w.houses.houses.values()) if (h.progress < 1) h.progress = 0.999;
+    expect(s.view().works[0]).toContain('99%');
+  });
+
   it('gives the rank and the people of the town', () => {
     const s = scene();
     const v = s.view();

@@ -127,7 +127,7 @@ export function councilView(
     does: st.level ? T.does[st.level - 1] : T.none,
     on: st.level ? st.on : null,
     reserve: st.level ? st.reserve : null,
-    works: council.works(t).map((w) => T.work(w.name, w.level, Math.round(w.progress * 100))),
+    works: council.works(t).map((w) => T.work(w.name, w.level, Math.floor(w.progress * 100))),
     line: decisionLine(council.decide(t)),
     next: offer(council, towns, builder, t),
   };
