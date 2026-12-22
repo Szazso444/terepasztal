@@ -1,6 +1,7 @@
 /**
  * The wild plants of open land: drifts of one flower on the meadow, tall grass where the sward is
- * thick, ferns and toadstools at the edge of a wood, heather and cotton grass in the cool country.
+ * thick, ferns and mossy stumps at the edge of a wood, heather and cotton grass in the cool country,
+ * dune grass and driftwood on the shore, cactus and sandstone in the desert, alpine flowers high up.
  * The pictures are in the `banks` atlas group (tools/bank-sprites.mjs), and riverBankView.ts draws
  * them as it draws the stones of a bank.
  *
@@ -32,15 +33,30 @@ const SWARD: Partial<Record<Biome, readonly string[]>> = {
 };
 /** What grows in the half shade beside a wood. */
 const EDGE: Partial<Record<Biome, readonly string[]>> = {
-  [Biome.Plains]: ['ferns', 'bluebells', 'foxgloves', 'grass_tall', 'toadstools'],
-  [Biome.Forest]: ['ferns', 'ferns', 'bluebells', 'foxgloves', 'bilberry', 'toadstools'],
-  [Biome.Taiga]: ['bilberry', 'ferns', 'heather', 'juniper', 'toadstools'],
+  [Biome.Plains]: ['ferns', 'bluebells', 'foxgloves', 'grass_tall', 'anemones', 'raspberry'],
+  [Biome.Forest]: [
+    ...['ferns', 'ferns', 'bluebells', 'foxgloves', 'bilberry', 'toadstools'],
+    ...['anemones', 'raspberry', 'stump_moss', 'boulder_moss'],
+  ],
+  [Biome.Taiga]: ['bilberry', 'ferns', 'heather', 'juniper', 'toadstools', 'boulder_moss'],
   [Biome.Swamp]: ['ferns', 'grass_tall', 'toadstools'],
 };
+/** On dry ground: patches of one kind, bare sand between them. */
+const DRY = ['thornbush', 'cactus_low', 'sandstone', 'agave', 'thornbush'],
+  /** on a beach, and on its tiles beside the water: most beaches are a tile wide */
+  SHORE = ['dunegrass', 'dunegrass', 'seakale', 'driftwood'],
+  TIDE = ['dunegrass', 'rocks_weed', 'driftwood', 'dunegrass', 'seakale'],
+  /** on hills and other high ground below the snow */
+  ALPINE = ['alpine_pink', 'edelweiss', 'dwarf_pine', 'alpine_pink', 'dwarf_pine'];
 /** Every wild plant that some rule places. */
-export const WILD_PLANTS = new Set(
-  [DRIFTS, SWARD, EDGE].flatMap((table) => Object.values(table).flat()),
-);
+export const WILD_PLANTS = new Set([
+  ...[DRIFTS, SWARD, EDGE].flatMap((table) => Object.values(table).flat()),
+  ...DRY,
+  ...SHORE,
+  ...TIDE,
+  ...ALPINE,
+  'cairn',
+]);
 
 /** The drift field above this has flowers; a tile in its middle has two clumps now and then. */
 const DRIFT = 0.56,
@@ -48,6 +64,12 @@ const DRIFT = 0.56,
   IN_DRIFT = 0.58,
   AT_EDGE = 0.26,
   IN_SWARD = 0.06,
+  /** the same for a dry patch, a beach, its waterline and high ground; a cairn is a rare find */
+  IN_DRY = 0.3,
+  ON_SHORE = 0.24,
+  AT_TIDE = 0.2,
+  HIGH_UP = 0.16,
+  CAIRN = 0.008,
   /** tiles across one patch of a single kind of flower */
   PATCH = 11;
 
@@ -65,22 +87,26 @@ export function meadowFor(map: GameMap, x: number, y: number, ctx: BankContext):
     inside = (xx: number, yy: number) => xx >= 0 && yy >= 0 && xx < w && yy < h;
   if (!inside(x, y)) return [];
   const terrain = map.terrain[i] as Terrain;
-  if (terrain !== Terrain.Grass && terrain !== Terrain.Hill) return [];
+  if (terrain !== Terrain.Grass && terrain !== Terrain.Hill && terrain !== Terrain.Sand) return [];
   const climate = climateAtIndex(map, i),
     biome = climate as Biome;
-  if (!DRIFTS[biome]) return [];
+  const beach = map.biome[i] === Biome.Beach,
+    dry = biome === Biome.Desert;
+  if (!beach && !dry && (terrain === Terrain.Sand || !DRIFTS[biome])) return [];
   if (map.props.get(i)?.length || ctx.occupied(x, y) || ctx.paved(x, y) || ctx.deck(x, y))
     return [];
   // none in the snow, on a wall, or on a bank, which has plants of its own
   if (levelAt(map, x, y) >= (BIOME_DEFS[climate]?.snowLevel ?? Infinity) - 0.5) return [];
   if (onWall(map, x, y)) return [];
-  let wood = false;
+  let wood = false,
+    wet = false;
   for (let dy = -1; dy <= 1; dy++)
     for (let dx = -1; dx <= 1; dx++) {
       if (!inside(x + dx, y + dy)) continue;
       const t = map.terrain[(y + dy) * w + x + dx] as Terrain;
-      if (t === Terrain.Water || t === Terrain.Ice) return [];
+      if (t === Terrain.Water || t === Terrain.Ice) wet = true;
     }
+  if (wet && !beach) return [];
   for (const [dx, dy] of N4)
     if (inside(x + dx, y + dy) && map.terrain[(y + dy) * w + x + dx] === Terrain.Forest)
       wood = true;
@@ -92,13 +118,34 @@ export function meadowFor(map: GameMap, x: number, y: number, ctx: BankContext):
     pick = (list: readonly string[], v: number) =>
       list[Math.min(list.length - 1, Math.floor(v * list.length))],
     out: BankPiece[] = [],
-    put = (id: string, k: number) =>
+    put = (id: string, k: number, spread = 0.7) =>
       out.push({
         id,
-        x: x + (roll(k) - 0.5) * 0.7,
-        y: y + (roll(k + 1) - 0.5) * 0.7,
+        x: x + (roll(k) - 0.5) * spread,
+        y: y + (roll(k + 1) - 0.5) * spread,
         foam: false,
       });
+
+  if (beach) {
+    // near the middle of the tile: the painted shoreline wanders over its edges
+    if (wet) {
+      if (r < AT_TIDE) put(pick(TIDE, roll(1)), 2, 0.25);
+    } else if (r < ON_SHORE) put(pick(SHORE, roll(1)), 2);
+    return out;
+  }
+  if (dry) {
+    const patch = surfaceNoise(wx / 7 + 11.3, wy / 7 + 5.9, map.seed + 2269);
+    if (clusterNoise('drift', wx, wy, map.seed) > 0.5 && r < IN_DRY)
+      put(pick(DRY, (patch * 3 + roll(1) * 0.4) % 1), 2);
+    return out;
+  }
+  if (terrain === Terrain.Hill || levelAt(map, x, y) > 3) {
+    if (r < CAIRN) put('cairn', 2, 0.4);
+    else if (r < HIGH_UP) {
+      put(pick(ALPINE, roll(1)), 2);
+      return out;
+    }
+  }
 
   const drift = clusterNoise('drift', wx, wy, map.seed);
   if (wood) {

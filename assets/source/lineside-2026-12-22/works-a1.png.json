@@ -1,0 +1,44 @@
+{
+ "at": "2026-12-22T09:17:12.488Z",
+ "model": "gemini-nano-banana-3",
+ "prompt": "Make one sprite sheet of small isometric game props that stand in the yards of mines, sawmills, quarries and factories, for a cosy railway town game, set between 1900 and 1950.\nImage 1 is for the look only (palette, painted pixel-art finish, stone, wood, iron, plants) and for the scale: copy its style, not its objects and not its layout.\n\nCamera for every object: orthographic 2:1 isometric, no perspective; flat bases run along lines at 26.6 degrees to the horizontal. One light from the upper left: left and top faces lit, right faces in shade. Broad painted colour clusters, crisp edges, no noise, no text, no letters, no numbers.\n\nLayout: a strict grid of 4 columns by 4 rows, each object alone and centred in its own cell, wide empty gaps, nothing touching or crossing a cell border. No ground, no ground tile, no ground shadow, fully transparent background.\n\nThe closed inventory, row by row, left to right:\nRow 1: (1) a small rusty iron mine tub on four wheels, full of black coal; (2) a stack of round pine logs held by four upright stakes, its length running from upper left down to lower right; (3) a tall, airy stack of fresh yellow sawn boards with thin spacers between the layers; (4) a cone-shaped heap of yellow sawdust with a wooden shovel.\nRow 2: (5) a cone-shaped heap of reddish-brown iron ore; (6) a heap of squared pale stone blocks, some cut, some rough; (7) a neat stack of red bricks on a wooden pallet, one corner taken away; (8) a pyramid of six wooden barrels lying on their sides.\nRow 3: (9) four upright steel oil drums, two dark green, two rusty red; (10) a hand-cranked wooden derrick crane with a hook, on a square timber base; (11) a stack of dark steel girders on two bearers, its length running from upper left down to lower right; (12) a big spoked iron flywheel leaning on a timber frame.\nRow 4: (13) a grindstone on a wooden frame with a small water trough; (14) a pile of full grey-brown sacks, about eight; (15) a small open-sided timber shelter with a sloping tin roof over a workbench; (16) a wooden sledge loaded with three short logs and a chain.\nThis list is complete; nothing else is in the picture.",
+ "refs": [
+  {
+   "file": "ref-yards.png",
+   "sha256": "2d0fd78fe3b77f45d6b8ae9d1c0d8bb3a3e40e00acf89bad8d7117a8579ea6e4"
+  }
+ ],
+ "size": null,
+ "aspect": null,
+ "transparent": true,
+ "thinking": "minimal",
+ "width": 1344,
+ "height": 756,
+ "usd": 0.042,
+ "usage": {
+  "total_tokens": 3584,
+  "total_input_tokens": 1676,
+  "input_tokens_by_modality": [
+   {
+    "modality": "text",
+    "tokens": 556
+   },
+   {
+    "modality": "image",
+    "tokens": 1120
+   }
+  ],
+  "total_cached_tokens": 0,
+  "total_output_tokens": 1120,
+  "output_tokens_by_modality": [
+   {
+    "modality": "image",
+    "tokens": 1120
+   }
+  ],
+  "total_tool_use_tokens": 0,
+  "total_thought_tokens": 788,
+  "initial_input_tokens": 1676
+ },
+ "id": null
+}

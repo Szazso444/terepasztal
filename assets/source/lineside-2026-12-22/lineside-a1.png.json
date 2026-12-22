@@ -1,0 +1,44 @@
+{
+ "at": "2026-12-22T09:16:55.470Z",
+ "model": "gemini-nano-banana-3",
+ "prompt": "Make one sprite sheet of small isometric game props that stand beside a railway line, for a cosy railway town game, set between 1900 and 1950.\nImage 1 is for the look only (palette, painted pixel-art finish, stone, wood, iron, plants) and for the scale: copy its style, not its objects and not its layout.\n\nCamera for every object: orthographic 2:1 isometric, no perspective; flat bases run along lines at 26.6 degrees to the horizontal. One light from the upper left: left and top faces lit, right faces in shade. Broad painted colour clusters, crisp edges, no noise, no text, no letters, no numbers.\n\nLayout: a strict grid of 4 columns by 4 rows, each object alone and centred in its own cell, wide empty gaps, nothing touching or crossing a cell border. No ground, no ground tile, no ground shadow, fully transparent background.\n\nThe closed inventory, row by row, left to right:\nRow 1: (1) a wooden telegraph pole with two crossarms and white porcelain insulators, no wires; (2) a neat stack of dark tarred wooden railway sleepers, its length running from upper left down to lower right; (3) a pile of four rusty steel rails on two short wooden bearers, its length running from upper left down to lower right; (4) a small platelayers' hut of black tarred planks with a brick chimney and one door.\nRow 2: (5) a cast-iron water crane: a grey-green standpipe with a swinging arm and a leather hose; (6) a coal bunker: three low walls of old sleepers with a heap of black coal; (7) a round iron water tank on a short brick base; (8) an iron lineside oil lamp on a short post, unlit.\nRow 3: (9) a small white distance stone with a rounded top, blank; (10) a wooden buffer stop with two round iron buffers and a red cross beam, facing lower left; (11) a hand-pumped rail trolley with four small iron wheels and a double lever; (12) a heap of grey ballast stones with a shovel stuck in it.\nRow 4: (13) a low wooden loading ramp of planks, rising from lower left to upper right; (14) a small signalman's vegetable patch: a low plank frame with cabbages and beans on poles; (15) a level-crossing keeper's sentry box: narrow, white and green planks, a small pointed roof; (16) a stack of three tool chests with a coiled rope and a red hand lamp on top.\nThis list is complete; nothing else is in the picture.",
+ "refs": [
+  {
+   "file": "ref-yards.png",
+   "sha256": "2d0fd78fe3b77f45d6b8ae9d1c0d8bb3a3e40e00acf89bad8d7117a8579ea6e4"
+  }
+ ],
+ "size": null,
+ "aspect": null,
+ "transparent": true,
+ "thinking": "minimal",
+ "width": 1344,
+ "height": 756,
+ "usd": 0.0432,
+ "usage": {
+  "total_tokens": 3769,
+  "total_input_tokens": 1711,
+  "input_tokens_by_modality": [
+   {
+    "modality": "image",
+    "tokens": 1120
+   },
+   {
+    "modality": "text",
+    "tokens": 591
+   }
+  ],
+  "total_cached_tokens": 0,
+  "total_output_tokens": 1120,
+  "output_tokens_by_modality": [
+   {
+    "modality": "image",
+    "tokens": 1120
+   }
+  ],
+  "total_tool_use_tokens": 0,
+  "total_thought_tokens": 938,
+  "initial_input_tokens": 1711
+ },
+ "id": null
+}

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import banks from '../../public/assets/banks.json';
 import { generateMap } from '../world/mapgen';
-import { Terrain, type GameMap } from '../world/tiles';
+import { Biome, climateAtIndex, Terrain, type GameMap } from '../world/tiles';
 import { meadowFor, WILD_PLANTS } from './meadow';
 import type { BankContext, BankPiece } from './riverBank';
 
 const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
+
+const OPEN: number[] = [Terrain.Grass, Terrain.Hill, Terrain.Sand];
 
 function all(map: GameMap, ctx = open) {
   const out: (BankPiece & { tx: number; ty: number })[] = [];
@@ -23,11 +25,11 @@ describe('wild plants', () => {
     maps.forEach((map, m) => {
       expect(all(map)).toEqual(plants[m]);
       let land = 0;
-      for (const t of map.terrain) if (t === Terrain.Grass || t === Terrain.Hill) land++;
+      for (const t of map.terrain) if (OPEN.includes(t)) land++;
       expect(plants[m].length).toBeGreaterThan(land * 0.02);
       expect(plants[m].length).toBeLessThan(land * 0.3);
       for (const p of plants[m]) {
-        expect([Terrain.Grass, Terrain.Hill]).toContain(map.terrain[p.ty * map.w + p.tx]);
+        expect(OPEN).toContain(map.terrain[p.ty * map.w + p.tx]);
         expect(map.props.get(p.ty * map.w + p.tx)?.length ?? 0).toBe(0);
         // it stands on its own tile, so clearing the tile clears the plant
         expect(Math.max(Math.abs(p.x - p.tx), Math.abs(p.y - p.ty))).toBeLessThan(0.5);
@@ -41,6 +43,18 @@ describe('wild plants', () => {
       expect(banks.frames, id).toHaveProperty([`banks/${id}`]);
       expect(seen, id).toContain(id);
     }
+  });
+
+  it('keep to their own country: shore things on beaches, cactus in the desert only', () => {
+    maps.forEach((map, m) => {
+      for (const p of plants[m]) {
+        const i = p.ty * map.w + p.tx;
+        if (/dunegrass|driftwood|seakale|rocks_weed/.test(p.id))
+          expect(map.biome[i], p.id).toBe(Biome.Beach);
+        if (/cactus|agave|sandstone|thornbush/.test(p.id))
+          expect(climateAtIndex(map, i), p.id).toBe(Biome.Desert);
+      }
+    });
   });
 
   it('give way to whatever is built or laid', () => {

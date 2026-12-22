@@ -98,6 +98,27 @@ export const MEADOW_PIECES = [
   ['heather_rock', 21, 0.24],
 ].map(([id, width, foot]) => ({ id, width, foot, stone: false, grounded: true }));
 
+/** What lies wild on the shore, in the desert, at the edge of deep woods and high up; cut the same way. */
+export const WILDS = '../lineside-2026-12-22/shore-a1.png';
+export const WILD_PIECES = [
+  ['dunegrass', 21, 0.2],
+  ['driftwood', 22, 0.24],
+  ['seakale', 19, 0.24],
+  ['rocks_weed', 20, 0.24],
+  ['cactus_low', 17, 0.24],
+  ['agave', 17, 0.24],
+  ['thornbush', 19, 0.2],
+  ['sandstone', 23, 0.24],
+  ['stump_moss', 20, 0.24],
+  ['anemones', 20, 0.26],
+  ['boulder_moss', 21, 0.22],
+  ['raspberry', 19, 0.2],
+  ['alpine_pink', 20, 0.24],
+  ['edelweiss', 17, 0.2],
+  ['dwarf_pine', 24, 0.22],
+  ['cairn', 12, 0.24],
+].map(([id, width, foot]) => ({ id, width, foot, stone: false, grounded: true }));
+
 export const PLANTS = 'plants-a1.png';
 /** The plants sheet: 4 cells by 2. */
 const PLANT_CELLS = [
@@ -322,6 +343,7 @@ export function run({ source = SOURCE_DIR, assets = DEFAULT_ASSETS, check = fals
     ...finishSheet(banks),
     ...finishSheet(read(STONES), STONE_PIECES),
     ...finishSheet(read(MEADOW), MEADOW_PIECES),
+    ...finishSheet(read(WILDS), WILD_PIECES),
   ];
   const { sheet, frames } = packFrames(items, 2048);
   const text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n';
