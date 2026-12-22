@@ -60,6 +60,9 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   // The rocks, reeds and shrubs of the river banks and lake shores (tools/bank-sprites.mjs;
   // src/render/riverBank.ts places them); without the file the shore keeps its reed tufts.
   { name: 'banks', generate: emptyAtlas },
+  // Dark sea rocks, sunken stones, reed beds and spray (tools/searock-sprites.mjs;
+  // src/render/seaRocks.ts places them); without the file the sea has none.
+  { name: 'searocks', generate: emptyAtlas },
   // The boats at every heading (tools/boat-sprites.mjs; src/render/boatView.ts draws them); without
   // the file no boat is on the water.
   { name: 'boats', generate: emptyAtlas },

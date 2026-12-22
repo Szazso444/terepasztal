@@ -32,6 +32,8 @@ export interface StandsInWater {
   /** half its footing at the waterline, in tiles */
   r: number;
   kind: 'stone' | 'pile';
+  /** a rock: the points where it meets the water, x and y by turns, in tiles from its place */
+  foot?: readonly number[];
 }
 
 /** A lantern that hangs over the water: its foot in map tiles, its height in world pixels. */

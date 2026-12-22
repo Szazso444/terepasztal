@@ -1,0 +1,48 @@
+{
+ "at": "2026-12-22T21:33:49.601Z",
+ "model": "gemini-nano-banana-3",
+ "prompt": "Make one sprite sheet of small isometric things that stand in the sea and in lakes for a cosy railway town game: dark sea rocks, sunken stones, beds of reed, and bursts of spray.\nImage 1 is for the look only (painted pixel-art finish, angular stones with flat facets, plants, scale of the brush): copy its style, not its objects and not its layout. Image 2 shows the game's own loose stones: keep their facets and crisp dark joints, but every stone in this sheet is DARKER and wetter than those.\n\nCamera for every object: orthographic 2:1 isometric, no perspective, seen from above at 30 degrees, so the flat top of every stone shows. One light from the upper left: top faces warm light grey, left faces mid grey-brown, right faces deep blue-grey shade. Broad painted colour clusters, crisp edges, no noise, no text.\n\nLayout: a strict grid of 4 columns by 5 rows, each object alone and centred in its own cell, wide empty gaps, nothing touching or crossing a cell border. No ground, no water surface, no foam round the stones, no ground tile, no shadow, fully transparent background.\n\nThe stones: natural sea rock, dark basalt, broken into chunky angular blocks and boulders of clearly DIFFERENT sizes, tumbled, some leaning, never a neat wall or a row of equal cubes. The upper third is dry, warm grey with a little ochre lichen. The lower part is wet: nearly black blue-green, with patches of dark olive seaweed right at the foot. Each group ends below in an uneven clean line where the water would be.\n\nThe closed inventory, row by row, left to right:\nRow 1: (1) a large wide group of nine rocks, two tall ones in the middle, small ones round them; (2) a long low group of eight rocks, its length running from upper left down to lower right, the largest at the upper left end; (3) a long low group of eight rocks, its length running from upper right down to lower left, the largest in the middle; (4) a tall craggy sea stack of four leaning blocks with a tuft of grass and one patch of pink sea thrift on its top, three small rocks at its foot.\nRow 2: (5) a group of four rocks, one large and three small; (6) two rocks leaning on each other and a small one apart; (7) one large single boulder with a flat sloping top; (8) one small low rock.\nRow 3, stones that lie wholly under water, flat and low, all of one even dark teal-green colour with only slightly lighter top faces and soft edges: (9) a wide loose group of seven sunken boulders with gaps between them; (10) a loose scatter of nine small sunken stones of different sizes; (11) one large broken sunken slab in three pieces; (12) a long loose trail of six sunken stones running from upper left down to lower right.\nRow 4, plants that stand in shallow water, bright fresh greens with yellow-green lit tips on the left and dark blue-green bases: (13) a dense bed of tall reeds with brown cattails, long, running from upper left down to lower right; (14) a dense bed of tall reeds with feathery pale plumes, long, running from upper right down to lower left; (15) a round thick clump of tall reeds with cattails; (16) a thin low patch of young rushes standing apart from each other.\nRow 5, sea spray, pure white with pale blue-grey shade, painted as solid clusters of droplets with ragged edges, no stones in them: (17) a low wide splash just starting; (18) a tall fan-shaped burst of spray at its highest, dense at the foot and broken into drops at the top; (19) the same burst falling apart, thinner, arching down to the right; (20) a few last scattered drops and wisps.\nThis list is complete; nothing else is in the picture.",
+ "refs": [
+  {
+   "file": "/tmp/claude-0/s/578497800439/scratchpad/szikla/ref1.png",
+   "sha256": "421fe3f8d098d58625e1a366f815ba483351ca13e288413a01a8e54b5bf59e48"
+  },
+  {
+   "file": "/tmp/claude-0/s/578497800439/scratchpad/szikla/ref2.png",
+   "sha256": "9bf54179bc4888a21aeb0b9c4835f1b1eaffff642f4b7c30eeb29eace0e3e190"
+  }
+ ],
+ "size": "1K",
+ "aspect": "4:5",
+ "transparent": true,
+ "thinking": "minimal",
+ "width": 895,
+ "height": 1120,
+ "usd": 0.0466,
+ "usage": {
+  "total_tokens": 5346,
+  "total_input_tokens": 3110,
+  "input_tokens_by_modality": [
+   {
+    "modality": "image",
+    "tokens": 2240
+   },
+   {
+    "modality": "text",
+    "tokens": 870
+   }
+  ],
+  "total_cached_tokens": 0,
+  "total_output_tokens": 1120,
+  "output_tokens_by_modality": [
+   {
+    "modality": "image",
+    "tokens": 1120
+   }
+  ],
+  "total_tool_use_tokens": 0,
+  "total_thought_tokens": 1116,
+  "initial_input_tokens": 3110
+ },
+ "id": null
+}

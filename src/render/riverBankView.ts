@@ -12,6 +12,9 @@ import { seaCovers } from './edgeCoast';
 import { meadowFor, WILD_PLANTS } from './meadow';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { StandsInWater } from './water/parts';
+import { seaRocksFor, SPRAYED, SUNKEN } from './seaRocks';
+import { Spray } from './spray';
+import feet from './water/stoneFeet.json';
 import { AFLOAT, waterLifeFor } from './waterLife';
 import { Terrain, type GameMap } from '../world/tiles';
 
@@ -31,6 +34,8 @@ export interface BankHost {
   tint(): number;
   /** rails run just in front of the point, on the camera's side */
   behindRails(x: number, y: number): boolean;
+  /** the water's shader draws the foam round the stones, so they bring none of their own */
+  foams(): boolean;
   /** a beam or the like over the point: nothing stands there */
   hidden(x: number, y: number): boolean;
 }
@@ -47,7 +52,15 @@ interface Placed {
   loose: boolean;
   /** where it rides, if it rides the swell */
   rides: number | null;
+  /** it lies below the water: a boat sails over it */
+  sunken: boolean;
+  /** what the water's shader is told of it */
+  stands: StandsInWater | null;
 }
+
+const FEET: Readonly<Record<string, readonly number[]>> = feet;
+/** How much of a stone shows below the water, over the water's own drawing. */
+const UNDER = 0.5;
 
 /** Half the footing of a stone at the waterline, in tiles, by picture; the others are small ones. */
 const STONE_FOOT: Readonly<Record<string, number>> = {
@@ -80,8 +93,14 @@ export class RiverBanks {
   private stands = false;
   private piles: readonly StandsInWater[] = [];
 
+  /** the bursts of spray where a wave meets a rock of the sea */
+  private readonly spray: Spray;
+  private foams: boolean;
+
   constructor(private readonly host: BankHost) {
     const { context } = host;
+    this.foams = host.foams();
+    this.spray = new Spray(host.atlas, host.objects, host.surface);
     this.floaters = new Floaters({
       atlas: host.atlas,
       map: host.map,
@@ -100,7 +119,8 @@ export class RiverBanks {
         if (host.map.terrain[i] !== Terrain.Water) return null;
         const list = this.tiles.get(i);
         if (!list) return null;
-        return list.every((p) => p.loose) ? 'loose' : 'fixed';
+        if (list.every((p) => p.sunken)) return null;
+        return list.every((p) => p.loose || p.sunken) ? 'loose' : 'fixed';
       },
     });
   }
@@ -117,10 +137,14 @@ export class RiverBanks {
     this.stands = true;
     this.piles = piles;
     this.standing.length = 0;
+    const rocks: { x: number; y: number; high: number }[] = [];
     for (const list of this.tiles.values())
-      for (const p of list)
-        if (p.foam)
-          this.standing.push({ x: p.x, y: p.y, r: STONE_FOOT[p.id] ?? 0.16, kind: 'stone' });
+      for (const p of list) {
+        if (p.stands) this.standing.push(p.stands);
+        if (SPRAYED[p.id] && p.stands?.foot)
+          rocks.push({ x: p.x, y: p.y, high: SPRAYED[p.id] * p.body.scale.x });
+      }
+    this.spray.setRocks(rocks);
     this.standing.push(...piles);
     this.standingVersion++;
   }
@@ -154,6 +178,7 @@ export class RiverBanks {
       ...bankFor(map, x, y, context),
       ...meadowFor(map, x, y, context),
       ...waterLifeFor(map, x, y, context),
+      ...seaRocksFor(map, x, y, context),
     ]) {
       if (this.host.hidden(piece.x, piece.y) || seaCovers(piece.x, piece.y, map.w, map.h)) continue;
       if (floats(piece.id)) this.floaters.add(i, piece);
@@ -165,12 +190,13 @@ export class RiverBanks {
     }
   }
 
-  private sprite(key: string, at: { x: number; y: number }, parent: Container) {
+  private sprite(key: string, at: { x: number; y: number }, parent: Container, scale = 1) {
     if (!this.host.atlas.has(key)) return null;
     const f = this.host.atlas.get(key);
     const s = new Sprite(f.texture);
     s.anchor.set(f.anchorX, f.anchorY);
     s.position.set(Math.round(at.x), Math.round(at.y));
+    if (scale !== 1) s.scale.set(scale);
     s.cullable = true;
     s.visible = this.shown;
     parent.addChild(s);
@@ -179,14 +205,27 @@ export class RiverBanks {
 
   private place(piece: BankPiece): Placed {
     const at = this.host.surface(piece.x, piece.y);
-    const key = `banks/${piece.id}`;
-    const shade = this.sprite(`${key}_shade`, at, this.host.ground);
-    const foam = piece.foam ? this.sprite(`${key}_foam`, at, this.host.ground) : null;
+    const { atlas, ground, objects, foams } = this.host,
+      { scale = 1, sheet = 'banks', id } = piece,
+      sunken = SUNKEN.has(id),
+      // a stone of the banks that stands in water has a wet picture in the other group
+      wet = piece.foam && sheet === 'banks' && atlas.has(`searocks/wet_${id}`),
+      key = wet ? `searocks/wet_${id}` : `${sheet}/${id}`,
+      foot = piece.foam ? FEET[wet ? `wet_${id}` : id] : undefined;
+    const under = this.sprite(`${key}_under`, at, ground, scale),
+      shade = under ?? this.sprite(`${key}_shade`, at, ground, scale);
+    if (under) under.alpha = UNDER;
+    const foam =
+      piece.foam && !(foot && foams())
+        ? (this.sprite(`${key}_foam`, at, ground, scale) ??
+          this.sprite(`banks/${id}_foam`, at, ground, scale))
+        : null;
     // a low plant behind the rails lies on the ground: a long wagon is sorted by its middle, and the
     // plants beside its front half would be drawn over it
     const low = WILD_PLANTS.has(piece.id) && this.host.behindRails(piece.x, piece.y);
-    const body = this.sprite(key, at, low ? this.host.ground : this.host.objects)!;
+    const body = this.sprite(key, at, low || sunken ? ground : objects, scale)!;
     body.zIndex = depthKey(piece.x, piece.y, 10);
+    body.alpha = piece.shows ?? 1;
     body.tint = this.host.tint();
     const { map } = this.host;
     const phase =
@@ -198,6 +237,15 @@ export class RiverBanks {
       Math.PI *
       2;
     const afloat = AFLOAT.has(piece.id);
+    const stands: StandsInWater | null = piece.foam
+      ? {
+          x: piece.x,
+          y: piece.y,
+          r: (STONE_FOOT[id] ?? 0.16) * scale,
+          kind: 'stone',
+          ...(foot && { foot: scale === 1 ? foot : foot.map((v) => v * scale) }),
+        }
+      : null;
     return {
       x: piece.x,
       y: piece.y,
@@ -208,20 +256,36 @@ export class RiverBanks {
       phase,
       loose: afloat || piece.id.startsWith('lilies'),
       rides: afloat ? body.y : null,
+      sunken,
+      stands,
     };
   }
 
   setTint(tint: number) {
     for (const list of this.tiles.values()) for (const p of list) p.body.tint = tint;
     this.floaters.setTint(tint);
+    this.spray.setTint(tint);
   }
 
   /**
    * `near` false (the far view) hides everything; with `moving` the foam breathes, else it lies
    * still. What lies loose on the water a harbour's boats sail is not shown.
    */
-  update(dt: number, clock: number, near: boolean, moving: boolean) {
+  update(
+    dt: number,
+    clock: number,
+    near: boolean,
+    moving: boolean,
+    view: { x: number; y: number; w: number; h: number } | null = null,
+  ) {
+    if (this.foams !== this.host.foams()) {
+      // the shader went: the stones take their own foam again
+      this.foams = !this.foams;
+      const { w } = this.host.map;
+      for (const i of [...this.tiles.keys()]) this.build(i % w, Math.floor(i / w));
+    }
     this.listStanding();
+    this.spray.update(moving ? dt : 0, near && moving ? view : null);
     const turned = near !== this.shown || this.lanes !== this.floaters.lanes;
     this.shown = near;
     this.lanes = this.floaters.lanes;
