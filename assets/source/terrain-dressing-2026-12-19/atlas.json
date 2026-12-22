@@ -364,6 +364,174 @@
     "dressing/gate_lamp": {
       "ax": 19,
       "ay": 88
+    },
+    "dressing/stall_fruit_B": {
+      "ax": 52,
+      "ay": 86
+    },
+    "dressing/stall_fruit_A": {
+      "ax": 52,
+      "ay": 86
+    },
+    "dressing/stall_bread_B": {
+      "ax": 52,
+      "ay": 86
+    },
+    "dressing/stall_bread_A": {
+      "ax": 52,
+      "ay": 86
+    },
+    "dressing/stall_flowers_B": {
+      "ax": 52,
+      "ay": 85
+    },
+    "dressing/stall_flowers_A": {
+      "ax": 52,
+      "ay": 85
+    },
+    "dressing/kiosk": {
+      "ax": 39,
+      "ay": 99
+    },
+    "dressing/bandstand": {
+      "ax": 70,
+      "ay": 144
+    },
+    "dressing/statue": {
+      "ax": 23,
+      "ay": 107
+    },
+    "dressing/post_clock": {
+      "ax": 14.5,
+      "ay": 117
+    },
+    "dressing/poster_column": {
+      "ax": 20,
+      "ay": 89
+    },
+    "dressing/cafe_table": {
+      "ax": 38,
+      "ay": 77
+    },
+    "dressing/street_pump": {
+      "ax": 28,
+      "ay": 71
+    },
+    "dressing/flower_round": {
+      "ax": 52,
+      "ay": 35
+    },
+    "dressing/box_hedge_A": {
+      "ax": 48,
+      "ay": 45
+    },
+    "dressing/box_hedge_B": {
+      "ax": 48,
+      "ay": 45
+    },
+    "dressing/bike_rack_B": {
+      "ax": 46,
+      "ay": 47
+    },
+    "dressing/bike_rack_A": {
+      "ax": 46,
+      "ay": 47
+    },
+    "dressing/tree_guard": {
+      "ax": 48,
+      "ay": 150
+    },
+    "dressing/memorial": {
+      "ax": 42,
+      "ay": 91
+    },
+    "dressing/haystack_pole": {
+      "ax": 44,
+      "ay": 78
+    },
+    "dressing/sheaves_big": {
+      "ax": 31,
+      "ay": 65
+    },
+    "dressing/beehives_A": {
+      "ax": 44,
+      "ay": 59
+    },
+    "dressing/beehives_B": {
+      "ax": 44,
+      "ay": 59
+    },
+    "dressing/signpost": {
+      "ax": 27,
+      "ay": 65
+    },
+    "dressing/shrine": {
+      "ax": 23,
+      "ay": 92
+    },
+    "dressing/wall_gap_A": {
+      "ax": 54,
+      "ay": 58
+    },
+    "dressing/wall_gap_B": {
+      "ax": 54,
+      "ay": 58
+    },
+    "dressing/hay_cart_A": {
+      "ax": 52,
+      "ay": 63
+    },
+    "dressing/hay_cart_B": {
+      "ax": 52,
+      "ay": 63
+    },
+    "dressing/shepherd_hut_B": {
+      "ax": 56,
+      "ay": 93
+    },
+    "dressing/shepherd_hut_A": {
+      "ax": 56,
+      "ay": 93
+    },
+    "dressing/log_trough_B": {
+      "ax": 44,
+      "ay": 51
+    },
+    "dressing/log_trough_A": {
+      "ax": 44,
+      "ay": 51
+    },
+    "dressing/high_seat": {
+      "ax": 37,
+      "ay": 111
+    },
+    "dressing/fallen_tree_B": {
+      "ax": 48,
+      "ay": 43
+    },
+    "dressing/fallen_tree_A": {
+      "ax": 48,
+      "ay": 43
+    },
+    "dressing/campfire": {
+      "ax": 40,
+      "ay": 61
+    },
+    "dressing/rowing_boat_A": {
+      "ax": 48,
+      "ay": 38
+    },
+    "dressing/rowing_boat_B": {
+      "ax": 48,
+      "ay": 38
+    },
+    "dressing/jetty_A": {
+      "ax": 60,
+      "ay": 56
+    },
+    "dressing/jetty_B": {
+      "ax": 60,
+      "ay": 56
     }
   }
 }

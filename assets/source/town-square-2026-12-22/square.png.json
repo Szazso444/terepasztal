@@ -1,0 +1,44 @@
+{
+ "at": "2026-12-22T08:25:08.449Z",
+ "model": "gemini-nano-banana-3",
+ "prompt": "Make one sprite sheet of small isometric game props for a cosy railway town game, set between 1900 and 1950.\nImage 1 is for the look only (palette, painted pixel-art finish, stone, wood, iron, plants) and for the scale: copy its style, not its objects and not its layout.\n\nCamera for every object: orthographic 2:1 isometric, no perspective; flat bases run along lines at 26.6 degrees to the horizontal. One light from the upper left: left and top faces lit, right faces in shade. Broad painted colour clusters, crisp edges, no noise, no text, no letters, no numbers.\n\nLayout: a strict grid of 4 columns by 4 rows, each object alone and centred in its own cell, wide empty gaps, nothing touching or crossing a cell border. No ground, no ground tile, no ground shadow, fully transparent background.\n\nThe closed inventory, row by row, left to right:\nRow 1: (1) a market stall with a red and white striped awning on four wooden posts, crates of fruit and vegetables on its counter; (2) a market stall with a green and cream striped awning on four wooden posts, cheeses and loaves of bread on its counter; (3) a market stall with a blue and white striped awning on four wooden posts, buckets of cut flowers on its counter; (4) a small octagonal newspaper kiosk of dark green painted wood with a low copper dome.\nRow 2: (5) an octagonal bandstand: a low stone base with three steps, eight slim white iron columns, a white railing and a red-brown pointed roof; (6) a bronze statue of a standing man in a long coat on a square stone pedestal; (7) a tall cast-iron post clock with a round white clock face; (8) a round advertising column of cream plaster with plain coloured posters without any letters and a small green dome.\nRow 3: (9) a round cafe table with a white cloth and two bentwood chairs under a cream parasol; (10) a hand pump of dark green cast iron over a small stone trough; (11) a formal flower bed: a low round stone kerb full of red, yellow and white flowers in rings; (12) a clipped green box hedge, a straight low piece running from upper left down to lower right.\nRow 4: (13) a two-wheeled wooden handcart loaded with three sacks; (14) a black iron bicycle rack with two bicycles; (15) a tall street tree with a round dark green crown, an iron guard round the trunk and a square iron grate at its foot; (16) a stone war memorial: a plain slender obelisk on two square steps with a green wreath at its foot.\nThis list is complete; nothing else is in the picture.",
+ "refs": [
+  {
+   "file": "G:\\DEV\\Terepasztal\\renders\\town-square-2026-12-22\\ref-yards.png",
+   "sha256": "2d0fd78fe3b77f45d6b8ae9d1c0d8bb3a3e40e00acf89bad8d7117a8579ea6e4"
+  }
+ ],
+ "size": null,
+ "aspect": "1:1",
+ "transparent": true,
+ "thinking": "minimal",
+ "width": 1024,
+ "height": 1024,
+ "usd": 0.042,
+ "usage": {
+  "total_tokens": 3622,
+  "total_input_tokens": 1731,
+  "input_tokens_by_modality": [
+   {
+    "modality": "text",
+    "tokens": 611
+   },
+   {
+    "modality": "image",
+    "tokens": 1120
+   }
+  ],
+  "total_cached_tokens": 0,
+  "total_output_tokens": 1120,
+  "output_tokens_by_modality": [
+   {
+    "modality": "image",
+    "tokens": 1120
+   }
+  ],
+  "total_tool_use_tokens": 0,
+  "total_thought_tokens": 771,
+  "initial_input_tokens": 1731
+ },
+ "id": null
+}

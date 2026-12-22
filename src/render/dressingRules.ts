@@ -590,6 +590,7 @@ function farm(c: Ctx) {
     for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) tiles.push({ x, y });
     if (tiles.some((t) => !c.free(t.x, t.y, 'grass', false))) continue;
     yard(c, d, { xa, xb, ya, yb }, tiles);
+    farmThings(c);
     return;
   }
   // no room for a yard: a haystack or two against the building where the ground is free
@@ -698,6 +699,60 @@ export function clearingOf(s: DressingSite): Tile[] {
     seen = new Map<string, Tile>();
   for (const t of [...near, ...far]) seen.set(`${t.x},${t.y}`, t);
   return [...seen.values()];
+}
+
+/**
+ * Things set out on free tiles of `pool`, in the order of `list` ([name, the stage it comes at]),
+ * no two on neighbouring tiles. What finds no room is left out.
+ */
+function setOut(
+  c: Ctx,
+  pool: readonly Tile[],
+  list: readonly (readonly [string, YardStage])[],
+  role: string,
+  /** on grass each stands on a paved spot of its own */
+  paving = false,
+) {
+  const set: Tile[] = [];
+  for (const [name, from] of list) {
+    const t = pool.find(
+      (q) =>
+        !c.covered(q.x, q.y) &&
+        c.free(q.x, q.y, 'any', false) &&
+        set.every((o) => Math.max(Math.abs(o.x - q.x), Math.abs(o.y - q.y)) > 1),
+    );
+    if (!t) continue;
+    set.push(t);
+    if (paving && c.ok(t.x, t.y, 'grass', false)) floor(c, 'yard_cobble', t, role, from, 4, true);
+    put(c, name, t, role, from);
+  }
+}
+
+/** Round a farm, out of its fence: a hay cart, hives, a trough, a shepherd's hut, stacks. */
+function farmThings(c: Ctx) {
+  const s = c.site,
+    tiles = c.shuffle(
+      freeSides(c, false).flatMap((d) => [...sideStrip(s, d), ...sideStrip(s, d, 2)]),
+      71,
+    ),
+    axis = c.r(72) < 0.5 ? 'x' : 'y',
+    all = [
+      alongAxis('hay_cart', axis),
+      alongAxis('beehives', axis),
+      alongAxis('log_trough', axis),
+      alongAxis('shepherd_hut', axis),
+      'haystack_pole',
+      'sheaves_big',
+    ];
+  setOut(
+    c,
+    tiles,
+    c
+      .shuffle(all, 73)
+      .slice(0, 3)
+      .map((name) => [name, 0] as const),
+    'farm',
+  );
 }
 
 /** Objects in the ring round a site, off the track side and the street door's tile. */
@@ -932,7 +987,8 @@ function plot(c: Ctx) {
 /**
  * The forecourt of a town hall or a station: paving before the street door that widens with the
  * town, lamps at its ends, then benches and planters, then trees, topiary and, at a town hall, a
- * fountain. The way from the door stays open.
+ * fountain. The way from the door stays open. Beside it a town hall gets a market and a small park,
+ * a station what travellers need.
  */
 function forecourt(c: Ctx) {
   const s = c.site,
@@ -971,6 +1027,51 @@ function forecourt(c: Ctx) {
     place(strip, strip.length - 2, n ? c.pick(STREET_TREES, 33) : 'lamp_post', 3);
     place(strip, 2, alongAxis('planter', d === Dir.N || d === Dir.S ? 'x' : 'y'), 4);
   }
+  if (s.kind === 'town') {
+    // the market: a paved row beyond the forecourt with its stalls
+    const market = sideStrip(s, side, 3);
+    for (const t of market)
+      if (c.clear(t.x, t.y, 'any', false)) floor(c, 'yard_cobble', t, 'market', 3, 4, true);
+    const stalls = c.shuffle(['stall_fruit', 'stall_bread', 'stall_flowers'], 35);
+    stalls.forEach((name, k) => place(market, k, alongAxis(name, across), k ? 4 : 3));
+  }
+  // the park lies to the left and right of the forecourt, never past the building's track side
+  const reach = s.kind === 'town' ? 4 : 3,
+    width = c.ext(side),
+    park = Array.from({ length: reach - 1 }, (_, k) => k + 2)
+      .flatMap((k) => [-k, width - 1 + k].map((lat) => ({ k, lat })))
+      .flatMap(({ k, lat }) =>
+        Array.from({ length: reach + 1 }, (_, out) => ({
+          t: c.at(side, lat, out),
+          far: k + out * 0.6 + c.r(300 + (lat + 8) * 8 + out) * 1.2,
+        })),
+      )
+      .sort((a, b) => a.far - b.far)
+      .map((q) => q.t),
+    way = c.r(37) < 0.5 ? 'x' : 'y';
+  setOut(
+    c,
+    park,
+    s.kind === 'town'
+      ? [
+          ['street_pump', 1],
+          ['flower_round', 2],
+          ['statue', 3],
+          ['bandstand', 3],
+          [alongAxis('box_hedge', way), 4],
+          ['memorial', 4],
+          ['cafe_table', 4],
+        ]
+      : [
+          ['post_clock', 1],
+          [alongAxis('bike_rack', way), 2],
+          ['poster_column', 3],
+          ['kiosk', 3],
+          ['cafe_table', 4],
+        ],
+    'civic',
+    true,
+  );
 }
 
 /** A warehouse's or a depot's yard: a hand crane, stacked timber, crates and barrels. */
@@ -1515,23 +1616,159 @@ export function planVerges(
             paved: true,
           });
       if (r < 0.3) {
-        const which = Math.floor(hash2(wx, wy, env.map.seed + 912) * STREET_TREES.length);
-        piece(STREET_TREES[which], t.x + DIR_DX[d] * 0.12, t.y + DIR_DY[d] * 0.12, 0);
+        // in a grown town street trees stand in their guards
+        const which = Math.floor(hash2(wx, wy, env.map.seed + 912) * STREET_TREES.length),
+          name = lane.stage >= 4 && r < 0.18 ? 'tree_guard' : STREET_TREES[which];
+        piece(name, t.x + DIR_DX[d] * 0.12, t.y + DIR_DY[d] * 0.12, 0);
       } else if (r < 0.62 && lane.stage >= 3) {
         // a stretch of wall along the lane, just off the road
         const along = d === Dir.N || d === Dir.S ? 'x' : 'y',
           step = segmentStep('wall');
-        for (const [n, at] of [-0.5, 0.5].entries())
-          piece(
-            `wall_${along === 'x' ? 'A' : 'B'}`,
-            t.x - DIR_DX[d] * 0.4 + (along === 'x' ? at * step : 0),
-            t.y - DIR_DY[d] * 0.4 + (along === 'y' ? at * step : 0),
-            n,
-          );
+        // now and then an old stretch, fallen in the middle
+        if (r > 0.57)
+          piece(alongAxis('wall_gap', along), t.x - DIR_DX[d] * 0.4, t.y - DIR_DY[d] * 0.4, 0);
+        else
+          for (const [n, at] of [-0.5, 0.5].entries())
+            piece(
+              `wall_${along === 'x' ? 'A' : 'B'}`,
+              t.x - DIR_DX[d] * 0.4 + (along === 'x' ? at * step : 0),
+              t.y - DIR_DY[d] * 0.4 + (along === 'y' ? at * step : 0),
+              n,
+            );
       } else if (r < 0.74) {
         const which = Math.floor(hash2(wx, wy, env.map.seed + 913) * SHRUBS.length);
         piece(SHRUBS[which], t.x + DIR_DX[d] * 0.2, t.y + DIR_DY[d] * 0.2, 0);
+      } else if (r < 0.8 && lane.stage >= 3) {
+        const street = ['poster_column', 'street_pump', alongAxis('bike_rack', d % 2 ? 'y' : 'x')],
+          which = Math.floor(hash2(wx, wy, env.map.seed + 914) * street.length);
+        piece(street[which], t.x + DIR_DX[d] * 0.12, t.y + DIR_DY[d] * 0.12, 0);
       }
     }
+  return out;
+}
+
+/** How far from its place a thing of the countryside is looked for (tiles). */
+const COUNTRY_REACH = 8;
+/** The least distance between two of one kind (tiles). */
+const COUNTRY_APART = 9;
+
+/**
+ * What stands out in the country round the places: a boat and a jetty on the shore, a high seat, a
+ * fallen trunk and a camp at the edge of the woods, a signpost where lanes meet, a shrine beside a
+ * lane. Each place looks for one of each near it, on the tile the seed likes best, so the
+ * countryside fills as the player settles it; `also` are the pieces that already stand.
+ */
+export function planCountry(
+  env: PlanEnv,
+  sites: readonly DressingSite[],
+  also: Iterable<readonly Piece[]>,
+): Piece[] {
+  const { map, road } = env,
+    taken = new Set<string>();
+  for (const pieces of also)
+    for (const p of pieces) for (const t of p.tiles) taken.add(`${t.x},${t.y}`);
+  for (const s of sites)
+    for (let y = s.y - 1; y <= s.y + s.h; y++)
+      for (let x = s.x - 1; x <= s.x + s.w; x++) taken.add(`${x},${y}`);
+  const terrain = (x: number, y: number) =>
+      inside(map, x, y) ? (map.terrain[y * map.w + x] as Terrain) : null,
+    open = (t: Tile, d: Dir) => ({ x: t.x + DIR_DX[d], y: t.y + DIR_DY[d] }),
+    roads = (t: Tile) => SIDES.filter((d) => road?.(open(t, d).x, open(t, d).y)),
+    /** the side of the tile on which open water lies, two tiles of it at the tile's own level */
+    shore = (t: Tile) =>
+      SIDES.find((d) =>
+        [1, 2].every((n) => {
+          const x = t.x + DIR_DX[d] * n,
+            y = t.y + DIR_DY[d] * n;
+          return terrain(x, y) === Terrain.Water && levelAt(map, x, y) === levelAt(map, t.x, t.y);
+        }),
+      ),
+    woods = (t: Tile) =>
+      SIDES.some((d) => terrain(open(t, d).x, open(t, d).y) === Terrain.Forest) || undefined,
+    /** the side of a lane where three or more ways meet, beside the tile or across its corner */
+    junction = (t: Tile) => {
+      const near = roads(t);
+      return near.find((d) =>
+        [open(t, d), ...near.filter((e) => (e + d) % 2).map((e) => open(open(t, d), e))].some(
+          (q) => road?.(q.x, q.y) && roads(q).length > 2,
+        ),
+      );
+    },
+    across = (d: Dir) => (d === Dir.E || d === Dir.W ? 'x' : 'y'),
+    kinds: {
+      name(t: Tile, d: Dir): string;
+      /** the side it looks to, or undefined where it cannot stand */
+      fits(t: Tile): Dir | undefined;
+      /** how far towards that side it stands from the tile's middle */
+      off: number;
+    }[] = [
+      { name: (_, d) => alongAxis('jetty', across(d)), fits: shore, off: 0.72 },
+      {
+        name: (_, d) => alongAxis('rowing_boat', across(d) === 'x' ? 'y' : 'x'),
+        fits: shore,
+        off: 0.34,
+      },
+      { name: () => 'high_seat', fits: (t) => woods(t) && Dir.N, off: 0 },
+      { name: () => alongAxis('fallen_tree', 'x'), fits: (t) => woods(t) && Dir.N, off: 0 },
+      { name: () => alongAxis('fallen_tree', 'y'), fits: (t) => woods(t) && Dir.N, off: 0 },
+      { name: () => 'campfire', fits: (t) => woods(t) && Dir.N, off: 0 },
+      {
+        name: () => 'signpost',
+        fits: junction,
+        off: 0.1,
+      },
+      {
+        name: () => 'shrine',
+        fits: (t) => (roads(t).length === 1 ? roads(t)[0] : undefined),
+        off: 0,
+      },
+    ],
+    stood: Tile[][] = kinds.map(() => []),
+    out: Piece[] = [];
+  const far = (a: Tile, b: Tile) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  for (const s of [...sites].sort((a, b) => (a.key < b.key ? -1 : 1))) {
+    const best: ({ t: Tile; d: Dir; r: number } | null)[] = kinds.map(() => null),
+      wanted = kinds.map((_, k) => stood[k].every((o) => far(o, s) > COUNTRY_REACH));
+    if (!wanted.some(Boolean)) continue;
+    for (let y = s.y - COUNTRY_REACH; y < s.y + s.h + COUNTRY_REACH; y++)
+      for (let x = s.x - COUNTRY_REACH; x < s.x + s.w + COUNTRY_REACH; x++) {
+        const t = { x, y };
+        if (!inside(map, x, y) || taken.has(`${x},${y}`) || road?.(x, y)) continue;
+        if (staticBlock(map, x, y, { ground: 'any', scatter: false }) !== null) continue;
+        kinds.forEach((kind, k) => {
+          if (!wanted[k]) return;
+          const r = hash2(x + map.originX, y + map.originY, map.seed + 931 + k);
+          if (r >= (best[k]?.r ?? 1)) return;
+          if (stood[k].some((o) => far(o, t) < COUNTRY_APART)) return;
+          const d = kind.fits(t);
+          if (d !== undefined) best[k] = { t, d, r };
+        });
+      }
+    best.forEach((b, k) => {
+      if (!b || taken.has(`${b.t.x},${b.t.y}`)) return;
+      const { t, d } = b,
+        name = kinds[k].name(t, d),
+        tx = t.x + DIR_DX[d] * kinds[k].off,
+        ty = t.y + DIR_DY[d] * kinds[k].off,
+        wx = t.x + map.originX,
+        wy = t.y + map.originY,
+        // a jetty needs the water it stands in as well
+        tiles = kinds[k].off > 0.5 ? [t, open(t, d)] : [t];
+      for (const q of tiles) taken.add(`${q.x},${q.y}`);
+      stood[k].push(t);
+      out.push({
+        id: `country|${wx},${wy}|${k}`,
+        frame: dressingKey(name),
+        layer: 'object',
+        tx,
+        ty,
+        tiles,
+        level: levelAt(map, t.x, t.y),
+        depth: depthKey(tx, ty, 9),
+        shadow: SHADOW_WIDTH[name],
+        site: 'country',
+      });
+    });
+  }
   return out;
 }

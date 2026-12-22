@@ -1,10 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PNG } from 'pngjs';
-import { PAINTED, pieces } from './yard-props.mjs';
+import { PAINTED, pieces, readSheets } from './yard-props.mjs';
 
-const sheet = PNG.sync.read(readFileSync('assets/source/yards-2026-12-21/sheet.png'));
-const made = pieces(sheet);
+const made = pieces(readSheets());
 const atlas = JSON.parse(readFileSync('public/assets/dressing.json', 'utf8'));
 
 describe('the town pieces of the dressing kit', () => {

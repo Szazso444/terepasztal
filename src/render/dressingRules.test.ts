@@ -16,6 +16,7 @@ import {
   pathFrame,
   layoutAll,
   planAll,
+  planCountry,
   planPaths,
   planSite,
   planVerges,
@@ -30,10 +31,12 @@ import {
   type SiteKind,
 } from './dressingRules';
 import {
+  COUNTRY_PIECES,
   EMITTABLE,
   FLOWER_BEDS,
   SEGMENT_PX,
   SHADOW_FRAME,
+  SQUARE_PIECES,
   TOWN_PIECES,
   YARD_PIECES,
   dressingKey,
@@ -1072,6 +1075,91 @@ describe('paths and rails', () => {
       // across open ground two doors are joined by one bend, or none when they line up
       expect(bends(planPaths({ map: m }, [a, b])), `case ${k}`).toBeLessThanOrEqual(2);
     }
+  });
+});
+
+describe('squares and countryside', () => {
+  const map = clean(rough(5, 96));
+  const names = (list: Iterable<Piece>) =>
+    new Set([...list].map((p) => p.frame.slice(p.frame.indexOf('/') + 1)));
+
+  /** Grass with a lake, a wood and two lanes that meet. */
+  function country(seed = 5) {
+    const m = emptyMap(seed, 96, 96, Terrain.Grass);
+    for (let y = 30; y < 44; y++)
+      for (let x = 30; x < 50; x++) m.terrain[y * m.w + x] = Terrain.Water;
+    for (let y = 60; y < 70; y++)
+      for (let x = 20; x < 60; x++) m.terrain[y * m.w + x] = Terrain.Forest;
+    return m;
+  }
+  const lanes = (x: number, y: number) => y === 52 || x === 56;
+  const farms = (m: GameMap) =>
+    Array.from({ length: 24 }, (_, k) =>
+      site(m, 'farm', 12 + (k % 6) * 13, 22 + Math.floor(k / 6) * 12, DIRS[k % 4], null),
+    ).filter((s) => m.terrain[s.y * m.w + s.x] === Terrain.Grass && !lanes(s.x, s.y));
+
+  it('use every picture of their kits', () => {
+    const seen = new Set<string>();
+    for (let k = 0; k < 60; k++)
+      for (const kind of ['town', 'station', 'farm'] as const)
+        for (const name of names(
+          planSite(
+            { map },
+            site(map, kind, 10 + (k % 8) * 10, 10 + ((k * 7) % 70), DIRS[k % 4], null, 2, 1, 4),
+          ),
+        ))
+          seen.add(name);
+    const street = Array.from({ length: 24 }, (_, i) =>
+      i % 2
+        ? site(map, 'house', 6 + i * 3, 20, Dir.S, null, 1, 1, 4)
+        : site(map, 'house', 38, 24 + i * 3, Dir.E, null, 1, 1, 4),
+    );
+    const road = (x: number, y: number) => y === 22 || x === 40;
+    for (const p of planVerges({ map, road }, street, new Map())) seen.add(p.frame.slice(9));
+    for (const seed of [5, 6, 7, 8]) {
+      const m = country(seed);
+      for (const name of names(planCountry({ map: m, road: lanes }, farms(m), []))) seen.add(name);
+    }
+    for (const name of [...SQUARE_PIECES, ...COUNTRY_PIECES]) expect(seen, name).toContain(name);
+  });
+
+  it('put each thing of the country where it belongs, apart from its like, on free ground', () => {
+    const m = country(),
+      sites = farms(m),
+      env = { map: m, road: lanes },
+      all = planCountry(env, sites, []),
+      terrain = (x: number, y: number) => m.terrain[y * m.w + x],
+      beside = (p: Piece, what: Terrain) =>
+        DIRS.some((d) => terrain(p.tiles[0].x + DX[d], p.tiles[0].y + DY[d]) === what);
+    expect(all.length).toBeGreaterThan(8);
+    expect(planCountry(env, sites, [])).toEqual(all);
+    for (const p of all) {
+      const [t, on] = p.tiles;
+      expect(terrain(t.x, t.y), p.id).toBe(Terrain.Grass);
+      expect(lanes(t.x, t.y), p.id).toBe(false);
+      expect(
+        sites.some((s) => Math.abs(s.x - t.x) < 2 && Math.abs(s.y - t.y) < 2),
+        p.id,
+      ).toBe(false);
+      if (/jetty|boat/.test(p.frame)) expect(beside(p, Terrain.Water), p.id).toBe(true);
+      if (/jetty/.test(p.frame)) expect(terrain(on.x, on.y), p.id).toBe(Terrain.Water);
+      if (/seat|fallen|camp/.test(p.frame)) expect(beside(p, Terrain.Forest), p.id).toBe(true);
+      if (/sign|shrine/.test(p.frame))
+        expect(
+          DIRS.some((d) => lanes(t.x + DX[d], t.y + DY[d])),
+          p.id,
+        ).toBe(true);
+      for (const q of all)
+        if (q !== p && q.id.split('|')[2] === p.id.split('|')[2])
+          expect(
+            Math.max(Math.abs(q.tiles[0].x - t.x), Math.abs(q.tiles[0].y - t.y)),
+          ).toBeGreaterThan(8);
+    }
+    // nothing on a tile that a place's own pieces hold
+    const held = all.map((p) => ({ ...p, tiles: [p.tiles[0]] })),
+      again = planCountry(env, sites, [held]),
+      was = new Set(held.map((p) => `${p.tiles[0].x},${p.tiles[0].y}`));
+    for (const p of again) expect(was.has(`${p.tiles[0].x},${p.tiles[0].y}`), p.id).toBe(false);
   });
 });
 

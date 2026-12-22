@@ -12,6 +12,7 @@ import {
   layoutAll,
   shownAll,
   pathCrossings,
+  planCountry,
   planPaths,
   planVerges,
   type DressingSite,
@@ -228,10 +229,16 @@ export class Dressing {
     return this.plans;
   }
 
+  /** What stands along the lanes and out in the country. */
   private verges(sites: readonly DressingSite[]) {
     if (!this.vergePieces) {
       this.planned(sites);
-      this.vergePieces = planVerges(this.planEnv(), sites, this.layout!);
+      const env = this.planEnv(),
+        verges = planVerges(env, sites, this.layout!);
+      this.vergePieces = [
+        ...verges,
+        ...planCountry(env, sites, [...this.layout!.values(), this.paths(sites), verges]),
+      ];
     }
     return this.vergePieces;
   }

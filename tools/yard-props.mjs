@@ -2,7 +2,8 @@
 /**
  * The town pieces of the dressing kit: shed, lamp posts, bench, planters, shrubs, hand crane,
  * stacked timber, fountain and street trees, cut from one painted sheet
- * (`assets/source/yards-2026-12-21/sheet.png`), and the picket fence, cobbles and doorstep, drawn
+ * (`assets/source/yards-2026-12-21/sheet.png`), the things of a town square and of the countryside
+ * from two more (`assets/source/town-square-2026-12-22/`), and the picket fence, cobbles and doorstep, drawn
  * here. It writes the frames into the dressing kit's source folder and their anchors into its
  * `atlas.json`; the atlas is then packed as before:
  *
@@ -17,7 +18,11 @@ import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { isMain } from './is-main.mjs';
 
-const SHEET = 'assets/source/yards-2026-12-21/sheet.png';
+export const SHEETS = {
+  yard: 'assets/source/yards-2026-12-21/sheet.png',
+  square: 'assets/source/town-square-2026-12-22/square.png',
+  country: 'assets/source/town-square-2026-12-22/country.png',
+};
 const KIT = 'assets/source/terrain-dressing-2026-12-19';
 const COLS = 4;
 const ROWS = 4;
@@ -25,7 +30,7 @@ const ROWS = 4;
 const SOLID = 96;
 
 /**
- * The painted pieces: the cell, the width in texels, where the foot stands (`ax`, a share of the
+ * The painted pieces: the sheet (`yard` if not said), the cell, the width in texels, where the foot stands (`ax`, a share of the
  * width) and how far above the picture's lowest row (`lift`, a share of the width). `mirror` names
  * the picture flipped left to right, the one that lies along the other tile axis.
  */
@@ -46,6 +51,139 @@ export const PAINTED = [
   { name: 'tree_autumn', cell: [1, 3], w: 100, ax: 0.5, lift: 0.04 },
   { name: 'tree_birch', cell: [2, 3], w: 76, ax: 0.5, lift: 0.05 },
   { name: 'gate_lamp', cell: [3, 3], w: 38, ax: 0.5, lift: 0.25 },
+  {
+    sheet: 'square',
+    name: 'stall_fruit_B',
+    mirror: 'stall_fruit_A',
+    cell: [0, 0],
+    w: 104,
+    ax: 0.5,
+    lift: 0.24,
+  },
+  {
+    sheet: 'square',
+    name: 'stall_bread_B',
+    mirror: 'stall_bread_A',
+    cell: [1, 0],
+    w: 104,
+    ax: 0.5,
+    lift: 0.24,
+  },
+  {
+    sheet: 'square',
+    name: 'stall_flowers_B',
+    mirror: 'stall_flowers_A',
+    cell: [2, 0],
+    w: 104,
+    ax: 0.5,
+    lift: 0.24,
+  },
+  { sheet: 'square', name: 'kiosk', cell: [3, 0], w: 78, ax: 0.5, lift: 0.24 },
+  { sheet: 'square', name: 'bandstand', cell: [0, 1], w: 140, ax: 0.5, lift: 0.26 },
+  { sheet: 'square', name: 'statue', cell: [1, 1], w: 46, ax: 0.5, lift: 0.25 },
+  { sheet: 'square', name: 'post_clock', cell: [2, 1], w: 29, ax: 0.5, lift: 0.22 },
+  { sheet: 'square', name: 'poster_column', cell: [3, 1], w: 40, ax: 0.5, lift: 0.2 },
+  { sheet: 'square', name: 'cafe_table', cell: [0, 2], w: 76, ax: 0.5, lift: 0.2 },
+  { sheet: 'square', name: 'street_pump', cell: [1, 2], w: 56, ax: 0.5, lift: 0.2 },
+  { sheet: 'square', name: 'flower_round', cell: [2, 2], w: 104, ax: 0.5, lift: 0.3 },
+  {
+    sheet: 'square',
+    name: 'box_hedge_A',
+    mirror: 'box_hedge_B',
+    cell: [3, 2],
+    w: 96,
+    ax: 0.5,
+    lift: 0.26,
+  },
+  {
+    sheet: 'square',
+    name: 'bike_rack_B',
+    mirror: 'bike_rack_A',
+    cell: [1, 3],
+    w: 92,
+    ax: 0.5,
+    lift: 0.24,
+  },
+  { sheet: 'square', name: 'tree_guard', cell: [2, 3], w: 96, ax: 0.5, lift: 0.17 },
+  { sheet: 'square', name: 'memorial', cell: [3, 3], w: 84, ax: 0.5, lift: 0.27 },
+  { sheet: 'country', name: 'haystack_pole', cell: [0, 0], w: 88, ax: 0.5, lift: 0.18 },
+  { sheet: 'country', name: 'sheaves_big', cell: [1, 0], w: 62, ax: 0.5, lift: 0.16 },
+  {
+    sheet: 'country',
+    name: 'beehives_A',
+    mirror: 'beehives_B',
+    cell: [2, 0],
+    w: 88,
+    ax: 0.5,
+    lift: 0.24,
+  },
+  { sheet: 'country', name: 'signpost', cell: [3, 0], w: 54, ax: 0.5, lift: 0.06 },
+  { sheet: 'country', name: 'shrine', cell: [0, 1], w: 46, ax: 0.5, lift: 0.24 },
+  {
+    sheet: 'country',
+    name: 'wall_gap_A',
+    mirror: 'wall_gap_B',
+    cell: [2, 1],
+    w: 108,
+    ax: 0.5,
+    lift: 0.27,
+  },
+  {
+    sheet: 'country',
+    name: 'hay_cart_A',
+    mirror: 'hay_cart_B',
+    cell: [0, 2],
+    w: 104,
+    ax: 0.5,
+    lift: 0.22,
+  },
+  {
+    sheet: 'country',
+    name: 'shepherd_hut_B',
+    mirror: 'shepherd_hut_A',
+    cell: [1, 2],
+    w: 112,
+    ax: 0.5,
+    lift: 0.24,
+  },
+  {
+    sheet: 'country',
+    name: 'log_trough_B',
+    mirror: 'log_trough_A',
+    cell: [2, 2],
+    w: 88,
+    ax: 0.5,
+    lift: 0.24,
+  },
+  { sheet: 'country', name: 'high_seat', cell: [3, 2], w: 74, ax: 0.5, lift: 0.22 },
+  {
+    sheet: 'country',
+    name: 'fallen_tree_B',
+    mirror: 'fallen_tree_A',
+    cell: [0, 3],
+    w: 96,
+    ax: 0.5,
+    lift: 0.24,
+  },
+  { sheet: 'country', name: 'campfire', cell: [1, 3], w: 80, ax: 0.5, lift: 0.2 },
+  {
+    sheet: 'country',
+    name: 'rowing_boat_A',
+    mirror: 'rowing_boat_B',
+    cell: [2, 3],
+    w: 96,
+    ax: 0.5,
+    lift: 0.24,
+  },
+  {
+    sheet: 'country',
+    name: 'jetty_A',
+    mirror: 'jetty_B',
+    cell: [3, 3],
+    w: 120,
+    ax: 0.5,
+    lift: 0.26,
+  },
 ];
 
 const image = (w, h) => ({ w, h, data: new Float64Array(w * h * 4) });
@@ -267,11 +405,17 @@ export function drawn() {
   };
 }
 
+/** The painted sheets by name. */
+export const readSheets = () =>
+  Object.fromEntries(
+    Object.entries(SHEETS).map(([name, file]) => [name, PNG.sync.read(readFileSync(file))]),
+  );
+
 /** Every piece the script makes: `{ name: { img, ax, ay } }`. */
-export function pieces(sheet) {
+export function pieces(sheets) {
   const out = drawn();
   for (const p of PAINTED) {
-    const full = cut(sheet, p.cell),
+    const full = cut(sheets[p.sheet ?? 'yard'], p.cell),
       img = resize(full, p.w, Math.round((full.h * p.w) / full.w)),
       ax = Math.round(p.w * p.ax * 2) / 2,
       ay = Math.round(img.h - p.w * p.lift);
@@ -283,11 +427,11 @@ export function pieces(sheet) {
 
 function main() {
   const check = process.argv.includes('--check'),
-    sheet = PNG.sync.read(readFileSync(SHEET)),
+    made = pieces(readSheets()),
     atlasPath = join(KIT, 'atlas.json'),
     atlas = JSON.parse(readFileSync(atlasPath, 'utf8')),
     stale = [];
-  for (const [name, { img, ax, ay }] of Object.entries(pieces(sheet))) {
+  for (const [name, { img, ax, ay }] of Object.entries(made)) {
     const file = join(KIT, `${name}.png`),
       png = toPng(img),
       key = `dressing/${name}`;
@@ -314,7 +458,7 @@ function main() {
     return;
   }
   writeFileSync(atlasPath, `${JSON.stringify(atlas, null, 2)}\n`);
-  console.log(`yard-props: ${Object.keys(pieces(sheet)).length} pieces written to ${KIT}`);
+  console.log(`yard-props: ${Object.keys(made).length} pieces written to ${KIT}`);
 }
 
 if (isMain(import.meta.url)) main();
