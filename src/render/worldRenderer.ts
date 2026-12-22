@@ -40,6 +40,7 @@ import type { Camera } from '../engine/camera';
 import { MATERIAL_COLORS, Material, materialAt } from './landscapeModel';
 import { scaleReference, TREE_SCALE, isTree, type ScaleReference } from './assetScale';
 import { SurfaceAssets, fieldFrames, fieldTexture, windowSprite } from './surfaceAssets';
+import { sunLight } from './sunLight';
 import { footGround, footScatter, type Foot } from './groundFit';
 import { hash2 } from '../engine/rng';
 import { Landscape } from './landscape';
@@ -141,6 +142,8 @@ const VEIL_DARK = 0.62;
 const VEIL_LIGHT = 0.18;
 /** Tiles a hill or a treetop at a chunk's upper edges may stand up past it (`fogHem`). */
 const HEM_TILES = 3;
+/** The brightness of a peak's bare rock, which its light is rolled off for (sunLight.ts). */
+const ROCK_LUMA = 150;
 
 export type BridgeStyle = 'textured' | 'kit' | 'procedural';
 /** One bridge tile as the game knows it, for the textured style (setTexturedBridges). */
@@ -1984,7 +1987,9 @@ export class WorldRenderer {
         key,
         f,
         style.summitMatch ?? 0,
-        matched ? heightFactor(levelAt(this.map, x, y), style.heightLight ?? 0) : 1,
+        matched
+          ? sunLight(heightFactor(levelAt(this.map, x, y), style.heightLight ?? 0), ROCK_LUMA)
+          : 1,
         matched ? this.groundTint : 0xffffff,
       );
     if (s) s.texture = texture;

@@ -1,4 +1,5 @@
 import { duneLight } from './duneLight';
+import { lumaOf, sunLight } from './sunLight';
 import { Material, materialAt, snowLineAt, stoneFill, type LandscapeMap } from './landscapeModel';
 import {
   heightFactor,
@@ -362,6 +363,10 @@ self.onmessage = async (event: MessageEvent) => {
             source,
           );
           shade = duneLight(color, shade, sand * (1 - Math.max(waterWeight, ice, snowed)));
+          // water, ice and snow have a light of their own, and paving that of its level
+          if (pave <= 0)
+            shade +=
+              (sunLight(shade, lumaOf(color)) - shade) * (1 - Math.max(waterWeight, ice, snowed));
         }
         if (pave > -PAVING_FRINGE) {
           // The ground under the season's tint, then the paving, or the packed earth just outside
