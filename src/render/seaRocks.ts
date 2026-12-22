@@ -241,11 +241,11 @@ function cellPieces(map: GameMap, shore: Shore, cx: number, cy: number): BankPie
     const climate = inland < 0 ? Biome.Plains : (map.climate?.[inland] ?? map.biome[inland]),
       dry = climate === Biome.Desert,
       cold = climate === Biome.Taiga;
-    if (roll(1) > (dry ? 0.45 : cold ? 0.4 : 0.72)) return;
+    if (roll(1) > (dry ? 0.5 : cold ? 0.45 : 0.85)) return;
     let px = x,
       py = y,
       side = 1;
-    const length = 3 + Math.floor(roll(2) * 6);
+    const length = 4 + Math.floor(roll(2) * 7);
     for (let k = 0; k < length; k++) {
       const to = outward(px, py);
       if (!to) return;

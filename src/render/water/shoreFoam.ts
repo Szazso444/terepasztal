@@ -124,10 +124,10 @@ void shoreFoamMouth(inout Water w, vec4 m) {
   float over = near01(0.7, 1.3, out01) * near01(3.6, 2.0, out01) * full * near01(0.95, 0.5, abs(side));
   lay(w, vec3(0.07, 0.34, 0.42), still * near01(0.0, -0.9, wave) * over * 0.20);
   float crest = near01(0.62, 0.98, wave) * near01(0.46, 0.60, fine.r + 0.12 * bar);
-  lay(w, vec3(0.88, 0.96, 0.93), still * crest * over * 0.60 * uLife);
+  lay(w, vec3(0.88, 0.96, 0.93), still * crest * over * (0.26 + 0.34 * w.sea) * uLife);
   // threads of foam the current carries out
   float foam = near01(0.60, 0.76, thread.g) * near01(0.45, 0.75, noiseAt(w.at + uTime * 0.015, 2.4).b);
-  lay(w, shoreFoamWhite, still * uLife * foam * full * near01(4.4, 1.2, out01) * 0.50);
+  lay(w, shoreFoamWhite, still * uLife * foam * full * near01(4.4, 1.2, out01) * (0.16 + 0.34 * w.sea));
 }
 
 // the trees behind, broken by the ripples

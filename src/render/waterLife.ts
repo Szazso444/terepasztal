@@ -13,6 +13,7 @@ import { levelAt } from '../world/elevation';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
 import { clusterNoise } from './clusters';
 import type { BankContext, BankPiece } from './riverBank';
+import { shoreOf } from './water/shore';
 import { isRiver } from './waterPaint';
 
 /** Each kind with its share of the tiles it may stand on. */
@@ -71,7 +72,8 @@ export function waterLifeFor(map: GameMap, x: number, y: number, ctx: BankContex
   if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) return [];
   if (terrain[i] !== Terrain.Water || isRiver(map, i)) return [];
   if (ctx.occupied(x, y) || ctx.deck(x, y)) return [];
-  const sea = map.biome[i] === Biome.Ocean,
+  // a bay the generator did not make ocean is the sea's all the same: no pads in the surf
+  const sea = map.biome[i] === Biome.Ocean || shoreOf(map).body[i] === 2,
     level = levelAt(map, x, y);
   let land = 0;
   for (let dy = -1; dy <= 1; dy++)
