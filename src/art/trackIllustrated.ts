@@ -3,6 +3,7 @@ import type { Vec2 } from '../engine/iso';
 import { hash2 } from '../engine/rng';
 import {
   facingSwitch,
+  joinSpan,
   linkPoints,
   unitDef,
   unitIconPaths,
@@ -270,6 +271,8 @@ export function railSleepers(path: RailPath, scale = 1): number[] {
 
 /** Room over the tile in the frame being drawn, in world px: the tile's middle lies that much lower. */
 let ROOM = 0;
+/** What a frame that draws on a neighbouring tile has more on every side, in world px: a tile's step. */
+const SPILL = { x: 32, y: 16 };
 const project = (p: Vec2) => ({ x: OX + (p.x - p.y) * 32, y: OY + ROOM + (p.x + p.y) * 16 });
 /** The painted materials the frames are drawn with (`generateIllustratedTrackAtlas`). */
 let MATERIALS: TrackMaterials = NO_MATERIALS;
@@ -394,13 +397,19 @@ const RAIL_LINES: { width: 0 | 1 | 2; dy: number }[] = [
 /**
  * A canvas for one frame at R texels per world pixel, clipped to the tile's diamond, and helpers
  * that fill a polygon and stroke a line given in tile coordinates (the tile centre is the origin).
+ * `spill` lists neighbouring tiles the frame draws on as well; the canvas then has half a tile more
+ * on every side.
  */
-function tileCanvas(room = 0) {
+function tileCanvas(room = 0, spill: readonly Vec2[] = []) {
   const canvas = document.createElement('canvas');
-  canvas.width = W * R;
-  canvas.height = (H + room) * R;
+  const more = spill.length ? SPILL : { x: 0, y: 0 };
+  const w = (W + 2 * more.x) * R,
+    h = (H + room + 2 * more.y) * R;
+  canvas.width = w;
+  canvas.height = h;
   const c = canvas.getContext('2d')!;
   c.scale(R, R);
+  if (spill.length) c.translate(more.x, more.y);
   ROOM = room;
   const polygon = (points: Vec2[], color: string) => {
     c.beginPath();
@@ -427,15 +436,19 @@ function tileCanvas(room = 0) {
   };
   // the tile's diamond, and with `room` everything that stands on it up to that height
   c.beginPath();
-  c.moveTo(OX, OY - 16.3);
-  c.lineTo(OX + 32.6, OY);
-  c.lineTo(OX + 32.6, OY + room);
-  c.lineTo(OX, OY + room + 16.3);
-  c.lineTo(OX - 32.6, OY + room);
-  c.lineTo(OX - 32.6, OY);
-  c.closePath();
+  for (const t of [{ x: 0, y: 0 }, ...spill]) {
+    const x = OX + (t.x - t.y) * 32,
+      y = OY + (t.x + t.y) * 16;
+    c.moveTo(x, y - 16.3);
+    c.lineTo(x + 32.6, y);
+    c.lineTo(x + 32.6, y + room);
+    c.lineTo(x, y + room + 16.3);
+    c.lineTo(x - 32.6, y + room);
+    c.lineTo(x - 32.6, y);
+    c.closePath();
+  }
   c.clip();
-  return { c, polygon, line, image: () => c.getImageData(0, 0, W * R, (H + room) * R) };
+  return { c, polygon, line, image: () => c.getImageData(0, 0, w, h) };
 }
 
 /** The unit left-hand normal at each point of a path, from the chord between its neighbours. */
@@ -680,9 +693,15 @@ function beamParts(
   return { posts, lower, top, kerbs };
 }
 
-function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
+function draw(
+  paths: RailPath[],
+  seed: number,
+  bridge = false,
+  scale = 1,
+  spill: readonly Vec2[] = [],
+) {
   const standing = paths.some(({ cls }) => STYLE[cls].beam);
-  const { c, polygon, line, image } = tileCanvas(standing ? BEAM_ROOM : 0);
+  const { c, polygon, line, image } = tileCanvas(standing ? BEAM_ROOM : 0, spill);
   const all = paths.map(({ points, cls, run }) => ({
     points,
     cls,
@@ -1288,7 +1307,47 @@ const anchorRow = (img: ImageData) => img.height - (H - OY) * R;
 /** One frame to draw: its name and how. */
 interface TrackJob {
   key: string;
+  /** the picture has `SPILL` more on every side */
+  spills?: boolean;
   paint: () => ImageData;
+}
+/**
+ * The tiles beside each member of a piece that its bed runs over and no switch of the pair covers.
+ * The flat S of two joined switches far apart crosses from block to block so slantwise that its
+ * shoulders pass over the tile next to the block's corner; the member beside it draws that part.
+ */
+export function spillTiles(
+  kind: UnitKind,
+  cls: TrackClass,
+  rotation: number,
+  form: SwitchForm,
+): Vec2[][] {
+  const n = CLASS_N[cls],
+    members = unitDef(kind, n, rotation, form).members,
+    span = joinSpan(form);
+  if (span === null) return members.map(() => []);
+  const f = facingSwitch(n, rotation, span),
+    other = unitDef(kind, n, f.rot, form).members;
+  const covered = new Set([
+    ...members.map((m) => `${m.dx},${m.dy}`),
+    ...other.map((m) => `${m.dx + f.dx},${m.dy + f.dy}`),
+  ]);
+  const lane = unitRailPaths(kind, n, rotation, form)[1],
+    // a beam's shadow falls further than its deck reaches
+    reach = STYLE[cls].beam ? 0.47 : STYLE[cls].shoulder + 0.07;
+  const touches = (x: number, y: number) =>
+    lane.some(
+      (p) =>
+        Math.hypot(Math.max(0, Math.abs(p.x - x) - 0.5), Math.max(0, Math.abs(p.y - y) - 0.5)) <
+        reach,
+    );
+  // across the line, so that of the two tiles beside the crossing each switch draws one
+  const across = rotation % 2 ? { x: 0, y: 1 } : { x: 1, y: 0 };
+  return members.map((m) =>
+    [across, { x: -across.x, y: -across.y }].filter(
+      (d) => !covered.has(`${m.dx + d.x},${m.dy + d.y}`) && touches(m.dx + d.x, m.dy + d.y),
+    ),
+  );
 }
 /**
  * One frame per tile of a wide piece of line `cls`, named `key` and the tile's number. Every member
@@ -1305,12 +1364,18 @@ function memberJobs(
 ): TrackJob[] {
   const n = CLASS_N[cls],
     roads = unitRailPaths(kind, n, rotation, form);
+  const over = spillTiles(kind, cls, rotation, form);
   return unitDef(kind, n, rotation, form).members.map((own, i) => {
     const paths = roads.map((pts) => ({
       points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
       cls,
     }));
-    return { key: key(i), paint: () => draw(paths, rotation * 13) };
+    const spill = over[i];
+    return {
+      key: key(i),
+      spills: spill.length > 0,
+      paint: () => draw(paths, rotation * 13, false, 1, spill),
+    };
   });
 }
 /** The frames of two joined switches (`JoinSet`). */
@@ -1415,15 +1480,18 @@ function* trackFrames(set?: TrackSet): Generator<void, AtlasImage, undefined> {
   const page = typeof set === 'object' && !('join' in set) ? set.page : undefined;
   const jobs = trackJobs(set);
   const ab = new AtlasBuilder();
-  for (const { key, paint } of page === undefined
+  for (const { key, paint, spills } of page === undefined
     ? jobs
     : jobs.slice(page * PAGE_FRAMES, (page + 1) * PAGE_FRAMES)) {
     const image = paint();
-    ab.add(key, image, OX * R, anchorRow(image));
+    const more = spills ? SPILL : { x: 0, y: 0 };
+    ab.add(key, image, (OX + more.x) * R, anchorRow(image) - more.y * R);
     yield;
   }
   // a set drawn during play is just high enough to hold its frames
   const whole = page === undefined && !(typeof set === 'object' && 'join' in set);
+  // the beam's frames are tall: 2048 wide they came to 16384 high, which not every GPU takes
+  if (set === 'beam') return { ...ab.build(4096, false), resolution: R };
   return { ...ab.build(2048, whole), resolution: R };
 }
 
