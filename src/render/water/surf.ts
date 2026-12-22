@@ -79,19 +79,21 @@ void surf(inout Water w) {
     * uSurfBeat.w * (1.0 - 0.45 * w.lake) * near01(0.15, 0.6, straight) * still;
   float hard = near01(0.55, 0.85, uWind.z) * e;
   // how far up it runs, where it breaks, how deep its foam lies behind it
-  float reach = mix(0.05 + 0.12 * e, (0.13 + 0.95 * e) * (0.30 + 0.70 * near01(0.05, 0.75, room)), w.sand);
+  float reach = mix(0.05 + 0.12 * e, (0.13 + 0.85 * e) * (0.30 + 0.70 * near01(0.05, 0.75, room)), w.sand);
   float breaks = 0.10 + 0.85 * e + 1.2 * hard;
   float laceDeep = 0.14 + 2.1 * e;
   // in a hard wind it breaks far out and takes longer to come in, and the next is close behind
   float up = SURF_UP + 1.7 * hard, ebb = SURF_BACK - 0.5 * hard, last = up + ebb * 1.55;
   float every = uSurfBeat.y, ahead = uSurfBeat.z, gone = 3.0 * every - ahead;
-  if (u > breaks * 1.3 + ahead * 0.62 + 0.9 + 0.8 * hard) return;
+  // past the furthest a wave shows, and above all it wets, there is nothing to do
+  if (u > breaks * 1.3 + (e > 0.03 ? ahead * 0.62 + 0.9 + 0.8 * hard : 0.4) || u < -2.1 * reach - 0.2) return;
 
-  float f = uSurfBeat.x + (textureLod(uNoise, foot / 53.0, 3.0).r - 0.5) * 1.5;
+  vec4 stretch = textureLod(uNoise, foot / 53.0, 2.0);
+  float f = uSurfBeat.x + (stretch.r - 0.5) * 1.5;
   float first = floor(f);
   f -= first;
   // out from the shore a wave follows it less and less closely
-  float bent = 0.9 * (textureLod(uNoise, w.at / 19.0, 2.0).g - 0.5) * near01(0.2, 2.0, u);
+  float bent = 1.2 * (stretch.g - 0.5) * near01(0.2, 2.0, u);
   // x where the front is, y where the water's edge is, z its age, w its reach
   vec4 wave[3];
   vec4 size[3];
@@ -99,18 +101,20 @@ void surf(inout Water w) {
   for (int k = 0; k < 3; k++) {
     float id = mod(first - float(k), ${BEATS}.0);
     float age = (f + float(k)) * every - ahead;
+    wave[k] = vec4(99.0);
+    // it has not come so far in yet, or it has gone and only the sand still shows it
+    if (age < -1.0 && u < 0.5 * breaks - 0.8 * e || age > last && u > 0.15) continue;
     vec2 other = fract(vec2(id * 0.618034, id * 0.754878));
-    vec4 broad = textureLod(uNoise, foot / 23.0 + other, 2.0);
-    vec4 lobes = textureLod(uNoise, foot / 8.0 + other.yx, 1.0);
-    float big = clamp(0.78 + 2.5 * (broad.r - 0.5), 0.18, 1.35);
-    float run = reach * big * (1.0 + 0.9 * (lobes.g - 0.5) + 0.22 * (lobes.a - 0.5));
-    float from = breaks * (0.75 + 0.5 * broad.g) + 0.30 * e * (lobes.r - 0.5) + bent;
+    vec4 own = textureLod(uNoise, foot / 15.0 + other, 1.0);
+    float big = clamp(0.78 + 2.5 * (own.r - 0.5), 0.18, 1.28);
+    float run = reach * big * (1.0 + 0.7 * (own.g - 0.5) + 0.22 * (own.a - 0.5));
+    float from = breaks * (0.75 + 0.5 * own.g) + bent;
     float q = clamp(age / up, 0.0, 1.0);
-    float x = age < 0.0 ? from - age * (0.30 + 0.30 * e) : mix(from, -run, 1.0 - pow(1.0 - q, 1.8));
+    float x = age < 0.0 ? from - age * (0.30 + 0.30 * e) : mix(from, -run, q * (2.0 - q));
     float back = near01(0.0, 1.0, (age - up) / ebb);
     wave[k] = vec4(x, x + back * (run + 0.10), age, run);
     // its size, how far it has drawn back, its own place in the noise, how much of a line it is
-    size[k] = vec4(big, back, id, near01(0.32, 0.62, lobes.r * 0.35 + broad.g * 0.65));
+    size[k] = vec4(big, back, id, near01(0.32, 0.62, own.g));
     if (age > 0.0) {
       float dries = mix(x, -0.25 * run, near01(up + 1.0, gone, age));
       wet = max(wet, near01(dries - 0.05, dries + 0.07, u) * (1.0 - 0.45 * near01(4.0, gone, age)));
@@ -118,16 +122,17 @@ void surf(inout Water w) {
       fresh = max(fresh, near01(dulls - 0.02, dulls + 0.10, u));
     }
   }
-  float land = 1.0 - w.wet;
   if (u < 0.12) {
     float dry = near01(0.12, 0.0, u);
     vec4 grain = noiseAt(w.at, 3.0);
     // the wrack the big waves left
-    float line = -1.12 * reach - 0.05 + 0.16 * (noiseAt(foot, 9.0).r - 0.5);
-    float speck = noiseAt(w.at, 4.7).a * 0.7 + noiseAt(w.at + 1.7, 2.1).a * 0.3;
-    float wrack = near01(0.60, 0.74, speck + 0.16 * near01(0.10, 0.0, abs(u - line)) + 0.35 * (grain.g - 0.5) - 0.10)
-      * near01(0.16, 0.05, abs(u - line));
-    lay(w, vec3(0.30, 0.22, 0.12), wrack * 0.55 * w.sand * near01(0.10, 0.35, open.r) * near01(0.18, 0.4, reach) * land);
+    float line = abs(u + 1.12 * reach + 0.05 + 0.16 * (stretch.b - 0.5));
+    if (line < 0.16 && w.sand > 0.0) {
+      float speck = noiseAt(w.at, 4.7).a * 0.7 + grain.a * 0.3;
+      float wrack = near01(0.60, 0.74, speck + 0.16 * near01(0.10, 0.0, line) + 0.35 * (grain.g - 0.5) - 0.10)
+        * near01(0.16, 0.05, line);
+      lay(w, vec3(0.30, 0.22, 0.12), wrack * 0.55 * w.sand * near01(0.10, 0.35, open.r) * near01(0.18, 0.4, reach) * (1.0 - w.wet));
+    }
     lay(w, mix(vec3(0.30, 0.27, 0.20), vec3(0.50, 0.37, 0.20), w.sand), wet * dry * mix(0.34, 0.52, w.sand));
     lay(w, vec3(0.70, 0.80, 0.80), fresh * dry * w.sand * (0.12 + 0.30 * near01(0.40, 0.75, grain.r)) * (1.0 - 0.5 * uNight));
   }
