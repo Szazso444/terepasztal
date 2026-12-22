@@ -165,7 +165,7 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 | Action   | Keys                                                                                                                                |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Pan      | WASD / arrows / middle-drag / edge scroll                                                                                           |
-| Zoom     | mouse wheel (0.5x-4x); zoom out past 0.5x opens the overview                                                                        |
+| Zoom     | mouse wheel (0.5x-4x); past 0.5x it goes on out, at the same angle, to the overview of the whole known land                         |
 | Overview | `M` toggles it (Esc, scroll in or click the map to return); `R` records stops for the picked train, `Enter` finishes                |
 | Build    | `1`-`5` open a category, `1`-`9` pick an item, `Tab` / `Shift+Tab` next / previous item, `Q` `E` type, `Shift+Q` `Shift+E` category |
 | Place    | drag to lay straights, or click two tiles for a route, `R` turn, `U` / `Shift+U` upgrade / downgrade track, `[` `]` Drill floor     |
