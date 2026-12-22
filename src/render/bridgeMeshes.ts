@@ -1,4 +1,5 @@
 import { Container, Graphics, MeshSimple, type Texture, type TextureSource } from 'pixi.js';
+import { RAIL_OFFSET } from '../art/trackIllustrated';
 import { TILE_H, tileToWorld } from '../engine/iso';
 import {
   ACROSS,
@@ -66,6 +67,8 @@ const LIGHT = {
   top: 0xffffff,
   left: 0xe6e2da,
   right: 0xaaa49a,
+  // a darker plank among the boards
+  board: 0xcfc6b8,
   // inside an arch and behind the near supports
   shade: 0x8e887f,
   // the damp foot of a pier, its lit and its shaded face
@@ -147,7 +150,7 @@ class Painter {
   /** Where flushed solids go. */
   target = new Container();
   /** The part being drawn; meshes are labelled `<part>:<surface>:<light>`. */
-  part: 'support' | 'deck' | 'parapet' | 'abutment' = 'support';
+  part: 'support' | 'deck' | 'parapet' | 'abutment' | 'planking' = 'support';
   constructor(
     readonly t: BridgeTile,
     private surfaces: BridgeSurfaces,
@@ -518,8 +521,10 @@ export function bridgeTileMeshes(tile: BridgeTile, plan: BridgePlan, surfaces: B
   p.target = near;
   for (const r of plan.parapets.filter((r) => r.near)) parapet(p, r, deck);
   if (axis !== null) endPillars(p, plan, deck, true, surface);
+  // on timber the line lies on the planks: over the track's ballast, under the trains
+  const planking = !stone && axis !== null && t.carries !== 'road' ? plankedTrack(p, deck) : null;
   under.cullable = near.cullable = true;
-  return { under, near };
+  return { under, near, planking };
 }
 
 /**
@@ -692,6 +697,73 @@ function cutwater(p: Painter, w: number, underside: Z, rings: Ring[]) {
     half: (foot.x1 - foot.x0) / 2,
     out: 0.03,
   });
+}
+
+/**
+ * A timber deck's running surface: boards across it from parapet to parapet, and the two rails on
+ * them. It is drawn over the track piece, so no ground ballast shows on the bridge.
+ */
+function plankedTrack(p: Painter, deck: Z) {
+  const t = p.t,
+    axis = t.axis!,
+    c = new Container(),
+    across = t.narrow ? NARROW : ACROSS,
+    half = across.parapet - 0.005,
+    [su, sv] = SCALE.woodGrain,
+    rail = t.narrow ? RAIL_OFFSET.narrow : RAIL_OFFSET.branch,
+    at = (l: number, w: number, lift = 0) => {
+      const m = mapPoint(t, l, w);
+      return screen(m.x, m.y, deck(m.x, m.y) + lift);
+    },
+    quad = (l0: number, l1: number, w0: number, w1: number) => [
+      at(l0, w0),
+      at(l1, w0),
+      at(l1, w1),
+      at(l0, w1),
+    ];
+  p.target = c;
+  p.part = 'planking';
+  const boards = 7,
+    pitch = 1 / boards;
+  for (let i = 0; i < boards; i++) {
+    const l = -0.5 + i * pitch,
+      map = mapPoint(t, l, 0),
+      // one tone of three for each board, by where it lies on the map
+      tone = Math.round((axis === 1 ? map.x : map.y) * boards) % 3,
+      u = ((tone * 7) % su) / su;
+    p.quad(
+      'woodGrain',
+      (['top', 'left', 'board'] as const)[tone],
+      quad(l, l + pitch, -half, half),
+      [
+        [u, 0],
+        [u + 0.6, 0],
+        [u + 0.6, (2 * half * EDGE) / sv],
+        [u, (2 * half * EDGE) / sv],
+      ],
+    );
+  }
+  p.flush();
+  const g = new Graphics();
+  for (let i = 0; i < boards; i++) {
+    const l = -0.5 + i * pitch;
+    g.poly(quad(l, l + 0.014, -half, half)).fill({ color: 0x4a2f1c, alpha: 0.7 });
+  }
+  for (const side of [-rail, rail])
+    for (let i = 0; i < 4; i++) {
+      // in quarters, to follow the deck's grade
+      const l = -0.5 + i * 0.25;
+      g.poly(quad(l, l + 0.25, side - 0.025, side + 0.03)).fill({ color: 0x3b3a37 });
+      g.poly([
+        at(l, side - 0.012, 1),
+        at(l + 0.25, side - 0.012, 1),
+        at(l + 0.25, side + 0.012, 1),
+        at(l, side + 0.012, 1),
+      ]).fill({ color: 0xb9bab4 });
+    }
+  c.addChild(g);
+  c.cullable = true;
+  return c;
 }
 
 /** A moulded band along the deck's near edge, a little proud of it. */
@@ -1069,7 +1141,7 @@ function parapet(p: Painter, r: Rect, deck: Z) {
     prism(
       p,
       pilaster,
-      lift(stone ? 9 : 12),
+      lift(stone ? 9 : 10),
       deck,
       stone ? 'stoneWall' : 'woodGrain',
       stone ? 'stoneTrim' : 'woodTop',

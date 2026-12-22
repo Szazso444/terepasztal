@@ -1958,11 +1958,6 @@ export class WorldRenderer {
    * Until then the sound one, which `trackColour` tints, and the set is asked for.
    */
   private wornOr(frame: string, x: number, y: number) {
-    // on a timber bridge the rail lies on the planks, without the ground's ballast
-    if (this.plankDecks.has(idx(this.map, x, y))) {
-      const planks = frame.replace('track/straight_', 'track/bridge_');
-      if (planks !== frame && this.atlas.has(planks)) return planks;
-    }
     const state = this.trackWearAt(idx(this.map, x, y));
     if (state === 'healthy') return frame;
     const worn = this.wornName(frame, state, x, y);
@@ -2007,7 +2002,7 @@ export class WorldRenderer {
     if (state === 'healthy' || frame === undefined) return colour;
     const x = i % this.map.w,
       y = Math.floor(i / this.map.w);
-    return this.atlas.has(this.wornName(frame, state, x, y)) && !this.plankDecks.has(i)
+    return this.atlas.has(this.wornName(frame, state, x, y))
       ? colour
       : multiplyColour(colour, WEAR_TINT[state]);
   }
@@ -2185,7 +2180,10 @@ export class WorldRenderer {
       return false;
     }
   }
-  private texturedParts = new Map<number, { key: string; under: Container; near: Container }>();
+  private texturedParts = new Map<
+    number,
+    { key: string; under: Container; near: Container; planking: Container | null }
+  >();
   /** Tiles behind a raised deck, on which nothing that grows is drawn (`setRaisedDecks`). */
   private behindDecks = new Set<number>();
   /** The top of each raised deck in world px up, by tile: what the pointer and ghosts stand on. */
@@ -2258,30 +2256,19 @@ export class WorldRenderer {
       keep.add(k);
       const old = this.texturedParts.get(k);
       if (old?.key === key) continue;
-      if (old) for (const c of [old.under, old.near]) destroyBridgeParts(c);
+      if (old) this.destroyBridgeTile(old);
       const parts = this.bridgeParts(site, j, surfaces!);
       this.texturedParts.set(k, { key, ...parts });
     }
     for (const [k, old] of this.texturedParts)
       if (!keep.has(k)) {
-        for (const c of [old.under, old.near]) destroyBridgeParts(c);
+        this.destroyBridgeTile(old);
         this.texturedParts.delete(k);
       }
     this.refreshDecks(keep);
-    this.layPlanks(sites);
   }
-  /** The tiles whose rail runs over a timber deck, and their track drawn again when that changes. */
-  private plankDecks = new Set<number>();
-  private layPlanks(sites: readonly BridgeSite[]) {
-    const old = this.plankDecks;
-    this.plankDecks = new Set(
-      sites
-        .filter((s) => s.material === 'wood' && s.carries !== 'road' && s.axis !== null)
-        .map((s) => idx(this.map, s.x, s.y)),
-    );
-    for (const k of new Set([...old, ...this.plankDecks]))
-      if (old.has(k) !== this.plankDecks.has(k))
-        this.showWear(k % this.map.w, Math.floor(k / this.map.w));
+  private destroyBridgeTile(t: { under: Container; near: Container; planking: Container | null }) {
+    for (const c of [t.under, t.near, t.planking]) if (c) destroyBridgeParts(c);
   }
   /** The sites of bridge tiles: each tile with the deck profile it stands on (a road deck's from its run). */
   private bridgeSitesOf(tiles: readonly TexturedBridge[]) {
@@ -2316,6 +2303,8 @@ export class WorldRenderer {
     parts.near.zIndex = depthKey(site.x, site.y, 35);
     this.piers.addChild(parts.under);
     this.objects.addChild(parts.near);
+    // over the track piece, under anything else a crossing lays there
+    if (parts.planking) this.crossings.addChildAt(parts.planking, 0);
     return parts;
   }
   /** A stone span with the ground far enough under its deck for an arch. */
@@ -2360,8 +2349,10 @@ export class WorldRenderer {
       root = Object.assign(new Container(), { sortableChildren: true }),
       drawn: { under: Container; near: Container; rail: Sprite | null; depth: number }[] = [];
     for (const [i, site] of sites.slice(0, tiles.length).entries()) {
-      const parts = this.bridgeParts(site, joins.get(idx(this.map, site.x, site.y))!, surfaces),
-        tint = tintOf(i),
+      const parts = this.bridgeParts(site, joins.get(idx(this.map, site.x, site.y))!, surfaces);
+      // no line is laid on a deck not yet built
+      if (parts.planking) destroyBridgeParts(parts.planking);
+      const tint = tintOf(i),
         shade = (n: Container) => {
           if ('tint' in n) {
             const m = n as unknown as { tint: number };
