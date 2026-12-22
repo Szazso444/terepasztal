@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Cuts the painted river bank pieces (rock groups, reeds, ferns, flowering shrubs) out of their sheet
- * and packs them into the atlas group `banks` (`public/assets/banks.{png,json}`), which
+ * Cuts the painted river bank pieces (rock groups, reeds, ferns, flowering shrubs) out of their
+ * sheets and packs them into the atlas group `banks` (`public/assets/banks.{png,json}`), which
  * src/render/riverBank.ts places along rivers and lake shores.
  *
  *   node tools/bank-sprites.mjs            # writes the banks atlas
@@ -54,6 +54,26 @@ export const PIECES = [
   ['fern', 18, 0.2],
   ['shrub_white', 19, 0.2],
 ].map(([id, width, foot]) => ({ id, width, foot, stone: !/^(shrub|reed|fern)/.test(id) }));
+
+/**
+ * The second sheet of stones, cut and listed like the first: loose ones, then overgrown ones. Its
+ * last row, stones with snow, is not packed: no river or lake lies as high as the snow.
+ */
+export const STONES = 'stones-a1.png';
+export const STONE_PIECES = [
+  ['slab', 19, 0.24],
+  ['boulder', 14, 0.22],
+  ['split', 21, 0.2],
+  ['pebbles', 20, 0.2],
+  ['run_x4', 24, 0.28],
+  ['run_x6', 29, 0.28],
+  ['run_y4', 24, 0.28],
+  ['run_y6', 29, 0.28],
+  ['ledge', 24, 0.27],
+  ['stones_flower', 20, 0.2],
+  ['stones_reed', 19, 0.2],
+  ['stones_fern', 21, 0.2],
+].map(([id, width, foot]) => ({ id, width, foot, stone: true, plain: true }));
 
 export const PLANTS = 'plants-a1.png';
 /** The plants sheet: 4 cells by 2. */
@@ -215,7 +235,8 @@ function finish(cut, piece) {
   const h = Math.round((cut.height * w) / cut.width);
   const out = blank(w + 2 * PAD, h + 2 * PAD);
   PNG.bitblt(lanczos(cut, w, h), out, 0, 0, w, h, PAD, PAD);
-  return capPng(sharpen(piece.stone ? toned(out) : out)).png;
+  // the second sheet's stone has the ground's light already
+  return capPng(sharpen(piece.stone && !piece.plain ? toned(out) : out)).png;
 }
 
 /** Stone a shade under the sheet's cream, so it sits in the game's dimmer ground. */
@@ -227,9 +248,9 @@ function toned(png) {
   return png;
 }
 
-/** The finished frames of the sheet, { key, png, ax, ay }. */
-export function finishSheet(sheet) {
-  return PIECES.flatMap((piece, i) => {
+/** The finished frames of a sheet of `pieces`, { key, png, ax, ay }. */
+export function finishSheet(sheet, pieces = PIECES) {
+  return pieces.flatMap((piece, i) => {
     const png = finish(cutCell(cell(sheet, COLUMNS, ROWS, i)), piece);
     const ax = png.width / 2;
     const ay = png.height - PAD - Math.round(piece.foot * piece.width * RESOLUTION);
@@ -257,8 +278,8 @@ const sameText = (path, text) => readFileSync(path, 'utf8').replaceAll('\r\n', '
 export function run({ source = SOURCE_DIR, assets = DEFAULT_ASSETS, check = false } = {}) {
   const read = (name) => PNG.sync.read(readFileSync(join(source, name)));
   const banks = read(SHEET);
-  const items = finishSheet(banks);
-  const { sheet, frames } = packFrames(items, 1024);
+  const items = [...finishSheet(banks), ...finishSheet(read(STONES), STONE_PIECES)];
+  const { sheet, frames } = packFrames(items, 2048);
   const text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n';
   const pngPath = join(assets, 'banks.png');
   const jsonPath = join(assets, 'banks.json');

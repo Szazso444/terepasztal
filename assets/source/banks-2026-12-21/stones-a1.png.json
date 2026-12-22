@@ -1,0 +1,44 @@
+{
+ "at": "2026-12-22T08:05:55.430Z",
+ "model": "gemini-nano-banana-3",
+ "prompt": "Paint a sprite sheet of river bank stones for an isometric game, in exactly the art style of image 1 (image 1 is a look reference only: copy its stone shapes and colours, its plants and its pixel-art finish, but none of its layout, water, trees, bridge or train).\nCamera: orthographic 2:1 isometric, no perspective, the same for every piece.\nLayout: a strict grid of 4 columns by 4 rows, 16 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell, all pieces drawn at one common scale.\nThe stones are weathered limestone in warm grey and cream, as in image 1. They are natural stones of a river bank, every one of a different shape: tilted, broken, rounded by water, lying loosely with small gaps between them. They are not cubes in a stack and not a wall; no two stones in a piece have the same size or the same height.\nThe pieces, row by row, left to right. This list is complete; nothing else is in the picture.\nRow 1: (1) two low flat slabs, one lying half on the other. (2) one single rounded boulder with a crack and a patch of green moss on its top. (3) one large broken boulder, split into two leaning parts, with three small stones at its foot. (4) a low loose spread of seven small round stones, wider than tall.\nRow 2: (5) a loose, uneven line of 4 separate stones with small gaps, going DOWN to the RIGHT (slope 1:2). (6) a longer, uneven line of 6 separate stones of very different sizes, going DOWN to the RIGHT (slope 1:2), with two tufts of green grass growing between them. (7) a loose, uneven line of 4 separate stones with small gaps, going DOWN to the LEFT (slope 1:2). (8) a longer, uneven line of 6 separate stones of very different sizes, going DOWN to the LEFT (slope 1:2), with two tufts of green grass growing between them.\nRow 3: (9) a low, wide rock ledge with three broken steps. (10) three uneven stones with a tuft of grass and small white flowers growing between them. (11) two uneven stones with a clump of green reeds growing behind them. (12) four uneven stones with a green fern growing between them.\nRow 4, stones with a cap of white snow on their tops, the sides bare grey stone: (13) one single small stone with snow. (14) one single boulder with snow. (15) three uneven stones with snow. (16) a loose cluster of five uneven stones with snow.\nOne light from the upper left: tops brightest, left-facing sides medium warm grey, right-facing sides in cool grey shade. Broad painted colour clusters, crisp dark edges, no noise, no glow, no text, no numbers, no grid lines.\nBackground: fully transparent. No water, no foam, no ground, no grass patch under the pieces, no drop shadow.",
+ "refs": [
+  {
+   "file": "G:\\DEV\\Terepasztal\\renders\\bank-stones-2026-12-22\\ref.png",
+   "sha256": "0805a9220d25e214c7f127f9d1b86c3bf0348ad51656a62ab06af6a8acb73517"
+  }
+ ],
+ "size": null,
+ "aspect": "1:1",
+ "transparent": true,
+ "thinking": "minimal",
+ "width": 1024,
+ "height": 1024,
+ "usd": 0.0435,
+ "usage": {
+  "total_tokens": 3874,
+  "total_input_tokens": 1791,
+  "input_tokens_by_modality": [
+   {
+    "modality": "text",
+    "tokens": 671
+   },
+   {
+    "modality": "image",
+    "tokens": 1120
+   }
+  ],
+  "total_cached_tokens": 0,
+  "total_output_tokens": 1120,
+  "output_tokens_by_modality": [
+   {
+    "modality": "image",
+    "tokens": 1120
+   }
+  ],
+  "total_tool_use_tokens": 0,
+  "total_thought_tokens": 963,
+  "initial_input_tokens": 1791
+ },
+ "id": null
+}

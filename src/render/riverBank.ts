@@ -36,6 +36,11 @@ export const TALL: ReadonlySet<string> = new Set([
   'rock_l',
   'run_x5',
   'run_y5',
+  'run_x6',
+  'run_y6',
+  'split',
+  'ledge',
+  'stones_reed',
   'reed_cattail',
   'reed_grass',
 ]);
@@ -43,6 +48,13 @@ export const TALL: ReadonlySet<string> = new Set([
 /** Half the footing of a piece in tiles, along both axes: what must be free round its point. */
 const reach = (id: string) =>
   id.startsWith('run_') ? 0.36 : /^(reed|fern)/.test(id) ? 0.14 : id === 'rock_s' ? 0.16 : 0.24;
+
+/** Groups of stones, and those with plants between them, which stand on green land only. */
+const GROUPS = ['cluster', 'rock_l', 'pair', 'trio', 'slab', 'split', 'pebbles', 'ledge'];
+const OVERGROWN = ['stones_flower', 'stones_reed', 'stones_fern'];
+const SINGLES = ['rock_s', 'rock_m', 'boulder', 'pebbles'];
+const AFLOAT = ['rock_s', 'rock_s', 'boulder', 'pair', 'slab', 'pebbles'];
+const pick = (list: readonly string[], r: number) => list[Math.floor(r * list.length)];
 
 /** Lattice steps per tile the waterline is looked for on. */
 const STEPS = 6;
@@ -238,22 +250,26 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
           !wetAt(map, qx + p.nx * 0.2, qy + p.ny * 0.2, ctx)
         );
       });
+      const v = roll(p.x, p.y, 6),
+        foam = foamAt(px, py);
       let id: string, gap: number;
       if (rock > 0.66 && straight && r < 0.35) {
-        id = `run_${axis}${r < 0.12 ? 5 : 3}`;
+        // loose lines of stones, now and then a row of blocks
+        id = `run_${axis}${r < 0.14 ? (v < 0.7 ? 6 : 5) : v < 0.75 ? 4 : 3}`;
         gap = 0.85;
-      } else if (rock > 0.66 && nearRock && !sand && r > 0.85) {
-        id = 'outcrop';
+      } else if (!sand && (nearRock ? rock > 0.61 && r > 0.72 : rock > 0.68 && r > 0.9)) {
+        id = v < 0.5 ? 'outcrop' : 'ledge';
         gap = 0.7;
       } else if (rock > 0.61) {
-        id = r < 0.3 ? 'cluster' : r < 0.55 ? 'rock_l' : r < 0.8 ? 'pair' : 'trio';
+        const grown = !foam && !sand && !taiga && v < 0.45;
+        id = grown ? pick(OVERGROWN, v / 0.45) : pick(GROUPS, r);
         gap = 0.55;
       } else {
-        id = r < 0.55 ? 'rock_s' : 'rock_m';
+        id = pick(SINGLES, v);
         gap = 0.45;
       }
-      if (sand && r > 0.5) id = 'rock_s';
-      if (add(id, px, py, gap, foamAt(px, py))) stones++;
+      if (sand && r > 0.5) id = v < 0.5 ? 'rock_s' : 'pebbles';
+      if (add(id, px, py, gap, foam)) stones++;
     }
     // a stone or two out in the shallows
     if (rock > 0.56 && !sand && roll(p.x, p.y, 2) < 0.1) {
@@ -266,7 +282,8 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
         [-0.12, 0],
         [0, -0.12],
       ].every(([a, b]) => wetAt(map, px + a, py + b, ctx));
-      if (afloat) add(r < 0.7 ? 'rock_s' : r < 0.85 ? 'pair' : 'trio', px, py, 0.6, true);
+      const id = pick(AFLOAT, r);
+      if (afloat) add(id, px, py, 0.6, true);
     }
     if (desert || (sand && !swamp)) continue;
     // reeds and ferns at the water's edge

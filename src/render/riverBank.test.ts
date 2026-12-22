@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
+import banks from '../../public/assets/banks.json';
 import { generateMap } from '../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
 import { bankFor, TALL, wetAt, type BankContext, type BankPiece } from './riverBank';
 
 const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
-const PLANT = /^(reed|fern|shrub)/;
+const PLANT = /^(reed|fern|shrub|stones_)/;
 
 function all(map: GameMap, ctx: BankContext) {
   const out: (BankPiece & { tx: number; ty: number })[] = [];
@@ -80,6 +81,21 @@ describe('river banks', () => {
         front = has(tx - 1, ty) || has(tx, ty - 1) || has(tx - 1, ty - 1);
       if (front) expect(TALL.has(p.id) || p.id.startsWith('shrub')).toBe(false);
     }
+  });
+
+  it('has a picture for every piece, uses most of them, and mixes the stones of a river', () => {
+    const used = new Set<string>();
+    for (const seed of [4242, 7, 31337])
+      for (const p of all(generateMap(seed, { w: 96, h: 96 }), open)) used.add(p.id);
+    for (const id of used) expect(banks.frames).toHaveProperty([`banks/${id}`]);
+    const shipped = Object.keys(banks.frames).filter((k) => !/_(shade|foam)$/.test(k));
+    const unused = shipped.filter((k) => !used.has(k.slice(6)));
+    expect(unused).toEqual([]);
+    const stones = pieces.filter((p) => !/^(reed|fern|shrub)/.test(p.id)),
+      most = Math.max(
+        ...[...used].map((id) => stones.filter((p) => p.id === id).length / stones.length),
+      );
+    expect(most, 'share of the commonest stone').toBeLessThan(0.25);
   });
 
   it('grows nothing in the desert', () => {
