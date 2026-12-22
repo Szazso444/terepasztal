@@ -256,14 +256,31 @@ export function build(sheet, banks, stones) {
   return { items, feet };
 }
 
+/** The feet as the repository formats a file: numbers filled into lines of at most 100. */
+function feetJson(feet) {
+  const rows = Object.entries(feet).map(([id, at], k, all) => {
+    const comma = k < all.length - 1 ? ',' : '',
+      short = `  "${id}": [${at.join(', ')}]${comma}`;
+    if (short.length <= 100) return short;
+    const lines = [''];
+    at.forEach((v, n) => {
+      const word = `${v}${n < at.length - 1 ? ',' : ''}`,
+        line = lines[lines.length - 1];
+      if (!line) lines[lines.length - 1] = `    ${word}`;
+      else if (line.length + 1 + word.length <= 100) lines[lines.length - 1] = `${line} ${word}`;
+      else lines.push(`    ${word}`);
+    });
+    return `  "${id}": [\n${lines.join('\n')}\n  ]${comma}`;
+  });
+  return `{\n${rows.join('\n')}\n}\n`;
+}
+
 export function run({ check = false } = {}) {
   const read = (path) => PNG.sync.read(readFileSync(path)),
     { items, feet } = build(read(SOURCE), read(join(BANKS, SHEET)), read(join(BANKS, STONES))),
     { sheet, frames } = packFrames(items, 2048),
     text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',
-    feetText = `{\n${Object.entries(feet)
-      .map(([id, at]) => `  "${id}": [${at.join(', ')}]`)
-      .join(',\n')}\n}\n`,
+    feetText = feetJson(feet),
     png = 'public/assets/searocks.png',
     json = 'public/assets/searocks.json';
   if (check) {
