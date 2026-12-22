@@ -291,6 +291,7 @@ function groupVolumes(s: Partial<Settings>) {
     ui: share(sfx, 1),
     building: share(sfx, 1),
     trains: share(sfx, 1),
+    money: share(sfx, 1),
     events: share(sfx, 1),
   };
 }
@@ -1213,6 +1214,11 @@ function settingsFrom(stored: Partial<Settings>): Settings {
   if (s.contractPolicy) s.contractPolicy = { ...s.contractPolicy };
   s.soundGroups = { ...DEFAULT_VOLUMES.soundGroups, ...stored.soundGroups };
   s.soundOff = { ...stored.soundOff };
+  // Money took the contract sounds from Events: a player who had set Events keeps what they heard
+  if (stored.soundGroups && stored.soundGroups.money === undefined) {
+    if (stored.soundGroups.events !== undefined) s.soundGroups.money = stored.soundGroups.events;
+    if (stored.soundOff?.events && s.soundOff.money === undefined) s.soundOff.money = true;
+  }
   s.alerts = alertSettingsFrom(stored.alerts);
   s.language = languageOf(stored.language);
   // Building life starts off for a player who asked for less motion; a stored choice stands

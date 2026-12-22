@@ -43,6 +43,7 @@ import { savedTrainColour } from './trainColours';
 
 const trackData = content.track;
 import { sfx } from '../engine/audio';
+import { tractionOf, type HornMode, type SfxOpts } from '../engine/soundMath';
 
 export type TrainState =
   | 'moving'
@@ -747,6 +748,10 @@ export class Train {
     return this.schedule[this.routeIndex % Math.max(1, this.schedule.length)];
   }
   state: TrainState = 'noRoute';
+  /** crate thumps sounded at this stop (not saved): three at most, one per wagon handled */
+  private loadThumps = 0;
+  /** what the wagon being unloaded has delivered so far, in money's worth (not saved) */
+  private unloadValue = 0;
   stateTime = 0;
   reversed = false;
   speed = 0;
@@ -2788,8 +2793,28 @@ export class Train {
     this.setPath(path, ctx.map, ctx.track, ctx.builder);
     this.trackVersion = ctx.track.version;
     this.setState('moving');
-    sfx('train.whistle');
+    sfx('train.whistle', this.sound('depart'));
     return true;
+  }
+  /** A wagon is emptied at a stop: the coins of what it carried, and a crate set down. */
+  private wagonEmptied() {
+    sfx('cash.earn', { ...this.sound(), amount: this.unloadValue });
+    this.unloadValue = 0;
+    this.thump();
+  }
+  /** A crate thumped down; three a stop at most, so a long train is not a drum. */
+  private thump() {
+    if (this.loadThumps++ < 3) sfx('train.load', this.sound());
+  }
+  /** What the sound needs to place and voice this train: where it is, which one, how it runs. */
+  private sound(mode?: HornMode): SfxOpts {
+    const p = this.headPos;
+    return {
+      pos: p ?? undefined,
+      trainId: this.id,
+      variant: tractionOf(this.locoDef.type, this.locoDef.gauge === 'maglev'),
+      mode,
+    };
   }
   /**
    * Held behind a train with no way on, on the way to an urgent job (`Fleet.workBehind`): it takes a
@@ -3333,7 +3358,7 @@ export class Train {
     this.clearHold();
     if (this.detour === st.id) {
       // fuel stop on the way: fill up, then carry on to the scheduled stop
-      sfx('train.arrive');
+      sfx('train.arrive', this.sound());
       if (st.hasFreePlatform()) {
         st.occupants.add(this.id);
         this.setState('loading');
@@ -3349,7 +3374,8 @@ export class Train {
       else this.setState('noRoute');
       return;
     }
-    sfx('train.arrive');
+    sfx('train.arrive', this.sound());
+    this.loadThumps = 0;
     if (st.hasFreePlatform()) {
       st.occupants.add(this.id);
       this.setState('loading');
@@ -3414,10 +3440,12 @@ export class Train {
         budget -= n;
         busy = true;
         bump(this.trip.delivered, w.cargo, n);
+        this.unloadValue += fare;
         if (w.amount < 1e-3) {
           w.amount = 0;
           w.cargo = null;
           w.origin = null;
+          this.wagonEmptied();
         }
         continue;
       }
@@ -3445,10 +3473,12 @@ export class Train {
       busy = true;
       if (this.mode === 'freight' && !this.job) this.dropped = true;
       bump(this.trip.delivered, w.cargo, n);
+      this.unloadValue += n * cargoDef(w.cargo).price;
       if (w.amount < 1e-3) {
         w.amount = 0;
         w.cargo = null;
         w.origin = null;
+        this.wagonEmptied();
       }
     }
     if (this.flowTimer >= 90) this.flushFlow(ctx, st);
@@ -3531,6 +3561,7 @@ export class Train {
       // still taking goods on: stay while the station keeps handing them over
       if (n > 1e-6 && (st.stored(c) >= 1 || n >= want * 0.5)) busy = true;
       if (w.amount < cap - 1e-3) allFull = false;
+      else this.thump();
     }
     // wait for full wagons only while the station still has something to give, and never when
     // the tanks are low (fuel comes first)
@@ -3637,7 +3668,7 @@ export class Train {
       this.trip = newTrip(ctx.now);
     }
     if (this.tooHeavy()) return;
-    sfx('train.whistle');
+    sfx('train.whistle', this.sound('depart'));
     // prefer a path that keeps clear of tiles other trains stand on (takes the loop when one is
     // free); fall back to the plain shortest path
     const avoid = (x: number, y: number) => ctx.occupied(x, y, this.id);

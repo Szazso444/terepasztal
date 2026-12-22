@@ -34,13 +34,34 @@ class FakeAudio {
 
 /** Just enough of an AudioContext for the synth to build its master bus. */
 function fakeContext() {
-  const node = () => ({ gain: { value: 0, setTargetAtTime: vi.fn() }, connect: vi.fn() });
+  const param = () => ({
+    value: 0,
+    setTargetAtTime: vi.fn(),
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+    exponentialRampToValueAtTime: vi.fn(),
+  });
+  // any property a node is asked for is a parameter, so the bus can set what it likes
+  const node = () => {
+    const own: Record<string | symbol, unknown> = { connect: vi.fn(), disconnect: vi.fn() };
+    return new Proxy(own, {
+      get: (t, k) => (k in t ? t[k] : (t[k] = param())),
+    });
+  };
   return {
     state: 'running',
     currentTime: 1,
+    sampleRate: 16,
     destination: {},
     resume: () => Promise.resolve(),
     createGain: node,
+    createBiquadFilter: node,
+    createDynamicsCompressor: node,
+    createConvolver: node,
+    createBuffer: (_c: number, length: number) => ({
+      length,
+      getChannelData: () => new Float32Array(length),
+    }),
   } as unknown as AudioContext;
 }
 
