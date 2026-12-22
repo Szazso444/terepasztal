@@ -1,5 +1,5 @@
 import { content, type StationDef } from '../data/content';
-import { doorsOf, type Door } from '../sim/doors';
+import { doorsOf, squareDoor, type Door } from '../sim/doors';
 import type { DoorReach, DressingSite, SiteKind } from './dressingRules';
 import {
   CIVIC_RADIUS,
@@ -31,6 +31,8 @@ export interface SiteSource {
   decor: Iterable<{ id: string; x: number; y: number; rot: number }>;
   /** the house on a tile as the town holds it, where there is one */
   house?(x: number, y: number): { level: number; residents: number; progress: number } | undefined;
+  /** whether rails lie on a tile; none if not said */
+  rail?(x: number, y: number): boolean;
 }
 
 const reach = (d: Door | undefined): DoorReach | null =>
@@ -51,7 +53,11 @@ export function dressingSites(
   for (const s of src.stations) {
     const kind = STATION_KIND[s.def.id];
     if (!kind) continue;
-    const doors = doorsOf(s.def, s.x, s.y, s.rot);
+    const doors = doorsOf(s.def, s.x, s.y, s.rot),
+      // a town's square lies before the hall's steps, where no train stops
+      square =
+        kind === 'town' &&
+        squareDoor(s.def, s.x, s.y, s.rot, (x, y) => src.rail?.(x, y) ?? false).kind === 'platform';
     out.push({
       key: key(kind, s.x, s.y),
       kind,
@@ -59,8 +65,8 @@ export function dressingSites(
       y: s.y,
       w: s.w,
       h: s.h,
-      street: reach(doors.find((d) => d.kind === 'street')),
-      platform: reach(doors.find((d) => d.kind === 'platform')),
+      street: reach(doors.find((d) => d.kind === (square ? 'platform' : 'street'))),
+      platform: square ? null : reach(doors.find((d) => d.kind === 'platform')),
     });
   }
   const house = content.decor.find((d) => d.id === HOUSE_DECOR),

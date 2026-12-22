@@ -2866,7 +2866,7 @@ describe('the paving of a town the simulation raises, as the game hands it over'
         }),
       { shrink: shrinkPlan },
     );
-    expect(alone).toBeGreaterThan(10);
+    expect(alone).toBeGreaterThan(5);
   }, 30_000);
 });
 

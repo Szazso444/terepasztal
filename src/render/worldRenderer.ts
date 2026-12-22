@@ -1299,9 +1299,11 @@ export class WorldRenderer {
   private showProps(i: number, railed = this.trackSprites.has(i)) {
     const flat = this.flattened.has(i),
       road = this.roads.has(i),
-      paved = this.paved(i),
+      tx = i % this.map.w,
+      ty = Math.floor(i / this.map.w),
+      paved = this.paved(i) || this.dressing.covers(tx, ty),
       covered = this.landmarkCover.has(i),
-      felled = this.dressing.clears(i % this.map.w, Math.floor(i / this.map.w));
+      felled = this.dressing.clears(tx, ty);
     for (const s of this.propSprites.get(i) ?? [])
       s.visible =
         !flat &&

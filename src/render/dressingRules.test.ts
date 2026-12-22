@@ -272,7 +272,9 @@ describe('placement', () => {
   it('never lands on a tile the predicate forbids, nor on a place', () => {
     const pieces = all(map, sites),
       // a run or a pillar stands on a line: trees and rocks beside it are no bar
-      onLine = (p: Piece) => !!p.axis || /wall_pillar/.test(p.frame);
+      onLine = (p: Piece) => !!p.axis || /wall_pillar/.test(p.frame),
+      // a square is laid over the wild flowers and bushes
+      laid = (p: Piece) => /^(town|station)@.*\|(cobble|market|civic)\|/.test(p.id);
     for (const p of pieces)
       for (const t of p.tiles) {
         // standing pieces go with the scatter; the renderer clears it under flat ones
@@ -282,6 +284,7 @@ describe('placement', () => {
           scatter: false,
           // a lumber camp's things stand on the ground it has cleared
           woods: onLine(p) || /\|woodpile\|/.test(p.id),
+          laid: laid(p),
         });
         expect(onLine(p) && block === 'prop' ? null : block, p.id).toBeNull();
         for (const s of sites)
@@ -293,7 +296,9 @@ describe('placement', () => {
     // flat pieces need open grass, not sand
     for (const p of pieces.filter((q) => q.layer === 'ground'))
       for (const t of p.tiles)
-        expect(staticBlock(map, t.x, t.y, { ground: 'grass', scatter: false })).toBeNull();
+        expect(
+          staticBlock(map, t.x, t.y, { ground: 'grass', scatter: false, laid: laid(p) }),
+        ).toBeNull();
   });
 
   it('carries a path under the rails and hides everything else there', () => {
@@ -375,6 +380,32 @@ describe('placement', () => {
     // the street door's tile and the track side stay clear of goods
     for (const p of planSite({ map: m }, site(m, 'warehouse', 20, 20, Dir.N, Dir.S, 2)))
       expect(p.tiles.some((t) => t.y > 20 || (t.x === 20 && t.y === 19))).toBe(false);
+  });
+
+  it('gives a grown town its fountain and three stalls, whichever door faces the square', () => {
+    const m = emptyMap(7, 64, 64, Terrain.Grass);
+    // wild flowers before the hall are no bar: the square is laid over them
+    for (let x = 18; x < 24; x++) for (const y of [21, 22, 23]) put(m, x, y, 'flowers');
+    for (const side of [Dir.N, Dir.S])
+      for (const door of [0, 1]) {
+        const s = site(m, 'town', 20, 20, side, null, 2, 1, 4);
+        s.street!.reach.x += door;
+        const pieces = layoutAll({ map: m }, [s]).get(s.key)!,
+          count = (name: RegExp) => pieces.filter((p) => name.test(p.frame)).length;
+        expect(count(/fountain$/), `${side}/${door}`).toBeGreaterThanOrEqual(1);
+        expect(count(/stall_/), `${side}/${door}`).toBe(3);
+      }
+  });
+
+  it('sets nothing of a town out on the rails', () => {
+    const m = emptyMap(7, 64, 64, Terrain.Grass),
+      track = (_: number, y: number) => y === 24 || y === 22;
+    const s = site(m, 'town', 20, 20, Dir.S, null, 2, 1, 4);
+    const stood = layoutAll({ map: m, track }, [s])
+      .get(s.key)!
+      .filter((p) => p.layer === 'object');
+    expect(stood.length).toBeGreaterThan(5);
+    for (const p of stood) for (const t of p.tiles) expect(track(t.x, t.y), p.frame).toBe(false);
   });
 
   it('keeps its pieces within a few tiles of the place, and in their chunk', () => {

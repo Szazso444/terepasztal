@@ -3,7 +3,7 @@ import { Dir, DIR_DX, DIR_DY, depthKey, rotateDir } from '../engine/iso';
 import { Terrain, type GameMap } from '../world/tiles';
 import { levelAt } from '../world/elevation';
 import { isTree } from './assetScale';
-import { onWall, scatterFor } from './scatter';
+import { clearedByPaving, onWall, scatterFor } from './scatter';
 import {
   CROPS,
   FLOWER_BEDS,
@@ -126,6 +126,8 @@ export interface BlockOptions {
   ground?: 'grass' | 'any';
   /** forest floor and its trees are no bar: a lumber camp's clearing */
   woods?: boolean;
+  /** what paving hides (flowers, bushes, stones) is no bar: a square is laid over it */
+  laid?: boolean;
   /**
    * Whether the scatter the renderer grows (flowers, bushes) takes the tile (default). A flat piece
    * lies under that scatter's pictures, which would stand through it; a fence or a single goes
@@ -176,6 +178,7 @@ export function staticBlock(
       if (o.woods) continue;
       return 'forest';
     }
+    if (o.laid && clearedByPaving(p.kind)) continue;
     return 'prop';
   }
   if (o.scatter === false) return null;
@@ -303,6 +306,8 @@ class Ctx {
   readonly ownLines = new Map<string, number>();
   private runs = 0;
   private n = 0;
+  /** the ground is laid with stone: wild flowers and the like on it are no bar */
+  laid = false;
   constructor(
     readonly env: PlanEnv,
     readonly site: DressingSite,
@@ -331,7 +336,14 @@ class Ctx {
   /** ground a piece may stand on, unless a dressed place's building is on it */
   ok(x: number, y: number, ground: 'grass' | 'any' = 'grass', scatter = true) {
     if (this.env.footprints?.has(`${x},${y}`)) return false;
-    return staticBlock(this.env.map, x, y, { level: this.level, ground, scatter }) === null;
+    return (
+      staticBlock(this.env.map, x, y, {
+        level: this.level,
+        ground,
+        scatter,
+        laid: this.laid,
+      }) === null
+    );
   }
   /** a tile beside a run's line: trees and rocks there are no bar, a fence passes them */
   beside(x: number, y: number) {
@@ -1001,19 +1013,21 @@ function forecourt(c: Ctx) {
     near = sideStrip(s, side),
     far = sideStrip(s, side, 2),
     flanks = SIDES.filter((d) => d !== side && d !== s.platform?.side && d !== (side + 2) % 4);
+  c.laid = true;
   for (const [strip, from] of [
     [near, 1],
     [far, 3],
   ] as const)
     for (const t of strip)
       if (c.clear(t.x, t.y, 'any', false)) floor(c, 'yard_cobble', t, 'cobble', from, 4, true);
-  const open = (t: Tile) => c.free(t.x, t.y, 'any', false),
+  const open = (t: Tile) => c.free(t.x, t.y, 'any', false) && !c.env.track?.(t.x, t.y),
     used = new Set<string>(),
     place = (strip: readonly Tile[], k: number, name: string, from: YardStage, f = 0) => {
       const t = strip[k];
-      if (!t || used.has(`${t.x},${t.y}`) || !open(t)) return;
+      if (!t || used.has(`${t.x},${t.y}`) || !open(t)) return false;
       used.add(`${t.x},${t.y}`);
       put(c, name, t, 'civic', from, { f });
+      return true;
     },
     /** a lamp that has a second lantern once the town is grown */
     lamp = (k: number) => {
@@ -1028,7 +1042,17 @@ function forecourt(c: Ctx) {
   lamp(last);
   place(near, 1, alongAxis('bench', across), 2);
   place(near, last - 1, alongAxis('planter', across), 2);
-  if (s.kind === 'town') place(far, Math.floor(far.length / 2) + 1, 'fountain', 3, 0.1);
+  // the fountain stands beside the way from the door, or past it, straight before the door
+  if (s.kind === 'town' && !place(far, Math.floor(far.length / 2) + 1, 'fountain', 3, 0.1)) {
+    const row = sideStrip(s, side, 3),
+      way = s.street?.reach;
+    place(
+      row,
+      row.findIndex((t) => !!way && (across === 'x' ? t.x === way.x : t.y === way.y)),
+      'fountain',
+      3,
+    );
+  }
   place(far, 0, c.pick(STREET_TREES, 31), 2);
   place(far, far.length - 1, c.pick(STREET_TREES, 32), 3);
   place(far, 1, alongAxis('bench', across), 3);
@@ -1045,7 +1069,9 @@ function forecourt(c: Ctx) {
     for (const t of market)
       if (c.clear(t.x, t.y, 'any', false)) floor(c, 'yard_cobble', t, 'market', 3, 4, true);
     const stalls = c.shuffle(['stall_fruit', 'stall_bread', 'stall_flowers'], 35);
-    stalls.forEach((name, k) => place(market, k, alongAxis(name, across), k ? 4 : 3));
+    let k = 0;
+    for (const [n, name] of stalls.entries())
+      while (k < market.length && !place(market, k++, alongAxis(name, across), n ? 4 : 3));
   }
   // the park lies to the left and right of the forecourt, never past the building's track side
   const reach = s.kind === 'town' ? 4 : 3,
@@ -1058,6 +1084,7 @@ function forecourt(c: Ctx) {
           far: k + out * 0.6 + c.r(300 + (lat + 8) * 8 + out) * 1.2,
         })),
       )
+      .filter((q) => !c.env.track?.(q.t.x, q.t.y))
       .sort((a, b) => a.far - b.far)
       .map((q) => q.t),
     way = c.r(37) < 0.5 ? 'x' : 'y';
@@ -1305,7 +1332,7 @@ export function layoutAll(env: PlanEnv, sites: readonly DressingSite[]) {
   }
   for (const s of [...sites].sort((a, b) => (a.key < b.key ? -1 : 1))) {
     const pieces = layoutSite(
-      { map: env.map, footprints, claimed, reserved, lines, road: env.road },
+      { map: env.map, footprints, claimed, reserved, lines, road: env.road, track: env.track },
       s,
     );
     plans.set(s.key, pieces);

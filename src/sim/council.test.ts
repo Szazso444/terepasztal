@@ -4,7 +4,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
 import { DEFAULT_RULES, daySeconds, rules } from './rules';
 import { SimStep, type StepContext } from './step';
-import { COUNCIL_LEVELS, DEFAULT_RESERVE, FOOD_WEEKS, TownCouncil } from './council';
+import {
+  COUNCIL_LEVELS,
+  DEFAULT_RESERVE,
+  FOOD_WEEKS,
+  HOMES_BEFORE_STOREYS,
+  TownCouncil,
+} from './council';
+import { hallSquare } from './townPlots';
 import { TOWN_RANKS, townRank, townRankIndex } from './townRank';
 import { HOUSE_ID, type House } from './houses';
 import { doorsOf } from './doors';
@@ -346,6 +353,44 @@ describe('a council at work', () => {
     govern(s, 2);
     run(s, 24, 1200);
     expect(s.w.builder.roads.size).toBeGreaterThan(0);
+  });
+
+  it('widens before it rises: a storey waits for enough homes while a plot is left', () => {
+    const s = scene({ houses: 3 });
+    govern(s, 2);
+    s.w.economy.tier = 5;
+    let least = Infinity;
+    for (let day = 0; day < 60; day++) {
+      for (const h of houseList(s.w)) if (h.progress >= 1) h.residents = s.w.houses.capacity(h);
+      stock(s.store, 1200);
+      run(s, 24, 5000, () => {
+        for (const h of houseList(s.w))
+          if (h.level > 1 || h.work) {
+            const homes = houseList(s.w).length;
+            least = Math.min(least, homes - HOMES_BEFORE_STOREYS[(h.work?.to ?? h.level) - 2]);
+          }
+      });
+    }
+    // some house did rise, and none before the town was wide enough for it
+    expect(least).toBeGreaterThanOrEqual(0);
+    expect(least).toBeLessThan(Infinity);
+    // and it stands on streets
+    expect(s.w.builder.roads.list().length).toBeGreaterThan(3);
+  });
+
+  it('leaves the square before the town hall free', () => {
+    const s = scene({ houses: 1 });
+    govern(s, 3);
+    for (let day = 0; day < 50; day++) {
+      for (const h of houseList(s.w)) if (h.progress >= 1) h.residents = s.w.houses.capacity(h);
+      stock(s.store, 1200);
+      run(s, 24, 5000);
+    }
+    const square = hallSquare(s.w.towns.station(s.town)!, (x, y) => s.w.builder.track.has(x, y));
+    expect(square.length).toBeGreaterThan(8);
+    const homes = new Set(built(s.w).map((h) => `${h.x},${h.y}`));
+    expect(homes.size).toBeGreaterThan(5);
+    for (const t of square) expect(homes.has(`${t.x},${t.y}`), `${t.x},${t.y}`).toBe(false);
   });
 
   it('upgrades a station of the town only at level 3', () => {

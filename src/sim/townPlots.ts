@@ -5,13 +5,14 @@
  * broken by the map seed, so one seed grows one town.
  */
 import { unbuildable, type Builder } from './build';
-import { doorsOf, type PlaceDef } from './doors';
+import { doorsOf, squareDoor, type PlaceDef } from './doors';
 import { roadCost } from './roads';
+import type { Station } from './stations';
 import type { Town, TownRegistry } from './towns';
 import { rules } from './rules';
 import { content, type Cost } from '../data/content';
 import { hash2 } from '../engine/rng';
-import { DIRS, DIR_DX, DIR_DY } from '../engine/iso';
+import { DIRS, DIR_DX, DIR_DY, Dir } from '../engine/iso';
 import { inBounds, terrainAt, Terrain } from '../world/tiles';
 
 /** The most road tiles one street job lays. */
@@ -108,6 +109,14 @@ function doorFronts(b: Builder): Set<number> {
   return out;
 }
 
+/** What no house of the town may take: the ground outside the doors, and the town's square. */
+function keptFree(b: Builder, hall: Station): Set<number> {
+  const out = doorFronts(b);
+  for (const { x, y } of hallSquare(hall, (tx, ty) => b.track.has(tx, ty)))
+    if (inBounds(b.map, x, y)) out.add(key(b, x, y));
+  return out;
+}
+
 function houseDef(): PlaceDef {
   return content.decor.find((d) => d.id === HOUSE)!;
 }
@@ -117,6 +126,40 @@ const chebyshev = (a: { x: number; y: number }, x: number, y: number) =>
 
 const roadBeside = (b: Builder, x: number, y: number) =>
   DIRS.some((d) => b.roads.has(x + DIR_DX[d], y + DIR_DY[d]));
+
+/** How far the square before a town hall's street door reaches (tiles). */
+const SQUARE_DEPTH = 3;
+
+/**
+ * The square of a town: the ground before its hall's door (`squareDoor`), a tile wider than the hall on
+ * either side, and a second tile in front of the two sides that face the camera, where a tall house
+ * would hide the hall. The council builds nothing on it, and a crowded town has it paved.
+ */
+export function hallSquare(
+  hall: Station,
+  rail: (x: number, y: number) => boolean,
+): { x: number; y: number }[] {
+  const { x: x0, y: y0, w, h } = hall;
+  const { side } = squareDoor(hall.def, x0, y0, hall.rot, rail);
+  const out: { x: number; y: number }[] = [];
+  for (let y = y0 - SQUARE_DEPTH; y < y0 + h + SQUARE_DEPTH; y++)
+    for (let x = x0 - SQUARE_DEPTH; x < x0 + w + SQUARE_DEPTH; x++) {
+      // tiles out from the footprint, past each edge
+      const past = {
+        [Dir.N]: y0 - y,
+        [Dir.S]: y - y0 - h + 1,
+        [Dir.W]: x0 - x,
+        [Dir.E]: x - x0 - w + 1,
+      };
+      const along = (d: Dir) =>
+        d === Dir.N || d === Dir.S
+          ? Math.max(past[Dir.W], past[Dir.E])
+          : Math.max(past[Dir.N], past[Dir.S]);
+      const before = (d: Dir, depth: number) => past[d] >= 1 && past[d] <= depth && along(d) <= 1;
+      if (before(side, SQUARE_DEPTH) || before(Dir.S, 2) || before(Dir.E, 2)) out.push({ x, y });
+    }
+  return out;
+}
 
 /** The land of a town: every tile it is the nearest Townhouse of, within reach. */
 function* townTiles(b: Builder, towns: TownRegistry, t: Town, radius: number) {
@@ -153,7 +196,7 @@ export function findPlot(
   const hall = towns.station(t);
   if (!hall) return null;
   const def = houseDef();
-  const fronts = doorFronts(b);
+  const fronts = keptFree(b, hall);
   let best: Plot | null = null;
   for (const { x, y } of townTiles(b, towns, t, radius)) {
     if (!freePlot(b, x, y, fronts)) continue;
@@ -208,7 +251,7 @@ export function findStreet(
   for (const s of b.stations)
     for (const g of s.def.depot ? s.gateTiles() : b.platformTiles(s))
       platforms.add(key(b, g.x, g.y));
-  const fronts = doorFronts(b);
+  const fronts = keptFree(b, hall);
   const fits = (x: number, y: number) =>
     inBounds(b.map, x, y) &&
     towns.townAt(x, y)?.id === t.id &&
@@ -228,6 +271,8 @@ export function findStreet(
       const door = doorsOf(p.def, p.x, p.y, p.rot).find((d) => d.kind === 'street');
       if (door) starts.push(door.reach);
     }
+  if (first)
+    starts.push(squareDoor(hall.def, hall.x, hall.y, hall.rot, (x, y) => b.track.has(x, y)).reach);
 
   let best: { tiles: { x: number; y: number }[]; score: number } | null = null;
   for (const from of starts)

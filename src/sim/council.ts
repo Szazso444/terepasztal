@@ -44,6 +44,11 @@ export const RESERVES: readonly number[] = [50, 100, 200, 400, 800];
 export const DEFAULT_RESERVE = 200;
 /** Weeks of food for a full town the pantry holds before the council adds room. */
 export const FOOD_WEEKS = 2;
+/**
+ * The homes a town has before the council raises one of them to level 2, 3 and so on, as long as it
+ * has a plot left: it widens before it rises, or a few towers would stand in an empty meadow.
+ */
+export const HOMES_BEFORE_STOREYS: readonly number[] = [8, 14, 22, 32, 44];
 /** The share of its homes a town has filled when it is short of room. */
 export const ROOM_SHARE = 0.8;
 
@@ -386,10 +391,13 @@ export class TownCouncil {
     const out: CouncilJob[] = [];
     if (street) out.push({ kind: 'street', street, cost: street.cost });
     if (house) out.push(house);
-    // the nearer of the two first: the middle grows tall, the edge stays loose
+    // with homes enough the nearer of the two first: the middle grows tall, the edge stays loose
     if (upgrade) {
-      if (!plot || dist(full) <= plot.dist) out.unshift(upgrade);
-      else out.push(upgrade);
+      if (!plot) out.unshift(upgrade);
+      else if (list.length >= (HOMES_BEFORE_STOREYS[full.level - 1] ?? 0)) {
+        if (dist(full) <= plot.dist) out.unshift(upgrade);
+        else out.push(upgrade);
+      }
     }
     return {
       jobs: out,

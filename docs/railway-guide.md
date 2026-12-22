@@ -33,8 +33,9 @@ Houses hold 20, 60, 140, 300, 520 and 800 residents at levels 1–6. Select a co
 and use its **Upgrade** button to pay for the next level. Its appearance progresses from house
 to apartments, high-rise and skyscraper; levels 5 and 6 keep the skyscraper. Residents fill
 available homes while food is available; the game does not construct free housing or grant free
-upgrades. A sliding 6×6 area with at least 200 town residents gains city paving and roads.
-These are cosmetic and do not replace rails.
+upgrades. Where a sliding 6×6 area holds at least 200 town residents, the ground round the houses
+above level 1, the streets and the town's square are paved; the rest keeps its grass and gardens.
+Paving is cosmetic and does not replace rails.
 
 Bring wheat from a Farm Halt to a Depot, then build a **Windmill** from Works. Its base recipe
 is one wheat to five food, at up to 60 batches per week. Levels 2–6 improve that ratio to 7,

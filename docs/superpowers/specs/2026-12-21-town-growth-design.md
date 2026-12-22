@@ -40,8 +40,10 @@ upgraded would do nothing in the first age.
 same people.
 
 **It acts only when the town is short of room**: residents at 80 % of the capacity of all its
-houses, the unfinished ones included. A new house or an upgrade, whichever is nearer the town hall,
-so the middle grows tall and the edge stays loose.
+houses, the unfinished ones included. **The town widens before it rises**: while a plot is left, no
+house goes to level 2, 3, 4, 5 or 6 before the town has 8, 14, 22, 32 or 44 homes. With homes enough
+it is a new house or an upgrade, whichever is nearer the town hall, so the middle grows tall and the
+edge stays loose.
 
 ## Abundance
 
@@ -63,6 +65,10 @@ covered) that is also:
 
 - more than one tile (Chebyshev) from every rail, station footprint and works footprint;
 - not the tile outside any door;
+- not on the **town's square**: the ground before the town hall's front door, three tiles deep (the
+  door behind counts when rails run along the front), and a second tile before the two sides that
+  face the camera, where a tall house would hide the hall. The dressing sets out the market, the
+  fountain and the lamps there;
 - not a passage: the open tiles around it stay connected to each other without it, so no way
   across the land is ever closed;
 - with a side open for its own door (a road, or open ground).

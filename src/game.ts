@@ -195,6 +195,7 @@ import { el, fmtMoney } from './ui/dom';
 import { Crafting } from './gacha/crafting';
 import { StoreRegistry, RESOURCE_IDS } from './sim/stores';
 import { cityTiles } from './sim/city';
+import { hallSquare } from './sim/townPlots';
 import { bridgeSpan } from './sim/bridges';
 import {
   buildingDef,
@@ -1676,6 +1677,7 @@ export class Game implements UiHost {
           stations: this.builder.stations,
           decor: this.builder.decor.values(),
           house: (x, y) => this.houses.at(x, y),
+          rail: (x, y) => this.builder.track.has(x, y),
         },
         this.map,
       );
@@ -3025,7 +3027,13 @@ export class Game implements UiHost {
   }
   private refreshCity() {
     this.world.setCity(
-      cityTiles(this.map, this.houses.houses.values(), (x, y) => !!this.towns.townAt(x, y)),
+      cityTiles(this.map, this.houses.houses.values(), (x, y) => !!this.towns.townAt(x, y), {
+        streets: this.builder.roads.list(),
+        squares: this.towns.towns.flatMap((t) => {
+          const hall = this.towns.station(t);
+          return hall ? hallSquare(hall, (x, y) => this.builder.track.has(x, y)) : [];
+        }),
+      }),
       this.builder.streetDoors(),
     );
   }
