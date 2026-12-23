@@ -22,6 +22,7 @@ import { sectionHeader } from './kit';
 import type { Amount } from './outlinerRows';
 import { groundRows } from './placingTooltip';
 import { renameField } from './renameField';
+import { resIcon } from './resIcon';
 import { spriteImg } from './spritePreview';
 import {
   STATION_TABS,
@@ -348,9 +349,7 @@ export class StationPanel {
   // ---------------------------------------------------------------- parts
 
   private icon(res: string) {
-    const i = spriteImg(this.h.atlas, `icons/${res}`, 1, 'sprite-preview res-icon');
-    i.title = cargoName(res);
-    return i;
+    return resIcon(this.h.atlas, res);
   }
   private section(title: string, right = '') {
     return sectionHeader(title, right);

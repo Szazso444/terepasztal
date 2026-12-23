@@ -31,6 +31,7 @@ import { itemDef, itemKind, type LocoDef, type WagonDef } from '../gacha/items';
 import type { Economy } from '../sim/economy';
 import { cargoWord } from '../sim/cargo';
 import { fmtCost, type ResourceStore, type StoreRegistry } from '../sim/stores';
+import { costRich } from './resTokens';
 import type { Cost } from '../data/content';
 import type { Inventory } from '../gacha/inventory';
 import { cargoDef } from '../sim/cargo';
@@ -407,7 +408,7 @@ export class CraftingScreen implements Screen {
     const res = this.crafting.choose(id, this.stock);
     if (res) {
       const name = itemDef(id).name;
-      if (res.owned) this.toast(STR.craft.recipeRefund(name, fmtCost(res.refund)), 'info');
+      if (res.owned) this.toast(STR.craft.recipeRefund(name, costRich(res.refund)), 'info');
       else {
         sfx(craftRarity(id) === 'SSR' ? 'gacha.ssr' : 'gacha.reveal');
         this.toast(STR.craft.recipeLearned(name), 'good');
@@ -554,7 +555,7 @@ export class CraftingScreen implements Screen {
     const name = itemDef(id).name;
     if (!res) {
       this.toast(
-        STR.craft.missing(fmtCost(this.stock.missing(this.crafting.instanceCost(id)))),
+        STR.craft.missing(costRich(this.stock.missing(this.crafting.instanceCost(id)))),
         'warn',
       );
       return;
@@ -565,7 +566,7 @@ export class CraftingScreen implements Screen {
     } else {
       const got = Object.values(res.refund).some((v) => v > 0);
       this.toast(
-        got ? STR.craft.failed(name, fmtCost(res.refund)) : STR.craft.failedNothing(name),
+        got ? STR.craft.failed(name, costRich(res.refund)) : STR.craft.failedNothing(name),
         'warn',
       );
     }

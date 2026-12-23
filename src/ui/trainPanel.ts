@@ -14,7 +14,7 @@ import { vehicleLabels } from './labels';
 import { classBadge } from './lineBadge';
 import { renameField } from './renameField';
 import { TrainStops } from './scheduleEditor';
-import { spriteImg } from './spritePreview';
+import { resIcon } from './resIcon';
 import { ttDim, ttLabel } from './tooltip';
 import { emergencyRefuel } from './trainScreen';
 import { noteLine } from './noteLine';
@@ -224,9 +224,7 @@ export class TrainPanel {
   // ---------------------------------------------------------------- Overview
 
   private icon(res: string) {
-    const i = spriteImg(this.h.atlas, `icons/${res}`, 1, 'sprite-preview res-icon');
-    i.title = cargoName(res);
-    return i;
+    return resIcon(this.h.atlas, res);
   }
   private meter(percent: number, cls = '') {
     return el('span', { class: `ol-meter ${cls}` }, el('i', { style: `width:${percent}%` }));

@@ -6869,3 +6869,55 @@ body:has(#modal-root[style*='display: flex']) #minimap {
     animation: none;
   }
 }
+
+/* ---- an amount with its icon: "30 [wood]" (src/ui/resIcon.ts) ---- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: middle;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.chip .chip-i {
+  width: 14px;
+  height: 14px;
+}
+.tb-cost .chip .chip-i,
+#cursor-note .chip .chip-i {
+  width: 12px;
+  height: 12px;
+}
+/* the goods the player is short of: the game's red */
+.chip.short {
+  color: #e0715f;
+}
+#cursor-note.bad .chip.short {
+  color: #ff8a7a;
+}
+.tb-status .chip.short {
+  color: #e0715f;
+}
+.tb-cost .chip {
+  color: var(--text);
+}
+.tb-cost .chip.short {
+  color: #e0715f;
+}
+
+/* ---- the net a game day beside a stock (src/ui/netRate.ts) ---- */
+#resbar .net {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+#resbar .net:empty,
+#resbar.nonet .net {
+  display: none;
+}
+#resbar .net.good {
+  color: #9ccc7c;
+}
+#resbar .net.bad {
+  color: #e0715f;
+}

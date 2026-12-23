@@ -10,10 +10,12 @@
  */
 import { content, type Cost } from '../data/content';
 import { cargoName } from '../sim/cargo';
+import type { WindowFlow } from '../sim/stores';
 import { STR } from '../strings';
 import type { Biome } from '../world/tiles';
 import { biomeTerm } from './biomeTooltip';
-import { fmtMoney } from './numberFormat';
+import { fmtDecimal, fmtMoney } from './numberFormat';
+import { netPerDay, netText, netTone, perDay, rateText } from './netRate';
 import { makersOf, takenAt, usersOf, type BuildRef } from './resourceOrder';
 import {
   bad,
@@ -133,6 +135,8 @@ export interface ResourceSnapshot {
   /** units received and spent over the last week; absent where nothing counts them */
   produced?: number;
   consumed?: number;
+  /** the store's book over the last days, for the rates a day (`ResourceStore.windowFlow`) */
+  window?: WindowFlow;
   /** food eaten per week (population) */
   eats?: number;
   /** money a game minute the good costs while it is being bought because it ran out */
@@ -266,8 +270,7 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
     // power is the grid's, whichever store the bar shows
     ...(s.store && s.id !== 'power' ? [dim(STR.res.shownStore(s.store))] : []),
     ...(s.total !== undefined ? [dim(STR.res.allStores(Math.floor(s.total)))] : []),
-    ...(s.produced !== undefined ? [row(STR.res.producedDay, num(s.produced.toFixed(1)))] : []),
-    ...(s.consumed !== undefined ? [row(STR.res.consumedDay, num(s.consumed.toFixed(1)))] : []),
+    ...(s.window ? rateRows(s.window) : []),
     ...(s.eats !== undefined
       ? [row(STR.res.eats, [num(s.eats.toFixed(1)), ' ', res('food'), ' ', STR.res.perWeek])]
       : []),
@@ -357,6 +360,27 @@ function defOf(ref: BuildRef) {
         ? content.buildings
         : content.decor;
   return defs.find((d) => d.id === ref.id);
+}
+
+/**
+ * A good's rates a game day, from the book of the store the bar shows: the net first (green when it
+ * gains, red when it drains), then what makes it up, then what building took today, which is no
+ * part of the net. Before the first game day there is nothing to average, and it says so.
+ */
+export function rateRows(w: WindowFlow): Block[] {
+  const net = netPerDay(w);
+  if (net === null) return [dim(STR.res.netWait)];
+  const tone = netTone(net);
+  const per = (n: number) => num(rateText(perDay(n, w) ?? 0));
+  return [
+    row(STR.res.netDay, num(netText(net)), tone === 'good' || tone === 'bad' ? { tone } : {}),
+    ...(w.produced > 0 ? [row(STR.res.madeDay, per(w.produced), { indent: true })] : []),
+    ...(w.trainsIn > 0 ? [row(STR.res.trainsInDay, per(w.trainsIn), { indent: true })] : []),
+    ...(w.consumed > 0 ? [row(STR.res.usedDay, per(w.consumed), { indent: true })] : []),
+    ...(w.trainsOut > 0 ? [row(STR.res.trainsOutDay, per(w.trainsOut), { indent: true })] : []),
+    ...(w.builtToday >= 1 ? [row(STR.res.builtToday, num(Math.round(w.builtToday)))] : []),
+    dim(STR.res.netWindow(fmtDecimal(Math.round(w.days * 10) / 10, 1))),
+  ];
 }
 
 /** "30 wood, 10 stone": each amount in bold, each resource with its icon. */

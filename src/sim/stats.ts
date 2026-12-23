@@ -1,4 +1,4 @@
-import type { ResourceStore } from './stores';
+import type { ResourceStore, WindowFlow } from './stores';
 
 export interface ResourceStat {
   /** Actual units received during the rolling seven-day window. */
@@ -20,6 +20,7 @@ export function resourceStats(store: ResourceStore, ids: string[]): Record<strin
 export class ShownFlows {
   private store: ResourceStore | null = null;
   private stats: Record<string, ResourceStat> = {};
+  private windows: Record<string, WindowFlow> = {};
 
   constructor(private readonly ids: string[]) {}
 
@@ -28,8 +29,14 @@ export class ShownFlows {
     if (store !== this.store) {
       this.store = store;
       this.stats = resourceStats(store, this.ids);
+      this.windows = Object.fromEntries(this.ids.map((id) => [id, store.windowFlow(id)]));
     }
     return this.stats;
+  }
+  /** The windowed flows of `store` (`ResourceStore.windowFlow`), worked out with `of`. */
+  windowsOf(store: ResourceStore): Record<string, WindowFlow> {
+    this.of(store);
+    return this.windows;
   }
   /** The next `of` works the flows out again. */
   refresh() {

@@ -326,6 +326,50 @@ describe('TrainRenderer with a rendered model', () => {
     expect(keyOf(plain[0])).toMatch(/^rolling\/wagon_wgn_(body_)?f\d+$/);
   });
 
+  it('moves a generated car by what a painted car on the same rail moves, frame by frame', () => {
+    // A generated vehicle (no model) used to be placed on whole pixels and a painted one in sixths
+    // of a pixel: on a rail the painted cars glided and the generated ones stepped, and on a
+    // diagonal their x and y stepped at different frames. One frame's move must be the same for
+    // both, to what sixths allow (each coordinate is snapped by at most 1/12 px).
+    const tub = {
+      id: 'tub',
+      body: 'hopper',
+      paint: 'iron',
+      size: 'small',
+      gear: { parts: [{ part: 'body', from: 0, to: 1, rigid: [0.3, 0.7] }] },
+      lengthTiles: 0.5,
+      spriteGear: true,
+      spriteFacings: 192,
+    } as unknown as WagonDef;
+    const TOL = 1 / 3 + 1e-9;
+    for (const theta of [0, 0.3, Math.PI / 4, 1.2, Math.PI / 2, 2.6, 4.1]) {
+      const train = trainOf([tub, PLAIN_WAGON], 0, theta),
+        { atlas } = modelAtlas(),
+        layer = new Container(),
+        renderer = new TrainRenderer(atlas, layer),
+        painted = () => layer.children.find((c) => c instanceof SwingSprite)!,
+        generated = () => layer.children.find((c) => c instanceof Sprite)!;
+      renderer.update([train], 1);
+      let at = [painted().x, painted().y, generated().x, generated().y];
+      let worst = 0;
+      for (let k = 0; k < 60; k++) {
+        // 0.011 tiles a frame along the rail
+        for (const p of train.vehiclePoses)
+          shiftPose(p, Math.cos(theta) * 0.011, Math.sin(theta) * 0.011);
+        train.prevVehiclePoses = train.vehiclePoses;
+        renderer.update([train], 1);
+        const now = [painted().x, painted().y, generated().x, generated().y];
+        worst = Math.max(
+          worst,
+          Math.abs(now[0] - at[0] - (now[2] - at[2])),
+          Math.abs(now[1] - at[1] - (now[3] - at[3])),
+        );
+        at = now;
+      }
+      expect(worst, `heading ${theta}`).toBeLessThanOrEqual(TOL);
+    }
+  });
+
   it('shows its body and wheels under the night colour, once, and its windows at their own', () => {
     const night = 0x5b6bad,
       train = trainOf([STEAM], 1),

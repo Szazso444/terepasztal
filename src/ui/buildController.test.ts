@@ -15,6 +15,7 @@ import { Terrain, type GameMap } from '../world/tiles';
 import { STR } from '../strings';
 import { BuildController } from './buildController';
 import { fmtMoney } from './numberFormat';
+import { moneyRich, stripRich } from './resTokens';
 
 // the build rules play a sound when ground moves
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -298,7 +299,7 @@ describe('the Raise and Lower tools', () => {
     t.frame(8, 8);
     expect(t.shown('terrain/ghost_ok')).toEqual(['7,8', '8,7', '8,8', '8,9']);
     expect(t.shown('terrain/ghost_bad')).toEqual([]);
-    expect(t.status()).toBe(STR.build.groundUp(4, fmtMoney(4 * rules.groundCost)));
+    expect(t.status()).toBe(STR.build.groundUp(4, moneyRich(4 * rules.groundCost)));
     // looking moves nothing and costs nothing
     expect(level(map, 8, 8)).toBe(1);
     expect(economy.money).toBe(100_000);
@@ -315,7 +316,7 @@ describe('the Raise and Lower tools', () => {
     const t = tool(builder, 1);
     t.frame(8, 8);
     expect(t.shown('terrain/ghost_ok')).toEqual(['8,8']);
-    expect(t.status()).toBe(STR.build.groundUp(1, fmtMoney(rules.groundCost)));
+    expect(t.status()).toBe(STR.build.groundUp(1, moneyRich(rules.groundCost)));
   });
 
   it('does not judge again while the pointer stays on the tile', () => {
@@ -417,15 +418,15 @@ describe('the Raise and Lower tools', () => {
     const { map, builder } = field({ '8,8': 1, '9,8': 1 });
     const t = tool(builder, 1);
     t.frame(8, 8);
-    expect(t.status()).toBe(STR.build.groundUp(4, fmtMoney(4 * rules.groundCost)));
+    expect(t.status()).toBe(STR.build.groundUp(4, moneyRich(4 * rules.groundCost)));
     // the ground changes with no pointer move (an undo, a build elsewhere)
     map.groundLevel![8 * SIZE + 8] = 0;
     map.groundLevel![8 * SIZE + 9] = 0;
     for (let i = 0; i < 28; i++) t.frame(8, 8);
-    expect(t.status(), 'not yet').toBe(STR.build.groundUp(4, fmtMoney(4 * rules.groundCost)));
+    expect(t.status(), 'not yet').toBe(STR.build.groundUp(4, moneyRich(4 * rules.groundCost)));
     t.frame(8, 8);
     t.frame(8, 8);
-    expect(t.status()).toBe(STR.build.groundUp(1, fmtMoney(rules.groundCost)));
+    expect(t.status()).toBe(STR.build.groundUp(1, moneyRich(rules.groundCost)));
   });
 
   it('places its diamonds when it looks, not on every frame, and lets go of a pool a long run grew', () => {
@@ -455,7 +456,7 @@ describe('the Raise and Lower tools', () => {
     const up = tool(builder, 1);
     up.frame(5, 5);
     expect(up.shown('terrain/ghost_ok')).toEqual(['5,5']);
-    expect(up.status()).toContain(fmtMoney(rules.groundCost));
+    expect(stripRich(up.status())).toContain(fmtMoney(rules.groundCost));
     expect(up.status()).toContain(STR.build.funds);
     up.frame(5, 5, 'down');
     up.frame(5, 5, 'up');

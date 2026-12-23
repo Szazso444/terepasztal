@@ -1,6 +1,6 @@
 import type { Cost } from '../data/content';
 import type { Builder } from './build';
-import { rules, weekSeconds } from './rules';
+import { daySeconds, rules, weekSeconds } from './rules';
 import { gameMode, hasGlobalStock } from './gameMode';
 import { needsStore, type Building } from './buildings';
 import type { Station } from './stations';
@@ -52,24 +52,37 @@ export interface ResourceStore {
   held(): Iterable<[string, number]>;
   /**
    * Add up to the cap; returns the amount actually stored. `haul` marks goods a train brings in
-   * (see `weeklyFlow`).
+   * (see `weeklyFlow`); `build` marks goods that come back from construction (a refund, the stone
+   * of a dig), which the flows keep apart from production (see `windowFlow`).
    */
-  add(id: string, amount: number, haul?: boolean): number;
-  /** Take up to `amount`; `haul` marks goods a train carries off. */
-  take(id: string, amount: number, haul?: boolean): number;
+  add(id: string, amount: number, haul?: boolean, build?: boolean): number;
+  /**
+   * Take up to `amount`; `haul` marks goods a train carries off, `build` goods that go into
+   * construction (a price paid, a site's delivery).
+   */
+  take(id: string, amount: number, haul?: boolean, build?: boolean): number;
   /**
    * Actual units received and spent in the last seven days; the goods a game began with are not.
    * Goods a train hauls (`haul`) count as received or spent only by their net: what is hauled in
    * shows as received, what is hauled out as spent, and a haul both ways cancels.
    */
   weeklyFlow(id: string): Flow;
+  /**
+   * The same book as `weeklyFlow`, kept for the top bar: over the last seven game days or, in a
+   * game younger than that, the days there have been (`days`), with what went into construction
+   * (`built`) apart from what was used, so a build never reads as consumption.
+   */
+  windowFlow(id: string): WindowFlow;
   canAfford(cost: Cost, mul?: number): boolean;
   /** What is missing to pay `cost` (empty when affordable). */
   missing(cost: Cost, mul?: number): Cost;
-  /** Pay all of `cost` or nothing; what it lacks of a good it buys counts as paid. */
-  spend(cost: Cost, mul?: number): boolean;
+  /**
+   * Pay all of `cost` or nothing; what it lacks of a good it buys counts as paid. `build` books
+   * it as construction.
+   */
+  spend(cost: Cost, mul?: number, build?: boolean): boolean;
   /** Give back floor(v * mul) of each good, capped; what does not fit is lost. */
-  refund(cost: Cost, mul?: number): void;
+  refund(cost: Cost, mul?: number, build?: boolean): void;
   /** Does `take` buy what it lacks of this good (`StoreMarket`)? Only a drawing store can. */
   buys?(id: string): boolean;
 }
@@ -98,11 +111,37 @@ export interface Flow {
   consumed: number;
 }
 
+/**
+ * A good's book over the window the top bar reads: units received and used, what trains brought
+ * and took away (by their net), what construction took and gave back, and the game days the
+ * figures cover.
+ */
+export interface WindowFlow {
+  produced: number;
+  consumed: number;
+  /** delivered by train, net of what the same trains took away */
+  trainsIn: number;
+  /** taken away by train, net of what they brought */
+  trainsOut: number;
+  /** went into construction, net of what came back from it; never below 0 */
+  built: number;
+  /** the part of `built` that went in since the game day began (net of what came back) */
+  builtToday: number;
+  /** game days the figures cover: 0 before anything is tracked, at most 7 */
+  days: number;
+}
+
 /** What a store's log holds for a good: made and used up there, and hauled in and out by train. */
 interface RawFlow extends Flow {
   hauledIn: number;
   hauledOut: number;
+  /** taken for construction, and handed back from it (kept out of produced and consumed) */
+  built: number;
+  unbuilt: number;
 }
+
+/** The days of a week a window covers, and the most it ever does. */
+const WINDOW_DAYS = 7;
 
 /** The flow a reader sees: hauls count by their net, so a haul in and out again cancels. */
 function netFlow(raw: RawFlow): Flow {
@@ -135,7 +174,7 @@ class FlowLog {
     const at = Math.floor(this.clock.time / (weekSeconds() / BUCKETS_PER_WEEK));
     let bucket = buckets[buckets.length - 1];
     if (!bucket || bucket.at !== at) {
-      bucket = { at, produced: 0, consumed: 0, hauledIn: 0, hauledOut: 0 };
+      bucket = { at, produced: 0, consumed: 0, hauledIn: 0, hauledOut: 0, built: 0, unbuilt: 0 };
       buckets.push(bucket);
     }
     bucket[kind] += amount;
@@ -143,7 +182,7 @@ class FlowLog {
     this.flows.set(id, buckets);
   }
   weekly(id: string): RawFlow {
-    const total = { produced: 0, consumed: 0, hauledIn: 0, hauledOut: 0 };
+    const total = { produced: 0, consumed: 0, hauledIn: 0, hauledOut: 0, built: 0, unbuilt: 0 };
     if (!this.clock) return total;
     const now = Math.floor(this.clock.time / (weekSeconds() / BUCKETS_PER_WEEK));
     for (const b of this.flows.get(id) ?? [])
@@ -152,8 +191,27 @@ class FlowLog {
         total.consumed += b.consumed;
         total.hauledIn += b.hauledIn;
         total.hauledOut += b.hauledOut;
+        total.built += b.built;
+        total.unbuilt += b.unbuilt;
       }
     return total;
+  }
+  /** What went into construction, net, in the calendar day the clock is in. */
+  builtToday(id: string): number {
+    if (!this.clock) return 0;
+    const per = BUCKETS_PER_WEEK / WINDOW_DAYS;
+    const today = Math.floor(
+      Math.floor(this.clock.time / (weekSeconds() / BUCKETS_PER_WEEK)) / per,
+    );
+    let n = 0;
+    for (const b of this.flows.get(id) ?? [])
+      if (Math.floor(b.at / per) === today) n += b.built - b.unbuilt;
+    return Math.max(0, n);
+  }
+  /** Game days the log has been kept for, at most the window; 0 while nothing is tracked. */
+  days(): number {
+    if (!this.clock?.tracking) return 0;
+    return Math.min(WINDOW_DAYS, this.clock.time / daySeconds());
   }
   clear() {
     this.flows.clear();
@@ -171,8 +229,8 @@ export interface StoreJSON {
 /** The arithmetic every store shares, over whatever `get`, `cap`, `add` and `take` hold. */
 abstract class Ledger {
   abstract get(id: string): number;
-  abstract add(id: string, amount: number, haul?: boolean): number;
-  abstract take(id: string, amount: number, haul?: boolean): number;
+  abstract add(id: string, amount: number, haul?: boolean, build?: boolean): number;
+  abstract take(id: string, amount: number, haul?: boolean, build?: boolean): number;
   buys?(id: string): boolean;
 
   canAfford(cost: Cost, mul = 1) {
@@ -184,14 +242,14 @@ abstract class Ledger {
       if (this.get(k) < v * mul) out[k] = Math.ceil(v * mul - this.get(k));
     return out;
   }
-  spend(cost: Cost, mul = 1) {
+  spend(cost: Cost, mul = 1, build = false) {
     const goods = Object.entries(cost);
     if (!goods.every(([k, v]) => this.get(k) >= v * mul || this.buys?.(k))) return false;
-    for (const [k, v] of goods) this.take(k, v * mul);
+    for (const [k, v] of goods) this.take(k, v * mul, false, build);
     return true;
   }
-  refund(cost: Cost, mul = 1) {
-    for (const [k, v] of Object.entries(cost)) this.add(k, Math.floor(v * mul));
+  refund(cost: Cost, mul = 1, build = false) {
+    for (const [k, v] of Object.entries(cost)) this.add(k, Math.floor(v * mul), false, build);
   }
 }
 
@@ -226,6 +284,19 @@ export class Store extends Ledger implements ResourceStore {
   weeklyFlow(id: string) {
     return netFlow(this.log.weekly(id));
   }
+  windowFlow(id: string): WindowFlow {
+    const raw = this.log.weekly(id);
+    const haul = raw.hauledIn - raw.hauledOut;
+    return {
+      produced: raw.produced,
+      consumed: raw.consumed,
+      trainsIn: Math.max(0, haul),
+      trainsOut: Math.max(0, -haul),
+      built: Math.max(0, raw.built - raw.unbuilt),
+      builtToday: this.log.builtToday(id),
+      days: this.log.days(),
+    };
+  }
   /** the log as it is, hauls apart */
   rawFlow(id: string) {
     return this.log.weekly(id);
@@ -236,18 +307,18 @@ export class Store extends Ledger implements ResourceStore {
   held() {
     return this.amounts.entries();
   }
-  add(id: string, amount: number, haul = false) {
+  add(id: string, amount: number, haul = false, build = false) {
     const cur = this.get(id);
     const n = Math.max(0, Math.min(amount, this.cap(id) - cur));
     this.amounts.set(id, cur + n);
-    this.log.record(id, n, haul ? 'hauledIn' : 'produced');
+    this.log.record(id, n, build ? 'unbuilt' : haul ? 'hauledIn' : 'produced');
     return n;
   }
-  take(id: string, amount: number, haul = false) {
+  take(id: string, amount: number, haul = false, build = false) {
     const cur = this.get(id);
     const n = Math.max(0, Math.min(cur, amount));
     this.amounts.set(id, cur - n);
-    this.log.record(id, n, haul ? 'hauledOut' : 'consumed');
+    this.log.record(id, n, build ? 'built' : haul ? 'hauledOut' : 'consumed');
     return n;
   }
 }
@@ -285,16 +356,29 @@ class WorksStore extends Ledger implements ResourceStore {
   weeklyFlow(id: string) {
     return this.of(id)?.weeklyFlow(id) ?? { produced: 0, consumed: 0 };
   }
+  windowFlow(id: string): WindowFlow {
+    return (
+      this.of(id)?.windowFlow(id) ?? {
+        produced: 0,
+        consumed: 0,
+        trainsIn: 0,
+        trainsOut: 0,
+        built: 0,
+        builtToday: 0,
+        days: 0,
+      }
+    );
+  }
   held() {
     const out = new Map<string, number>(this.base ? [...this.base.held()] : []);
     out.set('power', this.grid.get('power'));
     return out.entries();
   }
-  add(id: string, amount: number, haul = false) {
-    return this.of(id)?.add(id, amount, haul) ?? 0;
+  add(id: string, amount: number, haul = false, build = false) {
+    return this.of(id)?.add(id, amount, haul, build) ?? 0;
   }
-  take(id: string, amount: number, haul = false) {
-    return this.of(id)?.take(id, amount, haul) ?? 0;
+  take(id: string, amount: number, haul = false, build = false) {
+    return this.of(id)?.take(id, amount, haul, build) ?? 0;
   }
   buys(id: string) {
     return !!this.of(id)?.buys?.(id);
@@ -343,17 +427,20 @@ export class DrawingStore extends Ledger implements ResourceStore {
   weeklyFlow(id: string) {
     return this.own.weeklyFlow(id);
   }
+  windowFlow(id: string) {
+    return this.own.windowFlow(id);
+  }
   held() {
     const out = new Map(this.own.held());
     for (const [id, n] of this.backing?.held() ?? []) out.set(id, (out.get(id) ?? 0) + n);
     return out.entries();
   }
-  add(id: string, amount: number, haul = false) {
-    return this.own.add(id, amount, haul);
+  add(id: string, amount: number, haul = false, build = false) {
+    return this.own.add(id, amount, haul, build);
   }
-  take(id: string, amount: number, haul = false) {
-    let got = this.own.take(id, amount, haul);
-    if (this.backing && got < amount) got += this.backing.take(id, amount - got, haul);
+  take(id: string, amount: number, haul = false, build = false) {
+    let got = this.own.take(id, amount, haul, build);
+    if (this.backing && got < amount) got += this.backing.take(id, amount - got, haul, build);
     const short = amount - got;
     if (short > MARKET_DUST && this.market?.buys(id)) got += this.market.buy(id, short);
     return got;

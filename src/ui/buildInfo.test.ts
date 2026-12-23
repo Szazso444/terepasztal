@@ -8,6 +8,7 @@ import { Terrain } from '../world/tiles';
 import { STR } from '../strings';
 import type { RunPlan, RunStep } from './autoCrossing';
 import { paymentOf, recipeBatches, runView } from './buildInfo';
+import { stripRich } from './resTokens';
 
 beforeEach(() => {
   Object.assign(rules, DEFAULT_RULES);
@@ -54,7 +55,8 @@ describe("the build card's payment", () => {
     expect(check.ok).toBe(false);
     const pay = paymentOf(w.builder, { check, at })!;
     expect(pay.ok).toBe(false);
-    expect(pay.text).toBe(check.reason);
+    // the goods it names are chips, which read as the same words
+    expect(stripRich(pay.text)).toBe(check.reason);
     expect(pay.text).not.toContain('Paid from');
     expect(pay.short.sort()).toEqual(Object.keys(near.missing(check.cost)).sort());
     expect(pay.short.length).toBeGreaterThan(0);
@@ -103,7 +105,8 @@ describe("the build card's payment with a global stock", () => {
     expect(check.ok).toBe(false);
     const pay = paymentOf(w.builder, { check, at })!;
     expect(pay.ok).toBe(false);
-    expect(pay.text).toBe(check.reason);
+    // the goods it names are chips, which read as the same words
+    expect(stripRich(pay.text)).toBe(check.reason);
     expect(pay.text).toContain(STR.build.noStock('').trim());
     expect(pay.short.sort()).toEqual(Object.keys(w.stores.global.missing(check.cost)).sort());
     expect(pay.short.length).toBeGreaterThan(0);

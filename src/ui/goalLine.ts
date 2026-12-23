@@ -1,5 +1,7 @@
 import { STR } from '../strings';
 import { el } from './dom';
+import { setRich } from './resIcon';
+import { stripRich } from './resTokens';
 
 /**
  * The goal line: one line under the top bar that names the next step of a new game, from "lay track
@@ -351,8 +353,8 @@ export class GoalLine {
       pip.classList.toggle('done', v.done.includes(id));
       pip.classList.toggle('now', v.current === id);
     }
-    this.text.textContent = text;
-    this.root.title = !this.said && !this.note && v.detail ? v.detail : '';
+    setRich(this.text, text);
+    this.root.title = !this.said && !this.note && v.detail ? stripRich(v.detail) : '';
     this.bar.style.display = bar === undefined ? 'none' : '';
     this.barFill.style.width = `${Math.round((bar ?? 0) * 100)}%`;
     this.root.classList.toggle('with-bar', bar !== undefined);

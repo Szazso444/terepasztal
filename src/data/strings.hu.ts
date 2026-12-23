@@ -142,6 +142,14 @@ export const HU: Strings = {
   ages: {
     title: 'Korszakok',
     name: AGE_NAMES,
+    short: {
+      steam: 'Gőz',
+      diesel: 'Dízel',
+      electric: 'Villamos',
+      nuclear: 'Atom',
+      magnetic: 'Mágneses',
+      hyper: 'Hiper',
+    },
     current: 'jelenlegi',
     reached: 'elérve',
     locked: 'még nem',
@@ -2627,6 +2635,16 @@ export const HU: Strings = {
     shownStore: (name: string) => `A sávon látható készlet: ${name}`,
     producedDay: 'Beérkezett / múlt hét',
     consumedDay: 'Elhasznált / múlt hét',
+    netDay: 'Nettó / nap',
+    madeDay: 'Termelt / nap',
+    trainsInDay: 'Vonattal érkezett / nap',
+    usedDay: 'Elhasznált / nap',
+    trainsOutDay: 'Vonattal elvitt / nap',
+    builtToday: 'Építésre ma elment',
+    netHint:
+      'A termelt és a vonattal érkezett mennyiség, levonva az elhasználtat és az elvitt részt. Az építés nincs benne.',
+    netWait: 'A napi érték az első játéknap után jelenik meg.',
+    netWindow: (days: string) => `Az elmúlt ${days} játéknapra`,
     buying: 'Vásároljuk, pénz / játékperc',
     buyingHint:
       'Elfogyott, ezért piaci áron vesszük, és az ára emelkedik. A költség az utolsó játékperc összege (60 másodperc játékidő, ami gyorsabb sebességnél hamarabb telik el).',
