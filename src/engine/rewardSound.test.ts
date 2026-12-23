@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ARRIVE_SPACING_S,
   HornGate,
@@ -96,5 +96,64 @@ describe('the music duck runs whatever the clock resolution', () => {
       spy.mockRestore();
       vi.useRealTimers();
     }
+  });
+});
+
+describe('a second duck while one runs', () => {
+  /** A fresh bus and a clock: `at(ms)` runs the duck's steps up to that time. */
+  async function ducking() {
+    vi.resetModules();
+    const { audio } = await import('./audio');
+    const bus = audio as unknown as { duckLevel: number };
+    let now = 0;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(performance, 'now').mockImplementation(() => 1000 + now);
+    const at = (ms: number) => {
+      while (now < ms) {
+        now += 10;
+        vi.advanceTimersByTime(10);
+      }
+      return bus.duckLevel;
+    };
+    return { audio, at };
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('holds the fanfare down through a click, whether it comes at once or later', async () => {
+    for (const clickAt of [0, 300]) {
+      const { audio, at } = await ducking();
+      audio.duck(0.4, 2500, 800); // contract.done
+      at(clickAt);
+      audio.duck(0.7, 40, 140); // ui.click
+      for (const ms of [400, 1000, 2500]) expect(at(ms)).toBeCloseTo(0.4, 5);
+      expect(at(3000)).toBeLessThan(1);
+      expect(at(3400)).toBe(1);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('does not end the release early for a shorter duck that comes during it', async () => {
+    const { audio, at } = await ducking();
+    audio.duck(0.4, 200, 2000);
+    at(760);
+    audio.duck(0.72, 40, 140);
+    // never above where the first duck alone would be by then: its hold ends at 260 ms and its
+    // release runs 2000 ms from 0.4 back to 1
+    expect(at(1100)).toBeLessThanOrEqual(0.4 + 0.6 * ((1100 - 260) / 2000));
+    expect(at(2200)).toBeLessThan(1);
+    expect(at(2300)).toBe(1);
+  });
+
+  it('is extended by a longer duck, at the deeper of the two levels', async () => {
+    const { audio, at } = await ducking();
+    audio.duck(0.4, 100, 100);
+    audio.duck(0.7, 1000, 500); // at once: the first has not reached its depth yet
+    expect(at(1000)).toBeCloseTo(0.4, 5);
+    expect(at(1300)).toBeLessThan(1);
+    expect(at(1600)).toBe(1);
   });
 });
