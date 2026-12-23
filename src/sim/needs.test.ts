@@ -216,6 +216,17 @@ describe('going without', () => {
     ]);
   });
 
+  it('has nothing short once the needs are turned off in the running game', () => {
+    const s = scene({ level: 2 });
+    run(s, 2, ['goods']);
+    expect(s.w.houses.needs.shortTowns()).not.toEqual([]);
+    rules.needsMul = 0;
+    expect(s.w.houses.needs.shortTowns()).toEqual([]);
+    run(s, 0.1, ['goods']);
+    rules.needsMul = 1;
+    expect(s.w.houses.needs.shortTowns()).toEqual([]);
+  });
+
   it('refuses the upgrade until every need has been met for a day, naming what is short', () => {
     const s = scene();
     const [h] = s.houses;

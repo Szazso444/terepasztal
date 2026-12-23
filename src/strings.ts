@@ -3480,6 +3480,7 @@ const EN = {
     cap: (cap: number, need: number) =>
       `The store holds ${cap} at most, price and reserve need ${need}: keep less back or add a warehouse`,
     noPlot: 'No free plot in reach',
+    short: (good: string) => `People go without ${good.toLowerCase()}: no new homes until it comes`,
     ageLocked: (level: number) => `Homes are full: house level ${level} opens in a later age`,
     ranks: ['Hamlet', 'Village', 'Town', 'City'] as readonly string[],
     rankUp: (town: string, rank: number) =>

@@ -55,6 +55,9 @@ export function balanceTable(
   return table;
 }
 
+/** How long the needs of the towns stand on the panel before they are counted again. */
+const NEEDS_MS = 500;
+
 /**
  * Left-hand list of towns, shown with the survey overview: colour, name, population, housing and
  * growth, how full its store is, its balance of what it makes and uses per good each week, and what
@@ -120,6 +123,8 @@ export class TownPanel {
     for (const [, n] of store.held()) fullest = Math.max(fullest, Math.floor(n));
     return { fullest, cap: store.cap('wood') };
   }
+  private needsAt = 0;
+  private needsSeen: (NeedsView | null)[] = [];
   private needs(t: Town): NeedsView | null {
     return this.houses && this.stores ? townNeedsView(this.houses, this.stores, t) : null;
   }
@@ -130,7 +135,13 @@ export class TownPanel {
   render(force = false) {
     if (this.root.style.display === 'none') return;
     const list = this.towns.towns;
-    const needs = list.map((t) => this.needs(t));
+    // counted over every house for every town, so twice a second and not at every frame
+    const now = performance.now();
+    if (force || now >= this.needsAt || this.needsSeen.length !== list.length) {
+      this.needsAt = now + NEEDS_MS;
+      this.needsSeen = list.map((t) => this.needs(t));
+    }
+    const needs = this.needsSeen;
     const key = list
       .map((t, i) => {
         const m = this.towns.members(t);

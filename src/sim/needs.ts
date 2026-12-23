@@ -279,7 +279,12 @@ export class Needs {
 
   /** Draw what the houses use over `gdt`, count who went without, and take the payment. */
   tick(gdt: number, now: number, economy: Economy) {
-    if (!this.on) return;
+    if (!this.on) {
+      // turned off in the running game: nothing is asked, so nothing is short
+      this.short.clear();
+      this.left.clear();
+      return;
+    }
     const census = this.census();
     const alpha = 1 - Math.exp(-gdt / (daySeconds() * SMOOTH_DAYS));
     const shares = new Map<string, number>();
@@ -453,6 +458,7 @@ export class Needs {
   /** What each town has gone short of for `STALL_DAYS` or more, by town id and need. */
   shortTowns(): { town: number; good: string }[] {
     const out: { town: number; good: string }[] = [];
+    if (!this.on) return out;
     for (const s of this.short.values()) {
       const need = NEEDS.find((n) => n.id === s.need);
       if (need && s.days >= STALL_DAYS) out.push({ town: s.town, good: need.good });

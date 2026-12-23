@@ -89,6 +89,8 @@ export type Decision =
   | { state: 'goods'; job: CouncilJob; short: Cost }
   /** the town's store can never hold the price and the reserve together */
   | { state: 'cap'; job: CouncilJob; good: string; need: number; cap: number }
+  /** the people here go without `good`: more homes would only ask for more of it */
+  | { state: 'short'; good: string }
   | { state: 'ageLocked'; level: number }
   | { state: 'ready'; job: CouncilJob };
 
@@ -359,6 +361,9 @@ export class TownCouncil {
     }
     if (residents < ROOM_SHARE * capacity)
       return { jobs: [], idle: { state: 'calm', residents, capacity } };
+
+    const short = this.houses.needs.shortTowns().find((s) => s.town === t.id);
+    if (short) return { jobs: [], idle: { state: 'short', good: short.good } };
 
     const hall = this.towns.station(t)!;
     const dist = (h: House) => Math.max(Math.abs(h.x - hall.x), Math.abs(h.y - hall.y));
