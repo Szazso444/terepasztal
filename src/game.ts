@@ -256,6 +256,7 @@ import { decorDef as decorDefOf } from './sim/build';
 import { HouseRegistry } from './sim/houses';
 import { harboursOf } from './sim/harbour';
 import { TownCouncil } from './sim/council';
+import { Research } from './sim/research';
 import { townRankIndex } from './sim/townRank';
 import { PeopleSim } from './sim/people';
 import { ownsBorderChunk } from './sim/expand';
@@ -388,6 +389,7 @@ export class Game implements UiHost {
   power!: PowerGrid;
   houses!: HouseRegistry;
   council!: TownCouncil;
+  research!: Research;
   /** overview: train picked with a click, and a route being recorded for it */
   private ovSelected: number | null = null;
   private recording: { trainId: number; stops: number[] } | null = null;
@@ -1580,9 +1582,20 @@ export class Game implements UiHost {
     this.contracts = new ContractBoard(new Rng(this.seed ^ 0x5eed), this.builder, this.economy);
     this.crafting = new Crafting(new Rng(this.seed ^ 0xc4af7), this.inventory, this.economy);
     this.crafting.grantFromInventory();
-    // landmarks are credited first; contracts see only what they leave
-    this.fleet.landmarkWants = (s, c) => this.landmarks.wants(s, c);
-    this.fleet.landmarkCredit = (e) => this.landmarks.credit(e);
+    // landmarks are credited first, then research; contracts see only what they leave
+    this.research = new Research({
+      seed: () => this.seed,
+      tier: () => this.economy.tier,
+      residents: () => this.houses.residentsTotal(),
+      buildings: () => this.builder.buildings.values(),
+    });
+    // a new game starts with none, whatever the one before it knew; a save brings its own
+    this.research.load();
+    this.fleet.landmarkWants = (s, c) => this.landmarks.wants(s, c) + this.research.wants(s, c);
+    this.fleet.landmarkCredit = (e) => {
+      const n = this.landmarks.credit(e);
+      return n + (e.amount - n > 1e-6 ? this.research.credit({ ...e, amount: e.amount - n }) : 0);
+    };
     this.fleet.onStored = (e) => this.noteDelivery(e);
     this.fleet.onDelivery = (e) => this.contracts.onDelivery(e);
     this.contractJobs = new ContractDispatcher(
@@ -2063,6 +2076,7 @@ export class Game implements UiHost {
         wires: this.catenary.toJSON(),
         houses: this.houses.toJSON(),
         council: this.council.toJSON(),
+        research: this.research.toJSON(),
         people: this.people.toJSON(),
         roads: this.builder.roads.toJSON(),
         landmarks: this.landmarks.toJSON(),
@@ -2221,6 +2235,7 @@ export class Game implements UiHost {
     for (const b of works) this.onBuildingChanged(b, false);
     this.towns.load(j.towns);
     this.council.load(j.council);
+    this.research.load(j.research);
     // every game has a depot; goods saved with no place of their own wait in it
     this.ensureDepot();
     // the stations and towns went in past the builder: the stores are derived from them, then
@@ -2754,6 +2769,8 @@ export class Game implements UiHost {
     );
     sfx('tier.up');
     audio.setAge(ageDef(shownAge(tier)).id);
+    // the age brings cards of its own to the offers that have room
+    this.research.deal();
     // an age that is ready behind this one is found at the next step, not an hour from now
     this.sim.nextAgeCheck = 0;
   }

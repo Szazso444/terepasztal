@@ -158,6 +158,8 @@ export interface Rules {
   startSuppliesMul: number;
   /** multiplies what every age asks of the player to be ready (residents, chunks, money earned ...) */
   ageGoalMul: number;
+  /** multiplies the goods every research card asks for */
+  researchCostMul: number;
   powerCap: number;
   /** price of the first ring of chunks around the start; each ring further multiplies it */
   chunkCost: number;
@@ -269,6 +271,7 @@ export const DEFAULT_RULES: Rules = {
   startingResourceScale: 3,
   startSuppliesMul: 1,
   ageGoalMul: 1,
+  researchCostMul: 1,
   powerCap: 100,
   chunkCost: 12000,
   chunkCostMul: 1.6,
@@ -492,6 +495,15 @@ export const RULE_META: RuleMeta[] = [
     max: 3,
     step: 0.05,
     hint: 'what each age asks to be ready, times this; 1 = the goals as listed',
+  },
+  {
+    key: 'researchCostMul',
+    label: 'Research goods x',
+    group: 'Economy',
+    min: 0.25,
+    max: 4,
+    step: 0.05,
+    hint: 'the goods a research card asks for, times this; a card already at work keeps its amount',
   },
   {
     key: 'chunkCost',

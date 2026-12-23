@@ -419,6 +419,11 @@ export const HU_NAMES = {
       flavor:
         'Turbinák a folyóban. Nem kell üzemanyag, és kétszer annyit ad, mint egy széntüzelésű erőmű, de csak ott, ahol víz van.',
     },
+    laboratory: {
+      name: 'Laboratórium',
+      flavor:
+        'A közeli állomásra hozott árut kutatásra fordítja: új módokat talál arra, hogyan használd, amid már van.',
+    },
     bridge_wood: {
       name: 'Fahíd',
       flavor:
@@ -566,6 +571,10 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   ageGoalMul: {
     label: 'Korszakcélok x',
     hint: 'amit minden korszak kér a belépéshez, ennyiszer; 1 = a felsorolt célok',
+  },
+  researchCostMul: {
+    label: 'Kutatás árui x',
+    hint: 'amennyi árut egy kutatás kér, ennyiszer; a már folyó kutatás ára nem változik',
   },
   chunkCost: { label: 'Chunk ára (első gyűrű)' },
   chunkCostMul: { label: 'Chunk árának emelkedése gyűrűnként (×első)' },
@@ -763,4 +772,5 @@ export const HU_MIGRATIONS: Record<number, string> = {
   31: 'a játék nehézséget kapott: minden régebbi játék Normál, és megtartja a termelési láncát',
   33: 'a szerződések határidejét elmulasztani sokkal többe kerül, mint eddig (Normálon a kifizetés 15%-a, Nehézen 30%-a, Könnyűn semmi), a lemondás ennek a fele, és ez a már elvállalt szerződésekre is áll; az egymás után időben teljesített szerződések növekvő bónuszt adnak, ez a sorozat 0-ról indul',
   36: 'a lakóházaknak szükségleteik lettek: az 1. szinttől szénnel fűtenek, a magasabb szintek többet kérnek, és a lakosok fizetnek azért, amit elfogyasztanak; minden ház teljesített szükségletekkel indul',
+  37: 'megérkezett a kutatás: építs Laboratóriumot egy állomás mellé, és válaszd ki, min dolgozzon',
 };

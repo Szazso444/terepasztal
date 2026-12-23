@@ -1,0 +1,61 @@
+# Research: three fields paid for with goods
+
+2026-12-23. The author asked for "a kind of research system like the one in Stellaris" and did not
+see how it could scale. Three playable variants were made; the author chose this one ("tetszik a
+demó planed, mehet az implementáció").
+
+## What the player does
+
+- Builds a **Laboratory** near a station. Trains bring it the goods of the age; what is unloaded
+  within 7 tiles goes to research first, the rest on to contracts and the store. The global stock of
+  Easy and Normal does not pay: a train has to bring it.
+- Runs **three fields side by side**: Track and traffic, Engines and energy, Town and industry. Each
+  has one card at work and asks for one good.
+- Picks the next card when one is done, from up to three. None is lost: one that was passed over
+  comes up less often. A field can be switched off, and its goods then go where they went before.
+
+Research opens neither ages nor vehicles: residents open ages (`src/sim/ages.ts`), the workshop makes
+vehicle recipes. A card changes how something the player already has works. A card that is only a
+bigger number is not worth its place.
+
+## How it scales
+
+- **Price from pace.** An amount is what a network of the age's usual size brings in
+  `paceMinutes` (`src/data/research.json`), never a doubling per tier: a fixed price falls from a card
+  in 47 minutes to one in 3.5 over a game, and doubling swings between 45 and 110.
+- **Size counts half.** The amount grows with the square root of the residents against the age's
+  usual number, between half and twice. A network twice the size is faster, but not twice.
+- **Goods of the age.** Every price is in the goods of the age the player is in, so nothing old can be
+  hoarded for it.
+- **Staggered.** The first cards ask a third, two thirds and all of a full amount, so the fields do
+  not end together: with a card every 40 minutes in a field there is a choice about every 13.
+- **An end that goes on.** When a field's deck is empty it repeats a small one, each round 15% dearer,
+  20 rounds at the most. New cards of a new age come before it.
+
+40 minutes, not the 60 of the demo: the author set the ages shorter the same day (Steam and Diesel
+1 to 1.5 hours each, Electric 2 to 2.5, Nuclear 1, Magnetic 1, Hyper the endgame), and at 60 a field
+would finish one card in the Steam Age.
+
+## The first 18 cards
+
+Three per field for Steam and Diesel. The later ages follow only if these make the game better.
+
+| Field   | Steam                                                   | Diesel                                                          |
+| ------- | ------------------------------------------------------- | --------------------------------------------------------------- |
+| Track   | Crushed Ballast: rain, snow and fog slow no train       | Braced Bridges: carry half as much again, nothing slows on them |
+|         | Salvaged Rail: removed track gives back everything      | Treated Sleepers: track wears only under trains                 |
+|         | Forest Trail: Narrow Gauge costs the same on any ground | Loading Cranes: freight is handled twice as fast                |
+| Engines | Feedwater Heater: steam engines use half the water      | Oil Firing: steam engines also run on the diesels' fuel         |
+|         | Wood Firing: steam engines also run on wood             | Common Control: double-headed trains pull with full effort      |
+|         | Big Tender: twice the coal and water aboard             | Hill Gearing: climbs slow a train half as much                  |
+| Town    | Market Day: one day a week pays half more               | Overflow Sales: what a full store has no room for is sold       |
+|         | Winter Crops: harvesters keep their pace in winter      | Open During Works: nothing closes while it is upgraded          |
+|         | Tiled Stove: winter heating costs no more than autumn's | Distance Fares: fares grow twice as fast with distance          |
+
+Repeats: Track +2% loading, Engines -2% fuel, Town +2% paid by residents, a round.
+
+## Where it lives
+
+`src/sim/research.ts` (decks, prices, deliveries, save), `src/sim/researchEffects.ts` (what is on),
+each effect where its rule is applied, `src/data/research.json` (cards, prices), save field `research`
+(v38), tuning `researchCostMul`.

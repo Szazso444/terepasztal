@@ -7,6 +7,7 @@ import { MODE_RULES, type Rules } from './rules';
 import type { TownJSON } from './towns';
 import type { HousesJSON } from './houses';
 import type { CouncilJSON } from './council';
+import type { ResearchJSON } from './research';
 import type { SupplyMode } from './supply';
 import type { GameMode } from './gameMode';
 import type { SignalLevel } from './signals';
@@ -43,7 +44,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 37;
+export const SAVE_VERSION = 38;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -182,6 +183,11 @@ export interface SaveParts {
    * last meeting per town. The step from v34 leaves it empty: no town has a council.
    */
   council: CouncilJSON;
+  /**
+   * v38: research (`Research.toJSON`): the card at work and the offer of each field, what is
+   * finished. The step from v37 leaves it out: the first cards are dealt at the load.
+   */
+  research: ResearchJSON;
 }
 /** The fields every format version since v1 has; the others arrived later and may be missing. */
 type SaveCore =
@@ -913,6 +919,11 @@ export const MIGRATIONS: Migration[] = [
         j.rules.needsMul ??= MODE_RULES[j.mode].needsMul;
     },
   },
+  {
+    from: 37,
+    note: 'research arrived: build a Laboratory beside a station and pick what it works on',
+    run: (j) => (j.research = j.research ?? { fields: {}, done: [], passed: {} }),
+  },
 ];
 /**
  * The oldest format that loads without a word: only quiet steps (`Migration.quiet`) stand between
@@ -959,6 +970,7 @@ const SAVE_PART_KEYS: Record<keyof SaveParts, true> = {
   events: true,
   situations: true,
   council: true,
+  research: true,
 };
 /** The names a type declares, without the `string` and `number` of an index signature. */
 type DeclaredKey<T> = keyof {

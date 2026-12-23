@@ -205,6 +205,7 @@ export function decorPlace(d: DecorDef): Place {
  */
 export function workPlace(d: BuildingDef): Place {
   if (d.bridge) return { category: 'track', group: 'bridges' };
+  if (d.laboratory) return { category: 'buildings', group: 'services' };
   if (d.power || d.substation) return { category: 'works', group: 'power' };
   return { category: 'works', group: d.deposit || d.terrain ? 'raw' : 'processing' };
 }
