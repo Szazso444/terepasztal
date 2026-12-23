@@ -3320,13 +3320,18 @@ export class Game implements UiHost {
       return;
     this.salePrompted = true;
     const name = cargoName(e.cargo).toLowerCase();
-    this.toasts.push(STR.sendStep.firstGoods(chipToken({ id: e.cargo, amount: '', short: false })), 'good', [], {
-      label: STR.market.sellThat(name),
-      run: () => {
-        this.ui.marketScreen.pick(e.cargo);
-        this.screens.open(this.ui.marketScreen);
+    this.toasts.push(
+      STR.sendStep.firstGoods(chipToken({ id: e.cargo, amount: '', short: false })),
+      'good',
+      [],
+      {
+        label: STR.market.sellThat(name),
+        run: () => {
+          this.ui.marketScreen.pick(e.cargo);
+          this.screens.open(this.ui.marketScreen);
+        },
       },
-    });
+    );
   }
 
   /** What the goal line's steps read of the game (`goalLine.ts`). */
