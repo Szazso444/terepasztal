@@ -189,7 +189,7 @@ export class Shore {
   readonly isle: Uint8Array;
   /** the same, and 1 on water */
   private readonly isleOrWater: Uint8Array;
-  /** 1 on land that ends on a beach in turf: grass and wood, not desert, stone or ice */
+  /** 0 on land that ends on a beach without turf: desert, stone and ice; 1 elsewhere */
   private readonly turfy: Uint8Array;
   /** 1 on still water beside higher land */
   private readonly banked: Uint8Array;
@@ -266,8 +266,8 @@ export class Shore {
         t = terrain[i];
       isle[i] = land && climate === Biome.Ocean ? 1 : 0;
       this.isleOrWater[i] = land ? isle[i] : 1;
-      if (t === Terrain.Grass || t === Terrain.Forest || t === Terrain.Hill)
-        this.turfy[i] = climate === Biome.Desert ? 0 : 1;
+      const green = t === Terrain.Grass || t === Terrain.Forest || t === Terrain.Hill;
+      this.turfy[i] = !land || t === Terrain.Sand || (green && climate !== Biome.Desert) ? 1 : 0;
     }
     const from = (i: number, x: number, y: number, step: number) => {
       if (x >= 0 && y >= 0 && x < w && y < h)
@@ -620,15 +620,20 @@ export class Shore {
     const isle = this.isleGreen(x, y),
       sand = this.read('beach', x, y, -9);
     if (sand < -1.6) return Math.max(isle, NO_GREEN);
-    const behind = this.behind(x, y);
-    if (behind < 0 || !this.turfy[behind]) return isle;
     const wx = x + this.map.originX,
       wy = y + this.map.originY,
       fray =
         (noise(wx * 1.1, wy * 1.1, 2239) - 0.5) * 0.44 +
         (noise(wx * 3.1, wy * 3.1, 2243) - 0.5) * 0.26 +
         (noise(wx * 9, wy * 9, 2251) - 0.5) * 0.12;
-    return Math.max(isle, Math.min(-sand + fray, -this.line(x, y) - 0.12));
+    return Math.max(
+      isle,
+      Math.min(-sand, -this.line(x, y) - 0.12, (this.spline(this.turfy, x, y) - 0.62) * 1.7) + fray,
+    );
+  }
+  /** The share of ground that ends on a beach in turf at (x, y), 0 to 1, soft over a tile. */
+  turfShare(x: number, y: number) {
+    return smooth((this.spline(this.turfy, x, y) - 0.4) / 0.25);
   }
   /** The land behind the beach nearest to (x, y), as a tile, or -1: sand alone is near. */
   behind(x: number, y: number) {

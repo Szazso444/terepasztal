@@ -89,7 +89,7 @@ export function paintSand(
 }
 
 /** What dry grass at the back of a beach multiplies the meadow's by. */
-const STRAW = [1.2, 1.05, 0.98];
+const STRAW = [1.1, 1.0, 0.95];
 /** The hue of turf, against its brightness. */
 const SWARD = [1.0, 1.07, 0.47];
 /** Lays the grass colour `grass` over `color` by `share`, straw where `dry`, in darker and lighter tufts. */
@@ -172,7 +172,8 @@ export function bankOf(shore: Shore, wx: number, wy: number, x: number, y: numbe
     hangs = Math.min(0.8, (0.02 + 0.62 * tuft * tuft) * (0.3 + 1.3 * r * r));
   b.ahead = ahead;
   b.blade = 0.84 + 0.32 * hash2(column, row, 1657);
-  b.lip = turf > ahead ? ahead + (turf - ahead) * hangs : ahead + (r - 0.5) * 0.05;
+  b.lip =
+    turf > ahead ? ahead + (turf - ahead) * hangs : ahead + (tuft - 0.5) * 0.09 + (r - 0.5) * 0.02;
   b.top = unit(b.lip / 0.03 + 0.5);
   b.face = (1 - b.top) * unit(turf / 0.03 + 0.5);
   b.up = turf > ahead ? Math.max(0, Math.min(1, turf / (turf - ahead))) : 1;
@@ -276,7 +277,7 @@ export function strew(
           turn: turn * 0.5,
           kind: r < 0.09 ? 'shell' : 'weed',
         });
-      else if (r < (surfaceNoise(wx * 1.1 + 5, wy * 1.1, 1719) > 0.6 ? 0.3 : 0.02))
+      else if (r < (surfaceNoise(wx * 1.1 + 5, wy * 1.1, 1719) > 0.68 ? 0.2 : 0.02))
         // stones lie in drifts, the sand between them is bare
         out.push({
           x: px,

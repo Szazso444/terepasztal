@@ -42,7 +42,7 @@ const ROOM: Readonly<Record<string, number>> = {
   'isle/knoll_x': 0.6,
   'isle/knoll_y': 0.6,
   'isle/knoll_cave': 0.62,
-  'isle/whale': 0.38,
+  'isle/whale': 0.46,
   'isle/tower': 0.34,
   'isle/anchor': 0.22,
   'isle/cannons': 0.28,
@@ -375,7 +375,10 @@ function spotAt(map: GameMap, shore: Shore, x: number, y: number, coast: 1 | 2):
         [0, -half],
       ])
         if (-shore.line(px + a, py + b) < least - (a || b ? 0.12 : 0)) return null;
-      if (coast === 2 && shore.turf(px, py) < 0 && shore.beachLine(px, py) < 0.05) return null;
+      const turf = shore.turf(px, py);
+      if (coast === 2 && turf < 0 && shore.beachLine(px, py) < 0.05) return null;
+      // on the turf or before it, not on the bank between
+      if (!/knoll|boat|wreck/.test(id) && turf > -0.14 && turf < 0.2) return null;
       if (
         out.some((o) => !o.on && Math.hypot(o.x - px, o.y - py) < roomOf(o.id) + roomOf(id) + apart)
       )

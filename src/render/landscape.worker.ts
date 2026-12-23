@@ -328,6 +328,9 @@ self.onmessage = async (event: MessageEvent) => {
               isle = behind < 0 || shore.isle[tileIndex] || shore.isle[behind] ? 1 : 0,
               share = Math.min(1, beach);
             surfaceColor(source, Material.Beach, wx, wy, part);
+            // beside stone or desert the sand runs out into that
+            const soft = Math.max(share, shore.turfShare(tx, ty));
+            for (let c = 0; c < 3; c++) part[c] = color[c] + (part[c] - color[c]) * soft;
             if (bank.top > 0) {
               // what grows there: the ground behind the beach, or an island's own grass
               surfaceColor(source, Material.Grass, wx + at, wy + at, wet);
@@ -345,7 +348,7 @@ self.onmessage = async (event: MessageEvent) => {
               for (let c = 0; c < 3; c++) color[c] *= light;
             }
             for (let c = 0; c < 3; c++) color[c] = part[c] + (color[c] - part[c]) * bank.top;
-            beach = sand = 1 - bank.top;
+            beach = sand = (1 - bank.top) * soft;
           }
         }
         // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
