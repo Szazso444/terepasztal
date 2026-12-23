@@ -827,11 +827,6 @@ export class Builder {
     return def.bridge ? this.affordable(cost, b.x, b.y) : this.siteCheck(cost, b.x, b.y);
   }
   /**
-   * Pay for the next level and start the work: the building closes until its time is up
-   * (`tickWorks`), with `onBuildingChanged` fired so the power is rebuilt. In the editor, or when
-   * upgrades take no time, the level rises at once.
-   */
-  /**
    * The platforms the panel strengthens in one go: every platform of the bridge `b` is part of
    * that stands no higher than `b` does and has no work under way. The weakest platform sets what a
    * bridge carries, so one alone is no use.
@@ -867,6 +862,11 @@ export class Builder {
     }
     return true;
   }
+  /**
+   * Pay for the next level and start the work: the building closes until its time is up
+   * (`tickWorks`), with `onBuildingChanged` fired so the power is rebuilt. In the editor, or when
+   * upgrades take no time, the level rises at once.
+   */
   upgradeBuilding(b: Building) {
     if (this.buildingAt(b.x, b.y) !== b) return false;
     const c = this.canUpgradeBuilding(b);
@@ -1635,8 +1635,9 @@ export class Builder {
    * Price and judge a line (a dragged run of track, a bridge with its rail) as a whole. Each piece
    * is judged as if the pieces before it stood already. A track piece that stands already is
    * skipped at no cost; any other track in the way refuses the line, which never replaces or
-   * removes anything. A platform that stands already is skipped too; any other follows the rule
-   * `checkBuilding` gives it. The line is refused for its first refused piece, or for a total the
+   * removes track. A platform that carries as much or more is skipped too, and one that carries
+   * less is rebuilt under its rail (`rebuildRules`); any other follows the rule `checkBuilding`
+   * gives it. The line is refused for its first refused piece, or for a total the
    * stock cannot pay.
    */
   checkLine(pieces: readonly LinePiece[]): LineCheck {
@@ -1860,12 +1861,20 @@ export class Builder {
     const def = buildingDef(defId);
     if (old.id === defId || !strongerBridge(def, buildingDef(old.id)))
       return { ok: true, cost: {}, skip: true };
+    if (!this.unlocked(old.x, old.y))
+      return { ok: false, cost: {}, reason: this.lockedReason(old.x, old.y) };
     const shut = this.defRefusal(def);
     if (shut) return { ok: false, cost: {}, reason: shut };
     return { ok: true, cost: this.priced(def.cost, 1) };
   }
+  /** The platform on (x, y) that a bridge of `defId` would take the place of. */
+  private weakerPlatform(x: number, y: number, defId: string): Building | undefined {
+    const old = this.platformAt(x, y),
+      def = buildingDef(defId);
+    return old && def.bridge && strongerBridge(def, buildingDef(old.id)) ? old : undefined;
+  }
   /** The stronger platform in the place of `old`: the same height, the same rail on it. */
-  private relayPlatform(old: Building, defId: string) {
+  private relayPlatform(old: Building, defId: string): Building {
     this.log?.building(old, false);
     this.dropSite(old.work, old.x, old.y);
     delete old.work;
@@ -1873,6 +1882,7 @@ export class Builder {
     if (old.deck !== undefined) b.deck = old.deck;
     this.log?.building(b, true);
     this.standBuilding(b);
+    return b;
   }
   /**
    * A builder to judge a line on: the same map, regions, economy, stock and rules, with copies of
@@ -2309,20 +2319,22 @@ export class Builder {
    * track, stations, decor, works and roads, as `checkStation` asks of a station. The site rules
    * are asked of the footprint as a whole: water must lie beside it (on a side of any of its
    * tiles, `waterBeside`), and the ground it needs (`terrain`) and the deposit (`deposit`) must be
-   * under any one of its tiles, so a colliery on a 3 x 2 needs a hill, not six.
+   * under any one of its tiles, so a colliery on a 3 x 2 needs a hill, not six. A bridge platform
+   * may also go where a weaker one stands, and takes its place (`rebuildRules`).
    */
   checkBuilding(x: number, y: number, defId: string, rot = 0): PlacementCheck {
-    const c = this.buildingRules(x, y, defId, rot);
+    const old = this.weakerPlatform(x, y, defId),
+      c = old ? this.rebuildRules(old, defId) : this.buildingRules(x, y, defId, rot);
     if (!c.ok) return c;
     return buildingDef(defId).bridge ? this.affordable(c.cost, x, y) : this.siteCheck(c.cost, x, y);
   }
-  /** `checkBuilding`'s rules and price, without asking whether the stock can pay. */
   /** Why the age or the production chain keeps a works or a bridge from being built, or null. */
   private defRefusal(def: BuildingDef): string | null {
     if (this.free) return null;
     if (def.tier > this.economy.tier) return STR.build.tierLocked(def.tier);
     return inSupplyMode(def) && offeredInMode(def) ? null : STR.build.supplyLocked;
   }
+  /** `checkBuilding`'s rules and price, without asking whether the stock can pay. */
   private buildingRules(x: number, y: number, defId: string, rot = 0): PlacementCheck {
     const def = buildingDef(defId);
     const tiles = buildingFootprint(defId, x, y, wrapRotation(rot));
@@ -2775,6 +2787,12 @@ export class Builder {
     const turn = wrapRotation(rot);
     const c = this.checkBuilding(x, y, defId, turn);
     if (!c.ok || !this.pay(c, x, y)) return null;
+    const old = this.weakerPlatform(x, y, defId);
+    if (old) {
+      this.refund(buildingDef(old.id).cost, x, y);
+      sfx('build.place');
+      return this.relayPlatform(old, defId);
+    }
     const b = this.layBuilding(x, y, defId, turn, c.site ? startSite(1, c.cost) : undefined);
     if (c.site) this.log?.sited(c.cost);
     this.connectPlace(buildingPlace(b));

@@ -208,11 +208,14 @@ describe('the Upgrade tool on a platform', () => {
     expect(w.builder.checkReclass([{ x: 10, y: ROW }], 'up').reason).toBe(WOOD_REFUSES_TRUNK);
   });
 
-  it('one platform placed by itself takes no other on its tile', () => {
+  it('one platform placed by itself takes the place of a weaker one, of no other', () => {
     const w = world();
     deck(w, 10, 'bridge_wood');
-    expect(w.builder.placeBuilding(10, ROW, 'bridge_stone')).toBeNull();
-    expect(w.builder.buildingAt(10, ROW)?.id).toBe('bridge_wood');
+    expect(w.builder.placeBuilding(10, ROW, 'bridge_wood')).toBeNull();
+    expect(w.builder.placeBuilding(10, ROW, 'bridge_stone')).not.toBeNull();
+    expect(w.builder.buildingAt(10, ROW)?.id).toBe('bridge_stone');
+    expect(w.builder.placeBuilding(10, ROW, 'bridge_wood')).toBeNull();
+    expect(w.builder.buildingAt(10, ROW)?.id).toBe('bridge_stone');
   });
 
   it('a line of stone platforms over a wooden bridge rebuilds it, rail and height kept', () => {
