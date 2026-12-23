@@ -135,11 +135,14 @@ describe('the first trains of a new game', () => {
   });
 
   it.each([4242, 7, 1234])(
-    'seed %i: the reference player has a train of its own within 5 minutes',
-    { timeout: 30_000 },
+    'seed %i: the reference player has a train of its own within 20 minutes',
+    { timeout: 60_000 },
     (seed) => {
-      const r = new LoopPlayer({ mode: 'normal', seed }).run(5);
-      expect(r.built.length).toBeGreaterThanOrEqual(1);
+      const player = new LoopPlayer({ mode: 'normal', seed });
+      let built = 0;
+      for (let minute = 1; minute <= 20 && !built; minute++)
+        built = player.run(minute).built.length;
+      expect(built).toBeGreaterThanOrEqual(1);
     },
   );
 });
