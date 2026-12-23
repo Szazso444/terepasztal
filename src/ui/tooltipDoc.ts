@@ -136,7 +136,7 @@ export function hint(...parts: Inline[]): Block {
   return { kind: 'hint', parts };
 }
 export function action(label: string, run: () => void): Block {
-  return { kind: 'action', parts: [label], run };
+  return { kind: 'action', parts: richText(label), run };
 }
 export function vehicle(defId: string): Block {
   return { kind: 'vehicle', defId, parts: [] };

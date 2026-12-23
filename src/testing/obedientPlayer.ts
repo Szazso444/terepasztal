@@ -16,7 +16,7 @@ import { saleForMoney, type Fix, type SupplyAdvice } from '../sim/supplyAdvice';
 import { goalPlan, sendDepot, stationPrice, type Blocker, type TrainGoal } from '../sim/trainGoal';
 import { stepBlocker } from '../ui/goalCardView';
 import { firstLineStops } from '../ui/depotView';
-import { stopFor } from '../ui/sendView';
+import { stopFor } from '../sim/stopSpots';
 import { craftTier } from '../gacha/crafting';
 import { itemKind } from '../gacha/items';
 import { STATION_DEFS, stationDef, stationGates, type Station } from '../sim/stations';

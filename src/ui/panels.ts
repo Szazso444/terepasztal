@@ -1130,6 +1130,7 @@ export function createPlayUi(
       if (works) d.build.selectBuilding(works);
     } else if (act.kind === 'build') {
       d.screens.close();
+      if (act.at) lookAt(act.at.x + 0.5, act.at.y + 0.5);
       toolbar.select({ kind: act.maker === 'station' ? 'station' : 'building', defId: act.defId });
     } else if (act.kind === 'draw') {
       const drawn = d.crafting.draw(itemKind(act.defId), craftTier(act.defId), act.defId);

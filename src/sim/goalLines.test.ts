@@ -10,6 +10,8 @@ import { pacedStops, quickStops } from './autoStops';
 import { TrainLoop } from './trainLoop';
 import { goalPlan, stationPrice, type TrainGoal } from './trainGoal';
 import { saleForMoney } from './supplyAdvice';
+import { goalSteps } from './goalSteps';
+import { goalStop } from './stopSpots';
 import { nextGoals } from './suggestTrain';
 import { defaultStop } from './trains';
 
@@ -66,6 +68,25 @@ describe('a train on its line', () => {
     const next = loop.buildAndSend({ ...mine, wagons: ['mine_tub', 'mine_tub'], replaces: t.id });
     expect(next.kind).toBe('sent');
     if (next.kind === 'sent') expect(next.train.headTile!.x).toBeLessThanOrEqual(west);
+  });
+});
+
+describe('the place for a station', () => {
+  it('is beside the rails of the gate that has none yet, and one put there serves the goal', () => {
+    const { w, loop, depot, farm, quarry, west } = twoLines();
+    const goal: TrainGoal = { locos: ['rocket'], wagons: ['mine_tub'], depotId: depot.id };
+    send(loop, { ...goal, wagons: ['narrow_box'] }, farm.id, depot.id);
+    w.builder.removeStation(quarry);
+    expect(loop.plan(goal).blockers).toMatchObject([{ kind: 'stop', own: true }]);
+    const step = goalSteps({ ...goal, wagons: ['narrow_tank'] }, w)?.find((s) => s.kind === 'stop');
+    if (step) expect(step).toMatchObject({ own: true, done: false });
+    const { spots } = goalStop(loop, goal);
+    expect(spots.length).toBeGreaterThan(0);
+    for (const p of spots) expect(p.x).toBeLessThan(west);
+    const [at] = spots;
+    const rot = [0, 1, 2, 3].find((v) => w.builder.checkStation(at.x, at.y, 'quarry', v).ok)!;
+    expect(w.builder.placeStation(at.x, at.y, 'quarry', rot)).toBeTruthy();
+    expect(loop.plan(goal).blockers).toEqual([]);
   });
 });
 

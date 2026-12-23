@@ -151,7 +151,7 @@ describe('a goal that replaces a train', () => {
   });
 
   it('is told against what the old train brought', () => {
-    const { loop, train } = world();
+    const { w, loop, train } = world();
     train.lastTrip = { ...train.trip, startedAt: 0, endedAt: 1, worth: 70, income: 0 };
     const told: TrainReward[] = [];
     loop.listen({ reward: (r) => told.push(r) });
@@ -165,6 +165,8 @@ describe('a goal that replaces a train', () => {
     res.train.trip.delivered.wheat = 100;
     res.train.trip.worth = 200;
     res.train.state = 'moving';
+    loop.tick();
+    w.clock.time += 10;
     loop.tick();
     expect(told).toMatchObject([{ perDayBefore: 70, perDayAfter: 200, replaced: train.name }]);
   });

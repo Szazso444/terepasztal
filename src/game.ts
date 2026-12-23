@@ -23,7 +23,7 @@ import {
   purchaseGrows,
   type Said,
 } from './engine/saveMessages';
-import { worldToTileInt, tileToWorld } from './engine/iso';
+import { worldToTile, worldToTileInt, tileToWorld } from './engine/iso';
 import { ATLAS_GROUPS, joinTrackGroup, wornTrackGroups } from './art/index';
 import { BEAM_RIDE, onBeam } from './art/trackIllustrated';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
@@ -226,6 +226,7 @@ import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
 import { PowerLines } from './render/powerLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
+import { goalStop } from './sim/stopSpots';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
 import { RouteBreaks } from './sim/routeBreak';
@@ -3357,6 +3358,17 @@ export class Game implements UiHost {
         far = d;
         end = { x, y };
       }
+    }
+    // the train being put together has a place of its own for its station
+    const { goal } = this.trainLoop;
+    // a works needs no rails: it goes by the depot nearest to what is on screen
+    if (this.build.tool.kind === 'building') {
+      const mid = worldToTile(this.camera.x, this.camera.y);
+      const near = b.depots().sort((p, q) => p.distTo(mid.x, mid.y) - q.distTo(mid.x, mid.y))[0];
+      if (near) [end, far] = [{ x: near.x, y: near.y }, 2];
+    } else if (goal && this.trainLoop.plan(goal).blockers.some((v) => v.kind === 'stop')) {
+      const [at] = goalStop(this.trainLoop, goal).spots;
+      if (at) [end, far] = [at, 2];
     }
     const canvas = this.app.canvas;
     const dock = document.getElementById('build-dock');

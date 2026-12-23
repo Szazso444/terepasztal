@@ -7,7 +7,8 @@ import { goalPlan, type TrainGoal } from '../sim/trainGoal';
 import { daySeconds } from '../sim/rules';
 import { SimStep } from '../sim/step';
 import { SIM_STEP } from '../sim/time';
-import { loopOffer, sendStep, stopFor } from './sendView';
+import { stopFor } from '../sim/stopSpots';
+import { loopOffer, sendStep } from './sendView';
 import { changeLine, goalShare } from './goalCardView';
 import { itemDef } from '../gacha/items';
 

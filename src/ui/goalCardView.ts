@@ -13,7 +13,7 @@ import { stationDef, STATION_DEFS } from '../sim/stations';
 import type { Blocker, GoalPlan, GoalRow, TrainGoal } from '../sim/trainGoal';
 import type { TrainReward } from '../sim/trainReward';
 import { STR } from '../strings';
-import { fmtMoney } from './numberFormat';
+import { fmtInt, fmtMoney } from './numberFormat';
 import type { AdviceAct, AdviceWords } from './adviceLine';
 import { costRich } from './resTokens';
 import type { SendStep } from './sendView';
@@ -183,6 +183,9 @@ function fromWords(w: AdviceWords): CardStep {
   };
 }
 
+const depotLink = (id: number, names: BlockerNames) =>
+  linkToken('station', id, names.station(id)?.name ?? '');
+
 /** What a station would give the train to carry, and the station: "[stone] ← Quarry". */
 function stopWords(defId: string, goal?: TrainGoal): string {
   const def = stationDef(defId);
@@ -262,6 +265,11 @@ export function cardStep(i: CardInput): CardStep | null {
         label: STR.sendStep.layLoop,
         press: { act: { kind: 'loop', depotId: depot.id, cls } },
       };
+    } else {
+      // material is gathered meanwhile: the last of it bought, else what the advice does
+      const way = i.advice?.second ?? i.advice?.button;
+      if (way && way.act.kind !== 'show')
+        step.second = { label: way.label, press: { act: way.act } };
     }
     return step;
   }
@@ -288,9 +296,9 @@ export interface BlockerNames {
     sale?: { good: string; units: number; money: number } | null;
   };
   /** a station worth putting on the goal's line */
-  stop(goal: TrainGoal): { defId: string; name: string };
+  stop(goal: TrainGoal): { defId: string; name: string; at?: { x: number; y: number } };
   /** every line out of the depot has its train: a new one needs track out of a free gate */
-  needsTrack?(depotId: number): boolean;
+  needsTrack?(goal: TrainGoal): boolean;
   /** the name of a track line */
   line(cls: string): string;
 }
@@ -319,7 +327,9 @@ export function stepBlocker(step: GoalStep): Blocker | null {
         ? { kind: 'depot', gauge: step.gauge }
         : (step.short ?? { kind: 'gate', depotId: step.depotId });
     case 'stop':
-      return step.depotId === null ? null : { kind: 'stop', depotId: step.depotId };
+      return step.depotId === null
+        ? null
+        : { kind: 'stop', depotId: step.depotId, ...(step.own ? { own: true } : {}) };
     case 'materials':
       return null;
   }
@@ -353,8 +363,7 @@ export function blockerWords(
             ? {
                 button: {
                   label: STR.supply.sell(
-                    how.sale.units,
-                    cargoWord(how.sale.good),
+                    chipToken({ id: how.sale.good, amount: fmtInt(how.sale.units), short: false }),
                     fmtMoney(how.sale.money),
                   ),
                   act: { kind: 'sell' as const, good: how.sale.good, units: how.sale.units },
@@ -416,24 +425,28 @@ export function blockerWords(
       };
     }
     case 'stop': {
-      if (b.own && names.needsTrack?.(b.depotId)) {
+      if (names.needsTrack?.(goal)) {
         const gauge = consistGauge([...goal.locos, ...goal.wagons].map(itemDef));
         const cls = gauge === 'narrow' || gauge === 'maglev' ? gauge : 'branch';
         return {
-          text: STR.sendStep.ownTrack,
+          text: `${depotLink(b.depotId, names)} · ${STR.sendStep.ownTrack}`,
           tone: 'short',
           button: { label: S.trackButton, act: { kind: 'track', depotId: b.depotId, cls } },
         };
       }
       const stop = names.stop(goal);
       return {
-        text: b.own
-          ? `${STR.sendStep.ownLine} · ${stopWords(stop.defId, goal)}`
-          : stopWords(stop.defId, goal),
+        // the depot is a link: a click shows whose gate it is
+        text: `${depotLink(b.depotId, names)} → ${stopWords(stop.defId, goal)}`,
         tone: 'short',
         button: {
           label: STR.sendStep.place(stop.name),
-          act: { kind: 'build', maker: 'station', defId: stop.defId },
+          act: {
+            kind: 'build',
+            maker: 'station',
+            defId: stop.defId,
+            ...(stop.at ? { at: stop.at } : {}),
+          },
         },
       };
     }

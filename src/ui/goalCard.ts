@@ -13,6 +13,7 @@ import { stationDef } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import { cargoName } from '../sim/cargo';
 import type { GoalPlan, TrainGoal } from '../sim/trainGoal';
+import { goalStop } from '../sim/stopSpots';
 import type { TrainLoop } from '../sim/trainLoop';
 import { nextGoals } from '../sim/suggestTrain';
 import { STR } from '../strings';
@@ -37,7 +38,7 @@ import {
   type ConsistCell,
 } from './goalCardView';
 import { costChips, linkRes, resIcon, setRich } from './resIcon';
-import { loopOffer, sendStep, stopFor, type LoopOffer, type SendStep } from './sendView';
+import { loopOffer, sendStep, type LoopOffer, type SendStep } from './sendView';
 import { ageName } from './saveSlots';
 import { ttAttach, ttText } from './tooltip';
 import './goalCard.css';
@@ -67,16 +68,9 @@ export interface GoalCardHost {
   run<T>(fn: () => T): T;
 }
 
-/** What the goal is short of, then what trains are built of, the good the store has least of first. */
-export function wantedGoods(loop: TrainLoop, goal: TrainGoal): string[] {
-  const store = loop.deps.stores.selected;
-  const raw = ['wood', 'stone'].sort((a, b) => (store?.get(a) ?? 0) - (store?.get(b) ?? 0));
-  return [...loop.plan(goal).rows.flatMap((r) => (r.short > 0 ? [r.id] : [])), ...raw];
-}
-
 /** What the words about a goal's next step are filled in from. */
 export function goalNames(loop: TrainLoop): BlockerNames {
-  const { crafting, builder, economy } = loop.deps;
+  const { crafting, builder } = loop.deps;
   return {
     age: ageName,
     station: (id) => builder.stationById(id) ?? null,
@@ -95,14 +89,10 @@ export function goalNames(loop: TrainLoop): BlockerNames {
       };
     },
     stop: (goal) => {
-      const short = wantedGoods(loop, goal);
-      const def = stationDef(stopFor(goal, short, economy.tier));
-      return { defId: def.id, name: def.name };
+      const stop = goalStop(loop, goal);
+      return { defId: stop.defId, name: stationDef(stop.defId).name, at: stop.spots[0] };
     },
-    needsTrack: (depotId) => {
-      const depot = builder.stationById(depotId);
-      return !!depot && loop.deps.fleet.lines(depot).every((l) => !l.free);
-    },
+    needsTrack: (goal) => !goalStop(loop, goal).spots.length,
     line: (cls) => STR.toolbar.trackClass[cls],
   };
 }
@@ -491,15 +481,7 @@ export class GoalCard {
     const step: GoalStep | null = at >= 0 ? steps![at] : null;
     const early = !!step && step.kind !== 'materials';
     // the title line: what this is, and where on the way the player stands
-    this.caption.textContent =
-      this.train.dataset.said ||
-      (early
-        ? `${STR.goalCard.caption} · ${STR.goalCard.stepTitle(
-            STR.sendStep.stepName[step.kind],
-            at + 1,
-            steps!.length,
-          )}`
-        : STR.goalCard.caption);
+    this.caption.textContent = this.train.dataset.said || STR.goalCard.caption;
 
     const mats = materials(plan);
     this.lookAt(plan.rows, visible, now);
@@ -531,16 +513,18 @@ export class GoalCard {
       ? blockerWords(goal, { blockers: [next] }, names)
       : blockerWords(goal, plan, names);
     // on the way to a first engine the step is said, not the material
-    const first = early ? undefined : mats.rows[0];
+    const first = early || blocked ? undefined : mats.rows[0];
     // a replacement has the old train's place on the line: the gate is not in its way
     const send = early || swap ? null : this.sendNow(goal);
     // every line has its train and only that stands in the way: a passing loop is the other way out
     const crowded =
       !ready &&
-      !first &&
+      !mats.rows.length &&
       plan.blockers.length > 0 &&
       plan.blockers.every((b) => b.kind === 'stop' && b.own);
     const offer = (ready || crowded) && send?.kind === 'jam' ? this.offerNow(goal) : null;
+    // gathered at any time: it has its own button beside the step
+    const lack = mats.rows[0];
     const trouble = visible ? this.fuelNow() : null;
     this.drawStep(
       cardStep({
@@ -550,7 +534,7 @@ export class GoalCard {
         send,
         offer,
         crowded,
-        advice: first && !blocked ? adviceWords(loop.advice(first.id, first.need)) : null,
+        advice: lack ? adviceWords(loop.advice(lack.id, lack.need)) : null,
         stop: names.stop(goal),
         swap,
       }),
@@ -561,9 +545,6 @@ export class GoalCard {
     if (ready) {
       this.summary.className = 'gc-summary good';
       this.summary.textContent = STR.goalCard.ready;
-    } else if (early) {
-      this.summary.className = 'gc-summary wait';
-      this.summary.textContent = `${at + 1}/${steps!.length}`;
     } else if (first) {
       this.summary.className = 'gc-summary short';
       this.summary.replaceChildren(
@@ -572,8 +553,9 @@ export class GoalCard {
       );
       this.summary.title = STR.goalCard.short(Math.ceil(first.short), cargoName(first.id));
     } else {
+      // the card without its body: what is to be done, not a mark
       this.summary.className = 'gc-summary wait';
-      this.summary.textContent = '!';
+      setRich(this.summary, this.step?.text ?? '');
     }
 
     // "ready" is told once, on the change to it: a goal that was ready when set says nothing

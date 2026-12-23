@@ -5,9 +5,11 @@
  */
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { PAL, hex } from '../art/palette';
+import { TILE_H, TILE_W } from '../engine/iso';
 import type { AtlasRegistry } from '../engine/atlas';
 import { buildingDef, buildingSpan } from '../sim/buildings';
-import { stationSpan } from '../sim/stations';
+import { stationDef, stationSpan } from '../sim/stations';
+import { goalStop } from '../sim/stopSpots';
 import { goalMakers } from '../sim/supplyAdvice';
 import type { TrainLoop } from '../sim/trainLoop';
 
@@ -22,6 +24,8 @@ export interface GoalMarkSource {
   w: number;
   h: number;
   standing: boolean;
+  /** a place where a station is still to be put */
+  spot?: boolean;
 }
 
 export interface GoalMark {
@@ -31,6 +35,8 @@ export interface GoalMark {
   w: number;
   h: number;
   goods: { good: string; standing: boolean }[];
+  /** an empty place for a station: drawn low on the ground, with a plus */
+  spot?: boolean;
 }
 
 /** One mark a place, its goods side by side, each once. */
@@ -39,7 +45,19 @@ export function goalMarks(sources: readonly GoalMarkSource[]): GoalMark[] {
   for (const s of sources) {
     const key = `${s.kind}:${s.id}`;
     let m = out.get(key);
-    if (!m) out.set(key, (m = { key, cx: s.cx, cy: s.cy, w: s.w, h: s.h, goods: [] }));
+    if (!m)
+      out.set(
+        key,
+        (m = {
+          key,
+          cx: s.cx,
+          cy: s.cy,
+          w: s.w,
+          h: s.h,
+          goods: [],
+          ...(s.spot ? { spot: true } : {}),
+        }),
+      );
     if (!m.goods.some((g) => g.good === s.good))
       m.goods.push({ good: s.good, standing: s.standing });
   }
@@ -49,6 +67,9 @@ export function goalMarks(sources: readonly GoalMarkSource[]): GoalMark[] {
 /** The disc's radius and the icon's side, world pixels at zoom 1. */
 const RADIUS = 11;
 const ICON = 16;
+/** Half a tile on the ground, world pixels. */
+const HALF_W = TILE_W / 2;
+const HALF_H = TILE_H / 2;
 /** Clearance over the building's top. */
 const GAP = 14;
 
@@ -57,6 +78,7 @@ interface Drawn {
   said: string;
   x: number;
   y: number;
+  spot?: boolean;
 }
 
 export class GoalMarksLayer {
@@ -81,19 +103,31 @@ export class GoalMarksLayer {
       live.add(m.key);
       let d = this.drawn.get(m.key);
       if (!d) {
-        d = { root: new Container(), said: '', x: 0, y: 0 };
+        d = { root: new Container(), said: '', x: 0, y: 0, spot: m.spot };
         d.root.cullable = true;
         this.root.addChild(d.root);
         this.drawn.set(m.key, d);
       }
       const p = this.surface(m.cx, m.cy);
       d.x = p.x;
-      d.y = p.y - this.height(m.w, m.h) - GAP;
+      d.y = m.spot ? p.y : p.y - this.height(m.w, m.h) - GAP;
       const said = JSON.stringify(m.goods);
       if (said === d.said) continue;
       d.said = said;
       for (const c of d.root.removeChildren()) c.destroy();
+      if (m.spot)
+        d.root.addChild(
+          new Graphics()
+            .moveTo(0, -HALF_H)
+            .lineTo(HALF_W, 0)
+            .lineTo(0, HALF_H)
+            .lineTo(-HALF_W, 0)
+            .closePath()
+            .fill({ color: hex(PAL.amber), alpha: 0.35 })
+            .stroke({ width: 2, color: hex(PAL.amber) }),
+        );
       m.goods.forEach((g, i) => {
+        if (!g.good) return;
         const x = (i - (m.goods.length - 1) / 2) * (RADIUS * 2 + 2);
         const disc = new Graphics()
           .circle(x, 0, RADIUS)
@@ -123,8 +157,9 @@ export class GoalMarksLayer {
     const scale = Math.min(2.2, Math.max(0.7, 1 / zoom));
     const bob = Math.sin(time * 3) * 2;
     for (const d of this.drawn.values()) {
-      d.root.scale.set(scale);
-      d.root.position.set(Math.round(d.x), Math.round(d.y + bob));
+      // a place on the ground lies still and keeps its tile's size
+      d.root.scale.set(d.spot ? 1 : scale);
+      d.root.position.set(Math.round(d.x), Math.round(d.spot ? d.y : d.y + bob));
     }
   }
 }
@@ -146,6 +181,26 @@ export function marksOf(loop: Pick<TrainLoop, 'goal' | 'plan' | 'deps'>): GoalMa
       const span = buildingSpan(buildingDef(b.id), b.rot ?? 0);
       sources.push({ ...at, cx: b.x + (span.w - 1) / 2, cy: b.y + (span.h - 1) / 2, ...span });
     }
+  }
+  // where the next station would give this train a line
+  if (loop.plan(goal).blockers.some((b) => b.kind === 'stop')) {
+    const stop = goalStop(loop, goal);
+    const good = stationDef(stop.defId).produces[0]?.cargo;
+    // with no rails for it yet, the gates they can start from
+    if (good)
+      (stop.spots.length ? stop.spots : stop.gates).forEach((p, i) =>
+        sources.push({
+          good: stop.spots.length ? good : '',
+          kind: 'station',
+          id: -1 - i,
+          cx: p.x,
+          cy: p.y,
+          w: 1,
+          h: 1,
+          standing: true,
+          spot: true,
+        }),
+      );
   }
   return goalMarks(sources);
 }

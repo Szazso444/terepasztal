@@ -28,10 +28,6 @@ const SLOW_DAYS = 3;
 const FED = 0.75;
 /** How many inputs down a standing works or an unaffordable maker is followed. */
 const DEPTH = 2;
-/** A good that will take longer than this to make is offered at the market too, days. */
-const LONG_DAYS = 5;
-/** Units a day a maker not yet built is taken to add, for the time a chain takes. */
-const NEW_PER_DAY = 10;
 /** Makers of one good after which "one more" is not advised while the good is on its way. */
 const MAKERS_ENOUGH = 3;
 /** Batches of an input in store under which a works with no source of it is called to. */
@@ -114,7 +110,7 @@ export interface SupplyAdvice {
   daysLeft: number | null;
   makers: Maker[];
   fix: Fix;
-  /** a second way beside `fix` when that one takes long: buying what is short */
+  /** a second way beside `fix`: buying the last of what is short */
   alternative?: Fix;
 }
 
@@ -581,17 +577,6 @@ function build(def: MakerDef): Extract<Fix, { kind: 'build' }> {
   };
 }
 
-/** Days a fix that builds takes until `short` units are there; 0 for any other. */
-function chainDays(fix: Fix, short: number, perDay: number): number {
-  let steps = 0;
-  let builds = false;
-  for (let f: Fix | undefined = fix; f; f = 'next' in f ? f.next : undefined) {
-    builds ||= f.kind === 'build' || f.kind === 'more';
-    steps++;
-  }
-  return builds ? short / (Math.max(0, perDay) + NEW_PER_DAY) + 2 * (steps - 1) : 0;
-}
-
 export interface FuelTrouble {
   good: 'coal' | 'water';
   /** the trains that stand dry of it; none while it only runs low */
@@ -661,11 +646,7 @@ export function supplyAdvice(good: string, need: number, deps: SupplyDeps): Supp
   if (dry?.trains.length) fix = dry.fix;
   const short = need - have;
   const bought =
-    !dry?.trains.length &&
-    chainDays(fix, short, perDay) > LONG_DAYS &&
-    lastPieces(short, need, deps)
-      ? buyable(good, short, deps)
-      : null;
+    !dry?.trains.length && lastPieces(short, need, deps) ? buyable(good, short, deps) : null;
   return {
     good,
     have,

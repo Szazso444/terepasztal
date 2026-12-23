@@ -13,7 +13,8 @@ export type GoalStep = { done: boolean } & (
   | { kind: 'recipe'; defId: string }
   | { kind: 'depot'; gauge: Gauge }
   | { kind: 'track'; gauge: Gauge; depotId: number | null; short?: Blocker }
-  | { kind: 'stop'; depotId: number | null }
+  /** `own`: the depot's other lines have their trains, this one needs a gate of its own */
+  | { kind: 'stop'; depotId: number | null; own?: boolean }
   | { kind: 'materials' }
 );
 
@@ -51,7 +52,12 @@ export function goalSteps(goal: TrainGoal, deps: GoalDeps): GoalStep[] | null {
       // there is track, but the train is longer than it
       short: blocked('gate') ? undefined : plan.blockers.find((b) => b.kind === 'room'),
     },
-    { kind: 'stop', depotId, done: track && !blocked('stop') },
+    {
+      kind: 'stop',
+      depotId,
+      done: track && !blocked('stop'),
+      own: plan.blockers.some((b) => b.kind === 'stop' && !!b.own),
+    },
     { kind: 'materials', done: plan.rows.every((r) => r.short <= 0) },
   ];
 }

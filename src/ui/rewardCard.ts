@@ -155,7 +155,8 @@ export class RewardCard {
           text: STR.sendStep.forGoal(g.units, cargoWord(g.id), g.share),
         }),
       ),
-      view.after > view.before || r.replaced !== undefined
+      // one first run of a new train says little of its days: a lower figure is not told as a loss
+      view.after > view.before
         ? el(
             'div',
             { class: 'rw-day' },

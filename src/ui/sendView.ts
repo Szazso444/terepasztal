@@ -4,10 +4,10 @@
  * gate by gate, comes along for a tooltip.
  */
 import type { Cost } from '../data/content';
-import { itemDef, wagonDef } from '../gacha/items';
+import { itemDef } from '../gacha/items';
 import { consistAccess } from '../sim/compat';
 import type { Fleet } from '../sim/fleet';
-import { STATION_DEFS, type Station } from '../sim/stations';
+import { type Station } from '../sim/stations';
 import { goalDepot, lineFor, sendDepot, type LoopDeps, type TrainGoal } from '../sim/trainGoal';
 import type { RouteMode, StopPlan } from '../sim/trains';
 
@@ -120,21 +120,4 @@ export function sendStep(goal: TrainGoal, deps: SendDeps, how: SendHow = {}): Se
   }
   const meant = how.depot ? null : goalDepot(goal, deps);
   return step('ready', { insteadOf: meant && meant !== depot ? meant : null });
-}
-
-/**
- * The station to put on a line that has none: one that makes what the goal is short of and the
- * wagons carry, else a Farm Halt, else one that makes what they carry.
- */
-export function stopFor(goal: TrainGoal, short: readonly string[], tier: number): string {
-  const takes = new Set(goal.wagons.flatMap((id) => wagonDef(id).accepts ?? []));
-  const open = STATION_DEFS.filter((d) => !d.depot && d.tier <= tier);
-  const makes = (good: string) => open.find((d) => d.produces.some((p) => p.cargo === good));
-  for (const good of short) {
-    const def = takes.has(good) && makes(good);
-    if (def) return def.id;
-  }
-  const farm = open.find((d) => d.id === 'farm');
-  if (farm && farm.produces.some((p) => takes.has(p.cargo))) return farm.id;
-  return (open.find((d) => d.produces.some((p) => takes.has(p.cargo))) ?? farm ?? open[0]).id;
 }

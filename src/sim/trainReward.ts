@@ -51,7 +51,15 @@ interface Watch {
   /** the rounds closed since it was sent out */
   rounds: TripStats[];
   seen: TripStats | null;
+  /** what it had set down at the last look, and when that last grew */
+  set: number;
+  setAt: number;
 }
+
+/** Seconds without anything more set down after which an unloading counts as over. */
+const SETTLED = 4;
+/** The share of the room a load has to fill before a first round is told of. */
+const A_LOAD = 0.25;
 
 export class TrainRewards {
   private watching = new Map<number, Watch>();
@@ -76,6 +84,8 @@ export class TrainRewards {
       ...(replaced ? { replaced: replaced.name } : {}),
       rounds: [],
       seen: train.lastTrip,
+      set: 0,
+      setAt: now,
     });
   }
 
@@ -106,10 +116,17 @@ export class TrainRewards {
       const set = Object.values(units).reduce((a, n) => a + n, 0);
       const brought = money >= 1 || set >= 1;
       const room = t.wagons.reduce((a, c) => a + c.def.capacity * levelMul(c.level), 0);
-      const worthTelling = w.rounds.length > 0 || (room > 0 && set >= room / 2);
+      if (set !== w.set) {
+        w.set = set;
+        w.setAt = now;
+      }
+      const worthTelling =
+        w.rounds.length > 1 ||
+        (w.rounds.length > 0 && set >= room * A_LOAD) ||
+        (room > 0 && set >= room / 2);
       // a first load still being set down is waited for; after a round it has all arrived, and a
       // train standing to load again must not hold the news back
-      const unloading = w.rounds.length === 0 && t.state === 'loading';
+      const unloading = (w.rounds.length === 0 && t.state === 'loading') || now - w.setAt < SETTLED;
       if (!brought || !worthTelling || unloading) continue;
       // a quick first trip is not a day's work: less than a day counts as one
       const days = Math.max(1, (now - w.sentAt) / daySeconds());

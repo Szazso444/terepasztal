@@ -4,7 +4,6 @@
  * the same thing. The words are plain data, tested under Node; `adviceRow` and `PlaceSlot` draw them.
  */
 import { buildingDef } from '../sim/buildings';
-import { cargoWord } from '../sim/cargo';
 import { chipToken, linkToken } from '../sim/chipToken';
 import { stationDef } from '../sim/stations';
 import type { Fix, FuelTrouble, Maker, SupplyAdvice } from '../sim/supplyAdvice';
@@ -18,7 +17,13 @@ import { action, num, richText, row, text, type TipDoc } from './tooltipDoc';
 /** What a button of an advice does; the panels carry it out (`AdviceDoer`). */
 export type AdviceAct =
   | { kind: 'show'; maker: 'station' | 'works'; id: number; x: number; y: number }
-  | { kind: 'build'; maker: 'station' | 'works'; defId: string }
+  /** take up the tool; `at` is a place where it would serve */
+  | {
+      kind: 'build';
+      maker: 'station' | 'works';
+      defId: string;
+      at?: { x: number; y: number };
+    }
   | { kind: 'buy'; good: string; units: number }
   | { kind: 'sell'; good: string; units: number }
   | { kind: 'depot' }
@@ -60,6 +65,9 @@ export function aboutDays(days: number): string {
   return fmtDaysAbout(days);
 }
 
+/** An amount with its icon, in a button's words. */
+const unitsOf = (id: string, n: number) => chipToken({ id, amount: fmtInt(n), short: false });
+
 const showButton = (m: Maker) => ({
   label: STR.supply.show,
   act: { kind: 'show' as const, maker: m.kind, id: m.id, x: m.x, y: m.y },
@@ -97,12 +105,12 @@ export function fixButton(fix: Fix): AdviceWords['button'] {
       };
     case 'buy':
       return {
-        label: STR.supply.buy(fix.units, fmtMoney(fix.money)),
+        label: STR.supply.buy(unitsOf(fix.good, fix.units), fmtMoney(fix.money)),
         act: { kind: 'buy', good: fix.good, units: fix.units },
       };
     case 'sell':
       return {
-        label: STR.supply.sell(fix.units, cargoWord(fix.good), fmtMoney(fix.money)),
+        label: STR.supply.sell(unitsOf(fix.good, fix.units), fmtMoney(fix.money)),
         act: { kind: 'sell', good: fix.good, units: fix.units },
       };
     case 'fuel':
@@ -137,7 +145,7 @@ export function adviceWords(a: SupplyAdvice): AdviceWords {
     ...(other
       ? {
           second: {
-            label: S.orBuy(other.units, fmtMoney(other.money)),
+            label: S.orBuy(unitsOf(other.good, other.units), fmtMoney(other.money)),
             act: { kind: 'buy' as const, good: other.good, units: other.units },
           },
         }
@@ -337,13 +345,15 @@ export function adviceRow(w: AdviceWords, act: AdviceDoer, cls = 'advice'): HTML
   const out = el('div', { class: `${cls} ${w.tone}` }, said);
   if (w.button) {
     const { button } = w;
-    const b = btn(button.label, () => act(button.act), 'advice-btn');
+    const b = btn('', () => act(button.act), 'advice-btn');
+    setRich(b, button.label);
     b.dataset.k = 'advice';
     out.append(b);
   }
   if (w.second) {
     const { second } = w;
-    const b = btn(second.label, () => act(second.act), 'small advice-second');
+    const b = btn('', () => act(second.act), 'small advice-second');
+    setRich(b, second.label);
     b.dataset.k = 'advice2';
     out.append(b);
   }

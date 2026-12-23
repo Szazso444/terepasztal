@@ -26,15 +26,20 @@ describe('TrainRewards', () => {
     if (typeof train === 'string') throw new Error(train);
     rewards.watch(train, 0);
     let stored = 0;
-    w.fleet.onStored = (e) => (stored += e.amount);
-    const told: TrainReward[] = [];
     let now = 0;
+    let grew = 0;
+    w.fleet.onStored = (e) => {
+      stored += e.amount;
+      grew = now;
+    };
+    const told: TrainReward[] = [];
     for (let i = 0; i < 20000 && !told.length; i++) {
       now += 0.1;
       for (const s of w.builder.stations) s.tick(0.1);
       w.fleet.tick(0.1, now);
       const due = rewards.update(now);
-      if (!due.length) expect(train.state === 'loading' || stored < 1).toBe(true);
+      // told as soon as the load is down: a few seconds after the last of it
+      if (!due.length) expect(train.state === 'loading' || stored < 1 || now - grew < 5).toBe(true);
       told.push(...due);
     }
     expect(told).toHaveLength(1);
@@ -60,10 +65,12 @@ describe('TrainRewards', () => {
     train.trip.delivered.wheat = room / 2 - 1;
     expect(rewards.update(10)).toEqual([]);
     train.trip.delivered.wheat = room / 2;
-    expect(rewards.update(20)).toHaveLength(1);
+    // more of it may still be coming
+    expect(rewards.update(20)).toEqual([]);
+    expect(rewards.update(30)).toHaveLength(1);
   });
 
-  it('tells a small load too once the train has been its whole round', () => {
+  it('tells a small load only once the train has been its round twice', () => {
     const { w, depot, uids } = world();
     const rewards = new TrainRewards(w.fleet);
     const train = w.fleet.create([...uids[0]], [...uids[1]], [], undefined, 'schedule', depot.id);
@@ -71,7 +78,11 @@ describe('TrainRewards', () => {
     rewards.watch(train, 0);
     train.state = 'moving';
     train.lastTrip = { ...train.trip, delivered: { wheat: 1 } };
-    expect(rewards.update(10)).toHaveLength(1);
+    expect(rewards.update(10)).toEqual([]);
+    expect(rewards.update(20)).toEqual([]);
+    train.lastTrip = { ...train.trip, delivered: { wheat: 1 } };
+    expect(rewards.update(30)).toEqual([]);
+    expect(rewards.update(40)).toHaveLength(1);
   });
 
   it('drops a train that left service', () => {
