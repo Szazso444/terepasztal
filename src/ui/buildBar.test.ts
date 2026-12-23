@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { inGame } from '../sim/unlocks';
 import stationsFull from '../data/stations_full.json';
 import buildingsFull from '../data/buildings_full.json';
 import type { BuildingDef, DecorDef, StationDef } from '../data/content';
@@ -268,7 +269,9 @@ describe.each(SUPPLY_MODES)('every def of the %s chain', (mode) => {
     ),
     ...STATION_DEFS.filter(inSupplyMode).map((d) => `station:${d.id}`),
     ...DECOR_DEFS.map((d) => `decor:${d.id}`),
-    ...BUILDING_DEFS.filter(inSupplyMode).map((d) => `building:${d.id}`),
+    ...BUILDING_DEFS.filter((d) => inSupplyMode(d) && inGame(`works:${d.id}`)).map(
+      (d) => `building:${d.id}`,
+    ),
     ...SUPPLY_KINDS.map((k) => `supply:${k}`),
     'road',
     ...cat('terrain').items.map((i) => i.key),
@@ -354,9 +357,7 @@ describe('the full production chain', () => {
       'Charcoal Kiln',
       'Stone Grinder',
       'Workshop',
-      'Electronics Works',
       'Plastics Works',
-      'Luxury Works',
       'Ironworks',
       'Refinery',
       'Wire Mill',

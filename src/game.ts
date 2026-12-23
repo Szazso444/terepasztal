@@ -204,6 +204,7 @@ import {
   buildingDef,
   buildingFromJSON,
   buildingFromLevel,
+  buildingAltIn,
   buildingRecipe,
   buildingToJSON,
   mayGivePower,
@@ -4258,7 +4259,7 @@ export class Game implements UiHost {
       name: def.name,
       // the recipe it runs at its level
       recipe: buildingRecipe(b),
-      altIn: def.altIn,
+      altIn: buildingAltIn(b) ?? undefined,
       status: BuildingPanel.statusKind(b, this.stores.worksStore(b)),
       work: b.work ? workSnap(b.work) : null,
       rate: b.rate,

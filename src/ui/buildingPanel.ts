@@ -1,3 +1,4 @@
+import { sfx } from '../engine/audio';
 import { bridgeCapacity } from '../sim/bridges';
 import { bridgeTitle, deckRise } from './bridgeName';
 import { el, btn } from './dom';
@@ -5,6 +6,7 @@ import { STR } from '../strings';
 import type { Builder } from '../sim/build';
 import type { Commands } from '../sim/commands';
 import {
+  buildingAltIn,
   buildingDef,
   buildingRecipe,
   buildingRate,
@@ -16,6 +18,9 @@ import { rules } from '../sim/rules';
 import type { ResourceStore } from '../sim/stores';
 import { setRich } from './resIcon';
 import { chipToken, costRich, namesRich } from './resTokens';
+import { nextIndex } from './kit';
+import { fmtDecimal } from './numberFormat';
+import { opensNextLevel, recipeRows, recipeWords, type RecipeRow } from './recipeView';
 import { siteWaitsLine, upgradeView } from './upgradeView';
 import { upgradeRow } from './upgradeRow';
 import { bridgeCarried, bridgeLimit } from './ruleText';
@@ -27,6 +32,8 @@ export class BuildingPanel {
   private body = el('div', { class: 'panel-body' });
   private title = el('span', { class: 'panel-name' });
   building: Building | null = null;
+  /** the picker stays the same element while it says the same, so a press on it is not lost */
+  private picker: { key: string; node: HTMLElement } | null = null;
 
   constructor(
     private readonly builder: Builder,
@@ -69,7 +76,7 @@ export class BuildingPanel {
     if (b.work && !def.bridge) return { kind: 'closed' };
     if (b.reason === 'full') return { kind: 'full' };
     if (b.reason === 'inputs' && !store) return { kind: 'noStore', range: rules.buildReach };
-    if (b.reason === 'inputs') return { kind: 'starved', missing: missingInput(def, store) };
+    if (b.reason === 'inputs') return { kind: 'starved', missing: missingInput(b, store) };
     return { kind: 'running' };
   }
   /** One-line status of the panel, with the colour class it is shown in. */
@@ -101,10 +108,70 @@ export class BuildingPanel {
     return b.work ? 0 : buildingDef(b.id).crew;
   }
   static recipeText(id: string, building?: Building) {
-    const def = buildingDef(id);
-    const alt = def.altIn ? ` (${STR.building.or} ${costRich(def.altIn)})` : '';
-    const r = building ? buildingRecipe(building) : def.recipe;
+    const of = building ?? { id, level: 1 };
+    const other = buildingAltIn(of);
+    const alt = other ? ` (${STR.building.or} ${costRich(other)})` : '';
+    const r = buildingRecipe(of);
     return `${costRich(r.in)}${alt} → ${costRich(r.out)}`;
+  }
+
+  /** A side of a recipe a week, each good as its icon and amount. */
+  private static weekly(c: RecipeRow['in']) {
+    return Object.entries(c)
+      .map(([id, v]) => chipToken({ id, amount: fmtDecimal(v), short: false }))
+      .join(', ');
+  }
+
+  private recipePicker(b: Building, rows: RecipeRow[]): HTMLElement {
+    const key = JSON.stringify([b.x, b.y, b.level, rows]);
+    if (this.picker?.key === key) return this.picker.node;
+    const B = STR.building;
+    const head = B.recipesHead(buildingLevel(b));
+    const node = el(
+      'div',
+      { class: 'bp-recipes', role: 'radiogroup', 'aria-label': head },
+      el('div', { class: 'bp-recipes-h', text: head }),
+    );
+    for (const r of rows) {
+      const alt = r.altIn ? ` (${B.or} ${BuildingPanel.weekly(r.altIn)})` : '';
+      const flow = el('span', { class: 'bp-flow' });
+      setRich(flow, `${BuildingPanel.weekly(r.in)}${alt} → ${BuildingPanel.weekly(r.out)}`);
+      const row = el(
+        'button',
+        {
+          type: 'button',
+          class: `btn bp-recipe${r.running ? ' on' : ''}`,
+          role: 'radio',
+          'aria-checked': String(r.running),
+          'data-recipe': r.id ?? '',
+        },
+        flow,
+        el('span', { class: 'bp-tag', text: r.running ? B.inUse : (r.reason ?? B.use) }),
+      );
+      row.disabled = !!r.reason;
+      row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sfx('ui.click');
+        // a press of the mouse leaves no focus behind, so Space stays the game's pause
+        if (e.detail) row.blur();
+        this.commands.setRecipe(b, r.id);
+        this.render();
+      });
+      node.append(row);
+    }
+    // inside the picker the keys are its own: the game would take Tab, Space and the arrows
+    node.addEventListener('keydown', (e) => {
+      const arrow = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+      if (!arrow && !['Tab', ' ', 'Enter'].includes(e.key)) return;
+      e.stopPropagation();
+      if (!arrow) return;
+      e.preventDefault();
+      const open = [...node.querySelectorAll<HTMLButtonElement>('button:enabled')];
+      const at = open.indexOf(document.activeElement as HTMLButtonElement);
+      open[nextIndex(open.length, at, e.key === 'ArrowUp')]?.focus();
+    });
+    this.picker = { key, node };
+    return node;
   }
 
   render() {
@@ -117,6 +184,10 @@ export class BuildingPanel {
     const span = def.bridge && bridgeTitle(this.builder.map, b, def.bridge.material);
     this.title.textContent = STR.building.title(span || def.name, buildingLevel(b));
     const body = this.body;
+    // the row the keyboard stands on, to give it back after the redraw
+    const held = this.picker?.node.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.recipe
+      : undefined;
     body.innerHTML = '';
     // a label or a value may carry resources as their icons (resTokens.ts)
     const row = (k: string, v: string, cls = '') => {
@@ -139,7 +210,11 @@ export class BuildingPanel {
       );
     }
     if (!def.bridge) {
-      body.append(row(STR.building.recipe, BuildingPanel.recipeText(b.id, b)));
+      const rows = recipeRows(b, this.builder.buildingSwitches(b));
+      if (rows.length) body.append(this.recipePicker(b, rows));
+      else body.append(row(STR.building.recipe, BuildingPanel.recipeText(b.id, b)));
+      if (buildingRecipe(b).out.power)
+        body.append(el('p', { class: 'dim', text: STR.building.feedsGrid }));
       body.append(row(STR.building.rate, STR.station.perWeek(Math.round(b.rate * 10) / 10)));
       body.append(row(STR.building.maxRate, STR.station.perWeek(buildingRate(b))));
       body.append(row(STR.building.status, st.text, st.cls));
@@ -149,13 +224,20 @@ export class BuildingPanel {
         .map(([k, v]) => chipToken({ id: k, amount: String(Math.round(v)), short: false }))
         .join(', ');
       body.append(row(STR.building.made, made || '-'));
-      for (const k of Object.keys(def.recipe.out))
+      for (const k of Object.keys(buildingRecipe(b).out))
         body.append(
           row(STR.building.inStock(namesRich([k])), String(Math.floor(store?.get(k) ?? 0))),
         );
     } else {
       body.append(el('p', { class: 'dim', text: STR.building.bridgeHint }));
     }
+    for (const s of opensNextLevel(b))
+      body.append(
+        el('p', {
+          class: 'dim',
+          text: STR.building.recipeOpens(s.fromLevel, recipeWords(s.recipe)),
+        }),
+      );
     const view = upgradeView({
       check: this.builder.canUpgradeBuilding(b),
       level: buildingLevel(b),
@@ -183,5 +265,7 @@ export class BuildingPanel {
         ),
       ),
     );
+    if (held !== undefined)
+      this.picker?.node.querySelector<HTMLElement>(`[data-recipe="${held}"]`)?.focus();
   }
 }

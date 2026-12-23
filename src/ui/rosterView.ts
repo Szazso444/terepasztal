@@ -2,6 +2,7 @@
  * What the Roster screen decides, apart from drawing it: which copies a filter leaves, in what
  * order, what a card says, and whether a copy can level up. DOM-free, so it runs under Node.
  */
+import { shownCargo } from './resourceOrder';
 import {
   LEVEL_CAP,
   itemDef,
@@ -135,7 +136,10 @@ export function rosterCard(
     if (ld.controlClass) lines.push(STR.depot.controlClass(ld.controlClass));
   } else {
     const wd = d as WagonDef;
-    lines.push(wagonSizeLine(Math.round(wd.capacity * m), wd.weight), namesRich(wd.accepts ?? []));
+    lines.push(
+      wagonSizeLine(Math.round(wd.capacity * m), wd.weight),
+      namesRich(shownCargo(wd.accepts ?? [])),
+    );
     if (wd.service) lines.push(STR.roster.serviceLine(wd.service, wd.serviceCap ?? 0));
   }
   // its train class and the lines it may run on

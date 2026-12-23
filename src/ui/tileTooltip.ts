@@ -5,7 +5,8 @@
  * A pure function over a snapshot, DOM-free; `renderTip` draws the document.
  */
 import { biomeAt, biomeDef } from '../sim/biomes';
-import { BUILDING_DEFS } from '../sim/buildings';
+import { BUILDING_DEFS, buildingRecipe } from '../sim/buildings';
+import { inGame } from '../sim/unlocks';
 import { CARGO } from '../sim/cargo';
 import { STATION_DEFS, harvests } from '../sim/stations';
 import { inSupplyMode } from '../sim/supply';
@@ -95,13 +96,15 @@ export function tileGoods(terrain: Terrain, props: readonly string[] = []): Tile
   const out: TileGood[] = [];
   for (const d of STATION_DEFS) {
     const cargo = d.produces[0]?.cargo;
-    if (cargo && d.terrain && inSupplyMode(d) && harvests(d.terrain, terrain))
+    if (!inSupplyMode(d) || !inGame(`station:${d.id}`)) continue;
+    if (cargo && d.terrain && harvests(d.terrain, terrain))
       out.push({ cargo, by: 'station', id: d.id });
   }
   for (const b of BUILDING_DEFS) {
     const tied = b.terrain === TERRAIN_NAMES[terrain] || (!!b.deposit && props.includes(b.deposit));
-    if (!tied || !inSupplyMode(b)) continue;
-    for (const cargo of Object.keys(b.recipe.out)) out.push({ cargo, by: 'works', id: b.id });
+    if (!tied || !inSupplyMode(b) || !inGame(`works:${b.id}`)) continue;
+    for (const cargo of Object.keys(buildingRecipe({ id: b.id, level: 1 }).out))
+      out.push({ cargo, by: 'works', id: b.id });
   }
   return out;
 }
@@ -130,7 +133,7 @@ export const PROP_GOOD: Partial<Record<PropKind, string>> = {
 function propGood(kind: string): string | null {
   const id = PROP_GOOD[kind as PropKind];
   const def = id ? CARGO.find((c) => c.id === id) : undefined;
-  return def && inSupplyMode(def) ? def.id : null;
+  return def && inSupplyMode(def) && inGame(`cargo:${def.id}`) ? def.id : null;
 }
 
 /**

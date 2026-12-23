@@ -7,12 +7,13 @@ const FULL_CHAIN_IDS = ['sand', 'iron_ore', 'copper_ore', 'wire', 'crude', 'dies
 afterEach(() => setSupplyMode(DEFAULT_SUPPLY));
 
 describe('resource bar order', () => {
-  it('funds first, then building, fuel and power, food, people', () => {
+  it('funds first, then building, fuel and power, food, manufactured goods, people', () => {
     expect(RESOURCE_GROUPS.map((g) => g[0])).toEqual([
       'money',
       'wood',
       'coal',
       'wheat',
+      'goods',
       'passengers',
     ]);
     expect(RESOURCE_GROUPS[1]).toEqual([
@@ -26,7 +27,8 @@ describe('resource bar order', () => {
     ]);
     expect(RESOURCE_GROUPS[2]).toEqual(['coal', 'water', 'crude', 'oil', 'diesel', 'power']);
     expect(RESOURCE_GROUPS[3]).toEqual(['wheat', 'food']);
-    expect(RESOURCE_GROUPS[4]).toEqual(['passengers', 'population']);
+    expect(RESOURCE_GROUPS[4]).toEqual(['goods', 'electronics', 'plastics', 'luxury']);
+    expect(RESOURCE_GROUPS[5]).toEqual(['passengers', 'population']);
   });
   it('a resource stays off the bar until something can make it', () => {
     const flat = barGroups(0, () => 0).flat();

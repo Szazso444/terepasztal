@@ -272,6 +272,7 @@ const EN = {
       services: (n: number) => `${n} town ${n === 1 ? 'building' : 'buildings'}`,
       tools: (n: number) => `${n} ${n === 1 ? 'tool' : 'tools'}`,
       works: (n: number) => `${n} works`,
+      recipes: (n: number) => `${n} works ${n === 1 ? 'recipe' : 'recipes'}`,
       electric: (n: number) => `${n} power ${n === 1 ? 'supply' : 'supplies'}`,
       engines: (n: number) => `${n} engine ${n === 1 ? 'recipe' : 'recipes'}`,
       wagons: (n: number) => `${n} wagon ${n === 1 ? 'recipe' : 'recipes'}`,
@@ -282,6 +283,7 @@ const EN = {
       where: (places: string) => `Find them in ${places}.`,
       place: {
         build: 'the build bar',
+        panel: "a works' panel",
         craft: 'Crafting (recipes of this age open)',
         contracts: 'Contracts',
       },
@@ -306,6 +308,7 @@ const EN = {
       services: 'Town and services: {list}',
       tools: 'Tools: {list}',
       works: 'Works: {list}',
+      recipes: 'Works recipes: {list}',
       electric: 'Electrification: {list}',
       engines: 'Engine recipes: {list}',
       wagons: 'Wagon recipes: {list}',
@@ -317,6 +320,7 @@ const EN = {
       servicesCount: (n: number) => `${n} kinds of building`,
       toolsCount: (n: number) => `${n} tools`,
       worksCount: (n: number) => `${n} works`,
+      recipesCount: (n: number) => `${n} recipes`,
       electricCount: (n: number) => `${n} supplies`,
       enginesCount: (n: number) => `${n} engines`,
       wagonsCount: (n: number) => `${n} wagons`,
@@ -996,6 +1000,9 @@ const EN = {
     /** at the foot of a tool card whose text goes on below the edge */
     cardMore: 'More below: scroll',
     secMakes: 'Makes',
+    /** above a recipe the works can be switched to */
+    secAlso: 'Or switch to',
+    fromLevel: (level: number) => `from level ${level}`,
     secWhere: 'Where it goes',
     secRun: 'The stretch you are laying',
     /** `BuildingDef.perWeek` counts runs of the recipe, not units of its output */
@@ -1133,6 +1140,13 @@ const EN = {
   building: {
     title: (name: string, level: number) => `${name} · Level ${level}`,
     recipe: 'Recipe',
+    /** the picker of a works with more than one recipe; its amounts are a week's */
+    recipesHead: (level: number) => `Recipes, a week at level ${level}`,
+    inUse: 'Running',
+    use: 'Switch',
+    recipeFrom: (level: number) => (level > 1 ? `From level ${level}` : 'Or'),
+    recipeOpens: (level: number, recipe: string) => `Level ${level} opens: ${recipe}`,
+    feedsGrid: 'Its power goes into the power lines.',
     rate: 'Current rate',
     maxRate: 'Full rate',
     status: 'Status',
@@ -3863,6 +3877,8 @@ const EN = {
       colGives: 'Gives',
     },
     trains: {
+      /** a works that makes power from a level on */
+      plantFrom: (name: string, level: number) => `${name} (level ${level})`,
       consistHead: 'Consists',
       build:
         'A new train is put together in the {depot}: the depot it rolls out of, its engines and wagons, its route and, if you like, its name. {dispatch} sends it out through a gate.',
@@ -3928,6 +3944,9 @@ const EN = {
       windmillLevels: 'A {windmill} also gets {n} more {food} out of each batch with every level.',
       colWorks: 'Works',
       colRecipe: 'Recipe',
+      /** after a works' first recipe, one it can be switched to */
+      other: '; or {recipe}',
+      otherFrom: (level: number) => `; from level ${level}: {recipe}`,
       colBatches: 'Batches a week',
       colAge: 'Age',
       allHead: 'Every good',

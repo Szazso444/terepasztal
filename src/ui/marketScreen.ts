@@ -28,6 +28,7 @@ import {
   pickMarketTab,
   signedMoney,
   tradeOff,
+  tradable,
   tradedGoods,
   type MarketTab,
   type OffReason,
@@ -141,7 +142,7 @@ export class MarketScreen implements Screen {
 
   // ---------------------------------------------------------------- building
   private goods(): CargoDef[] {
-    return tradedGoods(CARGO, inSupplyMode);
+    return tradedGoods(CARGO, (c) => inSupplyMode(c) && tradable(c));
   }
   private goodsKey() {
     return `${this.tab}|${this.goods()

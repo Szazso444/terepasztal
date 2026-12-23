@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { shownCargo } from './resourceOrder';
 import { LOCOS, WAGONS, type LocoDef, type WagonDef } from '../gacha/items';
 import { vehicleSpec } from '../sim/body';
 import { STR } from '../strings';
@@ -65,7 +66,8 @@ describe('the data sheet of a vehicle', () => {
           const dropped = full.findIndex((l) => !lines.includes(l));
           expect(dropped, `${tag}: no line left out of ${full.join(' | ')}`).not.toBe(-1);
           expect(lines, tag).toEqual(full.filter((_, i) => i !== dropped));
-          for (const c of base.accepts ?? []) expect(full[dropped], tag).toContain(namesRich([c]));
+          for (const c of shownCargo(base.accepts ?? []))
+            expect(full[dropped], tag).toContain(namesRich([c]));
         } finally {
           WAGONS.splice(
             WAGONS.findIndex((w) => w.id === id),
