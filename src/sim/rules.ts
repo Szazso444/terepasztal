@@ -246,7 +246,7 @@ export const DEFAULT_RULES: Rules = {
   warehouseCap: 1000,
   depotCap: 3000,
   easyStockCap: 100000,
-  repeatCostStep: 0.2,
+  repeatCostStep: 0.1,
   trackCostScale: 1,
   trackWearMul: 1,
   trackHpNarrow: 600,

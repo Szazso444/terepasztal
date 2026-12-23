@@ -4144,6 +4144,8 @@ const EN = {
   },
   /** the last step of the train loop: sending it out, and what the card says on the way */
   sendStep: {
+    queued: 'Goes when the gate clears',
+    layLineFor: (cost: string) => `Lay the track · ${cost}`,
     noStation: 'Track → station',
     noTrack: 'Gate → track',
     busy: 'Gate taken · free in a moment',
@@ -4162,7 +4164,7 @@ const EN = {
     firstGoods: (good: string) => `${good} ✓ → sell for money`,
     layLoopFor: (cost: string) => `Lay a passing loop · ${cost}`,
     ownLine: 'Free gate → new station',
-    ownTrack: 'Free gate → new track',
+    ownTrack: 'new line',
     noWarehouse: (range: number) => `Stands still · Warehouse > ${range} tiles`,
     stepName: {
       recipe: 'Recipe',

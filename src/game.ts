@@ -77,13 +77,14 @@ import { tipBuild } from './ui/tooltipRender';
 import { rateLabel, townBalance } from './ui/townRates';
 import { nextStopId, trainChip } from './ui/trainView';
 import { chipToken, type LinkKind } from './sim/chipToken';
-import { vehicle, type TipDoc } from './ui/tooltipDoc';
+import type { TipDoc } from './ui/tooltipDoc';
 import {
   buildingDefTip,
   chunkTip,
   pickTip,
   stationTip,
   trainTip,
+  vehicleTip,
   worksTip,
   type PickSnapshot,
   type StationSnapshot,
@@ -4320,7 +4321,11 @@ export class Game implements UiHost {
   linkTip(kind: LinkKind, to: string): TipDoc | null {
     const n = Number(to);
     const { tier } = this.economy;
-    if (kind === 'vehicle') return [vehicle(to)];
+    if (kind === 'vehicle')
+      return vehicleTip(
+        to,
+        this.inventory.items.map((i) => i.defId),
+      );
     if (kind === 'stationDef')
       return buildingDefTip({ kind: 'station', id: to, name: stationDef(to).name, tier: 0 }, tier);
     if (kind === 'worksDef')

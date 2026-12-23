@@ -3666,6 +3666,8 @@ export const HU: Strings = {
     keepOpen: 'Maradjon nyitva a pályaudvar',
   },
   sendStep: {
+    queued: 'Indul, amint szabad a kapu',
+    layLineFor: (cost: string) => `Sín lefektetése · ${cost}`,
     noStation: 'Sín → állomás',
     noTrack: 'Kapu → sín',
     busy: 'A kapu foglalt · mindjárt szabad',
@@ -3684,7 +3686,7 @@ export const HU: Strings = {
     firstGoods: (good: string) => `${good} ✓ → eladva pénzt hoz`,
     layLoopFor: (cost: string) => `Építs kitérőt · ${cost}`,
     ownLine: 'Szabad kapu → új állomás',
-    ownTrack: 'Szabad kapu → új sín',
+    ownTrack: 'új vonal',
     noWarehouse: (range: number) => `Állni fog · Raktár > ${range} csempe`,
     stepName: {
       recipe: 'Recept',

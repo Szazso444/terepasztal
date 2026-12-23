@@ -15,13 +15,15 @@ import {
 import { cargoDef } from './cargo';
 import { daySeconds, rules } from './rules';
 import { BASIC_WAGONS, craftPool, craftTier, CRAFT_TIERS, lineOpen } from '../gacha/crafting';
-import { consistAccess, gaugeOf } from './compat';
+import { consistGauge, consistAccess, gaugeOf } from './compat';
 import { gameMode, offeredInMode } from './gameMode';
 import { MAX_WAGONS } from './fleet';
 import { STATION_DEFS, weeklyOutput, type Station } from './stations';
 import { inSupplyMode } from './supply';
 import { fittingLoop, type LoopBuildDeps } from './passingLoop';
 import { saleForMoney } from './supplyAdvice';
+import { planGateLine } from './gateLine';
+import { stopSpots, type SpotDeps } from './stopSpots';
 import { goalDepot, goalOf, goalPlan, lineFor, sendDepot } from './trainGoal';
 import type { Blocker, GoalDeps, GoalPlan, TrainGoal } from './trainGoal';
 
@@ -34,14 +36,21 @@ const RUNNING_SHARE = 0.5;
 /** A material in store under this is one the player is short of. */
 const SHORT_UNDER = 40;
 
-/** Days the fuel in store and in the tanks lasts the engines out; Infinity when none burn it. */
-export function fuelDays(good: 'coal' | 'water', deps: Pick<GoalDeps, 'fleet' | 'stores'>) {
+/**
+ * Days the fuel in store, and in the tanks unless told otherwise, lasts the engines out; Infinity
+ * when none burn it.
+ */
+export function fuelDays(
+  good: 'coal' | 'water',
+  deps: Pick<GoalDeps, 'fleet' | 'stores'>,
+  tanks = true,
+) {
   let perDay = 0;
   let held = deps.stores.selected?.get(good) ?? 0;
   for (const t of deps.fleet.trains) {
     const rate = good === 'coal' ? t.coalRate : t.waterRate;
     perDay += rate * t.maxSpeed * daySeconds() * RUNNING_SHARE;
-    held += good === 'coal' ? t.coal : t.water;
+    if (tanks) held += good === 'coal' ? t.coal : t.water;
   }
   return perDay > 0 ? held / perDay : Infinity;
 }
@@ -332,7 +341,7 @@ function roomFor(goal: TrainGoal, deps: GoalDeps, seen: Map<string, 'free' | 'lo
   const at = setOff(goal, deps);
   const lines = at ? fleet.lines(at.depot) : [];
   if (!at || !lines.length) room = 'free';
-  else if (lines.every((l) => l.jams) && fleet.freeGates(at.depot).length) room = 'free';
+  else if (lines.every((l) => l.jams) && gateToUse(at.depot, length, goal, deps)) room = 'free';
   // no gate would let it out: too short a run, or a train standing in the way
   else if (!at.out) room = null;
   else if (!fleet.jamsFrom(at.gate!, length)) room = 'free';
@@ -345,6 +354,19 @@ function roomFor(goal: TrainGoal, deps: GoalDeps, seen: Map<string, 'free' | 'lo
   }
   seen.set(key, room);
   return room;
+}
+
+/** Whether a gate with no station yet has a place for one, or ground for the track to it. */
+function gateToUse(depot: Station, length: number, goal: TrainGoal, deps: GoalDeps): boolean {
+  const gates = deps.fleet.freeGates(depot);
+  if (!gates.length) return false;
+  // a builder that cannot lay track (a screen's stand-in) answers for none
+  if (!('checkLine' in deps.builder)) return true;
+  const builder = deps.builder as unknown as LoopBuildDeps['builder'];
+  const cls = consistGauge(goal.locos.map(itemDef)) === 'narrow' ? 'narrow' : 'branch';
+  if (planGateLine(builder, depot, gates, cls, length)) return true;
+  const spots = { builder: deps.builder, fleet: deps.fleet } as unknown as SpotDeps;
+  return stopSpots(depot, 'quarry', spots).length > 0;
 }
 
 function drawPayable(goal: TrainGoal, deps: GoalDeps): boolean {
@@ -798,12 +820,21 @@ function replacements(
         .slice(0, 1)
         .map((p) => fleet.passingLength(p) + 1),
     );
-    const limit = others.length
+    const shared = others.length
       ? Math.max(t.length, siding < Infinity ? siding : Math.max(...others.map((o) => o.length)))
       : Infinity;
+    // nor may it hang out of the shed over the gate of another line
+    const limit = Math.min(shared, Math.max(t.length, fleet.tailRoom(t)));
     const kinds = wagons.filter(
       (id) => gaugeOf(itemDef(id)) === gauge && wagonDef(id).accepts?.some((g) => demand.has(g)),
     );
+    // too long for the rails before its gate: a step where they can be laid on
+    const runsOn = (b: Extract<Blocker, { kind: 'room' }>) => {
+      if (!b.gate || !('checkLine' in builder) || !home) return false;
+      const lay = builder as unknown as LoopBuildDeps['builder'];
+      const cls = gauge === 'narrow' ? 'narrow' : 'branch';
+      return !!planGateLine(lay, home, [b.gate], cls, b.tiles - 1);
+    };
     for (const engine of options) {
       const haul = powerOf(engine);
       const speed = speedOf(engine);
@@ -823,7 +854,9 @@ function replacements(
         if (![...t.access.classes].every((c) => classes.has(c))) return;
         const plan = goalPlan(goal, deps);
         if (plan.unlearned.length > Number(!!dream)) return;
-        if (plan.blockers.some((b) => b.kind !== 'yard' && !(dream && b.kind === 'recipe'))) return;
+        const fits = (b: Blocker) =>
+          b.kind === 'yard' || (!!dream && b.kind === 'recipe') || (b.kind === 'room' && runsOn(b));
+        if (!plan.blockers.every(fits)) return;
         out.push({
           goal,
           price: worth(plan.cost),
@@ -877,6 +910,9 @@ function replacements(
 function bestSwaps(swaps: Swap[], deps: GoalDeps): Swap[] {
   const rolls = (s: Swap) => {
     const old = deps.fleet.byId(s.goal.replaces!)!;
+    // it needs more rails first: laying them is its step
+    if (goalPlan(s.goal, deps).blockers.some((b) => b.kind === 'room')) return true;
+    if (deps.fleet.waitsForGate(old, s.goal.locos, s.goal.wagons)) return !standsDry(s.goal, deps);
     const stops = old.program.map((v) => ({ ...v }));
     return deps.fleet.without(
       old,

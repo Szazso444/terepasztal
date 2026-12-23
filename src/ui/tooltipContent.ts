@@ -9,7 +9,9 @@
  * (src/data), which names what makes and uses each resource.
  */
 import { content, type Cost } from '../data/content';
+import { itemDef, itemKind, locoDef, wagonDef } from '../gacha/items';
 import { cargoName } from '../sim/cargo';
+import { runsOn } from '../sim/compat';
 import {
   MONEY_IN,
   MONEY_OUT,
@@ -32,14 +34,17 @@ import {
   hint,
   icon,
   num,
+  quiet,
   res,
   richText,
   row,
   term,
   text,
   title,
+  vehicle,
   type Block,
   type Inline,
+  type Parts,
   type TipDoc,
 } from './tooltipDoc';
 
@@ -448,4 +453,41 @@ export function amounts(cost: Cost): Inline[] {
     out.push(num(Math.ceil(v)), ' ', res(cargo));
   }
   return out.length ? out : [STR.build.free];
+}
+
+/** What an engine or a wagon does, against the best the player has of its kind. */
+export function vehicleTip(defId: string, owned: readonly string[]): TipDoc {
+  const def = itemDef(defId);
+  const mine = owned.filter((id) => itemKind(id) === itemKind(defId));
+  const against = (value: number, of: (id: string) => number): Parts => {
+    const best = Math.max(0, ...mine.map(of));
+    const pct = best > 0 ? Math.round((value / best - 1) * 100) : 0;
+    return pct ? [' ', quiet(`${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`)] : [];
+  };
+  const head: TipDoc = [vehicle(defId), title(def.name)];
+  if (itemKind(defId) === 'loco') {
+    const l = locoDef(defId);
+    return [
+      ...head,
+      row(STR.depot.speed, [
+        num(l.speed.toFixed(1)),
+        ...against(l.speed, (id) => locoDef(id).speed),
+      ]),
+      row(STR.depot.power, [num(`${l.power} t`), ...against(l.power, (id) => locoDef(id).power)]),
+      dim(runsOn(l)),
+    ];
+  }
+  const w = wagonDef(defId);
+  return [
+    ...head,
+    ...(w.capacity
+      ? [
+          row(
+            [num(w.capacity)],
+            (w.accepts ?? []).flatMap((c, i) => [...(i ? [' '] : []), res(c)]),
+          ),
+        ]
+      : []),
+    dim(runsOn(w)),
+  ];
 }

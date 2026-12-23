@@ -78,7 +78,7 @@
       "name": "Quarry",
       "flavor": "Digs stone for building and for iron.",
       "cost": {
-        "wood": 40,
+        "wood": 25,
         "stone": 5
       },
       "tier": 0,

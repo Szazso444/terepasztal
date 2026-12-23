@@ -16,7 +16,7 @@ import { saleForMoney, type Fix, type SupplyAdvice } from '../sim/supplyAdvice';
 import { goalPlan, sendDepot, stationPrice, type Blocker, type TrainGoal } from '../sim/trainGoal';
 import { stepBlocker } from '../ui/goalCardView';
 import { firstLineStops } from '../ui/depotView';
-import { stopFor } from '../sim/stopSpots';
+import { goalStop } from '../sim/stopSpots';
 import { craftTier } from '../gacha/crafting';
 import { itemKind } from '../gacha/items';
 import { STATION_DEFS, stationDef, stationGates, type Station } from '../sim/stations';
@@ -313,10 +313,9 @@ export class ObedientPlayer extends LoopPlayer {
   }
 
   /** Buy at the trade desk, never the last of the money. */
-  private purchase(id: string, units: number): boolean {
+  private purchase(id: string, units: number, keep = RESERVE): boolean {
     const cost = units * this.w.trade.spotQuote(id).buy;
-    if (this.w.economy.money - cost < RESERVE || !this.w.economy.spend(cost, 'purchase'))
-      return false;
+    if (this.w.economy.money - cost < keep || !this.w.economy.spend(cost, 'purchase')) return false;
     this.bank.add(id, units);
     this.act(`buy ${units} ${id}`);
     return true;
@@ -593,6 +592,19 @@ export class ObedientPlayer extends LoopPlayer {
         }
     return 'no spot for a depot';
   }
+  /** The card's one press: the track the game lays for the goal out of a gate. */
+  private layOut(goal: TrainGoal, depotId: number): boolean {
+    const laid = this.loop.layGateLine(goal);
+    if (!laid) return false;
+    const depot = this.w.builder.stationById(depotId)!;
+    const line = this.own.find((l) => k(l.gate) === k(laid.gate)) ?? this.newLine(depot, laid.gate);
+    for (const t of laid.pieces) {
+      this.railSet.add(k(t));
+      if (k(t) !== k(laid.gate)) line.tiles.push({ x: t.x, y: t.y });
+    }
+    this.act(`laid ${laid.pieces.length} track out of a gate`);
+    return true;
+  }
   private clearOfRails(t: Tile, n: number) {
     for (let y = t.y - n; y <= t.y + n + 1; y++)
       for (let x = t.x - n; x <= t.x + n + 1; x++) if (this.railSet.has(k({ x, y }))) return false;
@@ -684,8 +696,13 @@ export class ObedientPlayer extends LoopPlayer {
     switch (fix.kind) {
       case 'wait':
         return 'waited';
-      case 'fuel':
-        return this.fix(fix.next);
+      case 'fuel': {
+        // for a train that stands the last money is spent
+        const { next } = fix;
+        if (next.kind === 'buy' && fix.trains.length)
+          return this.purchase(next.good, next.units, 0) ? 'buy' : 'no money';
+        return this.fix(next);
+      }
       case 'refuel': {
         const done = this.loop.refuel();
         if (done.length) this.act(`refuel ${done.join()}`);
@@ -767,6 +784,7 @@ export class ObedientPlayer extends LoopPlayer {
       case 'gate':
         return this.layAtGate(b.depotId, 8);
       case 'room':
+        if (this.layOut(goal, b.depotId)) return 'laid track';
         return this.layAtGate(b.depotId, b.tiles + 2, b.gate);
       case 'yard': {
         const why = this.cannotPay(b.defId);
@@ -792,11 +810,15 @@ export class ObedientPlayer extends LoopPlayer {
         return did;
       }
       case 'stop': {
-        // as the card names it (`goalCard.wantedGoods`)
-        const raw = ['wood', 'stone'].sort((x, y) => this.bank.get(x) - this.bank.get(y));
-        const short = this.loop.plan(goal).rows.flatMap((r) => (r.short > 0 ? [r.id] : []));
-        const id = stopFor(goal, [...short, ...raw], this.w.economy.tier);
-        return this.placeStop(this.w.builder.stationById(b.depotId)!, id);
+        // where the card marks a place, there; else the track it lays in one press
+        const at = goalStop(this.loop, goal);
+        const why = this.cannotPay(at.defId);
+        if (at.spots.length) {
+          if (why) return why;
+          if (at.spots.some((t) => this.tryStation(at.defId, t))) return 'placed';
+        }
+        if (this.layOut(goal, b.depotId)) return 'laid track';
+        return this.placeStop(this.w.builder.stationById(b.depotId)!, at.defId);
       }
       default:
         this.loop.setGoal(null);

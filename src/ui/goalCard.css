@@ -467,6 +467,10 @@ body:has(#toolbar.open) #goal-card {
   & .gc-old {
     display: none;
   }
+  /* a train that can be built is one press away, whatever stands open */
+  &.ready .gc-step {
+    display: block !important;
+  }
   & .gc-car {
     width: 36px;
     height: 24px;
@@ -535,4 +539,10 @@ body:has(#station-panel.open, #train-panel.open) #goal-card.proposals {
 .gc-say .chip-i {
   width: 20px;
   height: 20px;
+}
+
+/* what a proposal takes besides material */
+.gc-needs {
+  color: var(--amber);
+  font-size: 12px;
 }

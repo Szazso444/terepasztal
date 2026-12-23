@@ -1143,6 +1143,12 @@ export function createPlayUi(
       if (dep) lookAt(dep.cx + 0.5, dep.cy + 0.5);
       toolbar.bar.openCategory('track');
       toolbar.bar.setGroup(act.cls);
+    } else if (act.kind === 'layLine') {
+      const { goal } = loop;
+      const line = goal && d.commands.act(() => loop.layGateLine(goal));
+      if (!line) return;
+      sfx('build.place');
+      lookAt(line.gate.x + 0.5, line.gate.y + 0.5);
     } else if (act.kind === 'loop') {
       d.screens.close();
       const dep = d.builder.stationById(act.depotId);

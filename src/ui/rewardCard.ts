@@ -128,7 +128,10 @@ export class RewardCard {
         { class: `rw-bar ${cls}` },
         el('span', { text: label }),
         el('span', { class: 'gc-bar' }, el('i', { style: `width:${(value / view.top) * 100}%` })),
-        el('b', { text: fmtMoney(value) }),
+        // the share, not the sum: a day's worth of the first run is an estimate
+        cls === 'after' && view.before > 0
+          ? el('b', { text: `+${Math.round((view.after / view.before - 1) * 100)}%` })
+          : null,
       );
     const out: (Node | null)[] = [
       el(

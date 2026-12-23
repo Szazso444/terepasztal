@@ -14,7 +14,7 @@ import { rules } from './rules';
 import { FIRST_COAL, FUEL_DAYS, fuelDays, suggestTrain } from './suggestTrain';
 import { inSupplyMode } from './supply';
 import { isSite } from './upgrade';
-import type { GoalPlan, LoopDeps, TrainGoal } from './trainGoal';
+import { goalPlan, type GoalDeps, type GoalPlan, type LoopDeps, type TrainGoal } from './trainGoal';
 import type { Train } from './trains';
 
 export type SupplyDeps = Pick<
@@ -389,6 +389,8 @@ function starved(defId: string, deps: SupplyDeps): { good: string; need: number 
   return null;
 }
 
+/** Days a material may be waited for before the market is the quicker way. */
+const PATIENCE = 1.5;
 /** Money a purchase should leave behind. */
 const MONEY_KEPT = 500;
 /** What is sold last: what is built with and what trains and crews live on. */
@@ -542,7 +544,16 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
   const rich = !!bought && deps.economy.money - bought.money >= MONEY_KEPT;
   // the maker comes first: the desk is for what is nearly there
   const last = lastPieces(short, need, deps);
-  if (bought && rich && last && bought.units >= short) return { kind: 'buy', ...bought };
+  const slow = days === null ? !coming : days > PATIENCE;
+  if (bought && rich && (last || slow) && bought.units >= short) return { kind: 'buy', ...bought };
+  // what piles up pays for what is missing
+  if (slow && chain.size === 1 && traded(good)) {
+    const goal = deps.crafting.goal;
+    const cost = goal ? goalPlan(goal, deps as unknown as GoalDeps).cost : {};
+    const price = short * deps.trade.spotQuote(good).buy;
+    const spare = saleForMoney(price + MONEY_KEPT, deps, { ...cost, [good]: Infinity });
+    if (spare) return spare;
+  }
   if (days !== null || coming) return { kind: 'wait', days };
   if (def && spend && !affordable) {
     const lacking = spend.missing(def.cost);
@@ -591,42 +602,58 @@ export interface FuelTrouble {
  */
 export function fuelTrouble(deps: SupplyDeps): FuelTrouble | null {
   const dry = deps.fleet.trains.filter((t) => t.state === 'noFuel');
-  // the goal's engine needs coal to set off with, or it stands before it has earned anything
-  const goal = deps.crafting.goal;
-  const tanks = goal ? Math.min(FIRST_COAL, deps.fleet.tankCoal(goal.locos)) : 0;
-  const unfilled = tanks > 0 && (deps.stores.selected?.get('coal') ?? 0) < tanks;
   // a dry train's engines are off, so its rates read 0: the tanks say what it burns
-  const good = dry.some((t) => t.coalCap > 0 && t.coal < 1)
-    ? 'coal'
-    : dry.some((t) => t.waterCap > 0 && t.water < 1)
-      ? 'water'
-      : dry.length
-        ? null
-        : 'coal';
-  if (!good) return null;
-  if (!dry.length && !unfilled)
-    if (fuelDays(good, deps) >= FUEL_DAYS || read(good, deps).perDay > 0) return null;
+  if (dry.length) {
+    const good = dry.some((t) => t.coalCap > 0 && t.coal < 1)
+      ? 'coal'
+      : dry.some((t) => t.waterCap > 0 && t.water < 1)
+        ? 'water'
+        : null;
+    return good && dryTrouble(good, dry, deps);
+  }
+  return lowTrouble('coal', deps) ?? lowTrouble('water', deps);
+}
+
+/** Trains that stand: fill them from store, else buy, else sell to buy, else what brings the fuel. */
+function dryTrouble(good: 'coal' | 'water', dry: Train[], deps: SupplyDeps): FuelTrouble | null {
   const trains = dry.map((t) => t.id);
   const store = deps.stores.selected;
+  const have = store?.get(good) ?? 0;
   // carts fill every tank at twice the materials
-  const want = dry.length
-    ? dry.reduce((a, t) => a + 2 * (good === 'coal' ? t.coalCap : t.waterCap), 0)
-    : 0;
+  const want = dry.reduce((a, t) => a + 2 * (good === 'coal' ? t.coalCap : t.waterCap), 0);
   let next: Fix | null = null;
-  // water or coal that is on its way is only to be waited for
-  if (dry.length && (store?.get(good) ?? 0) >= want) next = { kind: 'refuel', trains };
-  else if (dry.length) {
-    const bought = buyable(good, want - (store?.get(good) ?? 0), deps);
-    if (bought) next = { kind: 'buy', ...bought };
+  if (have >= want) next = { kind: 'refuel', trains };
+  else {
+    const bought = buyable(good, want - have, deps);
+    if (bought && bought.units >= want - have) next = { kind: 'buy', ...bought };
+    else if (traded(good))
+      next = saleForMoney((want - have) * deps.trade.spotQuote(good).buy, deps, {
+        [good]: Infinity,
+      });
   }
-  if (!next) {
-    const need = Math.max(want, unfilled ? tanks : (store?.get(good) ?? 0) + 100);
-    const found = fixFor(good, need, deps, new Set());
-    // while it only runs low its source is the step: the market is for a train that stands
-    const market = found?.kind === 'buy' || found?.kind === 'sell';
-    if (found && found.kind !== 'wait' && (dry.length || !market)) next = found;
-  }
-  return next && { good, trains, fix: { kind: 'fuel', good, trains, next } };
+  next ??= fixFor(good, want, deps, new Set());
+  if (!next || next.kind === 'wait') return null;
+  return { good, trains, fix: { kind: 'fuel', good, trains, next } };
+}
+
+/** Fuel that lasts fewer than `FUEL_DAYS` with none measured coming in: its source is the step. */
+function lowTrouble(good: 'coal' | 'water', deps: SupplyDeps): FuelTrouble | null {
+  const have = deps.stores.selected?.get(good) ?? 0;
+  // the goal's engine needs coal to set off with, or it stands before it has earned anything
+  const goal = deps.crafting.goal;
+  const tanks = goal && good === 'coal' ? Math.min(FIRST_COAL, deps.fleet.tankCoal(goal.locos)) : 0;
+  const unfilled = tanks > 0 && have < tanks;
+  // a pump is cheap and water has no other source: it is wanted while the store still has some
+  const days = fuelDays(good, deps, good === 'coal');
+  if (!unfilled && (days >= FUEL_DAYS || read(good, deps).perDay > 0)) return null;
+  const next = fixFor(good, unfilled ? tanks : have + 100, deps, new Set());
+  // the market is for a train that stands
+  if (!next || next.kind === 'wait' || next.kind === 'buy' || next.kind === 'sell') return null;
+  // nothing to press now: it does not stand before the goal, whose trains bring the material
+  let last: Fix = next;
+  while ('next' in last && last.next) last = last.next;
+  if (last.kind === 'wait') return null;
+  return { good, trains: [], fix: { kind: 'fuel', good, trains: [], next } };
 }
 
 export function supplyAdvice(good: string, need: number, deps: SupplyDeps): SupplyAdvice {

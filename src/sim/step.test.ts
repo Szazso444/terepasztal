@@ -240,7 +240,7 @@ describe('startStock', () => {
         wood: want('wood'),
         stone: want('stone'),
         iron: want('iron'),
-        water: 600,
+        water: 1200,
         wheat: 300,
         food: 600,
         coal: 400,

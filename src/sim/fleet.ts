@@ -820,17 +820,77 @@ export class Fleet {
       wagonIds,
     );
     const side = old ? this.gateOfOwn(old) : null;
-    const gates = this.gateReport(t, depot).filter(
+    // the rails alone: a train on the gate or on the track ahead moves on, that is no want of track
+    const gates = this.bareGates(t, depot).filter(
       (g) => !side || side.depot !== depot.id || (g.x === side.x && g.y === side.y),
     );
-    // a train standing on the gate or out on the track ahead moves on: that is no want of track
-    const busy = (g: GateInfo) =>
-      this.occupied(g.x, g.y, t.id) ||
-      g.byTrain ||
-      g.reason === STR.compat.gateTrainAhead(g.x, g.y);
-    if (gates.some((g) => g.ok || (g.cls !== null && busy(g)))) return null;
+    const ahead = (g: GateInfo) => g.reason === STR.compat.gateTrainAhead(g.x, g.y);
+    if (gates.some((g) => g.ok || (g.cls !== null && ahead(g)))) return null;
     const usable = gates.some((g) => g.cls !== null && t.access.classes.has(g.cls));
     return usable ? Math.ceil(t.length + 0.5) : null;
+  }
+
+  /**
+   * The longest train that can stand at the stops of `t` without hanging out of its shed's far side
+   * over a gate another line runs from: a stop close to the depot leaves little rail for the tail.
+   * Unlimited where no other train uses the depot.
+   */
+  tailRoom(t: Train): number {
+    const depot = t.depotId === null ? undefined : this.builder.stationById(t.depotId);
+    const side = this.gateOfOwn(t);
+    if (!depot || !side) return Infinity;
+    const others = depot
+      .gateTiles()
+      .filter((g) => (g.x !== side.x || g.y !== side.y) && this.trainsFrom(g) > 0)
+      // through the shed runs the track in line with the gate
+      .filter((g) => g.x === side.x || g.y === side.y);
+    if (!others.length) return Infinity;
+    const through = Math.min(...others.map((g) => Math.abs(g.x - side.x) + Math.abs(g.y - side.y)));
+    const piece = this.builder.gateTrack(side);
+    const entry = piece && depot.gateEntry(side, piece.links);
+    if (entry === undefined) return Infinity;
+    let least = Infinity;
+    for (const s of t.schedule) {
+      const st = this.builder.stationById(s.stationId);
+      if (!st || st.def.depot) continue;
+      const at = new Set(this.builder.platformTiles(st).map((p) => p.y * this.map.w + p.x));
+      const goal = (x: number, y: number) => at.has(y * this.map.w + x);
+      const path = findPath(this.track, { x: side.x, y: side.y, in: entry }, goal, 100000);
+      if (path) least = Math.min(least, path.length - 1);
+    }
+    return least + through - 0.6;
+  }
+
+  /** `gateReport` as if no train stood anywhere. */
+  private bareGates(t: Train, depot: Station): GateInfo[] {
+    this.occ.clear();
+    try {
+      return this.gateReport(t, depot);
+    } finally {
+      this.rebuildOccupancy();
+    }
+  }
+
+  /**
+   * Whether a consist that would take the place of `old` only waits for its gate: another train
+   * stands on it or hangs over it out of the shed. It moves on, so this is no lasting refusal.
+   */
+  waitsForGate(old: Train, locoIds: readonly string[], wagonIds: readonly string[]): boolean {
+    const depot = old.depotId === null ? undefined : this.builder.stationById(old.depotId);
+    if (!depot || !locoIds.length) return false;
+    const side = this.gateOfOwn(old);
+    return this.without(old, () => {
+      const t = this.standIn(
+        locoIds.map((id) => ({ uid: -1, def: locoDef(id), level: 1 })),
+        wagonIds,
+      );
+      const own = (g: GateInfo) => !side || (g.x === side.x && g.y === side.y);
+      if (this.gateReport(t, depot).some((g) => own(g) && g.ok)) return false;
+      // with no train about it would fit: then only one of them is in the way
+      return this.bareGates(t, depot).some(
+        (g) => own(g) && (g.ok || g.reason === STR.compat.gateTrainAhead(g.x, g.y)),
+      );
+    });
   }
 
   /** Tiles of rail a train of these models takes. */

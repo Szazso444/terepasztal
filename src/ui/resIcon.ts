@@ -13,6 +13,7 @@ import { STR } from '../strings';
 import { withAgeIcons } from './ageIcon';
 import { el } from './dom';
 import { amountText, costParts, splitRich, type ResChip, type RichLink } from './resTokens';
+import type { LinkKind } from '../sim/chipToken';
 import { linkGuide } from './richLinks';
 import { spriteImg } from './spritePreview';
 import { ttAttach } from './tooltip';
@@ -109,6 +110,19 @@ function linked(c: ResChip, atlas: AtlasRegistry | null = bound): HTMLElement {
   const out = chipEl(c, atlas);
   linkRes(out, c.id);
   return out;
+}
+
+/** An element about one thing opens that thing's tooltip (`LinkGuide.tip`). */
+export function linkThing(node: HTMLElement, kind: LinkKind, to: string) {
+  const guide = linkGuide();
+  const atlas = bound;
+  if (!guide || !atlas) return;
+  node.removeAttribute('title');
+  ttAttach(
+    node,
+    `${kind}:${to}`,
+    tipBuild(atlas, () => guide.tip(kind, to) ?? []),
+  );
 }
 
 /** A name that leads somewhere: underlined, with its tooltip, and a click goes to it. */

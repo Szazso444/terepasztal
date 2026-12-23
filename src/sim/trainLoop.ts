@@ -30,6 +30,9 @@ import {
 import { broughtPerDay, TrainRewards, type Replaced, type TrainReward } from './trainReward';
 import { quickStops } from './autoStops';
 import { gameMode } from './gameMode';
+import { consistGauge } from './compat';
+import { planGateLine, type GateLinePlan } from './gateLine';
+import { itemDef } from '../gacha/items';
 import { FIRST_COAL } from './suggestTrain';
 import { defaultStop, type RouteMode, type StopPlan, type Train } from './trains';
 
@@ -222,6 +225,39 @@ export class TrainLoop {
     const plan = this.loopPlan(goal);
     if ('reason' in plan) return plan;
     return { cost: plan.cost, at: plan.at, affordable: layPassingLoop(this.deps, plan) };
+  }
+
+  /** The replacement can roll out as soon as another train has cleared the gate. */
+  waitsForGate(goal: TrainGoal): boolean {
+    const old = replacedTrain(goal, this.deps);
+    return !!old && this.deps.fleet.waitsForGate(old, goal.locos, goal.wagons);
+  }
+
+  /** The track out of a free gate this goal would run on; null where it needs none or none fits. */
+  gateLine(goal: TrainGoal): GateLinePlan | null {
+    const depot = sendDepot(goal, this.deps);
+    if (!depot) return null;
+    const models = [...goal.locos, ...goal.wagons].map(itemDef);
+    const gauge = consistGauge(models);
+    if (!gauge || gauge === 'mixed' || gauge === 'maglev') return null;
+    const { fleet, builder } = this.deps;
+    const length = fleet.consistLength(goal.locos, goal.wagons);
+    const cls = gauge === 'narrow' ? 'narrow' : 'branch';
+    // a longer train in an old one's place: the rails of its own gate run on
+    const room = this.plan(goal).blockers.find((b) => b.kind === 'room');
+    const gates =
+      room?.kind === 'room'
+        ? room.gate
+          ? [room.gate]
+          : depot.gateTiles()
+        : fleet.freeGates(depot);
+    return planGateLine(builder, depot, gates, cls, length);
+  }
+
+  /** Lay it, and pay for it; wrap the call in `Commands.act` for the player to be able to undo it. */
+  layGateLine(goal: TrainGoal): GateLinePlan | null {
+    const plan = this.gateLine(goal);
+    return plan && this.deps.builder.placeLine(plan.pieces) ? plan : null;
   }
 
   /**

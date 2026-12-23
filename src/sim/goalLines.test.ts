@@ -90,6 +90,32 @@ describe('the place for a station', () => {
   });
 });
 
+describe('track laid in one press', () => {
+  it('runs out of the free gate, is paid for, and has room for the station the goal wants', () => {
+    const { w, loop, depot, farm, quarry, west } = twoLines();
+    const goal: TrainGoal = { locos: ['rocket'], wagons: ['mine_tub'], depotId: depot.id };
+    send(loop, { ...goal, wagons: ['narrow_box'] }, farm.id, depot.id);
+    w.builder.removeStation(quarry);
+    for (let x = west - 9; x < west; x++) w.builder.removeTrack(x, 20);
+    expect(goalStop(loop, goal)).toMatchObject({ spots: [], gates: [{ x: west, y: 20 }] });
+    const plan = loop.gateLine(goal)!;
+    expect(plan.affordable).toBe(true);
+    const wood = w.stores.selected!.get('wood');
+    expect(loop.layGateLine(goal)).toMatchObject({ gate: { x: west, y: 20 } });
+    expect(w.stores.selected!.get('wood')).toBeCloseTo(wood - (plan.cost.wood ?? 0));
+    expect(goalStop(loop, goal).spots.length).toBeGreaterThan(0);
+  });
+
+  it('is not offered where nothing can be laid', () => {
+    const { w, loop, depot, farm } = twoLines();
+    const goal: TrainGoal = { locos: ['rocket'], wagons: ['mine_tub'], depotId: depot.id };
+    send(loop, goal, farm.id, depot.id);
+    // both gates lead to a station: there is none to start from
+    expect(w.fleet.freeGates(depot)).toEqual([]);
+    expect(loop.gateLine(goal)).toBeNull();
+  });
+});
+
 describe('a yard a goal asks for', () => {
   const ask = (w: SimWorld, depot: number): TrainGoal => ({
     locos: ['rocket'],

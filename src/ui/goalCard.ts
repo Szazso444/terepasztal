@@ -12,7 +12,7 @@ import { gateSpots, gateWords } from './depotView';
 import { stationDef } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import { cargoName } from '../sim/cargo';
-import type { GoalPlan, TrainGoal } from '../sim/trainGoal';
+import { sendDepot, type GoalPlan, type TrainGoal } from '../sim/trainGoal';
 import { goalStop } from '../sim/stopSpots';
 import type { TrainLoop } from '../sim/trainLoop';
 import { nextGoals } from '../sim/suggestTrain';
@@ -37,8 +37,9 @@ import {
   type CardStep,
   type ConsistCell,
 } from './goalCardView';
-import { costChips, linkRes, resIcon, setRich } from './resIcon';
-import { loopOffer, sendStep, type LoopOffer, type SendStep } from './sendView';
+import { fmtMoney } from './numberFormat';
+import { costChips, linkRes, linkThing, resIcon, setRich } from './resIcon';
+import { loopOffer, sendStep, trackClassOf, type LoopOffer, type SendStep } from './sendView';
 import { ageName } from './saveSlots';
 import { ttAttach, ttText } from './tooltip';
 import './goalCard.css';
@@ -92,6 +93,7 @@ export function goalNames(loop: TrainLoop): BlockerNames {
       const stop = goalStop(loop, goal);
       return { defId: stop.defId, name: stationDef(stop.defId).name, at: stop.spots[0] };
     },
+    gateLine: (goal) => loop.gateLine(goal),
     needsTrack: (goal) => !goalStop(loop, goal).spots.length,
     line: (cls) => STR.toolbar.trackClass[cls],
   };
@@ -118,6 +120,7 @@ export function consistStrip(atlas: AtlasRegistry, cells: readonly ConsistCell[]
       );
       const name = itemDef(c.defId).name + (c.ghost ? ` · ${STR.goalCard.toBuild}` : '');
       cell.title = c.count > 1 ? `${name} ×${c.count}` : name;
+      linkThing(cell, 'vehicle', c.defId);
       return cell;
     }),
   );
@@ -202,6 +205,7 @@ export class NextGoals {
       const said = changeLine(goal, owned, biggest, plan.unlearned.length > 0, made);
       const swap = swapView(loop, atlas, goal);
       const price = costChips(atlas, plan.cost);
+      const more = alsoNeeds(goal, loop);
       b.replaceChildren(
         ...(swap ? [swap.old] : []),
         consistStrip(atlas, consistCells(goal, plan.toBuild)),
@@ -210,12 +214,37 @@ export class NextGoals {
         ...(price.length
           ? [el('span', { class: 'gc-price' }, el('span', { text: STR.sendStep.costs }), ...price)]
           : []),
+        ...(more ? [el('span', { class: 'gc-needs', text: more })] : []),
       );
       const label = swap ? swap.said : `${said.engine}. ${said.brings}`;
       b.setAttribute('aria-label', `${STR.goalCard.pick}: ${label}`);
       return b;
     });
   }
+}
+
+/** What a goal takes besides material: "+ recipe $4,000 · Depot · track". Empty when nothing. */
+function alsoNeeds(goal: TrainGoal, loop: TrainLoop): string {
+  const { crafting } = loop.deps;
+  const name = STR.sendStep.stepName;
+  const steps = (goalSteps(goal, loop.deps) ?? []).filter((s) => !s.done);
+  const out = new Set<string>();
+  for (const s of steps) {
+    if (s.kind === 'materials') continue;
+    if (s.kind === 'stop' && !goalStop(loop, goal).spots.length) out.add(name.track);
+    if (s.kind !== 'recipe') out.add(name[s.kind]);
+    else {
+      const price = crafting.unlockPrice(itemKind(s.defId), craftTier(s.defId));
+      out.add(crafting.freeDraws > 0 ? name.recipe : `${name.recipe} ${fmtMoney(price)}`);
+    }
+  }
+  if (!steps.length)
+    for (const b of loop.plan(goal).blockers)
+      if (b.kind === 'stop') {
+        if (!goalStop(loop, goal).spots.length) out.add(name.track);
+        out.add(name.stop);
+      } else if (b.kind === 'yard') out.add(stationDef(b.defId).name);
+  return out.size ? `+ ${[...out].join(' · ')}` : '';
 }
 
 export class GoalCard {
@@ -304,9 +333,35 @@ export class GoalCard {
     this.update(true);
   }
 
+  /** the goal whose train goes as soon as its gate is clear */
+  private queued: string | null = null;
+
+  /** A replacement whose gate another train stands on. */
+  private waiting(goal: TrainGoal): SendStep | null {
+    const depot = sendDepot(goal, this.h.loop.deps);
+    return (
+      depot && {
+        kind: 'busy',
+        depot,
+        insteadOf: null,
+        other: null,
+        cls: trackClassOf(goal),
+        report: null,
+      }
+    );
+  }
+
   private send() {
     const goal = this.h.loop.goal;
     if (!goal) return;
+    const taken =
+      goal.replaces === undefined
+        ? this.sendNow(goal)?.kind === 'busy'
+        : this.h.loop.waitsForGate(goal);
+    if (taken) {
+      this.queued = goalKey(goal);
+      return;
+    }
     const res = this.h.loop.buildAndSend(goal);
     // a refusal is not said again here: the card asks the gate and shows what is in the way.
     // A replacement's gate is not asked beforehand, so its refusal is said
@@ -515,7 +570,14 @@ export class GoalCard {
     // on the way to a first engine the step is said, not the material
     const first = early || blocked ? undefined : mats.rows[0];
     // a replacement has the old train's place on the line: the gate is not in its way
-    const send = early || swap ? null : this.sendNow(goal);
+    const waits = swap && ready && loop.waitsForGate(goal);
+    const send = waits ? this.waiting(goal) : early || swap ? null : this.sendNow(goal);
+    if (this.queued !== null && this.queued !== key) this.queued = null;
+    if (this.queued && ready && send?.kind !== 'busy') {
+      this.queued = null;
+      this.send();
+      return;
+    }
     // every line has its train and only that stands in the way: a passing loop is the other way out
     const crowded =
       !ready &&
@@ -537,6 +599,7 @@ export class GoalCard {
         advice: lack ? adviceWords(loop.advice(lack.id, lack.need)) : null,
         stop: names.stop(goal),
         swap,
+        queued: this.queued === key,
       }),
     );
     this.root.classList.toggle('ready', ready);

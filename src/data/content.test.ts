@@ -134,6 +134,8 @@ const PAST = {
       // before food and passengers had a pace of their own (the train-building balance)
       delete d.staple;
     }
+    // the quarry before the train-building balance
+    defs.find((d) => d.id === 'quarry')!.cost.wood = 40;
     // the pump before it had ground rules of its own (#320)
     const pump = defs.find((d) => d.id === 'pump')!;
     delete pump.standOn;

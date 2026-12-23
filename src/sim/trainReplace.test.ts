@@ -208,6 +208,19 @@ describe('with every line taken', () => {
       expect(now.speed).toBeGreaterThanOrEqual(was.speed);
       expect(next.wagons.length).toBeGreaterThanOrEqual(old.wagons.length);
       expect(next.locos[0] !== was.id || next.wagons.length > old.wagons.length).toBe(true);
+      // a yard it asks for is a step of its own (goalLines.test.ts), and nothing else may stand in the way
+      if (next.yard) {
+        expect(loop.plan(next).blockers.map((b) => b.kind)).toEqual(['yard']);
+        break;
+      }
+      // one longer than its rails asks for more of them first, and the game can lay them
+      if (loop.plan(next).blockers.some((b) => b.kind === 'room'))
+        expect(loop.layGateLine(next)).not.toBeNull();
+      // the other train may hang over the gate out of the shed: it moves on
+      for (let i = 0; i < 6000 && loop.waitsForGate(next); i++) {
+        w.clock.time += 0.1;
+        w.fleet.tick(0.1, w.clock.time);
+      }
       expect(loop.buildAndSend(next).kind).toBe('sent');
       expect(w.fleet.trains).toHaveLength(2);
       consistent(w);

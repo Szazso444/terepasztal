@@ -75,6 +75,8 @@ export interface LoopDeps {
     | 'lineMates'
     | 'trainsFrom'
     | 'gateOfOwn'
+    | 'waitsForGate'
+    | 'tailRoom'
   >;
   inventory: Inventory;
   crafting: Crafting;

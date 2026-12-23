@@ -156,6 +156,8 @@ export interface CardStep {
 }
 
 export interface CardInput {
+  /** pressed while the gate was taken: it goes once that clears */
+  queued?: boolean;
   /** coal or water in trouble: said before the goal's own steps */
   trouble: AdviceWords | null;
   /** something other than material stands in the way */
@@ -181,6 +183,14 @@ function fromWords(w: AdviceWords): CardStep {
     ...(w.button ? { button: { label: w.button.label, press: { act: w.button.act } } } : {}),
     ...(w.second ? { second: { label: w.second.label, press: { act: w.second.act } } } : {}),
   };
+}
+
+/** Track in one press where the game can lay it, else the track tool at the gate. */
+function trackButton(goal: TrainGoal, depotId: number, cls: string, names: BlockerNames) {
+  const line = names.gateLine?.(goal);
+  return line?.affordable
+    ? { label: STR.sendStep.layLineFor(costRich(line.cost)), act: { kind: 'layLine' as const } }
+    : { label: STR.goalCard.trackButton, act: { kind: 'track' as const, depotId, cls } };
 }
 
 const depotLink = (id: number, names: BlockerNames) =>
@@ -220,7 +230,10 @@ function sendingStep(i: CardInput): CardStep {
         ...(i.ready ? { second: { label: S.sendAnyway, press: 'send' as const } } : {}),
       };
     case 'busy':
-      return { text: S.busy, tone: 'wait', button: { label: go, press: 'send', disabled: true } };
+      // pressed once, it goes by itself when the gate clears
+      return i.queued
+        ? { text: S.queued, tone: 'good', button: { label: go, press: 'send', disabled: true } }
+        : { text: S.busy, tone: 'wait', button: { label: go, press: 'send' } };
     case 'noStation':
       return {
         text: stopWords(i.stop.defId),
@@ -299,6 +312,8 @@ export interface BlockerNames {
   stop(goal: TrainGoal): { defId: string; name: string; at?: { x: number; y: number } };
   /** every line out of the depot has its train: a new one needs track out of a free gate */
   needsTrack?(goal: TrainGoal): boolean;
+  /** the track the game would lay for it in one press, and its price; null when it cannot */
+  gateLine?(goal: TrainGoal): { cost: Cost; affordable: boolean } | null;
   /** the name of a track line */
   line(cls: string): string;
 }
@@ -412,7 +427,7 @@ export function blockerWords(
       return {
         text: S.layTrack(names.line(cls), d ? linkToken('station', b.depotId, d.name) : ''),
         tone: 'short',
-        button: { label: S.trackButton, act: { kind: 'track', depotId: b.depotId, cls } },
+        button: trackButton(goal, b.depotId, cls, names),
       };
     }
     case 'room': {
@@ -421,7 +436,7 @@ export function blockerWords(
       return {
         text: S.longTrack(b.tiles),
         tone: 'short',
-        button: { label: S.trackButton, act: { kind: 'track', depotId: b.depotId, cls } },
+        button: trackButton(goal, b.depotId, cls, names),
       };
     }
     case 'stop': {
@@ -431,7 +446,7 @@ export function blockerWords(
         return {
           text: `${depotLink(b.depotId, names)} · ${STR.sendStep.ownTrack}`,
           tone: 'short',
-          button: { label: S.trackButton, act: { kind: 'track', depotId: b.depotId, cls } },
+          button: trackButton(goal, b.depotId, cls, names),
         };
       }
       const stop = names.stop(goal);

@@ -21,13 +21,14 @@ const MOST = 6;
 const CLEAR = 3;
 
 /**
- * The nearest places for a station of this kind on the depot's lines without one, by distance from
- * the gate; empty where there are no such rails, or no room beside them.
+ * Places for a station of this kind on the depot's lines without one, those about `length` tiles
+ * from the gate first; empty where there are no such rails, or no room beside them.
  */
 export function stopSpots(
   depot: Station,
   defId: string,
   deps: SpotDeps,
+  length = CLEAR,
 ): { x: number; y: number }[] {
   const { track } = deps.builder;
   const found = new Map<number, { x: number; y: number; far: number }>();
@@ -48,10 +49,13 @@ export function stopSpots(
       }
     }
   }
-  return [...found.values()]
-    .sort((a, b) => a.far - b.far)
-    .slice(0, MOST)
-    .map(({ x, y }) => ({ x, y }));
+  return (
+    [...found.values()]
+      // with the whole train clear of the shed where the rails are long enough
+      .sort((a, b) => Math.abs(a.far - length) - Math.abs(b.far - length))
+      .slice(0, MOST)
+      .map(({ x, y }) => ({ x, y }))
+  );
 }
 
 /** Ground for it, whatever the store holds: what is short is told by the card's own cells. */
@@ -104,7 +108,8 @@ export function goalStop(loop: Pick<TrainLoop, 'plan' | 'deps'>, goal: TrainGoal
   const was = held.get(loop);
   if (was?.key === key) return was.stop;
   const deps = { builder, fleet } as unknown as SpotDeps;
-  const spots = depot && track ? stopSpots(depot, defId, deps) : [];
+  const length = Math.ceil(fleet.consistLength(goal.locos, goal.wagons)) + 3;
+  const spots = depot && track ? stopSpots(depot, defId, deps, length) : [];
   const gates = depot && !spots.length ? fleet.freeGates(depot) : [];
   const stop = { defId, spots, gates };
   held.set(loop, { key, stop });
