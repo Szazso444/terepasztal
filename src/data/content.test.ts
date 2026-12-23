@@ -152,13 +152,7 @@ const PAST = {
   },
   buildings: () => {
     // before the works of the later goods and the recipe switches (2026-10-27), and the Laboratory
-    const later = [
-      'workshop',
-      'electronics_works',
-      'plastics_works',
-      'luxury_works',
-      'laboratory',
-    ];
+    const later = ['workshop', 'electronics_works', 'plastics_works', 'luxury_works', 'laboratory'];
     const list = clone(shipped.DEFAULT_CONTENT.buildings).filter((b) => !later.includes(b.id));
     for (const b of list) delete b.switches;
     // before works had doors (#406), and before they could cover more than a tile (#525)

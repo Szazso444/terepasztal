@@ -465,6 +465,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
         ...stations('town').map(stationItem),
         ...decor('town').map(decorItem),
         ...decor('services').map(decorItem),
+        ...works('services').map(workItem),
       ],
       groups: [
         { id: 'stations', label: STR.toolbar.stations },

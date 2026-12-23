@@ -86,13 +86,7 @@ describe('the footprints the author chose', () => {
 
   it('leaves every other works on its one tile', () => {
     // the works of the later goods and the Laboratory take spans of their own
-    const later = [
-      'workshop',
-      'electronics_works',
-      'plastics_works',
-      'luxury_works',
-      'laboratory',
-    ];
+    const later = ['workshop', 'electronics_works', 'plastics_works', 'luxury_works', 'laboratory'];
     const wide = new Set([...CASES.map((c) => c.id), ...later]);
     for (const d of content.buildings)
       if (!wide.has(d.id)) expect(placeSpan(d), d.id).toEqual({ w: 1, h: 1 });
