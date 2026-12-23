@@ -5,18 +5,27 @@
  * restoration, and the rest goes on to contracts and the store. A finished card opens a choice of up
  * to three new ones; none is ever lost, one that was passed over comes up less often.
  *
- * How it scales (docs/superpowers/specs/2026-12-23-research-design.md): an amount is what a network of the
- * age's usual size brings in `paceMinutes`, times the square root of how much bigger or smaller the
- * player's is, so a network twice the size keeps half of its lead. The amount is fixed when the card
- * is picked. What a finished card does is in `src/sim/researchEffects.ts` and where each is read.
+ * How it scales (docs/superpowers/specs/2026-12-23-research-design.md): an amount is what a few makers
+ * of the good (`makers`), at the level the age allows, turn out in `paceMinutes`, times the square
+ * root of how much bigger or smaller than usual the player's town is, so a network twice the size
+ * keeps half of its lead. It is worked out from the running content and tuning, so a change of what
+ * works make moves the prices with it. The amount is fixed when the card is picked. What a finished card does is in `src/sim/researchEffects.ts` and where each is read.
  */
 import researchJson from '../data/research.json';
 import { hash2, hashString } from '../engine/rng';
 import { isHiddenAge, shownAge } from './ages';
-import { buildingDef, buildingSpan, type Building } from './buildings';
-import { supplyMode } from './supply';
-import { rules } from './rules';
-import type { Station } from './stations';
+import {
+  BUILDING_DEFS,
+  buildingDef,
+  buildingRate,
+  buildingRecipe,
+  buildingSpan,
+  type Building,
+} from './buildings';
+import { levelCap } from './levels';
+import { inSupplyMode, supplyMode } from './supply';
+import { rules, weekSeconds } from './rules';
+import { STATION_DEFS, weeklyOutput, type Station } from './stations';
 import type { DeliveryEvent } from './trains';
 import {
   RESEARCH_FIELDS,
@@ -31,11 +40,14 @@ export interface ResearchCard {
   /** the age whose deck it joins; it stays there in every later one */
   age: number;
 }
-/** What a field asks for in one age: a good, another where the simple chain lacks it, and how much. */
+/**
+ * What a field asks for in one age: a good, another where the simple chain lacks it, and how many of
+ * its makers, working for research alone, keep the field at its pace.
+ */
 export interface ResearchPrice {
   cargo: string;
   simple?: string;
-  amount: number;
+  makers: number;
 }
 export type ResearchAge = { residents: number } & Record<ResearchField, ResearchPrice>;
 export interface ResearchData {
@@ -55,6 +67,26 @@ export const OFFER_SIZE = 3;
 /** How far the size of the network moves an amount, at the most either way. */
 const SIZE_RANGE = [0.5, 2] as const;
 const EPS = 1e-6;
+
+/**
+ * Units a week of the good that its best maker of the running chain turns out in `age`, at the
+ * highest level the age allows it; 0 when nothing makes it by then.
+ */
+export function makerOutput(cargo: string, age: number): number {
+  let best = 0;
+  for (const s of STATION_DEFS) {
+    const level = levelCap(s.tier ?? 0, age);
+    if (!s.terrain || (s.tier ?? 0) > age || !inSupplyMode(s)) continue;
+    if (s.produces.some((p) => p.cargo === cargo && p.level <= level))
+      best = Math.max(best, weeklyOutput(level, 1));
+  }
+  for (const d of BUILDING_DEFS) {
+    if (!d.perWeek || (d.tier ?? 0) > age || !inSupplyMode(d)) continue;
+    const b = { id: d.id, level: levelCap(d.tier ?? 0, age) };
+    best = Math.max(best, (buildingRecipe(b).out[cargo] ?? 0) * buildingRate(b));
+  }
+  return best;
+}
 
 /** The research a field repeats once its deck is empty; no card of the data may take the name. */
 export const REPEAT = 'repeat';
@@ -163,15 +195,18 @@ export class Research {
   price(field: ResearchField): { cargo: string; amount: number } {
     const row = RESEARCH.ages[this.age];
     const p = row[field];
+    const cargo = supplyMode() === 'simple' ? (p.simple ?? p.cargo) : p.cargo;
+    const usual =
+      (makerOutput(cargo, this.age) * p.makers * RESEARCH.paceMinutes * 60) / weekSeconds();
     const f = this.fields[field];
     const [lo, hi] = SIZE_RANGE;
     const size = Math.min(hi, Math.max(lo, Math.sqrt(this.d.residents() / row.residents)));
     const first = f.finished ? 1 : (RESEARCH.firstShare[RESEARCH_FIELDS.indexOf(field)] ?? 1);
     const again = f.offer[0] === REPEAT ? RESEARCH.repeatMul ** f.repeats : 1;
-    const amount = p.amount * size * first * again * rules.researchCostMul;
+    const amount = usual * size * first * again * rules.researchCostMul;
     return {
-      cargo: supplyMode() === 'simple' ? (p.simple ?? p.cargo) : p.cargo,
-      amount: Math.max(1, amount < 20 ? Math.round(amount) : Math.round(amount / 5) * 5),
+      cargo,
+      amount: Math.max(1, amount < 100 ? Math.round(amount) : Math.round(amount / 5) * 5),
     };
   }
 
@@ -312,7 +347,7 @@ export function researchProblems(data: ResearchData, cargo: readonly string[]): 
     if (!(a.residents > 0)) out.push(`age ${i}: residents must be above 0`);
     for (const x of RESEARCH_FIELDS) {
       const p = a[x];
-      if (!p || !(p.amount > 0)) out.push(`age ${i} ${x}: needs an amount above 0`);
+      if (!p || !(p.makers > 0)) out.push(`age ${i} ${x}: needs makers above 0`);
       for (const id of [p?.cargo, p?.simple])
         if (id !== undefined && !cargo.includes(id))
           out.push(`age ${i} ${x}: no cargo is called ${id}`);

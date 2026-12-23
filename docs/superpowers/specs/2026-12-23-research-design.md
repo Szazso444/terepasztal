@@ -20,9 +20,11 @@ bigger number is not worth its place.
 
 ## How it scales
 
-- **Price from pace.** An amount is what a network of the age's usual size brings in
-  `paceMinutes` (`src/data/research.json`), never a doubling per tier: a fixed price falls from a card
-  in 47 minutes to one in 3.5 over a game, and doubling swings between 45 and 110.
+- **Price from pace.** An amount is what a few makers of the good (`makers` in
+  `src/data/research.json`: 1 in Steam and Diesel, 2 at the end), at the level the age allows, turn
+  out in `paceMinutes`. It is worked out from the content that runs, so a rebalance of the works moves
+  the prices with it. Never a doubling per tier: a fixed price falls from a card in 47 minutes to one
+  in 3.5 over a game, and doubling swings between 45 and 110.
 - **Size counts half.** The amount grows with the square root of the residents against the age's
   usual number, between half and twice. A network twice the size is faster, but not twice.
 - **Goods of the age.** Every price is in the goods of the age the player is in, so nothing old can be

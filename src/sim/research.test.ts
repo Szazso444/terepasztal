@@ -5,6 +5,7 @@ import {
   RESEARCH,
   RESEARCH_CARDS,
   Research,
+  makerOutput,
   researchProblems,
   type Offer,
 } from './research';
@@ -17,7 +18,8 @@ import {
   type ResearchField,
 } from './researchEffects';
 import { CARGO } from './cargo';
-import { DEFAULT_RULES, rules } from './rules';
+import { shownAge } from './ages';
+import { DEFAULT_RULES, rules, weekSeconds } from './rules';
 import { setSupplyMode } from './supply';
 import type { Building } from './buildings';
 import type { Station } from './stations';
@@ -77,7 +79,8 @@ describe('the research table', () => {
           const id = mode === 'simple' ? (a[x].simple ?? a[x].cargo) : a[x].cargo;
           const def = CARGO.find((c) => c.id === id)!;
           expect(def.tier ?? 0, `${id} in age ${age}`).toBeLessThanOrEqual(age);
-          if (def.supply) expect(def.supply, `${id} in the ${mode} chain`).toBe(mode);
+          setSupplyMode(mode);
+          expect(makerOutput(id, age), `${id} in age ${age}, ${mode}`).toBeGreaterThan(0);
         }
       });
   });
@@ -134,14 +137,38 @@ describe('the price', () => {
       return r.price('track').amount;
     };
     const usual = RESEARCH.ages[0].residents;
-    expect(at(usual)).toBe(RESEARCH.ages[0].track.amount);
     expect(at(usual * 2) / at(usual)).toBeCloseTo(Math.SQRT2, 1);
     expect(at(0) / at(usual)).toBeCloseTo(0.5, 1);
     expect(at(usual * 100) / at(usual)).toBeCloseTo(2, 1);
   });
+  it('is what the makers of the good turn out in the pace, whatever the content makes a week', () => {
+    for (const mode of ['simple', 'full'] as const)
+      for (const productionMul of [1, 3])
+        RESEARCH.ages.forEach((a, tier) => {
+          // a hidden age asks what the age it folds into asks
+          if (shownAge(tier) !== tier) return;
+          setSupplyMode(mode);
+          rules.productionMul = productionMul;
+          const { r } = world({ tier, residents: a.residents });
+          for (const x of RESEARCH_FIELDS) {
+            r.fields[x].finished = 1;
+            const { cargo, amount } = r.price(x);
+            const minutes =
+              ((amount / makerOutput(cargo, tier) / a[x].makers) * weekSeconds()) / 60;
+            // within the rounding of a small amount
+            expect(
+              Math.abs(minutes - RESEARCH.paceMinutes),
+              `${x} ${cargo} ${tier} ${mode}`,
+            ).toBeLessThan(1.5);
+          }
+        });
+  });
   it('makes the first cards of the fields shorter, each by its own share', () => {
     const { r } = world();
-    const share = (x: ResearchField) => r.price(x).amount / RESEARCH.ages[0][x].amount;
+    const full = (x: ResearchField) =>
+      (makerOutput(r.price(x).cargo, 0) * RESEARCH.ages[0][x].makers * RESEARCH.paceMinutes * 60) /
+      weekSeconds();
+    const share = (x: ResearchField) => r.price(x).amount / full(x);
     expect(share('track')).toBeLessThan(share('machine'));
     expect(share('machine')).toBeLessThan(share('town'));
     expect(share('town')).toBeCloseTo(1, 1);
