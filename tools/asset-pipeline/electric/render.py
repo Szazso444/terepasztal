@@ -50,9 +50,9 @@ MAST, REACH, CONTACT, CARRIER = 8.0, 3.0, 6.1, 7.3
 # tile of height, colour; how dark a post's own is, and where it has faded out (tiles)
 CAST = Vector((-1, 0.3, 0)) * (45.255 * math.cos(math.radians(30)) / 34) + Vector((0, 0, 1))
 SHADE_RGB = np.array([20, 24, 28]) / 255
-SHADE = {'pylon': (0.52, 2.1), 'power_line': (0.55, 1.3), 'mast': (0.26, 1.1), 'takeoff': (0.5, 0.9), 'stay_anchor': (0.4, 0.3)}
+SHADE = {'pylon': (0.72, 2.2), 'power_line': (0.8, 1.35), 'mast': (0.38, 1.1), 'takeoff': (0.6, 0.9), 'stay_anchor': (0.4, 0.3)}
 # under each foot: how far the dark reaches (tiles), how dark it is
-CONTACT_SHADE = {'pylon': (0.075, 0.6), 'power_line': (0.085, 0.75), 'mast': (0.085, 0.55), 'takeoff': (0.08, 0.6), 'stay_anchor': (0.1, 0.8)}
+CONTACT_SHADE = {'pylon': (0.09, 0.78), 'power_line': (0.085, 0.75), 'mast': (0.095, 0.7), 'takeoff': (0.09, 0.75), 'stay_anchor': (0.1, 0.8)}
 
 
 class Steel(Kit):
