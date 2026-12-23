@@ -28,7 +28,8 @@ bigger number is not worth its place.
 - **Size counts half.** The amount grows with the square root of the residents against the age's
   usual number, between half and twice. A network twice the size is faster, but not twice.
 - **Goods of the age.** Every price is in the goods of the age the player is in, so nothing old can be
-  hoarded for it.
+  hoarded for it. On Easy the Track field asks for stone until the Magnetic Age:
+  its only iron comes from the Stone Grinder, one from ten stone.
 - **Staggered.** The first cards ask a third, two thirds and all of a full amount, so the fields do
   not end together: with a card every 40 minutes in a field there is a choice about every 13.
 - **An end that goes on.** When a field's deck is empty it repeats a small one, each round 15% dearer,
