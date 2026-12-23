@@ -3464,7 +3464,7 @@ export const HU: Strings = {
       unlock:
         'Oldj fel egy receptet: fizess {cards} kártyáért egy fajtából és korszakból, és tarts meg egyet. A már ismert kártya helyette ezt adja vissza: {refund}.',
       build:
-        'Gyártsd le: az árut a felső sávon látható készlet adja. A ritkább modell többe kerül.',
+        'Gyártsd le: az árut a felső sávon látható készlet adja. A ritkább modell többe kerül. Az első normál nyomtávú pályaudvar négy egyszerű kocsi receptjét is elhozza.',
       anyAge:
         'A receptek a korszakukkal nyílnak meg: csak a mostani vagy egy korábbi korszak receptjét oldhatod fel és gyárthatod le. A későbbi korszak fülén lakat és a megnyitó korszak neve látszik; a későbbi korszakból megmaradt recept arra vár, hogy az a korszak elkezdődjön. A mozdonynak attól még kell az üzemanyaga vagy a vezetéke, és olyan vonal, amely elbírja az osztályát.',
       starters: '{roster}: {key} billentyű.',

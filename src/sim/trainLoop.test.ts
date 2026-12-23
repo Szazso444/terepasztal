@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { simWorld, station, type SimWorld } from '../testing/simWorld';
-import { craftResources } from '../gacha/crafting';
+import { BASIC_WAGONS, craftResources, lineOpen } from '../gacha/crafting';
 import { TrainLoop, sameConsist } from './trainLoop';
 import type { TrainGoal } from './trainGoal';
 
@@ -68,6 +68,21 @@ describe('TrainLoop', () => {
     const iron = store.get('iron');
     expect(loop.buildAndSend(heavy).kind).toBe('notReady');
     expect(store.get('iron')).toBe(iron);
+  });
+
+  it('learns the four basic wagons with the first standard depot, once', () => {
+    const { w, loop } = world();
+    const heard: string[][] = [];
+    loop.listen({ learned: (m) => heard.push(m) });
+    loop.tick();
+    expect(heard).toEqual([]);
+    station(w, 'depot', 8, 34);
+    loop.tick();
+    loop.tick();
+    expect(heard).toEqual([[...BASIC_WAGONS]]);
+    expect(BASIC_WAGONS.every((id) => w.crafting.knows(id))).toBe(true);
+    // each runs on the line a new depot starts with, in the first age
+    expect(BASIC_WAGONS.every((id) => lineOpen(id, 0))).toBe(true);
   });
 
   it('an empty goal is no goal, and a listener that left hears nothing', () => {
