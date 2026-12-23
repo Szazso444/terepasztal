@@ -45,9 +45,9 @@ describe('a sentence that names a number of the rules', () => {
     );
   });
 
-  it('says how often the goals of an age are asked, and that no age locks a vehicle', () => {
+  it('says how often the goals of an age are asked, and that recipes open with their age', () => {
     expect(ageHint()).toContain('every hour');
     expect(STR.ages.hint(3)).toContain('every 3 hours');
-    expect(ageHint()).toContain('no age locks them');
+    expect(ageHint()).toContain('open with their age');
   });
 });

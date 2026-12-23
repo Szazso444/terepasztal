@@ -842,3 +842,60 @@ describe('the last results', () => {
     return sys.toJSON();
   }
 });
+
+describe('what the difficulty makes of a situation (rules.eventLossMul, rules.eventFailFine)', () => {
+  const lossRig = (loss: { mul: number; fine: number } | undefined, money = 100000) => {
+    const r = rig(money);
+    return { ...r, at: (d: number): SituationEnv => ({ ...r.at(d), loss }) } as Rig;
+  };
+  const begin = (loss: { mul: number; fine: number } | undefined, money?: number) => {
+    const sys = new SituationSystem(1, cfgOf([{ ...strike, perDay: 1000 }]));
+    const r = lossRig(loss, money);
+    sys.check(r.at(3), ON);
+    sys.step(r.at(3.01), 1);
+    return { sys, r };
+  };
+  const held = strike.while.find((e) => e.kind === 'trainSpeed' || e.kind === 'lineSlow');
+
+  it('slows by the data at 1, not at all at 0, and by more the higher it is', () => {
+    expect(held?.mul).toBeLessThan(1);
+    const at = (loss?: { mul: number; fine: number }) => begin(loss).r.events.speedMul(3.02);
+    const none = at({ mul: 0, fine: 0 });
+    const data = at(undefined);
+    const as1 = at({ mul: 1, fine: 0 });
+    const hard = at({ mul: 1.5, fine: 0 });
+    expect(none).toBe(1);
+    expect(as1).toBeCloseTo(data, 10);
+    expect(hard).toBeLessThan(data);
+    expect(hard).toBeGreaterThanOrEqual(SITUATION_LIMITS.speedMin);
+  });
+
+  it('never makes a slowing into a speed-up', () => {
+    for (const mul of [0, 0.5, 1, 1.5, 3])
+      expect(begin({ mul, fine: 0 }).r.events.speedMul(3.02)).toBeLessThanOrEqual(1);
+  });
+
+  it('takes a fine when a situation fails, never below the reserve, and says so in the result', () => {
+    const fineOf = (money: number, fine: number) => {
+      const { sys, r } = begin({ mul: 1, fine }, money);
+      const out = drive(sys, r, 3, DAY / 24, () => 'wait_them_out');
+      expect(out.log).toEqual(['depot_strike:fail']);
+      return { took: money - r.eco.money, left: r.eco.money };
+    };
+    const fine = 600;
+    const want = Math.round(fine * ageScale(1));
+    expect(fineOf(100000, fine).took).toBe(want);
+    expect(fineOf(100000, 0).took).toBe(0);
+    // a poor game pays what it can without going under the reserve
+    const poor = fineOf(900, fine);
+    expect(poor.left).toBeGreaterThanOrEqual(0);
+    expect(poor.took).toBeLessThanOrEqual(want);
+  });
+
+  it('takes no fine from a situation that is cleared', () => {
+    const { sys, r } = begin({ mul: 1, fine: 600 });
+    const out = drive(sys, r, 3, DAY / 48, bestFree);
+    expect(out.log).toEqual(['depot_strike:clear']);
+    expect(r.eco.spent).toBe(0);
+  });
+});

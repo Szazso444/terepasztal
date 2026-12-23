@@ -7,7 +7,7 @@
 import { content, type Cost } from '../data/content';
 import { CRAFT_CONFIG, CRAFT_TIERS } from '../gacha/crafting';
 import { LEVEL_CAP, STAT_PER_LEVEL } from '../gacha/items';
-import { AGE_DEFS, RAIL_AGES, type GoalKind } from '../sim/ages';
+import { AGE_DEFS, RAIL_AGES, scaleGoal, type GoalKind } from '../sim/ages';
 import {
   BRIDGE_SLOW_FACTOR,
   BRIDGE_SLOW_SHARE,
@@ -960,7 +960,7 @@ function goalParts(index: number): Parts {
   const base = (k: GoalKind) => (k === 'chunks' ? (2 * START_RING + 1) ** 2 : 0);
   const goal = (g: { kind: GoalKind; target: number }): Inline[] => [
     `${STR.ages.goal[g.kind]} `,
-    num(fmtGoal(g.kind, Math.max(0, g.target - base(g.kind)))),
+    num(fmtGoal(g.kind, Math.max(0, scaleGoal(g.target, rules.ageGoalMul) - base(g.kind)))),
   ];
   return joined(
     AGE_DEFS[index].goals.map((e) =>
@@ -974,6 +974,8 @@ function agesPage(): GuidePage {
   const S = G.ages;
   const blocks: GuideBlock[] = [{ kind: 'text', parts: said(ageHint()) }, para(S.intro)];
   AGE_DEFS.forEach((a, i) => {
+    // an age with nothing to show yet is not in the guide
+    if (a.hidden) return;
     const n = ageNews(i);
     blocks.push(
       head(ageName(a.id)),

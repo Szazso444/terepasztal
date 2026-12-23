@@ -83,6 +83,8 @@ export function situationResult(
   def: SituationDef,
   outcome: 'clear' | 'fail' | 'vanished',
   tier: number,
+  /** money the failure took on top of its effects (a Hard game's fine), in the game's money */
+  fine = 0,
 ): SituationResult {
   const S = STR.situations;
   const title = situationTexts(def.id)?.title ?? S.title;
@@ -90,7 +92,10 @@ export function situationResult(
     return {
       text: S.results.failed(title),
       tone: 'bad',
-      chips: effectChips(def.fail, ageScale(tier)),
+      chips: effectChips(
+        fine > 0 ? [...def.fail, { kind: 'money', amount: -fine / ageScale(tier) }] : def.fail,
+        ageScale(tier),
+      ),
     };
   return {
     text: S.results.cleared(title),

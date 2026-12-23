@@ -56,15 +56,21 @@ export function poolByRarity(
   })).filter((g) => g.ids.length > 0);
 }
 
-export type UnlockOff = 'pending' | 'noPool' | 'funds';
+export type UnlockOff = 'pending' | 'locked' | 'noPool' | 'funds';
 
-/** Why Unlock recipe is off, or null when it is on. A waiting draw is the first thing to settle. */
+/**
+ * Why Unlock recipe is off, or null when it is on. A waiting draw is the first thing to settle;
+ * an age that has not begun comes next (`locked`).
+ */
 export function unlockOff(s: {
   pending: boolean;
   poolSize: number;
   canAfford: boolean;
+  /** the age's recipes are not open yet */
+  locked?: boolean;
 }): UnlockOff | null {
   if (s.pending) return 'pending';
+  if (s.locked) return 'locked';
   if (s.poolSize === 0) return 'noPool';
   return s.canAfford ? null : 'funds';
 }

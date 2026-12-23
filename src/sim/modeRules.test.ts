@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_RULES,
+  MODE_RULES,
+  RULE_META,
+  modeRules,
+  resetRules,
+  rulesFrom,
+  setRules,
+  type Rules,
+} from './rules';
+import { GAME_MODES, type GameMode } from './gameMode';
+import { scaleGoal } from './ages';
+import { startStock } from './step';
+
+/** each row of the difficulty table: the rule, and whether a higher value makes the game harder */
+const ROWS: { key: keyof Rules; harder: 'up' | 'down' }[] = [
+  { key: 'startMoney', harder: 'down' },
+  { key: 'payoutMul', harder: 'down' },
+  { key: 'failPenaltyMul', harder: 'up' },
+  { key: 'deadlineMul', harder: 'down' },
+  { key: 'eventRateMul', harder: 'up' },
+  { key: 'eventLossMul', harder: 'up' },
+  { key: 'eventFailFine', harder: 'up' },
+  { key: 'trackWearMul', harder: 'up' },
+  { key: 'trackRepairPrice', harder: 'up' },
+  { key: 'runningCostMul', harder: 'up' },
+  { key: 'startSuppliesMul', harder: 'down' },
+  { key: 'ageGoalMul', harder: 'up' },
+];
+
+describe('what a new game of each difficulty starts with', () => {
+  it('is the shipped rules, then the mode table, for every row', () => {
+    for (const mode of GAME_MODES) {
+      const r = modeRules(mode);
+      for (const { key } of ROWS) {
+        const want = MODE_RULES[mode][key] ?? DEFAULT_RULES[key];
+        expect(r[key], `${mode}.${String(key)}`).toBe(want);
+      }
+      // nothing outside the table moves
+      for (const k of Object.keys(DEFAULT_RULES) as (keyof Rules)[])
+        if (!(k in MODE_RULES[mode])) expect(r[k], `${mode}.${String(k)}`).toBe(DEFAULT_RULES[k]);
+    }
+  });
+
+  it('keeps the ratios of the table around Normal', () => {
+    const n = modeRules('normal');
+    const e = modeRules('easy');
+    const h = modeRules('hard');
+    expect(n.startMoney).toBe(15000);
+    expect(e.startMoney / n.startMoney).toBe(1.5);
+    expect(h.startMoney / n.startMoney).toBeCloseTo(0.625, 1);
+    expect(e.payoutMul / n.payoutMul).toBeCloseTo(1.2, 10);
+    expect(e.failPenaltyMul).toBe(0);
+    expect(h.failPenaltyMul / n.failPenaltyMul).toBe(2);
+    expect(e.deadlineMul / n.deadlineMul).toBe(1.5);
+    expect(h.deadlineMul / n.deadlineMul).toBeCloseTo(0.8, 10);
+    expect(e.eventRateMul / n.eventRateMul).toBe(0.5);
+    expect(h.eventRateMul / n.eventRateMul).toBe(1.5);
+    expect(e.eventLossMul).toBe(0);
+    expect(h.eventFailFine).toBeGreaterThan(0);
+    expect([e.trackWearMul, n.trackWearMul, h.trackWearMul]).toEqual([0.5, 1, 1.5]);
+    expect([e.trackRepairPrice, n.trackRepairPrice, h.trackRepairPrice]).toEqual([0.2, 0.4, 0.6]);
+    expect([e.runningCostMul, n.runningCostMul, h.runningCostMul]).toEqual([0.7, 1, 1.2]);
+    expect(e.startSuppliesMul / n.startSuppliesMul).toBe(2);
+    expect([e.ageGoalMul, n.ageGoalMul, h.ageGoalMul]).toEqual([0.7, 1, 1.3]);
+  });
+
+  it('is never easier on a harder mode, on any row', () => {
+    const order: GameMode[] = ['easy', 'normal', 'hard'];
+    for (const { key, harder } of ROWS)
+      for (let i = 1; i < order.length; i++) {
+        const soft = modeRules(order[i - 1])[key];
+        const hard = modeRules(order[i])[key];
+        if (harder === 'up')
+          expect(hard, `${order[i]}.${String(key)}`).toBeGreaterThanOrEqual(soft);
+        else expect(hard, `${order[i]}.${String(key)}`).toBeLessThanOrEqual(soft);
+      }
+  });
+
+  it('takes every value inside the range its tuning row allows', () => {
+    for (const mode of GAME_MODES)
+      for (const [k, v] of Object.entries(MODE_RULES[mode])) {
+        const meta = RULE_META.find((m) => m.key === k)!;
+        expect(meta, k).toBeDefined();
+        expect(v).toBeGreaterThanOrEqual(meta.min);
+        expect(v).toBeLessThanOrEqual(meta.max);
+      }
+  });
+
+  it('starts Easy with twice the coal and water, and nothing else changed', () => {
+    const stockOf = (m: GameMode) => {
+      setRules(modeRules(m));
+      return startStock();
+    };
+    try {
+      const base = stockOf('normal');
+      const easy = stockOf('easy');
+      expect(easy.coal).toBe(base.coal * 2);
+      expect(easy.water).toBe(base.water * 2);
+      expect(easy.wheat).toBe(base.wheat);
+      expect(easy.wood).toBe(base.wood);
+      expect(stockOf('hard')).toEqual(base);
+    } finally {
+      resetRules();
+    }
+  });
+
+  it('scales an age goal by the mode, as a whole number', () => {
+    for (const mode of GAME_MODES)
+      for (const t of [1, 3, 10, 150000]) {
+        const s = scaleGoal(t, modeRules(mode).ageGoalMul);
+        expect(Number.isInteger(s)).toBe(true);
+        expect(s).toBeGreaterThanOrEqual(1);
+      }
+    expect(scaleGoal(10)).toBe(10);
+  });
+});
+
+describe('a save from before', () => {
+  it('loads with the rules it had, and the rules it never had are neutral', () => {
+    const old: Partial<Rules> = { startMoney: 40000, payoutMul: 1, trackRepairPrice: 0.4 };
+    const r = rulesFrom(old);
+    expect(r.startMoney).toBe(40000);
+    expect(r.eventLossMul).toBe(1);
+    expect(r.eventFailFine).toBe(0);
+    expect(r.startSuppliesMul).toBe(1);
+    expect(r.ageGoalMul).toBe(1);
+  });
+
+  it('is not given the mode table by loading (only a new game takes it)', () => {
+    // rulesFrom is what a save goes through: it never reads MODE_RULES
+    expect(rulesFrom({ startMoney: 40000 }).trackRepairPrice).toBe(DEFAULT_RULES.trackRepairPrice);
+  });
+});

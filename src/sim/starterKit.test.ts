@@ -1392,6 +1392,8 @@ describe('the engines the kit no longer hands out', () => {
   it('let a Diesel-age recipe draw offer BM-50 and Muki, and the workshop build them', () => {
     const w = newGame();
     w.crafting.economy.money = 1e9;
+    // the Diesel age has begun: its recipes are open
+    w.crafting.economy.tier = 1;
     const finds = ['bm50', 'muki'];
     const offered = new Set<string>();
     for (let n = 0; n < 300 && offered.size < finds.length; n++) {

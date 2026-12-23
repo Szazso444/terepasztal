@@ -27,10 +27,18 @@ import { worldToTileInt, tileToWorld } from './engine/iso';
 import { ATLAS_GROUPS, wornTrackGroups } from './art/index';
 import { BEAM_RIDE, onBeam } from './art/trackIllustrated';
 import { layableTrack, mapFromLevel, type LevelData } from './world/level';
-import { rules, applyGameRules, daySeconds } from './sim/rules';
+import { rules, applyGameRules, applyModeRules, daySeconds } from './sim/rules';
 import { setSupplyMode, supplyMode, type SupplyMode } from './sim/supply';
 import { gameMode, setGameMode, hasGlobalStock, supplyOfMode, type GameMode } from './sim/gameMode';
-import { ageDef, ageStatus, LAST_AGE, railAge, type AgeSnapshot } from './sim/ages';
+import {
+  ageDef,
+  ageStatus,
+  LAST_AGE,
+  nextAge,
+  railAge,
+  shownAge,
+  type AgeSnapshot,
+} from './sim/ages';
 import { setIntentAndReload, testingLevel, setTestingLevel, type LandBought } from './intent';
 import { Editor } from './editor/editor';
 import { ageUpText } from './ui/ageUpText';
@@ -683,6 +691,8 @@ export class Game implements UiHost {
     setSeasonOffset(seasonFromDate());
     this.clock.time = daySeconds() * 0.5;
     this.applySeason(true);
+    // a brand-new game takes its difficulty's rules (a level plays Normal: the level sets its own)
+    if (!start) applyModeRules(gameMode());
     this.economy.money = start ? start.money : rules.startMoney;
     this.resourceBar.snapMoney();
     this.placeLandmarks();
@@ -723,7 +733,7 @@ export class Game implements UiHost {
       this.toolbar.refresh();
     }
     this.stores.beginFlowHistory();
-    audio.setAge(ageDef(this.economy.tier).id);
+    audio.setAge(ageDef(shownAge(this.economy.tier)).id);
   }
 
   /** Place a level's pre-built content into a fresh world (no economy). */
@@ -848,6 +858,7 @@ export class Game implements UiHost {
       contracts,
       modifiers: this.events,
       map: this.situationMap,
+      loss: { mul: rules.eventLossMul, fine: rules.eventFailFine },
       fx: {
         // the situations count in days, the weather in seconds of game time
         setWeather: (kind, intensity, untilDay) => {
@@ -887,7 +898,7 @@ export class Game implements UiHost {
       this.situations.dismiss(p);
       const def = this.situations.def(p.id);
       if (!def) continue;
-      const r = situationResult(def, p.outcome, this.economy.tier);
+      const r = situationResult(def, p.outcome, this.economy.tier, p.fine);
       if (alertOn(this.settings.alerts, 'event', 'toast'))
         this.toasts.push(r.text, r.tone === 'good' ? 'good' : 'warn', r.chips);
     }
@@ -2046,7 +2057,7 @@ export class Game implements UiHost {
     this.stores.beginFlowHistory();
     this.restoringWorld = false;
     this.refreshBridges();
-    audio.setAge(ageDef(this.economy.tier).id);
+    audio.setAge(ageDef(shownAge(this.economy.tier)).id);
     this.storeLoadedGround();
   }
   /**
@@ -2527,7 +2538,7 @@ export class Game implements UiHost {
       120,
     );
     sfx('tier.up');
-    audio.setAge(ageDef(tier).id);
+    audio.setAge(ageDef(shownAge(tier)).id);
     // an age that is ready behind this one is found at the next step, not an hour from now
     this.sim.nextAgeCheck = 0;
   }
@@ -3146,12 +3157,13 @@ export class Game implements UiHost {
     };
     const ages = ageStatus(this.economy.tier, this.ageSnapshot());
     const era = eraView(ages, this.economy.tier);
-    const next = ages[this.economy.tier + 1];
-    const nextAge =
+    const nextAt = nextAge(this.economy.tier);
+    const next = nextAt === null ? undefined : ages[nextAt];
+    const nextOne =
       era.percent !== undefined && next ? { name: ageName(next.id), percent: era.percent } : null;
     const grow = this.growLine(words);
     line.update(
-      goalView(state, words, { grow, tip: tips[0]?.text ?? null, nextAge }),
+      goalView(state, words, { grow, tip: tips[0]?.text ?? null, nextAge: nextOne }),
       performance.now(),
     );
   }

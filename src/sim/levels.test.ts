@@ -8,7 +8,7 @@ import { STR } from '../strings';
 import type { Rng } from '../engine/rng';
 import { forAll, shrinkArray, shrinkInt } from '../testing/property';
 import { MAX_LEVEL, levelCap, ageOfLevel } from './levels';
-import { LAST_AGE, ageDef } from './ages';
+import { AGE_DEFS, LAST_AGE, ageDef } from './ages';
 import { Builder } from './build';
 import { Economy } from './economy';
 import {
@@ -98,8 +98,10 @@ function house(w: ReturnType<typeof world>, x: number, y: number): House {
 
 describe('levels by age', () => {
   it('gives one level per age from the age a building appears in', () => {
-    expect([0, 1, 2, 3, 4, 5].map((a) => levelCap(0, a))).toEqual([1, 2, 3, 4, 5, 6]);
-    expect([1, 2, 3, 4, 5].map((a) => levelCap(1, a))).toEqual([1, 2, 3, 4, 5]);
+    // Nuclear and Hyper are hidden: their levels (4 and 6) open with Magnetic, the age that follows
+    // Nuclear and the last one shown. A save that already stands in Nuclear keeps its level 4.
+    expect([0, 1, 2, 3, 4, 5].map((a) => levelCap(0, a))).toEqual([1, 2, 3, 4, 6, 6]);
+    expect([1, 2, 3, 4, 5].map((a) => levelCap(1, a))).toEqual([1, 2, 3, 5, 5]);
     expect(levelCap(2, 5)).toBe(4);
     for (let first = 0; first <= LAST_AGE; first++)
       for (let age = -2; age <= LAST_AGE + 3; age++) {
@@ -109,12 +111,17 @@ describe('levels by age', () => {
         // never falls as the ages pass
         expect(levelCap(first, age + 1)).toBeGreaterThanOrEqual(cap);
       }
-    // a level opens in the age `ageOfLevel` names, and not in the age before it
+    // a level opens in the (shown) age `ageOfLevel` names, and in no shown age before it
+    const shown = AGE_DEFS.flatMap((a, i) => (a.hidden ? [] : [i]));
     for (let first = 0; first <= LAST_AGE; first++)
       for (let level = 2; level <= MAX_LEVEL; level++) {
         const opens = ageOfLevel(first, level);
-        expect(levelCap(first, opens)).toBe(level);
-        expect(levelCap(first, opens - 1)).toBe(level - 1);
+        // a level no age opens is the building's last
+        if (opens > LAST_AGE) continue;
+        expect(shown, `first ${first} level ${level}`).toContain(opens);
+        expect(levelCap(first, opens)).toBeGreaterThanOrEqual(level);
+        for (const before of shown.filter((s) => s < opens))
+          expect(levelCap(first, before)).toBeLessThan(level);
       }
     expect(STATION_MAX_LEVEL).toBe(MAX_LEVEL);
   });
@@ -163,6 +170,19 @@ describe('levels by age', () => {
           );
         }
       }
+  });
+
+  it('gives a level that opens in a hidden age to the shown age after it', () => {
+    // a Farm Halt (first age 0) reaches level 4 in Nuclear, which is hidden: Magnetic opens it
+    const w = world(0);
+    const s = new Station('farm', 10, 10);
+    s.level = 3;
+    w.economy.tier = 2;
+    expect(w.builder.canUpgrade(s).reason).toBe(STR.build.levelOpens(4, ageName(4)));
+    w.economy.tier = 4;
+    expect(w.builder.canUpgrade(s).ok).toBe(true);
+    s.level = 5;
+    expect(w.builder.canUpgrade(s).ok).toBe(true);
   });
 
   it('caps works and houses the same way', () => {
@@ -258,7 +278,8 @@ describe('levels by age', () => {
       expect(s.stored('wheat')).toBeCloseTo(LEVELS.production[2]);
       const c = w.builder.canUpgrade(s);
       expect(c.ok).toBe(false);
-      expect(c.reason).toBe(STR.build.levelOpens(4, ageName(3)));
+      // level 4 belongs to Nuclear, which is hidden: Magnetic opens it
+      expect(c.reason).toBe(STR.build.levelOpens(4, ageName(4)));
       expect(w.builder.upgradeStation(s)).toBe(false);
       expect(s.level).toBe(3);
     }
@@ -675,12 +696,27 @@ const oracle = {
     for (let age = first + 1; age <= through; age++) level = Math.min(MAX_LEVEL, level + 1);
     return level;
   },
+  /** The shown age that opens what age `i` opens: itself, else the next shown one, else the last. */
+  home(i: number) {
+    const shown = AGE_DEFS.flatMap((a, k) => (a.hidden ? [] : [k]));
+    return shown.find((s) => s >= i) ?? shown[shown.length - 1];
+  },
+  /**
+   * The level of a works whose first age is `first`, in `age`: the ages after the shown one it is in
+   * whose levels open with it (hidden ones) count too, but a game that stands in a hidden age counts
+   * only up to it.
+   */
+  levelIn(first: number, age: number) {
+    let through = age;
+    for (let i = age + 1; i <= LAST_AGE; i++) if (oracle.home(i) <= age) through = i;
+    return oracle.levelAfter(first, through);
+  },
   /** The level a works may be upgraded to, in any age. */
   top(def: OracleDef) {
     if (def.bridge) return BRIDGE_MAX_LEVEL;
     const last = def.lastTier;
     return typeof last === 'number' && Number.isInteger(last)
-      ? oracle.levelAfter(def.tier ?? 0, last)
+      ? oracle.levelIn(def.tier ?? 0, last)
       : MAX_LEVEL;
   },
   /** The answer `canUpgradeBuilding` must give for a works at `level` in `age`. */
@@ -692,13 +728,15 @@ const oracle = {
     if (o.level >= oracle.top(def)) return { ok: false, reason: STR.station.maxed };
     if (o.free || def.bridge) return { ok: true };
     const first = def.tier ?? 0;
-    if (o.level + 1 <= oracle.levelAfter(first, o.age)) return { ok: true };
+    if (o.level + 1 <= oracle.levelIn(first, o.age)) return { ok: true };
     // the next level opens `level` ages after the first one; no age opens it past the last
     const opens = first + o.level;
     return {
       ok: false,
       reason:
-        opens > LAST_AGE ? STR.station.maxed : STR.build.levelOpens(o.level + 1, ageName(opens)),
+        opens > LAST_AGE
+          ? STR.station.maxed
+          : STR.build.levelOpens(o.level + 1, ageName(oracle.home(opens))),
     };
   },
 };
@@ -961,7 +999,7 @@ describe('a works through ages, saves and the editor', () => {
               if (!done) {
                 expect(purse(), `${at}: paid for a refusal`).toEqual(before);
                 expect(reported.length, `${at}: reported a refusal`).toBe(told);
-                const ageOpens = free || level + 1 <= oracle.levelAfter(def.tier ?? 0, age);
+                const ageOpens = free || level + 1 <= oracle.levelIn(def.tier ?? 0, age);
                 if (work === null && level >= top && top < heldMax && ageOpens)
                   reach.cappedByLastTier++;
               } else {

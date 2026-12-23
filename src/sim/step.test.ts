@@ -1421,7 +1421,11 @@ describe('ageSnapshot against a count by hand', () => {
 
           const { snap, gridOnly } = ageByHand(c);
           // the land the game started on is reported beside the count, to show progress without it
-          expect(ageSnapshot(w)).toEqual({ ...snap, start: { chunks: w.regions.startCount } });
+          expect(ageSnapshot(w)).toEqual({
+            ...snap,
+            start: { chunks: w.regions.startCount },
+            goalMul: 1,
+          });
           const wired = c.wires.to - c.wires.from + 1;
           const plantReach = c.substations.filter((s) => c.plant && chebyshev(s, PLANT) <= 2);
           if (c.bought.length) seen.bought++;

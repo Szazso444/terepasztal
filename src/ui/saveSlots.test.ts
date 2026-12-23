@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { AGE_ORDER, STR } from '../strings';
-import { LAST_AGE } from '../sim/ages';
+import { LAST_AGE, shownAge } from '../sim/ages';
 import { SAVE_QUIET_VERSION, SAVE_VERSION, type SlotMeta } from '../sim/save';
 import { fmtMoney } from './dom';
 import {
@@ -35,8 +35,11 @@ const meta = (over: Partial<SlotMeta> = {}): SlotMeta => ({
 
 describe('what a save list says about one save', () => {
   it('names the age the save reached, the last one past the end', () => {
+    // a save in a hidden age is named for the shown age before it
     for (let age = 0; age <= LAST_AGE; age++)
-      expect(slotText(meta({ age }), NOW).detail).toContain(STR.ages.name[AGE_ORDER[age]]);
+      expect(slotText(meta({ age }), NOW).detail).toContain(
+        STR.ages.name[AGE_ORDER[shownAge(age)]],
+      );
     expect(slotText(meta({ age: LAST_AGE + 3 }), NOW).detail).toBe(
       slotText(meta({ age: LAST_AGE }), NOW).detail,
     );
