@@ -103,7 +103,7 @@ float iceMutes(in Water w) {
 }`,
   glsl: `${PAST}
 // plates of ice: r the distance to the gap round the plate, g its own number, b how it faces the light
-vec3 icePlates(vec2 p) {
+vec3 icePlates(vec2 p, float tight) {
   vec2 c = floor(p), to = vec2(0.0);
   float a = 9.0, b = 9.0, own = 0.0;
   for (int j = -1; j <= 1; j++)
@@ -115,13 +115,14 @@ vec3 icePlates(vec2 p) {
       if (d < a) { b = a; a = d; own = fract(r.x * 7.3 + r.y * 3.1); to = o; }
       else if (d < b) b = d;
     }
-  return vec3(b - a, own, dot(-to / max(a, 0.001), SUN));
+  // loose plates have worn each other round, where they lie close they fit
+  return vec3(mix(min(b - a, 1.25 * (0.66 - a)), b - a, tight), own, dot(-to / max(a, 0.001), SUN));
 }
 // a sheet of plates over what is there; keep: share of the plates that are there, gap: how far apart
 void iceSheet(inout Water w, vec2 p, float size, float keep, float gap, vec3 top, float a) {
   if (keep <= 0.0 || a <= 0.0) return;
   vec2 bent = p + (noiseAt(p, 3.1).rg - 0.5) * 0.5;
-  vec3 plate = icePlates(bent / size);
+  vec3 plate = icePlates(bent / size, near01(0.12, 0.03, gap));
   float soft = 0.03 + 1.6 * w.texel / size;
   // the last plates are small, what is left in the middle of their place
   float own = gap + 0.55 * near01(keep, keep - 0.5, plate.g);
@@ -135,13 +136,23 @@ void iceSheet(inout Water w, vec2 p, float size, float keep, float gap, vec3 top
   c = mix(c, vec3(0.50, 0.68, 0.76), rim * near01(0.2, -0.8, plate.b) * 0.55);
   lay(w, c, on);
 }
+// the drifts' own way: drawn out along the wind that laid them
+vec2 iceTurned(vec2 v) { return vec2(v.x * 0.80 + v.y * 0.60, (v.y * 0.80 - v.x * 0.60) * 2.6); }
+float iceDrift(vec2 q) { return 0.62 * noiseAt(q, 21.0).r + 0.38 * noiseAt(q + 3.0, 8.0).g; }
+// melt that stands on the ice, clear and blue, deeper in its middle
+float icePooled(vec4 worn, float thaw) { return near01(0.60, 0.625, worn.g + 0.08 * (worn.a - 0.5)) * near01(0.3, 0.9, thaw); }
+vec3 icePool(in Water w, vec4 worn) {
+  vec3 c = mix(vec3(0.52, 0.76, 0.79), vec3(0.25, 0.55, 0.63), near01(0.60, 0.74, worn.g));
+  return c + near01(0.70, 0.95, surfaceSwell.r) * 0.08;
+}
 void ice(inout Water w) {
   float frost = uIce.x, thaw = uIce.y;
   if (frost <= 0.0 || w.wet <= 0.0) return;
   vec4 lie;
   float past = icePast(w, lie);
   if (past < -0.45) return;
-  float shut = near01(0.05, 0.17, past);
+  // in a thaw it comes apart into plates again before it goes, the thickest last
+  float shut = near01(0.05, 0.17, past) * (1.0 - thaw * near01(0.62, 0.34, past));
   vec3 pale = mix(vec3(0.74, 0.86, 0.90), vec3(0.90, 0.95, 0.98), uIce.z);
   if (shut < 1.0) {
     // before it freezes the water is dark, heavy and dull
@@ -149,8 +160,8 @@ void ice(inout Water w) {
     w.color = mix(w.color, mix(vec3(dot(w.color, vec3(0.3, 0.5, 0.2))), w.color, 0.55) * vec3(0.72, 0.84, 0.92), chill * 0.7);
     vec2 flow = lie.gb * 2.0 - 1.004;
     float runs = min(1.0, length(flow)) * near01(0.2, 0.7, w.river);
-    float keep = near01(-0.14, 0.12, past) * 0.92 + thaw * 0.12 * near01(-0.2, 0.0, past);
-    float gap = mix(0.20, 0.02, near01(0.0, 0.16, past)) + 0.14 * thaw;
+    float keep = near01(-0.14, 0.12, past) * 0.92 + thaw * 0.12 * near01(-0.2, 0.05, past);
+    float gap = mix(0.20, 0.02, near01(0.0, 0.16 + 0.34 * thaw, past));
     if (runs > 0.05) {
       // plates adrift: two sheets that go with the river, each fading in as the other goes
       float drift = near01(-0.42, -0.02, past) * (0.42 + 0.30 * thaw);
@@ -162,7 +173,14 @@ void ice(inout Water w) {
           runs * shows * near01(0.02, 0.12, w.shore));
       }
     }
-    iceSheet(w, w.at, 0.62, keep, gap, pale, near01(-0.16, -0.06, past) * w.wet * (1.0 - shut * 0.0));
+    vec3 top = pale;
+    if (thaw > 0.0) {
+      // rotten ice: grey and wet, with pools of melt on it
+      vec4 worn = noiseAt(w.at, 11.0);
+      top = mix(top, mix(vec3(0.70, 0.80, 0.83), vec3(0.84, 0.90, 0.92), worn.r), thaw);
+      top = mix(top, icePool(w, worn), icePooled(worn, thaw));
+    }
+    iceSheet(w, w.at, mix(0.62, 0.95, thaw), keep, gap, top, near01(-0.16, -0.06, past) * w.wet);
   }
   if (shut <= 0.0) return;
   // closed ice: dark and clear while it is thin, then pale and full of air
@@ -180,22 +198,27 @@ void ice(inout Water w) {
   c = mix(c, vec3(0.30, 0.47, 0.56), near01(0.955, 0.99, a3) * (0.30 + 0.5 * thaw) * fine);
   c = mix(c, vec3(0.93, 0.98, 1.0), max(crack * 0.75, hair * 0.55) * (1.0 - 0.4 * thaw));
   // snow lies on it in drifts that the wind has drawn out, bare ice between them
-  vec2 q = vec2(w.at.x * 0.80 + w.at.y * 0.60, (w.at.y * 0.80 - w.at.x * 0.60) * 2.6);
-  float lies = 0.62 * noiseAt(q, 21.0).r + 0.38 * noiseAt(q + 3.0, 8.0).g + 0.20 * near01(0.5, 0.0, w.shore);
+  vec2 q = iceTurned(w.at);
+  float bank = 0.20 * near01(0.5, 0.0, w.shore) + (cloud.a - 0.5) * 0.05;
+  float lies = iceDrift(q) + bank;
   float want = mix(0.88, 0.40, uIce.z) + 0.42 * thaw;
-  float snow = near01(want - 0.05, want + 0.07, lies) * near01(0.06, 0.22, past);
-  float slope = bump(q, 21.0) * 0.9 + bump(w.at, 5.0) * 0.4;
-  vec3 white = vec3(0.905, 0.945, 0.985) * (0.97 + clamp(slope, -0.16, 0.12));
-  c = mix(c, c * 0.86, near01(want - 0.13, want - 0.03, lies) * (1.0 - snow) * 0.6);
-  c = mix(c, white, snow * 0.96);
+  float edge = 0.008 + 0.25 * w.texel, held = near01(0.06, 0.22, past);
+  float snow = near01(want - edge, want + edge, lies) * held;
+  // a hand high: it throws a little shade away from the light, and a dusting lies round it
+  float shade = near01(want - 0.01, want + 0.02, iceDrift(q + iceTurned(SUN) * 0.10) + bank) * held;
+  c = mix(c, vec3(0.80, 0.87, 0.91), near01(want - 0.13, want, lies) * held * 0.45);
+  c = mix(c, c * vec3(0.66, 0.76, 0.84), shade * (1.0 - snow) * 0.75 * fine);
+  // the colour of the snow on the land beside it, with soft blue hollows
+  vec3 white = mix(vec3(0.872, 0.892, 0.905), vec3(0.775, 0.815, 0.865), near01(0.50, 0.78, noiseAt(q + 5.0, 9.0).r) * 0.75);
+  white += clamp(bump(w.at, 5.0) * 0.35, -0.03, 0.05);
+  c = mix(c, white, snow);
   if (thaw > 0.0) {
-    // melt stands on it
-    float pool = near01(0.60 - 0.16 * thaw, 0.70 - 0.12 * thaw, cloud.g * 0.6 + broad.r * 0.4) * thaw;
-    c = mix(c, vec3(0.30, 0.61, 0.68), pool * 0.80 * (1.0 - snow));
+    vec4 worn = noiseAt(w.at, 11.0);
+    c = mix(c, mix(vec3(0.70, 0.80, 0.83), vec3(0.84, 0.90, 0.92), worn.r), thaw * 0.7 * (1.0 - snow));
+    c = mix(c, icePool(w, worn), icePooled(worn, thaw) * (1.0 - snow));
   }
   // the edge against the shore is broken and white
-  c = mix(c, vec3(0.93, 0.965, 0.99), near01(0.10, 0.015, w.shore + (cloud.a - 0.5) * 0.08) * 0.75);
-  float grey = dot(c, vec3(0.3, 0.5, 0.2));
+  c = mix(c, vec3(0.90, 0.925, 0.94), near01(0.10, 0.015, w.shore + (cloud.a - 0.5) * 0.08) * 0.75);
   lay(w, c, shut * w.wet);
   w.glow *= 1.0 - shut;
 }`,

@@ -76,6 +76,8 @@ interface Placed {
   phase: number;
   /** it gives way to a harbour's boats: pads and what rides the swell */
   loose: boolean;
+  /** the ice holds it */
+  held: boolean;
   /** where it rides, if it rides the swell */
   rides: number | null;
   /** it stays in the far view */
@@ -399,6 +401,7 @@ export class RiverBanks {
       phase,
       loose: afloat || piece.id.startsWith('lilies'),
       rides: afloat && body ? body.y : null,
+      held: false,
       far,
       sunken,
       stands,
@@ -456,18 +459,17 @@ export class RiverBanks {
     for (const [i, list] of this.tiles)
       for (const p of list) {
         if (turned) {
-          // pads and what rides the swell lie under the ice, and so does the foot of a stone
-          const iced = (p.loose || p.under !== null) && this.iced(i);
+          // pads lie under the ice, and so does the foot of a stone; a raft is held in it
+          const iced = (p.loose || p.under !== null) && this.iced(i),
+            gone = p.loose && ((iced && p.rides === null) || this.lanes.has(i));
+          p.held = iced;
           for (const s of spritesOf(p))
             if (s)
-              s.visible =
-                (near || (p.far && s !== p.foam)) &&
-                !(p.loose && (iced || this.lanes.has(i))) &&
-                !(iced && s === p.under);
+              s.visible = (near || (p.far && s !== p.foam)) && !gone && !(iced && s === p.under);
         }
         if (p.foam) p.foam.alpha = moving ? 0.8 + 0.2 * Math.sin(clock * 1.1 + p.phase) : 0.9;
         if (p.rides !== null && p.body)
-          p.body.y = p.rides + (moving ? 0.7 * Math.sin(clock * 1.4 + p.phase) : 0);
+          p.body.y = p.rides + (moving && !p.held ? 0.7 * Math.sin(clock * 1.4 + p.phase) : 0);
       }
   }
 }
