@@ -63,6 +63,7 @@ import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
 import type { ShoreLight, WaterFrame } from './water/parts';
 import { lightWater } from './water/shoreLights';
 import { editedShore } from './water/shore';
+import { surge } from './water/surge';
 import { WaterMesh } from './water/waterMesh';
 import { isRiver } from './waterPaint';
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
@@ -812,6 +813,7 @@ export class WorldRenderer {
       surface: (x, y) => this.surfacePoint(x, y),
       tint: () => this.propTint,
       behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
+      foams: () => this.water?.drawn === true,
       hidden: (x, y) => this.beamOver(x, y),
     });
     this.dressing = new Dressing({
@@ -1713,7 +1715,8 @@ export class WorldRenderer {
     this.strip.update(dt);
     this.reefs?.update(dt, this.waterClock, this.movingWater);
     this.dressing.update(this.view, dt);
-    this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater);
+    if (this.wind) surge.blow(this.view, this.wind, this.movingWater ? dt : 0);
+    this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater, this.view);
     this.banks.floaters.update(
       this.paused ? 0 : dt,
       dt,
