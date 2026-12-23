@@ -342,8 +342,13 @@ export class GoalCard {
   private drawStep(step: CardStep | null) {
     this.step = step;
     this.stepBox.style.display = step ? '' : 'none';
-    this.say.textContent = '';
-    if (step?.text) setRich(this.say, step.text);
+    const text = step?.text ?? '';
+    if (this.say.dataset.said !== text) {
+      this.say.dataset.said = text;
+      this.say.textContent = '';
+      delete this.say.dataset.rich;
+      if (text) setRich(this.say, text);
+    }
     this.say.className = `gc-say ${step?.tone ?? ''}`;
     const draw = (b: HTMLButtonElement, spec: CardButton | undefined) => {
       b.style.display = spec ? '' : 'none';
@@ -495,7 +500,10 @@ export class GoalCard {
       const p = this.parts.get(r.id) ?? this.addCell(r.id);
       const short = r.short > 0;
       p.root.classList.toggle('short', short);
-      p.count.textContent = `${fmtInt(Math.floor(r.have))}/${fmtInt(Math.ceil(r.need))}`;
+      // what is there needs no more figures than what the train takes of it
+      p.count.textContent = short
+        ? `${fmtInt(Math.floor(r.have))}/${fmtInt(Math.ceil(r.need))}`
+        : `✓ ${fmtInt(Math.ceil(r.need))}`;
       p.fill.style.width = `${Math.min(100, (r.have / r.need) * 100)}%`;
       const add = this.arrival(r.id, now);
       if (add && p.added.textContent !== add) restart(p.root, 'tick');

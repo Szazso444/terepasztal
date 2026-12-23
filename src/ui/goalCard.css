@@ -176,8 +176,8 @@
   background: var(--amber);
   transition: width 0.4s;
 }
-.gc-cell:not(.short) .gc-bar > i {
-  background: var(--text-good);
+.gc-cell:not(.short) .gc-bar {
+  display: none;
 }
 .gc-added {
   position: absolute;
