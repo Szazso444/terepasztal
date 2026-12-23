@@ -1,5 +1,6 @@
 /**
- * The posts of the electric line: the pylon, the wooden pole and the catenary mast. Sizes are in
+ * The posts of the electric line: the pylon, the wooden pole, the catenary mast, a plant's take-off and
+ * the anchor of a stay. Sizes are in
  * world metres from the ground at the foot, and the renderers hang their wires from the same
  * numbers. The wires themselves are never part of a picture.
  */
@@ -26,9 +27,17 @@ export const PYLON = {
   ],
 } as const;
 /** The wooden pole: two wires, on the insulators of one crossarm. */
-export const POWER_POLE = { height: 8, arm: { at: 7.6, half: 0.9 } } as const;
+export const POWER_POLE = { height: 6, arm: { at: 5.7, half: 0.9 } } as const;
 /** The catenary mast: its bracket holds both wires `reach` metres out, over the track's middle. */
 export const MAST = { height: 7.2, reach: 3.0, contact: 5.3, carrier: 6.5 } as const;
+
+/**
+ * The gantry a plant's wires start from, on its roof or at its wall: three wires, `across` metres
+ * from its middle along the beam, `at` metres over its foot.
+ */
+export const TAKEOFF = { height: 2.5, at: 2.5, across: [-1.1, 0, 1.1] } as const;
+/** The concrete block in the ground that a mast's stay is tied to, at its eye. */
+export const STAY_ANCHOR = { at: 0.5 } as const;
 
 /** The line runs along tile x or tile y; the crossarms stand across it. */
 export const LINE_AXES = ['x', 'y'] as const;
@@ -41,6 +50,8 @@ export const MAST_TURNS = 8;
 export const mastFrame = (toTrack: number) =>
   `structures/mast_${((Math.round(toTrack / (Math.PI / 4)) % MAST_TURNS) + MAST_TURNS) % MAST_TURNS}`;
 export const pylonFrame = (axis: LineAxis) => `structures/pylon_${axis}`;
+export const takeoffFrame = (axis: LineAxis) => `structures/takeoff_${axis}`;
+export const STAY_ANCHOR_FRAME = 'structures/stay_anchor';
 export const powerPoleFrame = (axis: LineAxis) => `structures/power_line_${axis}`;
 
 const W = 96;
@@ -130,16 +141,42 @@ function mast(turn: number | null): PixelBuf {
   return b;
 }
 
+function takeoff(axis: LineAxis): PixelBuf {
+  const b = new PixelBuf(W, H);
+  const at = (across: number, along: number, z: number) => placed(axis, across, along, z);
+  const beam = TAKEOFF.at - 0.6;
+  for (const s of [-1, 1]) {
+    bar(b, at(s * 1.4, 0.8, 0), at(s * 1.4, 0, beam), PAL.iron[2]);
+    bar(b, at(s * 1.4, 0, 0), at(s * 1.4, 0, beam), PAL.iron[0], 2);
+  }
+  bar(b, at(-1.5, 0, beam), at(1.5, 0, beam), PAL.iron[3]);
+  for (const x of TAKEOFF.across) bar(b, at(x, 0, beam + 0.2), at(x, 0, TAKEOFF.at), PAL.white);
+  b.outline(PAL.outline, 130);
+  return b;
+}
+
+function stayAnchor(): PixelBuf {
+  const b = new PixelBuf(W, H);
+  b.rect(OX - 3, OY - 2, 7, 3, PAL.stone[0]);
+  b.rect(OX - 2, OY - 3, 5, 1, PAL.stone[1]);
+  b.set(OX, OY - 4, PAL.iron[3]);
+  b.outline(PAL.outline, 170);
+  return b;
+}
+
 /** The plain names are the first picture of each, for menus. */
 export function addElectricFrames(ab: AtlasBuilder) {
   const add = (key: string, b: PixelBuf) => ab.add(key, b.toImageData(), OX, OY);
   for (const axis of LINE_AXES) {
     add(pylonFrame(axis), pylon(axis));
     add(powerPoleFrame(axis), powerPole(axis));
+    add(takeoffFrame(axis), takeoff(axis));
   }
   for (let k = 0; k < MAST_TURNS; k++) add(`structures/mast_${k}`, mast(k));
   add('structures/pylon', pylon('x'));
   add('structures/power_line', powerPole('x'));
   add('structures/mast', mast(0));
   add('structures/mast_post', mast(null));
+  add('structures/takeoff', takeoff('x'));
+  add(STAY_ANCHOR_FRAME, stayAnchor());
 }

@@ -18,7 +18,10 @@ GREEN = [(.05, .115), (.42, .02), (.95, .185), (.62, .285)]
 # 'all', on everything in it.
 OWN = [
     (r'townhouse_12$', ('tile', None)), (r'townhouse_52?$', ('flat', FLAT)), (r'townhouse_62?$', ('all', GREEN)),
-    (r'fuel_pump_r1$|water_tower|pylon|power_line|mast', ('none', None)), (r'ironworks', ('sheet', None)), (r'quarry|grinder|colliery', ('dark', None)),
+    (r'fuel_pump_r1$|water_tower|stay_anchor', ('none', None)),
+    # a post: all of its arms and its head may carry snow, never its legs
+    (r'pylon', ('all', [(0, 0), (1, 0), (1, .43), (0, .43)])), (r'power_line', ('all', [(0, 0), (1, 0), (1, .24), (0, .24)])),
+    (r'mast', ('all', [(0, 0), (1, 0), (1, .34), (0, .34)])), (r'takeoff', ('all', [(0, 0), (1, 0), (1, .55), (0, .55)])), (r'ironworks', ('sheet', None)), (r'quarry|grinder|colliery', ('dark', None)),
 ]
 def roof(px, name=''):
     """The roof mask (0..1) of one building's picture (h, w, 4, 0..1)."""

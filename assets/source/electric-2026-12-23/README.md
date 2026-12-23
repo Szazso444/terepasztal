@@ -1,6 +1,7 @@
 # The posts of the electric line, rendered 2026-12-23
 
-The pylon, the wooden pole of the Power Line and the catenary mast, modelled and rendered in
+The pylon, the wooden pole of the Power Line, the catenary mast, the take-off of a plant and the
+anchor of a mast's stay, modelled and rendered in
 Blender by `tools/asset-pipeline/electric/render.py`: everything is made in that script, no outside
 model or picture is used.
 
@@ -8,15 +9,18 @@ model or picture is used.
 python tools/asset-pipeline/electric/render.py --out assets/source/electric-2026-12-23
 ```
 
-| Picture              | Frame                        | What                                                                             |
-| -------------------- | ---------------------------- | -------------------------------------------------------------------------------- |
-| `pylon-x`, `pylon-y` | `structures/pylon_<axis>`    | steel lattice, 17 m; the line runs along that axis, the arms stand across it     |
-| `power_line-x`, `-y` | `structures/power_line_<..>` | wooden pole, 8 m, one crossarm, turned the same way                              |
-| `mast-0` to `mast-7` | `structures/mast_<k>`        | mast, 7.2 m; its bracket reaches k x 45 degrees from the map's +x towards its +y |
-| `mast_post`          | `structures/mast_post`       | the mast without a bracket                                                       |
+| Picture              | Frame                        | What                                                                                   |
+| -------------------- | ---------------------------- | -------------------------------------------------------------------------------------- |
+| `pylon-x`, `pylon-y` | `structures/pylon_<axis>`    | steel lattice, 17 m; the line runs along that axis, the arms stand across it           |
+| `power_line-x`, `-y` | `structures/power_line_<..>` | wooden pole, 6 m, one crossarm, turned the same way                                    |
+| `mast-0` to `mast-7` | `structures/mast_<k>`        | mast, 7.2 m; its bracket reaches k x 45 degrees from the map's +x towards its +y       |
+| `mast_post`          | `structures/mast_post`       | the mast without a bracket                                                             |
+| `takeoff-x`, `-y`    | `structures/takeoff_<..>`    | steel gantry, 2.5 m, three insulators; for a plant's roof or wall, turned as the pylon |
+| `stay_anchor`        | `structures/stay_anchor`     | concrete block in the grass, its eye 0.5 m up                                          |
 
-`structures/pylon`, `structures/power_line` and `structures/mast` show the first picture of each.
+`structures/pylon`, `power_line`, `mast` and `takeoff` show the first picture of each.
 No wire is in a picture: `src/art/electric.ts` holds in metres where wires hang. `electric.json`
 has each picture's size and anchor, the middle of the foot on the ground.
 `assets/source/models/models.json` names the frames, and `tools/illustrated-sprites.mjs` packs them.
-A post carries no snow in winter (`OWN` in `assets/source/season-2026-12-23/roof_snow.py`).
+In winter only a post's arms and head may carry snow (`OWN` in
+`assets/source/season-2026-12-23/roof_snow.py`).
