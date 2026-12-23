@@ -237,7 +237,8 @@ export class OverheadLines {
     const turn = Math.PI / 4,
       off = Math.abs(m.toTrack - Math.round(m.toTrack / turn) * turn),
       frame = mastFrame(m.toTrack);
-    return off < 0.09 && Math.abs(m.reach - MAST_REACH) < 0.02 && this.atlas?.has(frame)
+    // a picture's bracket is at the open line's height
+    return !m.low && off < 0.09 && Math.abs(m.reach - MAST_REACH) < 0.02 && this.atlas?.has(frame)
       ? frame
       : null;
   }

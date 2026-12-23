@@ -30,6 +30,12 @@ const SHARE = 0.7;
 const BEHIND = 0.25;
 /** How a mast with both sides taken is moved along its span, tiles, nearest first. */
 const MOVES = [0, 0.5, -0.5, 1, -1, 1.5, -1.5];
+/**
+ * The height the wire comes down to in a tunnel, under the crown of a portal's arch (34 px), and
+ * the tiles of open line it takes to come down.
+ */
+export const TUNNEL_WIRE_M = 4.9;
+const RAMP = 2.5;
 /** A stay's block: how far out from the mast, away from the track, and past the end, tiles. */
 const STAY_OUT = 0.22,
   STAY_PAST = 0.3;
@@ -100,6 +106,8 @@ export interface MastPlan {
   anchor: boolean;
   stay: { from: Vec2; to: Vec2; foot: Vec2; at: Vec2 } | null;
   cap?: number;
+  /** it holds a wire that comes down to a tunnel */
+  low: boolean;
   /** behind its track, seen from the camera */
   far: boolean;
   hv: boolean;
@@ -365,6 +373,29 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
 
   const held = runs.map(supportsOf);
 
+  const tunnels = new Map<number, boolean>(),
+    under = (tx: number, ty: number) => {
+      const key = ty * source.track.w + tx;
+      let is = tunnels.get(key);
+      if (is === undefined) tunnels.set(key, (is = source.tunnel(tx, ty)));
+      return is;
+    };
+  /** how much lower than on open line both wires hang at a tile position, metres */
+  const dropAt = (p: Vec2): number => {
+    const tx = Math.round(p.x),
+      ty = Math.round(p.y),
+      reach = Math.ceil(RAMP);
+    let near = RAMP;
+    for (let dy = -reach; dy <= reach; dy++)
+      for (let dx = -reach; dx <= reach; dx++) {
+        if (!under(tx + dx, ty + dy)) continue;
+        const ox = Math.max(0, Math.abs(p.x - tx - dx) - 0.5),
+          oy = Math.max(0, Math.abs(p.y - ty - dy) - 0.5);
+        near = Math.min(near, Math.hypot(ox, oy));
+      }
+    return (WIRE_M - TUNNEL_WIRE_M) * (1 - near / RAMP);
+  };
+
   /** the mast that would hold the run at arc `s`, on open line */
   const standAt = (run: Run, s: number) => {
     const { p, tx, ty, edge } = onRun(run, s);
@@ -417,16 +448,17 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
     const { foot, p, tx, ty, edge, s } = found;
     list[i] = s;
     const rail = source.rail(p.x, p.y),
+      drop = dropAt(p),
       at = (q: Vec2, m: number): Vec2 => {
         const w = tileToWorld(q.x, q.y);
         return { x: w.x, y: w.y + rail - m * M_PX };
       },
       arm: Vec2[][] = [
         // the stay from the top of the mast, the bracket, and the arm that holds the contact wire
-        [at(foot, MAST_M), at(p, CARRIER_M)],
-        [at(foot, CARRIER_M - 0.5), at(p, CARRIER_M)],
-        [at(foot, WIRE_M + 0.3), at(p, WIRE_M)],
-        [at(p, CARRIER_M), at(p, WIRE_M)],
+        [at(foot, MAST_M), at(p, CARRIER_M - drop)],
+        [at(foot, CARRIER_M - 0.5 - drop), at(p, CARRIER_M - drop)],
+        [at(foot, WIRE_M + 0.3 - drop), at(p, WIRE_M - drop)],
+        [at(p, CARRIER_M - drop), at(p, WIRE_M - drop)],
       ];
     let stay: MastPlan['stay'] = null;
     if (anchor) {
@@ -454,6 +486,7 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       arm,
       anchor: anchor !== 0,
       stay,
+      low: drop > 0.05,
       cap: source.cap?.(Math.round(foot.x), Math.round(foot.y)),
       far: foot.x + foot.y < p.x + p.y - 0.05,
       hv: edge.kind === 'hv_catenary',
@@ -472,14 +505,15 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
         along = (u: number) => from + (back ? edge.length - u : u),
         tunnel = source.tunnel(edge.x, edge.y),
         hang = (u: number) => {
-          const p = pointAt(edge.pts, at, u);
+          const p = pointAt(edge.pts, at, u),
+            drop = dropAt(p);
           return {
-            top: screen(p, p, carrierAt(supports, along(u))),
-            low: screen(p, p, WIRE_M),
+            top: screen(p, p, carrierAt(supports, along(u)) - drop),
+            low: screen(p, p, WIRE_M - drop),
           };
         };
       const contact = edge.pts.map((p) => {
-        const s = screen(p, p, WIRE_M);
+        const s = screen(p, p, WIRE_M - dropAt(p));
         return { x: p.x, y: p.y, sx: s.x, sy: s.y };
       });
       const carrier: Vec2[] = [],

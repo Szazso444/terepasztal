@@ -4,7 +4,7 @@
  * rises in about a second where the engine can draw from the wire over it and folds where it
  * cannot. Running, it throws a small spark now and then, more of them in winter.
  */
-import { Container, Sprite, Texture } from 'pixi.js';
+import { Container, type Texture } from 'pixi.js';
 import { tileToWorld, type Vec2 } from '../engine/iso';
 import locoFitJson from '../data/locoFit.json';
 import type { Collector } from '../data/content';
@@ -47,6 +47,8 @@ const HEAD_HALF_M = 0.8,
 const SPARKS = 0.6,
   WINTER_SPARKS = 2.5;
 const SPARK_S = 0.09;
+const SPARK_PAINTS = [0xffffff, 0x8fc8ff];
+let sparkPaints: Texture | null = null;
 
 /** Its paints, the columns of one strip texture. */
 const DARK = 0,
@@ -196,7 +198,7 @@ interface Drawn {
 }
 
 interface Spark {
-  view: Sprite;
+  view: StrokeMesh;
   left: number;
 }
 
@@ -272,6 +274,8 @@ export class Pantographs {
       d.foot = foot;
       d.z = state.z + 0.012;
       d.view.zIndex = d.z;
+      // a portal cuts the pantograph as it cuts the body under it
+      if (d.view.mask !== owner.mask) d.view.mask = owner.mask;
       setOwnTint(d.view, state.tint, state.share);
       if (usable && d.lift === 1 && state.speed > 0.05) {
         const rate = this.winter() ? WINTER_SPARKS : SPARKS;
@@ -290,19 +294,43 @@ export class Pantographs {
       }
   }
 
+  /** A spark: a white-hot core and a few blue rays, its own light at night. */
   private spark(at: Vec2, z: number) {
     let s = this.sparks.find((q) => q.left <= 0);
     if (!s) {
-      const view = this.layer.addChild(new Sprite({ texture: Texture.WHITE, label: 'emissive' }));
-      view.anchor.set(0.5);
+      sparkPaints ??= stripTexture(SPARK_PAINTS);
+      const view = this.layer.addChild(new StrokeMesh([], this.lines.screenScale, sparkPaints));
+      view.label = 'emissive';
       view.blendMode = 'add';
       s = { view, left: 0 };
       this.sparks.push(s);
     }
     s.left = SPARK_S;
-    const size = 1.5 + this.random() * 1.5;
-    s.view.setSize(size, size);
-    s.view.tint = this.random() < 0.4 ? 0xffffff : 0x8fc8ff;
+    const strokes: Stroke[] = [
+      {
+        pts: [
+          { x: -1.4, y: 0 },
+          { x: 1.4, y: 0 },
+        ],
+        width: 2.4,
+        colour: 0,
+      },
+    ];
+    const turn = this.random() * Math.PI;
+    for (let i = 0; i < 5; i++) {
+      const a = turn + (i * Math.PI * 2) / 5,
+        reach = 3 + this.random() * 4;
+      strokes.push({
+        pts: [
+          { x: 0, y: 0 },
+          { x: Math.cos(a) * reach, y: Math.sin(a) * reach * 0.7 },
+        ],
+        width: 0.8,
+        colour: 1,
+      });
+    }
+    s.view.rescale(this.lines.screenScale);
+    s.view.set(strokes);
     s.view.position.set(at.x + (this.random() - 0.5) * 3, at.y + (this.random() - 0.5) * 1.5);
     s.view.zIndex = z;
     s.view.visible = true;

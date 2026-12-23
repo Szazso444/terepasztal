@@ -4,6 +4,7 @@ import { TrackGraph, type TrackClass } from '../world/track';
 import {
   M_PX,
   MAST_REACH,
+  TUNNEL_WIRE_M,
   WIRE_M,
   planOverhead,
   tileLines,
@@ -258,5 +259,24 @@ describe('the masts', () => {
       expect(Math.min(...rails.map((q) => dist(q, m.foot)))).toBeGreaterThan(0.4);
     expect(t.get(10, 10)!.links.length).toBeGreaterThan(0);
     expect(t.connected(10, 10, Dir.N)).toBe(true);
+  });
+});
+
+describe('the wire at a tunnel', () => {
+  it('comes down under the arch over the last tiles, and stays high away from it', () => {
+    const t = graph();
+    lay(t, 2, 5, 22, 5);
+    const plan = planOverhead(source(t, { tunnel: (x) => x >= 14 && x <= 18 })),
+      height = (x: number) => {
+        const p = plan.wires.flatMap((w) => w.contact).find((q) => Math.abs(q.x - x) < 0.07)!;
+        return (tileToWorld(p.x, p.y).y - p.sy) / M_PX;
+      };
+    expect(height(8)).toBeCloseTo(WIRE_M, 6);
+    expect(height(13.5)).toBeCloseTo(TUNNEL_WIRE_M, 6);
+    expect(height(16)).toBeCloseTo(TUNNEL_WIRE_M, 6);
+    expect(height(12.25)).toBeGreaterThan(TUNNEL_WIRE_M);
+    expect(height(12.25)).toBeLessThan(WIRE_M);
+    // the crown of a portal's arch is 34 px over the rail
+    expect(TUNNEL_WIRE_M * M_PX).toBeLessThan(34);
   });
 });
