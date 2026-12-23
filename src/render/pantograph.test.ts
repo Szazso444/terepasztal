@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import { Container } from 'pixi.js';
+import { tileToWorld, type Vec2 } from '../engine/iso';
+import { OverheadLines } from './overheadLines';
+import { M_PX, WIRE_M, type OverheadPlan, type WirePoint } from './overheadPlan';
+import { FOLDED_M, Pantographs, footOf, pantographPose, type PantographFit } from './pantograph';
+import type { Ground } from './slope';
+
+const FIT: PantographFit = { at: -0.95, roof: 3.9, kind: 'arm' };
+
+/** A straight wire through `mid` heading `angle`, over a rail climbing `sgx`, `sgy` px a tile. */
+function wireThrough(mid: Vec2, angle: number, rail: (x: number, y: number) => number) {
+  const contact: WirePoint[] = [];
+  for (let i = -24; i <= 24; i++) {
+    const x = mid.x + Math.cos(angle) * i * 0.125,
+      y = mid.y + Math.sin(angle) * i * 0.125,
+      w = tileToWorld(x, y);
+    contact.push({ x, y, sx: w.x, sy: w.y + rail(x, y) - WIRE_M * M_PX });
+  }
+  const plan: OverheadPlan = {
+    wires: [
+      {
+        key: 'a',
+        x: Math.round(mid.x),
+        y: Math.round(mid.y),
+        kind: 'catenary',
+        live: true,
+        tunnel: false,
+        contact,
+        carrier: [],
+        droppers: [],
+      },
+    ],
+    masts: [],
+    feeders: [],
+  };
+  return plan;
+}
+
+describe('the pantograph', () => {
+  it('touches the wire at all 192 headings, on the level and on slopes', () => {
+    for (const [sgx, sgy] of [
+      [0, 0],
+      [-10, 0],
+      [0, 10],
+    ])
+      for (let f = 0; f < 192; f++) {
+        const angle = (f * Math.PI * 2) / 192,
+          rail = (x: number, y: number) => -30 + sgx * (x - 10) + sgy * (y - 10),
+          ground: Ground = { dz: rail(10, 10), sgx, sgy },
+          carrier = { x: 10, y: 10, angle, ground },
+          foot = footOf(carrier, FIT.at),
+          // the wire lies a little beside the body's axis, as on a curve
+          mid = { x: foot.x - Math.sin(angle) * 0.08, y: foot.y + Math.cos(angle) * 0.08 },
+          lines = new OverheadLines(new Container());
+        lines.set(wireThrough(mid, angle, rail));
+        const wire = lines.wireAt(foot.x, foot.y, Math.cos(angle), Math.sin(angle))!,
+          pose = pantographPose(carrier, FIT, wire, 1),
+          // the wire's height where the head is, read off the wire itself
+          over = tileToWorld(wire.x, wire.y).y + rail(wire.x, wire.y) - WIRE_M * M_PX;
+        expect(Math.abs(pose.head.y - over)).toBeLessThan(0.5);
+        expect(Math.abs(pose.head.x - tileToWorld(wire.x, wire.y).x)).toBeLessThan(0.5);
+      }
+  });
+
+  it('keeps its foot on the roof at every heading and grade', () => {
+    for (let f = 0; f < 192; f++) {
+      const angle = (f * Math.PI * 2) / 192,
+        ground: Ground = { dz: -20, sgx: -10, sgy: 0 },
+        carrier = { x: 6, y: 4, angle, ground },
+        pose = pantographPose(carrier, FIT, null, 0),
+        foot = footOf(carrier, FIT.at),
+        rail = ground.dz + ground.sgx * (foot.x - carrier.x);
+      // the body's place is snapped to a sixth of a pixel, the rail under the foot is exact
+      expect(Math.abs(pose.base.x - tileToWorld(foot.x, foot.y).x)).toBeLessThan(0.1);
+      expect(
+        Math.abs(pose.base.y - (tileToWorld(foot.x, foot.y).y + rail - FIT.roof * M_PX)),
+      ).toBeLessThan(0.1);
+      expect(pose.base.y - pose.head.y).toBeCloseTo(FOLDED_M * M_PX, 6);
+    }
+  });
+
+  it('rises in about a second under a wire it can use, and folds without one', () => {
+    const layer = new Container(),
+      lines = new OverheadLines(layer),
+      rigs = new Pantographs(layer, lines),
+      body = new Container(),
+      carrier = { x: 10, y: 10, angle: 0, ground: { dz: 0, sgx: 0, sgy: 0 } },
+      state = {
+        collector: 'pantograph' as const,
+        visible: true,
+        speed: 1,
+        z: 2015,
+        tint: 0xffffff,
+        share: 1,
+      },
+      run = (seconds: number, over: Partial<typeof state> | { collector: 'shoe' } = {}) => {
+        for (let i = 0; i < Math.round(seconds * 20); i++)
+          rigs.draw(body, carrier, [FIT], { ...state, ...over }, 0.05);
+      };
+    const plan = wireThrough(footOf(carrier, FIT.at), 0, () => 0);
+    lines.set(plan);
+    run(0.5);
+    expect(rigs.lifts(body)[0]).toBeCloseTo(0.5, 6);
+    run(0.6);
+    expect(rigs.lifts(body)[0]).toBe(1);
+    run(1.1, { collector: 'shoe' });
+    expect(rigs.lifts(body)[0]).toBe(0);
+    run(1.1);
+    // a dead wire: the engine runs on its battery
+    lines.set({ ...plan, wires: [{ ...plan.wires[0], key: 'b', live: false }] });
+    run(1.1);
+    expect(rigs.lifts(body)[0]).toBe(0);
+    lines.set(plan);
+    run(1.1);
+    run(0.05, { visible: false });
+    expect(rigs.lifts(body)[0]).toBe(0);
+    rigs.drop(body);
+  });
+
+  it('sparks while running, more in winter, never standing', () => {
+    const count = (speed: number, winter: boolean) => {
+      const layer = new Container(),
+        lines = new OverheadLines(layer),
+        rigs = new Pantographs(layer, lines),
+        body = new Container(),
+        carrier = { x: 10, y: 10, angle: 0, ground: { dz: 0, sgx: 0, sgy: 0 } };
+      rigs.winter = () => winter;
+      lines.set(wireThrough(footOf(carrier, FIT.at), 0, () => 0));
+      let sparks = 0,
+        lit = 0;
+      for (let i = 0; i < 2000; i++) {
+        rigs.update(0.05);
+        rigs.draw(
+          body,
+          carrier,
+          [FIT],
+          { collector: 'multi', visible: true, speed, z: 2015, tint: 0xffffff, share: 1 },
+          0.05,
+        );
+        const now = layer.children.filter((c) => c.label === 'emissive' && c.visible).length;
+        if (now > lit) sparks += now - lit;
+        lit = now;
+      }
+      return sparks;
+    };
+    expect(count(0, false)).toBe(0);
+    const summer = count(1, false);
+    expect(summer).toBeGreaterThan(20);
+    expect(count(1, true)).toBeGreaterThan(summer * 2);
+  });
+});

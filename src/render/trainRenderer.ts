@@ -25,6 +25,8 @@ import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { advanceSpin, DistanceGlide, spinPhase } from './wheelSpin';
 import { spriteFacing, snapTrainPixel } from './spriteFacing';
 import type { ShadowBody, TrainShadows } from './trainShadow';
+import type { OverheadLines } from './overheadLines';
+import { pantographsOf, Pantographs } from './pantograph';
 import {
   facingOf,
   DRAWN_FACINGS,
@@ -131,6 +133,17 @@ export class TrainRenderer {
   shadeless: ((x: number, y: number) => boolean) | null = null;
   /** How much of its shadow each body part throws now: it comes and goes softly at a portal. */
   private shade = new WeakMap<Container, number>();
+  /** The overhead line (overheadLines.ts), which sorts over the trains; none when absent. */
+  private lines: OverheadLines | null = null;
+  private pantographs: Pantographs | null = null;
+  /** Tell the trains what hangs over them; `winter` makes the collectors spark more. */
+  setOverhead(lines: OverheadLines, winter: () => boolean) {
+    this.lines = lines;
+    this.pantographs = new Pantographs(this.layer, lines);
+    this.pantographs.winter = winter;
+  }
+  /** seconds since the last draw, for what moves by its own time */
+  private dt = 0;
   /** vehicles standing inside an engine shed are not drawn */
   hideAt: ((x: number, y: number) => boolean) | null = null;
   /**
@@ -243,6 +256,7 @@ export class TrainRenderer {
       this.wheelLayers.get(s)?.destroy();
       this.wheelLayers.delete(s);
       this.spin.delete(s);
+      this.pantographs?.drop(s);
       s.destroy();
     }
     for (const b of c.bogies) {
@@ -479,6 +493,9 @@ export class TrainRenderer {
   /** Update sprites; alpha interpolates between the last two sim poses. */
   update(trains: Iterable<Train>, alpha: number, dt = 0) {
     this.clock += dt;
+    this.dt = dt;
+    this.pantographs?.update(dt);
+    this.lines?.begin();
     const seen = new Set<number>();
     this.shadows?.begin();
     for (const t of trains) {
@@ -504,12 +521,80 @@ export class TrainRenderer {
         return [];
       });
       this.couple(t, drawn, tint);
+      this.coverOverhead(t, list, alpha);
       this.throwShadow(t, list, alpha, dt);
     }
     this.shadows?.end();
+    this.lines?.end();
     for (const id of [...this.cars.keys()]) if (!seen.has(id)) this.remove(id);
     // vehicles no longer shown give their pages back after a while
     if (this.pagesAsked) this.atlas.sweep();
+  }
+
+  /** Sort the overhead line over the bodies of one train, where they were just drawn. */
+  private coverOverhead(t: Train, list: VehicleSprites[], alpha: number) {
+    if (!this.lines) return;
+    for (let i = 0; i < list.length; i++) {
+      const previous = t.prevVehiclePoses[i]?.segments;
+      t.vehiclePoses[i]?.segments.forEach((seg, k) => {
+        const s = list[i].parts[k],
+          ps = previous?.[k];
+        if (!s?.visible) return;
+        this.lines!.cover(
+          ps ? lerp(ps.x, seg.x, alpha) : seg.x,
+          ps ? lerp(ps.y, seg.y, alpha) : seg.y,
+          ps ? lerpAngle(ps.angle, seg.angle, alpha) : seg.angle,
+          seg.L / 2,
+          s.zIndex,
+        );
+      });
+    }
+  }
+
+  /**
+   * The pantographs that stand on segment `si` of vehicle `i`, whose picture `s` shows the heading
+   * `angle` of the vehicle's front at (x, y). Their places are given from the vehicle's middle.
+   */
+  private drawPantographs(
+    t: Train,
+    i: number,
+    si: number,
+    s: Container,
+    x: number,
+    y: number,
+    angle: number,
+    ground: Ground,
+    tint: number,
+  ) {
+    const engine = engineAt(t, i);
+    if (!this.pantographs || !engine) return;
+    const fitted = pantographsOf(engine.id);
+    if (!fitted.length) return;
+    const spec = t.vehicleSpecs[i],
+      seg = spec.segments[si],
+      // the arc from the vehicle's front to each foot; a segment holds those over its length
+      here = fitted.flatMap((fit) => {
+        const d = spec.L / 2 - fit.at;
+        const on = spec.segments.findIndex((q) => d <= q.front + q.L);
+        if ((on < 0 ? spec.segments.length - 1 : on) !== si) return [];
+        const from = seg.front + seg.L / 2 - d;
+        return [{ ...fit, at: seg.mirror ? -from : from }];
+      });
+    if (!here.length) return;
+    this.pantographs.draw(
+      s,
+      { x, y, angle, ground },
+      here,
+      {
+        collector: engine.collector,
+        visible: s.visible,
+        speed: t.speed,
+        z: s.zIndex,
+        tint,
+        share: this.share,
+      },
+      this.dt,
+    );
   }
 
   /** The shadow of one train, from where its bodies were just drawn. */
@@ -749,6 +834,9 @@ export class TrainRenderer {
       );
       const key = placed.key;
       const fr = placed.frame;
+      // the heading the picture shows, which is what stands on its roof
+      const face = (spriteFacing(shown, facings) * Math.PI * 2) / facings;
+      this.drawPantographs(t, i, si, s, x, y, face, ground, tint);
       // A rendered model brings its window panes as a frame of its own (`…_lit_f<n>`). Procedural
       // vehicle windows carry explicit amber palette pixels. Any other illustrated replacement
       // stays dark: never light a boiler.

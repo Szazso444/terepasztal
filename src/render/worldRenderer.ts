@@ -139,6 +139,7 @@ import { EdgeStripView } from './edgeStripView';
 import { CALM_TILES, COAST_TILES, paintCoast, seaCovers } from './edgeCoast';
 import { treeStands } from './treeGround';
 import { insideAt, surfaceVersions, type TileRect } from './fx';
+import type { SupplyKind } from '../sim/catenary';
 import { NOTHING_DUG, TunnelGlass, type DugView } from './tunnelGlass';
 import { canvasPortalArt } from './tunnelPortalArt';
 import { layerPortals, TunnelPortals } from './tunnelPortals';
@@ -484,6 +485,15 @@ export class WorldRenderer {
   private readonly glassOver = new Container();
   private glass: TunnelGlass | null = null;
   private glassOn = false;
+  /** Whether the Drill's glass shows the mountains now. */
+  get glassShown() {
+    return this.glassOn;
+  }
+  /**
+   * The ghost of the wire tool: the wires and masts a drag would hang over `tiles`, none for an
+   * empty list. The game sets it.
+   */
+  wireGhost: ((tiles: readonly { x: number; y: number }[], kind: SupplyKind) => void) | null = null;
   private glassFloor = 0;
   /** The tiles' levels while none moves: the sheet reads each of them several times. */
   private glassLevels: Uint8Array | null = null;

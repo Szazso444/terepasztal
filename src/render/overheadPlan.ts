@@ -1,0 +1,524 @@
+/**
+ * The overhead line as geometry: where the contact and carrier wires run, and where the masts
+ * stand. The wires follow the track graph's own lines, so the contact wire lies over the centre
+ * line the trains run on, through curves, switches, crossings, slopes and bridges. Free of Pixi.
+ */
+import { tileToWorld, type Vec2 } from '../engine/iso';
+import { UP_TILE_PX } from '../sim/body';
+import type { SupplyKind } from '../sim/catenary';
+import { linkPoints } from '../world/trackGeom';
+import type { TrackGraph } from '../world/track';
+
+/** One tile of track, metres. */
+export const TILE_M = 6.24;
+/** World px one metre of height covers. */
+export const M_PX = UP_TILE_PX / TILE_M;
+/** Heights over the rail head, metres: the contact wire, the carrier at a mast and midway, a mast. */
+export const WIRE_M = 5.3;
+export const CARRIER_M = 6.5;
+export const CARRIER_MID_M = 5.7;
+export const MAST_M = 7.2;
+/** A mast's foot from the centre line of its track, tiles (3 m). */
+export const MAST_REACH = 3 / TILE_M;
+/** No mast stands closer than this to any track's centre line, tiles. */
+const CLEAR = 0.42;
+/** Supports closer than this along different runs share one mast, tiles. */
+const SHARE = 0.7;
+/** Sample step along a wire, tiles. */
+const STEP = 0.125;
+
+/** The kinds that hang a wire; a third rail lies beside the track. */
+export type WireKind = Exclude<SupplyKind, 'third_rail'>;
+
+export interface OverheadSource {
+  track: TrackGraph;
+  /** every wired tile */
+  wired: Iterable<{ x: number; y: number; kind: SupplyKind }>;
+  live(x: number, y: number): boolean;
+  /** screen y offset of the rail head at a tile position, world px (negative is up) */
+  rail(x: number, y: number): number;
+  /** inside a mountain: the wire hangs there without masts */
+  tunnel(x: number, y: number): boolean;
+  /** what a mast foot would stand on: 'hard' is a building, a station or a road */
+  ground(tx: number, ty: number): 'hard' | 'water' | null;
+}
+
+/** A point of a wire: its tile position, and where the contact wire is drawn. */
+export interface WirePoint {
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+}
+
+/** The wire over one way through one tile. */
+export interface WirePiece {
+  key: string;
+  /** the tile */
+  x: number;
+  y: number;
+  kind: WireKind;
+  live: boolean;
+  tunnel: boolean;
+  contact: WirePoint[];
+  /** the carrier wire in screen space; empty in a tunnel */
+  carrier: Vec2[];
+  /** droppers between the two, each [top, bottom] in screen space */
+  droppers: [Vec2, Vec2][];
+}
+
+export interface MastPlan {
+  key: string;
+  /** where it stands, and the point of the wire it holds, tiles */
+  foot: Vec2;
+  over: Vec2;
+  /** screen position of its foot */
+  base: Vec2;
+  /** the bracket and what hangs from it, screen polylines */
+  arm: Vec2[][];
+  /** at a line's end: the stay to the ground */
+  anchor: boolean;
+  /** behind its track, seen from the camera */
+  far: boolean;
+  hv: boolean;
+  live: boolean;
+}
+
+/** A feeder wire strung from mast to mast (high voltage). */
+export interface Feeder {
+  key: string;
+  points: Vec2[];
+  /** middle of the span, tiles: its depth */
+  mid: Vec2;
+  live: boolean;
+}
+
+export interface OverheadPlan {
+  wires: WirePiece[];
+  masts: MastPlan[];
+  feeders: Feeder[];
+}
+
+/** The centre lines of the rails on tile (x, y), in tile coordinates, edge to edge. */
+export function tileLines(track: TrackGraph, x: number, y: number): Vec2[][] {
+  const p = track.get(x, y);
+  if (!p) return [];
+  const member = track.memberLinks(x, y);
+  const rel = member ? member.map((l) => l.pts) : p.links.map(([a, b]) => linkPoints(a, b, 16));
+  const seen = new Set<string>(),
+    out: Vec2[][] = [];
+  for (const pts of rel) {
+    const ends = [pts[0], pts[pts.length >> 1], pts[pts.length - 1]].map(
+      (q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`,
+    );
+    const key = ends.join(';'),
+      back = [...ends].reverse().join(';');
+    if (seen.has(key) || seen.has(back)) continue;
+    seen.add(key);
+    out.push(
+      resample(
+        pts.map((q) => ({ x: x + q.x, y: y + q.y })),
+        STEP,
+      ),
+    );
+  }
+  return out;
+}
+
+/** Points along a polyline no further apart than `step`, its two ends kept. */
+function resample(pts: readonly Vec2[], step: number): Vec2[] {
+  const at = arcs(pts),
+    length = at[at.length - 1],
+    n = Math.max(1, Math.ceil(length / step - 1e-6)),
+    out: Vec2[] = [];
+  for (let i = 0; i <= n; i++) out.push(pointAt(pts, at, (length * i) / n));
+  return out;
+}
+
+function arcs(pts: readonly Vec2[]): number[] {
+  const at = [0];
+  for (let i = 1; i < pts.length; i++)
+    at.push(at[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  return at;
+}
+
+function pointAt(pts: readonly Vec2[], at: readonly number[], s: number): Vec2 {
+  let i = 1;
+  while (i < pts.length - 1 && at[i] < s) i++;
+  const span = at[i] - at[i - 1],
+    t = span ? Math.min(1, Math.max(0, (s - at[i - 1]) / span)) : 0;
+  return {
+    x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t,
+    y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t,
+  };
+}
+
+/** One way through one tile, as an edge of the graph the runs are walked in. */
+interface Edge {
+  x: number;
+  y: number;
+  index: number;
+  kind: WireKind;
+  live: boolean;
+  pts: Vec2[];
+  length: number;
+  a: Node;
+  b: Node;
+  used: boolean;
+}
+interface Node {
+  x: number;
+  y: number;
+  edges: Edge[];
+}
+/** A run of wire from a junction or an end to the next: its edges, each the way it is walked. */
+interface Run {
+  parts: { edge: Edge; back: boolean; from: number }[];
+  length: number;
+  /** its first and last node */
+  ends: [Node, Node];
+}
+
+function edgesOf(source: OverheadSource): { edges: Edge[]; nodes: Node[] } {
+  const cells = new Map<string, Node[]>(),
+    nodes: Node[] = [],
+    edges: Edge[] = [];
+  /** the node at p; lines that meet there end within a hair of each other */
+  const node = (p: Vec2): Node => {
+    const cx = Math.floor(p.x * 10),
+      cy = Math.floor(p.y * 10);
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (const n of cells.get(`${cx + dx},${cy + dy}`) ?? [])
+          if (Math.hypot(n.x - p.x, n.y - p.y) < 0.05) return n;
+    const made = { x: p.x, y: p.y, edges: [] };
+    const key = `${cx},${cy}`;
+    cells.set(key, [...(cells.get(key) ?? []), made]);
+    nodes.push(made);
+    return made;
+  };
+  const wired = [...source.wired].sort((p, q) => p.y - q.y || p.x - q.x);
+  for (const { x, y, kind } of wired) {
+    if (kind === 'third_rail') continue;
+    const live = source.live(x, y);
+    tileLines(source.track, x, y).forEach((pts, index) => {
+      const at = arcs(pts),
+        edge: Edge = {
+          x,
+          y,
+          index,
+          kind,
+          live,
+          pts,
+          length: at[at.length - 1],
+          a: node(pts[0]),
+          b: node(pts[pts.length - 1]),
+          used: false,
+        };
+      edge.a.edges.push(edge);
+      edge.b.edges.push(edge);
+      edges.push(edge);
+    });
+  }
+  return { edges, nodes };
+}
+
+function walk(start: Node, first: Edge): Run {
+  const parts: Run['parts'] = [];
+  let node = start,
+    edge: Edge | undefined = first,
+    length = 0;
+  while (edge) {
+    edge.used = true;
+    const back: boolean = edge.a !== node;
+    parts.push({ edge, back, from: length });
+    length += edge.length;
+    node = back ? edge.a : edge.b;
+    edge = node.edges.length === 2 ? node.edges.find((e) => !e.used) : undefined;
+  }
+  return { parts, length, ends: [start, node] };
+}
+
+function runsOf(source: OverheadSource): Run[] {
+  const { edges, nodes } = edgesOf(source),
+    runs: Run[] = [];
+  for (const n of nodes)
+    if (n.edges.length !== 2) for (const e of n.edges) if (!e.used) runs.push(walk(n, e));
+  // what is left closes on itself
+  for (const e of edges) if (!e.used) runs.push(walk(e.a, e));
+  return runs;
+}
+
+/** The position, heading and turning (radians per tile, signed) at arc `s` of a run. */
+function onRun(run: Run, s: number) {
+  let part = run.parts[0];
+  for (const p of run.parts) if (p.from <= s + 1e-9) part = p;
+  const { edge, back } = part,
+    at = arcs(edge.pts),
+    u = Math.min(edge.length, Math.max(0, back ? edge.length - (s - part.from) : s - part.from)),
+    p = pointAt(edge.pts, at, u),
+    a = pointAt(edge.pts, at, Math.max(0, u - 0.06)),
+    b = pointAt(edge.pts, at, Math.min(edge.length, u + 0.06)),
+    d = Math.hypot(b.x - a.x, b.y - a.y) || 1,
+    sign = back ? -1 : 1;
+  return { p, tx: (sign * (b.x - a.x)) / d, ty: (sign * (b.y - a.y)) / d, edge };
+}
+
+/** How much an edge turns, radians per tile. */
+function curvature(edge: Edge): number {
+  const p = edge.pts,
+    n = p.length,
+    a = Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x),
+    b = Math.atan2(p[n - 1].y - p[n - 2].y, p[n - 1].x - p[n - 2].x);
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return Math.abs(d) / edge.length;
+}
+
+/** The longest span a mast spacing allows on track turning `k` radians per tile, tiles. */
+export function spanFor(k: number): number {
+  return k < 0.05 ? 3 : Math.min(2.2, Math.max(1, 2.4 - 1.4 * k));
+}
+
+/** The arcs along a run where the wire is held: its ends, and between them as the curves ask. */
+function supportsOf(run: Run): number[] {
+  const weight = run.parts.map((p) => p.edge.length / spanFor(curvature(p.edge))),
+    total = weight.reduce((a, b) => a + b, 0),
+    n = Math.max(1, Math.ceil(total - 0.05)),
+    out = [0];
+  for (let i = 1; i < n; i++) {
+    let left = (total * i) / n,
+      j = 0;
+    while (j < weight.length - 1 && left > weight[j]) left -= weight[j++];
+    out.push(run.parts[j].from + (left / weight[j]) * run.parts[j].edge.length);
+  }
+  out.push(run.length);
+  return out;
+}
+
+/** The carrier's height over the rail at arc `s`, metres: it sags between two supports. */
+export function carrierAt(supports: readonly number[], s: number): number {
+  let i = 1;
+  while (i < supports.length - 1 && supports[i] < s) i++;
+  const span = supports[i] - supports[i - 1],
+    u = span ? Math.min(1, Math.max(0, (s - supports[i - 1]) / span)) : 0,
+    // a short span sags less
+    sag = (CARRIER_M - CARRIER_MID_M) * Math.min(1, span / 2);
+  return CARRIER_M - sag * 4 * u * (1 - u);
+}
+
+export function planOverhead(source: OverheadSource): OverheadPlan {
+  const runs = runsOf(source),
+    wires: WirePiece[] = [],
+    screen = (p: Vec2, over: Vec2, m: number): Vec2 => {
+      const w = tileToWorld(p.x, p.y);
+      return { x: w.x, y: w.y + source.rail(over.x, over.y) - m * M_PX };
+    };
+
+  const lines = new Map<number, Vec2[]>();
+  /** every point of rail near (x, y), wired or not */
+  const railsNear = (x: number, y: number): Vec2[] => {
+    const tx = Math.round(x),
+      ty = Math.round(y),
+      out: Vec2[] = [];
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++) {
+        const key = (ty + dy) * source.track.w + tx + dx;
+        let pts = lines.get(key);
+        if (!pts) lines.set(key, (pts = tileLines(source.track, tx + dx, ty + dy).flat()));
+        out.push(...pts);
+      }
+    return out;
+  };
+
+  const held = runs.map(supportsOf);
+  runs.forEach((run, r) => {
+    const supports = held[r];
+    for (const { edge, back, from } of run.parts) {
+      const at = arcs(edge.pts),
+        along = (u: number) => from + (back ? edge.length - u : u),
+        tunnel = source.tunnel(edge.x, edge.y),
+        hang = (u: number) => {
+          const p = pointAt(edge.pts, at, u);
+          return {
+            top: screen(p, p, carrierAt(supports, along(u))),
+            low: screen(p, p, WIRE_M),
+          };
+        };
+      const contact = edge.pts.map((p) => {
+        const s = screen(p, p, WIRE_M);
+        return { x: p.x, y: p.y, sx: s.x, sy: s.y };
+      });
+      const carrier: Vec2[] = [],
+        droppers: [Vec2, Vec2][] = [];
+      if (!tunnel) {
+        const us = [...at];
+        // the carrier breaks its curve at a support inside the tile
+        for (const s of supports) {
+          const u = back ? edge.length - (s - from) : s - from;
+          if (u > 1e-6 && u < edge.length - 1e-6) us.push(u);
+        }
+        us.sort((a, b) => a - b);
+        for (const u of us) carrier.push(hang(u).top);
+        for (const u of [edge.length * 0.25, edge.length * 0.75]) {
+          const s = along(u);
+          if (supports.some((q) => Math.abs(q - s) < 0.2)) continue;
+          const h = hang(u);
+          droppers.push([h.top, h.low]);
+        }
+      }
+      wires.push({
+        key: `${edge.x},${edge.y}:${edge.index}`,
+        x: edge.x,
+        y: edge.y,
+        kind: edge.kind,
+        live: edge.live,
+        tunnel,
+        contact,
+        carrier,
+        droppers,
+      });
+    }
+  });
+
+  // masts: line ends first, so that a shared support is the anchor
+  const wanted: { run: number; i: number; anchor: number }[] = [];
+  runs.forEach((run, r) => {
+    held[r].forEach((_, i) => {
+      const end = i === 0 ? run.ends[0] : i === held[r].length - 1 ? run.ends[1] : null;
+      const anchor = end && end.edges.length === 1 ? (i === 0 ? -1 : 1) : 0;
+      wanted.push({ run: r, i, anchor });
+    });
+  });
+  wanted.sort((a, b) => Math.abs(b.anchor) - Math.abs(a.anchor));
+
+  const masts: MastPlan[] = [],
+    taken: Vec2[] = [],
+    standing: (MastPlan | undefined)[][] = held.map(() => []);
+  for (const { run: r, i, anchor } of wanted) {
+    const run = runs[r],
+      s = held[r][i],
+      { p, tx, ty, edge } = onRun(run, s);
+    if (source.tunnel(edge.x, edge.y)) continue;
+    const shared = taken.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < SHARE);
+    if (shared >= 0) {
+      standing[r][i] = masts[shared];
+      continue;
+    }
+    const ahead = onRun(run, Math.min(run.length, s + 0.5)),
+      behind = onRun(run, Math.max(0, s - 0.5)),
+      // positive: the line turns towards the normal (-ty, tx)
+      turn = behind.tx * ahead.ty - behind.ty * ahead.tx;
+    const foot = mastFoot(source, railsNear(p.x, p.y), p, tx, ty, turn);
+    if (!foot) continue;
+    const rail = source.rail(p.x, p.y),
+      at = (q: Vec2, m: number): Vec2 => {
+        const w = tileToWorld(q.x, q.y);
+        return { x: w.x, y: w.y + rail - m * M_PX };
+      },
+      arm: Vec2[][] = [
+        // the stay from the top of the mast, the bracket, and the arm that holds the contact wire
+        [at(foot, MAST_M), at(p, CARRIER_M)],
+        [at(foot, CARRIER_M - 0.5), at(p, CARRIER_M)],
+        [at(foot, WIRE_M + 0.3), at(p, WIRE_M)],
+        [at(p, CARRIER_M), at(p, WIRE_M)],
+      ];
+    if (anchor) {
+      // out along the line past its end, down to the ground
+      const ground = { x: foot.x + tx * anchor * 0.45, y: foot.y + ty * anchor * 0.45 };
+      arm.push([at(foot, MAST_M), at(ground, 0)]);
+    }
+    const mast: MastPlan = {
+      key: `${p.x.toFixed(2)},${p.y.toFixed(2)}`,
+      foot,
+      over: p,
+      base: at(foot, 0),
+      arm,
+      anchor: anchor !== 0,
+      far: foot.x + foot.y < p.x + p.y - 0.05,
+      hv: edge.kind === 'hv_catenary',
+      live: edge.live,
+    };
+    masts.push(mast);
+    taken.push(p);
+    standing[r][i] = mast;
+  }
+
+  const feeders: Feeder[] = [];
+  standing.forEach((list, r) => {
+    for (let i = 1; i < held[r].length; i++) {
+      const a = list[i - 1],
+        b = list[i];
+      if (!a?.hv || !b?.hv || a === b) continue;
+      const from = { x: a.base.x, y: a.base.y - MAST_M * M_PX },
+        to = { x: b.base.x, y: b.base.y - MAST_M * M_PX },
+        points: Vec2[] = [];
+      for (let k = 0; k <= 8; k++) {
+        const u = k / 8;
+        points.push({
+          x: from.x + (to.x - from.x) * u,
+          y: from.y + (to.y - from.y) * u + 0.5 * M_PX * 4 * u * (1 - u),
+        });
+      }
+      feeders.push({
+        key: `${a.key}>${b.key}`,
+        points,
+        mid: { x: (a.foot.x + b.foot.x) / 2, y: (a.foot.y + b.foot.y) / 2 },
+        live: a.live && b.live,
+      });
+    }
+  });
+  return { wires, masts, feeders };
+}
+
+/**
+ * Where the mast holding the wire at `p` (heading tx, ty) stands: 3 m off the centre line, on the
+ * outer side of a curve, never between two tracks or on a track, road, building or water when
+ * another place is free. A track with others on both sides is reached from beyond them.
+ */
+function mastFoot(
+  source: OverheadSource,
+  rails: readonly Vec2[],
+  p: Vec2,
+  tx: number,
+  ty: number,
+  turn: number,
+): Vec2 | null {
+  let best: Vec2 | null = null,
+    least = Infinity;
+  for (let step = 0; step < 3; step++)
+    for (const side of [1, -1]) {
+      const reach = MAST_REACH + step,
+        nx = -ty * side,
+        ny = tx * side,
+        foot = { x: p.x + nx * reach, y: p.y + ny * reach };
+      let cost = step * 20,
+        clear = true,
+        between = false;
+      for (const q of rails) {
+        const dx = q.x - foot.x,
+          dy = q.y - foot.y;
+        if (dx * dx + dy * dy < CLEAR * CLEAR) {
+          clear = false;
+          break;
+        }
+        const out = dx * nx + dy * ny;
+        if (out > 0.2 && out < 1.1 && Math.abs(dx * tx + dy * ty) < 0.4) between = true;
+      }
+      if (!clear) continue;
+      if (between) cost += 30;
+      const on = source.ground(Math.round(foot.x), Math.round(foot.y));
+      if (on === 'hard') cost += 100;
+      else if (on === 'water') cost += 50;
+      // the inner side of a curve
+      if (turn * side > 0.05) cost += 4;
+      // of two sides alike, the far one, where the mast does not stand before the trains
+      if (nx + ny > 0) cost += 1;
+      if (cost < least) {
+        least = cost;
+        best = foot;
+      }
+    }
+  return best;
+}

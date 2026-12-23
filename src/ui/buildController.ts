@@ -367,6 +367,7 @@ export class BuildController {
     for (const g of this.lineGhosts) g.destroy();
     this.lineGhosts = [];
     this.ghostDiamond.visible = false;
+    this.world.wireGhost?.([], 'catenary');
     this.dropBridgeGhost();
   }
 
@@ -543,6 +544,7 @@ export class BuildController {
       for (const g of this.lineGhosts) g.visible = false;
       for (const g of this.reachGhosts) g.visible = false;
       for (const g of this.doorMarks) g.visible = false;
+      this.world.wireGhost?.([], 'catenary');
       this.dropBridgeGhost();
     }
   }
@@ -1489,8 +1491,12 @@ export class BuildController {
   private updateSupplyTool(t: { x: number; y: number }, inMap: boolean) {
     const tool = this.tool as { kind: 'supply'; supply: SupplyKind };
     const inp = this.input;
+    // the wire hangs over the line in its own ghost; the rail lies on the tile
+    const wire = tool.supply !== 'third_rail';
     const frameOf = (x: number, y: number) =>
-      supplyFrame(tool.supply, this.builder.track.get(x, y)?.links ?? []);
+      wire
+        ? 'terrain/ghost_ok'
+        : supplyFrame(tool.supply, this.builder.track.get(x, y)?.links ?? []);
     if (inp.buttonPressed.has(0)) {
       const pt = this.pressTile(t);
       if (inBounds(this.builder.map, pt.x, pt.y)) this.dragStart = { ...pt };
@@ -1508,6 +1514,7 @@ export class BuildController {
         })),
         true,
       );
+      if (wire) this.world.wireGhost?.(line, tool.supply);
       const cost: Record<string, number> = {};
       for (const l of line) {
         const ch = this.builder.checkSupply(l.x, l.y, tool.supply);
@@ -1521,6 +1528,7 @@ export class BuildController {
       this.dragStart = null;
       for (const g of this.lineGhosts) g.destroy();
       this.lineGhosts = [];
+      this.world.wireGhost?.([], tool.supply);
       this.act(() => {
         for (const l of line) this.builder.placeSupply(l.x, l.y, tool.supply);
       });
@@ -1532,6 +1540,7 @@ export class BuildController {
       return;
     }
     const check = this.builder.checkSupply(t.x, t.y, tool.supply);
+    if (wire) this.world.wireGhost?.(check.ok ? [t] : [], tool.supply);
     this.placement = { check, at: t };
     const g = this.ensureGhost(frameOf(t.x, t.y));
     this.placeGhostAt(g, t.x, t.y, check.ok);
