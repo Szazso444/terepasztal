@@ -94,7 +94,6 @@ import {
   stateTone,
   carriedOf,
   loadable,
-  firstLineStops,
   runsEmpty,
   sideWord,
   stockGroups,
@@ -119,6 +118,9 @@ import { playBuildMoment, reducedMotion } from './buildMoment';
 import { blockerText, depotTool, ghostTip, materialsLine, newCopy, savedStrip } from './depotGoal';
 import { sameConsist } from '../sim/trainLoop';
 import { goalNames } from './goalCard';
+import { blockerWords } from './goalCardView';
+import { sendStep, type SendStep } from './sendView';
+import { cargoWord } from '../sim/cargo';
 import type { Tool } from './toolbar';
 
 type RouteChoice = 'auto' | 'custom' | RouteMode;
@@ -248,7 +250,9 @@ export class DepotScreen implements Screen {
   /** the Depot is to close and the camera to go with this train */
   onLeave: ((t: Train) => void) | null = null;
   /** the draft became the goal: the Depot closes */
-  onGoalSet: (() => void) | null = null;
+  onGoalSet: ((why?: string) => void) | null = null;
+  /** a passing loop is to be laid on the line out of this depot */
+  onPassingLoop: ((depotId: number, cls: string) => void) | null = null;
   /** back to the map, nothing changed */
   onBack: (() => void) | null = null;
   /** the way out beside a reason: a build tool, or the workshop */
@@ -348,7 +352,7 @@ export class DepotScreen implements Screen {
       return dockView(c).gate ? `· ${served}` : served;
     });
     this.dockLive.toggle(this.servedLine, 'dp-notice', () => this.dockNotice() !== null);
-    this.dockLive.text(this.jamLine, () => (this.check().noPassing ? STR.depot.noPassing : ''));
+    this.dockLive.text(this.jamLine, () => (this.check().noPassing ? STR.sendStep.jam : ''));
     this.dockLive.add(() => {
       const t = this.dockNotice() ?? '';
       if (this.servedLine.title !== t) this.servedLine.title = t;
@@ -602,6 +606,12 @@ export class DepotScreen implements Screen {
           : STR.goalCard.drawFor(fmtMoney(price)),
         onClick: () => this.onDraw?.(draw.defId),
       });
+    } else if (way === 'station') {
+      const stop = goalNames(this.loop).stop(this.draft());
+      actions.push({
+        label: STR.sendStep.place(stop.name),
+        onClick: () => this.onPickTool?.({ kind: 'station', defId: stop.defId }),
+      });
     } else if (way) {
       const gauge = consistGauge(this.draft().locos.map(itemDef));
       const wanted = gauge && gauge !== 'mixed' ? gauge : 'regular';
@@ -614,15 +624,9 @@ export class DepotScreen implements Screen {
               )
             : way === 'track'
               ? STR.goalCard.trackButton
-              : way === 'station'
-                ? STR.supply.buildNamed(goalNames(this.loop).stop(this.draft()).name)
-                : STR.goalCard.toWorkshop,
+              : STR.goalCard.toWorkshop,
         onClick: () => {
           if (way === 'workshop') return this.onWorkshop?.();
-          if (way === 'station') {
-            const stop = goalNames(this.loop).stop(this.draft());
-            return this.onPickTool?.({ kind: 'station', defId: stop.defId });
-          }
           if (way === 'track') {
             const at = goalDepot(this.draft(), this.loop.deps);
             if (at) return this.onLayTrack?.(at.id, wanted === 'regular' ? 'branch' : wanted);
@@ -632,15 +636,43 @@ export class DepotScreen implements Screen {
         },
       });
     }
+    const step = empty || a.kind === 'goal' || a.kind === 'atGoal' ? null : this.step();
+    if (step?.kind === 'jam') {
+      // the gold button is the way out; going all the same is the small one beside it
+      actions.push({ label: STR.sendStep.sendAnyway, onClick: () => void this.press() });
+      const { other, depot, cls } = step;
+      actions.push({
+        label: other ? STR.sendStep.sendFrom(other.name) : STR.sendStep.layLoop,
+        primary: true,
+        onClick: () => {
+          if (!other) return this.onPassingLoop?.(depot.id, cls);
+          this.depotId = other.id;
+          this.draftChanged();
+          void this.press();
+        },
+      });
+      return { actions, note: this.footNote(c, plan, a.kind) ?? undefined };
+    }
+    const refused = step && step.kind !== 'ready' ? step : null;
+    if (!way && (refused?.kind === 'noTrack' || refused?.kind === 'noWay'))
+      actions.push({
+        label: STR.goalCard.trackButton,
+        onClick: () => this.onLayTrack?.(refused.depot.id, refused.cls),
+      });
+    const report = refused?.report
+      ? gateWords(refused.report, gateSpots(refused.depot, refused.depot.gateTiles()))
+      : c.reason;
     actions.push({
       label: gold,
       icon: 'play',
       primary: true,
       disabled: a.disabled,
-      title: a.disabled ? (c.reason ?? undefined) : undefined,
+      title: a.disabled ? (report ?? undefined) : undefined,
       onClick: () => void this.press(),
     });
-    return { actions, note: this.footNote(c, plan, a.kind) ?? undefined };
+    const kind = refused?.kind as 'noTrack' | 'noStation' | 'busy' | 'noWay' | undefined;
+    const said = kind && !blockerText(plan.blockers[0]) ? STR.sendStep[kind] : null;
+    return { actions, note: said ?? this.footNote(c, plan, a.kind) ?? undefined };
   }
 
   /** Why it cannot go; what the dock already says is not said twice. */
@@ -739,7 +771,7 @@ export class DepotScreen implements Screen {
       // what the consist itself has wrong no goal would mend
       const wrong = plan.blockers.find((b) => b.kind === 'mixed' || b.kind === 'heavy');
       if (wrong) this.sayOf(t, blockerText(wrong)!);
-      else this.makeGoal(goal);
+      else this.makeGoal(goal, this.notYet(goal));
       return;
     }
     const stops = t.mode === 'schedule' ? t.program.map((s) => ({ ...s })) : [];
@@ -773,10 +805,31 @@ export class DepotScreen implements Screen {
       : STR.depotGoal.nothingSpent(reason);
   }
 
-  private makeGoal(goal: TrainGoal) {
+  private makeGoal(goal: TrainGoal, why?: string) {
     this.loop.setGoal(goal);
     this.render();
-    this.onGoalSet?.();
+    this.onGoalSet?.(why);
+  }
+
+  /** Why a train like that does not go yet: what is short, else the first thing in the way. */
+  private notYet(goal: TrainGoal): string | undefined {
+    const plan = this.loop.plan(goal);
+    const short = plan.rows
+      .filter((r) => r.short > 0)
+      .map((r) => STR.goalCard.short(Math.ceil(r.short), cargoWord(r.id)));
+    const what = short.length
+      ? short.join(', ')
+      : blockerWords(goal, plan, goalNames(this.loop))?.text;
+    return what ? STR.sendStep.notYet(what.replace(/\.$/, '')) : undefined;
+  }
+
+  /** The gate and the line as the new train would find them; null for a draft with no engine. */
+  private step(): SendStep | null {
+    return sendStep(this.draft(), this.loop.deps, {
+      depot: this.chosen(),
+      stops: this.stops(),
+      mode: this.sentOn,
+    });
   }
 
   /** Ask whether to recall a train, as the Recall button does (a notice's button comes here). */
@@ -827,10 +880,7 @@ export class DepotScreen implements Screen {
       });
       if (!go || this.action().disabled) return;
     }
-    // the first train of a game leaves its stops sooner than a day-long wait for full wagons
-    let stops = this.stops();
-    if (this.fleet.trains.length === 0 && stops.length < 2 && this.sentOn === 'schedule')
-      stops = firstLineStops(this.fleet.autoSchedule(c.depot ?? undefined));
+    const stops = this.stops();
     const name = this.nameField.input.value.trim() || undefined;
     const goal = this.draft();
     if ([...this.locoUids, ...this.wagonUids].some(isNewPick)) {
@@ -866,7 +916,7 @@ export class DepotScreen implements Screen {
       return;
     }
     if (this.loop.goal && sameConsist(this.loop.goal, goal)) this.loop.setGoal(null);
-    this.loop.sentOut(res);
+    this.loop.sentOut(res, [], stops.length < 2);
     this.clearDraft();
     this.wentOut(res, []);
   }

@@ -3307,8 +3307,7 @@ export class Game implements UiHost {
       return;
     this.salePrompted = true;
     const name = cargoName(e.cargo).toLowerCase();
-    // the goal line says what to do: the toast is only its button
-    this.toasts.push('', 'good', [], {
+    this.toasts.push(STR.sendStep.firstGoods(cargoName(e.cargo)), 'good', [], {
       label: STR.market.sellThat(name),
       run: () => {
         this.ui.marketScreen.pick(e.cargo);

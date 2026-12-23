@@ -150,12 +150,17 @@ function usable(depot: Station, models: readonly string[], fleet: GoalDeps['flee
   return [...fleet.depotClasses(depot)].some((c) => classes.has(c));
 }
 
+/** The best line out of a depot that the whole consist may use; undefined with none. */
+export function lineFor(depot: Station, models: readonly string[], fleet: GoalDeps['fleet']) {
+  return fleet.lines(depot, consistAccess(models.map(itemDef)).classes)[0];
+}
+
 /**
  * How good a depot's best line is for one more train: 0 nowhere to go, 1 a train there would be
  * jammed on it, 2 clear but its gate is taken, 3 free, 4 free with goods waiting.
  */
-function depotRank(depot: Station, fleet: GoalDeps['fleet']): number {
-  const line = fleet.lines(depot)[0];
+function depotRank(depot: Station, models: readonly string[], fleet: GoalDeps['fleet']): number {
+  const line = lineFor(depot, models, fleet);
   if (!line) return 0;
   if (line.jams) return 1;
   if (!line.free) return 2;
@@ -172,7 +177,7 @@ function bestDepot(
   const open = depots.filter((d) => usable(d, models, fleet));
   for (const depot of open) {
     // with one to choose from there is nothing to rank
-    const rank = open.length > 1 ? depotRank(depot, fleet) : 0;
+    const rank = open.length > 1 ? depotRank(depot, models, fleet) : 0;
     if (!best || rank > best.rank) best = { depot, rank };
   }
   return best;
@@ -200,11 +205,11 @@ export function goalDepot(goal: TrainGoal, deps: Pick<GoalDeps, 'fleet' | 'build
  */
 export function sendDepot(goal: TrainGoal, deps: Pick<GoalDeps, 'fleet' | 'builder'>) {
   const depot = goalDepot(goal, deps);
-  if (!depot || depotRank(depot, deps.fleet) > 1) return depot;
   const models = [...goal.locos, ...goal.wagons];
+  if (!depot || depotRank(depot, models, deps.fleet) > 1) return depot;
   const others = deps.builder.depotsOf(depot.def.gauge ?? 'regular').filter((d) => d !== depot);
   const clear = bestDepot(others, models, deps.fleet);
-  return clear && depotRank(clear.depot, deps.fleet) > 1 ? clear.depot : depot;
+  return clear && depotRank(clear.depot, models, deps.fleet) > 1 ? clear.depot : depot;
 }
 
 /**
@@ -264,7 +269,7 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
       runs = true;
       const tiles = deps.fleet.runShort(goal.locos, goal.wagons, depot);
       if (tiles !== null) blockers.push({ kind: 'room', depotId: depot.id, tiles });
-      if (!deps.fleet.lines(depot).length) blockers.push({ kind: 'stop', depotId: depot.id });
+      if (!lineFor(depot, models, deps.fleet)) blockers.push({ kind: 'stop', depotId: depot.id });
     }
   }
   for (const defId of unlearned) blockers.push({ kind: 'recipe', defId });

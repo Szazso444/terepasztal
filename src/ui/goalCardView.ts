@@ -46,8 +46,8 @@ export interface Materials {
   rows: GoalRow[];
   /** further short ones */
   more: number;
-  /** resource ids that are all there */
-  done: string[];
+  /** those that are all there */
+  done: GoalRow[];
 }
 
 export function materials(plan: Pick<GoalPlan, 'rows'>): Materials {
@@ -55,7 +55,7 @@ export function materials(plan: Pick<GoalPlan, 'rows'>): Materials {
   return {
     rows: short.slice(0, MAX_ROWS),
     more: Math.max(0, short.length - MAX_ROWS),
-    done: plan.rows.filter((r) => r.short <= 0).map((r) => r.id),
+    done: plan.rows.filter((r) => r.short <= 0),
   };
 }
 
@@ -84,6 +84,32 @@ export function deliveries(
     if (added > 0 || filled) out.push({ id: r.id, added: Math.max(0, added), filled });
   }
   return out;
+}
+
+/**
+ * The whole units gone from the goal's materials since the last look (`have` by resource id).
+ */
+export function spent(
+  before: ReadonlyMap<string, number>,
+  rows: readonly GoalRow[],
+): { id: string; used: number }[] {
+  return rows.flatMap((r) => {
+    const used = Math.floor(before.get(r.id) ?? 0) - Math.floor(r.have);
+    return used > 0 ? [{ id: r.id, used }] : [];
+  });
+}
+
+/** Of what a train set down, how much the goal still lacked before it came. */
+export function goalShare(
+  units: Readonly<Record<string, number>>,
+  rows: readonly GoalRow[],
+): { id: string; units: number; share: number }[] {
+  return rows.flatMap((r) => {
+    const n = units[r.id] ?? 0;
+    const before = Math.max(0, Math.floor(r.have) - n);
+    const share = Math.min(n, Math.max(0, Math.ceil(r.need) - before));
+    return share > 0 ? [{ id: r.id, units: n, share }] : [];
+  });
 }
 
 /** The key a goal is remembered by: the vehicles, whatever their order. */
@@ -211,10 +237,10 @@ export function blockerWords(
     case 'stop': {
       const stop = names.stop(goal);
       return {
-        text: S.putStop(stop.name),
+        text: STR.sendStep.noStation,
         tone: 'short',
         button: {
-          label: STR.supply.buildNamed(stop.name),
+          label: STR.sendStep.place(stop.name),
           act: { kind: 'build', maker: 'station', defId: stop.defId },
         },
       };

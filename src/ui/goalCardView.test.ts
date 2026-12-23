@@ -48,7 +48,7 @@ describe('materials', () => {
     const m = materials({ rows: [...rows, row('coal', 9, 5)] });
     expect(m.rows).toHaveLength(MAX_ROWS);
     expect(m.more).toBe(1);
-    expect(m.done).toEqual(['coal']);
+    expect(m.done.map((r) => r.id)).toEqual(['coal']);
   });
 });
 

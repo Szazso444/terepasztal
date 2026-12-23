@@ -15,7 +15,7 @@ import {
 import type { TrackGraph, TrackClass, TrackPiece } from '../world/track';
 import { findPath } from '../world/pathfinding';
 import { trainsWithoutPassingPlace } from './passingPlace';
-import { pieceClassFor, vehicleAccess, consistGauge, gaugeOf } from './compat';
+import { pieceClassFor, vehicleAccess, consistAccess, consistGauge, gaugeOf } from './compat';
 import { content, type Gauge } from '../data/content';
 
 /** Where a train would appear, or why it cannot. */
@@ -50,6 +50,8 @@ export interface GateInfo {
   run: number;
   ok: boolean;
   reason: string | null;
+  /** the run is short only because another train stands on the track ahead */
+  byTrain?: boolean;
 }
 import type { Builder } from './build';
 import type { GameMap } from '../world/tiles';
@@ -249,8 +251,12 @@ export class Fleet {
       return !reach || plat.some((p) => reach.has(p.y * this.map.w + p.x));
     });
   }
-  autoSchedule(depot: Station | undefined = this.builder.depots()[0]): StopPlan[] {
-    const best = depot && this.lines(depot)[0];
+  autoSchedule(
+    depot: Station | undefined = this.builder.depots()[0],
+    classes?: ReadonlySet<TrackClass>,
+  ): StopPlan[] {
+    // with no line of its own it gets the others' stops, so the gates say why it cannot go
+    const best = depot && (this.lines(depot, classes)[0] ?? this.lines(depot)[0]);
     return this.loopOf(best ? best.stops : this.stationsServedBy(depot));
   }
 
@@ -311,10 +317,18 @@ export class Fleet {
   /**
    * The separate lines out of a depot, the best for a new train first: one no train would be
    * jammed on, with its gate free, with goods waiting. Two gates that the rails join are one line;
-   * a depot is not run through, so two that they do not join never share a route.
+   * a depot is not run through, so two that they do not join never share a route. With `classes`,
+   * only the lines whose gate track a consist of those classes may use: a narrow line at a depot
+   * is no line of a standard train's.
    */
-  lines(depot: Station): DepotLine[] {
+  lines(depot: Station, classes?: ReadonlySet<TrackClass>): DepotLine[] {
+    const usable = (g: { x: number; y: number }) => {
+      const cls = this.gateClassAt(depot, g);
+      return cls !== null && classes!.has(cls);
+    };
     return this.railLines(depot)
+      .map(({ gates, stops }) => ({ gates: classes ? gates.filter(usable) : gates, stops }))
+      .filter(({ gates }) => gates.length)
       .map(({ gates, stops }) => {
         const free = gates.find((g) => !this.occupied(g.x, g.y, -1));
         const gate = free ?? gates[0];
@@ -526,6 +540,7 @@ export class Fleet {
         cin = (out2 + 2) % 4;
       }
       info.run = run;
+      if (cutByTrain && run < need) info.byTrain = true;
       // a run cut short by a train is that train's doing, not the track's: it ends or is too short
       // only where the walk stopped for want of track
       if (tiles < 2) {
@@ -561,16 +576,21 @@ export class Fleet {
   depotClasses(depot: Station): Set<TrackClass> {
     const out = new Set<TrackClass>();
     for (const g of depot.gateTiles()) {
-      const p = this.builder.gateTrack(g);
-      if (!p) continue;
-      const toStation = DIRS.find((d) => depot.covers(g.x + DIR_DX[d], g.y + DIR_DY[d]));
-      const entry =
-        toStation !== undefined && p.links.some((l) => l.includes(toStation))
-          ? toStation
-          : p.links[0]?.[0];
-      if (entry !== undefined) out.add(pieceClassFor(p, entry));
+      const cls = this.gateClassAt(depot, g);
+      if (cls !== null) out.add(cls);
     }
     return out;
+  }
+  /** The class of the track on one gate of a depot; null with none. */
+  private gateClassAt(depot: Station, g: { x: number; y: number }): TrackClass | null {
+    const p = this.builder.gateTrack(g);
+    if (!p) return null;
+    const toStation = DIRS.find((d) => depot.covers(g.x + DIR_DX[d], g.y + DIR_DY[d]));
+    const entry =
+      toStation !== undefined && p.links.some((l) => l.includes(toStation))
+        ? toStation
+        : p.links[0]?.[0];
+    return entry === undefined ? null : pieceClassFor(p, entry);
   }
   /** Why a model could not roll out of this depot (null when it can). */
   modelDeployReason(def: LocoDef | WagonDef, depot: Station): string | null {
@@ -709,7 +729,8 @@ export class Fleet {
       wagonIds,
     );
     const gates = this.gateReport(t, depot);
-    if (gates.some((g) => g.ok || (g.cls !== null && this.occupied(g.x, g.y, t.id)))) return null;
+    if (gates.some((g) => g.ok || g.byTrain)) return null;
+    if (gates.some((g) => g.cls !== null && this.occupied(g.x, g.y, t.id))) return null;
     const usable = gates.some((g) => g.cls !== null && t.access.classes.has(g.cls));
     return usable ? Math.ceil(t.length + 0.5) : null;
   }
@@ -727,7 +748,10 @@ export class Fleet {
       return { gate: null, depot: null, reason: depot, stops: [], routeFailed: false };
     let stops = schedule.map((s) => (typeof s === 'number' ? defaultStop(s) : s));
     const auto = stops.length < 2;
-    if (auto) stops = this.autoSchedule(depot);
+    if (auto) {
+      const defs = [...picked.map((l) => l.def), ...wagonIds.map((id) => wagonDef(id))];
+      stops = this.autoSchedule(depot, consistAccess(defs).classes);
+    }
     if (stops.length < 2 && mode !== 'maintenance')
       return { gate: null, depot, reason: STR.fleet.needTwoStops, stops, routeFailed: false };
     const locos = picked.length ? picked : [this.probeLoco(depot.def.gauge ?? 'regular')];
@@ -785,7 +809,7 @@ export class Fleet {
     if (typeof depot === 'string') return depot;
     let stops = schedule.map((s) => (typeof s === 'number' ? defaultStop(s) : s));
     const auto = stops.length < 2;
-    if (auto) stops = this.autoSchedule(depot);
+    if (auto) stops = this.autoSchedule(depot, t.access.classes);
     if (stops.length < 2 && mode !== 'maintenance') return STR.fleet.needTwoStops;
     t.schedule = stops;
     return { train: t, depot, auto, locoItems: locoItems as Item[], wagonItems: wagons as Item[] };
@@ -799,7 +823,7 @@ export class Fleet {
     const first = t.schedule;
     const out = this.rollOut(t, depot, mode);
     if (out.gate || !auto || mode === 'maintenance') return out;
-    for (const line of this.lines(depot).slice(1)) {
+    for (const line of this.lines(depot, t.access.classes).slice(1)) {
       t.schedule = this.loopOf(line.stops);
       const other = this.rollOut(t, depot, mode);
       if (other.gate) return other;

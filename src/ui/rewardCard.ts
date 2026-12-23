@@ -12,7 +12,8 @@ import { btn, el, fmtMoney } from './dom';
 import { vehicleArt } from './economyParts';
 import type { NextGoals } from './goalCard';
 import { costChips } from './resIcon';
-import { rewardView, REWARD_MS } from './goalCardView';
+import { goalShare, rewardView, REWARD_MS } from './goalCardView';
+import { cargoWord } from '../sim/cargo';
 
 export interface RewardCardHost {
   loop: TrainLoop;
@@ -24,8 +25,6 @@ export class RewardCard {
   readonly root = el('div', { id: 'reward-card', class: 'panel' });
   private readonly waiting: (TrainReward | { learned: string[] })[] = [];
   private shown = false;
-  /** what stands shown is the note of recipes: the goal card stays beside it */
-  private note = false;
   private left = 0;
   private total = 0;
   private last = 0;
@@ -38,10 +37,6 @@ export class RewardCard {
   }
 
   /** A reward is up or waiting: the goal card gives it its place. */
-  get active() {
-    return (this.shown && !this.note) || this.waiting.some((w) => !('learned' in w));
-  }
-
   push(r: TrainReward) {
     this.waiting.push(r);
   }
@@ -77,7 +72,6 @@ export class RewardCard {
   }
 
   private drawNote(models: readonly string[]) {
-    this.note = true;
     this.root.replaceChildren(
       el(
         'div',
@@ -103,7 +97,6 @@ export class RewardCard {
 
   private draw(r: TrainReward | { learned: string[] }) {
     if ('learned' in r) return this.drawNote(r.learned);
-    this.note = false;
     const { loop, atlas, next } = this.h;
     const train = loop.deps.fleet.byId(r.trainId);
     if (!train) return;
@@ -132,6 +125,12 @@ export class RewardCard {
         { class: 'rw-got' },
         ...costChips(atlas, view.units),
         view.money > 0 ? el('b', { class: 'rw-money', text: fmtMoney(view.money) }) : null,
+      ),
+      ...(loop.goal ? goalShare(view.units, loop.plan(loop.goal).rows) : []).map((g) =>
+        el('div', {
+          class: 'rw-goal',
+          text: STR.sendStep.forGoal(g.units, cargoWord(g.id), g.share),
+        }),
       ),
       view.after > view.before
         ? el(

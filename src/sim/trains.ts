@@ -178,6 +178,11 @@ export interface StopPlan {
   minDwell?: number;
   /** leave after this long at the latest (game seconds; 0 = the default limit) */
   maxDwell?: number;
+  /**
+   * On the train's first round only: leave after this long with what it has, once that is at least
+   * one unit (game seconds; 0 or absent = `maxDwell` alone). A train just sent out sets it.
+   */
+  firstDwell?: number;
 }
 /**
  * The store a train fills its tanks from at a station: its dock (a depot's or a warehouse's own, a
@@ -3686,7 +3691,14 @@ export class Train {
     const maxDwell =
       stop.maxDwell && stop.maxDwell > 0 ? stop.maxDwell : waitFull ? MAX_DWELL_FULL : MAX_DWELL;
     const minDwell = Math.max(MIN_DWELL, stop.minDwell ?? 0);
-    if ((!busy && this.stateTime >= minDwell) || this.stateTime >= maxDwell) this.depart(ctx);
+    // the first round of a train just sent out: what it has goes, so that something arrives soon
+    const firstDue =
+      !this.lastTrip &&
+      !!stop.firstDwell &&
+      this.stateTime >= stop.firstDwell &&
+      (!waitFull || this.totalCargo() >= 1);
+    if ((!busy && this.stateTime >= minDwell) || this.stateTime >= maxDwell || firstDue)
+      this.depart(ctx);
   }
 
   private depart(ctx: TickCtx) {

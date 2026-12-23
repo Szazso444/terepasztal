@@ -3658,4 +3658,26 @@ export const HU: Strings = {
     deleteSaved: (name: string) => `${name} törlése`,
     keepOpen: 'Maradjon nyitva a pályaudvar',
   },
+  sendStep: {
+    noStation: 'Ezen a vonalon még nincs állomás.',
+    noTrack: 'Fektess sínt a kaputól.',
+    busy: 'A kapu foglalt, mindjárt szabad.',
+    noWay: 'Ezen a sínen ez a vonat nem jut el megállóig.',
+    jam: 'Ezen a vonalon már jár vonat, és nem tudnak kitérni egymás elől.',
+    layLoop: 'Építs kitérőt',
+    loopHow:
+      'Tegyél váltót a vonalra, fektess mellé második sínt, és egy másik váltóval kösd vissza.',
+    sendAnyway: 'Indítás így is',
+    elsewhere: (depot: string) => `Az a vonal foglalt, innen indul: ${depot}.`,
+    sendFrom: (depot: string) => `Indítás innen: ${depot}`,
+    place: (name: string) => `${name} lerakása`,
+    notYet: (what: string) => `Még nem megy. ${what}. Ez lett a célod.`,
+    burnt: (good: string, n: number) => `A vonataid fogyasztják (${good}): ${n} elfogyott`,
+    used: (good: string, n: number) => `${good}: ${n} elfogyott`,
+    forGoal: (units: number, good: string, share: number) =>
+      `${units} ${good}, ebből ${share} a célodhoz kell`,
+    firstGoods: (good: string) => `${good} a raktáradban van. Add el, hogy pénzt hozzon.`,
+    moreCards: 'További lapok',
+    lessCards: 'Előző lapok',
+  },
 };

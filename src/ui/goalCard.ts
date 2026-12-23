@@ -6,14 +6,13 @@
 import { sfx } from '../engine/audio';
 import type { AtlasRegistry } from '../engine/atlas';
 import { craftTier } from '../gacha/crafting';
-import { itemDef, itemKind, wagonDef } from '../gacha/items';
+import { itemDef, itemKind } from '../gacha/items';
 import { goalSteps, type GoalStep } from '../sim/goalSteps';
-import { sendDepot } from '../sim/trainGoal';
 import { gateSpots, gateWords } from './depotView';
-import { STATION_DEFS, stationDef } from '../sim/stations';
+import { stationDef } from '../sim/stations';
 import type { Train } from '../sim/trains';
-import { cargoName } from '../sim/cargo';
-import type { TrainGoal } from '../sim/trainGoal';
+import { cargoName, cargoWord } from '../sim/cargo';
+import type { GoalPlan, TrainGoal } from '../sim/trainGoal';
 import type { TrainLoop } from '../sim/trainLoop';
 import { nextGoals } from '../sim/suggestTrain';
 import { STR } from '../strings';
@@ -27,11 +26,13 @@ import {
   deliveries,
   goalKey,
   materials,
+  spent,
   stepBlocker,
   type BlockerNames,
   type ConsistCell,
 } from './goalCardView';
 import { costChips, resIcon, setRich } from './resIcon';
+import { sendStep, stopFor, type SendStep } from './sendView';
 import { ageName } from './saveSlots';
 import { ttAttach, ttText } from './tooltip';
 import './goalCard.css';
@@ -42,6 +43,12 @@ const PULSE_MS = 1800;
 const OFFER_AFTER = 12;
 /** The proposed trains are worked out again no oftener than this, ms: it weighs many consists. */
 const NEXT_MS = 3000;
+/** How often the gate and the line are asked, ms: it looks for a route. */
+const SEND_MS = 500;
+/** How long the line about spent material stays, ms. */
+const USED_MS = 30000;
+/** Goods a train burns under way. */
+const FUELS = new Set(['coal', 'oil', 'water']);
 
 export interface GoalCardHost {
   loop: TrainLoop;
@@ -68,10 +75,8 @@ export function goalNames(loop: TrainLoop): BlockerNames {
       };
     },
     stop: (goal) => {
-      const takes = new Set(goal.wagons.flatMap((id) => wagonDef(id).accepts ?? []));
-      const open = STATION_DEFS.filter((d) => !d.depot && d.tier <= economy.tier);
-      const def =
-        open.find((d) => d.produces.some((p) => takes.has(p.cargo))) ?? stationDef('farm');
+      const short = loop.plan(goal).rows.flatMap((r) => (r.short > 0 ? [r.id] : []));
+      const def = stationDef(stopFor(goal, short, economy.tier));
       return { defId: def.id, name: def.name };
     },
     line: (cls) => STR.toolbar.trackClass[cls],
@@ -177,10 +182,17 @@ export class GoalCard {
   /** when trains could first be proposed, game time; null while they cannot */
   private since: number | null = null;
   private readonly doneLine = el('div', { class: 'gc-done' });
+  private readonly usedLine = el('div', { class: 'gc-used' });
   private readonly more = el('div', { class: 'gc-more' });
   private readonly slot: PlaceSlot;
   private readonly gold: HTMLButtonElement;
-  private readonly refusal = el('div', { class: 'gc-refusal' });
+  private readonly anyway: HTMLButtonElement;
+  private readonly say = el('div', { class: 'gc-say' });
+  private goldAct: () => void = () => this.send();
+  private sendCache: { key: string; at: number; value: SendStep | null } | null = null;
+  /** the store as last shown, and what has gone from it since the goal was set */
+  private seen = new Map<string, number>();
+  private readonly used = new Map<string, { n: number; at: number }>();
   private readonly goalBody: HTMLElement;
   private readonly nextBody = el('div', { class: 'gc-body gc-nexts' });
 
@@ -201,7 +213,12 @@ export class GoalCard {
     this.next = new NextGoals(h);
     this.slot = new PlaceSlot(h.act);
     this.close = btn('×', () => this.drop(), 'panel-x gc-x');
-    this.gold = btn(STR.goalCard.buildAndSend, () => this.send(), 'gc-gold');
+    this.gold = btn(STR.goalCard.buildAndSend, () => this.goldAct(), 'gc-gold');
+    this.anyway = btn(STR.sendStep.sendAnyway, () => this.send(), 'small gc-anyway');
+    ttAttach(this.say, 'goal-gates', () => {
+      const report = this.report();
+      return report ? [ttText(report)] : [];
+    });
     this.train.addEventListener('click', () => h.act({ kind: 'depot' }));
     ttAttach(this.train, 'goal-train', () => [ttText(STR.goalCard.openHint)]);
     this.goalBody = el(
@@ -211,10 +228,12 @@ export class GoalCard {
       this.rowsBox,
       this.more,
       this.doneLine,
+      this.usedLine,
       this.slot.root,
       this.jam,
+      this.say,
       this.gold,
-      this.refusal,
+      this.anyway,
     );
     this.root.append(
       el('div', { class: 'gc-head' }, this.train, this.title, this.summary, this.close),
@@ -234,20 +253,84 @@ export class GoalCard {
     const goal = this.h.loop.goal;
     if (!goal) return;
     const res = this.h.loop.buildAndSend(goal);
-    if (res.kind === 'refused') {
-      // a gate is named by its side of the depot, never by its tile
-      const depot = sendDepot(goal, this.h.loop.deps);
-      this.refusal.textContent = depot
-        ? gateWords(res.reason, gateSpots(depot, depot.gateTiles()))
-        : res.reason;
-    } else if (res.kind === 'sent') this.h.sent(res.train, res.built);
+    // a refusal is not said again here: the card asks the gate and shows what is in the way
+    if (res.kind === 'sent') this.h.sent(res.train, res.built);
+    this.sendCache = null;
     this.update(true);
+  }
+
+  private sendNow(goal: TrainGoal): SendStep | null {
+    const key = goalKey(goal);
+    const now = performance.now();
+    const held = this.sendCache;
+    if (held && held.key === key && now - held.at < SEND_MS) return held.value;
+    const value = sendStep(goal, this.h.loop.deps);
+    this.sendCache = { key, at: now, value };
+    return value;
+  }
+
+  /** The game's own words, gate by gate, with the gates named by their side. */
+  private report(): string | null {
+    const step = this.sendCache?.value;
+    if (!step?.report) return null;
+    return gateWords(step.report, gateSpots(step.depot, step.depot.gateTiles()));
+  }
+
+  /** The last step: one sentence at most, and one gold button that is the next thing to do. */
+  private drawSend(ready: boolean, step: SendStep | null) {
+    const S = STR.sendStep;
+    let text = '';
+    let gold: string = STR.goalCard.buildAndSend;
+    let act = () => this.send();
+    const kind = ready ? (step?.kind ?? 'ready') : null;
+    if (kind === 'ready') {
+      if (step?.insteadOf) text = S.elsewhere(step.depot.name);
+    } else if (kind === 'jam') {
+      const { depot, cls } = step!;
+      text = S.jam;
+      gold = S.layLoop;
+      act = () => this.h.act({ kind: 'loop', depotId: depot.id, cls });
+    } else if (kind === 'busy') text = S.busy;
+    else if (kind === 'noStation') {
+      text = S.noStation;
+      const goal = this.h.loop.goal!;
+      const stop = goalNames(this.h.loop).stop(goal);
+      gold = S.place(stop.name);
+      act = () => this.h.act({ kind: 'build', maker: 'station', defId: stop.defId });
+    } else if (kind === 'noTrack' || kind === 'noWay') {
+      const { depot, cls } = step!;
+      text = kind === 'noTrack' ? S.noTrack : S.noWay;
+      gold = STR.goalCard.trackButton;
+      act = () => this.h.act({ kind: 'track', depotId: depot.id, cls });
+    }
+    this.goldAct = act;
+    if (this.gold.textContent !== gold) this.gold.textContent = gold;
+    this.gold.disabled = kind === 'busy';
+    this.gold.style.display = ready ? '' : 'none';
+    this.anyway.style.display = kind === 'jam' ? '' : 'none';
+    this.say.textContent = text;
+    this.say.classList.toggle('calm', kind === 'ready' || kind === 'busy');
+  }
+
+  /** What has gone from the store since it was last shown, said quietly. */
+  private drawUsed(rows: GoalPlan['rows'], visible: boolean, now: number) {
+    if (visible) {
+      for (const { id, used } of spent(this.seen, rows))
+        this.used.set(id, { n: (this.used.get(id)?.n ?? 0) + used, at: now });
+      this.seen = new Map(rows.map((r) => [r.id, r.have]));
+    }
+    const said = [...this.used]
+      .filter(([, u]) => now - u.at < USED_MS)
+      .map(([id, u]) =>
+        (FUELS.has(id) ? STR.sendStep.burnt : STR.sendStep.used)(cargoWord(id), u.n),
+      );
+    this.usedLine.textContent = said.join(' · ');
   }
 
   /** Look at the goal and write what differs; `hidden` keeps the card away (not the field view). */
   update(visible: boolean) {
     const goal = this.h.loop.goal;
-    if (goal) this.drawGoal(goal);
+    if (goal) this.drawGoal(goal, visible);
     else this.forget();
     const offering = !goal && !this.dismissed && this.h.loop.deps.fleet.trains.length > 0;
     if (!offering) this.since = null;
@@ -268,7 +351,9 @@ export class GoalCard {
     this.key = '';
     this.wasReady = null;
     this.have.clear();
-    this.refusal.textContent = '';
+    this.seen.clear();
+    this.used.clear();
+    this.sendCache = null;
     this.root.classList.remove('ready');
   }
 
@@ -282,7 +367,7 @@ export class GoalCard {
     this.nextBody.replaceChildren(...this.next.buttons(goals, () => this.update(true)));
   }
 
-  private drawGoal(goal: TrainGoal) {
+  private drawGoal(goal: TrainGoal, visible: boolean) {
     const { loop, atlas } = this.h;
     const now = performance.now();
     const key = goalKey(goal);
@@ -291,6 +376,7 @@ export class GoalCard {
       this.key = key;
       for (const r of this.rows.values()) r.root.remove();
       this.rows.clear();
+      restart(this.root, 'arrived');
     }
     this.close.title = STR.goalCard.drop;
     this.close.setAttribute('aria-label', STR.goalCard.drop);
@@ -337,15 +423,25 @@ export class GoalCard {
       this.rowsBox.replaceChildren(...shown);
     this.more.textContent = mats.more && !early ? STR.goalCard.more(mats.more) : '';
 
-    const doneKey = early ? '' : mats.done.join();
+    // those that are there, a small cell each with its figures
+    const done = early ? [] : mats.done;
+    const doneKey = done.map((r) => `${r.id} ${Math.floor(r.have)}/${Math.ceil(r.need)}`).join();
     if (doneKey !== this.doneKey) {
       this.doneKey = doneKey;
       this.doneLine.replaceChildren(
-        ...(mats.done.length && !early
-          ? [el('b', { text: '✓' }), ...mats.done.map((id) => resIcon(atlas, id))]
-          : []),
+        ...done.map((r) => {
+          const cell = el(
+            'span',
+            { class: 'gc-cell' },
+            resIcon(atlas, r.id),
+            el('span', { text: `${fmtInt(Math.floor(r.have))}/${fmtInt(Math.ceil(r.need))}` }),
+          );
+          cell.title = cargoName(r.id);
+          return cell;
+        }),
       );
     }
+    this.drawUsed(early ? [] : plan.rows, visible, now);
     const filled = came.some((c) => c.filled);
     if (filled) restart(this.doneLine, 'tick');
 
@@ -358,10 +454,9 @@ export class GoalCard {
     this.slot.show(
       ready ? null : (blocked ?? (first ? adviceWords(loop.advice(first.id, first.need)) : null)),
     );
-    this.jam.textContent = !early && loop.jams(goal) ? STR.depot.noPassing : '';
-
-    this.gold.style.display = ready ? '' : 'none';
-    if (!ready) this.refusal.textContent = '';
+    const send = early ? null : this.sendNow(goal);
+    this.jam.textContent = !ready && send?.kind === 'jam' ? STR.sendStep.jam : '';
+    this.drawSend(ready, send);
     this.root.classList.toggle('ready', ready);
     if (ready) {
       setRich(this.summary, STR.goalCard.ready);

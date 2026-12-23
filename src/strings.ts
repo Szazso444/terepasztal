@@ -4134,6 +4134,29 @@ const EN = {
     deleteSaved: (name: string) => `Delete ${name}`,
     keepOpen: 'Keep the depot open',
   },
+  /** the last step of the train loop: sending it out, and what the card says on the way */
+  sendStep: {
+    noStation: 'This line has no station yet.',
+    noTrack: 'Lay track from the gate.',
+    busy: 'The gate is taken, it is free in a moment.',
+    noWay: 'This train cannot get to a stop on that track.',
+    jam: 'A train already runs on this line, and they cannot pass.',
+    layLoop: 'Lay a passing loop',
+    loopHow:
+      'Put a switch on the line, lay a second track beside it, and join it back with another switch.',
+    sendAnyway: 'Send anyway',
+    elsewhere: (depot: string) => `The line there is busy: it leaves from ${depot}.`,
+    sendFrom: (depot: string) => `Send from ${depot}`,
+    place: (name: string) => `Place ${article(name)} ${name}`,
+    notYet: (what: string) => `Not yet. ${what}. It is your goal now.`,
+    burnt: (good: string, n: number) => `Your trains burn ${good}: ${n} used`,
+    used: (good: string, n: number) => `${good}: ${n} used`,
+    forGoal: (units: number, good: string, share: number) =>
+      `${units} ${good}, ${share} of it for your goal`,
+    firstGoods: (good: string) => `${good} is in your depot store. Sell it for money.`,
+    moreCards: 'More cards',
+    lessCards: 'Earlier cards',
+  },
 } as const;
 
 /**
