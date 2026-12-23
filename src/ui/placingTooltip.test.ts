@@ -273,7 +273,11 @@ describe('the yield rows', () => {
     expect(dense.value).toEqual([{ dim: STR.placing.atMost }, ' ', { num: '×1.60' }]);
     expect(dense.tone).toBe('good');
     const none = read(rows(breakdown(mapWith(Terrain.Water, [], Terrain.Grass)))).placement;
-    expect(none.value).toEqual([{ dim: STR.placing.atLeast }, ' ', { num: `×${HARVEST_FLOOR.toFixed(2)}` }]);
+    expect(none.value).toEqual([
+      { dim: STR.placing.atLeast },
+      ' ',
+      { num: `×${HARVEST_FLOOR.toFixed(2)}` },
+    ]);
     expect(none.tone).toBe('bad');
   });
 
