@@ -909,6 +909,14 @@
       "author": "trainboy2004",
       "url": "https://3dwarehouse.sketchup.com/model/a9c9ad88e5b800ae810c01b1498aa2b",
       "licence": "3dw-gml"
+    },
+    {
+      "kind": "3D model",
+      "vehicles": ["sleeping_car"],
+      "title": "Sleeping carriage CIWL type Z (1926)",
+      "author": "Dominik P.",
+      "url": "https://3dwarehouse.sketchup.com/model/3ad93dc9-96ee-4d9a-a3a8-98cbea5996c9",
+      "licence": "3dw-gml"
     }
   ]
 }

@@ -46,7 +46,15 @@ describe('window light pages', () => {
         expect(wagon.has(id), stem).toBe(true);
         // people carriers and the brake van: the wagons with windows
         expect(
-          ['wooden_coach', 'steel_coach', 'pullman', 'brake_van', 'narrow_coach', 'modern_coach'],
+          [
+            'wooden_coach',
+            'steel_coach',
+            'pullman',
+            'brake_van',
+            'narrow_coach',
+            'modern_coach',
+            'sleeping_car',
+          ],
           stem,
         ).toContain(id);
       }
