@@ -111,7 +111,6 @@ import {
   type AdviceAct,
   type Place,
 } from './adviceLine';
-import { replacesOf, trainPerDay } from './goalCardView';
 import { depotReach } from './worksSite';
 import { GoalCard } from './goalCard';
 import { playBuildMoment, reducedMotion } from './buildMoment';
@@ -1222,9 +1221,7 @@ export function createPlayUi(
     act: advise,
     toast,
     run: (fn) => d.commands.act(fn),
-    sent: (train, built, goal) => {
-      const old = replacesOf(goal);
-      if (old !== null) rewardCard.swapped(train.id, oldDay.get(old) ?? null);
+    sent: (train, built) => {
       if (!built.length) return watch(train);
       const still = reducedMotion();
       const ms = momentMs(d.crafting.moments++, still);
@@ -1236,13 +1233,7 @@ export function createPlayUi(
     },
   });
   const rewardCard = new RewardCard({ loop, atlas: d.atlas, next: goalCard.next });
-  // what each train brought a day, kept while it runs: its replacement is compared with it
-  const oldDay = new Map<number, number>();
   const updateLoop = () => {
-    for (const t of d.fleet.trains) {
-      const day = trainPerDay(t);
-      if (day !== null) oldDay.set(t.id, day);
-    }
     const field = host.mode === 'play' && host.viewTarget === 0 && !menuOpen();
     // the build menu and its card take the left side of the field: the reward waits for them
     const building = !!document.querySelector('#toolbar.open, #build-info:not([style*="none"])');

@@ -34,9 +34,6 @@ export class RewardCard {
   private count = 0;
   private readonly timer = el('i', { class: 'gc-timer' });
 
-  /** a train that took another's place, and what that one brought a day */
-  private readonly swaps = new Map<number, number | null>();
-
   constructor(private readonly h: RewardCardHost) {
     this.root.style.display = 'none';
   }
@@ -49,11 +46,6 @@ export class RewardCard {
 
   push(r: TrainReward) {
     this.waiting.push(r);
-  }
-
-  /** `trainId` took another train's place: its news compares the two. */
-  swapped(trainId: number, oldPerDay: number | null) {
-    this.swaps.set(trainId, oldPerDay);
   }
 
   /** Recipes that came with a depot, told once. */
@@ -126,13 +118,7 @@ export class RewardCard {
     const { loop, atlas, next } = this.h;
     const train = loop.deps.fleet.byId(r.trainId);
     if (!train) return;
-    // a replacement is set against the train it replaced, not against the fleet without it
-    const was = this.swaps.get(r.trainId);
-    const news =
-      was === undefined || was === null
-        ? r
-        : { ...r, perDayBefore: was, perDayAfter: r.perDayAfter - r.perDayBefore };
-    const view = rewardView(news, this.count++);
+    const view = rewardView(r, this.count++);
     const S = STR.reward;
     const engine = train.locos[0]?.def;
     const close = this.closeButton();
@@ -149,7 +135,12 @@ export class RewardCard {
         'div',
         { class: 'rw-head' },
         engine ? el('span', { class: 'rw-picture' }, vehicleArt(atlas, engine.id, 2)) : null,
-        el('span', { class: 'rw-said', text: S.brought(engine?.name ?? train.name) }),
+        el('span', {
+          class: 'rw-said',
+          text: r.replaced
+            ? S.swapped(engine?.name ?? train.name, r.replaced)
+            : S.brought(engine?.name ?? train.name),
+        }),
         close,
       ),
       el(
@@ -164,11 +155,11 @@ export class RewardCard {
           text: STR.sendStep.forGoal(g.units, cargoWord(g.id), g.share),
         }),
       ),
-      view.after > view.before || (was ?? null) !== null
+      view.after > view.before || r.replaced !== undefined
         ? el(
             'div',
             { class: 'rw-day' },
-            el('span', { class: 'rw-label', text: was === undefined ? S.aDay : S.trainADay }),
+            el('span', { class: 'rw-label', text: S.aDay }),
             bar(S.before, view.before, 'before'),
             bar(S.after, view.after, 'after'),
           )

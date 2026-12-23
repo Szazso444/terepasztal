@@ -7,7 +7,6 @@ import { itemDef, itemKind, locoDef, wagonDef } from '../gacha/items';
 import type { DrawOff } from '../gacha/crafting';
 import { consistGauge } from '../sim/compat';
 import { cargoWord } from '../sim/cargo';
-import { daySeconds } from '../sim/rules';
 import type { GoalStep } from '../sim/goalSteps';
 import { stationDef, STATION_DEFS } from '../sim/stations';
 import type { Blocker, GoalPlan, GoalRow, TrainGoal } from '../sim/trainGoal';
@@ -104,30 +103,10 @@ export function goalShare(
   });
 }
 
-/** The train a goal takes the place of, when it is meant to (`TrainGoal.replaces`). */
-export function replacesOf(goal: TrainGoal): number | null {
-  return (goal as TrainGoal & { replaces?: number }).replaces ?? null;
-}
-
-/** What a train's last round brought a day, goods at their base price and fares; null before one. */
-export function trainPerDay(t: {
-  lastTrip: { startedAt: number; endedAt: number; worth: number; income: number } | null;
-}): number | null {
-  const trip = t.lastTrip;
-  const days = trip ? (trip.endedAt - trip.startedAt) / daySeconds() : 0;
-  return trip && days > 0 ? (trip.worth + trip.income) / days : null;
-}
-
-/** The train that was taken off when a goal was sent (`SendResult` 'sent'). */
-export function replacedOf(res: object): { id: number; name: string } | null {
-  return (res as { replaced?: { id: number; name: string } }).replaced ?? null;
-}
-
 /** The key a goal is remembered by: the vehicles, whatever their order, and whose place it takes. */
 export function goalKey(goal: TrainGoal): string {
   const key = [...goal.locos].sort().join() + '|' + [...goal.wagons].sort().join();
-  const old = replacesOf(goal);
-  return old === null ? key : `${key}|${old}`;
+  return goal.replaces === undefined ? key : `${key}|${goal.replaces}`;
 }
 
 /** What two consists are compared by. */
@@ -294,6 +273,8 @@ export interface BlockerNames {
   recipe(defId: string): { off: DrawOff | null; price: number; free: boolean };
   /** a station worth putting on the goal's line */
   stop(goal: TrainGoal): { defId: string; name: string };
+  /** every line out of the depot has its train: a new one needs track out of a free gate */
+  needsTrack?(depotId: number): boolean;
   /** the name of a track line */
   line(cls: string): string;
 }
@@ -397,6 +378,15 @@ export function blockerWords(
       };
     }
     case 'stop': {
+      if (b.own && names.needsTrack?.(b.depotId)) {
+        const gauge = consistGauge([...goal.locos, ...goal.wagons].map(itemDef));
+        const cls = gauge === 'narrow' || gauge === 'maglev' ? gauge : 'branch';
+        return {
+          text: STR.sendStep.ownTrack,
+          tone: 'short',
+          button: { label: S.trackButton, act: { kind: 'track', depotId: b.depotId, cls } },
+        };
+      }
       const stop = names.stop(goal);
       return {
         text: b.own ? STR.sendStep.ownLine : STR.sendStep.noStation,

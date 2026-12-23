@@ -29,7 +29,6 @@ import {
   figures,
   goalKey,
   materials,
-  replacesOf,
   stepBlocker,
   swapGain,
   type BlockerNames,
@@ -60,7 +59,7 @@ export interface GoalCardHost {
   act: AdviceDoer;
   toast(m: string, k?: 'info' | 'warn' | 'good'): void;
   /** a train sent from the card: what was built is shown, then the camera goes with it */
-  sent(train: Train, built: string[], goal: TrainGoal): void;
+  sent(train: Train, built: string[]): void;
   /** run a change of the world so that it can be undone (`Commands.act`) */
   run<T>(fn: () => T): T;
 }
@@ -84,6 +83,10 @@ export function goalNames(loop: TrainLoop): BlockerNames {
       const short = loop.plan(goal).rows.flatMap((r) => (r.short > 0 ? [r.id] : []));
       const def = stationDef(stopFor(goal, short, economy.tier));
       return { defId: def.id, name: def.name };
+    },
+    needsTrack: (depotId) => {
+      const depot = builder.stationById(depotId);
+      return !!depot && loop.deps.fleet.lines(depot).every((l) => !l.free);
     },
     line: (cls) => STR.toolbar.trackClass[cls],
   };
@@ -124,8 +127,7 @@ export function swapView(
   atlas: AtlasRegistry,
   goal: TrainGoal,
 ): { old: HTMLElement; said: string } | null {
-  const id = replacesOf(goal);
-  const train = id === null ? null : loop.deps.fleet.byId(id);
+  const train = goal.replaces === undefined ? null : loop.deps.fleet.byId(goal.replaces);
   if (!train) return null;
   const was = {
     locos: train.locos.map((l) => l.def.id),
@@ -299,7 +301,7 @@ export class GoalCard {
     if (!goal) return;
     const res = this.h.loop.buildAndSend(goal);
     // a refusal is not said again here: the card asks the gate and shows what is in the way
-    if (res.kind === 'sent') this.h.sent(res.train, res.built, goal);
+    if (res.kind === 'sent') this.h.sent(res.train, res.built);
   }
 
   private sendNow(goal: TrainGoal): SendStep | null {
@@ -463,7 +465,7 @@ export class GoalCard {
     this.close.setAttribute('aria-label', STR.goalCard.drop);
     const plan = loop.plan(goal);
     const ready = plan.ready && goal.locos.length > 0;
-    const swap = replacesOf(goal) !== null;
+    const swap = goal.replaces !== undefined;
 
     const cells = consistCells(goal, plan.toBuild);
     const stripKey = JSON.stringify(cells);
