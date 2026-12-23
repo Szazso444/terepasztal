@@ -2904,5 +2904,21 @@
     "truckOffsets": {},
     "smoke": [],
     "lamps": []
+  },
+  "mail_van": {
+    "tiles": 2.2486,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "body": {
+        "phases": 8,
+        "cycle": 0.113458,
+        "layer": "body-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
   }
 }
