@@ -280,6 +280,10 @@ export class BuildController {
     this.selectSprite.visible = false;
   }
 
+  /** Turn what is in hand, as the turn key does. */
+  turnTo(rot: number) {
+    this.rot = rot;
+  }
   setTool(t: Tool) {
     // the same shape in another type (Q / E) keeps its turn
     const sameShape =
