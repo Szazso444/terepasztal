@@ -544,6 +544,10 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   refundRate: { label: 'Visszatérítés aránya' },
   runningCostMul: { label: 'Üzemanyag-fogyasztás x' },
   wheatPerCrew: { label: 'Élelem fejenként hetente' },
+  needsMul: {
+    label: 'Lakóházak szükségletei x',
+    hint: 'amit a lakosok az élelmen felül fogyasztanak; 0 kikapcsolja',
+  },
   townStoreCap: { label: 'Városi készlet (városháza)' },
   buildReach: { label: 'Építés ennyi csempén belüli készletből', hint: 'csempe egy készlettől' },
   siteRate: { label: 'Építkezés napi anyagfelvétele', hint: 'egység anyag, nehéz módban' },
@@ -758,4 +762,5 @@ export const HU_MIGRATIONS: Record<number, string> = {
   29: 'a sínek élettel indulnak: minden elem teljes épségű, a kopásról szóló figyelmeztetések még nem jelentek meg',
   31: 'a játék nehézséget kapott: minden régebbi játék Normál, és megtartja a termelési láncát',
   33: 'a szerződések határidejét elmulasztani sokkal többe kerül, mint eddig (Normálon a kifizetés 15%-a, Nehézen 30%-a, Könnyűn semmi), a lemondás ennek a fele, és ez a már elvállalt szerződésekre is áll; az egymás után időben teljesített szerződések növekvő bónuszt adnak, ez a sorozat 0-ról indul',
+  36: 'a lakóházaknak szükségleteik lettek: az 1. szinttől szénnel fűtenek, a magasabb szintek többet kérnek, és a lakosok fizetnek azért, amit elfogyasztanak; minden ház teljesített szükségletekkel indul',
 };

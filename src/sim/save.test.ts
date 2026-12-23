@@ -196,7 +196,8 @@ describe('the migration registry', () => {
     // rotation for the steps that fill a works', and past the step that builds the world
     // description, a generated world with no ground stored for the step that starts its store, and
     // a wide straight and a transition for the step from v21 that lays the six lines, and the
-    // contract counts every game keeps for the step from v33 that starts the streak beside them.
+    // contract counts every game keeps for the step from v33 that starts the streak beside them,
+    // and a finished house for the step from v36 that starts its needs as met.
     // A step that leaves the file as it found it must be quiet: the step from v24 fills in nothing,
     // as a file without the underground or the ground levels is a map as generated with nothing
     // dug, so there is nothing to put there.
@@ -211,6 +212,15 @@ describe('the migration registry', () => {
             : { contractRefreshDays: 1.5, contractOfferCount: 3 },
         trains: [{ id: 1, ...(m.from === 28 ? { tanks: { kind: 'wood', pref: 'coal' } } : {}) }],
         stations: [stationOf('farm', undefined)],
+        ...(m.from === 36
+          ? {
+              houses: {
+                list: [{ x: 1, y: 1, level: 1, residents: 8, progress: 1 }],
+                arrivals: [],
+                visited: [],
+              },
+            }
+          : {}),
         ...(m.from > 3 ? { buildings: [[7, 7, 'kiln', 0] as BuildingJSON] } : {}),
         ...(m.from === 21
           ? {
@@ -768,10 +778,10 @@ describe('v8 to v9', () => {
 
   it('turns every townhouse in the decor into a level 1 house', () => {
     const j = migrate(v8());
-    // the step to v15 then says no house is being upgraded
+    // the step to v15 then says no house is being upgraded, the one to v37 that its needs are met
     expect(j.houses?.list).toEqual([
-      { x: 3, y: 4, level: 1, residents: 6, progress: 1, work: null },
-      { x: 7, y: 8, level: 1, residents: 6, progress: 1, work: null },
+      { x: 3, y: 4, level: 1, residents: 6, progress: 1, work: null, metDays: 1 },
+      { x: 7, y: 8, level: 1, residents: 6, progress: 1, work: null, metDays: 1 },
     ]);
     expect(j.houses?.arrivals).toEqual([]);
     expect(j.houses?.visited).toEqual([]);
@@ -1277,6 +1287,8 @@ describe('v14 to v15', () => {
       residents: 30,
       progress: 1,
       work: null,
+      // from the step to v37
+      metDays: 1,
     });
     // and every one loads as it did: open, at its level
     const s = Station.fromJSON(asStored(j.stations[0]) as StationJSON);

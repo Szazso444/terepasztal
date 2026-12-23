@@ -91,6 +91,8 @@ export interface Rules {
   /** multiplies every landmark's roll band and the site-led chance; 0 places none */
   landmarkChance: number;
   wheatPerCrew: number;
+  /** multiplies every need of the houses but food (`src/sim/needs.ts`); 0 turns the needs off */
+  needsMul: number;
   /** units of each good a town's store holds before any warehouse */
   townStoreCap: number;
   /** tiles round a store within which building draws on it (Chebyshev) */
@@ -232,6 +234,7 @@ export const DEFAULT_RULES: Rules = {
   forestDensity: 0.56,
   landmarkChance: 1,
   wheatPerCrew: 1,
+  needsMul: 1,
   townStoreCap: 300,
   buildReach: 24,
   siteRate: 40,
@@ -293,6 +296,7 @@ export const DEFAULT_RULES: Rules = {
  * | start coal and water | x2 | | |
  * | age goals | x0.7 | | x1.3 |
  * | first-ring chunk price | 9,000 | 12,000 | 16,000 |
+ * | house needs beyond food | x0.75 | x1 | x1.25 |
  */
 export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
   easy: {
@@ -308,6 +312,7 @@ export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
     startSuppliesMul: 2,
     ageGoalMul: 0.7,
     chunkCost: 9000,
+    needsMul: 0.75,
   },
   normal: {},
   hard: {
@@ -323,6 +328,7 @@ export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
     runningCostMul: 1.2,
     ageGoalMul: 1.3,
     chunkCost: 16000,
+    needsMul: 1.25,
   },
 };
 
@@ -368,6 +374,15 @@ export const RULE_META: RuleMeta[] = [
     min: 0,
     max: 5,
     step: 0.1,
+  },
+  {
+    key: 'needsMul',
+    label: 'Needs of the houses x',
+    group: 'Economy',
+    min: 0,
+    max: 3,
+    step: 0.05,
+    hint: 'what residents use beyond food; 0 turns it off',
   },
   {
     key: 'townStoreCap',

@@ -43,6 +43,8 @@ vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
 beforeEach(() => {
   Object.assign(rules, DEFAULT_RULES);
+  // the needs of houses have their own tests (needs.test.ts): off here
+  rules.needsMul = 0;
   // these are the levels the ages open, not the time an upgrade takes (upgrade.test.ts)
   rules.upgradeTimeMul = 0;
   resetStationIds(1);

@@ -51,6 +51,8 @@ function train(id = 'f7') {
 }
 beforeEach(() => {
   Object.assign(rules, DEFAULT_RULES);
+  // the needs of houses have their own tests (needs.test.ts): off here
+  rules.needsMul = 0;
   // a world built by hand leaves the mode as the last test set it
   setSupplyMode('simple');
 });

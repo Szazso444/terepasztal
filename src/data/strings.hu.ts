@@ -2816,6 +2816,7 @@ export const HU: Strings = {
       sales: 'Eladások / nap',
       contracts: 'Szerződéses kifizetések / nap',
       fares: 'Jegybevétel / nap',
+      town: 'Eladás a lakosoknak / nap',
       gains: 'Jutalmak és ajándékok / nap',
       purchases: 'Vásárolt áru / nap',
       upkeep: 'Fenntartás és javítás / nap',
@@ -3045,6 +3046,14 @@ export const HU: Strings = {
     ranks: ['Tanya', 'Falu', 'Kisváros', 'Város'],
     rankUp: (town: string, rank: number) =>
       `${town} mostantól ${['tanya', 'falu', 'kisváros', 'város'][rank]}`,
+  },
+  needs: {
+    short: (town: string, good: string) => `${town}: nincs elég ${good.toLowerCase()}`,
+    leaving: (town: string, good: string) =>
+      `Elköltöznek innen: ${town}. Nincs elég ${good.toLowerCase()}`,
+    upgradeShort: (good: string) =>
+      `Nincs elég ${good.toLowerCase()}: előbb egy teljes napig minden szükséglet meglegyen`,
+    upgradeWait: 'Előbb egy teljes napig minden szükséglet meglegyen',
   },
   house: {
     level: (l: number) => `${l}. szint`,

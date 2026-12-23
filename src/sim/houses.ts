@@ -8,6 +8,7 @@ import { content, type Cost } from '../data/content';
 import { rules, daySeconds } from './rules';
 import { STR } from '../strings';
 import { sfx } from '../engine/audio';
+import { Needs, type NeedsJSON } from './needs';
 import { hash2 } from '../engine/rng';
 import {
   advanceWork,
@@ -54,6 +55,12 @@ export interface House {
   work?: Work;
   /** the town council put it up, absent for the player's */
   council?: true;
+  /** in-game days with every need met without a break, up to 1 (`src/sim/needs.ts`) */
+  metDays?: number;
+  /** in-game days a need has gone unmet without a break */
+  unmetDays?: number;
+  /** the part of a resident that is on the way out */
+  leaving?: number;
 }
 export interface HouseJSON {
   x: number;
@@ -67,6 +74,10 @@ export interface HouseJSON {
   work?: Work | null;
   /** v35: the town council put it up */
   council?: true;
+  /** v37: the need counters of `House`, each left out while 0 */
+  metDays?: number;
+  unmetDays?: number;
+  leaving?: number;
 }
 export interface HousesJSON {
   list: HouseJSON[];
@@ -74,6 +85,8 @@ export interface HousesJSON {
   arrivals: [number, number][];
   /** towns a train has already reached (first-train newcomers granted) */
   visited: number[];
+  /** v37: the shares, warnings and unpaid sum of the needs */
+  needs?: NeedsJSON;
 }
 /** Construction stages 0..2; 3 = finished. */
 export type HouseStage = 0 | 1 | 2 | 3;
@@ -95,8 +108,8 @@ export interface TownHousing {
 }
 
 /**
- * Houses grow residents while their town's store has food, up to their completed housing capacity.
- * Construction and upgrades are paid player actions, an upgrade from the house's own town store.
+ * Houses grow residents while their town's store has food and their needs are met
+ * (`src/sim/needs.ts`), up to their completed housing capacity. Construction and upgrades are paid player actions, an upgrade from the house's own town store.
  * Townhouses remain the separate civic anchors. The decor entry owns placement; this registry keeps
  * construction and residential state.
  */
@@ -111,6 +124,10 @@ export class HouseRegistry {
   /** fired when an upgrade raises a house's level: at once, or when its work is done */
   onUpgraded: ((e: Upgraded) => void) | null = null;
   onMessage: ((msg: string, kind: 'info' | 'warn' | 'good') => void) | null = null;
+  /** has the house at the tile current? The game asks the pole grid and the batteries */
+  powered: (x: number, y: number) => boolean = () => false;
+  /** what the residents use beyond food, and what they pay for it */
+  readonly needs: Needs;
 
   constructor(
     private readonly builder: Builder,
@@ -121,6 +138,13 @@ export class HouseRegistry {
       at: (x, y) => this.at(x, y)?.work,
       set: (x, y, work) => this.setWork(x, y, work),
     };
+    this.needs = new Needs({
+      houses: this,
+      stores: () => this.builder.stores,
+      towns: this.towns,
+      say: (msg) => this.onMessage?.(msg, 'warn'),
+    });
+    towns.needsUse = (houses) => this.needs.townUse(houses.flatMap((d) => this.at(d.x, d.y) ?? []));
   }
 
   /** A house just placed goes up as a site: its work is the site, and nobody builds on until it is done. */
@@ -218,9 +242,9 @@ export class HouseRegistry {
     const s = this.store(h);
     return !!s && s.get('food') > 0 && !s.famine;
   }
-  /** A house being upgraded lets nobody in. */
+  /** A house being upgraded, or one that has gone without for a day, lets nobody in. */
   open(h: House) {
-    return this.finished(h) && !h.work;
+    return this.finished(h) && !h.work && !this.needs.stalled(h);
   }
   /** Days until the next resident arrives in a house (null when nobody is coming). */
   growthDaysLeft(h: House): number | null {
@@ -247,6 +271,8 @@ export class HouseRegistry {
     if (this.builder.free) return { ok: true, cost };
     const locked = lockReason(levelKey('house', h.level + 1), this.builder.economy);
     if (locked) return { ok: false, cost, reason: locked };
+    const short = this.needs.refusal(h);
+    if (short) return { ok: false, cost, reason: short };
     return this.builder.siteCheck(cost, h.x, h.y);
   }
   /**
@@ -277,6 +303,7 @@ export class HouseRegistry {
   councilUpgrade(h: House) {
     if (this.at(h.x, h.y) !== h || !this.finished(h) || h.work || h.level >= this.maxLevel)
       return false;
+    if (!this.needs.ready(h)) return false;
     const work = startWork(h.level + 1);
     if (!work) {
       this.levelUp(h, true);
@@ -310,6 +337,8 @@ export class HouseRegistry {
     }
     h.level = Math.min(this.maxLevel, h.level + 1);
     h.full = 0;
+    // the new level's needs have to be met for a day of their own
+    if (this.needs.on) h.metDays = 0;
     delete h.work;
     // The toast and the notice (`Game.onUpgraded`) read the same words, so say the name once.
     const name = decorDef(HOUSE_ID).name;
@@ -328,7 +357,7 @@ export class HouseRegistry {
   }
 
   // ------------------------------------------------------------------ towns
-  private townHouses(t: Town): House[] {
+  townHouses(t: Town): House[] {
     const out: House[] = [];
     for (const d of this.towns.members(t).decor) {
       const h = HouseRegistry.isHouse(d) ? this.at(d.x, d.y) : undefined;
@@ -366,7 +395,7 @@ export class HouseRegistry {
       out.residents += h.residents;
       if (this.finished(h)) {
         out.houses++;
-        if (!h.work && h.residents < this.capacity(h) && this.foodOk(h))
+        if (this.open(h) && h.residents < this.capacity(h) && this.foodOk(h))
           out.growthPerDay += 1 / this.cfg.growthDays;
       } else out.building++;
     }
@@ -427,7 +456,7 @@ export class HouseRegistry {
         continue;
       }
       // closed for its upgrade: the residents stay and nobody moves in
-      if (h.work) continue;
+      if (h.work || this.needs.stalled(h)) continue;
       const cap = this.capacity(h);
       const food = this.foodOk(h);
       if (h.residents < cap) {
@@ -454,6 +483,7 @@ export class HouseRegistry {
   }
 
   toJSON(): HousesJSON {
+    const needs = this.needs.toJSON();
     return {
       list: [...this.houses.values()].map((h) => ({
         x: h.x,
@@ -465,9 +495,13 @@ export class HouseRegistry {
         full: h.full,
         work: workToJSON(h.work),
         ...(h.council && { council: h.council }),
+        ...(h.metDays && { metDays: h.metDays }),
+        ...(h.unmetDays && { unmetDays: h.unmetDays }),
+        ...(h.leaving && { leaving: h.leaving }),
       })),
       arrivals: this.arrivals.map((a) => [a.town, a.at]),
       visited: [...this.visited],
+      ...(needs && { needs }),
     };
   }
   /** Apply saved state to the houses already synced from the decor map. */
@@ -475,6 +509,7 @@ export class HouseRegistry {
     this.arrivals = [];
     this.visited.clear();
     this.retryAt.clear();
+    this.needs.load(j?.needs);
     if (!j) return;
     for (const hj of j.list ?? []) {
       const h = this.at(hj.x, hj.y);
@@ -485,6 +520,9 @@ export class HouseRegistry {
       h.grow = hj.grow ?? 0;
       h.full = hj.full ?? 0;
       if (hj.council === true) h.council = true;
+      h.metDays = Math.max(0, Math.min(1, hj.metDays ?? 0));
+      h.unmetDays = Math.max(0, hj.unmetDays ?? 0);
+      h.leaving = Math.max(0, hj.leaving ?? 0);
       // only a finished house is upgraded, but a new one may still wait on its site
       const saved = workFromJSON(hj.work, h.level, this.maxLevel);
       const work =

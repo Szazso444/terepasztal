@@ -3,7 +3,7 @@ import type { StationJSON } from './stations';
 import type { MapGenParams } from '../world/mapgen';
 import { DEFAULT_MAP_PARAMS } from '../world/mapgen';
 import type { LevelData } from '../world/level';
-import type { Rules } from './rules';
+import { MODE_RULES, type Rules } from './rules';
 import type { TownJSON } from './towns';
 import type { HousesJSON } from './houses';
 import type { CouncilJSON } from './council';
@@ -43,7 +43,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 36;
+export const SAVE_VERSION = 37;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -899,6 +899,18 @@ export const MIGRATIONS: Migration[] = [
         if (b.length < 8) b.push(null);
         b[8] = b[8] ?? null;
       }
+    },
+  },
+  {
+    from: 36,
+    note: 'houses have needs now: from level 1 they heat with coal, higher levels want more, and residents pay for what they use; every house starts with its needs met',
+    run: (j) => {
+      const list = isRecord(j.houses) && Array.isArray(j.houses.list) ? j.houses.list : [];
+      for (const h of list as unknown[])
+        if (isRecord(h) && typeof h.progress === 'number' && h.progress >= 1) h.metDays ??= 1;
+      // an Easy or Hard game takes its difficulty's share of the needs
+      if (isRecord(j.rules) && (j.mode === 'easy' || j.mode === 'hard'))
+        j.rules.needsMul ??= MODE_RULES[j.mode].needsMul;
     },
   },
 ];

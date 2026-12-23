@@ -19,6 +19,7 @@ export type LedgerKind =
   | 'sales'
   | 'contracts'
   | 'fares'
+  | 'town'
   | 'gains'
   | 'purchases'
   | 'upkeep'
@@ -28,7 +29,7 @@ export type LedgerKind =
   | 'unbuild';
 
 /** The kinds that raise the net, and those that lower it. Construction is in neither. */
-export const MONEY_IN: readonly LedgerKind[] = ['sales', 'contracts', 'fares', 'gains'];
+export const MONEY_IN: readonly LedgerKind[] = ['sales', 'contracts', 'fares', 'town', 'gains'];
 export const MONEY_OUT: readonly LedgerKind[] = ['purchases', 'upkeep', 'fines', 'losses'];
 
 /** How a spend of a kind is booked. */
@@ -58,6 +59,8 @@ export function inKind(source: string): LedgerKind {
       return 'contracts';
     case 'fare':
       return 'fares';
+    case 'town':
+      return 'town';
     case 'refund':
       return 'unbuild';
     default:
