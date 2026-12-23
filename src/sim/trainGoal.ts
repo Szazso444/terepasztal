@@ -7,7 +7,7 @@
 import type { Cost, Gauge } from '../data/content';
 import { craftTier, lineOpen, type Crafting } from '../gacha/crafting';
 import type { Inventory } from '../gacha/inventory';
-import { itemDef, itemKind, type Item } from '../gacha/items';
+import { itemDef, itemKind, locoDef, wagonDef, type Item } from '../gacha/items';
 import { lineAge } from '../world/track';
 import { CLASS_LINE, classOf, consistAccess, consistGauge } from './compat';
 import type { Builder } from './build';
@@ -16,7 +16,7 @@ import { Fleet, MAX_LOCOS, MAX_WAGONS } from './fleet';
 import type { Station } from './stations';
 import type { StoreRegistry } from './stores';
 import type { TradeDesk } from './trade';
-import type { Train } from './trains';
+import { consistPhysics, defaultLocoMode, type Train } from './trains';
 
 export interface TrainGoal {
   /** model ids, one entry per vehicle, in consist order */
@@ -68,7 +68,9 @@ export type Blocker =
   /** the depot has no gate track the whole consist may use */
   | { kind: 'gate'; depotId: number }
   /** vehicles of two gauges */
-  | { kind: 'mixed' };
+  | { kind: 'mixed' }
+  /** the wagons alone weigh more than the engines haul, tonnes */
+  | { kind: 'heavy'; weight: number; haul: number };
 
 export interface GoalRow {
   /** resource id */
@@ -213,6 +215,25 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
     if (!runs && !lineOpen(defId, economy.tier))
       tier = Math.max(tier, lineAge(CLASS_LINE[classOf(itemDef(defId))]));
     if (tier > economy.tier) blockers.push({ kind: 'age', defId, tier });
+  }
+  // the empty weight alone, as `Fleet.create` asks it; vehicles still to be built are level 1
+  if (goal.locos.length && goal.wagons.length) {
+    const owned = useUids.locos.map((u) => inventory.byUid(u)!);
+    const engines = goal.locos.map((id) => {
+      const at = owned.findIndex((i) => i.defId === id);
+      const item = at >= 0 ? owned.splice(at, 1)[0] : null;
+      return { def: locoDef(id), level: item?.level ?? 1 };
+    });
+    const { haul } = consistPhysics(
+      engines.map((e, i) => ({
+        ...e,
+        mode: defaultLocoMode(i, e.def, engines[0].def),
+        engaged: true,
+      })),
+      [],
+    );
+    const weight = goal.wagons.reduce((a, id) => a + wagonDef(id).weight, 0);
+    if (weight > haul) blockers.push({ kind: 'heavy', weight, haul });
   }
   const paid = !toBuild.length || !!store?.canAfford(cost);
   return {

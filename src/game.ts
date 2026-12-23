@@ -170,6 +170,7 @@ import {
   type Settings,
 } from './sim/save';
 import { pruneUnknownContent, type PruneReport } from './sim/saveContent';
+import { TrainLoop } from './sim/trainLoop';
 import { ContractDispatcher } from './sim/contractDispatch';
 import { Station, resetStationIds, stationDef, stationGates, weeklyOutput } from './sim/stations';
 import { ensureStartDepot, startDepotKind } from './sim/startDepot';
@@ -379,6 +380,8 @@ export class Game implements UiHost {
   /** hands accepted contracts to trains */
   contractJobs!: ContractDispatcher;
   crafting!: Crafting;
+  /** the desk of the train loop: the goal, building it, sending it out (src/sim/trainLoop.ts) */
+  trainLoop!: TrainLoop;
   /** every town's, depot's and warehouse's goods; building pays from them */
   stores = new StoreRegistry();
   power!: PowerGrid;
@@ -1572,6 +1575,7 @@ export class Game implements UiHost {
     this.contracts = new ContractBoard(new Rng(this.seed ^ 0x5eed), this.builder, this.economy);
     this.crafting = new Crafting(new Rng(this.seed ^ 0xc4af7), this.inventory, this.economy);
     this.crafting.grantFromInventory();
+    this.trainLoop = new TrainLoop(this, () => this.clock.time);
     // landmarks are credited first; contracts see only what they leave
     this.fleet.landmarkWants = (s, c) => this.landmarks.wants(s, c);
     this.fleet.landmarkCredit = (e) => this.landmarks.credit(e);
@@ -1901,6 +1905,7 @@ export class Game implements UiHost {
       builder: this.builder,
       contracts: this.contracts,
       crafting: this.crafting,
+      trainLoop: this.trainLoop,
       trade: this.trade,
       towns: this.towns,
       houses: this.houses,
@@ -4090,6 +4095,7 @@ export class Game implements UiHost {
       const tips = this.computeTips();
       this.advisor.update(tips, this.notices.list);
       this.updateGoalLine(tips);
+      if (this.mode === 'play') this.trainLoop.tick();
       this.syncNoticeMarkers();
       this.syncContractMarker();
     }

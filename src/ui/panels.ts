@@ -107,6 +107,7 @@ import { Outliner } from './outliner';
 import type { ViewRect } from './outlinerRows';
 import { TrainPanel } from './trainPanel';
 import type { FollowCamera } from './followCamera';
+import type { TrainLoop } from '../sim/trainLoop';
 import { StationPanel } from './stationPanel';
 import { TownPanel } from './townPanel';
 import { SignalGuideScreen } from './signalGuide';
@@ -140,6 +141,8 @@ export interface PlayUiDomains {
   builder: Builder;
   contracts: ContractBoard;
   crafting: Crafting;
+  /** the goal of the train loop, and building and sending it out */
+  trainLoop: TrainLoop;
   trade: TradeDesk;
   towns: TownRegistry;
   houses: HouseRegistry;
@@ -400,6 +403,8 @@ export function createPlayUi(
   say: (text: string) => string | null = (t) => t,
 ): PlayUi {
   const toast = (m: string, k?: 'info' | 'warn' | 'good') => d.toasts.push(m, k);
+  /** taken off when this UI is replaced (a language switch builds it anew) */
+  const loopOff: (() => void)[] = [];
   let placeToasts = () => {};
   /**
    * The season production runs in, as `Game.applySeason` sets it on the stations: the calendar's
@@ -417,6 +422,7 @@ export function createPlayUi(
   depot.onFocusTrain = (t) => host.focusTrain(t);
   // the second train and later: where it goes, and a way to watch it (the first has its goal step)
   depot.onDispatched = (t, trainsOut) => {
+    d.trainLoop.sentOut(t);
     const next = nextStopId(t);
     const line = dispatchLine(
       trainsOut,
@@ -1645,6 +1651,7 @@ export function createPlayUi(
     },
     dispose() {
       dockWatch?.disconnect();
+      for (const off of loopOff) off();
     },
     marketScreen,
     resourceBar,
