@@ -28,6 +28,9 @@ const SHARE = 0.7;
 const BEHIND = 0.25;
 /** How a mast with both sides taken is moved along its span, tiles, nearest first. */
 const MOVES = [0, 0.5, -0.5, 1, -1, 1.5, -1.5];
+/** A stay's block: how far out from the mast, away from the track, and past the end, tiles. */
+const STAY_OUT = 0.22,
+  STAY_PAST = 0.3;
 /** Sample step along a wire, tiles. */
 const STEP = 0.125;
 
@@ -45,6 +48,10 @@ export interface OverheadSource {
   tunnel(x: number, y: number): boolean;
   /** what holds a tile against a mast: 'hard' is a station, a works, a house, decor or a road */
   ground(tx: number, ty: number): 'hard' | 'water' | null;
+  /** an engine shed stands over the tile: the wire ends at its door */
+  shed?(x: number, y: number): boolean;
+  /** the depth what hangs at a tile position stays under, for a building that stands before it */
+  cap?(x: number, y: number): number;
 }
 
 /** A point of a wire: its tile position, and where the contact wire is drawn. */
@@ -69,6 +76,10 @@ export interface WirePiece {
   carrier: Vec2[];
   /** droppers between the two, each [top, bottom] in screen space */
   droppers: [Vec2, Vec2][];
+  /** per point of each wire: 0 at a support to 1 in mid-span */
+  contactShade: number[];
+  carrierShade: number[];
+  cap?: number;
 }
 
 export interface MastPlan {
@@ -80,8 +91,10 @@ export interface MastPlan {
   base: Vec2;
   /** the bracket and what hangs from it, screen polylines */
   arm: Vec2[][];
-  /** at a line's end: the stay to the ground */
+  /** at a line's end: the stay to the ground, and the block it is made fast to */
   anchor: boolean;
+  stay: { from: Vec2; to: Vec2; at: Vec2 } | null;
+  cap?: number;
   /** behind its track, seen from the camera */
   far: boolean;
   hv: boolean;
@@ -203,7 +216,7 @@ function edgesOf(source: OverheadSource): { edges: Edge[]; nodes: Node[] } {
   };
   const wired = [...source.wired].sort((p, q) => p.y - q.y || p.x - q.x);
   for (const { x, y, kind } of wired) {
-    if (kind === 'third_rail') continue;
+    if (kind === 'third_rail' || source.shed?.(x, y)) continue;
     const live = source.live(x, y);
     tileLines(source.track, x, y).forEach((pts, index) => {
       const at = arcs(pts),
@@ -312,6 +325,15 @@ export function carrierAt(supports: readonly number[], s: number): number {
   return CARRIER_M - sag * 4 * u * (1 - u);
 }
 
+/** How far from its supports the wire at arc `s` is, 0 to 1 in mid-span. */
+function shadeAt(supports: readonly number[], s: number): number {
+  let i = 1;
+  while (i < supports.length - 1 && supports[i] < s) i++;
+  const span = supports[i] - supports[i - 1],
+    u = span ? Math.min(1, Math.max(0, (s - supports[i - 1]) / span)) : 0;
+  return Math.sin(Math.PI * u);
+}
+
 export function planOverhead(source: OverheadSource): OverheadPlan {
   const runs = runsOf(source),
     wires: WirePiece[] = [],
@@ -401,10 +423,16 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
         [at(foot, WIRE_M + 0.3), at(p, WIRE_M)],
         [at(p, CARRIER_M), at(p, WIRE_M)],
       ];
+    let stay: MastPlan['stay'] = null;
     if (anchor) {
-      // out along the line past its end, down to the ground
-      const ground = { x: foot.x + tx * anchor * 0.45, y: foot.y + ty * anchor * 0.45 };
-      arm.push([at(foot, MAST_M), at(ground, 0)]);
+      // out past the line's end and away from the track, down to a block in the ground
+      const nx = (foot.x - p.x) / Math.hypot(foot.x - p.x, foot.y - p.y),
+        ny = (foot.y - p.y) / Math.hypot(foot.x - p.x, foot.y - p.y),
+        block = {
+          x: foot.x + nx * STAY_OUT + tx * anchor * STAY_PAST,
+          y: foot.y + ny * STAY_OUT + ty * anchor * STAY_PAST,
+        };
+      stay = { from: at(foot, MAST_M), to: at(block, 0.25), at: block };
     }
     const mast: MastPlan = {
       key: `${p.x.toFixed(2)},${p.y.toFixed(2)}`,
@@ -413,6 +441,8 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       base: at(foot, 0),
       arm,
       anchor: anchor !== 0,
+      stay,
+      cap: source.cap?.(Math.round(foot.x), Math.round(foot.y)),
       far: foot.x + foot.y < p.x + p.y - 0.05,
       hv: edge.kind === 'hv_catenary',
       live: edge.live,
@@ -441,6 +471,7 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
         return { x: p.x, y: p.y, sx: s.x, sy: s.y };
       });
       const carrier: Vec2[] = [],
+        carrierShade: number[] = [],
         droppers: [Vec2, Vec2][] = [];
       if (!tunnel) {
         const us = [...at];
@@ -450,7 +481,10 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
           if (u > 1e-6 && u < edge.length - 1e-6) us.push(u);
         }
         us.sort((a, b) => a - b);
-        for (const u of us) carrier.push(hang(u).top);
+        for (const u of us) {
+          carrier.push(hang(u).top);
+          carrierShade.push(shadeAt(supports, along(u)));
+        }
         for (const u of [edge.length * 0.25, edge.length * 0.75]) {
           const s = along(u);
           if (supports.some((q) => Math.abs(q - s) < 0.2)) continue;
@@ -468,6 +502,9 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
         contact,
         carrier,
         droppers,
+        contactShade: at.map((u) => shadeAt(supports, along(u))),
+        carrierShade,
+        cap: source.cap?.(edge.x, edge.y),
       });
     }
   });
@@ -515,7 +552,8 @@ function mastFoot(
 ): { foot: Vec2; wet: boolean } | null {
   let best: { foot: Vec2; wet: boolean } | null = null,
     least = Infinity;
-  for (let step = 0; step < 3; step++)
+  // a bracket reaches over one neighbouring track at the most
+  for (let step = 0; step < 2; step++)
     for (const side of [1, -1]) {
       const reach = MAST_REACH + step,
         nx = -ty * side,

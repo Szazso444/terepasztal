@@ -10,6 +10,7 @@ import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import type { AtlasRegistry } from '../engine/atlas';
 import type { SupplyKind } from '../sim/catenary';
 import { setOwnTint } from './atmosphere';
+import { StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
 import {
   M_PX,
   MAST_M,
@@ -23,11 +24,9 @@ import {
   type WirePoint,
 } from './overheadPlan';
 
-/** Wire colour, copper gone brown; a dead wire is greyer. */
-export const WIRE_LIVE = 0x3a2f28;
-export const WIRE_DEAD = 0x6b6964;
-const STEEL = 0x666c72;
-const STEEL_DARK = 0x43484e;
+export { WIRE_DEAD, WIRE_LIVE };
+const STEEL = 0x8a9097;
+const STEEL_DARK = 0x565c64;
 /** A ghost of wires about to be hung. */
 const GHOST_TINT = 0x9fd8ff;
 
@@ -41,6 +40,8 @@ export const OVER_VEHICLE = 1.2;
 const BESIDE = 0.45;
 /** How far past a body's ends the pieces still sort with it, tiles. */
 const PAST = 0.35;
+/** A line this far toward the camera still hangs before a vehicle's picture, tiles. */
+const BEFORE = 2.2;
 
 interface Item {
   view: Container;
@@ -54,6 +55,10 @@ interface Item {
   /** the depth asked for this frame; NaN when no vehicle is there */
   want: number;
   tunnel: boolean;
+  /** the depth it stays under, for a building before it */
+  cap?: number;
+  /** it hangs over its own line only (a post), or also before the lines behind */
+  wide: boolean;
   /** the last body it was measured against (`cover`) */
   asked?: number;
 }
@@ -79,9 +84,13 @@ export class OverheadLines {
   private source: (() => OverheadSource) | null = null;
   private stale = false;
   private surface = 0;
-  private ghostView: Graphics | null = null;
+  private ghostView: Container | null = null;
   private ghostKey = '';
   private bodies = 0;
+  /** the vehicle bodies of this frame */
+  private under: { x: number; y: number; cos: number; sin: number; half: number; z: number }[] = [];
+  /** device px per world px */
+  private scale = 2;
   /** the screen rectangle in world px, when known: nothing is worked out for what is outside it */
   view: () => { x: number; y: number; w: number; h: number } | null = () => null;
 
@@ -116,11 +125,23 @@ export class OverheadLines {
     const key = tiles.length ? `${kind}:${tiles.map((t) => `${t.x},${t.y}`).join(';')}` : '';
     if (key === this.ghostKey && !this.ghostView?.destroyed) return;
     this.ghostKey = key;
-    this.ghostView?.destroy();
+    this.ghostView?.destroy({ children: true });
     this.ghostView = null;
     if (!key || !this.source) return;
     const wired = tiles.map((t) => ({ x: t.x, y: t.y, kind }));
     this.ghostView = overlay.addChild(ghostOverhead(planOverhead({ ...this.source(), wired })));
+  }
+
+  get screenScale() {
+    return this.scale;
+  }
+
+  /** The screen scale moved: every wire keeps at least a pixel. */
+  zoom(scale: number) {
+    if (scale === this.scale) return;
+    this.scale = scale;
+    for (const item of this.items.values())
+      if (item.view instanceof StrokeMesh) item.view.rescale(scale);
   }
 
   /** Show `plan`; only what changed is built again. */
@@ -129,17 +150,29 @@ export class OverheadLines {
     this.byTile.clear();
     this.wireByTile.clear();
     for (const w of plan.wires) {
-      const sig = JSON.stringify([w.kind, w.live, w.tunnel, w.contact, w.carrier, w.droppers]);
+      const sig = JSON.stringify([
+        w.kind,
+        w.live,
+        w.tunnel,
+        w.contact,
+        w.carrier,
+        w.droppers,
+        w.cap,
+      ]);
       const item = this.keep(seen, `w:${w.key}`, sig, () => this.wire(w));
       this.file(this.byTile, item, item.at);
       for (const p of w.contact) push(this.wireByTile, tileKey(p.x, p.y), w);
     }
     for (const m of plan.masts) {
-      const sig = JSON.stringify([m.base, m.arm, m.live, m.anchor]);
+      const sig = JSON.stringify([m.base, m.arm, m.live, m.stay, m.cap]);
       const post = this.keep(seen, `m:${m.key}`, sig, () => this.post(m));
       const arm = this.keep(seen, `a:${m.key}`, sig, () => this.arm(m));
       this.file(this.byTile, post, post.at);
       this.file(this.byTile, arm, arm.at);
+      if (m.stay) {
+        const stay = this.keep(seen, `s:${m.key}`, sig, () => this.stay(m));
+        this.file(this.byTile, stay, stay.at);
+      }
     }
     for (const f of plan.feeders)
       this.keep(seen, `f:${f.key}`, JSON.stringify([f.points, f.live]), () => this.feeder(f));
@@ -156,6 +189,7 @@ export class OverheadLines {
     if (old && old.sig === sig) return old;
     if (old) this.drop(old);
     const item = { ...make(), sig };
+    item.z = Math.min(item.z, item.cap ?? Infinity);
     item.view.zIndex = item.z;
     item.view.renderable = !item.tunnel || this.glass;
     this.items.set(key, item);
@@ -173,18 +207,23 @@ export class OverheadLines {
     for (const k of keys) push(into, k, item);
   }
 
+  private stroked(strokes: Stroke[], tint: number): StrokeMesh {
+    const mesh = this.layer.addChild(new StrokeMesh(strokes, this.scale));
+    setOwnTint(mesh, tint);
+    return mesh;
+  }
+
   private wire(w: WirePiece): Omit<Item, 'sig'> {
-    const g = this.layer.addChild(new Graphics());
-    strokeWire(g, w);
-    setOwnTint(g, w.live ? WIRE_LIVE : WIRE_DEAD);
     const mid = w.contact[w.contact.length >> 1];
     return {
-      view: g,
+      view: this.stroked(wireStrokes(w), w.live ? WIRE_LIVE : WIRE_DEAD),
       z: depthKey(mid.x, mid.y, WIRE_LAYER),
       way: 'over',
       at: w.contact,
       want: NaN,
       tunnel: w.tunnel,
+      cap: w.cap,
+      wide: true,
     };
   }
 
@@ -197,44 +236,82 @@ export class OverheadLines {
       at: [m.over],
       want: NaN,
       tunnel: false,
+      cap: m.cap,
+      wide: false,
     };
   }
 
+  /** The bracket, sorted with its mast by the mast's own place, over the trains it reaches over. */
   private arm(m: MastPlan): Omit<Item, 'sig'> {
-    const g = this.layer.addChild(new Graphics());
-    m.arm.forEach((line, i) => {
-      path(g, line);
-      g.stroke({ color: 0xffffff, width: i < 2 ? 1 : 0.7 });
-    });
-    setOwnTint(g, m.live ? STEEL_DARK : STEEL);
+    const strokes = m.arm.map((pts, i) => ({
+      pts,
+      width: i < 2 ? WEIGHT.bracket : WEIGHT.stay,
+    }));
     return {
-      view: g,
-      z: depthKey(m.over.x, m.over.y, WIRE_LAYER),
+      view: this.stroked(strokes, m.live ? STEEL_DARK : STEEL),
+      z: depthKey(m.foot.x, m.foot.y, MAST_LAYER) + 0.002,
       way: 'over',
       at: [m.over],
       want: NaN,
       tunnel: false,
+      cap: m.cap,
+      wide: true,
+    };
+  }
+
+  /** The stay of a line's end and its concrete block, behind any vehicle beside them. */
+  private stay(m: MastPlan): Omit<Item, 'sig'> {
+    const stay = m.stay!,
+      group = this.layer.addChild(new Container()),
+      { x, y } = stay.to,
+      foot = y + 0.25 * M_PX,
+      block = group.addChild(new Graphics());
+    block.ellipse(x + 1, foot + 0.6, 4, 1.8).fill({ color: 0x14180f, alpha: 0.3 });
+    block.rect(x - 2.2, y, 2.2, foot - y).fill({ color: 0xbfbbb0 });
+    block.rect(x, y, 2.2, foot - y).fill({ color: 0x8d897f });
+    block.ellipse(x, y, 2.2, 1).fill({ color: 0xd4d1c7 });
+    const line = group.addChild(
+      new StrokeMesh([{ pts: [stay.from, stay.to], width: WEIGHT.stay }], this.scale),
+    );
+    line.tint = STEEL_DARK;
+    group.cullArea = new Rectangle(
+      Math.min(stay.from.x, x) - 6,
+      stay.from.y - 2,
+      Math.abs(stay.from.x - x) + 12,
+      foot - stay.from.y + 6,
+    );
+    return {
+      view: group,
+      z: depthKey(stay.at.x, stay.at.y, MAST_LAYER),
+      way: 'under',
+      at: [m.over],
+      want: NaN,
+      tunnel: false,
+      cap: m.cap,
+      wide: false,
     };
   }
 
   private feeder(f: Feeder): Omit<Item, 'sig'> {
-    const g = this.layer.addChild(new Graphics());
-    path(g, f.points);
-    g.stroke({ color: 0xffffff, width: 0.7 });
-    setOwnTint(g, f.live ? WIRE_LIVE : WIRE_DEAD);
+    const shade = f.points.map((_, i) => Math.sin((Math.PI * i) / (f.points.length - 1)));
     return {
-      view: g,
+      view: this.stroked(
+        [{ pts: f.points, width: WEIGHT.high, shade, fine: true }],
+        f.live ? WIRE_LIVE : WIRE_DEAD,
+      ),
       z: depthKey(f.mid.x, f.mid.y, WIRE_LAYER),
       way: 'over',
       at: [],
       want: NaN,
       tunnel: false,
+      wide: false,
     };
   }
 
   /** Begin a frame's vehicles (`cover`). */
   begin() {
     this.wanted.clear();
+    this.under.length = 0;
   }
 
   /** A vehicle body at (x, y), heading `angle`, `half` long either way, drawn at depth `z`. */
@@ -244,18 +321,24 @@ export class OverheadLines {
       sin = Math.sin(angle),
       reach = half + PAST,
       body = ++this.bodies;
+    this.under.push({ x, y, cos, sin, half, z });
     for (let d = -reach; ; d += 0.5) {
       const u = Math.min(d, reach),
-        px = x + cos * u,
-        py = y + sin * u,
-        tx = Math.round(px),
-        ty = Math.round(py);
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++)
+        tx = Math.round(x + cos * u),
+        ty = Math.round(y + sin * u);
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++)
           for (const item of this.byTile.get(tileKey(tx + dx, ty + dy)) ?? []) {
             if (item.asked === body) continue;
             item.asked = body;
-            if (!item.at.some((q) => under(q, x, y, cos, sin, reach))) continue;
+            if (
+              !item.at.some(
+                (q) =>
+                  beneath(q, x, y, cos, sin, reach) ||
+                  (item.wide && item.way === 'over' && before(q, x, y, cos, sin, reach)),
+              )
+            )
+              continue;
             const to = item.way === 'over' ? z + OVER_VEHICLE : z - 1.5;
             const had = this.wanted.has(item);
             if (!had) item.want = to;
@@ -267,6 +350,16 @@ export class OverheadLines {
     }
   }
 
+  /**
+   * The depth for something standing high at a tile position, at depth `z` by itself: over every
+   * vehicle of this frame on a line behind it.
+   */
+  over(x: number, y: number, z: number): number {
+    for (const b of this.under)
+      if (b.z >= z && before({ x, y }, b.x, b.y, b.cos, b.sin, b.half + PAST)) z = b.z + 0.05;
+    return z;
+  }
+
   /** Sort what the frame's vehicles are under, and put back what they left. */
   end() {
     for (const item of this.raised)
@@ -275,7 +368,10 @@ export class OverheadLines {
         this.raised.delete(item);
       }
     for (const item of this.wanted) {
-      const z = item.way === 'over' ? Math.max(item.z, item.want) : Math.min(item.z, item.want);
+      const z = Math.min(
+        item.cap ?? Infinity,
+        item.way === 'over' ? Math.max(item.z, item.want) : Math.min(item.z, item.want),
+      );
       if (item.view.zIndex !== z) item.view.zIndex = z;
       this.raised.add(item);
     }
@@ -343,38 +439,31 @@ export class OverheadLines {
  * The wires and masts of `plan` in one picture, for the ghost of a drag: it goes over the objects,
  * in the overlay.
  */
-export function ghostOverhead(plan: OverheadPlan): Graphics {
-  const g = new Graphics();
-  for (const w of plan.wires) strokeWire(g, w);
+export function ghostOverhead(plan: OverheadPlan): Container {
+  const g = new Container(),
+    strokes: Stroke[] = [];
+  for (const w of plan.wires) strokes.push(...wireStrokes(w));
   for (const m of plan.masts) {
-    path(g, [m.base, { x: m.base.x, y: m.base.y - MAST_M * M_PX }]);
-    g.stroke({ color: 0xffffff, width: 2 });
-    for (const line of m.arm) {
-      path(g, line);
-      g.stroke({ color: 0xffffff, width: 1 });
-    }
+    strokes.push({ pts: [m.base, { x: m.base.x, y: m.base.y - MAST_M * M_PX }], width: 2 });
+    for (const pts of m.arm) strokes.push({ pts, width: WEIGHT.bracket });
+    if (m.stay) strokes.push({ pts: [m.stay.from, m.stay.to], width: WEIGHT.stay });
   }
-  g.tint = GHOST_TINT;
-  g.alpha = 0.85;
+  const mesh = g.addChild(new StrokeMesh(strokes));
+  mesh.tint = GHOST_TINT;
+  g.alpha = 0.9;
   return g;
 }
 
-function strokeWire(g: Graphics, w: WirePiece) {
-  path(
-    g,
-    w.contact.map((p: WirePoint) => ({ x: p.sx, y: p.sy })),
-  );
-  g.stroke({ color: 0xffffff, width: 1 });
-  if (w.carrier.length) {
-    path(g, w.carrier);
-    g.stroke({ color: 0xffffff, width: 0.75 });
-  }
-  for (const d of w.droppers) path(g, d);
-  if (w.droppers.length) g.stroke({ color: 0xffffff, width: 0.5 });
-}
-
-function path(g: Graphics, pts: readonly Vec2[]) {
-  pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+function wireStrokes(w: WirePiece): Stroke[] {
+  return [
+    {
+      pts: w.contact.map((p: WirePoint) => ({ x: p.sx, y: p.sy })),
+      width: WEIGHT.contact,
+      shade: w.contactShade,
+    },
+    { pts: w.carrier, width: WEIGHT.carrier, shade: w.carrierShade, fine: true },
+    ...w.droppers.map((pts) => ({ pts, width: WEIGHT.dropper, fine: true })),
+  ];
 }
 
 /** A mast: the atlas picture where there is one, else a plain steel post. */
@@ -397,11 +486,20 @@ function mastPicture(atlas: Pick<AtlasRegistry, 'has' | 'get'> | undefined, base
   return g;
 }
 
-/** Is the line point q under the body of a vehicle? */
-function under(q: Vec2, x: number, y: number, cos: number, sin: number, reach: number) {
+/** Is the line point q over the body of a vehicle? */
+function beneath(q: Vec2, x: number, y: number, cos: number, sin: number, reach: number) {
   const dx = q.x - x,
     dy = q.y - y;
   return Math.abs(dx * cos + dy * sin) <= reach && Math.abs(dy * cos - dx * sin) <= BESIDE;
+}
+
+/** Is q on a line nearer the camera than a vehicle whose picture it crosses? */
+function before(q: Vec2, x: number, y: number, cos: number, sin: number, reach: number) {
+  const dx = q.x - x,
+    dy = q.y - y,
+    // how far q lies to the side of the vehicle, positive toward the camera
+    side = (dy * cos - dx * sin) * (cos - sin >= 0 ? 1 : -1);
+  return side > BESIDE && side <= BEFORE && Math.abs(dx * cos + dy * sin) <= reach + side;
 }
 
 /** Where segment a-b crosses the line through (x, y) across the heading, and how far to the side. */

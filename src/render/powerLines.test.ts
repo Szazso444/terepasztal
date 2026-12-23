@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Graphics } from 'pixi.js';
+import { Container } from 'pixi.js';
 import type { PowerGrid, PowerNode } from '../sim/power';
-import { PowerLines, spanWires, wireAt, type Ground } from './powerLines';
+import { PowerLines, poleShift, spanWires, wireAt, type Ground, type Wire } from './powerLines';
 
 const flat: Ground = (n) => ({ x: (n.x - n.y) * 32, y: (n.x + n.y) * 16 });
 const axis = () => 'x' as const;
@@ -34,7 +34,51 @@ describe('wires of a span', () => {
     expect(tied.every((p) => p.y > earth.y)).toBe(true);
   });
 
-  it('ends at a plant on the side of its roof that faces the line', () => {
+  it('runs three leads to a Battery from one side of the pylon, none crossing', () => {
+    const battery: PowerNode = { x: 6, y: 6, plant: false, battery: true },
+      cross = (p: Wire, q: Wire) => {
+        const turn = (a: { x: number; y: number }, b: typeof a, c: typeof a) =>
+          Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+        return (
+          turn(p.from, p.to, q.from) * turn(p.from, p.to, q.to) < 0 &&
+          turn(q.from, q.to, p.from) * turn(q.from, q.to, p.to) < 0
+        );
+      };
+    for (const [x, y] of [
+      [6, 1],
+      [1, 6],
+      [1, 1],
+      [11, 2],
+    ]) {
+      const wires = spanWires(pylon(x, y), battery, flat, axis);
+      expect(wires).toHaveLength(3);
+      expect(new Set(wires.map((w) => w.side)).size).toBe(1);
+      expect(new Set(wires.map((w) => `${w.to.x},${w.to.y}`)).size).toBe(3);
+      for (const a of wires) for (const b of wires) if (a !== b) expect(cross(a, b)).toBe(false);
+      // told the other way round it is the same three wires
+      expect(spanWires(battery, pylon(x, y), flat, axis).map((w) => w.from)).toEqual(
+        wires.map((w) => w.to),
+      );
+    }
+  });
+
+  it('keeps each side of a pylon line in order into a plant’s gantry', () => {
+    const wires = spanWires(pylon(2), plant(9), flat, axis).filter((w) => w.kind === 'high');
+    for (const side of [-1, 1]) {
+      const own = wires.filter((w) => w.side === side),
+        order = (p: 'from' | 'to') =>
+          [...own.keys()].sort((i, j) => own[i][p].y - own[j][p].y).join();
+      expect(order('to')).toBe(order('from'));
+    }
+  });
+
+  it('moves poles one above the other apart on screen', () => {
+    for (let x = 0; x < 9; x++)
+      for (const k of [1, 2, 3, 4])
+        expect(Math.abs(poleShift(x + k, 3 + k) - poleShift(x, 3))).toBeGreaterThanOrEqual(4);
+  });
+
+  it('ends at a plant on the side that faces the line', () => {
     const house = plant(10);
     const west = spanWires(pylon(6), house, flat, axis).map((w) => w.to);
     const east = spanWires(pylon(14), house, flat, axis).map((w) => w.to);
@@ -48,15 +92,17 @@ describe('PowerLines', () => {
       edges: () => edges.map((e) => ({ ...e, hv: !!(e.a.pylon || e.b.pylon) })),
     }) as unknown as PowerGrid;
 
-  it('draws on a rebuild only, and clears what is gone', () => {
-    const lines = new PowerLines(flat);
-    const g = lines.root.children[0] as Graphics;
-    lines.rebuild(grid([{ a: pole(0), b: pole(2), live: true }]));
-    expect(g.context.instructions.length).toBeGreaterThan(0);
-    const drawn = g.context.instructions.length;
+  it('strings the wires in the object layer on a rebuild, and takes down what is gone', () => {
+    const layer = new Container(),
+      lines = new PowerLines(layer, flat);
+    lines.rebuild(grid([{ a: pylon(0), b: pylon(8), live: true }]));
+    const hung = [...layer.children];
+    expect(hung.length).toBeGreaterThan(2);
+    // sorted along the line, not all over everything
+    expect(new Set(hung.map((c) => c.zIndex)).size).toBeGreaterThan(2);
     lines.update(1);
-    expect(g.context.instructions.length).toBe(drawn);
+    expect(layer.children).toEqual(hung);
     lines.rebuild(grid([]));
-    expect(g.context.instructions.length).toBe(0);
+    expect(layer.children).toHaveLength(0);
   });
 });

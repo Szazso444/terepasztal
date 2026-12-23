@@ -222,7 +222,7 @@ import { shedRails } from './render/shedRails';
 import { TrackXray } from './render/trackXray';
 import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
-import { PowerLines } from './render/powerLines';
+import { PowerLines, poleShift } from './render/powerLines';
 import { OverheadLines } from './render/overheadLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { Notices, type Notice } from './sim/notices';
@@ -1785,8 +1785,10 @@ export class Game implements UiHost {
       this.world.surfacePoint(x, y),
     );
     this.situationBadges.onPick = () => this.openSituations();
-    this.powerLines = new PowerLines((n) => this.world.surfacePoint(n.x, n.y));
-    this.world.overlay.addChild(this.powerLines.root);
+    this.powerLines = new PowerLines(this.world.objects, (n) => {
+      const p = this.world.surfacePoint(n.x, n.y);
+      return n.plant || n.battery || n.pylon ? p : { x: p.x + poleShift(n.x, n.y), y: p.y };
+    });
     this.applySeason(true);
     this.applySettings();
     this.overhead = new OverheadLines(this.world.objects, this.atlas);
@@ -1795,6 +1797,11 @@ export class Game implements UiHost {
       track: this.track,
       wired: this.catenary.entries(),
       live: (x, y) => this.catenary.isLive(x, y),
+      shed: (x, y) => {
+        const def = this.builder.stationAt(x, y)?.def;
+        return def?.depot === true && !def.trackRows;
+      },
+      cap: (x, y) => this.builtBefore(x, y),
       rail: (x, y) => this.world.railAt(x, y).dz,
       tunnel: (x, y) => this.world.underHill(x, y),
       ground: (x, y) => {
@@ -2386,7 +2393,8 @@ export class Game implements UiHost {
     }
     const pic = decorPicture(this.atlas, d, this.houses?.frameFor(d));
     if (d.id === 'power_line') {
-      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
+      const dx = pic.dx + poleShift(d.x, d.y);
+      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, dx);
       this.rebuildPower();
       return;
     }
@@ -2612,7 +2620,8 @@ export class Game implements UiHost {
       const frame = `structures/${d.id}_${this.power.postAxis(d.x, d.y)}`;
       const pic = decorPicture(this.atlas, d, frame);
       const id = `decor:${d.x},${d.y}`;
-      this.world.setStructure(id, pic.x, pic.y, frame, pic.layer, pic.dy, pic.dx);
+      const dx = d.id === 'power_line' ? pic.dx + poleShift(d.x, d.y) : pic.dx;
+      this.world.setStructure(id, pic.x, pic.y, frame, pic.layer, pic.dy, dx);
     }
     this.overhead?.refresh();
   }
@@ -2686,6 +2695,25 @@ export class Game implements UiHost {
     this.coat.turn(s, force);
     for (const st of this.builder.stations)
       st.productionMul = productionMul(st.def.id, s) * this.biomeProduction(st);
+  }
+  /**
+   * The depth a wire or a mast at (x, y) stays under: that of a station or works whose footprint
+   * starts just past it toward the camera, so that it is not painted on the roof.
+   */
+  private builtBefore(x: number, y: number): number {
+    let cap = Infinity;
+    for (let dy = 0; dy <= 2; dy++)
+      for (let dx = 0; dx <= 2; dx++) {
+        if (!dx && !dy) continue;
+        const s = this.builder.stationAt(x + dx, y + dy),
+          b = s ? undefined : this.builder.buildingAt(x + dx, y + dy);
+        // only what stands wholly in front of the tile
+        const corner = s ?? b;
+        if (!corner || (b && buildingDef(b.id).bridge) || !(corner.x > x || corner.y > y)) continue;
+        const sprite = this.world.getStructure(s ? `station:${s.id}` : `building:${b!.x},${b!.y}`);
+        if (sprite) cap = Math.min(cap, sprite.zIndex - 0.02);
+      }
+    return cap;
   }
   private onStationChanged(s: Station, removed: boolean) {
     this.overhead?.refresh();
@@ -3960,6 +3988,10 @@ export class Game implements UiHost {
     }
     this.updateCursor();
     this.overhead.setGlass(this.world.glassShown);
+    // the wires keep a pixel on screen at every zoom
+    const scale = this.camera.zoom * this.app.renderer.resolution;
+    this.overhead.zoom(scale);
+    this.powerLines.zoom(scale);
     this.overhead.update(this.world.landscape.surfaceVersion);
     this.trainWait += dt;
     if (this.camera.farness < FAR_CALM.from || this.trainWait >= FAR_CALM.trains) {
