@@ -3,7 +3,7 @@ import type { Commands } from '../sim/commands';
 import type { Economy } from '../sim/economy';
 import { STR } from '../strings';
 import { ageNews, agePictureUrl } from './ageNews';
-import { ageName, fmtGoal, levelLine, newsLines } from './ageTooltip';
+import { ageName, fmtGoal, goalName, levelLine, newsLines } from './ageTooltip';
 import { el } from './dom';
 import { columns, labelValue, note, well, type FootSpec } from './kit';
 import type { Screen, ScreenManager } from './modal';
@@ -117,7 +117,7 @@ export class AgeScreen implements Screen {
                   S.goalsHead,
                   ...met.map((g) =>
                     labelValue(
-                      STR.ages.goal[g.kind],
+                      goalName(g),
                       `${fmtGoal(g.kind, g.current)} / ${fmtGoal(g.kind, g.target)}`,
                       'good',
                     ),

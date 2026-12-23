@@ -190,6 +190,14 @@ export const HU: Strings = {
       wires: 'Láncolj távvezeték-oszlopokat az erőműtől a sínekig.',
       chunks: 'Vegyél földet: nyisd meg az áttekintő térképet, és kattints egy szomszédos chunkra.',
     },
+    served: {
+      name: (level: number) =>
+        level > 1 ? `Ellátott lakosok, ${level}. szintű házban` : 'Ellátott lakosok',
+      unit: (level: number) =>
+        level > 1 ? `ellátott lakos ${level}. szintű házban` : 'ellátott lakos',
+      how: (level: number, goods: string[]) =>
+        `${level > 1 ? `Fejleszd a házakat ${level}. szintre` : 'Építs lakóházakat'}, és legyen bennük mindig: ${goods.map((g) => g.toLowerCase()).join(', ')}.`,
+    },
     anyOf: 'Ezek egyike:',
     anyOfMet: 'Ezek egyike: teljesítve',
     ready: 'kész',
@@ -399,6 +407,21 @@ export const HU: Strings = {
     click: 'Kattints a lerakáshoz.',
     label: (n: number) => `${n}/hét`,
   },
+  powerNet: {
+    joins: (list: string) => `Vezeték köti ide: ${list}`,
+    joinsNothing: 'Nincs bekötve',
+    pylons: (n: number) => `${n} nagyfeszültségű oszlop`,
+    poles: (n: number) => `${n} villanyoszlop`,
+    plants: (n: number) => (n === 1 ? 'egy erőmű' : `erőművek (${n})`),
+    batteries: (n: number) => `${n} akkumulátor`,
+    plantAlone:
+      'Vezess villanyoszlopokat a sínekhez, vagy nagyfeszültségű oszlopokat egy akkumulátorhoz.',
+    batteryAlone: 'Erőműtől nagyfeszültségű oszlopok vagy villanyoszlopok kellenek hozzá.',
+    noPlant: 'Ezek mögött a vezetékek mögött nincs erőmű: vezesd el őket egyig.',
+    behind: (rate: number) =>
+      `Az erőművei hetente ${amountOf('power', rate)} mennyiséget termelnek`,
+    load: (pct: number) => `A vonatok az átereszthető áram ${pct}%-át veszik fel`,
+  },
   decorInfo: {
     reach: (r: number) => `Hatósugár: ${r} csempe`,
     serves: (n: string) => `Kiszolgálja: ${n}`,
@@ -505,6 +528,11 @@ export const HU: Strings = {
   },
   minimap: { title: 'Felmérés' },
   build: {
+    pylonJoins: (list: string) => `Csatlakozik: ${list}.`,
+    pylonAlone:
+      'Semmihez sem csatlakozik: az oszlop 8 mezőre ér el másik nagyfeszültségű oszlopig, 4 mezőre erőműig vagy akkumulátorig.',
+    pylonRun: (n: number, cost: string) => `${n} oszlop: ${cost}`,
+    pylonBroken: 'A vezeték kettészakad: a közbeeső talajra nem állítható oszlop.',
     offMap: 'A térképen kívül',
     locked: 'Feltérképezetlen terület',
     underSea: 'A tenger alatt: itt nem lehet építeni',
@@ -811,7 +839,9 @@ export const HU: Strings = {
       deposit: (k: string) =>
         `Csak olyan csempére, ahol van lelőhely: ${deposit(k)} (a térképen jelölve). A legközelebbi készletből dolgozik; nem kell hozzá sín.`,
       plant:
-        'Szabad fű-, erdő-, homok- vagy sík dombcsempére. Távvezeték-oszlopokat láncolj belőle a sínekig.',
+        'Szabad fű-, erdő-, homok- vagy sík dombcsempére. Távvezeték-oszlopokat láncolj belőle a sínekig; a villamos korszaktól nagyfeszültségű oszlopok viszik az áramát messzire egy akkumulátorig.',
+      pylon:
+        'Szabad fű-, erdő-, homok- vagy sík dombcsempére, sínre és útra nem. 8 mezőre ér el másik oszlopot, 4 mezőre erőművet vagy akkumulátort. Húzással egész sor állítható.',
       reclass:
         'Kattints egy elemre, vagy húzd végig a vonalon. Ami nem illeszkedik, az marad, és pirossal látszik.',
       ground:
@@ -3603,6 +3633,8 @@ export const HU: Strings = {
       electricHead: 'Villamos üzem',
       electric:
         'A villamos mozdonynak feszültség alatti vezeték kell. Láncolj oszlopokat ({pole}) egy áramforrástól ({plant}) az akkumulátorig ({battery}), majd fektess vezetéket a sín mentén: egy táplált akkumulátortól {radius} csempén belül lesz feszültség alatt.',
+      highVoltage:
+        'Az áramot messzire így viheted: állíts fel oszlopokat ({pylon}) az erőműtől. Egy szakasz {span} mezőt hidal át, erőműnél és akkumulátornál ({battery}) {end} mezőt. A talajon semmit sem táplálnak, és a villanyoszlopokhoz nem csatlakoznak. A vonal végén akkumulátor ({battery}) kell: onnan táplálja a vezetékeket, és a mellette álló villanyoszlopok viszik tovább.',
       colSupply: 'Áramellátás',
       colCeiling: 'Sebességkorlát, csempe/s',
       colAbout: 'Mi ez',

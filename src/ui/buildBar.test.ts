@@ -190,6 +190,7 @@ describe('where a def is listed', () => {
     ]);
     expect(shownItems(cat('tools'), 'electrification').map((i) => i.key)).toEqual([
       'decor:power_line',
+      'decor:pylon',
       ...SUPPLY_KINDS.map((k) => `supply:${k}`),
     ]);
     expect(shownItems(cat('tools'), 'ground').map((i) => i.key)).toEqual([

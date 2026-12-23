@@ -1,50 +1,62 @@
 import { describe, expect, it } from 'vitest';
-import type { PowerGrid } from '../sim/power';
-import { PowerLines } from './powerLines';
+import { Graphics } from 'pixi.js';
+import type { PowerGrid, PowerNode } from '../sim/power';
+import { PowerLines, spanWires, wireAt, type Ground } from './powerLines';
 
-const grid = (live: boolean[]) =>
-  ({
-    edges: () => live.map((l, i) => ({ a: { i }, b: { i: i + 1 }, live: l })),
-  }) as unknown as PowerGrid;
+const flat: Ground = (n) => ({ x: (n.x - n.y) * 32, y: (n.x + n.y) * 16 });
+const axis = () => 'x' as const;
+const pole = (x: number, y = 0): PowerNode => ({ x, y, plant: false });
+const pylon = (x: number, y = 0): PowerNode => ({ x, y, plant: false, pylon: true });
+const plant = (x: number, y = 0): PowerNode => ({ x, y, plant: true, w: 2, h: 2 });
 
-const lines = () => new PowerLines((n) => ({ x: (n as unknown as { i: number }).i * 64, y: 0 }));
-
-describe('PowerLines sparks', () => {
-  it('shows three sparks per live wire and none on a dead one', () => {
-    const p = lines();
-    p.rebuild(grid([true, false, true]));
-    p.update(1 / 60);
-    expect(p.sparkCount).toBe(6);
+describe('wires of a span', () => {
+  it('hangs two wires between poles and seven from a pylon', () => {
+    expect(spanWires(pole(0), pole(2), flat, axis)).toHaveLength(2);
+    expect(spanWires(pylon(0), pylon(8), flat, axis)).toHaveLength(7);
+    expect(spanWires(pylon(0), plant(3), flat, axis)).toHaveLength(7);
+    expect(spanWires(plant(0), pole(3), flat, axis)).toHaveLength(2);
   });
 
-  it('reuses its sprites from frame to frame instead of making new ones', () => {
-    const p = lines();
-    p.rebuild(grid([true, true]));
-    p.update(1 / 60);
-    const first = [...p.root.children[1].children];
-    for (let f = 0; f < 30; f++) p.update(1 / 60);
-    expect(p.root.children[1].children).toEqual(first);
-  });
-
-  it('hides the sparks of a wire that went dead', () => {
-    const p = lines();
-    p.rebuild(grid([true, true]));
-    p.update(1 / 60);
-    p.rebuild(grid([false, true]));
-    p.update(1 / 60);
-    expect(p.sparkCount).toBe(3);
-    p.rebuild(grid([false, false]));
-    p.update(1 / 60);
-    expect(p.sparkCount).toBe(0);
-  });
-
-  it('puts each spark on a whole pixel', () => {
-    const p = lines();
-    p.rebuild(grid([true]));
-    p.update(0.37);
-    for (const s of p.root.children[1].children) {
-      expect(Number.isInteger(s.x)).toBe(true);
-      expect(Number.isInteger(s.y)).toBe(true);
+  it('sags 4 % of its length in the middle and meets its ends', () => {
+    for (const w of spanWires(pylon(0), pylon(8, 3), flat, axis)) {
+      const length = Math.hypot(w.to.x - w.from.x, w.to.y - w.from.y);
+      expect(wireAt(w, 0.5).y - (w.from.y + w.to.y) / 2).toBeCloseTo(0.04 * length);
+      expect(wireAt(w, 0)).toEqual(w.from);
+      expect(wireAt(w, 1)).toEqual(w.to);
     }
+  });
+
+  it('ties the pylon wires at the arm heights, the earth wire on top', () => {
+    const [a] = [pylon(0)];
+    const tied = spanWires(a, pylon(8), flat, axis).map((w) => w.from);
+    const earth = tied.pop()!;
+    expect(earth.y).toBeCloseTo(flat(a).y - 17 * 6.28);
+    expect(tied.every((p) => p.y > earth.y)).toBe(true);
+  });
+
+  it('ends at a plant on the side of its roof that faces the line', () => {
+    const house = plant(10);
+    const west = spanWires(pylon(6), house, flat, axis).map((w) => w.to);
+    const east = spanWires(pylon(14), house, flat, axis).map((w) => w.to);
+    expect(east[6].x).toBeGreaterThan(west[6].x);
+  });
+});
+
+describe('PowerLines', () => {
+  const grid = (edges: { a: PowerNode; b: PowerNode; live: boolean }[]) =>
+    ({
+      edges: () => edges.map((e) => ({ ...e, hv: !!(e.a.pylon || e.b.pylon) })),
+    }) as unknown as PowerGrid;
+
+  it('draws on a rebuild only, and clears what is gone', () => {
+    const lines = new PowerLines(flat);
+    const g = lines.root.children[0] as Graphics;
+    lines.rebuild(grid([{ a: pole(0), b: pole(2), live: true }]));
+    expect(g.context.instructions.length).toBeGreaterThan(0);
+    const drawn = g.context.instructions.length;
+    lines.update(1);
+    expect(g.context.instructions.length).toBe(drawn);
+    lines.rebuild(grid([]));
+    expect(g.context.instructions.length).toBe(0);
   });
 });

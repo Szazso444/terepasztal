@@ -1,0 +1,145 @@
+/**
+ * The posts of the electric line: the pylon, the wooden pole and the catenary mast. Sizes are in
+ * world metres from the ground at the foot, and the renderers hang their wires from the same
+ * numbers. The wires themselves are never part of a picture.
+ */
+import { AtlasBuilder } from '../engine/atlas';
+import { HALF_H, HALF_W } from '../engine/iso';
+import { PAL, type RGB } from './palette';
+import { PixelBuf } from './pixels';
+
+/** One tile, and how far one metre of height reaches on the screen, in this 2:1 view. */
+export const METRES_PER_TILE = 6.24;
+export const PX_PER_METRE_UP = 6.28;
+
+/**
+ * Where wires hang on a pylon, lowest arm first: a wire at `at` metres on both sides, `half` metres
+ * out from the middle, across the line. The earth wire runs over the peak.
+ */
+export const PYLON = {
+  height: 17,
+  earth: 17,
+  arms: [
+    { at: 11.0, half: 2.6 },
+    { at: 13.4, half: 3.2 },
+    { at: 15.8, half: 2.2 },
+  ],
+} as const;
+/** The wooden pole: two wires, on the insulators of one crossarm. */
+export const POWER_POLE = { height: 8, arm: { at: 7.6, half: 0.9 } } as const;
+/** The catenary mast: its bracket holds both wires `reach` metres out, over the track's middle. */
+export const MAST = { height: 7.2, reach: 3.0, contact: 5.3, carrier: 6.5 } as const;
+
+/** The line runs along tile x or tile y; the crossarms stand across it. */
+export const LINE_AXES = ['x', 'y'] as const;
+export type LineAxis = (typeof LINE_AXES)[number];
+/**
+ * A mast has a picture for every eighth of a turn: in `structures/mast_<k>` the bracket reaches
+ * k x 45 degrees from tile +x towards tile +y. The four sides of a tile are 0, 2, 4 and 6.
+ */
+export const MAST_TURNS = 8;
+export const mastFrame = (toTrack: number) =>
+  `structures/mast_${((Math.round(toTrack / (Math.PI / 4)) % MAST_TURNS) + MAST_TURNS) % MAST_TURNS}`;
+export const pylonFrame = (axis: LineAxis) => `structures/pylon_${axis}`;
+export const powerPoleFrame = (axis: LineAxis) => `structures/power_line_${axis}`;
+
+const W = 96;
+const H = 124;
+const OX = 48;
+const OY = 114;
+
+type Point = readonly [x: number, y: number, z: number];
+
+/** A bar between two points given in metres from the foot. */
+function bar(b: PixelBuf, a: Point, c: Point, colour: RGB, thick = 1) {
+  const px = ([x, y]: Point) => OX + ((x - y) / METRES_PER_TILE) * HALF_W;
+  const py = ([x, y, z]: Point) => OY + ((x + y) / METRES_PER_TILE) * HALF_H - z * PX_PER_METRE_UP;
+  for (let i = 0; i < thick; i++) b.line(px(a) + i, py(a), px(c) + i, py(c), colour);
+}
+
+/** `across` metres across the line and `along` metres along it, for a line on this axis. */
+const placed = (axis: LineAxis, across: number, along: number, z: number): Point =>
+  axis === 'x' ? [along, across, z] : [across, along, z];
+
+function pylon(axis: LineAxis): PixelBuf {
+  const b = new PixelBuf(W, H);
+  const at = (across: number, along: number, z: number) => placed(axis, across, along, z);
+  /** half the width of the body at a height */
+  const half = (z: number) => (z < 10 ? 1.3 - z * 0.085 : 0.45 - (z - 10) * 0.05);
+  const levels = [0, 2.8, 5.4, 7.8, 10, 11.7, 14.1, 16.4];
+  for (const [i, z] of levels.slice(0, -1).entries()) {
+    const up = levels[i + 1];
+    for (const s of [-1, 1]) {
+      bar(b, at(-half(z), s * half(z), z), at(half(up), s * half(up), up), PAL.iron[2]);
+      bar(b, at(s * half(z), half(z), z), at(s * half(up), -half(up), up), PAL.iron[2]);
+    }
+  }
+  for (const [i, z] of levels.slice(0, -1).entries())
+    for (const [c, l] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ]) {
+      const up = levels[i + 1];
+      const lit = c + l < 0 ? PAL.iron[3] : PAL.iron[0];
+      bar(b, at(c * half(z), l * half(z), z), at(c * half(up), l * half(up), up), lit);
+    }
+  for (const l of [-1, 1]) bar(b, at(0, l * 0.13, 16.4), at(0, 0, PYLON.height), PAL.iron[3]);
+  for (const arm of PYLON.arms)
+    for (const s of [-1, 1]) {
+      const steel = arm.at + 0.7;
+      bar(b, at(0, 0, steel + 0.7), at(s * arm.half, 0, steel), PAL.iron[2]);
+      bar(b, at(0, 0, steel), at(s * arm.half, 0, steel), PAL.iron[3]);
+      bar(b, at(s * arm.half, 0, steel - 0.2), at(s * arm.half, 0, arm.at), PAL.white);
+    }
+  b.outline(PAL.outline, 110);
+  return b;
+}
+
+function powerPole(axis: LineAxis): PixelBuf {
+  const b = new PixelBuf(W, H);
+  const at = (across: number, z: number) => placed(axis, across, 0, z);
+  const { at: wire, half } = POWER_POLE.arm;
+  bar(b, at(0, 0), at(0, POWER_POLE.height), PAL.timber[2], 2);
+  bar(b, at(0, 0.2), at(0, POWER_POLE.height), PAL.timber[0]);
+  bar(b, at(-half, wire - 0.3), at(half, wire - 0.3), PAL.timber[1]);
+  for (const s of [-1, 1]) {
+    bar(b, at(0, wire - 1.3), at(s * half * 0.7, wire - 0.4), PAL.iron[0]);
+    bar(b, at(s * half, wire - 0.1), at(s * half, wire), PAL.white);
+  }
+  b.outline(PAL.outline, 170);
+  return b;
+}
+
+/** Without a turn it is the post alone, for a bracket drawn in code. */
+function mast(turn: number | null): PixelBuf {
+  const b = new PixelBuf(W, H);
+  const angle = ((turn ?? 0) * Math.PI) / 4;
+  const at = (out: number, z: number): Point => [Math.cos(angle) * out, Math.sin(angle) * out, z];
+  const { height, reach, contact, carrier } = MAST;
+  bar(b, at(0, 0), at(0, height), PAL.iron[2], 2);
+  bar(b, at(0, 0.3), at(0, height), PAL.iron[3]);
+  if (turn !== null) {
+    bar(b, at(0, carrier + 0.4), at(reach, carrier), PAL.iron[0]);
+    bar(b, at(0, contact), at(reach, carrier), PAL.iron[0]);
+    bar(b, at(reach * 0.35, contact + 0.45), at(reach, contact), PAL.iron[2]);
+    for (const z of [contact, carrier + 0.35]) bar(b, at(0.3, z), at(0.7, z), PAL.white);
+  }
+  b.outline(PAL.outline, 150);
+  return b;
+}
+
+/** The plain names are the first picture of each, for menus. */
+export function addElectricFrames(ab: AtlasBuilder) {
+  const add = (key: string, b: PixelBuf) => ab.add(key, b.toImageData(), OX, OY);
+  for (const axis of LINE_AXES) {
+    add(pylonFrame(axis), pylon(axis));
+    add(powerPoleFrame(axis), powerPole(axis));
+  }
+  for (let k = 0; k < MAST_TURNS; k++) add(`structures/mast_${k}`, mast(k));
+  add('structures/pylon', pylon('x'));
+  add('structures/power_line', powerPole('x'));
+  add('structures/mast', mast(0));
+  add('structures/mast_post', mast(null));
+}

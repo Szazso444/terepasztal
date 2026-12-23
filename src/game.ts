@@ -136,7 +136,7 @@ import {
   seasonFromDate,
   type Season,
 } from './sim/weather';
-import { decorOffset, type Decor, type GroundChange } from './sim/build';
+import { type Decor, type GroundChange } from './sim/build';
 import {
   buildingPicture,
   decorPicture,
@@ -223,6 +223,7 @@ import { TrackXray } from './render/trackXray';
 import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
 import { PowerLines } from './render/powerLines';
+import { OverheadLines } from './render/overheadLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
@@ -405,6 +406,8 @@ export class Game implements UiHost {
   }
   floaters!: Floaters;
   powerLines!: PowerLines;
+  /** the contact wires and their masts over the electrified track */
+  private overhead!: OverheadLines;
   notices = new Notices();
   people!: PeopleSim;
   peopleRenderer!: PeopleRenderer;
@@ -1721,6 +1724,7 @@ export class Game implements UiHost {
     };
     this.builder.onRoadChanged = (x, y) => {
       this.world.roadChanged(x, y);
+      this.overhead?.refresh();
       // a road on a platform changes its span, and its neighbours' (#496); refreshed once a frame
       if (bridgeTilesTouched((nx, ny) => !!this.builder.bridgeAt(nx, ny), x, y))
         this.bridgesDirty = true;
@@ -1801,15 +1805,29 @@ export class Game implements UiHost {
       this.world.surfacePoint(x, y),
     );
     this.situationBadges.onPick = () => this.openSituations();
-    this.powerLines = new PowerLines((n) => {
-      const p = this.world.surfacePoint(n.x, n.y);
-      if (n.plant) return { x: p.x - 12, y: p.y - 42 };
-      const off = decorOffset({ id: 'power_line', rot: 0 });
-      return { x: p.x + off.dx, y: p.y + off.dy - 33 };
-    });
+    this.powerLines = new PowerLines((n) => this.world.surfacePoint(n.x, n.y));
     this.world.overlay.addChild(this.powerLines.root);
     this.applySeason(true);
     this.applySettings();
+    this.overhead = new OverheadLines(this.world.objects, this.atlas);
+    this.overhead.view = () => this.camera.viewRect();
+    this.overhead.follow(() => ({
+      track: this.track,
+      wired: this.catenary.entries(),
+      live: (x, y) => this.catenary.isLive(x, y),
+      rail: (x, y) => this.world.railAt(x, y).dz,
+      tunnel: (x, y) => this.world.underHill(x, y),
+      ground: (x, y) => {
+        if (this.builder.roads.has(x, y) || this.builder.stationAt(x, y)) return 'hard';
+        const b = this.builder.buildingAt(x, y);
+        if ((b && !buildingDef(b.id).bridge) || this.builder.decorAt(x, y)) return 'hard';
+        return inBounds(this.map, x, y) && terrainAt(this.map, x, y) === Terrain.Water
+          ? 'water'
+          : null;
+      },
+    }));
+    this.world.wireGhost = (tiles, kind) =>
+      this.overhead.ghost(this.world.overlay, kind === 'third_rail' ? [] : tiles, kind);
     // a train on a beam line rides the beam's top, its skirts down the sides
     this.trainRenderer = new TrainRenderer(this.atlas, this.world.objects, (x, y) => {
       const rail = this.world.railAt(x, y);
@@ -1822,6 +1840,7 @@ export class Game implements UiHost {
     );
     this.world.trainShade.addChild(shadows.mesh);
     this.trainRenderer.shadows = shadows;
+    this.trainRenderer.setOverhead(this.overhead, () => this.season === 'winter');
     this.trainRenderer.shadeless = (x, y) => {
       const cls = this.track.get(Math.round(x), Math.round(y))?.cls;
       return (!!cls && onBeam(cls)) || this.world.underHill(x, y);
@@ -2313,6 +2332,7 @@ export class Game implements UiHost {
       (x, y) => this.builder.bridgeAt(x, y)?.deck,
     );
     this.fleet.railBeds = beds;
+    this.overhead?.refresh();
     if (this.world.setRailBeds(beds)) this.refreshBridges();
   }
   /**
@@ -2362,6 +2382,7 @@ export class Game implements UiHost {
     }
   }
   private onDecorChanged(d: Decor, removed: boolean) {
+    this.overhead?.refresh();
     const id = `decor:${d.x},${d.y}`;
     if (d.id === 'signal') this.fleet.signals.rebuild(this.builder.decor.values());
     this.houses?.sync(d, removed);
@@ -2377,7 +2398,7 @@ export class Game implements UiHost {
         !this.builder.stationAt(d.x, d.y)
       )
         this.world.setFlattened(d.x, d.y, false);
-      if (d.id === 'power_line') this.rebuildPower();
+      if (decorDefOf(d.id).power || decorDefOf(d.id).highVoltage) this.rebuildPower();
       return;
     }
     const pic = decorPicture(this.atlas, d, this.houses?.frameFor(d));
@@ -2394,6 +2415,7 @@ export class Game implements UiHost {
       if (t === Terrain.Hill) this.world.setFlattened(d.x, d.y, true);
       this.world.removeProps(d.x, d.y);
       this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
+      if (decorDefOf(d.id).highVoltage) this.rebuildPower();
     }
   }
   private onStationOrphaned(s: Station, orphaned: boolean) {
@@ -2537,6 +2559,7 @@ export class Game implements UiHost {
     this.world.setRaisedDecks(raisedDecks);
   }
   private onBuildingChanged(b: Building, removed: boolean) {
+    this.overhead?.refresh();
     const id = `building:${b.x},${b.y}`;
     if (buildingDef(b.id).bridge) {
       this.railsDirty = true;
@@ -2576,13 +2599,13 @@ export class Game implements UiHost {
   private onSupplyChanged(x: number, y: number) {
     const id = `supply:${x},${y}`;
     const kind = this.catenary.supplyAt(x, y);
-    if (!kind) {
-      this.world.removeStructure(id);
-    } else {
+    // a third rail is a picture beside the track; the wires are the overhead line's
+    if (kind === 'third_rail') {
       const p = this.track.get(x, y);
       this.world.setStructure(id, x, y, supplyFrame(kind, p?.links ?? []), 13);
-    }
+    } else this.world.removeStructure(id);
     this.catenary.rebuild(this.builder.buildings.values(), this.power);
+    this.overhead?.refresh();
   }
   private fillLegacySupply() {
     this.legacySupplyPending = false;
@@ -2598,6 +2621,16 @@ export class Game implements UiHost {
     this.catenary.rebuild(this.builder.buildings.values(), this.power);
     this.overview.rebuildPower(this.power);
     this.powerLines.rebuild(this.power);
+    // each pylon and pole stands across the line it carries
+    for (const d of this.builder.decor.values()) {
+      const def = decorDefOf(d.id);
+      if (!def.highVoltage && !def.power) continue;
+      const frame = `structures/${d.id}_${this.power.postAxis(d.x, d.y)}`;
+      const pic = decorPicture(this.atlas, d, frame);
+      const id = `decor:${d.x},${d.y}`;
+      this.world.setStructure(id, pic.x, pic.y, frame, pic.layer, pic.dy, pic.dx);
+    }
+    this.overhead?.refresh();
   }
   /** Arm positions of every semaphore, stepped towards the aspect they should show. */
   private semaphoreArms = new Map<number, { m: number; d: number; frame: string }>();
@@ -3944,6 +3977,8 @@ export class Game implements UiHost {
       );
     }
     this.updateCursor();
+    this.overhead.setGlass(this.world.glassShown);
+    this.overhead.update(this.world.landscape.surfaceVersion);
     this.trainWait += dt;
     if (this.camera.farness < FAR_CALM.from || this.trainWait >= FAR_CALM.trains) {
       this.trainRenderer.update(this.fleet.trains, this.clock.stepAlpha(alpha), this.trainWait);

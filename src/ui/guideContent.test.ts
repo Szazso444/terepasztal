@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { content, DEFAULT_CONTENT } from '../data/content';
 import { HU } from '../data/strings.hu';
-import { AGE_DEFS } from '../sim/ages';
+import { AGE_DEFS, SHOWN_AGES } from '../sim/ages';
+import { servedGoal } from '../testing/ageSnapshots';
+import { fmtGoal } from './ageTooltip';
 import { DECOR_DEFS } from '../sim/build';
 import { BUILDING_DEFS } from '../sim/buildings';
 import { Commands } from '../sim/commands';
@@ -378,7 +380,13 @@ describe('what the pages say is what the game does', () => {
     const text = pageWords(p);
     for (const name of ['Main Line', 'Trunk Line', 'Hydro Plant', 'Battery'])
       expect(text).toContain(name.toLowerCase());
-    expect(text).toContain(STR.ages.goal.population.toLowerCase());
+    // each age the player can enter says the level and the number it asks for
+    for (const index of SHOWN_AGES.slice(1)) {
+      const { level, target } = servedGoal(index);
+      expect(text).toContain(
+        `${STR.ages.served.name(level)} ${fmtGoal('served', target)}`.toLowerCase(),
+      );
+    }
   });
 
   it('prints every key of the keymap, and a text for every action', () => {

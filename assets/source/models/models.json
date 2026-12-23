@@ -893,5 +893,190 @@
    2,
    1
   ]
+ },
+ "electric-mast-0": {
+  "file": "../electric-2026-12-23/mast-0.png",
+  "ax": 18,
+  "ay": 190,
+  "frames": [
+   "structures/mast",
+   "structures/mast_0"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-mast-1": {
+  "file": "../electric-2026-12-23/mast-1.png",
+  "ax": 15,
+  "ay": 190,
+  "frames": [
+   "structures/mast_1"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-mast-2": {
+  "file": "../electric-2026-12-23/mast-2.png",
+  "ax": 67,
+  "ay": 190,
+  "frames": [
+   "structures/mast_2"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-mast-3": {
+  "file": "../electric-2026-12-23/mast-3.png",
+  "ax": 92,
+  "ay": 189,
+  "frames": [
+   "structures/mast_3"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-mast-4": {
+  "file": "../electric-2026-12-23/mast-4.png",
+  "ax": 67,
+  "ay": 201,
+  "frames": [
+   "structures/mast_4"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-mast-5": {
+  "file": "../electric-2026-12-23/mast-5.png",
+  "ax": 15,
+  "ay": 214,
+  "frames": [
+   "structures/mast_5"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-mast-6": {
+  "file": "../electric-2026-12-23/mast-6.png",
+  "ax": 18,
+  "ay": 201,
+  "frames": [
+   "structures/mast_6"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-mast-7": {
+  "file": "../electric-2026-12-23/mast-7.png",
+  "ax": 15,
+  "ay": 189,
+  "frames": [
+   "structures/mast_7"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-mast_post": {
+  "file": "../electric-2026-12-23/mast_post.png",
+  "ax": 18,
+  "ay": 190,
+  "frames": [
+   "structures/mast_post"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-power_line-x": {
+  "file": "../electric-2026-12-23/power_line-x.png",
+  "ax": 30,
+  "ay": 207,
+  "frames": [
+   "structures/power_line",
+   "structures/power_line_x"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-power_line-y": {
+  "file": "../electric-2026-12-23/power_line-y.png",
+  "ax": 30,
+  "ay": 206,
+  "frames": [
+   "structures/power_line_y"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-pylon-x": {
+  "file": "../electric-2026-12-23/pylon-x.png",
+  "ax": 73,
+  "ay": 443,
+  "frames": [
+   "structures/pylon",
+   "structures/pylon_x"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
+ },
+ "electric-pylon-y": {
+  "file": "../electric-2026-12-23/pylon-y.png",
+  "ax": 73,
+  "ay": 443,
+  "frames": [
+   "structures/pylon_y"
+  ],
+  "scale": 1,
+  "fit": 1,
+  "span": [
+   1,
+   1
+  ]
  }
 }

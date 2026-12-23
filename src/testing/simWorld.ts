@@ -16,7 +16,7 @@ import { setGameMode, type GameMode } from '../sim/gameMode';
 import { GameClock } from '../sim/time';
 import { Economy } from '../sim/economy';
 import { StoreRegistry } from '../sim/stores';
-import { Builder, type Decor } from '../sim/build';
+import { Builder, decorDef, type Decor } from '../sim/build';
 import { buildingDef, mayGivePower, type Building } from '../sim/buildings';
 import { type Station, resetStationIds } from '../sim/stations';
 import { resetTrainIds } from '../sim/trains';
@@ -220,7 +220,7 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
     if (d.id === 'signal') fleet.signals.rebuild(builder.decor.values());
     houses.sync(d, removed);
     towns.refresh();
-    if (d.id === 'power_line') rebuildPower();
+    if (decorDef(d.id).power || decorDef(d.id).highVoltage) rebuildPower();
   };
 
   fleet.powered = (x, y) => catenary.isLive(x, y);

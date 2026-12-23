@@ -747,6 +747,7 @@ export function createPlayUi(
     d.builder,
     () => d.build.selectedBuilding && d.build.selectBuilding(null),
     d.commands,
+    d.power,
   );
   buildingPanel.research = d.research;
   buildingPanel.onResearch = openResearch;

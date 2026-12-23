@@ -5,7 +5,8 @@ import { simWorld, line, station, type SimWorld } from '../testing/simWorld';
 import { DEFAULT_RULES, daySeconds, modeRules, rules, weekSeconds } from './rules';
 import { SimStep, eaters, type StepContext } from './step';
 import { HOUSE_ID, type House } from './houses';
-import { needsProblems, stockPriceMul, NEEDS } from './needs';
+import { goodsAt, needsProblems, stockPriceMul, NEEDS } from './needs';
+import { forAll } from '../testing/property';
 import { setSeasonOffset } from './weather';
 import { migrate, type SaveGame } from './save';
 import { content } from '../data/content';
@@ -333,12 +334,136 @@ describe('the three difficulties', () => {
       const s = scene({ mode, level: 2 });
       run(s, 2, ['goods']);
       expect(s.w.houses.needs.lacks(s.houses[0])).toEqual(['goods']);
-      expect(s.w.houses.needs.residentsMet(1)).toBe(0);
+      expect(s.w.houses.needs.servedByLevel()[1]).toBe(0);
       run(s, 2);
       expect(s.w.houses.needs.lacks(s.houses[0])).toEqual([]);
-      expect(s.w.houses.needs.residentsMet(2)).toBe(residents(s));
-      expect(s.w.houses.needs.residentsMet(3)).toBe(0);
+      expect(s.w.houses.needs.servedByLevel()[2]).toBe(residents(s));
+      expect(s.w.houses.needs.servedByLevel()[3]).toBe(0);
     });
+});
+
+describe('the residents the age goals count', () => {
+  /** A good goes short at the scene's town store, or at the grid for power, as of this moment. */
+  const goShort = (s: Scene, goods: string[]) => {
+    const needs = s.w.houses.needs;
+    needs.load({
+      shares: NEEDS.filter((n) => goods.includes(n.good)).map((n) => [
+        n.good === 'power' ? s.w.stores.grid.key : s.store.key,
+        n.id,
+        0,
+      ]),
+      short: [],
+      left: [],
+      owed: 0,
+      payAt: 0,
+    });
+  };
+  const LEVELS = [1, 2, 3, 4, 5, 6];
+
+  it('counts a house short of any one of its needs at no level, and again once supplied', () => {
+    for (const level of LEVELS) {
+      const s = scene({ level });
+      s.w.houses.powered = () => true;
+      const all = residents(s);
+      const full = [0, 1, 2, 3, 4, 5, 6].map((l) => (l <= level ? all : 0));
+      expect(s.w.houses.needs.servedByLevel(), `level ${level}`).toEqual(full);
+      for (const good of goodsAt(level)) {
+        goShort(s, [good]);
+        expect(s.w.houses.needs.servedByLevel(), `level ${level}, no ${good}`).toEqual(
+          full.map(() => 0),
+        );
+        goShort(s, []);
+        expect(s.w.houses.needs.servedByLevel(), `level ${level}, ${good} back`).toEqual(full);
+      }
+    }
+  });
+
+  it('counts houses at and above a level, never below it, and only those that go without nothing', () => {
+    const s = scene({ count: 6 });
+    const goods = goodsAt(6);
+    forAll(
+      (rng) => ({
+        houses: s.houses.map(() => ({
+          level: rng.int(1, 6),
+          residents: rng.int(0, 800),
+          current: rng.chance(0.8),
+        })),
+        short: goods.filter(() => rng.chance(0.15)),
+      }),
+      (c) => {
+        const current = new Set<number>();
+        s.houses.forEach((h, i) => {
+          h.level = c.houses[i].level;
+          h.residents = c.houses[i].residents;
+          if (c.houses[i].current) current.add(h.y);
+        });
+        s.w.houses.powered = (_x, y) => current.has(y);
+        goShort(s, c.short);
+        const want = [0, 1, 2, 3, 4, 5, 6].map((l) =>
+          c.houses.reduce((sum, h) => {
+            const served = goodsAt(h.level).every(
+              (g) => !c.short.includes(g) && (g !== 'power' || h.current),
+            );
+            return sum + (served && h.level >= l ? h.residents : 0);
+          }, 0),
+        );
+        expect(s.w.houses.needs.servedByLevel()).toEqual(want);
+      },
+    );
+  });
+
+  it('counts no construction site, and nobody outside every town while needs are on', () => {
+    const s = scene();
+    const inTown = residents(s);
+    s.w.builder.free = true;
+    s.w.builder.placeDecor(55, 24, HOUSE_ID, 0);
+    s.w.builder.placeDecor(26, 34, HOUSE_ID, 0);
+    s.w.builder.free = false;
+    const added = [...s.w.houses.houses.values()].filter((h) => !s.houses.includes(h));
+    expect(added).toHaveLength(2);
+    const [far, site] = added[0].x === 55 ? added : [added[1], added[0]];
+    far.progress = 1;
+    far.residents = 7;
+    expect(s.w.houses.finished(far)).toBe(true);
+    expect(s.w.houses.needs.servedByLevel()[1]).toBe(inTown);
+    expect(s.w.houses.finished(site)).toBe(false);
+    site.residents = 9;
+    rules.needsMul = 0;
+    expect(s.w.houses.needs.servedByLevel()[1]).toBe(inTown + 7);
+  });
+
+  it('counts everybody with needs off, whatever is short', () => {
+    const s = scene({ level: 6 });
+    s.w.houses.powered = () => false;
+    goShort(s, goodsAt(6));
+    expect(s.w.houses.needs.servedByLevel()[1]).toBe(0);
+    rules.needsMul = 0;
+    for (const l of LEVELS) expect(s.w.houses.needs.servedByLevel()[l]).toBe(residents(s));
+  });
+
+  it('follows the step: a good missing for days takes the residents off the count, supply brings them back', () => {
+    // food too, which only the upkeep eats, and power, which the grid gives
+    const cases = [
+      { level: 1, good: 'food' },
+      { level: 1, good: 'coal' },
+      { level: 2, good: 'goods' },
+      { level: 3, good: 'power' },
+    ];
+    for (const { level, good } of cases) {
+      const s = scene({ level });
+      let lit = true;
+      s.w.houses.powered = () => lit;
+      s.w.stores.grid.amounts.set('power', 1e6);
+      run(s, 2);
+      expect(s.w.houses.needs.servedByLevel()[level], good).toBe(residents(s));
+      if (good === 'power') lit = false;
+      run(s, 2, [good]);
+      expect(s.w.houses.needs.servedByLevel()[1], `no ${good}`).toBe(0);
+      lit = true;
+      run(s, 2);
+      expect(s.w.houses.needs.servedByLevel()[level], `${good} back`).toBe(residents(s));
+    }
+  });
 });
 
 describe('saving', () => {

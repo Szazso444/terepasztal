@@ -104,6 +104,11 @@ export function stockPriceMul(days: number): number {
   return m0;
 }
 
+/** The goods a house of `level` asks for, food first: cargo ids, or `power`. */
+export function goodsAt(level: number): string[] {
+  return NEEDS.filter((n) => n.fromLevel <= level && asked(n)).map((n) => n.good);
+}
+
 /** Whether anything asks for this need yet: its good exists and its age is not hidden. */
 function asked(n: NeedDef) {
   if (n.good === 'power') return true;
@@ -452,17 +457,17 @@ export class Needs {
     return { needs: this.rows([h]), lacks: this.lacks(h) };
   }
   /**
-   * Residents of finished houses of `level` or higher that have all they need, which the age goals
-   * count. A house outside every town is supplied by nobody and does not count while needs are on.
+   * The residents of finished houses of each level and above that go without nothing, by level
+   * (index 1 up): what the age goals count. With needs off everyone counts.
    */
-  residentsMet(level: number): number {
-    let n = 0;
+  servedByLevel(): number[] {
+    const out = new Array<number>(this.d.houses.cfg.capacity.length + 1).fill(0);
     for (const h of this.d.houses.houses.values()) {
-      if (!this.d.houses.finished(h) || h.level < level) continue;
+      if (!this.d.houses.finished(h)) continue;
       if (this.on && (!this.d.houses.store(h) || this.lacks(h).length)) continue;
-      n += h.residents;
+      for (let l = 0; l <= h.level && l < out.length; l++) out[l] += h.residents;
     }
-    return n;
+    return out;
   }
   /** What a town's houses use a week of each good but food, which the town counts itself. */
   townUse(houses: House[]): Record<string, number> {

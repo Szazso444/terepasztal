@@ -5,6 +5,7 @@
  */
 import { STR } from '../strings';
 import { cargoName } from '../sim/cargo';
+import { goodsAt } from '../sim/needs';
 import {
   AGE_DEFS,
   nextAge,
@@ -107,8 +108,8 @@ export function needText(ages: AgeStatus[]): string {
       ageName(age.id),
       fmtGoal(g.kind, g.current),
       fmtGoal(g.kind, g.target),
-      STR.ages.goalUnit[g.kind],
-      STR.ages.goalHow[g.kind],
+      goalUnit(g),
+      goalHow(g),
     );
   }
   const next = ages.find((a) => !a.hidden && !a.unlocked);
@@ -136,6 +137,25 @@ export function eraView(ages: AgeStatus[], tier: number): EraView {
   return view;
 }
 
+type Goal = Pick<GoalStatus, 'kind' | 'level'>;
+/** What a goal counts, as its row is headed. */
+export function goalName(g: Goal): string {
+  return g.kind === 'served' ? STR.ages.served.name(g.level ?? 1) : STR.ages.goal[g.kind];
+}
+/** The same behind a number. */
+function goalUnit(g: Goal): string {
+  return g.kind === 'served' ? STR.ages.served.unit(g.level ?? 1) : STR.ages.goalUnit[g.kind];
+}
+/** What moves it: for `served`, the level to raise houses to and all that such a house asks for. */
+function goalHow(g: Goal): string {
+  if (g.kind !== 'served') return STR.ages.goalHow[g.kind];
+  const level = g.level ?? 1;
+  return STR.ages.served.how(
+    level,
+    goodsAt(level).map((id) => cargoName(id)),
+  );
+}
+
 export function fmtGoal(kind: GoalKind, v: number) {
   return kind === 'earned' ? fmtMoney(Math.floor(v)) : fmtInt(Math.floor(v));
 }
@@ -146,7 +166,7 @@ export function fmtGoal(kind: GoalKind, v: number) {
  */
 function goalRow(g: GoalStatus, indent: boolean): Block {
   return row(
-    STR.ages.goal[g.kind],
+    goalName(g),
     [num(fmtGoal(g.kind, g.current)), ' / ', num(fmtGoal(g.kind, g.target))],
     { tone: g.done ? 'good' : undefined, indent },
   );

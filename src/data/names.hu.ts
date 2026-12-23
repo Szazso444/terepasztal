@@ -475,6 +475,11 @@ export const HU_NAMES = {
       flavor:
         'A sínek mentén viszi az áramot. Az oszlopokat egymás és az erőmű hatósugarán belül láncold.',
     },
+    pylon: {
+      name: 'Nagyfeszültségű oszlop',
+      flavor:
+        'Messzire viszi az áramot. Másik oszlophoz, erőműhöz és akkumulátorhoz ér el, a talajhoz nem: az áramot akkumulátor hozza le.',
+    },
     townhouse: {
       name: 'Lakóház',
       flavor:

@@ -1332,14 +1332,6 @@ function powerPlant(): PixelBuf {
 
 // ------------------------------------------------------------------ decor
 
-/** Utility pole; anchored at the base like the signal. */
-function powerLine(): PixelBuf {
-  const b = new PixelBuf(16, 36);
-  pole(b, 8, 35, 30);
-  b.outline(PAL.outline, 170);
-  return b;
-}
-
 /** Coaling stage: a timber trestle carrying a coal bunker with a chute. */
 function fuelStop(): PixelBuf {
   const b = new PixelBuf(W, H);
@@ -1821,4 +1813,3 @@ export const HOUSE_SPRITES: Record<string, () => PixelBuf> = {
   townhouse_s1: () => townhouseStage(1),
   townhouse_s2: () => townhouseStage(2),
 };
-export { powerLine };

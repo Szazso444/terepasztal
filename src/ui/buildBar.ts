@@ -197,6 +197,7 @@ export function stationPlace(d: StationDef): Place {
 }
 
 export function decorPlace(d: DecorDef): Place {
+  if (d.highVoltage) return { category: 'tools', group: 'electrification' };
   if (d.onTrack) return { category: 'tools', group: d.power ? 'electrification' : 'track' };
   return { category: 'buildings', group: d.residents ? 'town' : 'services' };
 }
@@ -296,19 +297,28 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     tool: { kind: 'decor', defId: d.id },
     name: d.name,
     cost: d.cost,
-    frame: d.id === 'signal' ? 'structures/signal_green' : `structures/${d.id}`,
+    frame:
+      d.id === 'signal'
+        ? 'structures/signal_green'
+        : d.highVoltage
+          ? hasFrame('structures/pylon_x')
+            ? 'structures/pylon_x'
+            : 'structures/power_line'
+          : `structures/${d.id}`,
     desc: d.flavor,
     tier: opensIn(`decor:${d.id}`),
     unlock: `decor:${d.id}`,
     place: d.power
       ? STR.toolbar.place.powerLine
-      : d.onTrack
-        ? STR.toolbar.place.onTrack
-        : d.facesTrack
-          ? STR.toolbar.place.facing(d.radius ?? 0)
-          : d.radius
-            ? STR.toolbar.place.service(d.radius)
-            : STR.toolbar.place.building,
+      : d.highVoltage
+        ? STR.toolbar.place.pylon
+        : d.onTrack
+          ? STR.toolbar.place.onTrack
+          : d.facesTrack
+            ? STR.toolbar.place.facing(d.radius ?? 0)
+            : d.radius
+              ? STR.toolbar.place.service(d.radius)
+              : STR.toolbar.place.building,
     reach: d.power ? 2 : d.radius,
     group: decorPlace(d).group,
   });

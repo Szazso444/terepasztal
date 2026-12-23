@@ -21,6 +21,7 @@ export const DOOR_REFERENCE_PX: Record<string, number> = {
   electronics_works: 13.2,
   plastics_works: 13.2,
   luxury_works: 13.2,
+  laboratory: 13.2,
 };
 /** Door aperture / trimmed-frame height, reviewed on the packed illustrated atlas. */
 export const DOOR_FRACTION: Record<string, number> = {
