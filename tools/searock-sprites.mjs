@@ -445,7 +445,7 @@ export function feetOf(png, ax, ay) {
 const greyed = (png) =>
   repaint(png, (r, g, b, a) => {
     const l = clamp01(((r + g + b) / 3 - 30) / 105);
-    return [46 + 122 * l, 47 + 112 * l, 48 + 96 * l, a].map(Math.round);
+    return [16 + 126 * l ** 1.25, 22 + 124 * l ** 1.25, 24 + 110 * l ** 1.25, a].map(Math.round);
   });
 /** A shade warmer and lighter than painted: the sun of the game's ground is on the tops. */
 const sunned = (png) =>

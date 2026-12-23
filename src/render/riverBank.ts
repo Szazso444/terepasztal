@@ -247,7 +247,7 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
       surfaceNoise(PX * 0.62, PY * 0.62, map.seed + 2111) * 0.6 +
       surfaceNoise(PX * 0.19 + 40, PY * 0.19, map.seed + 2113) * 0.4;
     // stones lie among the plants of a group too
-    if (full) rock += 0.05;
+    rock += full ? 0.05 : nearDeck || nearRock ? 0 : -0.05;
     if (nearRock) rock += 0.14;
     if (nearDeck) rock += 0.05;
     if (river && outerBend(channels.legs[i], p.x - x, p.y - y)) rock += 0.12;

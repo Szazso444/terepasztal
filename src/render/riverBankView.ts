@@ -36,6 +36,8 @@ export interface BankHost {
   behindRails(x: number, y: number): boolean;
   /** the water's shader draws the foam round the stones, so they bring none of their own */
   foams(): boolean;
+  /** the way from the shore to the open water, a unit vector in tiles; 0 where there is no shore */
+  outward(x: number, y: number): { x: number; y: number };
   /** a beam or the like over the point: nothing stands there */
   hidden(x: number, y: number): boolean;
 }
@@ -232,24 +234,32 @@ export class RiverBanks {
       foot = feetHere?.map((v, k) => (flip ? feetHere[k ^ 1] : v) * scale),
       drawn = foams(),
       below: BelowPiece[] = [];
-    const inWater = (name: string, at01: number) => {
+    const inWater = (name: string, at01: number, size = 1, dx = 0, dy = 0) => {
       const f = atlas.get(name);
       below.push({
         texture: f.texture,
-        px: Math.round(at.x),
-        py: Math.round(at.y),
-        x: piece.x,
-        y: piece.y,
+        px: Math.round(at.x) + (dx - dy) * 32,
+        py: Math.round(at.y) + (dx + dy) * 16,
+        x: piece.x + dx,
+        y: piece.y + dy,
         anchorX: f.anchorX,
         anchorY: f.anchorY,
-        scale,
+        scale: scale * size,
         flip,
         deep: at01,
       });
     };
     // in water a stone goes on below it; one on the sand has only its shade
     const goesOn = piece.foam && atlas.has(`${key}_under`);
-    if (goesOn && drawn) inWater(`${key}_under`, 0.001);
+    if (goesOn && drawn) {
+      inWater(`${key}_under`, 0.001);
+      // a great rock is the top of a reef: broad ledges under it, toward the open water
+      if (sheet === 'searocks' && SPRAYED[id]) {
+        const { x: ox, y: oy } = this.host.outward(piece.x, piece.y);
+        inWater(`${key}_under`, 0.2, 1.75, ox * 0.12, oy * 0.12);
+        inWater(`${key}_under`, 0.44, 2.7, ox * 0.34, oy * 0.34);
+      }
+    }
     const under = goesOn && !drawn ? this.sprite(`${key}_under`, at, ground, scale) : null,
       shade = under ?? (goesOn ? null : this.sprite(`${key}_shade`, at, ground, scale));
     if (under) {

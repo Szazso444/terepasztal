@@ -196,9 +196,9 @@ function cellPieces(map: GameMap, shore: Shore, cx: number, cy: number): BankPie
         `bit_${bit}`,
         x + Math.cos(a) * far,
         y + Math.sin(a) * far,
-        0.85 + 0.35 * roll(salt + 90 + k),
+        1.25 + 0.5 * roll(salt + 90 + k),
         'searocks',
-        Math.min(0.92, 0.14 + 0.62 * u + 0.12 * roll(salt + 120 + k)),
+        Math.min(0.85, 0.12 + 0.5 * u + 0.1 * roll(salt + 120 + k)),
       );
     }
   }

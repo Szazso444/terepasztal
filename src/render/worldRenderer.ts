@@ -62,7 +62,7 @@ import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
 import type { ShoreLight, WaterFrame } from './water/parts';
 import { lightWater } from './water/shoreLights';
-import { editedShore } from './water/shore';
+import { editedShore, shoreOf } from './water/shore';
 import { surge } from './water/surge';
 import { WaterMesh } from './water/waterMesh';
 import { isRiver } from './waterPaint';
@@ -816,6 +816,13 @@ export class WorldRenderer {
       tint: () => this.propTint,
       behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
       foams: () => this.water?.drawn === true,
+      outward: (x, y) => {
+        const shore = shoreOf(map),
+          gx = shore.line(x + 0.4, y) - shore.line(x - 0.4, y),
+          gy = shore.line(x, y + 0.4) - shore.line(x, y - 0.4),
+          l = Math.hypot(gx, gy);
+        return l > 1e-3 ? { x: gx / l, y: gy / l } : { x: 0, y: 0 };
+      },
       hidden: (x, y) => this.beamOver(x, y),
     });
     this.dressing = new Dressing({

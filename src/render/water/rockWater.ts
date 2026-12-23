@@ -78,9 +78,10 @@ void main() {
   vec2 bend = vec2(sin(w.px.y * 0.55 + uTime * 1.5 + n.r * 9.0), 0.5 * cos(w.px.x * 0.35 - uTime * 1.2 + n.g * 9.0)) * 3.2 * amount;
   vec2 uv = vUv + bend * texel;
   // and it blurs with the depth
+  float lod = max(0.0, 2.0 - log2(uZoom)) + 1.6 * vDeep;
   vec2 soft = texel * (0.6 + 4.0 * vDeep);
-  vec4 t = 0.25 * (textureLod(uBelowSheet, uv + soft * vec2(1.0, 0.4), 0.0) + textureLod(uBelowSheet, uv + soft * vec2(-0.4, 1.0), 0.0)
-    + textureLod(uBelowSheet, uv + soft * vec2(-1.0, -0.4), 0.0) + textureLod(uBelowSheet, uv + soft * vec2(0.4, -1.0), 0.0));
+  vec4 t = 0.25 * (textureLod(uBelowSheet, uv + soft * vec2(1.0, 0.4), lod) + textureLod(uBelowSheet, uv + soft * vec2(-0.4, 1.0), lod)
+    + textureLod(uBelowSheet, uv + soft * vec2(-1.0, -0.4), lod) + textureLod(uBelowSheet, uv + soft * vec2(0.4, -1.0), lod));
   if (t.a < 0.01) discard;
   float over = vDeep * 1.25;
   vec3 c = t.rgb * exp(-over * vec3(1.9, 0.12, 0.10)) * mix(1.0, 0.86, near01(0.0, 0.2, vDeep));
@@ -141,9 +142,9 @@ void main() {
     lay(w, vec3(0.44, 0.78, 0.75), near01(0.52, 0.04, ragged) * (0.16 + 0.44 * face * (0.35 + 0.65 * fresh)) * blow * w.wet);
     // how much of the water is white: all of it at the stone as the wave strikes, less outward
     float front = (0.09 + 0.34 * sqrt(t)) * mix(0.30, 1.0, face) * (0.55 + 0.65 * blow);
-    float dense = (1.0 - ragged / front) * (0.42 + 0.75 * fresh) * mix(0.55, 1.0, face) + 0.30 * gap * blow;
-    float cloth = 0.36 * n.r + 0.30 * fine.g + 0.34 * ridge(n.g);
-    float foam = near01(-0.10, 0.12, dense - 1.06 + 1.18 * cloth) * near01(front * 1.35, front * 0.8, ragged);
+    float dense = (1.0 - ragged / front) * (0.30 + 0.66 * fresh) * mix(0.55, 1.0, face) + 0.30 * gap * blow;
+    float cloth = 0.24 * n.r + 0.34 * fine.g + 0.42 * max(ridge(n.g), 0.8 * ridge(fine.r));
+    float foam = near01(-0.14, 0.26, dense - 1.04 + 1.18 * cloth) * near01(front * 1.35, front * 0.8, ragged);
     // the bright broken line where it touches the stone
     float width = (0.030 + 0.050 * face) * (0.55 + 0.9 * fine.r) * (0.75 + 0.35 * sin(uTime * 1.4 + soft.r * 11.0));
     float line = near01(width, width * 0.35, d) * near01(0.30, 0.44, n.b * 0.25 + n.g * 0.75 + 0.22 * face) * mix(0.35, 1.0, face);
@@ -231,8 +232,8 @@ export class RockWater {
         for (let c = 0; c < 4; c++) {
           const right = c === 1 || c === 2 ? 1 : 0,
             down = c >= 2 ? 1 : 0,
-            dx = (right - p.anchorX) * width * scale * (flip ? -1 : 1),
-            dy = (down - p.anchorY) * height * scale,
+            dx = (right - p.anchorX) * t.orig.width * scale * (flip ? -1 : 1),
+            dy = (down - p.anchorY) * t.orig.height * scale,
             o = (k * 4 + c) * 2;
           position[o] = p.px + dx;
           position[o + 1] = p.py + dy;

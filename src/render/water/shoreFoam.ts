@@ -138,19 +138,19 @@ void shoreFoamMirror(inout Water w) {
 
 // a bank of earth and gravel, damp and ragged, where grass or stone meets a river or a lake
 void shoreFoamBank(inout Water w) {
-  float bare = (1.0 - w.sand) * near01(0.05, 0.4, max(w.river, w.lake) + 0.35 * w.green);
+  float bare = near01(0.25, 0.8, w.green + 0.6 * w.rock) * near01(0.05, 0.4, max(w.river, w.lake) + 0.35 * w.green);
   if (bare <= 0.0) return;
   vec4 broad = noiseAt(w.at, 6.0);
   vec4 fine = noiseAt(w.at + 5.0, 1.3);
   // wide here and gone there, and never along a ruled line
-  float reach = 0.24 * near01(0.34, 0.66, broad.r) + 0.05;
+  float reach = 0.30 * near01(0.42, 0.70, broad.r) + 0.015;
   float edge = -w.shore + (fine.r - 0.5) * 0.16 + (broad.g - 0.5) * 0.10;
   float onLand = near01(reach, reach * 0.45, edge) * near01(-0.10, 0.0, edge);
-  vec3 earth = mix(vec3(0.20, 0.19, 0.12), vec3(0.37, 0.33, 0.22), near01(0.02, 0.8 * reach, edge)) * (0.78 + 0.44 * fine.g);
+  vec3 earth = mix(vec3(0.27, 0.26, 0.16), vec3(0.43, 0.39, 0.26), near01(0.02, 0.8 * reach, edge)) * (0.78 + 0.44 * fine.g);
   // pebbles in it
   float grit = near01(0.60, 0.72, fine.a) * near01(0.42, 0.60, broad.b * 0.3 + fine.g);
   earth = mix(earth, vec3(0.55, 0.53, 0.46), grit * 0.55);
-  lay(w, earth, onLand * bare * 0.88);
+  lay(w, earth, onLand * bare * 0.80);
   // it goes on under the water, paler, and spits of it reach out
   float under = near01(0.05 + 0.34 * near01(0.40, 0.68, broad.g), 0.0, w.shore + (fine.r - 0.5) * 0.12) * w.wet;
   lay(w, vec3(0.42, 0.46, 0.32) * (0.8 + 0.4 * fine.g), under * bare * 0.50);
