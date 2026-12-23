@@ -134,8 +134,8 @@ describe('mast pictures', () => {
     lines.follow(() => world());
     lines.update(0);
     // the two tracks' masts stand north of one and south of the other
-    expect(asked).toContain('structures/mast_2');
-    expect(asked).toContain('structures/mast_6');
+    expect(asked).toContain('structures/mast_4');
+    expect(asked).toContain('structures/mast_12');
     const items = (lines as unknown as { items: Map<string, unknown> }).items;
     expect([...items.keys()].filter((k) => k.startsWith('a:'))).toEqual([]);
   });

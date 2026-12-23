@@ -33,8 +33,14 @@ const POLE_ARM = { h: 5.7, half: 0.9 };
 export const TALL_ARM_M = 10.6;
 /** where the pole stands beside its tile, in tiles (`decorOffset`) */
 const POLE_AT = { x: 0.3, y: -0.3 };
-/** How far outside a plant's footprint its take-off stands, tiles. */
-const TAKEOFF_OUT = 0.2;
+/**
+ * How far outside a plant's footprint its take-off stands, tiles: clear of the front and its doors
+ * where the line leaves room, and at least `TAKEOFF_NEAR`.
+ */
+const TAKEOFF_OUT = 0.7,
+  TAKEOFF_NEAR = 0.2,
+  /** the ground left between the take-off and the post it leads to */
+  TAKEOFF_ROOM = 1.6;
 /**
  * The Battery's own gantry in world pixels from the middle of its footprint, read off its picture
  * (every level and rotation has the same one): three insulators for the phases and the two posts
@@ -126,10 +132,13 @@ export function takeoffAt(n: PowerNode, o: Vec2): { at: Vec2; side: Vec2; axis: 
     dx = o.x - c.x,
     dy = o.y - c.y,
     // along its side as near the line as the footprint goes, so that the leads do not cross the front
-    near = (v: number, from: number, size: number) => Math.min(from + size - 1, Math.max(from, v));
+    near = (v: number, from: number, size: number) => Math.min(from + size - 1, Math.max(from, v)),
+    out = (gap: number) => Math.min(TAKEOFF_OUT, Math.max(TAKEOFF_NEAR, gap - TAKEOFF_ROOM)),
+    ox = out(dx >= 0 ? o.x - (n.x + w - 0.5) : n.x - 0.5 - o.x),
+    oy = out(dy >= 0 ? o.y - (n.y + h - 0.5) : n.y - 0.5 - o.y);
   const x = {
     at: {
-      x: dx >= 0 ? n.x + w - 0.5 + TAKEOFF_OUT : n.x - 0.5 - TAKEOFF_OUT,
+      x: dx >= 0 ? n.x + w - 0.5 + ox : n.x - 0.5 - ox,
       y: near(o.y, n.y, h),
     },
     side: { x: 0, y: 1 },
@@ -138,7 +147,7 @@ export function takeoffAt(n: PowerNode, o: Vec2): { at: Vec2; side: Vec2; axis: 
   const y = {
     at: {
       x: near(o.x, n.x, w),
-      y: dy >= 0 ? n.y + h - 0.5 + TAKEOFF_OUT : n.y - 0.5 - TAKEOFF_OUT,
+      y: dy >= 0 ? n.y + h - 0.5 + oy : n.y - 0.5 - oy,
     },
     side: { x: 1, y: 0 },
     axis: 'y' as const,
