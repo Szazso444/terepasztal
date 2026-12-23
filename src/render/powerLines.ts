@@ -2,7 +2,8 @@
  * The wires of the power network, strung in the depth-sorted object layer, so that posts, houses
  * and trains stand before or behind them and the night darkens them with everything else: two
  * between wooden poles, six and an earth wire above them between pylons, each hanging in one curve
- * from arm tip to arm tip. At a Power Plant and at a Battery three leads come down from one side
+ * from arm tip to arm tip. From a live pole one thin drop goes to the gable of each house it
+ * powers that no other pole is nearer to. At a Power Plant and at a Battery three leads come down from one side
  * of the pylon: onto the take-off that stands beside the plant on the side facing the line, or onto
  * the insulators the Battery's picture has. Built when the grid changes and left alone until then.
  */
@@ -44,13 +45,14 @@ const BATTERY = {
     { x: 14.1, y: -25.9 },
   ],
   poles: {
+    // two heights on the outer post, clear of the phases and of the cabinet between
     left: [
       { x: -8.6, y: -37.2 },
-      { x: -2.2, y: -33.9 },
+      { x: -8.6, y: -32 },
     ],
     right: [
-      { x: 14.1, y: -25.9 },
       { x: 20.1, y: -25.7 },
+      { x: 20.1, y: -20.5 },
     ],
   },
 };
@@ -58,13 +60,19 @@ const BATTERY = {
 const PYLON_LAYER = 20,
   POLE_LAYER = 14,
   END_LAYER = 20;
+/** Where a house's drop is made fast: this high on the gable towards the pole. */
+const GABLE = { h: 3.6, out: 0.25 };
+/** How far from its tile a pole powers a house, tiles. */
+const DROP_REACH = 1;
+/** A lead that falls nearly straight down bellies this share of its length aside. */
+const BELLY = 0.06;
 /** A wire is cut into pieces no longer than this along the ground, each sorted where it is, tiles. */
 const PIECE = 4;
 /** Segments of a whole span's curve. */
 const SEGMENTS = 16;
 
 export type Point = Vec2;
-export type WireKind = 'pole' | 'high' | 'down' | 'earth';
+export type WireKind = 'pole' | 'high' | 'down' | 'earth' | 'drop';
 export interface Wire {
   from: Point;
   to: Point;
@@ -109,14 +117,22 @@ export function takeoffAt(n: PowerNode, o: Vec2): { at: Vec2; side: Vec2; axis: 
     w = n.w ?? 1,
     h = n.h ?? 1,
     dx = o.x - c.x,
-    dy = o.y - c.y;
+    dy = o.y - c.y,
+    // along its side as near the line as the footprint goes, so that the leads do not cross the front
+    near = (v: number, from: number, size: number) => Math.min(from + size - 1, Math.max(from, v));
   const x = {
-    at: { x: dx >= 0 ? n.x + w - 0.5 + TAKEOFF_OUT : n.x - 0.5 - TAKEOFF_OUT, y: c.y },
+    at: {
+      x: dx >= 0 ? n.x + w - 0.5 + TAKEOFF_OUT : n.x - 0.5 - TAKEOFF_OUT,
+      y: near(o.y, n.y, h),
+    },
     side: { x: 0, y: 1 },
     axis: 'x' as const,
   };
   const y = {
-    at: { x: c.x, y: dy >= 0 ? n.y + h - 0.5 + TAKEOFF_OUT : n.y - 0.5 - TAKEOFF_OUT },
+    at: {
+      x: near(o.x, n.x, w),
+      y: dy >= 0 ? n.y + h - 0.5 + TAKEOFF_OUT : n.y - 0.5 - TAKEOFF_OUT,
+    },
     side: { x: 1, y: 0 },
     axis: 'y' as const,
   };
@@ -272,18 +288,78 @@ export function spanWires(a: PowerNode, b: PowerNode, ground: Ground, axisOf: Ax
   }
   const from = ties(a, b, hv, ground, axisOf);
   const to = ties(b, a, hv, ground, axisOf);
+  // two poles whose arms stand differently: tie the far ends so that the pair does not cross
+  if (!hv && crosses(from[0].p, to[0].p, from[1].p, to[1].p)) to.reverse();
   return from.map((t, i) => {
     const earth = hv && i === from.length - 1;
     return wire(t, to[i], earth ? 'earth' : hv ? 'high' : 'pole', earth ? 0 : i % 2 ? 1 : -1);
   });
 }
 
+/**
+ * The drops to the houses the live poles power: one each, from the arm tip nearer the house of the
+ * nearest pole within reach.
+ */
+export function houseDrops(
+  houses: Iterable<{ x: number; y: number }>,
+  poles: readonly PowerNode[],
+  ground: Ground,
+  axisOf: AxisOf,
+): { wire: Wire; pole: PowerNode }[] {
+  const at = new Map(poles.map((n) => [`${n.x},${n.y}`, n])),
+    out: { wire: Wire; pole: PowerNode }[] = [];
+  for (const house of houses) {
+    let best: PowerNode | null = null,
+      least = Infinity;
+    for (let dy = -DROP_REACH; dy <= DROP_REACH; dy++)
+      for (let dx = -DROP_REACH; dx <= DROP_REACH; dx++) {
+        const n = at.get(`${house.x + dx},${house.y + dy}`),
+          far = dx * dx + dy * dy;
+        if (n && far < least) {
+          least = far;
+          best = n;
+        }
+      }
+    if (!best) continue;
+    const pole = best,
+      dx = pole.x - house.x,
+      dy = pole.y - house.y,
+      reach = Math.hypot(dx, dy) || 1,
+      gable = over(
+        { x: house.x, y: house.y, plant: false },
+        ground,
+        { x: house.x + (dx / reach) * GABLE.out, y: house.y + (dy / reach) * GABLE.out },
+        GABLE.h,
+      ),
+      tips = ties(pole, pole, false, ground, axisOf),
+      from = tips.reduce((a, b) =>
+        Math.hypot(b.p.x - gable.p.x, b.p.y - gable.p.y) <
+        Math.hypot(a.p.x - gable.p.x, a.p.y - gable.p.y)
+          ? b
+          : a,
+      );
+    out.push({
+      wire: { from: from.p, to: gable.p, at: [from.at, gable.at], kind: 'drop', side: 0 },
+      pole,
+    });
+  }
+  return out;
+}
+
 /** The control point of the curve a wire hangs in: its middle is `SAG` of its length down. */
 export function sagControl(w: Wire): Point {
-  const length = Math.hypot(w.to.x - w.from.x, w.to.y - w.from.y);
+  const dx = w.to.x - w.from.x,
+    dy = w.to.y - w.from.y,
+    length = Math.hypot(dx, dy);
   // a lead down to a Battery hangs tauter
-  const sag = w.kind === 'down' ? SAG / 2 : SAG;
-  return { x: (w.from.x + w.to.x) / 2, y: (w.from.y + w.to.y) / 2 + 2 * sag * length };
+  const sag = w.kind === 'down' || w.kind === 'drop' ? SAG / 2 : SAG;
+  // a lead that falls almost straight would hang like a plumb line: it bellies to its own side
+  const aside =
+    w.kind === 'down' && Math.abs(dx) < Math.abs(dy) * 0.35 ? (w.side || 1) * BELLY * length : 0;
+  return {
+    x: (w.from.x + w.to.x) / 2 + 2 * aside,
+    y: (w.from.y + w.to.y) / 2 + 2 * sag * length,
+  };
 }
 
 /** The point a share `u` of the way along a hanging wire. */
@@ -301,6 +377,7 @@ const WIDTHS: Record<WireKind, number> = {
   high: WEIGHT.high,
   down: WEIGHT.down,
   earth: WEIGHT.earth,
+  drop: WEIGHT.dropper,
 };
 
 /** One wire between the shares `u0` and `u1` of its span, as a stroke. */
@@ -354,7 +431,24 @@ export class PowerLines {
     this.drawn.push(mesh);
   }
 
+  private grid: PowerGrid | null = null;
+  private stale = false;
+  private houses: () => Iterable<{ x: number; y: number }> = () => [];
+
+  /** The houses the live poles drop a wire to; `refresh` says when they have changed. */
+  follow(houses: () => Iterable<{ x: number; y: number }>) {
+    this.houses = houses;
+    this.refresh();
+  }
+
+  refresh() {
+    this.stale = true;
+  }
+
+  /** String what `grid` joins. */
   rebuild(grid: PowerGrid) {
+    this.grid = grid;
+    this.stale = false;
     this.clear();
     const edges = grid.edges();
     // one walk of the spans for all the posts' axes
@@ -370,6 +464,18 @@ export class PowerLines {
         else reached.set(n, [other]);
       }
     const axisOf: AxisOf = (n) => lineAxis(n, reached.get(n) ?? []);
+    const poles = new Set<PowerNode>();
+    for (const e of edges)
+      if (e.live) for (const n of [e.a, e.b]) if (!isEnd(n) && !n.pylon) poles.add(n);
+    for (const { wire } of houseDrops(this.houses(), [...poles], this.ground, axisOf)) {
+      const [pole, gable] = wire.at;
+      this.add(
+        [stretch(wire, 0, 1)],
+        WIRE_LIVE,
+        // over whichever of the two stands nearer the camera
+        Math.max(depthKey(pole.x, pole.y, END_LAYER), depthKey(gable.x, gable.y, END_LAYER)) + 0.5,
+      );
+    }
     for (const e of edges) {
       const wires = spanWires(e.a, e.b, this.ground, axisOf),
         tint = e.live ? WIRE_LIVE : WIRE_DEAD,
@@ -448,8 +554,10 @@ export class PowerLines {
     this.drawn.push(s);
   }
 
-  /** The wires hang still: nothing to do from frame to frame. */
-  update(_dt: number) {}
+  /** The wires hang still: they are strung again only when the houses changed. */
+  update(_dt: number) {
+    if (this.stale && this.grid) this.rebuild(this.grid);
+  }
 
   /** The pictures strung now; for tests. */
   get pictures(): readonly Container[] {

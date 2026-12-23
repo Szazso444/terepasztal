@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { Container } from 'pixi.js';
 import type { PowerGrid, PowerNode } from '../sim/power';
-import { PowerLines, poleShift, spanWires, wireAt, type Ground, type Wire } from './powerLines';
+import {
+  PowerLines,
+  houseDrops,
+  poleShift,
+  spanWires,
+  wireAt,
+  type Ground,
+  type Wire,
+} from './powerLines';
 
 const flat: Ground = (n) => ({ x: (n.x - n.y) * 32, y: (n.x + n.y) * 16 });
 const axis = () => 'x' as const;
@@ -82,6 +90,43 @@ describe('wires of a span', () => {
     const west = spanWires(pylon(6), house, flat, axis).map((w) => w.to);
     const east = spanWires(pylon(14), house, flat, axis).map((w) => w.to);
     expect(east[1].x).toBeGreaterThan(west[1].x);
+  });
+});
+
+describe('the drops to houses', () => {
+  const houses = [
+    { x: 1, y: 1 },
+    { x: 3, y: 0 },
+    { x: 9, y: 9 },
+  ];
+
+  it('go from the nearest pole within reach to each house, one each', () => {
+    const drops = houseDrops(houses, [pole(0), pole(2), pole(4, 1)], flat, axis);
+    expect(drops.map((d) => d.pole)).toEqual([pole(0), pole(2)]);
+    for (const { wire, pole: from } of drops) {
+      // from the arm's height down to the gable
+      expect(wire.kind).toBe('drop');
+      expect(wire.from.y).toBeLessThan(flat(from).y - 30);
+      expect(wire.to.y).toBeGreaterThan(wire.from.y);
+    }
+  });
+
+  it('do not cross where the arms of two poles stand differently', () => {
+    const turned = (n: PowerNode) => (n.x === 0 ? ('x' as const) : ('y' as const));
+    for (const [x, y] of [
+      [2, 2],
+      [2, -2],
+      [-2, 2],
+      [1, 2],
+    ]) {
+      const [p, q] = spanWires(pole(0), pole(x, y), flat, turned);
+      const turn = (a: Wire['from'], b: Wire['from'], c: Wire['from']) =>
+        Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+      expect(
+        turn(p.from, p.to, q.from) * turn(p.from, p.to, q.to) < 0 &&
+          turn(q.from, q.to, p.from) * turn(q.from, q.to, p.to) < 0,
+      ).toBe(false);
+    }
   });
 });
 

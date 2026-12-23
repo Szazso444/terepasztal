@@ -1794,6 +1794,9 @@ export class Game implements UiHost {
       },
       this.postAtlas,
     );
+    this.powerLines.follow(() =>
+      [...this.builder.decor.values()].filter((d) => HouseRegistry.isHouse(d)),
+    );
     this.applySeason(true);
     this.applySettings();
     this.overhead = new OverheadLines(this.world.objects, this.postAtlas);
@@ -2382,6 +2385,7 @@ export class Game implements UiHost {
     if (d.id === 'signal') this.fleet.signals.rebuild(this.builder.decor.values());
     this.houses?.sync(d, removed);
     this.towns?.refresh();
+    if (HouseRegistry.isHouse(d)) this.powerLines.refresh();
     if (removed) {
       this.world.removeStructure(id);
       this.signalAspect.delete(d.y * this.map.w + d.x);
