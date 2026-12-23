@@ -56,6 +56,11 @@ export interface BridgeSite {
    * lines side by side the one whose bridge starts later. No parapet stands between the two.
    */
   beside?: readonly boolean[];
+  /**
+   * Per edge (N, E, S, W), whether the rail on it ends there over open water: a bridge that is not
+   * finished yet. No bank covers that end, so it shows its face.
+   */
+  loose?: readonly boolean[];
 }
 
 /** Per edge, in iso Dir order (N -y, E +x, S +y, W -x): it meets a bridge tile it merges with. */
@@ -339,7 +344,7 @@ export function bridgePlan(
     across = site.narrow ? NARROW : ACROSS,
     // A deck reaches the seam along its span and where it merges or, as a pad, where rail leaves.
     edge = (d: number, along: boolean) =>
-      site.beside?.[d] || (along && !joins[d] && site.open?.[d])
+      site.beside?.[d] || (along && !joins[d] && site.open?.[d] && !site.loose?.[d])
         ? 0.5 + APRON
         : along || joins[d] || (site.axis === null && site.open?.[d])
           ? 0.5
@@ -350,7 +355,7 @@ export function bridgePlan(
       y0: -edge(N, site.axis === 0),
       y1: edge(S, site.axis === 0),
     },
-    abutment = (d: number) => water && !joins[d] && !!site.open?.[d],
+    abutment = (d: number) => water && !joins[d] && !!site.open?.[d] && !site.loose?.[d],
     abutments = { e: abutment(E), s: abutment(S) };
   if (site.axis === null) return padPlan(site, joins, deck, water, faces, abutments, across);
   const axis = site.axis,
@@ -393,7 +398,7 @@ export function bridgePlan(
 
 /**
  * A pad: parapets on the edges no track crosses and nothing merges with; toward the camera those
- * edges stand on the walls a span has, arched where stone stands in water or is raised, trestles in
+ * edges, and one where the rail ends over water, stand on the walls a span has, arched where stone stands in water or is raised, trestles in
  * timber. Elsewhere a pier stands near each corner, moved under the seam where an edge merges. A
  * seam corner belongs to the tile on its -x / -y side, so a block of pads stands on one grid of
  * piers.
@@ -422,8 +427,8 @@ function padPlan(
   const skirts: BridgePlan['skirts'] = [];
   if (!stone || water || site.raised) {
     const w = stone ? across.support.arch : across.support.trestle;
-    if (walls[S]) skirts.push({ axis: 1, w, run: faces.s ?? LONE });
-    if (walls[E]) skirts.push({ axis: 0, w, run: faces.e ?? LONE });
+    if (walls[S] || site.loose?.[S]) skirts.push({ axis: 1, w, run: faces.s ?? LONE });
+    if (walls[E] || site.loose?.[E]) skirts.push({ axis: 0, w, run: faces.e ?? LONE });
   }
   const skirted = (axis: 0 | 1) => skirts.some((k) => k.axis === axis),
     piers: Rect[] = [],

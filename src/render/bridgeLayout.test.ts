@@ -1574,6 +1574,23 @@ describe('bridge meshes over the painted waterline', () => {
   }
 });
 
+describe('a bridge that ends over open water', () => {
+  it('shows its end there, on a wall under a pad, and no bank covers it', () => {
+    for (const material of ['stone', 'wood'] as const)
+      for (const axis of [1, null] as const) {
+        const site = { ...span(4, 5, 1, 0, { material }), axis, open: [false, true, false, true] },
+          none: Joins = [false, false, false, false],
+          onBank = bridgePlan(site, none, true),
+          loose = bridgePlan({ ...site, loose: [false, true, false, false] }, none, true);
+        expect(onBank.abutments.e).toBe(true);
+        expect(loose.abutments.e).toBe(false);
+        expect(loose.deck.x1).toBe(0.5);
+        expect(loose.parapets).toHaveLength(2);
+        if (axis === null) expect(loose.skirts.map((k) => k.axis).sort()).toEqual([0, 1]);
+      }
+  });
+});
+
 describe("a bridge's dressing", () => {
   const surfaces: BridgeSurfaces = {
     stoneTop: Texture.WHITE,

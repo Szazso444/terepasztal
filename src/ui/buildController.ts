@@ -685,9 +685,9 @@ export class BuildController {
     } else {
       for (const c of inp.clicks)
         if (c.button === 0 && inMap) {
-          const snap = snapSwitch(this.builder, t.x, t.y, item, this.rot);
+          const snap = this.snapped(t, item);
           if (snap) {
-            this.act(() => this.builder.placeLine(snap.pieces));
+            this.act(() => this.builder.placeLine(snap.laid));
             continue;
           }
           const waits = this.waitsForPartner(t, item);
@@ -711,9 +711,12 @@ export class BuildController {
       return;
     }
     // a switch held near an end it could join shows where it would join it
-    const snap = snapSwitch(this.builder, t.x, t.y, item, this.rot);
+    const snap = this.snapped(t, item);
     if (snap) {
-      this.dropBridgeGhost();
+      this.showDecks(
+        withBridges(this.builder, snap.pieces).decks.map((d) => ({ ...d, rail: null })),
+        () => snap.check.ok,
+      );
       return this.showSwitchSnap(snap, item);
     }
     // a straight over a line across it previews the crossing it would lay there
@@ -778,6 +781,13 @@ export class BuildController {
     if (this.drilling || item.kind === 'bridge') return null;
     const line = withBridges(this.builder, [{ kind: 'track', x, y, item, rot }]);
     return line.decks.length ? { ...line, check: this.builder.checkLine(line.pieces) } : null;
+  }
+
+  /** The join a switch held on `t` would make, on its own bridge where it is over water. */
+  private snapped(t: Tile, item: TrackItem) {
+    return snapSwitch(this.builder, t.x, t.y, item, this.rot, (pieces) =>
+      this.drilling ? pieces : withBridges(this.builder, pieces).pieces,
+    );
   }
 
   /** The ghost, price and status line of a switch at the join it snapped to, straights and all. */

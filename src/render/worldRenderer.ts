@@ -2655,6 +2655,7 @@ export class WorldRenderer {
           site.open,
           site.line,
           site.beside,
+          site.loose,
           j,
           faces.get(k),
           site.deck.map((z) => Math.round(z * 10)),
@@ -2688,7 +2689,19 @@ export class WorldRenderer {
       const site = roadDecks.has(idx(this.map, t.x, t.y))
         ? { ...t, open: this.roadDeckEnds(t), deck: this.roadDeckProfile(t, roadDecks) }
         : { ...t, deck: this.deckProfile(t.x, t.y, t.axis, t.water, t.height) };
-      return { ...site, beside: this.linesBeside(site, bridged) };
+      return {
+        ...site,
+        beside: this.linesBeside(site, bridged),
+        loose: DIRS.map((d) => {
+          const x = t.x + DIR_DX[d],
+            y = t.y + DIR_DY[d];
+          if (!site.open?.[d] || x < 0 || y < 0 || x >= this.map.w || y >= this.map.h) return false;
+          const k = idx(this.map, x, y);
+          return (
+            this.map.terrain[k] === Terrain.Water && !bridged.has(k) && !this.trackFrames.has(k)
+          );
+        }),
+      };
     });
   }
   /**

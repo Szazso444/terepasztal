@@ -7,7 +7,8 @@ import { storeWith } from '../testing/storeFixtures';
 import { emptyMap } from '../world/mapgen';
 import { RegionState } from '../world/regions';
 import { Terrain } from '../world/tiles';
-import { TrackGraph } from '../world/track';
+import { CLASS_N, TrackGraph } from '../world/track';
+import { facingSwitch, joinSpans, nearAnchor } from '../world/trackGeom';
 import { STR } from '../strings';
 import { BuildController } from './buildController';
 
@@ -415,6 +416,32 @@ describe('track over water brings its bridge', () => {
       for (const k of h.track.pieces.keys())
         expect(h.builder.bridgeAt(k % W, Math.floor(k / W)), kind).toBeTruthy();
     }
+  });
+  it('two facing switches join over water at every distance, each on its platforms', () => {
+    for (const cls of ['branch', 'main'] as const)
+      for (const d of joinSpans(CLASS_N[cls])) {
+        const h = harness(),
+          n = CLASS_N[cls],
+          f = facingSwitch(n, 0, d),
+          near = d < n,
+          first = { x: 12, y: 10 },
+          own = near ? nearAnchor(n, 0, d) : { dx: 0, dy: 0 },
+          mine = near ? nearAnchor(n, f.rot, d) : { dx: 0, dy: 0 },
+          second = {
+            x: first.x + own.dx + f.dx - mine.dx,
+            y: first.y + own.dy + f.dy - mine.dy,
+          },
+          where = `${cls} ${d} tiles apart`;
+        river(h, 1, 28);
+        h.b.setTool({ kind: 'track', item: { kind: 'switch', cls } });
+        h.click(first);
+        h.b.rot = f.rot;
+        h.click(second);
+        const pieces = [...h.track.pieces];
+        expect(new Set(pieces.map(([, p]) => p.form)), where).toEqual(new Set([`join${d}`]));
+        for (const [k] of pieces)
+          expect(h.builder.bridgeAt(k % W, Math.floor(k / W)), where).toBeTruthy();
+      }
   });
   it('the Drill brings no bridge: its rail stays off the water', () => {
     const h = harness();
