@@ -80,6 +80,8 @@ function report(name: string, r: LoopResult) {
   for (const good of MATERIALS)
     console.log(row([`${good} in stock`, ...marks.map((m) => n(r.samples[at(m)].stock[good]))]));
   console.log(row(['money', ...marks.map((m) => r.samples[at(m)].money)]));
+  console.log(row(['spot sales so far', ...marks.map((m) => n(r.sales[at(m)]))]));
+  console.log(row(['hauled in so far', ...marks.map((m) => n(r.delivered[at(m)]))]));
   console.log(
     `trains at minute: ${r.built.map((b) => n(b.minute)).join(', ') || 'none'}; minutes between: ` +
       `${gaps.join(', ') || '-'}`,
@@ -89,7 +91,7 @@ function report(name: string, r: LoopResult) {
       MATERIALS.map((m) => `${m} ${n((100 * r.short[m]) / r.samples.length)}`).join(', '),
   );
   console.log(
-    `recalled dry ${r.recalls} times; fuel bought with nothing running ${n(r.boughtFuel)}; ` +
+    `refuelled by cart ${r.emergency} times; recalled dry ${r.recalls} times; fuel bought with nothing running ${n(r.boughtFuel)}; ` +
       `iron bought ${r.boughtIron}; bankrupt ${r.bankrupt}`,
   );
 }
