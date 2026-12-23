@@ -156,7 +156,7 @@ export function takeoffAt(n: PowerNode, o: Vec2): { at: Vec2; side: Vec2; axis: 
     // how far the two stand apart across the screen, tiles
     apart = (t: { at: Vec2 }) => Math.abs(t.at.x - t.at.y - (o.x - o.y));
   const faces = first === x ? Math.abs(dy) >= 1 : Math.abs(dx) >= 1;
-  return faces && apart(first) < 1.2 && apart(second) > apart(first) ? second : first;
+  return faces && apart(first) < 0.6 && apart(second) > apart(first) ? second : first;
 }
 
 /** A point over tile position `at`, `h` metres up, by the ground of node `n`. */
