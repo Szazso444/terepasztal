@@ -22,6 +22,7 @@ HEAPS = {
     'heap_steel_hopper': dict(L=1.58, W=.405, rim=24, edge=21.5, top=28, lump=.038),
     'heap_bathtub': dict(L=2.38, W=.41, rim=17.5, edge=14.5, top=21, lump=.038),
     'heap_n': dict(L=.25, W=.19, rim=7.4, edge=6.4, top=9.4, lump=.03),
+    'heap_n_narrow_hopper': dict(L=.79, W=.28, rim=13, edge=11.3, top=15.8, lump=.032),
 }
 
 
@@ -74,11 +75,14 @@ def straw(t, b):
     t.links.new(ramp(t, f, [(.3, .5), (.52, .85), (.7, 1)]), b.inputs['Base Color']); bump(t, b, f, .7, .008)
 
 
-def plank(t, b):
-    f = noisy(t, 30, (.15, 1, 1), 3); i = t.nodes.new('ShaderNodeObjectInfo')
-    a = ramp(t, f, [(.3, .5), (.7, .74)]); m = t.nodes.new('ShaderNodeMixRGB'); m.blend_type = 'MULTIPLY'; m.inputs[0].default_value = 1
-    t.links.new(a, m.inputs[1]); t.links.new(ramp(t, i.outputs['Random'], [(0, .72), (1, 1)]), m.inputs[2])
-    t.links.new(m.outputs[0], b.inputs['Base Color'])
+def plank(k=1):
+    """boards of one crate: `k` is how light its wood is, so that crates part from each other"""
+    def build(t, b):
+        f = noisy(t, 30, (.15, 1, 1), 3); i = t.nodes.new('ShaderNodeObjectInfo')
+        a = ramp(t, f, [(.3, .62 * k), (.7, .86 * k)]); m = t.nodes.new('ShaderNodeMixRGB'); m.blend_type = 'MULTIPLY'; m.inputs[0].default_value = 1
+        t.links.new(a, m.inputs[1]); t.links.new(ramp(t, i.outputs['Random'], [(0, .88), (1, 1)]), m.inputs[2])
+        t.links.new(m.outputs[0], b.inputs['Base Color'])
+    return build
 
 
 def cloth(t, b):
@@ -176,16 +180,20 @@ def bales(root):
 
 
 def crates(root):
-    p, c, dark = material('plank', plank), material('cloth', cloth), material('gap', flat(.12)); base = 7.4 / UP; rnd = random.Random(8)
-    def crate(x, y, zz, l, w, h, turn=0):
+    woods = [material(f'plank{i}', plank(k)) for i, k in enumerate((.42, .74, 1.12))]
+    c, dark, strap = material('cloth', cloth), material('gap', flat(.05)), material('strap', flat(.06)); base = 7.4 / UP
+    def crate(x, y, zz, l, w, h, wood, turn=0, straps=False):
+        p = woods[wood]
         o = add(box('core', l * .95, w * .95, h * .95, 0), dark, (x, y, base + zz + h / 2), (0, 0, turn), parent=root); n = 3
         for i in range(n):
             q = (i + .5) / n - .5
-            for sy in (-1, 1): add(box('b', l, .008, h / n * .86, .002), p, (0, sy * w / 2, q * h), parent=o)
-            for sx in (-1, 1): add(box('b', .008, w, h / n * .86, .002), p, (sx * l / 2, 0, q * h), parent=o)
-            add(box('b', l, w / n * .88, .008, .002), p, (0, q * w, h / 2), parent=o)
+            for sy in (-1, 1): add(box('b', l, .008, h / n * .84, .002), p, (0, sy * w / 2, q * h), parent=o)
+            for sx in (-1, 1): add(box('b', .008, w, h / n * .84, .002), p, (sx * l / 2, 0, q * h), parent=o)
+            add(box('b', l, w / n * .86, .008, .002), p, (0, q * w, h / 2), parent=o)
         for sx in (-1, 1):
-            for sy in (-1, 1): add(box('post', .02, .02, h * 1.03, .002), p, (sx * l / 2, sy * w / 2, 0), parent=o)
+            for sy in (-1, 1): add(box('post', .022, .022, h * 1.03, .002), woods[max(0, wood - 1)], (sx * l / 2, sy * w / 2, 0), parent=o)
+        if straps:
+            for q in (-.24, .24): add(box('strap', .014, w + .026, h + .026, .002), strap, (q * l, 0, 0), parent=o)
     def sack(x, y, zz, turn):
         bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=12, radius=1)
         for v in bm.verts:
@@ -193,9 +201,10 @@ def crates(root):
             v.co = Vector((f(v.co.x, .7), f(v.co.y, .75), f(v.co.z, .85))) * (1 + .12 * noise.noise(v.co * 1.6 + Vector((x * 9, y * 9, 0))))
         m = bpy.data.meshes.new('sack'); bm.to_mesh(m); bm.free()
         add(m, c, (x, y, base + zz), (0, 0, turn), (.1, .066, .05), root, True)
-    crate(-.25, -.08, 0, .2, .2, .17); crate(-.24, .125, 0, .17, .14, .12); crate(-.245, -.07, .176, .15, .15, .11, .25)
-    crate(.02, .07, 0, .22, .2, .15); crate(.03, -.12, 0, .17, .13, .13, -.06)
-    for x, y, zz, t in ((.24, .1, .05, .1), (.25, -.04, .05, -.1), (.24, -.15, .05, .15), (.245, .03, .135, .3), (.25, -.1, .135, -.2), (.02, .07, .2, .7)): sack(x, y, zz, t)
+    # a big strapped case, two lots of smaller ones beside it, sacks at the end: gaps between them all
+    crate(-.22, 0, 0, .25, .34, .2, 1, straps=True)
+    crate(.035, .1, 0, .16, .15, .14, 0); crate(.035, -.09, 0, .16, .16, .17, 2); crate(.03, .1, .147, .12, .11, .1, 2, .2)
+    for x, y, zz, t in ((.26, .1, .05, .1), (.265, -.03, .05, -.1), (.255, -.15, .05, .15), (.26, .035, .135, .3)): sack(x, y, zz, t)
 
 
 def scene():
