@@ -78,14 +78,14 @@ void main() {
   vec2 bend = vec2(sin(w.px.y * 0.55 + uTime * 1.5 + n.r * 9.0), 0.5 * cos(w.px.x * 0.35 - uTime * 1.2 + n.g * 9.0)) * 3.2 * amount;
   vec2 uv = vUv + bend * texel;
   // and it blurs with the depth
-  float lod = max(0.0, 2.0 - log2(uZoom)) + 1.6 * vDeep;
-  vec2 soft = texel * (0.6 + 4.0 * vDeep);
+  float lod = max(0.0, 2.0 - log2(uZoom)) + 0.5 * vDeep;
+  vec2 soft = texel * (0.5 + 1.5 * vDeep);
   vec4 t = 0.25 * (textureLod(uBelowSheet, uv + soft * vec2(1.0, 0.4), lod) + textureLod(uBelowSheet, uv + soft * vec2(-0.4, 1.0), lod)
     + textureLod(uBelowSheet, uv + soft * vec2(-1.0, -0.4), lod) + textureLod(uBelowSheet, uv + soft * vec2(0.4, -1.0), lod));
   if (t.a < 0.01) discard;
   float over = vDeep * 1.25;
-  vec3 c = t.rgb * exp(-over * vec3(1.9, 0.12, 0.10)) * mix(1.0, 0.86, near01(0.0, 0.2, vDeep));
-  float a = exp(-over * 1.5) * near01(1.0, 0.7, vDeep);
+  vec3 c = t.rgb * exp(-over * vec3(1.5, 0.08, 0.10)) * mix(vec3(1.0), vec3(0.95, 1.08, 1.02), near01(0.0, 0.2, vDeep));
+  float a = exp(-over * 0.95) * near01(1.0, 0.7, vDeep);
   // light that plays on the tops of what lies shallow
   float web = noiseAt(w.at + (n.rg - 0.5) * 0.7 + uTime * vec2(0.03, 0.018), 5.5).b;
   c += t.a * vec3(0.55, 0.75, 0.6) * near01(0.62, 1.0, web) * 0.16 * near01(0.0, 0.12, vDeep) * (1.0 - uNight) * (1.0 - 0.7 * uRain);
