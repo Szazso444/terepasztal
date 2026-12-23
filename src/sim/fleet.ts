@@ -14,8 +14,23 @@ import {
 } from './trains';
 import type { TrackGraph, TrackClass, TrackPiece } from '../world/track';
 import { findPath } from '../world/pathfinding';
+import { trainsWithoutPassingPlace } from './passingPlace';
 import { pieceClassFor, vehicleAccess, consistGauge, gaugeOf } from './compat';
 import { content, type Gauge } from '../data/content';
+
+/** A line of rails out of a depot's gates, with a station to run to. */
+export interface DepotLine {
+  /** the gate the line leaves from; the free one when several gates share the line */
+  gate: { x: number; y: number };
+  /** the stations on it, the depot among them */
+  stops: Station[];
+  /** no train stands on that gate */
+  free: boolean;
+  /** a train is out on this line and nothing lets two pass (`jamsFrom`) */
+  jams: boolean;
+  /** goods standing at its stations for a train to fetch */
+  waiting: number;
+}
 
 export interface GateInfo {
   x: number;
@@ -226,7 +241,12 @@ export class Fleet {
     });
   }
   autoSchedule(depot: Station | undefined = this.builder.depots()[0]): StopPlan[] {
-    const list = this.stationsServedBy(depot);
+    const best = depot && this.lines(depot)[0];
+    return this.loopOf(best ? best.stops : this.stationsServedBy(depot));
+  }
+
+  /** The stations in nearest-neighbour order from the first producing one. */
+  private loopOf(list: readonly Station[]): StopPlan[] {
     if (list.length < 2) return list.map((s) => defaultStop(s.id));
     const start = list.find((s) => s.producedCargo().length > 0) ?? list[0];
     const order = [start];
@@ -245,6 +265,75 @@ export class Fleet {
       order.push(left.splice(bi, 1)[0]);
     }
     return order.map((s) => defaultStop(s.id));
+  }
+
+  /** The rails out of each depot, walked once per state of the track and the stations. */
+  private lineCache = new Map<
+    number,
+    { key: string; lines: { gates: { x: number; y: number }[]; stops: Station[] }[] }
+  >();
+
+  private railLines(depot: Station) {
+    const key = `${this.track.version}:${this.builder.stations.map((s) => s.id).join()}`;
+    const held = this.lineCache.get(depot.id);
+    if (held?.key === key) return held.lines;
+    const lines: { gates: { x: number; y: number }[]; stops: Station[] }[] = [];
+    const walked: { reach: Set<number>; line: (typeof lines)[number] }[] = [];
+    for (const g of this.builder.platformTiles(depot)) {
+      const at = g.y * this.map.w + g.x;
+      const same = walked.find((w) => w.reach.has(at));
+      if (same) {
+        same.line.gates.push(g);
+        continue;
+      }
+      const reach = this.reachableTiles([at]);
+      const stops = this.builder.stations.filter((s) =>
+        this.builder.platformTiles(s).some((p) => reach.has(p.y * this.map.w + p.x)),
+      );
+      const line = { gates: [g], stops };
+      walked.push({ reach, line });
+      // a line that leads only back to its own shed is no line to run
+      if (stops.some((s) => s !== depot)) lines.push(line);
+    }
+    this.lineCache.set(depot.id, { key, lines });
+    return lines;
+  }
+
+  /**
+   * The separate lines out of a depot, the best for a new train first: one no train would be
+   * jammed on, with its gate free, with goods waiting. Two gates that the rails join are one line;
+   * a depot is not run through, so two that they do not join never share a route.
+   */
+  lines(depot: Station): DepotLine[] {
+    return this.railLines(depot)
+      .map(({ gates, stops }) => {
+        const free = gates.find((g) => !this.occupied(g.x, g.y, -1));
+        const gate = free ?? gates[0];
+        return {
+          gate,
+          stops,
+          free: !!free,
+          jams: this.jamsFrom(gate),
+          waiting: stops.reduce((a, s) => a + (s === depot ? 0 : s.totalStored()), 0),
+        };
+      })
+      .sort(
+        (a, b) =>
+          Number(a.jams) - Number(b.jams) ||
+          Number(b.free) - Number(a.free) ||
+          b.waiting - a.waiting ||
+          b.stops.length - a.stops.length,
+      );
+  }
+
+  /**
+   * Whether a train sent out of this gate would share a line with one already out, one standing at
+   * a gate included, with no passing place between them: the two would block each other.
+   */
+  jamsFrom(gate: { x: number; y: number }): boolean {
+    if (!this.trains.length) return false;
+    const heads = this.trains.map((t) => t.headTile);
+    return trainsWithoutPassingPlace(this.track, gate, heads).length > 0;
   }
 
   /**
@@ -571,7 +660,8 @@ export class Fleet {
     if (typeof depot === 'string')
       return { gate: null, depot: null, reason: depot, stops: [], routeFailed: false };
     let stops = schedule.map((s) => (typeof s === 'number' ? defaultStop(s) : s));
-    if (stops.length < 2) stops = this.autoSchedule(depot);
+    const auto = stops.length < 2;
+    if (auto) stops = this.autoSchedule(depot);
     if (stops.length < 2 && mode !== 'maintenance')
       return { gate: null, depot, reason: STR.fleet.needTwoStops, stops, routeFailed: false };
     const items = locoUids
@@ -587,7 +677,8 @@ export class Fleet {
       : [this.probeLoco(depot.def.gauge ?? 'regular')];
     const probe = new Train(locos, 'probe', -1);
     probe.schedule = stops;
-    return { ...this.rollOut(probe, depot, mode), depot, stops };
+    const out = this.place(probe, depot, mode, auto);
+    return { ...out, depot, stops: probe.schedule };
   }
   /**
    * The train a consist, a route and a depot make, ready to roll out, or the reason it cannot be
@@ -602,7 +693,9 @@ export class Fleet {
     depotId: number | null,
     mode: RouteMode,
     id?: number,
-  ): { train: Train; depot: Station; locoItems: Item[]; wagonItems: Item[] } | string {
+  ):
+    | { train: Train; depot: Station; auto: boolean; locoItems: Item[]; wagonItems: Item[] }
+    | string {
     if (!locoUids.length) return STR.fleet.needLoco;
     if (locoUids.length > MAX_LOCOS) return STR.fleet.tooManyLocos(MAX_LOCOS);
     if (wagonUids.length > MAX_WAGONS) return STR.fleet.tooManyWagons(MAX_WAGONS);
@@ -634,10 +727,28 @@ export class Fleet {
     const depot = this.depotFor(gauge, depotId);
     if (typeof depot === 'string') return depot;
     let stops = schedule.map((s) => (typeof s === 'number' ? defaultStop(s) : s));
-    if (stops.length < 2) stops = this.autoSchedule(depot);
+    const auto = stops.length < 2;
+    if (auto) stops = this.autoSchedule(depot);
     if (stops.length < 2 && mode !== 'maintenance') return STR.fleet.needTwoStops;
     t.schedule = stops;
-    return { train: t, depot, locoItems: locoItems as Item[], wagonItems: wagons as Item[] };
+    return { train: t, depot, auto, locoItems: locoItems as Item[], wagonItems: wagons as Item[] };
+  }
+
+  /**
+   * `rollOut`, and with an automatic route one line after the other: when the best line's gate
+   * cannot take this train, the next one may. The train keeps the stops of the line it left by.
+   */
+  private place(t: Train, depot: Station, mode: RouteMode, auto: boolean): RollOut {
+    const first = t.schedule;
+    const out = this.rollOut(t, depot, mode);
+    if (out.gate || !auto || mode === 'maintenance') return out;
+    for (const line of this.lines(depot).slice(1)) {
+      t.schedule = this.loopOf(line.stops);
+      const other = this.rollOut(t, depot, mode);
+      if (other.gate) return other;
+    }
+    t.schedule = first;
+    return out;
   }
 
   /**
@@ -664,8 +775,9 @@ export class Fleet {
     const made = this.assemble(locoUids, wagonUids, schedule, 'probe', depotId, mode, -1);
     if (typeof made === 'string')
       return { reason: made, gate: null, depot: null, stops: [], routeFailed: false };
-    const { train, depot } = made;
-    return { ...this.rollOut(train, depot, mode), depot, stops: train.schedule };
+    const { train, depot, auto } = made;
+    const out = this.place(train, depot, mode, auto);
+    return { ...out, depot, stops: train.schedule };
   }
 
   /** Assemble a train and roll it out of a depot gate. Returns an error string on failure. */
@@ -679,9 +791,9 @@ export class Fleet {
   ): Train | string {
     const made = this.assemble(locoUids, wagonUids, schedule, name, depotId, mode);
     if (typeof made === 'string') return made;
-    const { train: t, depot, locoItems, wagonItems: wagons } = made;
+    const { train: t, depot, auto, locoItems, wagonItems: wagons } = made;
     t.mode = mode;
-    const placed = this.rollOut(t, depot, mode);
+    const placed = this.place(t, depot, mode, auto);
     if (placed.gate === null) return placed.reason;
     if (t.mode !== 'schedule') {
       // a roaming train starts with the stop it would pick, not the automatic loop
