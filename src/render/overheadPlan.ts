@@ -373,26 +373,29 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
 
   const held = runs.map(supportsOf);
 
-  const tunnels = new Map<number, boolean>(),
-    under = (tx: number, ty: number) => {
+  /** the tunnel tiles round each tile, asked once: most have none */
+  const tunnels = new Map<number, Vec2[]>(),
+    round = (tx: number, ty: number) => {
       const key = ty * source.track.w + tx;
-      let is = tunnels.get(key);
-      if (is === undefined) tunnels.set(key, (is = source.tunnel(tx, ty)));
-      return is;
+      let list = tunnels.get(key);
+      if (!list) {
+        const reach = Math.ceil(RAMP);
+        list = [];
+        for (let y = ty - reach; y <= ty + reach; y++)
+          for (let x = tx - reach; x <= tx + reach; x++)
+            if (source.tunnel(x, y)) list.push({ x, y });
+        tunnels.set(key, list);
+      }
+      return list;
     };
   /** how much lower than on open line both wires hang at a tile position, metres */
   const dropAt = (p: Vec2): number => {
-    const tx = Math.round(p.x),
-      ty = Math.round(p.y),
-      reach = Math.ceil(RAMP);
     let near = RAMP;
-    for (let dy = -reach; dy <= reach; dy++)
-      for (let dx = -reach; dx <= reach; dx++) {
-        if (!under(tx + dx, ty + dy)) continue;
-        const ox = Math.max(0, Math.abs(p.x - tx - dx) - 0.5),
-          oy = Math.max(0, Math.abs(p.y - ty - dy) - 0.5);
-        near = Math.min(near, Math.hypot(ox, oy));
-      }
+    for (const t of round(Math.round(p.x), Math.round(p.y))) {
+      const ox = Math.max(0, Math.abs(p.x - t.x) - 0.5),
+        oy = Math.max(0, Math.abs(p.y - t.y) - 0.5);
+      near = Math.min(near, Math.hypot(ox, oy));
+    }
     return (WIRE_M - TUNNEL_WIRE_M) * (1 - near / RAMP);
   };
 

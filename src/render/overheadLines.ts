@@ -345,32 +345,28 @@ export class OverheadLines {
       reach = half + PAST,
       body = ++this.bodies;
     this.under.push({ x, y, cos, sin, half, z });
-    for (let d = -reach; ; d += 0.5) {
-      const u = Math.min(d, reach),
-        tx = Math.round(x + cos * u),
-        ty = Math.round(y + sin * u);
-      for (let dy = -2; dy <= 2; dy++)
-        for (let dx = -2; dx <= 2; dx++)
-          for (const item of this.byTile.get(tileKey(tx + dx, ty + dy)) ?? []) {
-            if (item.asked === body) continue;
-            item.asked = body;
-            if (
-              !item.at.some(
-                (q) =>
-                  beneath(q, x, y, cos, sin, reach) ||
-                  (item.wide && item.way === 'over' && before(q, x, y, cos, sin, reach)),
-              )
+    // each tile the body or a line before it may cross, once
+    const wide = BEFORE + 0.5,
+      across = Math.abs(cos) * reach + wide,
+      down = Math.abs(sin) * reach + wide;
+    for (let ty = Math.round(y - down); ty <= Math.round(y + down); ty++)
+      for (let tx = Math.round(x - across); tx <= Math.round(x + across); tx++)
+        for (const item of this.byTile.get(tileKey(tx, ty)) ?? []) {
+          if (item.asked === body) continue;
+          item.asked = body;
+          if (
+            !item.at.some(
+              (q) =>
+                beneath(q, x, y, cos, sin, reach) ||
+                (item.wide && item.way === 'over' && before(q, x, y, cos, sin, reach)),
             )
-              continue;
-            const to = item.way === 'over' ? z + OVER_VEHICLE : z - 1.5;
-            const had = this.wanted.has(item);
-            if (!had) item.want = to;
-            else
-              item.want = item.way === 'over' ? Math.max(item.want, to) : Math.min(item.want, to);
-            this.wanted.add(item);
-          }
-      if (u >= reach) break;
-    }
+          )
+            continue;
+          const to = item.way === 'over' ? z + OVER_VEHICLE : z - 1.5;
+          if (!this.wanted.has(item)) item.want = to;
+          else item.want = item.way === 'over' ? Math.max(item.want, to) : Math.min(item.want, to);
+          this.wanted.add(item);
+        }
   }
 
   /**

@@ -59,7 +59,7 @@ const PYLON_LAYER = 20,
   POLE_LAYER = 14,
   END_LAYER = 20;
 /** A wire is cut into pieces no longer than this along the ground, each sorted where it is, tiles. */
-const PIECE = 1.6;
+const PIECE = 4;
 /** Segments of a whole span's curve. */
 const SEGMENTS = 16;
 
@@ -376,10 +376,14 @@ export class PowerLines {
         length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y),
         pieces = Math.max(1, Math.ceil(length / PIECE));
       const ends = [this.end(e.a, e.b, axisOf), this.end(e.b, e.a, axisOf)];
-      for (const side of [-1, 0, 1]) {
-        const list = wires.filter((w) => w.side === side);
-        if (!list.length) continue;
-        for (let k = 0; k < pieces; k++) {
+      for (let k = 0; k < pieces; k++) {
+        // only a piece made fast at a post has sides to sort about it; between, one picture does
+        const groups =
+          k === 0 || k === pieces - 1
+            ? [wires.filter((w) => w.side < 0), wires.filter((w) => w.side >= 0)]
+            : [wires];
+        for (const list of groups) {
+          if (!list.length) continue;
           const u = (k + 0.5) / pieces,
             x = list.reduce((s, w) => s + w.at[0].x + (w.at[1].x - w.at[0].x) * u, 0) / list.length,
             y = list.reduce((s, w) => s + w.at[0].y + (w.at[1].y - w.at[0].y) * u, 0) / list.length;
