@@ -1,19 +1,22 @@
 import { CARGO } from '../sim/cargo';
+import type { BuildingDef, Cost } from '../data/content';
 import { STATION_DEFS } from '../sim/stations';
-import { BUILDING_DEFS } from '../sim/buildings';
+import { BUILDING_DEFS, buildingAltIn, buildingRecipe } from '../sim/buildings';
 import { DECOR_DEFS } from '../sim/build';
 import { dieselFuelId, inSupplyMode } from '../sim/supply';
-import { opensIn } from '../sim/unlocks';
+import { inGame, opensIn } from '../sim/unlocks';
+import { offeredSwitches } from './recipeView';
 
 /**
  * The resource bar's groups, left to right: funds, building materials, fuel and power, food,
- * people. A resource sits where it belongs here, whether or not it is shown yet (`barGroups`).
+ * manufactured goods, people. A resource sits where it belongs here, whether or not it is shown yet (`barGroups`).
  */
 export const RESOURCE_GROUPS: readonly (readonly string[])[] = [
   ['money'],
   ['wood', 'stone', 'sand', 'iron_ore', 'iron', 'copper_ore', 'wire'],
   ['coal', 'water', 'crude', 'oil', 'diesel', 'power'],
   ['wheat', 'food'],
+  ['goods', 'electronics', 'plastics', 'luxury'],
   ['passengers', 'population'],
 ];
 
@@ -37,32 +40,51 @@ const SERVICE_CARGO = { water: 'water', fuel: 'coal', liquidFuel: 'liquid' } as 
 function exists(id: string): boolean {
   if (ALWAYS.has(id) || NOT_CARGO.has(id)) return true;
   const def = CARGO.find((c) => c.id === id);
-  return !!def && inSupplyMode(def);
+  return !!def && inSupplyMode(def) && inGame(`cargo:${id}`);
+}
+
+/** The goods of a list whose age is in the game: what a screen may name. */
+export function shownCargo(ids: readonly string[]): string[] {
+  return ids.filter((id) => !CARGO.some((c) => c.id === id) || inGame(`cargo:${id}`));
+}
+
+/**
+ * The works of the running mode that have a recipe `takes` accepts, the first or a switch, with the
+ * age from which they can run it.
+ */
+function worksWith(takes: (r: { in: Cost; out: Cost; altIn: Cost | null }) => boolean): BuildRef[] {
+  const ref = (b: BuildingDef, tier: number): BuildRef => ({
+    kind: 'building',
+    id: b.id,
+    name: b.name,
+    tier,
+  });
+  return BUILDING_DEFS.flatMap((b) => {
+    if (!inSupplyMode(b) || !inGame(`works:${b.id}`)) return [];
+    const built = opensIn(`works:${b.id}`);
+    const of = { id: b.id, level: 1 };
+    if (takes({ ...buildingRecipe(of), altIn: buildingAltIn(of) })) return [ref(b, built)];
+    const later = offeredSwitches(b)
+      .filter((s) => takes({ ...s.recipe, altIn: null }))
+      .map((s) => Math.max(built, opensIn(`recipe:${b.id}:${s.id}`)));
+    return later.length ? [ref(b, Math.min(...later))] : [];
+  });
 }
 
 /** Stations and works of the running mode that make `id`. */
 export function makersOf(id: string): BuildRef[] {
   const out: BuildRef[] = [];
   for (const s of STATION_DEFS) {
-    if (!inSupplyMode(s) || !s.produces.some((p) => p.cargo === id)) continue;
+    if (!inSupplyMode(s) || !inGame(`station:${s.id}`)) continue;
+    if (!s.produces.some((p) => p.cargo === id)) continue;
     out.push({ kind: 'station', id: s.id, name: s.name, tier: opensIn(`station:${s.id}`) });
   }
-  for (const b of BUILDING_DEFS) {
-    if (!inSupplyMode(b) || !((b.recipe.out[id] ?? 0) > 0)) continue;
-    out.push({ kind: 'building', id: b.id, name: b.name, tier: opensIn(`works:${b.id}`) });
-  }
-  return out;
+  return [...out, ...worksWith((r) => (r.out[id] ?? 0) > 0)];
 }
 
-/** Works of the running mode that use `id`, from their recipe or the alternative they fall back on. */
+/** Works of the running mode that use `id`, from a recipe or the alternative they fall back on. */
 export function usersOf(id: string): BuildRef[] {
-  const out: BuildRef[] = [];
-  for (const b of BUILDING_DEFS) {
-    if (!inSupplyMode(b)) continue;
-    if (!((b.recipe.in[id] ?? 0) > 0 || (b.altIn?.[id] ?? 0) > 0)) continue;
-    out.push({ kind: 'building', id: b.id, name: b.name, tier: opensIn(`works:${b.id}`) });
-  }
-  return out;
+  return worksWith((r) => (r.in[id] ?? 0) > 0 || (r.altIn?.[id] ?? 0) > 0);
 }
 
 /** Service stops (decor with a radius) that hand `id` to trains: water towers, coaling stages, Fuel Pumps. */

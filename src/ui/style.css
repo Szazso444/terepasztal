@@ -1393,6 +1393,37 @@ body:has(#build-info:not([style*='none'])) #hint {
   font-family: var(--font-mono);
   text-align: right;
 }
+/* the recipes of a works with switches: a row each, the running one marked */
+.bp-recipes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 4px 0;
+}
+.bp-recipes-h {
+  color: var(--text-dim);
+}
+.btn.bp-recipe {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.bp-recipe.on {
+  box-shadow: inset 0 0 0 1px var(--amber);
+}
+.bp-flow {
+  font-family: var(--font-mono);
+}
+.bp-tag {
+  color: var(--text-dim);
+  font-size: 11px;
+  text-align: right;
+}
+.bp-recipe.on .bp-tag {
+  color: var(--amber);
+}
 .flavor {
   font-style: italic;
   color: var(--text-dim);

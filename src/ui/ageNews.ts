@@ -23,7 +23,8 @@ import { levelCap } from '../sim/levels';
 import { rules } from '../sim/rules';
 import { STATION_DEFS } from '../sim/stations';
 import { inSupplyMode } from '../sim/supply';
-import { opensIn } from '../sim/unlocks';
+import { inGame, opensIn, type UnlockKey } from '../sim/unlocks';
+import { offeredSwitches, type OfferedSwitch } from './recipeView';
 import { BUILDABLE_CLASSES, type TrackClass } from '../world/track';
 
 /**
@@ -61,6 +62,8 @@ export interface AgeNews {
   /** what stands on the track, as the bar's Tools list has it: of the first age as well */
   tools: DecorDef[];
   works: BuildingDef[];
+  /** recipes that a level of a works opens in this age */
+  recipes: (OfferedSwitch & { works: BuildingDef })[];
   supplies: SupplyKind[];
   locos: LocoDef[];
   wagons: WagonDef[];
@@ -78,21 +81,27 @@ export function lineOpens(c: TrackClass): number {
 export function ageNews(index: number): AgeNews {
   const openLine = (c: TrackClass) => c !== 'narrow' || !!rules.narrowUnlocked;
   const openStation = (d: StationDef) => d.gauge !== 'narrow' || !!rules.narrowUnlocked;
-  const works = BUILDING_DEFS.filter((b) => opensIn(`works:${b.id}`) === index && inSupplyMode(b));
+  const here = (key: UnlockKey) => opensIn(key) === index && inGame(key);
+  const works = BUILDING_DEFS.filter((b) => here(`works:${b.id}`) && inSupplyMode(b));
   return {
     id: AGE_DEFS[index]?.id ?? '',
     lines: BUILDABLE_CLASSES.filter((c) => lineOpens(c) === index && openLine(c)),
     bridges: works.filter((b) => b.bridge),
     stations: STATION_DEFS.filter(
-      (d) => opensIn(`station:${d.id}`) === index && inSupplyMode(d) && openStation(d),
+      (d) => here(`station:${d.id}`) && inSupplyMode(d) && openStation(d),
     ),
     decor: index === 0 ? DECOR_DEFS.filter((d) => !d.onTrack) : [],
     tools: index === 0 ? DECOR_DEFS.filter((d) => d.onTrack) : [],
     works: works.filter((b) => !b.bridge),
-    supplies: SUPPLY_KINDS.filter((k) => opensIn(`supply:${k}`) === index),
+    recipes: BUILDING_DEFS.filter((b) => inSupplyMode(b) && inGame(`works:${b.id}`)).flatMap((b) =>
+      offeredSwitches(b)
+        .filter((s) => s.fromLevel > 1 && here(`recipe:${b.id}:${s.id}`))
+        .map((s) => ({ ...s, works: b })),
+    ),
+    supplies: SUPPLY_KINDS.filter((k) => here(`supply:${k}`)),
     locos: craftPool('loco', index).map(locoDef),
     wagons: craftPool('wagon', index).map(wagonDef),
-    contracts: content.contracts.templates.filter((t) => opensIn(`contract:${t.id}`) === index),
+    contracts: content.contracts.templates.filter((t) => here(`contract:${t.id}`)),
     level: levelCap(0, index),
   };
 }

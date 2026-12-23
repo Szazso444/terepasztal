@@ -3,6 +3,7 @@
  * is off and why, how a standing deal reads and what it costs. DOM-free, so it runs under Node.
  */
 
+import { inGame } from '../sim/unlocks';
 import { fmtMoney } from './numberFormat';
 
 export type MarketTab = 'spot' | 'deals';
@@ -21,6 +22,9 @@ export function tradedGoods<T extends { class: string }>(
 ): T[] {
   return cargo.filter((c) => c.class !== 'people' && inChain(c));
 }
+
+/** Is the good's age in the game: the market trades no other. */
+export const tradable = (c: { id: string }) => inGame(`cargo:${c.id}`);
 
 /** The tab that exists: a value that is none leaves the screen where it was. */
 export function pickMarketTab(id: string, current: MarketTab): MarketTab {

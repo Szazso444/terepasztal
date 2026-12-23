@@ -14,6 +14,7 @@ import {
   type GoalStatus,
 } from '../sim/ages';
 import { ageNews, agePictureUrl, type AgeNews } from './ageNews';
+import { recipeWords } from './recipeView';
 import { ageHint } from './ruleText';
 import { fmtInt, fmtMoney } from './numberFormat';
 import {
@@ -245,6 +246,11 @@ export function newsLines(n: AgeNews): NewsLine[] {
     { label: N.services, things: n.decor.map(named), count: N.servicesCount },
     { label: N.tools, things: n.tools.map(named), count: N.toolsCount },
     { label: N.works, things: n.works.map(named), count: N.worksCount },
+    {
+      label: N.recipes,
+      things: n.recipes.map((r) => ({ name: `${r.works.name}: ${recipeWords(r.recipe)}` })),
+      count: N.recipesCount,
+    },
     { label: N.electric, things: supplies, count: N.electricCount },
     {
       label: N.engines,

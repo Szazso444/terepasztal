@@ -9,6 +9,7 @@
  * (src/data), which names what makes and uses each resource.
  */
 import { content, type Cost } from '../data/content';
+import { buildingAltIn, buildingRecipe } from '../sim/buildings';
 import { cargoName } from '../sim/cargo';
 import {
   MONEY_IN,
@@ -23,6 +24,7 @@ import { STR } from '../strings';
 import type { Biome } from '../world/tiles';
 import { biomeTerm } from './biomeTooltip';
 import { fmtDecimal, fmtMoney } from './numberFormat';
+import { offeredSwitches } from './recipeView';
 import { MIN_DAYS, flowText, netPerDay, netText, netTone, perDay, rateText } from './netRate';
 import { makersOf, takenAt, usersOf, type BuildRef } from './resourceOrder';
 import {
@@ -303,19 +305,31 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
 export function buildingDefTip(ref: BuildRef, tier: number): TipDoc {
   const def = defOf(ref);
   if (!def) return [title(ref.name)];
-  const recipe =
-    'recipe' in def
-      ? [
-          row(
-            STR.building.recipe,
-            fill(def.altIn ? STR.building.recipeAlt : STR.building.recipeLine, {
-              input: amounts(def.recipe.in),
-              alt: amounts(def.altIn ?? {}),
-              output: amounts(def.recipe.out),
-            }),
-          ),
-        ]
-      : [];
+  const recipe: Block[] = [];
+  if ('recipe' in def) {
+    const of = { id: def.id, level: 1 };
+    const first = buildingRecipe(of);
+    const altIn = buildingAltIn(of);
+    recipe.push(
+      row(
+        STR.building.recipe,
+        fill(altIn ? STR.building.recipeAlt : STR.building.recipeLine, {
+          input: amounts(first.in),
+          alt: amounts(altIn ?? {}),
+          output: amounts(first.out),
+        }),
+      ),
+      ...offeredSwitches(def).map((w) =>
+        row(
+          STR.building.recipeFrom(w.fromLevel),
+          fill(STR.building.recipeLine, {
+            input: amounts(w.recipe.in),
+            output: amounts(w.recipe.out),
+          }),
+        ),
+      ),
+    );
+  }
   return [
     title(def.name),
     dim(def.flavor),

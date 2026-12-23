@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { inGame } from '../sim/unlocks';
 import {
   ageName,
   ageProgress,
@@ -247,7 +248,9 @@ describe('what each age brings', () => {
       AGE_DEFS.forEach((a, i) => {
         const n = ageNews(i);
         const stations = data.stations.defs.filter((d) => d.tier === i).filter(inChain(mode));
-        const works = data.buildings.filter((d) => d.tier === i).filter(inChain(mode));
+        const works = data.buildings
+          .filter((d) => d.tier === i && inGame(`works:${d.id}`))
+          .filter(inChain(mode));
         expect(ids(n.stations), a.id).toEqual(ids(stations));
         expect(ids([...n.works, ...n.bridges]), a.id).toEqual(ids(works));
         for (const b of n.bridges) expect(b.bridge, b.id).toBeDefined();
