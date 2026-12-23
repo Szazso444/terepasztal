@@ -12,7 +12,7 @@ import {
 import type { BelowPiece, WaterFrame } from './parts';
 import { declared, waterHead } from './shader';
 import { REACH, ROCKS_RES, type RockMap } from './shoreFoamMap';
-import { LENGTH, surge } from './surge';
+import { BURST, LENGTH, surge } from './surge';
 
 /**
  * The place where water meets stone, drawn over the water's own mesh (waterMesh.ts) in two more:
@@ -131,7 +131,7 @@ void main() {
   if (w.sea > 0.02) {
     float blow = near01(0.02, 0.45, uWind.z);
     float to = dot(w.p - uFoamSurge.xy, uWind.xy) + uFoamSurge.z;
-    float t = fract(-to / ${LENGTH.toFixed(2)} + (soft.b - 0.5) * 0.06);
+    float t = min(1.0, fract(-to / ${LENGTH.toFixed(2)} + (soft.b - 0.5) * 0.06) / ${BURST.toFixed(2)});
     // 1 on the side the waves come from, 0 in the lee
     float face = near01(-0.55, 0.75, -dot(away, uWind.xy));
     face = mix(face, 0.75, gap);
