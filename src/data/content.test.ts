@@ -131,6 +131,8 @@ const PAST = {
     for (const d of defs) {
       delete d.doors;
       delete d.span;
+      // before food and passengers had a pace of their own (the train-building balance)
+      delete d.staple;
     }
     // the pump before it had ground rules of its own (#320)
     const pump = defs.find((d) => d.id === 'pump')!;
@@ -149,6 +151,13 @@ const PAST = {
       delete b.doors;
       delete b.span;
     }
+    // before the train-building balance: slower works and a dearer grinder
+    list.find((b) => b.id === 'kiln')!.perWeek = 40;
+    list.find((b) => b.id === 'colliery')!.perWeek = 40;
+    list.find((b) => b.id === 'ironworks')!.perWeek = 30;
+    const grinder = list.find((b) => b.id === 'grinder')!;
+    grinder.perWeek = 20;
+    grinder.recipe = { in: { stone: 10 }, out: { iron: 1 } };
     // the Battery was the Substation
     list.find((b) => b.id === 'substation')!.name = 'Substation';
     delete list.find((b) => b.id === 'kiln')!.lastTier;

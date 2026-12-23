@@ -50,8 +50,8 @@ export const START_TRACK: readonly (readonly [TrackKind, number])[] = [
   ['curve', 6],
   ['switch', 1],
 ];
-/** Wood, stone and iron on top of the track for crafting one locomotive and four wagons. */
-export const START_CRAFT = { wood: 40, stone: 10, iron: 30 } as const;
+/** Wood, stone and iron on top of the track: the first stations and works, and two small trains. */
+export const START_CRAFT = { wood: 120, stone: 90, iron: 5 } as const;
 /**
  * Supplies a new game starts with, not scaled by `rules.startingResourceScale` (coal and water by
  * `rules.startSuppliesMul`).

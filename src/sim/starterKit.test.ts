@@ -586,10 +586,9 @@ describe('the starter engines of a new game', () => {
       for (const def of STARTER_LOCOS) {
         const t = filled(def, pile);
         // the content's two ratios, and the train's: the lesser of what fuel and water last for
-        const byContent = Math.min(
-          def.fuelCap! / def.fuelPerTile!,
-          def.waterCap! / def.waterPerTile!,
-        );
+        const byContent =
+          Math.min(def.fuelCap! / def.fuelPerTile!, def.waterCap! / def.waterPerTile!) /
+          rules.runningCostMul;
         expect(t.rangeTiles, def.id).toBeCloseTo(byContent, 6);
         expect(t.rangeTiles, def.id).toBeGreaterThanOrEqual(400);
       }

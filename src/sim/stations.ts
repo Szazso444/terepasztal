@@ -249,8 +249,18 @@ export function weeklyOutput(
   level: number,
   factor: number,
   tuning: Pick<Rules, 'productionMul'> = rules,
+  defId?: string,
 ): number {
-  return LEVELS.production[level - 1] * tuning.productionMul * factor;
+  return baseOutput(level, defId) * tuning.productionMul * factor;
+}
+
+/**
+ * Units a week of a level before every multiplier: a `staple` station (food, passengers) has its
+ * own pace, the harvest of building materials the other (`LEVELS`).
+ */
+function baseOutput(level: number, defId?: string): number {
+  const table = defId && stationDef(defId).staple ? LEVELS.staple : LEVELS.production;
+  return table[level - 1];
 }
 
 /**
@@ -325,9 +335,9 @@ export function harvestBreakdown(
     season,
     seasonMul,
     rulesMul: tuning.productionMul,
-    base: LEVELS.production[whole - 1],
+    base: baseOutput(whole, defId),
     // grouped as the station multiplies them: productionPerWeek × (season × biome)
-    perWeek: weeklyOutput(whole, factor, tuning) * (seasonMul * biomeMul),
+    perWeek: weeklyOutput(whole, factor, tuning, defId) * (seasonMul * biomeMul),
   };
 }
 
@@ -602,7 +612,7 @@ export class Station {
    */
   get productionPerWeek() {
     if (this.closed) return 0;
-    const rate = weeklyOutput(this.level, this.terrainFactor);
+    const rate = weeklyOutput(this.level, this.terrainFactor, rules, this.def.id);
     return this.def.id === 'station' ? Math.min(rate, this.passengerPopulation * 0.4) : rate;
   }
   /** Picture of the level (`spriteByLevel`): levels above the highest picture repeat it. */

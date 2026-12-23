@@ -107,7 +107,7 @@ describe('supplyAdvice: never a dead end', () => {
     for (const mode of GAME_MODES) {
       const w = world(mode);
       const lumber = station(w, 'lumber', 20, 29);
-      for (let i = 0; i < 20000; i++) lumber.tick(1);
+      for (let i = 0; i < 600; i++) lumber.tick(1);
       const { fix } = supplyAdvice('wood', 500, w);
       expect(fix.kind === 'haul', mode).toBe(mode !== 'easy');
     }

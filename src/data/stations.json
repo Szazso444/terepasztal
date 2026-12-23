@@ -3,7 +3,8 @@
     "capacity": [60, 120, 200, 320, 500, 750],
     "loadRate": [4, 6, 9, 13, 18, 24],
     "platforms": [1, 1, 2, 2, 3, 3],
-    "production": [30, 50, 80, 120, 170, 230],
+    "production": [90, 140, 210, 300, 400, 500],
+    "staple": [30, 50, 80, 120, 170, 230],
     "upgradeCostMul": [0, 0.8, 1.2, 1.8, 2.6, 3.6],
     "spriteByLevel": [1, 2, 3, 4, 5, 5],
     "crew": [2, 3, 5, 8, 12, 16]
@@ -11,6 +12,7 @@
   "defs": [
     {
       "id": "farm",
+      "staple": true,
       "name": "Farm Halt",
       "flavor": "Grows wheat. Haul it to the depot and a Windmill turns it into food for residents and crews.",
       "cost": {
@@ -138,6 +140,7 @@
     },
     {
       "id": "harbour",
+      "staple": true,
       "name": "Harbour",
       "flavor": "Its boats bring in fish: food for the residents and the crews. It stands on the shore, rails before it and open water behind, where its jetty runs out.",
       "cost": { "wood": 60, "stone": 45 },
@@ -377,6 +380,7 @@
     },
     {
       "id": "station",
+      "staple": true,
       "name": "Station",
       "flavor": "Passenger platforms serving nearby homes. Connect two stations with coaches to carry people between towns.",
       "cost": {

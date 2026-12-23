@@ -18,14 +18,14 @@
   },
   "instanceCost": {
     "loco": {
-      "small": { "iron": 40, "wood": 25, "stone": 10, "coal": 15 },
-      "medium": { "iron": 80, "wood": 40, "stone": 20, "coal": 30 },
-      "large": { "iron": 140, "wood": 60, "stone": 35, "coal": 50 }
+      "small": { "iron": 30, "wood": 15, "stone": 8, "coal": 10 },
+      "medium": { "iron": 60, "wood": 24, "stone": 16, "coal": 20 },
+      "large": { "iron": 105, "wood": 36, "stone": 28, "coal": 33 }
     },
     "wagon": {
-      "small": { "iron": 15, "wood": 20, "stone": 5 },
-      "medium": { "iron": 30, "wood": 35, "stone": 10 },
-      "large": { "iron": 50, "wood": 55, "stone": 20 }
+      "small": { "iron": 10, "wood": 8, "stone": 2 },
+      "medium": { "iron": 20, "wood": 14, "stone": 4 },
+      "large": { "iron": 33, "wood": 22, "stone": 8 }
     }
   },
   "rarityCostMul": {

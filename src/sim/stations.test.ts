@@ -334,13 +334,18 @@ function factorBefore(map: GameMap, x: number, y: number, defId: string): number
   return Math.max(0.15, Math.min(1.6, sum / 12));
 }
 
+/** The level table a kind produces by: food and passengers have their own (`staple`). */
+function pace(defId: string) {
+  return stationDef(defId).staple ? LEVELS.staple : LEVELS.production;
+}
+
 /**
  * Station.productionPerWeek as it stood before the harvest breakdown, kept verbatim as the oracle:
  * what every station made a week, under the live rules.
  */
 function perWeekBefore(s: Station): number {
   if (s.closed) return 0;
-  const rate = LEVELS.production[s.level - 1] * rules.productionMul * s.terrainFactor;
+  const rate = pace(s.def.id)[s.level - 1] * rules.productionMul * s.terrainFactor;
   return s.def.id === 'station' ? Math.min(rate, s.passengerPopulation * 0.4) : rate;
 }
 
@@ -451,10 +456,7 @@ function expectBreakdown(b: HarvestBreakdown | null, map: GameMap, at: HarvestSi
     productionMul(defId, season),
   ]);
   expect(b.rulesMul, `${label}: tuning`).toBe(rules.productionMul);
-  expect([b.level, b.base], `${label}: the level's base`).toEqual([
-    level,
-    LEVELS.production[level - 1],
-  ]);
+  expect([b.level, b.base], `${label}: the level's base`).toEqual([level, pace(defId)[level - 1]]);
   const product = b.base * b.rulesMul * b.factor * b.biomeMul * b.seasonMul;
   expect(
     Math.abs(b.perWeek - product),
@@ -790,7 +792,7 @@ describe("a station's weekly output", () => {
           expect(s.productionPerWeek, def.id).toBe(perWeekBefore(s));
           if (s.closed) seen.closed++;
           else if (def.id === 'station') {
-            const open = weeklyOutput(s.level, s.terrainFactor);
+            const open = weeklyOutput(s.level, s.terrainFactor, rules, def.id);
             seen[s.passengerPopulation * 0.4 < open ? 'capped' : 'uncapped']++;
           }
         }

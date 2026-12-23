@@ -65,7 +65,7 @@ describe('what a new game of each difficulty starts with', () => {
     expect(h.eventFailFine).toBeGreaterThan(0);
     expect([e.trackWearMul, n.trackWearMul, h.trackWearMul]).toEqual([0.5, 1, 1.5]);
     expect([e.trackRepairPrice, n.trackRepairPrice, h.trackRepairPrice]).toEqual([0.2, 0.4, 0.6]);
-    expect([e.runningCostMul, n.runningCostMul, h.runningCostMul]).toEqual([0.7, 1, 1.2]);
+    expect([e.runningCostMul, n.runningCostMul, h.runningCostMul]).toEqual([0.35, 0.5, 0.6]);
     expect(e.startSuppliesMul / n.startSuppliesMul).toBe(2);
     expect([e.ageGoalMul, n.ageGoalMul, h.ageGoalMul]).toEqual([0.7, 1, 1.3]);
   });

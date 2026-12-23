@@ -20,7 +20,7 @@
       }
     },
     "terrain": "hill",
-    "perWeek": 40,
+    "perWeek": 60,
     "span": {
       "w": 3,
       "h": 2
@@ -54,7 +54,7 @@
         "iron": 2
       }
     },
-    "perWeek": 30,
+    "perWeek": 60,
     "doors": [
       {
         "kind": "street",
