@@ -216,10 +216,12 @@ ${declare(p.uniforms?.() ?? {})}
 ${samplers(p)
   .map((s) => `uniform sampler2D ${s};`)
   .join('\n')}
-${light ? p.light : p.glsl}`,
+${light ? `${p.lit ?? `bool ${p.name}Lit() { return true; }`}\n${p.light}` : p.glsl}`,
     );
   const body = light
     ? `
+  finalColor = vec4(0.0);
+  if (!(${used.map((p) => `${p.name}Lit()`).join(' || ')})) return;
   Water w = readWater();
   vec3 sum = vec3(0.0);
 ${used.map((p) => `  sum += ${p.name}Light(w);`).join('\n')}

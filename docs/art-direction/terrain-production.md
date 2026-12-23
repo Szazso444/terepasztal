@@ -242,11 +242,12 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   lies on the outline the water stands 0.36 to 0.8 tile in (`coastShallows`), seen through: such a
   tile is still land and may be built on.
 - Dusk, night and rain change the water beyond the tint over the whole picture
-  (`src/render/water/sky.ts`): slate and violet water with warm glints toward the low sun on the
-  left; blue-black open water with the moon's path, which keeps its place in the view; every boat's
-  lantern, harbour lamp and lit window near water (`shoreLights.ts`) drawn out downward, and the
-  lighthouse's beam on the wave tops; in rain a grey-green sea with rings and squalls. A fair day
-  costs nothing.
+  (`src/render/water/sky.ts`): at dusk violet deep water under a rose and apricot sheen toward the
+  low sun on the left; at night blue-black open water with the moon's path, which keeps its place in
+  the view; every boat's lantern, harbour lamp and lit window near water (`shoreLights.ts`) drawn
+  out downward, and the lighthouse's beam; in rain a grey-green sea with rings and squalls. The
+  glints, of three sizes, and the rings are painted once (`skyPaint.ts`) and come and go by their
+  turn. A fair day costs nothing.
 - The map's corners are round (2026-12-21): `coastShore` is the arc of a circle of `CORNER_RADIUS`
   = 4 tiles at each corner, the bays are broader (1.3 tiles) and the inlets deeper (1.3) than they
   were (0.6, 0.8), up to `COAST_WOBBLE` = 4 tiles in, and `seaCovers` hides a tree or stone whose

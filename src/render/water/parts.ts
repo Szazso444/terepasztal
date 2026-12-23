@@ -104,6 +104,11 @@ export interface WaterPart {
    * only (shader.ts). Left out by a part that has none.
    */
   readonly light?: string;
+  /**
+   * With `light`: GLSL that comes before it and defines `bool <name>Lit()`, whether any of its light
+   * can fall on this point, told from `vPx` alone. Where no part has light nothing else is read.
+   */
+  readonly lit?: string;
   /** its uniforms, declared in GLSL by the assembly; names start with u and the part's name */
   uniforms?(): Uniforms;
   /** its pictures by sampler name; the assembly declares the samplers, the part makes them once */

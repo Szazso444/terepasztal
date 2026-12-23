@@ -455,7 +455,7 @@ function smoothStreak(): Texture | null {
 export class Rain {
   readonly root = new Container();
   private drops: { s: Sprite; pace: number }[] = [];
-  /** Rings on the ground where drops land: a flat ellipse that opens and fades. */
+  /** Where drops land: tiny splashes. */
   private readonly rings = new Graphics();
   private splashes: { x: number; y: number; age: number }[] = [];
   private readonly clip = new Graphics();
@@ -520,7 +520,7 @@ export class Rain {
       rotation = streakRotation(vx, vy),
       // how far a drop drifts across on its way down, so that the screen fills up to its edges
       drift = (vx / vy) * h;
-    // splashes: new rings in step with the rain, each opening over a third of a second
+    // splashes: new ones in step with the rain, each over in a third of a second
     this.rings.clear();
     const spawn = Math.min(1, dt * want * 0.1);
     for (let n = Math.floor(spawn) + (Math.random() < spawn % 1 ? 1 : 0); n > 0; n--)
@@ -534,10 +534,14 @@ export class Rain {
         this.splashes.splice(i, 1);
         continue;
       }
-      const r = 2 + k * 8;
-      this.rings
-        .ellipse(p.x, p.y, r, r * 0.5)
-        .stroke({ width: 1.4, color: 0xe4eef6, alpha: 0.95 * (1 - k) });
+      // a few drops thrown up and out; the rings on water are the water's own (water/sky.ts)
+      for (let n = 0; n < 3; n++) {
+        const out = (n - 1) * (1.5 + 5 * k) + (p.x % 2) - 1,
+          up = 7 * k * (1 - k) * (n === 1 ? 2.2 : 1.3);
+        this.rings
+          .circle(p.x + out, p.y - up, 0.95 - 0.35 * k)
+          .fill({ color: 0xdfe9f0, alpha: 0.6 * (1 - k) });
+      }
     }
     for (const d of this.drops) {
       d.s.x += vx * d.pace * dt;
