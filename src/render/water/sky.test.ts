@@ -74,6 +74,26 @@ describe('the sky on the water', () => {
     expect(u.uSkyLampCount).toBe(1);
   });
 
+  it('hands every strip of the view the lights that reach into it, and no other', () => {
+    const u = uniforms(),
+      strips = u.uSkyStrips as unknown as Int32Array;
+    sky.update!(
+      frame({
+        shoreLights: [
+          { x: -480, y: 300, up: 20, bright: 1 },
+          { x: 300, y: 300, up: 20, bright: 1 },
+        ],
+      }),
+      u,
+    );
+    const wide = 1000 / strips.length;
+    for (let k = 0; k < strips.length; k++) {
+      const from = -500 + k * wide,
+        near = (x: number) => x + 26 >= from && x - 26 < from + wide;
+      expect(strips[k], `strip ${k}`).toBe((near(-480) ? 1 : 0) | (near(300) ? 2 : 0));
+    }
+  });
+
   it('moves the water once a frame, though two passes ask', () => {
     const a = uniforms(),
       b = uniforms();
