@@ -91,6 +91,9 @@ void main() {
   gl_Position = vec4((m * vec3(aPosition, 1.0)).xy, 0.0, 1.0);
 }`;
 
+/** The night from which the light over it is drawn: before that the night hides nothing. */
+export const LIGHT_FROM = 0.5;
+
 const f = (n: number) => n.toFixed(5);
 const HEADER = `
 precision highp float;

@@ -16,6 +16,8 @@ export interface WindowSpot {
 /** World pixels below a building's foot in which water has to begin, and the step looked at. */
 const BEFORE = 72,
   STEP = 12;
+/** World pixels between two windows whose lights run together. */
+const TWINS = 7;
 
 /**
  * The groups of lit windows of a picture `w` texels wide and `h` high: per column how many lit
@@ -72,6 +74,7 @@ export function lightWater(
   spots: readonly WindowSpot[],
   out: ShoreLight[],
 ) {
+  const first = out.length;
   for (const s of spots) {
     const x = at.left + s.u * at.width,
       foot = at.top + s.foot * at.height,
@@ -81,6 +84,12 @@ export function lightWater(
         ty = Math.round((flat + d) / 32 - x / 64);
       if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) break;
       if (map.terrain[ty * map.w + tx] !== Terrain.Water) continue;
+      // two windows this near each other make one light on the water
+      const twin = out.find((l, k) => k >= first && Math.abs(l.x - x) < TWINS);
+      if (twin) {
+        twin.bright = Math.min(1, twin.bright + 0.15);
+        break;
+      }
       // the mirror is the water's own level, which can lie lower than the building's foot
       const lower = Math.max(0, elevation(tx, ty) - at.ground);
       out.push({

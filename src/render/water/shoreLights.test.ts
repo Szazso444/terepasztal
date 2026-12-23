@@ -25,6 +25,19 @@ describe('the windows whose light falls on water', () => {
     expect(windowSpots(new Uint32Array(w), rows, foot, w, h)).toEqual([]);
   });
 
+  it('makes one light of two windows close beside each other, two of two apart', () => {
+    const terrain = new Uint8Array(400).fill(Terrain.Water),
+      at = { left: -20, top: 280, width: 40, height: 40, ground: 0 },
+      lights = (apart: number) => {
+        const out: ShoreLight[] = [],
+          spots = [0.5, 0.5 + apart / 40].map((u) => ({ u, v: 0.4, foot: 1 }));
+        lightWater({ w: 20, h: 20, terrain }, () => 0, at, spots, out);
+        return out.length;
+      };
+    expect(lights(4)).toBe(1);
+    expect(lights(12)).toBe(2);
+  });
+
   it('lights water before the building and none behind it or far from it', () => {
     const w = 20,
       h = 20,

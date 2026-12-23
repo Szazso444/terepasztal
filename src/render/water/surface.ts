@@ -168,7 +168,9 @@ void surface(inout Water w) {
     + (crest.a + swell.a - 1.0) * uSurfaceShare.y * (0.52 - 0.26 * kind) * (0.25 + 0.95 * rough);
   w.color *= 1.0 + deep * (slope * 0.80 + (0.5 - rough) * 0.16 * uSurfaceShare.w);
   w.color += deep * max(0.0, slope - 0.05) * vec3(0.10, 0.19, 0.21);
-  float dash = crest.b * uSurfaceShare.y * open * near01(0.35, 0.75, rough) * (0.12 + 0.98 * near01(0.35, 0.85, w.depth));
+  float dash = crest.b * uSurfaceShare.y * open * near01(0.35, 0.75, rough) * (0.12 + 0.98 * near01(0.35, 0.85, w.depth))
+    // they are white by daylight only
+    * (1.0 - 0.94 * near01(0.0, 0.3, uNight));
   w.color = mix(w.color, vec3(0.80, 0.90, 0.91), clamp(dash * 1.15, 0.0, 0.85));
   float a = w.alpha;
   layTexel(w, one, uSurfaceShare.x * 0.9 * open);

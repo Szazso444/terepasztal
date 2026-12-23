@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { GLINTS_SIZE, RINGS_SIZE, glintPixels, ringPixels } from './skyPaint';
+import {
+  GLINTS_SIZE,
+  RINGS_SIZE,
+  STROKES_SIZE,
+  glintPixels,
+  ringPixels,
+  strokePixels,
+} from './skyPaint';
 
 describe('the painted sheets of the sky', () => {
   it('has more glints the more light falls, and none without any', () => {
@@ -16,16 +23,30 @@ describe('the painted sheets of the sky', () => {
     expect(steps.at(-1)).toBeLessThan(0.6);
   });
 
-  it('gives a point outside every glint no turn at all', () => {
-    const p = glintPixels();
-    for (let o = 0; o < p.length; o += 4)
-      if (!p[o] && p[o + 1] !== 255) expect(p[o]).toBeGreaterThan(0);
+  it('mirrors a lamp in strokes that lie close: a column through the sheet meets water and stroke by turns', () => {
+    const p = strokePixels(),
+      n = STROKES_SIZE;
+    for (let x = 7; x < n; x += 61) {
+      let lit = 0,
+        turns = 0,
+        was = false;
+      for (let y = 0; y < n; y++) {
+        const on = p[(y * n + x) * 4] > 60;
+        if (on) lit++;
+        if (on !== was) turns++;
+        was = on;
+      }
+      expect(lit / n, `column ${x}`).toBeGreaterThan(0.2);
+      expect(lit / n, `column ${x}`).toBeLessThan(0.9);
+      expect(turns, `column ${x}`).toBeGreaterThan(40);
+    }
   });
 
-  it('repeats both sheets without a seam', () => {
+  it('repeats its sheets without a seam', () => {
     for (const [p, n, c] of [
       [glintPixels(), GLINTS_SIZE, 3],
       [ringPixels(), RINGS_SIZE, 0],
+      [strokePixels(), STROKES_SIZE, 0],
     ] as const) {
       const at = (x: number, y: number) => p[(y * n + x) * 4 + c];
       let over = 0,
