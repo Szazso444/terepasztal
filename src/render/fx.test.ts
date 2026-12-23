@@ -455,6 +455,19 @@ describe('how far the fog and the night reach', () => {
     expect(shape.contains(p.x, p.y)).toBe(true);
     expect(shape.contains(q.x, q.y)).toBe(false);
   });
+
+  it('is orange on a clear evening and never warm under rain or snow', () => {
+    const warmth = (at: number, rain: number) => {
+      const light = new DayNight();
+      light.setWorld(32, 32, 12);
+      light.update(at, true, rain);
+      return (light.color >> 16) - (light.color & 0xff);
+    };
+    // from noon to midnight
+    const evening = Array.from({ length: 49 }, (_, i) => 0.5 + i / 100);
+    expect(Math.max(...evening.map((at) => warmth(at, 0)))).toBeGreaterThan(40);
+    for (const at of evening) expect(warmth(at, 1)).toBeLessThanOrEqual(0);
+  });
 });
 
 /** Counts how often a Graphics is cleared, and what it holds each time it is. */

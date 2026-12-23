@@ -30,6 +30,9 @@ function eveningness(dayFraction: number): number {
 /** The colour of the deepest night, per channel: what the ground and every object are multiplied by. */
 export const NIGHT_TINT = [0.43, 0.5, 0.75] as const;
 
+/** The evening and the dawn under rain or snow clouds, per channel. */
+const CLOUDED = [0.76, 0.79, 0.88] as const;
+
 /**
  * Multiply-blended tint over the world (map plus its void border) that follows the clock and
  * darkens further in rain. Lives inside the world container so only the world is tinted.
@@ -66,7 +69,11 @@ export class DayNight {
     // dawn: pink over a cool blue, not the evening's orange
     const dawn = [1.0, 0.68, 0.72];
     const m = enabled ? dawnness(dayFraction) / Math.max(0.001, duskness(dayFraction)) : 0,
-      tone = dusk.map((v, i) => v + (dawn[i] - v) * m);
+      // clouds hide the low sun: the evening of a rainy or snowy day is grey-blue, not orange
+      tone = dusk.map((v, i) => {
+        const clear = v + (dawn[i] - v) * m;
+        return clear + (CLOUDED[i] - clear) * 0.85 * rain;
+      });
     const c = day.map((v, i) => v * (1 - n - d) + night[i] * n + tone[i] * d);
     const rainDim = 1 - 0.28 * rain;
     const col =

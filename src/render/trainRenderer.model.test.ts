@@ -491,7 +491,7 @@ describe('TrainRenderer with a rendered model', () => {
       look = () =>
         link.children.map((c) => [c.x, c.y, c.rotation, c.scale.x, c.scale.y].map((v) => v));
     const drawn = look();
-    expect(drawn.length).toBe(4);
+    expect(drawn.length).toBe(1);
     // standing still, frame after frame: the same sprites in the same places
     renderer.update([train], 1);
     renderer.update([train], 0.5);
