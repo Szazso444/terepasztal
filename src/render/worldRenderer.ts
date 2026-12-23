@@ -57,7 +57,7 @@ import { standOnGround, LEVEL_GROUND, type Ground } from './slope';
 import { clearedByPaving, scatterFor } from './scatter';
 import { ReefView } from './reefs';
 import { RiverBanks } from './riverBankView';
-import { palmAt } from './isle';
+import { liftAt, palmAt, saltAt } from './isle';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
@@ -1482,10 +1482,16 @@ export class WorldRenderer {
     }
     s.renderable = !(this.glassOn && levelAt(this.map, x, y) > 0);
     const wp = tileToWorld(x + p.ox, y + p.oy);
-    s.position.set(Math.round(wp.x), Math.round(wp.y + this.elevationOf(x + p.ox, y + p.oy)));
+    s.position.set(
+      Math.round(wp.x),
+      Math.round(
+        wp.y + this.elevationOf(x + p.ox, y + p.oy) - liftAt(this.map, x + p.ox, y + p.oy),
+      ),
+    );
     s.zIndex = depthKey(x + p.ox, y + p.oy, 10);
     PROP_BASE.set(s, { x: x + p.ox, y: y + p.oy });
     // a tree the wandering shore or a cliff has reached would stand on water or rock: not drawn
+    if (p.kind === 'cactus' && saltAt(this.map, x + p.ox, y + p.oy)) OFF_GROUND.add(s);
     if (isTree(p.kind) && !treeStands(this.map, x + p.ox, y + p.oy)) OFF_GROUND.add(s);
     s.cullable = true;
     s.tint = this.propTint;

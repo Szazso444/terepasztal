@@ -231,14 +231,18 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   bottom, the water's colour by depth and its motion. `shader.ts` holds the contract its parts keep.
   Under its edge the painter goes on with the bottom for 0.6 tile (`bed.ts`). Without WebGL the
   painted water shows, as before.
-- Islands and beaches (2026-12-22). The painter lays their sand in one family of colour, damp and
-  darker at the water, pale and dry inland, with low dunes and wind ripples, and on an island its
-  green over the sand in tongues (`Shore.green`), with a lit rim (`src/render/beachPaint.ts`).
+- Islands and beaches (2026-12-23). The painter (`src/render/beachPaint.ts`) lays their sand in three
+  bands: dark, smooth and a little shining at the water, firm up to the reach of the tide, pale with
+  dunes and ripples above it. Turf, an island's green and the meadow or wood behind any beach, ends on
+  it in a low bank (`Shore.turf`, `bankAt`): 4 to 10 world pixels high, a lip of hanging blades, a face
+  of soil toward the camera, a shadow. The bank is a drawing: the ground is level, tiles, building and
+  track know nothing of it, and what stands on the turf is drawn as much higher (`liftAt`).
   `src/render/isle.ts` sets out what stands there: stones that go down into the water on the weather
-  side, palms and shrubs on the green, dune grass at the sand's edge, wrack at the tide's reach, and
-  one spot to an island (one in about six tiles of a mainland beach) with a hut, a boat or a wreck.
-  The pictures are the atlas group `isle` (`tools/isle-sprites.mjs`). All of it is a function of the
-  seed, the position and the terrain, and gives way to whatever is built.
+  side, palms and shrubs on the green, dune grass thick at the turf's edge, wrack at the tide's reach,
+  a high rock with palms on it on every larger island, and one spot to an island (one in about six
+  tiles of a mainland beach) with a find of its own, a hut, a boat or a wreck. The pictures are the
+  atlas group `isle` (`tools/isle-sprites.mjs`). All of it is a function of the seed, the position and
+  the terrain, and gives way to whatever is built.
 - What the shader lays on the map comes from three sheets painted once at the start, as numbers that
   repeat both ways: stones in groups and the floor of sand and weed (`bottomPaint.ts`), drawn as the
   camera sees them and lit from the upper left, and the swells, small waves and dashes of the open

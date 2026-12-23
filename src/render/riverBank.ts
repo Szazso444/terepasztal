@@ -311,7 +311,8 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
       const id = pick(AFLOAT, r);
       if (afloat) add(id, px, py, 0.6, true);
     }
-    if (desert || (sand && !swamp)) continue;
+    // no reed grows in the salt sand of a sea shore
+    if (desert || (sand && (sea || !swamp))) continue;
     if (!full && !(swamp && green > 0.42)) continue;
     // reeds and ferns at the water's edge: the tall ones behind, on the bank, the low ones before
     if (plants < (thick ? 6 : 3) && green > (taiga ? 0.45 : 0.3)) {

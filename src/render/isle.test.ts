@@ -3,6 +3,7 @@ import banks from '../../public/assets/banks.json';
 import isle from '../../public/assets/isle.json';
 import { emptyMap, generateMap } from '../world/mapgen';
 import { Biome, climateAtIndex, Terrain, type GameMap } from '../world/tiles';
+import { bankOf } from './beachPaint';
 import {
   hasOwnRocks,
   ISLE_SPRAYED,
@@ -67,7 +68,8 @@ describe('islands and beaches', () => {
             (map.terrain[i] === Terrain.Water &&
               [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => onIsle(map, p.tx + dx, p.ty + dy))));
         expect(coast, `${p.id} at ${p.tx},${p.ty}`).toBe(true);
-        // on its own tile, so that building there clears it
+        // on its own tile, so that building there clears it; a palm on a rock goes with the rock
+        if (p.on) continue;
         expect(Math.max(Math.abs(p.x - p.tx), Math.abs(p.y - p.ty))).toBeLessThanOrEqual(0.5);
         if (/palm|almond|banana|hibiscus/.test(p.id))
           expect(climateAtIndex(map, i), p.id).toBe(Biome.Ocean);
@@ -78,7 +80,7 @@ describe('islands and beaches', () => {
   it('stand with a dry foot, but for stones and a wreck', () => {
     maps.forEach((map, m) => {
       for (const p of seen[m])
-        if (!STONE.test(p.id) && !/wreck/.test(p.id) && !p.shadow)
+        if (!STONE.test(p.id) && !p.on && !p.shadow)
           expect(shoreOf(map).line(p.x, p.y), p.id).toBeLessThan(-0.1);
     });
   });
@@ -123,7 +125,7 @@ describe('islands and beaches', () => {
         ctx = { ...open, [rule]: (x: number, y: number) => x === p.tx && y === p.ty };
       expect(isleFor(map, p.tx, p.ty, ctx)).toEqual([]);
       for (const q of all(map, ctx))
-        if (!q.shadow)
+        if (!q.shadow && !q.on)
           expect(Math.round(q.x) === p.tx && Math.round(q.y) === p.ty, q.id).toBe(false);
     }
   });
@@ -143,7 +145,11 @@ describe('islands and beaches', () => {
     for (let k = 0; k < 12; k++) {
       const pieces = all(island(3.4 + (k % 3), k * 71, k * 37));
       expect(
-        pieces.some((p) => /hut|shelter|boat|wreck|fire/.test(p.id)),
+        pieces.some((p) =>
+          /hut|shelter|boat|wreck|fire|whale|tower|anchor|bell|cannons|tidepool|standing|mast|tent/.test(
+            p.id,
+          ),
+        ),
         `island ${k}`,
       ).toBe(true);
       expect(
@@ -153,11 +159,26 @@ describe('islands and beaches', () => {
     }
   });
 
+  it('have a high point on every larger island, with palms on it that go with it', () => {
+    for (let k = 0; k < 8; k++) {
+      const m = island(5.5, k * 53, k * 91),
+        pieces = all(m),
+        rock = pieces.find((p) => /knoll/.test(p.id));
+      expect(rock, `island ${k}`).toBeDefined();
+      expect(pieces.some((p) => p.on && /palm/.test(p.id))).toBe(true);
+      const built = all(m, { ...open, occupied: (x, y) => x === rock!.tx && y === rock!.ty });
+      for (const p of built) {
+        const at = p.on ?? p;
+        expect(Math.round(at.x) === rock!.tx && Math.round(at.y) === rock!.ty, p.id).toBe(false);
+      }
+    }
+  });
+
   it('lean a palm out over the water beside it', () => {
     const m = island(5);
     // the shore to the right of the screen is that along +x -y, to the left that along -x +y
-    expect(palmAt(m, 18, 12)).toBe('palm_right');
-    expect(palmAt(m, 12, 18)).toMatch(/palm_(left|low)/);
+    expect(palmAt(m, 18, 12)).toMatch(/palm_(right|reach|old)/);
+    expect(palmAt(m, 12, 18)).toMatch(/palm_(left|low|half)/);
   });
 });
 
@@ -166,12 +187,35 @@ describe('the green of an island', () => {
     const m = island(5.4),
       shore = shoreOf(m);
     expect(shore.green(15, 15)).toBe(1);
+    expect(shore.turf(15, 15)).toBeGreaterThan(0);
     for (let y = 5; y < 25; y += 0.13)
       for (let x = 5; x < 25; x += 0.17)
         if (shore.line(x, y) > -0.2) expect(shore.green(x, y)).toBe(0);
     const main = island(5.4);
     main.climate!.fill(Biome.Plains);
     expect(shoreOf(main).green(15, 15)).toBe(0);
+  });
+
+  it('stands over the sand in a bank with a face toward the camera, and has no straight edge', () => {
+    const m = island(5.4),
+      shore = shoreOf(m);
+    let faces = 0,
+      steepest = 0;
+    for (let y = 8; y < 22; y += 0.03) {
+      const x = 15,
+        turf = shore.turf(x, y);
+      // far out on the sand it says no more than that there is none
+      if (turf > -0.3)
+        steepest = Math.max(steepest, Math.abs(shore.turf(x, y + 0.01) - turf) / 0.01);
+      const b = bankOf(shore, x, y, x, y, turf);
+      expect(b.top + b.face).toBeLessThanOrEqual(1.001);
+      if (b.face > 0.5) faces++;
+    }
+    expect(faces).toBeGreaterThan(1);
+    // it runs on from tile to tile
+    expect(steepest).toBeLessThan(8);
+    expect(shore.bankAt(15, 15)).toBeGreaterThan(3);
+    expect(shore.bankAt(1, 1)).toBe(0);
   });
 
   it('counts the tiles to the water', () => {

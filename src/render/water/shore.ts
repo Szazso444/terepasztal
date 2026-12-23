@@ -69,6 +69,11 @@ const GREEN_FROM = 0.66,
   ] as const,
   BARE_STRIP = 0.3,
   GREEN_EDGE = 0.1;
+/** What `turf` is where there is none near. */
+export const NO_GREEN = -9;
+/** How high the turf stands over the sand (world pixels) where the bank is low, and what it rises by. */
+const BANK_LOW = 4.5,
+  BANK_RISE = 6;
 
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -182,6 +187,10 @@ export class Shore {
   readonly inland: Float32Array;
   /** 1 on the land of the sea's own climate: an island's, sand and all */
   readonly isle: Uint8Array;
+  /** the same, and 1 on water */
+  private readonly isleOrWater: Uint8Array;
+  /** 0 on land that ends on a beach without turf: desert, stone and ice; 1 elsewhere */
+  private readonly turfy: Uint8Array;
   /** 1 on still water beside higher land */
   private readonly banked: Uint8Array;
   /** 1 within a tile of stone or ice */
@@ -204,6 +213,8 @@ export class Shore {
     this.sand = new Uint8Array(n);
     this.inland = new Float32Array(n);
     this.isle = new Uint8Array(n);
+    this.isleOrWater = new Uint8Array(n);
+    this.turfy = new Uint8Array(n);
     this.banked = new Uint8Array(n);
     this.stony = new Uint8Array(n);
     this.own = new Float32Array(n).fill(NaN);
@@ -251,7 +262,12 @@ export class Shore {
     for (let i = 0; i < w * h; i++) {
       const land = terrain[i] !== Terrain.Water;
       inland[i] = land ? INLAND_MAX : 0;
-      isle[i] = land && climateAtIndex(map, i) === Biome.Ocean ? 1 : 0;
+      const climate = climateAtIndex(map, i),
+        t = terrain[i];
+      isle[i] = land && climate === Biome.Ocean ? 1 : 0;
+      this.isleOrWater[i] = land ? isle[i] : 1;
+      const green = t === Terrain.Grass || t === Terrain.Forest || t === Terrain.Hill;
+      this.turfy[i] = !land || t === Terrain.Sand || (green && climate !== Biome.Desert) ? 1 : 0;
     }
     const from = (i: number, x: number, y: number, step: number) => {
       if (x >= 0 && y >= 0 && x < w && y < h)
@@ -566,6 +582,81 @@ export class Shore {
   }
   /** About how many tiles (x, y) lies inland of the water, 0 at a shore, smooth from tile to tile. */
   inlandAt(x: number, y: number) {
+    return Math.max(0, this.spline(this.inland, x, y) - 0.5);
+  }
+  /**
+   * How far (x, y) lies inside the green of an island, in tiles: below 0 on its sand, far below off
+   * the islands. The green covers the island's inside, comes over the sand in tongues and leaves a
+   * bare strip along the water. Beside ground that is no island's it draws back in a line of its own.
+   */
+  private isleGreen(x: number, y: number) {
+    let tile = this.index(Math.round(x), Math.round(y));
+    if (this.kind[tile] !== LAND) tile = this.nearest(x, y, isLand);
+    if (tile < 0) return NO_GREEN;
+    const near = this.spline(this.isleOrWater, x, y);
+    if (near < 0.3) return NO_GREEN;
+    const bare = -this.line(x, y) - BARE_STRIP;
+    if (bare < -0.4) return NO_GREEN;
+    const wx = x + this.map.originX,
+      wy = y + this.map.originY;
+    let broad = this.inlandAt(x, y) - GREEN_FROM,
+      fine = 0;
+    for (const n of GREEN_NOISE) {
+      const d = n.size * (noise(wx * n.frequency, wy * n.frequency, n.seed) * 2 - 1);
+      if (n === GREEN_NOISE[0]) broad += d;
+      else fine += d;
+    }
+    // the small waves move the border: they make no spots of green out on the sand, nor cross the strip
+    const most = Math.min(broad, bare, (near - 0.62) * 1.6);
+    return Math.min(bare + 0.04, most + fine * smooth((most + 0.32) / 0.3) * 0.7);
+  }
+  /**
+   * How far (x, y) lies inside the turf that ends on a beach, in tiles: an island's green, and the
+   * meadow or the wood behind any beach. Below 0 on the sand. The painter draws it as a low bank
+   * (beachPaint.ts); NO_GREEN where the ground behind the sand has no turf.
+   */
+  turf(x: number, y: number) {
+    if (!this.any) return NO_GREEN;
+    const isle = this.isleGreen(x, y),
+      sand = this.read('beach', x, y, -9);
+    if (sand < -1.6) return Math.max(isle, NO_GREEN);
+    const wx = x + this.map.originX,
+      wy = y + this.map.originY,
+      fray =
+        (noise(wx * 1.1, wy * 1.1, 2239) - 0.5) * 0.44 +
+        (noise(wx * 3.1, wy * 3.1, 2243) - 0.5) * 0.26 +
+        (noise(wx * 9, wy * 9, 2251) - 0.5) * 0.12;
+    return Math.max(
+      isle,
+      Math.min(-sand, -this.line(x, y) - 0.12, (this.spline(this.turfy, x, y) - 0.62) * 1.7) + fray,
+    );
+  }
+  /** The share of ground that ends on a beach in turf at (x, y), 0 to 1, soft over a tile. */
+  turfShare(x: number, y: number) {
+    return smooth((this.spline(this.turfy, x, y) - 0.4) / 0.25);
+  }
+  /** The land behind the beach nearest to (x, y), as a tile, or -1: sand alone is near. */
+  behind(x: number, y: number) {
+    return this.nearest(x, y, (k, i) => k === LAND && !this.sand[i]);
+  }
+  /** The share of green on an island's sand at (x, y), 0 to 1. */
+  green(x: number, y: number) {
+    return this.any ? smooth(this.isleGreen(x, y) / GREEN_EDGE + 0.5) : 0;
+  }
+  /**
+   * How high the turf stands over the sand before it at (x, y), in world pixels: on an island all
+   * over, behind a beach only near its edge. A drawing alone: the ground is level.
+   */
+  bankAt(x: number, y: number, turf = this.turf(x, y)) {
+    if (turf < -0.4) return 0;
+    const wx = x + this.map.originX,
+      wy = y + this.map.originY,
+      high = BANK_LOW + BANK_RISE * smooth(noise(wx * 0.47, wy * 0.47, 2267) * 1.6 - 0.3),
+      isle = this.isle[this.index(Math.round(x), Math.round(y))];
+    return isle ? high : high * 0.85 * (1 - smooth((turf - 0.35) / 1.1));
+  }
+  /** `plane` at (x, y), smooth from tile to tile: a quadratic spline over the nine tiles round it. */
+  private spline(plane: Uint8Array | Float32Array, x: number, y: number) {
     const tx = Math.round(x),
       ty = Math.round(y),
       u = x - tx,
@@ -575,34 +666,13 @@ export class Shore {
       const wy = b ? 0.5 * (0.5 + b * v) ** 2 : 0.75 - v * v;
       for (let a = -1; a <= 1; a++)
         sum +=
-          wy *
-          (a ? 0.5 * (0.5 + a * u) ** 2 : 0.75 - u * u) *
-          this.inland[this.index(tx + a, ty + b)];
+          wy * (a ? 0.5 * (0.5 + a * u) ** 2 : 0.75 - u * u) * plane[this.index(tx + a, ty + b)];
     }
-    return Math.max(0, sum - 0.5);
+    return sum;
   }
-  /**
-   * The share of green on an island's sand at (x, y), 0 to 1: it covers the island's inside, comes
-   * over the sand in tongues and leaves a bare strip along the water. 0 off the islands. `inner`
-   * asks for what lies that many tiles further in.
-   */
-  green(x: number, y: number, inner = 0) {
-    if (!this.any) return 0;
-    let tile = this.index(Math.round(x), Math.round(y));
-    if (this.kind[tile] !== LAND) tile = this.nearest(x, y, isLand);
-    if (tile < 0 || !this.isle[tile]) return 0;
-    const bare = -this.line(x, y) - BARE_STRIP - inner;
-    if (bare < -GREEN_EDGE) return 0;
-    const wx = x + this.map.originX,
-      wy = y + this.map.originY;
-    let f = this.inlandAt(x, y) - GREEN_FROM - inner,
-      fine = 0;
-    for (const n of GREEN_NOISE) {
-      const d = n.size * (noise(wx * n.frequency, wy * n.frequency, n.seed) * 2 - 1);
-      f += d;
-      if (n !== GREEN_NOISE[0]) fine += d;
-    }
-    return smooth(Math.min(f, bare + fine * 0.4) / GREEN_EDGE + 0.5);
+  /** The beach's own line at (x, y): tiles inside it, below 0 inland of it, -9 where none is near. */
+  beachLine(x: number, y: number) {
+    return this.any ? this.read('beach', x, y, -9) : -9;
   }
   /** How much of the water round (x, y) is a river's, 0 to 1, over about a tile. */
   river(x: number, y: number) {

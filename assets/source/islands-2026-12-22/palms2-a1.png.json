@@ -1,0 +1,48 @@
+{
+ "at": "2026-12-23T00:59:01.467Z",
+ "model": "gemini-nano-banana-3",
+ "prompt": "Paint a sprite sheet of more palms of a small warm sea island for an isometric game.\nImage 1 fixes the look: the same coconut palms, the same fronds, bark, colours and finish; paint new shapes and ages, copy none of its palms. Image 2 is a look reference for grass and small detail only.\nCamera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.\nLayout: a strict grid of 3 columns by 3 rows, 9 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, all pieces drawn at one common scale (the tallest fills about 88 percent of the height of its cell).\nEvery standing palm comes out of the ground with a widened root foot, a ring of thin roots and a few grass blades round it.\nThe pieces, row by row, left to right. This list is complete; nothing else is in the picture.\nRow 1: (1) a very tall old palm, thin trunk with a double bend, small wind-torn crown blown to the RIGHT. (2) a palm leaning far out to the RIGHT, nearly lying, its crown lifted at the end. (3) a half-grown palm, short stout trunk, big full crown.\nRow 2: (4) a group of five young palms of different heights without trunks, close together. (5) three small coconut seedlings: brown nuts on the ground with two or three upright leaves each. (6) a pandanus tree on stilt roots, three heads of long sword leaves, orange fruit.\nRow 3: (7) a fallen palm trunk with its torn root plate and dry crown, lying in a line going DOWN to the RIGHT (slope 1:2). (8) a broken palm stump, splintered top, ferns at its foot, a mushroom-like bracket on it. (9) two old palms crossing each other low above the ground, one leaning LEFT, one leaning RIGHT, grass and ferns at their feet.\nOne warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-green shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.\nBackground: fully transparent. No ground, no sand, no water, no foam, no drop shadow, no cast shadow under any piece.",
+ "refs": [
+  {
+   "file": "ref-palms.png",
+   "sha256": "a75e15d175cfed02aff13df7b3654e62b3f40adcc0ea4dd7b3c512467457d58a"
+  },
+  {
+   "file": "ref-look.png",
+   "sha256": "50a1ba8444115a5bed61d68055f3c220312b52d9b7065f380851792383ed5935"
+  }
+ ],
+ "size": null,
+ "aspect": "1:1",
+ "transparent": true,
+ "thinking": "minimal",
+ "width": 1024,
+ "height": 1024,
+ "usd": 0.0464,
+ "usage": {
+  "total_tokens": 5054,
+  "total_input_tokens": 2776,
+  "input_tokens_by_modality": [
+   {
+    "modality": "text",
+    "tokens": 536
+   },
+   {
+    "modality": "image",
+    "tokens": 2240
+   }
+  ],
+  "total_cached_tokens": 0,
+  "total_output_tokens": 1120,
+  "output_tokens_by_modality": [
+   {
+    "modality": "image",
+    "tokens": 1120
+   }
+  ],
+  "total_tool_use_tokens": 0,
+  "total_thought_tokens": 1158,
+  "initial_input_tokens": 2776
+ },
+ "id": null
+}

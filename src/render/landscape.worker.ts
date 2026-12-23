@@ -1,4 +1,14 @@
-import { drawBit, layGreen, paintRim, paintSand, RIM_STEP, strew, vergeAt } from './beachPaint';
+import {
+  BANK_REACH,
+  bankOf,
+  drawBit,
+  layGreen,
+  lipLight,
+  paintBank,
+  paintSand,
+  strew,
+  type Bank,
+} from './beachPaint';
 import { duneLight } from './duneLight';
 import { Material, materialAt, snowLineAt, stoneFill, type LandscapeMap } from './landscapeModel';
 import {
@@ -48,7 +58,7 @@ import { ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
 import { Terrain } from '../world/tiles';
-import { shoreOf } from './water/shore';
+import { NO_GREEN, shoreOf } from './water/shore';
 import { BED_SINK } from './water/bed';
 
 let map: LandscapeMap,
@@ -304,27 +314,42 @@ self.onmessage = async (event: MessageEvent) => {
           if (material === Material.Beach) beach += weight * (1 - channel);
           for (let c = 0; c < 3; c++) color[c] += part[c] * weight;
         }
-        // The green of an island comes over its sand, and any green ground ends on the sand in a rim.
+        // Turf ends on a beach in a low bank: its top hides some of the sand behind it, its face of
+        // soil shows toward the camera (beachPaint.ts). Drawn alone, the ground is level.
         const shore = shoreOf(map);
-        if (!solid && !paved && (beach > 0.004 || shore.beach(tx, ty, 0.5) > 0.01)) {
-          const over = shore.green(tx, ty),
-            // the land's green here and a step toward the sun; stone and desert have no such rim
-            land = SOFT.has(blend[0]) ? 1 : 0,
-            bare = shore.beach(tx, ty),
-            green = 1 - bare * (1 - over),
-            sunward = 1 - shore.beach(tx - RIM_STEP, ty) * (1 - shore.green(tx - RIM_STEP, ty));
-          // dry grass between the sand and the ground behind it, whatever that is
-          const verge = shore.isle[tileIndex] || !land ? 0 : vergeAt(shore, wx, wy, tx, ty, bare);
-          if (over > 0 || verge > 0.01) {
-            surfaceColor(source, Material.Grass, wx, wy, wet);
-            if (verge > 0.01) layGreen(color, wet, verge * (1 - waterWeight), 1, wx, wy);
-            // straw at the rim of an island's green, fresh inside
-            if (over > 0)
-              layGreen(color, wet, over * beach, 0.35 * (1 - shore.green(tx, ty, 0.3)), wx, wy);
-            sand *= 1 - over;
-            beach *= 1 - over;
+        let bank: Bank | null = null;
+        if (!solid && !paved && waterWeight === 0 && under <= 0 && z < 2) {
+          const near = shore.beachLine(tx, ty);
+          const turf = near > -BANK_REACH - 0.4 ? shore.turf(tx, ty) : NO_GREEN;
+          if (turf > -BANK_REACH && (turf < BANK_REACH || shore.isle[tileIndex])) {
+            bank = bankOf(shore, wx, wy, tx, ty, turf);
+            const at = bank.top > 0 && turf < 0 ? bank.high : 0,
+              behind = shore.behind(tx + at, ty + at),
+              isle = behind < 0 || shore.isle[tileIndex] || shore.isle[behind] ? 1 : 0,
+              share = Math.min(1, beach);
+            surfaceColor(source, Material.Beach, wx, wy, part);
+            // beside stone or desert the sand runs out into that
+            const soft = Math.max(share, shore.turfShare(tx, ty));
+            for (let c = 0; c < 3; c++) part[c] = color[c] + (part[c] - color[c]) * soft;
+            if (bank.top > 0) {
+              // what grows there: the ground behind the beach, or an island's own grass
+              surfaceColor(source, Material.Grass, wx + at, wy + at, wet);
+              const own = isle ? 0 : unit((0.6 - share) / 0.3);
+              for (let c = 0; c < 3; c++) {
+                const ground = share < 0.6 ? (color[c] - part[c] * share) / (1 - share) : wet[c];
+                color[c] = wet[c] + (ground - wet[c]) * own;
+              }
+              // dry grass along the lip, whatever lies behind it
+              const reach = 0.08 + 0.3 * surfaceNoise(wx * 2.1, wy * 2.1, 1637),
+                verge = isle ? 1 : 0.92 * (1 - unit((bank.ahead - reach) / 0.2)),
+                dry = isle ? 0.4 * (1 - unit(bank.ahead / 0.4)) : 0.75;
+              if (verge > 0) layGreen(color, wet, verge, dry, wx + at, wy + at);
+              const light = lipLight(bank);
+              for (let c = 0; c < 3; c++) color[c] *= light;
+            }
+            for (let c = 0; c < 3; c++) color[c] = part[c] + (color[c] - part[c]) * bank.top;
+            beach = sand = (1 - bank.top) * soft;
           }
-          if (land || over > 0 || sunward > green) paintRim(color, green, sunward);
         }
         // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
         // not one carpet (render only: the terrain and biome planes are untouched)
@@ -345,7 +370,8 @@ self.onmessage = async (event: MessageEvent) => {
           color[0] *= lift + 0.06 * k + 0.04 * drift;
           color[1] *= lift;
           color[2] *= lift - 0.08 * k - 0.05 * drift;
-          if (beach > 0) paintSand(shoreOf(map), map.originX, map.originY, tx, ty, color, beach);
+          if (beach > 0) paintSand(shore, map.originX, map.originY, tx, ty, color, beach);
+          if (bank) paintBank(color, bank, wx, wy);
         }
         // A building's yard and its door paths are worn into its ground (buildingYard.ts), under
         // the paving; they keep out of the water and off a steep bank, as a yard is level ground.
@@ -641,13 +667,6 @@ const EXPOSED = [1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 
 const BANK_MEAN = [118, 108, 92];
 /** How far the beach's sand is lifted toward the warm end of the patches, 0 to 1. */
 const BEACH_LIFT = 0.45;
-/** The ground that ends on a beach in a rim of its own: grass, forest floor, moss. */
-const SOFT: ReadonlySet<number> = new Set([
-  Material.Grass,
-  Material.Forest,
-  Material.Taiga,
-  Material.Swamp,
-]);
 /** The materials that are sand. */
 const SANDS: ReadonlySet<number> = new Set([Material.Sand, Material.Desert, Material.Beach]);
 const gradient = [0, 0];

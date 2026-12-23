@@ -1,0 +1,10 @@
+Paint a sprite sheet of the high points of small warm sea islands for an isometric game.
+Image 1 fixes the rock: copy its stone, its colours, its lichen and its painted pixel-art finish, not its shapes. Image 2 is a look reference for grass, leaves and detail only: copy none of its layout, objects, water, train or bridge.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 2 columns by 2 rows, 4 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, all drawn at one common scale, each filling about 85 percent of the width of its cell.
+Every piece is a low hill of rock: broad, wider than tall, natural and irregular, with two or three flat ledges one above the other. Every flat top and ledge is covered by a thick turf of bright grass whose blades hang over the rock's edge in a ragged fringe; dark soil and a few roots show under the turf. Ferns, small bushes and a few pink and yellow flowers grow on the ledges. At the foot lie fallen stones, grass tufts and crumbs of soil. No tree, no palm, no stairs, no bricks, no row of equal cubes.
+The pieces, left to right, row by row. This list is complete; nothing else is in the picture.
+Row 1: (1) a round knoll with three ledges, its highest top at the back left. (2) a long ledge running DOWN to the RIGHT (slope 1:2), two steps high, highest at its upper left end.
+Row 2: (3) a long ledge running DOWN to the LEFT (slope 1:2), two steps high, highest at its upper right end. (4) a taller knoll with one bare craggy tooth of rock at the back and a wide grassy ledge before it, a small dark cave mouth in its lower LEFT face.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-green shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no water, no foam, no drop shadow, no cast shadow under any piece.

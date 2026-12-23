@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
  * Cuts what stands and lies on islands and beaches (palms, shrubs, dune grass, wrack, sea rocks,
- * boats pulled up, a fisherman's hut) out of its four painted sheets and packs it into the atlas
+ * boats pulled up, a fisherman's hut) out of its painted sheets and packs it into the atlas
  * group `isle` (`public/assets/isle.{png,json}`). src/render/isle.ts says where each piece stands.
  *
  *   node tools/isle-sprites.mjs            # writes the isle atlas
  *   node tools/isle-sprites.mjs --check    # builds in memory, exits 1 if the shipped atlas differs
  *
  * pngjs only. A piece has its picture `isle/<id>`, and by its kind:
- *   tall    `_shade`, the shadow it throws on the ground away from the sun (upper left)
+ *   tall    `_shade`, the shadow it throws on the ground away from the sun (upper left), and what
+ *           lies up against its foot: `_sand` where it stands on sand, `_turf` where on grass
  *   rock    `_shade` as above, `_under`, its foot going on down under the water, and `_foam`, the
  *           broken light ring where it stands in water
  *           `src/render/water/isleFeet.json` holds where it meets the water (feetOf,
@@ -33,7 +34,7 @@ const DEFAULT_ASSETS = 'public/assets';
 export const RESOLUTION = 4;
 
 /**
- * The sheets: cells a side, and the pieces row by row as id, width in world px, how far above the
+ * The sheets: cells to a row (and rows, where they are not as many), and the pieces row by row as id, width in world px, how far above the
  * picture's lowest point the middle of its footing lies (a share of the width), and its kind.
  * `trunk` stands on its trunk's foot, wherever that is in the picture.
  */
@@ -105,6 +106,65 @@ export const SHEETS = [
       ['signpost', 12, 0.05, 'trunk'],
     ],
   },
+  {
+    file: 'knolls-a1.png',
+    cells: 2,
+    pieces: [
+      ['knoll_round', 80, 0.26, 'tall'],
+      ['knoll_x', 76, 0.26, 'tall'],
+      ['knoll_y', 76, 0.26, 'tall'],
+      ['knoll_cave', 80, 0.27, 'tall'],
+    ],
+  },
+  {
+    file: 'wonders-a1.png',
+    cells: 3,
+    pieces: [
+      ['whale', 50, 0.24, 'tall'],
+      ['anchor', 27, 0.14, 'tall'],
+      ['tower', 40, 0.22, 'tall'],
+      ['cannons', 33, 0.24, 'tall'],
+      ['bell', 32, 0.12, 'tall'],
+      ['tidepool', 38, 0.3, 'tall'],
+      ['mast', 36, 0.06, 'tall'],
+      ['standing_stones', 40, 0.3, 'tall'],
+      ['tent', 40, 0.24, 'tall'],
+    ],
+  },
+  {
+    file: 'palms2-a1.png',
+    cells: 3,
+    pieces: [
+      ['palm_old', 33, 0.04, 'trunk'],
+      ['palm_reach', 53, 0.05, 'trunk'],
+      ['palm_half', 38, 0.06, 'trunk'],
+      ['palm_brood', 42, 0.1, 'tall'],
+      ['seedlings', 20, 0.14, 'small'],
+      ['pandanus', 40, 0.08, 'tall'],
+      ['fallen_palm', 46, 0.26, 'tall'],
+      ['stump_palm', 26, 0.14, 'tall'],
+      ['palm_cross', 50, 0.08, 'tall'],
+    ],
+  },
+  {
+    file: 'turf-a1.png',
+    cells: 4,
+    rows: 3,
+    pieces: [
+      ['tussocks', 24, 0.2, 'small'],
+      ['tussocks_x', 29, 0.3, 'small'],
+      ['tussocks_y', 29, 0.3, 'small'],
+      ['grass_tuft', 17, 0.24, 'small'],
+      ['silver_mat', 23, 0.24, 'small'],
+      ['sea_holly', 18, 0.2, 'small'],
+      ['pebble_drift', 21, 0.24, 'small'],
+      ['wrack_x', 25, 0.28, 'small'],
+      ['wrack_y', 25, 0.28, 'small'],
+      ['ferns_low', 21, 0.22, 'small'],
+      ['roots', 19, 0.26, 'small'],
+      ['branch', 21, 0.26, 'small'],
+    ],
+  },
 ].map(({ pieces, ...sheet }) => ({
   ...sheet,
   pieces: pieces.map(([id, width, foot, kind]) => ({ id, width, foot, kind })),
@@ -146,8 +206,8 @@ function soften(plane, w, h, r) {
 const SHADE = [26, 38, 58],
   SHADE_COVER = 0.36;
 /** Where a point one texel up throws its shadow: right and down along the ground's own axis. */
-const CAST_X = 0.5,
-  CAST_Y = 0.25;
+const CAST_X = 0.38,
+  CAST_Y = 0.19;
 
 /** The shadow `png` throws from its footing at (ax, ay), away from the upper left: { png, ax, ay }. */
 export function castOf(png, ax, ay) {
@@ -162,12 +222,18 @@ export function castOf(png, ax, ay) {
       const up = Math.max(0, ay - y),
         px = Math.round(x + up * CAST_X) + PAD,
         py = Math.round(Math.max(y, ay) + up * CAST_Y);
-      for (let v = 0; v < 2; v++) if (px < w && py + v < h) plane[(py + v) * w + px] = 1;
+      // a little wider than it is, so that a thin trunk's shadow holds on to its foot
+      for (let v = -1; v < 3; v++)
+        for (let u = -2; u < 3; u++)
+          if (px + u >= 0 && px + u < w && py + v >= 0 && py + v < h)
+            plane[(py + v) * w + px + u] = 1;
     }
-  const soft = soften(plane, w, h, 3),
+  const soft = soften(plane, w, h, 2),
     out = blank(w, h);
   for (let k = 0; k < w * h; k++) {
-    const a = Math.round(255 * SHADE_COVER * Math.min(1, soft[k] * 1.25));
+    // fainter the farther it falls
+    const far = Math.min(1, Math.max(0, ((k % w) - ax - PAD) / (reach + png.width / 2))),
+      a = Math.round(255 * SHADE_COVER * Math.min(1, soft[k] * 1.2) * (1 - 0.5 * far));
     if (a > 1) out.data.set([...SHADE, a], k * 4);
   }
   return trimmed(out, ax + PAD, ay);
@@ -193,15 +259,16 @@ function trimmed(png, ax, ay) {
 }
 
 /**
- * A rock goes on under the water as rock: its own picture twice more, a little lower and wider each
+ * A rock goes on under the water as rock: its own picture again and again, lower and smaller each
  * time, fainter and more of the water's colour. [wider, texels lower, cover, share of the water]
  */
 const LAYERS = [
-  [1.42, 30, 0.34, 0.8],
-  [1.18, 15, 0.66, 0.56],
+  [0.62, 44, 0.3, 0.86],
+  [0.86, 30, 0.5, 0.72],
+  [1.04, 14, 0.78, 0.5],
 ];
 /** The water's colour over a rock. */
-const AQUA = [26, 98, 108];
+const AQUA = [18, 78, 100];
 /** The foot of a rock under water, drawn on the water under the rock itself. */
 export function underOf(png, ax, ay) {
   const side = Math.ceil(png.width * 0.22) + 4,
@@ -247,6 +314,91 @@ function softFoam(png) {
 
 /** The contact shadow's colour on sand. */
 const CONTACT = [62, 50, 48];
+/** A repeatable 0..1 value of a whole-number point. */
+const dice = (x, y) => (((Math.imul(x, 374761393) ^ Math.imul(y, 668265263)) >>> 0) % 997) / 997;
+/** Sand drifted against a foot, and the grass that grows round one: dark, middle, light. */
+const DRIFT = [
+    [176, 143, 96],
+    [214, 184, 132],
+    [234, 208, 160],
+  ],
+  BLADES = [
+    [52, 72, 30],
+    [92, 114, 42],
+    [140, 152, 62],
+  ];
+/**
+ * What lies up against the foot of `png`, drawn over it, so that it stands in the ground and not on
+ * it: a low drift of sand (`DRIFT`), or blades of grass (`BLADES`, `grass`).
+ */
+export function footingOf(png, ay, grass) {
+  const out = blank(png.width, png.height),
+    low = Array.from({ length: png.width }, (_, x) => {
+      for (let y = png.height - 1; y >= 0; y--) if (cover(png, x, y) * 255 > SOLID) return y;
+      return -1;
+    }),
+    tones = grass ? BLADES : DRIFT;
+  for (let x = 3; x < png.width - 3; x++) {
+    let foot = Math.max(...low.slice(x - 3, x + 4));
+    // the outline of a roof's eave or a crown is no foot: only what is near the lowest close by
+    const lowest = Math.max(...low.slice(Math.max(0, x - 26), x + 27));
+    if (foot < 0 || lowest - foot > 16 || foot < ay - (png.height - ay)) continue;
+    foot = Math.round(foot);
+    const wave = Math.sin(x * 0.19 + 1) * 0.5 + Math.sin(x * 0.083) * 0.5,
+      tall = grass ? 2 + 8 * dice(x, 3) ** 1.8 + 1.6 * wave : 5 + 3 * wave,
+      tone = grass ? dice(x, 5) : 0;
+    for (let y = Math.round(foot - tall); y <= foot + 3; y++) {
+      if (y < 0 || y >= png.height) continue;
+      const up = (foot + 3 - y) / (tall + 3),
+        t = grass ? Math.min(1.99, tone * 0.9 + up * 1.05) : Math.min(1.99, up * 2),
+        k = Math.floor(t),
+        c = tones[k].map((v, n) => Math.round(v + (tones[k + 1][n] - v) * (t - k))),
+        a = grass ? (up > 0.12 ? 1 : 0.6) : Math.min(1, (1 - up) * 2.4) * Math.min(1, up * 4);
+      out.data.set([...c, Math.round(255 * a * (grass ? 0.95 : 0.9))], (y * png.width + x) * 4);
+    }
+  }
+  return out;
+}
+
+/** World pixels a trail runs from its start, down to the left (`y`) or to the right (`x`). */
+const TRAIL = 44;
+/**
+ * A trail in the sand along a tile's axis from (0, 0): the two grooves of a keel and its bilge where
+ * a boat was dragged up (`feet` false), or footprints. Sunk: dark on the side of the light, a lit rim
+ * on the other; it runs out at its far end.
+ */
+function trailOf(axis, feet) {
+  const w = TRAIL * RESOLUTION + 40,
+    h = (TRAIL * RESOLUTION) / 2 + 40,
+    out = blank(w, h),
+    ax = axis === 'x' ? 20 : w - 20,
+    to = axis === 'x' ? 1 : -1,
+    dot = (x, y, r, c, a) => {
+      for (let v = Math.floor(y - r); v <= y + r; v++)
+        for (let u = Math.floor(x - r * 1.4); u <= x + r * 1.4; u++) {
+          const d = Math.hypot((u - x) / 1.4, v - y) / r;
+          if (d >= 1 || u < 0 || v < 0 || u >= w || v >= h) continue;
+          const o = (v * w + u) * 4,
+            n = Math.round(255 * a * Math.min(1, (1 - d) * 2));
+          if (n > out.data[o + 3]) out.data.set([...c, n], o);
+        }
+    };
+  const length = TRAIL * RESOLUTION;
+  for (let s = 0; s < length; s += feet ? 15 : 1) {
+    const fade = Math.min(1, (length - s) / (length * 0.5)),
+      n = Math.round(s / 15),
+      wave = Math.sin(s * 0.03) * 3;
+    for (const side of feet ? [n % 2 ? 1 : -1] : [-1, 0, 1]) {
+      const off = (feet ? 5 : 9) * side,
+        x = ax + to * s + off * 0.6 + wave * 0.4,
+        y = 20 + s / 2 - to * off * -0.5 + wave * 0.4;
+      dot(x + 1.6, y + 1.6, feet ? 3.4 : 3, [246, 226, 184], 0.55 * fade);
+      dot(x, y, feet ? 3 : side ? 2.2 : 3, [128, 98, 66], 0.6 * fade);
+    }
+  }
+  return { png: out, ax, ay: 20 };
+}
+
 /** The picture with its soft shade under it, for a piece that is one sprite. */
 function grounded(png) {
   const out = shadeOf(png);
@@ -284,9 +436,9 @@ function sunned(png) {
 }
 
 /** The finished frames of one sheet, { key, png, ax, ay }. */
-export function finishSheet(sheet, cells, pieces) {
+export function finishSheet(sheet, cells, pieces, rows = cells) {
   return pieces.flatMap((piece, i) => {
-    const cut = cutCell(cell(sheet, cells, cells, i)),
+    const cut = cutCell(cell(sheet, cells, rows, i)),
       w = piece.width * RESOLUTION,
       h = Math.round((cut.height * w) / cut.width),
       out = blank(w + 2 * PAD, h + 2 * PAD);
@@ -297,7 +449,13 @@ export function finishSheet(sheet, cells, pieces) {
       frame = (suffix, f) => ({ key: `isle/${piece.id}${suffix}`, ...f, png: capPng(f.png).png });
     if (piece.kind === 'small') return [frame('', { png: capPng(grounded(png)).png, ax, ay })];
     const cast = frame('_shade', castOf(png, ax, ay));
-    if (piece.kind !== 'rock') return [frame('', { png, ax, ay }), cast];
+    if (piece.kind !== 'rock')
+      return [
+        frame('', { png, ax, ay }),
+        cast,
+        frame('_sand', trimmed(capPng(footingOf(png, ay, false)).png, ax, ay)),
+        frame('_turf', trimmed(capPng(footingOf(png, ay, true)).png, ax, ay)),
+      ];
     return [
       frame('', { png, ax, ay }),
       cast,
@@ -316,9 +474,15 @@ const sameText = (path, text) => readFileSync(path, 'utf8').replaceAll('\r\n', '
 
 /** Builds the atlas from the sheets; writes it unless `check` is set. */
 export function run({ source = SOURCE_DIR, assets = DEFAULT_ASSETS, check = false } = {}) {
-  const items = SHEETS.flatMap(({ file, cells, pieces }) =>
-      finishSheet(PNG.sync.read(readFileSync(join(source, file))), cells, pieces),
-    ),
+  const items = [
+      ...SHEETS.flatMap(({ file, cells, rows, pieces }) =>
+        finishSheet(PNG.sync.read(readFileSync(join(source, file))), cells, pieces, rows),
+      ),
+      ...['x', 'y'].flatMap((axis) => [
+        { key: `isle/drag_${axis}`, ...trailOf(axis, false) },
+        { key: `isle/prints_${axis}`, ...trailOf(axis, true) },
+      ]),
+    ],
     feet = feetJson(
       Object.fromEntries(
         items
@@ -326,7 +490,7 @@ export function run({ source = SOURCE_DIR, assets = DEFAULT_ASSETS, check = fals
           .map((f) => [f.key, feetOf(f.png, f.ax, f.ay)]),
       ),
     ),
-    { sheet, frames } = packFrames(items, 2048),
+    { sheet, frames } = packFrames(items, 4096),
     text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',
     pngPath = join(assets, 'isle.png'),
     jsonPath = join(assets, 'isle.json');
