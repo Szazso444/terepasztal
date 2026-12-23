@@ -1,7 +1,7 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { BufferImageSource, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { STEAM_PUFFS, steamFrame } from '../art/steam';
 import type { AtlasRegistry } from '../engine/atlas';
-import { tileToWorld } from '../engine/iso';
+import { TILE_W, tileToWorld } from '../engine/iso';
 import type { Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
 
@@ -88,10 +88,41 @@ export class DayNight {
   }
 }
 
+/** A headlamp's light: pale warm white. */
+export const LAMP_TINT = 0xfff0cc;
+/** The pool a headlamp throws on the rails: how far ahead its middle lies, and its size, tiles. */
+export const POOL = { ahead: 1.1, long: 2, wide: 0.55, alpha: 0.4 };
+/** The side of the lamp's soft disc, texels. */
+const DISC = 64;
+let disc: Texture | null = null;
+/** A white disc, soft to its edge. */
+function softDisc(): Texture {
+  if (disc) return disc;
+  const data = new Uint8Array(DISC * DISC * 4);
+  for (let y = 0; y < DISC; y++)
+    for (let x = 0; x < DISC; x++) {
+      const r = Math.hypot(x + 0.5 - DISC / 2, y + 0.5 - DISC / 2) / (DISC / 2),
+        a = Math.round(255 * Math.max(0, 1 - r) ** 1.6);
+      // premultiplied white
+      data.fill(a, (y * DISC + x) * 4, (y * DISC + x) * 4 + 4);
+    }
+  return (disc = new Texture({
+    source: new BufferImageSource({
+      resource: data,
+      width: DISC,
+      height: DISC,
+      scaleMode: 'linear',
+      alphaMode: 'premultiplied-alpha',
+    }),
+  }));
+}
+
 /** Additive lantern glows on stations and locomotive headlamps, visible at night. */
 export class Glows {
   private stationGlows = new Map<number, Sprite>();
   private trainGlows = new Map<number, Sprite[]>();
+  /** the pool of each train's headlamps on the rails ahead */
+  private pools = new Map<number, Sprite>();
   constructor(
     private readonly atlas: AtlasRegistry,
     private readonly layer: Container,
@@ -99,6 +130,15 @@ export class Glows {
     /** screen offset of the rail under a tile position (negative is up); level when absent */
     private readonly railDz: (x: number, y: number) => number = () => 0,
   ) {}
+  private lamp() {
+    const s = new Sprite(softDisc());
+    s.anchor.set(0.5);
+    s.tint = LAMP_TINT;
+    s.blendMode = 'add';
+    s.cullable = true;
+    this.layer.addChild(s);
+    return s;
+  }
   private make(frame: string) {
     const f = this.atlas.get(frame);
     const s = new Sprite(f.texture);
@@ -149,7 +189,7 @@ export class Glows {
           x: seg.x + c * lamp.along + sn * lamp.across,
           y: seg.y + sn * lamp.along - c * lamp.across,
           up: lamp.up,
-          size: 0.6,
+          size: 1,
           // a lamp is on the nose: seen while the nose points at the viewer's half
           front: Math.min(1, Math.max(0, (c + sn) * 2.5 + 0.5)),
         });
@@ -159,12 +199,13 @@ export class Glows {
           x: pose.x + Math.cos(dir) * 0.36,
           y: pose.y + Math.sin(dir) * 0.36,
           up: 8,
-          size: 1,
+          size: 1.5,
           front: 1,
         });
       let glows = this.trainGlows.get(t.id);
       if (!glows) this.trainGlows.set(t.id, (glows = []));
-      while (glows.length < spots.length) glows.push(this.make('fx/glow_small'));
+      while (glows.length < spots.length) glows.push(this.lamp());
+      this.beam(t.id, pose, dir, night, inside);
       glows.forEach((s, i) => {
         const spot = spots[i];
         if (!spot) {
@@ -173,8 +214,9 @@ export class Glows {
         }
         const w = tileToWorld(spot.x, spot.y);
         s.position.set(Math.round(w.x), Math.round(w.y - spot.up + this.railDz(spot.x, spot.y)));
-        s.scale.set(spot.size);
-        s.alpha = night * 0.9 * spot.front;
+        // 6 world px across at size 1
+        s.scale.set((spot.size * 6) / DISC);
+        s.alpha = night * 0.95 * spot.front;
         s.visible = night > 0.02 && spot.front > 0 && !inside?.(spot.x, spot.y);
       });
     }
@@ -182,7 +224,31 @@ export class Glows {
       if (!seenT.has(id)) {
         for (const s of glows) s.destroy();
         this.trainGlows.delete(id);
+        this.pools.get(id)?.destroy();
+        this.pools.delete(id);
       }
+  }
+  /** The light on the rails ahead of the leading end, along the way it points. */
+  private beam(
+    id: number,
+    pose: { x: number; y: number },
+    dir: number,
+    night: number,
+    inside: ((x: number, y: number) => boolean) | undefined,
+  ) {
+    let s = this.pools.get(id);
+    if (!s) this.pools.set(id, (s = this.lamp()));
+    const x = pose.x + Math.cos(dir) * POOL.ahead,
+      y = pose.y + Math.sin(dir) * POOL.ahead,
+      w = tileToWorld(x, y),
+      // one tile along the heading on screen
+      ahead = tileToWorld(Math.cos(dir), Math.sin(dir)),
+      tile = Math.hypot(ahead.x, ahead.y);
+    s.position.set(w.x, w.y + this.railDz(x, y));
+    s.rotation = Math.atan2(ahead.y, ahead.x);
+    s.scale.set((POOL.long * tile) / DISC, (POOL.wide * TILE_W * 0.5) / DISC);
+    s.alpha = night * POOL.alpha;
+    s.visible = night > 0.02 && !inside?.(x, y);
   }
 }
 

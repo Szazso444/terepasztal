@@ -18,20 +18,23 @@ import {
  * too, so a boiler is round again. Light and coloured paint stay as they are, and so does a soft
  * shadow on the ground (half-clear black).
  *
- * The same pass draws the sheet the way the painted houses are drawn. A render shrunk to two texels
- * a pixel is soft, and at the closest zoom it stands among crisp things: its detail is brought out
- * (`SHARP`, never by more than `SHARP_MOST` a texel), and the lower and side rims are darkened a
- * little (`RIM`), as the art direction asks of everything that stands.
+ * The same pass draws the sheet the way the painted houses are drawn. The vehicles' pages hold two
+ * texels a world pixel where the houses' hold four, so up close an engine is soft among crisp
+ * things: its detail is brought out (`SHARP`, never by more than `SHARP_MOST` a texel), and the
+ * lower and side rims are darkened a little (`RIM`), as the art direction asks of everything that
+ * stands. Between zooms a sheet is read from the one nearest size, not blended with the next
+ * smaller one, which would halve the detail it has left.
  *
- * In winter the pass also lays a rim of snow along the upper edge of what it draws, the roofs of
- * the vehicles.
+ * In winter the pass also lays snow on the roofs: a rim along the upper edge of what it draws, and
+ * below it, on what is broad enough to be a roof and not a wheel or a bar, patches that follow the
+ * picture's own light, which falls from above.
  *
  * It is one pass over the sheet when it is loaded and when winter comes or goes, and nothing
  * between. The files keep the
  * renders as they came: to change the tone, change the numbers here.
  */
-export const SHARP = 1.05,
-  SHARP_MOST = 0.15,
+export const SHARP = 1.7,
+  SHARP_MOST = 0.22,
   RIM = 0.32;
 const FLOOR = 32 / 255,
   KNEE = 150 / 255,
@@ -92,7 +95,15 @@ void main() {
     // clear above and up to the left: a roof's edge, not the upright side of a cab
     float open = (1.0 - at(q + ivec2(0, -6)).a) * (1.0 - at(q + ivec2(-2, -6)).a);
     float snow = open * clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
-    c = mix(c, vec3(0.93, 0.96, 1.0) * (0.82 + 0.18 * luma), snow * 0.85);
+    // the roof behind that edge: sky a little way up, the body going on below and to both sides
+    float near = 1.0 - min(at(q + ivec2(0, -8)).a, at(q + ivec2(0, -13)).a);
+    float broad = at(q + ivec2(-7, 0)).a * at(q + ivec2(7, 0)).a * at(q + ivec2(0, 12)).a;
+    // what is lighter than the paint round it faces the sky
+    float facing = smoothstep(-0.035, 0.05,
+      luma - dot(round4.rgb / max(round4.a, 0.001), vec3(0.299, 0.587, 0.114)));
+    float lying = near * broad * (0.3 + 0.55 * facing) * clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
+    snow = max(snow * 0.85, lying);
+    c = mix(c, vec3(0.93, 0.96, 1.0) * (0.78 + 0.22 * luma), snow);
   }
   finalColor = vec4(c * p.a, p.a);
 }`;
@@ -123,6 +134,7 @@ export class IronTone {
     });
     // drawn once, so it must not be dropped as unused: nothing would draw it again
     target.source.autoGarbageCollect = false;
+    target.source.style.mipmapFilter = 'nearest';
     // the sheet as it came is read once, texel for texel
     source.autoGenerateMipmaps = false;
     this.made.set(target, source);
