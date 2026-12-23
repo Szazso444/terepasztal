@@ -14,6 +14,7 @@ import { DEFAULT_RELIEF } from '../terrainRelief';
 import { Terrain } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 import { channelsOf } from '../waterPaint';
+import type { Shallows } from './boats';
 import { COAST_TILES } from '../edgeCoast';
 import { EDGE_SEA, coastSide, rimmed, withoutRim } from './edge';
 import { WAY_RES, FIELD_RES, buildField, sightOf, type FieldHost, type WaterField } from './field';
@@ -121,6 +122,22 @@ export class WaterMesh {
   /** The drawing shows: what it draws need not be drawn otherwise. */
   get drawn() {
     return !this.failed;
+  }
+
+  private shoreNow: Shallows | null = null;
+  /** What boats.ts and mirror.ts read of the water, once it is drawn; else null. */
+  get shore(): Shallows | null {
+    if (this.failed || !this.checked || !this.near) return null;
+    if (this.shoreNow?.near !== this.near)
+      this.shoreNow = {
+        near: this.near,
+        noise: this.pictures.get('uNoise')!,
+        w: this.host.map.w,
+        h: this.host.map.h,
+        rim: EDGE_SEA,
+        ...originOf(this.host.map),
+      };
+    return this.shoreNow;
   }
 
   /** A renderer without WebGL, or one whose driver refuses the shader, gets the painted water. */
@@ -371,10 +388,7 @@ export class WaterMesh {
         });
       const { map } = this.host;
       (common.uniforms.uMap as Float32Array).set([map.w, map.h]);
-      (common.uniforms.uOrigin as Float32Array).set([
-        ((map.originX % 4096) + 4096) % 4096,
-        ((map.originY % 4096) + 4096) % 4096,
-      ]);
+      (common.uniforms.uOrigin as Float32Array).set([originOf(map).originX, originOf(map).originY]);
       const site = { map, field: withoutRim(this.field!), elevation: this.host.elevation };
       for (const { part, uniforms } of parts) part.site?.(site, uniforms);
       const shader = new Shader({
@@ -421,6 +435,11 @@ export class WaterMesh {
   }
 }
 
+/** Where the map's corner lies in the world, small enough for a shader's numbers. */
+const originOf = ({ originX, originY }: LandscapeMap) => ({
+  originX: ((originX % 4096) + 4096) % 4096,
+  originY: ((originY % 4096) + 4096) % 4096,
+});
 /** The tiles of a mesh as they are gathered: two triangles each. */
 class Tiles {
   private readonly positions: number[] = [];

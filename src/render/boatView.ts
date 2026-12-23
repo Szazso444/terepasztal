@@ -12,9 +12,11 @@ import { depthKey } from '../engine/iso';
 import type { Harbour } from '../sim/harbour';
 import type { GameMap } from '../world/tiles';
 import type { BankPiece } from './riverBank';
-import { moored, outward, planHarbour } from './harbourBoats';
+import { at as placeAt, moored, outward, planHarbour, type Post } from './harbourBoats';
 import { Jetties, jettyBehind } from './harbourView';
-import type { AfloatView } from './water/parts';
+import { Mirrors } from './water/mirror';
+import { BoatWater, type Shallows } from './water/boats';
+import type { AfloatView, WaterFrame } from './water/parts';
 import { BOATS, BOAT_HEADINGS, headingOf, planVoyages, voyageAt, type Voyage } from './sailing';
 
 export interface FloatHost {
@@ -30,6 +32,11 @@ export interface FloatHost {
   tint(): number;
   /** the tile is in sight and nothing is built on it */
   clear(x: number, y: number): boolean;
+  /** the water's shader draws: wakes, foam and shade are its work (water/boats.ts). Its
+   * picture of the shore (`near` in water/field.ts), or null while it does not */
+  shaded(): Shallows | null;
+  /** no stone, hut, boat or tree of the shore stands within `r` tiles of (x, y); low plants give way */
+  free(x: number, y: number, r: number): boolean;
   /** what lies in the water of tile `i`: a rock or a reed bed that stays, or pads and the like */
   lies(i: number): 'fixed' | 'loose' | null;
 }
@@ -50,6 +57,16 @@ const WAKE = 4,
   WAKE_STEP = 0.24;
 /** Seconds a boat takes to come into sight on a new course. */
 const APPEAR = 1.2;
+/** A boat that lies still, at a rope or an anchor: tiles it sways to and fro and to the side. */
+const SWAY = { along: 0.016, side: 0.02, turn: 0.014 };
+/** A rope's picture (tools/boat-sprites.mjs): world pixels from end to end. */
+const ROPE_LONG = 24;
+/** Tiles of wake a boat draws, and for each tile a second of its pace. */
+const WAKE_LONG = { least: 1.1, pace: 7 };
+/** Tiles back at which a boat's course is compared, for the bend of its wake. */
+const BEND_OVER = 0.7;
+/** How much of a boat shows in the water, lying still and under way, and in a wind. */
+const MIRROR = { still: 0.7, sailing: 0.45 };
 /** World pixels outside the view a boat is still moved in. */
 const MARGIN = 90;
 
@@ -61,6 +78,8 @@ interface Floater {
   phase: number;
   body: Sprite;
   foam: Sprite | null;
+  /** the light of its lantern and of the sky on it at night, added over it */
+  lit: Sprite | null;
   heading: number;
   voyage: Voyage | null;
   wake: Sprite[];
@@ -73,6 +92,10 @@ interface Floater {
   tile: number;
   /** it makes room for a harbour's boats: a bird, or a boat at anchor */
   loose: boolean;
+  /** at a jetty: the ropes of bow and stern, and what they are tied to */
+  ropes: { sprite: Sprite; x: number; y: number; up: number }[];
+  /** how far it has come to rest, 0 to 1 */
+  rest: number;
 }
 interface Port {
   harbour: Harbour;
@@ -97,6 +120,11 @@ export class Floaters {
   readonly afloat: AfloatView[] = [];
   afloatCount = 0;
 
+  /** the boats and the houses upside down in the water; made when the shader first draws */
+  private mirrors: Mirrors | null = null;
+  /** their wakes, foam and shade */
+  private about: BoatWater | null = null;
+
   constructor(private readonly host: FloatHost) {
     this.jetties = new Jetties(host);
   }
@@ -114,6 +142,13 @@ export class Floaters {
   get lanterns() {
     return this.jetties.lanterns;
   }
+  /** What the harbours hold for themselves (harbourView.ts), and when that changed. */
+  get held() {
+    return this.jetties;
+  }
+  get harbours() {
+    return this.jetties.places;
+  }
 
   /** Boats under way, for the tests and the console. */
   get sailing() {
@@ -124,7 +159,8 @@ export class Floaters {
   get count() {
     let n = this.jetties.count;
     for (const f of this.all())
-      n += 1 + (f.foam ? 1 : 0) + f.wake.length + (f.lamp ? 2 : 0) + (f.beam ? 1 : 0);
+      n +=
+        1 + (f.foam ? 1 : 0) + f.wake.length + (f.lamp ? 2 : 0) + (f.beam ? 1 : 0) + f.ropes.length;
     return n;
   }
 
@@ -141,7 +177,9 @@ export class Floaters {
     this.stale = true;
   }
   private clear(f: Floater) {
-    for (const s of [f.body, f.foam, ...f.wake, f.lamp?.lantern, f.lamp?.glimmer]) s?.destroy();
+    for (const s of [f.body, f.foam, f.lit, ...f.wake, f.lamp?.lantern, f.lamp?.glimmer])
+      s?.destroy();
+    for (const r of f.ropes) r.sprite.destroy();
     f.beam?.destroy({ children: true });
   }
 
@@ -162,12 +200,24 @@ export class Floaters {
         boats: Floater[] = [];
       for (const b of moored(h)) {
         const f = this.make(b.id, b.x, b.y, headingOf(b.angle), true, over);
-        if (f) boats.push(f);
+        if (!f) continue;
+        this.tie(f, h, b.ropes);
+        boats.push(f);
       }
       this.ports.set(key(h), { harbour: h, boats });
     }
     this.jetties.set(harbours);
     this.stale = true;
+  }
+
+  /** Makes a boat's bow and stern fast to two posts of its harbour. */
+  private tie(f: Floater, h: Harbour, posts: readonly Post[]) {
+    for (const post of posts) {
+      const sprite = this.sprite('boats/rope', this.host.objects);
+      if (!sprite) return;
+      sprite.visible = false;
+      f.ropes.push({ sprite, ...placeAt(h, post.far, post.side), up: post.up });
+    }
   }
 
   /** What floats on tile `i`; false for a piece whose picture is missing. */
@@ -202,6 +252,7 @@ export class Floaters {
       phase: hash2(wx, wy, map.seed + 2141) * Math.PI * 2,
       body,
       foam,
+      lit: null,
       heading,
       voyage: null,
       wake: [],
@@ -211,6 +262,8 @@ export class Floaters {
       over,
       tile: Math.round(y) * map.w + Math.round(x),
       loose: !berth && id !== 'lighthouse',
+      ropes: [],
+      rest: 1,
     };
     return f;
   }
@@ -294,20 +347,48 @@ export class Floaters {
   ) {
     if (this.stale) this.plan();
     if (moving) this.sailed += sail;
-    this.jetties.show(near);
+    const shaded = this.host.shaded();
+    this.jetties.show(near, shaded !== null);
+    this.jetties.update(dt);
     this.afloatCount = 0;
+    if (shaded && !this.mirrors) this.host.ground.addChild((this.mirrors = new Mirrors()).root);
+    const mirrors = shaded && near ? this.mirrors : null;
+    if (this.mirrors) this.mirrors.root.visible = mirrors !== null;
+    if (shaded) mirrors?.begin(clock, moving ? 1 : 0.4, shaded);
     for (const f of this.all()) {
       f.shownFor = Math.min(APPEAR, f.shownFor + dt);
-      this.move(f, clock, near, moving, view);
+      this.move(f, dt, clock, near, moving, view, mirrors);
     }
+    mirrors?.end();
+  }
+
+  /** The water about all this, after the water itself was drawn: its pictures may be new ones. */
+  drawWater(frame: WaterFrame) {
+    const shallows = this.host.shaded();
+    if (this.mirrors?.root.visible) {
+      if (shallows) this.mirrors.follow(shallows);
+      else this.mirrors.root.visible = false;
+    }
+    if (!shallows) {
+      if (this.about) this.about.root.visible = false;
+      return;
+    }
+    if (!this.about) {
+      this.about = new BoatWater(shallows, this.host.surface);
+      // under what is mirrored in it
+      this.host.ground.addChildAt(this.about.root, 0);
+    }
+    this.about.update(frame, shallows);
   }
 
   private move(
     f: Floater,
+    dt: number,
     clock: number,
     near: boolean,
     moving: boolean,
     view: { x: number; y: number; w: number; h: number } | null,
+    mirrors: Mirrors | null,
   ) {
     let { x, y } = f,
       far = 0,
@@ -334,6 +415,15 @@ export class Floaters {
       // it turns about at the ends of its way
       if (facing) turn = facing * Math.max(-1, Math.min(1, Math.cos(t) * 5));
     }
+    const lies = f.id in BOATS && (!f.voyage || pace === 0);
+    f.rest = Math.max(0, Math.min(1, f.rest + (lies ? dt * 0.3 : -dt)));
+    if (moving && f.rest > 0 && f.id in BOATS) {
+      // it swings at its rope or its anchor
+      const along = Math.sin(clock * 0.41 + f.phase * 2) * SWAY.along * f.rest,
+        side = Math.sin(clock * 0.57 + f.phase) * SWAY.side * f.rest;
+      x += Math.cos(angle) * along - Math.sin(angle) * side;
+      y += Math.sin(angle) * along + Math.cos(angle) * side;
+    }
     const at = this.host.surface(x, y),
       shown =
         near &&
@@ -345,8 +435,10 @@ export class Floaters {
             at.y < view.y + view.h + MARGIN)),
       alpha = f.shownFor / APPEAR;
     f.body.visible = shown;
-    if (f.foam) f.foam.visible = shown;
-    for (const s of f.wake) s.visible = shown;
+    if (f.lit) f.lit.visible = shown;
+    if (f.foam) f.foam.visible = shown && !mirrors;
+    for (const s of f.wake) s.visible = shown && !mirrors;
+    for (const r of f.ropes) r.sprite.visible = shown && lies;
     this.shine(f, at, shown ? alpha : 0, x, y);
     if (!shown) return;
     const boat = BOATS[f.id],
@@ -358,6 +450,10 @@ export class Floaters {
         half: 0,
         lamp: 0,
         alpha: 0,
+        beam: 0,
+        bend: 0,
+        wake: 0,
+        phase: 0,
       });
     drawn.x = x;
     drawn.y = y;
@@ -367,6 +463,21 @@ export class Floaters {
     drawn.half = boat?.half ?? 0;
     drawn.lamp = boat?.lamp ?? (f.id === 'lighthouse' ? LIGHTHOUSE.height : 0);
     drawn.alpha = alpha;
+    drawn.beam = boat?.beam ?? 0;
+    drawn.phase = f.phase;
+    drawn.bend = 0;
+    drawn.wake = 0;
+    if (f.voyage && boat && pace !== 0) {
+      const { port } = f.voyage,
+        // what it has sailed since it turned about: the water behind that is another boat's way
+        came = !port ? Infinity : pace < 0 ? far : far - port.astern,
+        full = WAKE_LONG.least + WAKE_LONG.pace * boat.speed * Math.abs(pace);
+      drawn.wake = Math.min(full, 0.4 + came);
+      if (came > BEND_OVER) {
+        const turned = angle - voyageAt(f.voyage, far - BEND_OVER).angle;
+        drawn.bend = Math.atan2(Math.sin(turned), Math.cos(turned)) / BEND_OVER;
+      }
+    }
     const px = Math.round(at.x * 4) / 4,
       py = Math.round(at.y * 4) / 4,
       swell = f.id !== 'lighthouse' && moving;
@@ -374,24 +485,81 @@ export class Floaters {
       const key = `boats/${f.id}_${f.heading}`;
       this.wear(f.body, key);
       if (f.foam) this.wear(f.foam, `${key}_foam`);
-      f.body.rotation = swell ? 0.022 * Math.sin(clock * 1.05 + f.phase * 1.7) : 0;
+      if (f.lit) this.wear(f.lit, `${key}_lit`);
+      f.body.rotation = swell
+        ? 0.022 * Math.sin(clock * 1.05 + f.phase * 1.7) +
+          SWAY.turn * f.rest * Math.sin(clock * 0.62 + f.phase)
+        : 0;
+      if (mirrors) {
+        // seen from below it is the boat that heads the other way about the screen's level line
+        const k = (((18 - f.heading) % BOAT_HEADINGS) + BOAT_HEADINGS) % BOAT_HEADINGS,
+          seen = this.host.atlas.get(`boats/${f.id}_${k}`);
+        mirrors.lay(
+          seen.texture,
+          seen.anchorX,
+          seen.anchorY,
+          px,
+          py,
+          x,
+          y,
+          alpha * (MIRROR.sailing + (MIRROR.still - MIRROR.sailing) * f.rest),
+        );
+      }
+    }
+    const lit = this.night > 0.05 && this.host.atlas.has(`boats/${f.id}_${f.heading}_lit`);
+    if (lit && !f.lit) {
+      f.lit = this.sprite(`boats/${f.id}_${f.heading}_lit`, this.host.objects)!;
+      f.lit.blendMode = 'add';
+      f.lit.label = 'emissive';
     }
     f.body.position.set(px, py + (swell ? 0.7 * Math.sin(clock * 1.4 + f.phase) : 0));
     f.body.scale.x = turn;
     f.body.alpha = alpha;
     f.body.zIndex = depthKey(x, y, 10);
     if (!f.voyage || pace === 0) f.body.zIndex = Math.max(f.body.zIndex, f.over);
+    if (f.lit) {
+      f.lit.visible = lit;
+      f.lit.position.copyFrom(f.body.position);
+      f.lit.rotation = f.body.rotation;
+      f.lit.zIndex = f.body.zIndex + 0.1;
+      f.lit.alpha = alpha * this.night;
+    }
+    if (lies) this.pull(f, angle, clock, moving);
     if (f.foam) {
       f.foam.position.set(px, py);
       f.foam.scale.x = turn;
       f.foam.alpha = alpha * (moving ? 0.8 + 0.2 * Math.sin(clock * 1.1 + f.phase) : 0.9);
     }
-    if (f.voyage && f.wake.length) {
+    if (f.voyage && f.wake.length && !mirrors) {
       // a boat at the jetty or backing out leaves no wake, and one under way draws it out slowly
       const { port } = f.voyage,
         drawn = !port ? 1 : pace <= 0 ? 0 : Math.min(1, (far - port.astern) / 1.6);
       this.trail(f, f.voyage, far, clock, alpha * drawn * (pace < 1 ? 0.5 : 1));
     }
+  }
+
+  /** The ropes of a boat at its jetty: from bow and stern to their posts, slack or taut. */
+  private pull(f: Floater, angle: number, clock: number, moving: boolean) {
+    const { half } = BOATS[f.id],
+      c = (Math.cos(angle) - Math.sin(angle)) * 32,
+      s = (Math.cos(angle) + Math.sin(angle)) * 16;
+    f.ropes.forEach((r, k) => {
+      const post = this.host.surface(r.x, r.y),
+        end = k ? -half * 0.8 : half * 0.82,
+        x = f.body.x + c * end,
+        y = f.body.y + s * end - (k ? 4.5 : 6),
+        dx = post.x - x,
+        dy = post.y - r.up - y,
+        slack = moving ? 1.05 + 0.3 * Math.sin(clock * 0.41 + f.phase * 2 + k * Math.PI) : 1.05;
+      r.sprite.position.set(x, y);
+      // the sag hangs down whichever way the rope runs
+      const back = dx < 0 ? -1 : 1;
+      r.sprite.scale.set((Math.hypot(dx, dy) / ROPE_LONG) * back, slack);
+      r.sprite.rotation = Math.atan2(dy * back, dx * back);
+      r.sprite.zIndex = f.body.zIndex + 0.5;
+      r.sprite.alpha = f.body.alpha * f.rest;
+      r.sprite.tint = f.body.tint;
+    });
   }
 
   /** The wake: strokes that spread and fade behind the stern, along the way it came. */

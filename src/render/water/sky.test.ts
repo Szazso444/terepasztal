@@ -27,6 +27,7 @@ const frame = (over: Partial<WaterFrame>): WaterFrame => ({
   standing: [],
   standingVersion: 0,
   lanterns: [],
+  harbours: [],
   shoreLights: [],
   ...over,
 });

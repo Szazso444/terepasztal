@@ -12,10 +12,10 @@ describe("the water's shader", () => {
     expect(WATER_PARTS.map((p) => p.name)).toEqual([
       'bottom',
       'depth',
+      'shelter',
       'surface',
       'surf',
       'shoreFoam',
-      'boats',
       'sky',
     ]);
     let last = -1;

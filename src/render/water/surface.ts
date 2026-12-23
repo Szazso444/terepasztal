@@ -137,7 +137,7 @@ void surface(inout Water w) {
     two = texture(uSurfaceRipple,
       vec2(-1.0, 1.0) * (rip - uSurfaceDrift.zw / vec2(${RIPPLE[0]}.0, ${RIPPLE[1]}.0)));
   }
-  float open = w.wet * (1.0 - w.river) * near01(0.02, 0.5, w.shore);
+  float open = w.wet * (1.0 - w.river) * near01(0.02, 0.5, w.shore) * (1.0 - 0.7 * w.calm);
   if (open <= 0.0) return;
   // the waves are lower over the shallows, and there the bottom is what one looks at
   float deep = open * (0.26 + 0.74 * near01(0.25, 0.9, w.depth));

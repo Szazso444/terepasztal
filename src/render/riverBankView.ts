@@ -8,7 +8,8 @@ import { Sprite, type Container } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
-import { Floaters, floats } from './boatView';
+import { isTree } from './assetScale';
+import { Floaters, floats, type FloatHost } from './boatView';
 import { seaCovers } from './edgeCoast';
 import {
   clearOfSpots,
@@ -50,6 +51,8 @@ export interface BankHost {
   foams(): boolean;
   /** a beam or the like over the point: nothing stands there */
   hidden(x: number, y: number): boolean;
+  /** the water's shader draws, with its picture of the shore (waterMesh.ts) */
+  shaded?(): ReturnType<FloatHost['shaded']>;
   /** a palm moves in the wind, and fades before a train, as the map's own trees do */
   sway?(s: Sprite, key: string): void;
 }
@@ -123,6 +126,8 @@ const BURNS: Readonly<
 const GLOW = 0.95,
   POOL = 0.75;
 const spritesOf = (p: Placed) => [p.body, p.shade, p.foam, p.under, p.glow, p.pool];
+/** What takes more room than its foot: a yard keeps well off it. */
+const BULKY = /^isle\/(hut|shelter|wreck|boat|boat_over|nets)$/;
 /** Seconds between two looks at the foam: it breathes very slowly. */
 const FOAM_EVERY = 0.15;
 
@@ -149,7 +154,13 @@ export class RiverBanks {
   private foams: boolean;
 
   constructor(private readonly host: BankHost) {
-    const { context } = host;
+    const { context } = host,
+      clear = (x: number, y: number) =>
+        host.revealed(x, y) &&
+        !context.occupied(x, y) &&
+        !context.deck(x, y) &&
+        !host.hidden(x, y) &&
+        !seaCovers(x, y, host.map.w, host.map.h);
     this.foams = host.foams();
     this.spray = new Spray(host.atlas, host.objects, host.surface);
     this.floaters = new Floaters({
@@ -160,12 +171,9 @@ export class RiverBanks {
       lights: host.lights,
       surface: host.surface,
       tint: host.tint,
-      clear: (x, y) =>
-        host.revealed(x, y) &&
-        !context.occupied(x, y) &&
-        !context.deck(x, y) &&
-        !host.hidden(x, y) &&
-        !seaCovers(x, y, host.map.w, host.map.h),
+      shaded: () => host.shaded?.() ?? null,
+      clear,
+      free: (x, y, r) => this.free(x, y, r),
       lies: (i) => {
         if (host.map.terrain[i] !== Terrain.Water) return null;
         const list = this.tiles.get(i);
@@ -174,6 +182,36 @@ export class RiverBanks {
         return list.every((p) => p.loose || p.sunken) ? 'loose' : 'fixed';
       },
     });
+  }
+
+  /** Whether nothing of the shore that stays put stands within `r` tiles of (x, y). */
+  private free(x: number, y: number, r: number) {
+    const { map } = this.host;
+    for (let ty = Math.round(y) - 1; ty <= Math.round(y) + 1; ty++)
+      for (let tx = Math.round(x) - 1; tx <= Math.round(x) + 1; tx++) {
+        const i = ty * map.w + tx;
+        for (const p of this.tiles.get(i) ?? []) {
+          if (LOW_ISLE.has(p.id) || LOW_ISLE.has(`banks/${p.id}`) || WILD_PLANTS.has(p.id))
+            continue;
+          if (Math.hypot(p.x - x, p.y - y) < r + (BULKY.test(p.id) ? 0.55 : (p.stands?.r ?? 0.22)))
+            return false;
+        }
+        for (const p of map.props.get(i) ?? [])
+          if (isTree(p.kind) && Math.hypot(tx + p.ox - x, ty + p.oy - y) < r + 0.1) return false;
+      }
+    return true;
+  }
+  /** The tiles whose pieces gave way to the harbours, and the state of those they were laid for. */
+  private held: { version: number; tiles: number[] } = { version: 0, tiles: [] };
+  /** What stood where a jetty or a yard now is goes; it comes back when that goes. */
+  private makeRoom() {
+    const { held } = this.floaters,
+      { w } = this.host.map;
+    if (held.version === this.held.version) return;
+    const now = [...held.heldTiles()].map((t) => t.y * w + t.x),
+      again = new Set([...this.held.tiles, ...now]);
+    this.held = { version: held.version, tiles: now };
+    for (const i of again) this.build(i % w, Math.floor(i / w));
   }
 
   /** Whether the pictures are there; without them the shore keeps its tufts (scatter.ts). */
@@ -239,7 +277,7 @@ export class RiverBanks {
     ]) {
       if (this.host.hidden(piece.x, piece.y) || seaCovers(piece.x, piece.y, map.w, map.h)) continue;
       if (floats(piece.id)) this.floaters.add(i, piece);
-      else placed.push(this.place(piece));
+      else if (!this.floaters.held.holds(piece.x, piece.y)) placed.push(this.place(piece));
     }
     if (placed.length) {
       this.tiles.set(i, placed);
@@ -390,6 +428,7 @@ export class RiverBanks {
       const { w } = this.host.map;
       for (const i of [...this.tiles.keys()]) this.build(i % w, Math.floor(i / w));
     }
+    this.makeRoom();
     this.listStanding();
     this.spray.update(moving ? dt : 0, near && moving ? view : null);
     const turned = near !== this.shown || this.lanes !== this.floaters.lanes;

@@ -11,8 +11,9 @@ import type { Uniforms, WaterPart } from './parts';
  * THE CONTRACT OF A PART
  *
  * A part is one file: GLSL that defines `void <name>(inout Water w)`, and in TypeScript its
- * uniforms, its textures and what it does each frame. The parts are called in the order of
- * WATER_PARTS: bottom, depth, surface, surf, shoreFoam, boats, sky. Each finds in `w` what those
+ * uniforms, its textures and what it does each frame. What belongs to boats, birds and jetties is no
+ * part: boats.ts lays it over this drawing, only where they are. The parts are called in the order of
+ * WATER_PARTS: bottom, depth, shelter, surface, surf, shoreFoam, sky. Each finds in `w` what those
  * before it left and changes it. All functions share one name space, so a part's own helpers,
  * constants and uniforms start with its name (`surfLace`, `uSurfSpeed`).
  *
@@ -34,6 +35,7 @@ import type { Uniforms, WaterPart } from './parts';
  *   past   tiles past the map's outline, below 0 on the map: the drawing goes on over the sea round
  *          it (edge.ts), where a part's own picture of the map (`(w.p + 0.5) / uMap`) only repeats
  *          its last row
+ *   calm   1 in the still water of a harbour, 0 outside (shelter.ts writes it): waves fade by it
  *   texel  tiles a screen pixel spans: what is finer than about 2 of it only shimmers
  * and written by the parts:
  *   color  what the mesh shows, plain (not multiplied by alpha)
@@ -105,7 +107,7 @@ struct Water {
   vec2 way; float lag; float shelf;
   float sand; float rock; float green;
   float river; float lake; float sea;
-  float wet; float texel; float seen; float past;
+  float wet; float texel; float seen; float past; float calm;
   vec3 color; float alpha; vec3 glow;
 };
 float near01(float from, float to, float v) { return smoothstep(from, to, v); }
@@ -159,6 +161,7 @@ Water readWater() {
   w.lag = way.b * ${f(LAG_MAX)};
   w.shelf = way.a * ${f(SHELF_MAX)};
   w.wet = smoothstep(-0.03, 0.03, w.shore);
+  w.calm = 0.0;
   w.past = max(past.x, past.y);
   w.seen = smoothstep(0.46, 0.56, lie.a) * smoothstep(uRim - 0.4, ${f(EDGE_THINS)}, w.past)
     * (w.past > 0.0 ? uRimShown : 1.0);

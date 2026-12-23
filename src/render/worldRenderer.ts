@@ -255,6 +255,8 @@ const PEAK_CLEAR = 2;
 
 /** What fits one building to the ground, beside its picture (`setStructure`). */
 interface GroundFitSprites {
+  /** it stands over water, whose shader throws its shade on the bottom (water/boats.ts) */
+  overWater: boolean;
   /** The soft shadow it casts, in the contact ground layer. */
   shadow: Sprite;
   /** The shade over its picture's foot, drawn right after the picture. */
@@ -561,6 +563,7 @@ export class WorldRenderer {
     standing: [],
     standingVersion: 0,
     lanterns: [],
+    harbours: [],
     shoreLights: [],
   };
   /** The game is paused: the boats and the swans stay where they are. */
@@ -632,6 +635,7 @@ export class WorldRenderer {
           this.coast.renderable = true;
           this.landscape.paintWater();
           this.waterMotion?.drawLayers();
+          for (const f of this.groundFits.values()) if (f.overWater) f.shadow.visible = true;
         },
       });
     this.landscape = new Landscape(
@@ -816,6 +820,7 @@ export class WorldRenderer {
       behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
       foams: () => this.water?.drawn === true,
       hidden: (x, y) => this.beamOver(x, y),
+      shaded: () => (this.landscape.failed ? null : (this.water?.shore ?? null)),
       sway: (s, key) =>
         this.treeSway.add(s, 'palm', (level) => this.surfaces.faded(key, atlas.get(key), level)),
     });
@@ -1861,8 +1866,10 @@ export class WorldRenderer {
     f.standing = this.banks.standing;
     f.standingVersion = this.banks.standingVersion;
     f.lanterns = floaters.lanterns;
+    f.harbours = floaters.harbours;
     this.lightShore(dt);
     water.update(f);
+    floaters.drawWater(f);
   }
 
   /**
@@ -3455,6 +3462,7 @@ export class WorldRenderer {
     let fit = this.groundFits.get(id);
     if (!fit) {
       fit = {
+        overWater: false,
         shadow: new Sprite({ cullable: true }),
         foot: new Sprite({ cullable: true }),
         weeds: new Sprite({ cullable: true }),
@@ -3478,6 +3486,8 @@ export class WorldRenderer {
       sprite.texture = layer.texture;
       sprite.anchor.set(layer.anchorX, layer.anchorY);
     }
+    fit.overWater = /^structures\/harbour_/.test(frame);
+    if (fit.overWater && this.water?.drawn) fit.shadow.visible = false;
     fit.feet = art.feet;
     fit.x = Math.round(x);
     fit.y = Math.round(y);
