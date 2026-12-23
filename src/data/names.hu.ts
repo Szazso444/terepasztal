@@ -129,8 +129,60 @@ export const HU_NAMES = {
     dmir_yellowstone: {
       era: '1941, Duluth, Missabe & Iron Range 2-8-8-4. Vasérc-szerelvényeket vontatott a Felső-tó kikötőibe.',
     },
+    little_joe: {
+      era: '1946-os General Electric 2-D+D-2, a Szovjetuniónak épült, de sosem jutott el oda. A Milwaukee Road tizenkettőt vett át, és Sztálinról nevezte el őket.',
+    },
   },
   wagons: {
+    container_flat: {
+      name: 'Konténerszállító pőrekocsi',
+      era: 'Sima rakfelület sarokzárakkal. A konténer kirakodás nélkül kerül teherautóról vonatra.',
+    },
+    sliding_van: {
+      name: 'Tolófalú fedett kocsi',
+      era: 'Az egész oldala eltolható, így a targonca minden raklapot elér.',
+    },
+    coil_wagon: {
+      name: 'Tekercsszállító kocsi',
+      era: 'A padló teknői nem engedik elgurulni a feltekert acélt.',
+    },
+    fuel_tanker: {
+      name: 'Forgóvázas tartálykocsi',
+      era: 'Hosszú hegesztett tartály két forgóvázon, vonatnyi olajhoz.',
+    },
+    modern_coach: {
+      name: 'Gyorsvonati személykocsi',
+      era: 'Acél kocsiszekrény, széles ablakok, ajtók mindkét végén.',
+    },
+    narrow_diesel_coach: {
+      name: 'Keskeny nyomtávú termes kocsi',
+      era: 'Zárt, forgóvázas termes kocsi a keskeny nyomtávra. Tizenhat ülés, huzat nélkül.',
+    },
+    narrow_hopper: {
+      name: 'Keskeny forgóvázas garatos kocsi',
+      era: 'Acél garatos kocsi forgóvázakon, a legélesebb ívben is viszi az ércet.',
+    },
+    cement_silo: { name: 'Silókocsi', era: 'Zárt siló, felülről töltik, levegővel ürítik.' },
+    intermodal_flat: {
+      name: 'Intermodális pőrekocsi',
+      era: 'Hosszú rakfelület konténereknek és közúti pótkocsiknak.',
+    },
+    heavy_tanker: {
+      name: 'Nehéz tartálykocsi',
+      era: 'A legnagyobb tartály, ami az űrszelvénybe belefér. Fővonal kell alá.',
+    },
+    sleeping_car: {
+      name: 'Hálókocsi',
+      era: 'Ággyá hajtható fülkék. Este felszállsz, reggelre megérkezel.',
+    },
+    double_deck_coach: {
+      name: 'Emeletes személykocsi',
+      era: 'Két szintnyi ülés egy kocsi hosszában.',
+    },
+    mail_van: {
+      name: 'Postakocsi',
+      era: 'Csomagok és levelek, menet közben válogatva, elsőként a peronon.',
+    },
     transrapid_car: {
       name: 'Transrapid kocsi',
       era: 'Hosszú, csendes szalonkocsi, amely sosem érinti a pályát.',

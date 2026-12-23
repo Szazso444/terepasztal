@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PAST_SHIPPED } from './pastShipped';
 import { forAll } from '../testing/property';
+import { craftPool } from '../gacha/crafting';
+import { locoDef, wagonDef } from '../gacha/items';
+import { ageDef, SHOWN_AGES } from '../sim/ages';
+import { CLASS_LINE, classOf } from '../sim/compat';
+import { BUILDABLE_CLASSES, lineAge } from '../world/track';
 import type {
   ContentBundle,
   ContentKey,
@@ -1215,5 +1220,41 @@ describe('landmarks', () => {
     );
     expect(Object.keys(files).length).toBeGreaterThan(10);
     expect(named).toEqual([]);
+  });
+});
+
+describe('the rolling stock of each age', () => {
+  const later = SHOWN_AGES.filter((age) => age > 0);
+  const wagonsOf = (age: number) => craftPool('wagon', age).map(wagonDef);
+  /** what a wagon hauls for money; one that only serves the train counts as none */
+  const hauls = (age: number) =>
+    new Set(
+      wagonsOf(age)
+        .filter((w) => w.capacity > 0)
+        .map((w) => (w.carries === 'bulk' || w.carries === 'mineral' ? 'freight' : w.carries)),
+    );
+  /** the known gaps: the Magnetic Age has the Transrapid set and nothing else */
+  const missing: Record<string, string[]> = { magnetic: ['freight', 'liquid'] };
+
+  it('offers a freight, a liquid and a passenger wagon from the Diesel Age on', () => {
+    for (const age of later) {
+      const { id } = ageDef(age);
+      const gap = (['freight', 'liquid', 'people'] as const).filter(
+        (kind) => !hauls(age).has(kind),
+      );
+      expect(gap, id).toEqual(missing[id] ?? []);
+    }
+  });
+
+  it('offers an engine and a wagon of the class of every line the age opens', () => {
+    for (const age of later) {
+      const engines = craftPool('loco', age).map((id) => classOf(locoDef(id)));
+      const wagons = wagonsOf(age).map((w) => classOf(w));
+      for (const line of BUILDABLE_CLASSES.filter((c) => lineAge(c) === age)) {
+        const own = (tc: ReturnType<typeof classOf>) => CLASS_LINE[tc] === line;
+        expect(engines.some(own), `${line} engine`).toBe(true);
+        expect(wagons.some(own), `${line} wagon`).toBe(true);
+      }
+    }
   });
 });
