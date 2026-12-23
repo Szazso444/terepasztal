@@ -464,12 +464,20 @@ export class PowerLines {
         else reached.set(n, [other]);
       }
     const axisOf: AxisOf = (n) => lineAxis(n, reached.get(n) ?? []);
+    // what sorts at one depth in one colour is one picture: the spans that meet at a post mostly do
+    const hung = new Map<string, { strokes: Stroke[]; tint: number; z: number }>(),
+      hang = (strokes: Stroke[], tint: number, z: number) => {
+        const key = `${z},${tint}`,
+          one = hung.get(key);
+        if (one) one.strokes.push(...strokes);
+        else hung.set(key, { strokes, tint, z });
+      };
     const poles = new Set<PowerNode>();
     for (const e of edges)
       if (e.live) for (const n of [e.a, e.b]) if (!isEnd(n) && !n.pylon) poles.add(n);
     for (const { wire } of houseDrops(this.houses(), [...poles], this.ground, axisOf)) {
       const [pole, gable] = wire.at;
-      this.add(
+      hang(
         [stretch(wire, 0, 1)],
         WIRE_LIVE,
         // over whichever of the two stands nearer the camera
@@ -505,7 +513,7 @@ export class PowerLines {
               near = tie.x + tie.y >= end.middle.x + end.middle.y;
             z = end.above || near ? Math.max(z, end.z + 0.5) : Math.min(z, end.z - 0.5);
           }
-          this.add(
+          hang(
             list.map((w) => stretch(w, k / pieces, (k + 1) / pieces)),
             tint,
             z,
@@ -513,6 +521,7 @@ export class PowerLines {
         }
       }
     }
+    for (const { strokes, tint, z } of hung.values()) this.add(strokes, tint, z);
   }
 
   /** The depth of what a span ends on; a plant's take-off is stood up here. */
