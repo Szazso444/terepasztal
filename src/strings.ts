@@ -3478,7 +3478,7 @@ const EN = {
       },
       market_day: {
         name: 'Market Day',
-        effect: 'One day a week, residents and the market pay half more.',
+        effect: 'One day a week residents pay 50% more and the market 25% more.',
       },
       winter_crops: {
         name: 'Winter Crops',

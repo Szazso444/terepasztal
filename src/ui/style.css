@@ -7330,6 +7330,12 @@ body:has(#modal-root[style*='display: flex']) #minimap {
 }
 
 /* ---- research (researchScreen.ts, and the Laboratory's panel) ---- */
+/* as tall as its fields, up to the size of the other screens */
+.k-frame.sz-L.rs-frame {
+  height: auto;
+  min-height: 360px;
+  max-height: min(660px, 100%);
+}
 .rs-cols {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -7425,7 +7431,6 @@ body:has(#modal-root[style*='display: flex']) #minimap {
 .rs-under {
   margin: -2px 0 4px;
   font-size: 11px;
-  text-align: right;
 }
 .rs-near {
   margin: 0 0 6px;

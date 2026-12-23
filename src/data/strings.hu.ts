@@ -3039,7 +3039,7 @@ export const HU: Strings = {
       },
       market_day: {
         name: 'Piacnap',
-        effect: 'Heti egy napon a lakók és a piac másfélszer annyit fizetnek.',
+        effect: 'Heti egy napon a lakók 50%-kal, a piac 25%-kal többet fizet.',
       },
       winter_crops: {
         name: 'Téli vetés',
@@ -3087,9 +3087,18 @@ export const HU: Strings = {
       },
     },
     repeat: {
-      track: { name: 'Rakodási gyakorlat', effect: (pct: number) => `+${pct}% rakodási sebesség.` },
-      machine: { name: 'Takarékos tüzelés', effect: (pct: number) => `-${pct}% üzemanyag.` },
-      town: { name: 'Jobb kereskedés', effect: (pct: number) => `+${pct}% a lakók fizetéséből.` },
+      track: {
+        name: 'Rakodási gyakorlat',
+        effect: (pct: number) => `A rakodás ${pct}%-kal gyorsabb.`,
+      },
+      machine: {
+        name: 'Takarékos tüzelés',
+        effect: (pct: number) => `A mozdonyok ${pct}%-kal kevesebbet fogyasztanak.`,
+      },
+      town: {
+        name: 'Jobb kereskedés',
+        effect: (pct: number) => `A lakók ${pct}%-kal többet fizetnek.`,
+      },
     },
     rounds: (name: string, n: number) => `${name} ×${n}`,
     pickOne: 'Válassz egyet',
@@ -3109,7 +3118,7 @@ export const HU: Strings = {
     pickWaiting: 'válassz kártyát',
     nothingShort: 'nincs több',
     offShort: 'kikapcsolva',
-    near: 'Elég közeli állomások',
+    near: 'Közeli állomások',
     noneNear: 'Nincs ilyen. Ide nem jut el áru.',
     open: 'Kutatás megnyitása',
   },

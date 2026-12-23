@@ -533,14 +533,14 @@ export function createPlayUi(
     () => d.builder.stations,
     d.commands,
     d.atlas,
-    // the Laboratory stands with the services of the Buildings category
+    // the Laboratory stands with the town of the Buildings category
     () => {
       const cats = visibleCategories(
         buildCatalog(() => true),
         false,
       );
       const at = cats.findIndex((c) => c.id === 'buildings');
-      return STR.research.where(cats[at].label, keyLabel(at), STR.toolbar.services);
+      return STR.research.where(cats[at].label, keyLabel(at), STR.toolbar.town);
     },
   );
   const openResearch = () => {

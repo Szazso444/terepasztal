@@ -4,7 +4,14 @@
  * draw it. Every rule (price, reach, what waits) is `Research`'s own.
  */
 import type { Building } from '../sim/buildings';
-import { REPEAT, Research, RESEARCH, researchCard, type Offer } from '../sim/research';
+import {
+  REPEAT,
+  RESEARCH,
+  labReaches,
+  researchCard,
+  type Offer,
+  type Research,
+} from '../sim/research';
 import { REPEAT_STEP, RESEARCH_FIELDS, type ResearchField } from '../sim/researchEffects';
 import type { Station } from '../sim/stations';
 import { STR } from '../strings';
@@ -103,21 +110,12 @@ export interface LabView {
   stations: string[];
 }
 
-/**
- * One Laboratory: what the fields still miss, and the stations near enough to it. The reach is
- * asked of a registry that sees this building alone, so the rule stays the simulation's.
- */
+/** One Laboratory: what the fields still miss, and the stations near enough to it. */
 export function labView(
   research: Research,
   building: Building,
   stations: readonly Station[],
 ): LabView {
-  const alone = new Research({
-    seed: () => 0,
-    tier: () => 0,
-    residents: () => 0,
-    buildings: () => [building],
-  });
   return {
     fields: RESEARCH_FIELDS.map((field): FieldMiss => {
       const f = research.fields[field];
@@ -130,7 +128,7 @@ export function labView(
         missing: Math.ceil(f.need - f.got),
       };
     }),
-    stations: stations.filter((s) => alone.reaches(s)).map((s) => s.name),
+    stations: stations.filter((s) => labReaches(building, s)).map((s) => s.name),
   };
 }
 

@@ -176,8 +176,8 @@ describe('where a def is listed', () => {
       'Harbour',
     ]);
   });
-  it('puts the Townhouse with what has residents, and services with the rest of the decor', () => {
-    expect(names(cat('buildings'), 'town')).toEqual(['Townhouse', 'House']);
+  it('puts the Townhouse with what has residents and the Laboratory, and services with the rest of the decor', () => {
+    expect(names(cat('buildings'), 'town')).toEqual(['Townhouse', 'House', 'Laboratory']);
     expect(names(cat('buildings'), 'services')).toEqual(
       expect.arrayContaining(['Water Tower', 'Coaling Stage']),
     );
