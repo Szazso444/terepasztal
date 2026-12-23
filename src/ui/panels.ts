@@ -392,7 +392,8 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   };
   d.screens.menuUnder = () => menuOpen();
   // one rule: every screen over a game in play holds the clock, and each says so the same way
-  d.screens.pausedUnder = () => host.mode === 'play';
+  // ...but only a game there is to unpause: the screens of the title flow hold no clock
+  d.screens.pausedUnder = () => canSaveHere(savingSituation());
   d.screens.onChange = (sc) => {
     hud.menuBar.close();
     host.holdForScreen(!!sc);
@@ -1329,12 +1330,19 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   // the toasts stand over the bar, which changes height with what it shows; hidden, it measures 0
   if (typeof ResizeObserver !== 'undefined') {
     const dockWatch = new ResizeObserver(() => {
-      d.toasts.root.style.bottom = `${toastBottom(toolbar.barRoot.offsetHeight)}px`;
+      // over the camera keys' hint too, which stands at the bottom left over the bar's status line
+      const hintBar = d.uiRoot.querySelector<HTMLElement>('#hint');
+      const hintReach = hintBar
+        ? (Number.parseFloat(getComputedStyle(hintBar).bottom) || 0) + hintBar.offsetHeight
+        : 0;
+      d.toasts.root.style.bottom = `${toastBottom(toolbar.barRoot.offsetHeight, hintReach)}px`;
       // and the panels at the top left end over the dock, whatever it shows (style.css)
       d.uiRoot.style.setProperty('--dock-height', `${toolbar.root.offsetHeight}px`);
     });
     dockWatch.observe(toolbar.root);
     dockWatch.observe(toolbar.barRoot);
+    const hintNode = d.uiRoot.querySelector('#hint');
+    if (hintNode) dockWatch.observe(hintNode);
   }
 
   // ---------------------------------------------------------------- keys

@@ -4,30 +4,6 @@ import { ttTerm, type TipBuild } from './tooltip';
 import { STR } from '../strings';
 import type { MusicView } from '../engine/audio';
 
-/** A title's speed as it rolls, in pixels a second: slow enough to read. */
-const ROLL_SPEED = 16;
-/** The part of a roll spent moving; the rest it stands at its ends (`@keyframes np-roll`). */
-const ROLL_MOVING = 0.6;
-/** The shortest roll, in seconds: a title a little too wide still rolls slowly. */
-const ROLL_LEAST = 7;
-
-export interface TitleRoll {
-  /** how far the title moves, in pixels */
-  distance: number;
-  /** how long one way takes, rest included, in seconds */
-  seconds: number;
-}
-
-/**
- * How a title in a box moves: it rolls there and back, as Spotify's does, when it is wider than its
- * room, and with null it stands still: it fits, or its box is not laid out (the title is dropped).
- */
-export function titleRoll(textWidth: number, boxWidth: number): TitleRoll | null {
-  if (boxWidth <= 0 || textWidth <= boxWidth) return null;
-  const distance = textWidth - boxWidth;
-  return { distance, seconds: Math.max(ROLL_LEAST, distance / ROLL_SPEED / ROLL_MOVING) };
-}
-
 /** What the widget reads and works: the audio bus. */
 export interface MusicDeck {
   readonly view: MusicView;
@@ -38,7 +14,8 @@ export interface MusicDeck {
 
 /**
  * The music in the top bar: back, pause or play, forward and the title. It changes no volume and
- * no setting. The title is the track's, never a file's name, and its tooltip says it in full. With
+ * no setting. The title is the track's, never a file's name. It stands still and ends in an ellipsis
+ * where it is wider than its room (the room grows with the window), and its tooltip says it in full. With
  * nothing to hear it says so in the title's place, and its buttons are off: Audio is the way back.
  */
 export class NowPlaying {
@@ -81,12 +58,6 @@ export class NowPlaying {
         tip(() => this.shown?.title ?? STR.nowPlaying.noTrack),
       ),
     );
-    if (typeof ResizeObserver !== 'undefined') {
-      // the room changes with the window, and the text's width when its font arrives
-      const ro = new ResizeObserver(() => this.roll());
-      ro.observe(this.box);
-      ro.observe(this.text);
-    }
   }
 
   private press(icon: IconName, run: () => void): HTMLButtonElement {
@@ -122,15 +93,6 @@ export class NowPlaying {
     b.setAttribute('aria-label', text);
   }
 
-  /** Roll the title or let it stand, as it measures now. */
-  private roll() {
-    const roll = titleRoll(this.text.offsetWidth, this.box.clientWidth);
-    this.box.classList.toggle('roll', roll !== null);
-    if (!roll) return;
-    this.text.style.setProperty('--np-shift', `-${roll.distance}px`);
-    this.text.style.setProperty('--np-time', `${roll.seconds}s`);
-  }
-
   update() {
     const now = this.deck.view;
     const was = this.shown;
@@ -138,9 +100,6 @@ export class NowPlaying {
     const words = now.silent ? STR.nowPlaying.silent : (now.title ?? STR.nowPlaying.noTrack);
     if (this.text.textContent !== words) {
       this.text.textContent = words;
-      // off while it is measured, so a new title that rolls too starts from its beginning
-      this.box.classList.remove('roll');
-      this.roll();
     }
     const icon = now.silent ? 'speakeroff' : now.paused ? 'play' : 'pause';
     if (icon !== this.toggleIcon) {

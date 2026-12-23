@@ -5,6 +5,7 @@ import { TrainRenderer } from './trainRenderer';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { SwingSprite } from './swingSprite';
 import { spriteFacing } from './spriteFacing';
+import { facingOf, residualRotation } from '../sim/body';
 import { AtmosphereTint, multiplyTint } from './atmosphere';
 import { pitchTilt, type Ground } from './slope';
 import { tileToWorld } from '../engine/iso';
@@ -186,6 +187,63 @@ describe('TrainRenderer with a rendered model', () => {
     train.distance += 0.03;
     renderer.update([train], 1);
     expect(phase()).toBe(0);
+  });
+
+  it('turns its wheels on every frame while it runs, not once a sim tick', () => {
+    // The sim moves `distance` once a tick, three frames in a row share it, and the bodies glide
+    // between the last tick's poses and this one's by `alpha`. The wheels must glide with them: a
+    // tick's turn all in its first frame, and none in the two after, shows as wheels that jerk and
+    // (held to a third of a cycle a frame) turn at a third of the true rate.
+    const train = trainOf([DIESEL], 1),
+      { atlas, keyOf } = modelAtlas(),
+      layer = new Container(),
+      renderer = new TrainRenderer(atlas, layer),
+      phase = () => Number(/_w(\d)_/.exec(keyOf(trucksOf(layer).children[0]))![1]);
+    renderer.update([train], 1);
+    const seen: number[] = [];
+    for (let tick = 0; tick < 4; tick++) {
+      train.distance += 0.09; // 0.3 of a cycle (0.1 tiles) a frame, under the cap
+      for (const alpha of [0, 1 / 3, 2 / 3]) {
+        renderer.update([train], alpha);
+        seen.push(phase());
+      }
+    }
+    const moved = seen.slice(1).filter((p, i) => p !== seen[i]).length;
+    expect(moved, seen.join()).toBeGreaterThanOrEqual(seen.length - 3);
+  });
+
+  it('turns a cargo overlay to the true heading, not to the nearest of its 48 pictures', () => {
+    // The overlay is drawn at 48 headings, 7.5° apart, on a body that is drawn at 192. Left at the
+    // nearest picture it steps against the body at every heading change; it is turned the rest of
+    // the way, as the generated vehicles are.
+    const tub = {
+      id: 'tub',
+      body: 'hopper',
+      paint: 'iron',
+      size: 'small',
+      carries: 'mineral',
+      gauge: 'narrow',
+      gear: { parts: [{ part: 'body', from: 0, to: 1, rigid: [0.3, 0.7] }] },
+      lengthTiles: 0.5,
+      spriteGear: true,
+      wheels: { body: { phases: 4, cycle: 0.1, layer: 'body-w' } },
+      spriteFacings: 192,
+    } as unknown as WagonDef;
+    for (const theta of [0.3, 0.9, 2.2, 4.0]) {
+      const train = trainOf([tub], 0, theta);
+      (train.wagons[0] as { cargo: string | null; amount: number }).cargo = 'stone';
+      (train.wagons[0] as { amount: number }).amount = 5;
+      const { atlas, keyOf } = modelAtlas(),
+        layer = new Container();
+      new TrainRenderer(atlas, layer).update([train], 1);
+      const load = layer.children.find((c) => keyOf(c).startsWith('rolling/load_'))!;
+      expect(load, `theta ${theta}`).toBeDefined();
+      const angle = train.vehiclePoses[0].segments[0].angle,
+        want = residualRotation(angle, facingOf(angle));
+      // on level ground the placement is the picture turned by it and nothing else
+      expect(load.rotation, `theta ${theta}`).toBeCloseTo(want, 6);
+      expect(Math.abs(want)).toBeGreaterThan(0.01);
+    }
   });
 
   it('draws a wheel layer of its own right over the body, hidden where it has no frame', () => {

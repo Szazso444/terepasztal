@@ -132,9 +132,22 @@ export function tiltOnRail(
   along: number,
   cos: number,
   sin: number,
+  turn = 0,
 ) {
   const m = pitchTilt(along, cos, sin);
-  matrix.set(m.a, m.b, m.c, m.d, x, y + dz);
+  if (turn) {
+    // the picture is turned by `turn` (radians, on screen) about its anchor, then tilted
+    const tc = Math.cos(turn),
+      ts = Math.sin(turn);
+    matrix.set(
+      m.a * tc + m.c * ts,
+      m.b * tc + m.d * ts,
+      m.c * tc - m.a * ts,
+      m.d * tc - m.b * ts,
+      x,
+      y + dz,
+    );
+  } else matrix.set(m.a, m.b, m.c, m.d, x, y + dz);
   s.setFromMatrix(matrix);
 }
 

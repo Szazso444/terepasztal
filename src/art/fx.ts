@@ -53,37 +53,6 @@ function bird(wing: 0 | 1 | 2): PixelBuf {
   return b;
 }
 
-/**
- * A grazing animal, 14 px (a sheep, kind 0, of cream wool) or 16 px (a cow, kind 1, russet and
- * cream) across, with a soft dark shadow under it. Four head frames: up, lowering, grazing, chewing.
- */
-function animal(kind: 0 | 1, frame: 0 | 1 | 2 | 3): PixelBuf {
-  const w = kind ? 16 : 14,
-    h = kind ? 12 : 10,
-    b = new PixelBuf(w, h);
-  const coat: RGB = kind ? [150, 92, 58] : [236, 230, 212];
-  const shade = mix(coat, [40, 36, 44], 0.35);
-  const lit = mix(coat, [255, 250, 235], 0.4);
-  const skin: RGB = kind ? [236, 224, 200] : [62, 56, 56];
-  const bodyY = kind ? 5 : 4,
-    cx = Math.floor(w / 2) + 2;
-  // ground shadow under it, one pixel dark and soft
-  for (let x = 2; x < w - 1; x++) {
-    b.set(x, h - 1, [20, 24, 28], 90);
-    if (x > 3 && x < w - 3) b.set(x, h - 2, [20, 24, 28], 40);
-  }
-  b.ellipse(cx, bodyY, kind ? 5.2 : 4.4, kind ? 3 : 3.2, [lit, coat, coat, shade], kind + 11);
-  b.rect(cx - 3, bodyY - 2, 5, 1, lit);
-  for (const x of [cx - 3, cx + 3]) b.rect(x, bodyY + 3, 1, h - bodyY - 4, shade);
-  // head: up, then ever lower at the front, a nod when it chews
-  const hx = 1 + (frame === 1 ? 1 : 0),
-    hy = [bodyY - 2, bodyY - 1, bodyY + 1, bodyY][frame];
-  b.rect(hx, hy, kind ? 3 : 2, 2, skin);
-  if (kind) b.set(hx + 1, hy - 1, [210, 200, 170]);
-  if (frame >= 2) b.set(hx, hy + 2, [60, 100, 50]);
-  return b;
-}
-
 /** A station's flag on its pole, in three waves. */
 function flag(k: number): PixelBuf {
   const b = new PixelBuf(9, 14);
@@ -264,13 +233,8 @@ export function generateFxAtlas(): AtlasImage {
     const p = smoke(3 + i * 2, 10 + i);
     ab.add(`fx/smoke_${i}`, p.toImageData(), p.w / 2, p.h / 2);
   }
-  // ambient life: birds over the forest, animals by the farms, a flag on each station
+  // ambient life: birds over the forest, a flag on each station (the animals are the `animals` group)
   for (const wing of [0, 1, 2] as const) ab.add(`fx/bird_${wing}`, bird(wing).toImageData(), 4, 5);
-  for (const kind of [0, 1] as const)
-    for (const frame of [0, 1, 2, 3] as const) {
-      const a = animal(kind, frame);
-      ab.add(`fx/${kind ? 'cow' : 'sheep'}_${frame}`, a.toImageData(), a.w / 2, a.h - 1);
-    }
   for (let k = 0; k < 3; k++) ab.add(`fx/flag_${k}`, flag(k).toImageData(), 1, 13);
   // the upgrade halo: ring and spark at their centres, the beam at its foot
   const ring = haloRing();

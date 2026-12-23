@@ -4,6 +4,8 @@ import { PERSON_PX } from './assetScale';
 import { Terrain, type GameMap } from '../world/tiles';
 import { depthKey, tileToWorld, worldToTile, worldToTileInt } from '../engine/iso';
 import { lot } from './lifeMotion';
+import { setOwnTint } from './atmosphere';
+import { animalFrame, COATS, type AnimalPose } from '../art/animals';
 
 /**
  * Ambient life: birds over the forest, a few grazing animals by each farm, a flag and a figure or
@@ -28,9 +30,76 @@ export function lotOf(id: string, salt: number) {
   return lot(h & 0xffff, (h >>> 16) & 0xffff, salt);
 }
 
+/**
+ * How much of its colour an animal keeps at full night. The night colour multiplies every object
+ * and the ground alike (`AtmosphereTint`, the ground's own multiply layer), so the animals take the
+ * night as the grass does; but their coats are the lightest paint in the scene, a white sheep
+ * three times as bright as the grass, and a multiply alone leaves them standing out of the dark.
+ * They are dimmed further, in step with the night, until a coat is no brighter than the ground.
+ */
+export const ANIMAL_NIGHT_DIM = 0.5;
+
+/** The tint an animal is given at `night` (0 day .. 1 deep night): white by day, dimmed by night. */
+export function animalTint(night: number) {
+  const n = Math.max(0, Math.min(1, night)),
+    v = Math.round(255 * (1 - (1 - ANIMAL_NIGHT_DIM) * n));
+  return (v << 16) | (v << 8) | v;
+}
+
+/** What an animal does all day: graze with its head going down and up, stand and look about, or lie. */
+export type Habit = 'graze' | 'stand' | 'lie';
+
+/**
+ * The habit of animal `k` of structure `id`: most graze, some stand, a few lie down. A function of
+ * the id alone, so a farm's herd is the same on every run.
+ */
+export function habitOf(id: string, k: number): Habit {
+  const r = lotOf(id, 120 + k);
+  return r < 0.15 ? 'lie' : r < 0.32 ? 'stand' : 'graze';
+}
+
+const CYCLE = ['up', 'lower', 'graze', 'graze', 'chew', 'graze'] as const;
+
+/**
+ * The pose of an animal at time `t`: a grazer raises its head, lowers it, grazes for twice as long,
+ * chews, and goes round again, flicking its ear and tail now and then in place of the first raised
+ * moment; a standing one looks about and flicks; a lying one does not move. `ph` is where in the
+ * round it begins, `every` how long a round of three steps takes.
+ */
+export function poseAt(
+  habit: Habit,
+  t: number,
+  ph: number,
+  every: number,
+  seed: number,
+): AnimalPose {
+  if (habit === 'lie') return 'lie';
+  const n = Math.floor((t + ph * every) / (every / 3)),
+    step = ((n % 6) + 6) % 6,
+    round = Math.floor(n / 6),
+    flick = lot(round, seed & 0xffff, 3) < (habit === 'stand' ? 0.5 : 0.3);
+  if (habit === 'stand') return flick && step < 2 ? 'flick' : 'up';
+  const pose = CYCLE[step];
+  return pose === 'up' && flick ? 'flick' : pose;
+}
+
+/** The coat of animal `k` and the way it faces, from the id alone. */
+export function coatOf(id: string, k: number, kind: 'sheep' | 'cow') {
+  return {
+    coat: Math.min(COATS[kind] - 1, Math.floor(lotOf(id, 100 + k) * COATS[kind])),
+    facing: lotOf(id, 110 + k) < 0.5 ? ('l' as const) : ('r' as const),
+  };
+}
+
 interface Grazer {
   s: Sprite;
   kind: 'sheep' | 'cow';
+  coat: number;
+  facing: 'l' | 'r';
+  habit: Habit;
+  seed: number;
+  /** the frame it shows now, so a still animal is not given its texture again */
+  shown: string;
   /** seconds between lowering and raising the head, and where in that it begins */
   every: number;
   ph: number;
@@ -63,6 +132,9 @@ export class AmbientLife {
   /** the birds' own time: it runs on while the game is paused */
   private sky = 0;
   private lastNow = 0;
+  /** the night the animals are tinted for, and its step, so they are only touched when it moves */
+  private night = 0;
+  private nightStep = -1;
 
   constructor(
     private readonly atlas: AtlasRegistry,
@@ -97,7 +169,9 @@ export class AmbientLife {
         foot = worldToTile(body.x, body.y);
       for (let k = 0; k < n && this.animals < MAX_ANIMALS; k++) {
         const kind = lotOf(id, 2 + k) < 0.55 ? 'sheep' : 'cow',
-          s = add(`fx/${kind}_0`);
+          { coat, facing } = coatOf(id, k, kind),
+          habit = habitOf(id, k),
+          s = add(animalFrame(kind, coat, habit === 'lie' ? 'lie' : 'up', facing));
         if (!s) continue;
         // the yard: tiles up to two from the farm's front, never track, road or water
         let spot: { x: number; y: number } | null = null;
@@ -117,12 +191,19 @@ export class AmbientLife {
         }
         const w = tileToWorld(spot.x, spot.y);
         s.position.set(Math.round(w.x), Math.round(w.y + (body.y - tileToWorld(foot.x, foot.y).y)));
-        s.scale.set(sx * 1.4);
+        // drawn at the size it is shown: the picture's own pixels, times the building's scale
+        s.scale.set(sx);
+        setOwnTint(s, animalTint(this.night));
         herd ??= { x: Math.round(spot.x), y: Math.round(spot.y) };
         s.zIndex = depthKey(Math.round(spot.x), Math.round(spot.y), 12);
         site.grazers.push({
           s,
           kind,
+          coat,
+          facing,
+          habit,
+          seed: Math.floor(lotOf(id, 130 + k) * 65536),
+          shown: '',
           every: 2.5 + lotOf(id, 40 + k) * 3,
           ph: lotOf(id, 50 + k) * 6,
           tx: Math.round(spot.x),
@@ -197,15 +278,23 @@ export class AmbientLife {
     this.sky += this.lastNow ? Math.min(0.1, now - this.lastNow) : 0;
     this.lastNow = now;
     this.checkNow = ++this.frames % 60 === 0;
+    this.dim(night);
     for (const site of this.sites.values()) {
       for (const g of site.grazers) {
         if (this.checkNow) g.ok = this.open(g.tx, g.ty);
         g.s.visible = on && g.ok;
         if (!on) continue;
         // up, lowering, grazing (twice as long), chewing, and round again
-        const step = Math.floor((this.t + g.ph * g.every) / (g.every / 3)) % 6,
-          head = [0, 1, 2, 2, 3, 2][step];
-        g.s.texture = this.atlas.get(`fx/${g.kind}_${head}`).texture;
+        const frame = animalFrame(
+          g.kind,
+          g.coat,
+          poseAt(g.habit, this.t, g.ph, g.every, g.seed),
+          g.facing,
+        );
+        if (frame !== g.shown && this.atlas.has(frame)) {
+          g.s.texture = this.atlas.get(frame).texture;
+          g.shown = frame;
+        }
       }
       if (site.flag) {
         site.flag.visible = on;
@@ -221,6 +310,16 @@ export class AmbientLife {
       });
     }
     this.flock(on ? view : null, night);
+  }
+
+  /** Dim the animals for `night`, in thirty-second steps. */
+  private dim(night: number) {
+    this.night = night;
+    const step = Math.round(Math.max(0, Math.min(1, night)) * 32);
+    if (step === this.nightStep) return;
+    this.nightStep = step;
+    const tint = animalTint(step / 32);
+    for (const site of this.sites.values()) for (const g of site.grazers) setOwnTint(g.s, tint);
   }
 
   /** Birds circle over forest cells in view, at most MAX_BIRDS of them. */

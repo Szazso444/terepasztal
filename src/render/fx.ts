@@ -26,6 +26,9 @@ function eveningness(dayFraction: number): number {
   return Math.max(0, 1 - Math.abs(dayFraction * 24 - 19) / 1.8);
 }
 
+/** The colour of the deepest night, per channel: what the ground and every object are multiplied by. */
+export const NIGHT_TINT = [0.43, 0.5, 0.75] as const;
+
 /**
  * Multiply-blended tint over the world (map plus its void border) that follows the clock and
  * darkens further in rain. Lives inside the world container so only the world is tinted.
@@ -57,7 +60,7 @@ export class DayNight {
     const d = enabled ? duskness(dayFraction) * (1 - n) : 0;
     const day = [1, 1, 1];
     // a floor under the dark, so grass, forest and rock keep three values at night
-    const night = [0.43, 0.5, 0.75];
+    const night = NIGHT_TINT;
     const dusk = [1.0, 0.78, 0.6];
     // dawn: pink over a cool blue, not the evening's orange
     const dawn = [1.0, 0.68, 0.72];
