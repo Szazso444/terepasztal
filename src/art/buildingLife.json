@@ -268,7 +268,25 @@
     "structures/warehouse_5": [
       { "dx": -26.31, "dy": -52.9, "work": false },
       { "dx": 23.82, "dy": -31.91, "work": false }
-    ]
+    ],
+    "structures/workshop": [{ "dx": 0, "dy": -82, "work": true }],
+    "structures/workshop_lv2": [{ "dx": 0, "dy": -82, "work": true }],
+    "structures/workshop_lv2_r1": [{ "dx": 53.5, "dy": -55, "work": true }],
+    "structures/workshop_lv2_r3": [{ "dx": -53.5, "dy": -55, "work": true }],
+    "structures/workshop_lv3": [{ "dx": 0, "dy": -82, "work": true }],
+    "structures/workshop_lv3_r1": [{ "dx": 53.5, "dy": -55, "work": true }],
+    "structures/workshop_lv3_r3": [{ "dx": -53.5, "dy": -55, "work": true }],
+    "structures/workshop_lv4": [
+      { "dx": 0, "dy": -90, "work": true },
+      { "dx": -19, "dy": -70, "work": true }
+    ],
+    "structures/workshop_lv4_r1": [
+      { "dx": 53.5, "dy": -63, "work": true },
+      { "dx": 34.5, "dy": -62, "work": true }
+    ],
+    "structures/workshop_lv4_r3": [{ "dx": -53.5, "dy": -63, "work": true }],
+    "structures/workshop_r1": [{ "dx": 53.5, "dy": -55, "work": true }],
+    "structures/workshop_r3": [{ "dx": -53.5, "dy": -55, "work": true }]
   },
   "cranes": {
     "structures/quarry_1": {

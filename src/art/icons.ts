@@ -317,6 +317,99 @@ function bread(): PixelBuf {
   return b;
 }
 
+/** Goods: a square wooden crate, framed, with one brace corner to corner over dark boards. */
+function goods(): PixelBuf {
+  const b = new PixelBuf(S, S);
+  const wood = PAL.cargoGoods;
+  const pale = shade(wood, 1.28);
+  const mid = shade(wood, 1.06);
+  b.rect(2, 2, 12, 12, shade(wood, 0.66));
+  for (const y of [7, 10]) b.rect(4, y, 8, 1, shade(wood, 0.5));
+  for (let k = 0; k < 8; k++) {
+    b.set(4 + k, 11 - k, pale);
+    if (k < 7) b.set(5 + k, 11 - k, mid);
+    if (k < 7) b.set(4 + k, 10 - k, pale);
+  }
+  b.rect(2, 2, 12, 2, pale);
+  b.rect(2, 12, 12, 2, mid);
+  b.rect(2, 4, 2, 8, pale);
+  b.rect(12, 4, 2, 8, mid);
+  for (const [x, y] of [
+    [2, 2],
+    [13, 2],
+    [2, 13],
+    [13, 13],
+  ])
+    b.set(x, y, PAL.iron[2]);
+  b.outline(PAL.outline, 220);
+  return b;
+}
+/** Electronics: a chip on its green board, gold legs on all four sides. */
+function electronics(): PixelBuf {
+  const b = new PixelBuf(S, S);
+  const board = PAL.cargoElectronics;
+  b.rect(1, 1, 14, 14, shade(board, 0.78));
+  b.rect(1, 1, 14, 1, shade(board, 1.12));
+  b.rect(1, 1, 1, 14, shade(board, 1.12));
+  for (const k of [5, 7, 9, 11]) {
+    b.rect(k - 1, 3, 1, 10, PAL.brass);
+    b.rect(3, k - 1, 10, 1, PAL.brass);
+  }
+  b.rect(4, 4, 8, 8, [46, 50, 58]);
+  b.rect(4, 4, 8, 1, [84, 90, 100]);
+  b.rect(4, 4, 1, 8, [84, 90, 100]);
+  b.rect(6, 6, 2, 2, [150, 158, 166]);
+  b.outline(PAL.outline, 220);
+  return b;
+}
+/** Plastics: a coral bottle with a pale cap beside a teal tub. */
+function plastics(): PixelBuf {
+  const b = new PixelBuf(S, S);
+  const c = PAL.cargoPlastics;
+  // the bottle: cap, neck, shoulders and body
+  b.rect(4, 1, 3, 2, PAL.white);
+  b.rect(4, 3, 3, 1, shade(c, 0.8));
+  b.rect(3, 4, 5, 1, c);
+  b.rect(2, 5, 7, 9, c);
+  b.rect(3, 5, 1, 8, shade(c, 1.3));
+  b.rect(7, 5, 2, 9, shade(c, 0.78));
+  b.rect(2, 8, 7, 3, PAL.white);
+  b.rect(7, 8, 2, 3, shade(PAL.white, 0.82));
+  // the tub in front of it
+  b.rect(9, 8, 6, 2, shade(PAL.cyanDark, 1.3));
+  b.rect(10, 10, 5, 4, PAL.cyanDark);
+  b.rect(10, 10, 1, 4, shade(PAL.cyanDark, 1.3));
+  b.rect(13, 10, 2, 4, shade(PAL.cyanDark, 0.78));
+  b.outline(PAL.outline, 220);
+  return b;
+}
+/** Luxury: a cut gem, plum in colour, its table and left facets catching the light. */
+function luxury(): PixelBuf {
+  const b = new PixelBuf(S, S);
+  const c = PAL.cargoLuxury;
+  const tones: RGB[] = [shade(c, 1.45), shade(c, 1.15), c, shade(c, 0.7)];
+  // the crown widens to the girdle, the pavilion runs to a point
+  for (let y = 3; y <= 6; y++) {
+    const hw = 3 + (y - 3);
+    for (let x = 8 - hw; x <= 8 + hw; x++)
+      b.set(x, y, x < 8 - hw + 3 ? tones[1] : x > 8 + hw - 3 ? tones[3] : tones[0]);
+  }
+  for (let y = 7; y <= 14; y++) {
+    const hw = Math.max(0, Math.round(6.4 - (y - 7) * 0.9));
+    for (let x = 8 - hw; x <= 8 + hw; x++)
+      b.set(x, y, x < 8 - hw * 0.4 ? tones[1] : x > 8 + hw * 0.4 ? tones[3] : tones[2]);
+  }
+  b.rect(2, 7, 13, 1, tones[2]);
+  b.set(7, 4, PAL.white);
+  b.set(6, 5, PAL.white);
+  // a glint beside it
+  b.set(13, 2, PAL.brass);
+  b.rect(12, 3, 3, 1, PAL.brass);
+  b.set(13, 4, PAL.brass);
+  b.outline(PAL.outline, 220);
+  return b;
+}
+
 export function generateIconsAtlas(): AtlasImage {
   const ab = new AtlasBuilder();
   const gens: Record<string, () => PixelBuf> = {
@@ -338,6 +431,10 @@ export function generateIconsAtlas(): AtlasImage {
     diesel,
     sand,
     wire,
+    goods,
+    electronics,
+    plastics,
+    luxury,
   };
   for (const [id, g] of Object.entries(gens)) ab.add(`icons/${id}`, g().toImageData(), 8, 8);
   return ab.build(128);
