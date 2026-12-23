@@ -17,15 +17,23 @@ import {
  * too, so a boiler is round again. Light and coloured paint stay as they are, and so does a soft
  * shadow on the ground (half-clear black).
  *
+ * The same pass draws the sheet the way the painted houses are drawn. A render shrunk to two texels
+ * a pixel is soft, and at the closest zoom it stands among crisp things: its detail is brought out
+ * (`SHARP`, never by more than `SHARP_MOST` a texel), and the lower and side rims are darkened a
+ * little (`RIM`), as the art direction asks of everything that stands.
+ *
  * It is one pass over the sheet when it is loaded, and nothing after that. The files keep the
  * renders as they came: to change the tone, change the numbers here.
  */
+export const SHARP = 1.05,
+  SHARP_MOST = 0.15,
+  RIM = 0.32;
 const FLOOR = 32 / 255,
   KNEE = 150 / 255,
   IRON = 0.17,
   SLATE = [0.92, 1, 1.13];
 
-const VERTEX = `
+const VERTEX = `#version 300 es
 in vec2 aPosition;
 in vec2 aUV;
 out vec2 vUV;
@@ -38,11 +46,14 @@ void main() {
   gl_Position = vec4((m * vec3(aPosition, 1.0)).xy, 0.0, 1.0);
 }`;
 const f = (n: number) => n.toFixed(5);
-const FRAGMENT = `
+const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 vUV;
 out vec4 finalColor;
 uniform sampler2D uTexture;
+vec4 at(ivec2 q) {
+  return texelFetch(uTexture, clamp(q, ivec2(0), textureSize(uTexture, 0) - 1), 0);
+}
 void main() {
   vec4 p = texture(uTexture, vUV);
   if (p.a < 0.004) {
@@ -50,6 +61,17 @@ void main() {
     return;
   }
   vec3 c = p.rgb / p.a;
+  // what stands round this texel: frames lie a clear texel apart, so nothing of another shows
+  ivec2 q = ivec2(vUV * vec2(textureSize(uTexture, 0)));
+  vec4 left = at(q + ivec2(-1, 0)), right = at(q + ivec2(1, 0)),
+    up = at(q + ivec2(0, -1)), down = at(q + ivec2(0, 1)),
+    round4 = 2.0 * (left + right + up + down) + at(q + ivec2(-1, -1)) + at(q + ivec2(1, -1))
+      + at(q + ivec2(-1, 1)) + at(q + ivec2(1, 1));
+  vec3 crisp = round4.a > 1.0
+    ? clamp((c - round4.rgb / round4.a) * ${f(SHARP)}, -${f(SHARP_MOST)}, ${f(SHARP_MOST)})
+    : vec3(0.0);
+  float rim = clamp((p.a - 0.5) * 2.0, 0.0, 1.0)
+    * max(1.0 - down.a, 0.6 * (1.0 - min(left.a, right.a)));
   float luma = dot(c, vec3(0.299, 0.587, 0.114));
   float t = clamp(luma / ${f(KNEE)}, 0.0, 1.0);
   float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
@@ -58,6 +80,7 @@ void main() {
     + ${f(FLOOR)} * (1.0 - t) * (1.0 - t);
   float solid = clamp((p.a - 0.47) / 0.35, 0.0, 1.0);
   c = clamp(c + (raised - luma) * solid * vec3(${SLATE.map(f).join(', ')}), 0.0, 1.0);
+  c = clamp((c + crisp) * (1.0 - ${f(RIM)} * rim), 0.0, 1.0);
   finalColor = vec4(c * p.a, p.a);
 }`;
 

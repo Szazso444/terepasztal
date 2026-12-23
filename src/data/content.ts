@@ -1905,7 +1905,9 @@ export interface WheelFit {
 export interface LoadFit {
   /** the model is closed on top (a covered hopper): no overlay, as under a roof it would float */
   none?: boolean;
-  /** world px the overlay is raised (the floor of a deep wagon is below its rim) */
+  /** the heap is a picture of its own, made to this wagon's opening (`loadFrame`) */
+  own?: boolean;
+  /** world px the overlay is raised over a flat wagon's deck; negative in a well */
   lift?: number;
   /** how many overlays are laid along the body, `spacing` tiles apart centre to centre (default 1) */
   copies?: number;

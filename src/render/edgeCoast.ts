@@ -102,10 +102,10 @@ export function coastShore(t: number, length: number, seed: number): number {
 
 /**
  * Whether the map point (x, y), tiles, lies under the sea of the coast: closer to the outline than
- * the shore is and `margin` tiles past it, where the shallows still run over the ground (so a tree
- * right at the water's edge goes too). A tree or a flower there would stand in the sea.
+ * the shore is and `margin` tiles past it, where the shallows still run over the ground: a tree or a
+ * flower there would stand in the sea, and one on the very rim hangs over it.
  */
-export function seaCovers(x: number, y: number, w: number, h: number, margin = 0.3): boolean {
+export function seaCovers(x: number, y: number, w: number, h: number, margin = 0.6): boolean {
   // too far in from every edge for any shore to reach
   if (Math.min(x + 0.5, y + 0.5, w - 0.5 - x, h - 0.5 - y) >= COAST_WOBBLE + margin) return false;
   // each edge as paintCoast has it: the tiles along it, how far in the point is, the edge's length
@@ -139,16 +139,50 @@ export function tileUnderSea(x: number, y: number, w: number, h: number): boolea
 }
 
 /**
+ * Tiles in from the outline over which the waves of open water die down to the calm colour of the
+ * sea past the map. Stopped at the shore alone they ended along a ruler line.
+ */
+export const CALM_TILES = 6;
+/** The layers that calm the water, and the alpha of each: together they leave a tenth of a wave. */
+const CALM_LAYERS = 9;
+const CALM_ALPHA = 0.23;
+/** Tiles of water left as they are before a shore, so none of the calm lies on land. */
+const CALM_CLEAR = 1.2;
+
+/**
+ * How far in from the outline the calm may reach `t` tiles along an edge, 0 to CALM_TILES: to a
+ * little before the first land on the way in, here and a tile to either side. `water(along, depth)`
+ * says whether that tile, counted from the edge's start and from the outline, is open water.
+ */
+export function calmReach(
+  t: number,
+  length: number,
+  water: (along: number, depth: number) => boolean,
+): number {
+  let reach = CALM_TILES;
+  for (let a = Math.floor(t - 1); a <= Math.floor(t + 1); a++) {
+    if (a < 0 || a >= length) continue;
+    let depth = 0;
+    while (depth < CALM_TILES + 2 && water(a, depth)) depth++;
+    // the nearer the column, the more its land counts
+    const beside = Math.max(0, Math.abs(a + 0.5 - t) - 0.5);
+    reach = Math.min(reach, Math.max(0, depth - CALM_CLEAR) + beside * CALM_TILES);
+  }
+  return reach;
+}
+
+/**
  * An irregular coast of shallows along the map's four edges, over the painted ground and under what
  * stands on it, so the land does not stop at a ruler line: the edge strip past it starts from the
  * same colour. It follows the ground: `lift` gives the screen offset of the ground at a tile point
- * of the map.
+ * of the map, and `water` whether a tile is open water, whose waves die down toward the edge.
  */
 export function paintCoast(
   g: Graphics,
   w: number,
   h: number,
   lift: (x: number, y: number) => number,
+  water: (x: number, y: number) => boolean = () => false,
 ): Graphics {
   g.label = 'coast';
   g.clear();
@@ -176,6 +210,26 @@ export function paintCoast(
       shore.push(at(t, coastShore(t, e.length, edge)));
     }
     g.poly([...out, ...shore.slice().reverse().flat()]).fill({ color: COAST_COLOR });
+    const calm: number[] = [],
+      open = (along: number, depth: number) =>
+        water(
+          e.x + e.ax * (along + 0.5) + e.ix * (depth + 0.5),
+          e.y + e.ay * (along + 0.5) + e.iy * (depth + 0.5),
+        );
+    for (let t = 0; t <= e.length; t += COAST_STEP) calm.push(calmReach(t, e.length, open));
+    for (let layer = 0; layer < CALM_LAYERS; layer++) {
+      const share = (layer + 1) / CALM_LAYERS,
+        near: number[] = [],
+        far: number[][] = [];
+      for (let n = 0, t = 0; t <= e.length; n++, t += COAST_STEP) {
+        const shore = coastShore(t, e.length, edge),
+          // each layer wanders by itself, so no two of them end along one line
+          wander = 0.55 + 0.9 * surfaceNoise(t * 0.34, edge * 9.1 + layer * 2.3, 977);
+        near.push(...at(t, shore));
+        far.push(at(t, shore + Math.max(0, calm[n] - shore) * Math.min(1, share * wander)));
+      }
+      g.poly([...near, ...far.reverse().flat()]).fill({ color: COAST_COLOR, alpha: CALM_ALPHA });
+    }
     COAST_LAYERS.forEach(([reach, alpha], layer) => {
       const near: number[] = [],
         far: number[][] = [];

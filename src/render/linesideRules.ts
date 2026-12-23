@@ -112,10 +112,19 @@ export function planLineside(
     runs = runsOf(env.rails),
     out: Piece[] = [],
     taken = new Set<string>();
-  for (const p of also) for (const t of p.tiles) taken.add(`${t.x},${t.y}`);
+  /** the tiles something stands up on, and not only lies */
+  const standing = new Set<string>();
+  for (const p of also)
+    for (const t of p.tiles) {
+      taken.add(`${t.x},${t.y}`);
+      if (p.layer === 'object') standing.add(`${t.x},${t.y}`);
+    }
   for (const s of sites) {
     for (let y = s.y; y < s.y + s.h; y++)
-      for (let x = s.x; x < s.x + s.w; x++) taken.add(`${x},${y}`);
+      for (let x = s.x; x < s.x + s.w; x++) {
+        taken.add(`${x},${y}`);
+        standing.add(`${x},${y}`);
+      }
     for (const door of [s.street, s.platform])
       if (door) taken.add(`${door.reach.x},${door.reach.y}`);
   }
@@ -124,7 +133,14 @@ export function planLineside(
       !taken.has(key(t)) &&
       !env.track(t.x, t.y) &&
       !env.road?.(t.x, t.y) &&
-      staticBlock(map, t.x, t.y, { ground: 'any', scatter: false, level }) === null;
+      staticBlock(map, t.x, t.y, { ground: 'any', scatter: false, level }) === null,
+    /** Something stands right behind the tile: what is drawn `FAR_BACK` would show behind it. */
+    backed = (t: Tile) =>
+      [
+        [1, 0],
+        [0, 1],
+        [1, 1],
+      ].some(([dx, dy]) => standing.has(`${t.x - dx},${t.y - dy}`));
   /** Stands `name` at (tx, ty) if tile `t` is free; the pole that a wire hangs from is given back. */
   const stand = (
     name: string,
@@ -135,7 +151,7 @@ export function planLineside(
     kind: string,
     back = 0,
   ) => {
-    if (!free(t, level)) return null;
+    if (!free(t, level) || (back > 0 && backed(t))) return null;
     taken.add(key(t));
     const p: Piece = {
       id: `line|${t.x + map.originX},${t.y + map.originY}|${kind}`,

@@ -1,5 +1,6 @@
 import type { Sprite, Texture } from 'pixi.js';
 import type { WindState } from '../sim/wind';
+import type { Shedding } from './leafFall';
 import { TREE_SWAY, gustAt, lot, treeLean } from './lifeMotion';
 
 /** Trees are kept in cells of this many world px, so a frame looks only at those in view. */
@@ -11,8 +12,8 @@ const GUST_AT = 0.7;
 /** Trees this close to a train (tiles on the ground, either axis) and in front of it turn see-through. */
 const FADE_TILES = 1.3;
 /** How see-through their lower part gets, in steps, and how fast (per second) they ease there and back. */
-export const FADE_ALPHA = 0.35;
-const FADE_STEPS = [1, 0.7, 0.5, FADE_ALPHA];
+export const FADE_ALPHA = 0.38;
+const FADE_STEPS = [1, 0.8, 0.6, FADE_ALPHA];
 const FADE_RATE = 6;
 /** A tree reads the gust once in this many of its moves: a gust is slow, and dear to read. */
 const GUST_EVERY = 4;
@@ -20,6 +21,8 @@ const GUST_EVERY = 4;
 /** One tree: its sprite and what it was drawn at, and how it moves. */
 interface Tree {
   s: Sprite;
+  /** its picture's name */
+  key: string;
   height: number;
   scaleY: number;
   amp: number;
@@ -63,7 +66,7 @@ export class TreeSway {
   private readonly faded = new Set<Tree>();
 
   /** Sprite `s`, already placed and scaled, is a `kind` of plant; one that does not sway is left. */
-  add(s: Sprite, kind: string, faded: ((level: number) => Texture) | null = null) {
+  add(s: Sprite, kind: string, faded: ((level: number) => Texture) | null = null, key = kind) {
     const sway = TREE_SWAY[kind];
     if (!sway) return;
     const [amp, hz] = sway,
@@ -74,6 +77,7 @@ export class TreeSway {
     if (!trees) this.cells.set(cell, (trees = new Set()));
     trees.add({
       s,
+      key,
       height: s.height,
       scaleY: s.scale.y,
       amp: amp * (0.85 + 0.3 * lot(x, y, 461)),
@@ -103,6 +107,35 @@ export class TreeSway {
         const trees = this.cells.get(cellOf(x * CELL, y * CELL));
         if (trees) this.sway(trees, wind);
       }
+  }
+
+  /** How many plants stand in `view` (world px), and one of them at random. */
+  inView(view: View): { count: number; pick(): Shedding | null } {
+    const found: Set<Tree>[] = [];
+    let count = 0;
+    for (let y = Math.floor(view.y / CELL); y <= Math.floor((view.y + view.h + MARGIN) / CELL); y++)
+      for (let x = Math.floor(view.x / CELL); x <= Math.floor((view.x + view.w) / CELL); x++) {
+        const trees = this.cells.get(cellOf(x * CELL, y * CELL));
+        if (!trees?.size) continue;
+        found.push(trees);
+        count += trees.size;
+      }
+    return {
+      count,
+      pick: () => {
+        let k = Math.floor(Math.random() * count);
+        for (const trees of found) {
+          if (k >= trees.size) {
+            k -= trees.size;
+            continue;
+          }
+          for (const { s, key, height } of trees)
+            if (k-- === 0)
+              return s.destroyed || !s.visible ? null : { key, x: s.x, y: s.y, height };
+        }
+        return null;
+      },
+    };
   }
 
   /**

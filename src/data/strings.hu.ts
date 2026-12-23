@@ -88,7 +88,7 @@ export const HU: Strings = {
     pausedPillTip:
       'Az idő áll. Építkezz nyugodtan; a Szóközzel vagy a lejátszás gombbal indítható.',
     runningNote: (key: string) => `Most már telik az idő. Szünet: ${key}.`,
-    sky: { clear: 'Derült', rain: 'Eső', fog: 'Köd' },
+    sky: { clear: 'Derült', rain: 'Eső', fog: 'Köd', snow: 'Havazás' },
     weatherToggle: 'Időjárás',
     weatherToggleHint: 'Az eső, a köd és az évszakok be- és kikapcsolása',
     weatherToggleHintNow: (now: string) =>

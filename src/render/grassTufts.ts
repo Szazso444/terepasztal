@@ -32,6 +32,11 @@ export const TUFT_ALPHA = 0.66;
 export interface TuftMesh {
   /** x, y pairs, 4 vertices per segment. */
   positions: Float32Array;
+  /**
+   * x, y, z per vertex, for the wind (grassWind.ts): where the tuft stands in the world, and how far
+   * up the blade the vertex is, in px.
+   */
+  sway: Float32Array;
   /** Two triangles per segment. */
   indices: Uint32Array;
   /** 0xRRGGBB, the ground's tuft colour times the chunk tint. */
@@ -39,14 +44,23 @@ export interface TuftMesh {
   alpha: number;
 }
 
-/** One mesh per ground of `TUFT_COLOURS`, in its order, from `[sx, sy, length, ground]` quads. */
-export function buildTuftMeshes(grass: ArrayLike<number>, tint: number): TuftMesh[] {
+/**
+ * One mesh per ground of `TUFT_COLOURS`, in its order, from `[sx, sy, length, ground]` quads. The
+ * picture they lie on has its corner at (left, top) in the world.
+ */
+export function buildTuftMeshes(
+  grass: ArrayLike<number>,
+  tint: number,
+  left = 0,
+  top = 0,
+): TuftMesh[] {
   const half = TUFT_WIDTH / 2;
   return TUFT_COLOURS.map(([ground, base]) => {
     let tufts = 0;
     for (let i = 0; i + 3 < grass.length; i += 4) if (grass[i + 3] === ground) tufts++;
     const segments = tufts * TUFT_BLADES.length;
     const positions = new Float32Array(segments * 8);
+    const sway = new Float32Array(segments * 12);
     const indices = new Uint32Array(segments * 6);
     let s = 0;
     for (let i = 0; i + 3 < grass.length; i += 4) {
@@ -69,6 +83,10 @@ export function buildTuftMeshes(grass: ArrayLike<number>, tint: number): TuftMes
           [x0 + nx, y0 + ny, x0 - nx, y0 - ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny],
           s * 8,
         );
+        const wx = sx + left,
+          wy = sy + top,
+          up = length * share;
+        sway.set([wx, wy, 0, wx, wy, 0, wx, wy, up, wx, wy, up], s * 12);
         indices.set([v, v + 1, v + 2, v + 2, v + 1, v + 3], s * 6);
         s++;
       }
@@ -76,6 +94,6 @@ export function buildTuftMeshes(grass: ArrayLike<number>, tint: number): TuftMes
     let colour = 0;
     for (let j = 0; j < 3; j++)
       colour |= Math.round((base[j] * ((tint >> (16 - j * 8)) & 255)) / 255) << (16 - j * 8);
-    return { positions, indices, colour, alpha: TUFT_ALPHA };
+    return { positions, sway, indices, colour, alpha: TUFT_ALPHA };
   });
 }

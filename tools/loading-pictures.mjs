@@ -378,8 +378,11 @@ function chunk(type, data) {
   return out;
 }
 
-/** An 8-bit indexed (colour type 3) PNG: PLTE, one IDAT, scanlines with no filter. */
-export function encodeIndexed(width, height, palette, indices) {
+/**
+ * An 8-bit indexed (colour type 3) PNG: PLTE, one IDAT, scanlines with no filter. `alpha` gives the
+ * opacity of the palette's colours in order (tRNS); left out, all of them are opaque.
+ */
+export function encodeIndexed(width, height, palette, indices, alpha) {
   const raw = Buffer.alloc((width + 1) * height);
   for (let y = 0; y < height; y++) {
     const row = y * (width + 1);
@@ -394,6 +397,7 @@ export function encodeIndexed(width, height, palette, indices) {
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', head),
     chunk('PLTE', palette),
+    ...(alpha ? [chunk('tRNS', alpha)] : []),
     chunk('IDAT', deflateSync(raw, { level: 9 })),
     chunk('IEND', new Uint8Array(0)),
   ]);

@@ -1,5 +1,6 @@
 import { drawBit, layGreen, paintRim, paintSand, RIM_STEP, strew, vergeAt } from './beachPaint';
 import { duneLight } from './duneLight';
+import { lumaOf, sunLight } from './sunLight';
 import { Material, materialAt, snowLineAt, stoneFill, type LandscapeMap } from './landscapeModel';
 import {
   heightFactor,
@@ -57,7 +58,9 @@ let map: LandscapeMap,
   reduced: Uint8ClampedArray;
 // No map yet: every job is turned away until the first one arrives.
 let version = -1,
-  tint = 0xffffff;
+  tint = 0xffffff,
+  // how much of the ground the winter's snow covers, 0..1
+  winter = 0;
 /** The towns' paving: the paved tiles and the doorsteps, with the outline drawn from them. */
 let paving = new TownPaving(0, 0, 0, 0, []);
 /** The buildings' yards and door paths (buildingYard.ts). */
@@ -107,6 +110,7 @@ self.onmessage = async (event: MessageEvent) => {
       version = data.version;
       tint = data.tint;
       sink = data.bed ? BED_SINK : 0;
+      winter = data.snow ?? 0;
       paving = new TownPaving(
         map.w,
         map.h,
@@ -363,9 +367,19 @@ self.onmessage = async (event: MessageEvent) => {
         // A road is painted over the yards and under the paving (roadPaint.ts), out of the water
         // but over the bank up to a bridge deck's end; it fades out over the paving's fringe,
         // short of its outline.
-        if (!solid && roads.near(tileIndex) && roads.weigh(tx, ty, tileIndex) > 0) {
+        let road = 0;
+        if (!solid && roads.near(tileIndex) && (road = roads.weigh(tx, ty, tileIndex)) > 0) {
           const wet = waterWeight * (1 - roads.abutment(tx, ty, tileIndex));
           roads.paint(tx, ty, color, (1 - wet) * pavingFade(pave), tint, waterWeight);
+        }
+        // winter's snow, off the sand, the water and the roads' wheel tracks; the grass between
+        // its patches is pale and dry
+        let fallen = 0;
+        if (winter > 0 && !solid) {
+          fallen = winterSnow(wx, wy, winter) * (1 - sand) * (1 - 0.7 * road);
+          const dry = 0.5 * (1 - Math.max(waterWeight, sand, ice)),
+            luma = lumaOf(color);
+          for (let c = 0; c < 3; c++) color[c] += (luma * WINTER_GRASS[c] - color[c]) * dry;
         }
         let shade = 1,
           // how much of a slope's shade this ground takes (groundShade)
@@ -414,9 +428,15 @@ self.onmessage = async (event: MessageEvent) => {
             solid || terrain === Terrain.Ice ? null : color,
             Math.max(waterWeight, ice, rubble),
             source,
+            fallen,
           );
           shade = duneLight(color, shade, sand * (1 - Math.max(waterWeight, ice, snowed)));
-        }
+          // water, ice and snow have a light of their own, and paving that of its level
+          if (pave <= 0)
+            shade +=
+              (sunLight(shade, lumaOf(color)) - shade) * (1 - Math.max(waterWeight, ice, snowed));
+        } else if (fallen > 0 && waterWeight < 1)
+          laySnow(fallen, wx, wy, shade, 1, color, waterWeight, source);
         if (pave > -PAVING_FRINGE) {
           // The ground under the season's tint, then the paving, or the packed earth just outside
           // it, over its land: neither reaches into water.
@@ -507,6 +527,7 @@ self.onmessage = async (event: MessageEvent) => {
         const tile = Math.round(ty) * map.w + Math.round(tx);
         const line = snowLineAt(map, snowLevels, tile) - 0.25;
         if (reliefHeight(map, relief, tx, ty) / relief.style.step >= line) continue;
+        if (winter > 0 && winterSnow(tx + ox, ty + oy, winter) > 0.5) continue;
         // none on a wall, nor on a ledge in it, nor on ground a taller bank hides from the camera
         if (raised && !tuftShows(map, relief, tx, ty)) continue;
         const sx = (tx - ty) * 32 - left,
@@ -802,6 +823,50 @@ const SNOW_CAP = [220, 225, 228];
 const ICE_TONE = [0.76, 0.82, 0.78];
 /** The moraine's rubble: grey, under the same light. */
 const RUBBLE_TONE = [0.72, 0.76, 0.74];
+/** What the grass between patches of snow keeps of its light in red, green and blue: straw. */
+const WINTER_GRASS = [1.1, 1.0, 0.72];
+/**
+ * How much of the ground at world point (wx, wy) winter's snow covers when it covers the share
+ * `cover` of all ground: drifts some two tiles wide with ragged, soft edges.
+ */
+function winterSnow(wx: number, wy: number, cover: number) {
+  const n =
+    surfaceNoise(wx * 0.42, wy * 0.42, 651) * 0.5 +
+    surfaceNoise(wx * 1.5, wy * 1.5, 653) * 0.32 +
+    surfaceNoise(wx * 7, wy * 7, 655) * 0.18;
+  // the noise gathers round its middle
+  return unit((cover - 0.5) * 1.4 + (0.56 - n) / 0.1);
+}
+/**
+ * Snow over `color`, as much as `amount` says and none on `water`: a river stays open. See
+ * `previewLooks` for how it is lit.
+ */
+function laySnow(
+  amount: number,
+  wx: number,
+  wy: number,
+  shade: number,
+  factor: number,
+  color: number[],
+  water: number,
+  source: Uint8ClampedArray,
+) {
+  const snow = amount * (1 - water);
+  snowed = snow;
+  if (snow <= 0) return;
+  // the snow picture's own texture where the wild sheet has it, else the ground's brightness
+  const wild = hasWildSheet(source);
+  if (wild) surfaceColor(source, Material.Snow, wx, wy, snowColor);
+  const texture = wild
+    ? 1
+    : Math.min(1, 0.88 + (0.12 * (color[0] + color[1] + color[2])) / 3 / 140);
+  for (let c = 0; c < 3; c++) {
+    const season = ((tint >> (16 - c * 8)) & 255) / 255,
+      lit = (texture * snowChannelLight(shade, c)) / (shade * factor),
+      kept = snowTint(season) / season;
+    color[c] += ((wild ? snowColor[c] : PLAIN_SNOW[c]) * lit * kept - color[c]) * snow;
+  }
+}
 /**
  * Looks from the relief style (the shipped style has the height light and snow): higher levels
  * paint lighter (ground level unchanged), snow patches from the tile's snow line and full snow a
@@ -823,38 +888,26 @@ function previewLooks(
   color: number[] | null,
   water: number,
   source: Uint8ClampedArray,
+  fallen: number,
 ) {
   const style = relief.style,
     level = Math.max(0, z / style.step);
   let factor = 1;
   if (style.heightLight) factor *= heightFactor(level, style.heightLight);
-  if (style.snow && color) {
-    const above = level - snowLine,
-      // Half cover (patches) on the snow line's level, full cover from the level above.
-      cover = 0.5 * unit((above + 0.25) / 0.25) + 0.5 * unit((above - 0.75) / 0.25);
-    if (cover > 0) {
-      const n =
-          surfaceNoise(wx * 1.3, wy * 1.3, 641) * 0.8 + surfaceNoise(wx * 6, wy * 6, 643) * 0.2,
+  if (color) {
+    let amount = fallen * (1 - 0.75 * steep);
+    if (style.snow) {
+      const above = level - snowLine,
+        // Half cover (patches) on the snow line's level, full cover from the level above.
+        cover = 0.5 * unit((above + 0.25) / 0.25) + 0.5 * unit((above - 0.75) / 0.25);
+      if (cover > 0) {
+        const n =
+          surfaceNoise(wx * 1.3, wy * 1.3, 641) * 0.8 + surfaceNoise(wx * 6, wy * 6, 643) * 0.2;
         // Patchy snow keeps off steep rock; full snow covers everything.
-        amount = unit((cover - n) / 0.06) * (cover < 0.99 ? 1 - 0.6 * steep : 1);
-      // none on water: a river stays open above the snow line
-      const snow = amount * (1 - water);
-      snowed = snow;
-      if (snow > 0) {
-        // the snow picture's own texture where the wild sheet has it, else the ground's brightness
-        const wild = hasWildSheet(source);
-        if (wild) surfaceColor(source, Material.Snow, wx, wy, snowColor);
-        const texture = wild
-          ? 1
-          : Math.min(1, 0.88 + (0.12 * (color[0] + color[1] + color[2])) / 3 / 140);
-        for (let c = 0; c < 3; c++) {
-          const season = ((tint >> (16 - c * 8)) & 255) / 255,
-            lit = (texture * snowChannelLight(shade, c)) / (shade * factor),
-            kept = snowTint(season) / season;
-          color[c] += ((wild ? snowColor[c] : PLAIN_SNOW[c]) * lit * kept - color[c]) * snow;
-        }
+        amount = Math.max(amount, unit((cover - n) / 0.06) * (cover < 0.99 ? 1 - 0.6 * steep : 1));
       }
     }
+    if (amount > 0) laySnow(amount, wx, wy, shade, factor, color, water, source);
   }
   if (style.shadows) {
     // three reaches averaged, so a terrace's edge gives a soft penumbra, not a hard black band

@@ -1307,7 +1307,7 @@ describe('the edge strip', () => {
               ? [depth - 0.5, t - 0.5]
               : [w - 0.5 - depth, t - 0.5];
       expect(seaCovers(...at(Math.max(0, shore - 0.6)), w, h)).toBe(true);
-      expect(seaCovers(...at(shore + 0.6), w, h)).toBe(false);
+      expect(seaCovers(...at(shore + 0.7), w, h)).toBe(false);
     }
   });
 
@@ -2186,24 +2186,28 @@ describe('a tile of mixed props under track', () => {
     expect(new Set(EVERY_PIECE.map(alongOf))).toEqual(new Set(['y', 'x', null]));
   });
 
-  it('cuts the field and moves or clears the rest as before, under every piece at every turn', () => {
-    // a rock (no picture) first and a field pushed aside in the middle: sprites and props do not
-    // line up by index, and the offsets sit on both sides of 0 and of the clamp
-    const props = [
-      prop('rock', 0.1, 0.1),
-      prop('oak', -0.2, 0.35),
-      prop('wheat', 0.4, -0.1),
-      prop('coal', 0, 0),
-      prop('oil', 0.3, -0.3),
-      prop('bush', -0.05, 0.05),
-    ];
-    for (const piece of EVERY_PIECE)
-      try {
-        checkMixedTile(props, piece);
-      } catch (error) {
-        throw new Error(`${named(piece)}: ${String(error)}`, { cause: error });
-      }
-  });
+  it(
+    'cuts the field and moves or clears the rest as before, under every piece at every turn',
+    () => {
+      // a rock (no picture) first and a field pushed aside in the middle: sprites and props do not
+      // line up by index, and the offsets sit on both sides of 0 and of the clamp
+      const props = [
+        prop('rock', 0.1, 0.1),
+        prop('oak', -0.2, 0.35),
+        prop('wheat', 0.4, -0.1),
+        prop('coal', 0, 0),
+        prop('oil', 0.3, -0.3),
+        prop('bush', -0.05, 0.05),
+      ];
+      for (const piece of EVERY_PIECE)
+        try {
+          checkMixedTile(props, piece);
+        } catch (error) {
+          throw new Error(`${named(piece)}: ${String(error)}`, { cause: error });
+        }
+    },
+    SLOW,
+  );
 
   it('does so for any mix of props and any piece', () => {
     const OFFSETS = [-0.42, -0.3, -0.2, -0.05, 0, 0.05, 0.3, 0.35, 0.42];

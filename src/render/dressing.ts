@@ -87,6 +87,8 @@ export interface DressingHost {
   objects: Container;
   /** a flat layer under the track, below the night overlay; the dressing adds its own children */
   ground: Container;
+  /** a plant of this name that the wind may move (treeSway.ts) */
+  sway?(s: Sprite, kind: string): void;
   /** the places that are dressed, as the game has them now */
   sites(): readonly DressingSite[];
   /** what has been built or drawn since the map was made */
@@ -683,6 +685,7 @@ export class Dressing {
     } else {
       s.zIndex = p.depth;
       objects.addChild(s);
+      this.host.sway?.(s, p.frame);
       if (this.inShade(p)) this.shaded.add(s);
       setOwnTint(s, this.propTint(s));
       // the shadow it casts, from its own pixels as a building's is; a stand-in ellipse if it has none

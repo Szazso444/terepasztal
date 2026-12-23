@@ -1,4 +1,6 @@
-# Painted wagon loads (preview, waiting for the author's yes)
+# Painted wagon loads
+
+Only the narrow crates, bales and logs are still these: `../cargo-loads-2026-12-23` draws the rest.
 
 The `wagons` atlas file (`public/assets/wagons.png` + `.json`, partial) replaces the code-drawn
 cargo overlays of `src/art/rolling.ts` (`rolling/load_heap`, `_crates`, `_bales`, `_logs`, narrow

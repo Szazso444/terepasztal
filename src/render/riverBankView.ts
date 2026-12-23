@@ -53,8 +53,8 @@ export interface BankHost {
   hidden(x: number, y: number): boolean;
   /** the water's shader draws, with its picture of the shore (waterMesh.ts) */
   shaded?(): ReturnType<FloatHost['shaded']>;
-  /** a palm moves in the wind, and fades before a train, as the map's own trees do */
-  sway?(s: Sprite, key: string): void;
+  /** a plant of this name, drawn with picture `key`, that the wind may move (treeSway.ts) */
+  sway?(s: Sprite, kind: string, key: string): void;
 }
 
 interface Placed {
@@ -333,7 +333,7 @@ export class RiverBanks {
       body.alpha = piece.shows ?? 1;
     }
     if (piece.flip) for (const s of [body, foam, under]) if (s) s.scale.x *= -1;
-    if (body && key.startsWith('isle/palm')) host.sway?.(body, key);
+    if (body) host.sway?.(body, id, key);
     const far = FAR_ISLE.test(key);
     for (const s of [body, shade, under]) if (s && far) s.visible = true;
     const burns = BURNS[key];

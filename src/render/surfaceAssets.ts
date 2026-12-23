@@ -381,6 +381,8 @@ const TERRAIN_SNOW = [234, 239, 246];
 const unit = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 export class SurfaceAssets {
+  /** Puts a copied picture under the season (seasonCoat.ts); the world sets it. */
+  coat: ((key: string, f: FrameInfo, copied: Texture) => Texture) | null = null;
   private pictures = new Map<string, Texture>();
   private windows = new Map<string, Texture>();
   /** Where the windows of each lit picture are, for their light on the water. */
@@ -398,15 +400,18 @@ export class SurfaceAssets {
   picture(key: string, f: FrameInfo) {
     let result = this.pictures.get(key);
     if (!result) {
-      result = texture(copy(f).canvas, f);
+      result = this.seasoned(key, f, copy(f).canvas);
       this.pictures.set(key, result);
     }
     return result;
   }
+  private seasoned(key: string, f: FrameInfo, canvas: HTMLCanvasElement) {
+    const copied = texture(canvas, f);
+    return this.coat?.(key, f, copied) ?? copied;
+  }
   /**
-   * Picture `key` with its lower part see-through: the top 40 % is kept, and from there the alpha
-   * eases down to `level` (0..1) by 60 % of the height and stays there. A tree between the eye and
-   * a train shows the train through its trunk and lower leaves, not through its crown.
+   * Picture `key` see-through at `level` (0..1), its crown a little less so than its trunk. The
+   * whole tree goes: one that kept its crown and lost its foot hung in the air.
    */
   faded(key: string, f: FrameInfo, level: number) {
     const id = `${key}|fade${level}`;
@@ -415,13 +420,12 @@ export class SurfaceAssets {
       const { canvas, ctx, pixels } = read(f),
         { width: w, height: h, data } = pixels;
       for (let y = 0; y < h; y++) {
-        const t = Math.max(0, Math.min(1, (y / h - 0.4) / 0.2)),
-          k = 1 - (1 - level) * t * t * (3 - 2 * t);
+        const k = 1 - (1 - level) * (0.72 + (0.28 * y) / h);
         for (let x = 0; x < w; x++)
           data[(y * w + x) * 4 + 3] = Math.round(data[(y * w + x) * 4 + 3] * k);
       }
       ctx.putImageData(pixels, 0, 0);
-      result = texture(canvas, f);
+      result = this.seasoned(key, f, canvas);
       this.pictures.set(id, result);
     }
     return result;
@@ -453,7 +457,7 @@ export class SurfaceAssets {
         ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
       }
       result = {
-        picture: texture(canvas, f),
+        picture: this.seasoned(key, f, canvas),
         load: {
           texture: canvasTexture(cut, width / res, height / res, false),
           anchorX: (x(crane.pivot[0]) - left) / width,

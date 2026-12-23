@@ -35,6 +35,13 @@ describe('the gust at a point', () => {
     expect(gustAt(0.7, EAST, 200, 80, 3)).not.toBeCloseTo(gustAt(0.7, EAST, 900, 300, 3), 2);
   });
 
+  it('does not jump when the wind changes, however long the game has run', () => {
+    // an hour in, the wind rising by a hundredth: the gust at a tree is where it was
+    for (const t of [3600, 36000])
+      for (let s = 0.2; s < 1; s += 0.1)
+        expect(gustAt(s + 0.01, EAST, 700, 80, t)).toBeCloseTo(gustAt(s, EAST, 700, 80, t), 9);
+  });
+
   it('averages about a half, the gust the table of mean speeds stands for', () => {
     let sum = 0;
     let n = 0;

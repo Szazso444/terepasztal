@@ -4729,6 +4729,8 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
    that sizes itself to the picture gives nothing to measure */
 .k-spr:has(> .ec-portrait, > .ec-sprite) {
   position: relative;
+  /* lit from behind, so a black engine reads on it */
+  background: radial-gradient(ellipse at 50% 55%, #66745f, #35463a 78%);
 }
 .ec-portrait,
 .ec-sprite {
@@ -4815,9 +4817,6 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
 .dp-sum > .k-sec > em {
 }
 
-.ec-portrait {
-  background: #000;
-}
 .ec-count {
   margin-left: auto;
   color: var(--text-dim);
@@ -5528,11 +5527,10 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
 .k-page.ec-fixed .k-card > .k-spr {
   height: 96px;
 }
-/* a vehicle's portrait sits on a paper panel, not in a black box */
+/* a vehicle's portrait on a card keeps clear of the frame */
 .k-card > .k-spr:has(> .ec-portrait, > .ec-sprite) {
   box-sizing: border-box;
   padding: 8px;
-  background: #2b3a2f;
 }
 .k-card > .k-spr > .ec-portrait,
 .k-card > .k-spr > .ec-sprite {
@@ -5540,10 +5538,9 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
   width: calc(100% - 16px);
   height: calc(100% - 16px);
 }
-/* the portraits are rendered on black: screening lets the paper through wherever it is black */
+/* a black engine still reads on the panel */
 .k-card > .k-spr > .ec-portrait {
-  mix-blend-mode: screen;
-  filter: brightness(1.45) contrast(1.1);
+  filter: brightness(1.18);
 }
 .k-page.ec-fixed .k-card-f {
   flex-wrap: wrap;

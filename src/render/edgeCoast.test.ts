@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COAST_WOBBLE, seaCovers, tileUnderSea } from './edgeCoast';
+import { CALM_TILES, calmReach, COAST_WOBBLE, seaCovers, tileUnderSea } from './edgeCoast';
 
 describe('tileUnderSea', () => {
   const sizes = [64, 96, 128];
@@ -33,6 +33,28 @@ describe('tileUnderSea', () => {
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (tileUnderSea(x, y, n, n)) count++;
       expect(count / (n * n)).toBeLessThan(0.1);
       expect(count).toBeGreaterThan(4 * 4);
+    }
+  });
+});
+
+describe('calmReach', () => {
+  const along = Array.from({ length: 40 * 8 }, (_, n) => n / 8);
+
+  it('runs its whole way in over open water, and nowhere where land meets the edge', () => {
+    for (const t of along) {
+      expect(calmReach(t, 40, () => true)).toBe(CALM_TILES);
+      expect(calmReach(t, 40, (a) => a < 0)).toBe(0);
+    }
+  });
+
+  it('never lies on land', () => {
+    // an uneven coast: each column of tiles has its first land at a depth of its own
+    const land = [9, 7, 3, 1, 0, 2, 5, 9, 9, 4, 9, 0, 9, 9, 6, 1],
+      at = (a: number) => land[a % land.length];
+    for (const t of along) {
+      const r = calmReach(t, 40, (a, d) => d < at(a));
+      expect(r, `${t}`).toBeLessThanOrEqual(at(Math.floor(t)));
+      expect(r).toBeGreaterThanOrEqual(0);
     }
   });
 });
