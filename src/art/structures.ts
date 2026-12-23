@@ -1,5 +1,6 @@
 import { AtlasBuilder, type AtlasImage } from '../engine/atlas';
 import { addBridgeFrames } from './bridges';
+import { addElectricFrames } from './electric';
 import { AGE_WORKS, ageWorks } from './ageWorks';
 import { residence, windmill, upgradedWorks, CIVIC_OX, CIVIC_OY } from './civic';
 import { PAL, shade, type RGB } from './palette';
@@ -11,7 +12,6 @@ import {
   BUILDING_SPRITES,
   DECOR_SPRITES,
   HOUSE_SPRITES,
-  powerLine,
   ground,
   shadowRect,
   shadowEllipse,
@@ -847,6 +847,6 @@ export function generateStructuresAtlas(): AtlasImage {
     const level = Math.min(4, look > 9 ? Math.floor(look / 10) : look);
     addTurns(ab, `structures/townhouse_${look}`, () => residence(level), CIVIC_OX, CIVIC_OY);
   }
-  ab.add('structures/power_line', powerLine().toImageData(), 8, 35);
+  addElectricFrames(ab);
   return ab.build(2048);
 }
