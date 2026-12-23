@@ -2849,6 +2849,7 @@ body:has(#landmark-panel:not([style*='none'])) #build-info {
   color: var(--text-dim);
 }
 .bi-p {
+  white-space: pre-line;
   margin: 0;
   padding: 2px 10px 6px;
   font-size: 12px;

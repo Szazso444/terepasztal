@@ -771,34 +771,30 @@ export const HU: Strings = {
     bridgeDesc: (capacity: number, carries: string, flavor: string) =>
       `${capacity} t teherbírás. Elbírja: ${carries}. ${flavor}`,
     place: {
-      track: 'Fűre, erdőbe, homokra vagy dombra. Sziklára nem; vízhez híd kell.',
+      track: '✓ fű · erdő · homok · domb\n✗ szikla\nvíz → híd',
       bridge: 'Csak vízcsempére, mindkét parton sínhez csatlakozva.',
       bridgePlatform:
         'Víz fölött híd, szárazföldön vagy megemelve völgyhíd. Húzd, és sínnel együtt fekszik le; a hídra kattintva megemeled, jobb klikkel leengeded.',
-      station:
-        'Fűre, erdőbe, homokra vagy sík dombcsempére, egyik oldalán sínnel; az a sín lesz a peron.',
+      station: '✓ fű · erdő · homok · sík domb\n+ sín az egyik oldalán → peron',
       stationOn: {
-        pump: 'Fűre vagy erdőbe, közvetlenül víz mellé, egyik oldalán sínnel; az a sín lesz a peron.',
+        pump: '✓ fű · erdő, víz mellett\n+ sín az egyik oldalán → peron',
         harbour:
-          'A partra: mögötte három mező mély nyílt víz a stégnek és a hajóknak, egy másik oldalán sín; az a sín lesz a peron. Magától háttal fordul a víznek; az R a többi oldalt próbálja.',
+          '✓ part, mögötte 3 csempe nyílt víz\n+ sín egy másik oldalán → peron\nR → többi oldal',
       },
       depot:
-        '2×2 csempe, ingyenes. R forgatja; a négy kapu két szemközti oldalon van; fektess sínt hozzájuk. Kilenc megvett chunkonként eggyel több pályaudvar.',
-      town: 'Fűre, erdőbe, homokra vagy sík dombcsempére, egyik oldalán sínnel, legalább 25 csempére minden más városházától.',
-      onTrack: 'Meglévő síncsempére. R forgatja.',
-      service: (r: number) =>
-        `Szabad csempére, legfeljebb ${r} csempére a kiszolgálandó állomásoktól.`,
+        '2×2 szabad csempe\n4 kapu két oldalon ← sín · R forgat\n9 megvett chunk → +1 pályaudvar',
+      town: '✓ fű · erdő · homok · sík domb\n+ sín az egyik oldalán\nlegalább 25 csempe a többi városházától',
+      onTrack: '✓ sínre · R forgat',
+      service: (r: number) => `✓ szabad csempe\n≤ ${r} csempe az állomásaitól`,
       facing: (r: number) =>
-        `Sín melletti szabad csempére, az elejével a sín fölé. Magától a sín felé fordul; R a többi oldalt próbálja. A ${r} csempén belüli állomások is ebből kapnak.`,
+        `✓ szabad csempe sín mellett, elejével a sín felé\nR → többi oldal\n≤ ${r} csempe: az állomások is ebből kapnak`,
       powerLine:
         'Sínre vagy bármilyen szabad csempére. Az oszlopok 2 csempén belül kapcsolódnak egymáshoz és az erőműhöz; egy feszültség alatti oszloptól 1 csempén belül feszültség alá kerül a sín.',
-      building: 'Szabad fű-, erdő-, homok- vagy sík dombcsempére.',
-      works:
-        'Szabad fű-, erdő-, homok- vagy sík dombcsempére. A legközelebbi készletből dolgozik; nem kell hozzá sín.',
+      building: '✓ fű · erdő · homok · sík domb',
+      works: '✓ fű · erdő · homok · sík domb\n↔ legközelebbi készlet · sín nem kell',
       deposit: (k: string) =>
-        `Csak olyan csempére, ahol van lelőhely: ${deposit(k)} (a térképen jelölve). A legközelebbi készletből dolgozik; nem kell hozzá sín.`,
-      plant:
-        'Szabad fű-, erdő-, homok- vagy sík dombcsempére. Távvezeték-oszlopokat láncolj belőle a sínekig.',
+        `✓ lelőhely: ${deposit(k)}, a térképen jelölve\n↔ legközelebbi készlet · sín nem kell`,
+      plant: '✓ fű · erdő · homok · sík domb\n→ távvezeték-oszlopok → sín',
       reclass:
         'Kattints egy elemre, vagy húzd végig a vonalon. Ami nem illeszkedik, az marad, és pirossal látszik.',
       ground:
@@ -3442,14 +3438,12 @@ export const HU: Strings = {
       colBuy: 'Vétel',
       colSell: 'Eladás',
       craftHead: 'Gyártás',
-      craft:
-        'A saját mozdonyaid és kocsijaid a {roster} képernyőn vannak. Újakat a {crafting} képernyőn készítesz, két lépésben.',
-      unlock:
-        'Oldj fel egy receptet: fizess {cards} kártyáért egy fajtából és korszakból, és tarts meg egyet. A már ismert kártya helyette ezt adja vissza: {refund}.',
+      craft: '{crafting}: recept → mozdony vagy kocsi → {roster}',
+      unlock: '{cards} kártya → 1 marad = recept · ismert kártya → {refund}',
       build:
-        'Gyártsd le: az árut a felső sávon látható készlet adja. A ritkább modell többe kerül. Az első normál nyomtávú pályaudvar négy egyszerű kocsi receptjét is elhozza.',
+        'Recept + áru a készletből → jármű · ritkább = drágább · első normál nyomtávú pályaudvar → 4 kocsirecept',
       anyAge:
-        'A receptek a korszakukkal nyílnak meg: csak a mostani vagy egy korábbi korszak receptjét oldhatod fel és gyárthatod le. A későbbi korszak fülén lakat és a megnyitó korszak neve látszik; a későbbi korszakból megmaradt recept arra vár, hogy az a korszak elkezdődjön. A mozdonynak attól még kell az üzemanyaga vagy a vezetéke, és olyan vonal, amely elbírja az osztályát.',
+        'Recept korszaka: mostani vagy korábbi ✓ · későbbi → a korszakára vár · mozdony ← üzemanyag vagy vezeték + az osztályát elbíró vonal',
       starters: '{roster}: {key} billentyű.',
       colAge: 'Korszak',
       colEngine: 'Mozdony',

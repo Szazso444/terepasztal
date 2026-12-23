@@ -1019,38 +1019,34 @@ const EN = {
     bridgeDesc: (capacity: number, carries: string, flavor: string) =>
       `${capacity} t capacity. Carries ${carries}. ${flavor}`,
     place: {
-      track: 'On grass, forest, sand or hill. Not on rock; water needs a bridge.',
+      track: '✓ grass · forest · sand · hill\n✗ rock\nwater → bridge',
       bridge: 'Only on a water tile, joining track on both banks.',
       bridgePlatform:
         'A Bridge over water, a Viaduct on land or once raised. Drag to lay it with its rail; click a bridge to raise it, right-click to lower it.',
-      station:
-        'On grass, forest, sand or a level hill tile with track touching one side; that track becomes the platform.',
+      station: '✓ grass · forest · sand · level hill\n+ track on one side → platform',
       /**
        * A station held to its own ground (`standOn`, `needsWater`), by `StationDef.id`; one
        * without a line here says `station`.
        */
       stationOn: {
-        pump: 'On grass or forest with water right beside it, and track touching one side; that track becomes the platform.',
+        pump: '✓ grass · forest, beside water\n+ track on one side → platform',
         harbour:
-          'On the shore: open water three tiles deep behind it for the jetty and the boats, and track touching another side; that track becomes the platform. It turns its back to the water; R tries the other sides.',
+          '✓ shore, 3 tiles of open water behind\n+ track on another side → platform\nR → other sides',
       } as Record<string, string>,
-      depot:
-        'Two by two tiles, free. R rotates: the four gates lie on two opposite sides; lay track up to them. One more depot for every nine chunks you buy.',
-      town: 'On grass, forest, sand or a level hill tile with track touching one side, at least 25 tiles from any other Townhouse.',
-      onTrack: 'On an existing track tile. R rotates.',
-      service: (r: number) => `On a free tile within ${r} tiles of the stations it should serve.`,
+      depot: '2×2 free tiles\n4 gates on two sides ← track · R turns\n9 chunks bought → +1 depot',
+      town: '✓ grass · forest · sand · level hill\n+ track on one side\n25 tiles or more from any other Townhouse',
+      onTrack: '✓ on track · R turns',
+      service: (r: number) => `✓ free tile\n≤ ${r} tiles from its stations`,
       /** a water tower, a coaling stage or a Fuel Pump (`facesTrack`) */
       facing: (r: number) =>
-        `On a free tile beside track, its front over the rails. It turns to the track; R tries the other sides. Stations within ${r} tiles draw on it too.`,
+        `✓ free tile beside track, front to the rails\nR → other sides\n≤ ${r} tiles: stations draw on it too`,
       powerLine:
         'On track or any free tile. Poles link within 2 tiles of each other and of a Power Plant; rails within 1 tile of a live pole are powered.',
-      building: 'On a free grass, forest, sand or level hill tile.',
-      works:
-        'On a free grass, forest, sand or level hill tile. Runs from the nearest store; no track needed.',
+      building: '✓ grass · forest · sand · level hill',
+      works: '✓ grass · forest · sand · level hill\n↔ nearest store · no track needed',
       deposit: (k: string) =>
-        `Only on a tile with ${article(k)} ${k} deposit (marked on the map). Runs from the nearest store; no track needed.`,
-      plant:
-        'On a free grass, forest, sand or level hill tile. Chain Power Line poles from it to reach the rails.',
+        `✓ ${k} deposit, marked on the map\n↔ nearest store · no track needed`,
+      plant: '✓ grass · forest · sand · level hill\n→ Power Line poles → rails',
       reclass:
         'Click a piece or drag along the line. A piece that does not fit stays as it was, shown in red.',
       ground:
@@ -3914,14 +3910,12 @@ const EN = {
       colBuy: 'Buy',
       colSell: 'Sell',
       craftHead: 'Crafting',
-      craft:
-        'The engines and wagons you own are in the {roster}. New ones come from {crafting}, in two steps.',
-      unlock:
-        'Unlock a recipe: pay money for {cards} cards of one kind and age, and keep one. A card you already know gives {refund} back instead.',
+      craft: '{crafting}: recipe → engine or wagon → {roster}',
+      unlock: '{cards} cards → keep 1 = recipe · a card you know → {refund}',
       build:
-        'Craft it: spend goods from the store shown on the resource bar. Rarer models cost more. The first standard depot brings the recipes of four simple wagons with it.',
+        'Recipe + goods from the store → vehicle · rarer = dearer · first standard depot → 4 wagon recipes',
       anyAge:
-        "Recipes open with their age: you can unlock and build only those of the current age or an earlier one. A later age's tab shows a lock and the age that opens it; a recipe you already hold from a later age waits until that age begins. An engine still needs its fuel or its wire, and a line that takes its class.",
+        "Recipe's age: this one or earlier ✓ · later → waits for its age · engine ← fuel or wire + a line of its class",
       starters: 'Key {key} opens the {roster}.',
       colAge: 'Age',
       colEngine: 'Engine',
