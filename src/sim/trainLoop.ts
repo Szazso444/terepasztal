@@ -20,13 +20,14 @@ import {
   buildGoal,
   goalPlan,
   lineFor,
+  replacedTrain,
   sendDepot,
   type LoopDeps,
   type TrainGoal,
 } from './trainGoal';
-import { TrainRewards, type TrainReward } from './trainReward';
+import { broughtPerDay, TrainRewards, type Replaced, type TrainReward } from './trainReward';
 import { rules } from './rules';
-import type { RouteMode, StopPlan, Train } from './trains';
+import { defaultStop, type RouteMode, type StopPlan, type Train } from './trains';
 
 /** What a train just sent out waits at a stop on its first round before it takes what it has, s. */
 export const FIRST_ROUND_DWELL = 45;
@@ -56,8 +57,10 @@ export interface SendOptions {
 }
 
 export type SendResult =
-  /** it rolled out; `built` is what was made for it now */
-  | { kind: 'sent'; train: Train; built: string[] }
+  /**
+   * It rolled out; `built` is what was made for it now, `replaced` the train whose place it took
+   */
+  | { kind: 'sent'; train: Train; built: string[]; replaced?: { id: number; name: string } }
   /** built, but some of it failed: what came out stands free in the shed and the goal stays */
   | { kind: 'failed'; built: string[]; failed: string[]; refund: Record<string, number> }
   /** nothing was built: the goal is not ready (`goalPlan` says why) */
@@ -80,7 +83,17 @@ export interface LoopEvents {
 }
 
 type SendingFleet = LoopDeps['fleet'] &
-  Pick<Fleet, 'create' | 'previewModels' | 'jamsFrom' | 'depotClasses' | 'emergencyRefuel'>;
+  Pick<
+    Fleet,
+    | 'create'
+    | 'previewModels'
+    | 'dispatchCheck'
+    | 'swap'
+    | 'without'
+    | 'jamsFrom'
+    | 'depotClasses'
+    | 'emergencyRefuel'
+  >;
 export type DeskDeps = Omit<LoopDeps, 'fleet' | 'builder'> &
   SupplyDeps & {
     fleet: SendingFleet & Pick<Fleet, 'consistLength' | 'reachableTiles' | 'occupied' | 'autoStop'>;
@@ -168,9 +181,15 @@ export class TrainLoop {
    * place between them. False while it has no depot, gate or line to be sent on.
    */
   jams(goal: TrainGoal): boolean {
-    if (!this.deps.fleet.trains.length) return false;
-    const gate = this.gateOf(goal);
-    return !!gate && this.deps.fleet.jamsFrom(gate);
+    const { fleet } = this.deps;
+    if (!fleet.trains.length) return false;
+    const ask = () => {
+      const gate = this.gateOf(goal);
+      return !!gate && fleet.jamsFrom(gate);
+    };
+    // the train it replaces is not in its way
+    const old = replacedTrain(goal, this.deps);
+    return old ? fleet.without(old, ask) : ask();
   }
 
   /** The gate the goal would roll out of, else that of the line it would take. */
@@ -219,6 +238,8 @@ export class TrainLoop {
     const plan = this.plan(goal);
     if (!plan.ready || !goal.locos.length) return { kind: 'notReady' };
     const { fleet, crafting } = this.deps;
+    const old = replacedTrain(goal, this.deps);
+    if (old) return this.replace(goal, old, how);
     const depot = this.depotOf(goal, how);
     const stops = how.stops ?? [];
     const mode = how.mode ?? 'schedule';
@@ -244,18 +265,68 @@ export class TrainLoop {
     );
     if (typeof train === 'string') return { kind: 'refused', reason: train, built: made.built };
     if (made.built.length) for (const l of this.listeners) l.built?.(made.built);
-    if (crafting.goal && sameConsist(crafting.goal, goal)) this.setGoal(null);
+    if (crafting.goal && sameGoal(crafting.goal, goal)) this.setGoal(null);
     this.sentOut(train, made.built, !how.stops?.length);
     return { kind: 'sent', train, built: made.built };
+  }
+
+  /**
+   * Build what is new and put the goal's train in the old one's place: its stops, mode, name and
+   * colour, from its depot. The old train is recalled only once the new one is sure to roll out, so
+   * a refusal costs nothing and leaves it running; what the new one does not take stands free in the
+   * shed, and the tanks go over.
+   */
+  private replace(goal: TrainGoal, old: Train, how: SendOptions): SendResult {
+    const { fleet, crafting, builder } = this.deps;
+    const home = builder.stationById(old.depotId ?? -1) ?? sendDepot(goal, this.deps);
+    const depotId = home?.id ?? goal.depotId;
+    const own = old.program.map((s) => ({ ...s }));
+    const added = (how.stops ?? []).filter((s) => !own.some((o) => o.stationId === s.stationId));
+    const stops = [...own, ...added];
+    const mode = how.mode ?? old.mode;
+    const reason = fleet.without(old, () => {
+      const ask = (route: StopPlan[]) =>
+        fleet.previewModels(goal.locos, goal.wagons, route, depotId, mode).reason;
+      // every stop of the old train has to be within the new one's reach
+      for (const s of own) {
+        if (s.stationId === depotId || depotId === null) continue;
+        const why = ask([defaultStop(s.stationId), defaultStop(depotId)]);
+        if (why !== null) return why;
+      }
+      return ask(stops);
+    });
+    if (reason !== null) return { kind: 'refused', reason, built: [] };
+    const made = buildGoal(goal, this.deps, this.now());
+    if (!made) return { kind: 'notReady' };
+    if (made.failed.length)
+      return { kind: 'failed', built: made.built, failed: made.failed, refund: made.refund };
+    const check = fleet.without(old, () =>
+      fleet.dispatchCheck(made.locos, made.wagons, stops, depotId, mode),
+    );
+    if (check.reason !== null) return { kind: 'refused', reason: check.reason, built: made.built };
+    const name = how.name ?? old.name;
+    const gone = { id: old.id, name: old.name };
+    const before: Replaced = { name: old.name, perDay: broughtPerDay(old, this.now()) };
+    const { colour, autoRoute } = old;
+    const train = fleet.swap(old, () =>
+      fleet.create(made.locos, made.wagons, stops, name, mode, depotId),
+    );
+    if (typeof train === 'string') return { kind: 'refused', reason: train, built: made.built };
+    train.colour = colour;
+    train.autoRoute = autoRoute && mode === 'schedule';
+    if (made.built.length) for (const l of this.listeners) l.built?.(made.built);
+    if (crafting.goal && sameGoal(crafting.goal, goal)) this.setGoal(null);
+    this.sentOut(train, made.built, false, before);
+    return { kind: 'sent', train, built: made.built, replaced: gone };
   }
 
   /**
    * A train went out, also one the depot sent by itself: it is followed for its first reward.
    * `auto`: the game chose its route, so its stops get the short waits (`quickStops`).
    */
-  sentOut(train: Train, built: string[] = [], auto = false) {
+  sentOut(train: Train, built: string[] = [], auto = false, replaced?: Replaced) {
     if (auto && train.mode === 'schedule') train.schedule = quickStops(train.schedule);
-    this.rewards.watch(train, this.now());
+    this.rewards.watch(train, this.now(), replaced);
     for (const l of this.listeners) l.sent?.(train, built);
   }
 
@@ -265,12 +336,25 @@ export class TrainLoop {
    * that have come due are told.
    */
   tick() {
+    // the train a goal was to replace has left: the goal stands as an ordinary one. Ids are handed
+    // out again after a load, so a stale one is not kept
+    const held = this.goal;
+    if (held?.replaces !== undefined && !this.deps.fleet.byId(held.replaces)) {
+      const rest = { ...held };
+      delete rest.replaces;
+      this.setGoal(rest);
+    }
     if (this.deps.builder.depotsOf('regular').length) {
       const models = this.deps.crafting.learnBasics();
       if (models.length) for (const l of this.listeners) l.learned?.(models);
     }
     for (const r of this.rewards.update(this.now())) for (const l of this.listeners) l.reward?.(r);
   }
+}
+
+/** The same vehicles, to go out the same way: in the same train's place, or as a further one. */
+function sameGoal(a: TrainGoal, b: TrainGoal): boolean {
+  return sameConsist(a, b) && a.replaces === b.replaces;
 }
 
 /** The same vehicles in number, whatever their order. */

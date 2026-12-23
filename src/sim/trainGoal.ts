@@ -25,6 +25,11 @@ export interface TrainGoal {
   /** the depot it is meant to roll out of; null picks by gauge (`Fleet.depotFor`) */
   depotId: number | null;
   name?: string;
+  /**
+   * The id of a running train this one takes the place of: its vehicles count as available, only
+   * what is new is built, and it goes out on that train's stops. Ignored once that train is gone.
+   */
+  replaces?: number;
 }
 
 /**
@@ -50,6 +55,9 @@ export interface LoopDeps {
     | 'runShort'
     | 'tankCoal'
     | 'consistLength'
+    | 'previewModels'
+    | 'without'
+    | 'jamsFrom'
   >;
   inventory: Inventory;
   crafting: Crafting;
@@ -104,6 +112,8 @@ export interface GoalPlan {
   blockers: Blocker[];
   /** the goal holds a vehicle, nothing is unlearned or blocked, and the materials are there */
   ready: boolean;
+  /** the train it takes the place of; absent when the goal names none that still runs */
+  replaces?: number;
 }
 
 export interface BuildResult {
@@ -146,6 +156,20 @@ export function removeFromGoal(goal: TrainGoal, defId: string): TrainGoal {
   const at = goal[key].lastIndexOf(defId);
   if (at < 0) return goal;
   return { ...goal, [key]: goal[key].filter((_, i) => i !== at) };
+}
+
+/**
+ * The running train a goal takes the place of: undefined when it names none, that train is gone, or
+ * the goal is of another gauge (it is then an ordinary goal).
+ */
+export function replacedTrain(goal: TrainGoal, deps: Pick<GoalDeps, 'fleet'>): Train | undefined {
+  if (goal.replaces === undefined) return undefined;
+  const old = deps.fleet.byId(goal.replaces);
+  if (!old) return undefined;
+  const models = [...goal.locos, ...goal.wagons].map(itemDef);
+  const gauge = consistGauge(models);
+  if (gauge && gauge !== consistGauge(old.locos.map((l) => l.def))) return undefined;
+  return old;
 }
 
 /** Whether a depot's gate track takes every vehicle of the consist. */
@@ -193,6 +217,10 @@ function bestDepot(
  * gauge. Null with none, or with two gauges.
  */
 export function goalDepot(goal: TrainGoal, deps: Pick<GoalDeps, 'fleet' | 'builder'>) {
+  // a replacement leaves from the shed of the train it replaces
+  const home = replacedTrain(goal, deps)?.depotId;
+  const shed = home === undefined || home === null ? undefined : deps.builder.stationById(home);
+  if (shed?.def.depot) return shed;
   const models = [...goal.locos, ...goal.wagons];
   const gauge = consistGauge(models.map(itemDef));
   if (gauge === 'mixed') return null;
@@ -224,6 +252,7 @@ function needsOwnLine(depot: Station, deps: Pick<GoalDeps, 'fleet' | 'builder'>)
 export function sendDepot(goal: TrainGoal, deps: Pick<GoalDeps, 'fleet' | 'builder'>) {
   const depot = goalDepot(goal, deps);
   const models = [...goal.locos, ...goal.wagons];
+  if (replacedTrain(goal, deps)) return depot;
   if (!depot || depotRank(depot, models, deps.fleet) > 1) return depot;
   const others = deps.builder.depotsOf(depot.def.gauge ?? 'regular').filter((d) => d !== depot);
   const clear = bestDepot(others, models, deps.fleet);
@@ -244,11 +273,14 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
   const { inventory, crafting, stores, economy } = deps;
   const taken = new Set<number>();
   const toBuild: string[] = [];
+  const old = replacedTrain(goal, deps);
   const take = (defId: string): number | null => {
     let best: Item | null = null;
     for (const i of inventory.items)
-      if (i.defId === defId && i.assigned === null && !taken.has(i.uid))
-        if (!best || i.level > best.level) best = i;
+      if (i.defId === defId && !taken.has(i.uid) && (i.assigned === null || i.assigned === old?.id))
+        // of equal levels the one already in the train
+        if (!best || i.level > best.level || (i.level === best.level && i.assigned !== null))
+          best = i;
     if (!best) {
       toBuild.push(defId);
       return null;
@@ -287,7 +319,10 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
       runs = true;
       const tiles = deps.fleet.runShort(goal.locos, goal.wagons, depot);
       if (tiles !== null) blockers.push({ kind: 'room', depotId: depot.id, tiles });
-      if (!lineFor(depot, models, deps.fleet)) blockers.push({ kind: 'stop', depotId: depot.id });
+      // a replacement has the old train's place on its line
+      if (old) runs = true;
+      else if (!lineFor(depot, models, deps.fleet))
+        blockers.push({ kind: 'stop', depotId: depot.id });
       else if (needsOwnLine(depot, deps))
         blockers.push({ kind: 'stop', depotId: depot.id, own: true });
     }
@@ -329,6 +364,7 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
     unlearned,
     blockers,
     ready: models.length > 0 && !unlearned.length && !blockers.length && paid,
+    ...(old ? { replaces: old.id } : {}),
   };
 }
 
