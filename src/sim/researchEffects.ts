@@ -5,6 +5,8 @@
  * a time, so this is module state like `gameMode`; a new game and a load set it again.
  */
 
+import { CLIMB_SPEED } from '../world/railProfile';
+
 /** Every card with an effect; `src/data/research.json` lists the same ids (research.test.ts). */
 export const RESEARCH_IDS = [
   /** rain, snow and fog slow no train */
@@ -81,4 +83,8 @@ export function isMarketDay(day: number): boolean {
  */
 export function researchMul(field: ResearchField): number {
   return 1 + REPEAT_STEP * rounds[field];
+}
+/** A climbing train's speed factor: Hill Gearing halves what a climb takes off (the panel too). */
+export function climbSpeedFactor(): number {
+  return hasResearch('hill_gearing') ? 1 - (1 - CLIMB_SPEED) / 2 : CLIMB_SPEED;
 }
