@@ -10,8 +10,9 @@ import type { Uniforms, WaterPart } from './parts';
  * THE CONTRACT OF A PART
  *
  * A part is one file: GLSL that defines `void <name>(inout Water w)`, and in TypeScript its
- * uniforms, its textures and what it does each frame. The parts are called in the order of
- * WATER_PARTS: bottom, depth, shelter, surface, surf, shoreFoam, boats, sky. Each finds in `w` what those
+ * uniforms, its textures and what it does each frame. What belongs to boats, birds and jetties is no
+ * part: boats.ts lays it over this drawing, only where they are. The parts are called in the order of
+ * WATER_PARTS: bottom, depth, shelter, surface, surf, shoreFoam, sky. Each finds in `w` what those
  * before it left and changes it. All functions share one name space, so a part's own helpers,
  * constants and uniforms start with its name (`surfLace`, `uSurfSpeed`).
  *

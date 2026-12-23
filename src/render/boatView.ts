@@ -5,7 +5,7 @@
  * (harbourBoats.ts). At night a boat's lantern burns and the lamp of a lighthouse turns.
  * riverBankView.ts says what floats on which tile.
  */
-import { Container, Graphics, Sprite, type TextureSource } from 'pixi.js';
+import { Container, Graphics, Sprite } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
@@ -15,7 +15,8 @@ import type { BankPiece } from './riverBank';
 import { at as placeAt, moored, outward, planHarbour, type Post } from './harbourBoats';
 import { Jetties, jettyBehind } from './harbourView';
 import { Mirrors } from './water/mirror';
-import type { AfloatView } from './water/parts';
+import { BoatWater, type Shallows } from './water/boats';
+import type { AfloatView, WaterFrame } from './water/parts';
 import { BOATS, BOAT_HEADINGS, headingOf, planVoyages, voyageAt, type Voyage } from './sailing';
 
 export interface FloatHost {
@@ -33,7 +34,7 @@ export interface FloatHost {
   clear(x: number, y: number): boolean;
   /** the water's shader draws: wakes, foam and shade are its work (water/boats.ts). Its
    * picture of the shore (`near` in water/field.ts), or null while it does not */
-  shaded(): { near: TextureSource; w: number; h: number } | null;
+  shaded(): Shallows | null;
   /** clear ground (`clear`) that no plant or stone of the shore stands on either */
   bare(x: number, y: number): boolean;
   /** what lies in the water of tile `i`: a rock or a reed bed that stays, or pads and the like */
@@ -119,6 +120,8 @@ export class Floaters {
 
   /** the boats and the houses upside down in the water; made when the shader first draws */
   private mirrors: Mirrors | null = null;
+  /** their wakes, foam and shade */
+  private about: BoatWater | null = null;
 
   constructor(private readonly host: FloatHost) {
     this.jetties = new Jetties(host);
@@ -352,12 +355,23 @@ export class Floaters {
     mirrors?.end();
   }
 
-  /** The water's field was worked out again after `update`: its picture of the shore is another. */
-  followShore() {
-    if (!this.mirrors?.root.visible) return;
-    const shore = this.host.shaded();
-    if (shore) this.mirrors.follow(shore);
-    else this.mirrors.root.visible = false;
+  /** The water about all this, after the water itself was drawn: its pictures may be new ones. */
+  drawWater(frame: WaterFrame) {
+    const shallows = this.host.shaded();
+    if (this.mirrors?.root.visible) {
+      if (shallows) this.mirrors.follow(shallows);
+      else this.mirrors.root.visible = false;
+    }
+    if (!shallows) {
+      if (this.about) this.about.root.visible = false;
+      return;
+    }
+    if (!this.about) {
+      this.about = new BoatWater(shallows, this.host.surface);
+      // under what is mirrored in it
+      this.host.ground.addChildAt(this.about.root, 0);
+    }
+    this.about.update(frame, shallows);
   }
 
   private move(

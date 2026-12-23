@@ -1,7 +1,6 @@
 import type { TextureSource, UniformData } from 'pixi.js';
 import type { LandscapeMap } from '../landscapeModel';
 import type { WaterField } from './field';
-import { boats } from './boats';
 import { bottom } from './bottom';
 import { depth } from './depth';
 import { shoreFoam } from './shoreFoam';
@@ -125,6 +124,5 @@ export const WATER_PARTS: readonly WaterPart[] = [
   surface,
   surf,
   shoreFoam,
-  boats,
   sky,
 ];

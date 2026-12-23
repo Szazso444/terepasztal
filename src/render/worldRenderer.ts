@@ -1819,7 +1819,7 @@ export class WorldRenderer {
     f.lanterns = floaters.lanterns;
     f.harbours = floaters.harbours;
     water.update(f);
-    floaters.followShore();
+    floaters.drawWater(f);
   }
 
   /**

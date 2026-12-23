@@ -5,11 +5,11 @@ import type { HarbourAt, WaterFrame, WaterPart } from './parts';
  * `w.calm`, by which the parts after it take their waves down.
  */
 /** Harbours the shader can take at a time: those nearest to the middle of the view. */
-export const HARBOURS = 4;
+const HARBOURS = 4;
 
 const nearest: HarbourAt[] = [];
 /** Writes the harbours nearest to the middle of the view into `at` and says how many. */
-export function harboursInto(at: Float32Array, frame: WaterFrame): number {
+function harboursInto(at: Float32Array, frame: WaterFrame): number {
   const { view, harbours } = frame,
     cx = view.x + view.w / 2,
     cy = view.y + view.h / 2,

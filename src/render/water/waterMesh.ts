@@ -14,6 +14,7 @@ import { DEFAULT_RELIEF } from '../terrainRelief';
 import { Terrain } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 import { channelsOf } from '../waterPaint';
+import type { Shallows } from './boats';
 import { WAY_RES, FIELD_RES, buildField, sightOf, type FieldHost, type WaterField } from './field';
 import { NOISE_SIZE, noisePixels } from './noise';
 import { WATER_PARTS, type Uniforms, type WaterFrame, type WaterPart } from './parts';
@@ -104,12 +105,18 @@ export class WaterMesh {
     return !this.failed;
   }
 
-  private shoreNow: { near: TextureSource; w: number; h: number } | null = null;
-  /** The field's picture `near` and the map's size, once the water is drawn; else null. */
-  get shore() {
+  private shoreNow: Shallows | null = null;
+  /** What boats.ts and mirror.ts read of the water, once it is drawn; else null. */
+  get shore(): Shallows | null {
     if (this.failed || !this.checked || !this.near) return null;
     if (this.shoreNow?.near !== this.near)
-      this.shoreNow = { near: this.near, w: this.host.map.w, h: this.host.map.h };
+      this.shoreNow = {
+        near: this.near,
+        noise: this.pictures.get('uNoise')!,
+        w: this.host.map.w,
+        h: this.host.map.h,
+        ...originOf(this.host.map),
+      };
     return this.shoreNow;
   }
 
@@ -323,10 +330,7 @@ export class WaterMesh {
         });
       const { map } = this.host;
       (common.uniforms.uMap as Float32Array).set([map.w, map.h]);
-      (common.uniforms.uOrigin as Float32Array).set([
-        ((map.originX % 4096) + 4096) % 4096,
-        ((map.originY % 4096) + 4096) % 4096,
-      ]);
+      (common.uniforms.uOrigin as Float32Array).set([originOf(map).originX, originOf(map).originY]);
       for (const { part, uniforms } of parts) part.site?.({ map, field: this.field! }, uniforms);
       const shader = new Shader({
           glProgram: GlProgram.from({
@@ -370,6 +374,12 @@ export class WaterMesh {
     }
   }
 }
+
+/** Where the map's corner lies in the world, small enough for a shader's numbers. */
+const originOf = ({ originX, originY }: LandscapeMap) => ({
+  originX: ((originX % 4096) + 4096) % 4096,
+  originY: ((originY % 4096) + 4096) % 4096,
+});
 
 function picture(pixels: Uint8Array, width: number, height: number, repeats = false) {
   return new BufferImageSource({

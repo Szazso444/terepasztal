@@ -10,6 +10,7 @@ import {
   type Texture,
   type TextureSource,
 } from 'pixi.js';
+import type { Shallows } from './boats';
 
 /**
  * What stands in the water seen upside down in it, broken by the ripples: the boats, and a
@@ -96,7 +97,7 @@ interface Page {
 
 export class Mirrors {
   readonly root = new Container({ eventMode: 'none' });
-  private shore: { near: TextureSource; w: number; h: number } | null = null;
+  private shore: Shallows | null = null;
   private readonly pages = new Map<TextureSource, Page>();
 
   constructor() {
@@ -116,7 +117,7 @@ export class Mirrors {
    * Starts a frame: nothing is mirrored until it is laid again. `shore` is the water field's
    * picture `near` and the map's size, `stir` how far the ripples break what they show.
    */
-  begin(clock: number, stir: number, shore: { near: TextureSource; w: number; h: number }) {
+  begin(clock: number, stir: number, shore: Shallows) {
     this.follow(shore);
     for (const p of this.pages.values()) {
       p.used = 0;
@@ -125,7 +126,7 @@ export class Mirrors {
     }
   }
   /** The field was worked out again: its old picture is gone. */
-  follow(shore: { near: TextureSource; w: number; h: number }) {
+  follow(shore: Shallows) {
     if (shore.near !== this.shore?.near)
       for (const p of this.pages.values()) p.mesh.shader!.resources.uShore = shore.near;
     this.shore = shore;

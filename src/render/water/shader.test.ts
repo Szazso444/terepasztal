@@ -16,7 +16,6 @@ describe("the water's shader", () => {
       'surface',
       'surf',
       'shoreFoam',
-      'boats',
       'sky',
     ]);
     let last = -1;
