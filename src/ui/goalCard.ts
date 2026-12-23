@@ -16,7 +16,7 @@ import type { GoalPlan, TrainGoal } from '../sim/trainGoal';
 import type { TrainLoop } from '../sim/trainLoop';
 import { nextGoals } from '../sim/suggestTrain';
 import { STR } from '../strings';
-import { PlaceSlot, adviceWords, type AdviceDoer } from './adviceLine';
+import { PlaceSlot, aboutDays, adviceWords, type AdviceDoer } from './adviceLine';
 import { btn, el, fmtInt } from './dom';
 import { vehicleArt } from './economyParts';
 import {
@@ -32,13 +32,14 @@ import {
   type ConsistCell,
 } from './goalCardView';
 import { costChips, resIcon, setRich } from './resIcon';
-import { sendStep, stopFor, type SendStep } from './sendView';
+import { costRich } from './resTokens';
+import { loopOffer, sendStep, stopFor, type LoopOffer, type SendStep } from './sendView';
 import { ageName } from './saveSlots';
 import { ttAttach, ttText } from './tooltip';
 import './goalCard.css';
 
 /** How long a row shows what has just come in, ms. */
-const PULSE_MS = 1800;
+const PULSE_MS = 1500;
 /** A first train, or a reached goal, has this long in view before trains are proposed, game s. */
 const OFFER_AFTER = 12;
 /** The proposed trains are worked out again no oftener than this, ms: it weighs many consists. */
@@ -88,7 +89,7 @@ interface RowParts {
   fill: HTMLElement;
   count: HTMLElement;
   added: HTMLElement;
-  until: number;
+  when: HTMLElement;
 }
 
 /** The consist as pictures, ghosts for what is still to build. */
@@ -144,6 +145,7 @@ export class NextGoals {
       0,
       ...fleet.trains.map((t) => t.wagons.reduce((a, w) => a + w.def.capacity, 0)),
     );
+    const made = new Set(loop.deps.builder.stations.flatMap((s) => s.producedCargo()));
     return goals.map((goal, i) => {
       const plan = loop.plan(goal);
       const b = btn(
@@ -155,13 +157,17 @@ export class NextGoals {
         'gc-next',
       );
       b.dataset.k = `next${i}`;
-      const change = changeLine(goal, owned, biggest, plan.unlearned.length > 0);
+      const said = changeLine(goal, owned, biggest, plan.unlearned.length > 0, made);
+      const price = costChips(atlas, plan.cost);
       b.replaceChildren(
         consistStrip(atlas, consistCells(goal, plan.toBuild)),
-        el('span', { class: 'gc-price' }, ...costChips(atlas, plan.cost)),
-        el('span', { class: 'gc-change', text: change }),
+        el('span', { class: 'gc-engine', text: said.engine }),
+        el('span', { class: 'gc-change', text: said.brings }),
+        ...(price.length
+          ? [el('span', { class: 'gc-price' }, el('span', { text: STR.sendStep.costs }), ...price)]
+          : []),
       );
-      b.setAttribute('aria-label', `${STR.goalCard.pick}: ${change}`);
+      b.setAttribute('aria-label', `${STR.goalCard.pick}: ${said.engine}. ${said.brings}`);
       return b;
     });
   }
@@ -192,6 +198,10 @@ export class GoalCard {
   private sendCache: { key: string; at: number; value: SendStep | null } | null = null;
   /** the store as last shown, and what has gone from it since the goal was set */
   private seen = new Map<string, number>();
+  /** what has just come in, shown on its row or cell until `until` */
+  private readonly came = new Map<string, { n: number; until: number }>();
+  private days = new Map<string, number | null>();
+  private daysAt = -Infinity;
   private readonly used = new Map<string, { n: number; at: number }>();
   private readonly goalBody: HTMLElement;
   private readonly nextBody = el('div', { class: 'gc-body gc-nexts' });
@@ -277,7 +287,7 @@ export class GoalCard {
   }
 
   /** The last step: one sentence at most, and one gold button that is the next thing to do. */
-  private drawSend(ready: boolean, step: SendStep | null) {
+  private drawSend(ready: boolean, step: SendStep | null, offer: LoopOffer | null) {
     const S = STR.sendStep;
     let text = '';
     let gold: string = STR.goalCard.buildAndSend;
@@ -288,8 +298,14 @@ export class GoalCard {
     } else if (kind === 'jam') {
       const { depot, cls } = step!;
       text = S.jam;
-      gold = S.layLoop;
-      act = () => this.h.act({ kind: 'loop', depotId: depot.id, cls });
+      gold = offer ? S.layLoopFor(costRich(offer.cost)) : S.layLoop;
+      act = offer
+        ? () => {
+            offer.lay();
+            this.sendCache = null;
+            this.update(true);
+          }
+        : () => this.h.act({ kind: 'loop', depotId: depot.id, cls });
     } else if (kind === 'busy') text = S.busy;
     else if (kind === 'noStation') {
       text = S.noStation;
@@ -304,12 +320,43 @@ export class GoalCard {
       act = () => this.h.act({ kind: 'track', depotId: depot.id, cls });
     }
     this.goldAct = act;
-    if (this.gold.textContent !== gold) this.gold.textContent = gold;
-    this.gold.disabled = kind === 'busy';
+    setRich(this.gold, gold);
+    this.gold.disabled = kind === 'busy' || (kind === 'jam' && offer?.affordable === false);
     this.gold.style.display = ready ? '' : 'none';
     this.anyway.style.display = kind === 'jam' ? '' : 'none';
     this.say.textContent = text;
     this.say.classList.toggle('calm', kind === 'ready' || kind === 'busy');
+  }
+
+  /**
+   * Arrivals since the card was last looked at, after a screen or a fast-forward too: each stands
+   * at its row for a moment. `seen` is the store as last shown, updated here.
+   */
+  private lookAt(rows: GoalPlan['rows'], visible: boolean, now: number) {
+    if (!visible) return;
+    for (const r of rows) {
+      const had = this.seen.get(r.id);
+      const n = had === undefined ? 0 : Math.floor(r.have) - Math.floor(had);
+      if (n > 0 && had! < r.need) this.came.set(r.id, { n, until: now + PULSE_MS });
+    }
+  }
+
+  private arrival(id: string, now: number): string {
+    const c = this.came.get(id);
+    return c && now < c.until ? `+${fmtInt(c.n)}` : '';
+  }
+
+  /** "about 2 days" for each short material, where it is known. */
+  private daysLeft(rows: GoalPlan['rows'], now: number) {
+    if (now - this.daysAt < 1000 && rows.every((r) => this.days.has(r.id))) return this.days;
+    this.daysAt = now;
+    this.days = new Map(
+      rows.map((r) => {
+        const a = this.h.loop.advice(r.id, r.need);
+        return [r.id, a.fix?.kind === 'wait' ? a.fix.days : a.daysLeft];
+      }),
+    );
+    return this.days;
   }
 
   /** What has gone from the store since it was last shown, said quietly. */
@@ -353,6 +400,8 @@ export class GoalCard {
     this.have.clear();
     this.seen.clear();
     this.used.clear();
+    this.came.clear();
+    this.days.clear();
     this.sendCache = null;
     this.root.classList.remove('ready');
   }
@@ -403,17 +452,17 @@ export class GoalCard {
     this.drawPips(steps, at);
     const mats = materials(plan);
     if (early) mats.rows = [];
+    this.lookAt(plan.rows, visible, now);
+    const days = this.daysLeft(mats.rows, now);
     const shown = mats.rows.map((r) => {
       const p = this.rows.get(r.id) ?? this.addRow(r.id);
       p.count.textContent = `${fmtInt(Math.floor(r.have))} / ${fmtInt(r.need)}`;
       p.fill.style.width = `${Math.min(100, (r.have / r.need) * 100)}%`;
-      const add = came.find((c) => c.id === r.id);
-      if (add?.added) {
-        p.added.textContent = `+${fmtInt(add.added)}`;
-        p.until = now + PULSE_MS;
-        restart(p.root, 'tick');
-      }
-      if (now >= p.until) p.added.textContent = '';
+      const add = this.arrival(r.id, now);
+      if (add && p.added.textContent !== add) restart(p.root, 'tick');
+      p.added.textContent = add;
+      const left = days.get(r.id);
+      p.when.textContent = left === null || left === undefined ? '' : aboutDays(left);
       return p.root;
     });
     if (
@@ -425,7 +474,9 @@ export class GoalCard {
 
     // those that are there, a small cell each with its figures
     const done = early ? [] : mats.done;
-    const doneKey = done.map((r) => `${r.id} ${Math.floor(r.have)}/${Math.ceil(r.need)}`).join();
+    const doneKey = done
+      .map((r) => `${r.id} ${Math.floor(r.have)}/${Math.ceil(r.need)} ${this.arrival(r.id, now)}`)
+      .join();
     if (doneKey !== this.doneKey) {
       this.doneKey = doneKey;
       this.doneLine.replaceChildren(
@@ -436,6 +487,8 @@ export class GoalCard {
             resIcon(atlas, r.id),
             el('span', { text: `${fmtInt(Math.floor(r.have))}/${fmtInt(Math.ceil(r.need))}` }),
           );
+          const add = this.arrival(r.id, now);
+          if (add) cell.append(el('span', { class: 'gc-added', text: add }));
           cell.title = cargoName(r.id);
           return cell;
         }),
@@ -455,8 +508,9 @@ export class GoalCard {
       ready ? null : (blocked ?? (first ? adviceWords(loop.advice(first.id, first.need)) : null)),
     );
     const send = early ? null : this.sendNow(goal);
-    this.jam.textContent = !ready && send?.kind === 'jam' ? STR.sendStep.jam : '';
-    this.drawSend(ready, send);
+    // one sentence: a blocker in the way speaks for itself
+    this.jam.textContent = !ready && !blocked && send?.kind === 'jam' ? STR.sendStep.jam : '';
+    this.drawSend(ready, send, ready && send?.kind === 'jam' ? loopOffer(loop, goal) : null);
     this.root.classList.toggle('ready', ready);
     if (ready) {
       setRich(this.summary, STR.goalCard.ready);
@@ -492,14 +546,16 @@ export class GoalCard {
 
   /** Where the player stands on the way to a new model: a pip a step, and the number. */
   private drawPips(steps: readonly GoalStep[] | null, at: number) {
-    const key = steps ? JSON.stringify([steps.map((s) => s.done), at]) : '';
+    const key = steps ? JSON.stringify([steps.map((s) => [s.kind, s.done]), at]) : '';
     if (key === this.pipsKey) return;
     this.pipsKey = key;
     this.pips.replaceChildren(
       ...(steps && at >= 0
         ? [
             ...steps.map((s, i) => el('i', { class: s.done ? 'done' : i === at ? 'now' : '' })),
-            el('span', { text: STR.goalCard.step(at + 1, steps.length) }),
+            el('span', {
+              text: `${STR.goalCard.step(at + 1, steps.length)}: ${STR.sendStep.stepName[steps[at].kind]}`,
+            }),
           ]
         : []),
     );
@@ -509,6 +565,7 @@ export class GoalCard {
     const fill = el('i');
     const count = el('span', { class: 'gc-count' });
     const added = el('span', { class: 'gc-added' });
+    const when = el('span', { class: 'gc-when' });
     const root = el(
       'div',
       { class: 'gc-row' },
@@ -516,9 +573,10 @@ export class GoalCard {
       el('span', { class: 'gc-bar' }, fill),
       count,
       added,
+      when,
     );
     root.title = cargoName(id);
-    const parts = { root, fill, count, added, until: 0 };
+    const parts = { root, fill, count, added, when };
     this.rows.set(id, parts);
     return parts;
   }

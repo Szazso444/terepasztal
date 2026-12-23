@@ -71,6 +71,8 @@ export interface LoopOptions {
   noSpare?: boolean;
   /** after the base network stands, build nothing more but trains */
   noExpansion?: boolean;
+  /** lay nothing at the start: a player that places everything itself (obedientPlayer.ts) */
+  bare?: boolean;
 }
 
 /** Puts `tables` into the live content, and gives back what undoes it. */
@@ -180,30 +182,30 @@ export class LoopPlayer {
   readonly depot: Station;
   /** the depot's store on Hard, the global stock otherwise */
   readonly bank: ResourceStore;
-  private readonly step: SimStep;
-  private readonly ctx: StepContext = { mode: 'play', weather: true };
-  private lines: { gate: Tile; path: Tile[]; depot: Station }[] = [];
-  private depots: Station[] = [];
+  protected readonly step: SimStep;
+  protected readonly ctx: StepContext = { mode: 'play', weather: true };
+  protected lines: { gate: Tile; path: Tile[]; depot: Station }[] = [];
+  protected depots: Station[] = [];
   /** harvest sites of the further lines, waiting for their station to be paid */
-  private sites: { id: string; t: Tile }[] = [];
-  private sold = 0;
-  private nextSearch = 0;
-  private railSet = new Set<number>();
+  protected sites: { id: string; t: Tile }[] = [];
+  protected sold = 0;
+  protected nextSearch = 0;
+  protected railSet = new Set<number>();
   /** the line each running train was sent along */
-  private lineOf = new Map<Train, number>();
-  private warehouse: Station | null = null;
-  private trains: Train[] = [];
-  private shed: number[][] = [];
-  private starterSent = false;
-  private lastExpand = 0;
-  private secondSent = false;
-  private made: Record<string, number> = {};
+  protected lineOf = new Map<Train, number>();
+  protected warehouse: Station | null = null;
+  protected trains: Train[] = [];
+  protected shed: number[][] = [];
+  protected starterSent = false;
+  protected lastExpand = 0;
+  protected secondSent = false;
+  protected made: Record<string, number> = {};
   readonly res: LoopResult;
-  private delivered = 0;
-  private fuelTaken = 0;
-  private nextHour = 0;
-  private nextMinute = 0;
-  private readonly start: number;
+  protected delivered = 0;
+  protected fuelTaken = 0;
+  protected nextHour = 0;
+  protected nextMinute = 0;
+  protected readonly start: number;
 
   constructor(readonly opts: LoopOptions) {
     const { mode, seed } = opts;
@@ -272,7 +274,7 @@ export class LoopPlayer {
     this.depots.push(depot);
     const wanted = ['farm', 'lumber', 'quarry', 'pump'];
     if (supplyOfMode(mode) === 'full') wanted.push('mine');
-    this.lay2(this.planLines(depot, wanted));
+    if (!opts.bare) this.lay2(this.planLines(depot, wanted));
     this.nextHour = w.clock.time;
     this.nextMinute = w.clock.time;
   }
@@ -286,7 +288,7 @@ export class LoopPlayer {
     const restore = applyTables(this.opts.tables);
     try {
       const end = this.start + m * 60;
-      const hour = daySeconds() / 24;
+      const hour = this.turnSeconds;
       while (this.w.clock.time < end - 1e-9) {
         this.w.clock.time += SIM_STEP;
         this.stepOnce();
@@ -305,14 +307,16 @@ export class LoopPlayer {
     return this.res;
   }
 
-  private readonly counted = new WeakSet<Station>();
+  /** game seconds between two turns of the player: a game hour */
+  protected turnSeconds = daySeconds() / 24;
+  protected readonly counted = new WeakSet<Station>();
   /** One sim step, counting what each station made in it. */
-  private stepOnce() {
+  protected stepOnce() {
     for (const s of this.w.builder.stations) if (!this.counted.has(s)) this.watch(s);
     this.step.run(SIM_STEP, this.ctx);
   }
   /** Wrap a station's own tick: what it holds grows by what it made (up to its cap). */
-  private watch(s: Station) {
+  protected watch(s: Station) {
     this.counted.add(s);
     const tick = s.tick.bind(s);
     s.tick = (dt: number) => {
@@ -325,11 +329,11 @@ export class LoopPlayer {
       });
     };
   }
-  private heldAt(s: Station, c: string) {
+  protected heldAt(s: Station, c: string) {
     return s.outlet ? s.outlet.get(c) : (s.storage.get(c) ?? 0);
   }
 
-  private sample() {
+  protected sample() {
     const w = this.w;
     const stock = Object.fromEntries(MATERIALS.map((m) => [m, this.bank.get(m)])) as Record<
       Material,
@@ -358,7 +362,7 @@ export class LoopPlayer {
   }
 
   // ------------------------------------------------------------------ the ring
-  private free(x: number, y: number) {
+  protected free(x: number, y: number) {
     const w = this.w;
     if (!inBounds(w.map, x, y) || !w.regions.isTileUnlocked(x, y)) return false;
     if (unbuildable(terrainAt(w.map, x, y))) return false;
@@ -367,7 +371,7 @@ export class LoopPlayer {
   }
 
   /** Every owned tile. */
-  private tiles(): Tile[] {
+  protected tiles(): Tile[] {
     const out: Tile[] = [];
     for (let y = 0; y < this.w.map.h; y++)
       for (let x = 0; x < this.w.map.w; x++)
@@ -375,11 +379,11 @@ export class LoopPlayer {
     return out;
   }
 
-  private factor(t: Tile, defId: string) {
+  protected factor(t: Tile, defId: string) {
     return harvestBreakdown(this.w.map, t.x, t.y, defId, 1, 'spring')?.factor ?? 1;
   }
 
-  private standsOn(t: Tile, defId: string) {
+  protected standsOn(t: Tile, defId: string) {
     const def = stationDef(defId);
     if (!this.free(t.x, t.y)) return false;
     const ground = def.standOn as readonly string[] | undefined;
@@ -396,7 +400,7 @@ export class LoopPlayer {
   }
 
   /** Cheapest way from (from, heading) to a tile accepted by `goal`, turns dearer than straights. */
-  private route(
+  protected route(
     from: Tile,
     heading: Dir,
     goal: (x: number, y: number, d: Dir) => boolean,
@@ -440,7 +444,7 @@ export class LoopPlayer {
    * Plan one dead-end line from each of a depot's two gates, each past the harvest sites on its
    * side. The shed does not join them, so each carries one train and no two ever meet.
    */
-  private planLines(d: Station, wanted: string[]) {
+  protected planLines(d: Station, wanted: string[]) {
     const gates = d.gateTiles().slice(0, 2);
     const shed = d.footprint();
     const outward = (g: Tile) =>
@@ -533,14 +537,14 @@ export class LoopPlayer {
   }
 
   /** What laying the planned lines takes. */
-  private trackCost(lines: { path: Tile[] }[]) {
+  protected trackCost(lines: { path: Tile[] }[]) {
     const tiles = lines.reduce((a, l) => a + l.path.length + 1, 0);
     return Object.fromEntries(
       Object.entries(pieceCost('straight', 'narrow')).map(([k, v]) => [k, v * tiles]),
     );
   }
 
-  private lay2(planned: ReturnType<LoopPlayer['planLines']>) {
+  protected lay2(planned: ReturnType<LoopPlayer['planLines']>) {
     for (const line of planned) {
       const full = [line.gate, ...line.path];
       const end = full[full.length - 1];
@@ -557,7 +561,7 @@ export class LoopPlayer {
   }
 
   /** A further depot with its two lines past harvest sites of their own, or false. */
-  private openDepot(also: Record<string, number> = {}) {
+  protected openDepot(also: Record<string, number> = {}) {
     // a search that fails is slow and not worth repeating every hour
     if (this.depots.length >= MAX_DEPOTS || this.minute < this.nextSearch) return false;
     this.nextSearch = this.minute + 5;
@@ -602,7 +606,7 @@ export class LoopPlayer {
   }
 
   /** Put the stations of the further lines up, as the stock allows. */
-  private buildSites() {
+  protected buildSites() {
     this.sites = this.sites.filter(({ id, t }) => {
       if (!this.covered(id)) return true;
       for (const rot of [0, 1, 2, 3]) {
@@ -621,7 +625,7 @@ export class LoopPlayer {
     });
   }
 
-  private lay(p: Tile, t: Tile, n: Tile) {
+  protected lay(p: Tile, t: Tile, n: Tile) {
     const w = this.w;
     const to = (q: Tile) =>
       DIRS.find((dir) => DIR_DX[dir] === q.x - t.x && DIR_DY[dir] === q.y - t.y)!;
@@ -638,15 +642,15 @@ export class LoopPlayer {
   }
 
   // ------------------------------------------------------------------ building
-  private count(id: string) {
+  protected count(id: string) {
     return this.res.placed[id] ?? 0;
   }
-  private note(id: string) {
+  protected note(id: string) {
     this.res.placed[id] = this.count(id) + 1;
   }
 
   /** The best site beside the ring for one more station of a kind, paid for. */
-  private addStation(id: string): boolean {
+  protected addStation(id: string): boolean {
     const d = this.depot;
     const near = (t: Tile) => Math.abs(t.x - d.x) + Math.abs(t.y - d.y);
     const spots = new Map<number, Tile>();
@@ -686,7 +690,7 @@ export class LoopPlayer {
     return false;
   }
 
-  private addWorks(id: string): boolean {
+  protected addWorks(id: string): boolean {
     const c = this.warehouse ?? this.depot;
     const spots = this.tiles()
       .map((t) => ({ t, d: Math.max(Math.abs(t.x - c.x), Math.abs(t.y - c.y)) }))
@@ -703,7 +707,7 @@ export class LoopPlayer {
   }
 
   /** Whether a new site can have all its material beside what the standing sites still await. */
-  private covered(id: string) {
+  protected covered(id: string) {
     const b = this.w.builder;
     if (!b.sitesOn) return true;
     const def = content.buildings.find((v) => v.id === id) ?? stationDef(id);
@@ -717,12 +721,12 @@ export class LoopPlayer {
     return Object.entries(due).every(([k, v]) => this.bank.get(k) >= v);
   }
 
-  private add(id: string): boolean {
+  protected add(id: string): boolean {
     if (!this.covered(id)) return false;
     return content.buildings.some((b) => b.id === id) ? this.addWorks(id) : this.addStation(id);
   }
 
-  private coalWorks() {
+  protected coalWorks() {
     if (supplyOfMode(this.opts.mode) !== 'full') return 'kiln';
     const hill = this.tiles().some((t) => terrainAt(this.w.map, t.x, t.y) === Terrain.Hill);
     return hill ? 'colliery' : 'kiln';
@@ -732,7 +736,7 @@ export class LoopPlayer {
    * The base network, in the order it is built. The works that eat wood or stone come after the
    * yards that can feed them: a charcoal kiln takes 80 wood a week, a lumber yard makes about 30.
    */
-  private base(): string[] {
+  protected base(): string[] {
     const full = supplyOfMode(this.opts.mode) === 'full';
     const list = ['farm', 'lumber', 'pump', 'quarry', 'lumber'];
     if (this.opts.mode === 'normal') list.push('warehouse');
@@ -743,7 +747,7 @@ export class LoopPlayer {
     return list;
   }
 
-  private stops(line: number): StopPlan[] {
+  protected stops(line: number): StopPlan[] {
     const order = new Map<number, number>();
     for (const s of this.w.builder.stations) {
       if (s.def.depot) continue;
@@ -777,14 +781,14 @@ export class LoopPlayer {
   }
 
   /** The depot has enough of what this station makes: the mine or the quarry is passed by. */
-  private plenty(id: number) {
+  protected plenty(id: number) {
     const def = this.w.builder.stationById(id)?.def.id;
     if (def === 'mine') return this.bank.get('iron') + this.bank.get('iron_ore') > 120;
     if (def === 'quarry') return this.bank.get('stone') > 60;
     return false;
   }
 
-  private reschedule() {
+  protected reschedule() {
     for (const t of this.trains) {
       const stops = this.stops(this.lineOf.get(t)!);
       if (stops.length < 2) continue;
@@ -795,7 +799,7 @@ export class LoopPlayer {
     }
   }
 
-  private freeLines() {
+  protected freeLines() {
     const used = new Set(this.lineOf.values());
     const waiting = (n: number) =>
       this.stops(n).reduce((a, p) => {
@@ -814,7 +818,7 @@ export class LoopPlayer {
    * Send a train out along a line that has none, where the most goods wait (the starter keeps the
    * woods line); false when no free line can take it yet.
    */
-  private send(uids: number[], inOrder = false): boolean {
+  protected send(uids: number[], inOrder = false): boolean {
     const [loco, ...wagons] = uids;
     const free = this.freeLines();
     if (inOrder) free.sort((a, b) => a - b);
@@ -838,13 +842,13 @@ export class LoopPlayer {
     return false;
   }
 
-  private home(t: Train) {
+  protected home(t: Train) {
     this.w.fleet.recall(t);
     this.trains.splice(this.trains.indexOf(t), 1);
     this.lineOf.delete(t);
   }
 
-  private spare(defId: string, skip: Set<number>): Item {
+  protected spare(defId: string, skip: Set<number>): Item {
     const it = this.w.inventory.items.find(
       (i) => i.defId === defId && i.assigned === null && !skip.has(i.uid),
     );
@@ -853,7 +857,7 @@ export class LoopPlayer {
     return it;
   }
 
-  private craftTrain() {
+  protected craftTrain() {
     const cost = trainCost(this.w);
     if (!this.bank.canAfford(cost)) return;
     // no train without somewhere to run: with no line free, the line comes first
@@ -883,7 +887,7 @@ export class LoopPlayer {
   }
 
   /** A site still waiting for its material (Hard). */
-  private building() {
+  protected building() {
     const b = this.w.builder;
     return (
       b.stations.some((s) => s.work?.site) || [...b.buildings.values()].some((v) => v.work?.site)
@@ -894,7 +898,7 @@ export class LoopPlayer {
    * An engine out of coal or water is called home (free; an emergency refuel wants both tanks
    * twice over) and waits in the shed until the depot has some.
    */
-  private fuelCare() {
+  protected fuelCare() {
     const { trade, economy, inventory } = this.w;
     for (const t of [...this.trains]) {
       if (t.state !== 'noFuel' && t.state !== 'stranded') continue;
@@ -927,7 +931,7 @@ export class LoopPlayer {
    * The ironworks and the colliery cost a little iron, and iron comes from the ironworks: a player
    * who spent it all on trains buys that little at the spot price rather than stay without.
    */
-  private buyIron(missing: string[]) {
+  protected buyIron(missing: string[]) {
     const { trade, economy } = this.w;
     for (const id of ['ironworks', this.coalWorks()]) {
       const need = content.buildings.find((b) => b.id === id)?.cost.iron ?? 0;
@@ -941,7 +945,7 @@ export class LoopPlayer {
   }
 
   /** Goods beyond the reserve go at the spot price (`Commands.spotSell`). */
-  private sell() {
+  protected sell() {
     const { trade, economy } = this.w;
     for (const [id, keep] of Object.entries(KEEP)) {
       const n = Math.floor(this.bank.get(id) - keep);
@@ -954,7 +958,7 @@ export class LoopPlayer {
   }
 
   /** Hard: the further depots' stores are emptied into the first one, and keep fuel for their trains. */
-  private gather() {
+  protected gather() {
     if (hasGlobalStock()) return;
     for (const d of this.depots.slice(1)) {
       const store = this.w.stores.dockOf(d)!;
@@ -976,7 +980,7 @@ export class LoopPlayer {
   }
 
   /** The player's turn, once a game hour. */
-  private decide() {
+  protected decide() {
     this.gather();
     this.fuelCare();
     const missing = this.base().filter((id, i, l) => {
@@ -1020,7 +1024,7 @@ export class LoopPlayer {
   }
 
   /** What the next train waits for longest gets one more maker, at most one every four minutes. */
-  private expand() {
+  protected expand() {
     // the base network is saved up for first: nothing is added beside it
     if (this.res.networkAt === null || this.minute - this.lastExpand < 4) return;
     const cost = trainCost(this.w);
@@ -1054,7 +1058,7 @@ export class LoopPlayer {
   }
 
   /** What to build for more of a material. */
-  private makerOf(m: Material) {
+  protected makerOf(m: Material) {
     if (m === 'wood') return 'lumber';
     if (m === 'stone') return 'quarry';
     if (m === 'coal') return this.bank.get('wood') < 40 ? 'lumber' : this.coalWorks();

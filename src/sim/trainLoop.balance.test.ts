@@ -1,12 +1,14 @@
 // The balance of the train-building loop: what a new game can build, that a train for waiting
 // goods pays for itself, that further trains add to the haul, and that a lost train can be
 // replaced. The tempo over an hour is measured by hand with `src/testing/trainLoop.test.ts`; only
-// the first built train is held here, as the reference player's later trains wait on its own
-// simple transport.
+// the first trains are held here. A player who only does what the goal card says
+// (`obedientPlayer.ts`) gets its early trains; it does not keep getting them for an hour, as its
+// engines run out of coal.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { simWorld, type SimWorld } from '../testing/simWorld';
 import { LoopPlayer, price } from '../testing/trainLoopPlayer';
+import { ObedientPlayer } from '../testing/obedientPlayer';
 import { rules, DEFAULT_RULES, modeRules } from './rules';
 import { setGameMode, supplyOfMode, GAME_MODES, type GameMode } from './gameMode';
 import { setSupplyMode } from './supply';
@@ -143,6 +145,26 @@ describe('the first trains of a new game', () => {
       for (let minute = 1; minute <= 20 && !built; minute++)
         built = player.run(minute).built.length;
       expect(built).toBeGreaterThanOrEqual(1);
+    },
+  );
+});
+
+describe('a player who does what the card says', () => {
+  const games = [
+    ['normal', 4242],
+    ['normal', 7],
+    ['normal', 1234],
+    ['easy', 4242],
+    ['hard', 4242],
+  ] as const;
+
+  it.each(games)(
+    '%s, seed %i: two trains of its own within 12 minutes',
+    { timeout: 60_000 },
+    (mode, seed) => {
+      const player = new ObedientPlayer({ mode, seed });
+      player.run(12);
+      expect(player.log.sent.filter((s) => s.built.length).length).toBeGreaterThanOrEqual(2);
     },
   );
 });

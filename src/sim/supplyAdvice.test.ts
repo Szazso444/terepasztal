@@ -109,6 +109,9 @@ describe('supplyAdvice: never a dead end', () => {
   it('sends a train for goods that wait, where the mode needs hauling', () => {
     for (const mode of GAME_MODES) {
       const w = world(mode);
+      // a standard engine and a wagon stand free: without them there is no train to send
+      w.inventory.add('adler', 0);
+      w.inventory.add('flatbed', 0);
       const lumber = station(w, 'lumber', 20, 29);
       for (let i = 0; i < 600; i++) lumber.tick(1);
       const { fix } = supplyAdvice('wood', 500, w);

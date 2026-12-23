@@ -1057,6 +1057,8 @@ export class Train {
    * (`Fleet.chooseNext`).
    */
   mode: RouteMode = 'schedule';
+  /** sent with the automatic route: stations built on its line later join it (`Fleet.followLines`) */
+  autoRoute = false;
   /** true for every mode that picks stops on the fly */
   get dynamic() {
     return this.mode !== 'schedule';
@@ -4306,6 +4308,7 @@ export class Train {
       routeIndex: this.routeIndex,
       detour: this.detour,
       mode: this.mode,
+      ...(this.autoRoute ? { autoRoute: true } : {}),
       jobs: this.jobs,
       job: this.job,
       jobPhase: this.jobPhase,
@@ -4409,6 +4412,7 @@ export class Train {
       : null;
     // the migration steps map the old mode names to the current ones and fill the battery
     t.mode = DYNAMIC_MODES.includes(j.mode) || j.mode === 'maintenance' ? j.mode : 'schedule';
+    t.autoRoute = !!j.autoRoute;
     t.coal = j.tanks.coal;
     t.oil = j.tanks.oil;
     t.water = j.tanks.water;

@@ -2,7 +2,7 @@ import { el, fmtMoney } from './dom';
 import { STR } from '../strings';
 import { noteText } from './noteText';
 import { setRich, withIcons } from './resIcon';
-import { chipToken, namesRich, stripRich } from './resTokens';
+import { chipToken, costRich, namesRich, stripRich } from './resTokens';
 import type { Screen } from './modal';
 import type { TrainLoop } from '../sim/trainLoop';
 import { comesWithDepot, goalDepot, goalOf, type TrainGoal } from '../sim/trainGoal';
@@ -119,7 +119,7 @@ import { blockerText, depotTool, ghostTip, materialsLine, newCopy, savedStrip } 
 import { sameConsist } from '../sim/trainLoop';
 import { goalNames } from './goalCard';
 import { blockerWords } from './goalCardView';
-import { sendStep, type SendStep } from './sendView';
+import { loopOffer, sendStep, trackClassOf, type SendStep } from './sendView';
 import { cargoWord } from '../sim/cargo';
 import type { Tool } from './toolbar';
 
@@ -208,6 +208,8 @@ export class DepotScreen implements Screen {
   private readonly gateLine = el('span', { class: 'dp-gate' });
   private readonly servedLine = el('span', { class: 'k-note' });
   /** beside Dispatch: a train is out on this line and nothing lets two pass (a warning only) */
+  /** the train whose Same again waits: its like would jam the line */
+  private jammed: Train | null = null;
   private readonly jamLine = el('span', { class: 'k-note dp-jam' });
   private readonly nameField = textField({
     placeholder: STR.depot.namePlaceholder,
@@ -511,6 +513,7 @@ export class DepotScreen implements Screen {
 
   frameFooter(): FootSpec {
     const t = this.editing;
+    if (t && this.jammed === t) return this.jamFooter(t);
     if (t)
       return {
         actions: [
@@ -641,16 +644,17 @@ export class DepotScreen implements Screen {
       // the gold button is the way out; going all the same is the small one beside it
       actions.push({ label: STR.sendStep.sendAnyway, onClick: () => void this.press() });
       const { other, depot, cls } = step;
-      actions.push({
-        label: other ? STR.sendStep.sendFrom(other.name) : STR.sendStep.layLoop,
-        primary: true,
-        onClick: () => {
-          if (!other) return this.onPassingLoop?.(depot.id, cls);
-          this.depotId = other.id;
-          this.draftChanged();
-          void this.press();
-        },
-      });
+      if (other)
+        actions.push({
+          label: STR.sendStep.sendFrom(other.name),
+          primary: true,
+          onClick: () => {
+            this.depotId = other.id;
+            this.draftChanged();
+            void this.press();
+          },
+        });
+      else actions.push(this.loopAction(this.draft(), depot.id, cls, () => this.draftChanged()));
       return { actions, note: this.footNote(c, plan, a.kind) ?? undefined };
     }
     const refused = step && step.kind !== 'ready' ? step : null;
@@ -754,6 +758,7 @@ export class DepotScreen implements Screen {
 
   private pick(t: Train) {
     this.said = null;
+    this.jammed = null;
     this.editing = t;
     this.render();
   }
@@ -775,19 +780,42 @@ export class DepotScreen implements Screen {
       return;
     }
     const stops = t.mode === 'schedule' ? t.program.map((s) => ({ ...s })) : [];
-    // one press spends and sends: a line it would be blocked on is asked about first
+    // one press spends and sends: not onto a line it would be blocked on. The footer offers the
+    // way out there, and going all the same is the small button
     const { gate } = this.fleet.previewModels(goal.locos, goal.wagons, stops, goal.depotId, t.mode);
-    if (gate && this.fleet.jamsFrom(gate)) {
-      const go = await this.prompt.confirm(STR.depot.jamTitle, STR.depot.noPassing, {
-        yes: STR.depot.emptyYes,
-        no: STR.depot.jamNo,
-      });
-      if (!go) return;
+    if (gate && this.fleet.jamsFrom(gate) && this.jammed !== t) {
+      this.jammed = t;
+      this.sayOf(t, STR.sendStep.jam);
+      return;
     }
+    this.jammed = null;
     const res = this.loop.buildAndSend(goal, { stops, mode: t.mode, keepDepot: true });
     // the draft stays as the player left it, whatever this comes to
     if (res.kind === 'sent') this.wentOut(res.train, res.built);
     else if (res.kind === 'refused') this.sayOf(t, this.refusedText(res, goal.depotId));
+  }
+
+  /** The footer of a train whose like would jam its line. */
+  private jamFooter(t: Train): FootSpec {
+    const like = goalOf(t);
+    const depot = this.builder.stationById(this.homes.get(t) ?? -1) ?? this.chosen();
+    const actions: FootAction[] = [
+      { label: STR.sendStep.sendAnyway, onClick: () => void this.sameAgain(t) },
+    ];
+    if (depot)
+      actions.push(
+        this.loopAction(
+          { locos: like.locos, wagons: like.wagons, depotId: depot.id },
+          depot.id,
+          trackClassOf(like),
+          () => {
+            this.jammed = null;
+            this.said = null;
+            this.render();
+          },
+        ),
+      );
+    return { actions, note: STR.sendStep.jam };
   }
 
   private sayOf(train: Train, text: string) {
@@ -821,6 +849,23 @@ export class DepotScreen implements Screen {
       ? short.join(', ')
       : blockerWords(goal, plan, goalNames(this.loop))?.text;
     return what ? STR.sendStep.notYet(what.replace(/\.$/, '')) : undefined;
+  }
+
+  /** The way out of a jam: the game lays the loop where it can, else the switch tool is taken up. */
+  private loopAction(goal: TrainGoal, depotId: number, cls: string, laid: () => void): FootAction {
+    const offer = loopOffer(this.loop, goal);
+    return {
+      label: offer
+        ? STR.sendStep.layLoopFor(stripRich(costRich(offer.cost)))
+        : STR.sendStep.layLoop,
+      primary: true,
+      disabled: offer?.affordable === false,
+      onClick: () => {
+        if (!offer) return this.onPassingLoop?.(depotId, cls);
+        offer.lay();
+        laid();
+      },
+    };
   }
 
   /** The gate and the line as the new train would find them; null for a draft with no engine. */

@@ -288,3 +288,12 @@
   display: block;
   -webkit-line-clamp: none;
 }
+
+/* a tall window: the Depot takes its height, so six vehicles and more stand in view */
+@media (min-height: 900px) {
+  .k-frame.sz-L:has(.dp-screen) {
+    width: min(1280px, 95vw);
+    height: min(1000px, 94vh);
+    max-height: 94vh;
+  }
+}

@@ -1,0 +1,750 @@
+// A second reference player: it does only what the game tells it. It follows the starter steps
+// (track, a farm, the first train), takes a goal `nextGoals` offers, and every ten game seconds
+// does the one thing the goal card says for the step in the way or for the scarcest good, then
+// builds and sends when the card says it is ready. What comes of nothing it is told is a fault of
+// the advice, and it is logged (`LoopLog`).
+//
+// What it decides itself, as the card leaves it to the player: where a station, works or depot
+// stands, where track runs, and, when the game warns that two trains cannot pass, the passing loop
+// the guide describes (a switch, a straight stretch, a switch).
+
+import { LoopPlayer, type LoopOptions } from './trainLoopPlayer';
+import { nextGoals, suggestTrain } from '../sim/suggestTrain';
+import { goalSteps } from '../sim/goalSteps';
+import { TrainLoop } from '../sim/trainLoop';
+import type { Fix, SupplyAdvice } from '../sim/supplyAdvice';
+import { sendDepot, type Blocker, type TrainGoal } from '../sim/trainGoal';
+import { stepBlocker } from '../ui/goalCardView';
+import { firstLineStops } from '../ui/depotView';
+import { craftTier } from '../gacha/crafting';
+import { itemKind, wagonDef } from '../gacha/items';
+import { STATION_DEFS, stationDef, stationGates, type Station } from '../sim/stations';
+import { depotSiteBlocked, grantDepot } from '../sim/startDepot';
+import { content } from '../data/content';
+import { pieceCost, pieceLinks, type TrackItem, type TrackKind } from '../world/track';
+import { DIRS, DIR_DX, DIR_DY, opposite, type Dir } from '../engine/iso';
+
+interface Tile {
+  x: number;
+  y: number;
+}
+const k = (t: Tile) => t.y * 100000 + t.x;
+const dirOf = (a: Tile, b: Tile) =>
+  DIRS.find((d) => DIR_DX[d] === b.x - a.x && DIR_DY[d] === b.y - a.y)!;
+const step = (t: Tile, d: Dir): Tile => ({ x: t.x + DIR_DX[d], y: t.y + DIR_DY[d] });
+const BLOCKERS: Blocker['kind'][] = [
+  'mixed',
+  'recipe',
+  'age',
+  'depot',
+  'gate',
+  'room',
+  'stop',
+  'heavy',
+];
+/** tiles of the straight stretch of a passing loop, between its switches */
+const LOOP = 5;
+/** game seconds after the goal is gone before the card offers the next trains */
+const OFFER_AFTER = 12;
+
+interface Line {
+  depot: Station;
+  gate: Tile;
+  cls: 'narrow' | 'branch';
+  /** the laid tiles past the gate, in order */
+  tiles: Tile[];
+  loops: number;
+}
+
+export interface Sent {
+  minute: number;
+  /** model ids built for it; empty when it was all free stock */
+  built: string[];
+  engines: number;
+  wagons: number;
+  why: 'starter' | 'haul' | 'goal';
+}
+export interface Episode {
+  key: string;
+  from: number;
+  minutes: number;
+  /** what came of doing it, the last time */
+  did: string;
+}
+export interface LoopLog {
+  sent: Sent[];
+  /** everything the card said, merged while it said the same */
+  said: Episode[];
+  /** what was done: placed, laid, drawn, bought */
+  acts: string[];
+}
+
+export interface ObedientOptions extends LoopOptions {
+  /** take the bigger goal when two are offered */
+  big?: boolean;
+}
+
+export class ObedientPlayer extends LoopPlayer {
+  readonly loop: TrainLoop;
+  readonly log: LoopLog = { sent: [], said: [], acts: [] };
+  private readonly own: Line[] = [];
+  private free0 = 0;
+  private readonly big: boolean;
+
+  constructor(opts: ObedientOptions) {
+    super({ ...opts, bare: true });
+    this.big = !!opts.big;
+    this.turnSeconds = 10;
+    const w = this.w;
+    this.loop = new TrainLoop(w, () => w.clock.time);
+  }
+
+  private now() {
+    return Math.round(this.minute * 10) / 10;
+  }
+  private act(text: string) {
+    this.log.acts.push(`${this.now()} ${text}`);
+  }
+  private say(key: string, did: string) {
+    const last = this.log.said[this.log.said.length - 1];
+    if (last && last.key === key) {
+      last.minutes = Math.round((this.minute - last.from) * 10) / 10;
+      last.did = did;
+    } else this.log.said.push({ key, from: this.now(), minutes: 0, did });
+  }
+
+  // ------------------------------------------------------------------ track
+  private gatesLeft(depot: Station) {
+    return depot.gateTiles().filter((g) => !this.own.some((l) => k(l.gate) === k(g)));
+  }
+  private outward(depot: Station, g: Tile) {
+    return DIRS.find((d) => depot.covers(g.x - DIR_DX[d], g.y - DIR_DY[d]))!;
+  }
+  private put(t: Tile, kind: TrackKind, cls: 'narrow' | 'branch', links: Dir[][]) {
+    const item = { kind, cls, cls2: cls } as TrackItem;
+    const rot = [0, 1, 2, 3].find((r) => {
+      const has = pieceLinks(kind, r);
+      return links.every((w) => has.some((l) => w.every((d) => l.includes(d))));
+    });
+    if (rot === undefined) return false;
+    const was = this.w.track.get(t.x, t.y);
+    const old = was && { kind: was.kind, cls: was.cls, cls2: was.cls2, rot: was.rot };
+    if (was) this.w.builder.removeTrack(t.x, t.y);
+    if (this.w.builder.placeTrack(t.x, t.y, item, rot)) return true;
+    // what could not be changed is left as it was
+    if (old) this.w.builder.placeTrack(t.x, t.y, old as TrackItem, old.rot);
+    return false;
+  }
+  private lay3(p: Tile, t: Tile, n: Tile, cls: 'narrow' | 'branch') {
+    const kind = p.x === n.x || p.y === n.y ? 'straight' : 'curve';
+    return this.put(t, kind, cls, [[dirOf(t, p), dirOf(t, n)]]);
+  }
+
+  /** Lay `tiles` after what the line has; the last one runs on straight. */
+  private grow(line: Line, tiles: Tile[]) {
+    if (!tiles.length) return 0;
+    const all = [line.gate, ...line.tiles, ...tiles];
+    let laid = 0;
+    // the line's old end turns toward the new tiles
+    for (let i = Math.max(1, line.tiles.length); i < all.length; i++) {
+      const p = all[i - 1];
+      const t = all[i];
+      const n = all[i + 1] ?? { x: 2 * t.x - p.x, y: 2 * t.y - p.y };
+      if (!this.lay3(p, t, n, line.cls)) break;
+      if (i > line.tiles.length) {
+        line.tiles.push(t);
+        this.railSet.add(k(t));
+        laid++;
+      }
+    }
+    return laid;
+  }
+
+  /** Straight on from the line's end (or gate), up to `n` tiles of free ground. */
+  private straightOn(line: Line, n: number) {
+    const all = [line.gate, ...line.tiles];
+    const end = all[all.length - 1];
+    const d = line.tiles.length
+      ? dirOf(all[all.length - 2], end)
+      : this.outward(line.depot, line.gate);
+    const out: Tile[] = [];
+    let t = end;
+    while (out.length < n) {
+      t = step(t, d);
+      if (!this.free(t.x, t.y)) break;
+      out.push(t);
+    }
+    return this.grow(line, out);
+  }
+
+  private newLine(depot: Station, gate: Tile): Line {
+    const cls = depot.def.gauge === 'narrow' ? 'narrow' : 'branch';
+    const line: Line = { depot, gate, cls, tiles: [], loops: 0 };
+    // the gate's own straight is there already
+    this.own.push(line);
+    this.railSet.add(k(gate));
+    return line;
+  }
+
+  /** Run the line on to beside `site`. */
+  private toward(line: Line, site: Tile) {
+    if (line.cls !== 'narrow') return this.straightOn(line, 6) > 0;
+    const all = [line.gate, ...line.tiles];
+    const end = all[all.length - 1];
+    const d = line.tiles.length
+      ? dirOf(all[all.length - 2], end)
+      : this.outward(line.depot, line.gate);
+    let from = end;
+    if (!line.tiles.length) {
+      from = step(line.gate, d);
+      if (!this.free(from.x, from.y)) return false;
+      this.grow(line, [from]);
+      if (!line.tiles.length) return false;
+    }
+    const beside = (x: number, y: number) => Math.abs(x - site.x) + Math.abs(y - site.y) === 1;
+    if (beside(from.x, from.y)) return true;
+    const blocked = new Set([k(site)]);
+    const leg = this.route(from, d, beside, blocked);
+    // nobody runs a narrow line round half the start land
+    if (!leg || leg.tiles.length > 30) return false;
+    this.grow(line, leg.tiles.slice(1));
+    return beside(line.tiles.at(-1)!.x, line.tiles.at(-1)!.y);
+  }
+
+  /** A passing loop beside a straight stretch of the line. */
+  private addLoop(line: Line): boolean {
+    const n = LOOP + 2;
+    const t = line.tiles;
+    const straight = (i: number) =>
+      dirOf(t[i], t[i + 1]) === dirOf(t[i - 1], t[i]) && this.w.track.get(t[i].x, t[i].y);
+    const tries: { at: number; side: Dir }[] = [];
+    for (let at = 1; at + n < t.length; at++) {
+      let ok = true;
+      for (let i = at; i < at + n && ok; i++) {
+        const p = this.w.track.get(t[i].x, t[i].y);
+        ok = !!straight(i) && p?.kind === 'straight';
+      }
+      if (!ok) continue;
+      const d = dirOf(t[at], t[at + 1]);
+      for (const side of DIRS)
+        if (
+          (DIR_DX[side] === 0) !== (DIR_DY[side] === 0) &&
+          side !== d &&
+          side !== opposite(d) &&
+          t.slice(at, at + n).every((v) => this.free(step(v, side).x, step(v, side).y))
+        )
+          tries.push({ at, side });
+    }
+    const mid = (t.length - n) / 2;
+    tries.sort((a, b) => Math.abs(a.at - mid) - Math.abs(b.at - mid));
+    for (const { at, side } of tries) {
+      const run = t.slice(at, at + n);
+      const fwd = dirOf(run[0], run[1]);
+      const back = opposite(fwd);
+      const a = run[0];
+      const b = run[n - 1];
+      const onSwitch = this.w.fleet.trains.some((tr) =>
+        [a, b].some((v) => tr.headTile && k(tr.headTile) === k(v)),
+      );
+      if (onSwitch) continue;
+      const okA = this.put(a, 'switch', line.cls, [
+        [back, fwd],
+        [back, side],
+      ]);
+      const okB = this.put(b, 'switch', line.cls, [
+        [fwd, back],
+        [fwd, side],
+      ]);
+      let ok = okA && okB;
+      for (let i = 0; i < n && ok; i++) {
+        const v = step(run[i], side);
+        const links =
+          i === 0
+            ? [[opposite(side), fwd]]
+            : i === n - 1
+              ? [[back, opposite(side)]]
+              : [[back, fwd]];
+        ok = this.put(v, i === 0 || i === n - 1 ? 'curve' : 'straight', line.cls, links);
+        if (ok) this.railSet.add(k(v));
+      }
+      if (!ok) return false;
+      line.loops++;
+      this.act(`passing loop at ${a.x},${a.y}`);
+      return true;
+    }
+    return false;
+  }
+
+  /** Run the line on to a straight with room beside it: the nearest one the ground has. */
+  private stretch(line: Line, n: number): boolean {
+    const all = [line.gate, ...line.tiles];
+    if (all.length < 2) return false;
+    const end = all[all.length - 1];
+    const fwd = dirOf(all[all.length - 2], end);
+    const clear = (v: Tile) => this.free(v.x, v.y);
+    const spots = this.tiles()
+      .map((t) => ({ t, d: Math.abs(t.x - end.x) + Math.abs(t.y - end.y) }))
+      .filter((p) => p.d >= 1 && p.d <= 14)
+      .sort((a, b) => a.d - b.d);
+    let tries = 0;
+    for (const { t: from } of spots)
+      for (const d of DIRS) {
+        if ((DIR_DX[d] === 0) === (DIR_DY[d] === 0)) continue;
+        const run: Tile[] = [from];
+        while (run.length < n) run.push(step(run[run.length - 1], d));
+        const sided = DIRS.some(
+          (s) =>
+            (DIR_DX[s] === 0) !== (DIR_DY[s] === 0) &&
+            s !== d &&
+            s !== opposite(d) &&
+            run.every((v) => clear(step(v, s))),
+        );
+        if (!sided || !run.every(clear)) continue;
+        if (++tries > 40) return false;
+        const blocked = new Set(run.slice(1).map(k));
+        const before = step(from, opposite(d));
+        const leg = this.route(
+          end,
+          fwd,
+          (x, y, h) => x === from.x && y === from.y && h === d,
+          blocked,
+        );
+        if (!leg || !clear(before)) continue;
+        const tiles = [...leg.tiles.slice(1), ...run.slice(1)];
+        return this.grow(line, tiles) === tiles.length;
+      }
+    return false;
+  }
+
+  /**
+   * Buy what a few pieces of track lack, at the trade desk: the card names no price for them, and
+   * a player with money does not leave a line unlaid for a handful of iron.
+   */
+  private pay(pieces: [TrackKind, number][], cls: 'narrow' | 'branch'): boolean {
+    const cost: Record<string, number> = {};
+    for (const [kind, n] of pieces)
+      for (const [id, v] of Object.entries(pieceCost(kind, cls)))
+        cost[id] = (cost[id] ?? 0) + v * n;
+    const { trade, economy } = this.w;
+    for (const [id, v] of Object.entries(cost)) {
+      const lack = Math.ceil(v - this.bank.get(id));
+      if (lack <= 0) continue;
+      if (!economy.spend(lack * trade.spotQuote(id).buy, 'purchase')) return false;
+      this.bank.add(id, lack);
+      this.act(`buy ${lack} ${id} for track`);
+    }
+    return true;
+  }
+
+  /** The game warned that the trains cannot pass: a loop on the line the next one would take. */
+  private unjam(depot: Station): string {
+    const loop: [TrackKind, number][] = [
+      ['switch', 2],
+      ['curve', 4],
+      ['straight', LOOP + 14],
+    ];
+    if (!this.pay(loop, 'narrow')) return 'no money for a passing loop';
+    const gate = this.w.fleet.lines(depot)[0]?.gate;
+    const line = this.own.find((l) => gate && k(l.gate) === k(gate)) ?? this.own[0];
+    if (this.addLoop(line)) return 'added a passing loop';
+    if (this.stretch(line, LOOP + 4) && this.addLoop(line))
+      return 'lengthened the line and added a passing loop';
+    return 'cannot add a passing loop';
+  }
+
+  // ------------------------------------------------------------------ placing
+  private tryStation(id: string, t: Tile) {
+    const b = this.w.builder;
+    if (!this.standsOn(t, id)) return false;
+    for (const rot of [0, 1, 2, 3]) {
+      if (!b.checkStation(t.x, t.y, id, rot).ok) continue;
+      const s = b.placeStation(t.x, t.y, id, rot);
+      if (!s) return false;
+      if (!b.platformTiles(s).length) {
+        b.removeStation(s);
+        continue;
+      }
+      if (id === 'warehouse') this.warehouse = s;
+      this.note(id);
+      this.act(`placed ${id} at ${t.x},${t.y}`);
+      return true;
+    }
+    return false;
+  }
+
+  /** A station beside the track, on the best ground; the track is run out to better ground. */
+  private placeStationNear(id: string): string {
+    const why = this.cannotPay(id);
+    if (why) return why;
+    const narrow = this.own.filter((l) => l.cls === 'narrow');
+    const d = this.depot;
+    const score = (t: Tile) =>
+      (id === 'pump' || id === 'warehouse' ? 1 : this.factor(t, id)) -
+      (id === 'warehouse' ? 0.05 : 0.02) * (Math.abs(t.x - d.x) + Math.abs(t.y - d.y));
+    const beside = new Map<number, Tile>();
+    for (const l of this.own)
+      for (const r of l.tiles)
+        for (const dir of DIRS) {
+          const t = step(r, dir);
+          if (!this.railSet.has(k(t)) && this.standsOn(t, id)) beside.set(k(t), t);
+        }
+    const near = [...beside.values()].sort((a, b) => score(b) - score(a));
+    // a warehouse goes beside the track there is, near the depot
+    if (id === 'warehouse') for (const t of near) if (this.tryStation(id, t)) return 'placed';
+    const all = this.tiles()
+      .filter((t) => Math.abs(t.x - d.x) + Math.abs(t.y - d.y) > 3 && this.standsOn(t, id))
+      .sort((a, b) => score(b) - score(a));
+    if (!all.length && !near.length) return 'no ground for it';
+    // a line of its own where a gate is free: a train of its own can then serve it
+    const gate = this.gatesLeft(this.depot)[0];
+    const want = all[0];
+    const good = near.length && (!want || score(near[0]) >= score(want) - 0.3);
+    const unserved = near.find((t) => this.lineUnserved(t));
+    if (good && (!gate || (unserved && score(unserved) >= score(near[0]) - 0.3))) {
+      for (const t of unserved ? [unserved, ...near] : near)
+        if (this.tryStation(id, t)) return 'placed';
+    }
+    for (const site of all.slice(0, 3)) {
+      const lines = [...narrow].sort((a, b) => a.tiles.length - b.tiles.length);
+      const idle = lines.filter((l) => !this.trainOn(l));
+      const line = gate ? this.newLine(this.depot, gate) : (idle[0] ?? lines[0]);
+      if (!line) break;
+      this.pay(
+        [
+          ['straight', 16],
+          ['curve', 4],
+        ],
+        'narrow',
+      );
+      const reached = this.toward(line, site);
+      if (reached && this.tryStation(id, site)) return 'laid track and placed';
+      if (gate && !line.tiles.length) this.own.splice(this.own.indexOf(line), 1);
+      if (gate) break;
+    }
+    for (const t of near) if (this.tryStation(id, t)) return 'placed';
+    return 'no spot for it';
+  }
+
+  /** A station out of a gate that leads nowhere yet (else beside the depot's line). */
+  private placeStop(depot: Station, id: string): string {
+    const why = this.cannotPay(id);
+    if (why) return why;
+    const gate = this.w.fleet.freeGates(depot)[0];
+    if (!gate) return 'no free gate';
+    const line = this.own.find((l) => k(l.gate) === k(gate)) ?? this.newLine(depot, gate);
+    if (line.cls !== 'narrow' && line.tiles.length < 30) {
+      this.pay([['straight', 30]], line.cls);
+      this.straightOn(line, 30 - line.tiles.length);
+    }
+    for (const r of line.tiles)
+      for (const dir of DIRS) {
+        const t = step(r, dir);
+        // past the gate's own room, so a train standing there leaves the gate clear
+        const far = Math.abs(t.x - gate.x) + Math.abs(t.y - gate.y) > 4;
+        if (far && !this.railSet.has(k(t)) && this.tryStation(id, t)) return 'placed';
+      }
+    const sites = this.tiles()
+      .filter((t) => Math.abs(t.x - gate.x) + Math.abs(t.y - gate.y) > 5 && this.standsOn(t, id))
+      .map((t) => ({
+        t,
+        d: Math.abs(t.x - gate.x) + Math.abs(t.y - gate.y) - 8 * this.factor(t, id),
+      }))
+      .sort((a, b) => a.d - b.d);
+    this.pay(
+      [
+        ['straight', 16],
+        ['curve', 4],
+      ],
+      'narrow',
+    );
+    for (const { t } of sites.slice(0, 6))
+      if (this.toward(line, t) && this.tryStation(id, t)) return 'laid track and placed';
+    return `no spot for ${id}`;
+  }
+
+  private trainOn(l: Line) {
+    const on = new Set(l.tiles.map(k));
+    return this.w.fleet.trains.some((t) =>
+      t.schedule.some((s) => {
+        const st = this.w.builder.stationById(s.stationId);
+        return st && !st.def.depot && this.w.builder.platformTiles(st).some((p) => on.has(k(p)));
+      }),
+    );
+  }
+  private lineUnserved(t: Tile) {
+    return this.own.some(
+      (l) =>
+        !this.trainOn(l) && l.tiles.some((r) => Math.abs(r.x - t.x) + Math.abs(r.y - t.y) === 1),
+    );
+  }
+
+  private cannotPay(id: string): string | null {
+    return this.covered(id) ? null : `cannot pay for ${id}`;
+  }
+
+  private place(maker: 'station' | 'works', defId: string): string {
+    if (maker === 'station') return this.placeStationNear(defId);
+    const why = this.cannotPay(defId);
+    if (why) return why;
+    if (this.addWorks(defId)) {
+      this.act(`placed ${defId}`);
+      return 'placed';
+    }
+    const def = content.buildings.find((b) => b.id === defId)!;
+    return `no spot for ${defId}${def.terrain ? ` on ${def.terrain}` : ''}`;
+  }
+
+  private placeDepot(gauge: string): string {
+    const def = STATION_DEFS.find((s) => s.depot && (s.gauge ?? 'regular') === gauge)!.id;
+    const c = this.depot;
+    const spots = this.tiles()
+      .map((t) => ({ t, d: Math.max(Math.abs(t.x - c.x), Math.abs(t.y - c.y)) }))
+      .filter((p) => p.d >= 4)
+      .sort((a, b) => a.d - b.d);
+    for (const { t } of spots)
+      for (const rot of [0, 1]) {
+        if (depotSiteBlocked(this.w.builder, def, t.x, t.y, rot) !== null) continue;
+        const gates = stationGates(def, t.x, t.y, rot);
+        // one with room for a long straight out of a gate
+        const room = gates.some((g) => {
+          const out = DIRS.find(
+            (d) => !gates.some((o) => k(o) === k(step(g, d))) && this.straight(g, d, 16),
+          );
+          return out !== undefined;
+        });
+        if (!room || gates.some((g) => this.railSet.has(k(g)))) continue;
+        const depot = grantDepot(this.w.builder, def, t.x, t.y, rot);
+        if (!depot) continue;
+        for (const g of depot.gateTiles()) this.railSet.add(k(g));
+        this.act(`placed ${def} at ${t.x},${t.y}`);
+        return 'placed';
+      }
+    return 'no spot for a depot';
+  }
+  private straight(from: Tile, d: Dir, n: number) {
+    let t = from;
+    for (let i = 0; i < n; i++) {
+      t = step(t, d);
+      if (!this.free(t.x, t.y)) return false;
+    }
+    return true;
+  }
+
+  private layAtGate(depotId: number, tiles: number): string {
+    const depot = this.w.builder.stationById(depotId)!;
+    let line = this.own.find((l) => l.depot === depot);
+    if (!line) {
+      const gate = this.gatesLeft(depot)
+        .map((g) => ({ g, ok: this.straight(g, this.outward(depot, g), tiles) }))
+        .sort((a, b) => Number(b.ok) - Number(a.ok))[0]?.g;
+      if (!gate) return 'no gate left';
+      line = this.newLine(depot, gate);
+    }
+    if (!this.pay([['straight', tiles]], line.cls)) return 'no money for track';
+    const n = this.straightOn(line, tiles);
+    if (n) this.act(`laid ${n} ${line.cls} track at depot ${depotId}`);
+    return n ? 'laid track' : 'cannot lay track';
+  }
+
+  // ------------------------------------------------------------------ trains
+  private record(built: string[], goal: TrainGoal, why: Sent['why']) {
+    this.log.sent.push({
+      minute: this.now(),
+      built,
+      engines: goal.locos.length,
+      wagons: goal.wagons.length,
+      why,
+    });
+  }
+
+  private sendGoal(goal: TrainGoal, why: Sent['why']): string {
+    // as the depot screen: the first train's waits are cut short (`firstLineStops`)
+    const depot = this.w.builder.stationById(goal.depotId ?? -1);
+    const stops =
+      !this.w.fleet.trains.length && depot ? firstLineStops(this.w.fleet.autoSchedule(depot)) : [];
+    const res = this.loop.buildAndSend(goal, { stops });
+    if (res.kind === 'sent') {
+      this.record(res.built, goal, why);
+      this.trains.push(res.train);
+      return 'sent';
+    }
+    if (res.kind !== 'refused') return res.kind;
+    // the gate's words: track that ends at the gate is laid on
+    const from = sendDepot(goal, this.w);
+    if (from)
+      for (const g of from.gateTiles()) {
+        const line = this.own.find((l) => k(l.gate) === k(g));
+        if (line && line.tiles.length >= 8) continue;
+        const l = line ?? this.newLine(from, g);
+        this.pay([['straight', 8]], l.cls);
+        if (this.straightOn(l, 8 - l.tiles.length)) break;
+      }
+    return `refused: ${res.reason}`;
+  }
+
+  /** "Send a train": the depot opens with what it suggests. */
+  private sendSuggested(at: number | null, why: Sent['why']): string {
+    const depots = this.w.builder.depots();
+    for (const depot of depots) {
+      const goal = suggestTrain(depot, this.w);
+      if (!goal) continue;
+      if (at !== null) {
+        const stops = this.w.fleet.autoSchedule(depot);
+        if (!stops.some((s) => s.stationId === at)) continue;
+      }
+      if (this.loop.jams(goal)) return this.unjam(depot);
+      return this.sendGoal(goal, why);
+    }
+    return this.w.inventory.free('loco').length
+      ? 'no suggested train goes there'
+      : 'no free engine for a suggested train';
+  }
+
+  // ------------------------------------------------------------------ the card
+  private fix(fix: Fix): string {
+    switch (fix.kind) {
+      case 'wait':
+        return 'waited';
+      case 'standing':
+        if (fix.next) return this.fix(fix.next);
+        if (fix.why === 'full') return this.sendSuggested(null, 'haul');
+        if (fix.why === 'noStore') return this.placeStationNear('warehouse');
+        return 'looked at it';
+      case 'haul':
+        return this.sendSuggested(fix.at.id, 'haul');
+      case 'build':
+        return fix.next ? this.fix(fix.next) : this.place(fix.maker, fix.defId);
+      case 'more':
+        return this.place(fix.maker, fix.defId);
+      case 'buy':
+      case 'sell': {
+        const { trade, economy } = this.w;
+        const q = trade.spotQuote(fix.good);
+        if (fix.kind === 'buy') {
+          if (!economy.spend(fix.units * q.buy, 'purchase')) return 'no money';
+          this.bank.add(fix.good, fix.units);
+        } else {
+          const n = this.bank.take(fix.good, fix.units);
+          economy.earn(n * q.sell, 'trade');
+        }
+        this.act(`${fix.kind} ${fix.units} ${fix.good}`);
+        return fix.kind;
+      }
+    }
+  }
+
+  private static label(fix: Fix): string {
+    const own =
+      fix.kind === 'standing'
+        ? `standing ${fix.at.name.replace(/ \d+$/, '')} ${fix.why} ${fix.good ?? ''}`
+        : fix.kind === 'haul'
+          ? `haul ${fix.at.name}`
+          : fix.kind === 'build' || fix.kind === 'more'
+            ? `${fix.kind} ${fix.defId}`
+            : fix.kind === 'buy' || fix.kind === 'sell'
+              ? `${fix.kind} ${fix.good}`
+              : 'wait';
+    const next = 'next' in fix && fix.next ? ` > ${ObedientPlayer.label(fix.next)}` : '';
+    return own + next;
+  }
+
+  private blocker(b: Blocker, goal: TrainGoal): string {
+    switch (b.kind) {
+      case 'recipe': {
+        const { crafting } = this.w;
+        const kind = itemKind(b.defId);
+        const tier = craftTier(b.defId);
+        if (!crafting.pending) {
+          const off = crafting.drawOff(kind, tier);
+          if (off) return `draw off: ${off}`;
+          if (!crafting.draw(kind, tier)) return 'draw failed';
+        }
+        const cards = crafting.pending!.cards;
+        const pick = cards.includes(b.defId)
+          ? b.defId
+          : (cards.find((c) => !crafting.knows(c)) ?? cards[0]);
+        crafting.choose(pick, this.bank);
+        this.act(`drew ${pick} for ${b.defId}`);
+        return 'drew';
+      }
+      case 'depot':
+        return this.placeDepot(b.gauge);
+      case 'gate':
+        return this.layAtGate(b.depotId, 8);
+      case 'room':
+        return this.layAtGate(b.depotId, b.tiles + 2);
+      case 'stop': {
+        const takes = new Set(goal.wagons.flatMap((id) => wagonDef(id).accepts ?? []));
+        const open = STATION_DEFS.filter((d) => !d.depot && d.tier <= this.w.economy.tier);
+        const def =
+          open.find((d) => d.produces.some((p) => takes.has(p.cargo))) ?? stationDef('farm');
+        return this.placeStop(this.w.builder.stationById(b.depotId)!, def.id);
+      }
+      default:
+        this.loop.setGoal(null);
+        return 'gave the goal up';
+    }
+  }
+
+  /** The starter steps of the goal line: track, a farm, the first train. */
+  private starter(): boolean {
+    if (this.log.sent.length) return false;
+    if (!this.own.length || !this.w.builder.stations.some((s) => !s.def.depot))
+      this.say('starter: track and farm', this.placeStationNear('farm'));
+    else this.say('starter: train', this.sendSuggested(null, 'starter'));
+    return true;
+  }
+
+  private card() {
+    const w = this.w;
+    let goal = this.loop.goal;
+    if (!goal) {
+      if (!this.free0) this.free0 = w.clock.time;
+      if (w.clock.time - this.free0 < OFFER_AFTER) return;
+      const offered = nextGoals(w);
+      goal = offered[this.big && offered.length > 1 ? 1 : 0];
+      if (!goal) return this.say('no goal offered', '-');
+      this.loop.setGoal(goal);
+      this.act(`goal ${goal.locos.join('+')} | ${goal.wagons.join(',')}`);
+    }
+    this.free0 = 0;
+    const plan = this.loop.plan(goal);
+    if (plan.ready && goal.locos.length) {
+      const depot = sendDepot(goal, w);
+      if (this.loop.jams(goal))
+        return this.say('ready, but the trains cannot pass', this.unjam(depot!));
+      return this.say('ready', this.sendGoal(goal, 'goal'));
+    }
+    const steps = goalSteps(goal, w);
+    const s = steps?.find((v) => !v.done) ?? null;
+    const early = s ? stepBlocker(s) : null;
+    const b =
+      early ??
+      [...plan.blockers].sort((x, y) => BLOCKERS.indexOf(x.kind) - BLOCKERS.indexOf(y.kind))[0];
+    if (b) return this.say(`step: ${b.kind} ${'defId' in b ? b.defId : ''}`, this.blocker(b, goal));
+    const row = plan.rows.find((r) => r.short > 0);
+    if (!row) return this.say('nothing short, not ready', '-');
+    const advice: SupplyAdvice = this.loop.advice(row.id, row.need);
+    this.say(`${row.id}: ${ObedientPlayer.label(advice.fix)}`, this.fix(advice.fix));
+  }
+
+  protected override decide() {
+    for (const t of this.w.fleet.trains)
+      if (t.state === 'noFuel' || t.state === 'stranded') {
+        if (Object.keys(this.w.fleet.emergencyRefuel(t)).length) continue;
+        // the train says it is out of coal or water: a load is bought at the trade desk
+        for (const [id, n] of [
+          ['coal', 30],
+          ['water', 60],
+        ] as const) {
+          const cost = n * this.w.trade.spotQuote(id).buy;
+          if (this.bank.get(id) >= 10 || this.w.economy.money - cost < 500) continue;
+          if (!this.w.economy.spend(cost, 'purchase')) continue;
+          this.bank.add(id, n);
+          this.act(`buy ${n} ${id} for a stranded train`);
+        }
+      }
+    this.loop.tick();
+    if (!this.starter()) this.card();
+  }
+}

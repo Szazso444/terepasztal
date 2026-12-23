@@ -7,8 +7,9 @@ import { goalPlan, type TrainGoal } from '../sim/trainGoal';
 import { daySeconds } from '../sim/rules';
 import { SimStep } from '../sim/step';
 import { SIM_STEP } from '../sim/time';
-import { sendStep, stopFor } from './sendView';
-import { goalShare, spent } from './goalCardView';
+import { loopOffer, sendStep, stopFor } from './sendView';
+import { changeLine, goalShare, spent } from './goalCardView';
+import { itemDef } from '../gacha/items';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
 
@@ -130,5 +131,30 @@ describe('the goal’s materials', () => {
     const goal = { locos: ['mav375'], wagons: ['wood_hopper', 'flatbed'], depotId: null };
     expect(stopFor(goal, ['wood'], 0)).toBe('lumber');
     expect(stopFor(goal, [], 0)).toBe('farm');
+  });
+});
+
+describe('the words of a proposed train', () => {
+  const goal = { locos: ['mav375'], wagons: ['flatbed'], depotId: null };
+  it('name the engine and say what it brings', () => {
+    const said = changeLine(goal, new Set(['mav375']), 0, false, new Set(['wood']));
+    expect(said.engine).toBe(itemDef('mav375').name);
+    expect(said.brings).toContain('wood');
+  });
+});
+
+describe('a passing loop the game offers', () => {
+  const goal = { locos: ['mav375'], wagons: [], depotId: null };
+  it('is none while the game cannot lay one, or says why not', () => {
+    expect(loopOffer({}, goal)).toBeNull();
+    expect(loopOffer({ passingLoop: () => ({ reason: 'no' }), layLoop: () => 1 }, goal)).toBeNull();
+  });
+  it('carries its cost and lays the loop', () => {
+    const lay = vi.fn();
+    const found = { cost: { wood: 3 }, at: { x: 1, y: 2 }, affordable: true };
+    const offer = loopOffer({ passingLoop: () => found, layLoop: lay }, goal)!;
+    offer.lay();
+    expect(offer.cost).toEqual({ wood: 3 });
+    expect(lay).toHaveBeenCalledWith(goal);
   });
 });

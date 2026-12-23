@@ -4154,6 +4154,23 @@ const EN = {
     forGoal: (units: number, good: string, share: number) =>
       `${units} ${good}, ${share} of it for your goal`,
     firstGoods: (good: string) => `${good} is in your depot store. Sell it for money.`,
+    layLoopFor: (cost: string) => `Lay a passing loop · ${cost}`,
+    ownLine: 'Every line here has a train: this one needs a station out of a free gate.',
+    noWarehouse: (range: number) => `No Warehouse within ${range} tiles: it would stand still.`,
+    stepName: {
+      recipe: 'Recipe',
+      depot: 'Depot',
+      track: 'Track',
+      stop: 'Station',
+      materials: 'Materials',
+    },
+    costs: 'Costs',
+    brings: (n: number, goods: string) => `Brings up to ${n} ${goods}`,
+    bringsMore: (n: number, goods: string, more: number) =>
+      `Brings up to ${n} ${goods}, ${more} more than your biggest train`,
+    or: ' or ',
+    newEngineNamed: (name: string) => `New engine: ${name}`,
+    engineNamed: (name: string) => name,
     moreCards: 'More cards',
     lessCards: 'Earlier cards',
   },

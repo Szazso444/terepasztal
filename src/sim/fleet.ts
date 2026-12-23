@@ -349,6 +349,12 @@ export class Fleet {
       );
   }
 
+  /** Gates of the depot that lead to no station yet. */
+  freeGates(depot: Station): { x: number; y: number }[] {
+    const used = new Set(this.railLines(depot).flatMap((l) => l.gates.map((g) => `${g.x},${g.y}`)));
+    return depot.gateTiles().filter((g) => !used.has(`${g.x},${g.y}`));
+  }
+
   /**
    * Whether a train sent out of this gate would share a line with one already out, one standing at
    * a gate included, with no passing place between them: the two would block each other.
@@ -729,8 +735,12 @@ export class Fleet {
       wagonIds,
     );
     const gates = this.gateReport(t, depot);
-    if (gates.some((g) => g.ok || g.byTrain)) return null;
-    if (gates.some((g) => g.cls !== null && this.occupied(g.x, g.y, t.id))) return null;
+    // a train standing on the gate or out on the track ahead moves on: that is no want of track
+    const busy = (g: GateInfo) =>
+      this.occupied(g.x, g.y, t.id) ||
+      g.byTrain ||
+      g.reason === STR.compat.gateTrainAhead(g.x, g.y);
+    if (gates.some((g) => g.ok || (g.cls !== null && busy(g)))) return null;
     const usable = gates.some((g) => g.cls !== null && t.access.classes.has(g.cls));
     return usable ? Math.ceil(t.length + 0.5) : null;
   }
@@ -885,6 +895,7 @@ export class Fleet {
         t.dispatch(this.track, this.builder, this.map);
       }
     }
+    t.autoRoute = mode === 'schedule' && this.coversLine(t.schedule, depot, placed.gate);
     t.depotId = depot.id;
     t.trip = newTrip(this.clockTime);
     for (const l of locoItems) l!.assigned = t.id;
@@ -902,7 +913,49 @@ export class Fleet {
     return t;
   }
 
+  /** Whether a route is the automatic one: every station of the line out of `gate`, loading and
+   * unloading by itself. */
+  private coversLine(stops: StopPlan[], depot: Station, gate: { x: number; y: number }) {
+    const line = this.lineAt(depot, gate);
+    if (!line) return false;
+    const named = new Set(stops.map((s) => s.stationId));
+    return (
+      line.stops.every((s) => named.has(s.id)) &&
+      stops.every((s) => s.load === 'auto' && s.unload === 'auto')
+    );
+  }
+  private lineAt(depot: Station, gate: { x: number; y: number }) {
+    return this.railLines(depot).find((l) => l.gates.some((g) => g.x === gate.x && g.y === gate.y));
+  }
+
+  /** the track and stations `followLines` last looked at */
+  private followed = '';
+
+  /**
+   * A train on an automatic route calls at the stations of its line, one built after it left too:
+   * a station joined to the line joins the route, at the end, and no player has to send another
+   * train for it (which a single line would not take).
+   */
+  private followLines() {
+    const key = `${this.track.version}:${this.builder.stations.map((s) => s.id).join()}`;
+    if (key === this.followed) return;
+    this.followed = key;
+    for (const t of this.trains) {
+      if (!t.autoRoute || t.mode !== 'schedule' || t.job || t.depotId === null) continue;
+      const depot = this.builder.stationById(t.depotId);
+      if (!depot) continue;
+      const named = new Set(t.schedule.map((s) => s.stationId));
+      const line = this.railLines(depot).find((l) =>
+        l.stops.some((s) => s !== depot && named.has(s.id)),
+      );
+      const fresh = line?.stops.filter((s) => !named.has(s.id)) ?? [];
+      if (!fresh.length) continue;
+      t.schedule = [...t.schedule, ...fresh.map((s) => defaultStop(s.id))];
+    }
+  }
+
   setSchedule(t: Train, schedule: StopPlan[]) {
+    t.autoRoute = false;
     t.schedule = schedule;
     t.routeIndex = Math.min(t.routeIndex, Math.max(0, schedule.length - 1));
   }
@@ -1420,6 +1473,7 @@ export class Fleet {
   }
 
   tick(gdt: number, now: number, speedFactor = 1, tileMul?: (x: number, y: number) => number) {
+    this.followLines();
     this.clockTime = now;
     this.rebuildOccupancy();
     this.rebuildReservations();

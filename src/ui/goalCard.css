@@ -504,3 +504,19 @@ body:has(#station-panel.open, #train-panel.open) #goal-card.proposals {
     max-height: 34px;
   }
 }
+
+.gc-engine {
+  font-weight: 700;
+}
+.gc-when {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.gc-when:empty {
+  display: none;
+}
+.gc-price > span:first-child {
+  color: var(--text-dim);
+}

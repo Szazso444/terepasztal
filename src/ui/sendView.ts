@@ -3,6 +3,7 @@
  * the one thing that is in the way (`goalCard.ts` and `depot.ts` draw it). The game's own report,
  * gate by gate, comes along for a tooltip.
  */
+import type { Cost } from '../data/content';
 import { itemDef, wagonDef } from '../gacha/items';
 import { consistAccess } from '../sim/compat';
 import type { Fleet } from '../sim/fleet';
@@ -37,6 +38,32 @@ export interface SendStep {
   cls: string;
   /** the game's own refusal, gate by gate */
   report: string | null;
+}
+
+/**
+ * The game laying a passing loop by itself. `TrainLoop` is to have these two; until it does, the
+ * way out is the switch tool.
+ */
+export interface LoopLayer {
+  passingLoop?(
+    goal: TrainGoal,
+  ): { cost: Cost; at: { x: number; y: number }; affordable: boolean } | { reason: string };
+  layLoop?(goal: TrainGoal): unknown;
+}
+
+export interface LoopOffer {
+  cost: Cost;
+  affordable: boolean;
+  lay(): void;
+}
+
+/** The passing loop the game would lay for this goal; null when it offers none. */
+export function loopOffer(loop: object, goal: TrainGoal): LoopOffer | null {
+  const layer = loop as LoopLayer;
+  if (!layer.passingLoop || !layer.layLoop) return null;
+  const found = layer.passingLoop(goal);
+  if ('reason' in found) return null;
+  return { cost: found.cost, affordable: found.affordable, lay: () => void layer.layLoop!(goal) };
 }
 
 /** The line of track a way out of this consist is laid with: the smallest of its gauge. */

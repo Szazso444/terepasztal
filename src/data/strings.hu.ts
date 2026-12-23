@@ -3677,6 +3677,23 @@ export const HU: Strings = {
     forGoal: (units: number, good: string, share: number) =>
       `${units} ${good}, ebből ${share} a célodhoz kell`,
     firstGoods: (good: string) => `${good} a raktáradban van. Add el, hogy pénzt hozzon.`,
+    layLoopFor: (cost: string) => `Építs kitérőt · ${cost}`,
+    ownLine: 'Itt minden vonalon jár már vonat: ennek állomás kell egy szabad kapu elé.',
+    noWarehouse: (range: number) => `Nincs Raktár ${range} csempén belül: állni fog.`,
+    stepName: {
+      recipe: 'Recept',
+      depot: 'Pályaudvar',
+      track: 'Sín',
+      stop: 'Állomás',
+      materials: 'Anyag',
+    },
+    costs: 'Ára',
+    brings: (n: number, goods: string) => `Legfeljebb ${n} egységet hoz: ${goods}`,
+    bringsMore: (n: number, goods: string, more: number) =>
+      `Legfeljebb ${n} egységet hoz (${goods}), ${more} egységgel többet a legnagyobb vonatodnál`,
+    or: ' vagy ',
+    newEngineNamed: (name: string) => `Új mozdony: ${name}`,
+    engineNamed: (name: string) => name,
     moreCards: 'További lapok',
     lessCards: 'Előző lapok',
   },

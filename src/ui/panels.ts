@@ -24,7 +24,7 @@ import type { TownCouncil } from '../sim/council';
 import type { HouseRegistry } from '../sim/houses';
 import type { PowerGrid } from '../sim/power';
 import type { Notice, Notices } from '../sim/notices';
-import type { Station } from '../sim/stations';
+import { stationDef, type Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import type { Commands } from '../sim/commands';
 import { chipToken } from './resTokens';
@@ -1156,6 +1156,16 @@ export function createPlayUi(
   stationPanel.goalWords = (s) => notes({ kind: 'station', id: s.id });
   stationPanel.onAdvice = advise;
   buildingPanel.goalWords = (b) => {
+    // a works with no store in reach stands still whatever the goal: the fix is a warehouse
+    if (!d.builder.stores.worksStore(b))
+      return {
+        text: STR.sendStep.noWarehouse(rules.buildReach),
+        tone: 'short',
+        button: {
+          label: STR.sendStep.place(stationDef('warehouse').name),
+          act: { kind: 'build', maker: 'station', defId: 'warehouse' },
+        },
+      };
     for (const [id, works] of d.builder.buildings)
       if (works === b) return notes({ kind: 'works', id });
     return null;

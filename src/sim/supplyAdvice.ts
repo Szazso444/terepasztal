@@ -3,16 +3,18 @@
  * only; the screens word it.
  */
 import { content, type Cost } from '../data/content';
-import { WAGONS } from '../gacha/items';
+import { itemDef, WAGONS } from '../gacha/items';
 import { buildingDef, buildingRecipe, effectiveRate, type Building } from './buildings';
 import { CARGO, cargoClass, cargoDef } from './cargo';
 import { gameMode, offeredInMode } from './gameMode';
+import { gaugeOf } from './compat';
 import { STATION_DEFS, type Station } from './stations';
 import { scaleCost } from './stores';
 import { rules } from './rules';
 import { inSupplyMode } from './supply';
 import { isSite } from './upgrade';
 import type { GoalPlan, LoopDeps } from './trainGoal';
+import type { Train } from './trains';
 
 export type SupplyDeps = Pick<
   LoopDeps,
@@ -23,6 +25,8 @@ export type SupplyDeps = Pick<
 const SLOW_DAYS = 3;
 /** How many inputs down a standing works or an unaffordable maker is followed. */
 const DEPTH = 2;
+/** Batches of an input in store under which a works with no source of it is called to. */
+const BATCHES_LEFT = 60;
 
 /** `input` missing, output `full`, `paused` for an upgrade or as a site, `noStore` in reach. */
 export type MakerState = 'running' | 'input' | 'full' | 'paused' | 'noStore';
@@ -153,18 +157,42 @@ function findMakers(good: string, deps: SupplyDeps): Found[] {
   return out;
 }
 
-/** The stations a scheduled stop names. */
-function served(deps: SupplyDeps): Set<number> {
-  return new Set(deps.fleet.trains.flatMap((t) => t.schedule.map((s) => s.stationId)));
+/** The stations a scheduled stop names; with a good, only by trains with a wagon for it. */
+function served(deps: SupplyDeps, good?: string): Set<number> {
+  const takes = (t: Train) =>
+    !good || t.mode !== 'schedule' || t.wagons.some((w) => w.def.accepts?.includes(good));
+  return new Set(
+    deps.fleet.trains.filter(takes).flatMap((t) => t.schedule.map((s) => s.stationId)),
+  );
+}
+
+/**
+ * Whether the depot could send a train for the good to this station now: its rails lead there, and
+ * an engine and a wagon for the good stand free. Without that "send a train" is no advice.
+ */
+function canFetch(station: Station, good: string, deps: SupplyDeps): boolean {
+  return deps.builder.stations.some((depot) => {
+    if (!depot.def.depot) return false;
+    const gauge = depot.def.gauge ?? 'regular';
+    const free = (kind: 'loco' | 'wagon') =>
+      deps.inventory.free(kind).filter((i) => gaugeOf(itemDef(i.defId)) === gauge);
+    return (
+      free('loco').length > 0 &&
+      free('wagon').some((i) => carries(i.defId, good)) &&
+      // the train the depot would suggest has to go there (it takes the depot's best line), and
+      // must not be one that line has no room for
+      !deps.fleet.lines(depot)[0]?.jams &&
+      deps.fleet.autoSchedule(depot).some((s) => s.stationId === station.id)
+    );
+  });
 }
 
 /** The largest pile of the good outside the spending store that no train calls at. */
 function waiting(good: string, deps: SupplyDeps): Station | null {
   // on Easy every good goes straight to the one stock
   if (gameMode() === 'easy') return null;
-  if (!deps.inventory.items.some((i) => i.kind === 'wagon' && carries(i.defId, good))) return null;
   const spend = deps.stores.selected?.key;
-  const calls = served(deps);
+  const calls = served(deps, good);
   // a town's store is shared by its stations: one of them served is enough
   const reached = new Set<string>();
   for (const s of deps.builder.stations) {
@@ -179,7 +207,7 @@ function waiting(good: string, deps: SupplyDeps): Station | null {
     if (pile && (pile.key === spend || reached.has(pile.key))) continue;
     // an outlet counts only for the station that makes the good
     const n = s.dock || s.producedCargo().includes(good) ? s.stored(good) : 0;
-    if (n >= most) {
+    if (n >= most && canFetch(s, good, deps)) {
       best = s;
       most = n;
     }
@@ -284,6 +312,23 @@ function sale(good: string, deps: SupplyDeps): Fix | null {
   return best && { kind: 'sell', good: best.good, units: best.units, money: best.money };
 }
 
+/** Put up a warehouse, the store a works out of every store's reach lacks. */
+function warehouseFix(deps: SupplyDeps): Fix | null {
+  const def = STATION_DEFS.find((d) => d.stockpile && !d.depot && d.id === 'warehouse');
+  if (!def || !offeredInMode(def) || def.tier > deps.economy.tier) return null;
+  const cost = scaleCost(
+    def.cost,
+    rules.buildCostMul * (1 + rules.repeatCostStep * deps.builder.kindCount(def.id)),
+  );
+  const lacking = deps.stores.selected?.missing(cost) ?? {};
+  return {
+    kind: 'build',
+    maker: 'station',
+    defId: def.id,
+    ...(Object.keys(lacking).length ? { lacking } : {}),
+  };
+}
+
 /**
  * The first fix that applies and can be acted on, or comes by itself; null when the game gives no
  * way to the good from here. `seen` keeps a chain of inputs from going round.
@@ -310,11 +355,23 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
     } else if (maker.state === 'full') {
       if (f.into !== spend?.key) return { kind: 'standing', at: maker, why: 'full' };
     } else if (maker.state === 'noStore') {
-      return { kind: 'standing', at: maker, why: 'noStore' };
+      const next = warehouseFix(deps);
+      return { kind: 'standing', at: maker, why: 'noStore', ...(next ? { next } : {}) };
     } else if (maker.state === 'paused') {
       // an upgrade ends by itself; a site waits for material, so it is no answer
       const work = f.station?.work ?? f.building?.work;
       if (work && !isSite(work)) return { kind: 'standing', at: maker, why: 'paused' };
+    }
+  }
+
+  // a works that will run dry: nothing here makes what it burns, and little of it is left
+  for (const { building } of found) {
+    if (!building) continue;
+    for (const [input, batch] of Object.entries(buildingRecipe(building).in)) {
+      if ((spend?.get(input) ?? 0) >= batch * BATCHES_LEFT || findMakers(input, deps).length)
+        continue;
+      const next = deeper(input, batch * BATCHES_LEFT);
+      if (next?.kind === 'build' || next?.kind === 'haul') return next;
     }
   }
 
