@@ -69,6 +69,8 @@ export class RewardCard {
     }
     this.root.style.display = this.shown && visible ? '' : 'none';
     if (!this.shown || !visible) return;
+    // a goal set since it came up: the next one is chosen
+    this.root.classList.toggle('has-goal', !!this.h.loop.goal);
     // a pointer resting on it keeps it up
     if (!this.root.matches(':hover, :focus-within')) this.left -= Math.min(passed, 1000);
     this.timer.style.width = `${Math.max(0, (this.left / this.total) * 100)}%`;

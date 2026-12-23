@@ -520,3 +520,7 @@ body:has(#station-panel.open, #train-panel.open) #goal-card.proposals {
 .gc-price > span:first-child {
   color: var(--text-dim);
 }
+#reward-card.has-goal .rw-next,
+#reward-card.has-goal .gc-nexts {
+  display: none;
+}

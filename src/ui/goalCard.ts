@@ -197,6 +197,7 @@ export class GoalCard {
   private readonly say = el('div', { class: 'gc-say' });
   private goldAct: () => void = () => this.send();
   private sendCache: { key: string; at: number; value: SendStep | null } | null = null;
+  private offerCache: { key: string; at: number; value: LoopOffer | null } | null = null;
   /** the store as last shown, and what has gone from it since the goal was set */
   private seen = new Map<string, number>();
   /** what has just come in, shown on its row or cell until `until` */
@@ -289,6 +290,17 @@ export class GoalCard {
     return value;
   }
 
+  /** The loop the game would lay, asked no oftener than the gate is: it looks for a place. */
+  private offerNow(goal: TrainGoal): LoopOffer | null {
+    const key = goalKey(goal);
+    const now = performance.now();
+    const held = this.offerCache;
+    if (held && held.key === key && now - held.at < SEND_MS) return held.value;
+    const value = loopOffer(this.h.loop, goal);
+    this.offerCache = { key, at: now, value };
+    return value;
+  }
+
   /** The game's own words, gate by gate, with the gates named by their side. */
   private report(): string | null {
     const step = this.sendCache?.value;
@@ -313,6 +325,7 @@ export class GoalCard {
         ? () => {
             offer.lay();
             this.sendCache = null;
+            this.offerCache = null;
             this.update(true);
           }
         : () => this.h.act({ kind: 'loop', depotId: depot.id, cls });
@@ -521,7 +534,7 @@ export class GoalCard {
       !first &&
       plan.blockers.length > 0 &&
       plan.blockers.every((b) => b.kind === 'stop' && b.own);
-    const offer = (ready || crowded) && send?.kind === 'jam' ? loopOffer(loop, goal) : null;
+    const offer = (ready || crowded) && send?.kind === 'jam' ? this.offerNow(goal) : null;
     const loopFirst = crowded && !!offer;
     this.slot.show(
       ready || loopFirst

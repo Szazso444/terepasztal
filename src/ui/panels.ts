@@ -477,7 +477,11 @@ export function createPlayUi(
         run: () => host.watchTrain(t),
       });
   };
-  depot.onRedraw = () => d.screens.redraw();
+  depot.onRedraw = () => {
+    d.screens.redraw();
+    // the footer's buttons have changed: a toast in the footer must not stand over them
+    placeToasts();
+  };
   depot.stuckFor = (id) => host.stuckFor(id);
   depot.onFocusDepot = (dep, gate) => {
     // peek at the shed behind the dimmed screen and mark the gate the train would take
