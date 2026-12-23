@@ -1,4 +1,4 @@
-import { EDGE_SEA, EDGE_THINS } from './edge';
+import { EDGE_SEA, EDGE_THINS, EDGE_WANDER } from './edge';
 import { FAR, LAG_MAX, NEAR, SHELF_MAX } from './field';
 import { NOISE_SIZE } from './noise';
 import type { Uniforms, WaterPart } from './parts';
@@ -64,6 +64,7 @@ import type { Uniforms, WaterPart } from './parts';
  *                                              wall (about 16 bubbles a side); a fine grain
  *   float bump(vec2 tiles, float size)         noiseAt r's slope lit from the upper left, about 0
  *   vec2 downwind(vec2 v)                      v split along the wind (x) and across it (y)
+ *   vec2 waterField(vec2 p)                    where map point p lies on uNear, uLie and uWay
  *   float near01(float from, float to, float v)   smoothstep
  * and read: uTime (s), uWind (xy the way it blows in tiles, z strength 0 to 1), uRain 0 to 1,
  * uNight 0 to 1, uTint (the night overlay's colour), uLife (1 near, 0 in the far view), uZoom
@@ -132,11 +133,12 @@ vec2 downwind(vec2 v) {
 }
 `;
 const READ = `
+// where map point p lies on the field's pictures, which go on past the map's outline
+vec2 waterField(vec2 p) { return (p + 0.5 + uRim) / (uMap + 2.0 * uRim); }
 Water readWater() {
   Water w;
   noiseLod = log2(${f(NOISE_SIZE / 32)} / uZoom);
-  // the field goes on past the map's outline, over the sea round it
-  vec2 uv = (vTile + 0.5 + uRim) / (uMap + 2.0 * uRim);
+  vec2 uv = waterField(vTile);
   vec2 past = max(-0.5 - vTile, vTile + 0.5 - uMap);
   vec4 near = textureLod(uNear, uv, 0.0);
   // the open sea, the most of what is drawn: no shore near enough to tell anything of it
@@ -163,8 +165,13 @@ Water readWater() {
   w.wet = smoothstep(-0.03, 0.03, w.shore);
   w.calm = 0.0;
   w.past = max(past.x, past.y);
-  w.seen = smoothstep(0.46, 0.56, lie.a) * smoothstep(uRim - 0.4, ${f(EDGE_THINS)}, w.past)
-    * (w.past > 0.0 ? uRimShown : 1.0);
+  w.seen = smoothstep(0.46, 0.56, lie.a);
+  if (w.past > 0.0) {
+    // round at the map's corners
+    w.past = length(max(past, vec2(0.0)));
+    float haze = w.past + ${f(EDGE_WANDER)} * smoothstep(0.0, 6.0, w.past) * smoothstep(0.25, 0.75, noiseAt(w.at, 64.0).g);
+    w.seen *= uRimShown * smoothstep(uRim - 0.5, ${f(EDGE_THINS)}, haze);
+  }
   w.texel = 1.0 / (32.0 * uZoom);
   w.color = vec3(0.0);
   w.alpha = 0.0;

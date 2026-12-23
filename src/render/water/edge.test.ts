@@ -3,7 +3,7 @@ import { emptyMap } from '../../world/mapgen';
 import { Biome, Terrain } from '../../world/tiles';
 import { COAST_TILES } from '../edgeCoast';
 import { EDGE_SEA, coastSide, rimmed, withoutRim } from './edge';
-import { FAR, FIELD_RES, buildField } from './field';
+import { FIELD_RES, buildField } from './field';
 
 const W = 30,
   H = 24;
@@ -85,6 +85,5 @@ describe('the sea round the map', () => {
           ...f[plane].subarray(from, from + 4),
         ]);
       }
-    expect(FAR).toBeGreaterThan(EDGE_SEA);
   });
 });

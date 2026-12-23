@@ -969,20 +969,18 @@ function paintBird(kind: BirdSpecies, heading: number, frame: number) {
 }
 
 function paintShadow() {
-  const paint = new Paint(28, 14, 14, 7, 1);
-  // a flat middle and a soft rim, so it still reads once it is laid on faintly
-  paint.fill(ell(0, 0, 6.5, 3), (x, y) => [
-    16,
-    22,
-    30,
-    Math.max(0, Math.min(1, 1.7 * (1 - Math.hypot(x / 6.5, y / 3) ** 2))),
-  ]);
-  const s = paint.resolve(),
-    data = new ImageData(28, 14);
-  for (let i = 0; i < 28 * 14; i++) {
-    const a = s.a[i];
-    if (a > 0) data.data.set([s.r[i] / a, s.g[i] / a, s.b[i] / a, Math.round(a * 255)], i * 4);
-  }
+  // a body and two spread wings, all edge and no rim: seen from high up it is a smudge, not a spot
+  const data = new ImageData(28, 14),
+    blot = (x: number, y: number, rx: number, ry: number) =>
+      Math.exp(-((x / rx) ** 2 + (y / ry) ** 2));
+  for (let j = 0; j < 14; j++)
+    for (let i = 0; i < 28; i++) {
+      const x = i + 0.5 - 14,
+        y = j + 0.5 - 7,
+        wings = 0.62 * blot(x + 4.6, y + 0.9, 4.2, 1.7) + 0.55 * blot(x - 5, y - 0.6, 4.4, 1.6),
+        a = Math.min(1, 0.75 * blot(x, y, 3.4, 1.9) + wings) * Math.min(1, (14 - Math.abs(x)) / 3);
+      if (a > 0.02) data.data.set([16, 22, 30, Math.round(a * 255)], (j * 28 + i) * 4);
+    }
   return data;
 }
 

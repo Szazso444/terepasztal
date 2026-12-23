@@ -340,9 +340,22 @@ export class BirdFlocks {
     b.shadow.visible = shade;
     if (shade) {
       b.shadow.position.set(hx, hy);
-      b.shadow.scale.set(SHADOW_SIZE[species] * 1.5);
-      b.shadow.alpha = 0.34 * this.alpha;
+      // on the bottom of shallow water it is fainter than on land, and deep water swallows it
+      const under = this.water(tx, ty);
+      b.shadow.scale.set(SHADOW_SIZE[species] * (1.5 - 0.45 * under));
+      b.shadow.alpha = (0.34 - 0.25 * under) * this.alpha;
     }
+  }
+
+  /** 0 on land, 0.4 to 1 over water: how much of it lies within two tiles. */
+  private water(tx: number, ty: number) {
+    const { w, h, terrain } = this.land,
+      x = Math.round(tx),
+      y = Math.round(ty),
+      wet = (u: number, v: number) =>
+        u < 0 || v < 0 || u >= w || v >= h || terrain[v * w + u] === Terrain.Water ? 1 : 0;
+    if (!wet(x, y)) return 0;
+    return 0.4 + 0.15 * (wet(x - 2, y) + wet(x + 2, y) + wet(x, y - 2) + wet(x, y + 2));
   }
 
   private setOut(f: Flock, view: View, wind: SkyWind, slot: number) {
