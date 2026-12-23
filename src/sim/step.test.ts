@@ -243,7 +243,7 @@ describe('startStock', () => {
         water: 600,
         wheat: 300,
         food: 600,
-        coal: 240,
+        coal: 400,
       });
     },
   );

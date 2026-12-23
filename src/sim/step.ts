@@ -56,7 +56,7 @@ export const START_CRAFT = { wood: 120, stone: 90, iron: 5 } as const;
  * Supplies a new game starts with, not scaled by `rules.startingResourceScale` (coal and water by
  * `rules.startSuppliesMul`).
  */
-export const START_SUPPLIES = { water: 600, wheat: 300, food: 600, coal: 240 } as const;
+export const START_SUPPLIES = { water: 600, wheat: 300, food: 600, coal: 400 } as const;
 
 /**
  * Starting goods for a brand-new game, before `rules.startStock` scaling. Wood, stone and

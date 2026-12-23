@@ -245,3 +245,15 @@ describe('after a train is lost', () => {
     expect(['moving', 'loading']).toContain(t.state);
   });
 });
+
+describe('the fuel a new game has', () => {
+  it.each(GAME_MODES)('%s: iron sells at five times stone, and the start coal lasts', (mode) => {
+    Object.assign(rules, DEFAULT_RULES, modeRules(mode));
+    setGameMode(mode);
+    expect(price('iron') / price('stone')).toBeGreaterThan(4.5);
+    expect(price('iron') / price('stone')).toBeLessThan(6.5);
+    // two narrow engines, on the move the whole time, for over half an hour
+    const perMinute = 2 * 0.04 * (rules.runningCostMul / 0.25) * 60;
+    expect(startStock().coal / perMinute).toBeGreaterThan(30);
+  });
+});
