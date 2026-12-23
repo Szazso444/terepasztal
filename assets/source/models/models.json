@@ -896,7 +896,7 @@
  },
  "electric-mast-0": {
   "file": "../electric-2026-12-23/mast-0.png",
-  "ax": 18,
+  "ax": 27,
   "ay": 210,
   "frames": [
    "structures/mast",
@@ -911,7 +911,7 @@
  },
  "electric-mast-1": {
   "file": "../electric-2026-12-23/mast-1.png",
-  "ax": 15,
+  "ax": 27,
   "ay": 210,
   "frames": [
    "structures/mast_1"
@@ -967,7 +967,7 @@
  },
  "electric-mast-5": {
   "file": "../electric-2026-12-23/mast-5.png",
-  "ax": 15,
+  "ax": 27,
   "ay": 234,
   "frames": [
    "structures/mast_5"
@@ -981,7 +981,7 @@
  },
  "electric-mast-6": {
   "file": "../electric-2026-12-23/mast-6.png",
-  "ax": 18,
+  "ax": 27,
   "ay": 221,
   "frames": [
    "structures/mast_6"
@@ -995,7 +995,7 @@
  },
  "electric-mast-7": {
   "file": "../electric-2026-12-23/mast-7.png",
-  "ax": 15,
+  "ax": 27,
   "ay": 209,
   "frames": [
    "structures/mast_7"
@@ -1009,7 +1009,7 @@
  },
  "electric-mast_post": {
   "file": "../electric-2026-12-23/mast_post.png",
-  "ax": 18,
+  "ax": 27,
   "ay": 210,
   "frames": [
    "structures/mast_post"
@@ -1052,7 +1052,7 @@
  },
  "electric-pylon-x": {
   "file": "../electric-2026-12-23/pylon-x.png",
-  "ax": 73,
+  "ax": 82,
   "ay": 443,
   "frames": [
    "structures/pylon",
@@ -1067,7 +1067,7 @@
  },
  "electric-pylon-y": {
   "file": "../electric-2026-12-23/pylon-y.png",
-  "ax": 73,
+  "ax": 82,
   "ay": 443,
   "frames": [
    "structures/pylon_y"
@@ -1081,7 +1081,7 @@
  },
  "electric-stay_anchor": {
   "file": "../electric-2026-12-23/stay_anchor.png",
-  "ax": 30,
+  "ax": 29,
   "ay": 22,
   "frames": [
    "structures/stay_anchor"
@@ -1095,8 +1095,8 @@
  },
  "electric-takeoff-x": {
   "file": "../electric-2026-12-23/takeoff-x.png",
-  "ax": 40,
-  "ay": 79,
+  "ax": 72,
+  "ay": 125,
   "frames": [
    "structures/takeoff",
    "structures/takeoff_x"
@@ -1110,8 +1110,8 @@
  },
  "electric-takeoff-y": {
   "file": "../electric-2026-12-23/takeoff-y.png",
-  "ax": 40,
-  "ay": 79,
+  "ax": 72,
+  "ay": 125,
   "frames": [
    "structures/takeoff_y"
   ],

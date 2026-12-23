@@ -55,6 +55,7 @@ describe('window light pages', () => {
             'modern_coach',
             'sleeping_car',
             'double_deck_coach',
+            'narrow_diesel_coach',
           ],
           stem,
         ).toContain(id);

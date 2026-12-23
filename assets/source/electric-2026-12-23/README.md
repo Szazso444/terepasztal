@@ -9,16 +9,18 @@ model or picture is used.
 python tools/asset-pipeline/electric/render.py --out assets/source/electric-2026-12-23
 ```
 
-| Picture              | Frame                        | What                                                                                   |
-| -------------------- | ---------------------------- | -------------------------------------------------------------------------------------- |
-| `pylon-x`, `pylon-y` | `structures/pylon_<axis>`    | steel lattice, 17 m; the line runs along that axis, the arms stand across it           |
-| `power_line-x`, `-y` | `structures/power_line_<..>` | wooden pole, 6 m, one crossarm, turned the same way                                    |
-| `mast-0` to `mast-7` | `structures/mast_<k>`        | mast, 8 m; its bracket reaches k x 45 degrees from the map's +x towards its +y         |
-| `mast_post`          | `structures/mast_post`       | the mast without a bracket                                                             |
-| `takeoff-x`, `-y`    | `structures/takeoff_<..>`    | steel gantry, 2.5 m, three insulators; for a plant's roof or wall, turned as the pylon |
-| `stay_anchor`        | `structures/stay_anchor`     | concrete block in the grass, its eye 0.5 m up                                          |
+| Picture              | Frame                        | What                                                                                                               |
+| -------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `pylon-x`, `pylon-y` | `structures/pylon_<axis>`    | steel lattice, 17 m; the line runs along that axis, the arms stand across it                                       |
+| `power_line-x`, `-y` | `structures/power_line_<..>` | wooden pole, 6 m, one crossarm, turned the same way                                                                |
+| `mast-0` to `mast-7` | `structures/mast_<k>`        | mast, 8 m; its bracket reaches k x 45 degrees from the map's +x towards its +y                                     |
+| `mast_post`          | `structures/mast_post`       | the mast without a bracket                                                                                         |
+| `takeoff-x`, `-y`    | `structures/takeoff_<..>`    | steel gantry on concrete, 5 m wide and 4 m high, three insulators; for a plant's roof or wall, turned as the pylon |
+| `stay_anchor`        | `structures/stay_anchor`     | concrete block in the grass, its eye 0.5 m up                                                                      |
 
 `structures/pylon`, `power_line`, `mast` and `takeoff` show the first picture of each.
+The shadow on the ground is in the picture, in the light and colour of the buildings' own
+(`src/render/groundFit.ts`); a mast's is faint, for it falls on the ballast.
 No wire is in a picture: `src/art/electric.ts` holds in metres where wires hang. `electric.json`
 has each picture's size and anchor, the middle of the foot on the ground.
 `assets/source/models/models.json` names the frames, and `tools/illustrated-sprites.mjs` packs them.

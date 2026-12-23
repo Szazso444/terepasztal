@@ -91,6 +91,16 @@ describe('narrow stock frames', () => {
     expect(loadFrame('heap', 3, true)).toBe('rolling/load_heap_n_f3');
     expect(loadFrame('heap', 3, false)).toBe('rolling/load_heap_f3');
     expect(loadFrame('heap', 3, false, 'bathtub')).toBe('rolling/load_heap_bathtub_f3');
+    // crates lie in different piles along a wagon, and start over; nothing else does
+    const piles = [0, 1, 2, 3].map((k) => loadFrame('crates', 3, false, undefined, k));
+    expect(piles).toEqual([
+      'rolling/load_crates_f3',
+      'rolling/load_crates_2_f3',
+      'rolling/load_crates_3_f3',
+      'rolling/load_crates_f3',
+    ]);
+    expect(loadFrame('crates', 3, true, undefined, 1)).toBe('rolling/load_crates_n_f3');
+    expect(loadFrame('logs', 3, false, undefined, 1)).toBe('rolling/load_logs_f3');
   });
 });
 

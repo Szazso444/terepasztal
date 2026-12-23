@@ -11,7 +11,7 @@ import { FACINGS } from '../sim/body';
 import { content } from '../data/content';
 import cargoFull from '../data/cargo_full.json';
 import golden from './atlasFrames.golden.json';
-import { loadFrame } from './frames';
+import { CRATE_PILES, loadFrame } from './frames';
 import { PAL } from './palette';
 
 interface AtlasFile {
@@ -59,6 +59,10 @@ describe('the painted wagon loads', () => {
         Array.from({ length: FACINGS }, (_, f) => loadFrame(kind, f, narrow)),
       ),
     ),
+    // the further piles of crates
+    ...Array.from({ length: CRATE_PILES - 1 }, (_, k) => k + 1).flatMap((pile) =>
+      Array.from({ length: FACINGS }, (_, f) => loadFrame('crates', f, false, undefined, pile)),
+    ),
     // and the heaps made to one wagon's opening
     ...own.flatMap((w) =>
       Array.from({ length: FACINGS }, (_, f) => loadFrame('heap', f, w.gauge === 'narrow', w.id)),
@@ -86,10 +90,11 @@ describe('the painted wagon loads', () => {
       ['crates', undefined, 12],
     ] as const)
       for (let f = 0; f < FACINGS; f++)
-        expect(
-          Math.abs(middle(loadFrame(kind, f, false, id)) - over),
-          `${kind} ${id ?? ''} at heading ${f}`,
-        ).toBeLessThan(3);
+        for (let pile = 0; pile < (kind === 'crates' ? CRATE_PILES : 1); pile++)
+          expect(
+            Math.abs(middle(loadFrame(kind, f, false, id, pile)) - over),
+            `${kind} ${id ?? ''} ${pile} at heading ${f}`,
+          ).toBeLessThan(3);
   });
 
   it('take their colour from the palette: a cargo it does not know would be white', () => {

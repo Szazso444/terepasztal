@@ -108,12 +108,16 @@ export function structureFrame(
   if (!atlas.has(turned)) return key;
   return atlas.painted?.(key) && !atlas.painted(turned) ? key : turned;
 }
+/** How many different piles of crates there are, for the loads laid along a flat wagon. */
+export const CRATE_PILES = 3;
 /**
  * The cargo overlay frame; narrow wagons have their own, smaller heaps and crates, and a wagon `own`
- * with a deep body a heap made to its opening (`LoadFit.own`).
+ * with a deep body a heap made to its opening (`LoadFit.own`). `pile` counts the loads along a wagon
+ * (any whole number from 0): crates lie in `CRATE_PILES` different piles, everything else in one.
  */
-export function loadFrame(kind: string, facing: number, narrow: boolean, own?: string) {
-  return `rolling/load_${kind}${narrow ? '_n' : ''}${own ? `_${own}` : ''}_f${facing}`;
+export function loadFrame(kind: string, facing: number, narrow: boolean, own?: string, pile = 0) {
+  const n = kind === 'crates' && !narrow && !own ? pile % CRATE_PILES : 0;
+  return `rolling/load_${kind}${narrow ? '_n' : ''}${own ? `_${own}` : ''}${n ? `_${n + 1}` : ''}_f${facing}`;
 }
 /** What lies on an open wagon. */
 export type LoadKind = 'heap' | 'logs' | 'bales' | 'crates' | 'none';

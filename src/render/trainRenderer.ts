@@ -977,7 +977,7 @@ export class TrainRenderer {
             const d = near * (k - (all.length - 1) / 2) * (fit?.spacing ?? 0.8);
             this.poseModel(
               sprite,
-              (f) => loadFrame(kind, f, thin, own),
+              (f) => loadFrame(kind, f, thin, own, k),
               x + Math.cos(angle) * d,
               y + Math.sin(angle) * d,
               shown,
