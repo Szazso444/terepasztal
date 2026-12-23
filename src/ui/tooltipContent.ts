@@ -229,6 +229,9 @@ export function worksTip(w: WorksSnapshot): TipDoc {
     alt: amounts(altIn ?? {}),
     output: amounts(w.recipe.out),
   };
+  // a Laboratory makes nothing: it has no recipe, status or rate to show
+  if (!Object.keys(w.recipe.in).length && !Object.keys(w.recipe.out).length)
+    return [title(w.name), ...(w.work ? workLines(w.work) : [])];
   return [
     title(w.name),
     text(...fill(altIn ? STR.building.recipeAlt : STR.building.recipeLine, slots)),
@@ -315,7 +318,7 @@ export function buildingDefTip(ref: BuildRef, tier: number): TipDoc {
   const def = defOf(ref);
   if (!def) return [title(ref.name)];
   const recipe: Block[] = [];
-  if ('recipe' in def) {
+  if ('recipe' in def && !def.laboratory) {
     const of = { id: def.id, level: 1 };
     const first = buildingRecipe(of);
     const altIn = buildingAltIn(of);

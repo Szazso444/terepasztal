@@ -4,6 +4,8 @@
  * words around them come from `STR.guide`, so a page says what the game does today. `guideScreen.ts`
  * draws the pages; a test walks them for both production chains and both languages. DOM-free.
  */
+import { RESEARCH_FIELDS } from '../sim/researchEffects';
+import { LAB_REACH } from './researchView';
 import { content, type Cost } from '../data/content';
 import { CRAFT_CONFIG, CRAFT_TIERS } from '../gacha/crafting';
 import { LEVEL_CAP, STAT_PER_LEVEL } from '../gacha/items';
@@ -1095,6 +1097,29 @@ function keyRows(context: KeyContext): GuideKey[] {
   return out;
 }
 
+/** The Laboratory and the three fields. */
+function researchPage(): GuidePage {
+  const S = G.research;
+  const fields = RESEARCH_FIELDS.map((f) => STR.research.fields[f]);
+  return {
+    id: 'research',
+    title: G.pages.research,
+    icon: 'flask',
+    blocks: [
+      para(S.intro, { reach: num(LAB_REACH) }),
+      list(
+        said(S.bring),
+        fill(S.fields, { list: names(fields) }),
+        said(S.pick),
+        said(S.kept),
+        said(S.off),
+        said(S.done),
+        fill(S.open, { key: num(screenKey('research') ?? ''), menu: STR.topbar.economy }),
+      ),
+    ],
+  };
+}
+
 /** Every key the keymap has, by where it works, then the keys that live with the camera. */
 function keysPage(): GuidePage {
   const S = G.keys;
@@ -1141,6 +1166,7 @@ export function guidePages(): GuidePage[] {
     contractsPage(),
     marketPage(),
     agesPage(),
+    researchPage(),
     keysPage(),
   ];
 }

@@ -92,6 +92,14 @@ export function makerOutput(cargo: string, age: number): number {
 export const REPEAT = 'repeat';
 export type Offer = ResearchId | typeof REPEAT;
 
+/** Is the station near enough to the laboratory to hand goods over (Chebyshev, footprint to footprint)? */
+export function labReaches(b: Building, s: Station): boolean {
+  const { w, h } = buildingSpan(buildingDef(b.id), b.rot ?? 0);
+  const dx = Math.max(0, b.x - (s.x + s.w - 1), s.x - (b.x + w - 1));
+  const dy = Math.max(0, b.y - (s.y + s.h - 1), s.y - (b.y + h - 1));
+  return Math.max(dx, dy) <= RESEARCH.reach;
+}
+
 export const researchCard = (id: string): ResearchCard | undefined =>
   RESEARCH_CARDS.find((c) => c.id === id);
 
@@ -237,14 +245,9 @@ export class Research {
     for (const b of this.d.buildings()) if (buildingDef(b.id).laboratory && !b.work) out.push(b);
     return out;
   }
-  /** Is a finished laboratory within reach of the station (Chebyshev, footprint to footprint)? */
+  /** Is a finished laboratory within reach of the station? */
   reaches(s: Station): boolean {
-    return this.laboratories().some((b) => {
-      const { w, h } = buildingSpan(buildingDef(b.id), b.rot ?? 0);
-      const dx = Math.max(0, b.x - (s.x + s.w - 1), s.x - (b.x + w - 1));
-      const dy = Math.max(0, b.y - (s.y + s.h - 1), s.y - (b.y + h - 1));
-      return Math.max(dx, dy) <= RESEARCH.reach;
-    });
+    return this.laboratories().some((b) => labReaches(b, s));
   }
   /** The fields that miss the cargo, the one furthest from done first. */
   private short(cargo: string): FieldState[] {

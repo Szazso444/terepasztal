@@ -44,7 +44,8 @@ import { STR } from '../strings';
 import { scaleCost } from '../sim/stores';
 import { costRich, moneyRich, placementReason } from './resTokens';
 import type { Cost } from '../data/content';
-import { buildingDef, standsInside, type Building } from '../sim/buildings';
+import { LAB_REACH } from './researchView';
+import { buildingDef, buildingSpan, standsInside, type Building } from '../sim/buildings';
 import { stationSpan, stationDef } from '../sim/stations';
 import type { Decor } from '../sim/build';
 import { decorDef } from '../sim/build';
@@ -544,18 +545,21 @@ export class BuildController {
       this.dropBridgeGhost();
     }
   }
-  /** Faint diamonds on every tile within `r` of the cursor (what a service or pole would cover). */
-  private showReach(t: { x: number; y: number }, r: number) {
-    const need = r > 0 ? (2 * r + 1) * (2 * r + 1) - 1 : 0;
+  /**
+   * Faint diamonds on every tile within `r` of the cursor (what a service or pole would cover);
+   * with `w` and `h`, within `r` of the footprint of that size that stands there.
+   */
+  private showReach(t: { x: number; y: number }, r: number, w = 1, h = 1) {
+    const need = r > 0 ? (2 * r + w) * (2 * r + h) - w * h : 0;
     while (this.reachGhosts.length < need) {
       const g = this.world.makeOverlaySprite('terrain/select');
       g.alpha = 0.35;
       this.reachGhosts.push(g);
     }
     let k = 0;
-    for (let dy = -r; dy <= r; dy++)
-      for (let dx = -r; dx <= r; dx++) {
-        if (!dx && !dy) continue;
+    for (let dy = -r; dy < r + h && need; dy++)
+      for (let dx = -r; dx < r + w; dx++) {
+        if (dx >= 0 && dx < w && dy >= 0 && dy < h) continue;
         const g = this.reachGhosts[k++];
         const x = t.x + dx;
         const y = t.y + dy;
@@ -1606,9 +1610,13 @@ export class BuildController {
     }
     const def = buildingDef(tool.defId);
     if (def.bridge) return this.updateBridgeTool(t, tool.defId);
-    this.showReach(t, def.power ? 2 : 0);
     // a bridge platform does not turn: it stays at rotation 0
     const rot = this.turns() ? this.rot : 0;
+    // a Laboratory's reach is measured from its whole footprint, as research measures it
+    if (def.laboratory) {
+      const { w, h } = buildingSpan(def, rot);
+      this.showReach(t, LAB_REACH, w, h);
+    } else this.showReach(t, def.power ? 2 : 0);
     const check = this.builder.checkBuilding(t.x, t.y, tool.defId, rot);
     this.placement = { check, at: t };
     // the placed works' own picture and spot (`buildingPicture`, which `Game` draws from): a

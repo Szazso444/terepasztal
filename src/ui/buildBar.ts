@@ -3,6 +3,7 @@
  * the number keys, the stepping, and what the tooltips say. `BuildBar` holds the state; toolbar.ts
  * draws it. DOM-free, so Node tests read every rule.
  */
+import { LAB_REACH } from './researchView';
 import type { BuildingDef, Cost, DecorDef, StationDef, SupplyMode } from '../data/content';
 import type { AgeStatus } from '../sim/ages';
 import { DECOR_DEFS } from '../sim/build';
@@ -205,7 +206,7 @@ export function decorPlace(d: DecorDef): Place {
  */
 export function workPlace(d: BuildingDef): Place {
   if (d.bridge) return { category: 'track', group: 'bridges' };
-  if (d.laboratory) return { category: 'buildings', group: 'services' };
+  if (d.laboratory) return { category: 'buildings', group: 'town' };
   if (d.power || d.substation) return { category: 'works', group: 'power' };
   return { category: 'works', group: d.deposit || d.terrain ? 'raw' : 'processing' };
 }
@@ -322,10 +323,12 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     supply: d.supply,
     place: d.power
       ? STR.toolbar.place.plant
-      : d.deposit
-        ? STR.toolbar.place.deposit(d.deposit)
-        : STR.toolbar.place.works,
-    reach: d.power ? 2 : undefined,
+      : d.laboratory
+        ? STR.toolbar.place.laboratory(LAB_REACH)
+        : d.deposit
+          ? STR.toolbar.place.deposit(d.deposit)
+          : STR.toolbar.place.works,
+    reach: d.power ? 2 : d.laboratory ? LAB_REACH : undefined,
     group: workPlace(d).group,
     recipe: worksRecipe(d),
   });
@@ -464,8 +467,8 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
         ...ranked(stations('stations'), stationRank).map(stationItem),
         ...stations('town').map(stationItem),
         ...decor('town').map(decorItem),
+        ...works('town').map(workItem),
         ...decor('services').map(decorItem),
-        ...works('services').map(workItem),
       ],
       groups: [
         { id: 'stations', label: STR.toolbar.stations },
