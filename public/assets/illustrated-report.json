@@ -1946,6 +1946,100 @@
       ]
     },
     {
+      "id": "electric-mast-0",
+      "source": "assets/source/electric-2026-12-23/mast-0.png",
+      "frames": [
+        "structures/mast",
+        "structures/mast_0"
+      ]
+    },
+    {
+      "id": "electric-mast-1",
+      "source": "assets/source/electric-2026-12-23/mast-1.png",
+      "frames": [
+        "structures/mast_1"
+      ]
+    },
+    {
+      "id": "electric-mast-2",
+      "source": "assets/source/electric-2026-12-23/mast-2.png",
+      "frames": [
+        "structures/mast_2"
+      ]
+    },
+    {
+      "id": "electric-mast-3",
+      "source": "assets/source/electric-2026-12-23/mast-3.png",
+      "frames": [
+        "structures/mast_3"
+      ]
+    },
+    {
+      "id": "electric-mast-4",
+      "source": "assets/source/electric-2026-12-23/mast-4.png",
+      "frames": [
+        "structures/mast_4"
+      ]
+    },
+    {
+      "id": "electric-mast-5",
+      "source": "assets/source/electric-2026-12-23/mast-5.png",
+      "frames": [
+        "structures/mast_5"
+      ]
+    },
+    {
+      "id": "electric-mast-6",
+      "source": "assets/source/electric-2026-12-23/mast-6.png",
+      "frames": [
+        "structures/mast_6"
+      ]
+    },
+    {
+      "id": "electric-mast-7",
+      "source": "assets/source/electric-2026-12-23/mast-7.png",
+      "frames": [
+        "structures/mast_7"
+      ]
+    },
+    {
+      "id": "electric-mast_post",
+      "source": "assets/source/electric-2026-12-23/mast_post.png",
+      "frames": [
+        "structures/mast_post"
+      ]
+    },
+    {
+      "id": "electric-power_line-x",
+      "source": "assets/source/electric-2026-12-23/power_line-x.png",
+      "frames": [
+        "structures/power_line",
+        "structures/power_line_x"
+      ]
+    },
+    {
+      "id": "electric-power_line-y",
+      "source": "assets/source/electric-2026-12-23/power_line-y.png",
+      "frames": [
+        "structures/power_line_y"
+      ]
+    },
+    {
+      "id": "electric-pylon-x",
+      "source": "assets/source/electric-2026-12-23/pylon-x.png",
+      "frames": [
+        "structures/pylon",
+        "structures/pylon_x"
+      ]
+    },
+    {
+      "id": "electric-pylon-y",
+      "source": "assets/source/electric-2026-12-23/pylon-y.png",
+      "frames": [
+        "structures/pylon_y"
+      ]
+    },
+    {
       "id": "windmill",
       "source": "assets/source/windmill-2026-10-17/windmill-a0-r0.png",
       "frames": [
@@ -1993,14 +2087,14 @@
       }
     },
     "structures": {
-      "frames": 167,
-      "uniqueImages": 73,
-      "width": 4086,
-      "height": 2354,
+      "frames": 183,
+      "uniqueImages": 86,
+      "width": 4062,
+      "height": 2600,
       "capped": {
-        "texels": 9710979,
+        "texels": 9716837,
         "haze": 227236,
-        "solid": 9460593,
+        "solid": 9466451,
         "white": 73976,
         "amber": 76767,
         "compressed": 5264

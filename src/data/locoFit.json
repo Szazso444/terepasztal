@@ -1088,7 +1088,8 @@
         "across": 0.141,
         "up": 10.1
       }
-    ]
+    ],
+    "pantographs": [{ "at": -0.786, "roof": 4.3, "kind": "arm" }]
   },
   "tgv": {
     "tiles": 3.5525,
