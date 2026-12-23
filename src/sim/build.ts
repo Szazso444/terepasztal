@@ -15,10 +15,10 @@ import {
   portClass,
   classesJoin,
   rotationCount,
+  type TrackClass,
   type TrackItem,
   type TrackKind,
   type TrackPiece,
-  type TrackClass,
 } from '../world/track';
 import { DIR_DX as DDX, DIR_DY as DDY, opposite } from '../engine/iso';
 import { SUPPLY_DEFS, type Catenary, type SupplyKind } from './catenary';
@@ -72,10 +72,12 @@ import { biomeDef, biomeAt } from './biomes';
 import { inSupplyMode } from './supply';
 import { hasGlobalStock, offeredInMode } from './gameMode';
 import { wrapRotation } from './rotation';
+import { facingRotations } from './facing';
 import { STR } from '../strings';
 import { cargoWord } from './cargo';
 import {
   bridgeCapacity,
+  bridgeRefusal,
   connectedPlatforms,
   MAX_DECK_HEIGHT,
   RAISE_SHARE,
@@ -148,6 +150,8 @@ export interface PlacementCheck {
   payer?: string;
   /** Hard: it goes up as a construction site, at no cost now (`Builder.siteCheck`) */
   site?: boolean;
+  /** refused for want of goods: what the store looked at lacks of them (the reason names it in words) */
+  missing?: Cost;
 }
 
 /** Where the houses keep their works, which the builder cannot reach: set by `HouseRegistry`. */
@@ -583,6 +587,7 @@ export class Builder {
     return {
       ok: false,
       cost,
+      missing: miss,
       reason: stock ? STR.build.noStock(what) : STR.build.noStoreInReach(rules.buildReach, what),
     };
   }
@@ -602,7 +607,7 @@ export class Builder {
   pay(c: PlacementCheck, x: number, y: number, reach = rules.buildReach) {
     if (this.free || c.site || !hasPrice(c.cost)) return true;
     const payer = c.payer === undefined ? null : this.stores.payerOf(c.payer, x, y, reach);
-    return !!payer && payer.spend(c.cost);
+    return !!payer && payer.spend(c.cost, 1, true);
   }
   /**
    * The store that takes in goods from (x, y): while the mode has a global stock, that; else the
@@ -611,6 +616,14 @@ export class Builder {
   private intakeAt(x: number, y: number): ResourceStore | undefined {
     if (hasGlobalStock()) return this.stores.global;
     return this.stores.supplierFor(x, y) ?? this.stores.nearest(x, y, Infinity)[0];
+  }
+  /** The store a refund for work at (x, y) goes to (`refund`), for the words that say where it went. */
+  refundStoreAt(x: number, y: number): ResourceStore | undefined {
+    return this.intakeAt(x, y);
+  }
+  /** The name of a store as the player knows it. */
+  storeLabel(s: ResourceStore): string {
+    return this.stores.label(s);
   }
   /** The stone of a dig goes to the store for the dug tile with the lowest key (`dig`). */
   private stoneStore(c: DigWork) {
@@ -626,7 +639,7 @@ export class Builder {
   /** Give back the refund share of `cost` to the store that takes in goods from (x, y). */
   private refund(cost: Cost, x: number, y: number) {
     if (this.free) return;
-    this.intakeAt(x, y)?.refund(cost, rules.refundRate);
+    this.intakeAt(x, y)?.refund(cost, rules.refundRate, true);
   }
   /**
    * Give back all that was delivered to a site, whole and past the refund rate: to the store that
@@ -637,7 +650,7 @@ export class Builder {
     if (!work?.site) return;
     const to = this.intakeAt(x, y);
     if (!to) return;
-    for (const [id, n] of Object.entries(work.site.got)) if (n > 0) to.add(id, n);
+    for (const [id, n] of Object.entries(work.site.got)) if (n > 0) to.add(id, n, false, true);
   }
   /**
    * Move on a site's material, from the stores in reach of (x, y): `siteRate` units a game day.
@@ -914,11 +927,20 @@ export class Builder {
    * `facesTrack` decor may stand in.
    */
   trackFacingRots(x: number, y: number): number[] {
-    return [0, 1, 2, 3].filter((rot) => {
+    return facingRotations((rot) => {
       const f = facedTile(x, y, rot);
       // rail inside the mountain is no front: the building stands on the surface
       return !!this.gateTrack(f) && this.track.railOn(f.x, f.y);
     });
+  }
+  /**
+   * The rotations of a station of kind `defId` with its corner at (x, y) whose gates touch track
+   * (`hasAdjacentTrack`): the sides a depot turns to face the rails by itself, by the same rule
+   * (`facingRotations`) as a `facesTrack` decor. A station with one picture does not turn, so it
+   * asks nothing of this.
+   */
+  stationFacingRots(defId: string, x: number, y: number): number[] {
+    return facingRotations((rot) => this.hasAdjacentTrack(x, y, defId, rot));
   }
   /**
    * The track tiles a train leaves its route for to reach a decor's service: the tile a
@@ -1027,11 +1049,13 @@ export class Builder {
       return STR.build.needBridge;
     if (t !== Terrain.Water && kind === 'bridge') return STR.build.bridgeOnWater;
     const st = this.stationAt(x, y);
-    // a depot is a through-station: plain pieces may run through the shed. A clear member of a
+    // a depot is a through-station: plain pieces may run through the shed, on the rows that carry
+    // track (a platform beside the line holds none). A clear member of a
     // curve or switch (no rail on it) may go over whatever stands there.
     if (
       !clear &&
-      ((st && !(st.def.depot && anchor)) || (this.buildingAt(x, y) && !this.bridgeAt(x, y)))
+      ((st && !(st.carriesTrack(x, y) && anchor)) ||
+        (this.buildingAt(x, y) && !this.bridgeAt(x, y)))
     )
       return STR.build.occupied;
     // a platform carries rail or a road, never both: no level crossing on a bridge (#493)
@@ -1053,6 +1077,22 @@ export class Builder {
   checkTrack(x: number, y: number, item: TrackItem, rot = 0): PlacementCheck {
     const c = this.trackRules(x, y, item, rot, true);
     return c.ok ? this.affordable(c.cost, x, y) : c;
+  }
+  /**
+   * Why a piece of line `cls` (and `cls2`, for a crossing) may not stand on `tiles`: one of them
+   * is a bridge platform whose bridge does not carry the line (`bridgeCarries`). Null when it may.
+   */
+  private deckRefusal(
+    tiles: readonly { x: number; y: number }[],
+    cls: TrackClass,
+    cls2?: TrackClass,
+  ): string | null {
+    for (const t of tiles) {
+      const deck = this.bridgeAt(t.x, t.y);
+      const why = deck && bridgeRefusal(deck, cls2 ? [cls, cls2] : [cls]);
+      if (why) return why;
+    }
+    return null;
   }
   /**
    * `checkTrack`'s rules and price, without asking whether the stock can pay. `replace` lets a
@@ -1090,6 +1130,9 @@ export class Builder {
     // a ramp climbs along one line: nothing but a straight lies on it
     if (kind !== 'straight' && tiles.some((t) => this.underground.rampAt(t.x, t.y)))
       return { ok: false, cost: {}, reason: STR.build.rampStraightOnly };
+    // a platform carries only the lines its bridge does: a Trunk Line wants a stone bridge
+    const heavy = this.deckRefusal(tiles, item.cls, item.cls2);
+    if (heavy) return { ok: false, cost: {}, reason: heavy };
     // class compatibility with the neighbours the new piece would open onto
     const probe = new TrackGraph(this.map.w, this.map.h);
     probe.place(x, y, kind, rot, item.cls, item.cls2);
@@ -1310,6 +1353,12 @@ export class Builder {
       )
     )
       return refused(STR.build.landmark);
+    // the line a piece would become must be one its platform's bridge carries; track already
+    // laid on a lighter one (an older save) stays, and downgrading it is always possible
+    for (const c of plan.changes) {
+      const heavy = this.deckRefusal(footprintOf(c.x, c.y, c.kind, c.rot, c.cls), c.cls, c.cls2);
+      if (heavy) return refused(heavy);
+    }
     const crossing = this.reclassCrossing(plan.changes);
     if (crossing) return refused(crossing);
     const cost: Cost = {};
@@ -1408,7 +1457,7 @@ export class Builder {
       .filter(([, v]) => v > 0)
       .map(([k, v]) => `${v} ${cargoWord(k)}`)
       .join(', ');
-    return { ok: false, cost, pieces, reason: STR.build.repairNoStore(what) };
+    return { ok: false, cost, pieces, missing: miss, reason: STR.build.repairNoStore(what) };
   }
   /** Mend the pieces on `tiles` at once, paying the price `checkRepair` named. */
   repairTrack(tiles: { x: number; y: number }[]): boolean {
@@ -2340,7 +2389,7 @@ export class Builder {
     });
     this.log?.dig(c, changes, paid);
     this.setDug(c, changes, true);
-    if (c.stone > 0) this.stoneStore(c)?.add('stone', c.stone);
+    if (c.stone > 0) this.stoneStore(c)?.add('stone', c.stone, false, true);
     sfx('build.place');
     return true;
   }
@@ -2370,7 +2419,7 @@ export class Builder {
       this.setFilled(tile, true);
     }
     // it comes back as it went: it was never earned
-    this.economy.money += back;
+    this.economy.refund(back);
     sfx('build.remove');
     return true;
   }

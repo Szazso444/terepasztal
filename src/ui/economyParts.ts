@@ -7,6 +7,7 @@ import type { AtlasRegistry } from '../engine/atlas';
 import { el } from './dom';
 import { meter } from './kit';
 import { portraitImg, vehiclePicture } from './rosterPortraits';
+import { resIcon as sharedResIcon } from './resIcon';
 import { spriteImg } from './spritePreview';
 
 type Content = Node | string | null | undefined;
@@ -20,7 +21,7 @@ export function fragment(...parts: Content[]): DocumentFragment {
 
 /** The painted icon of a resource, `icons/<id>` of the atlas; empty when the atlas has none. */
 export function resIcon(atlas: AtlasRegistry, id: string): HTMLElement {
-  return spriteImg(atlas, `icons/${id}`, 1, 'sprite-preview ec-res');
+  return sharedResIcon(atlas, id, 'ec-res');
 }
 
 /**

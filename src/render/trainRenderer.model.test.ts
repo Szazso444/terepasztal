@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { Container, Graphics, Sprite, Texture, type Matrix } from 'pixi.js';
+import { CouplingSprites } from './couplingSprites';
 import { TrainRenderer } from './trainRenderer';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
 import { SwingSprite } from './swingSprite';
 import { spriteFacing } from './spriteFacing';
+import { facingOf, residualRotation } from '../sim/body';
 import { AtmosphereTint, multiplyTint } from './atmosphere';
 import { pitchTilt, type Ground } from './slope';
 import { tileToWorld } from '../engine/iso';
@@ -104,6 +106,13 @@ function keyOf(keys: Map<Texture, string>, s: Container) {
   return keys.get((s as SwingSprite).texture) ?? '';
 }
 
+/** Move a pose over the ground, in tiles. */
+function shiftPose(p: VehiclePose, dx: number, dy: number) {
+  for (const s of p.segments) {
+    s.x += dx;
+    s.y += dy;
+  }
+}
 /** A train of `defs` nose to tail on a straight rail heading `theta`, the first `locos` engines. */
 function trainOf(defs: (BodyFields & { id: string })[], locos: number, theta = 0.3) {
   const cos = Math.cos(theta),
@@ -180,6 +189,63 @@ describe('TrainRenderer with a rendered model', () => {
     expect(phase()).toBe(0);
   });
 
+  it('turns its wheels on every frame while it runs, not once a sim tick', () => {
+    // The sim moves `distance` once a tick, three frames in a row share it, and the bodies glide
+    // between the last tick's poses and this one's by `alpha`. The wheels must glide with them: a
+    // tick's turn all in its first frame, and none in the two after, shows as wheels that jerk and
+    // (held to a third of a cycle a frame) turn at a third of the true rate.
+    const train = trainOf([DIESEL], 1),
+      { atlas, keyOf } = modelAtlas(),
+      layer = new Container(),
+      renderer = new TrainRenderer(atlas, layer),
+      phase = () => Number(/_w(\d)_/.exec(keyOf(trucksOf(layer).children[0]))![1]);
+    renderer.update([train], 1);
+    const seen: number[] = [];
+    for (let tick = 0; tick < 4; tick++) {
+      train.distance += 0.09; // 0.3 of a cycle (0.1 tiles) a frame, under the cap
+      for (const alpha of [0, 1 / 3, 2 / 3]) {
+        renderer.update([train], alpha);
+        seen.push(phase());
+      }
+    }
+    const moved = seen.slice(1).filter((p, i) => p !== seen[i]).length;
+    expect(moved, seen.join()).toBeGreaterThanOrEqual(seen.length - 3);
+  });
+
+  it('turns a cargo overlay to the true heading, not to the nearest of its 48 pictures', () => {
+    // The overlay is drawn at 48 headings, 7.5° apart, on a body that is drawn at 192. Left at the
+    // nearest picture it steps against the body at every heading change; it is turned the rest of
+    // the way, as the generated vehicles are.
+    const tub = {
+      id: 'tub',
+      body: 'hopper',
+      paint: 'iron',
+      size: 'small',
+      carries: 'mineral',
+      gauge: 'narrow',
+      gear: { parts: [{ part: 'body', from: 0, to: 1, rigid: [0.3, 0.7] }] },
+      lengthTiles: 0.5,
+      spriteGear: true,
+      wheels: { body: { phases: 4, cycle: 0.1, layer: 'body-w' } },
+      spriteFacings: 192,
+    } as unknown as WagonDef;
+    for (const theta of [0.3, 0.9, 2.2, 4.0]) {
+      const train = trainOf([tub], 0, theta);
+      (train.wagons[0] as { cargo: string | null; amount: number }).cargo = 'stone';
+      (train.wagons[0] as { amount: number }).amount = 5;
+      const { atlas, keyOf } = modelAtlas(),
+        layer = new Container();
+      new TrainRenderer(atlas, layer).update([train], 1);
+      const load = layer.children.find((c) => keyOf(c).startsWith('rolling/load_'))!;
+      expect(load, `theta ${theta}`).toBeDefined();
+      const angle = train.vehiclePoses[0].segments[0].angle,
+        want = residualRotation(angle, facingOf(angle));
+      // on level ground the placement is the picture turned by it and nothing else
+      expect(load.rotation, `theta ${theta}`).toBeCloseTo(want, 6);
+      expect(Math.abs(want)).toBeGreaterThan(0.01);
+    }
+  });
+
   it('draws a wheel layer of its own right over the body, hidden where it has no frame', () => {
     const train = trainOf([STEAM], 1),
       seen = { blank: false },
@@ -238,7 +304,7 @@ describe('TrainRenderer with a rendered model', () => {
       const { atlas } = modelAtlas(),
         layer = new Container();
       new TrainRenderer(atlas, layer).update([trainOf(defs, 1)], 1);
-      return layer.children.filter((c) => c instanceof Graphics).length;
+      return layer.children.filter((c) => c instanceof CouplingSprites).length;
     };
     const model = { ...DIESEL, id: 'two' };
     expect(links([DIESEL, model])).toBe(1);
@@ -258,6 +324,50 @@ describe('TrainRenderer with a rendered model', () => {
     expect(plain).toHaveLength(2);
     // this atlas has every frame, so the wagon's own model name wins over its single sprite
     expect(keyOf(plain[0])).toMatch(/^rolling\/wagon_wgn_(body_)?f\d+$/);
+  });
+
+  it('moves a generated car by what a painted car on the same rail moves, frame by frame', () => {
+    // A generated vehicle (no model) used to be placed on whole pixels and a painted one in sixths
+    // of a pixel: on a rail the painted cars glided and the generated ones stepped, and on a
+    // diagonal their x and y stepped at different frames. One frame's move must be the same for
+    // both, to what sixths allow (each coordinate is snapped by at most 1/12 px).
+    const tub = {
+      id: 'tub',
+      body: 'hopper',
+      paint: 'iron',
+      size: 'small',
+      gear: { parts: [{ part: 'body', from: 0, to: 1, rigid: [0.3, 0.7] }] },
+      lengthTiles: 0.5,
+      spriteGear: true,
+      spriteFacings: 192,
+    } as unknown as WagonDef;
+    const TOL = 1 / 3 + 1e-9;
+    for (const theta of [0, 0.3, Math.PI / 4, 1.2, Math.PI / 2, 2.6, 4.1]) {
+      const train = trainOf([tub, PLAIN_WAGON], 0, theta),
+        { atlas } = modelAtlas(),
+        layer = new Container(),
+        renderer = new TrainRenderer(atlas, layer),
+        painted = () => layer.children.find((c) => c instanceof SwingSprite)!,
+        generated = () => layer.children.find((c) => c instanceof Sprite)!;
+      renderer.update([train], 1);
+      let at = [painted().x, painted().y, generated().x, generated().y];
+      let worst = 0;
+      for (let k = 0; k < 60; k++) {
+        // 0.011 tiles a frame along the rail
+        for (const p of train.vehiclePoses)
+          shiftPose(p, Math.cos(theta) * 0.011, Math.sin(theta) * 0.011);
+        train.prevVehiclePoses = train.vehiclePoses;
+        renderer.update([train], 1);
+        const now = [painted().x, painted().y, generated().x, generated().y];
+        worst = Math.max(
+          worst,
+          Math.abs(now[0] - at[0] - (now[2] - at[2])),
+          Math.abs(now[1] - at[1] - (now[3] - at[3])),
+        );
+        at = now;
+      }
+      expect(worst, `heading ${theta}`).toBeLessThanOrEqual(TOL);
+    }
   });
 
   it('shows its body and wheels under the night colour, once, and its windows at their own', () => {
@@ -314,9 +424,65 @@ describe('TrainRenderer with a rendered model', () => {
       },
     } as unknown as TunnelPortals);
     new TrainRenderer(atlas, layer).update([trainOf([DIESEL, { ...DIESEL, id: 'two' }], 1)], 1);
-    const links = layer.children.filter((c) => c instanceof Graphics);
+    const links = layer.children.filter((c) => c instanceof CouplingSprites);
     expect(links).toHaveLength(1);
     expect(links[0].zIndex).toBe(7777);
+  });
+
+  it("keeps a coupling's look while its train stands or runs straight on", () => {
+    const { atlas } = modelAtlas(),
+      layer = new Container(),
+      renderer = new TrainRenderer(atlas, layer),
+      defs = [DIESEL, { ...DIESEL, id: 'two' }],
+      train = trainOf(defs, 1);
+    renderer.update([train], 1);
+    const link = layer.children.find((c) => c instanceof CouplingSprites) as CouplingSprites;
+    const kids = [...link.children],
+      look = () =>
+        link.children.map((c) => [c.x, c.y, c.rotation, c.scale.x, c.scale.y].map((v) => v));
+    const drawn = look();
+    expect(drawn.length).toBe(4);
+    // standing still, frame after frame: the same sprites in the same places
+    renderer.update([train], 1);
+    renderer.update([train], 0.5);
+    expect(link.children).toEqual(kids);
+    expect(look()).toEqual(drawn);
+    expect(link.visible).toBe(true);
+    // the same train further on along straight track: the same look, at the new place
+    const from = { x: link.x, y: link.y },
+      step = tileToWorld(0.5, 0);
+    const on = trainOf(defs, 1);
+    for (const p of on.vehiclePoses) shiftPose(p, 0.5, 0);
+    renderer.update([on], 1);
+    expect(link.children).toEqual(kids);
+    look().forEach((row, i) => row.forEach((v, j) => expect(v).toBeCloseTo(drawn[i][j], 6)));
+    expect(link.x - from.x).toBeCloseTo(step.x, 6);
+    expect(link.y - from.y).toBeCloseTo(step.y, 6);
+  });
+
+  it('places a coupling again when its shape changes, as a fresh renderer would', () => {
+    const { atlas } = modelAtlas(),
+      defs = [DIESEL, { ...DIESEL, id: 'two' }],
+      linkOf = (layer: Container) =>
+        layer.children.find((c) => c instanceof CouplingSprites) as CouplingSprites,
+      look = (g: CouplingSprites) => [
+        g.x,
+        g.y,
+        ...g.children.flatMap((c) => [c.x, c.y, c.rotation, c.scale.x, c.scale.y]),
+      ];
+    const layer = new Container(),
+      renderer = new TrainRenderer(atlas, layer);
+    renderer.update([trainOf(defs, 1)], 1);
+    const before = look(linkOf(layer));
+    // the second vehicle swings aside, as on a curve
+    const turned = trainOf(defs, 1);
+    shiftPose(turned.vehiclePoses[1], 0, 0.1);
+    renderer.update([turned], 1);
+    const after = look(linkOf(layer));
+    expect(after.slice(2)).not.toEqual(before.slice(2));
+    const fresh = new Container();
+    new TrainRenderer(atlas, fresh).update([turned], 1);
+    look(linkOf(fresh)).forEach((v, i) => expect(after[i]).toBeCloseTo(v, 6));
   });
 
   it('gives back everything it made when the train goes', () => {
@@ -342,5 +508,52 @@ describe('TrainRenderer with a rendered model', () => {
     Object.assign(train, { vehicleSpecs: [vehicleSpec(DIESEL)] });
     renderer.update([train], 1);
     expect(layer.children[0]).toBeInstanceOf(SwingSprite);
+  });
+  describe('a vehicle standing off the track', () => {
+    // three diesels nose to tail on a rail along +x; the track covers only the tiles from `from` on
+    const setup = (trackFrom: number | null) => {
+      const train = trainOf([DIESEL, DIESEL, DIESEL], 3, 0),
+        { atlas } = modelAtlas(),
+        layer = new Container(),
+        renderer = new TrainRenderer(atlas, layer);
+      if (trackFrom !== null) renderer.trackAt = (x) => x >= trackFrom;
+      renderer.update([train], 1);
+      const bodies = layer.children.filter((c) => c instanceof SwingSprite),
+        cx = train.vehiclePoses.map((p) => Math.round(p.x));
+      return { layer, bodies, cx };
+    };
+
+    it('hides every sprite of a vehicle whose centre tile has no track, and shows the rest', () => {
+      const { cx } = setup(null),
+        cut = cx[1];
+      expect(cx[0]).toBeGreaterThan(cut);
+      expect(cx[2]).toBeLessThan(cut);
+      const { layer, bodies } = setup(cut);
+      expect(bodies).toHaveLength(3);
+      expect(bodies.map((b) => b.visible)).toEqual([true, true, false]);
+      // its trucks are not drawn either; the vehicles on track keep theirs
+      const trucks = layer.children.filter((c) => c.sortableChildren);
+      expect(trucks).toHaveLength(3);
+      expect(trucks.map((u) => u.children.some((t) => t.visible))).toEqual([true, true, false]);
+    });
+
+    it('draws everything where nothing says which tiles have track', () => {
+      const { bodies } = setup(null);
+      expect(bodies.every((b) => b.visible)).toBe(true);
+    });
+
+    it('shows a vehicle again as soon as its centre is on track', () => {
+      const train = trainOf([DIESEL], 1, 0),
+        { atlas } = modelAtlas(),
+        layer = new Container(),
+        renderer = new TrainRenderer(atlas, layer),
+        x = Math.round(train.vehiclePoses[0].x);
+      renderer.trackAt = (tx) => tx > x;
+      renderer.update([train], 1);
+      expect(layer.children[0].visible).toBe(false);
+      renderer.trackAt = (tx) => tx >= x;
+      renderer.update([train], 1);
+      expect(layer.children[0].visible).toBe(true);
+    });
   });
 });

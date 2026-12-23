@@ -9,7 +9,15 @@ import { Builder } from './build';
 import { Economy } from './economy';
 import { resetStationIds } from './stations';
 import { rules, DEFAULT_RULES, daySeconds } from './rules';
-import { ContractBoard, contractLimit, type Contract } from './contracts';
+import {
+  ContractBoard,
+  contractLimit,
+  isFeasible,
+  outputPerDay,
+  supplyWithin,
+  SUPPLY_MARGIN,
+  type Contract,
+} from './contracts';
 import {
   CONTRACT_RARITIES,
   DEFAULT_SETTINGS,
@@ -34,6 +42,11 @@ function world() {
   const regions = new RegionState(map);
   const builder = new Builder(map, regions, track, economy, storeWith({}).stores);
   builder.free = true;
+  // ground the producers can work: trees under the lumber yard, rock under the quarry (a yard on
+  // bare grass makes a tenth of a unit a day, and the board rightly offers nothing for it)
+  for (let y = 32; y <= 35; y++)
+    for (let x = 14; x <= 36; x++)
+      map.terrain[y * 96 + x] = x <= 24 ? Terrain.Forest : Terrain.Rock;
   for (let x = 2; x < 90; x++) track.place(x, 30, 'straight', 1);
   for (const [x, id] of [
     [10, 'farm'],
@@ -358,6 +371,11 @@ function line(c: BoardCase) {
     storeWith({}).stores,
   );
   builder.free = true;
+  // trees and rock in stripes beyond the platform rows, so a lumber yard or a quarry on either side
+  // has ground to work (on bare grass the board rightly offers nothing for it)
+  for (let y = LINE - 6; y <= LINE + 6; y++)
+    if (Math.abs(y - LINE) > 1)
+      for (let x = 0; x < 96; x++) map.terrain[y * 96 + x] = x % 2 ? Terrain.Rock : Terrain.Forest;
   for (let x = 2; x < 94; x++) track.place(x, LINE, 'straight', 1);
   // a spot already taken, or a town too close to another, is left out
   for (const s of c.stations) builder.placeStation(s.x, LINE + s.side, s.kind);
@@ -600,9 +618,9 @@ describe('the offers of a build, held against golden values', () => {
    * their order: a change that moves one is a change to the game, not a number to update.
    */
   it.each([
-    [0, '252115d3bfa83585'],
-    [1, '5f598fa8b1775b06'],
-    [2, 'c9091945ffa95e55'],
+    [0, '04522a49f32fbb99'],
+    [1, '128acb577c9980f5'],
+    [2, '45b59b69b266173b'],
   ])('age %i: forty offers in a row', (tier, want) => {
     const { builder, economy } = world();
     economy.tier = tier;
@@ -612,15 +630,174 @@ describe('the offers of a build, held against golden values', () => {
     expect(digest(offers.map((c) => terms(c!)))).toBe(want);
   });
 
-  it('a board left to itself for sixty days', () => {
+  /** Sixty days of daily ticks; `fast` false switches the empty-slot fill off, leaving the long refresh. */
+  const sixtyDays = (fast: boolean) => {
+    resetStationIds(1);
     const { builder, economy } = world();
     const board = new ContractBoard(new Rng(SEED), builder, economy);
+    if (!fast) (board as unknown as { nextFill: number }).nextFill = Infinity;
     const seen: unknown[] = [];
     for (let day = 0; day < 60; day++) {
       board.tick(day * daySeconds());
       seen.push(board.offers.map(terms));
     }
     expect(seen.flat().length).toBeGreaterThan(0);
-    expect(digest(seen)).toBe('6d04fcdf278e6fac');
+    return seen;
+  };
+
+  it('the long refresh alone is the board it always was: sixty days', () => {
+    expect(digest(sixtyDays(false))).toBe('86b854668101412d');
+  });
+
+  it('with the empty-slot fill, the first twenty-eight days are the same and the empty slot after the first offer expires is filled', () => {
+    const slow = sixtyDays(false),
+      fast = sixtyDays(true);
+    // an offer lives 28 days: up to then the fill has nothing to do
+    expect(fast.slice(0, 28)).toEqual(slow.slice(0, 28));
+    const empty = (r: unknown[]) => r.map((d) => (d as unknown[]).length === 0).join('');
+    // a slot is empty for one sampled day at most (the tick an offer expires), never for a stretch
+    expect(empty(fast)).not.toContain('truetrue');
+    expect(empty(slow)).toContain('true'.repeat(10));
+    expect(digest(fast)).toBe('8f59b368e2837b39');
+  });
+});
+
+describe('the first offer does not wait for the long refresh', () => {
+  const DAY = daySeconds();
+  /** Ticks a board in quarter-day steps from `from` for `days`, returning the time of its first offer. */
+  function firstOfferAfter(board: ContractBoard, from: number, days: number): number | null {
+    for (let t = from; t <= from + days * DAY; t += DAY / 8) {
+      board.tick(t);
+      if (board.offers.length) return t;
+    }
+    return null;
+  }
+
+  it.each(SEEDS.slice(0, 6))(
+    'seed %i: an offer stands within a day of the first valid pair',
+    (seed) => {
+      const map = emptyMap(4242, 96, 96, Terrain.Grass),
+        track = new TrackGraph(96, 96),
+        economy = new Economy();
+      const regions = new RegionState(map);
+      const builder = new Builder(map, regions, track, economy, storeWith({}).stores);
+      builder.free = true;
+      const board = new ContractBoard(new Rng(seed), builder, economy);
+      // days pass with no station at all: nothing is offered and the stream is left alone
+      const before = board.rng.state;
+      expect(firstOfferAfter(board, 0, 3)).toBeNull();
+      expect(board.rng.state).toBe(before);
+      // one producer alone is no pair either
+      for (let x = 2; x < 40; x++) track.place(x, 30, 'straight', 1);
+      expect(builder.placeStation(10, 31, 'farm')).not.toBeNull();
+      expect(firstOfferAfter(board, 3 * DAY, 2)).toBeNull();
+      expect(board.rng.state).toBe(before);
+      // the acceptor arrives: the first offer is there within a game day
+      const placedAt = 5 * DAY + 123;
+      expect(builder.placeStation(30, 31, 'town')).not.toBeNull();
+      const at = firstOfferAfter(board, placedAt, 1);
+      expect(at).not.toBeNull();
+      expect(at! - placedAt).toBeLessThanOrEqual(DAY);
+      expect(rules.contractRefreshDays * DAY).toBeGreaterThan(DAY * 2);
+    },
+  );
+
+  it('refills an emptied offer slot within a day, not at the next long refresh', () => {
+    const { builder, economy } = world();
+    const board = new ContractBoard(new Rng(SEED), builder, economy);
+    board.tick(0);
+    expect(board.offers.length).toBeGreaterThan(0);
+    for (const o of [...board.offers]) board.decline(o);
+    expect(board.offers).toEqual([]);
+    const at = firstOfferAfter(board, 1000, 1);
+    expect(at).not.toBeNull();
+  });
+});
+
+describe('an offer can be met by the pair it names', () => {
+  /**
+   * The invariant: every offer the board makes asks no more than its origin can have by the
+   * deadline (what stands there plus what it makes, with margin), and no more than a modest train
+   * can carry in that time. Held over seeds, ages, ground, stock, tuning and forced offers.
+   */
+  interface Case {
+    stream: number;
+    tier: number;
+    factor: number;
+    stock: number;
+    deadlineMul: number;
+    productionMul: number;
+    n: number;
+  }
+  const genCase = (rng: Rng): Case => ({
+    stream: rng.int(0, 0xffffffff),
+    tier: rng.int(0, 2),
+    factor: rng.pick([0.15, 0.4, 1, 1.6]),
+    stock: rng.pick([0, 0, 5, 40, 400]),
+    deadlineMul: rng.pick([0.5, 1, 2]),
+    productionMul: rng.pick([0.5, 1, 2]),
+    n: rng.int(1, 25),
+  });
+  function* shrinkCase(c: Case): Iterable<Case> {
+    for (const n of shrinkInt(c.n)) if (n >= 1) yield { ...c, n };
+    for (const tier of shrinkInt(c.tier)) yield { ...c, tier };
+  }
+
+  it('asks nothing its origin and a modest train cannot meet in the time given', () => {
+    let offered = 0;
+    forAll(
+      genCase,
+      (c) => {
+        Object.assign(rules, DEFAULT_RULES);
+        rules.deadlineMul = c.deadlineMul;
+        rules.productionMul = c.productionMul;
+        resetStationIds(1);
+        const { builder, economy } = world();
+        economy.tier = c.tier;
+        for (const s of builder.stations) {
+          s.terrainFactor = c.factor;
+          if (s.def.produces.length)
+            for (const p of s.def.produces) s.storage.set(p.cargo, c.stock);
+        }
+        const board = new ContractBoard(new Rng(c.stream), builder, economy);
+        for (let i = 0; i < c.n; i++) {
+          const o = board.generate(NOW, true);
+          if (!o) continue;
+          offered++;
+          const from = builder.stations.find((s) => s.id === o.originId)!;
+          const to = builder.stations.find((s) => s.id === o.destId)!;
+          expect(isFeasible(o, from, to), `${o.name}: ${o.amount} ${o.cargo}`).toBe(true);
+          // the ask is no more than the share of what the origin can have by the deadline
+          const days = o.duration / daySeconds();
+          expect(o.amount).toBeLessThanOrEqual(
+            supplyWithin(from, o.cargo, days) * SUPPLY_MARGIN + 1e-6,
+          );
+          expect(o.amount).toBeGreaterThanOrEqual(1);
+        }
+      },
+      { shrink: shrinkCase },
+    );
+    // the runs are worth reading: most of them did draw an offer
+    expect(offered).toBeGreaterThan(SEEDS.length);
+  });
+
+  it('gives the first offer of a fresh farm a size its output can fill within its deadline', () => {
+    const { builder, economy } = world();
+    const board = new ContractBoard(new Rng(SEED), builder, economy);
+    for (let i = 0; i < 20; i++) {
+      const o = board.generate(NOW, true);
+      if (!o) continue;
+      const from = builder.stations.find((s) => s.id === o.originId)!;
+      const days = o.duration / daySeconds();
+      expect(from.stored(o.cargo) + outputPerDay(from) * days).toBeGreaterThanOrEqual(o.amount);
+    }
+  });
+
+  it('offers nothing for a producer on ground that makes next to nothing', () => {
+    const { builder, economy } = world();
+    for (const s of builder.stations) s.terrainFactor = 0.001;
+    const board = new ContractBoard(new Rng(SEED), builder, economy);
+    expect(board.canGenerate()).toBe(false);
+    expect(board.generate(NOW, true)).toBeNull();
   });
 });

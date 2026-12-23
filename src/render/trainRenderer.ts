@@ -1,4 +1,5 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { Container, Sprite } from 'pixi.js';
+import { CouplingSprites } from './couplingSprites';
 import { SurfaceAssets, windowSprite } from './surfaceAssets';
 import { setOwnTint } from './atmosphere';
 import { SwingSprite } from './swingSprite';
@@ -20,7 +21,7 @@ import { FrameKeys, type KeysByFacing } from './frameKeys';
 import { pitchOnRail, tiltOnRail, LEVEL_GROUND, type Ground } from './slope';
 import { PhaseCounter, WheelRolls, phaseIndex, phaseKey } from './runningGear';
 import { layerPortals, type TunnelPortals } from './tunnelPortals';
-import { advanceSpin, spinPhase } from './wheelSpin';
+import { advanceSpin, DistanceGlide, spinPhase } from './wheelSpin';
 import { spriteFacing, snapTrainPixel } from './spriteFacing';
 import {
   facingOf,
@@ -67,9 +68,18 @@ interface Placed {
   flip: boolean;
 }
 
+/** The wagon at a place in the consist; null for an engine and for a push-pull set's tail car. */
+function wagonAt(t: Train, i: number) {
+  return t.wagons[i - t.locos.length] ?? null;
+}
+/** The engine at a place in the consist, a push-pull set's tail car included; null for a wagon. */
+function engineAt(t: Train, i: number) {
+  if (i < t.locos.length) return t.locos[i].def;
+  return wagonAt(t, i) ? null : t.tailDef;
+}
 /** One of a train's vehicles by its place in the consist. */
 function vehicleDef(t: Train, i: number) {
-  return i < t.locos.length ? t.locos[i].def : t.wagons[i - t.locos.length].def;
+  return engineAt(t, i) ?? t.wagons[i - t.locos.length].def;
 }
 /**
  * The stem of a vehicle's rendered model (`rolling/loco_<id>`, `rolling/wagon_<id>`), or null for
@@ -78,7 +88,7 @@ function vehicleDef(t: Train, i: number) {
 function modelStem(t: Train, i: number): string | null {
   const def = vehicleDef(t, i);
   if (!def.spriteGear) return null;
-  return `rolling/${i < t.locos.length ? 'loco' : 'wagon'}_${def.id}`;
+  return `rolling/${engineAt(t, i) ? 'loco' : 'wagon'}_${def.id}`;
 }
 
 /**
@@ -96,8 +106,8 @@ export class TrainRenderer {
   private wheelLayers = new Map<Container, SwingSprite>();
   /** How far through its cycle each wheel layer is (0..1), by the same owner. */
   private spin = new Map<Container, number>();
-  /** The distance each train had run when it was last drawn. */
-  private ran = new Map<number, number>();
+  /** The track each train has covered, glided between sim ticks (`wheelSpin.ts`). */
+  private glide = new DistanceGlide();
   private night = 0;
   setWindowNight(night: number) {
     this.night = night;
@@ -106,12 +116,21 @@ export class TrainRenderer {
   }
   private cars = new Map<number, VehicleSprites[]>();
   /** Each train's couplings: one drawn link per joint between two rendered models, in joint order. */
-  private links = new Map<number, Graphics[]>();
+  private links = new Map<number, CouplingSprites[]>();
   /** train under the cursor (bright outline pulse) and the selected one (steady tint) */
   hoverId: number | null = null;
   selectedId: number | null = null;
   /** vehicles standing inside an engine shed are not drawn */
   hideAt: ((x: number, y: number) => boolean) | null = null;
+  /**
+   * Is there a track piece on tile (x, y)? A vehicle whose centre is on a tile without one stands on
+   * the virtual run a train is laid along behind its gate (`Train.spawnAt`), over bare ground, so
+   * none of it is drawn until it rolls onto track. Bridge and tunnel floors are track pieces, so
+   * they count. Null: every vehicle is drawn.
+   */
+  trackAt: ((x: number, y: number) => boolean) | null = null;
+  /** The vehicle being drawn stands off the track: set per vehicle, read when a part is posed. */
+  private offTrack = false;
   private readonly frameKeys: FrameKeys;
   /** The portals in the layer: a car near one is masked, and one inside is hidden. */
   private readonly portals: TunnelPortals | undefined;
@@ -152,9 +171,15 @@ export class TrainRenderer {
       for (const s of spec.segments)
         for (let b = 0; b < s.nb; b++) bogies.push(undercarriage.addChild(blank()));
     let load: S | null = null;
-    if (i >= train.locos.length && loadKind(train.wagons[i - train.locos.length].def) !== 'none')
-      load = make();
+    const wagon = wagonAt(train, i);
+    if (wagon && loadKind(wagon.def) !== 'none') load = make();
     return { parts, undercarriage, bogies, load, spec };
+  }
+
+  /** Where each car stands in the layer (world px), for what must not hide a train. */
+  *positions(): Iterable<{ x: number; y: number }> {
+    for (const cars of this.cars.values())
+      for (const c of cars) if (c.parts[0]?.visible) yield c.parts[0];
   }
 
   private ensure(train: Train): VehicleSprites[] {
@@ -217,7 +242,7 @@ export class TrainRenderer {
     this.rolls.drop(trainId);
     for (const g of this.links.get(trainId) ?? []) g.destroy();
     this.links.delete(trainId);
-    this.ran.delete(trainId);
+    this.glide.drop(trainId);
   }
 
   /**
@@ -253,9 +278,10 @@ export class TrainRenderer {
       cos = Math.cos(angle),
       sin = Math.sin(angle),
       along = g.sgx * cos + g.sgy * sin;
-    pitchOnRail(s, Math.round(wp.x), Math.round(wp.y), g.dz, along, cos, sin);
+    pitchOnRail(s, snapTrainPixel(wp.x), snapTrainPixel(wp.y), g.dz, along, cos, sin);
     s.zIndex = depthKey(x, y, layer);
-    s.visible = !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
+    s.visible =
+      !this.offTrack && !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
     this.portals?.dress(s, x, y, half, angle);
     return key;
   }
@@ -276,6 +302,7 @@ export class TrainRenderer {
     ground = this.ground(x, y),
     facings = 48,
     half = 0,
+    exact = false,
   ): Placed {
     const f = spriteFacing(angle, facings);
     const drawn = (facings === 48 && DRAWN_FACINGS.has(f)) || this.atlas.has(frameFor(f));
@@ -290,9 +317,13 @@ export class TrainRenderer {
       cos = Math.cos(angle),
       sin = Math.sin(angle),
       along = g.sgx * cos + g.sgy * sin;
-    tiltOnRail(s, snapTrainPixel(wp.x), snapTrainPixel(wp.y), g.dz, along, cos, sin);
+    // a picture drawn at 48 headings beside a body at 192 (a cargo overlay) is turned the rest of
+    // the way, as the generated vehicles are, instead of stepping 7.5° at a time against the body
+    const turn = exact && facings === 48 ? residualRotation(angle, f) : 0;
+    tiltOnRail(s, snapTrainPixel(wp.x), snapTrainPixel(wp.y), g.dz, along, cos, sin, turn);
     s.zIndex = depthKey(x, y, layer);
-    s.visible = !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
+    s.visible =
+      !this.offTrack && !(this.hideAt && this.hideAt(Math.floor(x + 0.5), Math.floor(y + 0.5)));
     this.portals?.dress(s, x, y, half, angle);
     return { key, frame: fr, flip: !drawn };
   }
@@ -387,7 +418,7 @@ export class TrainRenderer {
   private modelsIn(t: Train) {
     const placed = t.vehiclePoses.some(Boolean);
     let ready = true;
-    for (let i = 0; i < t.locos.length + t.wagons.length; i++) {
+    for (let i = 0; i < t.vehicleSpecs.length; i++) {
       const stem = modelStem(t, i);
       if (!stem) continue;
       this.pagesAsked = true;
@@ -414,10 +445,8 @@ export class TrainRenderer {
       // the wheels turn with the distance run, backwards while the train runs tail first
       const roll = this.rolls.advance(t.id, t.distance, t.reversed);
       // track covered since the last frame, nose first (a consist running tail first rolls back)
-      const before = this.ran.get(t.id) ?? t.distance;
-      this.ran.set(t.id, t.distance);
-      const moved = t.distance - before;
-      const rolled = Math.abs(moved) < 2 ? (t.reversed ? -moved : moved) : 0;
+      const moved = this.glide.advance(t.id, t.distance, alpha);
+      const rolled = t.reversed ? -moved : moved;
       /** each rendered model's drawn parts this frame, for the couplings between them */
       const drawn = list.map((c, i): DrawnEnd[] => {
         if (c.stem !== null) return this.drawModel(t, i, c, alpha, rolled, tint);
@@ -443,12 +472,14 @@ export class TrainRenderer {
     const cur: VehiclePose | undefined = t.vehiclePoses[i];
     if (!cur) return;
     const prev = t.prevVehiclePoses[i];
+    this.offTrack = !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
     const flip = t.reversed ? Math.PI : 0;
-    const isLoco = i < t.locos.length;
+    const engine = engineAt(t, i);
     let bi = 0;
     const segments = cur.segments;
     const previous = prev?.segments;
-    c.undercarriage.zIndex = Infinity;
+    // the lowest depth of the segments, set once: a value that is set twice marks the layer to sort
+    let under = Infinity;
     for (let si = 0; si < segments.length; si++) {
       const seg = segments[si];
       const ps = previous?.[si];
@@ -457,10 +488,10 @@ export class TrainRenderer {
       const angle = ps ? lerpAngle(ps.angle, seg.angle, alpha) : seg.angle;
       const shown = angle + flip + (seg.mirror ? Math.PI : 0);
       const s = c.parts[si];
-      const keys = isLoco
-        ? this.frameKeys.loco(t.locos[i].def, seg.part)
+      const keys = engine
+        ? this.frameKeys.loco(engine, seg.part)
         : this.frameKeys.wagon(t.wagons[i - t.locos.length].def);
-      const styles = (isLoco ? t.locos[i].def : t.wagons[i - t.locos.length].def).bogieStyle;
+      const styles = vehicleDef(t, i).bogieStyle;
       // a segment drawn back to front turns its gear the other way, and so do its bogies
       const partRoll = roll === undefined ? undefined : seg.mirror ? -roll : roll;
       const key = this.pose(
@@ -500,7 +531,7 @@ export class TrainRenderer {
       }
       // under the night's colour where the layer has one (atmosphere.ts)
       setOwnTint(s, tint);
-      c.undercarriage.zIndex = Math.min(c.undercarriage.zIndex, s.zIndex - 1);
+      under = Math.min(under, s.zIndex - 1);
       if (c.spec.drawBogies)
         for (let k = 0; k < seg.bogies.length; k++) {
           const b = seg.bogies[k];
@@ -526,8 +557,7 @@ export class TrainRenderer {
             continue;
           }
           const heading = ba + (back ? Math.PI : 0);
-          const narrow =
-            (isLoco ? t.locos[i].def : t.wagons[i - t.locos.length].def).gauge === 'narrow';
+          const narrow = vehicleDef(t, i).gauge === 'narrow';
           this.pose(bs, this.frameKeys.bogie(style, b.kind, narrow), bx, by, heading, 14, partRoll);
           bs.visible &&= s.visible;
           // always just under its own body: the depth key is by position, and a bogie
@@ -556,6 +586,7 @@ export class TrainRenderer {
         } else c.load.visible = false;
       }
     }
+    c.undercarriage.zIndex = under;
   }
 
   /**
@@ -575,15 +606,17 @@ export class TrainRenderer {
     const cur: VehiclePose | undefined = t.vehiclePoses[i];
     if (!cur) return ends;
     const prev = t.prevVehiclePoses[i];
+    this.offTrack = !!this.trackAt && !this.trackAt(Math.round(cur.x), Math.round(cur.y));
     const flip = t.reversed ? Math.PI : 0;
-    const isLoco = i < t.locos.length;
+    const engine = engineAt(t, i);
     const vdef = vehicleDef(t, i);
     const { stem } = c;
     const facings = vdef.spriteFacings ?? 48;
     const narrow = vdef.gauge === 'narrow';
     let bi = 0;
     const previous = prev?.segments;
-    c.undercarriage.zIndex = Infinity;
+    // the lowest depth of the segments, set once: a value that is set twice marks the layer to sort
+    let under = Infinity;
     cur.segments.forEach((seg, si) => {
       const ps = previous?.[si];
       const x = ps ? ps.x + (seg.x - ps.x) * alpha : seg.x;
@@ -596,8 +629,8 @@ export class TrainRenderer {
       let frameFor = (f: number) => {
         const own = `${stem}_${seg.part}_f${f}`;
         if (this.atlas.has(own)) return own;
-        return isLoco
-          ? locoFrame(this.atlas, t.locos[i].def, f, seg.part)
+        return engine
+          ? locoFrame(this.atlas, engine, f, seg.part)
           : wagonFrame(this.atlas, t.wagons[i - t.locos.length].def, f);
       };
       const integrated = vdef.wheels?.[seg.part];
@@ -657,7 +690,7 @@ export class TrainRenderer {
         (w, frame) => this.poseModel(w, frame, x, y, shown, 15, ground, facings),
       );
       if (ws) ws.zIndex = s.zIndex + 0.005;
-      c.undercarriage.zIndex = Math.min(c.undercarriage.zIndex, s.zIndex - 1);
+      under = Math.min(under, s.zIndex - 1);
       if (c.spec.drawBogies)
         seg.bogies.forEach((b, k) => {
           const pb = ps?.bogies[k];
@@ -741,12 +774,14 @@ export class TrainRenderer {
             ground,
             undefined,
             seg.L / 2,
+            true,
           );
           const col = (PAL as unknown as Record<string, RGB>)[cargoDef(w.cargo).color] ?? PAL.white;
           setOwnTint(c.load, hex(col));
         } else c.load.visible = false;
       }
     });
+    c.undercarriage.zIndex = under;
     return ends;
   }
 
@@ -777,13 +812,12 @@ export class TrainRenderer {
     if (!links) this.links.set(t.id, (links = []));
     while (links.length > pairs.length) links.pop()!.destroy();
     while (links.length < pairs.length) {
-      const g = new Graphics();
+      const g = new CouplingSprites();
       this.layer.addChild(g);
       links.push(g);
     }
     pairs.forEach(([A, B], j) => {
       const g = links[j];
-      g.clear();
       // the facing ends: the nearest pair of body ends between the two
       let best: {
         ax: number;
@@ -835,21 +869,9 @@ export class TrainRenderer {
         [x1, y1] = screen(inward(bx, by, b)),
         [hx0, hy0] = screen([ax, ay]),
         [hx1, hy1] = screen([bx, by]);
-      // the bar, a lighter top edge along it, and a heavier coupler head at each face
-      g.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: 1.3, color: 0x1d1b19, cap: 'round' });
-      g.moveTo(x0, y0 - 0.4)
-        .lineTo(x1, y1 - 0.4)
-        .stroke({ width: 0.5, color: 0x7a746c, cap: 'round' });
-      const head = (hx: number, hy: number, ox: number, oy: number) => {
-        const dx = ox - hx,
-          dy = oy - hy,
-          k = Math.min(1, HEAD_PX / (Math.hypot(dx, dy) || 1));
-        g.moveTo(hx, hy)
-          .lineTo(hx + dx * k, hy + dy * k)
-          .stroke({ width: 2.1, color: 0x24211e, cap: 'butt' });
-      };
-      head(hx0, hy0, hx1, hy1);
-      head(hx1, hy1, hx0, hy0);
+      // the sprites are built once; a frame only places them, so nothing is rebuilt
+      g.position.set(x0, y0);
+      g.set(x1 - x0, y1 - y0, hx0 - x0, hy0 - y0, hx1 - x0, hy1 - y0);
       // under the night's colour where the layer has one (atmosphere.ts)
       setOwnTint(g, tint);
       g.visible = true;
@@ -871,9 +893,6 @@ const COUPLER_IN = 0.03;
 const COUPLER_UNDER = 0.15;
 /** Body ends further apart than this (tiles) are not coupled (a consist being rebuilt). */
 const COUPLER_REACH = 0.6;
-/** Length of the heavier coupler head at each body face, world pixels. */
-const HEAD_PX = 1.8;
-
 function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t;
 }

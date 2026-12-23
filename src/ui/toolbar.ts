@@ -27,8 +27,7 @@ import {
 import { buildIcon, itemPicture } from './buildIcons';
 import { btn, el } from './dom';
 import { lineBadge } from './lineBadge';
-import { fmtInt } from './numberFormat';
-import { spriteImg } from './spritePreview';
+import { costChips, setRich } from './resIcon';
 import { ttTerm, type Tooltip } from './tooltip';
 import type { TipDoc } from './tooltipDoc';
 import { tipBuild } from './tooltipRender';
@@ -48,7 +47,7 @@ function lockedButton(cls: string): HTMLButtonElement {
 }
 
 /** The lock and the icon of the age that opens it. */
-function lockMark(tier: number): HTMLElement {
+export function lockMark(tier: number): HTMLElement {
   return el('span', { class: 'tb-lock' }, buildIcon('lock', 12), ageIcon(AGE_ORDER[tier] ?? ''));
 }
 
@@ -96,7 +95,7 @@ export class Toolbar {
     private readonly ages: () => AgeStatus[],
   ) {
     this.bar = new BuildBar(
-      buildCatalog((frame) => atlas.has(frame), tierProvider),
+      buildCatalog((frame) => atlas.has(frame)),
       tierProvider,
       onSelect,
       () => this.paint(),
@@ -216,7 +215,7 @@ export class Toolbar {
       categoryOpen: bar.open !== null,
       refund: refundPercent(bar.editor),
     });
-    if (this.statusRow.textContent !== line.text) this.statusRow.textContent = line.text;
+    setRich(this.statusRow, line.text);
     this.statusRow.style.display = line.text ? '' : 'none';
     this.statusRow.classList.toggle('warn', line.warn);
   }
@@ -340,8 +339,9 @@ export class Toolbar {
   private costLine(it: ToolItem, locked: boolean) {
     const line = el('span', { class: 'tb-cost' });
     if (locked) {
-      // the age's own word: "Age" does not fit a tile
-      const age = ageName(AGE_ORDER[it.tier] ?? '').split(' ')[0];
+      // the age in one word: its full name does not fit a tile
+      const id = AGE_ORDER[it.tier] ?? '';
+      const age = STR.ages.short[id] ?? ageName(id);
       line.append(lockMark(it.tier), age);
       return line;
     }
@@ -350,15 +350,7 @@ export class Toolbar {
       line.append(it.costText ?? STR.build.free);
       return line;
     }
-    for (const [k, v] of parts)
-      line.append(
-        el(
-          'span',
-          { class: 'tb-res' },
-          spriteImg(this.atlas, `icons/${k}`, 1, 'sprite-preview res-icon'),
-          fmtInt(v),
-        ),
-      );
+    line.append(...costChips(this.atlas, Object.fromEntries(parts)));
     return line;
   }
 }

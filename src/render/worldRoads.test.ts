@@ -13,8 +13,8 @@ import { crossable } from '../sim/roads';
 import { forAll, shrinkArray } from '../testing/property';
 import { emptyMap } from '../world/mapgen';
 import { RegionState } from '../world/regions';
-import { Terrain, type GameMap, type PropInstance, type PropKind } from '../world/tiles';
-import { makePiece, pieceFrame, type TrackPiece } from '../world/track';
+import { Terrain, idx, type GameMap, type PropInstance, type PropKind } from '../world/tiles';
+import { makePiece, pieceFrame, tileVariant, wornFrame, type TrackPiece } from '../world/track';
 import { railLevel, type RailBed } from '../world/railProfile';
 import { Landscape } from './landscape';
 import { RoadPaint } from './roadPaint';
@@ -29,6 +29,7 @@ import {
   type RoadShape,
 } from './roadShape';
 import { roadWalks } from './roadWalk';
+import type { WearState } from '../sim/wear';
 import type { PavingDoor } from './townPaving';
 import { WorldRenderer } from './worldRenderer';
 
@@ -54,7 +55,14 @@ function frameOf(key: string): FrameInfo {
   }
   return f;
 }
-const ATLAS = { has: () => true, get: frameOf } as unknown as AtlasRegistry;
+/** The frames the atlas does not have yet, in the current test; none otherwise. */
+let notYet: (key: string) => boolean = () => false;
+const drawLate = vi.fn();
+const ATLAS = {
+  has: (key: string) => !notYet(key),
+  get: frameOf,
+  drawLate,
+} as unknown as AtlasRegistry;
 
 /** A quiet paint worker: the landscape paints (it has not failed) and nothing comes back. */
 const quietWorker = () => ({ onmessage: null, onerror: null, postMessage() {}, terminate() {} });
@@ -299,6 +307,134 @@ function decks(world: WorldRenderer) {
 const showing = (s: Sprite) => [...FRAMES].find(([, f]) => f.texture === s.texture)?.[0];
 const trackSprite = (world: WorldRenderer) =>
   world.track.children.find((c): c is Sprite => c instanceof Sprite && !c.destroyed)!;
+
+describe('worn track', () => {
+  const wornOf = (frame: string, state: 'degraded' | 'unusable') =>
+    wornFrame(frame, state, tileVariant(frame, 3, 3));
+  /** A world with a straight on (3, 3), a road over it, in `state`, the worn frames not drawn. */
+  function wornWorld(state: WearState = 'degraded') {
+    const w = roadWorld();
+    let wear = state;
+    notYet = (key) => /_[du]\d?$/.test(key);
+    drawLate.mockClear();
+    const group = { name: 'worn', generate: vi.fn() };
+    const wornTrackGroups = vi.fn(() => [group]);
+    Object.assign(w.world, { wornTrackGroups });
+    w.world.trackWearAt = () => wear;
+    w.lay(3, 3);
+    w.world.setTrack(3, 3, pieceFrame(makePiece('straight', 0)));
+    return {
+      ...w,
+      group,
+      wornTrackGroups,
+      /** The piece turns `next`, and the game says so. */
+      turn(next: WearState) {
+        wear = next;
+        w.world.wearChanged([{ x: 3, y: 3 }]);
+      },
+      /** The set is drawn: the atlas has it, and says so. */
+      drawn() {
+        notYet = () => false;
+        (drawLate.mock.lastCall as unknown as [unknown, () => void])[1]();
+      },
+    };
+  }
+  afterEach(() => {
+    notYet = () => false;
+  });
+
+  it('stands in the tint until its frames are in, then shows them with the tint gone', () => {
+    const w = wornWorld();
+    const track = trackSprite(w.world),
+      deck = decks(w.world)[0];
+    expect(showing(track)).toBe('track/straight_branch_0');
+    expect(showing(deck)).toBe('track/level_crossing_branch_0');
+    const tinted = track.tint;
+    w.drawn();
+    expect(showing(track)).toBe(wornOf('track/straight_branch_0', 'degraded'));
+    expect(showing(deck)).toBe(wornOf('track/level_crossing_branch_0', 'degraded'));
+    expect(track.tint).not.toBe(tinted);
+    expect(deck.tint).toBe(track.tint);
+    const sound = roadWorld();
+    sound.world.setTrack(3, 3, pieceFrame(makePiece('straight', 0)));
+    expect(track.tint).toBe(trackSprite(sound.world).tint);
+  });
+
+  it('asks for the line and state of the piece, and no worn frames of sound track', () => {
+    const w = wornWorld('healthy');
+    expect(drawLate).not.toHaveBeenCalled();
+    w.turn('unusable');
+    expect(w.wornTrackGroups).toHaveBeenCalledWith('branch', 'unusable');
+    expect(drawLate).toHaveBeenCalledWith(w.group, expect.any(Function));
+    w.world.setTrack(4, 3, pieceFrame(makePiece('straight', 0)));
+    expect(w.wornTrackGroups).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no tile again that a page brought nothing for, or that shows its frame already', () => {
+    const w = wornWorld();
+    w.world.setTrack(5, 5, pieceFrame(makePiece('straight', 0)));
+    const frameOfTile = wornOf('track/straight_branch_0', 'degraded');
+    const ready = (drawLate.mock.calls[0] as unknown as [unknown, () => void])[1];
+    const shown = vi.spyOn(
+      w.world as unknown as { showWear(x: number, y: number): void },
+      'showWear',
+    );
+    // a page holding the frame of (3, 3) alone; (5, 5) takes another picture
+    notYet = (key) => /_[du]\d?$/.test(key) && key !== frameOfTile;
+    expect(tileVariant('track/straight_branch_0', 5, 5)).not.toBe(
+      tileVariant('track/straight_branch_0', 3, 3),
+    );
+    ready();
+    expect(shown.mock.calls).toEqual([[3, 3]]);
+    ready();
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows the piece as it wears on and as it is mended', () => {
+    const w = wornWorld();
+    w.drawn();
+    const track = trackSprite(w.world),
+      deck = decks(w.world)[0];
+    w.turn('unusable');
+    expect(showing(track)).toBe(wornOf('track/straight_branch_0', 'unusable'));
+    expect(showing(deck)).toBe(wornOf('track/level_crossing_branch_0', 'unusable'));
+    w.turn('healthy');
+    expect(showing(track)).toBe('track/straight_branch_0');
+    expect(showing(deck)).toBe('track/level_crossing_branch_0');
+  });
+
+  it('shows again only the tiles of the line and state that came in', () => {
+    const w = wornWorld();
+    w.world.setTrack(5, 5, pieceFrame(makePiece('straight', 0, 'main')));
+    w.world.setTrack(6, 5, pieceFrame(makePiece('straight', 0)));
+    const wearAt = w.world.trackWearAt;
+    const unusable = idx(w.map, 6, 5);
+    w.world.trackWearAt = (i) => (i === unusable ? 'unusable' : wearAt(i));
+    const shown = vi.spyOn(
+      w.world as unknown as { showWear(x: number, y: number): void },
+      'showWear',
+    );
+    // the first the atlas was asked for: the branch line, degraded
+    const ready = (drawLate.mock.calls[0] as unknown as [unknown, () => void])[1];
+    notYet = () => false;
+    ready();
+    expect(shown.mock.calls).toEqual([[3, 3]]);
+  });
+
+  it('keeps a path highlight over a worn frame', () => {
+    const w = wornWorld();
+    w.drawn();
+    w.world.setTrackTint(3, 3, 0x7cd7e8);
+    expect(trackSprite(w.world).tint).toBe(0x7cd7e8);
+  });
+
+  it('is laid worn when its frames are in already', () => {
+    const w = roadWorld();
+    w.world.trackWearAt = () => 'degraded';
+    w.world.setTrack(3, 3, pieceFrame(makePiece('straight', 0)));
+    expect(showing(trackSprite(w.world))).toBe(wornOf('track/straight_branch_0', 'degraded'));
+  });
+});
 
 describe('the level-crossing deck', () => {
   it('lies in its own layer over the track, under the lights, the harvest highlight and objects', () => {
@@ -783,10 +919,23 @@ function runOps(ops: Op[]) {
           !railed && (!scene.roads.has(k) || DEPOSITS.has(kind)),
         );
       }
-    for (let k = 0; k < SIZE * SIZE; k++)
-      expect(inside.scatterSprites.has(k), `scatter on ${at(k)} ${where}`).toBe(
-        scatterAtStart.has(k) && !scene.roads.has(k) && !scene.track.has(k),
-      );
+    // (the ground beside road or track is thinned, see clusters.ts: a neighbour of one may lose
+    // scatter it began with, never gain any; away from all of them the scatter is what it began as)
+    const busy = (k: number) => scene.roads.has(k) || scene.track.has(k);
+    for (let k = 0; k < SIZE * SIZE; k++) {
+      const x = k % SIZE,
+        y = Math.floor(k / SIZE);
+      let near = false;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++)
+          if (x + dx >= 0 && y + dy >= 0 && x + dx < SIZE && y + dy < SIZE)
+            near ||= busy((y + dy) * SIZE + x + dx);
+      const has = inside.scatterSprites.has(k);
+      if (busy(k)) expect(has, `scatter on ${at(k)} ${where}`).toBe(false);
+      else if (near)
+        expect(!has || scatterAtStart.has(k), `scatter on ${at(k)} ${where}`).toBe(true);
+      else expect(has, `scatter on ${at(k)} ${where}`).toBe(scatterAtStart.has(k));
+    }
   });
   expect(JSON.stringify([...w.map.props]), 'the map keeps its props').toBe(kept);
 }

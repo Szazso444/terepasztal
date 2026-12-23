@@ -16,6 +16,8 @@ export type NoticeTarget =
   | { kind: 'tile'; x: number; y: number }
   /** a junction: centre tile to pan to, contributing tiles to highlight */
   | { kind: 'junction'; id: number; x: number; y: number; tiles: { x: number; y: number }[] }
+  /** no place on the map: the screen of the age that is ready */
+  | { kind: 'age' }
   | null;
 /**
  * The concepts a toast chip can show (spec section 6.4, minus the key badge, which belongs to the
@@ -72,6 +74,8 @@ export interface Notice {
   target: NoticeTarget;
   /** what the Toast channel says in place of `text`; null when the event has a toast of its own */
   toast?: string | null;
+  /** its toast is good news (an age begun), in the good tone whatever its row says */
+  good?: boolean;
   /** small chips drawn beside the text in a toast; absent for a notice with none */
   icons?: NoticeIcon[];
   /** wall-clock seconds; transient notices vanish after this */
@@ -97,6 +101,17 @@ export class Notices {
     const note: Notice = { ...n, expires: performance.now() / 1000 + ttl };
     if (n.icons) note.icons = validIcons(n.icons);
     this.transient.push(note);
+  }
+  /**
+   * The pushed notices, said again after the language changed: `say` gives a text in the language
+   * now, or null for one it cannot say, which keeps its words. Derived notices need none: they
+   * are made again from the state at every refresh.
+   */
+  relabel(say: (text: string) => string | null) {
+    for (const n of this.transient) {
+      n.text = say(n.text) ?? n.text;
+      if (n.toast) n.toast = say(n.toast) ?? n.toast;
+    }
   }
   /** Withdraw a transient notice before its lifetime ends. */
   drop(key: string) {
@@ -161,15 +176,21 @@ export class Notices {
           text: STR.notice.overweight(t.name),
           target,
         });
-      else if (t.state === 'noRoute' || t.state === 'stranded')
+      else if (t.state === 'noRoute' || t.state === 'stranded') {
+        // the stop it cannot reach, named, when it has one (a maintenance train has none)
+        const id =
+          t.maintaining || !t.route.length
+            ? undefined
+            : (t.detour ?? t.route[t.routeIndex % t.route.length]);
+        const stop = id === undefined ? undefined : src.builder.stationById(id);
         out.push({
           key: `t${t.id}:route`,
           kind: 'warn',
           type: 'noroute',
-          text: STR.notice.noRoute(t.name),
+          text: stop ? STR.notice.noRouteTo(t.name, stop.name) : STR.notice.noRoute(t.name),
           target,
         });
-      else if (t.state === 'repairing' && t.repairUnpaid)
+      } else if (t.state === 'repairing' && t.repairUnpaid)
         out.push({
           key: `t${t.id}:repairfunds`,
           kind: 'warn',

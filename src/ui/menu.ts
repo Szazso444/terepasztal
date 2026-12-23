@@ -1,4 +1,5 @@
 import { el } from './dom';
+import { pictureUrl } from './loadingMath';
 import { actionButton, lineIcon, note, page, well, type IconName } from './kit';
 import { ScreenFrame, type Screen, type ScreenManager } from './modal';
 import { STR } from '../strings';
@@ -41,12 +42,11 @@ export interface MainMenuActions extends SlotActions {
   exportLevel(id: string): string;
   /** Saved games, on its Load tab */
   savedGames(): void;
-  tuning(): void;
-  content(): void;
+  /** the Sandbox: Game tuning and the Content editor */
+  sandbox(): void;
+  /** Settings, whose Controls tab holds the keys */
   settings(): void;
   audio(): void;
-  /** Settings, on its Controls tab */
-  controls(): void;
   credits(): void;
 }
 
@@ -58,6 +58,7 @@ export interface MainMenuActions extends SlotActions {
 export class MainMenu {
   readonly root = el('div', { id: 'menu-root', class: 'menu-root' });
   private frame = new ScreenFrame(() => undefined);
+  /** the loading screen's key art, hung behind the title (`#menu-root` in style.css) */
   private newGame: NewGameScreen;
   private levelsScreen: LevelsScreen;
   /** what the title was last shown with: it is drawn again, for its counts, when a screen leaves */
@@ -72,6 +73,7 @@ export class MainMenu {
     prompt: Confirm,
     private readonly screens: Pick<ScreenManager, 'open' | 'push'>,
   ) {
+    this.root.style.setProperty('--title-art', `url(${pictureUrl(import.meta.env.BASE_URL, 1)})`);
     this.newGame = new NewGameScreen(
       {
         newGame: (seed, mode, tuning) => actions.newGame(seed, mode, tuning),
@@ -103,6 +105,14 @@ export class MainMenu {
     this.root.style.display = 'none';
   }
 
+  /** What the title is up with, to show it again in a rebuilt UI; null while it is down. */
+  get shownWith() {
+    return this.visible ? this.last : null;
+  }
+  /** The screens the title opens over itself, each by its id. */
+  get ownScreens(): Screen[] {
+    return [this.newGame, this.newGame.pickerScreen, this.levelsScreen];
+  }
   /** `save` is what Continue goes back to, null when there is nothing to continue. */
   show(save: ContinueTarget | null, custom: { content: boolean }) {
     this.visible = true;
@@ -149,12 +159,8 @@ export class MainMenu {
         return a.settings();
       case 'audio':
         return a.audio();
-      case 'controls':
-        return a.controls();
-      case 'tuning':
-        return a.tuning();
-      case 'content':
-        return a.content();
+      case 'sandbox':
+        return a.sandbox();
       case 'credits':
         return a.credits();
     }
@@ -224,8 +230,7 @@ export interface PauseMenuActions extends SlotActions {
   loadGame(): void;
   settings(): void;
   audio(): void;
-  tuning(): void;
-  content(): void;
+  sandbox(): void;
   backToEditor(): void;
   mainMenu(): void;
 }
@@ -243,6 +248,10 @@ export class PauseMenu {
     this.root.addEventListener('mousedown', (e) => {
       if (e.target === this.root) this.actions.resume();
     });
+  }
+  /** What the menu is up with, to show it again in a rebuilt UI; null while it is down. */
+  get shownWith() {
+    return this.visible ? this.shown : null;
   }
   /** `mode` is the difficulty the game is played on: the menu says it under its buttons. */
   show(opts: { testing: boolean; editor: boolean; mode?: GameMode }) {
@@ -268,8 +277,7 @@ export class PauseMenu {
     stack.append(
       item('gear', STR.topbar.settings, () => this.actions.settings()),
       item('speaker', STR.settings.audio, () => this.actions.audio()),
-      item('slider', STR.menu.tuning, () => this.actions.tuning()),
-      item('list', STR.menu.content, () => this.actions.content()),
+      item('slider', STR.menu.sandbox, () => this.actions.sandbox()),
     );
     if (opts.testing)
       stack.append(item('undo', STR.menu.backToEditor, () => this.actions.backToEditor()));

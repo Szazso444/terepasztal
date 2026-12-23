@@ -7,6 +7,7 @@ import { isAmberStrong, luma } from './atlas-cap.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
 import {
   EDGE,
+  FILES,
   FIT,
   FRAME,
   SHEET,
@@ -19,6 +20,7 @@ import {
   placeIcon,
   run,
   sharpen,
+  wholeIcon,
 } from './resource-icons.mjs';
 
 /** A `w` x `h` image with every texel transparent. */
@@ -45,6 +47,9 @@ function rect(png, x0, y0, x1, y1, rgba) {
 const DARK = [20, 14, 10, 253];
 const BRIGHT = [240, 200, 60, 253];
 
+/** Every painted icon: the sheet's twelve, then the six painted one to a file. */
+const PAINTED = [...SHEET, ...FILES];
+
 describe('the shipped icons atlas', () => {
   const atlas = JSON.parse(readFileSync('public/assets/icons.json', 'utf8'));
   const sheet = PNG.sync.read(readFileSync('public/assets/icons.png'));
@@ -70,13 +75,19 @@ describe('the shipped icons atlas', () => {
     expect(atlas.partial).toBe(true);
   });
 
+  it('paints all eighteen resources of both chains', () => {
+    expect(PAINTED).toHaveLength(18);
+    expect(new Set(PAINTED).size).toBe(18);
+    expect(FILES).toEqual(['sand', 'iron_ore', 'copper_ore', 'wire', 'crude', 'diesel']);
+  });
+
   it('shows each painted icon in a square frame anchored on its centre, because the slots are', () => {
-    for (const id of SHEET)
+    for (const id of PAINTED)
       expect(frame(id), id).toMatchObject({ w: FRAME, h: FRAME, ax: 32, ay: 32 });
   });
 
   it('leaves the frame edge clear and fills the frame along the longest side', () => {
-    for (const id of SHEET) {
+    for (const id of PAINTED) {
       let [x0, y0, x1, y1] = [FRAME, FRAME, -1, -1];
       texels(frame(id), (_r, _g, _b, a, x, y) => {
         if (!a) return;
@@ -89,10 +100,29 @@ describe('the shipped icons atlas', () => {
   });
 
   it('has no light fringe: what is part transparent is the dark outline', () => {
-    for (const id of SHEET)
+    for (const id of PAINTED)
       texels(frame(id), (r, g, b, a) => {
         if (a > 0 && a < 128) expect(luma(r, g, b), id).toBeLessThan(0.2);
       });
+  });
+});
+
+describe('wholeIcon', () => {
+  it('takes every part over the edge as one icon, grains and a loose end with the body', () => {
+    const img = blank(100, 80);
+    rect(img, 20, 20, 60, 60, DARK);
+    // a grain far from the body, far too small for findIcons to keep
+    setPixel(img, 90, 70, DARK);
+    setPixel(img, 10, 5, [255, 255, 255, EDGE]);
+    const { box, pixels } = wholeIcon(img);
+    expect(box).toEqual([20, 20, 90, 70]);
+    expect(pixels).toHaveLength(40 * 40 + 1);
+    expect(findIcons(img)).toHaveLength(1);
+    expect(findIcons(img)[0].box).toEqual([20, 20, 59, 59]);
+  });
+
+  it('refuses a picture with nothing in it', () => {
+    expect(() => wholeIcon(blank(10, 10))).toThrow(/no icon/);
   });
 });
 

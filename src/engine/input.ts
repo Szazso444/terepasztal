@@ -59,6 +59,8 @@ export class Input {
   readonly buttons = new Set<number>();
   /** buttons that went down this frame (on the canvas) */
   readonly buttonPressed = new Set<number>();
+  /** where the pointer was when the latest button went down this frame; null when none did */
+  pressAt: { x: number; y: number } | null = null;
   /** buttons released this frame (anywhere) */
   readonly buttonReleased = new Set<number>();
   wheelDelta = 0;
@@ -105,15 +107,26 @@ export class Input {
     });
     document.addEventListener('mouseleave', () => (this.mouseInside = false));
 
+    // a press or a release carries its own position: no move need precede it (a script or a touch
+    // pad can press somewhere new without one), and what the last move said may be stale
+    const locate = (e: MouseEvent) => {
+      const r = el.getBoundingClientRect();
+      this.mouseX = e.clientX - r.left;
+      this.mouseY = e.clientY - r.top;
+      this.mouseInside = true;
+    };
     el.addEventListener('mousedown', (e) => {
+      locate(e);
       this.buttons.add(e.button);
       this.buttonPressed.add(e.button);
+      this.pressAt = { x: this.mouseX, y: this.mouseY };
       this.lastX = this.mouseX;
       this.lastY = this.mouseY;
       if (e.button === 1) e.preventDefault();
       el.focus();
     });
     window.addEventListener('mouseup', (e) => {
+      if (e.target === el) locate(e);
       if (this.buttons.has(e.button) && e.target === el) {
         this.clicks.push({
           x: this.mouseX,
@@ -147,6 +160,7 @@ export class Input {
   endFrame() {
     this.pressed.clear();
     this.buttonPressed.clear();
+    this.pressAt = null;
     this.buttonReleased.clear();
     this.wheelDelta = 0;
     this.clicks.length = 0;

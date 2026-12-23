@@ -13,11 +13,13 @@ import {
   type Building,
 } from '../sim/buildings';
 import { rules } from '../sim/rules';
-import { fmtCost, type ResourceStore } from '../sim/stores';
+import type { ResourceStore } from '../sim/stores';
+import { setRich } from './resIcon';
+import { chipToken, costRich } from './resTokens';
 import { cargoName } from '../sim/cargo';
 import { siteWaitsLine, upgradeView } from './upgradeView';
 import { upgradeRow } from './upgradeRow';
-import { bridgeLimit } from './ruleText';
+import { bridgeCarried, bridgeLimit } from './ruleText';
 import type { WorksStatus } from './tooltipContent';
 
 /** Side panel for a selected processing building: recipe, state and lifetime output. */
@@ -99,9 +101,9 @@ export class BuildingPanel {
   }
   static recipeText(id: string, building?: Building) {
     const def = buildingDef(id);
-    const alt = def.altIn ? ` (${STR.building.or} ${fmtCost(def.altIn)})` : '';
+    const alt = def.altIn ? ` (${STR.building.or} ${costRich(def.altIn)})` : '';
     const r = building ? buildingRecipe(building) : def.recipe;
-    return `${fmtCost(r.in)}${alt} → ${fmtCost(r.out)}`;
+    return `${costRich(r.in)}${alt} → ${costRich(r.out)}`;
   }
 
   render() {
@@ -115,23 +117,24 @@ export class BuildingPanel {
     this.title.textContent = STR.building.title(span || def.name, buildingLevel(b));
     const body = this.body;
     body.innerHTML = '';
-    const row = (k: string, v: string, cls = '') =>
-      el(
-        'div',
-        { class: 'kv' },
-        el('span', { class: 'k', text: k }),
-        el('span', { class: `v ${cls}`, text: v }),
-      );
+    // a value may carry amounts with their icons (resTokens.ts)
+    const row = (k: string, v: string, cls = '') => {
+      const val = el('span', { class: `v ${cls}` });
+      setRich(val, v);
+      return el('div', { class: 'kv' }, el('span', { class: 'k', text: k }), val);
+    };
     // what it runs from: its town's store, else the nearest in reach
     const store = this.builder.stores.worksStore(b);
     const st = BuildingPanel.status(b, store);
     body.append(el('div', { class: 'flavor', text: def.flavor }));
     const capacity = bridgeCapacity(b);
-    if (capacity !== null)
+    if (capacity !== null) {
       body.append(
         row(STR.building.deckHeight, String(deckRise(this.builder.map, b))),
         row(STR.building.bridgeCapacity, bridgeLimit(capacity)),
+        row(STR.building.bridgeCarries, bridgeCarried(def)),
       );
+    }
     if (!def.bridge) {
       body.append(row(STR.building.recipe, BuildingPanel.recipeText(b.id, b)));
       body.append(row(STR.building.rate, STR.station.perWeek(Math.round(b.rate * 10) / 10)));
@@ -140,7 +143,7 @@ export class BuildingPanel {
       body.append(row(STR.building.progress, `${Math.round(b.acc * 100)}%`));
       body.append(row(STR.building.crew, String(BuildingPanel.crew(b))));
       const made = Object.entries(b.made ?? {})
-        .map(([k, v]) => `${Math.round(v)} ${cargoName(k)}`)
+        .map(([k, v]) => chipToken({ id: k, amount: String(Math.round(v)), short: false }))
         .join(', ');
       body.append(row(STR.building.made, made || '-'));
       for (const k of Object.keys(def.recipe.out))

@@ -3,9 +3,12 @@
  * public/assets/track-materials): per line a ballast bed and a shoulder edge that repeat along the
  * track every tile, one sleeper, and for some lines grass tufts or a kilometre post. The track
  * generator lays them along each rail line (`drawStrip`, `drawSprite`) where they are loaded; it
- * draws its own procedural look where they are not (tests, or a missing file).
+ * draws its own procedural look where they are not (tests, or a missing file). Each line that wears
+ * has a set of the same pictures per worn state (specs/codex-track-wear.txt), loaded when first
+ * needed.
  */
 import type { Vec2 } from '../engine/iso';
+import type { WearState } from '../sim/wear';
 import type { TrackClass } from '../world/track';
 
 export type MaterialImage = CanvasImageSource & { width: number; height: number };
@@ -16,6 +19,8 @@ export interface LineMaterials {
   edge?: MaterialImage;
   /** one sleeper lying across the track: its width the sleeper's length */
   sleeper?: MaterialImage;
+  /** how many sleepers `sleeper` holds side by side, where it is more than one */
+  sleeperCells?: number;
   /** grass tufts in square cells side by side */
   tufts?: MaterialImage;
   /** a kilometre post */
@@ -94,34 +99,89 @@ function slimmed(mat: LineMaterials, [width, strength]: readonly [number, number
   };
 }
 
+/**
+ * How much lighter every line's bed and shoulder are laid than they were painted (0 to 1 of a warm
+ * off-white over them), so the line reads as a light band against grass at every zoom (the art
+ * critic's round 1, ART-09). Their transparency is kept; only the value moves.
+ */
+export const BED_LIFT = 0.45;
+const LIFT_COLOUR = '255, 246, 222';
+function lifted(img: MaterialImage): MaterialImage {
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const c = canvas.getContext('2d');
+  if (!c) return img;
+  c.drawImage(img, 0, 0);
+  c.globalCompositeOperation = 'source-atop';
+  c.fillStyle = `rgba(${LIFT_COLOUR}, ${BED_LIFT})`;
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas as MaterialImage;
+}
+
+/** How much darker the painted sleepers are laid, so the rail on them stands clear (ART-09). */
+export const SLEEPER_DARKEN = 0.14;
+function darkened(img: MaterialImage): MaterialImage {
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const c = canvas.getContext('2d');
+  if (!c) return img;
+  c.drawImage(img, 0, 0);
+  c.globalCompositeOperation = 'source-atop';
+  c.fillStyle = `rgba(12, 8, 4, ${SLEEPER_DARKEN})`;
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas as MaterialImage;
+}
+
 const NAMES = ['bed', 'edge', 'sleeper', 'tufts', 'post'] as const;
 
-/** Load the packed materials; anything missing is left out, and nothing at all is no materials. */
-export async function loadTrackMaterials(base: string): Promise<TrackMaterials> {
+/** What materials.json says about one set of a line. */
+type SetIndex = Record<string, unknown> & Pick<LineMaterials, 'solid' | 'sleeperCells'>;
+
+/**
+ * Load the packed materials of one wear state; anything missing is left out, and nothing at all is
+ * no materials.
+ */
+export async function loadTrackMaterials(
+  base: string,
+  state: WearState = 'healthy',
+): Promise<TrackMaterials> {
   try {
     const res = await fetch(`${base}assets/track-materials/materials.json`, { cache: 'no-cache' });
     if (!res.ok) return NO_MATERIALS;
     const index = (await res.json()) as {
       pxPerTile: number;
-      lines: Record<string, Record<string, unknown> & { solid?: LineMaterials['solid'] }>;
+      lines: Record<string, SetIndex & Partial<Record<WearState, SetIndex>>>;
     };
     const lines: TrackMaterials['lines'] = {};
     await Promise.all(
-      Object.entries(index.lines).map(async ([line, files]) => {
-        const got: LineMaterials = { solid: files.solid };
+      Object.entries(index.lines).map(async ([line, sound]) => {
+        const files = state === 'healthy' ? sound : sound[state];
+        if (!files) return;
+        const dir = state === 'healthy' ? line : `${line}/${state}`;
+        const got: LineMaterials = { solid: files.solid, sleeperCells: files.sleeperCells };
         await Promise.all(
           NAMES.filter((n) => n in files).map(async (n) => {
             const image = new Image();
             const ok = await new Promise<boolean>((done) => {
               image.onload = () => done(true);
               image.onerror = () => done(false);
-              image.src = `${base}assets/track-materials/${line}/${n}.png`;
+              image.src = `${base}assets/track-materials/${dir}/${n}.png`;
             });
             if (ok) got[n] = image;
           }),
         );
         const slim = BED_SLIM[line as TrackClass];
-        lines[line as TrackClass] = slim ? slimmed(got, slim) : got;
+        const set = slim ? slimmed(got, slim) : got;
+        lines[line as TrackClass] = set.bed
+          ? {
+              ...set,
+              bed: lifted(set.bed),
+              edge: set.edge && lifted(set.edge),
+              sleeper: set.sleeper && darkened(set.sleeper),
+            }
+          : set;
       }),
     );
     return { pxPerTile: index.pxPerTile, lines };

@@ -34,15 +34,26 @@ export const ISO_SLOPE = HALF_H / HALF_W;
 export const FOOT_TOLERANCE = 2;
 
 /** The shadow colour: a cool slate dark (palette seed #626B6C, darkened), never olive. */
-export const SHADOW_RGB: readonly [number, number, number] = [26, 30, 33];
+export const SHADOW_RGB: readonly [number, number, number] = [20, 24, 28];
 
 /** Foot occlusion: strongest at the foot, gone this far (world px) above it. */
 export const SHADE_BAND = 2.6;
 export const SHADE_ALPHA = 0.32;
 
+/**
+ * The height shadow: each solid texel of the picture throws its shadow on the ground, along the
+ * light, by its height over its foot: a tall tower casts a long one, a low cottage a short one.
+ * World px of height per tile of reach, and the longest reach (tiles), and how dark it is at the
+ * foot and at the longest reach.
+ */
+export const HEIGHT_PER_TILE = 34;
+export const HEIGHT_REACH = 1.7;
+export const HEIGHT_ALPHA = 0.55;
+export const HEIGHT_TIP = 0.55;
+
 /** The cast shadow: how far it reaches along the light (tiles) and how dark it starts. */
-export const SHADOW_REACH = 0.2;
-export const SHADOW_ALPHA = 0.36;
+export const SHADOW_REACH = 0.8;
+export const SHADOW_ALPHA = 0.72;
 /**
  * The light comes from the upper left, so a shadow falls toward +x and a little toward +y (in
  * tiles per tile along the light): to the lower right on screen.
@@ -286,8 +297,8 @@ export function contactShadow(p: Picture, foot: Int32Array, at: Placement): Grou
     frontX = footAt(p, at, foot, apex).x,
     left = Math.floor(x0 - pad),
     top = Math.floor(y0 - pad),
-    width = Math.ceil((x1 + vx * SHADOW_REACH + pad - left) * R),
-    height = Math.ceil((y1 + Math.max(vy * SHADOW_REACH, OCCLUSION) + pad - top) * R),
+    width = Math.ceil((x1 + vx * HEIGHT_REACH + pad - left) * R),
+    height = Math.ceil((y1 + Math.max(vy * HEIGHT_REACH, OCCLUSION) + pad - top) * R),
     A = new Float32Array(width * height);
   /** The picture column over world x, or -1 past its edges. */
   const column = (x: number) => {
@@ -311,6 +322,23 @@ export function contactShadow(p: Picture, foot: Int32Array, at: Placement): Grou
         break;
       }
     }
+  // the height shadow: every solid texel above the ground, thrown along the light
+  for (let c = ground.first; c <= ground.last; c++) {
+    const base = ground.front[c],
+      wx = (c + 0.5 - at.anchorX) * k;
+    for (let r = 0; r < h; r++) {
+      if (data[(r * w + c) * 4 + 3] < SOLID) continue;
+      const wy = (r + 0.5 - at.anchorY) * k,
+        up = base - wy;
+      if (up <= 0) continue;
+      const t = Math.min(up / HEIGHT_PER_TILE, HEIGHT_REACH),
+        i = Math.floor((wx + t * vx - left) * R),
+        j = Math.floor((base + t * vy - top) * R);
+      if (i < 0 || j < 0 || i >= width || j >= height) continue;
+      const a = HEIGHT_ALPHA * (1 - (1 - HEIGHT_TIP) * (t / HEIGHT_REACH));
+      if (a > A[j * width + i]) A[j * width + i] = a;
+    }
+  }
   // the seam just under each foot
   for (let i = 0; i < width; i++) {
     const x = left + (i + 0.5) / R,

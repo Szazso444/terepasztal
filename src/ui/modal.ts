@@ -16,6 +16,9 @@ import {
   type TabDef,
 } from './kit';
 import { screenKey } from './keymap';
+import { stackHoldsClock } from './screenKinds';
+import { withIcons } from './resIcon';
+import { hasChips } from './resTokens';
 
 /** S a dialog as tall as its content, M a form, L the full frame. */
 export type FrameSize = 'S' | 'M' | 'L';
@@ -54,6 +57,11 @@ export interface Screen {
    * presses the one that has the focus. Space stays the game's pause key and presses nothing.
    */
   readonly formKeys?: boolean;
+  /**
+   * The focus goes on the footer's primary action when it opens, so Enter presses it. For a screen
+   * the player opened to take one step, where an Enter that presses nothing reads as a dead key.
+   */
+  readonly focusPrimary?: boolean;
   /** the tab strip under the header, read again at every refresh; none without it */
   frameTabs?(): FrameTabs | null;
   /** the footer's actions, read again at every refresh; a screen on another still gets Back */
@@ -88,6 +96,10 @@ export class ScreenStack<S extends Stackable> {
   }
   get depth() {
     return this.stack.length;
+  }
+  /** every open screen, the bottom one first */
+  get items(): readonly S[] {
+    return this.stack;
   }
   /** `s` alone: everything else closes. */
   open(s: S) {
@@ -124,6 +136,10 @@ export class ScreenStack<S extends Stackable> {
     if (this.current === s) this.back();
     else this.open(s);
   }
+  /** Each open screen stands in for another, nothing closed or opened: the UI was built again. */
+  swap(by: (s: S) => S) {
+    this.stack = this.stack.map(by);
+  }
 
   private leaveTop() {
     this.stack.pop()?.onClose?.();
@@ -146,8 +162,13 @@ export class ScreenStack<S extends Stackable> {
 export interface FrameState {
   /** on another screen or a menu: its way out is Back */
   stacked: boolean;
-  /** a menu holds the clock with a game under it */
+  /** the clock stands: a menu or a decision screen holds it with a game under it */
   paused: boolean;
+  /**
+   * The clock runs behind this screen: the text of its running-clock line, read again at every
+   * refresh (null when no game is in play). Absent while `paused`.
+   */
+  clock?: (() => string | null) | null;
   /** one of the stack's screens: on its own, a footer with no way out gets a Close */
   closable?: boolean;
 }
@@ -162,6 +183,8 @@ export class ScreenFrame {
   private iconSlot = el('span', { class: 'k-slot' });
   private titleEl = el('span', { class: 'k-ttl' });
   private badges = el('span', { class: 'k-slot' });
+  /** the running clock of an information screen: day, time and speed, kept current */
+  private clockEl = el('em', { class: 'k-clock' });
   private close: HTMLButtonElement;
   private tabsEl = el('div', { class: 'k-slot' });
   private body = el('div', { class: 'k-frame-body' });
@@ -205,6 +228,7 @@ export class ScreenFrame {
     const key = s.hotkey ?? screenKey(s.id);
     this.badges.replaceChildren(
       ...(state.paused ? [pausedBadge()] : []),
+      this.clockEl,
       ...(key ? [keyBadge(key, s.hotkeyHint)] : []),
     );
     this.close.title = STR.kit.closeHint(key);
@@ -218,6 +242,13 @@ export class ScreenFrame {
     const s = this.screen;
     if (!s) return;
     if (this.titleEl.textContent !== s.title) this.titleEl.textContent = s.title;
+    const line = this.state.paused ? null : (this.state.clock?.() ?? null);
+    if (line === null) this.clockEl.style.display = 'none';
+    else {
+      this.clockEl.style.display = '';
+      if (this.clockEl.textContent !== line) this.clockEl.textContent = line;
+      this.clockEl.title = STR.kit.runningHint;
+    }
     this.tabs = s.frameTabs?.() ?? null;
     const tabs = this.tabs ? JSON.stringify([this.tabs.tabs, this.tabs.current]) : '';
     if (tabs !== this.drawnTabs) {
@@ -278,7 +309,12 @@ export class ScreenFrame {
         'div',
         { class: 'k-fl' },
         ...this.leftButtons,
-        l.note ? el('span', { class: 'k-note', text: l.note }) : null,
+        // a resource amount in the note is its icon (`resTokens.ts`)
+        l.note
+          ? hasChips(l.note)
+            ? el('span', { class: 'k-note' }, ...withIcons(l.note))
+            : el('span', { class: 'k-note', text: l.note })
+          : null,
       ),
       el('div', { class: 'k-fr' }, ...this.rightButtons),
     );
@@ -311,7 +347,7 @@ export class ScreenFrame {
 /**
  * The modal screens over the game, in one frame, on a scrim. `open` is one screen at a time, as a
  * letter key does; `push` stacks one on it, and Back, Esc, the × or a click beside it return to
- * the one under. The clock runs on behind a screen; only the menus stop it.
+ * the one under. Whether the clock runs on behind a screen follows from its kind (screenKinds.ts).
  */
 export class ScreenManager {
   readonly root = el('div', { id: 'modal-root' });
@@ -329,6 +365,8 @@ export class ScreenManager {
   menuUnder: (() => boolean) | null = null;
   /** that menu holds the clock with a game under it: the header says so */
   pausedUnder: (() => boolean) | null = null;
+  /** the running clock a screen that lets time run shows in its header; null outside a game */
+  runningClock: (() => string | null) | null = null;
 
   constructor() {
     this.root.append(this.frame.root);
@@ -341,9 +379,28 @@ export class ScreenManager {
   get current() {
     return this.stack.current;
   }
+  /** the open screens stop the game clock: one of them is a decision or a menu's (`screenKinds.ts`) */
+  get holdsClock() {
+    return stackHoldsClock(this.stack.items.map((s) => s.id));
+  }
   /** the top screen stands on another one or on a menu */
   get stacked() {
     return this.stack.depth > 1 || !!this.menuUnder?.();
+  }
+  /** every open screen, the bottom one first */
+  get openScreens(): readonly Screen[] {
+    return this.stack.items;
+  }
+  /**
+   * The UI was built again: each open screen is replaced by its twin in the new one, drawn as it
+   * opens, and the frame shows the top one. No screen closes or opens for the game's purposes, so
+   * the clock, the build tool and the sounds are left as they were.
+   */
+  replaceOpen(twin: (s: Screen) => Screen) {
+    this.stack.swap(twin);
+    for (const s of this.stack.items) s.onOpen?.();
+    const top = this.stack.current;
+    if (top) this.show(top);
   }
   /** Open `s` alone, in place of whatever is up. */
   open(s: Screen) {
@@ -377,11 +434,14 @@ export class ScreenManager {
 
   private show(s: Screen | null) {
     this.root.style.display = s ? 'flex' : 'none';
-    if (s)
-      this.frame.show(s, {
-        stacked: this.stacked,
-        paused: !!this.pausedUnder?.(),
-        closable: true,
-      });
+    if (!s) return;
+    this.frame.show(s, {
+      stacked: this.stacked,
+      // a game in play whose clock stands: a decision screen, or any screen over a menu
+      paused: !!this.pausedUnder?.() && (this.holdsClock || !!this.menuUnder?.()),
+      clock: () => (this.pausedUnder?.() ? (this.runningClock?.() ?? null) : null),
+      closable: true,
+    });
+    if (s.focusPrimary) this.frame.primaryButton?.focus();
   }
 }

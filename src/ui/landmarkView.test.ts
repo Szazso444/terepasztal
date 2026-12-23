@@ -3,6 +3,7 @@ import { content } from '../data/content';
 import { LANDMARK_STAGES, type LandmarkItem, type LandmarkStage } from '../sim/landmarks';
 import { WIND_LEVELS } from '../sim/wind';
 import { STR } from '../strings';
+import { costRich } from './resTokens';
 import {
   conditionHolds,
   effectLine,
@@ -21,7 +22,9 @@ function item(def: string, stage: LandmarkStage, rest: Partial<LandmarkItem> = {
 describe('landmark grant loss line', () => {
   it('names the goods that fitted no store, and says nothing when all arrived', () => {
     const lost = grantLossLine({ def: 'bellkeepers_refuge' }, { wood: 12 });
-    expect(lost).toBe(STR.landmarks.toasts.lost(STR.landmarks.names.bellkeepers_refuge, '12 wood'));
+    expect(lost).toBe(
+      STR.landmarks.toasts.lost(STR.landmarks.names.bellkeepers_refuge, costRich({ wood: 12 })),
+    );
     expect(grantLossLine({ def: 'bellkeepers_refuge' }, {})).toBeNull();
     expect(grantLossLine({ def: 'bellkeepers_refuge' }, { wood: 0 })).toBeNull();
   });

@@ -976,7 +976,8 @@
     "fuelPerTile": 0.045,
     "size": "small",
     "controlClass": "emd",
-    "gauge": "narrow"
+    "gauge": "narrow",
+    "mendSkill": "thrifty"
   },
   {
     "id": "mk45",
@@ -1033,6 +1034,7 @@
     "powerPerTile": 0.3,
     "size": "medium",
     "inCab": true,
+    "pushPull": true,
     "gauge": "maglev",
     "tier": 4
   },
@@ -1052,6 +1054,27 @@
     "fuelCap": 90,
     "fuelPerTile": 0.06,
     "size": "small",
-    "controlClass": "emd"
+    "controlClass": "emd",
+    "retired": true
+  },
+  {
+    "id": "maint_loco_narrow_cab",
+    "class": "corvette",
+    "name": "Narrow Cab Maintenance Locomotive",
+    "rarity": "N",
+    "type": "diesel",
+    "era": "A yellow works diesel with a closed cab for the narrow gauge. Faster and stronger than the small open one.",
+    "body": "diesel_switcher",
+    "paint": "yellow",
+    "speed": 0.9,
+    "power": 40,
+    "weight": 7,
+    "crew": 1,
+    "fuelCap": 65,
+    "fuelPerTile": 0.05,
+    "size": "small",
+    "controlClass": "emd",
+    "gauge": "narrow",
+    "mendSkill": "steady"
   }
 ]

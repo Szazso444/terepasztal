@@ -1,11 +1,18 @@
 import type { AtlasGenerator } from '../engine/atlas';
 import { generateTerrainAtlas } from './terrain';
 import { generatePropsAtlas } from './props';
-import { generateIllustratedTrackAtlas } from './trackIllustrated';
-import { loadTrackMaterials } from './trackMaterials';
+import { TRACK_ITEMS, type TrackClass } from '../world/track';
+import {
+  generateIllustratedTrackAtlas,
+  generateTrackInSteps,
+  wornPages,
+  type WornState,
+} from './trackIllustrated';
+import { loadTrackMaterials, type TrackMaterials } from './trackMaterials';
 import { generateStructuresAtlas } from './structures';
 import { generateRollingAtlas, generateWagonAtlas } from './rolling';
 import { generateFxAtlas } from './fx';
+import { generateAnimalsAtlas } from './animals';
 import { generateIconsAtlas } from './icons';
 import { generatePeopleAtlas } from './people';
 import { generateLandmarksAtlas } from './landmarks';
@@ -22,12 +29,16 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   {
     name: 'track',
     generate: async () =>
-      generateIllustratedTrackAtlas(await loadTrackMaterials(import.meta.env.BASE_URL)),
+      generateIllustratedTrackAtlas(await loadTrackMaterials(import.meta.env.BASE_URL), 'ground'),
   },
+  // the lines on a beam (the Maglev Guideway): tall frames, in a texture of their own
+  { name: 'guideway', generate: () => generateIllustratedTrackAtlas(undefined, 'beam') },
   { name: 'structures', generate: generateStructuresAtlas },
   { name: 'rolling', generate: generateRollingAtlas },
   { name: 'wagons', generate: generateWagonAtlas },
   { name: 'fx', generate: generateFxAtlas },
+  // the sheep and cows by the farms, painted at two texels per pixel
+  { name: 'animals', generate: generateAnimalsAtlas },
   { name: 'icons', generate: generateIconsAtlas },
   { name: 'people', generate: generatePeopleAtlas },
   // placeholder tunnel frames: the glass rooms, the portal throat and ring, brick and coping
@@ -37,6 +48,37 @@ export const ATLAS_GROUPS: { name: string; generate: AtlasGenerator }[] = [
   // The painted landmarks (tools/landmark-sprites.mjs); plain stand-ins without the file.
   { name: 'landmarks', generate: generateLandmarksAtlas },
 ];
+
+/** The paint of a worn state each line it draws must have. */
+const WORN_PAINT = ['bed', 'edge', 'sleeper', 'tufts'] as const;
+
+/**
+ * The paint of a state for one line's worn frames. Paint that did not load fails them: frames drawn
+ * without it would stay in the cache, and the tint goes on standing in. The lines a mixed crossing of
+ * this line meets count too.
+ */
+async function wornPaint(line: TrackClass, state: WornState): Promise<TrackMaterials> {
+  const materials = await loadTrackMaterials(import.meta.env.BASE_URL, state);
+  const items = TRACK_ITEMS.filter((it) => it.cls === line);
+  for (const drawn of new Set(items.flatMap((it) => [it.cls, it.cls2 ?? it.cls])))
+    for (const paint of WORN_PAINT)
+      if (!materials.lines[drawn]?.[paint])
+        throw new Error(`no ${state} ${paint} of ${drawn}, needed by the ${line} frames`);
+  return materials;
+}
+
+/**
+ * One line's worn frames in one state, a group per page: drawn when a piece first needs them, not at
+ * the start (`AtlasRegistry.drawLate`), and in steps, since the game is running by then.
+ */
+export function wornTrackGroups(line: TrackClass, state: WornState) {
+  let paint: Promise<TrackMaterials> | null = null;
+  return Array.from({ length: wornPages(line) }, (_, page) => ({
+    name: `track-${line}-${state}-${page}`,
+    generate: async () =>
+      generateTrackInSteps(await (paint ??= wornPaint(line, state)), { line, state, page }),
+  }));
+}
 
 function emptyAtlas() {
   const image = document.createElement('canvas');

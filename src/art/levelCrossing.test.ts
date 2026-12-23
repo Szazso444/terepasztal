@@ -240,7 +240,7 @@ describe('the level crossing frames', () => {
       const straight = frames.get(`track/straight_${cls}_${rot}`)!;
       // the straight's rails are its strokes in the rail colours; the sleepers' are not
       const rails = straight.strokes.filter((s) =>
-        ['#4c4940', '#827d70', '#d1c7ac'].includes(s.color),
+        ['#4c4940', '#8a8576', '#f4ecd0'].includes(s.color),
       );
       const cuts = deck.strokes.filter((s) => s.op === 'destination-out');
       expect(rails, `straight_${cls}_${rot}`).toHaveLength(6);

@@ -1,6 +1,6 @@
 import type { Cost } from '../data/content';
 import type { Builder, PlacementCheck } from '../sim/build';
-import { fmtCost } from '../sim/stores';
+import { costRich, placementReason } from './resTokens';
 import { STR } from '../strings';
 
 /**
@@ -149,14 +149,14 @@ export function builderJudge(builder: Builder, from: Tile): StrokeJudge {
       tried.add(t.x, t.y);
     },
     canPay: (total) => builder.affordable(total, from.x, from.y).ok,
-    short: (total) => builder.affordable(total, from.x, from.y).reason ?? '',
+    short: (total) => placementReason(builder.affordable(total, from.x, from.y)) ?? '',
   };
 }
 
 /** The status line of a stroke under way: what it lays at what cost, and what it leaves out, why. */
 export function strokeStatus(c: RoadStrokeCheck): string {
   const parts: string[] = [];
-  if (c.laid || !c.refused) parts.push(STR.build.roadLine(c.laid, fmtCost(c.cost)));
+  if (c.laid || !c.refused) parts.push(STR.build.roadLine(c.laid, costRich(c.cost)));
   if (c.refused) parts.push(STR.build.roadNotLaid(c.refused, c.reasons));
   return parts.join('   ');
 }
@@ -168,7 +168,7 @@ export function strokeStatus(c: RoadStrokeCheck): string {
 export function hoverStatus(step: RoadStep, onBridge = false): string {
   const what =
     step.state === 'lay'
-      ? [onBridge ? STR.build.roadOnBridge : '', STR.build.cost(fmtCost(step.cost))]
+      ? [onBridge ? STR.build.roadOnBridge : '', STR.build.cost(costRich(step.cost))]
           .filter(Boolean)
           .join(' · ')
       : step.state === 'have'

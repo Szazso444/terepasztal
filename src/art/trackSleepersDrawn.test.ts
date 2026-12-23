@@ -15,11 +15,15 @@ import { DIR_DX, DIR_DY, opposite, worldToTile, type Dir, type Vec2 } from '../e
 import {
   CLASS_N,
   SWITCH3_ITEMS,
+  TrackGraph,
   TRACK_ITEMS,
+  frameLine,
   isUnitKind,
   itemKey,
+  pieceFrame,
   pieceLinks,
   rotationCount,
+  wornFrame,
   type TrackClass,
 } from '../world/track';
 import {
@@ -30,7 +34,14 @@ import {
   unitRailPaths,
   type SwitchForm,
 } from '../world/trackGeom';
-import { generateIllustratedTrackAtlas, sleeperStep } from './trackIllustrated';
+import {
+  generateIllustratedTrackAtlas,
+  generateTrackInSteps,
+  onBeam,
+  sleeperStep,
+  wornPages,
+} from './trackIllustrated';
+import type { MaterialImage, TrackMaterials } from './trackMaterials';
 
 /**
  * The nominal sleeper spacing per class, in tiles: the issue keeps it as it was before the fix
@@ -204,7 +215,7 @@ class RecordingContext {
   fillStyle = '';
   /** per frame: the canvas-space centre of each sleeper and its fill colour */
   readonly frames: { x: number; y: number; color: string }[][] = [[]];
-  private path: Vec2[] = [];
+  protected path: Vec2[] = [];
   private closed = false;
   beginPath() {
     this.path = [];
@@ -237,10 +248,63 @@ class RecordingContext {
   putImageData() {}
 }
 
+/** The source rectangles a generator took from an image, per image, and what it stroked or cut. */
+class PaintingContext extends RecordingContext {
+  readonly taken = new Map<unknown, number[]>();
+  readonly strokes: string[] = [];
+  /** per stroke, the frame it fell on and its line, to three places */
+  readonly lines: { frame: number; line: string }[] = [];
+  /** per frame, the shapes filled to cut them out of it */
+  readonly cuts = new Map<number, number>();
+  strokeStyle = '';
+  globalCompositeOperation = 'source-over';
+  getTransform() {
+    return {};
+  }
+  setTransform() {}
+  transform() {}
+  stroke() {
+    this.strokes.push(this.strokeStyle);
+    this.lines.push({
+      frame: this.frames.length - 1,
+      line: this.path.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(' '),
+    });
+  }
+  fill() {
+    if (this.globalCompositeOperation === 'destination-out') {
+      const frame = this.frames.length - 1;
+      this.cuts.set(frame, (this.cuts.get(frame) ?? 0) + 1);
+    }
+    super.fill();
+  }
+  drawImage(image: unknown, sx: number) {
+    this.taken.set(image, [...(this.taken.get(image) ?? []), sx]);
+  }
+}
+
+/** Runs `run` with `context` behind every canvas; the frames it adds, keys and anchors. */
+function drawing<T>(context: RecordingContext, run: () => T) {
+  vi.stubGlobal('ImageData', FakeImageData);
+  vi.stubGlobal('document', {
+    createElement: () => ({ width: 0, height: 0, getContext: () => context }),
+  });
+  const add = vi.spyOn(AtlasBuilder.prototype, 'add');
+  try {
+    const value = run();
+    const anchors = new Map(add.mock.calls.map(([key, , ax, ay]) => [key, `${ax},${ay}`]));
+    return { value, anchors };
+  } finally {
+    add.mockRestore();
+    vi.unstubAllGlobals();
+  }
+}
+
 const specs = frameSpecs();
+/** A frame of a line on a beam (the Maglev Guideway): no sleepers, and room over its tile. */
+const beamFrame = (spec: FrameSpec) => spec.lines.some((l) => onBeam(l.cls));
 let drawn: Drawn[] = [];
 /** Where the generator anchors every frame, in canvas pixels, and the texels per world pixel. */
-let anchors: { ax: number; ay: number }[] = [];
+let anchors: { key: string; ax: number; ay: number }[] = [];
 let resolution = 0;
 
 beforeAll(() => {
@@ -252,7 +316,7 @@ beforeAll(() => {
   const add = vi.spyOn(AtlasBuilder.prototype, 'add');
   try {
     resolution = generateIllustratedTrackAtlas().resolution ?? 1;
-    anchors = add.mock.calls.map(([, , ax, ay]) => ({ ax, ay }));
+    anchors = add.mock.calls.map(([key, , ax, ay]) => ({ key, ax, ay }));
     const keys = add.mock.calls.map(([key]) => key);
     // the tile centre is where the generator anchors every frame; world pixels are texels / R
     const { ax, ay } = anchors[0];
@@ -298,12 +362,19 @@ describe('the frames the generator paints', () => {
   it('are the ones the world geometry lists, in order, all anchored on the tile centre', () => {
     expect(drawn.map((f) => f.key)).toEqual(specs.map((s) => s.key));
     // the sleepers below are read relative to this anchor, so every frame must share it
-    expect(new Set(anchors.map((a) => `${a.ax},${a.ay}`)).size).toBe(1);
+    const beams = new Set(specs.filter(beamFrame).map((sp) => sp.key));
+    const of = (beam: boolean) =>
+      new Set(anchors.filter((a) => beams.has(a.key) === beam).map((a) => `${a.ax},${a.ay}`));
+    expect(of(false).size).toBe(1);
+    // a beam's frames have room over the tile, the same for all of them
+    expect(of(true).size).toBe(1);
+    expect([...of(true)]).not.toEqual([...of(false)]);
   });
 
   it('hold exactly the sleepers the layout rule gives each rail line, nowhere else', () => {
     const problems: string[] = [];
     specs.forEach((spec, i) => {
+      if (beamFrame(spec)) return;
       const frame = drawn[i];
       const expected = spec.lines.flatMap(ruleSleepers);
       const { index, extra } = pair(expected, frame.sleepers);
@@ -333,6 +404,7 @@ describe('the frames the generator paints', () => {
     }
     const ends: End[] = [];
     specs.forEach((spec, i) => {
+      if (beamFrame(spec)) return;
       for (const end of spec.ends ?? []) {
         if ((spec.ends ?? []).filter((e) => e.dir === end.dir).length !== 1) continue;
         const mid = EDGE_MID[end.dir];
@@ -366,6 +438,215 @@ describe('the frames the generator paints', () => {
         joins++;
       }
     expect(joins).toBeGreaterThan(100);
+  });
+});
+
+describe('a worn set', () => {
+  // the lines on the ground: a line on a beam never wears
+  const sound = () =>
+    drawing(new RecordingContext(), () => generateIllustratedTrackAtlas(undefined, 'ground'));
+  const worn = (
+    line: TrackClass,
+    state: 'degraded' | 'unusable',
+    context = new RecordingContext(),
+  ) => drawing(context, () => generateIllustratedTrackAtlas(undefined, { line, state }));
+
+  it('the worn set has the same anchors as the sound set', () => {
+    const base = sound().anchors;
+    for (const line of ['narrow', 'branch', 'main', 'trunk'] as const)
+      for (const state of ['degraded', 'unusable'] as const)
+        for (const [key, anchor] of worn(line, state).anchors) {
+          const twin = key.replace(/_[du]\d?$/, '');
+          expect(base.get(twin), key).toBe(anchor);
+        }
+  });
+
+  it('is its line in one state: every piece but the icons, four straights and four decks', () => {
+    const base = [...sound().anchors.keys()];
+    for (const [line, state, tag] of [
+      ['branch', 'degraded', 'd'],
+      ['narrow', 'unusable', 'u'],
+    ] as const) {
+      const keys = [...worn(line, state).anchors.keys()];
+      const name = (k: string, v: number) => `${k}_${tag}${v || ''}`;
+      const expected = base
+        .filter((k) => new RegExp(`^track/(level_crossing|[a-z]+3?)_${line}_`).test(k))
+        // a multi-tile piece's bare name is its icon
+        .filter(
+          (k) => !/^track\/(curve|switch3?)_/.test(k) || CLASS_N[line] === 1 || /_m\d+$/.test(k),
+        )
+        .flatMap((k) =>
+          /^track\/(straight|level_crossing)_/.test(k)
+            ? [0, 1, 2, 3].map((v) => name(k, v))
+            : [name(k, 0)],
+        );
+      expect([...keys].sort()).toEqual([...expected].sort());
+    }
+  });
+
+  it('has the picture of every tile of a worn three-way switch', () => {
+    for (const { cls } of SWITCH3_ITEMS) {
+      if (cls === 'maglev' || cls === 'hyperloop') continue;
+      const keys = worn(cls, 'unusable').anchors;
+      for (let rot = 0; rot < rotationCount('switch3'); rot++) {
+        const track = new TrackGraph(16, 16);
+        track.place(5, 5, 'switch3', rot, cls);
+        expect(track.pieces.size, cls).toBeGreaterThan(0);
+        for (const p of track.pieces.values()) {
+          const sound = pieceFrame(p);
+          expect(frameLine(sound), sound).toBe(cls);
+          expect(keys.has(wornFrame(sound, 'unusable')), sound).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('draws no frame of the sound set, and leaves the sound set as it was', () => {
+    const before = [...sound().anchors.keys()];
+    const keys = [...worn('main', 'unusable').anchors.keys()];
+    expect(keys.filter((k) => before.includes(k))).toEqual([]);
+    expect([...sound().anchors.keys()]).toEqual(before);
+  });
+
+  it('comes out the same, frame by frame, spread over several steps', async () => {
+    const whole = worn('main', 'degraded').value;
+    const context = new RecordingContext();
+    let pauses = 0;
+    vi.stubGlobal('ImageData', FakeImageData);
+    vi.stubGlobal('document', {
+      createElement: () => ({ width: 0, height: 0, getContext: () => context }),
+    });
+    try {
+      const stepped = await generateTrackInSteps(
+        undefined,
+        { line: 'main', state: 'degraded' },
+        async () => void pauses++,
+        0,
+      );
+      expect(stepped.frames).toEqual(whole.frames);
+      expect(pauses).toBeGreaterThan(Object.keys(whole.frames).length / 2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  /** The sleepers the straights of a set keep, each one a shape where no materials are painted. */
+  const sleepersKept = (state: 'degraded' | 'unusable') => {
+    const context = new RecordingContext();
+    const keys = [...worn('branch', state, context).anchors.keys()];
+    return keys
+      .filter((k) => k.startsWith('track/straight_'))
+      .reduce((sum, k) => sum + context.frames[keys.indexOf(k)].length, 0);
+  };
+
+  it('misses sleepers, the unusable state more of them', () => {
+    const whole = 8 * Math.round(1 / sleeperStep('branch'));
+    const degraded = sleepersKept('degraded'),
+      unusable = sleepersKept('unusable');
+    expect(degraded).toBeLessThan(whole);
+    expect(unusable).toBeLessThan(degraded);
+    expect(unusable).toBeGreaterThan(whole * 0.4);
+  });
+
+  it('lays each of the three painted sleepers of an unusable line, whole and in two', () => {
+    const sleeper = { width: 360, height: 15 } as unknown as MaterialImage;
+    const materials: TrackMaterials = {
+      pxPerTile: 256,
+      lines: { branch: { sleeper, sleeperCells: 3 } },
+    };
+    const context = new PaintingContext();
+    drawing(context, () =>
+      generateIllustratedTrackAtlas(materials, { line: 'branch', state: 'unusable' }),
+    );
+    const taken = new Set(context.taken.get(sleeper));
+    for (const whole of [0, 120, 240]) expect(taken.has(whole), `cell at ${whole}`).toBe(true);
+    // the far half of a cell: a sleeper broken in two
+    expect([60, 180, 300].some((half) => taken.has(half))).toBe(true);
+  });
+
+  it('wears a crossing deck too: setts gone, more of them on unusable track', () => {
+    const holes = (state: 'degraded' | 'unusable') => {
+      const context = new PaintingContext();
+      const keys = [...worn('branch', state, context).anchors.keys()];
+      return keys
+        .map((k, i) => (k.startsWith('track/level_crossing_') ? (context.cuts.get(i) ?? 0) : 0))
+        .reduce((sum, n) => sum + n, 0);
+    };
+    const sound = new PaintingContext();
+    drawing(sound, () => generateIllustratedTrackAtlas(undefined, 'ground'));
+    expect(sound.cuts.size).toBe(0);
+    expect(holes('degraded')).toBeGreaterThan(0);
+    expect(holes('unusable')).toBeGreaterThan(holes('degraded'));
+  });
+
+  it('cuts the bent rails of the very straight under it out of a deck', () => {
+    const context = new PaintingContext();
+    const keys = [...worn('main', 'unusable', context).anchors.keys()];
+    const linesOf = (key: string) =>
+      context.lines.filter((l) => l.frame === keys.indexOf(key)).map((l) => l.line);
+    const decks = keys.filter((k) => k.startsWith('track/level_crossing_'));
+    expect(decks).toHaveLength(8);
+    for (const deck of decks) {
+      const straight = linesOf(deck.replace('level_crossing', 'straight'));
+      expect(linesOf(deck).length, deck).toBeGreaterThan(0);
+      for (const line of linesOf(deck)) expect(straight, deck).toContain(line);
+    }
+    // the pictures differ: the rails of one straight are not those of the next
+    expect(linesOf('track/straight_main_0_u')).not.toEqual(linesOf('track/straight_main_0_u1'));
+  });
+
+  it('comes in pages that together are the whole set, its straights and decks on the first', () => {
+    for (const line of ['narrow', 'branch', 'main', 'trunk'] as const) {
+      const whole = [...worn(line, 'unusable').anchors.keys()];
+      const pages = Array.from({ length: wornPages(line) }, (_, page) => {
+        const { anchors } = drawing(new RecordingContext(), () =>
+          generateIllustratedTrackAtlas(undefined, { line, state: 'unusable', page }),
+        );
+        return [...anchors.keys()];
+      });
+      expect(pages.flat().sort(), line).toEqual([...whole].sort());
+      for (const page of pages) expect(page.length).toBeLessThanOrEqual(32);
+      // a deck never waits behind its straight
+      for (const key of whole.filter((k) => /_(straight|level_crossing)_/.test(k)))
+        expect(pages[0], key).toContain(key);
+    }
+  });
+
+  it('keeps two sets drawn at once apart, each in its own look', async () => {
+    const alone = (state: 'degraded' | 'unusable') => {
+      const context = new PaintingContext();
+      worn('narrow', state, context);
+      return context.strokes;
+    };
+    const context = new PaintingContext();
+    vi.stubGlobal('ImageData', FakeImageData);
+    vi.stubGlobal('document', {
+      createElement: () => ({ width: 0, height: 0, getContext: () => context }),
+    });
+    try {
+      const turn = () => Promise.resolve();
+      await Promise.all(
+        (['degraded', 'unusable'] as const).map((state) =>
+          generateTrackInSteps(undefined, { line: 'narrow', state }, turn, 0),
+        ),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect([...context.strokes].sort()).toEqual(
+      [...alone('degraded'), ...alone('unusable')].sort(),
+    );
+  });
+
+  it('rusts the rails, degraded and unusable alike', () => {
+    const steel = new PaintingContext();
+    drawing(steel, () => generateIllustratedTrackAtlas(undefined, 'ground'));
+    const clean = new Set(steel.strokes);
+    for (const state of ['degraded', 'unusable'] as const) {
+      const context = new PaintingContext();
+      worn('branch', state, context);
+      expect(context.strokes.filter((s) => !clean.has(s)).length, state).toBeGreaterThan(0);
+    }
   });
 });
 

@@ -101,7 +101,14 @@ export interface RunningSituation {
 export type Pending =
   | { kind: 'start'; uid: number }
   | { kind: 'stage'; uid: number; stage: number }
-  | { kind: 'result'; uid: number; id: string; outcome: 'clear' | 'fail' | 'vanished' };
+  | {
+      kind: 'result';
+      uid: number;
+      id: string;
+      outcome: 'clear' | 'fail' | 'vanished';
+      /** money a failure took (`SituationEnv.loss`), in the game's money, when it took any */
+      fine?: number;
+    };
 export interface ChainedStart {
   id: string;
   startDay: number;
@@ -132,6 +139,11 @@ export interface SituationEnv {
   contracts: { addBonusOffer(payoutMul: number): boolean };
   modifiers: ModifierSink;
   map: SituationMap;
+  /**
+   * What the game's difficulty makes of the harm a situation does (`rules.eventLossMul`,
+   * `rules.eventFailFine`); absent: as the data says, and no fine.
+   */
+  loss?: { mul: number; fine: number };
   fx?: SituationFx;
   /** a toast line about what happened; the text is the UI's */
   note?(situationId: string, what: string): void;
@@ -271,6 +283,21 @@ export class SituationSystem {
     this.rng = new Rng(seed ^ SITUATIONS_SEED);
   }
 
+  /** How much harder (or softer) the harm of a situation is felt; set from the env at each step. */
+  private lossMul = 1;
+  private setLoss(env: SituationEnv) {
+    this.lossMul = env.loss?.mul ?? 1;
+  }
+  /**
+   * A slowing or a loss of passengers (`mul` below 1) that the situation did, not the player's
+   * choice, as the game's difficulty has it: a Hard game slows `lossMul` times as much, an Easy
+   * one not at all.
+   */
+  private harm(mul: number): number {
+    const L = SITUATION_LIMITS;
+    return mul >= 1 || this.lossMul === 1 ? mul : clamp(1 - (1 - mul) * this.lossMul, L.mulMin, 1);
+  }
+
   def(id: string): SituationDef | undefined {
     return this.cfg.situations.find((d) => d.id === id);
   }
@@ -282,6 +309,7 @@ export class SituationSystem {
    * start of any. Each eligible situation in table order gets one draw; the first success starts.
    */
   check(env: SituationEnv, r: SituationRules): RunningSituation | null {
+    this.setLoss(env);
     const w = env.world;
     const days = w.days;
     if (days < this.nextCheck) return null;
@@ -360,6 +388,7 @@ export class SituationSystem {
    * rate, queue the stages passed, and end what cleared, ran out of days or lost its place.
    */
   step(env: SituationEnv, dtSeconds: number) {
+    this.setLoss(env);
     const days = env.world.days;
     this.today = days;
     if (env.map.width) this.width = env.map.width;
@@ -436,7 +465,22 @@ export class SituationSystem {
         'fail',
         env,
       );
-    this.pending.push({ kind: 'result', uid: run.uid, id: run.id, outcome });
+    // the data's failures are never a bill; a difficulty may add one (`rules.eventFailFine`), which
+    // takes what it can without going below the reserve an event never takes the player under
+    let fine = 0;
+    if (outcome === 'fail' && (env.loss?.fine ?? 0) > 0) {
+      const money = env.economy.money;
+      const want = Math.round(env.loss!.fine * ageScale(env.world.tier));
+      fine = Math.max(0, Math.min(want, Math.floor(money - reserveOf(money))));
+      if (fine > 0 && !env.economy.spend(fine, 'fine')) fine = 0;
+    }
+    this.pending.push({
+      kind: 'result',
+      uid: run.uid,
+      id: run.id,
+      outcome,
+      ...(fine > 0 ? { fine } : {}),
+    });
     this.results = [{ id: run.id, outcome, day: this.today }, ...this.results].slice(
       0,
       SITUATION_RESULTS_KEPT,
@@ -481,7 +525,7 @@ export class SituationSystem {
     if (run.approach !== a.id && !run.paid.includes(a.id)) {
       const cost = approachCost(a, env.world.tier);
       if (!payable(cost, env.economy.money)) return false;
-      if (cost > 0 && !env.economy.spend(cost)) return false;
+      if (cost > 0 && !env.economy.spend(cost, 'event')) return false;
       run.paid.push(a.id);
     }
     if (run.approach !== a.id) {
@@ -543,8 +587,8 @@ export class SituationSystem {
     switch (e.kind) {
       case 'money': {
         const amount = Math.round((e.amount ?? 0) * ageScale(env.world.tier));
-        if (amount > 0) env.economy.earn(amount);
-        else if (amount < 0) env.economy.spend(-amount);
+        if (amount > 0) env.economy.earn(amount, 'event');
+        else if (amount < 0) env.economy.spend(-amount, 'event');
         break;
       }
       case 'offerContract':
@@ -555,10 +599,12 @@ export class SituationSystem {
         const target = e.kind === 'townPassengers' ? run.targets.town : 0;
         const until = untilOf();
         if (target === undefined || until <= env.world.days) break;
+        // what the situation does by itself (while it runs, when it fails) is the difficulty's to scale
+        const mul = list === 'while' || list === 'fail' ? this.harm(e.mul ?? 1) : (e.mul ?? 1);
         env.modifiers.setModifier({
           kind: e.kind,
           target,
-          mul: clamp(e.mul ?? 1, L.mulMin, L.mulMax),
+          mul: clamp(mul, L.mulMin, L.mulMax),
           until,
           source: { uid: run.uid, list },
         });
@@ -569,7 +615,7 @@ export class SituationSystem {
         const until = untilOf();
         if (!held && until > env.world.days)
           this.lingering.push({
-            mul: clamp(e.mul ?? 1, L.mulMin, L.mulMax),
+            mul: clamp(list === 'fail' ? this.harm(e.mul ?? 1) : (e.mul ?? 1), L.mulMin, L.mulMax),
             until,
             tiles: [...run.place.tiles],
           });
@@ -606,9 +652,11 @@ export class SituationSystem {
   /**
    * The factor on a train's speed on tile (x, y): the product of the `lineSlow` of the running
    * situations whose place holds it (the last one of `while`, the last one of the chosen approach)
-   * and of the lingering ones, kept within the limits; 1 off every place.
+   * and of the lingering ones, kept within the limits; 1 off every place. `days` is the game's day
+   * now: a lingering slow ends at its `until` exactly rather than at the next hourly `step`, which
+   * would let it outlive its end by up to an hour. Without it, the day of the last `step` is used.
    */
-  tileMul(x: number, y: number): number {
+  tileMul(x: number, y: number, days = this.today): number {
     // no width yet (a load before the first step): a key would be wrong, so nothing is slowed
     if (!this.width || (!this.running.length && !this.lingering.length)) return 1;
     const key = y * this.width + x;
@@ -620,13 +668,14 @@ export class SituationSystem {
       if (!d) continue;
       const slow = (list: readonly SituationEffect[] | undefined) => {
         const e = list?.filter((x) => x.kind === 'lineSlow').pop();
-        if (e) mul *= clamp(e.mul ?? 1, L.mulMin, L.mulMax);
+        if (e)
+          mul *= clamp(list === d.while ? this.harm(e.mul ?? 1) : (e.mul ?? 1), L.mulMin, L.mulMax);
       };
       slow(d.while);
       slow(d.approaches.find((a) => a.id === run.approach)?.effects);
     }
     for (const l of this.lingering)
-      if (l.until > this.today && this.tileSet(l.tiles).has(key)) mul *= l.mul;
+      if (l.until > days && this.tileSet(l.tiles).has(key)) mul *= l.mul;
     return mul === 1 ? 1 : clamp(mul, L.mulMin, L.mulMax);
   }
 
@@ -726,7 +775,13 @@ export class SituationSystem {
         known.has(p.id) &&
         (p.outcome === 'clear' || p.outcome === 'fail' || p.outcome === 'vanished')
       )
-        this.pending.push({ kind: 'result', uid: p.uid, id: p.id, outcome: p.outcome });
+        this.pending.push({
+          kind: 'result',
+          uid: p.uid,
+          id: p.id,
+          outcome: p.outcome,
+          ...(typeof p.fine === 'number' && p.fine > 0 ? { fine: p.fine } : {}),
+        });
     }
     this.results = [];
     for (const r of Array.isArray(j.results) ? j.results : []) {

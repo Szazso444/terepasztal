@@ -4,7 +4,15 @@
  * goals and what is new in it (`ageNews`). DOM-free, so Node tests read it.
  */
 import { STR } from '../strings';
-import { AGE_DEFS, type AgeStatus, type GoalKind, type GoalStatus } from '../sim/ages';
+import {
+  AGE_DEFS,
+  nextAge,
+  shownAge,
+  unlockAge,
+  type AgeStatus,
+  type GoalKind,
+  type GoalStatus,
+} from '../sim/ages';
 import { ageNews, agePictureUrl, type AgeNews } from './ageNews';
 import { ageHint } from './ruleText';
 import { fmtInt, fmtMoney } from './numberFormat';
@@ -66,15 +74,20 @@ export function ageProgress(s: AgeStatus): number {
 export interface EraView {
   id: string;
   name: string;
-  /** rounded down, so it reads 100 only once the age opens; absent at the last age */
+  /** rounded down, so it reads 100 only once the age is ready; absent at the last age */
   percent?: number;
+  /** the next age waits for the player: the widget shows the button that enters it */
+  ready?: { id: string; name: string };
 }
 
 export function eraView(ages: AgeStatus[], tier: number): EraView {
-  const cur = ages[Math.max(0, Math.min(tier, ages.length - 1))];
-  const next = ages[tier + 1];
+  // a game in a hidden age shows as the shown age before it, and looks for the next shown one
+  const cur = ages[shownAge(tier)];
+  const nextAt = nextAge(tier);
+  const next = nextAt === null ? undefined : ages[nextAt];
   const view: EraView = { id: cur?.id ?? '', name: cur ? ageName(cur.id) : String(tier) };
   if (next) view.percent = Math.floor(ageProgress(next) * 100);
+  if (next?.ready) view.ready = { id: next.id, name: ageName(next.id) };
   return view;
 }
 
@@ -113,14 +126,21 @@ function goalBlocks(goals: GoalStatus[]): Block[] {
  * What a locked item or type of the build bar waits for: the age it opens in, the goals of that age
  * with their progress and, when another age comes first, which one. `tier` is the age's index.
  */
-export function lockTip(ages: AgeStatus[], tier: number): Block[] {
+export function lockTip(ages: AgeStatus[], wanted: number): Block[] {
+  // what a hidden age would open opens with the shown age that follows it
+  const tier = unlockAge(wanted);
   const waits = ages[tier];
   if (!waits) return [bad(STR.build.tierLocked(tier))];
-  const before = ages[tier - 1];
+  const before = ages
+    .slice(0, tier)
+    .filter((a) => !a.hidden)
+    .pop();
   return [
     bad(STR.ages.unlocksIn(ageName(waits.id))),
     ...(before && !before.unlocked ? [dim(STR.ages.reachFirst(ageName(before.id)))] : []),
     ...goalBlocks(waits.goals),
+    // its goals are met: only the player's step is left
+    ...(waits.ready ? [good(STR.hud.ageReady(tier))] : []),
   ];
 }
 
@@ -230,9 +250,11 @@ function newsOf(id: string): Block[] {
 export function ageTip(ages: AgeStatus[]): TipDoc {
   const out: Block[] = [title(STR.ages.title)];
   for (const a of ages) {
+    if (a.hidden) continue;
     const name = ageName(a.id);
     out.push(picture(a.id, agePictureUrl(a.id)));
     if (a.current) out.push(row(name, STR.ages.current, { tone: 'accent' }));
+    else if (a.ready) out.push(row(name, STR.ages.ready, { tone: 'good' }));
     else if (a.unlocked) out.push(row(quiet(name), quiet(STR.ages.reached)));
     else out.push(row(name, quiet(STR.ages.locked)));
     if (a.goals.length) out.push(...goalBlocks(a.goals));

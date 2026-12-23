@@ -94,9 +94,17 @@ describe('what is being bought', () => {
   });
   const shown = w.stores.selected ?? w.stores.grid;
   const store = w.stores.withGrid(shown);
-  // the week brought more food in than went out: the net is green
+  // two days brought more food in than went out: the net is green
   beforeEach(() => {
-    vi.spyOn(store, 'weeklyFlow').mockReturnValue({ produced: 10, consumed: 0 });
+    vi.spyOn(store, 'windowFlow').mockReturnValue({
+      produced: 10,
+      consumed: 0,
+      trainsIn: 0,
+      trainsOut: 0,
+      built: 0,
+      builtToday: 0,
+      days: 2,
+    });
   });
   /** Show the bar again with this much being bought. */
   function updateBar(buying: Map<string, number>) {
@@ -106,6 +114,8 @@ describe('what is being bought', () => {
   /** A good's cell, the term around its icon and value. */
   const cell = (id: string) => (bar as unknown as { cells: Map<string, FakeEl> }).cells.get(id)!;
   const value = (id: string) => (cell(id).children[0] as FakeEl).children[1] as FakeEl;
+  /** the net a day beside the value */
+  const net = (id: string) => (cell(id).children[0] as FakeEl).children[2] as FakeEl;
   const tipOf = (id: string) => JSON.stringify(built.get(cell(id))!());
 
   it('marks in red what is being bought, with its cost a minute in the tip', () => {
@@ -114,16 +124,18 @@ describe('what is being bought', () => {
     expect(tipOf('food')).toContain(fmtMoney(120));
   });
 
-  it('shows its value red though the weekly net is positive, and the cost in the tip only while it is bought', () => {
+  it('shows its value red though the net is positive, and the cost in the tip only while it is bought', () => {
     updateBar(new Map());
-    expect(value('food').classList.contains('good')).toBe(true);
+    expect(net('food').classList.contains('good')).toBe(true);
+    expect(net('food').textContent).toMatch(/^\+5$/);
     updateBar(new Map([['food', 120]]));
     expect(value('food').classList.contains('red')).toBe(true);
-    expect(value('food').classList.contains('good')).toBe(false);
+    // the net says what the day brings, the red value that it ran out
+    expect(net('food').classList.contains('good')).toBe(true);
     updateBar(new Map());
     expect(cell('food').classList.contains('buying')).toBe(false);
     expect(value('food').classList.contains('red')).toBe(false);
-    expect(value('food').classList.contains('good')).toBe(true);
+    expect(net('food').classList.contains('good')).toBe(true);
     expect(tipOf('food')).not.toContain(fmtMoney(120));
   });
 

@@ -315,7 +315,9 @@ describe('what reads a vehicle length', () => {
     for (const f of readdirSync(dir, { recursive: true }) as string[]) {
       const path = f.split('\\').join('/');
       if (!path.endsWith('.ts') || path.endsWith('.test.ts') || path.endsWith('.d.ts')) continue;
+      // a Windows checkout has CRLF line ends: the search for a function's closing brace is by \n
       const text = readFileSync(new URL(path, dir), 'utf8')
+        .replace(/\r\n/g, '\n')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/.*$/gm, '');
       out.set(path, text);
@@ -789,10 +791,13 @@ describe('a depot gate', () => {
           return;
         }
         if (usable === 1) {
-          // nothing usable beyond the gate: a stub, for a consist of any length
+          // nothing usable beyond the gate, for a consist of any length: a stub when the track
+          // ends there, and when another train stands on the next tile, that train in the way
           seen.stub++;
           expect(gate.ok, why).toBe(false);
-          expect(gate.reason, why).toBe(STR.compat.gateStub(12, ROW));
+          expect(gate.reason, why).toBe(
+            standing === null ? STR.compat.gateStub(12, ROW) : STR.compat.gateTrainAhead(12, ROW),
+          );
           return;
         }
         // a consist exactly as long as the free track may go either way on rounding
@@ -806,7 +811,12 @@ describe('a depot gate', () => {
         } else {
           seen.room++;
           expect(gate.run, why).toBeCloseTo(usable, 9);
-          expect(gate.reason, why).toBe(STR.compat.gateRoom(12, ROW, gate.run, t.length));
+          // a run another train cut short is told as that train in the way, never as a long consist
+          expect(gate.reason, why).toBe(
+            standing === null
+              ? STR.compat.gateRoom(12, ROW, gate.run, t.length)
+              : STR.compat.gateRoomTrain(12, ROW, gate.run, t.length),
+          );
         }
       },
       {

@@ -11,7 +11,9 @@ export interface BadgeAt {
 
 /** From the surface up to the badge's centre, in world pixels: clear of a train and of a notice. */
 const LIFT = 92;
-const RADIUS = 13;
+export const RADIUS = 13;
+/** From a badge's centre down to the tip of its stem. */
+export const STEM = RADIUS + 8;
 /** The icon is 24 px square; this leaves it inside the ring. */
 const ICON_SCALE = 0.62;
 /** The side it is drawn at: sharp at the closest zoom. */
@@ -20,8 +22,9 @@ const DISC = 0x1a251d;
 const RING = hex(PAL.amber);
 const INK = '#f1e7cb';
 /** Two situations at one tile stand this far apart, so neither hides the other. */
-const APART = 32;
-const LABEL = 'situation-badge';
+export const APART = 32;
+export const BADGE_LABEL = 'situation-badge';
+const LABEL = BADGE_LABEL;
 
 const near = (a: Container, b: Container) =>
   Math.abs(a.x - b.x) < APART && Math.abs(a.y - b.y) < APART;
@@ -33,7 +36,7 @@ const textures = new Map<string, Promise<Texture>>();
  * An icon as the browser draws it, so it is the very picture of the chip: Pixi's own SVG reader
  * loses parts of a path with several outlines. The sprite is empty until its texture is ready.
  */
-function iconSprite(svg: string): Container {
+export function iconSprite(svg: string): Container {
   let texture = textures.get(svg);
   if (!texture) {
     const image = new Image(ICON_PX, ICON_PX);
@@ -58,12 +61,32 @@ function iconSprite(svg: string): Container {
 }
 
 /**
+ * One badge, centred on its own origin with the stem's tip `STEM` below it: the amber ring, the
+ * dark disc and the icon. The field badges and the overview's markers both draw it.
+ */
+export function drawBadge(icon: string, glyph: (svg: string) => Container = iconSprite): Container {
+  const badge = new Container();
+  badge.label = LABEL;
+  badge.cullable = true;
+  const disc = new Graphics();
+  disc.poly([-5, RADIUS - 2, 5, RADIUS - 2, 0, STEM]).fill(RING);
+  disc.circle(0, 0, RADIUS).fill(DISC).stroke({ width: 2, color: RING });
+  const g = glyph(icon);
+  g.scale.set(ICON_SCALE);
+  g.position.set(-12 * ICON_SCALE, -12 * ICON_SCALE);
+  badge.addChild(disc, g);
+  return badge;
+}
+
+/**
  * A round badge with a stem over the place of each running situation, with the icon its chip under
  * the alert bar wears. A badge is drawn once and kept by the situation's uid: `sync` adds the ones
  * missing, removes the ones that ended and leaves the rest alone, so the game may call it a frame.
  */
 export class SituationBadges {
   private badges = new Map<number, Container>();
+  /** called with the uid of the situation whose badge was tapped; badges work without it */
+  onPick?: (uid: number) => void;
   constructor(
     private readonly layer: Container,
     private readonly surface: (x: number, y: number) => { x: number; y: number },
@@ -90,21 +113,24 @@ export class SituationBadges {
       this.badges.set(p.uid, badge);
     }
   }
+  /** The uid of the badge under a point of the layer (world pixels), the last drawn, else null. */
+  at(x: number, y: number): number | null {
+    let hit: number | null = null;
+    for (const [uid, b] of this.badges) if (Math.hypot(x - b.x, y - b.y) <= RADIUS + 2) hit = uid;
+    return hit;
+  }
+  /** A tap at a point of the layer: true when it hit a badge, which is then handed to `onPick`. */
+  tap(x: number, y: number): boolean {
+    const uid = this.at(x, y);
+    if (uid === null) return false;
+    this.onPick?.(uid);
+    return true;
+  }
   get count() {
     return this.badges.size;
   }
 
   private draw(icon: string): Container {
-    const badge = new Container();
-    badge.label = LABEL;
-    badge.cullable = true;
-    const disc = new Graphics();
-    disc.poly([-5, RADIUS - 2, 5, RADIUS - 2, 0, RADIUS + 8]).fill(RING);
-    disc.circle(0, 0, RADIUS).fill(DISC).stroke({ width: 2, color: RING });
-    const glyph = this.glyph(icon);
-    glyph.scale.set(ICON_SCALE);
-    glyph.position.set(-12 * ICON_SCALE, -12 * ICON_SCALE);
-    badge.addChild(disc, glyph);
-    return badge;
+    return drawBadge(icon, this.glyph);
   }
 }

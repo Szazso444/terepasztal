@@ -99,7 +99,7 @@ export function deliverToSite(
     for (const [id, short] of Object.entries(siteShort(w))) {
       const room = units - moved;
       if (!(room > 0)) break;
-      const n = store.take(id, Math.min(short, room));
+      const n = store.take(id, Math.min(short, room), false, true);
       if (n > 0) {
         site.got[id] = (site.got[id] ?? 0) + n;
         moved += n;

@@ -96,8 +96,22 @@ describe('the data sheet of a vehicle', () => {
       expect(body, d.id).toContain(STR.roster.sizes[s.size]);
       expect(body, d.id).toContain(STR.vehicle.plan[s.plan]);
       expect(what, d.id).toContain(
-        'type' in d ? STR.roster.type[d.type] : STR.roster.carries[d.carries],
+        'type' in d
+          ? STR.roster.type[d.type]
+          : // a maintenance wagon carries nothing: how fast it mends stands there
+            d.maintenance
+            ? STR.vehicle.mends(d.mendSpeed ?? 1)
+            : STR.roster.carries[d.carries],
       );
+    }
+  });
+
+  it('tells the skill of every maintenance machine that has one, in both languages', () => {
+    const skilled = vehicles.filter((d) => d.mendSkill);
+    expect(skilled).toHaveLength(10);
+    for (const d of skilled) {
+      expect(STR.vehicle.skill[d.mendSkill!], d.id).toBeTruthy();
+      expect(vehicleProperties(d.id), d.id).toContain(STR.vehicle.skill[d.mendSkill!]);
     }
   });
 

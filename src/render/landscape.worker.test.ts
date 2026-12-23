@@ -5,6 +5,7 @@ import { Terrain } from '../world/tiles';
 import { BIOME_DEFS } from '../sim/biomes';
 import { buildRelief, reliefHeight, surfaceAlongRay, type TerrainRelief } from './terrainRelief';
 import { paintedWater } from './terrainMaterials';
+import { tuftShows } from './cliffFace';
 import { LANE_REACH, pavingDoorsteps, PAVING_FRINGE, PAVING_SOLID, TownPaving } from './townPaving';
 import { groundOf } from '../art/buildingGround';
 import { BuildingYards, buildingYard, yardTiles, type Yard } from './buildingYard';
@@ -1196,4 +1197,40 @@ describe('the painter with roads', () => {
         expect(shared).toBeGreaterThan(50 * scale);
       }
   }, 60_000);
+});
+
+describe('the painter on a wall of rock', () => {
+  /** A grass map whose level climbs by four per tile along x from x = 12 to 14, then stays level. */
+  function wall() {
+    const map = emptyMap(4242, 24, 40),
+      levels = new Uint8Array(map.w * map.h);
+    for (let y = 0; y < map.h; y++)
+      for (let x = 0; x < map.w; x++) levels[y * map.w + x] = 4 * Math.max(0, Math.min(3, x - 11));
+    map.generatedLevel = levels;
+    return map;
+  }
+  // Slow: paints a chunk with the wall across it (about 1 s alone).
+  it('sets no grass tuft on the bank, on the level tread inside it, or on ground the bank hides', async () => {
+    const map = wall(),
+      relief = buildRelief(map, new Set()),
+      r = await paint(
+        { map, city: [], doorsteps: [] } as unknown as ReturnType<typeof world>,
+        8,
+        16,
+      );
+    let seen = 0,
+      onWall = 0;
+    for (let k = 0; k + 3 < r.grass.length; k += 4) {
+      // the surface the camera sees at the tuft's spot: the ground it stands on
+      const sx = r.grass[k] + r.left,
+        sy = r.grass[k + 1] + r.top,
+        bx = sx / 64 + sy / 32,
+        by = sy / 32 - sx / 64,
+        z = surfaceAlongRay(map, relief, bx, by, 12);
+      seen++;
+      if (!tuftShows(map, relief, bx + z / 32, by + z / 32)) onWall++;
+    }
+    expect(seen).toBeGreaterThan(20);
+    expect(onWall).toBe(0);
+  }, 30_000);
 });

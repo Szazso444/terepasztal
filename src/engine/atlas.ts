@@ -15,6 +15,11 @@ export interface AtlasImage {
   frames: Record<string, FrameDef>;
   /** Physical texels per world pixel. Procedural and legacy atlases use 1. */
   resolution?: number;
+  /**
+   * Sampled smoothly although drawn at 1 texel per world pixel: for pictures that are placed between
+   * pixels (rolling stock glides in sixths of a pixel; nearest sampling would step it by whole ones).
+   */
+  smooth?: boolean;
   /** a file atlas that replaces only its own frames and keeps the generator for the rest */
   partial?: boolean;
   /** a file atlas too large for one texture: `<group>-2` .. `<group>-<pages>` hold the rest */
@@ -45,6 +50,13 @@ interface VehiclePages {
 /** How long a vehicle's pages stay after it was last shown (ms). */
 const KEEP_MS = 20000;
 export type AtlasGenerator = () => AtlasImage | Promise<AtlasImage>;
+
+/** A short wait for the next animation frame; a hidden page has none, so it does not wait long. */
+export const nextFrame = () =>
+  new Promise<void>((resume) => {
+    requestAnimationFrame(() => resume());
+    setTimeout(resume, 100);
+  });
 
 export interface FrameInfo {
   image: HTMLCanvasElement | HTMLImageElement;
@@ -112,6 +124,15 @@ export class AtlasRegistry {
   readonly images = new Map<string, HTMLCanvasElement | HTMLImageElement>();
   /** shipped groups already warned about */
   private warned = new Set<string>();
+  /** the groups `drawLate` was asked for */
+  private late = new Set<string>();
+  /** settles when the last group asked of `drawLate` is drawn */
+  private lateTurn: Promise<void> = Promise.resolve();
+  /**
+   * Puts a picture of a group drawn late on the GPU, and settles when the next one may go; the game
+   * sets it. Without it a picture goes up in the first frame that shows it, all of them at once.
+   */
+  upload: ((source: ImageSource) => Promise<void>) | null = null;
 
   constructor(
     /** groups whose file pair ships with the game; the build's list unless a test gives one */
@@ -140,6 +161,32 @@ export class AtlasRegistry {
       }),
     );
     this.cacheWrites = this.keepGenerated(generated);
+  }
+
+  /**
+   * Draw a group the first time it is wanted, during play, instead of in the load: it comes from
+   * its file, the cache or its generator as any group does. Groups take turns, so that one is under
+   * way at a time and goes to the GPU (`upload`) on its own, and `ready` hears when it is in and up.
+   * One that fails stays out, and whoever wanted it goes without. Settles when its turn is over.
+   */
+  drawLate(group: { name: string; generate: AtlasGenerator }, ready: () => void) {
+    if (this.late.has(group.name)) return this.lateTurn;
+    this.late.add(group.name);
+    this.lateTurn = this.lateTurn.then(async () => {
+      try {
+        const before = this.sources.length;
+        const drawn = await this.loadGroup(group.name, group.generate);
+        if (drawn) {
+          const kept = this.keepGenerated([[group.name, drawn]]);
+          this.cacheWrites = Promise.all([this.cacheWrites, kept]).then(() => {});
+        }
+        for (const source of this.sources.slice(before)) await this.upload?.(source);
+        ready();
+      } catch (err) {
+        console.warn(`Atlas: ${group.name} was not drawn: ${String(err)}`);
+      }
+    });
+    return this.lateTurn;
   }
 
   /** Loads one group; returns what its generator drew in this load, for the cache to keep. */
@@ -268,7 +315,7 @@ export class AtlasRegistry {
     const resolution = atlas.resolution ?? 1;
     const source = new ImageSource({
       resource: atlas.image,
-      scaleMode: resolution > 1 ? 'linear' : 'nearest',
+      scaleMode: resolution > 1 || atlas.smooth ? 'linear' : 'nearest',
       autoGenerateMipmaps: resolution > 1,
     });
     if (own) own.sources.push(source);
@@ -421,7 +468,8 @@ export class AtlasBuilder {
       );
     this.items.push({ key, img: trimmed, ax: ax - left, ay: ay - top });
   }
-  build(maxW = 1024): AtlasImage {
+  /** `pow2` rounds the picture's height up to a power of two; a smaller upload leaves it exact. */
+  build(maxW = 1024, pow2 = true): AtlasImage {
     const pad = 1;
     const sorted = [...this.items].sort((a, b) => b.img.height - a.img.height);
     let x = pad;
@@ -441,7 +489,7 @@ export class AtlasBuilder {
     const totalH = y + shelfH + pad;
     const canvas = document.createElement('canvas');
     canvas.width = maxW;
-    canvas.height = Math.max(1, nextPow2(totalH));
+    canvas.height = Math.max(1, pow2 ? nextPow2(totalH) : totalH);
     const ctx = canvas.getContext('2d')!;
     const frames: Record<string, FrameDef> = {};
     for (const p of placed) {

@@ -233,22 +233,39 @@ frames, pack them into an atlas the game already knows how to load.
 ### 6.1 Where the files go
 
 `src/engine/atlas.ts` loads `/assets/<group>.json` + `/assets/<group>.png` for each group and falls
-back to the procedural generator in `src/art` when either is missing. Vite serves `public/` at the
-site root, so the files belong in `public/assets/` (create the directory; it does not exist yet).
-Overriding is per group — one real atlas does not disable the others.
+back to the procedural generator in `src/art` when the file is missing or unusable. Vite serves
+`public/` at the site root, so the files belong in `public/assets/`. Overriding is per group — one
+real atlas does not disable the others.
 
-Groups (`src/art/index.ts`): `terrain`, `props`, `track`, `structures`, `rolling`, `wagons`, `fx`,
-`icons`, `people`.
+Groups (`ATLAS_GROUPS` in `src/art/index.ts`): `terrain`, `props`, `track` (with its per-line
+pages), `guideway`, `structures`, `rolling`, `wagons`, `fx`, `icons`, `people`, `tunnel`, `bridges`
+and `landmarks`. `public/assets/` ships atlas files for `terrain`, `props`, `structures`, `icons`,
+`bridges`, `landmarks` and `rolling`, plus one page per rendered vehicle
+(`rolling-<loco|wagon>_<id>-<n>`, with `-lit-` pages for the lit sets). The other `.json` files
+there (`illustrated-report`, `terrain-surfaces`, `wild-surfaces`) are not atlases. A group with no
+file stays procedural.
 
 ### 6.2 Atlas contract
 
 ```json
-{ "frames": { "<name>": { "x": 0, "y": 0, "w": 64, "h": 48, "ax": 32, "ay": 40 } } }
+{
+  "frames": { "<name>": { "x": 0, "y": 0, "w": 64, "h": 48, "ax": 32, "ay": 40 } },
+  "partial": true,
+  "resolution": 1
+}
 ```
 
-`x`/`y`/`w`/`h` are the frame rectangle in the PNG. `ax`/`ay` is the anchor in **pixels from the
-frame's top-left** — the point the game pins to the tile position. Textures are sampled with
-`nearest`, so render at final pixel size; do not upscale.
+`x`/`y`/`w`/`h` are the frame rectangle in the image. `ax`/`ay` is the anchor in **pixels from the
+frame's top-left** — the point the game pins to the tile position. Both are in image pixels, so at
+`resolution` above 1 the game divides them by it. A frame needs finite `x`, `y`, `ax`, `ay` and
+positive `w`, `h`, or the file is refused.
+
+- `frames` is required.
+- `partial` (optional): `true` lays the file over the generator, so the frames it names win and the
+  rest of the group stays procedural; otherwise the file replaces the whole group.
+- `resolution` (optional, default 1, 1 to 8): texels per world pixel. At 1 the frames are sampled
+  `nearest`, so render at final pixel size and do not upscale. Above 1 they are sampled `linear`
+  with mipmaps and drawn at `w / resolution` by `h / resolution`.
 
 Frame keys are global and carry their own prefix, which is **not** always the group name: the
 `wagons` group supplies keys named `rolling/wagon_*`. Match the names the generators emit —

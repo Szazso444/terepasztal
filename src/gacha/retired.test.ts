@@ -48,6 +48,8 @@ function workshop(seed: number) {
   const inventory = new Inventory();
   const economy = new Economy();
   economy.money = 1e12;
+  // retirement is the subject here, not the age: every age's recipes are open
+  economy.tier = 5;
   const stock = looseStore(Object.fromEntries(craftResources().map((k) => [k, 1e9])));
   return {
     inventory,
@@ -79,8 +81,14 @@ const onePerRarity = (pool: string[]) =>
   RARITIES.flatMap((r) => pool.filter((id) => itemDef(id).rarity === r).slice(0, 1));
 
 describe('retired models', () => {
-  it('retires the Adler, the John Bull, the Crocodile and Orenstein & Koppel, and no other model, without deleting them', () => {
-    expect([...RETIRED].sort()).toEqual(['adler', 'crocodile', 'john_bull', 'orenstein_koppel']);
+  it('retires the Adler, the John Bull, the Crocodile, Orenstein & Koppel and the standard-gauge works diesel, and no other model, without deleting them', () => {
+    expect([...RETIRED].sort()).toEqual([
+      'adler',
+      'crocodile',
+      'john_bull',
+      'maint_loco_branch',
+      'orenstein_koppel',
+    ]);
     // the definitions stay: a save that references them must still resolve
     expect(locoDef('adler').name).toBe('Adler');
     expect(locoDef('john_bull').name).toBe('John Bull');

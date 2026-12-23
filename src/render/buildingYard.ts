@@ -28,23 +28,23 @@ export type YardKind = 'earth' | 'sand' | 'gravel' | 'cinder' | 'grit';
  */
 export const YARD_COLOURS: Readonly<Record<YardKind, readonly [number, number, number]>> = {
   // trodden earth (the farm, the mill, the sawmill)
-  earth: [142, 116, 82],
+  earth: [122, 100, 66],
   // packed sand (the pump by the water; earth on sand and desert)
-  sand: [178, 156, 112],
+  sand: [164, 142, 100],
   // warm grey gravel (stations, warehouses, the town), near the ballast's grey
-  gravel: [150, 145, 135],
+  gravel: [142, 134, 112],
   // grey-brown cinder, no green in it (the railway's works and the industry)
-  cinder: [126, 120, 107],
+  cinder: [104, 96, 78],
   // pale stone grit (the quarry)
-  grit: [166, 160, 150],
+  grit: [146, 138, 120],
 };
 /** How much of the ground's own colour shows inside a yard of each kind. */
 const MIX: Readonly<Record<YardKind, number>> = {
-  earth: 0.12,
-  sand: 0.15,
-  gravel: 0,
-  cinder: 0,
-  grit: 0,
+  earth: 0.18,
+  sand: 0.18,
+  gravel: 0.06,
+  cinder: 0.2,
+  grit: 0.1,
 };
 /** How far past its foot each kind of yard reaches (tiles), before its edge breaks up. */
 export const YARD_MARGIN: Readonly<Record<YardKind, number>> = {

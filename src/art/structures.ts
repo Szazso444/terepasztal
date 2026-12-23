@@ -769,6 +769,11 @@ export function generateStructuresAtlas(): AtlasImage {
     }
     ab.add(`structures/${art}_1`, narrowDepot(0).toImageData(), NOX, NOY);
   }
+  // the Maglev station's near side and roof, drawn again over the trains (painted; empty until packed)
+  for (const r of [0, 1]) {
+    ab.add(`structures/depot_maglev_front_r${r}`, new ImageData(2, 2), 1, 1);
+    ab.add(`structures/depot_maglev_front_r${r}_r${r + 2}`, new ImageData(2, 2), 1, 1);
+  }
   for (const k of ['third_rail', 'catenary', 'hv_catenary'] as const)
     for (const ax of ['ns', 'ew', 'x'] as const)
       ab.add(`structures/supply_${k}_${ax}`, supplyOverlay(k, ax).toImageData(), OX, OY);

@@ -119,6 +119,16 @@ export interface VehicleSpec {
   maxLateralPlay: number;
 }
 
+/** The same vehicle standing the other way round in its consist (the tail car of a push-pull set). */
+export function turnedSpec(spec: VehicleSpec): VehicleSpec {
+  return {
+    ...spec,
+    segments: spec.segments
+      .map((s) => ({ ...s, mirror: !s.mirror, front: spec.L - s.front - s.L }))
+      .reverse(),
+  };
+}
+
 /** What a vehicle definition may say about its body. */
 export interface BodyFields {
   size?: VehicleSize;
@@ -236,29 +246,46 @@ export function vehicleSpec(def: BodyFields): VehicleSpec {
 
 // ------------------------------------------------------------------ polyline sampling
 
+/** the two points `tangentInto` reads, kept rather than made afresh */
+const TA: Vec2 = { x: 0, y: 0 };
+const TB: Vec2 = { x: 0, y: 0 };
+
 /** A sampled track path with arc-length lookup. */
 export class Polyline {
   readonly cum: number[];
-  /** the points' coordinates as flat arrays, for `nearest` */
-  private readonly xs: Float64Array;
-  private readonly ys: Float64Array;
+  /** the points' coordinates as flat arrays, for `nearest` (longer than the points after `reset`) */
+  private xs: Float64Array;
+  private ys: Float64Array;
+  pts: Vec2[];
   /**
    * `lens[i]`, when given, is `Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)`
    * already worked out (a train keeps them for its trail), so the arc lengths are the same sums.
    */
-  constructor(
-    readonly pts: Vec2[],
-    lens?: ArrayLike<number>,
-  ) {
-    const n = pts.length;
+  constructor(pts: Vec2[], lens?: ArrayLike<number>) {
+    this.pts = pts;
     this.cum = [];
-    this.xs = new Float64Array(n);
-    this.ys = new Float64Array(n);
+    this.xs = new Float64Array(pts.length);
+    this.ys = new Float64Array(pts.length);
+    this.reset(pts, lens);
+  }
+  /**
+   * Take another set of points in place, as a new Polyline over them would stand: a train poses
+   * every tick, and one polyline kept for it spares the arrays.
+   */
+  reset(pts: Vec2[], lens?: ArrayLike<number>) {
+    const n = pts.length;
+    this.pts = pts;
+    if (this.xs.length < n) {
+      this.xs = new Float64Array(n * 2);
+      this.ys = new Float64Array(n * 2);
+    }
+    const cum = this.cum;
+    cum.length = n;
     let a = 0;
     for (let i = 0; i < n; i++) {
       const p = pts[i];
       if (i) a += lens ? lens[i] : Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
-      this.cum.push(a);
+      cum[i] = a;
       this.xs[i] = p.x;
       this.ys[i] = p.y;
     }
@@ -281,42 +308,75 @@ export class Polyline {
     return lo;
   }
   at(arc: number): Vec2 {
+    return this.atInto(arc, { x: 0, y: 0 });
+  }
+  /** `at`, written into `out` (which is returned): for the hot paths that keep no point. */
+  atInto(arc: number, out: Vec2): Vec2 {
     const pts = this.pts;
-    if (pts.length === 1) return { x: pts[0].x, y: pts[0].y };
-    if (arc <= 0) return { x: pts[0].x, y: pts[0].y };
+    if (pts.length === 1 || arc <= 0) {
+      out.x = pts[0].x;
+      out.y = pts[0].y;
+      return out;
+    }
     if (arc >= this.length) {
       const p = pts[pts.length - 1];
-      return { x: p.x, y: p.y };
+      out.x = p.x;
+      out.y = p.y;
+      return out;
     }
     const i = this.seg(arc);
     const t = (arc - this.cum[i - 1]) / Math.max(1e-9, this.cum[i] - this.cum[i - 1]);
     const a = pts[i - 1];
     const b = pts[i];
-    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    out.x = a.x + (b.x - a.x) * t;
+    out.y = a.y + (b.y - a.y) * t;
+    return out;
   }
   /** Unit tangent at an arc position, from the points 0.02 either side. */
   tangent(arc: number): Vec2 {
-    const a = this.at(Math.max(0, arc - 0.02));
-    const b = this.at(Math.min(this.length, arc + 0.02));
+    return this.tangentInto(arc, { x: 0, y: 0 });
+  }
+  /** `tangent`, written into `out` (which is returned). */
+  tangentInto(arc: number, out: Vec2): Vec2 {
+    const a = this.atInto(Math.max(0, arc - 0.02), TA);
+    const b = this.atInto(Math.min(this.length, arc + 0.02), TB);
     const l = Math.hypot(b.x - a.x, b.y - a.y);
     if (l < 1e-9) {
       const p = this.pts;
       if (p.length >= 2) {
         const n = p.length - 1;
         const l2 = Math.hypot(p[n].x - p[n - 1].x, p[n].y - p[n - 1].y) || 1;
-        return { x: (p[n].x - p[n - 1].x) / l2, y: (p[n].y - p[n - 1].y) / l2 };
+        out.x = (p[n].x - p[n - 1].x) / l2;
+        out.y = (p[n].y - p[n - 1].y) / l2;
+        return out;
       }
-      return { x: 1, y: 0 };
+      out.x = 1;
+      out.y = 0;
+      return out;
     }
-    return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+    out.x = (b.x - a.x) / l;
+    out.y = (b.y - a.y) / l;
+    return out;
   }
   /**
    * Nearest point of the polyline to P, searched within `window` tiles of arc either side of
    * `arcGuess`. Returns the point and its arc.
    */
   nearest(P: Vec2, arcGuess: number, window = 1.5): { p: Vec2; arc: number } {
+    const p = { x: 0, y: 0 };
+    const arc = this.nearestInto(P, arcGuess, window, p);
+    // a lone point is handed back as the polyline's own
+    if (this.pts.length === 1) return { p: this.pts[0], arc };
+    return { p, arc };
+  }
+  /** `nearest` with the point written into `out`; returns the arc. */
+  nearestInto(P: Vec2, arcGuess: number, window: number, out: Vec2): number {
     const pts = this.pts;
-    if (pts.length === 1) return { p: pts[0], arc: 0 };
+    if (pts.length === 1) {
+      out.x = pts[0].x;
+      out.y = pts[0].y;
+      return 0;
+    }
     const i0 = Math.max(1, this.seg(arcGuess - window));
     const i1 = Math.min(pts.length - 1, this.seg(arcGuess + window));
     // the closest so far, kept in numbers: this runs for every body segment every tick
@@ -346,8 +406,14 @@ export class Polyline {
         arc = this.cum[i - 1] + Math.sqrt(l2) * t;
       }
     }
-    if (bd === Infinity) return { p: pts[i0 - 1], arc: this.cum[i0 - 1] };
-    return { p: { x: bx, y: by }, arc };
+    if (bd === Infinity) {
+      out.x = pts[i0 - 1].x;
+      out.y = pts[i0 - 1].y;
+      return this.cum[i0 - 1];
+    }
+    out.x = bx;
+    out.y = by;
+    return arc;
   }
 }
 
@@ -405,17 +471,41 @@ export interface VehiclePose {
  * as far off as the tangent's ends).
  */
 export function truckStand(pl: Polyline, arc: number, hw: number) {
+  return truckStandInto(pl, arc, hw, { x: 0, y: 0, angle: 0 });
+}
+/** `truckStand`, written into `out` (which is returned and must not be one of the scratch below). */
+function truckStandInto(
+  pl: Polyline,
+  arc: number,
+  hw: number,
+  out: { x: number; y: number; angle: number },
+) {
   const long = hw > LONG_TRUCK;
   const q = long ? hw * Math.SQRT1_2 : hw,
-    A = pl.at(arc + q),
-    B = pl.at(arc - q);
-  const P = long ? { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 } : pl.at(arc);
-  if (q <= 0 || Math.hypot(A.x - B.x, A.y - B.y) < 1e-9) {
-    const tg = pl.tangent(arc);
-    return { x: P.x, y: P.y, angle: Math.atan2(tg.y, tg.x) };
+    A = pl.atInto(arc + q, SA),
+    B = pl.atInto(arc - q, SB);
+  let px: number;
+  let py: number;
+  if (long) {
+    px = (A.x + B.x) / 2;
+    py = (A.y + B.y) / 2;
+  } else {
+    const P = pl.atInto(arc, SP);
+    px = P.x;
+    py = P.y;
   }
-  return { x: P.x, y: P.y, angle: Math.atan2(A.y - B.y, A.x - B.x) };
+  out.x = px;
+  out.y = py;
+  if (q <= 0 || Math.hypot(A.x - B.x, A.y - B.y) < 1e-9) {
+    const tg = pl.tangentInto(arc, SP);
+    out.angle = Math.atan2(tg.y, tg.x);
+  } else out.angle = Math.atan2(A.y - B.y, A.x - B.x);
+  return out;
 }
+/** points the posing maths works in, kept rather than made afresh on every call */
+const SA: Vec2 = { x: 0, y: 0 };
+const SB: Vec2 = { x: 0, y: 0 };
+const SP: Vec2 = { x: 0, y: 0 };
 
 /**
  * Which of a segment's fixed axles (as `rigid`, mapped by `flip`) are an engine's coupled drivers,
@@ -429,33 +519,98 @@ function driverTest(seg: SegmentSpec, flip: (a: number[]) => number[]) {
 }
 
 /**
- * Pose one rigid segment whose front end sits at `arcFront` along the polyline (arc grows towards
- * the front of the train). Implements the exact algorithm of spec §3.
+ * What a segment's layout comes to in track order, one way round: its positions as met by a vehicle
+ * running forwards or backwards (`back`). Worked out from the segment alone, so kept per segment.
  */
-export function poseSegment(
-  pl: Polyline,
-  arcFront: number,
-  seg: SegmentSpec,
-  sideways = TOL.sideways,
-  reversed = false,
-): SegmentPose {
+interface Layout {
+  t: number[];
+  kinds: BogieKind[] | null;
+  hidden: boolean[] | null;
+  truck: number[] | null;
+  half: number[] | null;
+  rig: number[] | null;
+  /** the frame's two supports along the body, or null */
+  ends: number[] | null;
+  /** a pinned body's wheel groups, the outermost two and how it leans on each */
+  groups: number[];
+  groupHalf: number[];
+  weight: number[];
+  weightSum: number;
+  /** where the groups' middle is along the body */
+  groupMid: number;
+  pinned: boolean;
+  span0: number;
+  span1: number;
+  span0Half: number;
+  span1Half: number;
+}
+/** a segment's layouts, with what they were worked out from (a segment is not edited once posed) */
+interface Layouts {
+  from: SegmentSpec;
+  fwd: Layout | null;
+  bwd: Layout | null;
+}
+const LAYOUTS_OF = new WeakMap<SegmentSpec, Layouts>();
+
+function flipped(a: number[], L: number) {
+  const n = a.length;
+  const out = new Array<number>(n);
+  for (let i = 0; i < n; i++) out[n - 1 - i] = L - a[i];
+  return out;
+}
+function reversedCopy<T>(a: T[]) {
+  const n = a.length;
+  const out = new Array<T>(n);
+  for (let i = 0; i < n; i++) out[n - 1 - i] = a[i];
+  return out;
+}
+function indexNear(t: number[], g: number) {
+  for (let i = 0; i < t.length; i++) if (Math.abs(t[i] - g) < 1e-9) return i;
+  return -1;
+}
+/** half the wheelbase of the truck whose pivot is `g` behind the segment's front (0: a fixed axle) */
+function halfAt(t: number[], half: number[] | null, g: number) {
+  const i = half ? indexNear(t, g) : -1;
+  return i >= 0 ? half![i] : 0;
+}
+
+/** whether a segment still has what a layout was worked out from (its arrays are not edited) */
+function sameSource(a: SegmentSpec, b: SegmentSpec) {
+  return (
+    a.L === b.L &&
+    a.W === b.W &&
+    a.nb === b.nb &&
+    a.bogie === b.bogie &&
+    a.pinned === b.pinned &&
+    a.at === b.at &&
+    a.kinds === b.kinds &&
+    a.hidden === b.hidden &&
+    a.truck === b.truck &&
+    a.half === b.half &&
+    a.rigid === b.rigid &&
+    a.drivers === b.drivers &&
+    a.carry === b.carry
+  );
+}
+
+function layoutOf(seg: SegmentSpec, back: boolean): Layout {
+  let kept = LAYOUTS_OF.get(seg);
+  if (kept && !sameSource(kept.from, seg)) kept = undefined;
+  if (!kept) {
+    kept = { from: { ...seg }, fwd: null, bwd: null };
+    LAYOUTS_OF.set(seg, kept);
+  }
+  const have = back ? kept.bwd : kept.fwd;
+  if (have) return have;
   const { L, W, nb } = seg;
-  // positions in track order: a reversed vehicle or a mirrored segment meets its rear first
-  const back = reversed !== !!seg.mirror;
-  const flip = (a: number[]) => (back ? a.map((x) => L - x).reverse() : a);
+  const flip = (a: number[]) => (back ? flipped(a, L) : a);
   const t = seg.at
     ? flip(seg.at)
     : Array.from({ length: nb }, (_, i) => (L - W) / 2 + (W / (nb - 1)) * i);
-  const kinds = seg.kinds ? (back ? [...seg.kinds].reverse() : seg.kinds) : null;
-  const hidden = seg.hidden ? (back ? [...seg.hidden].reverse() : seg.hidden) : null;
-  const truck = seg.truck ? (back ? [...seg.truck].reverse() : seg.truck) : null;
-  const half = seg.half ? (back ? [...seg.half].reverse() : seg.half) : null;
-  const stand = (arc: number, hw: number) => truckStand(pl, arc, hw);
-  /** half the wheelbase of the truck whose pivot is `g` behind the segment's front (0: a fixed axle) */
-  const halfOf = (g: number) => {
-    const i = half ? t.findIndex((v) => Math.abs(v - g) < 1e-9) : -1;
-    return i >= 0 ? half![i] : 0;
-  };
+  const kinds = seg.kinds ? (back ? reversedCopy(seg.kinds) : seg.kinds) : null;
+  const hidden = seg.hidden ? (back ? reversedCopy(seg.hidden) : seg.hidden) : null;
+  const truck = seg.truck ? (back ? reversedCopy(seg.truck) : seg.truck) : null;
+  const half = seg.half ? (back ? reversedCopy(seg.half) : seg.half) : null;
   const rig = seg.rigid && seg.rigid.length >= 2 ? flip(seg.rigid) : null;
   const drives = driverTest(seg, flip);
   const carry = seg.carry?.length ? flip(seg.carry) : null;
@@ -472,78 +627,149 @@ export function poseSegment(
         : t.length >= 2
           ? [t[0], t[t.length - 1]]
           : null;
-  let axx: number;
-  let axy: number;
-  let cx: number;
-  let cy: number;
   // a pinned body sits on every wheel group it has: its fixed axles and its trucks. Its outermost
-  // groups stand this much further apart along the rail than on the body (a chord is shorter than
-  // its arc), measured from their middle.
+  // groups stand this much further apart along the rail than on the body, measured from their middle.
   const groups = seg.pinned ? [...(rig ?? []), ...t] : [];
   const span = groups.length >= 2 ? [Math.min(...groups), Math.max(...groups)] : (ends ?? [0, 0]);
-  const pinned = seg.pinned && groups.length >= 2 && span[1] - span[0] > 1e-6;
-  const mid = (span[0] + span[1]) / 2;
-  let stretch = 1;
+  const pinned = !!seg.pinned && groups.length >= 2 && span[1] - span[0] > 1e-6;
+  let weight: number[] = [];
+  let weightSum = 0;
+  let groupMid = 0;
   if (pinned) {
-    const h = (span[1] - span[0]) / 2;
-    let a = h;
-    for (let k = 0; k < 8; k++) {
-      const P = stand(arcFront - mid + a, halfOf(span[0]));
-      const Q = stand(arcFront - mid - a, halfOf(span[1]));
-      const chord = Math.hypot(P.x - Q.x, P.y - Q.y);
-      if (chord < 1e-9) break;
-      a *= (2 * h) / chord;
-    }
-    stretch = a / h;
-  }
-  /** where a point `t` behind the segment's front stands along the rail */
-  const arcOf = (t: number) => arcFront - mid - (t - mid) * stretch;
-  if (pinned) {
-    // the line that fits the rail points of all groups best: two groups are met exactly, more
-    // share what a rigid body cannot follow of the curve
-    const pts = groups.map((g) => stand(arcOf(g), halfOf(g)));
     // a boiler on engine units and trucks alone (no fixed axles) leans on each group as many times
     // as it has axles: its long units stay under it, the short trucks at its ends give. An engine's
     // coupled drivers weigh DRIVER_WEIGHT each, its other groups one.
-    const wt = groups.map((g, n) => {
+    weight = groups.map((g, n) => {
       if (rig) return n < rig.length && drives(rig[n]) ? DRIVER_WEIGHT : 1;
       if (t.length <= 2) return 1;
       const i = t.findIndex((v) => Math.abs(v - g) < 1e-9);
       return i >= 0 ? BOGIE_AXLES[kinds?.[i] ?? seg.bogie] : 1;
     });
-    const wn = wt.reduce((a, b) => a + b, 0);
-    const mx = pts.reduce((a, p, i) => a + wt[i] * p.x, 0) / wn;
-    const my = pts.reduce((a, p, i) => a + wt[i] * p.y, 0) / wn;
+    weightSum = weight.reduce((a, b) => a + b, 0);
+    // the groups' middle on the body stands on the middle of their rail points
+    groupMid = groups.reduce((a, g, i) => a + weight[i] * g, 0) / weightSum;
+  }
+  const made: Layout = {
+    t,
+    kinds,
+    hidden,
+    truck,
+    half,
+    rig,
+    ends,
+    groups,
+    groupHalf: groups.map((g) => halfAt(t, half, g)),
+    weight,
+    weightSum,
+    groupMid,
+    pinned,
+    span0: span[0],
+    span1: span[1],
+    span0Half: halfAt(t, half, span[0]),
+    span1Half: halfAt(t, half, span[1]),
+  };
+  if (back) kept.bwd = made;
+  else kept.fwd = made;
+  return made;
+}
+
+/** the rail points of a pinned body's wheel groups, kept rather than made afresh */
+const GROUP_POINTS: Vec2[] = [];
+const AXIS: Vec2 = { x: 0, y: 0 };
+const STOOD = { x: 0, y: 0, angle: 0 };
+const PT_S: Vec2 = { x: 0, y: 0 };
+const PT_N: Vec2 = { x: 0, y: 0 };
+
+/**
+ * Pose one rigid segment whose front end sits at `arcFront` along the polyline (arc grows towards
+ * the front of the train). Implements the exact algorithm of spec §3.
+ */
+export function poseSegment(
+  pl: Polyline,
+  arcFront: number,
+  seg: SegmentSpec,
+  sideways = TOL.sideways,
+  reversed = false,
+): SegmentPose {
+  const { L } = seg;
+  // positions in track order: a reversed vehicle or a mirrored segment meets its rear first
+  const back = reversed !== !!seg.mirror;
+  const f = layoutOf(seg, back);
+  const { t, kinds, hidden, truck, half, rig, ends, groups, weight } = f;
+  const span0 = f.span0;
+  const span1 = f.span1;
+  const pinned = f.pinned;
+  let axx: number;
+  let axy: number;
+  let cx: number;
+  let cy: number;
+  const mid = (span0 + span1) / 2;
+  let stretch = 1;
+  if (pinned) {
+    const h = (span1 - span0) / 2;
+    let a = h;
+    for (let k = 0; k < 8; k++) {
+      const P = truckStandInto(pl, arcFront - mid + a, f.span0Half, STOOD);
+      const Px = P.x;
+      const Py = P.y;
+      const Q = truckStandInto(pl, arcFront - mid - a, f.span1Half, STOOD);
+      const chord = Math.hypot(Px - Q.x, Py - Q.y);
+      if (chord < 1e-9) break;
+      a *= (2 * h) / chord;
+    }
+    stretch = a / h;
+  }
+  if (pinned) {
+    // the line that fits the rail points of all groups best: two groups are met exactly, more
+    // share what a rigid body cannot follow of the curve
+    const gn = groups.length;
+    while (GROUP_POINTS.length < gn) GROUP_POINTS.push({ x: 0, y: 0 });
+    for (let i = 0; i < gn; i++) {
+      const g = groups[i];
+      const q = truckStandInto(pl, arcFront - mid - (g - mid) * stretch, f.groupHalf[i], STOOD);
+      GROUP_POINTS[i].x = q.x;
+      GROUP_POINTS[i].y = q.y;
+    }
+    const wn = f.weightSum;
+    let mx = 0;
+    let my = 0;
+    for (let i = 0; i < gn; i++) {
+      mx += weight[i] * GROUP_POINTS[i].x;
+    }
+    for (let i = 0; i < gn; i++) {
+      my += weight[i] * GROUP_POINTS[i].y;
+    }
+    mx /= wn;
+    my /= wn;
     let sxx = 0;
     let sxy = 0;
     let syy = 0;
-    pts.forEach((p, i) => {
-      sxx += wt[i] * (p.x - mx) * (p.x - mx);
-      sxy += wt[i] * (p.x - mx) * (p.y - my);
-      syy += wt[i] * (p.y - my) * (p.y - my);
-    });
+    for (let i = 0; i < gn; i++) {
+      const p = GROUP_POINTS[i];
+      sxx += weight[i] * (p.x - mx) * (p.x - mx);
+      sxy += weight[i] * (p.x - mx) * (p.y - my);
+      syy += weight[i] * (p.y - my) * (p.y - my);
+    }
     const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
     axx = Math.cos(th);
     axy = Math.sin(th);
     // towards the front: from the rearmost group to the foremost
-    const F = pl.at(arcOf(span[0]));
-    const R = pl.at(arcOf(span[1]));
+    const F = pl.atInto(arcFront - mid - (span0 - mid) * stretch, SA);
+    const R = pl.atInto(arcFront - mid - (span1 - mid) * stretch, SB);
     if ((F.x - R.x) * axx + (F.y - R.y) * axy < 0) {
       axx = -axx;
       axy = -axy;
     }
-    // the groups' middle on the body stands on the middle of their rail points
-    const gm = groups.reduce((a, g, i) => a + wt[i] * g, 0) / wn;
-    cx = mx + axx * (gm - L / 2);
-    cy = my + axy * (gm - L / 2);
+    cx = mx + axx * (f.groupMid - L / 2);
+    cy = my + axy * (f.groupMid - L / 2);
   } else if (ends) {
-    const A = pl.at(arcOf(ends[0]));
-    const B = pl.at(arcOf(ends[1]));
+    const A = pl.atInto(arcFront - mid - (ends[0] - mid) * stretch, SA);
+    const B = pl.atInto(arcFront - mid - (ends[1] - mid) * stretch, SB);
     axx = A.x - B.x;
     axy = A.y - B.y;
     const al = Math.hypot(axx, axy);
     if (al < 1e-9) {
-      const tg = pl.tangent(arcFront - L / 2);
+      const tg = pl.tangentInto(arcFront - L / 2, AXIS);
       axx = tg.x;
       axy = tg.y;
     } else {
@@ -554,8 +780,8 @@ export function poseSegment(
     cx = (A.x + B.x) / 2 - axx * (L / 2 - sm);
     cy = (A.y + B.y) / 2 - axy * (L / 2 - sm);
   } else {
-    const P = pl.at(arcFront - L / 2);
-    const tg = pl.tangent(arcFront - L / 2);
+    const P = pl.atInto(arcFront - L / 2, SA);
+    const tg = pl.tangentInto(arcFront - L / 2, AXIS);
     axx = tg.x;
     axy = tg.y;
     cx = P.x;
@@ -572,9 +798,10 @@ export function poseSegment(
   const K = 12;
   for (let k = 0; k <= K; k++) {
     const u = ((k + 0.5) / (K + 1) - 0.5) * L;
-    const S = { x: cx + axx * u, y: cy + axy * u };
-    const N = pl.nearest(S, arcFront - L / 2 + u).p;
-    const e = (N.x - S.x) * nxx + (N.y - S.y) * nxy;
+    PT_S.x = cx + axx * u;
+    PT_S.y = cy + axy * u;
+    pl.nearestInto(PT_S, arcFront - L / 2 + u, 1.5, PT_N);
+    const e = (PT_N.x - PT_S.x) * nxx + (PT_N.y - PT_S.y) * nxy;
     if (e < eMin) eMin = e;
     if (e > eMax) eMax = e;
     eSum += e;
@@ -590,14 +817,15 @@ export function poseSegment(
   if (rig)
     for (const r of rig) {
       const u = L / 2 - r;
-      const S = { x: cx + axx * u, y: cy + axy * u };
-      const N = pl.nearest(S, arcOf(r)).p;
-      wheelGap = Math.max(wheelGap, Math.hypot(N.x - S.x, N.y - S.y));
+      PT_S.x = cx + axx * u;
+      PT_S.y = cy + axy * u;
+      pl.nearestInto(PT_S, arcFront - mid - (r - mid) * stretch, 1.5, PT_N);
+      wheelGap = Math.max(wheelGap, Math.hypot(PT_N.x - PT_S.x, PT_N.y - PT_S.y));
     }
   const bogies: BogiePose[] = [];
   for (let i = 0; i < t.length; i++) {
-    const arc = arcOf(t[i]);
-    const P = stand(arc, half?.[i] ?? 0);
+    const arc = arcFront - mid - (t[i] - mid) * stretch;
+    const P = truckStandInto(pl, arc, half?.[i] ?? 0, STOOD);
     const socket = L / 2 - t[i];
     const skx = cx + axx * socket;
     const sky = cy + axy * socket;
@@ -639,104 +867,124 @@ export function poseVehicle(
   spec: VehicleSpec,
   reversed = false,
 ): VehiclePose {
-  const segments = spec.segments.map((s) =>
-    poseSegment(
+  const specs = spec.segments;
+  const segments: SegmentPose[] = new Array(specs.length);
+  for (let i = 0; i < specs.length; i++) {
+    const s = specs[i];
+    segments[i] = poseSegment(
       pl,
       arcFront - (reversed ? spec.L - s.front - s.L : s.front),
       s,
       TOL.sideways,
       reversed,
-    ),
-  );
+    );
+  }
   // two halves on one truck each, hinged to each other (spec order: front half first)
-  const paired = new Set<number>();
-  spec.segments.forEach((s, i) => {
-    const f = spec.segments[i - 1];
-    if (s.hinge !== 'front' || f?.hinge !== 'rear') return;
-    if (poseHalves(pl, arcFront, spec, reversed, i - 1, i, segments)) paired.add(i - 1).add(i);
-  });
+  let paired: Set<number> | null = null;
+  for (let i = 0; i < specs.length; i++) {
+    const s = specs[i];
+    const f = specs[i - 1];
+    if (s.hinge !== 'front' || f?.hinge !== 'rear') continue;
+    if (poseHalves(pl, arcFront, spec, reversed, i - 1, i, segments)) {
+      paired ??= new Set<number>();
+      paired.add(i - 1).add(i);
+    }
+  }
   // a hinged half hangs on the end of the part it is hinged to (spec order: front part first), and
   // stands on its own truck: its axis runs from that truck's rail point to the carrying part's end
-  spec.segments.forEach((s, i) => {
-    if (!s.hinge || paired.has(i)) return;
-    const host = segments[s.hinge === 'front' ? i - 1 : i + 1];
-    const seg = segments[i];
-    const truck = seg.bogies.filter((b) => !b.hidden);
-    if (!host || !truck.length) return;
-    const hx = Math.cos(host.angle),
-      hy = Math.sin(host.angle);
-    // the carrying part's end that faces this half
-    const ends = [1, -1].map((k) => ({
-      x: host.x + (k * hx * host.L) / 2,
-      y: host.y + (k * hy * host.L) / 2,
-    }));
-    const E =
-      Math.hypot(ends[0].x - seg.x, ends[0].y - seg.y) <
-      Math.hypot(ends[1].x - seg.x, ends[1].y - seg.y)
-        ? ends[0]
-        : ends[1];
-    const ox = Math.cos(seg.angle),
-      oy = Math.sin(seg.angle);
-    // which of its own ends is the hinge: the one towards the carrying part
-    const side = (E.x - seg.x) * ox + (E.y - seg.y) * oy >= 0 ? 1 : -1;
-    // its own support: the truck furthest from the joint
-    const T = truck.reduce((a, b) =>
-      Math.hypot(b.x - E.x, b.y - E.y) > Math.hypot(a.x - E.x, a.y - E.y) ? b : a,
-    );
-    // Solve the support's rail position as well as the body's angle. Merely
-    // rotating towards its old position leaves the socket sliding along the truck.
-    const supportIndex = s.truck?.indexOf(T.truck ?? -1) ?? -1;
-    if (supportIndex >= 0 && s.at) {
-      const back = reversed !== !!s.mirror;
-      const behind = back ? s.L - s.at[supportIndex] : s.at[supportIndex];
-      const distance = Math.abs((side * s.L) / 2 - (s.L / 2 - behind));
-      const hw = s.half?.[supportIndex] ?? 0;
-      const stand = (arc: number) => truckStand(pl, arc, hw);
-      const guess = arcFront - (reversed ? spec.L - s.front - s.L : s.front) - behind;
-      let arc = pl.nearest(T, guess).arc;
-      const error = (u: number) => {
-        const p = stand(u);
-        return Math.hypot(p.x - E.x, p.y - E.y) - distance;
-      };
-      for (let n = 0; n < 16; n++) {
-        const e = error(arc);
-        if (Math.abs(e) < 1e-8) break;
-        const derivative = (error(arc + 0.001) - error(arc - 0.001)) / 0.002;
-        if (Math.abs(derivative) < 1e-6) break;
-        arc = Math.max(
-          0,
-          Math.min(pl.length, arc - Math.max(-0.25, Math.min(0.25, e / derivative))),
-        );
-      }
-      if (Math.abs(error(arc)) < 1e-6) {
-        Object.assign(T, stand(arc));
-        T.drawX = T.x;
-        T.drawY = T.y;
-        T.foreAft = T.lateral = 0;
-      }
-    }
-    let ax = (E.x - T.x) * side,
-      ay = (E.y - T.y) * side;
-    const al = Math.hypot(ax, ay);
-    if (al < 1e-9) return;
-    ax /= al;
-    ay /= al;
-    seg.x = E.x - (side * ax * seg.L) / 2;
-    seg.y = E.y - (side * ay * seg.L) / 2;
-    seg.angle = Math.atan2(ay, ax);
-  });
+  for (let i = 0; i < specs.length; i++) {
+    const s = specs[i];
+    if (!s.hinge || paired?.has(i)) continue;
+    poseHinged(pl, arcFront, spec, reversed, i, segments);
+  }
   // an engine and its tender are coupled by a drawbar: on a curve the tender stays at the engine's
   // rear end instead of standing where its arc puts it
-  spec.segments.forEach((s, i) => {
-    if (s.part !== 'tender' || !s.pinned || s.hinge) return;
-    const k = [i - 1, i + 1].find((j) => spec.segments[j]?.part === 'engine');
-    const e = k === undefined ? undefined : spec.segments[k];
-    if (k === undefined || !e?.pinned || e.hinge) return;
+  for (let i = 0; i < specs.length; i++) {
+    const s = specs[i];
+    if (s.part !== 'tender' || !s.pinned || s.hinge) continue;
+    const k =
+      specs[i - 1]?.part === 'engine' ? i - 1 : specs[i + 1]?.part === 'engine' ? i + 1 : -1;
+    const e = k < 0 ? undefined : specs[k];
+    if (k < 0 || !e?.pinned || e.hinge) continue;
     coupleTender(pl, arcFront, spec, reversed, k, i, segments);
-  });
-  const mid = pl.at(arcFront - spec.L / 2);
-  const tg = pl.tangent(arcFront - spec.L / 2);
+  }
+  const mid = pl.atInto(arcFront - spec.L / 2, SA);
+  const tg = pl.tangentInto(arcFront - spec.L / 2, AXIS);
   return { x: mid.x, y: mid.y, heading: Math.atan2(tg.y, tg.x), segments };
+}
+
+/**
+ * Pose a hinged half (`i`, a segment of `spec`) on the end of the part it is hinged to.
+ */
+function poseHinged(
+  pl: Polyline,
+  arcFront: number,
+  spec: VehicleSpec,
+  reversed: boolean,
+  i: number,
+  segments: SegmentPose[],
+) {
+  const s = spec.segments[i];
+  const host = segments[s.hinge === 'front' ? i - 1 : i + 1];
+  const seg = segments[i];
+  const truck = seg.bogies.filter((b) => !b.hidden);
+  if (!host || !truck.length) return;
+  const hx = Math.cos(host.angle),
+    hy = Math.sin(host.angle);
+  // the carrying part's end that faces this half
+  const e0 = { x: host.x + (1 * hx * host.L) / 2, y: host.y + (1 * hy * host.L) / 2 };
+  const e1 = { x: host.x + (-1 * hx * host.L) / 2, y: host.y + (-1 * hy * host.L) / 2 };
+  const E =
+    Math.hypot(e0.x - seg.x, e0.y - seg.y) < Math.hypot(e1.x - seg.x, e1.y - seg.y) ? e0 : e1;
+  const ox = Math.cos(seg.angle),
+    oy = Math.sin(seg.angle);
+  // which of its own ends is the hinge: the one towards the carrying part
+  const side = (E.x - seg.x) * ox + (E.y - seg.y) * oy >= 0 ? 1 : -1;
+  // its own support: the truck furthest from the joint
+  const T = truck.reduce((a, b) =>
+    Math.hypot(b.x - E.x, b.y - E.y) > Math.hypot(a.x - E.x, a.y - E.y) ? b : a,
+  );
+  // Solve the support's rail position as well as the body's angle. Merely
+  // rotating towards its old position leaves the socket sliding along the truck.
+  const supportIndex = s.truck?.indexOf(T.truck ?? -1) ?? -1;
+  if (supportIndex >= 0 && s.at) {
+    const back = reversed !== !!s.mirror;
+    const behind = back ? s.L - s.at[supportIndex] : s.at[supportIndex];
+    const distance = Math.abs((side * s.L) / 2 - (s.L / 2 - behind));
+    const hw = s.half?.[supportIndex] ?? 0;
+    const stand = (arc: number) => truckStand(pl, arc, hw);
+    const guess = arcFront - (reversed ? spec.L - s.front - s.L : s.front) - behind;
+    let arc = pl.nearest(T, guess).arc;
+    const error = (u: number) => {
+      const p = stand(u);
+      return Math.hypot(p.x - E.x, p.y - E.y) - distance;
+    };
+    for (let n = 0; n < 16; n++) {
+      const e = error(arc);
+      if (Math.abs(e) < 1e-8) break;
+      const derivative = (error(arc + 0.001) - error(arc - 0.001)) / 0.002;
+      if (Math.abs(derivative) < 1e-6) break;
+      arc = Math.max(0, Math.min(pl.length, arc - Math.max(-0.25, Math.min(0.25, e / derivative))));
+    }
+    if (Math.abs(error(arc)) < 1e-6) {
+      const q = stand(arc);
+      T.x = q.x;
+      T.y = q.y;
+      T.angle = q.angle;
+      T.drawX = T.x;
+      T.drawY = T.y;
+      T.foreAft = T.lateral = 0;
+    }
+  }
+  let ax = (E.x - T.x) * side,
+    ay = (E.y - T.y) * side;
+  const al = Math.hypot(ax, ay);
+  if (al < 1e-9) return;
+  ax /= al;
+  ay /= al;
+  seg.x = E.x - (side * ax * seg.L) / 2;
+  seg.y = E.y - (side * ay * seg.L) / 2;
+  seg.angle = Math.atan2(ay, ax);
 }
 
 /**
@@ -840,6 +1088,30 @@ function poseHalves(
   return true;
 }
 
+/** the tender fit's working space, kept between calls (`coupleTender` writes it before it reads) */
+const FIT_JAC: Float64Array[] = [];
+let FIT_R = new Float64Array(16);
+const FIT_A = Array.from({ length: 6 }, () => new Float64Array(7));
+const FIT_OFF = { d: 0, nx: 0, ny: 0 };
+const FIT_AT: Vec2 = { x: 0, y: 0 };
+const FIT_NEAR: Vec2 = { x: 0, y: 0 };
+function setRow(
+  row: Float64Array,
+  a: number,
+  b: number,
+  c: number,
+  d: number,
+  e: number,
+  f: number,
+) {
+  row[0] = a;
+  row[1] = b;
+  row[2] = c;
+  row[3] = d;
+  row[4] = e;
+  row[5] = f;
+}
+
 /**
  * Couple a tender to its engine as a drawbar does. On a curve a long engine's rear end swings out
  * past the rail (a Black Five's cab hangs 0.6 tile behind its last driver), while a tender posed on
@@ -862,7 +1134,10 @@ function coupleTender(
 ) {
   const se = spec.segments[ei],
     st = spec.segments[ti];
-  const fronts = [se, st].map((s) => arcFront - (reversed ? spec.L - s.front - s.L : s.front));
+  const fronts = [
+    arcFront - (reversed ? spec.L - se.front - se.L : se.front),
+    arcFront - (reversed ? spec.L - st.front - st.L : st.front),
+  ];
   // +1: the engine runs ahead of its tender (in track order); -1: tender first
   const sgn = fronts[0] > fronts[1] ? 1 : -1;
   const gap = Math.max(0, sgn > 0 ? fronts[0] - se.L - fronts[1] : fronts[1] - st.L - fronts[0]);
@@ -893,20 +1168,27 @@ function coupleTender(
   const p = [E.x, E.y, E.angle, T.x, T.y, T.angle];
   const N = 6;
   const n = 3 + ge.length + gt.length;
-  const r = new Float64Array(n);
-  const jac = Array.from({ length: n }, () => new Float64Array(N));
-  /** sideways distance of a body point from the rail (signed) and the rail's normal there */
+  // the working rows: every one is written in full before it is read, so they are kept between calls
+  while (FIT_JAC.length < n) FIT_JAC.push(new Float64Array(N));
+  if (FIT_R.length < n) FIT_R = new Float64Array(n * 2);
+  const r = FIT_R;
+  const jac = FIT_JAC;
+  const o = FIT_OFF;
+  /** sideways distance of a body point from the rail (signed) and the rail's normal there, in `o` */
   const off = (x: number, y: number, g: { arc: number }) => {
-    const q = pl.nearest({ x, y }, g.arc, 0.35);
-    g.arc = q.arc;
-    const tg = pl.tangent(q.arc);
+    FIT_AT.x = x;
+    FIT_AT.y = y;
+    g.arc = pl.nearestInto(FIT_AT, g.arc, 0.35, FIT_NEAR);
+    const tg = pl.tangentInto(g.arc, AXIS);
     const nx = -tg.y,
       ny = tg.x;
     // a wheel further off the rail costs ever more: past WHEEL_PLAY the gap gives instead
-    const d = (x - q.p.x) * nx + (y - q.p.y) * ny,
+    const d = (x - FIT_NEAR.x) * nx + (y - FIT_NEAR.y) * ny,
       k = d / WHEEL_PLAY,
       slope = 1 + 3 * k * k;
-    return { d: d * (1 + k * k), nx: nx * slope, ny: ny * slope };
+    o.d = d * (1 + k * k);
+    o.nx = nx * slope;
+    o.ny = ny * slope;
   };
   const K = DRAWBAR_STIFFNESS;
   // a body on two wheel groups stands exactly on both (its trucks never leave their sockets): the
@@ -925,41 +1207,46 @@ function coupleTender(
   if (articulated(st)) reseat(pl, st, segments[ti], gt, fronts[1], reversed, short(st));
   if (fixE && fixT) return;
   const residuals = () => {
-    const [cx, cy, te, tx, ty, tt] = p;
+    const cx = p[0],
+      cy = p[1],
+      te = p[2],
+      tx = p[3],
+      ty = p[4],
+      tt = p[5];
     const ax = Math.cos(te),
       ay = Math.sin(te),
       bx = Math.cos(tt),
       by = Math.sin(tt);
     // the engine keeps the place the track gives it along its length
     r[0] = 10 * ((cx - x0) * ax0 + (cy - y0) * ay0);
-    jac[0].set([10 * ax0, 10 * ay0, 0, 0, 0, 0]);
+    setRow(jac[0], 10 * ax0, 10 * ay0, 0, 0, 0, 0);
     // the drawbar: the engine's coupling point (half the gap behind its rear end) and the tender's
     // (half the gap ahead of its front) are one
     r[1] = K * (cx - sgn * ax * de - (tx + sgn * bx * dt));
     r[2] = K * (cy - sgn * ay * de - (ty + sgn * by * dt));
-    jac[1].set([K, 0, K * sgn * de * ay, -K, 0, K * sgn * dt * by]);
-    jac[2].set([0, K, -K * sgn * de * ax, 0, -K, -K * sgn * dt * bx]);
+    setRow(jac[1], K, 0, K * sgn * de * ay, -K, 0, K * sgn * dt * by);
+    setRow(jac[2], 0, K, -K * sgn * de * ax, 0, -K, -K * sgn * dt * bx);
     let row = 3;
     for (const g of ge) {
-      const o = off(cx + ax * g.u, cy + ay * g.u, g);
+      off(cx + ax * g.u, cy + ay * g.u, g);
       r[row] = g.w * o.d;
-      jac[row].set([g.w * o.nx, g.w * o.ny, g.w * (-ay * o.nx + ax * o.ny) * g.u, 0, 0, 0]);
+      setRow(jac[row], g.w * o.nx, g.w * o.ny, g.w * (-ay * o.nx + ax * o.ny) * g.u, 0, 0, 0);
       row++;
     }
     for (const g of gt) {
-      const o = off(tx + bx * g.u, ty + by * g.u, g);
+      off(tx + bx * g.u, ty + by * g.u, g);
       r[row] = g.w * o.d;
-      jac[row].set([0, 0, 0, g.w * o.nx, g.w * o.ny, g.w * (-by * o.nx + bx * o.ny) * g.u]);
+      setRow(jac[row], 0, 0, 0, g.w * o.nx, g.w * o.ny, g.w * (-by * o.nx + bx * o.ny) * g.u);
       row++;
     }
   };
-  const A = Array.from({ length: N }, () => new Float64Array(N + 1));
+  const A = FIT_A;
   for (let it = 0; it < 16; it++) {
     residuals();
     // a body that stands on two groups keeps its pose
-    for (const row of jac) {
-      if (fixE) row.fill(0, 0, 3);
-      if (fixT) row.fill(0, 3, 6);
+    for (let q = 0; q < n; q++) {
+      if (fixE) jac[q].fill(0, 0, 3);
+      if (fixT) jac[q].fill(0, 3, 6);
     }
     // Gauss-Newton step: (JᵀJ) δ = −Jᵀr
     for (let a = 0; a < N; a++) {
@@ -975,7 +1262,9 @@ function coupleTender(
     for (let c = 0; c < N; c++) {
       let piv = c;
       for (let q = c + 1; q < N; q++) if (Math.abs(A[q][c]) > Math.abs(A[piv][c])) piv = q;
-      [A[c], A[piv]] = [A[piv], A[c]];
+      const swap = A[c];
+      A[c] = A[piv];
+      A[piv] = swap;
       if (Math.abs(A[c][c]) < 1e-14) return;
       for (let q = 0; q < N; q++) {
         if (q === c) continue;
@@ -991,7 +1280,12 @@ function coupleTender(
     }
     if (step < 1e-10) break;
   }
-  [E.x, E.y, E.angle, T.x, T.y, T.angle] = p;
+  E.x = p[0];
+  E.y = p[1];
+  E.angle = p[2];
+  T.x = p[3];
+  T.y = p[4];
+  T.angle = p[5];
   if (!fixE) reseat(pl, se, E, ge, fronts[0], reversed);
   if (!fixT) reseat(pl, st, T, gt, fronts[1], reversed);
 }
@@ -1017,9 +1311,10 @@ function reseat(
   if (nr >= 2)
     for (let k = 0; k < nr; k++) {
       const u = groups[k].u;
-      const S = { x: pose.x + ax * u, y: pose.y + ay * u };
-      const N = pl.nearest(S, groups[k].arc, 0.6).p;
-      pose.wheelGap = Math.max(pose.wheelGap, Math.hypot(N.x - S.x, N.y - S.y));
+      PT_S.x = pose.x + ax * u;
+      PT_S.y = pose.y + ay * u;
+      pl.nearestInto(PT_S, groups[k].arc, 0.6, PT_N);
+      pose.wheelGap = Math.max(pose.wheelGap, Math.hypot(PT_N.x - PT_S.x, PT_N.y - PT_S.y));
     }
   // pose.bogies are in track order; the groups list the pivots in spec order after the axles
   const at = s.at ?? [];
@@ -1028,11 +1323,12 @@ function reseat(
     const b = pose.bogies[i];
     if (!b || (only && !only(k))) return;
     const u = s.L / 2 - t;
-    const S = { x: pose.x + ax * u, y: pose.y + ay * u };
-    const q = pl.nearest(S, groups[nr + k]?.arc ?? front - t, 0.6);
-    const { x, y, angle } = truckStand(pl, q.arc, s.half?.[k] ?? 0);
-    const rx = x - S.x,
-      ry = y - S.y;
+    PT_S.x = pose.x + ax * u;
+    PT_S.y = pose.y + ay * u;
+    const arc = pl.nearestInto(PT_S, groups[nr + k]?.arc ?? front - t, 0.6, PT_N);
+    const { x, y, angle } = truckStandInto(pl, arc, s.half?.[k] ?? 0, STOOD);
+    const rx = x - PT_S.x,
+      ry = y - PT_S.y;
     b.x = b.drawX = x;
     b.y = b.drawY = y;
     b.angle = angle;
@@ -1040,6 +1336,45 @@ function reseat(
     b.lateral = Math.abs(-rx * ay + ry * ax);
   });
 }
+
+export interface ConsistPoses {
+  /** every vehicle's pose, in car order (loco first) whichever way the train runs */
+  vehiclePoses: VehiclePose[];
+  /** the same, as the plain centre poses */
+  poses: { x: number; y: number; heading: number }[];
+}
+
+/**
+ * Pose a whole consist on its trail (`lens[i]`: the length from trail point i - 1 to i), the head's
+ * front at the trail's end. A reversed train runs with its last vehicle first.
+ */
+export function poseConsist(
+  trail: Vec2[],
+  lens: ArrayLike<number>,
+  specs: VehicleSpec[],
+  reversed: boolean,
+): ConsistPoses {
+  const n = specs.length;
+  // the head's front is the trail's end; vehicle `i` of the running order stands `fronts[i]` behind
+  const pl = POSED;
+  pl.reset(trail, lens);
+  const total = pl.length;
+  const vposes: VehiclePose[] = new Array(n);
+  const poses: ConsistPoses['poses'] = new Array(n);
+  let behind = 0;
+  for (let k = 0; k < n; k++) {
+    // a reversed train runs with its last vehicle first; the arrays stay in car order
+    const car = reversed ? n - 1 - k : k;
+    const spec = specs[car];
+    const v = poseVehicle(pl, total - behind, spec, reversed);
+    behind += spec.L + COUPLER_GAP;
+    vposes[car] = v;
+    poses[car] = { x: v.x, y: v.y, heading: v.heading };
+  }
+  return { vehiclePoses: vposes, poses };
+}
+/** the polyline `poseConsist` lays the trail on, kept between calls */
+const POSED = new Polyline([]);
 
 /** Front arc offsets of every vehicle behind the head (vehicle 0's front is at 0). */
 export function vehicleFronts(lengths: number[]): number[] {

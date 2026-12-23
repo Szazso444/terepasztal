@@ -54,6 +54,8 @@ export const RING_C = 2 * Math.PI * RING_R;
 export interface Point {
   x: number;
   y: number;
+  /** a tooltip that must end above this y (a bar it keeps clear of) instead of hanging below the anchor */
+  above?: number;
 }
 
 /**
@@ -68,7 +70,24 @@ export function placeTip(
 ): Point {
   const clamp = (at: number, len: number, room: number) =>
     Math.max(TIP_MARGIN, Math.min(room - len - TIP_MARGIN, at + TIP_OFFSET));
-  return { x: clamp(anchor.x, size.w, view.w), y: clamp(anchor.y, size.h, view.h) };
+  const y =
+    anchor.above === undefined
+      ? clamp(anchor.y, size.h, view.h)
+      : Math.max(TIP_MARGIN, anchor.above - size.h);
+  return { x: clamp(anchor.x, size.w, view.w), y };
+}
+
+/** The gap a tooltip leaves between itself and the bar it keeps clear of. */
+export const BAR_GAP = 6;
+
+/**
+ * A term in a bar opens its tooltip clear of the bar: below the lowest bar of the top (its bottom
+ * edge `edge`), or above the bar at the bottom (its top edge), so the tooltip never lies over the
+ * controls the pointer is likely to go to next.
+ */
+export function clearOfBar(anchor: Point, side: 'below' | 'above', edge: number): Point {
+  if (side === 'above') return { x: anchor.x, y: anchor.y, above: edge - BAR_GAP };
+  return { x: anchor.x, y: Math.max(anchor.y, edge + BAR_GAP - TIP_OFFSET) };
 }
 
 /** The anchor of the tooltip a term opens, from the term's box. */
@@ -192,6 +211,10 @@ export class TooltipStack<C> {
   /** Any tooltip is open. */
   get open(): boolean {
     return this.tips.length > 0;
+  }
+  /** Any tooltip is pinned: the pointer entered it and it locked, so it stays until closed. */
+  get pinned(): boolean {
+    return this.tips.some((t) => t.locked);
   }
   isLocked(level: number): boolean {
     return this.tips[level]?.locked ?? false;

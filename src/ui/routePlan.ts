@@ -81,7 +81,9 @@ function openSides(builder: Builder, t: Tile): Set<number> | null {
       const nx = t.x + DIR_DX[side],
         ny = t.y + DIR_DY[side];
       if (nx < 0 || ny < 0 || nx >= builder.map.w || ny >= builder.map.h) continue;
-      if (!builder.track.get(nx, ny)) open.add(side);
+      // a station's tile is no way on: the rail end that faces a depot's shed is closed, or a route
+      // set off from the depot gate would run back into the shed
+      if (!builder.track.get(nx, ny) && !builder.stationAt(nx, ny)) open.add(side);
     }
   return open;
 }

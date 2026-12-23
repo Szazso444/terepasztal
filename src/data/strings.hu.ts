@@ -1,4 +1,9 @@
 import type { Strings } from '../strings';
+import { chipToken } from '../sim/chipToken';
+
+/** Mennyiség és a nyersanyag ikonja, ahogy a felület kirajzolja (`resTokens.ts`). */
+const amountOf = (id: string, n: number | undefined, sign = '') =>
+  chipToken({ id, amount: `${sign}${n ?? 0}`, short: false });
 
 /**
  * The game in Hungarian: the table of `strings.ts`, key for key (`Strings` holds the two together).
@@ -48,6 +53,9 @@ export const HU: Strings = {
     thousandsMark: '\u00a0',
     money: (amount: string) => `${amount}\u00a0$`,
     days: (days: string) => `${days} nap`,
+    daysAbout: (n: number) => `körülbelül ${n} nap`,
+    hoursAbout: (n: number) => `körülbelül ${n} óra`,
+    underHour: 'egy óránál kevesebb',
     hoursMinutes: (hours: number, minutes: string) => `${hours} ó ${minutes} p`,
   },
   loadingScreen: {
@@ -74,6 +82,10 @@ export const HU: Strings = {
     speedKey: (label: string, key: string) => `${label} sebesség (${key})`,
     pause: 'Szünet (Szóköz)',
     resume: 'Folytatás (Szóköz)',
+    pausedPill: (key: string) => `Szünet · nyomd meg: ${key}`,
+    pausedPillTip:
+      'Az idő áll. Építkezz nyugodtan; a Szóközzel vagy a lejátszás gombbal indítható.',
+    runningNote: (key: string) => `Most már telik az idő. Szünet: ${key}.`,
     sky: { clear: 'Derült', rain: 'Eső', fog: 'Köd' },
     weatherToggle: 'Időjárás',
     weatherToggleHint: 'Az eső, a köd és az évszakok be- és kikapcsolása',
@@ -81,8 +93,8 @@ export const HU: Strings = {
       `${now}\nAz eső, a köd és az évszakok be- és kikapcsolása`,
     dayToggle: 'Nappal / éjszaka',
     dayToggleHint: 'A nappalok és éjszakák be- és kikapcsolása',
-    ageUp: (t: number) =>
-      `Elkezdődött: ${ageLabel(t)}. Új üzemek, állomások és járművek érhetők el.`,
+    ageUp: (t: number) => `Elkezdődött: ${ageLabel(t)}.`,
+    ageReady: (t: number) => `Készen áll: ${ageLabel(t)}. A felső sáv gombjával léphetsz be.`,
   },
   nowPlaying: {
     pause: 'Zene szüneteltetése',
@@ -127,10 +139,25 @@ export const HU: Strings = {
     trainAt: (train: string, station: string) => `${train} a peronon áll: ${station}.`,
     contractNoTrain: (contract: string) => `Egyik vonat sem tudja újra vállalni: ${contract}.`,
     short: (store: string, what: string) => `${store}: hiányzik ${what}.`,
+    removed: (what: string, refund: string, store: string | null) =>
+      `${what}. ${
+        refund
+          ? `Visszatérítés: ${refund}${store ? ` ide: ${store}` : ''}.`
+          : 'Nincs visszatérítés: a hányad egy egység alatt van.'
+      } Ctrl+Z visszahozza.`,
+    removedThing: 'Egy elem eltávolítva',
   },
   ages: {
     title: 'Korszakok',
     name: AGE_NAMES,
+    short: {
+      steam: 'Gőz',
+      diesel: 'Dízel',
+      electric: 'Villamos',
+      nuclear: 'Atom',
+      magnetic: 'Mágneses',
+      hyper: 'Hiper',
+    },
     current: 'jelenlegi',
     reached: 'elérve',
     locked: 'még nem',
@@ -141,12 +168,46 @@ export const HU: Strings = {
       earned: 'Összes bevétel',
       substations: 'Táplált akkumulátorok',
       wires: 'Feszültség alatti villamosított csempék',
-      chunks: 'Saját chunkok',
+      chunks: 'Megvásárolt chunkok',
     },
     anyOf: 'Ezek egyike:',
     anyOfMet: 'Ezek egyike: teljesítve',
+    ready: 'kész',
+    enter: (age: string) => `Belépés: ${age}`,
+    notReady: 'Egyetlen korszak sem áll készen a belépésre.',
+    screen: {
+      lead: 'Minden cél teljesült. A korszak akkor kezdődik, ha belépsz.',
+      later: 'Később',
+      laterHint: 'A korszak vár rád. A felső sávból bármikor beléphetsz.',
+      goalsHead: 'Teljesült célok',
+      bringsHead: 'Mit hoz',
+      nothingNew: 'Nincs saját új üzeme, állomása vagy receptje.',
+      levelOnly: (n: number) =>
+        `Nincs semmi új építeni vagy gyártani. Az egyetlen változás: az épületeid mostantól ${n}. szintig fejleszthetők. Nyiss meg egy állomást vagy üzemet a fejlesztéshez.`,
+    },
+    arrived: {
+      track: (n: number) => `${n} sínfajta`,
+      stations: (n: number) => `${n} állomás`,
+      services: (n: number) => `${n} városi épület`,
+      tools: (n: number) => `${n} eszköz`,
+      works: (n: number) => `${n} üzem`,
+      electric: (n: number) => `${n} áramellátási mód`,
+      engines: (n: number) => `${n} mozdonyrecept`,
+      wagons: (n: number) => `${n} kocsirecept`,
+      contracts: (n: number) => `${n} szerződésfajta`,
+      news: (list: string) => `Új: ${list}.`,
+      where: (places: string) => `Itt találod: ${places}.`,
+      place: {
+        build: 'az építősáv',
+        craft: 'a Gyártás (e korszak receptjei megnyílnak)',
+        contracts: 'a Szerződések',
+      },
+      level: (n: number) => `Az épületek mostantól ${n}. szintig fejleszthetők.`,
+      levelOnly: (n: number) =>
+        `Nincs benne semmi új építeni vagy gyártani: csak az épületek fejleszthetők mostantól ${n}. szintig.`,
+    },
     hint: (hours: number) =>
-      `Egy korszak akkor kezdődik, ha minden hozzá tartozó cél teljesült; az „Ezek egyike” alatt egy cél is elég. A célokat ${hours === 1 ? 'óránként' : `${hours} óránként`} ellenőrzi a játék. A mozdonyok és a kocsik korszak szerint rendezettek, de egyiket sem zárja korszak; a mozdonynak viszont olyan vonal kell, amely elbírja az osztályát.`,
+      `Egy korszak akkor áll készen, ha minden hozzá tartozó cél teljesült; az „Ezek egyike” alatt egy cél is elég. A célokat ${hours === 1 ? 'óránként' : `${hours} óránként`} ellenőrzi a játék. A kész korszak nem kezdődik el magától: a dátum melletti folyamatjelző helyén gomb jelenik meg, és a korszak akkor kezdődik, ha belépsz. Ha mögötte újabb is kész, az következik. A mozdonyok és a kocsik receptjei a korszakukkal nyílnak meg: csak a mostani vagy egy korábbi korszak receptjét oldhatod fel és gyárthatod le, a későbbi korszakból megmaradt recept pedig zárolva vár, amíg az a korszak el nem kezdődik. A mozdonynak viszont olyan vonal kell, amely elbírja az osztályát.`,
     unlocksIn: (age: string) => `Zárolva. Feloldás: ${age}`,
     reachFirst: (age: string) => `Előbb el kell érni: ${age}.`,
     news: {
@@ -179,6 +240,8 @@ export const HU: Strings = {
     buyConfirm: (v: string) => `Megveszed ezt a chunkot? Ára: ${v}`,
     bought: 'A chunk feltérképezve. A szomszédos földek mostantól láthatók.',
     growing: 'Új földek feltérképezése a térkép szélén túl…',
+    surveying: 'Új földek felmérése…',
+    landOwned: 'Új föld a tiéd! A szomszédos chunkok már látszanak.',
     growHeld:
       'A térkép akkor nő túl a szélén, ha elmented és újra betöltöd a játékot. Addig a korábbi hiba miatt semmi sem mentődik automatikusan.',
     growRefused:
@@ -317,6 +380,7 @@ export const HU: Strings = {
     governs: (dir: string) =>
       `${dir[0].toUpperCase()}${dir.slice(1)} felé haladó vonatokat irányít`,
     governsTravel: (dir: string) => `Irány: ${dir} felé`,
+    turnArrow: 'R: a nyíl forgatása',
     rotate: 'Irány forgatása',
     gone: 'Az a jelző már nincs ott',
     guideButton: 'Szemafor-útmutató',
@@ -335,8 +399,11 @@ export const HU: Strings = {
       'Kétirányú egyvágányú vonalon a kitérő mindkét végére tegyél jelzőt, a közös vonal felé nézve. A kitérő legyen elég hosszú az egész vonatnak. A fenti Token szint közös szakaszonként egy vonatot enged, de ezen a szinten a vonatok nem figyelik a jelzőket, ezért vagy az egyiket, vagy a másikat használd. A jelzők a behaladást szabályozzák; hiányzó kitérőt nem pótolnak.',
   },
   hints: {
-    camera:
-      'WASD / nyilak / középső húzás: mozgatás   görgő: nagyítás   M: áttekintő   `: hibakereső',
+    camera: 'WASD / nyilak / középső húzás: mozgatás   görgő / PgUp PgDn: nagyítás   M: áttekintő',
+    overview: 'Kattints egy területre: megveszed   M / görgetés befelé: vissza a térre   Esc: menü',
+    debugKey: '`: hibakereső',
+    firstKeys: (depot: string, market: string, pause: string) =>
+      `${depot}: pályaudvar   ${market}: piac   ${pause}: szünet`,
   },
   debug: {
     title: 'Hibakereső',
@@ -429,7 +496,6 @@ export const HU: Strings = {
       ]
         .filter(Boolean)
         .join(', ')}`,
-    digStone: (n: number) => `${n} kő`,
     stoneLost: 'Ezt a követ egy készlet sem veszi át',
     stoneSome: (n: number) => `A készletbe csak ${n} fér`,
     digNothing: 'Itt nincs mit fúrni',
@@ -476,6 +542,8 @@ export const HU: Strings = {
     reclassIdle: (what: string) => `${what}: kattints egy elemre, vagy húzd végig a vonalon`,
     reclassSize: (line: string, need: number, n: number) =>
       `A ${line} ívei és váltói ${need}×${need} méretűek, ez ${n}×${n}: fektesd le újra a Sín eszközzel`,
+    bridgeLine: (line: string, bridge: string, needs: readonly string[]) =>
+      `${bridge}: ${line} nem fektethető rá${needs.length ? `. Ehhez kell: ${needs.join(' vagy ')}` : ''}`,
     reclassLeft: (what: string, n: number) =>
       `${what}: ${n === 1 ? 'egy elem' : `${n} elem`} változatlan maradt (piros)`,
     reclass: {
@@ -545,10 +613,11 @@ export const HU: Strings = {
     refund: (v: string) => `Visszatérítés: ${v}`,
     free: 'ingyenes',
     rotate: 'R: forgatás',
+    pieceAlone: 'Lerakva, de még nem érint sínt: egy egyenes darabbal kapcsold vonalhoz',
     dragHint: 'húzd a vonal lefektetéséhez, vagy kattints két csempére az útvonalhoz',
     bridgeDragHint: 'húzd a híd sínnel együtt lefektetéséhez',
-    raiseHint: (cost: string) => `Kattints: a híd egy szinttel feljebb · ${cost}`,
-    raiseFree: 'Kattints: a híd egy szinttel feljebb',
+    raiseHint: (cost: string) => `Shift+kattintás: a híd egy szinttel feljebb · ${cost}`,
+    raiseFree: 'Shift+kattintás: a híd egy szinttel feljebb',
     lowerHint: 'Jobb klikk: egy szinttel lejjebb',
     runPieces: (n: number, kind: string) => `${n} x ${kind}`,
     runCurves: (n: number) => `+${n} ív`,
@@ -574,7 +643,7 @@ export const HU: Strings = {
   toolbar: {
     track: 'Sín',
     buildings: 'Épületek',
-    tools: 'Eszközök',
+    tools: 'Jelzők',
     works: 'Művek',
     stations: 'Állomások',
     town: 'Város',
@@ -656,7 +725,8 @@ export const HU: Strings = {
       cancel: 'Jobb klikk: bontás vagy mégse',
     },
     bridges: 'Hidak',
-    bridgeDesc: (capacity: number, flavor: string) => `${capacity} t teherbírás. ${flavor}`,
+    bridgeDesc: (capacity: number, carries: string, flavor: string) =>
+      `${capacity} t teherbírás. Elbírja: ${carries}. ${flavor}`,
     place: {
       track: 'Fűre, erdőbe, homokra vagy dombra. Sziklára nem; vízhez híd kell.',
       bridge: 'Csak vízcsempére, mindkét parton sínhez csatlakozva.',
@@ -783,12 +853,15 @@ export const HU: Strings = {
       `${material === 'wood' ? 'Fa' : 'Kő'}${viaduct ? 'völgyhíd' : 'híd'}`,
     deckHeight: 'Magasság',
     bridgeCapacity: 'Híd teherbírása',
+    bridgeCarries: 'Elbírja',
+    bridgeAll: 'minden vonalat',
+    bridgeSome: (yes: string, no: string) => `${yes}; nem bírja: ${no}`,
     bridgeLimit: (capacity: number, slowAbove: number, slowPct: number) =>
       `${capacity} t · ${slowAbove} t fölött ${slowPct}% sebesség`,
     recipeLine: '{input} → {output}',
     recipeAlt: '{input} (vagy {alt}) → {output}',
     bridgeHint:
-      'Az összefüggő egyenes sínek folytonos hidat alkotnak. A leggyengébb hídpálya szabja meg az útvonal határát; nehezebb vonathoz minden hídpályát fejlessz. A híd eszközzel a hídra kattintva megemeled.',
+      'Az összefüggő egyenes sínek folytonos hidat alkotnak. A leggyengébb hídpálya szabja meg az útvonal határát; nehezebb vonathoz minden hídpályát fejlessz. A híd eszközzel a hídra Shift+kattintva megemeled.',
   },
   upgrade: {
     button: (level: number, cost: string, hours: number) =>
@@ -805,6 +878,7 @@ export const HU: Strings = {
     noPower: (n: string) => `${n}: nincs áram ezen a vonalon`,
     overweight: (n: string) => `${n}: túl nehéz a mozdonyoknak`,
     noRoute: (n: string) => `${n}: nincs útvonal a következő megállóhoz`,
+    noRouteTo: (n: string, stop: string) => `${n}: nincs útvonal ide: ${stop}`,
     stuck: (n: string, sec: number) => `${n}: ${sec} mp óta nem mozdult`,
     ecoMode: (n: string) => `${n}: fogytán az üzemanyag, takarékosan halad`,
     held: (n: string) => `${n}: a forgalom feltartja`,
@@ -844,6 +918,7 @@ export const HU: Strings = {
     traffic:
       'A rajta álló vonatok lassan lemennek róla. A többiek másik utat keresnek, vagy az utolsó ép szakaszon várnak a javításig.',
     help: 'Javítsd kézzel, vagy küldj karbantartó kocsit a Pályaudvarról.',
+    bedding: (days: number) => `Friss ágyazat: még ${days} nap`,
     repair: 'Javítás',
     repairHint: 'Válaszd a Javítás eszközt, és javítsd meg kézzel',
     depot: 'Pályaudvar',
@@ -1015,6 +1090,7 @@ export const HU: Strings = {
   },
   alerts: {
     title: 'Értesítések',
+    menu: 'Riasztási beállítások',
     open: 'Megnyitás',
     matrix: 'Riasztások és értesítések',
     defaults: 'Alapértékek',
@@ -1062,6 +1138,75 @@ export const HU: Strings = {
       toast: 'Buborék',
     },
   },
+  goal: {
+    hide: 'A sor elrejtése. A Nézet > Célsor visszahozza.',
+    menu: 'Célsor',
+    menuHint: 'A játék következő lépése egy sorban, a felső sáv alatt',
+    pips: {
+      track: 'Sín lefektetése',
+      station: 'Állomás építése',
+      train: 'Vonat indítása',
+      sell: 'Áru eladása',
+      town: 'Városi állomás építése',
+      contract: 'Szerződés elfogadása',
+    },
+    didStep: {
+      track: 'A sín kész',
+      station: 'Az állomás áll',
+      train: 'A vonat elindult',
+      sell: 'Az első eladás megvan',
+      town: 'A városi állomás kész',
+      contract: 'A szerződés elfogadva',
+    },
+    track: (key: string, cat: string) =>
+      `Fektess sínt a pályaudvarból: nyomd meg: ${key} (${cat}), majd húzd a pályaudvar kapujától.`,
+    station: (key: string, cat: string, name: string) =>
+      `Tegyél le egy állomást a sín mellé (${name}): ${key} (${cat}), válaszd ki, és kattints a sín mellé.`,
+    train: (key: string, cargo: string, dispatch: string) =>
+      `${key}: Pályaudvar. Válassz mozdonyt és olyan kocsikat, amelyek ezt szállítják: ${cargo}. Aztán: ${dispatch}.`,
+    sellWait: (key: string, market: string) =>
+      `A vonatod úton van. Amit hoz, a pályaudvar készletébe kerül: nyisd meg a piacot (${market}, ${key}), és add el.`,
+    sellNow: (key: string, market: string) =>
+      `Megjött az áru. Nyisd meg a piacot (${market}, ${key}), és add el: ez az első bevételed.`,
+    town: (key: string, cat: string, name: string) =>
+      `A szerződés többet fizet a piacnál. Tegyél a sín mellé egy várost (${name}; ${cat}, ${key}), hogy legyen hová vinni az árut.`,
+    contractWait: 'Egy szerződésajánlat hamarosan érkezik, egy napon belül.',
+    contractOffer: (key: string, contracts: string) =>
+      `Szerződés vár rád: nyomd meg: ${key} (${contracts}), és fogadd el.`,
+    grow: (key: string, price: string) =>
+      `Következő: növekedj. ${key}, majd kattints egy szomszédos Feltérképezetlen telekre (${price}): több föld, több szerződés.`,
+    nextAge: (age: string, pct: number) =>
+      `Következő: ${age}, ${pct}%-nál tartasz. A felső sávban a korszakra állva látod a céljait.`,
+    contractNow: (c: {
+      amount: number;
+      cargo: string;
+      from: string;
+      to: string;
+      delivered: number;
+      left: string;
+      payout: string;
+    }) =>
+      `Szerződés: vigyél ${c.amount} egység árut (${c.cargo}), ${c.from} állomástól ${c.to} állomásig. ${c.delivered} / ${c.amount} megérkezett, hátra: ${c.left}, díj: ${c.payout}.`,
+    trainOn: (train: string, from: string, to: string) =>
+      `${train} az aktuális megálló után átveszi: ${from} és ${to} között jár.`,
+    contractLine: (c: {
+      delivered: number;
+      amount: number;
+      cargo: string;
+      to: string;
+      left: string;
+      payout: string;
+    }) => `Szerződés: ${c.delivered} / ${c.amount} ${c.cargo} → ${c.to} · ${c.left} · ${c.payout}`,
+    trainNoneShort: (key: string, cargo: string, dispatch: string) =>
+      `Még nincs vonat: ${key} (Pályaudvar), kocsik ehhez: ${cargo}, ${dispatch}.`,
+    trainWorking: (train: string) => `${train} szállítja.`,
+    trainNone: (key: string, cargo: string, dispatch: string, to: string) =>
+      `Még nincs vonat rajta: ${key} (Pályaudvar), válassz olyan kocsikat, amelyek ezt szállítják: ${cargo}, aztán: ${dispatch}. A megfelelő kocsikkal induló vonat magától átveszi a munkát, és elviszi ide: ${to}.`,
+    contractDone: (amount: number, cargo: string, to: string, money: string) =>
+      `A szerződés teljesült: ${amount} egység árut (${cargo}) szállítottál ide: ${to}. Bevétel: ${money}.`,
+    contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
+      `A szerződés megbukott: ${delivered} / ${amount} (${cargo}) érkezett meg a határidőig. Bírság: ${fine}. Legközelebb vess egybe a méretet és a hátralévő időt a vonataiddal, mielőtt elfogadod.`,
+  },
   advisor: {
     button: 'Tanácsadó',
     title: 'Tanácsadó',
@@ -1070,10 +1215,6 @@ export const HU: Strings = {
     silencedHint: 'A tanácsadó némítva van. Oldd fel, ha újra látni szeretnéd a tippeket.',
     allGood: 'Most nincs mit tanácsolni. Csak gördüljenek a vonatok.',
     tips: {
-      noStations:
-        'Építs egy termelő állomást (tanyai megálló, fatelep, kőfejtő vagy vízszivattyú) és egy második állomást, és kösd össze őket sínnel.',
-      oneStation:
-        'Építs egy második állomást, és kösd össze a kettőt sínnel, hogy a vonatnak legyen hova mennie.',
       noPlatform: (n: string) =>
         `${n}: nincs mellette sín. Fektess egy egyenes elemet az állomáshoz.`,
       noTrain:
@@ -1109,6 +1250,8 @@ export const HU: Strings = {
   },
   outliner: {
     tab: { trains: 'Vonatok', stations: 'Állomások', contracts: 'Szerződések', works: 'Üzemek' },
+    jobNote: (delivered: number, amount: number, left: string) =>
+      `Szerződés: ${delivered} / ${amount} megérkezett, hátra: ${left}`,
     scopeView: 'Nézetben',
     scopeAll: 'Mind',
     inView: (n: number) => `${n} a nézetben`,
@@ -1184,6 +1327,11 @@ export const HU: Strings = {
     week: 'Egy hét, az utolsó kör alapján',
     income: 'Bevétel',
     afterFirstLoop: 'az első kör után',
+    lastTrip: 'Utolsó út',
+    thisTrip: 'Ez az út eddig',
+    tripDelivered: 'Leszállítva',
+    tripWorth: 'Az áru értéke',
+    tripPaid: 'Neked fizették',
     stops: 'Megállók',
     repeats: 'ismétlődik',
     engine: 'Mozdony',
@@ -1284,6 +1432,16 @@ export const HU: Strings = {
     refuelShort: 'Nincs elég üzemanyag és víz ehhez a csoporthoz; nem fogyott nyersanyag',
   },
   depot: {
+    carries: (cargo: string, station: string) =>
+      `Szállítja ezt: ${cargo} (ezt termeli: ${station})`,
+    cannotCarry: (cargo: string) => `Ezt nem szállítja: ${cargo}`,
+    emptyTitle: 'Ez a vonat üresen futna',
+    emptyText: (cargo: string, station: string) =>
+      `Egyik kocsija sem szállítja ezt: ${cargo}, pedig ezt termeli: ${station}.`,
+    emptyNoWagons: (cargo: string, station: string) =>
+      `Nincs kocsija, pedig ezt termeli: ${station} (${cargo}).`,
+    emptyYes: 'Indítás így is',
+    emptyNo: 'Kocsik módosítása',
     title: 'Pályaudvar',
     trains: 'Forgalomban lévő vonatok',
     consist: 'Szerelvény',
@@ -1323,7 +1481,10 @@ export const HU: Strings = {
     } as Record<string, string>,
     trainCount: (n: number) => `${n} vonat`,
     gateOpen: 'Kapu szabad',
-    gateShut: 'Nem indulhat',
+    gateShut: 'Kapu foglalt',
+    gateBusyNow: 'A kapu foglalt',
+    firstTrainTip: 'Első vonatnak a Teherszállítás a könnyű indulás: maga találja meg az árut.',
+    useFreight: 'Teherszállítás',
     stripHint: 'Kattintás: leveszi · húzás vagy ← →: arrébb viszi',
     rollOut: 'Kigördülés',
     gateAt: (d: string, x: number, y: number, first: string) =>
@@ -1371,6 +1532,8 @@ export const HU: Strings = {
     pickLoco: 'Válassz mozdonyt',
     maxWagons: (n: number) => `Ez a mozdony legfeljebb ${n} kocsit húz`,
     stops: 'Megállók',
+    /** after a number Hungarian counts in the singular */
+    stopCount: (n: number) => `${n} megálló`,
     noStops: 'Nincs megálló. Adj hozzá állomást lent.',
     addStop: 'Megálló hozzáadása',
     noStations: 'Előbb építs állomásokat.',
@@ -1411,6 +1574,8 @@ export const HU: Strings = {
     },
     next: 'következő',
     moveUp: 'Feljebb',
+    moveDown: 'Lejjebb',
+    lastStop: 'Már az utolsó megálló',
     firstStop: 'Már az első megálló',
     removeStop: 'Megálló törlése',
     add: 'Hozzáad',
@@ -1565,6 +1730,8 @@ export const HU: Strings = {
       `Egyszer fizetsz, és ${n} receptkártyából választasz egyet. Egy már ismert kártya helyette anyagot ad vissza.`,
     unlockBtn: (price: string) => `Recept feloldása (${price})`,
     drawPending: 'Előbb válassz kártyát',
+    lockedAge: (age: string) => `Ennek a korszaknak a receptjei itt nyílnak meg: ${age}`,
+    lockedRecipe: (age: string) => `Ismert, de csak innen építhető: ${age}`,
     pickTitle: 'Válassz egy receptet, amelyet megtartasz',
     pickHint: 'A többi kártya elvész, amint választasz.',
     ownedBadge: (refund: string) => `Ismert: ${refund} visszajár`,
@@ -1636,9 +1803,22 @@ export const HU: Strings = {
       water: 'Víz',
       carries: 'Szállít',
       takes: 'Fogad',
+      skill: 'Képesség',
       track: 'Pálya',
     },
     wagon: (carries: string, units: number) => `${carries} · ${units} egység`,
+    mends: (times: number) => `pályát javít, ${comma(times)}× sebességgel`,
+    skill: {
+      junctions: 'váltón és kereszteződésen kétszer gyorsabb',
+      broken: 'tönkrement pályán kétszer gyorsabb',
+      wire: 'vezeték alatt kétszer gyorsabb',
+      bedding: 'a megjavított pálya 10 napig 30%-kal lassabban kopik',
+      neighbours: 'a szomszédos pályát is javítja, fele sebességgel',
+      early: 'már 70% alatt munkába áll',
+      cheap: '25%-kal olcsóbb javítás',
+      thrifty: 'Karbantartás módban feleannyit fogyaszt',
+      steady: 'Karbantartás módban a kopott pályán sem lassul le',
+    },
     plan: {
       rigid: 'Merev test',
       tender: 'Mozdony és szerkocsi',
@@ -1684,6 +1864,7 @@ export const HU: Strings = {
     freeOnly: 'Csak szabadok',
     count: (n: number) => `${n} tétel`,
     countOf: (n: number, all: number) => `${n} / ${all} tétel`,
+    stack: (n: number) => `x${n}`,
     empty: 'Nincs találat.',
     copies: (n: number) => `${n} példány`,
     lv: (l: number) => `Sz. ${l}`,
@@ -1713,12 +1894,12 @@ export const HU: Strings = {
       powerPerTile?: number;
     }) =>
       l.type === 'steam'
-        ? `Gőz · ${l.fuelCap} üzemanyag, ${l.waterCap} víz · ${l.fuelPerTile}/${l.waterPerTile} csempénként`
+        ? `Gőz · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} csempénként`
         : l.type === 'diesel'
-          ? `Dízel · ${l.fuelCap} olaj · ${l.fuelPerTile} csempénként`
-          : `Villamos · ${l.powerPerTile} áram csempénként`,
+          ? `Dízel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} csempénként`
+          : `Villamos · ${amountOf('power', l.powerPerTile)} csempénként`,
     serviceLine: (service: string, cap: number) =>
-      `Tankolókocsi: +${cap} ${service === 'battery' ? 'áram' : service === 'fuel' ? 'olaj' : 'szén'}, kocsinként 10%-kal kisebb fogyasztás (csak ${service === 'coal' ? 'gőz' : service === 'fuel' ? 'dízel' : 'villamos'}mozdonyoknak)`,
+      `Tankolókocsi: ${amountOf(service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal', cap, '+')}, kocsinként 10%-kal kisebb fogyasztás (csak ${service === 'coal' ? 'gőz' : service === 'fuel' ? 'dízel' : 'villamos'}mozdonyoknak)`,
     maxLevel: 'Legmagasabb szint',
     assignedTo: (n: string) => `Forgalomban: ${n}`,
     inDepot: 'Pályaudvaron',
@@ -1751,19 +1932,22 @@ export const HU: Strings = {
     sfx: 'Effektek',
     music: 'Zene',
     soundGroups: {
-      weather: { label: 'Időjárás', covers: 'A szél' },
+      weather: { label: 'Időjárás', covers: 'Szél és eső' },
       environment: { label: 'Környezet', covers: 'Madarak és tücskök' },
       ui: { label: 'Kezelőfelület', covers: 'Gombok és képernyők' },
       building: { label: 'Építés', covers: 'Lerakás és bontás' },
-      trains: { label: 'Vonatok', covers: 'Indulás, füttyszó, érkezés' },
-      events: { label: 'Események', covers: 'Szerződések, korok, fejlesztések, gyártás' },
+      trains: { label: 'Vonatok', covers: 'Kerekek, motorok, füttyszó, érkezés' },
+      money: { label: 'Pénz', covers: 'Szállítások, kifizetések, szerződések' },
+      events: { label: 'Események', covers: 'Korok, fejlesztések, földvásárlás, gyártás' },
     },
     audioNote:
-      'A játékot a Pastoral Pulse nyitja, utána mind a nyolc szám véletlen sorrendben szól, körönként. A kikapcsolt sor megtartja a szintjét.',
+      'A gőzkorban négy gőzös szám szól, a későbbi korokban a másik négy, véletlen sorrendben, körönként. A kikapcsolt sor megtartja a szintjét.',
     gameplay: 'Játékmenet',
     language: 'Nyelv',
-    languageNote: 'A nyelvváltás újratölti az oldalt; a folyamatban lévő játékot előbb menti.',
-    languageHeld: 'A nyelv nem változott: a játékot vagy a beállítást nem sikerült menteni.',
+    languageNote:
+      'A váltás azonnal látszik, a játék közben tovább fut; a választás a következő látogatásra is megmarad.',
+    languageHeld:
+      'A nyelv csak erre a látogatásra változott: a böngésző nem tárolta el a beállítást.',
     edgeScroll: 'Görgetés a képernyő szélén',
     autosave: 'Automatikus mentés (percenként)',
     dayNight: 'Nappalok és éjszakák',
@@ -1782,6 +1966,11 @@ export const HU: Strings = {
           { keys: ['W A S D'], text: 'A térkép mozgatása; a nyilak is' },
           { keys: ['Középső húzás'], text: 'A térkép mozgatása' },
           { keys: ['Görgő'], text: 'Nagyítás és kicsinyítés' },
+          { keys: ['PageUp', 'PageDown'], text: 'Nagyítás és kicsinyítés, a nézet közepe körül' },
+          {
+            keys: ['Képernyő széle'],
+            text: 'A mutatót a szélen tartva a térkép mozog (a Beállítások kikapcsolják)',
+          },
           { keys: ['M'], text: 'Áttekintő térkép, és vissza' },
           {
             keys: ['R', 'Enter'],
@@ -1833,6 +2022,22 @@ export const HU: Strings = {
         rows: [
           { keys: ['Ctrl+Z'], text: 'Az utolsó lépés visszavonása' },
           { keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], text: 'Újra végrehajtja' },
+        ],
+      },
+      {
+        title: 'Egér',
+        rows: [
+          {
+            keys: ['Bal klikk'],
+            text: 'A kézben tartott elem lerakása, vagy állomás, vonat, épület kijelölése',
+          },
+          { keys: ['Bal húzás'], text: 'Sín lerakása a húzás mentén; elengedéskor megépül' },
+          {
+            keys: ['Jobb klikk'],
+            text: 'Az eszköz eldobása; eszközzel a kézben egy elem fölött eltávolítja (Ctrl+Z visszahozza)',
+          },
+          { keys: ['Minitérkép-klikk'], text: 'A kamera odaugrik' },
+          { keys: ['[', ']'], text: 'Fúró: egy szinttel sekélyebb, egy szinttel mélyebb' },
         ],
       },
     ],
@@ -1937,6 +2142,7 @@ export const HU: Strings = {
   },
   savedGames: {
     title: 'Mentett játékok',
+    noSaves: 'Még nincs elnevezett mentés. A fenti Mentés fülön adj nevet egynek.',
     save: 'Mentés',
     load: 'Betöltés',
     saveOff: 'Még nem folyik játék: folytasd vagy kezdj újat, utána menthetsz.',
@@ -1996,13 +2202,23 @@ export const HU: Strings = {
     recommended: 'Javasolt',
     buildFrom: 'Építés innen',
     production: 'Termelés',
+    changesTitle: 'Mit változtat',
     easy: {
       name: 'Könnyű',
       tagline: 'Egy közös készlet',
+      gist: 'Építéshez nem kell szállítani: minden áru azonnal közös, és a termelési láncok rövidek.',
       lines: [
         'Minden, amit termelsz, rögtön a közös készletbe kerül.',
         'Nincsenek raktárak.',
-        'Szabad építkezésre való.',
+        'A termelési láncok rövidek: kevesebb lépés a nyersanyagtól a kész áruig.',
+      ],
+      changes: [
+        '22 500 $-ral indulsz, kétszer annyi szén és víz van a készletben, de búza nincs.',
+        'A szerződések 50%-kal többet fizetnek, 50%-kal több időt adnak, a lemaradás nem kerül semmibe.',
+        'Az események feleannyiszor jönnek, és soha nem lassítják a vonalat vagy a városokat.',
+        'A sín feleannyira kopik, a javítás a Normálénak a fele.',
+        'A vonatok 30%-kal kevesebb üzemanyagot égetnek.',
+        'Minden korszak 30%-kal kevesebbet kér a belépéshez.',
       ],
       build: 'Közös készlet',
       chain: 'Egyszerű láncok',
@@ -2010,10 +2226,18 @@ export const HU: Strings = {
     normal: {
       name: 'Normál',
       tagline: 'Vidd a pályaudvarra',
+      gist: 'A vonataid viszik az árut a pályaudvarra, onnan bárhol felhasználható. Teljes termelési láncok.',
       lines: [
         'Az áru a raktárakban és a városi készletekben vár, amíg egy vonat pályaudvarra nem viszi.',
         'A pályaudvaron lévő áru bárhol elkölthető.',
         'A városok a közös készletből veszik, amijük hiányzik.',
+      ],
+      changes: [
+        '15 000 $-ral indulsz.',
+        'A szerződések a felsorolt összeget, határidőt és bírságot hozzák.',
+        'Az események olyan gyakran jönnek, ahogy a játék dobja őket.',
+        'A sín a szokásos ütemben kopik; a javítás az építési ár 40%-a.',
+        'Az üzemanyag és a korszakcélok a felsoroltak szerint.',
       ],
       build: 'Közös készlet',
       chain: 'Teljes láncok',
@@ -2021,10 +2245,19 @@ export const HU: Strings = {
     hard: {
       name: 'Nehéz',
       tagline: 'Minden készlet külön',
+      gist: 'Nincs közös készlet: minden készlet a saját árut tartja, így minden ellátási vonalat te tervezel. Teljes termelési láncok.',
       lines: [
         'Nincs közös készlet. Minden készlet a saját árut tartja.',
         'Az építkezések az anyagot egy 24 csempén belüli készletből kapják.',
         'A városokat vonattal kell ellátni.',
+      ],
+      changes: [
+        '9 500 $-ral indulsz.',
+        'A szerződések 25%-kal kevesebbet fizetnek, a határidő 20%-kal rövidebb, a lemaradás kétszeres bírsággal jár.',
+        'Az események 50%-kal gyakrabban jönnek, keményebben érintik a vonalat és a városokat, és ha magadra hagyod, pénzbe kerül.',
+        'A sín 50%-kal gyorsabban kopik, a javítás az építési ár 60%-a.',
+        'A vonatok 20%-kal több üzemanyagot égetnek.',
+        'Minden korszak 30%-kal többet kér a belépéshez.',
       ],
       build: 'Készletek 24 csempén belül',
       chain: 'Teljes láncok',
@@ -2044,8 +2277,11 @@ export const HU: Strings = {
     tuning: 'Játékhangolás',
     content: 'Tartalomszerkesztő',
     credits: 'Készítők',
-    controls: 'Irányítás',
-    controlsHint: 'A billentyűk, a Beállításokban',
+    sandbox: 'Homokozó',
+    sandboxTip: 'Játékhangolás és Tartalomszerkesztő',
+    sandboxNote: 'Eszközök, amelyek a játék szabályait változtatják meg, nem játszanak vele.',
+    tuningHint: 'Csúszkák a játékszabályokhoz, és mentett beállítások',
+    contentHint: 'A mozdonyok, kocsik, áruk és épületek szerkeszthető táblázatai',
     newGameHint: 'Új térkép: mag, majd nehézség',
     savedGamesHint:
       'Az automatikus vagy egy elnevezett mentés betöltése; elnevezett mentések törlése',
@@ -2168,7 +2404,9 @@ export const HU: Strings = {
     closeHint: (key: string | null) =>
       key && key !== 'Esc' ? `Bezárás · Esc vagy ${key}` : 'Bezárás · Esc',
     hotkey: (key: string) => `Gyorsbillentyű: ${key}`,
-    pausedHint: 'Amíg egy menü nyitva van, áll az óra.',
+    pausedHint:
+      'Amíg ez a képernyő nyitva van, áll az óra, mert döntened kell valamiben. Bezárva újra megy.',
+    runningHint: 'Ez a képernyő nyitva van, de az idő telik. A szóköz megállítja.',
     clear: 'Törlés',
   },
   editor: {
@@ -2281,6 +2519,9 @@ export const HU: Strings = {
       'Ez a tábla nem olyan alakú, amilyet a szerkesztő olvas. Állítsd vissza az alapadatokra, vagy importálj javítottat.',
   },
   train: {
+    noWagonFor: (cargo: string) => `Nincs kocsi ehhez: ${cargo}`,
+    loadingFill: (have: number, cap: number, cargo: string) => `Rakodás: ${have}/${cap} ${cargo}`,
+    leavesIn: (time: string) => `kb. ${time} múlva indul`,
     title: 'Vonat',
     consist: 'Szerelvény és tartályok',
     tripStats: 'Kör statisztikái',
@@ -2348,7 +2589,7 @@ export const HU: Strings = {
       maintenance: 'Karbantartás',
     },
     modeHint: {
-      schedule: 'Statikus: pontosan a lenti megállólistát követi.',
+      schedule: 'Pontosan a lenti megállólistát követi.',
       transport: 'Dinamikus: utasok az állomások között.',
       contract: 'Dinamikus: az elfogadott szerződéseket viszi a kiindulási helyről a célba.',
       freight:
@@ -2364,7 +2605,8 @@ export const HU: Strings = {
     refuelled: 'Tankolt',
     gathered: 'Felvett',
     delivered: 'Leszállított',
-    income: 'Bevétel',
+    worth: 'Az áru értéke',
+    income: 'Bevétel (viteldíj, szerződés)',
     emergency: 'Sürgősségi tankolás (dupla ár)',
     emergencyHint:
       'Dupla áron feltölti a tartályokat a vonat elérhető készletéből: a városáéból, vagy az építési hatótávon belüli legközelebbiből. A személyzet ott fizeti ki a tartozását.',
@@ -2378,10 +2620,11 @@ export const HU: Strings = {
   },
   market: {
     title: 'Piac',
+    sellThat: (good: string) => `Eladás: ${good}`,
     resource: 'Nyersanyag',
     have: 'Készleten',
-    buyPrice: 'Vétel',
-    sellPrice: 'Eladás',
+    buyPrice: 'Vételár',
+    sellPrice: 'Eladási ár',
     buy: 'Vesz',
     sell: 'Elad',
     full: 'A készlet megtelt',
@@ -2396,6 +2639,7 @@ export const HU: Strings = {
       `Az üzemanyagok (${goods}) ára lassú, heti bolyongással legfeljebb ±${pct}%-ot változik. Ha egy áru elfogy és megvesszük, az ára felmegy (bármelyik árué), és a vásárlás végeztével visszacsúszik.`,
     hint: 'Az árak egységárak. Egy készlet minden áruból a felső határáig tart.',
     autoBuy: 'Auto',
+    autoBuyTip: 'Automatikus vétel: ha ez az áru elfogy, magától megveszi piaci áron.',
     autoBuyHint:
       'Automatikus vétel: ha ez az áru elfogy, piaci áron megvesszük, az üzemeknek és a vonatoknak is, és az ára emelkedik. Drága, és csődbe is vihet.',
     autoBuyFood: 'A lakosság élelmét mindig megvesszük, ha elfogy.',
@@ -2427,6 +2671,28 @@ export const HU: Strings = {
     shownStore: (name: string) => `A sávon látható készlet: ${name}`,
     producedDay: 'Beérkezett / múlt hét',
     consumedDay: 'Elhasznált / múlt hét',
+    netDay: 'Nettó / nap',
+    madeDay: 'Termelt / nap',
+    trainsInDay: 'Vonattal érkezett / nap',
+    usedDay: 'Elhasznált / nap',
+    trainsOutDay: 'Vonattal elvitt / nap',
+    builtToday: 'Építésre ma elment',
+    money: {
+      sales: 'Eladások / nap',
+      contracts: 'Szerződéses kifizetések / nap',
+      fares: 'Jegybevétel / nap',
+      gains: 'Jutalmak és ajándékok / nap',
+      purchases: 'Vásárolt áru / nap',
+      upkeep: 'Fenntartás és javítás / nap',
+      fines: 'Bírságok / nap',
+      losses: 'Események okozta veszteség / nap',
+      build: 'Építésre ment / nap',
+      unbuild: 'Bontásból visszajött / nap',
+    },
+    netHint:
+      'A termelt és a vonattal érkezett mennyiség, levonva az elhasználtat és az elvitt részt. Az építés nincs benne.',
+    netWait: 'A napi érték az első játéknap után jelenik meg.',
+    netWindow: (days: string) => `Az elmúlt ${days} játéknapra`,
     buying: 'Vásároljuk, pénz / játékperc',
     buyingHint:
       'Elfogyott, ezért piaci áron vesszük, és az ára emelkedik. A költség az utolsó játékperc összege (60 másodperc játékidő, ami gyorsabb sebességnél hamarabb telik el).',
@@ -2491,8 +2757,12 @@ export const HU: Strings = {
       `${x},${y} kapu: ${present}; ${name} ezt igényli: ${needs}`,
     gateNoTrack: (x: number, y: number) => `${x},${y} kapu: nincs sín`,
     gateStub: (x: number, y: number) => `${x},${y} kapu: a sín rögtön a kapu után véget ér`,
+    gateTrainAhead: (x: number, y: number) =>
+      `${x},${y} kapu: a kapu mögött rögtön egy vonat áll az úton`,
     gateRoom: (x: number, y: number, run: number, need: number) =>
       `${x},${y} kapu: ${dec(run, 1)} csempe a kifutó, a szerelvény ${dec(need, 1)} hosszú`,
+    gateRoomTrain: (x: number, y: number, run: number, need: number) =>
+      `${x},${y} kapu: ${dec(run, 1)} csempe után vonat áll az úton, a szerelvény ${dec(need, 1)} hosszú`,
     gateBusy: (x: number, y: number) => `${x},${y} kapu: vonat áll rajta`,
     gateNoRoute: (x: number, y: number, s: string) =>
       `${x},${y} kapu: nincs a szerelvény számára járható út ide: ${s}`,
@@ -2835,7 +3105,7 @@ export const HU: Strings = {
       reach: 'Az építkezést egy {reach} csempén belüli készlet fizeti.',
       food: 'A személyzet és a lakosok minden héten élelmet esznek ({food}). A {windmill} búzából készíti ({wheat}).',
       land: 'Nyisd meg az áttekintő térképet ({key} billentyű), és kattints egy feltérképezetlen chunkra a földed mellett: így veheted meg. Az első gyűrű ára {price}.',
-      age: 'Vidd a mutatót a dátum melletti korszakra: megmutatja, hogy az egyes korszakok mit kérnek, és mit hoznak.',
+      age: 'Vidd a mutatót a dátum melletti korszakra: megmutatja, hogy az egyes korszakok mit kérnek, és mit hoznak. A korszak nem kezdődik el magától: ha a céljai teljesültek, a dátum melletti gombbal léphetsz be.',
       advisor: 'A {advisor} ({view} menü) megmondja, mi legyen a következő lépés.',
     },
     track: {
@@ -2875,6 +3145,9 @@ export const HU: Strings = {
       colBridge: 'Híd',
       colCapacity: 'Teherbírás',
       colPrice: 'Ár',
+      colCarries: 'Elbírja',
+      bridgeNeeds:
+        '{line} csak ide fektethető: {bridges}. A könnyebb híd nem bírja el, és a Fejlesztés sem emeli magasabb vonalra a rajta lévő sínt.',
       upgradeHead: 'Vonal fejlesztése',
       upgrade: '{name} ({key} billentyű):',
       upgradeSize:
@@ -3066,7 +3339,7 @@ export const HU: Strings = {
       build:
         'Gyártsd le: az árut a felső sávon látható készlet adja. A ritkább modell többe kerül, és a gyártás el is romolhat; ilyenkor az áru {pct}-a visszajön.',
       anyAge:
-        'A receptek korszak szerint rendezettek, de bármelyiket bármikor húzhatod. A mozdonynak attól még kell az üzemanyaga vagy a vezetéke, és olyan vonal, amely elbírja az osztályát.',
+        'A receptek a korszakukkal nyílnak meg: csak a mostani vagy egy korábbi korszak receptjét oldhatod fel és gyárthatod le. A későbbi korszak fülén lakat és a megnyitó korszak neve látszik; a későbbi korszakból megmaradt recept arra vár, hogy az a korszak elkezdődjön. A mozdonynak attól még kell az üzemanyaga vagy a vezetéke, és olyan vonal, amely elbírja az osztályát.',
       starters: '{roster}: {key} billentyű.',
       colAge: 'Korszak',
       colEngine: 'Mozdony',

@@ -1,11 +1,11 @@
 import { el } from './dom';
 import type { AtlasRegistry } from '../engine/atlas';
-import { spriteImg } from './spritePreview';
+import { chipEl, costChips, setRich } from './resIcon';
+import { placementReason } from './resTokens';
 import type { Cost } from '../data/content';
 import { controlsHint, type ToolItem } from './buildBar';
 import { buildIcon, itemPicture } from './buildIcons';
 import type { RunPlan } from './autoCrossing';
-import { cargoName } from '../sim/cargo';
 import type { Placement } from './buildController';
 import type { Builder } from '../sim/build';
 import { rules } from '../sim/rules';
@@ -47,7 +47,7 @@ export function paymentOf(builder: Builder, p: Placement | null): Payment | null
   if (paid.ok) return null;
   const near = hasGlobalStock() ? stores.global : stores.nearest(at.x, at.y)[0];
   const short = Object.keys(near ? near.missing(check.cost) : check.cost);
-  return { ok: false, text: paid.reason ?? '', short };
+  return { ok: false, text: placementReason(paid) ?? '', short };
 }
 
 /** What the card says of a run being dragged. */
@@ -102,19 +102,14 @@ export class BuildInfo {
     if (item) this.renderItem(item, true);
     else this.root.style.display = 'none';
   }
-  /** A resource's icon and amount, red when `short` of it. */
-  private amount(k: string, v: number, short = false) {
-    const e = el(
-      'span',
-      { class: `bi-res ${short ? 'red' : ''}` },
-      spriteImg(this.atlas, `icons/${k}`, 1, 'sprite-preview res-icon'),
-      el('span', { text: String(v) }),
-    );
-    e.setAttribute('title', cargoName(k));
-    return e;
+  /** The line that says which store pays, or why none can (its missing goods as red chips). */
+  private payLine(pay: Payment) {
+    const p = el('p', { class: `bi-p ${pay.ok ? '' : 'red'}` });
+    setRich(p, pay.text);
+    return p;
   }
   private amounts(cost: Cost) {
-    return Object.entries(cost).map(([k, v]) => this.amount(k, v));
+    return costChips(this.atlas, cost);
   }
   /** A recipe in icons: what goes in (or its alternative), an arrow, what comes out. */
   private recipeLine(r: NonNullable<ToolItem['recipe']>) {
@@ -139,15 +134,19 @@ export class BuildInfo {
     const costs = el('div', { class: 'bi-line' });
     if (item.costText || !cost.length)
       costs.append(el('span', { class: 'dim', text: item.costText ?? STR.build.free }));
-    else cost.forEach(([k, v], i) => costs.append(this.amount(k, v, short[i])));
+    else
+      cost.forEach(([k, v], i) =>
+        costs.append(chipEl({ id: k, amount: String(Math.ceil(v)), short: short[i] }, this.atlas)),
+      );
     const close = btn('', () => this.onClose?.(), 'panel-x');
     close.append(buildIcon('close', 14));
     const body = el(
       'div',
       { class: 'panel-body bi-scroll' },
       item.desc ? el('p', { class: 'bi-p', text: item.desc }) : '',
-      sectionHeader(STR.toolbar.secCost),
-      costs,
+      // the button and its tooltip already give the price: the card names it only when the store
+      // that would pay falls short (red), or when it is words rather than amounts
+      ...(short.some(Boolean) || item.costText ? [sectionHeader(STR.toolbar.secCost), costs] : []),
       ...(item.recipe
         ? [
             sectionHeader(
@@ -160,7 +159,7 @@ export class BuildInfo {
       ...(item.place
         ? [sectionHeader(STR.toolbar.secWhere), el('p', { class: 'bi-p', text: item.place })]
         : []),
-      pay ? el('p', { class: `bi-p ${pay.ok ? '' : 'red'}`, text: pay.text }) : '',
+      pay ? this.payLine(pay) : '',
       ...(run
         ? [
             sectionHeader(STR.toolbar.secRun, STR.toolbar.runSize(run.tiles, run.curves)),

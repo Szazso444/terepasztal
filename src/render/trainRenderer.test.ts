@@ -962,3 +962,57 @@ describe('TrainRenderer load on a ramp', () => {
       b.forEach((v, i) => expect(l[i], `component ${i}`).toBeCloseTo(v, 6));
     });
 });
+
+describe('TrainRenderer depth of the undercarriage', () => {
+  /** A standing medium locomotive on a straight rail, and the layer it is drawn in. */
+  function standing() {
+    const spec = vehicleSpec({ size: 'medium' }),
+      rail = new Polyline([
+        { x: -4, y: 0 },
+        { x: 4, y: 0 },
+      ]),
+      pose = poseVehicle(rail, 4 + spec.L / 2, spec),
+      def = { id: 'test', type: 'diesel', body: 'box', paint: 'iron', size: 'medium' } as LocoDef,
+      train = {
+        id: 1,
+        locos: [{ def }],
+        wagons: [],
+        reversed: false,
+        vehicleSpecs: [spec],
+        vehiclePoses: [pose],
+        prevVehiclePoses: [pose],
+      } as unknown as Train,
+      layer = new Container({ sortableChildren: true }),
+      renderer = new TrainRenderer(fakeAtlas().atlas, layer);
+    return { train, layer, renderer };
+  }
+  it('is set to the lowest segment depth, and a standing train leaves the layer unsorted', () => {
+    const { train, layer, renderer } = standing();
+    renderer.update([train], 1);
+    const body = layer.children[0] as Sprite,
+      under = layer.children[1] as Container;
+    expect(under.zIndex).toBe(body.zIndex - 1);
+    layer.sortDirty = false;
+    for (let i = 0; i < 3; i++) renderer.update([train], 1);
+    expect(layer.sortDirty).toBe(false);
+    expect(under.zIndex).toBe(body.zIndex - 1);
+  });
+  it('changes the depth once, not through Infinity, when the train moves', () => {
+    const { train, layer, renderer } = standing();
+    renderer.update([train], 1);
+    const under = layer.children[1] as Container,
+      seen: number[] = [];
+    let value = under.zIndex;
+    Object.defineProperty(under, 'zIndex', {
+      get: () => value,
+      set: (v: number) => {
+        seen.push(v);
+        value = v;
+      },
+    });
+    (train.vehiclePoses[0] as unknown as VehiclePose).segments.forEach((s) => (s.x += 1.5));
+    renderer.update([train], 1);
+    expect(seen.length).toBeLessThanOrEqual(1);
+    expect(seen.every((v) => Number.isFinite(v))).toBe(true);
+  });
+});

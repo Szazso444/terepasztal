@@ -42,6 +42,8 @@ import {
 import { FRINGE_EARTH, PAVING_FAR, PAVING_FRINGE, PAVING_SOLID, TownPaving } from './townPaving';
 import { BuildingYards } from './buildingYard';
 import { pavingFade, RoadPaint } from './roadPaint';
+import { ledgeAt, tuftShows } from './cliffFace';
+import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
 import { Biome, Terrain } from '../world/tiles';
 
@@ -169,6 +171,7 @@ self.onmessage = async (event: MessageEvent) => {
           // paving alone shows and the ground under it is not painted.
           pave = paving.near(tileIndex) ? paving.distance(tx, ty) : -PAVING_FAR,
           solid = pave >= PAVING_SOLID;
+        wallLight = !solid;
         // Pilot: the climate's own ground between the stones (desert sand, taiga moss...).
         const stoneGround = !relief.style.biomeTops
           ? 0
@@ -196,16 +199,17 @@ self.onmessage = async (event: MessageEvent) => {
             // levels within about a tile, or on mountains, are rock.
             const bank = unit((levels - 0.8) / 0.6);
             slope = unit((levels - 0.3) / 0.7);
-            if (bank > 0) {
+            // The level tread at a tile's centre inside a stair of banks is part of the wall: rock
+            // like the banks either side of it, not a patch of ground floating on them.
+            const ledge = ledgeAt(map, relief, tx, ty);
+            if (ledge > 0 || bank > 0) {
               const stacked =
-                terrain === Terrain.Mountain ? 1 : unit((levelSpan(tx, ty) - 1.4) / 0.4);
-              const outcrop = unit(
-                (surfaceNoise(wx * 1.4, wy * 1.4, 631) -
-                  0.6 +
-                  (surfaceNoise(wx * 5, wy * 5, 637) - 0.5) * 0.12) /
-                  0.1,
-              );
-              steep = bank * Math.max(stacked, outcrop);
+                terrain === Terrain.Mountain ? 1 : unit((levelSpan(tx, ty) - 1.8) / 0.2);
+              // Rock shows only where banks stack or on mountains. A one-level bank stays grass: its
+              // 'odd outcrop' was noise on the steepest hairline of the bank, so it drew thin ruler-straight
+              // slivers of rock along the slope and bare grey patches under trees.
+              // the faint tail of the blend is dropped: it showed as pale hairlines along a bank
+              steep = unit((Math.max(bank * stacked, ledge * stacked) - 0.2) / 0.5);
             } else steep = 0;
           } else
             steep = unit((levels - 1.4 + (surfaceNoise(wx * 3, wy * 3, 617) - 0.5) * 0.6) / 0.4);
@@ -254,7 +258,7 @@ self.onmessage = async (event: MessageEvent) => {
             if (river.bank > 0 && channel < 1) {
               surfaceColor(source, Material.Bank, wx * 2, wy * 2, wet);
               for (let c = 0; c < 3; c++) {
-                const damp = part[c] * 0.8 + (wet[c] - BANK_MEAN[c]) * 0.33;
+                const damp = part[c] * 0.74 + (wet[c] - BANK_MEAN[c]) * 0.33;
                 part[c] += (damp - part[c]) * 0.8 * river.bank;
               }
             }
@@ -273,6 +277,20 @@ self.onmessage = async (event: MessageEvent) => {
             }
           }
           for (let c = 0; c < 3; c++) color[c] += part[c] * weight;
+        }
+        // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
+        // not one carpet (render only: the terrain and biome planes are untouched)
+        if (!solid && waterWeight < 1) {
+          // value noise stays near the middle, so it is stretched to use the whole range
+          const n =
+              surfaceNoise(tx / 12, ty / 12, 711) * 0.65 + surfaceNoise(tx / 5, ty / 5, 713) * 0.35,
+            k = Math.max(-1, Math.min(1, (n - 0.5) * 12)) * (1 - waterWeight),
+            // one slower drift of hue over about 24 tiles
+            drift = Math.max(-1, Math.min(1, (surfaceNoise(tx / 24, ty / 24, 717) - 0.5) * 8)),
+            lift = 1 + 0.14 * k;
+          color[0] *= lift + 0.06 * k + 0.04 * drift;
+          color[1] *= lift;
+          color[2] *= lift - 0.08 * k - 0.05 * drift;
         }
         // A building's yard and its door paths are worn into its ground (buildingYard.ts), under
         // the paving; they keep out of the water and off a steep bank, as a yard is level ground.
@@ -408,7 +426,11 @@ self.onmessage = async (event: MessageEvent) => {
         ix <= Math.ceil((x + w + ox + 0.7) / 0.18);
         ix++
       ) {
-        if (hash2(ix, iy, 238) > grassDetail(ix * 0.18, iy * 0.18) * 0.34) continue;
+        const tuftRoll = hash2(ix, iy, 238),
+          tuftShare = grassDetail(ix * 0.18, iy * 0.18) * 0.34;
+        // clumps and gaps (clusters.ts): the cheap test first, the field only for the few that pass
+        if (tuftRoll > tuftShare * PEAK) continue;
+        if (tuftRoll > tuftShare * clusterDensity('tuft', ix * 0.18, iy * 0.18, map.seed)) continue;
         const tx = ix * 0.18 - ox + (hash2(ix, iy, 111) - 0.5) * 0.15,
           ty = iy * 0.18 - oy + (hash2(ix, iy, 114) - 0.5) * 0.15;
         if (tx < -0.5 || ty < -0.5 || tx >= map.w - 0.5 || ty >= map.h - 0.5) continue;
@@ -422,6 +444,8 @@ self.onmessage = async (event: MessageEvent) => {
         const tile = Math.round(ty) * map.w + Math.round(tx);
         const line = snowLineAt(map, snowLevels, tile) - 0.25;
         if (reliefHeight(map, relief, tx, ty) / relief.style.step >= line) continue;
+        // none on a wall, nor on a ledge in it, nor on ground a taller bank hides from the camera
+        if (raised && !tuftShows(map, relief, tx, ty)) continue;
         const sx = (tx - ty) * 32 - left,
           sy = (tx + ty) * 16 - reliefHeight(map, relief, tx, ty) - top;
         const length = 1.6 + hash2(ix, iy, 17) * 1.5;
@@ -436,7 +460,8 @@ self.onmessage = async (event: MessageEvent) => {
         ix++
       ) {
         const r = hash2(ix, iy, 812);
-        if (r > 0.045) continue;
+        if (r > 0.045 * PEAK) continue;
+        if (r > 0.045 * clusterDensity('pebble', ix * 0.4, iy * 0.4, map.seed)) continue;
         const tx = ix * 0.4 - ox + (hash2(ix, iy, 819) - 0.5) * 0.3,
           ty = iy * 0.4 - oy + (hash2(ix, iy, 817) - 0.5) * 0.3;
         if (tx < -0.5 || ty < -0.5 || tx >= map.w - 0.5 || ty >= map.h - 0.5) continue;
@@ -545,6 +570,8 @@ const EXPOSED = [1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 
 /** The bank swatch's mean colour: its gravel shows as light and dark about this. */
 const BANK_MEAN = [118, 108, 92];
 const gradient = [0, 0];
+/** Level treads inside a wall take the wall's light (off under solid paving, which is level). */
+let wallLight = true;
 /** Surface slope in world pixels per tile at (x, y): the analytic derivative of its corners. */
 function faceGradient(x: number, y: number) {
   const tx = Math.floor(x + 0.5),
@@ -559,11 +586,47 @@ function faceGradient(x: number, y: number) {
   if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return;
   if (relief.tiles) {
     // Terraces: the rounded banks have no corner formula; measure the surface itself.
-    const d = 0.05;
-    gradient[0] =
-      (reliefHeight(map, relief, x + d, y) - reliefHeight(map, relief, x - d, y)) / (2 * d);
-    gradient[1] =
-      (reliefHeight(map, relief, x, y + d) - reliefHeight(map, relief, x, y - d)) / (2 * d);
+    // measured over a wide step (and averaged with a narrow one), so a terrace riser grades into its
+    // neighbours instead of lighting as a stripe: the normal is smooth where the heights are stepped
+    // a level top stays level to the light, whatever stands beside it
+    const gx = reliefHeight(map, relief, x + 0.05, y) - reliefHeight(map, relief, x - 0.05, y),
+      gy = reliefHeight(map, relief, x, y + 0.05) - reliefHeight(map, relief, x, y - 0.05);
+    // (a level tread inside a wall is not left level: it takes the wall's light, or it shows as a
+    // lit or dark tile-shaped patch in the rock)
+    // How far the level extends round a flat point: all of it (1) leaves the point level to the
+    // light, less of it grades the slope's light in, so a bank's foot starts shading gradually and
+    // the edge of the level top shows no ruler-straight crease.
+    let level = 1;
+    if (gx === 0 && gy === 0 && !(wallLight && ledgeAt(map, relief, x, y) > 0)) {
+      // solid paving is level to the light all over
+      if (!wallLight) return;
+      const h0 = reliefHeight(map, relief, x, y);
+      level = 0;
+      for (const d of LEVEL_REACHES)
+        if (
+          reliefHeight(map, relief, x + d, y) === h0 &&
+          reliefHeight(map, relief, x - d, y) === h0 &&
+          reliefHeight(map, relief, x, y + d) === h0 &&
+          reliefHeight(map, relief, x, y - d) === h0
+        )
+          level++;
+      level /= LEVEL_REACHES.length;
+      if (level === 1) {
+        gradient[0] = 0;
+        gradient[1] = 0;
+        return;
+      }
+    } else level = 0;
+    gradient[0] = 0;
+    gradient[1] = 0;
+    for (const d of FACE_STEPS) {
+      gradient[0] +=
+        (reliefHeight(map, relief, x + d, y) - reliefHeight(map, relief, x - d, y)) / (2 * d);
+      gradient[1] +=
+        (reliefHeight(map, relief, x, y + d) - reliefHeight(map, relief, x, y - d)) / (2 * d);
+    }
+    gradient[0] *= (1 - level) / FACE_STEPS.length;
+    gradient[1] *= (1 - level) / FACE_STEPS.length;
     return;
   }
   const a = c[k] * step,
@@ -573,6 +636,12 @@ function faceGradient(x: number, y: number) {
   gradient[0] = b - a + (a - b - e + d) * v;
   gradient[1] = e - a + (a - b - e + d) * u;
 }
+/** The reaches (tiles) a terrace's cast shadow is averaged over: more of them, a softer edge. */
+const CAST_REACHES = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2];
+/** The steps (tiles) over which the terraced surface's slope is measured and averaged. */
+const FACE_STEPS = [0.2, 0.5, 0.9, 1.3];
+/** Reaches (tiles) over which a point must be level for the light to treat it as a level top. */
+const LEVEL_REACHES = [0.06, 0.09, 0.12, 0.15];
 /**
  * Light from the tile's own surface slope, so each elevated tile reads as a face and slopes
  * change visibly at tile edges. Upper-left light.
@@ -582,21 +651,25 @@ function faceShade(x: number, y: number) {
   // a stronger light (faceLight) also reaches further down into shade and a little further up
   const k = relief.style.faceLight ?? 1;
   let shade = Math.max(
-    k > 1 ? 0.44 : 0.68,
+    k > 1 ? 0.62 : 0.74,
     Math.min(k > 1 ? 1.27 : 1.24, 1 + (gradient[0] * 0.016 - gradient[1] * 0.019) * k),
   );
-  if (relief.style.rims) {
+  // (solid paving is lit by its level alone, the rims' wide reach would shade its edge)
+  if (relief.style.rims && wallLight) {
     // Curvature: convex slope tops catch light, concave feet sit in soft shadow.
-    const d = 0.12,
-      h = reliefHeight(map, relief, x, y),
-      curve =
+    // measured over two reaches and averaged: over a short one a bank's top edge is a spike a few
+    // pixels wide, which shows as a thin ruler-straight line along the edge of every level top
+    const h = reliefHeight(map, relief, x, y);
+    let curve = 0;
+    for (const d of [0.2, 0.35])
+      curve +=
         (reliefHeight(map, relief, x + d, y) +
           reliefHeight(map, relief, x - d, y) +
           reliefHeight(map, relief, x, y + d) +
           reliefHeight(map, relief, x, y - d) -
           4 * h) /
-        (d * d);
-    shade *= Math.max(0.8, Math.min(1.16, 1 - curve * 0.0004));
+        (d * d * 2);
+    shade *= Math.max(0.94, Math.min(1.06, 1 - curve * 0.0001));
   }
   return shade;
 }
@@ -690,9 +763,26 @@ function previewLooks(
     }
   }
   if (style.shadows) {
-    const d = 0.4,
-      over = (reliefHeight(map, relief, x - d, y) - z - d * style.step * 0.9) / style.step;
-    factor *= 1 - 0.24 * unit(over / 0.6);
+    // three reaches averaged, so a terrace's edge gives a soft penumbra, not a hard black band
+    let cast = 0;
+    for (const d of CAST_REACHES)
+      cast += unit(
+        (reliefHeight(map, relief, x - d, y) - z - d * style.step * 0.9) / style.step / 0.9,
+      );
+    factor *= 1 - 0.14 * (cast / CAST_REACHES.length);
+    // a darker stripe along the foot of a cliff: the ground a higher tile stands right beside
+    if (cast > 0) {
+      const near = 0.3,
+        wall = Math.max(
+          reliefHeight(map, relief, x - near, y),
+          reliefHeight(map, relief, x, y - near),
+          reliefHeight(map, relief, x - near, y - near),
+        );
+      factor *= 1 - 0.26 * unit((wall - z) / style.step / 0.6);
+    }
   }
+  // the rock's colour drifts over many tiles, up to a tenth, more where it is steep
+  if (steep > 0.15)
+    factor *= 1 + 0.4 * (surfaceNoise(wx * 0.07, wy * 0.07, 705) - 0.5) * Math.min(1, steep);
   return factor;
 }

@@ -77,6 +77,7 @@ function forkedRoutes() {
   at(4, 0, 'branch', 0.7, { [Dir.W]: [Dir.S] });
   const track = {
     w: 8,
+    h: 2,
     get: (x: number, y: number) => {
       const l = lines.get(`${x},${y}`);
       return l ? ({ kind: 'straight', cls: l.cls, links: [] } as unknown as TrackPiece) : undefined;

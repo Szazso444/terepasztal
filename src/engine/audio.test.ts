@@ -3,7 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { audio, MUSIC_FADE_MS, sfx, SOUND_EVENTS } from './audio';
 import { Ambience } from './ambience';
 import { Synth } from './synth';
-import { AGE_MUSIC, MUSIC_TRACKS, musicForAge, trackTitle } from './musicPlaylist';
+import {
+  AGE_MUSIC,
+  MUSIC_TRACKS,
+  GENERAL_TRACKS,
+  STEAM_TRACKS,
+  musicForAge,
+  trackTitle,
+} from './musicPlaylist';
 import { Rng } from './rng';
 import { forAll, shrinkArray } from '../testing/property';
 
@@ -37,6 +44,14 @@ function fakeContext() {
     frequency: param(),
     Q: param(),
     pan: param(),
+    detune: param(),
+    playbackRate: param(),
+    threshold: param(),
+    knee: param(),
+    ratio: param(),
+    attack: param(),
+    release: param(),
+    reduction: 0,
     type: '',
     buffer: null,
     loop: false,
@@ -61,7 +76,10 @@ function fakeContext() {
     createBufferSource: node,
     createOscillator: node,
     createStereoPanner: node,
+    createDynamicsCompressor: node,
+    createConvolver: node,
     createBuffer: (_channels: number, length: number) => ({
+      length,
       getChannelData: () => new Float32Array(length),
     }),
   };
@@ -75,6 +93,8 @@ function fakeContext() {
 class FakeAudio {
   static made: FakeAudio[] = [];
   static overlaps = 0;
+  /** an element says it is playing as soon as it is asked to; a test can hold that back */
+  static autoPlaying = true;
   loop = true;
   preload = '';
   volume = 1;
@@ -93,6 +113,7 @@ class FakeAudio {
   play = vi.fn(() => {
     if (FakeAudio.made.some((el) => el !== this && el.playing)) FakeAudio.overlaps++;
     this.playing = true;
+    if (FakeAudio.autoPlaying) fire(this, 'playing');
     return Promise.resolve();
   });
   constructor(readonly src: string) {
@@ -125,6 +146,7 @@ afterEach(() => {
   vi.resetModules();
   FakeAudio.made = [];
   FakeAudio.overlaps = 0;
+  FakeAudio.autoPlaying = true;
 });
 
 describe('audio outside a browser', () => {
@@ -161,11 +183,29 @@ describe('audio outside a browser', () => {
     expect(gains[2].gain.setTargetAtTime).toHaveBeenLastCalledWith(0.25, 1, 0.2);
   });
 
-  it('adds no hiss for the rain: the wind is the only noise bed', () => {
-    const { ctx } = fakeContext();
-    const sources = vi.spyOn(ctx, 'createBufferSource');
-    new Ambience().update(ctx, 0.5, 0.5, 1, 0);
-    expect(sources).toHaveBeenCalledOnce();
+  it('keeps the rain a soft wash that follows the weather: dry is silent, a downpour is capped', () => {
+    const { ctx, gains } = fakeContext();
+    const ambience = new Ambience();
+    ambience.update(ctx, 0.5, 0.5, 0, 0);
+    const rainBed = gains[5];
+    expect(rainBed.gain.setTargetAtTime).toHaveBeenLastCalledWith(0, 1, 0.8);
+    ambience.update(ctx, 0.5, 0.5, 1, 0);
+    const [level] = rainBed.gain.setTargetAtTime.mock.lastCall as number[];
+    expect(level).toBeGreaterThan(0);
+    expect(level).toBeLessThanOrEqual(0.1);
+    // it is Weather's, so Weather at 0 silences it
+    expect(rainBed.connect).toHaveBeenCalledWith(gains[1]);
+  });
+
+  it('blows the wind up in a storm and gives it two bands that breathe', () => {
+    const { ctx, gains } = fakeContext();
+    const lfos = vi.spyOn(ctx, 'createOscillator');
+    const ambience = new Ambience();
+    ambience.update(ctx, 0.5, 0, 0, 0, 0);
+    expect(lfos).toHaveBeenCalledTimes(2);
+    const calm = gains[3].gain.setTargetAtTime.mock.lastCall![0] as number;
+    ambience.update(ctx, 0.5, 0, 0, 0, 1);
+    expect(gains[3].gain.setTargetAtTime.mock.lastCall![0] as number).toBeGreaterThan(calm);
   });
 
   it('sends the wind through Weather and the calls through Environment, each alone', () => {
@@ -173,13 +213,14 @@ describe('audio outside a browser', () => {
     const calls = vi.spyOn(ctx, 'createOscillator');
     const ambience = new Ambience();
     ambience.update(ctx, 0.5, 0, 0, 0);
-    expect(calls).not.toHaveBeenCalled(); // Environment off: no call is made, the wind goes on
+    // Environment off: no call is made (the two oscillators are the wind's slow breathing)
+    expect(calls).toHaveBeenCalledTimes(2);
     const [out, weather, environment, wind] = gains;
     expect(weather.connect).toHaveBeenCalledWith(out);
     expect(environment.connect).toHaveBeenCalledWith(out);
     expect(wind.connect).toHaveBeenCalledWith(weather);
     ambience.update(ctx, 0, 0.5, 0, 0);
-    expect(calls).toHaveBeenCalled();
+    expect(calls.mock.calls.length).toBeGreaterThan(2);
     expect(weather.gain.setTargetAtTime).toHaveBeenLastCalledWith(0, 1, 0.2);
   });
 
@@ -232,7 +273,7 @@ describe('audio in a browser', () => {
       fresh.audio.applyMusic(); // what boot does
       expect(FakeAudio.made).toHaveLength(0);
       win.fire(gesture);
-      expect(FakeAudio.made.map((el) => el.src)).toEqual([MUSIC_TRACKS[0]]);
+      expect(FakeAudio.made.map((el) => el.src)).toEqual([STEAM_TRACKS[0]]);
       expect(FakeAudio.made[0].play).toHaveBeenCalled();
     },
   );
@@ -309,157 +350,250 @@ describe('audio in a browser', () => {
     expect(FakeAudio.made[0].pause).not.toHaveBeenCalled();
   });
 
-  it('keeps the fade at two seconds or less', () => {
-    expect(MUSIC_FADE_MS).toBeGreaterThan(0);
-    expect(MUSIC_FADE_MS).toBeLessThanOrEqual(2000);
+  it('keeps the fade between three and five seconds', () => {
+    expect(MUSIC_FADE_MS).toBeGreaterThanOrEqual(3000);
+    expect(MUSIC_FADE_MS).toBeLessThanOrEqual(5000);
   });
 
-  it("starts the new set's first track in the step that pauses the old one, not before", async () => {
+  /** The level an element is set to, as a share of the level the music has at rest. */
+  const share = (el: FakeAudio, level: number) => el.volume / level;
+
+  it('crossfades into the new set: both play, the old one falling and the new one rising at equal power', async () => {
     const { bus, old, srcs, playing } = await steamPlaying();
     const level = old.volume;
     expect(level).toBe(bus.master * bus.music);
 
     bus.setAge('diesel');
-    let fell = false;
-    run(MUSIC_FADE_MS * 2, (elapsed) => {
-      expect(playing().length).toBeLessThanOrEqual(1);
-      if (elapsed < MUSIC_FADE_MS) {
-        // the wait is the fade: the old track plays on, quieter, and nothing else exists yet
-        expect(old.pause).not.toHaveBeenCalled();
-        expect(srcs()).toEqual([steam[0]]);
-        if (old.volume < level) fell = true;
-      }
-      // the old track is paused exactly when the new one exists, and the new one plays at once
-      expect(old.playing).toBe(FakeAudio.made.length === 1);
-      if (old.pause.mock.calls.length) {
-        expect(srcs()).toEqual([steam[0], diesel[0]]);
-        expect(FakeAudio.made[1].playing).toBe(true);
-      }
-    });
-    expect(fell).toBe(true);
-    expect(old.pause).toHaveBeenCalledTimes(1);
-    expect(old.volume).toBeLessThan(level);
+    // the new set's first track starts at once, and is heard from nothing
     expect(srcs()).toEqual([steam[0], diesel[0]]);
-    expect(FakeAudio.overlaps).toBe(0);
-    expect(playing()).toEqual([FakeAudio.made[1]]);
+    const next = FakeAudio.made[1];
+    expect(playing()).toEqual([old, next]);
+    expect(FakeAudio.overlaps).toBe(1);
     expect(bus.playlist.tracks).toEqual(diesel);
     expect(bus.playlist.current).toBe(0);
-  });
 
-  it('pauses the old track no earlier than the fade and starts the new one with no further delay', async () => {
-    const { bus, old, srcs } = await steamPlaying();
-    bus.setAge('diesel');
-    vi.advanceTimersByTime(MUSIC_FADE_MS - 60);
-    expect(old.pause).not.toHaveBeenCalled();
-    expect(srcs()).toEqual([steam[0]]);
-    // the step that lets the fade pass pauses the old track and starts the new one together
-    vi.advanceTimersByTime(60);
-    expect(old.pause).toHaveBeenCalledTimes(1);
-    expect(srcs()).toEqual([steam[0], diesel[0]]);
-    expect(FakeAudio.made[1].play).toHaveBeenCalled();
-  });
-
-  describe('while the handover waits', () => {
-    it('does not start the new track, restart the old one or cut the fade short on applyMusic', async () => {
-      const { bus, old, srcs, playing } = await steamPlaying();
-      bus.setAge('diesel');
-      const starts = old.play.mock.calls.length;
-      run(MUSIC_FADE_MS - 50, (elapsed) => {
-        // a settings change, a gesture and every event of the old track, at each step
-        bus.music = elapsed % 20 === 0 ? 0.2 : 0.6; // dragging the slider
-        bus.applyMusic();
-        bus.unlock();
-        fire(old, 'canplay');
-        fire(old, 'ended');
-        fire(old, 'error');
-        expect(srcs()).toEqual([steam[0]]);
-        expect(old.pause).not.toHaveBeenCalled();
-        expect(old.play).toHaveBeenCalledTimes(starts);
-        expect(playing()).toEqual([old]);
-      });
-      // the fade still ends on time and starts one new track
-      vi.advanceTimersByTime(100);
-      expect(old.pause).toHaveBeenCalledTimes(1);
-      expect(srcs()).toEqual([steam[0], diesel[0]]);
-      expect(FakeAudio.overlaps).toBe(0);
-    });
-
-    it('lets a mute during the wait run out the fade, then opens the new set silent', async () => {
-      const { bus, old, srcs } = await steamPlaying();
-      bus.setAge('diesel');
-      vi.advanceTimersByTime(MUSIC_FADE_MS / 2);
-      bus.music = 0;
-      bus.applyMusic();
+    let earlier = { out: 1, in: 0 };
+    run(MUSIC_FADE_MS - 50, () => {
+      const out = share(old, level);
+      const into = share(next, level);
+      // the power is constant all along: no dip, no doubling
+      expect(out ** 2 + into ** 2).toBeCloseTo(1, 5);
+      expect(out).toBeLessThanOrEqual(earlier.out + 1e-9);
+      expect(into).toBeGreaterThanOrEqual(earlier.in - 1e-9);
+      earlier = { out, in: into };
+      expect(playing()).toEqual([old, next]);
       expect(old.pause).not.toHaveBeenCalled();
-      expect(srcs()).toEqual([steam[0]]);
+    });
+    expect(earlier.out).toBeLessThan(0.1);
+    expect(earlier.in).toBeGreaterThan(0.99);
+    vi.advanceTimersByTime(100);
+    // over: the old track stopped and gave up its file, the new one is at the full level
+    expect(old.pause).toHaveBeenCalledTimes(1);
+    expect(old.removeAttribute).toHaveBeenCalledWith('src');
+    expect(playing()).toEqual([next]);
+    expect(next.volume).toBe(level);
+    expect(srcs()).toEqual([steam[0], diesel[0]]);
+  });
+
+  it('shows the title of the track that is heard: the old one until the new one starts', async () => {
+    const { bus, old } = await steamPlaying();
+    expect(bus.view.title).toBe(null); // the fake sets have no titles: the real ones follow
+    FakeAudio.autoPlaying = false;
+    const before = bus.view;
+    bus.setAge('diesel');
+    expect(bus.view.title).toBe(before.title);
+    FakeAudio.autoPlaying = true;
+    fire(FakeAudio.made[1], 'playing');
+    expect(old.playing).toBe(true);
+    vi.advanceTimersByTime(MUSIC_FADE_MS * 2);
+    expect(bus.view.title).toBe(null);
+  });
+
+  it('shows the real titles across an age change on the real sets', async () => {
+    const { bus, win, playlist } = await musicBus({});
+    bus.applyMusic();
+    win.fire('pointerdown');
+    expect(bus.view.title).toBe('Whisper Wheel');
+    FakeAudio.autoPlaying = false;
+    bus.setAge('diesel');
+    expect(bus.view.title).toBe('Whisper Wheel'); // still the one heard
+    FakeAudio.autoPlaying = true;
+    fire(FakeAudio.made[1], 'playing');
+    expect(bus.view.title).toBe('Pastoral Pulse');
+    expect(FakeAudio.made[1].src).toBe(playlist.GENERAL_TRACKS[0]);
+    vi.advanceTimersByTime(MUSIC_FADE_MS * 2);
+    expect(bus.view.title).toBe('Pastoral Pulse');
+  });
+
+  it('takes the middle of the fade at a level each, so neither track is silent there', async () => {
+    const { bus, old } = await steamPlaying();
+    const level = old.volume;
+    bus.setAge('diesel');
+    vi.advanceTimersByTime(MUSIC_FADE_MS / 2);
+    expect(share(old, level)).toBeCloseTo(Math.SQRT1_2, 1);
+    expect(share(FakeAudio.made[1], level)).toBeCloseTo(Math.SQRT1_2, 1);
+  });
+
+  it('keeps the old track at its full level until the new one is heard', async () => {
+    const { bus, old, playing } = await steamPlaying();
+    const level = old.volume;
+    FakeAudio.autoPlaying = false; // a file that is slow to start
+    bus.setAge('diesel');
+    const next = FakeAudio.made[1];
+    vi.advanceTimersByTime(MUSIC_FADE_MS * 2);
+    expect(old.volume).toBe(level);
+    expect(next.volume).toBe(0);
+    expect(old.playing).toBe(true);
+    FakeAudio.autoPlaying = true;
+    fire(next, 'playing');
+    vi.advanceTimersByTime(MUSIC_FADE_MS / 2);
+    expect(old.volume).toBeLessThan(level);
+    expect(next.volume).toBeGreaterThan(0);
+    vi.advanceTimersByTime(MUSIC_FADE_MS);
+    expect(playing()).toEqual([next]);
+    expect(next.volume).toBe(level);
+  });
+
+  it('puts the duck of a reward over both tracks of the fade, the age-up sound being one', async () => {
+    const { bus, old } = await steamPlaying();
+    const level = old.volume;
+    bus.setAge('diesel');
+    const next = FakeAudio.made[1];
+    vi.advanceTimersByTime(MUSIC_FADE_MS / 4);
+    bus.duck(0.5, 400, 200);
+    vi.advanceTimersByTime(100); // held at the depth
+    const duck = 0.5;
+    expect(old.volume ** 2 + next.volume ** 2).toBeCloseTo((level * duck) ** 2, 4);
+    vi.advanceTimersByTime(2000); // the duck has let go, the fade goes on
+    const out = share(old, level);
+    const into = share(next, level);
+    expect(out ** 2 + into ** 2).toBeCloseTo(1, 4);
+  });
+
+  describe('during the crossfade', () => {
+    it('follows the volume sliders on both tracks', async () => {
+      const { bus, old } = await steamPlaying();
+      bus.setAge('diesel');
+      const next = FakeAudio.made[1];
       vi.advanceTimersByTime(MUSIC_FADE_MS / 2);
-      expect(old.pause).toHaveBeenCalledTimes(1);
-      expect(srcs()).toEqual([steam[0], diesel[0]]);
-      // the new track is there for the volume to come back to, but is not playing
-      expect(FakeAudio.made[1].playing).toBe(false);
-      expect(FakeAudio.overlaps).toBe(0);
+      bus.music = 0.2;
+      bus.applyMusic();
+      const level = bus.master * 0.2;
+      expect(old.volume ** 2 + next.volume ** 2).toBeCloseTo(level ** 2, 4);
+      bus.unlock();
+      fire(next, 'canplay');
+      expect(FakeAudio.made).toHaveLength(2);
     });
 
-    it('ends in one new track, the first of the set selected last, after a second age change', async () => {
-      const { bus, old, srcs, playing } = await steamPlaying();
+    it('ends on a pause: one track is left, at the full level, and it resumes alone', async () => {
+      const { bus, old, playing } = await steamPlaying();
+      const level = old.volume;
       bus.setAge('diesel');
-      vi.advanceTimersByTime(500);
+      vi.advanceTimersByTime(MUSIC_FADE_MS / 4);
+      bus.togglePause();
+      const next = FakeAudio.made[1];
+      expect(playing()).toEqual([]);
+      expect(old.removeAttribute).toHaveBeenCalledWith('src');
+      expect(next.volume).toBe(level);
+      vi.advanceTimersByTime(MUSIC_FADE_MS * 2);
+      expect(playing()).toEqual([]);
+      expect(next.volume).toBe(level);
+      bus.togglePause();
+      expect(playing()).toEqual([next]);
+      vi.advanceTimersByTime(MUSIC_FADE_MS);
+      expect(playing()).toEqual([next]);
+      expect(next.volume).toBe(level);
+    });
+
+    it.each(['master', 'music'] as const)(
+      'ends on %s at 0, and plays on alone when it returns',
+      async (knob) => {
+        const { bus, old, playing } = await steamPlaying();
+        bus.setAge('diesel');
+        vi.advanceTimersByTime(MUSIC_FADE_MS / 4);
+        bus[knob] = 0;
+        bus.applyMusic();
+        expect(playing()).toEqual([]);
+        expect(old.removeAttribute).toHaveBeenCalledWith('src');
+        vi.advanceTimersByTime(MUSIC_FADE_MS * 2);
+        bus[knob] = 0.5;
+        bus.applyMusic();
+        expect(playing()).toEqual([FakeAudio.made[1]]);
+        expect(FakeAudio.made[1].volume).toBe(bus.master * bus.music);
+      },
+    );
+
+    it("ends on a skip or a step back: the one track played is the new set's, at the full level", async () => {
+      const { bus, old, playing } = await steamPlaying();
+      const level = old.volume;
+      bus.setAge('diesel');
+      vi.advanceTimersByTime(MUSIC_FADE_MS / 4);
+      bus.forward();
+      expect(playing()).toEqual([FakeAudio.made[2]]);
+      expect(old.playing).toBe(false);
+      expect(FakeAudio.made[2].src).toBe(diesel[1]);
+      expect(bus.playlist.tracks).toContain(FakeAudio.made[2].src);
+      vi.advanceTimersByTime(MUSIC_FADE_MS * 2);
+      expect(playing()).toEqual([FakeAudio.made[2]]);
+      expect(FakeAudio.made[2].volume).toBe(level);
+    });
+
+    it('fades the track the first change brought in when a second change comes', async () => {
+      const { bus, old, srcs, playing } = await steamPlaying();
+      const level = old.volume;
+      bus.setAge('diesel');
+      vi.advanceTimersByTime(MUSIC_FADE_MS / 2);
       bus.setAge('electric');
-      run(MUSIC_FADE_MS * 3, (elapsed) => {
-        expect(playing().length).toBeLessThanOrEqual(1);
-        // the fade is not restarted by the second change: it ends 1.5 s after the first
-        if (elapsed + 500 < MUSIC_FADE_MS) expect(srcs()).toEqual([steam[0]]);
-      });
-      expect(srcs()).toEqual([steam[0], electric[0]]);
-      expect(old.pause).toHaveBeenCalledTimes(1);
-      expect(playing()).toEqual([FakeAudio.made[1]]);
-      expect(FakeAudio.overlaps).toBe(0);
+      expect(srcs()).toEqual([steam[0], diesel[0], electric[0]]);
+      expect(old.playing).toBe(false); // the first old track is not carried over
+      expect(playing()).toEqual([FakeAudio.made[1], FakeAudio.made[2]]);
+      vi.advanceTimersByTime(MUSIC_FADE_MS * 2);
+      expect(playing()).toEqual([FakeAudio.made[2]]);
+      expect(FakeAudio.made[2].volume).toBe(level);
       expect(bus.playlist.tracks).toEqual(electric);
     });
 
-    it('fetches nothing on preload() during the wait, so the set selected last is the one that opens', async () => {
-      const { bus, srcs, playing } = await steamPlaying();
+    it('does nothing when the set already playing is chosen again', async () => {
+      const { bus, srcs } = await steamPlaying();
       bus.setAge('diesel');
       vi.advanceTimersByTime(500);
+      bus.setAge('diesel');
+      bus.setAge('diesel');
       bus.preload();
-      expect(srcs()).toEqual([steam[0]]);
-      bus.setAge('electric');
+      expect(srcs()).toEqual([steam[0], diesel[0]]);
       vi.advanceTimersByTime(MUSIC_FADE_MS * 2);
-      expect(srcs()).toEqual([steam[0], electric[0]]);
-      expect(playing()).toEqual([FakeAudio.made[1]]);
-      expect(FakeAudio.overlaps).toBe(0);
+      expect(srcs()).toEqual([steam[0], diesel[0]]);
+      expect(FakeAudio.overlaps).toBe(1);
     });
 
-    it('opens the original set on its first track when the age changes back during the wait', async () => {
-      const { bus, old, srcs, playing } = await steamPlaying();
-      bus.setAge('diesel');
-      vi.advanceTimersByTime(500);
-      bus.setAge('steam');
-      run(MUSIC_FADE_MS * 3, () => expect(playing().length).toBeLessThanOrEqual(1));
-      // one start, after the fade: a fresh element for the first steam track
-      expect(srcs()).toEqual([steam[0], steam[0]]);
-      expect(FakeAudio.made[1]).not.toBe(old);
-      expect(FakeAudio.made[1].playing).toBe(true);
-      expect(old.playing).toBe(false);
-      expect(FakeAudio.overlaps).toBe(0);
-      expect(bus.playlist.tracks).toEqual(steam);
-      expect(bus.playlist.current).toBe(0);
-    });
-
-    it('changes nothing when the set already waiting is chosen again', async () => {
+    it("ignores the faded track's own events, and a new set that was chosen back", async () => {
       const { bus, old, srcs } = await steamPlaying();
       bus.setAge('diesel');
-      vi.advanceTimersByTime(500);
-      bus.setAge('diesel');
-      bus.setAge('diesel');
-      vi.advanceTimersByTime(MUSIC_FADE_MS - 500 - 50);
-      expect(srcs()).toEqual([steam[0]]);
-      vi.advanceTimersByTime(50);
+      vi.advanceTimersByTime(MUSIC_FADE_MS / 2);
+      fire(old, 'ended');
+      fire(old, 'error');
+      fire(old, 'pause');
       expect(srcs()).toEqual([steam[0], diesel[0]]);
-      expect(old.pause).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(MUSIC_FADE_MS);
+      fire(old, 'ended');
+      fire(old, 'error');
+      fire(old, 'canplay');
+      expect(srcs()).toEqual([steam[0], diesel[0]]);
+      expect(bus.playlist.tracks).toEqual(diesel);
+      expect(bus.playlist.current).toBe(0);
+      fire(FakeAudio.made[1], 'ended');
+      expect(srcs()).toEqual([steam[0], diesel[0], diesel[1]]);
+    });
+
+    it('falls back to the general set when every file of the new set fails, and leaves one track', async () => {
+      const { bus, srcs, playlist, playing } = await steamPlaying();
+      bus.setAge('electric');
+      fire(FakeAudio.made[1], 'error');
+      expect(srcs().slice(0, 2)).toEqual([steam[0], electric[0]]);
+      expect(srcs()).toHaveLength(3);
+      expect(playlist.GENERAL_TRACKS).toContain(srcs()[2]);
       vi.advanceTimersByTime(MUSIC_FADE_MS * 2);
-      expect(srcs()).toEqual([steam[0], diesel[0]]);
-      expect(FakeAudio.overlaps).toBe(0);
+      expect(playing()).toEqual([FakeAudio.made[2]]);
     });
   });
 
@@ -497,46 +631,8 @@ describe('audio in a browser', () => {
     });
   });
 
-  describe("the faded track's events", () => {
-    it('do not move the new set on, during the wait or after it', async () => {
-      const { bus, old, srcs } = await steamPlaying();
-      bus.setAge('diesel');
-      vi.advanceTimersByTime(MUSIC_FADE_MS / 2);
-      fire(old, 'ended');
-      fire(old, 'error');
-      expect(srcs()).toEqual([steam[0]]);
-      vi.advanceTimersByTime(MUSIC_FADE_MS / 2);
-      expect(srcs()).toEqual([steam[0], diesel[0]]);
-      fire(old, 'ended');
-      fire(old, 'error');
-      fire(old, 'canplay');
-      expect(srcs()).toEqual([steam[0], diesel[0]]);
-      // the new set opens on its first track, and the old file has not been written off
-      expect(bus.playlist.tracks).toEqual(diesel);
-      expect(bus.playlist.current).toBe(0);
-      fire(FakeAudio.made[1], 'ended');
-      expect(srcs()).toEqual([steam[0], diesel[0], diesel[1]]);
-      expect(FakeAudio.overlaps).toBe(0);
-    });
-
-    it('fall back to the default set when every file of the new set fails', async () => {
-      const { bus, old, srcs, playlist } = await steamPlaying();
-      bus.setAge('electric');
-      vi.advanceTimersByTime(MUSIC_FADE_MS);
-      fire(old, 'ended');
-      expect(srcs()).toEqual([steam[0], electric[0]]);
-      // every electric file fails: the default set takes over, Pastoral Pulse having opened already
-      fire(FakeAudio.made[1], 'error');
-      expect(srcs().slice(0, 2)).toEqual([steam[0], electric[0]]);
-      expect(srcs()).toHaveLength(3);
-      expect(playlist.MUSIC_TRACKS).toContain(srcs()[2]);
-      expect(srcs()[2]).not.toBe(playlist.MUSIC_TRACKS[0]);
-      expect(FakeAudio.overlaps).toBe(0);
-    });
-  });
-
   describe('held, preloaded and started music', () => {
-    const first = MUSIC_TRACKS[0];
+    const first = STEAM_TRACKS[0];
     const last = <T>(list: T[]) => list[list.length - 1];
 
     it('stays silent on a gesture while held, whatever the settings do, and leaves the effects alone', async () => {
@@ -551,6 +647,7 @@ describe('audio in a browser', () => {
       // the gesture unlocked the effects all the same
       const voices = vi.spyOn(ctx, 'createOscillator');
       sfx('ui.click');
+      await Promise.resolve();
       expect(voices).toHaveBeenCalled();
       expect(music()).toHaveLength(0);
     });
@@ -839,7 +936,7 @@ describe('audio in a browser', () => {
   });
 
   describe('Pastoral Pulse once a tab', () => {
-    const first = MUSIC_TRACKS[0];
+    const first = STEAM_TRACKS[0];
     /** A page load on the tab the test stubbed: the title holds the music and fetches it ahead. */
     async function pageLoad() {
       FakeAudio.made = [];
@@ -950,6 +1047,7 @@ describe('audio in a browser', () => {
       bus.togglePause();
       const voices = vi.spyOn(ctx, 'createOscillator');
       sfx('ui.click');
+      await Promise.resolve();
       expect(voices).toHaveBeenCalled();
     });
 
@@ -968,7 +1066,7 @@ describe('audio in a browser', () => {
     it('moves forward at once, with one track playing, and back to what played before', async () => {
       const { bus, first, music, playing } = await playingBus();
       expect(bus.view.canGoBack).toBe(false);
-      expect(bus.view.title).toBe('Pastoral Pulse');
+      expect(bus.view.title).toBe('Whisper Wheel');
       bus.forward();
       const second = music()[1];
       expect(first.playing).toBe(false);
@@ -1001,16 +1099,15 @@ describe('audio in a browser', () => {
       expect(playing()).toEqual([music()[1]]);
     });
 
-    it('stays out of an age change fading out', async () => {
+    it('stays inside the new set when it skips during an age change', async () => {
       const { bus, old, srcs, playing } = await steamPlaying();
       bus.setAge('diesel');
       bus.forward();
       bus.back();
-      expect(srcs()).toEqual([steam[0]]);
-      vi.advanceTimersByTime(MUSIC_FADE_MS);
+      expect(srcs()).toEqual([steam[0], diesel[0], diesel[1], diesel[0]]);
       expect(old.playing).toBe(false);
-      expect(srcs()).toEqual([steam[0], diesel[0]]);
-      expect(playing()).toEqual([FakeAudio.made[1]]);
+      vi.advanceTimersByTime(MUSIC_FADE_MS);
+      expect(playing()).toEqual([FakeAudio.made[3]]);
     });
 
     it('opens the new set paused when an age changes during the pause', async () => {
@@ -1068,16 +1165,16 @@ describe('audio in a browser', () => {
       expect(playing()).toEqual([first]);
     });
 
-    it('offers no skip while an age change fades the music out, and does after', async () => {
+    it('offers the skip all through an age change, and no step back into the old set', async () => {
       const { bus } = await steamPlaying();
       expect(bus.view.canGoForward).toBe(true);
       bus.setAge('diesel');
-      expect(bus.view).toMatchObject({ canGoBack: false, canGoForward: false });
+      expect(bus.view).toMatchObject({ canGoBack: false, canGoForward: true });
       vi.advanceTimersByTime(MUSIC_FADE_MS);
-      expect(bus.view.canGoForward).toBe(true);
+      expect(bus.view).toMatchObject({ canGoBack: false, canGoForward: true });
     });
 
-    it('pauses a fading track at once, and the new set waits for the player', async () => {
+    it('pauses at once during a crossfade, and the new set waits for the player', async () => {
       const { bus, old, srcs, playing } = await steamPlaying();
       bus.setAge('diesel');
       vi.advanceTimersByTime(200);
@@ -1088,7 +1185,7 @@ describe('audio in a browser', () => {
       expect(playing()).toEqual([]);
       bus.togglePause();
       expect(playing()).toEqual([FakeAudio.made[1]]);
-      expect(FakeAudio.overlaps).toBe(0);
+      expect(FakeAudio.overlaps).toBe(1); // the crossfade's own, before the pause
     });
 
     it('lets a skipped element go: it stops, then gives up its file', async () => {
@@ -1194,9 +1291,10 @@ describe('audio in a browser', () => {
       bus.sfx = 0.5;
       bus.groups.trains = 0.5;
       bus.play('train.whistle');
-      expect(play).toHaveBeenLastCalledWith('train.whistle', 0.125);
+      expect(play).toHaveBeenLastCalledWith('train.whistle', 0.125, {}, undefined);
       bus.play('ui.click');
-      expect(play).toHaveBeenLastCalledWith('ui.click', 0.25);
+      await Promise.resolve(); // a click waits for the end of its handler
+      expect(play).toHaveBeenLastCalledWith('ui.click', 0.25, {}, undefined);
     });
 
     it('plays nothing of a group at 0, and the other groups as ever', async () => {
@@ -1221,7 +1319,15 @@ describe('audio in a browser', () => {
       bus.groups.weather = 0.5;
       bus.groups.environment = 1;
       bus.updateAmbience(0.2, 0.7);
-      expect(update).toHaveBeenCalledWith(expect.anything(), 0.125, 0.25, 0.2, 0.7);
+      expect(update).toHaveBeenCalledWith(
+        expect.anything(),
+        0.125,
+        0.25,
+        0.2,
+        0.7,
+        0,
+        expect.anything(),
+      );
     });
   });
 
@@ -1230,6 +1336,8 @@ describe('audio in a browser', () => {
     // each case builds its own from the singleton's constructor
     const Bus = audio.constructor as unknown as new () => typeof audio;
     const pristine = { ...AGE_MUSIC };
+    /** the set an age plays; before any age is chosen it is the Steam set */
+    const setOf = (id: string | null) => (id === null ? STEAM_TRACKS : musicForAge(id));
     const AGES = ['steam', 'diesel', 'electric', 'nuclear']; // nuclear lists no files: the default
 
     type Step =
@@ -1321,7 +1429,8 @@ describe('audio in a browser', () => {
         let held = false;
         let unlocked = false;
         let now = 0;
-        let settleAt = 0; // an age change may still be fading the old track out until then
+        let settleAt = 0; // an age change may still be crossfading the old track out until then
+        let crossfades = 0; // the age changes: each may overlap two tracks once
         let selected: string | null = null;
         let paused = false; // the player's pause
         let moved = false; // a skip since the set opened: its first file is no longer the one due
@@ -1374,10 +1483,11 @@ describe('audio in a browser', () => {
               if (bus.master * bus.music > 0) paused = !paused;
               break;
             case 'age':
-              if (musicForAge(s.id) !== musicForAge(selected)) moved = false;
+              if (setOf(s.id) !== setOf(selected)) moved = false;
               bus.setAge(s.id);
               selected = s.id;
               settleAt = now + MUSIC_FADE_MS + 100;
+              crossfades++;
               break;
             case 'tick':
               vi.advanceTimersByTime(s.ms);
@@ -1435,9 +1545,13 @@ describe('audio in a browser', () => {
               els.filter((el) => el.playing),
               say('a paused bus plays'),
             ).toEqual([]);
-          // two tracks never play together
-          expect(FakeAudio.overlaps, say('two tracks played together')).toBe(0);
-          expect(els.filter((el) => el.playing).length, say('two tracks play')).toBeLessThan(2);
+          // two tracks play together only in the crossfade an age change starts, and never more
+          expect(FakeAudio.overlaps, say('two tracks played together')).toBeLessThanOrEqual(
+            crossfades,
+          );
+          expect(els.filter((el) => el.playing).length, say('three tracks play')).toBeLessThan(3);
+          if (now >= settleAt)
+            expect(els.filter((el) => el.playing).length, say('two tracks play')).toBeLessThan(2);
           // a track the bus has let go of is never played again
           for (const [el, n] of letGo)
             expect(el.play.mock.calls.length, say('a let-go track was played')).toBe(n);
@@ -1449,11 +1563,16 @@ describe('audio in a browser', () => {
             expect(failed.has(el.src), say(`a failed file was fetched again: ${el.src}`)).toBe(
               false,
             );
-            if (moved) expect(musicForAge(selected), say('a file of no set')).toContain(el.src);
+            if (moved)
+              // a set whose every file has failed hands over to the general one
+              expect(
+                setOf(selected).every((t) => failed.has(t)) ? GENERAL_TRACKS : setOf(selected),
+                say('a file of no set'),
+              ).toContain(el.src);
             else if (c.ages)
-              expect(el.src, say('not the first file of the age')).toBe(musicForAge(selected)[0]);
+              expect(el.src, say('not the first file of the age')).toBe(setOf(selected)[0]);
             else if (before.n === 0)
-              expect(el.src, say('Pastoral Pulse is not first')).toBe(MUSIC_TRACKS[0]);
+              expect(el.src, say('the first file is not first')).toBe(STEAM_TRACKS[0]);
             else expect(MUSIC_TRACKS, say('a file of no set')).toContain(el.src);
           }
           // the synth loop stands in only when every file has failed, and then it does
@@ -1472,7 +1591,7 @@ describe('audio in a browser', () => {
               say('playing tracks (by index) are not the newest, or not muted'),
             ).toEqual(expected);
             if (c.ages && !moved)
-              expect(top!.src, say('not the first file of the age')).toBe(musicForAge(selected)[0]);
+              expect(top!.src, say('not the first file of the age')).toBe(setOf(selected)[0]);
           }
         };
 
@@ -1527,7 +1646,7 @@ describe('audio in a browser', () => {
 
     // slow because each seeded shuffle plays the playlist through three rounds: 0.33 s alone, so a
     // limit of 30 s
-    it('plays Pastoral Pulse first, then each variation once, then whole rounds, whatever the shuffle', () => {
+    it('opens a set on its first track, then each other track once, then whole rounds, whatever the shuffle', () => {
       const ROUNDS = 3; // after the first round of Pastoral Pulse and the variations
       const sorted = (list: readonly string[]) => [...list].sort();
       forAll(
@@ -1556,7 +1675,7 @@ describe('audio in a browser', () => {
             bus.preload();
             win.fire('pointerdown');
             bus.startMusic();
-            const tracks = MUSIC_TRACKS.length;
+            const tracks = STEAM_TRACKS.length;
             const total = tracks + ROUNDS * tracks;
             // each track plays to its end
             while (music().length < total) {
@@ -1565,15 +1684,15 @@ describe('audio in a browser', () => {
               expect(music().length, 'a track ended and the next one did not start').toBe(n + 1);
             }
             const srcs = music().map((el) => el.src);
-            expect(srcs[0], 'Pastoral Pulse is not first').toBe(MUSIC_TRACKS[0]);
+            expect(srcs[0], 'the first track is not first').toBe(STEAM_TRACKS[0]);
             expect(sorted(srcs.slice(1, tracks)), 'the first round misses a variation').toEqual(
-              sorted(MUSIC_TRACKS.slice(1)),
+              sorted(STEAM_TRACKS.slice(1)),
             );
             for (let round = 1; round <= ROUNDS; round++)
               expect(
                 sorted(srcs.slice(round * tracks, (round + 1) * tracks)),
                 `round ${round} is not every file once: ${srcs.join(' ')}`,
-              ).toEqual(sorted(MUSIC_TRACKS));
+              ).toEqual(sorted(STEAM_TRACKS));
             for (let i = 1; i < srcs.length; i++)
               expect(srcs[i], `a file repeats at once at ${i}`).not.toBe(srcs[i - 1]);
             // one file plays at a time, the newest

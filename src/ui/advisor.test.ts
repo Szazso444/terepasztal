@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { STR } from '../strings';
+import { STR, setLanguage } from '../strings';
+import { cargoName } from '../sim/cargo';
 import { rules, DEFAULT_RULES } from '../sim/rules';
 import type { Store } from '../sim/stores';
 import { simWorld, line } from '../testing/simWorld';
@@ -29,9 +30,9 @@ describe('the tips about a full store (fullStoreTips)', () => {
     const tips = fullStoreTips(w.stores);
     expect(tips.map((t) => t.text).sort()).toEqual(
       [
-        T.capFullStock('coal', w.stores.label(w.stores.global)),
-        T.capFull('wood', w.stores.label(town)),
-        T.capFull('stone', w.stores.label(warehouse)),
+        T.capFullStock(cargoName('coal'), w.stores.label(w.stores.global)),
+        T.capFull(cargoName('wood'), w.stores.label(town)),
+        T.capFull(cargoName('stone'), w.stores.label(warehouse)),
       ].sort(),
     );
     expect(new Set(tips.map((t) => t.key)).size).toBe(3);
@@ -44,7 +45,7 @@ describe('the tips about a full store (fullStoreTips)', () => {
     depotWith(w, {}, { x: 40, y: 24 });
     fill(w.stores.global, 'coal');
     const [tip] = fullStoreTips(w.stores);
-    expect(tip.text).toBe(T.capFullStock('coal', w.stores.label(w.stores.global)));
+    expect(tip.text).toBe(T.capFullStock(cargoName('coal'), w.stores.label(w.stores.global)));
     expect(tip.text).toContain('Depot');
     expect(tip.text).not.toContain('Warehouse');
   });
@@ -66,11 +67,30 @@ describe('the tips about a full store (fullStoreTips)', () => {
     fill(b, 'wood');
     w.stores.selected = a;
     expect(fullStoreTips(w.stores).map((t) => t.text)).toEqual([
-      T.capFull('coal', w.stores.label(a)),
+      T.capFull(cargoName('coal'), w.stores.label(a)),
     ]);
     w.stores.selected = b;
     expect(fullStoreTips(w.stores).map((t) => t.text)).toEqual([
-      T.capFull('wood', w.stores.label(b)),
+      T.capFull(cargoName('wood'), w.stores.label(b)),
     ]);
+  });
+
+  it('names the good by its name in the language on screen, never by its id', () => {
+    try {
+      for (const lang of ['en', 'hu'] as const) {
+        setLanguage(lang);
+        const w = simWorld({ terrain: 'grass', size: 96, supply: 'full', mode: 'normal' });
+        line(w, 2, 30, 90);
+        depotWith(w, {}, { x: 40, y: 24 });
+        fill(w.stores.global, 'water');
+        const text = fullStoreTips(w.stores)[0].text;
+        expect(text, lang).toContain(cargoName('water'));
+        if (cargoName('water') !== 'water') expect(text, lang).not.toMatch(/\bwater\b/);
+      }
+      setLanguage('hu');
+      expect(cargoName('water')).not.toBe('water');
+    } finally {
+      setLanguage('en');
+    }
   });
 });

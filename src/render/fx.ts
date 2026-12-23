@@ -9,16 +9,25 @@ export function nightness(dayFraction: number): number {
   const h = dayFraction * 24;
   if (h >= 7 && h <= 18) return 0;
   if (h > 18 && h < 22) return (h - 18) / 4;
-  if (h >= 4 && h < 7) return 1 - (h - 4) / 3;
+  // the night lifts early, so the first light is dawn's colour and not a dim night
+  if (h >= 4 && h < 5.2) return 1 - (h - 4) / 1.2;
+  if (h >= 5.2 && h < 7) return 0;
   return 1;
 }
 /** Warm dusk/dawn weight. */
 function duskness(dayFraction: number): number {
-  const h = dayFraction * 24;
-  const d1 = Math.max(0, 1 - Math.abs(h - 6.5) / 1.5);
-  const d2 = Math.max(0, 1 - Math.abs(h - 19) / 1.5);
-  return Math.max(d1, d2);
+  return Math.max(dawnness(dayFraction), eveningness(dayFraction));
 }
+/** The morning's share of it: a rosy, cool light, where the evening's is orange. */
+function dawnness(dayFraction: number): number {
+  return Math.max(0, 1 - Math.abs(dayFraction * 24 - 5.4) / 1.9);
+}
+function eveningness(dayFraction: number): number {
+  return Math.max(0, 1 - Math.abs(dayFraction * 24 - 19) / 1.8);
+}
+
+/** The colour of the deepest night, per channel: what the ground and every object are multiplied by. */
+export const NIGHT_TINT = [0.43, 0.5, 0.75] as const;
 
 /**
  * Multiply-blended tint over the world (map plus its void border) that follows the clock and
@@ -50,9 +59,14 @@ export class DayNight {
     const n = enabled ? nightness(dayFraction) : 0;
     const d = enabled ? duskness(dayFraction) * (1 - n) : 0;
     const day = [1, 1, 1];
-    const night = [0.36, 0.42, 0.68];
+    // a floor under the dark, so grass, forest and rock keep three values at night
+    const night = NIGHT_TINT;
     const dusk = [1.0, 0.78, 0.6];
-    const c = day.map((v, i) => v * (1 - n - d) + night[i] * n + dusk[i] * d);
+    // dawn: pink over a cool blue, not the evening's orange
+    const dawn = [1.0, 0.68, 0.72];
+    const m = enabled ? dawnness(dayFraction) / Math.max(0.001, duskness(dayFraction)) : 0,
+      tone = dusk.map((v, i) => v + (dawn[i] - v) * m);
+    const c = day.map((v, i) => v * (1 - n - d) + night[i] * n + tone[i] * d);
     const rainDim = 1 - 0.28 * rain;
     const col =
       (Math.round(c[0] * rainDim * 255) << 16) |
@@ -97,9 +111,9 @@ export class Glows {
       }
       const p = this.surface(st.x, st.y);
       s.position.set(p.x + 10, p.y - 6);
-      s.alpha = night * 0.4;
+      s.alpha = night * 0.6;
       s.visible = night > 0.02;
-      s.scale.set(0.7 + st.level * 0.05);
+      s.scale.set(0.95 + st.level * 0.06);
     }
     for (const [id, s] of this.stationGlows)
       if (!seenS.has(id)) {
@@ -109,14 +123,16 @@ export class Glows {
     const seenT = new Set<number>(),
       inside = insideAt.get(this.layer);
     for (const t of trains) {
-      const pose = t.poses[0];
+      // a push-pull set lights the end that leads, whichever way it runs
+      const lead = t.leadIndex ?? 0;
+      const pose = t.poses[lead];
       if (!pose) continue;
       seenT.add(t.id);
-      const dir = pose.heading + (t.reversed ? Math.PI : 0);
+      const dir = pose.heading + (t.reversed && !lead ? Math.PI : 0);
       // a rendered model says where its lamps are; any other engine glows ahead of its middle
       const spots: { x: number; y: number; up: number; size: number; front: number }[] = [];
       for (const lamp of t.locos[0]?.def.lamps ?? []) {
-        const seg = t.vehiclePoses[0]?.segments.find((g) => g.part === lamp.part);
+        const seg = t.vehiclePoses[lead]?.segments.find((g) => g.part === lamp.part);
         if (!seg) continue;
         const nose = seg.angle + (t.reversed ? Math.PI : 0) + (seg.mirror ? Math.PI : 0);
         const c = Math.cos(nose);
@@ -329,9 +345,10 @@ export class GroundLights {
 
 /** The tile a train's lamp lights, just in front of it; null for a train not on the map yet. */
 function headTile(t: Train) {
-  const pose = t.poses[0];
+  const lead = t.leadIndex ?? 0;
+  const pose = t.poses[lead];
   if (!pose) return null;
-  const dir = pose.heading + (t.reversed ? Math.PI : 0);
+  const dir = pose.heading + (t.reversed && !lead ? Math.PI : 0);
   // a rendered model's nose is where its measured length puts it; other engines reach a fixed way
   const reach = t.locos?.[0]?.def.spriteGear ? (t.vehicleSpecs[0]?.L ?? 1) / 2 + 0.6 : 1.1;
   return {
@@ -382,6 +399,8 @@ const STREAK_SLANT = -3 / 9;
  * direction over the screen, -1..1: straight down in a calm, slanting further and falling harder
  * as it blows.
  */
+/** The least lean of falling rain, as the tangent of 8 degrees. */
+const RAIN_LEAN = 0.14;
 export function rainVelocity(s: number, across: number) {
   return { vx: across * s * 620, vy: 620 * (1 + 0.35 * s) };
 }
@@ -397,10 +416,23 @@ export function streakRotation(vx: number, vy: number) {
 export class Rain {
   readonly root = new Container();
   private drops: { s: Sprite; pace: number }[] = [];
+  /** Rings on the ground where drops land: a flat ellipse that opens and fades. */
+  private readonly rings = new Graphics();
+  private splashes: { x: number; y: number; age: number }[] = [];
   private readonly clip = new Graphics();
   private corners: { x: number; y: number }[] = [];
+  /** What the clip was last drawn from: redrawn only when one of these changes. */
+  private clipFor: {
+    corners: unknown;
+    w: number;
+    h: number;
+    x: number;
+    y: number;
+    zoom: number;
+  } | null = null;
   constructor(private readonly atlas: AtlasRegistry) {
     this.root.addChild(this.clip);
+    this.root.addChild(this.rings);
     this.root.mask = this.clip;
   }
   /** The map's size in tiles: its edge is where the rain stops. */
@@ -421,24 +453,49 @@ export class Rain {
     wind: { strength: number; dir: { x: number } },
     view: { x: number; y: number; zoom: number },
   ) {
-    const want = Math.round(intensity * 260);
+    const want = Math.round(intensity * 520);
     while (this.drops.length < want) {
       const f = this.atlas.get('fx/rain');
       const s = new Sprite(f.texture);
       s.anchor.set(f.anchorX, f.anchorY);
       s.position.set(Math.random() * (w + 200) - 100, Math.random() * h);
-      s.scale.set(1 + Math.random() * 0.6);
+      s.scale.set(1.4 + Math.random() * 0.8);
       this.root.addChild(s);
+      s.alpha = 0.7 + Math.random() * 0.3;
       this.drops.push({ s, pace: 0.85 + Math.random() * 0.3 });
     }
     while (this.drops.length > want) this.drops.pop()!.s.destroy();
     this.root.visible = this.drops.length > 0;
-    this.root.alpha = Math.min(0.7, intensity * 0.8);
+    this.root.alpha = Math.min(0.9, intensity * 1.0);
     if (!this.drops.length) return;
-    const { vx, vy } = rainVelocity(wind.strength, wind.dir.x),
+    const wv = rainVelocity(wind.strength, wind.dir.x),
+      // never straight down: at least an 8 degree lean, with the wind or to the right
+      vy = wv.vy,
+      vx =
+        wv.vx +
+        (Math.abs(wv.vx) < vy * RAIN_LEAN ? Math.sign(wv.vx || 1) * vy * RAIN_LEAN - wv.vx : 0),
       rotation = streakRotation(vx, vy),
       // how far a drop drifts across on its way down, so that the screen fills up to its edges
       drift = (vx / vy) * h;
+    // splashes: new rings in step with the rain, each opening over a third of a second
+    this.rings.clear();
+    const spawn = Math.min(1, dt * want * 0.1);
+    for (let n = Math.floor(spawn) + (Math.random() < spawn % 1 ? 1 : 0); n > 0; n--)
+      if (this.splashes.length < 90)
+        this.splashes.push({ x: Math.random() * w, y: h * (0.12 + Math.random() * 0.88), age: 0 });
+    for (let i = this.splashes.length - 1; i >= 0; i--) {
+      const p = this.splashes[i];
+      p.age += dt;
+      const k = p.age / 0.35;
+      if (k >= 1) {
+        this.splashes.splice(i, 1);
+        continue;
+      }
+      const r = 2 + k * 8;
+      this.rings
+        .ellipse(p.x, p.y, r, r * 0.5)
+        .stroke({ width: 1.4, color: 0xe4eef6, alpha: 0.95 * (1 - k) });
+    }
     for (const d of this.drops) {
       d.s.x += vx * d.pace * dt;
       d.s.y += vy * d.pace * dt;
@@ -448,6 +505,18 @@ export class Rain {
         d.s.y = -12 - Math.random() * 40;
       }
     }
+    const k = this.clipFor;
+    if (
+      k &&
+      k.corners === this.corners &&
+      k.w === w &&
+      k.h === h &&
+      k.x === view.x &&
+      k.y === view.y &&
+      k.zoom === view.zoom
+    )
+      return;
+    this.clipFor = { corners: this.corners, w, h, x: view.x, y: view.y, zoom: view.zoom };
     this.clip.clear();
     if (this.corners.length)
       this.clip
@@ -478,6 +547,8 @@ export class Fog {
   private items: { s: Sprite; ox: number; oy: number; vx: number; vy: number; phase: number }[] =
     [];
   private readonly clip = new Graphics();
+  /** What the haze was last drawn from. */
+  private hazeFor: { w: number; h: number; alpha: number } | null = null;
   constructor(private readonly atlas: AtlasRegistry) {
     this.patches.addChild(this.clip);
     this.patches.mask = this.clip;
@@ -534,9 +605,14 @@ export class Fog {
       it.phase += dt * 0.4;
       it.s.position.set(view.x + it.ox * view.w, view.y + it.oy * view.h + Math.sin(it.phase) * 8);
     }
-    this.haze.clear();
-    if (intensity > 0.02)
-      this.haze.rect(0, 0, screenW, screenH).fill({ color: 0x9aa4b4, alpha: intensity * 0.16 });
+    // redrawn only when its size or strength changes, and cleared once when it goes
+    const alpha = intensity > 0.02 ? intensity * 0.16 : 0,
+      h = this.hazeFor;
+    if (!h || h.w !== screenW || h.h !== screenH || h.alpha !== alpha) {
+      this.haze.clear();
+      if (alpha > 0) this.haze.rect(0, 0, screenW, screenH).fill({ color: 0x9aa4b4, alpha });
+      this.hazeFor = { w: screenW, h: screenH, alpha };
+    }
     this.haze.visible = intensity > 0.02;
   }
 }
@@ -547,7 +623,13 @@ interface Puff {
   vy: number;
   life: number;
   max: number;
+  /** how dark it starts (0..1) and how far it grows over its life */
+  a0: number;
+  grow: number;
 }
+
+/** The most puffs alive at once: thirty trains stay cheap. */
+const MAX_PUFFS = 480;
 
 /** Smoke puffs from steam locomotives that are moving. */
 export class Smoke {
@@ -559,13 +641,28 @@ export class Smoke {
     /** screen offset of the rail under a tile position (negative is up); level when absent */
     private readonly railDz: (x: number, y: number) => number = () => 0,
   ) {}
-  update(trains: Train[], dt: number, enabled: boolean) {
+  /**
+   * `wind` carries the puffs downwind. A steam engine's smoke comes thicker and in faster puffs as
+   * it runs faster; a diesel leaves a thin, small, grey exhaust.
+   */
+  update(
+    trains: Train[],
+    dt: number,
+    enabled: boolean,
+    wind?: { strength: number; dir: { x: number; y: number } },
+  ) {
     const inside = insideAt.get(this.layer);
+    const wx = wind ? wind.dir.x * (4 + 22 * wind.strength) : 0,
+      wy = wind ? wind.dir.y * (2 + 10 * wind.strength) : 0;
     if (enabled)
       for (const t of trains) {
-        if (!t.hasSteam || t.state !== 'moving' || t.speed < 0.05) continue;
-        const acc = (this.acc.get(t.id) ?? 0) + dt * (0.6 + t.speed);
-        if (acc >= 0.35) {
+        const steam = t.hasSteam;
+        if (!(steam || t.hasDiesel) || t.state !== 'moving' || t.speed < 0.05) continue;
+        if (this.puffs.length >= MAX_PUFFS) break;
+        // 0..1 of a fast run: thicker and bigger puffs the faster it goes
+        const sf = Math.max(0.25, Math.min(1, t.speed / 3));
+        const acc = (this.acc.get(t.id) ?? 0) + dt * (steam ? 0.6 + t.speed : 0.35 + 0.5 * t.speed);
+        if (acc >= (steam ? 0.2 : 0.6)) {
           this.acc.set(t.id, 0);
           const pose = t.poses[0];
           const dir = pose.heading + (t.reversed ? Math.PI : 0);
@@ -587,26 +684,34 @@ export class Smoke {
           const s = new Sprite(f.texture);
           s.anchor.set(0.5);
           s.position.set(w.x, w.y - up + this.railDz(cx, cy));
-          s.alpha = 0.8;
+          const a0 = steam ? 0.45 + 0.4 * sf : 0.22 + 0.12 * sf,
+            size = steam ? 1.05 + 0.6 * sf : 0.4 + 0.15 * sf;
+          s.alpha = a0;
+          s.scale.set(size);
+          if (!steam) s.tint = 0x9a9aa2;
           this.layer.addChild(s);
           this.puffs.push({
             s,
-            vx: (Math.random() - 0.5) * 6 - 4,
-            vy: -14 - Math.random() * 6,
+            vx: (Math.random() - 0.5) * 6 - 4 + wx * 0.3,
+            vy: (steam ? -12 - 10 * sf : -9) - Math.random() * 6,
             life: 0,
-            max: 1.6 + Math.random() * 0.6,
+            max: (steam ? 1.5 + 0.7 * sf : 1.0) + Math.random() * 0.6,
+            a0,
+            grow: (steam ? 1.2 + 1.2 * sf : 0.8) * size,
           });
         } else this.acc.set(t.id, acc);
       }
     for (let i = this.puffs.length - 1; i >= 0; i--) {
       const p = this.puffs[i];
       p.life += dt;
+      // it goes with the wind, ever more as it rises and thins out
+      p.vx += (wx - p.vx) * Math.min(1, dt * 0.9);
+      p.vy += (wy - 14 - p.vy) * Math.min(1, dt * 0.25) * 0.5;
       p.s.x += p.vx * dt;
       p.s.y += p.vy * dt;
-      p.vy *= 0.98;
       const k = p.life / p.max;
-      p.s.alpha = 0.8 * (1 - k);
-      p.s.scale.set(1 + k * 1.6);
+      p.s.alpha = p.a0 * (1 - k) * (1 - k * 0.3);
+      p.s.scale.set(p.s.scale.x + (p.grow * dt) / p.max);
       if (k >= 1) {
         p.s.destroy();
         this.puffs.splice(i, 1);

@@ -7,7 +7,8 @@ import { cargoName } from '../sim/cargo';
 import type { ContractRarity } from '../sim/contracts';
 import { TRAIN_COLOURS, shownTrainColour } from '../sim/trainColours';
 import { STR } from '../strings';
-import { fmtDuration, fmtInt, fmtMoney } from './numberFormat';
+import type { TrainNote } from './trainNote';
+import { fmtDuration, fmtInt, fmtMoney, fmtSpanAbout } from './numberFormat';
 import type { WorksStatus } from './tooltipContent';
 import {
   arrivalOf,
@@ -99,6 +100,8 @@ export interface TrainRow {
   to: string | null;
   /** what a maintenance train is doing; null for any other */
   work: string | null;
+  /** why it cannot load, or how its loading goes; null when there is nothing to add */
+  note: TrainNote | null;
   selected: boolean;
   following: boolean;
   detail: TrainDetail | null;
@@ -119,6 +122,8 @@ export interface TrainContext {
   stationName(id: number): string | null;
   /** the seconds it has stood stuck; null if it has not */
   stuck(id: number): number | null;
+  /** the note under a train's status (`trainNote.ts`); a context with none has no notes */
+  note?(id: number): TrainNote | null;
   selected: number | null;
   following: number | null;
   expanded: number | null;
@@ -154,6 +159,7 @@ function trainRow(t: TrainRowFacts, c: TrainContext): TrainRow {
     from: last === null || last === next ? null : c.stationName(last),
     to,
     work: workLine(t),
+    note: c.note?.(t.id) ?? null,
     selected: c.selected === t.id,
     following: c.following === t.id,
     detail: open
@@ -314,7 +320,7 @@ export function contractRows(
         title: `${cargoName(c.cargo)} → ${c.dest}`,
         progress: `${fmtInt(Math.floor(c.delivered))} / ${fmtInt(c.amount)}`,
         share: Math.round((c.delivered / c.amount) * 100),
-        left: fmtDuration(Math.max(0, c.expires - now)),
+        left: fmtSpanAbout(Math.max(0, c.expires - now)),
         pay: `+${fmtMoney(c.payout)}`,
         atRisk: contractAtRisk(c.remaining, c.delivered, c.amount),
       })),

@@ -1110,10 +1110,11 @@ describe('the Audio screen', () => {
       G.ui.label,
       G.building.label,
       G.trains.label,
+      G.money.label,
       G.events.label,
     ]);
     const depths = rows.map((r) => /au-depth(\d)/.exec(r.className)?.[1]);
-    expect(depths).toEqual(['0', '1', '1', '2', '2', '2', '2', '2', '2']);
+    expect(depths).toEqual(['0', '1', '1', '2', '2', '2', '2', '2', '2', '2']);
     for (const r of rows) {
       expect(r.all.filter((e) => e.tagName === 'INPUT')).toHaveLength(1);
       expect(r.find('k-sw')).toBeDefined();
@@ -1244,20 +1245,14 @@ describe('the now-playing widget', () => {
     expect(tips[3]()).toBe(STR.nowPlaying.noTrack);
   });
 
-  it('rolls a title wider than its room, and lets one that fits stand', () => {
+  it('puts the whole title in the box, whatever its width: the page clips it with an ellipsis', () => {
     const d = deck();
     const { w, root } = widget(d);
     const box = root.find('np-title')!;
     const text = root.find('np-text')!;
-    box.clientWidth = 100;
-    text.offsetWidth = 160;
-    d.state.title = 'Pastoral Pulse (Liquid DnB)';
+    d.state.title = 'Meadow Bell';
     w.update();
-    expect(box.className).toContain('roll');
-    expect(text.props.get('--np-shift')).toBe('-60px');
-    text.offsetWidth = 90;
-    d.state.title = 'Sparse Pulse';
-    w.update();
+    expect(text.textContent).toBe('Meadow Bell');
     expect(box.className).not.toContain('roll');
   });
 
@@ -1371,9 +1366,10 @@ describe('the difficulty picker', () => {
     for (const m of ['easy', 'normal', 'hard'] as const) {
       const c = card(m);
       expect(c.text()).toContain(STR.difficulty[m].name);
-      expect(c.all.filter((e) => e.tagName === 'LI').map((e) => e.text())).toEqual(
-        STR.difficulty[m].lines,
-      );
+      expect(c.all.filter((e) => e.tagName === 'LI').map((e) => e.text())).toEqual([
+        ...STR.difficulty[m].lines,
+        ...STR.difficulty[m].changes,
+      ]);
       expect(c.all.filter((e) => e.tagName === 'DT')).toHaveLength(2);
     }
   });

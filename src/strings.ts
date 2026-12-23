@@ -1,4 +1,9 @@
 import { HU } from './data/strings.hu';
+import { chipToken } from './sim/chipToken';
+
+/** An amount and the icon of the resource it counts, as the token the UI draws (`resTokens.ts`). */
+const amountOf = (id: string, n: number | undefined, sign = '') =>
+  chipToken({ id, amount: `${sign}${n ?? 0}`, short: false });
 
 /** The languages of the game. English is the default; the setting lives with the settings. */
 export const LANGUAGES = ['en', 'hu'] as const;
@@ -20,11 +25,15 @@ function storedLanguage(): Language {
   }
 }
 /**
- * The language of this page load. The strings are chosen once, here, before any module reads them,
- * so changing the language reloads the page (`Game.switchLanguage`). Nothing in the world or the
- * save depends on it: what the simulation keeps is in English, in `ENGLISH` and the data's names.
+ * The language on screen, now: read it where it matters, never keep it (`language()`). It is the
+ * stored one as the page loads and changes in place when the player picks another
+ * (`setLanguage`), with no reload. Nothing in the world or the save depends on it: what the
+ * simulation keeps is in English, in `ENGLISH` and the data's names.
  */
-export const LANGUAGE: Language = storedLanguage();
+let current: Language = storedLanguage();
+export function language(): Language {
+  return current;
+}
 
 /**
  * Age names by index (0 steam, 1 diesel, 2 electric, 3 nuclear, 4 magnetic, 5 hyper); ids match
@@ -42,6 +51,10 @@ export const AGE_ORDER = ['steam', 'diesel', 'electric', 'nuclear', 'magnetic', 
 function ageLabel(t: number) {
   return AGE_NAMES[AGE_ORDER[t]] ?? `age ${t}`;
 }
+/** "a" or "an" before `word`, by its first letter: "an oil deposit", "a coal deposit". */
+export function article(word: string) {
+  return /^[aeiou]/i.test(word) ? 'an' : 'a';
+}
 
 /**
  * All user-facing strings, in English. `data/strings.hu.ts` mirrors this table: the same keys and the
@@ -55,6 +68,10 @@ const EN = {
     thousandsMark: ',',
     money: (amount: string) => `$${amount}`,
     days: (days: string) => `${days}d`,
+    /** a span of game time said roughly, one way wherever a contract's time is shown */
+    daysAbout: (n: number) => (n === 1 ? 'about 1 day' : `about ${n} days`),
+    hoursAbout: (n: number) => (n === 1 ? 'about 1 hour' : `about ${n} hours`),
+    underHour: 'under an hour',
     hoursMinutes: (hours: number, minutes: string) => `${hours}h ${minutes}m`,
   },
   /** the loading screen (`src/ui/loadingScreen.ts`): one tip is shown, picked at random */
@@ -87,6 +104,11 @@ const EN = {
     speedKey: (label: string, key: string) => `${label} speed (${key})`,
     pause: 'Pause (Space)',
     resume: 'Resume (Space)',
+    /** by the clock whenever it is stopped: the pill says so in words, as the glyph alone does not */
+    pausedPill: (key: string) => `Paused · press ${key}`,
+    pausedPillTip: 'Time stands still. Build in peace; press Space or the play button to start it.',
+    /** the note when the first dispatch of a new game starts the clock */
+    runningNote: (key: string) => `Time is running now. Pause it with ${key}.`,
     /** the weather words of the top bar, by `WeatherKind` */
     sky: { clear: 'Clear', rain: 'Rain', fog: 'Fog' } as Record<string, string>,
     weatherToggle: 'Weather',
@@ -95,8 +117,11 @@ const EN = {
     weatherToggleHintNow: (now: string) => `${now}\nToggle rain, fog and seasons`,
     dayToggle: 'Day / night',
     dayToggleHint: 'Toggle the day and night cycle',
-    ageUp: (t: number) =>
-      `The ${ageLabel(t)} begins. New works, stations and rolling stock unlocked.`,
+    /** the first sentence of the toast that tells an age was entered (`ages.arrived` says the rest) */
+    ageUp: (t: number) => `The ${ageLabel(t)} begins.`,
+    /** the Age goal alert: the next age's goals are met and it waits for the player to enter it */
+    ageReady: (t: number) =>
+      `The ${ageLabel(t)} is ready. Enter it with the button in the top bar.`,
   },
   /** the now-playing widget of the top bar (src/ui/nowPlaying.ts) */
   nowPlaying: {
@@ -152,10 +177,27 @@ const EN = {
     trainAt: (train: string, station: string) => `${train} is at the platform of ${station}.`,
     contractNoTrain: (contract: string) => `No train can take up ${contract} again.`,
     short: (store: string, what: string) => `${store} is short of ${what}.`,
+    /** the toast of a piece taken off by hand: what, what came back (empty: nothing), where to */
+    removed: (what: string, refund: string, store: string | null) =>
+      `${what}. ${
+        refund
+          ? `Refund ${refund}${store ? ` to ${store}` : ''}.`
+          : 'No refund: the share is under one unit.'
+      } Ctrl+Z brings it back.`,
+    removedThing: 'Removed a piece',
   },
   ages: {
     title: 'Ages',
     name: AGE_NAMES,
+    // the age in one word, for a build tile's lock line
+    short: {
+      steam: 'Steam',
+      diesel: 'Diesel',
+      electric: 'Electric',
+      nuclear: 'Nuclear',
+      magnetic: 'Magnetic',
+      hyper: 'Hyper',
+    } as Record<string, string>,
     current: 'current',
     reached: 'reached',
     locked: 'not yet',
@@ -166,15 +208,67 @@ const EN = {
       earned: 'Earned in total',
       substations: 'Powered batteries',
       wires: 'Live electrified tiles',
-      chunks: 'Owned chunks',
+      chunks: 'Chunks bought',
     } as Record<string, string>,
     /** heads the goals that are alternatives of one another */
     anyOf: 'One of these:',
     /** the same heading once one of its goals is met */
     anyOfMet: 'One of these: met',
+    /** the age whose goals are all met: it waits for the player to enter it */
+    ready: 'ready',
+    /** the era widget's button and the primary action of the age screen */
+    enter: (age: string) => `Enter the ${age}`,
+    /** the command refused: no age waits for the player */
+    notReady: 'No age is ready to enter.',
+    /**
+     * The screen of the age that is ready (src/ui/ageScreen.ts): its title is the age's name, its
+     * primary action `enter`.
+     */
+    screen: {
+      lead: 'Every goal is met. The age begins when you enter it.',
+      /** the secondary action: it closes the screen and the age keeps waiting */
+      later: 'Later',
+      laterHint: 'The age keeps waiting. Enter it from the top bar whenever you like.',
+      goalsHead: 'Goals reached',
+      bringsHead: 'What it brings',
+      /** an age with nothing new of its own to list */
+      nothingNew: 'No new works, stations or recipes of its own.',
+      /** an age whose only news is the building level: said plainly, with where to use it */
+      levelOnly: (n: number) =>
+        `Nothing new to build or craft. The only change: your buildings can now be upgraded to level ${n}. Open a station or works to upgrade it.`,
+    },
+    /**
+     * The toast after an age is entered (src/ui/ageUpText.ts), made from `ageNews`: the age's first
+     * sentence (`hud.ageUp`), what is new with counts, where to look, and the building level.
+     */
+    arrived: {
+      /** what is new, by kind; `n` things */
+      track: (n: number) => `${n} track ${n === 1 ? 'type' : 'types'}`,
+      stations: (n: number) => `${n} ${n === 1 ? 'station' : 'stations'}`,
+      services: (n: number) => `${n} town ${n === 1 ? 'building' : 'buildings'}`,
+      tools: (n: number) => `${n} ${n === 1 ? 'tool' : 'tools'}`,
+      works: (n: number) => `${n} works`,
+      electric: (n: number) => `${n} power ${n === 1 ? 'supply' : 'supplies'}`,
+      engines: (n: number) => `${n} engine ${n === 1 ? 'recipe' : 'recipes'}`,
+      wagons: (n: number) => `${n} wagon ${n === 1 ? 'recipe' : 'recipes'}`,
+      contracts: (n: number) => `${n} contract ${n === 1 ? 'kind' : 'kinds'}`,
+      /** the whole list: `list` is the parts joined */
+      news: (list: string) => `New: ${list}.`,
+      /** where the things are found; `places` are the `place` names that apply */
+      where: (places: string) => `Find them in ${places}.`,
+      place: {
+        build: 'the build bar',
+        craft: 'Crafting (recipes of this age open)',
+        contracts: 'Contracts',
+      },
+      level: (n: number) => `Buildings can now be upgraded to level ${n}.`,
+      /** an age that opens nothing but the next level */
+      levelOnly: (n: number) =>
+        `Nothing new to build or craft in it: only buildings can now be upgraded, to level ${n}.`,
+    },
     /** read through `ageHint` (src/ui/ruleText.ts), which passes the hours between two checks */
     hint: (hours: number) =>
-      `An age begins once every goal listed for it is met; under "One of these", one goal is enough. Goals are checked every ${hours === 1 ? 'hour' : `${hours} hours`}. Engines and wagons are sorted by age, but no age locks them; an engine still needs a line that takes its class.`,
+      `An age is ready once every goal listed for it is met; under "One of these", one goal is enough. Goals are checked every ${hours === 1 ? 'hour' : `${hours} hours`}. A ready age does not begin by itself: a button takes the place of the progress bar beside the date, and the age begins when you enter it. An age that is ready behind it comes next. Engine and wagon recipes open with their age: you can unlock and build only those of the current age or an earlier one, and a recipe held from a later age waits, locked, until that age begins. An engine still needs a line that takes its class.`,
     /** a locked item of the build bar: the age that opens it, and the one to reach before that */
     unlocksIn: (age: string) => `Locked. Unlocks in the ${age}`,
     reachFirst: (age: string) => `Reach the ${age} first.`,
@@ -213,6 +307,8 @@ const EN = {
     buyConfirm: (v: string) => `Buy this chunk for ${v}?`,
     bought: 'Chunk charted. Neighbouring land is now visible.',
     growing: 'Charting new land beyond the edge of the map…',
+    surveying: 'Surveying new land…',
+    landOwned: 'New land is yours! Neighbouring chunks are now in sight.',
     /** after a loop error the map cannot grow now, since growing stores the game first */
     growHeld:
       'The map grows past its edge once you save the game and reload it. Until then nothing is saved automatically, because of the earlier error.',
@@ -388,6 +484,8 @@ const EN = {
       'Guards the track ahead until the next same-direction signal. Select to highlight the block.',
     governs: (dir: string) => `Governs trains travelling ${dir}`,
     governsTravel: (dir: string) => `Governs travel ${dir}`,
+    /** the hint line over the signal's ghost: the arrow on the track is the way it governs */
+    turnArrow: 'R turns the arrow',
     rotate: 'Rotate direction',
     gone: 'That signal is no longer there',
     guideButton: 'Semaphore guide',
@@ -406,7 +504,14 @@ const EN = {
       'On a two-way single line, put signals on both approaches to a passing loop, facing into the shared line. Keep the loop long enough for the entire train. The Token level above allows one train per shared plain section, but while Token is chosen trains ignore the signals, so use one or the other. Signals regulate entry; they cannot create a missing siding.',
   },
   hints: {
-    camera: 'WASD / arrows / middle-drag: pan   wheel: zoom   M: overview   `: debug',
+    camera: 'WASD / arrows / middle-drag: pan   wheel / PgUp PgDn: zoom   M: overview',
+    /** the line under the overview, in place of the field's camera keys */
+    overview: 'Click a chunk: buy it   M / wheel in: back to the field   Esc: menu',
+    /** only a development build shows this one: the debug panel is not for players */
+    debugKey: '`: debug',
+    /** the line under it: the three keys a first game needs, as the player has bound them */
+    firstKeys: (depot: string, market: string, pause: string) =>
+      `${depot}: depot   ${market}: market   ${pause}: pause`,
   },
   debug: {
     title: 'Debug',
@@ -542,8 +647,6 @@ const EN = {
       ]
         .filter(Boolean)
         .join(', ')}`,
-    /** the stone a dig brings in */
-    digStone: (n: number) => `${n} stone`,
     /** beside the stone: no store has room for it, or for all of it */
     stoneLost: 'No store takes this stone',
     stoneSome: (n: number) => `Only ${n} fits in the store`,
@@ -607,6 +710,9 @@ const EN = {
     reclassIdle: (what: string) => `${what}: click a piece or drag along the line`,
     reclassSize: (line: string, need: number, n: number) =>
       `${line} curves and switches are ${need}×${need}, this one is ${n}×${n}: lay it again with Track`,
+    /** a line heavier than a bridge carries, laid or converted on its platform; `needs` are the bridges that carry it */
+    bridgeLine: (line: string, bridge: string, needs: readonly string[]) =>
+      `The ${bridge} cannot carry the ${line}${needs.length ? `: it needs the ${needs.join(' or ')}` : ''}`,
     reclassLeft: (what: string, n: number) =>
       `${what}: ${n === 1 ? 'one piece' : `${n} pieces`} left as ${n === 1 ? 'it was' : 'they were'} (red)`,
     reclass: {
@@ -639,7 +745,7 @@ const EN = {
     funds: 'Not enough funds',
     tierLocked: (t: number) => `Requires the ${ageLabel(t)}`,
     supplyLocked: "Not part of this game's production chain",
-    needDeposit: (k: string) => `Needs a ${k} deposit on the tile`,
+    needDeposit: (k: string) => `Needs ${article(k)} ${k} deposit on the tile`,
     /**
      * Why nothing can be built on a terrain (`unbuildable` in src/sim/build.ts), by
      * `TERRAIN_NAMES`: one line per terrain, as the article differs.
@@ -713,11 +819,13 @@ const EN = {
     refund: (v: string) => `Refund ${v}`,
     free: 'free',
     rotate: 'R: rotate',
+    /** a curve, switch or crossing was laid with no track beside it */
+    pieceAlone: 'Laid, but it touches no track yet: join it to a line with a straight piece',
     dragHint: 'drag to lay a line, or click two tiles for a route',
     /** the Bridge tool over a free tile, and over a bridge it can raise */
     bridgeDragHint: 'drag to lay a bridge with its rail',
-    raiseHint: (cost: string) => `Click: raise this bridge one height · ${cost}`,
-    raiseFree: 'Click: raise this bridge one height',
+    raiseHint: (cost: string) => `Shift+click: raise this bridge one height · ${cost}`,
+    raiseFree: 'Shift+click: raise this bridge one height',
     lowerHint: 'Right-click: lower it one height',
     /** a dragged run's straights, its crossings and curves told apart */
     runPieces: (n: number, kind: string) => `${n} x ${kind}`,
@@ -749,7 +857,8 @@ const EN = {
     /** the categories of the build bar */
     track: 'Track',
     buildings: 'Buildings',
-    tools: 'Tools',
+    /** the third category also holds the track and ground tools; it is named for what a player looks for in it */
+    tools: 'Signals',
     works: 'Works',
     /** the types of Buildings */
     stations: 'Stations',
@@ -851,7 +960,9 @@ const EN = {
       cancel: 'Right-click: remove or cancel',
     },
     bridges: 'Bridges',
-    bridgeDesc: (capacity: number, flavor: string) => `${capacity} t capacity. ${flavor}`,
+    /** `carries` is `bridgeCarried` (src/ui/ruleText.ts) */
+    bridgeDesc: (capacity: number, carries: string, flavor: string) =>
+      `${capacity} t capacity. Carries ${carries}. ${flavor}`,
     place: {
       track: 'On grass, forest, sand or hill. Not on rock; water needs a bridge.',
       bridge: 'Only on a water tile, joining track on both banks.',
@@ -880,7 +991,7 @@ const EN = {
       works:
         'On a free grass, forest, sand or level hill tile. Runs from the nearest store; no track needed.',
       deposit: (k: string) =>
-        `Only on a tile with a ${k} deposit (marked on the map). Runs from the nearest store; no track needed.`,
+        `Only on a tile with ${article(k)} ${k} deposit (marked on the map). Runs from the nearest store; no track needed.`,
       plant:
         'On a free grass, forest, sand or level hill tile. Chain Power Line poles from it to reach the rails.',
       reclass:
@@ -986,6 +1097,10 @@ const EN = {
       `${material === 'wood' ? 'Wooden' : 'Stone'} ${viaduct ? 'Viaduct' : 'Bridge'}`,
     deckHeight: 'Height',
     bridgeCapacity: 'Bridge capacity',
+    /** the lines a bridge platform carries (`bridgeCarried`) */
+    bridgeCarries: 'Carries',
+    bridgeAll: 'every line',
+    bridgeSome: (yes: string, no: string) => `${yes}; not ${no}`,
     /** `slowPct` is `BRIDGE_SLOW_FACTOR` in src/sim/bridges.ts as a percent (`bridgeLimit`) */
     bridgeLimit: (capacity: number, slowAbove: number, slowPct: number) =>
       `${capacity} t · ${slowPct}% speed above ${slowAbove} t`,
@@ -993,7 +1108,7 @@ const EN = {
     recipeLine: '{input} → {output}',
     recipeAlt: '{input} (or {alt}) → {output}',
     bridgeHint:
-      'Connected straight rails form a continuous span. The weakest platform sets the route limit; upgrade every platform for a heavier train. With the Bridge tool, click a bridge to raise it.',
+      'Connected straight rails form a continuous span. The weakest platform sets the route limit; upgrade every platform for a heavier train. With the Bridge tool, Shift+click a bridge to raise it.',
   },
   upgrade: {
     /**
@@ -1016,6 +1131,7 @@ const EN = {
     noPower: (n: string) => `${n}: no power on this line`,
     overweight: (n: string) => `${n}: too heavy for its engines`,
     noRoute: (n: string) => `${n}: no route to its next stop`,
+    noRouteTo: (n: string, stop: string) => `${n}: no route to ${stop}`,
     stuck: (n: string, sec: number) => `${n}: has not moved for ${sec} s`,
     ecoMode: (n: string) => `${n}: low on fuel, crawling to save it`,
     held: (n: string) => `${n}: held by traffic`,
@@ -1056,6 +1172,8 @@ const EN = {
     traffic:
       'Trains on it crawl off. Others look for another way, or wait on the last sound piece until it is repaired.',
     help: 'Repair it by hand, or send a maintenance wagon from the depot.',
+    /** the fresh ballast a ballast hopper left, on the tile tooltip */
+    bedding: (days: number) => `Fresh ballast: ${days} more day${days === 1 ? '' : 's'}`,
     repair: 'Repair',
     repairHint: 'Pick the Repair tool and mend it by hand',
     depot: 'Depot',
@@ -1238,6 +1356,8 @@ const EN = {
   },
   alerts: {
     title: 'Notifications',
+    /** the top bar's button, which opens the settings of every alert, not the alerts themselves */
+    menu: 'Alert settings',
     open: 'Open',
     matrix: 'Alerts and notices',
     defaults: 'Defaults',
@@ -1286,6 +1406,87 @@ const EN = {
       toast: 'Toast',
     },
   },
+  /** The goal line under the top bar: the next step of a new game, one line (src/ui/goalLine.ts) */
+  goal: {
+    hide: 'Hide this line. View > Goal line brings it back.',
+    menu: 'Goal line',
+    menuHint: 'The next step of the game, as one line under the top bar',
+    /** the pips: what each step is, as a tooltip */
+    pips: {
+      track: 'Lay track',
+      station: 'Place a station',
+      train: 'Dispatch a train',
+      sell: 'Sell goods',
+      town: 'Build a town station',
+      contract: 'Accept a contract',
+    } as Record<string, string>,
+    /** shown a moment when a step completes */
+    didStep: {
+      track: 'Track laid',
+      station: 'Station placed',
+      train: 'Train dispatched',
+      sell: 'First sale made',
+      town: 'Town station ready',
+      contract: 'Contract accepted',
+    } as Record<string, string>,
+    track: (key: string, cat: string) =>
+      `Lay track out of the depot: press ${key} (${cat}), then drag from the depot's gate.`,
+    station: (key: string, cat: string, name: string) =>
+      `Place ${article(name)} ${name} beside the track: press ${key} (${cat}), pick it and click next to the track.`,
+    train: (key: string, cargo: string, dispatch: string) =>
+      `Press ${key} for the Depot: pick an engine and wagons that carry ${cargo}, then ${dispatch}.`,
+    sellWait: (key: string, market: string) =>
+      `Your train is on its way. What it brings goes into the depot store: open the ${market} (${key}) and sell it.`,
+    sellNow: (key: string, market: string) =>
+      `Goods arrived. Open the ${market} (${key}) and sell them: that is your first income.`,
+    town: (key: string, cat: string, name: string) =>
+      `Contracts pay more than the market. Place ${article(name)} ${name} beside your track (${cat}, key ${key}) so goods have somewhere to go.`,
+    contractWait: 'A contract offer is on its way. It comes within a day.',
+    contractOffer: (key: string, contracts: string) =>
+      `A contract is waiting: press ${key} (${contracts}) and accept it.`,
+    /** after the first contract: the money has a use. what to buy, where, why */
+    grow: (key: string, price: string) =>
+      `Next: grow. Press ${key}, click a neighbouring Uncharted chunk (${price}): more land, a second farm, more contracts.`,
+    nextAge: (age: string, pct: number) =>
+      `Next: the ${age}, ${pct}% there. Rest on the age in the top bar to see its goals.`,
+    /** the accepted contract as the goal: what, from where to where, how far, how long, what it pays */
+    contractNow: (c: {
+      amount: number;
+      cargo: string;
+      from: string;
+      to: string;
+      delivered: number;
+      left: string;
+      payout: string;
+    }) =>
+      `Contract: haul ${c.amount} ${c.cargo} from ${c.from} to ${c.to}. ${c.delivered} of ${c.amount} delivered, ${c.left} left, pays ${c.payout}.`,
+    /** a train holds the contract: it takes the haul up after its current stop */
+    trainOn: (train: string, from: string, to: string) =>
+      `${train} takes it up after its current stop and runs ${from} to ${to}.`,
+    /** the contract line itself: one short line, the rest is in its tooltip */
+    contractLine: (c: {
+      delivered: number;
+      amount: number;
+      cargo: string;
+      to: string;
+      left: string;
+      payout: string;
+    }) => `Contract: ${c.delivered} / ${c.amount} ${c.cargo} to ${c.to} · ${c.left} · ${c.payout}`,
+    /** said on the line only when the player has to act: no train holds the contract */
+    trainNoneShort: (key: string, cargo: string, dispatch: string) =>
+      `No train yet: press ${key} (Depot), wagons for ${cargo}, ${dispatch}.`,
+    /** a train holds it and goods have come in: it is under way */
+    trainWorking: (train: string) => `${train} is hauling it.`,
+    /** no train holds it: how to send goods to the contract's destination */
+    trainNone: (key: string, cargo: string, dispatch: string, to: string) =>
+      `No train has it yet: press ${key} (Depot), pick wagons that carry ${cargo} and ${dispatch}. A train with the right wagons takes the job and delivers to ${to} by itself.`,
+    /** said for a while when the contract is finished */
+    contractDone: (amount: number, cargo: string, to: string, money: string) =>
+      `Contract complete: ${amount} ${cargo} delivered to ${to}. ${money} earned.`,
+    /** said for a while when the contract failed: what went wrong, and what to do next time */
+    contractFailed: (delivered: number, amount: number, cargo: string, fine: string) =>
+      `Contract failed: ${delivered} of ${amount} ${cargo} came in before time ran out. Fine ${fine}. Next time check the size and the time left against your trains before accepting.`,
+  },
   advisor: {
     button: 'Advisor',
     title: 'Advisor',
@@ -1294,16 +1495,12 @@ const EN = {
     silencedHint: 'The advisor is silenced. Unsilence it to see tips again.',
     allGood: 'Nothing to advise right now. Keep the trains rolling.',
     tips: {
-      noStations:
-        'Build a producing station (farm, lumber yard, quarry or pump) and a second station, joined by track.',
-      oneStation:
-        'Build a second station and connect the two with track so a train has somewhere to go.',
       noPlatform: (n: string) =>
         `${n} has no track next to it. Lay a straight piece touching the station.`,
       noTrain:
         'Open the Depot (F), pick the locomotive and wagons and press Dispatch. The route is automatic.',
       idleStock: (n: number) =>
-        `${n} locomotive(s) sit idle in the depot. Dispatch them to earn more.`,
+        `${n} ${n === 1 ? 'locomotive sits' : 'locomotives sit'} idle in the depot. Dispatch ${n === 1 ? 'it' : 'them'} to earn more.`,
       lowWheat: (store: string) =>
         `Food is running low at ${store}. Bring wheat from a farm and build a Windmill, or buy food on the Market (K).`,
       famine:
@@ -1320,7 +1517,8 @@ const EN = {
         `${n} needs powered rails: build a Power Plant and Power Line poles along its route.`,
       chunk: (v: string) =>
         `You can afford a new chunk (${v}). Press M and click an Uncharted chunk to expand.`,
-      offers: (n: number) => `${n} contract offer(s) are waiting in Contracts (C).`,
+      offers: (n: number) =>
+        `${n} contract ${n === 1 ? 'offer is' : 'offers are'} waiting in Contracts (C).`,
       failed: (n: string) =>
         `Contract "${n}" failed. Accept only contracts your trains already pass through, and watch the deadline.`,
       capFull: (r: string, store: string) =>
@@ -1334,6 +1532,8 @@ const EN = {
   },
   outliner: {
     tab: { trains: 'Trains', stations: 'Stations', contracts: 'Contracts', works: 'Works' },
+    jobNote: (delivered: number, amount: number, left: string) =>
+      `Contract: ${delivered} / ${amount} delivered, ${left} left`,
     scopeView: 'In view',
     scopeAll: 'All',
     inView: (n: number) => `${n} in view`,
@@ -1412,6 +1612,12 @@ const EN = {
     week: 'A week, by the last loop',
     income: 'Income',
     afterFirstLoop: 'after the first loop',
+    /** what a trip delivered and earned: a freight train earns no fare, so this is its answer */
+    lastTrip: 'Last trip',
+    thisTrip: 'This trip so far',
+    tripDelivered: 'Delivered',
+    tripWorth: 'Goods worth',
+    tripPaid: 'Paid to you',
     stops: 'Stops',
     repeats: 'repeats',
     engine: 'Engine',
@@ -1516,6 +1722,17 @@ const EN = {
     refuelShort: 'Not enough fuel and water to fill this group; no resources spent',
   },
   depot: {
+    /** a wagon row, against what the route's first stop makes */
+    carries: (cargo: string, station: string) => `Carries ${cargo}, which ${station} makes`,
+    cannotCarry: (cargo: string) => `Cannot carry ${cargo}`,
+    /** the question at Dispatch when no wagon takes what the route's stops make */
+    emptyTitle: 'This train would run empty',
+    emptyText: (cargo: string, station: string) =>
+      `None of its wagons can carry ${cargo}, which ${station} makes.`,
+    emptyNoWagons: (cargo: string, station: string) =>
+      `It has no wagons, and ${station} makes ${cargo}.`,
+    emptyYes: 'Dispatch anyway',
+    emptyNo: 'Change the wagons',
     title: 'Depot',
     trains: 'Trains in service',
     consist: 'Consist',
@@ -1554,7 +1771,12 @@ const EN = {
     >,
     trainCount: (n: number) => `${n} train${n === 1 ? '' : 's'}`,
     gateOpen: 'Gate free',
-    gateShut: 'Cannot roll out',
+    gateShut: 'Gate busy',
+    /** a train that has just rolled out still stands on the gate */
+    gateBusyNow: 'Gate in use',
+    /** under the route choice of a first train */
+    firstTrainTip: 'For a first train, Freight is the easy start: it finds the goods itself.',
+    useFreight: 'Use Freight',
     stripHint: 'A click takes it off · drag or ← → moves it',
     rollOut: 'Roll-out',
     gateAt: (d: string, x: number, y: number, first: string) =>
@@ -1602,6 +1824,8 @@ const EN = {
     pickLoco: 'Pick a locomotive',
     maxWagons: (n: number) => `This locomotive pulls at most ${n} wagons`,
     stops: 'Stops',
+    /** the route's stop count, with the plural a count needs */
+    stopCount: (n: number) => `${n} ${n === 1 ? 'stop' : 'stops'}`,
     noStops: 'No stops. Add stations below.',
     addStop: 'Add stop',
     noStations: 'Build stations first.',
@@ -1641,6 +1865,8 @@ const EN = {
     },
     next: 'next',
     moveUp: 'Move up',
+    moveDown: 'Move down',
+    lastStop: 'Already the last stop',
     firstStop: 'Already the first stop',
     removeStop: 'Remove the stop',
     add: 'Add',
@@ -1800,6 +2026,9 @@ const EN = {
       `Pay once, choose one of ${n} recipe cards. A card you already know pays back in materials instead.`,
     unlockBtn: (price: string) => `Unlock recipe (${price})`,
     drawPending: 'Choose a card first',
+    /** the lock on an age's recipes: bought and built from that age on */
+    lockedAge: (age: string) => `Recipes of this age open in the ${age}`,
+    lockedRecipe: (age: string) => `Known, but it can be built only from the ${age} on`,
     pickTitle: 'Choose one recipe to keep',
     pickHint: 'The other cards are gone once you choose.',
     ownedBadge: (refund: string) => `Known: refunds ${refund}`,
@@ -1875,9 +2104,23 @@ const EN = {
       water: 'Water',
       carries: 'Carries',
       takes: 'Takes',
+      skill: 'Skill',
       track: 'Track',
     } as Record<string, string>,
     wagon: (carries: string, units: number) => `${carries} · ${units} units`,
+    mends: (times: number) => `mends track, ${times}× speed`,
+    /** what a maintenance machine does that no other does, by `MendSkill` */
+    skill: {
+      junctions: 'twice as fast on switches and crossings',
+      broken: 'twice as fast on broken track',
+      wire: 'twice as fast under the wire',
+      bedding: 'mended track wears 30% slower for 10 days',
+      neighbours: 'mends the track on either side too, at half speed',
+      early: 'looks after track from under 70%',
+      cheap: 'repairs cost 25% less',
+      thrifty: 'burns half the fuel on Maintenance',
+      steady: 'keeps its speed on worn track on Maintenance',
+    } as Record<string, string>,
     /** the body plans of `src/sim/body.ts`, by id */
     plan: {
       rigid: 'Rigid body',
@@ -1927,6 +2170,8 @@ const EN = {
     freeOnly: 'Unassigned only',
     count: (n: number) => `${n} items`,
     countOf: (n: number, all: number) => `${n} of ${all} items`,
+    /** the mark on a card that stands for `n` identical copies */
+    stack: (n: number) => `x${n}`,
     empty: 'Nothing matches.',
     copies: (n: number) => `${n} ${n === 1 ? 'copy' : 'copies'}`,
     lv: (l: number) => `Lv ${l}`,
@@ -1956,12 +2201,12 @@ const EN = {
       powerPerTile?: number;
     }) =>
       l.type === 'steam'
-        ? `Steam · ${l.fuelCap} fuel, ${l.waterCap} water · ${l.fuelPerTile}/${l.waterPerTile} per tile`
+        ? `Steam · ${amountOf('coal', l.fuelCap)}, ${amountOf('water', l.waterCap)} · ${l.fuelPerTile}/${l.waterPerTile} per tile`
         : l.type === 'diesel'
-          ? `Diesel · ${l.fuelCap} oil · ${l.fuelPerTile} per tile`
-          : `Electric · ${l.powerPerTile} power per tile`,
+          ? `Diesel · ${amountOf('oil', l.fuelCap)} · ${l.fuelPerTile} per tile`
+          : `Electric · ${amountOf('power', l.powerPerTile)} per tile`,
     serviceLine: (service: string, cap: number) =>
-      `Refuelling cart: +${cap} ${service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal'}, 10% less use per cart (${service === 'coal' ? 'steam' : service === 'fuel' ? 'diesel' : 'electric'} engines only)`,
+      `Refuelling cart: ${amountOf(service === 'battery' ? 'power' : service === 'fuel' ? 'oil' : 'coal', cap, '+')}, 10% less use per cart (${service === 'coal' ? 'steam' : service === 'fuel' ? 'diesel' : 'electric'} engines only)`,
     maxLevel: 'Max level',
     assignedTo: (n: string) => `In service: ${n}`,
     inDepot: 'In depot',
@@ -1995,20 +2240,23 @@ const EN = {
     music: 'Music',
     /** the rows under Effects, each with what it covers */
     soundGroups: {
-      weather: { label: 'Weather', covers: 'The wind' },
+      weather: { label: 'Weather', covers: 'Wind and rain' },
       environment: { label: 'Environment', covers: 'Birds and crickets' },
       ui: { label: 'UI', covers: 'Buttons and screens' },
       building: { label: 'Building', covers: 'Laying and removing' },
-      trains: { label: 'Trains', covers: 'Departures, whistles, arrivals' },
-      events: { label: 'Events', covers: 'Contracts, ages, upgrades, crafting' },
+      trains: { label: 'Trains', covers: 'Wheels, engines, whistles, arrivals' },
+      money: { label: 'Money', covers: 'Deliveries, payouts, contracts' },
+      events: { label: 'Events', covers: 'Ages, upgrades, land, crafting' },
     },
     audioNote:
-      'Pastoral Pulse opens the game, then all eight tracks play in shuffled rounds. A row switched off keeps its level.',
+      'The Steam Age plays four steam tracks and the later ages four others, in shuffled rounds. A row switched off keeps its level.',
     gameplay: 'Gameplay',
     language: 'Language',
-    languageNote: 'Changing the language reloads the page; a game in play is saved first.',
+    languageNote:
+      'The change shows at once, with the game running; the choice is kept for the next visit.',
     /** the game or the setting could not be stored, so nothing changed */
-    languageHeld: 'The language stays as it is: the game or the setting could not be saved.',
+    languageHeld:
+      'The language changed for this visit only: the browser would not store the setting.',
     edgeScroll: 'Edge scrolling',
     autosave: 'Autosave (every minute)',
     dayNight: 'Day / night cycle',
@@ -2031,6 +2279,11 @@ const EN = {
           { keys: ['W A S D'], text: 'Pan the map; the arrow keys too' },
           { keys: ['Middle-drag'], text: 'Pan the map' },
           { keys: ['Wheel'], text: 'Zoom in and out' },
+          { keys: ['PageUp', 'PageDown'], text: 'Zoom in and out, about the middle of the view' },
+          {
+            keys: ['Screen edge'],
+            text: 'Rest the pointer at an edge to pan (Settings turns it off)',
+          },
           { keys: ['M'], text: 'Overview map, and back' },
           { keys: ['R', 'Enter'], text: 'Overview: record stops for the picked train, finish' },
         ],
@@ -2076,6 +2329,22 @@ const EN = {
         rows: [
           { keys: ['Ctrl+Z'], text: 'Undo the last step' },
           { keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], text: 'Redo it' },
+        ],
+      },
+      {
+        title: 'Mouse',
+        rows: [
+          {
+            keys: ['Left-click'],
+            text: 'Place the piece in hand, or pick a station, train or works',
+          },
+          { keys: ['Left-drag'], text: 'Lay track along the drag; let go to build it' },
+          {
+            keys: ['Right-click'],
+            text: 'Cancel the tool; over a piece with a tool in hand it removes it (Ctrl+Z brings it back)',
+          },
+          { keys: ['Minimap click'], text: 'Move the camera there' },
+          { keys: ['[', ']'], text: 'Drill: dig one floor shallower, one deeper' },
         ],
       },
     ],
@@ -2204,6 +2473,8 @@ const EN = {
   /** The Saved games screen: one place to save under a name and to load. */
   savedGames: {
     title: 'Saved games',
+    /** the empty named list, on the screen that has its own Save tab */
+    noSaves: 'No named saves yet. Open the Save tab above and give one a name.',
     save: 'Save',
     load: 'Load',
     saveOff: 'No game is being played yet: Continue or start a new game, then save.',
@@ -2264,13 +2535,23 @@ const EN = {
     recommended: 'Recommended',
     buildFrom: 'Build from',
     production: 'Production',
+    changesTitle: 'What it changes',
     easy: {
       name: 'Easy',
       tagline: 'One shared stock',
+      gist: 'Nothing to haul to build: all goods are shared at once, and production chains are short.',
       lines: [
         'Everything you produce goes straight into the shared stock.',
         'There are no warehouses.',
-        'Made for creative building.',
+        'Production chains are short: fewer steps from raw material to finished goods.',
+      ],
+      changes: [
+        'Start with $22,500 and twice the coal and water, but no wheat.',
+        'Contracts pay 50% more, give you 50% longer, and a missed one costs nothing.',
+        'Events come half as often and never slow your line or your towns.',
+        'Track wears half as fast, repairs cost half as much as on Normal.',
+        'Trains burn 30% less fuel.',
+        'Each age asks 30% less before you can enter it.',
       ],
       build: 'Shared stock',
       chain: 'Simple chains',
@@ -2278,10 +2559,18 @@ const EN = {
     normal: {
       name: 'Normal',
       tagline: 'Haul it to the depot',
+      gist: 'Your trains bring goods to a depot, and from there they can be used anywhere. Full production chains.',
       lines: [
         'Goods wait in warehouses and town stores until a train takes them to a depot.',
         'Goods in a depot can be spent anywhere.',
         'Towns draw what they lack from the shared stock.',
+      ],
+      changes: [
+        'Start with $15,000.',
+        'Contracts pay as listed, with the listed deadlines and fines.',
+        'Events as often as the game rolls them.',
+        'Track wears at the normal rate; repairs cost 40% of the build price.',
+        'Fuel as listed; the age goals as listed.',
       ],
       build: 'Shared stock',
       chain: 'Full chains',
@@ -2289,10 +2578,19 @@ const EN = {
     hard: {
       name: 'Hard',
       tagline: 'Every store on its own',
+      gist: 'No shared stock: every store keeps its own goods, so you plan every supply line. Full production chains.',
       lines: [
         'There is no shared stock. Each store keeps its own goods.',
         'Building sites get their material from a store within 24 tiles.',
         'Towns must be supplied by train.',
+      ],
+      changes: [
+        'Start with $9,500.',
+        'Contracts pay 25% less, deadlines are 20% shorter, and a missed contract costs twice the fine.',
+        'Events come 50% more often, hit the line and the towns harder, and one left to run out costs cash.',
+        'Track wears 50% faster, and repairs cost 60% of the build price.',
+        'Trains burn 20% more fuel.',
+        'Each age asks 30% more before you can enter it.',
       ],
       build: 'Stores within 24 tiles',
       chain: 'Full chains',
@@ -2313,9 +2611,12 @@ const EN = {
     tuning: 'Game tuning',
     content: 'Content editor',
     credits: 'Credits',
-    /** The title screen's button that opens Settings on its Controls tab. */
-    controls: 'Controls',
-    controlsHint: 'The keys, in Settings',
+    /** One entry for the two tools that change the rules instead of playing them. */
+    sandbox: 'Sandbox',
+    sandboxTip: 'Game tuning and the Content editor',
+    sandboxNote: 'Tools that change the rules of the game rather than play it.',
+    tuningHint: 'Sliders for the game rules, and saved presets',
+    contentHint: 'The locomotives, wagons, goods and buildings as tables you can edit',
     newGameHint: 'A fresh map: a seed, then a difficulty',
     savedGamesHint: 'Load the autosave or a named save; delete named saves',
     levelsHint: 'Hand-made maps: play, edit, create or import one',
@@ -2453,7 +2754,10 @@ const EN = {
     closeHint: (key: string | null) =>
       key && key !== 'Esc' ? `Close · Esc or ${key}` : 'Close · Esc',
     hotkey: (key: string) => `Hotkey: ${key}`,
-    pausedHint: 'The clock stands still while a menu is open.',
+    pausedHint:
+      'The clock stands still while this screen is open, because it asks you to decide something. It goes on when you close it.',
+    /** the running clock in the header of a screen that only shows things */
+    runningHint: 'Time keeps running while this screen is open. Space pauses it.',
     clear: 'Clear',
   },
   editor: {
@@ -2574,6 +2878,10 @@ const EN = {
   },
   train: {
     title: 'Train',
+    /** under a train's status: why it never loads, and how a loading train is doing */
+    noWagonFor: (cargo: string) => `No wagon for ${cargo}`,
+    loadingFill: (have: number, cap: number, cargo: string) => `Loading ${have}/${cap} ${cargo}`,
+    leavesIn: (time: string) => `leaves in about ${time}`,
     consist: 'Consist and tanks',
     tripStats: 'Loop statistics',
     gone: 'This train is no longer in service.',
@@ -2643,7 +2951,7 @@ const EN = {
       maintenance: 'Maintenance',
     } as Record<string, string>,
     modeHint: {
-      schedule: 'Static: follows the stop list below exactly.',
+      schedule: 'Follows the stop list below exactly.',
       transport: 'Dynamic: passengers between Stations.',
       contract: 'Dynamic: carries accepted contracts from origin to destination.',
       freight:
@@ -2659,7 +2967,8 @@ const EN = {
     refuelled: 'Refuelled',
     gathered: 'Gathered',
     delivered: 'Delivered',
-    income: 'Income',
+    worth: 'Goods worth',
+    income: 'Income (fares, contract payouts)',
     emergency: 'Emergency refuel (2x cost)',
     emergencyHint:
       "Fills the tanks at double cost from the store in reach of the train: its town's, or the " +
@@ -2677,10 +2986,12 @@ const EN = {
   },
   market: {
     title: 'Market',
+    /** the button of the toast at the first delivery of a good (the goal line says why) */
+    sellThat: (good: string) => `Sell ${good}`,
     resource: 'Resource',
     have: 'In store',
-    buyPrice: 'Buy',
-    sellPrice: 'Sell',
+    buyPrice: 'Buy price',
+    sellPrice: 'Sell price',
     buy: 'Buy',
     sell: 'Sell',
     full: 'The store is full',
@@ -2699,6 +3010,8 @@ const EN = {
       `Fuel prices (${goods}) wander up to ±${pct}% on a slow weekly walk. Buying what ran out raises any good's price, and it slides back when the buying stops.`,
     hint: 'Prices are per unit. A store holds up to its cap of each good.',
     autoBuy: 'Auto',
+    /** the tooltip of the Auto column's heading: what the switch does, in one sentence */
+    autoBuyTip: 'Auto-buy: buys this good at the market price by itself whenever it runs out.',
     autoBuyHint:
       'Auto-buy: when this good runs out it is bought at the market price, for works and trains alike, and the price climbs. Costly, and it can end in bankruptcy.',
     autoBuyFood: "The population's food is always bought when it runs out.",
@@ -2734,6 +3047,33 @@ const EN = {
     shownStore: (name: string) => `The bar shows: ${name}`,
     producedDay: 'Received / last week',
     consumedDay: 'Spent / last week',
+    /**
+     * The top bar's daily rate: what is made, used and taken, per game day, over the last days (at
+     * most seven). The number beside a stock is the net of them; building is kept out of it.
+     */
+    netDay: 'Net / day',
+    madeDay: 'Made / day',
+    trainsInDay: 'Delivered by trains / day',
+    usedDay: 'Used / day',
+    trainsOutDay: 'Taken away by trains / day',
+    builtToday: 'Spent on building today',
+    /** the funds' rows, by what the money was for (`LedgerKind`); building is shown but not in the net */
+    money: {
+      sales: 'Sales / day',
+      contracts: 'Contract payouts / day',
+      fares: 'Fares / day',
+      gains: 'Rewards and gifts / day',
+      purchases: 'Goods bought / day',
+      upkeep: 'Upkeep and repairs / day',
+      fines: 'Fines / day',
+      losses: 'Losses from events / day',
+      build: 'Spent on building / day',
+      unbuild: 'Handed back by demolition / day',
+    },
+    netHint: 'Made and delivered, less used and taken away. What building takes is not counted.',
+    netWait: 'The daily rate shows after the first game day.',
+    /** a rate is averaged over the days there are: "the last 3.5 days" */
+    netWindow: (days: string) => `Over the last ${days} game days`,
     /** the tooltip of a good being bought because it ran out: what that costs a game minute */
     buying: 'Being bought, money / game minute',
     buyingHint:
@@ -2788,7 +3128,7 @@ const EN = {
   },
   compat: {
     wrongNetwork: (line: string) => `not built for ${line}`,
-    tooBig: (cls: string, line: string) => `a ${cls} is too big for ${line}`,
+    tooBig: (cls: string, line: string) => `${article(cls)} ${cls} is too big for ${line}`,
     runsOn: (cls: string, lines: string[]) =>
       lines.length ? `${cls} · runs on ${lines.join(', ')}` : `${cls} · runs on no track yet`,
     foreAft: (v: number, t: number) =>
@@ -2802,8 +3142,12 @@ const EN = {
       `Gate ${x},${y}: ${present}; ${name} needs ${needs}`,
     gateNoTrack: (x: number, y: number) => `Gate ${x},${y}: no track`,
     gateStub: (x: number, y: number) => `Gate ${x},${y}: the track ends right after the gate`,
+    gateTrainAhead: (x: number, y: number) =>
+      `Gate ${x},${y}: a train stands in the way just past the gate`,
     gateRoom: (x: number, y: number, run: number, need: number) =>
       `Gate ${x},${y}: ${run.toFixed(1)} tiles of run, the consist is ${need.toFixed(1)} long`,
+    gateRoomTrain: (x: number, y: number, run: number, need: number) =>
+      `Gate ${x},${y}: a train stands in the way after ${run.toFixed(1)} tiles, the consist is ${need.toFixed(1)} long`,
     gateBusy: (x: number, y: number) => `Gate ${x},${y}: a train stands on it`,
     gateNoRoute: (x: number, y: number, s: string) =>
       `Gate ${x},${y}: no route to ${s} the consist may use`,
@@ -3198,7 +3542,7 @@ const EN = {
       reach: 'Building is paid from a store within {reach} tiles of the work.',
       food: 'Crews and residents eat {food} every week. A {windmill} makes it from {wheat}.',
       land: 'Press {key} for the overview map and click an uncharted chunk beside your land to buy it. The first ring costs {price}.',
-      age: 'Rest on the age beside the date to see what each age asks for and what it brings.',
+      age: 'Rest on the age beside the date to see what each age asks for and what it brings. An age does not begin by itself: once its goals are met, a button beside the date enters it.',
       advisor: 'The {advisor} ({view} menu) tells you what to do next.',
     },
     track: {
@@ -3238,6 +3582,10 @@ const EN = {
       colBridge: 'Bridge',
       colCapacity: 'Capacity',
       colPrice: 'Cost',
+      colCarries: 'Carries',
+      /** a line some bridge cannot carry: it is laid only on the bridges that can */
+      bridgeNeeds:
+        '{line} is laid only on the {bridges}. A lighter bridge cannot carry it, and Upgrade leaves track on a lighter bridge as it is.',
       upgradeHead: 'Upgrading a line',
       upgrade: '{name} (key {key}):',
       upgradeSize:
@@ -3425,7 +3773,7 @@ const EN = {
       build:
         'Craft it: spend goods from the store shown on the resource bar. Rarer models cost more and can fail; a failure gives back {pct} of the goods.',
       anyAge:
-        'Recipes are sorted by age, but you may draw any of them at any time. An engine still needs its fuel or its wire, and a line that takes its class.',
+        "Recipes open with their age: you can unlock and build only those of the current age or an earlier one. A later age's tab shows a lock and the age that opens it; a recipe you already hold from a later age waits until that age begins. An engine still needs its fuel or its wire, and a line that takes its class.",
       starters: 'Key {key} opens the {roster}.',
       colAge: 'Age',
       colEngine: 'Engine',
@@ -3465,5 +3813,151 @@ type Widen<T> = T extends string
 /** The shape of a translation: every key of the English table, each function with its arguments. */
 export type Strings = Widen<typeof EN>;
 
-/** All user-facing strings, in the language of this page load. */
-export const STR: typeof EN = LANGUAGE === 'hu' ? (HU as unknown as typeof EN) : EN;
+/** A copy of the table, objects and arrays copied, text and functions shared. */
+function copyTable<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(copyTable) as T;
+  if (v && typeof v === 'object')
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyTable(x)])) as T;
+  return v;
+}
+/**
+ * Lay `from` over `into` without replacing an object or an array of `into`: the sections stay the
+ * same objects, so a module that kept `const T = STR.landmarks.toasts` reads the new language too.
+ */
+function overlay(into: Record<string, unknown>, from: Record<string, unknown>) {
+  for (const [k, v] of Object.entries(from)) {
+    const was = into[k];
+    if (Array.isArray(v) && Array.isArray(was)) {
+      was.length = 0;
+      was.push(...copyTable(v));
+    } else if (
+      v &&
+      typeof v === 'object' &&
+      !Array.isArray(v) &&
+      was &&
+      typeof was === 'object' &&
+      !Array.isArray(was)
+    )
+      overlay(was as Record<string, unknown>, v as Record<string, unknown>);
+    else into[k] = copyTable(v);
+  }
+}
+
+/**
+ * All user-facing strings, in the language on screen. One object for the life of the page: a
+ * change of language (`setLanguage`) writes the other table into its sections, so a section kept
+ * by reference follows. A text or a function read from it and kept does not: read them where
+ * they are shown (`strings.test.ts` fails a module that keeps one at load).
+ */
+export const STR: typeof EN = copyTable(EN);
+
+/** What a function of the table was called with, kept under the text it gave. */
+interface Said {
+  path: string[];
+  args: unknown[];
+}
+/** The latest texts the table's functions gave, newest last: how a text on screen is said again. */
+const said = new Map<string, Said>();
+const SAID_CAP = 800;
+/** Each function of the table, remembering what it says (`retranslate`). */
+function remember(table: Record<string, unknown>, path: string[] = []) {
+  for (const [k, v] of Object.entries(table)) {
+    if (typeof v === 'function') {
+      const fn = v as (...a: unknown[]) => unknown;
+      const at = [...path, k];
+      table[k] = (...args: unknown[]) => {
+        const out = fn(...args);
+        if (typeof out === 'string' && out) {
+          said.delete(out);
+          said.set(out, { path: at, args });
+          if (said.size > SAID_CAP) said.delete(said.keys().next().value as string);
+        }
+        return out;
+      };
+    } else if (v && typeof v === 'object' && !Array.isArray(v))
+      remember(v as Record<string, unknown>, [...path, k]);
+  }
+}
+remember(STR as unknown as Record<string, unknown>);
+
+/** Every plain text of the table by its place, for the text it has in the table now. */
+function leaves(table: unknown, path: string[] = [], out = new Map<string, string[]>()) {
+  if (typeof table === 'string') {
+    if (!out.has(table)) out.set(table, path);
+  } else if (table && typeof table === 'object' && !Array.isArray(table))
+    for (const [k, v] of Object.entries(table)) leaves(v, [...path, k], out);
+  return out;
+}
+/** The text at `path` in the table now: a plain text, or the function there. */
+function at(path: string[]): unknown {
+  let v: unknown = STR;
+  for (const k of path) v = (v as Record<string, unknown> | undefined)?.[k];
+  return v;
+}
+/** What the language left behind, to say a text in the new one (`retranslate`). */
+let behind: { leaves: Map<string, string[]>; words: Map<string, string> } | null = null;
+const wordSources: (() => { name: string }[])[] = [];
+const wordRows = () => wordSources.flatMap((source) => source());
+/** The entries that have a name in the language on screen (the content's): their names follow. */
+export function wordsFrom(source: () => { name: string }[]) {
+  wordSources.push(source);
+}
+
+/**
+ * The same text in the language on screen now, for one said before the language changed: a text
+ * of the table, the answer of one of its functions (said again with the arguments it had, each of
+ * them said again where it was a text of the table or a name of the content), or a name of the
+ * content. Null for one that cannot be told apart from what a player wrote.
+ */
+export function retranslate(text: string): string | null {
+  if (!behind) return text;
+  const again = (t: string, depth: number): string | null => {
+    const call = said.get(t);
+    if (call && depth < 6) {
+      const fn = at(call.path);
+      if (typeof fn !== 'function') return null;
+      const args = call.args.map((a) => (typeof a === 'string' ? (again(a, depth + 1) ?? a) : a));
+      return fn(...args) as string;
+    }
+    const place = behind!.leaves.get(t);
+    if (place) {
+      const now = at(place);
+      if (typeof now === 'string') return now;
+    }
+    return behind!.words.get(t) ?? null;
+  };
+  return again(text, 0);
+}
+
+const localizers: (() => void)[] = [];
+/**
+ * Something that put the language on a table of its own when the page loaded (the content's
+ * names, the tuning's labels) says here how to put it on again; `setLanguage` calls it after the
+ * strings are written.
+ */
+export function onLanguage(redo: () => void) {
+  localizers.push(redo);
+}
+
+/** Write the table of `to` into `STR` and let the localizers follow; false when it already was. */
+export function setLanguage(to: Language): boolean {
+  if (to === current) return false;
+  const before = { leaves: leaves(STR), names: wordRows().map((r) => r.name) };
+  current = to;
+  overlay(STR as unknown as Record<string, unknown>, (to === 'hu' ? HU : EN) as never);
+  remember(STR as unknown as Record<string, unknown>);
+  for (const redo of localizers) redo();
+  const rows = wordRows();
+  behind = {
+    leaves: before.leaves,
+    words: new Map(
+      before.names.flatMap((n, i) => (rows[i] && rows[i].name !== n ? [[n, rows[i].name]] : [])),
+    ),
+  };
+  if (typeof document !== 'undefined') document.documentElement.lang = to;
+  return true;
+}
+if (current === 'hu') {
+  current = 'en';
+  setLanguage('hu');
+}

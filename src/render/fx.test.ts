@@ -5,7 +5,7 @@ import { tileToWorld } from '../engine/iso';
 import { Rng } from '../engine/rng';
 import type { Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
-import { DayNight, Fog, Glows, GroundLights, insideAt, Smoke, surfaceVersions } from './fx';
+import { DayNight, Fog, Glows, GroundLights, insideAt, Rain, Smoke, surfaceVersions } from './fx';
 
 const ATLAS = {
   get: () => ({ texture: Texture.EMPTY, anchorX: 0.5, anchorY: 0.5 }),
@@ -309,6 +309,27 @@ describe('Smoke', () => {
     expect(layer.children[0].y).toBeCloseTo(w.y - 20 - 10.5, 0);
   });
 
+  it('drifts downwind, and a diesel leaves a thinner puff than steam', () => {
+    type Wind = { strength: number; dir: { x: number; y: number } };
+    const born = (train: Train, wind?: Wind) => {
+      const layer = new Container();
+      const smoke = new Smoke(ATLAS, layer);
+      smoke.update([train], 0.01, true, wind);
+      return { smoke, puff: layer.children[0] };
+    };
+    // a second of drift, on steam: its puff lives longer than that whatever life it draws. A
+    // diesel's can be gone within the second, so of the diesel only its first moment is read.
+    const drift = (wind?: Wind) => {
+      const { smoke, puff } = born(engine({}), wind);
+      const x0 = puff.x;
+      for (let i = 0; i < 60; i++) smoke.update([], 1 / 60, true, wind);
+      return puff.x - x0;
+    };
+    expect(drift({ strength: 1, dir: { x: 1, y: 0 } })).toBeGreaterThan(drift() + 5);
+    const diesel = { ...engine({}), hasSteam: false, hasDiesel: true } as unknown as Train;
+    expect(born(diesel).puff.alpha).toBeLessThan(born(engine({})).puff.alpha);
+  });
+
   it('leaves any other engine ahead of its middle', () => {
     const layer = new Container();
     puff(new Smoke(ATLAS, layer), engine({}));
@@ -376,5 +397,91 @@ describe('how far the fog and the night reach', () => {
       .shapePrimitives[0].shape;
     expect(shape.contains(p.x, p.y)).toBe(true);
     expect(shape.contains(q.x, q.y)).toBe(false);
+  });
+});
+
+/** Counts how often a Graphics is cleared, and what it holds each time it is. */
+function spyClear(g: Graphics) {
+  const state = { clears: 0 },
+    clear = g.clear.bind(g);
+  g.clear = () => {
+    state.clears++;
+    return clear();
+  };
+  return state;
+}
+const dump = (g: Graphics) =>
+  JSON.stringify(g.context.instructions, (k, v) =>
+    k === 'texture' || k === 'uid' ? undefined : v,
+  );
+
+describe('Rain clip', () => {
+  const wind = { strength: 0, dir: { x: 0 } },
+    view = { x: 10, y: 20, zoom: 1.5 };
+  const make = () => {
+    const rain = new Rain(ATLAS);
+    rain.setWorld(40, 30);
+    const clip = rain.root.children[0] as Graphics;
+    return { rain, clip, spy: spyClear(clip) };
+  };
+  it('is drawn once while the world and the view stand still', () => {
+    const { rain, clip, spy } = make();
+    rain.update(0.1, 0.5, 800, 600, wind, view);
+    const first = dump(clip);
+    for (let i = 0; i < 5; i++) rain.update(0.1, 0.5, 800, 600, wind, { ...view });
+    expect(spy.clears).toBe(1);
+    expect(dump(clip)).toBe(first);
+  });
+  it('is drawn again when the view, the screen or the world changes, to what a fresh draw gives', () => {
+    const { rain, clip, spy } = make();
+    rain.update(0.1, 0.5, 800, 600, wind, view);
+    const moved = { x: 11, y: 20, zoom: 1.5 };
+    rain.update(0.1, 0.5, 800, 600, wind, moved);
+    rain.update(0.1, 0.5, 800, 601, wind, moved);
+    rain.setWorld(41, 30);
+    rain.update(0.1, 0.5, 800, 601, wind, moved);
+    expect(spy.clears).toBe(4);
+    const fresh = new Rain(ATLAS);
+    fresh.setWorld(41, 30);
+    fresh.update(0.1, 0.5, 800, 601, wind, moved);
+    expect(dump(clip)).toBe(dump(fresh.root.children[0] as Graphics));
+  });
+});
+
+describe('Fog haze', () => {
+  const wind = { strength: 0, dir: { x: 0, y: 0 } },
+    view = { x: 0, y: 0, w: 800, h: 600 };
+  it('is drawn once while its size and strength stand still', () => {
+    const fog = new Fog(ATLAS),
+      spy = spyClear(fog.haze);
+    fog.update(0.1, 0.5, view, 800, 600, wind);
+    const first = dump(fog.haze);
+    for (let i = 0; i < 5; i++) fog.update(0.1, 0.5, view, 800, 600, wind);
+    expect(spy.clears).toBe(1);
+    expect(dump(fog.haze)).toBe(first);
+    expect(fog.haze.visible).toBe(true);
+  });
+  it('is drawn again when the screen or the strength changes, as a fresh draw would be', () => {
+    const fog = new Fog(ATLAS),
+      spy = spyClear(fog.haze);
+    fog.update(0.1, 0.5, view, 800, 600, wind);
+    fog.update(0.1, 0.5, view, 900, 600, wind);
+    fog.update(0.1, 0.7, view, 900, 600, wind);
+    expect(spy.clears).toBe(3);
+    const fresh = new Fog(ATLAS);
+    fresh.update(0.1, 0.7, view, 900, 600, wind);
+    expect(dump(fog.haze)).toBe(dump(fresh.haze));
+  });
+  it('is emptied once when the fog goes, and drawn again when it returns', () => {
+    const fog = new Fog(ATLAS),
+      spy = spyClear(fog.haze);
+    fog.update(0.1, 0.5, view, 800, 600, wind);
+    for (let i = 0; i < 3; i++) fog.update(0.1, 0, view, 800, 600, wind);
+    expect(spy.clears).toBe(2);
+    expect(fog.haze.visible).toBe(false);
+    expect(fog.haze.context.instructions.length).toBe(0);
+    fog.update(0.1, 0.5, view, 800, 600, wind);
+    expect(fog.haze.visible).toBe(true);
+    expect(fog.haze.context.instructions.length).toBeGreaterThan(0);
   });
 });

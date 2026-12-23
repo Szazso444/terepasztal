@@ -1,6 +1,6 @@
 import type { Notice } from '../sim/notices';
 import { STR } from '../strings';
-import { withAgeIcons } from './ageIcon';
+import { withIcons } from './resIcon';
 import { el } from './dom';
 import type { FootSpec } from './kit';
 import type { Screen, ScreenManager } from './modal';
@@ -38,8 +38,21 @@ export class AlertPopup implements Screen {
     const n = this.queue.shift()!;
     this.notice = n;
     this.title = STR.alerts.type[n.type];
-    this.root.replaceChildren(el('div', { class: 'alert-popup-text' }, ...withAgeIcons(n.text)));
+    this.root.replaceChildren(el('div', { class: 'alert-popup-text' }, ...withIcons(n.text)));
     this.screens.open(this);
+  }
+
+  /** The message the replaced popup had up and those waiting, said again by `say`. */
+  inherit(from: AlertPopup, say: (text: string) => string | null) {
+    const again = (n: Notice): Notice => ({ ...n, text: say(n.text) ?? n.text });
+    this.queue = from.queue.map(again);
+    this.notice = from.notice ? again(from.notice) : null;
+    if (this.notice) {
+      this.title = STR.alerts.type[this.notice.type];
+      this.root.replaceChildren(
+        el('div', { class: 'alert-popup-text' }, ...withIcons(this.notice.text)),
+      );
+    }
   }
 
   frameFooter(): FootSpec {
@@ -48,12 +61,16 @@ export class AlertPopup implements Screen {
       this.screens.close();
       if (n) this.look(n);
     };
-    // with no target the frame's own Close is the way out
+    // with no target the frame's own Close is the way out; the age that is ready leads to a screen
     return {
       actions: n?.target
         ? [
             { label: STR.alerts.close, onClick: () => this.screens.close() },
-            { label: STR.alerts.goTo, onClick: goTo, primary: true },
+            {
+              label: n.target.kind === 'age' ? STR.alerts.open : STR.alerts.goTo,
+              onClick: goTo,
+              primary: true,
+            },
           ]
         : [],
     };

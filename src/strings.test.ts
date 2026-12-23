@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, it, expect, vi } from 'vitest';
-import { AGE_ORDER, STR } from './strings';
+import { AGE_ORDER, STR, article } from './strings';
 import { AGE_DEFS } from './sim/ages';
 import { RULE_META } from './sim/rules';
 import { runsOn } from './sim/compat';
@@ -524,5 +524,23 @@ describe('text the panels show', () => {
 
   it('names a direction for every signal rotation', () => {
     expect(STR.signals.directions).toHaveLength(4);
+  });
+});
+
+describe('the article before a name', () => {
+  it('reads "an" before a vowel and "a" before a consonant, in every line that puts one there', () => {
+    expect(article('oil')).toBe('an');
+    expect(article('Iron Mine')).toBe('an');
+    expect(article('coal')).toBe('a');
+    // no line built from a name says "a" before a vowel
+    const lines = [
+      STR.build.needDeposit('oil'),
+      STR.build.needDeposit('coal'),
+      ...['Oil Derrick', 'Townhouse'].flatMap((n) => [
+        STR.goal.station('2', 'Buildings', n),
+        STR.goal.town('2', 'Buildings', n),
+      ]),
+    ];
+    for (const line of lines) expect(line).not.toMatch(/\ba [aeiouAEIOU]/);
   });
 });

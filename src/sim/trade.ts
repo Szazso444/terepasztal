@@ -90,7 +90,7 @@ export class TradeDesk {
    */
   buyShort(resource: string, units: number, economy: Economy) {
     const money = units * this.spotQuote(resource).buy;
-    economy.charge(money);
+    economy.charge(money, 'purchase');
     const mul = this.shortMul(resource) * (1 + rules.shortPriceRise * units);
     this.short.set(resource, Math.min(rules.shortPriceMax, mul));
     this.boughtSince.add(resource);
@@ -204,7 +204,7 @@ export class TradeDesk {
         const qty = Math.floor(Math.min(n, room, affordable));
         if (qty <= 0) continue;
         // goods come only for money taken
-        if (!economy.spend(qty * price)) continue;
+        if (!economy.spend(qty * price, 'purchase')) continue;
         stock.add(r, qty);
         out.push({ resource: r, units: qty, money: -qty * price });
       } else {
@@ -212,7 +212,7 @@ export class TradeDesk {
         if (qty <= 0) continue;
         stock.take(r, qty);
         const money = qty * this.sellPrice(r);
-        economy.earn(money);
+        economy.earn(money, 'trade');
         out.push({ resource: r, units: -qty, money });
       }
     }

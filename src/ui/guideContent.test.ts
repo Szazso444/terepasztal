@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { content, DEFAULT_CONTENT } from '../data/content';
 import { HU } from '../data/strings.hu';
-import { locoDef } from '../gacha/items';
 import { AGE_DEFS } from '../sim/ages';
 import { DECOR_DEFS } from '../sim/build';
 import { BUILDING_DEFS } from '../sim/buildings';
 import { Commands } from '../sim/commands';
-import { classOf, gaugeLine } from '../sim/compat';
+import { gaugeLine } from '../sim/compat';
 import { STATION_DEFS } from '../sim/stations';
 import { startDepotCentre, startDepotKind } from '../sim/startDepot';
 import { SimStep, startStock } from '../sim/step';
@@ -17,7 +16,7 @@ import { simWorld, station } from '../testing/simWorld';
 import { DEFAULT_RULES, rules } from '../sim/rules';
 import { DEFAULT_SUPPLY, SUPPLY_MODES, setSupplyMode, type SupplyMode } from '../sim/supply';
 import { ENGLISH, SETTINGS_KEY, STR } from '../strings';
-import { AGE_PICTURE, ageNews } from './ageNews';
+import { AGE_PICTURE } from './ageNews';
 import {
   guidePages,
   matchingPages,
@@ -200,6 +199,35 @@ describe('what the pages say is what the game does', () => {
     );
   });
 
+  it('says which lines each bridge carries, and that the Trunk Line runs only on a stone bridge', () => {
+    const bridgeTable = () =>
+      blocksOf(page('track'), 'table').find((t) => t.head.includes('Bridge'))!;
+    const bridges = bridgeTable();
+    expect(bridges.head).toEqual(['Bridge', 'Capacity', 'Cost', 'Carries']);
+    const carries = new Map(bridges.rows.map((r) => [plain(r[0]), plain(r[3])]));
+    expect(carries.get('Stone Bridge')).toBe(STR.building.bridgeAll);
+    expect(carries.get('Wooden Bridge')).toContain('Main Line');
+    expect(carries.get('Wooden Bridge')).toContain('not Trunk Line');
+    const text = pageWords(page('track'));
+    expect(text).toContain('trunk line is laid only on the stone bridge');
+    // the data decides it: a wooden bridge that carries every line leaves the sentence out
+    const wood = BUILDING_DEFS.find((b) => b.id === 'bridge_wood')!;
+    const was = wood.bridge!.maxLine;
+    delete wood.bridge!.maxLine;
+    try {
+      expect(pageWords(page('track'))).not.toContain('is laid only on');
+      expect(plain(bridgeTable().rows[0][3])).toBe(STR.building.bridgeAll);
+    } finally {
+      wood.bridge!.maxLine = was;
+    }
+  });
+
+  it('says an age is entered by the player, on the Ages page and the first page', () => {
+    expect(pageWords(page('ages'))).toContain('does not begin by itself');
+    expect(pageWords(page('ages'))).toContain('when you enter it');
+    expect(pageWords(page('first'))).toContain('does not begin by itself');
+  });
+
   it('sends the reader where the signalling level and the shown store are chosen', () => {
     expect(pageWords(page('signals'))).toContain(
       `${STR.topbar.fleet} › ${STR.topbar.signals}`.toLowerCase(),
@@ -310,7 +338,7 @@ describe('what the pages say is what the game does', () => {
     const ages = pageWords(page('ages'));
     expect(ages).toContain('engine recipes: ');
     expect(ages).toContain('wagon recipes: ');
-    expect(ages).toContain('no age locks them');
+    expect(ages).toContain('open with their age');
     expect(ages).toContain('steam age buildings rise to level 2');
     expect(ages).toContain('tools: semaphore');
     expect(pageWords(page('stations'))).toContain('some stop earlier: charcoal kiln at level 3');
@@ -339,8 +367,12 @@ describe('what the pages say is what the game does', () => {
   it('gives each age its own heading, picture and what it brings', () => {
     const p = page('ages');
     const heads = blocksOf(p, 'head').map((b) => b.text);
-    expect(heads).toEqual(AGE_DEFS.map((a) => STR.ages.name[a.id]));
-    expect(blocksOf(p, 'pictures').map((b) => b.items[0].id)).toEqual(AGE_DEFS.map((a) => a.id));
+    // Nuclear and Hyper are hidden until they have content: the guide does not name them
+    const shown = AGE_DEFS.filter((a) => !a.hidden);
+    expect(heads).toEqual(shown.map((a) => STR.ages.name[a.id]));
+    expect(blocksOf(p, 'pictures').map((b) => b.items[0].id)).toEqual(shown.map((a) => a.id));
+    expect(pageWords(p)).not.toContain('nuclear age');
+    expect(pageWords(p)).not.toContain('hyper age');
     const text = pageWords(p);
     for (const name of ['Main Line', 'Trunk Line', 'Hydro Plant', 'Battery'])
       expect(text).toContain(name.toLowerCase());
@@ -498,29 +530,39 @@ describe('with a def the Content editor took away', () => {
   });
 });
 
+/** The width and height of a WebP picture, from its header; null for anything else. */
+function webpSize(file: Buffer): { w: number; h: number } | null {
+  if (file.toString('latin1', 0, 4) !== 'RIFF' || file.toString('latin1', 8, 12) !== 'WEBP')
+    return null;
+  switch (file.toString('latin1', 12, 16)) {
+    case 'VP8 ':
+      return { w: file.readUInt16LE(26) & 0x3fff, h: file.readUInt16LE(28) & 0x3fff };
+    case 'VP8L': {
+      const bits = file.readUInt32LE(21);
+      return { w: (bits & 0x3fff) + 1, h: ((bits >> 14) & 0x3fff) + 1 };
+    }
+    case 'VP8X':
+      return { w: file.readUIntLE(24, 3) + 1, h: file.readUIntLE(27, 3) + 1 };
+    default:
+      return null;
+  }
+}
+
 describe('the pictures of the ages', () => {
+  const file = (path: string) => new URL(`../../public/${path}`, import.meta.url);
+
   it('has an entry for every age, a shipped file or none', () => {
     expect(Object.keys(AGE_PICTURE)).toEqual(AGE_DEFS.map((a) => a.id));
     for (const path of Object.values(AGE_PICTURE))
-      if (path)
-        expect(existsSync(new URL(`../../public/${path}`, import.meta.url)), path).toBe(true);
+      if (path) expect(existsSync(file(path)), path).toBe(true);
   });
 
-  it('shows a train of the first age a Branch Line takes', () => {
-    const id = /portraits\/(.+)\.png$/.exec(AGE_PICTURE.steam ?? '')?.[1] ?? '';
-    expect(classOf(locoDef(id))).toBe('frigate');
-  });
-
-  it('shows a vehicle of the age where it has one', () => {
-    for (const [i, a] of AGE_DEFS.entries()) {
-      const path = AGE_PICTURE[a.id];
-      if (!path) continue;
-      const id = /portraits\/(.+)\.png$/.exec(path)?.[1];
-      if (id)
-        expect(
-          ageNews(i).locos.map((l) => l.id),
-          a.id,
-        ).toContain(id);
+  it('paints every age, at 640 x 360 and under 150 KB, in WebP', () => {
+    for (const a of AGE_DEFS) {
+      expect(AGE_PICTURE[a.id], a.id).toBe(`assets/age-${a.id}.webp`);
+      const bytes = readFileSync(file(AGE_PICTURE[a.id]!));
+      expect(webpSize(bytes), a.id).toEqual({ w: 640, h: 360 });
+      expect(bytes.length, a.id).toBeLessThan(150 * 1024);
     }
   });
 });
@@ -573,6 +615,6 @@ describe('the pages, in every language', () => {
     expect(text).toContain('pályaudvar');
     expect(text).toContain('kőfejtő');
     expect(text).not.toContain('lumber yard');
-    expect(text).toContain('40 000 $');
+    expect(text).toContain('15 000 $');
   }, 30_000);
 });

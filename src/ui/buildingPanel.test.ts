@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { simWorld, type SimWorld } from '../testing/simWorld';
 import { depotWith, storeWith } from '../testing/storeFixtures';
 import { STR } from '../strings';
+import { costRich } from './resTokens';
 import { LAST_AGE } from '../sim/ages';
 import { rules, DEFAULT_RULES, weekSeconds } from '../sim/rules';
 import {
@@ -101,7 +102,7 @@ describe('a works that is a construction site', () => {
     b.work = startSite(buildingLevel(b) + 1, { wood: 6 });
     expect(siteShort(b.work)).toEqual({ wood: 6 });
     expect(BuildingPanel.status(b, emptyStore())).toEqual({
-      text: STR.stores.siteWaits('6 wood'),
+      text: STR.stores.siteWaits(costRich({ wood: 6 })),
       cls: 'amber',
     });
   });

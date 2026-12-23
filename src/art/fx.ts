@@ -37,10 +37,41 @@ function smoke(r: number, seed: number): PixelBuf {
   return b;
 }
 
+/** A bird in flight, 9 px across: dark body, wings up (0), level (1) or down (2). */
+function bird(wing: 0 | 1 | 2): PixelBuf {
+  const b = new PixelBuf(9, 6);
+  const ink: RGB = [238, 234, 222];
+  const lit: RGB = [150, 158, 172];
+  b.set(4, 3, ink);
+  b.set(4, 4, ink);
+  b.set(3, 3, lit);
+  for (let i = 1; i <= 4; i++) {
+    const dy = wing === 0 ? -Math.floor((i + 1) / 2) : wing === 1 ? 0 : Math.floor((i + 1) / 2) - 1;
+    b.set(4 - i, 3 + dy, i > 2 ? lit : ink);
+    b.set(4 + i, 3 + dy, ink);
+  }
+  return b;
+}
+
+/** A station's flag on its pole, in three waves. */
+function flag(k: number): PixelBuf {
+  const b = new PixelBuf(9, 14);
+  b.rect(1, 0, 1, 14, [92, 78, 62]);
+  b.set(1, 0, PAL.brass);
+  const cloth: RGB = [176, 58, 48];
+  const hi: RGB = [214, 96, 80];
+  for (let x = 0; x < 6; x++) {
+    const sway = Math.round(Math.sin((x + k * 2) * 0.9) * 0.9);
+    for (let y = 1; y <= 4; y++) b.set(2 + x, y + sway, y === 1 ? hi : cloth);
+  }
+  return b;
+}
+
 /** Diagonal rain streak. */
 function rainDrop(): PixelBuf {
-  const b = new PixelBuf(4, 10);
-  for (let i = 0; i < 9; i++) b.set(3 - Math.floor(i / 3), i, [186, 212, 216], i < 2 ? 70 : 130);
+  const b = new PixelBuf(5, 14);
+  // 14 px long, #bcd0e0, a faint head and a strong tail
+  for (let i = 0; i < 13; i++) b.set(4 - Math.floor(i / 3.4), i, [188, 208, 224], i < 3 ? 60 : 140);
   return b;
 }
 
@@ -187,7 +218,7 @@ function spring(k: number): PixelBuf {
 export function generateFxAtlas(): AtlasImage {
   const ab = new AtlasBuilder();
   const rd = rainDrop();
-  ab.add('fx/rain', rd.toImageData(), 2, 9);
+  ab.add('fx/rain', rd.toImageData(), 2, 13);
   for (let k = 0; k < 4; k++) ab.add(`fx/headwater_f${k}`, spring(k).toImageData(), 11, 6);
   for (let i = 0; i < 3; i++) {
     const fp = fogPatch(20 + i);
@@ -202,6 +233,9 @@ export function generateFxAtlas(): AtlasImage {
     const p = smoke(3 + i * 2, 10 + i);
     ab.add(`fx/smoke_${i}`, p.toImageData(), p.w / 2, p.h / 2);
   }
+  // ambient life: birds over the forest, a flag on each station (the animals are the `animals` group)
+  for (const wing of [0, 1, 2] as const) ab.add(`fx/bird_${wing}`, bird(wing).toImageData(), 4, 5);
+  for (let k = 0; k < 3; k++) ab.add(`fx/flag_${k}`, flag(k).toImageData(), 1, 13);
   // the upgrade halo: ring and spark at their centres, the beam at its foot
   const ring = haloRing();
   ab.add('fx/halo_ring', ring.toImageData(), ring.w / 2, ring.h / 2);

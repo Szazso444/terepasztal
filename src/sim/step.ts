@@ -4,6 +4,7 @@
 // the hooks it passes in.
 
 import { rules, daySeconds } from './rules';
+import { gameMode } from './gameMode';
 import { pieceCost, type TrackKind } from '../world/track';
 import { tickBuildings } from './buildings';
 import { AGE_CHECKS_PER_DAY, type AgeSnapshot } from './ages';
@@ -50,7 +51,10 @@ export const START_TRACK: readonly (readonly [TrackKind, number])[] = [
 ];
 /** Wood, stone and iron on top of the track for crafting one locomotive and four wagons. */
 export const START_CRAFT = { wood: 40, stone: 10, iron: 30 } as const;
-/** Supplies a new game starts with, not scaled by `rules.startingResourceScale`. */
+/**
+ * Supplies a new game starts with, not scaled by `rules.startingResourceScale` (coal and water by
+ * `rules.startSuppliesMul`).
+ */
 export const START_SUPPLIES = { water: 600, wheat: 300, food: 600, coal: 240 } as const;
 
 /**
@@ -65,11 +69,22 @@ export function startStock(): Record<string, number> {
     return n + START_CRAFT[k];
   };
   const s = rules.startingResourceScale;
+  // coal and water: `rules.startSuppliesMul` (Easy starts with twice as much)
+  const supplies = Object.fromEntries(
+    Object.entries(START_SUPPLIES).map(([k, n]) => [
+      k,
+      k === 'coal' || k === 'water' ? Math.round(n * rules.startSuppliesMul) : n,
+    ]),
+  );
+  // Easy's farms hand their goods to the shared pile and the contract trains load from that pile:
+  // the 300 wheat it would start with paid for a dozen contracts in the first three days (each worth
+  // about five times the wheat's market price), so Easy starts without it. The other modes keep it.
+  if (gameMode() === 'easy') supplies.wheat = 0;
   return {
     wood: Math.round(sum('wood') * s),
     stone: Math.round(sum('stone') * s),
     iron: Math.round(sum('iron') * s),
-    ...START_SUPPLIES,
+    ...supplies,
   };
 }
 
@@ -110,6 +125,8 @@ export function ageSnapshot(d: AgeDomains): AgeSnapshot {
     substations: d.catenary.substations.filter((s) => s.powered).length,
     wires,
     chunks: d.regions.ownedCount(),
+    start: { chunks: d.regions.startCount },
+    goalMul: rules.ageGoalMul,
   };
 }
 
@@ -294,7 +311,7 @@ export class SimStep {
     trade.tick(clock.time, stores, economy);
     if (play && clock.time >= this.nextAgeCheck) {
       this.nextAgeCheck = clock.time + daySeconds() / AGE_CHECKS_PER_DAY;
-      economy.advanceAge(ageSnapshot(this.d));
+      economy.checkAge(ageSnapshot(this.d));
     }
     if (play && this.hooks.eventHour)
       this.nextEventCheck = this.hourly(this.nextEventCheck, this.hooks.eventHour);

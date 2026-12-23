@@ -85,11 +85,14 @@ export const MODEL_FAMILIES: ReadonlySet<string> = new Set([
  * The author's size pick for a family drawn from its 3D model (2026-12-08, judged in the game): a
  * multiplier on the size its frames are packed at, for every level and turn. The Water Tower and
  * the Coaling Stage stood far too tall beside a station: half the height and half the width, a
- * quarter of the picture. A model family not named here is drawn as it is packed.
+ * quarter of the picture. The Charcoal Kiln followed on 2026-12-19: a one-tile oven drawn almost
+ * as big as a farm halt, now half the height and width. A model family not named here is drawn
+ * as it is packed.
  */
 export const MODEL_SCALE: Record<string, number> = {
   water_tower: 0.5,
   fuel_stop: 0.5,
+  kiln: 0.5,
 };
 /** What can say whether a frame exists: the atlas registry, or a set of frame names in a test. */
 export interface FrameNames {

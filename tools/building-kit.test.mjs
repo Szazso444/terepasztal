@@ -34,13 +34,39 @@ describe('building inventory', () => {
   const inv = loadInventory();
   const family = (f) => inv.find((x) => x.family === f);
 
-  it('counts 27 families and 548 pictures', () => {
-    expect(inv).toHaveLength(27);
-    expect(pictures(inv)).toHaveLength(548);
+  it('covers every family the content calls for, once each, with their pictures', () => {
+    // the selection rule of loadInventory, read straight from src/data: a station family per
+    // distinct art (the Maglev Depot's own art is settled elsewhere), a family per full-chain
+    // station, one per building that is not a bridge, one per decor that is not on the track,
+    // power or the Fuel Pump
+    const data = (file) => JSON.parse(readFileSync(join('src/data', file), 'utf8'));
+    const expected = [];
+    const arts = new Set(['depot_maglev']);
+    for (const d of data('stations.json').defs)
+      if (!arts.has(d.art)) {
+        arts.add(d.art);
+        expected.push({ family: d.art, ...d, upgradeable: true });
+      }
+    for (const d of data('stations_full.json'))
+      expected.push({ family: d.id, ...d, upgradeable: true });
+    for (const file of ['buildings.json', 'buildings_full.json'])
+      for (const d of data(file))
+        if (!d.bridge) expected.push({ family: d.id, ...d, upgradeable: true });
+    for (const d of data('decor.json'))
+      if (!(d.onTrack || d.power || d.id === 'fuel_pump'))
+        expected.push({ family: d.id, ...d, upgradeable: !!d.residents });
+    // a family's ages run from its tier to the last age, or to its own lastTier
+    const agesOf = (d) => (d.upgradeable ? (d.lastTier ?? AGES.length - 1) - (d.tier ?? 0) + 1 : 1);
+
+    const names = inv.map((x) => x.family);
+    expect(new Set(names).size).toBe(names.length);
+    expect([...names].sort()).toEqual(expected.map((d) => d.family).sort());
+    for (const d of expected) expect(family(d.family).ages, d.family).toBe(agesOf(d));
+    const total = expected.reduce((sum, d) => sum + agesOf(d) * ROTATIONS.length, 0);
+    expect(pictures(inv)).toHaveLength(total);
+    // the pilot depot, then the first station, are worked first
     expect(inv[0].family).toBe('depot');
     expect(inv[1].family).toBe('station');
-    expect(inv.at(-1).family).toBe('fuel_stop');
-    expect(new Set(inv.map((x) => x.family)).size).toBe(27);
   });
 
   it('gives later buildings fewer ages', () => {

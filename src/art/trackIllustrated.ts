@@ -1,4 +1,4 @@
-import { AtlasBuilder, type AtlasImage } from '../engine/atlas';
+import { AtlasBuilder, nextFrame, type AtlasImage } from '../engine/atlas';
 import type { Vec2 } from '../engine/iso';
 import { hash2 } from '../engine/rng';
 import {
@@ -12,14 +12,17 @@ import {
   TRACK_CLASSES,
   TRACK_ITEMS,
   SWITCH3_ITEMS,
+  WORN_STRAIGHTS,
   CLASS_N,
   itemKey,
   isUnitKind,
   pieceLinks,
   rotationCount,
+  wornFrame,
   type TrackClass,
   type TrackItem,
 } from '../world/track';
+import type { WearState } from '../sim/wear';
 import { PAL, css, mix, shade, type RGB } from './palette';
 import {
   NO_MATERIALS,
@@ -70,8 +73,57 @@ interface LineStyle {
   /** a line that stands over the ground (the Hyperloop Tube, `render/hyperTube`): the tile's
    * picture is only its shadow on the grass */
   raised?: boolean;
+  /** a line that runs on a concrete beam on posts (the Maglev Guideway): drawn standing, no bed */
+  beam?: Beam;
 }
-const RAIL_STEEL: LineStyle['railColors'] = ['#4c4940', '#827d70', '#d1c7ac'];
+/** A guideway beam's section, in tiles: a slab on a narrower web, on posts. */
+export interface Beam {
+  /** the running surface's height over the ground */
+  top: number;
+  /** half the flange's width, and its thickness */
+  half: number;
+  flange: number;
+  /** half the web's width, and its depth under the flange */
+  webHalf: number;
+  web: number;
+  /** half the low ledge's width under the web, and its depth */
+  ledgeHalf: number;
+  ledge: number;
+  /** each kerb's width, and how far it stands over the running surface */
+  kerb: number;
+  kerbUp: number;
+  /** half a post's side; half its cap across the line and the cap's depth */
+  post: number;
+  cap: number;
+  capDepth: number;
+}
+/**
+ * The Maglev Guideway's beam. The Maglev Depot's model carries the same section through its gates
+ * (renders/building-models/maglev_depot), so the two meet: change both together.
+ */
+export const MAGLEV_BEAM: Beam = {
+  top: 0.56,
+  half: 0.27,
+  flange: 0.1,
+  webHalf: 0.14,
+  web: 0.2,
+  ledgeHalf: 0.18,
+  ledge: 0.05,
+  kerb: 0.06,
+  kerbUp: 0.04,
+  post: 0.1,
+  cap: 0.17,
+  capDepth: 0.06,
+};
+/** Does this line run on a beam over the ground (no bed, no sleepers, a taller frame)? */
+/** How high over the ground a train rides a beam, in tiles: the beam's top less the skirts' depth. */
+export const BEAM_RIDE = MAGLEV_BEAM.top - 0.13;
+export const onBeam = (cls: TrackClass) => !!STYLE[cls].beam;
+/** Screen px of one tile of height, in the game's 2:1 projection. */
+const UP = 39.19;
+/** Room over a frame's tile for a beam that stands on it, in world px. */
+const BEAM_ROOM = 26;
+const RAIL_STEEL: LineStyle['railColors'] = ['#4c4940', '#8a8576', '#f4ecd0'];
 const BRANCH: LineStyle = {
   rail: 0.16,
   sleeper: 0.235,
@@ -79,9 +131,9 @@ const BRANCH: LineStyle = {
   shoulder: 0.29,
   bed: true,
   ballast: ['#827b69', '#a99c82', '#6f695b', '#918570'],
-  tie: '#725039',
-  tieHi: '#a17c52',
-  widths: [1.25, 0.95, 0.4],
+  tie: '#65472f',
+  tieHi: '#8f6e48',
+  widths: [1.25, 0.95, 0.75],
   railColors: RAIL_STEEL,
 };
 const STYLE: Record<TrackClass, LineStyle> = {
@@ -91,8 +143,8 @@ const STYLE: Record<TrackClass, LineStyle> = {
     shoulder: 0.35,
     // pale cool granite chips: clearly lighter than Branch's warm stone, far lighter than Trunk
     ballast: ['#a9aaa7', '#d0d2ce', '#8b8d8a', '#babcb8'],
-    tie: '#cdc9bd',
-    tieHi: '#e6e2d7',
+    tie: '#b6b2a7',
+    tieHi: '#cfcbc0',
   },
   trunk: {
     ...BRANCH,
@@ -102,8 +154,8 @@ const STYLE: Record<TrackClass, LineStyle> = {
     ballast: ['#3c3b3a', '#5a5855', '#2a2a29', '#474644'],
     tie: '#8e8b83',
     tieHi: '#aeaba2',
-    widths: [1.5, 1.15, 0.48],
-    railColors: ['#35332e', '#67635a', '#c2b89e'],
+    widths: [1.5, 1.15, 0.85],
+    railColors: ['#35332e', '#6f6b61', '#ece2c4'],
   },
   // a pale concrete guideway: no ballast, close stator plates, two guide rails
   maglev: {
@@ -112,8 +164,9 @@ const STYLE: Record<TrackClass, LineStyle> = {
     ballast: ['#b8bcbd', '#c9cdce', '#a9adae', '#bfc3c4'],
     tie: '#a4aaac',
     tieHi: '#b4babc',
-    widths: [1.1, 0.85, 0.45],
-    railColors: ['#59646a', '#7c8a91', '#c3dce4'],
+    widths: [1.1, 0.85, 0.7],
+    railColors: ['#59646a', '#7c8a91', '#e4f3f8'],
+    beam: MAGLEV_BEAM,
   },
   // Hyperloop has no pieces to draw yet: it takes Branch's look
   hyperloop: { ...BRANCH, raised: true },
@@ -124,9 +177,9 @@ const STYLE: Record<TrackClass, LineStyle> = {
     shoulder: 0.19,
     bed: false,
     ballast: BRANCH.ballast,
-    tie: '#664631',
-    tieHi: '#8f6c47',
-    widths: [0.95, 0.72, 0.32],
+    tie: '#5c3f2a',
+    tieHi: '#7f603f',
+    widths: [0.95, 0.72, 0.6],
     railColors: RAIL_STEEL,
   },
 };
@@ -212,7 +265,9 @@ export function railSleepers(path: RailPath, scale = 1): number[] {
     .map((d) => d - start);
 }
 
-const project = (p: Vec2) => ({ x: OX + (p.x - p.y) * 32, y: OY + (p.x + p.y) * 16 });
+/** Room over the tile in the frame being drawn, in world px: the tile's middle lies that much lower. */
+let ROOM = 0;
+const project = (p: Vec2) => ({ x: OX + (p.x - p.y) * 32, y: OY + ROOM + (p.x + p.y) * 16 });
 /** The painted materials the frames are drawn with (`generateIllustratedTrackAtlas`). */
 let MATERIALS: TrackMaterials = NO_MATERIALS;
 /** How far the shoulder's solid paint reaches in under the bed's solid edge, in tiles. */
@@ -220,6 +275,107 @@ const EDGE_TUCK = 0.02;
 /** Spacing of the places a tuft may grow along the track, and the share of them that get one. */
 const TUFT_STEP = 0.07,
   TUFT_SHARE = 0.32;
+
+/**
+ * A worn state, and the one line whose frames are drawn in it (`generateIllustratedTrackAtlas`):
+ * one of its pages (`wornPages`), or without `page` the whole set as one picture.
+ */
+export type WornState = Exclude<WearState, 'healthy'>;
+export interface WornSet {
+  line: TrackClass;
+  state: WornState;
+  page?: number;
+}
+/** What wear does to what is drawn here; the painted materials of the state carry the rest. */
+interface WearLook {
+  /** share of the sleepers gone, of those plus the ones broken in two, of all those plus askew */
+  missing: number;
+  broken: number;
+  askew: number;
+  /** how far the rails have rusted, 0 to 1 */
+  rust: number;
+  /** how far a rail strays from its line at most, in tiles, and the share of rails that part */
+  bend: number;
+  parted: number;
+  /** share of the places a tuft may grow that get one */
+  tufts: number;
+  /** on a level crossing's deck: share of setts or boards gone, how far the rest are dirt, weeds */
+  holes: number;
+  dirt: number;
+  weeds: number;
+}
+const WEAR_LOOK: Record<WornState, WearLook> = {
+  degraded: {
+    missing: 0.1,
+    broken: 0,
+    askew: 0,
+    rust: 0.5,
+    bend: 0,
+    parted: 0,
+    tufts: 0.45,
+    holes: 0.06,
+    dirt: 0.25,
+    weeds: 2,
+  },
+  unusable: {
+    missing: 0.28,
+    broken: 0.5,
+    askew: 0.8,
+    rust: 0.8,
+    bend: 0.045,
+    parted: 0.45,
+    tufts: 0.7,
+    holes: 0.3,
+    dirt: 0.45,
+    weeds: 5,
+  },
+};
+/** The look of the frames being drawn: null for sound track. */
+let LOOK: WearLook | null = null;
+/** How far along a rail its parted ends stand from the break, in tiles. */
+const RAIL_BREAK = 0.05;
+/** What a rail rusts to: its foot, web and head. */
+const RUST: RGB[] = [
+  [0x3a, 0x26, 0x18],
+  [0x6f, 0x3f, 0x24],
+  [0xa0, 0x68, 0x3f],
+];
+const rgbOf = (color: string): RGB => [
+  parseInt(color.slice(1, 3), 16),
+  parseInt(color.slice(3, 5), 16),
+  parseInt(color.slice(5, 7), 16),
+];
+/** A rail's colours (`railColors`) under the rust of the look being drawn. */
+const railTones = (colors: readonly string[]) =>
+  LOOK ? colors.map((color, i) => css(mix(rgbOf(color), RUST[i], LOOK!.rust))) : colors;
+/**
+ * The rail `side` tiles off a line, as what it is in the look being drawn: one line on sound track;
+ * on a worn piece that bends, bowed out of true between its ends, where it still meets the next
+ * piece, and sometimes parted. Everything comes from `seed`, so the deck over a straight cuts the
+ * same rail out of itself as the straight draws.
+ */
+function railParts(points: Vec2[], normals: Vec2[], side: number, seed: number): Vec2[][] {
+  const bend = LOOK?.bend ?? 0;
+  if (!bend) return [points.map((p, i) => offset(p, normals[i], side))];
+  const which = side > 0 ? 0 : 1;
+  const total = pathLength(points);
+  const stray = (hash2(3 + 2 * which, 61, seed + 307) * 2 - 1) * bend;
+  let walked = 0;
+  const along = points.map((p, i) => {
+    if (i) walked += segLen(points, i);
+    return walked;
+  });
+  const rail = points.map((p, i) => {
+    const bow = Math.sin((Math.PI * along[i]) / total) ** 2;
+    return offset(p, normals[i], side + stray * bow);
+  });
+  if (hash2(7 + 2 * which, 67, seed + 331) >= LOOK!.parted) return [rail];
+  const at = (0.25 + 0.5 * hash2(11 + 2 * which, 71, seed + 347)) * total;
+  return [
+    rail.filter((_, i) => along[i] < at - RAIL_BREAK),
+    rail.filter((_, i) => along[i] > at + RAIL_BREAK),
+  ];
+}
 const offset = (p: Vec2, n: Vec2, d: number) => ({ x: p.x + n.x * d, y: p.y + n.y * d });
 
 /**
@@ -227,21 +383,22 @@ const offset = (p: Vec2, n: Vec2, d: number) => ({ x: p.x + n.x * d, y: p.y + n.
  * head raised a little. `width` indexes the line's `widths` and `railColors`, `dy` is in world px.
  */
 const RAIL_LINES: { width: 0 | 1 | 2; dy: number }[] = [
-  { width: 0, dy: 0.35 },
+  { width: 0, dy: 0.75 },
   { width: 1, dy: 0 },
-  { width: 2, dy: -0.3 },
+  { width: 2, dy: -0.5 },
 ];
 
 /**
  * A canvas for one frame at R texels per world pixel, clipped to the tile's diamond, and helpers
  * that fill a polygon and stroke a line given in tile coordinates (the tile centre is the origin).
  */
-function tileCanvas() {
+function tileCanvas(room = 0) {
   const canvas = document.createElement('canvas');
   canvas.width = W * R;
-  canvas.height = H * R;
+  canvas.height = (H + room) * R;
   const c = canvas.getContext('2d')!;
   c.scale(R, R);
+  ROOM = room;
   const polygon = (points: Vec2[], color: string) => {
     c.beginPath();
     points.forEach((p, i) => {
@@ -265,14 +422,17 @@ function tileCanvas() {
     c.lineJoin = 'round';
     c.stroke();
   };
+  // the tile's diamond, and with `room` everything that stands on it up to that height
   c.beginPath();
   c.moveTo(OX, OY - 16.3);
   c.lineTo(OX + 32.6, OY);
-  c.lineTo(OX, OY + 16.3);
+  c.lineTo(OX + 32.6, OY + room);
+  c.lineTo(OX, OY + room + 16.3);
+  c.lineTo(OX - 32.6, OY + room);
   c.lineTo(OX - 32.6, OY);
   c.closePath();
   c.clip();
-  return { c, polygon, line, image: () => c.getImageData(0, 0, W * R, H * R) };
+  return { c, polygon, line, image: () => c.getImageData(0, 0, W * R, (H + room) * R) };
 }
 
 /** The unit left-hand normal at each point of a path, from the chord between its neighbours. */
@@ -300,8 +460,226 @@ export function railLines(
 }
 
 /** `scale` shrinks the rails, sleepers and bed with the path: an icon of a piece drawn small. */
+const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+/** A colour between two hex colours. */
+function between(a: string, b: string, t: number) {
+  const x = hex(a),
+    y = hex(b);
+  return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',')})`;
+}
+/** How lit a standing face is whose outward normal is `o`: the light comes from the upper left. */
+const faceLight = (o: Vec2) => (1 + (o.y - o.x) * 0.7071) / 2;
+/** The guideway's concrete, as on the approved picture (renders/track-art/concept-863/w1-a1.png). */
+const CONCRETE = {
+  top: '#d6cfc5',
+  kerb: '#e6e0d6',
+  groove: '#9d978b',
+  lit: '#b3aca3',
+  shade: '#7f7c74',
+  webLit: '#8f8b82',
+  webShade: '#66635f',
+  ledgeLit: '#a29d8f',
+  postLit: '#c2bcb2',
+  postShade: '#8f8b84',
+};
+
+/**
+ * A guideway beam standing over one line, as on the approved picture: square posts with a bracket
+ * cap, a low ledge, the web, the wide flange and on it the running surface between two kerbs.
+ * Only faces turned to the camera (which looks from +x, +y) are painted, lowest part first.
+ */
+/** How far `q` is from the line through `pts`. */
+function distanceTo(pts: Vec2[], q: Vec2) {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1],
+      b = pts[i],
+      dx = b.x - a.x,
+      dy = b.y - a.y,
+      t = Math.max(
+        0,
+        Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1)),
+      );
+    best = Math.min(best, Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t));
+  }
+  return best;
+}
+
+/**
+ * The beams of one frame, part by part over all of them: posts, sides, tops, kerbs. Where two
+ * beams meet (a crossing, a switch) they are one slab: no side and no kerb runs inside the other.
+ */
+function drawBeam(
+  c: CanvasRenderingContext2D,
+  lines: { points: Vec2[]; normals: Vec2[] }[],
+  beam: Beam,
+  scale: number,
+) {
+  const parts = lines.map(({ points, normals }, i) =>
+    beamParts(
+      c,
+      points,
+      normals,
+      beam,
+      scale,
+      lines.filter((_, j) => j !== i).map((l) => l.points),
+    ),
+  );
+  for (const part of ['posts', 'lower', 'top', 'kerbs'] as const) for (const p of parts) p[part]();
+}
+
+function beamParts(
+  c: CanvasRenderingContext2D,
+  points: Vec2[],
+  normals: Vec2[],
+  beam: Beam,
+  scale: number,
+  others: Vec2[][],
+) {
+  /** Inside another beam of the frame, nearer than `lim` to its middle. */
+  const inside = (a: Vec2, b: Vec2, lim: number) => {
+    const q = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    return others.some((o) => distanceTo(o, q) < (lim - 0.01) * scale);
+  };
+  const at = (p: Vec2, z: number) => {
+    const q = project(p);
+    return { x: q.x, y: q.y - z * UP * scale };
+  };
+  type P = { x: number; y: number };
+  const fill = (pts: P[], color: string) => {
+    c.beginPath();
+    pts.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
+    c.closePath();
+    c.fillStyle = c.strokeStyle = color;
+    c.lineWidth = 0.25;
+    c.fill();
+    c.stroke();
+  };
+  const zFlange = beam.top - beam.flange,
+    zWeb = zFlange - beam.web,
+    zPost = zWeb - beam.ledge;
+  // posts: one for about every tile of the line
+  const length = pathLength(points),
+    count = Math.max(1, Math.round(length)),
+    marks: { p: Vec2; n: Vec2 }[] = [];
+  let walked = 0,
+    k = 0;
+  for (let i = 1; i < points.length && k < count; i++) {
+    const len = segLen(points, i),
+      want = ((k + 0.5) * length) / count;
+    if (walked + len >= want) {
+      const t = (want - walked) / (len || 1),
+        a = points[i - 1],
+        b = points[i];
+      marks.push({ p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, n: normals[i] });
+      k++;
+    }
+    walked += len;
+  }
+  /** A block round `p`: half sizes across and along the line, from z0 up to z1, its seen faces. */
+  const block = (p: Vec2, n: Vec2, across: number, along: number, z0: number, z1: number) => {
+    const t = { x: n.y, y: -n.x };
+    const corner = (u: number, v: number) =>
+      offset(offset(p, n, u * across * scale), t, v * along * scale);
+    const faces: [Vec2, [number, number], [number, number]][] = [
+      [n, [1, -1], [1, 1]],
+      [{ x: -n.x, y: -n.y }, [-1, -1], [-1, 1]],
+      [t, [-1, 1], [1, 1]],
+      [{ x: -t.x, y: -t.y }, [-1, -1], [1, -1]],
+    ];
+    for (const [o, a, b] of faces) {
+      if (o.x + o.y <= 0) continue;
+      const p0 = corner(...a),
+        p1 = corner(...b);
+      fill(
+        [at(p0, z0), at(p1, z0), at(p1, z1), at(p0, z1)],
+        between(CONCRETE.postShade, CONCRETE.postLit, faceLight(o)),
+      );
+    }
+  };
+  const posts = () => {
+    for (const { p, n } of marks) {
+      block(p, n, beam.post, beam.post, 0, zPost);
+      block(p, n, beam.cap, beam.post, zPost - beam.capDepth, zPost);
+    }
+  };
+  /** The seen side of a strip `half` wide from z0 to z1 along the whole line. */
+  const sides = (half: number, z0: number, z1: number, dark: string, light: string) => {
+    for (const side of [-1, 1])
+      for (let i = 1; i < points.length; i++) {
+        const o = { x: normals[i].x * side, y: normals[i].y * side };
+        if (o.x + o.y <= 0) continue;
+        const a = offset(points[i - 1], normals[i - 1], side * half * scale),
+          b = offset(points[i], normals[i], side * half * scale);
+        if (inside(a, b, beam.half)) continue;
+        fill([at(a, z0), at(b, z0), at(b, z1), at(a, z1)], between(dark, light, faceLight(o)));
+      }
+  };
+  const lower = () => {
+    sides(beam.ledgeHalf, zPost, zWeb, CONCRETE.webShade, CONCRETE.ledgeLit);
+    sides(beam.webHalf, zWeb, zFlange, CONCRETE.webShade, CONCRETE.webLit);
+    sides(beam.half, zFlange, beam.top, CONCRETE.shade, CONCRETE.lit);
+  };
+  const edge = (d: number, z: number) =>
+    points.map((p, i) => at(offset(p, normals[i], d * scale), z));
+  const strip = (d0: number, d1: number, z: number, color: string) =>
+    fill([...edge(d0, z), ...edge(d1, z).reverse()], color);
+  const top = () => strip(-beam.half, beam.half, beam.top, CONCRETE.top);
+  // the two kerbs: their inner faces, then their tops, a little over the running surface
+  const zKerb = beam.top + beam.kerbUp,
+    inner = beam.half - beam.kerb;
+  const kerbs = () => {
+    for (const side of [-1, 1]) {
+      const along = (d: number) => points.map((p, i) => offset(p, normals[i], side * d * scale));
+      const out = along(beam.half),
+        inn = along(inner),
+        step = along(inner - beam.kerb);
+      for (let i = 1; i < points.length; i++) {
+        if (inside(out[i - 1], out[i], inner)) continue;
+        // a kerb's inner face looks across the line, toward the other kerb
+        const o = { x: -normals[i].x * side, y: -normals[i].y * side };
+        if (o.x + o.y > 0)
+          fill(
+            [
+              at(inn[i - 1], beam.top),
+              at(inn[i], beam.top),
+              at(inn[i], zKerb),
+              at(inn[i - 1], zKerb),
+            ],
+            CONCRETE.groove,
+          );
+        if (o.x + o.y < 0)
+          fill(
+            [
+              at(out[i - 1], beam.top),
+              at(out[i], beam.top),
+              at(out[i], zKerb),
+              at(out[i - 1], zKerb),
+            ],
+            between(CONCRETE.shade, CONCRETE.lit, faceLight({ x: -o.x, y: -o.y })),
+          );
+        fill(
+          [at(inn[i - 1], zKerb), at(inn[i], zKerb), at(out[i], zKerb), at(out[i - 1], zKerb)],
+          CONCRETE.kerb,
+        );
+        // the step inside the kerb
+        c.beginPath();
+        const p0 = at(step[i - 1], beam.top),
+          p1 = at(step[i], beam.top);
+        c.moveTo(p0.x, p0.y);
+        c.lineTo(p1.x, p1.y);
+        c.strokeStyle = CONCRETE.groove;
+        c.lineWidth = 0.3 * Math.max(scale, 0.75);
+        c.stroke();
+      }
+    }
+  };
+  return { posts, lower, top, kerbs };
+}
+
 function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
-  const { c, polygon, line, image } = tileCanvas();
+  const standing = paths.some(({ cls }) => STYLE[cls].beam);
+  const { c, polygon, line, image } = tileCanvas(standing ? BEAM_ROOM : 0);
   const all = paths.map(({ points, cls, run }) => ({
     points,
     cls,
@@ -310,23 +688,30 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
   }));
   // a raised line leaves only a soft shadow under it
   for (const { points, normals, cls } of all) {
-    if (!STYLE[cls].raised) continue;
-    for (const [half, alpha] of [
-      [0.2, 0.1],
-      [0.14, 0.12],
-    ]) {
+    if (!STYLE[cls].raised && !STYLE[cls].beam) continue;
+    // a beam's shadow falls a little to the lower right, away from the light
+    const fall = STYLE[cls].beam ? { x: 0.2 * scale, y: 0.03 * scale } : { x: 0, y: 0 };
+    for (const [half, alpha] of STYLE[cls].beam
+      ? [
+          [0.26, 0.1],
+          [0.2, 0.16],
+        ]
+      : [
+          [0.2, 0.1],
+          [0.14, 0.12],
+        ]) {
       c.globalAlpha = alpha;
       polygon(
         [
-          ...points.map((p, i) => offset(p, normals[i], half * scale)),
-          ...points.map((p, i) => offset(p, normals[i], -half * scale)).reverse(),
+          ...points.map((p, i) => offset(offset(p, normals[i], half * scale), fall, 1)),
+          ...points.map((p, i) => offset(offset(p, normals[i], -half * scale), fall, 1)).reverse(),
         ],
         '#1c2a16',
       );
     }
     c.globalAlpha = 1;
   }
-  const rows = all.filter(({ cls }) => !STYLE[cls].raised);
+  const rows = all.filter(({ cls }) => !STYLE[cls].raised && !STYLE[cls].beam);
   // every road's shoulders before any road's bed: where two roads meet, no shoulder lies on a bed
   if (!bridge)
     for (const { points, normals, cls, run } of rows)
@@ -407,19 +792,14 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
         const n = normals[i],
           along = { x: n.y, y: -n.x },
           half = st.sleeper;
+        const fate = hash2(k * 7 + 3, 41, seed + 211);
+        if (LOOK && fate < LOOK.missing) {
+          k++;
+          continue;
+        }
         const painted = MATERIALS.lines[cls]?.sleeper;
         if (painted && !bridge) {
-          const px = MATERIALS.pxPerTile;
-          drawSprite(
-            c,
-            { ox: OX, oy: OY },
-            painted,
-            p,
-            along,
-            n,
-            (painted.width / px) * scale,
-            (painted.height / px) * scale,
-          );
+          paintedSleeper(c, painted, cls, p, n, along, k, fate, seed, scale);
           k++;
           continue;
         }
@@ -442,14 +822,61 @@ function draw(paths: RailPath[], seed: number, bridge = false, scale = 1) {
     }
   }
   // rails last, over every road's sleepers: where two roads meet, neither rail is cut
-  for (const { points, cls } of rows) {
+  for (const { points, normals, cls } of rows) {
     const st = STYLE[cls];
     const widths = st.widths.map((w) => w * Math.max(scale, 0.75));
-    const { left, right } = railLines({ points, cls }, scale);
-    for (const rail of [left, right])
-      for (const { width, dy } of RAIL_LINES) line(rail, st.railColors[width], widths[width], dy);
+    const tones = railTones(st.railColors);
+    for (const side of [-st.rail * scale, st.rail * scale])
+      for (const rail of railParts(points, normals, side, seed))
+        for (const { width, dy } of RAIL_LINES) line(rail, tones[width], widths[width], dy);
   }
+  // a beam stands over everything on the ground
+  const standingLines = all.filter(({ cls }) => STYLE[cls].beam);
+  if (standingLines.length) drawBeam(c, standingLines, STYLE[standingLines[0].cls].beam!, scale);
   return image();
+}
+
+/**
+ * One painted sleeper at `p`. Sound or degraded it lies square and whole. On unusable track it is
+ * one of the sheet's cells, and by `fate` lies askew or is broken in two with one half gone.
+ */
+function paintedSleeper(
+  c: CanvasRenderingContext2D,
+  painted: MaterialImage,
+  cls: TrackClass,
+  p: Vec2,
+  n: Vec2,
+  along: Vec2,
+  k: number,
+  fate: number,
+  seed: number,
+  scale: number,
+) {
+  const px = MATERIALS.pxPerTile;
+  const pr = { ox: OX, oy: OY + ROOM };
+  const cells = MATERIALS.lines[cls]?.sleeperCells ?? 1;
+  const cell = painted.width / cells,
+    wide = (cell / px) * scale,
+    deep = (painted.height / px) * scale,
+    from = cell * Math.floor(hash2(k * 3 + 2, 47, seed + 251) * cells);
+  if (!LOOK || fate >= LOOK.askew) {
+    drawSprite(c, pr, painted, p, along, n, wide, deep, from, cell);
+    return;
+  }
+  const lean = hash2(k * 5 + 1, 43, seed + 233);
+  const turn = (lean - 0.5) * 0.5,
+    cos = Math.cos(turn),
+    sin = Math.sin(turn);
+  const across = { x: n.x * cos - n.y * sin, y: n.x * sin + n.y * cos };
+  const length = { x: across.y, y: -across.x };
+  if (fate >= LOOK.broken) {
+    drawSprite(c, pr, painted, p, length, across, wide, deep, from, cell);
+    return;
+  }
+  const end = lean < 0.5 ? -1 : 1;
+  const at = offset(p, across, (end * wide) / 4);
+  const half = end < 0 ? from : from + cell / 2;
+  drawSprite(c, pr, painted, at, length, across, wide / 2, deep, half, cell / 2);
 }
 
 /**
@@ -471,7 +898,19 @@ function paintedStrip(
   return (img: MaterialImage, from: number, to: number) => {
     // drawStrip starts its repeats at the start of `points`: shift them to the run's start
     const shift = (start * stretch * px) % img.width;
-    drawStrip(c, { ox: OX, oy: OY }, img, points, normals, from, to, px, stretch, 1.6, shift);
+    drawStrip(
+      c,
+      { ox: OX, oy: OY + ROOM },
+      img,
+      points,
+      normals,
+      from,
+      to,
+      px,
+      stretch,
+      1.6,
+      shift,
+    );
   };
 }
 
@@ -517,7 +956,7 @@ function paintedBed(
 ) {
   const mat = MATERIALS.lines[cls]!;
   const px = MATERIALS.pxPerTile;
-  const pr = { ox: OX, oy: OY };
+  const pr = { ox: OX, oy: OY + ROOM };
   const own = pathLength(points),
     start = run?.start ?? 0;
   const bed = mat.bed!;
@@ -533,7 +972,7 @@ function paintedBed(
   for (let s = 0; s < sites; s++) {
     const d = (s + 0.5) * TUFT_STEP * scale;
     const k = hash2(Math.floor((start + d) * 100), 7, seed + 31);
-    if (k > TUFT_SHARE) continue;
+    if (k > (LOOK?.tufts ?? TUFT_SHARE)) continue;
     while (i < points.length - 1 && distance + segLen(points, i) < d)
       distance += segLen(points, i++);
     const a = points[i - 1],
@@ -542,10 +981,12 @@ function paintedBed(
     const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
     const n = normals[i];
     const along = { x: n.y, y: -n.x };
-    // narrow gauge grows grass anywhere across; branch line mostly in its shoulders
+    // narrow gauge and worn track grow grass anywhere across; branch line mostly in its shoulders
     const u = hash2(s, 11, seed + 53) * 2 - 1;
     const across =
-      cls === 'narrow' ? u * half * 0.95 : Math.sign(u || 1) * half * (0.55 + 0.4 * Math.abs(u));
+      cls === 'narrow' || LOOK
+        ? u * half * 0.95
+        : Math.sign(u || 1) * half * (0.55 + 0.4 * Math.abs(u));
     const cellIndex = Math.floor(hash2(s, 17, seed + 71) * cells) % cells;
     drawSprite(
       c,
@@ -592,6 +1033,9 @@ const FLANGEWAY = mix(PAL.outline, PAL.sleeperDark, 0.45);
 /** How much of the flangeway shows past the rail's own strokes, in tiles. */
 const FLANGE = 0.013;
 
+/** What each further picture of a worn straight adds to its seed. */
+const VARIANT_SEED = 977;
+
 /** The screen direction, in world px, of a step `d` in tile coordinates. */
 const screen = (d: Vec2) => ({ x: (d.x - d.y) * 32, y: (d.x + d.y) * 16 });
 
@@ -630,9 +1074,16 @@ export function railReach(cls: TrackClass, along: Vec2, side: Vec2) {
  * line and `LEVEL_CROSSING_ALONG` either way along it. Regular track gets dressed setts, narrow
  * packed earth with timber check planks along both sides of each rail. Neither is laid within
  * `railReach` of a rail, and last the rails' own strokes are cut out of the deck, so the track's
- * railheads show through it.
+ * railheads show through it. In a worn look the deck has gone to dirt and weeds, and some of its
+ * setts and boards are gone, showing the worn bed under them; `railSeed` is the seed of the straight
+ * under it (`draw`), so the cut follows that straight's bent rails.
  */
-function drawLevelCrossing(cls: LevelCrossingClass, rotation: number, seed: number) {
+function drawLevelCrossing(
+  cls: LevelCrossingClass,
+  rotation: number,
+  seed: number,
+  railSeed: number,
+) {
   const { c, polygon, line, image } = tileCanvas();
   const [{ points }] = tilePaths({ kind: 'straight', cls }, rotation);
   const a = points[0],
@@ -677,6 +1128,13 @@ function drawLevelCrossing(cls: LevelCrossingClass, rotation: number, seed: numb
   const across = LEVEL_CROSSING_ACROSS[cls],
     along = LEVEL_CROSSING_ALONG,
     rail = RAIL_OFFSET[cls];
+  /** A block's colour gone a seeded way towards the dirt of the look being drawn. */
+  const dirty = (color: RGB, a: number, b: number) =>
+    LOOK ? mix(color, EARTH[2], LOOK.dirt * (0.5 + hash2(a, b, seed + 19))) : color;
+  /** Is this block gone? */
+  const lost = (a: number, b: number) => !!LOOK && hash2(a, b, seed + 23) < LOOK.holes;
+  /** What is gone from the deck, to be cut out of it once its edge is drawn. */
+  const holes: [number, number, number, number][] = [];
   /** The reach of the rail on side `s` (-1 or 1) towards the centre line, or away from it. */
   const reach = (s: number, inward: boolean) => {
     const d = inward ? -s : s;
@@ -713,8 +1171,12 @@ function drawLevelCrossing(cls: LevelCrossingClass, rotation: number, seed: numb
             v0 = Math.max(-along, start) + joint,
             v1 = Math.min(along, start + pitch) - joint;
           if (v1 - v0 < 0.015) continue;
+          if (lost(course, k)) {
+            holes.push([u0 - joint, u1 + joint, v0 - joint, v1 + joint]);
+            continue;
+          }
           const pick = hash2(course, k, seed),
-            base = pick > 0.7 ? SETT[1] : pick < 0.25 ? SETT[2] : SETT[0];
+            base = dirty(pick > 0.7 ? SETT[1] : pick < 0.25 ? SETT[2] : SETT[0], course, k);
           quad(u0, u1, v0, v1, base);
           rims(u0, u1, v0, v1, 0.011, shade(base, 1.07), shade(base, 0.8));
         }
@@ -724,7 +1186,7 @@ function drawLevelCrossing(cls: LevelCrossingClass, rotation: number, seed: numb
   } else {
     const plank = 0.026,
       joint = 0.007;
-    quad(-across, across, -along, along, EARTH[0]);
+    quad(-across, across, -along, along, dirty(EARTH[0], 1, 1));
     // a few broad worn and darker patches, and two cart ruts along the road
     for (let i = 0; i < 5; i++) {
       const p = project(
@@ -755,8 +1217,10 @@ function drawLevelCrossing(cls: LevelCrossingClass, rotation: number, seed: numb
           [-along + joint, split - joint / 2],
           [split + joint / 2, along - joint],
         ]) {
-          const grain = hash2(s * 3 + i, v0 > split ? 1 : 0, seed),
-            base = mix(PLANK[0], PLANK[2], grain * 0.3);
+          const board = v0 > split ? 1 : 0;
+          if (lost(s * 3 + i, board)) continue;
+          const grain = hash2(s * 3 + i, board, seed),
+            base = dirty(mix(PLANK[0], PLANK[2], grain * 0.3), s * 3 + i, board);
           quad(u0, u1, v0, v1, base);
           rims(u0, u1, v0, v1, 0.008, PLANK[1], PLANK[2]);
         }
@@ -765,28 +1229,61 @@ function drawLevelCrossing(cls: LevelCrossingClass, rotation: number, seed: numb
   }
   // the deck's own edge: lit to the light, darker on its lower rims
   rims(-across, across, -along, along, 0.012, PAL.white, PAL.outline, 0.3);
+  const tufts = MATERIALS.lines[cls]?.tufts;
+  if (LOOK && tufts) {
+    const size = tufts.height / MATERIALS.pxPerTile,
+      cells = Math.floor(tufts.width / tufts.height);
+    for (let i = 0; i < LOOK.weeds; i++) {
+      const u = (hash2(i, 5, seed + 29) - 0.5) * 2 * across,
+        v = (hash2(i, 6, seed + 31) - 0.5) * 2 * along;
+      const from = Math.floor(hash2(i, 7, seed + 37) * cells) * tufts.height;
+      drawSprite(c, { ox: OX, oy: OY }, tufts, at(u, v), t, n, size, size, from, tufts.height);
+    }
+  }
   // last, the rails' own strokes out of the deck, so the railheads under it show
   c.globalCompositeOperation = 'destination-out';
-  for (const side of [-rail, rail]) {
-    const strokes = points.map((p) => offset(p, n, side));
-    for (const { width, dy } of RAIL_LINES) line(strokes, '#000', STYLE[cls].widths[width], dy);
-  }
+  for (const [u0, u1, v0, v1] of holes) quad(u0, u1, v0, v1, PAL.white);
+  const normals = points.map(() => n);
+  for (const side of [-rail, rail])
+    for (const strokes of railParts(points, normals, side, railSeed))
+      for (const { width, dy } of RAIL_LINES) line(strokes, '#000', STYLE[cls].widths[width], dy);
   c.globalCompositeOperation = 'source-over';
   return image();
 }
 
-/** Source-inspired timber/steel materials on the real track polylines, in every orientation. */
+/** How much of an animation frame a set drawn in steps may take, in ms. */
+const STEP_MS = 6;
 /**
- * Every track frame. With painted `materials` (`loadTrackMaterials`) the lines that have them are
- * laid with their painted bed, shoulders, sleepers and tufts; the rest, and every line without
- * them, keep the procedural look.
+ * The frames on one page of a worn set, which comes to about 2048 x 350 and 6 ms of upload. A set as
+ * one picture of 2048 x 4096 cost a frame of 55 ms and more on the real GPU, going up in one go.
  */
-export function generateIllustratedTrackAtlas(
-  materials: TrackMaterials = NO_MATERIALS,
-): AtlasImage {
-  MATERIALS = materials;
-  const ab = new AtlasBuilder();
-  for (const it of TRACK_ITEMS)
+const PAGE_FRAMES = 32;
+
+/** What to draw: one line's worn frames, or the sound track on the ground or on a beam. */
+type TrackSet = WornSet | 'ground' | 'beam';
+const wornOf = (set?: TrackSet) => (typeof set === 'object' ? set : undefined);
+/** A frame's anchor row: the tile's middle, however much room the frame has over the tile. */
+const anchorRow = (img: ImageData) => img.height - (H - OY) * R;
+
+/** One frame to draw: its name and how. */
+interface TrackJob {
+  key: string;
+  paint: () => ImageData;
+}
+/**
+ * The frames of a set, in order. A worn set lists one line in one state, a part the sound track on
+ * the ground or on a beam, and nothing given every frame of sound track. A worn set starts with its straights and decks, which fit one page (`PAGE_FRAMES`), so a
+ * deck never comes in after the straight under it.
+ */
+function trackJobs(set?: TrackSet): TrackJob[] {
+  const worn = wornOf(set);
+  const wanted = (cls: TrackClass) =>
+    worn ? cls === worn.line : !set || onBeam(cls) === (set === 'beam');
+  const name = (key: string, variant = 0) => (worn ? wornFrame(key, worn.state, variant) : key);
+  const pictures = worn ? WORN_STRAIGHTS : 1;
+  const jobs: TrackJob[] = [];
+  for (const it of TRACK_ITEMS) {
+    if (!wanted(it.cls)) continue;
     for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
       const key = `track/${itemKey(it)}_${rotation}`;
       if (isUnitKind(it.kind, it.cls)) {
@@ -804,66 +1301,162 @@ export function generateIllustratedTrackAtlas(
             rotation,
             form,
           );
-          const member = (index: number) => {
-            const own = def.members[index];
-            return draw(
-              roads.map((pts) => ({
-                points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
-                cls: it.cls,
-              })),
-              rotation * 13,
-            );
-          };
-          def.members.forEach((_, i) => ab.add(`${key}${tag}_m${i}`, member(i), OX * R, OY * R));
+          def.members.forEach((own, i) => {
+            const paths = roads.map((pts) => ({
+              points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
+              cls: it.cls,
+            }));
+            jobs.push({
+              key: name(`${key}${tag}_m${i}`),
+              paint: () => draw(paths, rotation * 13),
+            });
+          });
           // the toolbar icon: the whole piece, small, on one tile
-          if (form === 'turn') {
+          if (form === 'turn' && !worn) {
             const n = CLASS_N[it.cls];
             const icon = unitIconPaths(it.kind as 'curve' | 'switch', n, rotation).map(
               (points) => ({ points, cls: it.cls }),
             );
-            ab.add(key, draw(icon, rotation * 13, false, 1 / n), OX * R, OY * R);
+            jobs.push({ key, paint: () => draw(icon, rotation * 13, false, 1 / n) });
           }
         }
       } else {
         const paths = tilePaths(it, rotation);
-        ab.add(key, draw(paths, rotation * 13, it.kind === 'bridge'), OX * R, OY * R);
+        const variants = it.kind === 'straight' ? pictures : 1;
+        for (let v = 0; v < variants; v++) {
+          const seed = rotation * 13 + v * VARIANT_SEED;
+          jobs.push({ key: name(key, v), paint: () => draw(paths, seed, it.kind === 'bridge') });
+        }
       }
     }
+  }
   // the deck a road lays over straight track, anchored as the straight it lies on (#309)
-  LEVEL_CROSSING_CLASSES.forEach((cls, i) => {
+  for (const [i, cls] of LEVEL_CROSSING_CLASSES.entries()) {
+    if (!wanted(cls)) continue;
     for (let rotation = 0; rotation < rotationCount('straight'); rotation++)
-      ab.add(
-        levelCrossingFrame(cls, rotation),
-        drawLevelCrossing(cls, rotation, 900 + i * 50 + rotation * 13),
-        OX * R,
-        OY * R,
-      );
-  });
+      for (let v = 0; v < pictures; v++) {
+        const rail = rotation * 13 + v * VARIANT_SEED;
+        jobs.push({
+          key: name(levelCrossingFrame(cls, rotation), v),
+          paint: () => drawLevelCrossing(cls, rotation, 900 + i * 50 + rail, rail),
+        });
+      }
+  }
   // the three-way switch of every line with curves (#317): a block `2n - 1` wide and `n` deep, so
   // its members and its icon follow the block's own width and depth. Added after every other
   // frame so nothing already drawn moves in the atlas.
-  for (const it of SWITCH3_ITEMS)
+  for (const it of SWITCH3_ITEMS) {
+    if (!wanted(it.cls)) continue;
     for (let rotation = 0; rotation < rotationCount(it.kind); rotation++) {
       const key = `track/${itemKey(it)}_${rotation}`;
       const n = CLASS_N[it.cls];
       const def = unitDef('switch3', n, rotation);
       const roads = unitRailPaths('switch3', n, rotation);
       def.members.forEach((own, i) =>
-        ab.add(
-          `${key}_m${i}`,
-          draw(
-            roads.map((pts) => ({
-              points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
-              cls: it.cls,
-            })),
-            rotation * 13,
-          ),
-          OX * R,
-          OY * R,
-        ),
+        jobs.push({
+          key: name(`${key}_m${i}`),
+          paint: () =>
+            draw(
+              roads.map((pts) => ({
+                points: pts.map((q) => ({ x: q.x - own.dx, y: q.y - own.dy })),
+                cls: it.cls,
+              })),
+              rotation * 13,
+            ),
+        }),
       );
+      // the bare name is the toolbar's icon, and on a one-tile line the piece itself
+      if (worn && n > 1) continue;
       const icon = unitIconPaths('switch3', n, rotation).map((points) => ({ points, cls: it.cls }));
-      ab.add(key, draw(icon, rotation * 13, false, 1 / Math.max(def.w, def.h)), OX * R, OY * R);
+      jobs.push({
+        key: name(key),
+        paint: () => draw(icon, rotation * 13, false, 1 / Math.max(def.w, def.h)),
+      });
     }
-  return { ...ab.build(2048), resolution: R };
+  }
+  if (!worn) return jobs;
+  const first = (job: TrackJob) => (/^track\/(?:straight|level_crossing)_/.test(job.key) ? 0 : 1);
+  return jobs.sort((a, b) => first(a) - first(b));
+}
+
+/** How many pages a line's worn set takes in either state. */
+export function wornPages(line: TrackClass) {
+  return Math.ceil(trackJobs({ line, state: 'degraded' }).length / PAGE_FRAMES);
+}
+
+/**
+ * The frames of a set one by one, each `yield` a point it can stop at, and its atlas at the end. A
+ * `worn` page is a picture just high enough to hold them. Run by `trackSteps`.
+ */
+function* trackFrames(set?: TrackSet): Generator<void, AtlasImage, undefined> {
+  const page = wornOf(set)?.page;
+  const jobs = trackJobs(set);
+  const ab = new AtlasBuilder();
+  for (const { key, paint } of page === undefined
+    ? jobs
+    : jobs.slice(page * PAGE_FRAMES, (page + 1) * PAGE_FRAMES)) {
+    const image = paint();
+    ab.add(key, image, OX * R, anchorRow(image));
+    yield;
+  }
+  return { ...ab.build(2048, page === undefined), resolution: R };
+}
+
+/**
+ * The next frame of a set each time it is called. Its materials and look are the module's only for
+ * that step, so sets can run side by side and a finished one holds on to nothing.
+ */
+function trackSteps(materials: TrackMaterials, set?: TrackSet) {
+  const worn = wornOf(set);
+  const frames = trackFrames(set);
+  const look = worn ? WEAR_LOOK[worn.state] : null;
+  return () => {
+    MATERIALS = materials;
+    LOOK = look;
+    try {
+      return frames.next();
+    } finally {
+      MATERIALS = NO_MATERIALS;
+      LOOK = null;
+    }
+  };
+}
+
+/**
+ * Track frames. With painted `materials` (`loadTrackMaterials`) the lines that have them are laid
+ * with their painted bed, shoulders, sleepers and tufts; the rest, and every line without them,
+ * keep the procedural look. Source-inspired timber/steel materials on the real track polylines, in
+ * every orientation. Without `set`, every frame of sound track; with a part, the lines on the ground
+ * or those on a beam (their frames are tall, and with the others they outgrow one texture); with a
+ * worn set, one line's worn frames (`wornFrame`), for the materials of that state.
+ */
+export function generateIllustratedTrackAtlas(
+  materials: TrackMaterials = NO_MATERIALS,
+  set?: TrackSet,
+): AtlasImage {
+  const next = trackSteps(materials, set);
+  for (;;) {
+    const step = next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * `generateIllustratedTrackAtlas`, spread over animation frames: a set drawn during play takes
+ * longer than a frame has, so it draws for `budget` ms and `pause`s.
+ */
+export async function generateTrackInSteps(
+  materials: TrackMaterials = NO_MATERIALS,
+  set?: TrackSet,
+  pause: () => Promise<void> = nextFrame,
+  budget = STEP_MS,
+): Promise<AtlasImage> {
+  const next = trackSteps(materials, set);
+  for (;;) {
+    const until = performance.now() + budget;
+    let step = next();
+    while (!step.done && performance.now() < until) step = next();
+    if (step.done) return step.value;
+    await pause();
+  }
 }

@@ -11,7 +11,7 @@ import type { Fleet } from './fleet';
 import type { HistoryStep } from './history';
 import type { House, HouseRegistry } from './houses';
 import type { Station } from './stations';
-import { fmtCost, type GoodsMove, type Holdings } from './stores';
+import { fmtCostRich, type GoodsMove, type Holdings } from './stores';
 import type { GameClock } from './time';
 import type { Town, TownRegistry } from './towns';
 import type { DigWork } from './underground';
@@ -522,7 +522,7 @@ export class BuildStep implements HistoryStep {
     const train = fleet.trainOn(rails);
     if (train) return STR.history.trainOn(train.name);
     const short = b.stores.shortOf(takes);
-    if (short) return STR.history.short(b.stores.label(short.store), fmtCost(short.missing));
+    if (short) return STR.history.short(b.stores.label(short.store), fmtCostRich(short.missing));
     let money = 0;
     for (const op of this.ops) money += forward ? moneyOf(op) : -moneyOf(op);
     if (money > 0 && !b.economy.canAfford(money)) return STR.build.funds;
@@ -540,7 +540,7 @@ export class BuildStep implements HistoryStep {
     const { economy } = this.w.builder,
       paid = forward ? money : -money;
     if (paid > 0) economy.spend(paid);
-    else economy.money -= paid;
+    else economy.refund(-paid);
   }
 
   private apply(op: BuildOp, forward: boolean) {

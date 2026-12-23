@@ -1,5 +1,7 @@
+import { debugAccess } from '../engine/debugAccess';
 import { el, fmtMoney } from './dom';
-import { LANGUAGE, STR, type Language } from '../strings';
+import { language, STR, type Language } from '../strings';
+import { carryFields, SCREEN_FIELDS } from './uiCarry';
 import { audio, sfx } from '../engine/audio';
 import type { AtlasRegistry } from '../engine/atlas';
 import type { Camera } from '../engine/camera';
@@ -7,7 +9,7 @@ import { testingLevel } from '../intent';
 import type { GameMap } from '../world/tiles';
 import type { RegionState } from '../world/regions';
 import { listLevels } from '../world/level';
-import { ageStatus, type AgeSnapshot } from '../sim/ages';
+import { ageStatus, nextAge, type AgeSnapshot } from '../sim/ages';
 import type { GameClock } from '../sim/time';
 import type { Economy } from '../sim/economy';
 import { RESOURCE_IDS, scaleCost } from '../sim/stores';
@@ -22,7 +24,7 @@ import type { Notice, Notices } from '../sim/notices';
 import type { Station } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import type { Commands } from '../sim/commands';
-import { cargoDef } from '../sim/cargo';
+import { chipToken } from './resTokens';
 import { listRulePresets, rules, stageNewGameTuning } from '../sim/rules';
 import { gameMode, hasGlobalStock, type GameMode } from '../sim/gameMode';
 import {
@@ -33,7 +35,6 @@ import {
   hasSlot,
   listSlots,
   readSave,
-  readSettings,
   readSlot,
   uniformContractPolicy,
   type SaveRefusal,
@@ -41,6 +42,7 @@ import {
   type SlotMeta,
 } from '../sim/save';
 import { contentIsCustom, landmarkDef } from '../data/content';
+import { buildingDef } from '../sim/buildings';
 import type { Crafting } from '../gacha/crafting';
 import type { Inventory } from '../gacha/inventory';
 import type { Screen, ScreenManager } from './modal';
@@ -50,6 +52,7 @@ import { renderTip } from './tooltipRender';
 import { tileToWorld } from '../engine/iso';
 import { YieldLabel } from './yieldLabel';
 import { CursorNote } from './cursorNote';
+import { bindResAtlas } from './resIcon';
 import { seasonOf, type Season } from '../sim/weather';
 import type { NamePrompt } from './namePrompt';
 import type { BuildController } from './buildController';
@@ -69,6 +72,7 @@ import { AudioScreen } from './audioScreen';
 import { SavedGamesScreen, type SavedTab } from './savedGamesScreen';
 import { CreditsScreen } from './creditsScreen';
 import { GuideScreen } from './guideScreen';
+import { SandboxScreen } from './sandboxScreen';
 import { CraftingScreen } from './craftingScreen';
 import { RosterScreen } from './rosterScreen';
 import { InspectScreen } from './inspectScreen';
@@ -79,6 +83,7 @@ import { Minimap } from './minimap';
 import { DebugPanel } from './debug';
 import { Toolbar, type Tool } from './toolbar';
 import { toastBottom } from './buildBar';
+import { toastSpot, type Box } from './toastSpot';
 import { BuildingPanel } from './buildingPanel';
 import { DecorPanel } from './decorPanel';
 import { LandmarkPanel } from './landmarkPanel';
@@ -89,8 +94,10 @@ import { AlertBar } from './alertBar';
 import { AlertDesk } from './alertDesk';
 import { AlertPopup } from './alertPopup';
 import { WearAlertScreen } from './wearAlert';
+import { AgeScreen } from './ageScreen';
 import { NotificationsScreen } from './notificationsScreen';
 import { Advisor } from './advisor';
+import { GoalLine } from './goalLine';
 import { BuildInfo } from './buildInfo';
 import { noteStationsFrom } from './noteText';
 import { Outliner } from './outliner';
@@ -112,6 +119,7 @@ import {
   type Replacement,
 } from './saveSlots';
 import { startNewGame } from './newGameTuning';
+import { goalKeys } from './guideContent';
 
 /**
  * The play UI: every panel, screen and menu of a game, built and wired in one place. The game
@@ -234,6 +242,10 @@ export interface UiHost {
   // ------------------------------------------------------------ the running game
   /** stop the clock while a menu is up, remembering its speed */
   pauseGame(): void;
+  /** a menu takes the clock over from an open screen, or stops it: the screen no longer holds it */
+  pauseForMenu(): void;
+  /** the open screens hold the clock (one is a decision) or none does: it stops, or comes back */
+  holdForScreen(hold: boolean): void;
   /** the clock runs again at the speed it had */
   resumeGame(): void;
   /** apply the settings (audio, weather, signalling) and store them */
@@ -279,8 +291,8 @@ export interface UiHost {
   backToEditor(): void;
   /** reload to the title screen */
   reloadToMenu(): void;
-  /** reload in the language just stored: `playing` when a game was just stored for it */
-  reloadInLanguage(playing: boolean): void;
+  /** put the game in another language, in place: stored with the settings, nothing reloads */
+  switchLanguage(to: Language): void;
   /** reload on a new map from a seed text */
   regenerate(seed: string): void;
 }
@@ -310,11 +322,14 @@ export interface PlayUi {
   /** the window of the first track piece to wear out; the game opens it */
   readonly wearAlert: WearAlertScreen;
   readonly advisor: Advisor;
+  /** the next step of a new game, one line under the top bar */
+  readonly goalLine: GoalLine;
   readonly buildInfo: BuildInfo;
   readonly stationPanel: StationPanel;
   readonly townPanel: TownPanel;
   readonly mainMenu: MainMenu;
   readonly pauseMenu: PauseMenu;
+  readonly bankruptScreen: BankruptScreen;
   /** the title, the pause menu or the bankruptcy screen is up */
   readonly menuOpen: boolean;
   /** a game is being played, a menu over it or not: at the title at boot there is none */
@@ -337,6 +352,14 @@ export interface PlayUi {
   openGuide(): void;
   /** what `handlePlayKeys` reads and calls */
   readonly keys: KeyHost;
+  /** every screen of this UI by its id: a rebuilt UI finds the twin of each screen that is open */
+  readonly screenById: ReadonlyMap<string, Screen>;
+  /** what this UI added to `#ui-root`, in order: the rebuilt one takes the same places */
+  readonly roots: readonly Node[];
+  /** where the title and the saved games were opened from (see `createPlayUi`) */
+  readonly menuState: { titleOverGame: boolean; savedOver: string | null };
+  /** the observers it started; a rebuilt UI stops them */
+  dispose(): void;
 }
 
 /**
@@ -357,9 +380,21 @@ export async function confirmReplaceSave(prompt: Confirm) {
   });
 }
 
-/** Build every panel, screen and menu of a game, wire them and put them in the UI root. */
-export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
+/**
+ * Build every panel, screen and menu of a game, wire them and put them in the UI root. Given the
+ * UI it replaces (`from`, a change of language), it stands in its places and takes over what the
+ * player had up: the open screens and where they were, the menu, the picked train, station and
+ * works, the build tool's category, the lines the goal bar and the alert popup had. `say` gives a
+ * text said before in the language now (null: it cannot be said again).
+ */
+export function createPlayUi(
+  host: UiHost,
+  d: PlayUiDomains,
+  from?: PlayUi,
+  say: (text: string) => string | null = (t) => t,
+): PlayUi {
   const toast = (m: string, k?: 'info' | 'warn' | 'good') => d.toasts.push(m, k);
+  let placeToasts = () => {};
   /**
    * The season production runs in, as `Game.applySeason` sets it on the stations: the calendar's
    * with weather on, spring with it off. The placing tooltip and the station panel work their
@@ -368,7 +403,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   const season = (): Season => (d.settings.weather ? seasonOf(d.clock.day) : 'spring');
 
   /** progress towards every age: the era widget's, and what the build bar's locks wait for */
-  const ages = () => ageStatus(d.economy.tier, host.ageSnapshot());
+  const ages = () => ageStatus(d.economy.tier, host.ageSnapshot(), d.economy.ageReady);
   const hud = new Hud(d.clock, ages, d.atlas, d.tooltip, audio);
   const depot = new DepotScreen(d.inventory, d.fleet, d.builder, d.atlas, d.namePrompt);
   depot.onFocusTrain = (t) => host.focusTrain(t);
@@ -380,11 +415,15 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     d.screens.root.classList.add('peek');
   };
   d.screens.menuUnder = () => menuOpen();
-  d.screens.pausedUnder = () =>
-    host.mode === 'play' &&
-    (pauseMenu.visible || bankruptScreen.visible || (mainMenu.visible && titleOverGame));
+  // one rule: every screen over a game in play holds the clock, and each says so the same way
+  // ...but only a game there is to unpause: the screens of the title flow hold no clock
+  d.screens.pausedUnder = () => canSaveHere(savingSituation());
+  // ...and a screen that lets time run says so, with the clock where it can be read
+  d.screens.runningClock = () =>
+    `${STR.hud.speed[d.clock.speedIndex]} · ${STR.hud.day(d.clock.day)} ${d.clock.formatClock()}`;
   d.screens.onChange = (sc) => {
     hud.menuBar.close();
+    host.holdForScreen(d.screens.holdsClock);
     pauseMenu.setCovered(!!sc);
     bankruptScreen.setCovered(!!sc);
     mainMenu.setCovered(!!sc);
@@ -394,6 +433,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       host.endDepotPeek();
     }
     sfx(sc ? 'ui.open' : 'ui.close');
+    placeToasts();
   };
   const trainScreen = new TrainScreen(d.fleet, d.builder, d.commands, d.atlas, toast);
   trainScreen.onLocate = (t) => host.focusTrain(t);
@@ -420,7 +460,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
         lines
           .map(
             (l) =>
-              `${l.units > 0 ? '+' : ''}${l.units} ${cargoDef(l.resource).name.toLowerCase()} (${fmtMoney(l.money)})`,
+              `${chipToken({ id: l.resource, amount: `${l.units > 0 ? '+' : ''}${l.units}`, short: false })} (${fmtMoney(l.money)})`,
           )
           .join(', '),
       ),
@@ -460,6 +500,14 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   }, d.namePrompt);
   contentScreen.redraw = () => d.screens.redraw();
   const creditsScreen = new CreditsScreen();
+  // Game tuning and the Content editor under one entry, each opened over it so Back returns to it
+  const sandboxScreen = new SandboxScreen(
+    {
+      tuning: () => d.screens.push(tuningScreen),
+      content: () => d.screens.push(contentScreen),
+    },
+    () => contentIsCustom(),
+  );
   const guideScreen = new GuideScreen(d.atlas);
   const settingsScreen = new SettingsScreen(
     d.settings,
@@ -572,6 +620,11 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       host.applySettings();
     },
     advisor: () => advisor.toggle(),
+    goal: () => {
+      d.settings.goalLine = d.settings.goalLine === false;
+      showGoal(d.settings.goalLine);
+      host.saveSettings();
+    },
     notifications: () => notificationsScreen.openFrom(null),
     guide: openGuide,
   };
@@ -590,14 +643,14 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   };
   // the game applied its settings before this UI existed
   hud.setToggles(d.settings.weather, d.settings.dayNight);
-  hud.onLanguage = (language) => void switchLanguage(language);
+  hud.onLanguage = (language) => switchLanguage(language);
   noteStationsFrom(() => d.builder.stations);
-  settingsScreen.onLanguage = (language) => void switchLanguage(language);
+  settingsScreen.onLanguage = (language) => switchLanguage(language);
 
   const minimap = new Minimap(d.map, d.regions, d.camera, (wx, wy) => host.centerCamera(wx, wy));
   const debug = new DebugPanel(host.seed, {
     giveMoney: () => (d.economy.money += 10000),
-    nextAge: () => d.economy.setAge(d.economy.tier + 1),
+    nextAge: () => d.economy.setAge(nextAge(d.economy.tier) ?? d.economy.tier),
     giveResources: () => {
       const store = stores.selected;
       if (store) for (const id of RESOURCE_IDS) stores.withGrid(store).add(id, 200);
@@ -612,7 +665,11 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     toggleDepth: () => host.toggleDepth(),
     regenerate: () => host.regenerate(debug.seedValue),
   });
-  const overviewBanner = el('div', { id: 'overview-banner', text: STR.overview.hint });
+  const overviewBanner = el('div', {
+    id: 'overview-banner',
+    class: 'plain',
+    text: STR.overview.hint,
+  });
   const toolbar = new Toolbar(
     (t: Tool) => d.build.setTool(t),
     () => (host.mode === 'editor' ? 99 : d.economy.tier),
@@ -625,7 +682,13 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   for (const c of toolbar.categories)
     for (const it of c.items) {
       const tool = it.tool;
-      if (tool.kind === 'station' || tool.kind === 'decor' || tool.kind === 'building') {
+      // a bridge's card keeps its base price: the status line prices the stretch being laid, and a
+      // card that changed as the player dragged read as a different bridge every time
+      const bridge = tool.kind === 'building' && !!buildingDef(tool.defId).bridge;
+      if (
+        !bridge &&
+        (tool.kind === 'station' || tool.kind === 'decor' || tool.kind === 'building')
+      ) {
         const id = tool.defId;
         it.costNow = () =>
           scaleCost(it.cost, tool.kind === 'station' && id === 'depot' ? 1 : d.builder.kindMul(id));
@@ -687,8 +750,22 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   const signalGuide = new SignalGuideScreen(d.settings, () => host.applySettings());
   decorPanel.onSignalGuide = () => d.screens.toggle(signalGuide);
   decorPanel.onSignalBlock = (dec) => host.highlightSignalBlock(dec);
+  // the age that is ready is entered on its own screen: the era button and the Age goal alert open it
+  const ageScreen = new AgeScreen(
+    d.economy,
+    () => host.ageSnapshot(),
+    d.commands,
+    d.screens,
+    (message, kind) => d.toasts.push(message, kind),
+  );
+  const openAge = () => {
+    if (host.mode === 'play' && !menuOpen() && d.economy.ageReady) d.screens.open(ageScreen);
+  };
+  hud.onEnterAge = openAge;
+  /** what a notice points to: a place on the map, or for the age that is ready its screen */
+  const lookAtNotice = (n: Notice) => (n.target?.kind === 'age' ? openAge() : host.focusNotice(n));
   const alertBar = new AlertBar(d.atlas, d.tooltip, d.toasts);
-  alertBar.onLook = (n) => host.focusNotice(n);
+  alertBar.onLook = lookAtNotice;
   const notificationsScreen = new NotificationsScreen(
     d.settings,
     d.screens,
@@ -697,19 +774,19 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   );
   alertBar.onSettings = () => notificationsScreen.openFrom(null);
   settingsScreen.onNotifications = () => notificationsScreen.openFrom(settingsScreen);
-  const alerts = new AlertDesk({
-    settings: d.settings,
-    clock: d.clock,
-    toasts: d.toasts,
-    bar: alertBar,
-    popup: new AlertPopup(
-      d.screens,
-      () => !d.namePrompt.open,
-      (n) => host.focusNotice(n),
-    ),
-    // a toast fired under the loading screen would never be read
-    live: () => host.mode === 'play' && !menuOpen() && !document.getElementById('loading-screen'),
-  });
+  const alertPopup = new AlertPopup(d.screens, () => !d.namePrompt.open, lookAtNotice);
+  const alerts = new AlertDesk(
+    {
+      settings: d.settings,
+      clock: d.clock,
+      toasts: d.toasts,
+      bar: alertBar,
+      popup: alertPopup,
+      // a toast fired under the loading screen would never be read
+      live: () => host.mode === 'play' && !menuOpen() && !document.getElementById('loading-screen'),
+    },
+    from?.alerts.tracker,
+  );
   const wearAlert = new WearAlertScreen(d.screens);
   // the Depot button opens the nearest depot of the piece's gauge on the maintenance wagon
   wearAlert.onDepot = (x, y) => {
@@ -725,6 +802,18 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     host.saveSettings();
   };
   advisor.onCount = (count, urgent) => hud.menuBar.setBadge('advisor', count, urgent);
+  const goalLine = new GoalLine();
+  /** the line and the View row follow the setting; hiding it from the line's own × is the same choice */
+  function showGoal(on: boolean) {
+    goalLine.setVisible(on);
+    hud.menuBar.setOn('goal', on);
+  }
+  goalLine.onHide = () => {
+    d.settings.goalLine = false;
+    showGoal(false);
+    host.saveSettings();
+  };
+  showGoal(d.settings.goalLine !== false);
   /** The camera over a tile, keeping its zoom; from the overview, back in the field. */
   const lookAt = (x: number, y: number) => {
     if (host.viewTarget === 1) return host.returnToRts(x, y);
@@ -875,6 +964,8 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   // a harvest station's tool: the placing tooltip is the stack's root, the label floats over the tile
   const yieldLabel = new YieldLabel();
   // a line's or a route's price, or its refusal, beside the cursor
+  // the chips in strings (a cost in a toast or the cursor note) draw from the same atlas
+  bindResAtlas(d.atlas);
   const cursorNote = new CursorNote();
   d.build.onNote = (text, bad, x, y) => cursorNote.show(text, bad, x, y);
   d.build.placing = {
@@ -954,7 +1045,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     // what was done in the game being left is no longer the player's to take back
     d.commands.history.clear();
     titleOverGame = overGame;
-    host.pauseGame();
+    host.pauseForMenu();
     d.screens.close();
     pauseMenu.hide();
     bankruptScreen.hide();
@@ -968,7 +1059,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
    */
   function showBankrupt() {
     d.commands.history.clear();
-    host.pauseGame();
+    host.pauseForMenu();
     d.screens.close();
     pauseMenu.hide();
     mainMenu.hide();
@@ -985,7 +1076,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
   }
   function openPauseMenu() {
     if (mainMenu.visible || d.economy.bankrupt) return;
-    host.pauseGame();
+    host.pauseForMenu();
     d.screens.close();
     pauseMenu.show({
       testing: !!testingLevel(),
@@ -1017,37 +1108,11 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     else host.resumeGame();
   }
   /**
-   * Change the language, which takes a page load (`LANGUAGE`). At the title nothing is asked and
-   * there is nothing to keep. A game in play is stored first, as the autosave stores it, and a
-   * refused save leaves the game and the language as they are. The level editor keeps nothing of
-   * its own here, so it asks before its unsaved changes go. Either way the controls go back.
+   * Change the language: in place, whatever is open, game in play or not. The game stores the
+   * setting and builds this UI again in the new language (`Game.switchLanguage`).
    */
-  async function switchLanguage(language: Language) {
-    const goBack = () => {
-      hud.showLanguage();
-      settingsScreen.render();
-    };
-    if (language === LANGUAGE) return;
-    if (host.editor?.dirty) {
-      const leave = await d.namePrompt.confirm(STR.editor.unsavedTitle, STR.editor.unsaved, {
-        yes: STR.prompt.leave,
-        danger: true,
-      });
-      if (!leave) return goBack();
-    }
-    const playing = canSaveHere(savingSituation());
-    if (playing && !host.save(true)) {
-      d.toasts.push(STR.settings.languageHeld, 'warn');
-      return goBack();
-    }
-    d.settings.language = language;
-    host.saveSettings();
-    if (readSettings().language !== language) {
-      d.settings.language = LANGUAGE;
-      d.toasts.push(STR.settings.languageHeld, 'warn');
-      return goBack();
-    }
-    host.reloadInLanguage(playing);
+  function switchLanguage(to: Language) {
+    if (to !== language()) host.switchLanguage(to);
   }
   /** Where the player stands for saving: no storage is read, so it may be asked at every refresh. */
   function savingSituation(): ReplaceSituation {
@@ -1194,14 +1259,9 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       deleteLevel: (id) => host.deleteLevel(id),
       importLevel: (json) => host.importLevel(json),
       exportLevel: (id) => JSON.stringify(listLevels().find((l) => l.id === id) ?? null),
-      tuning: () => d.screens.open(tuningScreen),
-      content: () => d.screens.open(contentScreen),
+      sandbox: () => d.screens.open(sandboxScreen),
       settings: () => d.screens.open(settingsScreen),
       audio: toggleAudio,
-      controls: () => {
-        settingsScreen.show('controls');
-        d.screens.open(settingsScreen);
-      },
       credits: () => d.screens.open(creditsScreen),
     },
     d.namePrompt,
@@ -1218,8 +1278,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     loadGame: () => openSaved('load'),
     settings: () => d.screens.open(settingsScreen),
     audio: toggleAudio,
-    tuning: () => d.screens.open(tuningScreen),
-    content: () => d.screens.open(contentScreen),
+    sandbox: () => d.screens.open(sandboxScreen),
     backToEditor: () => host.backToEditor(),
     mainMenu: quitToTitle,
   });
@@ -1231,18 +1290,20 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     backToEditor: () => host.backToEditor(),
   });
 
-  d.uiRoot.append(
+  const roots: Node[] = [
     mainMenu.root,
     pauseMenu.root,
     bankruptScreen.root,
     d.screens.root,
     advisor.root,
+    goalLine.root,
     outliner.root,
     trainPanel.root,
     el('div', { class: 'vignette' }),
     yieldLabel.root,
     cursorNote.root,
     hud.root,
+    hud.pausedPill,
     hud.menuBar.pane,
     resourceBar.root,
     alertBar.root,
@@ -1253,7 +1314,20 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     stationPanel.root,
     townPanel.root,
     d.namePrompt.root,
-    el('div', { id: 'hint', text: STR.hints.camera }),
+    el(
+      'div',
+      { id: 'hint' },
+      el('span', {
+        class: 'hint-field',
+        text: `${STR.hints.camera}${import.meta.env.DEV ? `   ${STR.hints.debugKey}` : ''}   ${STR.hints.firstKeys(
+          goalKeys().keys.depot,
+          goalKeys().keys.market,
+          STR.guide.keyNames.Space ?? 'Space',
+        )}`,
+      }),
+      // the overview has no wheel zoom and no pan keys to list: its own line stands there
+      el('span', { class: 'hint-overview', text: STR.hints.overview }),
+    ),
     toolbar.root,
     buildingPanel.root,
     decorPanel.root,
@@ -1261,17 +1335,86 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     d.toasts.root,
     d.tooltip.root,
     d.tooltip.stackRoot,
-  );
+  ];
+  if (from)
+    from.roots.forEach((old, i) => {
+      if (old !== roots[i]) old.parentNode?.replaceChild(roots[i], old);
+    });
+  else d.uiRoot.append(...roots);
 
-  // the toasts stand over the bar, which changes height with what it shows; hidden, it measures 0
+  /**
+   * Where the toasts stand: over the bar, which changes height with what it shows (hidden, it
+   * measures 0) and over the camera keys' hint too, which stands at the bottom left over the
+   * bar's status line. Over an open screen they stand on its lower edge, just above its footer:
+   * its head and its buttons stay clear, and what a toast covers is a few lines of the body.
+   */
+  placeToasts = () => {
+    const rootStyle = d.toasts.root.style;
+    const frame = d.screens.current ? d.screens.root.querySelector('.k-frame') : null;
+    d.toasts.root.classList.remove('in-foot');
+    rootStyle.top = '';
+    rootStyle.left = '';
+    rootStyle.width = '';
+    rootStyle.transform = '';
+    if (frame) {
+      const box = (r: DOMRect): Box => ({
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+      });
+      const footEl = frame.querySelector('.k-foot');
+      const stuff: Box[] = [];
+      footEl?.querySelectorAll('button, input, select, label, .k-note').forEach((n) => {
+        const r = document.createRange();
+        // a note runs the footer's width but says little of it: what it says is what stands there
+        if (n.classList.contains('k-note')) r.selectNodeContents(n);
+        else r.selectNode(n);
+        const b = r.getBoundingClientRect();
+        if (b.width > 0) stuff.push(box(b));
+      });
+      const spot = toastSpot(
+        { w: window.innerWidth, h: window.innerHeight },
+        box(frame.getBoundingClientRect()),
+        footEl ? box(footEl.getBoundingClientRect()) : null,
+        stuff,
+        d.toasts.root.offsetHeight,
+      );
+      if (spot.kind === 'above') {
+        rootStyle.top = `${spot.offset}px`;
+        rootStyle.bottom = 'auto';
+      } else {
+        rootStyle.bottom = `${spot.offset}px`;
+      }
+      if (spot.kind === 'foot') {
+        rootStyle.left = `${spot.left}px`;
+        rootStyle.width = `${spot.width}px`;
+        rootStyle.transform = 'none';
+        d.toasts.root.classList.add('in-foot');
+      }
+      return;
+    }
+    rootStyle.bottom = '';
+    const hintBar = d.uiRoot.querySelector<HTMLElement>('#hint');
+    const hintReach = hintBar
+      ? (Number.parseFloat(getComputedStyle(hintBar).bottom) || 0) + hintBar.offsetHeight
+      : 0;
+    d.toasts.root.style.bottom = `${toastBottom(toolbar.barRoot.offsetHeight, hintReach)}px`;
+  };
+  d.toasts.onShow = placeToasts;
+  // the paused pill stands over the right end of the resource bar: its cells keep out from under it
+  hud.onPill = (shown) => resourceBar.reserve(shown ? hud.pausedPill.offsetWidth + 8 : 0);
+  let dockWatch: ResizeObserver | null = null;
   if (typeof ResizeObserver !== 'undefined') {
-    const dockWatch = new ResizeObserver(() => {
-      d.toasts.root.style.bottom = `${toastBottom(toolbar.barRoot.offsetHeight)}px`;
+    dockWatch = new ResizeObserver(() => {
+      placeToasts();
       // and the panels at the top left end over the dock, whatever it shows (style.css)
       d.uiRoot.style.setProperty('--dock-height', `${toolbar.root.offsetHeight}px`);
     });
     dockWatch.observe(toolbar.root);
     dockWatch.observe(toolbar.barRoot);
+    const hintNode = d.uiRoot.querySelector('#hint');
+    if (hintNode) dockWatch.observe(hintNode);
   }
 
   // ---------------------------------------------------------------- keys
@@ -1317,16 +1460,23 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
       return host.overviewTrainId !== null;
     },
     get tooltipsOpen() {
-      return d.tooltip.stack.open;
+      return d.tooltip.stack.pinned;
+    },
+    get hoverTooltipsOpen() {
+      return d.tooltip.stack.open && !d.tooltip.stack.pinned;
     },
     get barMenuOpen() {
       return hud.menuBar.isOpen;
     },
-    toggleDebug: () => debug.toggle(),
+    toggleDebug: () => {
+      if (debugAccess()) debug.toggle();
+    },
     closeTooltips: () => {
       // the build controller reads Escape later in the same frame: this one is spent
       if (d.tooltip.stack.escape()) d.build.takeEscape();
     },
+    // a hover tooltip goes without taking the Escape: it belongs to what Escape does next
+    closeHoverTooltips: () => d.tooltip.stack.closeAll(),
     closeBarMenu: () => {
       // an Escape that closed it is spent as well: the tool in hand stays
       hud.menuBar.close();
@@ -1360,9 +1510,104 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     redo: () => historyStep('redo'),
   };
 
+  // ---------------------------------------------------------------- the screens, by id
+  const screenById = new Map<string, Screen>();
+  for (const sc of [
+    depot,
+    trainScreen,
+    marketScreen,
+    tuningScreen,
+    contentScreen,
+    creditsScreen,
+    sandboxScreen,
+    guideScreen,
+    settingsScreen,
+    audioScreen,
+    craftingScreen,
+    rosterScreen,
+    inspectScreen,
+    contractsScreen,
+    signalGuide,
+    ageScreen,
+    notificationsScreen,
+    wearAlert,
+    alertPopup,
+    savedGames,
+    ...mainMenu.ownScreens,
+  ])
+    screenById.set(sc.id, sc);
+
+  // ---------------------------------------------------------------- what the old UI had up
+  if (from) {
+    const before = from;
+    titleOverGame = before.menuState.titleOverGame;
+    savedOver = (before.menuState.savedOver && screenById.get(before.menuState.savedOver)) || null;
+    // the build tool: its category, the Drill's settings and the card of the tool in hand
+    carryFields(before.toolbar.bar, toolbar.bar, [
+      'open',
+      'drillFloor',
+      'rampMode',
+      'status',
+      'groupOf',
+    ]);
+    if (before.toolbar.bar.editor) toolbar.setEditor(true);
+    toolbar.bar.drilling = d.build.drilling;
+    toolbar.setActive(d.build.tool);
+    buildInfo.show(toolbar.item(d.build.tool));
+    toolbar.refresh();
+    // what stands picked: the panels open on the same train, station, works, piece or landmark
+    carryFields(before.trainPanel, trainPanel, ['tab']);
+    if (before.trainPanel.train) trainPanel.show(before.trainPanel.train);
+    trainPanel.markTab();
+    trainPanel.setOverview(host.viewTarget === 1);
+    carryFields(before.stationPanel, stationPanel, ['tab']);
+    if (before.stationPanel.station) stationPanel.open(before.stationPanel.station);
+    if (before.buildingPanel.building) buildingPanel.open(before.buildingPanel.building);
+    if (before.decorPanel.decor) decorPanel.open(before.decorPanel.decor);
+    if (before.landmarkPanel.item) landmarkPanel.open(before.landmarkPanel.item);
+    carryFields(before.outliner, outliner, ['tab', 'scope', 'expanded', 'picked']);
+    outliner.update(0, true);
+    if (before.advisor.open) advisor.toggle(true);
+    if (before.debug.open) debug.toggle();
+    goalLine.inherit(before.goalLine, say);
+    goalLine.setAway(host.viewTarget === 1);
+    // the menus, then the screens over them
+    const title = before.mainMenu.shownWith;
+    if (title) mainMenu.show(title.save, title.custom);
+    const paused = before.pauseMenu.shownWith;
+    if (paused) pauseMenu.show(paused);
+    const broke = before.bankruptScreen.shownWith;
+    if (broke) bankruptScreen.show(broke);
+    const old = d.screens.openScreens;
+    for (const o of old)
+      if (o.id === 'alert-popup') alertPopup.inherit(o as AlertPopup, say);
+      else if (o.id === 'train' && (o as TrainScreen).train)
+        trainScreen.open((o as TrainScreen).train!);
+    d.screens.replaceOpen((o) => {
+      const twin = screenById.get(o.id);
+      if (!twin) return o;
+      carryFields(o, twin, SCREEN_FIELDS[o.id] ?? []);
+      return twin;
+    });
+    const top = d.screens.current;
+    pauseMenu.setCovered(!!top);
+    bankruptScreen.setCovered(!!top);
+    mainMenu.setCovered(!!top);
+    placeToasts();
+  }
+
   return {
     hud,
     depot,
+    bankruptScreen,
+    screenById,
+    roots,
+    get menuState() {
+      return { titleOverGame, savedOver: savedOver?.id ?? null };
+    },
+    dispose() {
+      dockWatch?.disconnect();
+    },
     marketScreen,
     resourceBar,
     tuningScreen,
@@ -1382,6 +1627,7 @@ export function createPlayUi(host: UiHost, d: PlayUiDomains): PlayUi {
     trainPanel,
     alerts,
     advisor,
+    goalLine,
     wearAlert,
     buildInfo,
     stationPanel,

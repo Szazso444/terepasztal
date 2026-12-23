@@ -440,6 +440,12 @@ interface Scene {
    * supports `TAKEN_AT_ONCE` contracts; otherwise offers wait on the board, as by default
    */
   takeOffers: boolean;
+  /**
+   * game seconds until a contract taken on before the scene falls due, as a save holds one accepted
+   * days ago; null: none. Offers are sized to what a train can haul, which takes longer than any
+   * scene's compressed days, so without it no deadline would pass within a scene.
+   */
+  dueIn: number | null;
 }
 
 /** Contracts a refresh took on at once when every offer was accepted by default. */
@@ -485,6 +491,7 @@ function genScene(rng: Rng, steps: [number, number]): Scene {
     deliveries,
     steps: n,
     takeOffers: rng.chance(0.6),
+    dueIn: rng.chance(0.5) ? Math.round(rng.range(0, 2 * day) * 100) / 100 : null,
   };
 }
 
@@ -506,6 +513,7 @@ function* shrinkScene(s: Scene): Iterable<Scene> {
   ] as const)
     if (s[k]) yield { ...s, [k]: false };
   if (s.tradeIn !== null) yield { ...s, tradeIn: null };
+  if (s.dueIn !== null) yield { ...s, dueIn: null };
   if (s.weather) yield { ...s, weather: false };
   if (s.mode === 'play') yield { ...s, mode: 'editor' };
 }
@@ -588,6 +596,11 @@ function stage(s: Scene): Staged {
   });
   if (s.tradeIn !== null)
     w.trade.load({ deals: { stone: 5, wood: -3 }, nextAt: w.clock.time + s.tradeIn });
+  // a contract taken on before the scene, due soon; none where the board has nothing to offer
+  if (s.dueIn !== null) {
+    const due = w.contracts.generate(w.clock.time, true);
+    if (due && w.contracts.accept(due, w.clock.time)) due.expires = w.clock.time + s.dueIn;
+  }
   // set on every call, as daySeconds is: the scene alone decides it, whatever ran before it
   rules.contractOfferCount = s.takeOffers ? TAKEN_AT_ONCE : DEFAULT_RULES.contractOfferCount;
   if (s.takeOffers) {
@@ -840,14 +853,9 @@ describe('SimStep: one step', () => {
             expect(st === stores && econ === economy, 'trade.tick: stores and economy').toBe(true);
             tradeTick(now, st, econ);
           };
-          economy.advanceAge = watched(
-            calls,
-            'advanceAge',
-            economy.advanceAge.bind(economy),
-            (snap) => {
-              expect(snap, 'advanceAge: ageSnapshot').toEqual(ageSnapshot(w));
-            },
-          );
+          economy.checkAge = watched(calls, 'checkAge', economy.checkAge.bind(economy), (snap) => {
+            expect(snap, 'checkAge: ageSnapshot').toEqual(ageSnapshot(w));
+          });
 
           clock.time += gdt;
           const before = { ...step };
@@ -875,7 +883,7 @@ describe('SimStep: one step', () => {
             'fleet.tick',
             'contracts.tick',
             'trade.tick',
-            ...(ageDue ? ['advanceAge'] : []),
+            ...(ageDue ? ['checkAge'] : []),
           ]);
           expect(step.lastDay, 'lastDay').toBe(clock.day);
           expect(step.nextCityCheck, 'nextCityCheck').toBe(
@@ -1062,10 +1070,10 @@ describe('SimStep: cadence', () => {
           const firstAge = c.ageIn === null ? 0 : w.clock.time + c.ageIn;
           step.nextCityCheck = firstCity;
           step.nextAgeCheck = firstAge;
-          const advanceAge = w.economy.advanceAge.bind(w.economy);
-          w.economy.advanceAge = (snap) => {
+          const checkAge = w.economy.checkAge.bind(w.economy);
+          w.economy.checkAge = (snap) => {
             ages.push(w.clock.time);
-            advanceAge(snap);
+            checkAge(snap);
           };
           const walk = w.people.tick.bind(w.people);
           w.people.tick = (...a) => {
@@ -1099,8 +1107,9 @@ describe('SimStep: cadence', () => {
 describe('SimStep: money and stock', () => {
   /**
    * Scenes without a train, where fares, refuelling and access charges cannot move money or
-   * stock: every change is then a contract completed or failed, a trade settled, an age reached,
-   * the crews' food or a building's batch.
+   * stock: every change is then a contract completed or failed, a trade settled, the crews' food or
+   * a building's batch. An age the goals make ready is entered at once, as a player would: it moves
+   * neither money nor stock.
    */
   // slow because 100 seeded scenes of 200 to 1500 steps each run with every stock movement logged:
   // 2.5 s alone
@@ -1179,6 +1188,8 @@ describe('SimStep: money and stock', () => {
           ages = [];
           flows.length = 0;
           w.clock.run((gdt) => step.run(gdt, ctx));
+          // the step only says an age is ready: the player's click begins it
+          w.economy.enterNextAge();
           const where = `step ${at.step} at ${w.clock.time}`;
 
           const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -1409,7 +1420,12 @@ describe('ageSnapshot against a count by hand', () => {
           for (const i of c.bought) if (!w.regions.own(i)) throw new Error(`chunk ${i}`);
 
           const { snap, gridOnly } = ageByHand(c);
-          expect(ageSnapshot(w)).toEqual(snap);
+          // the land the game started on is reported beside the count, to show progress without it
+          expect(ageSnapshot(w)).toEqual({
+            ...snap,
+            start: { chunks: w.regions.startCount },
+            goalMul: 1,
+          });
           const wired = c.wires.to - c.wires.from + 1;
           const plantReach = c.substations.filter((s) => c.plant && chebyshev(s, PLANT) <= 2);
           if (c.bought.length) seen.bought++;
@@ -1448,23 +1464,29 @@ describe('SimStep: the age check', () => {
     return w;
   }
 
-  it('moves a Steam-age save up on the first check after it owns seventeen chunks', () => {
+  it('makes the next age ready on the first check after seventeen chunks are owned, and leaves it to the player', () => {
     const w = saved(0, 160);
     const step = new SimStep(w);
     const ctx = context(w, false);
     run(w, step, ctx, 1);
-    expect(w.economy.tier, 'two depots and the start chunk').toBe(0);
+    expect(w.economy.ageReady, 'two depots and the start chunk').toBe(false);
     expect(
       w.regions.applyTier(2).length,
       'two rings around the start chunk',
     ).toBeGreaterThanOrEqual(16);
     const due = step.nextAgeCheck;
     for (let n = 0; step.nextAgeCheck === due; n++) {
-      expect(w.economy.tier, `step ${n}, before the next check`).toBe(0);
+      expect(w.economy.ageReady, `step ${n}, before the next check`).toBe(false);
       if (n > 1000) throw new Error('no age check');
       run(w, step, ctx, 1);
     }
-    expect(w.economy.tier, 'on the next check').toBe(1);
+    expect(w.economy.ageReady, 'on the next check').toBe(true);
+    // it does not begin by itself, however long the game runs on
+    run(w, step, ctx, 200);
+    expect(w.economy.ageReady).toBe(true);
+    expect(w.economy.tier).toBe(0);
+    expect(w.economy.enterNextAge()).toBe(true);
+    expect(w.economy.tier).toBe(1);
   });
 
   it('leaves a save past the Diesel age where it is, short of the Diesel goal', () => {

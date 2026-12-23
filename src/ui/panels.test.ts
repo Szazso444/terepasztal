@@ -116,9 +116,35 @@ describe('the toasts and the build dock', () => {
   const source = readFileSync(new URL('./panels.ts', import.meta.url), 'utf8');
 
   it('watches the dock and moves the toasts over it, as no fixed height holds for every bar', () => {
-    expect(source).toMatch(/new ResizeObserver\([\s\S]{0,160}toastBottom\(/);
+    expect(source).toMatch(/placeToasts = \(\) =>[\s\S]{0,3000}toastBottom\(/);
+    expect(source).toMatch(/new ResizeObserver\([\s\S]{0,200}placeToasts\(/);
     expect(source).toMatch(/d\.toasts\.root\.style\.bottom\s*=/);
     expect(source).toMatch(/\.observe\(toolbar\.root\)/);
+  });
+
+  it('places the toasts over an open screen outside its frame or in its footer (toastSpot)', () => {
+    expect(source).toMatch(/\.k-frame[\s\S]{0,1800}toastSpot\(/);
+    expect(source).toMatch(/d\.toasts\.onShow = placeToasts/);
+  });
+});
+
+describe('the paused pill and the resource bar under it', () => {
+  const panels = readFileSync(new URL('./panels.ts', import.meta.url), 'utf8');
+  const hud = readFileSync(new URL('./hud.ts', import.meta.url), 'utf8');
+  const bar = readFileSync(new URL('./resourceBar.ts', import.meta.url), 'utf8');
+
+  it('keeps the cells out from under the pill: the bar gives its right end up while it shows', () => {
+    expect(hud).toMatch(/this\.onPill\?\.\(pill === ''\)/);
+    expect(panels).toMatch(/hud\.onPill = \(shown\) =>[\s\S]{0,80}resourceBar\.reserve\(/);
+    expect(bar).toMatch(/reserve\(px: number\)[\s\S]{0,200}paddingRight[\s\S]{0,80}this\.fit\(\)/);
+  });
+});
+
+describe('the pause badge on the screens', () => {
+  const source = readFileSync(new URL('./panels.ts', import.meta.url), 'utf8');
+
+  it('says "Paused" only over a game there is to unpause, not on the screens of the title flow', () => {
+    expect(source).toMatch(/pausedUnder\s*=\s*\(\)\s*=>\s*canSaveHere\(savingSituation\(\)\)/);
   });
 });
 

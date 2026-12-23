@@ -1,17 +1,20 @@
 import {
   BufferImageSource,
   Container,
-  Graphics,
+  MeshSimple,
   RendererType,
   Sprite,
   Texture,
   type Renderer,
   type TextureSource,
 } from 'pixi.js';
+import { buildTuftMeshes } from './grassTufts';
 import { type LandscapeMap } from './landscapeModel';
+import { hiddenBy } from './cliffFace';
 import type { Yard } from './buildingYard';
 import {
   buildRelief,
+  updateRelief,
   reliefHeight,
   reliefTop,
   reliefCorners,
@@ -52,11 +55,21 @@ const WORKERS = Math.max(
 );
 /** Fresh worker pools started after a failure before the landscape turns off for the session. */
 const RESTARTS = 1;
+/** More pools a slow machine's no-answer gets: a busy one is not a broken one. */
+const TIMEOUT_RESTARTS = 3;
 /**
  * Milliseconds of running time a paint job may go unanswered before it counts as lost and the pool
- * is replaced. A chunk paints in a second or two, a close-view copy in a few.
+ * is replaced. A chunk paints in a second or two, a close-view copy in a few; a
+ * busy machine with a core or two can take a minute, so the wait is 120 s, up to 360 s on few
+ * cores, and a pool lost to no answer is replaced TIMEOUT_RESTARTS more times before the per-tile
+ * ground stands in.
  */
-export const JOB_TIMEOUT_MS = 30_000;
+export const JOB_TIMEOUT_MS =
+  120_000 *
+  Math.min(
+    3,
+    Math.max(1, 4 / (typeof navigator === 'undefined' ? 2 : navigator.hardwareConcurrency || 2)),
+  );
 /**
  * The most one frame adds to a job's waiting time, so a pause (a hidden tab, a sleeping machine)
  * does not count against the job the worker was painting when it began.
@@ -166,7 +179,7 @@ type Chunk = {
   w: number;
   h: number;
   sprite: Sprite;
-  details: Graphics;
+  details: Container;
   base: Texture;
   sharp: Texture | null;
   sharpVersion: number;
@@ -184,6 +197,15 @@ type Waiter = {
  * close views add a limited set of double-resolution copies around the camera. A painted chunk
  * lives on the GPU only, so a lost WebGL context paints it again.
  */
+/** How many tiles away an edit can change the ground's height or picture. */
+export const EDIT_REACH = 6;
+/** Tiles from (x0, y0) to (x1, y1), both included. */
+export interface TileBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
 export class Landscape {
   readonly root = new Container({ cullableChildren: true, sortableChildren: true });
   private slots: Slot[] = [];
@@ -199,11 +221,20 @@ export class Landscape {
   private chunks = new Map<string, Chunk>();
   private tint = 0xffffff;
   private dirtyTiles: { x: number; y: number }[] = [];
+  /** Where the ground moved or was first painted since `takeChanged`; null: anywhere. */
+  private changed: TileBox[] | null = null;
   /** Tiles whose picture changes over unchanged ground (`repaint`), not yet taken by a flush. */
   private repaints: { x: number; y: number }[] = [];
   private allDirty = false;
   private invalid = false;
   private heightsDirty = false;
+  /**
+   * The tiles (index `y * w + x`) whose ground the edits since the relief was built changed, when
+   * ground edits are all there were; only these make `updateHeights` update the relief in place.
+   */
+  private groundEdits = new Set<number>();
+  /** Something other than a ground edit (a rail bed, an unknown tile) made the relief dirty. */
+  private rebuildAll = false;
   private statusChanged = false;
   private current: LandscapeStatus = { state: 'loading' };
   private watchers = new Set<(status: LandscapeStatus) => void>();
@@ -329,13 +360,14 @@ export class Landscape {
       c.sharp = null;
       c.sharpVersion = -1;
       c.sprite.texture = Texture.EMPTY;
-      c.details.clear();
+      this.setTufts(c.details, null, 0);
       this.pending.add(id);
     }
     // Close-view copies are asked for again on the next focus.
     this.sharpPending.clear();
     this.focusKey = '';
     this.visibilityVersion++;
+    this.changed = null;
     if (this.active) this.setStatus({ state: 'loading' });
     this.statusChanged = true;
   }
@@ -383,11 +415,11 @@ export class Landscape {
    * next failure turns the landscape off. A pool's later errors, such as every worker failing to
    * load the same sheet, are one failure.
    */
-  private crash(slot: Slot | null, reason: string, detail?: unknown) {
+  private crash(slot: Slot | null, reason: string, detail?: unknown, slow = false) {
     if (this.root.destroyed || this.failed || (slot && !this.slots.includes(slot))) return;
     console.error(`Landscape: ${reason}`, ...(detail === undefined ? [] : [detail]));
     this.stop();
-    if (this.starts <= RESTARTS) {
+    if (this.starts <= RESTARTS + (slow ? TIMEOUT_RESTARTS : 0)) {
       console.warn('Landscape: restarting the paint workers');
       // Close-view copies handed to the old pool are asked for again on the next focus.
       this.focusKey = '';
@@ -457,35 +489,15 @@ export class Landscape {
       c.sharp = null;
     }
     this.show(c);
-    c.details.clear();
+    this.setTufts(c.details, data.grass, data.tint);
     c.details.position.set(data.left, data.top);
-    const grass = data.grass;
-    for (let group = 0; group < 2; group++) {
-      for (let i = 0; i < grass.length; i += 4) {
-        if (grass[i + 3] !== group) continue;
-        const sx = grass[i],
-          sy = grass[i + 1],
-          length = grass[i + 2];
-        c.details
-          .moveTo(sx - 1.2, sy)
-          .lineTo(sx - 1.5, sy - length * 0.65)
-          .moveTo(sx - 0.35, sy)
-          .lineTo(sx - 0.45, sy - length)
-          .moveTo(sx + 0.45, sy)
-          .lineTo(sx + 0.7, sy - length * 0.82)
-          .moveTo(sx + 1.1, sy)
-          .lineTo(sx + 1.65, sy - length * 0.5);
-      }
-      const base = group ? [131, 145, 70] : [172, 175, 84];
-      let colour = 0;
-      for (let j = 0; j < 3; j++)
-        colour |= Math.round((base[j] * ((data.tint >> (16 - j * 8)) & 255)) / 255) << (16 - j * 8);
-      c.details.stroke({ color: colour, width: 0.65, alpha: group ? 0.65 : 0.68 });
-    }
     this.paintCount++;
     this.paintMilliseconds += data.ms;
     if (old !== Texture.EMPTY) old.destroy(true);
-    else this.visibilityVersion++;
+    else {
+      this.visibilityVersion++;
+      this.changed?.push({ x0: c.x, y0: c.y, x1: c.x + c.w - 1, y1: c.y + c.h - 1 });
+    }
     this.pending.delete(data.id);
     this.settleWaiters();
     this.pump();
@@ -523,6 +535,7 @@ export class Landscape {
     this.setStatus({ state: 'failed', reason });
     this.root.visible = false;
     this.statusChanged = true;
+    this.changed = null;
     this.pending.clear();
     this.sharpPending.clear();
     this.settleWaiters();
@@ -628,11 +641,28 @@ export class Landscape {
         snowLevels: SNOW_LEVELS,
       });
   }
+  /** Replaces a chunk's tufts with one mesh per colour group, or none for `null`. */
+  private setTufts(details: Container, grass: ArrayLike<number> | null, tint: number) {
+    for (const old of details.removeChildren()) old.destroy();
+    if (!grass) return;
+    for (const m of buildTuftMeshes(grass, tint)) {
+      if (m.indices.length === 0) continue;
+      const mesh = new MeshSimple({
+        texture: Texture.WHITE,
+        vertices: m.positions,
+        uvs: new Float32Array(m.positions.length),
+        indices: m.indices,
+      });
+      mesh.tint = m.colour;
+      mesh.alpha = m.alpha;
+      details.addChild(mesh);
+    }
+  }
   add(x: number, y: number, w: number, h: number) {
     const id = `${x},${y}`;
     if (this.chunks.has(id) || this.failed) return;
     const sprite = new Sprite({ cullable: true }),
-      details = new Graphics({ cullable: true });
+      details = new Container({ cullable: true });
     sprite.zIndex = x + y;
     details.zIndex = x + y + 0.01;
     this.root.addChild(sprite, details);
@@ -731,7 +761,14 @@ export class Landscape {
     for (const id of this.pending) if (!this.flying(id, 1)) return { id, scale: 1 };
     return null;
   }
-  invalidate(x: number, y: number) {
+  /**
+   * The ground changed at (x, y). `ground` says it was an edit of the tile's terrain or level
+   * planes alone, which the relief follows in place over the tiles it can reach (`updateRelief`);
+   * any other edit (a rail bed) rebuilds the relief in full.
+   */
+  invalidate(x: number, y: number, edit: 'ground' | 'any' = 'any') {
+    if (edit === 'ground') this.groundEdits.add(y * this.map.w + x);
+    else this.rebuildAll = true;
     this.reliefEdits++;
     // Off for good, nothing paints or queues; the relief the building rules read still follows
     // the terrain, rebuilt on the next question (`updateHeights`).
@@ -745,7 +782,11 @@ export class Landscape {
   }
   private updateHeights() {
     if (this.heightsDirty) {
-      this.relief = buildRelief(this.map, this.flat, undefined, this.rails);
+      const { relief } = this;
+      if (this.rebuildAll || !updateRelief(this.map, relief, relief.style, this.groundEdits))
+        this.relief = buildRelief(this.map, this.flat, undefined, this.rails);
+      this.groundEdits.clear();
+      this.rebuildAll = false;
       this.heightsDirty = false;
     }
   }
@@ -763,6 +804,13 @@ export class Landscape {
           if (this.sharpShown && c.sharp) this.sharpPending.add(id);
         }
       moved = this.dirtyTiles.length > 0;
+      for (const { x, y } of this.dirtyTiles)
+        this.changed?.push({
+          x0: x - EDIT_REACH,
+          y0: y - EDIT_REACH,
+          x1: x + EDIT_REACH,
+          y1: y + EDIT_REACH,
+        });
       this.dirtyTiles = [];
       this.repaints = [];
       this.allDirty = false;
@@ -774,15 +822,28 @@ export class Landscape {
     // Painted chunks show as they arrive; the fallback ground covers only the unpainted ones.
     if (!this.active && this.loaded && !this.contextLost) {
       this.setStatus({ state: 'active' });
+      this.changed = null;
       changed = true;
     }
     this.settleWaiters();
     return changed;
   }
+  /**
+   * The tiles whose ground moved (`flush`) or was painted for the first time since the last call,
+   * as boxes that may overlap and run past the map; null when it may be any tile.
+   */
+  takeChanged(): readonly TileBox[] | null {
+    const taken = this.changed;
+    this.changed = [];
+    return taken;
+  }
   /** Does an edit or a tint change not yet taken by a flush reach this chunk's picture? */
   private touchedByEdit(c: Chunk) {
     const near = (p: { x: number; y: number }) =>
-      p.x >= c.x - 6 && p.x < c.x + c.w + 6 && p.y >= c.y - 6 && p.y < c.y + c.h + 6;
+      p.x >= c.x - EDIT_REACH &&
+      p.x < c.x + c.w + EDIT_REACH &&
+      p.y >= c.y - EDIT_REACH &&
+      p.y < c.y + c.h + EDIT_REACH;
     return this.allDirty || this.dirtyTiles.some(near) || this.repaints.some(near);
   }
   /**
@@ -798,6 +859,8 @@ export class Landscape {
       this.crash(
         late,
         `a paint worker gave no answer in ${JOB_TIMEOUT_MS / 1000} s (${late.job.id})`,
+        undefined,
+        true,
       );
   }
   /**
@@ -815,6 +878,11 @@ export class Landscape {
   heightTop(x0: number, y0: number, x1: number, y1: number) {
     this.updateHeights();
     return reliefTop(this.map, this.relief, x0, y0, x1, y1);
+  }
+  /** World pixels a nearer, taller bank covers the ground at (x, y) above the camera's sight of it. */
+  hiddenBy(x: number, y: number) {
+    this.updateHeights();
+    return hiddenBy(this.map, this.relief, x, y);
   }
   /** Can the ground at tile (x, y) carry a straight climbing rail, or only level structures? */
   get style() {

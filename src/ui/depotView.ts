@@ -1,4 +1,5 @@
 import { STR } from '../strings';
+import { rules } from '../sim/rules';
 import { defaultStop, DYNAMIC_MODES, type RouteMode, type StopPlan } from '../sim/trains';
 
 /**
@@ -301,9 +302,13 @@ export function draftHolds(d: {
   return d.picks > 0 || d.stops > 0 || d.name.trim() !== '' || d.routeMode !== 'auto';
 }
 
-/** The route as it will run: `create` takes a custom list of under two stops for the automatic. */
-export function routeRuns(routeMode: string, stops: number): string {
-  return routeMode === 'custom' && stops < 2 ? 'auto' : routeMode;
+/**
+ * The route as it will run: `create` takes a custom list of under two stops for the automatic, and
+ * the automatic one of a train of maintenance machines (`isWorksTrain`) is looking after the track.
+ */
+export function routeRuns(routeMode: string, stops: number, works = false): string {
+  const runs = routeMode === 'custom' && stops < 2 ? 'auto' : routeMode;
+  return works && runs === 'auto' ? 'maintenance' : runs;
 }
 
 /** What a click on a row asks for: one more, or with every copy picked one fewer. */
@@ -408,6 +413,22 @@ export interface GateAnswer {
   reason: string | null;
 }
 
+/**
+ * Whether a refusal is only that a train stands on every gate: a train that has just rolled out
+ * does that, and the gate is free again as it leaves. Nothing is wrong, so it is not shown as red.
+ */
+export function onlyBusyGates(reason: string | null): boolean {
+  if (!reason) return false;
+  const [pre, post] = STR.compat.gateBusy(1234567, 7654321).split('1234567,7654321');
+  const [spre, spost] = STR.compat.gateStub(1234567, 7654321).split('1234567,7654321');
+  const parts = reason.split(' · ');
+  const busy = (p: string) => p.startsWith(pre) && p.endsWith(post);
+  // a depot's other gate with no track beyond it is simply not in use: it does not make the
+  // refusal one (the gate a train just left is the whole reason)
+  const unused = (p: string) => p.startsWith(spre) && p.endsWith(spost);
+  return parts.some(busy) && parts.every((p) => busy(p) || unused(p));
+}
+
 /** What the depot bar shows of a gate: nothing until it has been asked. */
 export function gateShown(a: GateAnswer | undefined): {
   text: string;
@@ -415,6 +436,7 @@ export function gateShown(a: GateAnswer | undefined): {
   why: string;
 } {
   if (!a) return { text: '', tone: '', why: '' };
+  if (onlyBusyGates(a.reason)) return { text: STR.depot.gateBusyNow, tone: '', why: a.reason! };
   return a.reason === null
     ? { text: STR.depot.gateOpen, tone: 'ok', why: STR.depot.gateOpen }
     : { text: STR.depot.gateShut, tone: 'bad', why: a.reason };
@@ -507,6 +529,7 @@ export function wagonStats(
     capacity: number;
     weight: number;
     maintenance?: boolean;
+    mendSpeed?: number;
     service?: 'coal' | 'fuel' | 'battery';
     serviceCap?: number;
   },
@@ -516,7 +539,9 @@ export function wagonStats(
     return `${STR.depot.cartLine(serviceResource(d.service), d.serviceCap ?? 0)} · ${d.weight}t`;
   return [
     // a maintenance wagon carries nothing: its role stands where the cargo class would
-    d.maintenance ? STR.depot.routeMode.maintenance : (STR.roster.carries[d.carries] ?? d.carries),
+    d.maintenance
+      ? `${STR.depot.routeMode.maintenance} ×${d.mendSpeed ?? 1}`
+      : (STR.roster.carries[d.carries] ?? d.carries),
     STR.roster.size[d.size ?? 'small'],
     // a wagon that holds nothing has no capacity to show
     d.capacity > 0 ? `${Math.round(d.capacity * mul)}u` : null,
@@ -552,6 +577,13 @@ export function moveStopUp(stops: StopPlan[], i: number): boolean {
   return true;
 }
 
+/** A stop moved one place down; the last stays. Returns whether anything moved. */
+export function moveStopDown(stops: StopPlan[], i: number): boolean {
+  if (i < 0 || i >= stops.length - 1) return false;
+  [stops[i + 1], stops[i]] = [stops[i], stops[i + 1]];
+  return true;
+}
+
 /** A stop taken out. Returns whether there was one. */
 export function removeStopAt(stops: StopPlan[], i: number): boolean {
   if (i < 0 || i >= stops.length) return false;
@@ -559,9 +591,19 @@ export function removeStopAt(stops: StopPlan[], i: number): boolean {
   return true;
 }
 
-/** A stop at the end, with the game's defaults. */
-export function appendStop(stops: StopPlan[], stationId: number): StopPlan {
+/**
+ * A new stop, with the game's defaults. A depot has nothing to wait for: its stop does not wait
+ * for full wagons, which would hold a train at the shed for a load no one brings.
+ */
+export function newStop(stationId: number, isDepot: boolean): StopPlan {
   const s = defaultStop(stationId);
+  if (isDepot) s.waitFull = false;
+  return s;
+}
+
+/** A stop at the end, with the game's defaults. */
+export function appendStop(stops: StopPlan[], stationId: number, isDepot = false): StopPlan {
+  const s = newStop(stationId, isDepot);
   stops.push(s);
   return s;
 }
@@ -624,4 +666,58 @@ export function editorSignature(
   stations: readonly StationRow[],
 ): string {
   return JSON.stringify([stops, stations]);
+}
+
+// ---------------------------------------------------------------- what the wagons carry
+
+/** What a first line leaves its stops at: half a game day, game seconds (see `firstLineStops`). */
+
+/**
+ * The goods of `made` a wagon that takes `accepts` carries, in the order they are made. An empty
+ * answer means the wagon cannot carry anything the stop makes.
+ */
+export function carriedOf(
+  accepts: readonly string[] | undefined,
+  made: readonly string[],
+): string[] {
+  return made.filter((c) => (accepts ?? []).includes(c));
+}
+
+/**
+ * The goods a wagon can load: what it accepts, or nothing for one with no hold (a maintenance
+ * wagon, a refuelling cart), whatever cargo class its body is listed under.
+ */
+export function loadable(def: {
+  accepts?: readonly string[];
+  capacity: number;
+  service?: string;
+}): readonly string[] {
+  return def.capacity > 0 && !def.service ? (def.accepts ?? []) : [];
+}
+
+/**
+ * True when the stops make goods and no wagon of the consist carries any of them: the train would
+ * run empty. A consist with no wagon at all is the same case. A route that makes nothing (stops
+ * that only take goods in, or passengers a coach carries) is not asked about.
+ */
+export function runsEmpty(
+  wagonAccepts: readonly (readonly string[] | undefined)[],
+  made: readonly string[],
+): boolean {
+  return made.length > 0 && !wagonAccepts.some((a) => carriedOf(a, made).length > 0);
+}
+
+/**
+ * The stops of the first line of a game: each waits for full wagons only up to `FIRST_LINE_DWELL`,
+ * not the day a stop waits otherwise. A low-output station then sends its first goods on after half a
+ * day instead of a whole one, which is when a new player is watching. A stop with a limit of its own
+ * keeps it, and the schedule stays the player's to edit.
+ */
+export function firstLineStops(
+  stops: readonly StopPlan[],
+  dwell = rules.firstTrainWaitSeconds,
+): StopPlan[] {
+  return stops.map((s) =>
+    s.waitFull && !(s.maxDwell && s.maxDwell > 0) ? { ...s, maxDwell: dwell } : { ...s },
+  );
 }

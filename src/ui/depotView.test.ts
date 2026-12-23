@@ -350,6 +350,14 @@ describe('the route as it will run', () => {
     expect(routeRuns('auto', 0)).toBe('auto');
     expect(routeRuns('freight', 0)).toBe('freight');
   });
+
+  it('the automatic one of a train of maintenance machines is looking after the track', () => {
+    expect(routeRuns('auto', 0, true)).toBe('maintenance');
+    expect(routeRuns('custom', 1, true)).toBe('maintenance');
+    // a list of stops, or a mode picked by hand, stands
+    expect(routeRuns('custom', 2, true)).toBe('custom');
+    expect(routeRuns('freight', 0, true)).toBe('freight');
+  });
 });
 
 describe('the stepper of a stock row', () => {
@@ -765,5 +773,55 @@ describe('when the editor draws itself again', () => {
     expect(editorSignature(s, [...rows, { ...rows[0], id: 2 }])).not.toBe(base);
     expect(editorSignature(s, [{ ...rows[0], hasPlatform: false }])).not.toBe(base);
     expect(editorSignature(s.slice(0, 1), rows)).not.toBe(base);
+  });
+});
+
+describe('the stop list of a custom route', async () => {
+  const view = await import('./depotView');
+  const stops = (...ids: number[]): StopPlan[] => ids.map((id) => defaultStop(id));
+  const ids = (s: StopPlan[]) => s.map((x) => x.stationId);
+
+  it('a stop moves down as it moves up: the two are each other inverse, and the ends stay', () => {
+    for (let i = 0; i < 4; i++) {
+      const s = stops(1, 2, 3, 4);
+      const moved = view.moveStopDown(s, i);
+      expect(moved).toBe(i < 3);
+      if (moved) {
+        expect(view.moveStopUp(s, i + 1)).toBe(true);
+        expect(ids(s)).toEqual([1, 2, 3, 4]);
+      } else expect(ids(s)).toEqual([1, 2, 3, 4]);
+    }
+    expect(view.moveStopDown(stops(1, 2), -1)).toBe(false);
+    expect(view.moveStopDown(stops(1, 2), 5)).toBe(false);
+  });
+
+  it('a depot stop does not wait for full wagons; any other stop still does', () => {
+    expect(view.newStop(1, true).waitFull).toBe(false);
+    expect(view.newStop(2, false).waitFull).toBe(true);
+    const s: StopPlan[] = [];
+    view.appendStop(s, 7, true);
+    view.appendStop(s, 8);
+    expect(s.map((x) => x.waitFull)).toEqual([false, true]);
+  });
+});
+
+describe('a gate a train has just rolled out of', async () => {
+  const view = await import('./depotView');
+  const busy = (x: number, y: number) => STR.compat.gateBusy(x, y);
+
+  it('is told as in use, not as a failure, when only standing trains hold it', () => {
+    expect(view.onlyBusyGates(busy(81, 79))).toBe(true);
+    expect(view.onlyBusyGates(`${busy(81, 79)} · ${busy(82, 79)}`)).toBe(true);
+    expect(view.onlyBusyGates(null)).toBe(false);
+    expect(view.onlyBusyGates(STR.fleet.needTwoStops)).toBe(false);
+    // a gate with no track beyond it is not in use, and does not turn a standing train red
+    expect(view.onlyBusyGates(`${STR.compat.gateStub(78, 79)} · ${busy(81, 79)}`)).toBe(true);
+    expect(view.onlyBusyGates(STR.compat.gateStub(78, 79))).toBe(false);
+    // one gate busy, another with a real fault: the red stays
+    expect(view.onlyBusyGates(`${busy(81, 79)} · ${STR.fleet.needTwoStops}`)).toBe(false);
+    const shown = view.gateShown({ at: 0, lifetime: 1, reason: busy(81, 79) });
+    expect(shown.tone).toBe('');
+    expect(shown.text).toBe(STR.depot.gateBusyNow);
+    expect(view.gateShown({ at: 0, lifetime: 1, reason: STR.fleet.needTwoStops }).tone).toBe('bad');
   });
 });

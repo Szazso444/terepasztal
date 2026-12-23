@@ -142,7 +142,8 @@ describe('the three-way switch', () => {
   it('is listed in its own type after every other piece, so no existing key moves', () => {
     const track = cat('track');
     for (const it of SWITCH3_ITEMS.filter((i) => BUILDABLE_CLASSES.includes(i.cls))) {
-      const shown = shownItems(track, it.cls);
+      // the Drill stands after every piece, the switch too
+      const shown = shownItems(track, it.cls).filter((i) => i.key !== 'drill');
       const at = shown.findIndex((i) => i.key === `track:${itemKey(it)}`);
       expect(at, it.cls).toBe(shown.length - 1);
       expect(shown[at].frame).toBe(`track/switch3_${it.cls}_0`);
@@ -275,7 +276,15 @@ describe.each(SUPPLY_MODES)('every def of the %s chain', (mode) => {
 
   it('is listed once and nothing is lost: only the arrows join the old toolbar', () => {
     setSupplyMode(mode);
-    const want = [...offered(), 'reclass:up', 'reclass:down', 'ground:up', 'ground:down'].sort();
+    // the Drill is listed from the start, locked until its age
+    const want = [
+      ...offered(),
+      'reclass:up',
+      'reclass:down',
+      'ground:up',
+      'ground:down',
+      'drill',
+    ].sort();
     expect(listed().sort()).toEqual(want);
     expect(new Set(want).size).toBe(want.length);
   });
@@ -293,7 +302,8 @@ describe.each(SUPPLY_MODES)('every def of the %s chain', (mode) => {
       const ids = c.groups.map((g) => g.id);
       for (const i of modeItems(c)) expect(ids, `${c.id} ${i.key}`).toContain(i.group);
       for (const g of ids) expect(shownItems(c, g).length, `${c.id} ${g}`).toBeGreaterThan(0);
-      const seen = ids.flatMap((g) => shownItems(c, g).map((i) => i.key));
+      // the Drill stands under several lines at once
+      const seen = [...new Set(ids.flatMap((g) => shownItems(c, g).map((i) => i.key)))];
       expect(seen.sort()).toEqual(
         modeItems(c)
           .map((i) => i.key)
@@ -759,6 +769,17 @@ describe('where the toasts stand', () => {
   });
   it('rises with the dock, not in steps', () => {
     expect(toastBottom(500) - toastBottom(400)).toBe(100);
+  });
+  it("stands over the camera keys' hint, which stands on the bar's status line", () => {
+    // a closed bar with the hint 78 + 23 px up: a toast at the floor would cover its right end
+    const reach = 78 + 23;
+    expect(toastBottom(42, reach)).toBeGreaterThan(reach);
+    // a toast and the hint never share a pixel row, whatever the bar and the hint's height
+    for (const bar of [0, 42, 187, 560])
+      for (const hint of [0, 101, 124])
+        expect(toastBottom(bar, hint), `${bar}/${hint}`).toBeGreaterThan(hint);
+    // with no hint it is the bar's alone
+    expect(toastBottom(300, 0)).toBe(toastBottom(300));
   });
   it('keeps its place over a hidden dock (the overview) or a low one', () => {
     expect(toastBottom(0)).toBe(TOAST_FLOOR);

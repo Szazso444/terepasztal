@@ -49,6 +49,7 @@ const EVERY_ACTION: Record<MenuAction, true> = {
   weather: true,
   dayNight: true,
   advisor: true,
+  goal: true,
   notifications: true,
   guide: true,
 };
@@ -84,7 +85,7 @@ describe('the menu bar in a game', () => {
       'crafting',
       'cheat',
     ]);
-    expect(items('play', 'view')).toEqual(['overview', 'weather', 'dayNight', 'advisor']);
+    expect(items('play', 'view')).toEqual(['overview', 'weather', 'dayNight', 'advisor', 'goal']);
   });
 
   it('gives every entry and every row an icon, the ones asked for by name', () => {
@@ -219,6 +220,7 @@ describe('the menu bar in the level editor', () => {
         'contracts',
         'crafting',
         'depot',
+        'goal',
         'market',
         'notifications',
         'roster',
@@ -545,6 +547,7 @@ describe('where the pane stands', () => {
 
   it('is a child of the UI root, where the input sees the pointer over it', () => {
     const panels = readFileSync(new URL('./panels.ts', import.meta.url), 'utf8');
-    expect(panels).toMatch(/d\.uiRoot\.append\([^;]*hud\.menuBar\.pane,/);
+    expect(panels).toMatch(/const roots[^;]*hud\.menuBar\.pane,/);
+    expect(panels).toMatch(/d\.uiRoot\.append\(\.\.\.roots\)/);
   });
 });

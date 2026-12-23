@@ -14,9 +14,11 @@ import { vehicleLabels } from './labels';
 import { classBadge } from './lineBadge';
 import { renameField } from './renameField';
 import { TrainStops } from './scheduleEditor';
-import { spriteImg } from './spritePreview';
+import { resIcon } from './resIcon';
 import { ttDim, ttLabel } from './tooltip';
 import { emergencyRefuel } from './trainScreen';
+import { noteLine } from './noteLine';
+import { trainNoteOf } from './trainNote';
 import {
   climbSpeed,
   fmtSpeed,
@@ -123,7 +125,7 @@ export class TrainPanel {
     this.scroll.scrollTop = 0;
     this.update(0, true);
   }
-  private markTab() {
+  markTab() {
     for (const [id, b] of this.tabs) b.classList.toggle('on', id === this.tab);
   }
 
@@ -152,11 +154,14 @@ export class TrainPanel {
   }
 
   private overviewOf(t: Train) {
-    return trainOverview(
-      t,
-      (id) => this.h.builder.stationById(id)?.name ?? null,
-      this.h.stuckFor(t.id),
-    );
+    return {
+      ...trainOverview(
+        t,
+        (id) => this.h.builder.stationById(id)?.name ?? null,
+        this.h.stuckFor(t.id),
+      ),
+      note: trainNoteOf(t, (id) => this.h.builder.stationById(id)),
+    };
   }
   /** What the Stops or the Consist tab was drawn from. */
   private keyOf(t: Train): unknown {
@@ -219,9 +224,7 @@ export class TrainPanel {
   // ---------------------------------------------------------------- Overview
 
   private icon(res: string) {
-    const i = spriteImg(this.h.atlas, `icons/${res}`, 1, 'sprite-preview res-icon');
-    i.title = cargoName(res);
-    return i;
+    return resIcon(this.h.atlas, res);
   }
   private meter(percent: number, cls = '') {
     return el('span', { class: `ol-meter ${cls}` }, el('i', { style: `width:${percent}%` }));
@@ -274,6 +277,7 @@ export class TrainPanel {
         el('span', { class: `ol-chip sev-${v.chip.sev}` }, buildIcon(v.chip.icon, 13), v.chip.text),
         el('span', { class: 'dim', text: `${v.speed} · ${P.topSpeed(v.topSpeed)}` }),
       ),
+      v.note ? noteLine(v.note, 'tp-note') : null,
       el(
         'div',
         { class: 'tp-status' },
@@ -323,6 +327,25 @@ export class TrainPanel {
       );
     if (v.electric) out.push(this.line(P.electric, v.electric));
     out.push(this.line(STR.train.range, v.range));
+    if (v.trip) {
+      out.push(this.section(v.trip.running ? P.thisTrip : P.lastTrip));
+      out.push(
+        el(
+          'div',
+          { class: 'tp-line' },
+          el('span', { text: P.tripDelivered }),
+          el(
+            'span',
+            { class: 'tp-goods' },
+            ...v.trip.goods.map((g) =>
+              el('span', { class: 'ol-cg' }, this.icon(g.res), String(g.amount)),
+            ),
+          ),
+        ),
+      );
+      if (v.trip.worth) out.push(this.line(P.tripWorth, v.trip.worth));
+      if (v.trip.paid) out.push(this.line(P.tripPaid, v.trip.paid, 'good'));
+    }
     out.push(this.section(P.week));
     out.push(this.line(P.income, v.income ?? P.afterFirstLoop, v.income ? 'good' : 'dim'));
     for (const f of v.flows)

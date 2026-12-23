@@ -1,11 +1,11 @@
 import { el, btn } from './dom';
-import { STR } from '../strings';
+import { STR, language } from '../strings';
 import { TOWN_COLORS, type Town, type TownRegistry } from '../sim/towns';
 import type { HouseRegistry } from '../sim/houses';
 import type { StoreRegistry } from '../sim/stores';
 import { gameMode } from '../sim/gameMode';
 import type { AtlasRegistry } from '../engine/atlas';
-import { spriteImg } from './spritePreview';
+import { resIcon } from './resIcon';
 import { balanceCells, townBalance, type BalanceRow } from './townRates';
 
 /**
@@ -40,12 +40,7 @@ export function balanceTable(
       el(
         'div',
         { class: 'tb-row' },
-        el(
-          'span',
-          {},
-          atlas ? spriteImg(atlas, `icons/${r.id}`, 1, 'sprite-preview res-icon') : null,
-          c.label,
-        ),
+        el('span', {}, atlas ? resIcon(atlas, r.id) : null, c.label),
         el('b', { text: c.made }),
         el('b', { text: c.used }),
         el('b', { class: c.tone, text: c.net }),
@@ -130,7 +125,7 @@ export class TownPanel {
         const bk = this.balance(t, m)
           .map((r) => `${r.id}${Math.round(r.made)}/${Math.round(r.used)}`)
           .join(',');
-        return `${t.id}:${t.name}:${t.color}:${this.towns.population(t, m)}:${m.houses}:${m.warehouses}:${m.stations.length}:${m.buildings.length}:${hk}:${sk}:${bk}`;
+        return `${language()}:${t.id}:${t.name}:${t.color}:${this.towns.population(t, m)}:${m.houses}:${m.warehouses}:${m.stations.length}:${m.buildings.length}:${hk}:${sk}:${bk}`;
       })
       .join('|');
     if (!force && key === this.lastKey) return;

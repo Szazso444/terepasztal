@@ -10,37 +10,65 @@ export interface WaitingTrain {
   blocked: boolean;
 }
 
+// scratch of `blockingGroups`, which runs every tick: kept and reset for each call instead of made
+// anew. The graph is over positions in `trains`; a tick has few trains, so a lookup is a scan.
+const nodes: number[] = [];
+const nodeEdges: number[][] = [];
+const nodeSeen: boolean[] = [];
+const groupPending: number[] = [];
+
+function positionOf(trains: readonly WaitingTrain[], id: number) {
+  for (let n = 0; n < trains.length; n++) if (trains[n].id === id) return n;
+  return -1;
+}
+
+/** The node of train position `at` in the wait-for graph, made on first use (in order of first use). */
+function nodeOf(at: number) {
+  let k = nodes.indexOf(at);
+  if (k < 0) {
+    k = nodes.length;
+    nodes.push(at);
+    (nodeEdges[k] ??= []).length = 0;
+  }
+  return k;
+}
+
 /** Connected wait-for groups, including queues feeding a cycle and parked blockers. */
 export function blockingGroups<T extends WaitingTrain>(trains: T[]): T[][] {
-  const byId = new Map(trains.map((t) => [t.id, t]));
-  const edges = new Map<number, Set<number>>();
-  for (const t of trains) {
+  nodes.length = 0;
+  for (let n = 0; n < trains.length; n++) {
+    const t = trains[n];
     // Include approaching queues too: they may already occupy the first train's escape.
     const other = t.blockedBy ?? t.claimBlocker;
-    if (other === null || other === t.id || !byId.has(other)) continue;
-    for (const [a, b] of [
-      [t.id, other],
-      [other, t.id],
-    ]) {
-      if (!edges.has(a)) edges.set(a, new Set());
-      edges.get(a)!.add(b);
-    }
+    if (other === null || other === t.id) continue;
+    const at = positionOf(trains, other);
+    if (at < 0) continue;
+    const mine = nodeOf(n);
+    const theirs = nodeOf(at);
+    if (!nodeEdges[mine].includes(at)) nodeEdges[mine].push(at);
+    if (!nodeEdges[theirs].includes(n)) nodeEdges[theirs].push(n);
   }
-  const seen = new Set<number>();
   const groups: T[][] = [];
-  for (const id of edges.keys()) {
-    if (seen.has(id)) continue;
+  if (!nodes.length) return groups;
+  const pending = groupPending;
+  for (let k = 0; k < nodes.length; k++) nodeSeen[k] = false;
+  for (let k = 0; k < nodes.length; k++) {
+    if (nodeSeen[k]) continue;
     const group: T[] = [];
-    const pending = [id];
-    seen.add(id);
+    pending.length = 0;
+    pending.push(k);
+    nodeSeen[k] = true;
     while (pending.length) {
       const next = pending.pop()!;
-      group.push(byId.get(next)!);
-      for (const neighbor of edges.get(next) ?? [])
-        if (!seen.has(neighbor)) {
-          seen.add(neighbor);
-          pending.push(neighbor);
+      group.push(trains[nodes[next]]);
+      const list = nodeEdges[next];
+      for (let m = 0; m < list.length; m++) {
+        const nk = nodes.indexOf(list[m]);
+        if (!nodeSeen[nk]) {
+          nodeSeen[nk] = true;
+          pending.push(nk);
         }
+      }
     }
     groups.push(group);
   }
@@ -121,95 +149,9 @@ export function findRefugePath(
   return null;
 }
 
-/** States the first leg of a shunt search (`findShuntPath`) looks at. */
-const SHUNT_STATES = 2000;
-/** Places to turn a shunt search tries, each with a second leg of at most SHUNT_STATES states. */
-export const SHUNT_TURNS = 4;
-
-/** Plain track: no switch or crossing, where a train may stand to turn. */
-function plain(piece: TrackPiece | undefined) {
-  return !!piece && piece.links.length === 1 && !(piece.unit && piece.kind !== 'curve');
-}
-
-/**
- * A move with one reversal partway (a shunt), for when no refuge can be run straight into: the
- * train runs forward (`out`, never twice over a tile) over a switch and on until it stands wholly
- * on plain track past it, its head at the centre of the last tile of `out`; there it turns, and
- * runs from the tile its rear end stands on to a refuge as `findRefugePath` finds one (`back`).
- * It turns only past a switch that offers a choice coming back, at the first place past it where
- * it stands clear, and tries SHUNT_TURNS such places, nearest first: the work is bounded as
- * `findRefugePath`'s is. The train stands now on `under` and its head's tile, `under` the
- * crossings behind the head, rear end first, the way it heads: a switch there counts as one run
- * over, and its rear end may stay on them (`rearOn`: the index of its tile in them and the way
- * together, -1 when they are shorter than the train), so that a train stopped astride a switch
- * runs on just clear of it. Neither leg runs onto a `blocked` tile or one `access` bars; `accept`
- * judges the refuge.
- */
-export function findShuntPath(
-  track: TrackGraph,
-  start: { x: number; y: number; in: Dir },
-  length: number,
-  blocked: (x: number, y: number) => boolean,
-  refuge: (x: number, y: number) => boolean,
-  access: (piece: TrackPiece, entry: Dir) => boolean,
-  rearOn: (path: readonly PathSegment[]) => number,
-  accept?: (path: readonly PathSegment[]) => boolean,
-  under: readonly PathSegment[] = [],
-): { out: PathSegment[]; back: PathSegment[] } | null {
-  // `switched`: a switch with a choice coming back lies behind, and no turn was tried past it
-  type State = { x: number; y: number; in: Dir; switched: boolean; path: PathSegment[] };
-  const choice = (s: PathSegment) => track.exits(s.x, s.y, s.out).length > 1;
-  const queue: State[] = [{ ...start, switched: under.some(choice), path: [] }];
-  const seen = new Set<string>();
-  let turns = 0;
-  for (let i = 0; i < queue.length && i < SHUNT_STATES && turns < SHUNT_TURNS; i++) {
-    const s = queue[i];
-    for (const out of track.exits(s.x, s.y, s.in)) {
-      const seg = { x: s.x, y: s.y, in: s.in, out };
-      const path = [...s.path, seg];
-      let switched = s.switched || choice(seg);
-      // the tiles it stands on once its head stops on the last: some of `under`, and the way
-      const stands = under.length ? [...under, ...path] : path;
-      const rear = switched ? rearOn(stands) : -1;
-      if (rear >= 0 && stands.slice(rear).every((p) => plain(track.get(p.x, p.y)))) {
-        // further along the same plain track a turn would only run back over it
-        switched = false;
-        turns++;
-        const from = stands[rear];
-        const back = findRefugePath(
-          track,
-          { x: from.x, y: from.y, in: from.out },
-          length,
-          blocked,
-          refuge,
-          access,
-          accept,
-          SHUNT_STATES,
-        );
-        if (back) {
-          track.resolveRoutes(path);
-          return { out: path, back };
-        }
-        if (turns >= SHUNT_TURNS) break;
-      }
-      const x = s.x + DIR_DX[out];
-      const y = s.y + DIR_DY[out];
-      const entry = opposite(out);
-      if (!track.opensTo(x, y, entry) || blocked(x, y)) continue;
-      if (!access(track.get(x, y)!, entry)) continue;
-      if (path.some((p) => p.x === x && p.y === y)) continue;
-      const key = `${x},${y},${entry},${switched}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      queue.push({ x, y, in: entry, switched, path });
-    }
-  }
-  return null;
-}
-
 /**
  * Where the second leg starts in a shunt's escape, reserved as one way with the first leg and
- * then the second (`findShuntPath`): the first segment the one before it does not lead into.
+ * then the second: the first segment the one before it does not lead into.
  * The way's length when it never turns.
  */
 export function turnIndex(path: readonly PathSegment[]) {
@@ -284,6 +226,7 @@ export class RecoveryReservations {
   }
 
   ownerAt(key: number, self: number) {
+    if (!this.active.size) return null;
     for (const p of this.active.values()) if (p.owner !== self && p.tiles.has(key)) return p.owner;
     return null;
   }

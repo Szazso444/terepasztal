@@ -124,9 +124,9 @@ Two warnings come once per game, kept in the save:
 After that there are plain notices: one per unusable piece, gathered into a single notice with a
 count when there are more than three, and the existing `noRoute` notice on each held train.
 
-On the map a degraded and an unusable piece each have their own painted look (section 9). Unusable
-also carries a small warning mark and shows on the minimap. The tile tooltip gives HP in percent and
-the state.
+On the map a degraded and an unusable piece each have their own painted look (section 9). An
+unusable piece also shows on the minimap. Neither carries a warning mark: the paint says it (the
+author, 2026-12-15). The tile tooltip gives HP in percent and the state.
 
 ## 6. Maintenance wagons and trains
 
@@ -138,8 +138,30 @@ mode **Maintenance** alongside schedule, freight, transport and contract. Withou
 button is greyed out and says why: it needs a maintenance wagon. If the wagon is taken off, the
 train leaves the mode. The wagon alone does nothing in other modes.
 
-Two yellow maintenance locomotives, available from Diesel: one Narrow, one Branch. They are ordinary
-slow, cheap locomotives with no special rule. The mode depends only on the wagon.
+Yellow maintenance locomotives are available from Diesel. The mode depends only on the wagon.
+
+A train of nothing but maintenance machines (refuelling carts aside) starts on Maintenance by itself:
+that is what Auto means for it. A mode or a stop list picked by hand stands.
+
+**Several machines, and what each is for** (the author, 2026-12-15). The fastest machine of a train
+works at its full rate and every other adds half of its own. Each machine of the later ages, and each
+narrow yellow locomotive, has one skill of its own (`mendSkill` in the data, numbers in
+`src/sim/mendSkills.ts`):
+
+| Machine                                                     | Skill                                                                                                       |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Crane Car (`mow_crane_car`)                                 | twice its rate on switches and crossings                                                                    |
+| Crane Flat, both gauges (`crane_flat`, `narrow_crane_flat`) | twice its rate on a job begun on an unusable piece                                                          |
+| Catenary Car (`catenary_car`)                               | twice its rate on a piece with a wire or a conductor rail                                                   |
+| Ballast Hopper (`ballast_hopper`)                           | a piece mended to the end lies in fresh ballast: 30% less wear for 10 days                                  |
+| Ballast Regulator (`ballast_regulator`)                     | the pieces the line runs on to from the job are mended too, at half the train's rate and at their own price |
+| Tamper (`tamper`)                                           | the train looks for work from under 70% health, not 45%                                                     |
+| Tool Van (`narrow_tool_van`)                                | repairs cost 25% less                                                                                       |
+| Narrow Maintenance Locomotive (`maint_loco_narrow`)         | half the fuel on Maintenance                                                                                |
+| its cab version (`maint_loco_narrow_cab`)                   | no speed limit on degraded track on Maintenance                                                             |
+
+The two plain wagons have none. A skill counts once however many machines have it; the doubled rates
+are each machine's own.
 
 A maintenance train is a normal train in every other way: it burns fuel, pays its crew and wears
 the track. It calls at no station, so the crew settles at the nearest store, however far, when it

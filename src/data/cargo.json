@@ -5,7 +5,7 @@
     "class": "liquid",
     "basic": true,
     "tier": 0,
-    "price": 4,
+    "price": 8,
     "color": "cargoWater",
     "weight": 1
   },
@@ -15,7 +15,7 @@
     "class": "bulk",
     "basic": true,
     "tier": 0,
-    "price": 8,
+    "price": 16,
     "color": "cargoGrain",
     "weight": 0.6
   },
@@ -25,7 +25,7 @@
     "class": "mineral",
     "basic": true,
     "tier": 0,
-    "price": 6,
+    "price": 12,
     "color": "cargoStone",
     "weight": 1.8
   },
@@ -35,7 +35,7 @@
     "class": "bulk",
     "basic": true,
     "tier": 0,
-    "price": 7,
+    "price": 14,
     "color": "cargoWood",
     "weight": 1.2
   },
@@ -45,7 +45,7 @@
     "class": "mineral",
     "basic": false,
     "tier": 0,
-    "price": 20,
+    "price": 40,
     "color": "cargoCoal",
     "weight": 1.4
   },
@@ -65,7 +65,7 @@
     "class": "mineral",
     "basic": false,
     "tier": 0,
-    "price": 70,
+    "price": 140,
     "color": "cargoIron",
     "weight": 2.4
   },
@@ -75,7 +75,7 @@
     "class": "people",
     "basic": false,
     "tier": 0,
-    "price": 6,
+    "price": 12,
     "color": "#d8c8a8",
     "weight": 0.08
   },
@@ -85,7 +85,7 @@
     "class": "bulk",
     "basic": false,
     "tier": 0,
-    "price": 3,
+    "price": 6,
     "color": "cargoGrain",
     "weight": 0.1
   }

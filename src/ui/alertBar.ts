@@ -62,7 +62,7 @@ export class AlertBar {
     this.more.addEventListener('click', () => this.cycle(hiddenGroup(this.hidden)));
     this.row.append(this.more);
     const settings = btn('', () => this.onSettings?.(), 'small al-set');
-    settings.title = STR.alerts.title;
+    settings.title = STR.alerts.menu;
     settings.innerHTML = alertIconSvg(BELL_ICON, 14);
     this.root.append(this.row, settings);
     tooltip.bindTerms(this.root);

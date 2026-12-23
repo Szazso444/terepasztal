@@ -26,7 +26,8 @@ import type { GameMode } from './sim/gameMode';
 import { armDevReload, takeDevSession, reportDevTraffic } from './engine/devsession';
 import { groundPassPending, startupToasts } from './engine/saveMessages';
 import { audio } from './engine/audio';
-import { LANGUAGE, STR } from './strings';
+import { debugAccess } from './engine/debugAccess';
+import { language, STR } from './strings';
 import {
   BOOT_STAGES,
   BootProgress,
@@ -180,7 +181,7 @@ async function continueFromTitle(game: Game) {
 }
 
 async function boot() {
-  document.documentElement.lang = LANGUAGE;
+  document.documentElement.lang = language();
   // no music until loading finishes or the title screen's Play; its first track downloads
   // meanwhile, so it starts at once
   audio.hold();
@@ -287,7 +288,8 @@ async function boot() {
   const plan = start === 'menu' ? bootPlan(null) : asked;
 
   const game = new Game(spec, supply, save ?? undefined, mode);
-  window.game = game;
+  // the console handle (cheat(), the playtest scripts) follows the rule of the Cheat row and the panel
+  if (debugAccess()) window.game = game;
   // what the boot says waits for the loading screen to go
   const toasts = new BootToasts();
   game.toasts = toasts;
@@ -300,6 +302,10 @@ async function boot() {
   else if (save) game.applySave(save);
   else if (level) game.applyLevelStart(level);
   else game.startFresh();
+  // the world grew around land the player just bought: the camera frames it before the ground in
+  // view is painted, so the reveal opens onto it
+  const land = start === 'play' && intent?.action === 'continue' ? intent.land : undefined;
+  if (land && save) game.celebrateLand(land);
   // a game starts stopped, and its first resume is 1x whatever speed its save was at
   // (`GameClock.stopAtStart`); the editor stays stopped. A dev reload
   // keeps the speed the snapshot was taken at instead, so a running game stays running, and so
@@ -329,6 +335,7 @@ async function boot() {
     await endLoading(screen, plan, () => game.clock.setSpeed(speed));
   } else if (start !== 'menu') audio.startMusic();
   toasts.release();
+  if (land) game.announceLand();
 }
 
 boot().catch((e) => {

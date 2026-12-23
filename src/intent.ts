@@ -6,13 +6,24 @@ import type { GameMode } from './sim/gameMode';
  * level, continue) and reload; `main.ts` consumes the intent once.
  */
 export type Intent =
-  | { action: 'continue'; keepSpeed?: boolean }
+  | { action: 'continue'; keepSpeed?: boolean; land?: LandBought }
   | { action: 'menu' }
   | { action: 'new'; seed: number; supply?: SupplyMode; mode?: GameMode }
   | { action: 'play'; levelId: string; testing?: boolean }
   | { action: 'edit'; levelId: string | null; seed?: number; blank?: boolean; size?: number }
   /** The rare-landmark review scene (#549). Dev server only: `main.ts` drops it from production builds. */
   | { action: 'landmarkScene' };
+
+/**
+ * The chunk a purchase grew the world for, by its region column and row and the number of region
+ * columns the world had then: growth adds rings, so the same chunk sits `(columns now - from) / 2`
+ * regions further in. The new page frames it and celebrates (`Game.celebrateLand`).
+ */
+export interface LandBought {
+  rx: number;
+  ry: number;
+  from: number;
+}
 
 export const INTENT_KEY = 'terepasztal.intent';
 export const TESTING_KEY = 'terepasztal.testing';

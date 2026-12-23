@@ -231,6 +231,15 @@ export class Commands {
     return this.landmarks?.cancel(id) ?? { ok: false, reason: 'unknown' };
   }
 
+  // ------------------------------------------------------------ ages
+  /**
+   * Enter the age whose goals are met. An age does not begin by itself (`Economy.checkAge`): the
+   * player's act begins it. Refused when no age is ready; one ready behind it waits its turn.
+   */
+  enterNextAge(): CommandResult {
+    return this.economy.enterNextAge() ? done() : refuse(STR.ages.notReady);
+  }
+
   // ------------------------------------------------------------ spot market
   /**
    * Buy up to `n` units at the spot price into `store`: as many as fit under its cap and the money
@@ -250,7 +259,7 @@ export class Commands {
     // zero refuses even goods quoted at nothing)
     if (!(qty >= 1) || !this.economy.canAfford(qty * buy)) return refuse(STR.roster.noMoney);
     // goods come only for money taken
-    if (!this.economy.spend(qty * buy)) return refuse(STR.roster.noMoney);
+    if (!this.economy.spend(qty * buy, 'purchase')) return refuse(STR.roster.noMoney);
     store.add(cargoId, qty);
     return done();
   }

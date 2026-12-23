@@ -39,6 +39,11 @@ export interface Rules {
   /** 1: each line is built only from its age on (Main Diesel, Trunk Electric, ...); 0: every line at once */
   lineAgeLocks: number;
   loadRateMul: number;
+  /**
+   * Game seconds the first train of a new game waits for full wagons at each stop before it leaves
+   * on what it has (the Depot sets it on that train's stops; later trains keep a day's wait)
+   */
+  firstTrainWaitSeconds: number;
   productionMul: number;
   capacityMul: number;
   /** open offers, and active contracts the player may hold, on the start chunk alone */
@@ -57,8 +62,19 @@ export interface Rules {
   fogChanceMul: number;
   /** 1: small events with choices may fire (`src/sim/events.ts`); 0 turns them off */
   eventsOn: number;
+  /** 1: no event or situation starts before the first contract is done (or day `eventsHoldMaxDays`) */
+  eventsAfterFirstContract: number;
+  /** the day the hold above ends if no contract was done by then */
+  eventsHoldMaxDays: number;
   /** multiplies how often an event fires; 0 also stops them */
   eventRateMul: number;
+  /**
+   * multiplies the harm a situation does that was not the player's choice (the slowing of the line,
+   * the trains and the town while it runs, and what its failure leaves behind); 0 = none
+   */
+  eventLossMul: number;
+  /** money a situation takes when it fails (in the money of the age; never below the reserve) */
+  eventFailFine: number;
   mapSize: number;
   waterLevel: number;
   hillLevel: number;
@@ -128,6 +144,10 @@ export interface Rules {
   inCabCost: number;
   /** multiplies the starting wood, stone and iron */
   startingResourceScale: number;
+  /** multiplies the starting coal and water */
+  startSuppliesMul: number;
+  /** multiplies what every age asks of the player to be ready (residents, chunks, money earned ...) */
+  ageGoalMul: number;
   powerCap: number;
   /** price of the first ring of chunks around the start; each ring further multiplies it */
   chunkCost: number;
@@ -156,7 +176,7 @@ export interface RuleMeta {
 }
 
 export const DEFAULT_RULES: Rules = {
-  startMoney: 40000,
+  startMoney: 15000,
   buildCostMul: 1,
   upgradeTimeMul: 1,
   refundRate: 0.5,
@@ -173,6 +193,7 @@ export const DEFAULT_RULES: Rules = {
   narrowUnlocked: 1,
   lineAgeLocks: 1,
   loadRateMul: 1,
+  firstTrainWaitSeconds: 120,
   productionMul: 1,
   capacityMul: 1,
   contractOfferCount: 1,
@@ -187,7 +208,11 @@ export const DEFAULT_RULES: Rules = {
   rainChanceMul: 1,
   fogChanceMul: 1,
   eventsOn: 1,
+  eventsAfterFirstContract: 1,
+  eventsHoldMaxDays: 20,
   eventRateMul: 1,
+  eventLossMul: 1,
+  eventFailFine: 0,
   mapSize: 160,
   waterLevel: 0.36,
   hillLevel: 0.64,
@@ -227,6 +252,8 @@ export const DEFAULT_RULES: Rules = {
   trackHandRepairMul: 2,
   inCabCost: 6000,
   startingResourceScale: 3,
+  startSuppliesMul: 1,
+  ageGoalMul: 1,
   powerCap: 100,
   chunkCost: 12000,
   chunkCostMul: 1.6,
@@ -236,6 +263,58 @@ export const DEFAULT_RULES: Rules = {
   drillStone: 2,
   startStock: 1,
 };
+
+/**
+ * What each difficulty changes of the rules, on top of the shipped ones (`DEFAULT_RULES`, which
+ * are Normal's): a new game takes them at the start (`applyModeRules`), the Game tuning screen
+ * can change any of them for that game, and the save carries them like every other rule, so a
+ * game that was started keeps the numbers it began with. Normal changes nothing. The goods
+ * logistics each mode runs on are `src/sim/gameMode.ts`'s, not rules.
+ *
+ * | | Easy | Normal | Hard |
+ * | start money | x1.5 | | x0.625 (9,500: the nearest round number) |
+ * | contract payout, fine | x1.5, none | | x0.75, x2 |
+ * | contract deadlines | x1.5 | | x0.8 |
+ * | events: rate, harm, fine | x0.5, none, none | x1, x1, none | x1.5, x1.5, a fine |
+ * | track wear, repair price | x0.5, 0.2 | x1, 0.4 | x1.5, 0.6 |
+ * | fuel use | x0.7 | | x1.2 |
+ * | start coal and water | x2 | | |
+ * | age goals | x0.7 | | x1.3 |
+ */
+export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
+  easy: {
+    startMoney: 22500,
+    payoutMul: 1.5,
+    failPenaltyMul: 0,
+    deadlineMul: 1.5,
+    eventRateMul: 0.5,
+    eventLossMul: 0,
+    trackWearMul: 0.5,
+    trackRepairPrice: 0.2,
+    runningCostMul: 0.7,
+    startSuppliesMul: 2,
+    ageGoalMul: 0.7,
+  },
+  normal: {},
+  hard: {
+    startMoney: 9500,
+    payoutMul: 0.75,
+    failPenaltyMul: 2,
+    deadlineMul: 0.8,
+    eventRateMul: 1.5,
+    eventLossMul: 1.5,
+    eventFailFine: 600,
+    trackWearMul: 1.5,
+    trackRepairPrice: 0.6,
+    runningCostMul: 1.2,
+    ageGoalMul: 1.3,
+  },
+};
+
+/** The rules a new game of `mode` starts with: the shipped ones and the mode's changes. Pure. */
+export function modeRules(mode: GameMode): Rules {
+  return rulesFrom({ ...DEFAULT_RULES, ...MODE_RULES[mode] });
+}
 
 export const RULE_META: RuleMeta[] = [
   {
@@ -365,6 +444,24 @@ export const RULE_META: RuleMeta[] = [
     min: 0.25,
     max: 4,
     step: 0.25,
+  },
+  {
+    key: 'startSuppliesMul',
+    label: 'Starting coal and water x',
+    group: 'Start',
+    min: 0,
+    max: 5,
+    step: 0.25,
+    newGame: true,
+  },
+  {
+    key: 'ageGoalMul',
+    label: 'Age goals x',
+    group: 'Economy',
+    min: 0.25,
+    max: 3,
+    step: 0.05,
+    hint: 'what each age asks to be ready, times this; 1 = the goals as listed',
   },
   {
     key: 'chunkCost',
@@ -553,6 +650,15 @@ export const RULE_META: RuleMeta[] = [
     hint: 'Main Line from the Diesel Age, Trunk Line from the Electric Age; 0 opens every line at once',
   },
   {
+    key: 'firstTrainWaitSeconds',
+    label: 'First train waits (game s)',
+    group: 'Trains & stations',
+    min: 10,
+    max: 240,
+    step: 10,
+    hint: 'how long the first train of a new game waits for full wagons at a stop before it leaves on what it has; 240 is a whole day',
+  },
+  {
     key: 'loadRateMul',
     label: 'Loading speed x',
     group: 'Trains & stations',
@@ -609,6 +715,24 @@ export const RULE_META: RuleMeta[] = [
     step: 0.1,
   },
   {
+    key: 'eventsAfterFirstContract',
+    label: 'No events before the first contract (0 or 1)',
+    group: 'Time & weather',
+    min: 0,
+    max: 1,
+    step: 1,
+    hint: 'events and situations wait until the first contract is done, so the first days are not interrupted',
+  },
+  {
+    key: 'eventsHoldMaxDays',
+    label: 'Longest event hold (days)',
+    group: 'Time & weather',
+    min: 1,
+    max: 60,
+    step: 1,
+    hint: 'the hold above ends on this day even if no contract was done',
+  },
+  {
     key: 'eventsOn',
     label: 'Events (0 or 1)',
     group: 'Time & weather',
@@ -625,6 +749,24 @@ export const RULE_META: RuleMeta[] = [
     max: 3,
     step: 0.1,
     hint: 'about one event every 2.5 days at 1; 0 stops them',
+  },
+  {
+    key: 'eventLossMul',
+    label: 'Event losses x',
+    group: 'Time & weather',
+    min: 0,
+    max: 3,
+    step: 0.1,
+    hint: 'how hard a snowdrift, flood or strike slows the line and the town; 0 = it only costs time',
+  },
+  {
+    key: 'eventFailFine',
+    label: 'Fine for a failed situation',
+    group: 'Time & weather',
+    min: 0,
+    max: 5000,
+    step: 50,
+    hint: 'money it takes when it is left to run out; 0 = none',
   },
 
   {
@@ -862,11 +1004,19 @@ export const RULE_META: RuleMeta[] = [
     hint: '0 = no rare landmarks in newly generated land',
   },
 ];
-if (LANGUAGE === 'hu')
-  for (const m of RULE_META) {
+/** The labels as the code has them, in English: what the language is put over, again and again. */
+const RULE_META_ENGLISH = RULE_META.map((m) => ({ ...m }));
+/** Put the language on screen on the tuning's labels, groups and hints. */
+function localizeRules() {
+  RULE_META.forEach((m, i) => {
+    Object.assign(m, RULE_META_ENGLISH[i]);
+    if (language() !== 'hu') return;
     m.group = HU_RULE_GROUPS[m.group] ?? m.group;
     Object.assign(m, HU_RULES[m.key]);
-  }
+  });
+}
+localizeRules();
+onLanguage(localizeRules);
 
 /**
  * The key the stored tuning used to live under. Nothing reads or writes it any more; a page load
@@ -956,9 +1106,26 @@ export function applyGameRules(saved?: Partial<Rules>) {
   Object.assign(rules, rulesFrom(saved));
 }
 
-/** The live rules go back to the shipped rules. Nothing is stored, so no storage is touched. */
+/**
+ * The live rules go back to the shipped rules, and to the running difficulty's changes on them.
+ * Nothing is stored, so no storage is touched.
+ */
 export function resetRules() {
   Object.assign(rules, rulesFrom());
+  setRules(MODE_RULES[gameMode()]);
+}
+
+/**
+ * A new game of `mode` takes the mode's rules. What the player tuned for this game (the tuning
+ * staged for this load, `stageNewGameTuning`) is theirs: a rule it set away from the shipped
+ * value stays as it set it.
+ */
+export function applyModeRules(mode: GameMode) {
+  const tuned = rulesFrom(loadTuning);
+  const patch: Partial<Rules> = {};
+  for (const [k, v] of Object.entries(MODE_RULES[mode]) as [keyof Rules, number][])
+    if (loadTuning === undefined || tuned[k] === DEFAULT_RULES[k]) patch[k] = v;
+  setRules(patch);
 }
 
 /** The keys of `r` (the live rules by default) that differ from the defaults. */
@@ -1091,4 +1258,5 @@ export function weekSeconds() {
   return daySeconds() * 7;
 }
 import { HU_RULES, HU_RULE_GROUPS } from '../data/names.hu';
-import { LANGUAGE } from '../strings';
+import { language, onLanguage } from '../strings';
+import { gameMode, type GameMode } from './gameMode';

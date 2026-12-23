@@ -48,9 +48,12 @@ import {
   type WorksRow,
 } from './outlinerRows';
 import { renameField } from './renameField';
-import { spriteImg } from './spritePreview';
+import { resIcon } from './resIcon';
 import { ttDim, ttLabel } from './tooltip';
 import type { Chip } from './trainView';
+import { noteLine } from './noteLine';
+import { fmtSpanAbout } from './numberFormat';
+import { trainNoteOf, type TrainNote } from './trainNote';
 
 /** Seconds between looks at the world: the rows change slowly, the camera at will. */
 const REFRESH_S = 0.25;
@@ -127,6 +130,8 @@ export class Outliner {
   private held = false;
   /** a name is being typed: the list stands still under it */
   private renaming = false;
+  /** the number of active contracts, shown on the Contracts tab while another tab is open */
+  private badge = 0;
 
   constructor(private readonly h: OutlinerHost) {
     for (const id of OUTLINER_TABS) {
@@ -189,6 +194,8 @@ export class Outliner {
       b.classList.toggle('on', on);
       b.replaceChildren(buildIcon(TAB_ICON[id], 15));
       if (on) b.append(el('b', { text: STR.outliner.tab[id] }));
+      else if (id === 'contracts' && this.badge > 0)
+        b.append(el('i', { class: 'ol-badge', text: String(this.badge) }));
     }
     for (const [id, b] of this.scopeBtns) b.classList.toggle('on', id === this.scope);
   }
@@ -208,6 +215,15 @@ export class Outliner {
       tilePoint: (x, y) => h.tilePoint(x, y),
       stationName: (id) => h.builder.stationById(id)?.name ?? null,
       stuck: (id) => h.stuckFor(id),
+      note: (id) => {
+        const t = h.fleet.byId(id);
+        if (!t) return null;
+        // a loading note is more to the point than the contract's; otherwise the job's progress shows
+        return (
+          trainNoteOf(t, (sid) => h.builder.stationById(sid)) ??
+          this.jobNote(t.job?.contractId ?? null)
+        );
+      },
       selected: h.selectedTrain()?.id ?? null,
       following: h.followedTrain(),
       expanded: this.expanded,
@@ -299,12 +315,30 @@ export class Outliner {
       this.picked = picked;
       if (!this.opening) this.expanded = picked;
     }
+    const active = this.h.contracts.active.length;
+    if (active !== this.badge) {
+      this.badge = active;
+      this.markTabs();
+    }
     const view = this.scope === 'view' ? this.h.view() : null;
     const list = this.listed(view);
     const key = JSON.stringify([this.tab, this.scope, this.h.contracts.offers.length, list]);
     if (key === this.key) return;
     this.key = key;
     this.draw(list);
+  }
+
+  /** How far the contract a train works is, as the note under its name: the progress and the time left. */
+  private jobNote(contractId: number | null): TrainNote | null {
+    const c =
+      contractId === null ? undefined : this.h.contracts.active.find((a) => a.id === contractId);
+    if (!c) return null;
+    const left = fmtSpanAbout(Math.max(0, c.expires - this.h.clock.time));
+    return {
+      tone: 'info',
+      text: STR.outliner.jobNote(Math.floor(c.delivered), c.amount, left),
+      fill: Math.min(1, c.delivered / c.amount),
+    };
   }
 
   private listed(view: ViewRect | null) {
@@ -367,9 +401,8 @@ export class Outliner {
   // ---------------------------------------------------------------- the parts of a row
 
   private icon(res: string, size = 14) {
-    const i = spriteImg(this.h.atlas, `icons/${res}`, 1, 'sprite-preview res-icon');
+    const i = resIcon(this.h.atlas, res);
     i.style.width = i.style.height = `${size}px`;
-    i.title = cargoName(res);
     return i;
   }
   private goods(list: Amount[]) {
@@ -429,6 +462,7 @@ export class Outliner {
           ...(cargo.length ? cargo : [el('span', { text: r.work ?? STR.outliner.empty })]),
           route,
         ),
+        r.note ? noteLine(r.note, 'ol-note') : null,
         r.detail ? this.trainDetail(r.detail) : null,
       ),
     );

@@ -1,0 +1,41 @@
+/**
+ * The toast after the player enters an age, made from `ageNews` so it cannot promise what the age
+ * does not open: the count of each new kind, where to find them, and the building level. An age
+ * with nothing but the level (Nuclear, Hyper) says exactly that. DOM-free, so Node tests read it.
+ */
+import { STR } from '../strings';
+import { ageNews } from './ageNews';
+
+/** The sentence about what an age opened, after its first sentence (`STR.hud.ageUp`). */
+export function ageNewsSentence(index: number): string {
+  const n = ageNews(index);
+  const A = STR.ages.arrived;
+  const track = n.lines.length + n.bridges.length;
+  const parts: [string, 'build' | 'craft' | 'contracts'][] = [];
+  const add = (
+    count: number,
+    text: (c: number) => string,
+    place: 'build' | 'craft' | 'contracts',
+  ) => count > 0 && parts.push([text(count), place]);
+  add(track, A.track, 'build');
+  add(n.stations.length, A.stations, 'build');
+  add(n.decor.length, A.services, 'build');
+  add(n.tools.length, A.tools, 'build');
+  add(n.works.length, A.works, 'build');
+  add(n.supplies.length, A.electric, 'build');
+  add(n.locos.length, A.engines, 'craft');
+  add(n.wagons.length, A.wagons, 'craft');
+  add(n.contracts.length, A.contracts, 'contracts');
+  const level = n.level > 1 ? A.level(n.level) : '';
+  if (!parts.length) return n.level > 1 ? A.levelOnly(n.level) : '';
+  const places = ['build', 'craft', 'contracts'] as const;
+  const where = places.filter((p) => parts.some(([, q]) => q === p)).map((p) => A.place[p]);
+  return [A.news(parts.map(([t]) => t).join(', ')), A.where(where.join(', ')), level]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** The whole toast for the age at `index`. */
+export function ageUpText(index: number): string {
+  return [STR.hud.ageUp(index), ageNewsSentence(index)].filter(Boolean).join(' ');
+}

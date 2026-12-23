@@ -1,11 +1,14 @@
 import { el, fmtMoney } from './dom';
 import { STR } from '../strings';
 import { noteText } from './noteText';
+import { setRich } from './resIcon';
+import { chipToken, namesRich } from './resTokens';
 import type { Screen } from './modal';
 import type { Inventory } from '../gacha/inventory';
 import { Fleet, MAX_LOCOS, MAX_WAGONS } from '../sim/fleet';
 import type { Builder } from '../sim/build';
-import { itemDef, locoDef, wagonDef, levelMul } from '../gacha/items';
+import { itemDef, locoDef, wagonDef, levelMul, type WagonDef } from '../gacha/items';
+import { isWorksTrain, mendRate } from '../sim/mendSkills';
 import {
   consistPhysics,
   defaultLocoMode,
@@ -17,7 +20,6 @@ import {
 import type { Station } from '../sim/stations';
 import { gaugeOf } from '../sim/compat';
 import { nextStopId } from './trainView';
-import { cargoDef } from '../sim/cargo';
 import { TRAIN_COLOURS, shownTrainColour } from '../sim/trainColours';
 import type { AtlasRegistry } from '../engine/atlas';
 import { sfx } from '../engine/audio';
@@ -66,6 +68,10 @@ import {
   staleGate,
   stateText,
   stateTone,
+  carriedOf,
+  loadable,
+  firstLineStops,
+  runsEmpty,
   stockGroups,
   stockOrder,
   stopSummary,
@@ -115,6 +121,10 @@ interface Check {
   elsewhere: Station | null;
   /** the stations the automatic route would visit, in order */
   auto: string[];
+  /** what the first stop makes, and its name; what every stop of the route makes */
+  firstMade: string[];
+  firstName: string;
+  routeMade: string[];
   /** stations on the depot's rails */
   served: number;
   /** how long the answer stands, ms */
@@ -355,7 +365,7 @@ export class DepotScreen implements Screen {
           primary: true,
           disabled: !!why,
           title: why ?? undefined,
-          onClick: () => this.dispatch(),
+          onClick: () => void this.dispatch(),
         },
       ],
       // what the dock already says is not said twice
@@ -480,12 +490,34 @@ export class DepotScreen implements Screen {
     this.render();
   }
 
-  private dispatch() {
-    if (this.check().reason) return;
+  private async dispatch() {
+    const c = this.check();
+    if (c.reason) return;
+    const wagons = this.wagonDefs;
+    // goods are made on the route and nothing of the train carries them: it would run empty
+    if (
+      this.sentOn === 'schedule' &&
+      runsEmpty(
+        wagons.map((w) => loadable(w)),
+        c.routeMade,
+      )
+    ) {
+      const made = namesRich(c.routeMade);
+      const said = wagons.length ? STR.depot.emptyText : STR.depot.emptyNoWagons;
+      const go = await this.prompt.confirm(STR.depot.emptyTitle, said(made, c.firstName), {
+        yes: STR.depot.emptyYes,
+        no: STR.depot.emptyNo,
+      });
+      if (!go || this.check().reason) return;
+    }
+    // the first train of a game leaves its stops sooner than a day-long wait for full wagons
+    let stops = this.stops();
+    if (this.fleet.trains.length === 0 && stops.length < 2 && this.sentOn === 'schedule')
+      stops = firstLineStops(this.fleet.autoSchedule(c.depot ?? undefined));
     const res = this.fleet.create(
       this.locoUids,
       this.wagonUids,
-      this.stops(),
+      stops,
       this.nameField.input.value.trim() || undefined,
       this.sentOn,
       this.depotId,
@@ -789,10 +821,22 @@ export class DepotScreen implements Screen {
   }
   /** Does the draft haul a maintenance wagon? Only then is Maintenance on offer. */
   private get hasMaintenanceWagon() {
-    return this.wagonUids.some((u) => {
+    return this.wagonDefs.some((w) => w.maintenance === true);
+  }
+  /** The wagons picked, as models. */
+  private get wagonDefs(): WagonDef[] {
+    return this.wagonUids.flatMap((u) => {
       const it = this.inventory.byUid(u);
-      return !!it && wagonDef(it.defId).maintenance === true;
+      return it ? [wagonDef(it.defId)] : [];
     });
+  }
+  /** The route as it will run (`routeRuns`). */
+  private get runs(): RouteChoice {
+    return routeRuns(
+      this.routeMode,
+      this.schedule.length,
+      isWorksTrain(this.wagonDefs),
+    ) as RouteChoice;
   }
   /** Maintenance went with the wagon: the route falls back to the automatic one. */
   private keepRouteChoice() {
@@ -800,14 +844,15 @@ export class DepotScreen implements Screen {
   }
   /** The mode the new train goes out on. */
   private get sentOn(): RouteMode {
-    return this.routeMode === 'auto' || this.routeMode === 'custom' ? 'schedule' : this.routeMode;
+    const runs = this.runs;
+    return runs === 'auto' || runs === 'custom' ? 'schedule' : runs;
   }
 
   /** The head of a new train: the consist as a train, then the tabs. */
   private drawHead() {
     const d = this.split.detail;
     const picked = this.locoUids.length + this.wagonUids.length;
-    const runs = routeRuns(this.routeMode, this.schedule.length);
+    const runs = this.runs;
     const tabs = tabStrip(
       [
         { id: 'consist', label: STR.depot.consist, count: picked },
@@ -845,7 +890,8 @@ export class DepotScreen implements Screen {
           clear: () => this.clearConsist(),
         })
       : null;
-    if (!this.locoUids.length) return well({ cls: 'dp-sum' }, strip, note(STR.depot.pickLoco));
+    if (!this.locoUids.length)
+      return well({ cls: 'dp-sum dp-sum-empty' }, strip, note(STR.depot.pickLoco));
     const s = this.newPhysics();
     return well(
       { cls: 'dp-sum' },
@@ -860,7 +906,22 @@ export class DepotScreen implements Screen {
         class: 'dp-phys',
         text: STR.depot.physics(Math.round(s.effort), Math.round(s.mass), s.acceleration, s.vMax),
       }),
+      this.mendLine(),
     );
+  }
+
+  /** How fast the new train mends track, and what its machines do besides; none without one. */
+  private mendLine(): HTMLElement | null {
+    if (!this.hasMaintenanceWagon) return null;
+    const locos = this.locoUids.map((u) => locoDef(this.inventory.byUid(u)!.defId));
+    const skills = new Set([...locos, ...this.wagonDefs].flatMap((d) => d.mendSkill ?? []));
+    return el('p', {
+      class: 'dp-phys',
+      text: [
+        STR.vehicle.mends(mendRate(this.wagonDefs)),
+        ...[...skills].map((k) => STR.vehicle.skill[k]),
+      ].join(' · '),
+    });
   }
 
   /** A click on the strip: the vehicle goes back to the stock. */
@@ -963,12 +1024,16 @@ export class DepotScreen implements Screen {
     }
     for (const w of t.wagons) {
       const sub = el('span');
-      this.live.text(sub, () => {
-        if (w.def.service || w.def.capacity <= 0) return wagonStats(w.def, levelMul(w.level));
+      this.live.add(() => {
+        if (w.def.service || w.def.capacity <= 0)
+          return setRich(sub, wagonStats(w.def, levelMul(w.level)));
         const cap = Math.round(w.def.capacity * levelMul(w.level));
-        return w.cargo
-          ? `${cargoDef(w.cargo).name} ${Math.round(w.amount)}/${cap}`
-          : `${STR.depot.empty} ${cap}`;
+        setRich(
+          sub,
+          w.cargo
+            ? chipToken({ id: w.cargo, amount: `${Math.round(w.amount)}/${cap}`, short: false })
+            : `${STR.depot.empty} ${cap}`,
+        );
       });
       rows.push(
         vehicleRow(this.atlas, {
@@ -993,7 +1058,7 @@ export class DepotScreen implements Screen {
         ...rows,
       ),
       well(
-        { title: STR.depot.route, right: `${stops.length} ${STR.depot.stops.toLowerCase()}` },
+        { title: STR.depot.route, right: STR.depot.stopCount(stops.length) },
         labelValue(STR.train.routing, STR.train.mode[t.mode] ?? t.mode),
         note(STR.train.modeHint[t.mode] ?? ''),
         note(STR.depot.scheduleHint),
@@ -1157,7 +1222,7 @@ export class DepotScreen implements Screen {
       level: g.level,
       inline: true,
       fitted: g.inCab || (kind === 'loco' && !!locoDef(g.defId).inCab),
-      sub: [el('span', { title: stats, text: stats })],
+      sub: [el('span', { title: stats, text: stats }), ...this.fitMark(kind, g)],
       // a barred model still shows why; picking it is allowed so the roll-out box can explain
       reason,
       // a refuelling cart without an engine of its type aboard only adds mass
@@ -1170,6 +1235,26 @@ export class DepotScreen implements Screen {
       card: copyTip(this.fleet, g.uids[0]),
       right: [counts],
     });
+  }
+
+  /**
+   * What a wagon row says of the route's first stop: the goods it makes that this wagon carries
+   * (green), or that it carries none of them (dim). Nothing while the first stop makes nothing.
+   */
+  private fitMark(kind: StockKind, g: StockGroup): HTMLElement[] {
+    if (kind !== 'wagon') return [];
+    const c = this.check();
+    if (!c.firstMade.length) return [];
+    const fits = carriedOf(loadable(wagonDef(g.defId)), c.firstMade);
+    // each good with its icon (resTokens.ts)
+    const say = (cls: string, text: string) => {
+      const s = el('span', { class: cls });
+      setRich(s, text);
+      return s;
+    };
+    return fits.length
+      ? [say('dp-fit', STR.depot.carries(namesRich(fits), c.firstName))]
+      : [say('dp-nofit', STR.depot.cannotCarry(namesRich(c.firstMade)))];
   }
 
   /** The Roster over this screen, on a copy: Back returns here as it was left. */
@@ -1202,7 +1287,9 @@ export class DepotScreen implements Screen {
   }
 
   private routeWells(): HTMLElement[] {
-    const staticMode = this.routeMode === 'auto' || this.routeMode === 'custom';
+    // a custom list still short of its stops stays picked, to be filled
+    const shown = this.routeMode === 'custom' ? 'custom' : this.runs;
+    const staticMode = shown === 'auto' || shown === 'custom';
     const choose = (id: string) => {
       this.routeMode = id as RouteChoice;
       this.draftChanged();
@@ -1216,7 +1303,7 @@ export class DepotScreen implements Screen {
           id: m,
           label: STR.depot.routeMode[m],
         })),
-        value: staticMode ? this.routeMode : '',
+        value: staticMode ? shown : '',
         onChange: choose,
       }),
       el('small', { text: STR.depot.groupDynamic }),
@@ -1225,13 +1312,27 @@ export class DepotScreen implements Screen {
           id: m,
           label: STR.depot.routeMode[m],
         })),
-        value: staticMode ? '' : this.routeMode,
+        value: staticMode ? '' : shown,
         onChange: choose,
       }),
     );
-    const content: HTMLElement[] = [modes, note(STR.depot.routeHint[this.routeMode])];
+    const content: HTMLElement[] = [modes, note(STR.depot.routeHint[shown])];
+    // a first train is easiest as Freight: the one mode that needs no stop list or wagon match
+    if (
+      !this.fleet.trains.length &&
+      shown !== 'freight' &&
+      dispatchModes(this.hasMaintenanceWagon).includes('freight')
+    )
+      content.push(
+        el(
+          'div',
+          { class: 'k-inrow' },
+          el('small', { text: STR.depot.firstTrainTip }),
+          actionButton(STR.depot.useFreight, () => choose('freight'), { cls: 'small' }),
+        ),
+      );
     // only a custom route has a stop list to edit; a dynamic mode has nothing more to set up
-    if (this.routeMode === 'auto') {
+    if (shown === 'auto') {
       const row = labelValue(STR.depot.stops, '');
       this.live.text(row.lastElementChild as HTMLElement, () => {
         const names = this.check().auto;
@@ -1303,6 +1404,13 @@ export class DepotScreen implements Screen {
       gate: elsewhere ? null : seen.gate,
       elsewhere,
       auto: auto.map((s) => this.builder.stationById(s.stationId)?.name ?? '?'),
+      firstMade: first?.producedCargo() ?? [],
+      firstName: first?.name ?? '',
+      routeMade: [
+        ...new Set(
+          seen.stops.flatMap((s) => this.builder.stationById(s.stationId)?.producedCargo() ?? []),
+        ),
+      ],
       served: auto.length,
       lifetime: checkLifetime(seen),
     };

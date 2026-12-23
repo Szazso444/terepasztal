@@ -1,5 +1,6 @@
 import type { AtlasRegistry } from '../engine/atlas';
 import { sfx } from '../engine/audio';
+import { locoDef } from '../gacha/items';
 import { STR } from '../strings';
 import type { Car } from './depotView';
 import { el } from './dom';
@@ -92,6 +93,13 @@ export function consistStrip(
         edit.move(from, kindOf(cars, car).indexOf(car));
     });
   });
+  // a push-pull set closes with the engine's own end car: shown, but nothing to take off or move
+  const lead = cars.find((c) => c.loco);
+  if (lead && locoDef(lead.defId).pushPull) {
+    const tail = spriteSlot(vehicleArt(atlas, lead.defId));
+    tail.style.transform = 'scaleX(-1)';
+    root.append(el('div', { class: 'dp-car', 'data-tail': '' }, tail));
+  }
   if (edit)
     root.append(
       el('small', { class: 'dp-hint', text: STR.depot.stripHint }),

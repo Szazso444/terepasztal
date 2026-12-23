@@ -22,6 +22,7 @@ import {
   CRAFT_CONFIG,
   CRAFT_TIERS,
   craftPool,
+  craftTier,
   craftResources,
   craftRarity,
   type Crafting,
@@ -30,7 +31,9 @@ import {
 import { itemDef, itemKind, type LocoDef, type WagonDef } from '../gacha/items';
 import type { Economy } from '../sim/economy';
 import { cargoWord } from '../sim/cargo';
-import { fmtCost, type ResourceStore, type StoreRegistry } from '../sim/stores';
+import type { ResourceStore, StoreRegistry } from '../sim/stores';
+import { withIcons, setRich } from './resIcon';
+import { costRich, stripRich } from './resTokens';
 import type { Cost } from '../data/content';
 import type { Inventory } from '../gacha/inventory';
 import { cargoDef } from '../sim/cargo';
@@ -56,6 +59,7 @@ import {
 } from './craftView';
 import { wagonSizeLine } from './depotView';
 import { rarityClass } from './rarityClass';
+import { lockMark } from './toolbar';
 
 const KINDS: CraftKind[] = ['loco', 'wagon'];
 
@@ -189,6 +193,7 @@ export class CraftingScreen implements Screen {
       held,
       this.crafting.recipes.size,
       this.crafting.canDraw(this.kind, this.tier),
+      this.crafting.ageOpen(this.tier),
       pool.length,
     ]);
     if (force || sideKey !== this.sideKey) {
@@ -239,10 +244,18 @@ export class CraftingScreen implements Screen {
         this.render(true);
       },
     });
+    // a later age's recipes are locked until it begins: the lock mark and the age's name, as on a build tile
     decorateSegmented(
       ageSeg,
-      CRAFT_TIERS.map((t) => ageIcon(AGE_ORDER[t])),
+      CRAFT_TIERS.map((t) => (this.crafting.ageOpen(t) ? ageIcon(AGE_ORDER[t]) : lockMark(t))),
     );
+    CRAFT_TIERS.forEach((t, i) => {
+      const b = ageSeg.querySelectorAll('button')[i];
+      if (b && !this.crafting.ageOpen(t)) {
+        b.classList.add('ec-locked');
+        b.title = STR.craft.lockedAge(STR.ages.name[AGE_ORDER[t]] ?? '');
+      }
+    });
     if (held) {
       for (const seg of [kindSeg, ageSeg]) {
         seg.classList.add('ec-held');
@@ -253,6 +266,7 @@ export class CraftingScreen implements Screen {
     const price = this.crafting.unlockPrice(this.kind, this.tier);
     const off = unlockOff({
       pending: !!this.crafting.pending,
+      locked: !this.crafting.ageOpen(this.tier),
       poolSize: pool.length,
       canAfford: this.crafting.canDraw(this.kind, this.tier) || !!this.crafting.pending,
     });
@@ -262,11 +276,13 @@ export class CraftingScreen implements Screen {
       title:
         off === 'pending'
           ? STR.craft.drawPending
-          : off === 'noPool'
-            ? STR.craft.noPool
-            : off === 'funds'
-              ? STR.build.funds
-              : undefined,
+          : off === 'locked'
+            ? STR.craft.lockedAge(STR.ages.name[AGE_ORDER[this.tier]] ?? '')
+            : off === 'noPool'
+              ? STR.craft.noPool
+              : off === 'funds'
+                ? STR.build.funds
+                : undefined,
     });
     return well(
       STR.craft.unlock,
@@ -388,12 +404,15 @@ export class CraftingScreen implements Screen {
           { class: 'ec-lines' },
           ...lines.filter(Boolean).map((t) => el('div', { text: t })),
         ),
-        el('div', {
-          class: `ec-badge ${owned ? 'known' : 'new'}`,
-          text: owned
-            ? STR.craft.ownedBadge(fmtCost(CRAFT_CONFIG.ownedRefund))
-            : STR.craft.newBadge,
-        }),
+        el(
+          'div',
+          {
+            class: `ec-badge ${owned ? 'known' : 'new'}`,
+          },
+          ...withIcons(
+            owned ? STR.craft.ownedBadge(costRich(CRAFT_CONFIG.ownedRefund)) : STR.craft.newBadge,
+          ),
+        ),
       ),
       foot: fragment(
         actionButton(STR.craft.inspect, () => this.onInspect?.(id), { cls: 'small', icon: 'eye' }),
@@ -407,7 +426,7 @@ export class CraftingScreen implements Screen {
     const res = this.crafting.choose(id, this.stock);
     if (res) {
       const name = itemDef(id).name;
-      if (res.owned) this.toast(STR.craft.recipeRefund(name, fmtCost(res.refund)), 'info');
+      if (res.owned) this.toast(STR.craft.recipeRefund(name, costRich(res.refund)), 'info');
       else {
         sfx(craftRarity(id) === 'SSR' ? 'gacha.ssr' : 'gacha.reveal');
         this.toast(STR.craft.recipeLearned(name), 'good');
@@ -534,16 +553,22 @@ export class CraftingScreen implements Screen {
       root,
       update: (_cost, missing) => {
         const short = Object.keys(missing).length > 0;
-        const text = STR.craft.missing(fmtCost(missing));
+        const text = STR.craft.missing(costRich(missing));
         for (const [k, need] of needs) need.classList.toggle('short', !!missing[k]);
         setText(
           copies,
           `${STR.craft.failChance(Math.round(this.crafting.failChance(id) * 100))} · ${STR.craft.copies(this.inventory.count(id))}`,
         );
-        shortLine.hidden = !short;
-        setText(shortLine, short ? text : '');
-        if (craft.disabled !== short) craft.disabled = short;
-        const tip = short ? text : '';
+        // a recipe of a later age (kept from a save) waits for its age, and says so in the row
+        const locked = !this.crafting.ageOpen(craftTier(id));
+        const lockText = locked
+          ? STR.craft.lockedRecipe(STR.ages.name[AGE_ORDER[craftTier(id)]] ?? '')
+          : '';
+        shortLine.hidden = !(short || locked);
+        setRich(shortLine, locked ? lockText : short ? text : '');
+        const off = short || locked;
+        if (craft.disabled !== off) craft.disabled = off;
+        const tip = locked ? lockText : short ? stripRich(text) : '';
         if (craft.title !== tip) craft.title = tip;
       },
     };
@@ -554,7 +579,7 @@ export class CraftingScreen implements Screen {
     const name = itemDef(id).name;
     if (!res) {
       this.toast(
-        STR.craft.missing(fmtCost(this.stock.missing(this.crafting.instanceCost(id)))),
+        STR.craft.missing(costRich(this.stock.missing(this.crafting.instanceCost(id)))),
         'warn',
       );
       return;
@@ -565,7 +590,7 @@ export class CraftingScreen implements Screen {
     } else {
       const got = Object.values(res.refund).some((v) => v > 0);
       this.toast(
-        got ? STR.craft.failed(name, fmtCost(res.refund)) : STR.craft.failedNothing(name),
+        got ? STR.craft.failed(name, costRich(res.refund)) : STR.craft.failedNothing(name),
         'warn',
       );
     }

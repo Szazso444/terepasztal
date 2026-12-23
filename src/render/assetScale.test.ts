@@ -119,6 +119,8 @@ const MODELS = new Set([
 const MODEL_PICK: Record<string, number> = {
   water_tower: 0.5,
   fuel_stop: 0.5,
+  // the Charcoal Kiln, a one-tile oven, at half its size (2026-12-19)
+  kiln: 0.5,
 };
 /** The pick a frame has: its family's multiplier, else none. */
 const pickOf = (frame: string) => PICK[structureFamily(frame)] ?? 1;
@@ -301,7 +303,9 @@ it('requires an explicit calibration or declared estimate for every illustrated 
   // frame or the plain `depot_1` has no reference (`keep a wide station's axis frames`); and the
   // windmill's sails, no building but a part of one, drawn at the mill's scale (buildingLife.ts)
   for (const key of Object.keys(atlas.frames))
-    if (!/^structures\/(depot_(narrow_|maglev_)?(r[01]|1$)|windmill_sails$)/.test(key))
+    if (
+      !/^structures\/(depot_(narrow_|maglev_|maglev_front_)?(r[01]|1$)|windmill_sails$)/.test(key)
+    )
       expect(hasScaleReference(key.replace(/_r[1-3]$/, '')), key).toBe(true);
 });
 

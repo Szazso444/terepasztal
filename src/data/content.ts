@@ -36,7 +36,7 @@ import stationFullJson from './stations_full.json';
 import buildingFullJson from './buildings_full.json';
 import { HU_NAMES } from './names.hu';
 import { PAST_SHIPPED } from './pastShipped';
-import { LANGUAGE } from '../strings';
+import { language, onLanguage, wordsFrom } from '../strings';
 import type { SupplyMode } from '../sim/supply';
 import { OWN_LENGTH, type PartKind } from '../sim/body';
 import { MAX_LEVEL } from '../sim/levels';
@@ -103,11 +103,28 @@ export interface RenderedModelFields {
   lamps?: { part: PartKind; along: number; across: number; up: number }[];
 }
 
+/** What a maintenance machine does that no other does (`src/sim/mendSkills.ts`). */
+export type MendSkill =
+  // wagons: at home on switches and crossings, on unusable pieces, under the wire
+  | 'junctions'
+  | 'broken'
+  | 'wire'
+  // wagons: leaves fresh ballast, mends the pieces beside its job, looks for work early, works cheap
+  | 'bedding'
+  | 'neighbours'
+  | 'early'
+  | 'cheap'
+  // locomotives: burns less on the mode, keeps its speed on worn track
+  | 'thrifty'
+  | 'steady';
+
 export interface LocoDef extends RenderedModelFields {
   id: string;
   name: string;
   rarity: Rarity;
   type: LocoType;
+  /** a maintenance locomotive: what it does for a train on the Maintenance mode */
+  mendSkill?: MendSkill;
   era: string;
   body: string;
   paint: string;
@@ -159,6 +176,11 @@ export interface LocoDef extends RenderedModelFields {
   collector?: Collector;
   /** fitted with in-cab signalling equipment (runs at in-cab headway where the level has it) */
   inCab?: boolean;
+  /**
+   * a push-pull set: the same end car closes the train at its tail, turned round, and the set runs
+   * as fast with either end ahead. The tail is part of this engine, not a vehicle of its own.
+   */
+  pushPull?: boolean;
   /** train class: the smallest line it runs on (missing: Corvette on narrow gauge, else Frigate) */
   class?: TrainClass;
   /** track gauge (default regular) */
@@ -195,6 +217,10 @@ export interface WagonDef extends RenderedModelFields {
   serviceCap?: number;
   /** a maintenance wagon: a train hauling one may take the Maintenance routing mode */
   maintenance?: boolean;
+  /** a maintenance wagon: how many times the plain wagon's repair rate it works at (default 1) */
+  mendSpeed?: number;
+  /** a maintenance wagon: what it does that no other does */
+  mendSkill?: MendSkill;
   /** train class: the smallest line it runs on (missing: Corvette on narrow gauge, else Frigate) */
   class?: TrainClass;
   /** track gauge (default regular) */
@@ -272,11 +298,17 @@ export interface StationDef {
   /** 1×2 footprint along its axis (rotation 0: x, rotation 1: y) */
   long?: boolean;
   /**
-   * footprint in tiles at rotation 0, width along x and depth along y, whole tiles, 1 to 3 each
+   * footprint in tiles at rotation 0, width along x and depth along y, whole tiles, 1 to 4 each
    * (missing: `long`, then `size`; `placeSpan` in src/sim/doors.ts). A turn of an odd rotation
    * swaps them. Unlike `long` it makes no shed: its gates are every side of the footprint.
    */
   span?: { w: number; h: number };
+  /**
+   * a depot with a `span`: the rows of its footprint at rotation 0 (0 is the back row, lowest y)
+   * that a track runs through, one gate at each end of each; no track lies on its other rows
+   * (a platform beside the line). Missing: every row (a shed).
+   */
+  trackRows?: number[];
   /** depot of this gauge: builds and serves only trains of it (default regular) */
   gauge?: Gauge;
   /** trains refuel coal / wood / oil here */
@@ -293,7 +325,12 @@ export interface StationDef {
   doors?: DoorDef[];
 }
 export interface BuildingDef {
-  bridge?: { material: 'wood' | 'stone'; capacity: number };
+  /**
+   * A bridge platform. `maxLine` is the heaviest line of the standard network it carries, by its
+   * `TrackClass` id (`branch`, `main` or `trunk`): a heavier line cannot be laid on it. Missing,
+   * it carries every line, and the lines of the other networks are not limited by it.
+   */
+  bridge?: { material: 'wood' | 'stone'; capacity: number; maxLine?: string };
   id: string;
   name: string;
   flavor: string;
@@ -1521,6 +1558,8 @@ const CHECKS: Record<ContentKey, Check> = {
       if (!isCost(bd.cost)) out.push(`building ${bd.id}: cost must be a resource map`);
       for (const p of spanProblems(bd)) out.push(`building ${bd.id}: ${p}`);
       for (const p of doorProblems(bd)) out.push(`building ${bd.id}: ${p}`);
+      if (bd.bridge?.maxLine !== undefined && typeof bd.bridge.maxLine !== 'string')
+        out.push(`building ${bd.id}: bridge maxLine must be a line id`);
       const r: unknown = bd.recipe;
       if (!isObj(r) || !isObj(r.in) || !isObj(r.out)) {
         out.push(`building ${bd.id}: recipe needs in and out`);
@@ -1913,6 +1952,8 @@ function finalize(b: ContentBundle): ContentBundle {
 
 /** The name each translated entry has in the data; every other entry's name is its own. */
 const DATA_NAME = new WeakMap<object, string>();
+/** Each entry the language was laid over, with the fields as the data has them (`untranslate`). */
+const LAID_OVER = new Map<object, Map<string, unknown>>();
 /**
  * The name the data gives an entry, in English whatever the language on screen. What the world
  * keeps is made from this one (a station's default name, a contract's), and what depends on an
@@ -1930,15 +1971,26 @@ function translate(
   const row = entry as Record<string, unknown>;
   for (const [field, value] of Object.entries(text ?? {})) {
     if (value === undefined || keep(field)) continue;
-    if (field === 'name') DATA_NAME.set(row, row.name as string);
+    if (field === 'name' && !DATA_NAME.has(row)) DATA_NAME.set(row, row.name as string);
+    let was = LAID_OVER.get(row);
+    if (!was) LAID_OVER.set(row, (was = new Map()));
+    if (!was.has(field)) was.set(field, row[field]);
     row[field] = value;
   }
 }
 type Texts = Partial<Record<string, Partial<Record<string, string>>>>;
 /** A table outside the bundle, in the language on screen, by id (the biomes). */
 export function translateRows(rows: { id: string }[], texts: Texts) {
-  if (LANGUAGE !== 'hu') return;
-  for (const r of rows) translate(r, texts[r.id], () => false);
+  OUTSIDE_TABLES.push([rows, texts]);
+  if (language() === 'hu') for (const r of rows) translate(r, texts[r.id], () => false);
+}
+/** The tables `translateRows` was given, to put the language on again. */
+const OUTSIDE_TABLES: [{ id: string }[], Texts][] = [];
+/** Take the language off every entry it was laid over: the data's own text is back. */
+function untranslate() {
+  for (const [row, was] of LAID_OVER)
+    for (const [field, value] of was) (row as Record<string, unknown>)[field] = value;
+  LAID_OVER.clear();
 }
 /**
  * Put the bundle in the language on screen, once, as the overrides were: every consumer sees one
@@ -1946,7 +1998,7 @@ export function translateRows(rows: { id: string }[], texts: Texts) {
  * entry the data does not know has no text here.
  */
 function translated(b: ContentBundle): ContentBundle {
-  if (LANGUAGE !== 'hu') return b;
+  if (language() !== 'hu') return b;
   const over = <T extends { id: string }>(rows: T[], shipped: T[], texts: Texts) => {
     const was = new Map(shipped.map((r) => [r.id, r as unknown as Record<string, unknown>]));
     for (const r of rows) {
@@ -1977,9 +2029,29 @@ const loaded = buildContent();
 const bundle = finalize(loaded.bundle);
 finalize(DEFAULT_CONTENT);
 /** The bundle as the data has it, in English: what the content editor edits and stores. */
-export const sourceContent: ContentBundle = LANGUAGE === 'en' ? bundle : clone(bundle);
+export const sourceContent: ContentBundle = clone(bundle);
 /** The live bundle every module reads from, in the language on screen. */
 export const content: ContentBundle = translated(bundle);
+// the names a text said before a language change is said again with (`retranslate`)
+wordsFrom(() => [
+  ...bundle.locomotives,
+  ...bundle.wagons,
+  ...bundle.cargo,
+  ...bundle.stations.defs,
+  ...bundle.buildings,
+  ...bundle.decor,
+  ...bundle.contracts.templates,
+  ...bundle.contracts.rarities,
+  ...Object.values(bundle.track.pieces),
+]);
+// the language changed: the same bundle, and the tables outside it, in the other language
+onLanguage(() => {
+  untranslate();
+  translated(bundle);
+  if (language() === 'hu')
+    for (const [rows, texts] of OUTSIDE_TABLES)
+      for (const r of rows) translate(r, texts[r.id], () => false);
+});
 
 /**
  * The landmark with this id, or undefined for one the content does not have. Never throws, so a

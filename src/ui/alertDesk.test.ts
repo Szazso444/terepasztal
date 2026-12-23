@@ -127,6 +127,12 @@ describe('AlertDesk', () => {
     ]);
   });
 
+  it('toasts good news in the good tone, whatever the row of its type is', () => {
+    const { d, toasts } = desk();
+    d.update([notice('age:1', 'note', { good: true })]);
+    expect(toasts).toEqual([['says age:1', 'good']]);
+  });
+
   it('asks for a popup for a goal, which also pauses', () => {
     const { d, popup, clock } = desk();
     const goal = notice('age:1', 'goal', { text: STR.hud.ageUp(1) });

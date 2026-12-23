@@ -31,6 +31,9 @@ export const HU_NAMES = {
     maint_loco_narrow: {
       era: 'Kicsi, sárga munkadízel a keskeny nyomtávra. Lassú, olcsó, a javítókocsi tolására épült.',
     },
+    maint_loco_narrow_cab: {
+      era: 'Zárt fülkés sárga munkadízel a keskeny nyomtávra. Gyorsabb és erősebb a nyitott fülkés kicsinél.',
+    },
     maint_loco_branch: {
       era: 'Sárga munkadízel, amely a karbantartó kocsit húzza a vonalon. Lassú és olcsó.',
     },
@@ -214,6 +217,38 @@ export const HU_NAMES = {
     maint_wagon_branch: {
       name: 'Karbantartó kocsi',
       era: 'Sárga kavicsszóró kocsi javítóbrigáddal. A mellékvonaltól a törzsvonalig javítja a kopott pályát.',
+    },
+    mow_crane_car: {
+      name: 'Darus pályakocsi',
+      era: 'Kis fülke, rakfelület és emelőkar. Könnyű, és gyorsabban javít a régi garatkocsinál.',
+    },
+    ballast_hopper: {
+      name: 'Zúzottkőszóró kocsi',
+      era: 'Sárga ikergarat: menet közben szórja a friss követ a kopott pályára.',
+    },
+    crane_flat: {
+      name: 'Darus pőrekocsi',
+      era: 'A saját rakfelületéről emeli a helyére az új sínt és talpfát.',
+    },
+    ballast_regulator: {
+      name: 'Ágyazatrendező gép',
+      era: 'Ekék és kefe: visszarendezi az ágyazatot a helyére.',
+    },
+    catenary_car: {
+      name: 'Felsővezeték-szerelő kocsi',
+      era: 'Guruló műhely, a tetején szerelőállvánnyal. A vezeték alatt van otthon.',
+    },
+    tamper: {
+      name: 'Aláverőgép',
+      era: 'Megemeli a pályát, alátömi a követ, és megy tovább. Ennél gyorsabban semmi nem javít.',
+    },
+    narrow_tool_van: {
+      name: 'Keskeny szerszámkocsi',
+      era: 'Kis sárga kocsi, tele emelővel, kulccsal és sínszeggel. A brigád esőben is szárazon utazik benne.',
+    },
+    narrow_crane_flat: {
+      name: 'Keskeny darus pőrekocsi',
+      era: 'Kézi daru deszkapadlón, mellette sín és talpfa, használatra készen.',
     },
   },
   cargo: {
@@ -449,6 +484,11 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   inCabCost: { label: 'Vezetőállás-jelzés beszerelése' },
   trackCostScale: { label: 'Sínköltség szorzója' },
   startingResourceScale: { label: 'Kezdő nyersanyagok szorzója' },
+  startSuppliesMul: { label: 'Kezdő szén és víz x' },
+  ageGoalMul: {
+    label: 'Korszakcélok x',
+    hint: 'amit minden korszak kér a belépéshez, ennyiszer; 1 = a felsorolt célok',
+  },
   chunkCost: { label: 'Chunk ára (első gyűrű)' },
   chunkCostMul: { label: 'Chunk árának emelkedése gyűrűnként (×első)' },
   powerCap: { label: 'Áramakkumulátor' },
@@ -496,6 +536,18 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   daySeconds: { label: 'Nap hossza (valós mp, 1x sebességen)' },
   seasonDays: { label: 'Évszak hossza (nap)' },
   rainChanceMul: { label: 'Eső esélye x' },
+  firstTrainWaitSeconds: {
+    label: 'Az első vonat várakozása (játékmásodperc)',
+    hint: 'meddig vár az új játék első vonata a teli kocsikra egy megállóban, mielőtt a meglévő rakománnyal indul; 240 egy egész nap',
+  },
+  eventsAfterFirstContract: {
+    label: 'Nincs esemény az első szerződésig (0 vagy 1)',
+    hint: 'az események az első teljesített szerződésig várnak, hogy az első napokat ne szakítsák meg',
+  },
+  eventsHoldMaxDays: {
+    label: 'Az eseménytartás leghosszabb ideje (nap)',
+    hint: 'a fenti tartás ezen a napon véget ér, akkor is, ha nem teljesült szerződés',
+  },
   eventsOn: {
     label: 'Események (0 vagy 1)',
     hint: 'apró események választással; a 0 kikapcsolja őket',
@@ -503,6 +555,14 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   eventRateMul: {
     label: 'Események gyakorisága x',
     hint: '1-nél nagyjából 2,5 naponta egy esemény; a 0 leállítja őket',
+  },
+  eventLossMul: {
+    label: 'Eseményveszteségek x',
+    hint: 'mennyire lassítja a vonalat és a várost egy hófúvás, árvíz vagy sztrájk; 0 = csak időbe kerül',
+  },
+  eventFailFine: {
+    label: 'Bírság a félresikerült helyzetért',
+    hint: 'ennyi pénzt visz el, ha magára hagyod, és lejár; 0 = semmit',
   },
   fogChanceMul: { label: 'Köd esélye x' },
   mapSize: { label: 'Térkép mérete (csempe)' },

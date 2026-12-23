@@ -69,6 +69,8 @@ type RollOut =
 export class Fleet {
   trains: Train[] = [];
   onDelivery: ((e: DeliveryEvent) => number) | null = null;
+  /** told of goods a delivery put into a store, once per drop */
+  onStored: ((e: DeliveryEvent) => void) | null = null;
   /**
    * Set by the game from the landmark registry: how much of the cargo the restoring landmarks in
    * reach of the station still miss, and the credit of a delivery to them (units credited). Trains
@@ -398,6 +400,8 @@ export class Fleet {
       let cin = entry;
       let run = 0;
       let tiles = 0;
+      // the walk ended at a tile another train stands on, with the track going on
+      let cutByTrain = false;
       for (;;) {
         const exits = this.track.exits(cx, cy, cin);
         const out2 = exits.find((e) => e === (cin + 2) % 4) ?? exits[0];
@@ -411,18 +415,27 @@ export class Fleet {
         if (!this.track.connected(cx, cy, out2)) break;
         const np = this.track.get(nx, ny)!;
         if (!t.access.classes.has(pieceClassFor(np, (out2 + 2) % 4))) break;
-        if (this.occupants(nx, ny, t.id).some((o) => !(o.maintaining && o.state === 'idle'))) break;
+        if (this.occupants(nx, ny, t.id).some((o) => !(o.maintaining && o.state === 'idle'))) {
+          cutByTrain = true;
+          break;
+        }
         cx = nx;
         cy = ny;
         cin = (out2 + 2) % 4;
       }
       info.run = run;
+      // a run cut short by a train is that train's doing, not the track's: it ends or is too short
+      // only where the walk stopped for want of track
       if (tiles < 2) {
-        info.reason = STR.compat.gateStub(g.x, g.y);
+        info.reason = cutByTrain
+          ? STR.compat.gateTrainAhead(g.x, g.y)
+          : STR.compat.gateStub(g.x, g.y);
         continue;
       }
       if (run < need) {
-        info.reason = STR.compat.gateRoom(g.x, g.y, run, need);
+        info.reason = cutByTrain
+          ? STR.compat.gateRoomTrain(g.x, g.y, run, need)
+          : STR.compat.gateRoom(g.x, g.y, run, need);
         continue;
       }
       info.ok = true;
@@ -774,7 +787,7 @@ export class Fleet {
     for (const w of t.wagons)
       if (w.cargo && w.amount > 0) salvage += w.amount * cargoDef(w.cargo).price * 0.4;
     salvage = Math.round(salvage);
-    if (salvage > 0) this.economy.earn(salvage);
+    if (salvage > 0) this.economy.earn(salvage, 'salvage');
     t.drainTo(this.drainStore(t), this.builder.stores.grid);
     const i = this.trains.indexOf(t);
     if (i >= 0) this.trains.splice(i, 1);
@@ -857,10 +870,11 @@ export class Fleet {
       builder: this.builder,
       map: this.map,
       onDelivery: (e: DeliveryEvent) => this.onDelivery?.(e) ?? 0,
+      onStored: (e: DeliveryEvent) => this.onStored?.(e),
       landmarkWants: (s, c) => this.landmarkWants?.(s, c) ?? 0,
       landmarkCredit: (e) => this.landmarkCredit?.(e) ?? 0,
-      spend: (v: number) => this.economy.charge(v),
-      earn: (v: number) => this.economy.earn(v),
+      spend: (v: number) => this.economy.charge(v, 'upkeep'),
+      earn: (v: number, at) => this.economy.earn(v, 'fare', at),
       occupied: (x, y, self) => this.occupied(x, y, self),
       occupants: (x, y) => this.occ.get(y * this.map.w + x) ?? [],
       now,
@@ -910,8 +924,7 @@ export class Fleet {
     this.reserved.clear();
     for (const t of this.trains) {
       if (t.state !== 'moving') continue;
-      for (const k of t.pathTileKeys(this.map.w, 8))
-        if (!this.reserved.has(k)) this.reserved.set(k, t.id);
+      t.reservePathTiles(this.map.w, 8, this.reserved);
     }
   }
   /**
@@ -1173,55 +1186,6 @@ export class Fleet {
       if (f) return f.id;
     }
     return null;
-  }
-  /**
-   * Somewhere out of the way for a train that idles in others' path: the nearest station with a
-   * free platform whose platform tiles are not on the waiting train's path. Sends it there.
-   */
-  parkElsewhere(t: Train, behind: Train, ctx: TickCtx, force = false): boolean {
-    const theirs = behind.pathTileKeys(this.map.w);
-    const head = t.poses[0] ?? { x: 0, y: 0 };
-    // only spots the rails under the train lead to: a nearer station on another line would be
-    // chosen, found unreachable and leave the train parked where it stands with a dead route
-    const ht = t.headTile;
-    const reach = ht ? this.reachableTiles([ht.y * this.map.w + ht.x]) : null;
-    const spots = this.builder.stations.filter((s) => {
-      if (s === t.atStation) return false;
-      const plat = this.builder.platformTiles(s);
-      if (!plat.length || !s.hasFreePlatform()) return false;
-      return plat.some(
-        (p) =>
-          !theirs.has(p.y * this.map.w + p.x) &&
-          !this.occupied(p.x, p.y, t.id) &&
-          (!reach || reach.has(p.y * this.map.w + p.x)),
-      );
-    });
-    const dist = (s: Station) => Math.abs(s.cx - head.x) + Math.abs(s.cy - head.y);
-    spots.sort((a, b) => dist(a) - dist(b));
-    const was = { schedule: t.schedule, routeIndex: t.routeIndex, atStation: t.atStation };
-    const wasReversed = t.reversed;
-    // nearest first; the first spot with a path clear of standing trains wins. When forced
-    // (the queue behind has waited long enough) a path through the queue will do: the train
-    // then meets the others head-on and the usual give-way rules move the queue back for it
-    const tries = spots.slice(0, 4);
-    for (const plain of force ? [false, true] : [false])
-      for (const target of tries) {
-        t.atStation = null;
-        t.schedule = [defaultStop(target.id)];
-        t.routeIndex = 0;
-        const avoid = plain ? undefined : (x: number, y: number) => this.occupied(x, y, t.id);
-        if (!t.dispatch(this.track, this.builder, this.map, avoid)) continue;
-        if (was.atStation) was.atStation.occupants.delete(t.id);
-        if (wasReversed !== t.reversed) t.updatePoses();
-        t.lastMessage = ENGLISH.trainNote.movingAway;
-        t.onPathReady(ctx);
-        return true;
-      }
-    // nowhere to go: keep the route and the platform it had
-    t.schedule = was.schedule;
-    t.routeIndex = was.routeIndex;
-    t.atStation = was.atStation;
-    return false;
   }
   /** set by the game: destination station of an active contract for this cargo/origin, if any */
   contractDest: ((cargo: string, origin: number) => number | null) | null = null;

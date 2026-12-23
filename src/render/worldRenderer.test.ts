@@ -1,3 +1,4 @@
+import { onBeam } from '../art/trackIllustrated';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   Container,
@@ -158,6 +159,7 @@ const noRoads = () => ({
   cutSprites: new WeakSet(),
   deposits: new WeakSet(),
   paveCleared: new WeakSet(),
+  trees: new WeakSet(),
 });
 
 /**
@@ -188,7 +190,12 @@ function renderer() {
     behindDecks: new Set(),
     structures: new Map(),
     structureAnchors: new Map(),
+    structureOvers: new Map(),
+    structureLines: new Map(),
     windowLights: new Map(),
+    lightPools: new Map(),
+    lights: new Container(),
+    ambient: { place: () => undefined, remove: () => undefined },
     groundFits: new Map(),
     buildingLife: { place: () => undefined, remove: () => undefined },
     treeSway: { add: () => undefined },
@@ -222,11 +229,14 @@ function renderer() {
       setYards: () => {},
       setRoads: () => {},
       repaint: () => {},
+      // nothing hides a tree's ground in a one-tile map
+      hiddenBy: () => 0,
     },
     ...noRoads(),
     footings: new Map(),
     doorsByTile: new Map(),
     trackSprites: new Map(),
+    shedSprites: new Map(),
     roadAt: () => false,
     texturedParts: new Map(),
     groundSprites: [],
@@ -515,6 +525,7 @@ describe('a building fitted to the ground', () => {
         ready: true,
         root: { visible: false },
         isPainted: () => false,
+        takeChanged: () => null,
         setYards: () => {},
         repaint: () => {},
       },
@@ -522,6 +533,7 @@ describe('a building fitted to the ground', () => {
       harvest: { refresh: () => {} },
       strip: { update: () => {} },
       trackSprites: new Map(),
+      shedSprites: new Map(),
       scatterSprites: new Map(),
       propSprites: new Map(),
       ground: { visible: true },
@@ -1360,6 +1372,67 @@ describe('the harvest highlight in a whole world', () => {
   }, 30_000);
 });
 
+describe('what stands on ground that moved', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const KINDS = [Terrain.Grass, Terrain.Hill, Terrain.Mountain, Terrain.Rock];
+  const SIZE = 40;
+
+  // a whole world per case, twelve cases
+  it('is placed as a walk of the whole map would place it, wherever the edit', () => {
+    let moved = 0;
+    forAll(
+      (rng) => ({
+        terrain: Array.from({ length: 25 }, () => rng.pick(KINDS)),
+        edits: Array.from({ length: rng.int(1, 3) }, () => ({
+          x: rng.int(0, SIZE - 1),
+          y: rng.int(0, SIZE - 1),
+          to: rng.pick(KINDS),
+        })),
+      }),
+      ({ terrain, edits }) => {
+        // blocks of 8 x 8 tiles, so that high ground has room to rise
+        const map = emptyMap(1, SIZE, SIZE);
+        for (let i = 0; i < SIZE * SIZE; i++) {
+          map.terrain[i] = terrain[Math.floor(i / SIZE / 8) * 5 + Math.floor((i % SIZE) / 8)];
+          map.props.set(i, [{ kind: 'oak', variant: 0, ox: 0.4, oy: -0.4 }]);
+        }
+        const world = wholeWorld(map);
+        Object.assign(world, { landscape: working(map).landscape });
+        for (let y = 0; y < SIZE; y += 5)
+          for (let x = 0; x < SIZE; x++) world.setTrack(x, y, 'track/any');
+        world.animate(0);
+        const inner = world as unknown as {
+          trackSprites: Map<number, Sprite>;
+          propSprites: Map<number, Sprite[]>;
+          placeTrackSprite(s: Sprite, x: number, y: number): void;
+          followGround(tiles: null): void;
+        };
+        const places = () => [
+          ...[...inner.trackSprites.values()].map((s) => s.y),
+          ...[...inner.propSprites.values()].flat().map((s) => s.y),
+        ];
+        inner.followGround(null); // the world was built on another landscape
+        for (const { x, y, to } of edits) {
+          const before = places(),
+            placed = vi.spyOn(inner, 'placeTrackSprite');
+          map.terrain[y * SIZE + x] = to;
+          world.refreshGround(x, y);
+          world.animate(0);
+          // at most three of the eight rows, thirteen tiles of each
+          expect(placed.mock.calls.length).toBeLessThanOrEqual(3 * 13);
+          placed.mockRestore();
+          const near = places();
+          inner.followGround(null);
+          expect(near).toEqual(places());
+          if (near.some((v, i) => v !== before[i])) moved++;
+        }
+      },
+      { seeds: SEEDS.slice(0, 12) },
+    );
+    expect(moved).toBeGreaterThan(0);
+  }, 30_000);
+});
+
 /** Prop pictures for the fields below: a field covers its tile, a tree stands on it. */
 const WHEAT = frame(64, 32);
 const OAK = frame(20, 30);
@@ -1607,10 +1680,14 @@ function checkMixedTile(props: PropInstance[], piece: TrackPiece) {
     MIXED_ATLAS,
   );
   const after = afterLaying(props, piece);
+  const beamed = onBeam(piece.cls) || (piece.cls2 !== undefined && onBeam(piece.cls2));
   const sees = (stage: string, inMap: PropInstance[], railed: boolean) => {
     expect(world.map.props.get(ID) ?? [], `${stage}: the map data`).toEqual(inMap);
     for (const [kind, f] of MIXED_FRAMES) {
-      const want = inMap.filter((p) => p.kind === kind && !(railed && kind === 'wheat'));
+      // under a guideway beam nothing on the tile shows: it would show through the beam
+      const want = inMap.filter(
+        (p) => p.kind === kind && !(railed && (kind === 'wheat' || beamed)),
+      );
       expect(drawn(world, f.texture).map(whereIs).sort(byText), `${stage}: ${kind} drawn`).toEqual(
         want.map((p) => placed(world, p.ox, p.oy)).sort(byText),
       );
@@ -2354,6 +2431,7 @@ describe('the town paving handed to the painter', () => {
       },
       ...noRoads(),
       trackSprites: new Map(),
+      shedSprites: new Map(),
       refreshScatter: () => {},
     });
     return { world, handed, repainted };
@@ -2491,6 +2569,7 @@ describe('the paving of a town the simulation raises, as the game hands it over'
       },
       ...noRoads(),
       trackSprites: new Map(),
+      shedSprites: new Map(),
       refreshScatter: () => {},
     });
     const game = Object.create(GameClass.prototype) as Game;

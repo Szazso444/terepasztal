@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { python, skipWithoutPython } from './python.mjs';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
@@ -8,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 // Blender-free unit tests; the Blender checks are test_blender_builds.py, run by hand (AGENTS.md).
 const dir = fileURLToPath(new URL('.', import.meta.url));
 const repo = fileURLToPath(new URL('../../', import.meta.url));
-const python = process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
 
 function unittest(cwd, module) {
   const run = spawnSync(python, ['-m', 'unittest', module, '-v'], { cwd, encoding: 'utf8' });
@@ -18,7 +18,7 @@ function unittest(cwd, module) {
   expect(run.status, run.stderr.slice(-4000)).toBe(0);
 }
 
-describe('hand-built method, Python tests without Blender', () => {
+describe.skipIf(skipWithoutPython)('hand-built method, Python tests without Blender', () => {
   it('runs every Blender step on a Blender 5.2.x executable or the bpy 5.2.x module', () => {
     unittest(dir, 'test_blender_runner');
   }, 60_000);

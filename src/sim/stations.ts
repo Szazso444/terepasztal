@@ -1,6 +1,6 @@
 import { content, dataName, type StationDef, type Cost } from '../data/content';
 import { DIR_DX, DIR_DY, DIRS, type Dir } from '../engine/iso';
-import { LANGUAGE } from '../strings';
+import { language } from '../strings';
 import type { LevelStation } from '../world/level';
 import { Terrain, inBounds, terrainAt, type GameMap } from '../world/tiles';
 import { rules, daySeconds, weekSeconds, type Rules } from './rules';
@@ -51,9 +51,46 @@ export function stationFootprint(defId: string, x: number, y: number, rot: numbe
 export function stationGates(defId: string, x: number, y: number, rot: number) {
   return gatesOf(stationDef(defId), x, y, rot);
 }
+/**
+ * The tiles of a depot's footprint that a track runs through, with its corner at (x, y), turned to
+ * `rot`: every tile of a shed, and only the rows of `trackRows` of a depot that has them, turned
+ * with the footprint a quarter turn clockwise per step (as `doorsOf` turns a door's tile).
+ */
+export function depotTrackTiles(def: StationDef, x: number, y: number, rot: number) {
+  const span = placeSpan(def);
+  const rows = def.trackRows;
+  const out: { x: number; y: number }[] = [];
+  for (let ry = 0; ry < span.h; ry++) {
+    if (rows && !rows.includes(ry)) continue;
+    for (let rx = 0; rx < span.w; rx++) {
+      let [dx, dy] = [rx, ry];
+      let { w, h } = span;
+      for (let i = 0; i < wrapRotation(rot); i++) {
+        [dx, dy] = [h - 1 - dy, dx];
+        [w, h] = [h, w];
+      }
+      out.push({ x: x + dx, y: y + dy });
+    }
+  }
+  return out;
+}
 function gatesOf(def: StationDef, x: number, y: number, rot: number) {
   const { w, h } = stationSpan(def, rot);
   const out: { x: number; y: number }[] = [];
+  // a depot with track rows: one gate at each end of each row its track runs through
+  if (def.depot && def.trackRows) {
+    const tiles = depotTrackTiles(def, x, y, rot);
+    if (rot % 2 === 0) {
+      const rows = [...new Set(tiles.map((t) => t.y))];
+      for (const ty of rows) out.push({ x: x - 1, y: ty });
+      for (const ty of rows) out.push({ x: x + w, y: ty });
+    } else {
+      const cols = [...new Set(tiles.map((t) => t.x))];
+      for (const tx of cols) out.push({ x: tx, y: y - 1 });
+      for (const tx of cols) out.push({ x: tx, y: y + h });
+    }
+    return out;
+  }
   // a narrow shed is one track through, in at one end and out at the other; a wide depot two. The
   // shed rule is the depot's, not the footprint's: a station of two tiles is served from all sides
   if (def.depot && (def.long || (def.size ?? 1) === 2)) {
@@ -338,7 +375,7 @@ export class Station {
   townName: string | null = null;
   /** The name the player reads. Setting it gives the station that name for good. */
   get name() {
-    if (LANGUAGE === 'en') return this.storedName;
+    if (language() === 'en') return this.storedName;
     return localStationName(this.storedName, this.def, this.townName);
   }
   set name(name: string) {
@@ -485,6 +522,12 @@ export class Station {
   get cy() {
     return this.y + (this.h - 1) / 2;
   }
+  /** Whether track may lie on this tile of a depot's footprint (`depotTrackTiles`). */
+  carriesTrack(x: number, y: number) {
+    if (!this.def.depot) return false;
+    if (!this.def.trackRows) return this.covers(x, y);
+    return depotTrackTiles(this.def, this.x, this.y, this.rot).some((t) => t.x === x && t.y === y);
+  }
   /** Tiles where track may serve the station (`stationGates`). */
   gateTiles(): { x: number; y: number }[] {
     return gatesOf(this.def, this.x, this.y, this.rot);
@@ -518,7 +561,7 @@ export class Station {
     return LEVELS.loadRate[this.level - 1];
   }
   get platforms() {
-    if (this.def.depot) return this.def.long ? 1 : 2;
+    if (this.def.depot) return this.def.trackRows?.length ?? (this.def.long ? 1 : 2);
     return LEVELS.platforms[this.level - 1];
   }
   /**

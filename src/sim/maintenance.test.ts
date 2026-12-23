@@ -151,9 +151,14 @@ function brokenLine() {
   return { w, loco, wagon };
 }
 /** A locomotive and a Branch maintenance wagon rolled out of the depot, on the mode given. */
-function maintTrain(w: SimWorld, stops: number[], mode: RouteMode = 'maintenance') {
+function maintTrain(
+  w: SimWorld,
+  stops: number[],
+  mode: RouteMode = 'maintenance',
+  machine = 'maint_wagon_branch',
+) {
   const loco = w.inventory.add('adler', 0);
-  const wagon = w.inventory.add('maint_wagon_branch', 0);
+  const wagon = w.inventory.add(machine, 0);
   const t = w.fleet.create([loco.uid], [wagon.uid], stops, undefined, mode);
   if (typeof t === 'string') throw new Error(`fleet.create: ${t}`);
   return t;
@@ -1686,5 +1691,23 @@ describe('the Depot button of the wear window', () => {
     narrowLine(w);
     expect(w.builder.depotForTrack(40, 50)).toBeUndefined();
     expect(w.builder.depotForTrack(40, 60)).toBeUndefined();
+  });
+});
+
+describe('a faster machine', () => {
+  it('mends the same piece in its share of the time', () => {
+    const seconds = (machine: string) => {
+      const { w, stops } = workLine();
+      rules.trackRepairSeconds = 60;
+      wearDown(w, 20, 0.2);
+      const t = maintTrain(w, stops, 'maintenance', machine);
+      until(w, repairing(t));
+      const from = w.clock.time;
+      until(w, () => healthAt(w, 20) >= 1);
+      return w.clock.time - from;
+    };
+    const plain = seconds('maint_wagon_branch');
+    expect(plain / seconds('ballast_hopper')).toBeCloseTo(2, 0);
+    expect(plain / seconds('tamper')).toBeCloseTo(5, 0);
   });
 });
