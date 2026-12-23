@@ -26,8 +26,10 @@ import type { WaterFrame } from './parts';
 export interface Shallows {
   near: TextureSource;
   noise: TextureSource;
+  /** the map's size, and the tiles of sea its field goes on past each edge */
   w: number;
   h: number;
+  rim: number;
   originX: number;
   originY: number;
 }
@@ -93,13 +95,16 @@ out vec4 finalColor;
 uniform sampler2D uNear;
 uniform sampler2D uNoise;
 uniform vec4 uMap;
+uniform float uRim;
 uniform float uTime;
 uniform vec3 uWind;
 uniform float uRain;
 uniform float uNight;
 uniform float uZoom;
-// shade on the bottom, dark at a foot, a pile under water, lace, whole foam, ripples' light
-float shade = 0.0, dark = 0.0, pile = 0.0, lace = 0.0, foam = 0.0, light = 0.0;
+// shade on the bottom, dark at a foot, lace, whole foam, ripples' light
+// a wake's churned water and its low waves; the shade of a house
+float trail = 0.0, swell = 0.0, house = 0.0;
+float shade = 0.0, dark = 0.0, lace = 0.0, foam = 0.0, light = 0.0;
 float depth, seen;
 vec2 at_, wob;
 vec4 color = vec4(0.0);
@@ -163,59 +168,135 @@ void boat(vec2 d, vec4 at, vec4 go, vec4 more) {
   if (speed <= 0.0) return;
   float ahead = go.z < 0.0 ? -1.0 : 1.0;
   float back = max(-q.x * ahead, 0.0);
-  vec2 v = vec2(q.x * ahead, abs(q.y - 0.5 * go.w * back * back));
+  float over = q.y - 0.5 * go.w * back * back;
+  vec2 v = vec2(q.x * ahead, abs(over));
   float behind = go.x - v.x;
+  float full = min(1.0, speed) * on;
   // the bow parts the water
-  foam = max(foam, near01(0.075, 0.0, hull) * near01(0.1, 0.9, v.x / go.x) * 0.95 * min(1.0, speed) * on);
-  if (behind <= 0.0) return;
-  float along = near01(more.y, more.y * 0.45, behind) * on * min(1.0, speed);
-  if (along <= 0.0) return;
-  // the two arms, laid of short crests that stand still beside the boat
-  float arm = (v.y - 0.035 - 0.30 * behind) / (0.030 + 0.050 * behind);
-  float crest = 0.5 + 0.5 * sin((behind * 0.75 + v.y * 1.5) * 25.0);
-  float strong = exp(-behind * 0.62);
-  lace = max(lace, exp(-arm * arm * 0.7) * (0.62 + 0.42 * crest) * strong * 1.12 * along);
-  foam = max(foam, exp(-arm * arm * 2.2) * (0.4 + 0.6 * crest) * exp(-behind * 1.3) * 0.85 * along);
-  // smooth low waves lie across between them
-  light += sin(behind * 21.0 + v.y * v.y * 12.0) * near01(0.4, -1.2, arm) * strong * 0.42 * along;
-  // the churned water behind the stern
-  float aft = -v.x - go.x * 0.8;
-  float mid = v.y / (0.055 + 0.045 * aft);
-  lace = max(lace, exp(-mid * mid) * near01(0.0, 0.12, aft) * exp(-aft * 0.6) * 1.15 * along);
-  foam = max(foam, exp(-mid * mid * 1.6) * near01(0.0, 0.10, aft) * exp(-aft * 3.4) * 0.8 * along);
+  foam = max(foam, near01(0.07, 0.0, hull) * near01(0.2, 0.95, v.x / go.x) * 0.85 * full);
+  float along = near01(more.y, more.y * 0.35, behind) * full;
+  if (behind <= 0.0 || along <= 0.0) return;
+  // no two alike
+  float own = fract(more.z * 0.731);
+  vec4 n = noiseAt(at_, 2.7);
+  // what the screw has churned: a broad patch that breaks into lace and widens as it dies
+  float aft = -v.x - go.x * 0.75;
+  float mid = (v.y + (n.r - 0.5) * 0.10 * near01(0.2, 1.2, aft)) / (go.y * 0.75 + 0.085 * aft);
+  float patch_ = near01(1.25, 0.35, mid) * near01(0.0, 0.14, aft);
+  trail = max(trail, patch_ * exp(-aft * (0.75 + 0.3 * own)) * 1.02 * along);
+  foam = max(foam, patch_ * exp(-aft * 4.2) * 0.62 * along);
+  // two thin low waves that open from the bow; the sea wears the one to windward down
+  float spread = 0.27 + 0.07 * own;
+  float arm = (v.y - go.y * 0.4 - spread * behind) / (0.020 + 0.026 * behind);
+  float lee = dot(vec2(-at.w, at.z) * sign(over), uWind.xy);
+  float worn = clamp(0.62 + 0.30 * lee * uWind.z + 1.3 * (n.g - 0.5), 0.0, 1.0);
+  float rise = near01(go.x * 0.9, go.x * 2.1, behind) * exp(-behind * 0.55) * worn * along;
+  swell = max(swell, exp(-arm * arm) * rise);
+  // its own dark back side
+  dark = max(dark, exp(-(arm + 1.5) * (arm + 1.5)) * rise * 0.30);
+  light += sin(behind * 19.0 + v.y * v.y * 12.0) * near01(0.2, -1.4, arm) * exp(-behind * 0.8) * 0.22 * along;
 }
-void quayside(vec2 d, vec4 at) {
-  vec2 q = vec2(dot(d, at.zw), d.y * at.z - d.x * at.w);
+// how dark a block from lo to hi (out, to the side) makes what its shade falls on, thrown toward
+// +x: its walls wall tiles, and from there to tip narrower by taper up to its ridge or point
+float boatsCast(vec2 d, vec2 way, vec2 lo, vec2 hi, float wall, float tip, float taper, float soft) {
+  vec2 a = way * lo.x + vec2(-way.y, way.x) * lo.y, b = way * hi.x + vec2(-way.y, way.x) * hi.y;
+  vec2 low = min(a, b), high = max(a, b);
+  float thrown = clamp(d.x - high.x, 0.0, tip);
+  float in_ = taper * max(0.0, thrown - wall) / max(0.01, tip - wall) * 0.5 * (high.y - low.y);
+  return near01(soft, -soft, boatsBox(vec2(d.x - thrown, d.y), low + vec2(0.0, in_), high - vec2(0.0, in_)));
+}
+// the house in the water before its quay: straight down from the water's line, in a few broad masses
+void quayMirror(vec2 d, vec2 way) {
+  vec2 side = vec2(-way.y, way.x);
+  vec2 a = way * -0.46 - side * ${n(JETTY.wide)}, b = way * ${n(JETTY.quay)} + side * ${n(JETTY.wide)};
+  vec2 low = min(a, b), high = max(a, b);
+  // world pixels across and down from the middle of the house, and the quay's foot under it there
+  vec2 s = vec2((d.x - d.y) * 32.0, (d.x + d.y) * 16.0);
+  if (s.x < (low.x - high.y) * 32.0 || s.x > (high.x - low.y) * 32.0) return;
+  float foot = s.x > (high.x - high.y) * 32.0 ? 32.0 * high.x - 0.5 * s.x : 32.0 * high.y + 0.5 * s.x;
+  float down = s.y - foot;
+  if (down < -1.5 || down > 34.0) return;
+  vec4 n = noiseAt(vec2(s.x * 0.012 + uTime * 0.02, down * 0.075 - uTime * 0.05), 1.6);
+  float x = s.x + sin(down * 0.75 - uTime * 1.5) * (0.3 + 0.06 * down) + (n.g - 0.5) * 0.35 * down;
+  float y = down + (n.r - 0.5) * 3.0;
+  // gaps lie level, wider ones further down
+  float keep = near01(-0.06, 0.12, n.r - 0.24 - 0.0125 * down);
+  vec2 hall = way * 0.04 - side * 0.22, tower_ = way * 0.04 + side * 0.58;
+  float inHall = near01(28.0, 25.0, abs(x - (hall.x - hall.y) * 32.0));
+  float inTower = near01(13.0, 11.0, abs(x - (tower_.x - tower_.y) * 32.0));
+  vec3 mass = mix(vec3(0.53, 0.29, 0.21), vec3(0.20, 0.31, 0.46), near01(14.0, 17.0, y));
+  mass = mix(mass, mix(vec3(0.77, 0.75, 0.62), vec3(0.18, 0.28, 0.44), near01(21.0, 24.0, y)), inTower);
+  float is = max(inHall * near01(25.0, 21.0, y), inTower * near01(32.0, 28.0, y));
+  lay(mass, is * keep * near01(5.0, 8.0, down) * exp(-max(0.0, down - 7.0) * 0.050) * 0.66);
+  // the wall itself goes on below: two courses of blocks, seen through the water
+  float wall = near01(-1.0, 0.0, down) * near01(9.6, 6.5, down);
+  float bx = s.x + sin(down * 0.6 + uTime * 1.2) * 0.35;
+  float course = step(4.6, down);
+  float joint = max(near01(0.75, 0.2, abs(down - 4.6)), near01(0.7, 0.2, abs(fract(bx / 11.0 + 0.5 * course) - 0.5) * 11.0));
+  vec3 stone = mix(vec3(0.60, 0.62, 0.47), vec3(0.24, 0.55, 0.54), near01(0.0, 9.0, down));
+  lay(stone * (1.0 - 0.40 * joint), wall * mix(0.86, 0.34, near01(1.0, 9.0, down)));
+  lay(vec3(0.085, 0.165, 0.095), near01(-1.5, -0.5, down) * near01(2.3, 1.3, down + (n.r - 0.5) * 1.2) * 0.88);
+}
+void quayside(vec2 d, vec4 at, float wet) {
+  vec2 way = at.zw, side = vec2(-way.y, way.x);
+  vec2 q = vec2(dot(d, way), dot(d, side));
   float quay = boatsBox(q, vec2(-0.46, -${n(JETTY.wide)}), vec2(${n(JETTY.quay)}, ${n(JETTY.wide)}));
   vec2 lo = vec2(${n(JETTY.quay)}, -${n(JETTY.deck)}), hi = vec2(${n(JETTY.end)}, ${n(JETTY.deck)});
-  float deck = boatsBox(q, lo, hi);
-  vec2 s = d - vec2(0.10 + 0.34 * depth, 0.0) + wob;
-  float soft = 0.03 + 0.09 * depth;
-  float under = boatsBox(vec2(dot(s, at.zw), s.y * at.z - s.x * at.w), lo, hi);
-  shade = max(shade, near01(soft, -soft, under) * seen);
-  dark = max(dark, max(near01(0.20, 0.0, quay) * 0.55, near01(0.09, -0.02, deck) * 0.55));
-  float beat = sin(uTime * 1.1 + q.y * 3.0 + q.x * 2.0);
-  lace = max(lace, near01(0.16 + 0.04 * beat, 0.02, quay) * (0.74 + 0.14 * beat));
-  if (deck > 0.4) return;
+  // one shade of all that stands here, thrown as a boat's is: hall, chimney, tower, deck and piles
+  float sink = 0.42 * depth * wet, soft = 0.028 + 0.11 * depth * wet;
+  vec2 e = d + wob * wet;
+  float gable = abs(way.y);
+  house = max(boatsCast(e, way, vec2(-0.26, -0.82), vec2(0.34, 0.38), 0.42 + sink, 0.66 + sink, gable, soft),
+    max(boatsCast(e, way, vec2(0.10, -0.71), vec2(0.22, -0.59), 0.78 + sink, 0.80 + sink, 0.0, soft),
+    boatsCast(e, way, vec2(-0.16, 0.38), vec2(0.24, 0.78), 0.74 + sink, 1.06 + sink, 0.94, soft)));
+  vec2 g = e - vec2(0.07 + sink, 0.0);
+  vec2 gq = vec2(dot(g, way), dot(g, side));
+  float sheds = max(house, near01(soft, -soft, min(boatsBox(gq, lo, hi),
+    boatsBox(gq, vec2(-0.46, -${n(JETTY.wide)}), vec2(${n(JETTY.quay)}, ${n(JETTY.wide)})))));
   for (int k = 0; k < ${JETTY.pairs * 2}; k++) {
     vec2 foot = vec2(${n(JETTY.first)} + ${n(JETTY.step)} * float(k / 2), (k % 2 == 0 ? -1.0 : 1.0) * ${n(JETTY.side)});
-    vec2 r = q - foot;
-    // back to the map's axes, then to the screen's: across and down, in world pixels
-    vec2 m = r.x * at.zw + r.y * vec2(-at.w, at.z);
-    float down = (m.x + m.y) * 16.0;
-    float across = (m.x - m.y) * 32.0 + sin(down * 0.85 - uTime * 2.1 + float(k)) * (0.25 + 0.11 * max(down, 0.0));
-    pile = max(pile, near01(1.9, 1.0, abs(across)) * near01(-0.5, 0.8, down) * near01(13.0, 4.0, down)
-      * (0.72 + 0.28 * sin(down * 2.2 - uTime * 1.7 + float(k) * 1.3)));
-    float swash = 0.5 + 0.5 * sin(uTime * 1.25 + float(k) * 1.9);
-    float away = length(r);
-    foam = max(foam, near01(0.074 + 0.026 * swash, 0.036, away) * (0.58 + 0.32 * swash));
-    lace = max(lace, near01(0.20, 0.05, away) * (0.55 + 0.2 * swash));
+    vec2 r = e - way * foot.x - side * foot.y;
+    r.x -= clamp(r.x, 0.0, (k / 2) % 2 == 0 ? 0.20 + sink : 0.13 + sink);
+    sheds = max(sheds, near01(0.030 + 0.6 * soft, 0.030 - 0.5 * soft, length(r)));
   }
+  shade = max(shade, sheds * seen);
+  dark = max(dark, near01(0.16, 0.0, quay) * 0.40);
+  // under the deck it is dark along its whole length
+  vec2 b = d - 0.055;
+  dark = max(dark, near01(0.085, -0.01, boatsBox(vec2(dot(b, way), dot(b, side)), lo, hi)) * 0.72);
+  float beat = sin(uTime * 1.1 + q.y * 3.0 + q.x * 2.0);
+  lace = max(lace, near01(0.13 + 0.03 * beat, 0.02, quay) * (0.50 + 0.12 * beat));
+}
+void quayPiles(vec2 d, vec4 at) {
+  vec2 way = at.zw, side = vec2(-way.y, way.x);
+  float blow = near01(0.05, 0.6, uWind.z);
+  vec4 n = noiseAt(at_ - uWind.xy * uTime * 0.05, 1.7);
+  float white = 0.0;
+  for (int k = 0; k < ${JETTY.pairs * 2}; k++) {
+    vec2 foot = vec2(${n(JETTY.first)} + ${n(JETTY.step)} * float(k / 2), (k % 2 == 0 ? -1.0 : 1.0) * ${n(JETTY.side)});
+    vec2 r = d - way * foot.x - side * foot.y;
+    // seen down through the water: the wood goes green, then blue, then is gone
+    float down = (r.x + r.y) * 16.0;
+    float across = (r.x - r.y) * 32.0 + sin(down * 0.55 - uTime * 1.6 + float(k)) * (0.15 + 0.06 * max(down, 0.0));
+    float in_ = near01(1.75, 1.05, abs(across)) * near01(-0.5, 0.5, down);
+    lay(mix(vec3(0.17, 0.17, 0.09), vec3(0.10, 0.36, 0.41), near01(2.0, 13.0, down)), in_ * near01(17.0, 5.0, down) * 0.85);
+    // foam where the sea comes from, a little lace adrift in the lee
+    float own = fract(sin(float(k) * 12.9 + 1.7) * 43.7);
+    float swash = 0.5 + 0.5 * sin(uTime * (1.0 + 0.4 * own) + own * 6.3);
+    float away = length(r);
+    float face = 0.5 - 0.5 * dot(r / max(away, 0.01), uWind.xy);
+    float much = (0.25 + 0.75 * blow) * (0.45 + 0.75 * own);
+    white = max(white, near01(0.055 + (0.03 + 0.05 * swash) * much, 0.035, away + (n.r - 0.5) * 0.05)
+      * near01(0.25, 0.8, face) * (0.45 + 0.5 * swash) * much);
+    vec2 lag = r - uWind.xy * 0.13;
+    lace = max(lace, near01(0.24, 0.05, length(lag)) * 0.60 * much * (0.7 + 0.3 * swash));
+  }
+  lay(vec3(0.89, 0.96, 0.94), white * 0.9);
 }
 void main() {
-  vec3 near = texture(uNear, (vTile + 0.5) / uMap.xy).rgb;
+  vec3 near = texture(uNear, (vTile + 0.5 + uRim) / (uMap.xy + 2.0 * uRim)).rgb;
   float wet = near01(0.49, 0.51, near.r);
-  if (wet <= 0.0) discard;
+  if (wet <= 0.0 && vMore.w < 2.5) discard;
   depth = near.b;
   at_ = vTile + uMap.zw;
   wob = 0.022 * vec2(sin(at_.y * 9.0 + uTime * 1.3), sin(at_.x * 8.0 - uTime * 1.1));
@@ -224,21 +305,31 @@ void main() {
   if (vMore.w < 0.5) boat(d, vAt, vGo, vMore);
   else if (vMore.w < 1.5) tower(d, vMore);
   else if (vMore.w < 2.5) bird(d, vMore);
-  else quayside(d, vAt);
+  else quayside(d, vAt, wet);
+  bool jetty = vMore.w > 2.5;
   lay(vec3(0.02, 0.13, 0.19), shade * (1.0 - 0.75 * uNight) * (1.0 - 0.5 * uRain));
   lay(vec3(0.03, 0.12, 0.15), dark);
-  lay(vec3(0.13, 0.16, 0.10), pile * 0.72);
-  lay(light > 0.0 ? vec3(0.75, 0.94, 0.90) : vec3(0.0, 0.05, 0.10), min(0.4, abs(light) * 0.17));
-  if (lace + foam > 0.03) {
-  vec4 web = noiseAt(at_ + wob * 0.8, 2.1);
-  vec4 grain = noiseAt(at_, 5.3);
-  float cells = near01(0.92 - lace, 1.22 - lace, web.b * 0.85 + 0.30 * (grain.r - 0.5) + 0.10);
-  float whole = near01(0.22, 0.72, foam * (0.62 + 0.45 * web.b + 0.5 * (grain.a - 0.35)));
-  // air beaten into the water makes it pale before it shows as foam
-  lay(vec3(0.50, 0.78, 0.78), min(0.42, 0.40 * lace + 0.25 * foam));
-  lay(vec3(0.90, 0.96, 0.95), max(cells * min(1.0, lace * 1.35) * 0.85, whole * 0.92));
+  if (jetty) {
+    quayMirror(d, vAt.zw);
+    quayPiles(d, vAt);
   }
-  finalColor = color * wet;
+  lay(light > 0.0 ? vec3(0.75, 0.94, 0.90) : vec3(0.0, 0.05, 0.10), min(0.4, abs(light) * 0.17));
+  if (lace + foam + trail + swell > 0.02) {
+    vec4 web = noiseAt(at_ + wob * 0.8, 2.1);
+    vec4 grain = noiseAt(at_, 5.3);
+    float net = web.b * 0.85 + 0.30 * (grain.r - 0.5) + 0.10;
+    float cells = near01(0.92 - lace, 1.22 - lace, net) * min(1.0, lace * 1.35) * 0.80;
+    float whole = near01(0.22, 0.80, foam * (0.80 + 0.22 * web.b + 0.5 * (grain.a - 0.35))) * 0.90;
+    // a wake is first of all water beaten pale, then lace that opens on it
+    lay(mix(vec3(0.45, 0.74, 0.74), vec3(0.20, 0.47, 0.57), depth), 0.62 * trail);
+    lay(mix(vec3(0.82, 0.93, 0.92), vec3(0.64, 0.81, 0.85), depth), near01(1.00 - trail, 1.40 - trail, net) * 0.78);
+    lay(mix(vec3(0.70, 0.89, 0.88), vec3(0.42, 0.64, 0.72), depth), swell * (0.45 + 0.4 * grain.r));
+    lay(vec3(0.50, 0.78, 0.78), min(0.42, 0.40 * lace + 0.25 * foam));
+    lay(mix(vec3(0.90, 0.96, 0.95), vec3(0.82, 0.91, 0.93), depth), max(cells, whole));
+  }
+  // the shade of a house goes on over the sand beside it
+  float dry = house * 0.36 * (1.0 - wet) * (1.0 - 0.6 * uNight);
+  finalColor = color * wet + vec4(vec3(0.17, 0.18, 0.20) * dry, dry);
 }`;
 
 export class BoatWater {
@@ -247,6 +338,7 @@ export class BoatWater {
   private readonly buffer: Buffer;
   private readonly uniforms = new UniformGroup({
     uMap: { value: new Float32Array(4), type: 'vec4<f32>' },
+    uRim: { value: 0, type: 'f32' },
     uTime: { value: 0, type: 'f32' },
     uWind: { value: new Float32Array(3), type: 'vec3<f32>' },
     uRain: { value: 0, type: 'f32' },
@@ -304,7 +396,7 @@ export class BoatWater {
     this.used = 0;
     if (frame.life > 0) {
       for (const h of frame.harbours)
-        this.put(h.x, h.y, h.outX, h.outY, 0.2, 3.2, 1.45, 0, 0, 0, 0, 1, 0, 0, QUAY);
+        this.put(h.x, h.y, h.outX, h.outY, -0.6, 3.4, 2.1, 0, 0, 0, 0, 1, 0, 0, QUAY);
       for (let k = 0; k < frame.afloatCount; k++) {
         const b = frame.afloat[k],
           on = b.alpha * frame.life,
@@ -319,7 +411,8 @@ export class BoatWater {
         const end = b.half + REACH,
           trail = b.speed ? Math.max(end, b.half + b.wake + 0.1) : end,
           side = b.speed
-            ? Math.max(b.beam + REACH, 0.3 * b.wake + 0.55) + 0.5 * Math.abs(b.bend) * b.wake ** 2
+            ? Math.max(b.beam + REACH, 0.36 * (b.wake + 0.3) + 0.35) +
+              0.5 * Math.abs(b.bend) * b.wake ** 2
             : b.beam + REACH;
         this.put(
           b.x,
@@ -354,6 +447,7 @@ export class BoatWater {
     wind[0] = frame.wind.tile.x;
     wind[1] = frame.wind.tile.y;
     wind[2] = frame.wind.strength;
+    u.uRim = shallows.rim;
     u.uTime = frame.clock;
     u.uRain = frame.rain;
     u.uNight = frame.night;

@@ -31,12 +31,12 @@ const SLIP_SIDES = [1.5, -1.5, 1.75, -1.75, 2.5, -2.5];
 /** Where the others are looked for, the places nearest to the quay first: tiles out and to a side. */
 const SPOTS = Array.from({ length: 9 * 26 }, (_, k) => {
   const far = -0.1 + 0.25 * (k % 9),
-    side = 1.55 + 0.25 * Math.floor(k / 18);
+    side = 1.8 + 0.25 * Math.floor(k / 18);
   return [far, Math.floor(k / 9) % 2 ? side : -side] as const;
 }).sort((a, b) => away(a) - away(b));
 /** The room each needs round it, and from the others. */
 const OTHERS = [
-  { id: 'beached', room: 0.36, apart: 0.62 },
+  { id: 'beached', room: 0.4, apart: 0.75 },
   { id: 'pots', room: 0.3, apart: 0.55 },
   { id: 'upturned', room: 0.36, apart: 0.62 },
 ] as const;

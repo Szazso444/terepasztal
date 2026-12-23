@@ -9,7 +9,8 @@ ground. One unit is one tile, x runs along the shore and y out to the water, as 
 slip      a timber slipway with a rowing boat on its cradle and a winch; it runs into the water at +y
 upturned  a boat keel up on trestles, its planks half painted
 pots      lobster pots, fish boxes, a net and its floats, an anchor
-beached   a rowing boat pulled up on the sand, its oars laid in it, on a rope to a stake
+beached   a rowing boat pulled up on the sand, on its bilge, on a rope to a stake; it lies across
+          the screen at every turn
 """
 import argparse
 import importlib.util
@@ -148,22 +149,30 @@ def pots():
     return k
 
 
-def beached():
+def beached(rot=0):
+    """Pulled up the sand sideways to the camera at every turn: it leans on its bilge."""
     k = Kit(24)
     since = len(k.parts)
-    rowboat(k, 'e9e1cd', 'b23a2b', length=0.6)
-    # the bow lies up the sand and the hull leans on its bilge
-    moved(k, since, Matrix.Translation((0, 0.02, 0.012)) @ Matrix.Rotation(-math.pi / 2 - 0.3, 4, 'Z') @ Matrix.Rotation(-0.05, 4, 'Y') @ Matrix.Rotation(0.13, 4, 'X'))
-    k.rod(OAK, (-0.2, -0.36, 0), (-0.21, -0.37, 0.1), 0.014, 0.012, 8)
-    line = [Vector((-0.09, -0.26, 0.12)).lerp(Vector((-0.205, -0.365, 0.07)), t) - Vector((0, 0, 0.05 * math.sin(math.pi * t))) for t in np.linspace(0, 1, 6)]
+    rowboat(k, 'e9e1cd', 'b23a2b', length=0.62)
+    # the hull's long axis lies across the screen, whichever way the shore runs
+    way = ACROSS + math.pi / 2 * rot
+    turn = Matrix.Rotation(way, 4, 'Z')
+    moved(k, since, turn @ Matrix.Translation((0, 0, 0.002)) @ Matrix.Rotation(-0.2, 4, 'X'))
+    c, s = math.cos(way), math.sin(way)
+    at = lambda x, y, z: (x * c - y * s, x * s + y * c, z)
+    # a stake at the bow, its rope, and a roller left behind the stern
+    k.rod(OAK, at(0.44, 0.07, 0), at(0.45, 0.07, 0.11), 0.016, 0.013, 8)
+    line = [Vector(at(0.27, 0.0, 0.12)).lerp(Vector(at(0.44, 0.07, 0.08)), t) - Vector((0, 0, 0.04 * math.sin(math.pi * t))) for t in np.linspace(0, 1, 6)]
     since = len(k.parts)
     for p, q in zip(line, line[1:]):
-        k.rod(ROPE, tuple(p), tuple(q), 0.005, n=5)
+        k.rod(ROPE, tuple(p), tuple(q), 0.0055, n=5)
     k.join(since)
-    k.coil(-0.25, -0.26, 0, 0.038, 2)
+    k.rod('b98f5e', at(-0.42, -0.1, 0.018), at(-0.40, 0.12, 0.018), 0.018, n=8)
     return k
 
 
+#: the beached boat's long axis on the screen: a little up to the right
+ACROSS = math.pi / 4 + 0.22
 YARD = {'slip': slip, 'upturned': upturned, 'pots': pots, 'beached': beached}
 
 
@@ -213,12 +222,20 @@ def main():
         with open(listed) as f:
             meta = json.load(f)
     for name in o.only.split(','):
-        kit = YARD[name]()
-        shots, ax, ay, _ = harbour.shoot(kit, range(4), o.samples, tmp)
-        for r, a in enumerate(shots):
+        for r in range(4):
+            kit = beached(r) if name == 'beached' else YARD[name]()
+            (a,), ax, ay, _ = harbour.shoot(kit, [r], o.samples, tmp)
             h, w = a.shape[:2]
             tone, most = SHADE
             dark = shadow(kit, r, h, w, ax, ay) * most
+            if name == 'beached':  # the furrow its keel has drawn up from the water, and the hull's own dark foot
+                ys, xs = np.mgrid[0:h, 0:w].astype(float)
+                sx, sy = (xs - ax) / TEXELS / 32, (ys - ay) / TEXELS / 16
+                u, v = (sx + sy) / 2, (sx - sy) / 2
+                along = u * math.cos(ACROSS) + v * math.sin(ACROSS)
+                off = np.abs(v * math.cos(ACROSS) - u * math.sin(ACROSS) + 0.012 * np.sin(along * 21))
+                dark = np.maximum(dark, 0.30 * np.clip(1 - off / 0.045, 0, 1) * np.clip((along + 0.62) / 0.25, 0, 1) * (along < 0))
+                dark = np.maximum(dark, 0.5 * np.clip(1.25 - np.hypot(along / 0.30, off / 0.10), 0, 1))
             if name == 'slip':  # none on the water its foot lies in
                 ys, xs = np.mgrid[0:h, 0:w].astype(float)
                 sx, sy = (xs - ax) / TEXELS / 32, (ys - ay) / TEXELS / 16
