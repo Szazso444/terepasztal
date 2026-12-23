@@ -60,6 +60,10 @@ const BASELINE = {
     farm: 12,
     lumber: 12,
     grinder: 12,
+    workshop: 13.2,
+    electronics_works: 13.2,
+    plastics_works: 13.2,
+    luxury_works: 13.2,
   } as Record<string, number>,
   /** door aperture / illustrated frame height */
   fractions: {

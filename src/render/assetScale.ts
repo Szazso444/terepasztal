@@ -16,6 +16,11 @@ export const DOOR_REFERENCE_PX: Record<string, number> = {
   farm: 12,
   lumber: 12,
   grinder: 12,
+  // the works of the later ages are drawn at their real size (`DOOR_H`, art/ageWorks.ts)
+  workshop: 13.2,
+  electronics_works: 13.2,
+  plastics_works: 13.2,
+  luxury_works: 13.2,
 };
 /** Door aperture / trimmed-frame height, reviewed on the packed illustrated atlas. */
 export const DOOR_FRACTION: Record<string, number> = {
