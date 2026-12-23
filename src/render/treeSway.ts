@@ -61,6 +61,8 @@ export class TreeSway {
   private even = false;
   /** trees fading out or in, by sprite: every one of them is eased back to solid when no train is near */
   private readonly faded = new Set<Tree>();
+  /** the trees `fadeAround` found near a train this frame, kept so a frame makes no new set (#559) */
+  private readonly near = new Set<Tree>();
 
   /** Sprite `s`, already placed and scaled, is a `kind` of plant; one that does not sway is left. */
   add(s: Sprite, kind: string, faded: ((level: number) => Texture) | null = null) {
@@ -110,9 +112,10 @@ export class TreeSway {
    * FADE_ALPHA; the rest ease back to solid. `points` are the cars, in world px; `dt` is real seconds.
    */
   fadeAround(points: Iterable<{ x: number; y: number }>, dt: number) {
-    const near = new Set<Tree>(),
+    const near = this.near,
       rx = FADE_TILES * 64,
       ry = FADE_TILES * 32;
+    near.clear();
     for (const p of points)
       for (let cy = Math.floor((p.y - ry) / CELL); cy <= Math.floor((p.y + ry * 2) / CELL); cy++)
         for (let cx = Math.floor((p.x - rx) / CELL); cx <= Math.floor((p.x + rx) / CELL); cx++) {
