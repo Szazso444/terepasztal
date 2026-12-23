@@ -1295,5 +1295,17 @@
         "rigid": [0.20127, 0.79876]
       }
     ]
+  },
+  "sliding_van": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.201, 0.799]
+      }
+    ]
   }
 }

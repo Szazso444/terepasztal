@@ -877,6 +877,14 @@
       "author": "Rasmus R.",
       "url": "https://3dwarehouse.sketchup.com/model/ae04dbe51bdafed1eb34db531a289b8e",
       "licence": "3dw-gml"
+    },
+    {
+      "kind": "3D model",
+      "vehicles": ["sliding_van"],
+      "title": "Hbbins",
+      "author": "Rasmus R.",
+      "url": "https://3dwarehouse.sketchup.com/model/556a0b9a789abc71eb34db531a289b8e",
+      "licence": "3dw-gml"
     }
   ]
 }

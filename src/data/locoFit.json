@@ -2888,5 +2888,21 @@
       "copies": 3,
       "spacing": 0.76
     }
+  },
+  "sliding_van": {
+    "tiles": 2.4747,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "body": {
+        "phases": 8,
+        "cycle": 0.107701,
+        "layer": "body-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": []
   }
 }
