@@ -29,7 +29,7 @@ export const PYLON = {
 /** The wooden pole: two wires, on the insulators of one crossarm. */
 export const POWER_POLE = { height: 6, arm: { at: 5.7, half: 0.9 } } as const;
 /** The catenary mast: its bracket holds both wires `reach` metres out, over the track's middle. */
-export const MAST = { height: 7.2, reach: 3.0, contact: 5.3, carrier: 6.5 } as const;
+export const MAST = { height: 8.0, reach: 3.0, contact: 6.1, carrier: 7.3 } as const;
 
 /**
  * The gantry a plant's wires start from, on its roof or at its wall: three wires, `across` metres

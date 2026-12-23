@@ -4,7 +4,7 @@
  * line the trains run on, through curves, switches, crossings, slopes and bridges. Free of Pixi.
  */
 import { tileToWorld, type Vec2 } from '../engine/iso';
-import { STAY_ANCHOR } from '../art/electric';
+import { MAST, STAY_ANCHOR } from '../art/electric';
 import { UP_TILE_PX } from '../sim/body';
 import type { SupplyKind } from '../sim/catenary';
 import { linkPoints } from '../world/trackGeom';
@@ -15,12 +15,13 @@ export const TILE_M = 6.24;
 /** World px one metre of height covers. */
 export const M_PX = UP_TILE_PX / TILE_M;
 /** Heights over the rail head, metres: the contact wire, the carrier at a mast and midway, a mast. */
-export const WIRE_M = 5.3;
-export const CARRIER_M = 6.5;
-export const CARRIER_MID_M = 5.7;
-export const MAST_M = 7.2;
-/** A mast's foot from the centre line of its track, tiles (3 m). */
-export const MAST_REACH = 3 / TILE_M;
+export const WIRE_M: number = MAST.contact;
+export const CARRIER_M: number = MAST.carrier;
+/** The carrier hangs this far lower midway than at its supports. */
+export const CARRIER_MID_M = CARRIER_M - 0.8;
+export const MAST_M: number = MAST.height;
+/** A mast's foot from the centre line of its track, tiles. */
+export const MAST_REACH = MAST.reach / TILE_M;
 /** No mast stands closer than this to any track's centre line, tiles. */
 const CLEAR = 0.42;
 /** Supports closer than this along different runs share one mast, tiles. */

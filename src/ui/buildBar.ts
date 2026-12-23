@@ -410,7 +410,13 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     tool: { kind: 'supply', supply: k },
     name: STR.toolbar.supply[k],
     cost: SUPPLY_DEFS[k].cost,
-    frame: `structures/supply_${k}_ew`,
+    // a wire is shown by the mast that carries it, its bracket to either side
+    frame:
+      k === 'third_rail'
+        ? `structures/supply_${k}_ew`
+        : k === 'catenary'
+          ? 'structures/mast'
+          : 'structures/mast_2',
     desc: STR.toolbar.supplyDesc[k],
     tier: opensIn(`supply:${k}`),
     unlock: `supply:${k}`,

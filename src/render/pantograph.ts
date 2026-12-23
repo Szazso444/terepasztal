@@ -40,9 +40,9 @@ export function pantographsOf(id: string): readonly PantographFit[] {
 export const FOLDED_M = 0.35;
 /** Seconds to rise or fold. */
 export const RISE_S = 1;
-/** Half the head's width and how far its horns reach, metres. */
-const HEAD_HALF_M = 0.95,
-  HORN_M = 1.2;
+/** Half the bow's width and how far its bent horns reach past it, metres. */
+const HEAD_HALF_M = 0.8,
+  HORN_M = 0.32;
 /** Sparks a second while running, and in winter. */
 const SPARKS = 0.6,
   WINTER_SPARKS = 2.5;
@@ -53,7 +53,8 @@ const DARK = 0,
   STEEL = 1,
   LIT = 2,
   INSULATOR = 3;
-const PAINTS = [0x23272d, 0x9ba5b1, 0xdbe2ea, 0xb4644a];
+// the arms are far lighter than any wire
+const PAINTS = [0x2a2f36, 0xc3ced9, 0xf4f8fc, 0xb4644a];
 let paints: Texture | null = null;
 
 /** Where one pantograph is drawn, in world px. */
@@ -154,27 +155,33 @@ export function pantographStrokes(kind: PantographFit['kind'], pose: PantographP
   line(at(-0.65, -0.4, 0, 0.18), at(-0.65, 0.4, 0, 0.18), 0.55, DARK);
   line(at(0.65, -0.4, 0, 0.18), at(0.65, 0.4, 0, 0.18), 0.55, DARK);
   if (kind === 'pole') {
-    tube(at(-0.6, 0, 0, 0.16), at(0, 0, 1), 0.9);
+    tube(at(-0.7, 0, 0, 0.18), at(0, 0, 1), 1);
   } else if (kind === 'arm') {
-    const pivot = at(-knee * 0.55, 0, 0, 0.22),
-      joint = at(knee * 1.35, 0, 0.46, 0.04);
-    line(at(-knee * 0.05, 0, 0, 0.18), at(knee * 1.05, 0, 0.4), 0.45, DARK);
-    tube(pivot, joint, 1.25);
-    tube(joint, at(0, 0, 1), 0.75);
-    line(joint, at(knee * 1.35, 0, 0.46, 0.2), 1.3, DARK);
+    // the lower arm runs back to a knee well behind the frame, the upper one forward to the bow:
+    // an open triangle against whatever stands behind
+    const joint = at(knee * 1.7, 0, 0.52);
+    tube(at(-knee * 0.5, 0, 0, 0.22), joint, 1.35);
+    line(at(-knee * 0.1, 0, 0, 0.18), at(knee * 1.4, 0, 0.45), 0.4, DARK);
+    tube(joint, at(0, 0, 1), 0.9);
+    line(at(knee * 1.7, -0.16, 0.52), at(knee * 1.7, 0.16, 0.52), 1.5, DARK);
   } else {
+    // a rhombus on edge along the track: two arms out to their knees, two back to the bow
     for (const side of [-1, 1]) {
-      const joint = at(side * 1.2, 0, 0.5);
-      tube(at(side * 0.55, 0, 0, 0.2), joint, 0.95);
-      tube(joint, at(0, 0, 1), 0.7);
+      const joint = at(side * 1.45, 0, 0.52);
+      tube(at(side * 0.15, 0, 0, 0.2), joint, 1.1);
+      tube(joint, at(0, 0, 1), 0.9);
     }
   }
-  // the head square across the track, its horns bent down past the ends
+  // the bow square across the track, its horns bent out and down
   const a = at(0, -HEAD_HALF_M, 1),
     b = at(0, HEAD_HALF_M, 1);
-  tube(a, b, 0.95);
-  line(a, at(0, -HORN_M, 1, -0.18), 0.65, STEEL);
-  line(b, at(0, HORN_M, 1, -0.18), 0.65, STEEL);
+  tube(a, b, 1);
+  for (const side of [-1, 1]) {
+    const end = side < 0 ? a : b,
+      bend = at(0, side * (HEAD_HALF_M + HORN_M * 0.6), 1, -0.07);
+    line(end, bend, 0.75, STEEL);
+    line(bend, at(0, side * (HEAD_HALF_M + HORN_M), 1, -0.34), 0.75, STEEL);
+  }
   return out;
 }
 
