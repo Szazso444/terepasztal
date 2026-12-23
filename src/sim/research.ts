@@ -13,7 +13,7 @@
 import researchJson from '../data/research.json';
 import { hash2, hashString } from '../engine/rng';
 import { isHiddenAge, shownAge } from './ages';
-import { buildingDef, buildingSpan, type Building } from './buildings';
+import { buildingDef, buildingSpan, type Building, buildingLevel } from './buildings';
 import { supplyMode } from './supply';
 import { rules } from './rules';
 import type { Station } from './stations';
@@ -24,6 +24,7 @@ import {
   type ResearchField,
   type ResearchId,
 } from './researchEffects';
+import { shutByWork } from './upgrade';
 
 export interface ResearchCard {
   id: ResearchId;
@@ -199,7 +200,8 @@ export class Research {
   /** The finished laboratories of the map. */
   laboratories(): Building[] {
     const out: Building[] = [];
-    for (const b of this.d.buildings()) if (buildingDef(b.id).laboratory && !b.work) out.push(b);
+    for (const b of this.d.buildings())
+      if (buildingDef(b.id).laboratory && !shutByWork(b.work, buildingLevel(b))) out.push(b);
     return out;
   }
   /** Is a finished laboratory within reach of the station (Chebyshev, footprint to footprint)? */

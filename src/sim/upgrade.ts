@@ -5,6 +5,7 @@
  * `rules.upgradeTimeMul`; at 0 every upgrade is instant. The depot's upgrade never takes time.
  */
 import type { Cost } from '../data/content';
+import { hasResearch } from './researchEffects';
 import { rules, daySeconds } from './rules';
 import type { ResourceStore } from './stores';
 
@@ -56,6 +57,15 @@ export function startWork(toLevel: number): Work | null {
 /** Whether a work is a construction site, which waits for material and not for time. */
 export function isSite(w: Work): boolean {
   return !!w.site;
+}
+
+/**
+ * Whether a work keeps a station or works at `level` shut. Every work does, until the card Open
+ * During Works: then only a site that has never stood (`to` not above its level) does.
+ */
+export function shutByWork(w: Work | null | undefined, level: number): boolean {
+  if (!w) return false;
+  return !hasResearch('open_during_works') || (isSite(w) && w.to <= level);
 }
 
 /** The sum of a cost's units. */
