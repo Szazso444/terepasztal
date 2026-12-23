@@ -3568,7 +3568,7 @@ export const HU: Strings = {
     cardsWait: 'Várnak a lapjaid.',
     seeCards: 'Nézd a lapokat',
     recipeCost: (name: string, money: string) => `${name} receptje ${money}. Előbb adj el valamit.`,
-    layTrack: (line: string, depot: string) => `Fektess sínt a kaputól (${depot}): ${line}.`,
+    layTrack: (line: string, depot: string) => `${depot}: fektess a kapujától sínt: ${line}.`,
     trackButton: 'Sínfektetés',
     longTrack: (tiles: number) => `Ennek a vonatnak ${tiles} csempe sín kell a kaputól.`,
     putStop: (name: string) => `Tegyél egy állomást a sín mellé, például ezt: ${name}.`,

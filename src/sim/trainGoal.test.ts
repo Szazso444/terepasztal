@@ -164,6 +164,8 @@ describe('buildGoal', () => {
     w.crafting.recipes.add('mav490').add('mine_tub');
     const { toBuild, cost } = goalPlan(goal, w);
     const iron = store.get('iron');
+    // shipped content never fails a build; an edited table still can
+    w.crafting.failChance = () => 0.5;
     w.crafting.rng.chance = () => true;
     const res = buildGoal(goal, w, 0)!;
     expect(res.failed).toEqual(toBuild);
