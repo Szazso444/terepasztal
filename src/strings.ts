@@ -4077,6 +4077,11 @@ const EN = {
     slow: (good: string, name: string) => `${good} comes slowly. One more ${name} helps.`,
     canBuy: (good: string) => `${good} can be bought at the market.`,
     noMoney: (good: string) => `No money for it. Sell some ${good} first.`,
+    serve: (good: string, place: string, train: string) =>
+      `${good} waits at ${place}. ${train} can stop there.`,
+    refuel: 'The fuel is in store. Refuel the trains.',
+    dry: (good: string) => `Your trains have no ${good}.`,
+    fuelLow: (good: string) => `Your trains are running out of ${good}.`,
     onItsWay: (good: string) => `${good} is on its way.`,
     enough: (good: string, about: string) => `${good}: enough in ${about}.`,
     enoughShort: (about: string) => `Enough in ${about}.`,

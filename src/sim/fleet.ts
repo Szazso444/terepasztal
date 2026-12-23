@@ -273,7 +273,20 @@ export class Fleet {
       });
       order.push(left.splice(bi, 1)[0]);
     }
-    return order.map((s) => defaultStop(s.id));
+    return order.map((s) => this.autoStop(s));
+  }
+
+  /**
+   * A stop as an automatic route makes it. A train on one brings goods to a depot and never takes
+   * them out of it again. Where the depots share one stock the same goes the other way round for a
+   * warehouse: it is where goods are fetched, not where they are put.
+   */
+  autoStop(s: Station): StopPlan {
+    const stop = defaultStop(s.id);
+    if (s.def.depot) return { ...stop, load: 'none' };
+    if (hasGlobalStock() && s.def.stockpile && s.def.id !== 'town')
+      return { ...stop, unload: 'none' };
+    return stop;
   }
 
   /** The rails out of each depot, walked once per state of the track and the stations. */
@@ -962,7 +975,7 @@ export class Fleet {
       );
       const fresh = line?.stops.filter((s) => !named.has(s.id)) ?? [];
       if (!fresh.length) continue;
-      t.schedule = [...t.schedule, ...fresh.map((s) => defaultStop(s.id))];
+      t.schedule = [...t.schedule, ...fresh.map((s) => this.autoStop(s))];
     }
   }
 

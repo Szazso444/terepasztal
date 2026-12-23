@@ -14,7 +14,14 @@ import {
   type LoopPlan,
   type LoopReason,
 } from './passingLoop';
-import { supplyAdvice, type SupplyAdvice, type SupplyDeps } from './supplyAdvice';
+import {
+  carrierFor,
+  fuelTrouble,
+  supplyAdvice,
+  type FuelTrouble,
+  type SupplyAdvice,
+  type SupplyDeps,
+} from './supplyAdvice';
 import { buildGoal, goalPlan, sendDepot, type LoopDeps, type TrainGoal } from './trainGoal';
 import { TrainRewards, type TrainReward } from './trainReward';
 import type { RouteMode, StopPlan, Train } from './trains';
@@ -52,10 +59,10 @@ export interface LoopEvents {
   reward?: (reward: TrainReward) => void;
 }
 
-type SendingFleet = LoopDeps['fleet'] & Pick<Fleet, 'create' | 'previewModels'>;
+type SendingFleet = LoopDeps['fleet'] & Pick<Fleet, 'create' | 'previewModels' | 'emergencyRefuel'>;
 export type DeskDeps = Omit<LoopDeps, 'fleet' | 'builder'> &
   SupplyDeps & {
-    fleet: SendingFleet & Pick<Fleet, 'consistLength' | 'reachableTiles' | 'occupied'>;
+    fleet: SendingFleet & Pick<Fleet, 'consistLength' | 'reachableTiles' | 'occupied' | 'autoStop'>;
     builder: LoopDeps['builder'] &
       Pick<Builder, 'track' | 'checkLine' | 'placeLine' | 'buildingAt' | 'decorAt'>;
   };
@@ -94,6 +101,39 @@ export class TrainLoop {
   }
   advice(good: string, need: number): SupplyAdvice {
     return supplyAdvice(good, need, this.deps);
+  }
+
+  /** A train standing dry, or coal running out, and what helps; null when neither. */
+  fuelTrouble(): FuelTrouble | null {
+    return fuelTrouble(this.deps);
+  }
+
+  /** Fill the dry trains from store. The ids of those filled. */
+  refuel(): number[] {
+    return this.deps.fleet.trains
+      .filter((t) => t.state === 'noFuel')
+      .filter((t) => Object.keys(this.deps.fleet.emergencyRefuel(t)).length > 0)
+      .map((t) => t.id);
+  }
+
+  /**
+   * Give a train already out the stop at `place`, for the goods that wait there. The train, or
+   * null when none of them carries what waits or can get there.
+   */
+  serve(place: { id: number }): Train | null {
+    const station = this.deps.builder.stationById(place.id);
+    if (!station) return null;
+    const goods = station
+      .availableCargo()
+      .filter((c) => station.stored(c) >= 1)
+      .sort((a, b) => station.stored(b) - station.stored(a));
+    for (const good of goods) {
+      const train = carrierFor(station, good, this.deps);
+      if (!train) continue;
+      train.schedule = [...train.schedule, this.deps.fleet.autoStop(station)];
+      return train;
+    }
+    return null;
   }
 
   private depotOf(goal: TrainGoal, how: SendOptions) {

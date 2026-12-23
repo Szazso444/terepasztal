@@ -3602,6 +3602,11 @@ export const HU: Strings = {
     slow: (good: string, name: string) => `${good}: lassan jön. Segít még egy ${name}.`,
     canBuy: (good: string) => `${good}: a piacon megvehető.`,
     noMoney: (good: string) => `Nincs rá pénz. Előbb adj el: ${good}.`,
+    serve: (good: string, place: string, train: string) =>
+      `${good} vár itt: ${place}. ${train} meg tud ott állni.`,
+    refuel: 'Az üzemanyag a raktárban van. Töltsd fel a vonatokat.',
+    dry: (good: string) => `A vonataidnak elfogyott: ${good}.`,
+    fuelLow: (good: string) => `A vonataidnak fogytán: ${good}.`,
     onItsWay: (good: string) => `${good}: már úton van.`,
     enough: (good: string, about: string) => `${good}: ${about} múlva elég lesz.`,
     enoughShort: (about: string) => `${about} múlva elég lesz.`,

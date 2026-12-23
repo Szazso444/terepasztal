@@ -87,6 +87,10 @@ export function fixButton(fix: Fix): AdviceWords['button'] {
         label: STR.supply.sell(fix.units, cargoWord(fix.good), fmtMoney(fix.money)),
         act: { kind: 'sell', good: fix.good, units: fix.units },
       };
+    case 'fuel':
+      return fixButton(fix.next);
+    case 'serve':
+    case 'refuel':
     case 'wait':
       return undefined;
   }
@@ -107,6 +111,15 @@ export function adviceWords(a: SupplyAdvice): AdviceWords {
     ...(button ? { button } : {}),
   });
   switch (fix.kind) {
+    case 'serve':
+      return say(S.serve(capital(good), fix.at.name, fix.name), 'wait');
+    case 'refuel':
+      return say(S.refuel, 'short');
+    case 'fuel': {
+      const said = adviceWords({ ...a, good: fix.good, fix: fix.next });
+      const lead = fix.trains.length ? S.dry(goodWord(fix.good)) : S.fuelLow(goodWord(fix.good));
+      return { ...said, text: `${lead} ${said.text}`, tone: 'short' };
+    }
     case 'standing': {
       const name = fix.at.name;
       if (fix.why === 'input') return say(S.waitsFor(name, goodWord(fix.good!)), 'wait');

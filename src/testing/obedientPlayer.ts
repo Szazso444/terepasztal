@@ -605,6 +605,18 @@ export class ObedientPlayer extends LoopPlayer {
     switch (fix.kind) {
       case 'wait':
         return 'waited';
+      case 'fuel':
+        return this.fix(fix.next);
+      case 'refuel': {
+        const done = this.loop.refuel();
+        if (done.length) this.act(`refuel ${done.join()}`);
+        return done.length ? 'refuelled' : 'cannot refuel';
+      }
+      case 'serve': {
+        const t = this.loop.serve(fix.at);
+        if (t) this.act(`added a stop at ${fix.at.name} to ${t.name}`);
+        return t ? 'added a stop' : 'cannot add the stop';
+      }
       case 'standing':
         if (fix.next) return this.fix(fix.next);
         if (fix.why === 'full') return this.sendSuggested(null, 'haul');
@@ -637,13 +649,17 @@ export class ObedientPlayer extends LoopPlayer {
     const own =
       fix.kind === 'standing'
         ? `standing ${fix.at.name.replace(/ \d+$/, '')} ${fix.why} ${fix.good ?? ''}`
-        : fix.kind === 'haul'
-          ? `haul ${fix.at.name}`
-          : fix.kind === 'build' || fix.kind === 'more'
-            ? `${fix.kind} ${fix.defId}`
-            : fix.kind === 'buy' || fix.kind === 'sell'
-              ? `${fix.kind} ${fix.good}`
-              : 'wait';
+        : fix.kind === 'haul' || fix.kind === 'serve'
+          ? `${fix.kind} ${fix.at.name}`
+          : fix.kind === 'fuel'
+            ? `${fix.trains.length ? 'dry' : 'low'} ${fix.good} > ${ObedientPlayer.label(fix.next)}`
+            : fix.kind === 'refuel'
+              ? 'refuel'
+              : fix.kind === 'build' || fix.kind === 'more'
+                ? `${fix.kind} ${fix.defId}`
+                : fix.kind === 'buy' || fix.kind === 'sell'
+                  ? `${fix.kind} ${fix.good}`
+                  : 'wait';
     const next = 'next' in fix && fix.next ? ` > ${ObedientPlayer.label(fix.next)}` : '';
     return own + next;
   }
@@ -697,6 +713,8 @@ export class ObedientPlayer extends LoopPlayer {
 
   private card() {
     const w = this.w;
+    const trouble = this.loop.fuelTrouble();
+    if (trouble) return this.say(ObedientPlayer.label(trouble.fix), this.fix(trouble.fix));
     let goal = this.loop.goal;
     if (!goal) {
       if (!this.free0) this.free0 = w.clock.time;
@@ -725,25 +743,15 @@ export class ObedientPlayer extends LoopPlayer {
     const row = plan.rows.find((r) => r.short > 0);
     if (!row) return this.say('nothing short, not ready', '-');
     const advice: SupplyAdvice = this.loop.advice(row.id, row.need);
-    this.say(`${row.id}: ${ObedientPlayer.label(advice.fix)}`, this.fix(advice.fix));
+    // of the two ways the card offers, buying when the money is there to spare
+    const fix =
+      advice.alternative?.kind === 'buy' && w.economy.money > 2 * advice.alternative.money
+        ? advice.alternative
+        : advice.fix;
+    this.say(`${row.id}: ${ObedientPlayer.label(fix)}`, this.fix(fix));
   }
 
   protected override decide() {
-    for (const t of this.w.fleet.trains)
-      if (t.state === 'noFuel' || t.state === 'stranded') {
-        if (Object.keys(this.w.fleet.emergencyRefuel(t)).length) continue;
-        // the train says it is out of coal or water: a load is bought at the trade desk
-        for (const [id, n] of [
-          ['coal', 30],
-          ['water', 60],
-        ] as const) {
-          const cost = n * this.w.trade.spotQuote(id).buy;
-          if (this.bank.get(id) >= 10 || this.w.economy.money - cost < 500) continue;
-          if (!this.w.economy.spend(cost, 'purchase')) continue;
-          this.bank.add(id, n);
-          this.act(`buy ${n} ${id} for a stranded train`);
-        }
-      }
     this.loop.tick();
     if (!this.starter()) this.card();
   }

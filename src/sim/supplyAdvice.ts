@@ -10,21 +10,32 @@ import { gameMode, offeredInMode } from './gameMode';
 import { gaugeOf } from './compat';
 import { STATION_DEFS, type Station } from './stations';
 import { scaleCost } from './stores';
-import { rules } from './rules';
+import { daySeconds, rules } from './rules';
+import { suggestTrain } from './suggestTrain';
 import { inSupplyMode } from './supply';
 import { isSite } from './upgrade';
-import type { GoalPlan, LoopDeps } from './trainGoal';
+import type { GoalPlan, LoopDeps, TrainGoal } from './trainGoal';
 import type { Train } from './trains';
 
 export type SupplyDeps = Pick<
   LoopDeps,
-  'builder' | 'fleet' | 'inventory' | 'economy' | 'stores' | 'trade'
+  'builder' | 'fleet' | 'inventory' | 'crafting' | 'economy' | 'stores' | 'trade'
 >;
 
 /** A good made longer than this from now is worth a further maker. */
 const SLOW_DAYS = 3;
 /** How many inputs down a standing works or an unaffordable maker is followed. */
 const DEPTH = 2;
+/** A good that will take longer than this to make is offered at the market too, days. */
+const LONG_DAYS = 5;
+/** Days of fuel under which no further engine that burns it is wanted. */
+const FUEL_DAYS = 3;
+/** The share of the time an engine is taken to run, for what the fleet burns a day. */
+const RUNNING_SHARE = 0.5;
+/** Units a day a maker not yet built is taken to add, for the time a chain takes. */
+const NEW_PER_DAY = 10;
+/** Makers of one good after which "one more" is not advised while the good is on its way. */
+const MAKERS_ENOUGH = 3;
 /** Batches of an input in store under which a works with no source of it is called to. */
 const BATCHES_LEFT = 60;
 
@@ -59,13 +70,30 @@ export type Fix =
       good?: string;
       next?: Fix;
     }
-  /** goods wait here that no train serves */
-  | { kind: 'haul'; at: Place }
+  /** goods wait here that no train serves; `send` is the train to send for them */
+  | { kind: 'haul'; at: Place; send?: TrainGoal }
+  /** goods wait here and a train already out can take them: add the stop (`TrainLoop.serve`) */
+  | { kind: 'serve'; at: Place; train: number; name: string }
+  /** fill the dry trains from store (`TrainLoop.refuel`) */
+  | { kind: 'refuel'; trains: number[] }
+  /** `trains` stand out of `good` (none when it only runs low); `next` is what helps */
+  | { kind: 'fuel'; good: string; trains: number[]; next: Fix }
   /**
    * The cheapest maker the game offers now. `lacking` is what the store is short of to build it
    * (absent when it can be paid), `next` the fix for the first of those.
    */
-  | { kind: 'build'; maker: 'station' | 'works'; defId: string; lacking?: Cost; next?: Fix }
+  | {
+      kind: 'build';
+      maker: 'station' | 'works';
+      defId: string;
+      lacking?: Cost;
+      next?: Fix;
+      /**
+       * A works not yet built: it has to stand within `reach` tiles of a store, and `byTrain` says
+       * that a train has to fetch what it makes from there.
+       */
+      store?: { reach: number; byTrain: boolean };
+    }
   /** it is made, but too slowly: one more of this */
   | { kind: 'more'; maker: 'station' | 'works'; defId: string }
   /** buy at the trade desk; fewer than short when the money or the room covers no more */
@@ -88,6 +116,8 @@ export interface SupplyAdvice {
   daysLeft: number | null;
   makers: Maker[];
   fix: Fix;
+  /** a second way beside `fix` when that one takes long: buying what is short */
+  alternative?: Fix;
 }
 
 /** Whether a good is dealt in at the trade desk (`Commands.spotBuy`). */
@@ -166,29 +196,68 @@ function served(deps: SupplyDeps, good?: string): Set<number> {
   );
 }
 
-/**
- * Whether the depot could send a train for the good to this station now: its rails lead there, and
- * an engine and a wagon for the good stand free. Without that "send a train" is no advice.
- */
-function canFetch(station: Station, good: string, deps: SupplyDeps): boolean {
-  return deps.builder.stations.some((depot) => {
-    if (!depot.def.depot) return false;
-    const gauge = depot.def.gauge ?? 'regular';
-    const free = (kind: 'loco' | 'wagon') =>
-      deps.inventory.free(kind).filter((i) => gaugeOf(itemDef(i.defId)) === gauge);
-    return (
-      free('loco').length > 0 &&
-      free('wagon').some((i) => carries(i.defId, good)) &&
-      // the train the depot would suggest has to go there (it takes the depot's best line), and
-      // must not be one that line has no room for
-      !deps.fleet.lines(depot)[0]?.jams &&
-      deps.fleet.autoSchedule(depot).some((s) => s.stationId === station.id)
-    );
-  });
+const placeOf = (s: Station): Place => ({ id: s.id, x: s.x, y: s.y, name: s.name });
+
+/** Whether a train is out and working: not standing dry or stuck. */
+function working(t: Train) {
+  return t.state !== 'noFuel' && t.state !== 'stranded' && t.state !== 'noRoute';
 }
 
-/** The largest pile of the good outside the spending store that no train calls at. */
-function waiting(good: string, deps: SupplyDeps): Station | null {
+/**
+ * A train already out whose wagons take the good and whose rails lead to the station: it can be
+ * given the stop. Null with none.
+ */
+export function carrierFor(station: Station, good: string, deps: SupplyDeps): Train | null {
+  return (
+    deps.fleet.trains.find((t) => {
+      if (t.mode !== 'schedule' || !working(t) || t.depotId === null) return false;
+      if (!t.wagons.some((w) => w.def.accepts?.includes(good))) return false;
+      if (t.schedule.some((s) => s.stationId === station.id)) return false;
+      const depot = deps.builder.stationById(t.depotId);
+      if (!depot) return false;
+      const named = new Set(t.schedule.map((s) => s.stationId));
+      // the line the train runs, not the depot's other one
+      return deps.fleet
+        .lines(depot)
+        .some(
+          (l) => l.stops.includes(station) && l.stops.some((s) => s !== depot && named.has(s.id)),
+        );
+    }) ?? null
+  );
+}
+
+/** What fetches the good from the station: a train out, else one to send; null when neither can. */
+function fetch(station: Station, good: string, deps: SupplyDeps): Fix | null {
+  const t = carrierFor(station, good, deps);
+  if (t) return { kind: 'serve', at: placeOf(station), train: t.id, name: t.name };
+  for (const depot of deps.builder.stations) {
+    if (!depot.def.depot || !canFetch(depot, station, good, deps)) continue;
+    const send = suggestTrain(depot, deps as Parameters<typeof suggestTrain>[1]);
+    if (send) return { kind: 'haul', at: placeOf(station), send };
+  }
+  return null;
+}
+
+/**
+ * Whether this depot could send a train for the good to the station now: its rails lead there, and
+ * an engine and a wagon for the good stand free. Without that "send a train" is no advice.
+ */
+function canFetch(depot: Station, station: Station, good: string, deps: SupplyDeps): boolean {
+  const gauge = depot.def.gauge ?? 'regular';
+  const free = (kind: 'loco' | 'wagon') =>
+    deps.inventory.free(kind).filter((i) => gaugeOf(itemDef(i.defId)) === gauge);
+  return (
+    free('loco').length > 0 &&
+    free('wagon').some((i) => carries(i.defId, good)) &&
+    // the train the depot would suggest has to go there (it takes the depot's best line), and
+    // must not be one that line has no room for
+    !deps.fleet.lines(depot)[0]?.jams &&
+    deps.fleet.autoSchedule(depot).some((s) => s.stationId === station.id)
+  );
+}
+
+/** The fix for the largest pile of the good outside the spending store that no train calls at. */
+function waiting(good: string, deps: SupplyDeps): Fix | null {
   // on Easy every good goes straight to the one stock
   if (gameMode() === 'easy') return null;
   const spend = deps.stores.selected?.key;
@@ -199,7 +268,7 @@ function waiting(good: string, deps: SupplyDeps): Station | null {
     const key = (s.dock ?? s.outlet)?.key;
     if (key && calls.has(s.id)) reached.add(key);
   }
-  let best: Station | null = null;
+  let best: Fix | null = null;
   let most = 1;
   for (const s of deps.builder.stations) {
     if (calls.has(s.id)) continue;
@@ -207,8 +276,9 @@ function waiting(good: string, deps: SupplyDeps): Station | null {
     if (pile && (pile.key === spend || reached.has(pile.key))) continue;
     // an outlet counts only for the station that makes the good
     const n = s.dock || s.producedCargo().includes(good) ? s.stored(good) : 0;
-    if (n >= most && canFetch(s, good, deps)) {
-      best = s;
+    const fix = n >= most ? fetch(s, good, deps) : null;
+    if (fix) {
+      best = fix;
       most = n;
     }
   }
@@ -261,19 +331,27 @@ function read(good: string, deps: SupplyDeps): Read {
   return { have: store.get(good), perDay: f.days > 0 ? net / Math.max(1, f.days) : 0 };
 }
 
-/** Units a day the running makers send on to the spending store, straight or by a train. */
-function comingPerDay(found: Found[], deps: SupplyDeps): number {
+/**
+ * Whether the good is really on its way with nothing of it measured yet: a wagon has it aboard, a
+ * maker puts it straight into the spending store, or a working train calls where it is made.
+ */
+function onItsWay(good: string, found: Found[], deps: SupplyDeps): boolean {
   const spend = deps.stores.selected?.key;
-  const calls = served(deps);
-  return found
-    .filter(
-      (f) =>
-        f.into === spend ||
-        deps.builder.stations.some(
-          (s) => calls.has(s.id) && (s === f.station || (s.dock && s.dock.key === f.into)),
-        ),
-    )
-    .reduce((a, f) => a + f.maker.perDay, 0);
+  const trains = deps.fleet.trains.filter(working);
+  if (trains.some((t) => t.wagons.some((w) => w.cargo === good && w.amount > 0))) return true;
+  return found.some(
+    (f) =>
+      f.maker.state === 'running' &&
+      (f.into === spend ||
+        trains.some(
+          (t) =>
+            t.wagons.some((w) => w.def.accepts?.includes(good)) &&
+            t.schedule.some((s) => {
+              const st = deps.builder.stationById(s.stationId);
+              return !!st && (st === f.station || (!!st.dock && st.dock.key === f.into));
+            }),
+        )),
+  );
 }
 
 /** Units of a good the money and the room take at the trade desk, at most `want`. */
@@ -353,7 +431,10 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
       const next = deeper(input, batch);
       if (next) return { kind: 'standing', at: maker, why: 'input', good: input, next };
     } else if (maker.state === 'full') {
-      if (f.into !== spend?.key) return { kind: 'standing', at: maker, why: 'full' };
+      if (f.into === spend?.key) continue;
+      const to = f.station ?? deps.builder.stations.find((v) => v.dock?.key === f.into);
+      const next = to && fetch(to, good, deps);
+      return { kind: 'standing', at: maker, why: 'full', ...(next ? { next } : {}) };
     } else if (maker.state === 'noStore') {
       const next = warehouseFix(deps);
       return { kind: 'standing', at: maker, why: 'noStore', ...(next ? { next } : {}) };
@@ -371,34 +452,114 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
       if ((spend?.get(input) ?? 0) >= batch * BATCHES_LEFT || findMakers(input, deps).length)
         continue;
       const next = deeper(input, batch * BATCHES_LEFT);
-      if (next?.kind === 'build' || next?.kind === 'haul') return next;
+      if (next?.kind === 'build' || next?.kind === 'haul' || next?.kind === 'serve') return next;
     }
   }
 
   const pile = waiting(good, deps);
-  if (pile) return { kind: 'haul', at: { id: pile.id, x: pile.x, y: pile.y, name: pile.name } };
+  if (pile) return pile;
 
   const def = cheapestDef(good, deps);
   const affordable = !!def && !!spend?.canAfford(def.cost);
-  const coming = perDay > 0 ? perDay : comingPerDay(found, deps);
-  const days = coming > 0 ? short / coming : null;
+  // what has arrived, not what a works could make
+  const days = perDay > 0 ? short / perDay : null;
+  const coming = days === null && onItsWay(good, found, deps);
   if (def && affordable) {
-    if (!found.length) return { kind: 'build', maker: def.maker, defId: def.defId };
-    if (days === null || days > SLOW_DAYS)
+    if (!found.length) return build(def);
+    if (days === null ? !coming || found.length < MAKERS_ENOUGH : days > SLOW_DAYS)
       return { kind: 'more', maker: def.maker, defId: def.defId };
   }
   const bought = buyable(good, short, deps);
   if (bought && bought.units >= short) return { kind: 'buy', ...bought };
-  if (days !== null) return { kind: 'wait', days };
+  if (days !== null || coming) return { kind: 'wait', days };
   if (bought) return { kind: 'buy', ...bought };
   if (def && spend && !affordable) {
     const lacking = spend.missing(def.cost);
     for (const [id, n] of Object.entries(lacking)) {
       const next = deeper(id, spend.get(id) + n);
-      if (next) return { kind: 'build', maker: def.maker, defId: def.defId, lacking, next };
+      if (next) return { ...build(def), lacking, next };
     }
   }
   return sale(good, deps);
+}
+
+/** The fix that puts up a maker, with what a works needs beside it. */
+function build(def: MakerDef): Extract<Fix, { kind: 'build' }> {
+  return {
+    kind: 'build',
+    maker: def.maker,
+    defId: def.defId,
+    ...(def.maker === 'works'
+      ? { store: { reach: rules.buildReach, byTrain: gameMode() !== 'easy' } }
+      : {}),
+  };
+}
+
+/** Days a fix that builds takes until `short` units are there; 0 for any other. */
+function chainDays(fix: Fix, short: number, perDay: number): number {
+  let steps = 0;
+  let builds = false;
+  for (let f: Fix | undefined = fix; f; f = 'next' in f ? f.next : undefined) {
+    builds ||= f.kind === 'build' || f.kind === 'more';
+    steps++;
+  }
+  return builds ? short / (Math.max(0, perDay) + NEW_PER_DAY) + 2 * (steps - 1) : 0;
+}
+
+/** Days the fuel in store and in the tanks lasts the engines out; Infinity when none burn it. */
+function fuelDays(good: 'coal' | 'water', deps: SupplyDeps): number {
+  let perDay = 0;
+  let held = deps.stores.selected?.get(good) ?? 0;
+  for (const t of deps.fleet.trains) {
+    const rate = good === 'coal' ? t.coalRate : t.waterRate;
+    perDay += rate * t.maxSpeed * daySeconds() * RUNNING_SHARE;
+    held += good === 'coal' ? t.coal : t.water;
+  }
+  return perDay > 0 ? held / perDay : Infinity;
+}
+
+export interface FuelTrouble {
+  good: 'coal' | 'water';
+  /** the trains that stand dry of it; none while it only runs low */
+  trains: number[];
+  fix: Extract<Fix, { kind: 'fuel' }>;
+}
+
+/**
+ * What is wrong with the fleet's fuel: a train standing dry, or coal that lasts fewer than
+ * `FUEL_DAYS` with none measured coming in. Null when nothing is, or nothing here helps. The fix:
+ * fill the trains from store, else buy, else what brings the fuel.
+ */
+export function fuelTrouble(deps: SupplyDeps): FuelTrouble | null {
+  const dry = deps.fleet.trains.filter((t) => t.state === 'noFuel');
+  const good = dry.some((t) => t.coalRate > 0 && t.coal < 1)
+    ? 'coal'
+    : dry.some((t) => t.waterRate > 0 && t.water < 1)
+      ? 'water'
+      : dry.length
+        ? null
+        : 'coal';
+  if (!good) return null;
+  if (!dry.length && (fuelDays(good, deps) >= FUEL_DAYS || read(good, deps).perDay > 0))
+    return null;
+  const trains = dry.map((t) => t.id);
+  const store = deps.stores.selected;
+  // carts fill every tank at twice the materials
+  const want = dry.length
+    ? dry.reduce((a, t) => a + 2 * (good === 'coal' ? t.coalCap : t.waterCap), 0)
+    : 0;
+  let next: Fix | null = null;
+  if (dry.length && (store?.get(good) ?? 0) >= want) next = { kind: 'refuel', trains };
+  else if (dry.length) {
+    const bought = buyable(good, want - (store?.get(good) ?? 0), deps);
+    if (bought) next = { kind: 'buy', ...bought };
+  }
+  if (!next) {
+    const need = Math.max(want, (store?.get(good) ?? 0) + 100);
+    const found = fixFor(good, need, deps, new Set());
+    if (found && found.kind !== 'wait') next = found;
+  }
+  return next && { good, trains, fix: { kind: 'fuel', good, trains, next } };
 }
 
 export function supplyAdvice(good: string, need: number, deps: SupplyDeps): SupplyAdvice {
@@ -410,14 +571,17 @@ export function supplyAdvice(good: string, need: number, deps: SupplyDeps): Supp
     const def = cheapestDef(good, deps);
     fix =
       def && cargoClass(good) !== 'people'
-        ? {
-            kind: 'build',
-            maker: def.maker,
-            defId: def.defId,
-            lacking: deps.stores.selected?.missing(def.cost) ?? def.cost,
-          }
+        ? { ...build(def), lacking: deps.stores.selected?.missing(def.cost) ?? def.cost }
         : { kind: 'wait', days: null };
   }
+  // a train that stands dry comes before anything else
+  const dry = fuelTrouble(deps);
+  if (dry?.trains.length) fix = dry.fix;
+  const short = need - have;
+  const bought =
+    !dry?.trains.length && chainDays(fix, short, perDay) > LONG_DAYS
+      ? buyable(good, short, deps)
+      : null;
   return {
     good,
     have,
@@ -425,6 +589,9 @@ export function supplyAdvice(good: string, need: number, deps: SupplyDeps): Supp
     daysLeft: have >= need ? 0 : perDay > 0 ? (need - have) / perDay : null,
     makers: found.map((f) => f.maker),
     fix,
+    ...(bought && bought.units >= short
+      ? { alternative: { kind: 'buy' as const, ...bought } }
+      : {}),
   };
 }
 
