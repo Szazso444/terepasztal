@@ -90,6 +90,7 @@ describe('narrow stock frames', () => {
     expect(bogieFrame(atlas('rolling/bogie_f2'), undefined, 'bogie', 2)).toBe('rolling/bogie_f2');
     expect(loadFrame('heap', 3, true)).toBe('rolling/load_heap_n_f3');
     expect(loadFrame('heap', 3, false)).toBe('rolling/load_heap_f3');
+    expect(loadFrame('heap', 3, false, 'bathtub')).toBe('rolling/load_heap_bathtub_f3');
   });
 });
 
@@ -110,6 +111,8 @@ describe('cargo overlays', () => {
     expect(loadKind(wagon('wood_hopper'), 'stone')).toBe('heap');
     expect(loadKind(wagon('flatbed'), 'wood')).toBe('logs');
     expect(loadKind(wagon('flatbed'), 'wheat')).toBe('bales');
+    // food is not a stack of tree trunks
+    expect(loadKind(wagon('flatbed'), 'food')).toBe('crates');
   });
 
   it('lay nothing on a model that is closed on top, though its body class is a hopper', () => {

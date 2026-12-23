@@ -876,11 +876,14 @@ export class TrainRenderer {
           const thin = w.def.gauge === 'narrow';
           const seat = fit?.lift ? { ...ground, dz: ground.dz - fit.lift } : ground;
           const col = (PAL as unknown as Record<string, RGB>)[cargoDef(w.cargo).color] ?? PAL.white;
+          // laid from the far end to the near one, so that the nearer overlaps the farther
+          const near = Math.cos(angle) + Math.sin(angle) < 0 ? -1 : 1;
+          const own = fit?.own ? w.def.id : undefined;
           [c.load, ...c.loadMore].forEach((sprite, k, all) => {
-            const d = (k - (all.length - 1) / 2) * (fit?.spacing ?? 0.8);
+            const d = near * (k - (all.length - 1) / 2) * (fit?.spacing ?? 0.8);
             this.poseModel(
               sprite,
-              (f) => loadFrame(kind, f, thin),
+              (f) => loadFrame(kind, f, thin, own),
               x + Math.cos(angle) * d,
               y + Math.sin(angle) * d,
               shown,

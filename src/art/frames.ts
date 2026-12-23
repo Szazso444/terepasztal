@@ -108,12 +108,17 @@ export function structureFrame(
   if (!atlas.has(turned)) return key;
   return atlas.painted?.(key) && !atlas.painted(turned) ? key : turned;
 }
-/** The cargo overlay frame; narrow wagons have their own, smaller heaps and crates. */
-export function loadFrame(kind: string, facing: number, narrow: boolean) {
-  return `rolling/load_${kind}${narrow ? '_n' : ''}_f${facing}`;
+/**
+ * The cargo overlay frame; narrow wagons have their own, smaller heaps and crates, and a wagon `own`
+ * with a deep body a heap made to its opening (`LoadFit.own`).
+ */
+export function loadFrame(kind: string, facing: number, narrow: boolean, own?: string) {
+  return `rolling/load_${kind}${narrow ? '_n' : ''}${own ? `_${own}` : ''}_f${facing}`;
 }
+/** What lies on an open wagon. */
+export type LoadKind = 'heap' | 'logs' | 'bales' | 'crates' | 'none';
 /** Which cargo overlay a wagon shows for a cargo (none for liquids, people and closed wagons). */
-export function loadKind(def: WagonDef, cargo?: string | null): 'heap' | 'logs' | 'bales' | 'none' {
+export function loadKind(def: WagonDef, cargo?: string | null): LoadKind {
   const cls = cargo ? cargoClass(cargo) : def.carries;
   if (cls === 'liquid' || def.body === 'tank' || cls === 'people') return 'none';
   // under a roof the load is out of sight: an overlay would float on top of it
@@ -122,5 +127,6 @@ export function loadKind(def: WagonDef, cargo?: string | null): 'heap' | 'logs' 
   // its own model is closed on top (a covered hopper): the heap would stand on the lid
   if (def.load?.none) return 'none';
   if (cls === 'mineral') return 'heap';
-  return cargo === 'wheat' ? 'bales' : 'logs';
+  if (cargo === 'wheat') return 'bales';
+  return !cargo || cargo === 'wood' ? 'logs' : 'crates';
 }
