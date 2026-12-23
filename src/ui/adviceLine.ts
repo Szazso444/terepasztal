@@ -6,12 +6,13 @@
 import { buildingDef } from '../sim/buildings';
 import { cargoWord } from '../sim/cargo';
 import { stationDef } from '../sim/stations';
-import type { Fix, Maker, SupplyAdvice } from '../sim/supplyAdvice';
+import type { Fix, FuelTrouble, Maker, SupplyAdvice } from '../sim/supplyAdvice';
+import type { TrainGoal } from '../sim/trainGoal';
 import { STR } from '../strings';
 import { btn, el } from './dom';
 import { fmtDaysAbout, fmtDecimal, fmtMoney } from './numberFormat';
 import { setRich } from './resIcon';
-import { num, row, type TipDoc } from './tooltipDoc';
+import { action, num, row, text, type TipDoc } from './tooltipDoc';
 
 /** What a button of an advice does; the panels carry it out (`AdviceDoer`). */
 export type AdviceAct =
@@ -21,6 +22,12 @@ export type AdviceAct =
   | { kind: 'sell'; good: string; units: number }
   | { kind: 'depot' }
   | { kind: 'workshop' }
+  /** give a running train the stop at this station (`TrainLoop.serve`) */
+  | { kind: 'serve'; station: number }
+  /** fill the dry trains from store */
+  | { kind: 'refuel' }
+  /** send the train the advice names, to fetch what waits */
+  | { kind: 'send'; goal: TrainGoal }
   /** draw the cards this model is sure to be among */
   | { kind: 'draw'; defId: string }
   /** take up the track tool at this depot's gate */
@@ -35,6 +42,8 @@ export interface AdviceWords {
   /** green: it comes by itself; amber: something waits; red: nothing brings it yet */
   tone: 'good' | 'wait' | 'short';
   button?: { label: string; act: AdviceAct };
+  /** the quiet second way beside it */
+  second?: { label: string; act: AdviceAct };
 }
 
 export function defName(maker: 'station' | 'works', defId: string): string {
@@ -66,7 +75,13 @@ export function fixButton(fix: Fix): AdviceWords['button'] {
         (fix.why === 'full' ? depotButton() : showButton(fix.at))
       );
     case 'haul':
-      return depotButton();
+      return fix.send
+        ? { label: STR.supply.sendTrain, act: { kind: 'send', goal: fix.send } }
+        : depotButton();
+    case 'serve':
+      return { label: STR.supply.addStop, act: { kind: 'serve', station: fix.at.id } };
+    case 'refuel':
+      return { label: STR.supply.fillUp, act: { kind: 'refuel' } };
     case 'build':
       return (
         (fix.next && fixButton(fix.next)) || {
@@ -91,8 +106,6 @@ export function fixButton(fix: Fix): AdviceWords['button'] {
       };
     case 'fuel':
       return fixButton(fix.next);
-    case 'serve':
-    case 'refuel':
     case 'wait':
       return undefined;
   }
@@ -101,16 +114,25 @@ export function fixButton(fix: Fix): AdviceWords['button'] {
 const goodWord = (good: string) => cargoWord(good);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** One sentence about the good that is short, and the button that does it. */
+/** One sentence about the good that is short, the button that does it, and the second way. */
 export function adviceWords(a: SupplyAdvice): AdviceWords {
   const S = STR.supply;
-  const { fix } = a;
+  const { fix, alternative } = a;
   const good = goodWord(a.good);
   const button = fixButton(fix);
+  const other = alternative?.kind === 'buy' && button?.act.kind !== 'buy' ? alternative : null;
   const say = (text: string, tone: AdviceWords['tone']): AdviceWords => ({
     text,
     tone,
     ...(button ? { button } : {}),
+    ...(other
+      ? {
+          second: {
+            label: S.orBuy(other.units, fmtMoney(other.money)),
+            act: { kind: 'buy' as const, good: other.good, units: other.units },
+          },
+        }
+      : {}),
   });
   switch (fix.kind) {
     case 'serve':
@@ -118,9 +140,17 @@ export function adviceWords(a: SupplyAdvice): AdviceWords {
     case 'refuel':
       return say(S.refuel, 'short');
     case 'fuel': {
-      const said = adviceWords({ ...a, good: fix.good, fix: fix.next });
-      const lead = fix.trains.length ? S.dry(goodWord(fix.good)) : S.fuelLow(goodWord(fix.good));
-      return { ...said, text: `${lead} ${said.text}`, tone: 'short' };
+      const fuel = goodWord(fix.good);
+      const lead = fix.trains.length ? S.dry(fix.trains.length, fuel) : S.fuelLow(fuel);
+      const { next } = fix;
+      // where the button says it all, the sentence only says what is wrong
+      const plain =
+        next.kind === 'refuel' ||
+        next.kind === 'buy' ||
+        next.kind === 'more' ||
+        (next.kind === 'build' && !next.lacking);
+      const said = adviceWords({ ...a, good: fix.good, fix: next, alternative: undefined });
+      return say(plain ? `${lead}.` : `${lead}. ${said.text}`, 'short');
     }
     case 'standing': {
       const name = fix.at.name;
@@ -132,9 +162,11 @@ export function adviceWords(a: SupplyAdvice): AdviceWords {
     case 'haul':
       return say(S.haul(capital(good), fix.at.name), 'wait');
     case 'build': {
-      const what = a.makers.length
-        ? S.buildAnother(defName(fix.maker, fix.defId), good)
-        : S.nothingMakes(good, defName(fix.maker, fix.defId));
+      const name = defName(fix.maker, fix.defId);
+      // the button does the first thing on the way to it: the sentence says what that is for
+      const lack = fix.next && Object.entries(fix.lacking ?? {})[0];
+      if (lack) return say(S.needsFor(name, Math.ceil(lack[1]), goodWord(lack[0])), 'short');
+      const what = a.makers.length ? S.buildAnother(name, good) : S.nothingMakes(good, name);
       return say(fix.store?.depot ? `${what} ${S.besideDepot}` : what, 'short');
     }
     case 'more':
@@ -151,6 +183,24 @@ export function adviceWords(a: SupplyAdvice): AdviceWords {
         'good',
       );
   }
+}
+
+/** The fleet's fuel trouble in the same words as any other advice. */
+export function fuelWords(t: FuelTrouble): AdviceWords {
+  return adviceWords({
+    good: t.good,
+    have: 0,
+    perDay: 0,
+    daysLeft: null,
+    makers: [],
+    fix: t.fix,
+  });
+}
+
+/** Whether the fix is about the station: goods to fetch from it. */
+function atStation(fix: Fix, id: number): boolean {
+  if ((fix.kind === 'haul' || fix.kind === 'serve') && fix.at.id === id) return true;
+  return 'next' in fix && !!fix.next && atStation(fix.next, id);
 }
 
 /** A station or a works the player is looking at. */
@@ -175,16 +225,26 @@ export function placeWords(
   place: Place,
   short: readonly Short[],
   advise: (good: string, need: number) => SupplyAdvice,
+  trouble: FuelTrouble | null = null,
 ): AdviceWords | null {
   const S = STR.supply;
+  // coal that runs out is said where it can be fetched from
+  if (trouble && place.kind === 'station' && atStation(trouble.fix, place.id))
+    return fuelWords(trouble);
   for (const r of short) {
     if (r.short <= 0) continue;
     const a = advise(r.id, r.need);
     const good = goodWord(r.id);
     const needs = S.goalNeeds(Math.ceil(r.short), good);
     const { fix } = a;
-    if (fix.kind === 'haul' && place.kind === 'station' && fix.at.id === place.id)
-      return { text: `${S.noTrainHere} ${needs}`, tone: 'wait', button: depotButton() };
+    const inner = fix.kind === 'fuel' ? fix.next : fix;
+    if ((inner.kind === 'haul' || inner.kind === 'serve') && place.kind === 'station') {
+      if (inner.at.id === place.id) {
+        const button = fixButton(inner);
+        const head = inner.kind === 'serve' ? S.canStop(inner.name) : S.noTrainHere;
+        return { text: `${head} ${needs}`, tone: 'wait', ...(button ? { button } : {}) };
+      }
+    }
     const maker = a.makers.find((m) => m.kind === place.kind && m.id === place.id);
     if (!maker) continue;
     const here = fix.kind === 'standing' && fix.at.kind === place.kind && fix.at.id === place.id;
@@ -216,6 +276,15 @@ export function placeWords(
     }
   }
   return null;
+}
+
+/** An advice inside a tooltip: its sentence, its button and the second way. */
+export function adviceTip(w: AdviceWords, act: AdviceDoer): TipDoc {
+  return [
+    text(w.text),
+    ...(w.button ? [action(w.button.label, () => act(w.button!.act))] : []),
+    ...(w.second ? [action(w.second.label, () => act(w.second!.act))] : []),
+  ];
 }
 
 /**
@@ -264,6 +333,12 @@ export function adviceRow(w: AdviceWords, act: AdviceDoer, cls = 'advice'): HTML
     const { button } = w;
     const b = btn(button.label, () => act(button.act), 'advice-btn');
     b.dataset.k = 'advice';
+    out.append(b);
+  }
+  if (w.second) {
+    const { second } = w;
+    const b = btn(second.label, () => act(second.act), 'small advice-second');
+    b.dataset.k = 'advice2';
     out.append(b);
   }
   return out;

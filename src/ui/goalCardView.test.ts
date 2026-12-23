@@ -4,12 +4,16 @@ import {
   REWARD_MS,
   REWARD_SHORT_MS,
   blockerWords,
+  cardStep,
   consistCells,
   deliveries,
   goalKey,
   materials,
   rewardView,
+  swapGain,
+  type CardInput,
 } from './goalCardView';
+import type { AdviceWords } from './adviceLine';
 import type { Blocker, GoalRow, TrainGoal } from '../sim/trainGoal';
 
 const row = (id: string, have: number, need: number): GoalRow => ({
@@ -125,5 +129,76 @@ describe('rewardView', () => {
   it('is shorter from the third train on', () => {
     expect(rewardView(reward, 1).short).toBe(false);
     expect(rewardView(reward, 2)).toMatchObject({ short: true, ms: REWARD_SHORT_MS });
+  });
+});
+
+describe('cardStep', () => {
+  const step = (more: Partial<CardInput>) =>
+    cardStep({
+      trouble: null,
+      blocked: null,
+      ready: false,
+      send: null,
+      offer: null,
+      crowded: false,
+      advice: null,
+      stop: { defId: 'farm', name: 'Farm Halt' },
+      swap: false,
+      ...more,
+    });
+  const buy: AdviceWords = {
+    text: 'Iron can be bought.',
+    tone: 'short',
+    button: { label: 'Buy 3', act: { kind: 'buy', good: 'iron', units: 3 } },
+  };
+  const coal: AdviceWords = {
+    text: '2 trains stand without coal.',
+    tone: 'short',
+    button: { label: 'Fill them up', act: { kind: 'refuel' } },
+  };
+  const send = (kind: 'ready' | 'jam') => ({
+    kind,
+    depot: { id: 1, name: 'Depot' } as never,
+    insteadOf: null,
+    other: null,
+    cls: 'branch',
+    report: null,
+  });
+
+  it('says the fuel before anything of the goal, with the send one small press away', () => {
+    const s = step({ trouble: coal, advice: buy, ready: true, send: send('ready') });
+    expect(s?.text).toBe(coal.text);
+    expect(s?.second?.press).toBe('send');
+    expect(step({ trouble: coal, advice: buy })?.second).toBeUndefined();
+  });
+  it('has one gold button: build, or swap when a train is replaced', () => {
+    const go = step({ ready: true, send: send('ready') });
+    expect(go?.button?.press).toBe('send');
+    expect(go?.second).toBeUndefined();
+    const swap = step({ ready: true, send: send('ready'), swap: true });
+    expect(swap?.button?.label).not.toBe(go?.button?.label);
+  });
+  it('never makes a send into a jam the gold button', () => {
+    const offer = { cost: { iron: 2 }, affordable: true };
+    const s = step({ ready: true, send: send('jam'), offer });
+    expect(s?.button?.press).toBe('layLoop');
+    expect(s?.second?.press).toBe('send');
+  });
+  it('falls back to the advice, and to nothing', () => {
+    expect(step({ advice: buy })?.button?.label).toBe('Buy 3');
+    expect(step({})).toBeNull();
+  });
+});
+
+describe('swapGain', () => {
+  const old = { capacity: 100, speed: 4, power: 80 };
+  it('names what is better, the load first', () => {
+    expect(swapGain(old, { capacity: 138, speed: 8, power: 90 })).toContain('38%');
+    expect(swapGain(old, { capacity: 100, speed: 5, power: 80 })).toContain('25%');
+    expect(swapGain(old, old)).toBeTruthy();
+  });
+  it('keys a goal by whose place it takes', () => {
+    const goal = { locos: ['mav375'], wagons: [], depotId: null };
+    expect(goalKey({ ...goal, replaces: 4 } as TrainGoal)).not.toBe(goalKey(goal));
   });
 });

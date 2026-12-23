@@ -70,6 +70,12 @@ function renderBlock(b: Exclude<Block, { kind: 'picture' }>, atlas: AtlasRegistr
       if (b.tone) line.classList.add(`tt-${b.tone}`);
       return line;
     }
+    case 'action': {
+      const press = el('button', { type: 'button', class: 'btn small tt-action' });
+      press.append(...renderParts(b.parts, atlas));
+      press.addEventListener('click', b.run);
+      return press;
+    }
     case 'dim':
       return ttDim(...renderParts(b.parts, atlas));
     case 'hint':

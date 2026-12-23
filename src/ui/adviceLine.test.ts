@@ -33,6 +33,14 @@ const FIXES: Fix[] = [
   { kind: 'wait', days: 1.5 },
   { kind: 'wait', days: null },
   { kind: 'sell', good: 'wood', units: 5, money: 50 },
+  { kind: 'serve', at: { id: 2, x: 1, y: 1, name: 'Quarry' }, train: 3, name: 'MÁV 490 1' },
+  { kind: 'refuel', trains: [1, 2] },
+  {
+    kind: 'fuel',
+    good: 'coal',
+    trains: [1, 2],
+    next: { kind: 'refuel', trains: [1, 2] },
+  },
 ];
 
 describe('adviceWords', () => {
@@ -43,6 +51,25 @@ describe('adviceWords', () => {
       expect(w.text).not.toMatch(/undefined|week/);
       expect(!!w.button, fix.kind).toBe(fix.kind !== 'wait');
     }
+  });
+  it('offers buying as the quiet second way beside a long one', () => {
+    const w = adviceWords({
+      ...advice({ kind: 'build', maker: 'works', defId: 'grinder' }),
+      alternative: { kind: 'buy', good: 'iron', units: 12, money: 1340 },
+    });
+    expect(w.button?.act.kind).toBe('build');
+    expect(w.second?.act).toEqual({ kind: 'buy', good: 'iron', units: 12 });
+  });
+  it('counts the trains that stand dry and fills them with one press', () => {
+    const fix: Fix = {
+      kind: 'fuel',
+      good: 'coal',
+      trains: [1, 2],
+      next: { kind: 'refuel', trains: [1, 2] },
+    };
+    const w = adviceWords(advice(fix));
+    expect(w.text).toContain('2');
+    expect(w.button?.act).toEqual({ kind: 'refuel' });
   });
   it('presses the fix of the input a standing works lacks', () => {
     const next: Fix = { kind: 'buy', good: 'stone', units: 10, money: 90 };

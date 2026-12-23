@@ -11,28 +11,33 @@ import { goalSteps, type GoalStep } from '../sim/goalSteps';
 import { gateSpots, gateWords } from './depotView';
 import { stationDef } from '../sim/stations';
 import type { Train } from '../sim/trains';
-import { cargoName, cargoWord } from '../sim/cargo';
+import { cargoName } from '../sim/cargo';
 import type { GoalPlan, TrainGoal } from '../sim/trainGoal';
 import type { TrainLoop } from '../sim/trainLoop';
 import { nextGoals } from '../sim/suggestTrain';
 import { STR } from '../strings';
-import { PlaceSlot, aboutDays, adviceWords, type AdviceDoer } from './adviceLine';
+import { aboutDays, adviceWords, fuelWords, type AdviceDoer } from './adviceLine';
+import type { FuelTrouble } from '../sim/supplyAdvice';
 import { btn, el, fmtInt } from './dom';
 import { vehicleArt } from './economyParts';
 import {
   blockerWords,
+  cardStep,
   changeLine,
   consistCells,
   deliveries,
+  figures,
   goalKey,
   materials,
-  spent,
+  replacesOf,
   stepBlocker,
+  swapGain,
   type BlockerNames,
+  type CardButton,
+  type CardStep,
   type ConsistCell,
 } from './goalCardView';
 import { costChips, resIcon, setRich } from './resIcon';
-import { costRich } from './resTokens';
 import { loopOffer, sendStep, stopFor, type LoopOffer, type SendStep } from './sendView';
 import { ageName } from './saveSlots';
 import { ttAttach, ttText } from './tooltip';
@@ -46,10 +51,8 @@ const OFFER_AFTER = 12;
 const NEXT_MS = 3000;
 /** How often the gate and the line are asked, ms: it looks for a route. */
 const SEND_MS = 500;
-/** How long the line about spent material stays, ms. */
-const USED_MS = 30000;
-/** Goods a train burns under way. */
-const FUELS = new Set(['coal', 'oil', 'water']);
+/** How often the fleet's fuel is looked at, ms: it looks for a way to more of it. */
+const FUEL_MS = 700;
 
 export interface GoalCardHost {
   loop: TrainLoop;
@@ -57,7 +60,9 @@ export interface GoalCardHost {
   act: AdviceDoer;
   toast(m: string, k?: 'info' | 'warn' | 'good'): void;
   /** a train sent from the card: what was built is shown, then the camera goes with it */
-  sent(train: Train, built: string[]): void;
+  sent(train: Train, built: string[], goal: TrainGoal): void;
+  /** run a change of the world so that it can be undone (`Commands.act`) */
+  run<T>(fn: () => T): T;
 }
 
 /** What the words about a goal's next step are filled in from. */
@@ -84,12 +89,11 @@ export function goalNames(loop: TrainLoop): BlockerNames {
   };
 }
 
-interface RowParts {
+interface CellParts {
   root: HTMLElement;
   fill: HTMLElement;
   count: HTMLElement;
   added: HTMLElement;
-  when: HTMLElement;
 }
 
 /** The consist as pictures, ghosts for what is still to build. */
@@ -109,6 +113,31 @@ export function consistStrip(atlas: AtlasRegistry, cells: readonly ConsistCell[]
       return cell;
     }),
   );
+}
+
+/**
+ * The train a goal takes the place of, small, an arrow, then the new one; and in words what the new
+ * one does better. Null when the goal takes no train's place, or it has gone.
+ */
+export function swapView(
+  loop: TrainLoop,
+  atlas: AtlasRegistry,
+  goal: TrainGoal,
+): { old: HTMLElement; said: string } | null {
+  const id = replacesOf(goal);
+  const train = id === null ? null : loop.deps.fleet.byId(id);
+  if (!train) return null;
+  const was = {
+    locos: train.locos.map((l) => l.def.id),
+    wagons: train.wagons.map((w) => w.def.id),
+  };
+  const old = el(
+    'span',
+    { class: 'gc-old', title: train.name },
+    consistStrip(atlas, consistCells({ ...was, depotId: null }, [])),
+    el('span', { class: 'gc-arrow', text: '→' }),
+  );
+  return { old, said: STR.goalCard.insteadOf(train.name, swapGain(figures(was), figures(goal))) };
 }
 
 /** The trains the game proposes, each a button that makes it the goal (the card and the reward). */
@@ -158,16 +187,19 @@ export class NextGoals {
       );
       b.dataset.k = `next${i}`;
       const said = changeLine(goal, owned, biggest, plan.unlearned.length > 0, made);
+      const swap = swapView(loop, atlas, goal);
       const price = costChips(atlas, plan.cost);
       b.replaceChildren(
+        ...(swap ? [swap.old] : []),
         consistStrip(atlas, consistCells(goal, plan.toBuild)),
-        el('span', { class: 'gc-engine', text: said.engine }),
-        el('span', { class: 'gc-change', text: said.brings }),
+        el('span', { class: 'gc-engine', text: swap ? swap.said : said.engine }),
+        ...(swap ? [] : [el('span', { class: 'gc-change', text: said.brings })]),
         ...(price.length
           ? [el('span', { class: 'gc-price' }, el('span', { text: STR.sendStep.costs }), ...price)]
           : []),
       );
-      b.setAttribute('aria-label', `${STR.goalCard.pick}: ${said.engine}. ${said.brings}`);
+      const label = swap ? swap.said : `${said.engine}. ${said.brings}`;
+      b.setAttribute('aria-label', `${STR.goalCard.pick}: ${label}`);
       return b;
     });
   }
@@ -180,37 +212,31 @@ export class GoalCard {
   private readonly train = el('button', { class: 'gc-train', type: 'button' });
   private readonly summary = el('span', { class: 'gc-summary' });
   private readonly title = el('span', { class: 'gc-title' });
+  private readonly caption = el('span', { class: 'gc-caption' });
   private readonly close: HTMLButtonElement;
-  private readonly pips = el('div', { class: 'gc-steps' });
-  private readonly jam = el('div', { class: 'gc-jam' });
-  private readonly rowsBox = el('div', { class: 'gc-rows' });
-  private pipsKey = '';
+  private readonly cells = el('div', { class: 'gc-cells' });
+  private readonly more = el('span', { class: 'gc-more' });
+  private readonly say = el('div', { class: 'gc-say' });
+  private readonly main: HTMLButtonElement;
+  private readonly second: HTMLButtonElement;
+  private step: CardStep | null = null;
   /** when trains could first be proposed, game time; null while they cannot */
   private since: number | null = null;
-  private readonly doneLine = el('div', { class: 'gc-done' });
-  private readonly usedLine = el('div', { class: 'gc-used' });
-  private readonly more = el('div', { class: 'gc-more' });
-  private readonly slot: PlaceSlot;
-  private readonly gold: HTMLButtonElement;
-  private readonly anyway: HTMLButtonElement;
-  private readonly loopToo: HTMLButtonElement;
-  private readonly say = el('div', { class: 'gc-say' });
-  private goldAct: () => void = () => this.send();
   private sendCache: { key: string; at: number; value: SendStep | null } | null = null;
   private offerCache: { key: string; at: number; value: LoopOffer | null } | null = null;
-  /** the store as last shown, and what has gone from it since the goal was set */
+  private fuelCache: { at: number; value: FuelTrouble | null } | null = null;
+  /** the store as last shown */
   private seen = new Map<string, number>();
-  /** what has just come in, shown on its row or cell until `until` */
+  /** what has just come in, shown on its cell until `until` */
   private readonly came = new Map<string, { n: number; until: number }>();
   private days = new Map<string, number | null>();
   private daysAt = -Infinity;
-  private readonly used = new Map<string, { n: number; at: number }>();
   private readonly goalBody: HTMLElement;
   private readonly nextBody = el('div', { class: 'gc-body gc-nexts' });
+  private readonly stepBox: HTMLElement;
 
-  private readonly rows = new Map<string, RowParts>();
+  private readonly parts = new Map<string, CellParts>();
   private stripKey = '';
-  private doneKey = '';
   private nextKey = '';
   /** the goal shown, by its vehicles */
   private key = '';
@@ -220,45 +246,27 @@ export class GoalCard {
   private told = '';
   /** the player put the proposals away, for this page */
   private dismissed = false;
+  /** the fuel trouble put away while there is no goal, until it changes */
+  private quietFuel = '';
 
   constructor(private readonly h: GoalCardHost) {
     this.next = new NextGoals(h);
-    this.slot = new PlaceSlot(h.act);
     this.close = btn('×', () => this.drop(), 'panel-x gc-x');
-    this.gold = btn(STR.goalCard.buildAndSend, () => this.goldAct(), 'gc-gold');
-    this.anyway = btn(STR.sendStep.sendAnyway, () => this.send(), 'small gc-anyway');
-    this.loopToo = btn(
-      STR.sendStep.layLoop,
-      () => {
-        const step = this.sendCache?.value;
-        if (step) h.act({ kind: 'loop', depotId: step.depot.id, cls: step.cls });
-      },
-      'small gc-anyway',
-    );
+    this.main = btn('', () => this.press(this.step?.button), 'gc-gold');
+    this.second = btn('', () => this.press(this.step?.second), 'small gc-second');
     ttAttach(this.say, 'goal-gates', () => {
       const report = this.report();
       return report ? [ttText(report)] : [];
     });
     this.train.addEventListener('click', () => h.act({ kind: 'depot' }));
     ttAttach(this.train, 'goal-train', () => [ttText(STR.goalCard.openHint)]);
-    this.goalBody = el(
-      'div',
-      { class: 'gc-body' },
-      this.pips,
-      this.rowsBox,
-      this.more,
-      this.doneLine,
-      this.usedLine,
-      this.slot.root,
-      this.jam,
-      this.say,
-      this.gold,
-      this.anyway,
-      this.loopToo,
-    );
+    this.stepBox = el('div', { class: 'gc-step' }, this.say, this.main, this.second);
+    this.goalBody = el('div', { class: 'gc-body' }, this.cells);
     this.root.append(
-      el('div', { class: 'gc-head' }, this.train, this.title, this.summary, this.close),
+      el('div', { class: 'gc-head' }, this.title, this.caption, this.summary, this.close),
+      this.train,
       this.goalBody,
+      this.stepBox,
       this.nextBody,
     );
     this.root.style.display = 'none';
@@ -266,7 +274,23 @@ export class GoalCard {
 
   private drop() {
     if (this.h.loop.goal) this.h.loop.setGoal(null);
+    else if (this.fuelCache?.value) this.quietFuel = fuelKey(this.fuelCache.value);
     else this.dismissed = true;
+    this.update(true);
+  }
+
+  private press(b: CardButton | undefined) {
+    if (!b || b.disabled) return;
+    if (b.press === 'send') this.send();
+    else if (b.press === 'layLoop') {
+      const goal = this.h.loop.goal;
+      const offer = goal && this.offerNow(goal);
+      if (offer) offer.lay();
+    } else this.h.act(b.press.act);
+    this.sendCache = null;
+    this.offerCache = null;
+    this.fuelCache = null;
+    this.daysAt = -Infinity;
     this.update(true);
   }
 
@@ -275,9 +299,7 @@ export class GoalCard {
     if (!goal) return;
     const res = this.h.loop.buildAndSend(goal);
     // a refusal is not said again here: the card asks the gate and shows what is in the way
-    if (res.kind === 'sent') this.h.sent(res.train, res.built);
-    this.sendCache = null;
-    this.update(true);
+    if (res.kind === 'sent') this.h.sent(res.train, res.built, goal);
   }
 
   private sendNow(goal: TrainGoal): SendStep | null {
@@ -296,8 +318,16 @@ export class GoalCard {
     const now = performance.now();
     const held = this.offerCache;
     if (held && held.key === key && now - held.at < SEND_MS) return held.value;
-    const value = loopOffer(this.h.loop, goal);
+    const value = loopOffer(this.h.loop, goal, (fn) => this.h.run(fn));
     this.offerCache = { key, at: now, value };
+    return value;
+  }
+
+  private fuelNow(): FuelTrouble | null {
+    const now = performance.now();
+    if (this.fuelCache && now - this.fuelCache.at < FUEL_MS) return this.fuelCache.value;
+    const value = this.h.loop.fuelTrouble();
+    this.fuelCache = { at: now, value };
     return value;
   }
 
@@ -308,52 +338,29 @@ export class GoalCard {
     return gateWords(step.report, gateSpots(step.depot, step.depot.gateTiles()));
   }
 
-  /** The last step: one sentence at most, and one gold button that is the next thing to do. */
-  private drawSend(ready: boolean, step: SendStep | null, offer: LoopOffer | null) {
-    const S = STR.sendStep;
-    let text = '';
-    let gold: string = STR.goalCard.buildAndSend;
-    let act = () => this.send();
-    const kind = ready ? (step?.kind ?? 'ready') : null;
-    if (kind === 'ready') {
-      if (step?.insteadOf) text = S.elsewhere(step.depot.name);
-    } else if (kind === 'jam') {
-      const { depot, cls } = step!;
-      text = S.jam;
-      gold = offer ? S.layLoopFor(costRich(offer.cost)) : S.layLoop;
-      act = offer
-        ? () => {
-            offer.lay();
-            this.sendCache = null;
-            this.offerCache = null;
-            this.update(true);
-          }
-        : () => this.h.act({ kind: 'loop', depotId: depot.id, cls });
-    } else if (kind === 'busy') text = S.busy;
-    else if (kind === 'noStation') {
-      text = S.noStation;
-      const goal = this.h.loop.goal!;
-      const stop = goalNames(this.h.loop).stop(goal);
-      gold = S.place(stop.name);
-      act = () => this.h.act({ kind: 'build', maker: 'station', defId: stop.defId });
-    } else if (kind === 'noTrack' || kind === 'noWay') {
-      const { depot, cls } = step!;
-      text = kind === 'noTrack' ? S.noTrack : S.noWay;
-      gold = STR.goalCard.trackButton;
-      act = () => this.h.act({ kind: 'track', depotId: depot.id, cls });
-    }
-    this.goldAct = act;
-    setRich(this.gold, gold);
-    this.gold.disabled = kind === 'busy' || (kind === 'jam' && offer?.affordable === false);
-    this.gold.style.display = ready ? '' : 'none';
-    this.anyway.style.display = kind === 'jam' ? '' : 'none';
-    this.say.textContent = text;
-    this.say.classList.toggle('calm', kind === 'ready' || kind === 'busy');
+  /** The one sentence and its buttons. */
+  private drawStep(step: CardStep | null) {
+    this.step = step;
+    this.stepBox.style.display = step ? '' : 'none';
+    this.say.textContent = '';
+    if (step?.text) setRich(this.say, step.text);
+    this.say.className = `gc-say ${step?.tone ?? ''}`;
+    const draw = (b: HTMLButtonElement, spec: CardButton | undefined) => {
+      b.style.display = spec ? '' : 'none';
+      if (!spec) return;
+      if (b.dataset.said !== spec.label) {
+        b.dataset.said = spec.label;
+        setRich(b, spec.label);
+      }
+      b.disabled = !!spec.disabled;
+    };
+    draw(this.main, step?.button);
+    draw(this.second, step?.second);
   }
 
   /**
    * Arrivals since the card was last looked at, after a screen or a fast-forward too: each stands
-   * at its row for a moment. `seen` is the store as last shown, updated here.
+   * at its cell for a moment. `seen` is the store as last shown, updated here.
    */
   private lookAt(rows: GoalPlan['rows'], visible: boolean, now: number) {
     if (!visible) return;
@@ -362,6 +369,7 @@ export class GoalCard {
       const n = had === undefined ? 0 : Math.floor(r.have) - Math.floor(had);
       if (n > 0 && had! < r.need) this.came.set(r.id, { n, until: now + PULSE_MS });
     }
+    this.seen = new Map(rows.map((r) => [r.id, r.have]));
   }
 
   private arrival(id: string, now: number): string {
@@ -382,39 +390,34 @@ export class GoalCard {
     return this.days;
   }
 
-  /** What has gone from the store since it was last shown, said quietly. */
-  private drawUsed(rows: GoalPlan['rows'], visible: boolean, now: number) {
-    if (visible) {
-      for (const { id, used } of spent(this.seen, rows))
-        this.used.set(id, { n: (this.used.get(id)?.n ?? 0) + used, at: now });
-      this.seen = new Map(rows.map((r) => [r.id, r.have]));
-    }
-    const said = [...this.used]
-      .filter(([, u]) => now - u.at < USED_MS)
-      .map(([id, u]) =>
-        (FUELS.has(id) ? STR.sendStep.burnt : STR.sendStep.used)(cargoWord(id), u.n),
-      );
-    this.usedLine.textContent = said.join(' · ');
-  }
-
   /** Look at the goal and write what differs; `hidden` keeps the card away (not the field view). */
   update(visible: boolean) {
     const goal = this.h.loop.goal;
+    const trains = this.h.loop.deps.fleet.trains.length > 0;
+    let trouble: FuelTrouble | null = null;
     if (goal) this.drawGoal(goal, visible);
-    else this.forget();
-    const offering = !goal && !this.dismissed && this.h.loop.deps.fleet.trains.length > 0;
+    else {
+      this.forget();
+      trouble = visible && trains ? this.fuelNow() : null;
+      if (trouble && fuelKey(trouble) === this.quietFuel) trouble = null;
+    }
+    const offering = !goal && !this.dismissed && trains;
     if (!offering) this.since = null;
     else this.since ??= this.h.loop.now();
     const proposals = offering && this.h.loop.now() - this.since! >= OFFER_AFTER;
-    const offered = proposals && visible ? this.next.get(performance.now()) : [];
-    if (!goal) this.drawNext(offered);
+    const offered = proposals && visible && !trouble ? this.next.get(performance.now()) : [];
+    if (!goal) {
+      this.drawNext(offered, !!trouble);
+      this.drawStep(trouble ? fromFuel(trouble) : null);
+    }
     this.goalBody.style.display = goal ? '' : 'none';
-    this.nextBody.style.display = goal ? 'none' : '';
+    this.nextBody.style.display = goal || trouble ? 'none' : '';
     this.train.style.display = goal ? '' : 'none';
-    this.title.style.display = goal ? 'none' : '';
+    this.title.style.display = goal || trouble ? 'none' : '';
+    this.caption.style.display = goal ? '' : 'none';
     this.summary.style.display = goal ? '' : 'none';
-    this.root.classList.toggle('proposals', !goal);
-    this.root.style.display = visible && (goal || offered.length) ? '' : 'none';
+    this.root.classList.toggle('proposals', !goal && !trouble);
+    this.root.style.display = visible && (goal || trouble || offered.length) ? '' : 'none';
   }
 
   private forget() {
@@ -422,17 +425,17 @@ export class GoalCard {
     this.wasReady = null;
     this.have.clear();
     this.seen.clear();
-    this.used.clear();
     this.came.clear();
     this.days.clear();
     this.sendCache = null;
     this.root.classList.remove('ready');
   }
 
-  private drawNext(goals: readonly TrainGoal[]) {
+  private drawNext(goals: readonly TrainGoal[], trouble: boolean) {
     this.title.textContent = STR.goalCard.nextTitle;
     this.close.title = STR.goalCard.notNow;
     this.close.setAttribute('aria-label', STR.goalCard.notNow);
+    if (trouble) return;
     const key = JSON.stringify(goals.map((g) => [g, this.h.loop.plan(g).cost]));
     if (key === this.nextKey) return;
     this.nextKey = key;
@@ -446,23 +449,24 @@ export class GoalCard {
     if (key !== this.key) {
       this.forget();
       this.key = key;
-      for (const r of this.rows.values()) r.root.remove();
-      this.rows.clear();
+      this.stripKey = '';
+      for (const r of this.parts.values()) r.root.remove();
+      this.parts.clear();
       restart(this.root, 'arrived');
     }
     this.close.title = STR.goalCard.drop;
     this.close.setAttribute('aria-label', STR.goalCard.drop);
     const plan = loop.plan(goal);
     const ready = plan.ready && goal.locos.length > 0;
+    const swap = replacesOf(goal) !== null;
 
     const cells = consistCells(goal, plan.toBuild);
     const stripKey = JSON.stringify(cells);
     if (stripKey !== this.stripKey) {
       this.stripKey = stripKey;
-      this.train.replaceChildren(
-        el('span', { class: 'gc-caption', text: STR.goalCard.caption }),
-        consistStrip(atlas, cells),
-      );
+      const old = swapView(loop, atlas, goal);
+      this.train.replaceChildren(...(old ? [old.old] : []), consistStrip(atlas, cells));
+      this.train.dataset.said = old?.said ?? '';
     }
 
     const came = deliveries(this.have, plan.rows);
@@ -472,54 +476,42 @@ export class GoalCard {
     const at = steps?.findIndex((s) => !s.done) ?? -1;
     const step: GoalStep | null = at >= 0 ? steps![at] : null;
     const early = !!step && step.kind !== 'materials';
-    this.drawPips(steps, at);
+    // the title line: what this is, and where on the way the player stands
+    this.caption.textContent =
+      this.train.dataset.said ||
+      (early
+        ? `${STR.goalCard.caption} · ${STR.goalCard.stepTitle(
+            STR.sendStep.stepName[step.kind],
+            at + 1,
+            steps!.length,
+          )}`
+        : STR.goalCard.caption);
+
     const mats = materials(plan);
     if (early) mats.rows = [];
     this.lookAt(plan.rows, visible, now);
     const days = this.daysLeft(mats.rows, now);
-    const shown = mats.rows.map((r) => {
-      const p = this.rows.get(r.id) ?? this.addRow(r.id);
-      p.count.textContent = `${fmtInt(Math.floor(r.have))} / ${fmtInt(r.need)}`;
+    const shown = (early ? [] : [...mats.rows, ...mats.done]).map((r) => {
+      const p = this.parts.get(r.id) ?? this.addCell(r.id);
+      const short = r.short > 0;
+      p.root.classList.toggle('short', short);
+      p.count.textContent = `${fmtInt(Math.floor(r.have))}/${fmtInt(Math.ceil(r.need))}`;
       p.fill.style.width = `${Math.min(100, (r.have / r.need) * 100)}%`;
       const add = this.arrival(r.id, now);
       if (add && p.added.textContent !== add) restart(p.root, 'tick');
       p.added.textContent = add;
-      const left = days.get(r.id);
-      p.when.textContent = left === null || left === undefined ? '' : aboutDays(left);
+      const left = short ? days.get(r.id) : null;
+      const word = cargoName(r.id);
+      p.root.title = left === null || left === undefined ? word : `${word} · ${aboutDays(left)}`;
       return p.root;
     });
-    if (
-      shown.some((r, i) => this.rowsBox.children[i] !== r) ||
-      shown.length !== this.rowsBox.childElementCount
-    )
-      this.rowsBox.replaceChildren(...shown);
     this.more.textContent = mats.more && !early ? STR.goalCard.more(mats.more) : '';
-
-    // those that are there, a small cell each with its figures
-    const done = early ? [] : mats.done;
-    const doneKey = done
-      .map((r) => `${r.id} ${Math.floor(r.have)}/${Math.ceil(r.need)} ${this.arrival(r.id, now)}`)
-      .join();
-    if (doneKey !== this.doneKey) {
-      this.doneKey = doneKey;
-      this.doneLine.replaceChildren(
-        ...done.map((r) => {
-          const cell = el(
-            'span',
-            { class: 'gc-cell' },
-            resIcon(atlas, r.id),
-            el('span', { text: `${fmtInt(Math.floor(r.have))}/${fmtInt(Math.ceil(r.need))}` }),
-          );
-          const add = this.arrival(r.id, now);
-          if (add) cell.append(el('span', { class: 'gc-added', text: add }));
-          cell.title = cargoName(r.id);
-          return cell;
-        }),
-      );
-    }
-    this.drawUsed(early ? [] : plan.rows, visible, now);
-    const filled = came.some((c) => c.filled);
-    if (filled) restart(this.doneLine, 'tick');
+    if (this.more.textContent) shown.push(this.more);
+    if (
+      shown.some((r, i) => this.cells.children[i] !== r) ||
+      shown.length !== this.cells.childElementCount
+    )
+      this.cells.replaceChildren(...shown);
 
     const names = goalNames(loop);
     const next = step ? stepBlocker(step) : null;
@@ -535,26 +527,29 @@ export class GoalCard {
       plan.blockers.length > 0 &&
       plan.blockers.every((b) => b.kind === 'stop' && b.own);
     const offer = (ready || crowded) && send?.kind === 'jam' ? this.offerNow(goal) : null;
-    const loopFirst = crowded && !!offer;
-    this.slot.show(
-      ready || loopFirst
-        ? null
-        : (blocked ?? (first ? adviceWords(loop.advice(first.id, first.need)) : null)),
+    const trouble = visible ? this.fuelNow() : null;
+    this.drawStep(
+      cardStep({
+        trouble: trouble ? fuelWords(trouble) : null,
+        blocked: ready ? null : blocked,
+        ready,
+        send,
+        offer,
+        crowded,
+        advice: first && !blocked ? adviceWords(loop.advice(first.id, first.need)) : null,
+        stop: names.stop(goal),
+        swap,
+      }),
     );
-    // one sentence: a blocker in the way speaks for itself
-    this.jam.textContent = !ready && !blocked && send?.kind === 'jam' ? STR.sendStep.jam : '';
-    this.drawSend(ready || loopFirst, send, offer);
-    this.loopToo.style.display = crowded && !offer && send?.kind === 'jam' ? '' : 'none';
-    if (loopFirst) this.anyway.style.display = 'none';
     this.root.classList.toggle('ready', ready);
+    this.summary.removeAttribute('title');
+    delete this.summary.dataset.rich;
     if (ready) {
-      setRich(this.summary, STR.goalCard.ready);
       this.summary.className = 'gc-summary good';
-      delete this.summary.dataset.rich;
+      this.summary.textContent = STR.goalCard.ready;
     } else if (early) {
       this.summary.className = 'gc-summary wait';
       this.summary.textContent = `${at + 1}/${steps!.length}`;
-      delete this.summary.dataset.rich;
     } else if (first) {
       this.summary.className = 'gc-summary short';
       this.summary.replaceChildren(
@@ -562,11 +557,9 @@ export class GoalCard {
         resIcon(atlas, first.id),
       );
       this.summary.title = STR.goalCard.short(Math.ceil(first.short), cargoName(first.id));
-      delete this.summary.dataset.rich;
     } else {
       this.summary.className = 'gc-summary wait';
       this.summary.textContent = '!';
-      delete this.summary.dataset.rich;
     }
 
     // "ready" is told once, on the change to it: a goal that was ready when set says nothing
@@ -575,46 +568,46 @@ export class GoalCard {
       this.h.toast(STR.goalCard.readyToast, 'good');
       sfx('milestone.first');
       restart(this.root, 'arrived');
-    } else if (filled) sfx('train.goods');
+    } else if (came.some((c) => c.filled)) sfx('train.goods');
     this.wasReady = ready;
   }
 
-  /** Where the player stands on the way to a new model: a pip a step, and the number. */
-  private drawPips(steps: readonly GoalStep[] | null, at: number) {
-    const key = steps ? JSON.stringify([steps.map((s) => [s.kind, s.done]), at]) : '';
-    if (key === this.pipsKey) return;
-    this.pipsKey = key;
-    this.pips.replaceChildren(
-      ...(steps && at >= 0
-        ? [
-            ...steps.map((s, i) => el('i', { class: s.done ? 'done' : i === at ? 'now' : '' })),
-            el('span', {
-              text: `${STR.goalCard.step(at + 1, steps.length)}: ${STR.sendStep.stepName[steps[at].kind]}`,
-            }),
-          ]
-        : []),
-    );
-  }
-
-  private addRow(id: string): RowParts {
+  private addCell(id: string): CellParts {
     const fill = el('i');
     const count = el('span', { class: 'gc-count' });
     const added = el('span', { class: 'gc-added' });
-    const when = el('span', { class: 'gc-when' });
     const root = el(
       'div',
-      { class: 'gc-row' },
+      { class: 'gc-cell' },
       resIcon(this.h.atlas, id),
-      el('span', { class: 'gc-bar' }, fill),
       count,
+      el('span', { class: 'gc-bar' }, fill),
       added,
-      when,
     );
-    root.title = cargoName(id);
-    const parts = { root, fill, count, added, when };
-    this.rows.set(id, parts);
+    const parts = { root, fill, count, added };
+    this.parts.set(id, parts);
     return parts;
   }
+}
+
+/** The same trouble, for the player who put it away. */
+function fuelKey(t: FuelTrouble) {
+  return `${t.good}:${t.trains.join()}`;
+}
+
+/** A fuel trouble as the card's step, with no goal. */
+function fromFuel(t: FuelTrouble): CardStep | null {
+  return cardStep({
+    trouble: fuelWords(t),
+    blocked: null,
+    ready: false,
+    send: null,
+    offer: null,
+    crowded: false,
+    advice: null,
+    stop: { defId: '', name: '' },
+    swap: false,
+  });
 }
 
 /** Play an element's animation of a class from the start again. */
