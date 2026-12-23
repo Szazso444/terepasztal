@@ -112,6 +112,8 @@ export interface Built {
 export interface LoopResult {
   mode: GameMode;
   seed: number;
+  /** what one train cost in this run, under its tables */
+  cost: Record<string, number>;
   /** real minute each train was built (crafted engine and three wagons) */
   built: Built[];
   /** per real minute: stock of each material where building pays from, money, trains running */
@@ -220,6 +222,7 @@ export class LoopPlayer {
     this.res = {
       mode,
       seed,
+      cost: {},
       built: [],
       samples: [],
       made: [],
@@ -319,6 +322,7 @@ export class LoopPlayer {
     this.res.delivered.push(this.delivered);
     this.res.fuelTaken.push(this.fuelTaken);
     const cost = trainCost(w);
+    this.res.cost = cost;
     for (const m of MATERIALS) if (stock[m] < (cost[m] ?? 0)) this.res.short[m]++;
     this.res.dry += this.trains.filter(
       (t) => t.state === 'noFuel' || t.state === 'stranded',

@@ -11,7 +11,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   LoopPlayer,
-  trainCost,
   price,
   MATERIALS,
   type LoopOptions,
@@ -30,17 +29,18 @@ const WORKS: Tables['works'] = {
 
 /** The changes tried; nothing here is in the game's data. */
 export const PROPOSALS: Record<string, Tables> = {
+  // cheaper trains; harvest, and with it contracts, food and town growth, left as it is
   proposal: {
-    production: HARVEST.map((v) => v * 2),
-    loco: { iron: 24, wood: 12, stone: 5 },
-    wagon: { iron: 12, wood: 6, stone: 2 },
+    loco: { iron: 16, wood: 8, stone: 3 },
+    wagon: { iron: 8, wood: 4, stone: 1 },
     works: WORKS,
     fuel: 0.5,
   },
-  // harvest, and with it contracts, food and town growth, left as it is
+  // twice the harvest, and trains half as dear again as above
   alternative: {
-    loco: { iron: 16, wood: 8, stone: 3 },
-    wagon: { iron: 8, wood: 4, stone: 1 },
+    production: HARVEST.map((v) => v * 2),
+    loco: { iron: 24, wood: 12, stone: 5 },
+    wagon: { iron: 12, wood: 6, stone: 2 },
     works: WORKS,
     fuel: 0.5,
   },
@@ -53,7 +53,7 @@ const tables = env.TRAIN_LOOP === 'today' ? undefined : PROPOSALS[env.TRAIN_LOOP
 const n = (v: number) => Math.round(v);
 const row = (cells: (string | number)[]) => `| ${cells.join(' | ')} |`;
 
-function report(name: string, p: LoopPlayer, r: LoopResult) {
+function report(name: string, r: LoopResult) {
   const at = (m: number) => Math.min(m, r.samples.length - 1);
   const marks = [10, 20, 30, 60, 90, 120].filter((m) => m <= MIN);
   const engines = (m: number) => r.built.filter((b) => b.minute <= m).length;
@@ -65,7 +65,7 @@ function report(name: string, p: LoopPlayer, r: LoopResult) {
   const gaps = r.built.map((b, i) => n(b.minute - (i ? r.built[i - 1].minute : 0)));
   console.log(`\n## ${name}: ${r.mode}, seed ${r.seed}`);
   console.log(
-    `train cost ${JSON.stringify(trainCost(p.w))}; lines ${r.lineLength.join(' + ')} tiles; base network at ` +
+    `train cost ${JSON.stringify(r.cost)}; lines ${r.lineLength.join(' + ')} tiles; base network at ` +
       `${r.networkAt === null ? 'never' : n(r.networkAt) + ' min'}; built ${JSON.stringify(r.placed)}`,
   );
   console.log(row(['minute', ...marks]));
@@ -103,7 +103,7 @@ function payback(o: LoopOptions) {
   };
   const without = run(0);
   const with1 = run(1);
-  const cost = Object.entries(trainCost(with1.p.w)).reduce((a, [k, v]) => a + v * price(k), 0);
+  const cost = Object.entries(with1.r.cost).reduce((a, [k, v]) => a + v * price(k), 0);
   const built = with1.r.built[0]?.minute;
   const gain = (m: number) =>
     with1.r.delivered[m] - without.r.delivered[m] - (with1.r.fuelTaken[m] - without.r.fuelTaken[m]);
@@ -162,7 +162,7 @@ describe.runIf(env.TRAIN_LOOP)('train loop tables', () => {
         } else
           for (const player of list(env.PLAYERS, 'planner,eager')) {
             const p = new LoopPlayer({ ...o, eager: player === 'eager' });
-            report(`${env.TRAIN_LOOP}, ${player}`, p, p.run(MIN));
+            report(`${env.TRAIN_LOOP}, ${player}`, p.run(MIN));
           }
       });
 });
