@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AGE_WORKS, ageWorks } from './ageWorks';
+import { laboratory } from './laboratory';
 import { PAL } from './palette';
 import type { Picture } from './solids';
 
@@ -7,7 +8,11 @@ import type { Picture } from './solids';
 const SPAN: Record<string, [number, number]> = { plastics_works: [3, 2] };
 const LEVELS = [1, 2, 3, 4];
 
-const drawn = AGE_WORKS.map((id) => ({ id, levels: LEVELS.map((l) => ageWorks(id, l)) }));
+const drawn = [
+  ...AGE_WORKS.map((id) => ({ id, levels: LEVELS.map((l) => ageWorks(id, l)) })),
+  // the Laboratory has one level
+  { id: 'laboratory', levels: [laboratory()] },
+];
 const every = (check: (p: Picture, id: string, where: string, rot: number) => void) => {
   for (const { id, levels } of drawn)
     levels.forEach((turns, l) =>
@@ -17,7 +22,7 @@ const every = (check: (p: Picture, id: string, where: string, rot: number) => vo
 const same = (a: Picture, b: Picture) =>
   a.b.w === b.b.w && a.b.h === b.b.h && a.b.data.every((v, i) => v === b.b.data[i]);
 
-describe('the works of the later ages', () => {
+describe('the works of the later ages and the Laboratory', () => {
   it('stand on their footprint: nothing is drawn past its near edges or its side corners', () => {
     every(({ b, ax, ay }, id, where, rot) => {
       const [w, h] = SPAN[id] ?? [2, 2];
@@ -61,7 +66,9 @@ describe('the works of the later ages', () => {
   });
 
   it('draw the same picture every time', () => {
-    for (const { id, levels } of drawn)
-      ageWorks(id, 4).forEach((p, r) => expect(same(p, levels[3][r]), `${id} ${r}`).toBe(true));
+    for (const { id, levels } of drawn) {
+      const again = id === 'laboratory' ? laboratory() : ageWorks(id, levels.length);
+      again.forEach((p, r) => expect(same(p, levels.at(-1)![r]), `${id} ${r}`).toBe(true));
+    }
   });
 });

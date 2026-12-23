@@ -4937,6 +4937,134 @@
       },
       "doors": []
     },
+    "structures/laboratory": {
+      "source": "generated",
+      "rot": 0,
+      "footprint": [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [1, 1]
+      ],
+      "foot": [
+        [-0.7, -25.67],
+        [54, 3.87],
+        [-1.3, 30.42],
+        [-56, 0.88]
+      ],
+      "fit": "walls",
+      "baked": 6,
+      "front": {
+        "side": "S",
+        "edge": [
+          [-56, 0.88],
+          [-1.3, 30.42]
+        ],
+        "visible": true
+      },
+      "doors": [
+        {
+          "kind": "street",
+          "tile": [0, 1],
+          "side": "S",
+          "reach": [0, 2],
+          "point": [-43, 8.17],
+          "width": 8,
+          "offset": -0.02
+        }
+      ]
+    },
+    "structures/laboratory_r1": {
+      "source": "generated",
+      "rot": 1,
+      "footprint": [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [1, 1]
+      ],
+      "foot": [
+        [5.17, -27.88],
+        [61, 0.6],
+        [-0.17, 30.57],
+        [-56, 2.09]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "W",
+        "edge": [
+          [5.17, -27.88],
+          [-56, 2.09]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/laboratory_r2": {
+      "source": "generated",
+      "rot": 2,
+      "footprint": [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [1, 1]
+      ],
+      "foot": [
+        [0.71, -25.54],
+        [55, 1.6],
+        [0.29, 31.14],
+        [-54, 4]
+      ],
+      "fit": "walls",
+      "baked": 0,
+      "front": {
+        "side": "N",
+        "edge": [
+          [0.71, -25.54],
+          [55, 1.6]
+        ],
+        "visible": false
+      },
+      "doors": []
+    },
+    "structures/laboratory_r3": {
+      "source": "generated",
+      "rot": 3,
+      "footprint": [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [1, 1]
+      ],
+      "foot": [
+        [-7.91, -23.61],
+        [53, 4.4],
+        [-0.09, 28.83],
+        [-61, 0.81]
+      ],
+      "fit": "walls",
+      "baked": 6,
+      "front": {
+        "side": "E",
+        "edge": [
+          [53, 4.4],
+          [-0.09, 28.83]
+        ],
+        "visible": true
+      },
+      "doors": [
+        {
+          "kind": "street",
+          "tile": [1, 1],
+          "side": "E",
+          "reach": [2, 1],
+          "point": [11, 23.49],
+          "width": 8,
+          "offset": 0.08
+        }
+      ]
+    },
     "structures/lumber_1": {
       "source": "illustrated",
       "rot": 0,

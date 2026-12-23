@@ -246,6 +246,43 @@ export class Scene {
     });
   }
 
+  /**
+   * Half a ball of radius `r` tiles on a round wall at height `z`. `tex` gives its colour by the way
+   * a point looks from the ball's middle, in the axes of the unturned building, so that what is on
+   * it turns with the building.
+   */
+  dome(
+    cx: number,
+    cy: number,
+    r: number,
+    z: number,
+    tex: (x: number, y: number, z: number) => RGB,
+  ) {
+    const draw = (s: Canvas) => {
+      const [x, y] = s.at([cx, cy, z]);
+      const R = r * ROUND * SS;
+      for (let py = Math.round(y - R); py < y + R; py++)
+        for (let px = Math.round(x - R); px < x + R; px++) {
+          const right = (px + 0.5 - x) / R;
+          const up = (y - py - 0.5) / R;
+          const near = Math.sqrt(1 - right * right - up * up);
+          // the camera looks down at 30 degrees
+          const nz = up * 0.866 + near * 0.5;
+          // below the foot, or not a number: outside the ball
+          if (!(nz >= 0)) continue;
+          const ahead = near * 0.866 - up * 0.5;
+          const [nx, ny] = [(ahead + right) * Math.SQRT1_2, (ahead - right) * Math.SQRT1_2];
+          const light = 0.8 + 0.34 * (nx * SUN[0] + ny * SUN[1] + nz * SUN[2]);
+          s.set(px, py, tex(...turned(nx, ny, (4 - s.rot) % 4), nz), light);
+        }
+    };
+    this.items.push({
+      min: [cx - r, cy - r, z],
+      max: [cx + r, cy + r, z + r * TILE_Z],
+      draw,
+    });
+  }
+
   /** A heap of loose stuff: a rounded cone of radius `r` tiles and `h` px, in patches of colour. */
   heap(cx: number, cy: number, r: number, h: number, shades: RGB[], seed: number) {
     const draw = (s: Canvas) => {
@@ -279,6 +316,25 @@ export class Scene {
           if (d > 1 - rough * hash2(px >> 1, py >> 1, seed + 5)) continue;
           const c = shades[Math.floor(hash2(px >> 2, py >> 2, seed) * shades.length)];
           s.set(px, py, c, 0.94 - 0.2 * nx - 0.24 * ny);
+        }
+    };
+    const w = r / ROUND;
+    this.items.push({ min: [cx - w, cy - w, z], max: [cx + w, cy + w, z + 2 * r], draw });
+  }
+
+  /** An armillary sphere of `r` px standing `z` px over (x, y): its rings and its axis, open between. */
+  armillary(cx: number, cy: number, z: number, r: number, metal: RGB) {
+    const draw = (s: Canvas) => {
+      const [x, y] = s.at([cx, cy, z + r]);
+      const R = r * SS;
+      for (let py = Math.round(y - R); py < y + R; py++)
+        for (let px = Math.round(x - R); px < x + R; px++) {
+          const nx = (px + 0.5 - x) / R;
+          const ny = (py + 0.5 - y) / R;
+          const d = Math.hypot(nx, ny);
+          const belt = Math.abs(Math.hypot(nx, ny * 2.4) - 0.92) < 0.16;
+          const axis = Math.abs(nx * 0.8 + ny * 0.6) < 0.12;
+          if (d <= 1 && (d > 0.78 || belt || axis)) s.set(px, py, metal, 1.02 - 0.16 * (nx + ny));
         }
     };
     const w = r / ROUND;
