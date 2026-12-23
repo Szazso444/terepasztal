@@ -253,8 +253,8 @@ export class DepotScreen implements Screen {
   /** the way out beside a reason: a build tool, or the workshop */
   onPickTool: ((tool: Tool | 'track') => void) | null = null;
   onWorkshop: (() => void) | null = null;
-  /** something to be said of a press made on a train in service, where the dock is not up */
-  onSay: ((text: string) => void) | null = null;
+  /** what Same again came to for a train in service: said in the footer beside its button */
+  private said: { train: Train; text: string } | null = null;
   private editing: Train | null = null;
   private tab: NewTab = 'consist';
   private routeMode: RouteChoice = 'auto';
@@ -298,14 +298,7 @@ export class DepotScreen implements Screen {
       well({ title: STR.depot.trains, right: this.count }, this.rowsBox, this.emptyBox),
     );
     this.dock.append(
-      el(
-        'div',
-        { class: 'dp-rl dp-rl-g' },
-        this.gateLine,
-        this.servedLine,
-        this.useDepot,
-        this.jamLine,
-      ),
+      el('div', { class: 'dp-rl dp-rl-g' }, this.gateLine, this.servedLine, this.useDepot),
       el(
         'div',
         { class: 'dp-rl dp-rl-n' },
@@ -326,6 +319,8 @@ export class DepotScreen implements Screen {
           ),
         ),
       ),
+      // the whole width of the dock, just over the gold button
+      this.jamLine,
     );
     // the dock stands under the detail pane's scroll
     this.split.root.lastElementChild?.append(this.dock);
@@ -415,13 +410,12 @@ export class DepotScreen implements Screen {
   /** The draft as a goal: its models in order. */
   private draft(name?: string): TrainGoal {
     const models = (uids: number[]) => uids.flatMap((u) => this.copy(u)?.defId ?? []);
-    const goal: TrainGoal = {
+    return {
       locos: models(this.locoUids),
       wagons: models(this.wagonUids),
       depotId: this.depotId,
+      ...(name ? { name } : {}),
     };
-    if (name) goal.name = name;
-    return goal;
   }
 
   /** Put a consist in the draft: free copies first, the highest level of each, then ones to build. */
@@ -450,11 +444,22 @@ export class DepotScreen implements Screen {
   /** A goal not seen yet is the draft; with no draft and no goal, a fitting train is suggested. */
   private takeDraft() {
     if (this.seekMaintenance) return;
+    // an untouched suggestion is made again: the line or the shed may have changed since
+    if (this.suggested) {
+      this.locoUids = [];
+      this.wagonUids = [];
+      this.news.clear();
+      this.suggested = false;
+    }
     const goal = this.loop.goal;
     const key = goal ? JSON.stringify([goal.locos, goal.wagons]) : '';
     const empty = !this.locoUids.length && !this.wagonUids.length;
-    if (goal && (key !== this.seenGoal || empty)) this.loadConsist(goal);
+    // a train picked stays picked under a suggestion; only a goal not seen yet comes forward
+    const picked = this.editing;
+    const fresh = !!goal && key !== this.seenGoal;
+    if (goal && (fresh || empty)) this.loadConsist(goal);
     else if (empty) this.suggest();
+    if (!fresh) this.editing = picked;
     this.seenGoal = key;
   }
 
@@ -513,6 +518,7 @@ export class DepotScreen implements Screen {
             onClick: () => this.sameAgain(t),
           },
         ],
+        note: this.said?.train === t ? this.said.text : undefined,
       };
     return this.draftFooter();
   }
@@ -663,6 +669,7 @@ export class DepotScreen implements Screen {
   }
 
   private pick(t: Train) {
+    this.said = null;
     this.editing = t;
     this.render();
   }
@@ -679,7 +686,7 @@ export class DepotScreen implements Screen {
     if (!plan.ready) {
       // what the consist itself has wrong no goal would mend
       const wrong = plan.blockers.find((b) => b.kind === 'mixed' || b.kind === 'heavy');
-      if (wrong) this.onSay?.(blockerText(wrong)!);
+      if (wrong) this.sayOf(t, blockerText(wrong)!);
       else this.makeGoal(goal);
       return;
     }
@@ -687,22 +694,28 @@ export class DepotScreen implements Screen {
     const res = this.loop.buildAndSend(goal, { stops, mode: t.mode });
     // the draft stays as the player left it, whatever this comes to
     if (res.kind === 'sent') this.wentOut(res.train, res.built);
-    else if (res.kind !== 'notReady') {
-      this.onSay?.(this.refusedText(res));
-      this.render();
-    }
+    else if (res.kind !== 'notReady') this.sayOf(t, this.refusedText(res, goal.depotId));
+  }
+
+  private sayOf(train: Train, text: string) {
+    this.said = { train, text };
+    this.render();
   }
 
   /** What a send that did not happen says, and what became of the material. */
   private refusedText(
     res:
       { kind: 'refused'; reason: string; built: string[] } | { kind: 'failed'; failed: string[] },
+    depotId: number | null,
   ): string {
     if (res.kind === 'failed')
       return STR.depotGoal.failed(res.failed.map((id) => itemDef(id).name).join(', '));
+    // a refusal names a gate by its side of the depot, never by its tile
+    const depot = this.builder.depots().find((d) => d.id === depotId) ?? this.chosen();
+    const reason = depot ? gateWords(res.reason, gateSpots(depot, depot.gateTiles())) : res.reason;
     return res.built.length
-      ? STR.depotGoal.builtStands(res.reason)
-      : STR.depotGoal.nothingSpent(res.reason);
+      ? STR.depotGoal.builtStands(reason)
+      : STR.depotGoal.nothingSpent(reason);
   }
 
   private makeGoal(goal: TrainGoal) {
@@ -771,7 +784,7 @@ export class DepotScreen implements Screen {
         this.clearDraft();
         return this.wentOut(res.train, res.built);
       }
-      if (res.kind !== 'notReady') this.notice = this.refusedText(res);
+      if (res.kind !== 'notReady') this.notice = this.refusedText(res, goal.depotId);
       this.checkCache = null;
       this.render();
       return;
@@ -809,7 +822,10 @@ export class DepotScreen implements Screen {
     this.pick(t);
     const leave = () => {
       this.building = false;
-      if (!this.crafting.keepDepotOpen) this.onLeave?.(t);
+      if (this.crafting.keepDepotOpen || !this.onLeave) return;
+      // the Depot closes: it opens next on a new train, not on the one that has left
+      this.editing = null;
+      this.onLeave(t);
     };
     if (!built.length) return leave();
     const still = reducedMotion();
@@ -1219,10 +1235,9 @@ export class DepotScreen implements Screen {
         s.vMax,
       );
     }
-    const bar = el(
-      'div',
-      { class: 'dp-sumbar' },
-      this.suggested ? el('em', { class: 'dp-tag', text: STR.depotGoal.suggested }) : null,
+    // the tag and Save stand in the strip's own line: the lists below keep their room
+    if (this.suggested) strip.append(el('em', { class: 'dp-tag', text: STR.depotGoal.suggested }));
+    strip.append(
       actionButton(STR.depotGoal.save, () => this.saveDraft(), {
         cls: 'small',
         title: STR.depotGoal.saveHint,
@@ -1235,7 +1250,6 @@ export class DepotScreen implements Screen {
       plan ? materialsLine(this.atlas, this.loop, plan) : null,
       haul,
       this.mendLine(),
-      bar,
     );
   }
 

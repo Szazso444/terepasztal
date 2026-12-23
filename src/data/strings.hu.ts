@@ -23,6 +23,8 @@ const AGE_NAMES: Record<string, string> = {
   hyper: 'Hiperkorszak',
 };
 const AGE_IDS = ['steam', 'diesel', 'electric', 'nuclear', 'magnetic', 'hyper'];
+/** A refusal that stands before another sentence ends with a stop. */
+const sentence = (s: string) => (/[.?]$/.test(s) ? s : `${s}.`);
 function ageLabel(t: number) {
   return AGE_NAMES[AGE_IDS[t]] ?? `${t}. korszak`;
 }
@@ -1541,7 +1543,6 @@ export const HU: Strings = {
     againHint: 'Egy gombnyomás: megépíti, ami hiányzik, és elindít egy ugyanilyen vonatot',
     inCabTag: 'Vezetőállás-jelzés',
     customShort: 'Két megállónál kevesebbel az automatikus útvonalon jár.',
-    toRoster: 'Járműpark',
     toRosterHint: 'Megnyitja ezt a járművet a Járműparkban, a pályaudvar fölött; a Vissza ide hoz',
     scopeHere: (n: number) => `Ez a pályaudvar (${n})`,
     scopeAll: (n: number) => `Mind (${n})`,
@@ -1609,7 +1610,6 @@ export const HU: Strings = {
     power: 'Erő',
     weight: 'Tömeg',
     empty: 'Üres',
-    pickLoco: 'Válassz mozdonyt',
     maxWagons: (n: number) => `Ez a mozdony legfeljebb ${n} kocsit húz`,
     stops: 'Megállók',
     /** after a number Hungarian counts in the singular */
@@ -3535,7 +3535,6 @@ export const HU: Strings = {
     suggested: 'Javaslat',
     canBuild: '0 szabad, építhető',
     noRecipeCount: 'Nincs recept',
-    ghost: 'Még meg kell építeni',
     emptyHint: 'Adj hozzá lent egy mozdonyt.',
     toBuild: (n: number) => `Építendő: ${n}`,
     enoughNow: 'Az anyag megvan',
@@ -3550,8 +3549,8 @@ export const HU: Strings = {
     toolWorkshop: 'Műhely',
     needsDepot: (depot: string) => `Ehhez kell: ${depot}`,
     atDepot: (depot: string) => `Innen indulhat: ${depot}`,
-    nothingSpent: (why: string) => `${why} Anyag nem fogyott.`,
-    builtStands: (why: string) => `${why} Ami elkészült, a fészerben vár.`,
+    nothingSpent: (why: string) => `${sentence(why)} Anyag nem fogyott.`,
+    builtStands: (why: string) => `${sentence(why)} Ami elkészült, a fészerben vár.`,
     failed: (names: string) => `Nem sikerült megépíteni: ${names}. Az anyag egy része visszajött.`,
     savedHead: 'Mentett vonatok',
     save: 'Mentés',

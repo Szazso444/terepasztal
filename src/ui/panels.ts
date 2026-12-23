@@ -444,7 +444,6 @@ export function createPlayUi(
     else toolbar.select(tool);
   };
   depot.onWorkshop = () => d.screens.push(craftingScreen);
-  depot.onSay = (text) => toast(text, 'warn');
   depot.onFocusTrain = (t) => host.focusTrain(t);
   // the second train and later: where it goes, and a way to watch it (the first has its goal step)
   depot.onDispatched = (t, trainsOut) => {

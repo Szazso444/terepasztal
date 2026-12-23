@@ -50,6 +50,8 @@ const AGE_NAMES: Record<string, string> = {
   hyper: 'Hyper Age',
 };
 export const AGE_ORDER = ['steam', 'diesel', 'electric', 'nuclear', 'magnetic', 'hyper'];
+/** A refusal that stands before another sentence ends with a stop. */
+const sentence = (s: string) => (/[.?]$/.test(s) ? s : `${s}.`);
 function ageLabel(t: number) {
   return AGE_NAMES[AGE_ORDER[t]] ?? `age ${t}`;
 }
@@ -1856,7 +1858,6 @@ const EN = {
     againHint: 'One press: builds what is missing and sends out a train like this one',
     inCabTag: 'In-cab',
     customShort: 'With fewer than two stops it runs the automatic route.',
-    toRoster: 'Roster',
     toRosterHint: 'Open this vehicle in the Roster, over the Depot; Back returns here',
     scopeHere: (n: number) => `This depot (${n})`,
     scopeAll: (n: number) => `All (${n})`,
@@ -1926,7 +1927,6 @@ const EN = {
     power: 'Power',
     weight: 'Weight',
     empty: 'Empty',
-    pickLoco: 'Pick a locomotive',
     maxWagons: (n: number) => `This locomotive pulls at most ${n} wagons`,
     stops: 'Stops',
     /** the route's stop count, with the plural a count needs */
@@ -4007,7 +4007,6 @@ const EN = {
     suggested: 'Suggested',
     canBuild: '0 free, can be built',
     noRecipeCount: 'No recipe',
-    ghost: 'Still to be built',
     emptyHint: 'Add an engine below.',
     toBuild: (n: number) => `To build: ${n}`,
     enoughNow: 'The materials are here',
@@ -4022,8 +4021,8 @@ const EN = {
     toolWorkshop: 'Workshop',
     needsDepot: (depot: string) => `Needs a ${depot}`,
     atDepot: (depot: string) => `Rolls out at ${depot}`,
-    nothingSpent: (why: string) => `${why} No material was used.`,
-    builtStands: (why: string) => `${why} What was built waits in the shed.`,
+    nothingSpent: (why: string) => `${sentence(why)} No material was used.`,
+    builtStands: (why: string) => `${sentence(why)} What was built waits in the shed.`,
     failed: (names: string) => `The build failed: ${names}. Part of the material came back.`,
     savedHead: 'Saved trains',
     save: 'Save',

@@ -1737,6 +1737,14 @@ describe('the Depot', () => {
     expect(o.screen.playMoment).not.toHaveBeenCalled();
   });
 
+  it('keeps a picked train picked as it opens again over an empty draft', () => {
+    const o = open(true);
+    action(o, STR.depot.dispatch).onClick();
+    o.screen.showTrain(o.fleet.trains[0]);
+    o.screen.onOpen();
+    expect(action(o, STR.depot.again)).toBeDefined();
+  });
+
   it('stays open after a send when the player asked it to', () => {
     const o = open(true, (w) => (w.crafting.keepDepotOpen = true));
     const leave = vi.fn();
@@ -1766,8 +1774,6 @@ describe('the Depot', () => {
   it('says why a train like it cannot go now, and that nothing was spent', () => {
     const o = open();
     dispatched(o);
-    const say = vi.fn();
-    o.screen.onSay = say;
     vi.spyOn(o.fleet, 'previewSpawn').mockReturnValue({
       gate: null,
       depot: o.depot,
@@ -1776,7 +1782,7 @@ describe('the Depot', () => {
       routeFailed: false,
     });
     action(o, STR.depot.again).onClick();
-    expect(say).toHaveBeenCalledWith(STR.depotGoal.nothingSpent('The gate is busy.'));
+    expect(o.screen.frameFooter().note).toBe(STR.depotGoal.nothingSpent('The gate is busy.'));
     expect(o.fleet.trains).toHaveLength(1);
   });
 

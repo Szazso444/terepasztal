@@ -25,21 +25,28 @@
   color: var(--amber);
 }
 
+/* the strip of the new train: larger pictures, and its own line holds the tag and Save */
+.dp-screen .dp-sum .dp-car > .k-spr {
+  width: 68px;
+  height: 45px;
+}
 .dp-tag {
+  align-self: center;
   padding: 0 6px;
   border: 1px solid var(--amber);
   color: var(--amber);
   font-size: 11px;
   font-style: normal;
 }
-.dp-sumbar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
+.dp-sum > .dp-cars > .dp-hint {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.dp-sumbar > .dp-tag {
-  margin-right: auto;
+.dp-screen .dp-sum {
+  min-height: 0;
 }
 
 .dp-need {
@@ -47,7 +54,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  padding: 4px 0 2px;
+  padding: 4px 10px 2px;
 }
 .dp-need > b {
   color: var(--amber);
@@ -106,18 +113,30 @@
   height: 28px;
 }
 
-/* the dock's second line: the name, Show and the toggle */
+/* the dock's second part: Show, the name and the toggle */
+.dp-dock .dp-rl-n {
+  flex: 0 0 auto;
+}
+.dp-dock .dp-rl-n > .k-field {
+  flex: none;
+  width: 130px;
+}
+.dp-dock .dp-rl-n > .btn,
 .dp-dock .dp-keep {
-  margin-left: auto;
+  flex: none;
   white-space: nowrap;
 }
-.dp-dock .dp-jam {
+
+/* the jam warning takes the whole width of the dock, just over the gold button */
+.dp-dock {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+.dp-dock > .dp-jam {
   flex: 1 1 100%;
   color: var(--amber);
-  font-size: 11.5px;
-}
-.dp-dock .dp-rl-g {
-  flex-wrap: wrap;
+  font-size: 11px;
+  white-space: normal;
 }
 
 /* the build moment, over the whole Depot */
@@ -224,4 +243,13 @@
   .dp-moment-car > i {
     display: none;
   }
+}
+/* the gate line keeps its words: what the depot serves goes under it when there is no room */
+.dp-dock .dp-rl-g {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.dp-dock .dp-gate {
+  flex: 0 0 auto;
+  max-width: 100%;
 }
