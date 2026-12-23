@@ -39,6 +39,8 @@ import {
   type BodyFields,
 } from './body';
 import { dieselFuelId, sandPerTile } from './supply';
+import { CLIMB_SPEED } from '../world/railProfile';
+import { climbSpeedFactor, hasResearch, researchMul } from './researchEffects';
 import { savedTrainColour } from './trainColours';
 
 const trackData = content.track;
@@ -136,7 +138,8 @@ export function consistPhysics(
     if (i > 0 && (l.mode === 'doubleHeaded' || !(cc && leader && cc === leader.controlClass)))
       doubleHeaded = true;
   }
-  if (doubleHeaded) effort *= PHYS.doubleHeadEfficiency;
+  // Common Control (research): double-heading loses no effort
+  if (doubleHeaded && !hasResearch('multiple_control')) effort *= PHYS.doubleHeadEfficiency;
   for (const w of wagons) {
     mass += w.def.weight + (w.cargo ? w.amount * cargoDef(w.cargo).weight : 0);
     vMax = Math.min(vMax, w.def.vmax ?? PHYS.wagonVmax);
@@ -566,6 +569,8 @@ export interface TickCtx {
   spend: (v: number) => void;
   /** money taken in: a fare, at the train's own place */
   earn: (v: number, at?: { x: number; y: number }) => void;
+  /** sell goods off a train at the market's price (Overflow Sales); returns the money taken */
+  sellSurplus?: (cargo: string, units: number, at?: { x: number; y: number }) => number;
   /** is a tile occupied by any train other than `self`? */
   occupied: (x: number, y: number, self: number) => boolean;
   /** ids of the trains standing on a tile */
@@ -721,6 +726,15 @@ const fuelPerTileOf = (l: LocoSlot) => l.def.fuelPerTile ?? 0;
 const waterPerTileOf = (l: LocoSlot) => l.def.waterPerTile ?? 0;
 const powerPerTileOf = (l: LocoSlot) => l.def.powerPerTile ?? 0;
 
+/** A grade factor (`TickCtx.gradeAt`) with Hill Gearing on the climbs. */
+const gradeSpeed = (grade: number) => (grade === CLIMB_SPEED ? climbSpeedFactor() : grade);
+/** Big Tender (research): how many times its own tanks a steam engine carries. */
+const tender = () => (hasResearch('big_tender') ? 2 : 1);
+/** Units of wood that fire a steam engine as far as one of coal (the Charcoal Kiln's rate). */
+export const WOOD_PER_COAL = 2;
+/** Units of the diesel engines' fuel that fire a steam engine as far as one of coal. */
+export const LIQUID_PER_COAL = 1;
+
 /** the point `Train.occupancyKeys` samples into, kept rather than made afresh */
 const OCCUPANCY_POINT: CarPose = { x: 0, y: 0, heading: 0 };
 
@@ -867,7 +881,12 @@ export class Train {
       this.water < this.waterCap * 0.9 &&
       (this.water / this.waterCap < 0.5 ||
         this.water / Math.max(1e-6, this.waterRate) < remaining * 1.6 + 12);
-    const hasCoal = (store: ResourceStore) => store.get('coal') > 0.1 || !!store.buys?.('coal');
+    // what fires the boiler: coal, or wood and the diesels' fuel once research lets it
+    const hasCoal = (store: ResourceStore) =>
+      store.get('coal') > 0.1 ||
+      !!store.buys?.('coal') ||
+      (hasResearch('wood_firing') && store.get('wood') > 0.1 * WOOD_PER_COAL) ||
+      (hasResearch('oil_firing') && store.get(dieselFuelId()) > 0.1 * LIQUID_PER_COAL);
     const hasLiquid = (store: ResourceStore) =>
       store.get(dieselFuelId()) > 0.1 || !!store.buys?.(dieselFuelId());
     const fuelRange = Math.min(
@@ -1617,35 +1636,46 @@ export class Train {
     return sum;
   }
   get coalCap() {
-    return this.sumBy('steam', fuelCapOf) + this.cartCap('coal');
+    return this.sumBy('steam', fuelCapOf) * tender() + this.cartCap('coal');
   }
   get oilCap() {
     return this.sumBy('diesel', fuelCapOf) + this.cartCap('fuel');
   }
   get waterCap() {
-    return this.sumBy('steam', waterCapOf);
+    return this.sumBy('steam', waterCapOf) * tender();
   }
   /** Power the battery carts can hold for an electric. */
   get batteryCap() {
     return this.cartCap('battery');
   }
   get coalRate() {
-    return this.burnBy('steam', fuelPerTileOf) * rules.runningCostMul * this.cartSaving('coal');
+    return (
+      (this.burnBy('steam', fuelPerTileOf) * rules.runningCostMul * this.cartSaving('coal')) /
+      researchMul('machine')
+    );
   }
   get oilRate() {
     return (
-      this.burnBy('diesel', fuelPerTileOf) *
-      rules.runningCostMul *
-      this.cartSaving('fuel') *
-      (this.maintaining && this.hasMendSkill('thrifty') ? MEND.fuel : 1)
+      (this.burnBy('diesel', fuelPerTileOf) *
+        rules.runningCostMul *
+        this.cartSaving('fuel') *
+        (this.maintaining && this.hasMendSkill('thrifty') ? MEND.fuel : 1)) /
+      researchMul('machine')
     );
   }
   get waterRate() {
-    return this.burnBy('steam', waterPerTileOf) * rules.runningCostMul;
+    const feedwater = hasResearch('feedwater_heater') ? 0.5 : 1;
+    return (
+      (this.burnBy('steam', waterPerTileOf) * rules.runningCostMul * feedwater) /
+      researchMul('machine')
+    );
   }
   get powerRate() {
     return (
-      this.burnBy('electric', powerPerTileOf) * rules.runningCostMul * this.cartSaving('battery')
+      (this.burnBy('electric', powerPerTileOf) *
+        rules.runningCostMul *
+        this.cartSaving('battery')) /
+      researchMul('machine')
     );
   }
   get hasSteam() {
@@ -1801,16 +1831,19 @@ export class Train {
    * Fill tanks from what a store holds: coal, oil or diesel, water, and power for the
    * battery (only the grid holds power: `fillUp` charges the battery there). `fuel` fills them
    * all; `coal` and `liquid` say so for one kind of tank (a coaling stage, a Fuel Pump). `mul` > 1
-   * charges extra (emergency delivery).
+   * charges extra (emergency delivery). With Wood Firing or Oil Firing researched, coal tanks
+   * take coal in stock, then wood, then the diesels' fuel, and only then coal the store buys.
    */
   refuel(store: ResourceStore, opts: Fill, mul = 1) {
     const taken: Record<string, number> = {};
     const coalTarget = this.coalCap * (opts.fuelFrac ?? 1);
-    if ((opts.coal ?? opts.fuel) && this.coalCap > 0 && this.coal < coalTarget - 1e-6) {
-      const got = store.take('coal', (coalTarget - this.coal) * mul) / mul;
-      this.coal = Math.min(this.coalCap, this.coal + got);
-      if (got > 0) taken.coal = got;
-    }
+    const stoke = (opts.coal ?? opts.fuel) && this.coalCap > 0;
+    const wood = hasResearch('wood_firing');
+    const oilFired = hasResearch('oil_firing');
+    if (stoke && (wood || oilFired)) {
+      this.shovel(store, 'coal', 1, coalTarget, mul, taken, true);
+      if (wood) this.shovel(store, 'wood', WOOD_PER_COAL, coalTarget, mul, taken, true);
+    } else if (stoke) this.shovel(store, 'coal', 1, coalTarget, mul, taken);
     const oilTarget = this.oilCap * (opts.fuelFrac ?? 1);
     if ((opts.liquid ?? opts.fuel) && this.oilCap > 0 && this.oil < oilTarget - 1e-6) {
       const liquid = dieselFuelId();
@@ -1820,6 +1853,12 @@ export class Train {
         this.oilKind = liquid;
         taken[liquid] = got;
       }
+    }
+    // after the diesel tanks, which can burn nothing else; then coal the store would buy
+    if (stoke && (wood || oilFired)) {
+      if (oilFired)
+        this.shovel(store, dieselFuelId(), LIQUID_PER_COAL, coalTarget, mul, taken, true);
+      this.shovel(store, 'coal', 1, coalTarget, mul, taken);
     }
     const waterTarget = this.waterCap * (opts.waterFrac ?? 1);
     if (opts.water && this.waterCap > 0 && this.water < waterTarget - 1e-6) {
@@ -1834,6 +1873,26 @@ export class Train {
       if (got > 0) taken.power = got;
     }
     return taken;
+  }
+  /**
+   * Fire the coal tanks up to `target` with `id`, `per` units of it to one of coal. `stockOnly`
+   * takes what the store holds and buys nothing.
+   */
+  private shovel(
+    store: ResourceStore,
+    id: string,
+    per: number,
+    target: number,
+    mul: number,
+    taken: Record<string, number>,
+    stockOnly = false,
+  ) {
+    if (this.coal >= target - 1e-6) return;
+    const want = (target - this.coal) * per * mul;
+    const got = store.take(id, stockOnly ? Math.min(want, store.get(id)) : want);
+    if (got <= 0) return;
+    this.coal = Math.min(this.coalCap, this.coal + got / per / mul);
+    taken[id] = (taken[id] ?? 0) + got / mul;
   }
   /**
    * Fill up at a store: the tanks from it (`refuel`), the battery from the grid, and the crew
@@ -3199,7 +3258,7 @@ export class Train {
       ctx.speedFactor *
       bio.speedMul *
       (headT && ctx.tileMul ? ctx.tileMul(headT.x, headT.y) : 1) *
-      (this.headSeg && ctx.gradeAt ? ctx.gradeAt(this.headSeg) : 1) *
+      gradeSpeed(this.headSeg && ctx.gradeAt ? ctx.gradeAt(this.headSeg) : 1) *
       ecoMul *
       (this.hungry ? FAMINE_SPEED_MUL : 1) *
       (this.reversed ? this.reverseFactor : 1);
@@ -3525,7 +3584,12 @@ export class Train {
       return;
     }
     let busy = false;
-    let budget = st.loadRate * st.loadBoost * rules.loadRateMul * gdt;
+    // in passenger units: Loading Cranes moves freight `cranes` times as fast, out of the same time
+    const cranes = hasResearch('loading_cranes') ? 2 : 1;
+    let budget = st.loadRate * st.loadBoost * rules.loadRateMul * researchMul('track') * gdt;
+    // the job it came in with: a delivery below may finish it and start the next one
+    const working = this.job;
+    const fareTiles = hasResearch('distance_fares') ? 20 : 40;
     // unload: contract cargo is credited first, everything else enters the station's store
     this.flowTimer += gdt;
     for (const w of this.wagons) {
@@ -3542,7 +3606,7 @@ export class Train {
         if (n <= 1e-6) continue;
         const origin = w.origin !== null ? ctx.builder.stationById(w.origin) : undefined;
         const dist = origin ? Math.abs(origin.x - st.x) + Math.abs(origin.y - st.y) : 10;
-        const fare = n * cargoDef(w.cargo).price * (1 + Math.min(3, dist / 40));
+        const fare = n * cargoDef(w.cargo).price * (1 + Math.min(3, dist / fareTiles));
         ctx.earn(fare, this.headPos ?? undefined);
         this.trip.income += fare;
         ctx.onPassengers(st, n, false);
@@ -3563,7 +3627,7 @@ export class Train {
       const contractable = !st.def.pool && st.accepts(w.cargo);
       const wanted = ctx.landmarkWants(st, w.cargo);
       if (!st.isStore && !contractable && wanted <= 1e-6) continue;
-      let n = Math.min(w.amount, budget);
+      let n = Math.min(w.amount, budget * cranes);
       if (n <= 1e-6) continue;
       const event = { cargo: w.cargo, origin: w.origin ?? -1, station: st, train: this };
       const forLandmark =
@@ -3571,8 +3635,25 @@ export class Train {
       const handed: DeliveryEvent = { ...event, amount: n - forLandmark };
       const credited = contractable ? ctx.onDelivery(handed) : 0;
       if (handed.paid) this.trip.paid += handed.paid;
-      const toStore = st.isStore ? Math.min(n - forLandmark - credited, st.roomFor(w.cargo)) : 0;
-      n = forLandmark + credited + toStore;
+      const left = n - forLandmark - credited;
+      const toStore = st.isStore ? Math.min(left, st.roomFor(w.cargo)) : 0;
+      // Overflow Sales: what the full store has no room for is sold; landmarks, the Laboratory and
+      // contracts have had their share above, and a contract's load is sold only where it is bound
+      let sold = 0;
+      if (
+        left - toStore > 1e-6 &&
+        hasResearch('overflow_sales') &&
+        st.isStore &&
+        st.accepts(w.cargo) &&
+        (!working || (working.destId === st.id && working.cargo === w.cargo))
+      ) {
+        const money = ctx.sellSurplus?.(w.cargo, left - toStore, this.headPos ?? undefined) ?? 0;
+        if (money > 0) {
+          sold = left - toStore;
+          this.trip.income += money;
+        }
+      }
+      n = forLandmark + credited + toStore + sold;
       if (n <= 1e-6) continue;
       if (toStore > 0) {
         st.store(w.cargo, toStore);
@@ -3580,7 +3661,7 @@ export class Train {
         this.flowAcc[w.cargo] = (this.flowAcc[w.cargo] ?? 0) + toStore;
       }
       w.amount -= n;
-      budget -= n;
+      budget -= n / cranes;
       busy = true;
       if (this.mode === 'freight' && !this.job) this.dropped = true;
       bump(this.trip.delivered, w.cargo, n);
@@ -3649,7 +3730,8 @@ export class Train {
       const room = cap - (w.cargo === c ? w.amount : 0);
       // never load beyond what the engines can haul
       const spareTonnes = this.power - this.weight;
-      const want = Math.min(room, budget, Math.max(0, spareTonnes / cargoDef(c).weight));
+      const pace = cargoClass(c) === 'people' ? 1 : cranes;
+      const want = Math.min(room, budget * pace, Math.max(0, spareTonnes / cargoDef(c).weight));
       if (want <= 1e-6) {
         allFull = false;
         continue;
@@ -3666,7 +3748,7 @@ export class Train {
         w.origin = st.id;
       }
       w.amount += n;
-      budget -= n;
+      budget -= n / pace;
       this.loadedHere += n;
       bump(this.trip.loaded, c, n);
       if (cargoClass(c) === 'people') ctx.onPassengers(st, n, true);

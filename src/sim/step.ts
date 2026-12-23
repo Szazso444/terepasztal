@@ -318,6 +318,7 @@ export class SimStep {
     const weatherSpeed = ctx.weather ? weather.speedFactor() : 1;
     const eventSpeed = this.hooks.trainSpeedMul;
     const speed = eventSpeed ? weatherSpeed * eventSpeed() : weatherSpeed;
+    fleet.market = trade;
     fleet.tick(gdt, clock.time, speed, this.hooks.tileMul);
     contracts.tick(clock.time);
     trade.tick(clock.time, stores, economy);
