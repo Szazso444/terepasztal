@@ -137,7 +137,10 @@ float skyShow(vec4 g, float light) {
 }
 /* Ruffled lanes and calm ones between them, level on the screen: about 0.5. */
 float skyLanes() {
-  return noiseAt(vPx * vec2(0.0085, 0.030) - uSkyDrift * vec2(0.5, 0.2), 7.0).r;
+  // bent and leaning, so that from far off no lane is seen twice
+  vec2 q = vPx * mat2(0.0075, 0.0052, -0.0036, 0.029)
+    + 0.55 * sin(vec2(vPx.y * 0.0163 + vPx.x * 0.0021, vPx.x * 0.0087 + vPx.y * 0.0031));
+  return noiseAt(q - uSkyDrift * vec2(0.5, 0.2), 7.0).r;
 }
 `;
 
