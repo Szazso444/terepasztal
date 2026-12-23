@@ -21,6 +21,7 @@ import {
   type Feeder,
   type MastPlan,
   type OverheadPlan,
+  type WallAnchor,
   type WireKind,
   type WirePiece,
   type WirePoint,
@@ -29,6 +30,8 @@ import {
 export { WIRE_DEAD, WIRE_LIVE };
 const STEEL = 0x8a9097;
 const STEEL_DARK = 0x565c64;
+/** An insulator: brown-red porcelain. */
+const PORCELAIN = 0x7d3c30;
 /** A ghost of wires about to be hung. */
 const GHOST_TINT = 0x9fd8ff;
 
@@ -179,6 +182,10 @@ export class OverheadLines {
         this.file(this.byTile, stay, stay.at);
       }
     }
+    for (const a of plan.anchors ?? []) {
+      const sig = JSON.stringify([a.contact, a.carrier, a.live, a.cap]);
+      this.keep(seen, `n:${a.key}`, sig, () => this.anchor(a));
+    }
     for (const f of plan.feeders)
       this.keep(seen, `f:${f.key}`, JSON.stringify([f.points, f.live]), () => this.feeder(f));
     for (const [key, item] of this.items)
@@ -311,6 +318,35 @@ export class OverheadLines {
       want: NaN,
       tunnel: false,
       cap: m.cap,
+      wide: false,
+    };
+  }
+
+  /** The end of the wires on a shed's wall: a plate, two short brackets, their insulators. */
+  private anchor(a: WallAnchor): Omit<Item, 'sig'> {
+    const group = this.layer.addChild(new Container()),
+      g = group.addChild(new Graphics());
+    const down = { x: a.contact.x, y: a.contact.y + 1.5 };
+    g.moveTo(a.carrier.x, a.carrier.y - 1.5)
+      .lineTo(down.x, down.y)
+      .stroke({ color: STEEL_DARK, width: 1.6 });
+    for (const [wall, out] of [
+      [a.contact, a.contactOut],
+      [a.carrier, a.carrierOut],
+    ]) {
+      g.moveTo(wall.x, wall.y).lineTo(out.x, out.y).stroke({ color: STEEL_DARK, width: 1 });
+      // three sheds of an insulator, along the wire
+      for (const u of [0.35, 0.65, 0.95])
+        g.ellipse(lerp(wall.x, out.x, u), lerp(wall.y, out.y, u), 0.8, 1.3).fill(PORCELAIN);
+    }
+    return {
+      view: group,
+      z: depthKey(a.at.x, a.at.y, WIRE_LAYER) + 0.004,
+      way: 'over',
+      at: [{ x: a.at.x + a.out.x * 0.5, y: a.at.y + a.out.y * 0.5 }],
+      want: NaN,
+      tunnel: false,
+      cap: a.cap,
       wide: false,
     };
   }
