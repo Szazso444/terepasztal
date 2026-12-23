@@ -13,13 +13,15 @@ import {
   type Item,
 } from '../gacha/items';
 import { cargoDef } from './cargo';
-import { daySeconds } from './rules';
+import { daySeconds, rules } from './rules';
 import { BASIC_WAGONS, craftPool, craftTier, CRAFT_TIERS, lineOpen } from '../gacha/crafting';
 import { consistAccess, gaugeOf } from './compat';
-import { gameMode } from './gameMode';
+import { gameMode, offeredInMode } from './gameMode';
 import { MAX_WAGONS } from './fleet';
-import type { Station } from './stations';
+import { STATION_DEFS, weeklyOutput, type Station } from './stations';
+import { inSupplyMode } from './supply';
 import { fittingLoop, type LoopBuildDeps } from './passingLoop';
+import { saleForMoney } from './supplyAdvice';
 import { goalDepot, goalOf, goalPlan, lineFor, sendDepot } from './trainGoal';
 import type { Blocker, GoalDeps, GoalPlan, TrainGoal } from './trainGoal';
 
@@ -308,6 +310,16 @@ function setOff(goal: TrainGoal, deps: GoalDeps) {
   return { depot, gate: out.gate ?? lineFor(depot, models, deps.fleet)?.gate, out: !!out.gate };
 }
 
+/** Trains one single line is offered at most: a further one takes an old one's place. */
+const MOST_ON_LINE = 2;
+
+/** Trains that call at a stop of the line out of this gate. */
+function trainsOnLine(depot: Station, gate: { x: number; y: number }, deps: GoalDeps): number {
+  const line = deps.fleet.lines(depot).find((l) => l.gate.x === gate.x && l.gate.y === gate.y);
+  const stops = new Set(line?.stops.filter((s) => s !== depot).map((s) => s.id));
+  return deps.fleet.trains.filter((t) => t.program.some((s) => stops.has(s.stationId))).length;
+}
+
 /**
  * How a further train of this consist could run: `free` its depot is still to be built, has a gate
  * that leads nowhere yet while every line is taken, or a line no train would be jammed on; `loop`
@@ -329,6 +341,8 @@ function roomFor(goal: TrainGoal, deps: GoalDeps, seen: Map<string, 'free' | 'lo
   // no gate would let it out: too short a run, or a train standing in the way
   else if (!at.out) room = null;
   else if (!fleet.jamsFrom(at.gate!)) room = 'free';
+  // two trains pass at a siding; a third waits for the others most of its time
+  else if (trainsOnLine(at.depot, at.gate!, deps) >= MOST_ON_LINE) room = null;
   else if ('checkLine' in deps.builder) {
     const longest = Math.max(length, ...fleet.trains.map((t) => t.length));
     const loop = fittingLoop(deps as unknown as LoopBuildDeps, { gate: at.gate! }, longest);
@@ -340,7 +354,10 @@ function roomFor(goal: TrainGoal, deps: GoalDeps, seen: Map<string, 'free' | 'lo
 
 function drawPayable(goal: TrainGoal, deps: GoalDeps): boolean {
   const id = goal.locos[0];
-  return deps.crafting.drawOff('loco', craftTier(id)) !== 'funds';
+  if (deps.crafting.drawOff('loco', craftTier(id)) !== 'funds') return true;
+  // goods the store holds too much of can pay for the card
+  const price = deps.crafting.unlockPrice('loco', craftTier(id));
+  return !!saleForMoney(price, deps, goalPlan(goal, deps).cost);
 }
 
 /** Money left after a card, under which a new engine's recipe is not put forward. */
@@ -530,7 +547,24 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
   const wish =
     wished && (standsDry(wished, deps) || (!near && !drawPayable(wished, deps))) ? null : wished;
   // the running trains made better: the way on once the lines are full
-  const swaps = replacements(deps, locos, wagons);
+  let swaps = replacements(deps, locos, wagons);
+  // the trains take all there is: the way on is a longer one with one more yard to fill it
+  for (const y of yards(deps)) {
+    if (swaps.some((s) => !s.far)) break;
+    swaps = [...swaps, ...replacements(deps, locos, wagons, { yard: y })];
+  }
+  // no further train fits and nothing better can be built yet: an engine still to be learned, in
+  // an old one's place
+  if (!near && !wished && !swaps.some((s) => !s.far && !s.goal.yard)) {
+    const engine = wish0 ?? wishGoal(deps);
+    if (engine && drawPayable(engine, deps))
+      swaps = [
+        ...swaps.map((s) => ({ ...s, far: 1 })),
+        ...replacements(deps, [engine.locos[0]], wagons, { dream: true }).filter((s) =>
+          s.goal.locos.includes(engine.locos[0]),
+        ),
+      ];
+  }
   const swap = bestSwaps(swaps, deps);
   if (!near && !wish) return swap.map((s) => s.goal);
   // one of a model just learned that beats a running train is shown beside the further train
@@ -564,6 +598,38 @@ interface Swap {
   far: number;
   /** it asks for another engine while the coal does not last */
   burns: number;
+}
+
+/** One more yard on a line, for a train that has outgrown it. */
+interface Yard {
+  defId: string;
+  good: string;
+  /** how many of it there will be then */
+  count: number;
+  perDay: number;
+}
+
+/** The yards that would help most: the raw material the store holds least of first. */
+function yards(deps: GoalDeps): Yard[] {
+  const store = deps.stores.selected;
+  return STATION_DEFS.filter(
+    (d) =>
+      !!d.terrain &&
+      !d.staple &&
+      !d.depot &&
+      d.tier <= deps.economy.tier &&
+      inSupplyMode(d) &&
+      offeredInMode(d),
+  )
+    .flatMap((d) => d.produces.filter((p) => p.level === 1).map((p) => ({ d, good: p.cargo })))
+    .filter((y) => y.good === 'wood' || y.good === 'stone')
+    .sort((a, b) => (store?.get(a.good) ?? 0) - (store?.get(b.good) ?? 0))
+    .map(({ d, good }) => ({
+      defId: d.id,
+      good,
+      count: deps.builder.kindCount(d.id) + 1,
+      perDay: weeklyOutput(1, 1, rules, d.id) / 7,
+    }));
 }
 
 /** What a replacement has to move more than the old train to be a step. */
@@ -619,7 +685,12 @@ function lineDemand(stops: Station[]): Map<string, number> {
  * that moves a fifth more and the one that moves the most. Maintenance trains and trains on a
  * contract are left alone.
  */
-function replacements(deps: GoalDeps, locos: string[], wagons: string[]): Swap[] {
+function replacements(
+  deps: GoalDeps,
+  locos: string[],
+  wagons: string[],
+  { yard, dream }: { yard?: Yard; dream?: boolean } = {},
+): Swap[] {
   const { fleet, builder } = deps;
   const running = fleet.trains
     .filter(
@@ -646,6 +717,7 @@ function replacements(deps: GoalDeps, locos: string[], wagons: string[]): Swap[]
     const home = t.depotId === null ? undefined : builder.stationById(t.depotId);
     if (!home?.def.depot) continue;
     const demand = lineDemand(t.program.flatMap((s) => builder.stationById(s.stationId) ?? []));
+    if (yard) demand.set(yard.good, (demand.get(yard.good) ?? 0) + yard.perDay * FILL_DAYS);
     const cars = t.wagons.map((w) => ({ def: w.def, level: w.level }));
     const was = filled(cars, demand) * speedOf(engines);
     const gauge = gaugeOf(engines[0].def);
@@ -662,6 +734,12 @@ function replacements(deps: GoalDeps, locos: string[], wagons: string[]): Swap[]
       if (power < 0 || speed < 0 || !((weak && power > 0) || (slow && speed > 0))) continue;
       options.push([next, ...engines.slice(1)]);
     }
+    // a second engine, where the train is as long as one can pull
+    const helper = locos
+      .filter((id) => gaugeOf(itemDef(id)) === gauge && !locoDef(id).mendSkill)
+      .sort((a, b) => locoDef(b).power - locoDef(a).power)[0];
+    if (helper && engines.length < 2)
+      options.push([...engines, { def: locoDef(helper), level: level(helper) }]);
     // a longer train than the others on a shared line may not pass them
     const called = new Set(t.program.map((s) => s.stationId).filter((id) => id !== home.id));
     const others = fleet.trains.filter(
@@ -683,12 +761,14 @@ function replacements(deps: GoalDeps, locos: string[], wagons: string[]): Swap[]
           depotId: home.id,
           name: t.name,
           replaces: t.id,
+          ...(yard ? { yard: { defId: yard.defId, count: yard.count } } : {}),
         };
         if (fleet.consistLength(goal.locos, goal.wagons) > limit + 1e-6) return;
         const { classes } = consistAccess([...goal.locos, ...goal.wagons].map(itemDef));
         if (![...t.access.classes].every((c) => classes.has(c))) return;
         const plan = goalPlan(goal, deps);
-        if (plan.unlearned.length || plan.blockers.length) return;
+        if (plan.unlearned.length > Number(!!dream)) return;
+        if (plan.blockers.some((b) => b.kind !== 'yard' && !(dream && b.kind === 'recipe'))) return;
         out.push({
           goal,
           price: worth(plan.cost),

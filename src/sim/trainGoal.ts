@@ -30,6 +30,8 @@ export interface TrainGoal {
    * what is new is built, and it goes out on that train's stops. Ignored once that train is gone.
    */
   replaces?: number;
+  /** stations of this kind the player has to have first, so that the train finds its load */
+  yard?: { defId: string; count: number };
 }
 
 /**
@@ -68,7 +70,7 @@ export interface LoopDeps {
 
 export type GoalDeps = Pick<
   LoopDeps,
-  'builder' | 'fleet' | 'inventory' | 'crafting' | 'economy' | 'stores'
+  'trade' | 'builder' | 'fleet' | 'inventory' | 'crafting' | 'economy' | 'stores'
 >;
 
 export type Blocker =
@@ -85,6 +87,8 @@ export type Blocker =
   /** no station on the rails out of the depot: a train would have nowhere to go */
   /** `own`: the depot's lines are all taken and the next train needs one of its own */
   | { kind: 'stop'; depotId: number; own?: boolean }
+  /** the longer train needs one more of this station on its line to be filled */
+  | { kind: 'yard'; depotId: number; defId: string }
   /** vehicles of two gauges */
   | { kind: 'mixed' }
   /** the wagons alone weigh more than the engines haul, tonnes */
@@ -319,6 +323,8 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
       runs = true;
       const tiles = deps.fleet.runShort(goal.locos, goal.wagons, depot);
       if (tiles !== null) blockers.push({ kind: 'room', depotId: depot.id, tiles });
+      if (goal.yard && deps.builder.kindCount(goal.yard.defId) < goal.yard.count)
+        blockers.push({ kind: 'yard', depotId: depot.id, defId: goal.yard.defId });
       // a replacement has the old train's place on its line
       if (old) runs = true;
       else if (!lineFor(depot, models, deps.fleet))

@@ -1,3 +1,4 @@
+import { pacedStops } from './autoStops';
 import { railGrade, type RailBed } from '../world/railProfile';
 import { blockingGroups, blockingCycles } from './recovery';
 import {
@@ -90,6 +91,9 @@ export const MAX_LOCOS = 4;
 type RollOut =
   | { gate: { x: number; y: number }; reason: null; routeFailed: false }
   | { gate: null; reason: string; routeFailed: boolean };
+
+/** Game seconds between two looks for another stop of a train that found no way. */
+const LOST_RETRY = 5;
 
 /** Owns all trains: creation from inventory items, recall, per-tick simulation. */
 export class Fleet {
@@ -1026,7 +1030,30 @@ export class Fleet {
       );
       const fresh = line?.stops.filter((s) => !named.has(s.id)) ?? [];
       if (!fresh.length) continue;
-      t.schedule = [...t.schedule, ...fresh.map((s) => this.autoStop(s))];
+      t.schedule = pacedStops([...t.schedule, ...fresh.map((s) => this.autoStop(s))]);
+    }
+  }
+
+  /** when a train on an automatic route was last helped past a stop it cannot reach */
+  private helpedAt = new WeakMap<Train, number>();
+
+  /**
+   * A train on an automatic route that finds no way to its next stop heads for the next one it can
+   * reach: nobody chose the order of its stops, so nobody has to mend it. Asked every few seconds.
+   */
+  private skipLostStops(now: number) {
+    for (const t of this.trains) {
+      if (t.state !== 'noRoute' || !t.autoRoute || t.mode !== 'schedule' || t.job) continue;
+      if (now - (this.helpedAt.get(t) ?? -Infinity) < LOST_RETRY) continue;
+      this.helpedAt.set(t, now);
+      const from = t.routeIndex;
+      for (let k = 1; k <= t.schedule.length; k++) {
+        t.routeIndex = (from + k) % t.schedule.length;
+        if (!t.dispatch(this.track, this.builder, this.map)) continue;
+        t.onPathReady(this.ctx(now, 1));
+        break;
+      }
+      if (t.state === 'noRoute') t.routeIndex = from;
     }
   }
 
@@ -1584,6 +1611,7 @@ export class Fleet {
 
   tick(gdt: number, now: number, speedFactor = 1, tileMul?: (x: number, y: number) => number) {
     this.followLines();
+    this.skipLostStops(now);
     this.clockTime = now;
     this.rebuildOccupancy();
     this.rebuildReservations();

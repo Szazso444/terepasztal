@@ -12,8 +12,8 @@ import { LoopPlayer, type LoopOptions } from './trainLoopPlayer';
 import { nextGoals, suggestTrain } from '../sim/suggestTrain';
 import { goalSteps } from '../sim/goalSteps';
 import { TrainLoop } from '../sim/trainLoop';
-import type { Fix, SupplyAdvice } from '../sim/supplyAdvice';
-import { sendDepot, type Blocker, type TrainGoal } from '../sim/trainGoal';
+import { saleForMoney, type Fix, type SupplyAdvice } from '../sim/supplyAdvice';
+import { goalPlan, sendDepot, type Blocker, type TrainGoal } from '../sim/trainGoal';
 import { stepBlocker } from '../ui/goalCardView';
 import { firstLineStops } from '../ui/depotView';
 import { craftTier } from '../gacha/crafting';
@@ -504,6 +504,19 @@ export class ObedientPlayer extends LoopPlayer {
     return `no spot for ${id}`;
   }
 
+  /** The station beside new rails at the end of one of the depot's lines. */
+  private runOn(depot: Station, id: string): string {
+    for (const l of this.own.filter((v) => v.depot === depot && v.tiles.length)) {
+      const had = l.tiles.length;
+      this.pay([['straight', 8]], l.cls);
+      this.straightOn(l, 8);
+      const beside = l.tiles.slice(had - 1).flatMap((v) => DIRS.map((d) => step(v, d)));
+      if (beside.some((t) => !this.railSet.has(k(t)) && this.tryStation(id, t)))
+        return 'ran the line on and placed';
+    }
+    return `no spot for ${id}`;
+  }
+
   private trainOn(l: Line) {
     const on = new Set(l.tiles.map(k));
     return this.w.fleet.trains.some((t) =>
@@ -710,6 +723,10 @@ export class ObedientPlayer extends LoopPlayer {
         const tier = craftTier(b.defId);
         if (!crafting.pending) {
           const off = crafting.drawOff(kind, tier);
+          const sale =
+            off === 'funds' &&
+            saleForMoney(crafting.unlockPrice(kind, tier), this.w, goalPlan(goal, this.w).cost);
+          if (sale) return this.fix(sale);
           if (off) return `draw off: ${off}`;
           if (!crafting.draw(kind, tier)) return 'draw failed';
         }
@@ -727,6 +744,29 @@ export class ObedientPlayer extends LoopPlayer {
         return this.layAtGate(b.depotId, 8);
       case 'room':
         return this.layAtGate(b.depotId, b.tiles + 2);
+      case 'yard': {
+        const why = this.cannotPay(b.defId);
+        if (why) return why;
+        const depot = this.w.builder.stationById(b.depotId)!;
+        // beside the rails there are, else at the end of new ones
+        const beside = this.own
+          .filter((l) => l.depot === depot && l.tiles.length)
+          .flatMap((l) => l.tiles.slice(4).flatMap((v) => DIRS.map((d) => step(v, d))))
+          .filter((v) => !this.railSet.has(k(v)) && this.factor(v, b.defId) >= 0.6)
+          .sort((x, y) => this.factor(y, b.defId) - this.factor(x, b.defId));
+        if (beside.some((v) => this.tryStation(b.defId, v))) return 'placed';
+        let did = this.placeYard(depot, b.defId);
+        // a wide line is grown straight
+        if (!did.endsWith('placed')) did = this.placeStop(depot, b.defId);
+        // with every gate taken a line is run on past its end
+        if (!did.endsWith('placed')) did = this.runOn(depot, b.defId);
+        if (!did.endsWith('placed')) {
+          // the other goal on offer, for a while
+          this.noYard = this.w.clock.time + 240;
+          this.loop.setGoal(null);
+        }
+        return did;
+      }
       case 'stop': {
         const takes = new Set(goal.wagons.flatMap((id) => wagonDef(id).accepts ?? []));
         const open = STATION_DEFS.filter((d) => !d.depot && d.tier <= this.w.economy.tier);
@@ -757,6 +797,9 @@ export class ObedientPlayer extends LoopPlayer {
     return true;
   }
 
+  /** no yard could be placed: goals that ask for one are passed over until then, s */
+  private noYard = 0;
+
   private card() {
     const w = this.w;
     const trouble = this.loop.fuelTrouble();
@@ -772,7 +815,9 @@ export class ObedientPlayer extends LoopPlayer {
     if (!goal) {
       if (!this.free0) this.free0 = w.clock.time;
       if (w.clock.time - this.free0 < OFFER_AFTER) return;
-      const offered = nextGoals(w);
+      const all = nextGoals(w);
+      const others = all.filter((g) => !g.yard);
+      const offered = w.clock.time < this.noYard && others.length ? others : all;
       goal = offered[this.big && offered.length > 1 ? 1 : 0];
       if (!goal) return this.say('no goal offered', '-');
       this.loop.setGoal(goal);

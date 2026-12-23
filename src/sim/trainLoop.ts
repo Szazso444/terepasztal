@@ -26,26 +26,10 @@ import {
   type TrainGoal,
 } from './trainGoal';
 import { broughtPerDay, TrainRewards, type Replaced, type TrainReward } from './trainReward';
-import { rules } from './rules';
+import { quickStops } from './autoStops';
 import { defaultStop, type RouteMode, type StopPlan, type Train } from './trains';
 
-/** What a train just sent out waits at a stop on its first round before it takes what it has, s. */
-export const FIRST_ROUND_DWELL = 45;
-
-/**
- * The stops of an automatic route: none waits a whole day for full wagons, so that something
- * arrives soon. The first round is shorter still. A stop with a limit of its own keeps it.
- */
-export function quickStops(
-  stops: readonly StopPlan[],
-  later = rules.firstTrainWaitSeconds,
-): StopPlan[] {
-  return stops.map((s) =>
-    s.waitFull && !(s.maxDwell && s.maxDwell > 0)
-      ? { ...s, maxDwell: later, firstDwell: Math.min(FIRST_ROUND_DWELL, later) }
-      : { ...s },
-  );
-}
+export { FIRST_ROUND_DWELL, quickStops } from './autoStops';
 
 /** How a goal is sent out; the automatic route when nothing is said. */
 export interface SendOptions {
@@ -275,14 +259,27 @@ export class TrainLoop {
     const { fleet, crafting, builder } = this.deps;
     const home = builder.stationById(old.depotId ?? -1) ?? sendDepot(goal, this.deps);
     const depotId = home?.id ?? goal.depotId;
-    const own = old.program.map((s) => ({ ...s }));
+    let own = old.program.map((s) => ({ ...s }));
     const added = (how.stops ?? []).filter((s) => !own.some((o) => o.stationId === s.stationId));
-    const stops = [...own, ...added];
+    let stops = [...own, ...added];
     const mode = how.mode ?? old.mode;
     const reason = fleet.without(old, () => {
       const ask = (route: StopPlan[]) =>
         fleet.previewModels(goal.locos, goal.wagons, route, depotId, mode).reason;
-      // every stop of the old train has to be within the new one's reach
+      // nobody chose the stops of an automatic route: one out of reach is left out. Every stop the
+      // player chose has to be within the new train's reach
+      if (old.autoRoute && depotId !== null) {
+        const within = own.filter(
+          (s) =>
+            s.stationId === depotId ||
+            ask([defaultStop(s.stationId), defaultStop(depotId)]) === null,
+        );
+        if (within.some((s) => s.stationId !== depotId)) {
+          own = within;
+          stops = [...own, ...added];
+          return ask(stops);
+        }
+      }
       for (const s of own) {
         if (s.stationId === depotId || depotId === null) continue;
         const why = ask([defaultStop(s.stationId), defaultStop(depotId)]);

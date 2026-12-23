@@ -416,6 +416,39 @@ function sale(good: string, short: number, deps: SupplyDeps, kept: string[]): Fi
   return best && { kind: 'sell', good: best.good, units: best.units, money: best.money };
 }
 
+/** What a sale for money leaves of the food, water and coal that trains and crews live on. */
+const LIVING_KEPT = 100;
+
+/**
+ * A sale that brings the player to `money`, out of what the store holds too much of: one good, the
+ * one worth the most. Null when the player has the money, or all the spare goods together fall
+ * short of it. `cost`, what the goal itself takes, is kept.
+ */
+export function saleForMoney(
+  money: number,
+  deps: Pick<SupplyDeps, 'economy' | 'stores' | 'trade'>,
+  cost: Record<string, number> = {},
+): Extract<Fix, { kind: 'sell' }> | null {
+  const store = deps.stores.selected;
+  const short = money - deps.economy.money;
+  if (!store || short <= 0) return null;
+  let all = 0;
+  let best: { good: string; units: number; sell: number } | null = null;
+  for (const [id, n] of store.held()) {
+    if (!traded(id)) continue;
+    const living = id === 'food' || id === 'water' || id === 'coal' ? LIVING_KEPT : 0;
+    const kept = living + (cost[id] ?? 0);
+    const units = Math.floor(n - kept);
+    const { sell } = deps.trade.spotQuote(id);
+    if (units < 1 || sell <= 0) continue;
+    all += units * sell;
+    if (!best || units * sell > best.units * best.sell) best = { good: id, units, sell };
+  }
+  if (!best || all < short) return null;
+  const units = Math.min(best.units, Math.ceil(short / best.sell));
+  return { kind: 'sell', good: best.good, units, money: units * best.sell };
+}
+
 /** Put up a warehouse, the store a works out of every store's reach lacks. */
 function warehouseFix(deps: SupplyDeps): Fix | null {
   const def = STATION_DEFS.find((d) => d.stockpile && !d.depot && d.id === 'warehouse');

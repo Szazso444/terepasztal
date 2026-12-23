@@ -73,6 +73,18 @@ export const MAX_SAVED = 12;
 /** Why no card can be drawn (`Crafting.drawOff`); `noneUseful`: no new model that can run now. */
 export type DrawOff = 'pending' | 'locked' | 'noPool' | 'noneUseful' | 'funds';
 
+/** A goal's yard as a save may hold it: a station the game knows and a sensible number of it. */
+function isYard(v: unknown): v is { defId: string; count: number } {
+  if (!v || typeof v !== 'object') return false;
+  const { defId, count: n } = v as Record<string, unknown>;
+  return (
+    content.stations.defs.some((d) => d.id === defId) &&
+    typeof n === 'number' &&
+    n >= 1 &&
+    n <= 1000
+  );
+}
+
 /**
  * A goal as a save may hold it: unknown and retired models are dropped, the consist is cut to what
  * a train can have, and a goal with no vehicle left is null. `replaces` is a train of the game in
@@ -98,6 +110,9 @@ export function sanitizeGoal(raw: unknown, keepReplaces = true): TrainGoal | nul
     ...(typeof j.name === 'string' && j.name ? { name: j.name } : {}),
     ...(keepReplaces && typeof j.replaces === 'number' && Number.isInteger(j.replaces)
       ? { replaces: j.replaces }
+      : {}),
+    ...(keepReplaces && isYard(j.yard)
+      ? { yard: { defId: j.yard.defId, count: Math.floor(j.yard.count) } }
       : {}),
   };
 }
