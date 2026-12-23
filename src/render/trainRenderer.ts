@@ -908,7 +908,7 @@ export class TrainRenderer {
   }
 
   /**
-   * The couplings: a short dark drawbar across each gap between two coupled rendered models
+   * The couplings: a short dark link across each gap between two coupled rendered models
    * (consecutive vehicles, and an engine and its tender), from the one's coupling face to the
    * other's, at buffer height over the rail. It stretches and swings with the gap on a curve. Drawn
    * just over the farther body (whose end face is the one the camera sees) and under the nearer
@@ -991,13 +991,10 @@ export class TrainRenderer {
         return [w.x, w.y + this.ground(x, y).dz - lift];
       };
       const [x0, y0] = screen(inward(ax, ay, a)),
-        [x1, y1] = screen(inward(bx, by, b)),
-        [hx0, hy0] = screen([ax, ay]),
-        [hx1, hy1] = screen([bx, by]);
+        [x1, y1] = screen(inward(bx, by, b));
       // the sprites are built once; a frame only places them, so nothing is rebuilt
       g.position.set(x0, y0);
-      // a drawbar has no buffer heads, and its short gap no room for them
-      g.set(x1 - x0, y1 - y0, hx0 - x0, hy0 - y0, hx1 - x0, hy1 - y0, !drawbar);
+      g.set(x1 - x0, y1 - y0, drawbar ? 'bar' : 'screw');
       // under the night's colour where the layer has one (atmosphere.ts)
       setOwnTint(g, tint, NIGHT_SHARE);
       g.visible = true;
