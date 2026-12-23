@@ -193,6 +193,7 @@ export class GoalCard {
   private readonly slot: PlaceSlot;
   private readonly gold: HTMLButtonElement;
   private readonly anyway: HTMLButtonElement;
+  private readonly loopToo: HTMLButtonElement;
   private readonly say = el('div', { class: 'gc-say' });
   private goldAct: () => void = () => this.send();
   private sendCache: { key: string; at: number; value: SendStep | null } | null = null;
@@ -225,6 +226,14 @@ export class GoalCard {
     this.close = btn('×', () => this.drop(), 'panel-x gc-x');
     this.gold = btn(STR.goalCard.buildAndSend, () => this.goldAct(), 'gc-gold');
     this.anyway = btn(STR.sendStep.sendAnyway, () => this.send(), 'small gc-anyway');
+    this.loopToo = btn(
+      STR.sendStep.layLoop,
+      () => {
+        const step = this.sendCache?.value;
+        if (step) h.act({ kind: 'loop', depotId: step.depot.id, cls: step.cls });
+      },
+      'small gc-anyway',
+    );
     ttAttach(this.say, 'goal-gates', () => {
       const report = this.report();
       return report ? [ttText(report)] : [];
@@ -244,6 +253,7 @@ export class GoalCard {
       this.say,
       this.gold,
       this.anyway,
+      this.loopToo,
     );
     this.root.append(
       el('div', { class: 'gc-head' }, this.train, this.title, this.summary, this.close),
@@ -504,13 +514,25 @@ export class GoalCard {
       ? blockerWords(goal, { blockers: [next] }, names)
       : blockerWords(goal, plan, names);
     const first = mats.rows[0];
-    this.slot.show(
-      ready ? null : (blocked ?? (first ? adviceWords(loop.advice(first.id, first.need)) : null)),
-    );
     const send = early ? null : this.sendNow(goal);
+    // every line has its train and only that stands in the way: a passing loop is the other way out
+    const crowded =
+      !ready &&
+      !first &&
+      plan.blockers.length > 0 &&
+      plan.blockers.every((b) => b.kind === 'stop' && b.own);
+    const offer = (ready || crowded) && send?.kind === 'jam' ? loopOffer(loop, goal) : null;
+    const loopFirst = crowded && !!offer;
+    this.slot.show(
+      ready || loopFirst
+        ? null
+        : (blocked ?? (first ? adviceWords(loop.advice(first.id, first.need)) : null)),
+    );
     // one sentence: a blocker in the way speaks for itself
     this.jam.textContent = !ready && !blocked && send?.kind === 'jam' ? STR.sendStep.jam : '';
-    this.drawSend(ready, send, ready && send?.kind === 'jam' ? loopOffer(loop, goal) : null);
+    this.drawSend(ready || loopFirst, send, offer);
+    this.loopToo.style.display = crowded && !offer && send?.kind === 'jam' ? '' : 'none';
+    if (loopFirst) this.anyway.style.display = 'none';
     this.root.classList.toggle('ready', ready);
     if (ready) {
       setRich(this.summary, STR.goalCard.ready);

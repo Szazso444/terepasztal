@@ -83,7 +83,10 @@ export class TrainRewards {
       const brought = money >= 1 || set >= 1;
       const room = t.wagons.reduce((a, c) => a + c.def.capacity * levelMul(c.level), 0);
       const worthTelling = w.rounds.length > 0 || (room > 0 && set >= room / 2);
-      if (!brought || !worthTelling || t.state === 'loading') continue;
+      // a first load still being set down is waited for; after a round it has all arrived, and a
+      // train standing to load again must not hold the news back
+      const unloading = w.rounds.length === 0 && t.state === 'loading';
+      if (!brought || !worthTelling || unloading) continue;
       const days = (now - w.sentAt) / daySeconds();
       out.push({
         trainId: id,

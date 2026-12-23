@@ -25,6 +25,8 @@ export class RewardCard {
   readonly root = el('div', { id: 'reward-card', class: 'panel' });
   private readonly waiting: (TrainReward | { learned: string[] })[] = [];
   private shown = false;
+  /** the note of recipes that stands: what a train brought goes before it */
+  private note: { learned: string[] } | null = null;
   private left = 0;
   private total = 0;
   private last = 0;
@@ -37,6 +39,11 @@ export class RewardCard {
   }
 
   /** A reward is up or waiting: the goal card gives it its place. */
+  /** A train's news is up or waiting: the proposals give it their place, a goal's card stays. */
+  get active() {
+    return (this.shown && !this.note) || this.waiting.some((w) => !('learned' in w));
+  }
+
   push(r: TrainReward) {
     this.waiting.push(r);
   }
@@ -50,7 +57,16 @@ export class RewardCard {
     const now = performance.now();
     const passed = this.last ? now - this.last : 0;
     this.last = now;
-    if (!this.shown && visible && this.waiting.length) this.draw(this.waiting.shift()!);
+    const reward = this.waiting.findIndex((w) => !('learned' in w));
+    if (this.shown && this.note && reward >= 0) {
+      this.waiting.push(this.note);
+      this.shown = false;
+    }
+    if (!this.shown && visible && this.waiting.length) {
+      const next = this.waiting.splice(Math.max(0, reward), 1)[0];
+      this.note = 'learned' in next ? next : null;
+      this.draw(next);
+    }
     this.root.style.display = this.shown && visible ? '' : 'none';
     if (!this.shown || !visible) return;
     // a pointer resting on it keeps it up

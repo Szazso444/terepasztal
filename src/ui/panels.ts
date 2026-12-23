@@ -1198,7 +1198,8 @@ export function createPlayUi(
     // the build menu and its card take the left side of the field: the reward waits for them
     const building = !!document.querySelector('#toolbar.open, #build-info:not([style*="none"])');
     rewardCard.update(field && !d.screens.current && !building);
-    goalCard.update(field);
+    // the reward names the next trains itself; a goal's card stays beside it
+    goalCard.update(field && (building || !!loop.goal || !rewardCard.active));
   };
   loopOff.push(
     loop.listen({

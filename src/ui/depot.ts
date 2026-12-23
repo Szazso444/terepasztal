@@ -639,10 +639,12 @@ export class DepotScreen implements Screen {
         },
       });
     }
-    const step = empty || a.kind === 'goal' || a.kind === 'atGoal' ? null : this.step();
-    if (step?.kind === 'jam') {
+    const step = empty ? null : this.step();
+    if (step?.kind === 'jam' && (a.kind === 'send' || a.kind === 'build')) {
       // the gold button is the way out; going all the same is the small one beside it
-      actions.push({ label: STR.sendStep.sendAnyway, onClick: () => void this.press() });
+      // a crowded depot holds the plan back itself: there is nothing to send past it then
+      if (!a.disabled)
+        actions.push({ label: STR.sendStep.sendAnyway, onClick: () => void this.press() });
       const { other, depot, cls } = step;
       if (other)
         actions.push({
@@ -671,11 +673,22 @@ export class DepotScreen implements Screen {
       icon: 'play',
       primary: true,
       disabled: a.disabled,
-      title: a.disabled ? (report ?? undefined) : undefined,
+      title: (a.disabled || refused) && report ? report : undefined,
       onClick: () => void this.press(),
     });
-    const kind = refused?.kind as 'noTrack' | 'noStation' | 'busy' | 'noWay' | undefined;
-    const said = kind && !blockerText(plan.blockers[0]) ? STR.sendStep[kind] : null;
+    // one sentence: the game's report, gate by gate, stays in the gold button's tooltip
+    const stop = plan.blockers.find((b) => b.kind === 'stop');
+    const kind =
+      !refused || refused.kind === 'jam'
+        ? undefined
+        : (refused.kind as 'noTrack' | 'noStation' | 'busy' | 'noWay');
+    const said = plan.blockers.some((b) => blockerText(b) !== null)
+      ? null
+      : stop?.kind === 'stop'
+        ? STR.sendStep[stop.own ? 'ownLine' : 'noStation']
+        : kind
+          ? STR.sendStep[kind]
+          : null;
     return { actions, note: said ?? this.footNote(c, plan, a.kind) ?? undefined };
   }
 

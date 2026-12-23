@@ -297,3 +297,12 @@
     max-height: 94vh;
   }
 }
+
+/* a depot's chip: gauge, trains and gate are read whole */
+.dp-screen .dp-dep > small {
+  overflow: visible;
+  white-space: normal;
+}
+.dp-screen .dp-dep {
+  flex-basis: 330px;
+}
