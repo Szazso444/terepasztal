@@ -765,7 +765,8 @@ export class ObedientPlayer extends LoopPlayer {
     // coal running low: its source is the first step; what cannot be done yet waits for material
     if (trouble) {
       const did = this.fix(trouble.fix);
-      if (did !== 'no money') return this.say(ObedientPlayer.label(trouble.fix), did);
+      // the warning stands beside the goal card: what cannot be done about it leaves the goal
+      if (!did.startsWith('no ')) return this.say(ObedientPlayer.label(trouble.fix), did);
     }
     let goal = this.loop.goal;
     if (!goal) {
@@ -775,7 +776,8 @@ export class ObedientPlayer extends LoopPlayer {
       goal = offered[this.big && offered.length > 1 ? 1 : 0];
       if (!goal) return this.say('no goal offered', '-');
       this.loop.setGoal(goal);
-      this.act(`goal ${goal.locos.join('+')} | ${goal.wagons.join(',')}`);
+      const old = goal.replaces === undefined ? '' : ` replaces ${goal.replaces}`;
+      this.act(`goal ${goal.locos.join('+')} | ${goal.wagons.join(',')}${old}`);
     }
     this.free0 = 0;
     const plan = this.loop.plan(goal);

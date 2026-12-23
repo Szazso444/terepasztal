@@ -181,15 +181,10 @@ export class TrainLoop {
    * place between them. False while it has no depot, gate or line to be sent on.
    */
   jams(goal: TrainGoal): boolean {
-    const { fleet } = this.deps;
-    if (!fleet.trains.length) return false;
-    const ask = () => {
-      const gate = this.gateOf(goal);
-      return !!gate && fleet.jamsFrom(gate);
-    };
-    // the train it replaces is not in its way
-    const old = replacedTrain(goal, this.deps);
-    return old ? fleet.without(old, ask) : ask();
+    // a replacement takes a place on the line: it holds as many trains as it did
+    if (!this.deps.fleet.trains.length || replacedTrain(goal, this.deps)) return false;
+    const gate = this.gateOf(goal);
+    return !!gate && this.deps.fleet.jamsFrom(gate);
   }
 
   /** The gate the goal would roll out of, else that of the line it would take. */

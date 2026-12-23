@@ -305,7 +305,7 @@ function setOff(goal: TrainGoal, deps: GoalDeps) {
   if (!depot) return null;
   const models = [...goal.locos, ...goal.wagons];
   const out = deps.fleet.previewModels(goal.locos, goal.wagons, [], depot.id, 'schedule');
-  return { depot, gate: out.gate ?? lineFor(depot, models, deps.fleet)?.gate ?? null };
+  return { depot, gate: out.gate ?? lineFor(depot, models, deps.fleet)?.gate, out: !!out.gate };
 }
 
 /**
@@ -326,10 +326,12 @@ function roomFor(goal: TrainGoal, deps: GoalDeps, seen: Map<string, 'free' | 'lo
   const lines = at ? fleet.lines(at.depot) : [];
   if (!at || !lines.length) room = 'free';
   else if (lines.every((l) => l.jams) && fleet.freeGates(at.depot).length) room = 'free';
-  else if (at.gate && !fleet.jamsFrom(at.gate)) room = 'free';
-  else if (at.gate && 'checkLine' in deps.builder) {
+  // no gate would let it out: too short a run, or a train standing in the way
+  else if (!at.out) room = null;
+  else if (!fleet.jamsFrom(at.gate!)) room = 'free';
+  else if ('checkLine' in deps.builder) {
     const longest = Math.max(length, ...fleet.trains.map((t) => t.length));
-    const loop = fittingLoop(deps as unknown as LoopBuildDeps, { gate: at.gate }, longest);
+    const loop = fittingLoop(deps as unknown as LoopBuildDeps, { gate: at.gate! }, longest);
     if (!('reason' in loop)) room = 'loop';
   }
   seen.set(key, room);
@@ -613,7 +615,7 @@ function lineDemand(stops: Station[]): Map<string, number> {
 /**
  * The steps up for the running trains, never down: a stronger engine for the weakest train or a
  * faster one for the slowest (no weaker and no slower than the one it has, so none comes back), more
- * wagons where goods on the line fill them, or both. Per train, engine and wagon the smallest step
+ * or roomier wagons where goods on the line fill them, or both. Per train, engine and wagon the smallest step
  * that moves a fifth more and the one that moves the most. Maintenance trains and trains on a
  * contract are left alone.
  */
@@ -705,20 +707,31 @@ function replacements(deps: GoalDeps, locos: string[], wagons: string[]): Swap[]
         if (moved) take(cars, moved);
       }
       for (const id of kinds) {
-        const next = [...cars];
-        let first = false;
-        let best: { next: Vehicle<WagonDef>[]; moved: number } | null = null;
-        while (next.length < MAX_WAGONS) {
-          next.push({ def: wagonDef(id), level: level(id) });
-          const moved = step(next);
-          if (moved === null) break;
-          if (!moved) continue;
-          if (!first) {
-            take([...next], moved);
-            first = true;
-          } else if (moved > (best?.moved ?? 0)) best = { next: [...next], moved };
+        const car = { def: wagonDef(id), level: level(id) };
+        // coupled on behind, or in the place of smaller ones where the train cannot grow: room only
+        // ever goes up, so no train is offered back what it had
+        const smaller = cars.flatMap((v, i) => (v.def.capacity < car.def.capacity ? [i] : []));
+        for (const make of [
+          (k: number) => (cars.length + k > MAX_WAGONS ? null : [...cars, ...Array(k).fill(car)]),
+          (k: number) =>
+            k > smaller.length
+              ? null
+              : cars.map((v, i) => (smaller.slice(0, k).includes(i) ? car : v)),
+        ]) {
+          let first = false;
+          let best: { next: Vehicle<WagonDef>[]; moved: number } | null = null;
+          for (let k = 1; ; k++) {
+            const next = make(k);
+            const moved = next && step(next);
+            if (moved === null) break;
+            if (!moved) continue;
+            if (!first) {
+              take(next!, moved);
+              first = true;
+            } else if (moved > (best?.moved ?? 0)) best = { next: next!, moved };
+          }
+          if (best) take(best.next, best.moved);
         }
-        if (best) take(best.next, best.moved);
       }
     }
   }
