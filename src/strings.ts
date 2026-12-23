@@ -459,6 +459,8 @@ const EN = {
     powered: 'Powered rails',
     noTrack: 'No track can be laid here',
     trackCost: (m: number) => `Track costs ×${m}`,
+    /** Narrow Gauge on ground that Forest Trail makes cheap */
+    narrowCost: (m: number) => `Narrow Gauge ×${m}`,
     /** a worn piece: its health in percent and its state (`STR.wear.state`) */
     wear: (percent: number, state: string) => `Track health: ${percent}% (${state})`,
     water: 'Bridges only; pumps draw from it.',

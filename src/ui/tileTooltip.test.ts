@@ -624,3 +624,18 @@ describe('a landmark tile', () => {
     expect(lines(null).join(' ')).not.toContain(L.names.bellkeepers_refuge);
   });
 });
+
+describe('the price of Narrow Gauge on a tile', () => {
+  const lines = (track: number, narrow?: number) =>
+    tileTip({
+      ...bare(emptyMap(7, 5, 5, Terrain.Hill), 2, 2),
+      trackCostFactor: track,
+      narrowCostFactor: narrow,
+    }).map((b) => blockText(b));
+  it('is named only where research makes it cheaper than the other lines', () => {
+    expect(lines(2, 1)).toContain(STR.tile.narrowCost(1));
+    expect(lines(2, 1)).toContain(STR.tile.trackCost(2));
+    for (const plain of [lines(2, 2), lines(2), lines(1, 1), lines(0, 0)])
+      expect(plain.join(' ')).not.toContain('Narrow');
+  });
+});

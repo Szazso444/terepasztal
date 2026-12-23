@@ -66,6 +66,8 @@ export interface TileSnapshot {
   landmark?: { def: string; stage: string } | null;
   /** what the ground does to the cost of track here (`Builder.terrainMul`): 0 none can be laid */
   trackCostFactor: number;
+  /** the same for Narrow Gauge, when research makes it cheaper there */
+  narrowCostFactor?: number;
   /** the tuned level 1 weekly output the biome's station tooltips print (`StationSnapshot`) */
   weeklyAtLevel1: number;
 }
@@ -202,6 +204,8 @@ export function tileTip(s: TileSnapshot): TipDoc {
   if (s.trackCostFactor === 0) out.push(line(T.noTrack));
   else if (s.trackCostFactor !== 1)
     out.push(line(T.trackCost(Math.round(s.trackCostFactor * 100) / 100)));
+  if (s.narrowCostFactor !== undefined && s.narrowCostFactor < s.trackCostFactor)
+    out.push(line(T.narrowCost(Math.round(s.narrowCostFactor * 100) / 100)));
   return out;
 }
 

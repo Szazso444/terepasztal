@@ -373,6 +373,7 @@ export const HU: Strings = {
     noTrack: 'Ide nem lehet sínt fektetni',
     wear: (percent: number, state: string) => `Sín állapota: ${percent}% (${state})`,
     trackCost: (m: number) => `Sínköltség ×${comma(m)}`,
+    narrowCost: (m: number) => `Keskeny nyomtáv ×${comma(m)}`,
     water: 'Csak híd; a szivattyúk innen merítenek.',
     biome: 'Biom',
     phrase: {

@@ -4393,6 +4393,7 @@ export class Game implements UiHost {
       landmark: this.landmarks.at(x, y) ?? null,
       powered: this.power.isPowered(x, y),
       trackCostFactor: this.builder.terrainMul(x, y),
+      narrowCostFactor: this.builder.terrainMul(x, y, { cls: 'narrow' }),
       weeklyAtLevel1: weeklyOutput(1, 1),
     };
   }
