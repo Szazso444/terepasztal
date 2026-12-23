@@ -233,6 +233,22 @@ export const RECIPES: Record<SoundEvent, Recipe> = {
     s.tone(j(80, 0.05), 'sine', t, 0.07, v * 0.9, { decay: 0.03 });
     s.noise(t, 0.05, v * 0.4, { bandpass: j(500, 0.08), q: 1 });
   },
+  'train.deliver': (s, t, v) => {
+    // goods set down: two soft wooden plucks climbing A then D (the notes of the music), a sack's
+    // thud under the first. Lighter and lower than the coin, which only ever means money
+    s.tone(j(80, 0.05), 'sine', t, 0.06, v * 0.5, { decay: 0.03 });
+    s.tone(j(A4, 0.003), 'triangle', t, 0.16, v * 0.6, {
+      attack: 0.004,
+      decay: 0.12,
+      lowpass: 2600,
+    });
+    s.tone(j(fromD5(0), 0.003), 'triangle', t + 0.08, 0.22, v * 0.65, {
+      attack: 0.004,
+      decay: 0.16,
+      lowpass: 2800,
+      send: 0.08,
+    });
+  },
   'cash.earn': cash,
   'contract.accept': (s, t, v) => {
     s.tone(j(150, 0.03), 'sine', t, 0.08, v * 0.8, { slideTo: 80 });
@@ -348,6 +364,7 @@ export const SYNTH_TRIM_DB: Record<SoundEvent, number> = {
   'train.whistle': 0,
   'train.arrive': -0.5,
   'train.load': -0.6,
+  'train.deliver': -3.9,
   'cash.earn': 1.1,
   'contract.accept': -1.3,
   'contract.done': -2.9,

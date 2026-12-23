@@ -814,6 +814,9 @@ describe('a gate a train has just rolled out of', async () => {
     expect(view.onlyBusyGates(`${busy(81, 79)} · ${busy(82, 79)}`)).toBe(true);
     expect(view.onlyBusyGates(null)).toBe(false);
     expect(view.onlyBusyGates(STR.fleet.needTwoStops)).toBe(false);
+    // a gate with no track beyond it is not in use, and does not turn a standing train red
+    expect(view.onlyBusyGates(`${STR.compat.gateStub(78, 79)} · ${busy(81, 79)}`)).toBe(true);
+    expect(view.onlyBusyGates(STR.compat.gateStub(78, 79))).toBe(false);
     // one gate busy, another with a real fault: the red stays
     expect(view.onlyBusyGates(`${busy(81, 79)} · ${STR.fleet.needTwoStops}`)).toBe(false);
     const shown = view.gateShown({ at: 0, lifetime: 1, reason: busy(81, 79) });

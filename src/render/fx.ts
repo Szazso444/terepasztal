@@ -434,19 +434,19 @@ export class Rain {
     wind: { strength: number; dir: { x: number } },
     view: { x: number; y: number; zoom: number },
   ) {
-    const want = Math.round(intensity * 260);
+    const want = Math.round(intensity * 520);
     while (this.drops.length < want) {
       const f = this.atlas.get('fx/rain');
       const s = new Sprite(f.texture);
       s.anchor.set(f.anchorX, f.anchorY);
       s.position.set(Math.random() * (w + 200) - 100, Math.random() * h);
-      s.scale.set(1 + Math.random() * 0.6);
+      s.scale.set(1.4 + Math.random() * 0.8);
       this.root.addChild(s);
       this.drops.push({ s, pace: 0.85 + Math.random() * 0.3 });
     }
     while (this.drops.length > want) this.drops.pop()!.s.destroy();
     this.root.visible = this.drops.length > 0;
-    this.root.alpha = Math.min(0.7, intensity * 0.8);
+    this.root.alpha = Math.min(0.9, intensity * 1.0);
     if (!this.drops.length) return;
     const { vx, vy } = rainVelocity(wind.strength, wind.dir.x),
       rotation = streakRotation(vx, vy),

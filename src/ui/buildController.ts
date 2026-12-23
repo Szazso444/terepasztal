@@ -841,10 +841,14 @@ export class BuildController {
       } else if (check?.ok) {
         this.act(() => this.builder.placeLine(pieces));
         this.status('');
-      } else
-        this.status(
-          check ? (check.reason ?? '') : STR.build.lineRefused[plan.ok ? 'empty' : plan.reason],
-        );
+      } else {
+        // a stretch that ends and lays nothing always says why, on the status line and as a toast
+        const why =
+          (check ? check.reason : STR.build.lineRefused[plan.ok ? 'empty' : plan.reason]) ||
+          STR.build.lineRefused.empty;
+        this.status(why);
+        this.onTip?.(why);
+      }
       return true;
     }
     if (this.ghost) this.ghost.visible = false;

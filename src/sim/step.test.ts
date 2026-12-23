@@ -440,6 +440,12 @@ interface Scene {
    * supports `TAKEN_AT_ONCE` contracts; otherwise offers wait on the board, as by default
    */
   takeOffers: boolean;
+  /**
+   * game seconds until a contract taken on before the scene falls due, as a save holds one accepted
+   * days ago; null: none. Offers are sized to what a train can haul, which takes longer than any
+   * scene's compressed days, so without it no deadline would pass within a scene.
+   */
+  dueIn: number | null;
 }
 
 /** Contracts a refresh took on at once when every offer was accepted by default. */
@@ -485,6 +491,7 @@ function genScene(rng: Rng, steps: [number, number]): Scene {
     deliveries,
     steps: n,
     takeOffers: rng.chance(0.6),
+    dueIn: rng.chance(0.5) ? Math.round(rng.range(0, 2 * day) * 100) / 100 : null,
   };
 }
 
@@ -506,6 +513,7 @@ function* shrinkScene(s: Scene): Iterable<Scene> {
   ] as const)
     if (s[k]) yield { ...s, [k]: false };
   if (s.tradeIn !== null) yield { ...s, tradeIn: null };
+  if (s.dueIn !== null) yield { ...s, dueIn: null };
   if (s.weather) yield { ...s, weather: false };
   if (s.mode === 'play') yield { ...s, mode: 'editor' };
 }
@@ -588,6 +596,11 @@ function stage(s: Scene): Staged {
   });
   if (s.tradeIn !== null)
     w.trade.load({ deals: { stone: 5, wood: -3 }, nextAt: w.clock.time + s.tradeIn });
+  // a contract taken on before the scene, due soon; none where the board has nothing to offer
+  if (s.dueIn !== null) {
+    const due = w.contracts.generate(w.clock.time, true);
+    if (due && w.contracts.accept(due, w.clock.time)) due.expires = w.clock.time + s.dueIn;
+  }
   // set on every call, as daySeconds is: the scene alone decides it, whatever ran before it
   rules.contractOfferCount = s.takeOffers ? TAKEN_AT_ONCE : DEFAULT_RULES.contractOfferCount;
   if (s.takeOffers) {

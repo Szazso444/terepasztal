@@ -107,7 +107,16 @@ export class Input {
     });
     document.addEventListener('mouseleave', () => (this.mouseInside = false));
 
+    // a press or a release carries its own position: no move need precede it (a script or a touch
+    // pad can press somewhere new without one), and what the last move said may be stale
+    const locate = (e: MouseEvent) => {
+      const r = el.getBoundingClientRect();
+      this.mouseX = e.clientX - r.left;
+      this.mouseY = e.clientY - r.top;
+      this.mouseInside = true;
+    };
     el.addEventListener('mousedown', (e) => {
+      locate(e);
       this.buttons.add(e.button);
       this.buttonPressed.add(e.button);
       this.pressAt = { x: this.mouseX, y: this.mouseY };
@@ -117,6 +126,7 @@ export class Input {
       el.focus();
     });
     window.addEventListener('mouseup', (e) => {
+      if (e.target === el) locate(e);
       if (this.buttons.has(e.button) && e.target === el) {
         this.clicks.push({
           x: this.mouseX,

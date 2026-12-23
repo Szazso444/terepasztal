@@ -23,6 +23,9 @@ export interface HudModel {
 /** What the undo and redo buttons read of the history. */
 export type HistoryView = Pick<History, 'canUndo' | 'canRedo' | 'undoLabel' | 'redoLabel'>;
 
+/** The colour of the era widget at each age: steam, diesel, electric, nuclear, magnetic, hyper. */
+const ERA_TONES = ['#e8b552', '#e0814a', '#6cc4f0', '#8fe08a', '#b79cf0', '#f0f0f8'];
+
 /**
  * Top bar: title, the menu bar (`menuBar.ts`) and undo and redo on the left; on the right the
  * music (`nowPlaying.ts`), the season, the era widget (the current age's icon and name, and a bar
@@ -269,6 +272,11 @@ export class Hud {
       this.eraId = v.id;
       // fixed markup from ageIcon.ts, never from data
       this.eraIcon.innerHTML = ageIconSvg(v.id, 16);
+      // each age has its own colour on the widget: steam amber, diesel rust, electric blue, ...
+      const tone = ERA_TONES[Math.max(0, Math.min(tier, ERA_TONES.length - 1))];
+      this.eraName.style.color = tone;
+      this.eraFill.style.background = tone;
+      this.eraIcon.style.color = tone;
     }
     if (this.eraName.textContent !== v.name) {
       this.eraName.textContent = v.name;

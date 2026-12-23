@@ -146,8 +146,9 @@ export class BuildInfo {
       'div',
       { class: 'panel-body bi-scroll' },
       item.desc ? el('p', { class: 'bi-p', text: item.desc }) : '',
-      sectionHeader(STR.toolbar.secCost),
-      costs,
+      // the button and its tooltip already give the price: the card names it only when the store
+      // that would pay falls short (red), or when it is words rather than amounts
+      ...(short.some(Boolean) || item.costText ? [sectionHeader(STR.toolbar.secCost), costs] : []),
       ...(item.recipe
         ? [
             sectionHeader(

@@ -50,6 +50,7 @@ export const SOUND_EVENTS = [
   'train.whistle',
   'train.arrive',
   'train.load',
+  'train.deliver',
   'cash.earn',
   'contract.accept',
   'contract.done',

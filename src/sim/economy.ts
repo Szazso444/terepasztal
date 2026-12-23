@@ -5,6 +5,19 @@
 import { LAST_AGE, goalsMet, type AgeSnapshot } from './ages';
 import { STR } from '../strings';
 
+/** Where money came from: the sound and the floater of a gain follow it. `refund` is money handed back (never a reward). */
+export type MoneySource =
+  'sale' | 'contract' | 'fare' | 'event' | 'landmark' | 'trade' | 'salvage' | 'refund';
+
+/** One change of the player's money, as it was made. */
+export interface MoneyChange {
+  /** the amount that was really added to (or, for a spend, taken from) the money, above 0 */
+  amount: number;
+  source: MoneySource | 'spend';
+  /** tile coordinates it happened at (a train, a station), when it has a place in the world */
+  at?: { x: number; y: number };
+}
+
 export class Economy {
   money = 25000;
   /** money taken in over the whole game (contracts, spot sales, fares); one of the age goals */
@@ -33,6 +46,10 @@ export class Economy {
   bankrupt = false;
   /** the next age became ready: `tier` is its index */
   onAgeReady: ((tier: number) => void) | null = null;
+  /** Money was credited: the game plays the coin sound and shows the number from here. */
+  onGain: ((e: MoneyChange) => void) | null = null;
+  /** Money was spent or charged (a purchase, a fine): the game shows it quietly from here. */
+  onSpend: ((e: MoneyChange) => void) | null = null;
   onMessage: ((msg: string, kind: 'info' | 'warn' | 'good') => void) | null = null;
 
   /** Strictly more than `v`: a spend never takes the last of the money, so no click ends the game. */
@@ -45,6 +62,7 @@ export class Economy {
       return false;
     }
     this.money -= v;
+    if (v > 0) this.onSpend?.({ amount: v, source: 'spend' });
     return true;
   }
   /**
@@ -53,14 +71,27 @@ export class Economy {
    */
   charge(v: number) {
     this.money -= v;
+    if (v > 0) this.onSpend?.({ amount: v, source: 'spend' });
     if (v > 0 && this.money <= 0 && !this.bankrupt) {
       this.bankrupt = true;
       this.onBankrupt?.();
     }
   }
-  earn(v: number) {
+  /**
+   * Take money in. Every credit that counts as earned goes through here, so `onGain` is the one
+   * place the coin sound and the floating number hang from: it fires only when the money rose.
+   */
+  earn(v: number, source: MoneySource = 'sale', at?: { x: number; y: number }) {
     this.money += v;
-    if (v > 0) this.earned += v;
+    if (v > 0) {
+      this.earned += v;
+      this.onGain?.({ amount: v, source, at });
+    }
+  }
+  /** Money handed back (a demolished piece, an undo): never earned, and it makes no coin sound. */
+  refund(v: number) {
+    this.money += v;
+    if (v > 0) this.onGain?.({ amount: v, source: 'refund' });
   }
   /**
    * @deprecated Reputation is gone; ages are reached through goals. Kept as a no-op so callers

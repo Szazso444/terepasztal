@@ -83,6 +83,74 @@ export function contractLimit(land: number, r: Rules = rules): number {
   return Math.max(1, Math.min(r.contractOfferMax, n));
 }
 
+/**
+ * What an offer may ask of the station it names (see `daysNeeded`). An offer is feasible when the
+ * origin can really make what it asks within the deadline, and a modest train can carry it there.
+ * The first contracts of a game are fed by one level-1 farm making a few units a day, so an ask
+ * sized by the template alone (52 wheat in 2.6 days) could never be met.
+ */
+/** The share of the origin's supply an offer may ask for: the rest is margin for a slow load, a closed day, a season turning. */
+export const SUPPLY_MARGIN = 0.6;
+/** The least an offer asks, units: a weaker source stretches the deadline instead (up to `MAX_STRETCH_DAYS`). */
+export const MIN_OFFER_AMOUNT = 8;
+/** The most days a deadline is stretched past the template's to fit a weak source. A rush order is never stretched. */
+export const MAX_STRETCH_DAYS = 12;
+/** A modest train: two small wagons, a slow engine, a long stop at each end. */
+export const MODEST_TRAIN = { load: 30, tilesPerSecond: 0.5, dwellSeconds: 40 } as const;
+/** The share of the deadline that carrying the goods may take. */
+export const HAUL_MARGIN = 0.6;
+
+/** What an origin station makes of a cargo a game day, at its level, ground and season right now. */
+export function outputPerDay(from: Station): number {
+  return (
+    (from.productionPerWeek * from.productionMul) / 7 / Math.max(1, from.producedCargo().length)
+  );
+}
+/** Units of the cargo the origin can have by `days` from now: what stands there and what it makes. */
+export function supplyWithin(from: Station, cargo: string, days: number): number {
+  return from.stored(cargo) + outputPerDay(from) * days;
+}
+/** Game days a modest train needs to carry `amount` over `dist` tiles, with the margin. */
+export function haulDays(amount: number, dist: number): number {
+  const trips = Math.ceil(amount / MODEST_TRAIN.load);
+  const perTrip = (2 * dist) / MODEST_TRAIN.tilesPerSecond + MODEST_TRAIN.dwellSeconds;
+  return (trips * perTrip) / daySeconds() / HAUL_MARGIN;
+}
+/** The shortest deadline, in game days, at which an ask of `amount` is feasible; Infinity for none. */
+export function daysNeeded(from: Station, cargo: string, amount: number, dist: number): number {
+  const rate = outputPerDay(from);
+  const short = amount / SUPPLY_MARGIN - from.stored(cargo);
+  const forSupply = short <= 0 ? 0 : rate > 0 ? short / rate : Infinity;
+  return Math.max(forSupply, haulDays(amount, dist));
+}
+/** Tiles between two stations as the board counts them. */
+const tiles = (a: Station, b: Station) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+/** The shortest deadline any rarity gives a rush order: the least ask must fit even that. */
+const TIGHTEST_RARITY = Math.min(1, ...RARITIES.map((r) => r.deadlineMul));
+/** The deadline of the least ask a template makes, game days, at its tightest rarity. */
+const leastDays = (tpl: ContractTemplate, p: { from: Station; to: Station }) =>
+  (tpl.baseDays + tiles(p.from, p.to) * tpl.daysPerTile + MIN_OFFER_AMOUNT / 60) *
+  (tpl.rarityDeadline ? TIGHTEST_RARITY : 1) *
+  rules.deadlineMul;
+/** A rush order is never stretched: only an origin that can meet it in its own time will do. */
+const templateFits = (tpl: ContractTemplate, p: { from: Station; to: Station; cargo: string }) =>
+  daysNeeded(p.from, p.cargo, MIN_OFFER_AMOUNT, tiles(p.from, p.to)) <=
+  leastDays(tpl, p) + (tpl.rarityDeadline ? 0 : MAX_STRETCH_DAYS);
+/**
+ * Whether an offer could be made for the pair at all: its origin meets the least ask within the
+ * longest stretch of the gentlest template. A producer on bare ground (a tenth of a unit a day)
+ * never is, and the board does not offer what cannot be done.
+ */
+export function pairIsOfferable(from: Station, to: Station, cargo: string): boolean {
+  return daysNeeded(from, cargo, MIN_OFFER_AMOUNT, tiles(from, to)) <= MAX_STRETCH_DAYS + 1;
+}
+/** Whether a contract's ask fits its origin and its deadline, as it stands (what the generator keeps). */
+export function isFeasible(c: Contract, from: Station, to: Station): boolean {
+  const days = c.duration / daySeconds();
+  const dist = Math.abs(from.x - to.x) + Math.abs(from.y - to.y);
+  return daysNeeded(from, c.cargo, c.amount, dist) <= days + 1e-9;
+}
+
 /** How often, in game days, the board looks for an empty offer slot it could fill. */
 export const FILL_CHECK_DAYS = 0.25;
 
@@ -140,8 +208,13 @@ export class ContractBoard {
     return out;
   }
 
+  /** The pairs an offer could be made for: those whose origin can meet even the least ask in time. */
+  private offerable(): { from: Station; to: Station; cargo: string }[] {
+    return this.pairs().filter((p) => pairIsOfferable(p.from, p.to, p.cargo));
+  }
+
   canGenerate() {
-    return this.pairs().length > 0;
+    return this.offerable().length > 0;
   }
 
   /** Weighted rarity roll; a rarity at its open-offer cap (Legendary: one at a time) is skipped. */
@@ -162,11 +235,16 @@ export class ContractBoard {
   }
 
   generate(now: number, force = false): Contract | null {
-    const pairs = this.pairs();
+    const pairs = this.offerable();
     if (!pairs.length) return null;
     // the ages after electric bring no contracts of their own: they ask and pay as electric does
     const tier = railAge(this.economy.tier);
-    const templates = TEMPLATES.filter((t) => t.minTier <= tier);
+    // a template is drawn only among those some pair can meet (a rush order needs an origin that
+    // meets it in its own time); with every template open this is the draw it always was
+    const templates = TEMPLATES.filter(
+      (t) => t.minTier <= tier && pairs.some((p) => templateFits(t, p)),
+    );
+    if (!templates.length) return null;
     const totalW = templates.reduce((a, t) => a + t.weight, 0);
     let r = this.rng.next() * totalW;
     let tpl = templates[0];
@@ -177,8 +255,10 @@ export class ContractBoard {
         break;
       }
     }
+    const stretch = tpl.rarityDeadline ? 0 : MAX_STRETCH_DAYS;
+    const viable = pairs.filter((p) => templateFits(tpl, p));
     // avoid duplicating an identical open offer unless forced
-    const pair = this.rng.pick(pairs);
+    const pair = this.rng.pick(viable);
     if (
       !force &&
       this.offers.some(
@@ -192,11 +272,24 @@ export class ContractBoard {
       return null;
     const rar = this.rollRarity();
     const scale = 1 + tier * AMOUNT_PER_AGE;
-    const amount = Math.round(this.rng.int(tpl.amount[0], tpl.amount[1]) * scale * rar.amountMul);
-    const dist = Math.abs(pair.from.x - pair.to.x) + Math.abs(pair.from.y - pair.to.y);
-    const durationDays =
-      (tpl.baseDays + dist * tpl.daysPerTile + amount / 60) *
-      (tpl.rarityDeadline ? rar.deadlineMul : 1);
+    const asked = Math.round(this.rng.int(tpl.amount[0], tpl.amount[1]) * scale * rar.amountMul);
+    const dist = tiles(pair.from, pair.to);
+    // the template's deadline for an amount, in game days, tuning included
+    const daysFor = (a: number) =>
+      (tpl.baseDays + dist * tpl.daysPerTile + a / 60) *
+      (tpl.rarityDeadline ? rar.deadlineMul : 1) *
+      rules.deadlineMul;
+    // what the origin can make and a modest train carry: a weak source gets a longer deadline (a
+    // rush order none), then a smaller ask; a source that cannot meet even the least ask gets no offer
+    let amount = asked;
+    while (
+      amount > MIN_OFFER_AMOUNT &&
+      daysNeeded(pair.from, pair.cargo, amount, dist) > daysFor(amount) + stretch
+    )
+      amount--;
+    const needed = daysNeeded(pair.from, pair.cargo, amount, dist);
+    if (needed > daysFor(amount) + stretch) return null;
+    const durationDays = Math.max(daysFor(amount), needed);
     const price = cargoDef(pair.cargo).price;
     const payout = Math.round(
       rules.payoutMul *
@@ -218,7 +311,7 @@ export class ContractBoard {
       originId: pair.from.id,
       destId: pair.to.id,
       payout,
-      duration: durationDays * rules.deadlineMul * daySeconds(),
+      duration: durationDays * daySeconds(),
       expires: now + contractData.offerLifetimeDays * daySeconds(),
       acceptedAt: 0,
       status: 'offer',
@@ -343,7 +436,10 @@ export class ContractBoard {
       const n = Math.min(need, left);
       c.delivered += n;
       left -= n;
-      if (c.delivered >= c.amount - 1e-6) this.complete(c);
+      if (c.delivered >= c.amount - 1e-6) {
+        this.complete(c);
+        e.paid = (e.paid ?? 0) + c.payout;
+      }
     }
     return e.amount - left;
   }
@@ -352,7 +448,8 @@ export class ContractBoard {
     c.status = 'done';
     c.delivered = c.amount;
     this.stats.completed++;
-    this.economy.earn(c.payout);
+    const dest = this.builder.stationById(c.destId);
+    this.economy.earn(c.payout, 'contract', dest ? { x: dest.x, y: dest.y } : undefined);
     this.onEvent?.({ kind: 'completed', contract: c });
   }
 
