@@ -108,7 +108,8 @@ void bottom(inout Water w) {
     c *= 1.0 - vec3(0.72, 0.62, 0.52) * stone.a * here;
     float cover = near01(0.05, 0.30, stone.g) * here;
     float lit = near01(0.12, 0.92, stone.r);
-    vec3 block = mix(vec3(0.095, 0.125, 0.130), vec3(0.52, 0.53, 0.42), lit);
+    // pale in the clear shallows, and further down darker than the sand about it
+    vec3 block = mix(vec3(0.055, 0.080, 0.090), vec3(0.50, 0.51, 0.40) * (1.0 - 0.32 * near01(0.22, 0.42, w.depth)), lit);
     // weed grows on the shaded and the lower parts
     block = mix(block, block * vec3(0.72, 0.98, 0.62), near01(0.95, 0.45, stone.g) * broad.g);
     c = mix(c, block, cover);
