@@ -26,7 +26,7 @@ import { SimStep, startStock, type StepContext } from '../sim/step';
 import { SIM_STEP } from '../sim/time';
 import { defaultStop, type StopPlan, type Train } from '../sim/trains';
 import { Station, harvestBreakdown } from '../sim/stations';
-import { stationDef } from '../sim/stations';
+import { stationDef, stationGates, stationFootprint } from '../sim/stations';
 import { unbuildable } from '../sim/build';
 import { pieceLinks, pieceCost, type TrackItem } from '../world/track';
 import { Terrain, TERRAIN_NAMES, terrainAt, inBounds } from '../world/tiles';
@@ -164,7 +164,7 @@ export function trainCost(w: SimWorld): Record<string, number> {
 const WAGONS = ['narrow_box', 'mine_tub', 'narrow_tank'];
 /** how much of a yield's factor one tile away from the depot costs: the player keeps lines short */
 const SPREAD = 0.02;
-export const MAX_DEPOTS = 4;
+export const MAX_DEPOTS = 6;
 /** What the player keeps of each good; the rest is sold. */
 const KEEP: Record<string, number> = {
   wood: 500,
@@ -187,6 +187,7 @@ export class LoopPlayer {
   /** harvest sites of the further lines, waiting for their station to be paid */
   private sites: { id: string; t: Tile }[] = [];
   private sold = 0;
+  private nextSearch = 0;
   private railSet = new Set<number>();
   /** the line each running train was sent along */
   private lineOf = new Map<Train, number>();
@@ -535,7 +536,7 @@ export class LoopPlayer {
   private trackCost(lines: { path: Tile[] }[]) {
     const tiles = lines.reduce((a, l) => a + l.path.length + 1, 0);
     return Object.fromEntries(
-      Object.entries(pieceCost('curve', 'narrow')).map(([k, v]) => [k, v * tiles]),
+      Object.entries(pieceCost('straight', 'narrow')).map(([k, v]) => [k, v * tiles]),
     );
   }
 
@@ -556,8 +557,10 @@ export class LoopPlayer {
   }
 
   /** A further depot with its two lines past harvest sites of their own, or false. */
-  private openDepot() {
-    if (this.depots.length >= MAX_DEPOTS) return false;
+  private openDepot(also: Record<string, number> = {}) {
+    // a search that fails is slow and not worth repeating every hour
+    if (this.depots.length >= MAX_DEPOTS || this.minute < this.nextSearch) return false;
+    this.nextSearch = this.minute + 5;
     const c = this.depot;
     const full = supplyOfMode(this.opts.mode) === 'full';
     const wanted = ['lumber', 'quarry', full ? 'mine' : 'quarry', 'pump'];
@@ -570,10 +573,19 @@ export class LoopPlayer {
     for (const { t } of spots) {
       for (const rot of [0, 1]) {
         if (depotSiteBlocked(w.builder, 'narrow_depot', t.x, t.y, rot) !== null) continue;
+        // not over a line already laid: a trial depot is taken down again with its gate track
+        const at = [
+          ...stationGates('narrow_depot', t.x, t.y, rot),
+          ...stationFootprint('narrow_depot', t.x, t.y, rot),
+        ];
+        if (at.some((g) => this.railSet.has(key(g.x, g.y)) || w.track.has(g.x, g.y))) continue;
         const d = grantDepot(w.builder, 'narrow_depot', t.x, t.y, rot);
         if (!d) continue;
         const planned = this.planLines(d, wanted);
-        if (planned.length === 2 && this.bank.canAfford(this.trackCost(planned))) {
+        const need = { ...also };
+        for (const [k, v] of Object.entries(this.trackCost(planned)))
+          need[k] = (need[k] ?? 0) + Math.ceil(v * 1.3);
+        if (planned.length && this.bank.canAfford(need)) {
           this.depots.push(d);
           this.lay2(planned);
           this.sites.push(...planned.flatMap((l) => l.sites));
@@ -583,8 +595,7 @@ export class LoopPlayer {
         const gates = d.gateTiles();
         w.builder.removeStation(d);
         for (const g of gates) w.builder.removeTrack(g.x, g.y);
-        // a search that fails everywhere is not worth repeating every hour
-        if (++tries >= 12) return false;
+        if (++tries >= 4) return false;
       }
     }
     return false;
@@ -769,7 +780,7 @@ export class LoopPlayer {
   private plenty(id: number) {
     const def = this.w.builder.stationById(id)?.def.id;
     if (def === 'mine') return this.bank.get('iron') + this.bank.get('iron_ore') > 120;
-    if (def === 'quarry') return this.bank.get('stone') > 120;
+    if (def === 'quarry') return this.bank.get('stone') > 60;
     return false;
   }
 
@@ -845,6 +856,14 @@ export class LoopPlayer {
   private craftTrain() {
     const cost = trainCost(this.w);
     if (!this.bank.canAfford(cost)) return;
+    // no train without somewhere to run: with no line free, the line comes first
+    if (this.starterSent && !this.freeLines().length && !this.sites.length) {
+      this.openDepot(cost);
+      if (!this.freeLines().length) return;
+    }
+    if (!this.bank.canAfford(cost)) return;
+    // one built train at most waits in the shed
+    if (this.shed.length) return;
     const uids: number[] = [];
     // wagons for the line it is going to: a tank where there is a pump, else a second tub
     const next = this.freeLines()[0];
@@ -852,6 +871,7 @@ export class LoopPlayer {
       next === undefined ||
       this.stops(next).some((p) => this.w.builder.stationById(p.stationId)!.def.id === 'pump');
     const wagons = pump ? WAGONS : ['narrow_box', 'mine_tub', 'mine_tub'];
+
     for (const id of ['mav490', ...wagons]) {
       // a failed draw cannot happen: these are common (failChance 0)
       const r = this.w.crafting.craft(id, this.bank, this.w.clock.time);
@@ -872,14 +892,10 @@ export class LoopPlayer {
 
   /**
    * An engine out of coal or water is called home (free; an emergency refuel wants both tanks
-   * twice over) and waits in the shed until the depot has some. With every engine home and the
-   * depot dry nothing can be hauled, so then a load is bought at the spot price.
+   * twice over) and waits in the shed until the depot has some.
    */
   private fuelCare() {
     const { trade, economy, inventory } = this.w;
-    // water is cheap and a narrow tank wagon carries less than an engine drinks in a lap: the
-    // Market screen's auto-buy for it goes on once the depot runs low
-    if (this.bank.get('water') < 40) trade.autoBuy.add('water');
     for (const t of [...this.trains]) {
       if (t.state !== 'noFuel' && t.state !== 'stranded') continue;
       // the carts come first, at twice the materials; home only when the store cannot fill it
@@ -892,15 +908,15 @@ export class LoopPlayer {
       if (uids.every((u) => inventory.byUid(u))) this.shed.push(uids);
       this.res.recalls++;
     }
-    if (this.trains.length || !this.shed.length) return;
+    // the depot running dry, a little is bought at the spot price, as the Market screen offers,
+    // never down to the last of the money
     for (const [id, low, load] of [
-      ['coal', 30, 60],
-      ['water', 60, 100],
+      ['coal', 20, 30],
+      ['water', 40, 60],
     ] as const) {
       if (this.bank.get(id) >= low) continue;
       const price = trade.spotQuote(id).buy;
-      // never the last of the money: the crews' food has to be paid for too
-      const n = Math.min(load, Math.floor((economy.money - 3000) / price));
+      const n = Math.min(load, Math.floor((economy.money - 5000) / price));
       if (n < 1 || !economy.spend(n * price, 'purchase')) continue;
       this.bank.add(id, n);
       this.res.boughtFuel += n * price;
@@ -974,21 +990,16 @@ export class LoopPlayer {
     } else if (!this.building() && this.res.networkAt === null) this.res.networkAt = this.minute;
     if (!this.starterSent && this.count('lumber')) {
       const skip = new Set<number>();
-      const uids = [
-        'mav490',
-        'narrow_box',
-        'narrow_box',
-        'mine_tub',
-        'mine_tub',
-        'narrow_tank',
-      ].map((id) => this.spare(id, skip).uid);
+      const uids = ['mav490', 'narrow_box', 'narrow_box', 'mine_tub'].map(
+        (id) => this.spare(id, skip).uid,
+      );
       this.starterSent = this.send(uids, true);
     }
     // the second starter engine takes the other line once there is coal for it
     if (!this.opts.noSpare && this.starterSent && !this.secondSent && this.bank.get('coal') > 60) {
       const skip = new Set<number>();
       this.secondSent = this.send(
-        ['rocket', 'narrow_box', 'mine_tub', 'narrow_tank'].map((id) => this.spare(id, skip).uid),
+        ['rocket', 'mine_tub', 'mine_tub', 'narrow_tank'].map((id) => this.spare(id, skip).uid),
       );
     }
     // a train every time the stock covers one, once wood, stone, coal and iron are being made; an
@@ -996,17 +1007,14 @@ export class LoopPlayer {
     const max = this.opts.maxBuilt ?? Infinity;
     const ready = this.res.networkAt !== null || (this.opts.eager && this.starterSent);
     if (ready && this.res.built.length < max) this.craftTrain();
-    // a train waiting in the shed takes a free line when the depot can coal it, the longest
-    // first; with none out at all, on whatever there is
+    // a train waiting in the shed takes a free line, the longest first; it fills up at its stops
     this.shed.sort((p, q) => q.length - p.length);
-    if (this.shed.length && this.starterSent && !this.freeLines().length && !this.sites.length)
-      this.openDepot();
     this.buildSites();
-    // a lap's coal for each train already out, and no more: they refill at every stop
-    const coal = this.trains.length ? 60 : 20;
-    if (this.shed.length && this.bank.get('water') > 40 && this.bank.get('coal') > coal)
+    if (this.shed.length && this.bank.get('coal') >= 20 && this.bank.get('water') >= 20)
       if (this.send(this.shed[0])) this.shed.shift();
-    if (!this.opts.noExpansion) this.expand();
+    if (!this.opts.noExpansion) {
+      this.expand();
+    }
     this.sell();
     this.reschedule();
   }
@@ -1025,6 +1033,15 @@ export class LoopPlayer {
       return { m, wait: lack > 0 ? lack / rate : 0 };
     }).sort((p, q) => q.wait - p.wait);
     if (s.length < 6) return;
+    // trains and the ironworks burn coal: one more pit while the depot runs out
+    if (
+      this.bank.get('coal') < 30 &&
+      this.count(this.coalWorks()) < 3 &&
+      this.add(this.coalWorks())
+    ) {
+      this.lastExpand = this.minute;
+      return;
+    }
     for (const { m, wait } of waits) {
       if (wait <= 0) return;
       const id = this.makerOf(m);
@@ -1043,6 +1060,8 @@ export class LoopPlayer {
     if (m === 'coal') return this.bank.get('wood') < 40 ? 'lumber' : this.coalWorks();
     if (supplyOfMode(this.opts.mode) !== 'full')
       return this.bank.get('stone') > 60 && this.count('grinder') < 3 ? 'grinder' : 'quarry';
+    // the grinder needs no ore hauled: while stone piles up it is the second way to iron
+    if (this.bank.get('stone') > 80 && this.count('grinder') < 2) return 'grinder';
     if (this.bank.get('iron_ore') <= 40) return 'mine';
     return this.bank.get('coal') > 30 ? 'ironworks' : this.coalWorks();
   }

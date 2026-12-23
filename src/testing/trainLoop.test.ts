@@ -177,7 +177,7 @@ describe('train loop player', () => {
       return { r, trains: p.w.fleet.trains.map((t) => t.toJSON()) };
     };
     const a = play();
-    expect(a.r.lineLength).toHaveLength(2);
+    expect(a.r.lineLength.length).toBeGreaterThanOrEqual(2);
     expect(a.r.samples.at(-1)!.running).toBeGreaterThan(0);
     expect(play()).toEqual(a);
   });
