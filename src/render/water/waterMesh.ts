@@ -20,7 +20,7 @@ import { EDGE_SEA, coastSide, rimmed, withoutRim } from './edge';
 import { WAY_RES, FIELD_RES, buildField, sightOf, type FieldHost, type WaterField } from './field';
 import { NOISE_SIZE, noisePixels } from './noise';
 import { WATER_PARTS, type Uniforms, type WaterFrame, type WaterPart } from './parts';
-import { COMMON, VERTEX, assemble } from './shader';
+import { COMMON, LIGHT_FROM, VERTEX, assemble } from './shader';
 
 /**
  * The water's own drawing: one mesh over the water of the map and the ground right beside it, on
@@ -415,7 +415,7 @@ export class WaterMesh {
       this.fail(String(error));
       return;
     }
-    this.light.visible = frame.night > 0.02;
+    this.light.visible = frame.night > LIGHT_FROM;
     for (const { parts, common } of this.passes) {
       const u = common.uniforms,
         wind = u.uWind as Float32Array;

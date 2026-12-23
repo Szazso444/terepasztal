@@ -6,8 +6,12 @@ import {
   GLINTS_SIZE,
   RINGS_RES,
   RINGS_SIZE,
+  STROKES_RES,
+  STROKES_SIZE,
+  STROKE_LONG,
   glintPixels,
   ringPixels,
+  strokePixels,
 } from './skyPaint';
 
 /**
@@ -124,16 +128,51 @@ vec2 skyPlace() { return (vPx - uSkyView.xy) / uSkyView.zw; }
 float skySide(vec2 place, float at, vec2 wide) {
   return (place.x - at + 0.10 * place.y) / (wide.x + wide.y * place.y);
 }
+/* The wind's way so far, in world pixels. */
+vec2 skyRun() { return vec2((uSkyDrift.x - uSkyDrift.y) * 32.0, (uSkyDrift.x + uSkyDrift.y) * 16.0); }
+/* How the swell bends all that lies level on it: glints and mirrored lamps alike. */
+float skyBend(vec2 px) {
+  return 5.0 * sin(px.x * 0.021 + px.y * 0.013) + 2.0 * sin(px.x * 0.057 - px.y * 0.031)
+    + 0.9 * sin(px.x * 0.13 + px.y * 0.07 + uTime * 0.9);
+}
 /* The sheet of glints (skyPaint.ts), which lies on the water and runs with the wind. */
-vec4 skySheet(vec2 px, float slow) {
-  vec2 run = vec2((uSkyDrift.x - uSkyDrift.y) * 32.0, (uSkyDrift.x + uSkyDrift.y) * 16.0) * slow;
-  px.y += 5.0 * sin(px.x * 0.021 + px.y * 0.013) + 2.0 * sin(px.x * 0.057 - px.y * 0.031);
-  return textureLod(uSkyGlints, (px - run) / ${(GLINTS_SIZE / GLINTS_RES).toFixed(1)}, max(0.0, ${(Math.log2(GLINTS_RES) - 0.35).toFixed(3)} - log2(uZoom)));
+vec4 skySheet(vec2 px) {
+  px.y += skyBend(px);
+  return textureLod(uSkyGlints, (px - skyRun()) / ${(GLINTS_SIZE / GLINTS_RES).toFixed(1)}, max(0.0, ${(Math.log2(GLINTS_RES) - 0.35).toFixed(3)} - log2(uZoom)));
 }
 /* How bright a glint is where \`light\` of the sky falls: each comes at its turn, and trembles. */
 float skyShow(vec4 g, float light) {
   light *= 0.84 + 0.26 * sin(uTime * (1.3 + 1.9 * g.b) + g.b * 43.0);
   return g.r * near01(g.g - 0.03, g.g + 0.12, light);
+}
+/*
+ * The lamps mirrored in the ripples here: xyz their colour, w how much of the point they take. Each
+ * is a stack of strokes, close and narrow at the lamp, then fewer, longer and further to the sides.
+ */
+vec4 skyMirrored() {
+  vec4 sum = vec4(0.0);
+  int lamps = skyLamps();
+  if (lamps == 0) return sum;
+  float y = vPx.y + 0.8 * skyBend(vPx) - skyRun().y;
+  for (int i = 0; i < uSkyLampCount; i++) {
+    if ((lamps >> i & 1) == 0) continue;
+    vec4 l = uSkyLamps[i];
+    vec2 d = vPx - l.xy;
+    float reach = l.z + 2.1 * (1.1 * l.z + 26.0);
+    if (abs(d.x) > ${LAMP_WIDE}.0 || d.y < -2.0 || d.y > reach) continue;
+    float t = clamp(d.y / reach, 0.0, 1.0), wide = 0.50 + 1.05 * t;
+    vec4 k = textureLod(uSkyStrokes, vec2(d.x / wide + 37.0 * float(i), y) / ${(STROKES_SIZE / STROKES_RES).toFixed(1)}, max(0.0, ${(Math.log2(STROKES_RES) - 0.6).toFixed(3)} - log2(uZoom)));
+    // where the middle of this stroke lies beside the lamp, which sways a little further down
+    float x = d.x - (k.a - 0.5) * ${(2 * STROKE_LONG).toFixed(1)} * wide + 2.2 * t * sin(y * 0.11 + uTime * 0.8);
+    float spread = 2.7 + 8.5 * t;
+    float light = (1.60 - 1.38 * pow(t, 0.66)) * exp(-x * x / (spread * spread)) * near01(1.0, 0.8, t) * near01(-2.0, 0.0, d.y);
+    light *= 0.88 + 0.20 * sin(uTime * (1.6 + 2.2 * k.b) + k.b * 43.0);
+    float a = k.r * near01(k.g - 0.02, k.g + 0.07, light) * l.w * (1.0 - 0.45 * t);
+    sum.rgb += mix(vec3(1.0, 0.50, 0.13), vec3(1.0, 0.88, 0.56), near01(0.40, 0.80, a)) * a;
+    sum.w = max(sum.w, a);
+  }
+  sum.rgb = min(sum.rgb, vec3(1.0, 0.90, 0.60));
+  return sum;
 }
 /* Ruffled lanes and calm ones between them, level on the screen: about 0.5. */
 float skyLanes() {
@@ -163,6 +202,7 @@ export const sky: WaterPart = {
   textures: () => ({
     uSkyGlints: sheet(glintPixels(), GLINTS_SIZE),
     uSkyRings: sheet(ringPixels(), RINGS_SIZE),
+    uSkyStrokes: sheet(strokePixels(), STROKES_SIZE),
   }),
   site(site) {
     level = site.elevation;
@@ -219,60 +259,61 @@ void sky(inout Water w) {
   // rain darkens the sand beside the water
   if (w.wet < 1.0 && rain > 0.0)
     lay(w, vec3(0.33, 0.255, 0.17), 0.30 * rain * w.sand * near01(-1.45, -0.1, w.shore) * (1.0 - w.wet));
+  // the night's colour is the brightest foam can get, and it is violet: with less blue it is pale
+  float foam = near01(0.44, 0.80, min(w.color.r, min(w.color.g, w.color.b))) * near01(0.1, 0.6, w.alpha);
+  if (foam * night > 0.0) {
+    // here and there a spark of sea light in it
+    vec3 pale = mix(vec3(1.0, 1.06, 0.80), vec3(0.45, 1.08, 0.90), 0.75 * near01(0.68, 0.78, surfaceCrest.a) * near01(1.2, 0.5, w.far));
+    w.color = mix(w.color, min(w.color * 1.06, 1.0) * pale, foam * night);
+  }
   if (w.wet <= 0.0) return;
   // a river is the same water in the same light: its painting shows through less than by day
   if (w.river > 0.0)
-    lay(w, vec3(0.06, 0.47, 0.45), w.wet * near01(0.0, 0.6, w.river) * near01(0.0, 0.16, w.shore)
-      * (0.92 * max(dusk, night) + 0.45 * rain * (1.0 - night)));
+    lay(w, mix(vec3(0.17, 0.48, 0.45), vec3(0.06, 0.47, 0.45), night), w.wet * sqrt(w.river) * near01(0.0, 0.16, w.shore)
+      * 0.94 * near01(0.0, 0.5, max(max(dusk, night), rain)));
   float open = near01(0.03, mix(0.45, 0.22, w.river), w.shore);
   float deep = mix(near01(0.15, 0.8, w.depth), 0.30, w.river);
-  // the wind's own white dashes out at sea are no foam: they take the light of the hour
-  float foam = near01(0.50, 0.82, min(w.color.r, min(w.color.g, w.color.b))) * near01(0.2, 0.6, w.alpha)
-    * (1.0 - 0.75 * near01(0.55, 0.95, w.depth));
+  // out at sea what is white is a crest: it takes the light of the hour
+  foam *= 1.0 - 0.75 * near01(0.55, 0.95, w.depth);
   if (dusk + night > 0.01) {
     vec2 place = skyPlace();
     if (dusk > 0.01) {
       float lanes = skyLanes(), ruffled = near01(0.34, 0.64, lanes);
-      vec4 g = skySheet(vPx, 1.0);
+      vec4 g = skySheet(vPx);
       float fine = near01(0.09, 0.05, w.texel);
       float on = near01(0.0, 0.55, dusk), toSun = near01(1.05, 0.05, place.x + 0.22 * place.y);
       float side = skySide(place, 0.27, SKY_LOW), path = exp(-side * side);
       // the glaze of the low sky: rose and apricot toward the sun, violet away from it
       vec3 slate = vec3(0.32, 0.33, 0.50) * (0.72 + 0.7 * dot(w.color, vec3(0.3, 0.5, 0.2)));
       vec3 glaze = mix(vec3(0.42, 0.29, 0.52), vec3(1.0, 0.60, 0.40), toSun * 0.75 + 0.25 * path);
-      vec3 c = mix(w.color, slate, 0.66 * deep);
+      // the shallows give up some of their green to the sky, but for a rim at the sand
+      vec3 c = mix(w.color, dot(w.color, vec3(0.3, 0.5, 0.2)) * vec3(0.92, 0.90, 1.02), 0.24 * max(w.river, near01(0.05, 0.7, w.shore)));
+      c = mix(c, slate, 0.66 * deep);
       c = mix(c, glaze, open * (0.10 + 0.90 * deep) * (0.12 + 0.20 * toSun + 0.24 * path) * (0.45 + 1.1 * lanes)
         * (0.75 + 0.5 * surfaceSwell.r));
       float light = fine * clamp((0.26 + 0.36 * toSun + 0.60 * path) * (0.28 + 0.90 * ruffled), 0.0, 1.0);
       float i = skyShow(g, light) * open * (0.60 + 0.40 * deep);
       vec3 rim = mix(vec3(0.66, 0.36, 0.58), vec3(1.0, 0.50, 0.24), toSun);
       vec3 core = mix(vec3(0.92, 0.58, 0.66), vec3(1.0, 0.84, 0.50), toSun);
-      c = mix(c, mix(rim, core, near01(0.35, 0.85, i)), min(1.0, 1.9 * i) * mix(0.70, 1.0, toSun) * (1.0 - 0.8 * rain));
+      c = mix(c, mix(rim, core, near01(0.35, 0.85, i)), min(1.0, 2.6 * i) * mix(0.70, 1.0, toSun) * (1.0 - 0.8 * rain));
       w.color = mix(w.color, c, on * (1.0 - foam));
-      w.glow += on * (1.0 - rain) * i * mix(0.35, 1.0, toSun) * vec3(0.42, 0.24, 0.08);
+      w.glow += on * (1.0 - rain) * i * mix(0.45, 1.3, toSun) * vec3(0.42, 0.24, 0.08);
     }
     if (night > 0.0) {
-      vec3 dark = mix(vec3(0.72, 0.74, 0.62), vec3(0.80, 0.52, 0.46), deep);
-      float side = skySide(place, 0.58, SKY_ACROSS), path = exp(-0.55 * side * side);
-      vec3 c = w.color * dark * (0.85 + 0.30 * surfaceCrest.a);
+      // a dark sky lies on all of it: little is left of the shallows' green, but for a rim at the sand
+      float rim = near01(0.9, 0.08, w.shore);
+      vec3 c = w.color * mix(vec3(0.62, 0.60, 0.58), vec3(0.80, 0.52, 0.46), deep);
+      c = mix(c, dot(c, vec3(0.3, 0.5, 0.2)) * vec3(0.52, 0.86, 1.12), mix(0.50, 0.18, rim) * (1.0 - 0.6 * deep));
+      c *= (1.0 + 0.35 * rim) * (0.80 + 0.40 * surfaceCrest.a);
       // the sky's own light on the backs of the swells, most under the moon
-      c += open * (1.0 - 0.7 * rain) * surfaceSwell.r * (0.05 + 0.30 * path) * vec3(0.24, 0.32, 0.36);
+      float side = skySide(place, 0.58, SKY_ACROSS), path = exp(-0.40 * side * side);
+      c += open * (1.0 - 0.7 * rain) * near01(0.2, 0.8, surfaceSwell.r) * (0.04 + 0.30 * path) * vec3(0.22, 0.31, 0.37);
       w.color = mix(w.color, c, night * (1.0 - foam));
-      w.glow += night * open * (1.0 - 0.8 * rain) * surfaceCrest.b * deep * vec3(0.10, 0.14, 0.19);
-      // foam keeps its white, and here and there a spark of sea light
-      w.glow += night * foam * (vec3(0.13, 0.12, 0.02) + near01(0.62, 0.75, surfaceCrest.a) * vec3(0.0, 0.26, 0.24));
     }
-    // under a lamp's column the water gives up its own colour, so that gold stays gold
-    int lamps = skyLamps();
-    if (lamps != 0) for (int i = 0; i < uSkyLampCount; i++) {
-      if ((lamps >> i & 1) == 0) continue;
-      vec4 l = uSkyLamps[i];
-      vec2 d = vPx - l.xy;
-      float reach = 1.1 * l.z + 26.0;
-      if (abs(d.x) > 14.0 || d.y < -8.0 || d.y > l.z + 1.9 * reach) continue;
-      float t = max(0.0, d.y - l.z) / reach, x = d.x / (4.6 + 0.07 * max(0.0, d.y));
-      w.color = mix(w.color, vec3(0.20, 0.115, 0.06), exp(-x * x - t * t) * near01(-8.0, 2.0, d.y) * 0.80 * l.w
-        * near01(0.05, 0.5, night) * w.wet);
+    // while the night is young the lamps are mirrored here; later they outshine what this can show
+    if (uSkyLampCount > 0 && night < 0.7) {
+      vec4 m = skyMirrored();
+      lay(w, m.rgb / max(m.w, 0.01), m.w * near01(0.06, 0.34, night) * near01(0.7, 0.5, night) * 0.85 * w.wet);
     }
   }
   if (rain > 0.0) {
@@ -289,9 +330,10 @@ void sky(inout Water w) {
     w.color = mix(w.color, dull, rain * (1.0 - foam) * w.wet);
     float near = near01(0.075, 0.035, w.texel) * near01(0.06, 0.28, w.shore);
     if (near > 0.0) {
-      vec2 r = skyRings(uRain * (0.20 + 0.70 * near01(0.30, 0.68, broad.g))) * near * mix(1.0, 0.6, night);
-      lay(w, vec3(0.08, 0.17, 0.19), 0.60 * r.y);
-      lay(w, vec3(0.72, 0.81, 0.81), 0.85 * r.x);
+      vec2 r = skyRings(uRain * (0.28 + 0.66 * near01(0.30, 0.68, broad.g))) * near * mix(1.0, 0.6, night);
+      // on the pale shallows it is the dark side that shows
+      lay(w, vec3(0.07, 0.16, 0.18), mix(0.95, 0.60, deep) * r.y);
+      lay(w, mix(vec3(0.90, 0.96, 0.95), vec3(0.72, 0.81, 0.81), deep), 0.90 * r.x);
     }
   }
 }`,
@@ -303,7 +345,7 @@ bool skyLit() {
     if ((lamps >> i & 1) == 0) continue;
     vec4 l = uSkyLamps[i];
     vec2 d = vPx - l.xy;
-    if (abs(d.x) < 26.0 && d.y > -14.0 && d.y < 3.7 * l.z + 63.0) return true;
+    if (abs(d.x) < ${LAMP_WIDE}.0 && d.y > -2.0 && d.y < 3.4 * l.z + 55.0) return true;
   }
   for (int i = 0; i < uSkyBeamCount; i++) {
     vec4 b = uSkyBeams[i];
@@ -317,38 +359,19 @@ bool skyLit() {
 vec3 skyLight(in Water w) {
   if (w.wet <= 0.0) return vec3(0.0);
   float night = uSkyShare.y, fair = 1.0 - 0.9 * uSkyShare.z;
-  float lit = near01(0.08, 0.85, night) * w.wet;
-  vec4 g = skySheet(vPx, 1.0);
-  vec3 sum = vec3(0.0);
-  float kept = 1.0, chop = 9.0;
-  int lamps = skyLamps();
-  if (lamps != 0) for (int i = 0; i < uSkyLampCount; i++) {
-    if ((lamps >> i & 1) == 0) continue;
-    vec4 l = uSkyLamps[i];
-    vec2 d = vPx - l.xy;
-    float reach = 1.1 * l.z + 26.0;
-    if (abs(d.x) > 26.0 || d.y < -14.0 || d.y > l.z + 2.4 * reach) continue;
-    // two looks that slide over each other: level bars that tremble
-    if (chop > 8.0) chop = g.a + skySheet(vPx * vec2(1.3, 1.17) + vec2(uTime * 3.0, 60.0 - uTime * 2.4), 0.4).a - 1.0;
-    float t = max(0.0, d.y - l.z) / reach, down = max(0.0, d.y);
-    float wide = 2.7 + 0.055 * down;
-    float x = abs(d.x + 6.0 * chop * near01(0.0, 40.0, d.y)) / wide;
-    float line = near01(-5.0, 5.0, d.y) * exp(-1.5 * t * t - 0.5 * t) * near01(2.4, 1.6, t);
-    float bar = chop + 0.26 * (1.0 - x) - 0.10 * t + 0.06;
-    float col = line * near01(2.2, 0.2, x) * (0.55 * near01(-0.10, 0.10, bar) + 0.65 * near01(0.08, 0.40, bar));
-    float pool = exp(-(d.x * d.x + 4.0 * d.y * d.y) / 190.0);
-    kept *= 1.0 - 0.92 * line * l.w * near01(3.4, 1.2, x);
-    sum += lit * l.w * (vec3(1.0, 0.54, 0.15) * (0.92 * col + 0.14 * pool)
-      + vec3(0.12, 0.22, 0.14) * col * col * near01(0.9, 0.0, x));
-  }
-  float side = skySide(skyPlace(), 0.58, SKY_ACROSS), moon = near01(0.35, 0.95, night) * fair;
+  float lit = near01(0.5, 0.7, night) * w.wet;
+  vec4 g = skySheet(vPx), m = skyMirrored();
+  vec3 sum = lit * m.rgb * 0.95;
+  float side = skySide(skyPlace(), 0.58, SKY_ACROSS), moon = near01(0.45, 0.95, night) * fair;
   if (moon > 0.0 && abs(side) < 1.65) {
     float path = exp(-side * side) * near01(1.65, 1.1, abs(side)), lanes = skyLanes();
-    float light = min(1.0, path * (0.42 + 0.95 * near01(0.32, 0.60, lanes)));
+    float light = min(1.0, path * (0.20 + 1.15 * near01(0.34, 0.62, lanes)));
     float i = mix(0.16 * light, skyShow(g, light), near01(0.09, 0.05, w.texel));
     float open = near01(0.04, mix(0.9, 0.24, w.river), w.shore) * w.wet;
-    sum += moon * open * kept * (mix(vec3(0.22, 0.36, 0.52), vec3(0.72, 0.83, 0.95), near01(0.30, 0.85, i)) * min(1.0, 1.3 * i)
-      + vec3(0.040, 0.075, 0.110) * light * (0.6 + 0.8 * g.a));
+    // silver on all the ripples, brighter dashes on some, white on the few that are brightest
+    vec3 shine = vec3(0.075, 0.125, 0.170) * light * (0.35 + 1.5 * near01(0.40, 0.92, g.a));
+    shine += mix(vec3(0.30, 0.46, 0.62), vec3(0.86, 0.93, 1.0), near01(0.55, 0.95, i)) * i;
+    sum += moon * open * (1.0 - m.w) * shine;
   }
   for (int i = 0; i < uSkyBeamCount; i++) {
     vec4 b = uSkyBeams[i];

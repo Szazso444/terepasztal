@@ -253,7 +253,7 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   (`src/render/water/sky.ts`): at dusk violet deep water under a rose and apricot sheen toward the
   low sun on the left; at night blue-black open water with the moon's path, which keeps its place in
   the view; every boat's lantern, harbour lamp and lit window near water (`shoreLights.ts`) drawn
-  out downward, and the lighthouse's beam; in rain a grey-green sea with rings and squalls. The
+  out downward in strokes of the ripples, and the lighthouse's beam; in rain a grey-green sea with rings and squalls. The
   glints, of three sizes, and the rings are painted once (`skyPaint.ts`) and come and go by their
   turn. A fair day costs nothing.
 - The map's corners are round (2026-12-21): `coastShore` is the arc of a circle of `CORNER_RADIUS`
