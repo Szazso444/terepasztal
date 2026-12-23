@@ -208,6 +208,24 @@ export class Needs {
     return good ? STR.needs.upgradeShort(cargoName(good)) : STR.needs.upgradeWait;
   }
 
+  /**
+   * The good a level above would ask for that the house could not be given, or null: current that
+   * reaches it with some in the grid, or a week of the good for the full house in its store.
+   */
+  missingFor(h: House, level: number): string | null {
+    const store = this.d.houses.store(h);
+    if (!this.on || !store) return null;
+    const people = this.d.houses.cfg.capacity[level - 1] ?? 0;
+    for (const n of NEEDS) {
+      if (n.fromLevel <= h.level || n.fromLevel > level || !asked(n)) continue;
+      const held = this.drawn(n, store).get(n.good);
+      const there =
+        n.good === 'power' ? held > 0 && this.current(h) : held >= people * this.rate(n);
+      if (!there) return n.good;
+    }
+    return null;
+  }
+
   /** Units a resident uses a week, this season. */
   private rate(n: NeedDef) {
     if (n.good === 'food') return rules.wheatPerCrew;

@@ -91,6 +91,8 @@ export type Decision =
   | { state: 'cap'; job: CouncilJob; good: string; need: number; cap: number }
   /** the people here go without `good`: more homes would only ask for more of it */
   | { state: 'short'; good: string }
+  /** a house could rise, but its people would go without this good */
+  | { state: 'unready'; good: string }
   | { state: 'ageLocked'; level: number }
   | { state: 'ready'; job: CouncilJob };
 
@@ -369,13 +371,19 @@ export class TownCouncil {
     const dist = (h: House) => Math.max(Math.abs(h.x - hall.x), Math.abs(h.y - hall.y));
     const { economy } = this.builder;
     let locked = 0;
+    // a storey whose people would go without at once is left to the player: it would stop the town
+    let lacking: string | null = null;
     const full = list
       .filter((h) => {
         if (h.progress < 1 || h.work || h.level >= this.houses.maxLevel) return false;
         if (h.residents < this.houses.capacity(h) || !this.houses.needs.ready(h)) return false;
-        if (isOpen(levelKey('house', h.level + 1), economy)) return true;
-        locked = h.level + 1;
-        return false;
+        if (!isOpen(levelKey('house', h.level + 1), economy)) {
+          locked = h.level + 1;
+          return false;
+        }
+        const good = this.houses.needs.missingFor(h, h.level + 1);
+        lacking ??= good;
+        return !good;
       })
       .sort(
         (a, b) =>
@@ -413,7 +421,11 @@ export class TownCouncil {
     }
     return {
       jobs: out,
-      idle: locked ? { state: 'ageLocked', level: locked } : { state: 'noPlot' },
+      idle: lacking
+        ? { state: 'unready', good: lacking }
+        : locked
+          ? { state: 'ageLocked', level: locked }
+          : { state: 'noPlot' },
     };
   }
 

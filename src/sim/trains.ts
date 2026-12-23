@@ -3265,7 +3265,8 @@ export class Train {
     if (step > 0 && problem) {
       this.speed = 0;
       this.setState(problem);
-      this.lastMessage = ENGLISH.trainNote.ranDry;
+      this.lastMessage =
+        problem === 'noFuel' ? ENGLISH.trainNote.ranDry : ENGLISH.trainNote.noPower;
       return;
     }
     const from = this.pathPos;

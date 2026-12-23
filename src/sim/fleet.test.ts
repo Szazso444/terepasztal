@@ -332,6 +332,7 @@ const RECIPES: Record<string, (sc: Scene) => (() => void) | void> = {
     sc.t.schedule = program(sc, ahead(sc));
     go(sc);
     expect(sc.until(() => sc.t.state === 'noPower', 10)).toBe(true);
+    expect(sc.t.lastMessage).toBe('no power on this line');
     return () => {
       sc.w.fleet.powered = () => true;
       sc.w.fleet.supplyAt = () => 'catenary';

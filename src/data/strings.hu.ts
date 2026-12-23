@@ -3047,6 +3047,7 @@ export const HU: Strings = {
       `A raktárba legfeljebb ${cap} fér, az ár és a tartalék ${need}: tarts vissza kevesebbet, vagy építs raktárt`,
     noPlot: 'Nincs szabad telek a közelben',
     short: (good: string) => `Hiányzik: ${good.toLowerCase()}. Addig nem épül új ház`,
+    unready: (good: string) => `A következő házszinthez itt nincs elég ${good.toLowerCase()}`,
     ageLocked: (level: number) =>
       `Megteltek a házak: a ${level}. házszint egy későbbi korszakban nyílik meg`,
     ranks: ['Tanya', 'Falu', 'Kisváros', 'Város'],
