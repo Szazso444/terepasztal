@@ -3933,7 +3933,7 @@ const EN = {
       unlock:
         'Unlock a recipe: pay money for {cards} cards of one kind and age, and keep one. A card you already know gives {refund} back instead.',
       build:
-        'Craft it: spend goods from the store shown on the resource bar. Rarer models cost more and can fail; a failure gives back {pct} of the goods.',
+        'Craft it: spend goods from the store shown on the resource bar. Rarer models cost more. The first standard depot brings the recipes of four simple wagons with it.',
       anyAge:
         "Recipes open with their age: you can unlock and build only those of the current age or an earlier one. A later age's tab shows a lock and the age that opens it; a recipe you already hold from a later age waits until that age begins. An engine still needs its fuel or its wire, and a line that takes its class.",
       starters: 'Key {key} opens the {roster}.',
@@ -3942,7 +3942,6 @@ const EN = {
       colWagon: 'Wagon',
       colQuality: 'Quality',
       colCostMul: 'Cost',
-      colFail: 'Fails',
       colSize: 'Size',
     },
     ages: {

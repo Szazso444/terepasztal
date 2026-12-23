@@ -63,6 +63,11 @@ export function lineOpen(defId: string, tier: number): boolean {
   if (line === 'narrow' && !rules.narrowUnlocked) return false;
   return !rules.lineAgeLocks || lineAge(line) <= tier;
 }
+/**
+ * The simplest wagon of each kind for Branch Line. Their recipes come with the first standard depot
+ * (`Crafting.learnBasics`), so an engine of the new gauge is never left without a wagon to pull.
+ */
+export const BASIC_WAGONS = ['water_cart', 'wood_hopper', 'flatbed', 'wooden_coach'] as const;
 /** Named consists a player keeps at most. */
 export const MAX_SAVED = 12;
 /** Why no card can be drawn (`Crafting.drawOff`); `noneUseful`: no new model that can run now. */
@@ -147,6 +152,12 @@ export class Crafting {
     readonly economy: Economy,
   ) {}
 
+  /** Learn the basic wagons not known yet (a standard depot stands); returns the ones learned. */
+  learnBasics(): string[] {
+    const fresh = BASIC_WAGONS.filter((id) => !this.recipes.has(id) && !isRetired(id));
+    for (const id of fresh) this.recipes.add(id);
+    return fresh;
+  }
   knows(defId: string) {
     return this.recipes.has(defId);
   }
@@ -307,7 +318,9 @@ export class Crafting {
     const cost = this.instanceCost(defId);
     if (!store.spend(cost)) return null;
     this.stats.crafts++;
-    if (this.rng.chance(this.failChance(defId))) {
+    // shipped content never fails a build; an edited table still can
+    const risk = this.failChance(defId);
+    if (risk > 0 && this.rng.chance(risk)) {
       this.stats.failures++;
       const refund: Cost = {};
       for (const [k, v] of Object.entries(cost))
