@@ -127,9 +127,11 @@ void iceSheet(inout Water w, vec2 p, float size, float keep, float gap, vec3 top
   if (keep <= 0.0 || a <= 0.0) return;
   vec2 bent = p + (noiseAt(p, 3.1).rg - 0.5) * 0.5;
   vec3 plate = icePlates(bent / size, near01(0.12, 0.03, gap));
-  float soft = 0.03 + 1.6 * w.texel / size;
-  // the last plates are small, what is left in the middle of their place
-  float own = gap + 0.55 * near01(keep, keep - 0.5, plate.g);
+  // two pixels of the screen wide: a tile is half as high as wide there
+  float soft = min(0.30, 0.03 + 3.0 * w.texel / size);
+  // a plate starts as a small one in the middle of its place and grows as its share is passed: where
+  // the share ends it has no size left, so none is cut off by the line
+  float own = gap + 0.90 * near01(keep - 0.45, keep, plate.g);
   float on = near01(own - soft, own + soft, plate.r) * step(plate.g, keep) * a;
   // the water in its lee is dark
   float lee = near01(own - 0.24, own, plate.r) * near01(0.3, -0.7, plate.b) * step(plate.g, keep);
@@ -168,7 +170,7 @@ void ice(inout Water w) {
     float gap = mix(0.20, 0.02, near01(0.0, 0.16 + 0.34 * thaw, past));
     if (runs > 0.05) {
       // plates adrift: two sheets that go with the river, each fading in as the other goes
-      float drift = near01(-0.42, -0.02, past) * (0.42 + 0.30 * thaw);
+      float drift = near01(-0.42, -0.02, past) * (0.76 + 0.16 * thaw);
       vec2 way = flow / max(length(flow), 0.01);
       for (int k = 0; k < 2; k++) {
         float t = fract(uTime / ${f(DRIFT_FOR)} + 0.5 * float(k)), turn = floor(uTime / ${f(DRIFT_FOR)} + 0.5 * float(k));
