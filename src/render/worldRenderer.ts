@@ -489,6 +489,12 @@ export class WorldRenderer {
   get glassShown() {
     return this.glassOn;
   }
+  /** Whether a contact wire hangs over tile (x, y): no telegraph pole stands beside it. */
+  wired: (x: number, y: number) => boolean = () => false;
+  /** A wire was hung or taken down: what stands along the lines is planned again. */
+  wiresChanged() {
+    this.lineVersion++;
+  }
   /**
    * The ghost of the wire tool: the wires and masts a drag would hang over `tiles`, none for an
    * empty list. The game sets it.
@@ -889,7 +895,11 @@ export class WorldRenderer {
         this.pathJoins = tiles;
         this.updateRoads(new Set([...was.keys(), ...tiles.keys()]));
       },
-      lines: { version: () => this.lineVersion, rails: () => this.groundRails() },
+      lines: {
+        version: () => this.lineVersion,
+        rails: () => this.groundRails(),
+        wired: (x, y) => this.wired(x, y),
+      },
     });
     if (
       import.meta.env.DEV &&

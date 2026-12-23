@@ -24,6 +24,10 @@ export const MAST_REACH = 3 / TILE_M;
 const CLEAR = 0.42;
 /** Supports closer than this along different runs share one mast, tiles. */
 const SHARE = 0.7;
+/** How far past a mast's foot the tile behind it is looked at, tiles: a post stands on the edge. */
+const BEHIND = 0.25;
+/** How a mast with both sides taken is moved along its span, tiles, nearest first. */
+const MOVES = [0, 0.5, -0.5, 1, -1, 1.5, -1.5];
 /** Sample step along a wire, tiles. */
 const STEP = 0.125;
 
@@ -39,7 +43,7 @@ export interface OverheadSource {
   rail(x: number, y: number): number;
   /** inside a mountain: the wire hangs there without masts */
   tunnel(x: number, y: number): boolean;
-  /** what a mast foot would stand on: 'hard' is a building, a station or a road */
+  /** what holds a tile against a mast: 'hard' is a station, a works, a house, decor or a road */
   ground(tx: number, ty: number): 'hard' | 'water' | null;
 }
 
@@ -333,6 +337,92 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
   };
 
   const held = runs.map(supportsOf);
+
+  /** the mast that would hold the run at arc `s`, on open line */
+  const standAt = (run: Run, s: number) => {
+    const { p, tx, ty, edge } = onRun(run, s);
+    if (source.tunnel(edge.x, edge.y)) return null;
+    const ahead = onRun(run, Math.min(run.length, s + 0.5)),
+      behind = onRun(run, Math.max(0, s - 0.5)),
+      // positive: the line turns towards the normal (-ty, tx)
+      turn = behind.tx * ahead.ty - behind.ty * ahead.tx,
+      place = mastFoot(source, railsNear(p.x, p.y), p, tx, ty, turn);
+    return place && { ...place, p, tx, ty, edge, s };
+  };
+
+  // masts: line ends first, so that a shared support is the anchor
+  const wanted: { run: number; i: number; anchor: number }[] = [];
+  runs.forEach((run, r) => {
+    held[r].forEach((_, i) => {
+      const end = i === 0 ? run.ends[0] : i === held[r].length - 1 ? run.ends[1] : null;
+      const anchor = end && end.edges.length === 1 ? (i === 0 ? -1 : 1) : 0;
+      wanted.push({ run: r, i, anchor });
+    });
+  });
+  wanted.sort((a, b) => Math.abs(b.anchor) - Math.abs(a.anchor));
+
+  const masts: MastPlan[] = [],
+    taken: Vec2[] = [],
+    standing: (MastPlan | undefined)[][] = held.map(() => []);
+  for (const { run: r, i, anchor } of wanted) {
+    const run = runs[r],
+      list = held[r],
+      at0 = onRun(run, list[i]);
+    if (source.tunnel(at0.edge.x, at0.edge.y)) continue;
+    const shared = taken.findIndex((q) => Math.hypot(q.x - at0.p.x, q.y - at0.p.y) < SHARE);
+    if (shared >= 0) {
+      standing[r][i] = masts[shared];
+      continue;
+    }
+    // where the span has it, else the nearest place along the span with a side free
+    let found: ReturnType<typeof standAt> = null;
+    for (const move of MOVES) {
+      const s = list[i] + move;
+      // an end of the line only moves inwards, and no support closes on its neighbour
+      if (move < 0 && (i === 0 || s - list[i - 1] < SHARE)) continue;
+      if (move > 0 && (i === list.length - 1 || list[i + 1] - s < SHARE)) continue;
+      const here = standAt(run, s);
+      // water is a last resort: a mast on a bridge stands on its deck
+      if (here && (!found || (found.wet && !here.wet))) found = here;
+      if (found && !found.wet) break;
+    }
+    if (!found) continue;
+    const { foot, p, tx, ty, edge, s } = found;
+    list[i] = s;
+    const rail = source.rail(p.x, p.y),
+      at = (q: Vec2, m: number): Vec2 => {
+        const w = tileToWorld(q.x, q.y);
+        return { x: w.x, y: w.y + rail - m * M_PX };
+      },
+      arm: Vec2[][] = [
+        // the stay from the top of the mast, the bracket, and the arm that holds the contact wire
+        [at(foot, MAST_M), at(p, CARRIER_M)],
+        [at(foot, CARRIER_M - 0.5), at(p, CARRIER_M)],
+        [at(foot, WIRE_M + 0.3), at(p, WIRE_M)],
+        [at(p, CARRIER_M), at(p, WIRE_M)],
+      ];
+    if (anchor) {
+      // out along the line past its end, down to the ground
+      const ground = { x: foot.x + tx * anchor * 0.45, y: foot.y + ty * anchor * 0.45 };
+      arm.push([at(foot, MAST_M), at(ground, 0)]);
+    }
+    const mast: MastPlan = {
+      key: `${p.x.toFixed(2)},${p.y.toFixed(2)}`,
+      foot,
+      over: p,
+      base: at(foot, 0),
+      arm,
+      anchor: anchor !== 0,
+      far: foot.x + foot.y < p.x + p.y - 0.05,
+      hv: edge.kind === 'hv_catenary',
+      live: edge.live,
+    };
+    masts.push(mast);
+    taken.push(p);
+    standing[r][i] = mast;
+  }
+
+  // the wires, hung from the supports as the masts left them
   runs.forEach((run, r) => {
     const supports = held[r];
     for (const { edge, back, from } of run.parts) {
@@ -382,69 +472,6 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
     }
   });
 
-  // masts: line ends first, so that a shared support is the anchor
-  const wanted: { run: number; i: number; anchor: number }[] = [];
-  runs.forEach((run, r) => {
-    held[r].forEach((_, i) => {
-      const end = i === 0 ? run.ends[0] : i === held[r].length - 1 ? run.ends[1] : null;
-      const anchor = end && end.edges.length === 1 ? (i === 0 ? -1 : 1) : 0;
-      wanted.push({ run: r, i, anchor });
-    });
-  });
-  wanted.sort((a, b) => Math.abs(b.anchor) - Math.abs(a.anchor));
-
-  const masts: MastPlan[] = [],
-    taken: Vec2[] = [],
-    standing: (MastPlan | undefined)[][] = held.map(() => []);
-  for (const { run: r, i, anchor } of wanted) {
-    const run = runs[r],
-      s = held[r][i],
-      { p, tx, ty, edge } = onRun(run, s);
-    if (source.tunnel(edge.x, edge.y)) continue;
-    const shared = taken.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < SHARE);
-    if (shared >= 0) {
-      standing[r][i] = masts[shared];
-      continue;
-    }
-    const ahead = onRun(run, Math.min(run.length, s + 0.5)),
-      behind = onRun(run, Math.max(0, s - 0.5)),
-      // positive: the line turns towards the normal (-ty, tx)
-      turn = behind.tx * ahead.ty - behind.ty * ahead.tx;
-    const foot = mastFoot(source, railsNear(p.x, p.y), p, tx, ty, turn);
-    if (!foot) continue;
-    const rail = source.rail(p.x, p.y),
-      at = (q: Vec2, m: number): Vec2 => {
-        const w = tileToWorld(q.x, q.y);
-        return { x: w.x, y: w.y + rail - m * M_PX };
-      },
-      arm: Vec2[][] = [
-        // the stay from the top of the mast, the bracket, and the arm that holds the contact wire
-        [at(foot, MAST_M), at(p, CARRIER_M)],
-        [at(foot, CARRIER_M - 0.5), at(p, CARRIER_M)],
-        [at(foot, WIRE_M + 0.3), at(p, WIRE_M)],
-        [at(p, CARRIER_M), at(p, WIRE_M)],
-      ];
-    if (anchor) {
-      // out along the line past its end, down to the ground
-      const ground = { x: foot.x + tx * anchor * 0.45, y: foot.y + ty * anchor * 0.45 };
-      arm.push([at(foot, MAST_M), at(ground, 0)]);
-    }
-    const mast: MastPlan = {
-      key: `${p.x.toFixed(2)},${p.y.toFixed(2)}`,
-      foot,
-      over: p,
-      base: at(foot, 0),
-      arm,
-      anchor: anchor !== 0,
-      far: foot.x + foot.y < p.x + p.y - 0.05,
-      hv: edge.kind === 'hv_catenary',
-      live: edge.live,
-    };
-    masts.push(mast);
-    taken.push(p);
-    standing[r][i] = mast;
-  }
-
   const feeders: Feeder[] = [];
   standing.forEach((list, r) => {
     for (let i = 1; i < held[r].length; i++) {
@@ -474,8 +501,9 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
 
 /**
  * Where the mast holding the wire at `p` (heading tx, ty) stands: 3 m off the centre line, on the
- * outer side of a curve, never between two tracks or on a track, road, building or water when
- * another place is free. A track with others on both sides is reached from beyond them.
+ * outer side of a curve, never between two tracks, on rail, or on what holds a tile (`ground`); on
+ * water only with no dry place. A track with others on both sides is reached from beyond them.
+ * Null when every side is taken.
  */
 function mastFoot(
   source: OverheadSource,
@@ -484,8 +512,8 @@ function mastFoot(
   tx: number,
   ty: number,
   turn: number,
-): Vec2 | null {
-  let best: Vec2 | null = null,
+): { foot: Vec2; wet: boolean } | null {
+  let best: { foot: Vec2; wet: boolean } | null = null,
     least = Infinity;
   for (let step = 0; step < 3; step++)
     for (const side of [1, -1]) {
@@ -507,17 +535,21 @@ function mastFoot(
         if (out > 0.2 && out < 1.1 && Math.abs(dx * tx + dy * ty) < 0.4) between = true;
       }
       if (!clear) continue;
+      // the foot's own tile, and the one its back stands against
+      const on = [foot, { x: foot.x + nx * BEHIND, y: foot.y + ny * BEHIND }].map((q) =>
+        source.ground(Math.round(q.x), Math.round(q.y)),
+      );
+      if (on.includes('hard')) continue;
+      const wet = on.includes('water');
       if (between) cost += 30;
-      const on = source.ground(Math.round(foot.x), Math.round(foot.y));
-      if (on === 'hard') cost += 100;
-      else if (on === 'water') cost += 50;
+      if (wet) cost += 50;
       // the inner side of a curve
       if (turn * side > 0.05) cost += 4;
       // of two sides alike, the far one, where the mast does not stand before the trains
       if (nx + ny > 0) cost += 1;
       if (cost < least) {
         least = cost;
-        best = foot;
+        best = { foot, wet };
       }
     }
   return best;

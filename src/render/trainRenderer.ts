@@ -565,6 +565,7 @@ export class TrainRenderer {
     angle: number,
     ground: Ground,
     tint: number,
+    speed: number,
   ) {
     const engine = engineAt(t, i);
     if (!this.pantographs || !engine) return;
@@ -588,7 +589,7 @@ export class TrainRenderer {
       {
         collector: engine.collector,
         visible: s.visible,
-        speed: t.speed,
+        speed,
         z: s.zIndex,
         tint,
         share: this.share,
@@ -836,7 +837,9 @@ export class TrainRenderer {
       const fr = placed.frame;
       // the heading the picture shows, which is what stands on its roof
       const face = (spriteFacing(shown, facings) * Math.PI * 2) / facings;
-      this.drawPantographs(t, i, si, s, x, y, face, ground, tint);
+      // paused or standing it covers no track, whatever speed it holds
+      const speed = rolled ? t.speed : 0;
+      this.drawPantographs(t, i, si, s, x, y, face, ground, tint, speed);
       // A rendered model brings its window panes as a frame of its own (`…_lit_f<n>`). Procedural
       // vehicle windows carry explicit amber palette pixels. Any other illustrated replacement
       // stays dark: never light a boiler.

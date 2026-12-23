@@ -1523,6 +1523,7 @@ export class Game implements UiHost {
     this.landmarks.onEffectsChanged = () => this.builder.refreshStationBoosts();
     this.landmarks.onEvent = (e) => {
       this.world.setLandmarks(this.landmarks.items);
+      this.overhead?.refresh();
       this.onLandmarkEvent?.(e);
     };
     this.economy.onMessage = (m, k) => {
@@ -1797,7 +1798,10 @@ export class Game implements UiHost {
       rail: (x, y) => this.world.railAt(x, y).dz,
       tunnel: (x, y) => this.world.underHill(x, y),
       ground: (x, y) => {
-        if (this.builder.roads.has(x, y) || this.builder.stationAt(x, y)) return 'hard';
+        const { builder } = this;
+        if (builder.roads.has(x, y) || builder.stationAt(x, y) || builder.jettyAt(x, y))
+          return 'hard';
+        if (this.landmarks.occupies(x, y)) return 'hard';
         const b = this.builder.buildingAt(x, y);
         if ((b && !buildingDef(b.id).bridge) || this.builder.decorAt(x, y)) return 'hard';
         return inBounds(this.map, x, y) && terrainAt(this.map, x, y) === Terrain.Water
@@ -1805,6 +1809,11 @@ export class Game implements UiHost {
           : null;
       },
     }));
+    // no telegraph pole stands beside a wired line
+    this.world.wired = (x, y) => {
+      const kind = this.catenary.supplyAt(x, y);
+      return kind === 'catenary' || kind === 'hv_catenary';
+    };
     this.world.wireGhost = (tiles, kind) =>
       this.overhead.ghost(this.world.overlay, kind === 'third_rail' ? [] : tiles, kind);
     // a train on a beam line rides the beam's top, its skirts down the sides
@@ -2580,6 +2589,7 @@ export class Game implements UiHost {
     } else this.world.removeStructure(id);
     this.catenary.rebuild(this.builder.buildings.values(), this.power);
     this.overhead?.refresh();
+    this.world.wiresChanged();
   }
   private fillLegacySupply() {
     this.legacySupplyPending = false;
@@ -2678,6 +2688,7 @@ export class Game implements UiHost {
       st.productionMul = productionMul(st.def.id, s) * this.biomeProduction(st);
   }
   private onStationChanged(s: Station, removed: boolean) {
+    this.overhead?.refresh();
     if (s.def.depot) this.fleet.settleHomes();
     const id = `station:${s.id}`;
     if (removed) {
