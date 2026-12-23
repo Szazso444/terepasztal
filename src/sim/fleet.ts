@@ -1112,6 +1112,40 @@ export class Fleet {
   }
 
   /**
+   * Ask something as if `t` were off the track with its vehicles back in the shed: whether another
+   * train could take its place. Nothing is changed once the answer is given.
+   */
+  without<T>(t: Train, ask: () => T): T {
+    const at = this.trains.indexOf(t);
+    if (at < 0) return ask();
+    const own = this.inventory.items.filter((i) => i.assigned === t.id);
+    this.trains.splice(at, 1);
+    for (const i of own) i.assigned = null;
+    this.rebuildOccupancy();
+    try {
+      return ask();
+    } finally {
+      this.trains.splice(at, 0, t);
+      for (const i of own) i.assigned = t.id;
+      this.rebuildOccupancy();
+    }
+  }
+
+  /**
+   * Recall `old` and put the train `create` makes in its place: the tanks go over to it, and what it
+   * does not take goes where a recall would have poured it.
+   */
+  swap(old: Train, create: () => Train | string): Train | string {
+    const tanks = Object.assign(Object.create(Object.getPrototypeOf(old)) as Train, old);
+    old.coal = old.oil = old.water = old.battery = 0;
+    this.recall(old);
+    const next = create();
+    if (typeof next !== 'string') tanks.handTanksTo(next);
+    tanks.drainTo(this.drainStore(tanks), this.builder.stores.grid);
+    return next;
+  }
+
+  /**
    * Remove a train; cargo aboard is salvaged at 40 % of base price, tank contents go to
    * `drainStore` (the battery to the grid).
    */

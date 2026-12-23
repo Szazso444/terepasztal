@@ -1860,6 +1860,22 @@ export class Train {
    * Give the tanks' contents back (recall): fuel and water to the store, up to its caps, the
    * battery to the grid. What does not fit is lost.
    */
+  /** Pour what is in this train's tanks into another's, as far as they take it. */
+  handTanksTo(next: Train) {
+    const coal = Math.max(0, Math.min(this.coal, next.coalCap - next.coal));
+    const water = Math.max(0, Math.min(this.water, next.waterCap - next.water));
+    const battery = Math.max(0, Math.min(this.battery, next.batteryCap - next.battery));
+    const oil =
+      next.oilKind === this.oilKind ? Math.max(0, Math.min(this.oil, next.oilCap - next.oil)) : 0;
+    next.coal += coal;
+    next.water += water;
+    next.battery += battery;
+    next.oil += oil;
+    this.coal -= coal;
+    this.water -= water;
+    this.battery -= battery;
+    this.oil -= oil;
+  }
   drainTo(store: ResourceStore | null, grid: ResourceStore) {
     if (store) {
       if (this.coal > 0) store.add('coal', this.coal);

@@ -21,11 +21,33 @@ export interface TrainReward {
    */
   perDayBefore: number;
   perDayAfter: number;
+  /** the name of the train it took the place of; `perDayBefore` counts what that one brought */
+  replaced?: string;
+}
+
+/** A train taken out of service for the one now watched. */
+export interface Replaced {
+  name: string;
+  /** what it brought a day, in money: `broughtPerDay` */
+  perDay: number;
+}
+
+/**
+ * What a train's last round brought a day, in money; a round shorter than a day counts as a day, as
+ * a new train's first does. A train with no closed round is measured over the one it is on.
+ */
+export function broughtPerDay(t: Pick<Train, 'trip' | 'lastTrip'>, now: number): number {
+  const trip = t.lastTrip ?? t.trip;
+  const span = (t.lastTrip ? trip.endedAt : now) - trip.startedAt;
+  return (trip.worth + trip.income) / Math.max(1, span / daySeconds());
 }
 
 interface Watch {
   sentAt: number;
   perDayBefore: number;
+  /** what the other trains brought a day: before it and after it alike */
+  others: number;
+  replaced?: string;
   /** the rounds closed since it was sent out */
   rounds: TripStats[];
   seen: TripStats | null;
@@ -38,18 +60,20 @@ export class TrainRewards {
   constructor(private readonly fleet: Pick<Fleet, 'trains' | 'byId'>) {}
 
   /** Follow a train just sent out; a train already reported is not followed again. */
-  watch(train: Pick<Train, 'id' | 'lastTrip'>, now: number) {
+  watch(train: Pick<Train, 'id' | 'lastTrip'>, now: number, replaced?: Replaced) {
     if (this.told.has(train.id) || this.watching.has(train.id)) return;
-    let perDayBefore = 0;
+    let others = 0;
     for (const t of this.fleet.trains) {
       const trip = t.lastTrip;
       if (t.id === train.id || !trip) continue;
       const days = (trip.endedAt - trip.startedAt) / daySeconds();
-      if (days > 0) perDayBefore += (trip.worth + trip.income) / days;
+      if (days > 0) others += (trip.worth + trip.income) / days;
     }
     this.watching.set(train.id, {
       sentAt: now,
-      perDayBefore,
+      perDayBefore: others + (replaced?.perDay ?? 0),
+      others,
+      ...(replaced ? { replaced: replaced.name } : {}),
       rounds: [],
       seen: train.lastTrip,
     });
@@ -94,7 +118,8 @@ export class TrainRewards {
         units,
         money,
         perDayBefore: w.perDayBefore,
-        perDayAfter: w.perDayBefore + value / days,
+        perDayAfter: w.others + value / days,
+        ...(w.replaced === undefined ? {} : { replaced: w.replaced }),
       });
       this.watching.delete(id);
       this.told.add(id);

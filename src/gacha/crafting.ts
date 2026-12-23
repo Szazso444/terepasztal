@@ -75,9 +75,10 @@ export type DrawOff = 'pending' | 'locked' | 'noPool' | 'noneUseful' | 'funds';
 
 /**
  * A goal as a save may hold it: unknown and retired models are dropped, the consist is cut to what
- * a train can have, and a goal with no vehicle left is null.
+ * a train can have, and a goal with no vehicle left is null. `replaces` is a train of the game in
+ * play: a goal keeps it, a saved consist is read without (`keepReplaces`).
  */
-export function sanitizeGoal(raw: unknown): TrainGoal | null {
+export function sanitizeGoal(raw: unknown, keepReplaces = true): TrainGoal | null {
   if (!raw || typeof raw !== 'object') return null;
   const j = raw as Record<string, unknown>;
   const models = (list: unknown, defs: { id: string }[], max: number): string[] =>
@@ -95,6 +96,9 @@ export function sanitizeGoal(raw: unknown): TrainGoal | null {
     wagons,
     depotId: typeof j.depotId === 'number' && Number.isInteger(j.depotId) ? j.depotId : null,
     ...(typeof j.name === 'string' && j.name ? { name: j.name } : {}),
+    ...(keepReplaces && typeof j.replaces === 'number' && Number.isInteger(j.replaces)
+      ? { replaces: j.replaces }
+      : {}),
   };
 }
 /** A counter a save holds: a whole number of 0 or more, else `fallback`. */
@@ -351,7 +355,7 @@ export class Crafting {
       rng: this.rng.state,
       freeDraws: this.freeDraws,
       goal: this.goal && sanitizeGoal(this.goal),
-      saved: this.saved.map((g) => sanitizeGoal(g)).filter((g): g is TrainGoal => !!g),
+      saved: this.saved.map((g) => sanitizeGoal(g, false)).filter((g): g is TrainGoal => !!g),
       moments: this.moments,
       keepDepotOpen: this.keepDepotOpen,
       ...(this.lastEngine ? { lastEngine: this.lastEngine } : {}),
@@ -377,7 +381,7 @@ export class Crafting {
     this.freeDraws = count(j?.freeDraws, entered);
     this.goal = sanitizeGoal(j?.goal);
     this.saved = (Array.isArray(j?.saved) ? j.saved : [])
-      .map((g) => sanitizeGoal(g))
+      .map((g) => sanitizeGoal(g, false))
       .filter((g): g is TrainGoal => !!g)
       .slice(0, MAX_SAVED);
     this.moments = count(j?.moments, 0);
