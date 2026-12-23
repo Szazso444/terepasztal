@@ -408,7 +408,7 @@
     "doors": [
       {
         "kind": "street",
-        "tile": [0, 1],
+        "tile": [1, 1],
         "side": "S"
       }
     ]

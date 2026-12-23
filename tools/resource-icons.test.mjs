@@ -6,6 +6,7 @@ import { RESOURCE_GROUPS } from '../src/ui/resourceOrder';
 import { isAmberStrong, luma } from './atlas-cap.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
 import {
+  AGE_FILES,
   EDGE,
   FILES,
   FIT,
@@ -47,8 +48,8 @@ function rect(png, x0, y0, x1, y1, rgba) {
 const DARK = [20, 14, 10, 253];
 const BRIGHT = [240, 200, 60, 253];
 
-/** Every painted icon: the sheet's twelve, then the six painted one to a file. */
-const PAINTED = [...SHEET, ...FILES];
+/** Every painted icon: the sheet's twelve, then the ones painted one to a file. */
+const PAINTED = [...SHEET, ...FILES, ...AGE_FILES];
 
 describe('the shipped icons atlas', () => {
   const atlas = JSON.parse(readFileSync('public/assets/icons.json', 'utf8'));
@@ -75,10 +76,11 @@ describe('the shipped icons atlas', () => {
     expect(atlas.partial).toBe(true);
   });
 
-  it('paints all eighteen resources of both chains', () => {
-    expect(PAINTED).toHaveLength(18);
-    expect(new Set(PAINTED).size).toBe(18);
+  it('paints every resource of both chains', () => {
+    expect(PAINTED).toHaveLength(22);
+    expect(new Set(PAINTED).size).toBe(22);
     expect(FILES).toEqual(['sand', 'iron_ore', 'copper_ore', 'wire', 'crude', 'diesel']);
+    expect(AGE_FILES).toEqual(['goods', 'electronics', 'plastics', 'luxury']);
   });
 
   it('shows each painted icon in a square frame anchored on its centre, because the slots are', () => {
