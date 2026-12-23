@@ -44,6 +44,8 @@ const BLOCKERS: Blocker['kind'][] = [
 ];
 /** tiles of the straight stretch of a passing loop, between its switches */
 const LOOP = 5;
+/** money the player does not spend at the market */
+const RESERVE = 500;
 /** game seconds after the goal is gone before the card offers the next trains */
 const OFFER_AFTER = 12;
 
@@ -211,70 +213,6 @@ export class ObedientPlayer extends LoopPlayer {
     return beside(line.tiles.at(-1)!.x, line.tiles.at(-1)!.y);
   }
 
-  /** A passing loop beside a straight stretch of the line. */
-  private addLoop(line: Line): boolean {
-    const n = LOOP + 2;
-    const t = line.tiles;
-    const straight = (i: number) =>
-      dirOf(t[i], t[i + 1]) === dirOf(t[i - 1], t[i]) && this.w.track.get(t[i].x, t[i].y);
-    const tries: { at: number; side: Dir }[] = [];
-    for (let at = 1; at + n < t.length; at++) {
-      let ok = true;
-      for (let i = at; i < at + n && ok; i++) {
-        const p = this.w.track.get(t[i].x, t[i].y);
-        ok = !!straight(i) && p?.kind === 'straight';
-      }
-      if (!ok) continue;
-      const d = dirOf(t[at], t[at + 1]);
-      for (const side of DIRS)
-        if (
-          (DIR_DX[side] === 0) !== (DIR_DY[side] === 0) &&
-          side !== d &&
-          side !== opposite(d) &&
-          t.slice(at, at + n).every((v) => this.free(step(v, side).x, step(v, side).y))
-        )
-          tries.push({ at, side });
-    }
-    const mid = (t.length - n) / 2;
-    tries.sort((a, b) => Math.abs(a.at - mid) - Math.abs(b.at - mid));
-    for (const { at, side } of tries) {
-      const run = t.slice(at, at + n);
-      const fwd = dirOf(run[0], run[1]);
-      const back = opposite(fwd);
-      const a = run[0];
-      const b = run[n - 1];
-      const onSwitch = this.w.fleet.trains.some((tr) =>
-        [a, b].some((v) => tr.headTile && k(tr.headTile) === k(v)),
-      );
-      if (onSwitch) continue;
-      const okA = this.put(a, 'switch', line.cls, [
-        [back, fwd],
-        [back, side],
-      ]);
-      const okB = this.put(b, 'switch', line.cls, [
-        [fwd, back],
-        [fwd, side],
-      ]);
-      let ok = okA && okB;
-      for (let i = 0; i < n && ok; i++) {
-        const v = step(run[i], side);
-        const links =
-          i === 0
-            ? [[opposite(side), fwd]]
-            : i === n - 1
-              ? [[back, opposite(side)]]
-              : [[back, fwd]];
-        ok = this.put(v, i === 0 || i === n - 1 ? 'curve' : 'straight', line.cls, links);
-        if (ok) this.railSet.add(k(v));
-      }
-      if (!ok) return false;
-      line.loops++;
-      this.act(`passing loop at ${a.x},${a.y}`);
-      return true;
-    }
-    return false;
-  }
-
   /** Run the line on to a straight with room beside it: the nearest one the ground has. */
   private stretch(line: Line, n: number): boolean {
     const all = [line.gate, ...line.tiles];
@@ -325,31 +263,47 @@ export class ObedientPlayer extends LoopPlayer {
     for (const [kind, n] of pieces)
       for (const [id, v] of Object.entries(pieceCost(kind, cls)))
         cost[id] = (cost[id] ?? 0) + v * n;
-    const { trade, economy } = this.w;
     for (const [id, v] of Object.entries(cost)) {
       const lack = Math.ceil(v - this.bank.get(id));
-      if (lack <= 0) continue;
-      if (!economy.spend(lack * trade.spotQuote(id).buy, 'purchase')) return false;
-      this.bank.add(id, lack);
-      this.act(`buy ${lack} ${id} for track`);
+      if (lack > 0 && !this.purchase(id, lack)) return false;
     }
     return true;
   }
 
-  /** The game warned that the trains cannot pass: a loop on the line the next one would take. */
-  private unjam(depot: Station): string {
-    const loop: [TrackKind, number][] = [
-      ['switch', 2],
-      ['curve', 4],
-      ['straight', LOOP + 14],
-    ];
-    if (!this.pay(loop, 'narrow')) return 'no money for a passing loop';
-    const gate = this.w.fleet.lines(depot)[0]?.gate;
-    const line = this.own.find((l) => gate && k(l.gate) === k(gate)) ?? this.own[0];
-    if (this.addLoop(line)) return 'added a passing loop';
-    if (this.stretch(line, LOOP + 4) && this.addLoop(line))
-      return 'lengthened the line and added a passing loop';
-    return 'cannot add a passing loop';
+  /**
+   * The game warned that the trains cannot pass: the passing loop it offers. Where it offers none
+   * for want of a straight, the line is run on to a stretch that has room.
+   */
+  private unjam(goal: TrainGoal): string {
+    let offer = this.loop.passingLoop(goal);
+    if ('reason' in offer && offer.reason === 'noStraight') {
+      const depot = sendDepot(goal, this.w);
+      const gate = depot && this.w.fleet.lines(depot)[0]?.gate;
+      const line = this.own.find((l) => gate && k(l.gate) === k(gate));
+      if (line && this.pay([['straight', LOOP + 14]], line.cls) && this.stretch(line, LOOP + 4))
+        offer = this.loop.passingLoop(goal);
+    }
+    if ('reason' in offer) return `no passing loop: ${offer.reason}`;
+    if (!offer.affordable) {
+      for (const [id, v] of Object.entries(offer.cost)) {
+        const lack = Math.ceil(v - this.bank.get(id));
+        if (lack > 0 && !this.purchase(id, lack)) return 'no money for a passing loop';
+      }
+    }
+    const laid = this.loop.layLoop(goal);
+    if ('reason' in laid || !laid.affordable) return 'cannot lay the passing loop';
+    this.act(`passing loop at ${laid.at.x},${laid.at.y}`);
+    return 'laid a passing loop';
+  }
+
+  /** Buy at the trade desk, never the last of the money. */
+  private purchase(id: string, units: number): boolean {
+    const cost = units * this.w.trade.spotQuote(id).buy;
+    if (this.w.economy.money - cost < RESERVE || !this.w.economy.spend(cost, 'purchase'))
+      return false;
+    this.bank.add(id, units);
+    this.act(`buy ${units} ${id}`);
+    return true;
   }
 
   // ------------------------------------------------------------------ placing
@@ -592,7 +546,7 @@ export class ObedientPlayer extends LoopPlayer {
         const stops = this.w.fleet.autoSchedule(depot);
         if (!stops.some((s) => s.stationId === at)) continue;
       }
-      if (this.loop.jams(goal)) return this.unjam(depot);
+      if (this.loop.jams(goal)) return this.unjam(goal);
       return this.sendGoal(goal, why);
     }
     return this.w.inventory.free('loco').length
@@ -632,13 +586,8 @@ export class ObedientPlayer extends LoopPlayer {
       case 'sell': {
         const { trade, economy } = this.w;
         const q = trade.spotQuote(fix.good);
-        if (fix.kind === 'buy') {
-          if (!economy.spend(fix.units * q.buy, 'purchase')) return 'no money';
-          this.bank.add(fix.good, fix.units);
-        } else {
-          const n = this.bank.take(fix.good, fix.units);
-          economy.earn(n * q.sell, 'trade');
-        }
+        if (fix.kind === 'buy') return this.purchase(fix.good, fix.units) ? 'buy' : 'no money';
+        economy.earn(this.bank.take(fix.good, fix.units) * q.sell, 'trade');
         this.act(`${fix.kind} ${fix.units} ${fix.good}`);
         return fix.kind;
       }
@@ -660,6 +609,7 @@ export class ObedientPlayer extends LoopPlayer {
                 : fix.kind === 'buy' || fix.kind === 'sell'
                   ? `${fix.kind} ${fix.good}`
                   : 'wait';
+    if (fix.kind === 'fuel') return own;
     const next = 'next' in fix && fix.next ? ` > ${ObedientPlayer.label(fix.next)}` : '';
     return own + next;
   }
@@ -714,7 +664,13 @@ export class ObedientPlayer extends LoopPlayer {
   private card() {
     const w = this.w;
     const trouble = this.loop.fuelTrouble();
-    if (trouble) return this.say(ObedientPlayer.label(trouble.fix), this.fix(trouble.fix));
+    if (trouble?.trains.length)
+      return this.say(ObedientPlayer.label(trouble.fix), this.fix(trouble.fix));
+    // coal running low: its source is the first step; what cannot be done yet waits for material
+    if (trouble) {
+      const did = this.fix(trouble.fix);
+      if (did !== 'no money') return this.say(ObedientPlayer.label(trouble.fix), did);
+    }
     let goal = this.loop.goal;
     if (!goal) {
       if (!this.free0) this.free0 = w.clock.time;
@@ -728,9 +684,9 @@ export class ObedientPlayer extends LoopPlayer {
     this.free0 = 0;
     const plan = this.loop.plan(goal);
     if (plan.ready && goal.locos.length) {
-      const depot = sendDepot(goal, w);
+      if (trouble) return this.say('ready, but no coal for it', 'waited');
       if (this.loop.jams(goal))
-        return this.say('ready, but the trains cannot pass', this.unjam(depot!));
+        return this.say('ready, but the trains cannot pass', this.unjam(goal));
       return this.say('ready', this.sendGoal(goal, 'goal'));
     }
     const steps = goalSteps(goal, w);

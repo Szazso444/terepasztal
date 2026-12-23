@@ -390,7 +390,8 @@ export class Fleet {
     );
     if (!onLine.length) return false;
     const rings = ringsFrom(this.track, gate).count;
-    if (rings && onLine.length > rings) return true;
+    // also a train in the shed, whose head is on no tile
+    if (onLine.length > rings) return true;
     const heads = onLine.map((t) => t.headTile);
     return trainsWithoutPassingPlace(this.track, gate, heads).some((i) => {
       const ahead = stopsOf(onLine[i]);
@@ -793,6 +794,14 @@ export class Fleet {
       locoIds.map((id) => ({ uid: -1, def: locoDef(id), level: 1 })),
       wagonIds,
     ).length;
+  }
+
+  /** Coal the tanks of engines of these models take. */
+  tankCoal(locoIds: readonly string[]): number {
+    return this.standIn(
+      locoIds.map((id) => ({ uid: -1, def: locoDef(id), level: 1 })),
+      [],
+    ).coalCap;
   }
 
   private preview(

@@ -16,6 +16,7 @@ import { cargoDef } from './cargo';
 import { daySeconds } from './rules';
 import { BASIC_WAGONS, craftPool, craftTier, CRAFT_TIERS, lineOpen } from '../gacha/crafting';
 import { gaugeOf } from './compat';
+import { gameMode } from './gameMode';
 import { MAX_WAGONS } from './fleet';
 import type { Station } from './stations';
 import { goalDepot, goalOf, goalPlan, sendDepot } from './trainGoal';
@@ -23,6 +24,8 @@ import type { Blocker, GoalDeps, TrainGoal } from './trainGoal';
 
 /** Days of fuel under which no further engine that burns it is wanted. */
 export const FUEL_DAYS = 3;
+/** Coal a new engine needs in store to set off with: a few days of running. */
+export const FIRST_COAL = 30;
 /** The share of the time an engine is taken to run, for what the fleet burns a day. */
 const RUNNING_SHARE = 0.5;
 /** A material in store under this is one the player is short of. */
@@ -46,22 +49,18 @@ function wantedGoods(deps: GoalDeps): Set<string> {
   const store = deps.stores.selected;
   for (const id of ['coal', 'iron', 'wood', 'stone'])
     if (store && store.get(id) < SHORT_UNDER) out.add(id);
-  const called = new Set(
-    deps.fleet.trains.flatMap((t) => (t.schedule ?? []).map((s) => s.stationId)),
-  );
+  const fetched = (id: number, good: string) =>
+    deps.fleet.trains.some(
+      (t) =>
+        t.schedule?.some((v) => v.stationId === id) &&
+        t.wagons.some((w) => w.def.accepts?.includes(good)),
+    );
   for (const s of deps.builder.stations) {
-    if (s.def.depot || called.has(s.id)) continue;
-    for (const good of s.availableCargo?.() ?? []) if (s.stored(good) >= 5) out.add(good);
+    if (s.def.depot) continue;
+    for (const good of s.availableCargo?.() ?? [])
+      if (s.stored(good) >= 5 && !fetched(s.id, good)) out.add(good);
   }
   return out;
-}
-
-/** The engine model the player came by last. */
-function newestEngine(deps: GoalDeps): string | undefined {
-  let newest: Item | undefined;
-  for (const i of deps.inventory.items)
-    if (i.kind === 'loco' && (!newest || i.uid > newest.uid)) newest = i;
-  return newest?.defId;
 }
 
 /** Days of one stop's output a suggested train is filled to. */
@@ -294,6 +293,18 @@ function drawPayable(goal: TrainGoal, deps: GoalDeps): boolean {
 const ownLine = (b: Blocker) => b.kind === 'stop' && !!b.own;
 
 /**
+ * Whether the train would stand dry where it starts, with nothing to be done about it: on Hard each
+ * depot keeps its own stock, and one without fuel gets none from the market.
+ */
+function standsDry(goal: TrainGoal, deps: GoalDeps): boolean {
+  if (gameMode() !== 'hard') return false;
+  const depot = sendDepot(goal, deps);
+  const store = depot && deps.stores.dockOf(depot);
+  if (store && store.key === deps.stores.selected?.key) return false;
+  return deps.fleet.tankCoal(goal.locos) > 0 && (store?.get('coal') ?? 0) < 20;
+}
+
+/**
  * Up to two different goals that can run in this age, built from known recipes, free stock and the
  * trains in service: first the cheapest that still needs something built, then the one that moves
  * the most (given only when it moves more than the first). The second is instead a train to wish
@@ -341,8 +352,9 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
 
   const candidates: Candidate[] = [];
   const wanted = wantedGoods(deps);
-  const newest = newestEngine(deps);
+  const newest = crafting.lastEngine;
   const coalShort = fuelDays('coal', deps) < FUEL_DAYS;
+  const coal = deps.stores.selected?.get('coal') ?? 0;
   for (const goal of goals) {
     const engines: LocoDef[] = goal.locos.map(locoDef);
     const cars = goal.wagons.map(wagonDef);
@@ -354,7 +366,7 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
     if (!plan.toBuild.length || plan.unlearned.length || !plan.blockers.every(ownLine)) continue;
     if (!goalDepot(goal, deps)) continue;
     // a train with nowhere to pass would only block the one out there
-    if (!hasRoom(goal, deps)) continue;
+    if (!hasRoom(goal, deps) || standsDry(goal, deps)) continue;
     const price = Object.entries(plan.cost).reduce((a, [k, v]) => a + v * cargoDef(k).price, 0);
     candidates.push({
       goal,
@@ -362,7 +374,12 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
       moves: room * Math.min(...engines.map((d) => d.speed)),
       serves: Number(cars.some((d) => d.accepts?.some((c) => wanted.has(c)))),
       again: Number(!!newest && plan.toBuild.includes(newest)),
-      burns: Number(coalShort && plan.toBuild.some((id) => itemKind(id) === 'loco')),
+      // no engine the store has no coal for, and none while the fleet's coal runs out
+      burns: Number(
+        goal.locos.some((id) => plan.toBuild.includes(id)) &&
+          fleet.tankCoal(goal.locos) > 0 &&
+          (coalShort || coal < Math.min(FIRST_COAL, fleet.tankCoal(goal.locos))),
+      ),
     });
   }
 
@@ -385,7 +402,8 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
   const wished = narrowOnly || !big ? wishGoal(deps) : null;
   // alone it is the only thing to do: not offered while its card cannot be paid, as the card then
   // has no next step to give
-  const wish = wished && !near && !drawPayable(wished, deps) ? null : wished;
+  const wish =
+    wished && (standsDry(wished, deps) || (!near && !drawPayable(wished, deps))) ? null : wished;
   const offered = [near?.goal, wish ?? big?.goal].filter((g): g is TrainGoal => !!g);
   // one more of the engine just built is no thing to want while there is anything else
   if (near?.again && wish) return [wish];

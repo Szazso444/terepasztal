@@ -145,6 +145,8 @@ export class Crafting {
   moments = 0;
   /** the depot screen stays open after a train is sent out */
   keepDepotOpen = false;
+  /** the engine model built last, so that it is not the next one offered */
+  lastEngine: string | null = null;
 
   constructor(
     readonly rng: Rng,
@@ -328,7 +330,9 @@ export class Crafting {
       store.refund(refund);
       return { ok: false, refund, cost };
     }
-    return { ok: true, item: this.inventory.add(defId, now), cost };
+    const item = this.inventory.add(defId, now);
+    if (item.kind === 'loco') this.lastEngine = defId;
+    return { ok: true, item, cost };
   }
 
   // ------------------------------------------------------------------ persistence
@@ -350,6 +354,18 @@ export class Crafting {
       saved: this.saved.map((g) => sanitizeGoal(g)).filter((g): g is TrainGoal => !!g),
       moments: this.moments,
       keepDepotOpen: this.keepDepotOpen,
+      ...(this.lastEngine ? { lastEngine: this.lastEngine } : {}),
+    } as {
+      recipes: string[];
+      stats: CraftStats;
+      pending: PendingDraw | null;
+      rng: number;
+      freeDraws: number;
+      goal: TrainGoal | null;
+      saved: TrainGoal[];
+      moments: number;
+      keepDepotOpen: boolean;
+      lastEngine?: string;
     };
   }
   /** Call after the economy is loaded: a save without `freeDraws` gets one per age entered. */
@@ -366,6 +382,7 @@ export class Crafting {
       .slice(0, MAX_SAVED);
     this.moments = count(j?.moments, 0);
     this.keepDepotOpen = j?.keepDepotOpen === true;
+    this.lastEngine = typeof j?.lastEngine === 'string' ? j.lastEngine : null;
     if (!j) {
       this.grantFromInventory();
       return;

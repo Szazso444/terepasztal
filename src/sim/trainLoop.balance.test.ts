@@ -2,8 +2,8 @@
 // goods pays for itself, that further trains add to the haul, and that a lost train can be
 // replaced. The tempo over an hour is measured by hand with `src/testing/trainLoop.test.ts`; only
 // the first trains are held here. A player who only does what the goal card says
-// (`obedientPlayer.ts`) gets its early trains; it does not keep getting them for an hour, as its
-// engines run out of coal.
+// (`obedientPlayer.ts`) gets its early trains, none of them left dry; it does not keep getting them
+// for an hour, as its money is gone and the wider lines have no passing loop to lay.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { simWorld, type SimWorld } from '../testing/simWorld';
@@ -151,20 +151,34 @@ describe('the first trains of a new game', () => {
 
 describe('a player who does what the card says', () => {
   const games = [
-    ['normal', 4242],
-    ['normal', 7],
-    ['normal', 1234],
-    ['easy', 4242],
-    ['hard', 4242],
+    ['normal', 4242, 3],
+    ['normal', 7, 3],
+    ['normal', 1234, 3],
+    ['easy', 4242, 3],
+    // Hard keeps each depot's coal apart: a second depot has none, so no engine is offered for it
+    ['hard', 4242, 1],
   ] as const;
 
   it.each(games)(
-    '%s, seed %i: two trains of its own within 12 minutes',
+    '%s, seed %i: %i trains of its own in 12 minutes, none left dry, money kept',
     { timeout: 60_000 },
-    (mode, seed) => {
+    (mode, seed, own) => {
       const player = new ObedientPlayer({ mode, seed });
-      player.run(12);
-      expect(player.log.sent.filter((s) => s.built.length).length).toBeGreaterThanOrEqual(2);
+      const dry = new Map<number, number>();
+      let worst = 0;
+      let built = 0;
+      for (let half = 1; half <= 50; half++) {
+        player.run(half / 2);
+        if (half === 24) built = player.log.sent.filter((s) => s.built.length).length;
+        for (const t of player.w.fleet.trains) {
+          const since = t.state === 'noFuel' ? (dry.get(t.id) ?? half) : half;
+          dry.set(t.id, since);
+          worst = Math.max(worst, (half - since) / 2);
+        }
+        expect(player.w.economy.money).toBeGreaterThan(0);
+      }
+      expect(built).toBeGreaterThanOrEqual(own);
+      expect(worst).toBeLessThanOrEqual(5);
     },
   );
 });

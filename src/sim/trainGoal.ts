@@ -48,11 +48,12 @@ export interface LoopDeps {
     | 'lines'
     | 'freeGates'
     | 'runShort'
+    | 'tankCoal'
   >;
   inventory: Inventory;
   crafting: Crafting;
   economy: Pick<Economy, 'tier' | 'money' | 'canAfford'>;
-  stores: Pick<StoreRegistry, 'selected' | 'worksStore'>;
+  stores: Pick<StoreRegistry, 'selected' | 'worksStore' | 'dockOf'>;
   trade: Pick<TradeDesk, 'spotQuote'>;
 }
 
