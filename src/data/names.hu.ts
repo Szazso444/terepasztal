@@ -758,5 +758,4 @@ export const HU_MIGRATIONS: Record<number, string> = {
   29: 'a sínek élettel indulnak: minden elem teljes épségű, a kopásról szóló figyelmeztetések még nem jelentek meg',
   31: 'a játék nehézséget kapott: minden régebbi játék Normál, és megtartja a termelési láncát',
   33: 'a szerződések határidejét elmulasztani sokkal többe kerül, mint eddig (Normálon a kifizetés 15%-a, Nehézen 30%-a, Könnyűn semmi), a lemondás ennek a fele, és ez a már elvállalt szerződésekre is áll; az egymás után időben teljesített szerződések növekvő bónuszt adnak, ez a sorozat 0-ról indul',
-  35: 'az üzemek az első receptjükön dolgoznak',
 };
