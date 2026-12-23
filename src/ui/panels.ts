@@ -1086,7 +1086,10 @@ export function createPlayUi(
   const loop = d.trainLoop;
   // a recipe drawn for the goal: once its card is kept the player is back on the map
   craftingScreen.onKept = (defId) => {
-    if (craftingScreen.forGoal && [...(loop.goal?.locos ?? []), ...(loop.goal?.wagons ?? [])].includes(defId))
+    if (
+      craftingScreen.forGoal &&
+      [...(loop.goal?.locos ?? []), ...(loop.goal?.wagons ?? [])].includes(defId)
+    )
       d.screens.close();
   };
   /** the one button of an advice, wherever it stands */

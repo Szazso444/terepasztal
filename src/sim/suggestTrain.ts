@@ -169,9 +169,7 @@ export function wishGoal(deps: GoalDeps): TrainGoal | null {
   const engines = CRAFT_TIERS.filter((t) => crafting.ageOpen(t))
     .flatMap((t) => craftPool('loco', t))
     .filter((id) => !crafting.knows(id) && lineOpen(id, economy.tier) && !locoDef(id).mendSkill)
-    .filter((id) =>
-      narrowOnly ? gaugeOf(itemDef(id)) === 'regular' : locoDef(id).power > best,
-    )
+    .filter((id) => (narrowOnly ? gaugeOf(itemDef(id)) === 'regular' : locoDef(id).power > best))
     .sort(
       (a, b) =>
         // one that is no slower than the player's own is the thing to want

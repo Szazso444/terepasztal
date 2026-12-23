@@ -312,7 +312,7 @@ const STINGER_MERGE_MS = 900;
 const MOMENT_QUIET_S = 12;
 const LAND_PAN_SECONDS = 1.6;
 /** The zoom step a train just sent out is watched at (`ZOOM_STEPS`). */
-const WATCH_ZOOM = 3;
+const WATCH_ZOOM = 4;
 /** Relaid track pieces that start their shimmer in one frame; a long stroke's others follow. */
 const PIECE_HALOS_PER_FRAME = 12;
 /** real seconds a "train arrived" notice lasts, for the player who turned that row on */

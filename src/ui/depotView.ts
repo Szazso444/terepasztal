@@ -549,7 +549,13 @@ export function wagonStats(
 
 /** What a wagon row says in its one line while there is no stop to fit it to. */
 export function wagonShort(
-  d: { capacity: number; service?: 'coal' | 'fuel' | 'battery'; maintenance?: boolean; mendSpeed?: number; serviceCap?: number },
+  d: {
+    capacity: number;
+    service?: 'coal' | 'fuel' | 'battery';
+    maintenance?: boolean;
+    mendSpeed?: number;
+    serviceCap?: number;
+  },
   mul: number,
 ): string {
   if (d.service) return STR.depot.cartLine(serviceResource(d.service), d.serviceCap ?? 0);
@@ -846,9 +852,7 @@ export function draftAction(d: {
   if (d.empty || d.blockers.some((b) => b === 'mixed' || b === 'heavy'))
     return { kind, disabled: true };
   const missing =
-    d.blockers.some(
-      (b) => ['depot', 'gate', 'room', 'stop', 'recipe', 'age'].includes(b),
-    ) ||
+    d.blockers.some((b) => ['depot', 'gate', 'room', 'stop', 'recipe', 'age'].includes(b)) ||
     (d.toBuild > 0 && !d.ready);
   if (missing) return { kind: d.isGoal ? 'atGoal' : 'goal', disabled: false };
   return { kind, disabled: d.refusal !== null };

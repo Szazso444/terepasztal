@@ -1758,7 +1758,7 @@ describe('the Depot', () => {
     const o = open();
     const t = dispatched(o);
     const create = vi.spyOn(o.fleet, 'create').mockReturnValue(t);
-    vi.spyOn(o.fleet, 'previewSpawn').mockReturnValue({
+    vi.spyOn(o.fleet, 'previewModels').mockReturnValue({
       gate: { x: 0, y: 0 },
       depot: o.depot,
       reason: null,
@@ -1774,7 +1774,7 @@ describe('the Depot', () => {
   it('says why a train like it cannot go now, and that nothing was spent', () => {
     const o = open();
     dispatched(o);
-    vi.spyOn(o.fleet, 'previewSpawn').mockReturnValue({
+    vi.spyOn(o.fleet, 'previewModels').mockReturnValue({
       gate: null,
       depot: o.depot,
       reason: 'The gate is busy.',

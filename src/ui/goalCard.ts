@@ -70,7 +70,8 @@ export function goalNames(loop: TrainLoop): BlockerNames {
     stop: (goal) => {
       const takes = new Set(goal.wagons.flatMap((id) => wagonDef(id).accepts ?? []));
       const open = STATION_DEFS.filter((d) => !d.depot && d.tier <= economy.tier);
-      const def = open.find((d) => d.produces.some((p) => takes.has(p.cargo))) ?? stationDef('farm');
+      const def =
+        open.find((d) => d.produces.some((p) => takes.has(p.cargo))) ?? stationDef('farm');
       return { defId: def.id, name: def.name };
     },
     line: (cls) => STR.toolbar.trackClass[cls],
@@ -239,8 +240,7 @@ export class GoalCard {
       this.refusal.textContent = depot
         ? gateWords(res.reason, gateSpots(depot, depot.gateTiles()))
         : res.reason;
-    }
-    else if (res.kind === 'failed') this.h.toast(STR.goalCard.failed, 'warn');
+    } else if (res.kind === 'failed') this.h.toast(STR.goalCard.failed, 'warn');
     else if (res.kind === 'sent') this.h.sent(res.train, res.built);
     this.update(true);
   }
@@ -359,7 +359,7 @@ export class GoalCard {
     this.slot.show(
       ready ? null : (blocked ?? (first ? adviceWords(loop.advice(first.id, first.need)) : null)),
     );
-    this.jam.textContent = !early && loop.jams(goal) ? STR.goalCard.jam : '';
+    this.jam.textContent = !early && loop.jams(goal) ? STR.depot.noPassing : '';
 
     this.gold.style.display = ready ? '' : 'none';
     if (!ready) this.refusal.textContent = '';
@@ -404,9 +404,7 @@ export class GoalCard {
     this.pips.replaceChildren(
       ...(steps && at >= 0
         ? [
-            ...steps.map((s, i) =>
-              el('i', { class: s.done ? 'done' : i === at ? 'now' : '' }),
-            ),
+            ...steps.map((s, i) => el('i', { class: s.done ? 'done' : i === at ? 'now' : '' })),
             el('span', { text: STR.goalCard.step(at + 1, steps.length) }),
           ]
         : []),

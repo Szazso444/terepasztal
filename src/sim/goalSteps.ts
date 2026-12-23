@@ -4,13 +4,7 @@
  * materials. A goal of models already owned is only a matter of materials and has no steps.
  */
 import type { Gauge } from '../data/content';
-import {
-  goalDepot,
-  goalPlan,
-  type Blocker,
-  type GoalDeps,
-  type TrainGoal,
-} from './trainGoal';
+import { goalDepot, goalPlan, type Blocker, type GoalDeps, type TrainGoal } from './trainGoal';
 import { consistGauge } from './compat';
 import { itemDef } from '../gacha/items';
 
@@ -28,7 +22,9 @@ export type GoalStep = { done: boolean } & (
  */
 export function goalSteps(goal: TrainGoal, deps: GoalDeps): GoalStep[] | null {
   const models = [...goal.locos, ...goal.wagons];
-  const fresh = [...new Set(models)].filter((id) => !deps.inventory.items.some((i) => i.defId === id));
+  const fresh = [...new Set(models)].filter(
+    (id) => !deps.inventory.items.some((i) => i.defId === id),
+  );
   const gauge = consistGauge(models.map(itemDef));
   if (!fresh.length || !gauge || gauge === 'mixed' || !goal.locos.length) return null;
   const plan = goalPlan(goal, deps);
@@ -37,7 +33,11 @@ export function goalSteps(goal: TrainGoal, deps: GoalDeps): GoalStep[] | null {
   const depotId = depot?.id ?? null;
   const track = !!depot && !blocked('gate') && !blocked('room');
   return [
-    ...fresh.map((defId): GoalStep => ({ kind: 'recipe', defId, done: deps.crafting.knows(defId) })),
+    ...fresh.map((defId): GoalStep => ({
+      kind: 'recipe',
+      defId,
+      done: deps.crafting.knows(defId),
+    })),
     { kind: 'depot', gauge, done: !!depot },
     {
       kind: 'track',

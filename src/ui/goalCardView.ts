@@ -159,7 +159,8 @@ export function blockerWords(
     case 'recipe': {
       const name = itemDef(b.defId).name;
       const how = names.recipe(b.defId);
-      if (how.off === 'funds') return { text: S.recipeCost(name, fmtMoney(how.price)), tone: 'wait' };
+      if (how.off === 'funds')
+        return { text: S.recipeCost(name, fmtMoney(how.price)), tone: 'wait' };
       const draw = how.off === null;
       return {
         text: how.off === 'pending' ? S.cardsWait : S.drawRecipe(name),

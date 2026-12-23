@@ -591,21 +591,26 @@ export class DepotScreen implements Screen {
       });
     } else if (way) {
       const gauge = consistGauge(this.draft().locos.map(itemDef));
+      const wanted = gauge && gauge !== 'mixed' ? gauge : 'regular';
+      const depotKind = depotTool(wanted);
       actions.push({
-        label: {
-          depot: STR.depotGoal.toolDepot,
-          track: STR.depotGoal.toolTrack,
-          workshop: STR.depotGoal.toolWorkshop,
-          station: STR.supply.buildNamed(goalNames(this.loop).stop(this.draft()).name),
-        }[way],
+        label:
+          way === 'depot'
+            ? STR.supply.buildNamed(
+                depotKind?.kind === 'station' ? stationDef(depotKind.defId).name : '',
+              )
+            : way === 'track'
+              ? STR.goalCard.trackButton
+              : way === 'station'
+                ? STR.supply.buildNamed(goalNames(this.loop).stop(this.draft()).name)
+                : STR.goalCard.toWorkshop,
         onClick: () => {
           if (way === 'workshop') return this.onWorkshop?.();
           if (way === 'station') {
             const stop = goalNames(this.loop).stop(this.draft());
             return this.onPickTool?.({ kind: 'station', defId: stop.defId });
           }
-          const tool =
-            way === 'track' ? 'track' : depotTool(gauge && gauge !== 'mixed' ? gauge : 'regular');
+          const tool = way === 'track' ? 'track' : depotKind;
           if (tool) this.onPickTool?.(tool);
         },
       });
@@ -627,7 +632,8 @@ export class DepotScreen implements Screen {
     const wagons = this.draft().wagons;
     // none of the player's wagons suits the engine: say which one to draw
     const noWagon =
-      wagons.length > 0 && wagons.every((id) => !this.crafting.knows(id) && !this.inventory.count(id));
+      wagons.length > 0 &&
+      wagons.every((id) => !this.crafting.knows(id) && !this.inventory.count(id));
     if (noWagon) return STR.depotGoal.noWagon(itemDef(wagons[0]).name);
     if (!wagons.length && this.locoUids.length) return STR.depotGoal.needsWagon;
     const blocked = blockerText(plan.blockers.find((b) => blockerText(b) !== null));
