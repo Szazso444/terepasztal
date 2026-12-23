@@ -18,12 +18,13 @@ import { locoDef, wagonDef } from '../gacha/items';
 import { AGE_DEFS } from '../sim/ages';
 import { DECOR_DEFS } from '../sim/build';
 import { BUILDING_DEFS } from '../sim/buildings';
-import { SUPPLY_DEFS, SUPPLY_KINDS, type SupplyKind } from '../sim/catenary';
+import { SUPPLY_KINDS, type SupplyKind } from '../sim/catenary';
 import { levelCap } from '../sim/levels';
 import { rules } from '../sim/rules';
 import { STATION_DEFS } from '../sim/stations';
 import { inSupplyMode } from '../sim/supply';
-import { BUILDABLE_CLASSES, lineAge, type TrackClass } from '../world/track';
+import { opensIn } from '../sim/unlocks';
+import { BUILDABLE_CLASSES, type TrackClass } from '../world/track';
 
 /**
  * The picture of each age, a path under `public/`; null shows the age's icon. Each is a painted
@@ -70,26 +71,28 @@ export interface AgeNews {
 
 /** The age a line opens in as the game plays it: tuning can open every line from the start. */
 export function lineOpens(c: TrackClass): number {
-  return rules.lineAgeLocks ? lineAge(c) : 0;
+  return opensIn(`line:${c}`);
 }
 
 /** The news of the age at `index` of `AGE_DEFS`. */
 export function ageNews(index: number): AgeNews {
   const openLine = (c: TrackClass) => c !== 'narrow' || !!rules.narrowUnlocked;
   const openStation = (d: StationDef) => d.gauge !== 'narrow' || !!rules.narrowUnlocked;
-  const works = BUILDING_DEFS.filter((b) => b.tier === index && inSupplyMode(b));
+  const works = BUILDING_DEFS.filter((b) => opensIn(`works:${b.id}`) === index && inSupplyMode(b));
   return {
     id: AGE_DEFS[index]?.id ?? '',
     lines: BUILDABLE_CLASSES.filter((c) => lineOpens(c) === index && openLine(c)),
     bridges: works.filter((b) => b.bridge),
-    stations: STATION_DEFS.filter((d) => d.tier === index && inSupplyMode(d) && openStation(d)),
+    stations: STATION_DEFS.filter(
+      (d) => opensIn(`station:${d.id}`) === index && inSupplyMode(d) && openStation(d),
+    ),
     decor: index === 0 ? DECOR_DEFS.filter((d) => !d.onTrack) : [],
     tools: index === 0 ? DECOR_DEFS.filter((d) => d.onTrack) : [],
     works: works.filter((b) => !b.bridge),
-    supplies: SUPPLY_KINDS.filter((k) => SUPPLY_DEFS[k].tier === index),
+    supplies: SUPPLY_KINDS.filter((k) => opensIn(`supply:${k}`) === index),
     locos: craftPool('loco', index).map(locoDef),
     wagons: craftPool('wagon', index).map(wagonDef),
-    contracts: content.contracts.templates.filter((t) => t.minTier === index),
+    contracts: content.contracts.templates.filter((t) => opensIn(`contract:${t.id}`) === index),
     level: levelCap(0, index),
   };
 }

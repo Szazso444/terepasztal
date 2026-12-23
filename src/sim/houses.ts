@@ -1,5 +1,6 @@
 import type { Builder, Decor, PlacementCheck } from './build';
-import { decorDef, levelLocked } from './build';
+import { decorDef } from './build';
+import { levelKey, lockReason } from './unlocks';
 import type { Town, TownRegistry } from './towns';
 import { scaleCost, type ResourceStore } from './stores';
 import type { Station } from './stations';
@@ -36,9 +37,6 @@ export const HOUSE_LOOKS: readonly (readonly string[])[] = [
   ['_52', '_5'],
   ['_62', '_6'],
 ];
-/** Houses belong to the first age: their levels open one per age from the Steam age. */
-const HOUSE_FIRST_AGE = 0;
-
 /** A townhouse: the decor piece on its tile plus the people in it and how far it is built. */
 export interface House {
   x: number;
@@ -247,7 +245,7 @@ export class HouseRegistry {
     if (!cost) return { ok: false, cost: {}, reason: STR.house.maxed };
     if (!this.finished(h)) return { ok: false, cost, reason: STR.house.building };
     if (this.builder.free) return { ok: true, cost };
-    const locked = levelLocked(HOUSE_FIRST_AGE, h.level + 1, this.builder.economy.tier);
+    const locked = lockReason(levelKey('house', h.level + 1), this.builder.economy);
     if (locked) return { ok: false, cost, reason: locked };
     return this.builder.siteCheck(cost, h.x, h.y);
   }

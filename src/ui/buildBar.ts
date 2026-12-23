@@ -8,7 +8,8 @@ import type { AgeStatus } from '../sim/ages';
 import { DECOR_DEFS } from '../sim/build';
 import { BUILDING_DEFS } from '../sim/buildings';
 import { SUPPLY_DEFS, SUPPLY_KINDS, type SupplyKind } from '../sim/catenary';
-import { DRILL_AGE, DRILL_LINES } from '../sim/underground';
+import { DRILL_LINES } from '../sim/underground';
+import { opensIn, trackKey } from '../sim/unlocks';
 import { roadCost } from '../sim/roads';
 import { rules } from '../sim/rules';
 import { STATION_DEFS } from '../sim/stations';
@@ -21,7 +22,6 @@ import {
   BUILDABLE_CLASSES,
   TRACK_ITEMS,
   SWITCH3_ITEMS,
-  itemAge,
   itemKey,
   pieceCost,
   type TrackItem,
@@ -228,7 +228,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
       desc: STR.toolbar.trackDesc[k] ?? '',
       // a line opens in its age (`rules.lineAgeLocks`)
       get tier() {
-        return rules.lineAgeLocks ? itemAge(it) : 0;
+        return opensIn(trackKey(it));
       },
       place: it.kind === 'bridge' ? STR.toolbar.place.bridge : STR.toolbar.place.track,
       group: trackGroupOf(it),
@@ -250,7 +250,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     cost: d.cost,
     frame: hasFrame(`structures/${d.art}_1`) ? `structures/${d.art}_1` : 'structures/station_1',
     desc: d.flavor,
-    tier: d.tier,
+    tier: opensIn(`station:${d.id}`),
     supply: d.supply,
     stockpile: d.stockpile,
     place: d.depot
@@ -267,7 +267,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     cost: d.cost,
     frame: d.id === 'signal' ? 'structures/signal_green' : `structures/${d.id}`,
     desc: d.flavor,
-    tier: d.tier ?? 0,
+    tier: opensIn(`decor:${d.id}`),
     place: d.power
       ? STR.toolbar.place.powerLine
       : d.onTrack
@@ -287,7 +287,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     cost: d.cost,
     frame: `structures/${d.id}`,
     desc: d.flavor,
-    tier: d.tier,
+    tier: opensIn(`works:${d.id}`),
     supply: d.supply,
     place: d.power
       ? STR.toolbar.place.plant
@@ -314,7 +314,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     cost: d.cost,
     frame: `structures/${d.id}`,
     desc: STR.toolbar.bridgeDesc(d.bridge!.capacity, bridgeCarried(d), d.flavor),
-    tier: d.tier,
+    tier: opensIn(`works:${d.id}`),
     place: STR.toolbar.place.bridgePlatform,
   });
   const reclassItem = (dir: ReclassDir): ToolItem => ({
@@ -364,7 +364,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     // a line's age lock is the Drill's too (`Builder.lineLocked`): listed from the start, locked
     // with the age named until DRILL_AGE
     get tier() {
-      return rules.lineAgeLocks ? DRILL_AGE : 0;
+      return opensIn('tool:drill');
     },
     group: DRILL_LINES[0],
     alsoIn: DRILL_LINES.slice(1),
@@ -378,7 +378,7 @@ export function buildCatalog(hasFrame: (frame: string) => boolean): Category[] {
     cost: SUPPLY_DEFS[k].cost,
     frame: `structures/supply_${k}_ew`,
     desc: STR.toolbar.supplyDesc[k],
-    tier: SUPPLY_DEFS[k].tier,
+    tier: opensIn(`supply:${k}`),
     place: STR.toolbar.placeSupply,
     group: 'electrification',
   });

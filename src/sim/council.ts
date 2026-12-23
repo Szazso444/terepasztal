@@ -5,7 +5,8 @@
  * player sets, and only while the pantry can feed the room it adds. `decide` is both what the next
  * meeting does and what the panel says, so the two never differ.
  */
-import { levelLocked, type Builder, type PlacementCheck } from './build';
+import type { Builder, PlacementCheck } from './build';
+import { isOpen, levelKey } from './unlocks';
 import type { HouseRegistry, House } from './houses';
 import type { Town, TownMembers, TownRegistry } from './towns';
 import { TOWN_RADIUS } from './towns';
@@ -355,13 +356,13 @@ export class TownCouncil {
 
     const hall = this.towns.station(t)!;
     const dist = (h: House) => Math.max(Math.abs(h.x - hall.x), Math.abs(h.y - hall.y));
-    const tier = this.builder.economy.tier;
+    const { economy } = this.builder;
     let locked = 0;
     const full = list
       .filter((h) => {
         if (h.progress < 1 || h.work || h.level >= this.houses.maxLevel) return false;
         if (h.residents < this.houses.capacity(h)) return false;
-        if (!levelLocked(0, h.level + 1, tier)) return true;
+        if (isOpen(levelKey('house', h.level + 1), economy)) return true;
         locked = h.level + 1;
         return false;
       })
@@ -408,13 +409,13 @@ export class TownCouncil {
   /** The works or station of the town to upgrade next: the lowest level, then the nearest. */
   private civicJob(t: Town, m: TownMembers): CouncilJob | null {
     const hall = this.towns.station(t)!;
-    const tier = this.builder.economy.tier;
+    const { economy } = this.builder;
     const dist = (p: { x: number; y: number }) =>
       Math.max(Math.abs(p.x - hall.x), Math.abs(p.y - hall.y));
     const found: { level: number; dist: number; job: CouncilJob }[] = [];
     for (const s of m.stations) {
       if (s.def.depot || s.work || s.level >= MAX_LEVEL || this.trainAt?.(s)) continue;
-      if (levelLocked(s.firstAge, s.level + 1, tier)) continue;
+      if (!isOpen(levelKey(`station:${s.def.id}`, s.level + 1), economy)) continue;
       found.push({
         level: s.level,
         dist: dist(s),
@@ -425,7 +426,7 @@ export class TownCouncil {
       const def = buildingDef(b.id);
       const cost = buildingUpgradeCost(b);
       if (def.bridge || def.power || b.work || !cost) continue;
-      if (levelLocked(def.tier ?? 0, buildingLevel(b) + 1, tier)) continue;
+      if (!isOpen(levelKey(`works:${b.id}`, buildingLevel(b) + 1), economy)) continue;
       found.push({
         level: buildingLevel(b),
         dist: dist(b),

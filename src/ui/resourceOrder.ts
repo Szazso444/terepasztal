@@ -3,6 +3,7 @@ import { STATION_DEFS } from '../sim/stations';
 import { BUILDING_DEFS } from '../sim/buildings';
 import { DECOR_DEFS } from '../sim/build';
 import { dieselFuelId, inSupplyMode } from '../sim/supply';
+import { opensIn } from '../sim/unlocks';
 
 /**
  * The resource bar's groups, left to right: funds, building materials, fuel and power, food,
@@ -44,11 +45,11 @@ export function makersOf(id: string): BuildRef[] {
   const out: BuildRef[] = [];
   for (const s of STATION_DEFS) {
     if (!inSupplyMode(s) || !s.produces.some((p) => p.cargo === id)) continue;
-    out.push({ kind: 'station', id: s.id, name: s.name, tier: s.tier ?? 0 });
+    out.push({ kind: 'station', id: s.id, name: s.name, tier: opensIn(`station:${s.id}`) });
   }
   for (const b of BUILDING_DEFS) {
     if (!inSupplyMode(b) || !((b.recipe.out[id] ?? 0) > 0)) continue;
-    out.push({ kind: 'building', id: b.id, name: b.name, tier: b.tier });
+    out.push({ kind: 'building', id: b.id, name: b.name, tier: opensIn(`works:${b.id}`) });
   }
   return out;
 }
@@ -59,7 +60,7 @@ export function usersOf(id: string): BuildRef[] {
   for (const b of BUILDING_DEFS) {
     if (!inSupplyMode(b)) continue;
     if (!((b.recipe.in[id] ?? 0) > 0 || (b.altIn?.[id] ?? 0) > 0)) continue;
-    out.push({ kind: 'building', id: b.id, name: b.name, tier: b.tier });
+    out.push({ kind: 'building', id: b.id, name: b.name, tier: opensIn(`works:${b.id}`) });
   }
   return out;
 }
@@ -74,7 +75,7 @@ export function takenAt(id: string): BuildRef[] {
         d[flag] &&
         (SERVICE_CARGO[flag] === id || (SERVICE_CARGO[flag] === 'liquid' && id === dieselFuelId())),
     );
-    if (gives) out.push({ kind: 'decor', id: d.id, name: d.name, tier: d.tier ?? 0 });
+    if (gives) out.push({ kind: 'decor', id: d.id, name: d.name, tier: opensIn(`decor:${d.id}`) });
   }
   return out;
 }
