@@ -1,8 +1,11 @@
 /** Repeating bridge surfaces from the illustrated kit: the painted faces of the kit pieces,
  * flattened back to rectangles, so the procedural bridge shapes can wear the kit's stone and
  * timber. node tools/bridge-surfaces.mjs [sourceDir] [outDir]
- * Writes bridge-surface-{stone-top,stone-wall,stone-trim,wood-top,wood-grain}.png (power-of-two sizes,
- * repeating), which src/render/worldRenderer.ts loads for the textured bridges.
+ * Writes bridge-surface-{stone-top,stone-wall,stone-trim,ballast,wood-top,wood-grain}.png
+ * (power-of-two sizes, repeating), which src/render/worldRenderer.ts loads for the textured bridges.
+ * The masonry is laid by code in the colours of the loading pictures' bridges, with the painted
+ * pier's grain over it; the timber is the painted one, weathered; the ballast is the painted bed of
+ * the Main Line (public/assets/track-materials), in grey, which each line tints to its own.
  * Uses pngjs (dev dependency) only.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +13,8 @@ import { join } from 'node:path';
 import { PNG } from 'pngjs';
 
 const SOURCE = process.argv[2] ?? 'assets/source/bridges-v1',
-  OUT = process.argv[3] ?? 'public/assets';
+  OUT = process.argv[3] ?? 'public/assets',
+  BED = 'public/assets/track-materials/main/bed.png';
 
 const read = (name) => PNG.sync.read(readFileSync(join(SOURCE, `${name}.png`)));
 function sample(p, x, y, out) {
@@ -159,57 +163,108 @@ function plankDeck(flat, size) {
 mkdirSync(OUT, { recursive: true });
 const write = (name, png) =>
   writeFileSync(join(OUT, `bridge-surface-${name}.png`), PNG.sync.write(png));
-// Dressed flags and deck planks: one repeat covers one tile.
-write('stone-top', resize(slabTop('stone-pad', 512), 128, 128));
-write('wood-top', plankDeck(slabTop('wood-pad', 512), 128));
+/** `p` moved to the mean colour `to`, its colours drawn `grey` of the way to their own grey. */
+function toned(p, to, grey) {
+  const mean = [0, 0, 0],
+    n = p.width * p.height,
+    px = (i) => {
+      const c = [...p.data.subarray(i * 4, i * 4 + 3)],
+        y = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+      return c.map((v) => v + (y - v) * grey);
+    };
+  for (let i = 0; i < n; i++) px(i).forEach((v, c) => (mean[c] += v / n));
+  for (let i = 0; i < n; i++)
+    px(i).forEach((v, c) => {
+      p.data[i * 4 + c] = Math.max(0, Math.min(255, Math.round((v * to[c]) / mean[c])));
+    });
+  return p;
+}
+/** Timber that has stood in the weather: the painted planks, browner and greyer. */
+const TIMBER = { deck: [152, 121, 92], grain: [143, 109, 80], grey: 0.35 };
+// Deck planks: one repeat covers one tile.
+write('wood-top', toned(plankDeck(slabTop('wood-pad', 512), 128), TIMBER.deck, TIMBER.grey));
+/**
+ * Ballast from the Main Line's painted bed: its solid rows, the last ones crossfaded into the first
+ * so it repeats both ways, in grey at one mean. One repeat is a tile along and half a tile across.
+ */
+const GREY = 168;
+function ballast(w, h) {
+  const bed = PNG.sync.read(readFileSync(BED)),
+    fade = 22,
+    rows = 116,
+    top = 20,
+    o = new PNG({ width: bed.width, height: rows }),
+    at = (x, y, c) => bed.data[((top + y) * bed.width + x) * 4 + c];
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < bed.width; x++) {
+      const k = Math.min(1, y / fade);
+      for (let c = 0; c < 3; c++)
+        o.data[(y * bed.width + x) * 4 + c] = Math.round(
+          k < 1 ? at(x, y, c) * k + at(x, y + rows, c) * (1 - k) : at(x, y, c),
+        );
+      o.data[(y * bed.width + x) * 4 + 3] = 255;
+    }
+  return toned(resize(o, w, h), [GREY, GREY, GREY], 0.75);
+}
+write('ballast', ballast(256, 128));
 /**
  * Ashlar masonry in the colour of the kit's painted pier, with its grain laid faintly over broad
  * calm blocks: four courses in running bond, a soft joint, each block lit on its top edge and
  * shaded on its lower one. One repeat is 24 x 18 world px (bridgeMeshes.ts, SCALE).
  */
-const pier = uprightFace('stone-pier', 110, 128);
-function colour(p) {
-  // the mean of the painting's lighter half: its stones, not its joints
-  const all = [];
-  for (let i = 0; i < p.width * p.height; i++) all.push([...p.data.subarray(i * 4, i * 4 + 3)]);
-  all.sort((a, b) => b[0] + b[1] + b[2] - (a[0] + a[1] + a[2]));
-  const half = all.slice(0, all.length >> 1);
-  return [0, 1, 2].map((c) => half.reduce((s, x) => s + x[c], 0) / half.length);
-}
-const stone = colour(pier);
+const pier = uprightFace('stone-pier', 110, 128),
+  /** The masonry of the loading pictures' bridges: warm grey blocks, paler dressed stones. */
+  STONE = { wall: [181, 161, 137], trim: [214, 194, 165], flags: [172, 158, 138] };
+/** The painted pier's brightness round its mean: its grain. */
+let light = 0;
+for (let i = 0; i < pier.width * pier.height; i++)
+  light += pier.data[i * 4] / (pier.width * pier.height);
 /** A fixed scatter in 0..1. */
 const scatter = (a, b) => Math.abs(Math.sin(a * 127.1 + b * 311.7) * 43758.5453) % 1;
-/** `courses` rows of `blocks` stones each, tinted by `lift`, with joints and lit edges. */
-function ashlar(w, h, courses, blocks, lift, seed) {
+/**
+ * `courses` rows of `blocks` stones each in `stone`'s colour, block from block by up to `vary` of
+ * its brightness and a little of its warmth, with joints, a lit upper and a shaded lower edge.
+ */
+function ashlar(w, h, courses, blocks, stone, vary, seed) {
   const o = new PNG({ width: w, height: h }),
     bh = h / courses,
     bw = w / blocks,
-    joint = Math.max(2, Math.round(w / 56));
+    joint = Math.max(2, Math.round(w / 64));
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const row = Math.floor(y / bh),
-        shift = courses > 1 ? (row % 2) * bw * 0.5 + scatter(row, seed) * bw * 0.2 : 0,
+        shift = courses > 1 ? (row % 2) * bw * 0.5 + scatter(row, seed) * bw * 0.25 : 0,
         u = (x + shift) % w,
         col = Math.floor(u / bw),
         inX = u - col * bw,
-        inY = y - row * bh;
-      let k = lift * (0.93 + scatter(row * 9 + col, seed + 3) * 0.12);
-      if (inX < joint || inY < joint) k = lift * 0.74;
-      else if (inY < joint * 2.5) k *= 1.08;
-      else if (inY > bh - joint * 1.5) k *= 0.92;
-      // the painting's own grain, faintly
-      const g = ((y % pier.height) * pier.width + (x % pier.width)) * 4;
-      const grain = (pier.data[g] - stone[0]) * 0.08;
+        inY = y - row * bh,
+        warm = (scatter(row * 5 + col, seed + 7) - 0.5) * 0.07;
+      let k = 1 - vary + scatter(row * 9 + col, seed + 3) * 2 * vary;
+      if (inX < joint || inY < joint) k = 0.68;
+      else if (inY < joint * 2.5) k *= 1.09;
+      else if (inY > bh - joint * 2) k *= 0.88;
+      else if (inX > bw - joint * 1.5) k *= 0.94;
+      // read there and back between the pier's outlines, so it repeats without a seam
+      const g = 12 + (x % 128 < 64 ? x % 128 : 127 - (x % 128)),
+        grain = (pier.data[((y % pier.height) * pier.width + g) * 4] - light) * 0.14;
       for (let c = 0; c < 3; c++)
-        o.data[(y * w + x) * 4 + c] = Math.max(0, Math.min(255, Math.round(stone[c] * k + grain)));
+        o.data[(y * w + x) * 4 + c] = Math.max(
+          0,
+          Math.min(255, Math.round(stone[c] * k * (1 + warm * (1 - c)) + grain)),
+        );
       o.data[(y * w + x) * 4 + 3] = 255;
     }
   return o;
 }
-write('stone-wall', ashlar(128, 128, 4, 3, 0.97, 5));
+write('stone-wall', ashlar(128, 128, 4, 3, STONE.wall, 0.12, 5));
 // The trim: one course of pale stones, for voussoirs, string courses, copings and caps.
-write('stone-trim', ashlar(128, 32, 1, 4, 1.13, 11));
+write('stone-trim', ashlar(128, 32, 1, 4, STONE.trim, 0.07, 11));
+// Flags of a deck that carries no rail: one repeat covers one tile.
+write('stone-top', ashlar(128, 128, 5, 3, STONE.flags, 0.06, 17));
 // Timber grain from a trestle post, running along the texture's v.
 const post = uprightFace('wood-post', 60, 64);
-write('wood-grain', resize(crop(post, 10, 60, 48, post.height - 120), 32, 256));
+write(
+  'wood-grain',
+  toned(resize(crop(post, 10, 60, 48, post.height - 120), 32, 256), TIMBER.grain, TIMBER.grey),
+);
 console.log(`bridge surfaces -> ${OUT}`);

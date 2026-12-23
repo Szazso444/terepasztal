@@ -88,8 +88,10 @@ import {
   WATER_TILES,
   WATERLINE,
   type BridgeSurfaces,
+  type BridgeParts,
 } from './bridgeMeshes';
 import {
+  bridgeFaces,
   bridgeJoins,
   ACROSS,
   bridgePlan,
@@ -99,6 +101,8 @@ import {
   roadDeckSamples,
   type BridgeCarries,
   type BridgeSite,
+  type Faces,
+  type Joins,
 } from './bridgeLayout';
 import { multiplyTint } from './ghostTint';
 import { HarvestHighlight } from './harvestHighlight';
@@ -374,6 +378,8 @@ export class WorldRenderer {
    * track and under the ground lights, the harvest highlight and everything that stands.
    */
   readonly crossings = new Container();
+  /** The boards and rails of timber decks: over the track piece, under what crosses it. */
+  private readonly plankings = Object.assign(new Container(), { sortableChildren: true });
   /** The trains' shadows (trainShadow.ts), over the rails and under everything that stands. */
   readonly trainShade = new Container();
   readonly platforms = new Container();
@@ -778,6 +784,7 @@ export class WorldRenderer {
       this.piers,
       this.platforms,
       this.track,
+      this.plankings,
       this.crossings,
       this.trainShade,
       this.glassOver,
@@ -806,6 +813,7 @@ export class WorldRenderer {
       this.piers,
       this.platforms,
       this.track,
+      this.plankings,
       this.crossings,
       this.lights,
       this.objects,
@@ -827,7 +835,8 @@ export class WorldRenderer {
         deck: (x, y) => {
           const i = idx(map, x, y);
           return (
-            map.terrain[i] === Terrain.Water && (this.trackSprites.has(i) || this.roads.has(i))
+            map.terrain[i] === Terrain.Water &&
+            (this.trackSprites.has(i) || this.roads.has(i) || this.bridgeDecks.has(i))
           );
         },
       },
@@ -1063,6 +1072,11 @@ export class WorldRenderer {
     const old = this.bridgeDecks,
       repaint = new Set<number>();
     this.bridgeDecks = decks;
+    // what floats or grows makes way for a platform with nothing on it yet, and comes back after it
+    // (a line or a road clears its own tiles)
+    for (const k of new Set([...old, ...decks]))
+      if (old.has(k) !== decks.has(k) && !this.trackSprites.has(k) && !this.roads.has(k))
+        this.refreshScatter(k % w, Math.floor(k / w), 1);
     for (const k of this.roads) {
       if (old.has(k) === decks.has(k)) continue;
       const x = k % w,
@@ -1585,6 +1599,7 @@ export class WorldRenderer {
     return (
       this.trackSprites.has(i) ||
       this.roads.has(i) ||
+      this.bridgeDecks.has(i) ||
       this.landmarkCover.has(i) ||
       this.dressing.covers(x, y) ||
       this.occupied(x, y)
@@ -2552,12 +2567,12 @@ export class WorldRenderer {
     if (this.bridgeSurfaces) return true;
     const base = `${import.meta.env.BASE_URL}assets/bridge-surface-`;
     try {
-      const [stoneTop, stoneWall, woodTop, woodGrain, stoneTrim] = await Promise.all(
-        ['stone-top', 'stone-wall', 'wood-top', 'wood-grain', 'stone-trim'].map((n) =>
+      const [stoneTop, stoneWall, woodTop, woodGrain, stoneTrim, ballast] = await Promise.all(
+        ['stone-top', 'stone-wall', 'wood-top', 'wood-grain', 'stone-trim', 'ballast'].map((n) =>
           Assets.load<Texture>(`${base}${n}.png`),
         ),
       );
-      const surfaces = { stoneTop, stoneWall, woodTop, woodGrain, stoneTrim };
+      const surfaces = { stoneTop, stoneWall, woodTop, woodGrain, stoneTrim, ballast };
       for (const t of Object.values(surfaces)) prepareSurface(t.source);
       this.bridgeSurfaces = surfaces;
       return true;
@@ -2565,10 +2580,7 @@ export class WorldRenderer {
       return false;
     }
   }
-  private texturedParts = new Map<
-    number,
-    { key: string; under: Container; near: Container; planking: Container | null }
-  >();
+  private texturedParts = new Map<number, BridgeParts & { key: string }>();
   /** Tiles behind a raised deck, on which nothing that grows is drawn (`setRaisedDecks`). */
   private behindDecks = new Set<number>();
   /** The top of each raised deck in world px up, by tile: what the pointer and ghosts stand on. */
@@ -2616,6 +2628,7 @@ export class WorldRenderer {
     const surfaces = this.bridgeMode === 'textured' ? this.bridgeSurfaces : null;
     const sites = surfaces ? this.bridgeSitesOf(tiles) : [],
       joins = bridgeJoins(sites, this.map.w),
+      faces = bridgeFaces(sites, joins, this.map.w, (s) => this.onWalls(s)),
       ground = (tx: number, ty: number) => this.bridgeGround(tx, ty),
       keep = new Set<number>();
     for (const site of sites) {
@@ -2633,7 +2646,10 @@ export class WorldRenderer {
           site.narrow,
           site.level,
           site.open,
+          site.line,
+          site.beside,
           j,
+          faces.get(k),
           site.deck.map((z) => Math.round(z * 10)),
           GROUND_SAMPLES.map(([dx, dy]) => Math.round(ground(site.x + dx, site.y + dy) * 10)),
           this.bridgeWaterKey(site.x, site.y),
@@ -2642,7 +2658,7 @@ export class WorldRenderer {
       const old = this.texturedParts.get(k);
       if (old?.key === key) continue;
       if (old) this.destroyBridgeTile(old);
-      const parts = this.bridgeParts(site, j, surfaces!);
+      const parts = this.bridgeParts(site, j, faces.get(k)!, surfaces!);
       this.texturedParts.set(k, { key, ...parts });
     }
     for (const [k, old] of this.texturedParts)
@@ -2652,26 +2668,51 @@ export class WorldRenderer {
       }
     this.refreshDecks(keep);
   }
-  private destroyBridgeTile(t: { under: Container; near: Container; planking: Container | null }) {
-    for (const c of [t.under, t.near, t.planking]) if (c) destroyBridgeParts(c);
+  private destroyBridgeTile(t: BridgeParts) {
+    for (const c of [t.under, t.near, t.planking, t.shadow]) if (c) destroyBridgeParts(c);
   }
   /** The sites of bridge tiles: each tile with the deck profile it stands on (a road deck's from its run). */
   private bridgeSitesOf(tiles: readonly TexturedBridge[]) {
-    const roadDecks = new Map<number, TexturedBridge>();
+    const roadDecks = new Map<number, TexturedBridge>(),
+      bridged = new Set([...tiles, ...this.texturedTiles].map((t) => idx(this.map, t.x, t.y)));
     for (const t of tiles)
       if (t.carries === 'road' && t.axis !== null) roadDecks.set(idx(this.map, t.x, t.y), t);
-    return tiles.map((t) =>
-      roadDecks.has(idx(this.map, t.x, t.y))
+    return tiles.map((t) => {
+      const site = roadDecks.has(idx(this.map, t.x, t.y))
         ? { ...t, open: this.roadDeckEnds(t), deck: this.roadDeckProfile(t, roadDecks) }
-        : { ...t, deck: this.deckProfile(t.x, t.y, t.axis, t.water, t.height) },
-    );
+        : { ...t, deck: this.deckProfile(t.x, t.y, t.axis, t.water, t.height) };
+      return { ...site, beside: this.linesBeside(site, bridged) };
+    });
+  }
+  /**
+   * The edges of a bridge tile (N, E, S, W) with rail on the ground beside them at the deck's
+   * height: a line beside this one whose bridge (`bridged`, every bridge tile) starts further on.
+   */
+  private linesBeside(site: BridgeSite, bridged: ReadonlySet<number>) {
+    return DIRS.map((d) => {
+      const x = site.x + DIR_DX[d],
+        y = site.y + DIR_DY[d];
+      if (site.axis === null || (site.axis === 1 ? DIR_DX[d] : DIR_DY[d]) !== 0) return false;
+      if (x < 0 || y < 0 || x >= this.map.w || y >= this.map.h) return false;
+      const k = idx(this.map, x, y);
+      if (bridged.has(k) || !this.trackFrames.has(k)) return false;
+      const rail = this.deckProfile(x, y, site.axis, false);
+      return [0, rail.length - 1].every(
+        (i) => Math.abs(rail[i] - site.deck[i && site.deck.length - 1]) <= 1,
+      );
+    });
+  }
+  /** Whether a bridge tile stands on walls (arches, trestles) and not on piers cut to the ground. */
+  private onWalls(site: BridgeSite & { water: boolean }) {
+    return site.material === 'wood' || site.water || !!site.raised || this.overValley(site);
   }
   /** The meshes of one bridge tile, added to the piers and the objects where the trains pass between them. */
   private bridgeParts(
     site: ReturnType<WorldRenderer['bridgeSitesOf']>[number],
-    joins: Parameters<typeof bridgePlan>[1],
+    joins: Joins,
+    faces: Faces,
     surfaces: BridgeSurfaces,
-  ) {
+  ): BridgeParts {
     const [from, to] = GROUND_BOX,
       parts = bridgeTileMeshes(
         {
@@ -2681,15 +2722,23 @@ export class WorldRenderer {
           top: this.groundTop(site.x + from, site.y + from, site.x + to, site.y + to),
         },
         // stone over a valley stands on arches as it does over water
-        bridgePlan(site, joins, site.water || this.overValley(site)),
+        bridgePlan(site, joins, site.water || this.overValley(site), faces),
         surfaces,
       );
     parts.under.zIndex = site.x + site.y;
     parts.near.zIndex = depthKey(site.x, site.y, 35);
     this.piers.addChild(parts.under);
+    if (parts.shadow) {
+      // under every tile's piers
+      parts.shadow.zIndex = -1;
+      this.piers.addChild(parts.shadow);
+    }
     this.objects.addChild(parts.near);
-    // over the track piece, under anything else a crossing lays there
-    if (parts.planking) this.crossings.addChildAt(parts.planking, 0);
+    if (parts.planking) {
+      // nearer tiles later: a rail stands up over the boards of the tile behind it
+      parts.planking.zIndex = site.x + site.y;
+      this.plankings.addChild(parts.planking);
+    }
     return parts;
   }
   /** A stone span with the ground far enough under its deck for an arch. */
@@ -2700,7 +2749,7 @@ export class WorldRenderer {
       site.deck[2] - this.bridgeGround(site.x, site.y) > 10
     );
   }
-  private bridgeGhostParts: { under: Container; near: Container }[] = [];
+  private bridgeGhostParts: BridgeParts[] = [];
   /** The ghost's one group: its alpha is applied to the whole picture, not to each mesh. */
   private bridgeGhostRoot: Container | null = null;
   /**
@@ -2731,12 +2780,12 @@ export class WorldRenderer {
       ),
       sites = this.bridgeSitesOf([...tiles, ...beside]),
       joins = bridgeJoins(sites, this.map.w),
+      faces = bridgeFaces(sites, joins, this.map.w, (s) => this.onWalls(s)),
       root = Object.assign(new Container(), { sortableChildren: true }),
-      drawn: { under: Container; near: Container; rail: Sprite | null; depth: number }[] = [];
+      drawn: (BridgeParts & { rail: Sprite | null; depth: number })[] = [];
     for (const [i, site] of sites.slice(0, tiles.length).entries()) {
-      const parts = this.bridgeParts(site, joins.get(idx(this.map, site.x, site.y))!, surfaces);
-      // no line is laid on a deck not yet built
-      if (parts.planking) destroyBridgeParts(parts.planking);
+      const k = idx(this.map, site.x, site.y),
+        parts = this.bridgeParts(site, joins.get(k)!, faces.get(k)!, surfaces);
       const tint = tintOf(i),
         shade = (n: Container) => {
           if ('tint' in n) {
@@ -2748,7 +2797,9 @@ export class WorldRenderer {
       shade(parts.under);
       shade(parts.near);
       let rail: Sprite | null = null;
-      const r = rails[i];
+      // a timber deck carries its own rails, over the track piece
+      const r = parts.planking ? null : rails[i];
+      if (parts.planking) shade(parts.planking);
       if (r) {
         const frame = `track/straight_${r.cls}_${r.rot % 2}`;
         if (this.atlas.has(frame)) {
@@ -2767,10 +2818,14 @@ export class WorldRenderer {
     const n = drawn.length;
     drawn.forEach((d, k) => {
       d.under.zIndex = k;
-      if (d.rail) d.rail.zIndex = n + k;
       d.near.zIndex = 2 * n + k;
       root.addChild(d.under, d.near);
-      if (d.rail) root.addChild(d.rail);
+      for (const rail of [d.rail, d.planking])
+        if (rail) {
+          rail.zIndex = n + k;
+          root.addChild(rail);
+        }
+      if (d.shadow) root.addChild(d.shadow);
     });
     root.filters = [new AlphaFilter({ alpha })];
     // Like every other ghost, over the objects (a tree beside the stretch must not hide it), but
@@ -2780,7 +2835,7 @@ export class WorldRenderer {
     return true;
   }
   clearBridgeGhost() {
-    for (const p of this.bridgeGhostParts) for (const c of [p.under, p.near]) destroyBridgeParts(c);
+    for (const p of this.bridgeGhostParts) this.destroyBridgeTile(p);
     this.bridgeGhostParts = [];
     if (this.bridgeGhostRoot) {
       // the filter and the rail sprites go with the group; its meshes are already destroyed above

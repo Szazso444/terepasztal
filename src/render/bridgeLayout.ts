@@ -16,6 +16,7 @@
  * pad under curved or switched rail has no axis of its own, so it merges with rail only.
  */
 import { railLevel, type RailBed } from '../world/railProfile';
+import type { TrackClass } from '../world/track';
 
 export type BridgeMaterial = 'wood' | 'stone';
 /** What a deck carries: `road` is a platform with a road and no rail on it. */
@@ -48,6 +49,13 @@ export interface BridgeSite {
   raised?: boolean;
   /** It carries narrow gauge only: its free edges pull in (`NARROW`). */
   narrow?: boolean;
+  /** The line on it; a stone deck is filled with that line's ballast. None on a bare platform. */
+  line?: TrackClass;
+  /**
+   * Per edge (N, E, S, W), whether a line on the ground runs along it, level with the deck: of two
+   * lines side by side the one whose bridge starts later. No parapet stands between the two.
+   */
+  beside?: readonly boolean[];
 }
 
 /** Per edge, in iso Dir order (N -y, E +x, S +y, W -x): it meets a bridge tile it merges with. */
@@ -139,6 +147,89 @@ export function bridgeJoins(sites: readonly BridgeSite[], w: number): Map<number
   return out;
 }
 
+/** Where a tile lies along a face of its bridge: its place in it and the face's length, tiles. */
+export interface FaceRun {
+  at: number;
+  length: number;
+  /** All of it is raised: its arches are round, not flat. */
+  tall?: boolean;
+}
+const LONE: FaceRun = { at: 0, length: 1 };
+/** The faces a tile shows the camera or stands behind: its +x (`e`) and its +y (`s`) one. */
+export interface Faces {
+  e?: FaceRun;
+  s?: FaceRun;
+}
+/**
+ * The long faces of every bridge, by tile index: which tiles in a row make one wall toward +x
+ * (`e`) or toward +y (`s`), a span along its own side only, a pad on both. The arches of a wall are
+ * laid out over the whole of it (`archRow`), so they run on across tile seams, from spans into
+ * pads too. A tile that merges with the one in front of it takes that one's place: the piers of a
+ * wide bridge stand in line behind each other. Only tiles that `stands` holds for have faces (those
+ * on arches or trestles, not those on the bank).
+ */
+export function bridgeFaces<S extends BridgeSite>(
+  sites: readonly S[],
+  joins: ReadonlyMap<number, Joins>,
+  w: number,
+  stands: (site: S) => boolean = () => true,
+): Map<number, Faces> {
+  const at = new Map(sites.filter(stands).map((s) => [s.y * w + s.x, s])),
+    out = new Map<number, Faces>(sites.map((s) => [s.y * w + s.x, {}]));
+  for (const side of ['e', 's'] as const) {
+    const [front, lo, hi] = side === 's' ? [S, W, E] : [E, N, S],
+      step = side === 's' ? 1 : w,
+      ahead = side === 's' ? w : 1,
+      has = (k: number) => {
+        const s = at.get(k);
+        return !!s && s.axis !== (side === 's' ? 0 : 1);
+      },
+      // behind another tile of the same bridge, which shows its own face
+      behind = (k: number) => joins.get(k)![front] && has(k + ahead),
+      goesOn = (from: number, d: number, to: number) =>
+        joins.get(from)![d] && has(to) && !behind(to);
+    for (const k of at.keys()) {
+      if (!has(k)) continue;
+      let face = k;
+      while (behind(face)) face += ahead;
+      let before = 0,
+        after = 0;
+      while (goesOn(face - before * step, lo, face - (before + 1) * step)) before++;
+      while (goesOn(face + after * step, hi, face + (after + 1) * step)) after++;
+      let tall = true;
+      for (let i = -before; i <= after; i++) tall &&= !!at.get(face + i * step)!.raised;
+      out.get(k)![side] = { at: before, length: before + after + 1, tall };
+    }
+  }
+  return out;
+}
+
+/** Tiles from pier to pier that arches are laid out for; a face takes the nearest whole number. */
+const ARCH_PITCH = 1.5;
+/** Half the opening of an arch, as a share of the distance from pier to pier. */
+export const ARCH_OPEN = 0.36;
+/**
+ * The arches of a face `length` tiles long: how many, the distance from pier to pier and half an
+ * opening, in tiles. One tile has one arch, a river of two one wide arch, a lake a row of them.
+ */
+export function archRow(length: number) {
+  const count = Math.max(1, Math.round(length / ARCH_PITCH)),
+    pitch = length / count;
+  return { count, pitch, open: ARCH_OPEN * pitch };
+}
+/** The masonry of a face's piers inside one of its tiles, as spans along it from the tile's centre. */
+export function pierSpans(run: FaceRun): [number, number][] {
+  const { count, pitch, open } = archRow(run.length),
+    half = pitch / 2 - open,
+    out: [number, number][] = [];
+  for (let j = 0; j <= count; j++) {
+    const from = Math.max(0, j * pitch - half - run.at),
+      to = Math.min(1, j * pitch + half - run.at);
+    if (to - from > 1e-6) out.push([from - 0.5, to - 0.5]);
+  }
+  return out;
+}
+
 /** A box footprint in tile offsets from the tile centre. */
 export interface Rect {
   x0: number;
@@ -157,8 +248,15 @@ export interface BridgePlan {
   trestles: number[];
   /** Arched masonry walls along a span (stone over water), at across offset `w`. */
   arches: number[];
-  /** Masonry between a span's arched walls at each tile end: the bulk of its piers. */
+  /** Masonry between a span's arched walls: the bulk of its piers, as much as this tile holds. */
   blocks: Rect[];
+  /** The place of a span's arched walls in their face (`bridgeFaces`). */
+  run: FaceRun;
+  /**
+   * The walls a pad shows the camera on its free edges, arched masonry or a timber trestle: along x
+   * (`axis` 1) or along y (`axis` 0) at across offset `w`, each with its place in its face.
+   */
+  skirts: { axis: 0 | 1; w: number; run: FaceRun }[];
   /**
    * The deck's end on its +x (`e`) and +y (`s`) edge rests on the bank's abutment, so its end face
    * is not drawn: over water, where the track leaves the bridge for a tile it does not merge with.
@@ -188,12 +286,14 @@ export const NARROW = {
   parapet: 0.24,
   support: { pier: 0.2, trestle: 0.24, arch: 0.24 },
 } as const;
+/**
+ * How far a deck reaches over its edge to the ballast of a line on the ground beside it, tiles: no
+ * strip of the water painted into that tile shows between the two lines.
+ */
+const APRON = 0.14;
 /** Along offset and half thickness of the stone piers under a span over land. */
 export const PIER_AT = 0.38;
 const PIER_HALF = 0.07;
-/** Half the opening of a tile's arch, and the masonry left at each tile end: a pier's half. */
-export const ARCH_OPEN = 0.36;
-const PIER_LENGTH = 0.5 - ARCH_OPEN;
 /** Half side of a pad's corner pier. */
 const PAD_PIER = { stone: 0.09, wood: 0.045 } as const;
 
@@ -229,12 +329,21 @@ function spanRect(axis: 0 | 1, l0: number, l1: number, w0: number, w1: number): 
  * in water (arched walls under stone, a trestle under timber) over those cut to the ground; a
  * raised stone span stands on arched walls over land too: a viaduct.
  */
-export function bridgePlan(site: BridgeSite, joins: Joins, water: boolean): BridgePlan {
+export function bridgePlan(
+  site: BridgeSite,
+  joins: Joins,
+  water: boolean,
+  faces: Faces = {},
+): BridgePlan {
   const stone = site.material === 'stone',
     across = site.narrow ? NARROW : ACROSS,
     // A deck reaches the seam along its span and where it merges or, as a pad, where rail leaves.
     edge = (d: number, along: boolean) =>
-      along || joins[d] || (site.axis === null && site.open?.[d]) ? 0.5 : across.deck,
+      site.beside?.[d]
+        ? 0.5 + APRON
+        : along || joins[d] || (site.axis === null && site.open?.[d])
+          ? 0.5
+          : across.deck,
     deck: Rect = {
       x0: -edge(W, site.axis === 1),
       x1: edge(E, site.axis === 1),
@@ -243,8 +352,9 @@ export function bridgePlan(site: BridgeSite, joins: Joins, water: boolean): Brid
     },
     abutment = (d: number) => water && !joins[d] && !!site.open?.[d],
     abutments = { e: abutment(E), s: abutment(S) };
-  if (site.axis === null) return padPlan(site, joins, deck, stone, abutments, across);
+  if (site.axis === null) return padPlan(site, joins, deck, water, faces, abutments, across);
   const axis = site.axis,
+    run = (axis === 1 ? faces.s : faces.e) ?? LONE,
     // The span's far and near sides: -y and +y along x, -x and +x along y.
     [far, near] = axis === 1 ? [N, S] : [W, E],
     plan: BridgePlan = {
@@ -254,13 +364,16 @@ export function bridgePlan(site: BridgeSite, joins: Joins, water: boolean): Brid
       trestles: [],
       arches: [],
       blocks: [],
+      run,
+      skirts: [],
       abutments,
       ends: { lo: !joins[axis === 1 ? W : N], hi: !joins[axis === 1 ? E : S] },
     };
   const side = across.deck,
     wall = across.parapet;
-  if (!joins[far]) plan.parapets.push({ ...spanRect(axis, -0.5, 0.5, -side, -wall), near: false });
-  if (!joins[near]) plan.parapets.push({ ...spanRect(axis, -0.5, 0.5, wall, side), near: true });
+  const walled = (d: number) => !joins[d] && !site.beside?.[d];
+  if (walled(far)) plan.parapets.push({ ...spanRect(axis, -0.5, 0.5, -side, -wall), near: false });
+  if (walled(near)) plan.parapets.push({ ...spanRect(axis, -0.5, 0.5, wall, side), near: true });
   // Support lines across the span: the outer ones of a lone bridge, and one under each merged
   // seam, owned by the tile on its far side so it is drawn once.
   const lines = (outer: number) => [...(joins[far] ? [] : [-outer]), joins[near] ? 0.5 : outer];
@@ -273,26 +386,30 @@ export function bridgePlan(site: BridgeSite, joins: Joins, water: boolean): Brid
     plan.arches = lines(across.support.arch);
     const w0 = joins[far] ? -0.5 : plan.arches[0],
       w1 = plan.arches[plan.arches.length - 1];
-    plan.blocks = [-0.5, ARCH_OPEN].map((l) => spanRect(axis, l, l + PIER_LENGTH, w0, w1));
+    plan.blocks = pierSpans(run).map(([from, to]) => spanRect(axis, from, to, w0, w1));
   } else plan.trestles = lines(across.support.trestle);
   return plan;
 }
 
 /**
- * A pad: parapets on the edges no track crosses and nothing merges with; a pier near each
- * corner, moved under the seam where an edge merges. A seam corner belongs to the tile on its
- * -x / -y side, so a block of pads stands on one grid of piers.
+ * A pad: parapets on the edges no track crosses and nothing merges with; toward the camera those
+ * edges stand on the walls a span has, arched where stone stands in water or is raised, trestles in
+ * timber. Elsewhere a pier stands near each corner, moved under the seam where an edge merges. A
+ * seam corner belongs to the tile on its -x / -y side, so a block of pads stands on one grid of
+ * piers.
  */
 function padPlan(
   site: BridgeSite,
   joins: Joins,
   deck: Rect,
-  stone: boolean,
+  water: boolean,
+  faces: Faces,
   abutments: BridgePlan['abutments'],
   across: typeof ACROSS | typeof NARROW,
 ): BridgePlan {
   const open = site.open ?? [false, false, false, false],
-    walls = [0, 1, 2, 3].map((d) => !joins[d] && !open[d]),
+    stone = site.material === 'stone',
+    walls = [0, 1, 2, 3].map((d) => !joins[d] && !open[d] && !site.beside?.[d]),
     parapets: BridgePlan['parapets'] = [];
   // Walls along x run the whole edge; walls along y stop where they meet one.
   const inner = across.parapet;
@@ -302,15 +419,35 @@ function padPlan(
     y1 = walls[S] ? inner : deck.y1;
   if (walls[W]) parapets.push({ x0: deck.x0, x1: -inner, y0, y1, near: false });
   if (walls[E]) parapets.push({ x0: inner, x1: deck.x1, y0, y1, near: true });
-  const piers: Rect[] = [],
+  const skirts: BridgePlan['skirts'] = [];
+  if (!stone || water || site.raised) {
+    const w = stone ? across.support.arch : across.support.trestle;
+    if (walls[S]) skirts.push({ axis: 1, w, run: faces.s ?? LONE });
+    if (walls[E]) skirts.push({ axis: 0, w, run: faces.e ?? LONE });
+  }
+  const skirted = (axis: 0 | 1) => skirts.some((k) => k.axis === axis),
+    piers: Rect[] = [],
     h = PAD_PIER[stone ? 'stone' : 'wood'];
   for (const sx of [-1, 1])
     for (const sy of [-1, 1]) {
       if ((sx < 0 && joins[W]) || (sy < 0 && joins[N])) continue;
+      // the wall of a free edge carries the deck there
+      if ((sx > 0 && skirted(0)) || (sy > 0 && skirted(1))) continue;
       const cx = sx > 0 && joins[E] ? 0.5 : sx * across.support.pier,
         cy = sy > 0 && joins[S] ? 0.5 : sy * across.support.pier;
       piers.push({ x0: cx - h, x1: cx + h, y0: cy - h, y1: cy + h });
     }
   const ends = { lo: false, hi: false };
-  return { deck, parapets, piers, trestles: [], arches: [], blocks: [], abutments, ends };
+  return {
+    deck,
+    parapets,
+    piers,
+    trestles: [],
+    arches: [],
+    blocks: [],
+    run: LONE,
+    skirts,
+    abutments,
+    ends,
+  };
 }

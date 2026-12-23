@@ -281,14 +281,16 @@ export function texturedBridge(
     // a bridge is as wide as its track: narrow gauge alone pulls it in, a crossing of two lines
     // stays wide
     narrow = piece?.cls === 'narrow' && (real ? (real.cls2 ?? 'narrow') === 'narrow' : true),
-    // a member of a wide curve or switch, or a crossing, stands on a square pad
-    span = !piece || (!real?.unit && climbAxes(piece.links).length === 1),
+    road = !piece && builder.roads.has(b.x, b.y),
+    // a member of a wide curve or switch, a crossing and a platform with nothing on it yet stand on
+    // a square pad
+    span = road || (!!piece && !real?.unit && climbAxes(piece.links).length === 1),
     axis = piece && !real ? (piece.links.some((l) => l.includes(Dir.E)) ? 1 : 0) : s.axis;
   return {
     x: b.x,
     y: b.y,
     material: s.material,
-    carries: !piece && builder.roads.has(b.x, b.y) ? 'road' : 'rail',
+    carries: road ? 'road' : 'rail',
     axis: span ? (axis as 0 | 1) : null,
     open: DIRS.map((d) => !!piece?.links.some((l) => l.includes(d))),
     water,
@@ -296,5 +298,6 @@ export function texturedBridge(
     height: b.deck,
     raised,
     narrow,
+    line: piece?.cls,
   };
 }

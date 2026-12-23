@@ -336,6 +336,7 @@ describe('bridge meshes', () => {
     woodTop: Texture.WHITE,
     woodGrain: Texture.WHITE,
     stoneTrim: Texture.WHITE,
+    ballast: Texture.WHITE,
   };
   /** Screen points of every mesh in `c` whose label starts with `part`. */
   const points = (c: Container, part: string) =>
@@ -487,6 +488,7 @@ describe('bridge meshes over the painted waterline', () => {
     woodTop: Texture.WHITE,
     woodGrain: Texture.WHITE,
     stoneTrim: Texture.WHITE,
+    ballast: Texture.WHITE,
   };
   const meshes = (c: Container) =>
     c.children.filter((m): m is MeshSimple => m instanceof MeshSimple);
@@ -1227,8 +1229,8 @@ describe('bridge meshes over the painted waterline', () => {
   };
 
   /**
-   * A crossing whose tiles all stand over water, its spans in timber (stone ones stand on arched
-   * walls, which have no feet to fade): every tile has feet in the water.
+   * A crossing whose tiles all stand over water, in timber (stone stands on arched walls, which
+   * have no posts to fade): every tile has feet in the water.
    */
   const overWater = (rng: Rng) => {
     const c = crossing(rng);
@@ -1236,7 +1238,7 @@ describe('bridge meshes over the painted waterline', () => {
       s.water = true;
       // over water a deck never sinks below the ground (worldRenderer.ts, deckProfile)
       s.deck = s.deck.map((z) => Math.max(0, z));
-      if (s.axis !== null) s.material = 'wood';
+      s.material = 'wood';
     }
     return c;
   };
@@ -1535,7 +1537,7 @@ describe('bridge meshes over the painted waterline', () => {
             banks = [...c.banks, ...abutmentBanks(tile, plan)].map((b) => grown(b, NUDGE));
           // a pier stands on one foot, a timber bent on a post at each end
           expect(feet.length, `${where}: feet on open water`).toBe(
-            plan.piers.length + 2 * plan.trestles.length,
+            plan.piers.length + 2 * (plan.trestles.length + plan.skirts.length),
           );
           for (const f of feet) {
             const most = Math.max(WATERLINE, ...banks.map((b) => hidesFoot(b, f, reach)));
@@ -1579,6 +1581,7 @@ describe("a bridge's dressing", () => {
     woodTop: Texture.WHITE,
     woodGrain: Texture.WHITE,
     stoneTrim: Texture.WHITE,
+    ballast: Texture.WHITE,
   };
   const build = (sites: Site[], ground: (x: number, y: number) => number) =>
     plans(sites).map((t) =>

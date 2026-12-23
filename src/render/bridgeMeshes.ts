@@ -1,16 +1,19 @@
 import { Container, Graphics, MeshSimple, type Texture, type TextureSource } from 'pixi.js';
 import { RAIL_OFFSET } from '../art/trackIllustrated';
+import type { TrackClass } from '../world/track';
 import { TILE_H, tileToWorld } from '../engine/iso';
 import {
   ACROSS,
-  ARCH_OPEN,
+  archRow,
   deckAtOffset,
   NARROW,
+  pierSpans,
   spanPoint,
   STOREY,
   trestleStoreys,
   type BridgePlan,
   type BridgeSite,
+  type FaceRun,
   type Rect,
 } from './bridgeLayout';
 
@@ -32,6 +35,8 @@ export interface BridgeSurfaces {
   woodGrain: Texture;
   /** Dressed light stones in a row: voussoirs, the string course, copings and caps. */
   stoneTrim: Texture;
+  /** Grey ballast that fills a stone deck from parapet to parapet, tinted to the line on it. */
+  ballast: Texture;
 }
 export interface BridgeTile extends BridgeSite {
   water: boolean;
@@ -53,13 +58,14 @@ export interface BridgeTile extends BridgeSite {
 export const WATERLINE = -26;
 /** Deck slab thickness, world px. */
 export const DECK = 5;
-/** World px one repeat of each surface covers (u, v); the top surfaces repeat once per tile. */
+/** World px one repeat of each surface covers (u, v); of the top surfaces, tiles along and across. */
 const SCALE = {
   stoneTop: [1, 1],
   woodTop: [1, 1],
   stoneWall: [24, 18],
   woodGrain: [4, 24],
   stoneTrim: [20, 4],
+  ballast: [1, 0.5],
 } as const;
 /** World px along a tile edge. */
 const EDGE = Math.hypot(32, 16);
@@ -69,12 +75,23 @@ const LIGHT = {
   right: 0xaaa49a,
   // a darker plank among the boards
   board: 0xcfc6b8,
-  // inside an arch and behind the near supports
+  // behind the near supports
   shade: 0x8e887f,
+  // a sloped top of a cutwater
+  ledge: 0xdcd8d0,
+  // the inside of an arch
+  vault: 0x7b756d,
   // the damp foot of a pier, its lit and its shaded face
-  damp: 0xb4b49a,
-  dampDark: 0x87866f,
-} as const;
+  damp: 0xbcb7a2,
+  dampDark: 0x8b8776,
+  // the ballast of each line, in the colour of the track's own bed (public/assets/track-materials)
+  bed_narrow: 0xe2cdb0,
+  bed_branch: 0xf2dcbc,
+  bed_main: 0xdedbbc,
+  bed_trunk: 0x5b6167,
+  bed_maglev: 0xc8cdce,
+  bed_hyperloop: 0xc8cdce,
+} as const satisfies Record<string, number> & Record<`bed_${TrackClass}`, number>;
 /**
  * Faces are split (tile units) every GRADE, so they follow the deck's grade; every STEP where the
  * ground in front comes within NEAR_PX of their foot and may cut them (Painter.horizon); and where
@@ -98,9 +115,10 @@ const SIGHT = 1.5,
   BISECT = 6;
 /**
  * Tile offsets from a bridge tile's centre, along both axes, of the box where its faces read the
- * ground: its parts stand within 0.6 tile of the centre, and the sight looks SIGHT ahead of them.
+ * ground: its parts stand within REACH of the centre, and the sight looks SIGHT ahead of them.
  */
-export const GROUND_BOX = [-0.6, 0.6 + SIGHT] as const;
+const REACH = 0.7;
+export const GROUND_BOX = [-REACH, REACH + SIGHT] as const;
 /**
  * Tile offsets from a bridge tile, along both axes, of the tiles whose terrain and paving make the
  * water painted in its GROUND_BOX: the shore line at a point is blurred from the tiles within two of
@@ -110,11 +128,19 @@ export const GROUND_BOX = [-0.6, 0.6 + SIGHT] as const;
 export const WATER_TILES = [-4, 6] as const;
 /** World px of wall an arch leaves under the deck, and how high it rises from its spring. */
 const ARCH_HEAD = 4;
-const ARCH_RISE = 1.15 * ARCH_OPEN * Math.hypot(32, 16);
+const ARCH_RISE = 14.8;
 /** World px across the ring of voussoirs round an arch. */
 const RING = 3;
-/** Half the width along the span of a cutwater's foot, its shaft and its cap, tiles. */
-const CUTWATER = { foot: 0.1, shaft: 0.075, cap: 0.055 } as const;
+/**
+ * A cutwater's three stages from the water up, each narrower than the one under it: half its width
+ * along the span and how far it stands out, in tiles, and how much its top falls toward the water,
+ * world px.
+ */
+const CUTWATER = [
+  { half: 0.155, out: 0.1, fall: 1.4 },
+  { half: 0.115, out: 0.06, fall: 2 },
+  { half: 0.08, out: 0.03, fall: 0 },
+] as const;
 /** Half a timber post. */
 const POST = 0.055;
 /** Where a timber bent's posts stand along the span: half a tile apart, across tile seams too. */
@@ -400,6 +426,7 @@ function prism(
   cap: Surface | null,
   along = false,
   tints: readonly [Light, Light] = ['left', 'right'],
+  lid: Light = 'top',
 ) {
   const t = p.t,
     x0 = t.x + r.x0,
@@ -414,8 +441,11 @@ function prism(
   // The top, split along the span so it follows the deck's grade; planks run along the span.
   const nx = t.axis === 1 ? Math.max(1, Math.ceil((r.x1 - r.x0) / GRADE - 1e-6)) : 1,
     ny = t.axis === 0 ? Math.max(1, Math.ceil((r.y1 - r.y0) / GRADE - 1e-6)) : 1,
-    swap = cap === 'woodTop' && t.axis === 0,
-    uv = (x: number, y: number) => (swap ? [y, x] : [x, y]) as [number, number];
+    swap = (cap === 'woodTop' || cap === 'ballast') && t.axis === 0,
+    [su, sv] = SCALE[cap],
+    // trims are one course of stones however small they are: as before, a repeat a tile
+    [ku, kv] = cap === 'stoneTrim' ? [1, 1] : [su, sv],
+    uv = (x: number, y: number) => (swap ? [y / ku, x / kv] : [x / ku, y / kv]) as [number, number];
   for (let i = 0; i < nx; i++)
     for (let j = 0; j < ny; j++) {
       const xa = x0 + ((x1 - x0) * i) / nx,
@@ -424,7 +454,7 @@ function prism(
         yb = y0 + ((y1 - y0) * (j + 1)) / ny;
       p.quad(
         cap,
-        'top',
+        lid,
         [
           screen(xa, ya, top(xa, ya)),
           screen(xb, ya, top(xb, ya)),
@@ -437,11 +467,23 @@ function prism(
   return cut;
 }
 
+/** What `bridgeTileMeshes` makes of a bridge tile, each part for its own layer. */
+export interface BridgeParts {
+  under: Container;
+  near: Container;
+  planking: Container | null;
+  shadow: Container | null;
+}
 /**
  * Everything of one bridge tile below the trains (`under`: supports, deck, far parapets) and in
- * front of them (`near`: the parapets on its +x and +y edges).
+ * front of them (`near`: the parapets on its +x and +y edges), what lies on a timber deck over the
+ * track piece (`planking`), and the `shadow` on the water, which belongs under every tile's parts.
  */
-export function bridgeTileMeshes(tile: BridgeTile, plan: BridgePlan, surfaces: BridgeSurfaces) {
+export function bridgeTileMeshes(
+  tile: BridgeTile,
+  plan: BridgePlan,
+  surfaces: BridgeSurfaces,
+): BridgeParts {
   const t = onAbutments(tile, plan),
     under = new Container(),
     near = new Container(),
@@ -466,30 +508,41 @@ export function bridgeTileMeshes(tile: BridgeTile, plan: BridgePlan, surfaces: B
   for (const r of plan.blocks)
     supports.push({
       depth: t.x + t.y + (r.x0 + r.x1 + r.y0 + r.y1) / 2,
-      draw: () => void prism(p, r, underside, floor, side, null, false, ['shade', 'shade']),
+      draw: () => void prism(p, r, underside, floor, side, null, false, ['vault', 'vault']),
     });
-  // The span's near side is the outer one where it has a parapet there: its arches and posts
-  // show their faces, their ring and cutwaters; what stands behind is in the shade.
+  // The span's near side is the outer one where nothing of the bridge stands before it: its arches
+  // and posts show their faces, their ring and cutwaters; what stands behind is in the shade.
   const axis = t.axis,
     open = plan.parapets.some((r) => r.near) && axis !== null,
     nearest = Math.max(...plan.arches, ...plan.trestles),
-    outer = (w: number) => open && w === nearest && w < 0.5;
-  for (const w of plan.arches) {
+    outer = (w: number) => open && w === nearest && w < 0.5,
+    walls: Wall[] = [
+      ...[...plan.arches, ...plan.trestles].map((w) => ({
+        axis: axis!,
+        w,
+        run: plan.run,
+        outer: outer(w),
+      })),
+      ...plan.skirts.map((k) => ({ ...k, outer: true })),
+    ],
+    fronts = walls.filter((l) => l.outer);
+  for (const l of walls)
     supports.push({
-      depth: t.x + t.y + w,
-      draw: () => archWall(p, w, underside, outer(w) ? feet : null, outer(w)),
-    });
-    // the same wall a little way in: the depth of the vault, seen through the arch
-    if (outer(w))
-      supports.push({
-        depth: t.x + t.y + w - 0.16,
-        draw: () => archWall(p, w - 0.16, underside, null, false),
-      });
-  }
-  for (const w of plan.trestles)
-    supports.push({
-      depth: t.x + t.y + w,
-      draw: () => trestle(p, w, underside, feet, outer(w), plan.ends),
+      depth: t.x + t.y + l.w,
+      draw: () => {
+        if (!stone) return trestle(p, l, underside, feet, axis === null ? null : plan.ends);
+        // a pad's wall is as deep as its tile, a span's reaches the wall behind it
+        const back = axis === null ? -0.5 : plan.arches[0] < l.w ? plan.arches[0] : -0.5;
+        if (axis === null)
+          for (const [from, to] of pierSpans(l.run))
+            prism(p, box(l.axis, from, to, back, l.w), underside, floor, side, null, false, [
+              'vault',
+              'vault',
+            ]);
+        p.flush();
+        if (l.w === nearest || axis === null) vault(p, l, back, underside);
+        archWall(p, l, underside, l.outer ? feet : null);
+      },
     });
   if (plan.trestles.length > 1) {
     const [a, b] = [Math.min(...plan.trestles), Math.max(...plan.trestles)];
@@ -498,12 +551,8 @@ export function bridgeTileMeshes(tile: BridgeTile, plan: BridgePlan, surfaces: B
   supports.sort((a, b) => a.depth - b.depth);
   p.target = under;
   const surface = t.waterline ?? WATERLINE,
-    line = axis === null || !open || !(nearest > -Infinity && nearest < 0.5) ? null : nearest;
-  // the bridge's soft shadow on the water, under everything that stands in it
-  if (line !== null) {
-    const shadow = waterShadow(p, line, surface);
-    if (shadow) under.addChild(shadow);
-  }
+    // the shadow it lays on the water: under it and before its near sides, beneath everything
+    shadow = waterShadow(p, plan, fronts, surface);
   for (const s of supports) {
     s.draw();
     p.flush();
@@ -511,19 +560,25 @@ export function bridgeTileMeshes(tile: BridgeTile, plan: BridgePlan, surfaces: B
   // a foot over painted water fades into it whether or not the tile itself is water: a tile at a
   // bridge's end is land, and the river painted over its edge still stands round the post there
   if (feet.length) under.addChild(waterFade(feet, surface));
-  // Cutwaters stand in front of the near arches, one where this tile's arch meets the one before.
-  const rings: Ring[] = feet.map((f) => ({ x: f.x, y: f.y, half: f.half, out: 0.02 }));
-  if (plan.arches.length && line !== null) {
-    if (!plan.ends.lo) cutwater(p, line, underside, rings);
-    p.flush();
-  }
-  const ripples = waterRings(p, rings, surface);
+  // Cutwaters stand in front of the near arches, one before each pier between two of them. The
+  // ripples round their feet lie on the water behind them.
+  const waters = stone ? fronts.flatMap((l) => cutwaters(p, l, underside)) : [],
+    rings: Ring[] = [
+      ...feet.map((f) => ({ x: f.x, y: f.y, half: f.half, out: 0.02 })),
+      ...waters.map((c) => c.ring),
+    ],
+    ripples = waterRings(p, rings, surface);
   if (ripples) under.addChild(ripples);
+  for (const c of waters) c.draw();
   // The deck slab, its string course, then the far parapets on it.
   p.part = 'deck';
-  prism(p, plan.deck, deck, underside, side, top, !stone);
+  const line = stone && t.carries !== 'road' ? t.line : undefined;
+  if (line)
+    prism(p, plan.deck, deck, underside, side, 'ballast', false, ['left', 'right'], `bed_${line}`);
+  else prism(p, plan.deck, deck, underside, side, top, !stone);
   p.flush();
-  if (line !== null) stringCourse(p, plan.deck, underside);
+  for (const l of fronts) stringCourse(p, l.axis, plan.deck, underside);
+  if (stone) under.addChild(gutters(p, plan, deck));
   p.part = 'parapet';
   for (const r of plan.parapets.filter((r) => !r.near)) parapet(p, r, deck);
   if (axis !== null) endPillars(p, plan, deck, false, surface);
@@ -531,9 +586,10 @@ export function bridgeTileMeshes(tile: BridgeTile, plan: BridgePlan, surfaces: B
   for (const r of plan.parapets.filter((r) => r.near)) parapet(p, r, deck);
   if (axis !== null) endPillars(p, plan, deck, true, surface);
   // on timber the line lies on the planks: over the track's ballast, under the trains
-  const planking = !stone && axis !== null && t.carries !== 'road' ? plankedTrack(p, deck) : null;
+  const planking =
+    !stone && axis !== null && t.carries !== 'road' ? plankedTrack(p, plan, deck) : null;
   under.cullable = near.cullable = true;
-  return { under, near, planking };
+  return { under, near, planking, shadow };
 }
 
 /**
@@ -574,57 +630,123 @@ function box(axis: 0 | 1, l0: number, l1: number, w0: number, w1: number): Rect 
     y1: Math.max(a.y, b.y),
   };
 }
-/** The map point at along `l`, across `w` of the tile's span. */
-function mapPoint(t: BridgeTile, l: number, w: number) {
-  const o = spanPoint(t.axis!, l, w);
+/** The map point at along `l`, across `w` of the tile's span, or of a wall along `axis`. */
+function mapPoint(t: BridgeTile, l: number, w: number, axis: 0 | 1 = t.axis!) {
+  const o = spanPoint(axis, l, w);
   return { x: t.x + o.x, y: t.y + o.y };
 }
 
-/**
- * A wall in the vertical plane `w` across a span, from the ground (the waterline) up to the
- * deck's underside, with one round arch per tile, sprung so that its crown stands ARCH_HEAD under
- * the deck. Only its lit face is drawn. The outer wall on the camera's side (`outer`) has a ring
- * of voussoirs round its arch and reports its legs' `feet`, which fade into the water; a wall
- * behind it stands in the shade.
- */
-function archWall(p: Painter, w: number, underside: Z, feet: Foot[] | null, outer: boolean) {
+/** A wall of supports in this tile: along `axis` at across `w`, at its place in the whole face. */
+type Wall = {
+  axis: 0 | 1;
+  w: number;
+  run: FaceRun;
+  /** nothing of the bridge stands before it */ outer: boolean;
+};
+
+/** The arches of a wall as this tile sees them: their curves and where they open in it. */
+function arches(p: Painter, { axis, w, run }: Wall, underside: Z) {
   const t = p.t,
-    axis = t.axis!,
+    { count, pitch, open } = archRow(run.length),
+    // round where the bridge stands high enough for it, else as flat as the water under it asks
+    rise = run.tall ? open * EDGE : Math.min(ARCH_RISE, open * EDGE * 1.15),
+    curve = (d: number, half: number, up: number) =>
+      up * Math.sqrt(Math.max(0, 1 - (d / half) ** 2)),
+    /** Along offsets of the arches' middles that open in this tile. */
+    middles: number[] = [];
+  for (let j = 0; j < count; j++) {
+    const c = (j + 0.5) * pitch - run.at - 0.5;
+    if (c + open > -0.5 && c - open < 0.5) middles.push(c);
+  }
+  /** The wall at along `l`: its map point, the ground, its top, where its arches spring. */
+  const at = (l: number) => {
+    const { x, y } = mapPoint(t, l, w, axis),
+      z1 = underside(x, y);
+    return { x, y, z0: p.ground(x, y), z1, spring: z1 - ARCH_HEAD - rise };
+  };
+  return { open, rise, curve, middles, at };
+}
+
+/**
+ * The inside of the arches of a wall, as deep as the bridge (`back`): the curved part over each
+ * pier's side that faces the camera, up to where the curve turns away from it.
+ */
+function vault(p: Painter, wall: Wall, back: number, underside: Z) {
+  const { open, rise, curve, middles, at } = arches(p, wall, underside),
     [su, sv] = SCALE.stoneWall,
-    open = ARCH_OPEN,
-    curve = (l: number, half: number, rise: number, spring: number) =>
-      spring + rise * Math.sqrt(Math.max(0, 1 - (l / half) ** 2)),
-    heights = (k: number) => {
-      const l = k - 0.5,
-        { x, y } = mapPoint(t, l, w),
-        z1 = underside(x, y),
-        z0 = p.ground(x, y),
-        spring = z1 - ARCH_HEAD - ARCH_RISE,
-        arch = Math.abs(l) < open ? Math.max(z0, curve(l, open, ARCH_RISE, spring)) : z0;
-      return { l, x, y, z0, z1, spring, arch };
-    },
+    depth = wall.w - back,
+    n = 6;
+  for (const c of middles)
+    for (let i = 0; i < n; i++) {
+      // finer toward the springing, where the curve is steep
+      const d0 = -open * Math.cos(((i / n) * Math.PI) / 2),
+        d1 = -open * Math.cos((((i + 1) / n) * Math.PI) / 2);
+      if (c + d0 < -0.5 || c + d1 > 0.5) continue;
+      const a = at(c + d0),
+        b = at(c + d1),
+        za = a.spring + curve(d0, open, rise),
+        zb = b.spring + curve(d1, open, rise);
+      if (zb - za <= TILE_H * (d1 - d0)) break;
+      if (za < p.horizon(a.x, a.y) || zb < p.horizon(b.x, b.y)) continue;
+      const behind = (l: number) => mapPoint(p.t, l, back, wall.axis),
+        a2 = behind(c + d0),
+        b2 = behind(c + d1);
+      p.quad(
+        'stoneWall',
+        'vault',
+        [
+          screen(b.x, b.y, zb),
+          screen(b2.x, b2.y, zb),
+          screen(a2.x, a2.y, za),
+          screen(a.x, a.y, za),
+        ],
+        [
+          [0, -zb / sv],
+          [(depth * EDGE) / su, -zb / sv],
+          [(depth * EDGE) / su, -za / sv],
+          [0, -za / sv],
+        ],
+      );
+    }
+  p.flush();
+}
+
+/**
+ * A wall in a vertical plane from the ground (the waterline) up to the deck's underside, with the
+ * arches of its face sprung so that their crowns stand ARCH_HEAD under the deck. Only its lit face
+ * is drawn. The outer wall on the camera's side has a ring of voussoirs round each arch and reports
+ * its piers' `feet`, which fade into the water; a wall behind it stands in the shade.
+ */
+function archWall(p: Painter, line: Wall, underside: Z, feet: Foot[] | null) {
+  const t = p.t,
+    { axis, w, outer } = line,
+    { open, rise, curve, middles, at } = arches(p, line, underside),
+    [su, sv] = SCALE.stoneWall,
+    light: Light = outer ? (axis === 1 ? 'left' : 'right') : 'shade',
     // s along the wall in map coordinates, so neighbours continue the courses.
     along = (x: number, y: number) => (axis === 1 ? x : y) * EDGE,
-    at = (k: number): Upright => {
-      const h = heights(k);
-      return upright(p, h.x, h.y, along(h.x, h.y), h.z1, h.arch);
-    },
-    uv = (s: number, z: number) => [s / su, -z / sv] as [number, number];
-  // Split every STEP, so the arch is round. Each pier's leg is a wall of its own, so it knows
-  // where it was cut and its foot can fade into the water.
-  const light: Light = outer ? (axis === 1 ? 'left' : 'right') : 'shade',
-    leg = (0.5 - open) as number,
-    part = (from: number, to: number) =>
-      wall(p, 'stoneWall', light, to - from, STEP, (k) => at(from + (to - from) * k), uv);
-  for (const [from, to] of [
-    [0, leg],
-    [leg, 1 - leg],
-    [1 - leg, 1],
-  ] as const) {
-    const cut = part(from, to);
-    if (!feet || from === leg) continue;
-    const a = spanPoint(axis, from - 0.5, w),
-      b = spanPoint(axis, to - 0.5, w),
+    uv = (s: number, z: number) => [s / su, -z / sv] as [number, number],
+    // Split every STEP, so the arches are round. Each pier is a wall of its own, so it knows where
+    // it was cut and its foot can fade into the water.
+    part = (from: number, to: number, foot: (l: number, h: ReturnType<typeof at>) => number) =>
+      wall(
+        p,
+        'stoneWall',
+        light,
+        to - from,
+        STEP,
+        (k) => {
+          const l = from + (to - from) * k,
+            h = at(l);
+          return upright(p, h.x, h.y, along(h.x, h.y), h.z1, foot(l, h));
+        },
+        uv,
+      );
+  for (const [from, to] of pierSpans(line.run)) {
+    const cut = part(from, to, (_, h) => h.z0);
+    if (!feet) continue;
+    const a = spanPoint(axis, from, w),
+      b = spanPoint(axis, to, w),
       x0 = Math.min(a.x, b.x),
       x1 = Math.max(a.x, b.x),
       y1 = Math.max(a.y, b.y);
@@ -636,147 +758,246 @@ function archWall(p: Painter, w: number, underside: Z, feet: Foot[] | null, oute
       cut,
     });
   }
+  for (const c of middles)
+    part(Math.max(-0.5, c - open), Math.min(0.5, c + open), (l, h) =>
+      Math.max(h.z0, h.spring + curve(l - c, open, rise)),
+    );
   if (!outer) return;
   p.flush();
   // The voussoirs: from the arch out to a wider curve, their joints turning round with it.
   const half = open + RING / EDGE,
     centre = axis === 1 ? t.x : t.y,
-    ring = (l: number) => {
-      const h = heights(l + 0.5),
-        low = Math.abs(l) < open ? curve(l, open, ARCH_RISE, h.spring) : h.spring,
-        high = Math.min(h.z1 - 0.5, curve(l, half, ARCH_RISE + RING, h.spring));
-      return { ...h, low: Math.max(h.z0, low), high };
-    };
-  wall(
-    p,
-    'stoneTrim',
-    light,
-    2 * half,
-    STEP,
-    (k) => {
-      const h = ring((2 * k - 1) * half);
-      // asked of the ground in front whatever its bound, so it splits the same with or without one
-      return upright(p, h.x, h.y, along(h.x, h.y), Math.max(h.high, h.low), h.low, true);
-    },
-    (s, z) => {
-      const l = Math.max(-half, Math.min(half, s / EDGE - centre)),
-        h = ring(l);
-      return [
-        (Math.acos(-l / half) / Math.PI) * 2,
-        h.high - z > (h.high - h.low) / 2 ? 0.95 : 0.05,
-      ];
-    },
-  );
+    stones = Math.max(2, Math.round(open * 5.5));
+  for (const c of middles) {
+    const from = Math.max(-0.5, c - half),
+      to = Math.min(0.5, c + half),
+      ring = (l: number) => {
+        const h = at(l),
+          d = l - c,
+          low = h.spring + (Math.abs(d) < open ? curve(d, open, rise) : 0),
+          high = Math.min(h.z1 - 0.5, h.spring + curve(d, half, rise + RING));
+        return { ...h, low: Math.max(h.z0, low), high };
+      };
+    if (to - from < 1e-6) continue;
+    wall(
+      p,
+      'stoneTrim',
+      light,
+      to - from,
+      STEP,
+      (k) => {
+        const h = ring(from + (to - from) * k);
+        // asked of the ground in front whatever its bound, so it splits the same with or without one
+        return upright(p, h.x, h.y, along(h.x, h.y), Math.max(h.high, h.low), h.low, true);
+      },
+      (s, z) => {
+        const l = Math.max(from, Math.min(to, s / EDGE - centre)),
+          h = ring(l),
+          d = Math.max(-1, Math.min(1, (l - c) / half));
+        return [
+          (Math.acos(-d) / Math.PI) * stones,
+          h.high - z > (h.high - h.low) / 2 ? 0.95 : 0.05,
+        ];
+      },
+    );
+  }
 }
 
 /** A round foot in the water: the middle of its front, its half side and how far out its ring runs. */
 type Ring = { x: number; y: number; half: number; out: number };
 
 /**
- * The cutwater where this tile's arch meets the one before it: a wide damp foot standing in the
- * water (or on the ground), a shaft, and a cap under the string course.
+ * The cutwater before each pier between two arches of a face whose middle lies in this tile: a wide
+ * damp foot standing in the water (or on the ground), a narrower stage on it and a pilaster up to
+ * the string course, each with a sloped top.
  */
-function cutwater(p: Painter, w: number, underside: Z, rings: Ring[]) {
-  const t = p.t,
-    axis = t.axis!,
-    l = -0.5,
-    c = mapPoint(t, l, w),
-    base = p.ground(c.x, c.y),
-    top = underside(c.x, c.y);
-  if (top - base < 10) return;
-  const level =
-      (z: number): Z =>
-      () =>
-        z,
-    floor = level(-Infinity),
-    step = (half: number, out: number) => box(axis, l - half, l + half, w - 0.02, w + out),
-    foot = step(CUTWATER.foot, 0.1);
-  // Its flat top is not cut to a bank in front, so it stands only where no bank reaches its foot.
-  for (const x of [foot.x0, foot.x1])
-    for (const y of [foot.y0, foot.y1]) if (p.horizon(t.x + x, t.y + y) > base + 0.5) return;
-  prism(p, step(CUTWATER.shaft, 0.065), level(top - 5), floor, 'stoneWall', null);
-  p.flush();
-  prism(p, foot, level(base + 4.5), floor, 'stoneWall', 'stoneTrim', false, ['damp', 'dampDark']);
-  p.flush();
-  prism(p, step(CUTWATER.cap, 0.045), level(top - 2.5), level(top - 5), 'stoneTrim', 'stoneTrim');
-  p.flush();
-  rings.push({
-    x: t.x + (foot.x0 + foot.x1) / 2,
-    y: t.y + foot.y1,
-    half: (foot.x1 - foot.x0) / 2,
-    out: 0.03,
-  });
+function cutwaters(p: Painter, { axis, w, run }: Wall, underside: Z) {
+  const out: { ring: Ring; draw: () => void }[] = [],
+    t = p.t,
+    { count, pitch } = archRow(run.length);
+  for (let j = 1; j < count; j++) {
+    const l = j * pitch - run.at - 0.5;
+    if (l < -0.5 - 1e-6 || l >= 0.5 - 1e-6) continue;
+    const c = mapPoint(t, l, w, axis),
+      base = p.ground(c.x, c.y),
+      top = underside(c.x, c.y);
+    if (top - base < 10) continue;
+    const stage = (i: number) =>
+        box(axis, l - CUTWATER[i].half, l + CUTWATER[i].half, w - 0.02, w + CUTWATER[i].out),
+      foot = stage(0);
+    // Its tops are not cut to a bank in front, so it stands only where no bank reaches its foot.
+    if (
+      [foot.x0, foot.x1].some((x) =>
+        [foot.y0, foot.y1].some((y) => p.horizon(t.x + x, t.y + y) > base + 0.5),
+      )
+    )
+      continue;
+    const heights = [base + 10, base + Math.max(16.5, (top - base) * 0.75), top + 0.5];
+    const draw = () => {
+      for (let i = CUTWATER.length - 1; i >= 0; i--) {
+        const { out, fall } = CUTWATER[i],
+          // highest at the wall, `fall` lower at its outer edge
+          slope: Z = (x, y) =>
+            heights[i] - (fall * ((axis === 1 ? y - t.y : x - t.x) - w + 0.02)) / (out + 0.02);
+        prism(
+          p,
+          stage(i),
+          slope,
+          () => (i ? base + 2 : -Infinity),
+          'stoneWall',
+          fall ? 'stoneTrim' : null,
+          false,
+          i ? ['left', 'right'] : ['damp', 'dampDark'],
+          'ledge',
+        );
+        p.flush();
+      }
+    };
+    out.push({
+      draw,
+      ring: {
+        x: t.x + (foot.x0 + foot.x1) / 2,
+        y: t.y + foot.y1,
+        half: (foot.x1 - foot.x0) / 2,
+        out: 0.03,
+      },
+    });
+  }
+  return out;
 }
 
+/** A timber deck's sleepers a tile, and the boards across it: one for each sleeper. */
+const SLEEPERS = 7;
+/** Half a sleeper across the line and along it, in tiles; the first by gauge. */
+const SLEEPER = { wide: 0.235, narrow: 0.14, along: 0.03 } as const;
 /**
- * A timber deck's running surface: boards across it from parapet to parapet, and the two rails on
- * them. It is drawn over the track piece, so no ground ballast shows on the bridge.
+ * A timber deck's running surface, drawn over the track piece so no ground ballast shows on the
+ * bridge: boards across it under the line, a walk of planks along each side of it (between two
+ * lines side by side too), and the line's sleepers and rails on them.
  */
-function plankedTrack(p: Painter, deck: Z) {
+function plankedTrack(p: Painter, plan: BridgePlan, deck: Z) {
   const t = p.t,
     axis = t.axis!,
     c = new Container(),
     across = t.narrow ? NARROW : ACROSS,
-    half = across.parapet - 0.005,
+    // to the parapet, or to the seam where there is none
+    lo = plan.parapets.some((r) => !r.near) ? -across.parapet + 0.005 : -0.5,
+    hi = plan.parapets.some((r) => r.near) ? across.parapet - 0.005 : 0.5,
+    sleeper = t.narrow ? SLEEPER.narrow : SLEEPER.wide,
+    walk = Math.min(hi, -lo, sleeper + 0.045),
     [su, sv] = SCALE.woodGrain,
     rail = t.narrow ? RAIL_OFFSET.narrow : RAIL_OFFSET.branch,
     at = (l: number, w: number, lift = 0) => {
       const m = mapPoint(t, l, w);
       return screen(m.x, m.y, deck(m.x, m.y) + lift);
     },
-    quad = (l0: number, l1: number, w0: number, w1: number) => [
-      at(l0, w0),
-      at(l1, w0),
-      at(l1, w1),
-      at(l0, w1),
+    quad = (l0: number, l1: number, w0: number, w1: number, lift = 0) => [
+      at(l0, w0, lift),
+      at(l1, w0, lift),
+      at(l1, w1, lift),
+      at(l0, w1, lift),
     ];
   p.target = c;
   p.part = 'planking';
-  const boards = 7,
-    pitch = 1 / boards;
-  for (let i = 0; i < boards; i++) {
+  const pitch = 1 / SLEEPERS,
+    centre = axis === 1 ? t.x : t.y,
+    tone = (k: number) => (((k * 7) % 3) + 3) % 3,
+    tones = ['top', 'left', 'board'] as const;
+  for (let i = 0; i < SLEEPERS; i++) {
     const l = -0.5 + i * pitch,
-      map = mapPoint(t, l, 0),
       // one tone of three for each board, by where it lies on the map
-      tone = Math.round((axis === 1 ? map.x : map.y) * boards) % 3,
-      u = ((tone * 7) % su) / su;
-    p.quad(
-      'woodGrain',
-      (['top', 'left', 'board'] as const)[tone],
-      quad(l, l + pitch, -half, half),
-      [
-        [u, 0],
-        [u + 0.6, 0],
-        [u + 0.6, (2 * half * EDGE) / sv],
-        [u, (2 * half * EDGE) / sv],
-      ],
-    );
+      k = tone(Math.round((centre + l) * SLEEPERS)),
+      u = ((k * 7) % su) / su;
+    p.quad('woodGrain', tones[k], quad(l, l + pitch, -walk, walk), [
+      [u, 0],
+      [u + 0.6, 0],
+      [u + 0.6, (2 * walk * EDGE) / sv],
+      [u, (2 * walk * EDGE) / sv],
+    ]);
+  }
+  // the walks: planks along the line, in quarters to follow the deck's grade
+  const plank = 0.1,
+    // a pale and a dark plank of the painted deck, across the texture
+    painted = [
+      [0.34, 0.64],
+      [0.04, 0.26],
+    ] as const;
+  for (const [from, to] of [
+    [lo, -walk],
+    [walk, hi],
+  ] as const) {
+    const n = Math.max(1, Math.round((to - from) / plank));
+    if (to - from < 0.02) continue;
+    for (let k = 0; k < n; k++)
+      for (let i = 0; i < 4; i++) {
+        const l = -0.5 + i / 4,
+          u = centre + l + k * 0.37,
+          [v0, v1] = painted[(k + (from < 0 ? 0 : 1)) % 2];
+        p.quad(
+          'woodTop',
+          'top',
+          quad(l, l + 0.25, lerp(from, to, k / n), lerp(from, to, (k + 1) / n)),
+          [
+            [u, v0],
+            [u + 0.25, v0],
+            [u + 0.25, v1],
+            [u, v1],
+          ],
+        );
+      }
   }
   p.flush();
-  const g = new Graphics();
-  for (let i = 0; i < boards; i++) {
+  const g = new Graphics(),
+    seam = { color: 0x3a2718, alpha: 0.6 };
+  for (let i = 0; i < SLEEPERS; i++) {
     const l = -0.5 + i * pitch;
-    g.poly(quad(l, l + 0.014, -half, half)).fill({ color: 0x4a2f1c, alpha: 0.7 });
+    g.poly(quad(l, l + 0.018, -walk, walk)).fill(seam);
   }
+  for (const [from, to] of [
+    [lo, -walk],
+    [walk, hi],
+  ] as const) {
+    const n = Math.max(1, Math.round((to - from) / plank));
+    if (to - from < 0.02) continue;
+    for (let k = 0; k <= n; k++) {
+      const w = lerp(from, to, k / n);
+      for (let i = 0; i < 4; i++)
+        g.poly(quad(-0.5 + i / 4, -0.25 + i / 4, w - 0.01, w + 0.01)).fill(seam);
+    }
+  }
+  // sleepers a little proud of the boards, each with its near side in the shade
+  for (let i = 0; i < SLEEPERS; i++) {
+    const l = -0.5 + (i + 0.5) * pitch,
+      [l0, l1] = [l - SLEEPER.along, l + SLEEPER.along];
+    g.poly([at(l0, sleeper, 1), at(l1, sleeper, 1), at(l1, sleeper), at(l0, sleeper)]).fill({
+      color: axis === 1 ? 0x3f2c1f : 0x35251a,
+    });
+    g.poly([at(l1, -sleeper, 1), at(l1, sleeper, 1), at(l1, sleeper), at(l1, -sleeper)]).fill({
+      color: axis === 1 ? 0x35251a : 0x3f2c1f,
+    });
+    g.poly(quad(l0, l1, -sleeper, sleeper, 1)).fill({ color: i % 3 ? 0x5e4431 : 0x68503b });
+  }
+  // the rails: foot, web and head, each a line on the deck's grade
   for (const side of [-rail, rail])
-    for (let i = 0; i < 4; i++) {
-      // in quarters, to follow the deck's grade
-      const l = -0.5 + i * 0.25;
-      g.poly(quad(l, l + 0.25, side - 0.025, side + 0.03)).fill({ color: 0x3b3a37 });
-      g.poly([
-        at(l, side - 0.012, 1),
-        at(l + 0.25, side - 0.012, 1),
-        at(l + 0.25, side + 0.012, 1),
-        at(l, side + 0.012, 1),
-      ]).fill({ color: 0xb9bab4 });
+    for (const [width, lift, color] of [
+      [1.7, 0.6, 0x3f3c36],
+      [1.1, 1.5, 0x7d7869],
+      [0.7, 2, 0xdcd4bb],
+    ] as const) {
+      for (let i = 0; i <= 4; i++) {
+        const q = at(-0.5 + i / 4, side, lift);
+        if (i) g.lineTo(q.x, q.y);
+        else g.moveTo(q.x, q.y);
+      }
+      g.stroke({ width, color });
     }
   c.addChild(g);
   c.cullable = true;
   return c;
 }
 
-/** A moulded band along the deck's near edge, a little proud of it. */
-function stringCourse(p: Painter, deck: Rect, underside: Z) {
+/** A moulded band along the deck's near edge on a wall along `axis`, a little proud of it. */
+function stringCourse(p: Painter, axis: 0 | 1, deck: Rect, underside: Z) {
   const t = p.t,
     stone = t.material === 'stone',
     out = 0.018,
@@ -784,7 +1005,7 @@ function stringCourse(p: Painter, deck: Rect, underside: Z) {
     high: Z = (x, y) => underside(x, y) + 1.4,
     surface: Surface = stone ? 'stoneTrim' : 'woodGrain',
     light: Light = stone ? 'left' : 'shade';
-  if (t.axis === 1) {
+  if (axis === 1) {
     const y = t.y + deck.y1 + out;
     face(p, t.x + deck.x0, y, t.x + deck.x1, y, high, low, surface, light, !stone);
   } else {
@@ -817,6 +1038,8 @@ function endPillars(p: Painter, plan: BridgePlan, deck: Z, nearSide: boolean, su
     across = t.narrow ? NARROW : ACROSS,
     sign = nearSide ? 1 : -1;
   if (!plan.parapets.some((r) => r.near === nearSide)) return;
+  // a bridge of one tile is a culvert: a parapet over an arch, no gateposts
+  if (plan.ends.lo && plan.ends.hi) return;
   const lift =
     (h: number): Z =>
     (x, y) =>
@@ -887,30 +1110,78 @@ function tufts(at: P, seed: number) {
 /** Whether a point of this tile at the water's surface is open water to the camera. */
 const wet = (p: Painter, x: number, y: number, surface: number) => p.horizon(x, y) <= surface + 0.5;
 
-/** The soft shadow the bridge lays on the water before its near side, only on open water. */
-function waterShadow(p: Painter, w: number, surface: number) {
+/**
+ * The shadow the bridge lays on open water: dark under its deck, soft before each wall it shows
+ * the camera (`fronts`). In a container of its own, as the tile behind it may show its piers there.
+ */
+function waterShadow(p: Painter, { deck }: BridgePlan, fronts: Wall[], surface: number) {
   const g = new Graphics(),
-    bands = [
-      [-0.3, 0.06, 0.3],
-      [0.06, 0.11, 0.18],
-      [0.11, 0.155, 0.08],
-    ] as const;
+    n = 8;
   let drawn = false;
-  for (const [from, to, alpha] of bands)
-    for (let l = -0.5; l < 0.5 - 1e-6; l += 0.125) {
-      const q = [
-        mapPoint(p.t, l, w + from),
-        mapPoint(p.t, l + 0.125, w + from),
-        mapPoint(p.t, l + 0.125, w + to),
-        mapPoint(p.t, l, w + to),
-      ];
-      if (!q.every((c) => wet(p, c.x, c.y, surface))) continue;
-      g.poly(q.map((c) => screen(c.x, c.y, surface))).fill({ color: 0x0a2733, alpha });
-      drawn = true;
+  const patch = (q: P[], alpha: number) => {
+    if (!q.every((c) => wet(p, c.x, c.y, surface))) return;
+    g.poly(q.map((c) => screen(c.x, c.y, surface))).fill({ color: 0x0a2733, alpha });
+    drawn = true;
+  };
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      const x = (k: number) => p.t.x + lerp(deck.x0, deck.x1, k / n),
+        y = (k: number) => p.t.y + lerp(deck.y0, deck.y1, k / n);
+      patch(
+        [
+          { x: x(i), y: y(j) },
+          { x: x(i + 1), y: y(j) },
+          { x: x(i + 1), y: y(j + 1) },
+          { x: x(i), y: y(j + 1) },
+        ],
+        0.34,
+      );
     }
+  for (const { axis } of fronts) {
+    const edge = axis === 1 ? deck.y1 : deck.x1;
+    for (const [from, to, alpha] of [
+      [0, 0.06, 0.24],
+      [0.06, 0.12, 0.13],
+      [0.12, 0.18, 0.06],
+    ] as const)
+      for (let i = 0; i < n; i++) {
+        const at = (k: number, w: number) => mapPoint(p.t, -0.5 + k / n, edge + w, axis);
+        patch([at(i, from), at(i + 1, from), at(i + 1, to), at(i, to)], alpha);
+      }
+  }
   if (!drawn) return null;
   const c = new Container();
   c.label = 'water';
+  c.addChild(g);
+  c.cullable = true;
+  return c;
+}
+
+/** The dark corner where a stone deck meets each parapet on it. */
+function gutters(p: Painter, plan: BridgePlan, deck: Z) {
+  const g = new Graphics(),
+    { x: tx, y: ty } = p.t;
+  for (const r of plan.parapets) {
+    const longX = r.x1 - r.x0 >= r.y1 - r.y0,
+      side = longX ? Math.sign(r.y0 + r.y1) : Math.sign(r.x0 + r.x1),
+      inner = longX ? (side > 0 ? r.y0 : r.y1) : side > 0 ? r.x0 : r.x1,
+      [from, to] = longX ? [r.x0, r.x1] : [r.y0, r.y1];
+    for (const [w, alpha] of [
+      [0.03, 0.3],
+      [0.065, 0.16],
+    ] as const)
+      for (let i = 0; i < 4; i++) {
+        const at = (k: number, off: number) => {
+          const l = lerp(from, to, k / 4),
+            c = inner - side * off,
+            [x, y] = longX ? [tx + l, ty + c] : [tx + c, ty + l];
+          return screen(x, y, deck(x, y));
+        };
+        g.poly([at(i, 0), at(i + 1, 0), at(i + 1, w), at(i, w)]).fill({ color: 0x2b241d, alpha });
+      }
+  }
+  const c = new Container();
+  c.label = 'gutter';
   c.addChild(g);
   return c;
 }
@@ -938,7 +1209,7 @@ function waterRings(p: Painter, rings: Ring[], surface: number) {
           yb = y0 + ((y1 - y0) * (k + 1)) / n;
         // the ground is read only inside GROUND_BOX
         const low = GROUND_BOX[0] + 1e-3,
-          high = 0.6 - 1e-3;
+          high = REACH - 1e-3;
         if ([x - p.t.x, y - p.t.y, xb - p.t.x, yb - p.t.y].some((v) => v < low || v > high))
           continue;
         if (!wet(p, x, y, surface) || !wet(p, xb, yb, surface)) continue;
@@ -966,9 +1237,10 @@ function brace(
   w1: number,
   zb: number,
   light: Light,
+  axis: 0 | 1 = p.t.axis!,
 ) {
-  const a = mapPoint(p.t, l0, w0),
-    c = mapPoint(p.t, l1, w1),
+  const a = mapPoint(p.t, l0, w0, axis),
+    c = mapPoint(p.t, l1, w1, axis),
     d = 1.7,
     len = Math.hypot(c.x - a.x, c.y - a.y),
     centre = (k: number) => lerp(za, zb, k);
@@ -1013,17 +1285,16 @@ function crossBraces(p: Painter, w0: number, w1: number, underside: Z) {
 /** A timber bent along a span at across `w`: a post at each end, an X brace and a cap beam. */
 function trestle(
   p: Painter,
-  w: number,
+  { axis, w, run: place, outer }: Wall,
   underside: Z,
   feet: Foot[],
-  outer: boolean,
-  run: BridgePlan['ends'],
+  open: BridgePlan['ends'] | null,
 ) {
   const t = p.t,
-    axis = t.axis!,
-    post = POST;
+    post = POST,
+    run = open ?? { lo: place.at === 0, hi: place.at === place.length - 1 };
   const ends = POSTS.map((l) => {
-    const c = mapPoint(t, l, w);
+    const c = mapPoint(t, l, w, axis);
     // Where the post comes out of the ground (or the bank in front): the braces start above it.
     return { l, ...c, foot: p.horizon(c.x, c.y), head: underside(c.x, c.y) };
   });
@@ -1053,16 +1324,16 @@ function trestle(
       const bottom = low + 1.7,
         top = high - 1,
         mid = (bottom + top) / 2;
-      brace(p, POSTS[0], across, bottom, POSTS[1], across, top, light);
-      brace(p, POSTS[0], across, top, POSTS[1], across, bottom, light);
+      brace(p, POSTS[0], across, bottom, POSTS[1], across, top, light, axis);
+      brace(p, POSTS[0], across, top, POSTS[1], across, bottom, light, axis);
       // the bay across a seam: each tile draws its half, and the two halves cross at the seam
-      for (const [post, e, open] of [
+      for (const [post, e, end] of [
         [POSTS[0], -0.5, run.lo],
         [POSTS[1], 0.5, run.hi],
       ] as const)
-        if (!open) {
-          brace(p, post, across, bottom, e, across, mid, light);
-          brace(p, post, across, top, e, across, mid, light);
+        if (!end) {
+          brace(p, post, across, bottom, e, across, mid, light, axis);
+          brace(p, post, across, top, e, across, mid, light, axis);
         }
       const girt = s < storeys - 1 ? high : low + tall * 0.42;
       // in a mesh of its own: 2 px tall, it may split otherwise where a ground bound spares a look
