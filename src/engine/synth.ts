@@ -2,6 +2,12 @@ import type { SoundEvent } from './audio';
 import { renderImpulse, renderPink, type Spatial, type SfxOpts } from './soundMath';
 import { RECIPES, SYNTH_TRIM_DB } from './sfxRecipes';
 
+/** A music element's place in the bus. */
+export interface ElementRoute {
+  source: AudioNode;
+  gain: GainNode;
+}
+
 /** What a sustained or percussive voice is built from (`Synth.tone`). */
 export interface ToneOpts {
   attack?: number;
@@ -178,10 +184,12 @@ export class Synth {
   }
   /**
    * Take a music element into the bus: its sound goes through the master gain, the compressor and
-   * the limiter with everything else, and the returned gain is its level (and its duck). Null
-   * where that cannot be done yet (the context is not running, or it is an offline one).
+   * the limiter with everything else, and the returned gain is its level (and its duck). The
+   * source comes back with it, so both can be disconnected once the element is done with (an
+   * element can be given a source only once). Null where that cannot be done yet (the context is
+   * not running, or it is an offline one).
    */
-  routeElement(el: HTMLMediaElement): GainNode | null {
+  routeElement(el: HTMLMediaElement): ElementRoute | null {
     const ctx = this.ctx;
     if (!ctx || !this.master || ctx.state !== 'running' || !('createMediaElementSource' in ctx))
       return null;
@@ -191,7 +199,7 @@ export class Synth {
       g.gain.value = 0;
       src.connect(g);
       g.connect(this.master);
-      return g;
+      return { source: src, gain: g };
     } catch {
       return null;
     }

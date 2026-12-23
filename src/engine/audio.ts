@@ -1,4 +1,4 @@
-import { Synth } from './synth';
+import { Synth, type ElementRoute } from './synth';
 import { Ambience } from './ambience';
 import { DEFAULT_VOLUMES, EVENT_GROUP, groupGain, musicGain, type SoundGroup } from './audioGroups';
 import { crossfadeGains, fadePosition, MUSIC_FADE_MS } from './musicFade';
@@ -179,7 +179,7 @@ class AudioBus {
   /** the player's recent income, for how big a payout sounds; null before the first */
   private payoutRef: number | null = null;
   /** the music elements that play through the bus, and the level each is set to */
-  private readonly elGain = new WeakMap<HTMLAudioElement, GainNode>();
+  private readonly elRoute = new WeakMap<HTMLAudioElement, ElementRoute>();
   private readonly elLevel = new WeakMap<HTMLAudioElement, number>();
   private placeChain = { n: 0, at: -1e9 };
   /** where the camera looks, for positional sounds; null before the game gives it */
@@ -190,6 +190,10 @@ class AudioBus {
   /** the music steps back for a reward: 1 is untouched */
   private duckLevel = 1;
   private duckTimer = 0;
+  /** the duck running: its depth, and when (`performance.now`) its hold and its release end */
+  private duckTarget = 1;
+  private duckHeldUntil = 0;
+  private duckEndsAt = 0;
   private listening = false;
 
   /** Where the camera looks. Called every frame by the game; nothing is allocated. */
@@ -225,25 +229,37 @@ class AudioBus {
     };
   }
 
-  /** Step the music back to `depth` of its level for `holdMs`, then bring it back over `releaseMs`. */
+  /**
+   * Step the music back to `depth` of its level for `holdMs`, then bring it back over `releaseMs`.
+   * A duck that arrives while another runs keeps the deeper level and the later end of the hold
+   * and of the release, so a click under a fanfare never brings the music up early.
+   */
   duck(depth: number, holdMs: number, releaseMs: number) {
     const started = performance.now();
     const from = this.duckLevel;
-    const target = Math.min(depth, from);
+    const running = started < this.duckEndsAt;
+    // a duck still on its way down or held has not reached `duckTarget` in `duckLevel` yet
+    const held = started < this.duckHeldUntil;
+    const target = Math.min(depth, held ? this.duckTarget : from);
+    const holdEnd = Math.max(started + 60 + holdMs, running ? this.duckHeldUntil : 0);
+    const end = Math.max(started + 60 + holdMs + releaseMs, running ? this.duckEndsAt : 0);
+    this.duckTarget = target;
+    this.duckHeldUntil = holdEnd;
+    this.duckEndsAt = end;
     if (this.duckTimer) clearTimeout(this.duckTimer);
     const step = () => {
-      const t = performance.now() - started;
+      const now = performance.now();
+      const t = now - started;
       let level: number;
       if (t < 60) level = from + (target - from) * (t / 60);
-      else if (t < 60 + holdMs) level = target;
-      else if (t < 60 + holdMs + releaseMs)
-        level = target + (1 - target) * ((t - 60 - holdMs) / releaseMs);
+      else if (now < holdEnd) level = target;
+      else if (now < end) level = target + (1 - target) * ((now - holdEnd) / (end - holdEnd));
       else level = 1;
       this.duckLevel = level;
       this.applyDuck();
       // run until the whole envelope has passed, not until the level is back at 1: the first step
       // happens at t = 0 (a coarse clock) where the level is still 1
-      const over = t >= 60 + holdMs + releaseMs;
+      const over = now >= end;
       this.duckTimer = over ? 0 : (globalThis.setTimeout(step, 30) as unknown as number);
     };
     step();
@@ -299,7 +315,7 @@ class AudioBus {
    */
   private setLevel(el: HTMLAudioElement, v: number) {
     this.elLevel.set(el, v);
-    const g = this.elGain.get(el);
+    const g = this.elRoute.get(el)?.gain;
     if (g) {
       if (el.volume !== 1) el.volume = 1;
       g.gain.setTargetAtTime(v, g.context.currentTime, 0.02);
@@ -308,10 +324,10 @@ class AudioBus {
 
   /** Once the context runs, a playing or waiting music element joins the bus; it does so only once. */
   private route(el: HTMLAudioElement) {
-    if (this.elGain.has(el) || typeof window === 'undefined') return;
-    const g = this.synth.routeElement(el);
-    if (!g) return;
-    this.elGain.set(el, g);
+    if (this.elRoute.has(el) || typeof window === 'undefined') return;
+    const route = this.synth.routeElement(el);
+    if (!route) return;
+    this.elRoute.set(el, route);
     this.setLevel(el, this.elLevel.get(el) ?? el.volume);
   }
 
@@ -397,11 +413,19 @@ class AudioBus {
     return this.musicLevel * this.duckLevel;
   }
 
-  /** A track the bus is done with stops, and gives up the file the browser would hold on to. */
+  /**
+   * A track the bus is done with stops, gives up the file the browser would hold on to and leaves
+   * the bus. It is never played again: every track gets a new element (`musicTrack`).
+   */
   private release(el: HTMLAudioElement) {
     el.pause();
     el.removeAttribute('src');
     el.load();
+    const route = this.elRoute.get(el);
+    route?.source.disconnect();
+    route?.gain.disconnect();
+    this.elRoute.delete(el);
+    this.elLevel.delete(el);
   }
 
   /** The file selected has changed: the old one stops, and the new one plays as the rest allows. */
