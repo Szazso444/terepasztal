@@ -1131,6 +1131,7 @@ const EN = {
     noPower: (n: string) => `${n}: no power on this line`,
     overweight: (n: string) => `${n}: too heavy for its engines`,
     noRoute: (n: string) => `${n}: no route to its next stop`,
+    noRouteTo: (n: string, stop: string) => `${n}: no route to ${stop}`,
     stuck: (n: string, sec: number) => `${n}: has not moved for ${sec} s`,
     ecoMode: (n: string) => `${n}: low on fuel, crawling to save it`,
     held: (n: string) => `${n}: held by traffic`,
@@ -2248,7 +2249,7 @@ const EN = {
       events: { label: 'Events', covers: 'Ages, upgrades, land, crafting' },
     },
     audioNote:
-      'Pastoral Pulse opens the game, then all eight tracks play in shuffled rounds. A row switched off keeps its level.',
+      'The Steam Age plays four steam tracks and the later ages four others, in shuffled rounds. A row switched off keeps its level.',
     gameplay: 'Gameplay',
     language: 'Language',
     languageNote:
@@ -2545,8 +2546,8 @@ const EN = {
         'Production chains are short: fewer steps from raw material to finished goods.',
       ],
       changes: [
-        'Start with $22,500, and twice the coal and water.',
-        'Contracts pay 20% more, give you 50% longer, and a missed one costs nothing.',
+        'Start with $22,500 and twice the coal and water, but no wheat.',
+        'Contracts pay 50% more, give you 50% longer, and a missed one costs nothing.',
         'Events come half as often and never slow your line or your towns.',
         'Track wears half as fast, repairs cost half as much as on Normal.',
         'Trains burn 30% less fuel.',
@@ -2585,7 +2586,7 @@ const EN = {
       ],
       changes: [
         'Start with $9,500.',
-        'Contract deadlines are 20% shorter, and a missed contract costs twice the fine.',
+        'Contracts pay 25% less, deadlines are 20% shorter, and a missed contract costs twice the fine.',
         'Events come 50% more often, hit the line and the towns harder, and one left to run out costs cash.',
         'Track wears 50% faster, and repairs cost 60% of the build price.',
         'Trains burn 20% more fuel.',
@@ -3141,8 +3142,12 @@ const EN = {
       `Gate ${x},${y}: ${present}; ${name} needs ${needs}`,
     gateNoTrack: (x: number, y: number) => `Gate ${x},${y}: no track`,
     gateStub: (x: number, y: number) => `Gate ${x},${y}: the track ends right after the gate`,
+    gateTrainAhead: (x: number, y: number) =>
+      `Gate ${x},${y}: a train stands in the way just past the gate`,
     gateRoom: (x: number, y: number, run: number, need: number) =>
       `Gate ${x},${y}: ${run.toFixed(1)} tiles of run, the consist is ${need.toFixed(1)} long`,
+    gateRoomTrain: (x: number, y: number, run: number, need: number) =>
+      `Gate ${x},${y}: a train stands in the way after ${run.toFixed(1)} tiles, the consist is ${need.toFixed(1)} long`,
     gateBusy: (x: number, y: number) => `Gate ${x},${y}: a train stands on it`,
     gateNoRoute: (x: number, y: number, s: string) =>
       `Gate ${x},${y}: no route to ${s} the consist may use`,

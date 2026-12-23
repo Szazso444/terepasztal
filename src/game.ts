@@ -1857,6 +1857,7 @@ export class Game implements UiHost {
       (label) => this.retell(label) ?? label,
     );
     this.notices.relabel((t) => this.retell(t));
+    this.namePrompt.relabel((t) => this.retell(t));
     this.tooltip.stack.closeAll();
     const old = this.ui;
     this.uiListeners?.();

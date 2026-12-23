@@ -1,5 +1,5 @@
 import { el, btn } from './dom';
-import { STR } from '../strings';
+import { STR, language } from '../strings';
 import { TOWN_COLORS, type Town, type TownRegistry } from '../sim/towns';
 import type { HouseRegistry } from '../sim/houses';
 import type { StoreRegistry } from '../sim/stores';
@@ -125,7 +125,7 @@ export class TownPanel {
         const bk = this.balance(t, m)
           .map((r) => `${r.id}${Math.round(r.made)}/${Math.round(r.used)}`)
           .join(',');
-        return `${t.id}:${t.name}:${t.color}:${this.towns.population(t, m)}:${m.houses}:${m.warehouses}:${m.stations.length}:${m.buildings.length}:${hk}:${sk}:${bk}`;
+        return `${language()}:${t.id}:${t.name}:${t.color}:${this.towns.population(t, m)}:${m.houses}:${m.warehouses}:${m.stations.length}:${m.buildings.length}:${hk}:${sk}:${bk}`;
       })
       .join('|');
     if (!force && key === this.lastKey) return;

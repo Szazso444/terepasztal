@@ -1461,9 +1461,33 @@ html[lang='hu'] .tb-cats .tt-term {
   font-size: 11px;
 }
 /*
- * Over an open screen the toasts stand on its lower edge, just above its footer (`placeToasts`):
- * its head, its close button and its footer's buttons stay uncovered.
+ * Over an open screen the toasts stand outside its frame, under or over it, or in the free stretch
+ * of its footer beside the buttons (`placeToasts`, toastSpot.ts): its head, its close button and
+ * the body being read stay uncovered. In the footer there is room for one line: the newest.
  */
+#toasts.in-foot {
+  min-width: 0;
+}
+#toasts.in-foot .toast {
+  position: relative;
+  padding-block: 6px;
+}
+/* the button stands beside the line, not under it: the footer has room for one line only */
+#toasts.in-foot .toast:has(.toast-act) {
+  padding-right: 104px;
+}
+#toasts.in-foot .toast .toast-act {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  transform: translateY(-50%);
+}
+#toasts.in-foot .toast:not(:last-child) {
+  display: none;
+}
 /* the button of a toast that offers a next step takes the pointer the toast itself does not */
 .toast .toast-act {
   display: block;

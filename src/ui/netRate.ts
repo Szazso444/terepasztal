@@ -56,6 +56,16 @@ export function netText(net: number | null): string {
   return `${(net as number) > 0 ? '+' : MINUS}${body}`;
 }
 
+/**
+ * A row of the breakdown under a net, signed by which way it moves the stock: "+12" in, "−5" out.
+ * The rows then add up by eye to the net above them. A rate that rounds to 0 stays "0".
+ */
+export function flowText(units: number, dir: 'in' | 'out'): string {
+  const body = rateText(units);
+  if (body === '0') return '0';
+  return `${dir === 'in' ? '+' : MINUS}${body}`;
+}
+
 /** The unsigned rate a tooltip row prints: "12", "0.4". */
 export function rateText(units: number): string {
   const abs = Math.abs(units);

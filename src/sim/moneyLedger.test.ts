@@ -124,9 +124,11 @@ describe('the funds tooltip rows', () => {
     at(1);
     const lines = moneyRows(eco.ledger.window()).map(blockText);
     expect(lines[0]).toContain('+600');
-    expect(lines.some((l) => l.includes('800'))).toBe(true);
-    expect(lines.some((l) => l.includes('200'))).toBe(true);
-    expect(lines.some((l) => l.includes('300'))).toBe(true);
+    // money in reads with a plus, money out with a minus, so the rows add up to the net above
+    expect(lines.some((l) => l.endsWith(': +800'))).toBe(true);
+    expect(lines.some((l) => l.endsWith(': \u2212200'))).toBe(true);
+    // building is no part of the net: plain, unsigned
+    expect(lines.some((l) => l.endsWith(': 300'))).toBe(true);
   });
 
   it('wait for the first game day', () => {
