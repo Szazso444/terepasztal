@@ -3,7 +3,7 @@ import type { Builder } from './build';
 import type { PowerGrid } from './power';
 import type { TrackWear } from './wear';
 import { contractTitle, type ContractBoard } from './contracts';
-import { buildingDef, missingInput } from './buildings';
+import { buildingDef, givesPower, missingInput } from './buildings';
 import { cargoName } from './cargo';
 import { STR } from '../strings';
 import { chipToken } from './chipToken';
@@ -288,7 +288,7 @@ export class Notices {
       if (b.work) continue;
       const def = buildingDef(b.id);
       const target = { kind: 'tile' as const, x: b.x, y: b.y };
-      if (def.power && !plantsWired.has(`${b.x},${b.y}`))
+      if (givesPower(b) && !plantsWired.has(`${b.x},${b.y}`))
         out.push({
           key: `b${b.x},${b.y}:wire`,
           kind: 'warn',
@@ -298,7 +298,7 @@ export class Notices {
         });
       else if (b.reason === 'inputs') {
         const store = src.builder.stores.worksStore(b);
-        const m = missingInput(def, store);
+        const m = missingInput(b, store);
         out.push({
           key: `b${b.x},${b.y}:in`,
           kind: 'warn',

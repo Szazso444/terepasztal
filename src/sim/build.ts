@@ -30,6 +30,7 @@ import {
   type DecorDef,
   type Cost,
   type Gauge,
+  type Recipe,
   type StationDef,
 } from '../data/content';
 import { daySeconds, rules } from './rules';
@@ -55,6 +56,9 @@ import {
   buildingSpan,
   BuildingMap,
   BUILDING_DEFS,
+  givesPower,
+  mayGivePower,
+  switchRecipe,
   type Building,
 } from './buildings';
 import {
@@ -142,6 +146,18 @@ export function decorOffset(d: { id: string; rot: number }): { dx: number; dy: n
   return { dx: 0, dy: 0 };
 }
 
+/** A recipe switch of a placed works (`Builder.buildingSwitches`). */
+export interface SwitchOffer {
+  id: string;
+  /** the level of the works it is offered from */
+  fromLevel: number;
+  /** what a batch takes and gives in the running chain */
+  recipe: Recipe;
+  picked: boolean;
+  open: boolean;
+  /** why it cannot be picked, in the words the player reads; null when open */
+  reason: string | null;
+}
 export interface PlacementCheck {
   ok: boolean;
   cost: Cost;
@@ -685,7 +701,7 @@ export class Builder {
   /** A works or a platform changed: it is told; a power plant also changes the grid's cap. */
   private buildingChanged(b: Building, removed: boolean) {
     this.onBuildingChanged?.(b, removed);
-    if (buildingDef(b.id).power) this.stores.refresh();
+    if (mayGivePower(b.id)) this.stores.refresh();
   }
   /** Whether the sea of the map's coast covers part of the tile (the game sets it): see `tileUnderSea`. */
   underSea: ((x: number, y: number) => boolean) | null = null;
@@ -865,10 +881,49 @@ export class Builder {
     }
     this.buildingChanged(b, false);
   }
+  /**
+   * The recipe switches a works offers in this game's production chain, each open or closed and
+   * why: its age, or the works' level. None for a works that has no switch.
+   */
+  buildingSwitches(b: Building): SwitchOffer[] {
+    const out: SwitchOffer[] = [];
+    for (const sw of buildingDef(b.id).switches ?? []) {
+      const recipe = switchRecipe(sw);
+      if (!recipe) continue;
+      const reason =
+        this.shut(`recipe:${b.id}:${sw.id}`) ??
+        (buildingLevel(b) < sw.fromLevel ? STR.build.recipeLevel(sw.fromLevel) : null);
+      out.push({
+        id: sw.id,
+        fromLevel: sw.fromLevel,
+        recipe,
+        picked: b.recipe === sw.id,
+        open: !reason,
+        reason,
+      });
+    }
+    return out;
+  }
+  /**
+   * Pick the recipe a works runs: a switch of its own by id, or null for its first, which is
+   * always allowed. A works that starts or stops making power joins or leaves the grid.
+   */
+  setRecipe(b: Building, id: string | null): PlacementCheck {
+    if (id !== null) {
+      const offer = this.buildingSwitches(b).find((o) => o.id === id);
+      if (!offer) return { ok: false, cost: {}, reason: STR.build.noRecipe };
+      if (!offer.open) return { ok: false, cost: {}, reason: offer.reason! };
+    }
+    if ((b.recipe ?? null) !== id) {
+      b.recipe = id ?? undefined;
+      this.buildingChanged(b, false);
+    }
+    return { ok: true, cost: {} };
+  }
   /** Power plants at work: one being upgraded gives no power. */
   plantCount() {
     let n = 0;
-    for (const b of this.buildings.values()) if (!b.work && buildingDef(b.id).power) n++;
+    for (const b of this.buildings.values()) if (!b.work && givesPower(b)) n++;
     return n;
   }
   /**

@@ -506,6 +506,23 @@ function runStep(from: number, file: SaveGame): SaveGame {
   return file;
 }
 
+describe('v35 to v36', () => {
+  it('gives every saved works its first recipe, keeping what the tuple already holds', () => {
+    const file = {
+      ...oldestSave(),
+      version: 35,
+      buildings: [
+        [1, 1, 'kiln', 0.5],
+        [2, 2, 'kiln', 0, 3, null, 1, null],
+      ] as BuildingJSON[],
+    };
+    expect(runStep(35, file).buildings).toEqual([
+      [1, 1, 'kiln', 0.5, 1, null, 0, null, null],
+      [2, 2, 'kiln', 0, 3, null, 1, null, null],
+    ]);
+  });
+});
+
 describe('v4 to v5', () => {
   /** A level of `w` by `h` tiles, as the editor saves one. */
   const levelWorld = (w: number, h: number): WorldSpec => ({
@@ -884,7 +901,7 @@ describe('v11 to v12', () => {
     expect(j.track[0]).toEqual([4, 8, 'straight', 1, 'branch']);
     // the step to v15 then says the bridge is not being strengthened, and the step to v16 that it
     // stands at rotation 0
-    expect(j.buildings).toContainEqual([4, 8, 'bridge_wood', 0, 1, null, 0, null]);
+    expect(j.buildings).toContainEqual([4, 8, 'bridge_wood', 0, 1, null, 0, null, null]);
     // the step to v21 then moves the stockpile into the town: it has no depot and no warehouse
     expect(j.stockpile).toBeUndefined();
     expect(j.stores).toContainEqual({
@@ -1151,7 +1168,7 @@ describe('works buildings in a save', () => {
       active: true,
       rate: 2,
     };
-    expect(buildingToJSON(b)).toEqual([4, 9, 'sawmill', 0.25, 3, null, 2, null]);
+    expect(buildingToJSON(b)).toEqual([4, 9, 'sawmill', 0.25, 3, null, 2, null, null]);
     expect(buildingFromJSON(buildingToJSON(b))).toEqual({
       ...b,
       active: false,
@@ -1178,6 +1195,7 @@ describe('works buildings in a save', () => {
       1,
       null,
       0,
+      null,
       null,
     ]);
   });
@@ -1249,8 +1267,8 @@ describe('v14 to v15', () => {
     // a works saved without its level gets the 1 it always meant, so the work has its place (the
     // step to v16 then turns each to rotation 0)
     expect(j.buildings).toEqual([
-      [7, 7, 'windmill', 0.5, 2, null, 0, null],
-      [9, 7, 'kiln', 0, 1, null, 0, null],
+      [7, 7, 'windmill', 0.5, 2, null, 0, null, null],
+      [9, 7, 'kiln', 0, 1, null, 0, null, null],
     ]);
     expect(j.houses?.list[0]).toEqual({
       x: 3,

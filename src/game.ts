@@ -206,6 +206,7 @@ import {
   buildingFromLevel,
   buildingRecipe,
   buildingToJSON,
+  mayGivePower,
   type Building,
 } from './sim/buildings';
 import { PowerGrid } from './sim/power';
@@ -2532,7 +2533,7 @@ export class Game implements UiHost {
       const pic = buildingPicture(this.atlas, b);
       this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx, pic.foot);
     }
-    if (buildingDef(b.id).power || buildingDef(b.id).substation) this.rebuildPower();
+    if (mayGivePower(b.id) || buildingDef(b.id).substation) this.rebuildPower();
   }
   /** electrified track, substations and what is live */
   catenary!: Catenary;

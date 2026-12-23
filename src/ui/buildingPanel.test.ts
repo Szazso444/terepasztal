@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { simWorld, type SimWorld } from '../testing/simWorld';
+import { inGame } from '../sim/unlocks';
 import { depotWith, storeWith } from '../testing/storeFixtures';
 import { STR } from '../strings';
 import { costRich, namesRich } from './resTokens';
@@ -186,7 +187,8 @@ function site(def: BuildingDef, x: number, y: number): SimWorld {
 
 describe('the crew a works panel shows', () => {
   it('is the change the works makes to the crew, placed, closed for its upgrade and open again', () => {
-    const crewed = works.filter((d) => d.crew > 0);
+    // a works of a hidden age is not in the game, so it has no level to rise to
+    const crewed = works.filter((d) => d.crew > 0 && inGame(`works:${d.id}`));
     expect(crewed.length).toBeGreaterThan(0);
     for (const def of crewed) {
       const [x, y] = [20, 20];

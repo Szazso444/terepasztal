@@ -19,6 +19,7 @@ import type { ContractDispatcher } from './contractDispatch';
 import type { GameClock } from './time';
 import type { LandmarkRegistry, LandmarkResult } from './landmarks';
 import type { Station } from './stations';
+import type { Building } from './buildings';
 import type { Train, RouteMode, StopPlan } from './trains';
 import { isTrainColour } from './trainColours';
 
@@ -155,6 +156,14 @@ export class Commands {
       gone: () => !this.fleet.byId(t.id),
     });
     return done();
+  }
+
+  // ------------------------------------------------------------ works
+  /** Pick the recipe a works runs, null for its first (`Builder.setRecipe`). */
+  setRecipe(b: Building, id: string | null): CommandResult {
+    if (this.builder.buildingAt(b.x, b.y) !== b) return refuse(STR.build.worksGone);
+    const r = this.builder.setRecipe(b, id);
+    return r.ok ? done() : refuse(r.reason!);
   }
 
   // ------------------------------------------------------------ stations and signals

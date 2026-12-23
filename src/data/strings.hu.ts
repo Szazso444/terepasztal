@@ -607,6 +607,10 @@ export const HU: Strings = {
     funds: 'Nincs elég pénz',
     tierLocked: (t: number) => `Ez kell hozzá: ${ageLabel(t)}`,
     supplyLocked: 'Nem része ennek a játéknak a termelési láncában',
+    notInGame: 'Még nincs benne a játékban',
+    recipeLevel: (level: number) => `${level}. szint kell hozzá`,
+    noRecipe: 'Ennek az épületnek nincs ilyen receptje',
+    worksGone: 'Az az épület már nincs ott',
     needDeposit: (k: string) => `Lelőhely kell a csempére: ${deposit(k)}`,
     nothingOn: {
       water: 'Vízre semmi sem építhető.',

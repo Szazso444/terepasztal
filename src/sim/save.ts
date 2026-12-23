@@ -43,7 +43,7 @@ export type WorldSpec =
     }
   | { kind: 'level'; seed: number; level: LevelData };
 
-export const SAVE_VERSION = 35;
+export const SAVE_VERSION = 36;
 /**
  * Regular curves and switches were one tile until v13. One-tile track is narrow gauge now: those
  * pieces become narrow, and the lines meeting them need re-laying with 2×2 pieces.
@@ -884,6 +884,22 @@ export const MIGRATIONS: Migration[] = [
     quiet: true,
     note: 'town councils arrived: no town has one until the player sets it up',
     run: (j) => (j.council = j.council ?? { list: [] }),
+  },
+  {
+    from: 35,
+    quiet: true,
+    note: 'works took recipe switches: every works runs its first recipe',
+    run: (j) => {
+      for (const b of j.buildings ?? []) {
+        if (!Array.isArray(b) || b.length < 4) continue;
+        // the recipe is the ninth place of the tuple, after what an older save may have left out
+        if (b.length < 5) b.push(1);
+        if (b.length < 6) b.push(null);
+        if (b.length < 7) b.push(0);
+        if (b.length < 8) b.push(null);
+        b[8] = b[8] ?? null;
+      }
+    },
   },
 ];
 /**

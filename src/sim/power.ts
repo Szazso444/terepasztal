@@ -2,12 +2,12 @@ import type { GameMap } from '../world/tiles';
 import type { Decor } from './build';
 import type { Building } from './buildings';
 import { decorDef } from './build';
-import { buildingDef, buildingSpan } from './buildings';
+import { buildingDef, buildingSpan, givesPower } from './buildings';
 
 /**
  * Electric network. Poles (power-line decor) and power plants are nodes; nodes within two tiles of
- * each other connect. A component with at least one plant is live, and every tile within one tile of
- * a live node is powered. Rebuilt whenever decor or buildings change. A plant or substation being
+ * each other connect. A plant is any works that makes power (`givesPower`). A component with at least
+ * one plant is live, and every tile within one tile of a live node is powered. Rebuilt whenever decor or buildings change. A plant or substation being
  * upgraded is closed and is no node at all. A node of more than one tile (a plant, a battery) is
  * its whole footprint: nodes connect when the gap between their footprints is two tiles at most,
  * and the tiles within one tile of the footprint are powered.
@@ -55,7 +55,7 @@ export class PowerGrid {
       if (b.work) continue;
       const def = buildingDef(b.id);
       const { w, h } = buildingSpan(def, b.rot ?? 0);
-      if (def.power) nodes.push({ x: b.x, y: b.y, plant: true, w, h });
+      if (givesPower(b)) nodes.push({ x: b.x, y: b.y, plant: true, w, h });
       else if (def.substation) nodes.push({ x: b.x, y: b.y, plant: false, w, h });
     }
     this.poles = nodes.filter((n) => !n.plant).length;
