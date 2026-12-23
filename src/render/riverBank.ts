@@ -8,6 +8,7 @@ import { hash2 } from '../engine/rng';
 import { levelAt } from '../world/elevation';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
 import { onWall } from './scatter';
+import { onSea } from './seaRocks';
 import { paintedWater, surfaceNoise } from './terrainMaterials';
 import { channelsOf, isRiver } from './waterPaint';
 
@@ -28,6 +29,12 @@ export interface BankPiece {
   y: number;
   /** it stands in water, with a ring of foam */
   foam: boolean;
+  /** its size against the picture's; 1 when left out */
+  scale?: number;
+  /** how much of it shows, of what lies below the water; 1 when left out */
+  shows?: number;
+  /** its picture is in this atlas group and not in `banks` */
+  sheet?: 'searocks';
 }
 
 /** Pieces tall enough to hide a train if they stand in front of a deck. */
@@ -190,7 +197,9 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
     const t = terrainOf(map, x + dx, y + dy);
     if (t === Terrain.Rock || t === Terrain.Mountain) nearRock = true;
   }
-  const river = isRiver(map, i);
+  const river = isRiver(map, i),
+    // dark rocks stand in the sea (seaRocks.ts), not the pale stones of the rivers
+    sea = onSea(map, x, y);
 
   const open = (px: number, py: number) => {
     const tx = Math.round(px),
@@ -246,7 +255,7 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
     // a shore along y (land to its east or west) takes the runs along y
     const axis = Math.abs(p.nx) >= Math.abs(p.ny) ? 'y' : 'x';
 
-    if (rock > 0.53 && stones < 2) {
+    if (!sea && rock > 0.55 && stones < 2) {
       const off = -0.04,
         px = p.x + p.nx * off,
         py = p.y + p.ny * off;
@@ -263,9 +272,9 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
       const v = roll(p.x, p.y, 6),
         foam = foamAt(px, py);
       let id: string, gap: number;
-      if (rock > 0.66 && straight && r < 0.35) {
+      if (rock > 0.68 && straight && r < 0.2) {
         // loose lines of stones, now and then a row of blocks
-        id = `run_${axis}${r < 0.14 ? (v < 0.7 ? 6 : 5) : v < 0.75 ? 4 : 3}`;
+        id = `run_${axis}${r < 0.07 ? (v < 0.7 ? 6 : 5) : v < 0.75 ? 4 : 3}`;
         gap = 0.85;
       } else if (!sand && (nearRock ? rock > 0.61 && r > 0.72 : rock > 0.68 && r > 0.9)) {
         id = v < 0.5 ? 'outcrop' : 'ledge';
@@ -282,7 +291,7 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
       if (add(id, px, py, gap, foam)) stones++;
     }
     // a stone or two out in the shallows
-    if (rock > 0.56 && !sand && roll(p.x, p.y, 2) < 0.1) {
+    if (!sea && rock > 0.56 && !sand && roll(p.x, p.y, 2) < 0.1) {
       const d = 0.2 + roll(p.x, p.y, 3) * 0.1,
         px = p.x - p.nx * d,
         py = p.y - p.ny * d;
@@ -311,5 +320,12 @@ export function bankFor(map: GameMap, x: number, y: number, ctx: BankContext): B
       if (!wetAt(map, px, py, ctx) && add(id, px, py, 0.5, false)) shrubs++;
     }
   }
-  return out.map(({ id, x: px, y: py, foam }) => ({ id, x: px, y: py, foam }));
+  return out.map(({ id, x: px, y: py, foam }) => ({
+    id,
+    x: px,
+    y: py,
+    foam,
+    // no two groups of stones of one size
+    ...(/^(reed|fern|shrub)/.test(id) ? {} : { scale: 0.72 + 0.42 * roll(px, py, 7) }),
+  }));
 }

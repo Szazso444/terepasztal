@@ -3,7 +3,7 @@ import { emptyMap, generateMap } from '../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
 import { Headwater, withHeadwater } from '../world/waterfalls';
 import { Material, materialAt } from './landscapeModel';
-import { paintedWater, surfaceBlend, underPaintedWater } from './terrainMaterials';
+import { BLEND_SIZE, paintedWater, surfaceBlend, underPaintedWater } from './terrainMaterials';
 import {
   bankMaterial,
   channelsOf,
@@ -73,11 +73,23 @@ describe('a river in its tile', () => {
   });
 
   it('opens onto still water with no bank across its mouth', () => {
+    // its own channel, then the still water's line, from the river's middle to the lake's
+    {
+      const m = straight();
+      for (let y = 6; y <= 10; y++)
+        for (let x = 11; x <= 14; x++) {
+          m.terrain[tile(x, y)] = Terrain.Water;
+          m.flowDir![tile(x, y)] = 0;
+        }
+      for (let x = 8; x <= 12.5; x += 1 / 32)
+        for (const across of [-0.15, 0, 0.15])
+          expect(paintedWater(m, x, 8 + across), `${x}, ${across}`).toBeGreaterThan(0.99);
+    }
     const m = straight();
     m.flowDir![tile(13, 8)] = 0;
     m.biome[tile(13, 8)] = Biome.Lake;
     const c = channelsOf(m, 10);
-    riverAt(c, m, tile(12, 8), 12.46, 8.42, point);
+    riverAt(c, m, tile(12, 8), 12.46, 8.1, point);
     expect(point.water).toBe(1);
     expect(point.still).toBeGreaterThan(0.5);
     riverAt(c, m, tile(10, 8), 10, 8, point);
@@ -115,7 +127,7 @@ describe('the water line bridges cut to', () => {
   it('reads a map with no river planes as before: water to the edge of its tile', () => {
     const m = straight();
     const old = { ...m, flowDir: undefined, feature: undefined, flow: undefined };
-    const blend = new Array<number>(12);
+    const blend = new Array<number>(BLEND_SIZE);
     expect(paintedWater(old, 7, 8.3)).toBe(1);
     surfaceBlend(old, 7, 8.3, blend);
     expect(isRiver(old, tile(7, 8))).toBe(false);

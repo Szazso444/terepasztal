@@ -13,6 +13,7 @@ import { levelAt } from '../world/elevation';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
 import { clusterNoise } from './clusters';
 import type { BankContext, BankPiece } from './riverBank';
+import { shoreOf } from './water/shore';
 import { isRiver } from './waterPaint';
 
 /** Each kind with its share of the tiles it may stand on. */
@@ -60,7 +61,7 @@ export const AFLOAT: ReadonlySet<string> = new Set(
 
 /** The lily field above this grows pads; the share of its tiles that carry some. */
 const LILY = 0.52,
-  IN_LILIES = 0.5,
+  IN_LILIES = 0.42,
   /** how near land counts as the coast (tiles) */
   COAST_REACH = 4;
 
@@ -73,6 +74,8 @@ export function waterLifeFor(map: GameMap, x: number, y: number, ctx: BankContex
   if (ctx.occupied(x, y) || ctx.deck(x, y)) return [];
   const sea = map.biome[i] === Biome.Ocean,
     level = levelAt(map, x, y);
+  // a bay of the sea that is no ocean to the generator is too rough for pads and too tight for boats
+  if (!sea && shoreOf(map).body[i] === 2) return [];
   let land = 0;
   for (let dy = -1; dy <= 1; dy++)
     for (let dx = -1; dx <= 1; dx++) {
@@ -93,6 +96,22 @@ export function waterLifeFor(map: GameMap, x: number, y: number, ctx: BankContex
         foam: !/lilies/.test(id),
       },
     ],
+    /** a patch of pads, and as often as not a smaller one by it */
+    pads = (): BankPiece[] => {
+      const id = LILIES[roll(5) < 0.65 ? 0 : 1],
+        [first] = piece(id, 0.4),
+        a = roll(6) * Math.PI * 2,
+        out = [{ ...first, scale: 0.75 + 0.45 * roll(7) }];
+      if (roll(8) < 0.55)
+        out.push({
+          id: LILIES[roll(9) < 0.65 ? 0 : 1],
+          x: x + Math.cos(a) * 0.28,
+          y: y + Math.sin(a) * 0.28,
+          foam: false,
+          scale: 0.45 + 0.25 * roll(10),
+        });
+      return out;
+    },
     draw = (odds: Odds, spread: number) => {
       let r = roll(1);
       for (const [id, share] of odds) {
@@ -104,8 +123,7 @@ export function waterLifeFor(map: GameMap, x: number, y: number, ctx: BankContex
   // the painted shore wanders over the edges of its tiles, so what is near land keeps to the middle
   if (land) {
     if (sea || land > 5) return [];
-    if (clusterNoise('lily', wx, wy, map.seed) > LILY && roll(4) < IN_LILIES)
-      return piece(LILIES[roll(5) < 0.65 ? 0 : 1], 0.2);
+    if (clusterNoise('lily', wx, wy, map.seed) > LILY && roll(4) < IN_LILIES) return pads();
     return draw(LAKE_SHORE, 0.15);
   }
   let coast = false;

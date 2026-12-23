@@ -288,6 +288,10 @@ def barge():
     return b
 
 
+#: where a boat's lantern hangs, and its watts
+LANTERNS = {
+    'fishing_brown': ((0.02, 0, 0.5), 2.4), 'fishing_blue': ((0.02, 0, 0.5), 2.4), 'tug': ((0.05, 0, 0.52), 2.6), 'barge': ((0, 0, 0.32), 1.6),
+}
 BOATS = {
     'fishing_brown': lambda: fishing(WOOD, WOOD_L, SAIL_BROWN),
     'fishing_blue': lambda: fishing(WHITE, BLUE, SAIL_BROWN),
@@ -325,6 +329,32 @@ def build(boat, flat):
         bpy.context.scene.collection.objects.link(ob)
         objects.append(ob)
     return root, objects
+
+
+#: at night: a lantern's light, and the cool light of the sky along the edges that turn from it
+WARM, COOL = (1.0, 0.56, 0.2), (0.42, 0.6, 1.0)
+
+
+def by_night(s, root, lamps):
+    """Puts the sun out: `lamps` (place, watts) turn with `root`, and a faint moon stands behind."""
+    next(n for n in s.world.node_tree.nodes if n.type == 'BACKGROUND').inputs['Strength'].default_value = 0.0
+    sun = next(ob for ob in s.collection.objects if ob.type == 'LIGHT')
+    sun.data.energy, sun.data.color, sun.data.angle = 0.8, COOL, 0.3
+    sun.rotation_euler = Vector((0.15, 1.0, 0.42)).to_track_quat('Z', 'Y').to_euler()
+    for place, watts in lamps:
+        light = bpy.data.lights.new('lamp', 'POINT')
+        light.energy, light.color, light.shadow_soft_size = watts, WARM, 0.03
+        ob = bpy.data.objects.new('lamp', light)
+        ob.location, ob.parent = place, root
+        s.collection.objects.link(ob)
+
+
+def glowing(a):
+    """A picture of light to be added: as much of it as there is light, none where it is dark."""
+    rgb = np.clip(a[..., :3] * a[..., 3:4], 0, 1)
+    most = rgb.max(-1, keepdims=True)
+    most = np.where(most > 0.03, most, 0)
+    return np.concatenate([np.where(most > 0, rgb / np.maximum(most, 1e-6), 0), most], -1)
 
 
 def scene(size, samples):
@@ -439,6 +469,7 @@ def main():
     p.add_argument('--only', default='')
     p.add_argument('--headings', default='')
     p.add_argument('--samples', type=int, default=24)
+    p.add_argument('--lit', action='store_true', help='draw <boat>_lit.png alone: the light on it at night')
     o = p.parse_args(sys.argv[1:])
     os.makedirs(o.out, exist_ok=True)
     tmp = os.path.join(o.out, '.shot.png')
@@ -465,6 +496,8 @@ def main():
                 s.view_settings.view_transform = 'Raw'
             aim(s, cam, size, anchor)
             root, _ = build(boat, flat)
+            if o.lit and not flat:
+                by_night(s, root, [LANTERNS[name]] if name in LANTERNS else [])
             shots = []
             for k in heads:
                 # the map's angle runs from +x to +y, which is -y in Blender
@@ -472,6 +505,8 @@ def main():
                 shots.append(shoot(s, tmp))
             layers.append(shots)
         frames = [contours(a, b) for a, b in zip(*layers)]
+        if o.lit:
+            frames = [glowing(f) for f in frames]
         h, w, _ = frames[0].shape
         cols = min(COLUMNS, len(frames))
         rows = math.ceil(len(frames) / cols)
@@ -479,10 +514,12 @@ def main():
         for i, f in enumerate(frames):
             r, c = divmod(i, cols)
             sheet[r * h : (r + 1) * h, c * w : (c + 1) * w] = f
-        save(os.path.join(o.out, f'{name}.png'), sheet)
+        save(os.path.join(o.out, f'{name}_lit.png' if o.lit else f'{name}.png'), sheet)
+        if o.lit:
+            continue
         meta[name] = {'w': w, 'h': h, 'ax': half_w, 'ay': up}
         print(name, w, h, flush=True)
-    if len(heads) == HEADINGS:
+    if len(heads) == HEADINGS and not o.lit:
         json.dump({k: meta[k] for k in sorted(meta)}, open(meta_path, 'w'), indent=2)
         open(meta_path, 'a').write('\n')
     if os.path.exists(tmp):

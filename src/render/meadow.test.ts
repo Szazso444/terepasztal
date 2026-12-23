@@ -3,7 +3,7 @@ import banks from '../../public/assets/banks.json';
 import { generateMap } from '../world/mapgen';
 import { Biome, climateAtIndex, Terrain, type GameMap } from '../world/tiles';
 import { meadowFor, WILD_PLANTS } from './meadow';
-import { wetAt, type BankContext, type BankPiece } from './riverBank';
+import type { BankContext, BankPiece } from './riverBank';
 
 const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
 
@@ -45,27 +45,11 @@ describe('wild plants', () => {
     }
   });
 
-  it('stand with a dry foot on the beach', () => {
-    maps.forEach((map, m) => {
-      for (const p of plants[m])
-        if (map.biome[p.ty * map.w + p.tx] === Biome.Beach)
-          for (const [a, b] of [
-            [0, 0],
-            [0.2, 0],
-            [-0.2, 0],
-            [0, 0.2],
-            [0, -0.2],
-          ])
-            expect(wetAt(map, p.x + a, p.y + b, open), p.id).toBe(false);
-    });
-  });
-
-  it('keep to their own country: shore things on beaches, cactus in the desert only', () => {
+  it('keep to their own country: none on a beach, cactus in the desert only', () => {
     maps.forEach((map, m) => {
       for (const p of plants[m]) {
         const i = p.ty * map.w + p.tx;
-        if (/dunegrass|driftwood|seakale|rocks_weed/.test(p.id))
-          expect(map.biome[i], p.id).toBe(Biome.Beach);
+        expect(map.biome[i], p.id).not.toBe(Biome.Beach);
         if (/cactus|agave|sandstone|thornbush/.test(p.id))
           expect(climateAtIndex(map, i), p.id).toBe(Biome.Desert);
       }

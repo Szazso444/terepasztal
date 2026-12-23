@@ -1,3 +1,4 @@
+import { drawBit, layGreen, paintRim, paintSand, RIM_STEP, strew, vergeAt } from './beachPaint';
 import { duneLight } from './duneLight';
 import { lumaOf, sunLight } from './sunLight';
 import { Material, materialAt, snowLineAt, stoneFill, type LandscapeMap } from './landscapeModel';
@@ -11,6 +12,11 @@ import {
   type TerrainRelief,
 } from './terrainRelief';
 import {
+  BLEND_SIZE,
+  SLOTS,
+  SLOT_TILE,
+  SLOT_WEIGHT,
+  WATER_SLOT,
   grassDetail,
   hasWildSheet,
   paintedWater,
@@ -43,6 +49,8 @@ import { ledgeAt, tuftShows } from './cliffFace';
 import { PEAK, clusterDensity } from './clusters';
 import { hash2 } from '../engine/rng';
 import { Terrain } from '../world/tiles';
+import { shoreOf } from './water/shore';
+import { BED_SINK } from './water/bed';
 
 let map: LandscapeMap,
   relief: TerrainRelief,
@@ -70,6 +78,11 @@ let sheet: Uint8ClampedArray;
 const readSheet = (material: number, u: number, v: number, out: number[]) =>
   wildTexel(sheet, material, u, v, out);
 const river: RiverPoint = { water: 0, still: 0, bank: 0 };
+/**
+ * Tiles the bottom is painted out from the still water's shore, under the water's own drawing
+ * (water/waterMesh.ts); 0 where there is none and the painted water is what shows.
+ */
+let sink = 0;
 const lay: Lay = { r: 0, g: 0, b: 0, a: 0, dark: 0 };
 self.onmessage = async (event: MessageEvent) => {
   const data = event.data;
@@ -96,6 +109,7 @@ self.onmessage = async (event: MessageEvent) => {
       channels = channelsOf(map, relief.style.step, relief.tiles ?? undefined);
       version = data.version;
       tint = data.tint;
+      sink = data.bed ? BED_SINK : 0;
       winter = data.snow ?? 0;
       paving = new TownPaving(
         map.w,
@@ -143,7 +157,7 @@ self.onmessage = async (event: MessageEvent) => {
       color = [0, 0, 0],
       part = [0, 0, 0],
       wet = [0, 0, 0],
-      blend = new Array<number>(12);
+      blend = new Array<number>(BLEND_SIZE);
     let raised = false;
     for (let ty = Math.max(0, y - 2); ty < Math.min(map.h, y + h + 3) && !raised; ty++)
       for (let tx = Math.max(0, x - 2); tx < Math.min(map.w, x + w + 3); tx++)
@@ -179,7 +193,9 @@ self.onmessage = async (event: MessageEvent) => {
         // Water keeps its colours under the season's tint, and so does the paving (below). The
         // water's share is the waterline bridges cut their supports to (paintedWater): none on a
         // town's tile, which is paved over its water too.
-        const waterWeight = solid ? 0 : paintedWater(map, tx, ty, paved, blend);
+        const waterWeight = solid ? 0 : paintedWater(map, tx, ty, paved, blend, sink);
+        // how far under the still water the bottom is that is painted here
+        const under = sink > 0 && !solid ? shoreOf(map).line(tx, ty) : 0;
         // Tile-face style: rock shows where the slope is steep, not in random islands.
         let steep: number | undefined,
           slope = 0,
@@ -209,15 +225,20 @@ self.onmessage = async (event: MessageEvent) => {
             steep = unit((levels - 1.4 + (surfaceNoise(wx * 3, wy * 3, 617) - 0.5) * 0.6) / 0.4);
         }
         // how much of the point is sand: the beach's and the desert's, less the rock that shows in it
-        let sand = 0;
-        for (let m = 0; m < 4 && !solid; m++) {
-          const weight = blend[m + 4];
+        let sand = 0,
+          beach = 0;
+        for (let m = 0; m < SLOTS && !solid; m++) {
+          const weight = blend[m + SLOT_WEIGHT];
           if (!weight) continue;
           let material = blend[m];
+          // the sand behind a beach is the beach's own, gone dry (beachPaint.ts)
+          if (material === Material.Sand) material = Material.Beach;
           // Under a town's paving its water is its own ground, which worn setts show.
           if (paved && material === Material.Water) material = pavedGround(tx, ty);
           if (z > 2 && terrain === Terrain.Mountain && material === 7) material = Material.HighRock;
-          const tile = blend[m + 8];
+          // under the water's own drawing the only still water that shows is at a river's mouth
+          if (sink > 0 && m === WATER_SLOT) material = Material.River;
+          const tile = blend[m + SLOT_TILE];
           // A river is narrower than its tile: the ground beside it is its neighbours', damp.
           let channel = 0;
           if (material === Material.Water && isRiver(map, tile)) {
@@ -246,7 +267,7 @@ self.onmessage = async (event: MessageEvent) => {
               glaze(wx, wy, map.seed, wet);
               for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * channel;
             }
-          } else if (material !== Material.Water && channels.iced[tile]) {
+          } else if (blend[m] !== Material.Water && channels.iced[tile]) {
             // loose rubble does not lie on a wall: the rock beside it goes on there
             const bank = moraineAt(map, tile, tx, ty) * (1 - 0.8 * (steep ?? 0));
             rubble += bank * weight;
@@ -264,7 +285,7 @@ self.onmessage = async (event: MessageEvent) => {
             }
             if (channel > 0) {
               surfaceColor(source, Material.River, wx, wy, wet);
-              if (river.still > 0) {
+              if (river.still > 0 && !sink) {
                 const r = wet[0];
                 const g = wet[1];
                 const b = wet[2];
@@ -276,9 +297,38 @@ self.onmessage = async (event: MessageEvent) => {
               for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * channel;
             }
           }
-          if (material === Material.Sand || material === Material.Desert)
+          // no grass grows under water: the ground goes on as gravel
+          if (under > 0 && blend[m] !== Material.Water && !SANDS.has(material)) {
+            surfaceColor(source, Material.Bank, wx, wy, wet);
+            const gravel = unit(under / 0.2);
+            for (let c = 0; c < 3; c++) part[c] += (wet[c] - part[c]) * gravel;
+          }
+          if (SANDS.has(material))
             sand += weight * (1 - channel) * (1 - (EXPOSED[material] ? (steep ?? 0) : 0));
+          if (material === Material.Beach) beach += weight * (1 - channel);
           for (let c = 0; c < 3; c++) color[c] += part[c] * weight;
+        }
+        // The green of an island comes over its sand, and any green ground ends on the sand in a rim.
+        const shore = shoreOf(map);
+        if (!solid && !paved && (beach > 0.004 || shore.beach(tx, ty, 0.5) > 0.01)) {
+          const over = shore.green(tx, ty),
+            // the land's green here and a step toward the sun; stone and desert have no such rim
+            land = SOFT.has(blend[0]) ? 1 : 0,
+            bare = shore.beach(tx, ty),
+            green = 1 - bare * (1 - over),
+            sunward = 1 - shore.beach(tx - RIM_STEP, ty) * (1 - shore.green(tx - RIM_STEP, ty));
+          // dry grass between the sand and the ground behind it, whatever that is
+          const verge = shore.isle[tileIndex] || !land ? 0 : vergeAt(shore, wx, wy, tx, ty, bare);
+          if (over > 0 || verge > 0.01) {
+            surfaceColor(source, Material.Grass, wx, wy, wet);
+            if (verge > 0.01) layGreen(color, wet, verge * (1 - waterWeight), 1, wx, wy);
+            // straw at the rim of an island's green, fresh inside
+            if (over > 0)
+              layGreen(color, wet, over * beach, 0.35 * (1 - shore.green(tx, ty, 0.3)), wx, wy);
+            sand *= 1 - over;
+            beach *= 1 - over;
+          }
+          if (land || over > 0 || sunward > green) paintRim(color, green, sunward);
         }
         // Patches of warmer and cooler ground over about twelve tiles, a few per cent, so a plain is
         // not one carpet (render only: the terrain and biome planes are untouched)
@@ -288,7 +338,10 @@ self.onmessage = async (event: MessageEvent) => {
           const takes = 1 - 0.8 * sand,
             n =
               surfaceNoise(tx / 12, ty / 12, 711) * 0.65 + surfaceNoise(tx / 5, ty / 5, 713) * 0.35,
-            k = Math.max(-1, Math.min(1, (n - 0.5) * 12)) * (1 - waterWeight) * takes,
+            k =
+              Math.max(-1, Math.min(1, (n - 0.5) * 12)) * (1 - waterWeight) * takes +
+              // the sea's sand is one warm, bright strip all along the shore
+              BEACH_LIFT * beach,
             // one slower drift of hue over about 24 tiles
             drift =
               Math.max(-1, Math.min(1, (surfaceNoise(tx / 24, ty / 24, 717) - 0.5) * 8)) * takes,
@@ -296,6 +349,7 @@ self.onmessage = async (event: MessageEvent) => {
           color[0] *= lift + 0.06 * k + 0.04 * drift;
           color[1] *= lift;
           color[2] *= lift - 0.08 * k - 0.05 * drift;
+          if (beach > 0) paintSand(shoreOf(map), map.originX, map.originY, tx, ty, color, beach);
         }
         // A building's yard and its door paths are worn into its ground (buildingYard.ts), under
         // the paving; they keep out of the water and off a steep bank, as a yard is level ground.
@@ -465,7 +519,8 @@ self.onmessage = async (event: MessageEvent) => {
         // none on the paving, nor on the packed earth round it, nor on a building's yard, nor on a
         // road's core (on its soft edge they may grow)
         if (onPaving(tx, ty, -0.1) || onYard(tx, ty) || onRoad(tx, ty)) continue;
-        const material = surfaceMaterial(map, tx, ty);
+        let material = surfaceMaterial(map, tx, ty);
+        if (material === Material.Beach && shoreOf(map).green(tx, ty) > 0.7) material = 0;
         if (![0, 1, 3, 4, 7].includes(material)) continue;
         if (material === 7 && rockExposure(tx + ox, ty + oy) > 0.45) continue;
         // no grass grows through snow
@@ -512,6 +567,13 @@ self.onmessage = async (event: MessageEvent) => {
         ctx.lineTo(sx, sy + 0.45);
         ctx.closePath();
         ctx.fill();
+      }
+    if (shoreOf(map).any)
+      for (const b of strew(shoreOf(map), map, x - 0.6, y - 0.6, w + 0.2, h + 0.2)) {
+        if (b.x < -0.5 || b.y < -0.5 || b.x >= map.w - 0.5 || b.y >= map.h - 0.5) continue;
+        if (onPaving(b.x, b.y, -0.05) || onYard(b.x, b.y) || onRoad(b.x, b.y)) continue;
+        const up = reliefHeight(map, relief, b.x, b.y);
+        drawBit(ctx, b, (b.x - b.y) * 32 - left, (b.x + b.y) * 16 - up - top, tinted);
       }
     const grass = new Float32Array(tufts);
     const output = ctx.getImageData(0, 0, width, height).data;
@@ -598,6 +660,17 @@ function pavedGround(x: number, y: number) {
 const EXPOSED = [1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0];
 /** The bank swatch's mean colour: its gravel shows as light and dark about this. */
 const BANK_MEAN = [118, 108, 92];
+/** How far the beach's sand is lifted toward the warm end of the patches, 0 to 1. */
+const BEACH_LIFT = 0.45;
+/** The ground that ends on a beach in a rim of its own: grass, forest floor, moss. */
+const SOFT: ReadonlySet<number> = new Set([
+  Material.Grass,
+  Material.Forest,
+  Material.Taiga,
+  Material.Swamp,
+]);
+/** The materials that are sand. */
+const SANDS: ReadonlySet<number> = new Set([Material.Sand, Material.Desert, Material.Beach]);
 const gradient = [0, 0];
 /** Level treads inside a wall take the wall's light (off under solid paving, which is level). */
 let wallLight = true;

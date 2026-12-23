@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import banks from '../../public/assets/banks.json';
 import { generateMap } from '../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
+import { LOW_ISLE } from './isle';
 import { WILD_PLANTS } from './meadow';
 import { bankFor, TALL, wetAt, type BankContext, type BankPiece } from './riverBank';
 import { WATER_LIFE } from './waterLife';
@@ -18,7 +19,9 @@ function all(map: GameMap, ctx: BankContext) {
 }
 
 describe('river banks', () => {
-  const map = generateMap(4242, { w: 96, h: 96 });
+  // made once, before the tests: a map takes about a second, and a test has five
+  const maps = [4242, 7, 31337].map((seed) => generateMap(seed, { w: 96, h: 96 }));
+  const map = maps[0];
   const pieces = all(map, open);
 
   it('stands along the water, not all over the land, the same each time', () => {
@@ -87,13 +90,15 @@ describe('river banks', () => {
 
   it('has a picture for every piece, uses most of them, and mixes the stones of a river', () => {
     const used = new Set<string>();
-    for (const seed of [4242, 7, 31337])
-      for (const p of all(generateMap(seed, { w: 96, h: 96 }), open)) used.add(p.id);
+    for (const m of maps) for (const p of m === map ? pieces : all(m, open)) used.add(p.id);
     for (const id of used) expect(banks.frames).toHaveProperty([`banks/${id}`]);
-    // the wild plants and the life on the water are in the same atlas, with tests of their own
+    // the wild plants, those of the beaches and the life on the water are in the same atlas, with tests of their own
     const shipped = Object.keys(banks.frames).filter(
       (k) =>
-        !/_(shade|foam)$/.test(k) && !WILD_PLANTS.has(k.slice(6)) && !WATER_LIFE.has(k.slice(6)),
+        !/_(shade|foam)$/.test(k) &&
+        !WILD_PLANTS.has(k.slice(6)) &&
+        !LOW_ISLE.has(k) &&
+        !WATER_LIFE.has(k.slice(6)),
     );
     const unused = shipped.filter((k) => !used.has(k.slice(6)));
     expect(unused).toEqual([]);

@@ -201,15 +201,14 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   beside the shore, and next to a river, a glacier or stone it dies away to nothing within two
   tiles (`calmOf`: the channel is cut to the tile's own geometry, and a mountain's edge has to stand
   where its steps are). It is draw time only: the terrain
-  and biome planes, and so the map generation's golden hashes, are untouched. `waterReach` (what a
-  bridge support asks the waterline) allows for it through `REACH`, and a bridge's picture is keyed
-  to the tiles in `WATER_TILES` (now two before and four past it). Trees and other dressing still
+  and biome planes, and so the map generation's golden hashes, are untouched. A bridge's picture
+  is keyed to the tiles in `WATER_TILES` (four before and six past it), which make the water under
+  it. Trees and other dressing still
   stand on whole tiles: the forest's _floor_ wanders, the tree sprites on it do not.
 - The map's outer shore (follow-up 2): `coastShore` has inlets that cut up to 0.8 tile deeper than the
   slow swell, headlands between them that stay on the outline, and a ripple of 0.14 tile on the line
   (up to 1.5 tiles in; `COAST_TILES` is how far in the coast is painted again when ground moves). The
-  sea of the edge (`SEA_RGB`, #2c5e6e) is a teal greyed toward the painted water (about 50 106 115) instead of
-  the saturated blue it was, so its fade into the dark reads as a shore, not a glow.
+  sea of the edge (`SEA_RGB`, #123c57) is the open sea's own deep blue, so the map's water runs on into it.
 - Open ground drifts (2026-12-21, critic round art2-3). The wander bends a border by a tile or so,
   but a biome's edge in the generated map runs dead straight over forty tiles and still read as a
   ruler line at the far zoom: sand rectangles, a taiga edge along one tile axis. `borderDrift`
@@ -222,6 +221,41 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   they were; only borders between two kinds of open ground move. Draw time only. Trees and
   dressing still stand on whole tiles, so a forest's floor may now run up to two tiles past its
   trees or stop short of them.
+- Still water has a shore line of its own (2026-12-22, `src/render/water/shore.ts`): the sea's and
+  the lakes' tiles blurred over about a tile, the line moved by world noise in three sizes, and the
+  middle of every tile given back to what the tile is. The painter, the bridges, the banks and the
+  water's shader read this one function. A beach's inland border is made the same way. Rivers keep
+  the channel cut to their tiles; the last tile opens into the line.
+- The water is drawn by a shader over the painted ground (2026-12-22, `src/render/water/`): from a
+  field of the distance to the shore, the depth and what the shore is of (`field.ts`) it draws the
+  bottom, the water's colour by depth and its motion. `shader.ts` holds the contract its parts keep.
+  Under its edge the painter goes on with the bottom for 0.6 tile (`bed.ts`). Without WebGL the
+  painted water shows, as before.
+- Islands and beaches (2026-12-22). The painter lays their sand in one family of colour, damp and
+  darker at the water, pale and dry inland, with low dunes and wind ripples, and on an island its
+  green over the sand in tongues (`Shore.green`), with a lit rim (`src/render/beachPaint.ts`).
+  `src/render/isle.ts` sets out what stands there: stones that go down into the water on the weather
+  side, palms and shrubs on the green, dune grass at the sand's edge, wrack at the tide's reach, and
+  one spot to an island (one in about six tiles of a mainland beach) with a hut, a boat or a wreck.
+  The pictures are the atlas group `isle` (`tools/isle-sprites.mjs`). All of it is a function of the
+  seed, the position and the terrain, and gives way to whatever is built.
+- What the shader lays on the map comes from three sheets painted once at the start, as numbers that
+  repeat both ways: stones in groups and the floor of sand and weed (`bottomPaint.ts`), drawn as the
+  camera sees them and lit from the upper left, and the swells, small waves and dashes of the open
+  water (`surfacePaint.ts`), drawn with the wind blowing down the sheet. A group of stones shows or
+  hides as a whole. A lake has the sea's colours and is only shallower (`LAKE_DEPTH`, `field.ts`).
+- The water's drawing goes on seven tiles past the map's outline (`edge.ts`) and thins out over the
+  edge strip, and the coast along the outline is part of its field: a shore with shallows and a
+  bottom like any other. `paintCoast` is drawn only where the shader is not. Even where `coastShore`
+  lies on the outline the water stands 0.36 to 0.8 tile in (`coastShallows`), seen through: such a
+  tile is still land and may be built on.
+- Dusk, night and rain change the water beyond the tint over the whole picture
+  (`src/render/water/sky.ts`): at dusk violet deep water under a rose and apricot sheen toward the
+  low sun on the left; at night blue-black open water with the moon's path, which keeps its place in
+  the view; every boat's lantern, harbour lamp and lit window near water (`shoreLights.ts`) drawn
+  out downward, and the lighthouse's beam; in rain a grey-green sea with rings and squalls. The
+  glints, of three sizes, and the rings are painted once (`skyPaint.ts`) and come and go by their
+  turn. A fair day costs nothing.
 - The map's corners are round (2026-12-21): `coastShore` is the arc of a circle of `CORNER_RADIUS`
   = 4 tiles at each corner, the bays are broader (1.3 tiles) and the inlets deeper (1.3) than they
   were (0.6, 0.8), up to `COAST_WOBBLE` = 4 tiles in, and `seaCovers` hides a tree or stone whose
