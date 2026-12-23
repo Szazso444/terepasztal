@@ -608,7 +608,8 @@
     "weight": 11,
     "tier": 1,
     "size": "medium",
-    "bogieStyle": "coach"
+    "bogieStyle": "coach",
+    "vmax": 3
   },
   {
     "id": "narrow_diesel_coach",
@@ -695,7 +696,8 @@
     "weight": 12,
     "tier": 2,
     "size": "medium",
-    "bogieStyle": "coach"
+    "bogieStyle": "coach",
+    "vmax": 3
   },
   {
     "id": "double_deck_coach",
