@@ -2,9 +2,11 @@
  * How every wire is drawn, the overhead line's and the power network's: a textured strip with a
  * soft edge, its weight by kind. A wire is never thinner than a screen pixel: under that it keeps
  * the pixel and fades instead, and from far off its finer parts are left out. Along a span it is
- * darker at the insulators and lighter in the middle.
+ * darker at the insulators and lighter in the middle. A strip's corners are not rounded to device
+ * pixels as the pictures' are: rounded one by one, a thin strip comes out wider here and narrower
+ * there, and the wire reads as dashes.
  */
-import { BufferImageSource, Mesh, MeshGeometry, Texture } from 'pixi.js';
+import { BufferImageSource, Mesh, MeshGeometry, Rectangle, Texture } from 'pixi.js';
 import type { Vec2 } from '../engine/iso';
 
 /** Widths in world px. */
@@ -38,7 +40,17 @@ export interface Stroke {
   fine?: boolean;
   /** the colour, for a stroke set with a palette texture: a column of it */
   colour?: number;
+  /** the width at the last point, for a bar that tapers */
+  taper?: number;
+  /** how solid it is, for a soft shadow; 1 where not given */
+  fade?: number;
 }
+
+/**
+ * Pixi rounds a batched vertex to a device pixel where its round flag is exactly 1, and the
+ * renderer sets that bit for every object; a second bit of the object's own makes the flag 3.
+ */
+export const UNROUNDED = 2;
 
 /** Shade columns, and the steps of opacity a line thinner than a pixel fades through. */
 const SHADES = 16,
@@ -91,9 +103,15 @@ export function stripGeometry(strokes: readonly Stroke[], scale: number, columns
   for (const s of strokes) {
     if (s.fine && scale < FAR_SCALE) continue;
     const onScreen = s.width * scale,
-      step = Math.max(1, Math.min(STEPS, Math.ceil(Math.min(1, onScreen) * STEPS))),
+      solid = Math.min(1, onScreen) * (s.fade ?? 1),
+      step = Math.max(1, Math.min(STEPS, Math.ceil(solid * STEPS))),
       // the texture's soft edges take a third of the strip
-      half = (Math.max(1, onScreen) / scale) * 0.75,
+      halfAt = (width: number) => (Math.max(1, width * scale) / scale) * 0.75,
+      // the width at point i of the stroke
+      wide = (i: number) =>
+        s.taper === undefined
+          ? s.width
+          : s.width + ((s.taper - s.width) * i) / Math.max(1, s.pts.length - 1),
       top = ((step - 1) * ROWS + 0.5) / h,
       bottom = (step * ROWS - 0.5) / h,
       u = (i: number) =>
@@ -107,22 +125,24 @@ export function stripGeometry(strokes: readonly Stroke[], scale: number, columns
       if (length < 1e-4) continue;
       const dx = (b.x - a.x) / length,
         dy = (b.y - a.y) / length,
+        ha = halfAt(wide(i - 1)),
+        hb = halfAt(wide(i)),
         // half a soft pixel past each end, so that neighbouring segments leave no notch
-        cap = Math.min(half * 0.3, length / 2),
+        cap = Math.min(Math.min(ha, hb) * 0.3, length / 2),
         ax = a.x - dx * cap,
         ay = a.y - dy * cap,
         bx = b.x + dx * cap,
         by = b.y + dy * cap,
         base = positions.length / 2;
       positions.push(
-        ax + dy * half,
-        ay - dx * half,
-        bx + dy * half,
-        by - dx * half,
-        bx - dy * half,
-        by + dx * half,
-        ax - dy * half,
-        ay + dx * half,
+        ax + dy * ha,
+        ay - dx * ha,
+        bx + dy * hb,
+        by - dx * hb,
+        bx - dy * hb,
+        by + dx * hb,
+        ax - dy * ha,
+        ay + dx * ha,
       );
       uvs.push(u(i - 1), top, u(i), top, u(i), bottom, u(i - 1), bottom);
       indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -139,6 +159,7 @@ export class StrokeMesh extends Mesh<MeshGeometry> {
   private strokes: readonly Stroke[] = [];
   private scaleAt = 2;
   private readonly columns: number;
+  private readonly box = new Rectangle();
 
   constructor(strokes: readonly Stroke[], scale = 2, palette?: Texture) {
     const geometry = new MeshGeometry({
@@ -150,6 +171,9 @@ export class StrokeMesh extends Mesh<MeshGeometry> {
     super({ geometry, texture: palette ?? shades() });
     this.columns = palette ? palette.width : SHADES;
     this.cullable = true;
+    (this as unknown as { _roundPixels: number })._roundPixels = UNROUNDED;
+    // its box, kept so that culling does not measure the vertices each frame
+    this.cullArea = this.box;
     this.scaleAt = scale;
     this.set(strokes);
   }
@@ -161,6 +185,18 @@ export class StrokeMesh extends Mesh<MeshGeometry> {
     this.geometry.positions = g.positions;
     this.geometry.uvs = g.uvs;
     this.geometry.indices = g.indices;
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
+    for (let i = 0; i < g.positions.length; i += 2) {
+      x0 = Math.min(x0, g.positions[i]);
+      x1 = Math.max(x1, g.positions[i]);
+      y0 = Math.min(y0, g.positions[i + 1]);
+      y1 = Math.max(y1, g.positions[i + 1]);
+    }
+    if (x1 < x0) x0 = x1 = y0 = y1 = 0;
+    Object.assign(this.box, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
   }
 
   /** The screen scale moved: the widths are worked out again when it moved enough to show. */
