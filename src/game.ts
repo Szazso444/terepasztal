@@ -1592,7 +1592,12 @@ export class Game implements UiHost {
     });
     // a new game starts with none, whatever the one before it knew; a save brings its own
     this.research.load();
-    this.research.onDone = (e) => this.toasts.push(researchDoneLine(e), 'good');
+    this.research.onDone = (e) => {
+      // what is kept of a rule and not asked for each time: bridge capacities, power, the harvest
+      this.builder.refreshResearch();
+      this.applySeason(true);
+      this.toasts.push(researchDoneLine(e), 'good');
+    };
     this.fleet.landmarkWants = (s, c) => this.landmarks.wants(s, c) + this.research.wants(s, c);
     this.fleet.landmarkCredit = (e) => {
       const n = this.landmarks.credit(e);
@@ -2240,6 +2245,7 @@ export class Game implements UiHost {
     this.towns.load(j.towns);
     this.council.load(j.council);
     this.research.load(j.research);
+    this.builder.refreshResearch();
     // every game has a depot; goods saved with no place of their own wait in it
     this.ensureDepot();
     // the stations and towns went in past the builder: the stores are derived from them, then

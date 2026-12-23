@@ -3,7 +3,7 @@ import type { Builder } from './build';
 import type { PowerGrid } from './power';
 import type { TrackWear } from './wear';
 import { contractTitle, type ContractBoard } from './contracts';
-import { buildingDef, givesPower, missingInput } from './buildings';
+import { buildingDef, givesPower, missingInput, buildingLevel } from './buildings';
 import { cargoName } from './cargo';
 import { STR } from '../strings';
 import { chipToken } from './chipToken';
@@ -11,6 +11,7 @@ import { rules } from './rules';
 import { RESOURCE_IDS } from './stores';
 import { trainToRecall, recallFactsOf } from './jamWayOut';
 import { contractAtRisk, storeStaysFull, type AlertType } from './alerts';
+import { shutByWork } from './upgrade';
 
 export type NoticeKind = 'info' | 'warn' | 'bad';
 export type NoticeTarget =
@@ -299,7 +300,7 @@ export class Notices {
     const worksFull = new Set<string>();
     for (const b of src.builder.buildings.values()) {
       // closed for its upgrade: off the grid and idle on purpose, nothing to report
-      if (b.work) continue;
+      if (shutByWork(b.work, buildingLevel(b))) continue;
       const def = buildingDef(b.id);
       const target = { kind: 'tile' as const, x: b.x, y: b.y };
       if (givesPower(b) && !plantsWired.has(`${b.x},${b.y}`))

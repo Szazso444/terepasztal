@@ -8,7 +8,7 @@ import { productionMul as seasonProductionMul, type Season } from './weather';
 import { biomeAt, biomeDef } from './biomes';
 import { cargoDef } from './cargo';
 import { MAX_LEVEL } from './levels';
-import { workFromJSON, workToJSON, type Work } from './upgrade';
+import { workFromJSON, workToJSON, type Work, shutByWork } from './upgrade';
 import { wrapRotation } from './rotation';
 import { scaleCost, type ResourceStore } from './stores';
 import { hasGlobalStock } from './gameMode';
@@ -446,10 +446,11 @@ export class Station {
   /**
    * Closed while it is upgraded: it makes nothing (`productionPerWeek` is 0), takes nothing in and
    * has no crew to feed, and nobody lives or gathers at it (`PeopleSim.places`). Trains still stop
-   * and load what it holds, but do not wait there for output that will not come.
+   * and load what it holds, but do not wait there for output that will not come. With the card Open
+   * During Works an upgrade closes nothing (`shutByWork`).
    */
   get closed() {
-    return !!this.work;
+    return shutByWork(this.work, this.level);
   }
   get crew() {
     return this.closed ? 0 : LEVELS.crew[this.level - 1];

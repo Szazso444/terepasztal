@@ -1,5 +1,6 @@
 import { CARGO, cargoDef } from './cargo';
 import { rules, weekSeconds } from './rules';
+import { MARKET_DAY_SELL_MUL, hasResearch, isMarketDay } from './researchEffects';
 import { hash2 } from '../engine/rng';
 import type { ResourceStore, StoreRegistry } from './stores';
 import type { Economy } from './economy';
@@ -67,6 +68,8 @@ export class TradeDesk {
   /** seeds the walk; the game sets it to the world seed */
   seed = 0;
   onSettled: ((s: TradeSettlement[]) => void) | null = null;
+  /** where the calendar day is read from; the sim step sets it */
+  dayOf: () => number = () => 1;
 
   /** Does this resource's price drift? */
   drifts(resource: string) {
@@ -128,9 +131,10 @@ export class TradeDesk {
   spotQuote(resource: string): { buy: number; sell: number } {
     const price = cargoDef(resource).price;
     const drift = this.priceMul(resource);
+    const day = isMarketDay(this.dayOf()) ? MARKET_DAY_SELL_MUL : 1;
     return {
       buy: Math.round(price * BUY_MUL * rules.spotPriceMul * drift * 100) / 100,
-      sell: Math.round(price * SELL_MUL * rules.spotPriceMul * drift * 100) / 100,
+      sell: Math.round(price * SELL_MUL * rules.spotPriceMul * drift * day * 100) / 100,
     };
   }
   buyPrice(resource: string) {
@@ -139,12 +143,16 @@ export class TradeDesk {
     );
   }
   sellPrice(resource: string) {
+    // a deal settles a week's goods at one moment, so it takes the market day as the one day in
+    // seven it is, whichever day it settles on
+    const day = hasResearch('market_day') ? 1 + (MARKET_DAY_SELL_MUL - 1) / 7 : 1;
     return (
       cargoDef(resource).price *
       SELL_MUL *
       (2 - DEAL_BONUS) *
       rules.spotPriceMul *
-      this.priceMul(resource)
+      this.priceMul(resource) *
+      day
     );
   }
   cycleSeconds() {

@@ -67,6 +67,14 @@ export function setResearchEffects(
 export function hasResearch(id: ResearchId): boolean {
   return done.has(id);
 }
+/** What residents pay on a market day, against any other day. */
+export const MARKET_DAY_PAY_MUL = 1.5;
+/** What the market pays for goods on a market day, against any other day. */
+export const MARKET_DAY_SELL_MUL = 1.25;
+/** Is `day` (`GameClock.day`) a market day? Never without the card. */
+export function isMarketDay(day: number): boolean {
+  return hasResearch('market_day') && day % 7 === 6;
+}
 /**
  * The factor the repeatable research of a field has reached: 1 with none. `track` multiplies the
  * loading rate, `machine` divides what engines burn, `town` multiplies what residents pay.

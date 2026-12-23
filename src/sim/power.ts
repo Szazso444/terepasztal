@@ -2,7 +2,8 @@ import type { GameMap } from '../world/tiles';
 import type { Decor } from './build';
 import type { Building } from './buildings';
 import { decorDef } from './build';
-import { buildingDef, buildingSpan, givesPower } from './buildings';
+import { buildingDef, buildingSpan, givesPower, buildingLevel } from './buildings';
+import { shutByWork } from './upgrade';
 
 /**
  * Electric network. Poles (power-line decor) and power plants are nodes; nodes within two tiles of
@@ -52,7 +53,7 @@ export class PowerGrid {
     const nodes: PowerNode[] = [];
     for (const d of decor) if (decorDef(d.id).power) nodes.push({ x: d.x, y: d.y, plant: false });
     for (const b of buildings) {
-      if (b.work) continue;
+      if (shutByWork(b.work, buildingLevel(b))) continue;
       const def = buildingDef(b.id);
       const { w, h } = buildingSpan(def, b.rot ?? 0);
       if (givesPower(b)) nodes.push({ x: b.x, y: b.y, plant: true, w, h });

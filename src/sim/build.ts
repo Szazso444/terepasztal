@@ -71,6 +71,7 @@ import {
   type Upgraded,
   type Work,
   type WorkSite,
+  shutByWork,
 } from './upgrade';
 import { biomeDef, biomeAt } from './biomes';
 import { inSupplyMode } from './supply';
@@ -115,8 +116,16 @@ import {
   type Portal,
 } from './underground';
 import type { BuildLog, PieceSpec } from './buildLog';
+import { hasResearch } from './researchEffects';
 
 const trackData = content.track;
+/** The ground the card Forest Trail takes Narrow Gauge over at the price of grass. */
+const TRAIL_TERRAIN: readonly Terrain[] = [
+  Terrain.Forest,
+  Terrain.Hill,
+  Terrain.Rock,
+  Terrain.Mountain,
+];
 
 export type { DecorDef };
 export const DECOR_DEFS: DecorDef[] = content.decor;
@@ -549,12 +558,36 @@ export class Builder {
         ? (bridgeCapacity(this.bridgeAt(x, y)!) ?? undefined)
         : undefined;
   }
+  /**
+   * Derive again what the builder keeps of finished research: the capacity on the track of every
+   * standing bridge (Braced Bridges), and the power of works with a work under way (Open During
+   * Works). Call it when a card is finished and after a load has set the research.
+   */
+  refreshResearch() {
+    let changed = false;
+    for (const b of this.buildings.values()) {
+      if (buildingDef(b.id).bridge) {
+        const was = this.track.get(b.x, b.y)?.bridgeCapacity;
+        this.refreshBridgeCapacity(b.x, b.y);
+        changed ||= this.track.get(b.x, b.y)?.bridgeCapacity !== was;
+      } else if (b.work && (mayGivePower(b.id) || buildingDef(b.id).substation))
+        this.buildingChanged(b, false);
+    }
+    // the trains read their ways again
+    if (changed) this.track.version++;
+  }
   /** The works that covers (x, y): any tile of its footprint finds it. */
   buildingAt(x: number, y: number): Building | undefined {
     return this.buildings.at(x, y);
   }
-  terrainMul(x: number, y: number): number {
-    const t = terrainAt(this.map, x, y);
+  /**
+   * What the ground of (x, y) multiplies a price by. For a piece of track, pass its lines: with the
+   * card Forest Trail, Narrow Gauge pays on forest, hill, rock and mountain what it pays on grass.
+   */
+  terrainMul(x: number, y: number, line?: { cls: TrackClass; cls2?: TrackClass }): number {
+    let t = terrainAt(this.map, x, y);
+    const narrow = line?.cls === 'narrow' && (line.cls2 ?? 'narrow') === 'narrow';
+    if (narrow && TRAIL_TERRAIN.includes(t) && hasResearch('forest_trail')) t = Terrain.Grass;
     const base = (trackData.terrainCost as Record<string, number>)[TERRAIN_NAMES[t]] ?? 0;
     return base * biomeDef(biomeAt(this.map, x, y)).trackCostMul;
   }
@@ -653,6 +686,21 @@ export class Builder {
   private refund(cost: Cost, x: number, y: number) {
     if (this.free) return;
     this.intakeAt(x, y)?.refund(cost, rules.refundRate, true);
+  }
+  /**
+   * The share of its list price a removed or replaced piece of track gives back: the refund rate,
+   * or with the card Salvaged Rail all that is not worn off it, so that taking a worn piece up and
+   * laying it again is no free repair. Under a build cost below 1, all is the list price at that
+   * cost, never more than was paid.
+   */
+  private trackRefundRate(p: TrackPiece) {
+    if (!hasResearch('salvaged_rail')) return rules.refundRate;
+    return Math.max(rules.refundRate, Math.min(1, rules.buildCostMul) * p.wear.health);
+  }
+  private refundTrack(p: TrackPiece, x: number, y: number) {
+    if (this.free) return;
+    const cost = pieceCost(p.kind, p.cls, p.cls2);
+    this.intakeAt(x, y)?.refund(cost, this.trackRefundRate(p), true);
   }
   /**
    * Give back all that was delivered to a site, whole and past the refund rate: to the store that
@@ -784,7 +832,8 @@ export class Builder {
   private eachCrew(add: (x: number, y: number, crew: number) => void) {
     for (const s of this.stations) add(s.x, s.y, s.crew);
     for (const d of this.decor.values()) add(d.x, d.y, decorDef(d.id).crew);
-    for (const b of this.buildings.values()) if (!b.work) add(b.x, b.y, buildingDef(b.id).crew);
+    for (const b of this.buildings.values())
+      if (!shutByWork(b.work, buildingLevel(b))) add(b.x, b.y, buildingDef(b.id).crew);
   }
   /** Crew of everything built, `crewSites` added up (trains add their own). */
   crewTotal() {
@@ -920,10 +969,11 @@ export class Builder {
     }
     return { ok: true, cost: {} };
   }
-  /** Power plants at work: one being upgraded gives no power. */
+  /** Power plants at work: one shut by a work (`shutByWork`) gives no power. */
   plantCount() {
     let n = 0;
-    for (const b of this.buildings.values()) if (!b.work && givesPower(b)) n++;
+    for (const b of this.buildings.values())
+      if (!shutByWork(b.work, buildingLevel(b)) && givesPower(b)) n++;
     return n;
   }
   /**
@@ -1274,7 +1324,7 @@ export class Builder {
         }
     }
     let mul = 0;
-    for (const t of tiles) mul = Math.max(mul, this.terrainMul(t.x, t.y));
+    for (const t of tiles) mul = Math.max(mul, this.terrainMul(t.x, t.y, item));
     return { ok: true, cost: this.priced(pieceCost(kind, item.cls, item.cls2), mul) };
   }
   /**
@@ -1321,9 +1371,13 @@ export class Builder {
     return step > 1 && !this.bridgeAt(lo.x, lo.y);
   }
   refundFor(p: TrackPiece): Cost {
-    return this.free
-      ? {}
-      : scaleCost(pieceCost(p.kind, p.cls, p.cls2), rules.buildCostMul * rules.refundRate);
+    if (this.free) return {};
+    const cost = pieceCost(p.kind, p.cls, p.cls2);
+    if (!hasResearch('salvaged_rail'))
+      return scaleCost(cost, rules.buildCostMul * rules.refundRate);
+    // each part rounded down, as the store takes it back
+    const rate = this.trackRefundRate(p);
+    return Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, Math.floor(v * rate)]));
   }
   placeTrack(x: number, y: number, item: TrackItem, rot: number): boolean {
     const c = this.checkTrack(x, y, item, rot);
@@ -1339,7 +1393,7 @@ export class Builder {
     )
       return false;
     if (!this.pay(c, x, y)) return false;
-    if (existing) this.refund(pieceCost(existing.kind, existing.cls, existing.cls2), x, y);
+    if (existing) this.refundTrack(existing, x, y);
     this.layTrack(x, y, item, rot);
     sfx('build.place');
     return true;
@@ -1609,7 +1663,7 @@ export class Builder {
     const anchor = this.track.anchorOf(x, y);
     this.log?.track(anchor.x, anchor.y, null);
     this.track.removeAt(x, y);
-    this.refund(pieceCost(p.kind, p.cls, p.cls2), x, y);
+    this.refundTrack(p, x, y);
     this.trackChanged(tiles);
     sfx('build.remove');
     return true;
@@ -1698,7 +1752,7 @@ export class Builder {
     const dig = this.checkDig(tiles, 0);
     const rail: Cost = {};
     for (const t of tiles) {
-      const c = this.priced(pieceCost('straight', cls), this.terrainMul(t.x, t.y));
+      const c = this.priced(pieceCost('straight', cls), this.terrainMul(t.x, t.y, { cls }));
       for (const [k, v] of Object.entries(c)) rail[k] = (rail[k] ?? 0) + v;
     }
     if (!dig.ok) return { ok: false, reason: dig.reason, dig, rail };
@@ -1754,7 +1808,10 @@ export class Builder {
         step = drillLine(p.item)
           ? {
               ok: true,
-              cost: this.priced(pieceCost('straight', p.item.cls), this.terrainMul(p.x, p.y)),
+              cost: this.priced(
+                pieceCost('straight', p.item.cls),
+                this.terrainMul(p.x, p.y, p.item),
+              ),
             }
           : { ok: false, cost: {}, reason: STR.build.drillLine };
       else {

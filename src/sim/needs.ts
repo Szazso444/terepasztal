@@ -12,6 +12,7 @@ import needsJson from '../data/needs.json';
 import houseJson from '../data/houses.json';
 import { CARGO, cargoDef, cargoName } from './cargo';
 import { isHiddenAge } from './ages';
+import { MARKET_DAY_PAY_MUL, hasResearch, isMarketDay, researchMul } from './researchEffects';
 import { rules, daySeconds, weekSeconds } from './rules';
 import { seasonOf, type Season } from './weather';
 import { STR } from '../strings';
@@ -229,7 +230,14 @@ export class Needs {
   /** Units a resident uses a week, this season. */
   private rate(n: NeedDef) {
     if (n.good === 'food') return rules.wheatPerCrew;
-    return n.perWeek! * rules.needsMul * (n.season?.[seasonOf(this.dayOf())] ?? 1);
+    return n.perWeek! * rules.needsMul * this.seasonFactor(n);
+  }
+  private seasonFactor(n: NeedDef) {
+    const season = seasonOf(this.dayOf());
+    const factor = n.season?.[season] ?? 1;
+    return n.id === 'heating' && season === 'winter' && hasResearch('tiled_stove')
+      ? Math.min(factor, n.season?.autumn ?? 1)
+      : factor;
   }
   private drawn(n: NeedDef, store: ResourceStore) {
     return n.good === 'power' ? this.d.stores().grid : store;
@@ -292,7 +300,8 @@ export class Needs {
     const daily = (residents * this.rate(n)) / 7;
     const days = daily > 0 ? store.get(n.good) / daily : null;
     const base = n.price ?? cargoDef(n.good).price;
-    return { days, price: base * stockPriceMul(days ?? Infinity) };
+    const research = researchMul('town') * (isMarketDay(this.dayOf()) ? MARKET_DAY_PAY_MUL : 1);
+    return { days, price: base * stockPriceMul(days ?? Infinity) * research };
   }
 
   /** Draw what the houses use over `gdt`, count who went without, and take the payment. */

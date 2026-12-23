@@ -17,6 +17,7 @@ import { isHiddenAge, shownAge } from './ages';
 import {
   BUILDING_DEFS,
   buildingDef,
+  buildingLevel,
   buildingRate,
   buildingRecipe,
   buildingSpan,
@@ -33,6 +34,7 @@ import {
   type ResearchField,
   type ResearchId,
 } from './researchEffects';
+import { shutByWork } from './upgrade';
 
 export interface ResearchCard {
   id: ResearchId;
@@ -242,7 +244,8 @@ export class Research {
   /** The finished laboratories of the map. */
   laboratories(): Building[] {
     const out: Building[] = [];
-    for (const b of this.d.buildings()) if (buildingDef(b.id).laboratory && !b.work) out.push(b);
+    for (const b of this.d.buildings())
+      if (buildingDef(b.id).laboratory && !shutByWork(b.work, buildingLevel(b))) out.push(b);
     return out;
   }
   /** Is a finished laboratory within reach of the station? */
