@@ -4,7 +4,7 @@
  * line the trains run on, through curves, switches, crossings, slopes and bridges. Free of Pixi.
  */
 import { tileToWorld, type Vec2 } from '../engine/iso';
-import { STAY_ANCHOR } from '../art/electric';
+import { MAST, STAY_ANCHOR } from '../art/electric';
 import { UP_TILE_PX } from '../sim/body';
 import type { SupplyKind } from '../sim/catenary';
 import { linkPoints } from '../world/trackGeom';
@@ -15,12 +15,13 @@ export const TILE_M = 6.24;
 /** World px one metre of height covers. */
 export const M_PX = UP_TILE_PX / TILE_M;
 /** Heights over the rail head, metres: the contact wire, the carrier at a mast and midway, a mast. */
-export const WIRE_M = 5.3;
-export const CARRIER_M = 6.5;
-export const CARRIER_MID_M = 5.7;
-export const MAST_M = 7.2;
-/** A mast's foot from the centre line of its track, tiles (3 m). */
-export const MAST_REACH = 3 / TILE_M;
+export const WIRE_M: number = MAST.contact;
+export const CARRIER_M: number = MAST.carrier;
+/** The carrier hangs this far lower midway than at its supports. */
+export const CARRIER_MID_M = CARRIER_M - 0.8;
+export const MAST_M: number = MAST.height;
+/** A mast's foot from the centre line of its track, tiles. */
+export const MAST_REACH = MAST.reach / TILE_M;
 /** No mast stands closer than this to any track's centre line, tiles. */
 const CLEAR = 0.42;
 /** Supports closer than this along different runs share one mast, tiles. */
@@ -29,6 +30,12 @@ const SHARE = 0.7;
 const BEHIND = 0.25;
 /** How a mast with both sides taken is moved along its span, tiles, nearest first. */
 const MOVES = [0, 0.5, -0.5, 1, -1, 1.5, -1.5];
+/**
+ * The height the wire comes down to in a tunnel, under the crown of a portal's arch (34 px), and
+ * the tiles of open line it takes to come down.
+ */
+export const TUNNEL_WIRE_M = 4.9;
+const RAMP = 2.5;
 /** A stay's block: how far out from the mast, away from the track, and past the end, tiles. */
 const STAY_OUT = 0.22,
   STAY_PAST = 0.3;
@@ -99,6 +106,8 @@ export interface MastPlan {
   anchor: boolean;
   stay: { from: Vec2; to: Vec2; foot: Vec2; at: Vec2 } | null;
   cap?: number;
+  /** it holds a wire that comes down to a tunnel */
+  low: boolean;
   /** behind its track, seen from the camera */
   far: boolean;
   hv: boolean;
@@ -364,6 +373,32 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
 
   const held = runs.map(supportsOf);
 
+  /** the tunnel tiles round each tile, asked once: most have none */
+  const tunnels = new Map<number, Vec2[]>(),
+    round = (tx: number, ty: number) => {
+      const key = ty * source.track.w + tx;
+      let list = tunnels.get(key);
+      if (!list) {
+        const reach = Math.ceil(RAMP);
+        list = [];
+        for (let y = ty - reach; y <= ty + reach; y++)
+          for (let x = tx - reach; x <= tx + reach; x++)
+            if (source.tunnel(x, y)) list.push({ x, y });
+        tunnels.set(key, list);
+      }
+      return list;
+    };
+  /** how much lower than on open line both wires hang at a tile position, metres */
+  const dropAt = (p: Vec2): number => {
+    let near = RAMP;
+    for (const t of round(Math.round(p.x), Math.round(p.y))) {
+      const ox = Math.max(0, Math.abs(p.x - t.x) - 0.5),
+        oy = Math.max(0, Math.abs(p.y - t.y) - 0.5);
+      near = Math.min(near, Math.hypot(ox, oy));
+    }
+    return (WIRE_M - TUNNEL_WIRE_M) * (1 - near / RAMP);
+  };
+
   /** the mast that would hold the run at arc `s`, on open line */
   const standAt = (run: Run, s: number) => {
     const { p, tx, ty, edge } = onRun(run, s);
@@ -416,16 +451,17 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
     const { foot, p, tx, ty, edge, s } = found;
     list[i] = s;
     const rail = source.rail(p.x, p.y),
+      drop = dropAt(p),
       at = (q: Vec2, m: number): Vec2 => {
         const w = tileToWorld(q.x, q.y);
         return { x: w.x, y: w.y + rail - m * M_PX };
       },
       arm: Vec2[][] = [
         // the stay from the top of the mast, the bracket, and the arm that holds the contact wire
-        [at(foot, MAST_M), at(p, CARRIER_M)],
-        [at(foot, CARRIER_M - 0.5), at(p, CARRIER_M)],
-        [at(foot, WIRE_M + 0.3), at(p, WIRE_M)],
-        [at(p, CARRIER_M), at(p, WIRE_M)],
+        [at(foot, MAST_M), at(p, CARRIER_M - drop)],
+        [at(foot, CARRIER_M - 0.5 - drop), at(p, CARRIER_M - drop)],
+        [at(foot, WIRE_M + 0.3 - drop), at(p, WIRE_M - drop)],
+        [at(p, CARRIER_M - drop), at(p, WIRE_M - drop)],
       ];
     let stay: MastPlan['stay'] = null;
     if (anchor) {
@@ -453,6 +489,7 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       arm,
       anchor: anchor !== 0,
       stay,
+      low: drop > 0.05,
       cap: source.cap?.(Math.round(foot.x), Math.round(foot.y)),
       far: foot.x + foot.y < p.x + p.y - 0.05,
       hv: edge.kind === 'hv_catenary',
@@ -471,14 +508,15 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
         along = (u: number) => from + (back ? edge.length - u : u),
         tunnel = source.tunnel(edge.x, edge.y),
         hang = (u: number) => {
-          const p = pointAt(edge.pts, at, u);
+          const p = pointAt(edge.pts, at, u),
+            drop = dropAt(p);
           return {
-            top: screen(p, p, carrierAt(supports, along(u))),
-            low: screen(p, p, WIRE_M),
+            top: screen(p, p, carrierAt(supports, along(u)) - drop),
+            low: screen(p, p, WIRE_M - drop),
           };
         };
       const contact = edge.pts.map((p) => {
-        const s = screen(p, p, WIRE_M);
+        const s = screen(p, p, WIRE_M - dropAt(p));
         return { x: p.x, y: p.y, sx: s.x, sy: s.y };
       });
       const carrier: Vec2[] = [],
