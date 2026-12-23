@@ -23,7 +23,7 @@ const PYLON_ARMS = [
   { h: 15.8, half: 2.2 },
 ];
 const EARTH_M = 17;
-const POLE_ARM = { h: 7.6, half: 0.9 };
+const POLE_ARM = { h: 5.7, half: 0.9 };
 /** where the pole stands beside its tile, in tiles (`decorOffset`) */
 const POLE_AT = { x: 0.3, y: -0.3 };
 /** height of the gantry the wires end on at a plant: over its lower roof */
