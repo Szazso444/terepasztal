@@ -11,6 +11,8 @@
  *   tall    `_shade`, the shadow it throws on the ground away from the sun (upper left)
  *   rock    `_shade` as above, `_under`, its foot going on down under the water, and `_foam`, the
  *           broken light ring where it stands in water
+ *           `src/render/water/isleFeet.json` holds where it meets the water (feetOf,
+ *           tools/searock-sprites.mjs), for the water's shader, which draws the foam where it can
  *   small   nothing more: a soft contact shadow is in the picture
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -22,8 +24,10 @@ import { packFrames } from './illustrated-sprites.mjs';
 import { cell, cutCell } from './interface-icons.mjs';
 import { isMain } from './is-main.mjs';
 import { lanczos, sharpen } from './resource-icons.mjs';
+import { feetJson, feetOf } from './searock-sprites.mjs';
 
 export const SOURCE_DIR = 'assets/source/islands-2026-12-22';
+export const FEET = 'src/render/water/isleFeet.json';
 const DEFAULT_ASSETS = 'public/assets';
 /** Texels to a world pixel. */
 export const RESOLUTION = 4;
@@ -308,10 +312,19 @@ const samePng = (path, png) => {
   return shipped.width === png.width && Buffer.compare(shipped.data, png.data) === 0;
 };
 
+const sameText = (path, text) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n') === text;
+
 /** Builds the atlas from the sheets; writes it unless `check` is set. */
 export function run({ source = SOURCE_DIR, assets = DEFAULT_ASSETS, check = false } = {}) {
   const items = SHEETS.flatMap(({ file, cells, pieces }) =>
       finishSheet(PNG.sync.read(readFileSync(join(source, file))), cells, pieces),
+    ),
+    feet = feetJson(
+      Object.fromEntries(
+        items
+          .filter((f) => items.some((o) => o.key === `${f.key}_under`))
+          .map((f) => [f.key, feetOf(f.png, f.ax, f.ay)]),
+      ),
     ),
     { sheet, frames } = packFrames(items, 2048),
     text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',
@@ -319,13 +332,13 @@ export function run({ source = SOURCE_DIR, assets = DEFAULT_ASSETS, check = fals
     jsonPath = join(assets, 'isle.json');
   if (check)
     return {
-      same:
-        readFileSync(jsonPath, 'utf8').replaceAll('\r\n', '\n') === text && samePng(pngPath, sheet),
+      same: sameText(jsonPath, text) && sameText(FEET, feet) && samePng(pngPath, sheet),
       items,
       sheet,
     };
   writeFileSync(pngPath, PNG.sync.write(sheet));
   writeFileSync(jsonPath, text);
+  writeFileSync(FEET, feet);
   return { same: false, items, sheet };
 }
 

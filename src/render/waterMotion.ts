@@ -1011,7 +1011,8 @@ export class WaterMotion {
     this.drawShore(clock, view, wind);
     this.drawCaps(clock, view, rows, wind);
     foam.end();
-    this.rainRings(clock, view, rain);
+    // the water's shader has rings of its own (water/sky.ts)
+    if (this.layered) this.rainRings(clock, view, rain);
     const { w, flowDir } = map;
     const inView = this.inView;
     inView.length = 0;

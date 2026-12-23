@@ -15,6 +15,7 @@ import { levelAt } from '../world/elevation';
 import { Biome, climateAtIndex, Terrain, type GameMap } from '../world/tiles';
 import type { BankContext, BankPiece } from './riverBank';
 import { onWall } from './scatter';
+import { SUNKEN } from './seaRocks';
 import { surfaceNoise } from './terrainMaterials';
 import { shoreOf, type Shore } from './water/shore';
 
@@ -23,8 +24,6 @@ export interface IslePiece extends BankPiece {
   flat?: boolean;
   /** drawn the other way round; only for a piece whose light does not show it */
   flip?: boolean;
-  /** its size against the picture's own, 1 where it is left out */
-  size?: number;
   /** the shadow alone, of a palm the map itself has here */
   shadow?: boolean;
 }
@@ -86,6 +85,15 @@ const SIZED =
 /** What stands out from far off: drawn in the far view too (riverBankView.ts). */
 export const FAR_ISLE =
   /^isle\/(palm|almond|banana|hut|shelter|wreck|reef|crag|shelf|boulders|leaning|skerry|twins|mossy)/;
+/** The stones a wave breaks on with a burst of spray, and how high (as SPRAYED, seaRocks.ts). */
+export const ISLE_SPRAYED: Readonly<Record<string, number>> = {
+  'isle/crag': 1,
+  'isle/reef_x': 0.9,
+  'isle/reef_y': 0.9,
+  'isle/leaning': 0.75,
+  'isle/boulders': 0.7,
+  'isle/shelf': 0.6,
+};
 /** Low plants and finds: behind rails they lie on the ground (riverBankView.ts). */
 export const LOW_ISLE: ReadonlySet<string> = new Set([
   ...[...TURNS].filter((id) => id !== 'isle/skerry'),
@@ -325,10 +333,24 @@ function spotsNear(map: GameMap, shore: Shore, x: number, y: number) {
 }
 
 /** Whether a stone or plant of the bank (riverBank.ts) leaves the spots on the beach free. */
-export function clearOfSpots(map: GameMap, p: { id: string; x: number; y: number }) {
+export function clearOfSpots(map: GameMap, p: { x: number; y: number }, room = 0.2) {
   return spotsNear(map, shoreOf(map), Math.round(p.x), Math.round(p.y)).every(
-    (o) => Math.hypot(o.x - p.x, o.y - p.y) >= roomOf(o.id) + 0.2,
+    (o) => Math.hypot(o.x - p.x, o.y - p.y) >= roomOf(o.id) + room,
   );
+}
+
+/** How far from a spot's pieces a rock of the sea keeps: a boat has to come in. */
+const SEA_ROOM = 0.7;
+/** Tiles round an island in which the sea has no rocks but the island's. */
+const OWN_ROCKS = 2;
+/** Whether a rock of the sea (seaRocks.ts) would stand by an island or a spot, which have their own. */
+export function hasOwnRocks(map: GameMap, p: BankPiece) {
+  if (!p.foam && !SUNKEN.has(p.id)) return false;
+  const x = Math.round(p.x),
+    y = Math.round(p.y);
+  for (let dy = -OWN_ROCKS; dy <= OWN_ROCKS; dy++)
+    for (let dx = -OWN_ROCKS; dx <= OWN_ROCKS; dx++) if (onIsle(map, x + dx, y + dy)) return true;
+  return !clearOfSpots(map, p, SEA_ROOM);
 }
 
 /** The palm drawn for one the map has at (x, y): it leans out over the water it stands by. */
@@ -409,7 +431,7 @@ export function isleFor(map: GameMap, x: number, y: number, ctx: BankContext): I
     const piece: IslePiece = { id, x: px, y: py, foam };
     if (FLAT.has(id)) piece.flat = true;
     if (TURNS.has(id) && r < 0.5) piece.flip = true;
-    if (SIZED.test(id)) piece.size = 0.78 + 0.36 * ((r * 7.3) % 1);
+    if (SIZED.test(id)) piece.scale = 0.78 + 0.36 * ((r * 7.3) % 1);
     out.push(piece);
     taken.push(piece);
     return true;

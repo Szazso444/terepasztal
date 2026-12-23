@@ -239,6 +239,22 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   one spot to an island (one in about six tiles of a mainland beach) with a hut, a boat or a wreck.
   The pictures are the atlas group `isle` (`tools/isle-sprites.mjs`). All of it is a function of the
   seed, the position and the terrain, and gives way to whatever is built.
+- What the shader lays on the map comes from three sheets painted once at the start, as numbers that
+  repeat both ways: stones in groups and the floor of sand and weed (`bottomPaint.ts`), drawn as the
+  camera sees them and lit from the upper left, and the swells, small waves and dashes of the open
+  water (`surfacePaint.ts`), drawn with the wind blowing down the sheet. A group of stones shows or
+  hides as a whole. A lake has the sea's colours and is only shallower (`LAKE_DEPTH`, `field.ts`).
+- The water's drawing goes on seven tiles past the map's outline (`edge.ts`) and thins out over the
+  edge strip, and the coast along the outline is part of its field: a shore with shallows and a
+  bottom like any other. `paintCoast` is drawn only where the shader is not. Even where `coastShore`
+  lies on the outline the water stands 0.36 to 0.8 tile in (`coastShallows`), seen through: such a
+  tile is still land and may be built on.
+- Dusk, night and rain change the water beyond the tint over the whole picture
+  (`src/render/water/sky.ts`): slate and violet water with warm glints toward the low sun on the
+  left; blue-black open water with the moon's path, which keeps its place in the view; every boat's
+  lantern, harbour lamp and lit window near water (`shoreLights.ts`) drawn out downward, and the
+  lighthouse's beam on the wave tops; in rain a grey-green sea with rings and squalls. A fair day
+  costs nothing.
 - The map's corners are round (2026-12-21): `coastShore` is the arc of a circle of `CORNER_RADIUS`
   = 4 tiles at each corner, the bays are broader (1.3 tiles) and the inlets deeper (1.3) than they
   were (0.6, 0.8), up to `COAST_WOBBLE` = 4 tiles in, and `seaCovers` hides a tree or stone whose

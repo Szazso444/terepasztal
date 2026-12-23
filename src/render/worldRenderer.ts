@@ -61,8 +61,10 @@ import { palmAt } from './isle';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
-import type { WaterFrame } from './water/parts';
+import type { ShoreLight, WaterFrame } from './water/parts';
+import { lightWater } from './water/shoreLights';
 import { editedShore } from './water/shore';
+import { surge } from './water/surge';
 import { WaterMesh } from './water/waterMesh';
 import { isRiver } from './waterPaint';
 import { bedFor, railLevel, type RailBed } from '../world/railProfile';
@@ -486,6 +488,8 @@ export class WorldRenderer {
   >();
   private surfaces = new SurfaceAssets();
   private windowLights = new Map<string, Sprite>();
+  /** seconds until the windows by the water are looked for again */
+  private shoreLit = 0;
   /** The warm pool of light each lit building throws on the ground at night, by structure. */
   private lightPools = new Map<string, Sprite>();
   /** The landmarks as the game last handed them in (`setLandmarks`). */
@@ -557,6 +561,7 @@ export class WorldRenderer {
     standing: [],
     standingVersion: 0,
     lanterns: [],
+    shoreLights: [],
   };
   /** The game is paused: the boats and the swans stay where they are. */
   paused = false;
@@ -624,6 +629,7 @@ export class WorldRenderer {
         revealed: (x, y) => this.isBuilt(x, y),
         lag: (i) => (this.lags ??= lagsOf(map))(i),
         lost: () => {
+          this.coast.renderable = true;
           this.landscape.paintWater();
           this.waterMotion?.drawLayers();
         },
@@ -762,9 +768,12 @@ export class WorldRenderer {
       this.fog,
       this.fogHem,
       this.stripFront,
+      ...(this.water ? [this.water.front] : []),
       this.reefFront,
       this.overlay,
     );
+    // the water's own drawing has the coast in it
+    this.coast.renderable = !this.water?.drawn;
     // Pixi's culler measured every child of these layers each frame; they are culled by chunk
     // instead (chunkCull.ts), keeping their children, and so the depth order, as they are
     cullByChunk(this.root, [
@@ -805,6 +814,7 @@ export class WorldRenderer {
       surface: (x, y) => this.surfacePoint(x, y),
       tint: () => this.propTint,
       behindRails: (x, y) => this.behindRails(Math.round(x), Math.round(y)),
+      foams: () => this.water?.drawn === true,
       hidden: (x, y) => this.beamOver(x, y),
       sway: (s, key) =>
         this.treeSway.add(s, 'palm', (level) => this.surfaces.faded(key, atlas.get(key), level)),
@@ -1710,7 +1720,8 @@ export class WorldRenderer {
     this.strip.update(dt);
     this.reefs?.update(dt, this.waterClock, this.movingWater);
     this.dressing.update(this.view, dt);
-    this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater);
+    if (this.wind) surge.blow(this.view, this.wind, this.movingWater ? dt : 0);
+    this.banks.update(dt, this.waterClock, this.waterLife > 0, this.movingWater, this.view);
     this.banks.floaters.update(
       this.paused ? 0 : dt,
       dt,
@@ -1798,6 +1809,35 @@ export class WorldRenderer {
     this.updateFields();
   }
 
+  /** The lit windows by the water, looked for again once a second while it is dark. */
+  private lightShore(dt: number) {
+    this.shoreLit -= dt;
+    if (this.shoreLit > 0 || this.forWater.night <= 0.02) return;
+    this.shoreLit = 1;
+    const out: ShoreLight[] = [];
+    for (const [id, { texture, anchor, position, scale }] of this.windowLights) {
+      const spots = this.surfaces.windowSpots.get(texture),
+        on = this.structureAnchors.get(id);
+      if (!spots?.length || !on || !this.structures.get(id)?.visible) continue;
+      const width = texture.width * scale.x,
+        height = texture.height * scale.y;
+      lightWater(
+        this.map,
+        (x, y) => this.elevationOf(x, y),
+        {
+          left: position.x - anchor.x * width,
+          top: position.y - anchor.y * height,
+          width,
+          height,
+          ground: this.elevationOf(on.x, on.y),
+        },
+        spots,
+        out,
+      );
+    }
+    this.forWater.shoreLights = out;
+  }
+
   /** Hands the water's shader the frame (water/parts.ts). */
   private drawWater(dt: number) {
     const { water, forWater: f, view } = this;
@@ -1820,6 +1860,7 @@ export class WorldRenderer {
     f.standing = this.banks.standing;
     f.standingVersion = this.banks.standingVersion;
     f.lanterns = floaters.lanterns;
+    this.lightShore(dt);
     water.update(f);
   }
 
@@ -3785,6 +3826,7 @@ export class WorldRenderer {
   }
   /** How much of the map's own rim shows, 0 to 1: the far view hides one that lies out in the dark. */
   showRim(alpha: number) {
+    if (this.water) this.water.rimShown = alpha;
     for (const layer of [
       this.border,
       this.coast,

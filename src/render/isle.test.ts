@@ -3,8 +3,18 @@ import banks from '../../public/assets/banks.json';
 import isle from '../../public/assets/isle.json';
 import { emptyMap, generateMap } from '../world/mapgen';
 import { Biome, climateAtIndex, Terrain, type GameMap } from '../world/tiles';
-import { isleFor, LOW_ISLE, onIsle, palmAt, type IslePiece } from './isle';
+import {
+  hasOwnRocks,
+  ISLE_SPRAYED,
+  isleFor,
+  LOW_ISLE,
+  onIsle,
+  palmAt,
+  type IslePiece,
+} from './isle';
 import type { BankContext } from './riverBank';
+import { seaRocksFor, SUNKEN } from './seaRocks';
+import feet from './water/isleFeet.json';
 import { shoreOf } from './water/shore';
 
 const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
@@ -84,6 +94,26 @@ describe('islands and beaches', () => {
       }
     });
     expect(wet).toBeGreaterThan(5);
+  });
+
+  it('have a foot in the water for every stone, for the foam and the spray', () => {
+    for (const p of seen.flat()) if (p.foam) expect(Object.keys(feet)).toContain(p.id);
+    for (const id of Object.keys(ISLE_SPRAYED)) expect(Object.keys(feet)).toContain(id);
+  });
+
+  it('have one family of rock: no rock of the sea by an island, and those elsewhere stay', () => {
+    let kept = 0;
+    maps.forEach((map) => {
+      for (let y = 0; y < map.h; y++)
+        for (let x = 0; x < map.w; x++)
+          for (const p of seaRocksFor(map, x, y, open)) {
+            if (!p.foam && !SUNKEN.has(p.id)) expect(hasOwnRocks(map, p)).toBe(false);
+            else if ([-1, 0, 1].some((b) => [-1, 0, 1].some((a) => onIsle(map, x + a, y + b))))
+              expect(hasOwnRocks(map, p), `${p.id} at ${x},${y}`).toBe(true);
+            else if (!hasOwnRocks(map, p)) kept++;
+          }
+    });
+    expect(kept).toBeGreaterThan(20);
   });
 
   it('give way: a tile built on, paved or under a deck takes nothing, nor does a footing beside it', () => {

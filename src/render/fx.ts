@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { CanvasSource, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { AtlasRegistry } from '../engine/atlas';
 import { tileToWorld } from '../engine/iso';
 import type { Station } from '../sim/stations';
@@ -409,6 +409,45 @@ export function streakRotation(vx: number, vy: number) {
   return Math.atan2(STREAK_SLANT, 1) - Math.atan2(vx, vy);
 }
 
+/** Screen px a streak is long before its scale, and its texels per px. */
+const STREAK_LONG = 26,
+  STREAK_RES = 2;
+let streak: Texture | null = null;
+/**
+ * A falling drop drawn smooth, at the atlas streak's slant: a hairline that comes out of nothing
+ * and is brightest near its lower end. Null where nothing can be painted (Node).
+ */
+function smoothStreak(): Texture | null {
+  if (streak || typeof document === 'undefined') return streak;
+  const canvas = document.createElement('canvas'),
+    across = Math.abs(STREAK_SLANT) * STREAK_LONG;
+  canvas.width = Math.ceil((across + 4) * STREAK_RES);
+  canvas.height = (STREAK_LONG + 4) * STREAK_RES;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.scale(STREAK_RES, STREAK_RES);
+  const fade = ctx.createLinearGradient(0, 2, 0, STREAK_LONG + 2);
+  fade.addColorStop(0, 'rgba(214, 228, 240, 0)');
+  fade.addColorStop(0.75, 'rgba(222, 234, 244, 0.6)');
+  fade.addColorStop(1, 'rgba(236, 244, 250, 0.75)');
+  ctx.strokeStyle = fade;
+  ctx.lineWidth = 1.1;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(2 + across, 2);
+  ctx.lineTo(2, STREAK_LONG + 2);
+  ctx.stroke();
+  streak = new Texture({
+    source: new CanvasSource({
+      resource: canvas,
+      resolution: STREAK_RES,
+      scaleMode: 'linear',
+      autoGenerateMipmaps: true,
+    }),
+  });
+  return streak;
+}
+
 /**
  * Screen-space rain streaks, slanted by the wind; density follows the weather intensity. The mask
  * keeps them to the map: none falls on the dark outside it.
@@ -455,14 +494,18 @@ export class Rain {
   ) {
     const want = Math.round(intensity * 520);
     while (this.drops.length < want) {
-      const f = this.atlas.get('fx/rain');
-      const s = new Sprite(f.texture);
-      s.anchor.set(f.anchorX, f.anchorY);
+      const f = this.atlas.get('fx/rain'),
+        smooth = smoothStreak(),
+        s = new Sprite(smooth ?? f.texture);
+      if (smooth) s.anchor.set(0.5);
+      else s.anchor.set(f.anchorX, f.anchorY);
       s.position.set(Math.random() * (w + 200) - 100, Math.random() * h);
-      s.scale.set(1.4 + Math.random() * 0.8);
+      // near drops are longer, brighter and faster than far ones
+      const near = Math.random();
+      s.scale.set(smooth ? 0.7 + 0.75 * near : 1.4 + near * 0.8);
       this.root.addChild(s);
-      s.alpha = 0.7 + Math.random() * 0.3;
-      this.drops.push({ s, pace: 0.85 + Math.random() * 0.3 });
+      s.alpha = smooth ? 0.45 + 0.55 * near : 0.7 + near * 0.3;
+      this.drops.push({ s, pace: 0.85 + near * 0.3 });
     }
     while (this.drops.length > want) this.drops.pop()!.s.destroy();
     this.root.visible = this.drops.length > 0;

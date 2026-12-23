@@ -1,3 +1,4 @@
+import { EDGE_SEA, EDGE_THINS } from './edge';
 import { FAR, LAG_MAX, NEAR, SHELF_MAX } from './field';
 import { NOISE_SIZE } from './noise';
 import type { Uniforms, WaterPart } from './parts';
@@ -28,7 +29,11 @@ import type { Uniforms, WaterPart } from './parts';
  *   sand, rock, green   what the nearest shore is of, together 1
  *   river, lake, sea    whose water it is, together 1; soft over a tile at a mouth
  *   wet    1 on water, 0 on land, soft over the painter's own edge
- *   seen   0 where a nearer bank hides the point or a fall's foam lies; the assembly applies it
+ *   seen   0 where a nearer bank hides the point or a fall's foam lies, and where the sea past the
+ *          map's edge thins out; the assembly applies it
+ *   past   tiles past the map's outline, below 0 on the map: the drawing goes on over the sea round
+ *          it (edge.ts), where a part's own picture of the map (`(w.p + 0.5) / uMap`) only repeats
+ *          its last row
  *   texel  tiles a screen pixel spans: what is finer than about 2 of it only shimmers
  * and written by the parts:
  *   color  what the mesh shows, plain (not multiplied by alpha)
@@ -100,7 +105,7 @@ struct Water {
   vec2 way; float lag; float shelf;
   float sand; float rock; float green;
   float river; float lake; float sea;
-  float wet; float texel; float seen;
+  float wet; float texel; float seen; float past;
   vec3 color; float alpha; vec3 glow;
 };
 float near01(float from, float to, float v) { return smoothstep(from, to, v); }
@@ -113,8 +118,9 @@ void lay(inout Water w, vec3 c, float a) {
 void layTexel(inout Water w, vec4 t, float a) {
   lay(w, t.rgb / max(t.a, 0.004), t.a * a);
 }
+float noiseLod;
 vec4 noiseAt(vec2 tiles, float size) {
-  return textureLod(uNoise, tiles / size, max(0.0, log2(${f(NOISE_SIZE / 32)} / (size * uZoom))));
+  return textureLod(uNoise, tiles / size, max(0.0, noiseLod - log2(size)));
 }
 float bump(vec2 tiles, float size) {
   return noiseAt(tiles - SUN * size * 0.012, size).r - noiseAt(tiles + SUN * size * 0.012, size).r;
@@ -126,10 +132,17 @@ vec2 downwind(vec2 v) {
 const READ = `
 Water readWater() {
   Water w;
-  vec2 uv = (vTile + 0.5) / uMap;
-  vec4 near = texture(uNear, uv);
-  vec4 lie = texture(uLie, uv);
-  vec4 way = texture(uWay, uv);
+  noiseLod = log2(${f(NOISE_SIZE / 32)} / uZoom);
+  // the field goes on past the map's outline, over the sea round it
+  vec2 uv = (vTile + 0.5 + uRim) / (uMap + 2.0 * uRim);
+  vec2 past = max(-0.5 - vTile, vTile + 0.5 - uMap);
+  vec4 near = textureLod(uNear, uv, 0.0);
+  // the open sea, the most of what is drawn: no shore near enough to tell anything of it
+  vec4 lie = vec4(1.0, 0.0, 0.0, 1.0), way = vec4(0.5, 0.5, 0.0, 0.6);
+  if (near.b < 0.998 || near.g < ${f((FAR - 0.6) / FAR)} || near.a > 0.0) {
+    lie = textureLod(uLie, uv, 0.0);
+    way = textureLod(uWay, uv, 0.0);
+  }
   w.p = vTile;
   w.at = vTile + uOrigin;
   w.px = vPx;
@@ -146,7 +159,9 @@ Water readWater() {
   w.lag = way.b * ${f(LAG_MAX)};
   w.shelf = way.a * ${f(SHELF_MAX)};
   w.wet = smoothstep(-0.03, 0.03, w.shore);
-  w.seen = smoothstep(0.46, 0.56, lie.a);
+  w.past = max(past.x, past.y);
+  w.seen = smoothstep(0.46, 0.56, lie.a) * smoothstep(uRim - 0.4, ${f(EDGE_THINS)}, w.past)
+    * (w.past > 0.0 ? uRimShown : 1.0);
   w.texel = 1.0 / (32.0 * uZoom);
   w.color = vec3(0.0);
   w.alpha = 0.0;
@@ -165,6 +180,8 @@ export const COMMON = (): Uniforms => ({
   uLife: { value: 1, type: 'f32' },
   uZoom: { value: 1, type: 'f32' },
   uMap: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
+  uRim: { value: EDGE_SEA, type: 'f32' },
+  uRimShown: { value: 1, type: 'f32' },
   uOrigin: { value: new Float32Array([0, 0]), type: 'vec2<f32>' },
 });
 
@@ -211,7 +228,10 @@ ${used.map((p) => `  sum += ${p.name}Light(w);`).join('\n')}
   Water w = readWater();
 ${used.map((p) => `  ${p.name}(w);`).join('\n')}
   float a = clamp(w.alpha, 0.0, 1.0) * w.seen;
-  finalColor = vec4(clamp(w.color, 0.0, 1.0) * a + w.glow * w.seen / max(uTint, vec3(0.05)), a);`;
+  // the sea before the map lies over the night overlay, and takes its colour here
+  bool before = vTile.x > uMap.x - 0.5 || vTile.y > uMap.y - 0.5;
+  finalColor = vec4(clamp(w.color, 0.0, 1.0) * a * (before ? uTint : vec3(1.0))
+    + w.glow * w.seen / (before ? vec3(1.0) : max(uTint, vec3(0.05))), a);`;
   return `${declare(COMMON())}${HEADER}${READ}${pieces.join('\n')}
 void main() {${body}
 }`.replace(/^/, '#version 300 es\nprecision highp float;\n');
