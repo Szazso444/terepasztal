@@ -112,6 +112,19 @@ describe('a line with nowhere to go', () => {
   });
 });
 
+describe('a train longer than the track out of the gate', () => {
+  it('is known before anything is built', () => {
+    const { w, store } = world();
+    w.crafting.recipes.add('mav490').add('narrow_box');
+    const goal = { locos: ['mav490'], wagons: Array<string>(14).fill('narrow_box'), depotId: null };
+    const plan = goalPlan(goal, w);
+    expect(plan.blockers.map((b) => b.kind)).toContain('room');
+    const iron = store.get('iron');
+    expect(buildGoal(goal, w, 0)).toBeNull();
+    expect(store.get('iron')).toBe(iron);
+  });
+});
+
 describe('buildGoal', () => {
   const goal: TrainGoal = { locos: ['rocket', 'mav490'], wagons: ['mine_tub'], depotId: null };
   for (let i = 0; i < 5; i++) goal.wagons.push('mine_tub');

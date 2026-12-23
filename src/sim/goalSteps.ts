@@ -4,14 +4,20 @@
  * materials. A goal of models already owned is only a matter of materials and has no steps.
  */
 import type { Gauge } from '../data/content';
-import { goalDepot, goalPlan, type GoalDeps, type TrainGoal } from './trainGoal';
+import {
+  goalDepot,
+  goalPlan,
+  type Blocker,
+  type GoalDeps,
+  type TrainGoal,
+} from './trainGoal';
 import { consistGauge } from './compat';
 import { itemDef } from '../gacha/items';
 
 export type GoalStep = { done: boolean } & (
   | { kind: 'recipe'; defId: string }
   | { kind: 'depot'; gauge: Gauge }
-  | { kind: 'track'; gauge: Gauge; depotId: number | null }
+  | { kind: 'track'; gauge: Gauge; depotId: number | null; short?: Blocker }
   | { kind: 'stop'; depotId: number | null }
   | { kind: 'materials' }
 );
@@ -29,11 +35,18 @@ export function goalSteps(goal: TrainGoal, deps: GoalDeps): GoalStep[] | null {
   const blocked = (kind: string) => plan.blockers.some((b) => b.kind === kind);
   const depot = goalDepot(goal, deps);
   const depotId = depot?.id ?? null;
-  const track = !!depot && !blocked('gate');
+  const track = !!depot && !blocked('gate') && !blocked('room');
   return [
     ...fresh.map((defId): GoalStep => ({ kind: 'recipe', defId, done: deps.crafting.knows(defId) })),
     { kind: 'depot', gauge, done: !!depot },
-    { kind: 'track', gauge, depotId, done: track },
+    {
+      kind: 'track',
+      gauge,
+      depotId,
+      done: track,
+      // there is track, but the train is longer than it
+      short: blocked('gate') ? undefined : plan.blockers.find((b) => b.kind === 'room'),
+    },
     { kind: 'stop', depotId, done: track && !blocked('stop') },
     { kind: 'materials', done: plan.rows.every((r) => r.short <= 0) },
   ];

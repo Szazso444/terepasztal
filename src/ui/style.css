@@ -6133,13 +6133,6 @@ body.title-up #topbar .now-playing:not(.held) {
 .dp-cars > .btn {
   align-self: center;
 }
-.dp-hint {
-  flex: 1 0 auto;
-  align-self: center;
-  color: var(--text-dim);
-  font-size: 11px;
-  text-align: right;
-}
 .dp-pickt {
   display: inline-flex;
   align-items: center;

@@ -18,6 +18,15 @@ import { trainsWithoutPassingPlace } from './passingPlace';
 import { pieceClassFor, vehicleAccess, consistGauge, gaugeOf } from './compat';
 import { content, type Gauge } from '../data/content';
 
+/** Where a train would appear, or why it cannot. */
+export interface SpawnPreview {
+  gate: { x: number; y: number } | null;
+  depot: Station | null;
+  reason: string | null;
+  stops: StopPlan[];
+  routeFailed: boolean;
+}
+
 /** A line of rails out of a depot's gates, with a station to run to. */
 export interface DepotLine {
   /** the gate the line leaves from; the free one when several gates share the line */
@@ -646,16 +655,73 @@ export class Fleet {
     schedule: (StopPlan | number)[],
     depotId: number | null,
     mode: RouteMode = 'schedule',
-  ): {
-    gate: { x: number; y: number } | null;
-    depot: Station | null;
-    reason: string | null;
-    stops: StopPlan[];
-    routeFailed: boolean;
-  } {
-    const gauge = consistGauge(
-      locoUids.map((u) => this.inventory.byUid(u)).flatMap((l) => (l ? [locoDef(l.defId)] : [])),
+  ): SpawnPreview {
+    const items = locoUids
+      .map((u) => this.inventory.byUid(u))
+      .filter((l) => l && l.kind === 'loco');
+    const locos: LocoSlotInit[] = items.map((l) => ({
+      uid: l!.uid,
+      def: locoDef(l!.defId),
+      level: l!.level,
+      inCab: l!.inCab,
+    }));
+    return this.preview(locos, [], schedule, depotId, mode);
+  }
+
+  /**
+   * `previewSpawn` for a whole consist by its models, owned or still to be built, so that a gate
+   * with too short a run is known before anything is built.
+   */
+  previewModels(
+    locoIds: readonly string[],
+    wagonIds: readonly string[],
+    schedule: (StopPlan | number)[],
+    depotId: number | null,
+    mode: RouteMode = 'schedule',
+  ): SpawnPreview {
+    const locos = locoIds.map((id) => ({ uid: -1, def: locoDef(id), level: 1 }));
+    return this.preview(locos, wagonIds, schedule, depotId, mode);
+  }
+
+  /** A stand-in train of these vehicles. */
+  private standIn(locos: LocoSlotInit[], wagonIds: readonly string[]): Train {
+    const t = new Train(locos, 'probe', -1);
+    t.wagons = wagonIds.map((id) => ({
+      uid: -1,
+      def: wagonDef(id),
+      level: 1,
+      cargo: null,
+      amount: 0,
+      origin: null,
+    }));
+    return t;
+  }
+
+  /**
+   * The tiles of straight run this consist needs out of the depot, when no gate with track its
+   * vehicles may use has as much; null when one has, or none has such track at all. A train
+   * standing in the way does not count: it moves on.
+   */
+  runShort(locoIds: readonly string[], wagonIds: readonly string[], depot: Station): number | null {
+    if (!locoIds.length) return null;
+    const t = this.standIn(
+      locoIds.map((id) => ({ uid: -1, def: locoDef(id), level: 1 })),
+      wagonIds,
     );
+    const gates = this.gateReport(t, depot);
+    if (gates.some((g) => g.ok || (g.cls !== null && this.occupied(g.x, g.y, t.id)))) return null;
+    const usable = gates.some((g) => g.cls !== null && t.access.classes.has(g.cls));
+    return usable ? Math.ceil(t.length + 0.5) : null;
+  }
+
+  private preview(
+    picked: LocoSlotInit[],
+    wagonIds: readonly string[],
+    schedule: (StopPlan | number)[],
+    depotId: number | null,
+    mode: RouteMode,
+  ): SpawnPreview {
+    const gauge = consistGauge(picked.map((l) => l.def));
     const depot = this.depotFor(gauge, depotId);
     if (typeof depot === 'string')
       return { gate: null, depot: null, reason: depot, stops: [], routeFailed: false };
@@ -664,22 +730,13 @@ export class Fleet {
     if (auto) stops = this.autoSchedule(depot);
     if (stops.length < 2 && mode !== 'maintenance')
       return { gate: null, depot, reason: STR.fleet.needTwoStops, stops, routeFailed: false };
-    const items = locoUids
-      .map((u) => this.inventory.byUid(u))
-      .filter((l) => l && l.kind === 'loco');
-    const locos: LocoSlotInit[] = items.length
-      ? items.map((l) => ({
-          uid: l!.uid,
-          def: locoDef(l!.defId),
-          level: l!.level,
-          inCab: l!.inCab,
-        }))
-      : [this.probeLoco(depot.def.gauge ?? 'regular')];
-    const probe = new Train(locos, 'probe', -1);
+    const locos = picked.length ? picked : [this.probeLoco(depot.def.gauge ?? 'regular')];
+    const probe = this.standIn(locos, wagonIds);
     probe.schedule = stops;
     const out = this.place(probe, depot, mode, auto);
     return { ...out, depot, stops: probe.schedule };
   }
+
   /**
    * The train a consist, a route and a depot make, ready to roll out, or the reason it cannot be
    * made: every refusal `create` has before the gate, in its order. `id` is for a probe, which

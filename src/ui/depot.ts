@@ -106,6 +106,7 @@ import {
   trainsHomeAt,
   trainsShown,
   wagonStats,
+  wagonShort,
   type Car,
   type GateAnswer,
   type StockGroup,
@@ -262,6 +263,8 @@ export class DepotScreen implements Screen {
   private routeMode: RouteChoice = 'auto';
   /** what cannot roll out of this depot is unfolded */
   private showBarred = false;
+  /** the maintenance and service wagons are unfolded */
+  private showService = false;
   /** the depot chosen: the new train rolls out of it, and the list shows its trains */
   private depotId: number | null = null;
   private checkCache: { key: string; at: number; value: Check } | null = null;
@@ -1004,6 +1007,7 @@ export class DepotScreen implements Screen {
       this.emptyBox.replaceChildren(...(empty ? [emptyState({ icon: 'train', text: empty })] : []));
     }
     this.drawScope(several, here, trains.length);
+    this.split.root.classList.toggle('dp-solo', !trains.length);
     this.newBtn.classList.toggle('open', !this.editing);
   }
 
@@ -1547,9 +1551,11 @@ export class DepotScreen implements Screen {
     for (const id of new Set([...this.crafting.known(), ...news.keys()]))
       if (!owned.has(id) && itemKind(id) === kind && (this.buildable(id) || news.has(id)))
         all.push({ key: `new:${id}`, defId: id, level: 1, inCab: false, uids: [], picked: 0 });
+    const made = loco ? [] : this.check().firstMade;
     const groups = stockOrder(all, (g) => ({
       name: itemDef(g.defId).name,
       barred: barred(g) !== null,
+      fits: !loco && carriedOf(loadable(wagonDef(g.defId)), made).length > 0,
     }));
     const mine = new Map<StockGroup, number[]>();
     for (const [id, list] of news) {
@@ -1561,17 +1567,33 @@ export class DepotScreen implements Screen {
       groups.map((g) => ({ g, reason: barred(g) })),
       this.showBarred,
     );
-    const rows = fold.shown.map((l) => this.stockRow(kind, l.g, l.reason, mine.get(l.g) ?? []));
+    // maintenance and service wagons haul nothing for a train: they wait under one line
+    const isService = (id: string) =>
+      !loco && (!!wagonDef(id).maintenance || !!wagonDef(id).service);
+    const serviceOpen = this.showService || this.seekMaintenance;
+    const tucked = fold.shown.filter((l) => isService(l.g.defId) && !l.g.picked);
+    const shown = serviceOpen ? fold.shown : fold.shown.filter((l) => !tucked.includes(l));
+    const rows = shown.map((l) => this.stockRow(kind, l.g, l.reason, mine.get(l.g) ?? []));
     if (!loco) {
       const gauge = depot?.def.gauge ?? 'regular';
       this.maintenanceRow =
         rows[
-          fold.shown.findIndex((l) => {
+          shown.findIndex((l) => {
             const def = wagonDef(l.g.defId);
             return def.maintenance === true && gaugeOf(def) === gauge;
           })
         ] ?? null;
     }
+    if (tucked.length)
+      rows.push(
+        this.fold(
+          this.showService,
+          STR.depot.serviceFold(tucked.length),
+          STR.depot.serviceHide,
+          null,
+          () => (this.showService = !this.showService),
+        ),
+      );
     if (fold.folded) {
       const shut = groups.filter((g) => barred(g) !== null && !g.picked);
       rows.push(this.foldRow(fold.folded, this.helps(shut) ?? fold.reason));
@@ -1602,18 +1624,34 @@ export class DepotScreen implements Screen {
 
   /** The line what cannot roll out of this depot folds under. */
   private foldRow(n: number, reason: string | null): HTMLElement {
-    const open = this.showBarred;
+    return this.fold(
+      this.showBarred,
+      STR.depot.barredFold(n),
+      STR.depot.barredHide,
+      reason,
+      () => (this.showBarred = !this.showBarred),
+    );
+  }
+
+  /** A line that rows of a list fold under. */
+  private fold(
+    open: boolean,
+    closed: string,
+    hide: string,
+    reason: string | null,
+    flip: () => void,
+  ): HTMLElement {
     const row = el(
       'button',
       { type: 'button', class: `dp-fold ${open ? 'on' : ''}`.trim() },
       lineIcon('chevl'),
-      el('span', { text: open ? STR.depot.barredHide : STR.depot.barredFold(n) }),
+      el('span', { text: open ? hide : closed }),
       reason && !open ? el('small', { class: 'k-bad', title: reason, text: reason }) : null,
     );
     row.addEventListener('click', (e) => {
       e.stopPropagation();
       sfx('ui.click');
-      this.showBarred = !open;
+      flip();
       this.renderDetail();
     });
     return row;
@@ -1640,6 +1678,10 @@ export class DepotScreen implements Screen {
     const mul = levelMul(g.level);
     const stats =
       kind === 'loco' ? locoStats(locoDef(g.defId), mul) : wagonStats(wagonDef(g.defId), mul);
+    const short =
+      kind === 'loco'
+        ? STR.depot.pulls(Math.round(locoDef(g.defId).power * mul))
+        : wagonShort(wagonDef(g.defId), mul);
     const cart = kind === 'wagon' ? wagonDef(g.defId).service : undefined;
     const buildable = this.buildable(g.defId);
     const uid = g.uids[0];
@@ -1680,12 +1722,13 @@ export class DepotScreen implements Screen {
         ? STR.depot.deadWeight(STR.roster.type[serviceLocoType(cart)])
         : null;
     const fit = this.fitMark(kind, g);
-    // two short lines a row: why it cannot go, or what it fits, else what it does
-    const line = el('span', { title: stripRich(stats) }, ...withIcons(stats));
+    // one short line a row: why it cannot go, or what it fits, else what it does
+    const line = el('span', { title: stripRich(stats) }, ...withIcons(short));
     return vehicleRow(this.atlas, {
       def,
       level: g.level,
       inline: true,
+      bare: true,
       fitted: g.inCab || (kind === 'loco' && !!locoDef(g.defId).inCab),
       sub: reason || warn ? [] : fit.length ? fit : [line],
       // a barred model still shows why; picking it is allowed so the roll-out box can explain

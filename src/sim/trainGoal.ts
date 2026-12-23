@@ -46,6 +46,7 @@ export interface LoopDeps {
     | 'autoSchedule'
     | 'stationsServedBy'
     | 'lines'
+    | 'runShort'
   >;
   inventory: Inventory;
   crafting: Crafting;
@@ -68,6 +69,8 @@ export type Blocker =
   | { kind: 'depot'; gauge: Gauge }
   /** the depot has no gate track the whole consist may use */
   | { kind: 'gate'; depotId: number }
+  /** no gate of the depot has the run this consist needs, in tiles */
+  | { kind: 'room'; depotId: number; tiles: number }
   /** no station on the rails out of the depot: a train would have nowhere to go */
   | { kind: 'stop'; depotId: number }
   /** vehicles of two gauges */
@@ -249,6 +252,8 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
     else if (!usable(depot, models, deps.fleet)) blockers.push({ kind: 'gate', depotId: depot.id });
     else {
       runs = true;
+      const tiles = deps.fleet.runShort(goal.locos, goal.wagons, depot);
+      if (tiles !== null) blockers.push({ kind: 'room', depotId: depot.id, tiles });
       if (!deps.fleet.lines(depot).length) blockers.push({ kind: 'stop', depotId: depot.id });
     }
   }

@@ -41,7 +41,7 @@ export interface LoopEvents {
   reward?: (reward: TrainReward) => void;
 }
 
-type SendingFleet = LoopDeps['fleet'] & Pick<Fleet, 'create' | 'previewSpawn' | 'jamsFrom'>;
+type SendingFleet = LoopDeps['fleet'] & Pick<Fleet, 'create' | 'previewModels'>;
 export type DeskDeps = Omit<LoopDeps, 'fleet'> & SupplyDeps & { fleet: SendingFleet };
 
 export class TrainLoop {
@@ -103,7 +103,13 @@ export class TrainLoop {
     const depot = this.depotOf(goal, how);
     const stops = how.stops ?? [];
     const mode = how.mode ?? 'schedule';
-    const gate = fleet.previewSpawn(plan.useUids.locos, stops, depot?.id ?? goal.depotId, mode);
+    const gate = fleet.previewModels(
+      goal.locos,
+      goal.wagons,
+      stops,
+      depot?.id ?? goal.depotId,
+      mode,
+    );
     if (gate.reason !== null) return { kind: 'refused', reason: gate.reason, built: [] };
     const made = buildGoal(goal, this.deps, this.now());
     if (!made) return { kind: 'notReady' };

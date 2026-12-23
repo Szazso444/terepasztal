@@ -155,13 +155,16 @@ function worth(cost: Record<string, number>): number {
 
 /**
  * A train to set one's heart on: an engine without a recipe that could run in this age, with
- * wagons. While every engine of the player's is narrow gauge, the cheapest of a wider one; else the
- * cheapest that hauls more than the player's best. Null when no engine of that kind can be drawn.
+ * wagons. While every engine of the player's is narrow gauge, one of a wider gauge; else one that
+ * hauls more than the player's best. Of those, one no slower than the player's fastest first, then
+ * the cheapest. Null when no engine of that kind can be drawn.
  */
 export function wishGoal(deps: GoalDeps): TrainGoal | null {
   const { inventory, crafting, economy } = deps;
   const mine = [...inventory.items.filter((i) => i.kind === 'loco').map((i) => i.defId)];
   const best = Math.max(0, ...mine.map((id) => locoDef(id).power));
+  const fastest = Math.max(0, ...mine.map((id) => locoDef(id).speed));
+  const slower = (id: string) => Number(locoDef(id).speed < fastest);
   const narrowOnly = mine.every((id) => gaugeOf(itemDef(id)) === 'narrow');
   const engines = CRAFT_TIERS.filter((t) => crafting.ageOpen(t))
     .flatMap((t) => craftPool('loco', t))
@@ -171,6 +174,8 @@ export function wishGoal(deps: GoalDeps): TrainGoal | null {
     )
     .sort(
       (a, b) =>
+        // one that is no slower than the player's own is the thing to want
+        slower(a) - slower(b) ||
         worth(crafting.instanceCost(a)) - worth(crafting.instanceCost(b)) ||
         locoDef(a).power - locoDef(b).power,
     );
@@ -203,7 +208,12 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
     });
   };
   const locos = available('loco');
-  const wagons = available('wagon').filter((id) => freight(wagonDef(id)));
+  // only wagons with something to fetch: room for goods nobody makes is no better train
+  const made = madeGoods(deps);
+  const wagons = available('wagon').filter((id) => {
+    const d = wagonDef(id);
+    return freight(d) && (!made.size || (d.accepts ?? []).some((c) => made.has(c)));
+  });
   const longest = Math.max(0, ...fleet.trains.map((t) => t.wagons.length));
   const cap = Math.min(MAX_WAGONS, Math.max(4, longest + 2));
 

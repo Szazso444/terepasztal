@@ -8,6 +8,8 @@ import type { AtlasRegistry } from '../engine/atlas';
 import { craftTier } from '../gacha/crafting';
 import { itemDef, itemKind, wagonDef } from '../gacha/items';
 import { goalSteps, type GoalStep } from '../sim/goalSteps';
+import { sendDepot } from '../sim/trainGoal';
+import { gateSpots, gateWords } from './depotView';
 import { STATION_DEFS, stationDef } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import { cargoName } from '../sim/cargo';
@@ -231,7 +233,13 @@ export class GoalCard {
     const goal = this.h.loop.goal;
     if (!goal) return;
     const res = this.h.loop.buildAndSend(goal);
-    if (res.kind === 'refused') this.refusal.textContent = res.reason;
+    if (res.kind === 'refused') {
+      // a gate is named by its side of the depot, never by its tile
+      const depot = sendDepot(goal, this.h.loop.deps);
+      this.refusal.textContent = depot
+        ? gateWords(res.reason, gateSpots(depot, depot.gateTiles()))
+        : res.reason;
+    }
     else if (res.kind === 'failed') this.h.toast(STR.goalCard.failed, 'warn');
     else if (res.kind === 'sent') this.h.sent(res.train, res.built);
     this.update(true);

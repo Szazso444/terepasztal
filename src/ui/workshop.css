@@ -114,11 +114,16 @@
   height: clamp(84px, 13vh, 150px);
   background: radial-gradient(ellipse at 50% 55%, #66745f, #35463a 78%);
 }
-/* not known yet: its shape only, something to look forward to */
+/* not known yet: its shape only, something to look forward to. A dim grey on a paler ground, so the
+   wheels and the outline still read */
+.hidden-model .wl-pic,
+.wl-pic.wl-silhouette {
+  background: radial-gradient(ellipse at 50% 55%, #a3ab8e, #4d5f4f 80%);
+}
 .hidden-model .wl-pic > *,
 .wl-pic.wl-silhouette > * {
-  filter: brightness(0.15);
-  opacity: 0.8;
+  filter: grayscale(1) brightness(0.5) contrast(1.3);
+  opacity: 0.85;
 }
 .hidden-model .wl-name {
   color: var(--text-dim);

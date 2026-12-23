@@ -1515,6 +1515,10 @@ export const HU: Strings = {
     carries: (cargo: string, station: string) =>
       `Szállítja ezt: ${cargo} (ezt termeli: ${station})`,
     cannotCarry: (cargo: string) => `Ezt nem szállítja: ${cargo}`,
+    pulls: (tonnes: number) => `${tonnes} t-t húz`,
+    holds: (units: number) => `${units} egység fér bele`,
+    serviceFold: (n: number) => `Karbantartó és kiszolgáló kocsik (${n})`,
+    serviceHide: 'Karbantartó és kiszolgáló kocsik elrejtése',
     emptyTitle: 'Ez a vonat üresen futna',
     emptyText: (cargo: string, station: string) =>
       `Egyik kocsija sem szállítja ezt: ${cargo}, pedig ezt termeli: ${station}.`,
@@ -3572,6 +3576,7 @@ export const HU: Strings = {
       `${name} receptje ${money}. Előbb adj el valamit.`,
     layTrack: (line: string, depot: string) => `Fektess sínt a kaputól (${depot}): ${line}.`,
     trackButton: 'Sínfektetés',
+    longTrack: (tiles: number) => `Ennek a vonatnak ${tiles} csempe sín kell a kaputól.`,
     putStop: (name: string) => `Tegyél egy állomást a sín mellé, például ezt: ${name}.`,
     jam: 'Ezen a vonalon már jár vonat, és nincs kitérő: elállnák egymás útját.',
     carries: (n: number) => `${n} egységet visz`,

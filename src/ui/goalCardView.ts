@@ -116,6 +116,7 @@ const BLOCKER_ORDER: Blocker['kind'][] = [
   'age',
   'depot',
   'gate',
+  'room',
   'stop',
   'heavy',
 ];
@@ -130,7 +131,7 @@ export function stepBlocker(step: GoalStep): Blocker | null {
     case 'track':
       return step.depotId === null
         ? { kind: 'depot', gauge: step.gauge }
-        : { kind: 'gate', depotId: step.depotId };
+        : (step.short ?? { kind: 'gate', depotId: step.depotId });
     case 'stop':
       return step.depotId === null ? null : { kind: 'stop', depotId: step.depotId };
     case 'materials':
@@ -197,6 +198,15 @@ export function blockerWords(
         button: { label: S.trackButton, act: { kind: 'track', depotId: b.depotId, cls } },
       };
     }
+    case 'room': {
+      const gauge = consistGauge([...goal.locos, ...goal.wagons].map(itemDef));
+      const cls = gauge === 'narrow' || gauge === 'maglev' ? gauge : 'branch';
+      return {
+        text: S.longTrack(b.tiles),
+        tone: 'short',
+        button: { label: S.trackButton, act: { kind: 'track', depotId: b.depotId, cls } },
+      };
+    }
     case 'stop': {
       const stop = names.stop(goal);
       return {
@@ -229,7 +239,8 @@ export function changeLine(
   const newEngine = goal.locos.some((id) => itemKind(id) === 'loco' && !owned.has(id));
   const carries = biggest > 0 && room > biggest ? S.carriesMore(room - biggest) : S.carries(room);
   if (!newEngine) return carries;
-  return wish ? `${S.newEngine} · ${S.needsRecipe}` : `${S.newEngine} · ${carries}`;
+  const name = itemDef(goal.locos.find((id) => !owned.has(id))!).name;
+  return `${S.newEngine}: ${name} · ${wish ? S.needsRecipe : carries}`;
 }
 
 export const REWARD_MS = 12000;

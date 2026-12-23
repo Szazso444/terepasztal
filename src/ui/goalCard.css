@@ -448,11 +448,11 @@ body:has(#station-panel.open, #train-panel.open) #goal-card.proposals {
     padding: 3px 5px;
   }
   .gc-nexts .gc-car {
-    width: 40px;
-    height: 28px;
+    width: 56px;
+    height: 36px;
   }
   .gc-nexts .gc-car > :first-child {
-    max-width: 38px;
-    max-height: 26px;
+    max-width: 54px;
+    max-height: 34px;
   }
 }

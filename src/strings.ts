@@ -1828,6 +1828,10 @@ const EN = {
     /** a wagon row, against what the route's first stop makes */
     carries: (cargo: string, station: string) => `Carries ${cargo}, which ${station} makes`,
     cannotCarry: (cargo: string) => `Cannot carry ${cargo}`,
+    pulls: (tonnes: number) => `Pulls ${tonnes} t`,
+    holds: (units: number) => `Holds ${units}`,
+    serviceFold: (n: number) => `Maintenance and service (${n})`,
+    serviceHide: 'Hide maintenance and service',
     /** the question at Dispatch when no wagon takes what the route's stops make */
     emptyTitle: 'This train would run empty',
     emptyText: (cargo: string, station: string) =>
@@ -4043,6 +4047,7 @@ const EN = {
       `The recipe of ${name} costs ${money}. Sell some goods first.`,
     layTrack: (line: string, depot: string) => `Lay ${line} track from the gate of the ${depot}.`,
     trackButton: 'Lay track',
+    longTrack: (tiles: number) => `This train needs ${tiles} tiles of track out of the gate.`,
     putStop: (name: string) => `Put a station beside that track, such as ${article(name)} ${name}.`,
     jam: 'A train already runs on this line and nothing lets two pass. They would block each other.',
     carries: (n: number) => `Carries ${n}`,

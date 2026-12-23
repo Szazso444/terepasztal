@@ -161,19 +161,20 @@ export function stockGroups(copies: readonly StockCopy[], picks: readonly number
 }
 
 /**
- * The rows in the order they are read: what can roll out of this depot first, by name, the higher
- * level first; what cannot stands last. It does not depend on the picks, so a row stays where it
+ * The rows in the order they are read: what can roll out of this depot first, of those what suits
+ * the line (`fits`), by name, the higher level first; what cannot stands last. It does not depend on the picks, so a row stays where it
  * is as it is picked.
  */
 export function stockOrder<G extends { level: number }>(
   groups: readonly G[],
-  about: (g: G) => { name: string; barred: boolean },
+  about: (g: G) => { name: string; barred: boolean; fits?: boolean },
 ): G[] {
   return groups
     .map((g) => ({ g, ...about(g) }))
     .sort(
       (a, b) =>
         Number(a.barred) - Number(b.barred) ||
+        Number(!!b.fits) - Number(!!a.fits) ||
         a.name.localeCompare(b.name) ||
         b.g.level - a.g.level,
     )
@@ -546,6 +547,16 @@ export function wagonStats(
     .join(' · ');
 }
 
+/** What a wagon row says in its one line while there is no stop to fit it to. */
+export function wagonShort(
+  d: { capacity: number; service?: 'coal' | 'fuel' | 'battery'; maintenance?: boolean; mendSpeed?: number; serviceCap?: number },
+  mul: number,
+): string {
+  if (d.service) return STR.depot.cartLine(serviceResource(d.service), d.serviceCap ?? 0);
+  if (d.maintenance) return `${STR.depot.routeMode.maintenance} ×${d.mendSpeed ?? 1}`;
+  return STR.depot.holds(Math.round(d.capacity * mul));
+}
+
 // ---------------------------------------------------------------- the stop editor
 
 /** The longest a stop's times may be, in seconds. */
@@ -836,7 +847,7 @@ export function draftAction(d: {
     return { kind, disabled: true };
   const missing =
     d.blockers.some(
-      (b) => b === 'depot' || b === 'gate' || b === 'stop' || b === 'recipe' || b === 'age',
+      (b) => ['depot', 'gate', 'room', 'stop', 'recipe', 'age'].includes(b),
     ) ||
     (d.toBuild > 0 && !d.ready);
   if (missing) return { kind: d.isGoal ? 'atGoal' : 'goal', disabled: false };
@@ -848,7 +859,7 @@ export type WayOut = 'depot' | 'track' | 'station' | 'workshop';
 
 export function wayOut(blockers: readonly string[], noGateTrack: boolean): WayOut | null {
   if (blockers.includes('depot')) return 'depot';
-  if (blockers.includes('gate') || noGateTrack) return 'track';
+  if (blockers.includes('gate') || blockers.includes('room') || noGateTrack) return 'track';
   if (blockers.includes('stop')) return 'station';
   if (blockers.includes('recipe')) return 'workshop';
   return null;
