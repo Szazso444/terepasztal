@@ -97,7 +97,8 @@ function report(name: string, p: LoopPlayer, r: LoopResult) {
 /** One extra train against none, both players otherwise alike: when has its haul paid for it? */
 function payback(o: LoopOptions) {
   const run = (maxBuilt: number) => {
-    const p = new LoopPlayer({ ...o, eager: false, maxBuilt, noSpare: true });
+    // eager, so the one train is built as soon as the stock covers it; the other run builds none
+    const p = new LoopPlayer({ ...o, eager: true, maxBuilt, noSpare: true });
     return { p, r: p.run(MIN) };
   };
   const without = run(0);
@@ -121,7 +122,9 @@ function payback(o: LoopOptions) {
       [10, 20, 40]
         .map((d) => {
           const m = n((built ?? MIN) + d);
-          return m < with1.r.delivered.length ? n(gain(m)) : '-';
+          if (m >= with1.r.delivered.length) return '-';
+          const hauled = with1.r.delivered[m] - without.r.delivered[m];
+          return `${n(gain(m))} (hauled ${n(hauled)}, running ${with1.r.samples[m].running} vs ${without.r.samples[m].running})`;
         })
         .join(' / '),
   );
@@ -136,10 +139,14 @@ function lost(o: LoopOptions, lose: number, money: number) {
   const gone = p.loseTrain();
   const r = p.run(MIN);
   const next = r.built[had];
+  const stock = r.samples.at(-1)!.stock;
+  const coalAfter = ((r.made.at(-1)!.coal ?? 0) - (r.made[lose].coal ?? 0)) | 0;
   console.log(
     `lost train ${o.mode} seed ${o.seed}, ${money} money at minute ${lose}: had a train ${gone}; ` +
       `next built ${next ? 'after ' + n(next.minute - lose) + ' min' : 'not by minute ' + MIN}; ` +
-      `running at the end ${r.samples.at(-1)!.running}; bankrupt ${r.bankrupt}`,
+      `running at the end ${r.samples.at(-1)!.running}; coal made after the loss ${coalAfter}; ` +
+      `stock at the end ${MATERIALS.map((m) => `${m} ${n(stock[m])}`).join(', ')}; ` +
+      `money ${r.samples.at(-1)!.money}; bankrupt ${r.bankrupt}`,
   );
 }
 
