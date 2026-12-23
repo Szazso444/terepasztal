@@ -1,0 +1,429 @@
+/**
+ * The overhead line on screen (overheadPlan.ts), in the depth-sorted object layer. Each tile's
+ * wire, each mast and each bracket is a picture of its own, built once and sorted where it stands.
+ * A vehicle is sorted by the middle of its body, so a long one would be drawn over the wire ahead
+ * of its middle: the pieces over a vehicle are raised to just over it while it is under them, and
+ * a mast behind its track is lowered under it. What stands before the train stays before the wire.
+ */
+import { Container, Graphics, Rectangle, Sprite } from 'pixi.js';
+import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
+import type { AtlasRegistry } from '../engine/atlas';
+import type { SupplyKind } from '../sim/catenary';
+import { setOwnTint } from './atmosphere';
+import {
+  M_PX,
+  MAST_M,
+  planOverhead,
+  type OverheadSource,
+  type Feeder,
+  type MastPlan,
+  type OverheadPlan,
+  type WireKind,
+  type WirePiece,
+  type WirePoint,
+} from './overheadPlan';
+
+/** Wire colour, copper gone brown; a dead wire is greyer. */
+export const WIRE_LIVE = 0x3a2f28;
+export const WIRE_DEAD = 0x6b6964;
+const STEEL = 0x666c72;
+const STEEL_DARK = 0x43484e;
+/** A ghost of wires about to be hung. */
+const GHOST_TINT = 0x9fd8ff;
+
+/** The depth layers of what stands over a tile: a mast as the decor beside track, the wire over it. */
+const MAST_LAYER = 13;
+const WIRE_LAYER = 16.2;
+/** How far over a vehicle's part its wire is drawn, past the cargo laid on it. */
+export const OVER_VEHICLE = 1.2;
+
+/** A vehicle this far to the side of a piece is on another line, tiles. */
+const BESIDE = 0.45;
+/** How far past a body's ends the pieces still sort with it, tiles. */
+const PAST = 0.35;
+
+interface Item {
+  view: Container;
+  sig: string;
+  /** its own depth */
+  z: number;
+  /** what a vehicle under it does: lifts it over, or (a mast behind its track) pushes it under */
+  way: 'over' | 'under';
+  /** points of the line it hangs over, tiles */
+  at: Vec2[];
+  /** the depth asked for this frame; NaN when no vehicle is there */
+  want: number;
+  tunnel: boolean;
+  /** the last body it was measured against (`cover`) */
+  asked?: number;
+}
+
+/** Where the contact wire crosses a collector: its drawn point and the piece's supply. */
+export interface Contact {
+  sx: number;
+  sy: number;
+  x: number;
+  y: number;
+  kind: WireKind;
+  live: boolean;
+}
+
+export class OverheadLines {
+  private items = new Map<string, Item>();
+  /** items by the tiles of the line under them */
+  private byTile = new Map<number, Item[]>();
+  private wireByTile = new Map<number, WirePiece[]>();
+  private raised = new Set<Item>();
+  private wanted = new Set<Item>();
+  private glass = false;
+  private source: (() => OverheadSource) | null = null;
+  private stale = false;
+  private surface = 0;
+  private ghostView: Graphics | null = null;
+  private ghostKey = '';
+  private bodies = 0;
+  /** the screen rectangle in world px, when known: nothing is worked out for what is outside it */
+  view: () => { x: number; y: number; w: number; h: number } | null = () => null;
+
+  constructor(
+    private readonly layer: Container,
+    private readonly atlas?: Pick<AtlasRegistry, 'has' | 'get'>,
+  ) {}
+
+  /** Hang the wires of the world `source` tells of; `refresh` says when it has changed. */
+  follow(source: () => OverheadSource) {
+    this.source = source;
+    this.stale = true;
+  }
+
+  refresh() {
+    this.stale = true;
+  }
+
+  /** Once a frame: build what changed since the last one. `surface` moves with the ground. */
+  update(surface: number) {
+    if (!this.source || (!this.stale && surface === this.surface)) return;
+    this.stale = false;
+    this.surface = surface;
+    this.set(planOverhead(this.source()));
+  }
+
+  /**
+   * Show in `overlay` the wires and masts that would hang over `tiles`, which have no wire yet;
+   * an empty list takes the ghost down.
+   */
+  ghost(overlay: Container, tiles: readonly { x: number; y: number }[], kind: SupplyKind) {
+    const key = tiles.length ? `${kind}:${tiles.map((t) => `${t.x},${t.y}`).join(';')}` : '';
+    if (key === this.ghostKey && !this.ghostView?.destroyed) return;
+    this.ghostKey = key;
+    this.ghostView?.destroy();
+    this.ghostView = null;
+    if (!key || !this.source) return;
+    const wired = tiles.map((t) => ({ x: t.x, y: t.y, kind }));
+    this.ghostView = overlay.addChild(ghostOverhead(planOverhead({ ...this.source(), wired })));
+  }
+
+  /** Show `plan`; only what changed is built again. */
+  set(plan: OverheadPlan) {
+    const seen = new Set<string>();
+    this.byTile.clear();
+    this.wireByTile.clear();
+    for (const w of plan.wires) {
+      const sig = JSON.stringify([w.kind, w.live, w.tunnel, w.contact, w.carrier, w.droppers]);
+      const item = this.keep(seen, `w:${w.key}`, sig, () => this.wire(w));
+      this.file(this.byTile, item, item.at);
+      for (const p of w.contact) push(this.wireByTile, tileKey(p.x, p.y), w);
+    }
+    for (const m of plan.masts) {
+      const sig = JSON.stringify([m.base, m.arm, m.live, m.anchor]);
+      const post = this.keep(seen, `m:${m.key}`, sig, () => this.post(m));
+      const arm = this.keep(seen, `a:${m.key}`, sig, () => this.arm(m));
+      this.file(this.byTile, post, post.at);
+      this.file(this.byTile, arm, arm.at);
+    }
+    for (const f of plan.feeders)
+      this.keep(seen, `f:${f.key}`, JSON.stringify([f.points, f.live]), () => this.feeder(f));
+    for (const [key, item] of this.items)
+      if (!seen.has(key)) {
+        this.drop(item);
+        this.items.delete(key);
+      }
+  }
+
+  private keep(seen: Set<string>, key: string, sig: string, make: () => Omit<Item, 'sig'>): Item {
+    seen.add(key);
+    const old = this.items.get(key);
+    if (old && old.sig === sig) return old;
+    if (old) this.drop(old);
+    const item = { ...make(), sig };
+    item.view.zIndex = item.z;
+    item.view.renderable = !item.tunnel || this.glass;
+    this.items.set(key, item);
+    return item;
+  }
+
+  private drop(item: Item) {
+    this.raised.delete(item);
+    this.wanted.delete(item);
+    item.view.destroy({ children: true });
+  }
+
+  private file(into: Map<number, Item[]>, item: Item, at: readonly Vec2[]) {
+    const keys = new Set(at.map((p) => tileKey(p.x, p.y)));
+    for (const k of keys) push(into, k, item);
+  }
+
+  private wire(w: WirePiece): Omit<Item, 'sig'> {
+    const g = this.layer.addChild(new Graphics());
+    strokeWire(g, w);
+    setOwnTint(g, w.live ? WIRE_LIVE : WIRE_DEAD);
+    const mid = w.contact[w.contact.length >> 1];
+    return {
+      view: g,
+      z: depthKey(mid.x, mid.y, WIRE_LAYER),
+      way: 'over',
+      at: w.contact,
+      want: NaN,
+      tunnel: w.tunnel,
+    };
+  }
+
+  private post(m: MastPlan): Omit<Item, 'sig'> {
+    const view = this.layer.addChild(mastPicture(this.atlas, m.base));
+    return {
+      view,
+      z: depthKey(m.foot.x, m.foot.y, MAST_LAYER),
+      way: m.far ? 'under' : 'over',
+      at: [m.over],
+      want: NaN,
+      tunnel: false,
+    };
+  }
+
+  private arm(m: MastPlan): Omit<Item, 'sig'> {
+    const g = this.layer.addChild(new Graphics());
+    m.arm.forEach((line, i) => {
+      path(g, line);
+      g.stroke({ color: 0xffffff, width: i < 2 ? 1 : 0.7 });
+    });
+    setOwnTint(g, m.live ? STEEL_DARK : STEEL);
+    return {
+      view: g,
+      z: depthKey(m.over.x, m.over.y, WIRE_LAYER),
+      way: 'over',
+      at: [m.over],
+      want: NaN,
+      tunnel: false,
+    };
+  }
+
+  private feeder(f: Feeder): Omit<Item, 'sig'> {
+    const g = this.layer.addChild(new Graphics());
+    path(g, f.points);
+    g.stroke({ color: 0xffffff, width: 0.7 });
+    setOwnTint(g, f.live ? WIRE_LIVE : WIRE_DEAD);
+    return {
+      view: g,
+      z: depthKey(f.mid.x, f.mid.y, WIRE_LAYER),
+      way: 'over',
+      at: [],
+      want: NaN,
+      tunnel: false,
+    };
+  }
+
+  /** Begin a frame's vehicles (`cover`). */
+  begin() {
+    this.wanted.clear();
+  }
+
+  /** A vehicle body at (x, y), heading `angle`, `half` long either way, drawn at depth `z`. */
+  cover(x: number, y: number, angle: number, half: number, z: number) {
+    if (!this.items.size || !this.seen(x, y)) return;
+    const cos = Math.cos(angle),
+      sin = Math.sin(angle),
+      reach = half + PAST,
+      body = ++this.bodies;
+    for (let d = -reach; ; d += 0.5) {
+      const u = Math.min(d, reach),
+        px = x + cos * u,
+        py = y + sin * u,
+        tx = Math.round(px),
+        ty = Math.round(py);
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++)
+          for (const item of this.byTile.get(tileKey(tx + dx, ty + dy)) ?? []) {
+            if (item.asked === body) continue;
+            item.asked = body;
+            if (!item.at.some((q) => under(q, x, y, cos, sin, reach))) continue;
+            const to = item.way === 'over' ? z + OVER_VEHICLE : z - 1.5;
+            const had = this.wanted.has(item);
+            if (!had) item.want = to;
+            else
+              item.want = item.way === 'over' ? Math.max(item.want, to) : Math.min(item.want, to);
+            this.wanted.add(item);
+          }
+      if (u >= reach) break;
+    }
+  }
+
+  /** Sort what the frame's vehicles are under, and put back what they left. */
+  end() {
+    for (const item of this.raised)
+      if (!this.wanted.has(item)) {
+        item.view.zIndex = item.z;
+        this.raised.delete(item);
+      }
+    for (const item of this.wanted) {
+      const z = item.way === 'over' ? Math.max(item.z, item.want) : Math.min(item.z, item.want);
+      if (item.view.zIndex !== z) item.view.zIndex = z;
+      this.raised.add(item);
+    }
+  }
+
+  /** Is the tile position on screen, or nothing known of the screen? */
+  seen(x: number, y: number): boolean {
+    const v = this.view();
+    if (!v) return true;
+    const p = tileToWorld(x, y);
+    return p.x > v.x - 128 && p.x < v.x + v.w + 128 && p.y > v.y - 96 && p.y < v.y + v.h + 128;
+  }
+
+  /**
+   * Where the contact wire crosses the collector of a vehicle heading (cos, sin) whose roof stands
+   * at (x, y): the nearest point of wire on the line across the vehicle there. Null without wire.
+   */
+  wireAt(x: number, y: number, cos: number, sin: number): Contact | null {
+    const tx = Math.round(x),
+      ty = Math.round(y);
+    let best: Contact | null = null,
+      least = BESIDE;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++)
+        for (const w of this.wireByTile.get(tileKey(tx + dx, ty + dy)) ?? [])
+          for (let i = 1; i < w.contact.length; i++) {
+            const a = w.contact[i - 1],
+              b = w.contact[i],
+              c = crossing(a, b, x, y, cos, sin);
+            if (!c || Math.abs(c.side) >= least) continue;
+            least = Math.abs(c.side);
+            best = {
+              sx: lerp(a.sx, b.sx, c.t),
+              sy: lerp(a.sy, b.sy, c.t),
+              x: lerp(a.x, b.x, c.t),
+              y: lerp(a.y, b.y, c.t),
+              kind: w.kind,
+              live: w.live,
+            };
+          }
+    return best;
+  }
+
+  /** The Drill's glass shows what hangs inside the mountains. */
+  setGlass(on: boolean) {
+    if (on === this.glass) return;
+    this.glass = on;
+    for (const item of this.items.values()) if (item.tunnel) item.view.renderable = on;
+  }
+
+  destroy() {
+    for (const item of this.items.values()) this.drop(item);
+    this.items.clear();
+    this.byTile.clear();
+    this.wireByTile.clear();
+  }
+
+  /** How many pictures hang now; for tests. */
+  get size() {
+    return this.items.size;
+  }
+}
+
+/**
+ * The wires and masts of `plan` in one picture, for the ghost of a drag: it goes over the objects,
+ * in the overlay.
+ */
+export function ghostOverhead(plan: OverheadPlan): Graphics {
+  const g = new Graphics();
+  for (const w of plan.wires) strokeWire(g, w);
+  for (const m of plan.masts) {
+    path(g, [m.base, { x: m.base.x, y: m.base.y - MAST_M * M_PX }]);
+    g.stroke({ color: 0xffffff, width: 2 });
+    for (const line of m.arm) {
+      path(g, line);
+      g.stroke({ color: 0xffffff, width: 1 });
+    }
+  }
+  g.tint = GHOST_TINT;
+  g.alpha = 0.85;
+  return g;
+}
+
+function strokeWire(g: Graphics, w: WirePiece) {
+  path(
+    g,
+    w.contact.map((p: WirePoint) => ({ x: p.sx, y: p.sy })),
+  );
+  g.stroke({ color: 0xffffff, width: 1 });
+  if (w.carrier.length) {
+    path(g, w.carrier);
+    g.stroke({ color: 0xffffff, width: 0.75 });
+  }
+  for (const d of w.droppers) path(g, d);
+  if (w.droppers.length) g.stroke({ color: 0xffffff, width: 0.5 });
+}
+
+function path(g: Graphics, pts: readonly Vec2[]) {
+  pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+}
+
+/** A mast: the atlas picture where there is one, else a plain steel post. */
+function mastPicture(atlas: Pick<AtlasRegistry, 'has' | 'get'> | undefined, base: Vec2): Container {
+  if (atlas?.has('structures/mast')) {
+    const f = atlas.get('structures/mast');
+    const s = new Sprite({ texture: f.texture, cullable: true });
+    s.anchor.set(f.anchorX, f.anchorY);
+    s.position.set(base.x, base.y);
+    return s;
+  }
+  const h = MAST_M * M_PX,
+    g = new Graphics({ cullable: true });
+  g.ellipse(0, 0, 3, 1.5).fill({ color: 0x4a4740 });
+  g.rect(-1.25, -h, 1.25, h).fill({ color: 0x8b9298 });
+  g.rect(0, -h, 1.25, h).fill({ color: 0x565c63 });
+  g.rect(-1.75, -h - 1, 3.5, 1).fill({ color: 0x3c4147 });
+  g.cullArea = new Rectangle(-3, -h - 1, 6, h + 3);
+  g.position.set(base.x, base.y);
+  return g;
+}
+
+/** Is the line point q under the body of a vehicle? */
+function under(q: Vec2, x: number, y: number, cos: number, sin: number, reach: number) {
+  const dx = q.x - x,
+    dy = q.y - y;
+  return Math.abs(dx * cos + dy * sin) <= reach && Math.abs(dy * cos - dx * sin) <= BESIDE;
+}
+
+/** Where segment a-b crosses the line through (x, y) across the heading, and how far to the side. */
+function crossing(a: Vec2, b: Vec2, x: number, y: number, cos: number, sin: number) {
+  const da = (a.x - x) * cos + (a.y - y) * sin,
+    db = (b.x - x) * cos + (b.y - y) * sin;
+  if ((da > 1e-9 && db > 1e-9) || (da < -1e-9 && db < -1e-9) || da === db) return null;
+  const t = Math.min(1, Math.max(0, da / (da - db)));
+  return {
+    t,
+    side: (lerp(a.y, b.y, t) - y) * cos - (lerp(a.x, b.x, t) - x) * sin,
+  };
+}
+
+function lerp(a: number, b: number, t: number) {
+  return a + (b - a) * t;
+}
+function tileKey(x: number, y: number) {
+  return Math.round(y) * 100000 + Math.round(x);
+}
+function push<T>(map: Map<number, T[]>, key: number, value: T) {
+  const list = map.get(key);
+  if (!list) map.set(key, [value]);
+  else if (!list.includes(value)) list.push(value);
+}
