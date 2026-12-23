@@ -23,6 +23,8 @@ export type AdviceAct =
       maker: 'station' | 'works';
       defId: string;
       at?: { x: number; y: number };
+      /** the way it is turned there */
+      rot?: number;
     }
   | { kind: 'buy'; good: string; units: number }
   | { kind: 'sell'; good: string; units: number }

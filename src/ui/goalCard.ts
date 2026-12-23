@@ -13,7 +13,7 @@ import { stationDef } from '../sim/stations';
 import type { Train } from '../sim/trains';
 import { cargoName } from '../sim/cargo';
 import { sendDepot, type GoalPlan, type TrainGoal } from '../sim/trainGoal';
-import { goalStop } from '../sim/stopSpots';
+import { depotSpot, goalStop } from '../sim/stopSpots';
 import type { TrainLoop } from '../sim/trainLoop';
 import { nextGoals } from '../sim/suggestTrain';
 import { STR } from '../strings';
@@ -23,6 +23,7 @@ import { btn, el, fmtInt } from './dom';
 import { vehicleArt } from './economyParts';
 import {
   blockerWords,
+  ownLineButton,
   cardStep,
   changeLine,
   consistCells,
@@ -97,6 +98,7 @@ export function goalNames(loop: TrainLoop): BlockerNames {
       return { defId: stop.defId, name: stationDef(stop.defId).name, at: stop.spots[0] };
     },
     gateLine: (goal) => loop.gateLine(goal),
+    depotSpot: (defId) => depotSpot(loop, defId),
     needsTrack: (goal) => !goalStop(loop, goal).spots.length,
     line: (cls) => STR.toolbar.trackClass[cls],
   };
@@ -598,6 +600,10 @@ export class GoalCard {
         ready,
         send,
         offer,
+        own:
+          send?.kind === 'jam' && !offer
+            ? ownLineButton(goal, send.depot.id, send.cls, names)
+            : null,
         crowded,
         advice: lack ? adviceWords(loop.advice(lack.id, lack.need)) : null,
         stop: names.stop(goal),

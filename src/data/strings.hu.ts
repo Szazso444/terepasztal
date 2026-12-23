@@ -3681,6 +3681,7 @@ export const HU: Strings = {
     layLoopFor: (cost: string) => `Építs kitérőt · ${cost}`,
     ownLine: 'Szabad kapu → új állomás',
     ownTrack: 'új vonal',
+    otherTrain: 'Másik vonat javaslata',
     noWarehouse: (range: number) => `Állni fog · Raktár > ${range} csempe`,
     stepName: {
       recipe: 'Recept',

@@ -470,6 +470,10 @@ export function createPlayUi(
     // Same again that could not go says at once what is missing
     toast(why ?? STR.depotGoal.nowGoal, why ? 'warn' : 'good');
   };
+  depot.onOwnLine = (act) => {
+    d.screens.close();
+    advise(act);
+  };
   depot.onPassingLoop = (depotId, cls) => advise({ kind: 'loop', depotId, cls });
   depot.onPickTool = (tool) => {
     d.screens.close();
@@ -1132,6 +1136,7 @@ export function createPlayUi(
       d.screens.close();
       if (act.at) lookAt(act.at.x + 0.5, act.at.y + 0.5);
       toolbar.select({ kind: act.maker === 'station' ? 'station' : 'building', defId: act.defId });
+      if (act.rot !== undefined) d.build.rot = act.rot;
     } else if (act.kind === 'draw') {
       const drawn = d.crafting.draw(itemKind(act.defId), craftTier(act.defId), act.defId);
       if (drawn) sfx('gacha.pull');

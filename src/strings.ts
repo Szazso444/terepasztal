@@ -4159,6 +4159,8 @@ const EN = {
     layLoopFor: (cost: string) => `Lay a passing loop · ${cost}`,
     ownLine: 'Free gate → new station',
     ownTrack: 'new line',
+    /** the line is full and no loop fits: another train is put forward */
+    otherTrain: 'Suggest another train',
     noWarehouse: (range: number) => `Stands still · Warehouse > ${range} tiles`,
     stepName: {
       recipe: 'Recipe',

@@ -28,7 +28,10 @@ function straight(d: Dir): number {
 }
 
 /** Which way a gate faces: off the shed. */
-function outward(depot: Station, gate: { x: number; y: number }): Dir | undefined {
+export function outward(
+  depot: Pick<Station, 'covers'>,
+  gate: { x: number; y: number },
+): Dir | undefined {
   return DIRS.find((d) => depot.covers(gate.x - DIR_DX[d], gate.y - DIR_DY[d]));
 }
 
@@ -38,7 +41,7 @@ function outward(depot: Station, gate: { x: number; y: number }): Dir | undefine
  */
 export function planGateLine(
   builder: Pick<Builder, 'checkLine' | 'track'>,
-  depot: Station,
+  depot: Pick<Station, 'covers'>,
   gates: readonly { x: number; y: number }[],
   cls: TrackClass,
   length: number,

@@ -70,7 +70,12 @@ describe('a goal that replaces a train', () => {
     if (res.kind !== 'sent') return;
     expect(w.fleet.trains).toEqual([res.train]);
     expect(res.train.schedule.map((s) => s.stationId)).toEqual(stops);
-    expect([res.train.name, res.train.mode, res.train.colour]).toEqual([train.name, train.mode, 3]);
+    // named after its engine until the player names it
+    expect([res.train.name, res.train.mode, res.train.colour]).toEqual([
+      `${locoDef(goal.locos[0]).name} ${train.id}`,
+      train.mode,
+      3,
+    ]);
     expect(old.assigned).toBeNull();
     expect(stock(w)).not.toEqual(before);
     consistent(w);

@@ -16,7 +16,7 @@ import { saleForMoney, type Fix, type SupplyAdvice } from '../sim/supplyAdvice';
 import { goalPlan, sendDepot, stationPrice, type Blocker, type TrainGoal } from '../sim/trainGoal';
 import { stepBlocker } from '../ui/goalCardView';
 import { firstLineStops } from '../ui/depotView';
-import { goalStop } from '../sim/stopSpots';
+import { depotSpot, goalStop } from '../sim/stopSpots';
 import { craftTier } from '../gacha/crafting';
 import { itemKind } from '../gacha/items';
 import { STATION_DEFS, stationDef, stationGates, type Station } from '../sim/stations';
@@ -559,6 +559,14 @@ export class ObedientPlayer extends LoopPlayer {
 
   private placeDepot(gauge: string): string {
     const def = STATION_DEFS.find((s) => s.depot && (s.gauge ?? 'regular') === gauge)!.id;
+    // where the card marks a place, there
+    const at = depotSpot(this.loop, def);
+    const marked = at && grantDepot(this.w.builder, def, at.x, at.y, at.rot);
+    if (marked) {
+      for (const g of marked.gateTiles()) this.railSet.add(k(g));
+      this.act(`placed ${def} at ${at.x},${at.y}, where it was marked`);
+      return 'placed';
+    }
     const c = this.depot;
     const further = this.w.builder.stations.some((s) => s.def.id === def);
     const spots = this.tiles()
@@ -794,6 +802,9 @@ export class ObedientPlayer extends LoopPlayer {
       case 'yard': {
         const why = this.cannotPay(b.defId);
         if (why) return why;
+        const marked = goalStop(this.loop, goal);
+        if (marked.defId === b.defId && marked.spots.some((t) => this.tryStation(b.defId, t)))
+          return 'placed';
         const depot = this.w.builder.stationById(b.depotId)!;
         // beside the rails there are, else at the end of new ones
         const beside = this.own

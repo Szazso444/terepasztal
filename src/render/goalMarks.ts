@@ -8,8 +8,8 @@ import { PAL, hex } from '../art/palette';
 import { TILE_H, TILE_W } from '../engine/iso';
 import type { AtlasRegistry } from '../engine/atlas';
 import { buildingDef, buildingSpan } from '../sim/buildings';
-import { stationDef, stationSpan } from '../sim/stations';
-import { goalStop } from '../sim/stopSpots';
+import { STATION_DEFS, stationDef, stationSpan } from '../sim/stations';
+import { depotSpot, goalStop, wantsStop } from '../sim/stopSpots';
 import { goalMakers } from '../sim/supplyAdvice';
 import type { TrainLoop } from '../sim/trainLoop';
 
@@ -118,10 +118,10 @@ export class GoalMarksLayer {
       if (m.spot)
         d.root.addChild(
           new Graphics()
-            .moveTo(0, -HALF_H)
-            .lineTo(HALF_W, 0)
-            .lineTo(0, HALF_H)
-            .lineTo(-HALF_W, 0)
+            .moveTo(0, -HALF_H * m.h)
+            .lineTo(HALF_W * m.w, 0)
+            .lineTo(0, HALF_H * m.h)
+            .lineTo(-HALF_W * m.w, 0)
             .closePath()
             .fill({ color: hex(PAL.amber), alpha: 0.35 })
             .stroke({ width: 2, color: hex(PAL.amber) }),
@@ -182,8 +182,30 @@ export function marksOf(loop: Pick<TrainLoop, 'goal' | 'plan' | 'deps'>): GoalMa
       sources.push({ ...at, cx: b.x + (span.w - 1) / 2, cy: b.y + (span.h - 1) / 2, ...span });
     }
   }
+  // where the depot it needs would stand well
+  for (const b of loop.plan(goal).blockers) {
+    const defId =
+      b.kind === 'depot'
+        ? STATION_DEFS.find((d) => d.depot && (d.gauge ?? 'regular') === b.gauge)?.id
+        : b.kind === 'yard' && stationDef(b.defId).depot
+          ? b.defId
+          : undefined;
+    const p = defId && depotSpot(loop, defId);
+    if (p)
+      sources.push({
+        good: '',
+        kind: 'station',
+        id: -100,
+        cx: p.x + 0.5,
+        cy: p.y + 0.5,
+        w: 2,
+        h: 2,
+        standing: true,
+        spot: true,
+      });
+  }
   // where the next station would give this train a line
-  if (loop.plan(goal).blockers.some((b) => b.kind === 'stop')) {
+  if (wantsStop(loop, goal)) {
     const stop = goalStop(loop, goal);
     const good = stationDef(stop.defId).produces[0]?.cargo;
     // with no rails for it yet, the gates they can start from

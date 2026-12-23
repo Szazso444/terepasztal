@@ -227,7 +227,7 @@ import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
 import { PowerLines } from './render/powerLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
-import { goalStop } from './sim/stopSpots';
+import { goalStop, wantsStop } from './sim/stopSpots';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
 import { RouteBreaks } from './sim/routeBreak';
@@ -1863,6 +1863,7 @@ export class Game implements UiHost {
     this.build = new BuildController(this.input, this.builder, this.world, (at) =>
       this.tileUnderMouse(at),
     );
+    this.build.forGoal = () => !!this.trainLoop.goal;
     this.commands = new Commands({
       fleet: this.fleet,
       builder: this.builder,
@@ -3367,7 +3368,7 @@ export class Game implements UiHost {
       const mid = worldToTile(this.camera.x, this.camera.y);
       const near = b.depots().sort((p, q) => p.distTo(mid.x, mid.y) - q.distTo(mid.x, mid.y))[0];
       if (near) [end, far] = [{ x: near.x, y: near.y }, 2];
-    } else if (goal && this.trainLoop.plan(goal).blockers.some((v) => v.kind === 'stop')) {
+    } else if (goal && wantsStop(this.trainLoop, goal)) {
       const [at] = goalStop(this.trainLoop, goal).spots;
       if (at) [end, far] = [at, 2];
     }
@@ -3734,7 +3735,7 @@ export class Game implements UiHost {
     const kind = this.build.tool.kind;
     if (!active || !goal || !inp.buttonPressed.has(0) || (kind !== 'none' && kind !== 'track'))
       return;
-    if (!this.trainLoop.plan(goal).blockers.some((b) => b.kind === 'stop')) return;
+    if (!wantsStop(this.trainLoop, goal)) return;
     const t = this.hoverTile;
     const stop = goalStop(this.trainLoop, goal);
     if (!stop.spots.some((p) => p.x === t.x && p.y === t.y)) return;

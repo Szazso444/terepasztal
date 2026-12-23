@@ -97,6 +97,15 @@ export type DeskDeps = Omit<LoopDeps, 'fleet' | 'builder'> &
 export type LoopOffer =
   { cost: Cost; at: { x: number; y: number }; affordable: boolean } | { reason: LoopReason };
 
+/** The old train's name; one that is only its engine and a number names the new engine. */
+function renamed(old: Train, loco: string): string {
+  const was = `${old.locos[0]?.def.name} `;
+  const rest = old.name.slice(was.length);
+  return old.name.startsWith(was) && /^\d+$/.test(rest)
+    ? `${itemDef(loco).name} ${rest}`
+    : old.name;
+}
+
 export class TrainLoop {
   private readonly listeners = new Set<LoopEvents>();
   private readonly rewards: TrainRewards;
@@ -201,11 +210,16 @@ export class TrainLoop {
   private loopPlan(goal: TrainGoal): LoopPlan | { reason: LoopReason } {
     const { fleet } = this.deps;
     const depot = sendDepot(goal, this.deps);
+    const gate = depot && this.gateOf(goal);
+    // the trains of this line only: one of another line never has to fit
+    const { w } = this.deps.builder.track;
+    const reach = gate && fleet.reachableTiles([gate.y * w + gate.x]);
     const longest = Math.max(
       fleet.consistLength(goal.locos, goal.wagons),
-      ...fleet.trains.map((t) => t.length),
+      ...fleet.trains
+        .filter((t) => !t.headTile || !reach || reach.has(t.headTile.y * w + t.headTile.x))
+        .map((t) => t.length),
     );
-    const gate = depot && this.gateOf(goal);
     return fittingLoop(this.deps, gate ? { gate } : null, longest);
   }
 
@@ -358,7 +372,7 @@ export class TrainLoop {
       fleet.dispatchCheck(made.locos, made.wagons, stops, depotId, mode),
     );
     if (check.reason !== null) return { kind: 'refused', reason: check.reason, built: made.built };
-    const name = how.name ?? old.name;
+    const name = how.name ?? renamed(old, goal.locos[0]);
     const gone = { id: old.id, name: old.name };
     const before: Replaced = { name: old.name, perDay: broughtPerDay(old, this.now()) };
     const { colour, autoRoute } = old;

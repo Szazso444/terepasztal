@@ -6,7 +6,7 @@ import { chipToken, costRich, namesRich, stripRich } from './resTokens';
 import type { Screen } from './modal';
 import type { TrainLoop } from '../sim/trainLoop';
 import { comesWithDepot, goalDepot, goalOf, type TrainGoal } from '../sim/trainGoal';
-import { suggestTrain } from '../sim/suggestTrain';
+import { nextGoals, suggestTrain } from '../sim/suggestTrain';
 import { craftTier, MAX_SAVED } from '../gacha/crafting';
 import type { Inventory } from '../gacha/inventory';
 import { Fleet, MAX_LOCOS, MAX_WAGONS } from '../sim/fleet';
@@ -119,7 +119,8 @@ import { playBuildMoment, reducedMotion } from './buildMoment';
 import { blockerText, depotTool, ghostTip, materialsLine, newCopy, savedStrip } from './depotGoal';
 import { sameConsist } from '../sim/trainLoop';
 import { goalNames, swapView } from './goalCard';
-import { blockerWords } from './goalCardView';
+import type { AdviceAct } from './adviceLine';
+import { blockerWords, ownLineButton } from './goalCardView';
 import { loopOffer, sendStep, trackClassOf, type SendStep } from './sendView';
 import { cargoWord } from '../sim/cargo';
 import type { Tool } from './toolbar';
@@ -256,6 +257,8 @@ export class DepotScreen implements Screen {
   onLeave: ((t: Train) => void) | null = null;
   /** the draft became the goal: the Depot closes */
   onGoalSet: ((why?: string) => void) | null = null;
+  /** no loop fits: the first step to a line of its own is taken on the map */
+  onOwnLine: ((act: AdviceAct) => void) | null = null;
   /** a passing loop is to be laid on the line out of this depot */
   onPassingLoop: ((depotId: number, cls: string) => void) | null = null;
   /** back to the map, nothing changed */
@@ -904,17 +907,36 @@ export class DepotScreen implements Screen {
     return what ? STR.sendStep.notYet(stripRich(what)) : undefined;
   }
 
-  /** The way out of a jam: the game lays the loop where it can, else the switch tool is taken up. */
+  /** The way out of a jam: the loop the game lays, else a line of its own, else another train. */
   private loopAction(goal: TrainGoal, depotId: number, cls: string, laid: () => void): FootAction {
     const offer = loopOffer(this.loop, goal);
+    const own = offer ? null : ownLineButton(goal, depotId, cls, goalNames(this.loop));
+    if (own)
+      return {
+        label: stripRich(own.label),
+        primary: true,
+        onClick: () => {
+          // from here on its card leads: the station, then the way out
+          this.loop.setGoal(goal);
+          this.onOwnLine?.(own.act);
+        },
+      };
+    // neither fits: a train that can run is the way on, and its card leads there
+    if (!offer)
+      return {
+        label: STR.sendStep.otherTrain,
+        primary: true,
+        onClick: () => {
+          const next = nextGoals(this.loop.deps).find((g) => !this.loop.jams(g));
+          if (next) this.makeGoal(next);
+          else this.onPassingLoop?.(depotId, cls);
+        },
+      };
     return {
-      label: offer
-        ? STR.sendStep.layLoopFor(stripRich(costRich(offer.cost)))
-        : STR.sendStep.layLoop,
+      label: STR.sendStep.layLoopFor(stripRich(costRich(offer.cost))),
       primary: true,
-      disabled: offer?.affordable === false,
+      disabled: !offer.affordable,
       onClick: () => {
-        if (!offer) return this.onPassingLoop?.(depotId, cls);
         offer.lay();
         laid();
       },

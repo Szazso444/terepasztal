@@ -166,6 +166,8 @@ export interface CardInput {
   send: SendStep | null;
   /** the passing loop the game would lay */
   offer: { cost: Cost; affordable: boolean } | null;
+  /** where no loop fits: the button that lays a line of its own */
+  own?: AdviceWords['button'] | null;
   /** every line has its train and only that stands in the way */
   crowded: boolean;
   /** the advice for the first short material */
@@ -192,6 +194,26 @@ function trackButton(goal: TrainGoal, depotId: number, cls: string, names: Block
     ? { label: STR.sendStep.layLineFor(costRich(line.cost)), act: { kind: 'layLine' as const } }
     : { label: STR.goalCard.trackButton, act: { kind: 'track' as const, depotId, cls } };
 }
+
+/**
+ * Out of a jam no loop fits into: a line of the train's own, its station where rails for it lie,
+ * else those rails in one press. Null where the ground gives neither.
+ */
+export function ownLineButton(goal: TrainGoal, depotId: number, cls: string, names: BlockerNames) {
+  if (!names.needsTrack?.(goal)) {
+    const stop = names.stop(goal);
+    if (stop.at)
+      return {
+        label: STR.sendStep.place(stop.name),
+        act: { kind: 'build' as const, maker: 'station' as const, defId: stop.defId, at: stop.at },
+      };
+  }
+  const line = trackButton(goal, depotId, cls, names);
+  return line.act.kind === 'layLine' ? line : null;
+}
+
+const placeOf = (p?: { x: number; y: number; rot: number } | null) =>
+  p ? { at: { x: p.x, y: p.y }, rot: p.rot } : {};
 
 const depotLink = (id: number, names: BlockerNames) =>
   linkToken('station', id, names.station(id)?.name ?? '');
@@ -226,7 +248,9 @@ function sendingStep(i: CardInput): CardStep {
               press: 'layLoop',
               disabled: !i.offer.affordable,
             }
-          : { label: S.layLoop, press: { act: { kind: 'loop', depotId: depot.id, cls } } },
+          : i.own
+            ? { label: i.own.label, press: { act: i.own.act } }
+            : { label: S.layLoop, press: { act: { kind: 'loop', depotId: depot.id, cls } } },
         ...(i.ready ? { second: { label: S.sendAnyway, press: 'send' as const } } : {}),
       };
     case 'busy':
@@ -275,8 +299,8 @@ export function cardStep(i: CardInput): CardStep | null {
     if (i.crowded && i.send?.kind === 'jam') {
       const { depot, cls } = i.send;
       step.second = {
-        label: STR.sendStep.layLoop,
-        press: { act: { kind: 'loop', depotId: depot.id, cls } },
+        label: i.own?.label ?? STR.sendStep.layLoop,
+        press: { act: i.own?.act ?? { kind: 'loop', depotId: depot.id, cls } },
       };
     } else {
       // material is gathered meanwhile: the last of it bought, else what the advice does
@@ -312,6 +336,8 @@ export interface BlockerNames {
   };
   /** a station worth putting on the goal's line */
   stop(goal: TrainGoal): { defId: string; name: string; at?: { x: number; y: number } };
+  /** where a further depot would stand well */
+  depotSpot?(defId: string): { x: number; y: number; rot: number } | null;
   /** every line out of the depot has its train: a new one needs track out of a free gate */
   needsTrack?(goal: TrainGoal): boolean;
   /** the track the game would lay for it in one press, and its price; null when it cannot */
@@ -421,7 +447,7 @@ export function blockerWords(
         tone: 'short',
         button: {
           label: STR.supply.buildNamed(name),
-          act: { kind: 'build', maker: 'station', defId },
+          act: { kind: 'build', maker: 'station', defId, ...placeOf(names.depotSpot?.(defId)) },
         },
       };
     }
@@ -479,7 +505,14 @@ export function blockerWords(
         tone: 'short',
         button: {
           label: STR.sendStep.place(name),
-          act: { kind: 'build', maker: 'station', defId: b.defId },
+          act: {
+            kind: 'build',
+            maker: 'station',
+            defId: b.defId,
+            ...(stationDef(b.defId).depot
+              ? placeOf(names.depotSpot?.(b.defId))
+              : { at: names.stop(goal).at }),
+          },
         },
       };
     }

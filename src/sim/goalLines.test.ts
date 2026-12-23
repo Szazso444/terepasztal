@@ -11,8 +11,9 @@ import { TrainLoop } from './trainLoop';
 import { goalPlan, stationPrice, type TrainGoal } from './trainGoal';
 import { saleForMoney } from './supplyAdvice';
 import { goalSteps } from './goalSteps';
-import { goalStop } from './stopSpots';
+import { depotSpot, goalStop } from './stopSpots';
 import { nextGoals } from './suggestTrain';
+import { grantDepot } from './startDepot';
 import { defaultStop } from './trains';
 
 const narrow = { kind: 'straight', cls: 'narrow', cls2: 'narrow' } as const;
@@ -99,6 +100,18 @@ describe('the place for a station', () => {
     const rot = [0, 1, 2, 3].find((v) => w.builder.checkStation(at.x, at.y, 'quarry', v).ok)!;
     expect(w.builder.placeStation(at.x, at.y, 'quarry', rot)).toBeTruthy();
     expect(loop.plan(goal).blockers).toEqual([]);
+  });
+});
+
+describe('the place for a further depot', () => {
+  it('takes the depot, clear of the rails there are, with room for a line before a gate', () => {
+    const { w, loop } = twoLines();
+    const at = depotSpot(loop, 'depot')!;
+    expect(at).not.toBeNull();
+    const built = grantDepot(w.builder, 'depot', at.x, at.y, at.rot)!;
+    expect(built).not.toBeNull();
+    const goal: TrainGoal = { locos: ['mav375'], wagons: ['flatbed'], depotId: built.id };
+    expect(loop.gateLine(goal)).not.toBeNull();
   });
 });
 

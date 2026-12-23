@@ -167,6 +167,8 @@ function lineCost(cost: Cost): string {
 export class BuildController {
   tool: Tool = { kind: 'none' };
   rot = 0;
+  /** whether the train goal's card leads what is built now (the game sets it) */
+  forGoal: (() => boolean) | null = null;
   private ghost: Sprite | null = null;
   private ghostDiamond: Sprite;
   private lineGhosts: Sprite[] = [];
@@ -1462,7 +1464,8 @@ export class BuildController {
         const s = this.act(() => this.builder.placeStation(t.x, t.y, tool.defId, this.rot));
         if (s) {
           this.setTool({ kind: 'none' });
-          this.select(s);
+          // one put up for the goal: its card says what is next, no panel comes over it
+          if (!this.forGoal?.()) this.select(s);
           if (s.def.id === 'town') this.onTownPlaced?.(s);
         }
       }
