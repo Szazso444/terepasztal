@@ -3055,7 +3055,7 @@ export const HU: Strings = {
       },
       forest_trail: {
         name: 'Erdei nyomvonal',
-        effect: 'A keskeny nyomtáv bármilyen talajon annyi, mint füvön.',
+        effect: 'A keskeny nyomtáv bármilyen talajon annyiba kerül, mint füvön.',
       },
       feedwater_heater: {
         name: 'Tápvíz-előmelegítő',

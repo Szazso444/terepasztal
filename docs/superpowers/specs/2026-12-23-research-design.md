@@ -39,6 +39,11 @@ bigger number is not worth its place.
 1 to 1.5 hours each, Electric 2 to 2.5, Nuclear 1, Magnetic 1, Hyper the endgame), and at 60 a field
 would finish one card in the Steam Age.
 
+Measured with a simulated player whose goods arrive at once, at three times today's harvest, one
+producer given to each field: a card every 35 to 38 minutes in a field on Normal (2.5 hours, seed
+77), 16 cards in four hours on Easy (seed 4242). A player who gives research no producer of its own
+gets stuck once the town takes everything: the goods are a choice, as meant.
+
 ## The first 18 cards
 
 Three per field for Steam and Diesel. The later ages follow only if these make the game better.
@@ -51,7 +56,7 @@ Three per field for Steam and Diesel. The later ages follow only if these make t
 | Engines | Feedwater Heater: steam engines use half the water      | Oil Firing: steam engines also run on the diesels' fuel         |
 |         | Wood Firing: steam engines also run on wood             | Common Control: double-headed trains pull with full effort      |
 |         | Big Tender: twice the coal and water aboard             | Hill Gearing: climbs slow a train half as much                  |
-| Town    | Market Day: one day a week pays half more               | Overflow Sales: what a full store has no room for is sold       |
+| Town    | Market Day: residents pay 50% more one day, traders 25% | Overflow Sales: what a full store has no room for is sold       |
 |         | Winter Crops: harvesters keep their pace in winter      | Open During Works: nothing closes while it is upgraded          |
 |         | Tiled Stove: winter heating costs no more than autumn's | Distance Fares: fares grow twice as fast with distance          |
 

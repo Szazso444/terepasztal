@@ -158,6 +158,11 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   and several approaches you can switch between at any time, each with its own speed and price;
   staging points pause for a choice. The Situations window and a chip under the alert bar list
   the running ones and how earlier ones ended. Failing costs time, never money.
+- **Research**: a Laboratory within seven tiles of a station takes the goods of the age off the trains
+  that unload there. Three fields run side by side (track and traffic, engines and energy, town and
+  industry); each finished card offers up to three more, and each changes how something you already
+  have works: steam engines that burn wood, track that gives back its full price, works that stay
+  open while they are upgraded. 18 cards for the Steam and Diesel Ages, then small repeats.
 - **Landmarks**: twelve rare sites (an overgrown bathhouse, a stormglass observatory, ...) hide on
   the map. A station within seven tiles spots and surveys one; then salvage it for goods, or
   deliver what it needs to restore it for a lasting bonus.
@@ -174,7 +179,7 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 | Remove   | `X` demolish, right-click / Delete remove, Esc close the tool                                                                       |
 | Undo     | Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, or the buttons in the top bar                                                             |
 | Time     | Space pause, `+` `-` faster / slower, or the speed buttons in the top bar                                                           |
-| Screens  | `F` depot, `C` contracts, `G` craft, `V` roster, `K` market, `` ` `` debug; Esc closes the top one                                  |
+| Screens  | `F` depot, `C` contracts, `G` craft, `V` roster, `K` market, `L` research, `` ` `` debug; Esc closes the top one                    |
 
 ## Layout
 
