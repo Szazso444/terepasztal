@@ -24,7 +24,7 @@ import type { Builder } from './build';
 import type { Station } from './stations';
 import { cargoDef, cargoClass, cargoName } from './cargo';
 import { content } from '../data/content';
-import { rules, daySeconds, weekSeconds } from './rules';
+import { rules, daySeconds, weekSeconds, tankCap } from './rules';
 import { stateOf } from './wear';
 import { findRefugePath, stateKey, statesReaching } from './recovery';
 import { ENGLISH } from '../strings';
@@ -720,8 +720,8 @@ export function resetTrainIds(v = 1) {
 }
 
 // what a unit holds and burns, named once so the fuel getters, read many times a tick, make no closure
-const fuelCapOf = (l: LocoSlot) => (l.def.fuelCap ?? 0) * levelMul(l.level);
-const waterCapOf = (l: LocoSlot) => (l.def.waterCap ?? 0) * levelMul(l.level);
+const fuelCapOf = (l: LocoSlot) => tankCap(l.def.fuelCap) * levelMul(l.level);
+const waterCapOf = (l: LocoSlot) => tankCap(l.def.waterCap) * levelMul(l.level);
 const fuelPerTileOf = (l: LocoSlot) => l.def.fuelPerTile ?? 0;
 const waterPerTileOf = (l: LocoSlot) => l.def.waterPerTile ?? 0;
 const powerPerTileOf = (l: LocoSlot) => l.def.powerPerTile ?? 0;

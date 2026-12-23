@@ -131,13 +131,12 @@ export function adviceWords(a: SupplyAdvice): AdviceWords {
     }
     case 'haul':
       return say(S.haul(capital(good), fix.at.name), 'wait');
-    case 'build':
-      return say(
-        a.makers.length
-          ? S.buildAnother(defName(fix.maker, fix.defId), good)
-          : S.nothingMakes(good, defName(fix.maker, fix.defId)),
-        'short',
-      );
+    case 'build': {
+      const what = a.makers.length
+        ? S.buildAnother(defName(fix.maker, fix.defId), good)
+        : S.nothingMakes(good, defName(fix.maker, fix.defId));
+      return say(fix.store?.depot ? `${what} ${S.besideDepot}` : what, 'short');
+    }
     case 'more':
       return say(S.slow(capital(good), defName(fix.maker, fix.defId)), 'wait');
     case 'buy':

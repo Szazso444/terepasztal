@@ -95,6 +95,12 @@ export interface Rules {
   townStoreCap: number;
   /** tiles round a store within which building draws on it (Chebyshev) */
   buildReach: number;
+  /**
+   * Normal: a works with no town in reach that stands within this many tiles of a depot, nearer it
+   * than any warehouse, runs from the global stock and puts its output there
+   * (`StoreRegistry.worksSupplier`); 0 is off
+   */
+  depotWorksReach: number;
   /** units of material a construction site takes in a day (Hard; `deliverToSite`) */
   siteRate: number;
   /**
@@ -234,6 +240,7 @@ export const DEFAULT_RULES: Rules = {
   wheatPerCrew: 1,
   townStoreCap: 300,
   buildReach: 24,
+  depotWorksReach: 0,
   siteRate: 40,
   fuelReach: 8,
   warehouseCap: 1000,
@@ -394,6 +401,15 @@ export const RULE_META: RuleMeta[] = [
     max: 400,
     step: 1,
     hint: 'units of material, on Hard',
+  },
+  {
+    key: 'depotWorksReach',
+    label: 'Works beside a depot use the stock within',
+    group: 'Economy',
+    min: 0,
+    max: 50,
+    step: 1,
+    hint: 'Normal mode, tiles from a depot; 0 = off',
   },
   {
     key: 'fuelReach',
@@ -1310,6 +1326,24 @@ export function deleteRulePreset(name: string): boolean {
 }
 export function daySeconds() {
   return rules.daySeconds;
+}
+
+/**
+ * What "Fuel use x" leaves of an engine's own coal, water and oil tanks: they shrink with the burn,
+ * so that a new engine does not wait for a tankful it will never need. A save at 1 keeps its tanks.
+ */
+export function tankMul(): number {
+  const use = rules.runningCostMul;
+  return use > 0 ? Math.min(1, Math.max(0.1, use * 1.6)) : 1;
+}
+/** An engine's tank as it stands in a game: the content's figure times `tankMul`. */
+export function tankCap(base: number | undefined): number {
+  return Math.round((base ?? 0) * tankMul());
+}
+
+/** A locomotive with its tanks as they are in this game, for the lines that show them. */
+export function withTankCaps<T extends { fuelCap?: number; waterCap?: number }>(l: T): T {
+  return { ...l, fuelCap: tankCap(l.fuelCap), waterCap: tankCap(l.waterCap) };
 }
 
 /** Economic rates use seven in-game days; seasons and daylight retain their calendar. */

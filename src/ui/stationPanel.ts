@@ -315,7 +315,7 @@ export class StationPanel {
         name: def.name,
         x: b.x,
         y: b.y,
-        store: stores.supplierFor(b.x, b.y)?.key ?? null,
+        store: stores.worksSupplier(b.x, b.y)?.key ?? null,
         out: buildingRecipe(b).out,
         rate: b.rate,
         status: BuildingPanel.statusKind(b, stores.worksStore(b)),

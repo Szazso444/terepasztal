@@ -524,6 +524,7 @@ export class StoreRegistry {
    * for every house, crew and works.
    */
   private townAtTile = new Map<number, Store | null>();
+  private depotAtTile = new Map<number, number>();
   private supplierAtTile = new Map<number, Store | null>();
   private fuelAtTile = new Map<number, Store | null>();
   private worksOf = new Map<ResourceStore, WorksStore>();
@@ -663,6 +664,7 @@ export class StoreRegistry {
     this.townAtTile.clear();
     this.supplierAtTile.clear();
     this.fuelAtTile.clear();
+    this.depotAtTile.clear();
     this.worksOf.clear();
     this.drawing.clear();
   }
@@ -827,13 +829,39 @@ export class StoreRegistry {
     return out;
   }
   /**
-   * What a works runs from (`tickBuildings`): its supplier (`supplierFor` its corner tile) and what
+   * The store a works on the tile runs from: `supplierFor`, except on Normal with
+   * `rules.depotWorksReach` set, where a tile in no town and within that many tiles of a depot,
+   * nearer it than the store it would otherwise use, takes the global stock.
+   */
+  worksSupplier(x: number, y: number): Store | null {
+    const own = this.supplierFor(x, y);
+    const reach = rules.depotWorksReach;
+    if (reach <= 0 || gameMode() !== 'normal' || this.townStore(x, y)) return own;
+    const depot = this.depotDistance(x, y);
+    if (depot > reach) return own;
+    if (own && Math.max(Math.abs(own.anchor.x - x), Math.abs(own.anchor.y - y)) <= depot)
+      return own;
+    return this.global;
+  }
+  /** Tiles (Chebyshev) from the tile to the nearest depot; kept until the next refresh. */
+  private depotDistance(x: number, y: number): number {
+    const k = tileKey(x, y);
+    const have = this.depotAtTile.get(k);
+    if (have !== undefined) return have;
+    let out = Infinity;
+    for (const s of this.d.builder.stations)
+      if (s.def.depot) out = Math.min(out, Math.max(Math.abs(s.x - x), Math.abs(s.y - y)));
+    if (k >= 0) this.depotAtTile.set(k, out);
+    return out;
+  }
+  /**
+   * What a works runs from (`tickBuildings`): its supplier (`worksSupplier` its corner tile) and what
    * that draws on (`drawsFrom`), with power going to the grid. None when it has no supplier and
    * moves goods other than power; one that moves none (a hydro plant, a bridge) runs on the grid
    * alone.
    */
   worksStore(b: Building): ResourceStore | null {
-    const base = this.drawsFrom(this.supplierFor(b.x, b.y));
+    const base = this.drawsFrom(this.worksSupplier(b.x, b.y));
     if (!base) return needsStore(b) ? null : this.gridWorks;
     return this.withGrid(base);
   }

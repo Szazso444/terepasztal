@@ -477,6 +477,10 @@ export const HU_RULES: Record<string, { label: string; hint?: string }> = {
   wheatPerCrew: { label: 'Élelem fejenként hetente' },
   townStoreCap: { label: 'Városi készlet (városháza)' },
   buildReach: { label: 'Építés ennyi csempén belüli készletből', hint: 'csempe egy készlettől' },
+  depotWorksReach: {
+    label: 'Depó melletti műhely a közös készletből, ennyi csempén belül',
+    hint: 'normál módban, csempe a depótól; 0 = kikapcsolva',
+  },
   siteRate: { label: 'Építkezés napi anyagfelvétele', hint: 'egység anyag, nehéz módban' },
   fuelReach: {
     label: 'Pálya menti tankolás ennyi csempén belüli készletből',

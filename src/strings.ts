@@ -4074,6 +4074,7 @@ const EN = {
     nothingMakes: (good: string, name: string) =>
       `Nothing makes ${good} yet. ${article(name) === 'an' ? 'An' : 'A'} ${name} would.`,
     buildAnother: (name: string, good: string) => `${name} would help with ${good}.`,
+    besideDepot: 'Beside the depot it works from the stock: no warehouse, no train to fetch.',
     slow: (good: string, name: string) => `${good} comes slowly. One more ${name} helps.`,
     canBuy: (good: string) => `${good} can be bought at the market.`,
     noMoney: (good: string) => `No money for it. Sell some ${good} first.`,

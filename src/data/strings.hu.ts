@@ -3599,6 +3599,7 @@ export const HU: Strings = {
     nothingMakes: (good: string, name: string) =>
       `Még semmi nem termel ilyet: ${good}. Ehhez kell: ${name}.`,
     buildAnother: (name: string, good: string) => `Több ${good} jön, ha építesz ilyet: ${name}.`,
+    besideDepot: 'A depó mellett a közös készletből dolgozik: nem kell raktár, sem vonat érte.',
     slow: (good: string, name: string) => `${good}: lassan jön. Segít még egy ${name}.`,
     canBuy: (good: string) => `${good}: a piacon megvehető.`,
     noMoney: (good: string) => `Nincs rá pénz. Előbb adj el: ${good}.`,

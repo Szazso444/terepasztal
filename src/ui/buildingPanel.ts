@@ -115,7 +115,7 @@ export class BuildingPanel {
 
   /** The store a works puts its goods in, when that is not the one the top bar shows. */
   private apart(b: Building) {
-    const own = this.builder.stores.supplierFor(b.x, b.y);
+    const own = this.builder.stores.worksSupplier(b.x, b.y);
     const mine = this.builder.stores.selected;
     return own && mine && own.key !== mine.key ? own : null;
   }

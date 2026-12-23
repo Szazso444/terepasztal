@@ -88,7 +88,7 @@ export type Fix =
        * A works not yet built: it has to stand within `reach` tiles of a store, and `byTrain` says
        * that a train has to fetch what it makes from there.
        */
-      store?: { reach: number; byTrain: boolean };
+      store?: { reach: number; byTrain: boolean; depot?: boolean };
     }
   /** it is made, but too slowly: one more of this */
   | { kind: 'more'; maker: 'station' | 'works'; defId: string }
@@ -492,15 +492,20 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
   );
 }
 
+/** Where a new works goes: beside the depot where `rules.depotWorksReach` says it may. */
+function worksSite() {
+  if (gameMode() === 'normal' && rules.depotWorksReach > 0)
+    return { reach: rules.depotWorksReach, byTrain: false, depot: true };
+  return { reach: rules.buildReach, byTrain: gameMode() !== 'easy' };
+}
+
 /** The fix that puts up a maker, with what a works needs beside it. */
 function build(def: MakerDef): Extract<Fix, { kind: 'build' }> {
   return {
     kind: 'build',
     maker: def.maker,
     defId: def.defId,
-    ...(def.maker === 'works'
-      ? { store: { reach: rules.buildReach, byTrain: gameMode() !== 'easy' } }
-      : {}),
+    ...(def.maker === 'works' ? { store: worksSite() } : {}),
   };
 }
 

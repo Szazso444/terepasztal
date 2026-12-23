@@ -1630,7 +1630,7 @@ export class BuildController {
     if (
       check.ok &&
       needsStore({ id: tool.defId } as Building) &&
-      !this.builder.stores.supplierFor(t.x, t.y)
+      !this.builder.stores.worksSupplier(t.x, t.y)
     ) {
       const warning = STR.sendStep.noWarehouse(rules.buildReach);
       parts.unshift(warning);
