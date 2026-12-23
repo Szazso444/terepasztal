@@ -101,6 +101,7 @@ export class ObedientPlayer extends LoopPlayer {
     this.loop = new TrainLoop(w, () => w.clock.time);
   }
 
+  private gaveUp = -10;
   private now() {
     return Math.round(this.minute * 10) / 10;
   }
@@ -112,6 +113,12 @@ export class ObedientPlayer extends LoopPlayer {
     if (last && last.key === key) {
       last.minutes = Math.round((this.minute - last.from) * 10) / 10;
       last.did = did;
+      // nobody waits for one train for ever: after six minutes the player asks for another offer
+      if (last.minutes >= 6 && this.loop.goal && this.minute - this.gaveUp > 6) {
+        this.gaveUp = this.minute;
+        this.act('put the goal down');
+        this.loop.setGoal(null);
+      }
     } else this.log.said.push({ key, from: this.now(), minutes: 0, did });
   }
 

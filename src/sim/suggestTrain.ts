@@ -21,7 +21,7 @@ import { MAX_WAGONS } from './fleet';
 import type { Station } from './stations';
 import { fittingLoop, type LoopBuildDeps } from './passingLoop';
 import { goalDepot, goalOf, goalPlan, lineFor, sendDepot } from './trainGoal';
-import type { Blocker, GoalDeps, TrainGoal } from './trainGoal';
+import type { Blocker, GoalDeps, GoalPlan, TrainGoal } from './trainGoal';
 
 /** Days of fuel under which no further engine that burns it is wanted. */
 export const FUEL_DAYS = 3;
@@ -194,6 +194,8 @@ interface Candidate {
   line: number;
   /** it asks for one more of the engine just built */
   again: number;
+  /** its materials would take more than `FAR_DAYS` to come */
+  far: number;
   /** it asks for an engine while the coal does not last */
   burns: number;
 }
@@ -336,6 +338,31 @@ function drawSpare(goal: TrainGoal, deps: GoalDeps): boolean {
   return deps.crafting.freeDraws > 0 || deps.economy.money >= price + MONEY_AFTER_DRAW;
 }
 
+/** Days a goal may take at the pace of the last days before it counts as far off. */
+const FAR_DAYS = 4;
+/** What a good nothing brings in counts as. */
+const NEVER_DAYS = 30;
+
+/**
+ * Days until the materials of a plan are there at the pace of the last days: the slowest of them.
+ * A window younger than a day counts as a day, as in `supplyAdvice`.
+ */
+export function reachDays(plan: GoalPlan, deps: Pick<GoalDeps, 'stores'>): number {
+  const store = deps.stores.selected;
+  return Math.max(
+    0,
+    ...plan.rows
+      .filter((r) => r.short > 0)
+      .map((r) => {
+        const f = store?.windowFlow(r.id);
+        const net = f
+          ? (f.produced + f.trainsIn - f.consumed - f.trainsOut) / Math.max(1, f.days)
+          : 0;
+        return net > 0 ? Math.min(NEVER_DAYS, r.short / net) : NEVER_DAYS;
+      }),
+  );
+}
+
 /** A line of its own is part of the way to a goal, not a reason to leave it out. */
 const ownLine = (b: Blocker) => b.kind === 'stop' && !!b.own;
 
@@ -434,6 +461,7 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
           Math.max(a, cars.some((d) => d.accepts?.includes(good)) ? missing.length - i : 0),
         0,
       ),
+      far: Number(reachDays(plan, deps) > FAR_DAYS),
       again: Number(!!newest && plan.toBuild.includes(newest)),
       // no engine the store has no coal for, and none while the fleet's coal runs out
       burns: Number(
@@ -453,6 +481,7 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
   const near = [...pool].sort(
     (a, b) =>
       a.burns - b.burns ||
+      a.far - b.far ||
       b.line - a.line ||
       a.again - b.again ||
       b.serves - a.serves ||
@@ -462,16 +491,25 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
   const big =
     near &&
     pool
-      .filter((c) => c.moves > near.moves && c.again <= near.again && c.burns <= near.burns)
+      .filter(
+        (c) =>
+          c.moves > near.moves &&
+          c.again <= near.again &&
+          c.burns <= near.burns &&
+          c.far <= near.far,
+      )
       .sort((a, b) => b.serves - a.serves || b.moves - a.moves || a.price - b.price)[0];
   const wish0 = found ?? (!big ? wishGoal(deps) : null);
-  const wished = wish0 && (drawSpare(wish0, deps) || !near) ? wish0 : null;
+  // a dream that takes a week is no goal while something nearer can be had
+  const near0 = !!near && !near.far;
+  const dream = wish0 && near0 && reachDays(goalPlan(wish0, deps), deps) > 2 * FAR_DAYS;
+  const wished = wish0 && !dream && (drawSpare(wish0, deps) || !near) ? wish0 : null;
   // alone it is the only thing to do: not offered while its card cannot be paid, as the card then
   // has no next step to give
   const wish =
     wished && (standsDry(wished, deps) || (!near && !drawPayable(wished, deps))) ? null : wished;
   const offered = [near?.goal, wish ?? big?.goal].filter((g): g is TrainGoal => !!g);
   // one more of the engine just built is no thing to want while there is anything else
-  if (near?.again && wish) return [wish];
+  if (near?.again && wish && reachDays(goalPlan(wish, deps), deps) <= FAR_DAYS) return [wish];
   return offered;
 }

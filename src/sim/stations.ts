@@ -156,7 +156,7 @@ function wholeLevel(v: unknown): number {
 export const HARVEST_RADIUS = 4;
 export const HARVEST_FULL = 12;
 /** The ground factor's floor (a bare site) and ceiling (a dense patch). */
-export const HARVEST_FLOOR = 0.15;
+export const HARVEST_FLOOR = 0.6;
 export const HARVEST_CEIL = 1.6;
 /** Most tiles a harvest counts: every tile within the radius but the station's own. */
 export const HARVEST_CELLS_MAX = (2 * HARVEST_RADIUS + 1) ** 2 - 1;
@@ -345,7 +345,7 @@ export function harvestBreakdown(
 const FACTOR_CELLS = new HarvestCells();
 /**
  * How well a harvesting station is placed (`harvestBreakdown`'s factor): 1 = plenty; sparse
- * surroundings drop towards 0.15, a dense patch reaches 1.6. 1 for a station that harvests nothing.
+ * surroundings drop towards 0.6, a dense patch reaches 1.6. 1 for a station that harvests nothing.
  */
 export function terrainFactorAt(map: GameMap, x: number, y: number, defId: string): number {
   return harvestBreakdown(map, x, y, defId, 1, 'spring', rules, FACTOR_CELLS)?.factor ?? 1;
