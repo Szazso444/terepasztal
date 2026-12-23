@@ -12,6 +12,12 @@ import type { Rng } from '../engine/rng';
 import { LOCOS, WAGONS, isRetired, itemDef, itemKind, obtainable, type Item } from './items';
 import type { Inventory } from './inventory';
 import type { Economy } from '../sim/economy';
+import { SHOWN_AGES, isHiddenAge } from '../sim/ages';
+import { CLASS_LINE, classOf } from '../sim/compat';
+import { MAX_LOCOS, MAX_WAGONS } from '../sim/fleet';
+import { rules } from '../sim/rules';
+import type { TrainGoal } from '../sim/trainGoal';
+import { lineAge } from '../world/track';
 import { scaleCost, type ResourceStore } from '../sim/stores';
 
 export type { CraftKind };
@@ -48,6 +54,49 @@ export function craftResources(): string[] {
   push(CRAFT_CONFIG.ownedRefund);
   return out;
 }
+/**
+ * Whether the line a model runs on can be laid in age `tier` (`CLASS_LINE`, `lineAge`). The age
+ * lock is `rules.lineAgeLocks`; Narrow Gauge also needs `rules.narrowUnlocked`.
+ */
+export function lineOpen(defId: string, tier: number): boolean {
+  const line = CLASS_LINE[classOf(itemDef(defId))];
+  if (line === 'narrow' && !rules.narrowUnlocked) return false;
+  return !rules.lineAgeLocks || lineAge(line) <= tier;
+}
+/** Named consists a player keeps at most. */
+export const MAX_SAVED = 12;
+/** Why no card can be drawn (`Crafting.drawOff`); `noneUseful`: no new model that can run now. */
+export type DrawOff = 'pending' | 'locked' | 'noPool' | 'noneUseful' | 'funds';
+
+/**
+ * A goal as a save may hold it: unknown and retired models are dropped, the consist is cut to what
+ * a train can have, and a goal with no vehicle left is null.
+ */
+export function sanitizeGoal(raw: unknown): TrainGoal | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const j = raw as Record<string, unknown>;
+  const models = (list: unknown, defs: { id: string }[], max: number): string[] =>
+    (Array.isArray(list) ? list : [])
+      .filter(
+        (id): id is string =>
+          typeof id === 'string' && defs.some((d) => d.id === id) && !isRetired(id),
+      )
+      .slice(0, max);
+  const locos = models(j.locos, LOCOS, MAX_LOCOS);
+  const wagons = models(j.wagons, WAGONS, MAX_WAGONS);
+  if (!locos.length && !wagons.length) return null;
+  return {
+    locos,
+    wagons,
+    depotId: typeof j.depotId === 'number' && Number.isInteger(j.depotId) ? j.depotId : null,
+    ...(typeof j.name === 'string' && j.name ? { name: j.name } : {}),
+  };
+}
+/** A counter a save holds: a whole number of 0 or more, else `fallback`. */
+function count(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback;
+}
+
 /** Every model of a kind and age a recipe can still be drawn for (retired models are left out). */
 export function craftPool(kind: CraftKind, tier: number): string[] {
   const defs = kind === 'loco' ? LOCOS : WAGONS;
@@ -81,6 +130,16 @@ export class Crafting {
   recipes = new Set<string>();
   stats: CraftStats = { unlocks: 0, crafts: 0, failures: 0 };
   pending: PendingDraw | null = null;
+  /** draws that cost nothing: one for each age entered, used before money */
+  freeDraws = 0;
+  /** the train the player is putting together (src/sim/trainGoal.ts) */
+  goal: TrainGoal | null = null;
+  /** named consists, at most `MAX_SAVED` */
+  saved: TrainGoal[] = [];
+  /** build moments shown so far: the UI counts them to shorten the later ones */
+  moments = 0;
+  /** the depot screen stays open after a train is sent out */
+  keepDepotOpen = false;
 
   constructor(
     readonly rng: Rng,
@@ -121,25 +180,46 @@ export class Crafting {
   ageOpen(tier: number) {
     return tier <= this.economy.tier;
   }
+  /** A new model of the pool whose line is open now: what every draw holds at least one of. */
+  private useful(defId: string): boolean {
+    return !this.recipes.has(defId) && lineOpen(defId, this.economy.tier);
+  }
+  /** Why `draw` would give nothing, or null when it would give cards. */
+  drawOff(kind: CraftKind, tier: number): DrawOff | null {
+    if (this.pending) return 'pending';
+    if (!this.ageOpen(tier)) return 'locked';
+    const pool = craftPool(kind, tier);
+    if (!pool.length) return 'noPool';
+    if (!pool.some((id) => this.useful(id))) return 'noneUseful';
+    if (!this.freeDraws && !this.economy.canAfford(this.unlockPrice(kind, tier))) return 'funds';
+    return null;
+  }
   canDraw(kind: CraftKind, tier: number) {
-    return (
-      !this.pending &&
-      this.ageOpen(tier) &&
-      craftPool(kind, tier).length > 0 &&
-      this.economy.canAfford(this.unlockPrice(kind, tier))
-    );
+    return !this.drawOff(kind, tier);
+  }
+  /** An age has begun (`Economy.onAgeUp`): one free draw; a hidden age gives none. */
+  onAgeEntered(tier: number) {
+    if (!isHiddenAge(tier)) this.freeDraws++;
   }
   /**
-   * Pay for a draw. Cards are distinct, weighted by rarity, with already-owned recipes weighted
-   * down; when too few unseen recipes exist the draw fills up with owned ones. Returns null when
-   * the player cannot pay or a draw is still waiting for its choice.
+   * Take a draw, with a free one when there is one, else for money. Cards are distinct, weighted
+   * by rarity, with already-owned recipes weighted down; at least one is new and runs in this age
+   * (`lineOpen`), and when too few unseen recipes exist the draw fills up with owned ones. Returns
+   * null, taking nothing, when `drawOff` names a reason.
    */
   draw(kind: CraftKind, tier: number): PendingDraw | null {
-    if (this.pending || !this.ageOpen(tier)) return null;
+    if (this.drawOff(kind, tier)) return null;
+    if (this.freeDraws) this.freeDraws--;
+    else if (!this.economy.spend(this.unlockPrice(kind, tier))) return null;
     const pool = craftPool(kind, tier);
-    if (!pool.length) return null;
-    if (!this.economy.spend(this.unlockPrice(kind, tier))) return null;
     const cards = this.pickCards(pool, CRAFT_CONFIG.cardsPerDraw);
+    if (!cards.some((id) => this.useful(id))) {
+      const [sure] = this.pickCards(
+        pool.filter((id) => this.useful(id)),
+        1,
+      );
+      cards[Math.floor(this.rng.next() * cards.length)] = sure;
+    }
     this.pending = { kind, tier, cards };
     return this.pending;
   }
@@ -237,12 +317,27 @@ export class Crafting {
       stats: { ...this.stats },
       pending: this.pending,
       rng: this.rng.state,
+      freeDraws: this.freeDraws,
+      goal: this.goal && sanitizeGoal(this.goal),
+      saved: this.saved.map((g) => sanitizeGoal(g)).filter((g): g is TrainGoal => !!g),
+      moments: this.moments,
+      keepDepotOpen: this.keepDepotOpen,
     };
   }
+  /** Call after the economy is loaded: a save without `freeDraws` gets one per age entered. */
   load(j: Partial<ReturnType<Crafting['toJSON']>> | undefined) {
     this.recipes = new Set();
     this.stats = { unlocks: 0, crafts: 0, failures: 0 };
     this.pending = null;
+    const entered = SHOWN_AGES.filter((i) => i > 0 && i <= this.economy.tier).length;
+    this.freeDraws = count(j?.freeDraws, entered);
+    this.goal = sanitizeGoal(j?.goal);
+    this.saved = (Array.isArray(j?.saved) ? j.saved : [])
+      .map((g) => sanitizeGoal(g))
+      .filter((g): g is TrainGoal => !!g)
+      .slice(0, MAX_SAVED);
+    this.moments = count(j?.moments, 0);
+    this.keepDepotOpen = j?.keepDepotOpen === true;
     if (!j) {
       this.grantFromInventory();
       return;

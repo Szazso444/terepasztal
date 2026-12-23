@@ -2730,6 +2730,7 @@ export class Game implements UiHost {
   /** A new age begins: its works, stations and rolling stock unlock. */
   private onAgeUp(tier: number) {
     this.holdMoment();
+    this.crafting.onAgeEntered(tier);
     this.toolbar.refresh();
     const text = ageUpText(tier);
     this.notices?.push(
