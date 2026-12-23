@@ -4,7 +4,7 @@ take-off of a power plant and the anchor of a stay.
     python render.py --out assets/source/electric-2026-12-23 [--only pylon,mast] [--samples 48]
 
 Needs the `bpy` package (Blender 5). Writes a picture for each frame and electric.json with their
-sizes and anchors, the middle of the foot on the ground:
+sizes and anchors, the middle of the foot on the ground, and the lines snow lies along:
 - pylon-x, pylon-y       for a line that runs along the map's x or y; the crossarms stand across it
 - power_line-x, -y       the wooden pole, the same way
 - mast-0 to mast-7       the bracket reaches k x 45 degrees from the map's +x towards its +y
@@ -45,13 +45,20 @@ STRING = 0.75  # an insulator string, from the arm's steel down to the wire
 POLE, POLE_ARM, POLE_HALF = 6.0, 5.7, 0.9
 TAKEOFF, TAKEOFF_AT = 2.5, (-1.1, 0.0, 1.1)  # the wires leave from the insulators' tips
 STAY = 0.5  # the eye a stay is tied to
-MAST, REACH, CONTACT, CARRIER = 7.2, 3.0, 5.3, 6.5
+MAST, REACH, CONTACT, CARRIER = 8.0, 3.0, 6.1, 7.3
 SHADE_REACH = {'pylon': 0.62, 'power_line': 0.34, 'mast': 0.3, 'takeoff': 0.3, 'stay_anchor': 0.2}  # tiles the shadow runs before it is gone
 CONTACT_SHADE = {'power_line': (0.085, 0.75), 'stay_anchor': (0.1, 0.8)}  # how far the dark at the foot reaches, and how dark it is
 
 
 class Steel(Kit):
-    """A kit in metres: `across` the line, `along` it, up."""
+    """A kit in metres: `across` the line, `along` it, up. `snow` holds the lines snow lies along."""
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.snow = []
+
+    def lies(self, *lines):
+        self.snow += [(Vector(a) / TILE_M, Vector(b) / TILE_M) for a, b in lines]
 
     def bar(self, color, a, b, r, r2=None, n=4):
         self.rod(color, Vector(a) / TILE_M, Vector(b) / TILE_M, r / TILE_M, None if r2 is None else r2 / TILE_M, n)
@@ -111,6 +118,20 @@ def pylon():
                     k.bar(STEEL_D, foot.lerp(tip, t), head.lerp(tip, t - 0.2), 0.04)
             k.join(since)
             k.discs((s * out, 0, steel), (s * out, 0, z), 0.15, 5)
+    near = {(1, -1): 1, (-1, -1): 1, (1, 1): 1}
+    for i in (1, 2, 3, 4):
+        for a, b in zip(corners, corners[1:] + corners[:1]):
+            if a in near and b in near:
+                k.lies((at(a, levels[i]), at(b, levels[i])))
+    for z, out in ARMS:
+        steel = z + STRING
+        for s in (-1, 1):
+            tip = (s * out, 0, steel)
+            k.lies(((0, 0, steel + 0.75), tip), ((0, -half(steel), steel), tip))
+            k.lies(((s * out - 0.1, 0, steel), (s * out + 0.1, 0, steel)))
+    k.lies(((0, 0, PEAK - 0.5), (0, 0, PEAK)))
+    for c in corners:
+        k.lies(((c[0] * half(0) - 0.2, c[1] * half(0), 0.34), (c[0] * half(0) + 0.2, c[1] * half(0), 0.34)))
     # the plate that says keep off
     k.block('d8cfae', 0.0, -half(2.6) - 0.02, 2.35, 0.5, 0.05, 0.4)
     return k
@@ -123,6 +144,7 @@ def power_line():
     tuft(k, 22, 0.36, 0.62)
     arm = POLE_ARM - 0.36
     k.block(TIMBER_D, 0, -0.16, arm, 2 * POLE_HALF + 0.3, 0.14, 0.17)
+    k.lies(((-POLE_HALF - 0.15, -0.16, arm + 0.17), (POLE_HALF + 0.15, -0.16, arm + 0.17)), ((0, 0, POLE), (0, 0, POLE + 0.06)))
     for s in (-1, 1):
         k.bar(STEEL_D, (0, -0.2, arm - 0.85), (s * POLE_HALF * 0.72, -0.2, arm), 0.035)
         k.discs((s * POLE_HALF, -0.16, arm + 0.17), (s * POLE_HALF, -0.16, POLE_ARM + 0.03), 0.1, 2)
@@ -159,6 +181,7 @@ def takeoff():
         k.join(since)
         k.bar(STEEL, (x, 0.75, 0.05), (x, 0.1, beam - 0.25), 0.055)
     k.block(STEEL_L, 0, 0, beam, 3.06, 0.3, 0.17)
+    k.lies(((-1.5, 0, beam + 0.17), (1.5, 0, beam + 0.17)))
     for x in TAKEOFF_AT:
         k.discs((x, 0, beam + 0.17), (x, 0, TAKEOFF - 0.06), 0.13, 4)
         k.bar(CAP, (x, 0, TAKEOFF - 0.06), (x, 0, TAKEOFF + 0.02), 0.075, n=8)
@@ -170,6 +193,7 @@ def stay_anchor():
     k.block(STONE, 0, 0, 0, 0.95, 0.95, 0.1, 0.94)
     k.block(STONE, 0, 0, 0.1, 0.72, 0.72, 0.24, 0.82)
     k.bar(STEEL_D, (0, 0, 0.3), (0, 0, STAY), 0.06, n=8)
+    k.lies(((-0.25, 0, 0.34), (0.25, 0, 0.34)))
     k.bar(STEEL_L, (-0.09, 0, STAY), (0.09, 0, STAY), 0.075, n=10)
     tuft(k, 9, 0.62, 0.3)
     return k
@@ -191,6 +215,7 @@ def mast(bracket=True):
     for x in (-0.17, 0.17):
         k.block(STEEL_L if x < 0 else STEEL, x, 0, 0.3, 0.1, 0.3, MAST - 0.3)
     k.block(STEEL_D, 0, 0, MAST, 0.5, 0.36, 0.07)
+    k.lies(((-0.2, 0, MAST + 0.07), (0.2, 0, MAST + 0.07)), ((-0.3, 0, 0.3), (0.3, 0, 0.3)))
     if not bracket:
         return k
     # upper tube to the carrier wire, the strut under it, the arm that steadies the contact wire
@@ -199,6 +224,8 @@ def mast(bracket=True):
         k.discs((0.22, 0, z), (0.72, 0, z + (0.05 if z == low else -0.05)), 0.13, 4)
     k.bar(STEEL_L, (0.72, 0, top - 0.05), (REACH, 0, CARRIER + 0.04), 0.055, n=6)
     k.bar(STEEL_L, (0.72, 0, low + 0.05), (REACH - 0.25, 0, CARRIER - 0.02), 0.06, n=6)
+    k.lies(((0.22, 0, top + 0.05), (REACH, 0, CARRIER + 0.09)), ((0.22, 0, low + 0.08), (REACH - 0.25, 0, CARRIER + 0.02)))
+    k.lies(((1.35, 0, low + 0.4), (REACH - 0.15, 0, low + 0.46)))
     k.bar(STEEL, (1.35, 0, low + 0.36), (REACH - 0.15, 0, low + 0.42), 0.042, n=6)
     k.bar(STEEL_D, (REACH - 0.75, 0, low + 0.41), (REACH, 0, CONTACT + 0.03), 0.04, n=6)
     k.bar(GLASS, (REACH, 0, CARRIER - 0.06), (REACH, 0, CARRIER + 0.1), 0.075, n=8)
@@ -207,8 +234,17 @@ def mast(bracket=True):
 
 def turned(kit, angle):
     """The map's angle from +x towards +y: Blender's y is the map's -y."""
-    yard.moved(kit, 0, Matrix.Rotation(-angle, 4, 'Z'))
+    turn = Matrix.Rotation(-angle, 4, 'Z')
+    yard.moved(kit, 0, turn)
+    kit.snow = [(turn @ a, turn @ b) for a, b in kit.snow]
     return kit
+
+
+def marks(kit, ax, ay):
+    """Where snow lies in a picture, as lines in its texels: assets/source/season-2026-12-23/roof_snow.py draws them."""
+    up = boats.TILE * math.cos(math.radians(30)) * TEXELS
+    at = lambda p: [round((p.x + p.y) * 32 * TEXELS + ax, 1), round((p.x - p.y) * 16 * TEXELS - p.z * up + ay, 1)]
+    return [at(a) + at(b) for a, b in kit.snow]
 
 
 def pictures():
@@ -228,6 +264,7 @@ def main():
     p.add_argument('--out', required=True)
     p.add_argument('--only', default='pylon,power_line,mast,takeoff,stay_anchor')
     p.add_argument('--samples', type=int, default=48)
+    p.add_argument('--marks', action='store_true', help='draw nothing: only say again where snow lies')
     o = p.parse_args(sys.argv[1:])
     os.makedirs(o.out, exist_ok=True)
     tmp, listed = os.path.join(o.out, '.shot.png'), os.path.join(o.out, 'electric.json')
@@ -237,6 +274,9 @@ def main():
             meta = json.load(f)
     for name, kind, kit in pictures():
         if kind not in o.only.split(','):
+            continue
+        if o.marks:
+            meta[name]['snow'] = marks(kit, meta[name]['ax'], meta[name]['ay'])
             continue
         (a,), ax, ay, _ = harbour.shoot(kit, [0], o.samples, tmp)
         h, w = a.shape[:2]
@@ -260,7 +300,7 @@ def main():
         out[..., 3] = np.where(out[..., 3] > 0.065, out[..., 3], 0)
         out, x, y = harbour.trim(out, ax, ay)
         boats.save(os.path.join(o.out, f'{name}.png'), out)
-        meta[name] = {'w': out.shape[1], 'h': out.shape[0], 'ax': x, 'ay': y}
+        meta[name] = {'w': out.shape[1], 'h': out.shape[0], 'ax': x, 'ay': y, 'snow': marks(kit, x, y)}
         print(name, meta[name], flush=True)
     with open(listed, 'w') as f:
         json.dump({k: meta[k] for k in sorted(meta)}, f, indent=2)
