@@ -4,6 +4,7 @@
  * goals and what is new in it (`ageNews`). DOM-free, so Node tests read it.
  */
 import { STR } from '../strings';
+import { cargoName } from '../sim/cargo';
 import {
   AGE_DEFS,
   nextAge,
@@ -267,6 +268,12 @@ export function newsLines(n: AgeNews): NewsLine[] {
       things: n.contracts.map((t) => ({ name: t.name })),
       count: N.contractsCount,
     },
+    // one line each: every need comes with its own house level
+    ...n.needs.map((d) => ({
+      label: N.need,
+      things: [{ name: N.needItem(cargoName(d.good).toLowerCase(), d.fromLevel) }],
+      count: N.needsCount,
+    })),
   ];
   return all.filter((l) => l.things.length);
 }

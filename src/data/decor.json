@@ -95,7 +95,7 @@
   {
     "id": "townhouse",
     "name": "House",
-    "flavor": "Homes for 20 residents. Each age opens one more level, for 60, 140, 300, 520 and 800 residents; while it is upgraded nobody moves in. Population stops at available housing; food comes from Windmills.",
+    "flavor": "Homes for 20 residents. Each age opens one more level, for 60, 140, 300, 520 and 800 residents; while it is upgraded nobody moves in. The people need food and coal, and more in a higher level; they pay for what they use, and nobody moves in while they go short.",
     "cost": {
       "wood": 35,
       "stone": 15

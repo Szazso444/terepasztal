@@ -58,6 +58,8 @@ import {
   type TrackClass,
 } from '../world/track';
 import { curveFactor } from '../world/trackGeom';
+import { shownNeeds } from './needsView';
+import { LEAVE_DAYS, MET_SHARE, STALL_DAYS, stockPriceMul, type NeedDef } from '../sim/needs';
 import { ageNews, lineOpens } from './ageNews';
 import { ageName, fmtGoal, levelLine, newsLines } from './ageTooltip';
 import { buildCatalog, keyLabel, visibleCategories, type CategoryId } from './buildBar';
@@ -994,6 +996,51 @@ function marketPage(): GuidePage {
   };
 }
 
+/** The seasons of a need that has them, as factors on what a resident uses. */
+function seasonText(n: NeedDef): string {
+  const s = n.season;
+  if (!s) return G.none;
+  return (['spring', 'summer', 'autumn', 'winter'] as const)
+    .map((k) => `${STR.placing.season[k]} ${times(s[k])}`)
+    .join(', ');
+}
+
+/** What the people of a house use, what comes of going without, and what they pay. */
+function needsPage(): GuidePage {
+  const S = G.needs;
+  const on = rules.needsMul > 0;
+  const rows = shownNeeds(on).map((n): Parts[] => [
+    n.good === 'power' ? [STR.town.power] : [res(n.good)],
+    cell(n.fromLevel),
+    cell(fmtDecimal(Math.round(rate(n) * 100) / 100)),
+    cell(seasonText(n)),
+  ]);
+  return {
+    id: 'needs',
+    title: G.pages.needs,
+    icon: 'home',
+    blocks: on
+      ? [
+          para(S.intro),
+          table(S.head, rows),
+          head(S.rulesHead),
+          list(
+            said(S.met(percent(MET_SHARE))),
+            said(S.stall(STALL_DAYS)),
+            said(S.leave(LEAVE_DAYS, percent(0.1))),
+            said(S.upgrade),
+            said(S.power),
+          ),
+          head(S.payHead),
+          para(S.pay, { short: num(times(stockPriceMul(0))), glut: num(times(stockPriceMul(99))) }),
+        ]
+      : [para(S.off)],
+  };
+}
+/** Units a resident uses a week, before the season. */
+const rate = (n: NeedDef) =>
+  n.good === 'food' ? rules.wheatPerCrew : (n.perWeek ?? 0) * rules.needsMul;
+
 /** What an age asks for, as a sentence's list: "Residents 100 or Chunks bought 8". */
 function goalParts(index: number): Parts {
   // a new game's start land is not part of what a chunk goal asks of the player
@@ -1090,6 +1137,7 @@ export function guidePages(): GuidePage[] {
     trainsPage(),
     signalsPage(),
     goodsPage(),
+    needsPage(),
     contractsPage(),
     marketPage(),
     agesPage(),

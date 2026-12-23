@@ -254,6 +254,9 @@ export const HU: Strings = {
       enginesCount: (n: number) => `${n} mozdony`,
       wagonsCount: (n: number) => `${n} kocsi`,
       contractsCount: (n: number) => `${n} fajta`,
+      need: 'Új szükséglet: {list}',
+      needItem: (good: string, level: number) => `${good}, a ${level}. szintű háztól`,
+      needsCount: (n: number) => `${n} szükséglet`,
     },
   },
   overview: {
@@ -2993,6 +2996,7 @@ export const HU: Strings = {
     growth: (perWeek: number) => `Növekedés: +${perWeek} fő / hét`,
     noGrowth: 'Növekedés: nincs (nincs élelem)',
     growthCapped: 'A növekedés a szabad férőhelyeknél megáll; élelem is kell hozzá',
+    growthShort: (goods: string) => `Növekedés: nincs (hiányzik: ${goods})`,
     capacityHint: 'A férőhelyekhez építs vagy fejlessz lakóházakat',
     fullHousing: 'A lakóházak megteltek; építs vagy fejlessz újakat',
     newcomers: (town: string, n: number) => `${town}: ${n} új lakos költözött be`,
@@ -3054,6 +3058,24 @@ export const HU: Strings = {
     upgradeShort: (good: string) =>
       `Nincs elég ${good.toLowerCase()}: előbb egy teljes napig minden szükséglet meglegyen`,
     upgradeWait: 'Előbb egy teljes napig minden szükséglet meglegyen',
+    title: 'Szükségletek',
+    percent: (n: number) => `${n}%`,
+    facts: (perWeek: string, days: string | null, price: string) =>
+      `${perWeek} hetente · ${days === null ? 'most nem fogy' : `készlet ${days} napra`} · ${price} egységenként`,
+    weekly: (money: string) => `Amit a lakosok hetente fizetnek: kb. ${money}`,
+    since: (days: number) =>
+      days < 1 ? 'Kevesebb mint egy napja hiányzik' : `${days} napja hiányzik`,
+    status: (since: string, then: string) => `${since}: ${then}`,
+    stallSoon: (days: number) => `${days} nap után senki sem költözik be`,
+    stalled: 'senki sem költözik be',
+    leaveIn: (days: number) => `senki sem költözik be; ${days} nap múlva elkezdenek elköltözni`,
+    leavingNow: 'senki sem költözik be, és a lakók elköltöznek',
+    next: (level: number, goods: string) => `A ${level}. szintű ház ezt is kéri: ${goods}`,
+    goodAt: (good: string, makers: string) => (makers ? `${good} (${makers})` : good),
+    homes: (level: number) => `Otthonok (${level}. szinttől)`,
+    powered: 'A házban van áram',
+    unpowered: (line: string, battery: string) =>
+      `Nincs áram. Kell egy ${line} a háztól egy mezőn belül, vagy a közelben egy feszültség alatti ${battery}`,
   },
   house: {
     level: (l: number) => `${l}. szint`,
@@ -3065,6 +3087,8 @@ export const HU: Strings = {
     growth: 'Következő lakos',
     growthIn: (days: number) => `${days} nap múlva`,
     growthNoFood: 'nincs élelem, senki sem költözik be',
+    growthNoTown: 'egy városhoz sem tartozik, ezért senki sem költözik be',
+    growthShort: (goods: string) => `nincs elég ${goods}, senki sem költözik be`,
     full: 'tele',
     makeRoom: 'Fejleszd ezt a lakóházat, hogy több lakos férjen el',
     autoUpgrade: (days: number) => `Fejlesztés több otthonhoz (építés: ${days} nap)`,
@@ -3245,6 +3269,7 @@ export const HU: Strings = {
       trains: 'Vonatok',
       signals: 'Jelzők',
       goods: 'Áruk és termelés',
+      needs: 'Mi kell az embereknek',
       contracts: 'Szerződések',
       market: 'Piac és gyártás',
       ages: 'Korszakok',
@@ -3548,6 +3573,23 @@ export const HU: Strings = {
       colCostMul: 'Ár',
       colFail: 'Hiba',
       colSize: 'Méret',
+    },
+    needs: {
+      intro:
+        'Egy Lakóház lakói a városuk raktárából fogyasztanak. A magasabb szintű ház mindent kér, amit az alacsonyabbak, és még többet.',
+      head: ['Szükséglet', 'Házszinttől', 'Lakónként hetente', 'Évszakonként'] as readonly string[],
+      rulesHead: 'Ha valami hiányzik',
+      met: (share: string) =>
+        `Egy szükséglet akkor teljesül, ha a lakók a fogyasztásuk ${share} részét megkapják.`,
+      stall: (days: number) => `${days} nap hiány után senki sem költözik a házba.`,
+      leave: (days: number, share: string) =>
+        `${days} nap hiány után naponta a lakók ${share} része elköltözik, legalább egy, amíg annyian nem maradnak, ahányan az eggyel kisebb szinten elférnek.`,
+      upgrade: 'Egy ház csak akkor fejleszthető, ha egy teljes napig minden szükséglete megvolt.',
+      power:
+        'Áram akkor jut a házba, ha egy mezőn belül feszültség alatti Távvezeték van, vagy egy feszültség alatti Akkumulátor elér hozzá.',
+      payHead: 'Ki fizet',
+      pay: 'A lakók minden játékórában fizetnek azért, amit a raktáraidból elvisznek. Egy napnál kisebb készletnél az alapár {short} részét, öt vagy több napra elég készletnél {glut} részét fizetik. A piacon vett élelemért nem fizetnek.',
+      off: 'A szükségletek ki vannak kapcsolva a játék hangolásában: az emberek csak élelmet kérnek.',
     },
     ages: {
       intro: 'Minden korszak új dolgokat nyit meg.',

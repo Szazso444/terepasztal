@@ -7251,3 +7251,76 @@ body:has(#modal-root[style*='display: flex']) #minimap {
   flex-wrap: wrap;
   row-gap: 2px;
 }
+
+/* What people need: a name, a bar and a percent a row, what it means under it. */
+.nd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 6px;
+  padding-right: 4px;
+}
+#town-panel .nd-sub,
+#town-panel .nd-line {
+  font-size: 11px;
+}
+.nd-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 5ch;
+  align-items: center;
+  gap: 6px;
+}
+.nd-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.nd-name::first-letter {
+  text-transform: uppercase;
+}
+.nd-row b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.nd-meter {
+  height: 8px;
+  background: rgb(0 0 0 / 35%);
+}
+.nd-meter i {
+  display: block;
+  height: 100%;
+}
+.nd-row.good i {
+  background: var(--green);
+}
+.nd-row.amber i {
+  background: var(--amber);
+}
+.nd-row.red i {
+  background: var(--red);
+}
+.nd-sub,
+.nd-line {
+  font-size: 12px;
+  line-height: 1.35;
+}
+.nd-sub {
+  opacity: 0.75;
+}
+.nd-line {
+  margin-top: 3px;
+}
+.nd-sub.amber,
+.nd-row.amber b {
+  color: var(--amber);
+  opacity: 1;
+}
+.nd-sub.red,
+.nd-row.red b,
+.nd-line.red {
+  color: #e0736a;
+  opacity: 1;
+}
+.nd-line.dim {
+  opacity: 0.65;
+}

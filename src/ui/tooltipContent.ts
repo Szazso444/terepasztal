@@ -27,6 +27,8 @@ import { fmtDecimal, fmtMoney } from './numberFormat';
 import { offeredSwitches } from './recipeView';
 import { MIN_DAYS, flowText, netPerDay, netText, netTone, perDay, rateText } from './netRate';
 import { makersOf, takenAt, usersOf, type BuildRef } from './resourceOrder';
+import { homesFrom } from './needsView';
+import { rules } from '../sim/rules';
 import {
   bad,
   dim,
@@ -276,6 +278,13 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
         ]
       : [];
   const info = resourceInfos()[s.id] ?? STR.res.info[s.id];
+  // homes use it too, from the house level that first asks for it
+  const homes = homesFrom(s.id, rules.needsMul > 0);
+  const works = usersOf(s.id).flatMap((r, i) => [...(i ? [', '] : []), buildingTerm(r, s.tier)]);
+  const users = [
+    ...works,
+    ...(homes === null ? [] : [...(works.length ? [', '] : []), STR.needs.homes(homes)]),
+  ];
   return [
     // the name is written beside the icon, so the icon reads as nothing
     title(icon(s.id, ''), resourceName(s.id)),
@@ -292,7 +301,7 @@ export function resourceTip(s: ResourceSnapshot): TipDoc {
       ? [row(STR.res.buying, num(fmtMoney(s.buying)), { tone: 'bad' }), dim(STR.res.buyingHint)]
       : []),
     ...links(STR.res.madeBy, makersOf(s.id)),
-    ...links(STR.res.usedBy, usersOf(s.id)),
+    ...(users.length ? [row(STR.res.usedBy, users)] : []),
     ...links(STR.res.takenAt, takenAt(s.id)),
     ...(info ? [line(info)] : []),
   ];

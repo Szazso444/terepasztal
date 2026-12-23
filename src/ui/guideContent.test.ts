@@ -67,6 +67,7 @@ const IDS = [
   'trains',
   'signals',
   'goods',
+  'needs',
   'contracts',
   'market',
   'ages',

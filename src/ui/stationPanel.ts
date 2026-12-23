@@ -53,6 +53,9 @@ import {
 import type { TipContent } from './tooltip';
 import { blockText, type TipDoc } from './tooltipDoc';
 import { balanceTable } from './townPanel';
+import { townNeedsView } from './needsView';
+import { needsBlock } from './needsBlock';
+import type { HouseRegistry } from '../sim/houses';
 import { townBalance, type BalanceRow } from './townRates';
 import type { Chip } from './trainView';
 import { upgradeRow, upgradeTip } from './upgradeRow';
@@ -77,6 +80,8 @@ export interface StationPanelHost {
   towns: TownRegistry;
   /** the town councils; without them a Townhouse has no Council tab */
   council?: TownCouncil;
+  /** without them a Townhouse shows no needs */
+  houses?: HouseRegistry;
   fleet: Fleet;
   stores: StoreRegistry;
   atlas: AtlasRegistry;
@@ -418,7 +423,9 @@ export class StationPanel {
     this.drawPicture(s);
     this.drawGround(s);
     const v = stationOverview(s, w);
-    const key = JSON.stringify([s.id, s.def.flavor, v]);
+    const town = this.townOf(s);
+    const needs = town && this.h.houses ? townNeedsView(this.h.houses, this.h.stores, town) : null;
+    const key = JSON.stringify([s.id, s.def.flavor, v, needs]);
     if (key === this.tabKey) return;
     this.tabKey = key;
     const P = STR.stationPanel;
@@ -448,6 +455,7 @@ export class StationPanel {
           el('b', { text: String(p.perWeek) }),
         ),
       );
+    if (needs) this.upper.append(this.section(STR.needs.title), needsBlock(needs, this.h.atlas));
     if (s.def.id === 'town')
       this.upper.append(this.section(STR.town.balance), balanceTable(v.balance, this.h.atlas));
     if (v.residents !== null)
