@@ -187,8 +187,9 @@ export class Weather {
     if (this.kind === 'fog') return 1 - 0.06 * this.visible;
     return 1;
   }
-  label() {
-    return STR.hud.sky[this.kind];
+  /** What the sky does, in words: in winter what falls is snow. */
+  label(season?: Season | null) {
+    return STR.hud.sky[this.kind === 'rain' && season === 'winter' ? 'snow' : this.kind];
   }
   toJSON() {
     return {

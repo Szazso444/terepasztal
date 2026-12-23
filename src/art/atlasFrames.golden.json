@@ -93,7 +93,6 @@
     "fx/headwater_f1": "12x6@6,3",
     "fx/headwater_f2": "16x8@8,4",
     "fx/headwater_f3": "20x10@10,5",
-    "fx/rain": "4x13@1,13",
     "fx/spark": "7x7@3.5,3.5"
   },
   "guideway": {

@@ -121,7 +121,8 @@ import { paidLine, paidOf, streakLostLine, streakNextLine } from './ui/contracts
 import { LandmarkRegistry, type LandmarkEvent, type LandmarkResult } from './sim/landmarks';
 import { placeNewLandmarks } from './engine/landmarkWiring';
 import { Rng } from './engine/rng';
-import { DayNight, Glows, Smoke, GroundLights, Rain, Fog, nightness } from './render/fx';
+import { DayNight, Glows, Smoke, GroundLights, Fog, nightness } from './render/fx';
+import { Skyfall } from './render/skyfall';
 import { Storm } from './render/storm';
 import { ValleyMist } from './render/valleyMist';
 import {
@@ -484,7 +485,7 @@ export class Game implements UiHost {
   private situationsAt: number | null = null;
   private readonly situationMap = new WorldSituationMap(() => this.builder);
   groundLights!: GroundLights;
-  rain!: Rain;
+  rain!: Skyfall;
   fog!: Fog;
   private season: Season | null = null;
   private orphaned = new Set<number>();
@@ -1713,7 +1714,7 @@ export class Game implements UiHost {
     this.cursor = new Sprite(cur.texture);
     this.cursor.anchor.set(cur.anchorX, cur.anchorY);
     this.world.overlay.addChild(this.cursor);
-    this.rain = new Rain(this.atlas);
+    this.rain = new Skyfall();
     this.storm = new Storm();
     this.fog = new Fog(this.atlas);
     this.world.root.addChildAt(
@@ -3911,6 +3912,8 @@ export class Game implements UiHost {
       sfx('day.break');
     this.lastNight = night;
     const rainI = this.settings.weather && this.weather.kind === 'rain' ? this.weather.visible : 0;
+    // snow makes no puddles, no rings on the water and no sound
+    const wetI = this.season === 'winter' ? 0 : rainI;
     const fogI = this.settings.weather && this.weather.kind === 'fog' ? this.weather.visible : 0;
     this.dayNight.update(this.clock.dayFraction, this.settings.dayNight, rainI);
     this.rain.update(
@@ -3920,10 +3923,11 @@ export class Game implements UiHost {
       this.camera.viewH,
       this.weather.wind,
       this.camera,
+      this.season === 'winter',
     );
     this.world.puddles.update(
       dt * this.clock.speed,
-      this.viewTarget === 0 ? rainI : 0,
+      this.viewTarget === 0 ? wetI : 0,
       this.camera.viewRect(),
       this.camera.zoom,
     );
@@ -3952,7 +3956,7 @@ export class Game implements UiHost {
     this.world.setWindowNight(night);
     this.trainRenderer.setWindowNight(night);
     audio.updateAmbience(
-      rainI,
+      wetI,
       night,
       this.settings.weather && this.weather.wind.level === 'storm' ? 1 : 0,
     );
@@ -3971,7 +3975,7 @@ export class Game implements UiHost {
     }
     this.hud.setWeather(
       this.settings.weather
-        ? STR.hud.weather(SEASON_FX[this.season ?? 'spring'].label, this.weather.label())
+        ? STR.hud.weather(SEASON_FX[this.season ?? 'spring'].label, this.weather.label(this.season))
         : '',
     );
     this.glows.update(this.builder.stations, this.fleet.trains, night);
@@ -4000,7 +4004,8 @@ export class Game implements UiHost {
     if (!this.clock.speed && this.settings.weather)
       this.weather.visible +=
         (this.weather.intensity - this.weather.visible) * Math.min(1, dt * 0.6);
-    this.world.rain = this.weather.kind === 'rain' ? this.weather.visible : 0;
+    this.world.rain =
+      this.weather.kind === 'rain' && this.season !== 'winter' ? this.weather.visible : 0;
     this.world.buildingLife.update(
       this.clock.speed ? dt : 0,
       this.weather.wind,
