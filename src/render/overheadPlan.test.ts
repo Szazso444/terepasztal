@@ -185,13 +185,44 @@ describe('the masts', () => {
     for (const what of ['hard', 'water'] as const)
       for (const side of [-1, 1]) {
         // the whole row on that side, read at the tile the foot would round to
-        const ground = (_: number, ty: number) => (ty === 5 + side ? what : null),
-          shifted = source(t, {
-            ground: (x, y) => ground(x, y),
-          }),
-          plan = planOverhead(shifted);
-        for (const m of plan.masts) expect(Math.round(m.foot.y)).not.toBe(5 + side);
+        const plan = planOverhead(source(t, { ground: (_, y) => (y === 5 + side ? what : null) }));
+        expect(plan.masts.length).toBeGreaterThan(4);
+        // the foot stands 0.48 off the line: the tile behind it is what it must keep clear of
+        for (const m of plan.masts) expect(Math.sign(m.foot.y - 5)).toBe(-side);
       }
+  });
+
+  it('move along the span with both sides taken, and are left out only when it is all taken', () => {
+    const t = graph();
+    lay(t, 2, 10, 20, 10);
+    const open = planOverhead(source(t)),
+      at = open.masts.find((m) => !m.anchor)!.over.x,
+      column = Math.round(at),
+      // buildings on both sides of one tile
+      taken = (x: number, y: number) => (x === column && y !== 10 ? ('hard' as const) : null),
+      plan = planOverhead(source(t, { ground: taken }));
+    expect(plan.masts).toHaveLength(open.masts.length);
+    for (const m of plan.masts) expect(Math.round(m.foot.x)).not.toBe(column);
+    // a building the whole length of both sides
+    expect(planOverhead(source(t, { ground: (_, y) => (y !== 10 ? 'hard' : null) })).masts).toEqual(
+      [],
+    );
+    // the carrier is still hung from the supports as they moved
+    for (const w of plan.wires) expect(w.carrier.length).toBeGreaterThan(1);
+  });
+
+  it('are planned again when a building goes up beside them', () => {
+    const t = graph();
+    lay(t, 2, 5, 14, 5);
+    const houses = new Set<string>(),
+      src = source(t, { ground: (x, y) => (houses.has(`${x},${y}`) ? 'hard' : null) }),
+      before = planOverhead(src).masts[2],
+      tile = `${Math.round(before.over.x)},${before.foot.y < 5 ? 4 : 6}`;
+    houses.add(tile);
+    const after = planOverhead(src).masts.find((m) => Math.abs(m.over.x - before.over.x) < 1.6)!;
+    expect(Math.sign(after.foot.y - 5)).not.toBe(Math.sign(before.foot.y - 5));
+    houses.delete(tile);
+    expect(planOverhead(src).masts[2]).toEqual(before);
   });
 
   it('are left out in a tunnel, where the wire goes on without them', () => {

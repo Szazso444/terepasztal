@@ -1,0 +1,178 @@
+/**
+ * How every wire is drawn, the overhead line's and the power network's: a textured strip with a
+ * soft edge, its weight by kind. A wire is never thinner than a screen pixel: under that it keeps
+ * the pixel and fades instead, and from far off its finer parts are left out. Along a span it is
+ * darker at the insulators and lighter in the middle.
+ */
+import { BufferImageSource, Mesh, MeshGeometry, Texture } from 'pixi.js';
+import type { Vec2 } from '../engine/iso';
+
+/** Widths in world px. */
+export const WEIGHT = {
+  contact: 1.05,
+  carrier: 0.65,
+  dropper: 0.35,
+  bracket: 1,
+  stay: 0.65,
+  /** between wooden poles, the telegraph's weight */
+  pole: 0.65,
+  /** high voltage, the thinnest seen from afar */
+  high: 0.5,
+  down: 0.45,
+  earth: 0.4,
+} as const;
+
+/** The colour of a wire with current, a soft blue-grey brown, and of one without, plain steel. */
+export const WIRE_LIVE = 0x4a4248;
+export const WIRE_DEAD = 0x70737b;
+
+/** Screen scales under this draw a line without its fine parts. */
+export const FAR_SCALE = 1;
+
+export interface Stroke {
+  pts: readonly Vec2[];
+  width: number;
+  /** per point, 0 at an insulator to 1 in mid-span; 1 where not given */
+  shade?: readonly number[];
+  /** left out from far off */
+  fine?: boolean;
+  /** the colour, for a stroke set with a palette texture: a column of it */
+  colour?: number;
+}
+
+/** Shade columns, and the steps of opacity a line thinner than a pixel fades through. */
+const SHADES = 16,
+  STEPS = 8,
+  ROWS = 4;
+/** How dark a wire is at its insulators, against its middle. */
+const END_SHADE = 0.68;
+
+/**
+ * A strip texture: `columns` colours side by side, and for each of `STEPS` opacities a block of
+ * four rows, clear, full, full, clear, which linear filtering turns into a soft edge.
+ */
+export function stripTexture(columns: readonly number[]): Texture {
+  const w = columns.length,
+    h = STEPS * ROWS,
+    data = new Uint8Array(w * h * 4);
+  for (let step = 0; step < STEPS; step++)
+    for (let row = 0; row < ROWS; row++)
+      columns.forEach((rgb, x) => {
+        const i = ((step * ROWS + row) * w + x) * 4;
+        data[i] = (rgb >> 16) & 255;
+        data[i + 1] = (rgb >> 8) & 255;
+        data[i + 2] = rgb & 255;
+        data[i + 3] = row === 0 || row === ROWS - 1 ? 0 : Math.round((255 * (step + 1)) / STEPS);
+      });
+  return new Texture({
+    source: new BufferImageSource({ resource: data, width: w, height: h, scaleMode: 'linear' }),
+  });
+}
+
+let shadeStrip: Texture | null = null;
+function shades(): Texture {
+  return (shadeStrip ??= stripTexture(
+    Array.from({ length: SHADES }, (_, i) => {
+      const v = Math.round(255 * (END_SHADE + ((1 - END_SHADE) * i) / (SHADES - 1)));
+      return (v << 16) | (v << 8) | v;
+    }),
+  ));
+}
+
+/**
+ * The quads of `strokes` at a screen scale (device px per world px): per segment two edges, the
+ * width held to a screen pixel and faded under it.
+ */
+export function stripGeometry(strokes: readonly Stroke[], scale: number, columns: number) {
+  const positions: number[] = [],
+    uvs: number[] = [],
+    indices: number[] = [];
+  const h = STEPS * ROWS;
+  for (const s of strokes) {
+    if (s.fine && scale < FAR_SCALE) continue;
+    const onScreen = s.width * scale,
+      step = Math.max(1, Math.min(STEPS, Math.ceil(Math.min(1, onScreen) * STEPS))),
+      // the texture's soft edges take a third of the strip
+      half = (Math.max(1, onScreen) / scale) * 0.75,
+      top = ((step - 1) * ROWS + 0.5) / h,
+      bottom = (step * ROWS - 0.5) / h,
+      u = (i: number) =>
+        s.colour !== undefined
+          ? (s.colour + 0.5) / columns
+          : (Math.max(0, Math.min(1, s.shade?.[i] ?? 1)) * (columns - 1) + 0.5) / columns;
+    for (let i = 1; i < s.pts.length; i++) {
+      const a = s.pts[i - 1],
+        b = s.pts[i],
+        length = Math.hypot(b.x - a.x, b.y - a.y);
+      if (length < 1e-4) continue;
+      const dx = (b.x - a.x) / length,
+        dy = (b.y - a.y) / length,
+        // half a soft pixel past each end, so that neighbouring segments leave no notch
+        cap = Math.min(half * 0.3, length / 2),
+        ax = a.x - dx * cap,
+        ay = a.y - dy * cap,
+        bx = b.x + dx * cap,
+        by = b.y + dy * cap,
+        base = positions.length / 2;
+      positions.push(
+        ax + dy * half,
+        ay - dx * half,
+        bx + dy * half,
+        by - dx * half,
+        bx - dy * half,
+        by + dx * half,
+        ax - dy * half,
+        ay + dx * half,
+      );
+      uvs.push(u(i - 1), top, u(i), top, u(i), bottom, u(i - 1), bottom);
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  return {
+    positions: new Float32Array(positions),
+    uvs: new Float32Array(uvs),
+    indices: new Uint32Array(indices),
+  };
+}
+
+export class StrokeMesh extends Mesh<MeshGeometry> {
+  private strokes: readonly Stroke[] = [];
+  private scaleAt = 2;
+  private readonly columns: number;
+
+  constructor(strokes: readonly Stroke[], scale = 2, palette?: Texture) {
+    const geometry = new MeshGeometry({
+      positions: new Float32Array(8),
+      uvs: new Float32Array(8),
+      indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    });
+    geometry.batchMode = 'batch';
+    super({ geometry, texture: palette ?? shades() });
+    this.columns = palette ? palette.width : SHADES;
+    this.cullable = true;
+    this.scaleAt = scale;
+    this.set(strokes);
+  }
+
+  /** Draw these lines; only the buffers change, so it may be done every frame. */
+  set(strokes: readonly Stroke[]) {
+    this.strokes = strokes;
+    const g = stripGeometry(strokes, this.scaleAt, this.columns);
+    this.geometry.positions = g.positions;
+    this.geometry.uvs = g.uvs;
+    this.geometry.indices = g.indices;
+  }
+
+  /** The screen scale moved: the widths are worked out again when it moved enough to show. */
+  rescale(scale: number) {
+    if (Math.abs(scale - this.scaleAt) < this.scaleAt * 0.08) return;
+    this.scaleAt = scale;
+    this.set(this.strokes);
+  }
+
+  override destroy(options?: Parameters<Mesh<MeshGeometry>['destroy']>[0]) {
+    const geometry = this.geometry;
+    super.destroy(options);
+    geometry.destroy();
+  }
+}

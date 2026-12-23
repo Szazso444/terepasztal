@@ -7,6 +7,7 @@ import {
   type ImageSource,
   type Renderer,
   type TextureSource,
+  UniformGroup,
 } from 'pixi.js';
 
 /**
@@ -22,7 +23,11 @@ import {
  * (`SHARP`, never by more than `SHARP_MOST` a texel), and the lower and side rims are darkened a
  * little (`RIM`), as the art direction asks of everything that stands.
  *
- * It is one pass over the sheet when it is loaded, and nothing after that. The files keep the
+ * In winter the pass also lays a rim of snow along the upper edge of what it draws, the roofs of
+ * the vehicles.
+ *
+ * It is one pass over the sheet when it is loaded and when winter comes or goes, and nothing
+ * between. The files keep the
  * renders as they came: to change the tone, change the numbers here.
  */
 export const SHARP = 1.05,
@@ -51,6 +56,7 @@ precision highp float;
 in vec2 vUV;
 out vec4 finalColor;
 uniform sampler2D uTexture;
+uniform float uWinter;
 vec4 at(ivec2 q) {
   return texelFetch(uTexture, clamp(q, ivec2(0), textureSize(uTexture, 0) - 1), 0);
 }
@@ -81,6 +87,13 @@ void main() {
   float solid = clamp((p.a - 0.47) / 0.35, 0.0, 1.0);
   c = clamp(c + (raised - luma) * solid * vec3(${SLATE.map(f).join(', ')}), 0.0, 1.0);
   c = clamp((c + crisp) * (1.0 - ${f(RIM)} * rim), 0.0, 1.0);
+  if (uWinter > 0.5) {
+    // snow on what has nothing over it, a world px or two deep
+    // clear above and up to the left: a roof's edge, not the upright side of a cab
+    float open = (1.0 - at(q + ivec2(0, -6)).a) * (1.0 - at(q + ivec2(-2, -6)).a);
+    float snow = open * clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
+    c = mix(c, vec3(0.93, 0.96, 1.0) * (0.82 + 0.18 * luma), snow * 0.85);
+  }
   finalColor = vec4(c * p.a, p.a);
 }`;
 
@@ -92,6 +105,7 @@ export function isStockPage(page: string) {
 export class IronTone {
   /** What each toned sheet was made from, to make it again when the graphics context is lost. */
   private readonly made = new Map<RenderTexture, ImageSource>();
+  private readonly season = new UniformGroup({ uWinter: { value: 0, type: 'f32' } });
 
   constructor(private readonly renderer: Renderer) {
     renderer.runners.contextChange.add(this);
@@ -120,6 +134,15 @@ export class IronTone {
     return target.source;
   }
 
+  /** Winter comes or goes: the sheets there are, are drawn again from their images. */
+  turn(winter: boolean) {
+    const value = winter ? 1 : 0;
+    if (this.season.uniforms.uWinter === value) return;
+    this.season.uniforms.uWinter = value;
+    this.season.update();
+    for (const [target, source] of this.made) this.draw(target, source);
+  }
+
   /** Called by the renderer when it has a new graphics context: the pictures drawn are gone. */
   contextChange() {
     if (this.made.size)
@@ -132,7 +155,7 @@ export class IronTone {
     const { width: w, height: h } = target;
     const shader = Shader.from({
       gl: { vertex: VERTEX, fragment: FRAGMENT, name: 'iron-tone' },
-      resources: { uTexture: source, uSampler: source.style },
+      resources: { uTexture: source, uSampler: source.style, season: this.season },
     });
     const geometry = new MeshGeometry({
       positions: new Float32Array([0, 0, w, 0, w, h, 0, h]),

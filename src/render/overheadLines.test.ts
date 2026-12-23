@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Container } from 'pixi.js';
+import { Container, Texture } from 'pixi.js';
+import type { AtlasRegistry } from '../engine/atlas';
 import { depthKey } from '../engine/iso';
 import { TrackGraph } from '../world/track';
 import { OVER_VEHICLE, OverheadLines, WIRE_DEAD, WIRE_LIVE } from './overheadLines';
@@ -115,5 +116,27 @@ describe('the overhead line on screen', () => {
     expect(overlay.children).toHaveLength(1);
     lines.ghost(overlay, [], 'catenary');
     expect(overlay.children).toHaveLength(0);
+  });
+});
+
+describe('mast pictures', () => {
+  it('takes the turned picture whose bracket reaches the wire, and draws none of its own', () => {
+    const asked: string[] = [],
+      atlas = {
+        has: () => true,
+        get: (key: string) => {
+          asked.push(key);
+          return { texture: Texture.WHITE, anchorX: 0.5, anchorY: 1, w: 1, h: 1 };
+        },
+      },
+      layer = new Container(),
+      lines = new OverheadLines(layer, atlas as unknown as AtlasRegistry);
+    lines.follow(() => world());
+    lines.update(0);
+    // the two tracks' masts stand north of one and south of the other
+    expect(asked).toContain('structures/mast_2');
+    expect(asked).toContain('structures/mast_6');
+    const items = (lines as unknown as { items: Map<string, unknown> }).items;
+    expect([...items.keys()].filter((k) => k.startsWith('a:'))).toEqual([]);
   });
 });

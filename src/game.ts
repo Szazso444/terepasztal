@@ -222,7 +222,7 @@ import { shedRails } from './render/shedRails';
 import { TrackXray } from './render/trackXray';
 import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
-import { PowerLines } from './render/powerLines';
+import { PowerLines, poleShift } from './render/powerLines';
 import { OverheadLines } from './render/overheadLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
 import { Notices, type Notice } from './sim/notices';
@@ -1390,6 +1390,7 @@ export class Game implements UiHost {
     this.input = new Input(canvas);
     const iron = new IronTone(this.app.renderer);
     this.coat = new SeasonCoat(this.app.renderer);
+    this.coat.onTurn = (season) => iron.turn(season === 'winter');
     this.atlas.tone = (page, source, frames) =>
       isStockPage(page) ? iron.tone(page, source) : this.coat.page(page, source, frames);
     await this.atlas.load(
@@ -1523,6 +1524,7 @@ export class Game implements UiHost {
     this.landmarks.onEffectsChanged = () => this.builder.refreshStationBoosts();
     this.landmarks.onEvent = (e) => {
       this.world.setLandmarks(this.landmarks.items);
+      this.overhead?.refresh();
       this.onLandmarkEvent?.(e);
     };
     this.economy.onMessage = (m, k) => {
@@ -1784,20 +1786,34 @@ export class Game implements UiHost {
       this.world.surfacePoint(x, y),
     );
     this.situationBadges.onPick = () => this.openSituations();
-    this.powerLines = new PowerLines((n) => this.world.surfacePoint(n.x, n.y));
-    this.world.overlay.addChild(this.powerLines.root);
+    this.powerLines = new PowerLines(
+      this.world.objects,
+      (n) => {
+        const p = this.world.surfacePoint(n.x, n.y);
+        return n.plant || n.battery || n.pylon ? p : { x: p.x + poleShift(n.x, n.y), y: p.y };
+      },
+      this.postAtlas,
+    );
     this.applySeason(true);
     this.applySettings();
-    this.overhead = new OverheadLines(this.world.objects, this.atlas);
+    this.overhead = new OverheadLines(this.world.objects, this.postAtlas);
     this.overhead.view = () => this.camera.viewRect();
     this.overhead.follow(() => ({
       track: this.track,
       wired: this.catenary.entries(),
       live: (x, y) => this.catenary.isLive(x, y),
+      shed: (x, y) => {
+        const def = this.builder.stationAt(x, y)?.def;
+        return def?.depot === true && !def.trackRows;
+      },
+      cap: (x, y) => this.builtBefore(x, y),
       rail: (x, y) => this.world.railAt(x, y).dz,
       tunnel: (x, y) => this.world.underHill(x, y),
       ground: (x, y) => {
-        if (this.builder.roads.has(x, y) || this.builder.stationAt(x, y)) return 'hard';
+        const { builder } = this;
+        if (builder.roads.has(x, y) || builder.stationAt(x, y) || builder.jettyAt(x, y))
+          return 'hard';
+        if (this.landmarks.occupies(x, y)) return 'hard';
         const b = this.builder.buildingAt(x, y);
         if ((b && !buildingDef(b.id).bridge) || this.builder.decorAt(x, y)) return 'hard';
         return inBounds(this.map, x, y) && terrainAt(this.map, x, y) === Terrain.Water
@@ -1805,6 +1821,11 @@ export class Game implements UiHost {
           : null;
       },
     }));
+    // no telegraph pole stands beside a wired line
+    this.world.wired = (x, y) => {
+      const kind = this.catenary.supplyAt(x, y);
+      return kind === 'catenary' || kind === 'hv_catenary';
+    };
     this.world.wireGhost = (tiles, kind) =>
       this.overhead.ghost(this.world.overlay, kind === 'third_rail' ? [] : tiles, kind);
     // a train on a beam line rides the beam's top, its skirts down the sides
@@ -2377,7 +2398,8 @@ export class Game implements UiHost {
     }
     const pic = decorPicture(this.atlas, d, this.houses?.frameFor(d));
     if (d.id === 'power_line') {
-      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, pic.dx);
+      const dx = pic.dx + poleShift(d.x, d.y);
+      this.world.setStructure(id, pic.x, pic.y, pic.frame, pic.layer, pic.dy, dx);
       this.rebuildPower();
       return;
     }
@@ -2580,6 +2602,7 @@ export class Game implements UiHost {
     } else this.world.removeStructure(id);
     this.catenary.rebuild(this.builder.buildings.values(), this.power);
     this.overhead?.refresh();
+    this.world.wiresChanged();
   }
   private fillLegacySupply() {
     this.legacySupplyPending = false;
@@ -2602,7 +2625,8 @@ export class Game implements UiHost {
       const frame = `structures/${d.id}_${this.power.postAxis(d.x, d.y)}`;
       const pic = decorPicture(this.atlas, d, frame);
       const id = `decor:${d.x},${d.y}`;
-      this.world.setStructure(id, pic.x, pic.y, frame, pic.layer, pic.dy, pic.dx);
+      const dx = d.id === 'power_line' ? pic.dx + poleShift(d.x, d.y) : pic.dx;
+      this.world.setStructure(id, pic.x, pic.y, frame, pic.layer, pic.dy, dx);
     }
     this.overhead?.refresh();
   }
@@ -2677,7 +2701,35 @@ export class Game implements UiHost {
     for (const st of this.builder.stations)
       st.productionMul = productionMul(st.def.id, s) * this.biomeProduction(st);
   }
+  /** The atlas as the posts of the electric line are drawn from it: copies under the season. */
+  private readonly postAtlas = {
+    has: (key: string) => this.atlas.has(key),
+    get: (key: string) => {
+      const f = this.atlas.get(key);
+      return { ...f, texture: this.world.surfaces.picture(key, f) };
+    },
+  };
+  /**
+   * The depth a wire or a mast at (x, y) stays under: that of a station or works whose footprint
+   * starts just past it toward the camera, so that it is not painted on the roof.
+   */
+  private builtBefore(x: number, y: number): number {
+    let cap = Infinity;
+    for (let dy = 0; dy <= 2; dy++)
+      for (let dx = 0; dx <= 2; dx++) {
+        if (!dx && !dy) continue;
+        const s = this.builder.stationAt(x + dx, y + dy),
+          b = s ? undefined : this.builder.buildingAt(x + dx, y + dy);
+        // only what stands wholly in front of the tile
+        const corner = s ?? b;
+        if (!corner || (b && buildingDef(b.id).bridge) || !(corner.x > x || corner.y > y)) continue;
+        const sprite = this.world.getStructure(s ? `station:${s.id}` : `building:${b!.x},${b!.y}`);
+        if (sprite) cap = Math.min(cap, sprite.zIndex - 0.02);
+      }
+    return cap;
+  }
   private onStationChanged(s: Station, removed: boolean) {
+    this.overhead?.refresh();
     if (s.def.depot) this.fleet.settleHomes();
     const id = `station:${s.id}`;
     if (removed) {
@@ -3949,6 +4001,10 @@ export class Game implements UiHost {
     }
     this.updateCursor();
     this.overhead.setGlass(this.world.glassShown);
+    // the wires keep a pixel on screen at every zoom
+    const scale = this.camera.zoom * this.app.renderer.resolution;
+    this.overhead.zoom(scale);
+    this.powerLines.zoom(scale);
     this.overhead.update(this.world.landscape.surfaceVersion);
     this.trainWait += dt;
     if (this.camera.farness < FAR_CALM.from || this.trainWait >= FAR_CALM.trains) {
