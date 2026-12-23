@@ -25,6 +25,8 @@ import { STATION_DEFS } from '../sim/stations';
 import { inSupplyMode } from '../sim/supply';
 import { inGame, opensIn, type UnlockKey } from '../sim/unlocks';
 import { offeredSwitches, type OfferedSwitch } from './recipeView';
+import { needAge, shownNeeds } from './needsView';
+import type { NeedDef } from '../sim/needs';
 import { BUILDABLE_CLASSES, type TrackClass } from '../world/track';
 
 /**
@@ -68,6 +70,8 @@ export interface AgeNews {
   locos: LocoDef[];
   wagons: WagonDef[];
   contracts: ContractTemplate[];
+  /** what homes start to ask for in this age */
+  needs: NeedDef[];
   /** the level a building of the first age may rise to in this age */
   level: number;
 }
@@ -102,6 +106,7 @@ export function ageNews(index: number): AgeNews {
     locos: craftPool('loco', index).map(locoDef),
     wagons: craftPool('wagon', index).map(wagonDef),
     contracts: content.contracts.templates.filter((t) => here(`contract:${t.id}`)),
+    needs: shownNeeds(rules.needsMul > 0).filter((d) => needAge(d) === index),
     level: levelCap(0, index),
   };
 }

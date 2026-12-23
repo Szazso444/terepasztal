@@ -473,7 +473,7 @@ export const HU_NAMES = {
     townhouse: {
       name: 'Lakóház',
       flavor:
-        '20 lakos otthona. Minden korszak egy újabb szintet nyit 60, 140, 300, 520 és 800 lakosnak; fejlesztés alatt senki sem költözik be. A népesség a szabad férőhelyeknél megáll; az élelem a szélmalmokból jön.',
+        '20 lakos otthona. Minden korszak egy újabb szintet nyit 60, 140, 300, 520 és 800 lakosnak; fejlesztés alatt senki sem költözik be. A lakóknak élelem és szén kell, magasabb szinten több is; amit elfogyasztanak, azt kifizetik, és amíg valami hiányzik, senki sem költözik be.',
     },
   },
   contractTemplates: {
