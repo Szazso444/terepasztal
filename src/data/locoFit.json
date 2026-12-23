@@ -442,6 +442,10 @@
         "across": 0.14,
         "up": 12.3
       }
+    ],
+    "pantographs": [
+      { "at": 0.626, "roof": 4.25, "kind": "diamond" },
+      { "at": -0.627, "roof": 4.25, "kind": "diamond" }
     ]
   },
   "sw1": {
@@ -847,7 +851,8 @@
         "across": 0.091,
         "up": 11.5
       }
-    ]
+    ],
+    "pantographs": [{ "at": -0.978, "roof": 3.92, "kind": "arm" }]
   },
   "k4s": {
     "tiles": 4.0417,
@@ -1049,7 +1054,8 @@
         "across": 0.122,
         "up": 10.1
       }
-    ]
+    ],
+    "pantographs": [{ "at": -0.85, "roof": 4.15, "kind": "arm" }]
   },
   "taurus": {
     "tiles": 3.0922,
@@ -1128,7 +1134,8 @@
         "across": 0.117,
         "up": 10.8
       }
-    ]
+    ],
+    "pantographs": [{ "at": -1.427, "roof": 3.85, "kind": "arm" }]
   },
   "v63": {
     "tiles": 3.1339,
@@ -1173,7 +1180,8 @@
         "across": 0.132,
         "up": 10.9
       }
-    ]
+    ],
+    "pantographs": [{ "at": -0.858, "roof": 4.2, "kind": "diamond" }]
   },
   "daylight": {
     "tiles": 3.8922,
@@ -1302,7 +1310,8 @@
         "across": 0.0,
         "up": 20.7
       }
-    ]
+    ],
+    "pantographs": [{ "at": -1.306, "roof": 4.62, "kind": "diamond" }]
   },
   "mav424": {
     "tiles": 3.3761,
@@ -2064,7 +2073,8 @@
         "across": 0.122,
         "up": 7.9
       }
-    ]
+    ],
+    "pantographs": [{ "at": -0.438, "roof": 3.83, "kind": "diamond" }]
   },
   "sd70ace": {
     "tiles": 3.6247,
@@ -2229,7 +2239,8 @@
         "across": 0.14,
         "up": 11.6
       }
-    ]
+    ],
+    "pantographs": [{ "at": 0.664, "roof": 4.15, "kind": "diamond" }]
   },
   "aem7": {
     "tiles": 2.502,
@@ -2274,7 +2285,8 @@
         "across": 0.181,
         "up": 12.6
       }
-    ]
+    ],
+    "pantographs": [{ "at": 0.81, "roof": 4.3, "kind": "arm" }]
   },
   "dmir_yellowstone": {
     "tiles": 6.2486,
@@ -2382,7 +2394,8 @@
         "across": 0.128,
         "up": 8.8
       }
-    ]
+    ],
+    "pantographs": [{ "at": -0.677, "roof": 4.1, "kind": "diamond" }]
   },
   "br45": {
     "tiles": 4.5915,
