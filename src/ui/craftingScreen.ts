@@ -425,7 +425,6 @@ export class CraftingScreen implements Screen {
       this.picked = true;
       this.render();
     });
-    ttAttach(card, `wl:${m.id}`, () => this.sheet(m));
     return card;
   }
 
@@ -505,6 +504,8 @@ export class CraftingScreen implements Screen {
       !m.known && !m.owned ? 'wl-big wl-silhouette' : 'wl-big wl-clickable',
     );
     big.addEventListener('click', () => this.onInspect?.(m.id));
+    // the full sheet opens from the large portrait: from a card it would cover this side
+    ttAttach(big, `wl:${m.id}`, () => this.sheet(m));
     const out: Node[] = [
       big,
       el('h2', { class: `rarity-${d.rarity}`, text: d.name }),
