@@ -1363,7 +1363,14 @@ function trestle(
       p.flush();
       prism(
         p,
-        box(axis, -0.5, 0.5, w - 0.02, w + post + 0.012),
+        // it stops at the last post of the run
+        box(
+          axis,
+          run.lo ? POSTS[0] - post : -0.5,
+          run.hi ? POSTS[1] + post : 0.5,
+          w - 0.02,
+          w + post + 0.012,
+        ),
         () => girt + 1,
         () => girt - 1,
         'woodGrain',
