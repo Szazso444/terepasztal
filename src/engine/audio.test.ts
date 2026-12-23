@@ -470,6 +470,59 @@ describe('audio in a browser', () => {
     expect(out ** 2 + into ** 2).toBeCloseTo(1, 4);
   });
 
+  describe('the nodes of a music element in the bus', () => {
+    /** A steam track playing through a context that can take an element into the bus. */
+    async function routed() {
+      const rig = await musicBus({ steam, diesel, electric });
+      const sources: { el: unknown; connect: unknown; disconnect: ReturnType<typeof vi.fn> }[] = [];
+      const gains: { disconnect: ReturnType<typeof vi.fn> }[] = [];
+      Object.assign(rig.ctx, {
+        createMediaElementSource: (el: unknown) => {
+          const source = {
+            el,
+            connect: vi.fn((gain: { disconnect: ReturnType<typeof vi.fn> }) => {
+              // the bus reads the clock off the gain it ramps
+              gains.push(Object.assign(gain, { context: rig.ctx }));
+            }),
+            disconnect: vi.fn(),
+          };
+          sources.push(source);
+          return source;
+        },
+      });
+      rig.bus.applyMusic();
+      rig.bus.setAge('steam');
+      rig.win.fire('pointerdown');
+      expect(sources.map((s) => s.el)).toEqual([FakeAudio.made[0]]);
+      /** which of the elements' node pairs are still connected */
+      const attached = () =>
+        sources
+          .filter(
+            (s, i) => !s.disconnect.mock.calls.length || !gains[i].disconnect.mock.calls.length,
+          )
+          .map((s) => s.el);
+      return { ...rig, sources, attached };
+    }
+
+    it('are disconnected when a track is let go, so only the one playing stays', async () => {
+      const { bus, sources, attached, music } = await routed();
+      bus.forward();
+      bus.forward();
+      fire(music()[2], 'ended');
+      expect(sources).toHaveLength(4);
+      expect(attached()).toEqual([music()[3]]);
+    });
+
+    it('stay on both tracks of a crossfade, and leave with the old one', async () => {
+      const { bus, attached, music } = await routed();
+      bus.setAge('diesel');
+      vi.advanceTimersByTime(MUSIC_FADE_MS / 2);
+      expect(attached()).toEqual(music());
+      vi.advanceTimersByTime(MUSIC_FADE_MS);
+      expect(attached()).toEqual([music()[1]]);
+    });
+  });
+
   describe('during the crossfade', () => {
     it('follows the volume sliders on both tracks', async () => {
       const { bus, old } = await steamPlaying();
