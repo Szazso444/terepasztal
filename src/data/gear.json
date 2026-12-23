@@ -1381,5 +1381,20 @@
         ]
       }
     ]
+  },
+  "double_deck_coach": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.08712, 0.18182],
+          [0.81818, 0.91288]
+        ]
+      }
+    ]
   }
 }
