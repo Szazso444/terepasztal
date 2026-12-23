@@ -188,7 +188,7 @@ describe('what a station makes now', () => {
     const s = new Station('farm', 3, 3);
     s.terrainFactor = 0.5;
     s.productionMul = 2;
-    expect(stationPerWeek(s, false)).toBe(weeklyOutput(1, 0.5) * 2);
+    expect(stationPerWeek(s, false)).toBe(weeklyOutput(1, 0.5, rules, 'farm') * 2);
     s.work = { to: 2, left: 10, total: 20 };
     expect(stationPerWeek(s, false)).toBe(0);
   });
@@ -788,7 +788,7 @@ describe('the Expansion tab', () => {
   it('gives a harvester its output on this ground in this season', () => {
     const s = station('farm', { terrainFactor: 0.5, productionMul: 2, level: 1 });
     const v = stationExpansion(s, world({ age: 5 }));
-    expect(v.levels[1].output).toBe(weeklyOutput(2, 0.5) * 2);
+    expect(v.levels[1].output).toBe(weeklyOutput(2, 0.5, rules, 'farm') * 2);
     expect(v.compare[4].label).toBe(P.makesAWeek);
   });
   it('gives a store no output, so no line for it', () => {

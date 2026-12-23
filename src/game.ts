@@ -4295,7 +4295,7 @@ export class Game implements UiHost {
       stored: st.shownStored(),
       capacity: st.capacity,
       biome: biomeAt(this.map, st.x, st.y),
-      weeklyAtLevel1: weeklyOutput(1, 1),
+      weeklyAtLevel1: weeklyOutput(1, 1, rules, st.def.id),
     };
   }
   private worksSnap(b: Building): WorksSnapshot {

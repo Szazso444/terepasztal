@@ -155,6 +155,7 @@ const PAST = {
     list.find((b) => b.id === 'kiln')!.perWeek = 40;
     list.find((b) => b.id === 'colliery')!.perWeek = 40;
     list.find((b) => b.id === 'ironworks')!.perWeek = 30;
+    list.find((b) => b.id === 'ironworks')!.recipe.out = { iron: 2 };
     const grinder = list.find((b) => b.id === 'grinder')!;
     grinder.perWeek = 20;
     grinder.recipe = { in: { stone: 10 }, out: { iron: 1 } };

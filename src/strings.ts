@@ -3774,7 +3774,7 @@ const EN = {
       depotStore: 'Goods unloaded at a gate enter its store, which holds {cap} of each good.',
       producersHead: 'What stations make',
       harvest:
-        'A harvesting station counts its ground within {radius} tiles, nearer tiles more. At level 1 it makes {base} a week on plenty of ground; bare ground still gives {floor} of that, and a dense patch up to {ceil}.',
+        'A harvesting station counts its ground within {radius} tiles, nearer tiles more. At level 1 it makes {base} a week on plenty of ground, a Farm Halt or a Harbour {staple}; bare ground still gives {floor} of that, and a dense patch up to {ceil}.',
       placing:
         'The biome and the season change it too. The placing tooltip shows all of it before you click.',
       levelsHead: 'Levels',

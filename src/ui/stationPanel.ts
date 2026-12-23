@@ -513,7 +513,7 @@ export class StationPanel {
    * is while this panel is open); any other station's biome as a term.
    */
   private drawGround(s: Station) {
-    const weeklyAtLevel1 = weeklyOutput(1, 1);
+    const weeklyAtLevel1 = weeklyOutput(1, 1, rules, s.def.id);
     const doc = groundRows({
       biome: biomeAt(this.h.builder.map, s.x, s.y),
       breakdown: this.breakdown(s),

@@ -2493,7 +2493,7 @@ export class BuildController {
         ? harvestBreakdown(this.builder.map, x, y, defId, 1, season, rules)
         : null,
       cargo: def.produces.filter((p) => p.level <= 1).map((p) => p.cargo),
-      weeklyAtLevel1: weeklyOutput(1, 1),
+      weeklyAtLevel1: weeklyOutput(1, 1, rules, defId),
     });
   }
 

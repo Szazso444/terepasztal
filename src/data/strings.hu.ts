@@ -3301,7 +3301,7 @@ export const HU: Strings = {
         'A kapunál kirakott áru a készletébe kerül, amely áruféleségenként {cap} egységet tart.',
       producersHead: 'Mit termelnek az állomások',
       harvest:
-        'A kitermelő állomás a terepét {radius} csempén belül számolja, a közelebbi csempe többet ér. Bő terepen 1. szinten hetente {base} egységet ad; csupasz terepen ennek {floor}-át, sűrű foltban akár {ceil}-át.',
+        'A kitermelő állomás a terepét {radius} csempén belül számolja, a közelebbi csempe többet ér. Bő terepen 1. szinten hetente {base} egységet ad, a tanyai megálló és a kikötő {staple} egységet; csupasz terepen ennek {floor}-át, sűrű foltban akár {ceil}-át.',
       placing:
         'A biom és az évszak is módosítja. A lerakási felugró ablak mindezt megmutatja, mielőtt kattintanál.',
       levelsHead: 'Szintek',

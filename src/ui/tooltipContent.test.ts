@@ -812,7 +812,7 @@ describe('the station tooltip a biome opens', () => {
 
   it('prints the weekly figure it is given and the radius from the harvest radius', () => {
     // 30 at the data's tuning, 45 with the output raised by half: what the game will do
-    const tuned = (productionMul: number) => weeklyOutput(1, 1, { productionMul });
+    const tuned = (productionMul: number) => weeklyOutput(1, 1, { productionMul }, 'farm');
     expect(tuned(1)).toBe(30);
     expect(tuned(1.5)).toBe(45);
     expect(bold('farm', tuned(1))).toEqual(['30', '1', String(HARVEST_RADIUS)]);

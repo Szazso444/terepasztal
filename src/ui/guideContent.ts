@@ -450,6 +450,7 @@ function stationsPage(): GuidePage {
         fill(S.harvest, {
           radius: num(HARVEST_RADIUS),
           base: num(fmtInt(weeklyOutput(1, 1))),
+          staple: num(fmtInt(LEVELS.staple[0] * rules.productionMul)),
           floor: num(percent(HARVEST_FLOOR)),
           ceil: num(percent(HARVEST_CEIL)),
         }),

@@ -66,13 +66,13 @@
     "tier": 0,
     "recipe": {
       "in": {
-        "stone": 8
+        "stone": 4
       },
       "out": {
         "iron": 2
       }
     },
-    "perWeek": 30,
+    "perWeek": 45,
     "doors": [
       {
         "kind": "street",
