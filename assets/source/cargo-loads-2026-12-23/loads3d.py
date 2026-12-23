@@ -202,8 +202,8 @@ def crates(root):
         m = bpy.data.meshes.new('sack'); bm.to_mesh(m); bm.free()
         add(m, c, (x, y, base + zz), (0, 0, turn), (.1, .066, .05), root, True)
     # a big strapped case, two lots of smaller ones beside it, sacks at the end: gaps between them all
-    crate(-.22, 0, 0, .25, .34, .2, 1, straps=True)
-    crate(.035, .1, 0, .16, .15, .14, 0); crate(.035, -.09, 0, .16, .16, .17, 2); crate(.03, .1, .147, .12, .11, .1, 2, .2)
+    crate(-.21, 0, 0, .24, .3, .2, 1, straps=True); crate(-.25, .05, .214, .13, .14, .09, 2, .15)
+    crate(.035, .1, 0, .16, .15, .14, 0); crate(.035, -.09, 0, .16, .16, .17, 2); crate(.03, .1, .147, .12, .11, .13, 2, .2)
     for x, y, zz, t in ((.26, .1, .05, .1), (.265, -.03, .05, -.1), (.255, -.15, .05, .15), (.26, .035, .135, .3)): sack(x, y, zz, t)
 
 
