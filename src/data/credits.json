@@ -861,6 +861,14 @@
       "author": "Helo Thunder",
       "url": "https://3dwarehouse.sketchup.com/model/907999622951dfdfb37e95cad1ea93e9",
       "licence": "3dw-gml"
+    },
+    {
+      "kind": "3D model",
+      "vehicles": ["modern_coach"],
+      "title": "Osobní vůz 2. třídy Bpee",
+      "author": "Petr Š.",
+      "url": "https://3dwarehouse.sketchup.com/model/247d95cfde33c45afb596a154f0a2d9",
+      "licence": "3dw-gml"
     }
   ]
 }
