@@ -23,6 +23,8 @@ const AGE_NAMES: Record<string, string> = {
   hyper: 'Hiperkorszak',
 };
 const AGE_IDS = ['steam', 'diesel', 'electric', 'nuclear', 'magnetic', 'hyper'];
+/** A refusal that stands before another sentence ends with a stop. */
+const sentence = (s: string) => (/[.?]$/.test(s) ? s : `${s}.`);
 function ageLabel(t: number) {
   return AGE_NAMES[AGE_IDS[t]] ?? `${t}. korszak`;
 }
@@ -87,7 +89,7 @@ export const HU: Strings = {
     pausedPill: (key: string) => `Szünet · nyomd meg: ${key}`,
     pausedPillTip:
       'Az idő áll. Építkezz nyugodtan; a Szóközzel vagy a lejátszás gombbal indítható.',
-    runningNote: (key: string) => `Most már telik az idő. Szünet: ${key}.`,
+    runningNote: (key: string) => `Az első vonattal elindul az idő. Szünet: ${key}.`,
     sky: { clear: 'Derült', rain: 'Eső', fog: 'Köd', snow: 'Havazás' },
     weatherToggle: 'Időjárás',
     weatherToggleHint: 'Az eső, a köd és az évszakok be- és kikapcsolása',
@@ -1538,17 +1540,9 @@ export const HU: Strings = {
     barredFold: (n: number) => `Még ${n} nem gördülhet ki erről a pályaudvarról`,
     barredHide: 'Ami nem gördülhet ki, elrejtése',
     again: 'Még egy ilyet',
-    againHint:
-      'Új vonat ennek mintájára: ugyanazok a típusok a szabad készletből, ugyanaz az útvonal és pályaudvar',
-    againTitle: 'Felülírod az épülő vonatot?',
-    againText: (n: string) =>
-      `Új vonat ${n} mintájára? Ami most az összeállításban van, visszakerül a készletbe.`,
-    againYes: 'Felülírás',
-    likeMissing: (list: string) => `Nem szabad: ${list}`,
-    likeDiffers: (list: string) => `Más szint vagy felszerelés: ${list}`,
+    againHint: 'Egy gombnyomás: megépíti, ami hiányzik, és elindít egy ugyanilyen vonatot',
     inCabTag: 'Vezetőállás-jelzés',
     customShort: 'Két megállónál kevesebbel az automatikus útvonalon jár.',
-    toRoster: 'Járműpark',
     toRosterHint: 'Megnyitja ezt a járművet a Járműparkban, a pályaudvar fölött; a Vissza ide hoz',
     scopeHere: (n: number) => `Ez a pályaudvar (${n})`,
     scopeAll: (n: number) => `Mind (${n})`,
@@ -1616,7 +1610,6 @@ export const HU: Strings = {
     power: 'Erő',
     weight: 'Tömeg',
     empty: 'Üres',
-    pickLoco: 'Válassz mozdonyt',
     maxWagons: (n: number) => `Ez a mozdony legfeljebb ${n} kocsit húz`,
     stops: 'Megállók',
     /** after a number Hungarian counts in the singular */
@@ -3617,5 +3610,41 @@ export const HU: Strings = {
     inStore: (n: number, store: string) => `${n} itt: ${store}`,
     inYours: (n: number) => `${n} a te készletedben`,
     carryHint: 'Előbb vonatnak kell a depódba vinnie, csak utána építhetsz belőle.',
+  },
+  depotGoal: {
+    buildAndSend: 'Megépítés és indítás',
+    makeGoal: 'Legyen ez a célom',
+    toMap: 'Vissza a térképre',
+    dropGoal: 'Cél elvetése',
+    isGoal: 'Ez a célod.',
+    nowGoal: 'Ez lett a célod.',
+    suggested: 'Javaslat',
+    canBuild: '0 szabad, építhető',
+    noRecipeCount: 'Nincs recept',
+    emptyHint: 'Adj hozzá lent egy mozdonyt.',
+    toBuild: (n: number) => `Építendő: ${n}`,
+    enoughNow: 'Az anyag megvan',
+    enoughIn: (days: number) =>
+      days < 1 ? 'Egy napon belül meglesz' : `Kb. ${Math.ceil(days)} nap múlva meglesz`,
+    notComing: (good: string) => `Még semmi nem hoz ilyet: ${good}`,
+    short: 'Még nincs elég anyag.',
+    noRecipe: (names: string) => `Még nincs recept: ${names}.`,
+    needsAge: (name: string, age: number) => `${name} erre vár: ${ageLabel(age)}.`,
+    toolDepot: 'Pályaudvar eszköz',
+    toolTrack: 'Sín eszköz',
+    toolWorkshop: 'Műhely',
+    needsDepot: (depot: string) => `Ehhez kell: ${depot}`,
+    atDepot: (depot: string) => `Innen indulhat: ${depot}`,
+    nothingSpent: (why: string) => `${sentence(why)} Anyag nem fogyott.`,
+    builtStands: (why: string) => `${sentence(why)} Ami elkészült, a fészerben vár.`,
+    failed: (names: string) => `Nem sikerült megépíteni: ${names}. Az anyag egy része visszajött.`,
+    savedHead: 'Mentett vonatok',
+    save: 'Mentés',
+    saveHint: 'Elteszi ezt az összeállítást, a beírt vonatnéven, ha van',
+    savedName: (n: number) => `${n}. összeállítás`,
+    savedFull: (n: number) => `Már ${n} van elmentve: előbb törölj egyet.`,
+    savedMark: (name: string) => `Elmentve: ${name}.`,
+    deleteSaved: (name: string) => `${name} törlése`,
+    keepOpen: 'Maradjon nyitva a pályaudvar',
   },
 };

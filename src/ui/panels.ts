@@ -424,18 +424,42 @@ export function createPlayUi(
   // the chips in strings (a cost in a toast or the cursor note) and the painted icons draw from it
   bindResAtlas(d.atlas);
   const hud = new Hud(d.clock, ages, d.atlas, d.tooltip, audio);
-  const depot = new DepotScreen(d.inventory, d.fleet, d.builder, d.atlas, d.namePrompt);
+  const depot = new DepotScreen(
+    d.inventory,
+    d.fleet,
+    d.builder,
+    d.atlas,
+    d.namePrompt,
+    d.trainLoop,
+  );
+  // a train sent out: the Depot goes, the camera stands at the gate and follows, and time runs
+  depot.onLeave = (t) => {
+    d.screens.close();
+    if (d.clock.speedIndex === 0) d.clock.setSpeed(1);
+    host.focusTrain(t);
+    host.selectFieldTrain(t);
+  };
+  depot.onBack = () => d.screens.close();
+  depot.onGoalSet = () => {
+    d.screens.close();
+    toast(STR.depotGoal.nowGoal, 'good');
+  };
+  depot.onPickTool = (tool) => {
+    d.screens.close();
+    if (tool === 'track') toolbar.bar.openAt(0);
+    else toolbar.select(tool);
+  };
+  depot.onWorkshop = () => d.screens.push(craftingScreen);
   depot.onFocusTrain = (t) => host.focusTrain(t);
   // the second train and later: where it goes, and a way to watch it (the first has its goal step)
   depot.onDispatched = (t, trainsOut) => {
-    d.trainLoop.sentOut(t);
     const next = nextStopId(t);
     const line = dispatchLine(
       trainsOut,
       t.name,
       next === null ? null : (d.builder.stationById(next)?.name ?? null),
     );
-    if (line)
+    if (line && d.crafting.keepDepotOpen)
       d.toasts.push(line, 'info', [], {
         label: STR.depot.follow,
         run: () => {
