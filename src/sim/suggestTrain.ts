@@ -15,7 +15,7 @@ import {
 import { cargoDef } from './cargo';
 import { daySeconds } from './rules';
 import { BASIC_WAGONS, craftPool, craftTier, CRAFT_TIERS, lineOpen } from '../gacha/crafting';
-import { gaugeOf } from './compat';
+import { consistAccess, gaugeOf } from './compat';
 import { gameMode } from './gameMode';
 import { MAX_WAGONS } from './fleet';
 import type { Station } from './stations';
@@ -299,30 +299,41 @@ export function wishGoal(deps: GoalDeps): TrainGoal | null {
   return null;
 }
 
-/**
- * Whether a further train of this consist has somewhere to run: its depot is still to be built,
- * or has a line no train would be jammed on, or a gate that leads nowhere yet.
- */
-function hasRoom(goal: TrainGoal, deps: GoalDeps): boolean {
+/** Where a further train of this consist would set off from: its depot and the gate it would take. */
+function setOff(goal: TrainGoal, deps: GoalDeps) {
   const depot = sendDepot(goal, deps);
-  if (!depot || !deps.fleet.trains.length) return true;
-  const lines = deps.fleet.lines(depot);
-  return !lines.length || lines.some((l) => !l.jams) || deps.fleet.freeGates(depot).length > 0;
+  if (!depot) return null;
+  const models = [...goal.locos, ...goal.wagons];
+  const out = deps.fleet.previewModels(goal.locos, goal.wagons, [], depot.id, 'schedule');
+  return { depot, gate: out.gate ?? lineFor(depot, models, deps.fleet)?.gate ?? null };
 }
 
 /**
- * Whether a passing loop can be had on the line a crowded goal would take: without one the train
- * could not be sent, and it is no goal. Unknown, so no, where the builder cannot lay track.
+ * How a further train of this consist could run: `free` its depot is still to be built, has a gate
+ * that leads nowhere yet while every line is taken, or a line no train would be jammed on; `loop`
+ * only once a passing loop is laid (never where the builder cannot lay track); null not at all.
  */
-function canPass(goal: TrainGoal, deps: GoalDeps): boolean {
-  const depot = sendDepot(goal, deps);
-  if (!depot || !('checkLine' in deps.builder)) return false;
-  const line = lineFor(depot, [...goal.locos, ...goal.wagons], deps.fleet);
-  const longest = Math.max(
-    deps.fleet.consistLength(goal.locos, goal.wagons),
-    ...deps.fleet.trains.map((t) => t.length),
-  );
-  return !('reason' in fittingLoop(deps as unknown as LoopBuildDeps, line, longest));
+function roomFor(goal: TrainGoal, deps: GoalDeps, seen: Map<string, 'free' | 'loop' | null>) {
+  const { fleet } = deps;
+  if (!fleet.trains.length) return 'free';
+  // what decides the gate and the siding: the goods carried, the engines and the length
+  const length = Math.ceil(fleet.consistLength(goal.locos, goal.wagons));
+  const key = [goal.depotId, goal.locos.join(), [...new Set(goal.wagons)].join(), length].join('|');
+  let room = seen.get(key);
+  if (room !== undefined) return room;
+  room = null;
+  const at = setOff(goal, deps);
+  const lines = at ? fleet.lines(at.depot) : [];
+  if (!at || !lines.length) room = 'free';
+  else if (lines.every((l) => l.jams) && fleet.freeGates(at.depot).length) room = 'free';
+  else if (at.gate && !fleet.jamsFrom(at.gate)) room = 'free';
+  else if (at.gate && 'checkLine' in deps.builder) {
+    const longest = Math.max(length, ...fleet.trains.map((t) => t.length));
+    const loop = fittingLoop(deps as unknown as LoopBuildDeps, { gate: at.gate }, longest);
+    if (!('reason' in loop)) room = 'loop';
+  }
+  seen.set(key, room);
+  return room;
 }
 
 function drawPayable(goal: TrainGoal, deps: GoalDeps): boolean {
@@ -384,6 +395,11 @@ function standsDry(goal: TrainGoal, deps: GoalDeps): boolean {
  * the most (given only when it moves more than the first). The second is instead a train to wish
  * for (`wishGoal`, its recipe still to be drawn) while the player has only narrow gauge engines,
  * or when nothing known moves more.
+ *
+ * With no room for a further train (every line taken, no loop to be had) both are replacements
+ * (`TrainGoal.replaces`): the cheapest real step up of a running train and the best one in reach.
+ * A replacement also stands beside a further train when a model just learned beats a running one,
+ * and comes first while the further train's materials are far off.
  */
 export function nextGoals(deps: GoalDeps): TrainGoal[] {
   const { crafting, inventory, fleet } = deps;
@@ -431,8 +447,9 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
     .filter((i) => i.kind === 'loco')
     .every((i) => gaugeOf(itemDef(i.defId)) === 'narrow');
   const candidates: Candidate[] = [];
-  // those with nowhere to pass yet: a passing loop or a depot would take them
+  // those with nowhere to pass yet: a passing loop would take them
   const crowded: Candidate[] = [];
+  const rooms = new Map<string, 'free' | 'loop' | null>();
   const wanted = wantedGoods(deps);
   const newest = crafting.lastEngine;
   const coalShort = fuelDays('coal', deps) < FUEL_DAYS;
@@ -447,9 +464,11 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
     const plan = goalPlan(goal, deps);
     if (!plan.toBuild.length || plan.unlearned.length || !plan.blockers.every(ownLine)) continue;
     if (!goalDepot(goal, deps)) continue;
-    // a train with nowhere to pass would only block the one out there
     if (standsDry(goal, deps)) continue;
-    const list = hasRoom(goal, deps) ? candidates : crowded;
+    // a train with nowhere to pass would only block the one out there
+    const room1 = roomFor(goal, deps, rooms);
+    if (!room1) continue;
+    const list = room1 === 'free' ? candidates : crowded;
     const price = Object.entries(plan.cost).reduce((a, [k, v]) => a + v * cargoDef(k).price, 0);
     list.push({
       goal,
@@ -474,10 +493,7 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
 
   // a crowded line is still a way on where the other is a card that empties the purse
   const found = !candidates.length || narrowOnly ? wishGoal(deps) : null;
-  const pool =
-    candidates.length || (found && drawSpare(found, deps))
-      ? candidates
-      : crowded.filter((c) => canPass(c.goal, deps));
+  const pool = candidates.length || (found && drawSpare(found, deps)) ? candidates : crowded;
   const near = [...pool].sort(
     (a, b) =>
       a.burns - b.burns ||
@@ -503,13 +519,231 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
   // a dream that takes a week is no goal while something nearer can be had
   const near0 = !!near && !near.far;
   const dream = wish0 && near0 && reachDays(goalPlan(wish0, deps), deps) > 2 * FAR_DAYS;
-  const wished = wish0 && !dream && (drawSpare(wish0, deps) || !near) ? wish0 : null;
+  const wished =
+    wish0 && !dream && (drawSpare(wish0, deps) || !near) && roomFor(wish0, deps, rooms)
+      ? wish0
+      : null;
   // alone it is the only thing to do: not offered while its card cannot be paid, as the card then
   // has no next step to give
   const wish =
     wished && (standsDry(wished, deps) || (!near && !drawPayable(wished, deps))) ? null : wished;
-  const offered = [near?.goal, wish ?? big?.goal].filter((g): g is TrainGoal => !!g);
+  // the running trains made better: the way on once the lines are full
+  const swaps = replacements(deps, locos, wagons);
+  const swap = bestSwaps(swaps, deps);
+  if (!near && !wish) return swap.map((s) => s.goal);
+  // one of a model just learned that beats a running train is shown beside the further train
+  const fresh = swaps.find(
+    (s) => !s.far && s.goal.locos.concat(s.goal.wagons).some((id) => isNew(id, deps)),
+  );
   // one more of the engine just built is no thing to want while there is anything else
-  if (near?.again && wish && reachDays(goalPlan(wish, deps), deps) <= FAR_DAYS) return [wish];
-  return offered;
+  const further =
+    near?.again && wish && reachDays(goalPlan(wish, deps), deps) <= FAR_DAYS
+      ? [wish]
+      : [near?.goal, fresh?.goal ?? wish ?? big?.goal].filter((g): g is TrainGoal => !!g);
+  if (further.length < 2 && swap[0]) further.push(swap[0].goal);
+  // a further train far off gives way to a step in reach
+  const first = further[0];
+  if (swap[0] && !swap[0].far && first && reachDays(goalPlan(first, deps), deps) > FAR_DAYS)
+    return [swap[0].goal, first];
+  return further;
+}
+
+/** A model with a recipe and no copy yet. */
+function isNew(id: string, deps: GoalDeps): boolean {
+  return deps.crafting.knows(id) && !deps.inventory.items.some((i) => i.defId === id);
+}
+
+/** A running train made better: `goal.replaces` names it. */
+interface Swap {
+  goal: TrainGoal;
+  price: number;
+  /** what it moves more than the train it replaces: room filled by its line's goods, times speed */
+  gain: number;
+  far: number;
+  /** it asks for another engine while the coal does not last */
+  burns: number;
+}
+
+/** What a replacement has to move more than the old train to be a step. */
+const STEP = 1.2;
+
+interface Vehicle<D> {
+  def: D;
+  level: number;
+}
+
+const speedOf = (e: Vehicle<LocoDef>[]) =>
+  Math.min(...e.map((v) => v.def.speed * levelMul(v.level)));
+const powerOf = (e: Vehicle<LocoDef>[]) =>
+  e.reduce((a, v) => a + v.def.power * levelMul(v.level), 0);
+
+/** Units of the line's goods the wagons take along: what waits there or is made in a round. */
+function filled(wagons: Vehicle<WagonDef>[], demand: Map<string, number>): number {
+  const left = new Map(demand);
+  let total = 0;
+  // the choosy wagons first, so the ones that take anything get what is left
+  const order = [...wagons].sort(
+    (a, b) => (a.def.accepts?.length ?? 0) - (b.def.accepts?.length ?? 0),
+  );
+  for (const v of order) {
+    let room = v.def.capacity * levelMul(v.level);
+    for (const good of v.def.accepts ?? []) {
+      const n = Math.min(room, left.get(good) ?? 0);
+      if (n <= 0) continue;
+      left.set(good, left.get(good)! - n);
+      room -= n;
+      total += n;
+    }
+  }
+  return total;
+}
+
+/** What the stops of a train have for it in a round: what waits and what is made meanwhile. */
+function lineDemand(stops: Station[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [good, perDay] of routeGoods(stops)) out.set(good, perDay * FILL_DAYS);
+  for (const s of stops) {
+    if (s.def.depot || s.uploadPile) continue;
+    for (const good of s.availableCargo())
+      if (out.has(good)) out.set(good, out.get(good)! + s.stored(good));
+  }
+  return out;
+}
+
+/**
+ * The steps up for the running trains, never down: a stronger engine for the weakest train or a
+ * faster one for the slowest (no weaker and no slower than the one it has, so none comes back), more
+ * wagons where goods on the line fill them, or both. Per train, engine and wagon the smallest step
+ * that moves a fifth more and the one that moves the most. Maintenance trains and trains on a
+ * contract are left alone.
+ */
+function replacements(deps: GoalDeps, locos: string[], wagons: string[]): Swap[] {
+  const { fleet, builder } = deps;
+  const running = fleet.trains
+    .filter(
+      (t) =>
+        t.mode !== 'maintenance' &&
+        !t.job &&
+        t.locos.length > 0 &&
+        t.wagons.length > 0 &&
+        !t.wagons.some((w) => w.def.maintenance),
+    )
+    .map((t) => ({ t, engines: t.locos.map((l) => ({ def: l.def, level: l.level })) }));
+  const weakest = Math.min(...running.map((r) => powerOf(r.engines)));
+  const slowest = Math.min(...running.map((r) => speedOf(r.engines)));
+  const level = (id: string) =>
+    Math.max(
+      1,
+      ...deps.inventory.items
+        .filter((i) => i.defId === id && i.assigned === null)
+        .map((i) => i.level),
+    );
+  const coalShort = fuelDays('coal', deps) < FUEL_DAYS;
+  const out: Swap[] = [];
+  for (const { t, engines } of running) {
+    const home = t.depotId === null ? undefined : builder.stationById(t.depotId);
+    if (!home?.def.depot) continue;
+    const demand = lineDemand(t.program.flatMap((s) => builder.stationById(s.stationId) ?? []));
+    const cars = t.wagons.map((w) => ({ def: w.def, level: w.level }));
+    const was = filled(cars, demand) * speedOf(engines);
+    const gauge = gaugeOf(engines[0].def);
+    const weak = powerOf(engines) <= weakest;
+    const slow = speedOf(engines) <= slowest;
+    const options = [engines];
+    for (const id of weak || slow ? locos : []) {
+      const def = locoDef(id);
+      const next = { def, level: level(id) };
+      const old = engines[0];
+      if (def.mendSkill || id === old.def.id || gaugeOf(def) !== gauge) continue;
+      const power = powerOf([next]) - powerOf([old]);
+      const speed = speedOf([next]) - speedOf([old]);
+      if (power < 0 || speed < 0 || !((weak && power > 0) || (slow && speed > 0))) continue;
+      options.push([next, ...engines.slice(1)]);
+    }
+    // a longer train than the others on a shared line may not pass them
+    const called = new Set(t.program.map((s) => s.stationId).filter((id) => id !== home.id));
+    const others = fleet.trains.filter(
+      (o) => o !== t && o.program.some((s) => called.has(s.stationId)),
+    );
+    const limit = others.length ? Math.max(t.length, ...others.map((o) => o.length)) : Infinity;
+    const kinds = wagons.filter(
+      (id) => gaugeOf(itemDef(id)) === gauge && wagonDef(id).accepts?.some((g) => demand.has(g)),
+    );
+    for (const engine of options) {
+      const haul = powerOf(engine);
+      const speed = speedOf(engine);
+      const locoIds = engine.map((e) => e.def.id);
+      const changed = engine !== engines;
+      const take = (next: Vehicle<WagonDef>[], moved: number) => {
+        const goal: TrainGoal = {
+          locos: locoIds,
+          wagons: next.map((v) => v.def.id),
+          depotId: home.id,
+          name: t.name,
+          replaces: t.id,
+        };
+        if (fleet.consistLength(goal.locos, goal.wagons) > limit + 1e-6) return;
+        const { classes } = consistAccess([...goal.locos, ...goal.wagons].map(itemDef));
+        if (![...t.access.classes].every((c) => classes.has(c))) return;
+        const plan = goalPlan(goal, deps);
+        if (plan.unlearned.length || plan.blockers.length) return;
+        out.push({
+          goal,
+          price: worth(plan.cost),
+          gain: moved - was,
+          far: Number(reachDays(plan, deps) > FAR_DAYS),
+          burns: Number(changed && coalShort),
+        });
+      };
+      const step = (next: Vehicle<WagonDef>[]) => {
+        if (next.reduce((a, v) => a + loadedWeight(v.def, v.level), 0) > haul) return null;
+        const moved = filled(next, demand) * speed;
+        return moved > 0 && moved >= was * STEP ? moved : 0;
+      };
+      if (changed) {
+        const moved = step(cars);
+        if (moved) take(cars, moved);
+      }
+      for (const id of kinds) {
+        const next = [...cars];
+        let first = false;
+        let best: { next: Vehicle<WagonDef>[]; moved: number } | null = null;
+        while (next.length < MAX_WAGONS) {
+          next.push({ def: wagonDef(id), level: level(id) });
+          const moved = step(next);
+          if (moved === null) break;
+          if (!moved) continue;
+          if (!first) {
+            take([...next], moved);
+            first = true;
+          } else if (moved > (best?.moved ?? 0)) best = { next: [...next], moved };
+        }
+        if (best) take(best.next, best.moved);
+      }
+    }
+  }
+  return out;
+}
+
+/** The cheapest real step and the best one in reach, each one the game would let roll out. */
+function bestSwaps(swaps: Swap[], deps: GoalDeps): Swap[] {
+  const rolls = (s: Swap) => {
+    const old = deps.fleet.byId(s.goal.replaces!)!;
+    const stops = old.program.map((v) => ({ ...v }));
+    return deps.fleet.without(
+      old,
+      () =>
+        deps.fleet.previewModels(s.goal.locos, s.goal.wagons, stops, s.goal.depotId, old.mode)
+          .reason === null && !standsDry(s.goal, deps),
+    );
+  };
+  const near = [...swaps]
+    .sort((a, b) => a.burns - b.burns || a.far - b.far || a.price - b.price || b.gain - a.gain)
+    .find(rolls);
+  if (!near) return [];
+  const big = swaps
+    .filter((s) => s.gain > near.gain && s.burns <= near.burns && s.far <= near.far)
+    .sort((a, b) => b.gain - a.gain || a.price - b.price)
+    .find(rolls);
+  return big ? [near, big] : [near];
 }
