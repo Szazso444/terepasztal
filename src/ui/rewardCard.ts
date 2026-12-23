@@ -135,7 +135,12 @@ export class RewardCard {
         'div',
         { class: 'rw-head' },
         engine ? el('span', { class: 'rw-picture' }, vehicleArt(atlas, engine.id, 2)) : null,
-        el('span', { class: 'rw-said', text: S.brought(engine?.name ?? train.name) }),
+        el('span', {
+          class: 'rw-said',
+          text: r.replaced
+            ? S.swapped(engine?.name ?? train.name, r.replaced)
+            : S.brought(engine?.name ?? train.name),
+        }),
         close,
       ),
       el(
@@ -150,7 +155,7 @@ export class RewardCard {
           text: STR.sendStep.forGoal(g.units, cargoWord(g.id), g.share),
         }),
       ),
-      view.after > view.before
+      view.after > view.before || r.replaced !== undefined
         ? el(
             'div',
             { class: 'rw-day' },

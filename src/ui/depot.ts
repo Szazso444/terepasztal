@@ -19,6 +19,7 @@ import {
   wagonDef,
   levelMul,
   type WagonDef,
+  type Item,
 } from '../gacha/items';
 import { isWorksTrain, mendRate } from '../sim/mendSkills';
 import {
@@ -117,7 +118,7 @@ import type { Confirm } from './menu';
 import { playBuildMoment, reducedMotion } from './buildMoment';
 import { blockerText, depotTool, ghostTip, materialsLine, newCopy, savedStrip } from './depotGoal';
 import { sameConsist } from '../sim/trainLoop';
-import { goalNames } from './goalCard';
+import { goalNames, swapView } from './goalCard';
 import { blockerWords } from './goalCardView';
 import { loopOffer, sendStep, trackClassOf, type SendStep } from './sendView';
 import { cargoWord } from '../sim/cargo';
@@ -241,6 +242,8 @@ export class DepotScreen implements Screen {
   /** the models of the draft's vehicles still to be built, by their negative number in the picks */
   private readonly news = new Map<number, string>();
   private nextNew = -1;
+  /** the running train the draft takes the place of */
+  private replacing: number | null = null;
   /** the draft is the game's suggestion, not yet changed */
   private suggested = false;
   /** the goal the draft has taken in: a changed goal replaces the draft once */
@@ -428,15 +431,18 @@ export class DepotScreen implements Screen {
       wagons: models(this.wagonUids),
       depotId: this.depotId,
       ...(name ? { name } : {}),
+      ...(this.replaced() ? { replaces: this.replacing! } : {}),
     };
   }
 
   /** Put a consist in the draft: free copies first, the highest level of each, then ones to build. */
   private loadConsist(goal: TrainGoal) {
     const taken = new Set<number>();
+    const old = goal.replaces ?? null;
     const take = (defId: string) => {
-      const free = this.inventory
-        .free(itemKind(defId))
+      // the vehicles of the train it replaces are as good as free
+      const free = this.inventory.items
+        .filter((i) => i.assigned === null || i.assigned === old)
         .filter((i) => i.defId === defId && !taken.has(i.uid))
         .sort((a, b) => b.level - a.level)[0];
       if (!free) return this.addNew(defId);
@@ -444,6 +450,7 @@ export class DepotScreen implements Screen {
       return free.uid;
     };
     this.news.clear();
+    this.replacing = old;
     this.locoUids = goal.locos.map(take);
     this.wagonUids = goal.wagons.map(take);
     this.depotId = goalDepot(goal, this.loop.deps)?.id ?? goal.depotId ?? this.depotId;
@@ -465,7 +472,7 @@ export class DepotScreen implements Screen {
       this.suggested = false;
     }
     const goal = this.loop.goal;
-    const key = goal ? JSON.stringify([goal.locos, goal.wagons]) : '';
+    const key = goal ? JSON.stringify([goal.locos, goal.wagons, goal.replaces]) : '';
     const empty = !this.locoUids.length && !this.wagonUids.length;
     // a train picked stays picked under a suggestion; only a goal not seen yet comes forward
     const picked = this.editing;
@@ -536,6 +543,11 @@ export class DepotScreen implements Screen {
             onClick: () => this.onDetails?.(t),
           },
           {
+            label: STR.depot.improve,
+            title: STR.depot.improveHint,
+            onClick: () => this.improve(t),
+          },
+          {
             label: STR.depot.again,
             icon: 'copy',
             primary: true,
@@ -559,7 +571,7 @@ export class DepotScreen implements Screen {
       blockers: plan.blockers.map((b) => b.kind),
       ready: plan.ready,
       refusal: c.reason,
-      isGoal: !!goal && sameConsist(goal, this.draft()),
+      isGoal: !!goal && sameConsist(goal, this.draft()) && goal.replaces === this.draft().replaces,
     });
   }
 
@@ -580,6 +592,9 @@ export class DepotScreen implements Screen {
       atGoal: STR.depotGoal.toMap,
     }[a.kind];
     const actions: FootAction[] = [];
+    const old = this.replaced();
+    // the same consist again would be no better
+    const same = !!old && sameConsist(goalOf(old), this.draft());
     if (a.kind === 'atGoal')
       actions.push({
         label: STR.depotGoal.dropGoal,
@@ -669,10 +684,10 @@ export class DepotScreen implements Screen {
       ? gateWords(refused.report, gateSpots(refused.depot, refused.depot.gateTiles()))
       : c.reason;
     actions.push({
-      label: gold,
+      label: old && (a.kind === 'send' || a.kind === 'build') ? STR.goalCard.buildAndSwap : gold,
       icon: 'play',
       primary: true,
-      disabled: a.disabled,
+      disabled: a.disabled || same,
       title: (a.disabled || refused) && report ? report : undefined,
       onClick: () => void this.press(),
     });
@@ -689,7 +704,8 @@ export class DepotScreen implements Screen {
         : kind
           ? STR.sendStep[kind]
           : null;
-    return { actions, note: said ?? this.footNote(c, plan, a.kind) ?? undefined };
+    const change = same ? STR.depot.improveChange : null;
+    return { actions, note: change ?? said ?? this.footNote(c, plan, a.kind) ?? undefined };
   }
 
   /** Why it cannot go; what the dock already says is not said twice. */
@@ -732,6 +748,29 @@ export class DepotScreen implements Screen {
     this.seekMaintenance = true;
   }
 
+  /**
+   * Make a running train better: its consist is the draft, which takes its place when it is sent.
+   */
+  private improve(t: Train) {
+    const like = goalOf(t);
+    this.loadConsist({
+      locos: like.locos,
+      wagons: like.wagons,
+      depotId: this.homes.get(t) ?? null,
+      replaces: t.id,
+    });
+    this.schedule = [];
+    this.routeMode = 'auto';
+    this.nameField.input.value = '';
+    this.render();
+  }
+
+  /** The train the draft takes the place of, while it still runs. */
+  private replaced(): Train | null {
+    const id = this.replacing;
+    return id === null ? null : (this.fleet.byId(id) ?? null);
+  }
+
   /** New train: the train picked is let go, and the draft stands as it was left. */
   private showDraft() {
     this.editing = null;
@@ -741,6 +780,7 @@ export class DepotScreen implements Screen {
 
   /** A train gone out: the draft is cleared, to be made again. */
   private clearDraft() {
+    this.replacing = null;
     this.locoUids = [];
     this.wagonUids = [];
     this.schedule = [];
@@ -883,6 +923,7 @@ export class DepotScreen implements Screen {
 
   /** The gate and the line as the new train would find them; null for a draft with no engine. */
   private step(): SendStep | null {
+    if (this.replaced()) return null;
     return sendStep(this.draft(), this.loop.deps, {
       depot: this.chosen(),
       stops: this.stops(),
@@ -917,7 +958,7 @@ export class DepotScreen implements Screen {
     if (a.kind === 'atGoal') return this.onBack?.();
     if (a.kind === 'goal') {
       const wish = this.draft(this.nameField.input.value.trim());
-      this.seenGoal = JSON.stringify([wish.locos, wish.wagons]);
+      this.seenGoal = JSON.stringify([wish.locos, wish.wagons, wish.replaces]);
       return this.makeGoal(wish);
     }
     const c = this.check();
@@ -941,13 +982,11 @@ export class DepotScreen implements Screen {
     const stops = this.stops();
     const name = this.nameField.input.value.trim() || undefined;
     const goal = this.draft();
-    if ([...this.locoUids, ...this.wagonUids].some(isNewPick)) {
-      const res = this.loop.buildAndSend(goal, {
-        stops,
-        mode: this.sentOn,
-        name,
-        keepDepot: true,
-      });
+    const swaps = !!this.replaced();
+    if (swaps || [...this.locoUids, ...this.wagonUids].some(isNewPick)) {
+      // a replacement keeps the old train's stops and mode
+      const how = swaps ? { name } : { stops, mode: this.sentOn, name, keepDepot: true };
+      const res = this.loop.buildAndSend(goal, how);
       if (res.kind === 'sent') {
         this.clearDraft();
         return this.wentOut(res.train, res.built);
@@ -1293,10 +1332,18 @@ export class DepotScreen implements Screen {
     this.seekMaintenance = false;
   }
 
+  /** The vehicles the draft may take: the free ones, and those of the train it replaces. */
+  private available(kind: StockKind): Item[] {
+    const id = this.replaced()?.id ?? null;
+    return this.inventory.items.filter(
+      (i) => i.kind === kind && (i.assigned === null || i.assigned === id),
+    );
+  }
+
   /** The picks that left the free stock go from the draft: the counts and the rows show it. */
   private pruneDraft() {
     const prune = (k: StockKind, picks: number[]) => {
-      const free = this.inventory.free(k);
+      const free = this.available(k);
       const open = [...free.map((i) => i.uid), ...this.news.keys()];
       return pruneToFree(
         fillFromFree(picks, (u) => this.news.get(u), free),
@@ -1455,6 +1502,7 @@ export class DepotScreen implements Screen {
 
   /** The strip's Clear: the draft starts again, its route and name kept. */
   private clearConsist() {
+    this.replacing = null;
     this.locoUids = [];
     this.wagonUids = [];
     this.news.clear();
@@ -1671,7 +1719,7 @@ export class DepotScreen implements Screen {
   private stockWell(kind: StockKind): HTMLElement {
     const loco = kind === 'loco';
     const picks = loco ? this.locoUids : this.wagonUids;
-    const free = this.inventory.free(kind);
+    const free = this.available(kind);
     const depot = this.chosen();
     const barred = (g: StockGroup) =>
       depot ? this.fleet.modelDeployReason(itemDef(g.defId), depot) : null;
@@ -2066,7 +2114,9 @@ export class DepotScreen implements Screen {
               ? found
               : preview.reason,
         }
-      : this.fleet.dispatchCheck(this.locoUids, this.wagonUids, stops, this.depotId, mode);
+      : this.replaced()
+        ? this.fleet.previewSpawn(owned, stops, this.depotId, mode)
+        : this.fleet.dispatchCheck(this.locoUids, this.wagonUids, stops, this.depotId, mode);
     // with no engine yet nothing can be checked, but the dock still says where a train would appear
     const seen =
       preview || this.locoUids.length
@@ -2120,6 +2170,15 @@ export class DepotScreen implements Screen {
         !!seen.gate &&
         this.fleet.jamsFrom(seen.gate),
     };
+    const old = this.replaced();
+    const swap = old && swapView(this.loop, this.atlas, this.draft());
+    // a replacement takes the old train's place: a gate or a line it holds is not in the way
+    if (swap) {
+      value.reason = null;
+      value.dock = { text: swap.said, ok: true };
+      value.noPassing = false;
+      value.elsewhere = null;
+    }
     this.checkCache = { key, at: now, value };
     return value;
   }

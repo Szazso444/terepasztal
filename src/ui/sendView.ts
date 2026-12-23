@@ -58,12 +58,20 @@ export interface LoopOffer {
 }
 
 /** The passing loop the game would lay for this goal; null when it offers none. */
-export function loopOffer(loop: object, goal: TrainGoal): LoopOffer | null {
+export function loopOffer(
+  loop: object,
+  goal: TrainGoal,
+  run: (fn: () => unknown) => unknown = (fn) => fn(),
+): LoopOffer | null {
   const layer = loop as LoopLayer;
   if (!layer.passingLoop || !layer.layLoop) return null;
   const found = layer.passingLoop(goal);
   if ('reason' in found) return null;
-  return { cost: found.cost, affordable: found.affordable, lay: () => void layer.layLoop!(goal) };
+  return {
+    cost: found.cost,
+    affordable: found.affordable,
+    lay: () => void run(() => layer.layLoop!(goal)),
+  };
 }
 
 /** The line of track a way out of this consist is laid with: the smallest of its gauge. */

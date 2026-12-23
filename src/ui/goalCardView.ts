@@ -2,7 +2,8 @@
  * What the goal card and the reward card show, worked out from the train loop's desk as plain data,
  * so it is tested under Node. The drawing is `goalCard.ts` and `rewardCard.ts`.
  */
-import { itemDef, itemKind, wagonDef } from '../gacha/items';
+import type { Cost } from '../data/content';
+import { itemDef, itemKind, locoDef, wagonDef } from '../gacha/items';
 import type { DrawOff } from '../gacha/crafting';
 import { consistGauge } from '../sim/compat';
 import { cargoWord } from '../sim/cargo';
@@ -12,7 +13,9 @@ import type { Blocker, GoalPlan, GoalRow, TrainGoal } from '../sim/trainGoal';
 import type { TrainReward } from '../sim/trainReward';
 import { STR } from '../strings';
 import { fmtMoney } from './numberFormat';
-import type { AdviceWords } from './adviceLine';
+import type { AdviceAct, AdviceWords } from './adviceLine';
+import { costRich } from './resTokens';
+import type { SendStep } from './sendView';
 
 /** Vehicles of one model that stand side by side in the strip. */
 export interface ConsistCell {
@@ -87,19 +90,6 @@ export function deliveries(
   return out;
 }
 
-/**
- * The whole units gone from the goal's materials since the last look (`have` by resource id).
- */
-export function spent(
-  before: ReadonlyMap<string, number>,
-  rows: readonly GoalRow[],
-): { id: string; used: number }[] {
-  return rows.flatMap((r) => {
-    const used = Math.floor(before.get(r.id) ?? 0) - Math.floor(r.have);
-    return used > 0 ? [{ id: r.id, used }] : [];
-  });
-}
-
 /** Of what a train set down, how much the goal still lacked before it came. */
 export function goalShare(
   units: Readonly<Record<string, number>>,
@@ -113,9 +103,159 @@ export function goalShare(
   });
 }
 
-/** The key a goal is remembered by: the vehicles, whatever their order. */
+/** The key a goal is remembered by: the vehicles, whatever their order, and whose place it takes. */
 export function goalKey(goal: TrainGoal): string {
-  return [...goal.locos].sort().join() + '|' + [...goal.wagons].sort().join();
+  const key = [...goal.locos].sort().join() + '|' + [...goal.wagons].sort().join();
+  return goal.replaces === undefined ? key : `${key}|${goal.replaces}`;
+}
+
+/** What two consists are compared by. */
+export interface ConsistFigures {
+  capacity: number;
+  speed: number;
+  power: number;
+}
+
+export function figures(goal: Pick<TrainGoal, 'locos' | 'wagons'>): ConsistFigures {
+  return {
+    capacity: goal.wagons.reduce((a, id) => a + wagonDef(id).capacity, 0),
+    speed: Math.max(0, ...goal.locos.map((id) => locoDef(id).speed)),
+    power: goal.locos.reduce((a, id) => a + locoDef(id).power, 0),
+  };
+}
+
+/** What the new train does better than the old one, as one short phrase: the load first. */
+export function swapGain(before: ConsistFigures, after: ConsistFigures): string {
+  const S = STR.goalCard;
+  const pct = (a: number, b: number) => (a > 0 ? Math.round((b / a - 1) * 100) : 0);
+  const load = pct(before.capacity, after.capacity);
+  if (load > 0) return S.gainLoad(load);
+  const speed = pct(before.speed, after.speed);
+  if (speed > 0) return S.gainSpeed(speed);
+  const power = pct(before.power, after.power);
+  if (power > 0) return S.gainPower(power);
+  return S.gainNone;
+}
+
+/** What a press on the card's button or its small second does. */
+export type CardDo = { act: AdviceAct } | 'send' | 'layLoop';
+
+export interface CardButton {
+  label: string;
+  press: CardDo;
+  disabled?: boolean;
+}
+
+/** The card's one sentence, its one button and the small second one. */
+export interface CardStep {
+  text: string;
+  tone: 'good' | 'wait' | 'short';
+  button?: CardButton;
+  second?: CardButton;
+}
+
+export interface CardInput {
+  /** coal or water in trouble: said before the goal's own steps */
+  trouble: AdviceWords | null;
+  /** something other than material stands in the way */
+  blocked: AdviceWords | null;
+  ready: boolean;
+  send: SendStep | null;
+  /** the passing loop the game would lay */
+  offer: { cost: Cost; affordable: boolean } | null;
+  /** every line has its train and only that stands in the way */
+  crowded: boolean;
+  /** the advice for the first short material */
+  advice: AdviceWords | null;
+  /** the station `noStation` would place */
+  stop: { defId: string; name: string };
+  /** the goal takes a running train's place */
+  swap: boolean;
+}
+
+function fromWords(w: AdviceWords): CardStep {
+  return {
+    text: w.text,
+    tone: w.tone,
+    ...(w.button ? { button: { label: w.button.label, press: { act: w.button.act } } } : {}),
+    ...(w.second ? { second: { label: w.second.label, press: { act: w.second.act } } } : {}),
+  };
+}
+
+/** The last step: the train can be built, what is in the way of it rolling out. */
+function sendingStep(i: CardInput): CardStep {
+  const S = STR.sendStep;
+  const go = i.swap ? STR.goalCard.buildAndSwap : STR.goalCard.buildAndSend;
+  const { send } = i;
+  const plain: CardStep = { text: '', tone: 'good', button: { label: go, press: 'send' } };
+  if (!send) return plain;
+  const { depot, cls } = send;
+  switch (send.kind) {
+    case 'ready':
+      return send.insteadOf ? { ...plain, text: S.elsewhere(depot.name) } : plain;
+    case 'jam':
+      return {
+        text: S.jam,
+        tone: 'wait',
+        button: i.offer
+          ? {
+              label: S.layLoopFor(costRich(i.offer.cost)),
+              press: 'layLoop',
+              disabled: !i.offer.affordable,
+            }
+          : { label: S.layLoop, press: { act: { kind: 'loop', depotId: depot.id, cls } } },
+        ...(i.ready ? { second: { label: S.sendAnyway, press: 'send' as const } } : {}),
+      };
+    case 'busy':
+      return { text: S.busy, tone: 'wait', button: { label: go, press: 'send', disabled: true } };
+    case 'noStation':
+      return {
+        text: S.noStation,
+        tone: 'short',
+        button: {
+          label: S.place(i.stop.name),
+          press: { act: { kind: 'build', maker: 'station', defId: i.stop.defId } },
+        },
+      };
+    case 'noTrack':
+    case 'noWay':
+      return {
+        text: send.kind === 'noTrack' ? S.noTrack : S.noWay,
+        tone: 'short',
+        button: {
+          label: STR.goalCard.trackButton,
+          press: { act: { kind: 'track', depotId: depot.id, cls } },
+        },
+      };
+  }
+}
+
+/** The one next thing the card says and offers; null when there is nothing to do but wait. */
+export function cardStep(i: CardInput): CardStep | null {
+  const loopFirst = i.crowded && !!i.offer && i.send?.kind === 'jam';
+  if (i.trouble) {
+    const step = fromWords(i.trouble);
+    // a train that could roll out all the same stays one small press away
+    if (i.ready && i.send?.kind === 'ready')
+      step.second = {
+        label: i.swap ? STR.goalCard.buildAndSwap : STR.goalCard.buildAndSend,
+        press: 'send',
+      };
+    return step;
+  }
+  if (i.ready || loopFirst) return sendingStep(i);
+  if (i.blocked) {
+    const step = fromWords(i.blocked);
+    if (i.crowded && i.send?.kind === 'jam') {
+      const { depot, cls } = i.send;
+      step.second = {
+        label: STR.sendStep.layLoop,
+        press: { act: { kind: 'loop', depotId: depot.id, cls } },
+      };
+    }
+    return step;
+  }
+  return i.advice ? fromWords(i.advice) : null;
 }
 
 /** The depot the build menu offers for a gauge. */
@@ -133,6 +273,8 @@ export interface BlockerNames {
   recipe(defId: string): { off: DrawOff | null; price: number; free: boolean };
   /** a station worth putting on the goal's line */
   stop(goal: TrainGoal): { defId: string; name: string };
+  /** every line out of the depot has its train: a new one needs track out of a free gate */
+  needsTrack?(depotId: number): boolean;
   /** the name of a track line */
   line(cls: string): string;
 }
@@ -236,6 +378,15 @@ export function blockerWords(
       };
     }
     case 'stop': {
+      if (b.own && names.needsTrack?.(b.depotId)) {
+        const gauge = consistGauge([...goal.locos, ...goal.wagons].map(itemDef));
+        const cls = gauge === 'narrow' || gauge === 'maglev' ? gauge : 'branch';
+        return {
+          text: STR.sendStep.ownTrack,
+          tone: 'short',
+          button: { label: S.trackButton, act: { kind: 'track', depotId: b.depotId, cls } },
+        };
+      }
       const stop = names.stop(goal);
       return {
         text: b.own ? STR.sendStep.ownLine : STR.sendStep.noStation,

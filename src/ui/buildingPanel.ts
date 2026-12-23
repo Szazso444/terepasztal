@@ -10,6 +10,7 @@ import {
   buildingRate,
   buildingLevel,
   missingInput,
+  needsStore,
   type Building,
 } from '../sim/buildings';
 import { rules } from '../sim/rules';
@@ -181,6 +182,12 @@ export class BuildingPanel {
     }
     if (!def.bridge) {
       body.append(row(STR.building.recipe, BuildingPanel.recipeText(b.id, b)));
+      if (needsStore(b) && store) {
+        const { stores } = this.builder;
+        const own = stores.worksSupplier(b.x, b.y);
+        const where = own === stores.global ? STR.supply.yourStock : own ? stores.label(own) : '';
+        if (where) body.append(row(STR.supply.takesGives, where));
+      }
       body.append(row(STR.building.rate, STR.station.perWeek(Math.round(b.rate * 10) / 10)));
       body.append(row(STR.building.maxRate, STR.station.perWeek(buildingRate(b))));
       body.append(row(STR.building.status, st.text, st.cls));

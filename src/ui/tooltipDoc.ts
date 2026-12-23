@@ -66,6 +66,8 @@ export type Block =
       /** set in from the left, under the line it belongs to */
       readonly indent?: boolean;
     }
+  /** a button: a press does `run` */
+  | { readonly kind: 'action'; readonly parts: Parts; readonly run: () => void }
   /** a vehicle's picture and labels, as a Roster card has them; it reads as no text */
   | { readonly kind: 'vehicle'; readonly defId: string; readonly parts: Parts }
   /**
@@ -131,6 +133,9 @@ export function dim(...parts: Inline[]): Block {
 }
 export function hint(...parts: Inline[]): Block {
   return { kind: 'hint', parts };
+}
+export function action(label: string, run: () => void): Block {
+  return { kind: 'action', parts: [label], run };
 }
 export function vehicle(defId: string): Block {
   return { kind: 'vehicle', defId, parts: [] };

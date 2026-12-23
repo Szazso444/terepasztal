@@ -69,6 +69,7 @@ import {
   type Picture,
 } from './placedPicture';
 import { pieceName } from './trackGroups';
+import { depotReach, nearestDepot, worksSiteWords } from './worksSite';
 import { placingTip, yieldLabel } from './placingTooltip';
 import type { TipDoc } from './tooltipDoc';
 import { tipKey, type Point, type TooltipStack } from './tooltipStack';
@@ -1606,7 +1607,13 @@ export class BuildController {
     }
     const def = buildingDef(tool.defId);
     if (def.bridge) return this.updateBridgeTool(t, tool.defId);
-    this.showReach(t, def.power ? 2 : 0);
+    // a works that wants a store: the depot's reach, as a service's is shown
+    const depot =
+      needsStore({ id: tool.defId } as Building) && depotReach()
+        ? nearestDepot(this.builder, t.x, t.y)
+        : null;
+    if (depot) this.showReach(depot, depotReach());
+    else this.showReach(t, def.power ? 2 : 0);
     // a bridge platform does not turn: it stays at rotation 0
     const rot = this.turns() ? this.rot : 0;
     const check = this.builder.checkBuilding(t.x, t.y, tool.defId, rot);
@@ -1627,15 +1634,17 @@ export class BuildController {
       check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''),
     ];
     // said before it is paid for: with no store in reach the works would only stand there
-    if (
-      check.ok &&
-      needsStore({ id: tool.defId } as Building) &&
-      !this.builder.stores.worksSupplier(t.x, t.y)
-    ) {
-      const warning = STR.sendStep.noWarehouse(rules.buildReach);
-      parts.unshift(warning);
-      this.note(warning, true);
-      this.ghostDiamond.tint = 0xffb040;
+    if (check.ok && needsStore({ id: tool.defId } as Building)) {
+      const site =
+        worksSiteWords(this.builder, t.x, t.y) ??
+        (this.builder.stores.worksSupplier(t.x, t.y)
+          ? null
+          : { text: STR.sendStep.noWarehouse(rules.buildReach), warn: true });
+      if (site) {
+        parts.unshift(site.text);
+        this.note(site.text, site.warn);
+        if (site.warn) this.ghostDiamond.tint = 0xffb040;
+      }
     }
     if (this.turns()) parts.push(STR.build.rotate);
     this.status(parts.join('   '));

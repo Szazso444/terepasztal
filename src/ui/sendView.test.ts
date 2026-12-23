@@ -8,7 +8,7 @@ import { daySeconds } from '../sim/rules';
 import { SimStep } from '../sim/step';
 import { SIM_STEP } from '../sim/time';
 import { loopOffer, sendStep, stopFor } from './sendView';
-import { changeLine, goalShare, spent } from './goalCardView';
+import { changeLine, goalShare } from './goalCardView';
 import { itemDef } from '../gacha/items';
 
 vi.mock('../engine/audio', () => ({ sfx: vi.fn() }));
@@ -114,26 +114,6 @@ describe('a train the game routed', () => {
   });
 });
 
-describe('the goal’s materials', () => {
-  const rows = [{ id: 'coal', have: 8.4, need: 12, short: 3.6 }];
-  it('counts what has gone since the last look', () => {
-    expect(spent(new Map([['coal', 10.9]]), rows)).toEqual([{ id: 'coal', used: 2 }]);
-    expect(spent(new Map([['coal', 8]]), rows)).toEqual([]);
-    expect(spent(new Map(), rows)).toEqual([]);
-  });
-  it('says how much of a delivery the goal lacked', () => {
-    const wood = { id: 'wood', have: 60, need: 24, short: 0 };
-    expect(goalShare({ wood: 48 }, [wood])).toEqual([{ id: 'wood', units: 48, share: 12 }]);
-    expect(goalShare({ wood: 4 }, [wood])).toEqual([]);
-    expect(goalShare({ wheat: 4 }, [wood])).toEqual([]);
-  });
-  it('puts a station that makes what is short on an empty line', () => {
-    const goal = { locos: ['mav375'], wagons: ['wood_hopper', 'flatbed'], depotId: null };
-    expect(stopFor(goal, ['wood'], 0)).toBe('lumber');
-    expect(stopFor(goal, [], 0)).toBe('farm');
-  });
-});
-
 describe('the words of a proposed train', () => {
   const goal = { locos: ['mav375'], wagons: ['flatbed'], depotId: null };
   it('name the engine and say what it brings', () => {
@@ -156,5 +136,19 @@ describe('a passing loop the game offers', () => {
     offer.lay();
     expect(offer.cost).toEqual({ wood: 3 });
     expect(lay).toHaveBeenCalledWith(goal);
+  });
+});
+
+describe('the goal’s materials', () => {
+  it('says how much of a delivery the goal lacked', () => {
+    const wood = { id: 'wood', have: 60, need: 24, short: 0 };
+    expect(goalShare({ wood: 48 }, [wood])).toEqual([{ id: 'wood', units: 48, share: 12 }]);
+    expect(goalShare({ wood: 4 }, [wood])).toEqual([]);
+    expect(goalShare({ wheat: 4 }, [wood])).toEqual([]);
+  });
+  it('puts a station that makes what is short on an empty line', () => {
+    const goal = { locos: ['mav375'], wagons: ['wood_hopper', 'flatbed'], depotId: null };
+    expect(stopFor(goal, ['wood'], 0)).toBe('lumber');
+    expect(stopFor(goal, [], 0)).toBe('farm');
   });
 });

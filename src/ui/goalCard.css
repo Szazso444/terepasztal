@@ -48,13 +48,15 @@
   border-color: var(--amber);
 }
 .gc-caption {
-  font-size: 11px;
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
   color: var(--text-dim);
-  margin-bottom: 3px;
 }
 .gc-train {
   flex-direction: column;
   align-items: flex-start;
+  gap: 3px;
 }
 .gc-title {
   flex: 1;
@@ -125,52 +127,39 @@
   gap: 5px;
   margin-top: 6px;
 }
-.gc-steps {
+/* the materials: a small cell each, with what is there and how much it takes */
+.gc-cells {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
-  color: var(--text-dim);
 }
-.gc-steps > i {
-  width: 14px;
-  height: 7px;
-  border: 1px solid var(--border-light);
-  background: var(--stone-dark);
-}
-.gc-steps > i.done {
-  border-color: var(--text-good);
-  background: var(--text-good);
-}
-.gc-steps > i.now {
-  border-color: var(--amber);
-  background: var(--amber);
-}
-.gc-steps > span {
-  margin-left: 4px;
-}
-.gc-jam {
-  color: var(--amber);
-  font-size: 12px;
-  line-height: 16px;
-}
-.gc-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.gc-row {
+.gc-cell {
   position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: 22px auto;
+  column-gap: 5px;
   align-items: center;
-  gap: 7px;
+  padding: 3px 7px 3px 4px;
+  background: var(--stone-dark);
+  border: 1px solid var(--text-good);
 }
-.gc-row > .ec-res,
-.gc-row > .res-icon,
-.gc-done .res-icon {
-  flex: none;
-  width: 20px;
-  height: 20px;
+.gc-cell.short {
+  border-color: var(--border-light);
+}
+.gc-cell > :first-child {
+  grid-row: span 2;
+  width: 22px;
+  height: 22px;
+}
+.gc-count {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--text-good);
+  font-variant-numeric: tabular-nums;
+}
+.gc-cell.short .gc-count {
+  color: inherit;
 }
 .gc-bar {
   flex: 1;
@@ -178,23 +167,22 @@
   background: var(--stone-dark);
   border: 1px solid var(--border-dark);
 }
+.gc-cell > .gc-bar {
+  height: 3px;
+}
 .gc-bar > i {
   display: block;
   height: 100%;
   background: var(--amber);
   transition: width 0.4s;
 }
-.gc-count {
-  flex: none;
-  min-width: 66px;
-  text-align: right;
-  font-family: var(--font-mono);
-  font-size: 14px;
+.gc-cell:not(.short) .gc-bar {
+  display: none;
 }
 .gc-added {
   position: absolute;
-  right: 74px;
-  top: -3px;
+  right: -2px;
+  top: -10px;
   font-weight: 700;
   font-size: 14px;
   color: var(--text-good);
@@ -202,7 +190,7 @@
     0 1px 2px #000,
     0 0 4px #000;
 }
-.gc-row.tick .gc-bar {
+.gc-cell.tick {
   animation: gc-tick 0.6s ease-out 2;
 }
 @keyframes gc-tick {
@@ -210,59 +198,41 @@
     box-shadow: 0 0 9px 2px var(--text-good);
   }
 }
-.gc-done {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  color: var(--text-good);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.gc-cell {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.gc-done.tick {
-  animation: gc-tick 0.6s ease-out 2;
-}
-.gc-more:empty,
-.gc-steps:empty,
-.gc-jam:empty,
-.gc-say:empty,
-.gc-used:empty,
-.gc-done:empty,
-.gc-rows:empty,
-.advice-slot:empty {
-  display: none;
-}
 .gc-more {
   font-size: 12px;
   color: var(--text-dim);
 }
-/* the send step: one sentence, and a small way past a jam */
+.gc-cells:empty,
+.gc-body:has(> .gc-cells:empty),
+.gc-say:empty,
+.advice-slot:empty {
+  display: none;
+}
+/* the one sentence, its button and the small second way */
+.gc-step {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
 .gc-say {
+  line-height: 17px;
   color: var(--amber);
-  font-size: 12px;
-  line-height: 16px;
 }
-.gc-say.calm {
-  color: var(--text-dim);
+.gc-say.good {
+  color: var(--text-good);
 }
-.gc-body .btn.gc-anyway {
+.gc-say.short {
+  color: var(--text);
+}
+.gc-step .btn.gc-second {
   align-self: center;
 }
-.gc-body .btn.gc-gold:disabled {
+.gc-step .btn.gc-gold:disabled {
   opacity: 0.55;
   cursor: default;
 }
-.gc-used {
-  font-size: 11px;
-  color: var(--text-dim);
-}
-#goal-card .btn.advice-btn,
-.gc-body .btn.gc-gold {
+.gc-step .btn.gc-gold {
   font-family: var(--font-title);
   font-size: 16px;
   padding: 7px 10px;
@@ -272,12 +242,29 @@
     inset 1px 1px 0 var(--amber-hi),
     inset -1px -1px 0 var(--amber-lo);
 }
-#goal-card .btn.advice-btn:hover,
-#goal-card .btn.advice-btn:focus-visible,
-.gc-body .btn.gc-gold:hover,
-.gc-body .btn.gc-gold:focus-visible {
+.gc-step .btn.gc-gold:hover,
+.gc-step .btn.gc-gold:focus-visible {
   background: var(--amber-hi);
   color: #241a08;
+}
+
+/* the train a goal takes the place of, small, before the new one */
+.gc-old {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.gc-old .gc-car {
+  width: 40px;
+  height: 28px;
+}
+.gc-old .gc-car > :first-child {
+  max-width: 38px;
+  max-height: 26px;
+}
+.gc-arrow {
+  color: var(--amber);
+  font-size: 18px;
 }
 
 /* one sentence and its button */
@@ -470,11 +457,15 @@ body:has(#build-info:not([style*='none'])) #goal-card,
 body:has(#toolbar.open) #goal-card {
   padding-block: 4px;
   & .gc-body,
+  & .gc-step,
   & .gc-caption {
     display: none !important;
   }
   & .gc-summary {
     display: flex;
+  }
+  & .gc-old {
+    display: none;
   }
   & .gc-car {
     width: 36px;
@@ -508,19 +499,34 @@ body:has(#station-panel.open, #train-panel.open) #goal-card.proposals {
 .gc-engine {
   font-weight: 700;
 }
-.gc-when {
-  flex: none;
-  font-size: 11px;
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-.gc-when:empty {
-  display: none;
-}
 .gc-price > span:first-child {
   color: var(--text-dim);
 }
 #reward-card.has-goal .rw-next,
 #reward-card.has-goal .gc-nexts {
   display: none;
+}
+
+.advice .btn.advice-second {
+  flex-basis: 100%;
+  margin-left: 0;
+}
+
+.tt-action {
+  margin-top: 4px;
+  align-self: flex-start;
+  pointer-events: auto;
+}
+
+/* a trouble with no goal: the sentence and its button, the cross beside them */
+#goal-card.trouble .gc-head {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+}
+#goal-card.trouble .gc-say {
+  padding-right: 26px;
+}
+#goal-card .gc-x {
+  margin-left: auto;
 }

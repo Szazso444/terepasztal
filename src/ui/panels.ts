@@ -102,7 +102,16 @@ import { AgeScreen } from './ageScreen';
 import { NotificationsScreen } from './notificationsScreen';
 import { Advisor } from './advisor';
 import { GoalLine } from './goalLine';
-import { placeWords, supplyRows, type AdviceAct, type Place } from './adviceLine';
+import {
+  adviceTip,
+  adviceWords,
+  fuelWords,
+  placeWords,
+  supplyRows,
+  type AdviceAct,
+  type Place,
+} from './adviceLine';
+import { depotReach } from './worksSite';
 import { GoalCard } from './goalCard';
 import { playBuildMoment, reducedMotion } from './buildMoment';
 import { momentMs } from './depotView';
@@ -1141,6 +1150,26 @@ export function createPlayUi(
         );
       if (piece) toolbar.select(piece.tool);
       toast(STR.sendStep.loopHow);
+    } else if (act.kind === 'serve') {
+      const train = loop.serve({ id: act.station });
+      const place = d.builder.stationById(act.station)?.name ?? '';
+      if (!train) return toast(STR.supply.noStopNow, 'warn');
+      sfx('train.goods');
+      toast(STR.supply.stopAdded(train.name, place), 'good');
+      stationPanel.render();
+    } else if (act.kind === 'refuel') {
+      const filled = loop.refuel();
+      if (!filled.length) return;
+      sfx('cash.earn');
+      toast(STR.supply.refuelled(filled.length), 'good');
+    } else if (act.kind === 'send') {
+      // only what stands free goes by one press; anything to build is looked at in the depot
+      const free = !loop.plan(act.goal).toBuild.length;
+      const res = free ? loop.buildAndSend(act.goal, { keepDepot: true }) : null;
+      if (res?.kind !== 'sent') return d.screens.open(depot);
+      if (d.clock.speedIndex === 0) d.clock.setSpeed(1);
+      sfx('train.dispatch');
+      toast(STR.supply.rolledOut(res.train.name), 'good');
     } else if (act.kind === 'depot') d.screens.open(depot);
     else if (act.kind === 'workshop') d.screens.open(craftingScreen);
     else {
@@ -1156,14 +1185,17 @@ export function createPlayUi(
     }
   };
   const short = () => (loop.goal ? loop.plan(loop.goal).rows.filter((r) => r.short > 0) : []);
-  const notes = (place: Place) => placeWords(place, short(), (g, n) => loop.advice(g, n));
+  const notes = (place: Place) =>
+    placeWords(place, short(), (g, n) => loop.advice(g, n), loop.fuelTrouble());
   stationPanel.goalWords = (s) => notes({ kind: 'station', id: s.id });
   stationPanel.onAdvice = advise;
   buildingPanel.goalWords = (b) => {
     // a works with no store in reach stands still whatever the goal: the fix is a warehouse
     if (!d.builder.stores.worksStore(b))
       return {
-        text: STR.sendStep.noWarehouse(rules.buildReach),
+        text: depotReach()
+          ? STR.supply.worksNowhere(rules.buildReach, depotReach())
+          : STR.sendStep.noWarehouse(rules.buildReach),
         tone: 'short',
         button: {
           label: STR.sendStep.place(stationDef('warehouse').name),
@@ -1178,13 +1210,17 @@ export function createPlayUi(
   resourceBar.supply = (id) => {
     const row = short().find((r) => r.id === id);
     const a = loop.advice(id, row?.need ?? 0);
-    return a.makers.length || row ? supplyRows(a, !!row) : [];
+    const rows = a.makers.length || row ? supplyRows(a, !!row) : [];
+    const trouble = loop.fuelTrouble();
+    const words = trouble?.good === id ? fuelWords(trouble) : row ? adviceWords(a) : null;
+    return words ? [...rows, ...adviceTip(words, advise)] : rows;
   };
   const goalCard = new GoalCard({
     loop,
     atlas: d.atlas,
     act: advise,
     toast,
+    run: (fn) => d.commands.act(fn),
     sent: (train, built) => {
       if (!built.length) return watch(train);
       const still = reducedMotion();
