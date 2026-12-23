@@ -304,7 +304,7 @@ export const MODE_RULES: Record<GameMode, Partial<Rules>> = {
     eventLossMul: 0,
     trackWearMul: 0.5,
     trackRepairPrice: 0.2,
-    runningCostMul: 0.18,
+    runningCostMul: 0.175,
     startSuppliesMul: 2,
     ageGoalMul: 0.7,
     chunkCost: 9000,
@@ -360,7 +360,7 @@ export const RULE_META: RuleMeta[] = [
     hint: 'game time an upgrade keeps a building closed; 0 = every upgrade is instant',
   },
   { key: 'refundRate', label: 'Refund rate', group: 'Economy', min: 0, max: 1, step: 0.05 },
-  { key: 'runningCostMul', label: 'Fuel use x', group: 'Economy', min: 0, max: 5, step: 0.01 },
+  { key: 'runningCostMul', label: 'Fuel use x', group: 'Economy', min: 0, max: 5, step: 0.005 },
   {
     key: 'wheatPerCrew',
     label: 'Food per person per week',
