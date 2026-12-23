@@ -559,6 +559,8 @@ export class WorldRenderer {
     afloatCount: 0,
     standing: [],
     standingVersion: 0,
+    below: [],
+    season: 0xffffff,
     lanterns: [],
     shoreLights: [],
   };
@@ -1854,6 +1856,8 @@ export class WorldRenderer {
     f.afloatCount = floaters.afloatCount;
     f.standing = this.banks.standing;
     f.standingVersion = this.banks.standingVersion;
+    f.below = this.banks.below;
+    f.season = this.propTint;
     f.lanterns = floaters.lanterns;
     this.lightShore(dt);
     water.update(f);

@@ -18,7 +18,9 @@ import { COAST_TILES } from '../edgeCoast';
 import { EDGE_SEA, coastSide, rimmed, withoutRim } from './edge';
 import { WAY_RES, FIELD_RES, buildField, sightOf, type FieldHost, type WaterField } from './field';
 import { NOISE_SIZE, noisePixels } from './noise';
+import { RockWater } from './rockWater';
 import { WATER_PARTS, type Uniforms, type WaterFrame, type WaterPart } from './parts';
+import { rockPicture } from './shoreFoam';
 import { COMMON, VERTEX, assemble } from './shader';
 
 /**
@@ -75,6 +77,8 @@ export class WaterMesh {
   /** the field with the rim of sea round the map (edge.ts) */
   field: WaterField | null = null;
   private frontMesh: Mesh<MeshGeometry, Shader> | null = null;
+  /** the water at the rocks, over the water's own mesh */
+  private rocks: RockWater | null = null;
   private passes: Pass[] = [];
   private geometry: MeshGeometry | null = null;
   private pictures = new Map<string, TextureSource>();
@@ -129,8 +133,11 @@ export class WaterMesh {
     if (this.failed) return;
     if (renderer.type !== RendererType.WEBGL) return this.fail('the renderer is not WebGL');
     const { gl } = renderer as unknown as { gl: WebGL2RenderingContext };
-    for (const { mesh } of this.passes) {
-      const program = mesh.shader!.glProgram;
+    for (const shader of [
+      ...this.passes.map((p) => p.mesh.shader!),
+      ...(this.rocks?.shaders ?? []),
+    ]) {
+      const program = shader.glProgram;
       for (const [type, source] of [
         [gl.VERTEX_SHADER, program.vertex],
         [gl.FRAGMENT_SHADER, program.fragment],
@@ -155,6 +162,8 @@ export class WaterMesh {
     this.host.lost();
   }
   private drop() {
+    this.rocks?.destroy();
+    this.rocks = null;
     this.frontMesh?.destroy();
     this.frontMesh = null;
     for (const p of this.passes) {
@@ -305,6 +314,7 @@ export class WaterMesh {
         if (!water && this.coast(x, y)) main.add(x, y, shoreLift);
         else if (near && (water || this.beach(x, y, z))) main.add(x, y, () => z);
       }
+    this.rocks?.touch();
     const old = this.geometry;
     this.geometry = main.geometry();
     if (!this.passes.length) {
@@ -389,6 +399,14 @@ export class WaterMesh {
       if (light) mesh.blendMode = 'add';
       (light ? this.light : this.root).addChild(mesh);
       this.passes.push({ mesh, parts, common });
+      if (light) continue;
+      const { elevation, revealed } = this.host,
+        { uNear, uLie, uWay, uNoise } = resources;
+      this.rocks = new RockWater(
+        { elevation, revealed, resources: { water: common, uNear, uLie, uWay, uNoise } },
+        map,
+      );
+      this.root.addChild(this.rocks.root);
     }
   }
   /** One frame; `frame` is read and not kept. */
@@ -418,6 +436,7 @@ export class WaterMesh {
       u.uRimShown = this.rimShown;
       for (let k = 0; k < parts.length; k++) parts[k].part.update?.(frame, parts[k].uniforms);
     }
+    this.rocks?.update(frame, rockPicture());
   }
 }
 

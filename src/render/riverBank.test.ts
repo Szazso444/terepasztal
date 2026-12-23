@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import banks from '../../public/assets/banks.json';
+import rocks from '../../public/assets/searocks.json';
 import { generateMap } from '../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
 import { WILD_PLANTS } from './meadow';
@@ -7,7 +8,7 @@ import { bankFor, TALL, wetAt, type BankContext, type BankPiece } from './riverB
 import { WATER_LIFE } from './waterLife';
 
 const open: BankContext = { occupied: () => false, paved: () => false, deck: () => false };
-const PLANT = /^(reed|fern|shrub|stones_)/;
+const PLANT = /^(reed|fern|shrub|stones_|marsh)/;
 
 function all(map: GameMap, ctx: BankContext) {
   const out: (BankPiece & { tx: number; ty: number })[] = [];
@@ -89,7 +90,10 @@ describe('river banks', () => {
     const used = new Set<string>();
     for (const seed of [4242, 7, 31337])
       for (const p of all(generateMap(seed, { w: 96, h: 96 }), open)) used.add(p.id);
-    for (const id of used) expect(banks.frames).toHaveProperty([`banks/${id}`]);
+    for (const id of used)
+      expect({ ...banks.frames, ...rocks.frames }).toHaveProperty([
+        `${id.startsWith('marsh') ? 'searocks' : 'banks'}/${id}`,
+      ]);
     // the wild plants and the life on the water are in the same atlas, with tests of their own
     const shipped = Object.keys(banks.frames).filter(
       (k) =>
@@ -97,7 +101,7 @@ describe('river banks', () => {
     );
     const unused = shipped.filter((k) => !used.has(k.slice(6)));
     expect(unused).toEqual([]);
-    const stones = pieces.filter((p) => !/^(reed|fern|shrub)/.test(p.id)),
+    const stones = pieces.filter((p) => !/^(reed|fern|shrub|marsh)/.test(p.id)),
       most = Math.max(
         ...[...used].map((id) => stones.filter((p) => p.id === id).length / stones.length),
       );

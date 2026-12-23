@@ -60,8 +60,8 @@ export const AFLOAT: ReadonlySet<string> = new Set(
 );
 
 /** The lily field above this grows pads; the share of its tiles that carry some. */
-const LILY = 0.52,
-  IN_LILIES = 0.42,
+const LILY = 0.6,
+  IN_LILIES = 0.8,
   /** how near land counts as the coast (tiles) */
   COAST_REACH = 4;
 

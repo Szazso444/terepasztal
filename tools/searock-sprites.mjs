@@ -20,7 +20,6 @@ import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { capPng } from './atlas-cap.mjs';
 import {
-  foamOf,
   lowerOutline,
   SOURCE_DIR as BANKS,
   SHEET,
@@ -67,24 +66,70 @@ export const CELLS = [
   ['spray_3', 'spray', 24, 0.14],
 ].map(([id, kind, width, foot]) => ({ id, kind, width, foot }));
 
+/** The second sheet: great and low rocks, mixed plants and banks, spray that leans, white water. */
+export const REEF_SOURCE = 'assets/source/searocks-2026-12-22/reef-a1.png';
+export const REEF_CELLS = [
+  ['massif', 'stone', 45, 0.24],
+  ['slabs_x', 'stone', 44, 0.26],
+  ['fallen_y', 'stone', 42, 0.26],
+  ['table', 'low', 38, 0.3],
+  ['ledges', 'low', 34, 0.3],
+  ['wedge', 'low', 28, 0.3],
+  ['cobbles', 'low', 34, 0.3],
+  ['weedy', 'low', 34, 0.3],
+  ['marsh_tall', 'reeds', 34, 0.16],
+  ['marsh_low', 'reeds', 29, 0.2],
+  ['bank_y', 'bank', 38, 0.34],
+  ['bank_x', 'bank', 38, 0.34],
+  // the climbing tongue and the curling crest are no use on a rock
+  null,
+  null,
+  ['burst_2', 'spray', 31, 0.12],
+  ['burst_3', 'spray', 28, 0.2],
+  null,
+  null,
+  ['burst_0', 'spray', 24, 0.1],
+  ['mist', 'mist', 30, 0.3],
+].map((c) => c && { id: c[0], kind: c[1], width: c[2], foot: c[3] });
+
 /** Clear texels round every picture: what goes on under water reaches past the stone. */
 const PAD = 14;
-/** Texels up from its lower outline a stone is wet, and texels down it shows under the water. */
-const WET = 22,
-  UNDER = 30;
-/** What water does to the colour of a stone in it, close under the surface and deeper. */
-const SHALLOW = [38, 92, 94],
-  DEEP = [30, 104, 112];
+/** Texels up from its foot a stone is wet, and texels down it shows under the water. */
+const WET = 30,
+  UNDER = 44;
 
 const blank = (width, height) => {
   const png = new PNG({ width, height });
   png.data.fill(0);
   return png;
 };
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const smooth = (v) => {
+  const t = clamp01(v);
+  return t * t * (3 - 2 * t);
+};
+/** Soft repeatable noise of whole texels, about 0.5. */
+function grain(x, y, size, seed) {
+  const at = (i, j) => {
+      let n = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(seed, 2147483647);
+      n = Math.imul(n ^ (n >>> 13), 1274126177);
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+    },
+    fx = x / size,
+    fy = y / size,
+    i = Math.floor(fx),
+    j = Math.floor(fy),
+    u = smooth(fx - i),
+    v = smooth(fy - j);
+  return (
+    (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) +
+    (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v
+  );
+}
 
 /** The picture scaled to `width` world px in a padded frame. */
 function set(cut, width) {
-  const w = width * RESOLUTION,
+  const w = Math.round(width * RESOLUTION),
     h = Math.round((cut.height * w) / cut.width),
     out = blank(w + 2 * PAD, h + 2 * PAD);
   PNG.bitblt(lanczos(cut, w, h), out, 0, 0, w, h, PAD, PAD);
@@ -115,52 +160,267 @@ function heights(png) {
   return out;
 }
 
-/** The stone with a dark wet foot and a rim of weed. */
-export function wetFoot(png, reach = WET) {
-  const up = heights(png);
-  return repaint(png, (r, g, b, a, x, y) => {
-    const n = up[y * png.width + x],
-      // the wet edge is uneven
-      top = reach * (0.75 + 0.35 * Math.sin(x * 0.21) * Math.sin(x * 0.083 + 1.3)),
-      t = Math.max(0, Math.min(1, (top - n) / 7)),
-      weed = n < top * 0.5 ? 0.62 : 0;
-    const wet = [r * 0.5, g * 0.6 + 4, b * 0.6 + 4].map(
-      (v, k) => v * (1 - weed) + weed * [52, 72, 36][k] * (0.6 + (r + g + b) / 380),
-    );
-    return [r, g, b].map((v, k) => Math.round(v * (1 - t) + wet[k] * t)).concat(a);
+/**
+ * The picture without its painted outline: a texel darker than `below` within `reach` texels of
+ * the clear takes the colour of the lighter stone about it.
+ */
+function unlined(png, below = 46, reach = 5) {
+  const { width: w, height: h, data } = png,
+    out = blank(w, h),
+    luma = (i) => (data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11) | 0;
+  data.copy(out.data);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (!data[i + 3]) continue;
+      let edge = data[i + 3] < 250;
+      for (let k = 1; k <= reach && !edge; k++)
+        for (const [dx, dy] of [
+          [k, 0],
+          [-k, 0],
+          [0, k],
+          [0, -k],
+        ]) {
+          const u = x + dx,
+            v = y + dy;
+          if (u < 0 || v < 0 || u >= w || v >= h || data[(v * w + u) * 4 + 3] < 128) edge = true;
+        }
+      if (!edge || luma(i) > below) continue;
+      const sum = [0, 0, 0];
+      let n = 0;
+      for (let dy = -9; dy <= 6; dy++)
+        for (let dx = -8; dx <= 8; dx++) {
+          const u = x + dx,
+            v = y + dy;
+          if (u < 0 || v < 0 || u >= w || v >= h) continue;
+          const j = (v * w + u) * 4;
+          if (data[j + 3] < 250 || luma(j) <= below) continue;
+          const near = 1 / (1 + dx * dx + dy * dy);
+          for (let c = 0; c < 3; c++) sum[c] += data[j + c] * near;
+          n += near;
+        }
+      if (n) for (let c = 0; c < 3; c++) out.data[i + c] = Math.round(sum[c] / n);
+    }
+  return out;
+}
+
+/** The lowest solid row over each column, and whether the stone stands on the ground there. */
+function footOf(png) {
+  const low = lowerOutline(png);
+  return low.map((y, x) => {
+    let deepest = y;
+    for (let n = -16; n <= 16; n++) deepest = Math.max(deepest, low[x + n] ?? -1);
+    // the outline rises at the sides of a boulder: only what is near the lowest close by is a foot
+    return { y, stands: y < 0 ? 0 : smooth((26 - (deepest - y)) / 14) };
   });
 }
 
-/** The stone below the water: its own faces drawn on downward, ever more of the water's colour. */
-export function underOf(png, depth = UNDER) {
-  const low = lowerOutline(png),
-    out = blank(png.width, png.height),
-    { width: w, height: h, data } = png;
-  for (let x = 0; x < w; x++) {
-    if (low[x] < 0) continue;
-    // a neighbour that reaches lower stands before this column
-    let foot = low[x];
-    for (let k = -2; k <= 2; k++) foot = Math.max(foot, (low[x + k] ?? -1) - Math.abs(k) * 2);
-    for (let n = -3; n < depth; n++) {
-      // the ripples bend what lies below, more the deeper it is
-      const y = foot + n;
-      if (y < 0 || y >= h) continue;
-      const bend = Math.round(Math.sin(y * 0.55) * Math.max(0, n) * 0.08),
-        fx = Math.max(0, Math.min(w - 1, x + bend)),
-        from = low[fx] < 0 ? -1 : low[fx] - 3 - Math.abs(n);
-      if (from < 0 || data[(from * w + fx) * 4 + 3] < 128) continue;
-      const i = (from * w + fx) * 4,
-        t = Math.max(0, n) / depth,
-        lit = (data[i] + data[i + 1] + data[i + 2]) / 3 / 110,
-        c = SHALLOW.map((v, k) => (v * (1 - t) + DEEP[k] * t) * (0.55 + 0.45 * lit));
-      out.data.set(
-        [...c.map((v) => Math.min(255, Math.round(v))), Math.round(225 * (1 - t) ** 1.2)],
-        (y * w + x) * 4,
-      );
+/**
+ * The stone as it stands in water: dry above, then dark and wet, then green with weed, and at the
+ * very foot blue-green and gone, with no outline, where `underOf` goes on.
+ */
+export function wetFoot(png, reach = WET) {
+  const up = heights(png),
+    bare = unlined(png),
+    foot = footOf(png);
+  return repaint(png, (r0, g0, b0, a, x, y) => {
+    const n = up[y * png.width + x],
+      at = (y * png.width + x) * 4,
+      { stands } = foot[x],
+      // each line of the wet wanders on its own
+      wander = 0.62 + 0.75 * grain(x, y * 0.5, 15, 3),
+      top = reach * wander,
+      free = stands * smooth((reach * 0.5 - n) / 5);
+    const rgb = [r0, g0, b0].map((v, k) => v * (1 - free) + bare.data[at + k] * free),
+      wet = stands * smooth((top - n) / 9),
+      weed = stands * smooth((top * 0.52 - n) / 5) * (0.45 + 0.5 * grain(x, y, 6, 5)),
+      sunk = stands * smooth((9 - n) / 9),
+      light = (rgb[0] + rgb[1] + rgb[2]) / 3;
+    let c = rgb.map((v, k) => v * (1 - wet * (0.5 - 0.06 * k)));
+    c = c.map((v, k) => v * (1 - weed) + weed * [0.4, 0.62, 0.26][k] * (34 + light * 0.72));
+    c = c.map(
+      (v, k) => v * (1 - sunk * 0.8) + sunk * 0.8 * [0.3, 0.82, 0.76][k] * (30 + light * 0.75),
+    );
+    // the foot itself thins out unevenly over what goes on below
+    const gone = stands * smooth((2.5 + 7 * grain(x, y, 5, 9) - n) / 5);
+    return [...c.map((v) => Math.min(255, Math.round(v))), Math.round(a * (1 - gone))];
+  });
+}
+
+/**
+ * The stone below the water: the same stone again, broader and lower a step at a time, so its own
+ * faces go on down, ever softer and more of the water's colour until it is gone. `depth` texels.
+ */
+export function underOf(png, ax, ay, depth = UNDER) {
+  const bare = unlined(png, 52, 7),
+    { width: w, height: h } = png,
+    out = blank(w, h),
+    foot = footOf(png),
+    steps = 5;
+  // how far below the foot of the stone each texel lies
+  const below = new Float32Array(w * h).fill(1e9);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let d = 1e9;
+      for (let u = Math.max(0, x - depth); u <= Math.min(w - 1, x + depth); u++) {
+        if (!foot[u].stands || foot[u].y < 0) continue;
+        const dx = (u - x) * 1.15,
+          dy = y - foot[u].y;
+        d = Math.min(d, Math.hypot(dx, dy < 0 ? dy * 1.1 : dy));
+      }
+      below[y * w + x] = d;
     }
+  for (let s = steps; s >= 0; s--) {
+    const grow = 1 + (0.34 * s) / steps,
+      down = (depth * 0.8 * s) / steps,
+      soft = Math.round((2.4 * s) / steps);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const sx = Math.round(ax + (x - ax) / grow),
+          sy = Math.round(ay + (y - down - ay) / grow);
+        const sum = [0, 0, 0, 0];
+        let n = 0;
+        for (let dy = -soft; dy <= soft; dy++)
+          for (let dx = -soft; dx <= soft; dx++) {
+            const u = sx + dx,
+              v = sy + dy;
+            n++;
+            if (u < 0 || v < 0 || u >= w || v >= h) continue;
+            const j = (v * w + u) * 4,
+              a = bare.data[j + 3] / 255;
+            for (let c = 0; c < 3; c++) sum[c] += bare.data[j + c] * a;
+            sum[3] += a;
+          }
+        if (sum[3] < 0.02) continue;
+        const a = sum[3] / n,
+          i = (y * w + x) * 4,
+          was = out.data[i + 3] / 255,
+          whole = a + was * (1 - a);
+        for (let c = 0; c < 3; c++)
+          out.data[i + c] = Math.round(
+            ((sum[c] / sum[3]) * a + out.data[i + c] * was * (1 - a)) / whole,
+          );
+        out.data[i + 3] = Math.round(whole * 255);
+      }
   }
+  // its share that shows, and the light the water takes from it, by how deep it lies
+  return repaint(out, (r, g, b, a, x, y) => {
+    const d = below[y * w + x] / depth + (grain(x, y, 9, 11) - 0.5) * 0.22,
+      t = clamp01(d);
+    return [
+      Math.round(r * 0.74 * Math.exp(-2.1 * t)),
+      Math.round(Math.min(255, g * 0.98 * Math.exp(-0.35 * t) + 10 * t)),
+      Math.round(Math.min(255, b * 1.06 * Math.exp(-0.3 * t) + 14 * t)),
+      Math.round(a * 0.97 * (1 - smooth(t)) ** 1.15),
+    ];
+  });
+}
+
+/** White water running down the cracks of a stone after a wave has gone over it. */
+export function runOf(png) {
+  const { width: w, height: h, data } = png,
+    up = heights(png),
+    out = blank(w, h),
+    luma = (x, y) => {
+      const i = (y * w + x) * 4;
+      return data[i + 3] < 200 ? -1 : data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
+    };
+  const high = Math.max(...up);
+  for (let y = 4; y < h - 4; y++)
+    for (let x = 6; x < w - 6; x++) {
+      const own = luma(x, y),
+        n = up[y * w + x];
+      if (own < 0 || n < 3 || n > high * 0.72) continue;
+      let sum = 0,
+        k = 0,
+        inside = true;
+      for (let dy = -4; dy <= 4; dy += 2)
+        for (let dx = -6; dx <= 6; dx += 2) {
+          const v = luma(x + dx, y + dy);
+          if (v < 0) inside = false;
+          else {
+            sum += v;
+            k++;
+          }
+        }
+      if (!inside) continue;
+      // a joint is darker than the faces by it
+      const joint = smooth((sum / k - own - 9) / 12),
+        a =
+          joint *
+          smooth((grain(x, y * 0.3, 11, 17) - 0.36) / 0.14) *
+          smooth((high * 0.72 - n) / 12);
+      if (a > 0.05) out.data.set([228, 240, 240, Math.round(a * 235)], (y * w + x) * 4);
+    }
   return out;
 }
+
+/** The foam at the foot of a stone where no shader draws it: a broken line and a few flecks. */
+export function footFoam(png) {
+  const { width: w, height: h } = png,
+    foot = footOf(png),
+    out = blank(w, h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let d = 1e9;
+      for (let u = Math.max(0, x - 14); u <= Math.min(w - 1, x + 14); u++)
+        if (foot[u].stands > 0.4) d = Math.min(d, Math.hypot(u - x, (y - foot[u].y) * 1.5));
+      const n = grain(x, y * 1.6, 9, 21),
+        line = smooth((2.5 + 5 * (n - 0.3) - d) / 2) * smooth((n - 0.3) / 0.15),
+        fleck = smooth((grain(x, y * 2, 5, 23) - 0.66) / 0.1) * smooth((13 - d) / 6),
+        a = Math.max(line * 0.9, fleck * 0.55);
+      if (a > 0.05) out.data.set([222, 236, 233, Math.round(a * 235)], (y * w + x) * 4);
+    }
+  return out;
+}
+
+/** The single stones of a picture of several, each cut out, largest first. */
+export function singles(png, least = 60) {
+  const { width: w, height: h, data } = png,
+    seen = new Uint8Array(w * h),
+    out = [];
+  for (let s = 0; s < w * h; s++) {
+    if (seen[s] || data[s * 4 + 3] < 128) continue;
+    const list = [s];
+    seen[s] = 1;
+    let x0 = w,
+      x1 = 0,
+      y0 = h,
+      y1 = 0;
+    for (let k = 0; k < list.length; k++) {
+      const x = list[k] % w,
+        y = (list[k] / w) | 0;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const u = x + dx,
+          v = y + dy,
+          i = v * w + u;
+        if (u < 0 || v < 0 || u >= w || v >= h || seen[i] || data[i * 4 + 3] < 128) continue;
+        seen[i] = 1;
+        list.push(i);
+      }
+    }
+    if (list.length < least) continue;
+    const cut = blank(x1 - x0 + 1, y1 - y0 + 1);
+    for (const i of list) {
+      const x = (i % w) - x0,
+        y = ((i / w) | 0) - y0;
+      data.copy(cut.data, (y * cut.width + x) * 4, i * 4, i * 4 + 4);
+    }
+    out.push({ cut, size: list.length });
+  }
+  return out.sort((a, b) => b.size - a.size).map((o) => o.cut);
+}
+/** How many single stones lie on the bottom, `bit_0` the largest. */
+export const BITS = 16;
 
 /** Where a stone meets the water: points of its lower outline, in tiles from its footing. */
 export function feetOf(png, ax, ay) {
@@ -181,58 +441,87 @@ export function feetOf(png, ax, ay) {
   return out.map((v) => Math.round(v * 1000) / 1000);
 }
 
-/** The frames of the sheet and of the banks' stones, and the feet. */
-export function build(sheet, banks, stones) {
+/** Stone in the colours of the rocks, whatever it was painted in. */
+const greyed = (png) =>
+  repaint(png, (r, g, b, a) => {
+    const l = clamp01(((r + g + b) / 3 - 30) / 105);
+    return [46 + 122 * l, 47 + 112 * l, 48 + 96 * l, a].map(Math.round);
+  });
+/** A shade warmer and lighter than painted: the sun of the game's ground is on the tops. */
+const sunned = (png) =>
+  repaint(png, (r, g, b, a) => {
+    const l = Math.min(1, (r + g + b) / 420);
+    return [r * (1.04 + 0.16 * l), g * (1.03 + 0.11 * l), b * (1 + 0.02 * l), a].map((v) =>
+      Math.min(255, Math.round(v)),
+    );
+  });
+/** White water in the greys the atlas may have; `flat` texels of its foot are torn away. */
+const whitened = (png, flat = 0) => {
+  const up = heights(png);
+  return repaint(png, (r, g, b, a, x, y) => {
+    const l = (r + g + b) / 765,
+      n = up[y * png.width + x],
+      torn = flat ? smooth((n - flat * (0.2 + 1.3 * grain(x, y, 7, 31))) / 5) : 1;
+    return [178 + 57 * l ** 0.7, 208 + 34 * l ** 0.7, 212 + 28 * l ** 0.7, a * torn].map(
+      Math.round,
+    );
+  });
+};
+
+/** The frames of the sheets and of the banks' stones, and the feet. */
+export function build(sheet, reef, banks, stones) {
   const items = [],
     feet = {};
   const add = (key, png, ax, ay) =>
     items.push({ key: `searocks/${key}`, png: capPng(png).png, ax, ay });
-  const stone = (id, png, foot, reach, depth) => {
-    const ax = png.width / 2,
+  const stone = (id, png, foot, reach, depth, own) => {
+    const ax = png.width / 2 + depth * 0.5,
       ay = png.height - PAD - Math.round(foot * RESOLUTION);
-    add(id, wetFoot(png, reach), ax, ay);
-    // the frame of what lies below is as much longer
-    const low = blank(png.width, png.height + depth);
-    PNG.bitblt(png, low, 0, 0, png.width, png.height, 0, 0);
-    add(`${id}_under`, underOf(low, depth), ax, ay);
-    // for the rocks past the map's edge, and where the water has no shader
-    if (!id.startsWith('wet_')) add(`${id}_foam`, foamOf(png), ax, ay);
-    feet[id] = feetOf(png, ax, ay);
+    // room below and at the sides for what goes on under water
+    const wide = blank(png.width + depth, png.height + depth);
+    PNG.bitblt(png, wide, 0, 0, png.width, png.height, depth / 2, 0);
+    add(id, wetFoot(png, reach), png.width / 2, ay);
+    add(`${id}_under`, underOf(wide, ax, ay, depth), ax, ay);
+    if (own) {
+      add(`${id}_foam`, footFoam(wide), ax, ay);
+      add(`${id}_run`, runOf(png), png.width / 2, ay);
+    }
+    feet[id] = feetOf(png, png.width / 2, ay);
   };
-  CELLS.forEach((p, i) => {
-    const png = set(cutCell(cell(sheet, COLUMNS, ROWS, i)), p.width),
+  const bits = [];
+  const piece = (from, p, i) => {
+    if (!p) return;
+    const cut = cutCell(cell(from, COLUMNS, ROWS, i));
+    if (p.kind === 'sunken') {
+      bits.push(...singles(greyed(set(cut, p.width))));
+      return;
+    }
+    const png = set(cut, p.width),
       ax = png.width / 2,
       ay = png.height - PAD - Math.round(p.foot * p.width * RESOLUTION);
-    if (p.kind === 'stone') {
-      // a shade warmer and lighter than painted: the sun of the game's ground is on the tops
-      const lit = repaint(png, (r, g, b, a) => {
-        const l = Math.min(1, (r + g + b) / 420);
-        return [r * (1.04 + 0.16 * l), g * (1.03 + 0.11 * l), b * (1 + 0.02 * l), a].map((v) =>
-          Math.min(255, Math.round(v)),
-        );
-      });
-      return stone(p.id, lit, p.foot * p.width, WET, UNDER);
-    }
-    if (p.kind === 'sunken')
-      // below the surface: seen through the water, the lower parts more so
-      return add(
-        p.id,
-        repaint(png, (r, g, b, a) =>
-          [r * 0.7 + 14, g * 0.72 + 38, b * 0.72 + 40, a * 0.74].map(Math.round),
-        ),
-        ax,
-        ay,
-      );
+    if (p.kind === 'stone') return stone(p.id, sunned(png), p.foot * p.width, WET, UNDER, true);
+    if (p.kind === 'low') return stone(p.id, sunned(png), p.foot * p.width, 14, 30, false);
     if (p.kind === 'spray')
+      return add(p.id, whitened(png, p.id.startsWith('spray') ? 26 : 12), ax, ay);
+    if (p.kind === 'mist')
       return add(
         p.id,
-        repaint(png, (r, g, b, a) => {
-          const l = (r + g + b) / 765;
-          return [178 + 57 * l ** 0.7, 208 + 34 * l ** 0.7, 212 + 28 * l ** 0.7, a].map(Math.round);
+        repaint(png, (r, g, b, a, x, y) => {
+          const d = Math.hypot(
+            (x - ax) / (png.width / 2 - PAD),
+            (y - png.height / 2) / (png.height / 2 - PAD),
+          );
+          return [
+            226,
+            238,
+            238,
+            Math.round(150 * smooth((1 - d) / 0.9) * (0.5 + 0.9 * grain(x, y, 17, 41))),
+          ];
         }),
         ax,
         ay,
       );
+    if (p.kind === 'bank') return add(p.id, png, ax, ay);
     // reeds: the painted fringe of water at their foot goes, the water's own drawing is there
     add(
       p.id,
@@ -240,7 +529,20 @@ export function build(sheet, banks, stones) {
       ax,
       ay,
     );
-  });
+  };
+  CELLS.forEach((p, i) => piece(sheet, p, i));
+  REEF_CELLS.forEach((p, i) => piece(reef, p, i));
+  bits
+    .sort((a, b) => b.width * b.height - a.width * a.height)
+    // evenly through the sizes
+    .filter(
+      (_, k) => Math.floor((k * BITS) / bits.length) !== Math.floor(((k - 1) * BITS) / bits.length),
+    )
+    .forEach((cut, k) => {
+      const out = blank(cut.width + 2 * PAD, cut.height + 2 * PAD);
+      PNG.bitblt(cut, out, 0, 0, cut.width, cut.height, PAD, PAD);
+      add(`bit_${k}`, unlined(out, 62, 3), out.width / 2, out.height / 2);
+    });
   for (const [from, list] of [
     [banks, PIECES],
     [stones, STONE_PIECES],
@@ -251,7 +553,7 @@ export function build(sheet, banks, stones) {
         png = repaint(set(cutCell(cell(from, 4, 4, i)), p.width), (r, g, b, a) =>
           [r * tone, g * tone, b * tone * 1.02, a].map(Math.round),
         );
-      stone(`wet_${p.id}`, png, p.foot * p.width, 13, 18);
+      stone(`wet_${p.id}`, png, p.foot * p.width, 16, 24, false);
     });
   return { items, feet };
 }
@@ -277,7 +579,12 @@ function feetJson(feet) {
 
 export function run({ check = false } = {}) {
   const read = (path) => PNG.sync.read(readFileSync(path)),
-    { items, feet } = build(read(SOURCE), read(join(BANKS, SHEET)), read(join(BANKS, STONES))),
+    { items, feet } = build(
+      read(SOURCE),
+      read(REEF_SOURCE),
+      read(join(BANKS, SHEET)),
+      read(join(BANKS, STONES)),
+    ),
     { sheet, frames } = packFrames(items, 2048),
     text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',
     feetText = feetJson(feet),

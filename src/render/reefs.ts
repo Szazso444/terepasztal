@@ -21,18 +21,20 @@ export interface Reef {
   y: number;
   /** the map tile it lies off: it shows when that one does */
   off: { x: number; y: number };
+  /** its size against the picture's */
+  size: number;
   /** past one of the two lower edges: drawn over the strip that lies there */
   front: boolean;
 }
 
 /** The rocks right by the land, and the lower ones further out. */
-const NEAR = ['crag', 'ridge_x', 'ridge_y', 'knot', 'stack', 'lean'],
-  FAR = ['block', 'lean', 'stub', 'stub', 'knot', 'stub'];
+const NEAR = ['massif', 'crag', 'slabs_x', 'fallen_y', 'ridge_x', 'knot'],
+  FAR = ['stub', 'lean', 'block', 'slabs_x', 'stub', 'stub'];
 /** Where the slow noise along the coast is above this, a reef lies off it. */
-const KNOT = 0.54;
+const KNOT = 0.6;
 /** Of the places in a reef, those with a rock; elsewhere a lone one is rare. */
 const IN_KNOT = 0.8,
-  ALONE = 0.05;
+  ALONE = 0.015;
 /** The farthest a rock stands past the map's outline, in tiles. */
 export const REEF_REACH = 2.6;
 /** Tiles along the coast to a place for a rock. */
@@ -69,7 +71,14 @@ export function reefsOf(map: GameMap): Reef[] {
         };
       // behind the map the strip stands at the height of the land beside it, and is no sea there
       if (!far && levelAt(map, off.x, off.y) > 0) continue;
-      out.push({ id: ids[Math.floor(roll(4) * ids.length)], x, y, off, front: far });
+      out.push({
+        id: ids[Math.floor(roll(4) * ids.length)],
+        x,
+        y,
+        off,
+        front: far,
+        size: near ? 0.8 + 0.5 * roll(5) : 0.55 + 0.4 * roll(5),
+      });
     }
   }
   return out;
@@ -80,7 +89,13 @@ const FOAM_EVERY = 0.15;
 
 /** The rocks on the page, in the two layers of the edge strip. */
 export class ReefView {
-  private readonly rocks: { reef: Reef; body: Sprite; foam: Sprite | null; phase: number }[] = [];
+  private readonly rocks: {
+    reef: Reef;
+    body: Sprite;
+    under: Sprite;
+    foam: Sprite | null;
+    phase: number;
+  }[] = [];
   private since = 0;
   constructor(
     atlas: AtlasRegistry,
@@ -90,13 +105,15 @@ export class ReefView {
     private readonly revealed: (x: number, y: number) => boolean,
   ) {
     if (!atlas.has('searocks/stub')) return;
-    const place = (key: string, reef: Reef, z: number) => {
+    const place = (key: string, reef: Reef, z: number, alpha = 1) => {
       const f = atlas.get(key),
         s = new Sprite(f.texture),
         p = tileToWorld(reef.x, reef.y);
       s.anchor.set(f.anchorX, f.anchorY);
       s.position.set(Math.round(p.x), Math.round(p.y));
       s.zIndex = z;
+      s.alpha = alpha;
+      s.scale.set(reef.size);
       s.cullable = true;
       (reef.front ? front : back).addChild(s);
       return s;
@@ -108,16 +125,24 @@ export class ReefView {
       // all foam lies under all rock
       const z = depthKey(reef.x, reef.y, 0),
         foam = atlas.has(`${key}_foam`) ? place(`${key}_foam`, reef, z - 1e6) : null,
-        body = place(key, reef, z);
-      this.rocks.push({ reef, body, foam, phase: (reef.x * 1.7 + reef.y * 2.3) % (Math.PI * 2) });
+        body = place(key, reef, z),
+        // how it goes on below the water
+        under = place(`${key}_under`, reef, z - 2e6, 0.8);
+      this.rocks.push({
+        reef,
+        body,
+        under,
+        foam,
+        phase: (reef.x * 1.7 + reef.y * 2.3) % (Math.PI * 2),
+      });
     }
     this.refresh();
   }
 
   /** Shows the rocks off the land in sight, and no others. */
   refresh() {
-    for (const { reef, body, foam } of this.rocks) {
-      body.visible = this.revealed(reef.off.x, reef.off.y);
+    for (const { reef, body, under, foam } of this.rocks) {
+      under.visible = body.visible = this.revealed(reef.off.x, reef.off.y);
       if (foam) foam.visible = body.visible;
     }
   }
