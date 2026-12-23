@@ -28,6 +28,8 @@ export const PYLON = {
 } as const;
 /** The wooden pole: two wires, on the insulators of one crossarm. */
 export const POWER_POLE = { height: 6, arm: { at: 5.7, half: 0.9 } } as const;
+/** The same pole where its wires cross a wired railway: they pass well over the carrier wire. */
+export const POWER_POLE_TALL = { height: 11, arm: { at: 10.6, half: 0.9 } } as const;
 /** The catenary mast: its bracket holds both wires `reach` metres out, over the track's middle. */
 export const MAST = { height: 8.0, reach: 3.0, contact: 6.1, carrier: 7.3 } as const;
 
@@ -43,16 +45,19 @@ export const STAY_ANCHOR = { at: 0.5 } as const;
 export const LINE_AXES = ['x', 'y'] as const;
 export type LineAxis = (typeof LINE_AXES)[number];
 /**
- * A mast has a picture for every eighth of a turn: in `structures/mast_<k>` the bracket reaches
- * k x 45 degrees from tile +x towards tile +y. The four sides of a tile are 0, 2, 4 and 6.
+ * A mast has a picture for every sixteenth of a turn: in `structures/mast_<k>` the bracket reaches
+ * k x 22.5 degrees from tile +x towards tile +y. The four sides of a tile are 0, 4, 8 and 12, the
+ * diagonals 2, 6, 10 and 14.
  */
-export const MAST_TURNS = 8;
+export const MAST_TURNS = 16;
+const MAST_TURN = (Math.PI * 2) / MAST_TURNS;
 export const mastFrame = (toTrack: number) =>
-  `structures/mast_${((Math.round(toTrack / (Math.PI / 4)) % MAST_TURNS) + MAST_TURNS) % MAST_TURNS}`;
+  `structures/mast_${((Math.round(toTrack / MAST_TURN) % MAST_TURNS) + MAST_TURNS) % MAST_TURNS}`;
 export const pylonFrame = (axis: LineAxis) => `structures/pylon_${axis}`;
 export const takeoffFrame = (axis: LineAxis) => `structures/takeoff_${axis}`;
 export const STAY_ANCHOR_FRAME = 'structures/stay_anchor';
 export const powerPoleFrame = (axis: LineAxis) => `structures/power_line_${axis}`;
+export const tallPoleFrame = (axis: LineAxis) => `structures/power_line_tall_${axis}`;
 
 const W = 96;
 const H = 124;
@@ -108,12 +113,15 @@ function pylon(axis: LineAxis): PixelBuf {
   return b;
 }
 
-function powerPole(axis: LineAxis): PixelBuf {
+function powerPole(
+  axis: LineAxis,
+  { height, arm }: typeof POWER_POLE | typeof POWER_POLE_TALL = POWER_POLE,
+): PixelBuf {
   const b = new PixelBuf(W, H);
   const at = (across: number, z: number) => placed(axis, across, 0, z);
-  const { at: wire, half } = POWER_POLE.arm;
-  bar(b, at(0, 0), at(0, POWER_POLE.height), PAL.timber[2], 2);
-  bar(b, at(0, 0.2), at(0, POWER_POLE.height), PAL.timber[0]);
+  const { at: wire, half } = arm;
+  bar(b, at(0, 0), at(0, height), PAL.timber[2], 2);
+  bar(b, at(0, 0.2), at(0, height), PAL.timber[0]);
   bar(b, at(-half, wire - 0.3), at(half, wire - 0.3), PAL.timber[1]);
   for (const s of [-1, 1]) {
     bar(b, at(0, wire - 1.3), at(s * half * 0.7, wire - 0.4), PAL.iron[0]);
@@ -126,7 +134,7 @@ function powerPole(axis: LineAxis): PixelBuf {
 /** Without a turn it is the post alone, for a bracket drawn in code. */
 function mast(turn: number | null): PixelBuf {
   const b = new PixelBuf(W, H);
-  const angle = ((turn ?? 0) * Math.PI) / 4;
+  const angle = (turn ?? 0) * MAST_TURN;
   const at = (out: number, z: number): Point => [Math.cos(angle) * out, Math.sin(angle) * out, z];
   const { height, reach, contact, carrier } = MAST;
   bar(b, at(0, 0), at(0, height), PAL.iron[2], 2);
@@ -170,6 +178,7 @@ export function addElectricFrames(ab: AtlasBuilder) {
   for (const axis of LINE_AXES) {
     add(pylonFrame(axis), pylon(axis));
     add(powerPoleFrame(axis), powerPole(axis));
+    add(tallPoleFrame(axis), powerPole(axis, POWER_POLE_TALL));
     add(takeoffFrame(axis), takeoff(axis));
   }
   for (let k = 0; k < MAST_TURNS; k++) add(`structures/mast_${k}`, mast(k));
