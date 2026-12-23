@@ -20,6 +20,8 @@ export type NoticeTarget =
   | { kind: 'junction'; id: number; x: number; y: number; tiles: { x: number; y: number }[] }
   /** no place on the map: the screen of the age that is ready */
   | { kind: 'age' }
+  /** no place on the map: the Research screen */
+  | { kind: 'research' }
   | null;
 /**
  * The concepts a toast chip can show (spec section 6.4, minus the key badge, which belongs to the
@@ -163,6 +165,8 @@ export class Notices {
     };
     /** the funds: under `rules.lowMoneyWarn` they raise a warning */
     money?: number;
+    /** a research field waits for the player to pick a card (`researchWaits`) */
+    researchWaits?: boolean;
     /** the towns short of a need for a day or more (`Needs.shortTowns`), at their town hall */
     shortTowns?: { town: string; good: string; x: number; y: number }[];
   }) {
@@ -399,6 +403,14 @@ export class Notices {
         type: 'lowmoney',
         text: STR.notice.lowMoney,
         target: null,
+      });
+    if (src.researchWaits)
+      out.push({
+        key: 'research',
+        kind: 'info',
+        type: 'research',
+        text: STR.research.waiting,
+        target: { kind: 'research' },
       });
     const order = { bad: 0, warn: 1, info: 2 };
     out.sort((a, b) => order[a.kind] - order[b.kind]);

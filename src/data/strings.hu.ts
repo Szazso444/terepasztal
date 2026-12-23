@@ -806,6 +806,8 @@ export const HU: Strings = {
       building: 'Szabad fű-, erdő-, homok- vagy sík dombcsempére.',
       works:
         'Szabad fű-, erdő-, homok- vagy sík dombcsempére. A legközelebbi készletből dolgozik; nem kell hozzá sín.',
+      laboratory: (reach: number) =>
+        `Állomás mellé: a ${reach} csempén belül lerakott árut veszi át.`,
       deposit: (k: string) =>
         `Csak olyan csempére, ahol van lelőhely: ${deposit(k)} (a térképen jelölve). A legközelebbi készletből dolgozik; nem kell hozzá sín.`,
       plant:
@@ -1200,6 +1202,7 @@ export const HU: Strings = {
       jam: 'Torlódik egy csomópont',
       trackworn: 'Kopik a sín',
       slow: 'Lassan halad egy vonat',
+      research: 'A kutatás választásra vár',
       note: 'Megjegyzés',
       done: 'Teljesült a szerződés',
       offer: 'Új szerződésajánlat',
@@ -2124,6 +2127,7 @@ export const HU: Strings = {
           { keys: ['G'], text: 'Gyártás' },
           { keys: ['V'], text: 'Járműpark' },
           { keys: ['K'], text: 'Piac' },
+          { keys: ['L'], text: 'Kutatás' },
           { keys: ['`'], text: 'Hibakereső panel' },
         ],
         rows: [
@@ -2954,6 +2958,7 @@ export const HU: Strings = {
     crafting: 'Gyártás',
     roster: 'Járműpark',
     market: 'Piac',
+    research: 'Kutatás',
     overview: 'Áttekintő térkép',
     settings: 'Beállítások',
     cheat: 'Csalás',
@@ -3003,6 +3008,110 @@ export const HU: Strings = {
     newcomers: (town: string, n: number) => `${town}: ${n} új lakos költözött be`,
     firstTrain: (town: string, n: number) =>
       `${town}: megérkezett az első vonat, ${n} új lakos költözött be`,
+  },
+  research: {
+    title: 'Kutatás',
+    fields: { track: 'Pálya és forgalom', machine: 'Gépek és energia', town: 'Város és ipar' },
+    cards: {
+      ballast: {
+        name: 'Zúzottkő ágyazat',
+        effect: 'Eső, hó és köd nem lassítja többé a vonataidat.',
+      },
+      salvaged_rail: {
+        name: 'Bontott sín',
+        effect: 'A felszedett vagy lecserélt pálya minden anyaga visszajár.',
+      },
+      forest_trail: {
+        name: 'Erdei nyomvonal',
+        effect: 'A keskeny nyomtáv bármilyen talajon annyi, mint füvön.',
+      },
+      feedwater_heater: {
+        name: 'Tápvíz-előmelegítő',
+        effect: 'A gőzmozdonyok feleannyi vizet fogyasztanak.',
+      },
+      wood_firing: {
+        name: 'Fatüzelés',
+        effect: 'Ha nincs szén a raktárban, a gőzösök fával fűtenek.',
+      },
+      big_tender: {
+        name: 'Nagy szerkocsi',
+        effect: 'A gőzmozdonyok kétszer annyi szenet és vizet visznek.',
+      },
+      market_day: {
+        name: 'Piacnap',
+        effect: 'Heti egy napon a lakók és a piac másfélszer annyit fizetnek.',
+      },
+      winter_crops: {
+        name: 'Téli vetés',
+        effect: 'A termelőhelyek télen is annyit adnak, mint tavasszal.',
+      },
+      tiled_stove: {
+        name: 'Cserépkályha',
+        effect: 'Télen a házaknak nem kell több fűtés, mint ősszel.',
+      },
+      braced_bridges: {
+        name: 'Dúcolt híd',
+        effect: 'A hidak másfélszer annyit bírnak, és nem lassítanak.',
+      },
+      treated_sleepers: {
+        name: 'Kátrányos talpfa',
+        effect: 'A pálya csak a vonatok alatt kopik, maga az idő nem koptatja.',
+      },
+      loading_cranes: {
+        name: 'Rakodódaru',
+        effect: 'A teherrakodás kétszer olyan gyors.',
+      },
+      oil_firing: {
+        name: 'Olajtüzelés',
+        effect: 'Ha nincs szén, a gőzösök a dízelek üzemanyagával mennek.',
+      },
+      multiple_control: {
+        name: 'Közös vezérlés',
+        effect: 'Az ikervontatásban minden mozdony teljes erővel húz.',
+      },
+      hill_gearing: {
+        name: 'Kapaszkodó áttétel',
+        effect: 'Az emelkedők feleannyira lassítják a vonatot.',
+      },
+      overflow_sales: {
+        name: 'Piaci átvétel',
+        effect: 'Ami a teli raktárba nem fér be, piaci áron elkel.',
+      },
+      open_during_works: {
+        name: 'Építés üzem közben',
+        effect: 'Az állomások és üzemek fejlesztés közben is működnek.',
+      },
+      distance_fares: {
+        name: 'Távolsági jegy',
+        effect: 'A viteldíj kétszer gyorsabban nő a távolsággal.',
+      },
+    },
+    repeat: {
+      track: { name: 'Rakodási gyakorlat', effect: (pct: number) => `+${pct}% rakodási sebesség.` },
+      machine: { name: 'Takarékos tüzelés', effect: (pct: number) => `-${pct}% üzemanyag.` },
+      town: { name: 'Jobb kereskedés', effect: (pct: number) => `+${pct}% a lakók fizetéséből.` },
+    },
+    rounds: (name: string, n: number) => `${name} ×${n}`,
+    pickOne: 'Válassz egyet',
+    each: 'bármelyik ára',
+    take: 'Kér árut',
+    takeOf: (field: string) => `Kér árut: ${field}`,
+    offHint: 'Kikapcsolva: az áru a szerződésekhez és a raktárba megy.',
+    finished: 'Kész',
+    nothingLeft: 'Itt most nincs több kutatnivaló.',
+    where: (category: string, key: string, type: string) => `${category} (${key} gomb) > ${type}`,
+    noLab: (where: string) => `Építs Laboratóriumot egy állomás mellé: ${where}.`,
+    farLab: 'A Laboratóriumod közelében nincs állomás, így nem jut el hozzá áru.',
+    notOffered: 'Ez a kártya most nem választható.',
+    waiting: 'A kutatás választásra vár',
+    doneToast: (name: string, effect: string) => `Kész a kutatás: ${name}. ${effect}`,
+    stillNeeded: 'Még kell',
+    pickWaiting: 'válassz kártyát',
+    nothingShort: 'nincs több',
+    offShort: 'kikapcsolva',
+    near: 'Elég közeli állomások',
+    noneNear: 'Nincs ilyen. Ide nem jut el áru.',
+    open: 'Kutatás megnyitása',
   },
   council: {
     tab: 'Tanács',
@@ -3276,6 +3385,7 @@ export const HU: Strings = {
       contracts: 'Szerződések',
       market: 'Piac és gyártás',
       ages: 'Korszakok',
+      research: 'Kutatás',
       keys: 'Billentyűk és irányítás',
     },
     keyAction: {
@@ -3288,6 +3398,7 @@ export const HU: Strings = {
       crafting: 'Gyártás',
       roster: 'Járműpark',
       market: 'Piac',
+      research: 'Kutatás',
       overview: 'Áttekintő térkép, és vissza',
       nextTool: 'A nyitott kategória következő eleme',
       prevTool: 'A nyitott kategória előző eleme',
@@ -3306,6 +3417,17 @@ export const HU: Strings = {
       finishRoute: 'A rögzítés befejezése',
       undo: 'Az utolsó lépés visszavonása',
       redo: 'Visszavont lépés újra végrehajtása',
+    },
+    research: {
+      intro:
+        'A Laboratórium az áruból kutatást csinál: új módot talál arra, hogyan használd, amid már van. Állomástól legfeljebb {reach} csempére építsd.',
+      bring: 'Az árut vonattal kell odavinned. A közös készletből nem lehet fizetni.',
+      fields: 'Három terület fut egymás mellett: {list}. Mindegyik egyféle árut kér.',
+      pick: 'Ha egy terület felszabadul, legfeljebb három kártyából választhatod a következőt.',
+      kept: 'Semmi nem vész el: amit kihagysz, később újra előkerül, csak ritkábban.',
+      off: 'Kapcsolj ki egy területet, és az árui megint a szerződésekhez és a raktárba mennek.',
+      done: 'A kész kártya azonnal hat, és megmarad.',
+      open: 'A Kutatást az {key} gombbal vagy a {menu} menüből nyitod meg.',
     },
     first: {
       intro:

@@ -257,6 +257,7 @@ import { HouseRegistry } from './sim/houses';
 import { harboursOf } from './sim/harbour';
 import { TownCouncil } from './sim/council';
 import { Research } from './sim/research';
+import { researchDoneLine, researchWaits } from './ui/researchView';
 import { townRankIndex } from './sim/townRank';
 import { PeopleSim } from './sim/people';
 import { ownsBorderChunk } from './sim/expand';
@@ -1591,6 +1592,7 @@ export class Game implements UiHost {
     });
     // a new game starts with none, whatever the one before it knew; a save brings its own
     this.research.load();
+    this.research.onDone = (e) => this.toasts.push(researchDoneLine(e), 'good');
     this.fleet.landmarkWants = (s, c) => this.landmarks.wants(s, c) + this.research.wants(s, c);
     this.fleet.landmarkCredit = (e) => {
       const n = this.landmarks.credit(e);
@@ -1868,6 +1870,7 @@ export class Game implements UiHost {
       contractJobs: this.contractJobs,
       clock: this.clock,
       landmarks: this.landmarks,
+      research: this.research,
     });
     this.build.act = (fn, stroke) => this.commands.act(fn, stroke);
     // every removal says what went, what came back and where, and that Ctrl+Z undoes it
@@ -1934,6 +1937,7 @@ export class Game implements UiHost {
       houses: this.houses,
       council: this.council,
       power: this.power,
+      research: this.research,
       notices: this.notices,
       atlas: this.atlas,
       map: this.map,
@@ -3138,7 +3142,7 @@ export class Game implements UiHost {
   /** Tile position of a notice's object, or null. */
   private noticePos(n: Notice): { x: number; y: number } | null {
     // the age that is ready has no place: its screen opens from the alert (panels.ts)
-    if (!n.target || n.target.kind === 'age') return null;
+    if (!n.target || n.target.kind === 'age' || n.target.kind === 'research') return null;
     if (n.target.kind === 'tile' || n.target.kind === 'junction')
       return { x: n.target.x, y: n.target.y };
     const t = this.fleet.byId(n.target.id);
@@ -4120,6 +4124,7 @@ export class Game implements UiHost {
         jams,
         contracts: { board: this.contracts, now: this.clock.time },
         money: this.economy.money,
+        researchWaits: researchWaits(this.research),
         shortTowns: this.houses.needs.shortTowns().flatMap(({ town, good }) => {
           const t = this.towns.byId(town);
           const hall = t && this.towns.station(t);

@@ -1059,6 +1059,8 @@ const EN = {
       building: 'On a free grass, forest, sand or level hill tile.',
       works:
         'On a free grass, forest, sand or level hill tile. Runs from the nearest store; no track needed.',
+      laboratory: (reach: number) =>
+        `Beside a station: it takes what trains unload within ${reach} tiles.`,
       deposit: (k: string) =>
         `Only on a tile with ${article(k)} ${k} deposit (marked on the map). Runs from the nearest store; no track needed.`,
       plant:
@@ -1489,6 +1491,7 @@ const EN = {
       jam: 'Junction congested',
       trackworn: 'Track wearing out',
       slow: 'Train running slow',
+      research: 'Research waits for a choice',
       note: 'Note',
       done: 'Contract completed',
       offer: 'New contract offered',
@@ -2472,6 +2475,7 @@ const EN = {
           { keys: ['G'], text: 'Crafting' },
           { keys: ['V'], text: 'Roster' },
           { keys: ['K'], text: 'Market' },
+          { keys: ['L'], text: 'Research' },
           { keys: ['`'], text: 'Debug panel' },
         ],
         rows: [
@@ -3382,6 +3386,7 @@ const EN = {
     crafting: 'Crafting',
     roster: 'Roster',
     market: 'Market',
+    research: 'Research',
     overview: 'Overview map',
     settings: 'Settings',
     cheat: 'Cheat',
@@ -3437,6 +3442,117 @@ const EN = {
     newcomers: (town: string, n: number) => `${n} newcomers moved into ${town}`,
     firstTrain: (town: string, n: number) =>
       `The first train reached ${town}: ${n} newcomers moved in`,
+  },
+  /** The Laboratory's research (src/ui/researchView.ts) */
+  research: {
+    title: 'Research',
+    fields: {
+      track: 'Track and Traffic',
+      machine: 'Engines and Energy',
+      town: 'Town and Industry',
+    },
+    cards: {
+      ballast: {
+        name: 'Crushed Ballast',
+        effect: 'Rain, snow and fog no longer slow your trains.',
+      },
+      salvaged_rail: {
+        name: 'Salvaged Rail',
+        effect: 'Removed or replaced track gives back all its materials.',
+      },
+      forest_trail: {
+        name: 'Forest Trail',
+        effect: 'Narrow Gauge costs on any ground what it costs on grass.',
+      },
+      feedwater_heater: {
+        name: 'Feedwater Heater',
+        effect: 'Steam engines use half the water.',
+      },
+      wood_firing: {
+        name: 'Wood Firing',
+        effect: 'With no coal in store, steam engines burn wood.',
+      },
+      big_tender: {
+        name: 'Big Tender',
+        effect: 'Steam engines carry twice the coal and water.',
+      },
+      market_day: {
+        name: 'Market Day',
+        effect: 'One day a week, residents and the market pay half more.',
+      },
+      winter_crops: {
+        name: 'Winter Crops',
+        effect: 'Harvesters make as much in winter as in spring.',
+      },
+      tiled_stove: {
+        name: 'Tiled Stove',
+        effect: 'Homes need no more heating in winter than in autumn.',
+      },
+      braced_bridges: {
+        name: 'Braced Bridges',
+        effect: 'Bridges carry half as much again, and slow no train.',
+      },
+      treated_sleepers: {
+        name: 'Treated Sleepers',
+        effect: 'Track wears only under trains, not with time.',
+      },
+      loading_cranes: {
+        name: 'Loading Cranes',
+        effect: 'Freight is loaded and unloaded twice as fast.',
+      },
+      oil_firing: {
+        name: 'Oil Firing',
+        effect: "With no coal in store, steam engines burn the diesels' fuel.",
+      },
+      multiple_control: {
+        name: 'Common Control',
+        effect: 'Double-headed trains pull with full effort from every engine.',
+      },
+      hill_gearing: {
+        name: 'Hill Gearing',
+        effect: 'Climbs slow a train half as much.',
+      },
+      overflow_sales: {
+        name: 'Overflow Sales',
+        effect: 'What a full store has no room for is sold at market price.',
+      },
+      open_during_works: {
+        name: 'Open During Works',
+        effect: 'Stations and works stay open while they are upgraded.',
+      },
+      distance_fares: {
+        name: 'Distance Fares',
+        effect: 'Fares grow twice as fast with the distance.',
+      },
+    },
+    /** the small research a field repeats once its deck is empty */
+    repeat: {
+      track: { name: 'Loading Drill', effect: (pct: number) => `+${pct}% loading speed.` },
+      machine: { name: 'Thrifty Firing', effect: (pct: number) => `-${pct}% fuel burned.` },
+      town: { name: 'Better Trade', effect: (pct: number) => `+${pct}% paid by residents.` },
+    },
+    rounds: (name: string, n: number) => `${name} ×${n}`,
+    pickOne: 'Pick one',
+    each: 'each costs',
+    take: 'Take goods',
+    takeOf: (field: string) => `Take goods: ${field}`,
+    offHint: 'Off: its goods go to contracts and the store.',
+    finished: 'Finished',
+    nothingLeft: 'Nothing left to research here for now.',
+    /** where the Laboratory is in the build bar */
+    where: (category: string, key: string, type: string) => `${category} (key ${key}) > ${type}`,
+    noLab: (where: string) => `Build a Laboratory beside a station: ${where}.`,
+    farLab: 'No station is near enough to your Laboratory, so no goods reach it.',
+    notOffered: 'That card is not on offer.',
+    waiting: 'Research waits for a choice',
+    doneToast: (name: string, effect: string) => `Research done: ${name}. ${effect}`,
+    stillNeeded: 'Still needed',
+    pickWaiting: 'pick a card',
+    nothingShort: 'nothing left',
+    offShort: 'switched off',
+    near: 'Stations near enough',
+    noneNear: 'None. No goods reach this Laboratory.',
+    open: 'Open Research',
   },
   council: {
     tab: 'Council',
@@ -3752,6 +3868,7 @@ const EN = {
       contracts: 'Contracts',
       market: 'Market and crafting',
       ages: 'Ages',
+      research: 'Research',
       keys: 'Keys and controls',
     },
     /** what each action of `KEYMAP` does */
@@ -3765,6 +3882,7 @@ const EN = {
       crafting: 'Crafting',
       roster: 'Roster',
       market: 'Market',
+      research: 'Research',
       overview: 'Overview map, and back',
       nextTool: 'Next item of the open category',
       prevTool: 'Previous item of the open category',
@@ -3785,6 +3903,17 @@ const EN = {
       undo: 'Undo the last step',
       redo: 'Redo it',
     } as Record<string, string>,
+    research: {
+      intro:
+        'A Laboratory turns goods into research: new ways to use what you already have. Build it within {reach} tiles of a station.',
+      bring: 'A train has to bring the goods to that station. The common stock does not pay.',
+      fields: 'Three fields run side by side: {list}. Each asks for one good.',
+      pick: 'When a field is free, pick its next card from up to three.',
+      kept: 'Nothing is lost: a card you pass over comes back, only less often.',
+      off: 'Switch a field off, and its goods go to contracts and the store again.',
+      done: 'A finished card works at once and for good.',
+      open: 'Open Research with the {key} key, or from the {menu} menu.',
+    },
     first: {
       intro:
         'A new game gives you {money}, a {depot} with goods in its store, and a few engines and wagons for {line}. That is enough to get a first train earning.',
