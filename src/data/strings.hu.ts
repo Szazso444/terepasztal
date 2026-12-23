@@ -1515,12 +1515,9 @@ export const HU: Strings = {
     serviceFold: (n: number) => `Karbantartó és kiszolgáló kocsik (${n})`,
     serviceHide: 'Karbantartó és kiszolgáló kocsik elrejtése',
     emptyTitle: 'Ez a vonat üresen futna',
-    emptyText: (cargo: string, station: string) =>
-      `Egyik kocsija sem szállítja ezt: ${cargo}, pedig ezt termeli: ${station}.`,
-    emptyNoWagons: (cargo: string, station: string) =>
-      `Nincs kocsija, pedig ezt termeli: ${station} (${cargo}).`,
-    noPassing:
-      'Ezen a vonalon már jár vonat, és nincs kitérő: elállnák egymás útját. Előbb építs kitérőt.',
+    emptyText: (cargo: string, station: string) => `${station}: ${cargo} · nincs hozzá kocsi`,
+    emptyNoWagons: (cargo: string, station: string) => `${station}: ${cargo} · nincs kocsi`,
+    noPassing: 'A vonal foglalt ← kitérő',
     emptyYes: 'Indítás így is',
     jamTitle: 'Ezen a vonalon már jár vonat',
     jamNo: 'Most nem',
@@ -1530,7 +1527,7 @@ export const HU: Strings = {
     consist: 'Szerelvény',
     route: 'Útvonal (ismétlődik)',
     newTrain: 'Új vonat',
-    noTrains: 'Még nincs vonat. Válassz mozdonyt és kocsikat; az útvonal automatikus.',
+    noTrains: 'Nincs vonat · mozdony + kocsi → indítás',
     routeAuto: 'Automatikus útvonal',
     routeCustom: 'Egyéni útvonal',
     routeDynamic: 'Dinamikus',
@@ -1546,11 +1543,11 @@ export const HU: Strings = {
     improveChange: 'Előbb változtass a mozdonyon vagy a kocsikon.',
     againHint: 'Egy gombnyomás: megépíti, ami hiányzik, és elindít egy ugyanilyen vonatot',
     inCabTag: 'Vezetőállás-jelzés',
-    customShort: 'Két megállónál kevesebbel az automatikus útvonalon jár.',
+    customShort: '< 2 megálló → automatikus útvonal',
     toRosterHint: 'Megnyitja ezt a járművet a Járműparkban, a pályaudvar fölött; a Vissza ide hoz',
     scopeHere: (n: number) => `Ez a pályaudvar (${n})`,
     scopeAll: (n: number) => `Mind (${n})`,
-    noTrainsHere: 'Erről a pályaudvarról még nem gördült ki vonat.',
+    noTrainsHere: 'Innen még nem indult vonat',
     noHome: 'Nincs pályaudvar',
     gaugeName: {
       regular: 'Normál nyomtáv',
@@ -1561,7 +1558,7 @@ export const HU: Strings = {
     gateOpen: 'Kapu szabad',
     gateShut: 'Kapu foglalt',
     gateBusyNow: 'A kapu foglalt',
-    firstTrainTip: 'Első vonatnak a Teherszállítás a könnyű indulás: maga találja meg az árut.',
+    firstTrainTip: 'Első vonat → Teherfuvar: maga talál árut',
     useFreight: 'Teherszállítás',
     stripHint: 'Kattintás: leveszi · húzás vagy ← →: arrébb viszi',
     rollOut: 'Kigördülés',
@@ -1588,27 +1585,21 @@ export const HU: Strings = {
       maintenance: 'Karbantartás',
     },
     routeHint: {
-      auto: 'Statikus: a legközelebbivel kezdve minden peronvágányos állomást felkeres, és a pályaudvarra üríti a rakományt. A megállókat, állásidőket és feltételeket később a vonat részleteinél szerkesztheted.',
-      custom:
-        'Statikus: a te megállólistád, sorrendben. Megállónként: mit rakodjon és rakjon ki, várjon-e teli kocsikra, legrövidebb és leghosszabb állásidő, tankolás, indulási irány. A vonat magától sosem változtat a terven.',
-      transport:
-        'Dinamikus: utasokat szállít. Ahhoz az állomáshoz megy, ahol a legtöbben várnak, és a legközelebbi másik városba viszi őket. Személykocsi kell hozzá. Minden megállóban újratervez, és magától tankol.',
-      contract:
-        'Dinamikus: szerződéseket teljesít. A peronján vár, amíg el nem fogadsz egy általa szállítható szerződést; a forgalmasabb vonatok előtt kapja meg, a kiindulási helyről a célba viszi, aztán újra vár. Magától tankol.',
-      freight:
-        'Dinamikus: oda megy az elérhető helyek közül, ahol a legtöbb áru áll, majd egy másik termelőnél tölt rá, amíg van hely, és az árut olyan készletbe viszi, ahol még van hely: pályaudvarra, raktárba vagy városházára. Pályaudvarról sosem visz el árut, és a városi termelő maga teszi az áruját a város készletébe. Minden megállóban újratervez, és magától tankol.',
-      maintenance:
-        'Dinamikus: a pályát gondozza. A legkopottabb elérhető sínhez megy és megjavítja, az árát a legközelebbi raktár fizeti, amelyikben megvan. Megálló nem kell hozzá, csak egy kapu, amelyen kifuthat.',
+      auto: 'A vonal összes állomása, a legközelebbivel kezdve → pályaudvar',
+      custom: 'A te megállóid, a te sorrendedben',
+      transport: 'A legtöbb várakozó → legközelebbi másik város · személykocsi kell',
+      contract: 'Elfogadott szerződés → honnan → hová → várakozik',
+      freight: 'A legnagyobb halom → pályaudvar vagy raktár, ahol van hely',
+      maintenance: 'A legkopottabb sín → javítás a legközelebbi készletből',
     },
     dynamicTag: 'dinamikus',
-    routeAutoHint:
-      'A vonat a legközelebbivel kezdve minden peronvágányos állomást felkeres, és a pályaudvarra üríti a rakományt. A megállókat később a vonat részleteinél módosíthatod.',
+    routeAutoHint: 'A vonal összes állomása → pályaudvar',
     locate: 'Megmutat',
     editRoute: 'Útvonal',
     recall: 'Visszahív',
     locomotive: 'Mozdony',
     wagons: 'Kocsik',
-    noFreeLoco: 'Nincs szabad mozdony. Hívj vissza egy vonatot, vagy gyárts egyet a műhelyben.',
+    noFreeLoco: 'Nincs szabad mozdony ← hívj vissza vagy építs egyet',
     noFreeWagons: 'Nincs szabad kocsi.',
     speed: 'Sebesség',
     power: 'Erő',
@@ -1629,7 +1620,7 @@ export const HU: Strings = {
     namePlaceholder: 'Vonat neve',
     needTwoStops: 'Az útvonalhoz legalább két megálló kell',
     routeApplied: (n: string) => `${n}: útvonal frissítve`,
-    inService: (n: string) => `${n} forgalomban van: a szerelvény módosításához hívd vissza.`,
+    inService: (n: string) => `${n} úton van · módosítás: visszahívás után`,
     wagonsCount: (n: number) => `${n} kocsi`,
     routeTab: 'Útvonal',
     recallTitle: 'Vonat visszahívása',
@@ -1643,9 +1634,9 @@ export const HU: Strings = {
     detailsHint: 'A vonat ablaka a pályaudvar fölött nyílik; a Vissza ide hoz',
     showHint:
       'Megmutatja a pályaudvart a képernyő mögött, és megjelöli a kaput, amelyen a vonat indulna',
-    nameHint: 'Vonat neve, 24 karakter. Üresen a játék ad nevet.',
+    nameHint: 'Vonat neve · 24 karakter · üres = automatikus',
     cartLine: (resource: string, cap: number) => `Tankolókocsi · ${amountOf(resource, cap, '+')}`,
-    dynamicPlans: 'A megállóit maga tervezi; a lista Menetrend módban érvényes.',
+    dynamicPlans: 'Maga tervez · ez a lista csak Menetrendnél él',
     stopSum: {
       loadNone: 'nem rakodik',
       unloadAll: 'mindent kirak',
@@ -1689,10 +1680,8 @@ export const HU: Strings = {
       `Vonóerő ${effort} · tömeg ${mass} t · ${dec(accel)} csempe/mp² · csúcs ${dec(vmax)} csempe/mp`,
     deadWeight: (type: string) => `holtsúly: nincs ${type.toLowerCase()}mozdony`,
     controlClass: (c: string) => `vezérlési osztály: ${c}`,
-    scheduleHint:
-      'A megállókat, a rakodást és az indulási irányt a vonat részleteinél szerkesztheted.',
-    scheduleLiveHint:
-      'A változtatások azonnal érvényesek. Megállónként: mit rakodjon és rakjon ki, várjon-e teli kocsikra, tankoljon-e, és merre induljon.',
+    scheduleHint: 'Megállók · rakodás · irány → a vonat részletei',
+    scheduleLiveHint: 'Azonnal él · megállónként: fel · le · teli kocsi · tankolás · irány',
     fuelTag: 'tankolás',
     waterTag: 'víz',
     opt: {
@@ -3483,7 +3472,7 @@ export const HU: Strings = {
   workshop: {
     engines: 'Mozdonyok',
     wagons: 'Kocsik',
-    hint: 'Húzz receptet: tarts meg egyet a három kártyából, aztán tedd vonatra.',
+    hint: '3 kártya → 1 a tiéd → új jármű',
     drawEngine: (price: string) => `Új mozdonyrecept: ${price}`,
     drawWagon: (price: string) => `Új kocsirecept: ${price}`,
     freeEngine: 'Ingyen húzás: mozdonyrecept',
@@ -3515,7 +3504,7 @@ export const HU: Strings = {
     stock: 'Építs egyet raktárra',
     wish: (price: string) => `Recept húzása: ${price}`,
     wishFree: 'Recept húzása: ingyen',
-    wishHint: 'Három kártya, ez biztosan köztük lesz. Egyet tarthatsz meg.',
+    wishHint: '3 kártya, köztük ez → 1 a tiéd',
     wishGoal: 'Legyen ez a célom',
     drawFirst: 'Előbb húzd ki a receptjét',
     service: {

@@ -141,7 +141,10 @@ describe('the first trains of a new game', () => {
     'seed %i: the reference player has a train of its own within 20 minutes',
     { timeout: 60_000 },
     (seed) => {
-      const player = new LoopPlayer({ mode: 'normal', seed });
+      // this player puts its works by a warehouse and hauls from there: the layout of a game without
+      // works beside the depot. The card's player below plays with them
+      const tables = { rules: { depotWorksReach: 0 } };
+      const player = new LoopPlayer({ mode: 'normal', seed, tables });
       let built = 0;
       for (let minute = 1; minute <= 20 && !built; minute++)
         built = player.run(minute).built.length;

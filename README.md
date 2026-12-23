@@ -46,7 +46,7 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
   A **difficulty** is picked when a game starts and stays with the save. **Easy**: one shared stock,
   no warehouses, simple chains. **Normal**: full chains; goods wait in warehouses and town stores
   until a train takes them to a depot, and what a depot holds joins the shared stock, which pays
-  for building anywhere. **Hard**: full chains and no shared stock; each store keeps its own goods
+  for building anywhere; a works within 8 tiles of a depot works from that stock and into it. **Hard**: full chains and no shared stock; each store keeps its own goods
   and building takes material from a store within 24 tiles. The top bar shows the stock (Hard: the
   selected store). Crews eat wheat every day; run out and production halves, trains slow. Running
   out of money ends the game (bankruptcy).

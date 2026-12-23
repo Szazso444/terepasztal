@@ -1828,13 +1828,10 @@ const EN = {
     serviceHide: 'Hide maintenance and service',
     /** the question at Dispatch when no wagon takes what the route's stops make */
     emptyTitle: 'This train would run empty',
-    emptyText: (cargo: string, station: string) =>
-      `None of its wagons can carry ${cargo}, which ${station} makes.`,
-    emptyNoWagons: (cargo: string, station: string) =>
-      `It has no wagons, and ${station} makes ${cargo}.`,
+    emptyText: (cargo: string, station: string) => `${station}: ${cargo} · no wagon for it`,
+    emptyNoWagons: (cargo: string, station: string) => `${station}: ${cargo} · no wagons`,
     /** beside Dispatch: a train is already out on this line and no loop lets two pass */
-    noPassing:
-      'A train already runs on this line and they cannot pass: they would block each other. Add a passing loop first.',
+    noPassing: 'Line taken ← passing loop',
     emptyYes: 'Send out anyway',
     jamTitle: 'This line is taken',
     jamNo: 'Not now',
@@ -1844,7 +1841,7 @@ const EN = {
     consist: 'Consist',
     route: 'Route (looped)',
     newTrain: 'New train',
-    noTrains: 'No trains yet. Pick a locomotive and wagons; the route is automatic.',
+    noTrains: 'No trains · engine + wagons → Send out',
     routeAuto: 'Automatic route',
     routeCustom: 'Custom route',
     routeDynamic: 'Dynamic',
@@ -1860,11 +1857,11 @@ const EN = {
     improveChange: 'Change the engine or the wagons first.',
     againHint: 'One press: builds what is missing and sends out a train like this one',
     inCabTag: 'In-cab',
-    customShort: 'With fewer than two stops it runs the automatic route.',
+    customShort: '< 2 stops → automatic route',
     toRosterHint: 'Open this vehicle in the Roster, over the Depot; Back returns here',
     scopeHere: (n: number) => `This depot (${n})`,
     scopeAll: (n: number) => `All (${n})`,
-    noTrainsHere: 'No train has rolled out of this depot yet.',
+    noTrainsHere: 'No trains from here yet',
     noHome: 'No depot',
     gaugeName: { regular: 'Standard gauge', narrow: 'Narrow gauge', maglev: 'Maglev' } as Record<
       string,
@@ -1876,7 +1873,7 @@ const EN = {
     /** a train that has just rolled out still stands on the gate */
     gateBusyNow: 'Gate in use',
     /** under the route choice of a first train */
-    firstTrainTip: 'For a first train, Freight is the easy start: it finds the goods itself.',
+    firstTrainTip: 'First train → Freight: finds the goods itself',
     useFreight: 'Use Freight',
     stripHint: 'A click takes it off · drag or ← → moves it',
     rollOut: 'Roll-out',
@@ -1904,27 +1901,21 @@ const EN = {
       maintenance: 'Maintenance',
     } as Record<string, string>,
     routeHint: {
-      auto: 'Static: visits every station with platform track, nearest first, and empties into the depot. Edit stops, dwell times and conditions later in the train details.',
-      custom:
-        'Static: your stop list, in order. Per stop: what to load and unload, wait for full wagons, minimum and maximum dwell, refuel, departure direction. The train never changes the plan by itself.',
-      transport:
-        'Dynamic: carries passengers. Heads for the Station with the most people waiting and takes them to the nearest other town. Needs coaches. Re-plans at every stop and refuels on its own.',
-      contract:
-        'Dynamic: works contracts. Waits on its platform until a contract it can carry is accepted, is chosen for it ahead of busier trains, runs it origin to destination and returns to waiting. Refuels on its own.',
-      freight:
-        'Dynamic: heads for the fullest, biggest pile within reach, then tops up at another producer while room is left, and takes the goods to a store with room: a depot, a warehouse or a Townhouse. Never takes goods out of a depot, and a producer in a town puts its goods into the town store itself. Re-plans at every stop and refuels on its own.',
-      maintenance:
-        'Dynamic: looks after the track. Goes to the most worn piece it can reach and repairs it, paid from the nearest store that holds the price. Needs no stop, only a gate to run out through.',
+      auto: 'All stations on the line, nearest first → depot',
+      custom: 'Your stops, in your order',
+      transport: 'Most people waiting → nearest other town · needs coaches',
+      contract: 'Contract accepted → origin → destination → waits',
+      freight: 'Fullest pile in reach → depot or warehouse with room',
+      maintenance: 'Most worn track → repaired from the nearest store',
     } as Record<string, string>,
     dynamicTag: 'dynamic',
-    routeAutoHint:
-      'The train visits every station with platform track, nearest first, and empties into the depot. Change stops later in the train details.',
+    routeAutoHint: 'All stations on the line → depot',
     locate: 'Locate',
     editRoute: 'Route',
     recall: 'Recall',
     locomotive: 'Locomotive',
     wagons: 'Wagons',
-    noFreeLoco: 'No free locomotives. Recall a train or craft one in the works.',
+    noFreeLoco: 'No free engine ← recall or build one',
     noFreeWagons: 'No free wagons.',
     speed: 'Speed',
     power: 'Power',
@@ -1946,7 +1937,7 @@ const EN = {
     namePlaceholder: 'Train name',
     needTwoStops: 'Route needs at least two stops',
     routeApplied: (n: string) => `${n}: route updated`,
-    inService: (n: string) => `${n} is in service: recall it to change its consist.`,
+    inService: (n: string) => `${n} is out · recall it to change it`,
     wagonsCount: (n: number) => `${n} wagon${n === 1 ? '' : 's'}`,
     routeTab: 'Route',
     recallTitle: 'Recall train',
@@ -1959,10 +1950,10 @@ const EN = {
     locateHint: 'Close the Depot and follow the train on the map',
     detailsHint: 'Open the Train screen over the Depot; Back returns here',
     showHint: 'Look at the depot behind the screen and mark the gate the train would leave by',
-    nameHint: 'Train name, 24 characters. Left empty, the game names it.',
+    nameHint: 'Train name · 24 characters · empty = automatic',
     cartLine: (resource: string, cap: number) =>
       `Refuelling cart · ${amountOf(resource, cap, '+')}`,
-    dynamicPlans: 'It plans its own stops; the list applies under Schedule.',
+    dynamicPlans: 'Plans its own stops · this list: Schedule only',
     stopSum: {
       loadNone: 'loads nothing',
       unloadAll: 'unloads all',
@@ -2005,9 +1996,9 @@ const EN = {
       `Effort ${effort} · mass ${mass} t · ${accel.toFixed(2)} tiles/s² · top ${vmax.toFixed(2)} tiles/s`,
     deadWeight: (type: string) => `dead weight: no ${type.toLowerCase()} locomotive`,
     controlClass: (c: string) => `control class ${c}`,
-    scheduleHint: 'Stops, loading and departure direction are edited in the train details.',
+    scheduleHint: 'Stops · loading · direction → train details',
     scheduleLiveHint:
-      'Changes apply at once. Each stop: what to load and unload, wait for full wagons, refuel, and which way to leave.',
+      'Applies at once · per stop: load · unload · full wagons · refuel · direction',
     fuelTag: 'refuel',
     waterTag: 'water',
     opt: {
@@ -3954,7 +3945,7 @@ const EN = {
   workshop: {
     engines: 'Engines',
     wagons: 'Wagons',
-    hint: 'Draw a recipe: keep one of three cards, then put it on a train.',
+    hint: '3 cards → keep 1 → new model',
     drawEngine: (price: string) => `New engine recipe: ${price}`,
     drawWagon: (price: string) => `New wagon recipe: ${price}`,
     freeEngine: 'Free draw: engine recipe',
@@ -3986,7 +3977,7 @@ const EN = {
     stock: 'Build one for stock',
     wish: (price: string) => `Draw its recipe: ${price}`,
     wishFree: 'Draw its recipe: free',
-    wishHint: 'Three cards, this one is sure to be among them. You keep one.',
+    wishHint: '3 cards, this one among them → keep 1',
     wishGoal: 'Make it my goal',
     drawFirst: 'Draw its recipe to build it',
     service: {

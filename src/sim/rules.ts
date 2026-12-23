@@ -240,7 +240,7 @@ export const DEFAULT_RULES: Rules = {
   wheatPerCrew: 1,
   townStoreCap: 300,
   buildReach: 24,
-  depotWorksReach: 0,
+  depotWorksReach: 8,
   siteRate: 40,
   fuelReach: 8,
   warehouseCap: 1000,
