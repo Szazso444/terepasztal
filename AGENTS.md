@@ -104,13 +104,14 @@ carries, are still checked by eye with `scratchpad/art-sheets.mjs`.
 **Music is files, effects are synthesized.** Music is a track set per age.
 `src/engine/musicPlaylist.ts` lists every file by path: `AGE_MUSIC` has a set for each of the six
 ages in `src/data/ages.json`, with its files in `public/assets/audio/music/<age id>/` (steam has
-four placeholder tracks, the other five are empty for now), and `MUSIC_TRACKS` is the default
-set, Pastoral Pulse and its three arrangements (Meadow Bell, Slow Siding, Open Line) in `public/assets/audio/music/*.mp3`. A set plays its
+four tracks, the other five are empty for now). `GENERAL_TRACKS` is Pastoral Pulse and its three
+arrangements (Meadow Bell, Slow Siding, Open Line) in `public/assets/audio/music/*.mp3`, and
+`MUSIC_TRACKS` is all eight with their titles. A set plays its
 first track, then all its tracks in shuffled rounds. When the player enters an age (a new game, a
 load, an age-up) and its set differs, the current track fades out and the new set starts. An empty
-set plays `MUSIC_TRACKS`. A file that fails is skipped for the rest of the session; when every file
-of the age's set has failed `MUSIC_TRACKS` plays, and the synth loop takes over only when those have
-failed too. Volume sliders live in both menus and the settings screen and travel with the settings,
+set plays `GENERAL_TRACKS`. A file that fails is skipped for the rest of the session; when every
+file of Steam's set has failed `GENERAL_TRACKS` plays, and the synth loop takes over only when no
+file is left. Volume sliders live in both menus and the settings screen and travel with the settings,
 not the save.
 
 **A third-party asset goes in the credits.** A model or a track from outside gets its entry in
