@@ -132,14 +132,13 @@ const ARCH_RISE = 14.8;
 /** World px across the ring of voussoirs round an arch. */
 const RING = 3;
 /**
- * A cutwater's three stages from the water up, each narrower than the one under it: half its width
- * along the span and how far it stands out, in tiles, and how much its top falls toward the water,
- * world px.
+ * A cutwater's two stages from the water up: the block the stream runs against, under one sloped
+ * cap, and the narrow pilaster that goes on to the deck. Half the width along the span and how far
+ * each stands out, in tiles, and how much its top falls toward the water, world px.
  */
 const CUTWATER = [
-  { half: 0.155, out: 0.1, fall: 1.4 },
-  { half: 0.115, out: 0.06, fall: 2 },
-  { half: 0.08, out: 0.03, fall: 0 },
+  { half: 0.155, out: 0.1, fall: 4.5 },
+  { half: 0.09, out: 0.03, fall: 0 },
 ] as const;
 /** Half a timber post. */
 const POST = 0.055;
@@ -175,6 +174,10 @@ class Painter {
   private groups = new Map<string, { verts: number[]; uvs: number[]; idx: number[] }>();
   /** Where flushed solids go. */
   target = new Container();
+  /** The outlines of all solids flushed so far, while they are wanted (BridgeParts.cover). */
+  cover: { verts: number[]; idx: number[] } | null = { verts: [], idx: [] };
+  /** Snow on the parapets, one drawing in each target that has some; hidden until it is winter. */
+  readonly snow = new Map<Container, Container>();
   /** The part being drawn; meshes are labelled `<part>:<surface>:<light>`. */
   part: 'support' | 'deck' | 'parapet' | 'abutment' | 'planking' = 'support';
   constructor(
@@ -204,6 +207,11 @@ class Painter {
       mesh.tint = LIGHT[light];
       mesh.label = `${this.part}:${key}`;
       this.target.addChild(mesh);
+      if (this.cover) {
+        const base = this.cover.verts.length / 2;
+        for (const v of g.verts) this.cover.verts.push(v);
+        for (const i of g.idx) this.cover.idx.push(base + i);
+      }
     }
     this.groups.clear();
   }
@@ -473,6 +481,10 @@ export interface BridgeParts {
   near: Container;
   planking: Container | null;
   shadow: Container | null;
+  /** The bare shape of all that is in `under`: what light on the water does not reach. */
+  cover: Container | null;
+  /** Snow on what is in `under` and in `near`; shown in winter. */
+  snow: Container[];
 }
 /**
  * Everything of one bridge tile below the trains (`under`: supports, deck, far parapets) and in
@@ -582,6 +594,15 @@ export function bridgeTileMeshes(
   p.part = 'parapet';
   for (const r of plan.parapets.filter((r) => !r.near)) parapet(p, r, deck);
   if (axis !== null) endPillars(p, plan, deck, false, surface);
+  const shape = p.cover!,
+    cover = new MeshSimple({
+      texture: surfaces[side],
+      vertices: new Float32Array(shape.verts),
+      uvs: new Float32Array(shape.verts.length),
+      indices: new Uint32Array(shape.idx),
+    });
+  cover.label = 'cover';
+  p.cover = null;
   p.target = near;
   for (const r of plan.parapets.filter((r) => r.near)) parapet(p, r, deck);
   if (axis !== null) endPillars(p, plan, deck, true, surface);
@@ -589,7 +610,7 @@ export function bridgeTileMeshes(
   const planking =
     !stone && axis !== null && t.carries !== 'road' ? plankedTrack(p, plan, deck) : null;
   under.cullable = near.cullable = true;
-  return { under, near, planking, shadow };
+  return { under, near, planking, shadow, cover, snow: [...p.snow.values()] };
 }
 
 /**
@@ -832,7 +853,7 @@ function cutwaters(p: Painter, { axis, w, run }: Wall, underside: Z) {
       )
     )
       continue;
-    const heights = [base + 10, base + Math.max(16.5, (top - base) * 0.75), top + 0.5];
+    const heights = [base + Math.min(14, (top - base) * 0.6), top + 0.5];
     const draw = () => {
       for (let i = CUTWATER.length - 1; i >= 0; i--) {
         const { out, fall } = CUTWATER[i],
@@ -1073,11 +1094,13 @@ function endPillars(p: Painter, plan: BridgePlan, deck: Z, nearSide: boolean, su
     }
     prism(p, shaft, lift(height), bottom, material, stone ? null : 'woodTop');
     p.flush();
+    if (!stone) snowOn(p, shaft, lift(height));
     if (stone) {
       // a little wider than the shaft, but never past the tile's end
       const cap = box(axis, e * 0.358, e * 0.5, inner - sign * 0.012, outer + sign * 0.012);
       prism(p, cap, lift(height + 2), lift(height), 'stoneTrim', 'stoneTrim');
       p.flush();
+      snowOn(p, cap, lift(height + 2));
     }
     const at = mapPoint(t, e * 0.56, sign * (across.deck + 0.05)),
       z = p.ground(at.x, at.y);
@@ -1383,6 +1406,46 @@ function trestle(
  * Stone: a low coursed wall with a flagged coping. Timber: a post at the wall's start and two
  * rails. Upgraded bridges add a pilaster (stone) or post (timber) per level above the first.
  */
+/**
+ * Snow along the top of `r` at height `z`: a low ridge with a soft rim that hangs a little over the
+ * edges the camera sees. Its rises lie on the map, so it runs on from tile to tile.
+ */
+function snowOn(p: Painter, r: Rect, z: Z) {
+  let snow = p.snow.get(p.target);
+  if (!snow) {
+    p.snow.set(p.target, (snow = new Container()));
+    snow.label = 'snow';
+    snow.visible = false;
+    snow.addChild(new Graphics());
+  }
+  // on top of what it lies on
+  p.target.addChild(snow);
+  const g = snow.children[0] as Graphics;
+  const { x: tx, y: ty } = p.t,
+    longX = r.x1 - r.x0 >= r.y1 - r.y0,
+    [from, to] = longX ? [tx + r.x0, tx + r.x1] : [ty + r.y0, ty + r.y1],
+    [far, near] = longX ? [ty + r.y0, ty + r.y1] : [tx + r.x0, tx + r.x1],
+    n = Math.max(1, Math.round((to - from) * 9)),
+    /** 0 to 1, soft, by the place along the line. */
+    swell = (l: number, k: number) =>
+      0.5 + 0.28 * Math.sin(l * 9.7 + k) + 0.22 * Math.sin(l * 23 + k * 3),
+    at = (l: number, w: number, up: number) => {
+      const [x, y] = longX ? [l, w] : [w, l];
+      return screen(x, y, z(x, y) + up);
+    },
+    ls = Array.from({ length: n + 1 }, (_, i) => lerp(from, to, i / n)),
+    back = ls.map((l) => at(l, far, 0.3 + 0.5 * swell(l, far * 5))),
+    crest = ls.map((l) => at(l, near, 0.5 + 0.4 * swell(l, near * 5))),
+    hem = ls.map((l) => at(l, near, -0.3 - 1.5 * swell(l, near * 5 + 2)));
+  g.poly([...back, ...[...crest].reverse()]).fill(0xf3f7fb);
+  g.poly([...crest, ...[...hem].reverse()]).fill(longX ? 0xdbe5f0 : 0xc3d0e2);
+  // the end that shows, on a short piece such as a pillar's cap
+  const end = longX ? tx + r.x1 : ty + r.y1;
+  if (to - from < 0.3)
+    g.poly([at(end, far, 0.4), at(end, near, 0.6), at(end, near, -0.9), at(end, far, -0.8)]).fill(
+      longX ? 0xc3d0e2 : 0xdbe5f0,
+    );
+}
 function parapet(p: Painter, r: Rect, deck: Z) {
   const t = p.t,
     lift =
@@ -1403,6 +1466,7 @@ function parapet(p: Painter, r: Rect, deck: Z) {
         : { ...r, x0: r.x0 - grow, x1: r.x1 + grow };
     prism(p, coping, lift(5.4), lift(3.5), 'stoneTrim', 'stoneTrim');
     p.flush();
+    snowOn(p, coping, lift(5.4));
   } else {
     // The rails first: the thicker post stands in front of them where they meet.
     const inset: Rect = longX
@@ -1412,8 +1476,11 @@ function parapet(p: Painter, r: Rect, deck: Z) {
       prism(p, inset, lift(z), lift(z - 1.2), 'woodGrain', 'woodTop', true);
       p.flush();
     }
-    prism(p, sub(s0, Math.min(s1, s0 + 0.07)), lift(8), deck, 'woodGrain', 'woodTop');
+    snowOn(p, inset, lift(7));
+    const post = sub(s0, Math.min(s1, s0 + 0.07));
+    prism(p, post, lift(8), deck, 'woodGrain', 'woodTop');
     p.flush();
+    snowOn(p, post, lift(8));
   }
   for (let k = 0; k < t.level - 1; k++) {
     const c = Math.max(s0 + 0.05, Math.min(s1 - 0.05, mid + (k - (t.level - 2) / 2) * 0.28)),

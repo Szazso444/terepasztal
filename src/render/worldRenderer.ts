@@ -378,6 +378,10 @@ export class WorldRenderer {
    * track and under the ground lights, the harvest highlight and everything that stands.
    */
   readonly crossings = new Container();
+  /** Snow lies on the bridges' parapets. */
+  private snowy = false;
+  /** The shapes of the bridges, which the water's light over the night leaves out. */
+  private readonly waterCover = new Container({ eventMode: 'none' });
   /** The boards and rails of timber decks: over the track piece, under what crosses it. */
   private readonly plankings = Object.assign(new Container(), { sortableChildren: true });
   /** The trains' shadows (trainShadow.ts), over the rails and under everything that stands. */
@@ -795,10 +799,11 @@ export class WorldRenderer {
       this.fog,
       this.fogHem,
       this.stripFront,
-      ...(this.water ? [this.water.front] : []),
+      ...(this.water ? [this.water.front, this.waterCover] : []),
       this.reefFront,
       this.overlay,
     );
+    this.water?.light.setMask({ mask: this.waterCover, inverse: true });
     // the water's own drawing has the coast in it
     this.coast.renderable = !this.water?.drawn;
     // Pixi's culler measured every child of these layers each frame; they are culled by chunk
@@ -2237,6 +2242,8 @@ export class WorldRenderer {
     this.propTint = props;
     this.banks.setTint(props);
     this.dressing.setTint(ground, props);
+    this.snowy = snow > 0;
+    for (const t of this.texturedParts.values()) for (const s of t.snow) s.visible = this.snowy;
     for (let i = 0; i < this.groundSprites.length; i++) {
       const s = this.groundSprites[i];
       if (!s) continue;
@@ -2669,7 +2676,7 @@ export class WorldRenderer {
     this.refreshDecks(keep);
   }
   private destroyBridgeTile(t: BridgeParts) {
-    for (const c of [t.under, t.near, t.planking, t.shadow]) if (c) destroyBridgeParts(c);
+    for (const c of [t.under, t.near, t.planking, t.shadow, t.cover]) if (c) destroyBridgeParts(c);
   }
   /** The sites of bridge tiles: each tile with the deck profile it stands on (a road deck's from its run). */
   private bridgeSitesOf(tiles: readonly TexturedBridge[]) {
@@ -2733,6 +2740,8 @@ export class WorldRenderer {
       parts.shadow.zIndex = -1;
       this.piers.addChild(parts.shadow);
     }
+    for (const s of parts.snow) s.visible = this.snowy;
+    if (parts.cover && this.water) this.waterCover.addChild(parts.cover);
     this.objects.addChild(parts.near);
     if (parts.planking) {
       // nearer tiles later: a rail stands up over the boards of the tile behind it

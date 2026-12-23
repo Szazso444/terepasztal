@@ -2370,6 +2370,22 @@ describe('textured bridges over the painted water', () => {
     for (const [k, under] of parts()) expect(under, `tile ${k}`).toBe(first.get(k));
   });
 
+  it('carry snow in winter, those built in it too, and none after it', () => {
+    const { world, tiles } = bridged(),
+      snow = () =>
+        [...(world['texturedParts'] as Map<number, { snow: Container[] }>).values()].map((t) =>
+          t.snow.map((c) => c.visible),
+        );
+    world.setTexturedBridges(tiles.slice(0, 2));
+    expect(snow().flat()).not.toContain(true);
+    world.setSeasonTint(0xffffff, 0xffffff, 1);
+    world.setTexturedBridges(tiles);
+    expect(snow()).toHaveLength(4);
+    expect(snow().flat()).not.toContain(false);
+    world.setSeasonTint(0xffffff, 0xffffff, 0);
+    expect(snow().flat()).not.toContain(true);
+  });
+
   it("are drawn again when a town paves a bank in their water's reach, and only those", () => {
     const { world, parts } = bridged(),
       first = parts();

@@ -1592,6 +1592,25 @@ describe("a bridge's dressing", () => {
   const onWater = (parts: { under: Container }[]) =>
     parts.flatMap((t) => t.under.children.filter((c) => c.label === 'water'));
 
+  it("keeps the water's light off all that stands under the trains", () => {
+    for (const material of ['stone', 'wood'] as const)
+      for (const { under, cover } of build(run(material), () => WATERLINE)) {
+        const of = (c: Container) => (c as MeshSimple).geometry.positions,
+          solids = under.children.filter((c) => c instanceof MeshSimple).flatMap((m) => [...of(m)]);
+        expect(solids.length).toBeGreaterThan(0);
+        expect([...of(cover!)]).toEqual(solids);
+      }
+  });
+
+  it('has snow ready on its parapets, hidden until it falls', () => {
+    for (const material of ['stone', 'wood'] as const)
+      for (const { under, near, snow } of build(run(material), () => WATERLINE)) {
+        expect(new Set(snow.map((c) => c.parent))).toEqual(new Set([under, near]));
+        expect(snow.some((c) => c.visible)).toBe(false);
+        expect(snow.every((c) => c.getLocalBounds().width > 0)).toBe(true);
+      }
+  });
+
   it('lays its shadow and the ripples round its feet on open water only', () => {
     for (const material of ['stone', 'wood'] as const) {
       expect(onWater(build(run(material), () => WATERLINE)).length).toBeGreaterThan(0);
