@@ -102,6 +102,9 @@ import { AgeScreen } from './ageScreen';
 import { NotificationsScreen } from './notificationsScreen';
 import { Advisor } from './advisor';
 import { GoalLine } from './goalLine';
+import { placeWords, supplyRows, type AdviceAct, type Place } from './adviceLine';
+import { GoalCard } from './goalCard';
+import { RewardCard } from './rewardCard';
 import { BuildInfo } from './buildInfo';
 import { noteStationsFrom } from './noteText';
 import { Outliner } from './outliner';
@@ -334,6 +337,8 @@ export interface PlayUi {
   readonly advisor: Advisor;
   /** the next step of a new game, one line under the top bar */
   readonly goalLine: GoalLine;
+  /** the train loop's goal and reward cards, looked at a few times a second */
+  updateLoop(): void;
   readonly buildInfo: BuildInfo;
   readonly stationPanel: StationPanel;
   readonly townPanel: TownPanel;
@@ -1042,6 +1047,66 @@ export function createPlayUi(
     if (t.kind !== 'none') host.follow.note('tool');
   };
 
+  // ---------------------------------------------------------------- the train loop
+  const loop = d.trainLoop;
+  /** the one button of an advice, wherever it stands */
+  const advise = (act: AdviceAct) => {
+    if (act.kind === 'show') {
+      d.build.setTool({ kind: 'none' });
+      lookAt(act.x + 0.5, act.y + 0.5);
+      const works = act.maker === 'works' ? d.builder.buildings.get(act.id) : undefined;
+      d.build.selectDecor(null);
+      d.build.selectLandmark(null);
+      d.build.select((act.maker === 'station' && d.builder.stationById(act.id)) || null);
+      if (works) d.build.selectBuilding(works);
+    } else if (act.kind === 'build') {
+      d.screens.close();
+      toolbar.select({ kind: act.maker === 'station' ? 'station' : 'building', defId: act.defId });
+    } else if (act.kind === 'depot') d.screens.open(depot);
+    else if (act.kind === 'workshop') d.screens.open(craftingScreen);
+    else {
+      const store = stores.selected;
+      if (!store) return;
+      const done = d.commands[act.kind === 'buy' ? 'spotBuy' : 'spotSell'](
+        act.good,
+        act.units,
+        store,
+      );
+      if (!done.ok) toast(done.message, 'warn');
+      else sfx('cash.earn');
+    }
+  };
+  const short = () => (loop.goal ? loop.plan(loop.goal).rows.filter((r) => r.short > 0) : []);
+  const notes = (place: Place) => placeWords(place, short(), (g, n) => loop.advice(g, n));
+  stationPanel.goalWords = (s) => notes({ kind: 'station', id: s.id });
+  stationPanel.onAdvice = advise;
+  buildingPanel.goalWords = (b) => {
+    for (const [id, works] of d.builder.buildings)
+      if (works === b) return notes({ kind: 'works', id });
+    return null;
+  };
+  buildingPanel.onAdvice = advise;
+  resourceBar.supply = (id) => {
+    const row = short().find((r) => r.id === id);
+    const a = loop.advice(id, row?.need ?? 0);
+    return a.makers.length || row ? supplyRows(a, !!row) : [];
+  };
+  const goalCard = new GoalCard({ loop, atlas: d.atlas, act: advise, toast });
+  const rewardCard = new RewardCard({ loop, atlas: d.atlas, next: goalCard.next });
+  const updateLoop = () => {
+    const field = host.mode === 'play' && host.viewTarget === 0 && !menuOpen();
+    // the build menu and its card take the left side of the field: the reward waits for them
+    const building = !!document.querySelector('#toolbar.open, #build-info:not([style*="none"])');
+    rewardCard.update(field && !d.screens.current && !building);
+    goalCard.update(field && (building || !rewardCard.active));
+  };
+  loopOff.push(
+    loop.listen({
+      goal: () => updateLoop(),
+      reward: (r) => rewardCard.push(r),
+    }),
+  );
+
   // ---------------------------------------------------------------- undo
   /** One step back or forward: then what was picked may have gone, and the panels may be stale. */
   const historyStep = (way: HistoryWay) => {
@@ -1347,7 +1412,13 @@ export function createPlayUi(
     d.screens.root,
     advisor.root,
     // the goal line and the alert pins stand in one strip: never one over the other (style.css)
-    el('div', { id: 'top-strip' }, goalLine.root, alertBar.root),
+    el(
+      'div',
+      { id: 'top-strip' },
+      goalLine.root,
+      alertBar.root,
+      el('div', { id: 'loop-cards' }, goalCard.root, rewardCard.root),
+    ),
     outliner.root,
     trainPanel.root,
     el('div', { class: 'vignette' }),
@@ -1681,6 +1752,7 @@ export function createPlayUi(
     alerts,
     advisor,
     goalLine,
+    updateLoop,
     wearAlert,
     buildInfo,
     stationPanel,

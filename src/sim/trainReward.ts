@@ -76,7 +76,9 @@ export class TrainRewards {
         money += trip.income + trip.paid;
         value += trip.worth + trip.income;
       }
-      if (!Object.keys(units).length || t.state === 'loading') continue;
+      // a splash from the loading gauge is nothing to tell: a whole unit, or money
+      const brought = money >= 1 || Object.values(units).some((n) => n >= 1);
+      if (!brought || t.state === 'loading') continue;
       const days = (now - w.sentAt) / daySeconds();
       out.push({
         trainId: id,

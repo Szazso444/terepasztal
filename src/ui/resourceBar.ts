@@ -13,6 +13,7 @@ import { ttTerm, type Tooltip } from './tooltip';
 import { tipBuild } from './tooltipRender';
 import { resourceTip, type ResourceSnapshot } from './tooltipContent';
 import { RESOURCE_GROUPS, barGroups } from './resourceOrder';
+import type { TipDoc } from './tooltipDoc';
 import { needsCompact } from './fit';
 import { countStep, isJump } from './countUp';
 import { spendIsShown } from './moneyFeed';
@@ -55,6 +56,8 @@ export class ResourceBar {
   people: (() => { residents: number; foodPerWeek: number }) | null = null;
   /** Supplied by the game: the passengers waiting at the player's stations. */
   passengers: (() => number) | null = null;
+  /** Supplied by the game: who makes a good now, and when the player's goal has enough of it. */
+  supply: ((id: string) => TipDoc) | null = null;
   private store: ResourceStore | null = null;
   /** the name of the store shown */
   private storeName = '';
@@ -91,7 +94,10 @@ export class ResourceBar {
         const cell = el('span', { class: 'res' }, resIcon(atlas, id), v, net);
         const term = ttTerm(
           cell,
-          tipBuild(atlas, () => resourceTip(this.snapshot(id))),
+          tipBuild(atlas, () => [
+            ...resourceTip(this.snapshot(id)),
+            ...((STOCKPILED.has(id) && this.supply?.(id)) || []),
+          ]),
         );
         if (STOCKPILED.has(id)) term.addEventListener('click', () => onClick(id));
         this.values.set(id, v);
