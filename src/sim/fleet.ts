@@ -1284,8 +1284,8 @@ export class Fleet {
   private sideGate: { depot: number; x: number; y: number } | null = null;
 
   /**
-   * The gate of its depot a train belongs to: the one that leads to most of its stops, the nearest
-   * by rail where several do. A station may have a platform on two lines, so that another gate
+   * The gate of its depot a train belongs to: of those whose rails it stands on the one that leads to
+   * most of its stops, the nearest by rail where several do. A station may have a platform on two lines, so that another gate
    * leads to a stop too, but into the stretch of another train. Null where it makes no difference:
    * the train is alone, or every gate leads to the same stops and trains can pass on the way.
    */
@@ -1310,10 +1310,12 @@ export class Fleet {
           return findPath(this.track, { x: g.x, y: g.y, in: entry }, goal, 100000)?.length ?? 1e9;
         }),
       );
-      return [{ g, stops: mine.length, far, passes: ringsFrom(this.track, g).count > 0 }];
+      const on = !!t.headTile && reach.has(t.headTile.y * this.map.w + t.headTile.x);
+      const passes = ringsFrom(this.track, g).count > 0;
+      return [{ g, on: on && mine.length > 0, stops: mine.length, far, passes }];
     });
     if (ways.length < 2) return null;
-    ways.sort((a, b) => b.stops - a.stops || a.far - b.far);
+    ways.sort((a, b) => +b.on - +a.on || b.stops - a.stops || a.far - b.far);
     const [best] = ways;
     const alike = ways.filter((w) => w.stops === best.stops);
     if (!best.stops || (alike.length > 1 && alike.every((w) => w.passes))) return null;

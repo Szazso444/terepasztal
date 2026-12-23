@@ -69,6 +69,18 @@ describe('a train on its line', () => {
     expect(next.kind).toBe('sent');
     if (next.kind === 'sent') expect(next.train.headTile!.x).toBeLessThanOrEqual(west);
   });
+
+  it('is followed on the rails it stands on, also with more of its stops on the other line', () => {
+    const { w, loop, depot, farm, quarry, east, west } = twoLines();
+    w.builder.free = true;
+    const far = station(w, 'quarry', west - 8, 19);
+    w.builder.free = false;
+    const goal: TrainGoal = { locos: ['rocket'], wagons: ['narrow_box'], depotId: depot.id };
+    const t = send(loop, goal, farm.id, depot.id);
+    send(loop, { ...goal, wagons: ['mine_tub'] }, quarry.id, depot.id);
+    t.schedule = [farm, depot, quarry, far].map((s) => defaultStop(s.id));
+    expect(w.fleet.gateOfOwn(t)).toMatchObject({ x: east, y: 20 });
+  });
 });
 
 describe('the place for a station', () => {
