@@ -279,6 +279,18 @@ describe('a council at work', () => {
     expect(homes).toBeGreaterThan(3);
   });
 
+  it('builds no new home while people go without a need, and says which', () => {
+    rules.needsMul = 1;
+    const s = scene();
+    govern(s, 1);
+    s.store.amounts.set('coal', 0);
+    run(s, 100, 1200, () => s.store.amounts.set('coal', 0));
+    expect(s.w.council.report(s.town).decision).toEqual({ state: 'short', good: 'coal' });
+    s.store.amounts.set('coal', 1200);
+    run(s, 40, 1200);
+    expect(s.w.council.report(s.town).decision.state).not.toBe('short');
+  });
+
   it('keeps every new house clear of track, buildings and doors, and closes no way', () => {
     const s = scene({ houses: 3 });
     govern(s, 2);
