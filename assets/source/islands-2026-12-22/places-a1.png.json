@@ -1,0 +1,48 @@
+{
+ "at": "2026-12-22T21:34:48.078Z",
+ "model": "gemini-nano-banana-3",
+ "prompt": "Paint a sprite sheet of small signs of people on the beach of a small sea island for a cosy railway game set between 1900 and 1950.\nImage 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small leaf and stone clusters, their greens and creams, and the scale of detail; copy none of their layout, objects, water, train or bridge.\nCamera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.\nLayout: a strict grid of 3 columns by 3 rows, 9 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, all pieces drawn at one common scale except that nothing fills more than 85 percent of its cell. Straight edges of made things run along lines at 26.6 degrees to the horizontal.\nThe pieces, row by row, left to right. This list is complete; nothing else is in the picture.\nRow 1: (1) a small fisherman's hut of weathered grey-brown planks on short posts, thick palm-thatch roof, one open door in its lower LEFT wall, a coil of rope and a lantern by the door. (2) an open thatched sun shelter: four crooked posts, a square palm-thatch roof, a bench and a barrel under it. (3) a wooden rack with a brown fishing net hung up to dry, two glass floats in it.\nRow 2: (4) a small white and blue rowing boat pulled up on land, bow pointing DOWN to the LEFT, upright, two oars lying in it, seen from above so that its thwarts show. (5) the same kind of rowing boat in faded red, upside down on two low logs, bow pointing DOWN to the RIGHT. (6) an old wreck: the dark curved ribs and broken planks of a small wooden ship, half gone.\nRow 3: (7) a fire place: a ring of stones with charred logs and a small flame, two sitting logs beside it, a kettle on a tripod. (8) two wooden crates, one barrel and three round wicker lobster pots stacked together. (9) a crooked driftwood signpost with two blank arrow boards and a ring buoy hung on it.\nOne warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-green shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.\nBackground: fully transparent. No ground, no sand, no water, no foam, no drop shadow, no cast shadow under any piece.",
+ "refs": [
+  {
+   "file": "ref-look.png",
+   "sha256": "50a1ba8444115a5bed61d68055f3c220312b52d9b7065f380851792383ed5935"
+  },
+  {
+   "file": "ref-shore.png",
+   "sha256": "36b6ef3b1f201582ebbb0449d5b5eb7e8f759649593c840a8aeebb5c2504036d"
+  }
+ ],
+ "size": null,
+ "aspect": "1:1",
+ "transparent": true,
+ "thinking": "minimal",
+ "width": 1024,
+ "height": 1024,
+ "usd": 0.0448,
+ "usage": {
+  "total_tokens": 4882,
+  "total_input_tokens": 2832,
+  "input_tokens_by_modality": [
+   {
+    "modality": "image",
+    "tokens": 2240
+   },
+   {
+    "modality": "text",
+    "tokens": 592
+   }
+  ],
+  "total_cached_tokens": 0,
+  "total_output_tokens": 1120,
+  "output_tokens_by_modality": [
+   {
+    "modality": "image",
+    "tokens": 1120
+   }
+  ],
+  "total_tool_use_tokens": 0,
+  "total_thought_tokens": 930,
+  "initial_input_tokens": 2832
+ },
+ "id": null
+}

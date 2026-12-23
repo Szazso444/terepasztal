@@ -5,6 +5,10 @@ import { emptyMap } from '../world/mapgen';
 import { Terrain } from '../world/tiles';
 import { Material } from './landscapeModel';
 import {
+  BLEND_SIZE,
+  SLOTS,
+  SLOT_TILE,
+  SLOT_WEIGHT,
   COAST_WANDER,
   DRIFT,
   DRIFT_FROM,
@@ -37,7 +41,13 @@ function fixture() {
         m.terrain[y * W + x] = Terrain.Water;
   return m;
 }
-const PAVED = 4 * W + 8;
+/** The paved tile: one on the river's bank that the painted water reaches into. */
+const PAVED = (() => {
+  const m = fixture();
+  for (let y = 3; y < 13; y++)
+    for (let v = -0.5; v < 0.5; v += 1 / 16) if (paintedWater(m, 7.55, y + v) > 0) return y * W + 8;
+  throw Error('the water reaches into no tile of the bank');
+})();
 const paved = (tile: number) => tile === PAVED;
 const tileOf = (x: number, y: number) => Math.round(y) * W + Math.round(x);
 /** Every point of the grid over the river and the lake. */
@@ -142,7 +152,8 @@ describe('the painted waterline', () => {
 
   it('has no water on a paved tile, nor off the map', () => {
     let reached = 0;
-    for (let y = 3.5; y < 4.5; y += 1 / 64)
+    const row = Math.floor(PAVED / W);
+    for (let y = row - 0.5; y < row + 0.5; y += 1 / 64)
       for (let x = 7.5; x < 8.5; x += 1 / 64) {
         // the river's shore reaches into the town's tile, and is paved over there
         if (paintedWater(m, x, y) > 0) reached++;
@@ -223,10 +234,10 @@ function* shrinkShore(c: Shore): Iterable<Shore> {
 }
 /** The water's share of the painter's blend at a point, read straight off surfaceBlend. */
 function blendShare(m: ReturnType<typeof shoreMap>, x: number, y: number) {
-  const blend = new Array<number>(8);
+  const blend = new Array<number>(BLEND_SIZE);
   surfaceBlend(m, x, y, blend);
   let share = 0;
-  for (let k = 0; k < 4; k++) if (blend[k] === Material.Water) share += blend[k + 4];
+  for (let k = 0; k < SLOTS; k++) if (blend[k] === Material.Water) share += blend[k + SLOT_WEIGHT];
   return share;
 }
 /**
@@ -308,13 +319,14 @@ describe('the painted waterline, on any shore', () => {
         const m = shoreMap(c);
         for (const [x, y] of c.points)
           for (const paved of [false, true]) {
-            const left = new Array<number>(8).fill(NaN),
-              own = new Array<number>(8),
+            const left = new Array<number>(BLEND_SIZE).fill(NaN),
+              own = new Array<number>(BLEND_SIZE),
               share = paintedWater(m, x, y, paved, left);
             surfaceBlend(m, x, y, own);
             expect(left, `blend at ${x},${y}`).toEqual(own);
             let water = 0;
-            for (let k = 0; k < 4; k++) if (left[k] === Material.Water) water += left[k + 4];
+            for (let k = 0; k < SLOTS; k++)
+              if (left[k] === Material.Water) water += left[k + SLOT_WEIGHT];
             expect(share, `share at ${x},${y}, paved ${paved}`).toBe(paved ? 0 : water);
             expect(share).toBeGreaterThanOrEqual(0);
             expect(share).toBeLessThanOrEqual(1 + 1e-12);
@@ -416,8 +428,8 @@ describe('the wander of the borders between materials', () => {
         chunk.terrain[y * n + x] = big.terrain[(y0 + y) * W + x0 + x];
         chunk.biome[y * n + x] = big.biome[(y0 + y) * W + x0 + x];
       }
-    const a = new Array<number>(12),
-      b = new Array<number>(12);
+    const a = new Array<number>(BLEND_SIZE),
+      b = new Array<number>(BLEND_SIZE);
     let checked = 0;
     // far enough in that the ground a point reads (its warp, the wander and the drift, and the
     // blend's own tiles) lies inside the chunk
@@ -427,8 +439,9 @@ describe('the wander of the borders between materials', () => {
         surfaceBlend(chunk, x, y, a);
         surfaceBlend(big, x + x0, y + y0, b);
         // the same materials and weights (the tile indexes differ by the map they index)
-        expect(a.slice(0, 4), `materials at ${x},${y}`).toEqual(b.slice(0, 4));
-        for (let k = 4; k < 8; k++) expect(a[k], `weight ${k} at ${x},${y}`).toBeCloseTo(b[k], 6);
+        expect(a.slice(0, SLOTS), `materials at ${x},${y}`).toEqual(b.slice(0, SLOTS));
+        for (let k = SLOT_WEIGHT; k < SLOT_TILE; k++)
+          expect(a[k], `weight ${k} at ${x},${y}`).toBeCloseTo(b[k], 6);
         const [u, v] = surfaceLocation(chunk, x, y),
           [p, q] = surfaceLocation(big, x + x0, y + y0);
         expect(u + x0).toBeCloseTo(p, 9);

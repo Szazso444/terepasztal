@@ -188,9 +188,9 @@ const CASES: Case[] = [
 
 /**
  * Hashes of the mesh implementation, the numbers rounded to `STEPS`. They are taken again when the shore
- * the streaks lie along moves (`borderWander`, `waterline`): then the implementation is not what changed.
+ * the streaks lie along moves (water/shore.ts, `waterline`): then the implementation is not what changed.
  */
-const GOLDEN: number[] = [3777145914, 2365113809, 3187220888, 2330561023, 1384145393];
+const GOLDEN: number[] = [3777145914, 1590636959, 3634779968, 3753030416, 1486999712];
 
 describe('drawStreaks draws what it always drew (#559)', () => {
   CASES.forEach((c, i) => {

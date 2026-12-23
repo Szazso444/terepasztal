@@ -28,6 +28,9 @@ import {
   MAX_WANDER,
   surfaceMaterial,
   surfaceColor,
+  SLOTS,
+  SLOT_TILE,
+  SLOT_WEIGHT,
   surfaceBlend,
   surfaceLocation,
   grassDetail,
@@ -87,10 +90,10 @@ describe('connected illustrated terrain', () => {
         expect(detail).toBeLessThanOrEqual(1);
         expect(Math.abs(detail - grassDetail(x + 0.001, y))).toBeLessThan(0.002);
         surfaceBlend(m, x, y, weights);
-        expect(weights.slice(4, 8).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
+        expect(weights.slice(SLOT_WEIGHT, SLOT_TILE).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
         const forest = weights
-          .slice(0, 4)
-          .reduce((n, t, i) => n + (t === 1 ? weights[i + 4] : 0), 0);
+          .slice(0, SLOTS)
+          .reduce((n, t, i) => n + (t === 1 ? weights[i + SLOT_WEIGHT] : 0), 0);
         if (forest > 1e-8 && forest < 1 - 1e-8) {
           softEdges++;
           // the warp's 0.4 tile (0.45 at the seam), the borders' wander and the open ground's drift

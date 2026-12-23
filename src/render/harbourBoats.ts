@@ -12,6 +12,7 @@ import { DIR_DX, DIR_DY } from '../engine/iso';
 import { seaward, type Harbour } from '../sim/harbour';
 import { levelAt } from '../world/elevation';
 import { Terrain, type GameMap } from '../world/tiles';
+import { JETTY } from './water/boats';
 import { BERTH, BOATS, PER_TILE, near, voyageAt, type Voyage } from './sailing';
 
 /** A boat's place at the jetty, from the middle of the footprint: tiles out and to one side. */
@@ -21,18 +22,43 @@ interface Place {
   side: number;
   /** the bow points this way: inland, or along the quay */
   bow: 'in' | 'along';
+  /** what its bow and its stern are tied to */
+  ropes: readonly [Post, Post];
+}
+/** A pile or a bollard a rope is made fast to: its foot, and the knot's height in world pixels. */
+export interface Post {
+  far: number;
+  side: number;
+  up: number;
 }
 /** The jetty's end (tools/asset-pipeline/harbour/render.py) and a boat's lane beside the deck. */
-export const JETTY_END = 2.44,
-  LANE = 0.42;
-/** The two that sail, one on each side of the jetty, and the dinghy that waits under the crane. */
-export const BERTHS: readonly Place[] = [
-  { id: 'fishing_blue', far: 1.62, side: LANE, bow: 'in' },
-  { id: 'fishing_brown', far: 1.62, side: -LANE, bow: 'in' },
-  { id: 'dinghy', far: 1.0, side: -0.69, bow: 'along' },
+export const JETTY_END = JETTY.end,
+  LANE = 0.5;
+/** The tall piles at both ends of the jetty, on one side of it. */
+const piles = (side: number): [Post, Post] => [
+  { far: JETTY.first, side: side * JETTY.side, up: 6.5 },
+  { far: JETTY.first + JETTY.step * (JETTY.pairs - 1), side: side * JETTY.side, up: 6.5 },
 ];
-/** Where a boat backing out begins to turn, and the bend it backs through. */
-const TURN_AT = 2.2,
+/** The two that sail, one on each side of the jetty, and the dinghy that lies along the quay. */
+export const BERTHS: readonly Place[] = [
+  { id: 'fishing_blue', far: 1.74, side: LANE, bow: 'in', ropes: piles(1) },
+  { id: 'fishing_brown', far: 1.74, side: -LANE, bow: 'in', ropes: piles(-1) },
+  {
+    id: 'dinghy',
+    far: 1.02,
+    side: 0.62,
+    bow: 'along',
+    ropes: [
+      { far: 0.73, side: 0.3, up: 5 },
+      { far: 0.73, side: 0.92, up: 5 },
+    ],
+  },
+];
+/**
+ * Where a boat backing out begins to turn: well past the end of the jetty, or closer to it where the
+ * water is tight; and the bend it backs through.
+ */
+const TURNS = [3, 2.6, 2.2],
   BEND = 0.55;
 /** Rounds looked for, the widest first: how far out and how far to the side, in tiles. */
 const ROUNDS = [
@@ -81,11 +107,14 @@ export function at(h: Harbour, far: number, side: number): { x: number; y: numbe
 }
 
 /** The boats of a harbour as they lie at its jetty. */
-export function moored(h: Harbour): { id: string; x: number; y: number; angle: number }[] {
+export function moored(
+  h: Harbour,
+): { id: string; x: number; y: number; angle: number; ropes: readonly [Post, Post] }[] {
   const out = seaward(h.rot),
     inland = Math.atan2(-DIR_DY[out], -DIR_DX[out]);
   return BERTHS.map((b) => ({
     id: b.id,
+    ropes: b.ropes,
     ...at(h, b.far, b.side),
     angle: b.bow === 'in' ? inland : inland + Math.PI / 2,
   }));
@@ -126,11 +155,11 @@ function straight(a: Step, b: Step): Step[] {
   }));
 }
 
-/** The round of the boat at `b`, `out` by `wide` tiles, turned toward `way` (1 or -1). */
-function round(b: Place, out: number, wide: number, way: number) {
+/** The round of the boat at `b` that backs to `turnAt`, `out` by `wide` tiles, turned toward `way` (1 or -1). */
+function round(b: Place, turnAt: number, out: number, wide: number, way: number) {
   const berth = { far: b.far, side: b.side },
-    turn = { far: TURN_AT, side: b.side },
-    backed = { far: TURN_AT + BEND, side: b.side - way * BEND },
+    turn = { far: turnAt, side: b.side },
+    backed = { far: turnAt + BEND, side: b.side - way * BEND },
     first = { far: backed.far + out * 0.45, side: b.side + way * wide },
     top = { far: backed.far + out, side: b.side + way * wide * 0.5 },
     last = { far: backed.far + out * 0.4, side: b.side };
@@ -203,45 +232,49 @@ export function planHarbour(
     if (b.bow !== 'in') return;
     const { half } = BOATS[b.id],
       away = Math.sign(b.side);
-    search: for (const [out, wide] of ROUNDS)
-      for (const way of [away, -away]) {
-        const steps = round(b, out, wide, way),
-          back = even(h, steps.astern, true),
-          on = even(h, steps.ahead, false),
-          swept = new Set<number>();
-        const passes = (p: { x: number; y: number }, r: number) => {
-          const tiles = near(map, p.x, p.y, r);
-          tiles?.forEach((i) => swept.add(i));
-          return tiles !== null && tiles.every(free);
-        };
-        // alongside the jetty the hull keeps to its own lane; out on the water it keeps its berth
-        const lane = (k: number, of: number, length: number, end: boolean) =>
-          (end ? length * (1 - k / of) : (length * k) / of) < TURN_AT - b.far + 0.3;
-        if (
-          !back.points.every((p, k) =>
-            passes(p, lane(k, back.points.length, back.length, false) ? half + 0.15 : half + BERTH),
-          ) ||
-          !on.points.every((p, k) =>
-            passes(p, lane(k, on.points.length, on.length, true) ? half + 0.15 : half + BERTH),
+    search: for (const turnAt of TURNS)
+      for (const [out, wide] of ROUNDS)
+        for (const way of [away, -away]) {
+          const steps = round(b, turnAt, out, wide, way),
+            back = even(h, steps.astern, true),
+            on = even(h, steps.ahead, false),
+            swept = new Set<number>();
+          const passes = (p: { x: number; y: number }, r: number) => {
+            const tiles = near(map, p.x, p.y, r);
+            tiles?.forEach((i) => swept.add(i));
+            return tiles !== null && tiles.every(free);
+          };
+          // alongside the jetty the hull keeps to its own lane; out on the water it keeps its berth
+          const lane = (k: number, of: number, length: number, end: boolean) =>
+            (end ? length * (1 - k / of) : (length * k) / of) < turnAt - b.far + 0.3;
+          if (
+            !back.points.every((p, k) =>
+              passes(
+                p,
+                lane(k, back.points.length, back.length, false) ? half + 0.15 : half + BERTH,
+              ),
+            ) ||
+            !on.points.every((p, k) =>
+              passes(p, lane(k, on.points.length, on.length, true) ? half + 0.15 : half + BERTH),
+            )
           )
-        )
-          continue;
-        for (const i of swept) mine.add(i);
-        const length = back.length + on.length;
-        found.set(n, {
-          id: b.id,
-          points: [...back.points, ...on.points],
-          length,
-          start: 0,
-          port: {
-            angles: [...back.angles, ...on.angles],
-            astern: back.length,
-            slow: COMING_IN,
-            rest: REST,
-          },
-        });
-        break search;
-      }
+            continue;
+          for (const i of swept) mine.add(i);
+          const length = back.length + on.length;
+          found.set(n, {
+            id: b.id,
+            points: [...back.points, ...on.points],
+            length,
+            start: 0,
+            port: {
+              angles: [...back.angles, ...on.angles],
+              astern: back.length,
+              slow: COMING_IN,
+              rest: REST,
+            },
+          });
+          break search;
+        }
   });
   for (const i of mine) taken.add(i);
   // the longest round and its rest set the time of all of them; `start` is a boat's turn, in seconds
@@ -261,7 +294,7 @@ export function planHarbour(
 }
 
 /** Moments of a cycle two boats are compared at. */
-const MOMENTS = 96;
+const MOMENTS = 128;
 /** The share of a cycle by which `b` runs before `a` so that they keep widest apart, near half. */
 function apart(a: Voyage, b: Voyage, cycle: number): number {
   const track = (v: Voyage) =>
@@ -301,7 +334,11 @@ export function outward(v: Voyage, port: Port, seconds: number): { far: number; 
   t -= port.rest;
   if (t <= 0) return { far: 0, pace: 0 };
   const back = port.astern / (speed * SLOW);
-  if (t < back) return { far: t * speed * SLOW, pace: -SLOW };
+  if (t < back) {
+    // it gathers way and loses it again before it turns
+    const u = t / back;
+    return { far: port.astern * u * u * (3 - 2 * u), pace: -SLOW * 6 * u * (1 - u) };
+  }
   t -= back;
   const main = v.length - port.astern - port.slow;
   if (t < main / speed) {
@@ -309,5 +346,10 @@ export function outward(v: Voyage, port: Port, seconds: number): { far: number; 
     return { far: port.astern + far, pace: 1 };
   }
   t -= main / speed;
-  return { far: Math.min(v.length - 1e-6, v.length - port.slow + t * speed * SLOW), pace: SLOW };
+  // from its full pace to none as it comes alongside
+  const u = Math.min(1, (t * speed * SLOW) / port.slow);
+  return {
+    far: Math.min(v.length - 1e-6, v.length - port.slow * (1 - u) ** 2),
+    pace: 1 - u,
+  };
 }

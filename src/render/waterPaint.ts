@@ -288,6 +288,8 @@ export interface RiverPoint {
   still: number;
   /** how much of the rest is the damp bank, 0 to 1 */
   bank: number;
+  /** tiles from its waterline: positive in the river's water, negative on the bank */
+  line?: number;
 }
 /** The share of the river's water at (x, y) of river tile `i`. */
 export function riverAt(
@@ -318,24 +320,24 @@ export function riverAt(
         );
   const cap = rimCap(c, map, i, a, b, wx, wy);
   if (cap > d) d = cap;
-  let water = 1 - smooth((d + 0.03) / 0.06);
+  const water = 1 - smooth((d + 0.03) / 0.06);
   let still = 0;
   const open = c.still[i];
   if (open)
     for (let s = 0; s < 4; s++) {
       if (!(open & (1 << s))) continue;
+      // the still water's own line opens the mouth (water/shore.ts)
       const e = 0.5 - (DX[s] * a + DY[s] * b);
-      // beside a mouth no spit of bank is left between the river and the still water
-      water = Math.max(water, 1 - smooth((e - 0.27) / 0.06));
       still = Math.max(still, smooth((0.55 - e) / 0.55) * 0.9);
     }
   const n = landscapeNoise(wx * 4.1 + 3, wy * 4.1 + 77, map.seed);
   out.water = water;
+  out.line = -d;
   out.still = still;
   out.bank = (1 - smooth((d - 0.01 - 0.11 * n) / 0.09)) * (1 - smooth((ac - 0.46) / 0.05));
 }
 
-const point: RiverPoint = { water: 0, still: 0, bank: 0 };
+const point: RiverPoint = { water: 0, still: 0, bank: 0, line: 0 };
 /** How much of (x, y) on river tile `i` is water. The painter and bridges read the same line. */
 export function riverWater(c: Channels, map: LandscapeMap, i: number, x: number, y: number) {
   riverAt(c, map, i, x, y, point);
