@@ -4000,11 +4000,13 @@ export class Game implements UiHost {
       this.camera.viewRect(),
     );
     if (this.camera.farness < FAR_CALM.from)
-      this.world.treeSway.update(
+      this.world.blow(
         this.clock.speed ? dt : 0,
         this.weather.wind,
+        this.season ?? 'spring',
         this.camera.viewRect(),
       );
+    else this.world.rest();
     this.world.wind = this.weather.wind;
     // paused, the weather does not tick, so a rain that began (or a setting turned on) meanwhile
     // would stay invisible: let what shows catch up with the weather in force in real time

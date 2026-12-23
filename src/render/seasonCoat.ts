@@ -206,7 +206,7 @@ void main() {
   if (winter > 0.0) {
     if (${is('leaf', 'bloom')}) {
       // what is left of a crown is its twigs, a red one's too
-      leafy = max(green, smoothstep(0.20, 0.30, c.r - c.g));
+      leafy = max(green, smoothstep(0.30, 0.42, (c.r - c.g) / max(c.r, 0.05)));
       c = mix(c, toned(vec3(0.62, 0.50, 0.42), light), leafy * 0.9 * winter);
     } else if (${is('grass', 'flower')}) {
       float dry = ${is('flower')} ? 1.0 : green;

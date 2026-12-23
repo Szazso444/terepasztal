@@ -1,7 +1,7 @@
 import {
   BufferImageSource,
   Container,
-  MeshSimple,
+  Mesh,
   RendererType,
   Sprite,
   Texture,
@@ -9,6 +9,8 @@ import {
   type TextureSource,
 } from 'pixi.js';
 import { buildTuftMeshes } from './grassTufts';
+import { GrassWind } from './grassWind';
+import type { WindState } from '../sim/wind';
 import { type LandscapeMap } from './landscapeModel';
 import { hiddenBy } from './cliffFace';
 import type { Yard } from './buildingYard';
@@ -230,6 +232,7 @@ export class Landscape {
   private view: View | null = null;
   private focusKey = '';
   private chunks = new Map<string, Chunk>();
+  private readonly grass = new GrassWind();
   private tint = 0xffffff;
   /** how much of the ground the winter's snow covers, 0..1 */
   private snow = 0;
@@ -293,6 +296,7 @@ export class Landscape {
       this.watchers.clear();
       // Nothing will be painted for anyone still waiting.
       this.settleWaiters();
+      this.grass.destroy();
       for (const c of this.chunks.values()) {
         c.before?.texture.destroy(true);
         if (c.base !== Texture.EMPTY) c.base.destroy(true);
@@ -514,7 +518,7 @@ export class Landscape {
       c.sharp = null;
     }
     this.show(c);
-    this.setTufts(c.details, data.grass, data.tint);
+    this.setTufts(c.details, data.grass, data.tint, data.left, data.top);
     c.details.position.set(data.left, data.top);
     this.paintCount++;
     this.paintMilliseconds += data.ms;
@@ -705,21 +709,27 @@ export class Landscape {
       });
   }
   /** Replaces a chunk's tufts with one mesh per colour group, or none for `null`. */
-  private setTufts(details: Container, grass: ArrayLike<number> | null, tint: number) {
-    for (const old of details.removeChildren()) old.destroy();
-    if (!grass) return;
-    for (const m of buildTuftMeshes(grass, tint)) {
-      if (m.indices.length === 0) continue;
-      const mesh = new MeshSimple({
-        texture: Texture.WHITE,
-        vertices: m.positions,
-        uvs: new Float32Array(m.positions.length),
-        indices: m.indices,
-      });
-      mesh.tint = m.colour;
-      mesh.alpha = m.alpha;
-      details.addChild(mesh);
+  private setTufts(
+    details: Container,
+    grass: ArrayLike<number> | null,
+    tint: number,
+    left = 0,
+    top = 0,
+  ) {
+    for (const old of details.removeChildren()) {
+      // its geometry is its own, the shader is not
+      const { geometry } = old as Mesh;
+      old.destroy();
+      geometry.destroy(true);
     }
+    if (!grass) return;
+    const bends = this.gpu?.type === RendererType.WEBGL && typeof document !== 'undefined';
+    for (const m of buildTuftMeshes(grass, tint, left, top))
+      if (m.indices.length) details.addChild(this.grass.mesh(m, bends));
+  }
+  /** `dt` seconds later, in this wind: the grass bends. */
+  blow(dt: number, wind: WindState) {
+    this.grass.update(dt, wind);
   }
   add(x: number, y: number, w: number, h: number) {
     const id = `${x},${y}`;
