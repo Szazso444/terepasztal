@@ -1537,6 +1537,7 @@ export class BuildController {
     if (!inMap) {
       if (this.ghost) this.ghost.visible = false;
       this.ghostDiamond.visible = false;
+      this.world.wireGhost?.([], tool.supply);
       return;
     }
     const check = this.builder.checkSupply(t.x, t.y, tool.supply);
