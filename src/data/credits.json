@@ -901,6 +901,14 @@
       "author": "Petr Š.",
       "url": "https://3dwarehouse.sketchup.com/model/444bba0774dabe0d1d8ef23228237d0b",
       "licence": "3dw-gml"
+    },
+    {
+      "kind": "3D model",
+      "vehicles": ["coil_wagon"],
+      "title": "ERR - Steel Coil Transporter - Shimmns",
+      "author": "trainboy2004",
+      "url": "https://3dwarehouse.sketchup.com/model/a9c9ad88e5b800ae810c01b1498aa2b",
+      "licence": "3dw-gml"
     }
   ]
 }

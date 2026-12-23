@@ -2946,5 +2946,34 @@
     },
     "smoke": [],
     "lamps": []
+  },
+  "coil_wagon": {
+    "tiles": 1.931,
+    "sprite": true,
+    "trucks": {
+      "body": [0, 1]
+    },
+    "wheels": {
+      "body-t0": {
+        "phases": 8,
+        "cycle": 0.117753,
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.117753,
+        "integrated": true
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0
+    },
+    "smoke": [],
+    "lamps": [],
+    "load": {
+      "none": true
+    }
   }
 }
