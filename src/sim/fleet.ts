@@ -254,9 +254,17 @@ export class Fleet {
   autoSchedule(
     depot: Station | undefined = this.builder.depots()[0],
     classes?: ReadonlySet<TrackClass>,
+    takes?: ReadonlySet<string>,
   ): StopPlan[] {
     // with no line of its own it gets the others' stops, so the gates say why it cannot go
-    const best = depot && (this.lines(depot, classes)[0] ?? this.lines(depot)[0]);
+    const usable = depot ? this.lines(depot, classes) : [];
+    // the best line a train may run without jamming that makes something the wagons take
+    const useful = takes?.size
+      ? usable.find(
+          (l) => !l.jams && l.stops.some((s) => s.producedCargo().some((c) => takes.has(c))),
+        )
+      : undefined;
+    const best = depot && (useful ?? usable[0] ?? this.lines(depot)[0]);
     return this.loopOf(best ? best.stops : this.stationsServedBy(depot));
   }
 
@@ -819,7 +827,8 @@ export class Fleet {
     const auto = stops.length < 2;
     if (auto) {
       const defs = [...picked.map((l) => l.def), ...wagonIds.map((id) => wagonDef(id))];
-      stops = this.autoSchedule(depot, consistAccess(defs).classes);
+      const takes = new Set(wagonIds.flatMap((id) => wagonDef(id).accepts ?? []));
+      stops = this.autoSchedule(depot, consistAccess(defs).classes, takes);
     }
     if (stops.length < 2 && mode !== 'maintenance')
       return { gate: null, depot, reason: STR.fleet.needTwoStops, stops, routeFailed: false };
@@ -878,7 +887,8 @@ export class Fleet {
     if (typeof depot === 'string') return depot;
     let stops = schedule.map((s) => (typeof s === 'number' ? defaultStop(s) : s));
     const auto = stops.length < 2;
-    if (auto) stops = this.autoSchedule(depot, t.access.classes);
+    const takes = new Set(t.wagons.flatMap((w) => w.def.accepts ?? []));
+    if (auto) stops = this.autoSchedule(depot, t.access.classes, takes);
     if (stops.length < 2 && mode !== 'maintenance') return STR.fleet.needTwoStops;
     t.schedule = stops;
     return { train: t, depot, auto, locoItems: locoItems as Item[], wagonItems: wagons as Item[] };

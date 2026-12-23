@@ -7,13 +7,7 @@
 import type { Cost } from '../data/content';
 import type { Builder } from './build';
 import type { Fleet } from './fleet';
-import {
-  layPassingLoop,
-  loopRoom,
-  planPassingLoop,
-  type LoopPlan,
-  type LoopReason,
-} from './passingLoop';
+import { fittingLoop, layPassingLoop, type LoopPlan, type LoopReason } from './passingLoop';
 import {
   carrierFor,
   fuelTrouble,
@@ -175,8 +169,16 @@ export class TrainLoop {
    */
   jams(goal: TrainGoal): boolean {
     if (!this.deps.fleet.trains.length) return false;
+    const gate = this.gateOf(goal);
+    return !!gate && this.deps.fleet.jamsFrom(gate);
+  }
+
+  /** The gate the goal would roll out of, else that of the line it would take. */
+  private gateOf(goal: TrainGoal) {
     const depot = sendDepot(goal, this.deps);
-    return !!depot && !!lineFor(depot, [...goal.locos, ...goal.wagons], this.deps.fleet)?.jams;
+    if (!depot) return null;
+    const out = this.deps.fleet.previewModels(goal.locos, goal.wagons, [], depot.id, 'schedule');
+    return out.gate ?? lineFor(depot, [...goal.locos, ...goal.wagons], this.deps.fleet)?.gate;
   }
 
   /** A siding long enough for the goal's train and those out, on the line it would take. */
@@ -187,8 +189,8 @@ export class TrainLoop {
       fleet.consistLength(goal.locos, goal.wagons),
       ...fleet.trains.map((t) => t.length),
     );
-    const models = [...goal.locos, ...goal.wagons];
-    return planPassingLoop(this.deps, depot && lineFor(depot, models, fleet), loopRoom(longest));
+    const gate = depot && this.gateOf(goal);
+    return fittingLoop(this.deps, gate ? { gate } : null, longest);
   }
 
   /** What laying a passing loop for this goal would take; asked when `jams(goal)` says so. */

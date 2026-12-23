@@ -148,6 +148,19 @@ describe('a passing loop', () => {
 
   it('says why where none fits', () => {
     const { loop, goal } = line('narrow', 6);
-    expect(loop.passingLoop(goal)).toEqual({ reason: 'noStraight' });
+    const long = { ...goal, wagons: Array<string>(12).fill('mine_tub') };
+    expect(loop.passingLoop(long)).toEqual({ reason: 'noStraight' });
+  });
+
+  it('lays a short siding where the straights are too short for a roomy one', () => {
+    const { w, depot, loop, goal } = line('narrow', 10);
+    send(w, depot, goal);
+    run(w, 0.3);
+    expect(loop.passingLoop(goal)).toMatchObject({ affordable: true });
+    loop.layLoop(goal);
+    send(w, depot, goal);
+    const r = run(w, 20);
+    expect(r.worst).toBeLessThan(60);
+    for (const a of r.arrivals) expect(a).toBeGreaterThan(5);
   });
 });

@@ -24,6 +24,8 @@ export type SupplyDeps = Pick<
 
 /** A good made longer than this from now is worth a further maker. */
 const SLOW_DAYS = 3;
+/** The share of what the works would take that has to come in for one more to be worth it. */
+const FED = 0.75;
 /** How many inputs down a standing works or an unaffordable maker is followed. */
 const DEPTH = 2;
 /** A good that will take longer than this to make is offered at the market too, days. */
@@ -365,6 +367,31 @@ function buyable(good: string, want: number, deps: SupplyDeps) {
     : null;
 }
 
+/** A purchase is for the last pieces: at most this share of the need, unless money is plenty. */
+const BUY_SHARE = 0.25;
+const PLENTY = 8000;
+
+function lastPieces(short: number, need: number, deps: SupplyDeps) {
+  return short <= need * BUY_SHARE || deps.economy.money > PLENTY;
+}
+
+/**
+ * The input a further works of this kind would stand for: the first of its recipe made more slowly
+ * than the works there are and the new one take it, with little of it in store. Null with none.
+ */
+function starved(defId: string, deps: SupplyDeps): { good: string; need: number } | null {
+  const def = content.buildings.find((b) => b.id === defId)!;
+  for (const [input, batch] of Object.entries(def.recipe.in)) {
+    let demand = (batch * def.perWeek) / 7;
+    for (const b of deps.builder.buildings.values())
+      demand += ((buildingRecipe(b).in[input] ?? 0) * buildingDef(b.id).perWeek) / 7;
+    const supply = findMakers(input, deps).reduce((a, f) => a + f.maker.perDay, 0);
+    const have = deps.stores.selected?.get(input) ?? 0;
+    if (supply < demand * FED) return { good: input, need: have + demand * SLOW_DAYS };
+  }
+  return null;
+}
+
 /** Money a purchase should leave behind. */
 const MONEY_KEPT = 500;
 /** What is sold last: what is built with and what trains and crews live on. */
@@ -468,13 +495,21 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
     // one more helps only where the ones there are do: a standing one, or one no train empties,
     // is not helped by a second
     const busy = found.every((f) => f.maker.state === 'running');
-    if (busy && (days === null ? coming && found.length < MAKERS_ENOUGH : days > SLOW_DAYS))
-      return { kind: 'more', maker: def.maker, defId: def.defId };
+    if (busy && (days === null ? coming && found.length < MAKERS_ENOUGH : days > SLOW_DAYS)) {
+      const lack = def.maker === 'works' ? starved(def.defId, deps) : null;
+      if (!lack) return { kind: 'more', maker: def.maker, defId: def.defId };
+      // a further works would only stand: more of its input comes first, and from a maker, not
+      // the desk
+      const next = deeper(lack.good, lack.need);
+      if (next && next.kind !== 'wait' && next.kind !== 'buy' && next.kind !== 'sell') return next;
+    }
   }
   const bought = buyable(good, short, deps);
   // a purchase that would leave next to nothing comes after a sale of what is spare
   const rich = !!bought && deps.economy.money - bought.money >= MONEY_KEPT;
-  if (bought && rich && bought.units >= short) return { kind: 'buy', ...bought };
+  // the maker comes first: the desk is for what is nearly there
+  const last = lastPieces(short, need, deps);
+  if (bought && rich && last && bought.units >= short) return { kind: 'buy', ...bought };
   if (days !== null || coming) return { kind: 'wait', days };
   if (def && spend && !affordable) {
     const lacking = spend.missing(def.cost);
@@ -483,7 +518,7 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
       if (next) return { ...build(def), lacking, next };
     }
   }
-  if (bought && rich && bought.units >= short / 2) return { kind: 'buy', ...bought };
+  if (bought && rich && last && bought.units >= short / 2) return { kind: 'buy', ...bought };
   // spare goods first; what is built with and lived on only when there is nothing else to do
   return (
     sale(good, short, deps, KEPT) ??
@@ -589,7 +624,9 @@ export function supplyAdvice(good: string, need: number, deps: SupplyDeps): Supp
   if (dry?.trains.length) fix = dry.fix;
   const short = need - have;
   const bought =
-    !dry?.trains.length && chainDays(fix, short, perDay) > LONG_DAYS
+    !dry?.trains.length &&
+    chainDays(fix, short, perDay) > LONG_DAYS &&
+    lastPieces(short, need, deps)
       ? buyable(good, short, deps)
       : null;
   return {

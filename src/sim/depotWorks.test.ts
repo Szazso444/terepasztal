@@ -86,7 +86,7 @@ describe('a works beside a depot (depotWorksReach)', () => {
 
 describe('tanks follow the fuel use', () => {
   const engine = (level = 1) =>
-    new Train([{ uid: 1, def: locoDef('mav490'), level, mode: 'lead', inCab: false }], 't', 1);
+    new Train([{ uid: 1, def: locoDef('mav490'), level, inCab: false }], 't', 1);
 
   it('keep their size at 1, the value of an old save, and shrink with a lighter burn', () => {
     const full = locoDef('mav490').fuelCap!;

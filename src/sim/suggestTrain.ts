@@ -19,7 +19,8 @@ import { gaugeOf } from './compat';
 import { gameMode } from './gameMode';
 import { MAX_WAGONS } from './fleet';
 import type { Station } from './stations';
-import { goalDepot, goalOf, goalPlan, sendDepot } from './trainGoal';
+import { fittingLoop, type LoopBuildDeps } from './passingLoop';
+import { goalDepot, goalOf, goalPlan, lineFor, sendDepot } from './trainGoal';
 import type { Blocker, GoalDeps, TrainGoal } from './trainGoal';
 
 /** Days of fuel under which no further engine that burns it is wanted. */
@@ -61,6 +62,27 @@ function wantedGoods(deps: GoalDeps): Set<string> {
       if (s.stored(good) >= 5 && !fetched(s.id, good)) out.add(good);
   }
   return out;
+}
+
+/** What every train is paid in and only a train brings, the one built with first. */
+const RAW = ['wood', 'stone'];
+
+/**
+ * The raw materials no train fetches: the lines the production chain still needs. None on Easy,
+ * where a yard's goods go straight to the stock.
+ */
+export function missingHauls(deps: GoalDeps): string[] {
+  if (gameMode() === 'easy') return [];
+  return RAW.filter(
+    (good) =>
+      !deps.fleet.trains.some(
+        (t) =>
+          t.wagons.some((w) => w.def.accepts?.includes(good)) &&
+          t.schedule?.some((s) =>
+            deps.builder.stationById(s.stationId)?.producedCargo().includes(good),
+          ),
+      ),
+  );
 }
 
 /** Days of one stop's output a suggested train is filled to. */
@@ -168,6 +190,8 @@ interface Candidate {
   moves: number;
   /** its wagons take something wanted */
   serves: number;
+  /** it takes a raw material no train fetches: 2 the first of them, 1 another */
+  line: number;
   /** it asks for one more of the engine just built */
   again: number;
   /** it asks for an engine while the coal does not last */
@@ -284,9 +308,32 @@ function hasRoom(goal: TrainGoal, deps: GoalDeps): boolean {
   return !lines.length || lines.some((l) => !l.jams) || deps.fleet.freeGates(depot).length > 0;
 }
 
+/**
+ * Whether a passing loop can be had on the line a crowded goal would take: without one the train
+ * could not be sent, and it is no goal. Unknown, so no, where the builder cannot lay track.
+ */
+function canPass(goal: TrainGoal, deps: GoalDeps): boolean {
+  const depot = sendDepot(goal, deps);
+  if (!depot || !('checkLine' in deps.builder)) return false;
+  const line = lineFor(depot, [...goal.locos, ...goal.wagons], deps.fleet);
+  const longest = Math.max(
+    deps.fleet.consistLength(goal.locos, goal.wagons),
+    ...deps.fleet.trains.map((t) => t.length),
+  );
+  return !('reason' in fittingLoop(deps as unknown as LoopBuildDeps, line, longest));
+}
+
 function drawPayable(goal: TrainGoal, deps: GoalDeps): boolean {
   const id = goal.locos[0];
   return deps.crafting.drawOff('loco', craftTier(id)) !== 'funds';
+}
+
+/** Money left after a card, under which a new engine's recipe is not put forward. */
+const MONEY_AFTER_DRAW = 5000;
+
+function drawSpare(goal: TrainGoal, deps: GoalDeps): boolean {
+  const price = deps.crafting.unlockPrice('loco', craftTier(goal.locos[0]));
+  return deps.crafting.freeDraws > 0 || deps.economy.money >= price + MONEY_AFTER_DRAW;
 }
 
 /** A line of its own is part of the way to a goal, not a reason to leave it out. */
@@ -326,8 +373,11 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
     });
   };
   const locos = available('loco');
-  // only wagons with something to fetch: room for goods nobody makes is no better train
+  // only wagons with something to fetch: room for goods nobody makes is no better train, a raw
+  // material apart that no train fetches yet
+  const missing = missingHauls(deps);
   const made = madeGoods(deps);
+  if (made.size) for (const good of missing) made.add(good);
   const wagons = available('wagon').filter((id) => {
     const d = wagonDef(id);
     return freight(d) && (!made.size || (d.accepts ?? []).some((c) => made.has(c)));
@@ -350,7 +400,12 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
       for (const w of wagons) goals.push({ ...same, wagons: [...same.wagons, w] });
   }
 
+  const narrowOnly = inventory.items
+    .filter((i) => i.kind === 'loco')
+    .every((i) => gaugeOf(itemDef(i.defId)) === 'narrow');
   const candidates: Candidate[] = [];
+  // those with nowhere to pass yet: a passing loop or a depot would take them
+  const crowded: Candidate[] = [];
   const wanted = wantedGoods(deps);
   const newest = crafting.lastEngine;
   const coalShort = fuelDays('coal', deps) < FUEL_DAYS;
@@ -366,13 +421,19 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
     if (!plan.toBuild.length || plan.unlearned.length || !plan.blockers.every(ownLine)) continue;
     if (!goalDepot(goal, deps)) continue;
     // a train with nowhere to pass would only block the one out there
-    if (!hasRoom(goal, deps) || standsDry(goal, deps)) continue;
+    if (standsDry(goal, deps)) continue;
+    const list = hasRoom(goal, deps) ? candidates : crowded;
     const price = Object.entries(plan.cost).reduce((a, [k, v]) => a + v * cargoDef(k).price, 0);
-    candidates.push({
+    list.push({
       goal,
       price,
       moves: room * Math.min(...engines.map((d) => d.speed)),
       serves: Number(cars.some((d) => d.accepts?.some((c) => wanted.has(c)))),
+      line: missing.reduce(
+        (a, good, i) =>
+          Math.max(a, cars.some((d) => d.accepts?.includes(good)) ? missing.length - i : 0),
+        0,
+      ),
       again: Number(!!newest && plan.toBuild.includes(newest)),
       // no engine the store has no coal for, and none while the fleet's coal runs out
       burns: Number(
@@ -383,9 +444,16 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
     });
   }
 
-  const near = [...candidates].sort(
+  // a crowded line is still a way on where the other is a card that empties the purse
+  const found = !candidates.length || narrowOnly ? wishGoal(deps) : null;
+  const pool =
+    candidates.length || (found && drawSpare(found, deps))
+      ? candidates
+      : crowded.filter((c) => canPass(c.goal, deps));
+  const near = [...pool].sort(
     (a, b) =>
       a.burns - b.burns ||
+      b.line - a.line ||
       a.again - b.again ||
       b.serves - a.serves ||
       a.price - b.price ||
@@ -393,13 +461,11 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
   )[0];
   const big =
     near &&
-    candidates
+    pool
       .filter((c) => c.moves > near.moves && c.again <= near.again && c.burns <= near.burns)
       .sort((a, b) => b.serves - a.serves || b.moves - a.moves || a.price - b.price)[0];
-  const narrowOnly = inventory.items
-    .filter((i) => i.kind === 'loco')
-    .every((i) => gaugeOf(itemDef(i.defId)) === 'narrow');
-  const wished = narrowOnly || !big ? wishGoal(deps) : null;
+  const wish0 = found ?? (!big ? wishGoal(deps) : null);
+  const wished = wish0 && (drawSpare(wish0, deps) || !near) ? wish0 : null;
   // alone it is the only thing to do: not offered while its card cannot be paid, as the card then
   // has no next step to give
   const wish =

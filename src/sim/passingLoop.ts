@@ -278,6 +278,23 @@ export function planPassingLoop(
   return { reason: 'noRoom' };
 }
 
+/**
+ * The loop for trains up to `longest` tiles on the line: a roomy siding, and where no stretch of a
+ * line without one takes it, the longest siding that does and that the trains still fit.
+ */
+export function fittingLoop(
+  deps: LoopBuildDeps,
+  line: { gate: Tile } | null | undefined,
+  longest: number,
+): LoopPlan | { reason: LoopReason } {
+  let plan = planPassingLoop(deps, line, loopRoom(longest));
+  // only a line with no loop yet takes a tight one: a further loop is worth waiting for room for
+  if (line && ringsFrom(deps.builder.track, line.gate).count > 0) return plan;
+  for (let room = loopRoom(longest) - 1; 'reason' in plan && room >= Math.ceil(longest); room--)
+    plan = planPassingLoop(deps, line, room);
+  return plan;
+}
+
 /** Lay a planned loop and pay for it; false, changing nothing, when it cannot be paid. */
 export function layPassingLoop(deps: LoopBuildDeps, plan: LoopPlan): boolean {
   return deps.builder.placeLine(plan.pieces);

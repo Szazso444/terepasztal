@@ -208,7 +208,7 @@ export class ObedientPlayer extends LoopPlayer {
     const blocked = new Set([k(site)]);
     const leg = this.route(from, d, beside, blocked);
     // nobody runs a narrow line round half the start land
-    if (!leg || leg.tiles.length > 30) return false;
+    if (!leg || leg.tiles.length > 45) return false;
     this.grow(line, leg.tiles.slice(1));
     return beside(line.tiles.at(-1)!.x, line.tiles.at(-1)!.y);
   }
@@ -278,12 +278,19 @@ export class ObedientPlayer extends LoopPlayer {
     let offer = this.loop.passingLoop(goal);
     if ('reason' in offer && offer.reason === 'noStraight') {
       const depot = sendDepot(goal, this.w);
-      const gate = depot && this.w.fleet.lines(depot)[0]?.gate;
+      const gate =
+        depot &&
+        (this.w.fleet.previewModels(goal.locos, goal.wagons, [], depot.id, 'schedule').gate ??
+          this.w.fleet.lines(depot)[0]?.gate);
       const line = this.own.find((l) => gate && k(l.gate) === k(gate));
       if (line && this.pay([['straight', LOOP + 14]], line.cls) && this.stretch(line, LOOP + 4))
         offer = this.loop.passingLoop(goal);
     }
-    if ('reason' in offer) return `no passing loop: ${offer.reason}`;
+    // no loop to be had: the card's trains cannot run, so the goal is put down for another
+    if ('reason' in offer) {
+      this.loop.setGoal(null);
+      return `no passing loop: ${offer.reason}`;
+    }
     if (!offer.affordable) {
       for (const [id, v] of Object.entries(offer.cost)) {
         const lack = Math.ceil(v - this.bank.get(id));
@@ -326,8 +333,76 @@ export class ObedientPlayer extends LoopPlayer {
     return false;
   }
 
+  /** Lines a new yard of `good` may go on: a free gate first, then where a train can take it. */
+  private linesFor(depot: Station, good: string): Line[] {
+    const takes = (l: Line) =>
+      this.w.fleet.trains.some(
+        (t) =>
+          t.wagons.some((w) => w.def.accepts?.includes(good)) &&
+          t.schedule.some((s) => {
+            const st = this.w.builder.stationById(s.stationId);
+            return (
+              !!st &&
+              this.w.builder.platformTiles(st).some((p) => l.tiles.some((r) => k(r) === k(p)))
+            );
+          }),
+      );
+    const lines = this.own
+      .filter((l) => l.depot === depot)
+      .sort((a, b) => Number(takes(b)) - Number(takes(a)) || a.tiles.length - b.tiles.length);
+    const gate = this.gatesLeft(depot)[0];
+    return gate ? [this.newLine(depot, gate), ...lines] : lines;
+  }
+
+  /**
+   * A yard where the ground is good, as a player does who sees the yield before placing: the best
+   * few sites not far off, the line run to the first of them it reaches.
+   */
+  private placeYard(depot: Station, id: string): string {
+    const why = this.cannotPay(id);
+    if (why) return why;
+    const good = stationDef(id).produces[0].cargo;
+    const dist = (t: Tile) => Math.abs(t.x - depot.x) + Math.abs(t.y - depot.y);
+    const score = (t: Tile) => this.factor(t, id) - 0.012 * dist(t);
+    const sites = this.tiles()
+      .filter((t) => dist(t) > 5 && dist(t) < 40 && this.standsOn(t, id))
+      .map((t) => ({ t, s: score(t) }))
+      .sort((a, b) => b.s - a.s)
+      // the best of each patch of ground, so that one out of reach does not stand for all
+      .filter(
+        (v, i, all) =>
+          all.findIndex((o) => o.t.x >> 2 === v.t.x >> 2 && o.t.y >> 2 === v.t.y >> 2) === i,
+      )
+      .slice(0, 60);
+    // only a narrow line bends to a site; a wider one is grown straight (`placeStop`)
+    const lines = this.linesFor(depot, good).filter((l) => l.cls === 'narrow');
+    let done = '';
+    for (const { t } of sites) {
+      for (const line of lines) {
+        this.pay(
+          [
+            ['straight', 24],
+            ['curve', 4],
+          ],
+          line.cls,
+        );
+        if (this.toward(line, t) && this.tryStation(id, t)) {
+          done = 'laid track and placed';
+          break;
+        }
+      }
+      if (done) break;
+    }
+    for (const l of lines) if (!l.tiles.length) this.own.splice(this.own.indexOf(l), 1);
+    return done || `no spot for ${id}`;
+  }
+
   /** A station beside the track, on the best ground; the track is run out to better ground. */
   private placeStationNear(id: string): string {
+    if (stationDef(id).terrain && stationDef(id).produces.length && !stationDef(id).staple) {
+      const done = this.placeYard(this.depot, id);
+      if (done.endsWith('placed')) return done;
+    }
     const why = this.cannotPay(id);
     if (why) return why;
     const narrow = this.own.filter((l) => l.cls === 'narrow');
@@ -383,6 +458,10 @@ export class ObedientPlayer extends LoopPlayer {
   private placeStop(depot: Station, id: string): string {
     const why = this.cannotPay(id);
     if (why) return why;
+    if (stationDef(id).terrain && !stationDef(id).staple) {
+      const done = this.placeYard(depot, id);
+      if (done.endsWith('placed')) return done;
+    }
     const gate = this.w.fleet.freeGates(depot)[0];
     if (!gate) return 'no free gate';
     const line = this.own.find((l) => k(l.gate) === k(gate)) ?? this.newLine(depot, gate);
@@ -390,13 +469,15 @@ export class ObedientPlayer extends LoopPlayer {
       this.pay([['straight', 30]], line.cls);
       this.straightOn(line, 30 - line.tiles.length);
     }
-    for (const r of line.tiles)
-      for (const dir of DIRS) {
-        const t = step(r, dir);
-        // past the gate's own room, so a train standing there leaves the gate clear
-        const far = Math.abs(t.x - gate.x) + Math.abs(t.y - gate.y) > 4;
-        if (far && !this.railSet.has(k(t)) && this.tryStation(id, t)) return 'placed';
-      }
+    // the best ground beside the line there is
+    const along = line.tiles
+      .flatMap((r) => DIRS.map((dir) => step(r, dir)))
+      .sort((a, b) => this.factor(b, id) - this.factor(a, id));
+    for (const t of along) {
+      // past the gate's own room, so a train standing there leaves the gate clear
+      const far = Math.abs(t.x - gate.x) + Math.abs(t.y - gate.y) > 4;
+      if (far && !this.railSet.has(k(t)) && this.tryStation(id, t)) return 'placed';
+    }
     const sites = this.tiles()
       .filter((t) => Math.abs(t.x - gate.x) + Math.abs(t.y - gate.y) > 5 && this.standsOn(t, id))
       .map((t) => ({
@@ -642,8 +723,16 @@ export class ObedientPlayer extends LoopPlayer {
       case 'stop': {
         const takes = new Set(goal.wagons.flatMap((id) => wagonDef(id).accepts ?? []));
         const open = STATION_DEFS.filter((d) => !d.depot && d.tier <= this.w.economy.tier);
+        // what the chain is built of first: wood, stone, then whatever the wagons take
         const def =
-          open.find((d) => d.produces.some((p) => takes.has(p.cargo))) ?? stationDef('farm');
+          ['wood', 'stone']
+            .filter(
+              (g) =>
+                takes.has(g) && !this.w.builder.stations.some((s) => s.producedCargo().includes(g)),
+            )
+            .map((g) => open.find((d) => d.produces.some((p) => p.cargo === g)))[0] ??
+          open.find((d) => d.produces.some((p) => takes.has(p.cargo))) ??
+          stationDef('farm');
         return this.placeStop(this.w.builder.stationById(b.depotId)!, def.id);
       }
       default:

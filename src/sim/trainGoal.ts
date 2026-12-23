@@ -49,6 +49,7 @@ export interface LoopDeps {
     | 'freeGates'
     | 'runShort'
     | 'tankCoal'
+    | 'consistLength'
   >;
   inventory: Inventory;
   crafting: Crafting;
