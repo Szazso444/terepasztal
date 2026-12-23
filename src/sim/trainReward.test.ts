@@ -34,7 +34,7 @@ describe('TrainRewards', () => {
       for (const s of w.builder.stations) s.tick(0.1);
       w.fleet.tick(0.1, now);
       const due = rewards.update(now);
-      if (!due.length) expect(train.state === 'loading' || stored === 0).toBe(true);
+      if (!due.length) expect(train.state === 'loading' || stored < 1).toBe(true);
       told.push(...due);
     }
     expect(told).toHaveLength(1);
@@ -47,6 +47,19 @@ describe('TrainRewards', () => {
       w.fleet.tick(0.1, now);
       expect(rewards.update(now)).toEqual([]);
     }
+  });
+
+  it('waits for a whole unit or money: a fraction set down is nothing to tell', () => {
+    const { w, depot, uids } = world();
+    const rewards = new TrainRewards(w.fleet);
+    const train = w.fleet.create([...uids[0]], [...uids[1]], [], undefined, 'schedule', depot.id);
+    if (typeof train === 'string') throw new Error(train);
+    rewards.watch(train, 0);
+    train.state = 'moving';
+    train.trip.delivered.wheat = 0.2;
+    expect(rewards.update(10)).toEqual([]);
+    train.trip.delivered.wheat = 1.2;
+    expect(rewards.update(20)).toHaveLength(1);
   });
 
   it('drops a train that left service', () => {

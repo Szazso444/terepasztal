@@ -83,7 +83,10 @@ describe('supplyAdvice: never a dead end', () => {
   it('asks for the trade desk or a maker when nothing makes the good', () => {
     const w = world('normal');
     w.economy.money = 100000;
-    expect(supplyAdvice('iron', 50, w).fix.kind).toBe('buy');
+    const fix = supplyAdvice('iron', 50, w).fix;
+    expect(fix.kind).toBe('buy');
+    // the good is named, so a button deep in a chain of inputs buys the right one
+    expect(fix.kind === 'buy' && fix.good).toBe('iron');
     w.stores.selected!.add('wood', 1000);
     w.stores.selected!.add('stone', 1000);
     w.stores.selected!.add('iron', 10);

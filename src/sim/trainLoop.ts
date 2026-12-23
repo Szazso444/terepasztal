@@ -35,6 +35,8 @@ export interface LoopEvents {
   built?: (models: string[]) => void;
   /** a train of the loop rolled out */
   sent?: (train: Train, built: string[]) => void;
+  /** the first standard depot brought recipes with it */
+  learned?: (models: string[]) => void;
   /** a train's first round brought something */
   reward?: (reward: TrainReward) => void;
 }
@@ -112,8 +114,16 @@ export class TrainLoop {
     for (const l of this.listeners) l.sent?.(train, built);
   }
 
-  /** Once in a while (a few times a second at most): tells the rewards that have come due. */
+  /**
+   * Once in a while (a few times a second at most, also while the clock stands): the first standard
+   * depot brings the basic wagons' recipes, in a game that was going already too, and the rewards
+   * that have come due are told.
+   */
   tick() {
+    if (this.deps.builder.depotsOf('regular').length) {
+      const models = this.deps.crafting.learnBasics();
+      if (models.length) for (const l of this.listeners) l.learned?.(models);
+    }
     for (const r of this.rewards.update(this.now())) for (const l of this.listeners) l.reward?.(r);
   }
 }

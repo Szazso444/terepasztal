@@ -173,6 +173,7 @@ import {
 } from './sim/save';
 import { pruneUnknownContent, type PruneReport } from './sim/saveContent';
 import { TrainLoop } from './sim/trainLoop';
+import { GoalMarksLayer, marksOf } from './render/goalMarks';
 import { ContractDispatcher } from './sim/contractDispatch';
 import { Station, resetStationIds, stationDef, stationGates, weeklyOutput } from './sim/stations';
 import { ensureStartDepot, startDepotKind } from './sim/startDepot';
@@ -214,7 +215,7 @@ import { BuildingPanel } from './ui/buildingPanel';
 import { Floaters } from './render/floaters';
 import { MoneyFeed, spendIsShown } from './ui/moneyFeed';
 import { MoneyFloaters } from './ui/moneyFloaters';
-import { Halos } from './render/halo';
+import { Halos, buildingHeight } from './render/halo';
 import { WorkBars } from './render/workBars';
 import { SituationBadges } from './render/situationBadges';
 import { shedRails } from './render/shedRails';
@@ -384,6 +385,8 @@ export class Game implements UiHost {
   crafting!: Crafting;
   /** the desk of the train loop: the goal, building it, sending it out (src/sim/trainLoop.ts) */
   trainLoop!: TrainLoop;
+  /** marks over what makes the goal's short goods */
+  private goalMarks!: GoalMarksLayer;
   /** every town's, depot's and warehouse's goods; building pays from them */
   stores = new StoreRegistry();
   power!: PowerGrid;
@@ -1782,6 +1785,12 @@ export class Game implements UiHost {
       return { x: p.x + off.dx, y: p.y + off.dy - 33 };
     });
     this.world.overlay.addChild(this.powerLines.root);
+    this.goalMarks = new GoalMarksLayer(
+      this.world.overlay,
+      this.atlas,
+      (x, y) => this.world.surfacePoint(x, y),
+      buildingHeight,
+    );
     this.applySeason(true);
     this.applySettings();
     // a train on a beam line rides the beam's top, its skirts down the sides
@@ -4109,11 +4118,20 @@ export class Game implements UiHost {
       const tips = this.computeTips();
       this.advisor.update(tips, this.notices.list);
       this.updateGoalLine(tips);
-      if (this.mode === 'play') this.trainLoop.tick();
+      if (this.mode === 'play') {
+        this.trainLoop.tick();
+        this.goalMarks.set(marksOf(this.trainLoop));
+      }
+      this.ui.updateLoop();
       this.syncNoticeMarkers();
       this.syncContractMarker();
     }
     this.positionTrainMarkers();
+    this.goalMarks.frame(
+      this.bobTime,
+      this.camera.zoom,
+      this.viewTarget === 0 && this.viewBlend === 0,
+    );
     if (this.junctionFlash && performance.now() / 1000 > this.junctionFlash.until)
       this.clearJunctionFlash();
     this.floaters.update(dt);

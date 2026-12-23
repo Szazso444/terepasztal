@@ -37,10 +37,10 @@
   },
   "failChance": {
     "N": 0,
-    "R": 0.05,
-    "SR": 0.12,
-    "SSR": 0.22,
-    "L": 0.35
+    "R": 0,
+    "SR": 0,
+    "SSR": 0,
+    "L": 0
   },
   "failRefund": 0.5,
   "starterCopies": {

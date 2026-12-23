@@ -921,7 +921,7 @@ function marketPage(): GuidePage {
       para(S.craft, { crafting: STR.craft.title, roster: STR.roster.title }),
       steps(
         fill(S.unlock, { cards: num(K.cardsPerDraw), refund: costCell(K.ownedRefund) }),
-        fill(S.build, { pct: num(percent(K.failRefund)) }),
+        said(S.build),
       ),
       list(
         said(S.anyAge),
@@ -936,12 +936,8 @@ function marketPage(): GuidePage {
         ]),
       ),
       table(
-        [S.colQuality, S.colCostMul, S.colFail],
-        qualities.map((q) => [
-          cell(STR.craft.quality[q]),
-          cell(times(K.rarityCostMul[q])),
-          cell(percent(K.failChance[q])),
-        ]),
+        [S.colQuality, S.colCostMul],
+        qualities.map((q) => [cell(STR.craft.quality[q]), cell(times(K.rarityCostMul[q]))]),
       ),
       table(
         [S.colSize, S.colEngine, S.colWagon],

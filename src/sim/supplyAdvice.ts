@@ -65,7 +65,7 @@ export type Fix =
   /** it is made, but too slowly: one more of this */
   | { kind: 'more'; maker: 'station' | 'works'; defId: string }
   /** buy at the trade desk; fewer than short when the money or the room covers no more */
-  | { kind: 'buy'; units: number; money: number }
+  | { kind: 'buy'; good: string; units: number; money: number }
   /** comes by itself; null when no rate is known yet (goods on their way) */
   | { kind: 'wait'; days: number | null }
   /** no money for it: sell some of a spare good at the trade desk */
@@ -258,7 +258,9 @@ function buyable(good: string, want: number, deps: SupplyDeps) {
   if (buy > 0) units = Math.min(units, Math.floor(deps.economy.money / buy));
   // `Commands.spotBuy` never takes the last of the money
   if (units >= 1 && units * buy >= deps.economy.money) units--;
-  return units >= 1 && deps.economy.canAfford(units * buy) ? { units, money: units * buy } : null;
+  return units >= 1 && deps.economy.canAfford(units * buy)
+    ? { good, units, money: units * buy }
+    : null;
 }
 
 /** A sale that pays for some of `good`: the spare good worth the most. */

@@ -4,10 +4,22 @@ import { noteText } from './noteText';
 import { setRich, withIcons } from './resIcon';
 import { chipToken, namesRich, stripRich } from './resTokens';
 import type { Screen } from './modal';
+import type { TrainLoop } from '../sim/trainLoop';
+import { goalDepot, goalOf, type TrainGoal } from '../sim/trainGoal';
+import { suggestTrain } from '../sim/suggestTrain';
+import { craftTier, MAX_SAVED } from '../gacha/crafting';
 import type { Inventory } from '../gacha/inventory';
 import { Fleet, MAX_LOCOS, MAX_WAGONS } from '../sim/fleet';
 import type { Builder } from '../sim/build';
-import { itemDef, locoDef, wagonDef, levelMul, type WagonDef } from '../gacha/items';
+import {
+  isRetired,
+  itemDef,
+  itemKind,
+  locoDef,
+  wagonDef,
+  levelMul,
+  type WagonDef,
+} from '../gacha/items';
 import { isWorksTrain, mendRate } from '../sim/mendSkills';
 import {
   consistPhysics,
@@ -17,8 +29,8 @@ import {
   type Train,
   type StopPlan,
 } from '../sim/trains';
-import type { Station } from '../sim/stations';
-import { gaugeOf } from '../sim/compat';
+import { stationDef, type Station } from '../sim/stations';
+import { consistGauge, gaugeOf } from '../sim/compat';
 import { nextStopId } from './trainView';
 import { TRAIN_COLOURS, shownTrainColour } from '../sim/trainColours';
 import type { AtlasRegistry } from '../engine/atlas';
@@ -38,7 +50,9 @@ import {
   segmented,
   tabStrip,
   textField,
+  toggleSwitch,
   well,
+  type FootAction,
   type FootSpec,
 } from './kit';
 import { trainLabels } from './labels';
@@ -51,11 +65,9 @@ import { copyTip, vehicleRow } from './vehicleRow';
 import {
   checkLifetime,
   clickedCount,
-  copiesLike,
   dispatchModes,
   dockView,
   noPassingAhead,
-  draftHolds,
   foldStock,
   gateAnswerOf,
   gateShown,
@@ -64,13 +76,20 @@ import {
   gateWords,
   haulShare,
   haulTone,
-  likeNotice,
   locoStats,
   movedPick,
   pruneToFree,
   refusalAt,
   routeRuns,
-  setPicked,
+  draftAction,
+  fillFromFree,
+  freeName,
+  isNewPick,
+  keptSaved,
+  momentMs,
+  replacesSuggested,
+  stepDraft,
+  wayOut,
   staleGate,
   stateText,
   stateTone,
@@ -96,6 +115,10 @@ import {
 import { currentStopIndex } from './trainScreenView';
 import { trainChip } from './trainView';
 import type { Confirm } from './menu';
+import { playBuildMoment, reducedMotion } from './buildMoment';
+import { blockerText, depotTool, ghostTip, materialsLine, newCopy, savedStrip } from './depotGoal';
+import { sameConsist } from '../sim/trainLoop';
+import type { Tool } from './toolbar';
 
 type RouteChoice = 'auto' | 'custom' | RouteMode;
 type NewTab = 'consist' | 'route';
@@ -210,6 +233,28 @@ export class DepotScreen implements Screen {
   private locoUids: number[] = [];
   private wagonUids: number[] = [];
   private schedule: StopPlan[] = [];
+  /** the models of the draft's vehicles still to be built, by their negative number in the picks */
+  private readonly news = new Map<number, string>();
+  private nextNew = -1;
+  /** the draft is the game's suggestion, not yet changed */
+  private suggested = false;
+  /** the goal the draft has taken in: a changed goal replaces the draft once */
+  private seenGoal = '';
+  /** the build moment runs: nothing else is pressed */
+  private building = false;
+  /** the scene of the build moment; a test skips it */
+  playMoment = playBuildMoment;
+  /** the Depot is to close and the camera to go with this train */
+  onLeave: ((t: Train) => void) | null = null;
+  /** the draft became the goal: the Depot closes */
+  onGoalSet: (() => void) | null = null;
+  /** back to the map, nothing changed */
+  onBack: (() => void) | null = null;
+  /** the way out beside a reason: a build tool, or the workshop */
+  onPickTool: ((tool: Tool | 'track') => void) | null = null;
+  onWorkshop: (() => void) | null = null;
+  /** what Same again came to for a train in service: said in the footer beside its button */
+  private said: { train: Train; text: string } | null = null;
   private editing: Train | null = null;
   private tab: NewTab = 'consist';
   private routeMode: RouteChoice = 'auto';
@@ -244,6 +289,8 @@ export class DepotScreen implements Screen {
     private readonly atlas: AtlasRegistry,
     /** the game's dialog: a recall is asked first */
     private readonly prompt: Confirm,
+    /** the desk of the train loop: the goal, building and sending out */
+    private readonly loop: TrainLoop,
   ) {
     this.scheduleEditor = new ScheduleEditor(builder, () => this.stopsEdited());
     this.split.list.head.append(this.newBtn, this.scopeBox);
@@ -251,14 +298,7 @@ export class DepotScreen implements Screen {
       well({ title: STR.depot.trains, right: this.count }, this.rowsBox, this.emptyBox),
     );
     this.dock.append(
-      el(
-        'div',
-        { class: 'dp-rl dp-rl-g' },
-        this.gateLine,
-        this.servedLine,
-        this.useDepot,
-        this.jamLine,
-      ),
+      el('div', { class: 'dp-rl dp-rl-g' }, this.gateLine, this.servedLine, this.useDepot),
       el(
         'div',
         { class: 'dp-rl dp-rl-n' },
@@ -268,7 +308,19 @@ export class DepotScreen implements Screen {
           title: STR.depot.showHint,
         }),
         this.nameField.root,
+        el(
+          'label',
+          { class: 'k-inrow dp-keep' },
+          el('small', { text: STR.depotGoal.keepOpen }),
+          toggleSwitch(
+            STR.depotGoal.keepOpen,
+            () => this.crafting.keepDepotOpen,
+            (v) => (this.crafting.keepDepotOpen = v),
+          ),
+        ),
       ),
+      // the whole width of the dock, just over the gold button
+      this.jamLine,
     );
     // the dock stands under the detail pane's scroll
     this.split.root.lastElementChild?.append(this.dock);
@@ -332,7 +384,93 @@ export class DepotScreen implements Screen {
   onOpen() {
     this.gates.clear();
     this.checkCache = null;
+    this.takeDraft();
     this.render();
+  }
+
+  private get crafting() {
+    return this.loop.deps.crafting;
+  }
+
+  // ---------------------------------------------------------------- the draft of the loop
+
+  /** A vehicle of the draft: a free copy, or one still to be built. */
+  private copy(uid: number) {
+    if (!isNewPick(uid)) return this.inventory.byUid(uid);
+    const id = this.news.get(uid);
+    return id ? newCopy(uid, id) : undefined;
+  }
+
+  private addNew(defId: string): number {
+    const uid = this.nextNew--;
+    this.news.set(uid, defId);
+    return uid;
+  }
+
+  /** The draft as a goal: its models in order. */
+  private draft(name?: string): TrainGoal {
+    const models = (uids: number[]) => uids.flatMap((u) => this.copy(u)?.defId ?? []);
+    return {
+      locos: models(this.locoUids),
+      wagons: models(this.wagonUids),
+      depotId: this.depotId,
+      ...(name ? { name } : {}),
+    };
+  }
+
+  /** Put a consist in the draft: free copies first, the highest level of each, then ones to build. */
+  private loadConsist(goal: TrainGoal) {
+    const taken = new Set<number>();
+    const take = (defId: string) => {
+      const free = this.inventory
+        .free(itemKind(defId))
+        .filter((i) => i.defId === defId && !taken.has(i.uid))
+        .sort((a, b) => b.level - a.level)[0];
+      if (!free) return this.addNew(defId);
+      taken.add(free.uid);
+      return free.uid;
+    };
+    this.news.clear();
+    this.locoUids = goal.locos.map(take);
+    this.wagonUids = goal.wagons.map(take);
+    this.depotId = goalDepot(goal, this.loop.deps)?.id ?? goal.depotId ?? this.depotId;
+    this.suggested = false;
+    this.editing = null;
+    this.tab = 'consist';
+    this.notice = null;
+    this.checkCache = null;
+  }
+
+  /** A goal not seen yet is the draft; with no draft and no goal, a fitting train is suggested. */
+  private takeDraft() {
+    if (this.seekMaintenance) return;
+    // an untouched suggestion is made again: the line or the shed may have changed since
+    if (this.suggested) {
+      this.locoUids = [];
+      this.wagonUids = [];
+      this.news.clear();
+      this.suggested = false;
+    }
+    const goal = this.loop.goal;
+    const key = goal ? JSON.stringify([goal.locos, goal.wagons]) : '';
+    const empty = !this.locoUids.length && !this.wagonUids.length;
+    // a train picked stays picked under a suggestion; only a goal not seen yet comes forward
+    const picked = this.editing;
+    const fresh = !!goal && key !== this.seenGoal;
+    if (goal && (fresh || empty)) this.loadConsist(goal);
+    else if (empty) this.suggest();
+    if (!fresh) this.editing = picked;
+    this.seenGoal = key;
+  }
+
+  private suggest() {
+    const depot = this.chosen() ?? this.builder.depots()[0];
+    if (!depot || this.schedule.length || this.routeMode !== 'auto') return;
+    this.depotId = depot.id;
+    const goal = suggestTrain(depot, this.loop.deps);
+    if (!goal) return;
+    this.loadConsist(goal);
+    this.suggested = true;
   }
   refresh() {
     // covered by another screen, nothing here is looked at; it is read again as it comes back
@@ -368,35 +506,106 @@ export class DepotScreen implements Screen {
             onClick: () => void this.recall(t),
           },
           {
-            label: STR.depot.again,
-            icon: 'copy',
-            title: STR.depot.againHint,
-            onClick: () => void this.buildLike(t),
-          },
-          {
             label: STR.depot.details,
-            primary: true,
             title: STR.depot.detailsHint,
             onClick: () => this.onDetails?.(t),
           },
+          {
+            label: STR.depot.again,
+            icon: 'copy',
+            primary: true,
+            title: STR.depot.againHint,
+            onClick: () => this.sameAgain(t),
+          },
         ],
+        note: this.said?.train === t ? this.said.text : undefined,
       };
+    return this.draftFooter();
+  }
+
+  /** What the gold button does now (`draftAction`). */
+  private action() {
     const c = this.check();
-    const why = c.reason;
-    return {
-      actions: [
-        {
-          label: STR.depot.dispatch,
-          icon: 'play',
-          primary: true,
-          disabled: !!why,
-          title: why ?? undefined,
-          onClick: () => void this.dispatch(),
+    const plan = this.plan();
+    const goal = this.loop.goal;
+    return draftAction({
+      empty: !this.locoUids.length && !this.wagonUids.length,
+      toBuild: [...this.locoUids, ...this.wagonUids].filter(isNewPick).length,
+      blockers: plan.blockers.map((b) => b.kind),
+      ready: plan.ready,
+      refusal: c.reason,
+      isGoal: !!goal && sameConsist(goal, this.draft()),
+    });
+  }
+
+  private plan() {
+    return this.loop.plan(this.draft());
+  }
+
+  /** The one gold button, the reason it waits beside it, and the way out where there is one. */
+  private draftFooter(): FootSpec {
+    const c = this.check();
+    const plan = this.plan();
+    const a = this.action();
+    const empty = !this.locoUids.length && !this.wagonUids.length;
+    const gold = {
+      send: STR.depot.dispatch,
+      build: STR.depotGoal.buildAndSend,
+      goal: STR.depotGoal.makeGoal,
+      atGoal: STR.depotGoal.toMap,
+    }[a.kind];
+    const actions: FootAction[] = [];
+    if (a.kind === 'atGoal')
+      actions.push({
+        label: STR.depotGoal.dropGoal,
+        onClick: () => {
+          this.loop.setGoal(null);
+          this.seenGoal = '';
+          this.render();
         },
-      ],
-      // what the dock already says is not said twice
-      note: dockView(c).why ?? undefined,
-    };
+      });
+    const gateless = !!c.depot && !this.fleet.depotClasses(c.depot).size;
+    const way = empty
+      ? null
+      : wayOut(
+          plan.blockers.map((b) => b.kind),
+          gateless,
+        );
+    if (way) {
+      const gauge = consistGauge(this.draft().locos.map(itemDef));
+      actions.push({
+        label: {
+          depot: STR.depotGoal.toolDepot,
+          track: STR.depotGoal.toolTrack,
+          workshop: STR.depotGoal.toolWorkshop,
+        }[way],
+        onClick: () => {
+          if (way === 'workshop') return this.onWorkshop?.();
+          const tool =
+            way === 'track' ? 'track' : depotTool(gauge && gauge !== 'mixed' ? gauge : 'regular');
+          if (tool) this.onPickTool?.(tool);
+        },
+      });
+    }
+    actions.push({
+      label: gold,
+      icon: 'play',
+      primary: true,
+      disabled: a.disabled,
+      title: a.disabled ? (c.reason ?? undefined) : undefined,
+      onClick: () => void this.press(),
+    });
+    return { actions, note: this.footNote(c, plan, a.kind) ?? undefined };
+  }
+
+  /** Why it cannot go; what the dock already says is not said twice. */
+  private footNote(c: Check, plan: ReturnType<DepotScreen['plan']>, kind: string): string | null {
+    if (!this.locoUids.length && !this.wagonUids.length) return STR.depotGoal.emptyHint;
+    const blocked = blockerText(plan.blockers.find((b) => blockerText(b) !== null));
+    const why = blocked ?? dockView(c).why;
+    if (kind === 'atGoal') return why ?? STR.depotGoal.isGoal;
+    if (why) return why;
+    return kind === 'goal' ? STR.depotGoal.short : null;
   }
 
   // ---------------------------------------------------------------- the actions
@@ -409,10 +618,11 @@ export class DepotScreen implements Screen {
   showMaintenance(depot: Station) {
     const gauge = depot.def.gauge ?? 'regular';
     const own = (kind: typeof locoDef | typeof wagonDef) => (u: number) => {
-      const it = this.inventory.byUid(u);
+      const it = this.copy(u);
       return !!it && gaugeOf(kind(it.defId)) === gauge;
     };
     this.locoUids = this.locoUids.filter(own(locoDef));
+    this.suggested = false;
     this.wagonUids = this.wagonUids.filter(own(wagonDef));
     this.editing = null;
     this.tab = 'consist';
@@ -424,6 +634,7 @@ export class DepotScreen implements Screen {
   /** New train: the train picked is let go, and the draft stands as it was left. */
   private showDraft() {
     this.editing = null;
+    if (!this.locoUids.length && !this.wagonUids.length) this.takeDraft();
     this.render();
   }
 
@@ -432,6 +643,8 @@ export class DepotScreen implements Screen {
     this.locoUids = [];
     this.wagonUids = [];
     this.schedule = [];
+    this.news.clear();
+    this.suggested = false;
     this.routeMode = 'auto';
     this.tab = 'consist';
     this.nameField.input.value = '';
@@ -441,6 +654,7 @@ export class DepotScreen implements Screen {
 
   /** The draft changed: what was said of it no longer holds, and the gate is asked again. */
   private draftChanged(notice: string | null = null) {
+    this.suggested = false;
     this.notice = notice;
     this.checkCache = null;
     this.render();
@@ -455,53 +669,59 @@ export class DepotScreen implements Screen {
   }
 
   private pick(t: Train) {
+    this.said = null;
     this.editing = t;
     this.render();
   }
 
-  /** A new train like this one: its models from the free stock, its route, its depot. */
-  private async buildLike(t: Train) {
-    const holds = draftHolds({
-      picks: this.locoUids.length + this.wagonUids.length,
-      stops: this.schedule.length,
-      name: this.nameField.input.value,
-      routeMode: this.routeMode,
-    });
-    if (
-      holds &&
-      !(await this.prompt.confirm(STR.depot.againTitle, STR.depot.againText(t.name), {
-        yes: STR.depot.againYes,
-        no: STR.prompt.keep,
-      }))
-    )
+  /**
+   * One press for a train like this one: what is missing is built and it is sent out; when that
+   * cannot be done yet it becomes the goal.
+   */
+  private sameAgain(t: Train) {
+    if (this.building) return;
+    const like = goalOf(t);
+    const goal = { locos: like.locos, wagons: like.wagons, depotId: this.homes.get(t) ?? null };
+    const plan = this.loop.plan(goal);
+    if (!plan.ready) {
+      // what the consist itself has wrong no goal would mend
+      const wrong = plan.blockers.find((b) => b.kind === 'mixed' || b.kind === 'heavy');
+      if (wrong) this.sayOf(t, blockerText(wrong)!);
+      else this.makeGoal(goal);
       return;
-    // the train may have gone while the question stood
-    if (!this.fleet.trains.includes(t)) return;
-    const locos = copiesLike(
-      t.locos.map((l) => ({ defId: l.def.id, level: l.level, inCab: l.inCab })),
-      this.inventory.free('loco'),
-    );
-    const wagons = copiesLike(
-      t.wagons.map((w) => ({ defId: w.def.id, level: w.level })),
-      this.inventory.free('wagon'),
-    );
-    this.locoUids = locos.uids;
-    this.wagonUids = wagons.uids;
-    this.routeMode = t.mode === 'schedule' ? 'custom' : t.mode;
-    this.schedule = t.mode === 'schedule' ? t.program.map((s) => ({ ...s })) : [];
-    this.tab = 'consist';
-    this.nameField.input.value = '';
-    this.depotId = this.homes.get(t) ?? this.depotId;
-    this.editing = null;
-    this.draftChanged(
-      likeNotice(
-        {
-          missing: [...locos.missing, ...wagons.missing],
-          differ: [...locos.differ, ...wagons.differ],
-        },
-        (id) => itemDef(id).name,
-      ),
-    );
+    }
+    const stops = t.mode === 'schedule' ? t.program.map((s) => ({ ...s })) : [];
+    const res = this.loop.buildAndSend(goal, { stops, mode: t.mode });
+    // the draft stays as the player left it, whatever this comes to
+    if (res.kind === 'sent') this.wentOut(res.train, res.built);
+    else if (res.kind !== 'notReady') this.sayOf(t, this.refusedText(res, goal.depotId));
+  }
+
+  private sayOf(train: Train, text: string) {
+    this.said = { train, text };
+    this.render();
+  }
+
+  /** What a send that did not happen says, and what became of the material. */
+  private refusedText(
+    res:
+      { kind: 'refused'; reason: string; built: string[] } | { kind: 'failed'; failed: string[] },
+    depotId: number | null,
+  ): string {
+    if (res.kind === 'failed')
+      return STR.depotGoal.failed(res.failed.map((id) => itemDef(id).name).join(', '));
+    // a refusal names a gate by its side of the depot, never by its tile
+    const depot = this.builder.depots().find((d) => d.id === depotId) ?? this.chosen();
+    const reason = depot ? gateWords(res.reason, gateSpots(depot, depot.gateTiles())) : res.reason;
+    return res.built.length
+      ? STR.depotGoal.builtStands(reason)
+      : STR.depotGoal.nothingSpent(reason);
+  }
+
+  private makeGoal(goal: TrainGoal) {
+    this.loop.setGoal(goal);
+    this.render();
+    this.onGoalSet?.();
   }
 
   /** Ask whether to recall a train, as the Recall button does (a notice's button comes here). */
@@ -524,9 +744,17 @@ export class DepotScreen implements Screen {
     this.render();
   }
 
-  private async dispatch() {
+  private async press() {
+    if (this.building) return;
+    const a = this.action();
+    if (a.disabled) return;
+    if (a.kind === 'atGoal') return this.onBack?.();
+    if (a.kind === 'goal') {
+      const wish = this.draft(this.nameField.input.value.trim());
+      this.seenGoal = JSON.stringify([wish.locos, wish.wagons]);
+      return this.makeGoal(wish);
+    }
     const c = this.check();
-    if (c.reason) return;
     const wagons = this.wagonDefs;
     // goods are made on the route and nothing of the train carries them: it would run empty
     if (
@@ -542,17 +770,30 @@ export class DepotScreen implements Screen {
         yes: STR.depot.emptyYes,
         no: STR.depot.emptyNo,
       });
-      if (!go || this.check().reason) return;
+      if (!go || this.action().disabled) return;
     }
     // the first train of a game leaves its stops sooner than a day-long wait for full wagons
     let stops = this.stops();
     if (this.fleet.trains.length === 0 && stops.length < 2 && this.sentOn === 'schedule')
       stops = firstLineStops(this.fleet.autoSchedule(c.depot ?? undefined));
+    const name = this.nameField.input.value.trim() || undefined;
+    const goal = this.draft();
+    if ([...this.locoUids, ...this.wagonUids].some(isNewPick)) {
+      const res = this.loop.buildAndSend(goal, { stops, mode: this.sentOn, name });
+      if (res.kind === 'sent') {
+        this.clearDraft();
+        return this.wentOut(res.train, res.built);
+      }
+      if (res.kind !== 'notReady') this.notice = this.refusedText(res, goal.depotId);
+      this.checkCache = null;
+      this.render();
+      return;
+    }
     const res = this.fleet.create(
       this.locoUids,
       this.wagonUids,
       stops,
-      this.nameField.input.value.trim() || undefined,
+      name,
       this.sentOn,
       this.depotId,
     );
@@ -564,13 +805,34 @@ export class DepotScreen implements Screen {
       this.onRedraw?.();
       return;
     }
+    if (this.loop.goal && sameConsist(this.loop.goal, goal)) this.loop.setGoal(null);
+    this.loop.sentOut(res);
     this.clearDraft();
+    this.wentOut(res, []);
+  }
+
+  /** A train rolled out: what was built is shown, and the train is followed. */
+  private wentOut(t: Train, built: string[]) {
+    this.checkCache = null;
     // it stands on the gate now: what was asked of that gate before it went no longer holds
-    if (res.depotId !== null) this.gates.delete(res.depotId);
-    this.onDispatched?.(res, this.fleet.trains.length);
-    // the train it went out as is picked: Build another is a press away from here
-    this.reveal = res;
-    this.pick(res);
+    if (t.depotId !== null) this.gates.delete(t.depotId);
+    this.onDispatched?.(t, this.fleet.trains.length);
+    // the train it went out as is picked: Same again is a press away from here
+    this.reveal = t;
+    this.pick(t);
+    const leave = () => {
+      this.building = false;
+      if (this.crafting.keepDepotOpen || !this.onLeave) return;
+      // the Depot closes: it opens next on a new train, not on the one that has left
+      this.editing = null;
+      this.onLeave(t);
+    };
+    if (!built.length) return leave();
+    const still = reducedMotion();
+    const ms = momentMs(this.crafting.moments, still);
+    this.crafting.moments++;
+    this.building = true;
+    this.playMoment(this.root, { atlas: this.atlas, models: built, ms, still }, leave);
   }
 
   /** Track around the depots changed: re-check what can roll out. */
@@ -592,7 +854,15 @@ export class DepotScreen implements Screen {
     this.showBarred = false;
     // a train of another depot leaves the detail; the draft stays
     if (this.editing && this.homes.get(this.editing) !== id) this.editing = null;
-    this.draftChanged();
+    if (this.suggested) {
+      this.locoUids = [];
+      this.wagonUids = [];
+      this.news.clear();
+      this.suggest();
+      this.notice = null;
+      this.checkCache = null;
+      this.render();
+    } else this.draftChanged();
   }
 
   /** Look at the depot behind the screen and mark the gate a train would take there. */
@@ -827,6 +1097,12 @@ export class DepotScreen implements Screen {
       this.inventory.free('wagon').map((i) => [i.uid, i.level]),
       this.builder.depots().map((d) => d.id),
       this.depotId,
+      [...this.news],
+      this.crafting.recipes.size,
+      this.crafting.saved.length,
+      this.loop.goal,
+      this.loop.deps.economy.tier,
+      this.news.size ? this.plan().rows : null,
     ]);
   }
 
@@ -850,9 +1126,18 @@ export class DepotScreen implements Screen {
 
   /** The picks that left the free stock go from the draft: the counts and the rows show it. */
   private pruneDraft() {
-    const free = (k: 'loco' | 'wagon') => this.inventory.free(k).map((i) => i.uid);
-    this.locoUids = pruneToFree(this.locoUids, free('loco'));
-    this.wagonUids = pruneToFree(this.wagonUids, free('wagon'));
+    const prune = (k: StockKind, picks: number[]) => {
+      const free = this.inventory.free(k);
+      const open = [...free.map((i) => i.uid), ...this.news.keys()];
+      return pruneToFree(
+        fillFromFree(picks, (u) => this.news.get(u), free),
+        open,
+      );
+    };
+    this.locoUids = prune('loco', this.locoUids);
+    this.wagonUids = prune('wagon', this.wagonUids);
+    for (const u of this.news.keys())
+      if (!this.locoUids.includes(u) && !this.wagonUids.includes(u)) this.news.delete(u);
     this.keepRouteChoice();
   }
   /** Does the draft haul a maintenance wagon? Only then is Maintenance on offer. */
@@ -862,7 +1147,7 @@ export class DepotScreen implements Screen {
   /** The wagons picked, as models. */
   private get wagonDefs(): WagonDef[] {
     return this.wagonUids.flatMap((u) => {
-      const it = this.inventory.byUid(u);
+      const it = this.copy(u);
       return it ? [wagonDef(it.defId)] : [];
     });
   }
@@ -904,52 +1189,84 @@ export class DepotScreen implements Screen {
         this.render();
       },
     );
-    d.head.replaceChildren(this.summaryWell(), tabs);
+    const sum = this.summaryWell();
+    d.head.replaceChildren(...(sum ? [sum, tabs] : [tabs]));
   }
 
   /** A train of the stock's copies, in the order it runs; a copy that has gone is left out. */
   private cars(locos: readonly number[], wagons: readonly number[]): Car[] {
-    return stripCars(locos, wagons, (u) => this.inventory.byUid(u));
+    return stripCars(locos, wagons, (u) => this.copy(u));
   }
 
-  /** The strip of the new train, and its engines' haul against the wagons' weight. */
-  private summaryWell(): HTMLElement {
+  /**
+   * The strip of the new train, its engines' haul against the wagons' weight, and what it takes to
+   * build what is not owned yet. None while the draft is empty.
+   */
+  private summaryWell(): HTMLElement | null {
+    if (!this.locoUids.length && !this.wagonUids.length) return null;
     const depot = this.chosen();
     const cars = this.cars(this.locoUids, this.wagonUids).map((c) => ({
       ...c,
       bad: !!depot && this.fleet.modelDeployReason(itemDef(c.defId), depot) !== null,
     }));
-    const strip = cars.length
-      ? consistStrip(this.atlas, cars, (c) => copyTip(this.fleet, c.uid), {
-          remove: (c) => this.takeOff(c),
-          move: (c, to) => this.moveCar(c, to),
-          clear: () => this.clearConsist(),
-        })
-      : null;
-    if (!this.locoUids.length)
-      return well({ cls: 'dp-sum dp-sum-empty' }, strip, note(STR.depot.pickLoco));
-    const s = this.newPhysics();
-    return well(
-      { cls: 'dp-sum' },
-      strip,
-      meter(
+    const strip = consistStrip(
+      this.atlas,
+      cars,
+      (c) => (isNewPick(c.uid) ? ghostTip(c.defId) : copyTip(this.fleet, c.uid)),
+      {
+        remove: (c) => this.takeOff(c),
+        move: (c, to) => this.moveCar(c, to),
+        clear: () => this.clearConsist(),
+      },
+    );
+    let haul: HTMLElement | null = null;
+    if (this.locoUids.length) {
+      const s = this.newPhysics();
+      haul = meter(
         STR.depot.haul(Math.round(s.weight), Math.round(s.haul)),
         STR.train.weightPower(Math.round(s.weight), Math.round(s.haul)),
         haulShare(s.weight, s.haul),
         haulTone(s.weight, s.haul),
-      ),
-      el('p', {
-        class: 'dp-phys',
-        text: STR.depot.physics(Math.round(s.effort), Math.round(s.mass), s.acceleration, s.vMax),
+      );
+      haul.title = STR.depot.physics(
+        Math.round(s.effort),
+        Math.round(s.mass),
+        s.acceleration,
+        s.vMax,
+      );
+    }
+    // the tag and Save stand in the strip's own line: the lists below keep their room
+    if (this.suggested) strip.append(el('em', { class: 'dp-tag', text: STR.depotGoal.suggested }));
+    strip.append(
+      actionButton(STR.depotGoal.save, () => this.saveDraft(), {
+        cls: 'small',
+        title: STR.depotGoal.saveHint,
       }),
+    );
+    const plan = [...this.locoUids, ...this.wagonUids].some(isNewPick) ? this.plan() : null;
+    return well(
+      { cls: 'dp-sum' },
+      strip,
+      plan ? materialsLine(this.atlas, this.loop, plan) : null,
+      haul,
       this.mendLine(),
     );
+  }
+
+  private saveDraft() {
+    const crafting = this.crafting;
+    const name =
+      this.nameField.input.value.trim() || freeName(crafting.saved, STR.depotGoal.savedName);
+    const kept = keptSaved(crafting.saved, this.draft(name), MAX_SAVED);
+    if (kept) crafting.saved = kept;
+    this.notice = kept ? STR.depotGoal.savedMark(name) : STR.depotGoal.savedFull(MAX_SAVED);
+    this.render();
   }
 
   /** How fast the new train mends track, and what its machines do besides; none without one. */
   private mendLine(): HTMLElement | null {
     if (!this.hasMaintenanceWagon) return null;
-    const locos = this.locoUids.map((u) => locoDef(this.inventory.byUid(u)!.defId));
+    const locos = this.locoUids.map((u) => locoDef(this.copy(u)!.defId));
     const skills = new Set([...locos, ...this.wagonDefs].flatMap((d) => d.mendSkill ?? []));
     return el('p', {
       class: 'dp-phys',
@@ -971,6 +1288,7 @@ export class DepotScreen implements Screen {
   private clearConsist() {
     this.locoUids = [];
     this.wagonUids = [];
+    this.news.clear();
     this.draftChanged();
   }
 
@@ -986,11 +1304,11 @@ export class DepotScreen implements Screen {
   /** The physics of the consist as picked, and the weight of its wagons before any cargo. */
   private newPhysics() {
     const slots = this.locoUids.flatMap((u) => {
-      const it = this.inventory.byUid(u);
+      const it = this.copy(u);
       return it ? [{ def: locoDef(it.defId), level: it.level }] : [];
     });
     const wagons = this.wagonUids.flatMap((u) => {
-      const it = this.inventory.byUid(u);
+      const it = this.copy(u);
       return it ? [{ def: wagonDef(it.defId), level: it.level, cargo: null, amount: 0 }] : [];
     });
     const ph = consistPhysics(
@@ -1145,7 +1463,20 @@ export class DepotScreen implements Screen {
   }
 
   private consistWells(): HTMLElement[] {
-    return [this.stockWell('loco'), this.stockWell('wagon')];
+    const saved = this.crafting.saved;
+    const wells = [this.stockWell('loco'), this.stockWell('wagon')];
+    if (!saved.length) return wells;
+    const strip = savedStrip(this.atlas, saved, {
+      load: (g) => {
+        this.loadConsist(g);
+        this.render();
+      },
+      remove: (g) => {
+        this.crafting.saved = this.crafting.saved.filter((x) => x !== g);
+        this.render();
+      },
+    });
+    return [strip, ...wells];
   }
 
   /** The stops the new train is given: none, for the automatic route. */
@@ -1158,7 +1489,16 @@ export class DepotScreen implements Screen {
     return this.builder.depots().find((d) => d.id === this.depotId) ?? null;
   }
 
-  /** The free stock of a kind, a row per model: what cannot roll out of this depot stands last. */
+  /** A recipe the player has, of a model that may be built now. */
+  private buildable(defId: string): boolean {
+    const c = this.crafting;
+    return c.knows(defId) && !isRetired(defId) && c.ageOpen(craftTier(defId));
+  }
+
+  /**
+   * The free stock of a kind and what could be built, a row per model: what cannot roll out of this
+   * depot stands last. A model's vehicles to build are counted on its first row.
+   */
   private stockWell(kind: StockKind): HTMLElement {
     const loco = kind === 'loco';
     const picks = loco ? this.locoUids : this.wagonUids;
@@ -1166,15 +1506,31 @@ export class DepotScreen implements Screen {
     const depot = this.chosen();
     const barred = (g: StockGroup) =>
       depot ? this.fleet.modelDeployReason(itemDef(g.defId), depot) : null;
-    const groups = stockOrder(stockGroups(free, picks), (g) => ({
+    const news = new Map<string, number[]>();
+    for (const u of picks.filter(isNewPick)) {
+      const id = this.news.get(u)!;
+      news.set(id, [...(news.get(id) ?? []), u]);
+    }
+    const all = stockGroups(free, picks);
+    const owned = new Set(all.map((g) => g.defId));
+    for (const id of new Set([...this.crafting.known(), ...news.keys()]))
+      if (!owned.has(id) && itemKind(id) === kind && (this.buildable(id) || news.has(id)))
+        all.push({ key: `new:${id}`, defId: id, level: 1, inCab: false, uids: [], picked: 0 });
+    const groups = stockOrder(all, (g) => ({
       name: itemDef(g.defId).name,
       barred: barred(g) !== null,
     }));
+    const mine = new Map<StockGroup, number[]>();
+    for (const [id, list] of news) {
+      const first = groups.find((g) => g.defId === id)!;
+      first.picked += list.length;
+      mine.set(first, list);
+    }
     const fold = foldStock(
       groups.map((g) => ({ g, reason: barred(g) })),
       this.showBarred,
     );
-    const rows = fold.shown.map((l) => this.stockRow(kind, l.g, l.reason));
+    const rows = fold.shown.map((l) => this.stockRow(kind, l.g, l.reason, mine.get(l.g) ?? []));
     if (!loco) {
       const gauge = depot?.def.gauge ?? 'regular';
       this.maintenanceRow =
@@ -1185,7 +1541,10 @@ export class DepotScreen implements Screen {
           })
         ] ?? null;
     }
-    if (fold.folded) rows.push(this.foldRow(fold.folded, fold.reason));
+    if (fold.folded) {
+      const shut = groups.filter((g) => barred(g) !== null && !g.picked);
+      rows.push(this.foldRow(fold.folded, this.helps(shut) ?? fold.reason));
+    }
     return well(
       {
         title: `${loco ? STR.depot.locomotive : STR.depot.wagons} (${picks.length}/${loco ? MAX_LOCOS : MAX_WAGONS})`,
@@ -1196,6 +1555,18 @@ export class DepotScreen implements Screen {
         ? rows
         : [emptyState({ text: loco ? STR.depot.noFreeLoco : STR.depot.noFreeWagons })]),
     );
+  }
+
+  /** Which depot would let the folded models of another gauge out; null for any other reason. */
+  private helps(shut: readonly StockGroup[]): string | null {
+    const here = this.chosen()?.def.gauge ?? 'regular';
+    const other = shut.map((g) => gaugeOf(itemDef(g.defId))).find((g) => g !== here);
+    if (!other) return null;
+    const depot = this.builder.depotsOf(other)[0];
+    if (depot) return STR.depotGoal.atDepot(depot.name);
+    const tool = depotTool(other);
+    const def = tool?.kind === 'station' ? stationDef(tool.defId) : null;
+    return def ? STR.depotGoal.needsDepot(def.name) : null;
   }
 
   /** The line what cannot roll out of this depot folds under. */
@@ -1221,54 +1592,77 @@ export class DepotScreen implements Screen {
   private pickedTypes(): Set<string> {
     return new Set(
       this.locoUids.flatMap((u) => {
-        const it = this.inventory.byUid(u);
+        const it = this.copy(u);
         return it ? [locoDef(it.defId).type] : [];
       }),
     );
   }
 
   /** One model at one level: how many are free, how many are in the train. */
-  private stockRow(kind: StockKind, g: StockGroup, reason: string | null): HTMLElement {
+  private stockRow(
+    kind: StockKind,
+    g: StockGroup,
+    reason: string | null,
+    news: readonly number[],
+  ): HTMLElement {
     const def = itemDef(g.defId);
     const mul = levelMul(g.level);
     const stats =
       kind === 'loco' ? locoStats(locoDef(g.defId), mul) : wagonStats(wagonDef(g.defId), mul);
     const cart = kind === 'wagon' ? wagonDef(g.defId).service : undefined;
+    const buildable = this.buildable(g.defId);
+    const uid = g.uids[0];
+    const others = this.inventory
+      .free(kind)
+      .filter((i) => i.defId === g.defId && !g.uids.includes(i.uid))
+      .map((i) => i.uid);
+    const max = kind === 'loco' ? MAX_LOCOS : MAX_WAGONS;
     const stepper = numberField({
       label: def.name,
       value: g.picked,
       min: 0,
-      max: g.uids.length,
+      max: buildable ? max : Math.max(g.uids.length, g.picked),
       step: 1,
       cls: 'small',
-      onChange: (v) => this.setCount(kind, g, v),
+      onChange: (v) => this.setCount(kind, g, v, others, news),
     });
     this.steppers.set(g.key, stepper);
     const counts = el(
       'span',
       { class: 'dp-stock' },
-      el('small', { text: STR.depot.freeCount(g.uids.length) }),
+      el('small', {
+        class: !g.uids.length ? 'dp-new-ok' : '',
+        text: g.uids.length
+          ? STR.depot.freeCount(g.uids.length)
+          : buildable
+            ? STR.depotGoal.canBuild
+            : STR.depotGoal.noRecipeCount,
+      }),
       stepper,
-      this.rosterButton(g.uids[0]),
+      uid === undefined ? null : this.rosterButton(uid),
     );
     // what is pressed here is not a click on the row
     counts.addEventListener('click', (e) => e.stopPropagation());
+    // a refuelling cart without an engine of its type aboard only adds mass
+    const warn =
+      cart && !this.pickedTypes().has(serviceLocoType(cart))
+        ? STR.depot.deadWeight(STR.roster.type[serviceLocoType(cart)])
+        : null;
+    const fit = this.fitMark(kind, g);
+    // two short lines a row: why it cannot go, or what it fits, else what it does
+    const line = el('span', { title: stripRich(stats) }, ...withIcons(stats));
     return vehicleRow(this.atlas, {
       def,
       level: g.level,
       inline: true,
       fitted: g.inCab || (kind === 'loco' && !!locoDef(g.defId).inCab),
-      sub: [el('span', { title: stripRich(stats) }, ...withIcons(stats)), ...this.fitMark(kind, g)],
+      sub: reason || warn ? [] : fit.length ? fit : [line],
       // a barred model still shows why; picking it is allowed so the roll-out box can explain
       reason,
-      // a refuelling cart without an engine of its type aboard only adds mass
-      warn:
-        cart && !this.pickedTypes().has(serviceLocoType(cart))
-          ? STR.depot.deadWeight(STR.roster.type[serviceLocoType(cart)])
-          : null,
+      warn: reason ? null : warn,
       on: g.picked > 0,
-      onClick: () => this.setCount(kind, g, clickedCount(g)),
-      card: copyTip(this.fleet, g.uids[0]),
+      onClick: () => this.setCount(kind, g, clickedCount(g, buildable), others, news),
+      card: uid === undefined ? ghostTip(g.defId) : copyTip(this.fleet, uid),
       right: [counts],
     });
   }
@@ -1295,18 +1689,44 @@ export class DepotScreen implements Screen {
 
   /** The Roster over this screen, on a copy: Back returns here as it was left. */
   private rosterButton(uid: number): HTMLElement {
-    return actionButton(STR.depot.toRoster, () => this.onRoster?.(uid), {
-      cls: 'small',
+    return actionButton('', () => this.onRoster?.(uid), {
+      cls: 'small dp-ico',
       icon: 'list',
       title: STR.depot.toRosterHint,
     });
   }
 
-  /** The stepper of a row, or a click on it: this many copies of the model in the train. */
-  private setCount(kind: StockKind, g: StockGroup, want: number) {
+  /**
+   * The stepper of a row, or a click on it: this many of the model in the train, free copies first,
+   * then ones to build. Over a suggested train, another engine takes the suggested one's place.
+   */
+  private setCount(
+    kind: StockKind,
+    g: StockGroup,
+    want: number,
+    others: readonly number[],
+    news: readonly number[],
+  ) {
     const loco = kind === 'loco';
     const max = loco ? MAX_LOCOS : MAX_WAGONS;
-    const r = setPicked(loco ? this.locoUids : this.wagonUids, g.uids, want, max);
+    if (replacesSuggested(this.suggested, loco, want > g.picked) && !g.picked) {
+      this.locoUids = [];
+      const gauge = gaugeOf(itemDef(g.defId));
+      this.wagonUids = this.wagonUids.filter((u) => {
+        const it = this.copy(u);
+        return !!it && gaugeOf(itemDef(it.defId)) === gauge;
+      });
+    }
+    const r = stepDraft({
+      picks: loco ? this.locoUids : this.wagonUids,
+      uids: g.uids,
+      others,
+      news,
+      want,
+      buildable: this.buildable(g.defId),
+      max,
+      make: () => this.addNew(g.defId),
+    });
     if (loco) this.locoUids = r.list;
     else this.wagonUids = r.list;
     this.keepRouteChoice();
@@ -1401,21 +1821,47 @@ export class DepotScreen implements Screen {
   private check(): Check {
     const stops = this.stops();
     const mode = this.sentOn;
-    const key = JSON.stringify([this.locoUids, this.wagonUids, stops, this.depotId, mode]);
-    const now = performance.now();
-    const c = this.checkCache;
-    if (c && c.key === key && now - c.at < c.value.lifetime) return c.value;
-    const asked = this.fleet.dispatchCheck(
+    const key = JSON.stringify([
       this.locoUids,
       this.wagonUids,
       stops,
       this.depotId,
       mode,
-    );
+      [...this.news.values()],
+    ]);
+    const now = performance.now();
+    const c = this.checkCache;
+    if (c && c.key === key && now - c.at < c.value.lifetime) return c.value;
+    // a consist with vehicles still to be built is asked of the gate alone, by its gauge
+    const wish = [...this.locoUids, ...this.wagonUids].some(isNewPick);
+    const goal = this.draft();
+    const gauge = consistGauge([...goal.locos, ...goal.wagons].map(itemDef));
+    const found = wish ? this.fleet.depotFor(gauge, this.depotId) : null;
+    const owned = this.locoUids.filter((u) => !isNewPick(u));
+    const preview =
+      wish && found
+        ? this.fleet.previewSpawn(
+            owned,
+            stops,
+            typeof found === 'string' ? this.depotId : found.id,
+            mode,
+          )
+        : null;
+    const asked = preview
+      ? {
+          ...preview,
+          reason: !this.locoUids.length
+            ? STR.fleet.needLoco
+            : typeof found === 'string'
+              ? found
+              : preview.reason,
+        }
+      : this.fleet.dispatchCheck(this.locoUids, this.wagonUids, stops, this.depotId, mode);
     // with no engine yet nothing can be checked, but the dock still says where a train would appear
-    const seen = this.locoUids.length
-      ? asked
-      : this.fleet.previewSpawn([], stops, this.depotId, mode);
+    const seen =
+      preview || this.locoUids.length
+        ? asked
+        : this.fleet.previewSpawn([], stops, this.depotId, mode);
     const chosen = this.chosen();
     const depot = chosen ?? seen.depot ?? null;
     const auto = this.fleet.autoSchedule(depot ?? undefined);
