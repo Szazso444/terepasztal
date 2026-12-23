@@ -285,6 +285,8 @@ import {
 import { trackListeners } from './ui/uiCarry';
 import { handlePlayKeys } from './ui/keymap';
 
+/** What the first station of each kind holds as it opens: a narrow wagon's load and a little more. */
+const OPENING_HARVEST = 10;
 /** Loop ticks per real second: one tick runs `clock.speed` steps of SIM_STEP game seconds. */
 const SIM_HZ = 1 / SIM_STEP;
 const EDGE_MARGIN = 14;
@@ -1256,6 +1258,7 @@ export class Game implements UiHost {
   // ---------------------------------------------------------------- editor
   enterEditor(level: LevelData) {
     this.mode = 'editor';
+    this.builder.openingHarvest = 0;
     document.body.classList.add('editor');
     this.builder.free = true;
     this.stores.market = null;
@@ -1586,6 +1589,7 @@ export class Game implements UiHost {
     this.crafting = new Crafting(new Rng(this.seed ^ 0xc4af7), this.inventory, this.economy);
     this.crafting.grantFromInventory();
     this.trainLoop = new TrainLoop(this, () => this.clock.time);
+    if (this.mode === 'play') this.builder.openingHarvest = OPENING_HARVEST;
     // landmarks are credited first; contracts see only what they leave
     this.fleet.landmarkWants = (s, c) => this.landmarks.wants(s, c);
     this.fleet.landmarkCredit = (e) => this.landmarks.credit(e);
@@ -3307,8 +3311,7 @@ export class Game implements UiHost {
       return;
     this.salePrompted = true;
     const name = cargoName(e.cargo).toLowerCase();
-    // the goal line says what to do: the toast is only its button
-    this.toasts.push('', 'good', [], {
+    this.toasts.push(STR.sendStep.firstGoods(cargoName(e.cargo)), 'good', [], {
       label: STR.market.sellThat(name),
       run: () => {
         this.ui.marketScreen.pick(e.cargo);

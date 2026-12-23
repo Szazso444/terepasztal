@@ -274,3 +274,35 @@
   flex: 0 0 auto;
   max-width: 100%;
 }
+
+/* the gate line and the footer's reason are read whole: they wrap, they are never cut */
+.dp-dock .dp-rl > .k-note,
+.dp-dock .dp-gate,
+.k-foot .k-note {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  line-height: 14px;
+}
+.dp-dock .dp-gate {
+  display: block;
+  -webkit-line-clamp: none;
+}
+
+/* a tall window: the Depot takes its height, so six vehicles and more stand in view */
+@media (min-height: 900px) {
+  .k-frame.sz-L:has(.dp-screen) {
+    width: min(1280px, 95vw);
+    height: min(1000px, 94vh);
+    max-height: 94vh;
+  }
+}
+
+/* a depot's chip: gauge, trains and gate are read whole */
+.dp-screen .dp-dep > small {
+  overflow: visible;
+  white-space: normal;
+}
+.dp-screen .dp-dep {
+  flex-basis: 330px;
+}

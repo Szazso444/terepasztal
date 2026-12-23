@@ -44,7 +44,7 @@ import { STR } from '../strings';
 import { scaleCost } from '../sim/stores';
 import { costRich, moneyRich, placementReason } from './resTokens';
 import type { Cost } from '../data/content';
-import { buildingDef, standsInside, type Building } from '../sim/buildings';
+import { buildingDef, needsStore, standsInside, type Building } from '../sim/buildings';
 import { stationSpan, stationDef } from '../sim/stations';
 import type { Decor } from '../sim/build';
 import { decorDef } from '../sim/build';
@@ -1626,6 +1626,17 @@ export class BuildController {
     const parts = [
       check.ok ? STR.build.cost(costRich(check.cost)) : (placementReason(check) ?? ''),
     ];
+    // said before it is paid for: with no store in reach the works would only stand there
+    if (
+      check.ok &&
+      needsStore({ id: tool.defId } as Building) &&
+      !this.builder.stores.supplierFor(t.x, t.y)
+    ) {
+      const warning = STR.sendStep.noWarehouse(rules.buildReach);
+      parts.unshift(warning);
+      this.note(warning, true);
+      this.ghostDiamond.tint = 0xffb040;
+    }
     if (this.turns()) parts.push(STR.build.rotate);
     this.status(parts.join('   '));
     for (const c of this.input.clicks)

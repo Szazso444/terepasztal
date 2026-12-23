@@ -22,9 +22,35 @@ import {
   type SupplyAdvice,
   type SupplyDeps,
 } from './supplyAdvice';
-import { buildGoal, goalPlan, sendDepot, type LoopDeps, type TrainGoal } from './trainGoal';
+import {
+  buildGoal,
+  goalPlan,
+  lineFor,
+  sendDepot,
+  type LoopDeps,
+  type TrainGoal,
+} from './trainGoal';
 import { TrainRewards, type TrainReward } from './trainReward';
+import { rules } from './rules';
 import type { RouteMode, StopPlan, Train } from './trains';
+
+/** What a train just sent out waits at a stop on its first round before it takes what it has, s. */
+export const FIRST_ROUND_DWELL = 45;
+
+/**
+ * The stops of an automatic route: none waits a whole day for full wagons, so that something
+ * arrives soon. The first round is shorter still. A stop with a limit of its own keeps it.
+ */
+export function quickStops(
+  stops: readonly StopPlan[],
+  later = rules.firstTrainWaitSeconds,
+): StopPlan[] {
+  return stops.map((s) =>
+    s.waitFull && !(s.maxDwell && s.maxDwell > 0)
+      ? { ...s, maxDwell: later, firstDwell: Math.min(FIRST_ROUND_DWELL, later) }
+      : { ...s },
+  );
+}
 
 /** How a goal is sent out; the automatic route when nothing is said. */
 export interface SendOptions {
@@ -59,7 +85,8 @@ export interface LoopEvents {
   reward?: (reward: TrainReward) => void;
 }
 
-type SendingFleet = LoopDeps['fleet'] & Pick<Fleet, 'create' | 'previewModels' | 'emergencyRefuel'>;
+type SendingFleet = LoopDeps['fleet'] &
+  Pick<Fleet, 'create' | 'previewModels' | 'jamsFrom' | 'depotClasses' | 'emergencyRefuel'>;
 export type DeskDeps = Omit<LoopDeps, 'fleet' | 'builder'> &
   SupplyDeps & {
     fleet: SendingFleet & Pick<Fleet, 'consistLength' | 'reachableTiles' | 'occupied' | 'autoStop'>;
@@ -130,7 +157,7 @@ export class TrainLoop {
     for (const good of goods) {
       const train = carrierFor(station, good, this.deps);
       if (!train) continue;
-      train.schedule = [...train.schedule, this.deps.fleet.autoStop(station)];
+      train.schedule = [...train.schedule, ...quickStops([this.deps.fleet.autoStop(station)])];
       return train;
     }
     return null;
@@ -149,7 +176,7 @@ export class TrainLoop {
   jams(goal: TrainGoal): boolean {
     if (!this.deps.fleet.trains.length) return false;
     const depot = sendDepot(goal, this.deps);
-    return !!depot && !!this.deps.fleet.lines(depot)[0]?.jams;
+    return !!depot && !!lineFor(depot, [...goal.locos, ...goal.wagons], this.deps.fleet)?.jams;
   }
 
   /** A siding long enough for the goal's train and those out, on the line it would take. */
@@ -160,7 +187,8 @@ export class TrainLoop {
       fleet.consistLength(goal.locos, goal.wagons),
       ...fleet.trains.map((t) => t.length),
     );
-    return planPassingLoop(this.deps, depot && fleet.lines(depot)[0], loopRoom(longest));
+    const models = [...goal.locos, ...goal.wagons];
+    return planPassingLoop(this.deps, depot && lineFor(depot, models, fleet), loopRoom(longest));
   }
 
   /** What laying a passing loop for this goal would take; asked when `jams(goal)` says so. */
@@ -215,12 +243,16 @@ export class TrainLoop {
     if (typeof train === 'string') return { kind: 'refused', reason: train, built: made.built };
     if (made.built.length) for (const l of this.listeners) l.built?.(made.built);
     if (crafting.goal && sameConsist(crafting.goal, goal)) this.setGoal(null);
-    this.sentOut(train, made.built);
+    this.sentOut(train, made.built, !how.stops?.length);
     return { kind: 'sent', train, built: made.built };
   }
 
-  /** A train went out, also one the depot sent by itself: it is followed for its first reward. */
-  sentOut(train: Train, built: string[] = []) {
+  /**
+   * A train went out, also one the depot sent by itself: it is followed for its first reward.
+   * `auto`: the game chose its route, so its stops get the short waits (`quickStops`).
+   */
+  sentOut(train: Train, built: string[] = [], auto = false) {
+    if (auto && train.mode === 'schedule') train.schedule = quickStops(train.schedule);
     this.rewards.watch(train, this.now());
     for (const l of this.listeners) l.sent?.(train, built);
   }

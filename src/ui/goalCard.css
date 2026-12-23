@@ -212,20 +212,28 @@
 }
 .gc-done {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 10px;
   color: var(--text-good);
-  font-size: 15px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.gc-cell {
+  display: flex;
+  align-items: center;
+  gap: 3px;
 }
 .gc-done.tick {
   animation: gc-tick 0.6s ease-out 2;
 }
-.gc-done:empty,
 .gc-more:empty,
 .gc-steps:empty,
 .gc-jam:empty,
+.gc-say:empty,
+.gc-used:empty,
+.gc-done:empty,
 .gc-rows:empty,
-.gc-refusal:empty,
 .advice-slot:empty {
   display: none;
 }
@@ -233,8 +241,25 @@
   font-size: 12px;
   color: var(--text-dim);
 }
-.gc-refusal {
-  color: var(--text-bad);
+/* the send step: one sentence, and a small way past a jam */
+.gc-say {
+  color: var(--amber);
+  font-size: 12px;
+  line-height: 16px;
+}
+.gc-say.calm {
+  color: var(--text-dim);
+}
+.gc-body .btn.gc-anyway {
+  align-self: center;
+}
+.gc-body .btn.gc-gold:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.gc-used {
+  font-size: 11px;
+  color: var(--text-dim);
 }
 #goal-card .btn.advice-btn,
 .gc-body .btn.gc-gold {
@@ -325,6 +350,9 @@
   outline: 2px solid var(--text-good);
   gap: 6px;
   padding-bottom: 10px;
+}
+.rw-goal {
+  color: var(--text-good);
 }
 .rw-learned {
   display: flex;
@@ -475,4 +503,24 @@ body:has(#station-panel.open, #train-panel.open) #goal-card.proposals {
     max-width: 54px;
     max-height: 34px;
   }
+}
+
+.gc-engine {
+  font-weight: 700;
+}
+.gc-when {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.gc-when:empty {
+  display: none;
+}
+.gc-price > span:first-child {
+  color: var(--text-dim);
+}
+#reward-card.has-goal .rw-next,
+#reward-card.has-goal .gc-nexts {
+  display: none;
 }

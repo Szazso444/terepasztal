@@ -13,12 +13,56 @@ import {
   type Item,
 } from '../gacha/items';
 import { cargoDef } from './cargo';
+import { daySeconds } from './rules';
 import { BASIC_WAGONS, craftPool, craftTier, CRAFT_TIERS, lineOpen } from '../gacha/crafting';
 import { gaugeOf } from './compat';
 import { MAX_WAGONS } from './fleet';
 import type { Station } from './stations';
 import { goalDepot, goalOf, goalPlan, sendDepot } from './trainGoal';
 import type { Blocker, GoalDeps, TrainGoal } from './trainGoal';
+
+/** Days of fuel under which no further engine that burns it is wanted. */
+export const FUEL_DAYS = 3;
+/** The share of the time an engine is taken to run, for what the fleet burns a day. */
+const RUNNING_SHARE = 0.5;
+/** A material in store under this is one the player is short of. */
+const SHORT_UNDER = 40;
+
+/** Days the fuel in store and in the tanks lasts the engines out; Infinity when none burn it. */
+export function fuelDays(good: 'coal' | 'water', deps: Pick<GoalDeps, 'fleet' | 'stores'>) {
+  let perDay = 0;
+  let held = deps.stores.selected?.get(good) ?? 0;
+  for (const t of deps.fleet.trains) {
+    const rate = good === 'coal' ? t.coalRate : t.waterRate;
+    perDay += rate * t.maxSpeed * daySeconds() * RUNNING_SHARE;
+    held += good === 'coal' ? t.coal : t.water;
+  }
+  return perDay > 0 ? held / perDay : Infinity;
+}
+
+/** What a further train would do well to carry: materials short in store, goods left waiting. */
+function wantedGoods(deps: GoalDeps): Set<string> {
+  const out = new Set<string>();
+  const store = deps.stores.selected;
+  for (const id of ['coal', 'iron', 'wood', 'stone'])
+    if (store && store.get(id) < SHORT_UNDER) out.add(id);
+  const called = new Set(
+    deps.fleet.trains.flatMap((t) => (t.schedule ?? []).map((s) => s.stationId)),
+  );
+  for (const s of deps.builder.stations) {
+    if (s.def.depot || called.has(s.id)) continue;
+    for (const good of s.availableCargo?.() ?? []) if (s.stored(good) >= 5) out.add(good);
+  }
+  return out;
+}
+
+/** The engine model the player came by last. */
+function newestEngine(deps: GoalDeps): string | undefined {
+  let newest: Item | undefined;
+  for (const i of deps.inventory.items)
+    if (i.kind === 'loco' && (!newest || i.uid > newest.uid)) newest = i;
+  return newest?.defId;
+}
 
 /** Days of one stop's output a suggested train is filled to. */
 const FILL_DAYS = 1.5;
@@ -123,6 +167,12 @@ interface Candidate {
   price: number;
   /** wagon room times the slowest engine's speed: what the train can move */
   moves: number;
+  /** its wagons take something wanted */
+  serves: number;
+  /** it asks for one more of the engine just built */
+  again: number;
+  /** it asks for an engine while the coal does not last */
+  burns: number;
 }
 
 /** Wagons a train offered or filled by itself starts with. */
@@ -290,6 +340,9 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
   }
 
   const candidates: Candidate[] = [];
+  const wanted = wantedGoods(deps);
+  const newest = newestEngine(deps);
+  const coalShort = fuelDays('coal', deps) < FUEL_DAYS;
   for (const goal of goals) {
     const engines: LocoDef[] = goal.locos.map(locoDef);
     const cars = goal.wagons.map(wagonDef);
@@ -303,15 +356,29 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
     // a train with nowhere to pass would only block the one out there
     if (!hasRoom(goal, deps)) continue;
     const price = Object.entries(plan.cost).reduce((a, [k, v]) => a + v * cargoDef(k).price, 0);
-    candidates.push({ goal, price, moves: room * Math.min(...engines.map((d) => d.speed)) });
+    candidates.push({
+      goal,
+      price,
+      moves: room * Math.min(...engines.map((d) => d.speed)),
+      serves: Number(cars.some((d) => d.accepts?.some((c) => wanted.has(c)))),
+      again: Number(!!newest && plan.toBuild.includes(newest)),
+      burns: Number(coalShort && plan.toBuild.some((id) => itemKind(id) === 'loco')),
+    });
   }
 
-  const near = [...candidates].sort((a, b) => a.price - b.price || b.moves - a.moves)[0];
+  const near = [...candidates].sort(
+    (a, b) =>
+      a.burns - b.burns ||
+      a.again - b.again ||
+      b.serves - a.serves ||
+      a.price - b.price ||
+      b.moves - a.moves,
+  )[0];
   const big =
     near &&
     candidates
-      .filter((c) => c.moves > near.moves)
-      .sort((a, b) => b.moves - a.moves || a.price - b.price)[0];
+      .filter((c) => c.moves > near.moves && c.again <= near.again && c.burns <= near.burns)
+      .sort((a, b) => b.serves - a.serves || b.moves - a.moves || a.price - b.price)[0];
   const narrowOnly = inventory.items
     .filter((i) => i.kind === 'loco')
     .every((i) => gaugeOf(itemDef(i.defId)) === 'narrow');
@@ -319,5 +386,8 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
   // alone it is the only thing to do: not offered while its card cannot be paid, as the card then
   // has no next step to give
   const wish = wished && !near && !drawPayable(wished, deps) ? null : wished;
-  return [near?.goal, wish ?? big?.goal].filter((g): g is TrainGoal => !!g);
+  const offered = [near?.goal, wish ?? big?.goal].filter((g): g is TrainGoal => !!g);
+  // one more of the engine just built is no thing to want while there is anything else
+  if (near?.again && wish) return [wish];
+  return offered;
 }

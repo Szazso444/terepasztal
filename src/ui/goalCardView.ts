@@ -5,6 +5,7 @@
 import { itemDef, itemKind, wagonDef } from '../gacha/items';
 import type { DrawOff } from '../gacha/crafting';
 import { consistGauge } from '../sim/compat';
+import { cargoWord } from '../sim/cargo';
 import type { GoalStep } from '../sim/goalSteps';
 import { stationDef, STATION_DEFS } from '../sim/stations';
 import type { Blocker, GoalPlan, GoalRow, TrainGoal } from '../sim/trainGoal';
@@ -46,8 +47,8 @@ export interface Materials {
   rows: GoalRow[];
   /** further short ones */
   more: number;
-  /** resource ids that are all there */
-  done: string[];
+  /** those that are all there */
+  done: GoalRow[];
 }
 
 export function materials(plan: Pick<GoalPlan, 'rows'>): Materials {
@@ -55,7 +56,7 @@ export function materials(plan: Pick<GoalPlan, 'rows'>): Materials {
   return {
     rows: short.slice(0, MAX_ROWS),
     more: Math.max(0, short.length - MAX_ROWS),
-    done: plan.rows.filter((r) => r.short <= 0).map((r) => r.id),
+    done: plan.rows.filter((r) => r.short <= 0),
   };
 }
 
@@ -84,6 +85,32 @@ export function deliveries(
     if (added > 0 || filled) out.push({ id: r.id, added: Math.max(0, added), filled });
   }
   return out;
+}
+
+/**
+ * The whole units gone from the goal's materials since the last look (`have` by resource id).
+ */
+export function spent(
+  before: ReadonlyMap<string, number>,
+  rows: readonly GoalRow[],
+): { id: string; used: number }[] {
+  return rows.flatMap((r) => {
+    const used = Math.floor(before.get(r.id) ?? 0) - Math.floor(r.have);
+    return used > 0 ? [{ id: r.id, used }] : [];
+  });
+}
+
+/** Of what a train set down, how much the goal still lacked before it came. */
+export function goalShare(
+  units: Readonly<Record<string, number>>,
+  rows: readonly GoalRow[],
+): { id: string; units: number; share: number }[] {
+  return rows.flatMap((r) => {
+    const n = units[r.id] ?? 0;
+    const before = Math.max(0, Math.floor(r.have) - n);
+    const share = Math.min(n, Math.max(0, Math.ceil(r.need) - before));
+    return share > 0 ? [{ id: r.id, units: n, share }] : [];
+  });
 }
 
 /** The key a goal is remembered by: the vehicles, whatever their order. */
@@ -211,10 +238,10 @@ export function blockerWords(
     case 'stop': {
       const stop = names.stop(goal);
       return {
-        text: S.putStop(stop.name),
+        text: b.own ? STR.sendStep.ownLine : STR.sendStep.noStation,
         tone: 'short',
         button: {
-          label: STR.supply.buildNamed(stop.name),
+          label: STR.sendStep.place(stop.name),
           act: { kind: 'build', maker: 'station', defId: stop.defId },
         },
       };
@@ -228,20 +255,31 @@ export function blockerWords(
   }
 }
 
-/** What a proposed train changes, in one short line. */
+/**
+ * What a proposed train is and brings, in words: its engine, and the goods its wagons would carry
+ * (of those the player's stations make, when any does), two at most.
+ */
 export function changeLine(
   goal: TrainGoal,
   owned: ReadonlySet<string>,
   biggest: number,
   wish = false,
-): string {
-  const S = STR.goalCard;
+  made: ReadonlySet<string> = new Set(),
+): { engine: string; brings: string } {
+  const S = STR.sendStep;
   const room = goal.wagons.reduce((a, id) => a + wagonDef(id).capacity, 0);
-  const newEngine = goal.locos.some((id) => itemKind(id) === 'loco' && !owned.has(id));
-  const carries = biggest > 0 && room > biggest ? S.carriesMore(room - biggest) : S.carries(room);
-  if (!newEngine) return carries;
-  const name = itemDef(goal.locos.find((id) => !owned.has(id))!).name;
-  return `${S.newEngine}: ${name} · ${wish ? S.needsRecipe : carries}`;
+  const takes = [...new Set(goal.wagons.flatMap((id) => wagonDef(id).accepts ?? []))];
+  const here = takes.filter((c) => made.has(c));
+  const goods = (here.length ? here : takes).slice(0, 2).map(cargoWord).join(S.or);
+  const fresh = goal.locos.find((id) => itemKind(id) === 'loco' && !owned.has(id));
+  const name = itemDef(fresh ?? goal.locos[0]).name;
+  const engine = fresh ? S.newEngineNamed(name) : S.engineNamed(name);
+  if (fresh && wish) return { engine, brings: STR.goalCard.needsRecipe };
+  const brings =
+    biggest > 0 && room > biggest
+      ? S.bringsMore(room, goods, room - biggest)
+      : S.brings(room, goods);
+  return { engine, brings };
 }
 
 export const REWARD_MS = 12000;

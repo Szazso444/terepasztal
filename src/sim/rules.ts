@@ -710,12 +710,12 @@ export const RULE_META: RuleMeta[] = [
   },
   {
     key: 'firstTrainWaitSeconds',
-    label: 'First train waits (game s)',
+    label: 'New train waits (game s)',
     group: 'Trains & stations',
     min: 10,
     max: 240,
     step: 10,
-    hint: 'how long the first train of a new game waits for full wagons at a stop before it leaves on what it has; 240 is a whole day',
+    hint: 'how long a train sent out on an automatic route waits for full wagons at a stop before it leaves on what it has (its first round: 45 at most); 240 is a whole day',
   },
   {
     key: 'loadRateMul',

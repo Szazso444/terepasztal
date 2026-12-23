@@ -12,7 +12,8 @@ import { btn, el, fmtMoney } from './dom';
 import { vehicleArt } from './economyParts';
 import type { NextGoals } from './goalCard';
 import { costChips } from './resIcon';
-import { rewardView, REWARD_MS } from './goalCardView';
+import { goalShare, rewardView, REWARD_MS } from './goalCardView';
+import { cargoWord } from '../sim/cargo';
 
 export interface RewardCardHost {
   loop: TrainLoop;
@@ -24,8 +25,8 @@ export class RewardCard {
   readonly root = el('div', { id: 'reward-card', class: 'panel' });
   private readonly waiting: (TrainReward | { learned: string[] })[] = [];
   private shown = false;
-  /** what stands shown is the note of recipes: the goal card stays beside it */
-  private note = false;
+  /** the note of recipes that stands: what a train brought goes before it */
+  private note: { learned: string[] } | null = null;
   private left = 0;
   private total = 0;
   private last = 0;
@@ -38,6 +39,7 @@ export class RewardCard {
   }
 
   /** A reward is up or waiting: the goal card gives it its place. */
+  /** A train's news is up or waiting: the proposals give it their place, a goal's card stays. */
   get active() {
     return (this.shown && !this.note) || this.waiting.some((w) => !('learned' in w));
   }
@@ -55,9 +57,20 @@ export class RewardCard {
     const now = performance.now();
     const passed = this.last ? now - this.last : 0;
     this.last = now;
-    if (!this.shown && visible && this.waiting.length) this.draw(this.waiting.shift()!);
+    const reward = this.waiting.findIndex((w) => !('learned' in w));
+    if (this.shown && this.note && reward >= 0) {
+      this.waiting.push(this.note);
+      this.shown = false;
+    }
+    if (!this.shown && visible && this.waiting.length) {
+      const next = this.waiting.splice(Math.max(0, reward), 1)[0];
+      this.note = 'learned' in next ? next : null;
+      this.draw(next);
+    }
     this.root.style.display = this.shown && visible ? '' : 'none';
     if (!this.shown || !visible) return;
+    // a goal set since it came up: the next one is chosen
+    this.root.classList.toggle('has-goal', !!this.h.loop.goal);
     // a pointer resting on it keeps it up
     if (!this.root.matches(':hover, :focus-within')) this.left -= Math.min(passed, 1000);
     this.timer.style.width = `${Math.max(0, (this.left / this.total) * 100)}%`;
@@ -77,7 +90,6 @@ export class RewardCard {
   }
 
   private drawNote(models: readonly string[]) {
-    this.note = true;
     this.root.replaceChildren(
       el(
         'div',
@@ -103,7 +115,6 @@ export class RewardCard {
 
   private draw(r: TrainReward | { learned: string[] }) {
     if ('learned' in r) return this.drawNote(r.learned);
-    this.note = false;
     const { loop, atlas, next } = this.h;
     const train = loop.deps.fleet.byId(r.trainId);
     if (!train) return;
@@ -132,6 +143,12 @@ export class RewardCard {
         { class: 'rw-got' },
         ...costChips(atlas, view.units),
         view.money > 0 ? el('b', { class: 'rw-money', text: fmtMoney(view.money) }) : null,
+      ),
+      ...(loop.goal ? goalShare(view.units, loop.plan(loop.goal).rows) : []).map((g) =>
+        el('div', {
+          class: 'rw-goal',
+          text: STR.sendStep.forGoal(g.units, cargoWord(g.id), g.share),
+        }),
       ),
       view.after > view.before
         ? el(

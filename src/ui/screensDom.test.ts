@@ -1757,6 +1757,8 @@ describe('the Depot', () => {
   it('sends a train like the picked one on one press', () => {
     const o = open();
     const t = dispatched(o);
+    // no gate left for a line of its own: the plan is ready, and the gate has the last word
+    vi.spyOn(o.fleet, 'freeGates').mockReturnValue([]);
     const create = vi.spyOn(o.fleet, 'create').mockReturnValue(t);
     vi.spyOn(o.fleet, 'previewModels').mockReturnValue({
       gate: { x: 0, y: 0 },
@@ -1774,6 +1776,8 @@ describe('the Depot', () => {
   it('says why a train like it cannot go now, and that nothing was spent', () => {
     const o = open();
     dispatched(o);
+    // no gate left for a line of its own: the plan is ready, and the gate has the last word
+    vi.spyOn(o.fleet, 'freeGates').mockReturnValue([]);
     vi.spyOn(o.fleet, 'previewModels').mockReturnValue({
       gate: null,
       depot: o.depot,

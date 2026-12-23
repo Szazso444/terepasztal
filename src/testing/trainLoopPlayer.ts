@@ -225,6 +225,8 @@ export class LoopPlayer {
     w.clock.time = daySeconds() * 0.5;
     this.start = w.clock.time;
     w.economy.money = rules.startMoney;
+    // as `Game` does in play
+    w.builder.openingHarvest = 10;
     const depot = ensureStartDepot(w.builder, startDepotKind());
     if (!depot) throw new Error('no depot site');
     this.depot = depot;

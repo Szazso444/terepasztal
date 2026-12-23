@@ -10,8 +10,8 @@ import { gameMode, offeredInMode } from './gameMode';
 import { gaugeOf } from './compat';
 import { STATION_DEFS, type Station } from './stations';
 import { scaleCost } from './stores';
-import { daySeconds, rules } from './rules';
-import { suggestTrain } from './suggestTrain';
+import { rules } from './rules';
+import { FUEL_DAYS, fuelDays, suggestTrain } from './suggestTrain';
 import { inSupplyMode } from './supply';
 import { isSite } from './upgrade';
 import type { GoalPlan, LoopDeps, TrainGoal } from './trainGoal';
@@ -28,10 +28,6 @@ const SLOW_DAYS = 3;
 const DEPTH = 2;
 /** A good that will take longer than this to make is offered at the market too, days. */
 const LONG_DAYS = 5;
-/** Days of fuel under which no further engine that burns it is wanted. */
-const FUEL_DAYS = 3;
-/** The share of the time an engine is taken to run, for what the fleet burns a day. */
-const RUNNING_SHARE = 0.5;
 /** Units a day a maker not yet built is taken to add, for the time a chain takes. */
 const NEW_PER_DAY = 10;
 /** Makers of one good after which "one more" is not advised while the good is on its way. */
@@ -504,18 +500,6 @@ function chainDays(fix: Fix, short: number, perDay: number): number {
     steps++;
   }
   return builds ? short / (Math.max(0, perDay) + NEW_PER_DAY) + 2 * (steps - 1) : 0;
-}
-
-/** Days the fuel in store and in the tanks lasts the engines out; Infinity when none burn it. */
-function fuelDays(good: 'coal' | 'water', deps: SupplyDeps): number {
-  let perDay = 0;
-  let held = deps.stores.selected?.get(good) ?? 0;
-  for (const t of deps.fleet.trains) {
-    const rate = good === 'coal' ? t.coalRate : t.waterRate;
-    perDay += rate * t.maxSpeed * daySeconds() * RUNNING_SHARE;
-    held += good === 'coal' ? t.coal : t.water;
-  }
-  return perDay > 0 ? held / perDay : Infinity;
 }
 
 export interface FuelTrouble {

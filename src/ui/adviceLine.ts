@@ -24,7 +24,9 @@ export type AdviceAct =
   /** draw the cards this model is sure to be among */
   | { kind: 'draw'; defId: string }
   /** take up the track tool at this depot's gate */
-  | { kind: 'track'; depotId: number; cls: string };
+  | { kind: 'track'; depotId: number; cls: string }
+  /** take up the switch tool, to lay a passing loop on the line out of this depot */
+  | { kind: 'loop'; depotId: number; cls: string };
 
 export type AdviceDoer = (act: AdviceAct) => void;
 
