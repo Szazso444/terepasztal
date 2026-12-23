@@ -50,7 +50,7 @@ const OFFER_AFTER = 12;
 const NEXT_MS = 3000;
 /** How long offers stand before they are looked over, ms, and how long none at all does. */
 const OFFER_MS = 30_000;
-const EMPTY_MS = 4_000;
+const EMPTY_MS = 12_000;
 /** How often the gate and the line are asked, ms: it looks for a route. */
 const SEND_MS = 500;
 /** How often the fleet's fuel is looked at, ms: it looks for a way to more of it. */
