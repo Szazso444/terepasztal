@@ -407,3 +407,16 @@ describe('landmark tiles block building', () => {
         }
   });
 });
+
+describe('the opening harvest', () => {
+  it('fills only the first station of a kind that harvests, and is off unless a game sets it', () => {
+    const w = simWorld({ terrain: 'grass', size: 48 });
+    w.builder.free = true;
+    expect(w.builder.placeStation(6, 6, 'farm')!.totalStored()).toBe(0);
+    w.builder.removeStation(w.builder.stations[0]);
+    w.builder.openingHarvest = 10;
+    expect(w.builder.placeStation(6, 6, 'farm')!.stored('wheat')).toBe(10);
+    expect(w.builder.placeStation(12, 6, 'farm')!.totalStored()).toBe(0);
+    expect(w.builder.placeStation(18, 6, 'station')!.totalStored()).toBe(0);
+  });
+});

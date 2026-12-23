@@ -1947,6 +1947,11 @@ export class Builder {
    * Its street door, on the side away from its platform, gets its spur to the roads, free
    * (`connectPlace`).
    */
+  /**
+   * Units in the first harvesting station of each kind as it opens. A game sets it; the editor and
+   * a bare world leave it at 0. Taking the station down and building it again costs more than it.
+   */
+  openingHarvest = 0;
   placeStation(x: number, y: number, defId: string, rot = 0): Station | null {
     const turn = wrapRotation(rot);
     const c = this.checkStation(x, y, defId, turn);
@@ -1963,6 +1968,9 @@ export class Builder {
     s.terrainFactor = terrainFactorAt(this.map, x, y, defId);
     this.log?.station(s, true);
     if (c.site) this.log?.sited(c.cost);
+    // the first station of a kind opens with a small harvest, so its first train has a load to take
+    const made = s.def.terrain && s.def.produces[0]?.cargo;
+    if (made && !count && !c.site) s.store(made, this.openingHarvest);
     this.stations.push(s);
     this.refreshStationBoosts();
     this.stationChanged(s, false);
