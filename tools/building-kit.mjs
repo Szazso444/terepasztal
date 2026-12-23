@@ -187,7 +187,7 @@ export function loadInventory(root = '.') {
         });
   for (const d of data('decor.json')) {
     // the Fuel Pump came after this queue: its pictures are the 3D model's (assets/source/models)
-    if (d.onTrack || d.power || d.id === 'fuel_pump') continue;
+    if (d.onTrack || d.power || d.highVoltage || d.id === 'fuel_pump') continue;
     add({
       family: d.id,
       id: d.id,
