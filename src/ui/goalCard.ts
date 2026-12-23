@@ -152,7 +152,8 @@ export function swapView(
     consistStrip(atlas, consistCells({ ...was, depotId: null }, [])),
     el('span', { class: 'gc-arrow', text: '→' }),
   );
-  return { old, said: STR.goalCard.insteadOf(train.name, swapGain(figures(was), figures(goal))) };
+  const gain = swapGain(figures(was), figures(goal));
+  return { old, said: STR.goalCard.insteadOf(itemDef(goal.locos[0]).name, train.name, gain) };
 }
 
 /** The trains the game proposes, each a button that makes it the goal (the card and the reward). */
@@ -542,7 +543,11 @@ export class GoalCard {
     const step: GoalStep | null = at >= 0 ? steps![at] : null;
     const early = !!step && step.kind !== 'materials';
     // the title line: what this is, and where on the way the player stands
-    this.caption.textContent = this.train.dataset.said || STR.goalCard.caption;
+    this.caption.textContent =
+      this.train.dataset.said ||
+      (goal.locos.length
+        ? `${STR.goalCard.caption}: ${itemDef(goal.locos[0]).name}`
+        : STR.goalCard.caption);
 
     const mats = materials({ rows: all });
     this.lookAt(all, visible, now);

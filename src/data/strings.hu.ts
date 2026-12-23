@@ -3523,7 +3523,7 @@ export const HU: Strings = {
     ready: 'Kész',
     buildAndSend: 'Megépítés és indítás',
     buildAndSwap: 'Megépítés és csere',
-    insteadOf: (name: string, gain: string) => `${name} helyett: ${gain}`,
+    insteadOf: (engine: string, old: string, gain: string) => `${engine} ← ${old} · ${gain}`,
     gainLoad: (pct: number) => `${pct}% többet visz`,
     gainSpeed: (pct: number) => `${pct}% gyorsabb`,
     gainPower: (pct: number) => `${pct}% erősebb`,

@@ -227,7 +227,7 @@ import { hoursLeft, isSite, type Upgraded, type Work } from './sim/upgrade';
 import type { ReclassDir } from './world/reclass';
 import { PowerLines } from './render/powerLines';
 import { buildingDef as buildingDefOf } from './sim/buildings';
-import { goalStop, wantsStop } from './sim/stopSpots';
+import { depotSpot, goalStop, wantsStop } from './sim/stopSpots';
 import { Notices, type Notice } from './sim/notices';
 import { alertOn } from './sim/alerts';
 import { RouteBreaks } from './sim/routeBreak';
@@ -3368,6 +3368,13 @@ export class Game implements UiHost {
       const mid = worldToTile(this.camera.x, this.camera.y);
       const near = b.depots().sort((p, q) => p.distTo(mid.x, mid.y) - q.distTo(mid.x, mid.y))[0];
       if (near) [end, far] = [{ x: near.x, y: near.y }, 2];
+    } else if (
+      goal &&
+      this.build.tool.kind === 'station' &&
+      stationDef(this.build.tool.defId).depot
+    ) {
+      const at = depotSpot(this.trainLoop, this.build.tool.defId);
+      if (at) [end, far] = [at, 2];
     } else if (goal && wantsStop(this.trainLoop, goal)) {
       const [at] = goalStop(this.trainLoop, goal).spots;
       if (at) [end, far] = [at, 2];

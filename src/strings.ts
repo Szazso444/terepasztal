@@ -3997,7 +3997,7 @@ const EN = {
     ready: 'Ready',
     buildAndSend: 'Build and send out',
     buildAndSwap: 'Build and swap',
-    insteadOf: (name: string, gain: string) => `Instead of ${name}: ${gain}`,
+    insteadOf: (engine: string, old: string, gain: string) => `${engine} ← ${old} · ${gain}`,
     gainLoad: (pct: number) => `hauls ${pct}% more`,
     gainSpeed: (pct: number) => `goes ${pct}% faster`,
     gainPower: (pct: number) => `pulls ${pct}% more`,
