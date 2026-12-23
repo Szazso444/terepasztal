@@ -212,12 +212,14 @@ export interface HarvestBreakdown {
   biomeMul: number;
   season: Season;
   seasonMul: number;
+  /** what the ice on a harbour's water leaves of its catch (ice.ts), 1 without any */
+  iceMul: number;
   /** the tuning's `productionMul` */
   rulesMul: number;
   /** the level's production before any multiplier (`LEVELS.production`) */
   base: number;
   /**
-   * units a week: base × rulesMul × factor × seasonMul × biomeMul, grouped as a placed station
+   * units a week: base × rulesMul × factor × seasonMul × biomeMul × iceMul, grouped as a placed station
    * multiplies them (`productionPerWeek` × `productionMul`), so the two agree to the last bit
    */
   perWeek: number;
@@ -271,6 +273,7 @@ export function harvestBreakdown(
   season: Season,
   tuning: Pick<Rules, 'productionMul'> = rules,
   cells: HarvestCells = new HarvestCells(),
+  iceMul = 1,
 ): HarvestBreakdown | null {
   cells.count = 0;
   const want = stationDef(defId).terrain;
@@ -324,10 +327,11 @@ export function harvestBreakdown(
     biomeMul,
     season,
     seasonMul,
+    iceMul,
     rulesMul: tuning.productionMul,
     base: LEVELS.production[whole - 1],
-    // grouped as the station multiplies them: productionPerWeek × (season × biome)
-    perWeek: weeklyOutput(whole, factor, tuning) * (seasonMul * biomeMul),
+    // grouped as the station multiplies them: productionPerWeek × (season × biome × ice)
+    perWeek: weeklyOutput(whole, factor, tuning) * (seasonMul * biomeMul * iceMul),
   };
 }
 

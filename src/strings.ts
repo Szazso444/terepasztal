@@ -497,6 +497,8 @@ const EN = {
       autumn: 'Autumn',
       winter: 'Winter',
     } as Record<string, string>,
+    /** the row of a harbour whose water is frozen */
+    ice: 'Ice',
     /** the row of the tuning's production multiplier, shown only when it is not 1 */
     tuning: 'Game tuning',
     /** the total row's value */

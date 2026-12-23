@@ -389,6 +389,7 @@ export const HU: Strings = {
       autumn: 'Ősz',
       winter: 'Tél',
     },
+    ice: 'Jég',
     tuning: 'Játékhangolás',
     perWeek: '{amount} hetente',
     click: 'Kattints a lerakáshoz.',
