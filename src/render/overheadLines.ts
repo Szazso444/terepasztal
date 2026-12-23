@@ -21,6 +21,7 @@ import {
   type Feeder,
   type MastPlan,
   type OverheadPlan,
+  type WallAnchor,
   type WireKind,
   type WirePiece,
   type WirePoint,
@@ -29,6 +30,10 @@ import {
 export { WIRE_DEAD, WIRE_LIVE };
 const STEEL = 0x8a9097;
 const STEEL_DARK = 0x565c64;
+/** An insulator: brown-red porcelain. */
+const PORCELAIN = 0x7d3c30;
+/** Tiles of straight wire drawn as one picture. */
+const ALONG = 2;
 /** A ghost of wires about to be hung. */
 const GHOST_TINT = 0x9fd8ff;
 
@@ -151,19 +156,14 @@ export class OverheadLines {
     const seen = new Set<string>();
     this.byTile.clear();
     this.wireByTile.clear();
-    for (const w of plan.wires) {
-      const sig = JSON.stringify([
-        w.kind,
-        w.live,
-        w.tunnel,
-        w.contact,
-        w.carrier,
-        w.droppers,
-        w.cap,
-      ]);
-      const item = this.keep(seen, `w:${w.key}`, sig, () => this.wire(w));
+    for (const pieces of together(plan.wires)) {
+      const sig = JSON.stringify(
+        pieces.map((w) => [w.kind, w.live, w.tunnel, w.contact, w.carrier, w.droppers, w.cap]),
+      );
+      const item = this.keep(seen, `w:${pieces[0].key}`, sig, () => this.wire(pieces));
       this.file(this.byTile, item, item.at);
-      for (const p of w.contact) push(this.wireByTile, tileKey(p.x, p.y), w);
+      for (const w of pieces)
+        for (const p of w.contact) push(this.wireByTile, tileKey(p.x, p.y), w);
     }
     for (const m of plan.masts) {
       const sig = JSON.stringify([m.base, m.arm, m.live, m.stay, m.cap]);
@@ -178,6 +178,10 @@ export class OverheadLines {
         const stay = this.keep(seen, `s:${m.key}`, sig, () => this.stay(m));
         this.file(this.byTile, stay, stay.at);
       }
+    }
+    for (const a of plan.anchors ?? []) {
+      const sig = JSON.stringify([a.contact, a.carrier, a.live, a.cap]);
+      this.keep(seen, `n:${a.key}`, sig, () => this.anchor(a));
     }
     for (const f of plan.feeders)
       this.keep(seen, `f:${f.key}`, JSON.stringify([f.points, f.live]), () => this.feeder(f));
@@ -218,13 +222,18 @@ export class OverheadLines {
     return mesh;
   }
 
-  private wire(w: WirePiece): Omit<Item, 'sig'> {
-    const mid = w.contact[w.contact.length >> 1];
+  private wire(pieces: readonly WirePiece[]): Omit<Item, 'sig'> {
+    const w = pieces[0],
+      at = pieces.flatMap((p) => p.contact),
+      mid = {
+        x: at.reduce((sum, p) => sum + p.x, 0) / at.length,
+        y: at.reduce((sum, p) => sum + p.y, 0) / at.length,
+      };
     return {
-      view: this.stroked(wireStrokes(w), w.live ? WIRE_LIVE : WIRE_DEAD),
+      view: this.stroked(pieces.flatMap(wireStrokes), w.live ? WIRE_LIVE : WIRE_DEAD),
       z: depthKey(mid.x, mid.y, WIRE_LAYER),
       way: 'over',
-      at: w.contact,
+      at,
       want: NaN,
       tunnel: w.tunnel,
       cap: w.cap,
@@ -311,6 +320,35 @@ export class OverheadLines {
       want: NaN,
       tunnel: false,
       cap: m.cap,
+      wide: false,
+    };
+  }
+
+  /** The end of the wires on a shed's wall: a plate, two short brackets, their insulators. */
+  private anchor(a: WallAnchor): Omit<Item, 'sig'> {
+    const group = this.layer.addChild(new Container()),
+      g = group.addChild(new Graphics());
+    const down = { x: a.contact.x, y: a.contact.y + 1.5 };
+    g.moveTo(a.carrier.x, a.carrier.y - 1.5)
+      .lineTo(down.x, down.y)
+      .stroke({ color: STEEL_DARK, width: 2.4 });
+    for (const [wall, out] of [
+      [a.contact, a.contactOut],
+      [a.carrier, a.carrierOut],
+    ]) {
+      g.moveTo(wall.x, wall.y).lineTo(out.x, out.y).stroke({ color: STEEL_DARK, width: 1 });
+      // three sheds of an insulator, along the wire
+      for (const u of [0.35, 0.65, 0.95])
+        g.ellipse(lerp(wall.x, out.x, u), lerp(wall.y, out.y, u), 1.1, 1.8).fill(PORCELAIN);
+    }
+    return {
+      view: group,
+      z: depthKey(a.at.x, a.at.y, WIRE_LAYER) + 0.004,
+      way: 'over',
+      at: [{ x: a.at.x + a.out.x * 0.5, y: a.at.y + a.out.y * 0.5 }],
+      want: NaN,
+      tunnel: false,
+      cap: a.cap,
       wide: false,
     };
   }
@@ -471,6 +509,29 @@ export function ghostOverhead(plan: OverheadPlan): Container {
   mesh.tint = GHOST_TINT;
   g.alpha = 0.9;
   return g;
+}
+
+/**
+ * The wire pieces that may be one picture: straight ones along the same line, over up to `ALONG`
+ * tiles, alike in supply and depth cap. A vehicle under any of them lifts them all, and none can
+ * pass between them.
+ */
+function together(wires: readonly WirePiece[]): WirePiece[][] {
+  const groups = new Map<string, WirePiece[]>();
+  for (const w of wires) {
+    const a = w.contact[0],
+      level = (axis: 'x' | 'y') => w.contact.every((p) => Math.abs(p[axis] - a[axis]) < 1e-6),
+      line = level('y')
+        ? `y${a.y.toFixed(2)},${Math.floor(w.x / ALONG)}`
+        : level('x')
+          ? `x${a.x.toFixed(2)},${Math.floor(w.y / ALONG)}`
+          : w.key,
+      key = `${line},${w.kind},${w.live},${w.tunnel},${w.cap}`;
+    const list = groups.get(key);
+    if (list) list.push(w);
+    else groups.set(key, [w]);
+  }
+  return [...groups.values()];
 }
 
 function wireStrokes(w: WirePiece): Stroke[] {

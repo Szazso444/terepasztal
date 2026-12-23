@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Dir, tileToWorld, type Vec2 } from '../engine/iso';
 import { TrackGraph, type TrackClass } from '../world/track';
+import { stationDef, stationSpan } from '../sim/stations';
 import {
+  DOOR_IN,
+  WALL_CARRIER_M,
   M_PX,
   MAST_REACH,
   TUNNEL_WIRE_M,
@@ -278,5 +281,82 @@ describe('the wire at a tunnel', () => {
     expect(height(12.25)).toBeLessThan(WIRE_M);
     // the crown of a portal's arch is 34 px over the rail
     expect(TUNNEL_WIRE_M * M_PX).toBeLessThan(34);
+  });
+});
+
+describe('the wire at an engine shed', () => {
+  const depot = stationDef('depot');
+
+  for (const rot of [0, 1])
+    it(`ends on the wall over each door, rotation ${rot}`, () => {
+      const at = { x: 10, y: 10 },
+        { w, h } = stationSpan(depot, rot),
+        inside = (x: number, y: number) => x >= at.x && x < at.x + w && y >= at.y && y < at.y + h,
+        t = graph();
+      // a line into and out of each of the shed's two roads, and one passing beside it
+      for (const lane of [0, 1, 2]) {
+        const beside = lane === 2 ? 2 : lane;
+        if (rot % 2 === 0) lay(t, 3, at.y + beside, 19, at.y + beside);
+        else lay(t, at.x + beside, 3, at.x + beside, 19);
+      }
+      const plan = planOverhead(source(t, { shed: inside })),
+        anchors = plan.anchors!;
+      // the footprint's faces, tiles
+      const x0 = at.x - 0.5,
+        y0 = at.y - 0.5,
+        deep = (p: Vec2) => Math.min(p.x - x0, x0 + w - p.x, p.y - y0, y0 + h - p.y);
+      expect(anchors).toHaveLength(4);
+      for (const a of anchors) {
+        expect(deep(a.at)).toBeCloseTo(DOOR_IN, 6);
+        // both wires end on it, the contact wire at its own height, the carrier a little over it
+        const reaches = (pts: Vec2[], p: Vec2) =>
+          pts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1e-6);
+        expect(
+          plan.wires.some((p) =>
+            reaches(
+              p.contact.map((c) => ({ x: c.sx, y: c.sy })),
+              a.contact,
+            ),
+          ),
+        ).toBe(true);
+        expect(plan.wires.some((p) => reaches(p.carrier, a.carrier))).toBe(true);
+        expect((a.contact.y - a.carrier.y) / M_PX).toBeCloseTo(WALL_CARRIER_M - WIRE_M, 6);
+      }
+      // nothing over the roof: no wire past the wall, no mast, no bracket
+      for (const p of plan.wires.flatMap((q) => q.contact))
+        expect(deep(p)).toBeLessThanOrEqual(DOOR_IN + 1e-6);
+      for (const m of plan.masts)
+        for (let u = 0; u <= 1; u += 0.05)
+          expect(
+            deep({
+              x: m.foot.x + (m.over.x - m.foot.x) * u,
+              y: m.foot.y + (m.over.y - m.foot.y) * u,
+            }),
+          ).toBeLessThan(0);
+      // the line beside the shed keeps its masts past it
+      expect(plan.masts.length).toBeGreaterThan(12);
+    });
+});
+
+describe('the wire in a curve', () => {
+  it('bows as the carrier does, and the droppers stand evenly', () => {
+    const t = curveLine('main'),
+      plan = planOverhead(source(t)),
+      drops = plan.wires.flatMap((w) => w.droppers.map(([, low]) => low));
+    for (const a of drops) {
+      const near = Math.min(
+        ...drops.filter((b) => b !== a).map((b) => Math.hypot(a.x - b.x, a.y - b.y)),
+      );
+      // no two side by side
+      expect(near).toBeGreaterThan(8);
+    }
+    for (const w of plan.wires.filter((q) => t.memberLinks(q.x, q.y))) {
+      // a piece without a support inside has a carrier point over each of its contact points
+      if (w.carrier.length === w.contact.length)
+        w.carrier.forEach((c, i) => {
+          expect(c.x).toBeCloseTo(w.contact[i].sx, 6);
+          expect((w.contact[i].sy - c.y) / M_PX).toBeGreaterThan(0.95);
+        });
+    }
   });
 });

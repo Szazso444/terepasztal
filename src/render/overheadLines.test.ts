@@ -26,10 +26,10 @@ function hung(src = world()) {
   return { layer, lines, plan: planOverhead(src) };
 }
 const depths = (layer: Container) => layer.children.map((c) => c.zIndex);
-/** The wire pictures of the tiles of row `y`. */
+/** The wire pictures over the tiles of a row; straight wire is one picture for every two tiles. */
 function wiresAt(lines: OverheadLines, key: (x: number) => string) {
   const items = (lines as unknown as { items: Map<string, { view: Container }> }).items;
-  return Array.from({ length: 19 }, (_, i) => items.get(key(i + 2))!.view);
+  return Array.from({ length: 19 }, (_, i) => items.get(key(i + 2 - ((i + 2) % 2)))!.view);
 }
 
 describe('the overhead line on screen', () => {

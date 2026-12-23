@@ -41,6 +41,17 @@ const STAY_OUT = 0.22,
   STAY_PAST = 0.3;
 /** Sample step along a wire, tiles. */
 const STEP = 0.125;
+/**
+ * A wire into a shed ends on the wall over its door: how far inside the footprint the painted wall
+ * stands, tiles, and the carrier's height there, over the contact wire.
+ */
+export const DOOR_IN = 0.2;
+export const WALL_CARRIER_M = WIRE_M + 0.55;
+/** On a curve the carrier hangs nearly taut, so that it bows as the contact wire under it does. */
+const CURVE_SAG = 0.15;
+/** Droppers stand this far apart or nearly, tiles, and no nearer a switch than `AT_SWITCH`. */
+const DROPPER = 0.6,
+  AT_SWITCH = 0.5;
 
 /** The kinds that hang a wire; a third rail lies beside the track. */
 export type WireKind = Exclude<SupplyKind, 'third_rail'>;
@@ -56,7 +67,7 @@ export interface OverheadSource {
   tunnel(x: number, y: number): boolean;
   /** what holds a tile against a mast: 'hard' is a station, a works, a house, decor or a road */
   ground(tx: number, ty: number): 'hard' | 'water' | null;
-  /** an engine shed stands over the tile: the wire ends at its door */
+  /** an engine shed stands over the tile: the wire ends on the wall over its door */
   shed?(x: number, y: number): boolean;
   /** the depth what hangs at a tile position stays under, for a building that stands before it */
   cap?(x: number, y: number): number;
@@ -123,10 +134,27 @@ export interface Feeder {
   live: boolean;
 }
 
+/** Where the two wires end on a shed's wall. */
+export interface WallAnchor {
+  key: string;
+  /** the point of the line on the wall, tiles, and the way from it out to the line */
+  at: Vec2;
+  out: Vec2;
+  /** screen points: where the contact wire and the carrier end */
+  contact: Vec2;
+  carrier: Vec2;
+  /** and the points a short way out, where their insulators stand */
+  contactOut: Vec2;
+  carrierOut: Vec2;
+  live: boolean;
+  cap?: number;
+}
+
 export interface OverheadPlan {
   wires: WirePiece[];
   masts: MastPlan[];
   feeders: Feeder[];
+  anchors?: WallAnchor[];
 }
 
 /** The centre lines of the rails on tile (x, y), in tile coordinates, edge to edge. */
@@ -327,15 +355,37 @@ function supportsOf(run: Run): number[] {
   return out;
 }
 
-/** The carrier's height over the rail at arc `s`, metres: it sags between two supports. */
-export function carrierAt(supports: readonly number[], s: number): number {
+/**
+ * The carrier's height over the rail at arc `s`, metres: it sags between two supports. `taut` is
+ * the share of the sag each span keeps, `ends` its height at the run's two ends.
+ */
+export function carrierAt(
+  supports: readonly number[],
+  s: number,
+  taut: readonly number[] = [],
+  ends: readonly [number, number] = [CARRIER_M, CARRIER_M],
+): number {
   let i = 1;
   while (i < supports.length - 1 && supports[i] < s) i++;
   const span = supports[i] - supports[i - 1],
     u = span ? Math.min(1, Math.max(0, (s - supports[i - 1]) / span)) : 0,
     // a short span sags less
-    sag = (CARRIER_M - CARRIER_MID_M) * Math.min(1, span / 2);
-  return CARRIER_M - sag * 4 * u * (1 - u);
+    sag = (CARRIER_M - CARRIER_MID_M) * Math.min(1, span / 2) * (taut[i - 1] ?? 1),
+    a = i === 1 ? ends[0] : CARRIER_M,
+    b = i === supports.length - 1 ? ends[1] : CARRIER_M;
+  return a + (b - a) * u - sag * 4 * u * (1 - u);
+}
+
+/** The share of its sag each span of a run keeps: little on a curve. */
+function tautOf(run: Run, supports: readonly number[]): number[] {
+  return supports.slice(1).map((to, i) => {
+    const from = supports[i],
+      curved = run.parts.some(
+        (p) =>
+          p.from < to - 0.05 && p.from + p.edge.length > from + 0.05 && curvature(p.edge) > 0.05,
+      );
+    return curved ? CURVE_SAG : 1;
+  });
 }
 
 /** How far from its supports the wire at arc `s` is, 0 to 1 in mid-span. */
@@ -373,6 +423,23 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
 
   const held = runs.map(supportsOf);
 
+  /** the direction a run's end points in, away from the run */
+  const outward = (run: Run, end: 0 | 1): Vec2 => {
+    const a = onRun(run, end ? run.length : 0);
+    return { x: end ? a.tx : -a.tx, y: end ? a.ty : -a.ty };
+  };
+  /** which ends of each run go into a shed */
+  const walls = runs.map((run) =>
+    ([0, 1] as const).map((end) => {
+      const node = run.ends[end],
+        o = outward(run, end);
+      return (
+        node.edges.length === 1 &&
+        !!source.shed?.(Math.round(node.x + o.x * 0.1), Math.round(node.y + o.y * 0.1))
+      );
+    }),
+  );
+
   /** the tunnel tiles round each tile, asked once: most have none */
   const tunnels = new Map<number, Vec2[]>(),
     round = (tx: number, ty: number) => {
@@ -408,13 +475,25 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       // positive: the line turns towards the normal (-ty, tx)
       turn = behind.tx * ahead.ty - behind.ty * ahead.tx,
       place = mastFoot(source, railsNear(p.x, p.y), p, tx, ty, turn);
-    return place && { ...place, p, tx, ty, edge, s };
+    if (!place) return null;
+    let { cost } = place;
+    const { foot } = place;
+    // a bracket seen end-on is a stump over the mast: its two ends share a screen column
+    if (Math.abs(p.x - foot.x - (p.y - foot.y)) < 0.35 * Math.hypot(p.x - foot.x, p.y - foot.y))
+      cost += 8;
+    // a mast before a switch covers it
+    for (const n of switches)
+      if (Math.hypot(foot.x - n.x, foot.y - n.y) < 1.3 && foot.x + foot.y > n.x + n.y) cost += 6;
+    return { ...place, cost, p, tx, ty, edge, s };
   };
+  const switches = [...new Set(runs.flatMap((run) => run.ends))].filter((n) => n.edges.length > 2);
 
   // masts: line ends first, so that a shared support is the anchor
   const wanted: { run: number; i: number; anchor: number }[] = [];
   runs.forEach((run, r) => {
     held[r].forEach((_, i) => {
+      // the wall holds a wire that goes into a shed
+      if ((i === 0 && walls[r][0]) || (i === held[r].length - 1 && walls[r][1])) return;
       const end = i === 0 ? run.ends[0] : i === held[r].length - 1 ? run.ends[1] : null;
       const anchor = end && end.edges.length === 1 ? (i === 0 ? -1 : 1) : 0;
       wanted.push({ run: r, i, anchor });
@@ -435,17 +514,21 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       standing[r][i] = masts[shared];
       continue;
     }
-    // where the span has it, else the nearest place along the span with a side free
-    let found: ReturnType<typeof standAt> = null;
+    // where the span has it, else the best place along the span: dry, clear and well seen
+    let found: ReturnType<typeof standAt> = null,
+      least = Infinity;
     for (const move of MOVES) {
       const s = list[i] + move;
       // an end of the line only moves inwards, and no support closes on its neighbour
       if (move < 0 && (i === 0 || s - list[i - 1] < SHARE)) continue;
       if (move > 0 && (i === list.length - 1 || list[i + 1] - s < SHARE)) continue;
       const here = standAt(run, s);
-      // water is a last resort: a mast on a bridge stands on its deck
-      if (here && (!found || (found.wet && !here.wet))) found = here;
-      if (found && !found.wet) break;
+      // a move costs too; water is a last resort: a mast on a bridge stands on its deck
+      if (here && here.cost + Math.abs(move) * 3 < least) {
+        least = here.cost + Math.abs(move) * 3;
+        found = here;
+      }
+      if (least < 4) break;
     }
     if (!found) continue;
     const { foot, p, tx, ty, edge, s } = found;
@@ -501,17 +584,32 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
   }
 
   // the wires, hung from the supports as the masts left them
+  const anchors: WallAnchor[] = [];
   runs.forEach((run, r) => {
-    const supports = held[r];
+    const supports = held[r],
+      taut = tautOf(run, supports),
+      [inA, inB] = walls[r],
+      high = [inA ? WALL_CARRIER_M : CARRIER_M, inB ? WALL_CARRIER_M : CARRIER_M] as const,
+      // evenly spaced along each span, and none where the two ways of a switch still run together
+      hung = supports.slice(1).flatMap((to, i) => {
+        const from = supports[i],
+          n = Math.max(2, Math.round((to - from) / DROPPER));
+        return Array.from({ length: n - 1 }, (_, k) => from + ((to - from) * (k + 1)) / n).filter(
+          (d) =>
+            (run.ends[0].edges.length < 3 || d > AT_SWITCH) &&
+            (run.ends[1].edges.length < 3 || d < run.length - AT_SWITCH),
+        );
+      });
     for (const { edge, back, from } of run.parts) {
       const at = arcs(edge.pts),
         along = (u: number) => from + (back ? edge.length - u : u),
+        local = (s: number) => (back ? edge.length - (s - from) : s - from),
         tunnel = source.tunnel(edge.x, edge.y),
         hang = (u: number) => {
           const p = pointAt(edge.pts, at, u),
             drop = dropAt(p);
           return {
-            top: screen(p, p, carrierAt(supports, along(u)) - drop),
+            top: screen(p, p, carrierAt(supports, along(u), taut, high) - drop),
             low: screen(p, p, WIRE_M - drop),
           };
         };
@@ -519,14 +617,19 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
         const s = screen(p, p, WIRE_M - dropAt(p));
         return { x: p.x, y: p.y, sx: s.x, sy: s.y };
       });
+      // the run's ends this piece reaches that go on to the face of a wall
+      const walled = ([0, 1] as const).filter(
+        (end) => walls[r][end] && Math.abs(end ? from + edge.length - run.length : from) < 1e-6,
+      );
       const carrier: Vec2[] = [],
         carrierShade: number[] = [],
+        contactShade = at.map((u) => shadeAt(supports, along(u))),
         droppers: [Vec2, Vec2][] = [];
       if (!tunnel) {
         const us = [...at];
         // the carrier breaks its curve at a support inside the tile
         for (const s of supports) {
-          const u = back ? edge.length - (s - from) : s - from;
+          const u = local(s);
           if (u > 1e-6 && u < edge.length - 1e-6) us.push(u);
         }
         us.sort((a, b) => a - b);
@@ -534,12 +637,53 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
           carrier.push(hang(u).top);
           carrierShade.push(shadeAt(supports, along(u)));
         }
-        for (const u of [edge.length * 0.25, edge.length * 0.75]) {
-          const s = along(u);
-          if (supports.some((q) => Math.abs(q - s) < 0.2)) continue;
-          const h = hang(u);
+        for (const s of hung) {
+          if (s <= from || s > from + edge.length) continue;
+          const h = hang(local(s));
           droppers.push([h.top, h.low]);
         }
+      }
+      for (const end of walled) {
+        const o = outward(run, end),
+          node = run.ends[end],
+          face = { x: node.x + o.x * DOOR_IN, y: node.y + o.y * DOOR_IN },
+          out = { x: face.x - o.x * 0.1, y: face.y - o.y * 0.1 },
+          low = WIRE_M - dropAt(node),
+          top = WALL_CARRIER_M - dropAt(node),
+          rail = (p: Vec2, m: number) => screen(p, node, m),
+          wall: WirePoint = {
+            ...face,
+            sx: rail(face, low).x,
+            sy: rail(face, low).y,
+          },
+          // whether this end is the piece's first point or its last
+          first = Math.hypot(edge.pts[0].x - node.x, edge.pts[0].y - node.y) < 0.06;
+        if (first) {
+          contact.unshift(wall);
+          contactShade.unshift(0);
+          if (!tunnel) {
+            carrier.unshift(rail(face, top));
+            carrierShade.unshift(0);
+          }
+        } else {
+          contact.push(wall);
+          contactShade.push(0);
+          if (!tunnel) {
+            carrier.push(rail(face, top));
+            carrierShade.push(0);
+          }
+        }
+        anchors.push({
+          key: `${face.x.toFixed(2)},${face.y.toFixed(2)}`,
+          at: face,
+          out: { x: -o.x, y: -o.y },
+          contact: { x: wall.sx, y: wall.sy },
+          carrier: rail(face, top),
+          contactOut: rail(out, low),
+          carrierOut: rail(out, top),
+          live: edge.live,
+          cap: source.cap?.(edge.x, edge.y),
+        });
       }
       wires.push({
         key: `${edge.x},${edge.y}:${edge.index}`,
@@ -551,7 +695,7 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
         contact,
         carrier,
         droppers,
-        contactShade: at.map((u) => shadeAt(supports, along(u))),
+        contactShade,
         carrierShade,
         cap: source.cap?.(edge.x, edge.y),
       });
@@ -582,7 +726,7 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       });
     }
   });
-  return { wires, masts, feeders };
+  return { wires, masts, feeders, anchors };
 }
 
 /**
@@ -598,8 +742,8 @@ function mastFoot(
   tx: number,
   ty: number,
   turn: number,
-): { foot: Vec2; wet: boolean } | null {
-  let best: { foot: Vec2; wet: boolean } | null = null,
+): { foot: Vec2; wet: boolean; cost: number } | null {
+  let best: { foot: Vec2; wet: boolean; cost: number } | null = null,
     least = Infinity;
   // a bracket reaches over one neighbouring track at the most
   for (let step = 0; step < 2; step++)
@@ -627,6 +771,13 @@ function mastFoot(
         source.ground(Math.round(q.x), Math.round(q.y)),
       );
       if (on.includes('hard')) continue;
+      // no bracket over a shed's roof
+      if (
+        [0.2, 0.4, 0.6, 0.8].some((u) =>
+          source.shed?.(Math.round(foot.x - nx * reach * u), Math.round(foot.y - ny * reach * u)),
+        )
+      )
+        continue;
       const wet = on.includes('water');
       if (between) cost += 30;
       if (wet) cost += 50;
@@ -636,7 +787,7 @@ function mastFoot(
       if (nx + ny > 0) cost += 1;
       if (cost < least) {
         least = cost;
-        best = { foot, wet };
+        best = { foot, wet, cost };
       }
     }
   return best;

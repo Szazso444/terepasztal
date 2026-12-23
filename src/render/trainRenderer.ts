@@ -516,8 +516,10 @@ export class TrainRenderer {
       const rolled = t.reversed ? -moved : moved;
       /** each rendered model's drawn parts this frame, for the couplings between them */
       const drawn = list.map((c, i): DrawnEnd[] => {
-        if (c.stem !== null) return this.drawModel(t, i, c, alpha, rolled, tint);
-        this.drawPlain(t, i, c, alpha, roll, tint);
+        // at night a wagon's bright paint is taken down further: blue stays vivid under a blue night
+        const own = i < t.locos.length ? tint : mix(tint, WAGON_NIGHT, this.night);
+        if (c.stem !== null) return this.drawModel(t, i, c, alpha, rolled, own);
+        this.drawPlain(t, i, c, alpha, roll, own);
         return [];
       });
       this.couple(t, drawn, tint);
@@ -1110,6 +1112,8 @@ export class TrainRenderer {
  */
 export const NIGHT_SHARE = 0.92;
 export const ENGINE_NIGHT_SHARE = 0.72;
+/** A wagon's own tint in deep night, over the atmosphere's: less of its blue than of its red. */
+const WAGON_NIGHT = 0xd8d0c0;
 /** The share of the vehicle at a place in the consist. */
 function nightShare(t: Train, i: number) {
   return i < t.locos.length ? ENGINE_NIGHT_SHARE : NIGHT_SHARE;

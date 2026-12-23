@@ -51,13 +51,19 @@ const SPARK_PAINTS = [0xffffff, 0x8fc8ff];
 let sparkPaints: Texture | null = null;
 
 /** Its paints, the columns of one strip texture. */
-const DARK = 0,
+const EDGE = 0,
   STEEL = 1,
   LIT = 2,
-  INSULATOR = 3;
-// the arms are far lighter than any wire
-const PAINTS = [0x2a2f36, 0xc3ced9, 0xf4f8fc, 0xb4644a];
+  INSULATOR = 3,
+  FRAME = 4;
+// mid grey steel, lit from the upper left; the frame as dark as the roofs
+const PAINTS = [0x2b3038, 0x8793a0, 0xc4ced8, 0x8a4233, 0x3a3e45];
 let paints: Texture | null = null;
+
+/** The insulators' and the base frame's half length and half width, metres. */
+const FRAME_M = { long: 0.5, wide: 0.34, up: 0.17 };
+/** Where the frame's shadow lies from it on the roof, world px: the light is upper left. */
+const SHADOW_OFF = { x: 1.8, y: 1.1 };
 
 /** Where one pantograph is drawn, in world px. */
 export interface PantographPose {
@@ -128,9 +134,10 @@ export function pantographPose(
 }
 
 /**
- * The lines of a pantograph in world px from its foot: the base frame on its insulators, the arms
- * through their knee, and the head square across the track with its horns turned down, its
- * middle where the wire is.
+ * The lines of a pantograph in world px from its foot: its soft shadow on the roof, the base frame
+ * on its insulators, the arms through their knee, and the head square across the track with its
+ * horns turned down, its middle where the wire is. The arms are steel bars that taper, each with a
+ * dark lower edge and a lit upper one.
  */
 export function pantographStrokes(kind: PantographFit['kind'], pose: PantographPose, knee = -1) {
   const { base, head, along, across } = pose,
@@ -141,48 +148,56 @@ export function pantographStrokes(kind: PantographFit['kind'], pose: PantographP
       y: (along.y * f + across.y * l) / TILE_M + top.y * up - h * M_PX,
     }),
     out: Stroke[] = [],
-    line = (a: Vec2, b: Vec2, width: number, colour: number) =>
-      out.push({ pts: [a, b], width, colour }),
-    /** a steel tube: a dark edge under it, a light one up and left */
-    tube = (a: Vec2, b: Vec2, width: number) => {
+    line = (a: Vec2, b: Vec2, width: number, colour: number, taper = width) =>
+      out.push({ pts: [a, b], width, colour, taper }),
+    /** a steel bar from `from` px wide to `to` px: dark edge below, lit edge up and left */
+    bar = (a: Vec2, b: Vec2, from: number, to = from) => {
       const off = (p: Vec2, d: number) => ({ x: p.x + d * 0.5, y: p.y + d });
-      line(off(a, width * 0.45), off(b, width * 0.45), width, DARK);
-      line(a, b, width, STEEL);
-      line(off(a, -width * 0.3), off(b, -width * 0.3), width * 0.4, LIT);
-    };
+      line(off(a, from * 0.35), off(b, to * 0.35), from, EDGE, to);
+      line(a, b, from * 0.75, STEEL, to * 0.75);
+      line(off(a, -from * 0.25), off(b, -to * 0.25), from * 0.35, LIT, to * 0.35);
+    },
+    shade = (a: Vec2, b: Vec2, width: number, fade: number) => {
+      const on = (p: Vec2) => ({ x: p.x + SHADOW_OFF.x, y: p.y + SHADOW_OFF.y });
+      out.push({ pts: [on(a), on(b)], width, colour: EDGE, fade });
+    },
+    { long, wide, up } = FRAME_M,
+    /** how far along the roof the knee of a single arm stands, metres */
+    reach = knee * 1.6;
+  shade(at(-long, 0), at(long, 0), 3.6, 0.3);
+  if (kind === 'arm') shade(at(-knee * 0.4, 0), at(reach, 0), 1.4, 0.3);
   // the frame, on four insulators
-  for (const f of [-0.65, 0.65])
-    for (const l of [-0.4, 0.4]) line(at(f, l), at(f, l, 0, 0.18), 0.9, INSULATOR);
-  for (const l of [-0.4, 0.4]) line(at(-0.75, l, 0, 0.18), at(0.75, l, 0, 0.18), 0.55, DARK);
-  line(at(-0.65, -0.4, 0, 0.18), at(-0.65, 0.4, 0, 0.18), 0.55, DARK);
-  line(at(0.65, -0.4, 0, 0.18), at(0.65, 0.4, 0, 0.18), 0.55, DARK);
+  for (const f of [-long, long])
+    for (const l of [-wide, wide]) line(at(f, l), at(f, l, 0, up), 1.1, INSULATOR, 0.8);
+  for (const l of [-wide, wide]) line(at(-long, l, 0, up), at(long, l, 0, up), 0.8, FRAME);
+  for (const f of [-long, long]) line(at(f, -wide, 0, up), at(f, wide, 0, up), 0.8, FRAME);
   if (kind === 'pole') {
-    tube(at(-0.7, 0, 0, 0.18), at(0, 0, 1), 1);
+    bar(at(-long, 0, 0, up), at(0, 0, 1), 1.3, 0.8);
   } else if (kind === 'arm') {
     // the lower arm runs back to a knee well behind the frame, the upper one forward to the bow:
     // an open triangle against whatever stands behind
-    const joint = at(knee * 1.7, 0, 0.52);
-    tube(at(-knee * 0.5, 0, 0, 0.22), joint, 1.35);
-    line(at(-knee * 0.1, 0, 0, 0.18), at(knee * 1.4, 0, 0.45), 0.4, DARK);
-    tube(joint, at(0, 0, 1), 0.9);
-    line(at(knee * 1.7, -0.16, 0.52), at(knee * 1.7, 0.16, 0.52), 1.5, DARK);
+    const joint = at(reach, 0, 0.52);
+    line(at(-knee * 0.1, 0, 0, up), at(reach * 0.8, 0, 0.45), 0.45, EDGE);
+    bar(at(-knee * 0.4, 0, 0, up), joint, 1.6, 1.15);
+    bar(joint, at(0, 0, 1), 1, 0.7);
+    line(at(reach, -0.14, 0.52), at(reach, 0.14, 0.52), 1.5, FRAME);
   } else {
     // a rhombus on edge along the track: two arms out to their knees, two back to the bow
     for (const side of [-1, 1]) {
-      const joint = at(side * 1.45, 0, 0.52);
-      tube(at(side * 0.15, 0, 0, 0.2), joint, 1.1);
-      tube(joint, at(0, 0, 1), 0.9);
+      const joint = at(side * 1.35, 0, 0.52);
+      bar(at(side * 0.15, 0, 0, up), joint, 1.25, 0.95);
+      bar(joint, at(0, 0, 1), 0.9, 0.7);
     }
   }
   // the bow square across the track, its horns bent out and down
   const a = at(0, -HEAD_HALF_M, 1),
     b = at(0, HEAD_HALF_M, 1);
-  tube(a, b, 1);
+  bar(a, b, 1.15);
   for (const side of [-1, 1]) {
     const end = side < 0 ? a : b,
       bend = at(0, side * (HEAD_HALF_M + HORN_M * 0.6), 1, -0.07);
     line(end, bend, 0.75, STEEL);
-    line(bend, at(0, side * (HEAD_HALF_M + HORN_M), 1, -0.34), 0.75, STEEL);
+    line(bend, at(0, side * (HEAD_HALF_M + HORN_M), 1, -0.34), 0.75, EDGE, 0.55);
   }
   return out;
 }
