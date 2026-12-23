@@ -3051,7 +3051,7 @@ export const HU: Strings = {
       },
       salvaged_rail: {
         name: 'Bontott sín',
-        effect: 'A felszedett sín teljes ára visszajár, a kopotté kevesebb.',
+        effect: 'A felszedett sín teljes listaára visszajár, a kopotté kevesebb.',
       },
       forest_trail: {
         name: 'Erdei nyomvonal',
@@ -3569,6 +3569,8 @@ export const HU: Strings = {
       levelsHead: 'Szintek',
       levels:
         'Az állomások, művek és lakóházak korszakonként egy szintet emelkednek attól a korszaktól, amelyben megjelennek. Fejlesztés alatt az épület zárva van, amíg el nem készül; a pályaudvar azonnal fejlődik.',
+      levelsOpen:
+        'Az állomások, művek és lakóházak korszakonként egy szintet emelkednek attól a korszaktól, amelyben megjelennek. Az épület fejlesztés alatt is nyitva marad; a pályaudvar azonnal fejlődik.',
       stopsAt: 'Néhány hamarabb megáll: {list}.',
       stopsAtOne: '{name}, {level}. szint',
       colLevel: 'Szint',

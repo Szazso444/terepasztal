@@ -4339,6 +4339,7 @@ export class Game implements UiHost {
       // the recipe it runs at its level
       recipe: buildingRecipe(b),
       altIn: buildingAltIn(b) ?? undefined,
+      laboratory: def.laboratory,
       status: BuildingPanel.statusKind(b, this.stores.worksStore(b)),
       work: b.work ? workSnap(b.work) : null,
       rate: b.rate,

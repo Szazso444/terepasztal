@@ -57,11 +57,15 @@ export function bridgeRefusal(deck: Building, lines: readonly TrackClass[]): str
   return STR.build.bridgeLine(STR.toolbar.trackClass[heavy], def.name, needs);
 }
 
-export function bridgeCapacity(b: Building): number | null {
-  const base = buildingDef(b.id).bridge?.capacity;
+/** What a bridge of the kind carries, in tonnes, at a level; null for what is no bridge. */
+export function capacityOf(def: BuildingDef, level = 1): number | null {
+  const base = def.bridge?.capacity;
   if (!base) return null;
   const braced = hasResearch('braced_bridges') ? BRACED_CAPACITY_MUL : 1;
-  return base * (1 + (buildingLevel(b) - 1) * 0.25) * braced;
+  return base * (1 + (level - 1) * 0.25) * braced;
+}
+export function bridgeCapacity(b: Building): number | null {
+  return capacityOf(buildingDef(b.id), buildingLevel(b));
 }
 /**
  * The span a platform belongs to: its material, its axis (1 runs east to west, 0 north to south),

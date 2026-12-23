@@ -96,6 +96,8 @@ export interface WorksSnapshot {
   /** what it turns into what (`BuildingDef.recipe`), and the inputs it falls back on (`altIn`) */
   recipe: { in: Cost; out: Cost };
   altIn?: Cost;
+  /** a Laboratory: it makes nothing, so it has no recipe, status or rate to show */
+  laboratory?: boolean;
   /** what it is doing (`BuildingPanel.statusKind`) */
   status: WorksStatus;
   work: WorkSnapshot | null;
@@ -232,9 +234,7 @@ export function worksTip(w: WorksSnapshot): TipDoc {
     alt: amounts(altIn ?? {}),
     output: amounts(w.recipe.out),
   };
-  // a Laboratory makes nothing: it has no recipe, status or rate to show
-  if (!Object.keys(w.recipe.in).length && !Object.keys(w.recipe.out).length)
-    return [title(w.name), ...(w.work ? workLines(w.work) : [])];
+  if (w.laboratory) return [title(w.name), ...(w.work ? workLines(w.work) : [])];
   return [
     title(w.name),
     text(...fill(altIn ? STR.building.recipeAlt : STR.building.recipeLine, slots)),

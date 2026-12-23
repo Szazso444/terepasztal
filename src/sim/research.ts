@@ -102,6 +102,12 @@ export function labReaches(b: Building, s: Station): boolean {
   return Math.max(dx, dy) <= RESEARCH.reach;
 }
 
+const isOpenLab = (b: Building) =>
+  !!buildingDef(b.id).laboratory && !shutByWork(b.work, buildingLevel(b));
+/** Does the field miss the cargo for the card at work? */
+const shortOf = (f: FieldState, cargo: string) =>
+  !!f.card && f.on && f.cargo === cargo && f.need - f.got > EPS;
+
 export const researchCard = (id: string): ResearchCard | undefined =>
   RESEARCH_CARDS.find((c) => c.id === id);
 
@@ -243,26 +249,28 @@ export class Research {
   // ------------------------------------------------------------------ deliveries
   /** The finished laboratories of the map. */
   laboratories(): Building[] {
-    const out: Building[] = [];
-    for (const b of this.d.buildings())
-      if (buildingDef(b.id).laboratory && !shutByWork(b.work, buildingLevel(b))) out.push(b);
-    return out;
+    return [...this.d.buildings()].filter(isOpenLab);
   }
   /** Is a finished laboratory within reach of the station? */
   reaches(s: Station): boolean {
-    return this.laboratories().some((b) => labReaches(b, s));
+    for (const b of this.d.buildings()) if (isOpenLab(b) && labReaches(b, s)) return true;
+    return false;
   }
   /** The fields that miss the cargo, the one furthest from done first. */
   private short(cargo: string): FieldState[] {
     return RESEARCH_FIELDS.map((x) => this.fields[x])
-      .filter((f) => f.card && f.on && f.cargo === cargo && f.need - f.got > EPS)
+      .filter((f) => shortOf(f, cargo))
       .sort((a, b) => a.got / a.need - b.got / b.need);
   }
   /** How much of the cargo research still misses at the station: 0 with no laboratory in reach. */
   wants(s: Station, cargo: string): number {
-    const short = this.short(cargo);
-    if (!short.length || !this.reaches(s)) return 0;
-    return short.reduce((n, f) => n + f.need - f.got, 0);
+    // asked for every wagon and every station it could go to, so it makes no list
+    let missing = 0;
+    for (const x of RESEARCH_FIELDS) {
+      const f = this.fields[x];
+      if (shortOf(f, cargo)) missing += f.need - f.got;
+    }
+    return missing > 0 && this.reaches(s) ? missing : 0;
   }
   /** Credit a delivery, up to what is missing; returns the units taken. */
   credit(e: DeliveryEvent): number {

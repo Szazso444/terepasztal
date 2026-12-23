@@ -142,10 +142,12 @@ export class TradeDesk {
       cargoDef(resource).price * BUY_MUL * DEAL_BONUS * rules.spotPriceMul * this.priceMul(resource)
     );
   }
-  sellPrice(resource: string) {
+  /** A deal's price a unit; `today` for goods that change hands now, at the price of the day. */
+  sellPrice(resource: string, today = false) {
     // a deal settles a week's goods at one moment, so it takes the market day as the one day in
     // seven it is, whichever day it settles on
-    const day = hasResearch('market_day') ? 1 + (MARKET_DAY_SELL_MUL - 1) / 7 : 1;
+    const marketDays = today ? +isMarketDay(this.dayOf()) : hasResearch('market_day') ? 1 / 7 : 0;
+    const day = 1 + (MARKET_DAY_SELL_MUL - 1) * marketDays;
     return (
       cargoDef(resource).price *
       SELL_MUL *

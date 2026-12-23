@@ -161,7 +161,7 @@ the fact and have no tag. Every release from the next one on is tagged `vX.Y.Z`
 - **Research**: a Laboratory within seven tiles of a station takes the goods of the age off the trains
   that unload there. Three fields run side by side (track and traffic, engines and energy, town and
   industry); each finished card offers up to three more, and each changes how something you already
-  have works: steam engines that burn wood, track that gives back its full price, works that stay
+  have works: steam engines that burn wood, track that gives back its full list price, works that stay
   open while they are upgraded. 18 cards for the Steam and Diesel Ages, then small repeats.
 - **Landmarks**: twelve rare sites (an overgrown bathhouse, a stormglass observatory, ...) hide on
   the map. A station within seven tiles spots and surveys one; then salvage it for goods, or

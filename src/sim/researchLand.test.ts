@@ -168,14 +168,14 @@ describe('Salvaged Rail', () => {
 });
 
 describe('Forest Trail', () => {
-  it('Narrow Gauge pays on forest, hill, rock and mountain what it pays on grass', () => {
+  it('Narrow Gauge pays on any ground what it pays on grass', () => {
     const w = world();
     const price = (item: TrackItem, t: Terrain) => {
       w.map.terrain[20 * w.map.w + 20] = t;
       return w.builder.terrainMul(20, 20, item);
     };
     const grass = price(NARROW, Terrain.Grass);
-    for (const t of [Terrain.Forest, Terrain.Hill, Terrain.Rock, Terrain.Mountain]) {
+    for (const t of [Terrain.Forest, Terrain.Hill, Terrain.Rock, Terrain.Mountain, Terrain.Sand]) {
       setResearchEffects();
       const without = price(NARROW, t);
       expect(without).toBeGreaterThan(grass);
@@ -183,8 +183,6 @@ describe('Forest Trail', () => {
       expect(price(NARROW, t)).toBe(grass);
       expect(price(STRAIGHT, t)).toBe(without);
     }
-    // sand is no part of the card
-    expect(price(NARROW, Terrain.Sand)).toBeGreaterThan(grass);
     // and the price of a piece follows
     w.map.terrain[20 * w.map.w + 20] = Terrain.Forest;
     const trail = w.builder.checkTrack(20, 20, NARROW, EW).cost;

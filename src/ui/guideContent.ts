@@ -14,6 +14,7 @@ import { AGE_DEFS, RAIL_AGES, goalsOf, scaleGoal, type AgeGoal, type GoalKind } 
 import {
   BRIDGE_SLOW_FACTOR,
   BRIDGE_SLOW_SHARE,
+  capacityOf,
   bridgeCarries,
   bridgesCarrying,
 } from '../sim/bridges';
@@ -63,7 +64,14 @@ import {
 } from '../world/track';
 import { curveFactor } from '../world/trackGeom';
 import { shownNeeds } from './needsView';
-import { LEAVE_DAYS, MET_SHARE, STALL_DAYS, stockPriceMul, type NeedDef } from '../sim/needs';
+import {
+  LEAVE_DAYS,
+  MET_SHARE,
+  STALL_DAYS,
+  seasonUse,
+  stockPriceMul,
+  type NeedDef,
+} from '../sim/needs';
 import { ageNews, lineOpens } from './ageNews';
 import { ageName, fmtGoal, goalName, levelLine, newsLines } from './ageTooltip';
 import { buildCatalog, keyLabel, visibleCategories, type CategoryId } from './buildBar';
@@ -374,7 +382,7 @@ function trackPage(): GuidePage {
         [S.colBridge, S.colCapacity, S.colPrice, S.colCarries],
         bridges.map((b) => [
           cell(b.name),
-          cell(`${fmtInt(b.bridge?.capacity ?? 0)} t`),
+          cell(`${fmtInt(capacityOf(b) ?? 0)} t`),
           costCell(b.cost),
           cell(bridgeCarried(b)),
         ]),
@@ -472,7 +480,7 @@ function stationsPage(): GuidePage {
         said(S.placing),
       ),
       head(S.levelsHead),
-      para(S.levels),
+      para(hasResearch('open_during_works') ? S.levelsOpen : S.levels),
       ...(stopping.length
         ? [
             para(S.stopsAt, {
@@ -1018,7 +1026,7 @@ function seasonText(n: NeedDef): string {
   const s = n.season;
   if (!s) return G.none;
   return (['spring', 'summer', 'autumn', 'winter'] as const)
-    .map((k) => `${STR.placing.season[k]} ${times(s[k])}`)
+    .map((k) => `${STR.placing.season[k]} ${times(seasonUse(n, k))}`)
     .join(', ');
 }
 

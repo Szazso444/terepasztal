@@ -120,13 +120,6 @@ import type { BuildLog, PieceSpec } from './buildLog';
 import { hasResearch } from './researchEffects';
 
 const trackData = content.track;
-/** The ground the card Forest Trail takes Narrow Gauge over at the price of grass. */
-const TRAIL_TERRAIN: readonly Terrain[] = [
-  Terrain.Forest,
-  Terrain.Hill,
-  Terrain.Rock,
-  Terrain.Mountain,
-];
 
 export type { DecorDef };
 export const DECOR_DEFS: DecorDef[] = content.decor;
@@ -601,13 +594,13 @@ export class Builder {
   }
   /**
    * What the ground of (x, y) multiplies a price by. For a piece of track, pass its lines: with the
-   * card Forest Trail, Narrow Gauge pays on forest, hill, rock and mountain what it pays on grass.
+   * card Forest Trail, Narrow Gauge pays on any ground what it pays on grass.
    */
   terrainMul(x: number, y: number, line?: { cls: TrackClass; cls2?: TrackClass }): number {
-    let t = terrainAt(this.map, x, y);
     const narrow = line?.cls === 'narrow' && (line.cls2 ?? 'narrow') === 'narrow';
-    if (narrow && TRAIL_TERRAIN.includes(t) && hasResearch('forest_trail')) t = Terrain.Grass;
-    const base = (trackData.terrainCost as Record<string, number>)[TERRAIN_NAMES[t]] ?? 0;
+    const costs = trackData.terrainCost as Record<string, number>;
+    let base = costs[TERRAIN_NAMES[terrainAt(this.map, x, y)]] ?? 0;
+    if (narrow && hasResearch('forest_trail')) base = Math.min(base, costs.grass);
     return base * biomeDef(biomeAt(this.map, x, y)).trackCostMul;
   }
   private priced(cost: Cost, mul: number): Cost {

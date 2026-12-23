@@ -97,7 +97,7 @@ describe('tanks and burn', () => {
     const before = rates();
     expect(before.every((r) => r > 0)).toBe(true);
     repeats(0, 5);
-    rates().forEach((r, i) => expect(r).toBeCloseTo(before[i] / 1.1));
+    rates().forEach((r, i) => expect(r).toBeCloseTo(before[i] * 0.9));
   });
 });
 
@@ -132,6 +132,47 @@ describe('firing a boiler with something else', () => {
     const rest = both.t.coalCap - 10 - 20 / WOOD_PER_COAL;
     expect(both.taken).toEqual({ coal: 10, wood: 20, oil: rest * LIQUID_PER_COAL });
     expect(both.t.coal).toBeCloseTo(both.t.coalCap);
+  });
+
+  it('a recall gives back what was fired, so a tank turns no wood or oil into coal', () => {
+    researched('wood_firing', 'oil_firing');
+    const w = simWorld({ terrain: 'grass', size: 32 });
+    const cap = engine('mallard').coalCap;
+    const stock = { coal: 10, wood: 20, oil: cap };
+    const { t, store } = fill(stock);
+    // a save in between keeps it
+    const back = Train.fromJSON(JSON.parse(JSON.stringify(t.toJSON())), w.track);
+    back.drainTo(store, looseStore({}));
+    for (const [id, n] of Object.entries(stock)) expect(store.get(id), id).toBeCloseTo(n);
+    expect([back.coal, back.fired]).toEqual([0, {}]);
+  });
+
+  it('what was fired burns first', () => {
+    researched('wood_firing');
+    const w = simWorld({ terrain: 'grass', size: 64 });
+    line(w, 2, 30, 60);
+    const t = engine('mav375');
+    t.spawnAt(w.track, 10, 30, Dir.W);
+    t.route = [station(w, 'quarry', 50, 29).id];
+    t.refuel(looseStore({ coal: t.coalCap / 2, wood: 1000, water: 1000 }), {
+      fuel: true,
+      water: true,
+    });
+    expect(t.fired.wood).toBeCloseTo(t.coalCap / 2);
+    // two tiles' worth of wood in the firebox, the rest coal
+    t.fired.wood = t.coalRate * 2;
+    const full = t.coal;
+    w.fleet.trains.push(t);
+    expect(t.dispatch(w.track, w.builder, w.map)).toBe(true);
+    const ctx = ctxOf(w);
+    const run = (tiles: number) => {
+      for (let i = 0; i < 4000 && t.coal > full - t.coalRate * tiles; i++) t.tick(GDT, ctx);
+      return full - t.coal;
+    };
+    const burnt = run(1);
+    expect(t.fired.wood).toBeCloseTo(t.coalRate * 2 - burnt);
+    expect(run(3)).toBeGreaterThan(t.coalRate * 2);
+    expect(t.fired).toEqual({});
   });
 
   it('buys coal only when the stock of wood and fuel is used up', () => {

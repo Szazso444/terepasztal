@@ -13,7 +13,7 @@ export const RESEARCH_IDS = [
   'ballast',
   /** track gives back all its materials when it is removed or replaced */
   'salvaged_rail',
-  /** Narrow Gauge costs on forest, hills, rock and mountain what it costs on grass */
+  /** Narrow Gauge costs on any ground what it costs on grass */
   'forest_trail',
   /** steam engines use half the water */
   'feedwater_heater',
@@ -79,10 +79,10 @@ export function isMarketDay(day: number): boolean {
 }
 /**
  * The factor the repeatable research of a field has reached: 1 with none. `track` multiplies the
- * loading rate, `machine` divides what engines burn, `town` multiplies what residents pay.
+ * loading rate, `machine` what engines burn (it falls), `town` what residents pay.
  */
 export function researchMul(field: ResearchField): number {
-  return 1 + REPEAT_STEP * rounds[field];
+  return 1 + (field === 'machine' ? -1 : 1) * REPEAT_STEP * rounds[field];
 }
 /** A climbing train's speed factor: Hill Gearing halves what a climb takes off (the panel too). */
 export function climbSpeedFactor(): number {

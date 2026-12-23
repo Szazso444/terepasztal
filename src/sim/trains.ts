@@ -753,6 +753,11 @@ export class Train {
   coal = 0;
   /** what the diesel tanks hold: oil in the simple production chain, diesel in the full one */
   oilKind: 'oil' | 'diesel' = 'oil';
+  /**
+   * What part of `coal` is another good fired in its place (Wood Firing, Oil Firing), by the good, in
+   * units of coal. It burns first, and a recall gives it back as what it was.
+   */
+  fired: Record<string, number> = {};
   oil = 0;
   water = 0;
   /** power units in the battery carts */
@@ -1650,31 +1655,35 @@ export class Train {
   }
   get coalRate() {
     return (
-      (this.burnBy('steam', fuelPerTileOf) * rules.runningCostMul * this.cartSaving('coal')) /
+      this.burnBy('steam', fuelPerTileOf) *
+      rules.runningCostMul *
+      this.cartSaving('coal') *
       researchMul('machine')
     );
   }
   get oilRate() {
     return (
-      (this.burnBy('diesel', fuelPerTileOf) *
-        rules.runningCostMul *
-        this.cartSaving('fuel') *
-        (this.maintaining && this.hasMendSkill('thrifty') ? MEND.fuel : 1)) /
+      this.burnBy('diesel', fuelPerTileOf) *
+      rules.runningCostMul *
+      this.cartSaving('fuel') *
+      (this.maintaining && this.hasMendSkill('thrifty') ? MEND.fuel : 1) *
       researchMul('machine')
     );
   }
   get waterRate() {
     const feedwater = hasResearch('feedwater_heater') ? 0.5 : 1;
     return (
-      (this.burnBy('steam', waterPerTileOf) * rules.runningCostMul * feedwater) /
+      this.burnBy('steam', waterPerTileOf) *
+      rules.runningCostMul *
+      feedwater *
       researchMul('machine')
     );
   }
   get powerRate() {
     return (
-      (this.burnBy('electric', powerPerTileOf) *
-        rules.runningCostMul *
-        this.cartSaving('battery')) /
+      this.burnBy('electric', powerPerTileOf) *
+      rules.runningCostMul *
+      this.cartSaving('battery') *
       researchMul('machine')
     );
   }
@@ -1891,7 +1900,9 @@ export class Train {
     const want = (target - this.coal) * per * mul;
     const got = store.take(id, stockOnly ? Math.min(want, store.get(id)) : want);
     if (got <= 0) return;
-    this.coal = Math.min(this.coalCap, this.coal + got / per / mul);
+    const coal = Math.min(this.coalCap, this.coal + got / per / mul);
+    if (id !== 'coal') this.fired[id] = (this.fired[id] ?? 0) + coal - this.coal;
+    this.coal = coal;
     taken[id] = (taken[id] ?? 0) + got / mul;
   }
   /**
@@ -1914,12 +1925,29 @@ export class Train {
    */
   drainTo(store: ResourceStore | null, grid: ResourceStore) {
     if (store) {
-      if (this.coal > 0) store.add('coal', this.coal);
+      let coal = this.coal;
+      for (const id in this.fired) {
+        const part = Math.min(coal, this.fired[id]);
+        coal -= part;
+        if (part > 0) store.add(id, part * (id === 'wood' ? WOOD_PER_COAL : LIQUID_PER_COAL));
+      }
+      if (coal > 0) store.add('coal', coal);
       if (this.oil > 0) store.add(this.oilKind, this.oil);
       if (this.water > 0) store.add('water', this.water);
     }
     if (this.battery > 0) grid.add('power', this.battery);
     this.coal = this.oil = this.water = this.battery = 0;
+    this.fired = {};
+  }
+  /** Burn `n` units out of the coal tank, what was fired in coal's place first. */
+  private burnCoal(n: number) {
+    this.coal -= n;
+    for (const id in this.fired) {
+      const part = Math.min(n, this.fired[id]);
+      n -= part;
+      if (this.fired[id] - part <= 1e-9) delete this.fired[id];
+      else this.fired[id] -= part;
+    }
   }
   /**
    * Food and sand the train owes: its crew eats `rules.wheatPerCrew` a week each, and in the full
@@ -3342,7 +3370,7 @@ export class Train {
       }
       const burn = step * ecoMul;
       if (this.coalRate > 0) {
-        this.coal -= this.coalRate * burn;
+        this.burnCoal(this.coalRate * burn);
         bump(this.trip.fuel, 'coal', this.coalRate * burn);
       }
       if (this.waterRate > 0) {
@@ -4363,6 +4391,8 @@ export class Train {
         water: this.water,
         battery: this.battery,
         oilKind: this.oilKind,
+        // only a train that burns wood or oil in coal's place carries it
+        ...(Object.keys(this.fired).length ? { fired: { ...this.fired } } : {}),
       },
       trip: this.trip,
       lastTrip: this.lastTrip,
@@ -4485,6 +4515,10 @@ export class Train {
     t.water = j.tanks.water;
     t.battery = Math.min(t.batteryCap, j.tanks.battery);
     t.oilKind = j.tanks.oilKind === 'diesel' ? 'diesel' : 'oil';
+    for (const id of ['wood', 'oil', 'diesel']) {
+      const part = j.tanks.fired?.[id];
+      if (typeof part === 'number' && part > 0) t.fired[id] = part;
+    }
     t.trip = { ...newTrip(0), ...j.trip };
     t.lastTrip = j.lastTrip ? { ...newTrip(0), ...j.lastTrip } : null;
     t.distance = j.distance;

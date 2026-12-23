@@ -3493,7 +3493,7 @@ const EN = {
       },
       salvaged_rail: {
         name: 'Salvaged Rail',
-        effect: 'Removed track gives back its full price, worn track less.',
+        effect: 'Removed track gives back its full list price, worn track less.',
       },
       forest_trail: {
         name: 'Forest Trail',
@@ -3563,7 +3563,7 @@ const EN = {
     /** the small research a field repeats once its deck is empty */
     repeat: {
       track: { name: 'Loading Drill', effect: (pct: number) => `+${pct}% loading speed.` },
-      machine: { name: 'Thrifty Firing', effect: (pct: number) => `-${pct}% fuel burned.` },
+      machine: { name: 'Thrifty Firing', effect: (pct: number) => `Engines use ${pct}% less.` },
       town: { name: 'Better Trade', effect: (pct: number) => `+${pct}% paid by residents.` },
     },
     rounds: (name: string, n: number) => `${name} ×${n}`,
@@ -4050,6 +4050,8 @@ const EN = {
       levelsHead: 'Levels',
       levels:
         'Stations, works and houses rise one level per age, from the age they appear in. A building being upgraded is closed until it is done; a depot upgrades at once.',
+      levelsOpen:
+        'Stations, works and houses rise one level per age, from the age they appear in. A building stays open while it is upgraded; a depot upgrades at once.',
       stopsAt: 'Some stop earlier: {list}.',
       stopsAtOne: '{name} at level {level}',
       colLevel: 'Level',

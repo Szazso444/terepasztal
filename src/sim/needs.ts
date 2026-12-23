@@ -93,6 +93,14 @@ const problems = needsProblems(needsJson, houseJson.capacity.length);
 if (problems.length) throw new Error(problems.join('; '));
 export const NEEDS = needsJson as NeedDef[];
 
+/** The factor a season puts on a need; with the card Tiled Stove winter heats like autumn. */
+export function seasonUse(n: NeedDef, season: Season): number {
+  const factor = n.season?.[season] ?? 1;
+  return n.id === 'heating' && season === 'winter' && hasResearch('tiled_stove')
+    ? Math.min(factor, n.season?.autumn ?? 1)
+    : factor;
+}
+
 /** The price factor at `days` of stock. */
 export function stockPriceMul(days: number): number {
   let [d0, m0] = PRICE_BANDS[0];
@@ -238,11 +246,7 @@ export class Needs {
     return n.perWeek! * rules.needsMul * this.seasonFactor(n);
   }
   private seasonFactor(n: NeedDef) {
-    const season = seasonOf(this.dayOf());
-    const factor = n.season?.[season] ?? 1;
-    return n.id === 'heating' && season === 'winter' && hasResearch('tiled_stove')
-      ? Math.min(factor, n.season?.autumn ?? 1)
-      : factor;
+    return seasonUse(n, seasonOf(this.dayOf()));
   }
   private drawn(n: NeedDef, store: ResourceStore) {
     return n.good === 'power' ? this.d.stores().grid : store;
