@@ -12,7 +12,8 @@ build() { # <name>
   cd "$OUT/wt-$1"
   npm ci --no-audit --no-fund --loglevel=error >/dev/null
   # handles for the scripts, only in this build
-  sed -i 's/^  window.game = game;/  window.game = game; (window as any).__rules = rules; (window as any).__content = __c;/; 1i import { content as __c } from "./data/content";' src/main.ts
+  # (since the playtest chain, 12-23: `if (debugAccess()) window.game = game;`; the handles go in unconditionally)
+  sed -i -E 's/^  (if \(debugAccess\(\)\) )?window.game = game;/  window.game = game; (window as any).__rules = rules; (window as any).__content = __c;/; 1i import { content as __c } from "./data/content";' src/main.ts
   grep -q '__rules = rules' src/main.ts || { echo "main.ts changed: the handles did not go in" >&2; exit 1; }
   NODE_ENV=development npx vite build --outDir "$OUT/dist-$1" --emptyOutDir 2>&1 | grep -iE "error|built"
 }

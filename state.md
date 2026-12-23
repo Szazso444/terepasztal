@@ -1,10 +1,10 @@
 # Supervisor state
 
-Last updated: 2026-12-22 22:00 UTC (cloud run).
+Last updated: 2026-12-23 14:45 UTC (cloud run).
 
 ## Lock
 
-cloud run, started 2026-12-23 13:31 UTC
+none
 
 ## Links
 
@@ -82,6 +82,8 @@ cloud run, started 2026-12-23 13:31 UTC
 
 ## In progress
 
+- **Cloud run 12-23 midday (13:31 UTC):** no new comment on #707; develop green (`1b5f5304`). **The author merged the rest of his playtest chain #919-#928 himself** (develop now holds #916-#928); left from it: #946, #949-#952, #954 and new draft **#959** (link 20, winter ice), all his, waiting on his word. Worked the QA should-fixes of the chain, now on develop: **merged #960** (`rendering/559-tree-fade-set`, by the supervisor: `TreeSway.fadeAround` reuses one set instead of a new one per frame, new fade tests that fail without the clear; nothing on screen) and **#961** (`engine/921-audio-bus-fixes`, Sonnet Engine agent, diff reviewed here: each released music element's source and gain are disconnected (a new `Audio` per track leaked a pair a track); a short duck during a fanfare no longer lifts the music early; 5 tests fail on develop). Opened **#962** (`rendering/922-deposit-marks`, Sonnet Rendering agent: derrick marks only on built land, redrawn when a region is built, a prop removed or the ground moves; page `pages/962.html`). Render-checked #962 in the cloud (`render/deposit.mjs`, Full chain on seed 4242): a cleared seep's mark goes on the branch and stays on develop; the rest are the same; comment on the PR. Hidden land not seen (no unbuilt oil on that seed). **Merged #962** (`d4144478`) once `check` was green; develop CI on the last merge not yet seen, check it first. **#877** brought up to date (develop merged in; the paragraph now says an empty age plays `GENERAL_TRACKS`, Steam has four, `MUSIC_TRACKS` is all eight); `scope:cross` taken off (one role); still waits on his `gate:approved`.
+- **render/check.sh** now matches develop's `if (debugAccess()) window.game = game;` in `main.ts` (since the chain); the old sed would have stopped every build. `render/deposit.mjs` is a template for a Full-chain game (`#fullchain` sets the boot intent).
 - **Cloud run 12-22 evening (21:30 UTC):** no new comment on #707; develop green (`da71a5d1`). **The author merged #916, #917, #918 himself** (12-22 15:07-15:11 UTC, his login) and #955 (from his own session: amber, red and cyan panel notes); #919 now targets develop, `check` and `scope` green, left to him. New from his session: **#954** (link 19, draft, on #952). Sonnet QA (code only) of the next four links, posted as comments: **#919** approve (should-fix: `treeSway.fadeAround` rebuilds a Set and rescans round every car every frame, still so at the tip; smoke cap filled in fleet order), **#920** changes on its own (first-train clock stays at 0 after a dispatch from the Depot; at the tip `firstTrainClock` with `heldSpeed` looks like the fix: merge #920 only with that link), **#921** approve (music element source/gain never disconnected; `duck()` shortens a running envelope), **#922** changes, small (`markDeposits` marks oil on unpainted/unbought chunks too and is not rebuilt after a reveal or edit; full platforms play the stuck sound). Opened **#957** (`core/a42-art-role-inventory`, part of #103: the Art role file drops three known traps develop fixed: frame-inventory #948, building-kit counts #934, mcp-setup #933; gate file, **waits on his `gate:approved`**). Deleting `rendering/429-shared-sheet` was refused by the session's permission check this time.
 - **Cloud run 12-22 midday (13:30 UTC):** no new comment on #707; develop green (`18ff4f69`). Nothing open was mergeable (chain #916-#951 on the author's word, #877 on `gate:approved`; the author opened **#952**, link 18, a draft). **Merged #953** (`daebf8e9`, `rendering/559-tint-writes`): a tint is written only when it changes (Pixi's setter makes garbage even on an unchanged value; 2M unchanged writes in Node: 7 GCs -> 0). First merge on a cloud render check: 27 of 29 pictures identical; `over-cz3` and `over3` differed by the same pixels in the control too: the situation chips' `.sit-ring` progress (set from script). Pinned in `render/same.mjs` (`.sit-ring{--done:0%!important}`), control rerun after it: all 29 the same. **QA of #950** (link 16) posted: changes, one regression (`peekDepot` from the far view flies back to the field, checked in the code), two should-fix. Disk: three `npm ci` at once filled the session's allowance for a moment (render worktrees + a QA worktree, about 1.5 GB each): run them one after another.
 - **Local run 12-22 (05:36 to 06:24 UTC):** no new comment on #707; develop green (`0b675360`). Render-checked #943, #944, #945 together, frame-exact (`s/r35.mjs`: live wires, a train on a curve, night, two waterfalls, river, shore, rain; `s/r35t.mjs`: a tunnel mouth). **Merged #943, #945** (`1e2d2c23`) and **#944** after fixing a bug the pictures showed (`0b0aff9f`): a mesh that emptied hid itself, its zeroed indices never reached the GPU, and the next short fill drew old streaks too; `touched` now covers the longest fill so far. Allocation, 64 trains, same session: **14.4 -> 8.6 GB a minute**; dirtied contexts 12 -> 0.65 a frame; slow ticks over 12 ms in one run of about three minutes each: develop 2 (max 13.2 ms), with the fixes 0 (max 8.3 ms) (comments on #559). #944's own test timed out on CI once (an `expect` per index); now one per mesh. Develop CI on #944's merge not yet seen: check it first. **Playtest chain is 17 links now** (#949, #950, and #951, a draft with a red check, opened overnight from his session): links 1-14 merge cleanly with develop, from #949 up `tools/pack-atlas.mjs` conflicts (#930), from #950 `overviewRenderer.ts` (#905), and since today `trainRenderer.ts` (#945); how to resolve is a comment on #949. #951 also conflicts with #944 in the hashes of `waterMotion.streaks.invariant.test.ts`. Cloud runs: do not wait for the local run.
@@ -214,6 +216,7 @@ cloud run, started 2026-12-23 13:31 UTC
 
 ## For the local run
 
+- **Page `pages/962.html`** (#962, deposit marks): publish and put its link in the PR's first line. #962 merged on the cloud render: look again on the real GPU with the Oil Derrick in hand, on land revealed but not bought, and after raising the ground under a mark.
 **Pages for the author (asked 2026-12-06, charter section "A page for the author on each pull
 request"):** he wants a page he can open from each pull request that carries a design, a rule
 or a behaviour. Start with his two examples, both merged: #721 (tunnels step 2 spec, with its
@@ -269,6 +272,7 @@ requests).
 
 ## Waits on the author
 
+- **12-23:** #877 updated to develop's music code; still needs his `gate:approved` (AGENTS.md).
 - **12-22 cloud (again in the evening run, refused by the permission check):** a branch pushed under a wrong name, `rendering/429-shared-sheet` (same commit as the merged #953), could not be deleted: `git push origin :refs/heads/rendering/429-shared-sheet` -> "fatal: the remote end hung up unexpectedly". It is the supervisor's own; delete it when convenient.
 - **#952** (his link 18) and **#954** (link 19, draft, 12-22 evening): wait on his word with the chain. He is merging the chain himself (#916-#918 on 12-22); QA comments on #919-#922.
 - **Playtest chain #916-#928** (his, 12-20): waits on his word to merge ("mehet a lánc" in #707, asked in the 12-20 and 12-21 summaries). `gate:approved` is on all 13 links since 12-20 15:29 UTC (his login). Render-checked in part 12-20. If it merges, #877 (same paragraph) can be closed.
@@ -299,6 +303,8 @@ requests).
 
 ## Direction questions
 
+- (12-23 cloud) #962: should the derrick's oil marks show on land revealed but not bought? Chosen: yes (its seeps show there anyway). Alternative: owned land only.
+- (12-23 cloud) #922's QA point 3: since the chain, every entry into `waiting` (a full platform) plays the stuck sound, so an ordinary queue sounds like a stranded train. Left as he built it; asked.
 - (12-19 cloud, asked in the 12-20 summary) #429: the three paint workers each hold their own ~16 MB copy of the surface sheet. Sharing one copy needs a `SharedArrayBuffer`, which browsers give only to a cross-origin-isolated page (COOP/COEP headers on the dev server, the build preview and the website that will host the game; it also limits loading anything from other origins). Chosen: not now; the tufts mesh (#906) is the bigger saving. Alternative: two workers instead of three (about 16 MB less, slower first paint).
 - (12-16 cloud) #900: a car behind an open depot appears whole as it reaches the line, or fades in as from a tunnel? Chosen: whole.
 - (12-14 cloud) #884: a hand cursor over an overview marker too? Chosen: no (the field badge has one).
@@ -337,6 +343,8 @@ requests).
   sea level, upper floors as faint outlines). Asked 2026-12-01.
 
 ## Bigger developments (for the next summary)
+- 2026-12-23 cloud: #962 merged on a software render check: the Oil Derrick's gold marks keep to revealed land and follow a cleared seep or a ground edit (visible only with the derrick in hand). Look again on the real GPU.
+- 2026-12-23 cloud: the author merged his playtest chain #919-#928 (develop holds all 13 links). Merged #960 (trees fade round trains with no new set each frame) and #961 (released music tracks leave the audio bus; a click no longer brings the music back up under a fanfare). Nothing on screen.
 - 2026-12-22 evening cloud: the author merged the first three playtest links (#916-#918: sound, guided first hour, controls) and #955. QA reviews of links 04-07 (#919-#922) posted; #920 alone would leave a new game's clock stopped after the first dispatch (a later link seems to fix it).
 - 2026-12-22 cloud: #953 merged, the first merge on a cloud (software) render check: the night and season tint is written only when it changes (less garbage, #559); nothing on screen changes (27 of 29 pictures identical, the other two differed in develop alone too). Look again on the real GPU.
 - (Everything up to the 12-22 local run was in the 12-22 summary: #943, #944, #945, #948, the cloud render check.)
@@ -449,6 +457,7 @@ Standing preferences as of 2026-11-24. The author's newer word in #707 overrides
 
 ## Ideas
 
+- (12-23 cloud) Should-fixes left from the chain's QA, now on develop, each in a file his open links #946-#959 also change (conflict risk, so wait until they land): `fx.ts` smoke cap filled in fleet order (#919), `ambientLife.ts` caps in placement order, unused `STR.overview.locked`/`buyHint` (#950 rewrites the overview), `keymap.ts` Space/+ behind a screen that holds the clock and the wear alert's Depot button (#920), `audio.ts` delivery milestones per page session (#922). Done: #960, #961, #962.
 - (12-22 local) #559, what is left (8.6 GB a minute, no single big item): the renderable sort 0.44, `tangentInto` 0.40, `updateLocalTransform` about 0.4, `setAtmosphereTint` 0.19 (done 12-22 cloud as #953 for unchanged tints; a changed colour at dusk and dawn still retints every object through Pixi's allocating setter). `tangentInto` already allocates nothing (CPU time, not garbage). Low value; prefer other themes.
 - (12-21 evening cloud) CORE.md A42: `tools/illustrated-sprites.mjs` takes its frame list from the src/art generators, not the stale browser snapshot `frame-inventory.json` (Art, tools only, nothing on screen). Built this run, see In progress.
 - (12-21 local, #559; built 12-21 cloud as #944 streaks, #945 couplings, #943 sparks, all wait on a render) (1) Water streaks: draw once per visible water set into a mesh or sprites and animate by offset/alpha, or redraw at 5-8 Hz; (2) couplings: a line sprite placed, turned and scaled instead of a Graphics redrawn per frame; (3) power-line sparks: no `clear()` when no edge is live and nothing was drawn; sparks as sprites. After each, the local run re-measures with `s/r22-alloc.mjs` and `s/r34-dirty.mjs` on a dist with `__perf`.
