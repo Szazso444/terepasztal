@@ -460,7 +460,10 @@ function fixFor(good: string, need: number, deps: SupplyDeps, seen: Set<string>)
       if (f.into === spend?.key) continue;
       const to = f.station ?? deps.builder.stations.find((v) => v.dock?.key === f.into);
       const next = to && fetch(to, good, deps);
-      return { kind: 'standing', at: maker, why: 'full', ...(next ? { next } : {}) };
+      // no train can be given the stop or sent there (or one calls already): naming the full yard
+      // would be no advice, so the next thing that helps is looked for
+      if (!next) continue;
+      return { kind: 'standing', at: maker, why: 'full', next };
     } else if (maker.state === 'noStore') {
       const next = warehouseFix(deps);
       return { kind: 'standing', at: maker, why: 'noStore', ...(next ? { next } : {}) };

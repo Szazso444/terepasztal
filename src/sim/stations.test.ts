@@ -13,6 +13,7 @@ import {
   weeklyOutput,
   type HarvestBreakdown,
   type StationJSON,
+  HARVEST_FLOOR,
 } from './stations';
 import { rules, DEFAULT_RULES, weekSeconds } from './rules';
 import { SEASONS, productionMul, seasonOf, setSeasonOffset, type Season } from './weather';
@@ -331,7 +332,7 @@ function factorBefore(map: GameMap, x: number, y: number, defId: string): number
       const d = Math.max(Math.abs(dx), Math.abs(dy));
       sum += 1 / (1 + d);
     }
-  return Math.max(0.15, Math.min(1.6, sum / 12));
+  return Math.max(HARVEST_FLOOR, Math.min(1.6, sum / 12));
 }
 
 /** The level table a kind produces by: food and passengers have their own (`staple`). */
@@ -441,10 +442,10 @@ function expectBreakdown(b: HarvestBreakdown | null, map: GameMap, at: HarvestSi
   }
   expect(Math.abs(fromRings - b.sum), `${label}: the rings add up to the sum`).toBeLessThan(1e-12);
   expect(b.raw, `${label}: raw`).toBe(b.sum / 12);
-  const clamped = b.raw < 0.15 ? 'floor' : b.raw > 1.6 ? 'ceil' : null;
+  const clamped = b.raw < HARVEST_FLOOR ? 'floor' : b.raw > 1.6 ? 'ceil' : null;
   expect(b.clamped, `${label}: clamped`).toBe(clamped);
   expect(b.factor, `${label}: factor`).toBe(
-    clamped === 'floor' ? 0.15 : clamped === 'ceil' ? 1.6 : b.raw,
+    clamped === 'floor' ? HARVEST_FLOOR : clamped === 'ceil' ? 1.6 : b.raw,
   );
   expect(b.factor, `${label}: the factor stations always got`).toBe(factorBefore(map, x, y, defId));
   expect(terrainFactorAt(map, x, y, defId), `${label}: terrainFactorAt`).toBe(b.factor);
@@ -776,7 +777,13 @@ describe("a station's weekly output", () => {
     forAll(
       (rng) => ({
         level: rng.pick(WHOLE_LEVELS),
-        terrainFactor: rng.pick([1, 0.15, 1.6, rng.range(0.15, 1.6), rng.range(0.15, 1.6)]),
+        terrainFactor: rng.pick([
+          1,
+          HARVEST_FLOOR,
+          1.6,
+          rng.range(HARVEST_FLOOR, 1.6),
+          rng.range(HARVEST_FLOOR, 1.6),
+        ]),
         productionMul: rng.pick([1, 0, 0.1, 2.5, rng.range(0, 5), rng.range(0, 5)]),
         passengers: rng.pick([0, rng.int(0, 600), rng.range(0, 600)]),
         closed: rng.int(0, 3) === 0,
