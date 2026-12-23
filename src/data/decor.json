@@ -93,6 +93,20 @@
     "power": true
   },
   {
+    "id": "pylon",
+    "name": "High-Voltage Pylon",
+    "flavor": "Carries power far. It reaches other pylons, Power Plants and Batteries, not the ground: a Battery brings the power down.",
+    "cost": {
+      "iron": 6,
+      "stone": 4
+    },
+    "crew": 0,
+    "onTrack": false,
+    "rotations": 1,
+    "highVoltage": true,
+    "tier": 2
+  },
+  {
     "id": "townhouse",
     "name": "House",
     "flavor": "Homes for 20 residents. Each age opens one more level, for 60, 140, 300, 520 and 800 residents; while it is upgraded nobody moves in. The people need food and coal, and more in a higher level; they pay for what they use, and nobody moves in while they go short.",

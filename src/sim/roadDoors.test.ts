@@ -94,7 +94,9 @@ interface Entry {
 const PLACES: Entry[] = [
   ...content.stations.defs.map((def) => ({ kind: 'station' as const, def })),
   ...content.buildings.filter((d) => !d.bridge).map((def) => ({ kind: 'works' as const, def })),
-  ...content.decor.filter((d) => !d.onTrack).map((def) => ({ kind: 'decor' as const, def })),
+  ...content.decor
+    .filter((d) => !d.onTrack && !d.highVoltage)
+    .map((def) => ({ kind: 'decor' as const, def })),
 ];
 const label = (e: Entry, rot: number) => `${e.def.id} r${rot}`;
 /** A station that needs track beside it: any but a depot, whose rails run through its shed. */
