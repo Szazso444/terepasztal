@@ -389,6 +389,43 @@ export function seaRocksFor(map: GameMap, x: number, y: number, ctx: BankContext
   return out;
 }
 
+/** The loose stones on the bottom about a rock of an island (isle.ts), as the reefs here have them. */
+export function looseStones(map: GameMap, rock: BankPiece, ctx: BankContext): BankPiece[] {
+  const shore = shoreOf(map),
+    out: BankPiece[] = [],
+    roll = (k: number) =>
+      hash2(
+        Math.round((rock.x + map.originX) * 24) + k * 5,
+        Math.round((rock.y + map.originY) * 24) - k,
+        map.seed + 3361 + k,
+      ),
+    count = 9;
+  for (let k = 0; k < count; k++) {
+    const u = (k + 0.7 * roll(k)) / count,
+      far = 0.3 + 1.0 * u ** 1.4,
+      a = roll(20 + k) * Math.PI * 2,
+      x = rock.x + Math.cos(a) * far,
+      y = rock.y + Math.sin(a) * far,
+      tx = Math.round(x),
+      ty = Math.round(y);
+    if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) continue;
+    if (!shore.body[ty * map.w + tx] || shore.line(x, y) < 0.12) continue;
+    if (ctx.occupied(tx, ty) || ctx.deck(tx, ty)) continue;
+    const size = (1 - u) * 0.75 + 0.35 * roll(40 + k);
+    out.push({
+      id: `bit_${Math.max(0, Math.min(BITS - 1, Math.floor((1 - size) * BITS)))}`,
+      x,
+      y,
+      foam: false,
+      sheet: 'searocks',
+      scale: 1.2 + 0.5 * roll(60 + k),
+      flip: roll(80 + k) < 0.5,
+      deep: 0.12 + 0.5 * u + 0.1 * roll(100 + k),
+    });
+  }
+  return out;
+}
+
 /** Whether tile (x, y) has a shore of the sea beside it, where the sea rocks stand in for the banks'. */
 export function onSea(map: GameMap, x: number, y: number): boolean {
   const { body } = shoreOf(map);

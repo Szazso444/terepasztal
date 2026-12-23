@@ -23,7 +23,7 @@ import {
 import { meadowFor, WILD_PLANTS } from './meadow';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { BelowPiece, StandsInWater } from './water/parts';
-import { seaRocksFor, SPRAYED } from './seaRocks';
+import { looseStones, seaRocksFor, SPRAYED } from './seaRocks';
 import { Spray, type SprayRock } from './spray';
 import isleFeet from './water/isleFeet.json';
 import feet from './water/stoneFeet.json';
@@ -85,6 +85,8 @@ interface Placed {
 }
 
 const FEET: Readonly<Record<string, readonly number[]>> = { ...feet, ...isleFeet };
+/** How deep the upper ledge of a reef lies. */
+const LEDGE = 0.28;
 /** How much of a stone shows below the water, where no shader draws it. */
 const UNDER = 0.7,
   UNDER_TINT = 0x7fb5b0;
@@ -208,8 +210,8 @@ export class RiverBanks {
             high,
           });
       }
-    // what lies deep under what lies high, and the nearer to the camera the later
-    this.below = below.sort((a, b) => b.deep - a.deep || a.py - b.py);
+    // the ledges first, the stones on them after; what lies deep under what lies high, and the nearer to the camera the later
+    this.below = below.sort((a, b) => +b.ledge - +a.ledge || b.deep - a.deep || a.py - b.py);
     this.spray.setRocks(rocks);
     this.standing.push(...piles);
     this.standingVersion++;
@@ -241,12 +243,14 @@ export class RiverBanks {
     const { context } = this.host;
     // an island's stones are its own (isle.ts), where its pictures are there
     const isle = this.host.atlas.has('isle/hut');
+    const own = isle ? isleFor(map, x, y, context) : [];
     for (const piece of [
       ...(isle && onIsle(map, x, y)
         ? []
         : bankFor(map, x, y, context).filter((p) => !isle || clearOfSpots(map, p))),
       ...meadowFor(map, x, y, context),
-      ...(isle ? isleFor(map, x, y, context) : []),
+      ...own,
+      ...own.flatMap((p) => (p.foam ? looseStones(map, p, context) : [])),
       ...waterLifeFor(map, x, y, context),
       // one family of rock to a shore: an island and the spots on a beach have their own
       ...seaRocksFor(map, x, y, context).filter((p) => !isle || !hasOwnRocks(map, p)),
@@ -301,6 +305,7 @@ export class RiverBanks {
         scale: scale * size,
         flip,
         deep: at01,
+        ledge: size > 1,
       });
     };
     // in water a stone goes on below it; one on the sand has only its shade
@@ -310,8 +315,8 @@ export class RiverBanks {
       // a great rock is the top of a reef: broad ledges under it, toward the open water
       if (SPRAYED[id] ?? ISLE_SPRAYED[id]) {
         const { x: ox, y: oy } = host.outward(piece.x, piece.y);
-        inWater(`${key}_under`, 0.2, 1.75, ox * 0.12, oy * 0.12);
-        inWater(`${key}_under`, 0.44, 2.7, ox * 0.34, oy * 0.34);
+        inWater(`${key}_under`, LEDGE, 1.75, ox * 0.12, oy * 0.12);
+        inWater(`${key}_under`, LEDGE + 0.25, 2.7, ox * 0.34, oy * 0.34);
       }
     }
     const under = goesOn && !drawn ? this.sprite(`${key}_under`, at, ground, scale) : null,

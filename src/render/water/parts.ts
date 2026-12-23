@@ -52,6 +52,8 @@ export interface BelowPiece {
   flip: boolean;
   /** how deep it lies: 0 awash to 1 where nothing of it shows */
   deep: number;
+  /** a broad ledge of the reef under a rock: what else lies here lies on it */
+  ledge: boolean;
 }
 
 /** A lantern that hangs over the water: its foot in map tiles, its height in world pixels. */

@@ -143,9 +143,9 @@ void shoreFoamBank(inout Water w) {
   vec4 broad = noiseAt(w.at, 6.0);
   vec4 fine = noiseAt(w.at + 5.0, 1.3);
   // wide here and gone there, and never along a ruled line
-  float reach = 0.30 * near01(0.42, 0.70, broad.r) + 0.015;
+  float reach = 0.30 * near01(0.42, 0.70, broad.r) - 0.02;
   float edge = -w.shore + (fine.r - 0.5) * 0.16 + (broad.g - 0.5) * 0.10;
-  float onLand = near01(reach, reach * 0.45, edge) * near01(-0.10, 0.0, edge);
+  float onLand = near01(reach, reach * 0.45, edge) * near01(0.0, 0.05, reach) * near01(-0.10, 0.0, edge);
   vec3 earth = mix(vec3(0.27, 0.26, 0.16), vec3(0.43, 0.39, 0.26), near01(0.02, 0.8 * reach, edge)) * (0.78 + 0.44 * fine.g);
   // pebbles in it
   float grit = near01(0.60, 0.72, fine.a) * near01(0.42, 0.60, broad.b * 0.3 + fine.g);
