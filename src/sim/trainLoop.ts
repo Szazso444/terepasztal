@@ -349,11 +349,6 @@ export class TrainLoop {
   }
 
   /**
-   * Once in a while (a few times a second at most, also while the clock stands): the first standard
-   * depot brings the basic wagons' recipes, in a game that was going already too, and the rewards
-   * that have come due are told.
-   */
-  /**
    * Whether a works leaves its input to the goal for now: it draws on the store the player builds
    * from, and what it would take the goal needs more than what it makes. Coal for the fleet counts
    * as needed too, so a kiln goes on while the trains have next to none.
@@ -384,6 +379,11 @@ export class TrainLoop {
     return this.costOf;
   }
 
+  /**
+   * Once in a while (a few times a second at most, also while the clock stands): the first standard
+   * depot brings the basic wagons' recipes, in a game that was going already too, and the rewards
+   * that have come due are told.
+   */
   tick() {
     // the train a goal was to replace has left: the goal stands as an ordinary one. Ids are handed
     // out again after a load, so a stale one is not kept

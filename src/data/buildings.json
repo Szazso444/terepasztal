@@ -39,7 +39,7 @@
     "lastTier": 2,
     "recipe": {
       "in": {
-        "wood": 2
+        "wood": 1
       },
       "out": {
         "coal": 1

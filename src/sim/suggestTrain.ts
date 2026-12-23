@@ -315,13 +315,6 @@ function setOff(goal: TrainGoal, deps: GoalDeps) {
 /** Trains one single line is offered at most: a further one takes an old one's place. */
 const MOST_ON_LINE = 2;
 
-/** Trains that call at a stop of the line out of this gate. */
-function trainsOnLine(depot: Station, gate: { x: number; y: number }, deps: GoalDeps): number {
-  const line = deps.fleet.lines(depot).find((l) => l.gate.x === gate.x && l.gate.y === gate.y);
-  const stops = new Set(line?.stops.filter((s) => s !== depot).map((s) => s.id));
-  return deps.fleet.trains.filter((t) => t.program.some((s) => stops.has(s.stationId))).length;
-}
-
 /**
  * How a further train of this consist could run: `free` its depot is still to be built, has a gate
  * that leads nowhere yet while every line is taken, or a line no train would be jammed on; `loop`
@@ -344,7 +337,7 @@ function roomFor(goal: TrainGoal, deps: GoalDeps, seen: Map<string, 'free' | 'lo
   else if (!at.out) room = null;
   else if (!fleet.jamsFrom(at.gate!, length)) room = 'free';
   // two trains pass at a siding; a third waits for the others most of its time
-  else if (trainsOnLine(at.depot, at.gate!, deps) >= MOST_ON_LINE) room = null;
+  else if (fleet.trainsFrom(at.gate!) >= MOST_ON_LINE) room = null;
   else if ('checkLine' in deps.builder) {
     const longest = Math.max(length, ...fleet.trains.map((t) => t.length));
     const loop = fittingLoop(deps as unknown as LoopBuildDeps, { gate: at.gate! }, longest);
@@ -794,10 +787,7 @@ function replacements(
     if (helper && engines.length < 2)
       options.push([...engines, { def: locoDef(helper), level: level(helper) }]);
     // a longer train than the others on a shared line may not pass them
-    const called = new Set(t.program.map((s) => s.stationId).filter((id) => id !== home.id));
-    const others = fleet.trains.filter(
-      (o) => o !== t && o.program.some((s) => called.has(s.stationId)),
-    );
+    const others = fleet.lineMates(t);
     // nor may two that no longer fit the sidings
     const siding = Math.min(
       Infinity,

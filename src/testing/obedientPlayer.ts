@@ -16,13 +16,14 @@ import { saleForMoney, type Fix, type SupplyAdvice } from '../sim/supplyAdvice';
 import { goalPlan, sendDepot, stationPrice, type Blocker, type TrainGoal } from '../sim/trainGoal';
 import { stepBlocker } from '../ui/goalCardView';
 import { firstLineStops } from '../ui/depotView';
+import { stopFor } from '../ui/sendView';
 import { craftTier } from '../gacha/crafting';
-import { itemKind, wagonDef } from '../gacha/items';
+import { itemKind } from '../gacha/items';
 import { STATION_DEFS, stationDef, stationGates, type Station } from '../sim/stations';
 import { depotSiteBlocked, grantDepot } from '../sim/startDepot';
 import { content } from '../data/content';
 import { pieceCost, pieceLinks, type TrackItem, type TrackKind } from '../world/track';
-import { DIRS, DIR_DX, DIR_DY, opposite, type Dir } from '../engine/iso';
+import { DIRS, DIR_DX, DIR_DY, opposite, Dir } from '../engine/iso';
 
 interface Tile {
   x: number;
@@ -572,14 +573,17 @@ export class ObedientPlayer extends LoopPlayer {
           if (depotSiteBlocked(this.w.builder, def, t.x, t.y, rot) !== null) continue;
           const gates = stationGates(def, t.x, t.y, rot);
           // one with room for a long straight out of a gate
-          const room = gates.filter((g) => {
-            const out = DIRS.find(
-              (d) => !gates.some((o) => k(o) === k(step(g, d))) && this.straight(g, d, 16),
-            );
-            return out !== undefined;
-          });
+          const xs = gates.map((g) => g.x);
+          const ys = gates.map((g) => g.y);
+          const tall = Math.max(...ys) - Math.min(...ys) > Math.max(...xs) - Math.min(...xs);
+          const mid = tall
+            ? (Math.max(...ys) + Math.min(...ys)) / 2
+            : (Math.max(...xs) + Math.min(...xs)) / 2;
+          const away = (g: Tile) =>
+            tall ? (g.y < mid ? Dir.N : Dir.S) : g.x < mid ? Dir.W : Dir.E;
+          const room = gates.filter((g) => this.straight(g, away(g), sides > 1 ? 9 : 16));
           // on both sides of it, where there is such ground
-          const ways = new Set(room.map((g) => (rot ? g.x : g.y)));
+          const ways = new Set(room.map(away));
           if (ways.size < sides || gates.some((g) => this.railSet.has(k(g)))) continue;
           const depot = grantDepot(this.w.builder, def, t.x, t.y, rot);
           if (!depot) continue;
@@ -788,19 +792,11 @@ export class ObedientPlayer extends LoopPlayer {
         return did;
       }
       case 'stop': {
-        const takes = new Set(goal.wagons.flatMap((id) => wagonDef(id).accepts ?? []));
-        const open = STATION_DEFS.filter((d) => !d.depot && d.tier <= this.w.economy.tier);
-        // what the chain is built of first: wood, stone, then whatever the wagons take
-        const def =
-          ['wood', 'stone']
-            .filter(
-              (g) =>
-                takes.has(g) && !this.w.builder.stations.some((s) => s.producedCargo().includes(g)),
-            )
-            .map((g) => open.find((d) => d.produces.some((p) => p.cargo === g)))[0] ??
-          open.find((d) => d.produces.some((p) => takes.has(p.cargo))) ??
-          stationDef('farm');
-        return this.placeStop(this.w.builder.stationById(b.depotId)!, def.id);
+        // as the card names it (`goalCard.wantedGoods`)
+        const raw = ['wood', 'stone'].sort((x, y) => this.bank.get(x) - this.bank.get(y));
+        const short = this.loop.plan(goal).rows.flatMap((r) => (r.short > 0 ? [r.id] : []));
+        const id = stopFor(goal, [...short, ...raw], this.w.economy.tier);
+        return this.placeStop(this.w.builder.stationById(b.depotId)!, id);
       }
       default:
         this.loop.setGoal(null);

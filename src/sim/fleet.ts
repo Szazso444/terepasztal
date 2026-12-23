@@ -410,10 +410,10 @@ export class Fleet {
           return st && !st.def.depot ? this.builder.platformTiles(st) : [];
         })
         .filter((p) => reach.has(p.y * this.map.w + p.x));
-    const onLine = this.trains.filter(
-      (t) =>
-        stopsOf(t).length > 0 ||
-        (t.headTile && reach.has(t.headTile.y * this.map.w + t.headTile.x)),
+    // the rails a train stands on, not the stations it calls at: one may have a platform on two
+    // lines, or on two gauges, and is no way from the one to the other
+    const onLine = this.trains.filter((t) =>
+      t.headTile ? reach.has(t.headTile.y * this.map.w + t.headTile.x) : stopsOf(t).length > 0,
     );
     if (!onLine.length) return false;
     const rings = ringsFrom(this.track, gate).count;
@@ -1047,21 +1047,47 @@ export class Fleet {
    * each other's way.
    */
   crowds(t: Train, station: Station): boolean {
-    const at = this.builder.platformTiles(station)[0];
-    if (!at || this.trains.length < 2 || ringsFrom(this.track, at).count) return false;
-    const reach = this.reachableTiles([at.y * this.map.w + at.x]);
+    const mates = this.lineMates(t);
+    if (!mates.length || !t.headTile || ringsFrom(this.track, t.headTile).count) return false;
+    const reach = this.railsOf(t)!;
+    // of a station with platforms on several lines the one on this line
+    const place = (s: Station) =>
+      this.builder.platformTiles(s).find((p) => reach.has(p.y * this.map.w + p.x));
+    const at = place(station);
+    if (!at) return false;
     const near = (o: Train) =>
       Math.min(
-        ...o.schedule.map((s) => {
+        Infinity,
+        ...o.schedule.flatMap((s) => {
           const st = this.builder.stationById(s.stationId);
-          if (!st || st.def.depot || st === station) return st === station ? 0 : Infinity;
-          const p = this.builder.platformTiles(st)[0];
-          if (!p || !reach.has(p.y * this.map.w + p.x)) return Infinity;
-          return Math.abs(p.x - at.x) + Math.abs(p.y - at.y);
+          const p = st && !st.def.depot ? place(st) : undefined;
+          return p ? [Math.abs(p.x - at.x) + Math.abs(p.y - at.y)] : [];
         }),
       );
     const own = near(t);
-    return this.trains.some((o) => o !== t && o.mode === 'schedule' && near(o) < own);
+    return mates.some((o) => o.mode === 'schedule' && near(o) < own);
+  }
+
+  /** The tiles of the rails a train stands on; null in the shed. */
+  private railsOf(t: Train): Set<number> | null {
+    return t.headTile && this.reachableTiles([t.headTile.y * this.map.w + t.headTile.x]);
+  }
+
+  /** The other trains on the same rails: those it has to pass somewhere. */
+  lineMates(t: Train): Train[] {
+    const reach = this.railsOf(t);
+    if (!reach) return [];
+    return this.trains.filter(
+      (o) => o !== t && o.headTile && reach.has(o.headTile.y * this.map.w + o.headTile.x),
+    );
+  }
+
+  /** Trains on the rails that lead out of a gate. */
+  trainsFrom(gate: { x: number; y: number }): number {
+    const reach = this.reachableTiles([gate.y * this.map.w + gate.x]);
+    return this.trains.filter(
+      (o) => o.headTile && reach.has(o.headTile.y * this.map.w + o.headTile.x),
+    ).length;
   }
 
   /** the track and stations `followLines` last looked at */

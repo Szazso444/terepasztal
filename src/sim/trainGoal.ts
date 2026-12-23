@@ -72,6 +72,8 @@ export interface LoopDeps {
     | 'jamsFrom'
     | 'passingLength'
     | 'crowds'
+    | 'lineMates'
+    | 'trainsFrom'
     | 'gateOfOwn'
   >;
   inventory: Inventory;
@@ -395,7 +397,7 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
     const weight = goal.wagons.reduce((a, id) => a + wagonDef(id).weight, 0);
     if (weight > haul) blockers.push({ kind: 'heavy', weight, haul });
   }
-  const paid = !toBuild.length || !!store?.canAfford(cost);
+  const paid = (!toBuild.length && !yard) || !!store?.canAfford(cost);
   return {
     useUids,
     toBuild,
@@ -403,7 +405,7 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
     rows,
     unlearned,
     blockers,
-    ready: models.length > 0 && !unlearned.length && !blockers.length && paid,
+    ready: models.length > 0 && !unlearned.length && !blockers.length && !yard && paid,
     ...(old ? { replaces: old.id } : {}),
   };
 }

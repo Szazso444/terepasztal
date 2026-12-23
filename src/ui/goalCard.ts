@@ -48,6 +48,9 @@ const PULSE_MS = 1500;
 const OFFER_AFTER = 12;
 /** The proposed trains are worked out again no oftener than this, ms: it weighs many consists. */
 const NEXT_MS = 3000;
+/** How long offers stand before they are looked over, ms, and how long none at all does. */
+const OFFER_MS = 30_000;
+const EMPTY_MS = 4_000;
 /** How often the gate and the line are asked, ms: it looks for a route. */
 const SEND_MS = 500;
 /** How often the fleet's fuel is looked at, ms: it looks for a way to more of it. */
@@ -62,6 +65,13 @@ export interface GoalCardHost {
   sent(train: Train, built: string[]): void;
   /** run a change of the world so that it can be undone (`Commands.act`) */
   run<T>(fn: () => T): T;
+}
+
+/** What the goal is short of, then what trains are built of, the good the store has least of first. */
+export function wantedGoods(loop: TrainLoop, goal: TrainGoal): string[] {
+  const store = loop.deps.stores.selected;
+  const raw = ['wood', 'stone'].sort((a, b) => (store?.get(a) ?? 0) - (store?.get(b) ?? 0));
+  return [...loop.plan(goal).rows.flatMap((r) => (r.short > 0 ? [r.id] : [])), ...raw];
 }
 
 /** What the words about a goal's next step are filled in from. */
@@ -85,7 +95,7 @@ export function goalNames(loop: TrainLoop): BlockerNames {
       };
     },
     stop: (goal) => {
-      const short = loop.plan(goal).rows.flatMap((r) => (r.short > 0 ? [r.id] : []));
+      const short = wantedGoods(loop, goal);
       const def = stationDef(stopFor(goal, short, economy.tier));
       return { defId: def.id, name: def.name };
     },
@@ -155,7 +165,9 @@ export class NextGoals {
 
   constructor(private readonly h: Pick<GoalCardHost, 'loop' | 'atlas'>) {}
 
-  /** The proposals now; worked out again only when what they are made from has changed. */
+  private asked = -Infinity;
+
+  /** The proposals now; worked out again when what they are made from has changed, or in a while. */
   get(now: number): TrainGoal[] {
     if (now - this.at < NEXT_MS) return this.goals;
     const { deps } = this.h.loop;
@@ -164,10 +176,14 @@ export class NextGoals {
       deps.inventory.items.map((i) => `${i.defId}${i.assigned === null ? '' : '*'}`),
       deps.economy.tier,
       deps.builder.stations.length,
+      deps.fleet.trains.map((t) => t.id),
     ]);
     this.at = now;
-    if (key !== this.key) {
+    // what the store holds decides too: asked again now and then, sooner while nothing is offered
+    const old = now - this.asked > (this.goals.length ? OFFER_MS : EMPTY_MS);
+    if (key !== this.key || old) {
       this.key = key;
+      this.asked = now;
       this.goals = nextGoals(deps);
     }
     return this.goals;

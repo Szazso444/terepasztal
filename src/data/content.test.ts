@@ -153,6 +153,7 @@ const PAST = {
     }
     // before the train-building balance: slower works and a dearer grinder
     list.find((b) => b.id === 'kiln')!.perWeek = 40;
+    list.find((b) => b.id === 'kiln')!.recipe.in = { wood: 2 };
     list.find((b) => b.id === 'colliery')!.perWeek = 40;
     list.find((b) => b.id === 'ironworks')!.perWeek = 30;
     list.find((b) => b.id === 'ironworks')!.recipe.out = { iron: 2 };
