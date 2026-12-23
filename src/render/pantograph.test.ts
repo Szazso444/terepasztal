@@ -29,6 +29,8 @@ function wireThrough(mid: Vec2, angle: number, rail: (x: number, y: number) => n
         contact,
         carrier: [],
         droppers: [],
+        contactShade: [],
+        carrierShade: [],
       },
     ],
     masts: [],

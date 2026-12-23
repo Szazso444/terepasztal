@@ -106,7 +106,12 @@ export interface DressingHost {
   /** the axis a path crosses the rail on tile (x, y) as a level crossing, or null */
   crossAxis?(x: number, y: number): 'x' | 'y' | null;
   /** the player's lines: the straight track that lies on the ground, and a number that moves with it */
-  lines?: { version(): number; rails(): Iterable<RailTile> };
+  lines?: {
+    version(): number;
+    rails(): Iterable<RailTile>;
+    /** a contact wire hangs over the tile */
+    wired?(x: number, y: number): boolean;
+  };
   /** the additive layer over the night overlay, where the lamps' light goes */
   lights?: Container;
   /** the tiles a dressing path crosses a rail on, with its axis there: the deck goes over the rail */
@@ -360,6 +365,7 @@ export class Dressing {
           rails: lines.rails(),
           track: (x, y) => x >= 0 && y >= 0 && x < map.w && y < map.h && !!env.track?.(x, y),
           road: this.roadOn(),
+          wired: lines.wired,
         },
         sites,
         [...[...this.planned(sites).values()].flat(), ...this.paths(sites), ...this.verges(sites)],
