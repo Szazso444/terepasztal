@@ -4049,6 +4049,7 @@ const EN = {
   /** what a new train brought (ui/rewardCard.ts) */
   reward: {
     brought: (name: string) => `Your ${name} brought`,
+    learned: (n: number) => `Your first Depot brought ${n} wagon recipes`,
     aDay: 'Your fleet brings a day',
     before: 'before',
     after: 'now',
@@ -4106,6 +4107,7 @@ const EN = {
     suggested: 'Suggested',
     canBuild: '0 free, can be built',
     noRecipeCount: 'No recipe',
+    withDepot: 'Comes with the Depot',
     emptyHint: 'Add an engine below.',
     needsWagon: 'Add a wagon below.',
     noWagon: (name: string) => `No wagon of yours fits this engine. Draw the recipe of ${name}.`,

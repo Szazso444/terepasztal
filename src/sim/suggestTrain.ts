@@ -13,7 +13,7 @@ import {
   type Item,
 } from '../gacha/items';
 import { cargoDef } from './cargo';
-import { craftPool, craftTier, CRAFT_TIERS, lineOpen } from '../gacha/crafting';
+import { BASIC_WAGONS, craftPool, craftTier, CRAFT_TIERS, lineOpen } from '../gacha/crafting';
 import { gaugeOf } from './compat';
 import { MAX_WAGONS } from './fleet';
 import type { Station } from './stations';
@@ -122,7 +122,7 @@ function madeGoods(deps: GoalDeps): Set<string> {
 
 /**
  * The wagons to go with an engine that has none: of its gauge, one that carries what the player's
- * stations make, from free stock first, then a known recipe, then a recipe still to be drawn. As
+ * stations make, from free stock first, then a known recipe, then a basic wagon, then a recipe still to be drawn. As
  * many as the engine hauls, at most `FIT_WAGONS`. Empty when no wagon of the gauge can be had.
  */
 export function fitWagons(locoId: string, deps: GoalDeps): string[] {
@@ -136,6 +136,8 @@ export function fitWagons(locoId: string, deps: GoalDeps): string[] {
   const pools = [
     free,
     [...crafting.recipes].filter((id) => itemKind(id) === 'wagon' && open(id)),
+    // these come with the first standard depot: no card to hunt for
+    BASIC_WAGONS.filter(open),
     CRAFT_TIERS.flatMap((t) => craftPool('wagon', t)).filter(open),
   ];
   const useful = (id: string) => (wagonDef(id).accepts ?? []).some((c) => made.has(c));

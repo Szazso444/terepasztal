@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect } from 'vitest';
 import { line, simWorld, station } from '../testing/simWorld';
 import { Rng } from '../engine/rng';
 import { isRetired, itemDef, levelMul, LOCOS, WAGONS, locoDef, wagonDef } from '../gacha/items';
-import { lineOpen } from '../gacha/crafting';
+import { BASIC_WAGONS, lineOpen } from '../gacha/crafting';
 import { rules } from './rules';
 import { cargoDef } from './cargo';
 import { fitWagons, nextGoals, suggestTrain, wishGoal } from './suggestTrain';
@@ -132,11 +132,14 @@ describe('a train to wish for', () => {
     const wish = wishGoal(w)!;
     const next = () => goalSteps(wish, w)!.find((s) => !s.done)!.kind;
     expect(next()).toBe('recipe');
-    for (const id of [...wish.locos, ...wish.wagons]) w.crafting.recipes.add(id);
+    for (const id of wish.locos) w.crafting.recipes.add(id);
+    // the basic wagon is not to be drawn for: the depot brings it
+    expect(wish.wagons.every((id) => (BASIC_WAGONS as readonly string[]).includes(id))).toBe(true);
     expect(next()).toBe('depot');
     w.builder.free = true;
     const depot = station(w, 'depot', 20, 30);
     w.builder.free = false;
+    w.crafting.learnBasics();
     expect(next()).toBe('track');
     w.builder.free = true;
     const gate = Math.max(...depot.gateTiles().map((g) => g.x));

@@ -3575,6 +3575,7 @@ export const HU: Strings = {
   },
   reward: {
     brought: (name: string) => `${name} ezt hozta`,
+    learned: (n: number) => `Az első pályaudvar ${n} kocsi receptjét hozta el`,
     aDay: 'A flottád naponta ennyit hoz',
     before: 'előtte',
     after: 'most',
@@ -3630,6 +3631,7 @@ export const HU: Strings = {
     suggested: 'Javaslat',
     canBuild: '0 szabad, építhető',
     noRecipeCount: 'Nincs recept',
+    withDepot: 'A pályaudvarral jön',
     emptyHint: 'Adj hozzá lent egy mozdonyt.',
     needsWagon: 'Adj hozzá lent egy kocsit.',
     noWagon: (name: string) => `Nincs hozzá való kocsid. Húzd ki a receptjét: ${name}.`,

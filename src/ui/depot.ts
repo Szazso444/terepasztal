@@ -5,7 +5,7 @@ import { setRich, withIcons } from './resIcon';
 import { chipToken, namesRich, stripRich } from './resTokens';
 import type { Screen } from './modal';
 import type { TrainLoop } from '../sim/trainLoop';
-import { goalDepot, goalOf, type TrainGoal } from '../sim/trainGoal';
+import { comesWithDepot, goalDepot, goalOf, type TrainGoal } from '../sim/trainGoal';
 import { suggestTrain } from '../sim/suggestTrain';
 import { craftTier, MAX_SAVED } from '../gacha/crafting';
 import type { Inventory } from '../gacha/inventory';
@@ -633,7 +633,7 @@ export class DepotScreen implements Screen {
     // none of the player's wagons suits the engine: say which one to draw
     const noWagon =
       wagons.length > 0 &&
-      wagons.every((id) => !this.crafting.knows(id) && !this.inventory.count(id));
+      wagons.every((id) => plan.unlearned.includes(id) && !this.inventory.count(id));
     if (noWagon) return STR.depotGoal.noWagon(itemDef(wagons[0]).name);
     if (!wagons.length && this.locoUids.length) return STR.depotGoal.needsWagon;
     const blocked = blockerText(plan.blockers.find((b) => blockerText(b) !== null));
@@ -1709,7 +1709,9 @@ export class DepotScreen implements Screen {
           ? STR.depot.freeCount(g.uids.length)
           : buildable
             ? STR.depotGoal.canBuild
-            : STR.depotGoal.noRecipeCount,
+            : comesWithDepot(g.defId, this.loop.deps)
+              ? STR.depotGoal.withDepot
+              : STR.depotGoal.noRecipeCount,
       }),
       stepper,
       uid === undefined ? null : this.rosterButton(uid),

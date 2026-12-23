@@ -5,7 +5,7 @@
  * itself is kept on `Crafting` (`goal`, `saved`) and travels in the save's `crafting` block.
  */
 import type { Cost, Gauge } from '../data/content';
-import { craftTier, lineOpen, type Crafting } from '../gacha/crafting';
+import { BASIC_WAGONS, craftTier, lineOpen, type Crafting } from '../gacha/crafting';
 import type { Inventory } from '../gacha/inventory';
 import { itemDef, itemKind, locoDef, wagonDef, type Item } from '../gacha/items';
 import { lineAge } from '../world/track';
@@ -207,6 +207,16 @@ export function sendDepot(goal: TrainGoal, deps: Pick<GoalDeps, 'fleet' | 'build
   return clear && depotRank(clear.depot, deps.fleet) > 1 ? clear.depot : depot;
 }
 
+/**
+ * A basic wagon while no standard depot stands: its recipe comes with the first one
+ * (`Crafting.learnBasics`), so it is not one to draw.
+ */
+export function comesWithDepot(defId: string, deps: Pick<GoalDeps, 'builder'>): boolean {
+  return (
+    (BASIC_WAGONS as readonly string[]).includes(defId) && !deps.builder.depotsOf('regular').length
+  );
+}
+
 export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
   const { inventory, crafting, stores, economy } = deps;
   const taken = new Set<number>();
@@ -240,7 +250,7 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
   const models = [...goal.locos, ...goal.wagons];
   const unique = [...new Set(models)];
   const unlearned = [...new Set(toBuild)].filter(
-    (id) => !crafting.knows(id) || !!itemDef(id).retired,
+    (id) => (!crafting.knows(id) && !comesWithDepot(id, deps)) || !!itemDef(id).retired,
   );
   const blockers: Blocker[] = [];
   const gauge = consistGauge(models.map(itemDef));

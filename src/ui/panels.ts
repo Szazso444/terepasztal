@@ -1173,6 +1173,10 @@ export function createPlayUi(
     loop.listen({
       goal: () => updateLoop(),
       reward: (r) => rewardCard.push(r),
+      learned: (models) => {
+        rewardCard.learned(models);
+        sfx('milestone.first');
+      },
     }),
   );
 

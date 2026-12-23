@@ -326,6 +326,24 @@
   gap: 6px;
   padding-bottom: 10px;
 }
+.rw-learned {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+.rw-new {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 52px;
+  background: #6f7d63;
+  border: 1px solid var(--amber);
+}
+.rw-new > * {
+  max-width: 74px;
+  max-height: 50px;
+  object-fit: contain;
+}
 .rw-picture {
   flex: none;
   display: grid;

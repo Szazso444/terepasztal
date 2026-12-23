@@ -4,6 +4,7 @@
  * itself; its time runs only while it can be seen, so it is never spent under a screen.
  */
 import type { AtlasRegistry } from '../engine/atlas';
+import { itemDef } from '../gacha/items';
 import type { TrainReward } from '../sim/trainReward';
 import type { TrainLoop } from '../sim/trainLoop';
 import { STR } from '../strings';
@@ -11,7 +12,7 @@ import { btn, el, fmtMoney } from './dom';
 import { vehicleArt } from './economyParts';
 import type { NextGoals } from './goalCard';
 import { costChips } from './resIcon';
-import { rewardView } from './goalCardView';
+import { rewardView, REWARD_MS } from './goalCardView';
 
 export interface RewardCardHost {
   loop: TrainLoop;
@@ -21,8 +22,10 @@ export interface RewardCardHost {
 
 export class RewardCard {
   readonly root = el('div', { id: 'reward-card', class: 'panel' });
-  private readonly waiting: TrainReward[] = [];
+  private readonly waiting: (TrainReward | { learned: string[] })[] = [];
   private shown = false;
+  /** what stands shown is the note of recipes: the goal card stays beside it */
+  private note = false;
   private left = 0;
   private total = 0;
   private last = 0;
@@ -34,12 +37,18 @@ export class RewardCard {
     this.root.style.display = 'none';
   }
 
+  /** A reward is up or waiting: the goal card gives it its place. */
   get active() {
-    return this.shown || this.waiting.length > 0;
+    return (this.shown && !this.note) || this.waiting.some((w) => !('learned' in w));
   }
 
   push(r: TrainReward) {
     this.waiting.push(r);
+  }
+
+  /** Recipes that came with a depot, told once. */
+  learned(models: string[]) {
+    this.waiting.push({ learned: models });
   }
 
   update(visible: boolean) {
@@ -60,16 +69,48 @@ export class RewardCard {
     this.root.style.display = 'none';
   }
 
-  private draw(r: TrainReward) {
+  private closeButton() {
+    const close = btn('×', () => this.dismiss(), 'panel-x gc-x');
+    close.title = STR.reward.close;
+    close.setAttribute('aria-label', STR.reward.close);
+    return close;
+  }
+
+  private drawNote(models: readonly string[]) {
+    this.note = true;
+    this.root.replaceChildren(
+      el(
+        'div',
+        { class: 'rw-head' },
+        el('span', { class: 'rw-said', text: STR.reward.learned(models.length) }),
+        this.closeButton(),
+      ),
+      el(
+        'div',
+        { class: 'rw-learned' },
+        ...models.map((id) => {
+          const cell = el('span', { class: 'rw-new' }, vehicleArt(this.h.atlas, id, 1));
+          cell.title = itemDef(id).name;
+          return cell;
+        }),
+      ),
+      this.timer,
+    );
+    this.root.classList.remove('small');
+    this.left = this.total = REWARD_MS;
+    this.shown = true;
+  }
+
+  private draw(r: TrainReward | { learned: string[] }) {
+    if ('learned' in r) return this.drawNote(r.learned);
+    this.note = false;
     const { loop, atlas, next } = this.h;
     const train = loop.deps.fleet.byId(r.trainId);
     if (!train) return;
     const view = rewardView(r, this.count++);
     const S = STR.reward;
     const engine = train.locos[0]?.def;
-    const close = btn('×', () => this.dismiss(), 'panel-x gc-x');
-    close.title = S.close;
-    close.setAttribute('aria-label', S.close);
+    const close = this.closeButton();
     const bar = (label: string, value: number, cls: string) =>
       el(
         'div',
