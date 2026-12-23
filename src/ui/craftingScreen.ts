@@ -357,9 +357,33 @@ export class CraftingScreen implements Screen {
       },
       { passive: false },
     );
+    // the arrows stand only on a side that holds more, and that side fades out under them
+    const arrow = (way: -1 | 1) => {
+      const b = el('button', {
+        class: way < 0 ? 'wl-arrow prev' : 'wl-arrow next',
+        type: 'button',
+        text: way < 0 ? '‹' : '›',
+      });
+      const label = way < 0 ? STR.sendStep.lessCards : STR.sendStep.moreCards;
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.dataset.k = `${kind}${way}`;
+      b.addEventListener('click', () => (strip.scrollLeft += way * strip.clientWidth * 0.75));
+      return b;
+    };
+    const root = el('div', { class: 'wl-track' }, strip, arrow(-1), arrow(1));
+    const edges = () => {
+      root.classList.toggle('before', strip.scrollLeft > 2);
+      root.classList.toggle('after', strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2);
+    };
+    strip.addEventListener('scroll', edges);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(edges).observe(strip);
     // it can be scrolled only once it is in the page
-    queueMicrotask(() => (strip.scrollLeft = from));
-    return strip;
+    queueMicrotask(() => {
+      strip.scrollLeft = from;
+      edges();
+    });
+    return root;
   }
 
   private stateText(m: Model): string {

@@ -274,3 +274,17 @@
   flex: 0 0 auto;
   max-width: 100%;
 }
+
+/* the gate line and the footer's reason are read whole: they wrap, they are never cut */
+.dp-dock .dp-rl > .k-note,
+.dp-dock .dp-gate,
+.k-foot .k-note {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  line-height: 14px;
+}
+.dp-dock .dp-gate {
+  display: block;
+  -webkit-line-clamp: none;
+}

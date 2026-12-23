@@ -80,6 +80,54 @@
   scrollbar-width: thin;
   scrollbar-color: var(--border-light) transparent;
 }
+.wl-track {
+  position: relative;
+}
+/* more on this side: the cards fade out under an arrow */
+.wl-track.after > .wl-strip {
+  mask-image: linear-gradient(to right, #000 calc(100% - 64px), transparent);
+}
+.wl-track.before > .wl-strip {
+  mask-image: linear-gradient(to left, #000 calc(100% - 64px), transparent);
+}
+.wl-track.before.after > .wl-strip {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 64px,
+    #000 calc(100% - 64px),
+    transparent
+  );
+}
+.wl-arrow {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  display: none;
+  width: 30px;
+  height: 56px;
+  font-size: 26px;
+  line-height: 1;
+  color: #241a08;
+  background: var(--amber);
+  border: 2px solid var(--border-dark);
+  cursor: pointer;
+}
+.wl-arrow.prev {
+  left: 0;
+}
+.wl-arrow.next {
+  right: 0;
+}
+.wl-track.before > .wl-arrow.prev,
+.wl-track.after > .wl-arrow.next {
+  display: block;
+}
+.wl-arrow:hover,
+.wl-arrow:focus-visible {
+  background: var(--amber-hi);
+  outline: 2px solid var(--cyan);
+}
 .wl-strip > .wl-model {
   flex: 0 0 180px;
 }
