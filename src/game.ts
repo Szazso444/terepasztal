@@ -257,6 +257,7 @@ import { HouseRegistry } from './sim/houses';
 import { harboursOf } from './sim/harbour';
 import { TownCouncil } from './sim/council';
 import { Research } from './sim/research';
+import { hasResearch } from './sim/researchEffects';
 import { researchDoneLine, researchWaits } from './ui/researchView';
 import { townRankIndex } from './sim/townRank';
 import { PeopleSim } from './sim/people';
@@ -3623,7 +3624,8 @@ export class Game implements UiHost {
       !b.decorHas('water_tower')
     )
       tips.push({ key: 'water', kind: 'warn', text: T.noWater });
-    if (steam && (this.stores.totals().get('coal') ?? 0) < 10 && !b.buildingHas('kiln'))
+    const fired = hasResearch('wood_firing') || hasResearch('oil_firing');
+    if (steam && !fired && (this.stores.totals().get('coal') ?? 0) < 10 && !b.buildingHas('kiln'))
       tips.push({ key: 'coal', kind: 'warn', text: T.lowCoal });
     // a store full of a good
     tips.push(...fullStoreTips(this.stores));

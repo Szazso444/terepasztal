@@ -8,6 +8,7 @@ import { shownCargo } from './resourceOrder';
 import { itemDef, itemKind, type LocoDef, type WagonDef } from '../gacha/items';
 import { BOGIE_AXLES, vehicleSpec } from '../sim/body';
 import { runsOn } from '../sim/compat';
+import { hasResearch } from '../sim/researchEffects';
 import { STR } from '../strings';
 import { namesRich } from './resTokens';
 
@@ -51,9 +52,15 @@ export function vehicleFacts(id: string): VehicleFact[] {
         ? s.segments.map((p) => V.bogie(p.nb, BOGIE_AXLES[p.bogie] * 2)).join(' + ')
         : V.axles,
     );
-    if (l.fuelCap) add('fuel', V.fuel(l.fuelCap, l.fuelPerTile), V.tank(l.fuelCap, l.fuelPerTile));
-    if (l.waterCap)
-      add('water', V.water(l.waterCap, l.waterPerTile), V.tank(l.waterCap, l.waterPerTile));
+    // a steam engine as it runs now: Big Tender and Feedwater Heater, once they are researched
+    const steam = l.type === 'steam';
+    const tanks = steam && hasResearch('big_tender') ? 2 : 1;
+    const fuel = (l.fuelCap ?? 0) * tanks;
+    const water = (l.waterCap ?? 0) * tanks;
+    const halved = steam && hasResearch('feedwater_heater');
+    const thirst = (l.waterPerTile ?? 0) / (halved ? 2 : 1);
+    if (fuel) add('fuel', V.fuel(fuel, l.fuelPerTile), V.tank(fuel, l.fuelPerTile));
+    if (water) add('water', V.water(water, thirst), V.tank(water, thirst));
   } else {
     const w = d as WagonDef;
     add(

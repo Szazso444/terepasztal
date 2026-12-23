@@ -3228,6 +3228,7 @@ export const HU: Strings = {
     loadRate: 'Rakodás',
     perWeek: (v: number) => `${v} / hét`,
     perSec: (v: number) => `${v} / mp`,
+    perSecCranes: (people: number, freight: number) => `${people} / mp · teher ${freight} / mp`,
     maxed: 'Legmagasabb szint',
     demolish: 'Bontás',
     rename: 'Átnevezés',

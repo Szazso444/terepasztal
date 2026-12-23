@@ -20,7 +20,9 @@ const wholePercent = (share: number) => Math.round(share * 100);
 
 /** The engine modes, with what two engines of different kinds pull together. */
 export function modesHint() {
-  const doubled = wholePercent(content.track.physics.doubleHeadEfficiency);
+  const doubled = hasResearch('multiple_control')
+    ? 100
+    : wholePercent(content.track.physics.doubleHeadEfficiency);
   return STR.modes.hint.replace('{doubled}', String(doubled));
 }
 

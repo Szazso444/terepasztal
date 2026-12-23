@@ -3664,6 +3664,8 @@ const EN = {
     loadRate: 'Loading',
     perWeek: (v: number) => `${v} / week`,
     perSec: (v: number) => `${v} / s`,
+    /** with Loading Cranes researched: passengers, then freight */
+    perSecCranes: (people: number, freight: number) => `${people} / s · freight ${freight} / s`,
     maxed: 'Max level',
     demolish: 'Demolish',
     rename: 'Rename',

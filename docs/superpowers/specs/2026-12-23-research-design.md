@@ -45,7 +45,7 @@ Three per field for Steam and Diesel. The later ages follow only if these make t
 | Field   | Steam                                                   | Diesel                                                          |
 | ------- | ------------------------------------------------------- | --------------------------------------------------------------- |
 | Track   | Crushed Ballast: rain, snow and fog slow no train       | Braced Bridges: carry half as much again, nothing slows on them |
-|         | Salvaged Rail: removed track gives back everything      | Treated Sleepers: track wears only under trains                 |
+|         | Salvaged Rail: removed track, less what is worn off     | Treated Sleepers: track wears only under trains                 |
 |         | Forest Trail: Narrow Gauge costs the same on any ground | Loading Cranes: freight is handled twice as fast                |
 | Engines | Feedwater Heater: steam engines use half the water      | Oil Firing: steam engines also run on the diesels' fuel         |
 |         | Wood Firing: steam engines also run on wood             | Common Control: double-headed trains pull with full effort      |

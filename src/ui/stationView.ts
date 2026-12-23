@@ -11,6 +11,7 @@ import { chipToken } from './resTokens';
 import { MAX_LEVEL, ageOfLevel, levelCap } from '../sim/levels';
 import { rules } from '../sim/rules';
 import { LEVELS, weeklyOutput } from '../sim/stations';
+import { hasResearch } from '../sim/researchEffects';
 import type { Work } from '../sim/upgrade';
 import { FAMINE_PRODUCTION_MUL } from '../sim/step';
 import { RESOURCE_IDS, scaleCost, type ResourceStore } from '../sim/stores';
@@ -404,7 +405,12 @@ export function stationOverview(s: StationFacts, w: StationWorld): StationOvervi
       label: STR.station.platforms,
       value: STR.stationPanel.stored(String(s.occupants.size), String(s.platforms)),
     },
-    { label: STR.station.loadRate, value: STR.station.perSec(s.loadRate) },
+    {
+      label: STR.station.loadRate,
+      value: hasResearch('loading_cranes')
+        ? STR.station.perSecCranes(s.loadRate, s.loadRate * 2)
+        : STR.station.perSec(s.loadRate),
+    },
     storageFact(s),
     { label: STR.stationPanel.crew, value: String(s.crew) },
   ];
