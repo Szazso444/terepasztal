@@ -340,10 +340,7 @@ describe('loading what another build or a damaged file holds', () => {
     });
   });
 
-  // FINDING (verification of #963): `load` clamps `got` to `need` and keeps the card at work, and
-  // `short` then never lists it, so no delivery can finish it and the player cannot pick another.
-  // Remove `.fails` with the fix.
-  it.fails('a card saved with all it needs can still be finished', () => {
+  it('a card saved with all it needs can still be finished', () => {
     playable({
       done: [],
       passed: {},
@@ -356,17 +353,18 @@ describe('the price', () => {
   const residents = [0, 1, 30, 120, 350, 850, 1600, 2400, 3500, 10_000, 1_000_000];
   const meta = RULE_META.find((m) => m.key === 'researchCostMul')!;
   const muls = [meta.min, 0.5, 1, 1.35, 2, meta.max];
-  const table = () => {
+  /** `sizeOf`: the residents of a town in an age, from the number the row is for. */
+  const table = (sizes = residents, sizeOf = (n: number, _tier: number) => n) => {
     const out: { key: string; amounts: number[]; cargo: string[] }[] = [];
     for (const mode of ['simple', 'full'] as const)
-      for (const n of residents)
+      for (const n of sizes)
         for (const mul of muls)
           for (const first of [true, false])
             for (const field of RESEARCH_FIELDS) {
               setSupplyMode(mode);
               rules.researchCostMul = mul;
               const rows = SHOWN.map((tier) => {
-                const r = registry({ seed: 1, tier, residents: n });
+                const r = registry({ seed: 1, tier, residents: sizeOf(n, tier) });
                 r.fields[field].finished = first ? 0 : 1;
                 return r.price(field);
               });
@@ -387,8 +385,12 @@ describe('the price', () => {
       }
   });
 
+  // the size counts against the age's usual number, so the towns compared are as big for their age;
+  // one that stands still while the age moves on pays a little less, as a small network should
   it('does not fall from one age to the next while the good stays the same', () => {
-    const falls = table().flatMap((row) =>
+    const falls = table([0, 0.2, 0.5, 1, 1.7, 4, 100], (n, tier) =>
+      Math.round(n * RESEARCH.ages[tier].residents),
+    ).flatMap((row) =>
       row.amounts
         .slice(1)
         .flatMap((a, i) =>

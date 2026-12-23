@@ -280,6 +280,24 @@ export interface LineCheck extends PlacementCheck {
   steps: LineStep[];
 }
 
+/** The share of its list price that is in a piece as it stands. */
+const inPiece = (p: TrackPiece) => p.wear.health * (p.wear.salvage ?? 1);
+/**
+ * The share of its list price that is in the piece a reclass makes of `was`, once it is whole: what
+ * was left in `was` and the difference paid, of the good that has the least. Undefined: all of it.
+ */
+function salvageLeft(was: TrackPiece, now: Pick<TrackPiece, 'kind' | 'cls' | 'cls2'>) {
+  const old = pieceCost(was.kind, was.cls, was.cls2) as Record<string, number>;
+  const left = inPiece(was);
+  let share = 1;
+  for (const [k, v] of Object.entries(pieceCost(now.kind, now.cls, now.cls2)))
+    if (v > 0) {
+      const had = old[k] ?? 0;
+      share = Math.min(share, (had * left + Math.max(0, v - had)) / v);
+    }
+  return share < 1 ? share : undefined;
+}
+
 /** Placement rules, resource costs and refunds for track, stations, decor and buildings. */
 export class Builder {
   readonly stations: Station[] = [];
@@ -696,7 +714,7 @@ export class Builder {
    */
   private trackRefundRate(p: TrackPiece) {
     if (!hasResearch('salvaged_rail')) return rules.refundRate;
-    return Math.max(rules.refundRate, Math.min(1, rules.buildCostMul) * p.wear.health);
+    return Math.max(rules.refundRate, Math.min(1, rules.buildCostMul) * inPiece(p));
   }
   private refundTrack(p: TrackPiece, x: number, y: number) {
     if (this.free) return;
@@ -1442,7 +1460,7 @@ export class Builder {
     const { cls, wear } = this.track.get(full.x, full.y)!;
     this.log?.track(full.x, full.y, null, undefined, true);
     const tiles = this.track.removeAt(full.x, full.y);
-    const now = { kind: 'switch', cls, rot: to.rot, form, health: wear.health } as const;
+    const now = { kind: 'switch', cls, rot: to.rot, form, ...wear } as const;
     this.log?.track(to.x, to.y, now, undefined, true);
     this.track.place(to.x, to.y, 'switch', to.rot, cls, undefined, form);
     for (const t of this.track.unitTiles(to.x, to.y)) this.track.get(t.x, t.y)!.wear = wear;
@@ -1595,8 +1613,10 @@ export class Builder {
     if (!c.ok || !this.pay(c, at.x, at.y)) return false;
     const laid: { x: number; y: number }[] = [];
     for (const p of c.changes) {
-      this.log?.track(p.x, p.y, p, dir);
+      const salvage = salvageLeft(this.track.get(p.x, p.y)!, p);
+      this.log?.track(p.x, p.y, { ...p, salvage }, dir);
       laid.push(...this.track.place(p.x, p.y, p.kind, p.rot, p.cls, p.cls2, p.form ?? 'turn'));
+      if (salvage !== undefined) this.track.get(p.x, p.y)!.wear.salvage = salvage;
     }
     for (const t of laid) {
       this.refreshBridgeCapacity(t.x, t.y);
@@ -3131,6 +3151,7 @@ export class Builder {
       : this.track.removeAt(x, y);
     // a piece that comes back as it stood comes back as worn as it was
     if (piece?.health !== undefined) this.wear.setHealth(x, y, piece.health);
+    if (piece?.salvage !== undefined) this.track.get(x, y)!.wear.salvage = piece.salvage;
     this.trackChanged(tiles);
   }
   setSupply(x: number, y: number, kind: SupplyKind | null) {

@@ -128,19 +128,38 @@ describe('Salvaged Rail and wear', () => {
         }
   });
 
-  // FINDING (verification of #963): `reclassTrack` lays the new line as a new piece (health 1) and
-  // charges only the difference of the list prices up, nothing down, so with Salvaged Rail a worn
-  // piece is made whole and then taken up at its full price. Remove `.fails` with the fix.
-  it.fails(
-    'reclassing a worn piece never gains goods',
-    () => {
-      forAll(gen, (steps) => noGain(steps), opts);
-    },
-    40_000,
-  );
+  // a reclass lays a new piece for the difference of the prices: what was worn off the old one stays
+  // off the new one's value (`PieceWear.salvage`), or it would come back at the full price
+  it('reclassing a worn piece never gains goods', () => {
+    forAll(gen, (steps) => noGain(steps), opts);
+  }, 40_000);
 
-  // FINDING (verification of #963): a redo of a removal gives back the goods the first removal
-  // gave, whatever the piece, laid back by the undo, has worn since. Remove `.fails` with the fix.
+  it('a reclassed worn piece keeps its value through an undo, a redo and a save', () => {
+    const w = world();
+    const commands = new Commands(w);
+    commands.act(() => w.builder.placeTrack(20, 20, straight('branch'), 1));
+    wear(w, 20, 20, 0.4);
+    commands.act(() => w.builder.reclassTrack([{ x: 20, y: 20 }], 'up'));
+    const value = () => w.builder.refundFor(w.track.get(20, 20)!);
+    const { salvage } = w.track.get(20, 20)!.wear;
+    const now = value();
+    expect(salvage).toBeGreaterThan(0.4);
+    expect(salvage).toBeLessThan(1);
+    commands.history.undo();
+    expect(w.track.get(20, 20)!.wear.health).toBe(0.4);
+    commands.history.redo();
+    expect(value()).toEqual(now);
+    const stored = JSON.parse(JSON.stringify(w.track.tuples())) as ReturnType<
+      typeof w.track.tuples
+    >;
+    w.track.removeAt(20, 20);
+    for (const t of stored) w.track.placeTuple(t);
+    expect(w.track.get(20, 20)!.wear).toEqual({ health: 1, salvage });
+    expect(value()).toEqual(now);
+  });
+
+  // Known and left: the history moves the goods it recorded, whatever has worn since, as it did
+  // before Salvaged Rail when a placement is undone. `.fails` says so until the history weighs wear.
   it.fails('redoing a removal gives back no more than the piece is now worth', () => {
     const w = world();
     const commands = new Commands(w);

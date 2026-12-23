@@ -325,10 +325,11 @@ export class Research {
           (researchCard(String(o))?.field === field && !this.done.includes(String(o)));
         f.on = s.on !== false;
         if (isCount(s.finished)) f.finished = Math.floor(s.finished);
-        if (isCount(s.repeats)) f.repeats = Math.floor(s.repeats);
-        if (known(s.card) && typeof s.cargo === 'string' && isCount(s.need) && s.need > 0) {
+        if (isCount(s.repeats)) f.repeats = Math.min(RESEARCH.repeatMax, Math.floor(s.repeats));
+        if (known(s.card) && typeof s.cargo === 'string' && isCount(s.need) && s.need >= 1) {
           Object.assign(f, { card: s.card, cargo: s.cargo, need: s.need });
-          f.got = isCount(s.got) ? Math.min(s.got, s.need) : 0;
+          // never all of it: a delivery finishes the card, so a damaged save cannot hold it up
+          f.got = isCount(s.got) ? Math.min(s.got, s.need - EPS * 2) : 0;
         } else if (Array.isArray(s.offer))
           f.offer = [...new Set(s.offer.filter(known))].slice(0, OFFER_SIZE);
       }
