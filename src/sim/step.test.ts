@@ -75,6 +75,17 @@ function grass(): SimWorld {
   return w;
 }
 
+describe('a step made before the world', () => {
+  it('reads no domain until it runs: the game makes it in a field initializer', () => {
+    const early = new Proxy({} as SimWorld, {
+      get: (_, key) => {
+        throw new Error(`read ${String(key)} before the game had it`);
+      },
+    });
+    expect(() => new SimStep(early)).not.toThrow();
+  });
+});
+
 describe('SimStep: famine', () => {
   /**
    * A quarry by the line (its crew eats at the depot beside it), a step at 1x with rain forced to

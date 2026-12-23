@@ -26,6 +26,7 @@ export const ALERT_TYPES = [
   'trackbroken',
   'full',
   'starved',
+  'townshort',
   'contract',
   'jam',
   'trackworn',
@@ -63,6 +64,7 @@ export const ALERT_DEFS: Record<
   trackbroken: { severity: 'problem', start: MARKED },
   full: { severity: 'problem', start: MARKED },
   starved: { severity: 'attention', start: MARKED },
+  townshort: { severity: 'attention', start: MARKED },
   contract: { severity: 'attention', start: MARKED },
   // the stuck toast of a jam is gone (a jam has this one), so the jam must speak up with its way out
   jam: { severity: 'attention', start: ['icon', 'pin', 'toast'] },

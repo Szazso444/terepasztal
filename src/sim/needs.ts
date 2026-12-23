@@ -130,7 +130,7 @@ export interface NeedRow {
 export interface NeedsJSON {
   /** [store key, need id, share], the shares below 1 */
   shares: [string, string, number][];
-  /** [town id, need id, days short]; from `STALL_DAYS` on the player has been told */
+  /** [town id, need id, days short]; from `STALL_DAYS` on the player is told (`shortTowns`) */
   short: [number, string, number][];
   /** towns the player has been told people are leaving */
   left: number[];
@@ -351,10 +351,7 @@ export class Needs {
     for (const id of this.left) if (!unmetTowns.has(id)) this.left.delete(id);
     for (const [key, { town, need }] of short) {
       const was = this.short.get(key)?.days ?? 0;
-      const now = was + days;
-      this.short.set(key, { town: town.id, need: need.id, days: now });
-      if (was < STALL_DAYS && now >= STALL_DAYS)
-        this.d.say(STR.needs.short(town.name, cargoName(need.good)));
+      this.short.set(key, { town: town.id, need: need.id, days: was + days });
     }
   }
   /** Residents move out down to what the level below holds; true when one did. */
@@ -453,6 +450,15 @@ export class Needs {
 
   // ------------------------------------------------------------------ save
   /** Undefined while there is nothing to keep. */
+  /** What each town has gone short of for `STALL_DAYS` or more, by town id and need. */
+  shortTowns(): { town: number; good: string }[] {
+    const out: { town: number; good: string }[] = [];
+    for (const s of this.short.values()) {
+      const need = NEEDS.find((n) => n.id === s.need);
+      if (need && s.days >= STALL_DAYS) out.push({ town: s.town, good: need.good });
+    }
+    return out;
+  }
   toJSON(): NeedsJSON | undefined {
     const shares: NeedsJSON['shares'] = [];
     for (const [key, share] of this.shares) {

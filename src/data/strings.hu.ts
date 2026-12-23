@@ -1195,6 +1195,7 @@ export const HU: Strings = {
       trackbroken: 'Tönkrement a sín',
       full: 'Megtelt a készlet',
       starved: 'Az üzemnek nincs alapanyaga',
+      townshort: 'Egy város hiányt szenved',
       contract: 'Veszélyben egy szerződés',
       jam: 'Torlódik egy csomópont',
       trackworn: 'Kopik a sín',

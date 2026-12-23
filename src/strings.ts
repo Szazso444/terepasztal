@@ -1484,6 +1484,7 @@ const EN = {
       trackbroken: 'Track broken',
       full: 'Storage full',
       starved: 'Works short of input',
+      townshort: 'Town short of a need',
       contract: 'Contract at risk',
       jam: 'Junction congested',
       trackworn: 'Track wearing out',

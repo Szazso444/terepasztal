@@ -4097,6 +4097,11 @@ export class Game implements UiHost {
         jams,
         contracts: { board: this.contracts, now: this.clock.time },
         money: this.economy.money,
+        shortTowns: this.houses.needs.shortTowns().flatMap(({ town, good }) => {
+          const t = this.towns.byId(town);
+          const hall = t && this.towns.station(t);
+          return t && hall ? [{ town: t.name, good, x: hall.x, y: hall.y }] : [];
+        }),
       });
       this.alerts.update(this.notices.list);
       if (this.speedBeforeAgeReady > 0 && !this.agePaused && this.clock.speedIndex === 0)

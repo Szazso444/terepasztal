@@ -204,10 +204,16 @@ describe('going without', () => {
     run(s, 0.9, ['goods']);
     expect(s.said).toEqual([]);
     run(s, 8, ['goods']);
-    expect([count('short of goods'), count('leaving')]).toEqual([1, 1]);
+    expect([s.w.houses.needs.shortTowns().map((t) => t.good), count('leaving')]).toEqual([
+      ['goods'],
+      1,
+    ]);
     run(s, 2);
     run(s, 8, ['goods']);
-    expect([count('short of goods'), count('leaving')]).toEqual([2, 2]);
+    expect([s.w.houses.needs.shortTowns().map((t) => t.good), count('leaving')]).toEqual([
+      ['goods'],
+      2,
+    ]);
   });
 
   it('refuses the upgrade until every need has been met for a day, naming what is short', () => {
@@ -336,8 +342,9 @@ describe('saving', () => {
     run(a, 3, ['goods']);
     run(b, 3, ['goods']);
     expect(b.w.houses.toJSON()).toEqual(a.w.houses.toJSON());
-    // told before the save, not told again after it
-    expect(b.said.filter((m) => m.includes('short of'))).toEqual([]);
+    // the shortage goes on where it stood: still told, and people left on the day they would have
+    expect(b.w.houses.needs.shortTowns()).toEqual(a.w.houses.needs.shortTowns());
+    expect(b.said).toEqual(a.said);
   });
 
   it('gives an older save nothing unmet, and its difficulty its share of the needs', () => {

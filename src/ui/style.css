@@ -7260,6 +7260,10 @@ body:has(#modal-root[style*='display: flex']) #minimap {
   margin: 2px 0 6px;
   padding-right: 4px;
 }
+/* the station panel's list runs to its edge, its headings stand in */
+#station-panel .nd {
+  padding: 0 9px;
+}
 #town-panel .nd-sub,
 #town-panel .nd-line {
   font-size: 11px;
