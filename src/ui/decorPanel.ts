@@ -4,7 +4,7 @@ import { STR } from '../strings';
 import type { Builder, Decor } from '../sim/build';
 import type { Commands } from '../sim/commands';
 import { decorDef } from '../sim/build';
-import type { PowerGrid } from '../sim/power';
+import type { PowerGrid, PowerLink } from '../sim/power';
 import type { House, HouseRegistry } from '../sim/houses';
 import { siteWaitsLine, upgradeView } from './upgradeView';
 import { goodsList, houseNeedsView } from './needsView';
@@ -12,6 +12,18 @@ import { needsBlock } from './needsBlock';
 import { sectionHeader } from './kit';
 import type { AtlasRegistry } from '../engine/atlas';
 import { upgradeRow } from './upgradeRow';
+
+/** What a node of the power network is wired to, in one line. */
+export function powerJoins(link: PowerLink): string {
+  const N = STR.powerNet;
+  const parts = [
+    link.pylons ? N.pylons(link.pylons) : '',
+    link.poles ? N.poles(link.poles) : '',
+    link.plants ? N.plants(link.plants) : '',
+    link.batteries ? N.batteries(link.batteries) : '',
+  ].filter(Boolean);
+  return parts.length ? N.joins(parts.join(', ')) : N.joinsNothing;
+}
 
 /** Side panel for a selected service or utility (water tower, coaling stage, signal, pole, townhouse). */
 export class DecorPanel {
@@ -123,6 +135,9 @@ export class DecorPanel {
       );
     }
     if (def.power) out.push(power.isPowered(d.x, d.y) ? STR.decorInfo.live : STR.decorInfo.dead);
+    // a pylon powers no ground: it is live when a plant is on its part of the network
+    const link = def.highVoltage ? power.linkAt(d.x, d.y) : null;
+    if (link) out.push(link.fed ? STR.decorInfo.live : STR.decorInfo.dead, powerJoins(link));
     if (d.id === 'signal')
       out.push(STR.signals.blockHint, STR.signals.governs(STR.signals.directions[d.rot]));
     if (def.crew) out.push(`${STR.building.crew}: ${def.crew}`);

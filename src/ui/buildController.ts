@@ -48,6 +48,8 @@ import { buildingDef, standsInside, type Building } from '../sim/buildings';
 import { stationSpan, stationDef } from '../sim/stations';
 import type { Decor } from '../sim/build';
 import { decorDef } from '../sim/build';
+import { lineAxis, powerLinks, powerNodes, type PowerNode } from '../sim/power';
+import { spanWires, wireAt, type Wire } from '../render/powerLines';
 import type { Editor } from '../editor/editor';
 import type { Terrain } from '../world/tiles';
 import { structureFrame } from '../art/frames';
@@ -1555,6 +1557,7 @@ export class BuildController {
       return;
     }
     const def = decorDef(tool.defId);
+    if (def.highVoltage) return this.updatePylonTool(t, inMap);
     this.showReach(t, def.power ? 2 : (def.radius ?? 0));
     if (def.facesTrack)
       this.rot = facingRotation(
@@ -1595,6 +1598,126 @@ export class BuildController {
     this.status(parts.join('   '));
     for (const c of this.input.clicks)
       if (c.button === 0) this.act(() => this.builder.placeDecor(t.x, t.y, tool.defId, this.rot));
+  }
+
+  /**
+   * A pylon: its ghost hangs the wires it would bring, to the pylons, plants and Batteries it
+   * would join. A drag puts a row of them along the line (`Builder.planPylons`).
+   */
+  private updatePylonTool(t: Tile, inMap: boolean) {
+    const inp = this.input;
+    this.showReach(t, 0);
+    const pressed = inp.buttonPressed.has(0);
+    if (pressed) {
+      const pt = this.pressTile(t);
+      if (inBounds(this.builder.map, pt.x, pt.y)) this.dragStart = { x: pt.x, y: pt.y };
+    }
+    const a = this.dragStart;
+    if (a && inp.buttonReleased.has(0)) {
+      this.dragStart = null;
+      for (const g of this.lineGhosts) g.destroy();
+      this.lineGhosts = [];
+      if (a.x === t.x && a.y === t.y) this.act(() => this.builder.placeDecor(t.x, t.y, 'pylon', 0));
+      else this.act(() => this.builder.placePylons(a, t));
+      return;
+    }
+    if (a && !inp.buttons.has(0)) this.dragStart = null;
+    if (!inMap) {
+      if (this.ghost) this.ghost.visible = false;
+      this.ghostDiamond.visible = false;
+      for (const g of this.lineGhosts) g.visible = false;
+      return;
+    }
+    const from = this.dragStart;
+    const run =
+      from && (from.x !== t.x || from.y !== t.y) ? this.builder.planPylons(from, t) : null;
+    const nodes = powerNodes(this.builder.decor.values(), this.builder.buildings.values());
+    const first = nodes.length;
+    const single = this.builder.checkDecor(t.x, t.y, 'pylon', 0);
+    for (const s of run ? run.tiles : [t]) nodes.push({ ...s, plant: false, pylon: true });
+    const joins = powerLinks(nodes)
+      .filter(([i, j]) => i >= first || j >= first)
+      .map(([i, j]) => [nodes[i], nodes[j]] as const);
+    const reached = (n: PowerNode) =>
+      joins.flatMap(([p, q]) => (p === n ? [q] : q === n ? [p] : []));
+    const axisOf = (n: PowerNode) => lineAxis(n, reached(n));
+    const pylonFrame = (n: PowerNode) =>
+      decorPicture(
+        this.world.atlas,
+        { id: 'pylon', x: n.x, y: n.y, rot: 0 },
+        `structures/pylon_${axisOf(n)}`,
+      ).frame;
+    if (run) {
+      if (this.ghost) this.ghost.visible = false;
+      const list = nodes.slice(first).map((n) => ({ x: n.x, y: n.y, frame: pylonFrame(n) }));
+      if (list.length) this.showGhosts(list, true);
+      else for (const g of this.lineGhosts) g.visible = false;
+    } else {
+      for (const g of this.lineGhosts) g.visible = false;
+      const pic = decorPicture(
+        this.world.atlas,
+        { id: 'pylon', x: t.x, y: t.y, rot: 0 },
+        `structures/pylon_${axisOf(nodes[first])}`,
+      );
+      this.ghostOfPicture(pic, single.ok);
+      this.placement = { check: single, at: t };
+    }
+    this.world.setSpriteFrame(
+      this.ghostDiamond,
+      run || single.ok ? 'terrain/ghost_ok' : 'terrain/ghost_bad',
+    );
+    this.placeGhostAt(this.ghostDiamond, t.x, t.y, true);
+    this.ghostDiamond.tint = 0xffffff;
+    const ground = (n: PowerNode) => this.world.surfacePoint(n.x, n.y);
+    if (run || single.ok)
+      for (const [p, q] of joins) for (const w of spanWires(p, q, ground, axisOf)) this.markWire(w);
+    const alone = !joins.length ? STR.build.pylonAlone : '';
+    if (run) {
+      const cost: Record<string, number> = {};
+      for (const s of run.tiles)
+        for (const [k, v] of Object.entries(this.builder.checkDecor(s.x, s.y, 'pylon', 0).cost))
+          cost[k] = (cost[k] ?? 0) + v;
+      this.status(
+        [
+          STR.build.pylonRun(run.tiles.length, costRich(cost)),
+          run.broken ? STR.build.pylonBroken : '',
+          alone,
+        ]
+          .filter(Boolean)
+          .join('   '),
+      );
+      return;
+    }
+    const names = [...new Set(reached(nodes[first]).map((n) => this.nodeName(n)))];
+    this.status(
+      [
+        single.ok ? STR.build.cost(costRich(single.cost)) : (placementReason(single) ?? ''),
+        !single.ok ? '' : names.length ? STR.build.pylonJoins(names.join(', ')) : alone,
+        STR.build.dragHint,
+      ]
+        .filter(Boolean)
+        .join('   '),
+    );
+  }
+
+  /** What the player calls the thing a node is. */
+  private nodeName(n: PowerNode): string {
+    const b = n.plant || n.battery ? this.builder.buildingAt(n.x, n.y) : undefined;
+    return b ? buildingDef(b.id).name : decorDef('pylon').name;
+  }
+
+  /** A wire of the ghost, as a run of hair-thin marks along its curve. */
+  private markWire(w: Wire) {
+    const steps = 8;
+    let p = w.from;
+    for (let i = 1; i <= steps; i++) {
+      const q = wireAt(w, i / steps);
+      this.marks.push({
+        pts: [p, q, { x: q.x, y: q.y + 1 }, { x: p.x, y: p.y + 1 }],
+        color: OK_TINT,
+      });
+      p = q;
+    }
   }
 
   private updateBuildingTool(t: { x: number; y: number }, inMap: boolean) {

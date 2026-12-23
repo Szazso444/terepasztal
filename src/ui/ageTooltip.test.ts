@@ -357,8 +357,11 @@ describe('what each age brings', () => {
     const tools = lines.find((l) => l.startsWith('Tools: ')) ?? '';
     const onTools = DECOR_DEFS.filter((d) => decorPlace(d).category === 'tools');
     expect(onTools.length).toBeGreaterThan(0);
-    for (const d of onTools) expect(tools).toContain(d.name);
-    expect(ageNews(0).tools).toEqual(onTools);
+    const ofFirst = onTools.filter((d) => !d.highVoltage);
+    for (const d of ofFirst) expect(tools).toContain(d.name);
+    expect(ageNews(0).tools).toEqual(ofFirst);
+    // a pylon has an age of its own and is named there
+    expect(ageNews(2).tools.map((d) => d.id)).toEqual(['pylon']);
     expect(ageNews(0).decor).toEqual(DECOR_DEFS.filter((d) => !onTools.includes(d)));
   });
 

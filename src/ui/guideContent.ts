@@ -7,6 +7,7 @@
 import { content, type Cost } from '../data/content';
 import { CRAFT_CONFIG, CRAFT_TIERS } from '../gacha/crafting';
 import { LEVEL_CAP, STAT_PER_LEVEL } from '../gacha/items';
+import { PYLON_END_GAP, PYLON_GAP } from '../sim/power';
 import { AGE_DEFS, RAIL_AGES, scaleGoal, type GoalKind } from '../sim/ages';
 import {
   BRIDGE_SLOW_FACTOR,
@@ -562,6 +563,7 @@ function trainsPage(): GuidePage {
   const physics = content.track.physics;
   const battery = worksNamed('substation');
   const pole = decorNamed('power_line');
+  const pylon = decorNamed('pylon');
   const stops = stationNames('depot', 'warehouse', 'town');
   const modes = ['auto', 'custom', 'transport', 'contract', 'freight'];
   const cargoOf = (c: string) =>
@@ -638,6 +640,16 @@ function trainsPage(): GuidePage {
               pole: pole.name,
               battery: battery.name,
               radius: num(battery.substation?.radius ?? 0),
+            }),
+          ]
+        : []),
+      ...(battery && pylon
+        ? [
+            para(S.highVoltage, {
+              pylon: pylon.name,
+              battery: battery.name,
+              span: num(PYLON_GAP),
+              end: num(PYLON_END_GAP),
             }),
           ]
         : []),
