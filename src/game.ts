@@ -3724,6 +3724,25 @@ export class Game implements UiHost {
     inp.buttons.delete(0);
     inp.clicks = inp.clicks.filter((c) => c.button !== 0);
   }
+  /**
+   * A place marked for the goal's station takes the press on it while the track tool, or none, is
+   * in hand: the station comes to hand there, and the next click builds it.
+   */
+  private claimSpotClick(active: boolean) {
+    const inp = this.input;
+    const { goal } = this.trainLoop;
+    const kind = this.build.tool.kind;
+    if (!active || !goal || !inp.buttonPressed.has(0) || (kind !== 'none' && kind !== 'track'))
+      return;
+    if (!this.trainLoop.plan(goal).blockers.some((b) => b.kind === 'stop')) return;
+    const t = this.hoverTile;
+    const stop = goalStop(this.trainLoop, goal);
+    if (!stop.spots.some((p) => p.x === t.x && p.y === t.y)) return;
+    this.build.setTool({ kind: 'station', defId: stop.defId });
+    inp.buttonPressed.delete(0);
+    inp.buttons.delete(0);
+    inp.clicks = inp.clicks.filter((c) => c.button !== 0);
+  }
   private updateFieldTrains(active: boolean, dt: number) {
     if (this.fieldSelected && !this.fleet.byId(this.fieldSelected.id)) this.selectFieldTrain(null);
     const canPick = active && this.build.tool.kind === 'none';
@@ -4101,6 +4120,7 @@ export class Game implements UiHost {
       !this.screens.current &&
       !this.menuOpen;
     this.claimBadgeClick(fieldActive);
+    this.claimSpotClick(fieldActive);
     this.updateFieldTrains(fieldActive, dt);
     this.build.update(fieldActive);
     this.world.setGlassFloor(this.build.drillFloor);
