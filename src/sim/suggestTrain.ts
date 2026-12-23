@@ -13,6 +13,7 @@ import {
   type Item,
 } from '../gacha/items';
 import { cargoDef } from './cargo';
+import { BASIC_WAGONS, craftPool, craftTier, CRAFT_TIERS, lineOpen } from '../gacha/crafting';
 import { gaugeOf } from './compat';
 import { MAX_WAGONS } from './fleet';
 import type { Station } from './stations';
@@ -111,10 +112,111 @@ interface Candidate {
   moves: number;
 }
 
+/** Wagons a train offered or filled by itself starts with. */
+const FIT_WAGONS = 2;
+
+/** Goods the stations standing now make. */
+function madeGoods(deps: GoalDeps): Set<string> {
+  return new Set(deps.builder.stations.flatMap((s) => s.producedCargo()));
+}
+
+/**
+ * The wagons to go with an engine that has none: of its gauge, one that carries what the player's
+ * stations make, from free stock first, then a known recipe, then a basic wagon, then a recipe still to be drawn. As
+ * many as the engine hauls, at most `FIT_WAGONS`. Empty when no wagon of the gauge can be had.
+ */
+export function fitWagons(locoId: string, deps: GoalDeps): string[] {
+  const { inventory, crafting, economy } = deps;
+  const gauge = gaugeOf(itemDef(locoId));
+  const made = madeGoods(deps);
+  const open = (id: string) =>
+    !isRetired(id) && lineOpen(id, economy.tier) && crafting.ageOpen(craftTier(id));
+  const fits = (id: string) => gaugeOf(itemDef(id)) === gauge && freight(wagonDef(id));
+  const free = inventory.free('wagon').map((i) => i.defId);
+  const pools = [
+    free,
+    [...crafting.recipes].filter((id) => itemKind(id) === 'wagon' && open(id)),
+    // these come with the first standard depot: no card to hunt for
+    BASIC_WAGONS.filter(open),
+    CRAFT_TIERS.flatMap((t) => craftPool('wagon', t)).filter(open),
+  ];
+  const useful = (id: string) => (wagonDef(id).accepts ?? []).some((c) => made.has(c));
+  // the player's own wagon that carries nothing made yet still beats one to be drawn
+  const id =
+    pools.map((p) => p.filter(fits).find(useful)).find((x) => x) ??
+    pools.map((p) => p.filter(fits)[0]).find((x) => x);
+  if (!id) return [];
+  const n = Math.floor(locoDef(locoId).power / loadedWeight(wagonDef(id)));
+  return Array<string>(Math.max(1, Math.min(FIT_WAGONS, n))).fill(id);
+}
+
+/**
+ * The engine to go with wagons that have none: of their gauge, the strongest free one, else the
+ * strongest with a known recipe. Null when the player has neither.
+ */
+export function fitEngine(wagonId: string, deps: GoalDeps): string | null {
+  const { inventory, crafting, economy } = deps;
+  const gauge = gaugeOf(itemDef(wagonId));
+  const fits = (id: string) => gaugeOf(itemDef(id)) === gauge && !locoDef(id).mendSkill;
+  const best = (ids: string[]) =>
+    ids.filter(fits).sort((a, b) => locoDef(b).power - locoDef(a).power)[0];
+  return (
+    best(inventory.free('loco').map((i) => i.defId)) ??
+    best(
+      [...crafting.recipes].filter(
+        (id) =>
+          itemKind(id) === 'loco' &&
+          !isRetired(id) &&
+          lineOpen(id, economy.tier) &&
+          crafting.ageOpen(craftTier(id)),
+      ),
+    ) ??
+    null
+  );
+}
+
+/** What the goods to build are worth at their base price. */
+function worth(cost: Record<string, number>): number {
+  return Object.entries(cost).reduce((a, [k, v]) => a + v * cargoDef(k).price, 0);
+}
+
+/**
+ * A train to set one's heart on: an engine without a recipe that could run in this age, with
+ * wagons. While every engine of the player's is narrow gauge, one of a wider gauge; else one that
+ * hauls more than the player's best. Of those, one no slower than the player's fastest first, then
+ * the cheapest. Null when no engine of that kind can be drawn.
+ */
+export function wishGoal(deps: GoalDeps): TrainGoal | null {
+  const { inventory, crafting, economy } = deps;
+  const mine = [...inventory.items.filter((i) => i.kind === 'loco').map((i) => i.defId)];
+  const best = Math.max(0, ...mine.map((id) => locoDef(id).power));
+  const fastest = Math.max(0, ...mine.map((id) => locoDef(id).speed));
+  const slower = (id: string) => Number(locoDef(id).speed < fastest);
+  const narrowOnly = mine.every((id) => gaugeOf(itemDef(id)) === 'narrow');
+  const engines = CRAFT_TIERS.filter((t) => crafting.ageOpen(t))
+    .flatMap((t) => craftPool('loco', t))
+    .filter((id) => !crafting.knows(id) && lineOpen(id, economy.tier) && !locoDef(id).mendSkill)
+    .filter((id) => (narrowOnly ? gaugeOf(itemDef(id)) === 'regular' : locoDef(id).power > best))
+    .sort(
+      (a, b) =>
+        // one that is no slower than the player's own is the thing to want
+        slower(a) - slower(b) ||
+        worth(crafting.instanceCost(a)) - worth(crafting.instanceCost(b)) ||
+        locoDef(a).power - locoDef(b).power,
+    );
+  for (const id of engines) {
+    const wagons = fitWagons(id, deps);
+    if (wagons.length) return { locos: [id], wagons, depotId: null };
+  }
+  return null;
+}
+
 /**
  * Up to two different goals that can run in this age, built from known recipes, free stock and the
  * trains in service: first the cheapest that still needs something built, then the one that moves
- * the most (given only when it moves more than the first).
+ * the most (given only when it moves more than the first). The second is instead a train to wish
+ * for (`wishGoal`, its recipe still to be drawn) while the player has only narrow gauge engines,
+ * or when nothing known moves more.
  */
 export function nextGoals(deps: GoalDeps): TrainGoal[] {
   const { crafting, inventory, fleet } = deps;
@@ -131,7 +233,12 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
     });
   };
   const locos = available('loco');
-  const wagons = available('wagon').filter((id) => freight(wagonDef(id)));
+  // only wagons with something to fetch: room for goods nobody makes is no better train
+  const made = madeGoods(deps);
+  const wagons = available('wagon').filter((id) => {
+    const d = wagonDef(id);
+    return freight(d) && (!made.size || (d.accepts ?? []).some((c) => made.has(c)));
+  });
   const longest = Math.max(0, ...fleet.trains.map((t) => t.wagons.length));
   const cap = Math.min(MAX_WAGONS, Math.max(4, longest + 2));
 
@@ -166,9 +273,14 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
   }
 
   const near = [...candidates].sort((a, b) => a.price - b.price || b.moves - a.moves)[0];
-  if (!near) return [];
-  const big = candidates
-    .filter((c) => c.moves > near.moves)
-    .sort((a, b) => b.moves - a.moves || a.price - b.price)[0];
-  return big ? [near.goal, big.goal] : [near.goal];
+  const big =
+    near &&
+    candidates
+      .filter((c) => c.moves > near.moves)
+      .sort((a, b) => b.moves - a.moves || a.price - b.price)[0];
+  const narrowOnly = inventory.items
+    .filter((i) => i.kind === 'loco')
+    .every((i) => gaugeOf(itemDef(i.defId)) === 'narrow');
+  const wish = narrowOnly || !big ? wishGoal(deps) : null;
+  return [near?.goal, wish ?? big?.goal].filter((g): g is TrainGoal => !!g);
 }

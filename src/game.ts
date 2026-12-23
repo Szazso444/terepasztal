@@ -311,6 +311,8 @@ const PAYOUT_MOMENT_MS = 1500;
 const STINGER_MERGE_MS = 900;
 const MOMENT_QUIET_S = 12;
 const LAND_PAN_SECONDS = 1.6;
+/** The zoom step a train just sent out is watched at (`ZOOM_STEPS`). */
+const WATCH_ZOOM = 4;
 /** Relaid track pieces that start their shimmer in one frame; a long stroke's others follow. */
 const PIECE_HALOS_PER_FRAME = 12;
 /** real seconds a "train arrived" notice lasts, for the player who turned that row on */
@@ -3805,6 +3807,24 @@ export class Game implements UiHost {
     this.returnToRts(p.x, p.y);
     if (following) this.follow.start(t.id);
   }
+  /**
+   * Go with a train just sent out: near enough to see it well, its gate in view. No panel opens; a
+   * click on the train opens it as ever.
+   */
+  watchTrain(t: Train) {
+    const p = t.poses[0];
+    if (!p) return;
+    this.screens.close();
+    this.selectFieldTrain(null);
+    this.returnToRts(p.x, p.y);
+    if (this.camera.farLevel === 0) {
+      this.camera.zoomIndex = WATCH_ZOOM;
+      this.camera.zoom = ZOOM_STEPS[WATCH_ZOOM];
+      const at = this.tilePoint(p.x, p.y);
+      this.camera.centerOn(at.x, at.y);
+    }
+    this.follow.start(t.id);
+  }
   /** Look at a depot behind the dimmed screen and mark the gate a train would leave by. */
   peekDepot(depot: Station, gate: { x: number; y: number } | null) {
     this.follow.note('jump');
@@ -4228,6 +4248,8 @@ export class Game implements UiHost {
   private hoverTip(tip: HoverTip | null) {
     const stack = this.tooltip.stack;
     const inp = this.input;
+    // under a screen or a menu the map has no tooltips: the pointer may rest where it was
+    if (this.screens.current || this.menuOpen) return;
     if (inp.overTips) {
       // in a locked tooltip: the stack has the pointer
     } else if (inp.overUi || !inp.mouseInside) stack.leave();

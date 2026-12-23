@@ -20,7 +20,11 @@ export type AdviceAct =
   | { kind: 'buy'; good: string; units: number }
   | { kind: 'sell'; good: string; units: number }
   | { kind: 'depot' }
-  | { kind: 'workshop' };
+  | { kind: 'workshop' }
+  /** draw the cards this model is sure to be among */
+  | { kind: 'draw'; defId: string }
+  /** take up the track tool at this depot's gate */
+  | { kind: 'track'; depotId: number; cls: string };
 
 export type AdviceDoer = (act: AdviceAct) => void;
 

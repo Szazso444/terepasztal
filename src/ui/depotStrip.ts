@@ -100,13 +100,18 @@ export function consistStrip(
     tail.style.transform = 'scaleX(-1)';
     root.append(el('div', { class: 'dp-car', 'data-tail': '' }, tail));
   }
-  if (edit)
+  if (edit) {
+    // how to change the train is said on the pictures themselves, to who rests there
+    for (const e of root.querySelectorAll<HTMLElement>('.dp-car:not([data-tail])'))
+      e.setAttribute('aria-description', STR.depot.stripHint);
+    root.title = STR.depot.stripHint;
     root.append(
-      el('small', { class: 'dp-hint', text: STR.depot.stripHint }),
+      el('span', { class: 'dp-gap' }),
       actionButton(STR.depot.clearConsist, () => edit.clear(), {
         cls: 'small',
         title: STR.depot.clearHint,
       }),
     );
+  }
   return root;
 }

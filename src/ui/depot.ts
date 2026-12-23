@@ -5,7 +5,7 @@ import { setRich, withIcons } from './resIcon';
 import { chipToken, namesRich, stripRich } from './resTokens';
 import type { Screen } from './modal';
 import type { TrainLoop } from '../sim/trainLoop';
-import { goalDepot, goalOf, type TrainGoal } from '../sim/trainGoal';
+import { comesWithDepot, goalDepot, goalOf, type TrainGoal } from '../sim/trainGoal';
 import { suggestTrain } from '../sim/suggestTrain';
 import { craftTier, MAX_SAVED } from '../gacha/crafting';
 import type { Inventory } from '../gacha/inventory';
@@ -67,7 +67,6 @@ import {
   clickedCount,
   dispatchModes,
   dockView,
-  noPassingAhead,
   foldStock,
   gateAnswerOf,
   gateShown,
@@ -107,6 +106,7 @@ import {
   trainsHomeAt,
   trainsShown,
   wagonStats,
+  wagonShort,
   type Car,
   type GateAnswer,
   type StockGroup,
@@ -118,6 +118,7 @@ import type { Confirm } from './menu';
 import { playBuildMoment, reducedMotion } from './buildMoment';
 import { blockerText, depotTool, ghostTip, materialsLine, newCopy, savedStrip } from './depotGoal';
 import { sameConsist } from '../sim/trainLoop';
+import { goalNames } from './goalCard';
 import type { Tool } from './toolbar';
 
 type RouteChoice = 'auto' | 'custom' | RouteMode;
@@ -253,6 +254,10 @@ export class DepotScreen implements Screen {
   /** the way out beside a reason: a build tool, or the workshop */
   onPickTool: ((tool: Tool | 'track') => void) | null = null;
   onWorkshop: (() => void) | null = null;
+  /** take up the track tool of a line at this depot's gate */
+  onLayTrack: ((depotId: number, cls: string) => void) | null = null;
+  /** draw the recipe of a model the draft holds */
+  onDraw: ((defId: string) => void) | null = null;
   /** what Same again came to for a train in service: said in the footer beside its button */
   private said: { train: Train; text: string } | null = null;
   private editing: Train | null = null;
@@ -260,6 +265,8 @@ export class DepotScreen implements Screen {
   private routeMode: RouteChoice = 'auto';
   /** what cannot roll out of this depot is unfolded */
   private showBarred = false;
+  /** the maintenance and service wagons are unfolded */
+  private showService = false;
   /** the depot chosen: the new train rolls out of it, and the list shows its trains */
   private depotId: number | null = null;
   private checkCache: { key: string; at: number; value: Check } | null = null;
@@ -459,8 +466,19 @@ export class DepotScreen implements Screen {
     const fresh = !!goal && key !== this.seenGoal;
     if (goal && (fresh || empty)) this.loadConsist(goal);
     else if (empty) this.suggest();
+    else this.followGauge();
     if (!fresh) this.editing = picked;
     this.seenGoal = key;
+  }
+
+  /** A depot of the draft's gauge built since the draft was made: the draft moves to it. */
+  private followGauge() {
+    const draft = this.draft();
+    const gauge = consistGauge([...draft.locos, ...draft.wagons].map(itemDef));
+    const chosen = this.chosen();
+    if (!gauge || gauge === 'mixed' || !chosen || (chosen.def.gauge ?? 'regular') === gauge) return;
+    const depot = goalDepot(draft, this.loop.deps);
+    if (depot) this.depotId = depot.id;
   }
 
   private suggest() {
@@ -515,7 +533,7 @@ export class DepotScreen implements Screen {
             icon: 'copy',
             primary: true,
             title: STR.depot.againHint,
-            onClick: () => this.sameAgain(t),
+            onClick: () => void this.sameAgain(t),
           },
         ],
         note: this.said?.train === t ? this.said.text : undefined,
@@ -571,18 +589,45 @@ export class DepotScreen implements Screen {
           plan.blockers.map((b) => b.kind),
           gateless,
         );
-    if (way) {
-      const gauge = consistGauge(this.draft().locos.map(itemDef));
+    // a recipe to draw is one press away: the model's own card is sure to be among the three
+    const draw = plan.blockers.find((b) => b.kind === 'recipe');
+    const drawOpen =
+      draw?.kind === 'recipe' &&
+      this.crafting.drawOff(itemKind(draw.defId), craftTier(draw.defId)) === null;
+    if (way === 'workshop' && drawOpen) {
+      const price = this.crafting.unlockPrice(itemKind(draw.defId), craftTier(draw.defId));
       actions.push({
-        label: {
-          depot: STR.depotGoal.toolDepot,
-          track: STR.depotGoal.toolTrack,
-          workshop: STR.depotGoal.toolWorkshop,
-        }[way],
+        label: this.crafting.freeDraws
+          ? STR.goalCard.drawFree
+          : STR.goalCard.drawFor(fmtMoney(price)),
+        onClick: () => this.onDraw?.(draw.defId),
+      });
+    } else if (way) {
+      const gauge = consistGauge(this.draft().locos.map(itemDef));
+      const wanted = gauge && gauge !== 'mixed' ? gauge : 'regular';
+      const depotKind = depotTool(wanted);
+      actions.push({
+        label:
+          way === 'depot'
+            ? STR.supply.buildNamed(
+                depotKind?.kind === 'station' ? stationDef(depotKind.defId).name : '',
+              )
+            : way === 'track'
+              ? STR.goalCard.trackButton
+              : way === 'station'
+                ? STR.supply.buildNamed(goalNames(this.loop).stop(this.draft()).name)
+                : STR.goalCard.toWorkshop,
         onClick: () => {
           if (way === 'workshop') return this.onWorkshop?.();
-          const tool =
-            way === 'track' ? 'track' : depotTool(gauge && gauge !== 'mixed' ? gauge : 'regular');
+          if (way === 'station') {
+            const stop = goalNames(this.loop).stop(this.draft());
+            return this.onPickTool?.({ kind: 'station', defId: stop.defId });
+          }
+          if (way === 'track') {
+            const at = goalDepot(this.draft(), this.loop.deps);
+            if (at) return this.onLayTrack?.(at.id, wanted === 'regular' ? 'branch' : wanted);
+          }
+          const tool = way === 'track' ? 'track' : depotKind;
           if (tool) this.onPickTool?.(tool);
         },
       });
@@ -601,6 +646,13 @@ export class DepotScreen implements Screen {
   /** Why it cannot go; what the dock already says is not said twice. */
   private footNote(c: Check, plan: ReturnType<DepotScreen['plan']>, kind: string): string | null {
     if (!this.locoUids.length && !this.wagonUids.length) return STR.depotGoal.emptyHint;
+    const wagons = this.draft().wagons;
+    // none of the player's wagons suits the engine: say which one to draw
+    const noWagon =
+      wagons.length > 0 &&
+      wagons.every((id) => plan.unlearned.includes(id) && !this.inventory.count(id));
+    if (noWagon) return STR.depotGoal.noWagon(itemDef(wagons[0]).name);
+    if (!wagons.length && this.locoUids.length) return STR.depotGoal.needsWagon;
     const blocked = blockerText(plan.blockers.find((b) => blockerText(b) !== null));
     const why = blocked ?? dockView(c).why;
     if (kind === 'atGoal') return why ?? STR.depotGoal.isGoal;
@@ -678,7 +730,7 @@ export class DepotScreen implements Screen {
    * One press for a train like this one: what is missing is built and it is sent out; when that
    * cannot be done yet it becomes the goal.
    */
-  private sameAgain(t: Train) {
+  private async sameAgain(t: Train) {
     if (this.building) return;
     const like = goalOf(t);
     const goal = { locos: like.locos, wagons: like.wagons, depotId: this.homes.get(t) ?? null };
@@ -691,10 +743,19 @@ export class DepotScreen implements Screen {
       return;
     }
     const stops = t.mode === 'schedule' ? t.program.map((s) => ({ ...s })) : [];
-    const res = this.loop.buildAndSend(goal, { stops, mode: t.mode });
+    // one press spends and sends: a line it would be blocked on is asked about first
+    const { gate } = this.fleet.previewModels(goal.locos, goal.wagons, stops, goal.depotId, t.mode);
+    if (gate && this.fleet.jamsFrom(gate)) {
+      const go = await this.prompt.confirm(STR.depot.jamTitle, STR.depot.noPassing, {
+        yes: STR.depot.emptyYes,
+        no: STR.depot.jamNo,
+      });
+      if (!go) return;
+    }
+    const res = this.loop.buildAndSend(goal, { stops, mode: t.mode, keepDepot: true });
     // the draft stays as the player left it, whatever this comes to
     if (res.kind === 'sent') this.wentOut(res.train, res.built);
-    else if (res.kind !== 'notReady') this.sayOf(t, this.refusedText(res, goal.depotId));
+    else if (res.kind === 'refused') this.sayOf(t, this.refusedText(res, goal.depotId));
   }
 
   private sayOf(train: Train, text: string) {
@@ -703,13 +764,7 @@ export class DepotScreen implements Screen {
   }
 
   /** What a send that did not happen says, and what became of the material. */
-  private refusedText(
-    res:
-      { kind: 'refused'; reason: string; built: string[] } | { kind: 'failed'; failed: string[] },
-    depotId: number | null,
-  ): string {
-    if (res.kind === 'failed')
-      return STR.depotGoal.failed(res.failed.map((id) => itemDef(id).name).join(', '));
+  private refusedText(res: { reason: string; built: string[] }, depotId: number | null): string {
     // a refusal names a gate by its side of the depot, never by its tile
     const depot = this.builder.depots().find((d) => d.id === depotId) ?? this.chosen();
     const reason = depot ? gateWords(res.reason, gateSpots(depot, depot.gateTiles())) : res.reason;
@@ -779,12 +834,17 @@ export class DepotScreen implements Screen {
     const name = this.nameField.input.value.trim() || undefined;
     const goal = this.draft();
     if ([...this.locoUids, ...this.wagonUids].some(isNewPick)) {
-      const res = this.loop.buildAndSend(goal, { stops, mode: this.sentOn, name });
+      const res = this.loop.buildAndSend(goal, {
+        stops,
+        mode: this.sentOn,
+        name,
+        keepDepot: true,
+      });
       if (res.kind === 'sent') {
         this.clearDraft();
         return this.wentOut(res.train, res.built);
       }
-      if (res.kind !== 'notReady') this.notice = this.refusedText(res, goal.depotId);
+      if (res.kind === 'refused') this.notice = this.refusedText(res, goal.depotId);
       this.checkCache = null;
       this.render();
       return;
@@ -973,6 +1033,7 @@ export class DepotScreen implements Screen {
       this.emptyBox.replaceChildren(...(empty ? [emptyState({ icon: 'train', text: empty })] : []));
     }
     this.drawScope(several, here, trains.length);
+    this.split.root.classList.toggle('dp-solo', !trains.length);
     this.newBtn.classList.toggle('open', !this.editing);
   }
 
@@ -1516,9 +1577,11 @@ export class DepotScreen implements Screen {
     for (const id of new Set([...this.crafting.known(), ...news.keys()]))
       if (!owned.has(id) && itemKind(id) === kind && (this.buildable(id) || news.has(id)))
         all.push({ key: `new:${id}`, defId: id, level: 1, inCab: false, uids: [], picked: 0 });
+    const made = loco ? [] : this.check().firstMade;
     const groups = stockOrder(all, (g) => ({
       name: itemDef(g.defId).name,
       barred: barred(g) !== null,
+      fits: !loco && carriedOf(loadable(wagonDef(g.defId)), made).length > 0,
     }));
     const mine = new Map<StockGroup, number[]>();
     for (const [id, list] of news) {
@@ -1530,17 +1593,33 @@ export class DepotScreen implements Screen {
       groups.map((g) => ({ g, reason: barred(g) })),
       this.showBarred,
     );
-    const rows = fold.shown.map((l) => this.stockRow(kind, l.g, l.reason, mine.get(l.g) ?? []));
+    // maintenance and service wagons haul nothing for a train: they wait under one line
+    const isService = (id: string) =>
+      !loco && (!!wagonDef(id).maintenance || !!wagonDef(id).service);
+    const serviceOpen = this.showService || this.seekMaintenance;
+    const tucked = fold.shown.filter((l) => isService(l.g.defId) && !l.g.picked);
+    const shown = serviceOpen ? fold.shown : fold.shown.filter((l) => !tucked.includes(l));
+    const rows = shown.map((l) => this.stockRow(kind, l.g, l.reason, mine.get(l.g) ?? []));
     if (!loco) {
       const gauge = depot?.def.gauge ?? 'regular';
       this.maintenanceRow =
         rows[
-          fold.shown.findIndex((l) => {
+          shown.findIndex((l) => {
             const def = wagonDef(l.g.defId);
             return def.maintenance === true && gaugeOf(def) === gauge;
           })
         ] ?? null;
     }
+    if (tucked.length)
+      rows.push(
+        this.fold(
+          this.showService,
+          STR.depot.serviceFold(tucked.length),
+          STR.depot.serviceHide,
+          null,
+          () => (this.showService = !this.showService),
+        ),
+      );
     if (fold.folded) {
       const shut = groups.filter((g) => barred(g) !== null && !g.picked);
       rows.push(this.foldRow(fold.folded, this.helps(shut) ?? fold.reason));
@@ -1571,18 +1650,34 @@ export class DepotScreen implements Screen {
 
   /** The line what cannot roll out of this depot folds under. */
   private foldRow(n: number, reason: string | null): HTMLElement {
-    const open = this.showBarred;
+    return this.fold(
+      this.showBarred,
+      STR.depot.barredFold(n),
+      STR.depot.barredHide,
+      reason,
+      () => (this.showBarred = !this.showBarred),
+    );
+  }
+
+  /** A line that rows of a list fold under. */
+  private fold(
+    open: boolean,
+    closed: string,
+    hide: string,
+    reason: string | null,
+    flip: () => void,
+  ): HTMLElement {
     const row = el(
       'button',
       { type: 'button', class: `dp-fold ${open ? 'on' : ''}`.trim() },
       lineIcon('chevl'),
-      el('span', { text: open ? STR.depot.barredHide : STR.depot.barredFold(n) }),
+      el('span', { text: open ? hide : closed }),
       reason && !open ? el('small', { class: 'k-bad', title: reason, text: reason }) : null,
     );
     row.addEventListener('click', (e) => {
       e.stopPropagation();
       sfx('ui.click');
-      this.showBarred = !open;
+      flip();
       this.renderDetail();
     });
     return row;
@@ -1609,6 +1704,10 @@ export class DepotScreen implements Screen {
     const mul = levelMul(g.level);
     const stats =
       kind === 'loco' ? locoStats(locoDef(g.defId), mul) : wagonStats(wagonDef(g.defId), mul);
+    const short =
+      kind === 'loco'
+        ? STR.depot.pulls(Math.round(locoDef(g.defId).power * mul))
+        : wagonShort(wagonDef(g.defId), mul);
     const cart = kind === 'wagon' ? wagonDef(g.defId).service : undefined;
     const buildable = this.buildable(g.defId);
     const uid = g.uids[0];
@@ -1636,7 +1735,9 @@ export class DepotScreen implements Screen {
           ? STR.depot.freeCount(g.uids.length)
           : buildable
             ? STR.depotGoal.canBuild
-            : STR.depotGoal.noRecipeCount,
+            : comesWithDepot(g.defId, this.loop.deps)
+              ? STR.depotGoal.withDepot
+              : STR.depotGoal.noRecipeCount,
       }),
       stepper,
       uid === undefined ? null : this.rosterButton(uid),
@@ -1649,12 +1750,13 @@ export class DepotScreen implements Screen {
         ? STR.depot.deadWeight(STR.roster.type[serviceLocoType(cart)])
         : null;
     const fit = this.fitMark(kind, g);
-    // two short lines a row: why it cannot go, or what it fits, else what it does
-    const line = el('span', { title: stripRich(stats) }, ...withIcons(stats));
+    // one short line a row: why it cannot go, or what it fits, else what it does
+    const line = el('span', { title: stripRich(stats) }, ...withIcons(short));
     return vehicleRow(this.atlas, {
       def,
       level: g.level,
       inline: true,
+      bare: true,
       fitted: g.inCab || (kind === 'loco' && !!locoDef(g.defId).inCab),
       sub: reason || warn ? [] : fit.length ? fit : [line],
       // a barred model still shows why; picking it is allowed so the roll-out box can explain
@@ -1901,18 +2003,14 @@ export class DepotScreen implements Screen {
           seen.stops.flatMap((s) => this.builder.stationById(s.stationId)?.producedCargo() ?? []),
         ),
       ],
-      served: auto.length,
+      served: depot ? this.fleet.stationsServedBy(depot).length : auto.length,
       lifetime: checkLifetime(seen),
       // a warning only for a train that would roll out: Dispatch stays pressable
       noPassing:
         this.locoUids.length > 0 &&
         asked.reason === null &&
-        noPassingAhead(
-          this.fleet.track,
-          seen.gate,
-          (seen.depot ?? depot)?.gateTiles() ?? [],
-          this.fleet.trains,
-        ),
+        !!seen.gate &&
+        this.fleet.jamsFrom(seen.gate),
     };
     this.checkCache = { key, at: now, value };
     return value;

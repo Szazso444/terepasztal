@@ -255,13 +255,16 @@ html[lang='hu'] .panel-name {
 .dim {
   color: var(--text-dim);
 }
-.amber {
+.amber,
+.tp-note.amber {
   color: var(--amber);
 }
-.cyan {
+.cyan,
+.tp-note.cyan {
   color: var(--cyan);
 }
-.red {
+.red,
+.tp-note.red {
   color: #e0715f;
 }
 .green {
@@ -4691,10 +4694,6 @@ table.market td {
 .dp-li .k-li-m > small {
   white-space: nowrap;
 }
-/* a train's third line runs longer in Hungarian: it wraps rather than lose its end */
-html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
-  white-space: normal;
-}
 .dp-li .k-li-m > small .k-bad {
   white-space: normal;
 }
@@ -4802,10 +4801,6 @@ html[lang='hu'] .dp-li .k-li-m > small:has(> .dp-aboard) {
    */
   min-height: 94px;
   box-sizing: border-box;
-}
-.dp-sum-empty {
-  display: flex;
-  align-items: center;
 }
 .dp-fit {
   color: var(--text-good);
@@ -6132,13 +6127,6 @@ body.title-up #topbar .now-playing:not(.held) {
 }
 .dp-cars > .btn {
   align-self: center;
-}
-.dp-hint {
-  flex: 1 0 auto;
-  align-self: center;
-  color: var(--text-dim);
-  font-size: 11px;
-  text-align: right;
 }
 .dp-pickt {
   display: inline-flex;

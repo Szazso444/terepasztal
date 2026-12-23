@@ -43,6 +43,7 @@ export function blockerText(b: Blocker | undefined): string | null {
   if (b.kind === 'recipe') return STR.depotGoal.noRecipe(itemDef(b.defId).name);
   if (b.kind === 'age') return STR.depotGoal.needsAge(itemDef(b.defId).name, b.tier);
   if (b.kind === 'mixed') return STR.fleet.mixedGauge;
+  if (b.kind === 'room') return STR.goalCard.longTrack(b.tiles);
   if (b.kind === 'heavy') return STR.fleet.tooHeavy(Math.round(b.weight), Math.round(b.haul));
   return null;
 }

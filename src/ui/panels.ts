@@ -104,6 +104,11 @@ import { Advisor } from './advisor';
 import { GoalLine } from './goalLine';
 import { placeWords, supplyRows, type AdviceAct, type Place } from './adviceLine';
 import { GoalCard } from './goalCard';
+import { playBuildMoment, reducedMotion } from './buildMoment';
+import { momentMs } from './depotView';
+import { itemKind } from '../gacha/items';
+import { fitEngine, fitWagons } from '../sim/suggestTrain';
+import { craftTier } from '../gacha/crafting';
 import { RewardCard } from './rewardCard';
 import { BuildInfo } from './buildInfo';
 import { noteStationsFrom } from './noteText';
@@ -201,6 +206,8 @@ export interface UiHost {
   // ------------------------------------------------------------ camera and view
   /** close the screens and look at the train */
   focusTrain(t: Train): void;
+  /** the camera goes with a train, near enough to see it well; no panel opens */
+  watchTrain(t: Train): void;
   /** look at a depot behind the dimmed screen and mark the gate a train would leave by */
   peekDepot(depot: Station, gate: { x: number; y: number } | null): void;
   /** take down the gate mark `peekDepot` put up */
@@ -433,12 +440,15 @@ export function createPlayUi(
     d.trainLoop,
   );
   // a train sent out: the Depot goes, the camera stands at the gate and follows, and time runs
-  depot.onLeave = (t) => {
+  // the camera goes with a train just sent out; its panel waits for a click on it
+  const watch = (t: Train) => {
     d.screens.close();
     if (d.clock.speedIndex === 0) d.clock.setSpeed(1);
-    host.focusTrain(t);
-    host.selectFieldTrain(t);
+    host.watchTrain(t);
   };
+  depot.onLeave = watch;
+  depot.onDraw = (defId) => advise({ kind: 'draw', defId });
+  depot.onLayTrack = (depotId, cls) => advise({ kind: 'track', depotId, cls });
   depot.onBack = () => d.screens.close();
   depot.onGoalSet = () => {
     d.screens.close();
@@ -462,10 +472,7 @@ export function createPlayUi(
     if (line && d.crafting.keepDepotOpen)
       d.toasts.push(line, 'info', [], {
         label: STR.depot.follow,
-        run: () => {
-          host.focusTrain(t);
-          host.selectFieldTrain(t);
-        },
+        run: () => host.watchTrain(t),
       });
   };
   depot.onRedraw = () => d.screens.redraw();
@@ -616,7 +623,16 @@ export function createPlayUi(
   );
   // "Put it on a train": the model joins the goal, and the depot opens on it
   craftingScreen.onWant = (defId) => {
-    d.trainLoop.setGoal(wantGoal(d.trainLoop.goal, defId));
+    const goal = wantGoal(d.trainLoop.goal, defId);
+    // half a train is no train: the other half comes with it
+    const { deps } = d.trainLoop;
+    let whole = goal;
+    if (!goal.wagons.length) whole = { ...goal, wagons: fitWagons(goal.locos[0], deps) };
+    else if (!goal.locos.length) {
+      const engine = fitEngine(goal.wagons[0], deps);
+      if (engine) whole = { ...goal, locos: [engine] };
+    }
+    d.trainLoop.setGoal(whole);
     d.screens.open(depot);
   };
   const rosterScreen = new RosterScreen(
@@ -1073,6 +1089,14 @@ export function createPlayUi(
 
   // ---------------------------------------------------------------- the train loop
   const loop = d.trainLoop;
+  // a recipe drawn for the goal: once its card is kept the player is back on the map
+  craftingScreen.onKept = (defId) => {
+    if (
+      craftingScreen.forGoal &&
+      [...(loop.goal?.locos ?? []), ...(loop.goal?.wagons ?? [])].includes(defId)
+    )
+      d.screens.close();
+  };
   /** the one button of an advice, wherever it stands */
   const advise = (act: AdviceAct) => {
     if (act.kind === 'show') {
@@ -1086,6 +1110,17 @@ export function createPlayUi(
     } else if (act.kind === 'build') {
       d.screens.close();
       toolbar.select({ kind: act.maker === 'station' ? 'station' : 'building', defId: act.defId });
+    } else if (act.kind === 'draw') {
+      const drawn = d.crafting.draw(itemKind(act.defId), craftTier(act.defId), act.defId);
+      if (drawn) sfx('gacha.pull');
+      d.screens.open(craftingScreen);
+      craftingScreen.forGoal = true;
+    } else if (act.kind === 'track') {
+      d.screens.close();
+      const dep = d.builder.stationById(act.depotId);
+      if (dep) lookAt(dep.cx + 0.5, dep.cy + 0.5);
+      toolbar.bar.openCategory('track');
+      toolbar.bar.setGroup(act.cls);
     } else if (act.kind === 'depot') d.screens.open(depot);
     else if (act.kind === 'workshop') d.screens.open(craftingScreen);
     else {
@@ -1115,7 +1150,22 @@ export function createPlayUi(
     const a = loop.advice(id, row?.need ?? 0);
     return a.makers.length || row ? supplyRows(a, !!row) : [];
   };
-  const goalCard = new GoalCard({ loop, atlas: d.atlas, act: advise, toast });
+  const goalCard = new GoalCard({
+    loop,
+    atlas: d.atlas,
+    act: advise,
+    toast,
+    sent: (train, built) => {
+      if (!built.length) return watch(train);
+      const still = reducedMotion();
+      const ms = momentMs(d.crafting.moments++, still);
+      playBuildMoment(
+        document.getElementById('ui-root')!,
+        { atlas: d.atlas, models: built, ms, still },
+        () => watch(train),
+      );
+    },
+  });
   const rewardCard = new RewardCard({ loop, atlas: d.atlas, next: goalCard.next });
   const updateLoop = () => {
     const field = host.mode === 'play' && host.viewTarget === 0 && !menuOpen();
@@ -1128,6 +1178,10 @@ export function createPlayUi(
     loop.listen({
       goal: () => updateLoop(),
       reward: (r) => rewardCard.push(r),
+      learned: (models) => {
+        rewardCard.learned(models);
+        sfx('milestone.first');
+      },
     }),
   );
 

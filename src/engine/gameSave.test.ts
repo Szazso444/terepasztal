@@ -1177,6 +1177,7 @@ function gameOn(w: SimWorld): Game {
     toasts: { push() {} },
     atlas: { has: () => false },
     world: inert,
+    coat: inert,
     overview: inert,
     ui: inert,
     powerLines: inert,

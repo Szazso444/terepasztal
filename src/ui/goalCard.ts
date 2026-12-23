@@ -5,7 +5,13 @@
  */
 import { sfx } from '../engine/audio';
 import type { AtlasRegistry } from '../engine/atlas';
-import { itemDef } from '../gacha/items';
+import { craftTier } from '../gacha/crafting';
+import { itemDef, itemKind, wagonDef } from '../gacha/items';
+import { goalSteps, type GoalStep } from '../sim/goalSteps';
+import { sendDepot } from '../sim/trainGoal';
+import { gateSpots, gateWords } from './depotView';
+import { STATION_DEFS, stationDef } from '../sim/stations';
+import type { Train } from '../sim/trains';
 import { cargoName } from '../sim/cargo';
 import type { TrainGoal } from '../sim/trainGoal';
 import type { TrainLoop } from '../sim/trainLoop';
@@ -21,6 +27,8 @@ import {
   deliveries,
   goalKey,
   materials,
+  stepBlocker,
+  type BlockerNames,
   type ConsistCell,
 } from './goalCardView';
 import { costChips, resIcon, setRich } from './resIcon';
@@ -30,6 +38,8 @@ import './goalCard.css';
 
 /** How long a row shows what has just come in, ms. */
 const PULSE_MS = 1800;
+/** A first train, or a reached goal, has this long in view before trains are proposed, game s. */
+const OFFER_AFTER = 12;
 /** The proposed trains are worked out again no oftener than this, ms: it weighs many consists. */
 const NEXT_MS = 3000;
 
@@ -38,6 +48,34 @@ export interface GoalCardHost {
   atlas: AtlasRegistry;
   act: AdviceDoer;
   toast(m: string, k?: 'info' | 'warn' | 'good'): void;
+  /** a train sent from the card: what was built is shown, then the camera goes with it */
+  sent(train: Train, built: string[]): void;
+}
+
+/** What the words about a goal's next step are filled in from. */
+export function goalNames(loop: TrainLoop): BlockerNames {
+  const { crafting, builder, economy } = loop.deps;
+  return {
+    age: ageName,
+    station: (id) => builder.stationById(id) ?? null,
+    recipe: (defId) => {
+      const kind = itemKind(defId);
+      const tier = craftTier(defId);
+      return {
+        off: crafting.drawOff(kind, tier),
+        price: crafting.unlockPrice(kind, tier),
+        free: crafting.freeDraws > 0,
+      };
+    },
+    stop: (goal) => {
+      const takes = new Set(goal.wagons.flatMap((id) => wagonDef(id).accepts ?? []));
+      const open = STATION_DEFS.filter((d) => !d.depot && d.tier <= economy.tier);
+      const def =
+        open.find((d) => d.produces.some((p) => takes.has(p.cargo))) ?? stationDef('farm');
+      return { defId: def.id, name: def.name };
+    },
+    line: (cls) => STR.toolbar.trackClass[cls],
+  };
 }
 
 interface RowParts {
@@ -112,12 +150,13 @@ export class NextGoals {
         'gc-next',
       );
       b.dataset.k = `next${i}`;
+      const change = changeLine(goal, owned, biggest, plan.unlearned.length > 0);
       b.replaceChildren(
         consistStrip(atlas, consistCells(goal, plan.toBuild)),
         el('span', { class: 'gc-price' }, ...costChips(atlas, plan.cost)),
-        el('span', { class: 'gc-change', text: changeLine(goal, owned, biggest) }),
+        el('span', { class: 'gc-change', text: change }),
       );
-      b.setAttribute('aria-label', `${STR.goalCard.pick}: ${changeLine(goal, owned, biggest)}`);
+      b.setAttribute('aria-label', `${STR.goalCard.pick}: ${change}`);
       return b;
     });
   }
@@ -131,7 +170,12 @@ export class GoalCard {
   private readonly summary = el('span', { class: 'gc-summary' });
   private readonly title = el('span', { class: 'gc-title' });
   private readonly close: HTMLButtonElement;
+  private readonly pips = el('div', { class: 'gc-steps' });
+  private readonly jam = el('div', { class: 'gc-jam' });
   private readonly rowsBox = el('div', { class: 'gc-rows' });
+  private pipsKey = '';
+  /** when trains could first be proposed, game time; null while they cannot */
+  private since: number | null = null;
   private readonly doneLine = el('div', { class: 'gc-done' });
   private readonly more = el('div', { class: 'gc-more' });
   private readonly slot: PlaceSlot;
@@ -163,10 +207,12 @@ export class GoalCard {
     this.goalBody = el(
       'div',
       { class: 'gc-body' },
+      this.pips,
       this.rowsBox,
       this.more,
       this.doneLine,
       this.slot.root,
+      this.jam,
       this.gold,
       this.refusal,
     );
@@ -188,8 +234,13 @@ export class GoalCard {
     const goal = this.h.loop.goal;
     if (!goal) return;
     const res = this.h.loop.buildAndSend(goal);
-    if (res.kind === 'refused') this.refusal.textContent = res.reason;
-    else if (res.kind === 'failed') this.h.toast(STR.goalCard.failed, 'warn');
+    if (res.kind === 'refused') {
+      // a gate is named by its side of the depot, never by its tile
+      const depot = sendDepot(goal, this.h.loop.deps);
+      this.refusal.textContent = depot
+        ? gateWords(res.reason, gateSpots(depot, depot.gateTiles()))
+        : res.reason;
+    } else if (res.kind === 'sent') this.h.sent(res.train, res.built);
     this.update(true);
   }
 
@@ -198,7 +249,10 @@ export class GoalCard {
     const goal = this.h.loop.goal;
     if (goal) this.drawGoal(goal);
     else this.forget();
-    const proposals = !goal && !this.dismissed && this.h.loop.deps.fleet.trains.length > 0;
+    const offering = !goal && !this.dismissed && this.h.loop.deps.fleet.trains.length > 0;
+    if (!offering) this.since = null;
+    else this.since ??= this.h.loop.now();
+    const proposals = offering && this.h.loop.now() - this.since! >= OFFER_AFTER;
     const offered = proposals && visible ? this.next.get(performance.now()) : [];
     if (!goal) this.drawNext(offered);
     this.goalBody.style.display = goal ? '' : 'none';
@@ -255,7 +309,14 @@ export class GoalCard {
 
     const came = deliveries(this.have, plan.rows);
     this.have = new Map(plan.rows.map((r) => [r.id, r.have]));
+    // a model never owned is reached step by step; the materials are the last step
+    const steps = goalSteps(goal, loop.deps);
+    const at = steps?.findIndex((s) => !s.done) ?? -1;
+    const step: GoalStep | null = at >= 0 ? steps![at] : null;
+    const early = !!step && step.kind !== 'materials';
+    this.drawPips(steps, at);
     const mats = materials(plan);
+    if (early) mats.rows = [];
     const shown = mats.rows.map((r) => {
       const p = this.rows.get(r.id) ?? this.addRow(r.id);
       p.count.textContent = `${fmtInt(Math.floor(r.have))} / ${fmtInt(r.need)}`;
@@ -274,13 +335,13 @@ export class GoalCard {
       shown.length !== this.rowsBox.childElementCount
     )
       this.rowsBox.replaceChildren(...shown);
-    this.more.textContent = mats.more ? STR.goalCard.more(mats.more) : '';
+    this.more.textContent = mats.more && !early ? STR.goalCard.more(mats.more) : '';
 
-    const doneKey = mats.done.join();
+    const doneKey = early ? '' : mats.done.join();
     if (doneKey !== this.doneKey) {
       this.doneKey = doneKey;
       this.doneLine.replaceChildren(
-        ...(mats.done.length
+        ...(mats.done.length && !early
           ? [el('b', { text: '✓' }), ...mats.done.map((id) => resIcon(atlas, id))]
           : []),
       );
@@ -288,14 +349,16 @@ export class GoalCard {
     const filled = came.some((c) => c.filled);
     if (filled) restart(this.doneLine, 'tick');
 
-    const blocked = blockerWords(goal, plan, {
-      age: ageName,
-      station: (id) => loop.deps.builder.stationById(id) ?? null,
-    });
+    const names = goalNames(loop);
+    const next = step ? stepBlocker(step) : null;
+    const blocked = next
+      ? blockerWords(goal, { blockers: [next] }, names)
+      : blockerWords(goal, plan, names);
     const first = mats.rows[0];
     this.slot.show(
       ready ? null : (blocked ?? (first ? adviceWords(loop.advice(first.id, first.need)) : null)),
     );
+    this.jam.textContent = !early && loop.jams(goal) ? STR.depot.noPassing : '';
 
     this.gold.style.display = ready ? '' : 'none';
     if (!ready) this.refusal.textContent = '';
@@ -303,6 +366,11 @@ export class GoalCard {
     if (ready) {
       setRich(this.summary, STR.goalCard.ready);
       this.summary.className = 'gc-summary good';
+      delete this.summary.dataset.rich;
+    } else if (early) {
+      this.summary.className = 'gc-summary wait';
+      this.summary.textContent = `${at + 1}/${steps!.length}`;
+      delete this.summary.dataset.rich;
     } else if (first) {
       this.summary.className = 'gc-summary short';
       this.summary.replaceChildren(
@@ -325,6 +393,21 @@ export class GoalCard {
       restart(this.root, 'arrived');
     } else if (filled) sfx('train.goods');
     this.wasReady = ready;
+  }
+
+  /** Where the player stands on the way to a new model: a pip a step, and the number. */
+  private drawPips(steps: readonly GoalStep[] | null, at: number) {
+    const key = steps ? JSON.stringify([steps.map((s) => s.done), at]) : '';
+    if (key === this.pipsKey) return;
+    this.pipsKey = key;
+    this.pips.replaceChildren(
+      ...(steps && at >= 0
+        ? [
+            ...steps.map((s, i) => el('i', { class: s.done ? 'done' : i === at ? 'now' : '' })),
+            el('span', { text: STR.goalCard.step(at + 1, steps.length) }),
+          ]
+        : []),
+    );
   }
 
   private addRow(id: string): RowParts {

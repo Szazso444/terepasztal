@@ -89,11 +89,11 @@
 }
 .gc-car.ghost {
   border: 1px dashed var(--amber);
-  background: #56634f;
+  background: #b9b79a;
 }
 .gc-car.ghost > :first-child {
-  opacity: 0.7;
-  filter: grayscale(0.7);
+  opacity: 0.75;
+  filter: grayscale(0.55) brightness(1.25);
 }
 .gc-car > b {
   position: absolute;
@@ -124,6 +124,35 @@
   flex-direction: column;
   gap: 5px;
   margin-top: 6px;
+}
+.gc-steps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.gc-steps > i {
+  width: 14px;
+  height: 7px;
+  border: 1px solid var(--border-light);
+  background: var(--stone-dark);
+}
+.gc-steps > i.done {
+  border-color: var(--text-good);
+  background: var(--text-good);
+}
+.gc-steps > i.now {
+  border-color: var(--amber);
+  background: var(--amber);
+}
+.gc-steps > span {
+  margin-left: 4px;
+}
+.gc-jam {
+  color: var(--amber);
+  font-size: 12px;
+  line-height: 16px;
 }
 .gc-rows {
   display: flex;
@@ -193,6 +222,9 @@
 }
 .gc-done:empty,
 .gc-more:empty,
+.gc-steps:empty,
+.gc-jam:empty,
+.gc-rows:empty,
 .gc-refusal:empty,
 .advice-slot:empty {
   display: none;
@@ -204,6 +236,7 @@
 .gc-refusal {
   color: var(--text-bad);
 }
+#goal-card .btn.advice-btn,
 .gc-body .btn.gc-gold {
   font-family: var(--font-title);
   font-size: 16px;
@@ -214,6 +247,8 @@
     inset 1px 1px 0 var(--amber-hi),
     inset -1px -1px 0 var(--amber-lo);
 }
+#goal-card .btn.advice-btn:hover,
+#goal-card .btn.advice-btn:focus-visible,
 .gc-body .btn.gc-gold:hover,
 .gc-body .btn.gc-gold:focus-visible {
   background: var(--amber-hi);
@@ -291,16 +326,36 @@
   gap: 6px;
   padding-bottom: 10px;
 }
+.rw-learned {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+.rw-new {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 52px;
+  background: #6f7d63;
+  border: 1px solid var(--amber);
+}
+.rw-new > * {
+  max-width: 74px;
+  max-height: 50px;
+  object-fit: contain;
+}
 .rw-picture {
   flex: none;
   display: grid;
   place-items: center;
-  width: 84px;
-  height: 56px;
+  width: 128px;
+  height: 84px;
 }
 .rw-picture > * {
-  max-width: 84px;
-  max-height: 56px;
+  max-width: 128px;
+  max-height: 84px;
   object-fit: contain;
 }
 .rw-said {
@@ -312,8 +367,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 14px;
-  font-size: 22px;
+  justify-content: center;
+  gap: 4px 18px;
+  font-size: 34px;
+  line-height: 40px;
   font-weight: 700;
 }
 .rw-got .chip {
@@ -322,8 +379,8 @@
   gap: 3px;
 }
 .rw-got .res-icon {
-  width: 24px;
-  height: 24px;
+  width: 34px;
+  height: 34px;
 }
 .rw-money {
   color: var(--text-good);
@@ -411,11 +468,11 @@ body:has(#station-panel.open, #train-panel.open) #goal-card.proposals {
     padding: 3px 5px;
   }
   .gc-nexts .gc-car {
-    width: 40px;
-    height: 28px;
+    width: 56px;
+    height: 36px;
   }
   .gc-nexts .gc-car > :first-child {
-    max-width: 38px;
-    max-height: 26px;
+    max-width: 54px;
+    max-height: 34px;
   }
 }

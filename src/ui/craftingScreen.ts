@@ -79,6 +79,10 @@ export class CraftingScreen implements Screen {
   /** set by the game: show a model in the Inspect 3D screen over this one */
   onInspect: ((defId: string) => void) | null = null;
   /** set by the game: put the model on the train being put together, in the depot */
+  /** a card was kept */
+  onKept: ((defId: string) => void) | null = null;
+  /** the draw on screen was asked for by the goal card */
+  forGoal = false;
   onWant: ((defId: string) => void) | null = null;
 
   private head = el('div', { class: 'wl-head' });
@@ -119,6 +123,7 @@ export class CraftingScreen implements Screen {
     this.render();
   }
   onClose() {
+    this.forGoal = false;
     this.turning?.();
   }
   refresh() {
@@ -431,13 +436,11 @@ export class CraftingScreen implements Screen {
   /** The rest about a model: what it is, its data sheet, what a build costs and may lose. */
   private sheet(m: Model): (Node | string)[] {
     const d = itemDef(m.id);
-    const fail = Math.round(this.crafting.failChance(m.id) * 100);
     return [
       ttTitle(el('span', { class: `rarity-${d.rarity}`, text: d.name })),
       ttDim(`${STR.craft.quality[d.rarity] ?? d.rarity} · ${this.stateText(m)}`),
       ...vehicleProperties(m.id).map((line) => ttText(...withIcons(line))),
       ttText(`${STR.workshop.cost}: `, ...withIcons(costRich(this.crafting.instanceCost(m.id)))),
-      ...(fail ? [ttText(STR.workshop.risk(fail))] : []),
       ttDim(d.era),
     ];
   }
@@ -542,7 +545,6 @@ export class CraftingScreen implements Screen {
       if (why) actions.append(el('div', { class: 'wl-nowant', text: why }));
     }
     if (m.known && this.crafting.ageOpen(craftTier(m.id))) {
-      const fail = Math.round(this.crafting.failChance(m.id) * 100);
       const stock = actionButton(W.stock, () => this.doCraft(m.id), {
         cls: 'small',
         disabled: !m.affordable,
@@ -553,14 +555,7 @@ export class CraftingScreen implements Screen {
             ),
       });
       stock.dataset.k = 'stock';
-      actions.append(
-        el(
-          'div',
-          { class: 'wl-stock' },
-          stock,
-          fail ? el('span', { class: 'wl-risk', text: W.risk(fail) }) : '',
-        ),
-      );
+      actions.append(el('div', { class: 'wl-stock' }, stock));
     }
     actions.append(this.inspectButton(m.id));
     out.push(actions);
@@ -664,7 +659,12 @@ export class CraftingScreen implements Screen {
     const W = STR.workshop;
     const keep = actionButton(STR.craft.keep, () => this.doChoose(id), { cls: 'wl-keep' });
     keep.dataset.k = `keep-${id}`;
-    const tag = m.known ? W.knownCard(costRich(CRAFT_CONFIG.ownedRefund)) : W.newCard;
+    const wished = this.crafting.wished(m.kind, craftTier(id)) === id;
+    const tag = m.known
+      ? W.knownCard(costRich(CRAFT_CONFIG.ownedRefund))
+      : wished
+        ? W.goalCard
+        : W.newCard;
     const big = this.art(id, 'wl-clickable');
     big.addEventListener('click', () => this.onInspect?.(id));
     const depot = this.depotLine(m);
@@ -712,6 +712,7 @@ export class CraftingScreen implements Screen {
       this.picked = true;
     }
     this.render();
+    if (res) this.onKept?.(id);
     // after the strip has its place back
     queueMicrotask(() =>
       this.root
@@ -735,12 +736,6 @@ export class CraftingScreen implements Screen {
     if (res.ok) {
       sfx('gacha.reveal');
       this.toast(STR.craft.crafted(name), 'good');
-    } else {
-      const got = Object.values(res.refund).some((v) => v > 0);
-      this.toast(
-        got ? STR.craft.failed(name, costRich(res.refund)) : STR.craft.failedNothing(name),
-        'warn',
-      );
     }
     this.render();
   }
