@@ -174,6 +174,7 @@ export function simWorld(opts: SimWorldOptions = {}): SimWorld {
   const power = new PowerGrid(map);
   const catenary = new Catenary(map);
   builder.catenary = catenary;
+  houses.powered = (x, y) => power.isPowered(x, y) || catenary.inReach(x, y);
   const weather = new Weather(new Rng(seed ^ 0x77ea));
   inventory.seedStarter(0);
   const fleet = new Fleet(track, builder, map, inventory, economy);

@@ -102,6 +102,8 @@ export class TownRegistry {
   onChanged: (() => void) | null = null;
   /** set by the game: people living in the townhouse on a tile (the house registry keeps count) */
   residentsAt: ((x: number, y: number) => number) | null = null;
+  /** goods a week the houses among these decor pieces use beyond food; `HouseRegistry` sets it */
+  needsUse: ((decor: TownMembers['decor']) => Record<string, number>) | null = null;
   /**
    * The store a works runs from (the game's is `StoreRegistry.worksStore`). Without it the figures
    * show each works at its stocked rate.
@@ -202,7 +204,7 @@ export class TownRegistry {
     return out;
   }
   /**
-   * Goods used per week: works inputs plus residents' food. A works closed for its upgrade takes
+   * Goods used per week: works inputs plus residents' food and other needs. A works closed for its upgrade takes
    * nothing in; the residents of a house being upgraded stay and still eat.
    */
   consumption(t: Town, m = this.members(t)): Record<string, number> {
@@ -216,6 +218,8 @@ export class TownRegistry {
     }
     const food = this.population(t, m) * rules.wheatPerCrew;
     if (food > 0) out.food = (out.food ?? 0) + food;
+    for (const [k, v] of Object.entries(this.needsUse?.(m.decor) ?? {}))
+      if (v > 0) out[k] = (out[k] ?? 0) + v;
     return out;
   }
 

@@ -45,6 +45,8 @@ const realTickBuildings = vi.mocked(tickBuildings).getMockImplementation()!;
 
 beforeEach(() => {
   Object.assign(rules, DEFAULT_RULES);
+  // the needs of houses have their own tests (needs.test.ts): off here
+  rules.needsMul = 0;
   setSupplyMode(DEFAULT_SUPPLY);
   setSeasonOffset(0);
   resetTrainIds();

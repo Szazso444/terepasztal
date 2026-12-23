@@ -8,7 +8,7 @@ import { MoneyLedger, inKind, outKind, type MoneyOut } from './moneyLedger';
 
 /** Where money came from: the sound and the floater of a gain follow it. `refund` is money handed back (never a reward). */
 export type MoneySource =
-  'sale' | 'contract' | 'fare' | 'event' | 'landmark' | 'trade' | 'salvage' | 'refund';
+  'sale' | 'contract' | 'fare' | 'event' | 'landmark' | 'trade' | 'town' | 'salvage' | 'refund';
 
 /** One change of the player's money, as it was made. */
 export interface MoneyChange {

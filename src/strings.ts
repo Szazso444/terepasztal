@@ -3218,6 +3218,7 @@ const EN = {
       sales: 'Sales / day',
       contracts: 'Contract payouts / day',
       fares: 'Fares / day',
+      town: 'Sold to townspeople / day',
       gains: 'Rewards and gifts / day',
       purchases: 'Goods bought / day',
       upkeep: 'Upkeep and repairs / day',
@@ -3460,6 +3461,14 @@ const EN = {
     ranks: ['Hamlet', 'Village', 'Town', 'City'] as readonly string[],
     rankUp: (town: string, rank: number) =>
       `${town} is a ${['hamlet', 'village', 'town', 'city'][rank]} now`,
+  },
+  needs: {
+    short: (town: string, good: string) => `${town} is short of ${good.toLowerCase()}`,
+    leaving: (town: string, good: string) =>
+      `People are leaving ${town}: not enough ${good.toLowerCase()}`,
+    upgradeShort: (good: string) =>
+      `Short of ${good.toLowerCase()}: all needs must be met for a full day first`,
+    upgradeWait: 'All needs must be met for a full day first',
   },
   house: {
     level: (l: number) => `Level ${l}`,

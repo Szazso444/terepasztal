@@ -361,7 +361,7 @@ export class TownCouncil {
     const full = list
       .filter((h) => {
         if (h.progress < 1 || h.work || h.level >= this.houses.maxLevel) return false;
-        if (h.residents < this.houses.capacity(h)) return false;
+        if (h.residents < this.houses.capacity(h) || !this.houses.needs.ready(h)) return false;
         if (isOpen(levelKey('house', h.level + 1), economy)) return true;
         locked = h.level + 1;
         return false;

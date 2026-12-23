@@ -20,7 +20,8 @@ import { Terrain } from '../world/tiles';
 import type { Town } from './towns';
 import type { Store } from './stores';
 
-beforeEach(() => Object.assign(rules, DEFAULT_RULES));
+// the needs of houses have their own tests (needs.test.ts): off here
+beforeEach(() => Object.assign(rules, DEFAULT_RULES, { needsMul: 0 }));
 
 const PLAY: StepContext = { mode: 'play', weather: false };
 const GOODS = ['wood', 'stone', 'iron'] as const;

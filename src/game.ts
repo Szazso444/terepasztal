@@ -1450,6 +1450,7 @@ export class Game implements UiHost {
     this.power = new PowerGrid(this.map);
     this.catenary = new Catenary(this.map);
     this.builder.catenary = this.catenary;
+    this.houses.powered = (x, y) => this.power.isPowered(x, y) || this.catenary.inReach(x, y);
     this.builder.onSupplyChanged = (x, y) => this.onSupplyChanged(x, y);
     this.stores.onMessage = (m, k) => this.toasts.push(m, k);
     this.builder.onBuildingChanged = (b, removed) => this.onBuildingChanged(b, removed);
@@ -3465,7 +3466,9 @@ export class Game implements UiHost {
       if (!spend) {
         const payout = b.source === 'contract';
         // a sale's coin comes after the phrase of the stop that made it; a payout's goes with its fanfare
-        sfx('cash.earn', { amount: b.amount, pos: b.at, payout, delay: payout ? 0 : 0.9 });
+        // the towns pay every game hour: the number shows, with no coin
+        if (b.source !== 'town')
+          sfx('cash.earn', { amount: b.amount, pos: b.at, payout, delay: payout ? 0 : 0.9 });
         // the first money of the save, and the round numbers after it; they can land with a
         // contract's own stinger, and one plays (`pickStinger`, in `drawFrame`)
         const was = this.economy.earned - b.amount;
