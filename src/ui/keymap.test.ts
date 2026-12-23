@@ -20,6 +20,7 @@ type StateKey =
   | 'viewTarget'
   | 'overviewSettled'
   | 'screenOpen'
+  | 'screenHoldsClock'
   | 'building'
   | 'categoryOpen'
   | 'trainOpen'
@@ -48,6 +49,7 @@ function fakeHost(context: KeyContext, over: Partial<State> = {}) {
     viewTarget: context === 'overview' ? 1 : 0,
     overviewSettled: context === 'overview',
     screenOpen: false,
+    screenHoldsClock: false,
     building: false,
     categoryOpen: false,
     trainOpen: false,
@@ -195,7 +197,13 @@ const CASES: Record<KeyAction, (b: KeyBinding) => Case[]> = {
     { state: { categoryOpen: true, screenOpen: true }, calls: [] },
   ],
   demolish: () => [{ calls: ['toggleDemolish'] }, { state: { screenOpen: true }, calls: [] }],
-  pause: () => [{ calls: ['togglePause'] }],
+  pause: () => [
+    { calls: ['togglePause'] },
+    // an information screen lets time run, and the key with it
+    { state: { screenOpen: true }, calls: ['togglePause'] },
+    // behind a screen that holds the clock it stays held
+    { state: { screenOpen: true, screenHoldsClock: true }, calls: [] },
+  ],
   pieceOrCategory: (b) => [
     { state: { categoryOpen: true }, calls: [`selectPiece(${digit(b) - 1})`] },
     { calls: digit(b) <= 5 ? [`openCategory(${digit(b) - 1})`] : [] },
@@ -206,6 +214,8 @@ const CASES: Record<KeyAction, (b: KeyBinding) => Case[]> = {
   ],
   speedStep: (b) => [
     { calls: [`stepSpeed(${stepDir(b)})`] },
+    { state: { screenOpen: true }, calls: [`stepSpeed(${stepDir(b)})`] },
+    { state: { screenOpen: true, screenHoldsClock: true }, calls: [] },
     // the level editor's clock stays stopped
     { state: { mode: 'editor' }, calls: [] },
   ],

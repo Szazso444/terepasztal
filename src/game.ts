@@ -3755,7 +3755,10 @@ export class Game implements UiHost {
     const took = !this.paused;
     const resume = () => {
       // a menu that opened over the window paused first and closed it after: the menu's close ends it
-      if (!this.ui.menuOpen) this.resumeGame();
+      if (this.ui.menuOpen) return;
+      this.resumeGame();
+      // the Depot, or another screen, may stand where the window stood: the clock is its to hold
+      this.holdForScreen(this.screens.holdsClock);
     };
     this.pauseGame();
     this.lookAtTile({ x, y });

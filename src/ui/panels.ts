@@ -1482,6 +1482,9 @@ export function createPlayUi(
     get screenOpen() {
       return !!d.screens.current;
     },
+    get screenHoldsClock() {
+      return d.screens.holdsClock;
+    },
     get building() {
       return d.build.tool.kind !== 'none' || !!d.build.selected;
     },
