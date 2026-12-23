@@ -3098,5 +3098,31 @@
     },
     "smoke": [],
     "lamps": []
+  },
+  "heavy_tanker": {
+    "tiles": 2.9832,
+    "sprite": true,
+    "trucks": {
+      "body": [0, 1]
+    },
+    "wheels": {
+      "body-t0": {
+        "phases": 8,
+        "cycle": 0.122187,
+        "integrated": true
+      },
+      "body-t1": {
+        "phases": 8,
+        "cycle": 0.122187,
+        "integrated": true
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {
+      "body-t0": 0,
+      "body-t1": 0
+    },
+    "smoke": [],
+    "lamps": []
   }
 }
