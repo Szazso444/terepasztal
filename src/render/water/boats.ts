@@ -312,10 +312,10 @@ void main() {
   bool jetty = vMore.w > 2.5;
   lay(vec3(0.02, 0.13, 0.19), shade * (1.0 - 0.75 * uNight) * (1.0 - 0.5 * uRain));
   lay(vec3(0.03, 0.12, 0.15), dark);
-  if (jetty) {
+  if (jetty && vMore.x > 0.5) {
     quayMirror(d, vAt.zw);
     quayPiles(d, vAt);
-  }
+  } else if (jetty) lace = 0.0;
   lay(light > 0.0 ? vec3(0.75, 0.94, 0.90) : vec3(0.0, 0.05, 0.10), min(0.4, abs(light) * 0.17));
   if (lace + foam + trail + swell > 0.02) {
     vec4 web = noiseAt(at_ + wob * 0.8, 2.1);
@@ -400,7 +400,8 @@ export class BoatWater {
     this.used = 0;
     if (frame.life > 0) {
       for (const h of frame.harbours)
-        this.put(h.x, h.y, h.outX, h.outY, -0.6, 3.4, 2.1, 0, 0, 0, 0, 1, 0, 0, QUAY);
+        // in the ice only its shade is left: nothing is mirrored, and no foam goes round the piles
+        this.put(h.x, h.y, h.outX, h.outY, -0.6, 3.4, 2.1, 0, 0, 0, 0, h.iced ? 0 : 1, 0, 0, QUAY);
       for (let k = 0; k < frame.afloatCount; k++) {
         const b = frame.afloat[k],
           on = b.alpha * frame.life,

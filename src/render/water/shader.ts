@@ -13,7 +13,7 @@ import type { Uniforms, WaterPart } from './parts';
  * A part is one file: GLSL that defines `void <name>(inout Water w)`, and in TypeScript its
  * uniforms, its textures and what it does each frame. What belongs to boats, birds and jetties is no
  * part: boats.ts lays it over this drawing, only where they are. The parts are called in the order of
- * WATER_PARTS: bottom, depth, shelter, surface, surf, shoreFoam, sky. Each finds in `w` what those
+ * WATER_PARTS: bottom, depth, shelter, surface, surf, shoreFoam, sky, ice. Each finds in `w` what those
  * before it left and changes it. All functions share one name space, so a part's own helpers,
  * constants and uniforms start with its name (`surfLace`, `uSurfSpeed`).
  *
@@ -211,7 +211,8 @@ export function assemble(
   samplers: (part: WaterPart) => readonly string[],
   light = false,
 ): string {
-  const used = light ? parts.filter((p) => p.light) : parts,
+  const used = light ? parts.filter((p) => p.light || p.mutes) : parts,
+    shining = used.filter((p) => p.light),
     pieces = used.map(
       (p) => `
 // ---- ${p.name}
@@ -219,15 +220,19 @@ ${declare(p.uniforms?.() ?? {})}
 ${samplers(p)
   .map((s) => `uniform sampler2D ${s};`)
   .join('\n')}
-${light ? `${p.lit ?? `bool ${p.name}Lit() { return true; }`}\n${p.light}` : p.glsl}`,
+${light ? (p.light ? `${p.lit ?? `bool ${p.name}Lit() { return true; }`}\n${p.light}` : '') + (p.mutes ?? '') : p.glsl}`,
     );
   const body = light
     ? `
   finalColor = vec4(0.0);
-  if (!(${used.map((p) => `${p.name}Lit()`).join(' || ')})) return;
+  if (!(${shining.map((p) => `${p.name}Lit()`).join(' || ')})) return;
   Water w = readWater();
   vec3 sum = vec3(0.0);
-${used.map((p) => `  sum += ${p.name}Light(w);`).join('\n')}
+${shining.map((p) => `  sum += ${p.name}Light(w);`).join('\n')}
+${used
+  .filter((p) => p.mutes)
+  .map((p) => `  sum *= 1.0 - ${p.name}Mutes(w);`)
+  .join('\n')}
   finalColor = vec4(sum * w.seen, 0.0);`
     : `
   Water w = readWater();

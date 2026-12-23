@@ -62,6 +62,7 @@ import { palmAt } from './isle';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
+import { ICE_STEPS, icedAt, iceMoved, iceOf, NEVER } from '../sim/ice';
 import type { ShoreLight, WaterFrame } from './water/parts';
 import { lightWater } from './water/shoreLights';
 import { editedShore } from './water/shore';
@@ -577,6 +578,7 @@ export class WorldRenderer {
     standingVersion: 0,
     lanterns: [],
     harbours: [],
+    ice: { frost: 0, thaw: 0, snow: 0 },
     shoreLights: [],
   };
   /** The game is paused: the boats and the swans stay where they are. */
@@ -724,6 +726,7 @@ export class WorldRenderer {
       (x, y) => this.isBuilt(x, y),
     );
     this.waterMotion.layered = this.water === null;
+    this.waterMotion.iced = (x, y) => this.closed(x, y);
     this.wheat = new WheatFields(map.w, map.h);
     this.wheatHost = {
       site: (x, y) => this.fieldSite(x, y),
@@ -836,6 +839,8 @@ export class WorldRenderer {
       foams: () => this.water?.drawn === true,
       hidden: (x, y) => this.beamOver(x, y),
       shaded: () => (this.landscape.failed ? null : (this.water?.shore ?? null)),
+      iced: (x, y) => this.iced(x, y),
+      frost: () => this.frostSeen,
       // an island's palm fades before a train too, as the map's own trees do
       sway: (s, kind, key) =>
         key.startsWith('isle/palm')
@@ -1194,6 +1199,7 @@ export class WorldRenderer {
   /** Re-texture a ground tile (after flattening a hill, etc). */
   refreshGround(x: number, y: number) {
     if (editedShore(this.map, x, y)) {
+      iceMoved(this.map);
       this.lags = null;
       this.water?.shoreMoved();
       this.waterMotion?.shoreMoved();
@@ -1877,6 +1883,37 @@ export class WorldRenderer {
       );
     }
     this.forWater.shoreLights = out;
+  }
+
+  /** The frost in steps, so that what stands in the ice is not looked at every frame. */
+  private frostSeen = 0;
+  /**
+   * The frost the waters freeze by (weather.ts), what it does a day, and the snow that falls, 0 to
+   * 1; `days` have passed since the last call. Only the water's own drawing has ice.
+   */
+  setFrost(frost: number, aDay: number, falls: number, days: number) {
+    const { ice } = this.forWater,
+      ease = (from: number, to: number, pace: number) =>
+        from + Math.max(-pace * days, Math.min(pace * days, to - from));
+    ice.frost = this.water?.drawn ? frost : 0;
+    ice.thaw = ease(ice.thaw, aDay < 0 ? 1 : 0, 2);
+    // the wind sweeps some of it off again, and a thaw takes it all
+    ice.snow =
+      ice.thaw > 0.5
+        ? ease(ice.snow, 0, 1.2)
+        : ease(ice.snow, falls ? 1 : 0.4, falls ? 3 * falls : 0.2);
+    if (frost === 0) ice.snow = 0.4;
+    this.frostSeen = Math.ceil(ice.frost * 50) / 50;
+  }
+  /** The water of tile (x, y) is closed by ice that holds. */
+  iced(x: number, y: number) {
+    return icedAt(this.map, this.frostSeen, x, y);
+  }
+  /** A river is closed down to its middle, where it holds out longest (water/ice.ts). */
+  private closed(x: number, y: number) {
+    if (this.frostSeen <= 0) return false;
+    const need = iceOf(this.map)[y * this.map.w + x];
+    return need !== NEVER && this.frostSeen > need / ICE_STEPS + 0.24;
   }
 
   /** Hands the water's shader the frame (water/parts.ts). */

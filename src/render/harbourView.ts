@@ -116,6 +116,15 @@ export class Jetties {
     this.setNight(this.night);
   }
 
+  /** Which harbours lie in the ice; `iced` says it of a tile. */
+  freeze(iced: (x: number, y: number) => boolean) {
+    this.places = this.places.map((p, k) => {
+      const { water } = this.harbours[k],
+        shut = water.filter((t) => iced(t.x, t.y)).length * 2 > water.length;
+      return shut === !!p.iced ? p : { ...p, iced: shut };
+    });
+  }
+
   private sprite(key: string, x: number, y: number, parent: Container) {
     if (!this.host.atlas.has(key)) return null;
     const f = this.host.atlas.get(key),

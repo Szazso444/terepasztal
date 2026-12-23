@@ -129,6 +129,7 @@ import { ValleyMist } from './render/valleyMist';
 import {
   Weather,
   SEASON_FX,
+  frostADay,
   seasonOf,
   productionMul,
   setSeasonOffset,
@@ -4014,6 +4015,13 @@ export class Game implements UiHost {
       );
     else this.world.rest();
     this.world.wind = this.weather.wind;
+    const cold = this.settings.weather;
+    this.world.setFrost(
+      cold ? this.weather.frost : 0,
+      cold ? frostADay(this.clock.day, this.weather.kind, this.weather.visible) : 0,
+      this.season === 'winter' && this.weather.kind === 'rain' ? this.weather.visible : 0,
+      (dt * this.clock.speed) / daySeconds(),
+    );
     // paused, the weather does not tick, so a rain that began (or a setting turned on) meanwhile
     // would stay invisible: let what shows catch up with the weather in force in real time
     if (!this.clock.speed && this.settings.weather)
