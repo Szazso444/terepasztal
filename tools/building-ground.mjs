@@ -213,7 +213,7 @@ export function placeDefs(root = '.') {
     for (const d of data(file))
       if (!d.bridge) out.push({ family: d.id, id: d.id, kind: 'works', def: d });
   for (const d of data('decor.json'))
-    if (!d.onTrack && !d.power)
+    if (!d.onTrack && !d.power && !d.highVoltage)
       out.push({ family: d.id, id: d.id, kind: d.residents ? 'house' : 'service', def: d });
   return out;
 }

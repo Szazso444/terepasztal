@@ -635,7 +635,7 @@ describe(`the ground data of the ${GROUP} frames`, () => {
           .map((d) => d.id),
       ),
       ...read('decor.json')
-        .filter((d) => !d.onTrack && !d.power)
+        .filter((d) => !d.onTrack && !d.power && !d.highVoltage)
         .map((d) => d.id),
     ]);
     // the Maglev Depot is an open platform on legs beside its line: no wall stands on the ground,
