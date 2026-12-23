@@ -180,7 +180,7 @@ def bales(root):
 
 
 def crates(root):
-    woods = [material(f'plank{i}', plank(k)) for i, k in enumerate((.15, .42, 1.25))]
+    woods = [material(f'plank{i}', plank(k)) for i, k in enumerate((.17, .5, 1.25))]
     c, dark, strap = material('cloth', cloth), material('gap', flat(.05)), material('strap', flat(.06)); base = 7.4 / UP
     def crate(x, y, zz, l, w, h, wood, turn=0, straps=False):
         p = woods[wood]
@@ -202,8 +202,8 @@ def crates(root):
         m = bpy.data.meshes.new('sack'); bm.to_mesh(m); bm.free()
         add(m, c, (x, y, base + zz), (0, 0, turn), (.1, .066, .05), root, True)
     # a big strapped case, two lots of smaller ones beside it, sacks at the end: gaps between them all
-    crate(-.21, 0, 0, .24, .3, .2, 1, straps=True); crate(-.25, .05, .214, .13, .14, .09, 2, .15)
-    crate(.035, .1, 0, .16, .15, .14, 0); crate(.035, -.09, 0, .16, .16, .17, 2); crate(.03, .1, .147, .12, .11, .13, 2, .2)
+    crate(-.21, 0, 0, .24, .3, .2, 2, straps=True); crate(-.25, .05, .214, .13, .14, .09, 0, .15)
+    crate(.035, .1, 0, .16, .15, .14, 0); crate(.035, -.09, 0, .16, .16, .17, 1); crate(.03, .1, .147, .12, .11, .13, 2, .2)
     for x, y, zz, t in ((.26, .1, .05, .1), (.265, -.03, .05, -.1), (.255, -.15, .05, .15), (.26, .035, .135, .3)): sack(x, y, zz, t)
 
 
