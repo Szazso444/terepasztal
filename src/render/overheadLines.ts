@@ -9,7 +9,7 @@ import { Container, Graphics, Rectangle, Sprite } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import type { AtlasRegistry } from '../engine/atlas';
 import type { SupplyKind } from '../sim/catenary';
-import { mastFrame, STAY_ANCHOR_FRAME } from '../art/electric';
+import { mastFrame, MAST_TURNS, STAY_ANCHOR_FRAME } from '../art/electric';
 import { setOwnTint } from './atmosphere';
 import { StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
 import {
@@ -243,11 +243,11 @@ export class OverheadLines {
 
   /** The mast picture whose bracket reaches the wire, where one does. */
   private pictured(m: MastPlan): string | null {
-    const turn = Math.PI / 4,
+    const turn = (Math.PI * 2) / MAST_TURNS,
       off = Math.abs(m.toTrack - Math.round(m.toTrack / turn) * turn),
       frame = mastFrame(m.toTrack);
     // a picture's bracket is at the open line's height
-    return !m.low && off < 0.09 && Math.abs(m.reach - MAST_REACH) < 0.02 && this.atlas?.has(frame)
+    return !m.low && off < 0.2 && Math.abs(m.reach - MAST_REACH) < 0.02 && this.atlas?.has(frame)
       ? frame
       : null;
   }

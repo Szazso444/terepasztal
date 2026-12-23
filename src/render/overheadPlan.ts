@@ -4,7 +4,7 @@
  * line the trains run on, through curves, switches, crossings, slopes and bridges. Free of Pixi.
  */
 import { tileToWorld, type Vec2 } from '../engine/iso';
-import { MAST, STAY_ANCHOR } from '../art/electric';
+import { MAST, MAST_TURNS, STAY_ANCHOR } from '../art/electric';
 import { UP_TILE_PX } from '../sim/body';
 import type { SupplyKind } from '../sim/catenary';
 import { linkPoints } from '../world/trackGeom';
@@ -39,14 +39,19 @@ const RAMP = 2.5;
 /** A stay's block: how far out from the mast, away from the track, and past the end, tiles. */
 const STAY_OUT = 0.22,
   STAY_PAST = 0.3;
+/** The turn between two mast pictures, radians. */
+const MAST_STEP = (Math.PI * 2) / MAST_TURNS;
 /** Sample step along a wire, tiles. */
 const STEP = 0.125;
 /**
- * A wire into a shed ends on the wall over its door: how far inside the footprint the painted wall
- * stands, tiles, and the carrier's height there, over the contact wire.
+ * A wire into a shed comes down over its last span and ends on the gable, above the arch and under
+ * the roof's edge: the contact wire's height there, metres, and how far inside the footprint the
+ * painted wall stands, tiles. A long shed is the lower one.
  */
-export const DOOR_IN = 0.2;
-export const WALL_CARRIER_M = WIRE_M + 0.55;
+export const SHED_WALL = { m: 5.5, inset: 0.2 };
+export const LONG_SHED_WALL = { m: 4.9, inset: 0.08 };
+/** The carrier's height on the wall, over the contact wire. */
+export const WALL_CARRIER_M = 0.45;
 /** On a curve the carrier hangs nearly taut, so that it bows as the contact wire under it does. */
 const CURVE_SAG = 0.15;
 /** Droppers stand this far apart or nearly, tiles, and no nearer a switch than `AT_SWITCH`. */
@@ -67,8 +72,8 @@ export interface OverheadSource {
   tunnel(x: number, y: number): boolean;
   /** what holds a tile against a mast: 'hard' is a station, a works, a house, decor or a road */
   ground(tx: number, ty: number): 'hard' | 'water' | null;
-  /** an engine shed stands over the tile: the wire ends on the wall over its door */
-  shed?(x: number, y: number): boolean;
+  /** an engine shed stands over the tile (true: `SHED_WALL`): the wire ends on its wall */
+  shed?(x: number, y: number): boolean | typeof SHED_WALL;
   /** the depth what hangs at a tile position stays under, for a building that stands before it */
   cap?(x: number, y: number): number;
 }
@@ -192,6 +197,8 @@ function resample(pts: readonly Vec2[], step: number): Vec2[] {
   for (let i = 0; i <= n; i++) out.push(pointAt(pts, at, (length * i) / n));
   return out;
 }
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 function arcs(pts: readonly Vec2[]): number[] {
   const at = [0];
@@ -428,15 +435,15 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
     const a = onRun(run, end ? run.length : 0);
     return { x: end ? a.tx : -a.tx, y: end ? a.ty : -a.ty };
   };
-  /** which ends of each run go into a shed */
+  /** the wall each end of each run goes into, where it goes into a shed */
   const walls = runs.map((run) =>
     ([0, 1] as const).map((end) => {
       const node = run.ends[end],
-        o = outward(run, end);
-      return (
-        node.edges.length === 1 &&
-        !!source.shed?.(Math.round(node.x + o.x * 0.1), Math.round(node.y + o.y * 0.1))
-      );
+        o = outward(run, end),
+        shed =
+          node.edges.length === 1 &&
+          source.shed?.(Math.round(node.x + o.x * 0.1), Math.round(node.y + o.y * 0.1));
+      return shed === true ? SHED_WALL : shed || null;
     }),
   );
 
@@ -587,9 +594,26 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
   const anchors: WallAnchor[] = [];
   runs.forEach((run, r) => {
     const supports = held[r],
-      taut = tautOf(run, supports),
       [inA, inB] = walls[r],
-      high = [inA ? WALL_CARRIER_M : CARRIER_M, inB ? WALL_CARRIER_M : CARRIER_M] as const,
+      // a span that comes down to a wall sags little, to stay over the contact wire
+      taut = tautOf(run, supports).map((t, i) =>
+        (inA && i === 0) || (inB && i === supports.length - 2) ? Math.min(t, CURVE_SAG) : t,
+      ),
+      high = [
+        inA ? inA.m + WALL_CARRIER_M : CARRIER_M,
+        inB ? inB.m + WALL_CARRIER_M : CARRIER_M,
+      ] as const,
+      /** how much lower than on open line the contact wire hangs at arc `s`, towards a wall */
+      lower = (s: number) => {
+        let drop = 0;
+        for (const [wall, at, from] of [
+          [inA, 0, supports[1]],
+          [inB, run.length, supports[supports.length - 2]],
+        ] as const)
+          if (wall && from !== at)
+            drop = Math.max(drop, (WIRE_M - wall.m) * clamp01((s - from) / (at - from)));
+        return drop;
+      },
       // evenly spaced along each span, and none where the two ways of a switch still run together
       hung = supports.slice(1).flatMap((to, i) => {
         const from = supports[i],
@@ -610,17 +634,18 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
             drop = dropAt(p);
           return {
             top: screen(p, p, carrierAt(supports, along(u), taut, high) - drop),
-            low: screen(p, p, WIRE_M - drop),
+            low: screen(p, p, WIRE_M - drop - lower(along(u))),
           };
         };
-      const contact = edge.pts.map((p) => {
-        const s = screen(p, p, WIRE_M - dropAt(p));
+      const contact = edge.pts.map((p, i) => {
+        const s = screen(p, p, WIRE_M - dropAt(p) - lower(along(at[i])));
         return { x: p.x, y: p.y, sx: s.x, sy: s.y };
       });
       // the run's ends this piece reaches that go on to the face of a wall
       const walled = ([0, 1] as const).filter(
         (end) => walls[r][end] && Math.abs(end ? from + edge.length - run.length : from) < 1e-6,
       );
+
       const carrier: Vec2[] = [],
         carrierShade: number[] = [],
         contactShade = at.map((u) => shadeAt(supports, along(u))),
@@ -646,10 +671,11 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
       for (const end of walled) {
         const o = outward(run, end),
           node = run.ends[end],
-          face = { x: node.x + o.x * DOOR_IN, y: node.y + o.y * DOOR_IN },
+          spec = walls[r][end]!,
+          face = { x: node.x + o.x * spec.inset, y: node.y + o.y * spec.inset },
           out = { x: face.x - o.x * 0.1, y: face.y - o.y * 0.1 },
-          low = WIRE_M - dropAt(node),
-          top = WALL_CARRIER_M - dropAt(node),
+          low = spec.m - dropAt(node),
+          top = low + WALL_CARRIER_M,
           rail = (p: Vec2, m: number) => screen(p, node, m),
           wall: WirePoint = {
             ...face,
@@ -749,8 +775,10 @@ function mastFoot(
   for (let step = 0; step < 2; step++)
     for (const side of [1, -1]) {
       const reach = MAST_REACH + step,
-        nx = -ty * side,
-        ny = tx * side,
+        // turned to a heading there is a mast picture for, so that its bracket ends on the wire
+        turned = Math.round(Math.atan2(-tx * side, ty * side) / MAST_STEP) * MAST_STEP,
+        nx = -Math.cos(turned),
+        ny = -Math.sin(turned),
         foot = { x: p.x + nx * reach, y: p.y + ny * reach };
       let cost = step * 20,
         clear = true,
