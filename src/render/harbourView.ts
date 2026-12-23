@@ -9,7 +9,7 @@ import { depthKey, Dir } from '../engine/iso';
 import type { FloatHost } from './boatView';
 import { seaward, type Harbour } from '../sim/harbour';
 import { at } from './harbourBoats';
-import { yardOf } from './harbourYard';
+import { yardOf, type YardPiece } from './harbourYard';
 import { JETTY } from './water/boats';
 import type { Mirrors } from './water/mirror';
 import type { HarbourAt, StandsInWater, WaterLamp } from './water/parts';
@@ -72,6 +72,9 @@ export class Jetties {
   private harbours: readonly Harbour[] = [];
   private yard: Sprite[] = [];
   private yardKey = '';
+  private lying: readonly YardPiece[] = [];
+  /** changes with what the harbours hold (`holds`) */
+  version = 0;
   private sinceYard = 0;
   private list: Jetty[] = [];
   private shown = true;
@@ -100,17 +103,16 @@ export class Jetties {
         })),
       ),
     );
-    this.lanterns = harbours.flatMap((h) => [
-      ...LAMPS.map(({ far, side }) => ({ ...at(h, far, side), up: LAMP_HEIGHT })),
-      // the look-out's windows, where the quay faces the camera and its tower shows in the water
-      ...(HOUSE[h.rot] ? [{ ...at(h, 0.22, 0.58), up: 36 }] : []),
-    ]);
+    this.lanterns = harbours.flatMap((h) =>
+      LAMPS.map(({ far, side }) => ({ ...at(h, far, side), up: LAMP_HEIGHT })),
+    );
     this.harbours = harbours;
     this.places = harbours.map((h) => {
       const c = at(h, 0, 0),
         o = at(h, 1, 0);
       return { x: c.x, y: c.y, outX: o.x - c.x, outY: o.y - c.y };
     });
+    this.version++;
     this.layYard();
     this.setTint(this.host.tint());
     this.setNight(this.night);
@@ -174,10 +176,14 @@ export class Jetties {
 
   /** What lies on the shore beside the harbours, wherever there is room for it now. */
   private layYard() {
-    const pieces = this.harbours.flatMap((h) => yardOf(this.host.map, h, this.host.bare)),
+    const pieces = this.harbours.flatMap((h) =>
+        yardOf(this.host.map, h, this.host.clear, this.host.free),
+      ),
       key = pieces.map((p) => `${p.id},${p.x},${p.y},${p.rot}`).join(';');
     if (key === this.yardKey) return;
     this.yardKey = key;
+    this.lying = pieces;
+    this.version++;
     for (const s of this.yard) s.destroy();
     this.yard = [];
     for (const p of pieces) {
@@ -187,6 +193,22 @@ export class Jetties {
       s.tint = this.host.tint();
       this.yard.push(s);
     }
+  }
+  /** Whether (x, y) is a jetty's own water or under a piece of a yard: nothing else stands there. */
+  holds(x: number, y: number): boolean {
+    return (
+      this.lying.some((p) => Math.hypot(p.x - x, p.y - y) < (p.id === 'slip' ? 0.6 : 0.45)) ||
+      this.places.some((h) => {
+        const far = (x - h.x) * h.outX + (y - h.y) * h.outY,
+          side = Math.abs((y - h.y) * h.outX - (x - h.x) * h.outY);
+        return far > 0.4 && far < JETTY.end + 0.6 && side < 1.15;
+      })
+    );
+  }
+  /** The tiles of the harbours' water and yards. */
+  *heldTiles(): Generator<{ x: number; y: number }> {
+    for (const h of this.harbours) yield* h.water;
+    for (const p of this.lying) yield* p.tiles;
   }
   /** A frame: the yard makes room for what is built, and spreads again where that goes. */
   update(dt: number) {

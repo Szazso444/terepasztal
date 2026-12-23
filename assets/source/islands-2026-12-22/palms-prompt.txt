@@ -1,0 +1,11 @@
+Paint a sprite sheet of the palms and trees of a small warm sea island for an isometric game.
+Image 1 and image 2 are look references only: copy their painted pixel-art finish, their crisp small leaf and stone clusters, their greens and creams, and the scale of detail; copy none of their layout, objects, water, train or bridge.
+Camera for every piece: orthographic 2:1 isometric, looking down at about 30 degrees, no perspective.
+Layout: a strict grid of 3 columns by 3 rows, 9 cells, one separate piece centred in each cell, wide empty gaps, nothing touching another cell or the picture's edge, all pieces drawn at one common scale (a tall palm fills about 85 percent of the height of its cell).
+Every palm is a real coconut palm: a slender, slightly swollen, ringed grey-brown trunk with a curve of its own, and a full round crown of 14 to 18 long feathery fronds, each frond with a pale midrib and many narrow hanging leaflets, sunlit yellow-green on the upper left fronds, deep blue-green under the crown, two or three dry ochre fronds hanging, a few coconuts. No thick, short, banana-like leaves.
+The pieces, row by row, left to right. This list is complete; nothing else is in the picture.
+Row 1: (1) one tall palm whose trunk bends to the LEFT. (2) one tall palm whose trunk bends to the RIGHT. (3) one tall palm with an almost straight trunk.
+Row 2: (4) a pair of palms from one root, one tall leaning left, one shorter leaning right. (5) a grove of three palms of different heights, their crowns overlapping, with low ferns and broad leaves round their feet. (6) a low palm leaning far out to the LEFT, nearly lying, its crown lifted at the end.
+Row 3: (7) a young palm without a trunk, a fountain of fronds from the ground. (8) a small spreading sea-almond tree, wider than tall, flat layered crown of round leaves, some of them red. (9) a clump of banana-like broad-leaved plants with three orange-red flowers.
+One warm sun from the UPPER LEFT: left and top sides brightest and warm, right and lower sides in cool blue-green shade, the same on every piece. Broad painted colour clusters, crisp dark edges at the lower right side only, no noise, no glow, no text, no letters, no numbers, no grid lines.
+Background: fully transparent. No ground, no sand, no water, no foam, no drop shadow, no cast shadow under any piece.

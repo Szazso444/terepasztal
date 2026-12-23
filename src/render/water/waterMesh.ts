@@ -15,6 +15,8 @@ import { Terrain } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
 import { channelsOf } from '../waterPaint';
 import type { Shallows } from './boats';
+import { COAST_TILES } from '../edgeCoast';
+import { EDGE_SEA, coastSide, rimmed, withoutRim } from './edge';
 import { WAY_RES, FIELD_RES, buildField, sightOf, type FieldHost, type WaterField } from './field';
 import { NOISE_SIZE, noisePixels } from './noise';
 import { WATER_PARTS, type Uniforms, type WaterFrame, type WaterPart } from './parts';
@@ -54,6 +56,9 @@ const SIGHT_DROP = 32;
 const FALL_NEAR = 0.6,
   FALL_FAR = 1.1;
 
+/** Tiles the sea takes to come down from the ground's height at the map's outline to its own. */
+const EDGE_FALLS = 1;
+
 /** One pass: the water itself, or its light over the night. */
 interface Pass {
   mesh: Mesh<MeshGeometry, Shader>;
@@ -66,7 +71,11 @@ export class WaterMesh {
   readonly root = new Container({ eventMode: 'none' });
   /** over the night overlay; empty while no part has light */
   readonly light = new Container({ eventMode: 'none' });
+  /** the sea past the two lower edges, which lies before the map: over all that stands on it */
+  readonly front = new Container({ eventMode: 'none' });
+  /** the field with the rim of sea round the map (edge.ts) */
   field: WaterField | null = null;
+  private frontMesh: Mesh<MeshGeometry, Shader> | null = null;
   private passes: Pass[] = [];
   private geometry: MeshGeometry | null = null;
   private pictures = new Map<string, TextureSource>();
@@ -75,6 +84,8 @@ export class WaterMesh {
   private near: BufferImageSource | null = null;
   private lie: BufferImageSource | null = null;
   private way: BufferImageSource | null = null;
+  /** how much of the sea past the map's outline shows: the far view takes it away */
+  rimShown = 1;
   private failed = false;
   private checked = false;
   /** the field is to be worked out again, the mesh laid again */
@@ -83,11 +94,19 @@ export class WaterMesh {
   private readonly fieldHost: FieldHost;
 
   constructor(private readonly host: WaterMeshHost) {
-    this.root.visible = this.light.visible = false;
+    this.root.visible = this.light.visible = this.front.visible = false;
+    // in tiles of the map with its rim
+    const { w, h } = host.map,
+      E = EDGE_SEA,
+      wide = w + 2 * E;
     this.fieldHost = {
-      over: (x, y) => this.over(x, y),
-      screened: (x, y) => this.screened(x, y),
-      lag: (i) => host.lag(i),
+      over: (x, y) => this.over(x - E, y - E),
+      screened: (x, y) => this.screened(x - E, y - E),
+      lag: (i) => {
+        const x = Math.max(0, Math.min(w - 1, (i % wide) - E)),
+          y = Math.max(0, Math.min(h - 1, Math.floor(i / wide) - E));
+        return host.lag(y * w + x);
+      },
     };
     this.root.on('destroyed', () => {
       this.drop();
@@ -148,10 +167,12 @@ export class WaterMesh {
     this.failed = true;
     console.error(`Water: ${reason}; the painted water stands in`);
     this.drop();
-    this.root.visible = this.light.visible = false;
+    this.root.visible = this.light.visible = this.front.visible = false;
     this.host.lost();
   }
   private drop() {
+    this.frontMesh?.destroy();
+    this.frontMesh = null;
     for (const p of this.passes) {
       p.mesh.destroy();
       p.mesh.shader?.destroy();
@@ -188,7 +209,7 @@ export class WaterMesh {
     for (const i of tiles) this.bare ||= this.beside(i % w, Math.floor(i / w), REACH);
     for (const i of again)
       if (this.beside(i % w, Math.floor(i / w), 1)) {
-        sightOf(this.field, this.fieldHost, i % w, Math.floor(i / w));
+        sightOf(this.field, this.fieldHost, (i % w) + EDGE_SEA, Math.floor(i / w) + EDGE_SEA);
         changed = true;
       }
     if (changed) this.lie?.update();
@@ -209,7 +230,7 @@ export class WaterMesh {
   private screened(x: number, y: number) {
     const { map, elevation } = this.host,
       { w, h } = map;
-    if (!this.beside(x, y, 0)) return false;
+    if (x < 0 || y < 0 || x >= w || y >= h || !this.beside(x, y, 0)) return false;
     if (channelsOf(map, DEFAULT_RELIEF.step).falls.has(y * w + x)) return true;
     const own = elevation(x, y);
     for (let v = y; v <= Math.min(h - 1, y + 2); v++)
@@ -237,7 +258,9 @@ export class WaterMesh {
     this.stale = false;
     this.drop();
     const { map } = this.host;
-    this.field = buildField(map, this.fieldHost);
+    this.field = buildField(rimmed(map), this.fieldHost, (x, y) =>
+      coastSide(x - EDGE_SEA, y - EDGE_SEA, map.w, map.h),
+    );
     if (!this.field) return;
     const { w, h, near, lie, way } = this.field;
     this.near = picture(near, w * FIELD_RES, h * FIELD_RES);
@@ -254,37 +277,52 @@ export class WaterMesh {
     }
     this.bare = true;
   }
-  /** The tiles the mesh lies on: the water, and the ground at its level within REACH of it. */
+  /**
+   * The tiles the mesh lies on: the water, the ground at its level within REACH of it, the coast
+   * along the map's outline at whatever height, and the sea past it, whose part before the map is a
+   * mesh of its own.
+   */
   private lay() {
     this.bare = false;
     const { map, elevation, revealed } = this.host,
       { w, h, terrain } = map,
-      positions: number[] = [],
-      tiles: number[] = [],
-      indices: number[] = [];
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        if (!revealed(x, y) || !this.beside(x, y, REACH)) continue;
-        const z = elevation(x, y);
-        if (terrain[y * w + x] !== Terrain.Water && !this.beach(x, y, z)) continue;
-        const k = positions.length / 2;
-        for (const [a, b] of [
-          [-0.5, -0.5],
-          [0.5, -0.5],
-          [0.5, 0.5],
-          [-0.5, 0.5],
-        ]) {
-          positions.push((x + a - y - b) * 32, (x + a + y + b) * 16 + z);
-          tiles.push(x + a, y + b);
+      E = EDGE_SEA,
+      main = new Tiles(),
+      front = new Tiles(),
+      inX = (x: number) => Math.max(0, Math.min(w - 1, x)),
+      inY = (y: number) => Math.max(0, Math.min(h - 1, y));
+    /** the height the coast and the sea past it have at a tile's corner */
+    const shoreLift = (x: number, y: number) => {
+      const past = Math.max(-0.5 - x, x + 0.5 - w, -0.5 - y, y + 0.5 - h, 0);
+      if (past >= EDGE_FALLS) return 0;
+      // water that touches the corner lies level, and the coast runs on from it without a gap
+      for (const dy of [-0.5, 0.5])
+        for (const dx of [-0.5, 0.5]) {
+          const u = inX(Math.round(x + dx)),
+            v = inY(Math.round(y + dy));
+          if (terrain[v * w + u] === Terrain.Water) return elevation(u, v);
         }
-        indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      return elevation(
+        Math.max(-0.4999, Math.min(w - 0.5001, x)),
+        Math.max(-0.4999, Math.min(h - 0.5001, y)),
+      );
+    };
+    for (let y = -E; y < h + E; y++)
+      for (let x = -E; x < w + E; x++) {
+        if (!revealed(inX(x), inY(y))) continue;
+        if (x < 0 || y < 0 || x >= w || y >= h) {
+          (x >= 0 && y >= 0 ? front : main).add(x, y, shoreLift);
+          continue;
+        }
+        const z = elevation(x, y),
+          near = this.beside(x, y, REACH);
+        const water = terrain[y * w + x] === Terrain.Water;
+        // the coast first: a beach on the outline has to meet the sea past it corner for corner
+        if (!water && this.coast(x, y)) main.add(x, y, shoreLift);
+        else if (near && (water || this.beach(x, y, z))) main.add(x, y, () => z);
       }
     const old = this.geometry;
-    this.geometry = new MeshGeometry({
-      positions: Float32Array.from(positions),
-      uvs: Float32Array.from(tiles),
-      indices: Uint32Array.from(indices),
-    });
+    this.geometry = main.geometry();
     if (!this.passes.length) {
       this.addPasses(this.geometry);
       // Pixi hands over its renderer on every frame the water is on the stage; the first is enough
@@ -295,7 +333,26 @@ export class WaterMesh {
         };
     } else for (const p of this.passes) p.mesh.geometry = this.geometry;
     old?.destroy();
-    this.root.visible = indices.length > 0;
+    this.root.visible = main.count > 0;
+    const before = this.frontMesh?.geometry;
+    if (this.frontMesh) this.frontMesh.geometry = front.geometry();
+    else {
+      this.frontMesh = new Mesh({
+        geometry: front.geometry(),
+        shader: this.passes[0].mesh.shader!,
+      });
+      this.front.addChild(this.frontMesh);
+    }
+    before?.destroy();
+    this.front.visible = front.count > 0;
+  }
+  /** Whether the coast along the map's outline comes in over tile (x, y), or near it. */
+  private coast(x: number, y: number) {
+    const { w, h } = this.host.map;
+    if (Math.min(x, y, w - 1 - x, h - 1 - y) > COAST_TILES) return false;
+    for (const dy of [-0.5, 0, 0.5])
+      for (const dx of [-0.5, 0, 0.5]) if (coastSide(x + dx, y + dy, w, h) > -0.5) return true;
+    return false;
   }
   private beach(x: number, y: number, z: number) {
     const { map, elevation } = this.host,
@@ -331,7 +388,8 @@ export class WaterMesh {
       const { map } = this.host;
       (common.uniforms.uMap as Float32Array).set([map.w, map.h]);
       (common.uniforms.uOrigin as Float32Array).set([originOf(map).originX, originOf(map).originY]);
-      for (const { part, uniforms } of parts) part.site?.({ map, field: this.field! }, uniforms);
+      const site = { map, field: withoutRim(this.field!), elevation: this.host.elevation };
+      for (const { part, uniforms } of parts) part.site?.(site, uniforms);
       const shader = new Shader({
           glProgram: GlProgram.from({
             vertex: VERTEX,
@@ -370,6 +428,7 @@ export class WaterMesh {
       (u.uTint as Float32Array).set(frame.tint);
       u.uLife = frame.life;
       u.uZoom = frame.zoom;
+      u.uRimShown = this.rimShown;
       for (let k = 0; k < parts.length; k++) parts[k].part.update?.(frame, parts[k].uniforms);
     }
   }
@@ -380,6 +439,35 @@ const originOf = ({ originX, originY }: LandscapeMap) => ({
   originX: ((originX % 4096) + 4096) % 4096,
   originY: ((originY % 4096) + 4096) % 4096,
 });
+/** The tiles of a mesh as they are gathered: two triangles each. */
+class Tiles {
+  private readonly positions: number[] = [];
+  private readonly uvs: number[] = [];
+  private readonly indices: number[] = [];
+  get count() {
+    return this.indices.length;
+  }
+  add(x: number, y: number, lift: (x: number, y: number) => number) {
+    const k = this.positions.length / 2;
+    for (const [a, b] of [
+      [-0.5, -0.5],
+      [0.5, -0.5],
+      [0.5, 0.5],
+      [-0.5, 0.5],
+    ]) {
+      this.positions.push((x + a - y - b) * 32, (x + a + y + b) * 16 + lift(x + a, y + b));
+      this.uvs.push(x + a, y + b);
+    }
+    this.indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  geometry() {
+    return new MeshGeometry({
+      positions: Float32Array.from(this.positions),
+      uvs: Float32Array.from(this.uvs),
+      indices: Uint32Array.from(this.indices),
+    });
+  }
+}
 
 function picture(pixels: Uint8Array, width: number, height: number, repeats = false) {
   return new BufferImageSource({

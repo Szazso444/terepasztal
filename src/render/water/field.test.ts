@@ -126,6 +126,18 @@ describe("the water's field", () => {
     }
   });
 
+  it('keeps the bottom of a lake in sight, however wide it is, and not that of the sea', () => {
+    const deepest = (biome: Biome) => {
+      const m = emptyMap(9, N, N, Terrain.Water);
+      m.biome.fill(biome);
+      for (let k = 0; k < N; k++)
+        for (const i of [k, k * N, k * N + N - 1, (N - 1) * N + k]) m.terrain[i] = Terrain.Grass;
+      return buildField(m)!.near.reduce((d, v, k) => (k % 4 === 2 && v > d ? v : d), 0);
+    };
+    expect(deepest(Biome.Lake)).toBeLessThan(230);
+    expect(deepest(Biome.Ocean)).toBe(255);
+  });
+
   it('points to the shore', () => {
     const f = buildField(island(Terrain.Sand))!;
     for (let k = 0; k < 32; k++) {

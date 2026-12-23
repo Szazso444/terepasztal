@@ -14,7 +14,8 @@ export interface AfloatView {
   /** its place, in map tiles */
   x: number;
   y: number;
-  /** the way it heads, radians from +x toward +y in tiles */
+  /** the way it heads, radians from +x toward +y in tiles; a lighthouse's beam: of the screen,
+   * the 2:1 flattening taken out */
   angle: number;
   /** tiles a second through the water, below 0 astern; 0 at a berth, at anchor, for a bird */
   speed: number;
@@ -47,6 +48,8 @@ export interface StandsInWater {
   /** half its footing at the waterline, in tiles */
   r: number;
   kind: 'stone' | 'pile';
+  /** a rock: the points where it meets the water, x and y by turns, in tiles from its place */
+  foot?: readonly number[];
 }
 
 /** A lantern that hangs over the water: its foot in map tiles, its height in world pixels. */
@@ -54,6 +57,15 @@ export interface WaterLamp {
   x: number;
   y: number;
   up: number;
+}
+
+/** A lit window by the water, in world pixels: the foot of what it is in, and its height over it. */
+export interface ShoreLight {
+  x: number;
+  y: number;
+  up: number;
+  /** 0 to 1 */
+  bright: number;
 }
 
 /** What a frame hands every part. One object, refilled: a part copies what it keeps. */
@@ -83,12 +95,16 @@ export interface WaterFrame {
   lanterns: readonly WaterLamp[];
   /** The harbours themselves; a new list when one comes or goes. */
   harbours: readonly HarbourAt[];
+  /** The lit windows of the buildings by the water; a new list when they change. */
+  shoreLights: readonly ShoreLight[];
 }
 
 /** What a part is made from; asked for again when the terrain changes. */
 export interface WaterSite {
   map: LandscapeMap;
   field: WaterField;
+  /** screen offset of the ground or the water at a map point (negative is up) */
+  elevation(x: number, y: number): number;
 }
 
 /** One uniform as Pixi takes it: `{ value: 0, type: 'f32' }`, `'vec2<f32>'`, ... */

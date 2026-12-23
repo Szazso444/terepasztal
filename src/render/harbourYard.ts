@@ -47,6 +47,7 @@ export function yardOf(
   map: GameMap,
   h: Harbour,
   clear: (x: number, y: number) => boolean,
+  free: (x: number, y: number, r: number) => boolean = () => true,
 ): YardPiece[] {
   const shore = shoreOf(map),
     out: YardPiece[] = [],
@@ -81,6 +82,10 @@ export function yardOf(
         tiles = lies(middle, side, SLIP.half, SLIP.side, true);
       if (
         !tiles ||
+        ![-0.4, 0, 0.4, 0.8].every((f) => {
+          const p = at(h, middle + f, side);
+          return free(p.x, p.y, 0.26);
+        }) ||
         line(far + 0.45, side) < 0.1 ||
         line(far - 0.35, side) > -0.1 ||
         Math.abs(line(far, side - SLIP.side)) > 0.2 ||
@@ -106,7 +111,7 @@ export function yardOf(
         continue;
       if (shore.beach(p.x, p.y) < 0.6 || !room(far, side, r)) continue;
       const tiles = lies(far, side, 0.25, 0.25, false);
-      if (!tiles) continue;
+      if (!tiles || !free(p.x, p.y, r)) continue;
       out.push({ id, ...p, rot: h.rot, tiles });
       break;
     }

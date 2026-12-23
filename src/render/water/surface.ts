@@ -1,20 +1,19 @@
-import type { TextureSource } from 'pixi.js';
-import { crestTexture, gustTexture, rippleTexture, swellTexture } from '../waterMotion';
+import { BufferImageSource, type TextureSource } from 'pixi.js';
+import { rippleTexture } from '../waterMotion';
 import type { WaterFrame, WaterPart } from './parts';
+import { SURFACE_SIZE, surfacePixels } from './surfacePaint';
 
 /**
- * What moves on the still water, as waterMotion.ts had it in layers of its own: the ripples that
- * drift in a calm, the fine crests and the long swells that lie across the wind and run down it,
- * and the dark patches of the gusts. The swells fall behind in the shallows (`w.lag`), so they turn
+ * What moves on the still water: the ripples that drift in a calm, the small waves with their bright
+ * crests and the long swells that lie across the wind and run down it, and the dark patches of the
+ * gusts, each at its own speed (surfacePaint.ts has their picture). The swells fall behind in the shallows (`w.lag`), so they turn
  * to meet the shore they run at. Each keeps its own place as the wind changes and as the view
  * moves: where a picture lies is carried along at the middle of the view.
  */
 /** Ground px a tile side spans on the ground plane the wind's pictures are painted for. */
 const TILE_GROUND = 32 * Math.SQRT2;
-/** Tiles a picture spans along the wind and across it: the crests, the swells, the gusts. */
-const CREST = [512 / TILE_GROUND, 1024 / TILE_GROUND],
-  SWELL = [256 / TILE_GROUND, 1024 / TILE_GROUND],
-  GUST = [1024 / TILE_GROUND, 1024 / TILE_GROUND];
+/** Tiles the wind's picture spans, along the wind and across it. */
+const SPAN = SURFACE_SIZE / TILE_GROUND;
 /** World px a repeat of the ripples spans. */
 const RIPPLE = [384, 192];
 /** Each layer of ripples: px a second downwind and across the wind. */
@@ -67,62 +66,90 @@ export const surface: WaterPart = {
     uSurfaceShare: { value: new Float32Array(4), type: 'vec4<f32>' },
   }),
   textures() {
-    const out: Record<string, TextureSource> = {};
-    for (const [name, made] of [
-      ['uSurfaceRipple', rippleTexture()],
-      ['uSurfaceCrest', crestTexture()],
-      ['uSurfaceSwell', swellTexture()],
-      ['uSurfaceGust', gustTexture()],
-    ] as const) {
-      if (!made) throw Error(`the water's picture ${name} could not be painted`);
-      made.source.addressMode = 'repeat';
-      made.source.autoGenerateMipmaps = true;
-      out[name] = made.source;
-    }
+    const out: Record<string, TextureSource> = {
+      uSurfaceWaves: new BufferImageSource({
+        resource: surfacePixels(),
+        width: SURFACE_SIZE,
+        height: SURFACE_SIZE,
+        format: 'rgba8unorm',
+        // the channels are numbers, not a colour with its alpha
+        alphaMode: 'no-premultiply-alpha',
+        scaleMode: 'linear',
+        mipmapFilter: 'nearest',
+        addressMode: 'repeat',
+        autoGenerateMipmaps: true,
+        autoGarbageCollect: false,
+      }),
+    };
+    const ripple = rippleTexture();
+    if (ripple) {
+      ripple.source.addressMode = 'repeat';
+      ripple.source.autoGenerateMipmaps = true;
+      out.uSurfaceRipple = ripple.source;
+    } else if (typeof document !== 'undefined')
+      throw Error("the water's ripples could not be painted");
     return out;
   },
   update(frame, u) {
     run(frame);
     const s = frame.wind.strength,
       blown = smooth(s / 0.2),
+      // a calm sea still breathes
+      moved = 0.16 + 0.84 * blown,
       middle = u.uSurfaceMid as Float32Array,
       at = u.uSurfaceAt as Float32Array,
       drift = u.uSurfaceDrift as Float32Array,
       share = u.uSurfaceShare as Float32Array;
     middle[0] = mid.x;
     middle[1] = mid.y;
-    at[0] = wrap(mid.across, 1024 / TILE_GROUND);
-    at[1] = wrap(mid.swell, SWELL[0]);
-    at[2] = wrap(mid.crest, CREST[0]);
-    at[3] = wrap(mid.gust, GUST[0]);
+    at[0] = wrap(mid.across, SPAN);
+    at[1] = wrap(mid.swell, SPAN);
+    at[2] = wrap(mid.crest, SPAN);
+    at[3] = wrap(mid.gust, SPAN);
     for (let k = 0; k < 2; k++) {
       const bob = 1.5 * Math.sin(frame.clock * 0.45 + (k ? 3.25 : 4.5));
       drift[k * 2] = wrap(drifted[k * 2], RIPPLE[0]);
       drift[k * 2 + 1] = wrap(drifted[k * 2 + 1], RIPPLE[1]) + bob;
     }
-    share[0] = (1 - 0.8 * blown) * frame.life;
-    share[1] = blown * (0.5 + 0.3 * s) * frame.life;
-    share[2] = blown * (0.4 + 0.3 * s) * frame.life;
-    share[3] = blown * (0.05 + 0.06 * s);
+    share[0] = (1 - blown) * frame.life;
+    share[1] = moved * (0.55 + 0.45 * s) * (0.35 + 0.65 * frame.life);
+    // from afar their rows would be the first thing one sees
+    const close = 0.6 + 0.4 * smooth((frame.zoom - 0.5) / 1);
+    share[2] = moved * (0.5 + 0.5 * s) * (0.4 + 0.6 * frame.life) * close;
+    share[3] = blown * (0.5 + 0.5 * s);
   },
   glsl: `
-void surface(inout Water w) {
-  float open = w.wet * (1.0 - w.river) * near01(0.02, 0.35, w.shore) * (1.0 - 0.8 * w.calm);
+vec4 surfaceWaves(vec2 to, float along) {
+  return textureLod(uSurfaceWaves, vec2(to.y + uSurfaceAt.x, to.x + along) * ${(1 / SPAN).toFixed(6)}, max(0.0, 0.3 - log2(uZoom)));
+}
+void surfaceLook(in Water w) {
   vec2 to = downwind(w.p - uSurfaceMid);
-  vec2 rip = w.px / vec2(${RIPPLE[0]}.0, ${RIPPLE[1]}.0);
-  vec4 one = texture(uSurfaceRipple, rip - uSurfaceDrift.xy / vec2(${RIPPLE[0]}.0, ${RIPPLE[1]}.0));
-  vec4 two = texture(uSurfaceRipple,
-    vec2(-1.0, 1.0) * (rip - uSurfaceDrift.zw / vec2(${RIPPLE[0]}.0, ${RIPPLE[1]}.0)));
-  vec4 gust = texture(uSurfaceGust, vec2((to.y + uSurfaceAt.x) / ${GUST[1].toFixed(4)}, (to.x + uSurfaceAt.w) / ${GUST[0].toFixed(4)}));
-  vec4 crest = texture(uSurfaceCrest, vec2((to.y + uSurfaceAt.x) / ${CREST[1].toFixed(4)}, (to.x + uSurfaceAt.z) / ${CREST[0].toFixed(4)}));
-  vec4 swell = texture(uSurfaceSwell, vec2((to.y + uSurfaceAt.x) / ${SWELL[1].toFixed(4)}, (to.x + w.lag + uSurfaceAt.y) / ${SWELL[0].toFixed(4)}));
+  surfaceSwell = surfaceWaves(to, w.lag + uSurfaceAt.y);
+  surfaceCrest = surfaceWaves(to, uSurfaceAt.z);
+}
+void surface(inout Water w) {
+  vec4 swell = surfaceSwell, crest = surfaceCrest;
+  vec4 gust = surfaceWaves(downwind(w.p - uSurfaceMid), uSurfaceAt.w);
+  vec4 one = vec4(0.0), two = vec4(0.0);
+  if (uSurfaceShare.x > 0.0) {
+    vec2 rip = w.px / vec2(${RIPPLE[0]}.0, ${RIPPLE[1]}.0);
+    one = texture(uSurfaceRipple, rip - uSurfaceDrift.xy / vec2(${RIPPLE[0]}.0, ${RIPPLE[1]}.0));
+    two = texture(uSurfaceRipple,
+      vec2(-1.0, 1.0) * (rip - uSurfaceDrift.zw / vec2(${RIPPLE[0]}.0, ${RIPPLE[1]}.0)));
+  }
+  float open = w.wet * (1.0 - w.river) * near01(0.02, 0.5, w.shore) * (1.0 - 0.7 * w.calm);
   if (open <= 0.0) return;
+  // the waves are lower over the shallows, and there the bottom is what one looks at
+  float deep = open * (0.26 + 0.74 * near01(0.25, 0.9, w.depth));
+  float slope = (swell.r - 0.5) * uSurfaceShare.z * 0.50 + (crest.a - 0.5) * uSurfaceShare.y * 0.75;
+  float dark = near01(0.52, 0.80, gust.g) * uSurfaceShare.w;
+  w.color *= 1.0 + deep * (slope * 0.75 - 0.16 * dark);
+  w.color += deep * max(0.0, slope - 0.06) * vec3(0.10, 0.20, 0.22);
+  float dash = crest.b * uSurfaceShare.y * open * (0.55 + 0.9 * dark) * (0.5 + 0.5 * near01(0.1, 0.7, w.depth));
+  w.color = mix(w.color, vec3(0.86, 0.94, 0.94), clamp(dash, 0.0, 0.9));
   float a = w.alpha;
   layTexel(w, one, uSurfaceShare.x * 0.9 * open);
   layTexel(w, two, uSurfaceShare.x * 0.65 * open);
-  layTexel(w, gust, uSurfaceShare.w * open);
-  layTexel(w, crest, uSurfaceShare.y * open);
-  layTexel(w, swell, uSurfaceShare.z * open);
   w.alpha = max(a, w.alpha);
 }`,
 };

@@ -167,6 +167,7 @@ const noRoads = () => ({
   propSprites: new Map(),
   landmarkCover: new Set(),
   banks: {
+    setNight: () => {},
     floaters: { update: () => {}, setNight: () => {} },
     update: () => {},
     drop: () => {},
@@ -561,6 +562,7 @@ describe('a building fitted to the ground', () => {
       harvest: { refresh: () => {} },
       strip: { update: () => {} },
       banks: {
+        setNight: () => {},
         floaters: { update: () => {}, setNight: () => {} },
         update: () => {},
         drop: () => {},
@@ -2883,6 +2885,7 @@ describe('landmarks drawn in the world', () => {
       landmarkMarks: new Map(),
       landmarkCover: new Set(),
       banks: {
+        setNight: () => {},
         floaters: { update: () => {}, setNight: () => {} },
         update: () => {},
         drop: () => {},

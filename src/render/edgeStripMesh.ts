@@ -514,7 +514,7 @@ export function stripColor(dist: number) {
   // tiles past as `stripFade` counts them: the middle of the first tile is half a tile out
   const past = Math.max(1, dist + 0.5),
     k = stripFade(past),
-    near = Math.max(0, 1 - (past - 1) / 3.2);
+    near = Math.max(0, 1 - (past - 1) / 6);
   const [r, g, b] = FILL.map((v, i) => {
     const faded = FADED[i] + (v - FADED[i]) * k;
     return Math.round(faded + (SEA_RGB[i] - faded) * near);

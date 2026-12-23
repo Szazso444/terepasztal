@@ -35,8 +35,8 @@ export interface FloatHost {
   /** the water's shader draws: wakes, foam and shade are its work (water/boats.ts). Its
    * picture of the shore (`near` in water/field.ts), or null while it does not */
   shaded(): Shallows | null;
-  /** clear ground (`clear`) that no plant or stone of the shore stands on either */
-  bare(x: number, y: number): boolean;
+  /** no stone, hut, boat or tree of the shore stands within `r` tiles of (x, y); low plants give way */
+  free(x: number, y: number, r: number): boolean;
   /** what lies in the water of tile `i`: a rock or a reed bed that stays, or pads and the like */
   lies(i: number): 'fixed' | 'loose' | null;
 }
@@ -139,6 +139,10 @@ export class Floaters {
   }
   get lanterns() {
     return this.jetties.lanterns;
+  }
+  /** What the harbours hold for themselves (harbourView.ts), and when that changed. */
+  get held() {
+    return this.jetties;
   }
   get harbours() {
     return this.jetties.places;
@@ -449,7 +453,8 @@ export class Floaters {
       });
     drawn.x = x;
     drawn.y = y;
-    drawn.angle = angle;
+    // a lighthouse heads the way its beam does
+    drawn.angle = f.beam ? this.beamAngle(f) : angle;
     drawn.speed = f.voyage && boat ? boat.speed * pace : 0;
     drawn.half = boat?.half ?? 0;
     drawn.lamp = boat?.lamp ?? (f.id === 'lighthouse' ? LIGHTHOUSE.height : 0);
@@ -600,8 +605,11 @@ export class Floaters {
     if (f.beam) {
       f.beam.position.set(at.x, at.y);
       f.beam.alpha = this.night * alpha;
-      f.beam.children[0].rotation = (this.sailed * BEAM.pace + f.phase) * 2 * Math.PI;
+      f.beam.children[0].rotation = this.beamAngle(f);
     }
+  }
+  private beamAngle(f: Floater) {
+    return (this.sailed * BEAM.pace + f.phase) * 2 * Math.PI;
   }
 }
 
@@ -619,7 +627,7 @@ function beamOf() {
         .lineTo(far * Math.cos(way - BEAM.half), far * Math.sin(way - BEAM.half))
         .lineTo(far * Math.cos(way + BEAM.half), far * Math.sin(way + BEAM.half))
         .closePath()
-        .fill({ color: 0xffe4a0, alpha: 0.012 + 0.07 * (1 - k / steps) ** 1.5 });
+        .fill({ color: 0xffe4a0, alpha: 0.004 + 0.022 * (1 - k / steps) ** 1.5 });
   }
   wedge.blendMode = 'add';
   flat.scale.y = 0.5;
