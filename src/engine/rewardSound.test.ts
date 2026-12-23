@@ -28,7 +28,8 @@ describe('how big a payout sounds', () => {
     const at = (a: number) => payoutSize(a);
     expect(at(499) - at(20)).toBeGreaterThan(0.2);
     expect(at(5000) - at(499)).toBeGreaterThan(0.1);
-    expect(at(30000) - at(5000)).toBeGreaterThan(0.05);
+    expect(at(30000) - at(5000)).toBeGreaterThan(0.1);
+    expect(at(100000) - at(30000)).toBeGreaterThan(0.05);
     // a step of a third in the amount is a step in the sound anywhere on the scale
     for (const a of [30, 80, 300, 900, 3000]) expect(at(a * 1.33)).toBeGreaterThan(at(a));
   });

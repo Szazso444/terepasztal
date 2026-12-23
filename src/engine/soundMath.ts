@@ -104,14 +104,14 @@ export const PAYOUT_REF_FLOOR = 60;
 
 /**
  * How big a payout sounds, 0 to 1, continuous and never falling as the amount grows: a blend of
- * its size on the fixed scale ($20 is 0, about $50,000 is 1) and its size against what the player
+ * its size on the fixed scale ($20 is 0, about $200,000 is 1) and its size against what the player
  * has been earning lately `ref` (sixteen times the recent income, or more, is 1), so the same
  * amount is smaller later in the game. A contract's payout is never below 0.8: it is the biggest
  * money moment there is.
  */
 export function payoutSize(amount: number, ref = PAYOUT_REF_START, payout = false): number {
   const a = Math.max(1, amount);
-  const abs = clamp(Math.log10(a / 20) / 3.4, 0, 1);
+  const abs = clamp(Math.log10(a / 20) / 4.0, 0, 1);
   const rel = clamp(0.5 + (0.5 * Math.log10(a / Math.max(PAYOUT_REF_FLOOR, ref))) / 1.2, 0, 1);
   const size = 0.55 * abs + 0.45 * rel;
   return payout ? Math.max(0.8, size) : size;
@@ -236,7 +236,8 @@ export const VOICE_SPECS: Record<SoundEvent, VoiceSpec> = {
   'game.bankrupt': { category: 'stinger', priority: 4, gapMs: 1500, lengthMs: 3000 },
   'contract.offer': { category: 'offer', priority: 3, gapMs: 1500, lengthMs: 700 },
   'train.stuck': { category: 'train.stuck', priority: 1, gapMs: 2000, lengthMs: 800 },
-  'day.break': { category: 'day.break', priority: 1, gapMs: 5000, lengthMs: 3000 },
+  'day.break': { category: 'day.break', priority: 1, gapMs: 300000, lengthMs: 3000 },
+  'train.goods': { category: 'train.goods', priority: 1, gapMs: 3000, lengthMs: 800 },
   'milestone.first': { category: 'first', priority: 4, gapMs: 500, lengthMs: 2000 },
 };
 
@@ -249,20 +250,20 @@ export const VOICE_SPECS: Record<SoundEvent, VoiceSpec> = {
  * measures it offline.
  */
 export const TARGET_RMS_DB: Record<SoundEvent, number> = {
-  'ui.click': -30,
-  'ui.tool': -31,
+  'ui.click': -29,
+  'ui.tool': -29,
   'ui.open': -30,
   'ui.close': -31,
   'ui.lowfunds': -31,
-  'build.place': -30,
+  'build.place': -29,
   'build.remove': -30,
   'build.invalid': -29,
   'station.upgrade': -29,
   'upgrade.done': -27,
-  'train.dispatch': -30,
+  'train.dispatch': -29,
   'train.whistle': -30,
   'train.arrive': -31,
-  'train.load': -31,
+  'train.load': -30,
   'train.deliver': -31,
   'cash.earn': -28,
   'contract.accept': -29,
@@ -278,6 +279,7 @@ export const TARGET_RMS_DB: Record<SoundEvent, number> = {
   'train.stuck': -31,
   'day.break': -31,
   'milestone.first': -25,
+  'train.goods': -31,
 };
 
 /** The events that are a reward or a milestone: never quieter than a routine sound. */

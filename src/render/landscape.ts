@@ -10,6 +10,7 @@ import {
 } from 'pixi.js';
 import { buildTuftMeshes } from './grassTufts';
 import { type LandscapeMap } from './landscapeModel';
+import { hiddenBy } from './cliffFace';
 import type { Yard } from './buildingYard';
 import {
   buildRelief,
@@ -877,6 +878,11 @@ export class Landscape {
   heightTop(x0: number, y0: number, x1: number, y1: number) {
     this.updateHeights();
     return reliefTop(this.map, this.relief, x0, y0, x1, y1);
+  }
+  /** World pixels a nearer, taller bank covers the ground at (x, y) above the camera's sight of it. */
+  hiddenBy(x: number, y: number) {
+    this.updateHeights();
+    return hiddenBy(this.map, this.relief, x, y);
   }
   /** Can the ground at tile (x, y) carry a straight climbing rail, or only level structures? */
   get style() {
