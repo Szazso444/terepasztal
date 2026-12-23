@@ -338,18 +338,18 @@ export function buildField(
                 0.9 * (noise(wx * 0.31 - wy * 0.17, wy * 0.31 + wx * 0.17, 2347) - 0.5)) *
               Math.min(d * 0.75, 3) *
               // in the open sea there is no shelf to bend
-              (1 - smooth((d - 5.5) / 2.3)),
+              (1 - smooth((out - 5.2) / 2.3)),
             // bars and troughs that follow the coast for a while and break off
             trough =
               0.38 *
               Math.sin(out * 2.1 + 7 * noise(wx * 0.11, wy * 0.11, 2351)) *
               smooth((out - 1) / 1.5) *
               smooth((noise(wx * 0.17, wy * 0.17, 2353) - 0.35) / 0.3) *
-              (1 - smooth((d - 5.5) / 2.3)),
+              (1 - smooth((out - 5.2) / 2.3)),
             t = Math.max(
               clamp(Math.max(0, out + bend + trough) / (1.55 * Math.max(0.8, read(5, x, y)))),
               // however wide the shelf, it has ended where the distance does
-              smooth((d - 5.5) / 2.3),
+              smooth((out - 5.2) / 2.3),
             );
           near[o + 1] = Math.round((d / FAR) * 255);
           near[o + 2] = Math.round(
