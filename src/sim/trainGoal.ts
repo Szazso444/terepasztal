@@ -46,6 +46,7 @@ export interface LoopDeps {
     | 'autoSchedule'
     | 'stationsServedBy'
     | 'lines'
+    | 'freeGates'
     | 'runShort'
   >;
   inventory: Inventory;
@@ -72,7 +73,8 @@ export type Blocker =
   /** no gate of the depot has the run this consist needs, in tiles */
   | { kind: 'room'; depotId: number; tiles: number }
   /** no station on the rails out of the depot: a train would have nowhere to go */
-  | { kind: 'stop'; depotId: number }
+  /** `own`: the depot's lines are all taken and the next train needs one of its own */
+  | { kind: 'stop'; depotId: number; own?: boolean }
   /** vehicles of two gauges */
   | { kind: 'mixed' }
   /** the wagons alone weigh more than the engines haul, tonnes */
@@ -195,6 +197,20 @@ export function goalDepot(goal: TrainGoal, deps: Pick<GoalDeps, 'fleet' | 'build
 }
 
 /**
+ * Whether every line out of the depot already has its train, with no passing place, while a gate of
+ * the depot leads nowhere yet: the next train needs a station out of that gate, and a train sent
+ * without it would only block the others. With no gate left the game warns at Dispatch instead.
+ */
+function needsOwnLine(depot: Station, deps: Pick<GoalDeps, 'fleet' | 'builder'>): boolean {
+  const lines = deps.fleet.lines(depot);
+  if (!lines.length || !lines.every((l) => l.jams)) return false;
+  // another depot of the gauge may be clear: the train is sent from there
+  const other = sendDepot({ locos: [], wagons: [], depotId: depot.id }, deps);
+  if (other && other !== depot) return false;
+  return deps.fleet.freeGates(depot).length > 0;
+}
+
+/**
  * Where a goal is really sent from: `goalDepot`, unless the train would have nowhere to go there
  * or be jammed on the line and another depot of the gauge is clear of both.
  */
@@ -265,6 +281,8 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
       const tiles = deps.fleet.runShort(goal.locos, goal.wagons, depot);
       if (tiles !== null) blockers.push({ kind: 'room', depotId: depot.id, tiles });
       if (!deps.fleet.lines(depot).length) blockers.push({ kind: 'stop', depotId: depot.id });
+      else if (needsOwnLine(depot, deps))
+        blockers.push({ kind: 'stop', depotId: depot.id, own: true });
     }
   }
   for (const defId of unlearned) blockers.push({ kind: 'recipe', defId });

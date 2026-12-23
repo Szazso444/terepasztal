@@ -17,7 +17,8 @@ import { BASIC_WAGONS, craftPool, craftTier, CRAFT_TIERS, lineOpen } from '../ga
 import { gaugeOf } from './compat';
 import { MAX_WAGONS } from './fleet';
 import type { Station } from './stations';
-import { goalDepot, goalOf, goalPlan, type GoalDeps, type TrainGoal } from './trainGoal';
+import { goalDepot, goalOf, goalPlan, sendDepot } from './trainGoal';
+import type { Blocker, GoalDeps, TrainGoal } from './trainGoal';
 
 /** Days of one stop's output a suggested train is filled to. */
 const FILL_DAYS = 1.5;
@@ -32,7 +33,10 @@ function loadedWeight(d: WagonDef, level = 1) {
   return d.weight + d.capacity * levelMul(level) * per;
 }
 
-/** Units a day of each good the route's stops make and another of its stops takes. */
+/**
+ * Units a day of each good the route's stops make and another of its stops takes, and what lies
+ * in a warehouse of the route for a depot on it (a works' output waits there for a train).
+ */
 function routeGoods(stops: Station[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const s of stops) {
@@ -47,6 +51,15 @@ function routeGoods(stops: Station[]): Map<string, number> {
       out.set(good, (out.get(good) ?? 0) + perDay);
     }
   }
+  if (stops.some((s) => s.def.depot))
+    for (const s of stops) {
+      if (!s.uploadPile) continue;
+      for (const good of s.availableCargo()) {
+        const n = s.stored(good);
+        if (n < 1 || cargoDef(good).class === 'people') continue;
+        out.set(good, (out.get(good) ?? 0) + n / FILL_DAYS);
+      }
+    }
   return out;
 }
 
@@ -212,6 +225,25 @@ export function wishGoal(deps: GoalDeps): TrainGoal | null {
 }
 
 /**
+ * Whether a further train of this consist has somewhere to run: its depot is still to be built,
+ * or has a line no train would be jammed on, or a gate that leads nowhere yet.
+ */
+function hasRoom(goal: TrainGoal, deps: GoalDeps): boolean {
+  const depot = sendDepot(goal, deps);
+  if (!depot || !deps.fleet.trains.length) return true;
+  const lines = deps.fleet.lines(depot);
+  return !lines.length || lines.some((l) => !l.jams) || deps.fleet.freeGates(depot).length > 0;
+}
+
+function drawPayable(goal: TrainGoal, deps: GoalDeps): boolean {
+  const id = goal.locos[0];
+  return deps.crafting.drawOff('loco', craftTier(id)) !== 'funds';
+}
+
+/** A line of its own is part of the way to a goal, not a reason to leave it out. */
+const ownLine = (b: Blocker) => b.kind === 'stop' && !!b.own;
+
+/**
  * Up to two different goals that can run in this age, built from known recipes, free stock and the
  * trains in service: first the cheapest that still needs something built, then the one that moves
  * the most (given only when it moves more than the first). The second is instead a train to wish
@@ -229,7 +261,7 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
         kind === 'loco'
           ? { locos: [id], wagons: [], depotId: null }
           : { locos: [], wagons: [id], depotId: null };
-      return !goalPlan(alone, deps).blockers.length;
+      return goalPlan(alone, deps).blockers.every(ownLine);
     });
   };
   const locos = available('loco');
@@ -266,8 +298,10 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
     const room = cars.reduce((a, d) => a + d.capacity, 0);
     if (!engines.length || !room || load > haul) continue;
     const plan = goalPlan(goal, deps);
-    if (!plan.toBuild.length || plan.unlearned.length || plan.blockers.length) continue;
+    if (!plan.toBuild.length || plan.unlearned.length || !plan.blockers.every(ownLine)) continue;
     if (!goalDepot(goal, deps)) continue;
+    // a train with nowhere to pass would only block the one out there
+    if (!hasRoom(goal, deps)) continue;
     const price = Object.entries(plan.cost).reduce((a, [k, v]) => a + v * cargoDef(k).price, 0);
     candidates.push({ goal, price, moves: room * Math.min(...engines.map((d) => d.speed)) });
   }
@@ -281,6 +315,9 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
   const narrowOnly = inventory.items
     .filter((i) => i.kind === 'loco')
     .every((i) => gaugeOf(itemDef(i.defId)) === 'narrow');
-  const wish = narrowOnly || !big ? wishGoal(deps) : null;
+  const wished = narrowOnly || !big ? wishGoal(deps) : null;
+  // alone it is the only thing to do: not offered while its card cannot be paid, as the card then
+  // has no next step to give
+  const wish = wished && !near && !drawPayable(wished, deps) ? null : wished;
   return [near?.goal, wish ?? big?.goal].filter((g): g is TrainGoal => !!g);
 }
