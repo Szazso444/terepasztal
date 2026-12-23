@@ -178,6 +178,8 @@ describe('goods to spare', () => {
     expect(saleForMoney(1000, w)!.money).toBeGreaterThanOrEqual(1000);
     expect(saleForMoney(1000, w, { iron: 100 })).toBeNull();
     expect(saleForMoney(1e9, w)).toBeNull();
+    // toward a sum out of reach, only where that is asked for
+    expect(saleForMoney(1e9, w, {}, true)).toMatchObject({ kind: 'sell', good: 'iron' });
     w.economy.money = 1000;
     expect(saleForMoney(1000, w)).toBeNull();
   });

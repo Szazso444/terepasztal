@@ -766,7 +766,12 @@ export class ObedientPlayer extends LoopPlayer {
           const off = crafting.drawOff(kind, tier);
           const sale =
             off === 'funds' &&
-            saleForMoney(crafting.unlockPrice(kind, tier), this.w, goalPlan(goal, this.w).cost);
+            saleForMoney(
+              crafting.unlockPrice(kind, tier),
+              this.w,
+              goalPlan(goal, this.w).cost,
+              true,
+            );
           if (sale) return this.fix(sale);
           if (off) return `draw off: ${off}`;
           if (!crafting.draw(kind, tier)) return 'draw failed';

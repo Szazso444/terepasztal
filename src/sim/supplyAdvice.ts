@@ -418,15 +418,20 @@ function sale(good: string, short: number, deps: SupplyDeps, kept: string[]): Fi
 /** What a sale for money leaves of the food, water and coal that trains and crews live on. */
 const LIVING_KEPT = 100;
 
+/** The least a sale toward a sum brings that it does not reach: less is not worth a press. */
+const PART_SALE = 200;
+
 /**
  * A sale that brings the player to `money`, out of what the store holds too much of: one good, the
  * one worth the most. Null when the player has the money, or all the spare goods together fall
  * short of it. `cost`, what the goal itself takes, is kept.
+ * With `part` also a lot that brings the sum only nearer.
  */
 export function saleForMoney(
   money: number,
   deps: Pick<SupplyDeps, 'economy' | 'stores' | 'trade'>,
   cost: Record<string, number> = {},
+  part = false,
 ): Extract<Fix, { kind: 'sell' }> | null {
   const store = deps.stores.selected;
   const short = money - deps.economy.money;
@@ -443,7 +448,7 @@ export function saleForMoney(
     all += units * sell;
     if (!best || units * sell > best.units * best.sell) best = { good: id, units, sell };
   }
-  if (!best || all < short) return null;
+  if (!best || (all < short && !(part && best.units * best.sell >= PART_SALE))) return null;
   const units = Math.min(best.units, Math.ceil(short / best.sell));
   return { kind: 'sell', good: best.good, units, money: units * best.sell };
 }

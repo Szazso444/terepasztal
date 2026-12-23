@@ -305,7 +305,9 @@ export interface BlockerNames {
     off: DrawOff | null;
     price: number;
     free: boolean;
-    /** spare goods that would pay for it */
+    /** the money there is for it */
+    have?: number;
+    /** spare goods that would pay for it, or for a part of it */
     sale?: { good: string; units: number; money: number } | null;
   };
   /** a station worth putting on the goal's line */
@@ -372,7 +374,12 @@ export function blockerWords(
       const how = names.recipe(b.defId);
       if (how.off === 'funds')
         return {
-          text: S.recipeCost(name, fmtMoney(how.price)),
+          text: S.recipeCost(
+            name,
+            how.have === undefined
+              ? fmtMoney(how.price)
+              : `${fmtInt(Math.max(0, how.have))}/${fmtMoney(how.price)}`,
+          ),
           tone: 'wait',
           ...(how.sale
             ? {

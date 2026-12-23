@@ -86,7 +86,10 @@ export function goalNames(loop: TrainLoop): BlockerNames {
         price,
         free: crafting.freeDraws > 0,
         sale:
-          off === 'funds' ? saleForMoney(price, loop.deps, goal ? loop.plan(goal).cost : {}) : null,
+          off === 'funds'
+            ? saleForMoney(price, loop.deps, goal ? loop.plan(goal).cost : {}, true)
+            : null,
+        have: loop.deps.economy.money,
       };
     },
     stop: (goal) => {

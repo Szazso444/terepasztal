@@ -581,25 +581,27 @@ export function nextGoals(deps: GoalDeps): TrainGoal[] {
   }
   // no further train fits and nothing better can be built yet: an engine still to be learned, in
   // an old one's place
-  if (!near && !wished && !swaps.some((s) => !s.far && !s.goal.yard)) {
-    const engine = wish0 ?? wishGoal(deps);
-    if (engine && drawPayable(engine, deps)) {
-      const id = engine.locos[0];
-      const dreams = (yard?: Yard) =>
-        replacements(deps, [id], wagons, { dream: true, yard }).filter((s) =>
-          s.goal.locos.includes(id),
-        );
-      let found = dreams();
-      for (const y of yards(deps)) if (!found.length) found = dreams(y);
-      swaps = [...swaps.map((s) => ({ ...s, far: 1 })), ...found];
-    }
-  }
+  const engine = !near && !wished ? (wish0 ?? wishGoal(deps)) : null;
+  const learned = () => {
+    const id = engine!.locos[0];
+    const dreams = (yard?: Yard) =>
+      replacements(deps, [id], wagons, { dream: true, yard }).filter((s) =>
+        s.goal.locos.includes(id),
+      );
+    let found = dreams();
+    for (const y of yards(deps)) if (!found.length) found = dreams(y);
+    return found;
+  };
+  if (engine && drawPayable(engine, deps) && !swaps.some((s) => !s.far && !s.goal.yard))
+    swaps = [...swaps.map((s) => ({ ...s, far: 1 })), ...learned()];
   let swap = bestSwaps(swaps, deps);
   if (!near && !wished && !swap.length) {
     const more = [undefined, ...yards(deps)];
     for (const yard of more)
       if (!swap.length)
         swap = bestSwaps(replacements(deps, locos, wagons, { yard, small: true }), deps);
+    // nothing at all in reach: that engine all the same, its recipe is what to save up for
+    if (!swap.length && engine) swap = bestSwaps(learned(), deps);
   }
   if (!near && !wish) {
     // every line has its trains: a further depot begins a new one
@@ -801,6 +803,13 @@ function replacements(
       )
         continue;
       options.push([next, ...engines.slice(1)]);
+      // one strong enough for a train that takes two now
+      if (
+        engines.length > 1 &&
+        powerOf([next]) >= powerOf(engines) &&
+        next.def.speed > old.def.speed
+      )
+        options.push([next]);
     }
     // a second engine, where the train is as long as one can pull
     const helper = locos
