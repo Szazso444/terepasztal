@@ -119,7 +119,7 @@ def pylon():
             k.join(since)
             k.discs((s * out, 0, steel), (s * out, 0, z), 0.15, 5)
     near = {(1, -1): 1, (-1, -1): 1, (1, 1): 1}
-    for i in (1, 2, 3, 4):
+    for i in (1, 2, 3, 4, 5, 7):
         for a, b in zip(corners, corners[1:] + corners[:1]):
             if a in near and b in near:
                 k.lies((at(a, levels[i]), at(b, levels[i])))
@@ -127,7 +127,8 @@ def pylon():
         steel = z + STRING
         for s in (-1, 1):
             tip = (s * out, 0, steel)
-            k.lies(((0, 0, steel + 0.75), tip), ((0, -half(steel), steel), tip))
+            for l in (-1, 1):
+                k.lies(((0, l * half(steel), steel + 0.75), tip), ((0, l * half(steel), steel), tip))
             k.lies(((s * out - 0.1, 0, steel), (s * out + 0.1, 0, steel)))
     k.lies(((0, 0, PEAK - 0.5), (0, 0, PEAK)))
     for c in corners:
