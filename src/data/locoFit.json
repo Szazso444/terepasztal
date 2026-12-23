@@ -2868,5 +2868,25 @@
     },
     "smoke": [],
     "lamps": []
+  },
+  "container_flat": {
+    "tiles": 2.4763,
+    "sprite": true,
+    "trucks": {},
+    "wheels": {
+      "body": {
+        "phases": 8,
+        "cycle": 0.107701,
+        "layer": "body-w"
+      }
+    },
+    "spriteFacings": 192,
+    "truckOffsets": {},
+    "smoke": [],
+    "lamps": [],
+    "load": {
+      "copies": 3,
+      "spacing": 0.76
+    }
   }
 }

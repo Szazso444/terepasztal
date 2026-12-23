@@ -869,6 +869,14 @@
       "author": "Petr Š.",
       "url": "https://3dwarehouse.sketchup.com/model/247d95cfde33c45afb596a154f0a2d9",
       "licence": "3dw-gml"
+    },
+    {
+      "kind": "3D model",
+      "vehicles": ["container_flat"],
+      "title": "Lgjns-wk",
+      "author": "Rasmus R.",
+      "url": "https://3dwarehouse.sketchup.com/model/ae04dbe51bdafed1eb34db531a289b8e",
+      "licence": "3dw-gml"
     }
   ]
 }

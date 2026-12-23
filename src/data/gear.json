@@ -1283,5 +1283,17 @@
         ]
       }
     ]
+  },
+  "container_flat": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.20127, 0.79876]
+      }
+    ]
   }
 }
