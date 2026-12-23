@@ -1,5 +1,5 @@
-// Each later age's wagons run behind an engine of that age on the line of their class: loaded at
-// one town, unloaded at the next, over the simulation's own step.
+// Each later age's wagons and coaches run behind an engine of that age on the line of their class:
+// loaded at one stop, unloaded at the next, over the simulation's own step.
 import { afterEach, describe, expect, it } from 'vitest';
 import { content, type LocoDef, type WagonDef } from '../data/content';
 import { simWorld, station } from '../testing/simWorld';
@@ -19,8 +19,11 @@ const ROW = 31;
 const FROM = 2;
 const TO = 60;
 
-/** The good a freight wagon is tried with: the first it takes that both chains have. */
+const PEOPLE = 'passengers';
+
+/** What a wagon is tried with: people in a coach, else the first good it takes that both chains have. */
 function goodOf(w: WagonDef): string {
+  if (w.carries === 'people') return PEOPLE;
   const good = (w.accepts ?? []).find((id) => content.cargo.some((c) => c.id === id && !c.supply));
   if (!good) throw new Error(`${w.id} takes nothing`);
   return good;
@@ -35,8 +38,11 @@ function haul(loco: LocoDef, wagon: WagonDef) {
   for (let x = FROM; x <= TO; x++)
     if (!builder.placeTrack(x, ROW, { kind: 'straight', cls, cls2: cls }, 1))
       throw new Error(`no ${cls} at ${x}`);
-  const a = station(w, 'town', 14, ROW - 1);
-  const b = station(w, 'town', 48, ROW - 1);
+  const good = goodOf(wagon);
+  // people travel between passenger stations, goods between towns
+  const kind = good === PEOPLE ? 'station' : 'town';
+  const a = station(w, kind, 14, ROW - 1);
+  const b = station(w, kind, 48, ROW - 1);
   if (loco.type === 'electric') {
     for (let x = FROM; x <= TO; x++)
       if (!builder.placeSupply(x, ROW, 'catenary')) throw new Error(`no wire at ${x}`);
@@ -50,9 +56,8 @@ function haul(loco: LocoDef, wagon: WagonDef) {
   builder.free = false;
   w.towns.refresh();
   w.stores.refresh();
-  const good = goodOf(wagon);
-  const [from, to] = [w.stores.dockOf(a)!, w.stores.dockOf(b)!];
-  from.amounts.set(good, 200);
+  if (good === PEOPLE) a.store(PEOPLE, 100);
+  else w.stores.dockOf(a)!.amounts.set(good, 200);
   const t = new Train([{ uid: 1, level: 1, def: loco }]);
   t.wagons = [{ uid: 2, def: wagon, level: 1, cargo: null, amount: 0, origin: null }];
   if (!t.spawnAt(w.track, 24, ROW, Dir.W)) throw new Error('no place for the train');
@@ -63,11 +68,18 @@ function haul(loco: LocoDef, wagon: WagonDef) {
   t.dispatch(w.track, builder, w.map);
   const step = new SimStep(w);
   const end = w.clock.time + 2 * daySeconds();
-  while (w.clock.time < end && to.get(good) <= 0) {
+  // goods land in the far town's store; people leave the train at the far station and are gone
+  let aboard = 0;
+  let alighted = 0;
+  const arrived = () => (good === PEOPLE ? alighted : w.stores.dockOf(b)!.get(good));
+  while (w.clock.time < end && arrived() <= 0) {
     w.clock.time += SIM_STEP;
     step.run(SIM_STEP, { mode: 'editor', weather: false });
+    const now = t.wagons[0].cargo === PEOPLE ? t.wagons[0].amount : 0;
+    if (now < aboard) alighted += aboard - now;
+    aboard = now;
   }
-  return { arrived: to.get(good), state: t.state };
+  return { arrived: arrived(), state: t.state };
 }
 
 /** An engine of the wagon's own age and class: the strongest, or none. */
@@ -79,13 +91,14 @@ function engineFor(wagon: WagonDef): LocoDef | undefined {
 }
 
 describe('the rolling stock of the later ages', () => {
-  const freight = content.wagons.filter(
-    (w) => !w.retired && w.capacity > 0 && w.carries !== 'people' && opensIn(`wagon:${w.id}`) >= 1,
+  const later = content.wagons.filter(
+    (w) => !w.retired && w.capacity > 0 && opensIn(`wagon:${w.id}`) >= 1,
   );
-  it('has freight wagons to try', () => {
-    expect(freight.length).toBeGreaterThan(5);
+  it('has freight wagons and coaches to try', () => {
+    expect(later.filter((w) => w.carries !== 'people').length).toBeGreaterThan(5);
+    expect(later.filter((w) => w.carries === 'people').length).toBeGreaterThan(3);
   });
-  for (const wagon of freight)
+  for (const wagon of later)
     it(`hauls a load in the ${wagon.name} behind an engine of its age and class`, () => {
       const loco = engineFor(wagon);
       expect(loco, `an engine for ${wagon.id}`).toBeTruthy();
