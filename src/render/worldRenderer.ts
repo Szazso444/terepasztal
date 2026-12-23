@@ -45,6 +45,7 @@ import { footGround, footScatter, type Foot } from './groundFit';
 import { hash2 } from '../engine/rng';
 import { Landscape } from './landscape';
 import { BASE_HIDDEN } from './cliffFace';
+import { depositTiles } from './depositMarks';
 import { DirMarks } from './dirMarks';
 import {
   footprintIndices,
@@ -1129,6 +1130,7 @@ export class WorldRenderer {
     if (this.builtRegions.has(ri)) return;
     this.builtRegions.add(ri);
     this.water?.reveal();
+    this.marksStale = true;
     const r = this.regions.regionRect(ri);
     const { w, h } = this.map;
     const x1 = Math.min(w, r.x + r.w);
@@ -1198,6 +1200,7 @@ export class WorldRenderer {
       this.water?.shoreMoved();
       this.waterMotion?.shoreMoved();
     }
+    this.marksStale = true;
     this.landscape.invalidate(x, y, 'ground');
     this.portals.touch(x, y);
     this.moveCoast(x, y);
@@ -1464,22 +1467,21 @@ export class WorldRenderer {
   }
   /** Every tile of a deposit `kind` marked while a tool that needs one is in hand; null clears. */
   markDeposits(kind: string | null) {
-    if (this.markedDeposit === kind) {
-      if (this.depositMarks.visible)
-        this.depositMarks.alpha = 0.65 + 0.3 * Math.sin(performance.now() / 260);
-      return;
-    }
+    const picked = this.markedDeposit !== kind;
+    if (picked || this.marksStale) this.drawDeposits(kind, picked);
+    if (this.depositMarks.visible)
+      this.depositMarks.alpha = 0.65 + 0.3 * Math.sin(performance.now() / 260);
+  }
+  private drawDeposits(kind: string | null, picked: boolean) {
     this.markedDeposit = kind;
+    this.marksStale = false;
     const g = this.depositMarks;
     g.clear();
     g.visible = kind !== null;
     if (!kind) return;
-    this.overlay.addChild(g);
-    for (const [i, list] of this.map.props) {
-      if (!list.some((p) => p.kind === kind)) continue;
-      const x = i % this.map.w,
-        y = Math.floor(i / this.map.w),
-        c = tileToWorld(x, y),
+    if (picked) this.overlay.addChild(g);
+    for (const { x, y } of depositTiles(this.map, kind, (x, y) => this.isBuilt(x, y))) {
+      const c = tileToWorld(x, y),
         dz = this.elevationOf(x, y);
       g.poly([c.x, c.y + dz - 16, c.x + 32, c.y + dz, c.x, c.y + dz + 16, c.x - 32, c.y + dz])
         .fill({ color: 0xf2c24a, alpha: 0.28 })
@@ -1487,6 +1489,11 @@ export class WorldRenderer {
     }
   }
   private markedDeposit: string | null = null;
+  /**
+   * What the marks show may have changed since they were drawn: a region was built, a tile's props
+   * went or came back, or the ground moved.
+   */
+  private marksStale = false;
   private readonly depositMarks = new Graphics();
   private propSprite(x: number, y: number, p: PropInstance) {
     if (p.kind === 'oil' && !this.seepShown(x, y)) return null;
@@ -1604,6 +1611,7 @@ export class WorldRenderer {
   }
 
   removeProps(x: number, y: number) {
+    this.marksStale = true;
     const i = idx(this.map, x, y);
     for (const s of this.propSprites.get(i) ?? []) s.destroy();
     this.propSprites.delete(i);
@@ -1711,6 +1719,7 @@ export class WorldRenderer {
   /** The ground of `tiles` (null: of any tile) moved: what stands on it goes with it. */
   private followGround(tiles: ReadonlySet<number> | null) {
     const { w } = this.map;
+    if (tiles?.size !== 0) this.marksStale = true;
     this.showGround(tiles);
     this.water?.touch(tiles);
     this.harvest.refresh();
@@ -1780,6 +1789,7 @@ export class WorldRenderer {
     }
     if (this.portalsFailed !== this.landscape.failed) {
       this.portalsFailed = this.landscape.failed;
+      this.marksStale = true;
       this.portals.mark();
     }
     this.portals.update();

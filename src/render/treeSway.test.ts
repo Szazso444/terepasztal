@@ -150,3 +150,60 @@ describe('trees in the wind', () => {
     expect(a.skew.x).not.toBeCloseTo(b.skew.x, 4);
   });
 });
+
+describe('trees in front of a train', () => {
+  /** A tree whose see-through pictures are textures named by their level. */
+  function fading(x = 300, y = 220) {
+    const s = tree(x, y);
+    const base = s.texture;
+    const levels = new Map<number, Texture>();
+    const faded = (level: number) => {
+      let t = levels.get(level);
+      if (!t) levels.set(level, (t = new Texture()));
+      return t;
+    };
+    return { s, base, faded, levels };
+  }
+
+  it('turn see-through while a train stands behind them, and solid again once it has gone', () => {
+    const sway = new TreeSway();
+    const t = fading();
+    sway.add(t.s, 'oak', t.faded);
+    const car = [{ x: 300, y: 200 }];
+    for (let i = 0; i < 20; i++) sway.fadeAround(car, 0.1);
+    expect(t.s.texture).not.toBe(t.base);
+    expect(t.levels.size).toBeGreaterThan(0);
+    // the train leaves: the frames after must not still count it as near
+    for (let i = 0; i < 20; i++) sway.fadeAround([], 0.1);
+    expect(t.s.texture).toBe(t.base);
+  });
+
+  it('a tree near one frame and not the next eases back, though another stays faded', () => {
+    const sway = new TreeSway();
+    const a = fading(300, 220),
+      b = fading(2000, 1220);
+    sway.add(a.s, 'oak', a.faded);
+    sway.add(b.s, 'oak', b.faded);
+    for (let i = 0; i < 20; i++)
+      sway.fadeAround(
+        [
+          { x: 300, y: 200 },
+          { x: 2000, y: 1200 },
+        ],
+        0.1,
+      );
+    expect(a.s.texture).not.toBe(a.base);
+    expect(b.s.texture).not.toBe(b.base);
+    for (let i = 0; i < 20; i++) sway.fadeAround([{ x: 2000, y: 1200 }], 0.1);
+    expect(a.s.texture).toBe(a.base);
+    expect(b.s.texture).not.toBe(b.base);
+  });
+
+  it('a tree behind the train, higher on the screen, stays solid', () => {
+    const sway = new TreeSway();
+    const t = fading(300, 150);
+    sway.add(t.s, 'oak', t.faded);
+    for (let i = 0; i < 20; i++) sway.fadeAround([{ x: 300, y: 200 }], 0.1);
+    expect(t.s.texture).toBe(t.base);
+  });
+});
