@@ -30,13 +30,17 @@ import { Builder } from '../sim/build';
 import { Economy } from '../sim/economy';
 import { Fleet } from '../sim/fleet';
 import { resetStationIds } from '../sim/stations';
-import { resetTrainIds, type Train } from '../sim/trains';
+import { resetTrainIds } from '../sim/trains';
 import { storeWith } from '../testing/storeFixtures';
 import { emptyMap } from '../world/mapgen';
 import { RegionState } from '../world/regions';
 import { Terrain } from '../world/tiles';
 import { TrackGraph, makePiece } from '../world/track';
 import { DepotScreen } from './depot';
+import { Crafting } from '../gacha/crafting';
+import { TradeDesk } from '../sim/trade';
+import { TrainLoop } from '../sim/trainLoop';
+import { Rng } from '../engine/rng';
 import type { Confirm } from './menu';
 
 // the buttons play a sound when clicked; the context that plays it is a browser's
@@ -1643,18 +1647,33 @@ describe('the Depot', () => {
     builder.placeStation(24, 21, 'quarry', 0);
     builder.placeStation(26, 21, 'farm', 0);
     for (const id of [ROCKET, ROCKET, TUB, TUB, TUB]) inventory.add(id, 0);
-    return { builder, fleet, inventory, depot, track };
+    const crafting = new Crafting(new Rng(1), inventory, economy);
+    const stores = builder.stores;
+    const trade = new TradeDesk();
+    const loop = new TrainLoop(
+      { builder, fleet, inventory, crafting, economy, stores, trade },
+      () => 0,
+    );
+    return { builder, fleet, inventory, depot, track, crafting, loop, stores };
   }
 
-  function open() {
+  /** The Depot open on an empty draft: the suggested train is cleared, unless it is asked for. */
+  function open(keepSuggestion = false, before?: (w: ReturnType<typeof world>) => void) {
     const w = world();
+    before?.(w);
     const confirm = vi.fn(async () => true);
     const atlas = { has: () => false } as unknown as AtlasRegistry;
     const prompt = { confirm } as unknown as Confirm;
-    const screen = new DepotScreen(w.inventory, w.fleet, w.builder, atlas, prompt);
+    const screen = new DepotScreen(w.inventory, w.fleet, w.builder, atlas, prompt, w.loop);
+    screen.playMoment = vi.fn((_host, _moment, done: () => void) => done());
     inPage(screen.root);
     screen.onOpen();
-    return { ...w, screen, confirm, root: fake(screen.root) };
+    const root = fake(screen.root);
+    if (!keepSuggestion)
+      root.all
+        .find((e) => e.text() === STR.depot.clearConsist && e.tagName === 'BUTTON')
+        ?.fire('click');
+    return { ...w, screen, confirm, root };
   }
   type Open = ReturnType<typeof open>;
 
@@ -1706,68 +1725,129 @@ describe('the Depot', () => {
     expect(fake(page.scrolledTo).classList.contains('on')).toBe(true);
   });
 
-  it('builds another straight off an empty draft, asking nothing', async () => {
+  it('suggests a first train, which one press sends out', () => {
+    const o = open(true);
+    const leave = vi.fn();
+    o.screen.onLeave = leave;
+    expect(cars(o.root).length).toBeGreaterThan(1);
+    expect(o.root.find('dp-tag')?.textContent).toBe(STR.depotGoal.suggested);
+    action(o, STR.depot.dispatch).onClick();
+    expect(o.fleet.trains).toHaveLength(1);
+    expect(leave).toHaveBeenCalledWith(o.fleet.trains[0]);
+    expect(o.screen.playMoment).not.toHaveBeenCalled();
+  });
+
+  it('stays open after a send when the player asked it to', () => {
+    const o = open(true, (w) => (w.crafting.keepDepotOpen = true));
+    const leave = vi.fn();
+    o.screen.onLeave = leave;
+    action(o, STR.depot.dispatch).onClick();
+    expect(leave).not.toHaveBeenCalled();
+    expect(action(o, STR.depot.again)).toBeDefined();
+  });
+
+  it('sends a train like the picked one on one press', () => {
+    const o = open();
+    const t = dispatched(o);
+    const create = vi.spyOn(o.fleet, 'create').mockReturnValue(t);
+    vi.spyOn(o.fleet, 'previewSpawn').mockReturnValue({
+      gate: { x: 0, y: 0 },
+      depot: o.depot,
+      reason: null,
+      stops: [],
+      routeFailed: false,
+    });
+    action(o, STR.depot.again).onClick();
+    expect(create).toHaveBeenCalledOnce();
+    expect(create.mock.calls[0][0]).toHaveLength(1);
+    expect(create.mock.calls[0][1]).toHaveLength(1);
+  });
+
+  it('says why a train like it cannot go now, and that nothing was spent', () => {
     const o = open();
     dispatched(o);
+    const say = vi.fn();
+    o.screen.onSay = say;
+    vi.spyOn(o.fleet, 'previewSpawn').mockReturnValue({
+      gate: null,
+      depot: o.depot,
+      reason: 'The gate is busy.',
+      stops: [],
+      routeFailed: false,
+    });
     action(o, STR.depot.again).onClick();
-    await tick();
-    expect(o.confirm).not.toHaveBeenCalled();
-    expect(cars(o.root)).toHaveLength(2);
+    expect(say).toHaveBeenCalledWith(STR.depotGoal.nothingSpent('The gate is busy.'));
     expect(o.fleet.trains).toHaveLength(1);
   });
 
-  /** A train out, and a new draft begun, with the train picked again. */
-  async function draftBeside(o: Open, t: Train) {
-    o.root.find('dp-new')?.fire('click');
-    plus(o.root, 'Mine Tub').fire('click');
-    plus(o.root, 'Mine Tub').fire('click');
-    expect(cars(o.root)).toHaveLength(2);
-    o.root.all.find((e) => e.classList.contains('dp-train'))?.fire('click');
-    expect(o.screen.frameFooter().actions?.some((a) => a.label === STR.depot.again)).toBe(true);
-    expect(t).toBeDefined();
-  }
-
-  it('asks before Build another replaces a draft, and keeps it on no', async () => {
+  it('makes a goal of a train like it that cannot be built yet', () => {
     const o = open();
-    const t = dispatched(o);
-    await draftBeside(o, t);
-    o.confirm.mockResolvedValueOnce(false);
+    dispatched(o);
+    const set = vi.fn();
+    o.screen.onGoalSet = set;
+    // the only other engine goes, and there is no recipe for it
+    o.inventory.free('loco')[0].assigned = 99;
     action(o, STR.depot.again).onClick();
-    await tick();
-    expect(o.confirm).toHaveBeenCalledOnce();
-    // the question was declined: the train stays picked and the draft is as it was
-    expect(action(o, STR.depot.again)).toBeDefined();
-    o.root.find('dp-new')?.fire('click');
-    expect(cars(o.root)).toHaveLength(2);
-    expect(stockRow(o.root, 'Mine Tub').all.find((e) => e.tagName === 'INPUT')?.value).toBe('2');
+    expect(set).toHaveBeenCalledOnce();
+    expect(o.loop.goal?.locos).toEqual([ROCKET]);
   });
 
-  it('replaces the draft on yes, with the train it was asked of', async () => {
-    const o = open();
-    const t = dispatched(o);
-    await draftBeside(o, t);
-    action(o, STR.depot.again).onClick();
-    await tick();
-    expect(o.confirm).toHaveBeenCalledOnce();
-    // like the train: the engine it has, and its one wagon, not the two of the draft
-    expect(stockRow(o.root, 'Mine Tub').all.find((e) => e.tagName === 'INPUT')?.value).toBe('1');
-    expect(
-      stockRow(o.root, "Stephenson's Rocket").all.find((e) => e.tagName === 'INPUT')?.value,
-    ).toBe('1');
+  /** Both engines gone from the shed, the recipe known. */
+  const noEngine = (w: ReturnType<typeof world>) => {
+    for (const i of w.inventory.free('loco')) i.assigned = 99;
+    w.crafting.recipes.add(ROCKET);
+  };
+
+  it('puts an engine still to be built in the draft, and makes it the goal while short', () => {
+    const o = open(false, noEngine);
+    const set = vi.fn();
+    o.screen.onGoalSet = set;
+    expect(stockRow(o.root, "Stephenson's Rocket").text()).toContain(STR.depotGoal.canBuild);
+    plus(o.root, "Stephenson's Rocket").fire('click');
+    expect(cars(o.root)).toHaveLength(1);
+    expect(o.root.find('dp-need')?.text()).toContain(STR.depotGoal.toBuild(1));
+    action(o, STR.depotGoal.makeGoal).onClick();
+    expect(set).toHaveBeenCalledOnce();
+    expect(o.loop.goal?.locos).toEqual([ROCKET]);
+    expect(o.fleet.trains).toHaveLength(0);
   });
 
-  it('does nothing for a train recalled while the question stood', async () => {
+  it('builds and sends out in one press once the materials are there', () => {
+    const o = open(false, (w) => {
+      noEngine(w);
+      for (const [id, n] of Object.entries(w.crafting.instanceCost(ROCKET)))
+        w.stores.selected!.add(id, n + 1);
+      // a build of this engine never fails in this test
+      vi.spyOn(w.crafting, 'failChance').mockReturnValue(0);
+    });
+    plus(o.root, "Stephenson's Rocket").fire('click');
+    plus(o.root, 'Mine Tub').fire('click');
+    action(o, STR.depotGoal.buildAndSend).onClick();
+    expect(o.fleet.trains).toHaveLength(1);
+    expect(o.screen.playMoment).toHaveBeenCalledOnce();
+    expect(o.crafting.moments).toBe(1);
+  });
+
+  it('opens on the goal as the draft', () => {
+    const o = open(true, (w) => {
+      noEngine(w);
+      w.loop.setGoal({ locos: [ROCKET], wagons: [TUB, TUB], depotId: w.depot.id });
+    });
+    expect(cars(o.root)).toHaveLength(3);
+    expect(action(o, STR.depotGoal.toMap)).toBeDefined();
+    expect(action(o, STR.depotGoal.dropGoal)).toBeDefined();
+  });
+
+  it('keeps a consist under a name and loads it again with a press', () => {
     const o = open();
-    const t = dispatched(o);
-    await draftBeside(o, t);
-    let answer: (yes: boolean) => void = () => {};
-    o.confirm.mockReturnValueOnce(new Promise<boolean>((r) => (answer = r)));
-    action(o, STR.depot.again).onClick();
-    o.fleet.recall(t);
-    answer(true);
-    await tick();
-    o.root.find('dp-new')?.fire('click');
-    expect(stockRow(o.root, 'Mine Tub').all.find((e) => e.tagName === 'INPUT')?.value).toBe('2');
+    plus(o.root, "Stephenson's Rocket").fire('click');
+    plus(o.root, 'Mine Tub').fire('click');
+    o.root.button(STR.depotGoal.save).fire('click');
+    expect(o.crafting.saved).toHaveLength(1);
+    o.root.button(STR.depot.clearConsist).fire('click');
+    expect(cars(o.root)).toHaveLength(0);
+    o.root.find('dp-save-load')?.fire('click');
+    expect(cars(o.root)).toHaveLength(2);
   });
 
   it('keeps the focus on the stepper pressed, as its row is drawn again', () => {
@@ -1790,21 +1870,6 @@ describe('the Depot', () => {
     stockRow(o.root, 'Mine Tub').fire('click');
     expect(cars(o.root)).toHaveLength(1);
     expect(page.activeElement).toBe(before);
-  });
-
-  it('says in its dock line what a train built like another could not get', async () => {
-    const o = open();
-    dispatched(o);
-    // the only other engine goes: nothing of that model is free
-    o.inventory.free('loco')[0].assigned = 99;
-    action(o, STR.depot.again).onClick();
-    await tick();
-    expect(dock(o.root)).toContain(STR.depot.likeMissing("Stephenson's Rocket"));
-    // it stands until the draft changes
-    o.screen.refresh();
-    expect(dock(o.root)).toContain(STR.depot.likeMissing("Stephenson's Rocket"));
-    plus(o.root, 'Mine Tub').fire('click');
-    expect(dock(o.root)).not.toContain(STR.depot.likeMissing("Stephenson's Rocket"));
   });
 
   it('says a full list in its dock line', () => {
