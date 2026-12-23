@@ -1,0 +1,515 @@
+import {
+  Geometry,
+  Mesh,
+  RendererType,
+  RenderTexture,
+  Shader,
+  State,
+  Texture,
+  UniformGroup,
+  type Renderer,
+  type TextureSource,
+} from 'pixi.js';
+import type { FrameInfo } from '../engine/atlas';
+import type { Season } from '../sim/weather';
+
+/**
+ * What the seasons do to everything that grows and stands: leaves turn gold and russet in autumn,
+ * snow lies on boughs, stones, fences and roofs in winter, and the apple trees bloom in spring. The
+ * pictures themselves are of summer. Each is drawn once more, through the shader here, whenever the
+ * season turns; between turns nothing is done.
+ *
+ * Where snow lies is read from the painting: on what is lighter than what is round it, as light
+ * falls from above, and along the upper rim. A roof is a plane, so it is told by a mask of its own
+ * (`<page>-snow.png`, made by `assets/source/season-2026-12-23/roof_snow.py`).
+ */
+export type Coat =
+  /** as painted all the year */
+  | 'none'
+  /** a crown that turns in autumn and is bare twigs in winter */
+  | 'leaf'
+  /** green all the year: snow alone */
+  | 'evergreen'
+  /** grass and reeds: straw from autumn */
+  | 'grass'
+  /** flowers: they fade in autumn and are dry stalks in winter */
+  | 'flower'
+  /** on the water or in the leaves' litter: gone in winter */
+  | 'gone'
+  /** rock, walls and logs */
+  | 'stone'
+  /** what people built: snow on its roof and its upper rim */
+  | 'built'
+  /** an apple tree: a leaf that blooms in spring */
+  | 'bloom';
+const COATS: readonly Coat[] = [
+  'none',
+  'leaf',
+  'evergreen',
+  'grass',
+  'flower',
+  'gone',
+  'stone',
+  'built',
+  'bloom',
+];
+
+/** The kinds by name, the first that fits: `props/oak_1` is asked as `oak`. */
+const PLANTS: readonly [Coat, RegExp][] = [
+  // of the desert and the shore, where no snow falls, and of the water; shades and foam
+  [
+    'none',
+    /^(cactus|palm|acacia|dryshrub|agave|sandstone|seakale|dunegrass|driftwood|rocks_weed|run_|buoy|ducks|swan|heron|fish_weir|lighthouse|mooring|raft$|pebbles)|_(shade|foam)$/,
+  ],
+  ['bloom', /^apple/],
+  ['leaf', /^(tree|beech|birch|maple|oak|poplar|willow|larch|bush|shrub|thornbush|raspberry)/],
+  ['evergreen', /^(pine|spruce|juniper|dwarf_pine|mangrove|bilberry)/],
+  ['gone', /^(lilies|mushrooms|toadstools)/],
+  ['grass', /^(fern|reeds?|grass|wheat|cotton)/],
+  [
+    'flower',
+    /^(flowers|heather|alpine|anemones|bluebells|clover|cluster|cornflowers|edelweiss|foxgloves|lupins|oxeyes|poppies)/,
+  ],
+  [
+    'stone',
+    /^(boulder|rock|coal|log|stump|deadtree|cairn|ledge|outcrop|slab|split|trio|pair|stones)/,
+  ],
+];
+const DRESSING: readonly [Coat, RegExp][] = [
+  [
+    'none',
+    /^(path_|shadow_soft|jetty|doorstep|sawdust|campfire|yard_cobble|rowing_boat|lamp_|gate_)/,
+  ],
+  ['leaf', /^(tree_(autumn|birch|green)|yard_tree|shrub_)/],
+  ['evergreen', /^(box_hedge|hedge_|topiary)/],
+  ['flower', /^(flower_round|rose_bed|planter|tub_|yard_flowers|cabbage_bed|crop_cabbage)/],
+  ['grass', /^crop_/],
+  ['stone', /^(rocks_|stone_blocks|fallen_tree|timber_|log_stack|wall_|yard_compost)/],
+  ['built', /./],
+];
+
+/** What the seasons do to the picture with this key (`props/oak_1`). */
+export function coatOf(key: string): Coat {
+  const slash = key.indexOf('/'),
+    group = key.slice(0, slash),
+    name = key.slice(slash + 1);
+  if (group === 'structures') return 'built';
+  const list =
+    group === 'dressing' ? DRESSING : group === 'props' || group === 'banks' ? PLANTS : [];
+  return list.find(([, of]) => of.test(name))?.[0] ?? 'none';
+}
+
+/** The pages whose frames are drawn from the page itself. */
+const PAGES = new Set(['props', 'dressing', 'banks']);
+/** The pages with a mask of the roofs (assets/source/season-2026-12-23). */
+const MASKED = new Set(['structures']);
+
+/** How far each season has come over the pictures, 0..1: autumn's leaves, snow, blossom. */
+type Look = readonly [autumn: number, winter: number, bloom: number];
+export const SEASON_LOOK: Record<Season, Look> = {
+  spring: [0, 0, 1],
+  summer: [0, 0, 0],
+  autumn: [1, 0, 0],
+  winter: [0, 1, 0],
+};
+/** Seconds a season takes to come over the pictures, and in how many steps they are drawn. */
+const TURN = 6,
+  STEPS = 12;
+
+const VERTEX = `#version 300 es
+in vec2 aPosition;
+in vec2 aUV;
+in vec4 aBox;
+in vec2 aCoat;
+in vec2 aMask;
+out vec2 vUV;
+out vec2 vMask;
+flat out vec4 vBox;
+flat out vec2 vCoat;
+uniform mat3 uProjectionMatrix;
+uniform mat3 uWorldTransformMatrix;
+uniform mat3 uTransformMatrix;
+void main() {
+  vUV = aUV;
+  vBox = aBox;
+  vCoat = aCoat;
+  vMask = aMask;
+  mat3 m = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
+  gl_Position = vec4((m * vec3(aPosition, 1.0)).xy, 0.0, 1.0);
+}`;
+const is = (...coats: Coat[]) =>
+  `(${coats.map((c) => `kind == ${COATS.indexOf(c)}`).join(' || ')})`;
+const FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 vUV;
+in vec2 vMask;
+flat in vec4 vBox;
+flat in vec2 vCoat;
+out vec4 finalColor;
+uniform sampler2D uTexture;
+uniform sampler2D uMask;
+uniform vec4 uLook;
+const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+const vec3 SNOW = vec3(0.93, 0.96, 1.0);
+// the light over a patch of 2^n texels round this one
+float around(float n) {
+  vec4 q = textureLod(uTexture, vUV, n);
+  return dot(q.rgb, LUMA) / max(q.a, 0.02);
+}
+// how much stands (x, y) texels from here in the same picture
+float at(vec2 d) {
+  vec2 p = vUV + d / vec2(textureSize(uTexture, 0));
+  return p.x < vBox.x || p.y < vBox.y || p.x > vBox.z || p.y > vBox.w
+    ? 0.0
+    : textureLod(uTexture, p, 0.0).a;
+}
+vec3 toned(vec3 paint, float light) {
+  return paint * light / dot(paint, LUMA);
+}
+void main() {
+  vec4 p = textureLod(uTexture, vUV, 0.0);
+  finalColor = p;
+  int kind = int(vCoat.x + 0.5);
+  float autumn = uLook.x, winter = uLook.y, bloom = uLook.z;
+  if (kind == 0 || p.a < 0.004 || autumn + winter + bloom <= 0.0) return;
+  if (${is('gone')}) {
+    finalColor = p * (1.0 - winter);
+    return;
+  }
+  vec3 c = p.rgb / p.a;
+  float light = dot(c, LUMA), near = around(1.0), wide = around(5.0);
+  // leaves: green or olive, never a trunk's brown
+  // nor a birch's bark, which has next to no colour
+  float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
+  float green = smoothstep(0.0, 0.06, min(c.g - c.r * 0.82, c.g - c.b * 1.04))
+    * smoothstep(0.14, 0.26, (most - least) / max(most, 0.05));
+  float leafy = green;
+  vec2 q = (vUV - vBox.xy) * vec2(textureSize(uTexture, 0));
+  if (autumn > 0.0 && ${is('leaf', 'bloom', 'grass', 'flower')}) {
+    vec3 paint = vec3(0.86, 0.72, 0.36);
+    if (${is('leaf', 'bloom')}) {
+      int hue = int(vCoat.y + 0.5);
+      paint = hue == 0 ? vec3(0.98, 0.72, 0.22) : hue == 1 ? vec3(0.93, 0.52, 0.16)
+        : hue == 2 ? vec3(0.78, 0.34, 0.16) : vec3(0.80, 0.66, 0.20);
+      // the crown turns in patches
+      float patchy = 0.5 + 0.5 * sin(q.x * 0.045 + 2.0 * sin(q.y * 0.031 + vCoat.y))
+        * sin(q.y * 0.05 + 1.7 * sin(q.x * 0.027));
+      paint = mix(paint, vec3(0.90, 0.70, 0.24), 0.35 * patchy);
+    }
+    float amount = ${is('flower')} ? 0.55 : green;
+    c = mix(c, clamp(toned(paint, light) * 1.12, 0.0, 1.0), amount * 0.92 * autumn);
+  }
+  if (bloom > 0.0 && ${is('bloom')}) {
+    float lit = smoothstep(-0.02, 0.3, (near - wide) / max(wide, 0.12));
+    c = mix(c, vec3(1.0, 0.9, 0.93) * clamp(0.9 + 0.5 * (near - wide), 0.0, 1.0), lit * green * bloom * 0.9);
+  }
+  if (winter > 0.0) {
+    if (${is('leaf', 'bloom')}) {
+      // what is left of a crown is its twigs, a red one's too
+      leafy = max(green, smoothstep(0.20, 0.30, c.r - c.g));
+      c = mix(c, toned(vec3(0.62, 0.50, 0.42), light), leafy * 0.9 * winter);
+    } else if (${is('grass', 'flower')}) {
+      float dry = ${is('flower')} ? 1.0 : green;
+      c = mix(c, toned(vec3(0.82, 0.70, 0.46), light), dry * 0.9 * winter);
+    }
+    float snow, shine;
+    if (${is('built')}) {
+      float roof = vMask.x < 0.0 ? 0.0 : texture(uMask, vMask).r;
+      snow = clamp(1.0 - at(vec2(-2.0, -7.0)) + roof * 0.95, 0.0, 1.0);
+      shine = clamp(0.62 + 0.54 * wide + 0.36 * light + 0.5 * (near - wide), 0.6, 1.0);
+    } else {
+      vec3 span = ${is('leaf', 'bloom')} ? vec3(0.0, 0.34, 0.55)
+        : ${is('evergreen')} ? vec3(-0.05, 0.30, 0.55)
+        : ${is('stone')} ? vec3(0.02, 0.30, 0.70) : vec3(0.10, 0.50, 0.32);
+      float lit = smoothstep(span.x, span.y, (near - wide) / max(wide, 0.12));
+      snow = clamp(lit + (1.0 - at(vec2(-5.0, -9.0))) * span.z, 0.0, 1.0);
+      if (${is('leaf', 'bloom', 'evergreen')}) {
+        // a trunk stays bare
+        float up = (vBox.w - vUV.y) / (vBox.w - vBox.y);
+        snow *= max(leafy * 0.9, smoothstep(0.22, 0.42, up));
+      }
+      shine = clamp(0.90 + 0.55 * (near - wide), 0.62, 1.0);
+    }
+    // none on a soft shadow on the ground
+    snow *= smoothstep(0.55, 0.9, p.a);
+    c = mix(c, SNOW * shine, snow * 0.95 * winter);
+  }
+  finalColor = vec4(clamp(c, 0.0, 1.0) * p.a, p.a);
+}`;
+
+/** One picture on a sheet, in texels, with what the seasons do to it and where its mask lies. */
+export interface CoatFrame {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  coat: Coat;
+  /** which of the autumn colours it takes, 0..3 */
+  hue: number;
+  /** its box in the mask, 0..1 of the mask's size; null without one */
+  mask: readonly [x0: number, y0: number, x1: number, y1: number] | null;
+}
+
+/** An autumn colour of its own for each picture, the same every time. */
+export function hueOf(key: string) {
+  let n = 7;
+  for (let i = 0; i < key.length; i++) n = (n * 31 + key.charCodeAt(i)) >>> 0;
+  return (n >>> 3) % 4;
+}
+
+/** The frames of a page `w` x `h` as the pass draws them: each box once, whatever its names. */
+export function coatFrames(
+  frames: Record<string, { x: number; y: number; w: number; h: number }>,
+  w: number,
+  h: number,
+  masked: boolean,
+): CoatFrame[] {
+  const seen = new Set<string>(),
+    out: CoatFrame[] = [];
+  for (const [key, f] of Object.entries(frames)) {
+    const at = `${f.x},${f.y},${f.w},${f.h}`;
+    if (seen.has(at)) continue;
+    seen.add(at);
+    out.push({
+      x: f.x,
+      y: f.y,
+      w: f.w,
+      h: f.h,
+      coat: coatOf(key),
+      hue: hueOf(key),
+      mask: masked ? [f.x / w, f.y / h, (f.x + f.w) / w, (f.y + f.h) / h] : null,
+    });
+  }
+  return out;
+}
+
+/** The quads of `frames` on a sheet `w` x `h`: 12 numbers a corner. */
+export function coatVertices(frames: readonly CoatFrame[], w: number, h: number) {
+  const vertices = new Float32Array(frames.length * 4 * 12),
+    indices = new Uint32Array(frames.length * 6);
+  frames.forEach((f, i) => {
+    for (let k = 0; k < 4; k++) {
+      const right = k === 1 || k === 2,
+        low = k > 1,
+        x = f.x + (right ? f.w : 0),
+        y = f.y + (low ? f.h : 0),
+        m = f.mask;
+      vertices.set(
+        [
+          x,
+          y,
+          x / w,
+          y / h,
+          f.x / w,
+          f.y / h,
+          (f.x + f.w) / w,
+          (f.y + f.h) / h,
+          COATS.indexOf(f.coat),
+          f.hue,
+          m ? m[right ? 2 : 0] : -1,
+          m ? m[low ? 3 : 1] : -1,
+        ],
+        (i * 4 + k) * 12,
+      );
+    }
+    indices.set(
+      [0, 1, 2, 0, 2, 3].map((n) => n + i * 4),
+      i * 6,
+    );
+  });
+  return { vertices, indices };
+}
+
+/** A sheet as it is shown, and what it is drawn from. */
+interface Sheet {
+  target: RenderTexture;
+  source: TextureSource;
+  mesh: Mesh<Geometry, Shader>;
+  /** the page its roofs' mask belongs to */
+  page: string | null;
+}
+
+export class SeasonCoat {
+  private readonly sheets = new Map<TextureSource, Sheet>();
+  private readonly look = new UniformGroup({
+    uLook: { value: new Float32Array(4), type: 'vec4<f32>' },
+  });
+  /** the look on its way, from `from` to `to`, and how far it has come; and the step drawn */
+  private from: Look = SEASON_LOOK.summer;
+  private to: Look = SEASON_LOOK.summer;
+  private k = 1;
+  private step = STEPS;
+  private readonly masks = new Map<string, Texture | null>();
+
+  constructor(
+    private readonly renderer: Renderer,
+    private readonly base: string = import.meta.env.BASE_URL,
+  ) {
+    renderer.runners.contextChange.add(this);
+  }
+
+  /** The sheet to draw `page` from: under the season when things grow on it, else `source`. */
+  page(
+    page: string,
+    source: TextureSource,
+    frames: Record<string, { x: number; y: number; w: number; h: number }>,
+  ): TextureSource {
+    if (!PAGES.has(page)) return source;
+    const { pixelWidth: w, pixelHeight: h } = source;
+    return this.dress(source, coatFrames(frames, w, h, MASKED.has(page)), page);
+  }
+
+  /** The texture to draw the copy `texture` of atlas frame `key` from, under the season. */
+  picture(key: string, f: FrameInfo, texture: Texture): Texture {
+    const coat = coatOf(key);
+    if (coat === 'none') return texture;
+    const page = key.slice(0, key.indexOf('/')),
+      { pixelWidth: w, pixelHeight: h } = texture.source,
+      r = f.texture.frame,
+      { width: pw, height: ph } = f.texture.source,
+      source = this.dress(
+        texture.source,
+        [
+          {
+            x: 0,
+            y: 0,
+            w,
+            h,
+            coat,
+            hue: hueOf(key),
+            mask: MASKED.has(page)
+              ? [r.x / pw, r.y / ph, (r.x + r.width) / pw, (r.y + r.height) / ph]
+              : null,
+          },
+        ],
+        page,
+      );
+    if (source === texture.source) return texture;
+    return new Texture({ source, orig: texture.orig });
+  }
+
+  private dress(source: TextureSource, frames: CoatFrame[], page: string): TextureSource {
+    if (this.renderer.type !== RendererType.WEBGL) return source;
+    const { pixelWidth: w, pixelHeight: h } = source,
+      target = RenderTexture.create({
+        width: w,
+        height: h,
+        resolution: 1,
+        scaleMode: source.scaleMode,
+        autoGenerateMipmaps: source.autoGenerateMipmaps,
+      }),
+      { vertices, indices } = coatVertices(frames, w, h),
+      attribute = (at: number, format: 'float32x2' | 'float32x4') => ({
+        buffer: vertices,
+        format,
+        stride: 48,
+        offset: at * 4,
+      }),
+      state = State.for2d();
+    // each texel is written once, as it is
+    state.blend = false;
+    // the pass reads the light round a texel from the smaller copies
+    source.autoGenerateMipmaps = true;
+    target.source.autoGarbageCollect = false;
+    const sheet: Sheet = {
+      target,
+      source,
+      page: MASKED.has(page) ? page : null,
+      mesh: new Mesh({
+        geometry: new Geometry({
+          attributes: {
+            aPosition: attribute(0, 'float32x2'),
+            aUV: attribute(2, 'float32x2'),
+            aBox: attribute(4, 'float32x4'),
+            aCoat: attribute(8, 'float32x2'),
+            aMask: attribute(10, 'float32x2'),
+          },
+          indexBuffer: indices,
+        }),
+        shader: Shader.from({
+          gl: { vertex: VERTEX, fragment: FRAGMENT, name: 'season-coat' },
+          resources: {
+            uTexture: source,
+            uMask: this.mask(MASKED.has(page) ? page : null).source,
+            look: this.look,
+          },
+        }),
+        state,
+      }),
+    };
+    this.sheets.set(target.source, sheet);
+    this.draw(sheet);
+    if (this.step === STEPS) source.unload();
+    target.source.once('destroy', () => {
+      this.sheets.delete(target.source);
+      sheet.mesh.geometry.destroy(true);
+      sheet.mesh.shader?.destroy();
+      sheet.mesh.destroy();
+      source.destroy();
+    });
+    return target.source;
+  }
+
+  /** The season turns to `season`: over a few seconds, or `atOnce`. */
+  turn(season: Season, atOnce = false) {
+    const to = SEASON_LOOK[season];
+    if (to === this.to && !atOnce) return;
+    this.from = this.now();
+    this.to = to;
+    this.k = atOnce ? 1 : 0;
+    this.step = -1;
+    this.update(0);
+  }
+
+  /** `dt` real seconds later: the pictures are drawn again when they have come a step further. */
+  update(dt: number) {
+    if (this.step === STEPS) return;
+    this.k = Math.min(1, this.k + dt / TURN);
+    const step = Math.floor(this.k * STEPS);
+    if (step === this.step) return;
+    this.step = step;
+    this.look.uniforms.uLook.set(this.now());
+    this.look.update();
+    for (const sheet of this.sheets.values()) {
+      if (sheet.page) sheet.mesh.shader!.resources.uMask = this.mask(sheet.page).source;
+      this.draw(sheet);
+      // between turns only the picture is kept, not its copy on the GPU
+      if (step === STEPS) sheet.source.unload();
+    }
+  }
+
+  /** The look at the step drawn. */
+  private now(): Look {
+    const k = Math.max(0, this.step) / STEPS;
+    return [0, 1, 2].map((i) => this.from[i] + (this.to[i] - this.from[i]) * k) as unknown as Look;
+  }
+
+  /** The roofs' mask of `page`, read when the first of its pictures asks; empty until it is here. */
+  private mask(page: string | null): Texture {
+    if (!page) return Texture.EMPTY;
+    const known = this.masks.get(page);
+    if (known !== undefined) return known ?? Texture.EMPTY;
+    this.masks.set(page, null);
+    const image = new Image();
+    image.onload = () => {
+      this.masks.set(page, Texture.from({ resource: image, scaleMode: 'linear' }, true));
+      // the winter there is by now is drawn again with it
+      if (this.now()[1] > 0 || this.to[1] > 0) this.step = Math.min(this.step, STEPS - 1);
+    };
+    image.src = `${this.base}assets/${page}-snow.png`;
+    return Texture.EMPTY;
+  }
+
+  /** Called by the renderer when it has a new graphics context: the pictures drawn are gone. */
+  contextChange() {
+    if (this.sheets.size)
+      requestAnimationFrame(() => {
+        for (const sheet of this.sheets.values()) this.draw(sheet);
+      });
+  }
+
+  private draw({ target, mesh }: Sheet) {
+    this.renderer.render({ container: mesh, target, clear: true, clearColor: [0, 0, 0, 0] });
+    if (target.source.autoGenerateMipmaps) target.source.updateMipmaps();
+  }
+}

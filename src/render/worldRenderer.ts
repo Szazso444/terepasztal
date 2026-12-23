@@ -488,7 +488,7 @@ export class WorldRenderer {
     string,
     { x: number; y: number; dx: number; dy: number; marker: boolean }
   >();
-  private surfaces = new SurfaceAssets();
+  readonly surfaces = new SurfaceAssets();
   private windowLights = new Map<string, Sprite>();
   /** The warm pool of light each lit building throws on the ground at night, by structure. */
   private lightPools = new Map<string, Sprite>();
@@ -2046,9 +2046,10 @@ export class WorldRenderer {
   private summitTint() {
     return this.landscape.style.summitMatch === undefined ? this.groundTint : 0xffffff;
   }
-  setSeasonTint(ground: number, props: number) {
+  /** The season over the ground and what stands on it; `snow` is how much of the ground it covers. */
+  setSeasonTint(ground: number, props: number, snow = 0) {
     this.groundTint = ground;
-    this.landscape.setTint(ground);
+    this.landscape.setTint(ground, snow);
     // a summit picture has the season baked in, so it is made again
     this.refreshSummits();
     this.propTint = props;
@@ -3312,8 +3313,13 @@ export class WorldRenderer {
     s.zIndex = this.sortAmongEquals(id, depthKey(x, y, layer), foot);
     // only a building has window lights and a ground fit; drop those of a building shown before
     // nor has one that stands in a room inside a mountain: no ground to fit, no sky over it
-    if (!building || this.floorUnder(id, x, y) !== undefined) this.dropBuildingDressing(id);
-    else {
+    const underRock = this.floorUnder(id, x, y) !== undefined;
+    if (!building || underRock) {
+      this.dropBuildingDressing(id);
+      // a depot at its own size is a copy too, for the winter's snow on its roof (seasonCoat.ts)
+      if (!marker && !underRock && frame.startsWith('structures/depot'))
+        s.texture = this.surfaces.picture(frame, f);
+    } else {
       // a copy of its atlas frame, texel for texel, sampled without mipmaps (surfaceAssets.ts)
       s.texture = this.surfaces.picture(frame, f);
       this.buildingLife.place(id, s, frame, building.scale);

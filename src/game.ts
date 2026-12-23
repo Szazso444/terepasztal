@@ -102,7 +102,8 @@ import { buildIconSvg } from './ui/buildIcons';
 import { Toasts } from './ui/toast';
 import { Inventory } from './gacha/inventory';
 import { Fleet } from './sim/fleet';
-import { IronTone } from './render/ironTone';
+import { IronTone, isStockPage } from './render/ironTone';
+import { SeasonCoat } from './render/seasonCoat';
 import { TrainRenderer } from './render/trainRenderer';
 import { TrainShadows } from './render/trainShadow';
 import { FollowCamera } from './ui/followCamera';
@@ -486,6 +487,7 @@ export class Game implements UiHost {
   private readonly situationMap = new WorldSituationMap(() => this.builder);
   groundLights!: GroundLights;
   rain!: Skyfall;
+  coat!: SeasonCoat;
   fog!: Fog;
   private season: Season | null = null;
   private orphaned = new Set<number>();
@@ -1382,7 +1384,9 @@ export class Game implements UiHost {
     canvas.tabIndex = 0;
     this.input = new Input(canvas);
     const iron = new IronTone(this.app.renderer);
-    this.atlas.tone = (page, source) => iron.tone(page, source);
+    this.coat = new SeasonCoat(this.app.renderer);
+    this.atlas.tone = (page, source, frames) =>
+      isStockPage(page) ? iron.tone(page, source) : this.coat.page(page, source, frames);
     await this.atlas.load(
       ATLAS_GROUPS,
       (settled, total) => void onProgress?.('pictures', settled / total),
@@ -1651,6 +1655,7 @@ export class Game implements UiHost {
     };
 
     this.world = new WorldRenderer(this.atlas, this.map, this.regions);
+    this.world.surfaces.coat = (key, f, copied) => this.coat.picture(key, f, copied);
     // before any structure is placed: nothing seats them again if it comes later
     this.world.underground = this.builder.underground;
     await this.world.loadBridgeSurfaces();
@@ -2625,7 +2630,8 @@ export class Game implements UiHost {
     if (s === this.season && !force) return;
     this.season = s;
     const fx = SEASON_FX[s];
-    this.world.setSeasonTint(fx.ground, fx.props);
+    this.world.setSeasonTint(fx.ground, fx.props, fx.snow);
+    this.coat.turn(s, force);
     for (const st of this.builder.stations)
       st.productionMul = productionMul(st.def.id, s) * this.biomeProduction(st);
   }
@@ -3937,6 +3943,7 @@ export class Game implements UiHost {
       this.camera.viewRect(),
       this.weather.wind,
     );
+    this.coat.update(dt);
     this.fog.update(
       dt,
       this.viewTarget === 0 ? fogI : 0,
