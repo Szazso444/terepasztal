@@ -3,6 +3,7 @@ import banks from '../../public/assets/banks.json';
 import rocks from '../../public/assets/searocks.json';
 import { generateMap } from '../world/mapgen';
 import { Biome, Terrain, type GameMap } from '../world/tiles';
+import { LOW_ISLE } from './isle';
 import { WILD_PLANTS } from './meadow';
 import { bankFor, TALL, wetAt, type BankContext, type BankPiece } from './riverBank';
 import { WATER_LIFE } from './waterLife';
@@ -94,10 +95,13 @@ describe('river banks', () => {
       expect({ ...banks.frames, ...rocks.frames }).toHaveProperty([
         `${id.startsWith('marsh') ? 'searocks' : 'banks'}/${id}`,
       ]);
-    // the wild plants and the life on the water are in the same atlas, with tests of their own
+    // the wild plants, those of the beaches and the life on the water are in the same atlas, with tests of their own
     const shipped = Object.keys(banks.frames).filter(
       (k) =>
-        !/_(shade|foam)$/.test(k) && !WILD_PLANTS.has(k.slice(6)) && !WATER_LIFE.has(k.slice(6)),
+        !/_(shade|foam)$/.test(k) &&
+        !WILD_PLANTS.has(k.slice(6)) &&
+        !LOW_ISLE.has(k) &&
+        !WATER_LIFE.has(k.slice(6)),
     );
     const unused = shipped.filter((k) => !used.has(k.slice(6)));
     expect(unused).toEqual([]);

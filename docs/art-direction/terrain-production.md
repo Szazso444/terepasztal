@@ -231,6 +231,14 @@ Chosen from the comparison in `scratchpad/hill-levels/renders/shape-*.jpg`
   bottom, the water's colour by depth and its motion. `shader.ts` holds the contract its parts keep.
   Under its edge the painter goes on with the bottom for 0.6 tile (`bed.ts`). Without WebGL the
   painted water shows, as before.
+- Islands and beaches (2026-12-22). The painter lays their sand in one family of colour, damp and
+  darker at the water, pale and dry inland, with low dunes and wind ripples, and on an island its
+  green over the sand in tongues (`Shore.green`), with a lit rim (`src/render/beachPaint.ts`).
+  `src/render/isle.ts` sets out what stands there: stones that go down into the water on the weather
+  side, palms and shrubs on the green, dune grass at the sand's edge, wrack at the tide's reach, and
+  one spot to an island (one in about six tiles of a mainland beach) with a hut, a boat or a wreck.
+  The pictures are the atlas group `isle` (`tools/isle-sprites.mjs`). All of it is a function of the
+  seed, the position and the terrain, and gives way to whatever is built.
 - What the shader lays on the map comes from three sheets painted once at the start, as numbers that
   repeat both ways: stones in groups and the floor of sand and weed (`bottomPaint.ts`), drawn as the
   camera sees them and lit from the upper left, and the swells, small waves and dashes of the open

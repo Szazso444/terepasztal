@@ -29,11 +29,14 @@ import {
 } from './bank-sprites.mjs';
 import { packFrames } from './illustrated-sprites.mjs';
 import { cell, cutCell } from './interface-icons.mjs';
+import { SHEETS, SOURCE_DIR as ISLES } from './isle-sprites.mjs';
 import { isMain } from './is-main.mjs';
 import { lanczos, sharpen } from './resource-icons.mjs';
 
 export const SOURCE = 'assets/source/searocks-2026-12-22/searocks-a1.png';
 export const FEET = 'src/render/water/stoneFeet.json';
+/** The sheet of the islands' rocks (tools/isle-sprites.mjs). */
+const ISLE_ROCKS = 'rocks-a1.png';
 /** Texels to a world pixel. */
 export const RESOLUTION = 4;
 const COLUMNS = 4,
@@ -447,13 +450,40 @@ const greyed = (png) =>
     const l = clamp01(((r + g + b) / 3 - 30) / 105);
     return [16 + 126 * l ** 1.25, 22 + 124 * l ** 1.25, 24 + 110 * l ** 1.25, a].map(Math.round);
   });
-/** A shade warmer and lighter than painted: the sun of the game's ground is on the tops. */
+/** From the shade to the lit top: the cream and brown of the islands' rocks. */
+const CREAM = [
+  [34, 33, 34],
+  [92, 84, 72],
+  [158, 142, 112],
+  [226, 207, 166],
+];
+/** The dark rock of the sheets in the sun of the beaches, with some moss and lichen on its tops. */
 const sunned = (png) =>
-  repaint(png, (r, g, b, a) => {
-    const l = Math.min(1, (r + g + b) / 420);
-    return [r * (1.04 + 0.16 * l), g * (1.03 + 0.11 * l), b * (1 + 0.02 * l), a].map((v) =>
-      Math.min(255, Math.round(v)),
-    );
+  repaint(png, (r, g, b, a, x, y) => {
+    const l = clamp01(((r + g + b) / 3 - 22) / 112) ** 1.22 * 3,
+      k = Math.min(2, Math.floor(l)),
+      t = l - k,
+      ramp = CREAM[k].map((v, c) => v * (1 - t) + CREAM[k + 1][c] * t),
+      // what was painted greener or more ochre than the stone stays so
+      own = [r, g, b].map((v) => v - (r + g + b) / 3 + (ramp[0] + ramp[1] + ramp[2]) / 3),
+      green = clamp01((Math.min(g, r + 12) - b - 22) / 22),
+      stone = ramp.map((v, c) => v * (0.8 - 0.5 * green) + own[c] * (0.2 + 0.5 * green)),
+      top = smooth((l - 1.5) / 0.7),
+      moss =
+        top *
+        smooth((grain(x, y * 1.4, 13, 51) - 0.6) / 0.12) *
+        smooth((grain(x, y, 4, 53) - 0.3) / 0.3),
+      gold = top * smooth((grain(x, y * 1.3, 8, 57) - 0.7) / 0.1) * 0.5;
+    return [
+      ...stone.map((v, c) => {
+        const m = v * (1 - 0.6 * moss) + 0.6 * moss * [0.62, 0.68, 0.3][c] * v * 1.05;
+        return Math.min(
+          255,
+          Math.round(m * (1 - gold) + gold * [208, 164, 92][c] * (0.4 + 0.2 * l)),
+        );
+      }),
+      a,
+    ];
   });
 /** White water in the greys the atlas may have; `flat` texels of its foot are torn away. */
 const whitened = (png, flat = 0) => {
@@ -469,7 +499,7 @@ const whitened = (png, flat = 0) => {
 };
 
 /** The frames of the sheets and of the banks' stones, and the feet. */
-export function build(sheet, reef, banks, stones) {
+export function build(sheet, reef, banks, stones, isle) {
   const items = [],
     feet = {};
   const add = (key, png, ax, ay) =>
@@ -555,11 +585,27 @@ export function build(sheet, reef, banks, stones) {
         );
       stone(`wet_${p.id}`, png, p.foot * p.width, 16, 24, false);
     });
+  // the islands' own rocks where they stand in water: the same foot and the same way down
+  const own = SHEETS.find((o) => o.file === ISLE_ROCKS);
+  own.pieces.forEach((p, i) => {
+    const png = repaint(
+      set(cutCell(cell(isle, own.cells, own.cells, i)), p.width),
+      (r, g, b, a) => [
+        Math.min(255, Math.round(r * 1.13)),
+        Math.min(255, Math.round(g * 1.08)),
+        b,
+        a,
+      ],
+    );
+    stone(`wet_isle_${p.id}`, png, p.foot * p.width, 22, UNDER, false);
+    const at = items.length;
+    add(`wet_isle_${p.id}_run`, runOf(png), png.width / 2, items[at - 2].ay);
+  });
   return { items, feet };
 }
 
 /** The feet as the repository formats a file: numbers filled into lines of at most 100. */
-function feetJson(feet) {
+export function feetJson(feet) {
   const rows = Object.entries(feet).map(([id, at], k, all) => {
     const comma = k < all.length - 1 ? ',' : '',
       short = `  "${id}": [${at.join(', ')}]${comma}`;
@@ -584,6 +630,7 @@ export function run({ check = false } = {}) {
       read(REEF_SOURCE),
       read(join(BANKS, SHEET)),
       read(join(BANKS, STONES)),
+      read(join(ISLES, ISLE_ROCKS)),
     ),
     { sheet, frames } = packFrames(items, 2048),
     text = JSON.stringify({ resolution: RESOLUTION, frames }, null, 2) + '\n',

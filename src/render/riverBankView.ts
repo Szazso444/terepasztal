@@ -1,6 +1,7 @@
 /**
- * The sprites of the river banks (riverBank.ts): stones and plants among the things that stand on
- * the map, sorted by depth with them; their foam and shadow lie on the ground under them. What goes
+ * The sprites of the river banks (riverBank.ts), of open land (meadow.ts) and of islands and beaches
+ * (isle.ts): stones and plants among the things that stand on the map, sorted by depth with them;
+ * their foam and shadow lie on the ground under them. What goes
  * about on the water, and the lighthouse, is drawn by boatView.ts.
  */
 import { Sprite, type Container } from 'pixi.js';
@@ -9,11 +10,22 @@ import { hash2 } from '../engine/rng';
 import { depthKey } from '../engine/iso';
 import { Floaters, floats } from './boatView';
 import { seaCovers } from './edgeCoast';
+import {
+  clearOfSpots,
+  FAR_ISLE,
+  hasOwnRocks,
+  ISLE_SPRAYED,
+  isleFor,
+  LOW_ISLE,
+  onIsle,
+  type IslePiece,
+} from './isle';
 import { meadowFor, WILD_PLANTS } from './meadow';
 import { bankFor, type BankContext, type BankPiece } from './riverBank';
 import type { BelowPiece, StandsInWater } from './water/parts';
 import { seaRocksFor, SPRAYED } from './seaRocks';
 import { Spray, type SprayRock } from './spray';
+import isleFeet from './water/isleFeet.json';
 import feet from './water/stoneFeet.json';
 import { AFLOAT, waterLifeFor } from './waterLife';
 import { Terrain, type GameMap } from '../world/tiles';
@@ -40,21 +52,30 @@ export interface BankHost {
   outward(x: number, y: number): { x: number; y: number };
   /** a beam or the like over the point: nothing stands there */
   hidden(x: number, y: number): boolean;
+  /** a palm moves in the wind, and fades before a train, as the map's own trees do */
+  sway?(s: Sprite, key: string): void;
 }
 
 interface Placed {
   x: number;
   y: number;
   id: string;
-  /** null for what the water's shader draws */
+  /** null: what the water's shader draws, or the shadow alone, of a palm the map draws */
   body: Sprite | null;
   shade: Sprite | null;
   foam: Sprite | null;
+  /** its foot under the water (isle.ts) */
+  under: Sprite | null;
+  /** what it burns at night: the glow of the flame, and the light round it on the ground */
+  glow: Sprite | null;
+  pool: Sprite | null;
   phase: number;
   /** it gives way to a harbour's boats: pads and what rides the swell */
   loose: boolean;
   /** where it rides, if it rides the swell */
   rides: number | null;
+  /** it stays in the far view */
+  far: boolean;
   /** it lies below the water: a boat sails over it */
   sunken: boolean;
   /** what of it lies in the water, for the water's shader */
@@ -63,7 +84,7 @@ interface Placed {
   stands: StandsInWater | null;
 }
 
-const FEET: Readonly<Record<string, readonly number[]>> = feet;
+const FEET: Readonly<Record<string, readonly number[]>> = { ...feet, ...isleFeet };
 /** How much of a stone shows below the water, where no shader draws it. */
 const UNDER = 0.7,
   UNDER_TINT = 0x7fb5b0;
@@ -78,7 +99,30 @@ const STONE_FOOT: Readonly<Record<string, number>> = {
   outcrop: 0.26,
   ledge: 0.26,
   slab: 0.2,
+  'isle/reef_x': 0.36,
+  'isle/reef_y': 0.36,
+  'isle/crag': 0.34,
+  'isle/shelf': 0.36,
+  'isle/boulders': 0.28,
+  'isle/leaning': 0.24,
+  'isle/skerry': 0.3,
+  'isle/twins': 0.24,
+  'isle/mossy': 0.3,
 };
+/**
+ * What burns at night on an island, a fire and the lantern at a hut's door: where from its foot
+ * (world px), its colour, the size of the flame's own glow and of the light it throws round it.
+ */
+const BURNS: Readonly<
+  Record<string, { x: number; y: number; tint: number; glow: number; pool: number }>
+> = {
+  'isle/fire': { x: 0, y: -3, tint: 0xff9a3c, glow: 0.42, pool: 2 },
+  'isle/hut': { x: 3, y: 9, tint: 0xffc36a, glow: 0.24, pool: 1.2 },
+};
+/** How bright the two are at deep night. */
+const GLOW = 0.95,
+  POOL = 0.75;
+const spritesOf = (p: Placed) => [p.body, p.shade, p.foam, p.under, p.glow, p.pool];
 /** Seconds between two looks at the foam: it breathes very slowly. */
 const FOAM_EVERY = 0.15;
 
@@ -88,6 +132,7 @@ export class RiverBanks {
   private since = 0;
   /** the lanes of the harbours' boats the pieces were last hidden for */
   private lanes: ReadonlySet<number> | null = null;
+  private night = 0;
 
   /** what goes about on the water */
   readonly floaters: Floaters;
@@ -151,14 +196,16 @@ export class RiverBanks {
       for (const p of list) {
         if (p.stands) this.standing.push(p.stands);
         below.push(...p.below);
-        if (SPRAYED[p.id] && p.stands?.foot && p.body)
+        const high = SPRAYED[p.id] ?? ISLE_SPRAYED[p.id];
+        if (high && p.body && p.stands?.foot)
           rocks.push({
-            id: p.id,
+            id: p.id.replace('isle/', 'wet_isle_'),
             x: p.x,
             y: p.y,
             foot: p.stands.foot,
             size: p.body.scale.y,
-            high: SPRAYED[p.id],
+            flip: p.body.scale.x < 0,
+            high,
           });
       }
     // what lies deep under what lies high, and the nearer to the camera the later
@@ -172,14 +219,13 @@ export class RiverBanks {
   get count() {
     let n = this.floaters.count;
     for (const list of this.tiles.values())
-      for (const p of list) n += (p.body ? 1 : 0) + (p.shade ? 1 : 0) + (p.foam ? 1 : 0);
+      for (const p of list) for (const s of spritesOf(p)) if (s) n++;
     return n;
   }
 
   drop(i: number) {
     if (this.tiles.has(i)) this.stands = false;
-    for (const p of this.tiles.get(i) ?? [])
-      for (const s of [p.body, p.shade, p.foam]) s?.destroy();
+    for (const p of this.tiles.get(i) ?? []) for (const s of spritesOf(p)) s?.destroy();
     this.tiles.delete(i);
     this.floaters.drop(i);
   }
@@ -193,11 +239,17 @@ export class RiverBanks {
     if (map.terrain[i] === Terrain.Water) this.floaters.invalidate();
     const placed: Placed[] = [];
     const { context } = this.host;
+    // an island's stones are its own (isle.ts), where its pictures are there
+    const isle = this.host.atlas.has('isle/hut');
     for (const piece of [
-      ...bankFor(map, x, y, context),
+      ...(isle && onIsle(map, x, y)
+        ? []
+        : bankFor(map, x, y, context).filter((p) => !isle || clearOfSpots(map, p))),
       ...meadowFor(map, x, y, context),
+      ...(isle ? isleFor(map, x, y, context) : []),
       ...waterLifeFor(map, x, y, context),
-      ...seaRocksFor(map, x, y, context),
+      // one family of rock to a shore: an island and the spots on a beach have their own
+      ...seaRocksFor(map, x, y, context).filter((p) => !isle || !hasOwnRocks(map, p)),
     ]) {
       if (this.host.hidden(piece.x, piece.y) || seaCovers(piece.x, piece.y, map.w, map.h)) continue;
       if (floats(piece.id)) this.floaters.add(i, piece);
@@ -222,17 +274,19 @@ export class RiverBanks {
     return s;
   }
 
-  private place(piece: BankPiece): Placed {
-    const at = this.host.surface(piece.x, piece.y);
-    const { atlas, ground, objects, foams } = this.host,
+  private place(piece: BankPiece & Partial<IslePiece>): Placed {
+    const { host } = this,
+      at = host.surface(piece.x, piece.y),
+      { atlas, ground, objects } = host,
       { scale = 1, sheet = 'banks', id, deep, flip = false } = piece,
       sunken = deep !== undefined && deep > 0.1,
-      // a stone of the banks that stands in water has a wet picture in the other group
-      wet = piece.foam && sheet === 'banks' && atlas.has(`searocks/wet_${id}`),
-      key = wet ? `searocks/wet_${id}` : `${sheet}/${id}`,
-      feetHere = piece.foam ? FEET[wet ? `wet_${id}` : id] : undefined,
+      // a stone of the banks or the islands that stands in water has a wet picture in `searocks`
+      wetId = `wet_${id.replace('/', '_')}`,
+      wet = piece.foam && sheet === 'banks' && atlas.has(`searocks/${wetId}`),
+      key = wet ? `searocks/${wetId}` : id.includes('/') ? id : `${sheet}/${id}`,
+      feetHere = piece.foam ? FEET[wet ? wetId : id] : undefined,
       foot = feetHere?.map((v, k) => (flip ? feetHere[k ^ 1] : v) * scale),
-      drawn = foams(),
+      drawn = host.foams(),
       below: BelowPiece[] = [];
     const inWater = (name: string, at01: number, size = 1, dx = 0, dy = 0) => {
       const f = atlas.get(name);
@@ -254,8 +308,8 @@ export class RiverBanks {
     if (goesOn && drawn) {
       inWater(`${key}_under`, 0.001);
       // a great rock is the top of a reef: broad ledges under it, toward the open water
-      if (sheet === 'searocks' && SPRAYED[id]) {
-        const { x: ox, y: oy } = this.host.outward(piece.x, piece.y);
+      if (SPRAYED[id] ?? ISLE_SPRAYED[id]) {
+        const { x: ox, y: oy } = host.outward(piece.x, piece.y);
         inWater(`${key}_under`, 0.2, 1.75, ox * 0.12, oy * 0.12);
         inWater(`${key}_under`, 0.44, 2.7, ox * 0.34, oy * 0.34);
       }
@@ -273,15 +327,37 @@ export class RiverBanks {
         : null;
     // a low plant behind the rails lies on the ground: a long wagon is sorted by its middle, and the
     // plants beside its front half would be drawn over it
-    const low = WILD_PLANTS.has(piece.id) && this.host.behindRails(piece.x, piece.y);
+    const low =
+      piece.flat ||
+      ((WILD_PLANTS.has(id) || LOW_ISLE.has(key)) && host.behindRails(piece.x, piece.y));
     let body: Sprite | null = null;
     if (deep !== undefined && drawn) inWater(key, deep);
-    else {
+    else if (!piece.shadow) {
       body = this.sprite(key, at, low || sunken ? ground : objects, scale)!;
       body.zIndex = depthKey(piece.x, piece.y, 10);
-      body.tint = sunken ? UNDER_TINT : this.host.tint();
+      body.tint = sunken ? UNDER_TINT : host.tint();
       if (deep !== undefined) body.alpha = 1 - deep;
-      if (flip) body.scale.x *= -1;
+    }
+    if (flip) for (const s of [body, foam]) if (s) s.scale.x *= -1;
+    if (body && key.startsWith('isle/palm')) host.sway?.(body, key);
+    const far = FAR_ISLE.test(key);
+    for (const s of [body, shade, under]) if (s && far) s.visible = true;
+    const burns = BURNS[key];
+    const lit = burns && { x: at.x + burns.x, y: at.y + burns.y },
+      glow = lit ? this.sprite('fx/glow', lit, host.objects) : null,
+      pool = lit ? this.sprite('fx/glow', lit, host.lights) : null;
+    if (glow && pool) {
+      for (const s of [glow, pool]) {
+        s.blendMode = 'add';
+        s.tint = burns.tint;
+      }
+      // the flame itself is not darkened by the night
+      glow.label = 'emissive';
+      glow.zIndex = depthKey(piece.x, piece.y, 10.5);
+      glow.scale.set(burns.glow);
+      pool.scale.set(burns.pool);
+      glow.alpha = this.night * GLOW;
+      pool.alpha = this.night * POOL;
     }
     const { map } = this.host;
     const phase =
@@ -309,9 +385,13 @@ export class RiverBanks {
       body,
       shade,
       foam,
+      under,
+      glow,
+      pool,
       phase,
       loose: afloat || piece.id.startsWith('lilies'),
       rides: afloat && body ? body.y : null,
+      far,
       sunken,
       below,
       stands,
@@ -325,9 +405,21 @@ export class RiverBanks {
     this.spray.setTint(tint);
   }
 
+  /** 0 by day to 1 at deep night: the boats' lanterns and the fires on the islands. */
+  setNight(night: number) {
+    this.floaters.setNight(night);
+    if (night === this.night) return;
+    this.night = night;
+    for (const list of this.tiles.values())
+      for (const p of list) {
+        if (p.glow) p.glow.alpha = night * GLOW;
+        if (p.pool) p.pool.alpha = night * POOL;
+      }
+  }
+
   /**
-   * `near` false (the far view) hides everything; with `moving` the foam breathes, else it lies
-   * still. What lies loose on the water a harbour's boats sail is not shown.
+   * `near` false (the far view) hides all but an island's palms and stones; with `moving` the foam
+   * breathes, else it lies still. What lies loose on the water a harbour's boats sail is not shown.
    */
   update(
     dt: number,
@@ -353,8 +445,8 @@ export class RiverBanks {
     for (const [i, list] of this.tiles)
       for (const p of list) {
         if (turned)
-          for (const s of [p.body, p.shade, p.foam])
-            if (s) s.visible = near && !(p.loose && this.lanes.has(i));
+          for (const s of spritesOf(p))
+            if (s) s.visible = (near || (p.far && s !== p.foam)) && !(p.loose && this.lanes.has(i));
         if (p.foam) p.foam.alpha = moving ? 0.8 + 0.2 * Math.sin(clock * 1.1 + p.phase) : 0.9;
         if (p.rides !== null && p.body)
           p.body.y = p.rides + (moving ? 0.7 * Math.sin(clock * 1.4 + p.phase) : 0);

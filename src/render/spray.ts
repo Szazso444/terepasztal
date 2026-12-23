@@ -17,6 +17,8 @@ export interface SprayRock {
   /** where it meets the water, x and y by turns, in tiles from its place */
   foot: readonly number[];
   size: number;
+  /** its picture is turned over left to right */
+  flip: boolean;
   /** how high it throws the water, 1 the highest */
   high: number;
 }
@@ -159,7 +161,7 @@ export class Spray {
     b.mist.anchor.set(0.5, 0.6);
     b.run.texture = run.texture;
     b.run.anchor.set(run.anchorX, run.anchorY);
-    b.run.scale.set(r.size);
+    b.run.scale.set(r.flip ? -r.size : r.size, r.size);
     b.run.position.set(Math.round(at.x), Math.round(at.y));
   }
 
