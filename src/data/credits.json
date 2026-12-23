@@ -893,6 +893,14 @@
       "author": "Petr Š.",
       "url": "https://3dwarehouse.sketchup.com/model/1964743e3d8100aff7034dab0beb70c5",
       "licence": "3dw-gml"
+    },
+    {
+      "kind": "3D model",
+      "vehicles": ["cement_silo"],
+      "title": "ČSD class Raj \"Rajka\" or \"onion\" to transport cement",
+      "author": "Petr Š.",
+      "url": "https://3dwarehouse.sketchup.com/model/444bba0774dabe0d1d8ef23228237d0b",
+      "licence": "3dw-gml"
     }
   ]
 }
