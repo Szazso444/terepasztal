@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import {
+  MAX_ROWS,
+  REWARD_MS,
+  REWARD_SHORT_MS,
+  blockerWords,
+  consistCells,
+  deliveries,
+  goalKey,
+  materials,
+  rewardView,
+} from './goalCardView';
+import type { Blocker, GoalRow, TrainGoal } from '../sim/trainGoal';
+
+const row = (id: string, have: number, need: number): GoalRow => ({
+  id,
+  have,
+  need,
+  short: Math.max(0, need - have),
+});
+const goal: TrainGoal = {
+  locos: ['mav375'],
+  wagons: ['flatbed', 'flatbed', 'flatbed'],
+  depotId: null,
+};
+const names = { age: (t: number) => `age ${t}`, station: () => ({ name: 'Yard', x: 1, y: 2 }) };
+
+describe('consistCells', () => {
+  it('keeps every vehicle, the owned copies of a model before the ones to build', () => {
+    const cells = consistCells(goal, ['flatbed', 'mav375']);
+    expect(cells).toEqual([
+      { defId: 'mav375', ghost: true, count: 1 },
+      { defId: 'flatbed', ghost: false, count: 2 },
+      { defId: 'flatbed', ghost: true, count: 1 },
+    ]);
+  });
+});
+
+describe('materials', () => {
+  it('lists at most four short ones and folds the rest and the met', () => {
+    const rows = [1, 2, 3, 4, 5].map((n) => row(`g${n}`, 0, n));
+    const m = materials({ rows: [...rows, row('coal', 9, 5)] });
+    expect(m.rows).toHaveLength(MAX_ROWS);
+    expect(m.more).toBe(1);
+    expect(m.done).toEqual(['coal']);
+  });
+});
+
+describe('deliveries', () => {
+  it('tells what came in for what was short, and when a row fills', () => {
+    const before = new Map([
+      ['iron', 34],
+      ['wood', 90],
+      ['coal', 50],
+    ]);
+    const after = [
+      row('iron', 40.6, 70),
+      row('wood', 100, 100),
+      // there already: more of it is no news
+      row('coal', 60, 15),
+      // not seen before
+      row('stone', 5, 10),
+    ];
+    expect(deliveries(before, after)).toEqual([
+      { id: 'iron', added: 6, filled: false },
+      { id: 'wood', added: 10, filled: true },
+    ]);
+  });
+  it('says nothing of goods spent or of a fraction', () => {
+    const before = new Map([['iron', 34]]);
+    expect(deliveries(before, [row('iron', 34.4, 70)])).toEqual([]);
+    expect(deliveries(before, [row('iron', 2, 70)])).toEqual([]);
+  });
+});
+
+describe('goalKey', () => {
+  it('is the vehicles, whatever their order or depot', () => {
+    expect(goalKey(goal)).toBe(goalKey({ ...goal, depotId: 3, wagons: [...goal.wagons] }));
+    expect(goalKey(goal)).not.toBe(goalKey({ ...goal, wagons: ['flatbed'] }));
+  });
+});
+
+describe('blockerWords', () => {
+  const words = (blockers: Blocker[], g = goal) => blockerWords(g, { blockers }, names);
+  it('is silent when nothing stands in the way', () => {
+    expect(words([])).toBeNull();
+  });
+  it('asks for an engine', () => {
+    expect(words([], { ...goal, locos: [] })?.button?.act.kind).toBe('depot');
+  });
+  it('names one step, a missing recipe before a missing depot', () => {
+    const w = words([
+      { kind: 'depot', gauge: 'regular' },
+      { kind: 'recipe', defId: 'mav375' },
+    ]);
+    expect(w?.button?.act.kind).toBe('workshop');
+  });
+  it('offers the depot of the gauge to build, and the gate to look at', () => {
+    const depot = words([{ kind: 'depot', gauge: 'narrow' }])?.button?.act;
+    expect(depot).toMatchObject({ kind: 'build', maker: 'station', defId: 'narrow_depot' });
+    const gate = words([{ kind: 'gate', depotId: 4 }])?.button?.act;
+    expect(gate).toMatchObject({ kind: 'show', id: 4, x: 1, y: 2 });
+  });
+});
+
+describe('rewardView', () => {
+  const reward = {
+    units: { wood: 48.7, wheat: 0.3 },
+    money: 120,
+    perDayBefore: 100,
+    perDayAfter: 250,
+  };
+  it('gives whole units and the taller of the two days as the measure', () => {
+    const v = rewardView(reward, 0);
+    expect(v.units).toEqual({ wood: 48 });
+    expect(v.top).toBe(250);
+    expect(v.ms).toBe(REWARD_MS);
+  });
+  it('is shorter from the third train on', () => {
+    expect(rewardView(reward, 1).short).toBe(false);
+    expect(rewardView(reward, 2)).toMatchObject({ short: true, ms: REWARD_SHORT_MS });
+  });
+});

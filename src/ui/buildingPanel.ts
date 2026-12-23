@@ -18,6 +18,7 @@ import { setRich } from './resIcon';
 import { chipToken, costRich, namesRich } from './resTokens';
 import { siteWaitsLine, upgradeView } from './upgradeView';
 import { upgradeRow } from './upgradeRow';
+import { PlaceSlot, type AdviceDoer, type AdviceWords } from './adviceLine';
 import { bridgeCarried, bridgeLimit } from './ruleText';
 import type { WorksStatus } from './tooltipContent';
 
@@ -27,6 +28,10 @@ export class BuildingPanel {
   private body = el('div', { class: 'panel-body' });
   private title = el('span', { class: 'panel-name' });
   building: Building | null = null;
+  /** what the player's goal needs from the works, and its button (the train loop) */
+  goalWords: ((b: Building) => AdviceWords | null) | null = null;
+  onAdvice: AdviceDoer | null = null;
+  private readonly goalSlot = new PlaceSlot((a) => this.onAdvice?.(a));
 
   constructor(
     private readonly builder: Builder,
@@ -42,6 +47,7 @@ export class BuildingPanel {
         this.title,
         btn('×', () => this.close(), 'panel-x'),
       ),
+      this.goalSlot.root,
       this.body,
     );
     this.root.style.display = 'none';
@@ -107,6 +113,40 @@ export class BuildingPanel {
     return `${costRich(r.in)}${alt} → ${costRich(r.out)}`;
   }
 
+  /** The store a works puts its goods in, when that is not the one the top bar shows. */
+  private apart(b: Building) {
+    const own = this.builder.stores.supplierFor(b.x, b.y);
+    const mine = this.builder.stores.selected;
+    return own && mine && own.key !== mine.key ? own : null;
+  }
+  private carried(b: Building) {
+    const own = this.apart(b);
+    return (
+      !!own &&
+      Object.keys(buildingDef(b.id).recipe.out).some((k) => k !== 'power' && own.get(k) >= 1)
+    );
+  }
+  /**
+   * Where a made good lies, in words that hold next to the top bar: what is in the works' own store
+   * (named) and what is in the player's stock. Power is the grid's, as the works sees it.
+   */
+  private held(
+    b: Building,
+    good: string,
+    store: ResourceStore | null,
+  ): [(n: number) => string, number][] {
+    const { stores } = this.builder;
+    const mine = stores.selected;
+    const own = good === 'power' ? null : this.apart(b);
+    const yours: [(n: number) => string, number] = [
+      STR.supply.inYours,
+      Math.floor((good === 'power' ? store : mine)?.get(good) ?? 0),
+    ];
+    if (!own) return [yours];
+    const there = (n: number) => STR.supply.inStore(n, stores.label(own));
+    return [[there, Math.floor(own.get(good))], yours];
+  }
+
   render() {
     const b = this.building;
     if (!b || !this.builder.buildingAt(b.x, b.y)) {
@@ -116,6 +156,7 @@ export class BuildingPanel {
     const def = buildingDef(b.id);
     const span = def.bridge && bridgeTitle(this.builder.map, b, def.bridge.material);
     this.title.textContent = STR.building.title(span || def.name, buildingLevel(b));
+    this.goalSlot.show(this.goalWords?.(b) ?? null);
     const body = this.body;
     body.innerHTML = '';
     // a label or a value may carry resources as their icons (resTokens.ts)
@@ -150,9 +191,8 @@ export class BuildingPanel {
         .join(', ');
       body.append(row(STR.building.made, made || '-'));
       for (const k of Object.keys(def.recipe.out))
-        body.append(
-          row(STR.building.inStock(namesRich([k])), String(Math.floor(store?.get(k) ?? 0))),
-        );
+        for (const [label, n] of this.held(b, k, store)) body.append(row(namesRich([k]), label(n)));
+      if (this.carried(b)) body.append(el('p', { class: 'dim', text: STR.supply.carryHint }));
     } else {
       body.append(el('p', { class: 'dim', text: STR.building.bridgeHint }));
     }

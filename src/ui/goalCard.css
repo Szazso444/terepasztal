@@ -1,0 +1,421 @@
+/* the goal card, the reward card and the advice line (goalCard.ts, rewardCard.ts, adviceLine.ts) */
+/* a row of its own in the strip, under the goal line and the alert pins */
+#loop-cards {
+  flex: 0 0 100%;
+}
+#goal-card,
+#reward-card {
+  position: relative;
+  width: 340px;
+  max-width: 100%;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px 8px;
+  white-space: normal;
+}
+#goal-card.ready {
+  outline: 2px solid var(--amber);
+  box-shadow: 0 0 14px rgba(232, 170, 72, 0.55);
+}
+#goal-card.arrived {
+  animation: gc-arrived 0.7s ease-out 3;
+}
+@keyframes gc-arrived {
+  50% {
+    box-shadow: 0 0 28px 6px rgba(246, 208, 138, 0.9);
+  }
+}
+.gc-head,
+.rw-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.gc-train {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.gc-train:hover,
+.gc-train:focus-visible {
+  border-color: var(--amber);
+}
+.gc-caption {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-bottom: 3px;
+}
+.gc-train {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.gc-title {
+  flex: 1;
+  font-family: var(--font-title);
+  font-size: 15px;
+  color: var(--amber);
+}
+.gc-x {
+  flex: none;
+  cursor: pointer;
+}
+.gc-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+}
+.gc-car {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 42px;
+  /* the pictures are dark iron and wood: a pale ground so their shapes read */
+  background: #6f7d63;
+  border: 1px solid var(--border-light);
+}
+.gc-car > :first-child {
+  max-width: 56px;
+  max-height: 40px;
+  object-fit: contain;
+}
+.gc-car.ghost {
+  border: 1px dashed var(--amber);
+  background: #56634f;
+}
+.gc-car.ghost > :first-child {
+  opacity: 0.7;
+  filter: grayscale(0.7);
+}
+.gc-car > b {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font-size: 11px;
+  text-shadow: 0 1px 2px #000;
+}
+.gc-summary {
+  flex: none;
+  display: none;
+  align-items: center;
+  gap: 3px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.gc-summary.short {
+  color: var(--text-bad);
+}
+.gc-summary.wait {
+  color: var(--amber);
+}
+.gc-summary.good {
+  color: var(--text-good);
+}
+.gc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+.gc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.gc-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.gc-row > .ec-res,
+.gc-row > .res-icon,
+.gc-done .res-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.gc-bar {
+  flex: 1;
+  height: 9px;
+  background: var(--stone-dark);
+  border: 1px solid var(--border-dark);
+}
+.gc-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+  transition: width 0.4s;
+}
+.gc-count {
+  flex: none;
+  min-width: 66px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+.gc-added {
+  position: absolute;
+  right: 74px;
+  top: -3px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text-good);
+  text-shadow:
+    0 1px 2px #000,
+    0 0 4px #000;
+}
+.gc-row.tick .gc-bar {
+  animation: gc-tick 0.6s ease-out 2;
+}
+@keyframes gc-tick {
+  40% {
+    box-shadow: 0 0 9px 2px var(--text-good);
+  }
+}
+.gc-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-good);
+  font-size: 15px;
+}
+.gc-done.tick {
+  animation: gc-tick 0.6s ease-out 2;
+}
+.gc-done:empty,
+.gc-more:empty,
+.gc-refusal:empty,
+.advice-slot:empty {
+  display: none;
+}
+.gc-more {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.gc-refusal {
+  color: var(--text-bad);
+}
+.gc-body .btn.gc-gold {
+  font-family: var(--font-title);
+  font-size: 16px;
+  padding: 7px 10px;
+  color: #241a08;
+  background: var(--amber);
+  box-shadow:
+    inset 1px 1px 0 var(--amber-hi),
+    inset -1px -1px 0 var(--amber-lo);
+}
+.gc-body .btn.gc-gold:hover,
+.gc-body .btn.gc-gold:focus-visible {
+  background: var(--amber-hi);
+  color: #241a08;
+}
+
+/* one sentence and its button */
+.advice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 5px 7px;
+  border-left: 3px solid var(--amber);
+  background: var(--stone-dark);
+  line-height: 17px;
+  white-space: normal;
+}
+.advice.good {
+  border-left-color: var(--text-good);
+}
+.advice.short {
+  border-left-color: var(--text-bad);
+}
+.advice-text {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.btn.advice-btn {
+  flex: none;
+  margin-left: auto;
+}
+.panel > .advice-slot {
+  flex: none;
+  margin: 0 4px 4px;
+}
+
+/* the proposed trains */
+.gc-nexts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.btn.gc-next {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  padding: 5px 6px;
+  text-align: left;
+  white-space: normal;
+}
+.gc-price {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+.gc-price .res-icon,
+.rw-got .res-icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+}
+.gc-change {
+  font-size: 12px;
+  color: var(--text-good);
+}
+
+/* the reward */
+#reward-card {
+  outline: 2px solid var(--text-good);
+  gap: 6px;
+  padding-bottom: 10px;
+}
+.rw-picture {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 56px;
+}
+.rw-picture > * {
+  max-width: 84px;
+  max-height: 56px;
+  object-fit: contain;
+}
+.rw-said {
+  flex: 1;
+  font-family: var(--font-title);
+  font-size: 15px;
+}
+.rw-got {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  font-size: 22px;
+  font-weight: 700;
+}
+.rw-got .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.rw-got .res-icon {
+  width: 24px;
+  height: 24px;
+}
+.rw-money {
+  color: var(--text-good);
+}
+.rw-day {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rw-label,
+.rw-next {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.rw-bar {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.rw-bar > b {
+  min-width: 56px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+.rw-bar.before .gc-bar > i {
+  background: var(--border-light);
+}
+.rw-bar.after .gc-bar > i {
+  background: var(--text-good);
+  animation: rw-grow 1.2s ease-out;
+}
+@keyframes rw-grow {
+  from {
+    width: 0;
+  }
+}
+.gc-timer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--text-good);
+}
+
+/*
+ * Folded to its first line while a panel or the tool card stands open: the panels take the left side
+ * and the strip moves beside them (style.css).
+ */
+#top-strip:has(~ #train-panel.open) #goal-card,
+#top-strip:has(~ #station-panel.open) #goal-card,
+#top-strip:has(~ #town-panel:not([style*='none'])) #goal-card,
+#top-strip:has(~ #building-panel:not([style*='none'])) #goal-card,
+#top-strip:has(~ #decor-panel:not([style*='none'])) #goal-card,
+#top-strip:has(~ #landmark-panel:not([style*='none'])) #goal-card,
+body:has(#build-info:not([style*='none'])) #goal-card,
+body:has(#toolbar.open) #goal-card {
+  padding-block: 4px;
+  & .gc-body,
+  & .gc-caption {
+    display: none !important;
+  }
+  & .gc-summary {
+    display: flex;
+  }
+  & .gc-car {
+    width: 36px;
+    height: 24px;
+  }
+  & .gc-car > :first-child {
+    max-width: 34px;
+    max-height: 22px;
+  }
+}
+/* the proposals have nothing to say in one line: they step aside whole */
+body:has(#build-info:not([style*='none'])) #goal-card.proposals,
+body:has(#toolbar.open) #goal-card.proposals,
+body:has(#station-panel.open, #train-panel.open) #goal-card.proposals {
+  display: none !important;
+}
+@media (max-height: 799px) {
+  .btn.gc-next {
+    padding: 3px 5px;
+  }
+  .gc-nexts .gc-car {
+    width: 40px;
+    height: 28px;
+  }
+  .gc-nexts .gc-car > :first-child {
+    max-width: 38px;
+    max-height: 26px;
+  }
+}
