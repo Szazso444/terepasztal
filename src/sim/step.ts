@@ -128,6 +128,7 @@ export function ageSnapshot(d: AgeDomains): AgeSnapshot {
     substations: d.catenary.substations.filter((s) => s.powered).length,
     wires,
     chunks: d.regions.ownedCount(),
+    served: d.houses.needs.servedByLevel(),
     start: { chunks: d.regions.startCount },
     goalMul: rules.ageGoalMul,
   };

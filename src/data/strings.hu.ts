@@ -190,6 +190,14 @@ export const HU: Strings = {
       wires: 'Láncolj távvezeték-oszlopokat az erőműtől a sínekig.',
       chunks: 'Vegyél földet: nyisd meg az áttekintő térképet, és kattints egy szomszédos chunkra.',
     },
+    served: {
+      name: (level: number) =>
+        level > 1 ? `Ellátott lakosok, ${level}. szintű házban` : 'Ellátott lakosok',
+      unit: (level: number) =>
+        level > 1 ? `ellátott lakos ${level}. szintű házban` : 'ellátott lakos',
+      how: (level: number, goods: string[]) =>
+        `${level > 1 ? `Fejleszd a házakat ${level}. szintre` : 'Építs lakóházakat'}, és legyen bennük mindig: ${goods.map((g) => g.toLowerCase()).join(', ')}.`,
+    },
     anyOf: 'Ezek egyike:',
     anyOfMet: 'Ezek egyike: teljesítve',
     ready: 'kész',

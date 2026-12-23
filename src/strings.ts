@@ -234,6 +234,15 @@ const EN = {
       wires: 'Chain Power Line poles from a Power Plant to the rails.',
       chunks: 'Buy land: open the overview map and click a neighbouring chunk.',
     } as Record<string, string>,
+    /** the goal of residents that go without nothing, in houses of a level and above */
+    served: {
+      name: (level: number) =>
+        level > 1 ? `Residents supplied, level ${level} houses` : 'Residents supplied',
+      unit: (level: number) =>
+        level > 1 ? `residents supplied in level ${level} houses` : 'residents supplied',
+      how: (level: number, goods: string[]) =>
+        `${level > 1 ? `Upgrade Houses to level ${level} and keep` : 'Build Houses and keep'} them in ${goods.map((g) => g.toLowerCase()).join(', ')}.`,
+    },
     /** heads the goals that are alternatives of one another */
     anyOf: 'One of these:',
     /** the same heading once one of its goals is met */

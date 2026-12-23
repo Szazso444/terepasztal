@@ -333,11 +333,11 @@ describe('the three difficulties', () => {
       const s = scene({ mode, level: 2 });
       run(s, 2, ['goods']);
       expect(s.w.houses.needs.lacks(s.houses[0])).toEqual(['goods']);
-      expect(s.w.houses.needs.residentsMet(1)).toBe(0);
+      expect(s.w.houses.needs.servedByLevel()[1]).toBe(0);
       run(s, 2);
       expect(s.w.houses.needs.lacks(s.houses[0])).toEqual([]);
-      expect(s.w.houses.needs.residentsMet(2)).toBe(residents(s));
-      expect(s.w.houses.needs.residentsMet(3)).toBe(0);
+      expect(s.w.houses.needs.servedByLevel()[2]).toBe(residents(s));
+      expect(s.w.houses.needs.servedByLevel()[3]).toBe(0);
     });
 });
 

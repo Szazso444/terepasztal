@@ -7,7 +7,7 @@
 import { content, type Cost } from '../data/content';
 import { CRAFT_CONFIG, CRAFT_TIERS } from '../gacha/crafting';
 import { LEVEL_CAP, STAT_PER_LEVEL } from '../gacha/items';
-import { AGE_DEFS, RAIL_AGES, scaleGoal, type GoalKind } from '../sim/ages';
+import { AGE_DEFS, RAIL_AGES, goalsOf, scaleGoal, type AgeGoal, type GoalKind } from '../sim/ages';
 import {
   BRIDGE_SLOW_FACTOR,
   BRIDGE_SLOW_SHARE,
@@ -61,7 +61,7 @@ import { curveFactor } from '../world/trackGeom';
 import { shownNeeds } from './needsView';
 import { LEAVE_DAYS, MET_SHARE, STALL_DAYS, stockPriceMul, type NeedDef } from '../sim/needs';
 import { ageNews, lineOpens } from './ageNews';
-import { ageName, fmtGoal, levelLine, newsLines } from './ageTooltip';
+import { ageName, fmtGoal, goalName, levelLine, newsLines } from './ageTooltip';
 import { buildCatalog, keyLabel, visibleCategories, type CategoryId } from './buildBar';
 import type { IconName } from './kit';
 import { CATEGORY_KEYS, KEYMAP, screenKey, type KeyAction, type KeyContext } from './keymap';
@@ -1045,12 +1045,12 @@ const rate = (n: NeedDef) =>
 function goalParts(index: number): Parts {
   // a new game's start land is not part of what a chunk goal asks of the player
   const base = (k: GoalKind) => (k === 'chunks' ? (2 * START_RING + 1) ** 2 : 0);
-  const goal = (g: { kind: GoalKind; target: number }): Inline[] => [
-    `${STR.ages.goal[g.kind]} `,
+  const goal = (g: AgeGoal): Inline[] => [
+    `${goalName(g)} `,
     num(fmtGoal(g.kind, Math.max(0, scaleGoal(g.target, rules.ageGoalMul) - base(g.kind)))),
   ];
   return joined(
-    AGE_DEFS[index].goals.map((e) =>
+    goalsOf(index).map((e) =>
       'anyOf' in e ? e.anyOf.flatMap((g, i) => (i ? [` ${G.or} `, ...goal(g)] : goal(g))) : goal(e),
     ),
   );
