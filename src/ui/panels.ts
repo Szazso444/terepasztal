@@ -77,6 +77,7 @@ import { CreditsScreen } from './creditsScreen';
 import { GuideScreen } from './guideScreen';
 import { SandboxScreen } from './sandboxScreen';
 import { CraftingScreen } from './craftingScreen';
+import { wantGoal } from './craftView';
 import { RosterScreen } from './rosterScreen';
 import { InspectScreen } from './inspectScreen';
 import { ContractsScreen } from './contractsScreen';
@@ -581,7 +582,14 @@ export function createPlayUi(
     () => d.clock.time,
     toast,
     d.atlas,
+    d.builder,
+    (goal) => d.trainLoop.plan(goal),
   );
+  // "Put it on a train": the model joins the goal, and the depot opens on it
+  craftingScreen.onWant = (defId) => {
+    d.trainLoop.setGoal(wantGoal(d.trainLoop.goal, defId));
+    d.screens.open(depot);
+  };
   const rosterScreen = new RosterScreen(
     d.inventory,
     d.fleet,
