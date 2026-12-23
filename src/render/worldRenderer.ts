@@ -62,7 +62,8 @@ import { palmAt } from './isle';
 import type { Harbour } from '../sim/harbour';
 import { levelAt, tileLevels } from '../world/elevation';
 import { WaterMotion, lagsOf, type WaterWind } from './waterMotion';
-import { ICE_STEPS, icedAt, iceMoved, iceOf, NEVER } from '../sim/ice';
+import { ICE_BEARS, ICE_STEPS, icedAt, iceMoved, iceOf, NEVER } from '../sim/ice';
+import { IceLife, RINKS } from './iceLife';
 import type { ShoreLight, WaterFrame } from './water/parts';
 import { lightWater } from './water/shoreLights';
 import { editedShore } from './water/shore';
@@ -404,6 +405,8 @@ export class WorldRenderer {
   readonly leafFall = new LeafFall();
   /** birds over the forest, animals by the farms, a flag and figures on the stations */
   readonly ambient: AmbientLife;
+  /** skaters and fishermen on frozen water; the game says where people live */
+  readonly iceLife: IceLife;
   /** the birds and the wild animals */
   readonly wildlife: Wildlife;
   /** the puddles the rain leaves */
@@ -578,7 +581,7 @@ export class WorldRenderer {
     standingVersion: 0,
     lanterns: [],
     harbours: [],
-    ice: { frost: 0, thaw: 0, snow: 0 },
+    ice: { frost: 0, thaw: 0, snow: 0, rinks: new Float32Array(4 * RINKS) },
     shoreLights: [],
   };
   /** The game is paused: the boats and the swans stay where they are. */
@@ -846,6 +849,16 @@ export class WorldRenderer {
         key.startsWith('isle/palm')
           ? this.treeSway.add(s, 'palm', (level) => this.surfaces.faded(key, atlas.get(key), level))
           : this.treeSway.add(s, kind, null, key),
+    });
+    this.iceLife = new IceLife({
+      atlas,
+      map,
+      objects: this.objects,
+      ground: this.contactGround,
+      surface: (x, y) => this.surfacePoint(x, y),
+      tint: () => this.propTint,
+      bears: (x, y) => this.bears(x, y),
+      frost: () => this.frostSeen,
     });
     this.dressing = new Dressing({
       sway: (s, kind) => this.treeSway.add(s, kind, null, `dressing/${kind}`),
@@ -1909,6 +1922,23 @@ export class WorldRenderer {
   iced(x: number, y: number) {
     return icedAt(this.map, this.frostSeen, x, y);
   }
+  /** Still water closed well enough for people to go on it, with nothing in the way. */
+  private bears(x: number, y: number) {
+    const { map } = this;
+    if (x < 0 || y < 0 || x >= map.w || y >= map.h) return false;
+    const i = idx(map, x, y);
+    if (map.terrain[i] !== Terrain.Water || map.flowDir?.[i]) return false;
+    const need = iceOf(map)[i];
+    return (
+      need !== NEVER &&
+      this.frostSeen > need / ICE_STEPS + ICE_BEARS &&
+      this.isBuilt(x, y) &&
+      !this.trackSprites.has(i) &&
+      !this.roads.has(i) &&
+      !this.occupied(x, y) &&
+      !this.banks.blocks(x, y)
+    );
+  }
   /** A river is closed down to its middle, where it holds out longest (water/ice.ts). */
   private closed(x: number, y: number) {
     if (this.frostSeen <= 0) return false;
@@ -1939,6 +1969,7 @@ export class WorldRenderer {
     f.standingVersion = this.banks.standingVersion;
     f.lanterns = floaters.lanterns;
     f.harbours = floaters.harbours;
+    this.iceLife.writeRinks(f.ice.rinks);
     this.lightShore(dt);
     water.update(f);
     floaters.drawWater(f);
@@ -3477,6 +3508,7 @@ export class WorldRenderer {
   /** The harbours: their jetties and boats on the water behind them (boatView.ts). */
   setHarbours(harbours: readonly Harbour[]) {
     this.banks.floaters.setHarbours(harbours);
+    this.iceLife.setHarbours(harbours);
   }
 
   /** Place or update a tall structure sprite keyed by id in the depth-sorted object layer. */

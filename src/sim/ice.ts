@@ -26,6 +26,8 @@ export const ICE_STEPS = 200;
 export const NEVER = 255;
 /** Frost past the need at which a tile's ice holds: a boat no longer gets through it. */
 export const ICE_HOLDS = 0.06;
+/** And at which it bears people. */
+export const ICE_BEARS = 0.16;
 
 /** How cold a climate is beside the frost: 1 as it is, 0 never cold enough. By `Biome`. */
 const COLD: Readonly<Partial<Record<Biome, number>>> = {
@@ -54,7 +56,7 @@ const wet = (map: GameMap, i: number) => map.terrain[i] === Terrain.Water;
 const flows = (map: GameMap, i: number) => wet(map, i) && !!map.flowDir?.[i];
 
 /** For every tile the distance to the nearest of `from`, and which one it is, in two sweeps. */
-function nearest(w: number, h: number, from: (i: number) => boolean) {
+export function nearest(w: number, h: number, from: (i: number) => boolean) {
   const d = new Float32Array(w * h).fill(Infinity),
     at = new Int32Array(w * h).fill(-1);
   for (let i = 0; i < w * h; i++)
@@ -179,12 +181,8 @@ export function harbourIce(
   const water = jettyTiles(s.def, s.x, s.y, s.rot, FAIRWAY);
   return water.filter((t) => icedAt(map, frost, t.x, t.y)).length / Math.max(1, water.length);
 }
-/** What the ice leaves of a station's output: 1 with open water, and for every station but a harbour. */
-export function iceMul(
-  map: GameMap,
-  frost: number,
-  s: { def: StationDef; x: number; y: number; rot: number; level: number },
-): number {
-  const closed = harbourIce(map, frost, s);
-  return 1 - closed * (1 - (s.level >= TUG_LEVEL ? TUG_MUL : ICED_MUL));
-}
+/** What the ice leaves of a station's output with `closed` of its water shut: 1 with none. */
+export const iceMul = (closed: number, level: number) =>
+  1 - closed * (1 - (level >= TUG_LEVEL ? TUG_MUL : ICED_MUL));
+/** The share of its water from which a harbour is frozen in. */
+export const FROZEN_IN = 0.5;

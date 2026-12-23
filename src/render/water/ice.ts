@@ -3,6 +3,7 @@ import { DIR_DX, DIR_DY, type Dir } from '../../engine/iso';
 import { ICE_STEPS, NEVER, iceOf } from '../../sim/ice';
 import { Terrain, type GameMap } from '../../world/tiles';
 import type { LandscapeMap } from '../landscapeModel';
+import { RINKS } from '../iceLife';
 import type { WaterPart } from './parts';
 
 /**
@@ -79,6 +80,8 @@ export const ice: WaterPart = {
   uniforms: () => ({
     // the frost, how far a thaw has come, the snow on it
     uIce: { value: new Float32Array(3), type: 'vec3<f32>' },
+    // where people skate (iceLife.ts): the middle, how far out, and how well it is swept
+    uRinks: { value: new Float32Array(4 * RINKS), type: 'vec4<f32>', size: RINKS },
   }),
   textures: (): Record<string, TextureSource> => ({
     uIceNeed: picture(new Uint8Array([NEVER, 128, 128, 0]), 1, 1),
@@ -94,6 +97,7 @@ export const ice: WaterPart = {
     v[0] = frame.ice.frost;
     v[1] = frame.ice.thaw;
     v[2] = frame.ice.snow;
+    (u.uRinks as Float32Array).set(frame.ice.rinks);
   },
   mutes: `${PAST}
 float iceMutes(in Water w) {
@@ -201,6 +205,12 @@ void ice(inout Water w) {
   vec2 q = iceTurned(w.at);
   float bank = 0.20 * near01(0.5, 0.0, w.shore) + (cloud.a - 0.5) * 0.05;
   float lies = iceDrift(q) + bank;
+  // a rink is swept, and what was on it lies in a low bank round it
+  for (int i = 0; i < ${RINKS}; i++) {
+    float out_ = length(w.p - uRinks[i].xy) - uRinks[i].z - 0.34 + 0.5 * (cloud.g - 0.5);
+    lies = mix(lies, 0.0, near01(0.05, -0.05, out_) * uRinks[i].w);
+    lies += 0.34 * near01(0.0, 0.10, out_) * near01(0.42, 0.12, out_) * uRinks[i].w;
+  }
   float want = mix(0.88, 0.40, uIce.z) + 0.42 * thaw;
   float edge = 0.008 + 0.25 * w.texel, held = near01(0.06, 0.22, past);
   float snow = near01(want - edge, want + edge, lies) * held;

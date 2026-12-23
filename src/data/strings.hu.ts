@@ -297,6 +297,8 @@ export const HU: Strings = {
     waterfall: 'Vízesés',
     headwater: 'Forrás',
     snow: (terrain: string) => `${terrain}, hó`,
+    frozen: (terrain: string) => `${terrain}, befagyva`,
+    aboutFrozen: 'A hajók az olvadásra várnak. A szivattyú a jég alól is merít.',
     about: {
       grass: 'Nyílt terep. A legtöbb épület és minden sín ide kerülhet.',
       forest: 'Fák. A fatelepek számolnak vele; építhető; a sínnél irtás is kell, ez többe kerül.',
@@ -3045,6 +3047,17 @@ export const HU: Strings = {
     autoUpgrade: (days: number) => `Fejlesztés több otthonhoz (építés: ${days} nap)`,
     maxed: 'A legnagyobb lakóház',
     finished: 'Elkészült egy lakóház',
+  },
+  harbour: {
+    frozen: (name: string, tug: boolean) =>
+      tug
+        ? `Befagyott a kikötő: ${name}. A vontató utat tör a hajóknak.`
+        : `Befagyott a kikötő: ${name}. A hajók az olvadásra várnak, addig lékből halásznak.`,
+    open: (name: string) => `Elment a jég: ${name}. A hajók újra kifutnak.`,
+    note: (pct: number, tug: boolean) =>
+      tug
+        ? `Befagyott: a vontató utat tör, a fogás ${pct}%-a megvan`
+        : `Befagyott: lékből halásznak, a fogás ${pct}%-a van meg. A 2. szintű kikötőnek vontatója van.`,
   },
   station: {
     depotName: 'Pályaudvar',

@@ -428,6 +428,8 @@ export class Station {
   loadBoost = 1;
   /** production multiplier from the season */
   productionMul = 1;
+  /** the share of a harbour's water that is closed by ice (ice.ts); set by the game, not saved */
+  iced = 0;
   /** a water tower stands within reach (steam engines refill water) */
   waterSupply = false;
   /** Residents within the passenger catchment, updated by the game. */

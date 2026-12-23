@@ -183,16 +183,17 @@ export class RiverBanks {
       frost: () => host.frost?.() ?? 0,
       clear,
       free: (x, y, r) => this.free(x, y, r),
-      lies: (i) => {
-        if (host.map.terrain[i] !== Terrain.Water) return null;
-        const list = this.tiles.get(i);
-        if (!list) return null;
-        if (list.every((p) => p.sunken)) return null;
-        return list.every((p) => p.loose || p.sunken) ? 'loose' : 'fixed';
-      },
+      lies: (i) => this.lies(i),
     });
   }
 
+  /** What lies in the water of tile `i` (`FloatHost.lies`). */
+  private lies(i: number): 'fixed' | 'loose' | null {
+    if (this.host.map.terrain[i] !== Terrain.Water) return null;
+    const list = this.tiles.get(i);
+    if (!list || list.every((p) => p.sunken)) return null;
+    return list.every((p) => p.loose || p.sunken) ? 'loose' : 'fixed';
+  }
   /** Whether nothing of the shore that stays put stands within `r` tiles of (x, y). */
   private free(x: number, y: number, r: number) {
     const { map } = this.host;
@@ -295,6 +296,10 @@ export class RiverBanks {
     }
   }
 
+  /** A stone or a reed bed that stays stands in the water of tile (x, y). */
+  blocks(x: number, y: number) {
+    return this.lies(y * this.host.map.w + x) === 'fixed';
+  }
   private iced(i: number) {
     const { w } = this.host.map;
     return this.host.iced?.(i % w, Math.floor(i / w)) ?? false;

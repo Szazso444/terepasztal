@@ -98,8 +98,9 @@ export interface WaterFrame {
   lanterns: readonly WaterLamp[];
   /** The harbours themselves; a new list when one comes or goes. */
   harbours: readonly HarbourAt[];
-  /** The ice: the frost (src/sim/ice.ts), how far a thaw has come, and the snow on it, 0 to 1. */
-  ice: { frost: number; thaw: number; snow: number };
+  /** The ice: the frost (src/sim/ice.ts), how far a thaw has come, and the snow on it, 0 to 1;
+   * and the rinks on it, four numbers each (iceLife.ts). */
+  ice: { frost: number; thaw: number; snow: number; rinks: Float32Array };
   /** The lit windows of the buildings by the water; a new list when they change. */
   shoreLights: readonly ShoreLight[];
 }

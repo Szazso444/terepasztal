@@ -28,7 +28,7 @@ const frame = (over: Partial<WaterFrame>): WaterFrame => ({
   standingVersion: 0,
   lanterns: [],
   harbours: [],
-  ice: { frost: 0, thaw: 0, snow: 0 },
+  ice: { frost: 0, thaw: 0, snow: 0, rinks: new Float32Array(20) },
   shoreLights: [],
   ...over,
 });
