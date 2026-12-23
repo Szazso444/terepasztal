@@ -100,24 +100,31 @@ interface Tie {
 }
 
 /**
- * Where a plant's take-off stands, outside the middle of the side of its footprint facing `o`, the
- * axis of the line that leaves there and the way its beam runs.
+ * Where a plant's take-off stands, outside the middle of a side of its footprint facing `o`, the
+ * axis of the line that leaves there and the way its beam runs: the side towards the longer way to
+ * `o`, unless the post there would stand in front of it on screen and the other side is clear.
  */
 export function takeoffAt(n: PowerNode, o: Vec2): { at: Vec2; side: Vec2; axis: 'x' | 'y' } {
   const c = centre(n),
     w = n.w ?? 1,
-    h = n.h ?? 1;
-  return Math.abs(o.x - c.x) >= Math.abs(o.y - c.y)
-    ? {
-        at: { x: o.x >= c.x ? n.x + w - 0.5 + TAKEOFF_OUT : n.x - 0.5 - TAKEOFF_OUT, y: c.y },
-        side: { x: 0, y: 1 },
-        axis: 'x',
-      }
-    : {
-        at: { x: c.x, y: o.y >= c.y ? n.y + h - 0.5 + TAKEOFF_OUT : n.y - 0.5 - TAKEOFF_OUT },
-        side: { x: 1, y: 0 },
-        axis: 'y',
-      };
+    h = n.h ?? 1,
+    dx = o.x - c.x,
+    dy = o.y - c.y;
+  const x = {
+    at: { x: dx >= 0 ? n.x + w - 0.5 + TAKEOFF_OUT : n.x - 0.5 - TAKEOFF_OUT, y: c.y },
+    side: { x: 0, y: 1 },
+    axis: 'x' as const,
+  };
+  const y = {
+    at: { x: c.x, y: dy >= 0 ? n.y + h - 0.5 + TAKEOFF_OUT : n.y - 0.5 - TAKEOFF_OUT },
+    side: { x: 1, y: 0 },
+    axis: 'y' as const,
+  };
+  const [first, second] = Math.abs(dx) >= Math.abs(dy) ? [x, y] : [y, x],
+    // how far the two stand apart across the screen, tiles
+    apart = (t: { at: Vec2 }) => Math.abs(t.at.x - t.at.y - (o.x - o.y));
+  const faces = first === x ? Math.abs(dy) >= 1 : Math.abs(dx) >= 1;
+  return faces && apart(first) < 1.2 && apart(second) > apart(first) ? second : first;
 }
 
 /** A point over tile position `at`, `h` metres up, by the ground of node `n`. */
@@ -386,7 +393,7 @@ export class PowerLines {
             const w = list[0],
               tie = w.at[at === 0 && k === 0 ? 0 : 1],
               near = tie.x + tie.y >= end.middle.x + end.middle.y;
-            z = end.battery || near ? Math.max(z, end.z + 0.5) : Math.min(z, end.z - 0.5);
+            z = end.above || near ? Math.max(z, end.z + 0.5) : Math.min(z, end.z - 0.5);
           }
           this.add(
             list.map((w) => stretch(w, k / pieces, (k + 1) / pieces)),
@@ -404,24 +411,26 @@ export class PowerLines {
       // the depth of a building's picture, which sorts with the front of its footprint
       house = depthKey(n.x + (n.w ?? 1) - 1, n.y + (n.h ?? 1) - 1, END_LAYER);
     // over the Battery's picture
-    if (n.battery) return { battery: true, middle: c, z: house };
+    if (n.battery) return { above: true, middle: c, z: house };
     const s = stand(n, other, axisOf);
     if (!n.plant)
       return {
-        battery: false,
+        above: false,
         middle: s.at,
         z: depthKey(s.at.x, s.at.y, n.pylon ? PYLON_LAYER : POLE_LAYER),
       };
     // the take-off: before the plant where it faces the camera, behind it where it does not
     const own = depthKey(s.at.x, s.at.y, END_LAYER),
-      z = s.at.x + s.at.y > c.x + c.y ? Math.max(house + 0.5, own) : Math.min(house - 0.5, own);
+      front = s.at.x + s.at.y > c.x + c.y || s.at.y > n.y + (n.h ?? 1) - 1,
+      z = front ? Math.max(house + 0.5, own) : Math.min(house - 0.5, own);
     const t = takeoffAt(n, centre(other)),
       key = `${t.at.x},${t.at.y}`;
     if (!this.takeoffs.has(key)) {
       this.takeoffs.add(key);
       this.takeoff(n, t, z);
     }
-    return { battery: false, middle: s.at, z };
+    // in front of the plant its leads hang over the plant's picture too
+    return { above: front, middle: s.at, z };
   }
 
   private takeoff(n: PowerNode, t: { at: Vec2; axis: 'x' | 'y' }, z: number) {
