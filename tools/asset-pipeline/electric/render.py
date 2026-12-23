@@ -1,0 +1,216 @@
+"""The posts of the electric line, modelled in code: the pylon, the wooden pole and the catenary mast.
+
+    python render.py --out assets/source/electric-2026-12-23 [--only pylon,mast] [--samples 48]
+
+Needs the `bpy` package (Blender 5). Writes a picture for each frame and electric.json with their
+sizes and anchors, the middle of the foot on the ground:
+- pylon-x, pylon-y       for a line that runs along the map's x or y; the crossarms stand across it
+- power_line-x, -y       the wooden pole, the same way
+- mast-0 to mast-7       the bracket reaches k x 45 degrees from the map's +x towards its +y
+- mast_post              the mast alone, for a bracket drawn in code
+
+Sizes are metres and mirror src/art/electric.ts, where wires hang; no wire is in a picture. The
+frame, the camera, the light and the contours are the boats' and the harbour's.
+"""
+import argparse
+import importlib.util
+import json
+import math
+import os
+import sys
+
+import bpy  # noqa: F401  (brings mathutils)
+import numpy as np
+from mathutils import Matrix, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location('yard', os.path.join(HERE, '..', 'harbour', 'yard.py'))
+yard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(yard)
+harbour, boats, Kit, TEXELS = yard.harbour, yard.boats, yard.Kit, yard.TEXELS
+
+TILE_M = 6.24
+STEEL, STEEL_D, STEEL_L = '8e999c', '6b767a', 'a9b3b3'
+STONE, STONE_D = 'b3a78c', '968b73'
+TIMBER, TIMBER_D, TAR = '9a7048', '76532f', '4a3a2c'
+GLASS, CAP = 'd6d0bc', '5d4a3c'
+
+ARMS = ((11.0, 2.6), (13.4, 3.2), (15.8, 2.2))  # where a wire hangs, and how far out
+PEAK = 17.0
+STRING = 0.75  # an insulator string, from the arm's steel down to the wire
+POLE, POLE_ARM, POLE_HALF = 8.0, 7.6, 0.9
+MAST, REACH, CONTACT, CARRIER = 7.2, 3.0, 5.3, 6.5
+SHADE_REACH = {'pylon': 0.62, 'power_line': 0.34, 'mast': 0.3}  # tiles the shadow runs before it is gone
+
+
+class Steel(Kit):
+    """A kit in metres: `across` the line, `along` it, up."""
+
+    def bar(self, color, a, b, r, r2=None, n=4):
+        self.rod(color, Vector(a) / TILE_M, Vector(b) / TILE_M, r / TILE_M, None if r2 is None else r2 / TILE_M, n)
+
+    def block(self, color, x, y, z, sx, sy, sz, taper=1.0):
+        self.box(color, *(v / TILE_M for v in (x, y, z, sx, sy, sz)), taper)
+
+    def discs(self, a, b, r, count):
+        """An insulator: plates on a rod."""
+        a, b = Vector(a), Vector(b)
+        since = len(self.parts)
+        self.bar(GLASS, a, b, r * 0.45, n=6)
+        d = (b - a) / count
+        for i in range(count):
+            m = a + d * (i + 0.5)
+            self.bar(GLASS, m - d * 0.28, m + d * 0.28, r, n=8)
+        self.join(since)
+
+
+def pylon():
+    k = Steel(31)
+    half = lambda z: 1.35 - z * 0.088 if z < 10 else 0.47 - (z - 10) * 0.047
+    levels = [0.25, 3.0, 5.5, 7.7, 9.5, 11.0, 11.75, 13.0, 14.15, 15.4, 16.5]
+    corners = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+    at = lambda c, z: (c[0] * half(z), c[1] * half(z), z)
+    for c in corners:
+        k.block(STONE, c[0] * half(0), c[1] * half(0), 0, 0.62, 0.62, 0.34, 0.8)
+    # the bracing of each side, then the four legs over it
+    for side in range(4):
+        a, b = corners[side], corners[(side + 1) % 4]
+        since = len(k.parts)
+        for i, (lo, hi) in enumerate(zip(levels, levels[1:])):
+            thick = 0.062 if lo < 9 else 0.05
+            k.bar(STEEL_D, at(a, lo), at(b, hi), thick)
+            k.bar(STEEL_D, at(b, lo), at(a, hi), thick)
+            if i:
+                k.bar(STEEL, at(a, lo), at(b, lo), thick)
+        k.join(since)
+    since = len(k.parts)
+    for c in corners:
+        for lo, hi in ((0.25, 10.0), (10.0, 16.5)):
+            k.bar(STEEL_L, at(c, lo), at(c, hi), 0.115 if lo < 1 else 0.085)
+        k.bar(STEEL_L, at(c, 16.5), (0, 0, PEAK), 0.06)
+    k.join(since)
+    for z, out in ARMS:
+        steel = z + STRING
+        for s in (-1, 1):
+            since = len(k.parts)
+            tip = Vector((s * out, 0, steel))
+            top = Vector((0, 0, steel + 0.75))
+            for l in (-1, 1):
+                foot = Vector((s * half(steel), l * half(steel), steel))
+                k.bar(STEEL_L, foot, tip, 0.065)
+                head = Vector((s * half(steel + 0.75), l * half(steel + 0.75), steel + 0.75))
+                k.bar(STEEL_L, head, tip, 0.06)
+                for t in (0.33, 0.66):
+                    k.bar(STEEL_D, foot.lerp(tip, t), head.lerp(tip, t - 0.2), 0.04)
+            k.join(since)
+            k.discs((s * out, 0, steel), (s * out, 0, z), 0.15, 5)
+    # the plate that says keep off
+    k.block('d8cfae', 0.0, -half(2.6) - 0.02, 2.35, 0.5, 0.05, 0.4)
+    return k
+
+
+def power_line():
+    k = Steel(32)
+    k.bar(TAR, (0, 0, 0), (0, 0, 0.9), 0.17, 0.165, 10)
+    k.bar(TIMBER, (0, 0, 0.9), (0, 0, POLE), 0.16, 0.115, 10)
+    k.bar(CAP, (0, 0, POLE - 0.05), (0, 0, POLE + 0.06), 0.14, 0.05, 10)
+    arm = POLE_ARM - 0.36
+    k.block(TIMBER_D, 0, -0.16, arm, 2 * POLE_HALF + 0.3, 0.14, 0.17)
+    for s in (-1, 1):
+        k.bar(STEEL_D, (0, -0.2, arm - 0.85), (s * POLE_HALF * 0.72, -0.2, arm), 0.035)
+        k.discs((s * POLE_HALF, -0.16, arm + 0.17), (s * POLE_HALF, -0.16, POLE_ARM + 0.03), 0.1, 2)
+    return k
+
+
+def mast(bracket=True):
+    """The bracket reaches along +x."""
+    k = Steel(33)
+    k.block(STONE, 0, 0, 0, 0.72, 0.72, 0.3, 0.86)
+    # two channels laced together
+    since = len(k.parts)
+    n = 9
+    for i in range(n):
+        lo, hi = 0.3 + (MAST - 0.4) * i / n, 0.3 + (MAST - 0.4) * (i + 1) / n
+        for y in (-0.1, 0.1):
+            a, b = (-0.15, 0.15) if i % 2 else (0.15, -0.15)
+            k.bar(STEEL_D, (a, y, lo), (b, y, hi), 0.04)
+    k.join(since)
+    for x in (-0.17, 0.17):
+        k.block(STEEL_L if x < 0 else STEEL, x, 0, 0.3, 0.1, 0.3, MAST - 0.3)
+    k.block(STEEL_D, 0, 0, MAST, 0.5, 0.36, 0.07)
+    if not bracket:
+        return k
+    # upper tube to the carrier wire, the strut under it, the arm that steadies the contact wire
+    top, low = CARRIER + 0.25, CONTACT + 0.1
+    for z in (top, low):
+        k.discs((0.22, 0, z), (0.72, 0, z + (0.05 if z == low else -0.05)), 0.13, 4)
+    k.bar(STEEL_L, (0.72, 0, top - 0.05), (REACH, 0, CARRIER + 0.04), 0.055, n=6)
+    k.bar(STEEL_L, (0.72, 0, low + 0.05), (REACH - 0.25, 0, CARRIER - 0.02), 0.06, n=6)
+    k.bar(STEEL, (1.35, 0, low + 0.36), (REACH - 0.15, 0, low + 0.42), 0.042, n=6)
+    k.bar(STEEL_D, (REACH - 0.75, 0, low + 0.41), (REACH, 0, CONTACT + 0.03), 0.04, n=6)
+    k.bar(GLASS, (REACH, 0, CARRIER - 0.06), (REACH, 0, CARRIER + 0.1), 0.075, n=8)
+    return k
+
+
+def turned(kit, angle):
+    """The map's angle from +x towards +y: Blender's y is the map's -y."""
+    yard.moved(kit, 0, Matrix.Rotation(-angle, 4, 'Z'))
+    return kit
+
+
+def pictures():
+    q = math.pi / 2
+    for name, make in (('pylon', pylon), ('power_line', power_line)):
+        # built with the arms along x, across a line that runs along y
+        yield f'{name}-x', name, turned(make(), q)
+        yield f'{name}-y', name, make()
+    for i in range(8):
+        yield f'mast-{i}', 'mast', turned(mast(), i * q / 2)
+    yield 'mast_post', 'mast', mast(False)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('--out', required=True)
+    p.add_argument('--only', default='pylon,power_line,mast')
+    p.add_argument('--samples', type=int, default=48)
+    o = p.parse_args(sys.argv[1:])
+    os.makedirs(o.out, exist_ok=True)
+    tmp, listed = os.path.join(o.out, '.shot.png'), os.path.join(o.out, 'electric.json')
+    meta = {}
+    if os.path.exists(listed):
+        with open(listed) as f:
+            meta = json.load(f)
+    for name, kind, kit in pictures():
+        if kind not in o.only.split(','):
+            continue
+        (a,), ax, ay, _ = harbour.shoot(kit, [0], o.samples, tmp)
+        h, w = a.shape[:2]
+        tone, most = yard.SHADE
+        # the shadow is soft and gone a little way from the foot: a post's whole length of it would lie
+        # over the next tiles, in front of what stands there
+        ys, xs = np.mgrid[0:h, 0:w].astype(float)
+        sx, sy = (xs - ax) / TEXELS / 32, (ys - ay) / TEXELS / 16
+        far = np.hypot((sx + sy) / 2, (sx - sy) / 2)
+        dark = yard.shadow(kit, 0, h, w, ax, ay)
+        for _ in range(3):
+            dark = (dark + np.roll(dark, 2, 0) + np.roll(dark, -2, 0) + np.roll(dark, 2, 1) + np.roll(dark, -2, 1)) / 5
+        dark = dark * most * np.clip(1 - far / SHADE_REACH[kind], 0, 1) ** 0.7
+        top, under = a[..., 3:4], dark[..., None]
+        all_ = top + under * (1 - top)
+        rgb = a[..., :3] * top + tone * under * (1 - top)
+        out = np.concatenate([np.where(all_ > 0, rgb / np.maximum(all_, 1e-6), 0), all_], -1)
+        out[..., 3] = np.where(out[..., 3] > 0.065, out[..., 3], 0)
+        out, x, y = harbour.trim(out, ax, ay)
+        boats.save(os.path.join(o.out, f'{name}.png'), out)
+        meta[name] = {'w': out.shape[1], 'h': out.shape[0], 'ax': x, 'ay': y}
+        print(name, meta[name], flush=True)
+    with open(listed, 'w') as f:
+        json.dump({k: meta[k] for k in sorted(meta)}, f, indent=2)
+        f.write('\n')
+    if os.path.exists(tmp):
+        os.remove(tmp)
+
+
+if __name__ == '__main__':
+    main()

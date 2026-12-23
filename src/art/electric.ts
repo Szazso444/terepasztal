@@ -112,17 +112,20 @@ function powerPole(axis: LineAxis): PixelBuf {
   return b;
 }
 
-function mast(turn: number): PixelBuf {
+/** Without a turn it is the post alone, for a bracket drawn in code. */
+function mast(turn: number | null): PixelBuf {
   const b = new PixelBuf(W, H);
-  const angle = (turn * Math.PI) / 4;
+  const angle = ((turn ?? 0) * Math.PI) / 4;
   const at = (out: number, z: number): Point => [Math.cos(angle) * out, Math.sin(angle) * out, z];
   const { height, reach, contact, carrier } = MAST;
   bar(b, at(0, 0), at(0, height), PAL.iron[2], 2);
   bar(b, at(0, 0.3), at(0, height), PAL.iron[3]);
-  bar(b, at(0, carrier + 0.4), at(reach, carrier), PAL.iron[0]);
-  bar(b, at(0, contact), at(reach, carrier), PAL.iron[0]);
-  bar(b, at(reach * 0.35, contact + 0.45), at(reach, contact), PAL.iron[2]);
-  for (const z of [contact, carrier + 0.35]) bar(b, at(0.3, z), at(0.7, z), PAL.white);
+  if (turn !== null) {
+    bar(b, at(0, carrier + 0.4), at(reach, carrier), PAL.iron[0]);
+    bar(b, at(0, contact), at(reach, carrier), PAL.iron[0]);
+    bar(b, at(reach * 0.35, contact + 0.45), at(reach, contact), PAL.iron[2]);
+    for (const z of [contact, carrier + 0.35]) bar(b, at(0.3, z), at(0.7, z), PAL.white);
+  }
   b.outline(PAL.outline, 150);
   return b;
 }
@@ -138,4 +141,5 @@ export function addElectricFrames(ab: AtlasBuilder) {
   add('structures/pylon', pylon('x'));
   add('structures/power_line', powerPole('x'));
   add('structures/mast', mast(0));
+  add('structures/mast_post', mast(null));
 }
