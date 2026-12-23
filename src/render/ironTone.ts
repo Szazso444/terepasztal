@@ -63,6 +63,14 @@ uniform float uWinter;
 vec4 at(ivec2 q) {
   return texelFetch(uTexture, clamp(q, ivec2(0), textureSize(uTexture, 0) - 1), 0);
 }
+// soft patches, 0 to 1
+float grain(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec4 n = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)),
+    dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453);
+  return mix(mix(n.x, n.y, f.x), mix(n.z, n.w, f.x), f.y);
+}
 void main() {
   vec4 p = texture(uTexture, vUV);
   if (p.a < 0.004) {
@@ -101,8 +109,11 @@ void main() {
     // what is lighter than the paint round it faces the sky
     float facing = smoothstep(-0.035, 0.05,
       luma - dot(round4.rgb / max(round4.a, 0.001), vec3(0.299, 0.587, 0.114)));
-    float lying = near * broad * (0.3 + 0.55 * facing) * clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
-    snow = max(snow * 0.85, lying);
+    // in patches with a clear edge: a thin wash of white would read as a pink roof
+    float patches = smoothstep(0.5, 0.64, 0.65 * grain(vec2(q) * vec2(0.14, 0.26)) + 0.45 * facing);
+    float lying = near * broad * patches * 0.92 * clamp((p.a - 0.6) * 3.0, 0.0, 1.0);
+    // the edge's snow lies in the same patches, fuller where they are
+    snow = max(snow * (0.45 + 0.45 * patches), lying);
     c = mix(c, vec3(0.93, 0.96, 1.0) * (0.78 + 0.22 * luma), snow);
   }
   finalColor = vec4(c * p.a, p.a);

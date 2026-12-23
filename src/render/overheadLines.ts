@@ -329,7 +329,7 @@ export class OverheadLines {
     const down = { x: a.contact.x, y: a.contact.y + 1.5 };
     g.moveTo(a.carrier.x, a.carrier.y - 1.5)
       .lineTo(down.x, down.y)
-      .stroke({ color: STEEL_DARK, width: 1.6 });
+      .stroke({ color: STEEL_DARK, width: 2.4 });
     for (const [wall, out] of [
       [a.contact, a.contactOut],
       [a.carrier, a.carrierOut],
@@ -337,7 +337,7 @@ export class OverheadLines {
       g.moveTo(wall.x, wall.y).lineTo(out.x, out.y).stroke({ color: STEEL_DARK, width: 1 });
       // three sheds of an insulator, along the wire
       for (const u of [0.35, 0.65, 0.95])
-        g.ellipse(lerp(wall.x, out.x, u), lerp(wall.y, out.y, u), 0.8, 1.3).fill(PORCELAIN);
+        g.ellipse(lerp(wall.x, out.x, u), lerp(wall.y, out.y, u), 1.1, 1.8).fill(PORCELAIN);
     }
     return {
       view: group,

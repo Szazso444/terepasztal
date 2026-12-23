@@ -91,7 +91,7 @@ export class DayNight {
 /** A headlamp's light: pale warm white. */
 export const LAMP_TINT = 0xfff0cc;
 /** The pool a headlamp throws on the rails: how far ahead its middle lies, and its size, tiles. */
-export const POOL = { ahead: 1.1, long: 2, wide: 0.55, alpha: 0.4 };
+export const POOL = { ahead: 1.2, long: 2.4, wide: 0.75, alpha: 0.6 };
 /** The side of the lamp's soft disc, texels. */
 const DISC = 64;
 let disc: Texture | null = null;
