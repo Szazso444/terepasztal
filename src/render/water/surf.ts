@@ -87,7 +87,10 @@ void surf(inout Water w) {
   // seconds since the newest wave broke here, below 0 before it does
   float turn = -(dot(foot - uSurfAt.xy, uWind.xy) + uSurfAt.z) * ${(1 / LENGTH).toFixed(6)} - uSurfAt.w
     + 0.055 * sin(foot.x * 0.71 + 1.3 * sin(foot.y * 0.53)) + 0.040 * sin(foot.y * 1.13 - foot.x * 0.37);
-  float id = floor(turn), every = uSurfForce.x;
+  float every = uSurfForce.x;
+  // a round of the clock begins as the wave breaks, here as at a rock; it is seen coming before that
+  turn += 2.6 / every;
+  float id = floor(turn);
   float age = (turn - id) * every - 2.6;
   vec2 shape = surfShape(foot, mod(id, 64.0)), older = surfShape(foot, mod(id - 1.0, 64.0));
   vec4 grain = noiseAt(w.at, 3.0);
