@@ -231,7 +231,8 @@ export const ROUTE_BRIDGES = ['bridge_wood', 'bridge_stone'];
  * before it stood already, so a bridge lists each tile's platform before the rail on it.
  */
 export type LinePiece =
-  | { kind: 'track'; x: number; y: number; item: TrackItem; rot: number }
+  /** `replaces`: the track on the tiles the piece covers is lifted for it, and refunded */
+  | { kind: 'track'; x: number; y: number; item: TrackItem; rot: number; replaces?: boolean }
   | { kind: 'platform'; x: number; y: number; defId: string };
 
 /** A piece's verdict within a line: its own price or refusal; `skip` when it stands already. */
@@ -1752,6 +1753,8 @@ export class Builder {
     let laid = false;
     pieces.forEach((p, i) => {
       if (c.steps[i].skip) return;
+      if (p.kind === 'track' && p.replaces)
+        for (const t of this.under(p)) if (this.track.has(t.x, t.y)) this.removeTrack(t.x, t.y);
       this.lay(p);
       laid = true;
     });
@@ -1776,12 +1779,21 @@ export class Builder {
   private judge(p: LinePiece): LineStep {
     if (p.kind === 'track') {
       if (this.standing(p.x, p.y, p.item, p.rot)) return { ok: true, cost: {}, skip: true };
+      // on a probe only: what the piece replaces is off before it is judged
+      if (p.replaces) for (const t of this.under(p)) this.track.removeAt(t.x, t.y);
       return this.trackRules(p.x, p.y, p.item, p.rot, false);
     }
     if (!buildingDef(p.defId).bridge) throw new Error(`not a bridge platform: ${p.defId}`);
     if (inBounds(this.map, p.x, p.y) && this.buildingAt(p.x, p.y)?.id === p.defId)
       return { ok: true, cost: {}, skip: true };
     return this.buildingRules(p.x, p.y, p.defId);
+  }
+  /** The tiles with track that a track piece of a line would cover. */
+  private under(p: Extract<LinePiece, { kind: 'track' }>): { x: number; y: number }[] {
+    const site = this.switchSite(p.x, p.y, p.item, p.rot);
+    return footprintOf(site.x, site.y, p.item.kind, p.rot, p.item.cls, site.form).filter((t) =>
+      this.track.has(t.x, t.y),
+    );
   }
   private lay(p: LinePiece) {
     if (p.kind === 'track') this.layTrack(p.x, p.y, p.item, p.rot);

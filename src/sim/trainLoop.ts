@@ -4,7 +4,16 @@
  * being followed for their first reward; the goal and the counters live on `Crafting`, so a rebuilt
  * interface (a language switch) finds everything as it was.
  */
+import type { Cost } from '../data/content';
+import type { Builder } from './build';
 import type { Fleet } from './fleet';
+import {
+  layPassingLoop,
+  loopRoom,
+  planPassingLoop,
+  type LoopPlan,
+  type LoopReason,
+} from './passingLoop';
 import { supplyAdvice, type SupplyAdvice, type SupplyDeps } from './supplyAdvice';
 import { buildGoal, goalPlan, sendDepot, type LoopDeps, type TrainGoal } from './trainGoal';
 import { TrainRewards, type TrainReward } from './trainReward';
@@ -44,7 +53,16 @@ export interface LoopEvents {
 }
 
 type SendingFleet = LoopDeps['fleet'] & Pick<Fleet, 'create' | 'previewModels'>;
-export type DeskDeps = Omit<LoopDeps, 'fleet'> & SupplyDeps & { fleet: SendingFleet };
+export type DeskDeps = Omit<LoopDeps, 'fleet' | 'builder'> &
+  SupplyDeps & {
+    fleet: SendingFleet & Pick<Fleet, 'consistLength' | 'reachableTiles' | 'occupied'>;
+    builder: LoopDeps['builder'] &
+      Pick<Builder, 'track' | 'checkLine' | 'placeLine' | 'buildingAt' | 'decorAt'>;
+  };
+
+/** The passing loop a goal's line would take, or why there is none. */
+export type LoopOffer =
+  { cost: Cost; at: { x: number; y: number }; affordable: boolean } | { reason: LoopReason };
 
 export class TrainLoop {
   private readonly listeners = new Set<LoopEvents>();
@@ -92,6 +110,35 @@ export class TrainLoop {
     if (!this.deps.fleet.trains.length) return false;
     const depot = sendDepot(goal, this.deps);
     return !!depot && !!this.deps.fleet.lines(depot)[0]?.jams;
+  }
+
+  /** A siding long enough for the goal's train and those out, on the line it would take. */
+  private loopPlan(goal: TrainGoal): LoopPlan | { reason: LoopReason } {
+    const { fleet } = this.deps;
+    const depot = sendDepot(goal, this.deps);
+    const longest = Math.max(
+      fleet.consistLength(goal.locos, goal.wagons),
+      ...fleet.trains.map((t) => t.length),
+    );
+    return planPassingLoop(this.deps, depot && fleet.lines(depot)[0], loopRoom(longest));
+  }
+
+  /** What laying a passing loop for this goal would take; asked when `jams(goal)` says so. */
+  passingLoop(goal: TrainGoal): LoopOffer {
+    const plan = this.loopPlan(goal);
+    if ('reason' in plan) return plan;
+    const affordable = this.deps.builder.checkLine(plan.pieces).ok;
+    return { cost: plan.cost, at: plan.at, affordable };
+  }
+
+  /**
+   * Lay it. The answer is the offer it was laid from; `affordable` false means nothing was laid.
+   * Wrap the call in `Commands.act` for the player to be able to undo it.
+   */
+  layLoop(goal: TrainGoal): LoopOffer {
+    const plan = this.loopPlan(goal);
+    if ('reason' in plan) return plan;
+    return { cost: plan.cost, at: plan.at, affordable: layPassingLoop(this.deps, plan) };
   }
 
   /**

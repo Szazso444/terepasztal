@@ -14,7 +14,7 @@ import {
 } from './trains';
 import type { TrackGraph, TrackClass, TrackPiece } from '../world/track';
 import { findPath } from '../world/pathfinding';
-import { trainsWithoutPassingPlace } from './passingPlace';
+import { ringsFrom, trainsWithoutPassingPlace } from './passingPlace';
 import { pieceClassFor, vehicleAccess, consistGauge, gaugeOf } from './compat';
 import { content, type Gauge } from '../data/content';
 
@@ -342,13 +342,34 @@ export class Fleet {
   }
 
   /**
-   * Whether a train sent out of this gate would share a line with one already out, one standing at
-   * a gate included, with no passing place between them: the two would block each other.
+   * Whether a train sent out of this gate would block one already out, one standing at a gate
+   * included: a line with passing places holds one train more than it has of them. With no place
+   * between the gate and a train's head or any stop of its the two would block each other.
    */
   jamsFrom(gate: { x: number; y: number }): boolean {
     if (!this.trains.length) return false;
-    const heads = this.trains.map((t) => t.headTile);
-    return trainsWithoutPassingPlace(this.track, gate, heads).length > 0;
+    const reach = this.reachableTiles([gate.y * this.map.w + gate.x]);
+    const stopsOf = (t: Train) =>
+      t.schedule
+        .flatMap((s) => {
+          const st = this.builder.stationById(s.stationId);
+          return st && !st.def.depot ? this.builder.platformTiles(st) : [];
+        })
+        .filter((p) => reach.has(p.y * this.map.w + p.x));
+    const onLine = this.trains.filter(
+      (t) =>
+        stopsOf(t).length > 0 ||
+        (t.headTile && reach.has(t.headTile.y * this.map.w + t.headTile.x)),
+    );
+    if (!onLine.length) return false;
+    const rings = ringsFrom(this.track, gate).count;
+    if (rings && onLine.length > rings) return true;
+    const heads = onLine.map((t) => t.headTile);
+    return trainsWithoutPassingPlace(this.track, gate, heads).some((i) => {
+      const ahead = stopsOf(onLine[i]);
+      // a stop with a place to pass on the way to it: the train comes by there
+      return trainsWithoutPassingPlace(this.track, gate, ahead).length >= ahead.length;
+    });
   }
 
   /**
@@ -500,6 +521,14 @@ export class Fleet {
       }
       if (this.occupied(g.x, g.y, t.id)) {
         info.reason = STR.compat.gateBusy(g.x, g.y);
+        continue;
+      }
+      // a train on the depot's own line that is coming in here: they would meet for good
+      const coming = [...this.traffic.blindHolders(g.x, g.y, t.id)].some((id) =>
+        this.byId(id)?.schedule.some((s) => s.stationId === depot.id),
+      );
+      if (coming) {
+        info.reason = STR.compat.gateTrainAhead(g.x, g.y);
         continue;
       }
       // walk outward until the first blocking feature
@@ -721,6 +750,14 @@ export class Fleet {
     if (gates.some((g) => g.ok || (g.cls !== null && busy(g)))) return null;
     const usable = gates.some((g) => g.cls !== null && t.access.classes.has(g.cls));
     return usable ? Math.ceil(t.length + 0.5) : null;
+  }
+
+  /** Tiles of rail a train of these models takes. */
+  consistLength(locoIds: readonly string[], wagonIds: readonly string[]): number {
+    return this.standIn(
+      locoIds.map((id) => ({ uid: -1, def: locoDef(id), level: 1 })),
+      wagonIds,
+    ).length;
   }
 
   private preview(

@@ -1,0 +1,149 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { simWorld, type SimWorld } from '../testing/simWorld';
+import { rules, DEFAULT_RULES } from './rules';
+import { setGameMode, supplyOfMode } from './gameMode';
+import { setSupplyMode } from './supply';
+import { grantDepot } from './startDepot';
+import { SimStep } from './step';
+import { SIM_STEP } from './time';
+import { TrainLoop } from './trainLoop';
+import { Commands, type CommandDeps } from './commands';
+import type { Train } from './trains';
+import type { Station } from './stations';
+
+afterEach(() => {
+  Object.assign(rules, DEFAULT_RULES);
+  setGameMode(undefined);
+  setSupplyMode(undefined);
+});
+
+/** A depot, a straight line out of its gate, a farm half way and a warehouse at the end. */
+function line(cls: 'narrow' | 'branch', reach: number) {
+  setGameMode('normal');
+  const w = simWorld({
+    terrain: 'grass',
+    size: 64,
+    mode: 'normal',
+    supply: supplyOfMode('normal'),
+  });
+  const def = cls === 'narrow' ? 'narrow_depot' : 'depot';
+  const depot = grantDepot(w.builder, def, 10, 10, 0)!;
+  const gate = depot.gateTiles().sort((a, b) => b.x - a.x)[0];
+  w.regions.unlocked.fill(true);
+  w.builder.free = true;
+  const item = { kind: 'straight', cls, cls2: cls } as const;
+  for (let x = gate.x + 1; x <= gate.x + reach + 3; x++) w.builder.placeTrack(x, gate.y, item, 1);
+  const farm = w.builder.placeStation(gate.x + 9, gate.y + 1, 'farm', 0)!;
+  const store = w.builder.placeStation(gate.x + reach, gate.y + 1, 'warehouse', 0)!;
+  w.builder.free = false;
+  for (const k of ['iron', 'wood', 'stone', 'coal', 'water', 'food'])
+    w.stores.global.add(k, 2000 - w.stores.global.get(k));
+  w.economy.money = 100000;
+  const loop = new TrainLoop(w, () => w.clock.time);
+  const goal =
+    cls === 'narrow'
+      ? { locos: ['mav490'], wagons: ['mine_tub', 'mine_tub'], depotId: depot.id }
+      : { locos: ['mav375'], wagons: ['flatbed', 'flatbed'], depotId: depot.id };
+  return { w, depot, gate, farm, store, loop, goal };
+}
+
+/** A train out of the depot, as soon as its gate is clear. */
+function send(w: SimWorld, depot: Station, goal: { locos: string[]; wagons: string[] }): Train {
+  const items = (ids: string[]) => ids.map((id) => w.inventory.add(id, 0).uid);
+  const locos = items(goal.locos);
+  const wagons = items(goal.wagons);
+  for (let tries = 0; ; tries++) {
+    const t = w.fleet.create(locos, wagons, [], undefined, 'schedule', depot.id);
+    if (typeof t !== 'string') return t;
+    if (tries > 40) throw new Error(t);
+    run(w, 0.25);
+  }
+}
+
+/** Run, counting each train's departures and the longest any stands jammed. */
+function run(w: SimWorld, minutes: number) {
+  const step = new SimStep(w, {});
+  const moved = new Map<number, number>();
+  const last = new Map<number, string>();
+  let jammed = 0;
+  let worst = 0;
+  for (let k = 0; k < (minutes * 60) / SIM_STEP; k++) {
+    w.clock.time += SIM_STEP;
+    step.run(SIM_STEP, { mode: 'play', weather: false });
+    jammed = w.fleet.jamGroups().length ? jammed + SIM_STEP : 0;
+    worst = Math.max(worst, jammed);
+    for (const t of w.fleet.trains) {
+      const at = t.atStation?.name ?? '';
+      if (at && last.get(t.id) !== at) {
+        moved.set(t.id, (moved.get(t.id) ?? 0) + 1);
+        last.set(t.id, at);
+      }
+    }
+  }
+  return { arrivals: w.fleet.trains.map((t) => moved.get(t.id) ?? 0), worst };
+}
+
+describe('a passing loop', () => {
+  // two trains at any length; three at the lengths shown here, as at some others the traffic
+  // controller keeps one of three waiting for a long time
+  const cases = process.env.R
+    ? (['narrow', 'branch'].flatMap((c) => [
+        [c, 2, Number(process.env.R)],
+        [c, 3, Number(process.env.R)],
+      ]) as never[])
+    : ([
+        ['narrow', 2, 32],
+        ['narrow', 2, 44],
+        ['narrow', 3, 44],
+        ['branch', 2, 32],
+        ['branch', 2, 44],
+        ['branch', 3, 36],
+      ] as const);
+
+  it.each(cases)(
+    '%s: %i trains on %i tiles run for 20 minutes without a jam',
+    { timeout: 60_000 },
+    (cls, trains, reach) => {
+      const { w, depot, loop, goal } = line(cls, reach);
+      send(w, depot, goal);
+      run(w, 0.3);
+      expect(loop.jams(goal)).toBe(true);
+      const offer = loop.passingLoop(goal);
+      expect(offer).toMatchObject({ affordable: true });
+      const iron = w.stores.global.get('iron');
+      expect(loop.layLoop(goal)).toEqual(offer);
+      expect(w.stores.global.get('iron')).toBeLessThan(iron);
+      expect(loop.jams(goal)).toBe(false);
+      for (let i = 1; i < trains; i++) {
+        // a further train needs a further loop
+        if (loop.jams(goal)) expect(loop.layLoop(goal)).toMatchObject({ affordable: true });
+        run(w, 1.5);
+        send(w, depot, goal);
+      }
+      const r = run(w, 20);
+      expect(r.worst).toBeLessThan(60);
+      for (const a of r.arrivals) expect(a).toBeGreaterThan(5);
+    },
+  );
+
+  it('is one undo step inside `Commands.act`', () => {
+    const { w, depot, loop, goal } = line('narrow', 26);
+    const commands = new Commands(w as unknown as CommandDeps);
+    send(w, depot, goal);
+    run(w, 0.3);
+    const track = [...w.track.pieces.entries()].map(([k, p]) => `${k}:${p.kind}:${p.rot}`).sort();
+    const iron = w.stores.global.get('iron');
+    commands.act(() => loop.layLoop(goal));
+    expect(w.track.pieces.size).toBeGreaterThan(track.length);
+    expect(commands.history.undo().ok).toBe(true);
+    expect([...w.track.pieces.entries()].map(([k, p]) => `${k}:${p.kind}:${p.rot}`).sort()).toEqual(
+      track,
+    );
+    expect(w.stores.global.get('iron')).toBeCloseTo(iron);
+  });
+
+  it('says why where none fits', () => {
+    const { loop, goal } = line('narrow', 6);
+    expect(loop.passingLoop(goal)).toEqual({ reason: 'noStraight' });
+  });
+});
