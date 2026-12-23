@@ -938,16 +938,17 @@ const EN = {
     /**
      * What comes back is `rules.refundRate` of the listed cost (`Builder.refund`), so neither what a
      * level, a dear tile or a repeat added nor anything in the level editor, where `percent` is null.
+     * `all`: Salvaged Rail is researched.
      */
-    demolishTip: (percent: number | null) =>
+    demolishTip: (percent: number | null, all = false) =>
       percent === null
         ? 'Click what you built to take it down.'
-        : `Click what you built to take it down. ${percent}% of its listed cost comes back.`,
+        : `Click what you built to take it down. ${percent}% of its listed cost comes back${all ? ', all of it for track' : ''}.`,
     /** the line over the bar while Demolish is on */
-    demolishOn: (percent: number | null) =>
+    demolishOn: (percent: number | null, all = false) =>
       percent === null
         ? 'Demolish: click what you built · X or Esc: stop'
-        : `Demolish: click what you built · ${percent}% of its listed cost comes back · X or Esc: stop`,
+        : `Demolish: click what you built · ${percent}% of its listed cost comes back${all ? ', all of it for track' : ''} · X or Esc: stop`,
     demolishKeys: 'X · Right-click or Delete removes with any tool',
     repair: 'Repair',
     /** hand repair is instant and dearer than a maintenance train; any store pays, however far */
@@ -1182,6 +1183,8 @@ const EN = {
     /** `slowPct` is `BRIDGE_SLOW_FACTOR` in src/sim/bridges.ts as a percent (`bridgeLimit`) */
     bridgeLimit: (capacity: number, slowAbove: number, slowPct: number) =>
       `${capacity} t · ${slowPct}% speed above ${slowAbove} t`,
+    /** the same with Braced Bridges researched: nothing slows down */
+    bridgeFull: (capacity: number) => `${capacity} t · full speed`,
     /** the works tooltip's recipe line, each side a list of amounts and resources */
     recipeLine: '{input} → {output}',
     recipeAlt: '{input} (or {alt}) → {output}',
@@ -3458,7 +3461,7 @@ const EN = {
       },
       salvaged_rail: {
         name: 'Salvaged Rail',
-        effect: 'Removed or replaced track gives back all its materials.',
+        effect: 'Removed track gives back its full price, worn track less.',
       },
       forest_trail: {
         name: 'Forest Trail',
@@ -3975,6 +3978,8 @@ const EN = {
       bridgesHead: 'Bridges',
       bridges:
         'Bridge platforms carry straight rails over water or a dip. Above {share} of its capacity a train crosses at {speed} of its speed, and a train too heavy finds another route.',
+      bridgesBraced:
+        'Bridge platforms carry straight rails over water or a dip. With Braced Bridges every train they carry crosses at full speed, and a train too heavy finds another route.',
       colBridge: 'Bridge',
       colCapacity: 'Capacity',
       colPrice: 'Cost',

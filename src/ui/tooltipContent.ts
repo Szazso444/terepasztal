@@ -28,6 +28,7 @@ import { offeredSwitches } from './recipeView';
 import { MIN_DAYS, flowText, netPerDay, netText, netTone, perDay, rateText } from './netRate';
 import { makersOf, takenAt, usersOf, type BuildRef } from './resourceOrder';
 import { homesFrom } from './needsView';
+import { hasResearch } from '../sim/researchEffects';
 import { rules } from '../sim/rules';
 import {
   bad,
@@ -212,7 +213,9 @@ export function stationTip(s: StationSnapshot): TipDoc {
     // a site is not closed for an upgrade: it is a place not built yet
     ...(s.work
       ? [
-          ...(s.work.unitsLeft === undefined ? [line(STR.upgrade.closed)] : []),
+          ...(s.work.unitsLeft === undefined && !hasResearch('open_during_works')
+            ? [line(STR.upgrade.closed)]
+            : []),
           ...workLines(s.work),
         ]
       : []),

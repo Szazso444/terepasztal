@@ -32,6 +32,7 @@ import { CLASS_LINE, TRAIN_CLASSES, classOf, classRunsOn, gaugeLine } from '../s
 import { AMOUNT_PER_AGE, PAY_PER_AGE } from '../sim/contracts';
 import { MAX_LOCOS, MAX_WAGONS } from '../sim/fleet';
 import { lineSpeedCap } from '../sim/lineSpeed';
+import { hasResearch } from '../sim/researchEffects';
 import { rules, weekSeconds, daySeconds } from '../sim/rules';
 import { HEADWAY, SIGNAL_LEVELS } from '../sim/signals';
 import { startDepotKind } from '../sim/startDepot';
@@ -362,10 +363,12 @@ function trackPage(): GuidePage {
         terrains.map(([t, m]) => [cell(STR.tile.terrain[t] ?? t), cell(times(m))]),
       ),
       head(S.bridgesHead),
-      para(S.bridges, {
-        share: num(percent(BRIDGE_SLOW_SHARE)),
-        speed: num(percent(BRIDGE_SLOW_FACTOR)),
-      }),
+      hasResearch('braced_bridges')
+        ? para(S.bridgesBraced)
+        : para(S.bridges, {
+            share: num(percent(BRIDGE_SLOW_SHARE)),
+            speed: num(percent(BRIDGE_SLOW_FACTOR)),
+          }),
       table(
         [S.colBridge, S.colCapacity, S.colPrice, S.colCarries],
         bridges.map((b) => [

@@ -706,14 +706,14 @@ export const HU: Strings = {
     processing: 'Feldolgozás',
     power: 'Áram',
     demolish: 'Bontás',
-    demolishTip: (percent: number | null) =>
+    demolishTip: (percent: number | null, all = false) =>
       percent === null
         ? 'Kattints arra, amit építettél, és lebontod.'
-        : `Kattints arra, amit építettél, és lebontod. A listaár ${percent}%-a visszajár.`,
-    demolishOn: (percent: number | null) =>
+        : `Kattints arra, amit építettél, és lebontod. A listaár ${percent}%-a visszajár${all ? ', síné a teljes' : ''}.`,
+    demolishOn: (percent: number | null, all = false) =>
       percent === null
         ? 'Bontás: kattints arra, amit építettél · X vagy Esc: vége'
-        : `Bontás: kattints arra, amit építettél · a listaár ${percent}%-a visszajár · X vagy Esc: vége`,
+        : `Bontás: kattints arra, amit építettél · a listaár ${percent}%-a visszajár${all ? ', síné a teljes' : ''} · X vagy Esc: vége`,
     demolishKeys: 'X · Jobb klikk vagy Delete bármelyik eszközzel bont',
     repair: 'Javítás',
     repairTip:
@@ -922,6 +922,7 @@ export const HU: Strings = {
     bridgeSome: (yes: string, no: string) => `${yes}; nem bírja: ${no}`,
     bridgeLimit: (capacity: number, slowAbove: number, slowPct: number) =>
       `${capacity} t · ${slowAbove} t fölött ${slowPct}% sebesség`,
+    bridgeFull: (capacity: number) => `${capacity} t · teljes sebesség`,
     recipeLine: '{input} → {output}',
     recipeAlt: '{input} (vagy {alt}) → {output}',
     bridgeHint:
@@ -3019,7 +3020,7 @@ export const HU: Strings = {
       },
       salvaged_rail: {
         name: 'Bontott sín',
-        effect: 'A felszedett vagy lecserélt pálya minden anyaga visszajár.',
+        effect: 'A felszedett sín teljes ára visszajár, a kopotté kevesebb.',
       },
       forest_trail: {
         name: 'Erdei nyomvonal',
@@ -3498,6 +3499,8 @@ export const HU: Strings = {
       bridgesHead: 'Hidak',
       bridges:
         'A hídpálya egyenes sínt visz át vízen vagy mélyedésen. A teherbírás {share}-a fölött a vonat a sebessége {speed}-ával megy át, a túl nehéz vonat pedig más útvonalat keres.',
+      bridgesBraced:
+        'A hídpálya egyenes sínt visz át vízen vagy mélyedésen. Dúcolt híddal minden vonat, amit elbír, teljes sebességgel megy át, a túl nehéz vonat pedig más útvonalat keres.',
       colBridge: 'Híd',
       colCapacity: 'Teherbírás',
       colPrice: 'Ár',

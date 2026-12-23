@@ -13,6 +13,7 @@ import { DRILL_LINES } from '../sim/underground';
 import { inGame, opensIn, trackKey, type UnlockKey } from '../sim/unlocks';
 import { offeredSwitches, type OfferedSwitch } from './recipeView';
 import { roadCost } from '../sim/roads';
+import { hasResearch } from '../sim/researchEffects';
 import { rules } from '../sim/rules';
 import { STATION_DEFS } from '../sim/stations';
 import { inSupplyMode } from '../sim/supply';
@@ -640,7 +641,7 @@ export function statusLine(
 ): { text: string; warn: boolean } {
   if (status) return { text: status, warn: false };
   if (s.demolishing && !s.categoryOpen)
-    return { text: STR.toolbar.demolishOn(s.refund), warn: true };
+    return { text: STR.toolbar.demolishOn(s.refund, hasResearch('salvaged_rail')), warn: true };
   return { text: '', warn: false };
 }
 
@@ -723,7 +724,7 @@ export function itemTip(item: ToolItem, key: string, tier: number, ages: AgeStat
 export function demolishTip(refund: number | null): TipDoc {
   return [
     title(STR.toolbar.demolish),
-    dim(STR.toolbar.demolishTip(refund)),
+    dim(STR.toolbar.demolishTip(refund, hasResearch('salvaged_rail'))),
     hint(STR.toolbar.demolishKeys),
   ];
 }

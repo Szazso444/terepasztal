@@ -16,6 +16,7 @@ import {
   type Building,
 } from '../sim/buildings';
 import { rules } from '../sim/rules';
+import { shutByWork } from '../sim/upgrade';
 import type { ResourceStore } from '../sim/stores';
 import { setRich } from './resIcon';
 import { chipToken, costRich, namesRich } from './resTokens';
@@ -79,7 +80,7 @@ export class BuildingPanel {
    */
   static statusKind(b: Building, store: Pick<ResourceStore, 'get'> | null): WorksStatus {
     const def = buildingDef(b.id);
-    if (b.work && !def.bridge) return { kind: 'closed' };
+    if (shutByWork(b.work, buildingLevel(b)) && !def.bridge) return { kind: 'closed' };
     if (b.reason === 'full') return { kind: 'full' };
     if (b.reason === 'inputs' && !store) return { kind: 'noStore', range: rules.buildReach };
     if (b.reason === 'inputs') return { kind: 'starved', missing: missingInput(b, store) };
@@ -111,7 +112,7 @@ export class BuildingPanel {
   }
   /** The crew the panel shows: none while the works is closed for its upgrade (`crewTotal`). */
   static crew(b: Building): number {
-    return b.work ? 0 : buildingDef(b.id).crew;
+    return shutByWork(b.work, buildingLevel(b)) ? 0 : buildingDef(b.id).crew;
   }
   static recipeText(id: string, building?: Building) {
     const of = building ?? { id, level: 1 };
