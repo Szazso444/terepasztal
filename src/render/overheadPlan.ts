@@ -4,6 +4,7 @@
  * line the trains run on, through curves, switches, crossings, slopes and bridges. Free of Pixi.
  */
 import { tileToWorld, type Vec2 } from '../engine/iso';
+import { STAY_ANCHOR } from '../art/electric';
 import { UP_TILE_PX } from '../sim/body';
 import type { SupplyKind } from '../sim/catenary';
 import { linkPoints } from '../world/trackGeom';
@@ -89,11 +90,14 @@ export interface MastPlan {
   over: Vec2;
   /** screen position of its foot */
   base: Vec2;
+  /** the direction from the foot to the wire, radians from tile +x toward +y, and how far */
+  toTrack: number;
+  reach: number;
   /** the bracket and what hangs from it, screen polylines */
   arm: Vec2[][];
   /** at a line's end: the stay to the ground, and the block it is made fast to */
   anchor: boolean;
-  stay: { from: Vec2; to: Vec2; at: Vec2 } | null;
+  stay: { from: Vec2; to: Vec2; foot: Vec2; at: Vec2 } | null;
   cap?: number;
   /** behind its track, seen from the camera */
   far: boolean;
@@ -432,13 +436,20 @@ export function planOverhead(source: OverheadSource): OverheadPlan {
           x: foot.x + nx * STAY_OUT + tx * anchor * STAY_PAST,
           y: foot.y + ny * STAY_OUT + ty * anchor * STAY_PAST,
         };
-      stay = { from: at(foot, MAST_M), to: at(block, 0.25), at: block };
+      stay = {
+        from: at(foot, MAST_M),
+        to: at(block, STAY_ANCHOR.at),
+        foot: at(block, 0),
+        at: block,
+      };
     }
     const mast: MastPlan = {
       key: `${p.x.toFixed(2)},${p.y.toFixed(2)}`,
       foot,
       over: p,
       base: at(foot, 0),
+      toTrack: Math.atan2(p.y - foot.y, p.x - foot.x),
+      reach: Math.hypot(p.x - foot.x, p.y - foot.y),
       arm,
       anchor: anchor !== 0,
       stay,

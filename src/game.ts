@@ -1785,10 +1785,14 @@ export class Game implements UiHost {
       this.world.surfacePoint(x, y),
     );
     this.situationBadges.onPick = () => this.openSituations();
-    this.powerLines = new PowerLines(this.world.objects, (n) => {
-      const p = this.world.surfacePoint(n.x, n.y);
-      return n.plant || n.battery || n.pylon ? p : { x: p.x + poleShift(n.x, n.y), y: p.y };
-    });
+    this.powerLines = new PowerLines(
+      this.world.objects,
+      (n) => {
+        const p = this.world.surfacePoint(n.x, n.y);
+        return n.plant || n.battery || n.pylon ? p : { x: p.x + poleShift(n.x, n.y), y: p.y };
+      },
+      this.atlas,
+    );
     this.applySeason(true);
     this.applySettings();
     this.overhead = new OverheadLines(this.world.objects, this.atlas);

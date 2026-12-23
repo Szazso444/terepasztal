@@ -10,10 +10,10 @@ const pylon = (x: number, y = 0): PowerNode => ({ x, y, plant: false, pylon: tru
 const plant = (x: number, y = 0): PowerNode => ({ x, y, plant: true, w: 2, h: 2 });
 
 describe('wires of a span', () => {
-  it('hangs two wires between poles and seven from a pylon', () => {
+  it('hangs two wires between poles and seven between pylons', () => {
     expect(spanWires(pole(0), pole(2), flat, axis)).toHaveLength(2);
     expect(spanWires(pylon(0), pylon(8), flat, axis)).toHaveLength(7);
-    expect(spanWires(pylon(0), plant(3), flat, axis)).toHaveLength(7);
+    expect(spanWires(pylon(0), plant(3), flat, axis)).toHaveLength(3);
     expect(spanWires(plant(0), pole(3), flat, axis)).toHaveLength(2);
   });
 
@@ -62,14 +62,13 @@ describe('wires of a span', () => {
     }
   });
 
-  it('keeps each side of a pylon line in order into a plant’s gantry', () => {
-    const wires = spanWires(pylon(2), plant(9), flat, axis).filter((w) => w.kind === 'high');
-    for (const side of [-1, 1]) {
-      const own = wires.filter((w) => w.side === side),
-        order = (p: 'from' | 'to') =>
-          [...own.keys()].sort((i, j) => own[i][p].y - own[j][p].y).join();
-      expect(order('to')).toBe(order('from'));
+  it('brings three leads down to a plant’s take-off, on the side that faces the line', () => {
+    for (const post of [pylon(2), pylon(16), pylon(10, 8)]) {
+      const wires = spanWires(post, plant(9), flat, axis);
+      expect(wires).toHaveLength(3);
+      expect(new Set(wires.map((w) => `${w.to.x},${w.to.y}`)).size).toBe(3);
     }
+    expect(spanWires(plant(9), pole(5), flat, axis)).toHaveLength(2);
   });
 
   it('moves poles one above the other apart on screen', () => {
@@ -82,7 +81,7 @@ describe('wires of a span', () => {
     const house = plant(10);
     const west = spanWires(pylon(6), house, flat, axis).map((w) => w.to);
     const east = spanWires(pylon(14), house, flat, axis).map((w) => w.to);
-    expect(east[6].x).toBeGreaterThan(west[6].x);
+    expect(east[1].x).toBeGreaterThan(west[1].x);
   });
 });
 

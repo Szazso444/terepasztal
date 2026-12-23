@@ -2,13 +2,15 @@
  * The wires of the power network, strung in the depth-sorted object layer, so that posts, houses
  * and trains stand before or behind them and the night darkens them with everything else: two
  * between wooden poles, six and an earth wire above them between pylons, each hanging in one curve
- * from arm tip to arm tip. At a Power Plant they end on a small terminal gantry beside the side of
- * the plant that faces the line; at a Battery three leads come down from one side of the pylon onto
- * the insulators its picture has. Built when the grid changes and left alone until then.
+ * from arm tip to arm tip. At a Power Plant and at a Battery three leads come down from one side
+ * of the pylon: onto the take-off that stands beside the plant on the side facing the line, or onto
+ * the insulators the Battery's picture has. Built when the grid changes and left alone until then.
  */
-import { Container, Graphics } from 'pixi.js';
+import { Container, Sprite } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import { lineAxis, type PowerGrid, type PowerNode } from '../sim/power';
+import type { AtlasRegistry } from '../engine/atlas';
+import { TAKEOFF, takeoffFrame } from '../art/electric';
 import { setOwnTint } from './atmosphere';
 import { StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
 
@@ -28,13 +30,8 @@ const EARTH_M = 17;
 const POLE_ARM = { h: 5.7, half: 0.9 };
 /** where the pole stands beside its tile, in tiles (`decorOffset`) */
 const POLE_AT = { x: 0.3, y: -0.3 };
-/**
- * A plant's terminal gantry: its posts' half width, the heights its three phases a side are made
- * fast at (in the order of the pylon's arms, so that no two wires cross), its top, and how far
- * outside the plant's footprint it stands, tiles.
- */
-const GANTRY = { half: 1.1, phases: [5.4, 6.7, 8], top: 9, out: 0.2, pole: 6.2 };
-const GANTRY_STEEL = 0x767d85;
+/** How far outside a plant's footprint its take-off stands, tiles. */
+const TAKEOFF_OUT = 0.2;
 /**
  * The Battery's own gantry in world pixels from the middle of its footprint, read off its picture
  * (every level and rotation has the same one): three insulators for the phases and the two posts
@@ -102,19 +99,24 @@ interface Tie {
   at: Vec2;
 }
 
-/** Where a plant's gantry stands: outside the middle of the side of its footprint facing `o`. */
-export function gantryAt(n: PowerNode, o: Vec2): { at: Vec2; side: Vec2 } {
+/**
+ * Where a plant's take-off stands, outside the middle of the side of its footprint facing `o`, the
+ * axis of the line that leaves there and the way its beam runs.
+ */
+export function takeoffAt(n: PowerNode, o: Vec2): { at: Vec2; side: Vec2; axis: 'x' | 'y' } {
   const c = centre(n),
     w = n.w ?? 1,
     h = n.h ?? 1;
   return Math.abs(o.x - c.x) >= Math.abs(o.y - c.y)
     ? {
-        at: { x: o.x >= c.x ? n.x + w - 0.5 + GANTRY.out : n.x - 0.5 - GANTRY.out, y: c.y },
+        at: { x: o.x >= c.x ? n.x + w - 0.5 + TAKEOFF_OUT : n.x - 0.5 - TAKEOFF_OUT, y: c.y },
         side: { x: 0, y: 1 },
+        axis: 'x',
       }
     : {
-        at: { x: c.x, y: o.y >= c.y ? n.y + h - 0.5 + GANTRY.out : n.y - 0.5 - GANTRY.out },
+        at: { x: c.x, y: o.y >= c.y ? n.y + h - 0.5 + TAKEOFF_OUT : n.y - 0.5 - TAKEOFF_OUT },
         side: { x: 1, y: 0 },
+        axis: 'y',
       };
 }
 
@@ -125,15 +127,15 @@ function over(n: PowerNode, ground: Ground, at: Vec2, h: number): Tie {
   return { p: { x: base.x + p.x, y: base.y + p.y - h * M }, at };
 }
 
-/** The point on a post or a gantry `metres` to the side of its middle and `h` metres up. */
+/** The point on a post or a take-off `metres` to the side of its middle and `h` metres up. */
 function tieAt(n: PowerNode, ground: Ground, foot: Vec2, side: Vec2, metres: number, h: number) {
   const at = { x: foot.x + (side.x * metres) / TILE_M, y: foot.y + (side.y * metres) / TILE_M };
   return over(n, ground, at, h);
 }
 
-/** Where a post or a plant's gantry stands, and which way its arms reach. */
+/** Where a post or a plant's take-off stands, and which way its arms reach. */
 function stand(n: PowerNode, other: PowerNode, axisOf: AxisOf) {
-  if (n.plant) return gantryAt(n, centre(other));
+  if (n.plant) return takeoffAt(n, centre(other));
   return {
     at: n.pylon ? { x: n.x, y: n.y } : { x: n.x + POLE_AT.x, y: n.y + POLE_AT.y },
     side: across(axisOf(n)),
@@ -141,24 +143,24 @@ function stand(n: PowerNode, other: PowerNode, axisOf: AxisOf) {
 }
 
 /**
- * The points the wires of one span are tied to at node `n`, which is not a Battery, the other end
- * being `other`: in the order (arm, side), the earth wire last.
+ * The points the wires of one span are tied to at post `n`, the other end being `other`: in the
+ * order (arm, side), the earth wire last.
  */
 function ties(n: PowerNode, other: PowerNode, hv: boolean, ground: Ground, axisOf: AxisOf): Tie[] {
   const s = stand(n, other, axisOf),
     at = (metres: number, h: number) => tieAt(n, ground, s.at, s.side, metres, h);
-  if (!hv) {
-    const half = n.plant ? 0.6 : POLE_ARM.half,
-      h = n.plant ? GANTRY.pole : POLE_ARM.h;
-    return [at(-half, h), at(half, h)];
-  }
+  if (!hv) return [at(-POLE_ARM.half, POLE_ARM.h), at(POLE_ARM.half, POLE_ARM.h)];
   const out: Tie[] = [];
-  PYLON_ARMS.forEach((arm, i) => {
-    for (const side of [-1, 1])
-      out.push(n.plant ? at(side * GANTRY.half, GANTRY.phases[i]) : at(side * arm.half, arm.h));
-  });
-  out.push(n.plant ? at(0, GANTRY.top) : at(0, EARTH_M));
+  for (const arm of PYLON_ARMS) for (const side of [-1, 1]) out.push(at(side * arm.half, arm.h));
+  out.push(at(0, EARTH_M));
   return out;
+}
+
+/** The three insulators a high-voltage line ends on at a plant or a Battery. */
+function insulators(end: PowerNode, post: PowerNode, ground: Ground, axisOf: AxisOf): Tie[] {
+  if (end.battery) return BATTERY.phases.map((p) => batteryTie(end, ground, p));
+  const s = stand(end, post, axisOf);
+  return TAKEOFF.across.map((m) => tieAt(end, ground, s.at, s.side, m, TAKEOFF.at));
 }
 
 /** The middle of a Battery's footprint on the ground, and a point of its picture from there. */
@@ -185,21 +187,24 @@ const ORDERS = [
 ];
 
 /**
- * The three leads from a post (or a plant) down to a Battery: from the one side of it that faces
- * the Battery, each to the insulator that lets no two cross.
+ * The three leads from a post down to a plant or a Battery: from the one side of it that faces
+ * that end, each to the insulator that lets no two cross.
  */
 function leads(
   post: PowerNode,
-  battery: PowerNode,
-  hv: boolean,
+  end: PowerNode,
   ground: Ground,
   axisOf: AxisOf,
 ): { from: Tie; to: Tie; side: number }[] {
-  const insulators = BATTERY.phases.map((p) => batteryTie(battery, ground, p)),
-    all = ties(post, battery, hv, ground, axisOf),
-    mid = insulators[1].p,
-    sideOf = (side: number) => [0, 1, 2].map((arm) => all[arm * 2 + side]),
-    // the side whose tips stand nearer the Battery on screen, the near one of two alike
+  const to = insulators(end, post, ground, axisOf),
+    // a plant wired straight to a Battery leads from its own take-off
+    all = isEnd(post) ? [] : ties(post, end, true, ground, axisOf),
+    mid = to[1].p,
+    sideOf = (side: number) =>
+      all.length
+        ? [0, 1, 2].map((arm) => all[arm * 2 + side])
+        : insulators(post, end, ground, axisOf),
+    // the side whose tips stand nearer the end on screen, the near one of two alike
     reach = (side: number) => {
       const t = sideOf(side);
       return (
@@ -215,13 +220,13 @@ function leads(
     let n = 0;
     for (let i = 0; i < 3; i++)
       for (let j = i + 1; j < 3; j++)
-        if (crosses(from[i].p, insulators[order[i]].p, from[j].p, insulators[order[j]].p)) n++;
+        if (crosses(from[i].p, to[order[i]].p, from[j].p, to[order[j]].p)) n++;
     if (n < least) {
       least = n;
       best = order;
     }
   }
-  return from.map((t, i) => ({ from: t, to: insulators[best[i]], side: side ? 1 : -1 }));
+  return from.map((t, i) => ({ from: t, to: to[best[i]], side: side ? 1 : -1 }));
 }
 
 /** The wires of the span between two nodes of the network. */
@@ -234,23 +239,27 @@ export function spanWires(a: PowerNode, b: PowerNode, ground: Ground, axisOf: Ax
     kind,
     side,
   });
-  if (a.battery || b.battery) {
-    const [battery, post] = a.battery ? [a, b] : [b, a];
+  if (isEnd(a) || isEnd(b)) {
+    // the lower end of the span: a Battery, or the plant where the other end is a post
+    const [end, post] = a.battery || (a.plant && !b.battery) ? [a, b] : [b, a];
     let list: Wire[];
-    if (hv) {
-      list = leads(post, battery, hv, ground, axisOf).map((l) =>
-        wire(l.from, l.to, 'down', l.side),
-      );
+    if (hv || (isEnd(post) && !post.pylon)) {
+      list = leads(post, end, ground, axisOf).map((l) => wire(l.from, l.to, 'down', l.side));
     } else {
-      const from = ties(post, battery, hv, ground, axisOf),
-        mid = batteryTie(battery, ground, { x: 6, y: -30 }).p,
-        where = from[0].p.x + from[1].p.x < 2 * mid.x ? 'left' : 'right';
-      list = BATTERY.poles[where].map((p, i) =>
-        wire(from[i], batteryTie(battery, ground, p), 'pole', i ? 1 : -1),
-      );
+      const from = ties(post, end, false, ground, axisOf);
+      let to: Tie[];
+      if (end.battery) {
+        const mid = batteryTie(end, ground, { x: 6, y: -30 }).p,
+          where = from[0].p.x + from[1].p.x < 2 * mid.x ? 'left' : 'right';
+        to = BATTERY.poles[where].map((p) => batteryTie(end, ground, p));
+      } else {
+        const all = insulators(end, post, ground, axisOf);
+        to = [all[0], all[2]];
+      }
+      list = from.map((t, i) => wire(t, to[i], 'pole', i ? 1 : -1));
     }
     // told from `a` to `b` like every other span
-    return a.battery
+    return a === end
       ? list.map((w) => ({ ...w, from: w.to, to: w.from, at: [w.at[1], w.at[0]] }))
       : list;
   }
@@ -313,7 +322,10 @@ export class PowerLines {
   constructor(
     private readonly layer: Container,
     private readonly ground: Ground,
+    private readonly atlas?: Pick<AtlasRegistry, 'has' | 'get'>,
   ) {}
+  /** the plants' take-offs of this build, by where they stand */
+  private takeoffs = new Set<string>();
 
   /** The screen scale moved: every wire keeps at least a pixel. */
   zoom(scale: number) {
@@ -325,6 +337,7 @@ export class PowerLines {
   private clear() {
     for (const v of this.drawn) v.destroy();
     this.drawn = [];
+    this.takeoffs.clear();
   }
 
   private add(strokes: Stroke[], tint: number, z: number) {
@@ -355,10 +368,7 @@ export class PowerLines {
         tint = e.live ? WIRE_LIVE : WIRE_DEAD,
         length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y),
         pieces = Math.max(1, Math.ceil(length / PIECE));
-      const ends = [
-        this.end(e.a, e.b, e.hv, e.live, axisOf),
-        this.end(e.b, e.a, e.hv, e.live, axisOf),
-      ];
+      const ends = [this.end(e.a, e.b, axisOf), this.end(e.b, e.a, axisOf)];
       for (const side of [-1, 0, 1]) {
         const list = wires.filter((w) => w.side === side);
         if (!list.length) continue;
@@ -388,17 +398,13 @@ export class PowerLines {
     }
   }
 
-  /** The depth of what a span ends on; a plant's gantry is built here. */
-  private end(n: PowerNode, other: PowerNode, hv: boolean, live: boolean, axisOf: AxisOf) {
-    if (n.battery) {
-      const c = centre(n);
-      // over the Battery's picture, which sorts with the front of its footprint
-      return {
-        battery: true,
-        middle: c,
-        z: depthKey(n.x + (n.w ?? 1) - 1, n.y + (n.h ?? 1) - 1, END_LAYER),
-      };
-    }
+  /** The depth of what a span ends on; a plant's take-off is stood up here. */
+  private end(n: PowerNode, other: PowerNode, axisOf: AxisOf) {
+    const c = centre(n),
+      // the depth of a building's picture, which sorts with the front of its footprint
+      house = depthKey(n.x + (n.w ?? 1) - 1, n.y + (n.h ?? 1) - 1, END_LAYER);
+    // over the Battery's picture
+    if (n.battery) return { battery: true, middle: c, z: house };
     const s = stand(n, other, axisOf);
     if (!n.plant)
       return {
@@ -406,41 +412,27 @@ export class PowerLines {
         middle: s.at,
         z: depthKey(s.at.x, s.at.y, n.pylon ? PYLON_LAYER : POLE_LAYER),
       };
-    // the gantry: before the plant where it faces the camera, behind it where it does not
-    const c = centre(n),
-      house = depthKey(n.x + (n.w ?? 1) - 1, n.y + (n.h ?? 1) - 1, END_LAYER),
-      front = s.at.x + s.at.y > c.x + c.y,
-      z = front
-        ? Math.max(house + 0.5, depthKey(s.at.x, s.at.y, END_LAYER))
-        : Math.min(house - 0.5, depthKey(s.at.x, s.at.y, END_LAYER));
-    this.gantry(n, s, hv, live, z);
+    // the take-off: before the plant where it faces the camera, behind it where it does not
+    const own = depthKey(s.at.x, s.at.y, END_LAYER),
+      z = s.at.x + s.at.y > c.x + c.y ? Math.max(house + 0.5, own) : Math.min(house - 0.5, own);
+    const t = takeoffAt(n, centre(other)),
+      key = `${t.at.x},${t.at.y}`;
+    if (!this.takeoffs.has(key)) {
+      this.takeoffs.add(key);
+      this.takeoff(n, t, z);
+    }
     return { battery: false, middle: s.at, z };
   }
 
-  /** Two steel posts on concrete feet, a beam across and an insulator where each wire ends. */
-  private gantry(n: PowerNode, s: { at: Vec2; side: Vec2 }, hv: boolean, live: boolean, z: number) {
-    const top = hv ? GANTRY.top : GANTRY.pole,
-      at = (metres: number, h: number) => tieAt(n, this.ground, s.at, s.side, metres, h).p,
-      group = this.layer.addChild(new Container()),
-      feet = group.addChild(new Graphics()),
-      strokes: Stroke[] = [];
-    for (const side of [-1, 1]) {
-      const foot = at(side * GANTRY.half, 0),
-        head = at(side * GANTRY.half, top);
-      feet.ellipse(foot.x + 1, foot.y + 0.6, 4, 1.8).fill({ color: 0x14180f, alpha: 0.3 });
-      feet.rect(foot.x - 2, foot.y - 2, 4, 2).fill({ color: 0xa7a399 });
-      strokes.push({ pts: [foot, head], width: 1.4 });
-      // a brace to the other post's foot
-      strokes.push({ pts: [foot, at(-side * GANTRY.half, top * 0.45)], width: WEIGHT.stay });
-      if (hv)
-        for (const h of GANTRY.phases)
-          strokes.push({ pts: [at(side * GANTRY.half, h), at(side * 0.75, h)], width: 1 });
-    }
-    strokes.push({ pts: [at(-GANTRY.half, top), at(GANTRY.half, top)], width: 1.2 });
-    const steel = group.addChild(new StrokeMesh(strokes, this.scale));
-    steel.tint = live ? GANTRY_STEEL : WIRE_DEAD;
-    group.zIndex = z;
-    this.drawn.push(group);
+  private takeoff(n: PowerNode, t: { at: Vec2; axis: 'x' | 'y' }, z: number) {
+    const frame = takeoffFrame(t.axis);
+    if (!this.atlas?.has(frame)) return;
+    const f = this.atlas.get(frame),
+      s = this.layer.addChild(new Sprite({ texture: f.texture, cullable: true }));
+    s.anchor.set(f.anchorX, f.anchorY);
+    s.position.copyFrom(over(n, this.ground, t.at, 0).p);
+    s.zIndex = z;
+    this.drawn.push(s);
   }
 
   /** The wires hang still: nothing to do from frame to frame. */

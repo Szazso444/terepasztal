@@ -9,11 +9,13 @@ import { Container, Graphics, Rectangle, Sprite } from 'pixi.js';
 import { depthKey, tileToWorld, type Vec2 } from '../engine/iso';
 import type { AtlasRegistry } from '../engine/atlas';
 import type { SupplyKind } from '../sim/catenary';
+import { mastFrame, STAY_ANCHOR_FRAME } from '../art/electric';
 import { setOwnTint } from './atmosphere';
 import { StrokeMesh, WEIGHT, WIRE_DEAD, WIRE_LIVE, type Stroke } from './wireStroke';
 import {
   M_PX,
   MAST_M,
+  MAST_REACH,
   planOverhead,
   type OverheadSource,
   type Feeder,
@@ -166,9 +168,12 @@ export class OverheadLines {
     for (const m of plan.masts) {
       const sig = JSON.stringify([m.base, m.arm, m.live, m.stay, m.cap]);
       const post = this.keep(seen, `m:${m.key}`, sig, () => this.post(m));
-      const arm = this.keep(seen, `a:${m.key}`, sig, () => this.arm(m));
       this.file(this.byTile, post, post.at);
-      this.file(this.byTile, arm, arm.at);
+      // a picture with its bracket needs no drawn one
+      if (!this.pictured(m)) {
+        const arm = this.keep(seen, `a:${m.key}`, sig, () => this.arm(m));
+        this.file(this.byTile, arm, arm.at);
+      }
       if (m.stay) {
         const stay = this.keep(seen, `s:${m.key}`, sig, () => this.stay(m));
         this.file(this.byTile, stay, stay.at);
@@ -227,8 +232,20 @@ export class OverheadLines {
     };
   }
 
+  /** The mast picture whose bracket reaches the wire, where one does. */
+  private pictured(m: MastPlan): string | null {
+    const turn = Math.PI / 4,
+      off = Math.abs(m.toTrack - Math.round(m.toTrack / turn) * turn),
+      frame = mastFrame(m.toTrack);
+    return off < 0.09 && Math.abs(m.reach - MAST_REACH) < 0.02 && this.atlas?.has(frame)
+      ? frame
+      : null;
+  }
+
   private post(m: MastPlan): Omit<Item, 'sig'> {
-    const view = this.layer.addChild(mastPicture(this.atlas, m.base));
+    const view = this.layer.addChild(
+      mastPicture(this.atlas, m.base, this.pictured(m) ?? 'structures/mast_post'),
+    );
     return {
       view,
       z: depthKey(m.foot.x, m.foot.y, MAST_LAYER),
@@ -264,12 +281,17 @@ export class OverheadLines {
     const stay = m.stay!,
       group = this.layer.addChild(new Container()),
       { x, y } = stay.to,
-      foot = y + 0.25 * M_PX,
-      block = group.addChild(new Graphics());
-    block.ellipse(x + 1, foot + 0.6, 4, 1.8).fill({ color: 0x14180f, alpha: 0.3 });
-    block.rect(x - 2.2, y, 2.2, foot - y).fill({ color: 0xbfbbb0 });
-    block.rect(x, y, 2.2, foot - y).fill({ color: 0x8d897f });
-    block.ellipse(x, y, 2.2, 1).fill({ color: 0xd4d1c7 });
+      foot = stay.foot.y;
+    if (this.atlas?.has(STAY_ANCHOR_FRAME)) {
+      const f = this.atlas.get(STAY_ANCHOR_FRAME),
+        block = group.addChild(new Sprite(f.texture));
+      block.anchor.set(f.anchorX, f.anchorY);
+      block.position.copyFrom(stay.foot);
+    } else {
+      const block = group.addChild(new Graphics());
+      block.ellipse(x + 1, foot + 0.6, 4, 1.8).fill({ color: 0x14180f, alpha: 0.3 });
+      block.rect(x - 2.2, y, 4.4, foot - y).fill({ color: 0xa7a399 });
+    }
     const line = group.addChild(
       new StrokeMesh([{ pts: [stay.from, stay.to], width: WEIGHT.stay }], this.scale),
     );
@@ -466,10 +488,14 @@ function wireStrokes(w: WirePiece): Stroke[] {
   ];
 }
 
-/** A mast: the atlas picture where there is one, else a plain steel post. */
-function mastPicture(atlas: Pick<AtlasRegistry, 'has' | 'get'> | undefined, base: Vec2): Container {
-  if (atlas?.has('structures/mast_post')) {
-    const f = atlas.get('structures/mast_post');
+/** A mast: the atlas picture `frame` where there is one, else a plain steel post. */
+function mastPicture(
+  atlas: Pick<AtlasRegistry, 'has' | 'get'> | undefined,
+  base: Vec2,
+  frame: string,
+): Container {
+  if (atlas?.has(frame)) {
+    const f = atlas.get(frame);
     const s = new Sprite({ texture: f.texture, cullable: true });
     s.anchor.set(f.anchorX, f.anchorY);
     s.position.set(base.x, base.y);
