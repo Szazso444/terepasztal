@@ -3,6 +3,7 @@ import type { Rng } from '../engine/rng';
 import { STR } from '../strings';
 import { BIOME_DEFS, biomeDef } from '../sim/biomes';
 import {
+  HARVEST_FLOOR,
   HARVEST_RADIUS,
   MAX_LEVEL,
   STATION_DEFS,
@@ -272,7 +273,7 @@ describe('the yield rows', () => {
     expect(dense.value).toEqual([{ dim: STR.placing.atMost }, ' ', { num: '×1.60' }]);
     expect(dense.tone).toBe('good');
     const none = read(rows(breakdown(mapWith(Terrain.Water, [], Terrain.Grass)))).placement;
-    expect(none.value).toEqual([{ dim: STR.placing.atLeast }, ' ', { num: '×0.15' }]);
+    expect(none.value).toEqual([{ dim: STR.placing.atLeast }, ' ', { num: `×${HARVEST_FLOOR.toFixed(2)}` }]);
     expect(none.tone).toBe('bad');
   });
 
