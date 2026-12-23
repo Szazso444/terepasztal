@@ -20,9 +20,10 @@ import {
  *
  * The same pass draws the sheet the way the painted houses are drawn. The vehicles' pages hold two
  * texels a world pixel where the houses' hold four, so up close an engine is soft among crisp
- * things: its detail is brought out (`SHARP`, never by more than `SHARP_MOST` a texel), and the
- * lower and side rims are darkened a little (`RIM`), as the art direction asks of everything that
- * stands. Between zooms a sheet is read from the one nearest size, not blended with the next
+ * things, and the renders are flatter than the paintings: detail is brought out (`SHARP`, never by
+ * more than `SHARP_MOST` a texel), the darker paint is taken down and the lighter up about the
+ * middle (`CONTRAST`, on the luminance, so no colour moves), and the lower and side rims are
+ * darkened (`RIM`), as the art direction asks of everything that stands. Between zooms a sheet is read from the one nearest size, not blended with the next
  * smaller one, which would halve the detail it has left.
  *
  * In winter the pass also lays snow on the roofs: a rim along the upper edge of what it draws, and
@@ -35,7 +36,8 @@ import {
  */
 export const SHARP = 1.7,
   SHARP_MOST = 0.22,
-  RIM = 0.32;
+  CONTRAST = 0.35,
+  RIM = 0.42;
 const FLOOR = 32 / 255,
   KNEE = 150 / 255,
   IRON = 0.17,
@@ -97,7 +99,10 @@ void main() {
     + ${f(FLOOR)} * (1.0 - t) * (1.0 - t);
   float solid = clamp((p.a - 0.47) / 0.35, 0.0, 1.0);
   c = clamp(c + (raised - luma) * solid * vec3(${SLATE.map(f).join(', ')}), 0.0, 1.0);
-  c = clamp((c + crisp) * (1.0 - ${f(RIM)} * rim), 0.0, 1.0);
+  c = clamp(c + crisp, 0.0, 1.0);
+  float tone = dot(c, vec3(0.299, 0.587, 0.114));
+  c *= 1.0 + ${f(CONTRAST)} * solid * (tone * tone * (3.0 - 2.0 * tone) - tone) / max(tone, 0.08);
+  c = clamp(c * (1.0 - ${f(RIM)} * rim), 0.0, 1.0);
   if (uWinter > 0.5) {
     // snow on what has nothing over it, a world px or two deep
     // clear above and up to the left: a roof's edge, not the upright side of a cab
