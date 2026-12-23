@@ -38,13 +38,18 @@ const uniforms = () =>
   >;
 
 describe('the sky on the water', () => {
-  it('reads dusk out of the night overlay whatever the rain, and none at noon or midnight', () => {
+  it('reads dusk out of the night overlay, less of it the thicker the clouds, and none at noon or midnight', () => {
     for (const rain of [0, 0.5, 1]) {
       expect(dusk(12, rain), `noon, rain ${rain}`).toBeLessThan(0.03);
       expect(dusk(0, rain), `midnight, rain ${rain}`).toBeLessThan(0.03);
-      expect(dusk(19, rain), `evening, rain ${rain}`).toBeGreaterThan(0.5);
-      expect(dusk(5.4, rain), `dawn, rain ${rain}`).toBeGreaterThan(0.4);
-      expect(Math.abs(dusk(19, rain) - dusk(19)), `rain ${rain}`).toBeLessThan(0.05);
+    }
+    expect(dusk(19)).toBeGreaterThan(0.5);
+    expect(dusk(5.4)).toBeGreaterThan(0.4);
+    // clouds hide the low sun: a warm sheen on the sea under a grey evening would have no source
+    for (const hour of [5.4, 19]) {
+      expect(dusk(hour, 0.5), `hour ${hour}`).toBeLessThan(dusk(hour));
+      expect(dusk(hour, 1), `hour ${hour}`).toBeLessThan(dusk(hour, 0.5));
+      expect(dusk(hour, 1), `hour ${hour}`).toBeLessThan(0.25);
     }
   });
 

@@ -35,7 +35,8 @@ const DRIFT = 0.05,
 
 /**
  * How much of dusk or dawn is in the night overlay's colour, 0 to 1: the overlay mixes day, night
- * and dusk and dims it all in rain (`DayNight`, fx.ts), and only the dusk takes blue away.
+ * and dusk and dims it all in rain (`DayNight`, fx.ts), and only the dusk takes blue away. Under
+ * clouds the evening is grey there, so the sea has little warm light then either.
  */
 export function duskOf(tint: readonly [number, number, number], night: number): number {
   const dim = tint[0] / (1 - (1 - NIGHT_TINT[0]) * night),
