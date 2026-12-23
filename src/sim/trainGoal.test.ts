@@ -23,8 +23,8 @@ const satisfied: Game extends LoopDeps ? true : never = true;
 const before = { ...rules };
 afterEach(() => Object.assign(rules, before));
 
-/** A narrow depot with track out of its gate, and a stock of every building material. */
-function world(amount = 5000) {
+/** A narrow depot with a line to a farm, and a stock of every building material. */
+function world(amount = 5000, farm = true) {
   const w = simWorld({ terrain: 'grass', size: 48 });
   const depot = station(w, 'narrow_depot', 20, 20);
   const gate = depot.gateTiles()[0];
@@ -38,6 +38,7 @@ function world(amount = 5000) {
       1,
     );
   }
+  if (farm) station(w, 'farm', gate.x + (gate.x > depot.x ? 6 : -6), gate.y - 1);
   w.builder.free = false;
   const store = w.stores.selected!;
   for (const id of craftResources()) store.add(id, amount);
@@ -98,6 +99,16 @@ describe('goalPlan', () => {
     // a free-standing straight elsewhere gives that depot no track either
     line(w, 30, 40, 34);
     expect(kinds(of([], ['flatbed']))).toEqual(['gate']);
+  });
+});
+
+describe('a line with nowhere to go', () => {
+  it('stands in the way until a station is on the depot rails', () => {
+    const { w } = world(5000, false);
+    w.crafting.recipes.add('mav490').add('narrow_box');
+    const goal = { locos: ['mav490'], wagons: ['narrow_box'], depotId: null };
+    expect(goalPlan(goal, w).blockers.map((b) => b.kind)).toEqual(['stop']);
+    expect(goalPlan(goal, w).ready).toBe(false);
   });
 });
 

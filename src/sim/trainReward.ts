@@ -4,6 +4,7 @@
  * (`Train.trip`, `lastTrip`), which its deliveries write, so no delivery event changes meaning.
  * Not saved: a train watched before a reload is not reported.
  */
+import { levelMul } from '../gacha/items';
 import { daySeconds } from './rules';
 import type { Fleet } from './fleet';
 import type { Train, TripStats } from './trains';
@@ -55,8 +56,9 @@ export class TrainRewards {
   }
 
   /**
-   * The rewards that have come due: a train's first delivery, told when its unloading is over (so
-   * at the latest with its first full round). A train that left service is dropped untold.
+   * The rewards that have come due: told once the load is worth telling, a full round trip or half
+   * of what the train can carry set down, and its unloading is over. A train that left service is
+   * dropped untold.
    */
   update(now: number): TrainReward[] {
     const out: TrainReward[] = [];
@@ -77,8 +79,11 @@ export class TrainRewards {
         value += trip.worth + trip.income;
       }
       // a splash from the loading gauge is nothing to tell: a whole unit, or money
-      const brought = money >= 1 || Object.values(units).some((n) => n >= 1);
-      if (!brought || t.state === 'loading') continue;
+      const set = Object.values(units).reduce((a, n) => a + n, 0);
+      const brought = money >= 1 || set >= 1;
+      const room = t.wagons.reduce((a, c) => a + c.def.capacity * levelMul(c.level), 0);
+      const worthTelling = w.rounds.length > 0 || (room > 0 && set >= room / 2);
+      if (!brought || !worthTelling || t.state === 'loading') continue;
       const days = (now - w.sentAt) / daySeconds();
       out.push({
         trainId: id,

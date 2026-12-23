@@ -6,7 +6,7 @@
  */
 import type { Fleet } from './fleet';
 import { supplyAdvice, type SupplyAdvice, type SupplyDeps } from './supplyAdvice';
-import { buildGoal, goalDepot, goalPlan, type LoopDeps, type TrainGoal } from './trainGoal';
+import { buildGoal, goalPlan, sendDepot, type LoopDeps, type TrainGoal } from './trainGoal';
 import { TrainRewards, type TrainReward } from './trainReward';
 import type { RouteMode, StopPlan, Train } from './trains';
 
@@ -15,6 +15,8 @@ export interface SendOptions {
   stops?: StopPlan[];
   mode?: RouteMode;
   name?: string;
+  /** the player chose the depot on screen: it is not traded for a clearer one */
+  keepDepot?: boolean;
 }
 
 export type SendResult =
@@ -39,7 +41,7 @@ export interface LoopEvents {
   reward?: (reward: TrainReward) => void;
 }
 
-type SendingFleet = LoopDeps['fleet'] & Pick<Fleet, 'create' | 'previewSpawn'>;
+type SendingFleet = LoopDeps['fleet'] & Pick<Fleet, 'create' | 'previewSpawn' | 'jamsFrom'>;
 export type DeskDeps = Omit<LoopDeps, 'fleet'> & SupplyDeps & { fleet: SendingFleet };
 
 export class TrainLoop {
@@ -48,7 +50,7 @@ export class TrainLoop {
 
   constructor(
     readonly deps: DeskDeps,
-    private readonly now: () => number,
+    readonly now: () => number,
   ) {
     this.rewards = new TrainRewards(deps.fleet);
   }
@@ -74,6 +76,22 @@ export class TrainLoop {
     return supplyAdvice(good, need, this.deps);
   }
 
+  private depotOf(goal: TrainGoal, how: SendOptions) {
+    return how.keepDepot || how.stops?.length
+      ? (this.deps.builder.stationById(goal.depotId ?? -1) ?? sendDepot(goal, this.deps))
+      : sendDepot(goal, this.deps);
+  }
+
+  /**
+   * Whether this goal, sent out now, would share its line with a train already out and no passing
+   * place between them. False while it has no depot, gate or line to be sent on.
+   */
+  jams(goal: TrainGoal): boolean {
+    if (!this.deps.fleet.trains.length) return false;
+    const depot = sendDepot(goal, this.deps);
+    return !!depot && !!this.deps.fleet.lines(depot)[0]?.jams;
+  }
+
   /**
    * Build what the goal lacks and send it out. The gate is asked first, so a blocked gate or a line
    * with nowhere to go costs no material. The goal that was reached is cleared.
@@ -82,7 +100,7 @@ export class TrainLoop {
     const plan = this.plan(goal);
     if (!plan.ready || !goal.locos.length) return { kind: 'notReady' };
     const { fleet, crafting } = this.deps;
-    const depot = goalDepot(goal, this.deps);
+    const depot = this.depotOf(goal, how);
     const stops = how.stops ?? [];
     const mode = how.mode ?? 'schedule';
     const gate = fleet.previewSpawn(plan.useUids.locos, stops, depot?.id ?? goal.depotId, mode);

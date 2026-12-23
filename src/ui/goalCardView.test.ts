@@ -23,7 +23,13 @@ const goal: TrainGoal = {
   wagons: ['flatbed', 'flatbed', 'flatbed'],
   depotId: null,
 };
-const names = { age: (t: number) => `age ${t}`, station: () => ({ name: 'Yard', x: 1, y: 2 }) };
+const names = {
+  age: (t: number) => `age ${t}`,
+  station: () => ({ name: 'Yard', x: 1, y: 2 }),
+  recipe: () => ({ off: null, price: 100, free: false }),
+  stop: () => ({ defId: 'farm', name: 'Farm Halt' }),
+  line: () => 'Branch Line',
+};
 
 describe('consistCells', () => {
   it('keeps every vehicle, the owned copies of a model before the ones to build', () => {
@@ -93,13 +99,13 @@ describe('blockerWords', () => {
       { kind: 'depot', gauge: 'regular' },
       { kind: 'recipe', defId: 'mav375' },
     ]);
-    expect(w?.button?.act.kind).toBe('workshop');
+    expect(w?.button?.act).toEqual({ kind: 'draw', defId: 'mav375' });
   });
   it('offers the depot of the gauge to build, and the gate to look at', () => {
     const depot = words([{ kind: 'depot', gauge: 'narrow' }])?.button?.act;
     expect(depot).toMatchObject({ kind: 'build', maker: 'station', defId: 'narrow_depot' });
     const gate = words([{ kind: 'gate', depotId: 4 }])?.button?.act;
-    expect(gate).toMatchObject({ kind: 'show', id: 4, x: 1, y: 2 });
+    expect(gate).toMatchObject({ kind: 'track', depotId: 4 });
   });
 });
 

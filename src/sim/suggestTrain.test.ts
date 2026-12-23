@@ -5,7 +5,9 @@ import { isRetired, itemDef, levelMul, LOCOS, WAGONS, locoDef, wagonDef } from '
 import { lineOpen } from '../gacha/crafting';
 import { rules } from './rules';
 import { cargoDef } from './cargo';
-import { nextGoals, suggestTrain } from './suggestTrain';
+import { fitWagons, nextGoals, suggestTrain, wishGoal } from './suggestTrain';
+import { goalSteps } from './goalSteps';
+import { gaugeOf } from './compat';
 import { goalPlan } from './trainGoal';
 
 const before = { ...rules };
@@ -79,14 +81,85 @@ describe('nextGoals', () => {
       for (const g of goals) {
         offered++;
         const plan = goalPlan(g, w);
-        expect(plan.blockers).toEqual([]);
-        expect(plan.unlearned).toEqual([]);
+        // one of them may be a train to wish for: its recipes are still to be drawn
+        const wish = plan.unlearned.length > 0;
+        const kinds = plan.blockers.map((b) => b.kind);
+        if (wish) expect(kinds.filter((k) => !['recipe', 'depot', 'gate'].includes(k))).toEqual([]);
+        else expect(kinds).toEqual([]);
         expect(plan.toBuild.length).toBeGreaterThan(0);
         for (const id of [...g.locos, ...g.wagons]) {
           expect(lineOpen(id, w.economy.tier), itemDef(id).id).toBe(true);
         }
       }
+      expect(goals.filter((g) => goalPlan(g, w).unlearned.length).length).toBeLessThanOrEqual(1);
     }
     expect(offered).toBeGreaterThan(0);
+  });
+});
+
+/** The start of a game: narrow stock only, a narrow depot with a line to a farm. */
+function start() {
+  const w = simWorld({ terrain: 'grass', size: 48, mode: 'normal' });
+  w.builder.free = true;
+  const depot = station(w, 'narrow_depot', 20, 20);
+  const gate = Math.max(...depot.gateTiles().map((g) => g.x));
+  for (let x = gate; x <= gate + 10; x++)
+    w.builder.placeTrack(x, 20, { kind: 'straight', cls: 'narrow', cls2: 'narrow' }, 1);
+  station(w, 'farm', gate + 9, 19);
+  w.builder.free = false;
+  w.inventory.items.length = 0;
+  w.crafting.recipes.clear();
+  for (const id of ['mav490', 'narrow_box']) {
+    w.inventory.add(id, 0);
+    w.crafting.recipes.add(id);
+  }
+  return { w, depot };
+}
+
+describe('a train to wish for', () => {
+  it('while all is narrow: an engine of the wider line with a wagon, its recipe to be drawn', () => {
+    const { w } = start();
+    const wish = wishGoal(w)!;
+    expect(gaugeOf(itemDef(wish.locos[0]))).toBe('regular');
+    expect(w.crafting.knows(wish.locos[0])).toBe(false);
+    expect(wish.wagons.length).toBeGreaterThan(0);
+    for (const id of wish.wagons) expect(gaugeOf(itemDef(id))).toBe('regular');
+    expect(nextGoals(w)).toContainEqual(wish);
+  });
+
+  it('is reached step by step, each step done in turn', () => {
+    const { w } = start();
+    const wish = wishGoal(w)!;
+    const next = () => goalSteps(wish, w)!.find((s) => !s.done)!.kind;
+    expect(next()).toBe('recipe');
+    for (const id of [...wish.locos, ...wish.wagons]) w.crafting.recipes.add(id);
+    expect(next()).toBe('depot');
+    w.builder.free = true;
+    const depot = station(w, 'depot', 20, 30);
+    w.builder.free = false;
+    expect(next()).toBe('track');
+    w.builder.free = true;
+    const gate = Math.max(...depot.gateTiles().map((g) => g.x));
+    const row = depot.gateTiles().find((g) => g.x === gate)!.y;
+    for (let x = gate; x <= gate + 10; x++)
+      w.builder.placeTrack(x, row, { kind: 'straight', cls: 'branch', cls2: 'branch' }, 1);
+    expect(next()).toBe('stop');
+    station(w, 'farm', gate + 9, row - 1);
+    w.builder.free = false;
+    for (const [k, v] of Object.entries(goalPlan(wish, w).cost)) w.stores.selected!.add(k, v);
+    expect(goalSteps(wish, w)!.every((s) => s.done)).toBe(true);
+    expect(goalPlan(wish, w).ready).toBe(true);
+  });
+
+  it('has no steps for more of what is owned', () => {
+    const { w } = start();
+    expect(goalSteps({ locos: ['mav490'], wagons: ['narrow_box'], depotId: null }, w)).toBeNull();
+  });
+
+  it('gives a lone engine wagons of its gauge', () => {
+    const { w } = start();
+    const wagons = fitWagons('mav490', w);
+    expect(wagons.length).toBeGreaterThan(0);
+    expect(wagons.every((id) => id === 'narrow_box')).toBe(true);
   });
 });

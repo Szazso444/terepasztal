@@ -67,7 +67,6 @@ import {
   clickedCount,
   dispatchModes,
   dockView,
-  noPassingAhead,
   foldStock,
   gateAnswerOf,
   gateShown,
@@ -118,6 +117,7 @@ import type { Confirm } from './menu';
 import { playBuildMoment, reducedMotion } from './buildMoment';
 import { blockerText, depotTool, ghostTip, materialsLine, newCopy, savedStrip } from './depotGoal';
 import { sameConsist } from '../sim/trainLoop';
+import { goalNames } from './goalCard';
 import type { Tool } from './toolbar';
 
 type RouteChoice = 'auto' | 'custom' | RouteMode;
@@ -253,6 +253,8 @@ export class DepotScreen implements Screen {
   /** the way out beside a reason: a build tool, or the workshop */
   onPickTool: ((tool: Tool | 'track') => void) | null = null;
   onWorkshop: (() => void) | null = null;
+  /** draw the recipe of a model the draft holds */
+  onDraw: ((defId: string) => void) | null = null;
   /** what Same again came to for a train in service: said in the footer beside its button */
   private said: { train: Train; text: string } | null = null;
   private editing: Train | null = null;
@@ -571,16 +573,34 @@ export class DepotScreen implements Screen {
           plan.blockers.map((b) => b.kind),
           gateless,
         );
-    if (way) {
+    // a recipe to draw is one press away: the model's own card is sure to be among the three
+    const draw = plan.blockers.find((b) => b.kind === 'recipe');
+    const drawOpen =
+      draw?.kind === 'recipe' &&
+      this.crafting.drawOff(itemKind(draw.defId), craftTier(draw.defId)) === null;
+    if (way === 'workshop' && drawOpen) {
+      const price = this.crafting.unlockPrice(itemKind(draw.defId), craftTier(draw.defId));
+      actions.push({
+        label: this.crafting.freeDraws
+          ? STR.goalCard.drawFree
+          : STR.goalCard.drawFor(fmtMoney(price)),
+        onClick: () => this.onDraw?.(draw.defId),
+      });
+    } else if (way) {
       const gauge = consistGauge(this.draft().locos.map(itemDef));
       actions.push({
         label: {
           depot: STR.depotGoal.toolDepot,
           track: STR.depotGoal.toolTrack,
           workshop: STR.depotGoal.toolWorkshop,
+          station: STR.supply.buildNamed(goalNames(this.loop).stop(this.draft()).name),
         }[way],
         onClick: () => {
           if (way === 'workshop') return this.onWorkshop?.();
+          if (way === 'station') {
+            const stop = goalNames(this.loop).stop(this.draft());
+            return this.onPickTool?.({ kind: 'station', defId: stop.defId });
+          }
           const tool =
             way === 'track' ? 'track' : depotTool(gauge && gauge !== 'mixed' ? gauge : 'regular');
           if (tool) this.onPickTool?.(tool);
@@ -601,6 +621,12 @@ export class DepotScreen implements Screen {
   /** Why it cannot go; what the dock already says is not said twice. */
   private footNote(c: Check, plan: ReturnType<DepotScreen['plan']>, kind: string): string | null {
     if (!this.locoUids.length && !this.wagonUids.length) return STR.depotGoal.emptyHint;
+    const wagons = this.draft().wagons;
+    // none of the player's wagons suits the engine: say which one to draw
+    const noWagon =
+      wagons.length > 0 && wagons.every((id) => !this.crafting.knows(id) && !this.inventory.count(id));
+    if (noWagon) return STR.depotGoal.noWagon(itemDef(wagons[0]).name);
+    if (!wagons.length && this.locoUids.length) return STR.depotGoal.needsWagon;
     const blocked = blockerText(plan.blockers.find((b) => blockerText(b) !== null));
     const why = blocked ?? dockView(c).why;
     if (kind === 'atGoal') return why ?? STR.depotGoal.isGoal;
@@ -691,7 +717,7 @@ export class DepotScreen implements Screen {
       return;
     }
     const stops = t.mode === 'schedule' ? t.program.map((s) => ({ ...s })) : [];
-    const res = this.loop.buildAndSend(goal, { stops, mode: t.mode });
+    const res = this.loop.buildAndSend(goal, { stops, mode: t.mode, keepDepot: true });
     // the draft stays as the player left it, whatever this comes to
     if (res.kind === 'sent') this.wentOut(res.train, res.built);
     else if (res.kind !== 'notReady') this.sayOf(t, this.refusedText(res, goal.depotId));
@@ -779,7 +805,12 @@ export class DepotScreen implements Screen {
     const name = this.nameField.input.value.trim() || undefined;
     const goal = this.draft();
     if ([...this.locoUids, ...this.wagonUids].some(isNewPick)) {
-      const res = this.loop.buildAndSend(goal, { stops, mode: this.sentOn, name });
+      const res = this.loop.buildAndSend(goal, {
+        stops,
+        mode: this.sentOn,
+        name,
+        keepDepot: true,
+      });
       if (res.kind === 'sent') {
         this.clearDraft();
         return this.wentOut(res.train, res.built);
@@ -1901,18 +1932,14 @@ export class DepotScreen implements Screen {
           seen.stops.flatMap((s) => this.builder.stationById(s.stationId)?.producedCargo() ?? []),
         ),
       ],
-      served: auto.length,
+      served: depot ? this.fleet.stationsServedBy(depot).length : auto.length,
       lifetime: checkLifetime(seen),
       // a warning only for a train that would roll out: Dispatch stays pressable
       noPassing:
         this.locoUids.length > 0 &&
         asked.reason === null &&
-        noPassingAhead(
-          this.fleet.track,
-          seen.gate,
-          (seen.depot ?? depot)?.gateTiles() ?? [],
-          this.fleet.trains,
-        ),
+        !!seen.gate &&
+        this.fleet.jamsFrom(seen.gate),
     };
     this.checkCache = { key, at: now, value };
     return value;

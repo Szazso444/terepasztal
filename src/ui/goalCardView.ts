@@ -3,10 +3,14 @@
  * so it is tested under Node. The drawing is `goalCard.ts` and `rewardCard.ts`.
  */
 import { itemDef, itemKind, wagonDef } from '../gacha/items';
+import type { DrawOff } from '../gacha/crafting';
+import { consistGauge } from '../sim/compat';
+import type { GoalStep } from '../sim/goalSteps';
 import { stationDef, STATION_DEFS } from '../sim/stations';
 import type { Blocker, GoalPlan, GoalRow, TrainGoal } from '../sim/trainGoal';
 import type { TrainReward } from '../sim/trainReward';
 import { STR } from '../strings';
+import { fmtMoney } from './numberFormat';
 import type { AdviceWords } from './adviceLine';
 
 /** Vehicles of one model that stand side by side in the strip. */
@@ -98,9 +102,41 @@ export function depotDefId(gauge: string): string {
 export interface BlockerNames {
   age(tier: number): string;
   station(id: number): { name: string; x: number; y: number } | null;
+  /** how a recipe is come by now: the draw's price, or why none can be made */
+  recipe(defId: string): { off: DrawOff | null; price: number; free: boolean };
+  /** a station worth putting on the goal's line */
+  stop(goal: TrainGoal): { defId: string; name: string };
+  /** the name of a track line */
+  line(cls: string): string;
 }
 
-const BLOCKER_ORDER: Blocker['kind'][] = ['mixed', 'recipe', 'age', 'depot', 'gate', 'heavy'];
+const BLOCKER_ORDER: Blocker['kind'][] = [
+  'mixed',
+  'recipe',
+  'age',
+  'depot',
+  'gate',
+  'stop',
+  'heavy',
+];
+
+/** The blocker a step stands for; the materials have their own rows. */
+export function stepBlocker(step: GoalStep): Blocker | null {
+  switch (step.kind) {
+    case 'recipe':
+      return { kind: 'recipe', defId: step.defId };
+    case 'depot':
+      return { kind: 'depot', gauge: step.gauge };
+    case 'track':
+      return step.depotId === null
+        ? { kind: 'depot', gauge: step.gauge }
+        : { kind: 'gate', depotId: step.depotId };
+    case 'stop':
+      return step.depotId === null ? null : { kind: 'stop', depotId: step.depotId };
+    case 'materials':
+      return null;
+  }
+}
 
 /** The one next step when something other than material stands in the way; null when nothing does. */
 export function blockerWords(
@@ -119,12 +155,22 @@ export function blockerWords(
   switch (b.kind) {
     case 'mixed':
       return { text: S.mixed, tone: 'short', button: depotButton };
-    case 'recipe':
+    case 'recipe': {
+      const name = itemDef(b.defId).name;
+      const how = names.recipe(b.defId);
+      if (how.off === 'funds') return { text: S.recipeCost(name, fmtMoney(how.price)), tone: 'wait' };
+      const draw = how.off === null;
       return {
-        text: S.noRecipe(itemDef(b.defId).name),
+        text: how.off === 'pending' ? S.cardsWait : S.drawRecipe(name),
         tone: 'short',
-        button: { label: S.toWorkshop, act: { kind: 'workshop' } },
+        button: draw
+          ? {
+              label: how.free ? S.drawFree : S.drawFor(fmtMoney(how.price)),
+              act: { kind: 'draw', defId: b.defId },
+            }
+          : { label: how.off === 'pending' ? S.seeCards : S.toWorkshop, act: { kind: 'workshop' } },
       };
+    }
     case 'age':
       return { text: S.waitsForAge(itemDef(b.defId).name, names.age(b.tier)), tone: 'wait' };
     case 'depot': {
@@ -141,17 +187,25 @@ export function blockerWords(
     }
     case 'gate': {
       const d = names.station(b.depotId);
+      const gauge = consistGauge([...goal.locos, ...goal.wagons].map(itemDef));
+      const g = gauge && gauge !== 'mixed' ? gauge : 'regular';
+      // the smallest line of the gauge
+      const cls = g === 'regular' ? 'branch' : g;
       return {
-        text: S.noTrack(d?.name ?? ''),
+        text: S.layTrack(names.line(cls), d?.name ?? ''),
         tone: 'short',
-        ...(d
-          ? {
-              button: {
-                label: STR.supply.show,
-                act: { kind: 'show', maker: 'station', id: b.depotId, x: d.x, y: d.y },
-              },
-            }
-          : {}),
+        button: { label: S.trackButton, act: { kind: 'track', depotId: b.depotId, cls } },
+      };
+    }
+    case 'stop': {
+      const stop = names.stop(goal);
+      return {
+        text: S.putStop(stop.name),
+        tone: 'short',
+        button: {
+          label: STR.supply.buildNamed(stop.name),
+          act: { kind: 'build', maker: 'station', defId: stop.defId },
+        },
       };
     }
     case 'heavy':
@@ -164,12 +218,18 @@ export function blockerWords(
 }
 
 /** What a proposed train changes, in one short line. */
-export function changeLine(goal: TrainGoal, owned: ReadonlySet<string>, biggest: number): string {
+export function changeLine(
+  goal: TrainGoal,
+  owned: ReadonlySet<string>,
+  biggest: number,
+  wish = false,
+): string {
   const S = STR.goalCard;
   const room = goal.wagons.reduce((a, id) => a + wagonDef(id).capacity, 0);
   const newEngine = goal.locos.some((id) => itemKind(id) === 'loco' && !owned.has(id));
   const carries = biggest > 0 && room > biggest ? S.carriesMore(room - biggest) : S.carries(room);
-  return newEngine ? `${S.newEngine} · ${carries}` : carries;
+  if (!newEngine) return carries;
+  return wish ? `${S.newEngine} · ${S.needsRecipe}` : `${S.newEngine} · ${carries}`;
 }
 
 export const REWARD_MS = 12000;

@@ -1,8 +1,6 @@
 import { STR } from '../strings';
 import { namesRich } from './resTokens';
 import { rules } from '../sim/rules';
-import type { TrackGraph } from '../world/track';
-import { trainsWithoutPassingPlace } from '../sim/passingPlace';
 import { defaultStop, DYNAMIC_MODES, type RouteMode, type StopPlan } from '../sim/trains';
 
 /**
@@ -734,26 +732,6 @@ export function dockView(c: { reason: string | null; dock: { text: string; ok: b
 }
 
 /**
- * Whether the train about to leave `gate` would share a line with a train already out and no
- * passing place lies between them (`trainsWithoutPassingPlace`). The trains standing at the
- * depot's own gates are in the depot, not out. A warning for the dock: Dispatch still works.
- */
-export function noPassingAhead(
-  track: TrackGraph,
-  gate: { x: number; y: number } | null,
-  depotGates: readonly { x: number; y: number }[],
-  trains: readonly { headTile: { x: number; y: number } | null }[],
-): boolean {
-  if (!gate) return false;
-  const heads = trains.map((t) =>
-    t.headTile && !depotGates.some((g) => g.x === t.headTile!.x && g.y === t.headTile!.y)
-      ? t.headTile
-      : null,
-  );
-  return heads.some((h) => h) && trainsWithoutPassingPlace(track, gate, heads).length > 0;
-}
-
-/**
  * What a train sent out says of itself, once: the second and later ones only. The first has its
  * own step on the goal line ("Train dispatched"), and the line must not be said twice. Null for
  * the first train; otherwise where it is bound, or just that it is on its way.
@@ -857,18 +835,21 @@ export function draftAction(d: {
   if (d.empty || d.blockers.some((b) => b === 'mixed' || b === 'heavy'))
     return { kind, disabled: true };
   const missing =
-    d.blockers.some((b) => b === 'depot' || b === 'gate' || b === 'recipe' || b === 'age') ||
+    d.blockers.some(
+      (b) => b === 'depot' || b === 'gate' || b === 'stop' || b === 'recipe' || b === 'age',
+    ) ||
     (d.toBuild > 0 && !d.ready);
   if (missing) return { kind: d.isGoal ? 'atGoal' : 'goal', disabled: false };
   return { kind, disabled: d.refusal !== null };
 }
 
 /** The button beside the reason: where the thing that is missing is got. */
-export type WayOut = 'depot' | 'track' | 'workshop';
+export type WayOut = 'depot' | 'track' | 'station' | 'workshop';
 
 export function wayOut(blockers: readonly string[], noGateTrack: boolean): WayOut | null {
   if (blockers.includes('depot')) return 'depot';
   if (blockers.includes('gate') || noGateTrack) return 'track';
+  if (blockers.includes('stop')) return 'station';
   if (blockers.includes('recipe')) return 'workshop';
   return null;
 }

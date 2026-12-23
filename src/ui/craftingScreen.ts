@@ -79,6 +79,10 @@ export class CraftingScreen implements Screen {
   /** set by the game: show a model in the Inspect 3D screen over this one */
   onInspect: ((defId: string) => void) | null = null;
   /** set by the game: put the model on the train being put together, in the depot */
+  /** a card was kept */
+  onKept: ((defId: string) => void) | null = null;
+  /** the draw on screen was asked for by the goal card */
+  forGoal = false;
   onWant: ((defId: string) => void) | null = null;
 
   private head = el('div', { class: 'wl-head' });
@@ -119,6 +123,7 @@ export class CraftingScreen implements Screen {
     this.render();
   }
   onClose() {
+    this.forGoal = false;
     this.turning?.();
   }
   refresh() {
@@ -664,7 +669,12 @@ export class CraftingScreen implements Screen {
     const W = STR.workshop;
     const keep = actionButton(STR.craft.keep, () => this.doChoose(id), { cls: 'wl-keep' });
     keep.dataset.k = `keep-${id}`;
-    const tag = m.known ? W.knownCard(costRich(CRAFT_CONFIG.ownedRefund)) : W.newCard;
+    const wished = this.crafting.wished(m.kind, craftTier(id)) === id;
+    const tag = m.known
+      ? W.knownCard(costRich(CRAFT_CONFIG.ownedRefund))
+      : wished
+        ? W.goalCard
+        : W.newCard;
     const big = this.art(id, 'wl-clickable');
     big.addEventListener('click', () => this.onInspect?.(id));
     const depot = this.depotLine(m);
@@ -712,6 +722,7 @@ export class CraftingScreen implements Screen {
       this.picked = true;
     }
     this.render();
+    if (res) this.onKept?.(id);
     // after the strip has its place back
     queueMicrotask(() =>
       this.root

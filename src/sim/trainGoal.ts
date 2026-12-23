@@ -45,6 +45,7 @@ export interface LoopDeps {
     | 'modelDeployReason'
     | 'autoSchedule'
     | 'stationsServedBy'
+    | 'lines'
   >;
   inventory: Inventory;
   crafting: Crafting;
@@ -67,6 +68,8 @@ export type Blocker =
   | { kind: 'depot'; gauge: Gauge }
   /** the depot has no gate track the whole consist may use */
   | { kind: 'gate'; depotId: number }
+  /** no station on the rails out of the depot: a train would have nowhere to go */
+  | { kind: 'stop'; depotId: number }
   /** vehicles of two gauges */
   | { kind: 'mixed' }
   /** the wagons alone weigh more than the engines haul, tonnes */
@@ -145,8 +148,37 @@ function usable(depot: Station, models: readonly string[], fleet: GoalDeps['flee
 }
 
 /**
- * The depot a goal rolls out of: the one it names when that is of its gauge, else the first of the
- * gauge with usable track, else the first of the gauge. Null with none, or with two gauges.
+ * How good a depot's best line is for one more train: 0 nowhere to go, 1 a train there would be
+ * jammed on it, 2 clear but its gate is taken, 3 free, 4 free with goods waiting.
+ */
+function depotRank(depot: Station, fleet: GoalDeps['fleet']): number {
+  const line = fleet.lines(depot)[0];
+  if (!line) return 0;
+  if (line.jams) return 1;
+  if (!line.free) return 2;
+  return line.waiting >= 1 ? 4 : 3;
+}
+
+/** The usable depot of the list whose line is best; the first of equals. Null with none. */
+function bestDepot(
+  depots: readonly Station[],
+  models: readonly string[],
+  fleet: GoalDeps['fleet'],
+): { depot: Station; rank: number } | null {
+  let best: { depot: Station; rank: number } | null = null;
+  const open = depots.filter((d) => usable(d, models, fleet));
+  for (const depot of open) {
+    // with one to choose from there is nothing to rank
+    const rank = open.length > 1 ? depotRank(depot, fleet) : 0;
+    if (!best || rank > best.rank) best = { depot, rank };
+  }
+  return best;
+}
+
+/**
+ * The depot a goal rolls out of: the one it names when that is of its gauge, else the one of the
+ * gauge with usable track whose line suits a new train best (`depotRank`), else the first of the
+ * gauge. Null with none, or with two gauges.
  */
 export function goalDepot(goal: TrainGoal, deps: Pick<GoalDeps, 'fleet' | 'builder'>) {
   const models = [...goal.locos, ...goal.wagons];
@@ -154,12 +186,22 @@ export function goalDepot(goal: TrainGoal, deps: Pick<GoalDeps, 'fleet' | 'build
   if (gauge === 'mixed') return null;
   const found = deps.fleet.depotFor(gauge, goal.depotId);
   if (typeof found === 'string') return null;
-  if (found.id === goal.depotId || usable(found, models, deps.fleet)) return found;
-  return (
-    deps.builder
-      .depotsOf(found.def.gauge ?? 'regular')
-      .find((d) => usable(d, models, deps.fleet)) ?? found
-  );
+  if (found.id === goal.depotId) return found;
+  const depots = deps.builder.depotsOf(found.def.gauge ?? 'regular');
+  return bestDepot(depots, models, deps.fleet)?.depot ?? found;
+}
+
+/**
+ * Where a goal is really sent from: `goalDepot`, unless the train would have nowhere to go there
+ * or be jammed on the line and another depot of the gauge is clear of both.
+ */
+export function sendDepot(goal: TrainGoal, deps: Pick<GoalDeps, 'fleet' | 'builder'>) {
+  const depot = goalDepot(goal, deps);
+  if (!depot || depotRank(depot, deps.fleet) > 1) return depot;
+  const models = [...goal.locos, ...goal.wagons];
+  const others = deps.builder.depotsOf(depot.def.gauge ?? 'regular').filter((d) => d !== depot);
+  const clear = bestDepot(others, models, deps.fleet);
+  return clear && depotRank(clear.depot, deps.fleet) > 1 ? clear.depot : depot;
 }
 
 export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
@@ -205,7 +247,10 @@ export function goalPlan(goal: TrainGoal, deps: GoalDeps): GoalPlan {
     const depot = goalDepot(goal, deps);
     if (!depot) blockers.push({ kind: 'depot', gauge });
     else if (!usable(depot, models, deps.fleet)) blockers.push({ kind: 'gate', depotId: depot.id });
-    else runs = true;
+    else {
+      runs = true;
+      if (!deps.fleet.lines(depot).length) blockers.push({ kind: 'stop', depotId: depot.id });
+    }
   }
   for (const defId of unlearned) blockers.push({ kind: 'recipe', defId });
   for (const defId of unique) {

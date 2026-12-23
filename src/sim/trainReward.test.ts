@@ -49,17 +49,29 @@ describe('TrainRewards', () => {
     }
   });
 
-  it('waits for a whole unit or money: a fraction set down is nothing to tell', () => {
+  it('waits for half a load or a full round: a first few units are nothing to tell', () => {
+    const { w, depot, uids } = world();
+    const rewards = new TrainRewards(w.fleet);
+    const train = w.fleet.create([...uids[0]], [...uids[1]], [], undefined, 'schedule', depot.id);
+    if (typeof train === 'string') throw new Error(train);
+    rewards.watch(train, 0);
+    const room = train.wagons[0].def.capacity;
+    train.state = 'moving';
+    train.trip.delivered.wheat = room / 2 - 1;
+    expect(rewards.update(10)).toEqual([]);
+    train.trip.delivered.wheat = room / 2;
+    expect(rewards.update(20)).toHaveLength(1);
+  });
+
+  it('tells a small load too once the train has been its whole round', () => {
     const { w, depot, uids } = world();
     const rewards = new TrainRewards(w.fleet);
     const train = w.fleet.create([...uids[0]], [...uids[1]], [], undefined, 'schedule', depot.id);
     if (typeof train === 'string') throw new Error(train);
     rewards.watch(train, 0);
     train.state = 'moving';
-    train.trip.delivered.wheat = 0.2;
-    expect(rewards.update(10)).toEqual([]);
-    train.trip.delivered.wheat = 1.2;
-    expect(rewards.update(20)).toHaveLength(1);
+    train.lastTrip = { ...train.trip, delivered: { wheat: 1 } };
+    expect(rewards.update(10)).toHaveLength(1);
   });
 
   it('drops a train that left service', () => {
