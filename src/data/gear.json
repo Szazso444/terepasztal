@@ -1268,5 +1268,101 @@
         "rigid": [0.36585, 0.70732]
       }
     ]
+  },
+  "modern_coach": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.0815, 0.17998],
+          [0.81302, 0.9115]
+        ]
+      }
+    ]
+  },
+  "container_flat": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.20127, 0.79876]
+      }
+    ]
+  },
+  "sliding_van": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.201, 0.799]
+      }
+    ]
+  },
+  "mail_van": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "rigid": [0.21486, 0.78511]
+      }
+    ]
+  },
+  "cement_silo": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.15595, 0.2936],
+          [0.70654, 0.84418]
+        ]
+      }
+    ]
+  },
+  "coil_wagon": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.13267, 0.28503],
+          [0.71749, 0.86985]
+        ]
+      }
+    ]
+  },
+  "sleeping_car": {
+    "dbSize": 3,
+    "gauge": "regular",
+    "parts": [
+      {
+        "part": "body",
+        "from": 0.0,
+        "to": 1.0,
+        "trucks": [
+          [0.10556, 0.21216],
+          [0.7878, 0.89441]
+        ]
+      }
+    ]
   }
 }
