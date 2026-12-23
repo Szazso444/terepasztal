@@ -5,7 +5,7 @@ import { isRetired, itemDef, levelMul, LOCOS, WAGONS, locoDef, wagonDef } from '
 import { BASIC_WAGONS, lineOpen } from '../gacha/crafting';
 import { rules } from './rules';
 import { cargoDef } from './cargo';
-import { fitWagons, nextGoals, suggestTrain, wishGoal } from './suggestTrain';
+import { fitEngine, fitWagons, nextGoals, suggestTrain, wishGoal } from './suggestTrain';
 import { goalSteps } from './goalSteps';
 import { gaugeOf } from './compat';
 import { goalPlan } from './trainGoal';
@@ -157,6 +157,12 @@ describe('a train to wish for', () => {
   it('has no steps for more of what is owned', () => {
     const { w } = start();
     expect(goalSteps({ locos: ['mav490'], wagons: ['narrow_box'], depotId: null }, w)).toBeNull();
+  });
+
+  it('gives lone wagons an engine of their gauge', () => {
+    const { w } = start();
+    expect(fitEngine('narrow_box', w)).toBe('mav490');
+    expect(fitEngine('flatbed', w)).toBeNull();
   });
 
   it('gives a lone engine wagons of its gauge', () => {

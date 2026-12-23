@@ -107,7 +107,7 @@ import { GoalCard } from './goalCard';
 import { playBuildMoment, reducedMotion } from './buildMoment';
 import { momentMs } from './depotView';
 import { itemKind } from '../gacha/items';
-import { fitWagons } from '../sim/suggestTrain';
+import { fitEngine, fitWagons } from '../sim/suggestTrain';
 import { craftTier } from '../gacha/crafting';
 import { RewardCard } from './rewardCard';
 import { BuildInfo } from './buildInfo';
@@ -448,6 +448,7 @@ export function createPlayUi(
   };
   depot.onLeave = watch;
   depot.onDraw = (defId) => advise({ kind: 'draw', defId });
+  depot.onLayTrack = (depotId, cls) => advise({ kind: 'track', depotId, cls });
   depot.onBack = () => d.screens.close();
   depot.onGoalSet = () => {
     d.screens.close();
@@ -623,11 +624,15 @@ export function createPlayUi(
   // "Put it on a train": the model joins the goal, and the depot opens on it
   craftingScreen.onWant = (defId) => {
     const goal = wantGoal(d.trainLoop.goal, defId);
-    // an engine alone is no train: wagons that suit it come with it
-    const lone = goal.locos.length > 0 && !goal.wagons.length;
-    d.trainLoop.setGoal(
-      lone ? { ...goal, wagons: fitWagons(goal.locos[0], d.trainLoop.deps) } : goal,
-    );
+    // half a train is no train: the other half comes with it
+    const { deps } = d.trainLoop;
+    let whole = goal;
+    if (!goal.wagons.length) whole = { ...goal, wagons: fitWagons(goal.locos[0], deps) };
+    else if (!goal.locos.length) {
+      const engine = fitEngine(goal.wagons[0], deps);
+      if (engine) whole = { ...goal, locos: [engine] };
+    }
+    d.trainLoop.setGoal(whole);
     d.screens.open(depot);
   };
   const rosterScreen = new RosterScreen(

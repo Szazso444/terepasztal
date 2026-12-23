@@ -1841,7 +1841,9 @@ const EN = {
     /** beside Dispatch: a train is already out on this line and no loop lets two pass */
     noPassing:
       'A train already runs on this line and they cannot pass: they would block each other. Add a passing loop first.',
-    emptyYes: 'Dispatch anyway',
+    emptyYes: 'Send out anyway',
+    jamTitle: 'This line is taken',
+    jamNo: 'Not now',
     emptyNo: 'Change the wagons',
     title: 'Depot',
     trains: 'Trains in service',

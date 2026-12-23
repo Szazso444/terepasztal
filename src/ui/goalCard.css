@@ -332,6 +332,8 @@
   gap: 4px;
 }
 .rw-new {
+  position: relative;
+  overflow: hidden;
   display: grid;
   place-items: center;
   width: 76px;

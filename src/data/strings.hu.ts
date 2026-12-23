@@ -1527,6 +1527,8 @@ export const HU: Strings = {
     noPassing:
       'Ezen a vonalon már jár vonat, és nincs kitérő: elállnák egymás útját. Előbb építs kitérőt.',
     emptyYes: 'Indítás így is',
+    jamTitle: 'Ezen a vonalon már jár vonat',
+    jamNo: 'Most nem',
     emptyNo: 'Kocsik módosítása',
     title: 'Pályaudvar',
     trains: 'Forgalomban lévő vonatok',

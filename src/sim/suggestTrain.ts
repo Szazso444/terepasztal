@@ -150,6 +150,31 @@ export function fitWagons(locoId: string, deps: GoalDeps): string[] {
   return Array<string>(Math.max(1, Math.min(FIT_WAGONS, n))).fill(id);
 }
 
+/**
+ * The engine to go with wagons that have none: of their gauge, the strongest free one, else the
+ * strongest with a known recipe. Null when the player has neither.
+ */
+export function fitEngine(wagonId: string, deps: GoalDeps): string | null {
+  const { inventory, crafting, economy } = deps;
+  const gauge = gaugeOf(itemDef(wagonId));
+  const fits = (id: string) => gaugeOf(itemDef(id)) === gauge && !locoDef(id).mendSkill;
+  const best = (ids: string[]) =>
+    ids.filter(fits).sort((a, b) => locoDef(b).power - locoDef(a).power)[0];
+  return (
+    best(inventory.free('loco').map((i) => i.defId)) ??
+    best(
+      [...crafting.recipes].filter(
+        (id) =>
+          itemKind(id) === 'loco' &&
+          !isRetired(id) &&
+          lineOpen(id, economy.tier) &&
+          crafting.ageOpen(craftTier(id)),
+      ),
+    ) ??
+    null
+  );
+}
+
 /** What the goods to build are worth at their base price. */
 function worth(cost: Record<string, number>): number {
   return Object.entries(cost).reduce((a, [k, v]) => a + v * cargoDef(k).price, 0);

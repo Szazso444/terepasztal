@@ -254,6 +254,8 @@ export class DepotScreen implements Screen {
   /** the way out beside a reason: a build tool, or the workshop */
   onPickTool: ((tool: Tool | 'track') => void) | null = null;
   onWorkshop: (() => void) | null = null;
+  /** take up the track tool of a line at this depot's gate */
+  onLayTrack: ((depotId: number, cls: string) => void) | null = null;
   /** draw the recipe of a model the draft holds */
   onDraw: ((defId: string) => void) | null = null;
   /** what Same again came to for a train in service: said in the footer beside its button */
@@ -464,8 +466,19 @@ export class DepotScreen implements Screen {
     const fresh = !!goal && key !== this.seenGoal;
     if (goal && (fresh || empty)) this.loadConsist(goal);
     else if (empty) this.suggest();
+    else this.followGauge();
     if (!fresh) this.editing = picked;
     this.seenGoal = key;
+  }
+
+  /** A depot of the draft's gauge built since the draft was made: the draft moves to it. */
+  private followGauge() {
+    const draft = this.draft();
+    const gauge = consistGauge([...draft.locos, ...draft.wagons].map(itemDef));
+    const chosen = this.chosen();
+    if (!gauge || gauge === 'mixed' || !chosen || (chosen.def.gauge ?? 'regular') === gauge) return;
+    const depot = goalDepot(draft, this.loop.deps);
+    if (depot) this.depotId = depot.id;
   }
 
   private suggest() {
@@ -520,7 +533,7 @@ export class DepotScreen implements Screen {
             icon: 'copy',
             primary: true,
             title: STR.depot.againHint,
-            onClick: () => this.sameAgain(t),
+            onClick: () => void this.sameAgain(t),
           },
         ],
         note: this.said?.train === t ? this.said.text : undefined,
@@ -609,6 +622,10 @@ export class DepotScreen implements Screen {
           if (way === 'station') {
             const stop = goalNames(this.loop).stop(this.draft());
             return this.onPickTool?.({ kind: 'station', defId: stop.defId });
+          }
+          if (way === 'track') {
+            const at = goalDepot(this.draft(), this.loop.deps);
+            if (at) return this.onLayTrack?.(at.id, wanted === 'regular' ? 'branch' : wanted);
           }
           const tool = way === 'track' ? 'track' : depotKind;
           if (tool) this.onPickTool?.(tool);
@@ -713,7 +730,7 @@ export class DepotScreen implements Screen {
    * One press for a train like this one: what is missing is built and it is sent out; when that
    * cannot be done yet it becomes the goal.
    */
-  private sameAgain(t: Train) {
+  private async sameAgain(t: Train) {
     if (this.building) return;
     const like = goalOf(t);
     const goal = { locos: like.locos, wagons: like.wagons, depotId: this.homes.get(t) ?? null };
@@ -726,6 +743,15 @@ export class DepotScreen implements Screen {
       return;
     }
     const stops = t.mode === 'schedule' ? t.program.map((s) => ({ ...s })) : [];
+    // one press spends and sends: a line it would be blocked on is asked about first
+    const { gate } = this.fleet.previewModels(goal.locos, goal.wagons, stops, goal.depotId, t.mode);
+    if (gate && this.fleet.jamsFrom(gate)) {
+      const go = await this.prompt.confirm(STR.depot.jamTitle, STR.depot.noPassing, {
+        yes: STR.depot.emptyYes,
+        no: STR.depot.jamNo,
+      });
+      if (!go) return;
+    }
     const res = this.loop.buildAndSend(goal, { stops, mode: t.mode, keepDepot: true });
     // the draft stays as the player left it, whatever this comes to
     if (res.kind === 'sent') this.wentOut(res.train, res.built);
