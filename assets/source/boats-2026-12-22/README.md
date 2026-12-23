@@ -12,6 +12,7 @@ in that script, no outside model or picture is used.
 | `dinghy.png`        | sailing dinghy              | lakes and sea        |
 | `barge.png`         | canal barge                 | lakes                |
 
+`<boat>_lit.png` (`render.py --lit`) is the light of its lantern and of the night sky on it, added over it at night.
 `boats.json` holds the cell size and the anchor (the waterline's middle) of each boat. `tools/boat-sprites.mjs` packs the
 sheets into `public/assets/boats.png` and `.json`; `src/render/sailing.ts` plans the courses and
 `src/render/boatView.ts` draws the boats.

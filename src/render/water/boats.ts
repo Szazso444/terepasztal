@@ -181,17 +181,17 @@ void boat(vec2 d, vec4 at, vec4 go, vec4 more) {
   vec4 n = noiseAt(at_, 2.7);
   // what the screw has churned: a broad patch that breaks into lace and widens as it dies
   float aft = -v.x - go.x * 0.75;
-  float mid = (v.y + (n.r - 0.5) * 0.10 * near01(0.2, 1.2, aft)) / (go.y * 0.75 + 0.085 * aft);
+  float mid = (v.y + (n.r - 0.5) * 0.10 * near01(0.2, 1.2, aft)) / (go.y * 0.95 + 0.12 * aft);
   float patch_ = near01(1.25, 0.35, mid) * near01(0.0, 0.14, aft);
-  trail = max(trail, patch_ * exp(-aft * (0.75 + 0.3 * own)) * 1.02 * along);
+  trail = max(trail, patch_ * exp(-aft * (0.50 + 0.22 * own)) * 1.04 * along);
   foam = max(foam, patch_ * exp(-aft * 4.2) * 0.62 * along);
   // two thin low waves that open from the bow; the sea wears the one to windward down
   float spread = 0.27 + 0.07 * own;
-  float arm = (v.y - go.y * 0.4 - spread * behind) / (0.020 + 0.026 * behind);
+  float arm = (v.y - go.y * 0.4 - spread * behind + (n.g - 0.5) * 0.14 * near01(0.5, 1.6, behind)) / (0.022 + 0.034 * behind);
   float lee = dot(vec2(-at.w, at.z) * sign(over), uWind.xy);
-  float worn = clamp(0.62 + 0.30 * lee * uWind.z + 1.3 * (n.g - 0.5), 0.0, 1.0);
-  float rise = near01(go.x * 0.9, go.x * 2.1, behind) * exp(-behind * 0.55) * worn * along;
-  swell = max(swell, exp(-arm * arm) * rise);
+  float worn = clamp(0.70 + 0.30 * lee * uWind.z + 2.4 * (n.g - 0.5), 0.0, 1.0);
+  float rise = near01(go.x * 0.9, go.x * 2.1, behind) * exp(-behind * 0.75) * worn * along;
+  swell = max(swell, exp(-arm * arm) * rise * (0.35 + 0.95 * near01(0.35, 0.65, n.r)));
   // its own dark back side
   dark = max(dark, exp(-(arm + 1.5) * (arm + 1.5)) * rise * 0.30);
   light += sin(behind * 19.0 + v.y * v.y * 12.0) * near01(0.2, -1.4, arm) * exp(-behind * 0.8) * 0.22 * along;
@@ -215,27 +215,29 @@ void quayMirror(vec2 d, vec2 way) {
   if (s.x < (low.x - high.y) * 32.0 || s.x > (high.x - low.y) * 32.0) return;
   float foot = s.x > (high.x - high.y) * 32.0 ? 32.0 * high.x - 0.5 * s.x : 32.0 * high.y + 0.5 * s.x;
   float down = s.y - foot;
-  if (down < -1.5 || down > 34.0) return;
+  if (down < -1.5 || down > 36.0) return;
   vec4 n = noiseAt(vec2(s.x * 0.012 + uTime * 0.02, down * 0.075 - uTime * 0.05), 1.6);
   float x = s.x + sin(down * 0.75 - uTime * 1.5) * (0.3 + 0.06 * down) + (n.g - 0.5) * 0.35 * down;
-  float y = down + (n.r - 0.5) * 3.0;
+  // its edges are torn level by the ripples, more so further from the wall
+  float torn = noiseAt(vec2(s.x * 0.006 - uTime * 0.012, s.y * 0.085 - uTime * 0.03), 1.3).r - 0.5;
+  float y = down + torn * (3.0 + 0.95 * max(0.0, down - 6.0)) * 1.6;
   // gaps lie level, wider ones further down
-  float keep = near01(-0.06, 0.12, n.r - 0.24 - 0.0125 * down);
+  float keep = near01(-0.10, 0.10, n.r - 0.28 - 0.0075 * max(0.0, down - 8.0));
   vec2 hall = way * 0.04 - side * 0.22, tower_ = way * 0.04 + side * 0.58;
   float inHall = near01(28.0, 25.0, abs(x - (hall.x - hall.y) * 32.0));
   float inTower = near01(13.0, 11.0, abs(x - (tower_.x - tower_.y) * 32.0));
-  vec3 mass = mix(vec3(0.53, 0.29, 0.21), vec3(0.20, 0.31, 0.46), near01(14.0, 17.0, y));
+  vec3 mass = mix(vec3(0.50, 0.32, 0.24), vec3(0.17, 0.35, 0.47), near01(16.5, 19.5, y));
   mass = mix(mass, mix(vec3(0.77, 0.75, 0.62), vec3(0.18, 0.28, 0.44), near01(21.0, 24.0, y)), inTower);
-  float is = max(inHall * near01(25.0, 21.0, y), inTower * near01(32.0, 28.0, y));
-  lay(mass, is * keep * near01(5.0, 8.0, down) * exp(-max(0.0, down - 7.0) * 0.050) * 0.66);
+  float is = max(inHall * near01(29.0, 24.0, y), inTower * near01(34.0, 29.0, y));
+  lay(mass, is * keep * near01(6.0, 9.0, down) * exp(-max(0.0, down - 9.0) * 0.055) * 0.70);
   // the wall itself goes on below: two courses of blocks, seen through the water
-  float wall = near01(-1.0, 0.0, down) * near01(9.6, 6.5, down);
+  float wall = near01(-1.0, 0.0, down) * near01(12.6, 9.0, down);
   float bx = s.x + sin(down * 0.6 + uTime * 1.2) * 0.35;
-  float course = step(4.6, down);
-  float joint = max(near01(0.75, 0.2, abs(down - 4.6)), near01(0.7, 0.2, abs(fract(bx / 11.0 + 0.5 * course) - 0.5) * 11.0));
-  vec3 stone = mix(vec3(0.60, 0.62, 0.47), vec3(0.24, 0.55, 0.54), near01(0.0, 9.0, down));
-  lay(stone * (1.0 - 0.40 * joint), wall * mix(0.86, 0.34, near01(1.0, 9.0, down)));
-  lay(vec3(0.085, 0.165, 0.095), near01(-1.5, -0.5, down) * near01(2.3, 1.3, down + (n.r - 0.5) * 1.2) * 0.88);
+  float course = step(6.6, down);
+  float joint = max(near01(0.75, 0.2, abs(down - 6.6)), near01(0.7, 0.2, abs(fract(bx / 11.0 + 0.5 * course) - 0.5) * 11.0));
+  vec3 stone = mix(vec3(0.62, 0.58, 0.40), vec3(0.24, 0.50, 0.48), near01(2.0, 12.0, down));
+  lay(stone * (1.0 - 0.45 * joint), wall * mix(0.92, 0.40, near01(3.0, 12.0, down)));
+  lay(vec3(0.085, 0.165, 0.095), near01(-1.5, -0.5, down) * near01(4.4, 3.0, down + (n.r - 0.5) * 2.0) * 0.90);
 }
 void quayside(vec2 d, vec4 at, float wet) {
   vec2 way = at.zw, side = vec2(-way.y, way.x);
@@ -262,8 +264,9 @@ void quayside(vec2 d, vec4 at, float wet) {
   shade = max(shade, sheds * seen);
   dark = max(dark, near01(0.16, 0.0, quay) * 0.40);
   // under the deck it is dark along its whole length
-  vec2 b = d - 0.055;
-  dark = max(dark, near01(0.085, -0.01, boatsBox(vec2(dot(b, way), dot(b, side)), lo, hi)) * 0.72);
+  vec2 b = d - 0.05, c = d - 0.14;
+  float band = min(boatsBox(vec2(dot(b, way), dot(b, side)), lo, hi), boatsBox(vec2(dot(c, way), dot(c, side)), lo, hi));
+  dark = max(dark, near01(0.07, -0.02, band) * 0.66);
   float beat = sin(uTime * 1.1 + q.y * 3.0 + q.x * 2.0);
   lace = max(lace, near01(0.13 + 0.03 * beat, 0.02, quay) * (0.50 + 0.12 * beat));
 }
@@ -277,9 +280,9 @@ void quayPiles(vec2 d, vec4 at) {
     vec2 r = d - way * foot.x - side * foot.y;
     // seen down through the water: the wood goes green, then blue, then is gone
     float down = (r.x + r.y) * 16.0;
-    float across = (r.x - r.y) * 32.0 + sin(down * 0.55 - uTime * 1.6 + float(k)) * (0.15 + 0.06 * max(down, 0.0));
+    float across = (r.x - r.y) * 32.0 + sin(down * 0.7 - uTime * 1.6 + float(k)) * (0.12 + 0.035 * max(down, 0.0));
     float in_ = near01(1.75, 1.05, abs(across)) * near01(-0.5, 0.5, down);
-    lay(mix(vec3(0.17, 0.17, 0.09), vec3(0.10, 0.36, 0.41), near01(2.0, 13.0, down)), in_ * near01(17.0, 5.0, down) * 0.85);
+    lay(mix(vec3(0.17, 0.17, 0.09), vec3(0.12, 0.42, 0.47), near01(1.5, 9.0, down)), in_ * near01(14.0, 3.0, down) * 0.85);
     // foam where the sea comes from, a little lace adrift in the lee
     float own = fract(sin(float(k) * 12.9 + 1.7) * 43.7);
     float swash = 0.5 + 0.5 * sin(uTime * (1.0 + 0.4 * own) + own * 6.3);
@@ -321,8 +324,9 @@ void main() {
     float cells = near01(0.92 - lace, 1.22 - lace, net) * min(1.0, lace * 1.35) * 0.80;
     float whole = near01(0.22, 0.80, foam * (0.80 + 0.22 * web.b + 0.5 * (grain.a - 0.35))) * 0.90;
     // a wake is first of all water beaten pale, then lace that opens on it
-    lay(mix(vec3(0.45, 0.74, 0.74), vec3(0.20, 0.47, 0.57), depth), 0.62 * trail);
-    lay(mix(vec3(0.82, 0.93, 0.92), vec3(0.64, 0.81, 0.85), depth), near01(1.00 - trail, 1.40 - trail, net) * 0.78);
+    float fine = noiseAt(at_ + 5.1 - wob, 1.25).b * 0.55 + web.b * 0.40 + 0.55 * (grain.r - 0.5) + 0.10;
+    lay(mix(vec3(0.45, 0.74, 0.74), vec3(0.24, 0.53, 0.62), depth), 0.72 * trail * (0.7 + 0.6 * grain.r));
+    lay(mix(vec3(0.82, 0.93, 0.92), vec3(0.64, 0.81, 0.85), depth), near01(0.96 - trail, 1.46 - trail, fine) * 0.74);
     lay(mix(vec3(0.70, 0.89, 0.88), vec3(0.42, 0.64, 0.72), depth), swell * (0.45 + 0.4 * grain.r));
     lay(vec3(0.50, 0.78, 0.78), min(0.42, 0.40 * lace + 0.25 * foam));
     lay(mix(vec3(0.90, 0.96, 0.95), vec3(0.82, 0.91, 0.93), depth), max(cells, whole));
